@@ -20,13 +20,17 @@ pub struct Refused {
     /// The error of a listing that failed for good (a build that does not compile): listing stopped there. Its source
     /// is among `failed` and its cause among `messages`, so the caller records the failure before it returns this.
     pub fatal: Option<String>,
+    /// Every source whose tests were asked for, from a stored listing or by listing it: only these may have a listing's
+    /// failure recorded or cleared.
+    pub visited: Vec<String>,
 }
 
 /// The tests of every runner's roots. A source with a stored inventory whose registration still matches every
 /// row is answered from it; any other is listed again and the new inventory recorded. Also returns the sources
-/// listed again and a single finding naming ignored tests across all sources. A listing that fails for good stops
-/// listing: its source is failed and its error is `Refused::fatal`, which the caller returns once it has recorded the
-/// failure; Err only when Jin cannot run (`4:`).
+/// listed again and a single finding naming ignored tests across all sources. A listing that fails for good (a build
+/// that does not compile) fails its source, and the first such error is `Refused::fatal`, which the caller returns once
+/// it has recorded the failures; every other source is still asked, so each root the failure stops is recorded too
+/// (k14 review). Err only when Jin cannot run (`4:`).
 pub fn discover_all<'a>(
     configs: &[RunnerConfig],
     select: &dyn Fn(&str) -> &'a dyn Runner,
@@ -51,9 +55,10 @@ pub fn discover_all<'a>(
         }
     }
     prebuild(&to_build);
-    'listing: for runner in configs {
+    for runner in configs {
         for root in runner.roots.iter().map(|r| &r.path) {
             let source = format!("{}:{root}", runner.name);
+            refused.visited.push(source.clone());
             let matching = found_stored.remove(&source).flatten();
             let (ids, excluded) = match matching {
                 Some(inventory) => (inventory.tests, inventory.ignored),
@@ -64,8 +69,9 @@ pub fn discover_all<'a>(
                             if error.starts_with("4:") { return Err(error); }
                             refused.failed.push(source.clone());
                             refused.messages.push(format!("{source}: {}", error.trim_start_matches("3:")));
-                            refused.fatal = Some(gone_files(current, db, &db.inventories_of(&source)?, error));
-                            break 'listing;
+                            let cause = gone_files(current, db, &db.inventories_of(&source)?, error);
+                            refused.fatal.get_or_insert(cause);
+                            continue;
                         }
                         Err(ListingError::Pending { message, tracer_fault, mut tests }) => {
                             refused.failed.push(source.clone());

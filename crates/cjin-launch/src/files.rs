@@ -3,6 +3,10 @@ use super::Launch;
 use cjin_cases::{TestCase, TestKind};
 use std::time::Duration;
 
+/// The most tests one run is given: the names a runner passes on a command line are bounded whatever the size of a
+/// file (ruling 86).
+pub const TESTS_AT_ONCE: usize = 100;
+
 impl Launch {
     pub(super) fn file(&self, case: &TestCase) -> String {
         self.files.get(&case.id).cloned().unwrap_or_else(|| case.file())
@@ -24,6 +28,18 @@ impl Launch {
         self.unit(a) == self.unit(b)
     }
 
+    /// The runs `cases` are launched in: a file's tests together, at most `TESTS_AT_ONCE` to a run (ruling 86). Under
+    /// the invocation's bound, a test with no stored duration runs alone, so its own limit, not its file's, stops it,
+    /// and one that cannot finish inside that limit becomes its error instead of holding the rest past the bound
+    /// (ruling 88).
+    pub(super) fn units<'c>(&self, cases: &'c [(TestCase, Vec<String>)]) -> Vec<Vec<&'c TestCase>> {
+        let bounded = cjin_runner::deadline().is_some();
+        let timed = |case: &TestCase| !bounded || self.durations.contains_key(&case.id);
+        cases.chunk_by(|a, b| self.together(&a.0, &b.0) && timed(&a.0) && timed(&b.0))
+            .flat_map(|chunk| chunk.chunks(TESTS_AT_ONCE))
+            .map(|chunk| chunk.iter().map(|(case, _)| case).collect()).collect()
+    }
+
     /// The time the run of `unit` is expected to take (ruling 61): the sum of its tests' stored durations, nothing for
     /// a test with none. A file with no stored duration needs no time: it is launched whenever time remains. Jin
     /// never assumes the 30-second limit on each test.
@@ -34,7 +50,6 @@ impl Launch {
 
     /// The time the first file run of `cases` needs (`need`), or none when there is no case.
     pub fn first_need(&self, cases: &[(TestCase, Vec<String>)]) -> Duration {
-        let first: Vec<&TestCase> = cases.chunk_by(|a, b| self.together(&a.0, &b.0)).next().into_iter().flatten().map(|(case, _)| case).collect();
-        if first.is_empty() { Duration::ZERO } else { self.need(&first) }
+        self.units(cases).first().map_or(Duration::ZERO, |first| self.need(first))
     }
 }

@@ -61,6 +61,7 @@ fn item_1_a_plan_reaching_an_undeclared_integration_test_file_refuses() {
 #[test]
 fn item_1_a_file_declaring_no_level_is_never_planned_to_run() {
     let mut repo = Repo::new();
+    repo.listing_rows = true;
     repo.edit("a/src.py", "2");
     let (plan, proved) = repo.prove("zut", Some("a"), true, false);
     proved.unwrap();

@@ -95,7 +95,7 @@ impl Scope {
         let edited: Vec<(String, String, String)> = scope.states.0.iter().filter(|(f, s)| base.0.get(*f).is_some_and(|b| b != *s))
             .map(|(f, s)| (f.clone(), base.file(f).to_string(), s.clone())).collect();
         scope.declared_only = scope.declaration_edits(world, edited)?;
-        scope.moved = scope.states.0.iter().filter(|(f, s)| base.0.get(*f) != Some(*s) && !scope.declared_only.contains_key(*f))
+        scope.moved = scope.states.0.iter().filter(|(f, s)| base.0.get(*f) != Some(*s) && scope.declared_only.get(*f) != Some(&false))
             .map(|(f, _)| f.clone()).chain(base.0.keys().filter(|f| !scope.states.0.contains_key(*f)).cloned()).collect();
         let mut quiet = Vec::new();
         for id in &candidates {
@@ -336,8 +336,9 @@ impl Scope {
     /// The files of node `id` changed at `level`, against its newest receipt there or, with none, the base revision; a
     /// test file whose only edit is its declaration line is not among them (ruling 75), unless it names another level
     /// now: its tests moved between levels, so the level they moved to picks them even with no receipt (k13 review).
-    /// With no receipt, a test file declaring `level` that differs from the node's newest receipt at another level is
-    /// among them too, so a level move already committed still reaches the level it moved to.
+    /// With no receipt, a test file declaring `level` now that declared another level, or none, in the node's newest
+    /// receipt at another level is among them too, so a level move already committed still reaches the level it moved
+    /// to; a file that only changed since that receipt is not (k14 review).
     fn changed_at(&self, world: &World, id: &str, level: &str, base: &FileStates) -> Result<Changed, String> {
         let (_, now) = self.code(id);
         let receipt = world.store.latest_receipt(id, level).map_err(|e| format!("4:{e}"))?;
@@ -355,15 +356,20 @@ impl Scope {
             .map(|(f, _)| f.clone()).collect();
         files.extend(base.0.keys().filter(|f| inside(f) && !now.contains_key(*f)).cloned());
         let levels: Vec<String> = world.config.levels.iter().filter(|l| *l != level).cloned().collect();
-        let mut since: BTreeSet<String> = BTreeSet::new();
+        let mut since: BTreeMap<String, String> = BTreeMap::new();
         for other in &levels {
             if let Some(receipt) = world.store.latest_receipt(id, other).map_err(|e| format!("4:{e}"))? {
-                since.extend(receipt.changed(&now));
+                for file in receipt.changed(&now) {
+                    let then = receipt.files.get(&file).cloned().unwrap_or_else(|| ABSENT.to_string());
+                    since.entry(file).or_insert(then);
+                }
             }
         }
         if !since.is_empty() {
             let here: BTreeSet<String> = self.test_files(world)?.into_iter().filter(|f| f.level.as_deref() == Some(level)).map(|f| f.path).collect();
-            files.extend(since.into_iter().filter(|f| here.contains(f)));
+            since.retain(|file, _| here.contains(file));
+            let then = crate::declaration_only::declared_levels(world, &since);
+            files.extend(since.into_keys().filter(|file| then.get(file).is_none_or(|was| was.as_deref() != Some(level))));
         }
         Ok(Changed { files: files.into_iter().collect(), outside: Vec::new(), receipt: None })
     }

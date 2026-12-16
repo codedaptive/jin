@@ -202,7 +202,7 @@ fn items_6_and_7_init_writes_the_levels_and_never_changes_a_map_that_exists() {
     for _ in 0..2 {
         let again = repo.text(&["init"], 0);
         assert_eq!(fs::read_to_string(repo.root.join("jin.toml")).unwrap(), written, "a rerun changed jin.toml: {again}");
-        assert!(again.contains("\n    shop\ttests/test_cart.py\n"), "{again}");
+        assert!(again.contains("\n    shop\ttests\n"), "ruling 90, the folder: {again}");
     }
 }
 

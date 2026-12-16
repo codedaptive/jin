@@ -25,7 +25,7 @@ pub fn past_limit(run: &mut crate::TestRun, own_ms: i64) {
 pub const BUILD_DEADLINE: Duration = Duration::from_secs(6 * 60);
 
 /// The one moment past which no build, listing or other command of this invocation runs: the caller's bound, with
-/// nothing added (ruling 61). A test file already running is not stopped by it: it ends under its own limits.
+/// nothing added (ruling 61). A test run still running at it is stopped (`test_limit`).
 static INVOCATION_END: OnceLock<Instant> = OnceLock::new();
 
 /// This invocation stops at `end` (set once, by `prove --within`).
@@ -45,6 +45,23 @@ pub fn build_limit() -> (Duration, bool) {
         Some(end) if end.saturating_duration_since(Instant::now()) < BUILD_DEADLINE => (end.saturating_duration_since(Instant::now()), true),
         _ => (BUILD_DEADLINE, false),
     }
+}
+
+/// The limit on a run of `cases` tests starting now: `TEST_DEADLINE` for each, or the time left of the invocation's
+/// bound when that is less (ruling 88: the bound is overrun only by the time it takes to end what is running); and
+/// whether the bound is what limits it, so that a run it stopped is left to run again, never taken for a slow test.
+pub fn test_limit(cases: usize) -> (Duration, bool) {
+    let own = TEST_DEADLINE * cases.max(1) as u32;
+    match INVOCATION_END.get() {
+        Some(end) if end.saturating_duration_since(Instant::now()) < own => (end.saturating_duration_since(Instant::now()), true),
+        _ => (own, false),
+    }
+}
+
+/// The message of a test run the invocation's bound stopped (ruling 88).
+pub fn stopped_at_bound(id: &str, ran: Duration) -> String {
+    format!("{id} was stopped by the bound --within gave this invocation after {:.1} s, before it ended; it runs again on the \
+        next call. A test may take up to {} s: give a --within that leaves that much after building.", ran.as_secs_f64(), TEST_DEADLINE.as_secs())
 }
 
 /// How long the output of a command that ended is still read: a process it left running may hold its pipes open,

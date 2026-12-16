@@ -41,7 +41,7 @@ pub(crate) fn tests_for(args: &[String]) -> i32 {
         };
         let db = open_store(&ctx.state_folder, &ctx.repo.id, OpenMode::ReadOnly)?;
         let events = |_| (Default::default(), false);
-        let runners = crate::runners::Runners::new(&ctx, &db, &events, &ting, 1);
+        let runners = crate::runners::Runners::new(&ctx, &db, &events, &ting, 1, true);
         let level_of = |test: &str| -> Result<Option<String>, String> {
             let Some((runner, case)) = config.runners.iter().find_map(|r| Some((r, cjin_cases::TestCase::parse(test, r)?))) else { return Ok(None) };
             let kind = runners.runner(&runner.kind);

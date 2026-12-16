@@ -19,27 +19,38 @@ pub(crate) enum Known {
 
 impl Run<'_> {
     /// For each of `files` (in scope, declaring no level) that a stored listing of a runner root holding it covers (the
-    /// root's own, or one narrowed to a folder or file between the root and it), what the listings say of it. A file no
-    /// stored listing covers is left out: whether the runner lists tests in it is not yet known. Nothing is listed or
+    /// root's own, or one narrowed to a folder or file between the root and it), what the listings say of it: the tests
+    /// they name in it. That it holds no test is said only when a listing saw the file as it is now (its own state, or
+    /// its folder's list of names, as stored): a file added or changed since is never taken for one holding none (k14
+    /// review). Any other file is left out: whether the runner lists tests in it is not yet known. Nothing is listed or
     /// built; each source's stored listings are read once.
     pub(crate) fn known(&self, files: &BTreeSet<String>) -> Result<BTreeMap<String, Known>, String> {
         let mut out = BTreeMap::new();
-        let mut stored: BTreeMap<String, Option<Vec<String>>> = BTreeMap::new();
+        let mut stored: BTreeMap<String, Vec<cjin_store::StoredInventory>> = BTreeMap::new();
         let mut placed: BTreeMap<String, String> = BTreeMap::new();
+        let mut covered: BTreeSet<String> = BTreeSet::new();
+        let current = |row: &cjin_rows::Row| self.world.rows.current(row);
         for runner in &self.world.config.runners {
             let kind = self.world.runners.runner(&runner.kind);
             for root in &runner.roots {
                 for file in files.iter().filter(|f| within(std::slice::from_ref(&root.path), f)) {
+                    let folder = file.rsplit_once('/').map_or(".", |(folder, _)| folder);
                     for path in between(&root.path, file) {
                         let source = format!("{}:{path}", runner.name);
                         if !stored.contains_key(&source) {
-                            let found = self.world.store.inventories_of(&source).map_err(|e| format!("4:{e}"))?;
-                            let ids = (!found.is_empty()).then(|| found.into_iter().flat_map(|i| i.tests).collect());
-                            stored.insert(source.clone(), ids);
+                            stored.insert(source.clone(), self.world.store.inventories_of(&source).map_err(|e| format!("4:{e}"))?);
                         }
-                        let Some(ids) = &stored[&source] else { continue };
+                        let found = &stored[&source];
+                        if found.is_empty() {
+                            continue;
+                        }
+                        if found.iter().flat_map(|i| &i.rows).any(|row| {
+                            (row.kind == cjin_rows::WT && row.name == *file || row.kind == cjin_rows::LIST && row.name == folder) && current(row) == row.hash
+                        }) {
+                            covered.insert(file.clone());
+                        }
                         let mut said = out.get(file).copied().unwrap_or(Known::NoTest);
-                        for id in ids {
+                        for id in found.iter().flat_map(|i| &i.tests) {
                             let Some(case) = TestCase::parse(id, runner) else { continue };
                             if !within(&[id_path(&case)], file) {
                                 continue;
@@ -57,6 +68,7 @@ impl Run<'_> {
                 }
             }
         }
+        out.retain(|file, said| *said != Known::NoTest || covered.contains(file));
         Ok(out)
     }
 }

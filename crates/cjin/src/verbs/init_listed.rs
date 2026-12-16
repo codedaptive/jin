@@ -10,8 +10,13 @@ use std::collections::BTreeSet;
 /// Ting also lists it as a test file (`known`): otherwise it is product code holding tests, which runs with no
 /// declaration (ruling 19); a doc test's file never counts. Also the runner kinds whose listing failed, each with why:
 /// their test files are not known, each said as one line.
+/// Also, for each test target's folder (`<folder>/`) holding tests Ting could not place in a file (ruling 81), each such
+/// test with the one source of its target that may hold it, when the build and Ting's index leave only one (ruling
+/// 89).
+pub(crate) type Unplaced = std::collections::BTreeMap<String, Vec<(String, Option<String>)>>;
+
 pub(crate) fn listed_test_files(ting: &(dyn Ting + Sync), known: &BTreeSet<String>, config: &cjin_cases::JinConfig)
-    -> Result<(BTreeSet<String>, Vec<String>), String> {
+    -> Result<(BTreeSet<String>, Vec<String>, Unplaced), String> {
     let ctx = open_context_with(true, Some(config.clone()))?;
     let store = store_memory::Memory::default();
     let events = |_| (Default::default(), false);
@@ -24,9 +29,10 @@ pub(crate) fn listed_test_files(ting: &(dyn Ting + Sync), known: &BTreeSet<Strin
     let (tests, _, _, refused) = found?;
     remember(&ctx, &refused)?;
     if let Some(fatal) = &refused.fatal {
-        return Ok((BTreeSet::new(), vec![format!("a runner's listing failed: {fatal}")]));
+        return Ok((BTreeSet::new(), vec![format!("a runner's listing failed: {fatal}")], Unplaced::new()));
     }
     let mut files = BTreeSet::new();
+    let mut unplaced = Unplaced::new();
     for case in tests {
         if matches!(&case.kind, TestKind::Cargo { kind, .. } if kind == "doc") {
             continue;
@@ -37,6 +43,10 @@ pub(crate) fn listed_test_files(ting: &(dyn Ting + Sync), known: &BTreeSet<Strin
         if matches!(&case.kind, TestKind::Cargo { kind, .. } if kind == "unit" || kind == "bin") && !known.contains(&file) && !module {
             continue;
         }
+        if file.ends_with('/') {
+            let holder = runners.runner(&config.kind).holder_of(&case);
+            unplaced.entry(file.clone()).or_default().push((case.id.clone(), holder));
+        }
         files.insert(file);
     }
     let failed = refused.failed.iter().map(|source| {
@@ -45,7 +55,7 @@ pub(crate) fn listed_test_files(ting: &(dyn Ting + Sync), known: &BTreeSet<Strin
         let why = refused.messages.iter().find(|m| m.starts_with(source.as_str())).cloned().unwrap_or_else(|| source.clone());
         format!("the {kind} runner's listing failed: {why}")
     }).collect();
-    Ok((files, failed))
+    Ok((files, failed, unplaced))
 }
 
 /// Keeps in Jin's store, for each runner root `init` listed, whether its tests could be listed for its files now (ruling
@@ -57,6 +67,9 @@ fn remember(ctx: &crate::context::Context, refused: &cjin_discovery::Refused) ->
     for runner in &ctx.config.runners {
         for root in &runner.roots {
             let source = format!("{}:{}", runner.name, root.path);
+            if !refused.visited.contains(&source) {
+                continue;
+            }
             let why = refused.failed.contains(&source).then(|| {
                 refused.messages.iter().find(|m| m.starts_with(source.as_str())).cloned().unwrap_or_else(|| format!("{source}: its listing failed"))
             });

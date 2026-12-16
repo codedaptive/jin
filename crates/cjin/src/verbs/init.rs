@@ -179,7 +179,7 @@ fn run(args: &[String], progress: &Progress) -> Result<String, String> {
             declared.insert(file.path, level);
         }
     }
-    let (mut tests, failed) = super::init_listed::listed_test_files(&ting, &known, &config)?;
+    let (mut tests, failed, unplaced) = super::init_listed::listed_test_files(&ting, &known, &config)?;
     if !failed.is_empty() {
         return Err(format!(
             "3:{}\nSo the test files of that listing are not known, and cjin init never guesses them from file names (ruling \
@@ -198,8 +198,7 @@ fn run(args: &[String], progress: &Progress) -> Result<String, String> {
     progress.stage(&format!("measuring {} test files against {} zones ({sources} other files) through Ting: {measuring} calls, \
         one per zone. Ting is asked at most {ceiling} times from here on, whatever the number of test files.", tests.len(), survey.zones.len()));
     let notes = measure(&ting, &repo.top, &mut survey, &tests, progress)?;
-    let unit_folders: Vec<String> = test_units.iter().map(|(folder, _)| folder.clone()).collect();
-    let (placed, outside) = placements(&survey, &tests, &unit_folders);
+    let (placed, outside) = placements(&survey, &tests);
     let lowest = zone_levels.first().or(config.levels.first()).cloned().unwrap_or_default();
     let zone_level = zone_levels.last().cloned().unwrap_or_else(|| lowest.clone());
     let above = survey.above.first().cloned().unwrap_or_else(|| zone_level.clone());
@@ -238,13 +237,31 @@ fn run(args: &[String], progress: &Progress) -> Result<String, String> {
         survey.own = super::init_own::own_uses(&ting, &counted, &sources, &asking, progress)?;
         let mut lines = String::new();
         let mut unknown = Vec::new();
+        let mut gaps = Vec::new();
         for file in &missing {
+            if let Some(tests) = unplaced.get(file) {
+                let holders: BTreeSet<&Option<String>> = tests.iter().map(|(_, holder)| holder).collect();
+                match holders.into_iter().collect::<Vec<_>>().as_slice() {
+                    [Some(holder)] if !declared.contains_key(holder) => {
+                        if let Some(marker) = cjin_procedure::comment_marker(holder) {
+                            let level = proposed_level(&survey, file, placed_files.contains(file), &lowest, &zone_level, &above);
+                            lines.push_str(&format!("{holder}\t{marker} codechi:test {level}\n"));
+                        }
+                    }
+                    [Some(_)] => {}
+                    _ => gaps.push(unplaced_gap(file, tests)),
+                }
+                continue;
+            }
             let Some(marker) = cjin_procedure::comment_marker(file) else {
                 unknown.push(file.clone());
                 continue;
             };
             let level = proposed_level(&survey, file, placed_files.contains(file), &lowest, &zone_level, &above);
             lines.push_str(&format!("{file}\t{marker} codechi:test {level}\n"));
+        }
+        for gap in &gaps {
+            eprintln!("cjin init: {gap}");
         }
         if !unknown.is_empty() {
             eprintln!("cjin: {} test files are left out: Jin does not know how a comment is written in them, so it cannot give their \
@@ -368,4 +385,18 @@ fn replace(path: &std::path::Path, text: &str) -> Result<(), String> {
         let _ = std::fs::remove_file(&beside);
         error(e)
     })
+}
+
+/// What `init --undeclared` says of the test target `folder` whose `tests` Ting could not place in a file, when no one
+/// source of it is left to declare (ruling 89): they are left out until Ting's index places them, and the Ting command
+/// that shows the gap.
+fn unplaced_gap(folder: &str, tests: &[(String, Option<String>)]) -> String {
+    let name = tests.first().map(|(id, _)| id.rsplit(['/', '.']).next().unwrap_or(id).split('(').next().unwrap_or_default().to_string()).unwrap_or_default();
+    format!(
+        "{} tests of the test target {folder} are left out until Ting's index places them: Ting could not place them in a \
+         file, and the build leaves more than one of the target's files that may hold them, so Jin cannot give the line \
+         to add. `ccting grep {name} --in {} -p .` shows what Ting's index holds for the first of them ({}); once it \
+         names the file, run cjin init --undeclared again.",
+        tests.len(), folder.trim_end_matches('/'), tests.first().map(|(id, _)| id.as_str()).unwrap_or_default()
+    )
 }

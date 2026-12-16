@@ -36,6 +36,8 @@ pub struct Swift<'a> {
     slots: Mutex<BTreeMap<String, (PathBuf, std::fs::File)>>,
     notes: Mutex<BTreeSet<String>>,
     driver: OnceLock<String>,
+    /// A plan: nothing is described or built, and no folder or lock is made (k14 review).
+    planning: bool,
 }
 
 /// Said once per run when a Swift test ran (ruling 59).
@@ -49,13 +51,21 @@ impl<'a> Swift<'a> {
     pub fn new(ctx: Execution<'a>, visible: &'a BTreeSet<String>, ting: Option<&'a (dyn Ting + Sync)>, jobs: usize) -> Self {
         Swift {
             ctx, visible, ting, packages: Mutex::default(), built: Mutex::default(), jobs: AtomicUsize::new(jobs.max(1)),
-            slots: Mutex::default(), notes: Mutex::default(), driver: OnceLock::new(),
+            slots: Mutex::default(), notes: Mutex::default(), driver: OnceLock::new(), planning: false,
         }
     }
 
     /// What this run has to say once: that Swift tests ran untraced, and the cost of each package's build.
     pub fn notes(&self) -> Vec<String> {
         self.notes.lock().unwrap_or_else(|e| e.into_inner()).iter().cloned().collect()
+    }
+
+    /// This runner for a plan: it runs no SwiftPM command and makes no scratch folder or lock (k14 review). What a
+    /// test is built from is told from the package description a proof kept (`would_build`); `may_hold` and
+    /// `holder_of` cannot tell.
+    pub fn planning(mut self) -> Self {
+        self.planning = true;
+        self
     }
 
     pub(crate) fn note(&self, line: &str) {
@@ -131,9 +141,25 @@ impl<'a> Swift<'a> {
             return Ok(found.clone());
         }
         let top = self.ctx.evaluator.top();
-        let scratch = self.scratch(root)?.to_string_lossy().into_owned();
-        let described = command::run(swift, &["package", "--scratch-path", &scratch, "describe", "--type", "json"], &top.join(root))?;
-        let dump = command::run(swift, &["package", "--scratch-path", &scratch, "dump-package"], &top.join(root))?;
+        let manifest_hash = std::fs::read(top.join(root).join("Package.swift")).map(|bytes| cjin_rows::program_hash(&bytes)).unwrap_or_default();
+        let kept = self.ctx.state.join("swift").join("described").join(format!("{}.json", if root.is_empty() { "_top".to_string() } else { root.replace('/', "%") }));
+        let (described, dump) = if self.planning {
+            let text = std::fs::read_to_string(&kept).map_err(|_| format!("no description of {} is kept from a proof", shown(root)))?;
+            let saved: serde_json::Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+            if saved["manifest"] != manifest_hash.as_str() {
+                return Err(format!("{}'s Package.swift changed since its description was kept", shown(root)));
+            }
+            (saved["describe"].as_str().unwrap_or_default().to_string(), saved["dump"].as_str().unwrap_or_default().to_string())
+        } else {
+            let scratch = self.scratch(root)?.to_string_lossy().into_owned();
+            let described = command::run(swift, &["package", "--scratch-path", &scratch, "describe", "--type", "json"], &top.join(root))?;
+            let dump = command::run(swift, &["package", "--scratch-path", &scratch, "dump-package"], &top.join(root))?;
+            let saved = serde_json::json!({"manifest": manifest_hash, "describe": described, "dump": dump});
+            if let Some(folder) = kept.parent() {
+                let _ = std::fs::create_dir_all(folder).and_then(|_| std::fs::write(&kept, saved.to_string()));
+            }
+            (described, dump)
+        };
         let package = Package::from_describe(top, root, &described)?.with_manifest(&manifest::manifest(top, root, &dump)?);
         self.packages.lock().unwrap_or_else(|e| e.into_inner()).insert(root.to_string(), package.clone());
         Ok(package)
@@ -336,12 +362,68 @@ impl Runner for Swift<'_> {
     /// resources it covers (`covered`), its dependencies' and its local products' included. A file SwiftPM does not
     /// build (no source it compiles, no resource it copies, or one its manifest excludes) is not. None when the
     /// package cannot be described.
+    fn may_hold(&self, case: &TestCase, file: &str) -> Option<bool> {
+        Some(self.holders(case)?.iter().any(|f| f == file))
+    }
+
+    fn holder_of(&self, case: &TestCase) -> Option<String> {
+        match self.holders(case)?.as_slice() {
+            [one] => Some(one.clone()),
+            _ => None,
+        }
+    }
+
     fn builds_from(&self, case: &TestCase, file: &str) -> Option<bool> {
+        if self.planning {
+            return self.would_build(case, file);
+        }
         let runner = self.ctx.config.runner(&case.runner)?;
         let package = self.package(runner, &case.file()).ok()?;
         let target = package.test_target_of(&case.file())?.name.clone();
         let rows = self.covered(&self.swift(Some(runner)), &package, &target).ok()?;
         Some(rows.iter().any(|row| row.kind == WT && row.name == file))
+    }
+}
+
+impl Swift<'_> {
+    /// For a plan, which runs no SwiftPM command (k14 review): whether `case`'s test is built from `file`, told from
+    /// the description of its package a proof kept, while its `Package.swift` is unchanged. A target of its closure
+    /// builds the file when the description lists it, or when it lies in that target's sources (its folder, or the
+    /// paths its manifest lists) with a source's extension and no exclusion, or in one of its resources. None when no
+    /// description is kept, or the file lies in no target of the package.
+    fn would_build(&self, case: &TestCase, file: &str) -> Option<bool> {
+        let runner = self.ctx.config.runner(&case.runner)?;
+        let package = self.package(runner, &case.file()).ok()?;
+        let target = package.test_target_of(&case.file())?.name.clone();
+        const SOURCES: [&str; 10] = ["swift", "c", "cc", "cpp", "cxx", "m", "mm", "s", "S", "h"];
+        let source = file.rsplit_once('.').is_some_and(|(_, ext)| SOURCES.contains(&ext));
+        let takes = |t: &Target| t.holds(file) || t.resources.iter().any(|r| path_within(r, file)) || source && !t.excludes(file)
+            && match &t.listed { Some(listed) => listed.iter().any(|p| path_within(p, file)), None => path_within(&t.folder, file) };
+        if package.closure(&target).into_iter().any(takes) {
+            return Some(true);
+        }
+        package.targets.iter().any(|t| path_within(&t.folder, file)).then_some(false)
+    }
+
+    /// The sources of the test target of `case` (a test listed under its target's folder) that may hold it: those in
+    /// which Ting declares its function or method name under any owner, or, when there is none, every source the
+    /// target is compiled from. None when the package cannot be described or Ting cannot answer.
+    fn holders(&self, case: &TestCase) -> Option<Vec<String>> {
+        if self.planning {
+            return None;
+        }
+        let cjin_cases::TestKind::Swift { node } = &case.kind else { return None };
+        let runner = self.ctx.config.runner(&case.runner)?;
+        let folder = case.file();
+        let folder = folder.trim_end_matches('/');
+        let package = self.package(runner, folder).ok()?;
+        let target = package.targets.iter().find(|t| t.test && t.folder == folder)?;
+        let sources: Vec<String> = target.files.iter().filter(|f| target.declares(f) && f.ends_with(".swift")).cloned().collect();
+        let id = node.split_once("::").map_or(node.as_str(), |(_, id)| id);
+        let name = owner_and_name(&target.module, id).map(|(_, name)| name)?;
+        let found = self.ting?.declared_all(std::slice::from_ref(&name), &target.folder).ok()?;
+        let named: Vec<String> = sources.iter().filter(|f| found.get(&name).into_iter().flatten().any(|d| &d.path == *f)).cloned().collect();
+        Some(if named.is_empty() { sources } else { named })
     }
 }
 

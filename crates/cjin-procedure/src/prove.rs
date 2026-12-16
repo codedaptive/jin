@@ -121,7 +121,8 @@ impl Run<'_> {
                 report.refusal = Some(report.refusal.take().into_iter().chain(lines).collect::<Vec<_>>().join("\n"));
             }
             if !self.decided.is_empty() {
-                report.size = Some(self.plan_size()?);
+                let refused: BTreeSet<String> = known.keys().filter(|f| self.refused(f, &known)).cloned().collect();
+                report.size = Some(self.plan_size(&refused)?);
             }
             return Ok(());
         }

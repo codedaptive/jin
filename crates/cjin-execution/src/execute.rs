@@ -44,8 +44,12 @@ pub fn execute(
     if cfg!(target_os = "macos") && ctx.tools.is_some() && !env.iter().any(|(name, _)| name == "JIN_SYSTEM_TOOLS") {
         env.push(("JIN_SYSTEM_TOOLS".into(), IN_PLACE.join(":")));
     }
-    let mut run = ctx.tracer.trace(&program, &args, &cwd, &keep, &env, TEST_DEADLINE * cases.max(1) as u32, ctx.tools);
+    let (limit, by_bound) = cjin_runner::test_limit(cases);
+    let mut run = ctx.tracer.trace(&program, &args, &cwd, &keep, &env, limit, ctx.tools);
     let stopped = run.over_limit && run.code.is_none();
+    if stopped && by_bound {
+        return Err(RunError::Bounded { message: cjin_runner::stopped_at_bound(&case.id, limit), kept: vec![None; cases.max(1)] });
+    }
     ctx.register_utilities(&mut run, &mut rows);
     let mut causes = Vec::new();
     for entry in &run.unseen {

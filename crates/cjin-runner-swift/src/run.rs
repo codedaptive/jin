@@ -56,7 +56,8 @@ impl Swift<'_> {
         let started = Instant::now();
         let mut child = cjin_runner::own_group(&mut command).spawn().map_err(|e| format!("4:{swift} test: {e}"))?;
         let pipes = cjin_runner::Pipes::take(&mut child);
-        let status = wait_bounded(&mut child, TEST_DEADLINE * cases.len() as u32)?;
+        let (limit, by_bound) = cjin_runner::test_limit(cases.len());
+        let status = wait_bounded(&mut child, limit)?;
         let wall = started.elapsed().as_millis() as i64;
         let (out, err) = pipes.finish();
         let output = format!("{}{}", String::from_utf8_lossy(&out), String::from_utf8_lossy(&err));
@@ -94,6 +95,10 @@ impl Swift<'_> {
             }));
         }
         let Some(status) = status else {
+            if by_bound {
+                let kept = match reported(&ids, &ended, &base) { Some(RunError::Partial(kept)) => kept, _ => vec![None; ids.len()] };
+                return Err(RunError::Bounded { message: cjin_runner::stopped_at_bound(&case.id, limit), kept });
+            }
             if let Some(kept) = reported(&ids, &ended, &base) {
                 return Err(kept);
             }

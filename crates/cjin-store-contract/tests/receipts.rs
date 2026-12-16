@@ -224,3 +224,15 @@ fn unsettled_among_names_each_test_of_the_prefixes_holding_a_result_not_forgotte
         assert!(db.unsettled_among(&[]).unwrap().is_empty());
     });
 }
+
+/// Ruling 86 (trial 4, item 1): thousands of prefixes, as a zone of 2,000 paths gives, are asked in bounded queries;
+/// one query naming them all was refused ("Expression tree is too large").
+#[test]
+fn r86_unsettled_among_takes_any_number_of_prefixes() {
+    both(|db| {
+        db.save_runs(&[SavedRun { test: "py:tests/t1999.py::test", ..run("k", "fail", &[]) }]).unwrap();
+        let prefixes: Vec<String> = (0..2000).flat_map(|n| [format!("py:tests/t{n}.py/"), format!("py:tests/t{n}.py::")]).collect();
+        let names: Vec<String> = db.unsettled_among(&prefixes).unwrap().into_iter().collect();
+        assert_eq!(names, ["py:tests/t1999.py::test"]);
+    });
+}

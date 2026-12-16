@@ -26,6 +26,8 @@ pub struct Launch {
     pub faults: Faults,
     pub tracer_fault: bool,
     pub launched: usize,
+    /// How many tests the invocation's bound stopped before they ended (ruling 88).
+    pub stopped: usize,
 }
 
 /// How many times a test whose run started programs Jin had not seen is rebuilt and run again in one invocation.
@@ -51,8 +53,7 @@ impl Launch {
         ready: impl Fn(Duration) -> bool + Sync,
         run: impl Fn(&[&TestCase]) -> Result<Vec<TestRun>, RunError> + Sync,
     ) -> Result<(), String> {
-        let units: Vec<Vec<&TestCase>> = cases.chunk_by(|a, b| self.together(&a.0, &b.0))
-            .map(|chunk| chunk.iter().map(|(case, _)| case).collect()).collect();
+        let units = self.units(cases);
         let starts: Vec<usize> = units.iter().scan(0, |at, unit| {
             let start = *at;
             *at += unit.len();
@@ -69,11 +70,8 @@ impl Launch {
             }
             Ok(())
         };
-        schedule::schedule(&units, jobs, &this.exclusive, |unit| this.need(unit), ready, run, learn, LEARNING, |unit, attempts| {
+        let started = schedule::schedule(&units, jobs, &this.exclusive, |unit| this.need(unit), ready, run, learn, LEARNING, |unit, attempts| {
             let start = starts[unit];
-            if attempts.iter().any(Option::is_some) {
-                left.launched += 1;
-            }
             let mut completed = Vec::new();
             let mut go_on = true;
             for (offset, attempt) in attempts.into_iter().enumerate() {
@@ -98,6 +96,7 @@ impl Launch {
             }
             go_on && left.result.is_ok()
         });
+        left.launched = started;
         report.pending.extend(cases.iter().zip(&handled).filter(|(_, done)| !**done).map(|(case, _)| case.clone()));
         report.remaining = report.pending.len();
         if !left.refusals.is_empty() {
@@ -107,6 +106,7 @@ impl Launch {
         self.faults.extend(left.faults);
         self.tracer_fault |= left.tracer_fault;
         self.launched += left.launched;
+        self.stopped += left.stopped;
         left.result
     }
 }

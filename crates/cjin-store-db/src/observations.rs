@@ -7,6 +7,11 @@ use ccsrv_db::persistence_kit::{Column, StoragePredicate, TypedValue};
 use ccsrv_db::Db;
 use cjin_store::*;
 use std::collections::HashMap;
+
+/// The most prefixes one query names: SQLite nests each `OR` one level deeper and refuses a tree deeper than 1000
+/// (ruling 86).
+const PREFIXES_AT_ONCE: usize = 100;
+
 impl Observations for Database {
     fn observations_of(&self, tests: &[String]) -> Result<HashMap<(String, String), Vec<Observation>>, String> {
         let mut out = HashMap::new();
@@ -20,18 +25,22 @@ impl Observations for Database {
             return Ok(Default::default());
         }
         let test = || Column::new("observations", "test");
-        let among = prefixes.iter().map(|prefix| StoragePredicate::And(vec![
-            StoragePredicate::Gte(test(), TypedValue::Text(prefix.clone())),
-            StoragePredicate::Lt(test(), TypedValue::Text(format!("{prefix}{}", char::MAX))),
-        ])).collect();
-        let failing = StoragePredicate::And(vec![
-            StoragePredicate::Or(among),
-            StoragePredicate::Neq(Column::new("observations", "outcome"), TypedValue::Text("pass".into())),
-            StoragePredicate::Eq(Column::new("observations", "forgotten"), TypedValue::Int(0)),
-        ]);
         self.0.read(|store| {
-            let rows = store.query("observations", Some(&failing), &[], None, None).map_err(Db::kit)?;
-            Ok(rows.iter().map(|row| text_of(row, "test")).collect())
+            let mut found = std::collections::BTreeSet::new();
+            for batch in prefixes.chunks(PREFIXES_AT_ONCE) {
+                let among = batch.iter().map(|prefix| StoragePredicate::And(vec![
+                    StoragePredicate::Gte(test(), TypedValue::Text(prefix.clone())),
+                    StoragePredicate::Lt(test(), TypedValue::Text(format!("{prefix}{}", char::MAX))),
+                ])).collect();
+                let failing = StoragePredicate::And(vec![
+                    StoragePredicate::Or(among),
+                    StoragePredicate::Neq(Column::new("observations", "outcome"), TypedValue::Text("pass".into())),
+                    StoragePredicate::Eq(Column::new("observations", "forgotten"), TypedValue::Int(0)),
+                ]);
+                let rows = store.query("observations", Some(&failing), &[], None, None).map_err(Db::kit)?;
+                found.extend(rows.iter().map(|row| text_of(row, "test")));
+            }
+            Ok(found)
         }).map_err(|e| e.to_string())
     }
     fn output_for(&self, id: &str) -> Result<Option<String>, String> {

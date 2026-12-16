@@ -150,3 +150,6 @@ fn external_edit_holds_only_the_reader_between_two_passing_tests() {
     report::counts(&repo.full(0), 1);
     repo.prove(&[]);
 }
+mod trial4;
+mod review_k14;
+mod review_k14_swift;

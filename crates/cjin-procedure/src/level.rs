@@ -233,6 +233,7 @@ impl Run<'_> {
             }
         });
         self.proved.launched += launch.launched;
+        self.proved.stopped += launch.stopped;
         self.proved.faults.extend(launch.faults);
         self.proved.tracer_fault |= launch.tracer_fault;
         outcome

@@ -119,8 +119,10 @@ fn r72_the_first_file_is_launched_whatever_it_needs_and_a_later_one_is_held_back
     }
     assert!(indexed.status.success() && synced.status.success(), "{indexed:?} {synced:?}");
     assert_eq!(full["ran"].as_i64(), Some(2), "{full}");
-    assert_eq!((bounded["exit"].as_i64(), bounded["ran"].as_i64()), (Some(5), Some(1)),
-        "the first file was not launched, or the second was not held back: {bounded}");
+    let findings = bounded["findings"].to_string();
+    assert_eq!((bounded["exit"].as_i64(), bounded["ran"].as_i64()), (Some(4), Some(0)), "ruling 88: the bound stops the first: {bounded}");
+    assert!(findings.contains("1 test runs were started, but the bound stopped 1 tests"),
+        "the first file was not launched, the second was not held back, or the call did not say why it made no progress: {bounded}");
 }
 
 /// The bound is in force before the first discovery step: a `cargo metadata` that never ends while the roots of a

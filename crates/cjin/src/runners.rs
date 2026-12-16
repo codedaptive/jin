@@ -20,9 +20,12 @@ impl<'a> Runners<'a> {
         events: &'a (dyn Fn(std::time::SystemTime) -> (BTreeSet<String>, bool) + Sync),
         ting: &'a (dyn cjin_ting::Ting + Sync),
         jobs: usize,
+        plan: bool,
     ) -> Self {
         let execution = execution(ctx, events);
-        Self { cargo: Cargo::new(execution, &ctx.visible).with_build_reads(reads).with_ting(ting), python: Pytest(execution), swift: Swift::new(execution, &ctx.visible, Some(ting), jobs) }
+        let swift = Swift::new(execution, &ctx.visible, Some(ting), jobs);
+        let swift = if plan { swift.planning() } else { swift };
+        Self { cargo: Cargo::new(execution, &ctx.visible).with_build_reads(reads).with_ting(ting), python: Pytest(execution), swift }
     }
 
     /// The runners of `cjin init`, which lists tests and runs none: a Cargo package's test targets are built untraced,

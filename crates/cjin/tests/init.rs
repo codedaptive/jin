@@ -101,7 +101,7 @@ fn r46_init_finds_a_python_package_beside_its_tests_folder_and_shows_every_build
     let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
     assert_eq!(out.status.code(), Some(0), "{text}");
     let written = std::fs::read_to_string(top.join("jin.toml")).unwrap();
-    assert!(written.contains("[[zone]]\nname = \"shop\"\npaths = [\"src/shop\", \"tests/test_cart.py\"]"), "a test beside the code was not placed: {written}");
+    assert!(written.contains("[[zone]]\nname = \"shop\"\npaths = [\"src/shop\", \"tests\"]"), "ruling 90: the folder of the tests beside the code was not placed whole: {written}");
     assert!(text.contains("    shop (src/shop): in zone shop"), "{text}");
     assert!(text.contains("To split a zone"), "{text}");
 }
@@ -196,7 +196,7 @@ fn init_takes_test_files_from_the_runners_listing_and_never_changes_a_zone_that_
     let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
     assert_eq!(out.status.code(), Some(0), "{text}");
     assert_eq!(std::fs::read_to_string(top.join("jin.toml")).unwrap(), config, "init changed a zone that existed: {text}");
-    assert!(text.contains("\n    shop\ttests/test_cart.py\n"), "{text}");
+    assert!(text.contains("\n    shop\ttests\n"), "ruling 90: {text}");
     assert_eq!(String::from_utf8_lossy(&lines.stdout), "tests/test_more.py\t# codechi:test rit\n",
         "a file holding no test was listed, or a test was missed: {}", String::from_utf8_lossy(&lines.stderr));
 }

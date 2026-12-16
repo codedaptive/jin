@@ -14,10 +14,11 @@ pub fn zones_used(survey: &Survey, file: &str) -> BTreeSet<String> {
 }
 
 /// Where each test file of `tests` that lies in no zone goes: into the one zone it was measured to use, or, when it
-/// uses several zones or none, left outside the zones, with those zones. A test unit's folder (one of `units`, a Swift
-/// test target) is placed whole when every test file of it in no zone goes to the same zone; otherwise its files are
-/// placed one by one.
-pub fn placements(survey: &Survey, tests: &BTreeSet<String>, units: &[String]) -> (Vec<(String, String)>, Vec<(String, Vec<String>)>) {
+/// uses several zones or none, left outside the zones, with those zones. A folder is placed whole, in place of its
+/// files, when every file of it goes to the same zone (ruling 90): each test file of it placed there, every other file
+/// of it already in that zone or in none, none left outside; the widest such folder below the top that holds no zone's
+/// path is named.
+pub fn placements(survey: &Survey, tests: &BTreeSet<String>) -> (Vec<(String, String)>, Vec<(String, Vec<String>)>) {
     let mut each: BTreeMap<String, String> = BTreeMap::new();
     let mut outside = Vec::new();
     for file in tests.iter().filter(|f| zone_of(survey, f).is_none()) {
@@ -28,21 +29,49 @@ pub fn placements(survey: &Survey, tests: &BTreeSet<String>, units: &[String]) -
             outside.push((file.clone(), used.into_iter().collect()));
         }
     }
+    let goes = folders_going(survey, tests, &each);
     let mut placed: BTreeSet<(String, String)> = BTreeSet::new();
-    for folder in units {
-        let files: Vec<&String> = tests.iter().filter(|f| zone_of(survey, f).is_none() && cjin_cases::path_within(folder, f)).collect();
-        let zones: BTreeSet<Option<&String>> = files.iter().map(|f| each.get(*f)).collect();
-        if let (false, [Some(zone)]) = (files.is_empty(), zones.into_iter().collect::<Vec<_>>().as_slice()) {
-            placed.insert(((*zone).clone(), folder.clone()));
-            for file in files {
-                each.remove(file);
-            }
-        }
+    for (file, zone) in &each {
+        let holds_zone = |folder: &str| survey.zones.iter().any(|z| z.paths.iter().any(|p| cjin_cases::path_within(folder, p)));
+        let folder = ancestors(file).into_iter()
+            .find(|folder| !holds_zone(folder) && goes.get(folder).is_some_and(|to| to.as_deref() == Some(zone.as_str())));
+        placed.insert((zone.clone(), folder.unwrap_or_else(|| file.clone())));
     }
-    placed.extend(each.into_iter().map(|(file, zone)| (zone, file)));
     let mut placed: Vec<(String, String)> = placed.into_iter().collect();
     placed.sort_by(|a, b| a.1.cmp(&b.1));
     (placed, outside)
+}
+
+/// For each folder holding a file of `each`, the one zone every file of it goes to (None when they go to several, or
+/// one is left outside): a file in a zone goes to that zone, a test file to its zone in `each`, any other file
+/// nowhere in particular.
+fn folders_going(survey: &Survey, tests: &BTreeSet<String>, each: &BTreeMap<String, String>) -> BTreeMap<String, Option<String>> {
+    let mut goes: BTreeMap<String, Option<String>> = each.keys().flat_map(|f| ancestors(f)).map(|folder| (folder, None)).collect();
+    let mut seen: BTreeMap<String, BTreeSet<Option<String>>> = BTreeMap::new();
+    for file in &survey.files {
+        let to = match zone_of(survey, file) {
+            Some(zone) => Some(zone),
+            None if tests.contains(file) => Some(each.get(file).cloned().unwrap_or_default()),
+            None => continue,
+        };
+        for folder in ancestors(file).into_iter().filter(|folder| goes.contains_key(folder)) {
+            seen.entry(folder).or_default().insert(to.clone());
+        }
+    }
+    for (folder, zones) in seen {
+        if let [Some(zone)] = zones.into_iter().collect::<Vec<_>>().as_slice() {
+            if !zone.is_empty() {
+                goes.insert(folder, Some(zone.clone()));
+            }
+        }
+    }
+    goes
+}
+
+/// The folders holding `file`, widest first, the top of the repository left out.
+fn ancestors(file: &str) -> Vec<String> {
+    let parts: Vec<&str> = file.split('/').collect();
+    (1..parts.len()).map(|n| parts[..n].join("/")).collect()
 }
 
 /// `text` (a `jin.toml`) with each of `adds` (zone, path) added to that zone's one-line `paths = [...]`; None when a

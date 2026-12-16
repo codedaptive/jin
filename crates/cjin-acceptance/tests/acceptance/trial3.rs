@@ -152,7 +152,7 @@ fn item_2_a_test_ting_cannot_place_does_not_stop_the_listing() {
 
 /// A Swift Testing suite shaped like moot-core's `PassageViewsTests.swift`: an `@Suite` struct with a nested type, its
 /// tests, and a `#"""` raw string of JSON at its end holding `"#`, after which Ting indexes the tests as free functions.
-const PASSAGES: &str = r####"// codechi:test zut
+pub(super) const PASSAGES: &str = r####"// codechi:test zut
 import Testing
 import Foundation
 @testable import Shop

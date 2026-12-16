@@ -12,12 +12,13 @@ pub(crate) struct Left {
     pub faults: Faults,
     pub tracer_fault: bool,
     pub launched: usize,
+    pub stopped: usize,
     pub result: Result<(), String>,
 }
 
 impl Default for Left {
     fn default() -> Self {
-        Left { refusals: Vec::new(), refused: 0, faults: Faults::new(), tracer_fault: false, launched: 0, result: Ok(()) }
+        Left { refusals: Vec::new(), refused: 0, faults: Faults::new(), tracer_fault: false, launched: 0, stopped: 0, result: Ok(()) }
     }
 }
 
@@ -59,6 +60,14 @@ impl Left {
                 pending(report, why.to_vec());
                 self.refused += 1;
                 self.refusals.push(message);
+                Ok(None)
+            }
+            Err(RunError::Bounded { message, .. }) => {
+                pending(report, why.to_vec());
+                if !report.findings.contains(&message) {
+                    report.findings.push(message);
+                }
+                self.stopped += 1;
                 Ok(None)
             }
             Err(RunError::Fatal(error)) => {

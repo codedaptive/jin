@@ -55,7 +55,7 @@ fn prove_with<S: Store + Sync>(args: &ProveArgs, started: Instant, report: &mut 
     let events = |started| changes.since(started);
     let end = args.within.map(|within| started + within);
     let ting = CliTing::from_env(&ctx.repo.top).with_deadline(end);
-    let runners = crate::runners::Runners::new(ctx, db, &events, &ting, args.jobs);
+    let runners = crate::runners::Runners::new(ctx, db, &events, &ting, args.jobs, args.plan);
     let bound = Bound::new(args.within, started);
     let ready = |need| bound.ready(need);
     let fits = |need| bound.fits(need);
@@ -77,7 +77,7 @@ fn prove_with<S: Store + Sync>(args: &ProveArgs, started: Instant, report: &mut 
     if args.plan {
         return Ok(());
     }
-    bound.close(args, proved.launched, report);
+    bound.close(args, proved.launched, proved.stopped, report);
     if let Some(because) = &args.because {
         db.save_finding("full run", "", &[], because)?;
     }

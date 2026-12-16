@@ -98,15 +98,23 @@ impl Pipes {
 
 /// Waits for `child` up to `limit`; then stops it with every process it started (`stop_tree`; the child was started in
 /// a group of its own, `own_group`). None when it was stopped.
+/// Every process it started is looked for as it runs, so one that left the group, or whose parent ended, is stopped
+/// too (ruling 87).
 pub fn wait_bounded(child: &mut Child, limit: Duration) -> Result<Option<ExitStatus>, String> {
     let end = Instant::now() + limit;
+    let mut family = crate::Family::default();
+    let mut next_look = Instant::now();
     loop {
         if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
             return Ok(Some(status));
         }
         if Instant::now() >= end {
-            stop_tree(child);
+            stop_family(child, &mut family);
             return Ok(None);
+        }
+        if Instant::now() >= next_look {
+            family.look(child.id());
+            next_look = Instant::now() + Duration::from_millis(250);
         }
         std::thread::sleep(Duration::from_millis(10));
     }
@@ -122,6 +130,14 @@ pub fn own_group(command: &mut Command) -> &mut Command {
 /// Stops `child` and every process of its group (started with `own_group`), then reaps it: a grandchild still
 /// holding its output open cannot outlive the bound.
 pub fn stop_tree(child: &mut Child) {
+    stop_family(child, &mut crate::Family::default());
+}
+
+/// `stop_tree`, ending as well every process of `family` and every one descended from the child now, whatever group
+/// each is in (ruling 87).
+fn stop_family(child: &mut Child, family: &mut crate::Family) {
+    #[cfg(unix)]
+    family.end(child.id());
     #[cfg(unix)]
     if let Ok(pid) = libc::pid_t::try_from(child.id()) {
         // SAFETY: kill only sends a signal; a negative pid names the child's own process group.

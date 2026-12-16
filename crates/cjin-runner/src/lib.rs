@@ -1,10 +1,12 @@
 //! Listing a source and executing an individual case.
 mod bounded;
+mod family;
+pub use family::Family;
 mod limits;
 mod merged;
 pub use bounded::{own_group, run_bounded, stop_tree, wait_bounded, Ended, Pipes};
 pub use merged::run_bounded_merged;
-pub use limits::{bound_invocation, build_limit, deadline, past_limit, BUILD_DEADLINE, PIPE_GRACE, TEST_DEADLINE};
+pub use limits::{bound_invocation, build_limit, deadline, past_limit, stopped_at_bound, test_limit, BUILD_DEADLINE, PIPE_GRACE, TEST_DEADLINE};
 use cjin_cases::{RunnerConfig, TestCase};
 use cjin_rows::Row;
 /// A complete, successful listing of one source: its registration rows and its test ids.
@@ -68,6 +70,9 @@ pub enum RunError {
     /// failure it reported (Some, kept), or nothing (None: that test is run again alone). A failure is never lost to a
     /// retry that passes.
     Partial(Vec<Option<TestRun>>),
+    /// The invocation's bound stopped the run before its tests ended (ruling 88): what the run reported is kept as in
+    /// `Partial`, and the rest are left to run on the next call, neither refused nor an error.
+    Bounded { message: String, kept: Vec<Option<TestRun>> },
 }
 
 impl RunError {
@@ -123,6 +128,17 @@ pub trait Runner {
     /// can tell (a Swift target's sources and resources as SwiftPM resolves them), None when it cannot, and the
     /// folder's list of names stands for it (a test that lists a folder as it runs).
     fn builds_from(&self, _case: &TestCase, _file: &str) -> Option<bool> {
+        None
+    }
+    /// For `case`, a test its runner lists under its test target as a whole (Ting could not place it in a file, ruling
+    /// 81), whether `file` may hold it: one of the sources the build compiles the target from in which Ting declares
+    /// the test's name under any owner, or the target's only source (ruling 89). None when the runner cannot tell.
+    fn may_hold(&self, _case: &TestCase, _file: &str) -> Option<bool> {
+        None
+    }
+    /// For such a `case`, the one source of its target that may hold it (`may_hold`), when the build and Ting's index
+    /// leave only one; None otherwise.
+    fn holder_of(&self, _case: &TestCase) -> Option<String> {
         None
     }
 }

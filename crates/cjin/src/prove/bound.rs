@@ -41,13 +41,14 @@ impl Bound {
         ok
     }
 
-    /// Says when the first test file was launched and how many file runs started. With tests left to run (exit 5):
-    /// when nothing could be launched within the bound, says why and exits 4 instead of asking to be repeated;
-    /// otherwise names the same command to repeat. A failure or a refusal has already outranked 5.
-    pub(super) fn close(&self, args: &ProveArgs, launched: usize, report: &mut Report) {
+    /// Says when the first test was launched and how many test runs started (ruling 88: every run started counts,
+    /// whatever became of it). With tests left to run (exit 5): when nothing could be launched within the bound, or
+    /// every run launched was stopped by it before any test ended, says why and exits 4 instead of asking to be
+    /// repeated; otherwise names the same command to repeat. A failure or a refusal has already outranked 5.
+    pub(super) fn close(&self, args: &ProveArgs, launched: usize, stopped: usize, report: &mut Report) {
         if let Some(first) = self.first.get().filter(|_| launched > 0) {
             report.findings.push(format!(
-                "the first test file was launched {:.1} s after the start; {launched} file runs started in this invocation.",
+                "the first test was launched {:.1} s after the start; {launched} test runs started in this invocation.",
                 first.as_secs_f64()
             ));
         }
@@ -57,11 +58,20 @@ impl Bound {
         let denied = *self.denied.lock().unwrap_or_else(|e| e.into_inner());
         if let (Some(within), Some(_), 0) = (self.within, denied, launched) {
             report.exit = 4;
-            let why = "the bound passed before the first test file could be launched";
+            let why = "the bound passed before the first test could be launched";
             report.findings.push(format!(
                 "--within {} s left no time to launch a test: {:.1} s had gone on reading, listing and building, and {why}. \
                  Nothing was launched, so the same command could stop at the same place: give a larger --within, or none.",
                 within.as_secs(), self.started.elapsed().as_secs_f64()
+            ));
+            return;
+        }
+        if let (Some(within), true) = (self.within, stopped > 0 && report.ran.is_empty()) {
+            report.exit = 4;
+            report.findings.push(format!(
+                "--within {} s: {launched} test runs were started, but the bound stopped {stopped} tests before any test \
+                 ended, so nothing was saved and the same command would stop at the same place. Give a larger --within, or none.",
+                within.as_secs()
             ));
             return;
         }

@@ -169,6 +169,9 @@ impl Run<'_> {
         for runner in configs {
             for target in &runner.roots {
                 let source = format!("{}:{}", runner.name, target.path);
+                if !refused.visited.contains(&source) {
+                    continue;
+                }
                 let why = refused.failed.contains(&source).then(|| {
                     refused.messages.iter().find(|m| m.starts_with(&format!("{source}:"))).cloned().unwrap_or_else(|| format!("{source}: its listing failed"))
                 });
@@ -208,7 +211,7 @@ impl Run<'_> {
             why.extend(picked.files.get(&listed.file).into_iter().flatten().cloned());
             why.extend(picked.ids.get(&listed.case.id).into_iter().flatten().cloned());
             if listed.file.ends_with('/') {
-                why.extend(self.target_reached(id, level, &listed.file, picked));
+                why.extend(self.target_reached(id, level, &listed.case, &listed.file, picked));
             }
             if !why.is_empty() {
                 why.dedup();
@@ -253,12 +256,15 @@ impl Run<'_> {
     }
 
     /// Why a test of the test target whose folder is `file` (Ting could not place it in a file) is picked, if it is:
-    /// a file inside the folder was picked, reached or changed for node `id` at `level` (ruling 81).
-    fn target_reached(&self, id: &str, level: &str, file: &str, picked: &Selection) -> Option<String> {
+    /// a file inside the folder that the target is built from, as its runner resolves it now (or cannot tell), was
+    /// picked, reached or changed for node `id` at `level` (ruling 81; k14 review).
+    fn target_reached(&self, id: &str, level: &str, case: &TestCase, file: &str, picked: &Selection) -> Option<String> {
         let folder = [file.trim_end_matches('/').to_string()];
         let changed = self.scope.changed.get(&(id.to_string(), level.to_string()));
         let mut files = picked.files.keys().chain(picked.uncertain.keys()).chain(changed.into_iter().flat_map(|c| c.files.iter()));
-        files.any(|f| within(&folder, f)).then(|| format!("a file of its test target {} changed or was reached; Ting could not place it in a file", folder[0]))
+        let kind = self.world.config.runner(&case.runner).map_or("", |r| r.kind.as_str());
+        let member = |f: &String| self.world.runners.runner(kind).builds_from(case, f) != Some(false);
+        files.any(|f| within(&folder, f) && member(f)).then(|| format!("a file of its test target {} changed or was reached; Ting could not place it in a file", folder[0]))
     }
 
     /// Every listed test's file, by test id.

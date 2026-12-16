@@ -77,8 +77,9 @@ pub struct Repo {
     pub compiled: BTreeMap<String, Vec<String>>,
     /// The runner roots (`runner:root`) listed, in order, across proofs.
     pub listed: Mutex<Vec<String>>,
-    /// Whether a listing records what it read (each listed test's file, at its state now), so a stored listing is
-    /// current while those files are unchanged; without, no stored listing is ever current.
+    /// Whether a listing records what it read (each listed test's file, at its state now, and its folder's list of
+    /// names, which never changes here), so a stored listing is current while those files are unchanged; without, no
+    /// stored listing is ever current.
     pub listing_rows: bool,
     /// The `jobs` each preparation was given, across proofs.
     pub prepared: Mutex<Vec<usize>>,
@@ -236,6 +237,7 @@ impl Repo {
 }
 
 /// The ids of the tests that ran.
+#[allow(dead_code)]
 pub fn ran(report: &Report) -> Vec<String> {
     report.ran.iter().map(|r| r.case.id.clone()).collect()
 }
@@ -287,6 +289,8 @@ impl Runner for Fakes<'_> {
             })
         }).cloned().collect();
         let mut rows: Vec<Row> = tests.iter().filter_map(|test| self.files.get(test).cloned()).collect();
+        let folders: Vec<Row> = rows.iter().map(|row| Row::new(cjin_rows::LIST, row.name.rsplit_once('/').map_or(".", |(f, _)| f), "-")).collect();
+        rows.extend(folders);
         rows.sort();
         rows.dedup();
         Ok(Discovery { ignored: Vec::new(), rows, tests })

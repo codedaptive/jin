@@ -23,23 +23,34 @@ pub(crate) fn merge_example(survey: &Survey, groups: &[(String, Vec<String>)]) -
         paths.join(", "), gone.join(", "))
 }
 
-/// The split written out, as an example: the first zone holding two paths gets one table per path; otherwise the
-/// first zone whose path holds two folders with files gets one table per folder.
+/// The split written out, as an example, never separating code from the tests placed with it (ruling 90): the first
+/// zone holding two paths that each hold code, and no path of tests alone, gets one table per path; otherwise the first
+/// zone with no path of tests alone whose path holds two folders, each with code, gets one table per folder. Code is a
+/// file that is no test file and has none in its folder or below it: a package's `__init__.py` beside its tests is
+/// theirs.
 pub(crate) fn split_example(survey: &Survey) -> String {
     let table = |name: &str, paths: &[String]| {
         let paths: Vec<String> = paths.iter().map(|p| format!("{p:?}")).collect();
         format!("       [[zone]]\n       name = {name:?}\n       paths = [{}]\n", paths.join(", "))
     };
-    if let Some(zone) = survey.zones.iter().find(|z| z.paths.len() >= 2) {
+    let with_tests: std::collections::BTreeSet<&str> = survey.tests.iter()
+        .flat_map(|t| t.match_indices('/').map(move |(at, _)| &t[..at]).chain([""])).collect();
+    let holds_code = |path: &str| survey.files.iter()
+        .any(|f| cjin_cases::path_within(path, f) && !survey.tests.contains(f) && !with_tests.contains(f.rsplit_once('/').map_or("", |(folder, _)| folder)));
+    let whole = |zone: &&cjin_cases::ZoneConfig| zone.paths.iter().all(|p| holds_code(p));
+    if let Some(zone) = survey.zones.iter().filter(whole).find(|z| z.paths.len() >= 2) {
         let (first, rest) = zone.paths.split_at(1);
         return format!("     For example, splitting {} by its paths is written:\n{}{}     in place of its one table.\n", zone.name,
             table(&format!("{}-1", zone.name), first), table(&format!("{}-2", zone.name), rest));
     }
-    for zone in &survey.zones {
+    for zone in survey.zones.iter().filter(whole) {
         let path = &zone.paths[0];
         let folders: std::collections::BTreeSet<String> = survey.files.iter()
             .filter_map(|f| f.strip_prefix(&format!("{path}/"))?.split_once('/').map(|(folder, _)| format!("{path}/{folder}")))
             .collect();
+        if folders.iter().any(|folder| !holds_code(folder)) {
+            continue;
+        }
         let folders: Vec<String> = folders.into_iter().collect();
         if folders.len() >= 2 {
             let (first, rest) = folders.split_at(1);

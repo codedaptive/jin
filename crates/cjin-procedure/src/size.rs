@@ -46,8 +46,9 @@ impl Run<'_> {
     /// The same said with `--plan`, from what is known without listing or building: the tests the current stored
     /// listings name in each picked file (for a full run, every test of the node and level they name, product files
     /// included), less those a stored result answers; and the files, or with a full run the nodes, no current stored
-    /// listing covers, whose count is not yet known.
-    pub(crate) fn plan_size(&self) -> Result<String, String> {
+    /// listing covers, whose count is not yet known. A test in one of `refused` (files a proof refuses until they declare
+    /// their level) is never counted.
+    pub(crate) fn plan_size(&self, refused: &BTreeSet<String>) -> Result<String, String> {
         let world = self.world;
         let mut size = Size::default();
         for (id, level) in &self.order {
@@ -66,7 +67,7 @@ impl Run<'_> {
                 }
             }
             let mut doubtful = BTreeSet::new();
-            for (file, why) in picked.files.iter().chain(&picked.uncertain) {
+            for (file, why) in picked.files.iter().chain(&picked.uncertain).filter(|(file, _)| !refused.contains(*file)) {
                 let Some(known) = listed_tests(world, &self.scope, id, file, picked)? else {
                     size.unknown.insert(file.clone());
                     continue;
@@ -89,7 +90,11 @@ impl Run<'_> {
             let mut files = BTreeMap::new();
             for (test, why) in tests {
                 let Some(case) = world.config.runners.iter().find_map(|runner| TestCase::parse(&test, runner)) else { continue };
-                files.insert(test.clone(), crate::write::file_of(world, &test)?.unwrap_or_default());
+                let file = crate::write::file_of(world, &test)?.unwrap_or_default();
+                if refused.contains(&file) {
+                    continue;
+                }
+                files.insert(test.clone(), file);
                 cases.push((case, why));
             }
             let changed = self.scope.changed.get(&(id.clone(), level.clone())).cloned().unwrap_or_default();

@@ -8,4 +8,6 @@ pub struct Proved {
     pub faults: Faults,
     pub tracer_fault: bool,
     pub launched: usize,
+    /// How many tests the invocation's bound stopped before they ended (ruling 88).
+    pub stopped: usize,
 }

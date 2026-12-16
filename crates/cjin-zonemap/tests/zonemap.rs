@@ -168,15 +168,15 @@ fn a_test_beside_the_code_goes_to_the_one_zone_it_uses_and_one_using_two_stays_o
     survey.used.get_mut("a").unwrap().extend(["tests/test_both.py".to_string(), "Tests/ATests/x.swift".to_string()]);
     survey.units.push(("Tests/ATests".into(), Some(vec!["crates/a".into()])));
     let tests = ["tests/test_b.py", "tests/test_both.py", "Tests/ATests/x.swift", "crates/a/tests/t.rs"].map(String::from).into();
-    let (placed, outside) = placements(&survey, &tests, &["Tests/ATests".to_string()]);
-    assert_eq!(placed, [("a".to_string(), "Tests/ATests".to_string()), ("b".to_string(), "tests/test_b.py".to_string())]);
+    let (placed, outside) = placements(&survey, &tests);
+    assert_eq!(placed, [("a".to_string(), "Tests".to_string()), ("b".to_string(), "tests/test_b.py".to_string())], "ruling 90: Tests holds no other file");
     assert_eq!(outside, [("tests/test_both.py".to_string(), vec!["a".to_string(), "b".to_string()])]);
     assert_eq!(proposed_level(&survey, "tests/test_b.py", true, "zut", "zit", "rit"), "zut");
     assert_eq!(proposed_level(&survey, "tests/test_both.py", false, "zut", "zit", "rit"), "rit");
     assert_eq!(proposed_level(&survey, "crates/a/tests/t.rs", false, "zut", "zit", "rit"), "rit", "it uses b, another zone");
     let text = "levels = [\"zut\"]\n\n[[zone]]\nname = \"a\"\npaths = [\"crates/a\"]\n\n[[zone]]\nname = \"b\"\npaths = [\"crates/b\"]\n";
     let edited = add_paths(text, &placed).unwrap();
-    assert!(edited.contains("name = \"a\"\npaths = [\"crates/a\", \"Tests/ATests\"]") && edited.contains("paths = [\"crates/b\", \"tests/test_b.py\"]"), "{edited}");
+    assert!(edited.contains("name = \"a\"\npaths = [\"crates/a\", \"Tests\"]") && edited.contains("paths = [\"crates/b\", \"tests/test_b.py\"]"), "{edited}");
     assert_eq!(add_paths(text, &[("c".to_string(), "x".to_string())]), None);
 }
 
@@ -194,9 +194,26 @@ fn each_test_file_is_measured_by_itself_and_a_use_its_unit_rules_out_is_dropped(
     survey.used.get_mut("b").unwrap().extend(["Tests/ABTests/two.swift", "Tests/ATests/x.swift"].map(String::from));
     assert_eq!(zones_used(&survey, "Tests/ATests/x.swift"), ["a".to_string()].into(), "a use its unit's dependencies rule out was kept");
     let tests = ["Tests/ABTests/one.swift", "Tests/ABTests/two.swift", "Tests/ATests/x.swift"].map(String::from).into();
-    let units = ["Tests/ABTests".to_string(), "Tests/ATests".to_string()];
-    let (placed, outside) = placements(&survey, &tests, &units);
+    let (placed, outside) = placements(&survey, &tests);
     assert_eq!(placed, [("a".to_string(), "Tests/ABTests/one.swift".to_string()), ("a".to_string(), "Tests/ATests".to_string())]);
     assert_eq!(outside, [("Tests/ABTests/two.swift".to_string(), vec!["a".to_string(), "b".to_string()])]);
     assert_eq!(proposed_level(&survey, "Tests/ABTests/one.swift", true, "zut", "zit", "rit"), "zut", "its target's other dependency was counted");
+}
+
+/// Ruling 90: tests that all go to one zone are placed as their folder, and the split example never puts a path of
+/// tests alone, nor a folder of tests alone, in a zone of its own.
+#[test]
+fn r90_a_folder_of_tests_is_placed_whole_and_no_split_separates_code_from_its_tests() {
+    use cjin_zonemap::placements;
+    let mut survey = survey();
+    survey.files.extend(["tests/__init__.py", "tests/unit/test_1.py", "tests/unit/test_2.py", "tests/other/test_3.py"].map(String::from));
+    survey.used.get_mut("a").unwrap().extend(["tests/unit/test_1.py", "tests/unit/test_2.py"].map(String::from));
+    survey.used.get_mut("b").unwrap().insert("tests/other/test_3.py".to_string());
+    let tests = ["tests/unit/test_1.py", "tests/unit/test_2.py", "tests/other/test_3.py"].map(String::from).into();
+    let (placed, _) = placements(&survey, &tests);
+    assert_eq!(placed, [("b".to_string(), "tests/other".to_string()), ("a".to_string(), "tests/unit".to_string())]);
+    survey.tests = tests;
+    survey.zones[0].paths.push("tests/unit".into());
+    let text = report(&survey);
+    assert!(!text.contains("paths = [\"tests/unit\"]"), "{text}");
 }

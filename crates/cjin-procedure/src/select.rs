@@ -86,7 +86,7 @@ pub(crate) fn select(world: &World, scope: &Scope, id: &str, level: &str, change
     }
     picked.uncertain.retain(|file, _| !picked.files.contains_key(file));
     let mut reads = Vec::new();
-    let mut above: BTreeMap<&str, &String> = BTreeMap::new();
+    let mut above: BTreeMap<&str, Vec<&String>> = BTreeMap::new();
     let mut own: BTreeSet<&str> = BTreeSet::new();
     for file in &changed.files {
         let folder = file.rsplit_once('/').map_or(".", |(folder, _)| folder);
@@ -94,7 +94,7 @@ pub(crate) fn select(world: &World, scope: &Scope, id: &str, level: &str, change
         reads.extend([(WT, file.as_str(), file), (STAT, file.as_str(), file), (LIST, folder, file)]);
         let mut ancestor = folder;
         while let Some((parent, _)) = ancestor.rsplit_once('/') {
-            above.entry(parent).or_insert(file);
+            above.entry(parent).or_default().push(file);
             ancestor = parent;
         }
     }
@@ -118,12 +118,13 @@ pub(crate) fn select(world: &World, scope: &Scope, id: &str, level: &str, change
         }
         if kind == LIST {
             let why = format!("it is built from the files of {name}, and {file} was added there or removed");
-            built.extend(members(world, changed_listing(world, name, &read, &why)?, file, &mut asked));
+            built.extend(members(world, changed_listing(world, name, &read, &why)?, &[file], &mut asked));
         }
     }
-    for (folder, file) in above.into_iter().filter(|(folder, _)| !own.contains(folder)) {
-        let why = format!("it is built from the files of {folder}, and {file} was added below it or removed");
-        built.extend(members(world, changed_listing(world, folder, &BTreeSet::new(), &why)?, file, &mut asked));
+    for (folder, files) in above.into_iter().filter(|(folder, _)| !own.contains(folder)) {
+        let named: Vec<&str> = files.iter().map(|f| f.as_str()).collect();
+        let why = format!("it is built from the files of {folder}, and {} was added below it or removed", named.join(", "));
+        built.extend(members(world, changed_listing(world, folder, &BTreeSet::new(), &why)?, &files, &mut asked));
     }
     if !built.is_empty() {
         let tests: Vec<String> = built.iter().map(|(t, _, _)| t.clone()).collect::<std::collections::BTreeSet<_>>().into_iter().collect();
@@ -143,16 +144,16 @@ pub(crate) fn select(world: &World, scope: &Scope, id: &str, level: &str, change
     Ok(picked)
 }
 
-/// The registrations of `built`, picked because a folder's list of names changed when `file` was added or removed,
-/// whose test is built from `file` as its runner resolves it now, or whose runner cannot tell (k13 review): a file the
+/// The registrations of `built`, picked because a folder's list of names changed when `files` were added or removed,
+/// whose test is built from one of `files` (each looked at, k14 review) as its runner resolves it now, or whose runner cannot tell (k13 review): a file the
 /// build tool does not take (a note beside a Swift target's sources, a file its manifest excludes) picks no test. A
 /// member removed is picked by its own row. Each runner is asked once per test file and changed file (`asked`).
-fn members(world: &World, built: Vec<(String, String, String)>, file: &str, asked: &mut BTreeMap<(String, String), bool>)
+fn members(world: &World, built: Vec<(String, String, String)>, files: &[&String], asked: &mut BTreeMap<(String, String), bool>)
     -> Vec<(String, String, String)> {
     built.into_iter().filter(|(test, _, _)| {
         let Some((runner, case)) = world.config.runners.iter().find_map(|r| Some((r, TestCase::parse(test, r)?))) else { return true };
-        *asked.entry((format!("{}:{}", runner.name, case.file()), file.to_string()))
-            .or_insert_with(|| world.runners.runner(&runner.kind).builds_from(&case, file) != Some(false))
+        files.iter().any(|file| *asked.entry((format!("{}:{}", runner.name, case.file()), file.to_string()))
+            .or_insert_with(|| world.runners.runner(&runner.kind).builds_from(&case, file) != Some(false)))
     }).collect()
 }
 

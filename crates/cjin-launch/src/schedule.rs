@@ -21,7 +21,8 @@ fn stops(error: &RunError) -> bool {
 /// still running (ruling 51); false from it stops the launches, while the units already under way finish and are
 /// published too, so a failure for good loses no finished run. A unit never launched is never published. A run that
 /// started programs not seen before has them learned (`learn`) and is run again, up to `rounds` times, by the same
-/// worker before its result is handed on, so no other launch of that worker overlaps it.
+/// worker before its result is handed on, so no other launch of that worker overlaps it. Returns how many runs were
+/// started, each retry and relearning included, whatever became of them (ruling 88).
 #[allow(clippy::too_many_arguments)]
 pub(super) fn schedule(
     units: &[Job],
@@ -33,7 +34,12 @@ pub(super) fn schedule(
     learn: impl Fn(&[&TestCase], &[String]) -> Result<(), String> + Sync,
     rounds: usize,
     mut publish: impl FnMut(usize, Vec<Option<Attempt>>) -> bool,
-) {
+) -> usize {
+    let started = std::sync::atomic::AtomicUsize::new(0);
+    let run = |unit: &[&TestCase]| {
+        started.fetch_add(1, Ordering::Relaxed);
+        run(unit)
+    };
     let alone = |job: &Job| jobs <= 1 || job.iter().any(|case| exclusive.contains(&case.id));
     let mut offset = 0;
     for group in units.chunk_by(|a, b| alone(a) == alone(b)) {
@@ -68,7 +74,13 @@ pub(super) fn schedule(
                         let mut next = queue.lock().unwrap();
                         next.next().filter(|(_, unit)| if permit(unit) { true } else { stop(); false })
                     }) else { return };
-                    let results: Vec<Option<Attempt>> = match attempt(unit) {
+                    let results: Vec<Option<Attempt>> = if unit.len() > 1 && cjin_runner::test_limit(unit.len()).1 {
+                        // The bound would stop this run before its own limit: its tests run one at a time, so each ends,
+                        // or meets its own limit and is its error, before the bound can stop it (ruling 88).
+                        let mut results: Vec<Option<Attempt>> = vec![None; unit.len()];
+                        retry_alone(unit, &mut results, &permit, &stop, &attempt);
+                        results
+                    } else { match attempt(unit) {
                         None => Vec::new(),
                         Some(Ok(runs)) if runs.len() == unit.len() => runs.into_iter().map(|run| Some(Ok(run))).collect(),
                         Some(Err(RunError::Partial(kept))) if kept.len() == unit.len() => {
@@ -78,6 +90,10 @@ pub(super) fn schedule(
                             retry_alone(unit, &mut results, &permit, &stop, &attempt);
                             results
                         }
+                        Some(Err(RunError::Bounded { message, kept })) => {
+                            stop();
+                            bounded(unit, message, kept)
+                        }
                         Some(Err(e)) if unit.len() == 1 || stops(&e) => vec![Some(Err(e))],
                         _ if unit.len() == 1 => vec![Some(Err(RunError::unknown(&unit[0].id)))],
                         // A crash, a local refusal or an incomplete report cannot certify any sibling.
@@ -86,7 +102,7 @@ pub(super) fn schedule(
                             retry_alone(unit, &mut results, &permit, &stop, &attempt);
                             results
                         }
-                    };
+                    } };
                     if results.iter().flatten().any(|r| r.as_ref().is_err_and(stops)) { stop(); }
                     if send.send((index, results)).is_err() { return; }
                 });
@@ -104,9 +120,20 @@ pub(super) fn schedule(
             }
             !failed && published == group.len() && !stopped.load(Ordering::Acquire)
         });
-        if !complete { return; }
+        if !complete { break; }
         offset += group.len();
     }
+    started.load(Ordering::Relaxed)
+}
+
+/// The attempts of `unit` when the invocation's bound stopped its run: what the run reported, in its place, and for
+/// every other test the stop itself, so it is left to run on the next call (ruling 88).
+fn bounded(unit: &[&TestCase], message: String, kept: Vec<Option<TestRun>>) -> Vec<Option<Attempt>> {
+    let stopped = || Some(Err(RunError::Bounded { message: message.clone(), kept: Vec::new() }));
+    (0..unit.len()).map(|at| match kept.get(at).cloned().flatten() {
+        Some(run) => Some(Ok(run)),
+        None => stopped(),
+    }).collect()
 }
 
 /// Runs alone, in order, each test of `unit` that has no result in `results` yet, each launch asked of `permit`; the
@@ -126,6 +153,12 @@ fn retry_alone(unit: &[&TestCase], results: &mut [Option<Attempt>], permit: &(dy
         let outcome = match outcome {
             Ok(mut runs) if runs.len() == 1 => Ok(runs.remove(0)),
             Err(RunError::Partial(mut kept)) if kept.len() == 1 => kept.remove(0).ok_or_else(|| RunError::unknown(&case.id)),
+            Err(RunError::Bounded { message, mut kept }) => {
+                let outcome = kept.pop().flatten().ok_or(RunError::Bounded { message, kept: Vec::new() });
+                results[at] = Some(outcome);
+                stop();
+                return;
+            }
             Ok(_) | Err(RunError::Partial(_)) => Err(RunError::unknown(&case.id)),
             Err(error) => Err(error),
         };
