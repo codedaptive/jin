@@ -100,3 +100,40 @@ fn r46_init_finds_a_python_package_beside_its_tests_folder_and_shows_every_build
     assert!(text.contains("    shop (src/shop): in zone shop"), "{text}");
     assert!(text.contains("To split a zone"), "{text}");
 }
+
+/// A Swift package: library targets Core and Shop (Shop depends on Core), a test target each, and StoreTests using both.
+pub(crate) fn swift_package(top: &Path) {
+    write(top, "Package.swift", "// swift-tools-version:5.9\nimport PackageDescription\n\nlet package = Package(\n    name: \"Store\",\n    targets: [\n        \
+        .target(name: \"Core\"),\n        .target(name: \"Shop\", dependencies: [\"Core\"]),\n        .testTarget(name: \"CoreTests\", dependencies: [\"Core\"]),\n        \
+        .testTarget(name: \"ShopTests\", dependencies: [\"Shop\"]),\n        .testTarget(name: \"StoreTests\", dependencies: [\"Core\", \"Shop\"]),\n    ]\n)\n");
+    write(top, "Sources/Core/Price.swift", "public func cents(_ dollars: Int) -> Int {\n    dollars * 100\n}\n");
+    write(top, "Sources/Shop/Cart.swift", "import Core\n\npublic func total(_ items: [Int]) -> Int {\n    items.map(cents).reduce(0, +)\n}\n");
+    write(top, "Tests/CoreTests/PriceTests.swift", "// codechi:test zut\nimport XCTest\n@testable import Core\n\nfinal class PriceTests: XCTestCase {\n    func testCents() { XCTAssertEqual(cents(2), 200) }\n}\n");
+    write(top, "Tests/ShopTests/CartTests.swift", "import Testing\n@testable import Shop\n\n@Test func totalAddsCents() { #expect(total([1, 2]) == 300) }\n");
+    write(top, "Tests/StoreTests/CheckoutTests.swift", "import XCTest\nimport Core\nimport Shop\n\nfinal class CheckoutTests: XCTestCase {\n    func testCheckout() { XCTAssertEqual(total([3]), cents(3)) }\n}\n");
+    write(top, "jin.toml", "levels = [\"zut\", \"zit\", \"rit\"]\n\n[[runner]]\nname = \"sw\"\nkind = \"swift\"\nroots = [\".\"]\n");
+    std::fs::write(top.join(".gitignore"), ".ccting/\n.build/\n.swiftpm/\n").unwrap();
+    for args in [&["init", "-q", "-b", "main"][..], &["add", "-A"], &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "one"]] {
+        assert!(Command::new("git").current_dir(top).args(args).status().unwrap().success());
+    }
+}
+
+#[test]
+fn init_drafts_a_zone_per_swift_library_target_from_package_swift() {
+    let dir = tempfile::tempdir().unwrap();
+    let top = dir.path();
+    swift_package(top);
+    let before = serving();
+    let indexed = Command::new(ting()).arg("init").arg(top).output().unwrap();
+    let out = init(top);
+    if !before && serving() {
+        Command::new(ting()).args(["daemon", "--stop"]).output().unwrap();
+    }
+    assert!(indexed.status.success(), "{indexed:?}");
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(out.status.code(), Some(0), "{text}{}", String::from_utf8_lossy(&out.stderr));
+    let written = std::fs::read_to_string(top.join("jin.toml")).unwrap();
+    assert!(written.contains("name = \"Core\"\npaths = [\"Sources/Core\"") && written.contains("name = \"Shop\"\npaths = [\"Sources/Shop\""), "{written}");
+    assert!(!written.contains("name = \"CoreTests\""), "a test target is no zone of its own: {written}");
+    assert!(text.contains("CoreTests (Tests/CoreTests)") && text.contains("Core (Sources/Core): in zone Core"), "{text}");
+}

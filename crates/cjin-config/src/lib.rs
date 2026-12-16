@@ -16,9 +16,9 @@ pub fn config_from_text(text: &str, path: &Path) -> Result<JinConfig, String> {
     }
     let mut config: JinConfig = toml::from_str(text).map_err(|e| format!("{}: {e}", path.display()))?;
     for runner in &config.runners {
-        if !["pytest", "cargo"].contains(&runner.kind.as_str()) {
+        if !["pytest", "cargo", "swift"].contains(&runner.kind.as_str()) {
             return Err(format!(
-                "{}: runner {} has kind {}; Jin 2.0 runs pytest and cargo.",
+                "{}: runner {} has kind {}; Jin 2.0 runs pytest, cargo and swift.",
                 path.display(),
                 runner.name,
                 runner.kind

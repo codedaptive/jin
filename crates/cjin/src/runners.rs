@@ -4,11 +4,13 @@ use cjin_cases::TestCase;
 use cjin_runner::Runner;
 use cjin_runner_cargo::Cargo;
 use cjin_runner_pytest::Pytest;
+use cjin_runner_swift::Swift;
 use std::collections::BTreeSet;
 
 pub(crate) struct Runners<'a> {
     pub cargo: Cargo<'a>,
     python: Pytest<'a>,
+    swift: Swift<'a>,
 }
 
 impl<'a> Runners<'a> {
@@ -26,16 +28,16 @@ impl<'a> Runners<'a> {
             tracer: &cjin_tracer_procio::Procio,
             events: Some(events),
         };
-        Self { cargo: Cargo::new(execution, &ctx.visible).with_build_reads(reads), python: Pytest(execution) }
+        Self { cargo: Cargo::new(execution, &ctx.visible).with_build_reads(reads), python: Pytest(execution), swift: Swift::new(execution) }
     }
 }
 
 impl cjin_procedure::Runners for Runners<'_> {
     fn runner(&self, kind: &str) -> &dyn Runner {
-        if kind == "pytest" {
-            &self.python
-        } else {
-            &self.cargo
+        match kind {
+            "pytest" => &self.python,
+            "swift" => &self.swift,
+            _ => &self.cargo,
         }
     }
 
@@ -44,6 +46,7 @@ impl cjin_procedure::Runners for Runners<'_> {
     }
 
     fn prepare(&self, cases: &[(TestCase, Vec<String>)], jobs: usize) -> Result<BTreeSet<String>, String> {
+        self.swift.prepare(cases)?;
         self.cargo.prebuild_selected(cases, jobs)
     }
 

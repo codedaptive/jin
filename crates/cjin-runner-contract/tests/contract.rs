@@ -3,6 +3,7 @@
 mod grouped;
 mod cargo;
 mod python;
+mod swift;
 use cjin_cases::{JinConfig, RunnerConfig, TestCase};
 use cjin_evaluator::Evaluator;
 use cjin_execution::Execution;

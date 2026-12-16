@@ -1,5 +1,5 @@
 // codechi:test rit
-//! `cjin new-test` (ruling 44) in a scratch repository with one zone, `store`, and a cargo and a pytest runner.
+//! `cjin new-test` (ruling 44) in a scratch repository with one zone, `store`, and a cargo, a pytest and a swift runner.
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
@@ -11,6 +11,7 @@ impl Scratch {
         let config = "levels = [\"zut\", \"zit\", \"rit\"]\n\
             [[runner]]\nname = \"rs\"\nkind = \"cargo\"\nroots = [\"crates/store\"]\n\
             [[runner]]\nname = \"py\"\nkind = \"pytest\"\nroots = [\"crates/store\", \"e2e\"]\n\
+            [[runner]]\nname = \"sw\"\nkind = \"swift\"\nroots = [\"crates/store\"]\n\
             [[zone]]\nname = \"store\"\npaths = [\"crates/store\"]\n";
         std::fs::write(dir.path().join("jin.toml"), config).unwrap();
         for args in [&["init", "-q", "-b", "main"][..], &["add", "-A"], &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "one"]] {
@@ -135,4 +136,17 @@ fn r44_refuses_a_path_whose_folder_links_out_of_the_repository_or_into_another_z
     assert_eq!(out.status.code(), Some(3), "{}", text(&out));
     assert!(text(&out).contains("would be written at crates/store/test_y.py (zone store), not where its path says (no zone)"), "{}", text(&out));
     assert!(!scratch.top().join("crates/store/test_y.py").exists());
+}
+
+#[test]
+fn a_swift_test_file_is_placed_in_its_test_target_and_worded_so_jin_finds_its_tests() {
+    let scratch = Scratch::new();
+    let placed = scratch.new_test(&["crates/store/Tests/StoreTests/ReceiptTests.swift", "--level", "zut", "--print"]);
+    let printed = text(&placed);
+    assert!(printed.contains("part of test target StoreTests (crates/store/Tests/StoreTests)"), "{printed}");
+    assert!(printed.contains("declare each XCTestCase class, @Suite type or free @Test function in one file only"), "{printed}");
+    assert!(printed.contains("class ReceiptTests: XCTestCase"), "{printed}");
+    let astray = scratch.new_test(&["crates/store/Sources/Store/ReceiptTests.swift", "--level", "zut", "--print"]);
+    let printed = text(&astray);
+    assert!(printed.contains("Move it into a test target's folder") && printed.contains("crates/store/Tests/<Target>/"), "{printed}");
 }

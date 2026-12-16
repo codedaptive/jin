@@ -71,6 +71,7 @@ pub fn execute(
         (_, None) => ("error".to_string(), run.why.clone()),
         (TestKind::Pytest { .. }, code) => pytest_outcome(code, &run.output),
         (TestKind::Cargo { name, .. }, code) => cargo_outcome(code, &run.output, name),
+        (TestKind::Swift { .. }, code) => (if code == Some(0) { "pass" } else { "fail" }.to_string(), String::new()),
     };
     ctx.evaluator.forget();
     let mut shared = std::collections::BTreeSet::new();
@@ -123,6 +124,7 @@ pub fn execute(
     if outcome == "error" {
         let missing = match case.kind {
             TestKind::Cargo { .. } => run.code == Some(0) && run.output.lines().any(|l| l == "running 0 tests"),
+            TestKind::Swift { .. } => false,
             TestKind::Pytest { .. } => {
                 run.code == Some(4)
                     && (run.output.contains("ERROR: not found:") || run.output.contains("ERROR: file or directory not found:"))

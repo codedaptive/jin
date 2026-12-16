@@ -33,8 +33,9 @@ pub(super) fn is_noise(path: &Path, temp: &Path, top: &Path) -> bool {
 }
 
 /// Whether the worktree path `rel` is version control's or Jin's own state (`.git`, `.jj`, Jin 1's `.jin`) or build
-/// output: never a row, and never refused as an untracked read.
+/// output (Cargo's `target`, SwiftPM's `.build` and `.swiftpm`): never a row, and never refused as an untracked read.
 pub(super) fn is_build_output(rel: &str) -> bool {
     let first = rel.split('/').next().unwrap_or("");
     [".git", ".jj", ".jin", "target"].contains(&first) || rel.contains("/target/")
+        || rel.split('/').any(|part| part == ".build" || part == ".swiftpm")
 }

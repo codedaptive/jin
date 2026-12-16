@@ -23,6 +23,7 @@ cjin-rows = { path = "../cjin-rows" }
 cjin-runner = { path = "../cjin-runner" }
 cjin-runner-cargo = { path = "../cjin-runner-cargo" }
 cjin-runner-pytest = { path = "../cjin-runner-pytest" }
+cjin-runner-swift = { path = "../cjin-runner-swift" }
 cjin-store = { path = "../cjin-store" }
 cjin-store-db = { path = "../cjin-store-db" }
 cjin-tracer-procio = { path = "../cjin-tracer-procio" }

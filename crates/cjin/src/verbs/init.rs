@@ -12,7 +12,8 @@ const EXAMPLE: &str = "levels = [\"zut\", \"zit\", \"rit\"]\n\n[[runner]]\nname 
 
 /// Drafts the zone map when `jin.toml` declares no zone (one zone per build unit, from the runners' own package
 /// lists: `cargo metadata` for a cargo runner; for a pytest runner, the repository's top-level Python packages,
-/// wherever its tests are) and appends it to `jin.toml`, replacing the file in one step; zones that exist are never
+/// wherever its tests are; for a swift runner, the targets `Package.swift` declares, a test target being no zone of
+/// its own) and appends it to `jin.toml`, replacing the file in one step; zones that exist are never
 /// changed. Then, every run, prints the map with every build unit, how far each zone reaches into another (Ting's
 /// direct dependents, one question per zone), and the steps that finish the map. Exit 3 with the cause and the fix
 /// when `jin.toml` is missing or wrong or Ting cannot answer; 4 when Jin cannot run.
@@ -57,6 +58,16 @@ fn run(args: &[String]) -> Result<String, String> {
                     units.push((name, folder));
                 }
             }
+            "swift" => {
+                for (name, folder, deps, test) in cjin_runner_swift::units(&repo.top, &roots, runner.program.as_deref()).map_err(|e| format!("4:{e}"))? {
+                    survey.units.push((folder.clone(), Some(deps)));
+                    if !test {
+                        units.push((name, folder));
+                    } else {
+                        survey.names.insert(folder, name);
+                    }
+                }
+            }
             "pytest" => {
                 for (name, folder) in cjin_runner_pytest::packages(&survey.files) {
                     survey.units.push((folder.clone(), None));
@@ -70,7 +81,7 @@ fn run(args: &[String]) -> Result<String, String> {
     survey.units.dedup_by(|a, b| a.0 == b.0);
     units.sort_by(|a, b| a.1.cmp(&b.1));
     units.dedup_by(|a, b| a.1 == b.1);
-    survey.names = units.iter().map(|(name, folder)| (folder.clone(), name.clone())).collect();
+    survey.names.extend(units.iter().map(|(name, folder)| (folder.clone(), name.clone())));
     if config.zones.is_empty() {
         let (zones, left) = draft(&units);
         if zones.is_empty() {

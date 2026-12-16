@@ -13,6 +13,7 @@ cjin-rows = { path = "../cjin-rows" }
 cjin-runner = { path = "../cjin-runner" }
 cjin-runner-cargo = { path = "../cjin-runner-cargo" }
 cjin-runner-pytest = { path = "../cjin-runner-pytest" }
+cjin-runner-swift = { path = "../cjin-runner-swift" }
 cjin-tracer = { path = "../cjin-tracer" }
 runner-fake = { path = "../runner-fake" }
 tempfile = "3"

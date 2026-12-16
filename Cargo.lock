@@ -226,6 +226,7 @@ dependencies = [
  "cjin-runner",
  "cjin-runner-cargo",
  "cjin-runner-pytest",
+ "cjin-runner-swift",
  "cjin-store",
  "cjin-store-db",
  "cjin-ting",
@@ -452,6 +453,7 @@ dependencies = [
  "cjin-runner",
  "cjin-runner-cargo",
  "cjin-runner-pytest",
+ "cjin-runner-swift",
  "cjin-tracer",
  "cjin-tracer-procio",
  "runner-fake",
@@ -461,6 +463,17 @@ dependencies = [
 
 [[package]]
 name = "cjin-runner-pytest"
+version = "2.0.11"
+dependencies = [
+ "cjin-cases",
+ "cjin-execution",
+ "cjin-rows",
+ "cjin-runner",
+ "serde_json",
+]
+
+[[package]]
+name = "cjin-runner-swift"
 version = "2.0.11"
 dependencies = [
  "cjin-cases",

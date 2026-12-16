@@ -191,7 +191,8 @@ impl Run<'_> {
     /// that holds a zone and more, only the zone's paths inside it, so a shared root is collected no wider than the
     /// scope; for the repository node, unless every test is picked, only the folders holding the files inside the root
     /// that `picked` names and the undeclared test files the change touches or reaches (the outermost of them), so the
-    /// tests above the zones are collected no wider than the selection; otherwise the root itself. Which listed tests belong to the node is told by their files.
+    /// tests above the zones are collected no wider than the selection; for a swift root, unless every test is picked,
+    /// the named files themselves, so only their test targets are built (ruling 42); otherwise the root itself. Which listed tests belong to the node is told by their files.
     fn targets(&self, id: &str, runner: &RunnerConfig, root: &str, picked: &Selection) -> Vec<String> {
         if !self.scope.overlaps(id, root) {
             return Vec::new();
@@ -209,18 +210,25 @@ impl Run<'_> {
                 .filter(|f| !folders.iter().any(|o| o != *f && within(std::slice::from_ref(o), f))).cloned().collect();
             return outer;
         }
+        if runner.kind == "swift" && picked.all.is_none() {
+            let reached: BTreeSet<&String> = self.scope.reach.values().flat_map(|reach| reach.tests.keys()).collect();
+            let mut named: BTreeSet<String> = picked.files.keys().chain(picked.uncertain.keys()).filter(|f| inside(f)).cloned().collect();
+            named.extend(picked.ids.keys().filter_map(|test| TestCase::parse(test, runner)).map(|case| id_path(&case)).filter(|p| inside(p)));
+            named.extend(self.scope.guessed.iter().filter(|f| inside(f) && (reached.contains(f) || self.scope.moved.contains(*f))).cloned());
+            return named.into_iter().collect();
+        }
         let paths = &self.scope.node(id).paths;
-        if id != ROOT && runner.kind == "pytest" && !within(paths, root) {
+        if id != ROOT && matches!(runner.kind.as_str(), "pytest" | "swift") && !within(paths, root) {
             return paths.iter().filter(|path| inside(path)).cloned().collect();
         }
         vec![root.to_string()]
     }
 }
 
-/// The path a test id names: a pytest node's file, a cargo test's package folder.
+/// The path a test id names: a pytest node's or a swift test's file, a cargo test's package folder.
 pub(crate) fn id_path(case: &TestCase) -> String {
     match &case.kind {
-        TestKind::Pytest { node } => node.split("::").next().unwrap_or(node).to_string(),
+        TestKind::Pytest { node } | TestKind::Swift { node } => node.split("::").next().unwrap_or(node).to_string(),
         TestKind::Cargo { root, .. } => root.clone(),
     }
 }
