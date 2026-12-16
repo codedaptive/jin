@@ -1,12 +1,14 @@
-//! A `swift test` run read back: XCTest's console lines and Swift Testing's xUnit file.
+//! A `swift test` run read back: XCTest's console lines and Swift Testing's xUnit file (its console lines: `console`).
 use std::collections::BTreeMap;
 
-/// How one test ended: `pass`, `fail` or `skipped`, its seconds, and its own diagnostics (no other test's).
-#[derive(Debug, Clone, PartialEq)]
+/// How one test ended: `pass`, `fail`, `skipped`, or `error` (why says why), its seconds, and its own diagnostics
+/// (no other test's).
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct End {
     pub outcome: String,
     pub seconds: f64,
     pub output: String,
+    pub why: String,
 }
 
 /// Each test that ended, by the id `swift test list` gives it.
@@ -43,7 +45,7 @@ pub fn xctest(output: &str, module: &str) -> Ended {
             _ => Vec::new(),
         };
         lines.push(line);
-        out.insert(id, End { outcome: outcome.to_string(), seconds, output: lines.join("\n") });
+        out.insert(id, End { outcome: outcome.to_string(), seconds, output: lines.join("\n"), why: String::new() });
     }
     out
 }
@@ -92,7 +94,7 @@ pub fn testing(xml: &str) -> Ended {
             Some((module, suite)) => format!("{module}.{}/{name}", suite.replace('.', "/")),
             None => format!("{class}.{name}"),
         };
-        let end = out.entry(id).or_insert_with(|| End { outcome: "pass".into(), seconds: 0.0, output: String::new() });
+        let end = out.entry(id).or_insert_with(|| End { outcome: "pass".into(), ..End::default() });
         end.seconds += seconds;
         let rank = |o: &str| ["pass", "skipped", "fail"].iter().position(|r| *r == o).unwrap_or(0);
         if rank(outcome) > rank(&end.outcome) {
@@ -104,27 +106,6 @@ pub fn testing(xml: &str) -> Ended {
             }
             end.output.push_str(&message);
         }
-    }
-    out
-}
-
-/// The Swift Testing tests that `output` (what `swift test` printed as it ran) says recorded an issue or failed, by
-/// the name it prints for each (`bad()`, `up(by:)`), with those lines: what a run stopped before it wrote its xUnit
-/// file still says for certain (ruling 73). A test printed by its display name (`"Nice name"`) cannot be told by its
-/// id and is left out.
-pub fn testing_failed(output: &str) -> BTreeMap<String, String> {
-    let mut out: BTreeMap<String, String> = BTreeMap::new();
-    for line in output.lines() {
-        let Some((mark, rest)) = line.split_once("Test ") else { continue };
-        if mark.chars().any(|c| c.is_ascii_alphanumeric() || c.is_ascii_punctuation()) || rest.starts_with('"') {
-            continue;
-        }
-        let Some((name, _)) = rest.split_once(" recorded an issue").or_else(|| rest.split_once(" failed after ")) else { continue };
-        let said = out.entry(name.to_string()).or_default();
-        if !said.is_empty() {
-            said.push('\n');
-        }
-        said.push_str(rest.trim_end());
     }
     out
 }

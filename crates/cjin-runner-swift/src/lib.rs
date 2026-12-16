@@ -1,6 +1,7 @@
 //! Listing and running Swift package tests, XCTest and Swift Testing both, through `swift test`, as SwiftPM is
 //! normally run: untraced, since SwiftPM starts its own sandbox and Jin never switches it off (ruling 59).
 mod command;
+mod console;
 mod manifest;
 mod names;
 mod package;
@@ -10,7 +11,8 @@ mod run;
 pub use names::{owner_and_name, place, place_among};
 pub use manifest::Place;
 pub use package::{Package, Target};
-pub use results::{filter, testing, testing_failed, xctest, End, Ended};
+pub use console::{said_failed, testing_failed};
+pub use results::{filter, testing, xctest, End, Ended};
 use cjin_cases::{path_within, RunnerConfig, TestCase};
 use cjin_execution::Execution;
 use cjin_rows::{Row, WT};
@@ -109,10 +111,17 @@ impl<'a> Swift<'a> {
         self.package_at(&self.swift(Some(runner)), &root)
     }
 
-    /// The `list` rows of `target`'s folder and every folder below it that its manifest does not exclude: a source
-    /// added or removed there changes them; a file added where it excludes does not.
+    /// The `list` rows of the folders SwiftPM takes `target`'s sources and resources from, and of every folder below
+    /// them its manifest does not exclude: its own folder, or, when its manifest lists its sources, only the folders
+    /// among those and its resources. A source or resource added or removed there changes them; a file added where
+    /// SwiftPM takes none (beside the sources a manifest lists, or where it excludes) does not.
     fn listed(&self, target: &Target) -> Vec<Row> {
-        self.ctx.evaluator.list_rows(&target.folder).into_iter().filter(|row| !target.excludes(&row.name)).collect()
+        let top = self.ctx.evaluator.top();
+        let roots: Vec<&String> = match &target.listed {
+            Some(listed) => listed.iter().chain(&target.resources).filter(|p| !Path::new(p).is_absolute() && top.join(p).is_dir()).collect(),
+            None => vec![&target.folder],
+        };
+        roots.into_iter().flat_map(|root| self.ctx.evaluator.list_rows(root)).filter(|row| !target.excludes(&row.name)).collect()
     }
 
     /// The package whose `Package.swift` is in `root` (relative to the top, or absolute outside it), described by
@@ -180,8 +189,8 @@ impl<'a> Swift<'a> {
     /// as each resolves them; and each such package's `Package.resolved` where `jin.toml` declares it. A file of a local
     /// package outside the repository counts only where `jin.toml` declares it `outside` (ruling 10), the package's
     /// folder or the file itself, as an outside row; a package that does not have the product adds nothing. And the
-    /// names in each target folder of the repository among them and in each folder below it the target does not
-    /// exclude, so a source or resource added or removed changes it, and a file added where it excludes does not.
+    /// names in the folders of the repository each of those targets takes its sources and resources from (`listed`),
+    /// so a source or resource added or removed changes it, and a file added where SwiftPM takes none does not.
     pub(crate) fn covered(&self, swift: &str, package: &Package, target: &str) -> Result<Vec<Row>, String> {
         let top = self.ctx.evaluator.top();
         let declared = |file: &String| self.ctx.evaluator.declared_outside(&top.join(file));

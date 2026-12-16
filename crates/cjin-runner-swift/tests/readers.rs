@@ -105,19 +105,3 @@ fn a_swift_testing_xunit_file_cut_short_never_passes_the_test_it_cuts() {
     assert_eq!(ended["ShopTests.first()"].outcome, "fail");
     assert!(!ended.contains_key("ShopTests.cut()"), "a test cut short ended: {ended:?}");
 }
-
-/// k12 review, list two (ruling 73): Swift Testing's console lines say which tests recorded an issue or failed, by
-/// the name printed, so a run stopped before its xUnit file was written keeps them; a display name and XCTest's lines
-/// say nothing here.
-#[test]
-fn swift_testing_console_lines_say_which_tests_failed() {
-    let output = "\u{100784}  Test bad() started.\n\
-        \u{100884}  Test up(by:) recorded an issue at T.swift:4:37: Expectation failed: only_up\n\
-        \u{100884}  Test bad() failed after 0.001 seconds with 1 issue.\n\
-        \u{100884}  Test \"Nice name\" failed after 0.001 seconds with 1 issue.\n\
-        Test Case '-[CoreTests.PriceTests testRound]' failed (0.010 seconds).\n\
-        \u{100884}  Test run with 3 tests failed after 0.001 seconds with 2 issues.\n";
-    let failed = cjin_runner_swift::testing_failed(output);
-    assert_eq!(failed.keys().map(String::as_str).collect::<Vec<_>>(), ["bad()", "run with 3 tests", "up(by:)"], "{failed:?}");
-    assert!(failed["up(by:)"].contains("only_up"), "{failed:?}");
-}

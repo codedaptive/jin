@@ -9,8 +9,9 @@ use std::time::Instant;
 impl Swift<'_> {
     /// Runs `cases`, all of one file, with one `swift test --skip-build` and one exact `--filter` per test, as SwiftPM is
     /// normally run (no switch turns its sandbox off), given 30 s for each test; reads each test's end from XCTest's
-    /// lines and Swift Testing's xUnit file, and, for a Swift Testing test the file does not end (the run was stopped
-    /// or killed before it was written), the failure its console lines say. A result covers what its test target is
+    /// lines and Swift Testing's xUnit file, and, for the Swift Testing tests the file does not end (the run was stopped
+    /// or killed before it was written), the failures its console lines say, each kept against every test it can be
+    /// (`said_failed`). A result covers what its test target is
     /// built from (its group), as the build saw it: a file of it changed since the build leaves the tests to run
     /// again, but keeps each failure the run reported, as the failure of the code that was built (ruling 73). A test
     /// with no end in the output is unknown (the run is retried test by test); a result for a test not asked for
@@ -129,7 +130,7 @@ impl Swift<'_> {
         Ok(found.into_iter().flatten().map(|end| {
             let (outcome, why) = match end.outcome.as_str() {
                 "skipped" => ("error".to_string(), "the test was skipped when run, so it proves nothing".to_string()),
-                other => (other.to_string(), String::new()),
+                other => (other.to_string(), end.why.clone()),
             };
             let own_ms = (end.seconds * 1000.0) as i64;
             let mut run = TestRun { outcome, why, output: end.output.clone(), duration_ms: overhead + own_ms, ..base.clone() };
@@ -139,25 +140,14 @@ impl Swift<'_> {
     }
 }
 
-/// Gives each Swift Testing test of `ids` (of test target `module`) that has no end a failure, where the console
-/// lines in `output` say it recorded an issue or failed (`testing_failed`) and it is the only one of `ids` that bears
-/// the name printed.
-fn said_failed(ended: &mut std::collections::BTreeMap<String, End>, ids: &[String], module: &str, output: &str) {
-    let name = |id: &str| id.strip_prefix(module).and_then(|rest| rest.strip_prefix('.')).map(|rest| rest.rsplit('/').next().unwrap_or(rest).to_string());
-    for (printed, lines) in testing_failed(output) {
-        let mut bearing = ids.iter().filter(|id| id.ends_with(')') && name(id).as_deref() == Some(printed.as_str()));
-        if let (Some(id), None) = (bearing.next(), bearing.next()) {
-            ended.entry(id.clone()).or_insert(End { outcome: "fail".into(), seconds: 0.0, output: lines });
-        }
-    }
-}
-
 /// The failures the run reported for `ids` (an end other than a pass or a skip), each in its place, as a partial result
 /// whose other tests run again alone (ruling 73); None when it reported none.
 fn reported(ids: &[String], ended: &std::collections::BTreeMap<String, End>, base: &TestRun) -> Option<RunError> {
     let kept: Vec<Option<TestRun>> = ids.iter().map(|id| {
         let end = ended.get(id).filter(|end| end.outcome != "pass" && end.outcome != "skipped")?;
-        Some(TestRun { outcome: end.outcome.clone(), output: end.output.clone(), duration_ms: (end.seconds * 1000.0) as i64, ..base.clone() })
+        Some(TestRun {
+            outcome: end.outcome.clone(), why: end.why.clone(), output: end.output.clone(), duration_ms: (end.seconds * 1000.0) as i64, ..base.clone()
+        })
     }).collect();
     kept.iter().any(Option::is_some).then_some(RunError::Partial(kept))
 }

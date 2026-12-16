@@ -1,0 +1,126 @@
+// codechi:test rit
+//! The k13 review's Swift runner items, each met with one SwiftPM answer from the stand-in driver: what a test target
+//! covers is SwiftPM's membership, and the failures a run stopped early said on its console are all kept.
+use super::fake::{config, driver, tree, Answer};
+use super::*;
+use cjin_runner_swift::Swift;
+use std::fs;
+use std::path::Path;
+
+/// Package `app`: library A, and test target ATests, built from `Tests/ATests/Main/T.swift`, whose manifest lists its
+/// sources (`Main`) when `listed`. `run` runs its tests. `check` gets the runner of one invocation and its config.
+fn package(top: &Path, listed: bool, run: &str, check: impl FnOnce(&Swift, &RunnerConfig)) {
+    let visible = tree(top, &[
+        ("app/Package.swift", "// the package\n"),
+        ("app/Sources/A/A.swift", "public func a() -> Int { 1 }\n"),
+        ("app/Tests/ATests/Main/T.swift", "// codechi:test zut\n"),
+    ]);
+    let described = r#"{"dependencies": [], "products": [], "targets": [
+        {"c99name": "ATests", "name": "ATests", "path": "Tests/ATests", "sources": ["Main/T.swift"], "target_dependencies": ["A"], "type": "test"},
+        {"c99name": "A", "name": "A", "path": "Sources/A", "sources": ["A.swift"], "type": "library"}]}"#;
+    let sources = if listed { r#", "sources": ["Main"]"# } else { "" };
+    let dumped = format!(r#"{{"dependencies": [], "products": [], "targets": [
+        {{"name": "ATests", "type": "test", "path": null, "exclude": []{sources}, "dependencies": [{{"byName": ["A", null]}}]}},
+        {{"name": "A", "type": "regular", "path": null, "exclude": [], "dependencies": []}}]}}"#);
+    let (program, _) = driver(top, &[Answer { root: "app", described: Some(described.into()), dumped: Some(dumped) }], "", run);
+    let (runner_config, jin) = config(&["app"], &program);
+    let state = top.join("state");
+    let evaluator = Evaluator::new(top).excluding(state.clone());
+    let ctx = Execution { config: &jin, tracked: &visible, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None };
+    let ting = ting_fake::Fake::default();
+    check(&Swift::new(ctx, &visible, Some(&ting), 1), &runner_config);
+}
+
+/// The test of ATests whose Swift id is `id`.
+fn case(id: &str, runner: &RunnerConfig) -> TestCase {
+    TestCase::parse(&format!("r:app/Tests/ATests/Main/T.swift::ATests.{id}"), runner).unwrap()
+}
+
+/// What the run of `names` (one run of `run`, which never writes Swift Testing's xUnit file) kept, test by test: a
+/// result for each when each has one, else what the partial result keeps (None: that test runs again alone).
+fn kept(run: &str, names: &[&str]) -> Vec<Option<TestRun>> {
+    let tmp = tempfile::tempdir().unwrap();
+    let top = tmp.path().canonicalize().unwrap();
+    let mut out = None;
+    package(&top, false, &format!("{run}kill -9 $$\n"), |runner, config| {
+        let cases: Vec<TestCase> = names.iter().map(|name| case(name, config)).collect();
+        out = Some(match runner.run_file(&cases.iter().collect::<Vec<_>>()) {
+            Ok(runs) if runs.len() == names.len() => runs.into_iter().map(Some).collect(),
+            Err(RunError::Partial(kept)) => kept,
+            other => panic!("the failure Swift Testing said was lost: {other:?}"),
+        });
+    });
+    out.unwrap()
+}
+
+/// One console line of Swift Testing, as `echo` in the stand-in's run.
+fn said(line: &str) -> String {
+    format!("printf '%s\\n' '\u{100884}  {}'\n", line.replace('\'', "'\\''"))
+}
+
+/// k13 review, list one (ruling 69): what a test target covers is what SwiftPM builds it from. A file added where its
+/// manifest's list of sources does not reach (a Swift file beside them, a note) leaves it as it was; a source added
+/// where the list reaches changes it.
+#[test]
+fn a_file_swiftpm_does_not_build_leaves_what_its_target_covers_as_it_was() {
+    let tmp = tempfile::tempdir().unwrap();
+    let top = tmp.path().canonicalize().unwrap();
+    let run = "echo \"Test Case '-[ATests.ATests testT]' started.\"\necho \"Test Case '-[ATests.ATests testT]' passed (0.001 seconds).\"\n";
+    let covered = || {
+        let mut members = Vec::new();
+        package(&top, true, run, |runner, config| {
+            let result = runner.run(&case("ATests/testT", config)).unwrap_or_else(|e| panic!("{e:?}"));
+            members = result.group.expect("what the test target is built from").2;
+        });
+        members
+    };
+    let before = covered();
+    fs::write(top.join("app/Tests/ATests/Draft.swift"), "func draft() {}\n").unwrap();
+    fs::write(top.join("app/Tests/ATests/notes.md"), "notes\n").unwrap();
+    assert_eq!(covered(), before, "a file SwiftPM does not build changed what its target covers");
+    fs::write(top.join("app/Tests/ATests/Main/New.swift"), "func new() {}\n").unwrap();
+    assert_ne!(covered(), before, "a source added where the target takes its sources left what it covers as it was");
+}
+
+/// k13 review, list two (ruling 73): a failure the console said for a test printed by its display name is that
+/// test's, when it is the only test asked for whose function name the console never printed.
+#[test]
+fn a_failure_said_by_a_display_name_is_kept() {
+    let run = [said("Test good() started."), said("Test \"Nice name\" started."), said("Test good() passed after 0.001 seconds."),
+        said("Test \"Nice name\" recorded an issue at T.swift:7:34: Expectation failed: only_nice"),
+        said("Test \"Nice name\" failed after 0.001 seconds with 1 issue.")].concat();
+    let kept = kept(&run, &["nice()", "good()"]);
+    let nice = kept[0].as_ref().unwrap_or_else(|| panic!("the display name's failure was lost: {kept:?}"));
+    assert_eq!(nice.outcome, "fail", "{nice:?}");
+    assert!(nice.output.contains("only_nice"), "{nice:?}");
+    assert!(kept[1].is_none(), "a test the console said nothing against was kept: {kept:?}");
+}
+
+/// k13 review, list two (ruling 73): two suites each with a `bad()`, one failing: the console prints both as `bad()`,
+/// so Jin cannot tell which failed. Neither passes; each keeps the failure, saying it cannot tell.
+#[test]
+fn a_failure_said_for_a_name_two_tests_share_passes_neither() {
+    let run = [said("Test bad() started."), said("Test bad() started."), said("Test bad() passed after 0.001 seconds."),
+        said("Test bad() recorded an issue at T.swift:5:31: Expectation failed: only_A"),
+        said("Test bad() failed after 0.001 seconds with 1 issue.")].concat();
+    let kept = kept(&run, &["A/bad()", "B/bad()"]);
+    for (n, run) in kept.iter().enumerate() {
+        let run = run.as_ref().unwrap_or_else(|| panic!("test {n} may have failed and was not kept: {kept:?}"));
+        assert_ne!(run.outcome, "pass", "{run:?}");
+        assert!(run.output.contains("only_A") && run.why.contains("cannot tell"), "{run:?}");
+    }
+}
+
+/// k13 review, list two (ruling 73): a parameterised test's failure is kept when the console prints its end line with
+/// its count of test cases and no issue line, and when it prints the test's name without its argument labels.
+#[test]
+fn a_parameterised_failure_said_without_its_full_name_is_kept() {
+    let run = [said("Test up(by:) with 2 test cases failed after 0.001 seconds with 1 issue."),
+        said("Test pair recorded an issue with 2 arguments n → 1, s → \"a\" at T.swift:9:65: only_pair")].concat();
+    let kept = kept(&run, &["up(by:)", "pair(_:_:)"]);
+    for (n, run) in kept.iter().enumerate() {
+        let run = run.as_ref().unwrap_or_else(|| panic!("test {n}'s failure was lost: {kept:?}"));
+        assert_eq!(run.outcome, "fail", "{run:?}");
+    }
+    assert!(kept[1].as_ref().is_some_and(|r| r.output.contains("only_pair")), "{kept:?}");
+}

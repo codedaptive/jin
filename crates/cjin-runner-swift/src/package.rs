@@ -8,8 +8,9 @@ use std::path::Path;
 /// One target of a package: its name; its module (SwiftPM's `c99name`), which test ids start with; whether it is a
 /// test target; its folder; the targets of the same package it depends on, by name; the products of other packages it
 /// depends on, by name; the files it is built from, its sources as SwiftPM resolves them on disk (a new file
-/// included) and its resources; which of them are its resources; and the paths its manifest excludes. Paths are
-/// relative to the repository, or absolute for a package outside it.
+/// included) and its resources; which of them are its resources; the paths its manifest excludes; and, when its
+/// manifest lists its sources, the only paths SwiftPM takes them from. Paths are relative to the repository, or
+/// absolute for a package outside it.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Target {
     pub name: String,
@@ -21,6 +22,7 @@ pub struct Target {
     pub files: Vec<String>,
     pub resources: Vec<String>,
     pub exclude: Vec<String>,
+    pub listed: Option<Vec<String>>,
 }
 
 impl Target {
@@ -89,6 +91,7 @@ impl Package {
                 files,
                 resources,
                 exclude: Vec::new(),
+                listed: None,
             });
         }
         let products = value["products"].as_array().into_iter().flatten().filter_map(|p| {
@@ -121,7 +124,7 @@ impl Package {
     }
 
     /// Gives each target's product dependencies the identities of the packages `manifest` names for them, and each
-    /// target the paths `manifest` excludes from it.
+    /// target the paths `manifest` excludes from it and the sources it lists.
     pub fn with_manifest(mut self, manifest: &crate::manifest::Manifest) -> Self {
         self.identities = manifest.places.iter()
             .flat_map(|place| place.products.iter().map(|(product, identity)| (place.name.clone(), product.clone(), identity.clone())))
@@ -129,6 +132,7 @@ impl Package {
         for target in &mut self.targets {
             if let Some(place) = manifest.places.iter().find(|p| p.name == target.name) {
                 target.exclude = place.exclude.clone();
+                target.listed = place.sources.clone();
             }
         }
         self

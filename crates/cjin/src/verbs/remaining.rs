@@ -62,10 +62,11 @@ pub(crate) fn remaining(config: &JinConfig, file: &str, top: &std::path::Path) -
 }
 
 /// The Swift steps for `file` (in `folder`, named `stem`): SwiftPM builds a test file only as a source of a test target
-/// (inside its folder, not excluded, among the sources it lists when it lists them), as the package's own description
-/// gives it (`swift package dump-package` of the nearest `Package.swift` at or
-/// above the file, inside a root of a swift runner); and Jin asks Ting where each listed test is declared (ruling 58),
-/// so each test function is declared once.
+/// (inside its folder, not excluded, among the sources it lists when it lists them), as the manifest of the package at
+/// the swift runner's root that holds the file declares it (`swift package dump-package`, ruling 82); and Jin asks
+/// Ting where each listed test is declared (rulings 58 and 81), so each test function is declared once. SwiftPM reads
+/// the manifest with a scratch folder of its own, outside the checkout and Jin's state, removed before this returns:
+/// a preview (`--print`) writes nothing.
 fn swift_steps(config: &JinConfig, file: &str, folder: &str, stem: &str, top: &std::path::Path) -> Vec<String> {
     let runner = config.runners.iter().filter(|r| r.kind == "swift")
         .filter(|r| r.roots.iter().any(|root| cjin_cases::path_within(&root.path, file))).max_by_key(|r| r.roots.len());
@@ -73,8 +74,10 @@ fn swift_steps(config: &JinConfig, file: &str, folder: &str, stem: &str, top: &s
     let mut steps = Vec::new();
     match (runner, found) {
         (Some(runner), Some(root)) => {
-            let scratch = crate::context::state_folder().unwrap_or_else(|_| std::env::temp_dir()).join("swift-new-test");
-            match cjin_runner_swift::places(top, &root, runner.program.as_deref(), &scratch) {
+            let scratch = std::env::temp_dir().join(format!("cjin-new-test-{}", std::process::id()));
+            let read = cjin_runner_swift::places(top, &root, runner.program.as_deref(), &scratch);
+            let _ = std::fs::remove_dir_all(&scratch);
+            match read {
                 Ok(places) => {
                     let tests: Vec<&cjin_runner_swift::Place> = places.iter().filter(|p| p.test).collect();
                     let shown = if root.is_empty() { "." } else { root.as_str() };
@@ -114,10 +117,11 @@ fn swift_steps(config: &JinConfig, file: &str, folder: &str, stem: &str, top: &s
         )),
     }
     steps.push(format!(
-        "Write the tests: `import XCTest` and a class {stem}: XCTestCase with test methods, or `import Testing` and @Test \
-         functions. Jin asks Ting where each test SwiftPM lists is declared, and refuses a listing with a test Ting cannot \
-         place in one file of its target: declare each test method or free @Test function once, and keep the index \
-         current (ccting sync)."
+        "Write the tests below the declaration line: `import XCTest` and a class {stem}: XCTestCase with test methods, or \
+         `import Testing` and @Test functions. Jin asks Ting where each test SwiftPM lists is declared: declare each test \
+         method or free @Test function once, and keep the index current (ccting sync). A test Ting cannot place in one \
+         file of its target is a test of that target as a whole, run whenever any file the target is built from changes \
+         (ruling 81)."
     ));
     steps
 }

@@ -4,6 +4,7 @@
 //! one; Ting places each listed test (ruling 58).
 mod fake;
 mod k12;
+mod k13;
 use super::*;
 use cjin_runner_swift::Swift;
 use cjin_runner::ListingError;
