@@ -146,7 +146,7 @@ fn version_two_changes_only_on_a_writing_open() {
             assert_eq!(count(obsolete), 3);
             assert_eq!(count("SELECT count(*) FROM sqlite_master WHERE name='receipts'"), 0);
         } else {
-            assert_eq!(count(version), 6);
+            assert_eq!(count(version), 7);
             assert_eq!(count(obsolete), 0);
             db.save_receipt(&receipt).unwrap();
             db.save_receipt(&receipt).unwrap();
@@ -180,4 +180,31 @@ fn r41_opening_an_older_database_drops_its_receipts_and_keeps_its_results() {
     }
     db.save_receipt(&receipt).unwrap();
     assert_eq!(db.receipt(&receipt.id()).unwrap(), Some(receipt));
+}
+
+#[test]
+fn r41_receipts_are_dropped_in_the_step_that_records_the_new_version() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = open_store(dir.path(), "proof", Write).unwrap();
+    let result = db.save_run(&run("key", "pass", &[])).unwrap();
+    let receipt = proof(&result, "hash");
+    db.save_receipt(&receipt).unwrap();
+    drop(db);
+    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+    sql.execute_batch("UPDATE _storagekit_migrations SET version=6 WHERE kit_id='ccjin';
+        CREATE TRIGGER interrupt BEFORE DELETE ON receipt_states BEGIN SELECT RAISE(ABORT, 'interrupted'); END;").unwrap();
+    let count = |query: &str| sql.query_row::<i64, _, _>(query, [], |row| row.get(0)).unwrap();
+    let version = "SELECT version FROM _storagekit_migrations WHERE kit_id='ccjin'";
+    assert!(open_store(dir.path(), "proof", Write).is_err(), "the interrupted step was not refused");
+    assert_eq!(count(version), 6, "the new version was recorded without its receipts dropped");
+    assert_eq!(count("SELECT count(*) FROM receipts"), 1, "the interrupted step dropped part of the receipts");
+    let reader = open_store(dir.path(), "proof", ReadOnly).unwrap();
+    assert_eq!(reader.receipt(&receipt.id()).unwrap(), None, "an older database's receipt was read");
+    drop(reader);
+    sql.execute_batch("DROP TRIGGER interrupt;").unwrap();
+    let db = open_store(dir.path(), "proof", Write).unwrap();
+    assert_eq!(count(version), 7);
+    assert_eq!(count("SELECT count(*) FROM receipts"), 0);
+    assert_eq!(db.receipt(&receipt.id()).unwrap(), None);
+    assert_eq!(db.observations_of(&["a".into()]).unwrap()[&("a".into(), "key".into())][0].id, result);
 }

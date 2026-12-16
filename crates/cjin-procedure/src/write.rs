@@ -57,7 +57,7 @@ pub(crate) fn write(world: &World, scope: &Scope, id: &str, level: &str, changed
     }
     let mut below: BTreeSet<String> = held.children.into_iter().collect();
     if id == ROOT {
-        below.extend(kept_children(world, scope, changed)?);
+        below.extend(kept_children(world, scope)?);
     }
     let children = below.into_iter().map(|child| (child, "pass".to_string())).collect();
     let mut receipt = Receipt::new(id.into(), level.into(), code, node_files, outside, tests.into_values().collect(), children)?;
@@ -69,31 +69,24 @@ pub(crate) fn write(world: &World, scope: &Scope, id: &str, level: &str, changed
     }
 }
 
-/// The zone receipts the repository node keeps relying on beside those its zones gave this run: for a zone not
-/// proved now whose files differ from the repository's receipt, its receipt for its code at the top zone level; for
-/// any other zone not proved now, the receipt of it the repository's receipt relied on, while it is stored.
-fn kept_children(world: &World, scope: &Scope, changed: &Changed) -> Result<Vec<String>, String> {
+/// The zone receipts the repository node keeps relying on beside those its zones gave this run: for every zone not
+/// proved now, its receipt for the zone's code now at the top zone level, the one its last receipt relied on when
+/// the zone has not changed since (a deleted file changes it). A zone with no receipt for its code now gives none:
+/// the repository's tests that reach it were picked from its change.
+fn kept_children(world: &World, scope: &Scope) -> Result<Vec<String>, String> {
     let error = |e: String| format!("4:{e}");
     let Some(top) = scope.zone_levels.last() else { return Ok(Vec::new()) };
-    let moved = scope.zones_of(&changed.files);
     let mut kept = Vec::new();
-    for zone in moved.iter().filter(|z| !scope.zones.contains(z)) {
-        if let Some(receipt) = world.store.receipt_for(zone, top, &scope.code(zone).0).map_err(error)? {
+    for zone in scope.tree.children(ROOT).into_iter().filter(|z| !scope.zones.contains(&z.id)) {
+        if let Some(receipt) = world.store.receipt_for(&zone.id, top, &scope.code(&zone.id).0).map_err(error)? {
             kept.push(receipt.id());
-        }
-    }
-    for child in changed.receipt.iter().flat_map(|r| r.children.iter()) {
-        if let Some(receipt) = world.store.receipt(child).map_err(error)? {
-            if !scope.zones.contains(&receipt.node) && !moved.contains(&receipt.node) {
-                kept.push(child.clone());
-            }
         }
     }
     Ok(kept)
 }
 
 /// The file the stored test id `test` is written in, by its runner; None when no runner of `jin.toml` owns the id.
-fn file_of(world: &World, test: &str) -> Result<Option<String>, String> {
+pub(crate) fn file_of(world: &World, test: &str) -> Result<Option<String>, String> {
     for runner in &world.config.runners {
         if let Some(case) = TestCase::parse(test, runner) {
             return world.runners.runner(&runner.kind).file_of(&case).map(Some);

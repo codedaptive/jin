@@ -124,5 +124,14 @@ pub(super) fn schema(mode: ccsrv_db::OpenMode, version: i32) -> SchemaDeclaratio
         indices.push(index("receipt_states_sequence", "receipt_states", &["sequence"]));
         migrations.push(Migration { from_version: 5, to_version: 6, operations: Vec::new() });
     }
+    if version >= 7 {
+        indices.push(index("invocations_id", "invocations", &["id"]));
+        let drop = ["receipts", "receipt_states", "receipt_tests", "receipt_children"].map(|table| format!("DELETE FROM \"{table}\";"));
+        migrations.push(Migration {
+            from_version: 6,
+            to_version: 7,
+            operations: vec![SchemaOperation::Custom { sqlite: Some(drop.join("\n")), postgresql: None }],
+        });
+    }
     SchemaDeclaration::new("ccjin", version, tables).with_indices(indices).with_migrations(migrations)
 }

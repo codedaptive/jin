@@ -6,7 +6,7 @@ use crate::select::Selection;
 use cjin_cases::{RunnerConfig, TestCase, TestKind, TestRoot};
 use cjin_nodes::ROOT;
 use cjin_report::Report;
-use cjin_rows::{Row, LIST, STAT, WT};
+use cjin_rows::Row;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// A listed test, the file it is written in, and how that file stands.
@@ -108,13 +108,13 @@ impl Run<'_> {
         Ok(())
     }
 
-    /// The listed tests of node `id` at `level` that `picked` names, each with why: every test of a picked file, a
-    /// test of a file Ting reaches only through uncertain edges when no earlier run recorded what it reads (ruling
-    /// 39), and a test picked by its recorded reads alone by its own id (ruling 33). A test of an undeclared file is
-    /// never among them. Says once per product file whose tests are among them that they run, what that costs and the
-    /// fix (ruling 19).
+    /// The listed tests of node `id` at `level` that `picked` names, each with why: every test of a picked file and a
+    /// test picked by its recorded reads alone by its own id (ruling 33); and apart, the tests of files Ting reaches
+    /// only through uncertain edges, which ruling 39 may spare once their stored results are known (ruling 43). A test
+    /// of an undeclared file is never among them. Says once per product file whose tests are among them that they run,
+    /// what that costs and the fix (ruling 19).
     pub(crate) fn cases(&mut self, id: &str, level: &str, picked: &Selection, report: &mut Report)
-        -> Result<Vec<(TestCase, Vec<String>)>, String> {
+        -> Result<(Vec<(TestCase, Vec<String>)>, Vec<(TestCase, Vec<String>)>), String> {
         let mut out = Vec::new();
         let mut seen = BTreeSet::new();
         let mut doubtful = Vec::new();
@@ -137,16 +137,8 @@ impl Run<'_> {
                 doubtful.push((listed.clone(), why.clone()));
             }
         }
-        if !doubtful.is_empty() {
-            let ids: Vec<String> = doubtful.iter().map(|(l, _)| l.case.id.clone()).collect();
-            let regs = self.world.store.registrations_of(&ids)?;
-            let groups = cjin_store::groups_for(self.world.store, regs.by_test.values().flatten().flat_map(|(_, rows)| rows))?;
-            let read = |test: &str| regs.by_test.get(test).into_iter().flatten()
-                .any(|(_, rows)| cjin_diff::expand_groups(rows, &groups).iter().any(|r| matches!(r.kind.as_str(), WT | STAT | LIST)));
-            out.extend(doubtful.into_iter().filter(|(l, _)| !read(&l.case.id)));
-        }
         let lowest = self.world.config.levels.first().cloned().unwrap_or_default();
-        let selected: BTreeSet<String> = out.iter().filter(|(l, _)| l.kind == FileKind::Product).map(|(l, _)| l.file.clone()).collect();
+        let selected: BTreeSet<String> = out.iter().chain(&doubtful).filter(|(l, _)| l.kind == FileKind::Product).map(|(l, _)| l.file.clone()).collect();
         for file in selected {
             let count = self.listed.values().flatten().filter(|l| l.file == file && l.kind == FileKind::Product).count();
             if self.product.insert(file.clone()) {
@@ -158,7 +150,8 @@ impl Run<'_> {
                 ));
             }
         }
-        Ok(out.into_iter().map(|(listed, why)| (listed.case, why)).collect())
+        let strip = |list: Vec<(Listed, Vec<String>)>| list.into_iter().map(|(listed, why)| (listed.case, why)).collect();
+        Ok((strip(out), strip(doubtful)))
     }
 
     /// The source (`runner:root`) of a listing that failed and that node `id` at `level` needed, if any.
@@ -166,11 +159,16 @@ impl Run<'_> {
         self.wants.get(&(id.to_string(), level.to_string()))?.iter().find(|source| self.failed.contains(*source))
     }
 
-    /// How many tests of runner roots in node `id` a refused listing left without a result.
+    /// How many tests written in node `id` a refused listing left without a result (a test whose file cannot be
+    /// told counts for every node its root shares files with).
     pub(crate) fn unlisted_in(&self, id: &str) -> usize {
         self.unlisted.iter().filter(|case| {
-            let runner = self.world.config.runner(&case.runner);
-            runner.and_then(|r| self.id_root(r, &case.id)).is_some_and(|root| self.in_node(id, &root))
+            let Some(runner) = self.world.config.runner(&case.runner) else { return false };
+            if !self.id_root(runner, &case.id).is_some_and(|root| self.in_node(id, &root)) {
+                return false;
+            }
+            let file = self.world.runners.runner(&runner.kind).file_of(case).ok();
+            id == ROOT || file.is_none_or(|f| within(&self.scope.node(id).paths, &f))
         }).count()
     }
 
@@ -179,9 +177,10 @@ impl Run<'_> {
         self.listed.values().flatten().map(|l| (l.case.id.as_str(), l.file.as_str())).collect()
     }
 
-    /// Whether runner root `root` lies in node `id` (every root lies in the repository node).
+    /// Whether runner root `root` shares files with node `id`: it lies in the node or encloses one of its paths
+    /// (every root shares the repository node's). Which of its tests belong to the node is told by their files.
     fn in_node(&self, id: &str, root: &str) -> bool {
-        id == ROOT || within(&self.scope.node(id).paths, root)
+        self.scope.overlaps(id, root)
     }
 
     /// The root of `runner` a stored test id was listed in, read from the id alone.

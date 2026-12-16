@@ -1,6 +1,7 @@
 //! History in the repository database.
 use super::predicates::*;
 use super::Database;
+use ccsrv_db::persistence_kit::{Column, OrderClause};
 use ccsrv_db::{int_of, text_of, Db};
 use cjin_store::*;
 use sha2::{Digest, Sha256};
@@ -130,12 +131,14 @@ impl History for Database {
 }
 
 impl Database {
-    /// Reports whether the preceding ordinary proof left work, for the closing batch announcement.
+    /// Reports whether the preceding ordinary proof left work, for the closing batch announcement. Reads the newest
+    /// invocation alone, through the index on its id (ids grow with time).
     pub fn continuing_proof(&self) -> Result<bool, String> {
+        let order = [OrderClause::descending(Column::new("invocations", "id"))];
         self.0
             .read(|store| {
-                let calls = store.query("invocations", None, &[], None, None).map_err(Db::kit)?;
-                let latest = calls.iter().max_by_key(|r| text_of(r, "id"));
+                let calls = store.query("invocations", None, &order, Some(1), None).map_err(Db::kit)?;
+                let latest = calls.first();
                 Ok(latest.is_some_and(|r| {
                     text_of(r, "kind") == "prove"
                         && int_of(r, "refused") == 0

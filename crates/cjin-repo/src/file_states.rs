@@ -18,10 +18,12 @@ impl FileStates {
 
     /// The SHA-256, in hex, of the path and state of every file under `paths` (each a file or a folder, by whole
     /// path parts; the empty path is the whole worktree), in path order. Equal files give equal hashes; an edit,
-    /// a new file or a deleted file under `paths` changes it.
+    /// a new file or a deleted file under `paths` changes it. A file deleted from the worktree counts as no file, so
+    /// the hash is the same before and after the deletion is committed.
     pub fn code_hash(&self, paths: &[String]) -> String {
         let mut hasher = Sha256::new();
-        for (path, state) in self.0.iter().filter(|(path, _)| paths.iter().any(|p| inside(path, p))) {
+        let present = |state: &&String| state.as_str() != "-";
+        for (path, state) in self.0.iter().filter(|(path, state)| present(state) && paths.iter().any(|p| inside(path, p))) {
             for field in [path, state] {
                 hasher.update(field.as_bytes());
                 hasher.update([0u8]);

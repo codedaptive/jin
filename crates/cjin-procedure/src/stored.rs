@@ -33,7 +33,8 @@ pub(crate) struct Stored {
 /// read outside the test's zone (for a test of a zone) never makes it stale and is reported (ruling 5); each file Ting
 /// claims reaches the test (the changed files that reach it now, and every file its newest registration claimed) was
 /// recorded at its current content, and a file it never recorded does not answer (ruling 32); a test above the zones
-/// that reaches a changed zone was recorded at that zone's code (ruling 8). Ting's claims are kept as `CLAIM` rows,
+/// was recorded at the code now of each zone it reaches that changed and of each zone its newest registration
+/// recorded (ruling 8). A file a sparse checkout leaves out is its index entry. Ting's claims are kept as `CLAIM` rows,
 /// apart from what the tracer saw. A cargo registration from before build inputs were traced answers for nothing. A
 /// refusal whose inputs changed is retired.
 pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, changed: &Changed,
@@ -52,7 +53,8 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
     let node = scope.node(id);
     let covered = |row: &Row| id == ROOT || !matches!(row.kind.as_str(), WT | STAT | LIST) || within(&node.paths, &row.name);
     let stale = |row: &Row| match row.kind.as_str() {
-        CLAIM => world.rows.now(WT, &row.name).hash != row.hash,
+        CLAIM => scope.file_now(world, &row.name) != row.hash,
+        WT => covered(row) && scope.file_now(world, &row.name) != row.hash,
         _ => covered(row) && current(row) != row.hash,
     };
     let mut out = Stored {
@@ -71,9 +73,11 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
         let newest_rows = newest.map(|rows| cjin_diff::expand_groups(rows, &groups)).unwrap_or_default();
         let mut claimed: BTreeSet<String> = reaching.into_iter().collect();
         claimed.extend(newest_rows.iter().filter(|r| r.kind == CLAIM).map(|r| r.name.clone()));
-        let mut claims: Vec<Row> = claimed.iter().map(|f| Row::new(CLAIM, f.as_str(), world.rows.now(WT, f).hash)).collect();
-        claims.extend(scope.tree.children(ROOT).into_iter().filter(|z| why.contains(&format!("reaches {}, which changed", z.id)))
-            .map(|z| Row::new(NODE, z.id.as_str(), scope.code(&z.id).0)));
+        let mut claims: Vec<Row> = claimed.iter().map(|f| Row::new(CLAIM, f.as_str(), scope.file_now(world, f))).collect();
+        let mut zones: BTreeSet<String> = scope.tree.children(ROOT).into_iter()
+            .filter(|z| why.iter().any(|w| w.starts_with(&format!("reaches {}, which changed", z.id)))).map(|z| z.id.clone()).collect();
+        zones.extend(newest_rows.iter().filter(|r| r.kind == NODE && scope.tree.node(&r.name).is_some()).map(|r| r.name.clone()));
+        claims.extend(zones.iter().map(|z| Row::new(NODE, z.as_str(), scope.code(z).0)));
         let cargo = matches!(case.kind, TestKind::Cargo { .. });
         let mut seen = Vec::new();
         let mut held = Vec::new();

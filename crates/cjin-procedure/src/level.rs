@@ -1,5 +1,6 @@
 //! One node at one level: trusted by its receipt, or its picked tests answered or run and its receipt written.
 use crate::prove::{Decision, Run};
+use crate::spare::spare;
 use crate::stored::{outside_reads, stored};
 use crate::write::{write, Held};
 use cjin_batch::Batch;
@@ -35,10 +36,13 @@ impl Run<'_> {
             return Ok(Step::Blocked(format!("{level} did not hold in {id} (the listing of {source} failed)")));
         }
         let changed = self.scope.changed.get(&key).cloned().unwrap_or_default();
-        let cases = self.cases(id, level, &picked, report)?;
+        let (mut cases, doubtful) = self.cases(id, level, &picked, report)?;
+        let doubtful_ids: BTreeSet<String> = doubtful.iter().map(|(case, _)| case.id.clone()).collect();
+        cases.extend(doubtful);
         let files: BTreeMap<String, String> = self.files_of().into_iter().map(|(t, f)| (t.to_string(), f.to_string())).collect();
         let (ran, pending, refusal) = (report.ran.len(), report.pending.len(), report.refusal.clone());
-        let stored = stored(world, &self.scope, id, level, &changed, cases, &files)?;
+        let mut stored = stored(world, &self.scope, id, level, &changed, cases, &files)?;
+        spare(world, &mut stored, &doubtful_ids)?;
         report.findings.extend(stored.foreign.iter().cloned());
         report.answered.extend(stored.answered.iter().cloned());
         if !stored.held.is_empty() {

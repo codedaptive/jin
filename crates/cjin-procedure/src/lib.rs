@@ -5,6 +5,7 @@
 mod answer_of;
 mod ask;
 mod cases;
+mod claimed;
 mod declaration;
 mod holds;
 mod level;
@@ -13,12 +14,14 @@ mod prove;
 mod proven;
 mod scope;
 mod select;
+mod spare;
 mod stored;
 mod world;
 mod write;
 
 pub use answer_of::answer_of;
 pub use ask::Ask;
+pub use claimed::{claimed_now, file_now};
 pub use proved::Proved;
 pub use prove::prove;
 pub use proven::proven;

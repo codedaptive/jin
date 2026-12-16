@@ -1,5 +1,6 @@
 //! Which tests of a node at a level the change needs (rulings 8, 20, 21, 33).
 use crate::scope::{Changed, Scope};
+use crate::write::file_of;
 use crate::World;
 use cjin_nodes::ROOT;
 use cjin_rows::{LIST, OUT, STAT, WT};
@@ -30,10 +31,12 @@ impl Selection {
 
 /// The tests of node `id` at `level` the change needs: the test files Ting reaches from the changed files, the test
 /// files that are themselves new or changed, the product files changed (their tests run, ruling 19), and the ids whose
-/// earlier recorded reads include a changed file or a changed declared outside file. A test file Ting reaches only
-/// through uncertain edges is kept apart (ruling 39). Above the zones, a test file that reaches a zone whose files
-/// differ from the repository's receipt (or, with none, the base) is picked unless Ting says the reach goes through
-/// the zone's interface (ruling 8), and `findings` says so each time; in a full run, every zone in scope counts.
+/// earlier recorded reads include a changed file or a changed declared outside file, when the file each id is written
+/// in belongs to this node at this level (read from the id, before anything is listed or built). A test file Ting
+/// reaches only through uncertain edges is kept apart (ruling 39). Above the zones, a test file that reaches a zone
+/// whose files differ from the repository's receipt (or, with none, the base) is picked unless Ting says the reach
+/// goes through the zone's interface (ruling 8), and `findings` says so each time; one that reaches the zone only
+/// through uncertain edges stays apart as uncertain; in a full run, every zone in scope counts.
 /// With `full`, every test of the node at that level. Nothing else.
 pub(crate) fn select(world: &World, scope: &Scope, id: &str, level: &str, changed: &Changed, full: Option<&str>,
     findings: &mut Vec<String>) -> Result<Selection, String> {
@@ -59,7 +62,7 @@ pub(crate) fn select(world: &World, scope: &Scope, id: &str, level: &str, change
             zones.extend(scope.zones.iter().filter(|z| !zones.contains(z)).cloned().collect::<Vec<_>>());
         }
         for zone in &zones {
-            for test in scope.zone_reach(world, zone)?.iter().filter(|f| scope.owns(id, level, f)) {
+            for (test, sure) in scope.zone_reach(world, zone)?.iter().filter(|(f, _)| scope.owns(id, level, f)) {
                 let why = match world.ting.passage(test, &scope.node(zone).paths).map_err(|e| format!("3:{e}"))? {
                     Passage::Through => continue,
                     Passage::Around => format!("{test} reaches {zone} around its interface; the zone's receipt is not trusted for it."),
@@ -68,7 +71,11 @@ pub(crate) fn select(world: &World, scope: &Scope, id: &str, level: &str, change
                 if !findings.contains(&why) {
                     findings.push(why);
                 }
-                Selection::add(&mut picked.files, test, format!("reaches {zone}, which changed"));
+                if *sure {
+                    Selection::add(&mut picked.files, test, format!("reaches {zone}, which changed"));
+                } else {
+                    Selection::add(&mut picked.uncertain, test, format!("reaches {zone}, which changed, only through uncertain edges"));
+                }
             }
         }
     }
@@ -79,9 +86,16 @@ pub(crate) fn select(world: &World, scope: &Scope, id: &str, level: &str, change
         reads.extend([(WT, file.as_str(), file), (STAT, file.as_str(), file), (LIST, folder, file)]);
     }
     reads.extend(changed.outside.iter().map(|file| (OUT, file.as_str(), file)));
+    let mut belongs: BTreeMap<String, bool> = BTreeMap::new();
     for (kind, name, file) in reads {
         for (test, _) in world.store.readers(kind, name).map_err(|e| format!("4:{e}"))? {
-            Selection::add(&mut picked.ids, &test, format!("an earlier run read {file}"));
+            if !belongs.contains_key(&test) {
+                let ours = file_of(world, &test)?.is_some_and(|f| scope.owns(id, level, &f) || scope.owns_product(id, level, &f));
+                belongs.insert(test.clone(), ours);
+            }
+            if belongs[&test] {
+                Selection::add(&mut picked.ids, &test, format!("an earlier run read {file}"));
+            }
         }
     }
     Ok(picked)

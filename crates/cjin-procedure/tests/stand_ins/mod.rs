@@ -10,6 +10,7 @@ use cjin_runner::{Discovery, ListingError, RunError, Runner, TestRun};
 use cjin_ting::{Note, Reach, TestFile};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 use std::time::SystemTime;
 use store_memory::Memory;
 
@@ -48,6 +49,12 @@ pub struct Repo {
     pub outside: BTreeMap<String, String>,
     /// Whether the store refuses every receipt.
     pub refuse: bool,
+    /// Files a sparse checkout leaves out: their index entry is in `states`, the disk has nothing.
+    pub sparse: Vec<String>,
+    /// Zones besides `a` and `b`, each with its declared paths.
+    pub zones: Vec<(String, Vec<String>)>,
+    /// The runner roots (`runner:root`) listed, in order, across proofs.
+    pub listed: Mutex<Vec<String>>,
     pub store: Memory,
 }
 
@@ -66,7 +73,8 @@ impl Repo {
         Repo {
             base: states.clone(), states, undeclared: Vec::new(), declared: Vec::new(), reaches, notes: Vec::new(), outcomes,
             reads: BTreeMap::new(), silent: Vec::new(), inline: BTreeMap::new(), uncertain: Vec::new(), failing: Vec::new(),
-            outside: BTreeMap::new(), refuse: false, store: Memory::default(),
+            outside: BTreeMap::new(), refuse: false, sparse: Vec::new(), zones: Vec::new(), listed: Mutex::default(),
+            store: Memory::default(),
         }
     }
 
@@ -91,8 +99,10 @@ impl Repo {
         let repo = repo_fake::Fake(
             Default::default(), FileStates(self.states.clone()), [("HEAD".to_string(), FileStates(self.base.clone()))].into(),
         );
-        let runners = Fakes { results: self.results(), inline: self.inline.clone(), failing: self.failing.clone() };
-        let rows = States(self.states.clone(), PathBuf::from("/repo"), self.outside.clone());
+        let runners = Fakes { results: self.results(), inline: self.inline.clone(), failing: self.failing.clone(), listed: &self.listed };
+        let mut disk = self.states.clone();
+        disk.retain(|file, _| !self.sparse.contains(file));
+        let rows = States(disk, PathBuf::from("/repo"), self.outside.clone());
         let refusing = refusing::Refusing(&self.store);
         let store: &dyn cjin_store::Store = if self.refuse { &refusing } else { &self.store };
         let world = World {
@@ -113,6 +123,7 @@ impl Repo {
             zones: ["a", "b"].iter().map(|z| ZoneConfig { name: z.to_string(), paths: vec![z.to_string()] }).collect(),
             ..JinConfig::default()
         };
+        config.zones.extend(self.zones.iter().map(|(name, paths)| ZoneConfig { name: name.clone(), paths: paths.clone() }));
         let roots = ["a", "b", "top"].iter().map(|r| (*r).into()).collect();
         config.runners.push(RunnerConfig { name: "py".into(), kind: "pytest".into(), roots, program: None });
         config.runners.push(RunnerConfig { name: "rs".into(), kind: "cargo".into(), roots: vec!["a".into()], program: None });
@@ -150,21 +161,24 @@ pub fn ran(report: &Report) -> Vec<String> {
 }
 
 /// One runner for both kinds: each root lists the tests whose ids name it, except a `failing` root, whose listing
-/// fails naming no test; a cargo-style test is written in the product file `inline` names.
-struct Fakes {
+/// fails naming no test; a cargo-style test is written in the product file `inline` names. Each listing is noted in
+/// `listed`.
+struct Fakes<'a> {
     results: BTreeMap<String, Result<TestRun, RunError>>,
     inline: BTreeMap<String, String>,
     failing: Vec<String>,
+    listed: &'a Mutex<Vec<String>>,
 }
 
-impl Runners for Fakes {
+impl Runners for Fakes<'_> {
     fn runner(&self, _: &str) -> &dyn Runner {
         self
     }
 }
 
-impl Runner for Fakes {
+impl Runner for Fakes<'_> {
     fn list(&self, runner: &RunnerConfig, root: &str) -> Result<Discovery, ListingError> {
+        self.listed.lock().unwrap().push(format!("{}:{root}", runner.name));
         if self.failing.contains(&format!("{}:{root}", runner.name)) {
             return Err(ListingError::Pending { message: format!("{root} cannot be listed"), tracer_fault: false, tests: Vec::new() });
         }

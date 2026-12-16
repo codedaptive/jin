@@ -44,7 +44,7 @@ pub(crate) struct Scope {
     /// Ting's reach from each changed file alone, asked only when a stored result needs it (ruling 32).
     per_file: RefCell<BTreeMap<String, BTreeSet<String>>>,
     /// Ting's reach from all the files of a zone, asked only for the tests above the zones (ruling 8).
-    whole_zone: RefCell<BTreeMap<String, BTreeSet<String>>>,
+    whole_zone: RefCell<BTreeMap<String, BTreeMap<String, bool>>>,
 }
 
 impl Scope {
@@ -129,11 +129,26 @@ impl Scope {
         self.tree.node(id).unwrap_or_else(|| self.tree.root())
     }
 
-    /// The zones holding any of `files`, by id.
+    /// The zones holding any of `files`, by id, each file placed by the paths its zone is declared with, so a deleted
+    /// file still belongs to its zone.
     pub(crate) fn zones_of(&self, files: &[String]) -> Vec<String> {
-        let zones: BTreeSet<String> = files.iter()
-            .filter_map(|f| self.tree.path_to(f).into_iter().find(|n| n.id.starts_with("zone:")).map(|n| n.id.clone())).collect();
+        let zones: BTreeSet<String> = files.iter().filter_map(|f| self.zone_of(f)).collect();
         zones.into_iter().collect()
+    }
+
+    /// The zone whose declared paths hold `file` (the narrowest, when declared paths nest), by id; None for a file
+    /// in no zone. Whether the file exists does not matter.
+    pub(crate) fn zone_of(&self, file: &str) -> Option<String> {
+        self.tree.children(ROOT).into_iter()
+            .filter_map(|zone| zone.paths.iter().filter(|p| within(std::slice::from_ref(*p), file)).map(String::len).max().map(|n| (n, zone)))
+            .max_by_key(|(n, _)| *n)
+            .map(|(_, zone)| zone.id.clone())
+    }
+
+    /// What `file` holds now, as a worktree row's state: its bytes on disk, or, for a file a sparse checkout leaves
+    /// out, its git index entry; never its absence on disk.
+    pub(crate) fn file_now(&self, world: &World, file: &str) -> String {
+        crate::claimed::file_now(&self.states, world.rows, file)
     }
 
     /// Whether Ting's entry for `file`, declaring `level` (None: no declaration), is looked at (ruling 30): a file in a
@@ -142,8 +157,16 @@ impl Scope {
         if self.zones.iter().any(|zone| within(&self.node(zone).paths, file)) {
             return true;
         }
-        let zoned = self.tree.path_to(file).iter().any(|n| n.id.starts_with("zone:"));
+        let zoned = self.zone_of(file).is_some();
         self.root && (!zoned || level.is_some_and(|l| self.tree.tier_of(l) == Some(self.tree.root().tier)))
+    }
+
+    /// Whether runner root `root` and node `id` share files: the root lies in the node, or encloses a path the node
+    /// is declared with (every root shares the repository node's).
+    pub(crate) fn overlaps(&self, id: &str, root: &str) -> bool {
+        let root = root.trim_end_matches('/');
+        id == ROOT || root.is_empty() || root == "." || within(&self.node(id).paths, root)
+            || self.node(id).paths.iter().any(|p| within(&[root.to_string()], p))
     }
 
     /// Whether `file` is a test file declaring `level` that belongs to node `id` at that level.
@@ -182,15 +205,19 @@ impl Scope {
         Ok(out)
     }
 
-    /// The test files Ting reaches from any file of the zone `zone`, asked of Ting once.
-    pub(crate) fn zone_reach(&self, world: &World, zone: &str) -> Result<BTreeSet<String>, String> {
+    /// The test files Ting reaches from any file of the zone `zone`, each with whether Ting is sure of the reach (false:
+    /// only through uncertain edges), asked of Ting once.
+    pub(crate) fn zone_reach(&self, world: &World, zone: &str) -> Result<BTreeMap<String, bool>, String> {
         if let Some(reached) = self.whole_zone.borrow().get(zone) {
             return Ok(reached.clone());
         }
         let files = self.node(zone).files.clone();
         let reach = world.ting.reach(&files).map_err(|e| format!("3:{e}"))?;
         usable(world, &reach)?;
-        let reached: BTreeSet<String> = reach.tests.into_keys().collect();
+        let reached: BTreeMap<String, bool> = reach.tests.into_keys().map(|test| {
+            let sure = !reach.uncertain.contains(&test);
+            (test, sure)
+        }).collect();
         self.whole_zone.borrow_mut().insert(zone.to_string(), reached.clone());
         Ok(reached)
     }
