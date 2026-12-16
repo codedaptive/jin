@@ -151,5 +151,6 @@ fn external_edit_holds_only_the_reader_between_two_passing_tests() {
     repo.prove(&[]);
 }
 mod trial4;
+mod trial5;
 mod review_k14;
 mod review_k14_swift;

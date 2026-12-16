@@ -1,7 +1,7 @@
 // codechi:test zut
 //! What Swift Testing's console lines say when its xUnit file was never written (ruling 73): which tests recorded an
 //! issue or failed, by the name the console prints for each, and which tests each failure can be.
-use cjin_runner_swift::{said_failed, testing_failed, Ended};
+use cjin_runner_swift::{said_failed, said_passed, testing_failed, Ended};
 
 /// What `swift test` printed (Swift 6.4) for a run stopped by a test that exits: two suites with a `bad()` each (one
 /// fails), a test printed by its display name, parameterised tests, the details under an issue, and the summary.
@@ -64,4 +64,22 @@ fn each_failure_the_console_said_is_kept_against_every_test_it_can_be() {
     }
     assert!(ended["CoreTests.nice()"].output.contains("only_nice"), "{ended:?}");
     assert_eq!(outcome("stop()"), None, "{ended:?}");
+}
+
+#[test]
+fn a_stopped_run_keeps_the_passes_its_console_says_only_for_a_test_the_name_can_be_alone() {
+    let output = "\u{100784}  Test one() started.\n\
+        \u{10105B}  Test one() passed after 0.250 seconds.\n\
+        \u{10105B}  Test two() passed after 0.001 seconds.\n\
+        \u{10105B}  Test bad() passed after 0.001 seconds.\n\
+        \u{100884}  Test bad() failed after 0.001 seconds with 1 issue.\n\
+        \u{10105B}  Test case passing 1 argument n \u{2192} 2 to up(by:) passed after 0.001 seconds.\n\
+        \u{100784}  Test slow() started.\n";
+    let ids: Vec<String> = ["one()", "A/two()", "B/two()", "X/bad()", "up(by:)", "slow()"].iter().map(|n| format!("CoreTests.{n}")).collect();
+    let mut ended = Ended::new();
+    said_passed(&mut ended, &ids, "CoreTests", output);
+    let names: Vec<&str> = ended.keys().map(String::as_str).collect();
+    assert_eq!(names, ["CoreTests.one()"], "{ended:?}");
+    assert_eq!(ended["CoreTests.one()"].outcome, "pass");
+    assert!((ended["CoreTests.one()"].seconds - 0.25).abs() < 1e-9);
 }

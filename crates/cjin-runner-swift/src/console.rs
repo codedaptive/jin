@@ -88,3 +88,27 @@ pub fn said_failed(ended: &mut Ended, ids: &[String], module: &str, output: &str
         }
     }
 }
+
+/// Gives each Swift Testing test of `ids` (of test target `module`) that has no end in `ended` a pass when `output`
+/// unambiguously says its function name passed with no failure, issue or skip, and only one test in `ids` has that
+/// leaf name. Individual arguments of a parameterised test (`Test case passing ...`) are ignored.
+pub fn said_passed(ended: &mut Ended, ids: &[String], module: &str, output: &str) {
+    let leaf = |id: &str| id.strip_prefix(module).and_then(|r| r.strip_prefix('.')).map(|r| r.rsplit('/').next().unwrap_or(r).to_string());
+    let printed_ends: Vec<(String, &str)> = output.lines().filter(|line| !line.contains("Test case passing ")).filter_map(printed).collect();
+    let mut passed: BTreeMap<String, f64> = BTreeMap::new();
+    for (name, rest) in &printed_ends {
+        if name.starts_with('"') || printed_ends.iter().any(|(other, said)| other == name && !said.starts_with(" passed after ") && !said.starts_with(" started.")) {
+            continue;
+        }
+        if let Some(after) = rest.strip_prefix(" passed after ") {
+            let seconds = after.split_whitespace().next().and_then(|s| s.parse().ok()).unwrap_or(0.0);
+            passed.insert(name.clone(), seconds);
+        }
+    }
+    for (name, seconds) in passed {
+        let can: Vec<&String> = ids.iter().filter(|id| id.ends_with(')') && !ended.contains_key(*id) && leaf(id).as_deref() == Some(name.as_str())).collect();
+        if let [id] = can[..] {
+            ended.insert(id.clone(), End { outcome: "pass".into(), seconds, output: String::new(), why: String::new() });
+        }
+    }
+}

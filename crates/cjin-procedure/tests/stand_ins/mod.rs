@@ -86,6 +86,7 @@ pub struct Repo {
     pub store: Memory,
     /// The prefixes every stored-failure query was limited to, across proofs.
     pub asked: Mutex<Vec<String>>,
+    pub holders: BTreeMap<String, String>,
 }
 
 impl Repo {
@@ -108,6 +109,7 @@ impl Repo {
             budget: None, jobs: 1, said: Mutex::default(), kill: None, peak: Default::default(), listing_rows: false, prepared: Mutex::default(),
             store: Memory::default(),
             asked: Mutex::default(),
+            holders: BTreeMap::new(),
         }
     }
 
@@ -165,7 +167,7 @@ impl Repo {
         let runners = Fakes {
             results: self.results(), inline: self.inline.clone(), failing: self.failing.clone(), broken: self.broken.clone(), listed: &self.listed,
             kill: self.kill.clone(), active: Default::default(), peak: &self.peak, started: Default::default(), files,
-            prepared: &self.prepared,
+            prepared: &self.prepared, holders: self.holders.clone(),
         };
         let mut disk = self.states.clone();
         disk.retain(|file, _| !self.sparse.contains(file));
@@ -259,6 +261,7 @@ struct Fakes<'a> {
     /// The row each test's listing reads, by test (none unless `Repo::listing_rows`).
     files: BTreeMap<String, Row>,
     prepared: &'a Mutex<Vec<usize>>,
+    holders: BTreeMap<String, String>,
 }
 
 impl Runners for Fakes<'_> {
@@ -311,6 +314,10 @@ impl Runner for Fakes<'_> {
 
     fn file_of(&self, case: &TestCase) -> Result<String, String> {
         Ok(self.inline.get(&case.id).cloned().unwrap_or_else(|| case.file()))
+    }
+
+    fn holder_of(&self, case: &TestCase) -> Option<String> {
+        self.holders.get(&case.id).cloned()
     }
 }
 

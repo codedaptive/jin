@@ -2,6 +2,11 @@ use crate::{Declaration, Passage, Reach, TestFile, TingError};
 
 /// Queries use repository-relative paths with forward slashes.
 pub trait Ting {
+    /// Checks whether Ting's index has caught up with the repository's files (ruling 27). Returns Err when Ting says
+    /// its index is not fresh or cannot be checked; a Ting without a freshness check returns Ok(()).
+    fn check_fresh(&self) -> Result<(), TingError> {
+        Ok(())
+    }
     /// Lists indexed tests and their declared levels.
     fn test_files(&self) -> Result<Vec<TestFile>, TingError>;
     /// Finds tests downstream of any changed file.

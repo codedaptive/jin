@@ -78,6 +78,16 @@ impl Pipes {
         Pipes { read: vec![out, err] }
     }
 
+    /// Starts reading `child`'s standard output and error (each when piped), updating the returned `Watch` whenever a
+    /// complete line satisfies `ends`.
+    pub fn watched(child: &mut Child, ends: fn(&str) -> bool) -> (Pipes, Watch) {
+        let watch = Watch(std::sync::Arc::new(std::sync::Mutex::new(Instant::now())));
+        let empty = || (std::sync::Arc::new(std::sync::Mutex::new(Vec::new())), std::thread::spawn(|| {}));
+        let out = child.stdout.take().map_or_else(empty, |pipe| watching(pipe, ends, watch.clone()));
+        let err = child.stderr.take().map_or_else(empty, |pipe| watching(pipe, ends, watch.clone()));
+        (Pipes { read: vec![out, err] }, watch)
+    }
+
 
     /// What the child wrote to its standard output and error, once it has ended: read until both close, or for
     /// `PIPE_GRACE` at most, past the invocation's bound only by the moment a closed pipe takes to drain; a process it
@@ -96,21 +106,55 @@ impl Pipes {
     }
 }
 
-/// Waits for `child` up to `limit`; then stops it with every process it started (`stop_tree`; the child was started in
-/// a group of its own, `own_group`). None when it was stopped.
-/// Every process it started is looked for as it runs, so one that left the group, or whose parent ended, is stopped
-/// too (ruling 87).
+/// Waits for `child` up to `limit`; then stops it with every process it started (`stop_family`; the child was started
+/// in a group of its own, `own_group`). None when it was stopped. Every process it started is looked for as it runs, so
+/// one that left the group, or whose parent ended, is stopped too (ruling 87).
 pub fn wait_bounded(child: &mut Child, limit: Duration) -> Result<Option<ExitStatus>, String> {
+    Ok(match wait_watched(child, limit, None)? {
+        Waited::Exited(status) => Some(status),
+        Waited::Limit | Waited::Quiet => None,
+    })
+}
+
+/// Timestamp of the last watched event seen on a child's pipes.
+#[derive(Clone)]
+pub struct Watch(std::sync::Arc<std::sync::Mutex<Instant>>);
+
+impl Watch {
+    fn quiet(&self) -> Duration {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).elapsed()
+    }
+
+    fn heard(&self) {
+        *self.0.lock().unwrap_or_else(|e| e.into_inner()) = Instant::now();
+    }
+}
+
+/// How `wait_watched` ended: the child exited, hit its overall limit, or went quiet past its per-test limit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Waited {
+    Exited(ExitStatus),
+    Limit,
+    Quiet,
+}
+
+/// Like `wait_bounded`, also stopping `child` and its family when `quiet` is set and no watched event has arrived for
+/// that duration.
+pub fn wait_watched(child: &mut Child, limit: Duration, quiet: Option<(&Watch, Duration)>) -> Result<Waited, String> {
     let end = Instant::now() + limit;
     let mut family = crate::Family::default();
     let mut next_look = Instant::now();
     loop {
         if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
-            return Ok(Some(status));
+            return Ok(Waited::Exited(status));
         }
         if Instant::now() >= end {
             stop_family(child, &mut family);
-            return Ok(None);
+            return Ok(Waited::Limit);
+        }
+        if quiet.is_some_and(|(watch, most)| watch.quiet() >= most) {
+            stop_family(child, &mut family);
+            return Ok(Waited::Quiet);
         }
         if Instant::now() >= next_look {
             family.look(child.id());
@@ -158,6 +202,32 @@ fn reader(mut pipe: impl Read + Send + 'static) -> (std::sync::Arc<std::sync::Mu
         while let Ok(n) = pipe.read(&mut chunk) {
             if n == 0 {
                 break;
+            }
+            kept.lock().unwrap_or_else(|e| e.into_inner()).extend_from_slice(&chunk[..n]);
+        }
+    });
+    (text, handle)
+}
+
+fn watching(mut pipe: impl Read + Send + 'static, ends: fn(&str) -> bool, watch: Watch) -> (std::sync::Arc<std::sync::Mutex<Vec<u8>>>, std::thread::JoinHandle<()>) {
+    let text = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let kept = text.clone();
+    let handle = std::thread::spawn(move || {
+        let mut chunk = [0u8; 8192];
+        let mut line = Vec::new();
+        while let Ok(n) = pipe.read(&mut chunk) {
+            if n == 0 {
+                break;
+            }
+            for &byte in &chunk[..n] {
+                if byte != b'\n' {
+                    line.push(byte);
+                    continue;
+                }
+                if ends(&String::from_utf8_lossy(&line)) {
+                    watch.heard();
+                }
+                line.clear();
             }
             kept.lock().unwrap_or_else(|e| e.into_inner()).extend_from_slice(&chunk[..n]);
         }

@@ -120,6 +120,7 @@ fn run(args: &[String], progress: &Progress) -> Result<String, String> {
                         units.push((name, folder));
                     } else {
                         survey.names.insert(folder.clone(), name);
+                        survey.test_units.insert(folder.clone());
                         test_units.push((folder, deps));
                     }
                 }

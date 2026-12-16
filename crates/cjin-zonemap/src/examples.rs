@@ -26,8 +26,9 @@ pub(crate) fn merge_example(survey: &Survey, groups: &[(String, Vec<String>)]) -
 /// The split written out, as an example, never separating code from the tests placed with it (ruling 90): the first
 /// zone holding two paths that each hold code, and no path of tests alone, gets one table per path; otherwise the first
 /// zone with no path of tests alone whose path holds two folders, each with code, gets one table per folder. Code is a
-/// file that is no test file and has none in its folder or below it: a package's `__init__.py` beside its tests is
-/// theirs.
+/// file that is no test file, lies in no test-only build unit, has no test in its folder or below it, and lies under no
+/// folder holding tests (directly, or test-named with tests below it): fixtures and helpers under a tests folder belong
+/// with the tests.
 pub(crate) fn split_example(survey: &Survey) -> String {
     let table = |name: &str, paths: &[String]| {
         let paths: Vec<String> = paths.iter().map(|p| format!("{p:?}")).collect();
@@ -35,8 +36,13 @@ pub(crate) fn split_example(survey: &Survey) -> String {
     };
     let with_tests: std::collections::BTreeSet<&str> = survey.tests.iter()
         .flat_map(|t| t.match_indices('/').map(move |(at, _)| &t[..at]).chain([""])).collect();
-    let holds_code = |path: &str| survey.files.iter()
-        .any(|f| cjin_cases::path_within(path, f) && !survey.tests.contains(f) && !with_tests.contains(f.rsplit_once('/').map_or("", |(folder, _)| folder)));
+    let beside_tests: std::collections::BTreeSet<&str> = survey.tests.iter().map(|t| t.rsplit_once('/').map_or("", |(folder, _)| folder)).collect();
+    let of_tests = |folder: &str| beside_tests.contains(folder) || with_tests.contains(folder) && test_named(folder);
+    let code = |path: &str, f: &str| !survey.tests.contains(f)
+        && !survey.test_units.iter().any(|u| cjin_cases::path_within(u, f))
+        && !with_tests.contains(f.rsplit_once('/').map_or("", |(folder, _)| folder))
+        && !f.match_indices('/').map(|(at, _)| &f[..at]).filter(|folder| cjin_cases::path_within(path, folder)).any(of_tests);
+    let holds_code = |path: &str| survey.files.iter().any(|f| cjin_cases::path_within(path, f) && code(path, f));
     let whole = |zone: &&cjin_cases::ZoneConfig| zone.paths.iter().all(|p| holds_code(p));
     if let Some(zone) = survey.zones.iter().filter(whole).find(|z| z.paths.len() >= 2) {
         let (first, rest) = zone.paths.split_at(1);
@@ -61,4 +67,12 @@ pub(crate) fn split_example(survey: &Survey) -> String {
         }
     }
     format!("     For example:\n{}{}", table("first", &["<folder one>".to_string()]), table("second", &["<folder two>".to_string()]))
+}
+
+/// Whether a folder's own name marks it as a test directory (when it holds tests below it).
+fn test_named(folder: &str) -> bool {
+    let name = folder.rsplit('/').next().unwrap_or(folder);
+    matches!(name, "test" | "tests" | "Test" | "Tests" | "spec" | "specs" | "__tests__")
+        || name.ends_with("Tests")
+        || name.ends_with("_tests")
 }

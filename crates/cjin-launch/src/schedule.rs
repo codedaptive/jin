@@ -74,7 +74,7 @@ pub(super) fn schedule(
                         let mut next = queue.lock().unwrap();
                         next.next().filter(|(_, unit)| if permit(unit) { true } else { stop(); false })
                     }) else { return };
-                    let results: Vec<Option<Attempt>> = if unit.len() > 1 && cjin_runner::test_limit(unit.len()).1 {
+                    let results: Vec<Option<Attempt>> = if unit.len() > 1 && !super::files::own_limits(unit[0]) && cjin_runner::test_limit(unit.len()).1 {
                         // The bound would stop this run before its own limit: its tests run one at a time, so each ends,
                         // or meets its own limit and is its error, before the bound can stop it (ruling 88).
                         let mut results: Vec<Option<Attempt>> = vec![None; unit.len()];

@@ -2,21 +2,20 @@
 use super::*;
 use cjin_cases::TestKind;
 use cjin_rows::{session, DECL, ENV};
-use cjin_runner::{past_limit, wait_bounded, TEST_DEADLINE};
+use cjin_runner::{past_limit, wait_watched, Waited, TEST_DEADLINE};
 use std::process::{Command, Stdio};
 use std::time::Instant;
 
 impl Swift<'_> {
     /// Runs `cases`, all of one file, with one `swift test --skip-build` and one exact `--filter` per test, as SwiftPM is
-    /// normally run (no switch turns its sandbox off), given 30 s for each test; reads each test's end from XCTest's
-    /// lines and Swift Testing's xUnit file, and, for the Swift Testing tests the file does not end (the run was stopped
-    /// or killed before it was written), the failures its console lines say, each kept against every test it can be
-    /// (`said_failed`). A result covers what its test target is
-    /// built from (its group), as the build saw it: a file of it changed since the build leaves the tests to run
-    /// again, but keeps each failure the run reported, as the failure of the code that was built (ruling 73). A test
-    /// with no end in the output is unknown (the run is retried test by test); a result for a test not asked for
-    /// refuses the run; a skipped test is an error, never a pass; a test that passed though its own time passed 30 s
-    /// is its error.
+    /// normally run (no switch turns its sandbox off), given 30 s for each test and stopped if no test ends for 30 s;
+    /// reads each test's end from XCTest's lines and Swift Testing's xUnit file, and, when the run was stopped before
+    /// the xUnit file was written, the failures (`said_failed`) and unambiguous passes (`said_passed`) its console lines
+    /// say. A result covers what its test target is built from (its group), as the build saw it: a file of it changed
+    /// since the build leaves the tests to run again, but keeps each failure the run reported, as the failure of the
+    /// code that was built (ruling 73). A test with no end in the output is unknown (the run is retried test by test);
+    /// a result for a test not asked for refuses the run; a skipped test is an error, never a pass; a test that passed
+    /// though its own time passed 30 s is its error.
     pub(crate) fn run_untraced(&self, cases: &[&TestCase]) -> Result<Vec<TestRun>, RunError> {
         let ctx = &self.ctx;
         let case = *cases.first().ok_or_else(|| "empty swift selection".to_string())?;
@@ -55,9 +54,13 @@ impl Swift<'_> {
         self.note(UNTRACED);
         let started = Instant::now();
         let mut child = cjin_runner::own_group(&mut command).spawn().map_err(|e| format!("4:{swift} test: {e}"))?;
-        let pipes = cjin_runner::Pipes::take(&mut child);
+        let (pipes, watch) = cjin_runner::Pipes::watched(&mut child, test_ended);
         let (limit, by_bound) = cjin_runner::test_limit(cases.len());
-        let status = wait_bounded(&mut child, limit)?;
+        let waited = wait_watched(&mut child, limit, (cases.len() > 1).then_some((&watch, TEST_DEADLINE)))?;
+        let status = match waited {
+            Waited::Exited(status) => Some(status),
+            Waited::Limit | Waited::Quiet => None,
+        };
         let wall = started.elapsed().as_millis() as i64;
         let (out, err) = pipes.finish();
         let output = format!("{}{}", String::from_utf8_lossy(&out), String::from_utf8_lossy(&err));
@@ -88,6 +91,9 @@ impl Swift<'_> {
         let mut ended = xctest(&output, &module);
         ended.extend(testing(&xml));
         said_failed(&mut ended, &ids, &module, &output);
+        if status.is_none() {
+            said_passed(&mut ended, &ids, &module, &output);
+        }
         if let Some(moved) = moved {
             let message = format!("{}: {moved} changed after the Swift build; its tests run again on the next build.", case.id);
             return Err(reported(&ids, &ended, &base).unwrap_or(RunError::Pending {
@@ -95,9 +101,11 @@ impl Swift<'_> {
             }));
         }
         let Some(status) = status else {
+            if waited == Waited::Quiet {
+                return Err(RunError::Partial(finished(&ids, &ended, &base)));
+            }
             if by_bound {
-                let kept = match reported(&ids, &ended, &base) { Some(RunError::Partial(kept)) => kept, _ => vec![None; ids.len()] };
-                return Err(RunError::Bounded { message: cjin_runner::stopped_at_bound(&case.id, limit), kept });
+                return Err(RunError::Bounded { message: cjin_runner::stopped_at_bound(&case.id, limit), kept: finished(&ids, &ended, &base) });
             }
             if let Some(kept) = reported(&ids, &ended, &base) {
                 return Err(kept);
@@ -143,6 +151,31 @@ impl Swift<'_> {
             run
         }).collect())
     }
+}
+
+/// Whether `line` from `swift test` reports a test finishing (XCTest or Swift Testing).
+fn test_ended(line: &str) -> bool {
+    let line = line.trim();
+    if line.starts_with("Test Case '") {
+        return [" passed (", " failed (", " skipped"].iter().any(|said| line.contains(said));
+    }
+    line.contains("Test ") && [" passed after ", " failed after ", " skipped"].iter().any(|said| line.contains(said))
+}
+
+/// Every test of `ids` whose end is known in `ended`, each in its place, for a stopped run (`Waited::Quiet` or
+/// `by_bound`) so tests that already finished are saved and only the rest are retried or left for the next call.
+fn finished(ids: &[String], ended: &std::collections::BTreeMap<String, End>, base: &TestRun) -> Vec<Option<TestRun>> {
+    ids.iter().map(|id| {
+        let end = ended.get(id)?;
+        let (outcome, why) = match end.outcome.as_str() {
+            "skipped" => ("error".to_string(), "the test was skipped when run, so it proves nothing".to_string()),
+            other => (other.to_string(), end.why.clone()),
+        };
+        let own_ms = (end.seconds * 1000.0) as i64;
+        let mut run = TestRun { outcome, why, output: end.output.clone(), duration_ms: own_ms, ..base.clone() };
+        past_limit(&mut run, own_ms);
+        Some(run)
+    }).collect()
 }
 
 /// The failures the run reported for `ids` (an end other than a pass or a skip), each in its place, as a partial result

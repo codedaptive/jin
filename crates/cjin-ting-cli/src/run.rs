@@ -11,6 +11,19 @@ impl CliTing {
     /// its pipes close or a moment after it ends, so a process it left running cannot hold Jin. Once the deadline has
     /// passed, no call is started.
     pub(crate) fn run(&self, args: &[&str], changed: Option<&[String]>) -> Result<String, TingError> {
+        let (status, stdout, stderr) = self.call(args, changed)?;
+        if !status.success() {
+            if stderr.contains("Ting not initialized in ") {
+                return Err(TingError::NoIndex(self.top.clone()));
+            }
+            return Err(TingError::Other(format!("{status}: {}", stderr.trim())));
+        }
+        Ok(stdout)
+    }
+
+    /// Like `run`, returning `(status, stdout, stderr)` without treating a non-zero exit as an error (used by
+    /// `checkpoint`, where exit 3 reports a stale index).
+    pub(crate) fn call(&self, args: &[&str], changed: Option<&[String]>) -> Result<(std::process::ExitStatus, String, String), TingError> {
         if self.past_deadline() {
             return Err(stopped(args));
         }
@@ -44,12 +57,9 @@ impl CliTing {
             std::thread::sleep(Duration::from_millis(10));
         };
         let (stdout, stderr) = pipes.finish();
+        let stderr = String::from_utf8_lossy(&stderr).into_owned();
         if !status.success() {
-            let message = String::from_utf8_lossy(&stderr);
-            if message.contains("Ting not initialized in ") {
-                return Err(TingError::NoIndex(self.top.clone()));
-            }
-            return Err(TingError::Other(format!("{status}: {}", message.trim())));
+            return Ok((status, String::from_utf8_lossy(&stdout).into_owned(), stderr));
         }
         let grace = Instant::now() + cjin_runner::PIPE_GRACE;
         while writer.as_ref().is_some_and(|w| !w.is_finished()) && Instant::now() < grace {
@@ -61,7 +71,7 @@ impl CliTing {
             None => Ok(()),
         };
         sent.map_err(|e| TingError::Other(e.to_string()))?;
-        String::from_utf8(stdout).map_err(|e| TingError::Other(e.to_string()))
+        Ok((status, String::from_utf8(stdout).map_err(|e| TingError::Other(e.to_string()))?, stderr))
     }
 
     /// Whether the invocation's deadline, when it has one, has passed.

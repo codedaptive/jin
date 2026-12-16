@@ -410,6 +410,7 @@ impl Scope {
         if self.changed.is_empty() && self.moved.is_empty() {
             return Ok(());
         }
+        world.ting.check_fresh().map_err(|e| fresh_error(world.top, e))?;
         let levels = &world.config.levels;
         let top = self.tree.root().tier;
         let mut unknown = Vec::new();
@@ -491,4 +492,14 @@ fn usable(world: &World, reach: &Reach) -> Result<(), String> {
         return Ok(());
     }
     Err(format!("3:Ting's answer cannot be used ({}). Run ccting sync {}, then prove again.", stops.join("; "), world.top.display()))
+}
+
+/// Formats a `check_fresh` error from Ting (ruling 27), pointing stale/incomplete answers at `ccting sync`.
+fn fresh_error(top: &std::path::Path, error: cjin_ting::TingError) -> String {
+    match error {
+        cjin_ting::TingError::Other(msg) if !msg.contains("was stopped at the bound") => {
+            format!("3:Ting's answer cannot be used ({msg}). Run ccting sync {}, then prove again.", top.display())
+        }
+        other => format!("3:{other}"),
+    }
 }

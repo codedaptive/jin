@@ -29,12 +29,12 @@ impl Launch {
     }
 
     /// The runs `cases` are launched in: a file's tests together, at most `TESTS_AT_ONCE` to a run (ruling 86). Under
-    /// the invocation's bound, a test with no stored duration runs alone, so its own limit, not its file's, stops it,
-    /// and one that cannot finish inside that limit becomes its error instead of holding the rest past the bound
-    /// (ruling 88).
+    /// the invocation's bound, a test with no stored duration runs alone unless its runner enforces per-test limits on
+    /// a grouped run (`own_limits`: Swift), so a test that cannot finish inside its own limit becomes its error instead
+    /// of holding the rest past the bound (ruling 88).
     pub(super) fn units<'c>(&self, cases: &'c [(TestCase, Vec<String>)]) -> Vec<Vec<&'c TestCase>> {
         let bounded = cjin_runner::deadline().is_some();
-        let timed = |case: &TestCase| !bounded || self.durations.contains_key(&case.id);
+        let timed = |case: &TestCase| !bounded || own_limits(case) || self.durations.contains_key(&case.id);
         cases.chunk_by(|a, b| self.together(&a.0, &b.0) && timed(&a.0) && timed(&b.0))
             .flat_map(|chunk| chunk.chunks(TESTS_AT_ONCE))
             .map(|chunk| chunk.iter().map(|(case, _)| case).collect()).collect()
@@ -52,4 +52,8 @@ impl Launch {
     pub fn first_need(&self, cases: &[(TestCase, Vec<String>)]) -> Duration {
         self.units(cases).first().map_or(Duration::ZERO, |first| self.need(first))
     }
+}
+
+pub(super) fn own_limits(case: &TestCase) -> bool {
+    matches!(case.kind, TestKind::Swift { .. })
 }

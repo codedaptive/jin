@@ -130,7 +130,7 @@ impl Run<'_> {
                         return Ok(None);
                     };
                     for test in inventory.tests {
-                        let Some(file) = crate::write::file_of(world, &test)? else { continue };
+                        let Some(file) = crate::write::owner_file(world, &self.scope, &test)? else { continue };
                         if self.scope.owns(id, level, &file) || self.scope.owns_product(id, level, &file) {
                             known.insert(test);
                         }

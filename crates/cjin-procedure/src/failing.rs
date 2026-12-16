@@ -1,7 +1,7 @@
 //! Ruling 43 before anything is trusted or selected: a stored failure, error or dispute for the code now.
 use crate::scope::{Changed, Scope};
 use crate::stored::stored;
-use crate::write::file_of;
+use crate::write::owner_file;
 use crate::World;
 use cjin_cases::TestCase;
 use std::collections::{BTreeMap, BTreeSet};
@@ -72,7 +72,7 @@ pub(crate) fn failing(world: &World, scope: &Scope, id: &str, level: &str, chang
         if !scope.near(id, &case) {
             continue;
         }
-        let Some(file) = file_of(world, test)? else { continue };
+        let Some(file) = owner_file(world, scope, test)? else { continue };
         if scope.owns(id, level, &file) || scope.owns_product(id, level, &file) {
             files.insert(test.clone(), file);
             picked.push((case, Vec::new()));

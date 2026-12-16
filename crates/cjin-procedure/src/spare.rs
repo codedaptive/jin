@@ -4,7 +4,7 @@ use crate::cases::id_path;
 use crate::scope::{within, Scope};
 use crate::select::Selection;
 use crate::stored::Stored;
-use crate::write::file_of;
+use crate::write::owner_file;
 use crate::World;
 use cjin_cases::TestCase;
 use cjin_rows::{LIST, STAT, WT};
@@ -112,7 +112,8 @@ pub(crate) fn listed_tests(world: &World, scope: &Scope, id: &str, file: &str, p
             };
             for test in inventory.tests {
                 let Some(case) = TestCase::parse(&test, runner) else { continue };
-                if within(&[id_path(&case)], file) && file_of(world, &test)?.as_deref() == Some(file) {
+                let path = id_path(&case);
+                if within(&[path.trim_end_matches('/').to_string()], file) && owner_file(world, scope, &test)?.as_deref() == Some(file) {
                     known.insert(test);
                 }
             }

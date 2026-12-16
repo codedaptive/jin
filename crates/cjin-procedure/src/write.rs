@@ -44,9 +44,18 @@ pub(crate) fn write(world: &World, scope: &Scope, id: &str, level: &str, changed
                 Some(file) => Some(file.clone()),
                 None => file_of(world, &test.test)?,
             };
+            let owner = if file.as_deref().is_some_and(|f| f.ends_with('/')) {
+                owner_file(world, scope, &test.test)?
+            } else {
+                file.clone()
+            };
             let listed_without = files.values().any(|f| Some(f) == file.as_ref()) && !files.contains_key(&test.test);
-            let elsewhere = file.as_deref().is_some_and(|f| scope.declared.get(f).is_some_and(|l| l != level));
-            if file.as_deref().is_some_and(|f| !renewed.contains(f)) && !listed_without && !elsewhere {
+            let elsewhere = owner.as_deref().is_some_and(|f| scope.declared.get(f).is_some_and(|l| l != level));
+            if file.as_deref().is_some_and(|f| !renewed.contains(f))
+                && owner.as_deref().is_none_or(|f| !renewed.contains(f))
+                && !listed_without
+                && !elsewhere
+            {
                 tests.insert(test.test.clone(), test.clone());
             }
         }
@@ -54,7 +63,20 @@ pub(crate) fn write(world: &World, scope: &Scope, id: &str, level: &str, changed
         complete |= receipt.complete && held.left_out == 0;
     }
     tests.extend(held.results.into_iter().map(|t| (t.test.clone(), t)));
-    let unheld = files.iter().any(|(test, file)| (scope.owns(id, level, file) || scope.owns_product(id, level, file)) && !tests.contains_key(test));
+    let mut unheld = false;
+    for (test, file) in files {
+        if !tests.contains_key(test) {
+            let owner = if file.ends_with('/') {
+                owner_file(world, scope, test)?.unwrap_or_else(|| file.clone())
+            } else {
+                file.clone()
+            };
+            if scope.owns(id, level, &owner) || scope.owns_product(id, level, file) {
+                unheld = true;
+                break;
+            }
+        }
+    }
     if unheld && !held.full {
         complete = false;
     }
@@ -102,6 +124,25 @@ pub(crate) fn file_of(world: &World, test: &str) -> Result<Option<String>, Strin
     for runner in &world.config.runners {
         if let Some(case) = TestCase::parse(test, runner) {
             return world.runners.runner(&runner.kind).file_of(&case).map(Some);
+        }
+    }
+    Ok(None)
+}
+
+/// The file that decides the node and level of stored test id `test`: when Ting could not place it in a file (its
+/// `file_of` ends with `/`) and its runner knows a single declared source file holding it (`holder_of`), that declared
+/// file; otherwise `file_of`.
+pub(crate) fn owner_file(world: &World, scope: &Scope, test: &str) -> Result<Option<String>, String> {
+    for runner in &world.config.runners {
+        if let Some(case) = TestCase::parse(test, runner) {
+            let kind = world.runners.runner(&runner.kind);
+            let file = kind.file_of(&case)?;
+            if file.ends_with('/') {
+                if let Some(holder) = kind.holder_of(&case).filter(|h| scope.declared.contains_key(h)) {
+                    return Ok(Some(holder));
+                }
+            }
+            return Ok(Some(file));
         }
     }
     Ok(None)

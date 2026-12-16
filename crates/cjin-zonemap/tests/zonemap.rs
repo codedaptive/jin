@@ -217,3 +217,39 @@ fn r90_a_folder_of_tests_is_placed_whole_and_no_split_separates_code_from_its_te
     let text = report(&survey);
     assert!(!text.contains("paths = [\"tests/unit\"]"), "{text}");
 }
+
+#[test]
+fn trial5_the_split_example_keeps_fixtures_and_helpers_of_tests_with_their_code() {
+    let survey = |zone_name: &str, path: &str, files: &[&str], tests: &[&str]| Survey {
+        zones: vec![zone(zone_name, path)],
+        files: files.iter().map(|f| f.to_string()).collect(),
+        tests: tests.iter().map(|f| f.to_string()).collect(),
+        above: vec!["rit".into()],
+        ..Survey::default()
+    };
+    let rust = survey("lattice-lib", "lattice-lib/rust", &[
+        "lattice-lib/rust/src/lib.rs", "lattice-lib/rust/tests/check.rs", "lattice-lib/rust/tests/fixtures/sample.json",
+        "lattice-lib/rust/tests/common/mod.rs",
+    ], &["lattice-lib/rust/tests/check.rs"]);
+    let text = report(&rust);
+    assert!(!text.contains("splitting lattice-lib"), "{text}");
+    let swift = survey("ContextDistillLib", "ContextDistillLib", &[
+        "ContextDistillLib/Sources/ContextDistillLib/Core.swift", "ContextDistillLib/Tests/ContextDistillLibTests/CoreTests.swift",
+        "ContextDistillLib/Tests/TestSupport/Fake.swift", "ContextDistillLib/Tests/Fixtures/oracle.json",
+    ], &["ContextDistillLib/Tests/ContextDistillLibTests/CoreTests.swift"]);
+    let text = report(&swift);
+    assert!(!text.contains("splitting ContextDistillLib"), "{text}");
+    let two = survey("pkg", "pkg", &["pkg/one/a.rs", "pkg/two/b.rs", "pkg/tests/check.rs", "pkg/tests/fixtures/x.json"], &["pkg/tests/check.rs"]);
+    let text = report(&two);
+    assert!(!text.contains("splitting pkg"), "{text}");
+    let code = survey("pkg", "pkg", &["pkg/one/a.rs", "pkg/one/test_a.py", "pkg/two/b.rs"], &["pkg/one/test_a.py"]);
+    let text = report(&code);
+    assert!(!text.contains("splitting pkg"), "{text}");
+    let apart = survey("pkg", "pkg", &["pkg/one/a.rs", "pkg/two/b.rs"], &[]);
+    let text = report(&apart);
+    assert!(text.contains("splitting pkg by its folders"), "{text}");
+    let mut unit_only = survey("pkg", "pkg", &["pkg/Sources/Core.swift", "pkg/Support/Fake.swift"], &[]);
+    unit_only.test_units.insert("pkg/Support".into());
+    let text = report(&unit_only);
+    assert!(!text.contains("splitting pkg"), "{text}");
+}

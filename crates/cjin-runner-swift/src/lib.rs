@@ -2,6 +2,7 @@
 //! normally run: untraced, since SwiftPM starts its own sandbox and Jin never switches it off (ruling 59).
 mod command;
 mod console;
+mod holders;
 mod manifest;
 mod names;
 mod package;
@@ -11,7 +12,7 @@ mod run;
 pub use names::{owner_and_name, place, place_among};
 pub use manifest::Place;
 pub use package::{Package, Target};
-pub use console::{said_failed, testing_failed};
+pub use console::{said_failed, said_passed, testing_failed};
 pub use results::{filter, testing, xctest, End, Ended};
 use cjin_cases::{path_within, RunnerConfig, TestCase};
 use cjin_execution::Execution;
@@ -36,6 +37,8 @@ pub struct Swift<'a> {
     slots: Mutex<BTreeMap<String, (PathBuf, std::fs::File)>>,
     notes: Mutex<BTreeSet<String>>,
     driver: OnceLock<String>,
+    /// Candidate source files of unplaced tests, cached from `list` or persisted holders.
+    unplaced_holders: Mutex<BTreeMap<String, Vec<String>>>,
     /// A plan: nothing is described or built, and no folder or lock is made (k14 review).
     planning: bool,
 }
@@ -51,7 +54,8 @@ impl<'a> Swift<'a> {
     pub fn new(ctx: Execution<'a>, visible: &'a BTreeSet<String>, ting: Option<&'a (dyn Ting + Sync)>, jobs: usize) -> Self {
         Swift {
             ctx, visible, ting, packages: Mutex::default(), built: Mutex::default(), jobs: AtomicUsize::new(jobs.max(1)),
-            slots: Mutex::default(), notes: Mutex::default(), driver: OnceLock::new(), planning: false,
+            slots: Mutex::default(), notes: Mutex::default(), driver: OnceLock::new(),
+            unplaced_holders: Mutex::default(), planning: false,
         }
     }
 
@@ -61,8 +65,8 @@ impl<'a> Swift<'a> {
     }
 
     /// This runner for a plan: it runs no SwiftPM command and makes no scratch folder or lock (k14 review). What a
-    /// test is built from is told from the package description a proof kept (`would_build`); `may_hold` and
-    /// `holder_of` cannot tell.
+    /// test is built from is told from the package description a proof kept (`would_build`), and unplaced-test holders
+    /// from what a proof kept (`holders::load`).
     pub fn planning(mut self) -> Self {
         self.planning = true;
         self
@@ -134,6 +138,13 @@ impl<'a> Swift<'a> {
         roots.into_iter().flat_map(|root| self.ctx.evaluator.list_rows(root)).filter(|row| !target.excludes(&row.name)).collect()
     }
 
+    /// Hash of `Package.swift` under `root` (empty when unreadable).
+    fn manifest_hash(&self, root: &str) -> String {
+        std::fs::read(self.ctx.evaluator.top().join(root).join("Package.swift"))
+            .map(|bytes| cjin_rows::program_hash(&bytes))
+            .unwrap_or_default()
+    }
+
     /// The package whose `Package.swift` is in `root` (relative to the top, or absolute outside it), described by
     /// SwiftPM once per invocation.
     fn package_at(&self, swift: &str, root: &str) -> Result<Package, String> {
@@ -141,7 +152,7 @@ impl<'a> Swift<'a> {
             return Ok(found.clone());
         }
         let top = self.ctx.evaluator.top();
-        let manifest_hash = std::fs::read(top.join(root).join("Package.swift")).map(|bytes| cjin_rows::program_hash(&bytes)).unwrap_or_default();
+        let manifest_hash = self.manifest_hash(root);
         let kept = self.ctx.state.join("swift").join("described").join(format!("{}.json", if root.is_empty() { "_top".to_string() } else { root.replace('/', "%") }));
         let (described, dump) = if self.planning {
             let text = std::fs::read_to_string(&kept).map_err(|_| format!("no description of {} is kept from a proof", shown(root)))?;
@@ -333,6 +344,7 @@ impl Runner for Swift<'_> {
         if !unplaced.is_empty() {
             return Err(pending(unplaced.join("\n")));
         }
+        let mut new_holders = BTreeMap::new();
         for (id, target) in ours {
             let name = owner_and_name(&target.module, id).map(|(_, name)| name).unwrap_or_default();
             let declared: Vec<cjin_ting::Declaration> = found.get(target.name.as_str()).and_then(|f| f.get(&name)).into_iter().flatten()
@@ -340,9 +352,21 @@ impl Runner for Swift<'_> {
             match names::place_among(&declared, &target.module, id, &target.folder) {
                 Ok(file) if path_within(root, &file) || path_within(&file, root) => tests.push(format!("{}:{file}::{id}", runner.name)),
                 Ok(_) => {}
-                Err(_) if path_within(root, &target.folder) || path_within(&target.folder, root) => tests.push(format!("{}:{}/::{id}", runner.name, target.folder)),
+                Err(_) if path_within(root, &target.folder) || path_within(&target.folder, root) => {
+                    let test_id = format!("{}:{}/::{id}", runner.name, target.folder);
+                    let sources: Vec<String> = target.files.iter().filter(|f| target.declares(f) && f.ends_with(".swift")).cloned().collect();
+                    let named: Vec<String> = sources.iter().filter(|f| declared.iter().any(|d| &d.path == *f)).cloned().collect();
+                    let candidates = if named.is_empty() { sources } else { named };
+                    self.unplaced_holders.lock().unwrap_or_else(|e| e.into_inner()).insert(test_id.clone(), candidates.clone());
+                    new_holders.insert(test_id.clone(), candidates);
+                    tests.push(test_id);
+                }
                 Err(_) => {}
             }
+        }
+        if !self.planning {
+            let folders: Vec<String> = targets.iter().map(|t| t.folder.clone()).collect();
+            holders::save(self.ctx.state, &package.root, &self.manifest_hash(&package.root), &folders, &new_holders);
         }
         for target in &targets {
             rows.extend(self.covered(&swift, &package, &target.name).map_err(pending)?);
@@ -405,12 +429,13 @@ impl Swift<'_> {
         package.targets.iter().any(|t| path_within(&t.folder, file)).then_some(false)
     }
 
-    /// The sources of the test target of `case` (a test listed under its target's folder) that may hold it: those in
-    /// which Ting declares its function or method name under any owner, or, when there is none, every source the
-    /// target is compiled from. None when the package cannot be described or Ting cannot answer.
+    /// The sources of the test target of `case` (a test listed under its target's folder) that may hold it: cached
+    /// from `list` or persisted holders (including during `--plan`); otherwise those in which Ting declares its
+    /// function or method name under any owner, or every source the target is compiled from. None when the package
+    /// cannot be described or Ting cannot answer.
     fn holders(&self, case: &TestCase) -> Option<Vec<String>> {
-        if self.planning {
-            return None;
+        if let Some(cached) = self.unplaced_holders.lock().unwrap_or_else(|e| e.into_inner()).get(&case.id) {
+            return Some(cached.clone());
         }
         let cjin_cases::TestKind::Swift { node } = &case.kind else { return None };
         let runner = self.ctx.config.runner(&case.runner)?;
@@ -419,11 +444,25 @@ impl Swift<'_> {
         let package = self.package(runner, folder).ok()?;
         let target = package.targets.iter().find(|t| t.test && t.folder == folder)?;
         let sources: Vec<String> = target.files.iter().filter(|f| target.declares(f) && f.ends_with(".swift")).cloned().collect();
+        let saved = holders::load(self.ctx.state, &package.root, &self.manifest_hash(&package.root));
+        if let Some(found) = saved.get(&case.id) {
+            let top = self.ctx.evaluator.top();
+            let kept: Vec<String> = found.iter().filter(|f| sources.contains(*f) && top.join(f).is_file()).cloned().collect();
+            if !kept.is_empty() {
+                self.unplaced_holders.lock().unwrap_or_else(|e| e.into_inner()).insert(case.id.clone(), kept.clone());
+                return Some(kept);
+            }
+        }
+        if self.planning {
+            return None;
+        }
         let id = node.split_once("::").map_or(node.as_str(), |(_, id)| id);
         let name = owner_and_name(&target.module, id).map(|(_, name)| name)?;
         let found = self.ting?.declared_all(std::slice::from_ref(&name), &target.folder).ok()?;
         let named: Vec<String> = sources.iter().filter(|f| found.get(&name).into_iter().flatten().any(|d| &d.path == *f)).cloned().collect();
-        Some(if named.is_empty() { sources } else { named })
+        let candidates = if named.is_empty() { sources } else { named };
+        self.unplaced_holders.lock().unwrap_or_else(|e| e.into_inner()).insert(case.id.clone(), candidates.clone());
+        Some(candidates)
     }
 }
 

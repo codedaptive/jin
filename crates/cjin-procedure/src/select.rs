@@ -1,6 +1,6 @@
 //! Which tests of a node at a level the change needs (rulings 8, 20, 21, 33).
 use crate::scope::{Changed, Scope};
-use crate::write::file_of;
+use crate::write::owner_file;
 use crate::World;
 use cjin_cases::TestCase;
 use cjin_nodes::ROOT;
@@ -134,7 +134,7 @@ pub(crate) fn select(world: &World, scope: &Scope, id: &str, level: &str, change
     for (test, why) in found {
         if !belongs.contains_key(&test) {
             let near = world.config.runners.iter().find_map(|runner| TestCase::parse(&test, runner)).is_some_and(|case| scope.near(id, &case));
-            let ours = near && file_of(world, &test)?.is_some_and(|f| scope.owns(id, level, &f) || scope.owns_product(id, level, &f));
+            let ours = near && owner_file(world, scope, &test)?.is_some_and(|f| scope.owns(id, level, &f) || scope.owns_product(id, level, &f));
             belongs.insert(test.clone(), ours);
         }
         if belongs[&test] {

@@ -10,6 +10,49 @@ pub struct CliTing {
 }
 
 impl Ting for CliTing {
+    /// `ccting checkpoint --json <top>`: exit 0 with `fresh: true` passes; exit 3 or `fresh: false` / `pending > 0`
+    /// reports Ting's staleness reason (ruling 27). Exit 2 (unsupported by older Ting or stand-in scripts) is ignored.
+    fn check_fresh(&self) -> Result<(), TingError> {
+        let top = self.top.to_string_lossy().into_owned();
+        let (status, stdout, stderr) = self.call(&["checkpoint", "--json", &top], None)?;
+        if stderr.contains("Ting not initialized in ") {
+            return Err(TingError::NoIndex(self.top.clone()));
+        }
+        if status.code() == Some(2) {
+            return Ok(());
+        }
+        if let Ok(value) = serde_json::from_str::<serde_json::Value>(&stdout) {
+            let fresh = value.get("fresh").and_then(|v| v.as_bool()).unwrap_or(status.success());
+            let pending = value.get("pending").and_then(|v| v.as_u64()).unwrap_or(0);
+            if !fresh || pending > 0 {
+                let mut reasons: Vec<String> = value["completeness"]["reasons"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|r| {
+                        let kind = r.get("kind")?.as_str()?;
+                        let detail = r.get("detail").and_then(|d| d.as_str()).unwrap_or_default();
+                        Some(if detail.is_empty() { kind.to_string() } else { format!("{kind}: {detail}") })
+                    })
+                    .collect();
+                if reasons.is_empty() {
+                    let detail = match pending {
+                        0 => "Ting's index has not caught up with the working tree".to_string(),
+                        1 => "1 file pending in Ting's index".to_string(),
+                        n => format!("{n} files pending in Ting's index"),
+                    };
+                    reasons.push(format!("stale: {detail}"));
+                }
+                return Err(TingError::Other(reasons.join("; ")));
+            }
+            return Ok(());
+        }
+        if !status.success() {
+            return Err(TingError::Other(format!("{status}: {}", stderr.trim())));
+        }
+        Ok(())
+    }
+
     fn test_files(&self) -> Result<Vec<TestFile>, TingError> {
         let output = self.run(&["--version"], None)?;
         let version = output.split_whitespace().next().unwrap_or_default();

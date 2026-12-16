@@ -2,15 +2,16 @@
 use super::feedback_of::ran_feedback;
 use super::bound::Bound;
 use super::ProveArgs;
-use crate::context::{open_context, Context};
+use crate::context::{load_config, open_context_with, package_roots, Context};
 use ccsrv_db::OpenMode;
 use cjin_evaluator::platform;
 use cjin_feedback::tests_per_package;
 use cjin_procedure::{Ask, World};
 use cjin_report::Report;
-use cjin_repo_git::Git;
+use cjin_repo_git::{open_repo, Git};
 use cjin_store::Store;
 use cjin_store_db::{open_store, store_path};
+use cjin_ting::{Ting, TingError};
 use cjin_ting_cli::CliTing;
 use notify::Watcher;
 use std::time::Instant;
@@ -31,21 +32,49 @@ pub(crate) fn prove(args: &ProveArgs) -> i32 {
 }
 
 /// With `--plan`, the store is only read (an empty one when the repository has none yet), nothing runs, and nothing is
-/// created: no database, no state folder, no tool link, no build (ruling 38).
+/// created: no database, no state folder, no tool link, no build (ruling 38). Ting's freshness is checked before
+/// scanning the repository so a proof or plan right after an edit is refused before Ting's watcher catches up (ruling 27).
 fn prove_inner(args: &ProveArgs, started: Instant, report: &mut Report) -> Result<(), String> {
-    let ctx = open_context(!args.plan)?;
+    let cwd = std::env::current_dir().map_err(|e| format!("4:current folder: {e}"))?;
+    let repo = open_repo(&cwd)?;
+    let config = load_config(&repo.top)?;
+    if !config.levels.iter().any(|word| word == &args.level) {
+        let listed = if config.levels.is_empty() { "none".to_string() } else { config.levels.join(", ") };
+        return Err(format!("3:{} is not one of the levels in jin.toml (levels: {listed}).", args.level));
+    }
+    if let Some(name) = &args.zone {
+        if !config.zones.iter().any(|z| z.name == *name) {
+            let names: Vec<&str> = config.zones.iter().map(|z| z.name.as_str()).collect();
+            return Err(format!("3:jin.toml declares no zone {name} (zones: {}).", names.join(", ")));
+        }
+    }
+    let base = match &args.base {
+        Some(base) => base.clone(),
+        None => default_base(&repo.top)?,
+    };
+    let end = args.within.map(|within| started + within);
+    let ting = CliTing::from_env(&repo.top).with_deadline(end);
+    match ting.check_fresh() {
+        Ok(()) | Err(TingError::NoIndex(_) | TingError::NotFound) => {}
+        Err(TingError::Other(msg)) if !msg.contains("was stopped at the bound") => {
+            return Err(format!("3:Ting's answer cannot be used ({msg}). Run ccting sync {}, then prove again.", repo.top.display()));
+        }
+        Err(other) => return Err(format!("3:{other}")),
+    }
+    let config = package_roots(&repo.top, config)?;
+    let ctx = open_context_with(!args.plan, Some(config))?;
     if args.plan {
         if store_path(&ctx.state_folder, &ctx.repo.id).exists() {
             let db = open_store(&ctx.state_folder, &ctx.repo.id, OpenMode::ReadOnly).map_err(|e| format!("4:{e}"))?;
-            return prove_with(args, started, report, &ctx, &db);
+            return prove_with(args, started, base, report, &ctx, &db);
         }
-        return prove_with(args, started, report, &ctx, &store_memory::Memory::default());
+        return prove_with(args, started, base, report, &ctx, &store_memory::Memory::default());
     }
     let db = open_store(&ctx.state_folder, &ctx.repo.id, OpenMode::Write).map_err(|e| format!("4:{e}"))?;
-    prove_with(args, started, report, &ctx, &db)
+    prove_with(args, started, base, report, &ctx, &db)
 }
 
-fn prove_with<S: Store + Sync>(args: &ProveArgs, started: Instant, report: &mut Report, ctx: &Context, db: &S) -> Result<(), String> {
+fn prove_with<S: Store + Sync>(args: &ProveArgs, started: Instant, base: String, report: &mut Report, ctx: &Context, db: &S) -> Result<(), String> {
     let changes = cjin_evaluator::watch::Changes::new(&ctx.repo.top)?;
     let error = |e| format!("4:cannot watch {}: {e}", ctx.repo.top.display());
     let mut watch = notify::recommended_watcher(changes.clone()).map_err(error)?;
@@ -64,10 +93,6 @@ fn prove_with<S: Store + Sync>(args: &ProveArgs, started: Instant, report: &mut 
     let world = World {
         top: &ctx.repo.top, config: &ctx.config, store: db, ting: &ting, repo: &Git, runners: &runners,
         rows: &ctx.evaluator, platform: &platform, ready: &ready, fits: &fits, say: &say,
-    };
-    let base = match &args.base {
-        Some(base) => base.clone(),
-        None => default_base(&ctx.repo.top)?,
     };
     let ask = Ask {
         level: args.level.clone(), zone: args.zone.clone(), base,

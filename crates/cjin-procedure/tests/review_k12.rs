@@ -74,6 +74,29 @@ fn r81_a_test_ting_cannot_place_runs_with_its_target_at_the_level_its_files_shar
         "{}", report.text());
 }
 
+#[test]
+fn trial5_a_test_ting_cannot_place_takes_the_level_of_the_declared_file_its_runner_says_holds_it() {
+    let mut repo = Repo::new();
+    let lost = "py:a/::lost".to_string();
+    repo.outcomes.insert(lost.clone(), "pass".into());
+    repo.holders.insert(lost.clone(), "a/test_one.py".into());
+    repo.edit("a/src.py", "2");
+    let (report, proved) = repo.prove("zut", Some("a"), false, false);
+    proved.unwrap();
+    assert!(ran(&report).contains(&lost), "{}", report.text());
+    assert!(!report.findings.iter().any(|f| f.contains("different levels")), "{}", report.text());
+    let (report, proved) = repo.prove("zit", Some("a"), false, false);
+    proved.unwrap();
+    assert!(!ran(&report).contains(&lost), "{}", report.text());
+    // A stored failure of the unplaced test still blocks zut (ruling 43).
+    repo.outcomes.insert(lost.clone(), "fail".into());
+    repo.edit("a/src.py", "3");
+    let (fail_report, _) = repo.prove("zut", Some("a"), false, false);
+    assert_eq!(fail_report.exit, 1, "{}", fail_report.text());
+    let (again, _) = repo.prove("zut", Some("a"), false, false);
+    assert_eq!(again.exit, 1, "stored failure of unplaced test with declared holder was missed: {}", again.text());
+}
+
 /// Ruling 81: when the declared test files of its target declare different levels, the test is left out and named,
 /// and the receipt is partial.
 #[test]

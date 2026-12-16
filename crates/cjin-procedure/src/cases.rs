@@ -9,12 +9,14 @@ use cjin_report::Report;
 use cjin_rows::Row;
 use std::collections::{BTreeMap, BTreeSet};
 
-/// A listed test, the file it is written in, and how that file stands.
+/// A listed test, the file it is written in, how that file stands, and the declared source file holding it when Ting
+/// could not place it in a file (`holder_of`).
 #[derive(Clone)]
 pub(crate) struct Listed {
     pub case: TestCase,
     pub file: String,
     pub kind: FileKind,
+    pub holder: Option<String>,
 }
 
 /// A test file declaring its level; a file of product code holding tests (ruling 19); a test file with no
@@ -90,9 +92,12 @@ impl Run<'_> {
             let Some(config) = world.config.runner(&case.runner).cloned() else { continue };
             let file = runners.runner(&config.kind).file_of(&case)?;
             let unit = matches!(&case.kind, TestKind::Cargo { kind, .. } if kind == "unit" || kind == "bin");
+            let mut holder = None;
             let kind = if file.ends_with('/') {
                 unplaced.insert(case.id.clone());
+                holder = runners.runner(&config.kind).holder_of(&case).filter(|h| self.scope.declared.contains_key(h));
                 match self.scope.target_level(&file) {
+                    _ if holder.is_some() => FileKind::Target,
                     Ok(_) => FileKind::Target,
                     Err(levels) if levels.is_empty() && unit => FileKind::Product,
                     Err(levels) => {
@@ -115,7 +120,7 @@ impl Run<'_> {
                 .filter(|target| within(std::slice::from_ref(*target), &path) || path.ends_with('/') && within(&[path.trim_end_matches('/').to_string()], target))
                 .max_by_key(|target| target.len()).cloned();
             let Some(target) = listed_in else { continue };
-            self.listed.entry(format!("{}:{target}", config.name)).or_default().push(Listed { case, file, kind });
+            self.listed.entry(format!("{}:{target}", config.name)).or_default().push(Listed { case, file, kind, holder });
         }
         if !unplaced.is_empty() {
             report.findings.push(format!(
@@ -201,7 +206,7 @@ impl Run<'_> {
             let belongs = match listed.kind {
                 FileKind::Declared => self.scope.owns(id, level, &listed.file),
                 FileKind::Product => self.scope.owns_product(id, level, &listed.file),
-                FileKind::Target => self.scope.owns(id, level, &listed.file),
+                FileKind::Target => self.scope.owns(id, level, listed.holder.as_deref().unwrap_or(&listed.file)),
                 FileKind::Undeclared | FileKind::Untold => false,
             };
             if !belongs || !seen.insert(listed.case.id.clone()) {
