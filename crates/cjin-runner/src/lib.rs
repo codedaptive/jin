@@ -136,9 +136,10 @@ pub trait Runner {
     fn may_hold(&self, _case: &TestCase, _file: &str) -> Option<bool> {
         None
     }
-    /// For such a `case`, the one source of its target that may hold it (`may_hold`), when the build and Ting's index
-    /// leave only one; None otherwise.
     fn holder_of(&self, _case: &TestCase) -> Option<String> {
         None
+    }
+    fn holder_of_all(&self, cases: &[&TestCase]) -> Vec<Option<String>> {
+        cases.iter().map(|case| self.holder_of(case)).collect()
     }
 }

@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 /// A package the stand-in describes: its folder (relative to the top), what `swift package describe --type json`
 /// prints for it, and what `swift package dump-package` prints; None for a package SwiftPM cannot read.
-pub(super) struct Answer<'a> {
+pub(crate) struct Answer<'a> {
     pub root: &'a str,
     pub described: Option<String>,
     pub dumped: Option<String>,
@@ -16,7 +16,7 @@ pub(super) struct Answer<'a> {
 
 /// The stand-in `swift` under `top`, answering `answers`, listing `list` for `swift test list`, and running `run` (a
 /// shell script, given the driver's arguments) for `swift test`; and the log of its calls (`<folder> <arguments>`).
-pub(super) fn driver(top: &Path, answers: &[Answer], list: &str, run: &str) -> (String, PathBuf) {
+pub(crate) fn driver(top: &Path, answers: &[Answer], list: &str, run: &str) -> (String, PathBuf) {
     let dir = top.join("fake-swift");
     fs::create_dir_all(&dir).unwrap();
     let log = dir.join("calls.log");
@@ -51,7 +51,7 @@ pub(super) fn driver(top: &Path, answers: &[Answer], list: &str, run: &str) -> (
 }
 
 /// Writes each of `files` (path and text) under `top`, and returns them as the files git can see.
-pub(super) fn tree(top: &Path, files: &[(&str, &str)]) -> std::collections::BTreeSet<String> {
+pub(crate) fn tree(top: &Path, files: &[(&str, &str)]) -> std::collections::BTreeSet<String> {
     for (file, text) in files {
         fs::create_dir_all(top.join(file).parent().unwrap()).unwrap();
         fs::write(top.join(file), text).unwrap();
@@ -60,7 +60,7 @@ pub(super) fn tree(top: &Path, files: &[(&str, &str)]) -> std::collections::BTre
 }
 
 /// A Swift runner `r` over `roots`, driven by `program`, as the case under `top` needs it.
-pub(super) fn config(roots: &[&str], program: &str) -> (RunnerConfig, JinConfig) {
+pub(crate) fn config(roots: &[&str], program: &str) -> (RunnerConfig, JinConfig) {
     let runner = RunnerConfig { name: "r".into(), kind: "swift".into(), roots: roots.iter().map(|r| (*r).into()).collect(), program: Some(program.into()) };
     let jin = JinConfig { runners: vec![runner.clone()], ..Default::default() };
     (runner, jin)

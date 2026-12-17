@@ -3,15 +3,18 @@ use cjin_cases::{RunnerConfig, TestCase};
 use cjin_rows::Row;
 use cjin_runner::{Discovery, ListingError, RunError, Runner, TestRun};
 use std::collections::BTreeMap;
-/// Cases in a single source, indexed by their stable identifiers.
 #[derive(Default)]
 pub struct Fake {
+    pub holders: BTreeMap<String, String>,
     pub listing_error: Option<ListingError>,
     pub ignored: Vec<String>,
     pub rows: Vec<Row>,
     pub results: BTreeMap<String, Result<TestRun, RunError>>,
 }
 impl Runner for Fake {
+    fn holder_of(&self, case: &TestCase) -> Option<String> {
+        self.holders.get(&case.id).cloned()
+    }
     fn list(&self, _runner: &RunnerConfig, _root: &str) -> Result<Discovery, ListingError> {
         if let Some(error) = &self.listing_error {
             return Err(error.clone());
