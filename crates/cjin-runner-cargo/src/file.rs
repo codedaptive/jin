@@ -1,5 +1,7 @@
 use super::*;
-use super::libtest_runs::{libtest_runs, measured, LibtestRun};
+use super::libtest_run::LibtestRun;
+use super::libtest_runs::libtest_runs;
+use super::measured::measured;
 use super::merge_runs::merge_runs;
 
 const THREADS: &str = "--test-threads=1";
@@ -70,7 +72,7 @@ impl Cargo<'_> {
         let grace = std::time::Duration::ZERO;
         let mut runs = runs.into_iter();
         let results = if runs.len() == 1 {
-            let args = runs.next().ok_or("empty cargo selection")?.args;
+            let args = runs.next().ok_or_else(|| "empty cargo selection".to_string())?.args;
             let command = Command { program, cases: cases.len(), args, cwd, env, rows, graph, quiet, grace };
             self.run_part(shared, cases, started, command, known, names)?
         } else {

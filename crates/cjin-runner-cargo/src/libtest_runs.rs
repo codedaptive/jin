@@ -1,14 +1,6 @@
 use super::libtest_args::libtest_args;
-use std::ops::Range;
-
-pub(crate) struct LibtestRun {
-    pub cases: Range<usize>,
-    pub args: Vec<String>,
-}
-
-pub(crate) fn measured(bytes: usize) -> usize {
-    bytes + 1 + 8
-}
+use super::libtest_run::LibtestRun;
+use super::measured::measured;
 
 pub(crate) fn libtest_runs(
     file: &str, names: &[&str], listed: Option<&[String]>, fixed: usize, limit: usize,
