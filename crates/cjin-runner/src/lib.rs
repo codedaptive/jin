@@ -4,6 +4,8 @@ mod family;
 pub use family::Family;
 mod limits;
 mod merged;
+mod arg_max;
+pub use arg_max::arg_max;
 mod names_per_list;
 pub use names_per_list::NAMES_PER_LIST;
 pub use bounded::{own_group, run_bounded, stop_tree, wait_bounded, wait_watched, Ended, Pipes, Waited, Watch};
