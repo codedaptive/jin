@@ -20,17 +20,24 @@ impl Pytest<'_> {
             &bootstrap(ctx), SCAN_WRITER, include_str!("stop.py"),
             include_str!("reports.py"), &parent, include_str!("inputs.py"),
         ].join("\n");
-        let mut args = vec![
+        let (file, text) = node_selection::node_selection(&nodes);
+        let selected = scans.with_extension("nodes");
+        std::fs::write(&selected, text).map_err(|e| {
+            let _ = std::fs::remove_file(&selected);
+            format!("4:cannot prepare pytest trace: {e}")
+        })?;
+        let args = vec![
             "-c".into(),
             script,
             scans.to_string_lossy().into_owned(),
             limits(cases.len()),
+            selected.to_string_lossy().into_owned(),
             "-p".into(),
             "no:cacheprovider".into(),
             "--rootdir=.".into(),
             "-q".into(),
+            file,
         ];
-        args.extend(nodes);
         let failed = std::path::PathBuf::from(format!("{}.failed", scans.display()));
         let stop = std::path::PathBuf::from(format!("{}.stop", scans.display()));
         let _ = std::fs::remove_file(&failed);
@@ -58,6 +65,7 @@ impl Pytest<'_> {
                 })
             },
         );
+        let _ = std::fs::remove_file(&selected);
         let early = results::read_failed(&failed);
         let _ = std::fs::remove_file(&failed);
         let stopped = std::fs::read_to_string(&stop).ok();
