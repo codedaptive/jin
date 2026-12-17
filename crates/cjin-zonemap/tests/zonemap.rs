@@ -106,6 +106,7 @@ fn r62_a_use_ting_bound_by_name_only_counts_toward_no_advice() {
     assert!(text.contains("b -> a: 0 of 1 files; 1 more bound by name only:"), "missing name-only pair: {text}");
     assert!(text.contains("       crates/b/src/lib.rs (bound by name only)\n"), "missing name-only source: {text}");
     assert!(text.contains("       crates/a/tests/t.rs (test) (bound by name only)\n"), "missing name-only test: {text}");
+    assert!(text.contains("  1 of the 2 ordered pairs of zones do not reach each other.\n"), "a name-only pair counted as reaching: {text}");
 }
 
 /// Ruling 63: a test using one source file of its own zone is proposed at the lowest level, one using several at the
