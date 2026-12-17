@@ -9,7 +9,6 @@ mod reach;
 mod report;
 mod survey;
 mod tables;
-mod zone_code;
 
 pub use advice::{advice, Advice};
 pub use beside::{add_paths, placements, proposed_level, zones_used};
@@ -18,4 +17,3 @@ pub use reach::{reaches, Reach};
 pub use report::report;
 pub use survey::Survey;
 pub use tables::zone_tables;
-pub use zone_code::zone_code;

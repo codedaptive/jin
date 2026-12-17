@@ -1,5 +1,5 @@
 // codechi:test zut
-use cjin_zonemap::zone_code;
+use super::zone_code::zone_code;
 use std::collections::BTreeSet;
 
 #[test]
