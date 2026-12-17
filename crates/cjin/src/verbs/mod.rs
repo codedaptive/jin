@@ -14,6 +14,9 @@ mod proven;
 mod remaining;
 mod show;
 mod tests_for;
+mod zone_code;
+#[cfg(test)]
+mod zone_code_tests;
 pub(crate) use dispatch::dispatch;
 
 use cjin_report::Report;
