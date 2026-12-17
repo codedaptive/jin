@@ -230,7 +230,7 @@ fn run(args: &[String], progress: &Progress) -> Result<String, String> {
             and go above the zones): {calls} Ting calls, the zones in {} classes, {} filter{} to a question.", counted.len(),
             homes.len() - counted.len(), asking.classes.len(), asking.filters.len(), if asking.filters.len() == 1 { "" } else { "s" }));
         if asking.mixed > 0 {
-            eprintln!("cjin init: {} test files share a question with a zone Ting says they use (bound by name only, and ruled out \
+            eprintln!("cjin init: {} test files share a question with a zone Ting says they use (ruled out \
                 by their package's dependencies), as the zones need more classes than {}: such a use may count as their own, \
                 proposing the zone level for a test of one file.", asking.mixed, asking.classes.len());
         }
@@ -337,8 +337,6 @@ fn measure_calls(survey: &Survey, tests: &BTreeSet<String>) -> usize {
     }).sum()
 }
 
-/// Asks Ting, for each zone, which files outside it use its files directly (`survey.used`), among the other zones'
-/// paths and the test files in no zone; returns the note on incomplete answers, if any.
 fn measure(ting: &CliTing, top: &std::path::Path, survey: &mut Survey, tests: &BTreeSet<String>, progress: &Progress)
     -> Result<Vec<String>, String> {
     let zone_of = |file: &String| survey.zones.iter().any(|z| z.paths.iter().any(|p| cjin_cases::path_within(p, file)));
@@ -363,13 +361,13 @@ fn measure(ting: &CliTing, top: &std::path::Path, survey: &mut Survey, tests: &B
         }
         kinds.extend(reach.notes.iter().map(|note| note.kind.clone()));
         let counts = |f: &String| !inside(f) && (loose.contains(f) || zone_of(f));
-        uncertain.insert(zone.name.clone(), reach.uncertain.into_iter().filter(|f| counts(f) && reach.tests.contains_key(f)).collect());
-        used.insert(zone.name.clone(), reach.tests.into_keys().filter(counts).collect());
+        used.insert(zone.name.clone(), reach.tests.into_keys().filter(|f| counts(f) && !reach.uncertain.contains(f)).collect());
+        uncertain.insert(zone.name.clone(), reach.uncertain.into_iter().filter(counts).collect());
     }
     survey.used = used;
     survey.uncertain = uncertain;
     Ok((!kinds.is_empty()).then(|| format!("Ting marks its answers incomplete ({}), so a use it could not bind is missing and \
-        one it bound by name only may be counted", kinds.into_iter().collect::<Vec<_>>().join(", "))).into_iter().collect())
+        one it bound by name only is shown apart and counts toward no advice", kinds.into_iter().collect::<Vec<_>>().join(", "))).into_iter().collect())
 }
 
 /// A `jin.toml` that cannot be read, as `init`'s refusal.
