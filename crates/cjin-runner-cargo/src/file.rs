@@ -35,8 +35,12 @@ impl Cargo<'_> {
             let dir = ctx.evaluator.top().join(root);
             let mut env = vec![("CARGO_MANIFEST_DIR".to_string(), dir.to_string_lossy().into_owned())];
             if cases.len() > 1 { env.push(("JIN_NAMED_READS".into(), "1".into())); }
-            let mut args: Vec<_> = names.iter().map(|n| n.to_string()).collect();
-            args.extend(["--exact".into(), "--test-threads=1".into()]);
+            let listed = (names.len() > cjin_runner::NAMES_PER_LIST)
+                .then(|| super::cargo_list::cargo_list(&copy, &dir).ok())
+                .flatten()
+                .map(|listed| listed.into_iter().map(|(name, _)| name).collect::<Vec<_>>());
+            let mut args = super::libtest_args::libtest_args(names, listed.as_deref());
+            args.push("--test-threads=1".into());
             (copy.to_string_lossy().into_owned(), args, dir, env)
         };
         members.sort();

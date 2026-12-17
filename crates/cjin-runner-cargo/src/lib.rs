@@ -23,6 +23,7 @@ mod cargo_graph;
 mod cargo_list;
 mod doctest;
 mod library;
+mod libtest_args;
 mod links;
 mod list_doctests;
 mod pinned_elsewhere;
