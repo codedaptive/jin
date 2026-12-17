@@ -21,8 +21,13 @@ fn classify_cross_package_build_outputs() {
     });
     let ambiguous = BuildFiles::new(&meta, &output, &units).unwrap();
     let mut reads = BTreeMap::from([(build.join("a-x/out/f"), WT)]);
-    assert!(ambiguous.classify(1, &units[1], &mut reads, &mut BTreeSet::new(), &|_| false)
-        .is_err_and(|e| e.contains("did not attribute")), "ambiguous local read");
+    let mut edges = [BTreeSet::new(), BTreeSet::new(), BTreeSet::new()];
+    assert_eq!(ambiguous.classify(1, &units[1], &mut reads, &mut edges[1], &|_| false), Ok(()));
+    assert_eq!(edges[1], BTreeSet::from([0, 2]));
+    let rows = [vec![Row::new(WT, "a-h-input", "h")], vec![], vec![Row::new(WT, "a-j-input", "j")]];
+    let inputs = combined(1, &edges, &rows);
+    assert!(inputs.contains(&rows[0][0]));
+    assert!(inputs.contains(&rows[2][0]));
 
     let files = BuildFiles::new(&meta, &output, &units[..2]).unwrap();
     for (label, kind, path, expected) in [

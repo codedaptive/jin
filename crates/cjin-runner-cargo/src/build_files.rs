@@ -12,19 +12,20 @@ pub(super) struct BuildFiles {
 }
 
 enum Producer {
-    Unit(usize),
+    Units(Vec<usize>),
     Pinned,
     Unknown,
 }
 
 fn producer(id: &Value, meta: &Value, units: &[Compilation]) -> Producer {
-    let mut matches = units.iter().enumerate().filter(|(_, u)| {
+    let matches: Vec<_> = units.iter().enumerate().filter(|(_, u)| {
         u.message["target"]["kind"][0] == "custom-build" && u.message["package_id"] == *id
-    });
-    match (matches.next(), matches.next()) {
-        (Some((i, _)), None) => Producer::Unit(i),
-        (None, None) if meta["packages"].as_array().into_iter().flatten()
-            .find(|p| p["id"] == *id).is_some_and(Compilation::pinned) => Producer::Pinned,
+    }).map(|(i, _)| i).collect();
+    if !matches.is_empty() {
+        return Producer::Units(matches);
+    }
+    match meta["packages"].as_array().into_iter().flatten().find(|p| p["id"] == *id) {
+        Some(p) if Compilation::pinned(p) => Producer::Pinned,
         _ => Producer::Unknown,
     }
 }
@@ -62,14 +63,14 @@ impl BuildFiles {
         Ok(Self { target, outputs, generated, directories, search })
     }
 
-    fn generated_by(&self, file: &Path, package: &Value, kind: &str) -> Result<Option<usize>, String> {
+    fn generated_by(&self, file: &Path, package: &Value, kind: &str) -> Result<&[usize], String> {
         let mut matches = self.generated.iter().filter(|(_, dir, _)| file.starts_with(dir));
         if matches.clone().any(|(id, _, _)| id == package || kind == cjin_rows::STAT) {
-            return Ok(None);
+            return Ok(&[]);
         }
         match matches.next() {
-            Some((_, _, Producer::Unit(i))) => Ok(Some(*i)),
-            Some((_, _, Producer::Pinned)) => Ok(None),
+            Some((_, _, Producer::Units(indices))) => Ok(indices),
+            Some((_, _, Producer::Pinned)) => Ok(&[]),
             Some((_, _, Producer::Unknown)) | None => Err(format!("{kind} {}", file.display())),
         }
     }
@@ -105,8 +106,8 @@ impl BuildFiles {
             if *kind == cjin_rows::STAT && (self.directories.contains(&file) || own.iter().any(|p| p.starts_with(&file))) {
                 return false;
             }
-            let owner = if let Some(owner) = self.outputs.get(&file) {
-                Ok(*owner)
+            let owners = if let Some(owner) = self.outputs.get(&file) {
+                Ok(owner.as_slice())
             } else if unit.owns(&file) || own.iter().any(|dir| file.starts_with(dir))
                 || (file.parent() == Some(&deps) && stems.iter().any(|stem| {
                     let name = file.to_string_lossy();
@@ -117,8 +118,8 @@ impl BuildFiles {
             } else {
                 self.generated_by(&file, &unit.message["package_id"], kind)
             };
-            match owner {
-                Ok(Some(i)) if i != index && *kind != cjin_rows::STAT => { dependencies.insert(i); }
+            match owners {
+                Ok(indices) if *kind != cjin_rows::STAT => dependencies.extend(indices.iter().copied().filter(|&i| i != index)),
                 Err(read) => { unknown.insert(read); }
                 _ => {}
             }
