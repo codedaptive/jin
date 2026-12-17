@@ -120,24 +120,30 @@ fn outside_rows(runner: &Cargo, dir: &Path) -> Vec<Row> {
     rows
 }
 
-/// The host's target triple (`rustc -vV`), so the graph holds only this platform's dependencies.
+/// The host's target triple (`rustc -vV`), cached once per process, so the graph holds only this platform's dependencies.
 pub(super) fn host_triple() -> String {
-    let out = cjin_runner::run_bounded(std::process::Command::new("rustc").arg("-vV")).map(|ended| ended.stdout).unwrap_or_default();
-    out.lines().find_map(|l| l.strip_prefix("host: ")).unwrap_or(env!("CJIN_HOST")).to_string()
+    static HOST: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    HOST.get_or_init(|| {
+        let out = cjin_runner::run_bounded(std::process::Command::new("rustc").arg("-vV")).map(|ended| ended.stdout).unwrap_or_default();
+        out.lines().find_map(|l| l.strip_prefix("host: ")).unwrap_or(env!("CJIN_HOST")).to_string()
+    }).clone()
 }
 
 /// Walk only normal and build edges below the root.
 pub(super) fn dependencies(meta: &Value, root: &Value, dev: bool) -> BTreeSet<String> {
-    let nodes = meta["resolve"]["nodes"].as_array().cloned().unwrap_or_default();
+    let nodes = meta["resolve"]["nodes"].as_array().map(Vec::as_slice).unwrap_or(&[]);
+    let by_id: std::collections::HashMap<&str, &Value> = nodes.iter()
+        .filter_map(|n| Some((n["id"].as_str()?, n)))
+        .collect();
     let mut reached: BTreeSet<String> = BTreeSet::new();
     let mut pending = vec![(root["id"].as_str().unwrap_or("").to_string(), true)];
     while let Some((id, is_root)) = pending.pop() {
         if !reached.insert(id.clone()) {
             continue;
         }
-        let Some(node) = nodes.iter().find(|n| n["id"] == id.as_str()) else { continue };
+        let Some(node) = by_id.get(id.as_str()) else { continue };
         for dep in node["deps"].as_array().into_iter().flatten() {
-            let kinds = dep["dep_kinds"].as_array().cloned().unwrap_or_default();
+            let kinds = dep["dep_kinds"].as_array().map(Vec::as_slice).unwrap_or(&[]);
             let used = (is_root && dev) || kinds.iter().any(|k| k["kind"].is_null() || k["kind"] == "build");
             if used {
                 pending.push((dep["pkg"].as_str().unwrap_or("").to_string(), false));

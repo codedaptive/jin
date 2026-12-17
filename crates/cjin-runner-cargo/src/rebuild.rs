@@ -34,8 +34,10 @@ impl Cargo<'_> {
         }
         if self.reads.is_none() {
             let args: Vec<_> = args.iter().map(String::as_str).collect();
-            let output = super::run_command::run_command_in(&cargo(), &args, self.ctx.evaluator.top(), &self.target_env())?;
-            return super::library::archives(&output, None);
+            let mut env = compiler_env();
+            env.extend(self.target_env());
+            let output = super::run_command::run_command_in(&cargo(), &args, self.ctx.evaluator.top(), &env)?;
+            return if self.listing_only { Ok(output) } else { super::library::archives(&output, None) };
         }
         let mut cleaned = BTreeSet::new();
         loop {
@@ -102,17 +104,14 @@ pub(super) fn protected_tool(entry: &str) -> Option<&str> {
 /// The variables that put a wrapper around rustc; the traced build clears each.
 const WRAPPERS: [&str; 3] = ["RUSTC_WRAPPER", "RUSTC_WORKSPACE_WRAPPER", "CARGO_BUILD_RUSTC_WRAPPER"];
 
-/// Cargo's doctest listing must use the same compiler and linker as the traced build.
-pub(super) fn build_env() -> Vec<(String, String)> {
+/// Compiler and linker environment shared between untraced (`init`) and traced (`prove`) builds so they never
+/// invalidate each other's Cargo target cache.
+fn compiler_env() -> Vec<(String, String)> {
     let mut env = toolchain_env();
     // A compiler wrapper (sccache, a cache server) compiles outside the traced process tree, or not at all on a hit:
     // the build would have no compiler trace. The traced build runs rustc itself.
     env.extend(WRAPPERS.iter().map(|key| (key.to_string(), String::new())));
-    // A prior incremental session has no Cargo artifact or recorded inputs.
-    env.push(("CARGO_INCREMENTAL".into(), "0".into()));
     if cfg!(target_os = "macos") {
-        // The system dispatcher and signer must run in place. Still check every unseen launch.
-        env.push(("JIN_SYSTEM_TOOLS".into(), BUILD_TOOLS.join(":")));
         let clang = Path::new(cjin_execution::homebrew::PREFIX).join("opt/llvm/bin/clang");
         if clang.is_file() {
             env.push(("CC".into(), clang.display().to_string()));
@@ -120,6 +119,18 @@ pub(super) fn build_env() -> Vec<(String, String)> {
             let host = super::cargo_graph::host_triple().to_uppercase().replace('-', "_");
             env.push((format!("CARGO_TARGET_{host}_LINKER"), clang.display().to_string()));
         }
+    }
+    env
+}
+
+/// Cargo's doctest listing must use the same compiler and linker as the traced build.
+pub(super) fn build_env() -> Vec<(String, String)> {
+    let mut env = compiler_env();
+    // A prior incremental session has no Cargo artifact or recorded inputs.
+    env.push(("CARGO_INCREMENTAL".into(), "0".into()));
+    if cfg!(target_os = "macos") {
+        // The system dispatcher and signer must run in place. Still check every unseen launch.
+        env.push(("JIN_SYSTEM_TOOLS".into(), BUILD_TOOLS.join(":")));
     }
     env
 }

@@ -21,6 +21,7 @@ mod build_cargo;
 mod cargo_build;
 mod cargo_graph;
 mod cargo_list;
+mod dep_info_paths;
 mod doctest;
 mod library;
 mod links;
@@ -120,7 +121,9 @@ impl Runner for Cargo<'_> {
         rows.extend(build.library.iter().cloned());
         let mut compiled: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
         for (target, binary) in &build.binaries {
-            rows.extend(self.outputs.lock().unwrap_or_else(|e| e.into_inner()).harness(self, binary)?);
+            if !self.listing_only {
+                rows.extend(self.outputs.lock().unwrap_or_else(|e| e.into_inner()).harness(self, binary)?);
+            }
             let names = cargo_list(binary, &ctx.evaluator.top().join(root)).map_err(|e| pending(e, tests.clone()))?;
             for (name, skip) in names {
                 let id = format!("{}:{root}/{target}::{name}", runner.name);
@@ -130,23 +133,30 @@ impl Runner for Cargo<'_> {
                     tests.push(id)
                 }
             }
-            let read = rows_from_dep_info(&binary.with_extension("d"), &build.workspace, &build.target_dir, ctx.evaluator)?;
-            let files: BTreeSet<String> = read.iter().filter(|r| r.kind == WT).map(|r| r.name.clone()).collect();
+            let files = if self.listing_only {
+                dep_info_paths::dep_info_paths(&binary.with_extension("d"), &build.workspace, &build.target_dir, ctx.evaluator)?
+            } else {
+                let read = rows_from_dep_info(&binary.with_extension("d"), &build.workspace, &build.target_dir, ctx.evaluator)?;
+                let files: BTreeSet<String> = read.iter().filter(|r| r.kind == WT).map(|r| r.name.clone()).collect();
+                rows.extend(read);
+                files
+            };
             if let Some(normal) = build.normal.get(target) {
                 self.modules.lock().unwrap_or_else(|e| e.into_inner())
                     .extend(files.iter().filter(|f| f.ends_with(".rs") && !normal.contains(*f)).cloned());
             }
             compiled.insert(target.clone(), files);
-            rows.extend(read);
         }
         if build.has_lib && !self.listing_only {
             let names = build.doc_names(ctx.evaluator.top(), root).map_err(|e| pending(e, tests.clone()))?;
             tests.extend(names.iter().map(|name| format!("{}:{root}/doc/lib::{name}", runner.name)));
         }
         self.place(runner, &tests, &compiled).map_err(|e| pending(e, Vec::new()))?;
-        rows.extend(build_level_rows(ctx, root));
-        rows.extend(ctx.evaluator.list_rows(root));
-        self.keep_places(root, &tests, &rows).map_err(|e| pending(e, Vec::new()))?;
+        if !self.listing_only {
+            rows.extend(build_level_rows(ctx, root));
+            rows.extend(ctx.evaluator.list_rows(root));
+            self.keep_places(root, &tests, &rows).map_err(|e| pending(e, Vec::new()))?;
+        }
         Ok(Discovery { rows, tests, ignored })
     }
 

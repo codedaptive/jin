@@ -104,7 +104,7 @@ impl From<String> for ListingError {
 }
 
 /// A runner bound to one invocation.
-pub trait Runner {
+pub trait Runner: Sync {
     /// Returns a complete inventory or a listing error.
     fn list(&self, runner: &RunnerConfig, root: &str) -> Result<Discovery, ListingError>;
     /// Executes exactly the selected case and reports its inputs and any refusal.

@@ -55,15 +55,49 @@ pub fn discover_all<'a>(
         }
     }
     prebuild(&to_build);
+    let mut to_list: Vec<(usize, &'a dyn Runner, &RunnerConfig, &str)> = Vec::new();
+    let mut slots = 0usize;
+    for runner in configs {
+        for root in runner.roots.iter().map(|r| &r.path) {
+            let source = format!("{}:{root}", runner.name);
+            if found_stored.get(&source).is_some_and(Option::is_none) {
+                to_list.push((slots, select(&runner.kind), runner, root.as_str()));
+            }
+            slots += 1;
+        }
+    }
+    let mut listed_results: Vec<Option<Result<cjin_runner::Discovery, ListingError>>> = (0..slots).map(|_| None).collect();
+    if to_list.len() <= 1 {
+        for (slot, tool, runner, root) in to_list {
+            listed_results[slot] = Some(tool.list(runner, root));
+        }
+    } else {
+        let workers = 8.min(to_list.len());
+        let queue = std::sync::Mutex::new(to_list.into_iter());
+        let out = std::sync::Mutex::new(listed_results);
+        std::thread::scope(|scope| {
+            for _ in 0..workers {
+                scope.spawn(|| loop {
+                    let Some((slot, tool, runner, root)) = queue.lock().unwrap_or_else(|e| e.into_inner()).next() else { break };
+                    let res = tool.list(runner, root);
+                    out.lock().unwrap_or_else(|e| e.into_inner())[slot] = Some(res);
+                });
+            }
+        });
+        listed_results = out.into_inner().unwrap_or_else(|e| e.into_inner());
+    }
+    let mut slot = 0usize;
     for runner in configs {
         for root in runner.roots.iter().map(|r| &r.path) {
             let source = format!("{}:{root}", runner.name);
             refused.visited.push(source.clone());
             let matching = found_stored.remove(&source).flatten();
+            let listed = listed_results[slot].take();
+            slot += 1;
             let (ids, excluded) = match matching {
                 Some(inventory) => (inventory.tests, inventory.ignored),
                 None => {
-                    let found = match select(&runner.kind).list(runner, root) {
+                    let found = match listed.unwrap_or_else(|| select(&runner.kind).list(runner, root)) {
                         Ok(found) => found,
                         Err(ListingError::Fatal(error)) => {
                             if error.starts_with("4:") { return Err(error); }

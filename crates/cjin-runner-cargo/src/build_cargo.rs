@@ -58,12 +58,23 @@ impl Cargo<'_> {
         }
         let out = self.compile(workspace, &meta, &ids)?;
         let target = PathBuf::from(meta["target_directory"].as_str().ok_or("missing target directory")?);
-        let compiled = super::compiled_inputs::compiled_inputs(&out, workspace, &target, &meta, self.ctx.evaluator)?;
-        self.compiled.lock().unwrap_or_else(|e| e.into_inner()).extend(compiled);
-        self.outputs.lock().unwrap_or_else(|e| e.into_inner()).collect(self, workspace, &meta, &out)?;
+        if !self.listing_only {
+            let compiled = super::compiled_inputs::compiled_inputs(&out, workspace, &target, &meta, self.ctx.evaluator)?;
+            self.compiled.lock().unwrap_or_else(|e| e.into_inner()).extend(compiled);
+            self.outputs.lock().unwrap_or_else(|e| e.into_inner()).collect(self, workspace, &meta, &out)?;
+        }
+        let messages: Vec<serde_json::Value> = out.lines().filter_map(|l| serde_json::from_str(l).ok()).collect();
+        let mut by_manifest: std::collections::HashMap<PathBuf, Vec<&serde_json::Value>> = std::collections::HashMap::new();
+        for m in &messages {
+            if let Some(path) = m["manifest_path"].as_str() {
+                by_manifest.entry(PathBuf::from(path)).or_default().push(m);
+            }
+        }
         let mut docs = if self.listing_only { None } else { super::list_doctests::list_doctests(workspace, &packages, &meta, self.ctx.evaluator.top()) };
         for root in wanted {
-            let mut build = build_of(self, root, &out)?;
+            let manifest = self.ctx.evaluator.top().join(root).join("Cargo.toml");
+            let ours = by_manifest.get(&manifest).map(Vec::as_slice).unwrap_or(&[]);
+            let mut build = build_of(self, root, workspace, &target, ours)?;
             build.doctests = docs.as_mut().and_then(|docs| docs.remove(root));
             self.builds.lock().unwrap_or_else(|e| e.into_inner()).insert(root.clone(), Ok(build));
         }
@@ -71,40 +82,76 @@ impl Cargo<'_> {
     }
 }
 
-fn build_of(runner: &Cargo, root: &str, out: &str) -> Result<CargoBuild, String> {
-    let workspace = super::workspace_meta::workspace_of(runner, root);
-    let (graph, has_lib) = cargo_graph(runner, root, Compilation::Harness, None)?;
-    let meta = runner.workspace_meta(root)?;
-    let target_dir = PathBuf::from(meta["target_directory"].as_str().ok_or("missing target directory")?);
-    let mut build = CargoBuild { workspace, target_dir, has_lib, graph, ..CargoBuild::default() };
-    let wanted = runner.ctx.evaluator.top().join(root).join("Cargo.toml");
-    for line in out.lines() {
-        let Ok(m) = serde_json::from_str::<serde_json::Value>(line) else { continue };
-        let ours = m["manifest_path"].as_str().map(PathBuf::from) == Some(wanted.clone());
-        if ours {
-            if let Some(rows) = super::library::library_rows(&m, &build, runner.ctx.evaluator)? {
-                build.library_target = m["target"]["name"].as_str().map(String::from);
-                build.library = rows;
-            }
+fn build_of(runner: &Cargo, root: &str, workspace: &Path, target_dir: &Path, messages: &[&serde_json::Value]) -> Result<CargoBuild, String> {
+    let (graph, has_lib) = if runner.listing_only {
+        (Vec::new(), false)
+    } else {
+        cargo_graph(runner, root, Compilation::Harness, None)?
+    };
+    let mut build = CargoBuild {
+        workspace: workspace.to_path_buf(),
+        target_dir: target_dir.to_path_buf(),
+        has_lib,
+        graph,
+        ..CargoBuild::default()
+    };
+    for &m in messages {
+        if m["reason"] != "compiler-artifact" {
+            continue;
         }
-        let is_test = m["reason"] == "compiler-artifact" && m["profile"]["test"] == true && ours;
+        if runner.listing_only {
+            if m["profile"]["test"] == false {
+                if let Some(paths) = normal_lib_paths(m, &build, runner.ctx.evaluator)? {
+                    if let Some(name) = m["target"]["name"].as_str() {
+                        build.normal.insert(format!("unit/{name}"), paths);
+                    }
+                }
+            }
+        } else if let Some(rows) = super::library::library_rows(m, &build, runner.ctx.evaluator)? {
+            build.library_target = m["target"]["name"].as_str().map(String::from);
+            build.library = rows;
+        }
+        let is_test = m["profile"]["test"] == true;
         let (Some(exe), Some(name)) = (m["executable"].as_str(), m["target"]["name"].as_str()) else { continue };
         let Some(kind) = harness_kind(&m["target"]) else { continue };
         if is_test {
             build.binaries.insert(format!("{kind}/{name}"), PathBuf::from(exe));
-        } else if ours && kind == "bin" && m["reason"] == "compiler-artifact" {
+        } else if kind == "bin" {
             let info = Path::new(exe).with_extension("d");
-            if let Ok(read) = rows_from_dep_info(&info, &build.workspace, &build.target_dir, runner.ctx.evaluator) {
+            if runner.listing_only {
+                if let Ok(paths) = super::dep_info_paths::dep_info_paths(&info, &build.workspace, &build.target_dir, runner.ctx.evaluator) {
+                    build.normal.insert(format!("bin/{name}"), paths);
+                }
+            } else if let Ok(read) = rows_from_dep_info(&info, &build.workspace, &build.target_dir, runner.ctx.evaluator) {
                 build.normal.insert(format!("bin/{name}"), read.into_iter().filter(|r| r.kind == WT).map(|r| r.name).collect());
             }
         }
     }
-    if let Some(name) = &build.library_target {
-        let read = build.library.iter().filter(|r| r.kind == WT).map(|r| r.name.clone()).collect();
-        build.normal.insert(format!("unit/{name}"), read);
+    if !runner.listing_only {
+        if let Some(name) = &build.library_target {
+            let read = build.library.iter().filter(|r| r.kind == WT).map(|r| r.name.clone()).collect();
+            build.normal.insert(format!("unit/{name}"), read);
+        }
+        super::library::separate_profiles(&mut build, runner.ctx.evaluator)?;
     }
-    super::library::separate_profiles(&mut build, runner.ctx.evaluator)?;
     Ok(build)
+}
+
+fn normal_lib_paths(m: &serde_json::Value, build: &CargoBuild, evaluator: &dyn cjin_rows::RowSource)
+    -> Result<Option<std::collections::BTreeSet<String>>, String> {
+    for file in m["filenames"].as_array().into_iter().flatten().filter_map(|v| v.as_str()) {
+        let path = Path::new(file);
+        if !matches!(path.extension().and_then(|e| e.to_str()), Some("rmeta" | "rlib")) {
+            continue;
+        }
+        if let Some(stem) = path.file_stem().and_then(|s| s.to_str()).and_then(|s| s.strip_prefix("lib")) {
+            let info = path.with_file_name(format!("{stem}.d"));
+            if info.is_file() {
+                return super::dep_info_paths::dep_info_paths(&info, &build.workspace, &build.target_dir, evaluator).map(Some);
+            }
+        }
+    }
+    Ok(None)
 }
 
 /// The kind a test of Cargo target `target` (an entry of `cargo metadata`'s targets, or a compiler message's) has in

@@ -185,26 +185,52 @@ impl CliTing {
         if !batch.is_empty() {
             todo.push(batch);
         }
-        while let Some(batch) = todo.pop() {
-            let pattern = format!(r"{before}({})\b", batch.iter().map(|n| escape(n)).collect::<Vec<_>>().join("|"));
-            let mut args = vec!["grep", "--json", pattern.as_str()];
-            if !under.is_empty() {
-                args.extend(["--in", under]);
-            }
-            args.push("-p");
-            let answer = crate::parse_grep::parse_grep(&self.run(&args, None)?, if declares { None } else { Some(&batch) })?;
-            if answer.truncated && batch.len() > 1 {
-                let (first, second) = batch.split_at(batch.len() / 2);
-                todo.push(first.to_vec());
-                todo.push(second.to_vec());
-                continue;
-            }
-            if answer.truncated && declares {
-                return Err(TingError::Other(format!("ccting grep cut its answer short for the declarations of {}", batch[0])));
-            }
-            for (name, found) in answer.found {
-                if let Some(list) = out.get_mut(&name) {
-                    list.push(found);
+        while !todo.is_empty() {
+            let wave = std::mem::take(&mut todo);
+            let run_one = |batch: Vec<String>| {
+                let pattern = format!(r"{before}({})\b", batch.iter().map(|n| escape(n)).collect::<Vec<_>>().join("|"));
+                let mut args = vec!["grep", "--json", pattern.as_str()];
+                if !under.is_empty() {
+                    args.extend(["--in", under]);
+                }
+                args.push("-p");
+                let answer = crate::parse_grep::parse_grep(&self.run(&args, None)?, if declares { None } else { Some(&batch) })?;
+                Ok::<_, TingError>((batch, answer))
+            };
+            let results = if wave.len() <= 1 {
+                wave.into_iter().map(run_one).collect::<Vec<_>>()
+            } else {
+                let workers = 4.min(wave.len());
+                let queue = std::sync::Mutex::new(wave.into_iter());
+                let collected = std::sync::Mutex::new(Vec::new());
+                std::thread::scope(|scope| {
+                    for _ in 0..workers {
+                        scope.spawn(|| loop {
+                            let Some(batch) = queue.lock().unwrap_or_else(|e| e.into_inner()).next() else { break };
+                            let res = run_one(batch);
+                            let failed = res.is_err();
+                            collected.lock().unwrap_or_else(|e| e.into_inner()).push(res);
+                            if failed { break; }
+                        });
+                    }
+                });
+                collected.into_inner().unwrap_or_else(|e| e.into_inner())
+            };
+            for res in results {
+                let (batch, answer) = res?;
+                if answer.truncated && batch.len() > 1 {
+                    let (first, second) = batch.split_at(batch.len() / 2);
+                    todo.push(first.to_vec());
+                    todo.push(second.to_vec());
+                    continue;
+                }
+                if answer.truncated && declares {
+                    return Err(TingError::Other(format!("ccting grep cut its answer short for the declarations of {}", batch[0])));
+                }
+                for (name, found) in answer.found {
+                    if let Some(list) = out.get_mut(&name) {
+                        list.push(found);
+                    }
                 }
             }
         }
