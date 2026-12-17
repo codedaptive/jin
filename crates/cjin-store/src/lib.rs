@@ -1,9 +1,11 @@
 mod errors;
 pub use errors::{Deadline, OpenError, Unusable};
 mod groups_for;
+mod open_call;
 mod receipts;
 mod receipts_to_remove;
 mod to_remove;
+pub use open_call::OpenCall;
 pub use groups_for::groups_for;
 pub use cjin_receipt::{HeldTest, Receipt};
 pub use receipts::{Receipts, States, REFUSED_RECEIPT};
@@ -73,6 +75,9 @@ pub trait Observations {
 pub trait RegistrationIndex {
     /// Only the named tests, including their latest keys and durations.
     fn registrations_of(&self, tests: &[String]) -> Result<Registrations, String>;
+    fn latest_keys(&self, tests: &[String]) -> Result<HashMap<String, String>, String> {
+        Ok(self.registrations_of(tests)?.latest_key)
+    }
     /// The rows of one registration.
     fn rows_of(&self, test: &str, key: &str) -> Result<Vec<Row>, String>;
 }
@@ -101,6 +106,7 @@ pub trait Inventories {
 }
 /// A finding keyed by the affected test, retired when its next attempt succeeds.
 pub const REPEATED_FAULT: &str = "repeated fault";
+pub const KEPT_CALLS: usize = 20;
 /// The latest trace problems by test. They never supply proof evidence.
 pub type Faults = BTreeMap<String, String>;
 /// A refusal with its post-run inputs, keyed by test. These rows never answer a proof.
@@ -132,6 +138,9 @@ pub trait History {
     fn save_invocation(&self, call: &Invocation) -> Result<(), String>;
     /// Returns the findings in time order with their kinds.
     fn findings(&self) -> Result<Vec<(String, String)>, String>;
+    fn start_call(&self, _pid: u32, _started_ms: i64) -> Result<i64, String> { Err("start_call: this store keeps no call record".into()) }
+    fn close_call(&self, _id: i64) -> Result<(), String> { Ok(()) }
+    fn unclosed_calls(&self) -> Result<Vec<OpenCall>, String> { Ok(Vec::new()) }
 }
 /// Traced compilation inputs for the exact unit and artifact bytes.
 pub trait BuildReads {
