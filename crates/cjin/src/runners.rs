@@ -73,6 +73,7 @@ impl cjin_procedure::Runners for Runners<'_> {
 
     fn notes(&self) -> Vec<String> {
         let mut notes = self.cargo.notes();
+        notes.extend(self.python.notes());
         notes.extend(self.swift.notes());
         notes
     }
