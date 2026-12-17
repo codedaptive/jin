@@ -1,32 +1,39 @@
 //! How many source files of its own zone each test file uses directly (ruling 63), for `cjin init`, asked of Ting in
-//! a number of questions that grows with the logarithm of the largest zone, never with the number of test files, each
-//! question one call however many test files it counts, and the calls fixed before the first is made (ruling 70).
+//! bounded constant-weight batches, never one call per test file, and with calls bounded before the first is made
+//! (ruling 70).
+use super::init_codes::CodePlan;
 use super::init_progress::Progress;
 use cjin_ting_cli::CliTing;
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Mutex;
 
 /// The most classes the zones are asked in: a ceiling on the questions whatever the repository (ruling 70).
 const CLASSES: usize = 8;
+/// Concurrent Ting queries in `init` measurement stages.
+pub(crate) const WORKERS: usize = 6;
 
-/// How the own-zone uses of the test files of `homes` (test file to its zone) will be asked: the zones in classes, no
-/// zone in a class whose files a test of another zone of the class was seen to use (`seen`: test file to the other
-/// zones Ting says it uses, which its package's dependencies rule out); each class asked once per side of each bit of
-/// its zones' source numbers, one call per filter. `mixed` counts the tests that share a class with a zone they were
-/// seen to use because the zones needed more than `CLASSES` classes: a use bound by name only may count for them.
+/// How the own-zone uses of the test files of `homes` (test file to its zone) will be asked: the zones with 2+
+/// sources in classes, no zone in a class whose files a test of another zone of the class was seen to use (`seen`),
+/// each class with its own filter against only its own sources.
 pub(crate) struct Asking {
     pub classes: Vec<Vec<String>>,
-    pub filters: Vec<String>,
+    pub filters: Vec<Vec<String>>,
     pub mixed: usize,
 }
 
 impl Asking {
-    /// The zones of `homes` in classes and the filter naming their test files, `others` being every file that is not
-    /// a test file.
-    pub(crate) fn new(homes: &BTreeMap<String, String>, seen: &BTreeMap<String, BTreeSet<String>>, others: &[String]) -> Self {
-        let zones: BTreeSet<&String> = homes.values().collect();
+    /// Packs zones of `homes` with at least two source files into conflict-free classes and builds one compact filter
+    /// list per class against that class's own source files.
+    pub(crate) fn new(
+        homes: &BTreeMap<String, String>,
+        seen: &BTreeMap<String, BTreeSet<String>>,
+        sources: &BTreeMap<String, Vec<String>>,
+        others: &[String],
+    ) -> Self {
+        let zones: BTreeSet<&String> = homes.values().filter(|z| sources.get(*z).map_or(0, Vec::len) >= 2).collect();
         let mut apart: BTreeMap<&String, BTreeSet<&String>> = BTreeMap::new();
         for (test, used) in seen {
-            let Some(home) = homes.get(test) else { continue };
+            let Some(home) = homes.get(test).filter(|z| zones.contains(z)) else { continue };
             for zone in used.iter().filter(|z| *z != home && zones.contains(z)) {
                 apart.entry(home).or_default().insert(zone);
                 apart.entry(zone).or_default().insert(home);
@@ -51,14 +58,21 @@ impl Asking {
         let mixed = seen.iter().filter(|(test, used)| homes.get(*test).is_some_and(|home| {
             used.iter().any(|z| z != home && class_of.get(z).is_some() && class_of.get(z) == class_of.get(home))
         })).count();
-        let wanted: BTreeSet<&String> = homes.keys().collect();
-        let filters = cjin_ting_cli::named_filters(&super::init_filter::name_filter(&wanted, others));
+        let global = cjin_ting_cli::named_filters(&super::init_filter::name_filter(&homes.keys().collect(), others));
+        let filters = classes.iter().map(|class| {
+            let wanted: BTreeSet<&String> = homes.iter().filter(|(_, z)| class.contains(z)).map(|(t, _)| t).collect();
+            let class_sources: Vec<String> = class.iter().filter_map(|z| sources.get(z)).flatten().cloned().collect();
+            let local = cjin_ting_cli::named_filters(&super::init_filter::name_filter(&wanted, &class_sources));
+            if local.len() <= global.len() { local } else { global.clone() }
+        }).collect();
         Asking { classes, filters, mixed }
     }
 
-    /// The Ting calls the counting makes, at most: two per bit of each class's widest zone, one per filter.
+    /// The Ting calls the counting makes, at most: one constant-weight code length per class times its filter count.
     pub(crate) fn calls(&self, sources: &BTreeMap<String, Vec<String>>) -> usize {
-        self.classes.iter().map(|class| 2 * bits(widest(class, sources)) * self.filters.len()).sum()
+        self.classes.iter().zip(&self.filters)
+            .map(|(class, filters)| CodePlan::new(widest(class, sources)).len * filters.len())
+            .sum()
     }
 }
 
@@ -66,46 +80,65 @@ fn widest(class: &[String], sources: &BTreeMap<String, Vec<String>>) -> usize {
     class.iter().map(|zone| sources.get(zone).map_or(0, Vec::len)).max().unwrap_or(0)
 }
 
-fn bits(widest: usize) -> usize {
-    if widest == 0 { 0 } else { (usize::BITS - widest.saturating_sub(1).leading_zeros()).max(1) as usize }
-}
-
-/// For each test file of `homes`, how many source files of its own zone (`sources`: zone to its files that are not test
-/// files) it uses directly, as Ting's direct dependents say: 0 (left out), 1, or 2 for two or more. Each zone's sources
-/// are numbered; each class of `asking` is asked twice for each bit of those numbers, once for the sources of its zones
-/// whose number has the bit set and once for those whose number has it clear. A test found on both sides of a bit uses
-/// two sources; found on one side of every bit, one. Exactly `asking.calls(sources)` calls, never more.
+/// For each test file of `homes`, how many source files of its own zone (`sources`) it uses directly, as Ting's direct
+/// dependents say: 0 (left out), 1, or 2 for two or more. Runs the constant-weight queries across `WORKERS` threads.
 pub(crate) fn own_uses(ting: &CliTing, homes: &BTreeMap<String, String>, sources: &BTreeMap<String, Vec<String>>, asking: &Asking,
     progress: &Progress) -> Result<BTreeMap<String, usize>, String> {
-    let mut out = BTreeMap::new();
-    for class in &asking.classes {
-        let width = bits(widest(class, sources));
-        let mut sides: BTreeMap<String, Vec<[bool; 2]>> = BTreeMap::new();
-        for bit in 0..width {
-            for side in 0..2 {
-                let files: Vec<String> = class.iter().filter_map(|zone| sources.get(zone)).flat_map(|own| {
-                    own.iter().enumerate().filter(|(n, _)| (n >> bit) & 1 == side).map(|(_, f)| f.clone())
-                }).collect();
-                let users = users(ting, &files, &asking.filters, progress)?;
-                for user in users.into_iter().filter(|f| homes.get(f).is_some_and(|z| class.contains(z))) {
-                    sides.entry(user).or_insert_with(|| vec![[false; 2]; width])[bit][side] = true;
-                }
+    let plans: Vec<CodePlan> = asking.classes.iter().map(|c| CodePlan::new(widest(c, sources))).collect();
+    let mut jobs: Vec<(usize, Vec<String>)> = Vec::new();
+    for (ci, (class, plan)) in asking.classes.iter().zip(&plans).enumerate() {
+        let mut by_q: Vec<Vec<String>> = vec![Vec::new(); plan.len];
+        for zone in class {
+            let Some(own) = sources.get(zone) else { continue };
+            for (q, idxs) in plan.buckets(own.len()).into_iter().enumerate() {
+                by_q[q].extend(idxs.into_iter().map(|i| own[i].clone()));
             }
         }
-        out.extend(sides.into_iter().map(|(test, seen)| (test, if seen.iter().any(|s| s[0] && s[1]) { 2 } else { 1 })));
+        for files in by_q.into_iter().filter(|f| !f.is_empty()) {
+            jobs.push((ci, files));
+        }
+    }
+    let queue = Mutex::new(jobs.into_iter());
+    let hits: Mutex<BTreeMap<(usize, String), usize>> = Mutex::new(BTreeMap::new());
+    let err: Mutex<Option<String>> = Mutex::new(None);
+    let workers = WORKERS.min(plans.iter().map(|p| p.len).sum::<usize>().max(1));
+    std::thread::scope(|scope| {
+        for _ in 0..workers {
+            scope.spawn(|| loop {
+                if err.lock().unwrap_or_else(|e| e.into_inner()).is_some() { break; }
+                let Some((ci, files)) = queue.lock().unwrap_or_else(|e| e.into_inner()).next() else { break };
+                match users(ting, &files, &asking.filters[ci], progress) {
+                    Ok(found) => {
+                        let mut map = hits.lock().unwrap_or_else(|e| e.into_inner());
+                        for user in found.into_iter().filter(|f| homes.get(f).is_some_and(|z| asking.classes[ci].contains(z))) {
+                            *map.entry((ci, user)).or_default() += 1;
+                        }
+                    }
+                    Err(e) => {
+                        *err.lock().unwrap_or_else(|e| e.into_inner()) = Some(e);
+                        break;
+                    }
+                }
+            });
+        }
+    });
+    if let Some(e) = err.into_inner().unwrap_or_else(|e| e.into_inner()) {
+        return Err(e);
+    }
+    let mut out = BTreeMap::new();
+    for ((ci, test), count) in hits.into_inner().unwrap_or_else(|e| e.into_inner()) {
+        out.insert(test, if count > plans[ci].weight { 2 } else { 1 });
     }
     Ok(out)
 }
 
-/// The most calls counting can make before Ting has been asked anything: `CLASSES` classes, two questions per bit of
-/// the widest zone, each question one call per filter naming every test file in `missing` (`tests` and `others` split
-/// `files`).
+/// Upper bound on counting calls before Ting has been asked anything (ruling 70).
 pub(crate) fn most_calls(zones: &[cjin_cases::ZoneConfig], files: &[String], tests: &BTreeSet<String>, missing: &BTreeSet<String>,
     others: &[String]) -> usize {
     let widest = zones.iter().map(|z| files.iter().filter(|f| !tests.contains(*f) && z.paths.iter().any(|p| cjin_cases::path_within(p, f))).count())
         .max().unwrap_or(0);
     let filters = cjin_ting_cli::named_filters(&super::init_filter::name_filter(&missing.iter().collect(), others)).len();
-    CLASSES * 2 * bits(widest) * filters
+    CLASSES * CodePlan::new(widest).len * filters
 }
 
 /// The files `filters` match that use a file of `files` directly, as Ting says: one call per filter, each counted.
@@ -121,48 +154,4 @@ fn users(ting: &CliTing, files: &[String], filters: &[String], progress: &Progre
         return Err(format!("3:Ting's answer cannot be used ({}). Run ccting sync, then cjin init again.", stops.join("; ")));
     }
     Ok(reach.tests.into_keys().collect())
-}
-
-/// The fewest paths that name every file of `wanted` and no file of `others`: each wanted file's highest folder holding
-/// no file of `others` (the file itself when its own folder holds one), none inside another. A question then names a
-/// few folders in place of thousands of files, and never a file it asks about, which Ting would count as found and
-/// walk no further from; what Ting finds there is kept to the files wanted.
-pub(crate) fn folders<'a>(wanted: impl Iterator<Item = &'a String>, others: impl Iterator<Item = &'a String>) -> Vec<String> {
-    let mut dirty: BTreeSet<&str> = BTreeSet::new();
-    for file in others {
-        let mut path = file.as_str();
-        while let Some((up, _)) = path.rsplit_once('/') {
-            if !dirty.insert(up) {
-                break;
-            }
-            path = up;
-        }
-    }
-    let mut named: BTreeSet<String> = BTreeSet::new();
-    for file in wanted {
-        let (mut best, mut path) = (file.as_str(), file.as_str());
-        while let Some((up, _)) = path.rsplit_once('/') {
-            if dirty.contains(up) {
-                break;
-            }
-            best = up;
-            path = up;
-        }
-        named.insert(best.to_string());
-    }
-    let mut out: Vec<String> = Vec::new();
-    let mut kept: BTreeSet<String> = BTreeSet::new();
-    for path in named {
-        let mut up = path.as_str();
-        let mut inside = kept.contains(up);
-        while let Some((folder, _)) = up.rsplit_once('/').filter(|_| !inside) {
-            inside = kept.contains(folder);
-            up = folder;
-        }
-        if !inside {
-            kept.insert(path.clone());
-            out.push(path);
-        }
-    }
-    out
 }

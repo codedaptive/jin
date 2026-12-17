@@ -225,11 +225,12 @@ fn run(args: &[String], progress: &Progress) -> Result<String, String> {
             let used = survey.used.iter().filter(|(zone, users)| *zone != home && users.contains(test)).map(|(z, _)| z.clone()).collect();
             (test.clone(), used)
         }).collect();
-        let asking = super::init_own::Asking::new(&counted, &seen, &others);
+        let asking = super::init_own::Asking::new(&counted, &seen, &sources, &others);
         let calls = asking.calls(&sources);
+        let max_filters = asking.filters.iter().map(Vec::len).max().unwrap_or(0);
         progress.stage(&format!("counting the files of its own zone each of {} test files uses ({} more use another zone's code \
-            and go above the zones): {calls} Ting calls, the zones in {} classes, {} filter{} to a question.", counted.len(),
-            homes.len() - counted.len(), asking.classes.len(), asking.filters.len(), if asking.filters.len() == 1 { "" } else { "s" }));
+            and go above the zones): {calls} Ting calls, the zones in {} classes, at most {max_filters} filter{} to a question.", counted.len(),
+            homes.len() - counted.len(), asking.classes.len(), if max_filters == 1 { "" } else { "s" }));
         if asking.mixed > 0 {
             eprintln!("cjin init: {} test files share a question with a zone Ting says they use (bound by name only, and ruled out \
                 by their package's dependencies), as the zones need more classes than {}: such a use may count as their own, \
@@ -330,7 +331,7 @@ fn measure_calls(survey: &Survey, tests: &BTreeSet<String>) -> usize {
     let zone_of = |file: &String| survey.zones.iter().any(|z| z.paths.iter().any(|p| cjin_cases::path_within(p, file)));
     let loose: Vec<&String> = tests.iter().filter(|f| !zone_of(f)).collect();
     let zoned: Vec<&String> = survey.files.iter().filter(|f| zone_of(f)).collect();
-    let loose_folders = super::init_own::folders(loose.into_iter(), zoned.into_iter());
+    let loose_folders = super::init_folders::folders(loose.into_iter(), zoned.into_iter());
     survey.zones.iter().map(|zone| {
         let mut among: Vec<String> = survey.zones.iter().filter(|z| z.name != zone.name).flat_map(|z| z.paths.clone()).collect();
         among.extend(loose_folders.iter().cloned());
@@ -345,22 +346,55 @@ fn measure(ting: &CliTing, top: &std::path::Path, survey: &mut Survey, tests: &B
     let zone_of = |file: &String| survey.zones.iter().any(|z| z.paths.iter().any(|p| cjin_cases::path_within(p, file)));
     let loose: BTreeSet<String> = tests.iter().filter(|f| !zone_of(f)).cloned().collect();
     let zoned: Vec<&String> = survey.files.iter().filter(|f| zone_of(f)).collect();
-    let loose_folders = super::init_own::folders(loose.iter(), zoned.into_iter());
-    let mut kinds = BTreeSet::new();
-    let mut used = BTreeMap::new();
-    for zone in &survey.zones {
-        let inside = |file: &String| zone.paths.iter().any(|p| cjin_cases::path_within(p, file));
-        let own: Vec<String> = survey.files.iter().filter(|f| inside(f)).cloned().collect();
+    let loose_folders = super::init_folders::folders(loose.iter(), zoned.into_iter());
+    let jobs: Vec<(usize, Vec<String>, Vec<String>, usize)> = survey.zones.iter().enumerate().map(|(i, zone)| {
+        let own: Vec<String> = survey.files.iter().filter(|f| zone.paths.iter().any(|p| cjin_cases::path_within(p, f))).cloned().collect();
         let mut among: Vec<String> = survey.zones.iter().filter(|z| z.name != zone.name).flat_map(|z| z.paths.clone()).collect();
         among.extend(loose_folders.iter().cloned());
         let calls = cjin_ting_cli::path_globs(&among).len();
-        progress.allow(calls)?;
-        let reach = ting.dependents(&own, &among).map_err(|e| format!("3:{e}"))?;
-        progress.asked(calls);
-        let stops = reach.stops();
-        if !stops.is_empty() {
-            return Err(format!("3:Ting's answer cannot be used ({}). Run ccting sync {}, then cjin init again.", stops.join("; "), top.display()));
+        (i, own, among, calls)
+    }).collect();
+    let queue = std::sync::Mutex::new(jobs.into_iter());
+    let results: std::sync::Mutex<Vec<(usize, cjin_ting::Reach)>> = std::sync::Mutex::new(Vec::new());
+    let err: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+    let workers = super::init_own::WORKERS.min(survey.zones.len().max(1));
+    std::thread::scope(|scope| {
+        for _ in 0..workers {
+            scope.spawn(|| loop {
+                if err.lock().unwrap_or_else(|e| e.into_inner()).is_some() { break; }
+                let Some((i, own, among, calls)) = queue.lock().unwrap_or_else(|e| e.into_inner()).next() else { break };
+                if let Err(e) = progress.allow(calls) {
+                    *err.lock().unwrap_or_else(|e| e.into_inner()) = Some(e);
+                    break;
+                }
+                match ting.dependents(&own, &among) {
+                    Ok(reach) => {
+                        progress.asked(calls);
+                        let stops = reach.stops();
+                        if !stops.is_empty() {
+                            *err.lock().unwrap_or_else(|e| e.into_inner()) = Some(format!(
+                                "3:Ting's answer cannot be used ({}). Run ccting sync {}, then cjin init again.", stops.join("; "), top.display()
+                            ));
+                            break;
+                        }
+                        results.lock().unwrap_or_else(|e| e.into_inner()).push((i, reach));
+                    }
+                    Err(e) => {
+                        *err.lock().unwrap_or_else(|e| e.into_inner()) = Some(format!("3:{e}"));
+                        break;
+                    }
+                }
+            });
         }
+    });
+    if let Some(e) = err.into_inner().unwrap_or_else(|e| e.into_inner()) {
+        return Err(e);
+    }
+    let mut kinds = BTreeSet::new();
+    let mut used = BTreeMap::new();
+    for (i, reach) in results.into_inner().unwrap_or_else(|e| e.into_inner()) {
+        let zone = &survey.zones[i];
+        let inside = |file: &String| zone.paths.iter().any(|p| cjin_cases::path_within(p, file));
         kinds.extend(reach.notes.iter().map(|note| note.kind.clone()));
         let counts = |f: &String| !inside(f) && (loose.contains(f) || zone_of(f));
         used.insert(zone.name.clone(), reach.tests.into_keys().filter(counts).collect());
