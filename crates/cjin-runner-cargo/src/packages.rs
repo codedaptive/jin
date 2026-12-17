@@ -23,7 +23,7 @@ pub fn packages(top: &Path, roots: &[String]) -> Result<Vec<(String, String, Vec
             folder = up.to_path_buf();
         }
         let manifest = folder.join("Cargo.toml");
-        if !manifest.is_file() {
+        if !manifest.is_file() || relative(&folder).is_some_and(|rel| found.contains_key(&rel)) {
             continue;
         }
         let text = run_command(&cargo(), &["metadata", "--no-deps", "--format-version", "1", "--manifest-path", &manifest.to_string_lossy()], top)?;

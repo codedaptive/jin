@@ -10,20 +10,35 @@ pub(crate) struct CodePlan {
 }
 
 impl CodePlan {
-    /// Picks a compact constant-weight code with `C(len, weight) >= widest` that keeps total file lookups small.
+    /// Picks a compact constant-weight code with `C(len, weight) >= widest` that minimizes Ting call count while
+    /// keeping weight small; individual smaller zones inside the class drop to a lower weight via `for_zone`.
     pub(crate) fn new(widest: usize) -> Self {
         if widest < 2 {
             return Self { len: 0, weight: 0 };
         }
-        if widest == 2 {
-            return Self { len: 2, weight: 1 };
+        if widest <= 3 {
+            return Self { len: widest, weight: 1 };
         }
-        let weight = if widest <= 36 { 2 } else if widest <= 4060 { 3 } else { 4 };
+        let weight = if widest <= 15 { 2 } else if widest <= 84 { 3 } else if widest <= 3876 { 4 } else { 5 };
         let mut len = weight + 1;
         while choose(len, weight) < widest as u128 {
             len += 1;
         }
         Self { len, weight }
+    }
+
+    /// Smallest constant-weight code of length `self.len` that fits `n` sources: smaller zones in a wide class drop
+    /// to weight 1 or 2, sending each of their source files to Ting far fewer times without adding calls.
+    pub(crate) fn for_zone(&self, n: usize) -> Self {
+        if n < 2 || self.len == 0 {
+            return Self { len: self.len, weight: 0 };
+        }
+        for w in 1..=self.weight {
+            if choose(self.len, w) >= n as u128 {
+                return Self { len: self.len, weight: w };
+            }
+        }
+        *self
     }
 
     /// Assigns each of `0..n` to `self.weight` distinct buckets out of `0..self.len` in colex order, so smaller
@@ -89,6 +104,19 @@ mod tests {
                     assert!(union.len() > plan.weight, "pair ({i},{j}) collided for n={n}");
                 }
             }
+            // A smaller zone inside the same class uses a smaller weight with the same query length.
+            let sub = plan.for_zone(n.min(10));
+            assert_eq!(sub.len, plan.len);
+            assert!(sub.weight <= plan.weight);
+            let sb = sub.buckets(n.min(10));
+            let mut sc: Vec<BTreeSet<usize>> = vec![BTreeSet::new(); n.min(10)];
+            for (q, items) in sb.iter().enumerate() {
+                for &i in items {
+                    sc[i].insert(q);
+                }
+            }
+            assert_eq!(sc.iter().collect::<BTreeSet<_>>().len(), n.min(10));
+            assert!(sc.iter().all(|c| c.len() == sub.weight));
         }
     }
 }

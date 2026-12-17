@@ -2,6 +2,7 @@
 
 mod cli_ting;
 mod from_env;
+mod indexed_files;
 mod named;
 mod new;
 mod parse_grep;

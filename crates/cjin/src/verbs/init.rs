@@ -198,7 +198,8 @@ fn run(args: &[String], progress: &Progress) -> Result<String, String> {
     progress.limit(ceiling);
     progress.stage(&format!("measuring {} test files against {} zones ({sources} other files) through Ting: {measuring} calls, \
         one per zone. Ting is asked at most {ceiling} times from here on, whatever the number of test files.", tests.len(), survey.zones.len()));
-    let notes = measure(&ting, &repo.top, &mut survey, &tests, progress)?;
+    let indexed = ting.indexed_symbol_files();
+    let notes = measure(&ting, &repo.top, &mut survey, &tests, indexed.as_ref(), progress)?;
     let (placed, outside) = placements(&survey, &tests);
     let lowest = zone_levels.first().or(config.levels.first()).cloned().unwrap_or_default();
     let zone_level = zone_levels.last().cloned().unwrap_or_else(|| lowest.clone());
@@ -214,7 +215,8 @@ fn run(args: &[String], progress: &Progress) -> Result<String, String> {
         for zone in homes.values().collect::<BTreeSet<_>>() {
             let Some(found) = config.zones.iter().find(|z| &z.name == zone) else { continue };
             let own: Vec<String> = survey.files.iter()
-                .filter(|f| !tests.contains(*f) && found.paths.iter().any(|p| cjin_cases::path_within(p, f))).cloned().collect();
+                .filter(|f| !tests.contains(*f) && indexed.as_ref().is_none_or(|idx| idx.contains(*f))
+                    && found.paths.iter().any(|p| cjin_cases::path_within(p, f))).cloned().collect();
             sources.insert(zone.clone(), own);
         }
         let placed_files: BTreeSet<&String> = missing.iter().filter(|f| drafted && placed.iter().any(|(_, p)| cjin_cases::path_within(p, f))).collect();
@@ -299,7 +301,7 @@ fn run(args: &[String], progress: &Progress) -> Result<String, String> {
                 }
                 survey.zones = config.zones.clone();
                 survey.notes.clear();
-                measure(&ting, &repo.top, &mut survey, &tests, progress)?;
+                measure(&ting, &repo.top, &mut survey, &tests, indexed.as_ref(), progress)?;
             }
             None => {
                 for (zone, file) in &placed {
@@ -341,19 +343,22 @@ fn measure_calls(survey: &Survey, tests: &BTreeSet<String>) -> usize {
 
 /// Asks Ting, for each zone, which files outside it use its files directly (`survey.used`), among the other zones'
 /// paths and the test files in no zone; returns the note on incomplete answers, if any.
-fn measure(ting: &CliTing, top: &std::path::Path, survey: &mut Survey, tests: &BTreeSet<String>, progress: &Progress)
-    -> Result<Vec<String>, String> {
+fn measure(ting: &CliTing, top: &std::path::Path, survey: &mut Survey, tests: &BTreeSet<String>,
+    indexed: Option<&BTreeSet<String>>, progress: &Progress) -> Result<Vec<String>, String> {
     let zone_of = |file: &String| survey.zones.iter().any(|z| z.paths.iter().any(|p| cjin_cases::path_within(p, file)));
     let loose: BTreeSet<String> = tests.iter().filter(|f| !zone_of(f)).cloned().collect();
     let zoned: Vec<&String> = survey.files.iter().filter(|f| zone_of(f)).collect();
     let loose_folders = super::init_folders::folders(loose.iter(), zoned.into_iter());
-    let jobs: Vec<(usize, Vec<String>, Vec<String>, usize)> = survey.zones.iter().enumerate().map(|(i, zone)| {
-        let own: Vec<String> = survey.files.iter().filter(|f| zone.paths.iter().any(|p| cjin_cases::path_within(p, f))).cloned().collect();
+    let mut jobs: Vec<(usize, Vec<String>, Vec<String>, usize)> = survey.zones.iter().enumerate().map(|(i, zone)| {
+        let own: Vec<String> = survey.files.iter()
+            .filter(|f| indexed.is_none_or(|idx| idx.contains(*f)) && zone.paths.iter().any(|p| cjin_cases::path_within(p, f)))
+            .cloned().collect();
         let mut among: Vec<String> = survey.zones.iter().filter(|z| z.name != zone.name).flat_map(|z| z.paths.clone()).collect();
         among.extend(loose_folders.iter().cloned());
         let calls = cjin_ting_cli::path_globs(&among).len();
         (i, own, among, calls)
     }).collect();
+    jobs.sort_by_key(|(_, own, _, _)| std::cmp::Reverse(own.len()));
     let queue = std::sync::Mutex::new(jobs.into_iter());
     let results: std::sync::Mutex<Vec<(usize, cjin_ting::Reach)>> = std::sync::Mutex::new(Vec::new());
     let err: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
