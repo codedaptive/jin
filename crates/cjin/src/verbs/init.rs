@@ -347,6 +347,7 @@ fn measure(ting: &CliTing, top: &std::path::Path, survey: &mut Survey, tests: &B
     let loose_folders = super::init_own::folders(loose.iter(), zoned.into_iter());
     let mut kinds = BTreeSet::new();
     let mut used = BTreeMap::new();
+    let mut uncertain = BTreeMap::new();
     for zone in &survey.zones {
         let inside = |file: &String| zone.paths.iter().any(|p| cjin_cases::path_within(p, file));
         let own = zone_code(&zone.paths, &survey.files, tests);
@@ -362,9 +363,11 @@ fn measure(ting: &CliTing, top: &std::path::Path, survey: &mut Survey, tests: &B
         }
         kinds.extend(reach.notes.iter().map(|note| note.kind.clone()));
         let counts = |f: &String| !inside(f) && (loose.contains(f) || zone_of(f));
+        uncertain.insert(zone.name.clone(), reach.uncertain.into_iter().filter(|f| counts(f) && reach.tests.contains_key(f)).collect());
         used.insert(zone.name.clone(), reach.tests.into_keys().filter(counts).collect());
     }
     survey.used = used;
+    survey.uncertain = uncertain;
     Ok((!kinds.is_empty()).then(|| format!("Ting marks its answers incomplete ({}), so a use it could not bind is missing and \
         one it bound by name only may be counted", kinds.into_iter().collect::<Vec<_>>().join(", "))).into_iter().collect())
 }
