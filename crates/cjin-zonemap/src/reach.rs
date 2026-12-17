@@ -1,38 +1,41 @@
-//! How far one zone reaches into another.
 use crate::Survey;
 use std::collections::BTreeMap;
 
-/// Zone `from` reaching into zone `into`: the files of `from` that use a file of `into` directly, and those of them
-/// that are test files (listed by a runner, or declaring a level).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Reach {
     pub from: String,
     pub into: String,
     pub files: Vec<String>,
     pub tests: Vec<String>,
+    pub uncertain: Vec<String>,
 }
 
-/// Every pair of zones where one reaches into the other, worst first: most files, then most tests, then by names.
-/// A file is placed in the zone whose declared paths hold it (the narrowest). A use the build units rule out (the
-/// file's unit depends on no unit of the zone it uses) is not counted.
 pub fn reaches(survey: &Survey) -> Vec<Reach> {
     let mut pairs: BTreeMap<(String, String), Reach> = BTreeMap::new();
-    for (into, users) in &survey.used {
+    let sure = survey.used.iter().map(|entry| (entry, false));
+    let uncertain = survey.uncertain.iter().map(|entry| (entry, true));
+    for ((into, users), name_only) in sure.chain(uncertain) {
         for file in users {
             let Some(from) = zone_of(survey, file) else { continue };
             if from == *into || !possible(survey, file, into) {
                 continue;
             }
-            let reach = pairs.entry((from.clone(), into.clone()))
-                .or_insert_with(|| Reach { from: from.clone(), into: into.clone(), files: Vec::new(), tests: Vec::new() });
+            let reach = pairs.entry((from.clone(), into.clone())).or_insert_with(|| Reach {
+                from, into: into.clone(), files: Vec::new(), tests: Vec::new(), uncertain: Vec::new(),
+            });
+            if name_only {
+                reach.uncertain.push(file.clone());
+                continue;
+            }
             reach.files.push(file.clone());
-            if survey.tests.contains(file) || survey.zone_tests.contains_key(file) {
+            if survey.is_test(file) {
                 reach.tests.push(file.clone());
             }
         }
     }
     let mut out: Vec<Reach> = pairs.into_values().collect();
     out.sort_by(|a, b| b.files.len().cmp(&a.files.len()).then(b.tests.len().cmp(&a.tests.len()))
+        .then(b.uncertain.len().cmp(&a.uncertain.len()))
         .then(a.from.cmp(&b.from)).then(a.into.cmp(&b.into)));
     out
 }
@@ -59,8 +62,7 @@ pub(crate) fn possible(survey: &Survey, file: &str, into: &str) -> bool {
     used.is_empty() || used.iter().any(|f| *f == folder || deps.contains(f))
 }
 
-/// How many uses Ting reported that the build units rule out.
 pub(crate) fn ruled_out(survey: &Survey) -> usize {
-    survey.used.iter().map(|(into, users)| users.iter()
+    survey.used.iter().chain(&survey.uncertain).map(|(into, users)| users.iter()
         .filter(|f| zone_of(survey, f).is_some_and(|from| from != *into) && !possible(survey, f, into)).count()).sum()
 }

@@ -13,18 +13,9 @@ pub struct Advice {
     pub alone: Vec<Reach>,
 }
 
-/// The advice for `reaches` (worst first) in `survey`. A pair is merged only when each zone's code that is not a test
-/// uses the other's: they cannot be tested apart. Each merge says the size of the zone it makes, with a warning in the
-/// same line when that zone would hold more than a third of the repository's files. Use in one direction is
-/// ordinary layering and is left alone; where test files of one zone use another's code, those files are named with
-/// the two fixes: declare them at a level above the zones, or test through a stand-in. A test file that already
-/// declares a level above the zones is not named.
 pub fn advice(survey: &Survey, reaches: &[Reach]) -> Advice {
     let key = |a: &str, b: &str| if a < b { (a.to_string(), b.to_string()) } else { (b.to_string(), a.to_string()) };
-    let product = |r: &Reach| {
-        let uncertain = survey.uncertain.get(&r.into);
-        r.files.iter().filter(|f| !r.tests.contains(f) && !uncertain.is_some_and(|files| files.contains(*f))).count()
-    };
+    let product = |r: &Reach| r.files.iter().filter(|f| !r.tests.contains(f)).count();
     let sizes = sizes(survey);
     let total = survey.files.len();
     let above = survey.above.first().cloned().unwrap_or_else(|| "a level above the zones".to_string());
