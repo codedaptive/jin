@@ -18,15 +18,15 @@ enum Producer {
 }
 
 fn producer(id: &Value, meta: &Value, units: &[Compilation]) -> Producer {
-    if let Some(i) = units.iter().position(|u| {
+    let mut matches = units.iter().enumerate().filter(|(_, u)| {
         u.message["target"]["kind"][0] == "custom-build" && u.message["package_id"] == *id
-    }) {
-        return Producer::Unit(i);
+    });
+    match (matches.next(), matches.next()) {
+        (Some((i, _)), None) => Producer::Unit(i),
+        (None, None) if meta["packages"].as_array().into_iter().flatten()
+            .find(|p| p["id"] == *id).is_some_and(Compilation::pinned) => Producer::Pinned,
+        _ => Producer::Unknown,
     }
-    if meta["packages"].as_array().into_iter().flatten().any(|p| p["id"] == *id && !p["source"].is_null()) {
-        return Producer::Pinned;
-    }
-    Producer::Unknown
 }
 
 impl BuildFiles {

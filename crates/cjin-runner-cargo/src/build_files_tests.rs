@@ -8,20 +8,27 @@ fn classify_cross_package_build_outputs() {
     let build = Path::new("/nonexistent-req173/target/debug/build");
     let meta = json!({"target_directory": "/nonexistent-req173/target", "packages": [
         {"id":"a", "source":null}, {"id":"b", "source":null},
-        {"id":"reg", "source":"registry+https://github.com/rust-lang/crates.io-index"}
+        {"id":"reg", "source":"registry+https://github.com/rust-lang/crates.io-index"},
+        {"id":"gitp", "source":"git+https://example.invalid/gitp#0123abcd"}
     ]});
-    let output = ["a", "reg"].map(|id| json!({
+    let output = ["a", "reg", "gitp"].map(|id| json!({
         "reason":"build-script-executed", "package_id":id, "out_dir":build.join(format!("{id}-x/out"))
     }).to_string()).join("\n");
-    let units = ["a", "b"].map(|id| Compilation {
+    let units = [("a", "a-h"), ("b", "b-h"), ("a", "a-j")].map(|(id, dir)| Compilation {
         message: json!({"package_id":id, "target":{"kind":["custom-build"]}}),
-        image: build.join(format!("{id}-h/build_script_build")),
+        image: build.join(dir).join("build_script_build"),
         package: id.into(), hash: String::new(), fresh: false,
     });
-    let files = BuildFiles::new(&meta, &output, &units).unwrap();
+    let ambiguous = BuildFiles::new(&meta, &output, &units).unwrap();
+    let mut reads = BTreeMap::from([(build.join("a-x/out/f"), WT)]);
+    assert!(ambiguous.classify(1, &units[1], &mut reads, &mut BTreeSet::new(), &|_| false)
+        .is_err_and(|e| e.contains("did not attribute")), "ambiguous local read");
+
+    let files = BuildFiles::new(&meta, &output, &units[..2]).unwrap();
     for (label, kind, path, expected) in [
         ("local read", WT, "a-x/out/f", Some(BTreeSet::from([0]))),
         ("registry read", WT, "reg-x/out/f", Some(BTreeSet::new())),
+        ("git read", WT, "gitp-x/out/f", Some(BTreeSet::new())),
         ("local stat", STAT, "a-x/out/f", Some(BTreeSet::new())),
         ("unproduced", WT, "zzz/out/f", None),
     ] {
