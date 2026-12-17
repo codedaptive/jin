@@ -22,13 +22,12 @@ fn each_question_lists_other_zones_in_order_then_loose_folders() {
         String::from("src/checks/test_core.py"),
     ]);
     survey.files.extend(tests.iter().cloned());
-    let (actual, calls) = questions(&survey, &tests);
+    let actual = questions(&survey, &tests);
     let expected = [
         ("web", vec!["src/core", "api", "src/checks", "tests"]),
         ("core", vec!["src/web", "assets", "api", "src/checks", "tests"]),
         ("api", vec!["src/web", "assets", "src/core", "src/checks", "tests"]),
     ];
-    assert_eq!(calls, 3);
     assert_eq!(actual.len(), expected.len());
     for ((name, among), (zone, paths)) in actual.into_iter().zip(expected) {
         assert_eq!(name, zone);

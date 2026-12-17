@@ -65,13 +65,9 @@ fn bits(widest: usize) -> usize {
     if widest == 0 { 0 } else { (usize::BITS - widest.saturating_sub(1).leading_zeros()).max(1) as usize }
 }
 
-/// For each test file of `homes`, how many source files of its own zone (`sources`: zone to its files that are not test
-/// files) it uses directly, as Ting's direct dependents say: 0 (left out), 1, or 2 for two or more. Each zone's sources
-/// are numbered; each class of `asking` is asked twice for each bit of those numbers, once for the sources of its zones
-/// whose number has the bit set and once for those whose number has it clear. A test found on both sides of a bit uses
-/// two sources; found on one side of every bit, one. Exactly `asking.calls(sources)` calls, never more.
 pub(crate) fn own_uses(ting: &CliTing, homes: &BTreeMap<String, String>, sources: &BTreeMap<String, Vec<String>>, asking: &Asking,
     progress: &Progress) -> Result<BTreeMap<String, usize>, String> {
+    progress.limit(asking.calls(sources));
     let mut out = BTreeMap::new();
     for class in &asking.classes {
         let width = bits(widest(class, sources));
@@ -90,13 +86,6 @@ pub(crate) fn own_uses(ting: &CliTing, homes: &BTreeMap<String, String>, sources
         out.extend(sides.into_iter().map(|(test, seen)| (test, if seen.iter().any(|s| s[0] && s[1]) { 2 } else { 1 })));
     }
     Ok(out)
-}
-
-pub(crate) fn most_calls(zones: &[cjin_cases::ZoneConfig], files: &[String], tests: &BTreeSet<String>, missing: &BTreeSet<String>,
-    others: &[String]) -> usize {
-    let widest = zones.iter().map(|z| super::zone_code::zone_code(&z.paths, files, tests).len()).max().unwrap_or(0);
-    let filters = cjin_ting_cli::named_filters(&super::init_filter::name_filter(&missing.iter().collect(), others)).len();
-    CLASSES * 2 * bits(widest) * filters
 }
 
 fn users(ting: &CliTing, files: &[String], filters: &[String], progress: &Progress) -> Result<Vec<String>, String> {
