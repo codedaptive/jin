@@ -16,7 +16,7 @@ const UNSEEN_BYTES: usize = {
     }
     bytes
 };
-const CHILD_ENV_HEADROOM: [usize; 9] = [
+const CHILD_ENV_HEADROOM: [usize; 15] = [
     "JIN_SYSTEM_TOOLS=cc:c++:clang:clang++:ld:ld64:xcrun:ar".len(),
     "PATH=".len() + PATH_MAX + ":".len(),
     "JIN_TOOLS=".len() + PATH_MAX,
@@ -26,6 +26,12 @@ const CHILD_ENV_HEADROOM: [usize; 9] = [
     "LC_ALL=C.UTF-8".len(),
     "TZ=UTC".len(),
     "HOME=".len() + PATH_MAX,
+    "XDG_CONFIG_HOME=".len() + PATH_MAX + "/.config".len(),
+    "XDG_DATA_HOME=".len() + PATH_MAX + "/.local/share".len(),
+    "XDG_CACHE_HOME=".len() + PATH_MAX + "/.cache".len(),
+    "XDG_STATE_HOME=".len() + PATH_MAX + "/.local/state".len(),
+    "DYLD_INSERT_LIBRARIES=".len() + PATH_MAX + ":".len(),
+    "JIN_TRACE_DIR=".len() + PATH_MAX,
 ];
 
 impl Cargo<'_> {
