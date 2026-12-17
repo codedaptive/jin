@@ -52,7 +52,7 @@ pub fn advice(survey: &Survey, reaches: &[Reach]) -> Advice {
         let size = sizes.get(&pair.0).copied().unwrap_or(0) + sizes.get(&pair.1).copied().unwrap_or(0);
         let (ab, ba) = if reach.from == pair.0 { (product(reach), product(back)) } else { (product(back), product(reach)) };
         why.insert(pair.clone(), vec![format!(
-            "{a}'s code uses {b}'s ({ab} file{}) and {b}'s code uses {a}'s ({ba} file{}), not counting tests: they cannot be tested \
+            "{a}'s code uses {b}'s ({ab} file{}) and {b}'s code uses {a}'s ({ba} file{}), not counting tests or uses Ting bound by name only: they cannot be tested \
              apart. Merged they make one zone of {size} files{}",
             plural(ab), plural(ba), warning(size, total), a = pair.0, b = pair.1
         )]);
