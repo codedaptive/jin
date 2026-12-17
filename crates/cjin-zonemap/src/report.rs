@@ -4,10 +4,6 @@ use crate::examples::{merge_example, split_example};
 use crate::reach::{ruled_out, zone_of};
 use crate::{advice, reaches, Survey};
 
-/// The report of `survey`: the map; for each pair of zones where one reaches into the other, how much and through
-/// which files, worst first, after a line saying exactly what was measured; then numbered steps (which pairs to
-/// consider merging and why, the zones those merges make, how a merge or a split is written in `jin.toml`, what to
-/// leave alone, and the commands that check the result).
 pub fn report(survey: &Survey) -> String {
     let mut out = String::from("The zone map (jin.toml)\n");
     for line in &survey.done {
@@ -50,7 +46,7 @@ pub fn report(survey: &Survey) -> String {
     out.push_str("  Measured: for each zone B, Ting (ccting affected --depth 1) listed the files outside B that use a file of B \
         directly, through one edge of its dependency graph. \"A -> B: n of m files\" counts the files of A among them, out \
         of all of A's files; \"tests\" counts the test files among them, whether they declare a level or not. Code that reaches B only through other \
-        files is not counted.\n");
+        files is not counted. Files Ting bound by name only (its uncertain uses) are counted apart and count toward no advice below.\n");
     let notes = if survey.notes.is_empty() { "none".to_string() } else { survey.notes.join("; ") };
     out.push_str(&format!("  Ting's notes on its answers: {notes}.\n"));
     let ruled = ruled_out(survey);
@@ -61,12 +57,7 @@ pub fn report(survey: &Survey) -> String {
     }
     for (n, reach) in reaches.iter().enumerate() {
         let total = counts.get(&reach.from).map_or(0, |c| c.0);
-        let tests = if reach.tests.is_empty() { String::new() } else { format!(", {} test{}", reach.tests.len(), plural(reach.tests.len())) };
-        out.push_str(&format!("  {}. {} -> {}: {} of {total} files{tests}:\n", n + 1, reach.from, reach.into, reach.files.len()));
-        for file in &reach.files {
-            let test = if reach.tests.contains(file) { " (test)" } else { "" };
-            out.push_str(&format!("       {file}{test}\n"));
-        }
+        write_pair(&mut out, survey, reach, n + 1, total);
     }
     let zones = survey.zones.len();
     let pairs = zones * zones.saturating_sub(1);
@@ -76,6 +67,23 @@ pub fn report(survey: &Survey) -> String {
     out.push_str(&format!("  {} of the {pairs} ordered pairs of zones do not reach each other.\n", pairs - reaches.len()));
     out.push_str(&steps(survey, &reaches));
     out
+}
+
+fn write_pair(out: &mut String, survey: &Survey, reach: &crate::Reach, n: usize, total: usize) {
+    let tests = if reach.tests.is_empty() { String::new() } else { format!(", {} test{}", reach.tests.len(), plural(reach.tests.len())) };
+    out.push_str(&format!("  {n}. {} -> {}: {} of {total} files{tests}", reach.from, reach.into, reach.files.len()));
+    if !reach.uncertain.is_empty() {
+        out.push_str(&format!("; {} more bound by name only", reach.uncertain.len()));
+    }
+    out.push_str(":\n");
+    for file in &reach.files {
+        let test = if reach.tests.contains(file) { " (test)" } else { "" };
+        out.push_str(&format!("       {file}{test}\n"));
+    }
+    for file in &reach.uncertain {
+        let test = if survey.is_test(file) { " (test)" } else { "" };
+        out.push_str(&format!("       {file}{test} (bound by name only)\n"));
+    }
 }
 
 fn steps(survey: &Survey, reaches: &[crate::Reach]) -> String {
