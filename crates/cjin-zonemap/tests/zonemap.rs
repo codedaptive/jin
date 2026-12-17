@@ -79,14 +79,33 @@ fn r62_only_zones_whose_code_uses_each_other_are_merged_and_a_test_using_another
 }
 
 #[test]
-fn r62_a_use_ting_is_not_sure_of_gives_no_merge() {
+fn r62_a_use_ting_bound_by_name_only_counts_toward_no_advice() {
+    use cjin_zonemap::{placements, proposed_level};
     let mut survey = survey();
     survey.units.clear();
-    assert_eq!(advice(&survey, &reaches(&survey)).merges.len(), 1);
-    survey.uncertain.insert("a".into(), ["crates/b/src/lib.rs".to_string()].into());
-    let found = reaches(&survey);
-    assert!(found.iter().any(|r| r.from == "b" && r.into == "a" && r.files == ["crates/b/src/lib.rs"]));
-    assert!(advice(&survey, &found).merges.is_empty());
+    assert_eq!(advice(&survey, &reaches(&survey)).merges.len(), 1, "sure uses in both directions warrant a merge");
+    survey.uncertain.insert("a".into(), survey.used.remove("a").unwrap());
+    assert!(advice(&survey, &reaches(&survey)).merges.is_empty(), "a name-only return use cannot justify a merge");
+
+    let test = "crates/a/tests/t.rs";
+    assert_eq!(proposed_level(&survey, test, false, "zut", "zit", "rit"), "rit", "a sure use crosses zones");
+    survey.used.get_mut("b").unwrap().remove(test);
+    survey.uncertain.insert("b".into(), [test.to_string()].into());
+    assert!(advice(&survey, &reaches(&survey)).tests.is_empty(), "a name-only use must not name the test in advice");
+    assert_eq!(proposed_level(&survey, test, false, "zut", "zit", "rit"), "zut", "a name-only use cannot raise the level");
+
+    let loose = ["tests/test_b.py", "tests/test_none.py"].map(String::from);
+    survey.files.extend(loose.clone());
+    survey.used.get_mut("b").unwrap().insert("tests/test_b.py".into());
+    survey.uncertain.get_mut("a").unwrap().extend(loose.clone());
+    let (placed, outside) = placements(&survey, &loose.into());
+    assert_eq!(placed, [("b".into(), "tests/test_b.py".into())], "only the sure use decides placement");
+    assert_eq!(outside, [("tests/test_none.py".into(), vec![])], "a name-only use leaves the file outside with no zones");
+
+    let text = report(&survey);
+    assert!(text.contains("b -> a: 0 of 1 files; 1 more bound by name only:"), "missing name-only pair: {text}");
+    assert!(text.contains("       crates/b/src/lib.rs (bound by name only)\n"), "missing name-only source: {text}");
+    assert!(text.contains("       crates/a/tests/t.rs (test) (bound by name only)\n"), "missing name-only test: {text}");
 }
 
 /// Ruling 63: a test using one source file of its own zone is proposed at the lowest level, one using several at the
