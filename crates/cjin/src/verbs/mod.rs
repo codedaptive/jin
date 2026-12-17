@@ -6,8 +6,14 @@ mod help;
 mod init;
 mod init_filter;
 mod init_listed;
+mod init_measure;
 mod init_own;
 mod init_progress;
+mod init_questions;
+#[cfg(test)]
+mod init_measure_tests;
+#[cfg(test)]
+mod init_questions_tests;
 mod linked_away;
 mod new_test;
 mod proven;
