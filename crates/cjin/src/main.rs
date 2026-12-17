@@ -3,6 +3,9 @@
 //! 5 work remains.
 
 mod context;
+mod merged_notes;
+#[cfg(test)]
+mod merged_notes_tests;
 mod prove;
 mod runners;
 mod verbs;
