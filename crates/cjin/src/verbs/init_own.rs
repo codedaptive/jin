@@ -8,11 +8,6 @@ use std::collections::{BTreeMap, BTreeSet};
 /// The most classes the zones are asked in: a ceiling on the questions whatever the repository (ruling 70).
 const CLASSES: usize = 8;
 
-/// How the own-zone uses of the test files of `homes` (test file to its zone) will be asked: the zones in classes, no
-/// zone in a class whose files a test of another zone of the class was seen to use (`seen`: test file to the other
-/// zones Ting says it uses, which its package's dependencies rule out); each class asked once per side of each bit of
-/// its zones' source numbers, one call per filter. `mixed` counts the tests that share a class with a zone they were
-/// seen to use because the zones needed more than `CLASSES` classes: a use bound by name only may count for them.
 pub(crate) struct Asking {
     pub classes: Vec<Vec<String>>,
     pub filters: Vec<String>,
@@ -104,7 +99,6 @@ pub(crate) fn most_calls(zones: &[cjin_cases::ZoneConfig], files: &[String], tes
     CLASSES * 2 * bits(widest) * filters
 }
 
-/// The files `filters` match that use a file of `files` directly, as Ting says: one call per filter, each counted.
 fn users(ting: &CliTing, files: &[String], filters: &[String], progress: &Progress) -> Result<Vec<String>, String> {
     if files.is_empty() {
         return Ok(Vec::new());
@@ -116,7 +110,7 @@ fn users(ting: &CliTing, files: &[String], filters: &[String], progress: &Progre
     if !stops.is_empty() {
         return Err(format!("3:Ting's answer cannot be used ({}). Run ccting sync, then cjin init again.", stops.join("; ")));
     }
-    Ok(reach.tests.into_keys().collect())
+    Ok(reach.tests.into_keys().filter(|f| !reach.uncertain.contains(f)).collect())
 }
 
 /// The fewest paths that name every file of `wanted` and no file of `others`: each wanted file's highest folder holding
