@@ -1,0 +1,107 @@
+name: Sign and package cjin for macos
+on: workflow_call
+permissions:
+  contents: read
+env:
+  RELEASE_TAG: ${{ github.ref_name }}
+jobs:
+  sign-macos:
+    name: Sign macOS ${{ matrix.arch }}
+    if: ${{ startsWith(github.ref, 'refs/tags/') && github.event_name == 'push' }}
+    runs-on: macos-latest
+    environment: release
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [arm64, x86_64]
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download unsigned binary
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: macos-${{ matrix.arch }}-unsigned
+          path: unsigned
+
+      - name: Check the binary
+        run: |
+          BIN="unsigned/cjin"
+          chmod +x "$BIN"
+          file "$BIN" | grep -E 'Mach-O.*${{ matrix.arch }}'
+          echo "BIN=$BIN" >> "$GITHUB_ENV"
+
+      - name: Import Developer ID certificate
+        env:
+          CERT_P12_BASE64: ${{ secrets.APPLE_SIGNING_CERT_P12 }}
+          CERT_P12_PASSWORD: ${{ secrets.APPLE_SIGNING_CERT_PASSWORD }}
+        run: |
+          if [ -z "$CERT_P12_BASE64" ]; then
+            echo "::error::APPLE_SIGNING_CERT_P12 not set; this macOS asset is not built." >&2
+            exit 1
+          fi
+          KEYCHAIN_PATH="$RUNNER_TEMP/build.keychain"
+          KEYCHAIN_PASS="$(openssl rand -base64 32)"
+          security create-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+          echo "$CERT_P12_BASE64" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security import "$RUNNER_TEMP/cert.p12" -k "$KEYCHAIN_PATH" -P "$CERT_P12_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -k "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+          security list-keychain -d user -s "$KEYCHAIN_PATH"
+          rm "$RUNNER_TEMP/cert.p12"
+
+      - name: Sign
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          IDENTITY="Developer ID Application: Codedaptive, LLC ($APPLE_TEAM_ID)"
+          # --timestamp contacts Apple's time server; retry a transient outage.
+          for attempt in 1 2 3 4 5; do
+            codesign --force --options runtime --timestamp --sign "$IDENTITY" "$BIN" && break
+            [ "$attempt" = 5 ] && { echo "::error::codesign failed 5 times" >&2; exit 1; }
+            sleep $((attempt * 10))
+          done
+          codesign --verify --deep --strict --verbose=2 "$BIN"
+
+      - name: Notarize
+        env:
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_KEY_ISSUER: ${{ secrets.APPLE_API_KEY_ISSUER }}
+        run: |
+          KEYFILE="$RUNNER_TEMP/AuthKey_${APPLE_API_KEY_ID}.p8"
+          echo "$APPLE_API_KEY_P8" | base64 --decode > "$KEYFILE"
+          zip -j "$RUNNER_TEMP/binary.zip" "$BIN"
+          SUBMIT_JSON="$(xcrun notarytool submit "$RUNNER_TEMP/binary.zip" \
+            --key "$KEYFILE" --key-id "$APPLE_API_KEY_ID" --issuer "$APPLE_API_KEY_ISSUER" \
+            --output-format json --wait)"
+          echo "$SUBMIT_JSON"
+          STATUS="$(printf '%s' "$SUBMIT_JSON" | python3 -c 'import sys,json;print(json.load(sys.stdin)["status"])')"
+          rm -f "$KEYFILE"
+          if [ "$STATUS" != "Accepted" ]; then
+            echo "::error::notarization $STATUS" >&2
+            exit 1
+          fi
+
+      - name: Package
+        run: |
+          VERSION="$RELEASE_TAG"
+          if [[ ! "$VERSION" =~ ^v[0-9]+(\.[0-9]+){2}(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "cjin: invalid release tag: $VERSION" >&2
+            exit 1
+          fi
+          ASSET="cjin-${VERSION}-macos-${{ matrix.arch }}.tar.gz"
+          cp "$BIN" cjin
+          tar -czf "$ASSET" cjin LICENSE README.md
+          echo "ASSET=$ASSET" >> "$GITHUB_ENV"
+
+      - name: Upload asset
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: macos-${{ matrix.arch }}
+          path: ${{ env.ASSET }}
+          retention-days: 1

@@ -3,7 +3,7 @@
 //! inside a Windows process; proved by the Windows ZIT crates/procio/tests/trace_windows.rs.
 
 use crate::ffi::{Handle, ObjectAttributes, Proc, FILE_OPEN_BY_FILE_ID, STATUS_PROCEDURE_NOT_FOUND};
-use crate::{object_path::object_path, patch::Patch, proc_address::proc_address, record_path::record_path};
+use crate::{object_path::object_path, patch::Patch, proc_address::proc_address, record_path::record_open};
 use crate::traced::traced;
 use core::ffi::c_void;
 use core::mem::transmute;
@@ -30,11 +30,14 @@ unsafe extern "system" fn hook(file: *mut Handle, access: u32, attributes: *cons
         // SAFETY: the caller's arguments, passed unchanged to the function it called.
         |_| unsafe { original(file, access, attributes, io, size, file_attributes, share, disposition, options, ea,
             ea_length) },
-        |_| {
+        |result| {
             if options & FILE_OPEN_BY_FILE_ID == 0 {
                 // SAFETY: the caller's OBJECT_ATTRIBUTES, which the call has just read.
                 if let Some(path) = unsafe { object_path(attributes) } {
-                    record_path(path);
+                    // SAFETY: on success IO_STATUS_BLOCK.Information is the second pointer-sized
+                    // field. FILE_CREATED distinguishes creation from opening or overwriting.
+                    let created = result == 0 && !io.is_null() && unsafe { io.cast::<usize>().add(1).read_unaligned() } == 2;
+                    record_open(path, result == 0, created, access);
                 }
             }
         },

@@ -1,0 +1,238 @@
+// codechi:test zit
+mod support;
+use ccsrv_db::OpenMode::{ReadOnly, Write};
+use cjin_receipt::{HeldTest, Receipt};
+use cjin_store::{Observations, Receipts, SavedRun};
+use cjin_store_db::{open_store, store_path};
+use rusqlite::Connection;
+use support::{both, run};
+
+fn proof(result: &str, code: &str) -> Receipt {
+    receipt("repo", "zut", "a", result, code, &[])
+}
+
+fn receipt(node: &str, level: &str, test: &str, result: &str, code: &str, children: &[&str]) -> Receipt {
+    Receipt::new(
+        node.into(), level.into(), code.into(),
+        [("a.rs".to_string(), code.to_string())].into(), [("/data/x".to_string(), "9".to_string())].into(),
+        vec![HeldTest { test: test.into(), result: result.into(), outcome: "pass".into() }],
+        children.iter().map(|c| (c.to_string(), "pass".to_string())).collect(),
+    ).unwrap()
+}
+
+#[test]
+fn a_result_that_did_not_pass_removes_every_receipt_that_stood_on_it_and_above() {
+    both(|db| {
+        let ids = db.save_runs(&[run("k", "pass", &[]), SavedRun { test: "b", ..run("k", "pass", &[]) }]).unwrap();
+        let zut = db.save_receipt(&receipt("zone:z", "zut", "a", &ids[0], "h", &[])).unwrap();
+        let zit = db.save_receipt(&receipt("zone:z", "zit", "b", &ids[1], "h", &[&zut])).unwrap();
+        let top = db.save_receipt(&receipt("repo", "rit", "c", "r", "h", &[&zit])).unwrap();
+        let other = db.save_receipt(&receipt("zone:y", "zut", "b", &ids[1], "h", &[])).unwrap();
+        db.save_runs(&[run("other", "fail", &[])]).unwrap();
+        for gone in [&zut, &zit, &top] {
+            assert_eq!(db.receipt(gone).unwrap(), None);
+        }
+        assert_eq!(db.receipt_for("zone:z", "zut", "h").unwrap(), None);
+        assert!(db.receipt(&other).unwrap().is_some());
+        assert_eq!(db.latest_receipt("zone:z", "zit").unwrap(), None);
+    });
+}
+
+#[test]
+fn a_receipt_on_a_disputed_result_or_a_missing_receipt_below_is_refused() {
+    both(|db| {
+        let ids = db.save_runs(&[run("k", "pass", &[])]).unwrap();
+        let below = receipt("zone:z", "zut", "a", &ids[0], "h", &[]);
+        let missing = db.save_receipt(&receipt("zone:z", "zit", "a", &ids[0], "h", &[&below.id()])).unwrap_err();
+        assert!(missing.starts_with(cjin_store::REFUSED_RECEIPT) && missing.contains("no longer holds"), "{missing}");
+        db.save_runs(&[run("k", "fail", &[])]).unwrap();
+        let disputed = db.save_receipt(&below).unwrap_err();
+        assert!(disputed.starts_with(cjin_store::REFUSED_RECEIPT) && disputed.contains("a is disputed"), "{disputed}");
+        db.forget_test("a", &["k".into()]).unwrap();
+        let ids = db.save_runs(&[run("k", "pass", &[])]).unwrap();
+        db.save_receipt(&receipt("zone:z", "zut", "a", &ids[0], "h", &[])).unwrap();
+    });
+}
+
+#[test]
+fn a_receipt_keeps_what_it_stands_for() {
+    both(|db| {
+        let mut whole = proof("one", "hash");
+        whole.complete = true;
+        let id = db.save_receipt(&whole).unwrap();
+        assert!(db.receipt(&id).unwrap().unwrap().complete);
+        let part = db.save_receipt(&proof("two", "hash")).unwrap();
+        assert!(!db.receipt(&part).unwrap().unwrap().complete);
+    });
+}
+
+#[test]
+fn receipts_keep_the_newest_exact_match_with_their_file_and_outside_hashes() {
+    both(|db| {
+        assert_eq!(db.receipt("missing").unwrap(), None);
+        assert_eq!(db.latest_receipt("repo", "zut").unwrap(), None);
+        let first = proof("one", "hash");
+        let id = db.save_receipt(&first).unwrap();
+        assert_eq!(id, first.id());
+        assert_eq!(db.receipt_for("repo", "zut", "hash").unwrap().as_ref(), Some(&first));
+        for (node, level, code) in [("zone", "zut", "hash"), ("repo", "zit", "hash"), ("repo", "zut", "old")] {
+            assert_eq!(db.receipt_for(node, level, code).unwrap(), None);
+        }
+        let newest = proof("two", "hash");
+        let next = db.save_receipt(&newest).unwrap();
+        assert_ne!(next, id);
+        assert_eq!(db.save_receipt(&first).unwrap(), id);
+        assert_eq!(db.receipt(&id).unwrap(), Some(first));
+        assert_eq!(db.receipt(&next).unwrap().as_ref(), Some(&newest));
+        assert_eq!(db.receipt_for("repo", "zut", "hash").unwrap().as_ref(), Some(&newest));
+        let other = proof("three", "other");
+        db.save_receipt(&other).unwrap();
+        let latest = db.latest_receipt("repo", "zut").unwrap().unwrap();
+        assert_eq!(latest, other);
+        assert_eq!(latest.files["a.rs"], "other");
+        assert_eq!(latest.outside["/data/x"], "9");
+        assert_eq!(db.latest_receipt("repo", "zit").unwrap(), None);
+    });
+}
+
+#[test]
+fn history_is_scoped_to_named_tests() {
+    both(|db| {
+        let rows = [cjin_rows::Row::new("wt", "file", "hash")];
+        db.save_runs(&[
+            run("key", "pass", &rows),
+            SavedRun { test: "b", ..run("other", "fail", &[]) },
+            SavedRun { test: "c", ..run("key", "pass", &[]) },
+        ]).unwrap();
+        let tests = ["a".into(), "b".into(), "missing".into()];
+        let observed = db.observations_of(&tests).unwrap();
+        assert_eq!(observed.len(), 2);
+        assert_eq!(observed[&("a".into(), "key".into())][0].outcome, "pass");
+        assert_eq!(observed[&("b".into(), "other".into())][0].outcome, "fail");
+        let regs = db.registrations_of(&tests).unwrap();
+        assert_eq!(regs.by_test.len(), 2);
+        assert_eq!(regs.by_test["a"]["key"], rows);
+        assert!(regs.by_test["b"]["other"].is_empty());
+        assert_eq!(regs.duration_ms, [("a".into(), 42), ("b".into(), 42)].into());
+        assert_eq!(regs.latest_key, [("a".into(), "key".into()), ("b".into(), "other".into())].into());
+        assert!(db.observations_of(&[]).unwrap().is_empty());
+        assert!(db.registrations_of(&[]).unwrap().by_test.is_empty());
+    });
+}
+
+#[test]
+fn version_two_changes_only_on_a_writing_open() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = open_store(dir.path(), "proof", Write).unwrap();
+    let result = db.save_run(&run("key", "pass", &[])).unwrap();
+    drop(db);
+    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+    sql.execute_batch("DROP TABLE receipts;
+        CREATE TABLE claims(kind TEXT PRIMARY KEY, pid INTEGER, time INTEGER);
+        CREATE TABLE recordings(platform TEXT PRIMARY KEY, tests INTEGER, completed INTEGER);
+        CREATE TABLE imports(test TEXT, key TEXT, edges TEXT, PRIMARY KEY(test, key));
+        UPDATE _storagekit_migrations SET version=2 WHERE kit_id='ccjin';").unwrap();
+    let count = |query| sql.query_row::<i64, _, _>(query, [], |row| row.get(0)).unwrap();
+    let version = "SELECT version FROM _storagekit_migrations WHERE kit_id='ccjin'";
+    let obsolete = "SELECT count(*) FROM sqlite_master WHERE type='table' AND name IN ('claims','recordings','imports')";
+    let receipt = proof(&result, "hash");
+    for mode in [ReadOnly, Write] {
+        let db = open_store(dir.path(), "proof", mode).unwrap();
+        assert_eq!(db.observations_of(&["a".into()]).unwrap()[&("a".into(), "key".into())][0].id, result);
+        assert_eq!(db.receipt(&receipt.id()).unwrap(), None);
+        assert_eq!(db.receipt_for("repo", "zut", "hash").unwrap(), None);
+        if mode == ReadOnly {
+            assert_eq!(count(version), 2);
+            assert_eq!(count(obsolete), 3);
+            assert_eq!(count("SELECT count(*) FROM sqlite_master WHERE name='receipts'"), 0);
+        } else {
+            assert_eq!(count(version), 7);
+            assert_eq!(count(obsolete), 0);
+            db.save_receipt(&receipt).unwrap();
+            db.save_receipt(&receipt).unwrap();
+            assert_eq!(count("SELECT count(*) FROM receipts"), 1);
+        }
+    }
+    let reader = open_store(dir.path(), "proof", ReadOnly).unwrap();
+    assert_eq!(reader.receipt(&receipt.id()).unwrap(), Some(receipt));
+}
+
+#[test]
+fn r41_opening_an_older_database_drops_its_receipts_and_keeps_its_results() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = open_store(dir.path(), "proof", Write).unwrap();
+    let result = db.save_run(&run("key", "pass", &[])).unwrap();
+    let receipt = proof(&result, "hash");
+    db.save_receipt(&receipt).unwrap();
+    drop(db);
+    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+    sql.execute_batch("UPDATE _storagekit_migrations SET version=5 WHERE kit_id='ccjin';").unwrap();
+    let reader = open_store(dir.path(), "proof", ReadOnly).unwrap();
+    assert_eq!(reader.receipt(&receipt.id()).unwrap(), None, "an older database's receipt was read");
+    assert_eq!(reader.latest_receipt("repo", "zut").unwrap(), None);
+    drop(reader);
+    let db = open_store(dir.path(), "proof", Write).unwrap();
+    assert_eq!(db.receipt(&receipt.id()).unwrap(), None);
+    assert_eq!(db.observations_of(&["a".into()]).unwrap()[&("a".into(), "key".into())][0].id, result);
+    let count = |table: &str| sql.query_row::<i64, _, _>(&format!("SELECT count(*) FROM {table}"), [], |row| row.get(0)).unwrap();
+    for table in ["receipts", "receipt_states", "receipt_tests", "receipt_children"] {
+        assert_eq!(count(table), 0, "{table} kept rows");
+    }
+    db.save_receipt(&receipt).unwrap();
+    assert_eq!(db.receipt(&receipt.id()).unwrap(), Some(receipt));
+}
+
+#[test]
+fn r41_receipts_are_dropped_in_the_step_that_records_the_new_version() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = open_store(dir.path(), "proof", Write).unwrap();
+    let result = db.save_run(&run("key", "pass", &[])).unwrap();
+    let receipt = proof(&result, "hash");
+    db.save_receipt(&receipt).unwrap();
+    drop(db);
+    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+    sql.execute_batch("UPDATE _storagekit_migrations SET version=6 WHERE kit_id='ccjin';
+        CREATE TRIGGER interrupt BEFORE DELETE ON receipt_states BEGIN SELECT RAISE(ABORT, 'interrupted'); END;").unwrap();
+    let count = |query: &str| sql.query_row::<i64, _, _>(query, [], |row| row.get(0)).unwrap();
+    let version = "SELECT version FROM _storagekit_migrations WHERE kit_id='ccjin'";
+    assert!(open_store(dir.path(), "proof", Write).is_err(), "the interrupted step was not refused");
+    assert_eq!(count(version), 6, "the new version was recorded without its receipts dropped");
+    assert_eq!(count("SELECT count(*) FROM receipts"), 1, "the interrupted step dropped part of the receipts");
+    let reader = open_store(dir.path(), "proof", ReadOnly).unwrap();
+    assert_eq!(reader.receipt(&receipt.id()).unwrap(), None, "an older database's receipt was read");
+    drop(reader);
+    sql.execute_batch("DROP TRIGGER interrupt;").unwrap();
+    let db = open_store(dir.path(), "proof", Write).unwrap();
+    assert_eq!(count(version), 7);
+    assert_eq!(count("SELECT count(*) FROM receipts"), 0);
+    assert_eq!(db.receipt(&receipt.id()).unwrap(), None);
+    assert_eq!(db.observations_of(&["a".into()]).unwrap()[&("a".into(), "key".into())][0].id, result);
+}
+
+#[test]
+fn unsettled_among_names_each_test_of_the_prefixes_holding_a_result_not_forgotten_that_is_not_a_pass() {
+    both(|db| {
+        db.save_runs(&[
+            run("k", "pass", &[]), SavedRun { test: "b", ..run("k", "fail", &[]) }, SavedRun { test: "c", ..run("k", "error", &[]) },
+            SavedRun { test: "d", ..run("k", "fail", &[]) },
+        ]).unwrap();
+        db.forget_test("d", &["k".to_string()]).unwrap();
+        let names: Vec<String> = db.unsettled_among(&["".to_string()]).unwrap().into_iter().collect();
+        assert_eq!(names, ["b", "c"]);
+        let names: Vec<String> = db.unsettled_among(&["b".to_string(), "d".to_string()]).unwrap().into_iter().collect();
+        assert_eq!(names, ["b"], "a test outside the prefixes was read");
+        assert!(db.unsettled_among(&[]).unwrap().is_empty());
+    });
+}
+
+/// Ruling 86 (trial 4, item 1): thousands of prefixes, as a zone of 2,000 paths gives, are asked in bounded queries;
+/// one query naming them all was refused ("Expression tree is too large").
+#[test]
+fn r86_unsettled_among_takes_any_number_of_prefixes() {
+    both(|db| {
+        db.save_runs(&[SavedRun { test: "py:tests/t1999.py::test", ..run("k", "fail", &[]) }]).unwrap();
+        let prefixes: Vec<String> = (0..2000).flat_map(|n| [format!("py:tests/t{n}.py/"), format!("py:tests/t{n}.py::")]).collect();
+        let names: Vec<String> = db.unsettled_among(&prefixes).unwrap().into_iter().collect();
+        assert_eq!(names, ["py:tests/t1999.py::test"]);
+    });
+}

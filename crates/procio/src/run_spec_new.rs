@@ -19,7 +19,7 @@ const ALIVE_EVERY: Duration = Duration::from_secs(60);
 
 impl RunSpec {
     /// A run of `cmd` with stdout and stderr both logged to `log` (no `stderr_log`), with no wall-clock limit, the
-    /// default hang window, grace, tick and alive interval, and pass-through off.
+    /// default hang window and no quiet window, grace, tick and alive interval, and pass-through off.
     pub fn new(cmd: Cmd, log: PathBuf) -> Self {
         RunSpec {
             cmd,
@@ -27,6 +27,7 @@ impl RunSpec {
             stderr_log: None,
             limit: None,
             hang_window: HANG_WINDOW,
+            quiet: None,
             kill_grace: KILL_GRACE,
             tick: TICK,
             alive_every: Some(ALIVE_EVERY),

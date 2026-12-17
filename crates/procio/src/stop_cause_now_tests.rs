@@ -35,3 +35,18 @@ fn now_says_hung_first_then_over_the_limit() {
         }
     }
 }
+
+#[test]
+fn now_says_hung_once_the_output_is_quiet_for_the_quiet_window_whatever_the_cpu() {
+    let spec = RunSpec { quiet: Some(ms(3_000)), ..RunSpec::new(Cmd::new("p"), PathBuf::from("log")) };
+    let mut watch = HangWatch::new(spec.hang_window);
+    for ((elapsed, output_len), expected) in [
+        ((0, 1), None),
+        ((2_000, 2), None),
+        ((4_999, 2), None),
+        ((5_000, 2), Some(StopCause::Hung)),
+    ] {
+        let cause = StopCause::now(&spec, &mut watch, ms(elapsed)..ms(elapsed), output_len, Some(ms(elapsed)));
+        assert_eq!(cause, expected, "at {elapsed} ms");
+    }
+}

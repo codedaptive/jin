@@ -11,15 +11,11 @@ use std::ffi::{c_int, c_ulong, c_void};
 use std::io;
 use std::ptr::null_mut;
 
-use crate::trace::linux::get_regs::{get_regs, HOST};
-use crate::trace::linux::record_call::record_call;
 use crate::trace::linux::step::Step;
 use crate::trace::linux::sys::{
     ptrace, waitpid, PTRACE_EVENT_EXEC, PTRACE_GETEVENTMSG, PTRACE_GETSIGINFO, PTRACE_SYSCALL, SIGSTOP, SIGTSTP,
     SIGTTIN, SIGTTOU, WALL, WNOTHREAD,
 };
-use crate::trace::linux::traced_call_of::traced_call_of;
-use crate::trace::linux::tracee_unseen::tracee_unseen;
 use crate::trace::linux::tracer::Tracer;
 use crate::trace::linux::wait_event::WaitEvent;
 use crate::trace::linux::wait_event_of::wait_event_of;
@@ -49,6 +45,8 @@ impl Tracer {
                     self.root_end = Some(end);
                 }
                 self.tracees.remove(&pid);
+                self.groups.remove(&pid);
+                self.pending.remove(&pid);
             }
             WaitEvent::Other => {}
             _ if !self.tracees.contains_key(&pid) => {
@@ -71,6 +69,8 @@ impl Tracer {
                 *inside = !*inside;
                 if *inside {
                     self.on_entry(pid);
+                } else {
+                    self.on_exit(pid);
                 }
                 0
             }
@@ -82,6 +82,10 @@ impl Tracer {
                 let former = former as i32;
                 if former != pid {
                     self.tracees.remove(&former);
+                    self.groups.remove(&former);
+                }
+                if let Some(owner) = self.processes.get_mut(&(pid as u32)) {
+                    owner.image = std::fs::read_link(format!("/proc/{pid}/exe")).unwrap_or_default();
                 }
                 // The exec's own exit stop comes next.
                 self.tracees.insert(pid, true);
@@ -90,24 +94,6 @@ impl Tracer {
             WaitEvent::SignalStop { signal: SIGSTOP | SIGTSTP | SIGTTIN | SIGTTOU } if !has_siginfo(pid) => 0,
             WaitEvent::SignalStop { signal } => signal,
             _ => 0,
-        }
-    }
-
-    /// Records the path the call `pid` is entering names, or names its program unseen, once per program and why, when the
-    /// call is a 32-bit one or could not be read while `pid` was alive.
-    fn on_entry(&mut self, pid: i32) {
-        let seen = get_regs(pid).and_then(|regs| match regs.and_then(|regs| traced_call_of(HOST, &regs)) {
-            Some(call) => record_call(pid, call),
-            None => Ok(None),
-        });
-        match seen {
-            Ok(path) => self.read.extend(path),
-            Err(why) => {
-                let found = tracee_unseen(pid, why);
-                if !self.unseen.contains(&found) {
-                    self.unseen.push(found);
-                }
-            }
         }
     }
 }

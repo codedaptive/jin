@@ -1,0 +1,8 @@
+[package]
+name = "ting-fake"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+cjin-ting = { path = "../cjin-ting" }

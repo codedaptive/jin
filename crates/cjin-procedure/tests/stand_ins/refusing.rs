@@ -1,0 +1,118 @@
+// codechi:test rit
+//! A store over the memory store that refuses every receipt when asked to, and keeps the prefixes each stored-failure
+//! query was limited to.
+use cjin_rows::Row;
+use cjin_store::*;
+use std::collections::{BTreeSet, HashMap};
+use store_memory::Memory;
+
+/// The memory store behind it; whether its `save_receipt` is refused; the prefixes of every `unsettled_among`.
+pub struct Refusing<'a>(pub &'a Memory, pub bool, pub &'a std::sync::Mutex<Vec<String>>);
+
+impl Store for Refusing<'_> {}
+
+impl Receipts for Refusing<'_> {
+    fn save_receipt(&self, receipt: &Receipt) -> Result<String, String> {
+        if !self.1 {
+            return self.0.save_receipt(receipt);
+        }
+        Err(format!("{REFUSED_RECEIPT}a result it holds is disputed."))
+    }
+    fn receipt(&self, id: &str) -> Result<Option<Receipt>, String> {
+        self.0.receipt(id)
+    }
+    fn receipt_for(&self, node: &str, level: &str, code: &str) -> Result<Option<Receipt>, String> {
+        self.0.receipt_for(node, level, code)
+    }
+    fn latest_receipt(&self, node: &str, level: &str) -> Result<Option<Receipt>, String> {
+        self.0.latest_receipt(node, level)
+    }
+}
+
+impl BuildReads for Refusing<'_> {
+    fn programs(&self, test: &str) -> Result<BTreeSet<String>, String> {
+        self.0.programs(test)
+    }
+    fn learn_program(&self, test: &str, program: &str) -> Result<(), String> {
+        self.0.learn_program(test, program)
+    }
+    fn build_reads(&self, unit: &str, artifact: &str) -> Result<Option<Vec<Row>>, String> {
+        self.0.build_reads(unit, artifact)
+    }
+    fn save_build_reads(&self, unit: &str, artifact: &str, rows: &[Row]) -> Result<(), String> {
+        self.0.save_build_reads(unit, artifact, rows)
+    }
+}
+
+impl Observations for Refusing<'_> {
+    fn observations_of(&self, tests: &[String]) -> Result<HashMap<(String, String), Vec<Observation>>, String> {
+        self.0.observations_of(tests)
+    }
+    fn unsettled_among(&self, prefixes: &[String]) -> Result<BTreeSet<String>, String> {
+        self.2.lock().unwrap().extend(prefixes.iter().cloned());
+        self.0.unsettled_among(prefixes)
+    }
+    fn output_for(&self, id: &str) -> Result<Option<String>, String> {
+        self.0.output_for(id)
+    }
+    fn save_runs(&self, runs: &[SavedRun]) -> Result<Vec<String>, String> {
+        self.0.save_runs(runs)
+    }
+    fn forget_test(&self, test: &str, keys: &[String]) -> Result<usize, String> {
+        self.0.forget_test(test, keys)
+    }
+}
+
+impl RegistrationIndex for Refusing<'_> {
+    fn registrations_of(&self, tests: &[String]) -> Result<Registrations, String> {
+        self.0.registrations_of(tests)
+    }
+    fn rows_of(&self, test: &str, key: &str) -> Result<Vec<Row>, String> {
+        self.0.rows_of(test, key)
+    }
+}
+
+impl Paths for Refusing<'_> {
+    fn groups_of(&self, wanted: &[(String, String)]) -> Result<HashMap<(String, String), Vec<Row>>, String> {
+        self.0.groups_of(wanted)
+    }
+    fn tests_for_paths(&self, name: &str, hash: Option<&str>) -> Result<BTreeSet<(String, String)>, String> {
+        self.0.tests_for_paths(name, hash)
+    }
+    fn readers(&self, kind: &str, name: &str) -> Result<BTreeSet<(String, String)>, String> {
+        self.0.readers(kind, name)
+    }
+}
+
+impl Inventories for Refusing<'_> {
+    fn inventories_of(&self, source: &str) -> Result<Vec<StoredInventory>, String> {
+        self.0.inventories_of(source)
+    }
+    fn save_inventory(&self, source: &str, key: &str, rows: &[Row], tests: &[String], ignored: &[String]) -> Result<(), String> {
+        self.0.save_inventory(source, key, rows, tests, ignored)
+    }
+}
+
+impl History for Refusing<'_> {
+    fn pending_of(&self, tests: &[String]) -> Result<PendingTests, String> {
+        self.0.pending_of(tests)
+    }
+    fn save_pending(&self, test: &str, reason: &str, inputs: &[Row]) -> Result<(), String> {
+        self.0.save_pending(test, reason, inputs)
+    }
+    fn clear_pending(&self, tests: &[&str]) -> Result<(), String> {
+        self.0.clear_pending(tests)
+    }
+    fn update_faults(&self, completed: &[&str], faults: &Faults) -> Result<Faults, String> {
+        self.0.update_faults(completed, faults)
+    }
+    fn save_findings(&self, findings: &[Finding]) -> Result<(), String> {
+        self.0.save_findings(findings)
+    }
+    fn save_invocation(&self, call: &Invocation) -> Result<(), String> {
+        self.0.save_invocation(call)
+    }
+    fn findings(&self) -> Result<Vec<(String, String)>, String> {
+        self.0.findings()
+    }
+}

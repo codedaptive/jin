@@ -8,7 +8,7 @@ fn start(ppid: u32, exe: &str) -> ReportRecord {
 }
 
 fn read(base: &str, path: &str) -> ReportRecord {
-    ReportRecord::Read { base: PathBuf::from(base), path: PathBuf::from(path) }
+    ReportRecord::Read { base: PathBuf::from(base), path: PathBuf::from(path), kind: crate::ReadKind::Open }
 }
 
 fn exec(pid: u32, program: &str, base: &str) -> ReportRecord {
@@ -34,6 +34,6 @@ fn parse_report_reads_each_kind_and_stops_at_a_bad_record() {
         ("an unknown kind stops parsing", b"S1\0/w/a\0Qq\0R\0/f\0", vec![start(1, "/w/a")]),
         ("a pid that is not decimal stops parsing", b"S1\0/w/a\0Xab\0/w/b\0\0F", vec![start(1, "/w/a")]),
     ] {
-        assert_eq!(parse_report(bytes), expected, "{name}");
+        assert_eq!(parse_report(bytes, false).0, expected, "{name}");
     }
 }

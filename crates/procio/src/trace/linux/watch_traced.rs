@@ -35,7 +35,7 @@ pub(crate) const IDLE: Duration = Duration::from_millis(1);
 /// last copy drains the pass-through. The outcome is the root's own exit or signal as `exit_outcome` reads it (a
 /// stop's cause decides); a root whose end was never seen is `CouldNotStart`. Returns it and the tree's CPU time,
 /// `None` when no tree sample was taken.
-pub(crate) fn watch_traced(spec: &RunSpec, tracer: &mut Tracer, start: Instant) -> (Outcome, Option<Duration>) {
+pub(crate) fn watch_traced(spec: &RunSpec, tracer: &mut Tracer, start: Instant, leftovers: &mut Vec<u32>) -> (Outcome, Option<Duration>) {
     let program = spec.cmd.program.to_string_lossy();
     let mut tick = Tick::new(spec.hang_window);
     let mut next_tick = Duration::ZERO;
@@ -60,6 +60,12 @@ pub(crate) fn watch_traced(spec: &RunSpec, tracer: &mut Tracer, start: Instant) 
             thread::sleep(IDLE);
         }
     };
+    if tracer.root_end.is_some() && !tracer.tracees.is_empty() {
+        // The table lists processes, whereas ptrace also lists individual threads.
+        if let Some(rows) = read_process_table() {
+            leftovers.extend(rows.iter().filter(|r| !r.zombie && tracer.tracees.contains_key(&(r.pid as i32))).map(|r| r.pid));
+        }
+    }
     if !tracer.tracees.is_empty() {
         // Called every stop round, so it reads the output's length only when a line is due.
         stop_traced(tracer, spec.kill_grace, || {

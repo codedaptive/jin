@@ -1,0 +1,11 @@
+ran error 30.30s rs:crates/cjin/test/json::python::python_depth_warns_once_at_four_links_and_is_quiet_at_three (it passed its 30 s deadline)
+    running 1 test
+    test python::python_depth_warns_once_at_four_links_and_is_quiet_at_three ...
+refused: crates/cjin-evaluator/src/fingerprint.py changed while rs:crates/cjin-runner-contract/test/contract::python::imports::a_cached_import_still_links_the_test_to_the_package ran. Prove again when nothing is editing the tree.
+inefficient tests detected: 1 tests in crates/cjin-runner-cargo rerun when any of its 26 files changes; this change edited 1 files and ran 1 tests.
+recommendation: split crates/cjin-runner-cargo into micro-libs of related functions, each with its own tests.
+inefficient tests detected: 1 tests in crates/procio rerun when any of its 297 files changes; this change edited 1 files and ran 1 tests.
+recommendation: split crates/procio into micro-libs of related functions, each with its own tests.
+inefficient tests detected: 1 tests took over 5 s: rs:crates/cjin/test/json::python::python_depth_warns_once_at_four_links_and_is_quiet_at_three (30.3 s).
+recommendation: make rs:crates/cjin/test/json::python::python_depth_warns_once_at_four_links_and_is_quiet_at_three faster or split it; a test should finish in under 5 s.
+231 tests: 229 answered, 1 ran, 1 remaining. exit 3

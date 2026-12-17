@@ -1,0 +1,8 @@
+[package]
+name = "repo-fake"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+cjin-repo = { path = "../cjin-repo" }

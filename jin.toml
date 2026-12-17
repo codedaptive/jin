@@ -1,13 +1,88 @@
-# The root check (docs/spec/SPEC-jin.md s4). Each crate declares its own checks in crates/<crate>/jin.toml,
-# so ccjin run --level <level> crates/<crate> selects them (spec s6: a path selects the checks declared at or under it,
-# and the checks whose cover takes in a file at or under it). Levels (rule 11): unit = ZUT, zone = ZIT, integration =
-# the acceptance drive across every crate, validation = a measure against its threshold (crates/receipts/jin.toml's
-# receipts-validation).
+# The level words, lowest first.
+levels = ["zut", "zit", "rit"]
+# Set CJIN_BIN to the cjin executable the acceptance tests should drive.
+caller_env = ["CJIN_BIN", "CARGO_HOME", "RUSTUP_HOME", "CARGO_NET_OFFLINE", "RUSTC_WRAPPER", "CARGO_TARGET_DIR"]
 
-# test_one.sh's own path tests (make script-test); no cargo, no test entries.
-[[check]]
-id     = "scripts-unit"
-kind   = "command"
-run    = "sh scripts/test_one_tests.sh"
-covers = ["scripts/"]
-level  = "unit"
+[[runner]]
+name = "rs"
+kind = "cargo"
+# The folders the runner lists tests in. A test declares its level in its file (codechi:test <level>).
+roots = [
+    # The command's tests include the path checks in scripts/test_one_tests.sh.
+    "crates/cjin",
+    "crates/cjin-acceptance",
+    "crates/cjin-launch",
+    "crates/cjin-cases",
+    "crates/cjin-config",
+    "crates/cjin-diff",
+    "crates/cjin-discovery",
+    "crates/cjin-evaluator",
+    "crates/cjin-execution",
+    "crates/cjin-feedback",
+    "crates/cjin-nodes",
+    "crates/cjin-outcome",
+    "crates/cjin-procedure",
+    "crates/cjin-receipt",
+    "crates/cjin-repo-contract",
+    "crates/cjin-repo-git",
+    "crates/cjin-report",
+    "crates/cjin-rows",
+    "crates/cjin-runner-cargo",
+    "crates/cjin-runner-contract",
+    "crates/cjin-store-contract",
+    "crates/cjin-store-db",
+    "crates/cjin-ting-cli",
+    "crates/cjin-ting-contract",
+    "crates/cjin-tracer-contract",
+    "crates/cjin-tree",
+    "crates/cjin-zonemap",
+    "crates/procio",
+    # Keep discovering the workspace's existing Jin 1 suites.
+    "crates/checks",
+    "crates/cli",
+    "crates/receipts",
+    "crates/runners",
+]
+
+# The zones: each holds an interface crate with its implementations, stand-ins and contract suite, or a layer of
+# pure logic. A crate belongs to the zone whose interface it serves.
+[[zone]]
+name = "model"
+paths = ["crates/cjin-cases", "crates/cjin-config", "crates/cjin-nodes", "crates/cjin-receipt", "crates/cjin-report", "crates/cjin-zonemap"]
+
+[[zone]]
+name = "rows"
+paths = ["crates/cjin-rows", "crates/cjin-tree", "crates/cjin-diff", "crates/cjin-evaluator"]
+
+[[zone]]
+name = "repo"
+paths = ["crates/cjin-repo", "crates/cjin-repo-git", "crates/repo-fake", "crates/cjin-repo-contract"]
+
+[[zone]]
+name = "store"
+paths = ["crates/cjin-store", "crates/cjin-store-db", "crates/store-memory", "crates/cjin-store-contract"]
+
+[[zone]]
+name = "tracer"
+paths = ["crates/cjin-tracer", "crates/cjin-tracer-procio", "crates/tracer-fake", "crates/cjin-tracer-contract"]
+
+[[zone]]
+name = "runner"
+paths = ["crates/cjin-runner", "crates/cjin-runner-cargo", "crates/cjin-runner-pytest", "crates/runner-fake", "crates/cjin-runner-contract", "crates/cjin-execution", "crates/cjin-outcome"]
+
+[[zone]]
+name = "ting"
+paths = ["crates/cjin-ting", "crates/cjin-ting-cli", "crates/ting-fake", "crates/cjin-ting-contract"]
+
+[[zone]]
+name = "procedure"
+paths = ["crates/cjin-procedure", "crates/cjin-discovery", "crates/cjin-launch", "crates/cjin-feedback"]
+
+[[zone]]
+name = "cli"
+paths = ["crates/cjin", "crates/cjin-acceptance"]
+
+# Jin 1 (ccjin), kept beside the rebuild.
+[[zone]]
+name = "jin1"
+paths = ["crates/procio", "crates/checks", "crates/receipts", "crates/runners", "crates/cli"]

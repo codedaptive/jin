@@ -1,0 +1,157 @@
+// codechi:test rit
+//! Each case drives the installed command in its own disposable Git repository.
+
+mod fixture;
+mod project;
+mod report;
+
+use fixture::Repo;
+use project::Language::{self, Python, Rust};
+
+// Give each runner its own named test and deadline for the same contract.
+macro_rules! both {
+    ($name:ident, |$language:ident| $body:block) => {
+        mod $name {
+            use super::*;
+
+            fn check($language: Language) $body
+
+            #[test]
+            fn rust() {
+                check(Rust);
+            }
+
+            #[test]
+            fn python() {
+                check(Python);
+            }
+        }
+    };
+}
+
+mod selection;
+mod file_recording;
+
+mod no_cap;
+mod concurrency;
+mod feedback;
+mod graph;
+mod identity;
+mod runtime;
+mod outputs;
+mod children;
+mod faults;
+mod locking;
+mod swift;
+mod trial;
+mod review_k10;
+mod trial2;
+mod review_k11;
+mod trial3;
+mod review_k12;
+mod review_k12_cargo;
+mod review_k13_cargo;
+mod review_k12_swift;
+mod review_k13;
+mod review_k13_pytest;
+mod review_k13_swift;
+
+/// Only sandbox-exec opens the profile. An invalid profile stops before applying a sandbox.
+#[cfg(target_os = "macos")]
+#[test]
+fn protected_program_registers_its_own_read() {
+    let repo = Python.repo();
+    repo.write("profile.sb", "(invalid profile)");
+    Python.add(&repo, "profile", "", r#"import subprocess
+    result = subprocess.run(['/usr/bin/sandbox-exec', '-f', 'profile.sb', '/usr/bin/true'])
+    assert result.returncode > 0"#);
+    repo.record(1);
+    repo.prove(&[]);
+    repo.write("profile.sb", "(another invalid profile)");
+    repo.prove(&[&Python.id("profile")]);
+}
+
+/// No diagnostic from the caller can turn a refused launch into proof.
+#[cfg(target_os = "macos")]
+#[test]
+fn entitled_system_program_names_the_refusal() {
+    let repo = Python.repo();
+    Python.add(&repo, "entitled", "", r#"import subprocess
+    try:
+        subprocess.run(['/usr/bin/log', 'help'])
+    except PermissionError:
+        pass"#);
+    repo.commit();
+    let out = repo.full(3);
+    let reason = out["refusal"].as_str().unwrap();
+    assert!(reason.contains("/usr/bin/log") && reason.contains("entitlements"), "{out}");
+    assert_eq!(out["ran"], 0);
+    assert_eq!(out["remaining"], 1);
+}
+
+/// A successful system utility reads through stdio, including on a second launch.
+#[cfg(target_os = "macos")]
+#[test]
+fn protected_stdio_read_selects_only_its_reader() {
+    let repo = Python.repo();
+    repo.write("data.txt", "one\n");
+    Python.add(&repo, "other", "", "pass");
+    Python.add(&repo, "sed", "", r#"import subprocess
+    for _ in range(2):
+        assert subprocess.check_output(['/usr/bin/sed', '-n', '1p', 'data.txt']) in (b'one\n', b'two\n')"#);
+    repo.record(2);
+    repo.write("data.txt", "two\n");
+    repo.prove(&[&Python.id("sed")]);
+}
+
+/// The fixture changes a tracked file only after the reader has consumed its original bytes.
+#[test]
+fn external_edit_holds_only_the_reader_between_two_passing_tests() {
+    use std::{thread, time::Duration};
+    let repo = Python.repo();
+    let scratch = tempfile::tempdir().unwrap();
+    let marker = scratch.path().join("reading");
+    repo.write("input", "before");
+    Python.add(&repo, "a", "", "pass");
+    Python.add(&repo, "reader", "", &format!(r#"import time
+    if open("input").read() == "before":
+        open({marker:?}, "x").close()
+        for _ in range(500):
+            if open("input").read() == "after": break
+            time.sleep(.01)
+        else: assert False"#));
+    Python.add(&repo, "z", "", "pass");
+    repo.commit();
+    let first = thread::scope(|scope| {
+        let running = scope.spawn(|| repo.full(3));
+        for _ in 0..1000 {
+            if marker.is_file() || running.is_finished() { break; }
+            thread::sleep(Duration::from_millis(10));
+        }
+        repo.write("input", "after");
+        running.join().unwrap()
+    });
+    assert!(marker.is_file());
+    let reader = Python.id("reader");
+    let reason = &report::test(&first, &reader)["why"];
+    assert!(reason.to_string().contains("input changed while"), "{first}");
+    assert_eq!(first["ran"], 2, "{first}");
+    assert_eq!(first["remaining"], 1);
+    let next = repo.full(3);
+    assert_eq!(next["ran"], 0, "{next}");
+    assert_eq!(next["answered"], 2);
+    assert_eq!(report::test(&next, &reader)["why"], *reason);
+    for name in ["a", "z"] {
+        let id = Python.id(name);
+        assert_eq!(report::test(&first, &id)["outcome"], "pass");
+        assert_eq!(report::test(&next, &id)["result_id"], report::test(&first, &id)["result_id"]);
+    }
+    repo.write("input", "fixed");
+    report::counts(&repo.full(0), 1);
+    repo.prove(&[]);
+}
+mod trial4;
+mod trial5;
+mod review_k14;
+mod review_k14_swift;
+mod dan1;

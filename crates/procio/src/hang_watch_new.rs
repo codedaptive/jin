@@ -8,6 +8,6 @@ use crate::hang_watch::HangWatch;
 impl HangWatch {
     /// A watch that calls a run hung after `window` of no output and under 1% CPU.
     pub(crate) fn new(window: Duration) -> Self {
-        HangWatch { window, output_len: None, samples: VecDeque::new() }
+        HangWatch { window, output_len: None, heard: Duration::ZERO, samples: VecDeque::new() }
     }
 }

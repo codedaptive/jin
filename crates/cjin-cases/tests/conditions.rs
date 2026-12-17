@@ -1,0 +1,28 @@
+// codechi:test zut
+use cjin_cases::{RunnerConfig, TestCase, TestKind};
+fn config(kind: &str) -> RunnerConfig {
+    RunnerConfig { name: "r".into(), kind: kind.into(), roots: vec![], program: None }
+}
+#[test]
+fn cargo_id_keeps_nested_root_kind_target_and_name() {
+    let config = config("cargo");
+    let case = TestCase::parse("r:c/a/test/check::m::one", &config).unwrap();
+    assert_eq!(case.file(), "c/a/tests/check.rs");
+    assert!(matches!(case.kind,TestKind::Cargo{name,..} if name=="m::one"));
+    assert_eq!(TestCase::parse("r:c/a/unit/a::one", &config).unwrap().file(), "c/a/src");
+    assert!(TestCase::parse("r:bad", &config).is_none());
+    assert!(TestCase::parse("x:a/unit/a::one", &config).is_none());
+}
+#[test]
+fn pytest_keeps_parameterized_node() {
+    let case = TestCase::parse("r:a.py::one[b]", &config("pytest")).unwrap();
+    assert_eq!(case.file(), "a.py");
+    assert!(matches!(case.kind,TestKind::Pytest{node} if node=="a.py::one[b]"));
+}
+/// Ruling 81: a Swift test Ting cannot place is written in its test target's folder, with a trailing `/`.
+#[test]
+fn swift_test_of_a_whole_target_keeps_its_folder_with_a_trailing_slash() {
+    let case = TestCase::parse("r:Tests/CoreTests/::CoreTests.PriceTests/testMore", &config("swift")).unwrap();
+    assert_eq!(case.file(), "Tests/CoreTests/");
+    assert!(matches!(case.kind, TestKind::Swift { node } if node == "Tests/CoreTests/::CoreTests.PriceTests/testMore"));
+}

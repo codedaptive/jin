@@ -15,6 +15,7 @@ fn defaults_follow_the_spec() {
             stderr_log: None,
             limit: None,
             hang_window: Duration::from_secs(600),
+            quiet: None,
             kill_grace: Duration::from_secs(15),
             tick: Duration::from_secs(1),
             alive_every: Some(Duration::from_secs(60)),

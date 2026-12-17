@@ -29,9 +29,19 @@ fn cross_type_check() -> bool {
 /// `src/trace/macos/trace_env.rs`, so that file is watched too.
 fn build_macos(out: &Path) {
     println!("cargo:rerun-if-changed=src/trace/macos/trace_env.rs");
+    println!("cargo:rerun-if-changed=src/trace/macos/tool_image.rs");
+    println!("cargo:rerun-if-changed=src/protected_folders.rs");
+    println!("cargo:rerun-if-changed=src/under_protected_folder.rs");
     let rustc = env::var_os("RUSTC").unwrap_or_else(|| "rustc".into());
     let target = env::var("TARGET").unwrap_or_default();
-    let output = Command::new(rustc)
+    let mut compiler = Command::new(rustc);
+    let assembly = out.with_extension("s");
+    if target == "aarch64-apple-darwin" {
+        // Include std in the assembly so both slices contain exactly the same hooks.
+        compiler.args(["-C", "lto=fat", "-C", "codegen-units=1"])
+            .arg(format!("--emit=link,asm={}", assembly.display()));
+    }
+    let output = compiler
         .args(["--edition", "2021", "--crate-type", "cdylib", "--crate-name", "jintrace"])
         .args(["-C", "opt-level=2", "-C", "panic=abort", "--target", &target, "-o"])
         .arg(out)
@@ -42,6 +52,25 @@ fn build_macos(out: &Path) {
         Ok(output) => panic!("the macOS tracer library did not compile:\n{}", String::from_utf8_lossy(&output.stderr)),
         Err(error) => panic!("rustc could not be started for the macOS tracer library: {error}"),
     }
+    if target == "aarch64-apple-darwin" {
+        build_universal(out, &assembly);
+    }
+}
+
+/// System executables use arm64e. dyld chooses the matching slice for each launch.
+fn build_universal(out: &Path, assembly: &Path) {
+    let clang = PathBuf::from(env::var_os("CC").unwrap_or_else(|| "clang".into()));
+    let native = out.with_extension("arm64");
+    let system = out.with_extension("arm64e");
+    fs::rename(out, &native).expect("keep the arm64 tracer");
+    let status = Command::new(&clang).args(["-arch", "arm64e", "-dynamiclib", "-mmacosx-version-min=11.0"])
+        .arg(assembly).arg("-o").arg(&system).status().expect("start clang");
+    assert!(status.success(), "could not assemble the arm64e tracer");
+    let llvm = clang.with_file_name("llvm-lipo");
+    let lipo = if llvm.is_file() { llvm } else { PathBuf::from("lipo") };
+    let status = Command::new(lipo).arg("-create").arg(native).arg(system).arg("-output").arg(out)
+        .status().expect("start lipo");
+    assert!(status.success(), "could not combine the two tracer slices");
 }
 
 /// Compiles `tracelib/windows/lib.rs` as a DLL beside `out` (`jin_trace.dll`, so the linker's side files keep their

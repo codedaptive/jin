@@ -1,0 +1,93 @@
+name: Build cjin
+on:
+  workflow_call:
+    inputs:
+      platform:
+        type: string
+        required: true
+      arch:
+        type: string
+        required: true
+      runner:
+        type: string
+        required: true
+      target:
+        type: string
+        required: true
+
+# Cargo runs build scripts. Keep signing credentials out of this job.
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ${{ inputs.runner }}
+    env:
+      PLATFORM: ${{ inputs.platform }}
+      ARCH: ${{ inputs.arch }}
+      TARGET: ${{ inputs.target }}
+      RELEASE_TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          path: jin
+          persist-credentials: false
+
+      # The ccsrv-db path in the manifest resolves beside the Jin workspace.
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          repository: codedaptive/ccsrvlib
+          ref: ${{ vars.CCSRVLIB_REF }}
+          path: ccsrvlib
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable
+        with:
+          targets: ${{ inputs.target }}
+
+      - name: Build and stage only the Jin 2 command
+        working-directory: jin
+        shell: bash
+        env:
+          CJIN_BUILD: ${{ github.sha }}
+        run: |
+          cargo build --release --locked -p cjin --bin cjin --target "$TARGET"
+          binary=cjin
+          if [[ "$PLATFORM" == windows ]]; then binary=cjin.exe; fi
+          cp "target/$TARGET/release/$binary" "../$binary"
+          if [[ "$PLATFORM" == macos ]]; then
+            test -x "../$binary"
+            file "../$binary" | grep -E "Mach-O.*$ARCH"
+          else
+            "../$binary" --version
+          fi
+          echo "BINARY=$binary" >> "$GITHUB_ENV"
+
+      - name: Upload unsigned binary for signing
+        if: ${{ inputs.platform != 'linux' && startsWith(github.ref, 'refs/tags/') && github.event_name == 'push' }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: ${{ inputs.platform }}-${{ inputs.arch }}-unsigned
+          path: ${{ env.BINARY }}
+          retention-days: 1
+          if-no-files-found: error
+
+      - name: Package Linux
+        if: ${{ inputs.platform == 'linux' && startsWith(github.ref, 'refs/tags/') && github.event_name == 'push' }}
+        shell: bash
+        run: |
+          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+(\.[0-9]+){2}(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "cjin: invalid release tag: $RELEASE_TAG" >&2
+            exit 1
+          fi
+          asset="cjin-$RELEASE_TAG-linux-$ARCH.tar.gz"
+          tar -czf "$asset" cjin -C jin LICENSE README.md
+          echo "ASSET=$asset" >> "$GITHUB_ENV"
+
+      - name: Upload Linux archive
+        if: ${{ inputs.platform == 'linux' && startsWith(github.ref, 'refs/tags/') && github.event_name == 'push' }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: linux-${{ inputs.arch }}
+          path: ${{ env.ASSET }}
+          retention-days: 1
+          if-no-files-found: error

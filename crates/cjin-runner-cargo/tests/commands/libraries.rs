@@ -1,0 +1,114 @@
+// codechi:test rit
+//! Register the inputs of a compiler, its host macros and its children.
+use super::*;
+use cjin_runner::RunError;
+use cjin_tracer::{Process, Traced};
+use store_memory::Memory;
+
+fn host_macro(bytes: &str, traced: bool, refusal: Option<&str>) {
+    let Some(dir) = fixture() else { return };
+    let top = dir.join("work");
+    let target = dir.join("target");
+    let (commands, fresh) = artifacts::workspace(&top, "a", &target);
+    script(&top.join("rustc"), "echo 'host: test-target'");
+    script(&top.join("cargo"), &format!("case \"$*\" in\n{commands}\n*) exit 1 ;; esac"));
+    let ext = std::env::consts::DLL_SUFFIX;
+    let published = target.join(format!("debug/libexpand{ext}"));
+    let out = target.join("debug/build/a/0123456789abcdef/out");
+    let original = out.join(format!("libexpand-0123456789abcdef{ext}"));
+    fs::create_dir_all(&out).unwrap();
+    fs::write(&published, "macro").unwrap();
+    fs::write(&original, bytes).unwrap();
+    fs::write(top.join("macro-input"), "read by compiler").unwrap();
+    let message = json!({"reason":"compiler-artifact","target":{"kind":["proc-macro"],"name":"expand"},
+        "manifest_path":top.join("a/Cargo.toml"),"profile":{"test":false},"package_id":"a",
+        "filenames":[published],"fresh":false});
+    let mut build = rebuild::recompiled(&fresh);
+    build.output.push_str(&format!("\n{message}"));
+    build.processes.get_mut(&1).unwrap().paths.insert(original.clone(), WT);
+    build.processes.insert(3, Process { image: "cargo".into(), parent: 0, paths: [(original, WT)].into() });
+    if traced {
+        build.processes.insert(4, Process { image: "rustc".into(), parent: 3, paths: [
+            (out.join("expand-0123456789abcdef.d"), WT), (top.join("macro-input"), WT),
+        ].into() });
+    }
+    let config = JinConfig {
+        runners: vec![RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["a".into()], program: None }],
+        caller_env: vec!["CARGO_PROFILE_TEST_DEBUG".into()],
+        ..Default::default()
+    };
+    let evaluator = Evaluator::new(&top);
+    let store = Memory::default();
+    let tracer = tracer_fake::Fake::new([build, Traced::default()]);
+    let ctx = Execution { config: &config, evaluator: &evaluator, state: &dir, tracer: &tracer,
+        tracked: &["macro-input".into()].into(), events: None, tools: None };
+    let runner = Cargo::new(ctx, ctx.tracked).with_build_reads(&store);
+    let case = TestCase::parse("r:a/test/suite::one", &config.runners[0]).unwrap();
+    let result = runner.run(&case);
+    match refusal {
+        Some(reason) => assert!(matches!(&result, Err(RunError::Fatal(e)) if e.contains(reason)), "{result:?}"),
+        None => {
+            let run = result.unwrap();
+            let built = run.group.as_ref().map(|(_, _, members)| members.clone()).unwrap_or_default();
+            assert!(built.contains(&evaluator.now(WT, "macro-input")), "{built:?}");
+            assert!(!run.rows.contains(&evaluator.now(WT, "macro-input")), "a compiler input was taken for a read (ruling 69)");
+            assert!(tracer.calls.lock().unwrap()[0].keep.contains(&"CARGO_PROFILE_TEST_DEBUG".to_owned()));
+        }
+    }
+}
+
+#[test]
+fn a_consumer_registers_the_host_macros_compiler_reads() {
+    host_macro("macro", true, None);
+}
+
+#[test]
+fn a_different_host_image_is_refused() {
+    host_macro("stale", true, Some("differs"));
+}
+
+#[test]
+fn a_published_macro_without_a_compiler_trace_is_refused() {
+    host_macro("macro", false, Some("no compiler trace"));
+}
+
+#[test]
+fn sdk_aliases_and_linker_process_order_preserve_rows_but_a_header_edit_changes_the_key() {
+    use cjin_rows::registration_key;
+    artifacts::run_fixture(|runner, case, first, _| {
+        let top = first.parent().unwrap().parent().unwrap();
+        let build = || {
+            runner.finish_builds();
+            let run = runner.run(case).unwrap();
+            let mut rows = run.rows;
+            rows.extend(run.group.map(|(_, _, members)| members).unwrap_or_default());
+            rows
+        };
+        let direct = build();
+        assert_eq!(direct, build());
+        assert!(direct.iter().any(|r| r.kind == WT && r.name == "sdk/include/header.h"));
+        assert!(direct.iter().any(|r| r.kind == WT && r.name == "sdk/clang.cfg"));
+        assert!(!direct.iter().any(|r| r.kind == OUT), "an undeclared file outside the worktree is no row");
+        fs::write(top.join("sdk/include/header.h"), "second").unwrap();
+        assert_ne!(registration_key(&direct), registration_key(&build()));
+    }, |first, _, _, _, [a, _]| {
+        let top = first.parent().unwrap().parent().unwrap();
+        let sdk = top.join("sdk");
+        fs::create_dir_all(sdk.join("include")).unwrap();
+        fs::write(sdk.join("include/header.h"), "first").unwrap();
+        fs::write(sdk.join("clang.cfg"), "config").unwrap();
+        let alias = top.join("current-sdk");
+        std::os::unix::fs::symlink(&sdk, &alias).unwrap();
+        // Use a system executable as the external tool in both traces.
+        std::os::unix::fs::symlink("/usr/bin", sdk.join("bin")).unwrap();
+        [(3, &sdk), (9, &alias), (5, &sdk)].into_iter().flat_map(|(pid, root)| {
+            let mut build = rebuild::recompiled(a);
+            for (child, path) in [(pid, "include/header.h"), (13 - pid, "clang.cfg")] {
+                build.processes.insert(child, Process {
+                    image: root.join("bin/env"), parent: 1, paths: [(root.join(path), WT)].into(),
+                });
+            }
+            [build, Traced::default()]
+        }).collect()
+    });
+}

@@ -8,7 +8,7 @@ pub enum UnseenWhy {
     Protected,
     /// Linux: `ptrace` was refused (yama's ptrace_scope, seccomp, a container).
     TraceForbidden,
-    /// Windows: a process the tracer library could not be loaded into.
+    /// The library could not load, or a spawned child ended without ever announcing its start.
     NotInjected,
     /// The tracer itself could not start on this machine.
     TracerCannotStart,
@@ -16,7 +16,7 @@ pub enum UnseenWhy {
     /// the kernel reports it), whose calls the 64-bit syscall table cannot decode. The fix: run it as a 64-bit
     /// program or declare its reads.
     Compat32,
-    /// Linux: a call whose registers, path or folder could not be read while the program was alive, so what it read
-    /// is not known. The fix: rerun; if it repeats, declare its reads.
+    /// macOS lost a report record, or Linux could not read a call's registers, path or folder
+    /// while the program was alive. The program's reads are incomplete.
     ReadLost,
 }

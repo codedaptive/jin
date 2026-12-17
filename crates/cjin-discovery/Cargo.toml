@@ -1,0 +1,16 @@
+[package]
+name = "cjin-discovery"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+cjin-cases = { path = "../cjin-cases" }
+cjin-diff = { path = "../cjin-diff" }
+cjin-rows = { path = "../cjin-rows" }
+cjin-runner = { path = "../cjin-runner" }
+cjin-store = { path = "../cjin-store" }
+
+[dev-dependencies]
+runner-fake = { path = "../runner-fake" }
+store-memory = { path = "../store-memory" }

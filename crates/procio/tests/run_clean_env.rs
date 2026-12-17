@@ -17,8 +17,16 @@ fn spec(cmd: Cmd, dir: &TempDir) -> RunSpec {
 
 #[test]
 fn run_clean_filters_or_inherits_the_environment() {
-    std::env::set_var("JIN_ZIT_LISTED", "listed-value");
-    std::env::set_var("JIN_ZIT_UNLISTED", "unlisted-value");
+    if std::env::var_os("JIN_ZIT_LISTED").as_deref() != Some("listed-value".as_ref()) {
+        let output = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "run_clean_filters_or_inherits_the_environment"])
+            .env("JIN_ZIT_LISTED", "listed-value")
+            .env("JIN_ZIT_UNLISTED", "unlisted-value")
+            .output().unwrap();
+        assert!(output.status.success(), "{output:?}");
+        assert!(String::from_utf8_lossy(&output.stdout).contains("1 passed"), "{output:?}");
+        return;
+    }
 
     let mut keep = vec!["PATH".into(), "JIN_ZIT_LISTED".into()];
     // On Windows the allowlist also keeps the variables cmd uses to find and run commands, so the list under test is

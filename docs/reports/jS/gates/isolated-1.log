@@ -1,0 +1,10 @@
+ran error 30.58s rs:crates/cjin/test/json::python::python_depth_warns_once_at_four_links_and_is_quiet_at_three (it passed its 30 s deadline)
+    running 1 test
+    test python::python_depth_warns_once_at_four_links_and_is_quiet_at_three ...
+inefficient tests detected: 1 tests in crates/cjin-runner-cargo rerun when any of its 26 files changes; this change edited 2 files and ran 1 tests.
+recommendation: split crates/cjin-runner-cargo into micro-libs of related functions, each with its own tests.
+inefficient tests detected: 1 tests in crates/procio rerun when any of its 297 files changes; this change edited 2 files and ran 1 tests.
+recommendation: split crates/procio into micro-libs of related functions, each with its own tests.
+inefficient tests detected: 1 tests took over 5 s: rs:crates/cjin/test/json::python::python_depth_warns_once_at_four_links_and_is_quiet_at_three (30.6 s).
+recommendation: make rs:crates/cjin/test/json::python::python_depth_warns_once_at_four_links_and_is_quiet_at_three faster or split it; a test should finish in under 5 s.
+231 tests: 230 answered, 1 ran, 0 remaining. exit 1

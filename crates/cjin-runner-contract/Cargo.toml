@@ -1,0 +1,23 @@
+[package]
+name = "cjin-runner-contract"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dev-dependencies]
+cjin-tracer-procio = { path = "../cjin-tracer-procio" }
+cjin-evaluator = { path = "../cjin-evaluator" }
+cjin-cases = { path = "../cjin-cases" }
+cjin-execution = { path = "../cjin-execution" }
+cjin-rows = { path = "../cjin-rows" }
+cjin-runner = { path = "../cjin-runner" }
+cjin-runner-cargo = { path = "../cjin-runner-cargo" }
+cjin-runner-pytest = { path = "../cjin-runner-pytest" }
+cjin-runner-swift = { path = "../cjin-runner-swift" }
+cjin-tracer = { path = "../cjin-tracer" }
+runner-fake = { path = "../runner-fake" }
+store-memory = { path = "../store-memory" }
+cjin-ting = { path = "../cjin-ting" }
+ting-fake = { path = "../ting-fake" }
+tempfile = "3"
+tracer-fake = { path = "../tracer-fake" }

@@ -1,0 +1,143 @@
+// codechi:test rit
+//! Simulate Linux's real process images and Cargo's symlinked output paths.
+use super::*;
+use cjin_runner::RunError;
+use cjin_store::BuildReads;
+use cjin_tracer::{Process, Traced};
+use store_memory::Memory;
+
+fn script_run(read: &str, expected: Option<&str>) {
+    script_run_storing(read, expected, &[]);
+}
+
+/// `script_run` with `stored` added to the program's stored build reads.
+fn script_run_storing(read: &str, expected: Option<&str>, stored: &[cjin_rows::Row]) {
+    let Some(dir) = fixture() else { return };
+    let top = dir.join("work");
+    let target = dir.join("real");
+    fs::create_dir_all(&target).unwrap();
+    let alias = dir.join("alias");
+    std::os::unix::fs::symlink(&target, &alias).unwrap();
+    let (commands, fresh) = artifacts::workspace(&top, "a", &alias);
+    script(&top.join("rustc"), "echo 'host: test-target'");
+    script(&top.join("cargo"), &format!("case \"$*\" in\n{commands}\n*) exit 1 ;; esac"));
+    let image = alias.join("debug/build/a/hash/out/build_script_build");
+    fs::create_dir_all(image.parent().unwrap()).unwrap();
+    fs::write(&image, "script").unwrap();
+    let message = json!({"reason":"compiler-artifact","target":{"kind":["custom-build"]},
+        "manifest_path":top.join("a/Cargo.toml"),"package_id":"a","filenames":[image],"fresh":false});
+    let out = json!({"reason":"build-script-executed","package_id":"a","out_dir":alias.join("debug/build/a/gen/out")});
+    let foreign = json!({"reason":"build-script-executed","package_id":"b","out_dir":alias.join("debug/build/b/abc/out")});
+    let mut build = fresh.clone();
+    build.output.push_str(&format!("\n{message}\n{out}\n{foreign}"));
+    let real = image.canonicalize().unwrap();
+    build.processes.insert(1, Process {
+        image: "rustc".into(), paths: [(real.with_extension("d"), WT)].into(), parent: 0,
+    });
+    build.processes.insert(2, Process {
+        image: real, paths: [(top.join("script-input"), WT), (target.join(read), WT)].into(), parent: 0,
+    });
+    if read == "debug/the-program" {
+        build.processes.insert(3, Process { image: target.join(read), parent: 2, ..Default::default() });
+    }
+    let config = JinConfig {
+        runners: vec![RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["a".into()], program: None }],
+        ..Default::default()
+    };
+    let evaluator = Evaluator::new(&top);
+    let store = Memory::default();
+    rebuild::cached(&store, &fresh, &fresh, |unit| {
+        let mut rows = vec![evaluator.now(WT, "program-input")];
+        rows.extend(stored.iter().cloned());
+        store.save_build_reads(unit, &cjin_rows::blob_id(b"built"), &rows).unwrap();
+        vec![]
+    });
+    let tracer = tracer_fake::Fake::new([build, Traced::default()]);
+    let ctx = Execution { config: &config, evaluator: &evaluator, state: &dir, tracer: &tracer,
+        tracked: &Default::default(), events: None, tools: None };
+    let runner = Cargo::new(ctx, ctx.tracked).with_build_reads(&store);
+    let result = runner.run(&TestCase::parse("r:a/test/suite::one", &config.runners[0]).unwrap());
+    match expected {
+        Some(input) => {
+            let run = result.unwrap();
+            let built = run.group.as_ref().map(|(_, _, members)| members.clone()).unwrap_or_default();
+            assert!(built.contains(&evaluator.now(WT, input)), "a compiler input is not among what the test is built from: {built:?}");
+            assert!(!run.rows.contains(&evaluator.now(WT, input)), "a compiler input was taken for a read (ruling 69)");
+        }
+        None => assert!(matches!(&result, Err(RunError::Fatal(e)) if e.contains(read)), "{result:?}"),
+    }
+}
+
+#[test]
+fn build_script_launching_a_workspace_program_inherits_its_build_reads() {
+    script_run("debug/the-program", Some("program-input"));
+}
+
+#[test]
+fn a_settled_row_never_makes_stored_build_reads_stale() {
+    let lock = cjin_rows::Row::new(WT, "Cargo.lock", "an older lock");
+    let toolchain = cjin_rows::Row::new(cjin_rows::DECL, "version:rustc -vV", "an older compiler");
+    script_run_storing("debug/the-program", Some("program-input"), &[lock, toolchain]);
+}
+
+#[test]
+fn real_script_image_matches_symlinked_target_and_its_own_out_dir() {
+    script_run("debug/build/a/gen/out/data", Some("script-input"));
+}
+
+#[test]
+fn another_packages_out_dir_is_refused() {
+    script_run("debug/build/b/abc/out/the-program", None);
+}
+
+#[test]
+fn unreported_program_used_by_a_script_is_refused() {
+    script_run("release/the-program", None);
+}
+
+#[test]
+fn finishing_the_builds_releases_the_target_while_metadata_stays_cached() {
+    let Some(dir) = fixture() else { return };
+    let top = dir.join("work");
+    let output = top.join("a/target");
+    let (commands, fresh) = artifacts::workspace(&top, "a", &output);
+    script(&top.join("rustc"), "echo 'host: test-target'");
+    script(&top.join("cargo"), &format!("case \"$*\" in\n{commands}\n*) exit 1 ;; esac"));
+    let config = JinConfig {
+        runners: vec![RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["a".into()], program: None }],
+        ..Default::default()
+    };
+    let evaluator = Evaluator::new(&top);
+    let store = Memory::default();
+    rebuild::cached(&store, &fresh, &fresh, |_| vec![]);
+    let tracer = tracer_fake::Fake::new([fresh.clone(), Traced::default(), fresh, Traced::default()]);
+    let ctx = Execution { config: &config, evaluator: &evaluator, state: &dir, tracer: &tracer,
+        tracked: &Default::default(), events: None, tools: None };
+    let start = || Cargo::new(ctx, ctx.tracked).with_build_reads(&store);
+    let case = TestCase::parse("r:a/test/suite::one", &config.runners[0]).unwrap();
+    let first = start();
+    first.prebuild_cargo(&["a".into()]);
+    let meta = first.workspace_meta("a").unwrap();
+    first.run(&case).unwrap();
+    first.finish_builds();
+    assert!(std::sync::Arc::ptr_eq(&meta, &first.workspace_meta("a").unwrap()));
+    start().run(&case).unwrap();
+}
+
+#[test]
+fn a_stale_data_file_in_deps_is_not_an_input_of_this_unit() {
+    script_run("debug/deps/stale.data", None);
+}
+
+#[test]
+fn only_harnesses_with_a_cargo_executable_dependency_request_exclusive_recording() {
+    artifacts::run_fixture(|runner, case, first, _| {
+        let selected = [(case.clone(), vec![])];
+        let info = first.join("debug/suite-a.d");
+        for (variable, nested) in [("CARGO_MANIFEST_DIR", false), ("CARGO", true)] {
+            fs::write(&info, format!("suite: check.rs\n# env-dep:{variable}=/tools/cargo\n")).unwrap();
+            let alone = runner.prebuild_selected(&selected, 4).unwrap();
+            assert_eq!(alone.contains(&case.id), nested);
+        }
+    }, |_, _, _, _, _| vec![]);
+}

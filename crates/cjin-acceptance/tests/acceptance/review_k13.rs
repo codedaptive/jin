@@ -1,0 +1,151 @@
+// codechi:test rit
+//! The k13 review's procedure items (REVIEW-k13.md, list one), through the `cjin` command on small repositories
+//! indexed by Ting; each fails on the k13 code.
+
+use super::fixture::{checked, Repo};
+use std::fs;
+
+/// Writes `text` to `file` as it is, with no declaration line added.
+fn raw(repo: &Repo, file: &str, text: &str) {
+    let path = repo.root.join(file);
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(path, text).unwrap();
+}
+
+/// A pytest repository whose zone `shop` holds its code (`shop/cart.py`) and its tests (`tests/`).
+fn shop() -> Repo {
+    let repo = Repo::new(
+        "[[runner]]\nname='py'\nkind='pytest'\nprogram='/opt/homebrew/bin/python3'\nroots=['tests']\n\n[[zone]]\nname='shop'\npaths=['shop', 'tests']\n",
+    );
+    repo.write("pytest.ini", "[pytest]\naddopts = --disable-plugin-autoload --assert=plain\n");
+    raw(&repo, "shop/__init__.py", "");
+    raw(&repo, "shop/cart.py", "def total(prices):\n    return sum(prices)\n");
+    raw(&repo, "tests/test_cart.py", "# codechi:test zut\nfrom shop.cart import total\n\n\ndef test_total():\n    assert total([1, 2]) == 3\n");
+    repo
+}
+
+/// A Cargo repository whose zone `a` holds package `crates/a`: a library and its declared integration test.
+fn crate_a() -> Repo {
+    let repo = Repo::cargo(&["crates/a"], "");
+    raw(&repo, "crates/a/src/lib.rs", "pub fn one() -> i32 {\n    1\n}\n");
+    repo.write("crates/a/tests/one.rs", "#[test]\nfn one_is_one() {\n    assert_eq!(a::one(), 1);\n}\n");
+    let text = fs::read_to_string(repo.root.join("jin.toml")).unwrap();
+    raw(&repo, "jin.toml", &format!("{text}\n[[zone]]\nname = \"a\"\npaths = [\"crates/a\"]\n"));
+    repo
+}
+
+/// Whether the plan `text` says the tests of `file` would run.
+fn would_run(text: &str, file: &str) -> bool {
+    text.lines().any(|l| l.starts_with("would run") && l.contains(file))
+}
+
+/// Item 1 (★): a plan reaching a Python test file that declares no level, which the runner's last listing named tests
+/// in, refuses with the line to add, as `prove` does; it never says the file's tests would run.
+#[test]
+fn item_1_a_plan_reaching_an_undeclared_python_test_file_refuses() {
+    let repo = shop();
+    raw(&repo, "tests/test_loose.py", "from shop.cart import total\n\n\ndef test_loose():\n    assert total([2]) == 2\n");
+    repo.commit();
+    repo.text(&["prove", "--full", "--because", "first"], 0);
+    raw(&repo, "shop/cart.py", "def total(prices):\n    return sum(list(prices))\n");
+    let plan = checked(repo.cjin(&["prove", "--plan"]).output().unwrap(), 3);
+    assert!(plan.contains("tests/test_loose.py declares no level. Add this line"), "{plan}");
+    assert!(!would_run(&plan, "tests/test_loose.py"), "{plan}");
+    let proof = checked(repo.cjin(&["prove"]).output().unwrap(), 3);
+    assert!(proof.contains("tests/test_loose.py declares no level. Add this line"), "{proof}");
+}
+
+/// Item 1 (★): the same for a Rust integration test file (`tests/`) that declares no level.
+#[test]
+fn item_1_a_plan_reaching_an_undeclared_integration_test_file_refuses() {
+    let repo = crate_a();
+    raw(&repo, "crates/a/tests/loose.rs", "#[test]\nfn loose_one() {\n    assert_eq!(a::one(), 1);\n}\n");
+    repo.commit();
+    repo.cjin(&["prove", "--full", "--because", "first"]).output().unwrap();
+    raw(&repo, "crates/a/src/lib.rs", "pub fn one() -> i32 {\n    2 - 1\n}\n");
+    let plan = checked(repo.cjin(&["prove", "--plan"]).output().unwrap(), 3);
+    assert!(plan.contains("crates/a/tests/loose.rs declares no level. Add this line"), "{plan}");
+    assert!(!would_run(&plan, "crates/a/tests/loose.rs"), "{plan}");
+}
+
+/// Item 2 (★): a Cargo build that does not compile is recorded as a failed listing before `prove` returns, so the next
+/// plan and `proven` refuse for that root and say why.
+#[test]
+fn item_2_a_cargo_compile_failure_is_recorded_for_plan_and_proven() {
+    let repo = crate_a();
+    repo.commit();
+    repo.text(&["prove", "--full", "--because", "first"], 0);
+    raw(&repo, "crates/a/src/lib.rs", "pub fn one() -> i32 {\n    \"one\"\n}\n");
+    let proof = repo.cjin(&["prove"]).output().unwrap();
+    assert_ne!(proof.status.code(), Some(0), "{proof:?}");
+    let plan = checked(repo.cjin(&["prove", "--plan"]).output().unwrap(), 3);
+    assert!(plan.contains("its tests cannot be known: the last listing of rs:crates/a failed"), "{plan}");
+    let proven = checked(repo.cjin(&["proven"]).output().unwrap(), 3);
+    assert!(proven.contains("the last listing of rs:crates/a failed"), "{proven}");
+}
+
+/// Item 2 (★): the same when `cjin init` met the compile failure; no proof is needed first.
+#[test]
+fn item_2_a_cargo_compile_failure_met_by_init_is_recorded() {
+    let repo = crate_a();
+    repo.commit();
+    raw(&repo, "crates/a/src/lib.rs", "pub fn one() -> i32 {\n    \"one\"\n}\n");
+    repo.index();
+    let init = repo.cjin(&["init"]).output().unwrap();
+    let said = format!("{}{}", String::from_utf8_lossy(&init.stdout), String::from_utf8_lossy(&init.stderr));
+    assert!(said.contains("listing failed"), "{said}");
+    let plan = checked(repo.cjin(&["prove", "--plan", "--base", "HEAD"]).output().unwrap(), 3);
+    assert!(plan.contains("its tests cannot be known: the last listing of rs:crates/a failed"), "{plan}");
+}
+
+/// Item 4: a declaration moved to a level that has no receipt yet moves its test: the lower level's receipt drops it
+/// and the higher level runs it and holds it; it is never in neither.
+#[test]
+fn item_4_a_declaration_moved_to_a_level_with_no_receipt_moves_its_test() {
+    let repo = shop();
+    raw(&repo, "tests/test_more.py", "# codechi:test zut\nfrom shop.cart import total\n\n\ndef test_empty():\n    assert total([]) == 0\n");
+    repo.commit();
+    let first = repo.text(&["prove", "--full", "--because", "first"], 0);
+    assert!(first.contains("zone:shop zut holds; receipt") && first.contains("(2 tests)"), "{first}");
+    let text = fs::read_to_string(repo.root.join("tests/test_more.py")).unwrap();
+    raw(&repo, "tests/test_more.py", &text.replace("codechi:test zut", "codechi:test zit"));
+    let moved = repo.text(&["prove", "--level", "zit"], 0);
+    let line = |level: &str| moved.lines().find(|l| l.contains(&format!("zone:shop {level} holds"))).unwrap_or_default().to_string();
+    assert!(line("zut").contains("(1 tests)"), "the zut receipt still holds the moved test: {moved}");
+    assert!(line("zit").contains("(1 tests)"), "the moved test is in neither level: {moved}");
+}
+
+/// Item 4: the same when the move is committed before the proof, so the base revision no longer shows it.
+#[test]
+fn item_4_a_committed_declaration_move_to_a_level_with_no_receipt_moves_its_test() {
+    let repo = shop();
+    raw(&repo, "tests/test_more.py", "# codechi:test zut\nfrom shop.cart import total\n\n\ndef test_empty():\n    assert total([]) == 0\n");
+    repo.commit();
+    repo.text(&["prove", "--full", "--because", "first"], 0);
+    let text = fs::read_to_string(repo.root.join("tests/test_more.py")).unwrap();
+    raw(&repo, "tests/test_more.py", &text.replace("codechi:test zut", "codechi:test zit"));
+    repo.commit();
+    let moved = repo.text(&["prove", "--level", "zit", "--base", "HEAD"], 0);
+    let line = |level: &str| moved.lines().find(|l| l.contains(&format!("zone:shop {level} holds"))).unwrap_or_default().to_string();
+    assert!(line("zut").contains("(1 tests)"), "the zut receipt still holds the moved test: {moved}");
+    assert!(line("zit").contains("(1 tests)"), "the moved test is in neither level: {moved}");
+}
+
+/// Part B (should fix, tests_for.rs): `tests-for` tells a test's level by the file the runner last placed it in, not
+/// by a name guessed from its id: a unit test written in a test module of its own (`src/one_tests.rs`, ruling 77) that
+/// declares zit is a zit test, never one of the lowest level.
+#[test]
+fn tests_for_uses_the_latest_real_placement() {
+    let repo = crate_a();
+    raw(&repo, "crates/a/src/lib.rs", "pub fn one() -> i32 {\n    1\n}\n\n#[cfg(test)]\nmod one_tests;\n");
+    raw(&repo, "crates/a/src/one_tests.rs", "// codechi:test zit\nuse super::*;\n\n#[test]\nfn one_is_still_one() {\n    assert_eq!(one(), 1);\n}\n");
+    repo.commit();
+    repo.text(&["prove", "--level", "zit", "--full", "--because", "first"], 0);
+    let low = repo.text(&["tests-for", "crates/a/src/lib.rs", "--level", "zut"], 0);
+    assert!(!low.contains("one_is_still_one"), "a zit test was given the lowest level: {low}");
+    let json = repo.text(&["tests-for", "crates/a/src/lib.rs", "--level", "zit", "--json"], 0);
+    let parsed: serde_json::Value = serde_json::from_str(json.trim()).unwrap();
+    let test = parsed["tests"].as_array().unwrap().iter().find(|t| t["test"].as_str().unwrap_or("").ends_with("one_is_still_one"))
+        .unwrap_or_else(|| panic!("{json}"));
+    assert_eq!(test["level"], "zit", "{json}");
+}

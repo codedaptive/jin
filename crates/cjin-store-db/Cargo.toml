@@ -1,0 +1,15 @@
+[package]
+name = "cjin-store-db"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+ccsrv-db = { path = "../../../ccsrvlib/crates/ccsrv-db" }
+cjin-rows = { path = "../cjin-rows" }
+cjin-store = { path = "../cjin-store" }
+sha2 = "0.10"
+serde_json = "1"
+
+[dev-dependencies]
+tempfile = "3"

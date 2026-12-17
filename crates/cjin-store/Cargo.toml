@@ -1,0 +1,9 @@
+[package]
+name = "cjin-store"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+cjin-receipt = { path = "../cjin-receipt" }
+cjin-rows = { path = "../cjin-rows" }

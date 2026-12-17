@@ -9,6 +9,8 @@ use std::time::Duration;
 pub(crate) struct HangWatch {
     pub(super) window: Duration,
     pub(super) output_len: Option<u64>,
+    /// When, from the run's start, the output last grew (or was first read).
+    pub(super) heard: Duration,
     /// `(read_start, read_end, tree_cpu)`, oldest first: the CPU was read somewhere between the two times, each
     /// measured from the run's start.
     pub(super) samples: VecDeque<(Duration, Duration, Duration)>,

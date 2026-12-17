@@ -1,0 +1,107 @@
+name: Publish cjin
+on:
+  workflow_call:
+    outputs:
+      hashes:
+        description: Base64-encoded SHA-256 checksums for provenance
+        value: ${{ jobs.release.outputs.hashes }}
+permissions:
+  contents: write
+env:
+  RELEASE_TAG: ${{ github.ref_name }}
+jobs:
+  release:
+    name: Create Release
+    if: ${{ startsWith(github.ref, 'refs/tags/') && github.event_name == 'push' }}
+    # minisign is installable by apt only from Ubuntu 23.10 on.
+    runs-on: ubuntu-24.04
+    environment: release
+    permissions:
+      contents: write
+    outputs:
+      hashes: ${{ steps.checksums.outputs.hashes }}
+    steps:
+      # Checkout first: it cleans its directory, so it must not follow the download.
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check the workspace version equals the tag
+        env:
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          version="${TAG_NAME#v}"
+          if ! echo "$version" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
+            echo "ERROR: tag '$TAG_NAME' is not a vMAJOR.MINOR.PATCH release tag" >&2
+            exit 1
+          fi
+          workspace="$(awk '/^\[workspace.package\]/{p=1;next} /^\[/{p=0} p && /^version *=/{gsub(/[" ]/,"",$0); sub(/version=/,"",$0); print; exit}' Cargo.toml)"
+          if [ "$workspace" != "$version" ]; then
+            echo "ERROR: Cargo.toml workspace version '$workspace' is not the tag version '$version'" >&2
+            exit 1
+          fi
+
+      - name: Download all assets
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          path: assets
+
+      - name: Write checksums.txt
+        id: checksums
+        working-directory: assets
+        run: |
+          # The unsigned macOS and Windows hand-offs are not release assets.
+          mkdir -p flat
+          find . -not -path './*-unsigned/*' \( -name 'cjin-*.tar.gz' -o -name 'cjin-*.zip' \) \
+            -exec cp {} flat/ \;
+          (cd flat && sha256sum -- * > ../checksums.txt)
+          echo "hashes=$(base64 -w0 < checksums.txt)" >> "$GITHUB_OUTPUT"
+
+      - name: Sign checksums.txt with minisign
+        working-directory: assets
+        env:
+          MINISIGN_SECRET_KEY: ${{ secrets.MINISIGN_SECRET_KEY }}
+          MINISIGN_SECRET_KEY_PASSWORD: ${{ secrets.MINISIGN_SECRET_KEY_PASSWORD }}
+        run: |
+          if [ -z "${MINISIGN_SECRET_KEY}" ]; then
+            echo "::error::MINISIGN_SECRET_KEY not set: publishing without checksums.txt.minisig; install.sh refuses an unsigned release until it is added and the release re-run." >&2
+            exit 0
+          fi
+          sudo apt-get update
+          sudo apt-get install -y minisign
+          KEY_FILE="$(mktemp)"
+          chmod 600 "$KEY_FILE"
+          printf '%s' "${MINISIGN_SECRET_KEY}" > "$KEY_FILE"
+          echo "${MINISIGN_SECRET_KEY_PASSWORD}" | minisign -S -s "$KEY_FILE" -m checksums.txt
+          rm -f "$KEY_FILE"
+
+      - name: Create release and upload assets
+        uses: softprops/action-gh-release@718ea10b132b3b2eba29c1007bb80653f286566b # v3.0.1
+        with:
+          files: |
+            assets/checksums.txt
+            assets/checksums.txt.minisig
+            assets/flat/*
+          generate_release_notes: true
+          fail_on_unmatched_files: false
+          # A qualifier makes it a pre-release, so /releases/latest keeps pointing at stable.
+          prerelease: ${{ contains(github.ref_name, '-') }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Notify the Homebrew tap
+        # Stable tags only. Best-effort: the tap's daily run catches up.
+        if: ${{ !contains(github.ref_name, '-') }}
+        env:
+          HOMEBREW_TAP_PAT: ${{ secrets.HOMEBREW_TAP_PAT }}
+        run: |
+          if [ -z "$HOMEBREW_TAP_PAT" ]; then
+            echo "::warning::HOMEBREW_TAP_PAT not set: skipping the tap dispatch (the daily run will catch up)"
+            exit 0
+          fi
+          curl -fsSL -X POST \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer $HOMEBREW_TAP_PAT" \
+            "https://api.github.com/repos/codedaptive/homebrew-codechi/dispatches" \
+            -d "{\"event_type\":\"release\",\"client_payload\":{\"tool\":\"cjin\",\"tag\":\"$RELEASE_TAG\"}}" \
+          || echo "::warning::Homebrew tap dispatch failed; the daily run will catch up"

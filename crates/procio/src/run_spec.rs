@@ -22,6 +22,8 @@ pub struct RunSpec {
     /// measurement, so the run is never called hung (SPEC-jin s11); no check field sets the window, so zero only
     /// comes from code.
     pub hang_window: Duration,
+    /// No output for this long, whatever the CPU, and Jin stops the tree as `Hung`; `None` (the default) sets none.
+    pub quiet: Option<Duration>,
     /// On unix, how long a process has after SIGTERM before it gets SIGKILL. Not used on Windows, where a stop
     /// terminates the run's job object at once.
     pub kill_grace: Duration,

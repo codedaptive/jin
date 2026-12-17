@@ -14,7 +14,7 @@ fn reads(paths: &[&str]) -> BTreeSet<PathBuf> {
 fn seen(pid: u32, read: &[&str], children: &[(u32, &str)], unseen: &[(u32, &str)]) -> (u32, ProcessReport) {
     let processes = |list: &[(u32, &str)]| list.iter().map(|(pid, image)| (*pid, PathBuf::from(image))).collect();
     let report =
-        ProcessReport { image: None, read: reads(read), children: processes(children), unseen: processes(unseen) };
+        ProcessReport { image: None, read: reads(read), writes: Default::default(), children: processes(children), unseen: processes(unseen) };
     (pid, report)
 }
 

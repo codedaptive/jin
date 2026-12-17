@@ -1,0 +1,9 @@
+[package]
+name = "cjin-config"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+cjin-cases = { path = "../cjin-cases" }
+toml = "1"

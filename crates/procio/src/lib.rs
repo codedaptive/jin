@@ -78,6 +78,7 @@ mod proc_error_source;
 #[cfg(any(unix, test))]
 mod process_row;
 mod protected_folders;
+mod read_kind;
 #[cfg(all(unix, not(target_os = "linux")))]
 mod ps_cmd;
 #[cfg(any(unix, windows))]
@@ -175,6 +176,7 @@ pub use outcome::Outcome;
 pub use output::Output;
 pub use proc_error::ProcError;
 pub use protected_folders::PROTECTED_FOLDERS;
+pub use read_kind::ReadKind;
 pub use run::run;
 pub use run_report::RunReport;
 #[cfg(any(unix, windows))]

@@ -1,0 +1,17 @@
+[package]
+name = "cjin-store-contract"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dev-dependencies]
+cjin-receipt = { path = "../cjin-receipt" }
+ccsrv-db = { path = "../../../ccsrvlib/crates/ccsrv-db" }
+cjin-repo-git = { path = "../cjin-repo-git" }
+rusqlite = "0.31"
+serde_json = "1"
+cjin-rows = { path = "../cjin-rows" }
+cjin-store = { path = "../cjin-store" }
+cjin-store-db = { path = "../cjin-store-db" }
+store-memory = { path = "../store-memory" }
+tempfile = "3"

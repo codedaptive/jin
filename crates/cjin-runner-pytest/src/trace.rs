@@ -1,0 +1,94 @@
+//! Run one selected file with one complete scan stream.
+use super::*;
+
+impl Pytest<'_> {
+    pub(super) fn trace(&self, runner: &RunnerConfig, cases: &[&TestCase], nodes: Vec<String>) -> Result<Vec<TestRun>, RunError> {
+        let ctx = &self.0;
+        let case = cases[0];
+        let started = begin(ctx);
+        let python = runner.program.clone().unwrap_or_else(|| "python3".into());
+        std::fs::create_dir_all(ctx.state).map_err(|e| format!("4:cannot prepare pytest trace: {e}"))?;
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let pid = std::process::id();
+        let scans = ctx.state.join(format!("scans-{pid}-{n}"));
+        if scans.exists() {
+            std::fs::remove_file(&scans).map_err(|e| format!("4:cannot clear old pytest trace: {e}"))?;
+        }
+        let parent = format!("scan_parent = {pid}");
+        let script = [
+            &bootstrap(ctx), SCAN_WRITER, include_str!("stop.py"),
+            include_str!("reports.py"), &parent, include_str!("inputs.py"),
+        ].join("\n");
+        let mut args = vec![
+            "-c".into(),
+            script,
+            scans.to_string_lossy().into_owned(),
+            limits(cases.len()),
+            "-p".into(),
+            "no:cacheprovider".into(),
+            "--rootdir=.".into(),
+            "-q".into(),
+        ];
+        args.extend(nodes);
+        let failed = std::path::PathBuf::from(format!("{}.failed", scans.display()));
+        let stop = std::path::PathBuf::from(format!("{}.stop", scans.display()));
+        let _ = std::fs::remove_file(&failed);
+        let _ = std::fs::remove_file(&stop);
+        let mut reports = results::Reports::new();
+        let mut code = None;
+        let mut unscanned = None;
+        let result = execute(
+            ctx,
+            case,
+            started,
+            Command {
+                program: python, cases: cases.len(), args, cwd: ctx.evaluator.top().to_owned(), env: python_env(ctx), rows: Vec::new(),
+                graph: None, quiet: None, grace: if cases.len() > 1 { STOP_GRACE } else { std::time::Duration::ZERO },
+            },
+            |trace| {
+                code = trace.code;
+                scans::read(&scans, trace, &mut reports, ctx).or_else(|error| {
+                    if results::early(cases, &results::read_failed(&failed)).is_none() {
+                        return Err(error);
+                    }
+                    reports.clear();
+                    unscanned = Some(error);
+                    Ok(())
+                })
+            },
+        );
+        let early = results::read_failed(&failed);
+        let _ = std::fs::remove_file(&failed);
+        let stopped = std::fs::read_to_string(&stop).ok();
+        let _ = std::fs::remove_file(&stop);
+        match (result, unscanned) {
+            (Ok(run), Some(error)) => Err(results::unscanned(cases, &early, &run, &error).unwrap_or_else(|| RunError::unknown(&case.id))),
+            (Ok(run), None) => {
+                for (node, report) in early {
+                    reports.entry(node).or_insert(report);
+                }
+                results::split(cases, reports, code, run, stopped.as_deref())
+            }
+            (Err(RunError::Fatal(error)), _) => Err(RunError::Fatal(error)),
+            (Err(error), _) => Err(results::early(cases, &early).unwrap_or(error)),
+        }
+    }
+}
+
+/// How long after the bound, or a test's own limit, a run of several tests that ends itself there is given to end.
+const STOP_GRACE: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// The limits a run of `cases` tests ends itself at (`stop.py`): the invocation's bound, in seconds since the epoch,
+/// and the limit on one test; neither for a run of one test, which Jin stops itself.
+fn limits(cases: usize) -> String {
+    if cases < 2 {
+        return "none,none".into();
+    }
+    let bound = cjin_runner::deadline().map_or("none".to_string(), |end| {
+        let left = end.saturating_duration_since(std::time::Instant::now());
+        let at = std::time::SystemTime::now() + left;
+        format!("{:.3}", at.duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs_f64())
+    });
+    format!("{bound},{}", cjin_runner::TEST_DEADLINE.as_secs())
+}

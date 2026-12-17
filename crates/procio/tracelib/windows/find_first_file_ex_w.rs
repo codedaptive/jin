@@ -31,7 +31,7 @@ unsafe extern "system" fn hook(pattern: *const u16, level: i32, information: *mu
         |_| {
             // SAFETY: the caller's NUL-terminated pattern, which the call has just read.
             if let Some(pattern) = unsafe { wide_cstr(pattern) } {
-                record_path(listed_folder(pattern));
+                record_path(listed_folder(pattern), "path");
             }
         },
     )

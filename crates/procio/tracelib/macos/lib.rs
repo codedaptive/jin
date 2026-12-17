@@ -1,19 +1,17 @@
 //! jintrace: the learning tracer's library on macOS (spec s8 "A learning run"). procio names it in
-//! `DYLD_INSERT_LIBRARIES` with `JIN_TRACE_DIR` set to a folder; dyld then sends every call this library interposes
-//! here first, from every image but this one. Each call that reads, lists or asks about a path appends a record to
-//! `<JIN_TRACE_DIR>/<pid>` and returns the real call's result unchanged; each exec and spawn passes the library on to
-//! the program started. With `JIN_TRACE_DIR` unset at load it records nothing and passes every call through.
+//! `DYLD_INSERT_LIBRARIES`. Each process appends records to its own file in every folder
+//! listed in `JIN_TRACE_DIR`. Spawn and exec carry the library and the folders to the next
+//! program. Without `JIN_TRACE_DIR` the hooks pass calls through unchanged.
 //!
-//! The record format, which procio's parser reads: one kind byte, then a fixed number of fields, each ended by a NUL
-//! byte. `S` start (parent pid, own executable path); `R` read (base, path); `X` exec (pid that runs the program,
-//! program path, base); `F` the exec just recorded failed (no fields). The base is empty for an absolute path, else
-//! the folder a relative path was resolved against.
+//! Procio describes the record format in `src/trace/macos/report_record.rs`.
 //!
 //! Built by procio's `build.rs` with plain rustc: std only, no crates, `panic=abort`, so no code here may panic.
 
+mod await_start;
 mod config;
 mod executable_path;
 mod hook_access;
+mod hook_create;
 mod hook_exec;
 mod hook_getattrlist;
 mod hook_open;
@@ -21,12 +19,24 @@ mod hook_posix_spawn;
 mod hook_stat;
 mod init;
 mod path_base;
+#[path = "../../src/protected_folders.rs"]
+mod protected_folders;
+#[path = "../../src/under_protected_folder.rs"]
+mod under_protected_folder;
 mod quietly;
 mod record_bytes;
 mod record_exec;
 mod record_read;
 mod report_fd;
+mod runtime;
+mod signature;
+mod sign;
+mod signed_copy;
+mod original_hash;
+mod substitute;
 mod sys;
+#[path = "../../src/trace/macos/tool_image.rs"]
+mod tool_image;
 #[path = "../../src/trace/macos/trace_env.rs"]
 mod trace_env;
 mod traced_envp;
@@ -48,7 +58,12 @@ unsafe impl Sync for Interpose {}
 /// files pick the x86_64 names.
 #[used]
 #[link_section = "__DATA,__interpose"]
-static INTERPOSE: [Interpose; 11] = [
+static INTERPOSE: [Interpose; 16] = [
+    Interpose { replacement: hook_create::hook_mkdir as *const (), original: hook_create::mkdir as *const () },
+    Interpose { replacement: hook_create::hook_mkdirat as *const (), original: hook_create::mkdirat as *const () },
+    Interpose { replacement: hook_create::hook_mkdtemp as *const (), original: hook_create::mkdtemp as *const () },
+    Interpose { replacement: hook_create::hook_mkstemp as *const (), original: hook_create::mkstemp as *const () },
+    Interpose { replacement: hook_open::hook_fopen as *const (), original: hook_open::fopen as *const () },
     Interpose { replacement: hook_open::hook_open as *const (), original: hook_open::open as *const () },
     Interpose { replacement: hook_open::hook_openat as *const (), original: hook_open::openat as *const () },
     Interpose { replacement: hook_open::hook_opendir as *const (), original: hook_open::opendir as *const () },

@@ -1,0 +1,27 @@
+ran pass  10.95s rs:crates/cjin-acceptance/test/acceptance::batches::merged_tip_needs_three_batches::python
+ran error 31.45s rs:crates/cjin-acceptance/test/acceptance::batches::merged_tip_needs_three_batches::rust (it passed its 30 s deadline)
+    running 1 test
+    test batches::merged_tip_needs_three_batches::rust ... FAILED
+    
+    failures:
+    
+    ---- batches::merged_tip_needs_three_batches::rust stdout ----
+    
+    thread 'batches::merged_tip_needs_three_batches::rust' (218452666) panicked at crates/cjin-acceptance/tests/acceptance/fixture.rs:71:9:
+    assertion `left == right` failed: 
+      left: None
+     right: Some(0)
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+    
+    
+    failures:
+        batches::merged_tip_needs_three_batches::rust
+    
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 70 filtered out; finished in 30.65s
+ran pass  25.12s rs:crates/cjin-acceptance/test/acceptance::batches::sixty_one_tests_need_two_batches::python
+refused: rs:crates/cjin-acceptance/test/acceptance::batches::sixty_one_tests_need_two_batches::rust: the tracer could not see /Users/bob/.rustup/toolchains/stable-aarch64-apple-darwin/bin/rustc (ReadLost). Its reads are unknown. Repeat the same command. If it recurs, report this tracer fault to Jin's creator.
+inefficient tests detected: 3 tests in crates/cjin-acceptance rerun when any of its 13 files changes; ran 3 new tests.
+recommendation: split crates/cjin-acceptance into micro-libs of related functions, each with its own tests.
+inefficient tests detected: 3 tests took over 5 s: rs:crates/cjin-acceptance/test/acceptance::batches::merged_tip_needs_three_batches::python (10.9 s), rs:crates/cjin-acceptance/test/acceptance::batches::merged_tip_needs_three_batches::rust (31.4 s), rs:crates/cjin-acceptance/test/acceptance::batches::sixty_one_tests_need_two_batches::python (25.1 s).
+recommendation: make rs:crates/cjin-acceptance/test/acceptance::batches::merged_tip_needs_three_batches::python faster or split it; a test should finish in under 5 s.
+71 tests: 0 answered, 3 ran, 68 remaining. exit 4

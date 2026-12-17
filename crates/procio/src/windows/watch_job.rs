@@ -41,6 +41,7 @@ pub(crate) fn watch_job(
     job: &Job,
     start: Instant,
     on_tick: &mut dyn FnMut(),
+    leftovers: &mut Vec<u32>,
 ) -> (Outcome, Option<Duration>) {
     let program = spec.cmd.program.to_string_lossy();
     let mut watch = HangWatch::new(spec.hang_window);
@@ -52,6 +53,7 @@ pub(crate) fn watch_job(
     let (status, stopped) = loop {
         on_tick();
         if let Some(status) = child.try_wait().transpose() {
+            leftovers.extend(job.processes().into_iter().filter(|&pid| pid != child.id()));
             job.terminate();
             break (status, None);
         }

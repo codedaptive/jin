@@ -43,6 +43,7 @@ pub(crate) fn watch_traced(
     library: &[u16],
     joined: &mut Vec<(u32, Option<PathBuf>)>,
     unseen: &mut Vec<Unseen>,
+    leftovers: &mut Vec<u32>,
 ) -> (Outcome, Option<Duration>) {
     let job = match Job::assign(child) {
         Ok(job) => job,
@@ -67,7 +68,7 @@ pub(crate) fn watch_traced(
             joined.extend(port.drain().into_iter().map(|pid| (pid, process_image(pid))));
         }
     };
-    let watched = watch_job(spec, child, &job, start, &mut drain);
+    let watched = watch_job(spec, child, &job, start, &mut drain, leftovers);
     drain();
     watched
 }

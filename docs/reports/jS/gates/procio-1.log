@@ -1,0 +1,253 @@
+ran pass  0.44s rs:crates/procio/test/run_logged::leftover_cleanup_leaves_unrelated_process_alive
+ran pass  0.54s rs:crates/procio/test/trace_macos::startup::publication::a_kill_between_staging_and_linking_loses_the_trace
+ran pass  0.20s rs:crates/procio/test/which_for::which_for_cases
+ran pass  0.06s rs:crates/procio/unit/procio::alive_line_tests::just_under_an_hour_has_no_hours
+ran pass  0.06s rs:crates/procio/unit/procio::alive_line_tests::minutes_and_padded_seconds
+ran pass  0.06s rs:crates/procio/unit/procio::alive_line_tests::past_an_hour_adds_hours_and_pads_minutes
+ran pass  0.06s rs:crates/procio/unit/procio::alive_line_tests::under_a_minute_reads_zero_minutes
+ran pass  0.09s rs:crates/procio/unit/procio::cmd_new_tests::everything_but_the_program_is_empty_or_none
+ran pass  0.09s rs:crates/procio/unit/procio::cmd_new_tests::program_from_path_buf
+ran pass  0.09s rs:crates/procio/unit/procio::cmd_new_tests::program_from_str
+ran pass  0.08s rs:crates/procio/unit/procio::cmd_tests::a_clone_is_equal
+ran pass  0.08s rs:crates/procio/unit/procio::cmd_tests::each_field_takes_part_in_equality
+ran pass  0.06s rs:crates/procio/unit/procio::command_for_tests::cwd_is_set_only_when_given
+ran pass  0.06s rs:crates/procio/unit/procio::command_for_tests::env_remove_comes_before_env_so_a_name_in_both_keeps_its_value
+ran pass  0.06s rs:crates/procio/unit/procio::command_for_tests::kept_then_extra_then_cmd_env_set_the_environment
+ran pass  0.06s rs:crates/procio/unit/procio::command_for_tests::program_and_args_are_passed_as_given
+ran pass  0.11s rs:crates/procio/unit/procio::copy_log_to_stderr_tests::integration::a_log_that_cannot_be_opened_returns_from_unchanged
+ran pass  0.15s rs:crates/procio/unit/procio::copy_new_output_tests::copies_from_the_offset_to_the_end_and_returns_where_it_stopped
+ran pass  0.05s rs:crates/procio/unit/procio::cpu_ledger_record_tests::a_lower_reading_is_a_new_process_and_banks_the_old_one
+ran pass  0.05s rs:crates/procio/unit/procio::cpu_ledger_record_tests::a_rising_reading_replaces_the_held_one_without_banking
+ran pass  0.05s rs:crates/procio/unit/procio::cpu_ledger_record_tests::an_ended_process_keeps_its_last_reading
+ran pass  0.05s rs:crates/procio/unit/procio::cpu_ledger_record_tests::records_only_pids_in_the_tree
+ran pass  0.05s rs:crates/procio/unit/procio::cpu_ledger_total_tests::empty_ledger_totals_zero
+ran pass  0.05s rs:crates/procio/unit/procio::cpu_ledger_total_tests::total_adds_the_bank_to_the_held_readings
+ran pass  0.05s rs:crates/procio/unit/procio::cpu_ledger_total_tests::total_is_the_sum_of_the_latest_reading_per_pid
+ran pass  0.05s rs:crates/procio/unit/procio::cpu_ledger_total_tests::total_never_drops_when_a_child_ends
+ran pass  0.04s rs:crates/procio/unit/procio::exit_outcome_tests::a_signal_jin_did_not_send_is_killed_by_other
+ran pass  0.04s rs:crates/procio/unit/procio::exit_outcome_tests::a_stop_decides_whatever_the_status
+ran pass  0.04s rs:crates/procio/unit/procio::exit_outcome_tests::an_exit_code_is_exited
+ran pass  0.04s rs:crates/procio/unit/procio::exit_outcome_tests::neither_code_nor_signal_could_not_start
+ran pass  0.18s rs:crates/procio/unit/procio::find_program_tests::find_program_cases
+ran pass  0.10s rs:crates/procio/unit/procio::hang_watch_new_tests::the_window_given_is_the_one_watched
+ran pass  0.01s rs:crates/procio/unit/procio::hang_watch_observe_tests::a_zero_window_is_never_hung
+ran pass  0.01s rs:crates/procio/unit/procio::hang_watch_observe_tests::cpu_never_readable_is_never_hung
+ran pass  0.01s rs:crates/procio/unit/procio::hang_watch_observe_tests::exactly_at_the_window_boundary
+ran pass  0.01s rs:crates/procio/unit/procio::hang_watch_observe_tests::hung_only_when_the_read_spans_prove_a_whole_quiet_window
+ran pass  0.01s rs:crates/procio/unit/procio::hang_watch_observe_tests::idle_and_silent_for_a_window_is_hung
+ran pass  0.01s rs:crates/procio/unit/procio::hang_watch_observe_tests::just_under_one_percent_across_the_window_is_hung
+ran pass  0.01s rs:crates/procio/unit/procio::hang_watch_observe_tests::one_percent_cpu_across_the_window_is_not_hung
+ran pass  0.01s rs:crates/procio/unit/procio::hang_watch_observe_tests::output_growth_starts_the_quiet_again
+ran pass  0.01s rs:crates/procio/unit/procio::hang_watch_observe_tests::samples_older_than_the_anchor_are_dropped
+ran pass  0.01s rs:crates/procio/unit/procio::hang_watch_observe_tests::unreadable_cpu_is_never_hung_until_a_full_readable_window_passes
+ran pass  0.01s rs:crates/procio/unit/procio::hang_watch_observe_tests::whole_second_cpu_steps_averaging_above_one_percent_are_not_hung
+ran pass  0.09s rs:crates/procio/unit/procio::kept_env_tests::kept_env_keeps_only_listed_inherited_variables
+ran pass  0.06s rs:crates/procio/unit/procio::kill_group_cmd_tests::group_id_one_and_the_largest_are_written_whole
+ran pass  0.06s rs:crates/procio/unit/procio::kill_group_cmd_tests::has_a_10_s_timeout_and_no_cwd_environment_or_stdin
+ran pass  0.06s rs:crates/procio/unit/procio::kill_group_cmd_tests::runs_kill_with_sigkill_to_the_negative_group_id
+ran pass  0.20s rs:crates/procio/unit/procio::linux::parse_proc_stat_tests::parse_proc_stat_reads_one_stat_line
+ran pass  0.18s rs:crates/procio/unit/procio::linux::parse_stat_cpu_tests::parse_stat_cpu_reads_the_aggregate_busy_ticks_and_the_processors
+ran pass  0.17s rs:crates/procio/unit/procio::machine_busy_between_tests::machine_busy_between_sums_each_counter_delta_in_ticks
+ran pass  0.19s rs:crates/procio/unit/procio::macos::host_cpu_counters_tests::host_cpu_counters_keeps_user_system_and_nice
+ran pass  0.21s rs:crates/procio/unit/procio::other_load_tests::other_load_is_the_share_of_the_machine_others_kept_busy
+ran pass  0.06s rs:crates/procio/unit/procio::output_tests::a_clone_is_equal
+ran pass  0.06s rs:crates/procio/unit/procio::output_tests::each_stream_takes_part_in_equality
+ran pass  0.06s rs:crates/procio/unit/procio::output_tests::killed_by_a_signal_differs_from_exit_zero
+ran pass  0.04s rs:crates/procio/unit/procio::parse_cpu_time_tests::fraction_digits_are_read_by_place
+ran pass  0.04s rs:crates/procio/unit/procio::parse_cpu_time_tests::linux_hours_and_days
+ran pass  0.04s rs:crates/procio/unit/procio::parse_cpu_time_tests::macos_minutes_and_fraction
+ran pass  0.04s rs:crates/procio/unit/procio::parse_cpu_time_tests::malformed_is_none
+ran pass  0.06s rs:crates/procio/unit/procio::parse_process_table_tests::a_stat_starting_with_z_is_a_zombie
+ran pass  0.06s rs:crates/procio/unit/procio::parse_process_table_tests::malformed_lines_are_skipped
+ran pass  0.06s rs:crates/procio/unit/procio::parse_process_table_tests::reads_macos_and_linux_rows
+ran pass  0.23s rs:crates/procio/unit/procio::path_candidates_tests::path_candidates_cases
+ran pass  0.17s rs:crates/procio/unit/procio::poll_exit_after_pipes_tests::try_wait_is_asked_only_once_the_pipes_are_done
+ran pass  0.06s rs:crates/procio/unit/procio::proc_error_display_tests::not_found_names_the_program
+ran pass  0.06s rs:crates/procio/unit/procio::proc_error_display_tests::spawn_names_the_program_and_the_io_error
+ran pass  0.06s rs:crates/procio/unit/procio::proc_error_display_tests::timed_out_names_the_program_and_the_timeout
+ran pass  0.09s rs:crates/procio/unit/procio::proc_error_source_tests::not_found_and_timed_out_have_no_source
+ran pass  0.09s rs:crates/procio/unit/procio::proc_error_source_tests::spawn_has_the_io_error_as_source
+ran pass  0.25s rs:crates/procio/unit/procio::protected_folders_tests::protected_folders_are_the_four_spec_s8_folders_in_order
+ran pass  0.11s rs:crates/procio/unit/procio::ps_cmd_tests::reads_five_headerless_columns_of_every_process_with_a_timeout
+ran pass  0.05s rs:crates/procio/unit/procio::resolve_program_tests::resolve_program_cases
+ran pass  0.05s rs:crates/procio/unit/procio::resolve_program_tests::resolve_program_cwd_cases
+ran pass  0.05s rs:crates/procio/unit/procio::root_state_of_tests::a_listed_live_root_is_running
+ran pass  0.05s rs:crates/procio/unit/procio::root_state_of_tests::a_zombie_root_has_ended
+ran pass  0.05s rs:crates/procio/unit/procio::root_state_of_tests::an_unlisted_root_is_missing
+ran pass  0.20s rs:crates/procio/unit/procio::run_spec_new_tests::defaults_follow_the_spec
+ran pass  0.05s rs:crates/procio/unit/procio::sample_tree_cpu_tests::a_later_sample_adds_to_the_same_ledger
+ran pass  0.05s rs:crates/procio/unit/procio::sample_tree_cpu_tests::counts_the_root_its_children_and_its_reparented_group_members_but_no_stranger
+ran pass  0.08s rs:crates/procio/unit/procio::scratch_env_tests::scratch_env_points_home_xdg_and_tmpdir_into_the_home
+ran pass  0.17s rs:crates/procio/unit/procio::signal_cmd_tests::term_and_kill_go_to_one_pid
+ran pass  0.05s rs:crates/procio/unit/procio::spawn_error_outcome_tests::any_other_error_names_the_program_and_the_error
+ran pass  0.05s rs:crates/procio/unit/procio::spawn_error_outcome_tests::not_found_with_a_missing_cwd_names_the_folder
+ran pass  0.05s rs:crates/procio/unit/procio::spawn_error_outcome_tests::not_found_with_an_existing_cwd_is_not_installed
+ran pass  0.05s rs:crates/procio/unit/procio::spawn_error_outcome_tests::not_found_with_no_cwd_is_not_installed
+ran pass  0.07s rs:crates/procio/unit/procio::spawn_error_tests::another_error_for_a_missing_program_is_spawn
+ran pass  0.07s rs:crates/procio/unit/procio::spawn_error_tests::no_such_file_and_not_found_is_not_found
+ran pass  0.07s rs:crates/procio/unit/procio::spawn_error_tests::no_such_file_for_a_found_program_is_spawn
+ran pass  0.05s rs:crates/procio/unit/procio::spawn_reader_tests::a_read_error_is_returned
+ran pass  0.05s rs:crates/procio/unit/procio::spawn_reader_tests::an_empty_reader_gives_no_bytes
+ran pass  0.05s rs:crates/procio/unit/procio::spawn_reader_tests::reads_everything
+ran pass  0.05s rs:crates/procio/unit/procio::spawn_reader_tests::reads_past_a_pipe_buffer
+ran pass  0.04s rs:crates/procio/unit/procio::spawn_writer_tests::a_broken_pipe_is_ok
+ran pass  0.04s rs:crates/procio/unit/procio::spawn_writer_tests::another_write_error_is_returned
+ran pass  0.04s rs:crates/procio/unit/procio::spawn_writer_tests::every_byte_reaches_the_writer
+ran pass  0.04s rs:crates/procio/unit/procio::spawn_writer_tests::the_writer_is_dropped_when_done
+ran pass  0.18s rs:crates/procio/unit/procio::stop_cause_now_tests::now_says_hung_first_then_over_the_limit
+ran pass  0.19s rs:crates/procio/unit/procio::trace::linux::aarch64_compat32_tests::aarch64_compat32_reads_the_arch_when_given_and_the_regset_length_otherwise
+ran pass  0.18s rs:crates/procio/unit/procio::trace::linux::aarch64_regs_tests::aarch64_regs_reads_x8_and_x0_to_x5
+ran pass  0.18s rs:crates/procio/unit/procio::trace::linux::kill_wait_line_tests::kill_wait_line_names_the_ids_sorted_and_counts_past_five
+ran pass  0.22s rs:crates/procio/unit/procio::trace::linux::read_lost_tests::read_lost_is_false_only_when_the_tracee_or_descriptor_is_gone
+ran pass  0.12s rs:crates/procio/unit/procio::trace::linux::resolve_traced_path_tests::resolve_traced_path_makes_the_named_path_absolute
+ran pass  0.03s rs:crates/procio/unit/procio::trace::linux::traced_call_of_tests::traced_call_of_reads_at_fdcwd_as_the_working_folder
+ran pass  0.03s rs:crates/procio/unit/procio::trace::linux::traced_call_of_tests::traced_call_of_reads_the_aarch64_table
+ran pass  0.03s rs:crates/procio/unit/procio::trace::linux::traced_call_of_tests::traced_call_of_reads_the_x86_64_table
+ran pass  0.15s rs:crates/procio/unit/procio::trace::linux::wait_event_of_tests::wait_event_of_decodes_each_kind_of_status
+ran pass  0.19s rs:crates/procio/unit/procio::trace::linux::x86_64_compat32_tests::x86_64_compat32_reads_the_arch_when_given_and_cs_otherwise
+ran pass  0.20s rs:crates/procio/unit/procio::trace::linux::x86_64_regs_tests::x86_64_regs_reads_orig_rax_and_the_six_argument_registers
+ran pass  0.18s rs:crates/procio/unit/procio::trace::macos::parse_report_tests::parse_report_reads_each_kind_and_stops_at_a_bad_record
+ran pass  0.03s rs:crates/procio/unit/procio::trace::macos::reports::changed_installed_bytes_invalidate_a_single_copy
+ran pass  0.03s rs:crates/procio/unit/procio::trace::macos::reports::denial_keeps_the_reason_and_resolves_the_original
+ran pass  0.03s rs:crates/procio/unit/procio::trace::macos::reports::different_copies_for_one_original_invalidate_the_run
+ran pass  0.03s rs:crates/procio/unit/procio::trace::macos::reports::hardened_launch_pairs_image_with_installed_path
+ran pass  0.15s rs:crates/procio/unit/procio::trace::macos::resolve_read_tests::resolve_read_joins_a_relative_path_to_its_base
+ran pass  0.14s rs:crates/procio/unit/procio::trace::macos::trace_env_tests::trace_env_puts_the_library_first_and_keeps_the_existing_list
+ran pass  0.12s rs:crates/procio/unit/procio::trace::macos::traced_result_tests::traced_result_collects_reads_and_names_each_program_not_seen
+ran pass  0.17s rs:crates/procio/unit/procio::trace::windows::collect_trace_tests::collect_trace_unions_reads_and_names_each_process_not_seen
+ran pass  0.11s rs:crates/procio/unit/procio::trace::windows::parse_report_tests::parse_report_reads_each_line_kind
+ran pass  0.18s rs:crates/procio/unit/procio::trace::windows::resolve_against_tests::resolve_against_follows_the_windows_rules
+ran pass  0.02s rs:crates/procio/unit/procio::tree_of_tests::a_child_always_comes_before_its_parent
+ran pass  0.02s rs:crates/procio/unit/procio::tree_of_tests::a_group_member_comes_before_its_parent_in_either_table_order
+ran pass  0.02s rs:crates/procio/unit/procio::tree_of_tests::a_parent_cycle_ends_and_lists_each_pid_once
+ran pass  0.02s rs:crates/procio/unit/procio::tree_of_tests::a_process_both_in_the_group_and_under_the_root_is_listed_once
+ran pass  0.02s rs:crates/procio/unit/procio::tree_of_tests::a_reparented_member_of_the_root_group_is_listed_with_its_children
+ran pass  0.02s rs:crates/procio/unit/procio::tree_of_tests::a_root_with_no_children_and_no_group_has_none
+ran pass  0.02s rs:crates/procio/unit/procio::tree_of_tests::lists_every_descendant_without_the_root_or_strangers
+ran pass  0.02s rs:crates/procio/unit/procio::tree_of_tests::pid_zero_and_one_are_never_listed
+ran pass  0.13s rs:crates/procio/unit/procio::under_protected_folder_tests::under_protected_folder_is_true_under_the_sip_folders_only
+ran pass  0.06s rs:crates/procio/unit/procio::wait_deadline_tests::a_poll_error_is_returned_at_once
+ran pass  0.06s rs:crates/procio/unit/procio::wait_deadline_tests::a_zero_timeout_polls_once_then_gives_none
+ran pass  0.06s rs:crates/procio/unit/procio::wait_deadline_tests::a_zero_timeout_still_takes_an_answer_from_the_first_poll
+ran pass  0.06s rs:crates/procio/unit/procio::wait_deadline_tests::integration::an_answer_on_the_third_poll_is_returned_after_three_polls
+ran pass  0.03s rs:crates/procio/unit/procio::which_in_tests::integration::a_directory_with_the_name_is_not_a_program
+ran pass  0.03s rs:crates/procio/unit/procio::which_in_tests::integration::a_missing_dir_on_path_is_passed_over
+ran pass  0.03s rs:crates/procio/unit/procio::which_in_tests::integration::a_non_executable_file_is_skipped
+ran pass  0.03s rs:crates/procio/unit/procio::which_in_tests::integration::a_path_with_a_separator_is_checked_as_given_without_path
+ran pass  0.03s rs:crates/procio/unit/procio::which_in_tests::integration::first_dir_on_path_wins
+ran pass  0.03s rs:crates/procio/unit/procio::which_in_tests::integration::no_path_gives_none
+ran pass  0.03s rs:crates/procio/unit/procio::which_in_tests::integration::only_non_executable_files_give_none
+ran pass  0.03s rs:crates/procio/unit/procio::which_in_tests::integration::pathext_is_tried_and_the_bare_name_is_not
+ran pass  0.11s rs:crates/procio/unit/procio::windows::job_cpu_time_tests::job_cpu_time_adds_the_totals_in_100_ns_units
+ran pass  0.18s rs:crates/procio/unit/procio::windows::profile_env_tests::profile_env_points_the_windows_homes_into_the_home
+ran pass  0.17s rs:crates/procio/unit/procio::windows::system_times_busy_tests::system_times_busy_is_kernel_less_idle_plus_user
+answered fail rs:crates/procio/test/run::timeout_kills_a_grandchild_holding_stdout (result 18f15b32c40a62f0-b2f3-11)
+    running 1 test
+    test timeout_kills_a_grandchild_holding_stdout ... FAILED
+    
+    failures:
+    
+    ---- timeout_kills_a_grandchild_holding_stdout stdout ----
+    
+    thread 'timeout_kills_a_grandchild_holding_stdout' (218878961) panicked at crates/procio/tests/run.rs:195:76:
+    called `Result::unwrap()` on an `Err` value: Os { code: 1, kind: PermissionDenied, message: "Operation not permitted" }
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+    
+    
+    failures:
+        timeout_kills_a_grandchild_holding_stdout
+    
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 15 filtered out; finished in 3.11s
+answered fail rs:crates/procio/test/run_logged::leftover_after_failure_is_stopped_and_exit_code_is_preserved (result 18f15b32c40a6ac0-b2f3-22)
+    running 1 test
+    test leftover_after_failure_is_stopped_and_exit_code_is_preserved ... FAILED
+    
+    failures:
+    
+    ---- leftover_after_failure_is_stopped_and_exit_code_is_preserved stdout ----
+    
+    thread 'leftover_after_failure_is_stopped_and_exit_code_is_preserved' (218914104) panicked at crates/procio/tests/run_logged.rs:69:14:
+    called `Result::unwrap()` on an `Err` value: Os { code: 1, kind: PermissionDenied, message: "Operation not permitted" }
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+    
+    
+    failures:
+        leftover_after_failure_is_stopped_and_exit_code_is_preserved
+    
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 13 filtered out; finished in 1.12s
+answered fail rs:crates/procio/test/run_logged::leftover_after_success_is_stopped (result 18f15b32c40a6ac0-b2f3-23)
+    running 1 test
+    test leftover_after_success_is_stopped ... FAILED
+    
+    failures:
+    
+    ---- leftover_after_success_is_stopped stdout ----
+    
+    thread 'leftover_after_success_is_stopped' (218915295) panicked at crates/procio/tests/run_logged.rs:69:14:
+    called `Result::unwrap()` on an `Err` value: Os { code: 1, kind: PermissionDenied, message: "Operation not permitted" }
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+    
+    
+    failures:
+        leftover_after_success_is_stopped
+    
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 13 filtered out; finished in 1.00s
+answered fail rs:crates/procio/test/run_logged::leftover_ignoring_term_is_killed_after_grace (result 18f15b32c40a6ac0-b2f3-24)
+    running 1 test
+    test leftover_ignoring_term_is_killed_after_grace ... FAILED
+    
+    failures:
+    
+    ---- leftover_ignoring_term_is_killed_after_grace stdout ----
+    
+    thread 'leftover_ignoring_term_is_killed_after_grace' (218917022) panicked at crates/procio/tests/run_logged.rs:69:14:
+    called `Result::unwrap()` on an `Err` value: Os { code: 1, kind: PermissionDenied, message: "Operation not permitted" }
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+    
+    
+    failures:
+        leftover_ignoring_term_is_killed_after_grace
+    
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 13 filtered out; finished in 2.45s
+answered fail rs:crates/procio/test/run_logged::silent_busy_process_is_over_limit_not_hung_and_reports_cpu (result 18f15b32c40a6ea8-b2f3-29)
+    running 1 test
+    test silent_busy_process_is_over_limit_not_hung_and_reports_cpu ... FAILED
+    
+    failures:
+    
+    ---- silent_busy_process_is_over_limit_not_hung_and_reports_cpu stdout ----
+    
+    thread 'silent_busy_process_is_over_limit_not_hung_and_reports_cpu' (218927023) panicked at crates/procio/tests/run_logged.rs:421:24:
+    called `Option::unwrap()` on a `None` value
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+    
+    
+    failures:
+        silent_busy_process_is_over_limit_not_hung_and_reports_cpu
+    
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 13 filtered out; finished in 10.57s
+answered error rs:crates/procio/test/run_logged::silent_idle_tree_is_hung_and_every_process_is_gone (result 18f15b32c40a6ea8-b2f3-30)
+    running 1 test
+    test silent_idle_tree_is_hung_and_every_process_is_gone ...
+answered fail rs:crates/procio/test/run_logged::term_ignoring_process_is_killed_after_grace (result 18f15b32c40a6ea8-b2f3-32)
+    running 1 test
+    test term_ignoring_process_is_killed_after_grace ... FAILED
+    
+    failures:
+    
+    ---- term_ignoring_process_is_killed_after_grace stdout ----
+    
+    thread 'term_ignoring_process_is_killed_after_grace' (218957436) panicked at crates/procio/tests/run_logged.rs:69:14:
+    called `Result::unwrap()` on an `Err` value: Os { code: 1, kind: PermissionDenied, message: "Operation not permitted" }
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+    
+    
+    failures:
+        term_ignoring_process_is_killed_after_grace
+    
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 13 filtered out; finished in 2.74s
+refused: rs:crates/procio/test/run::an_exited_child_stays_unreaped_while_a_grandchild_holds_stdout left child processes running [51836]. Stop and wait for every child before the test ends.
+finding: 1 tests are marked ignored and never run: rs:crates/procio/test/trace_macos::helper_reads_files
+inefficient tests detected: 143 tests in crates/procio rerun when any of its 298 files changes; ran 143 new tests.
+recommendation: split crates/procio into micro-libs of related functions, each with its own tests.
+202 tests: 58 answered, 143 ran, 1 remaining. exit 3

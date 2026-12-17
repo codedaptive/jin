@@ -1,37 +1,19 @@
-# install.ps1 - ccjin Windows installer
-#
-# Downloads a prebuilt ccjin.exe from GitHub Releases, verifies it against the
-# release's checksums.txt (whose minisign signature it checks first, against an
-# embedded key) and places it on your PATH. No build tools required.
-#
-# Do NOT pipe this script into the interpreter (`irm ... | iex`): that runs
-# remote code before you can review it. Download it, review it, then run it.
-# The TLS 1.2 line is required on Windows PowerShell 5.1. -ExecutionPolicy
-# Bypass applies to that one run only and changes no system setting:
-#   [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12
-#   irm https://raw.githubusercontent.com/codedaptive/jin/main/install.ps1 -OutFile install.ps1
-#   # review install.ps1, then:
-#   powershell -ExecutionPolicy Bypass -File .\install.ps1
-#
-# Uninstall (removes the binary and the PATH entry):
-#   powershell -ExecutionPolicy Bypass -File .\install.ps1 -Uninstall
-#
-# Environment variables:
-#   CCJIN_VERSION      release tag to install (default: latest)
-#   CCJIN_INSTALL_DIR  directory for the binary (default: %LOCALAPPDATA%\ccjin\bin)
-
+# Download and review this file before running it. Never pipe it into PowerShell.
+# Run .\install.ps1 to install or upgrade cjin.exe, or .\install.ps1 -Uninstall to remove it.
+# CJIN_VERSION pins a tag. CJIN_INSTALL_DIR overrides %LOCALAPPDATA%\cjin\bin.
 [CmdletBinding()]
 param(
     [switch]$Uninstall,
-    [string]$Version = $env:CCJIN_VERSION
+    [string]$Version = $env:CJIN_VERSION
 )
-
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-
 $Repo = 'codedaptive/jin'
-$InstallDir = if ($env:CCJIN_INSTALL_DIR) { $env:CCJIN_INSTALL_DIR } else { Join-Path $env:LOCALAPPDATA 'ccjin\bin' }
+if (-not $Version) { $Version = $env:CCJIN_VERSION }
+$InstallDir = $env:CJIN_INSTALL_DIR
+if (-not $InstallDir) { $InstallDir = $env:CCJIN_INSTALL_DIR }
+if (-not $InstallDir) { $InstallDir = Join-Path $env:LOCALAPPDATA 'cjin\bin' }
 
 function Remove-FromUserPath([string]$Dir) {
     $current = [Environment]::GetEnvironmentVariable('Path', 'User')
@@ -39,49 +21,38 @@ function Remove-FromUserPath([string]$Dir) {
     $kept = ($current -split ';') | Where-Object { $_ -and ($_.TrimEnd('\') -ne $Dir.TrimEnd('\')) }
     [Environment]::SetEnvironmentVariable('Path', ($kept -join ';'), 'User')
 }
-
 if ($Uninstall) {
-    # Remove only what install placed: ccjin.exe, the folder if that leaves it empty, and the
-    # PATH entry only once the folder is gone.
-    $exePath = Join-Path $InstallDir 'ccjin.exe'
+    $exePath = Join-Path $InstallDir 'cjin.exe'
     if (Test-Path $exePath) { Remove-Item -Force $exePath }
     if ((Test-Path $InstallDir) -and -not (Get-ChildItem -Force $InstallDir | Select-Object -First 1)) {
         Remove-Item -Force $InstallDir
     }
     if (-not (Test-Path $InstallDir)) {
         Remove-FromUserPath $InstallDir
-        Write-Host "ccjin removed ($exePath, the empty folder and its PATH entry)."
+        Write-Host "cjin removed ($exePath, the empty folder and its PATH entry)."
     } else {
-        Write-Host "ccjin.exe removed from $InstallDir; the folder holds other files, so it and its PATH entry were left."
+        Write-Host "cjin.exe removed from $InstallDir; the folder holds other files, so it and its PATH entry were left."
     }
     exit 0
 }
 
-# 1. Architecture: the asset is ccjin-<version>-windows-<x64|arm64>.zip.
 $osArch = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()
 switch ($osArch) {
     'X64'   { $arch = 'x64' }
     'Arm64' { $arch = 'arm64' }
-    default { Write-Error "ccjin: unsupported architecture '$osArch'."; exit 1 }
+    default { Write-Error "cjin: unsupported architecture '$osArch'."; exit 1 }
 }
-
-# 2. Version: the latest release unless one is named.
 if (-not $Version) {
-    $release = Invoke-RestMethod -Uri "https://api.github.com/repos/$Repo/releases/latest" -Headers @{ 'User-Agent' = 'ccjin-installer' }
+    $release = Invoke-RestMethod -Uri "https://api.github.com/repos/$Repo/releases/latest" -Headers @{ 'User-Agent' = 'cjin-installer' }
     $Version = $release.tag_name
 }
-if (-not $Version) { Write-Error 'ccjin: could not resolve the latest version; set CCJIN_VERSION (for example v0.5.0).'; exit 1 }
+if (-not $Version) { Write-Error 'cjin: could not resolve the latest version; set CJIN_VERSION (for example v2.0.0).'; exit 1 }
 if (-not $Version.StartsWith('v')) { $Version = "v$Version" }
-if ($Version -notmatch '^v[0-9]+(\.[0-9]+){2}(-[0-9A-Za-z.-]+)?$') { Write-Error "ccjin: invalid version: $Version"; exit 1 }
+if ($Version -notmatch '^v[0-9]+(\.[0-9]+){2}(-[0-9A-Za-z.-]+)?$') { Write-Error "cjin: invalid version: $Version"; exit 1 }
 
-# The release public key, embedded byte-identical to distribution/minisign.pub (line 2), so a
-# compromised download host cannot substitute a key. Key id BC4D1E6ABCB5B788.
+# The release key matches distribution/minisign.pub. Pin the fallback verifier by SHA-256.
 $MinisignPubKeyB64 = 'RWSIt7W8ah5NvMXMLQ3+T2flXrQ+J6xoDxDrL62I+8iEkR04YIAlXa12'
-
 function Test-MinisignSignature([string]$ChecksumsFile, [string]$SigFile, [string]$WorkDir) {
-    # Verification uses the minisign binary (.NET has no Ed25519 on Windows PowerShell 5.1). When it
-    # is missing, a hash-pinned minisign 0.12 release is downloaded for this run: it only supplies the
-    # verifier; the trust anchor is the embedded key above. If no verifier can be had, install aborts.
     if (-not (Get-Command minisign -ErrorAction SilentlyContinue)) {
         Write-Host '  minisign not found; fetching a hash-pinned copy...'
         try {
@@ -93,7 +64,6 @@ function Test-MinisignSignature([string]$ChecksumsFile, [string]$SigFile, [strin
             $got = (Get-FileHash -Path $msZip -Algorithm SHA256).Hash
             if ($got -ne $msSha256) { throw "minisign archive SHA-256 mismatch (expected $msSha256, got $got)" }
             Expand-Archive -Path $msZip -DestinationPath $msDir -Force
-            # The archive carries aarch64 and x86_64 builds; take the one for this machine.
             $msArch = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64' -or $env:PROCESSOR_ARCHITEW6432 -eq 'ARM64') { 'aarch64' } else { 'x86_64' }
             $msExe = Get-ChildItem -Path $msDir -Recurse -Filter minisign.exe | Where-Object { $_.FullName -like "*$msArch*" } | Select-Object -First 1
             if (-not $msExe) { $msExe = Get-ChildItem -Path $msDir -Recurse -Filter minisign.exe | Select-Object -First 1 }
@@ -103,44 +73,40 @@ function Test-MinisignSignature([string]$ChecksumsFile, [string]$SigFile, [strin
         }
     }
     if (-not (Get-Command minisign -ErrorAction SilentlyContinue)) {
-        Write-Error 'ccjin: release signature verification needs minisign and it could not be fetched. Install it (winget install minisign, scoop install minisign, or choco install minisign) and run this again.'
+        Write-Error 'cjin: release signature verification needs minisign and it could not be fetched. Install it (winget install minisign, scoop install minisign, or choco install minisign) and run this again.'
         exit 1
     }
     $pubKey = Join-Path $WorkDir 'minisign.pub'
     [IO.File]::WriteAllText($pubKey, "untrusted comment: minisign public key BC4D1E6ABCB5B788`n$MinisignPubKeyB64`n", [Text.Encoding]::ASCII)
-    # Windows PowerShell 5.1 turns a native command's stderr line into a terminating error under
-    # 'Stop', even on success; run the call under 'Continue' and judge by the exit code alone.
+    # Windows PowerShell 5.1 may treat successful native stderr output as a terminating error.
     $savedPreference = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
     $result = & minisign -V -p $pubKey -m $ChecksumsFile -x $SigFile 2>&1
     $verifyExit = $LASTEXITCODE
     $ErrorActionPreference = $savedPreference
     if ($verifyExit -ne 0) {
-        Write-Error "ccjin: signature verification FAILED for checksums.txt; do not proceed. $result"
+        Write-Error "cjin: signature verification FAILED for checksums.txt; do not proceed. $result"
         exit 1
     }
 }
 
-# 3. Download the archive, checksums.txt and its signature; verify both before extracting.
-$asset = "ccjin-$Version-windows-$arch.zip"
+$asset = "cjin-$Version-windows-$arch.zip"
 $base = "https://github.com/$Repo/releases/download/$Version"
-$tmp = Join-Path ([IO.Path]::GetTempPath()) ("ccjin-" + [Guid]::NewGuid().ToString('N'))
+$tmp = Join-Path ([IO.Path]::GetTempPath()) ("cjin-" + [Guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $tmp | Out-Null
 try {
-    Write-Host "Installing ccjin $Version (windows-$arch)..."
-    Invoke-WebRequest -Uri "$base/$asset" -OutFile (Join-Path $tmp $asset) -UseBasicParsing
-    Invoke-WebRequest -Uri "$base/checksums.txt" -OutFile (Join-Path $tmp 'checksums.txt') -UseBasicParsing
-
-    Invoke-WebRequest -Uri "$base/checksums.txt.minisig" -OutFile (Join-Path $tmp 'checksums.txt.minisig') -UseBasicParsing
+    Write-Host "Installing cjin $Version (windows-$arch)..."
+    foreach ($name in @($asset, 'checksums.txt', 'checksums.txt.minisig')) {
+        Invoke-WebRequest -Uri "$base/$name" -OutFile (Join-Path $tmp $name) -UseBasicParsing
+    }
     Test-MinisignSignature (Join-Path $tmp 'checksums.txt') (Join-Path $tmp 'checksums.txt.minisig') $tmp
-
     $line = Get-Content (Join-Path $tmp 'checksums.txt') | Where-Object { ($_ -split '\s+')[1] -eq $asset } | Select-Object -First 1
-    if (-not $line) { Write-Error "ccjin: no checksum for $asset in checksums.txt."; exit 1 }
+    if (-not $line) { Write-Error "cjin: no checksum for $asset in checksums.txt."; exit 1 }
     $expected = ($line -split '\s+')[0].ToLowerInvariant()
     $actual = (Get-FileHash -Algorithm SHA256 (Join-Path $tmp $asset)).Hash.ToLowerInvariant()
-    if ($actual -ne $expected) { Write-Error "ccjin: checksum mismatch for $asset (expected $expected, got $actual)."; exit 1 }
+    if ($actual -ne $expected) { Write-Error "cjin: checksum mismatch for $asset (expected $expected, got $actual)."; exit 1 }
 
-    # Refuse any archive member that is absolute or climbs out with '..', as install.sh does.
+    # Reject absolute paths and parent traversal before extraction.
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $zip = [IO.Compression.ZipFile]::OpenRead((Join-Path $tmp $asset))
     try {
@@ -148,25 +114,21 @@ try {
             $name = $entry.FullName
             $parts = $name -split '[\\/]'
             if ($name -match '^[\\/]' -or $name -match '^[A-Za-z]:' -or $parts -contains '..') {
-                Write-Error "ccjin: archive rejected: unsafe member path '$name'."
+                Write-Error "cjin: archive rejected: unsafe member path '$name'."
                 exit 1
             }
         }
     }
     finally { $zip.Dispose() }
-
     $extract = Join-Path $tmp 'x'
     Expand-Archive -Path (Join-Path $tmp $asset) -DestinationPath $extract
-    $exe = Join-Path $extract 'ccjin.exe'
-    if (-not (Test-Path $exe)) { Write-Error 'ccjin: the archive did not contain ccjin.exe.'; exit 1 }
-
+    $exe = Join-Path $extract 'cjin.exe'
+    if (-not (Test-Path $exe)) { Write-Error 'cjin: the archive did not contain cjin.exe.'; exit 1 }
     $sig = Get-AuthenticodeSignature $exe
-    if ($sig.Status -ne 'Valid') { Write-Error "ccjin: ccjin.exe is not validly signed (status: $($sig.Status))."; exit 1 }
-
-    # 4. Place the binary and add the folder to the user's PATH.
+    if ($sig.Status -ne 'Valid') { Write-Error "cjin: cjin.exe is not validly signed (status: $($sig.Status))."; exit 1 }
     New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
-    Copy-Item -Force $exe (Join-Path $InstallDir 'ccjin.exe')
-    Write-Host "Installed  $InstallDir\ccjin.exe"
+    Copy-Item -Force $exe (Join-Path $InstallDir 'cjin.exe')
+    Write-Host "Installed  $InstallDir\cjin.exe"
 }
 finally {
     Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
@@ -177,6 +139,5 @@ if (-not $userPath -or (($userPath -split ';') | ForEach-Object { $_.TrimEnd('\'
     [Environment]::SetEnvironmentVariable('Path', ($(if ($userPath) { "$userPath;$InstallDir" } else { $InstallDir })), 'User')
     Write-Host "Added $InstallDir to your PATH. Open a new terminal to use it."
 }
-
-& (Join-Path $InstallDir 'ccjin.exe') --version
-Write-Host 'Next: in your git repository, run `ccjin init` (where a jin.toml is already committed: `ccjin run`).'
+& (Join-Path $InstallDir 'cjin.exe') --version
+Write-Host 'Next, review jin.toml in a trusted repository and run cjin prove.'

@@ -3,7 +3,7 @@
 //! process; proved by the Windows ZIT crates/procio/tests/trace_windows.rs.
 
 use crate::ffi::{Handle, Proc, INVALID_HANDLE_VALUE};
-use crate::{patch::Patch, proc_address::proc_address, record_path::record_path, traced::traced};
+use crate::{patch::Patch, proc_address::proc_address, record_path::record_open, traced::traced};
 use crate::wide_cstr::wide_cstr;
 use core::ffi::c_void;
 use core::mem::transmute;
@@ -27,10 +27,13 @@ unsafe extern "system" fn hook(name: *const u16, access: u32, share: u32, securi
     traced(
         // SAFETY: the caller's arguments, passed unchanged to the function it called.
         |_| unsafe { original(name, access, share, security, disposition, flags, template) },
-        |_| {
+        |result| {
+            // CREATE_ALWAYS and OPEN_ALWAYS report ERROR_ALREADY_EXISTS for a prior file.
+            // SAFETY: GetLastError reads the calling thread's last error.
+            let created = disposition == 1 || (matches!(disposition, 2 | 4) && unsafe { crate::ffi::GetLastError() } == 0);
             // SAFETY: the caller's NUL-terminated name, which the call has just read.
             if let Some(path) = unsafe { wide_cstr(name) } {
-                record_path(path);
+                record_open(path, result != INVALID_HANDLE_VALUE, created, access);
             }
         },
     )

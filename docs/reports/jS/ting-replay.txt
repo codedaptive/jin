@@ -1,0 +1,7 @@
+old 108 tests 3 sets Counter({'pass': 108}) 479232 bytes Counter({'wt': 4445, 'stat': 3797, 'out': 648, 'env': 540, 'decl': 216, 'group': 108})
+new 108 tests 26 sets Counter({'pass': 108}) 479232 bytes Counter({'wt': 4445, 'stat': 3797, 'out': 648, 'env': 540, 'decl': 324, 'group': 108})
+verdict differences []
+totals [972, 972, 0, 0] means [4.86, 4.86, 0.0, 0.0]
+wt lost paths 0 sample []
+stat lost paths 0 sample []
+list lost paths 0 sample []

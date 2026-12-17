@@ -1,0 +1,53 @@
+ran pass  0.32s rs:crates/cjin/test/conditions::usage_and_missing_reason_have_distinct_exits
+ran pass  5.76s rs:crates/cjin/test/json::faults::a_different_diagnosis_breaks_the_streak_but_a_skipped_test_keeps_it
+ran pass  3.64s rs:crates/cjin/test/json::faults::a_failed_record_keeps_pending_work_and_outranks_a_failed_history_write
+ran pass  3.09s rs:crates/cjin/test/json::faults::a_live_child_refuses_only_its_test_with_a_fix
+ran pass  9.27s rs:crates/cjin/test/json::faults::a_missing_record_is_retried_and_the_second_fault_reaches_the_owner
+ran pass  0.88s rs:crates/cjin/test/json::missing_listings_name_every_unproven_source
+ran pass  8.59s rs:crates/cjin/test/json::over_limit_prove_stdout_is_one_json_object_with_exit_five
+ran pass  0.43s rs:crates/cjin/test/json::plain_config_error_and_proven_fault_are_json_exit_four
+ran pass  11.79s rs:crates/cjin/test/json::products::a_program_source_edit_reruns_both_launches
+ran pass  16.96s rs:crates/cjin/test/json::products::a_release_image_cannot_stand_in_for_the_traced_product
+ran pass  11.63s rs:crates/cjin/test/json::products::an_undeclared_script_read_reruns_both_launches
+ran pass  9.84s rs:crates/cjin/test/json::products::evidence::a_doc_test_replaces_a_matching_unversioned_203_observation
+ran pass  9.84s rs:crates/cjin/test/json::products::evidence::a_script_must_not_certify_a_program_cargo_replaces_later
+ran pass  8.83s rs:crates/cjin/test/json::products::locking::killing_the_holder_unblocks_the_waiter
+ran pass  8.83s rs:crates/cjin/test/json::products::locking::shared_target_waits_once_and_matches_sequential_proofs
+ran pass  8.83s rs:crates/cjin/test/json::products::locking::the_waiter_must_finish_its_diagnostic_before_the_holder_is_released
+ran pass  0.93s rs:crates/cjin/test/json::proof::environment_change_refuses_with_values_and_pending_reason
+ran pass  0.93s rs:crates/cjin/test/json::proof::live_batch_claim_is_a_refusal_with_the_owner_and_fix
+ran pass  0.93s rs:crates/cjin/test/json::proof::proven_passes_with_the_recorded_id_and_no_runs
+ran pass  0.93s rs:crates/cjin/test/json::proof::proven_returns_matching_result_ids_and_explains_missing_proof
+ran pass  13.55s rs:crates/cjin/test/json::python::python_depth_warns_once_at_four_links_and_is_quiet_at_three
+ran pass  3.46s rs:crates/cjin/test/json::recording::accepted_utilities_run_before_copying_in_collection_and_in_a_clean_child
+ran pass  3.46s rs:crates/cjin/test/json::recording::entitled_log_refuses_only_its_listing_and_can_be_retried
+ran pass  3.46s rs:crates/cjin/test/json::recording::invalid_recording_width_is_rejected_only_when_recording
+ran pass  3.46s rs:crates/cjin/test/json::recording::recording_without_a_worker_setting_gives_each_test_exclusive_use
+ran pass  3.46s rs:crates/cjin/test/json::recording::recording_workers_keep_separate_homes_temporary_folders_and_scan_files
+ran pass  3.46s rs:crates/cjin/test/json::recording::unknown_listing_size_cannot_complete_recording
+ran pass  2.72s rs:crates/cjin/test/json::runtime_drive::full_path_records_the_installed_program
+ran pass  2.72s rs:crates/cjin/test/json::runtime_drive::path_search_records_the_installed_program
+ran pass  2.72s rs:crates/cjin/test/json::runtime_drive::repeated_launch_reuses_a_verified_image
+ran pass  2.72s rs:crates/cjin/test/json::runtime_drive::replacement_gets_a_new_copy
+ran pass  2.72s rs:crates/cjin/test/json::runtime_drive::same_size_and_mtime_replacement_reruns
+ran pass  2.72s rs:crates/cjin/test/json::runtime_drive::shebang_preserves_interpreter_optional_argument_script_and_caller_arguments
+ran pass  2.72s rs:crates/cjin/test/json::runtime_drive::signing_leaves_installed_bytes_unchanged
+ran pass  2.72s rs:crates/cjin/test/json::runtime_drive::unchanged_program_reuses_the_answer
+ran pass  2.28s rs:crates/cjin/test/json::runtime_drive::refusals::blocked_cache_prevents_exec
+ran pass  2.28s rs:crates/cjin/test/json::runtime_drive::refusals::blocked_cache_prevents_spawn
+ran pass  2.28s rs:crates/cjin/test/json::runtime_drive::refusals::different_traceable_bytes_are_refused
+ran pass  2.28s rs:crates/cjin/test/json::runtime_drive::refusals::entitled_program_is_refused
+ran pass  2.28s rs:crates/cjin/test/json::runtime_drive::refusals::executable_relative_load_is_refused
+ran pass  2.28s rs:crates/cjin/test/json::runtime_drive::refusals::loader_relative_load_is_refused
+ran pass  2.28s rs:crates/cjin/test/json::runtime_drive::refusals::still_hardened_copy_is_refused
+ran pass  0.88s rs:crates/cjin/test/json::unrecorded_refusal_gives_the_exact_fix
+ran pass  2.51s rs:crates/cjin/test/json::upgrade::a_204_recording_keeps_the_same_cargo_and_python_results
+ran pass  11.57s rs:crates/cjin/test/json::upgrade::a_changed_fingerprint_reopens_every_case_of_only_that_runner
+finding: 1 tests are marked ignored and never run: rs:crates/procio/test/trace_macos::helper_reads_files
+inefficient tests detected: 45 tests in crates/cjin-runner-cargo rerun when any of its 26 files changes; this change edited 2 files and ran 45 tests.
+recommendation: split crates/cjin-runner-cargo into micro-libs of related functions, each with its own tests.
+inefficient tests detected: 45 tests in crates/procio rerun when any of its 297 files changes; this change edited 2 files and ran 45 tests.
+recommendation: split crates/procio into micro-libs of related functions, each with its own tests.
+inefficient tests detected: 13 tests took over 5 s: rs:crates/cjin/test/json::faults::a_different_diagnosis_breaks_the_streak_but_a_skipped_test_keeps_it (5.8 s), rs:crates/cjin/test/json::faults::a_missing_record_is_retried_and_the_second_fault_reaches_the_owner (9.3 s), rs:crates/cjin/test/json::over_limit_prove_stdout_is_one_json_object_with_exit_five (8.6 s), rs:crates/cjin/test/json::products::a_program_source_edit_reruns_both_launches (11.8 s), rs:crates/cjin/test/json::products::a_release_image_cannot_stand_in_for_the_traced_product (17.0 s), rs:crates/cjin/test/json::products::an_undeclared_script_read_reruns_both_launches (11.6 s), rs:crates/cjin/test/json::products::evidence::a_doc_test_replaces_a_matching_unversioned_203_observation (9.8 s), rs:crates/cjin/test/json::products::evidence::a_script_must_not_certify_a_program_cargo_replaces_later (9.8 s), rs:crates/cjin/test/json::products::locking::killing_the_holder_unblocks_the_waiter (8.8 s), rs:crates/cjin/test/json::products::locking::shared_target_waits_once_and_matches_sequential_proofs (8.8 s), rs:crates/cjin/test/json::products::locking::the_waiter_must_finish_its_diagnostic_before_the_holder_is_released (8.8 s), rs:crates/cjin/test/json::python::python_depth_warns_once_at_four_links_and_is_quiet_at_three (13.5 s), rs:crates/cjin/test/json::upgrade::a_changed_fingerprint_reopens_every_case_of_only_that_runner (11.6 s).
+recommendation: make rs:crates/cjin/test/json::faults::a_different_diagnosis_breaks_the_streak_but_a_skipped_test_keeps_it faster or split it; a test should finish in under 5 s.
+433 tests: 72 answered, 45 ran, 316 remaining. exit 5

@@ -37,10 +37,11 @@ pub(crate) fn run_traced_windows(spec: &RunSpec, clean: &CleanRun) -> Measured<T
     let library: Vec<u16> = library.as_os_str().encode_wide().chain([0]).collect();
     let mut root = None;
     let mut joined = Vec::new();
+    let mut leftovers = Vec::new();
     let mut watch_unseen = Vec::new();
     let Measured { run: report, other_load } = run_clean_watched(spec, clean, |spec, child, start| {
         root = Some(child.id());
-        watch_traced(spec, child, start, &library, &mut joined, &mut watch_unseen)
+        watch_traced(spec, child, start, &library, &mut joined, &mut watch_unseen, &mut leftovers)
     });
     let reports = read_reports(&folder.join("reports"));
     remove(&folder);
@@ -48,8 +49,24 @@ pub(crate) fn run_traced_windows(spec: &RunSpec, clean: &CleanRun) -> Measured<T
         Some(pid) => collect_trace(&reports, &joined, (pid, program)),
         None => (BTreeSet::new(), vec![Unseen { program: program.to_path_buf(), why: UnseenWhy::NotInjected }]),
     };
+    let mut processes = std::collections::BTreeMap::<u32, crate::traced_run::ProcessReads>::new();
+    let mut read = read;
+    let mut kinds = std::collections::BTreeMap::new();
+    for (pid, owner) in reports {
+        for (child, image) in owner.children {
+            processes.entry(child).or_default().parent = pid;
+            read.insert(image);
+        }
+        let process = processes.entry(pid).or_default();
+        process.image = owner.image.unwrap_or_default();
+        process.paths = owner.read.into_iter().map(|path| (path, crate::ReadKind::Open)).collect();
+        for (path, access) in owner.writes {
+            process.paths.insert(path.clone(), access);
+            kinds.entry(path).and_modify(|k: &mut crate::ReadKind| *k = (*k).max(access)).or_insert(access);
+        }
+    }
     unseen.extend(watch_unseen);
-    Measured { run: TracedRun { report, read, unseen }, other_load }
+    Measured { run: TracedRun { report, processes, read, kinds, leftovers, unseen }, other_load }
 }
 
 /// Removes the trace folder; a failure is one line on stderr.

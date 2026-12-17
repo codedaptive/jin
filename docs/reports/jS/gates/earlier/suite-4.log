@@ -1,0 +1,79 @@
+cjin: waiting for cjin 31261 in /private/tmp/jS.lakwJm/rust-pair to finish with /Users/bob/devlop/jin-jS/target-jS
+ran pass  0.15s rs:crates/cjin-evaluator/test/conditions::a_rescan_inside_build_output_loses_nothing_but_one_in_sources_voids_the_proof
+ran pass  0.15s rs:crates/cjin-evaluator/test/conditions::cache_names_must_match_a_whole_component_in_reads_and_events
+ran pass  0.15s rs:crates/cjin-evaluator/test/conditions::excludes_private_state_and_tools_but_not_neighbors
+ran pass  0.15s rs:crates/cjin-evaluator/test/conditions::listing_skips_hidden_cache_and_target
+ran pass  0.15s rs:crates/cjin-evaluator/test/conditions::skips_scratch_and_registers_missing_probes
+ran pass  0.15s rs:crates/cjin-evaluator/test/conditions::temporary_worktree_keeps_tracked_inputs_but_skips_sibling_scratch
+ran pass  0.15s rs:crates/cjin-evaluator/test/conditions::visible_listings_and_commit_states_override_disk
+ran pass  0.15s rs:crates/cjin-evaluator/test/conditions::watch_reports_an_edit_and_drains_it
+ran pass  0.15s rs:crates/cjin-evaluator/test/conditions::worktree_cache_refreshes_and_preserves_kinds
+ran pass  0.32s rs:crates/cjin-evaluator/test/listing::only_the_owners_listing_ignores_its_untracked_leftover
+ran pass  0.31s rs:crates/cjin-evaluator/test/overlap::a_worker_never_reuses_another_workers_cached_hash
+ran pass  0.31s rs:crates/cjin-evaluator/test/overlap::an_event_reaches_every_overlapping_test_but_no_later_one
+ran pass  0.31s rs:crates/cjin-evaluator/test/overlap::overlapping_workers_see_cache_creation_without_counting_bytecode_as_an_edit
+ran pass  2.19s rs:crates/cjin-evaluator/test/python::a_record_change_or_path_reorder_changes_only_the_affected_fingerprint
+ran pass  0.04s rs:crates/cjin-execution/test/session::broken_traces_never_return_a_recordable_result
+ran pass  0.04s rs:crates/cjin-execution/test/session::compilation_members_do_not_repeat_as_read_rows
+ran pass  0.04s rs:crates/cjin-execution/test/session::edit_after_begin_refuses_the_result
+ran pass  0.04s rs:crates/cjin-execution/test/session::homebrew::absent_copies_name_their_formula_in_the_refusal
+ran pass  0.04s rs:crates/cjin-execution/test/session::homebrew::keg_only_prefixed_and_gnubin_programs_get_plain_names
+ran pass  0.04s rs:crates/cjin-execution/test/session::homebrew::protected_time_stays_refused_without_a_gnu_alternative
+ran pass  0.04s rs:crates/cjin-execution/test/session::lost_event_or_changed_directory_member_refuses_recording
+ran pass  0.04s rs:crates/cjin-execution/test/session::lost_record_names_the_case_and_only_the_fault
+ran pass  0.04s rs:crates/cjin-execution/test/session::only_protected_inert_programs_are_registered_unseen
+ran pass  0.04s rs:crates/cjin-execution/test/session::outputs::a_bytecode_write_explains_the_package_timestamp_but_not_a_sibling_edit
+ran pass  0.04s rs:crates/cjin-execution/test/session::outputs::a_created_name_cannot_hide_a_tracked_replacement_or_a_sibling_edit
+ran pass  0.04s rs:crates/cjin-execution/test/session::outputs::another_workers_first_bytecode_cache_does_not_invalidate_a_directory_probe
+ran pass  0.04s rs:crates/cjin-execution/test/session::outputs::creation_cannot_hide_another_change_in_the_same_listing
+ran pass  0.04s rs:crates/cjin-execution/test/session::programs::an_unannounced_child_holds_its_test_on_the_observed_inputs
+ran pass  0.04s rs:crates/cjin-execution/test/session::programs::registration_uses_the_verified_program_hash_even_after_replacement
+ran pass  0.04s rs:crates/cjin-execution/test/session::startup_failure_stops_even_with_a_local_fault
+ran pass  0.04s rs:crates/cjin-execution/test/session::untracked_open_refuses_recording
+ran pass  0.09s rs:crates/cjin-feedback/test/conditions::broad_uses_nearest_package_and_distinct_existing_sources
+ran pass  0.09s rs:crates/cjin-feedback/test/conditions::counts_only_cargo_cases
+ran pass  0.09s rs:crates/cjin-feedback/test/conditions::more_than_fifty_cases_make_a_small_package_broad
+ran pass  0.09s rs:crates/cjin-feedback/test/conditions::slow_and_wide_thresholds
+ran pass  0.06s rs:crates/cjin-limits/test/conditions::a_wide_recording_takes_the_serial_bounds_per_worker
+ran pass  0.06s rs:crates/cjin-limits/test/conditions::batch_sizes_include_the_last_selection_and_estimate_splits
+ran pass  0.06s rs:crates/cjin-limits/test/conditions::stops_at_first_overflow
+ran pass  0.09s rs:crates/cjin-outcome/test/conditions::cargo_requires_exact_name_count_and_exit
+ran pass  0.09s rs:crates/cjin-outcome/test/conditions::pytest_requires_one_consistent_verdict
+ran pass  0.20s rs:crates/cjin-outcome/test/file::incomplete_duplicate_and_crashed_harnesses_cannot_answer
+ran pass  0.03s rs:crates/cjin-plan/test/conditions::disputes_and_outcome_precedence
+ran pass  0.03s rs:crates/cjin-plan/test/conditions::environment_refusal_names_the_row_values_and_fix
+ran pass  0.03s rs:crates/cjin-plan/test/conditions::new_and_changed_tests_keep_reasons_and_estimates
+ran pass  0.03s rs:crates/cjin-plan/test/conditions::only_matching_keys_can_dispute
+ran pass  0.03s rs:crates/cjin-plan/test/conditions::recheck_refreshes_disputes_and_rejects_edited_inputs
+ran pass  0.03s rs:crates/cjin-plan/test/conditions::recurring_refusals_have_no_estimate_until_the_reason_or_an_input_changes
+ran pass  0.36s rs:crates/cjin-repo-contract/test/contract::visible_adds_only_unignored_files
+ran pass  0.29s rs:crates/cjin-repo-git/test/conditions::lowest_root_and_commit_states_survive_worktree_changes
+ran pass  0.29s rs:crates/cjin-repo-git/test/conditions::rejects_non_worktree_and_unknown_tree
+ran pass  0.05s rs:crates/cjin-report/test/conditions::batch_size_time_count_and_files_are_in_the_json
+ran pass  0.05s rs:crates/cjin-report/test/conditions::changed_files_orders_by_count_then_name_and_limits_to_ten
+ran pass  0.05s rs:crates/cjin-report/test/conditions::deep_warning_and_optional_recommendation
+ran pass  0.05s rs:crates/cjin-report/test/conditions::refusal_keeps_counts_findings_and_tests_without_a_result
+ran pass  0.05s rs:crates/cjin-report/test/conditions::report_distinguishes_ran_from_disputed_answers
+ran pass  0.05s rs:crates/cjin-report/test/conditions::tracer_faults_then_refusals_then_work_then_failures_then_success
+ran pass  0.07s rs:crates/cjin-rows/test/conditions::hashes_the_git_blob_header_as_well_as_the_bytes
+ran pass  0.07s rs:crates/cjin-rows/test/conditions::keys_ignore_order_and_repeats_but_include_state
+ran pass  0.07s rs:crates/cjin-rows/test/conditions::stored_kinds_and_path_states_are_stable
+answered error rs:crates/cjin/test/json::python::python_depth_warns_once_at_four_links_and_is_quiet_at_three (result 18f159b82124cd08-de30-11)
+    running 1 test
+    test python::python_depth_warns_once_at_four_links_and_is_quiet_at_three ... FAILED
+    
+    failures:
+    
+    ---- python::python_depth_warns_once_at_four_links_and_is_quiet_at_three stdout ----
+    
+    thread 'python::python_depth_warns_once_at_four_links_and_is_quiet_at_three' (217600729) panicked at crates/cjin/tests/json/python.rs:25:9:
+    Output { status: ExitStatus(unix_wait_status(15)), stdout: "", stderr: "" }
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+    
+    
+    failures:
+        python::python_depth_warns_once_at_four_links_and_is_quiet_at_three
+    
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 45 filtered out; finished in 30.15s
+finding: 1 tests are marked ignored and never run: rs:crates/procio/test/trace_macos::helper_reads_files
+433 tests: 91 answered, 59 ran, 283 remaining. exit 5

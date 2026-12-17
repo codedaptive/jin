@@ -41,5 +41,5 @@ pub(crate) fn watch_run(spec: &RunSpec, child: &mut Child, start: Instant) -> (O
             return (Outcome::CouldNotStart { reason }, None);
         }
     };
-    watch_job(spec, child, &job, start, &mut || {})
+    watch_job(spec, child, &job, start, &mut || {}, &mut Vec::new())
 }
