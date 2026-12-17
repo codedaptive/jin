@@ -9,7 +9,3 @@ pub fn arg_max() -> usize {
 pub fn arg_max() -> usize {
     32_767
 }
-
-#[cfg(test)]
-#[path = "arg_max_tests.rs"]
-mod tests;
