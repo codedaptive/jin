@@ -1,3 +1,4 @@
+use crate::is_test::is_test;
 use crate::Survey;
 use std::collections::BTreeMap;
 
@@ -28,7 +29,7 @@ pub fn reaches(survey: &Survey) -> Vec<Reach> {
                 continue;
             }
             reach.files.push(file.clone());
-            if survey.is_test(file) {
+            if is_test(survey, file) {
                 reach.tests.push(file.clone());
             }
         }
