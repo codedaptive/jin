@@ -5,6 +5,28 @@ use super::{Cargo, TestCase};
 use std::ffi::OsString;
 
 const THREADS: &str = "--test-threads=1";
+const PATH_MAX: usize = if cfg!(target_os = "macos") { 1024 } else { 4096 };
+const UNSEEN_BYTES: usize = {
+    let names = cjin_tracer::ACCEPTED_UNSEEN;
+    let mut bytes = names.len().saturating_sub(1);
+    let mut i = 0;
+    while i < names.len() {
+        bytes += names[i].len();
+        i += 1;
+    }
+    bytes
+};
+const CHILD_ENV_HEADROOM: [usize; 9] = [
+    "JIN_SYSTEM_TOOLS=cc:c++:clang:clang++:ld:ld64:xcrun:ar".len(),
+    "PATH=".len() + PATH_MAX + ":".len(),
+    "JIN_TOOLS=".len() + PATH_MAX,
+    "JIN_UNSEEN=".len() + UNSEEN_BYTES,
+    "TMPDIR=".len() + PATH_MAX,
+    "LANG=C.UTF-8".len(),
+    "LC_ALL=C.UTF-8".len(),
+    "TZ=UTC".len(),
+    "HOME=".len() + PATH_MAX,
+];
 
 impl Cargo<'_> {
     pub(super) fn plan_runs(
@@ -28,6 +50,7 @@ fn fixed_size(
     let command = measured(program.len()) + measured(THREADS.len());
     if !counts_env { return command; }
     command
+        + CHILD_ENV_HEADROOM.into_iter().map(measured).sum::<usize>()
         + env.iter().map(|(key, value)| measured(key.len() + 1 + value.len())).sum::<usize>()
         + inherited.iter().map(|(key, value)| measured(key.len() + 1 + value.len())).sum::<usize>()
 }
