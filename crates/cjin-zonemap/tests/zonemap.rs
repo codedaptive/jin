@@ -78,6 +78,17 @@ fn r62_only_zones_whose_code_uses_each_other_are_merged_and_a_test_using_another
     assert_eq!(advised.alone.len(), 1, "product code of one zone using another is left alone");
 }
 
+#[test]
+fn r62_a_use_ting_is_not_sure_of_gives_no_merge() {
+    let mut survey = survey();
+    survey.units.clear();
+    assert_eq!(advice(&survey, &reaches(&survey)).merges.len(), 1);
+    survey.uncertain.insert("a".into(), ["crates/b/src/lib.rs".to_string()].into());
+    let found = reaches(&survey);
+    assert!(found.iter().any(|r| r.from == "b" && r.into == "a" && r.files == ["crates/b/src/lib.rs"]));
+    assert!(advice(&survey, &found).merges.is_empty());
+}
+
 /// Ruling 63: a test using one source file of its own zone is proposed at the lowest level, one using several at the
 /// zone level, one using another zone above the zones.
 #[test]
