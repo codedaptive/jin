@@ -1,59 +1,57 @@
-# Code Chi Jin 2.0
+# Code Chi Jin
 
-> Prove only what changed. The cjin command records what each test compiled
-> or read and reuses a result when those inputs match. A matching failure
-> stays a failure. Conflicting results cannot prove a test.
+> Run `cjin prove --level <word>` where you would have run tests. Jin runs the tests a change needs, answers the
+> rest from receipts, says what it did not run and why, and exits with a code. It stands on Code Chi Ting.
 
 ## Start here
 
-- [README](README.md) covers source installation, runner configuration and commands.
-- [Agent guide](AI_START_HERE.md) explains how to work on an edit and interpret JSON results.
-- [Recording guide](docs/jJ-recording-spec.md) covers file grouping, isolation and tracing.
-- [Security policy](SECURITY.md) explains which code runs and how to report a problem.
+- [README](README.md): install, first success in five minutes, commands, exit codes.
+- [Agent guide](AI_START_HERE.md): when Jin helps, what not to promise, how to act on the result.
+- [Specification](docs/spec/SPEC-jin.md): every rule, numbered.
 
-Use Git and stable Rust. With ccsrvlib checked out beside Jin, run
-`cargo install --locked --path crates/cjin` in the Jin workspace.
-Check `cjin --version` and `cjin --help`.
+## When it helps
 
-## Configure a trusted repository
+After an edit to code or tests. Jin runs only the tests the change reaches, at the level asked for and below, in the
+zones the change touches or the one `--zone` names, never chosen by the current folder. Untouched code is trusted;
+a test with no stored result that no change reaches is not run. A receipt goes stale only when the code it covers or
+the test is edited, never because a tool or package changed.
 
-Review jin.toml, build scripts and tests first. Even a plan can build test
-binaries or collect tests. Use a Git repository with a commit and full history.
-Commit a jin.toml at its root. Give each runner a unique name.
+## How to work with it
 
-```toml
-[[runner]]
-name = "rs"
-kind = "cargo"
-roots = ["crates/cjin-limits"]
-```
+- Read `jin.toml`: `levels` (lowest first), `[[zone]]` tables (`name`, `paths`), `outside` and `[[runner]]` tables.
+- `cjin --help` lists every verb and option; each verb answers `--help`.
+- `cjin init` drafts `jin.toml` (levels, a runner table for each Cargo, Python or Swift project at the root, and the
+  zone map, a whole folder when all its files go to one zone) and never changes a map or runner tables that exist.
+  A refused `init` writes nothing. It advises a merge
+  only for zones that use each other both ways; for one-way use it names the tests and two fixes: a higher level or
+  a stand-in. A test above the zones reruns on any edit in a zone it reaches until Ting can say whether the reach
+  goes through the zone's interface.
+- Create test files with `cjin new-test <path> --level <word>`. A test file without its `codechi:test <level>` line
+  is never run; `cjin init --undeclared` lists the line each one needs, for test files only. The line goes on the
+  first lines, before any code (`#![cfg(unix)]` is code). Committing declarations selects nothing. For a test Ting
+  cannot place, it gives the line of the one file the build says holds it, or says it is left out until Ting's
+  index places it, naming `ccting grep`.
+- Run `cjin prove --level <word>` after an edit. `--plan` says what would run. `cjin proven --level <word>` checks
+  receipts with nothing run.
+- Accept "held, not run". Never rerun to be sure: a test whose stored result holds is never run again, pass or fail.
+- Pass a time budget with `--within 150s`. A call makes progress or says why not. No test starts after the bound;
+  the call's first file starts even when its earlier durations exceed the time left, later ones that do wait. A
+  running test the bound stops runs again on the next call, and leaves nothing running. Tests that finished are
+  saved before the call ends. On exit 5, repeat the same command; exit 4 under `--within` means the bound left no
+  time to make progress. `--jobs <n>` runs test files at once.
+- Act on the last lines of output.
 
-Use paths relative to the repository root. Cargo roots are package directories.
-For pytest, use kind = "pytest" and test directories. Set program to the
-interpreter with pytest installed if it differs from python3.
+## Exit codes
 
-## Record and prove
+0 holds. 1 a test failed, ended in error or is disputed. 3 refused: do what the last lines say. 4 Jin could not run
+or read, or `--within` left no time to make progress. 5 `--within` ran out: repeat the same command.
 
-`cjin prove` runs every test with no stored result. A stored result goes stale
-only when its code or its test is edited. Cargo and pytest normally run cases
-in the same file together, with shared inputs and individual outcomes. Jin stores results in a local SQLite database shared
-by clones and worktrees of the repository on this machine.
+## What not to promise
 
-- `cjin prove --plan` previews the selection. A plan establishes no proof.
-- `cjin prove` runs selected tests and answers the rest from recorded results.
-- `cjin proven` checks the working tree without running tests. Use
-  `cjin proven HEAD` for the committed tree and its own configuration.
-- `cjin tests-for <file>...` looks up tests by the files' current contents.
-- `cjin show` reports findings and saved failure output. Use `--gaps` for
-  tracked source files with no recorded readers and pending tests.
-- `cjin forget <test> --because "<reason>"` sets aside matching results
-  after diagnosing a machine-caused error or dispute.
-
-The prove, proven and tests-for commands accept --json. Read the exit code
-alongside the report. For prove, 0 means success, 1 means missing proof or
-a nonpassing result, 3 means refusal and 4 means Jin could not finish.
-On 5, repeat the same command to continue. For proven, 0 means proven,
-1 means unproven and 4 means Jin could not answer.
+Not that tests ran when they held from a receipt. Not that a receipt is complete when Jin said tests were left out. Not
+that the whole suite passed. Not that the level above is safe when Jin said a change reaches a zone's public interface
+(that line never changes the exit code). Not a count Jin printed as "not yet known". Not a full run unless a person
+asked for `--full --because "<reason>"`.
 
 ## Project
 

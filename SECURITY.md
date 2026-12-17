@@ -1,31 +1,23 @@
 # Security Policy
 
-Code Chi Jin 2.0 runs build tools and tests under your account. Use `cjin`
+Code Chi Jin runs build tools and tests under your account. Use `cjin`
 only in repositories you trust.
 
 ## Before running Jin
 
-Review `jin.toml`, the configured interpreters, build scripts, dependencies
-and tests. A Cargo build can execute build scripts. Pytest can import code
-while collecting tests. Both can happen during `cjin prove --plan`, even
-though a plan skips the selected tests.
+Review `jin.toml`, build scripts, dependencies and tests. A Cargo build can
+execute build scripts. Pytest can import code while collecting tests.
 
-Jin traces inputs to decide which results it can reuse. Tracing does not
-isolate untrusted code. A program you run can access files and the network
-with your permissions. Review the environment variables listed in
-`caller_env` before sharing them with tests.
+Jin traces what tests read so it can select them after a later edit. Tracing
+does not isolate untrusted code. A program you run can access files and the
+network with your permissions.
 
-## Recorded results
+## Stored results
 
-Jin keeps inputs and results in a local SQLite database shared by worktrees
-and clones of the same repository on this machine. Protect the database
-and its directory from untrusted writers. Saved failure output can contain
+Jin keeps results and receipts in its database, outside the repository's
+tree. Protect the database and its directory from untrusted writers. Saved failure output can contain
 private paths or secrets. Review output from `cjin show` and JSON reports
 before sharing them.
-
-Use `cjin proven <commit>` to check recorded passes against that commit's
-tree and configuration without running tests. The answer depends on the
-local records and the current machine's external inputs.
 
 ## Release downloads
 

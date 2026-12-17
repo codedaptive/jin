@@ -1,784 +1,650 @@
-# SPEC: Jin, the proving tool
+# SPEC: Jin
 
-Bob, 2026-11-20: "The proving tool is Tensile". Later that day he asked "Where is the tensile spec", pointed to the page "Four tools for teams of coding agents" (`agent-tools/index.html`), and ordered a team: "we need a new jj team tensile to implement this spec; nothing has been created yet." (as `creator` relayed it to codeteam-jj, naming the mission as the spec). This document is the product spec under that mission. It describes the finished tool, in the page's words: zone, request, folder, squash, batch, integration, proven code.
+This is the one specification of Jin, the command `cjin`. It describes the finished product. It is folded from the
+design page of 2026-12-15 (Bob) and the thirteen pages of rulings made on 2026-12-15 and 2026-12-16. It replaces the
+specifications of Jin 1 (`ccjin`) and Jin 2.0.
 
-**Bob's rulings on where receipts live, 2026-11-20.** A first draft kept them in a store beside git. Of that: "A database that store different records that don't auto build to be the same is a very dangerous practice." Then: "store them in a directory in the repo root /validation/tensile and build the database on the fly from that and put it in .tensile and git ignore the store; use the store for speed and the directory for sharing. read from store; write to both." And: "the receipts would go forward with the validation folder. similar to other things like minisign they improve confidence". Sections 7, 8 and 12 are built on those lines.
+Each rule is numbered and appears once. The tag after a rule names where it comes from: `[design]` is the design
+page, `[r20]` is ruling 20, `[help]` marks a spelling taken from `cjin --help` where the design gives none,
+`[config]` marks a `jin.toml` spelling taken from what the program reads, and `[answer]` marks a point the designer
+settled when rulings 9 were handed over. Bob's own decisions are the design page and the rulings marked `Bob`; the
+others stand unless he overturns them. Where a later ruling narrows an earlier one, the rule here says what the
+later one says.
 
-Only the quoted lines are Bob's. Every other line is his Claude chat session's proposal: the file names inside that directory, the verbs, the words for a verdict, and each rule. The mission governs. Where this goes past it, section 19 says so. Bob, 2026-11-20: "please decide and make sure there are nothing left here undecided because it will never surface again". At that direction the session decided those points; they stand as written, and nothing in this spec is left open (section 22). Designer-Jin rules on the mechanics. Nothing here is built. The examples of output show the shape asked for; none is a capture.
+## 1. What Jin is
 
-team-tensile was set up by codeteam-jj on 2026-11-20: repository `~/devlop/tensile`, crates `procio`, `checks`, `receipts`, `runners` and `cli`, binary `tn`. It was still halted when this was written.
+1.1 Jin is a command an agent or a person runs in place of running tests, as they would run lint. Given a change and
+a level, it runs the tests that change needs, says which tests it did not run and why, and points out tests that are
+not earning their place. [design]
 
-**The name, 2026-11-25.** The tool is `ccjin` (PLAN-finish-jin step 2): the binary, the check file `jin.toml`, the directory `validation/jin/` and the store `.jin/`, with no second name (Bob, 2026-11-24: "the tools change as they land"). Bob's quotes and the history above keep the old names as he wrote them. Tensile is no longer a name of anything: the product, the repository and the team are Jin (Bob, 2026-11-28: "tensile no longer exists as a product name").
+1.2 Jin reports and exits with a code. It never decides what a result blocks. It knows no owners, gates, teams or
+folders to widen; those belong to the caller. [design]
 
-It rests on `MISSION-tensile-2026-11-20.md` and on the working logic in codeteam-jj's `bin/zone-tool`, read in full on 2026-11-20 at `7e16b3b5`. An independent review (codex, read-only) attacked the drafts for cases of false proof; it was run three times, the last on the design with receipts in the repository; its corrections are in sections 4 to 14.
+1.3 Jin exists to stop agents writing tests with no value, and to stop them rerunning tests because "only a run I
+made can be trusted". [design]
 
-Changed the same day for the test study (`25-PLAN-test-economy-2026-11-20.md`): rows of a table test are entries of their own (section 10); the mutation measure is out (section 15); a removed test is named as a fact (section 9); validation runs only what has no receipt (section 17).
+1.4 Jin names no owner. Its output states facts and never says who should act. [r16]
 
-## 1. What it is
+1.5 Jin asks no questions. It prints facts, takes options and returns an exit code. [r53]
 
-| Command | Tool | Job |
-|---|---|---|
-| `ccting` | Ting | reads the code |
-| `cctao` | Tao | checks the code |
-| `ccjin` | Jin | proves the code |
+1.6 Jin never falls back to running more. When it cannot decide, it refuses and names the cause. [design]
 
-**Jin: the tests, already run.** It runs the checks a repository declares, keeps a receipt for every run, and answers from the receipt when nothing the check covers has changed. An agent stops saying "the tests pass" and shows the receipt. Nobody runs the same tests on the same code twice.
+## 2. The tree, zones and levels
 
-The page calls the main branch proven code: "holds only code that has passed its tests". Jin is the tool that says, for any commit and any folder, what is proven and what is not, and by which run.
+2.1 The repository is a tree of nodes: the repository, its zones (kits, libraries), and the units inside them. The
+depth is not fixed. [design]
 
-## 2. The problem it answers
+2.2 For now the tree has three tiers: the repository, its zones, and each zone's units. A unit is one source file of
+a zone. More tiers can come later; nothing may assume exactly three. [r3]
 
-The page's fourth problem is "Testing is too much or too little": "Running every test for every change is too slow. Running only the changed package's tests misses the packages that call it." Four more sit beside it.
+2.3 Zones are declared. `jin.toml` names each zone and the paths it holds. Nothing is guessed from crates or
+folders, and Jin reads no other tool's files to find zones. `cjin init` drafts the first map (rule 9.9). [r2, r46]
 
-- **The same tests are run again on the same code.** zone-tool's own text gives the count that made codeteam build a record: "63% of suite runs repeated an unchanged tree within the hour".
-- **The agent's word is the only record.** Bob's request-lead loop draft (`request-lead-loop-draft.md` in the v5.5 catalog) counted the test runner returning no report 14 of 143 times on 1 to 9 November. Forge v1 found worse (`Sources/ForgeCore/BehavioralGate.swift` at `f61fdedf^` in `~/devlop/forge`): "six of eight expr-gauntlet arms shipped crashing or format-defective binaries that every static audit, human review, and unit test suite passed".
-- **Raw test output is read by a model.** A run prints thousands of lines to say three tests failed. Every line read stays in the agent's context and is paid for again on later turns.
-- **A run that says nothing about the code is taken as a verdict.** Here, a package that would not resolve and a build folder held by another build were each recorded as a failure of the code, and a run that ran no test was recorded as a pass (section 18).
+2.4 A file in no zone belongs to the repository node only. It is nobody's unit. Jin gives the count of such files in
+one line. [r26]
 
-Running a test command, reading its result, and knowing whether an earlier result still holds are mechanical work with one right answer. They belong in a program, not in a model's context.
+2.5 Every test has a level and faces inward. A ZUT tests one unit. A ZIT tests the units of one zone working
+together. A test across zones is at the next level up, and the top level is repository-wide. ZUTs and ZITs never
+leave their zone. [design]
 
-| Without Jin, the agent has to | With Jin |
-|---|---|
-| Know each project's test command, its flags and its filters | Run one command: `ccjin run` |
-| Run everything, or guess which tests a change needs | Only the checks whose covered code changed are run; with Ting, only the tests the change reaches |
-| Run again to be sure, or because another agent's result cannot be seen | The earlier receipt answers, in any folder and in any clone that has the commit, and nothing is started |
-| Read the runner's whole output to find the failures | One report: each failing test with its place and its message. The whole output is kept on disk |
-| Tell a failure from a broken run, a hang, or a run of zero tests | Each is a verdict of its own, and none of them is ever a pass |
-| Say "the tests pass" in a report | Give the receipt. It is a file in the repository: anyone can read it, and a script can ask whether a commit is proven |
-
-## 3. How it works
-
-1. **One file declares the checks.** `jin.toml`, at the top of a repository or in a package. Each check names a command, what code it covers, and what kind of proof it is.
-2. **Jin runs each check as a program** and keeps everything the program printed.
-3. **Every whole run leaves one receipt, never changed afterwards.** It is a small file in the repository, under `validation/jin/`: the check, the code it ran against, the command, the platform and the tools, the verdict, and the failing tests.
-4. **Receipts travel with the code.** They are saved, pushed and pulled like any other file. A commit carries the proof of its own code, and every clone reads the same receipts.
-5. **A local store makes it fast.** `.jin/`, which git ignores, is an index built from that directory, with the logs beside it. It can be deleted at any time and no answer changes. Jin reads from the store and writes to both.
-6. **A receipt answers a later run** only when nothing that could change the answer has changed: the covered code and the check's own definition.
-7. **It says what a receipt does not show:** what the check covers and what it leaves out, where and with which tools it ran, tests that were skipped, tests that ran last time and did not run this time, and a run on the same code that disagreed.
-
-It runs and records. It never edits code, never writes a test, never commits, and never decides what a verdict blocks.
-
-## 4. The check file
+2.6 `jin.toml` lists the level words in order, lowest first:
 
 ```toml
-[[check]]
-id     = "store-unit"
-run    = "cargo test -p store"
-covers = "package"
-level  = "unit"
-
-[[check]]
-id     = "search-unit"
-run    = "pytest search/tests"
-covers = ["search/", "store/schema/"]
-also   = ["fixtures/queries/"]
-env    = { SEARCH_BACKEND = "sqlite" }
-level  = "unit"
-
-[[check]]
-id        = "notes-integration"
-run       = "scripts/itest.sh"
-runner    = "junit"
-results   = "out/itest.xml"
-tools     = ["docker"]
-platforms = ["macos-arm64", "linux-x86_64"]
-level     = "integration"
+levels = ["zut", "zit", "rit"]
 ```
 
-| Field | Meaning | Default |
-|---|---|---|
-| `id` | The check's name in every report, and the name of its folder of receipts | required |
-| `run` | The command, run from the file's folder with no shell. A list of words, or a string split into words as a shell would split it, with quotes kept together and no variables, wildcards or pipes. A command that needs a shell says so: `sh -c '...'` | required |
-| `kind` | What kind of proof it is: `test`, `command`, `drive`, `measure`, `model` (sections 10 and 15) | `test` |
-| `runner` | Which adapter reads the results (section 10) | worked out from `run` |
-| `covers` | The code the receipt stands for: a list of paths and globs (Bob, 2026-11-23), or `"package"` to take it from the build manifest | the whole repository |
-| `package` | For `covers = "package"`: which package, when the runner cannot tell it from the command or from the file's folder | worked out |
-| `also` | Paths in the repository that the run reads and that are outside `covers`: fixtures, test scripts. `also` wins over `ignore` | none |
-| `outside` | What the run depends on that is not in the repository: a file git ignores, a checkout beside the repository. Its state is recorded in the receipt (section 8) | none |
-| `ignore` | File names a build rewrites that are not a code change. Naming a lockfile here trades safety for fewer runs, and `ccjin checks` says so | none |
-| `env` | Variables Jin sets for the run, with their values. They are part of the check's definition. Nothing is read from the caller's environment into the key. `CCJIN_RUN_TOKEN`, compared without regard to ASCII case, is refused with its fix, since Jin sets it for each run (section 11) | none |
-| `caller_env` | Names of variables the run takes from the caller's environment whose values must key its receipt, such as the folder of a model the tests load: `caller_env = ["MODEL_DIR"]`. The receipt records a hash of each value, never the value, and answers `ccjin run` and `ccjin status` only where each has the value it had, set or unset (section 8). Like `outside`, it is not part of the check's definition. A name also in `env`, compared without regard to ASCII case, is refused with its fix, since `env` already sets it; so is an empty name or one holding `=`. `CCJIN_RUN_TOKEN`, compared without regard to ASCII case, is refused with its fix, since Jin sets it for each run (section 11). So, on every platform, are the names reproduce sets for its scratch home (section 14): `HOME`, `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_CACHE_HOME`, `XDG_STATE_HOME`, `TMPDIR`, `USERPROFILE`, `APPDATA`, `LOCALAPPDATA`, `TEMP`, `TMP`, `HOMEDRIVE` and `HOMEPATH`, compared without regard to ASCII case, since a reproduced run never sees the caller's value of one; the fix is to name the variable that holds the folder the tests read, such as the model's own | none |
-| `tools` | Programs the check needs. A missing one makes the check `not available`, unless it is a program in the repository, which makes it `broken` (section 9). The version of each is recorded in the receipt, and a receipt answers `ccjin run` only where each version is the one this machine has now (section 8). The runner adds its own | per runner |
-| `platforms` | Platforms that must each have a proof of their own, by operating system and architecture | one proof, from any platform, is enough, unless another platform's newest receipt failed (section 8) |
-| `level` | A label: `unit`, `zone`, `integration`, `full`, or any word. A receipt of one level never answers for another | none |
-| `fresh` | Always run; never answered from a receipt. Its receipt is a record with an age, not an answer (section 12) | false; true for `measure` |
-| `flaky_ok` | A `flaky` verdict counts as proven for this check (section 9). It changes how a verdict is counted, not what runs, so it is not part of the check's definition, and setting it runs nothing again | false |
-| `limit` | A wall-clock limit for the run | none |
-| `idle` | How long a run may print nothing while its whole process tree uses under 1% of a CPU before it is `hung` (section 11): seconds, or a time such as `"90s"`, `"10m"` or `"2h"`. Like `limit`, it changes when a run is stopped, not what a finished run proves, so it is not part of the check's definition, and setting it runs nothing again | 600 seconds |
-| `numbers` | For a `measure`, each number the run prints and its limit: `numbers = { p50_ms = { max = 40 }, qps = { min = 900 } }`. The limits are part of the check's definition (Bob, 2026-11-21); the order the numbers are written in is not, but the receipt keeps them in that order, and a reason names them in it | none |
-| `parallel` | The check may run while another check runs in the same folder | false |
-| `results` | A results file the run writes, for the `junit` and `tap` runners | none |
-| `broken_when` | Extra phrases that mean the run broke and says nothing about the code | per runner |
-
-There is no `signed` field: every receipt is signed (section 7), and the reader refuses the field with its fix (`CHARTER-jin.md`).
-
-One setting is the repository's, not a check's: `receipts = "local"`, above the checks in the top `jin.toml`, keeps every receipt in the store and writes a short run log in their place (section 7, "Receipts kept local"). The default is `"shared"`.
-
-**Rules for the file.** Every `jin.toml` that git knows in the repository is read, as the folder holds it (section 8). One the folder's sparse patterns leave out is read from the folder's index in a git folder, or from `@` in a jj one, so a sparse folder declares the checks a full one does. One the folder has deleted is the folder's own edit: it is not read, its checks are not declared there, and where it is the top `jin.toml`, `ccjin init` may propose a new one. An id is unique across the repository; a second use is an error that names both places. An id does not start with `-`, since `ccjin run` would read it as an option and no quoting stops that; one that does is an error that names its place, with the fix: rename it (2026-12-10, Coord-cli #8767). A `test` check whose runner cannot be worked out is an error too, with the fix: name the runner, or make the check a `command`. Paths are relative to the file's folder. A `covers` item with `*` or `?` is a glob, anchored at the file's folder like a path: `*` matches any run of characters but `/`, `?` one character but `/`, and a glob covers each path it matches and everything under it. `**` is refused, since a glob already reaches every depth under what it matches, and `ccjin checks` names a glob that matches no path git tracks. `also` takes paths only: an `also` item holding `*` or `?` is refused, whether it was meant as a glob or names a file whose name holds one. A glob whose tracked paths are none of them checked out in the folder (a sparse folder, or files removed from disk) gets the note "matches no checked-out file" instead, and the exit code is unchanged (Bob, 2026-11-24). The file that `run` starts, when it is in the repository and is not a `jin.toml`, is always covered. So is every file the command names, a declared check's and an ad hoc check's alike (2026-12-11, creator #9649 from Orc-Ting: a check whose command runs a script was answered after the script changed; "count the files named on the command line (and the script a shell is given) as inputs, so --fresh is never needed for that"): each word after the first that, read from the folder the command runs in or as an absolute path, names a file or a folder that exists when the run starts. A word that holds the name inside it, as `--manifest-path=a/Cargo.toml`, names nothing; nor does the string a shell is given with `-c`, which is a command, not a file. Where such a word names a path in the repository that git does not ignore, it is covered as an `also` entry is, a folder with everything under it. Where it names a file git ignores, or a file outside the repository, the file is an input outside the repository (section 8, "Inputs outside the repository"), recorded and matched as an `outside` entry is, written in the receipt as the command writes it. A folder git ignores, or one outside the repository, is not hashed, since it may be any size: a check that reads one names it in `outside`. What no check covers (below: `validation/jin/`, `.jin/` and every `jin.toml`) stays out of what a word takes in, as it stays out of `also`: a word naming one names nothing, and a folder a word names is taken in without them, so a receipt never changes its own key (2026-12-11, Kong through Orc-Jin #9665). The first word is the program, a tool whose version the receipt records, so it is covered only where it is in the repository, as above. So `sh install.sh`, `python3 tools/gen.py --check` and `pytest tests/unit` each cover what they name; Jin adds no other folder by itself, so a folder of test scripts no word names is named in `also`. `validation/jin/`, `.jin/` and every `jin.toml` are never part of what any check covers: a check's own definition is already in its key (section 8), so a change to another check in the same file runs nothing again.
-
-**A repository takes up shared receipts by having a check file.** `ccjin init` reads the repository's build files and proposes a `jin.toml`, never overwriting one. Before it writes the file it makes a learning run of each check it proposes (section 8, "A learning run") and adds to that check's `also` each path the run read that its cover leaves out (Bob, 2026-12-02). A path `also` cannot hold, one whose name holds `*` or `?`, is not written; the check's note names it with the folder to add instead. Each learning run is made as `ccjin learn` makes it, so on macOS a cargo check whose first build linked gets its second run there too (section 8), and its `also` is written from what both runs read. A check whose run could not be seen whole, or did not end, is written as drafted, with a note naming why. `--no-learn` writes the draft and runs nothing. It makes `validation/jin/`, and writes one line into `.gitattributes`, in place of its earlier line where that is there, that keeps receipts out of diffs and out of git's text merges (section 7, "Out of review").
-
-**With no file,** `ccjin run -- <command>` runs that command as a check that covers the whole repository; its id is the command's own words. A selector names only a declared check, so a next step that runs an ad hoc check again is `ccjin run --` and the command's words, each written for `sh` as section 5 says, never `ccjin run` and its id (2026-12-10, Coord-cli #8767). For the same reason a next step that shows one names its receipt, `ccjin show <receipt>`, never its words. A receipt is an ad hoc check's when its whole definition is the one those words make; a declared check that matches it in every field gets the same next step, which runs the same command (2026-12-11, Coord-cli #8918). Its receipt is kept in the store only, and `ccjin status` lists it from there. It saves a second run on this machine and proves nothing to anyone else; `ccjin status` lists it apart and marks it local. An ad hoc run reads no check file, so the `receipts` setting (section 7, "Receipts kept local"), good or bad, does not touch it (2026-12-11, Coord-cli #9757).
-
-Jin runs only what the file declares, as the user who called it. That is the same trust as running the project's own test command.
-
-## 5. What the agent sees
-
-```
-$ ccjin run
-store-unit    test  proven         214 tests            receipt 3fa9c2e1b07d55a0, macos-arm64; nothing it covers has changed; not run again
-search-unit   test  failed         88 tests, 2 failed   ran 41 s
-  search/tests/test_filters.py:57  test_date_range_is_inclusive
-    assert 3 == 4
-  search/tests/test_filters.py:91  test_empty_query_matches_all
-    IndexError: list index out of range
-  receipt: validation/jin/search-unit/8b21d04c7e11a3f2.json
-  whole output: ccjin show 8b21d04c7e11a3f2 --log
-notes-integration  test  not available  it names the tool docker, which is not installed
-
-3 checks: 1 proven, 1 failed, 1 not available
-next: fix the 2 failing tests above, then run: ccjin run search-unit --failed
-```
-
-```
-$ ccjin status
-store-unit    test  proven     on this code   receipt 3fa9c2e1b07d55a0  (unit; macos-arm64; covers store/, Cargo.lock)
-search-unit   test  unproven   search/filters.py changed since receipt 8b21d04c7e11a3f2 (failed)
-next: ccjin run
-```
-
-**A failure with no test to name.** A `failed` check whose report names no failing test, as a `command` check whose tests were not counted (section 10), or one whose counted tests all passed while its command failed, shows the closing lines of its run's output under its line, in place of the failing tests, so the reason is in view (2026-12-11, Grok Bot through creator #9316, Orc-Jin #9570): `  last <n> lines of its output:`, then the last 20 lines of the log that are not blank, each indented four spaces and cut at 400 characters with `...` after the cut, with the terminal's control sequences taken out. Fewer than 20 lines are all shown. A log here that holds no line that is not blank shows no such header and no lines; the check's `whole output:` line stays (2026-12-12, Coord-cli #9947). `--json` gives the same lines as `log_tail`, a list of strings, on that check's entry, an empty list for a log here with none, and leaves it out for every other check. The lines come from the log on this machine: where the receipt that answers was made elsewhere, or its log has been cleaned, they are left out and the check's `whole output:` line says where the log is not, as `ccjin show --log` does. The lines are the run's own output, shown to the caller who ran it, as `--log` shows them, with secrets taken out as the log's are (section 11); they are not otherwise scrubbed and they are not in the receipt.
-
-```
-$ ccjin run lint
-lint          command  failed   tests not counted   ran 3 s
-  last 3 lines of its output:
-    src/store.rs:41:5: unused variable `id`
-    error: could not compile `store` due to 1 previous error
-    make: *** [lint] Error 101
-  receipt: validation/jin/lint/5c0e7a91d2b34f68.json
-  whole output: ccjin show 5c0e7a91d2b34f68 --log
-```
-
-Every reply ends with the next step, but for `--version` and help (section 16). A command in it works pasted where `ccjin` was run: a path in it is written as that command reads it from that folder, so for `git add` and for `ccjin` itself it is relative to the folder `ccjin` was run in. A command in a next step that names a path or a check id is written for `sh` (2026-12-10, Coord-cli #8715, #8730): a path or an id holding any character other than ASCII letters, digits and `_ - . / + , : @ % =`, control characters included, is put in single quotes, a single quote inside it written as `'\''`; a path that starts with `-` is written so that no command reads it as an option, in the form each command takes: with `./` before it for `git add` and `ccjin`; for `git sparse-checkout add`, in a non-cone folder with `/` before it as a pattern, where `./` would be a literal pattern that matches nothing, and in a cone folder with `./` before it, since cone git refuses a leading `/` (2026-12-11, Coord-cli #8918); and as `--add=<path>` for `jj sparse set` (section 8). `jj` refuses a `.` component, so it is not given `./` (2026-12-10, Coord-cli #8767); and where git reads the path as a pattern (section 8, the sparse refusal in a non-cone folder), git's escapes are made first. Every other path and id prints as it is. A step in prose that names a path, such as "add the bin folder to PATH", is not a command and is written as it is, and a step shown only on Windows is outside this rule. A path the reply reports, as a receipt, a problem line or a reason names it, is written from the repository's top (section 7). `--json` gives the same facts as one object. Nothing is started by `ccjin status`, and it writes nothing into the repository. A run that writes a receipt names the file, so whoever ran it saves the file with the work.
-
-## 6. The verbs
-
-An agent needs three. Scripts and reviewers use the rest.
-
-| Verb | What it gives |
-|---|---|
-| `ccjin run [<check or path>...]` | Each selected check proven, failed or not: answered from a receipt where one holds, run where none does. Each whole run writes its receipt into `validation/jin/`. A path selects the checks declared at or under it, and the checks whose cover takes in a file at or under it, the cover being the set its receipts hash (`covers`, `also`, the file `run` starts, the runner's pin files); a check with no `covers` covers the whole repository, but a path selects it only when the check is declared at or under that path, so a narrow run never starts a whole suite by default (Bob, 2026-12-01, rollout plan: "runs only the checks covering those paths"). A check whose `"package"` cover cannot be resolved stays selected, so its `broken` report shows. A selector that is no check's id and names no path git tracks (no file, and no folder holding one) selects nothing: exit 2. `--sealed` runs in a clean checkout of exactly the code that was hashed (section 8). `--failed` runs only the tests that failed last time on this machine's platform (section 13). `--reach <base>` runs only the tests that reach what changed since `<base>` (needs Ting). `--only <tests>` runs a named set. `--failed`, `--reach` and `--only` cannot be combined. `--fresh` runs even where a receipt would answer. A receipt answers only where it was made on this machine's platform with the tool versions this machine has now (section 8); `--anywhere` lets a receipt from any platform and tool versions answer, its key and build still matching. `--here`, which that replaced, is still accepted and changes nothing. `--flaky-ok` counts a `flaky` check as proven for this call (section 9). `--level <label>` selects by level. `--live` also passes the run's output through, for a person watching. A receipt answers a run only when this same build of `ccjin` wrote it (section 7), so after a new build each check runs once again |
-| `ccjin status [<check or path>...]` | What is proven on the code as it stands in this folder, and for what is not, what changed. Starts no check. It asks each tool its version and, as `ccjin run` does, counts only receipts from this machine's platform and tool versions (section 8); `--anywhere` counts one from any, and `--here` is still accepted and changes nothing. A path selects checks as it does for `ccjin run`. `--level <label>` selects by level. `--reach-ok` counts proof by reach (section 13). `--max-age <time>` counts the receipt of a `fresh` check that is younger than that. `--flaky-ok` counts a `flaky` check as proven (section 9). These four are on `ccjin proven` too |
-| `ccjin show <receipt or check>` | One receipt: verdict, code and what its cover takes in (`covers`, `also`, the file `run` starts, the runner's pin files; section 8), command, platform, tools, each failing test, and for a `measure` its numbers (section 7), each as `name=value unit`, since they are its evidence. Given a receipt's id, that receipt. Given a check, the receipt that answers for its code now, matched to this machine's platform and tool versions as for `ccjin status` (section 8), or from any platform and tool versions with `--anywhere`. Where none answers, the reply shows the newest receipt for the check's code that still stands, whatever its verdict (`hung`, `broken` and `no tests` included) and wherever it was made, and says that it does not answer here and why: its verdict, or the platform or tool that differs. The exit code is the first of these that applies (Bob, 2026-11-21 and 2026-11-23). Given a check: 6 where its folder holds a file that is not a receipt, naming the file (section 7), or where a platform the check names is still owed a proof, as `ccjin run` and `ccjin status` give, with `--log` too, wherever the log is; then 5 for a dispute with nothing answering, which shows the newest receipt in it, with `--log` too. Then, in either form: 0 with a next step where `--log` finds no log on this machine; 2 where no receipt for the check's code stands, as for a check never run, or the id names no receipt; otherwise the shown receipt's verdict code from section 9, whether it answers here or not. So a receipt named by its id never gives 6, or 5 for a dispute: it gives its own verdict code, or 0 under `--log` with no log here. `--log` prints the whole output where the log is on this machine; `--tests` lists every test |
-| `ccjin proven <commit>` | Whether a commit is proven, check by check, read from the commit's own receipts. It needs no checkout and no store, and gives the same answer in every clone: it counts a receipt from any platform and tool versions. Starts no check; `--here` counts only receipts from this machine's platform and tool versions, and asks each tool its version (section 12). For landing scripts. `--sealed` counts only sealed runs. A receipt from any build counts, where its signature matches its build (section 7) |
-| `ccjin reproduce <receipt>` | Runs the receipt's check again at its commit in a clean checkout and compares. `--at <commit>` runs it at another commit whose covered code is what ran (Bob, 2026-11-23). `ccjin reproduce --check <id> --at <commit> --claim <name>=<value>` runs a check at a commit and compares its number with a claim made somewhere else. `--tolerance` sets how far apart two numbers may be (section 14) |
-| `ccjin checks` | Reads and checks every `jin.toml`: each check, its runner and whether it is installed, what it covers. It also checks every receipt file: its name against its text, and its signature against its build. Problems print as `file:line:col  what  fix`: the line and the column count from 1, and the column counts characters, so a byte that falls inside a character is shown as the position after that character. A note that changes no exit code, such as a glob that matches no checked-out file, prints as an indented `  note:` line under its check, and `--json` carries it in a `notes` member (Bob, 2026-11-24). A tool whose version cannot be read on this machine gets the note that its check runs every time here (section 8) |
-| `ccjin init` | Proposes a `jin.toml` from the repository's build files after a learning run of each check it proposes (`--no-learn` skips it; section 4), makes `validation/jin/`, and writes its line into `.gitattributes` (section 7) |
-| `ccjin learn [<check or path>...]` | Runs each selected check once, whole (twice on macOS for a cargo check whose first run compiled and could not be watched whole; section 8), with Jin's tracer watching every process the run starts, and reports each path git tracks that the run read and that the check's cover leaves out, as a problem in the check file with the `also` line that adds it (section 8, "A learning run"). It writes no receipt and answers nothing. A path selects checks as it does for `ccjin run` |
-| `ccjin stats` | What `ccjin run` did on this machine: the calls, the checks run, the checks answered from a receipt, the time spent running and the time saved, in total and for each repository (section 16, "The record of runs"), and the tests found slow (section 16, "Slow tests"). `--since <time>` sets the start, 7 days back unless told otherwise. Starts no check |
-| `ccjin clean` | Removes logs in the store older than a given age (`--older-than <time>`, 30 days unless told otherwise), counted from when the log was written, and the earlier results files moved into the store before a run (section 10) that were moved longer ago than that. A moved file whose move time cannot be read is kept. Nothing else needs sweeping: the next run of a check removes its receipts made under another key, and git history keeps the rest |
-| `ccjin install`, `ccjin uninstall`, `ccjin help`, `ccjin --version` | As the other tools (section 16). `--version` prints one line, `ccjin <semver> (build <id>)`, with the build id (section 7) and no next step |
-
-Every verb is safe to repeat. `ccjin run` twice is one run and one answer, except where the caller asks for a run with `--fresh` or the check is marked `fresh`. A whole run leaves a new file under `validation/jin/`, so the folder has something to save afterwards; that is the design, not a side effect.
-
-## 7. The receipt, the directory and the store
-
-**The directory: `validation/jin/`, at the top of the repository.** One file for each receipt, `validation/jin/<folder>/<id>.json`, tracked by git. It is the record, and it is all another machine needs. A check's folder is named after its id when the id is already a safe name on every platform: 1 to 64 bytes of lowercase letters, digits, `.`, `_` and `-`, not starting or ending with `.`, the part before the first `.` not a Windows device name (`con`, `prn`, `aux`, `nul`, `com0`–`com9`, `lpt0`–`lpt9`), and not ending in `-` and 16 hex digits. Any other id gets `<prefix>-<hash>`: the id lowercased with every other character made `-` (dots included), each run of `-` made one, none left first, cut to 40 bytes, none left last, and `check` when nothing is left (so `cargo test --workspace` becomes `cargo-test-workspace-<hash>`); then the first 16 hex digits of the SHA-256 of the id. The name is the same on every platform and for every run.
-
-**The store: `.jin/`, at the top of the working folder, ignored by git.** An index of the directory, the logs, each run's full list of test results, the earlier results files moved out of the way before a run (section 10), the locks, the queue of callers waiting for a lock (`.jin/queue/`, one record for each waiting caller, naming its process and when it began to wait; section 11), the holder of each run lock (`.jin/holders/`, at the lock's own path under `.jin/`: `holders/lock` for the folder's lock, `holders/locks/<check folder>` for a check's; one line, `<pid> <taken_ms> <start>`, the start being the holding process's start time or `-` where it cannot be read; written after the lock is taken and removed before it is let go, so the lock file itself holds nothing; 2026-12-12, Coord-receipts REQ-134), and the receipts that are not shared (below). Jin makes the folder ignore itself, with a `.gitignore` inside it, so the repository's own ignore file is not touched. Delete the store and no answer changes: the index is built again from the directory on the next call, and `ccjin status` and `ccjin proven` say what they said before. So the index is saved only when one of its entries changes, never for the time it was built alone, and an index that cannot be saved, as when another process holds the file open on Windows or the index's lock cannot be taken, is left as it was: the call's answer, its exit code and its receipts are the same, so a receipt the call writes to the directory is still written, and a later call builds the index again (2026-12-10, Coord-cli #8771, receipts #8785; the lock, 2026-12-11, receipts #9002). A store copy is checked when the index is built: one that is not a receipt is passed over and noted, as if the store did not hold it. Where the directory holds that receipt, it answers in its place; where it does not, as for a receipt that is kept only in the store, the check is answered as if that receipt had never been made, and with nothing else to answer it is `unproven`. What goes with the store is local and is not part of any answer: the logs, the full test results, the moved results files, partial receipts, and the marks of runs that never finished.
-
-**Read from the store, write to both.** Every answer is looked up in the store. Every whole run of a declared check writes its receipt to the store and to the directory. The store notices when the directory has changed under it, after a pull, a merge or a checkout, and reads it again. If the store holds a receipt for this code that is not in the directory, such as one made before an edit was undone, `ccjin run` writes that file into the directory before it answers, unless the directory holds a newer receipt for the same code and platform: a write-back never takes the place of a newer attempt (the newest governs, section 8), and the older receipt then answers nothing. A `--reach` receipt in the store for the same base and code is written back the same way, so a batch made smaller after it was proven by reach keeps that proof (Bob, 2026-11-23). The newer attempts that stand over it are a reach receipt of the same check, base, code and platform, and a whole receipt of the same check, code and platform; a reach receipt of another base does not, and a `not available` result, which is never in the directory, stands over nothing (2026-12-12, Orc-Jin #10077, Coord-receipts REQ-137). `ccjin status` never writes: it calls such a check unproven and says a run will bring the receipt back. So no answer is ever given from the store alone, and what `ccjin status` says depends only on what is in the folder.
-
-| | In the directory (shared) | In the store (local) |
-|---|---|---|
-| The receipt of a whole run of a declared check, whatever its verdict, except `not available` | Yes | Yes |
-| A `not available` result | No: it is about the machine, not the code | Yes |
-| The receipt of a `--reach` run | Yes | Yes |
-| The receipt of a `--failed` or `--only` run | No: it proves nothing | Yes |
-| The receipt of a run with no check file | No | Yes |
-| The run's whole output | No: too big | Yes |
-| Every test's result | No: the counts, the failures and the list of names | Yes, with each test's time where its tool gives one (section 16, "Slow tests") |
-| Each covered file's digest | No: it only names which files changed (section 8) | Yes, for each receipt the store holds |
-
-**Receipts kept local** (Bob, 2026-12-11, through creator #9423: a mode where receipts are not stored in git at all, "proof lives in the local store", and "perhaps it only needs to put a log on github"). The `jin.toml` at the top of the repository may set `receipts = "local"` above its checks; the default is `receipts = "shared"`, everything above. In local mode:
-
-- Every receipt is kept in the store only, as an ad hoc check's is (section 4), and the rules of this section (one receipt standing for each check and platform, the newest attempt governs, `replaces`) hold in the store as they hold in the directory. Jin writes no receipt and no list of test names under `validation/jin/`, and removes none there. Each receipt's list of test names is kept in the store with it, and a run is compared with the list of the receipt it is compared with now (below, "The list of test names travels too"), wherever that receipt is kept; so a fresh clone, whose store holds none, has no earlier list to compare with, as for an ad hoc check. A list is named by its hash, so a copy in the directory and a copy in the store are the same list: Jin reads the directory's copy where it is there and reads as text, and the store's copy otherwise, as when the directory's is missing or is not UTF-8 (2026-12-12, Kong via Orc-Jin #9876). A receipt already in the directory, as from before the switch, is still read and still answers where it matches, so switching runs nothing again; switching back to `"shared"` writes the store's receipts for the code in front of the run into the directory, as the write-back above does.
-- The store is the record. Deleting it loses the proof made in that folder, and the checks run again; `ccjin clean` never removes a receipt. Each folder has its own store, so a receipt made in one folder does not answer in another.
-- `ccjin proven <commit>` reads the commit's own receipts as in shared mode, and adds the receipts of this folder's store whose key is the commit's covered code and definition. Its reply says which checks stand on local proof, each such check's line ending `local proof` and its `--json` entry holding `"proof": "local"`, so its answer depends on the clone that asks, as `--here` makes it depend on the machine (section 12).
-- **The run log.** Each whole run that would write a receipt to the directory in shared mode writes one line instead to `validation/jin/<folder>/runs.log`, the check's folder (above). The line holds, separated by single spaces: the start time in RFC 3339 UTC to the whole second (`2026-12-11T15:09:00Z`), the platform, the verdict with a hyphen in place of a space (`no-tests`; a `not available` result writes no line, as it writes nothing to the directory), `passed=<n> failed=<n> skipped=<n>` or `tests=uncounted`, `wall=<seconds>` and `cpu=<seconds>` (`-` where not measured), `code=` and the first 16 hex digits of the covered code's hash, `commit=` and the folder's commit in full (`-` with none) with `+edits` where the folder was not clean, `ccjin=<semver>`, and `receipt=<id>`. The file holds one line for each platform: a run replaces its platform's line and keeps the others. In local mode, and only there, `ccjin init` writes `validation/jin/**/runs.log merge=union` into `.gitattributes`, after its receipts line (below, "Out of review"), so two branches that each replaced a platform's line merge with both kept and no conflict; the next run on that platform takes it back to one. A line is scrubbed as a shared receipt is (below). The log is a record for people and for history; it is never a receipt and never proves anything: `ccjin proven`, `ccjin status` and `ccjin run` do not read it, and `ccjin checks` checks only that each line has the form above: a line that does not is a problem at its `file:line`, exit 2, with the fix `delete the line; the next run on its platform writes it again`. In local mode, where `.gitattributes` does not hold the `merge=union` line, `ccjin checks` gives a note under the top `jin.toml`, with the line to add, and the exit code is unchanged; where the top `jin.toml` declares no check, the note is a line of its own in the reply, naming the top `jin.toml` (2026-12-11, Coord-cli #9757).
-- `receipts` set in any `jin.toml` but the top one, or to any other value, is an error in the check file with its fix. It changes where receipts are kept, not what any of them proves, so it is part of no check's definition.
-
-**One receipt standing for each check and platform.** A new whole run of a check replaces that check's earlier receipts for the same platform: it stands in their place, and they answer nothing after it. Those made under another key (other covered code, or another definition of the check, section 8) are removed from the directory, and git history keeps any that were saved. Those made under the same key stay (Bob, 2026-12-07: "a side run must never overwrite a receipt a verdict counted"): the new receipt names them in its `replaces`, so every clone reads them as replaced, and whoever counted one can still read it where it was. So the directory grows only while the code stands still, by one receipt for each run under an unchanged key (a `fresh` check, `--fresh`, a new build, a new tool version, a changed outside input), and the next run under a new key takes it back to one. Where more than one receipt for a platform matches the code and none names the other, as after a merge, the one that started last stands; the clocks of two machines only roughly agree, and that is close enough for this. And in any one line of history the newest attempt on a platform is the one that stands for it, whatever its verdict: a pass cannot hide a later run that broke. A `not available` result is the exception. It writes nothing to the directory and replaces nothing, so a machine that lacks a tool cannot take away proof made on one that has it.
-
-**Parallel work merges without conflicting text.** A file's name is its receipt's id, so two folders never write different text to the same path. Git can still report a conflict where two branches each replaced the same receipt, reading the old file as renamed two ways (Bob, 2026-12-09): it is resolved by keeping both new receipts, each with the text its own side wrote, and leaving out the one both replaced. Receipts are marked `merge=binary` (below), so git never writes a text merge of two receipts into one file; a file such a merge damaged anyway is not a receipt (below). After a merge a check may have two receipts. If neither matches the merged code, both are stale and the next run replaces them. If both match, are from the same platform and agree, the newer stands and the other answers nothing; both stay, as receipts under the same key do (above). If one is `proven` and the other `failed` on the same platform, and neither names the other in its `replaces`, the check is `disputed` (section 9); across platforms each platform's newest stands (section 8) (Bob, 2026-11-23). For a dispute a `flaky` receipt is a pass: beside a `failed` one it makes the check `disputed`, and beside a `proven` one the two agree and the newer stands. A merge can also drop a receipt that one side replaced and the other kept; the cost is a run, never a wrong answer. A receipt with no signature, or one that does not match its build (section 7, guard 4), proves nothing anywhere: it never answers, never takes part in a dispute and never gets another receipt removed. It still stands as the newest attempt on its platform, so it hides an older pass there, as a broken run does. When `ccjin run` keeps a valid signed newest receipt, it removes from the directory the older unsigned or mismatched receipts of the same check and platform: they prove nothing, so nothing can have counted them.
-
-**Adding a receipt never changes what any check covers.** `validation/jin/` and `.jin/` are left out of every cover. So the commit that carries a receipt is still exactly the code the receipt is about, and a commit can hold the proof of itself.
-
-**What a receipt holds.** One JSON file, written once under a temporary name and moved into place.
-
-| Part | Holds |
-|---|---|
-| `id` | The first 16 hex digits of the SHA-256 of the receipt's text with the `id` and `signature` fields left out, keys sorted (Bob, 2026-11-24). It is the file's name. A file whose name does not match its text is not a receipt: Jin refuses it and names it, and only its check pays (below) |
-| `build`, `signature` | The build id of the `ccjin` that wrote it, and the signature over the receipt's id with the key made from that build id (section 7, guard 4) |
-| `check` | Its id, its kind, its level, and the check as declared, so the run can be repeated from the receipt alone: every field from the check file, `limit` and the others the hash leaves out included, and for a `measure` its numbers with their limits. Two fields are left out: `idle` and `flaky_ok` (section 4), which are read from the check file whenever they are needed. Beside it, the definition's hash, which counts only the fields section 8 names as the check's definition. The hashed text begins with the header `tensile-check-definition 2`, which keeps its old name through the rename so that committed receipts still match; it appears in no output. The kind is the grade of the evidence (section 9) |
-| `code` | The hash of the covered code before the run and after it, the covered paths, the size of the covered code (`size`: `files`, how many entries the hash takes in, files, executables, links and submodules alike, and `bytes`, the bytes of content it hashed for them, a link's target and a submodule's commit counting as its content), how the cover was decided (`whole`, `declared`, `package`), the commit the folder stood on and whether the folder was clean, meaning it held no edit of its own against that commit (a tracked path the folder's sparse patterns leave out is not an edit, section 8, unless a change to it is staged, in a git folder, or held in `@` against the commit below it, in a jj folder (section 14); so a sparse folder with nothing changed inside its patterns and no such change outside them is clean; a file git neither tracks nor ignores is the folder's own edit, inside the patterns or out; nothing under `validation/jin/` or `.jin/` is an edit, whoever wrote or removed it, since no cover takes them in (above), so a check that runs after another in the same folder is still clean), whether the run was sealed, and the state of anything named in `outside`. It does not hold each covered file's digest (Bob, 2026-12-11, through creator #9423: a receipt keeps "one digest of its covered inputs (and the cover's rule), not the per-file map"; target "a receipt of a few KB"). The hash before the run is that one digest, and the check as declared with `cover` and the covered paths is the cover's rule. The per-file digests serve only to name which files changed, so the store keeps them (below; section 8, "Naming what changed"). A receipt written before this change holds them as `files`; it is still a receipt, and they are read |
-| `platform`, `tools`, `machine` | The operating system and architecture; each tool and its version, where a declared tool whose version cannot be read is recorded as `(unreadable)` (Bob, 2026-11-23), and a tool whose version a pinning file in the cover fixes is not recorded (section 8); and a label for the machine, which is the name set in that machine's own config or else a short hash of its host name |
-| `caller_env` | For each variable the check names in `caller_env`, the first 16 hex digits of the SHA-256 of its value's bytes, or `null` where it was unset (section 8). Never the value. Left out when the check names none, so every receipt made before the field had none |
-| `outcome` | `proven`, `failed`, `flaky`, `no tests`, `hung`, `broken` or `not available`, with the reason and the exit code |
-| `tests` | Counts of passed, failed and skipped; for each failing test its name, its place and its message; the hash of the list of test names; the names of the skipped tests (Bob, 2026-11-21, so a dispute names exactly the tests that both passed and failed); and the names of tests that ran in the check's earlier receipt and did not run in this one. For a `command` check these are what its runner read where it found its tool's test results in the output; where it found none, the receipt says the tests were not counted, and never records a count of 0 for them (section 10). A place's file path is written with `/` between its folders on every platform, as a receipt's other paths are, so a receipt reads the same in every clone: on Windows the runner, which alone knows which part of its tool's place is a path, turns each `\` in that part into `/`, so cargo's `src\lib.rs:5:9` is recorded as `src/lib.rs:5:9`. The rest of the place, and the message, stay as the tool printed them. Elsewhere a `\` is a character of the file's name and stays. A `flaky` place is written the same way (2026-12-11, Coord-cli #8882) |
-| `flaky` | For each test that failed and then passed in the same run, on Jin's rerun or on the test tool's own retry (section 11): its name, and its place and message from the first failing run or attempt where the output shows them. Left out when empty |
-| `numbers` | For a `measure`: each named number, its value and its unit |
-| `selection` | `all`, `reach` or `only`. For `only`: the test names the caller gave (section 13). For `reach`: the tests selected, the base commit, the reasons Ting gave that its answer may be incomplete (`completeness`, a list of strings, left out where empty, so a reach receipt written before it keeps its id), and the whole-run receipt the rest stand on, carried whole inside this one so that nothing outside the commit is needed to check it |
-| `time` | When it started, wall seconds, CPU seconds of the whole process tree, build seconds apart from test seconds where the runner can tell, the machine's load at the start, and `other_load`, the share of the machine's CPU that other processes used during the run, from 0 to 1, or null where it was not measured (section 16, "Slow tests"). Each time carries a word (MISSIONS-from-gortex-2026-11-28.md, Jin item 4): `durations` is an optional `{wall, cpu, build}`, each one of `measured`, `pending`, `not_observed`, `not_applicable` or `invalid_order`; with `durations` present, all three of `wall_seconds`, `cpu_seconds` and `build_seconds` are always there, a number when `measured` (zero is a valid measurement) and null otherwise: a time never stands in as zero. Without `durations`, wall and CPU are numbers. A text with a time key missing, a `measured` time null, or a time not measured holding a number is not a receipt. An answer shows a time that was not measured as its word, never as a number |
-| `log` | The log's length in characters and its hash. The log itself is in the store of the machine that ran it |
-| `reproduces`, `replaces`, `settles` | For a `ccjin reproduce` run: the receipt it repeats or the claim it tests, the tolerance used, and whether it agreed. For every whole run: the receipts of the check under the same key and platform that it found in the directory and now stands in place of, which stay there (above). For a run that settled a dispute: in `settles`, the receipts that disagreed, which its `replaces` names too. Any other run has no `settles`, so a rerun under an unchanged key is never read as having settled one |
-
-**The list of test names travels too,** once for each distinct list: `validation/jin/<folder>/tests-<hash>.txt`, in the check's folder, one name to a line, sorted. A receipt names its list by hash. The file is rewritten only when the set of tests changes, so the next run can be compared with it in any clone. A run is compared with the list of the check's latest whole-run receipt on its own platform, never another's: a check's set of tests may differ by platform, as a test built only for unix does, and a test that runs only elsewhere has not gone missing. With no such receipt on its platform, the run has no earlier list to compare with. Only the platform is matched: a receipt from another build or other tool versions on the same platform still gives the earlier list, as it still stands for that platform (above). A run with no check file is a whole run too. A `not available` result ran nothing and replaces nothing (above), so it never gives the earlier list: the receipt before it does (2026-12-11, Coord-cli #8869). What a run found missing is shown beside its verdict and never changes it (2026-12-10, runners #8807). What a run found missing is written into its own receipt, so the finding stays when the older list is gone. A receipt whose list is no longer in the tree, as can happen after a merge, is still a receipt; the next run says it had no earlier list to compare with.
-
-**A file that is not a receipt** (Bob, 2026-12-09). A file in a receipt's place, `validation/jin/<folder>/<name>.json`, whose text is not a receipt or does not match its name, such as one a text merge damaged, answers nothing and is never passed over as if it were absent: it may be its check's newest attempt or name the receipts that attempt replaced, so passing it over could let an older pass stand again (above). Only the check whose folder holds it pays. `ccjin status`, `ccjin proven` and `ccjin show` answer that check `unproven` (6), with why naming the file, and `ccjin run` does not run it: it names the file and exits 2. Every other check is answered and run as usual. `ccjin checks` names every such file and exits 2 (guard 2, below); one in a folder no declared check owns costs no check anything. The next step names the file: remove it, or restore it from history.
-
-**A shared receipt is scrubbed.** It goes forward with the code, so it holds no path outside the repository that was worked out on the machine (paths are written from the repository's top; an `outside` entry is written exactly as the check file declares it, absolute or relative, since those are the check file's own words, and never expanded, followed or made absolute), no host name, no value from the caller's environment and no log. Values of 8 characters or more are taken out wherever they appear; the values of `USER`, `LOGNAME` and `HOME` are taken out whatever their length, as they name the person and the machine (Bob, 2026-11-21), and so are `USERNAME` and `USERPROFILE`, their Windows names. Each value, and the host name, comes out whole, a space inside it included, so cutting a path at a space never leaves part of one behind. Where values overlap in the text, the whole stretch they cover comes out as one, so no part of any of them shows; a stretch that holds the whole host name is marked as the host, so a host name that holds the person's name goes as the host. A person's value or a host name shorter than 8 characters is taken out where it stands as a word of its own. Inside a longer word it is left alone: taking it out there would wreck the text, and it never shows as the name. The check's definition holds only what the check file says, a measure's numbers and limits included, and that file is already in the repository, so it adds nothing new. A flaky test's name, place and message are scrubbed as a failing test's are. A failing test's message is cut at a fixed length, and anything in it that looks like a key or a token is taken out. What is taken out is the run of characters a key or a token is written with (ASCII letters and digits, `+`, `/`, `_`, `=` and `-`) that looks like one, up to the first other character on each side, such as a quote, a colon, a comma or a dot; the text on either side stays, so a token inside a longer word, as in one line of JSON, costs only itself and not the word (2026-12-10, ADR 0048). A JWT, three runs joined by single dots with the first starting `eyJ`, loses all three parts, however short each one is, and its dots stay. Where a run holds a name and an `=` in front of a key, as `FOO=` and 40 hex digits, the name and that first `=` stay and the rest of the run goes, as they stay in front of a known token such as `FOO=sk-...`. Where what follows the first `=` is not a key on its own, or the name before it is one, the whole run is judged, so a key's `==` padding is no place to cut. `/` is one of those characters because keys are written with it, so a path's folders go with the run that looks like a key, `validation/jin/unit/<hash>` among them: a shared receipt may lose a path, never part of a key (2026-12-10, receipts #8785). The value of a `name=value` or `name: value` whose name holds a secret word is taken out whole after its first `=` or `:`, as before. A whole PEM private-key block is taken out from its BEGIN line through its END line. Test names get the same treatment, in the receipt and in the list: a name that looks as if it holds a secret is replaced by its hash, which still compares. orchestrate scrubs text in the same way before it posts it.
-
-**Receipts go forward** (Bob, above). MOOTx01 keeps its evidence under `docs/validation/`, which its own page calls "The evidence layer", and ships each release with a minisign-signed list of checksums. Receipts are of that kind: what the code shows for itself. Anyone who clones the repository can ask `ccjin proven HEAD` and see what was proven, on which platform and with which tools, and can run `ccjin reproduce` to check it. A receipt goes forward with the check it belongs to: where a check is left behind, so are its receipts. Where the Backporter changes the code on its way to `main`, a receipt counts there only if the covered code on `main` is what ran; otherwise the checks run again there.
-
-**Keeping receipts honest.** A receipt is an ordinary file in the place agents edit, so making one up is easier than if it sat beside git. The guards:
-
-1. The name is the hash of the text. That shows a receipt changed by mistake or by a careless hand. It does not stop one made up with care, since whoever writes the text can work out the name.
-2. `ccjin checks` checks every receipt file and exits 2 on one whose name and text do not agree, and on one with no signature or whose signature does not match its build (guard 4): each is a problem naming the file, so a harness that reads only `ccjin checks` never passes a receipt that every other verb counts as absent (2026-12-12, Dan through creator #9974). A harness can run it at any gate.
-3. Only `ccjin` writes under `validation/jin/`. Jin cannot hold that rule from inside; a harness holds it with a hook, or Tao with a rule.
-4. Signing with a key built in (`CHARTER-jin.md`; Bob, 2026-11-24). Every build of `ccjin` has a build id, made when it is compiled: the full commit it was built from; that commit and `+` and 12 hex digits of a hash of the changes, when the tree was not clean; and with no git at hand, the commit the packager names in `CCJIN_BUILD_COMMIT`, or else `src+` and a hash of the sources. `ccjin --version` prints it. The key is the SHA-256 of a fixed tag and the build id, so nothing is stored and nothing is set up, on any platform. Every receipt carries its `build` and a `signature`, the HMAC-SHA256 of its id with that key; the id is the hash of the whole text but the signature, so the signature covers every byte. A receipt with no signature, or one that does not match its build, counts as absent everywhere (section 7). `ccjin status` and `ccjin proven` accept a receipt from any build whose signature matches; `ccjin run` answers only from a receipt this same build wrote, so a new build runs each check once more. Anyone who knows a build id can work out its key. That is accepted (Bob: "a 0.00001% chance"): the guard stops a receipt made by hand or copied carelessly, not a determined forger.
-5. `ccjin reproduce` is the check on any single receipt, and a landing step that wants more asks for sealed runs (section 8).
-
-**Out of review.** The line `ccjin init` writes into `.gitattributes` is `validation/jin/** -diff merge=binary`, so receipts do not fill the diffs a reviewer reads and git never merges two receipts' text into one file (Bob, 2026-12-09; above). Where `.gitattributes` holds a line equal to the earlier one, `validation/jin/** -diff`, `ccjin init` puts the new line in its place; otherwise it adds the new line, and it leaves every other line as it is. Where the top `jin.toml` sets `receipts = "local"`, it also adds `validation/jin/**/runs.log merge=union` after that line, where `.gitattributes` does not hold it already, so run logs merge line by line (above, "Receipts kept local").
-
-**Sparse folders.** `jin.toml` and `validation/jin/` have to be present in every folder a check runs in. Where they are not checked out, `ccjin run` and `ccjin learn` refuse with the fix (section 8).
-
-**A run that never finished.** If Jin itself is killed or interrupted there is no receipt. A run that Jin stops because it hung does leave one, with the verdict `hung`, or `broken` where it printed a line that says the run broke or its log could not be read (section 9). Each attempt is marked in the store when it starts, with its key and its process. A mark whose process is gone and that has no receipt is a run that never finished: on that machine `ccjin run` runs the check again, whatever the directory holds. The mark changes what `ccjin run` does there, not what `ccjin status` or `ccjin proven` say, and it goes if the store is deleted.
-
-**Evidence outlives cleanup.** Jin stops what it started and removes nothing else. In the directory it removes only receipts of the check it just ran, on its platform: those made under another key, and unsigned or mismatched ones (above); and the lists of test names that no receipt refers to any more. Logs in the store, and the earlier results files moved there before a run (section 10), are removed only by `ccjin clean`.
-
-## 8. When a receipt answers
-
-A receipt answers a run when it is of a whole run (section 13), its key is the key of the code in front of it, this same build of `ccjin` wrote and signed it (section 7, guard 4), and it was made on this machine's platform with the tool versions this machine has now (below). **The key is made only of what is in the repository,** so every machine works out the same key for the same code.
-
-| Part of the key | Why |
-|---|---|
-| The covered code, by content | zone-tool: "it is the content, not the commit". Edits not yet saved and untracked files under the covered paths count. The hash is taken over each covered file's path, kind (file, link, executable or not) and content, whether git tracks the file yet or not, so committing the same files does not change it. Kind and content are taken as `git add` would store them from this folder: the end-of-line conversion and clean filters that the repository's attributes and the machine's git config apply, and the kind git records (the index's, where `core.filemode` or `core.symlinks` is off). So a checkout with CRLF line ends hashes as its LF commit on every platform, and `ccjin proven`, which reads the commit's blobs, gets the same hash. A link's content is its target, as git stores it: a link is never followed, so one that points nowhere or at a folder hashes as any other. Where git cannot give that stored form, as when a clean filter fails, the files read from the folder are hashed by their bytes as they stand. Such a key matches only a receipt made from the same bytes: where they differ from what git would store, the check runs again and `ccjin proven` does not count its receipt, but no answer is wrong. A submodule counts by its commit and by the content of any change in it not yet committed |
-| The check's definition | Its command, runner, kind, level, cover, `also`, the file its command starts (`starts`), `env`, and its `numbers` with their limits (Bob, 2026-11-21: loosening a limit makes the check run again). A run corrected by its command alone must run (section 18). A unit result never answers for an integration run |
-
-**What is not in the key, and why.**
-
-- **The platform and the tool versions.** They are recorded in every receipt and shown with every answer, and they are matched beside the key, not put in it (Bob, 2026-12-02: "a receipt answers only for the same tool versions and platform as now"). `ccjin run` and `ccjin status` count a receipt only where its platform is this machine's and each tool it records has the version this machine has now, so a new compiler on a machine makes each check that uses it run once again there. A tool recorded as `(unreadable)`, or whose version cannot be read now, never matches, and the check runs. Of a platform's receipts the newest still governs (section 7); it answers only where its tool versions also match, and where they do not the check runs again and its receipt replaces that one. The reply names the platform or the tool that differs. `--anywhere` widens one call to any platform and tool versions. That match judges this machine's own platform. For a check that names `platforms`, each other platform it names is judged by its own newest receipt as recorded, since its tools cannot be read here and no run here can replace it: whatever its tool versions, outside state and build, where its signature matches its build (section 7, guard 4), as `ccjin status` and `ccjin proven` accept any build. `ccjin run` and `ccjin status` call such a check proven with a matching receipt from this machine and a proven one from each other platform it names, `failed` where any named platform's newest is `failed` (then `flaky` where one is and flaky does not count, as above), and owe each named platform where no proof stands: none, or a newest that answers nothing (`no tests`, `hung`, `broken`), whose verdict the reply names. Another platform's receipt never answers a run here: `ccjin run` makes this machine's part when no receipt of this machine's answers, even when another platform's has already made the check `failed`. `ccjin status` shows this machine's receipt as the answer and each other named platform's newest beside it. Without `platforms`, `ccjin run` and `ccjin status` look at this machine's platform alone, and the rule across platforms of section 12 is `ccjin proven`'s. `ccjin proven` reads the commit alone and counts a receipt from any platform and tool versions unless asked with `--here` (section 12), so every clone gives it the same answer. A repository that needs proof on each platform says so with `platforms`. A toolchain the repository pins is a file, and each runner adds the files that pin its toolchain and its dependencies to the cover of every check it runs, whatever `covers` says. So changing a pin changes the covered code for every machine. A tool whose version such a file fixes is neither asked nor recorded, since the key already holds it: a `pytest` run as `<launcher> run pytest` by poetry, uv, pipenv, pdm or rye, where that launcher's lock at the top of the repository names `pytest` and, for uv, no setting in the check's `env` moves the run off that project. Asking it would mean starting the launcher, which may build an environment. A `pytest` started through `env` or `python -m` is asked as a plain one is; any other a launcher starts (another shape, a lock that does not name it, hatch, `pipx run`, `uvx`) is recorded `(unreadable)` unasked, so the check runs again rather than answer for a version Jin did not see.
-- **The caller's environment.** Nothing is read from it into the key. A variable that changes which tests run is set by the check itself, in `env`, and so is part of the definition. A variable whose value only the caller can give, such as the folder of a model the tests load, is named in `caller_env` (Bob, 2026-12-10, through creator #8690: "a check must be able to name environment variables that key its receipt, so a run with different values never reuses one made without them"). Its value is matched beside the key, as the tool versions are, not put in it, since the key is made only of what is in the repository and another machine has its own value. Each receipt records, for each variable its check names, the first 16 hex digits of the SHA-256 of the value's bytes, or that it was unset, which is not the same as set and empty. On Windows the bytes are the value as WTF-8, which are its UTF-8 bytes wherever it is valid Unicode, so the same value hashes alike on every platform. `ccjin run` and `ccjin status` count a receipt only where the names it records are the names its check gives now and each has the value the receipt records, so a call with another value, with one set that was unset, or with a name the receipt does not record runs the check again, and its receipt replaces that one. `ccjin show` and the other commands do not match on the values. The reply names each variable that differs from the receipt that governs, never its value. Of a platform's receipts the newest still governs (section 7): an older receipt made under this call's values does not answer in its place. `--anywhere` widens one call to any recorded values as well. Each other platform a check names in `platforms` is judged by its newest receipt whatever values it recorded, as for its tool versions, and `ccjin proven` does not look at them, so every clone gives it the same answer. The hash keeps the value out of the shared receipt (section 7), but a short value can be found from its hash by trying values, so a variable that holds a secret is not named unless the secret is long and random. A value that names a folder keys the name alone: a check that must also run again when what is in that folder changes names the folder in `outside` as well, whose content is hashed.
-- **Anything outside the repository** (below).
-
-**Naming what changed.** Where a receipt no longer matches, `ccjin status` and `ccjin run` name the covered files that changed since it was made: added, removed or modified, sorted. The receipt holds one digest of its covered code, not one for each file (section 7), so the names come from the per-file digests the store kept when the receipt was made. Where this store does not hold them, as in another clone or after the store was deleted, a receipt written before receipts left the per-file digests out names them from its own `files`. Where it holds none either, they are worked out from the receipt's commit when the receipt says its folder was clean, this clone has that commit, and the commit's tree hashes to the receipt's covered-code hash, the digests taken from the commit's tree as `ccjin proven` takes its hash (section 12). The receipt's own `files` come before its commit: a tree that hashes to the receipt's covered-code hash gives the digests the receipt holds, so the two can differ only where an old receipt's own file disagrees with its hash, and that file is the record of the run (2026-12-12, Coord-receipts REQ-132, Orc-Jin #9906). Otherwise the reply says that the covered code changed and that which files is not known here; the check runs again all the same, so only the names are lost, never an answer.
-
-Only `proven`, `failed` and `flaky` answer. A receipt that is `no tests`, `hung`, `broken` or `not available` never answers; the check runs again. Four more rules guard against a false answer.
-
-- **The newest attempt governs.** A whole run replaces the check's earlier receipts for its platform (section 7), and where two match the code the one that started last stands. So a run that could not finish leaves nothing older on that platform to answer in its place.
-- **The code must have stood still.** The covered code is hashed before the run and again after it. If the two differ, something changed under the run. The failures are still listed, the verdict is `broken` with that reason, and the receipt answers nothing and proves nothing. The reason names what changed: the covered paths whose content differs between the two hashes, and those added or removed, in byte order. One to three are each named (`covered code changed during the run: <p1>, <p2>, <p3>`); past three, the first three are named and then how many more (`covered code changed during the run: <p1>, <p2>, <p3> and <N> more`). So the fix is in view, as where a cargo run writes the `Cargo.lock` a repository does not have. Every run hashed this way names them, a learning run included. A check that writes into its own covered paths will always be in this state, and `ccjin checks` names it. An edit made and undone while the run goes on is not seen this way. A caller that needs more asks for a sealed run.
-- **A sealed run is cut off from the folder.** `ccjin run --sealed` writes out the files git sees in the folder, the saved ones and the unsaved ones alike (the hash covers only the cover; Bob, 2026-11-20), into a scratch folder and runs there. No one editing the folder can change the code under it. What the run does to its own scratch copy is caught only by the hash before and after, as above. On Windows the copy records executables and links by their kind as git has them, so the hash is the same on every platform. A clean nested repository or submodule is copied with the rest. Where one has changes not yet committed, a sealed run refuses and says to save them first. A declared submodule that is absent or empty is recorded at the commit it is pinned to (Bob, 2026-11-21). It costs a copy and a cold build, so it is for the step where the proof matters, such as landing, and `ccjin proven --sealed` counts only such receipts. The receipt is written to the folder that asked, not to the scratch one.
-- **Receipts that disagree answer nothing.** If, after a merge, one receipt that matches the code is `proven` and another from the same platform is `failed`, and neither names the other in its `replaces` (section 7), the check is `disputed` (section 9). Across platforms there is no dispute: each platform's newest receipt stands, and a `failed` receipt on any platform that counts makes the check `failed`, naming the platform; it is never `proven`. Where none is `failed` and one is `flaky`, the check is `flaky`, naming the platform. A pass on one platform beside a fail on another is a real result about the second, and no fresh run on one machine could settle it as a dispute. A repository that does not count a platform says so with `platforms` (Bob, 2026-11-22). A `broken` or `hung` run beside a pass is not a dispute.
-
-**What makes a check run again, and what does not.**
-
-| Change | Runs again |
-|---|---|
-| A file under `covers` or `also`, saved or not | Yes |
-| The check's entry in `jin.toml`: its command, a value in its `env`, its cover | Yes |
-| A file that pins the toolchain or the dependencies, such as `rust-toolchain.toml` or a lockfile | Yes: the runner adds it to every cover |
-| A file outside what the check covers | No |
-| A receipt added or replaced under `validation/jin/` | No |
-| A new commit, a rebase or a squash that leaves the covered code the same | No |
-| A file named in `ignore` | No |
-| The folder: the same code in another folder, or in another clone that has the commit, on the same platform with the same tool versions | No |
-| The platform, or a tool's version on this machine, where the repository does not pin it | Yes, for `ccjin run` and `ccjin status`, unless widened with `--anywhere`; `ccjin proven` only with `--here` |
-
-The rows about commits and about folders are the ones that change a team's day. When a request moves onto a zone that has moved, only the checks whose covered code the move changed run again. When a zone's work becomes one squash, the squash is proven by the runs already made, if the code is the same, and it carries their receipts.
-
-**How wide the cover is.** Three choices, each narrower than the last, and each receipt records which was used.
-
-1. **The whole repository** (the default), apart from Jin's own two folders. Any change to a file git sees makes the receipt stale. It is the safe choice.
-2. **Declared paths.** The receipt stands until something under them changes. It is as right as the list.
-3. **`"package"`.** The runner reads the build manifest: the package that holds the tests, every local package it depends on by path, followed through, and the files at the top of the repository other than its `.md` files and its `jin.toml` (section 4). It adds what it can find out: a path outside the package that a test's source names by a relative path. zone-tool does all of this today for Cargo and Swift packages, and adds the folder that holds the test scripts. What the runner cannot find out has to be named in `also`. A run works out this cover once, from the manifests as they stand before it starts, and uses that one answer throughout: for the key and the covered paths its receipt names, for the hash after the run (which reads the files under those paths again, manifests included, so an edited manifest still breaks the run), and in a learning run for telling the reads inside the cover from those outside it and for the files that are the tool finding its way. So a run that edits a manifest cannot move its own cover.
-
-**Inputs outside the repository.** A file git ignores, or a checkout beside the repository, cannot be part of a key that every machine can work out. A check that depends on one names it in `outside`, and a file its command names is one without being named (section 4, "Rules for the file"). Its state is recorded in the receipt: a hash of its content, or for a checkout its commit and any change not yet committed. A version-control store is never hashed as content, at any depth: a checkout or a git store found inside counts by its commit (a checkout with its changes too), and a `.jj` entry, a folder, a file or a link, is never read. A folder whose `.git` git passes over as no repository, such as an empty or broken one, holds no store: it is read as any other folder, its `.git` included, which costs a run and never gives a wrong answer. A jj workspace git cannot see (one with no `.git`), named or found inside, counts by what it holds as it stands, since its store does not move with `@`: the content of every file outside `.jj` that its `.gitignore` files do not ignore, and of every file `@` holds even where they do. A file it ignores and `@` does not hold counts no more than one a git checkout ignores, and nor does a checkout or a git store under a folder it ignores; a check that reads one names it in `outside` itself. Where the ignore files or jj cannot answer, every file outside `.jj` counts, which costs a run and never gives a wrong answer. `ccjin status` and `ccjin proven` do not look at the outside inputs on the machine: the receipt counts, and the line says which outside inputs it rested on, the same in every clone. `ccjin run` does look, because it is about to act: where the outside state on this machine differs from the receipt's, it runs the check again. The outside state partitions nothing: of a platform's receipts for the code the newest still governs (section 7), whatever outside state it was made under. It answers only where its outside state matches this machine's, and where it does not the check runs again and its receipt replaces that one, as for the tool versions above. An older receipt made under this machine's outside state does not answer in its place.
-
-**What a receipt cannot know.** A build's output and anything else git ignores are not hashed unless named in `outside`. Nor is where the folder is, which branch is checked out, the time zone, a variable the check neither sets in `env` nor names in `caller_env`, or anything on the network. A check that depends on one of these is marked `fresh`. This is the limit of every receipt: it stands for the code and for what the check declares, not for the state of the machine it ran on.
-
-**A learning run.** A receipt stands while nothing its cover takes in changes, so a file the check reads that its cover leaves out can change without the check running again: the receipt is only as right as the cover (Bob, 2026-12-02). `ccjin learn` finds those files. It runs each selected check once, whole (on macOS a cargo check whose run compiled may be run a second time, as below), in the folder, with its own command and `env` and its run token (section 11), while Jin's tracer watches every process the run starts, and records each path a process opened, read, listed or asked about. It reports each path git tracks that the check's cover leaves out, other than Jin's own (`validation/jin/`, `.jin/` and every `jin.toml`), as a problem in the check file: `<jin.toml>:<line>:<col>  check <id> read <path>, which its cover leaves out  add "<path>" to also`. A folder is named as the folder when every tracked file in it was read and every one is left out of the cover, none taken out by `ignore`, since an `also` on the folder would bring an ignored file back; otherwise its files are named one by one. A path whose name holds `*` or `?` cannot be written in `also` (section 4), so its line names the nearest folder above it whose path holds neither: `add "<folder>" to also`. A path git does not track, such as a build's output, and a path outside the repository, which is for `outside`, are not reported. Nor are the files a runner names as its tool finding its way rather than inputs of the tests, such as the manifests of the workspace members a Cargo package does not depend on. Nor is the check's own `results` file, which the run writes: it is the run's output, not its input. An earlier file at that path is moved into the store before a learning run too, and the report names where it went (section 10). A path the check's `ignore` takes out of the cover is the repository's choice and is not a problem either, since an `also` line would undo it; it prints as a note under the check, which changes no exit code, so the choice stays in view. A run whose tests failed still ran to its end, so its reads count. The run's verdict is shown, but a learning run writes no receipt and answers nothing: the tracer slows the run, and what it reports may change the cover. All it may leave in the store is that moved results file, and the `.gitignore` in its folder that keeps the store out of git (section 7).
-
-The tracer is Jin's own, started by `procio` with the run, and needs nothing installed and no administrator. On Linux it follows the run's processes with `ptrace`. On macOS and Windows it loads a small library of Jin's into each process the run starts (on macOS through `DYLD_INSERT_LIBRARIES`), which reports each path the process uses and passes itself on to every process that one starts. Where part of a run cannot be watched, the report names the program and says that what it read was not seen, with the fix for its cause. On macOS a program the system protects (one under `/usr/bin`, `/bin`, `/sbin` or `/System`, such as `/usr/bin/swift` or `/bin/sh`) drops the library for itself and everything it starts. Its fix names the four folders, since a fix that says "those folders" and names none sends the reader to the source (2026-12-10, ADR 0046): `start the tool by a path outside /usr/bin, /bin, /sbin and /System, or make the learning run on Linux`. A build is the one case where the person did not start the program: on macOS `rustc` starts `/usr/bin/cc`, and `/usr/bin/xcrun` through it, to link, so every cargo run that compiles leaves part of itself unseen. So a learning run of a check whose runner is `cargo`, whose output holds a line cargo prints as it compiles a crate (`Compiling <name> v<version>`), and in which a program under those four folders was not watched, is made once more at once, in the same way: with nothing left to build, nothing links. Both runs' reads are reported, each path once; the second run's verdict is the one shown, and the second run decides what was seen. Where it was seen whole, the check's cover is judged as for any run seen whole. Where part of it was not seen, the report names what the second run could not watch, with its fix; where the second run compiled again (a build that rebuilds on every run), the fix is `make the learning run on Linux`. A check gets at most these two learning runs in one call, and a first run that hung or broke gets no second one. A tracked file that only the linker reads, such as a linker script or a static library in the repository, is seen by neither run unless a build script names it with `cargo:rerun-if-changed`, which cargo checks on the second run; otherwise it is named in `also` by hand. A program elsewhere that drops it, as a hardened program does, or as a script does when its interpreter is one the system protects (a wrapper script run by `/bin/sh`): make the learning run on Linux. On Linux a machine may forbid `ptrace`, by a container's or the kernel's security setting: make the learning run where `ptrace` is allowed; a 32-bit program's calls cannot be read: run a 64-bit build of it, or name what it reads in `also`; a call that could not be read while its program was alive: run `ccjin learn` again, and if that repeats, name what the program reads in `also`. On Windows a program the library cannot be loaded into, such as one built for another processor (a 32-bit program): run a build of it for this machine's processor, or make the learning run on Linux. On any of them, a tracer that cannot start on this machine: make the learning run on another machine. A learning run never calls a cover complete when part of the run was not seen.
-
-`ccjin learn` exits 2 when a check read a path its cover leaves out; 5 when a run hung or broke, so what it would have read is not known, or when the runner cannot work out the files that tell its tool's own reads from the run's inputs (a manifest it cannot read or parse, a command cargo refuses, or a package name it finds in no folder or in two), in which case the report keeps the runner's error and gives that check no `also` line, since its reads cannot be told apart (a run that builds every member, at the top of a virtual workspace or with `--manifest-path` naming that workspace's manifest, is not this: its list is empty); 3 when part of a run could not be watched, or the tracer cannot start on this machine; and 0 when every selected check's run was seen whole and read nothing its cover leaves out. The first that applies wins, in that order. A `-p` name that cargo cannot select is a command cargo refuses, even when exactly one folder holds that package. cargo can select the package of the manifest it loads, a member of that manifest's workspace, or a package one of those depends on by path, directly or through another.
-
-The hash is taken from git's tree plus the folder's own edits, so a sparse folder and a full one give the same hash for the same code. A sparse folder is one whose sparse patterns, git's or jj's, leave some tracked paths out: in a git folder a path the patterns leave out is hashed as the folder's index holds it, which is its commit with any change staged there, the folder's own edit; and a tracked path missing inside the patterns is a deletion, the folder's own edit too. In a jj folder the folder's commit is its working-copy commit `@` as jj last recorded it: `ccjin` never has jj record the folder again, since that would write to the repository. Inside the patterns the files are read from the folder as they stand, so an edit jj has not recorded yet counts all the same. In a jj folder a path the patterns leave out is as `@` holds it, and one `@` does not hold is deleted. A path `@` does not hold is never refused as not checked out. Jin reads every folder through git: its index, its attributes and the form `git add` would store. So a jj folder must be one git can see. A jj workspace with no `.git` of its own, one that is not colocated, is not a git repository (section 9, exit 2), even where it lies inside another repository's folder, and the next step is to run in a colocated jj folder or a git checkout. A check takes in its cover as its receipts hash it (`covers`, `also`, the file `run` starts and the runner's pin files, less what `ignore` takes out where `also` does not name it), its check file and `validation/jin/`, but not its `results` file, which the run writes. If a tracked path that a selected check takes in is not checked out in the folder, `ccjin run` and `ccjin learn` refuse, exit 2, and nothing runs, because a run without its files would fail for the wrong reason, and a learning run would read the wrong set. One refusal names every such path, for all the selected checks, each once and sorted (Bob, 2026-12-07: "a sparse folder reports every missing root file at once"). A folder is named once, as the folder, where every tracked path under it is left out and taken in: the topmost such folder. `validation/jin/` is always named on its own, never folded with a folder beside it into their parent. The refusal's last line is the fix, one command for all the paths where the tool takes several: in a jj folder `jj sparse set` with an `--add=<path>` for each, the path joined to the option so that jj never reads a path that starts with `-` as an option of its own (2026-12-10, Coord-cli #8767), else `git sparse-checkout add` with every path, in the form the folder's sparse mode reads. In a cone folder git takes folders only, each written from the folder `ccjin` ran in as it is, with no escapes: a left-out file is named by its folder, and a folder under another named folder is not named, since cone git takes everything under a folder it names; that brings in each folder's other files too, as cone mode does; a left-out file at the top of the repository has no folder to name and is not named, since cone git always takes the top's files and any `add` brings them back, so where only top files are left out the step is `git sparse-checkout reapply` (2026-12-11, Coord-cli #8930); a path that starts with `-` has `./` before it, since cone git refuses a leading `/`; and where a path holds any of `* ? [ ] \`, the command carries `--skip-checks`, without which cone git refuses that path as a pattern. Each path is then quoted as section 5 quotes a path (2026-12-11, Coord-cli #8918). In a non-cone folder a path is a pattern git reads as a `.gitignore` line, so each character special there is escaped with a backslash: a backslash, `*`, `?`, `[`, a `!` or `#` that leads the pattern, and a trailing space. The escaped path is then quoted as section 5 quotes a path in a next step: a path holding any character outside that section's set, a space or an escape's backslash among them, is put in single quotes, so the line pasted into a shell gives git the escaped pattern whole, and every ordinary path prints as it is (2026-12-10, Coord-cli #8666; Kong #8810: section 5's quoting governs here).
-
-## 9. Verdicts and exit codes
-
-**Never falsely proven.** Tao's rule is "Never falsely clean". Jin's is the same rule for runs.
-
-| Verdict | Meaning | Answers later runs |
-|---|---|---|
-| `proven` | The check ran to its end and passed. For a `test`, at least one test ran. For a `command`, the exit code was 0 | Yes |
-| `failed` | The check ran to its end and failed. This says something about the code | Yes |
-| `flaky` | The check ran to its end and every test passed in the end, but at least one failed first and passed when run again in the same run, by Jin's one rerun or by the test tool's own retry (section 11). It counts as proven only where the check sets `flaky_ok = true` or the caller asks with `--flaky-ok`; otherwise it is not proven (Bob, 2026-12-02) | Yes |
-| `no tests` | The run ended well and ran no test. A run of only skipped tests, or of only expected failures, is this | No |
-| `hung` | No output, and the process tree used almost no CPU, for a whole window; or the run passed the check's own `limit`. Jin stopped it. A run that printed a line that says it broke, or whose log could not be read, is `broken` instead (below) | No |
-| `broken` | The run says nothing about the code as it stands: no disk space (section 10 says how Jin reads it), a dependency that would not resolve (section 10 says which of go's failed module lookups are the code's), a build folder held by another build, a run that something other than Jin killed, results that could not be read (for cargo, a gap between the counts and the test lines is that only where a count says a test failed, section 10), a run's log that could not be read, however the run ended, since Jin cannot then tell whether it printed a line that says it broke (below), covered code that changed during the run, and a `ccjin run` started inside the run that holds the lock it needs, which starts nothing (section 11, "One run at a time in a folder"). So is a program the run started that was there but could not be executed (exit 126, or cargo could not execute it for any reason but its absence), an exit 127 with no line from the shell naming a program it could not find, and a program in the repository that is missing or cannot be executed, found before the run or during it: installing nothing fixes it, and every machine at that code lacks it alike. A line that says the run broke outranks how the run ended: a run that printed one (its runner's phrases, the check's `broken_when`, a full disk's line; section 10) is `broken`, with that line as its reason, whatever its exit code, and also where Jin stopped it as `hung` or something else killed it. So the readings above of a program that could not be executed, and those of `hung` and `not available`, are made only for a run that printed no such line. A go lookup that section 10 reads as the code's is not one: it says the code failed, not that the run broke, so a run that printed one is read by how it ended, as any run that printed none. Its reason is what Jin read: the line that showed the run broke and, where the fix depends on where Jin looked, where that was, as a cargo run offline on a cold cache names the cargo home to fill, or says that none of `CARGO_HOME`, `HOME` and `USERPROFILE` is set. For a program in the repository, the reason names its path and whether it is missing or cannot be executed. One that is there but whose interpreter is not (a script's `#!` program, or a binary's dynamic loader) fails to start as a missing file would; it cannot be executed, and the reason says its interpreter is missing | No |
-| `not available` | The runner or a tool the check needs is not installed: a program outside the repository that is missing, found before the run (section 4) or as it ran, by the shell's line naming it with exit 127 or by cargo's could-not-execute with os error 2, in a run that printed no line that says it broke (`broken`, above). The reason names the program alone, the tool to install (section 5) | No |
-| `disputed` | Two receipts from the same platform match this code, one `proven` or `flaky` and one `failed`, and neither names the other in its `replaces` (section 7). The tests that both passed and failed are named. Where any receipt in the dispute did not count its tests (section 10), no test is named, since none is known to have both passed and failed, and the report says the tests were not counted | No |
-| `unproven` | (`ccjin status`, `ccjin proven`, and `ccjin show` given a check, only) No receipt answers for this code, or the check's folder holds a file that is not a receipt (section 7) | |
-
-pstack's three answers map onto these: verified is `proven`, and `flaky` where it counts; not verified is `failed`; inconclusive is `flaky` where it does not count, `no tests`, `hung`, `broken`, `not available` and `disputed`.
-
-**The grade of the evidence is the check's kind.** A `drive` ran the product. A `test` ran tests. A `command` may be no more than a type check. Every report names the kind beside the verdict, so "the unit tests pass" is never read as "the product was run". orchestrate keeps the same distinction as a grade on each task.
-
-Exit codes are fixed. The first that applies wins. The caller decides what blocks.
-
-| Code | Meaning |
-|---|---|
-| 2 | Usage error, a problem in a check file, a file under `validation/jin/` that is not a receipt (for `ccjin checks`, and for `ccjin run` of the check whose folder holds it; section 7), a receipt file with no signature or one that does not match its build (for `ccjin checks`; section 7, guard 2), no check matches, not a git repository, a path a selected check takes in that a sparse folder has not checked out (section 8), a commit that does not resolve |
-| 1 | At least one check failed |
-| 5 | A run hung or broke, or a check is disputed |
-| 3 | A check's runner or tool is not available; or, in a jj folder, jj is not installed and the answer needs jj's list of the paths the folder leaves out (section 8): `run`, `learn`, `status` and `show` by check always read it, `checks` and `init` only for a tracked check file that is not on disk. A jj that runs and fails is not this, nor is a git folder whose list cannot be made, as when git cannot read its index or its sparse patterns: either way the verbs that need the list, as above, stop as broken, 5, except that `status`, once it has read every check file (section 4), answers each check unproven, with why |
-| 4 | A check ran no test |
-| 7 | A check is `flaky`, and flaky does not count for it (Bob, 2026-12-02) |
-| 6 | A check is unproven: no receipt answers (`ccjin status`, `ccjin proven`, and `ccjin show` given a check, section 6), or a `--failed` or `--only` run passed, which does not prove the check |
-| 0 | Every selected check is proven, or `flaky` where flaky counts for it |
-
-The last line names the next step by code: 2, where `ccjin run`, `ccjin learn` or `ccjin status` was given a selector that matches no check, "no check matches "<word>": see ccjin checks", naming the first word that matched nothing (2026-12-10, Coord-cli #8458); 1 "fix the failing tests above, then run: ccjin run <check> --failed"; 3 "install <tool>"; 4 "this check ran no test: see its command"; 5 "the run broke: <reason>; run again"; 7 "a test passed only when run again: see ccjin show <check>; fix it, or count it with --flaky-ok", naming the receipt in place of the check for a check with no file (section 4); 6 "ccjin run", for a check still owed a platform it names "each platform the check names needs its own receipt: on <P2> and <P3>, run: ccjin run <check>", or after a partial pass "those tests pass; now the whole check: ccjin run <check>" (Bob, 2026-11-23).
-
-`ccjin init` uses the same table: 0 when the file is written or kept, or no shape is found; 2 for an id clash, a build file that cannot be resolved, or a folder that is not a git repository; 5 when a disk read or write fails (Bob, 2026-11-23). What its learning runs find goes into `also` or into a note, and changes no exit code.
-
-`ccjin clean` uses it too: 0 when the sweep is done, also when nothing was old enough or there is no store; 2 for a usage error, an age it cannot read, or a folder that is not a git repository; 5 when the store cannot be read or a file it should remove could not be removed. Its report says how many logs and moved results files it removed and that receipts are kept, or that nothing in the store was older than the age. A sweep that stopped part way also names what it had removed and the file it could not remove. Its last line is `ccjin run`, or after a 5 the reason and "run ccjin clean again". It never suggests a shorter age: what is swept is evidence, and the age is the caller's to choose.
-
-**A receipt file that cannot be read** (a disk error, not a file whose text fails its name) is not shown to be no receipt, so it is never exit 2. `ccjin checks`, whose work is to check every receipt file, names it as a problem it could not check and exits 5, as `ccjin init` and `ccjin clean` do for a failed disk read; it never passes it. `ccjin status` answers from the store and reads a receipt's file only to name what changed since it: where that file cannot be read, the check is still `unproven` (6), and the reason says the receipt cannot be read and why. `ccjin proven` reads the receipts from the commit, and one it cannot read there might be the proof, so it cannot vouch for the commit: it names the file and exits 5.
-
-A `--reach` run that passes on a valid base exits 0 and says "proven by reach": the caller asked for exactly that.
-
-**A disagreement is a verdict.** A test that passed and failed on the same code proves nothing either way, so a disputed check is never reported as proven. It is settled by a new whole run, `ccjin run --fresh`. That run's receipt names the two that disagreed in its `settles` (section 7), so the record that the check once disagreed with itself goes forward with it, and every answer from that receipt says so. What to do about such a test is the caller's.
-
-**What a run no longer contains is named.** A run's list of test names is compared with the list the check had when the run began. Tests that ran then and did not run now, whether removed or skipped, are listed by name, in the report and in the receipt. It is a fact, not a finding. Deleting a test that another test supersedes is right, and this list is what lets whoever checks the deletion see that no behaviour lost its last test.
-
-## 10. Runners
-
-A runner is the adapter for one test tool, as an engine is for one linter in Tao. Bob, 2026-11-20, of Tao: "We are building a general purpose tool so leaving linters for common language out is a short fall". The same holds for test tools.
-
-An adapter does eight things: names the files that pin its toolchain and its dependencies, which go into every cover; names the files its tool reads only to find its way, which a learning run does not report (section 8, "A learning run"); says whether its tool is installed and at what version; reads the run's results into one entry per test, where each row of a table test is an entry of its own wherever the test tool reports it as one (pytest's parametrize, Go's subtests, Swift Testing's arguments, Rust's `rstest` or `test-case`), so that folding many test functions into one table loses nothing there and `--failed` runs the failing rows; a plain loop inside one test is one entry, which `ccjin show --tests` and the docs say once, in general: "one entry per test the tool reports; a loop inside a test is one entry" (Bob, 2026-11-21); says when no test ran; tells a build that failed from tests that failed, and gives the first errors of the build; builds the command that runs a named set of tests, for `--failed`, `--reach` and `--only`; and names the phrases that mean the run broke.
-
-**No disk space is read in every run.** Beside its runner's phrases and its own `broken_when`, every check's output is read for the operating system's own line for a full disk: `No space left on device` (`There is not enough space on the disk` on Windows), and, for a full disk quota, `Disk quota exceeded` (`Disc quota exceeded` on macOS; on Windows, `The requested file operation failed because the storage quota was exceeded`). A run that prints one is `broken` (section 9), whatever its kind and its exit code, a `command` included.
-
-| Runner | Tool |
-|---|---|
-| `cargo` | `cargo test`, `cargo nextest` |
-| `swift`, `xcodebuild` | `swift test`, `xcodebuild test` (XCTest and Swift Testing) |
-| `pytest` | pytest, and unittest through it |
-| `go` | `go test` |
-| `jest`, `vitest` | The JavaScript and TypeScript runners |
-| `junit` | Any tool that writes JUnit XML: Maven, Gradle, `dotnet test`, PHPUnit, RSpec, CTest, GoogleTest |
-| `tap` | Any tool that writes TAP |
-
-A check whose tool has none of these is of kind `command`: the exit code is the verdict, unless the run broke (section 9), as a run that prints one of the check's `broken_when` phrases or a full disk's line (above) does. Jin never runs any of its tests again (section 11). Its runner, named in `runner` or worked out from `run`, still reads the output, so that the receipt holds the count the run printed (Bob, 2026-12-07: "receipts must record the right test count"): where it finds its tool's test results there, as libtest's lines in the output of a `cargo test` command, the receipt records the counts and the failing tests it read, and they change neither the verdict nor the exit code. Where no runner finds any, there are no test entries, the receipt says the tests were not counted, never 0, and Jin cannot tell that no test ran. The report says so on every line for that check.
-
-**Swift's build systems.** The swift runner reads `swift test` output from either of SwiftPM's build systems, Swift Build (the default) and native: the test lines come from XCTest and Swift Testing under both. A run that exits 0 with none of the lines the reader knows is `broken`, never `no tests` and never `proven`, and its reason says what was not recognised (Bob, 2026-11-22).
-
-**Cargo's own count** (Bob, 2026-12-02, through creator). libtest ends each test binary's part of the run with its own count, `test result: ... P passed; F failed; ...`, and the cargo runner compares the counts with the test lines it read. Where every count says 0 failed, a gap between them never makes the run `broken`: the counts are libtest's, the verdict comes from them and the exit code as for any run, and the reason names the gap. No test is then listed as failed: a line that reads as a failure is not libtest's, so it gives its test no entry, and the reason names it. Where a count says a test failed and the lines do not show the same, the results could not be read and the run is `broken` (section 9). A test line on which a test's own output follows its status, as `test <name> ... ok<output>`, is read as that status. Where tests run in parallel and print between a name and its status, several names can wait at once: a bare `ok` or `FAILED` completes a waiting name only when exactly one waits. Otherwise each waiting name's outcome is read from its binary's `failures:` list and `test result:` count: a name the list holds failed, and one it does not hold passed where the count agrees. No name that was seen is ever dropped (2026-12-12, Orc-Jin #9819, #9821). A binary's count is its total over every stretch of its output, its nextest blocks and reruns included. A waiting name whose outcome neither way gives is named in the reason as not read, and keeps its entry: in a binary whose count says 0 failed it is listed as passed, never as failed, as above; in a binary that printed no count it is listed as failed (2026-12-12, Coord-runners #9847, #9855). A whole test line, `test <name> ... <status>`, is a test of its own and never completes a waiting name: where a test starts a copy of its own binary, that copy's lines and `test result:` count are its own part of the run, kept apart from the test that started it. A copy is known by its opening line. Within one binary's output, a `running N tests` line with no stretch open starts a stretch of the binary's own, its first or a later one; a `running N tests` line while a stretch is open starts a copy's stretch. Several copies can be open at once, and each `test result:` ends one of them; the binary's stretch ends at a `test result:` with no copy open, and a `test result:` with no stretch open is the binary's too, its count added to the binary's total. A copy takes at most the N names its opening line gives: a name printed with no status waits in the newest open copy that has taken fewer than its N, and where none has, it waits in the binary. A whole test line, with its status, is always the binary's, even one a copy printed: the binary then reads more lines than its count, and the reason names the gap, as above. While a copy is open, a bare `ok` or `FAILED` is a copy's and never completes a name the binary has waiting. A copy's names, statuses and count give the binary no entry and do not add to its total: the test that started the copy has its own entry (2026-12-12, Coord-runners #10026, #10030, #10043, from ccvcslib's log, where four copies, each running one test, are open at once, and the binary's 449 whole lines match its count).
-
-**go's module lookups.** go reports a module it could not fetch in its own module error, `module <path>: ` or, for a pinned version, `<path>@<version>: `, which is the same error with its version set. Where a `replace` line puts another module or a folder in that module's place, go prints the pinned form as `<path>@<version> (replaced by <replacement>): `, and the error after it is the replacement's; it is read as the pinned form, wherever go prints it. The go runner reads a lookup by those words. Two answers are the code's, and the run is `failed`:
-- the source's `404 Not Found` or `410 Gone`, the only two statuses go itself reads as "not there", where go says it cannot find the module providing a package or on a pinned version's module error;
-- an import that the repository's own `-mod=readonly` or `-mod=vendor` forbids go to look up.
-
-Any other failed lookup is a dependency that would not resolve, and the run is `broken` (section 9). That covers a transport error, a 5xx, and any other status, such as a proxy that refuses this machine (401, 403, 407) or asks it to wait (429). It also covers every failed `git ls-remote` that go runs itself in direct mode, whatever git or ssh printed under it. There, go's own test for a repository that does not exist is a web fetch of its address, not git's, and a host such as GitHub answers 404 alike for a repository that does not exist and for one this machine may not read. It covers every failed lookup in the checksum database, too (go's `verifying module: ` or `verifying go.mod: `, which wraps a second module error), whatever its status. go asks that database only about a module it has already fetched, so a 404 or 410 there means the database cannot see the module, such as a private one this machine has not named in `GOPRIVATE` or `GONOSUMDB`. It does not mean the code asks for a module that does not exist. go's own network failures are read only after its module error. On a line go printed, the reader takes the text after the innermost module error, past the checksum database's `verifying module: ` or `verifying go.mod: ` and a toolchain download's `download <version>: `. A toolchain that go could not download is `broken`, whatever the status. go asks for one as a module whose version names this machine's platform, and it prints the source's 404 or 410 for it as `download <version> for <os>/<arch>: toolchain not available`, with no module error, so a 404 there cannot tell a toolchain the code names wrongly from one the source does not keep for this machine. A line in which a test's own code could not look up a host or finish a TLS handshake belongs to that test, and the run reads as its tests do. go prints its module error after text of its own: `go: `, a file position, `pattern <pattern>: `, or the package path that starts a tab-led line of an import chain. It prints one at the start of a line, too: on a tab-led line of a requirement chain, under `<path>@<version> requires`, and on the line under `go test`'s `# <pattern>` header. The reader reads go's module error in each place go prints one. A module error anywhere else, such as at the start of a line in a test's own output, belongs to that test, and the run reads as its tests do. A test that prints one of go's lines word for word, in a place go prints it, is read as go, since a run that prints a broken phrase is `broken` (section 20, item 8).
-
-**Launchers.** A launcher wraps a test tool a runner already reads: `yarn` and `bun` for JavaScript; `poetry`, `pipenv`, `pdm`, `hatch` and `rye` for Python. The reader is the tool's. What belongs to the launcher is how the test tool is found behind it and how a named set of tests is passed through it; each is checked against the real tool. Windows' `py` launcher waits for a Windows target. Under a launcher the runner does not know, the check runs whole and the report says it could not narrow (Bob, 2026-11-22).
-
-**A results file must be this run's.** For `junit` and `tap`, Jin moves any file already at the path named in `results` out of the way before the run, into the store (`.jin/`), and the report names where it went. It is not this run's to remove, so it is kept there as a log is: only `ccjin clean` removes it, by its age from when Jin moved it (section 7, "Evidence outlives cleanup"). Whatever is at the path afterwards was written by the run. No file, or one that cannot be read, makes the run `broken`, never `proven`. A command that writes a false report is outside what Jin guards against: the check's command is trusted as the project's own.
-
-codeteam-jj already reads four of these by pattern (`share/lane_ran_no_tests.py`, `lane_count_lines.py`, `lane_failing_files.py`): cargo, swift and xcodebuild, pytest, vitest. Their rules are the first test cases: a count of files is not a count of tests; a run of only skipped tests ran nothing; one empty part of a run does not outweigh another part that ran.
-
-## 11. How a run is made
-
-- **One place starts a program,** the `procio` crate, Jin's own; git alone is run by ccvcslib, which Jin pins (section 22, item 5). The run's output goes whole to the log in the store, with secrets taken out (below), not to the caller. While a run goes on, Jin prints one short line at intervals on stderr, so whatever called it can see it is alive. stdout carries only the report. `--live` passes the output through on stderr as well.
-- **Secrets never reach a log** (2026-12-12, creator #10069, a security fix-forward, after a failing test printed its environment and the log kept the team's keys). Before any of a run's output is written to a log in the store or shown, by `--live`, `ccjin show --log` or a report's closing lines (section 5), Jin takes out: the value of each variable in the run's environment, the caller's and the check's `env` alike, whose name holds `KEY`, `TOKEN`, `SECRET`, `PASS`, `AUTH` or `CRED` in any case, wherever that value appears when it is 8 characters or more; the value after any `NAME=` or `NAME: ` whose name holds one of those words, whatever its length; and what the scrub of a failing test's message takes out (section 7): the value after a `name=value` or `name: value` whose name holds a secret word, a run of characters that looks like a key or a token, and a PEM private-key block. Each is replaced by `[removed]`, line by line, so `--live` stays live. Nothing else in the log changes: paths, the host name and the person's name stay, since the log stays on this machine. The same holds for every log Jin keeps of a program it ran, a learning run's, a reproduce's and a shared build's included.
-- **No wall-clock limit unless the check sets one.** A run is `hung` when it prints nothing and its whole process tree uses under 1% of a CPU for a full window: the check's `idle`, 600 seconds unless it sets one. If CPU use cannot be read, the run is not called hung. A run that passes the check's own `limit` is `hung` too (section 9), its reason naming the limit, unless it printed a line that says the run broke or its log could not be read (section 9). Jin then stops the tree: the children first, a polite signal, and after 15 seconds a kill.
-- **It stops what it started,** by process, never by name.
-- **One run at a time in a folder.** A second caller waits, says that it is waiting at intervals so nothing above it takes the wait for a hang, and is then answered by the first run's receipt if the key is the same. A check marked `parallel = true` does not wait for other checks in its folder, and they do not wait for it: it waits only for another call of the same check. A call that changes a check's receipts, a run or a write-back (section 7), takes the folder's lock unless the check is parallel, then the check's own lock, always in that order, so two callers never each wait for the other. Callers waiting for one lock, a folder's or a check's, are served in the order they began to wait: a caller that came later never takes the lock ahead of one already waiting (2026-12-12, creator #9887, after callers were served last first and the oldest waited 63 minutes; Orc-Jin #9889). A waiter whose process has died holds no place: the next live waiter is served (2026-12-12, Coord-receipts REQ-133, Orc-Jin #9936). A `ccjin run` started inside another `ccjin run` in the same folder, as by a test that calls `ccjin`, never waits for it, since the outer run waits for the inner one and neither would end: it is inside when `CCJIN_RUN_TOKEN` names the live token, in this store, of the run that holds the lock it needs, or when that holder is one of its own ancestor processes. The holder is read from `.jin/holders/` (section 7), never from the lock file. Ancestry is read on every platform (`/proc` on Linux, the process table on macOS, a process snapshot on Windows), and a process that started after another is never its parent, so a process id used again is not taken for an ancestor. A holder record that is missing, does not hold exactly its three parts, or names a start time that is not that process's own counts as no holder, and the caller waits. A caller that finds the holder names a live run it is inside tries the lock once: where the lock is free, the record was left behind, so the caller lets the lock go at once and keeps its place in the queue; where it is held, the caller is refused. That one try is the only time a caller takes a lock out of its turn (2026-12-12, Coord-receipts REQ-134, REQ-135). It stops at once as `broken`, exit 5 (section 9): it starts nothing and writes no receipt, since it cannot take the lock a receipt is written under, and its reason names the run it is inside and the lock, from the folder's top with `/`: `started inside the ccjin run with pid <pid>, which holds the lock .jin/locks/<check folder>, in the same folder: run the inner command directly or in another checkout`, with `.jin/lock` for the folder's lock (2026-12-12, creator #9850 after a four-hour hang; Orc-Jin #9852; Coord-receipts REQ-135b).
-- **One build for a Cargo workspace's checks** (2026-12-12, Bob through creator #10047, "throughput is the first job"; #9801, after about 715 s of a 969 s zone run went to compiling, each check building its own test binaries). When one `ccjin run` is to run two or more `test` checks of runner `cargo` whose commands are `cargo test` run from the same folder, with the same `env`, differing only in which packages and test targets they name and in the arguments after `--`, Jin first builds their test targets once: one `cargo test --no-run` naming the union of those packages and targets, with the options the commands share. Then each check runs its own command, as it would have, and cargo compiles only what that build did not already make in the form the command needs, which is nothing where the checks' features agree. So each check keeps its own command, log, verdict, receipt and key, and its receipt says nothing it would not say without the shared build. Only checks the call will run are built for: one a receipt answers is not. An option every one of them gives alike, as the `--manifest-path` that `ccjin init` writes into each cargo check, is shared and goes on the shared build. A `parallel` check, and a check whose command differs in any other way (a profile, features, a target, another `--manifest-path`, a `--config`), builds as before. `caller_env` does not part them: every check in one call gets the same caller's environment, and `caller_env` says only which of its values key a receipt (2026-12-12, Coord-runners #10075). The shared build is part of the call that holds the folder's lock; it is watched for a hang as a run is, with the shortest `idle` and `limit` of the checks it serves, and it has a log of its own in the store. It starts no test, so it carries no run token: `CCJIN_RUN_TOKEN` is not set for it, and the token rule (below) is for each check's run (2026-12-12, Coord-runners #10136). The report gives its time once, as shared, apart from each check's own. It gives no verdict: where it fails, hangs or cannot start, each check runs its own command as it would have without it, so a compile error is reported by the checks whose commands build that code, and only those fail.
-- **The caller's environment is passed to the run,** so its tools work as they do by hand, with the variables in the check's `env` set on top. None of the caller's environment goes into the key, and none goes into the receipt but the hash of each value the check names in `caller_env` (section 8).
-- **Every run carries a token** (Bob, 2026-12-11, through creator #9250: "ccjin run gives every test it launches a per-run proof the test can check at start-up"). Before it starts a check's command, Jin makes a token file and sets `CCJIN_RUN_TOKEN` to its absolute path, on top of the caller's environment and the check's `env`, in place of any value the caller had. The file is the process id of the `ccjin` that made it, `-run-token-` and 32 random hex digits, made new (never over a file already there) in the store's temporary folder (`.jin/tmp/`, section 7), readable only by its owner where the system has owners. It holds one line, `ccjin run token 1`. One token serves one check's run in one call, and every program Jin starts for that run gets it: the run itself, its rerun of failing tests, and a learning run's second run (section 8). Jin removes the file when that run ends, however it ends, before the call answers. So a test can tell it was started by Jin: `CCJIN_RUN_TOKEN` is set, names a file that is there, and that file's first line is `ccjin run token 1`. A value exported by hand names no file, and one copied from an earlier run names a file already removed. The guard stops a test started by habit or by a copied value, not a person who writes the file on purpose; that is accepted, as for the signature (section 7). A check answered from a receipt starts nothing and makes no token. The token is not part of the key, the definition or the receipt, and no report prints it. A token that cannot be made makes the run `broken`, its reason naming the file and why, since tests that look for it would fail for the wrong reason. Opening the store empties its temporary folder of everything but the files of a `ccjin` still alive, as it keeps a write under way, so another call never removes a live run's token, and a token left by a `ccjin` that was itself killed goes at the first opening of the store after it. A tool between Jin and the tests that clears the environment must pass `CCJIN_RUN_TOKEN` on, as tox's `pass_env` does.
-
-  The check a Python repository makes, in its top `conftest.py`: it does nothing unless `CODETEAM_SESSION` is set or the repository sets `CCJIN_REQUIRED = True`, so a contributor outside a codeteam session is never stopped.
-
-  ```python
-  import os
-
-  import pytest
-
-  CCJIN_REQUIRED = False
-
-
-  def ccjin_started_this_run():
-      path = os.environ.get("CCJIN_RUN_TOKEN", "")
-      if not path:
-          return False
-      try:
-          with open(path, encoding="utf-8") as token:
-              return token.readline().rstrip("\r\n") == "ccjin run token 1"
-      except (OSError, UnicodeDecodeError):
-          return False
-
-
-  def pytest_configure(config):
-      if not (CCJIN_REQUIRED or os.environ.get("CODETEAM_SESSION")):
-          return
-      if not ccjin_started_this_run():
-          raise pytest.UsageError("run this through ccjin run")
-  ```
-- **A flaky test is rerun once, and recorded** (charter "always true" 2; Bob, 2026-11-28: "my rule about flakey test was to avoid lopping and deferrals"). When a test check's run reports failing tests, the runner runs those tests once more, alone, in the same run, through the command it builds for a named set (section 10). If every one passes, the check is `flaky` (section 9; Bob, 2026-12-02, in place of `proven`), and its receipt holds a `flaky` list: each test's name, place and message from the first failing run. A test the test tool itself retried in the same run until it passed (nextest's retries, surefire's flaky reports, Vitest's `retry`, pytest-rerunfailures) is flaky in the same way: it is listed with the place and message of its first failed attempt where the output shows them, Jin does not rerun it, and it makes the check `flaky` unless a test failed. The tool's output shows such a retry when it prints a failed attempt (nextest's `TRY 1 FAIL`, surefire's `<flakyFailure>`, pytest-rerunfailures' `RERUN` line) or marks a pass as coming after one (nextest's `FLAKY 2/3`, Vitest's `(retry x2)` on a passing test); a mark alone is enough. Where the output shows neither, the test is read as passed, since Jin cannot see a retry the tool does not report. If any fails again, the check is `failed` and the receipt shows the second run's output for it. A run that broke, hung, crashed or reported no results is never rerun; nor is a `command` check, even where its runner read its tests from the output (section 10). A failing test whose name the runner cannot narrow to (Swift's quoted names, Vitest names without ` > `, Go subtests of uneven depth) is not rerun and stays failed. The rerun's output follows the first run's in the log. A test is flaky only when every rerun test passed: a test missing from the rerun, or one that passed while another failed again, keeps its first-run entry and is not listed as flaky. A rerun that did not run its tests to an end Jin could read (it broke, could not be executed, found a tool missing, hung or was killed) lists none of them, so each keeps its first-run entry and the check stays `failed`: the first run's failures are real, and the rerun says nothing either way. The receipt's reason then adds one clause: that the rerun could not run, or that it did not finish, and why, in the words a run's own reason would use. So a rerun Jin stopped did not finish: one that passed the check's `limit` names the limit, and one that hung says so. A rerun that something other than Jin killed broke (section 9), so the clause says it could not run and names the signal, as `the rerun of the failing tests could not run: the run was killed by signal 9, which ccjin did not send` (2026-12-12, runners #9950). There is never a second rerun, and Jin files no request about a flaky test: what repeated flaky records lead to is codeteam-jj's. `ccjin status`, `ccjin show` and `ccjin run` list a check's flaky tests, each with its place and name; `--json` carries the same list as a `flaky` member, `[{name, place, message}]`, always present and empty when none (on each check object; for `show`, inside `tests`; `ccjin reproduce --json` carries it too). A `flaky` receipt that is owed another platform's proof still lists its flaky tests.
-- **Time is recorded so it can be compared:** CPU seconds as well as wall seconds, and the machine's load at the start. Build time is kept apart from test time where the runner can tell: the cargo and swift runners sum the build times their tool prints in the run's output (cargo's `Finished ... in T`, swift's `Build complete! (N sec)`), the rerun of failing tests included. Where none is printed, and for every other runner, the build is `not_observed` (section 7).
-
-## 12. Proof at a commit
-
-`ccjin proven <commit>` reads everything from the commit itself: `jin.toml`, the code each check covers, and the receipts under `validation/jin/`, all as they are in that commit's tree. It needs no checkout, no store and no network. **The answer is a function of the commit, so every clone gives the same one.** A repository that keeps its receipts local is the exception it chose: there `ccjin proven` also reads this folder's store and says which checks stand on it (section 7, "Receipts kept local").
-
-A check is `proven` at a commit when a whole-run receipt in that commit matches the commit's covered code and the check's definition, and its verdict is `proven`, or `flaky` where flaky counts for the check (its `flaky_ok` in the commit's `jin.toml`, or `--flaky-ok`; section 9). A check that names `platforms` needs such a receipt from each. Without `platforms`, every platform counts: one `proven` receipt is enough unless another platform's newest receipt is `failed`, which makes the check `failed` there (section 8) (Bob, 2026-11-22). The other verdicts follow the same way, and a check with no matching receipt is `unproven`. For `covers = "package"` the build manifests are read from the commit's tree too.
-
-```
-$ ccjin proven 4c1e9a7 --level unit
-store-unit    test  proven    receipt 3fa9c2e1b07d55a0  macos-arm64, cargo 1.83.0
-search-unit   test  proven    receipt c07a11e5d2f04b19  macos-arm64, pytest 8.3.3
-exit 0
-```
-
-The proof follows the code, not the commit's name. A receipt made in a folder with unsaved edits proves a commit only if the commit's covered code is exactly what ran. A rebase or a squash that leaves the covered code the same leaves it proven.
-
-**At landing.** The step that lands work asks this one question of the tree it is about to publish. The receipts written while that tree was tested are saved with it. Receipts are outside every cover, so the commit that carries them is still the code that was tested, and proven code carries the proof of itself from then on.
-
-**What a caller can narrow.** `ccjin run` and `ccjin status` match this machine's platform and tool versions by default (section 8); `ccjin proven` does so only when asked, because its answer is about the commit. `--here` counts only receipts made on this machine's platform with its tool versions, and for a check that names `platforms` judges each other named platform as `ccjin status` does (section 8); the answer then depends on who asks, and the report says so. `--sealed` counts only sealed runs. `--reach-ok` counts proof by reach (section 13). Each of these makes the question stricter; none of them changes what the commit holds. `--max-age` makes the answer depend on when it is asked, as `--here` makes it depend on who asks. Both are asked for; neither is ever the default. `--flaky-ok` loosens instead: it counts a `flaky` check as proven, and the answer is still the same in every clone.
-
-A `fresh` check is never proven by an old run. `ccjin status` and `ccjin proven` show its newest receipt on this code with its age, and count it only under `--max-age`. Where the commit has no check file, there is nothing `ccjin proven` can require, and it exits 6.
-
-## 13. Running less
-
-- **`--failed`.** After a failed run, only the failing tests are run, through the runner's own filter. They are the failing tests of the check's latest whole-run receipt on this machine's platform, from any build or tool versions, the same receipt section 7 compares test lists with: a check's set of tests may differ by platform, and the next step "fix the failing tests above" names the run this machine just showed. With no such receipt on this platform, or none failing in it, nothing runs and the reply names the whole run of the check (2026-12-11, Coord-cli #8869). Their passing gives a partial receipt, kept in the store only, and exit 6. It does not prove the check: the next whole run does, and it is one run.
-- **`--reach <base>`, with Ting.** Jin asks Ting which tests reach what changed since `<base>` (`ccting affected --json`, given the changed paths, with a depth no call chain in the repository reaches, so that it follows every caller, and counting as a test every file in which the runner's tool can hold one), runs those, and writes a receipt that says so: which tests ran, the base commit, the reasons Ting gave that its answer may be incomplete (its `completeness`), and a copy of the whole-run receipt in that commit that the rest stand on. That receipt must be `proven`, or `flaky` where flaky counts for the check (section 9: its `flaky_ok` in the `jin.toml` in front of the run, or `--flaky-ok` on the call), with the same definition. Everything runs instead when there is no such receipt; when something changed since `<base>` that Ting cannot place in the code, such as a fixture, a build file or a path under `also`, or any changed path its index does not hold; when Ting's index is not current for the folder (`ccting checkpoint` does not say fresh, or the answer names a stale file or says it was cut short by depth), or Ting is not installed or cannot answer; when a changed path is one the test tool reads with no import naming it, such as pytest's `conftest.py` or Cargo's `build.rs`; or when the runner cannot run the set by name. The selection fails closed (Bob, 2026-11-28, from Gortex: "The reverse-dependency closure includes the old paths of renamed and deleted files. The plan is sealed, and an empty plan is sealed as empty, never taken as 'run nothing because nothing matched'. This applies to `--reach` when it resumes."): the old path of a file deleted or renamed since `<base>` is among the changed paths, and since it is no longer in the code Ting cannot place it, so the check runs whole; where Ting names no test of the check, the check runs whole too, and says so, since a reach run never proves on no tests; a test of the check is one under the check's folder, the folder of the `jin.toml` that declares it, where its command starts, so a test Ting names outside that folder is left out, since the check's run cannot be running it, and where that leaves none the check runs whole (2026-12-12, Kong through Orc-Jin #10166); and the tests selected are recorded in the receipt before any runs. Reach is built on Ting's `ccting affected` (2026-12-12, Bob through creator #10047, "throughput is the first job": every join reran whole check groups, 45 to 60 minutes under load). Where Ting marks its answer incomplete for any other reason, such as calls through dynamic dispatch or names it could not bind, the answer stands, its reasons are recorded in the receipt, and proof by reach counts only where the caller asks for it (below). The page says this of landing today: "Tessera names the changed functions and the code that calls them, and the integration tests run for those."
-- **`--only`.** The caller names the tests. The receipt records the list and is kept in the store only.
-
-A partial receipt always says it is partial, in the report and in `--json`. It never answers a whole run. On a `run` line, a check proven by a reach receipt says `proven by reach`, and a check that `--reach` ran whole carries a line under it, `  ran whole: <reason>`, naming which of the cases above sent it whole. `--json` gives the same on the check's entry: `selection`, the receipt's selection (`reach` or `only`), where a partial receipt answers it, and `reach_fall_back`, the reason as text, where `--reach` ran it whole; each is left out of every other check's entry (2026-12-12, Kong through Orc-Jin #10166). `ccjin status` and `ccjin proven` call a check proven only on a whole-run receipt. They count a reach receipt, together with the whole-run receipt it stands on, only when the caller asks with `--reach-ok`; The reach receipt carries that base receipt whole, so `ccjin proven` needs nothing but the commit, even after a squash has left the base commit behind. Without `--reach-ok` the check is `unproven` and the line says a reach receipt exists. So whether proof by reach is enough at a given step is the caller's choice, made in the open.
-
-## 14. Reproduce
-
-`ccjin reproduce <receipt>` makes a clean checkout of the receipt's commit in a scratch folder, runs the check there with a short list of environment variables, each variable the check names in `caller_env` among them, taken from the caller's environment and recorded as any run records it (section 8), and `CCJIN_RUN_TOKEN`, naming a token made in the scratch folder as section 11 makes one, a scratch home folder and a time limit, and writes a second receipt that points at the first. The scratch folder is removed afterwards. Because receipts are in the repository, anyone with a clone can do this, on any machine.
-
-The scratch home hides the tool folders in the user's own home, so the run is given two of them by name. `RUSTUP_HOME` is the one Jin's environment sets, else the `.rustup` folder in the user's home where there is one, so a rustup proxy finds the toolchains Jin's own environment would. `CARGO_HOME` is the check's own where its `env` sets one, else the one Jin's environment sets, else `cargo-home` beside `savings.jsonl` (section 16), which ccjin keeps from one reproduce to the next as cargo's download cache; where no home folder is set, it is in the scratch folder and is removed with it. The derived cargo home (none set by the check or Jin's environment) is never the `.cargo` folder in the user's home, which can hold credentials. A cargo run that fails offline on a cold cache is `broken`, and its reason names the cargo home to fill (section 9).
-
-- A `proven`, `flaky` or `failed` receipt reproduces when the two verdicts agree. As for a dispute (section 7), `flaky` is a pass: `proven` and `flaky` agree with each other, and `failed` agrees only with `failed`.
-- A number reproduces when it has the same unit and the size of the difference, divided by the larger of the first value's size and 1, is within the tolerance (10% unless `--tolerance` says otherwise). This is orchestrate's rule.
-- A claim made somewhere else needs no receipt. `ccjin reproduce --check <id> --at <commit> --claim <name>=<value>` runs the check at that commit in the same clean way and compares the number it prints with the one claimed. A claim with no unit takes the unit the check printed; a claim that writes a unit is compared with that unit (Bob, 2026-11-22).
-- A receipt whose folder was not clean cannot be reproduced from its commit unless that commit's covered code is what ran, and the reply says so. `ccjin reproduce <receipt> --at <commit>` reproduces it at another commit whose covered code is what ran, such as the commit that carries the receipt. That is how a receipt made in a jj folder is reproduced: its recorded commit is the one below the working change (Bob, 2026-11-23). The reply's next step names `ccjin reproduce <receipt> --at HEAD` only where `HEAD`'s tree holds a `jin.toml`; otherwise it is the step for a commit with no check file, below. Under `--at`, the next step is never the command that just failed (2026-12-10, Coord-cli #8458).
-- A receipt whose commit holds no check file has no check to run there, and is unproven at that commit as `ccjin proven` reads it (section 12): exit 6, and the next step says the commit has no `jin.toml`. Exit 5 is kept for a reproduce that could not be made, as below (2026-12-10, Coord-cli #8492).
-- The exit code answers whether it reproduced, not what the second run's verdict was. It is 0 when the second run agreed and 1 when it did not. A second run that agreed exits 0 whatever its verdict, `failed` or `flaky` included; the reply shows that verdict and lists the run's flaky tests (section 11). Exit 7 is a run's answer and is not used here. Where there is nothing to compare, section 9's code for that applies first: 6 when the receipt's commit holds no check file (above); 5 when the receipt cannot be reproduced from its commit for any other reason or the second run hung or broke, 3 when a tool is missing, 4 when it ran no test.
-
-The new receipt is kept in the store. Where the code it ran is the folder's own code now, it is also written to the directory as any whole run is, and it says which receipt it repeated and whether it agreed. To tell, `ccjin reproduce` reads the folder's check files again after the run. Where they have gained problems since it read them before the run, it exits 2, as it would have before the run (section 9: the first code that applies), and keeps no receipt. Where it cannot tell for any other reason, the receipt stays in the store only and the reply says why.
-
-This is the mechanical half of two things: a number someone claims is run again before anyone acts on it, and a reviewer's finding stands on a run anyone can repeat. The logic to port is orchestrate's `scripts/measurements.ts` (MIT): a fresh checkout, an allowed list of variables, a scratch home, a limit, a tolerance.
-
-## 15. The later kinds
-
-The first build is the `test` and `command` kinds, `ccjin reproduce`, and the plain form of `measure`: one run that prints named numbers (`name=value unit`, one to a line), kept in the receipt and compared by `ccjin reproduce`. That is the mission's "A claimed number is run again". A `measure` is `proven` when it ran and printed every number it names, `failed` when a number is past a limit the check sets, and `broken` when a named number is missing. The rest follows later: `drive`, `model`, and `measure` with repeated runs. Each is a check in the same file, with a receipt of the same shape.
-
-**`drive`: the real product is started and used.** Forge v1's reason stands: "A unit suite that passes is not the same as running the shipped artifact against a behavioral spec." Two forms.
+A level covers itself and every level before it in the list. Ting stores a level as a word and knows no order.
+Every verb but `init` refuses a `jin.toml` that lists no `levels`, and prints the line above as the fix; `init`
+writes that line when `levels` is missing (rule 9.9). [r1, r63]
+
+2.7 A test belongs to the zone its file sits in, at the level it declares. A test of a level above the zones belongs
+to the repository node, and may live outside every zone. [r4, r44]
+
+2.8 `jin.toml` sits at the repository root. It holds:
+
+| Key | What it holds |
+| --- | --- |
+| `levels` | The level words, lowest first (rule 2.6). |
+| `[[zone]]` | One table per zone: `name`, one word, and `paths`, the folders or files it holds, relative to the root. A path belongs to one zone. |
+| `outside` | Files outside the repository whose bytes count (section 8). |
+| `[[runner]]` | One table per test tool: `name`; `kind`, one of `cargo`, `pytest` and `swift`; `roots`, the folders the runner lists tests in. |
 
 ```toml
-[[check]]
-id       = "web-smoke"
-kind     = "drive"
-launch   = "scripts/serve.sh"
-ready    = "curl -fsS localhost:8080/health"
-run      = "scripts/smoke.sh"
-evidence = ["out/screens/*.png", "out/server.log"]
-covers   = ["web/", "api/"]
+levels = ["zut", "zit", "rit"]
 
-[[check]]
-id     = "cli-cases"
-kind   = "drive"
-build  = "cargo build --release -p cli"
-run    = "target/release/notes"
-cases  = "tests/cases.toml"
+[[runner]]
+name = "rs"
+kind = "cargo"
+roots = ["catalog", "loans"]
+
+[[zone]]
+name = "catalog"
+paths = ["catalog"]
+
+[[zone]]
+name = "loans"
+paths = ["loans"]
 ```
 
-The first follows pstack's sections: launch, a readiness check, the drive, evidence, cleanup. Jin starts the product, waits until it is ready, runs the drive, keeps the evidence in the store and its hash in the receipt, and stops what it launched. The second is Forge v1's case table: each case gives the input and the output, exit code and crash markers to expect. A drive that could not start is `broken`, never `failed`.
+[config]
 
-**`measure`, in full.** Jin runs the check several times (five by default), keeps every value, the middle value and the spread, and compares with a limit or with an earlier receipt. A measure is always run fresh. The receipt carries CPU seconds and the machine's load, so two numbers can be compared fairly.
+2.9 A `jin.toml` in Jin 1's form (with `[[check]]` tables) is refused with the steps to move it to this form. [r67]
 
-**`model`: a formal check.** Jin runs the checker and keeps the receipt. A model has one field more, `describes`: the code the model is about. When that code has changed since the model last did, the status says so, even though the model still passes. pstack's warning is the reason: a check that describes code can go stale and keep passing.
+## 3. Declarations
 
-**No hunt for code no test reaches.** An earlier draft ran a mutation tool as a measure with a limit. It is out. The test study of 2026-11-20 (`test-bloat-study/HANDOFF-for-planning-model.md`, F4) shows what such a hunt does to a suite: reviewers went looking for guards no test turned red, and the tests followed the branches of the code, not what the work order asked for.
+3.1 A test file declares its level in the file, with the line `codechi:test <level>` written in the language's
+comment form. In Rust that is `// codechi:test zut`; in Python, `# codechi:test zut`. Ting reads the line. The line
+goes on the first lines of the file, before any code; an attribute such as `#![cfg(unix)]` is code. [design, r17,
+r44, r84]
 
-Writing the drive, the cases, the benchmark or the model is an agent's work. Jin keeps the receipt that shows it was run.
+3.2 A test's level comes only from its declaration. `jin.toml` holds no level setting for a test or a folder; it
+holds the ordered `levels` list and the zones. [r17]
 
-## 16. The agent surface, the saving, and install
+3.3 A file is a test file when the runner lists tests in it. Ting's guess from a file's path never makes one, and no
+product file is renamed to satisfy a tool. [r31]
 
-These follow the contracts the other three tools already have.
+3.4 A test file is undeclared when the runner lists tests in it, it is not a product file (rule 3.8), and it carries
+no declaration. [r31]
 
-- **Surface.** Plain text whose last line is the next step, except `ccjin --version` and `ccjin help`: `--version` prints one line, `ccjin <semver> (build <id>)`, for machines and scripts to read, and help is the reference itself. `--help` or `-h` anywhere before a `--`, on any verb, prints the reference `ccjin help` prints and exits 0, whatever else the call holds; nothing after `--` is read as an option, so `ccjin run -- cargo --help` runs `cargo --help` (2026-12-11, Grok Bot through creator #9317, cli #9582); `--json` with the same facts plus `exit` and `next`, and nothing else on stdout; fixed exit codes; safe to repeat.
-- **The saving** (Bob, 2026-12-10, through creator, required: the line is "off by default", has "no instruction to the agent", the tool "always records its tokens-saved estimates on the machine, whatever the setting", and the setting "only decides whether the savings line is printed in the output; it never stops the recording"). Tao's count (R-2; `docs/spec/SPEC-savings.md` in the tao repository), with "engine run" read as "run": characters / 4 rounded half up. The line is the first line of `ccjin run`, `[ccjin] tokens saved ≈ N (P%) — this output ≈ X tok vs the raw output of K run(s) ≈ B tok (estimate)`, a plain output string and nothing more: no request to the agent, no sign-off. It is off by default and printed only where it is switched on: `savings_line = true` in `~/.config/ccjin/config.toml`, or `CCJIN_TOKENS_SAVED` in the environment, which decides its own call both ways whatever the file says: `1` prints the line even over `savings_line = false`, `0` keeps it off, and any other value counts as unset, as `CCJIN_MOOT` does for the MOOT switch (below); `CODETEAM_SESSION` set switches it on too, unless the file or the variable says off. A config file that `ccjin` ignores, one that does not parse or holds an unknown key, sets nothing, so `savings_line` is off and `stats` is on, their defaults. No line when K is 0, under `--json`, or at an exit 2 with no check run or answered: a run whose exit is 2 for a file that is not a receipt (section 7) while other checks ran or were answered still prints it, credits those checks and writes both records below (2026-12-10, Coord-cli #8442). The switch decides the printed line only: `saved` in `--json`, and at most one line per call in `~/.local/state/ccjin/savings.jsonl` (on Windows, in the user's local application data folder), written for each call with a saving (K above 0, and not such an exit 2), are written whatever it says, and each `savings.jsonl` line names the time and the repository's top folder, so `ccjin stats` can count it (below). Two differences, both the session's. K counts the runs this call made and the runs whose receipts answered it, and B is the raw output of both, from each receipt's log length. And `saved` also carries the seconds of the runs that were answered and not run: the union of those runs' measured walls, so overlapping walls count once, rounded once (MISSIONS-from-gortex-2026-11-28.md, Jin item 4: overlapping walls are never summed).
-- **What is credited** (Gortex's count, MISSIONS-from-gortex-2026-11-28.md, last section; Bob, 2026-11-28). Each (session name, check id, receipt id) is credited once, with the working folder standing for the session name where `CODETEAM_SESSION` is unset, as an empty marker file in `.jin/credits/` at the working copy's top; a ledger that cannot be read or written counts as empty and never fails the call, and deleting `.jin/` forgets the credits. At most 8 checks count per call: the first 8 not yet credited. The baseline is each counted check's raw output, not the whole repository's. An exit 2 with no check run or answered credits nothing.
-- **The record of runs** (Bob, 2026-12-02: "add 'ccjin stats' (runs answered from receipts, time saved)"). Every `ccjin run` call but an exit 2 with no check run or answered adds one line to `runs.jsonl` beside `savings.jsonl` (on Windows, in the user's local application data folder), whatever the environment: the time; the repository's top folder and the working folder; `CODETEAM_SESSION` when it is set; and for each selected check its id, the receipt that answered it or that its run wrote, whether it was answered or run, its verdict, and the receipt's start and wall time (null where the wall was not measured). `stats = false` in `~/.config/ccjin/config.toml` stops the record. The file holds local paths, so it stays on the machine and is never shared; a line that cannot be written never fails the call. `ccjin stats` reads it and reports the calls, the checks run, the checks answered from a receipt and the share answered, the time spent running and the time saved, and the tokens saved from `savings.jsonl` (labelled an estimate: characters / 4 of the raw output the answered and run checks would have shown, less this output, as above), in total and for each repository, named by its top folder's name only; `--json` gives the same facts. A check answered from the same receipt again counts once for each session, or for each working folder where no session is set, so asking again in the same place saves nothing more. The time saved is the answered receipts' measured walls and the time spent is the runs' measured walls; within one call, walls that overlap count once, as for the saving above. An answer whose receipt has no measured wall adds to the counts and not to the time, and the report says how many did. With no record yet it says so; it exits 0 with a report and 2 for a `--since` it cannot read.
-- **Slow tests** (Bob, 2026-12-11, through creator #9423: "ccjin needs a profiler that looks at size of code and load of machine and determines which tests need refactoring because they are slow"). Every run measures what it takes to judge that, and names the tests that are slow for reasons of their own rather than because the machine was busy.
-  - **What a run measures.** For each check's run: its wall and CPU seconds (section 7, `time`); the size of the code it covers, as the number of entries the hash takes in and the bytes of content it hashed for them (section 7, `code.size`); and `other_load`, the share of the machine's CPU that other processes used while it ran. `procio` reads the CPU time of the whole machine, all its processors together, when the run starts and when it ends (on Linux from `/proc/stat`, on macOS from the host's CPU load counters, on Windows from `GetSystemTimes`), takes away the CPU time the run's own process tree used, and divides what is left by the run's wall time times the number of logical processors, kept between 0 and 1. The machine's busy time is all its time but idle: on Linux every field of the `cpu` line but `idle` and `iowait`, so `steal`, `irq` and `softirq` count as busy, and `guest` and `guest_nice` are not added again, being inside `user` and `nice` already; on macOS `user`, `system` and `nice`; on Windows kernel time less idle time, plus user time. The number of processors is the one those counters add up over: on Linux the `cpuN` lines of `/proc/stat`, elsewhere the machine's logical processors, not a count a process's affinity or job limits have cut (req-procio-56, procio #9446). Where a count cannot be read, `other_load` is null and the run's tests are not judged. For each test: its wall time, where its tool reports one. No test tool reports a test's CPU time, so CPU is measured for the check, not the test. Cargo's test harness on stable Rust reports no time for a test, only for each test target (its `finished in` line), so for cargo the unit timed and judged is the test target, named as cargo names it (`unittests src/lib.rs`, `tests/store.rs`). A test with no time is not judged, and the reply says how many had none. The times are kept in the store with the run's full results (section 7), never in the receipt.
-  - **When a test is slow.** A run whose `other_load` is above 0.5 judges nothing and says so: `busy: tests not judged (other load 62%)`. Otherwise each timed test's time with the load taken out is its wall time times (1 − `other_load`), and a test is slow when that time is 60 seconds or more, or when it is 5 seconds or more and at least 10 times the median of the same time over its check's timed tests. Every test of a check runs against the code the check covers, so the comparison is between tests over the same size of code, and the line names that size.
-  - **Where it shows.** Under the check's line in `ccjin run`, one line for each slow test, slowest first: `slow: <test> 4m12s on <files> files (<size>), other load 12%: refactor`, the time as measured, `<files>` and `<size>` the check's covered code (`code.size`: `<files>` its entries), the size in bytes under 1,000 (`812 B`), else in KB of 1,000 bytes with one decimal (`41.3 KB`), else in MB of 1,000,000 bytes with one decimal (`2.4 MB`); the unit is chosen after rounding, so a size of 999,950 bytes or more, which would print as `1000.0 KB`, prints as `1.0 MB`. Where `other_load` is null the reply says `load not measured: tests not judged`. At most 5 for each check, then `and <n> more slow tests: ccjin stats`. `--json` gives them all as `slow`, each with the test, `wall_seconds`, `files`, `bytes` and `other_load`. A check answered from a receipt ran nothing and names none. Each line of the record of runs (above) holds the slow tests of each check that ran, and `ccjin stats` lists the tests found slow in its period, each once, with its newest time, its check's covered code and how many runs found it slow, slowest first; with `--json` too. The slow tests are not part of the verdict or the exit code, and they are not in the receipt: a slow test still proves what it proves.
-- **MOOT-aware mode** (Bob, 2026-12-10, through creator: "all the tools should become moot aware mode that can log agentic trends and states into moot"). Code Chi keeps each run honest; MOOT remembers across runs. In this mode Jin files into MOOT what a team would want to learn from over time: its flaky tests, its broken runs and their causes, its reruns and how often a receipt answered.
-  - **The switch.** Off by default. `moot = true` in `~/.config/ccjin/config.toml` turns it on. `CCJIN_MOOT=1` in the environment turns it on for that call and `CCJIN_MOOT=0` turns it off, whatever the file says; any other value counts as unset. MOOT is present when a program named `mootx01` is on the `PATH`.
-  - **Without it, nothing changes.** With the mode off, or on where no `mootx01` is found, Jin starts no other program and writes nothing more. With it on and MOOT present, the call's output, `--json`, exit code and receipts are still exactly what they are with it off: the mode only adds the filing below, after the answer is written. A filing that fails, prints an error or passes its limit is dropped; it says nothing and changes nothing in the call.
-  - **What a call files.** A `ccjin run`, `ccjin learn` or `ccjin reproduce` call that does not exit 2 files one memory, and so does a `ccjin learn` call whose exit 2 is a cover that leaves a path out, since that gap is the event; every other exit 2 files nothing (2026-12-10, Coord-cli #8462). It files its events, where it met any of these, and nothing where it met none:
-    - a `flaky` check, with each flaky test's name and place;
-    - a `broken`, `hung` or `not available` check, with its reason;
-    - a `disputed` check, with the tests that both passed and failed;
-    - a check run again because a tool's version or the platform changed, naming the tool and both versions, or both platforms;
-    - for `ccjin learn`, each path a check read that its cover leaves out, with its `also` line, and each program that could not be watched;
-    - for `ccjin reproduce`, a receipt or a claim that did not reproduce, with what disagreed: both verdicts, or for a number both values; for a claim, the claim as given and the value the run printed.
+3.5 An undeclared test file is never run. When the change reaches one, or one is new or edited, `prove` exits 3 and
+names each such file with the exact line to add. When the file holds `codechi:test` text that Ting did not record as
+a declaration, the refusal says on which line it is and that it must come before any code (rule 3.1). Undeclared
+test files the change does not reach are counted in one line and do not stop the run. Only files inside the scope
+(rule 6.1) are checked. [design, r18, r30, r84]
 
-    Each event names the check, its level and the commit the folder is at: its `HEAD`, in full, left out on a branch with no commit yet. Events come only from checks that ran in this call. A check that is `proven` or `failed` is no event, and a check answered from a receipt files nothing, `disputed` or not: the trend below counts them.
-  - **The trend.** The first such call in a repository on a day (UTC) also files that repository's summary for each of the 7 days before it that the record of runs (above) holds lines for and that is not yet filed. A summary holds the calls, the checks run, the checks answered from a receipt and the share, and the time spent running and the time saved, all as `ccjin stats` counts them over that repository's lines of that day alone: only the lines of the record of runs stamped within that UTC day. It also names the checks with the most `failed`, `flaky` and `broken` verdicts, with their counts. It is made from the record of runs, so `stats = false` leaves no trend to file. The days filed are kept in `moot-days` beside `runs.jsonl`, one line for each repository and day: the day as `YYYY-MM-DD`, a tab, and the repository's top folder as the record of runs holds it. A day is marked there before its filing, so each repository's day is filed at most once.
-  - **How it reaches MOOT.** Each memory is one `mootx01 query file_memory` call, started by `procio` as any program is, but with the caller's environment, since MOOT finds its estate through it. Its arguments:
-    - `--location ccjin/<repository>`, the repository named by its top folder's name only, as `ccjin stats` names it;
-    - `--subject`, one line saying what the memory holds;
-    - `--content`, the events or the summary, one to a line;
-    - `--kind prose`, `--exportability private`, and `--event_time`: the call's start for its events, and the start of the day for a summary, in RFC 3339 UTC.
+3.6 A declared level that is not in `levels` is refused, naming the file and the listed words. [r36]
 
-    All of one call's filings share one limit of 10 seconds, and what is not filed by then is dropped. Only a filing that timed out, one started that passed the limit, pauses the mode for an hour; a filing not started because the call's 10 seconds were already used up is dropped and pauses nothing. The pause: the pause's end is kept in `moot-paused` beside `runs.jsonl`, as an RFC 3339 UTC time, and a call before it files nothing. So a MOOT that hangs costs one call, not every call. Jin does not use MOOT's MCP server: a command-line call needs no MCP client in Jin.
-  - **What a memory holds** is scrubbed as a shared receipt is (section 7): paths are written from the repository's top, and a memory holds no path outside the repository, no host name and no value from the caller's environment. A test name that looks as if it holds a secret is replaced by its hash.
-- **Install.** `ccjin install` as for `ts` and `cctao` (Bob, 2026-11-18): the file `ccjin` placed in the user's own bin folder, no link and no second name, and the agent's skill offered, never required. Where the bin folder already holds a link named `ccjin`, its install record decides (2026-12-10, ADR 0047): a link the record names as ccjin's own is replaced, as any file install placed; a link the record does not name that resolves to this same `ccjin`, such as the curl installer's link to `~/.ccjin/bin/ccjin`, is kept, and install says so and still wires the skill. The skill is offered to each harness whose folder is in the user's home, as `<folder>/skills/ccjin/SKILL.md`: Claude Code (`.claude`), Codex (`.codex`) and Grok Build (`.grok`, which its desktop app and its CLI both read), named `claude`, `codex` and `grok` in `--target` (Bob, 2026-12-11, through creator #9295: drop Cursor, add Grok Build, desktop and CLI). Install asks which of the harnesses it found to wire and changes nothing for a harness without a yes; `--target` or `-y` is that yes. Cursor is not offered, `--target cursor` is refused as any unknown name is, and install never writes `.cursor`. `ccjin uninstall` removes what install placed and leaves every receipt, and so leaves a link it kept; a skill an earlier install placed in `.cursor` goes with it, since the install record names it.
+3.7 A declared test file with no tests is a mistake. When a new or changed declared test file is in scope, its
+listing succeeded, and the runner lists no test in it, `prove` refuses (exit 3). It names the file and the usual
+causes and their fixes: wire it into the build, make the collector match it, stop ignoring its tests, or remove the
+declaration line if the file is a helper. This is not the same as a level that has no tests, which holds (rule 5.8).
+A declared file that may hold a test Ting cannot place, one the runner lists under the file's test target, is never
+refused as holding no tests (rule 7.5). [r45, r67, r89]
 
-## 17. Alone, and in the family
+3.8 A test written inside a product file runs. Jin never refuses a code layout. Such a test is a test of the lowest
+level, of its own file. Each run that includes one prints one line per file with its cost and its fix. The cost: an
+edit to the test changes the product file, so every result that reaches that file goes stale. The fix: move the test
+body to a sibling test file that declares its level; in Rust, `#[cfg(test)] mod tests;` with the body in `tests.rs`,
+which keeps access to private items. The line is feedback and never changes the exit code. It is given only for test
+bodies written inside a file that also holds product code, never for a test module in a file of its own (rule
+3.11). [r19, r77, Bob]
 
-**Alone.** One agent, a plain repository, nothing else installed. `ccjin init`, then `ccjin run`. The receipts are files, saved with the change they prove. The person supervising reads `ccjin status` and knows what was run against the code in front of them, and so does anyone who pulls the commit. "Each tool is useful by itself; the next one pays off when the work grows."
+3.9 The standard Code Chi's own repositories follow is that tests live in their own files, each declaring its level.
+The Rust project holds its compiler to the same standard (its `tidy` check `unit_tests`). Holding a repository to it
+is a lint rule, not Jin's. [r29]
 
-**With Ting.** `--reach` (section 13) asks Ting which tests reach a change.
+3.10 A test that declares a zone level and lies in no zone is refused by `prove`. Jin names the file and the two
+fixes: add its path to a zone, or declare a higher level. [r56]
 
-**With Tessera.** Tessera's report of what a test reaches (the clock, the network, the environment, a process; item T4 in `14-SUMMARY-tatertot-what-each-tool-owns.md`, in Tessera's mission for after its Done) lets `ccjin checks` warn that a check depends on more than code, so its receipt proves less than it seems. Tessera can also tell `ccjin checks` when a check's tests reach code outside the cover the file declares, which is the one way a declared cover gives a wrong answer.
+3.11 A test module in a file of its own is a test file. A Rust `tests.rs` or `*_tests.rs` that product code mounts
+with `mod` or `#[path]` holds only tests: it needs the declaration like any test file, and without one it is not run
+and `prove` gives the exact line to add (rule 3.5). [r77]
 
-**With Tao.** Tao runs first and answers in seconds; Jin runs what takes minutes. Neither calls the other. A Tao rule can hold the line that only `ccjin` writes under `validation/jin/`. Both start programs through the same code, shared and not copied (section 22).
+3.12 Adding the declaration line is not a change to a test. A test file whose only difference from the base is its
+`codechi:test` line is not a new or changed test file for selection (rule 6.4), so committing declarations selects
+nothing. The check costs nothing when nothing changed: only test files that differ from the base are read, in one
+batch. [r75, r83]
 
-**With MOOT.** Code Chi keeps each run honest; MOOT (https://mootx01.ai) remembers across runs. In the MOOT-aware mode (section 16), Jin files its flaky tests, its broken runs and their causes, its reruns and its receipt reuse into MOOT, so a team learns from them over weeks. With the mode off, or with no MOOT, Jin is exactly as it is without it.
+## 4. Results, receipts and what makes them stale
 
-**In codeteam-jj.** The page's four kinds of test are four levels in the check file, and the page's "Each kind once" is what the receipt key enforces. Which level may be proven by reach and which must be a whole run is the harness's to say.
+4.1 A result is what one run of one test gave on the code it ran on: a pass, a failure or an error. Results of the
+same code that disagree are a dispute. Each test has one identity, and each result has an id. [design]
 
-| Today, in the harness | With Jin |
-|---|---|
-| `zone-tool test --cached`, and a record file in each folder | `ccjin run`, and receipts in the repository that every folder and every clone reads |
-| `zone-tool test-status` and `covered` | `ccjin status` |
-| `zone-tool commit-record`, and a log of answers per folder | `ccjin proven <commit>`, read from the commit |
-| Patterns for each test tool's output in `share/lane_*.py` | Jin's runners |
-| The tests that reach a change, worked out at landing | `ccjin run --reach`, with Ting |
-| A failing test matched to the squash that caused it | Still the harness's. It reads the failing tests from the receipt, in one shape for every test tool |
-| Validation re-runs each zone's own tests, one file after another | A run that asks for every level starts only the checks that have no receipt for that code. Where a unit or zone check covers its own zone's paths, its receipt in the published commit answers, so validation runs the tests between zones and the drive of the product, and any zone check whose code a merge did change |
-| The run on the validation host, started over ssh, its result read back by `codeteam-land` | Still started by the harness. How that host's receipts reach the repository is the harness's: saved there and fetched like any other commit |
-| Type-check first; the budget of whole runs and the coordinator's grant; the failing tests alone before the whole zone again; the build queue | Stay the harness's. They are rules about who may run what and when. They read receipts; they are not in the tool |
+4.2 A receipt says: these tests of this node, at this level, passed on this code. It holds the hash of the code it
+covers and the receipts below it that it relied on. [design]
 
-zone-tool hands its record over when Jin's `make accept` passes, and the test-runner seat goes with it. That is objective tatertot's Stage 5, decided on 2026-11-20; its item 5.2 takes up the first line of item 10 of Bob's loop draft (`request-lead-loop-draft.md` in the v5.5 catalog: "Tools, not agents, for steps with no judgement").
+4.3 A receipt is only ever a pass. An error, a dispute or a blocked child writes no receipt. [r24]
 
-**The Backporter.** Receipts go forward with the validation folder (Bob), to `main` and to a public edition, as evidence a reader can check.
+4.4 Receipts live in Jin's database, never in the tree. [design]
 
-**In Forge.** A neighbour with an adapter, as every neighbour has. Forge's gates and its run of the shipped artifact keep their meaning and call Jin to run and to keep the receipt.
+4.5 A receipt stores the hash of each file of its node, so the next run can name what changed without a base. It
+also stores the hashes of the declared `outside` files its tests carry (rule 8.3). [r23]
 
-**For the page's last section,** "Start with one, add the next", Jin's line would be: an agent that says the tests pass; `ccjin` Jin; it shows the receipt, and nothing runs twice.
+4.6 A receipt says what it stands for: every test of its node at that level (complete), or only the tests that have
+results (partial). A complete receipt means every listed test of the node at that level holds. Undeclared tests that
+were left out make the receipt partial, and the output says how many were left out. So does a test Ting cannot place
+whose level cannot be told (rule 7.5). [r34, r74, r81]
 
-## 18. Where each rule comes from
+4.7 Tests the change does not reach keep their stored results. A node's receipt is written when every one of its
+tests at that level that has a result holds, whether it ran now or earlier. The receipt is complete when every listed
+test has a result and holds, and partial otherwise (rule 4.6). [r9, r34, r66, r74]
 
-Every rule below was paid for once already. The first column is this spec; the second is what happened, from zone-tool's own text unless another source is named.
+4.8 A zone's receipt holds the hash of the zone's code as git sees it (index entries, with worktree edits), and the
+fact that every test of the zone at that level and below holds. When that hash matches, nothing inside the zone is
+looked at. [r7]
 
-| Rule here | What happened |
-|---|---|
-| The key is the code's content, not the commit | A record for the tree before a merge passed for the merged tree, "and 22 red tests sat on exchange" (TF1, 2026-10-25) |
-| A changed command runs | "a FAIL from a wrong invocation answered the corrected one, so it could not be corrected without a code change" |
-| A run of no tests is not a pass | "a zone folder missing its crates recorded PASS with no test run" |
-| A count of files is not a count of tests | `share/lane_ran_no_tests.py`: vitest's summary of test files "counts a file whose tests may all be skipped or todo" |
-| A broken run is not a failed one | "A disk-full run says nothing about the code, so it must not become a cached FAIL". Two builds racing on one package folder "left a cached FAIL that refused the retry" (moot, 2026-11-11) |
-| `also`: fixtures outside the package are covered | A fix to a fixture alone was answered "nothing these tests touch has changed", with the old FAIL (Orc-Moot, 2026-11-14) |
-| `ignore` exists, and is empty unless the file says otherwise | "a build's lockfile churn is not a code change". zone-tool leaves `Package.resolved` out by default; here the repository has to say so |
-| `outside`: a pinned checkout beside the repository is recorded with the receipt | "their commit is part of the code, so moving a pin makes the record stale" (2026-10-24) |
-| A level never answers for another | Integration and validation runs were labelled "unit" (Orc-Moot) |
-| `env` is set by the check, so a variable that turns tests on is part of its definition | "an opt-in variable turns tests on, so a pass with it off never unlocks a whole rerun with it on" |
-| `caller_env`: a variable only the caller can give is recorded and matched | Bob, 2026-12-10: "a check must be able to name environment variables that key its receipt, so a run with different values never reuses one made without them" |
-| Every run carries a token a test can check (`CCJIN_RUN_TOKEN`) | Bob, 2026-12-11, through creator #9250: "never run a test that is not run via jin" |
-| A receipt keeps one digest of its covered code, not one for each file | Bob, 2026-12-11, through creator #9423: "one digest of its covered inputs (and the cover's rule), not the per-file map"; "a receipt of a few KB" |
-| `receipts = "local"`: proof in the store, a run log in the repository | Bob, 2026-12-11, through creator #9423: "proof lives in the local store"; "perhaps it only needs to put a log on github" |
-| Slow tests named, with the code's size and the machine's load | Bob, 2026-12-11, through creator #9423: "ccjin needs a profiler that looks at size of code and load of machine and determines which tests need refactoring because they are slow" |
-| Hung is no output and no CPU, with no wall-clock limit | zone-tool's `--timeout` has had "no effect since v5.2": "There is no absolute runtime limit." |
-| The whole output is kept with the receipt | zone-tool records Bob, 2026-10-29: "evidence is a tool, not ceremony" |
-| CPU seconds and load are recorded; build time apart | "so test time can be compared fairly whatever else the machine is doing" (Bob, 2026-10-29); "A build is not test run time" |
-| Proof is looked up by the commit's own code | "a lane read the record file's old commit and took a logged answer for a missing one" (Orc-Moot) |
-| A waiting caller says it is waiting | "Waiting is not testing" |
-| A check runs once until what it touches changes | zone-tool records Bob, 2026-11-01: "a test runs once and not again unless something that touches it changed" |
-| The shipped program is run | Forge v1, `BehavioralGate.swift`: six of eight arms shipped crashing or defective binaries that review and unit tests passed |
-| A claimed number is run again | orchestrate: "the script re-runs each command on the worker's branch and flags numeric drift >10% or unit mismatches" |
-| A blocked check is never rounded up | orchestrate: "Use this rather than misrepresenting a thinner check." |
-| It stops what it started | pstack: "Never kill by process name; kill what you started." |
+4.9 A file left out of a sparse checkout is its git index entry, unchanged. It is never missing. [design]
 
-## 19. Where this goes past the mission
+4.10 A ZUT's result covers the test's own file, the files of its own zone that Ting says it reaches, and the files
+of its own zone it was seen to read. A file it reaches or reads outside its zone is not covered and never makes it
+stale. Jin reports it: `<test> is declared zut but reads <path> in zone <zone>`. [r5]
 
-Bob's own, and so not on this list: receipts in `validation/jin/` in the repository, the store in `.jin/` built from it, reading from the store and writing to both, and receipts going forward with the validation folder. The mission now says all four.
+4.11 A ZIT's result covers the same, across its whole zone. [r6]
 
-The rest is the session's. On 2026-11-20 Bob left what was open to the session to decide, and these stand as written:
+4.12 A test above the zones covers its own file and, for each zone it reaches, that zone's interface when Ting says
+the reach goes through the interface. Until Ting can answer that, it covers the zone's whole code hash, and Jin says
+so each time: `Ting cannot yet say whether <test> reaches <zone> through its interface`. [r8]
 
-1. **One file for each receipt, named by its id; one receipt standing for each check and platform,** replaced by the next whole run. This is what keeps parallel work from conflicting and the directory from growing. Since 2026-12-07 (Bob: "a side run must never overwrite a receipt a verdict counted") a replaced receipt under the same key stays in the directory, named by the one that replaced it, so the directory grows only while the code stands still (section 7).
-2. **The key is made only of what is in the repository.** The check sets its own `env`; the platform and the tool versions are recorded and kept out of the key. `ccjin run` and `ccjin status` match them beside the key (Bob, 2026-12-02, in place of "recorded, not matched"), and `ccjin proven` matches them only with `--here`; `platforms` is how a repository asks for more. This is what makes every clone give the same answer about a commit. The mission had the tool versions in the key.
-3. **Proof at a commit is read from the commit** (`ccjin proven`), with no store and no checkout.
-4. **Runners read each test's result,** and the list of test names travels. The mission had "a test command" and a verdict. Per-test entries are what make `--failed`, `--reach`, the list of tests that went missing, and one failure shape for every test tool possible.
-5. **`ccjin reproduce`** is the mission's "A claimed number is run again", widened to any receipt.
-6. **The words.** `proven` for a pass, after the page's "proven code". The mission used pstack's "verified", "not verified" and "inconclusive".
-7. **Rules against false proof** that zone-tool does not have: the code is hashed before and after the run; a sealed run is bound to its code; receipts that disagree make a check `disputed`; a results file must be the run's own. One limit stays: without `--sealed`, an edit made and undone during a run is not seen.
-8. **The grade of evidence is the check's kind,** not a separate field. The mission listed it as a field on the receipt.
-9. **`ignore` is empty by default.** zone-tool leaves one lockfile out unless told otherwise.
-10. **What keeps a shared receipt safe to share and hard to fake:** it is scrubbed, it is kept out of diffs, its name is the hash of its text, and it is signed with a key made from the build that wrote it (section 7, guard 4). That key can be worked out by anyone who knows the build id, so past that a receipt is as good as the rule about who may write under `validation/jin/`. The mission had it signed with minisign where a repository wanted it; that was replaced by the build key (`CHARTER-jin.md`).
+4.13 What a test is built from is not a read outside its zone. The sources of a unit that the test's own unit
+declares as a dependency are compiled into it through that unit's interface. Only a file a test opens while it runs
+can be reported as a read of another zone. What a test is built from and what it was seen to read are kept apart,
+in the store and in every rule: build inputs decide what a result covers, and observed reads only add files the
+test opened while it ran. What a test is built from is what the compiler read, and nothing else in the package: a
+README or an unrelated file never makes a result stale. [r57, r69, r79]
 
-## 20. Layout, tests and acceptance
+4.14 A read of a file in no zone is not a read of another zone. It is not reported per test. [r40]
 
-Rust, one Cargo workspace, one crate per lane, as the team was set up: `procio` (the one place that starts a program other than git, Jin's own; git goes through the pinned `ccvcslib`, as section 22 says), `checks` (the file), `receipts` (the key, the directory, the store and the lookup), `runners`, and `cli` (the verbs, the report and the binary `ccjin`). Tests by rule 11: unit tests of the key, the verdict choice and each runner's reading of recorded output; zone tests against throwaway repositories; validation that runs the built `ccjin`.
+4.15 Rules 4.10 to 4.12 say what makes a stored result stale. They do not make Jin collect a list of covered files
+for each test. [r21]
 
-`make accept` runs on throwaway repositories, with real test tools and no codeteam variable set, and Bob reads its report. It extends the mission's Done:
+4.16 A receipt goes stale only when the code it covers, or the test itself, is edited. A new compiler, tool or
+package changes nothing: untouched code is not being worked on. [design]
 
-1. A declared check runs and leaves a receipt file under `validation/jin/` with its verdict, its failing tests and the hash of its log. The log is in the store.
-2. Run again with nothing changed, it answers from the receipt, starts nothing and writes nothing: it starts no check, and writes nothing into the repository's tracked files, `validation/jin/` or the store, the store's index included (section 7). Asking each tool its version (section 8) is not a run, and what a tool writes into its own home folder when asked is the tool's (2026-12-10, Coord-cli #8735).
-3. Each of these makes it run again: a change to a covered file, to the check's entry, to its command, to a value in its `env`. A change outside the cover does not, and neither does a new file under `validation/jin/`.
-4. A fresh clone of the commit, with a clean folder and no store, gives the same `ccjin status` and `ccjin proven` answers as a clean folder on the machine that ran the check, and starts nothing.
-5. With `.jin/` deleted, the next call builds it again and `ccjin status` and `ccjin proven` give the same answers; the logs are gone. After a pull that brings new receipts, the store answers from them without being told.
-6. After a rebase that leaves the covered code the same, `ccjin proven <new commit>` says proven and nothing runs.
-7. A failing check exits 1 and lists each failing test with its place and message.
-8. A run of only skipped tests is `no tests`, exit 4. A run that prints a broken phrase is `broken`, exit 5. Neither answers a later run, and each replaces the check's older receipt for that platform, so an earlier pass there on the same code does not answer either (Bob, 2026-11-23). A missing tool is `not available`, exit 3, and writes nothing to the directory.
-9. A run that goes silent and idle is stopped as `hung`, with every process under it gone.
-10. If `ccjin` itself is killed part-way there is no receipt, and the next run on that machine is a full run. Two callers at once in one folder make one run and get one answer.
-11. `--failed` runs only the failing tests. When they pass it exits 6, and its receipt is in the store only.
-12. A test that ran before and does not run now is named, in a clone that never made the earlier run, and its name is in the new receipt.
-13. `ccjin reproduce` repeats a receipt in a clean checkout and reports a number past the tolerance. With `--claim`, it does the same for a number claimed elsewhere, with no receipt to start from.
-14. The saving in `--json` equals a hand count, and the line matches it.
-15. `ccjin install` and `uninstall` into a temporary home place and remove exactly their own files. With `.claude`, `.codex`, `.grok` and `.cursor` in that home, install offers `claude`, `codex` and `grok`, writes `.grok/skills/ccjin/SKILL.md` for a yes to `grok`, wires nothing that was not given a yes, and writes nothing under `.cursor`.
-16. `ccjin status` exits 6 where a covered file changed since the receipt, and names the file. `ccjin checks` reports a bad check file with its place and the fix, exit 2, and refuses a receipt file whose name does not match its text; with that file in place, `ccjin status` answers its check `unproven`, naming the file, and every other check as before.
-17. Runners in the first build: `cargo`, `swift`, `pytest`, `go`, `vitest` and `junit`, each with a failing and a passing case; and one check of kind `command`.
-18. A covered file edited while the run goes on gives `broken`, exit 5, and a receipt that answers nothing. A change to a covered file's executable bit alone makes the check run again where `core.filemode` is on (section 8), and so does an uncommitted edit inside a submodule. A `--sealed` run passes or fails on the hashed code whatever is edited meanwhile.
-19. Two folders run the same check and their work is merged: no two receipts hold the same path, and where both replaced the same receipt, git's conflict is settled by keeping both new receipts, with no receipt's text merged. Where one passed and one failed on the same code, the merged tree is `disputed`, exit 5, with the test named. A fresh run settles it, and its receipt names both in its `settles`.
-20. A results file left by an earlier run, with a command that now writes none, is `broken`. A run that writes the same results as before is read normally.
-21. A check with two `platforms` is unproven with one platform's receipt and proven with both, in `ccjin status` and in `ccjin proven`. `ccjin status`, and `ccjin proven --here`, exit 6 on a machine whose platform has no receipt. A change to `rust-toolchain.toml` makes a cargo check run again though its `covers` does not name the file.
-22. A shared receipt holds no path outside the repository, no host name and no log, and a token in a failing message is taken out.
-23. A receipt with no signature, or one that does not match its build, proves nothing: `ccjin status` and `ccjin proven` call the check unproven and `ccjin run` runs it (`CHARTER-jin.md`; this replaces the minisign case).
-24. A `fresh` check is unproven without `--max-age`.
+4.17 Ting's reach alone makes a result stale. A stored result answers for a test that Ting reaches from a changed
+file only when it was recorded at the current content of every changed file that reaches it. What the test was seen
+to read cannot overrule that. [r32]
 
-Added 2026-11-23 for what Bob ruled that day (items 25 and 30) and for milestone 4's `--reach` (items 26 to 29):
+4.18 The same code and the same failure is never run again. A stored failure, error or dispute for the same code
+answers before any selection rule is applied. [r32, r43]
 
-25. A check covering `src/*.rs` runs again after an edit to `src/a.rs` and not after one to `src/sub/b.rs` or `README`; `ccjin proven HEAD` in a fresh clone agrees with `ccjin status`; `covers = ["src/**"]` is refused with its fix.
-26. After an edit that one of two test targets reaches, `ccjin run --reach <base>` runs only that target, exits 0 with "proven by reach", and leaves a receipt that carries the base's whole-run receipt. `ccjin status` calls the check unproven and names the reach receipt; with `--reach-ok`, proven; `ccjin proven HEAD --reach-ok` in a fresh clone says the same after the base commit is squashed away.
-27. `ccjin run --reach <base>` runs the whole check, and says why, when the base has no proven receipt, when a changed path is under `also` or pins the toolchain, when Ting is not installed or its index is not current, when a covered file was deleted or renamed since the base, when Ting names no test of the check, and for a `command` check.
-28. A plain `ccjin run` after a reach receipt runs the whole check, and its receipt replaces the reach receipt.
-29. A reach receipt held only in the store, for the same base and code, is written back by `ccjin run --reach <base>` without a run; `ccjin run` without `--reach` still runs the whole check.
-30. After a rebuild of `ccjin`, `ccjin run` runs each check once again and then answers from the new receipts; `ccjin proven` still accepts the old build's receipts (`CHARTER-jin.md`; this replaces the `ccjin key` case).
+4.19 A failure, error or dispute recorded for a test removes every receipt that stood on it, at its node and above,
+in the same database transaction. [r35]
 
-Added 2026-11-25 for the build id:
+4.20 A missing receipt is treated as a stale one. There is no first recording and no baseline: receipts appear where
+work happens and spread upward as each level is asked. [design]
 
-31. The built `ccjin --version` id matches `^[0-9a-f]{40}(\+[0-9a-f]{12})?$` and never starts `src+`, which would mean `build.rs` read the wrong top of the tree (`crates/cli/tests/accept`).
+4.21 A failure a tool reported is never lost. Whatever happens after a test's failure is reported (the rest of its
+group gives no clear result, a retry is stopped by `--within`, a later test times out), that failure is stored
+against that test. [r73]
 
-Added 2026-12-02 for 0.5.0 (Bob, through creator), each on macOS, Linux and Windows:
+4.22 Reads in a shared file run stay shared. The tests of one file that ran together share what that run was seen to
+read, so an edit to a file one of them read can rerun its siblings in the same file. This is accepted. [r80]
 
-32. A check that names a tool runs again when that tool's version changes, and its new receipt replaces the old one; `ccjin run --anywhere` answers from the old receipt instead. A receipt from another platform does not answer `ccjin run` or `ccjin status` here, and `ccjin proven HEAD` in the same clone still says proven.
-33. A test that fails and then passes when rerun alone makes the check `flaky`, exit 7, with the test listed; a second `ccjin run` answers from that receipt with exit 7 and starts nothing. With `--flaky-ok`, or `flaky_ok = true` in the check, it exits 0, and setting `flaky_ok` runs nothing again. A `flaky` receipt merged beside a `failed` one on the same code makes the check `disputed`.
-34. `ccjin learn` on a check whose test reads a fixture its cover leaves out exits 2 and names the fixture with the `also` line; after that line is added it exits 0. A check run through a program the tracer cannot watch exits 3 and names the program; on macOS the fix names `/usr/bin`, `/bin`, `/sbin` and `/System`. On macOS a cargo check whose learning run compiled and linked, from a cold build, is run a second time in the same call and exits 0 where that run is seen whole and reads nothing outside the cover. `ccjin init` on a fresh repository with such a fixture proposes the check with the fixture in `also`; `--no-learn` proposes it without and runs nothing.
-35. After one `ccjin run` that runs a check and a second that is answered from its receipt, `ccjin stats` reports one check run and one answered, with the first run's wall as the time saved; a third answer in the same folder adds nothing. `stats = false` stops the record.
+## 5. The procedure
 
-Added 2026-12-07 for what Bob required that day, through creator:
+5.1 One procedure runs at every level:
 
-36. A second run of a `fresh` check on the same code, and a `--fresh` run of a proven check, leave the earlier receipt in `validation/jin/` and name it in their `replaces`; `ccjin status` and `ccjin proven` answer from the newer, as before (for the `fresh` check, under `--max-age`), and `ccjin show` still shows the earlier one by its id. Neither run has a `settles`, and no answer says the check was once disputed. Where the newer has failed, the check is `failed`, not `disputed`. After an edit to a covered file, the next run leaves only its own receipt. Two folders' disagreeing receipts on the same code, merged, neither naming the other, are still `disputed`.
-37. A `command` check that runs `cargo test` with one passing test records 1 passed, and one with one failing test records 1 failed and names it, with the verdict still the exit code and the failing test not run again. A `command` check whose output holds no test results records that its tests were not counted, never 0, and its report says so.
+1. If this node's receipt matches the current hashes, trust it. Look no deeper.
+2. If not, go down one level and do the same for each child.
+3. If a child fails, this node is blocked. Report it and stop.
+4. When every child holds, run this node's own tests that the change reaches, and write the receipt.
 
-Added 2026-12-10 for what Bob required that day, through creator:
+[design]
 
-38. With `moot = true` and a stand-in `mootx01` on the `PATH` that records its arguments:
-    - a `ccjin run` whose check is `flaky` calls it once, `query file_memory` at `ccjin/<repository>`, naming the flaky test;
-    - a second run answered from that receipt calls it not at all;
-    - with a record of runs holding lines from the day before, the first call files that day's summary once, and the second call does not;
-    - a stand-in that never returns ends the call within the limit with its exit code unchanged, and a call in the next hour does not start it.
+5.2 Jin run at a level covers that level and everything below it, inside the zones the change touches, or the one
+zone named by `--zone`. The current folder never chooses a zone. It never looks above. [design, r66]
 
-    With the mode off, with `CCJIN_MOOT=0`, or with no `mootx01` on the `PATH`, nothing is started, and each call's output, `--json` and exit code are byte for byte those of the same call with the mode off. No test needs MOOT running.
+5.3 When a change reaches the zone's public interface, Jin says so and stops there. The level above acts on it.
+This is information and never changes the exit code. [design, r66]
 
-Added 2026-12-11 for what Bob required on 2026-12-10, through creator (M14):
+5.4 Jin never reruns a test whose stored result holds, pass or fail, and has no option that forces it. [design,
+r66]
 
-39. A check that names a variable in `caller_env` runs again when that variable's value changes, when it goes from unset to set or back, and the first time the check names it; with the values its receipt recorded, `ccjin run` answers from the receipt and starts nothing, and `ccjin status` calls it proven. The reply names the variable that differs and never prints its value, and the shared receipt holds the value's hash, not the value. `ccjin proven HEAD` says proven whatever the values. `ccjin checks` refuses a name that is also in `env`, with its fix, and refuses `HOME`, `TMPDIR` and `USERPROFILE` (written `home`, `TmpDir` and `userprofile` as well), each with its fix, on every platform.
-40. A check whose command fails unless `CCJIN_RUN_TOKEN` names a file whose first line is `ccjin run token 1` is `proven` under `ccjin run`, `ccjin learn` and `ccjin reproduce`; afterwards no token file is left in the store or the scratch folder. The same command started by hand, with the variable unset or naming the file an earlier run used, fails. `ccjin checks` refuses `CCJIN_RUN_TOKEN` in `env` and in `caller_env`, with its fix. In a throwaway Python repository with the `conftest.py` block of section 11, `pytest` started by hand with `CODETEAM_SESSION` set stops with "run this through ccjin run", and with neither `CODETEAM_SESSION` nor `CCJIN_REQUIRED` it runs.
-41. A receipt of a check covering 2,000 files holds no per-file digest and is under 8 KB with no failing test. After one covered file is edited, `ccjin status` names that file; it names it too after `.jin/` is deleted, where the receipt was made in a clean folder at a commit the clone has; where it was made with edits not committed, it says the covered code changed and which files is not known here, and `ccjin run` runs the check. A receipt that holds `files`, written by an earlier build, is read and names the changed files from them.
-42. With `receipts = "local"` in the top `jin.toml`, `ccjin run` writes no receipt and no test list under `validation/jin/` and writes one line for this platform to the check's `runs.log`, with every part section 7 names; a second run replaces that line. `ccjin status` and a second `ccjin run` answer from the store. `ccjin proven HEAD` counts the store's receipt and says the proof is local; in a fresh clone it calls the check unproven. Deleting `.jin/` makes `ccjin run` run the check again. Two branches that each ran the check merge with no conflict in `runs.log`. `receipts = "local"` in a `jin.toml` below the top is refused with its fix.
-43. In a throwaway repository whose pytest check has nine tests that take about 0.1 seconds and one that sleeps 6 seconds, on an idle machine, `ccjin run` prints `slow:` for that one test with the check's covered files and the other load, and for no other; `--json` gives it in `slow`, `ccjin stats` lists it, and the verdict and exit code are those of the same run with no slow test. With another process keeping every processor busy, the run says the tests were not judged. The receipt holds `other_load` and `code.size` and no test's time.
-44. A `command` check whose command prints 30 lines, the last three naming an error, and exits 1, with no test results in its output, is `failed` with its tests not counted, and `ccjin run` shows the last 20 of those lines under it; `--json` gives them as `log_tail`. A `test` check with a failing test shows the failing test and no `log_tail`. `ccjin init --help`, `ccjin status -h` and `ccjin run --help` print the reference and exit 0, and `ccjin run -- sh -c 'echo $1' x --help` runs the command.
-45. In a throwaway repository with a check file whose check covers only `src/`: `ccjin run -- sh install.sh` with `install.sh` tracked at the top, then again after `install.sh` is edited, runs both times; so it does with `install.sh` untracked, with `install.sh` ignored by git, and with the script given by an absolute path outside the repository, each answered from its receipt when nothing changed. A declared check `run = "sh scripts/check.sh"` with `covers = ["src/"]` runs again after `scripts/check.sh` is edited. `ccjin run -- sh -c 'cat install.sh'` covers no file by its words, and a word naming a folder outside the repository is not hashed.
-46. In a throwaway Cargo workspace with two packages, each with its own `test` check of runner `cargo` (`cargo test -p a`, `cargo test -p b`), one `ccjin run` runs one `cargo test --no-run` naming both packages, and neither check's log holds a `Compiling` line; each check's receipt has the key and verdict a run of that check alone gives, and the report gives the shared build's time once. With a compile error in `b`, `a`'s check is `proven` and `b`'s is `failed` as a build that failed. A run in which a receipt answers `a` builds only for `b`.
-47. With `MY_API_KEY=abcdefgh12345678` and `VM_PASS=short1` set by the caller, a `command` check that prints its environment and exits 1 leaves a log in the store, a `ccjin show --log` and a `--live` output in which neither value appears and `MY_API_KEY=[removed]` and `VM_PASS=[removed]` do; `PATH` and `HOME` print as they are.
+5.5 A full run is this procedure started at the repository node over every zone, asked for by a person with
+`cjin prove --level <word> --full --because "<reason>"`. In a full run a test with no stored result does run. No rule
+and nothing in Jin starts one. [design, r28]
 
-`drive`, `model` and `measure` with repeated runs are accepted when they are built, each with its own cases; `--reach` is accepted by items 26 to 29, with Ting installed and its index current. The plain `measure` is in the first build, under item 13.
+5.6 `--full --zone <name>` is allowed: a person may ask for everything in one zone. [r37]
 
-## 21. What it does not do
+5.7 A full run trusts only a complete receipt (rule 4.6). [r34]
 
-- **Decide what a verdict blocks.** The caller's.
-- **Say who may run what, when, or how often.** The harness's: the build queue, type-check first, run budgets.
-- **Write or judge a test.** Whether a test can fail, and whether it tests behaviour, are an agent's and a reviewer's work. Rules about how tests are written and filed are Tao's.
-- **Read the code.** What a change reaches is Ting's answer; Jin asks for it.
-- **Write git.** It never commits, stages, pushes or moves a branch. It writes receipt files under `validation/jin/` in the working folder and its own store in `.jin/`. Saving the receipts is the caller's, as for any file.
+5.8 A level with no tests holds, and the output says so. [r34]
 
-## 22. Decided
+5.9 A selected test for which the runner gives no result is an error, never a pass. [r34]
 
-Bob, 2026-11-20: "please decide and make sure there are nothing left here undecided because it will never surface again". These are the session's decisions, made at that direction. With every other decision of that day they are indexed in `24-DECISIONS-2026-11-20.md`. The mechanics stay Designer-Jin's.
+5.10 A test file run that gives no clear result is retried one test at a time. That runs the same tests, not more.
+[r14]
 
-1. **The ten points of section 19** stand as written.
-2. **Replaced (`CHARTER-jin.md`, Bob, 2026-11-24).** Every receipt is signed with a key made from the build that wrote it (section 7, guard 4); there is no secret key to hold. Earlier text, for the record: signing is in the first build, and in the factory the landing step holds the secret key (objective tatertot, item 5.5).
-3. **The words for a verdict** stand. The file's name was `tensile.toml` until the rename of 2026-11-25; it is `jin.toml` (PLAN-finish-jin step 2).
-4. **zone-tool hands over its record** when Jin's `make accept` passes (objective tatertot, item 5.1). Designer-CodeteamJJ's answer to item 4.4 supports it: `zone-tool test --cached` already runs in a plain repository with no codeteam variable set.
-5. **Reversed (Bob, 2026-11-24).** Git goes through the shared library ccvcslib (git behind a generic interface; `CHARTER-ccvcslib.md`), which runs git itself. Jin built it from Tessera's `crates/vcs` and the git code it used from Tao's `procio`; it is now `codedaptive/ccvcslib`, first tagged v0.1.0, and the workspace `Cargo.toml` pins one tag of it for every git question. Jin has no dependency on Tao's `procio`: its own `procio` keeps a copy of the program-running part it used (`run`, `Cmd`, `Output`, `ProcError`, `which`), plus its own `which_for`: the program a `Cmd` would start, found the way the run will look for it (the Cmd's own PATH; on Windows PATHEXT; a program holding a separator under the Cmd's cwd), or none; it reads files only and runs nothing. The rest of `procio`'s surface is Jin's own: the logged run (`run_logged`, section 11), the clean run (`run_clean`, `CleanRun`, section 14) and the traced run (`run_traced`, `TracedRun`, `Unseen`, `UnseenWhy`, section 8), with the `RunSpec`, `RunReport` and `Outcome` they share; and `under_protected_folder`, whether a program is under a folder macOS protects from the tracer library (`/usr/bin`, `/bin`, `/sbin`, `/System`; section 8), compared by path component and built on every platform, with `PROTECTED_FOLDERS`, that list itself, so the tracer and the fix texts, which name the four folders (ADR 0046), read one list. The copy carries one provenance line and no duty to keep it in step, and runs every program but git. The text below is the earlier decision, kept for the record. ~~**Jin and Tao share the code that starts a program.**~~ Bob's standing rule, in the small-files charter: "When a second kit needs a function, it moves up a level instead of being copied." Tao's `procio` holds that code today. Jin links it, as Tao links Tessera's measures crate, and Jin's own `procio` crate keeps only what Tao has no use for: the log, the hang watch and stopping a process tree. The same charter: "The orchestrator approves every promotion into shared code." So the two orchestrators approve the cut.
-6. **The licence is MIT,** as Tessera and Tao have, with a notices file for the logic ported from orchestrate and pstack, which are both MIT.
-7. **The four-tools page** is another session's work and is not edited from here. What it would say of Jin is in sections 1 to 5 and in section 17's last line.
+## 6. Selection and scope
 
-## 23. What each zone promises the others
+6.1 Scope comes first. A run at level L considers only the tests that belong to a zone the change touches, at levels
+up to L, and the repository node's tests when L is above the zones. Whatever Ting reaches outside that is ignored:
+not run, not refused, not read. Declaration checks, receipt reads and outside-file hashes happen only inside the
+scope. [r30]
 
-What each crate guarantees to the crates above it, what it refuses, and what they may rely on (Bob, 2026-12-11, through creator #9696: one written document per repository; a zone's interface promises are sections of its spec, and its names and signatures are generated from the code by Ting). The behaviour is the rest of this spec's; these are the promises a caller builds on. Every path given or taken is written from the repository's top with `/` between its folders, on every platform. `procio`'s surface is in section 22, item 5, and `cli` is the top: no crate calls it.
+6.2 Only zones the change touches are visited. A zone with no changed file is not looked at, receipt or not. [r22]
 
-### checks
+6.3 The changed files of a zone are, against its receipt, the files whose hash differs from the hash the receipt
+stored for them. With no receipt, they are the files that differ from `--base`. [r20]
 
-- **It reads no file and runs nothing.** The caller gives it each check file's text and a reader of the repository, on disk or at a commit. Lines and columns count from 1, and a column counts characters, not bytes.
-- **Reading check files.** Each file is parsed at most once, on first use, and every later question about it (its checks, their problems, a `covers` item's place, a measure's numbers) is answered from that one parse. The checks come in file order, then by place; the problems come sorted by file, line and column, each printed as `file:line:col  what  fix`. Only a check read without a problem claims its id; an id used again, compared without regard to ASCII case, is one problem naming both places, and the later check is dropped. A check carries the section 4 fields as read, normalised; `caller_env` keeps the order written and is not part of the definition.
-- **What it refuses, each at the entry with its fix:** in `env`, `CCJIN_RUN_TOKEN` in any case and a value that is not a string, reading stopping at the first; in `caller_env`, `CCJIN_RUN_TOKEN`, the scratch-home names (section 4), a name also in `env`, an empty name and one holding `=`, the good names around a refused one being kept; `receipts` below the top `jin.toml`, or with a value other than `"local"` or `"shared"`. A name near a refused one, as `CCJIN_RUN_TOKENS`, is accepted.
-- **The definition** is a versioned text that TOML key order, spacing and comments cannot change; a measure's numbers count in it only for a measure. Any change to its form comes with a new version line (section 7, `check`).
-- **The cover.** What a cover takes in is decided here for every caller: a path covers itself and all under it, `""` and `.` the whole repository, a glob what it matches and all under a folder it matches, `*` and `?` never crossing a `/`. Nothing under `validation/jin/` or `.jin/`, and no `jin.toml`, is ever covered, whatever the cover; `validation/jinx` and the same names deeper in the tree are ordinary paths. The check's own results file is never covered.
-- **A package cover** is the package, its path dependencies followed through, and the files at the top other than `.md` files and `jin.toml`, sorted and each once; a package at `.` is the whole repository. It never falls back to the whole repository: a cover it cannot work out is an error, and an error that is the reader's (the run could not finish) is told apart from one that is the check file's. The manifests of workspace members a run does not build are given the same way, and never as a guess.
-- **The runner a command implies** is read through the launchers of section 10, in that section's order, and is none where nothing matches; a program's base name drops a trailing `.exe`, `.cmd` or `.bat` and keeps its case.
-- **A proposed check file** (for `ccjin init`) never holds a glob or a never-covered path in `also`, and a repository it finds no shape in gets one line saying what was looked for.
+6.4 The tests to run in a node at a level are: the tests of that node and level that Ting reaches from the changed
+files; those whose earlier recorded reads include a changed file; and the test files that are themselves new or
+changed. A test file whose only change is its declaration line is not new or changed (rule 3.12). Nothing else runs.
+[r20, r75]
 
-### receipts
+6.5 Every test of a test file Ting reaches is selected. A test selected only by its recorded reads is run by its own
+id, and the other tests of its file are left alone. [r33]
 
-- **The key** holds the covered-code hash and the definition hash, lowercase hex, and nothing else: never the platform or a tool version. A part that is empty or not hex is refused.
-- **The covered-code hash** is the same whatever order the entries come in, and the same whether taken from a folder's entries, from per-file digests, or from a commit's tree. A file is digested by its git blob id and kind, so a change of the executable bit alone changes it; the blob id is worked out in one place, streaming, and a reader that gives the wrong number of bytes is an error, never a wrong id. What `ignore` takes out stays out unless `also` names it. A commit's entries are read from git alone, never from the folder, and carry blob ids, not contents. A checkout git cannot store as its commit (a CRLF checkout given no id, a SHA-256 repository) costs a run, never a wrong answer.
-- **The signature** is the same on every machine for one build, by design (section 7, guard 4). A receipt counts as signed only when it carries both a build and a signature and the signature is that build's over its id.
-- **A receipt is never changed.** Sealing makes a new one; the sealed text equals what reading the file gives back. A file is read once: its name, its `id` and the id its text hashes to must agree, a key repeated in any object at any depth makes it not a receipt, and so do counts that disagree with whether the tests were counted. A number, a claim's value or a tolerance that is not finite is refused, and nothing is sealed. Scrubbing comes before sealing, and the scrub's limits are section 7's; a shared message is cut at 2,000 characters.
-- **Writing.** A file is written whole or not at all, through a temporary name the store sweeps once its process is gone. The store's index is saved only when an entry changes, and an index that cannot be saved, or whose lock cannot be taken, is left as it was: the answer, the receipts and both copies are as they would be with the index saved.
-- **Publishing a run** keeps the receipt in the store and, where section 7's table shares it, in the directory, with its log moved in once, never copied again. It refuses, and keeps nothing, when the test names do not hash to the receipt's list or the staged log is not the one the receipt was sealed from. It removes only the same check's receipts on the same platform: those under another key, and unsigned or mismatched ones when the new receipt is signed; signed receipts under the same key stay and are named in its `replaces`.
-- **The locks** are taken in one order and never waited for while a later one is held: the folder's lock unless the check is `parallel`, then the check's lock, then the index's, innermost. The system lets them go when the process dies. Callers waiting for the folder's or a check's lock get it in the order they began to wait, each recorded in the store's queue (section 7); a waiter whose process has died holds no place. A caller that waited for a lock is answered by a receipt published meanwhile that answers its key, and does not run: published meanwhile means its run started at or after the lock's holder took the lock, so a receipt the waiter could not have seen when it began to wait still answers it (2026-12-12, Coord-receipts REQ-133, Orc-Jin #9936). A caller inside the run that holds the lock it needs (section 11, "One run at a time in a folder") is refused at once and never waits; the refusal is `RunError::Nested { holder: u32, lock: String }`, the holding run's process id and the lock's path from the folder's top with `/` (`.jin/lock`, `.jin/locks/<check folder>`), and its text is section 11's. The holder of a run lock is kept in `.jin/holders/` (section 7) by the process that holds it, and read from there only.
-- **Run token names.** `receipts::run_token_name(pid: u32, random: u128) -> String` gives a run token file's name, `<pid>-run-token-<random as 32 lowercase hex digits>` (section 11); runners names each token through it, and receipts reads the holder's process id back from the same form (2026-12-12, Coord-receipts REQ-134).
-- **Answers.** A receipt that a signed receipt of the same check, key and platform names in its `replaces` answers nothing and takes part in no dispute, whatever the times. Only `proven`, `failed` and `flaky` answer. The narrowing a caller asks for (platform and tool versions, age, reach, flaky, build, outside state, caller values) is applied the same way for every caller, and a receipt it refuses still hides older ones as the newest attempt. A check is never `proven` beside a newest `failed` receipt of a platform that counts, and a pass on one platform beside a fail on another is not a dispute. What differs between a receipt's caller values and the caller's is given by name only, never a value or a hash.
-- **Naming what changed** is a list of covered paths, added, removed or modified, sorted, never naming what no check covers. A receipt read from the store's index, or read without its per-file digests, carries none, and is never given to that comparison or to a write. A receipt's covered files and their per-file digests are read through one call (2026-12-12, Coord-receipts REQ-132): the store's kept digests, else the receipt's own files (a receipt written before the change, read from its own file where the index holds none), else the tree of its commit when the receipt says its folder was clean, this clone has that commit, and the tree hashes to the receipt's covered-code hash. A source that gives an empty list counts as none. Where none holds, the files are not known; the read never answers with an empty list.
-- **Proof at a commit** reads git alone: nothing from the folder, nothing written or stored. A file under `validation/jin/` that is not a receipt, or whose blob git cannot read, is listed as refused and does not fail the proof; a package cover that cannot be worked out does. A reach run's base receipt is none where the base has a refused file in the check's folders, since its newest attempt is then unknown.
-- **The paths a check is keyed over** are worked out here, in one place, for `ccjin proven` and for every caller above (2026-12-11, Coord-receipts #9775): the cover's paths, a package cover resolved through the reader the caller gives, with the paths added for that check, or the whole repository. A package that cannot be resolved is an error carrying the check's place; a manifest the reader cannot read is an error of the reader's, so the run could not finish.
-- **The store** is `.jin/` at the top of the working folder, with its own `.gitignore`; the repository's ignore file is never touched. Its temporary folder is `.jin/tmp/`, and it is the one place a zone above puts a file of its own in the store, as runners puts the run token (section 11). Such a file's name starts with the process id of the `ccjin` that made it; opening the store empties the folder of everything but the files of a `ccjin` still alive, so the file stays while that `ccjin` lives (2026-12-12, Kong via Coord-runners #9829, Orc-Jin #9831). Every receipt it gives carries no per-file digests. It reads a log only by a receipt id it has checked. It takes secrets out of every log it keeps, a check's run, a learning run, a reproduce and a shared build alike, as section 11 says, from the run's environment it is given, before the log is written (2026-12-12, Coord-runners #10136, receipts REQ-138). A start mark whose process is alive is never cleared. Its sweep removes logs and moved results files older than the age given, and nothing else: never results, receipts, the index, marks or the directory; it takes no lock, is safe to repeat, and lists what it could not remove.
-- **Reproduce's comparison:** `proven` and `flaky` agree with each other and `failed` with `failed`, nothing else; numbers agree when their units match and they differ by no more than the tolerance, 0.10 unless told otherwise.
+6.6 When Ting reaches a test file only through edges it marks uncertain, a test of that file whose stored result is
+a pass, and whose recorded reads do not include the changed file, is not selected. A test with no recorded reads is
+selected. A reach Ting is sure of always selects. [r39, r43]
 
-### runners
+6.7 No result is not a reason to run. A test with no stored result that the change does not reach is left alone:
+the code shipped under the earlier tests, and that state is trusted. The full run is the one exception (rule 5.5).
+[r21, r28]
 
-- **A folder read is one moment.** Each run takes its own read before it starts and another after it ends, so its two hashes are never taken from one shared read; one read is shared only among callers that only read. A read holds every entry git sees, sorted by path, with the kind git records (the executable bit from the index where `core.fileMode` is off; a link as the index holds it where `core.symlinks` is off). A path the sparse patterns leave out is keyed by what the index holds for it in a git folder, or what `@` holds in a jj one, on disk or not, so an edit on disk there keys nothing; a tracked path missing inside the patterns is a deletion. A folder where it cannot be told whether it is sparse, or where jj cannot run, is an error, never read as a deletion.
-- **The cover and the package paths come from one answer,** worked out once from the read before the run, so a manifest edited during the run cannot split the key's hash from the paths the receipt names; the hash after the run is taken over the same paths in a new read.
-- **A clean folder** holds no edit of its own against its commit, as section 7 says; nothing under `validation/jin/` or `.jin/` is ever an edit, and a `jin.toml` edit is.
-- **Outside inputs** are recorded by their state, never by a machine path: a file by content, a plain folder by everything under it, a checkout or git store by its commit (a checkout with its changes too), a jj workspace git cannot see by what it holds (section 8). A `.jj` entry is never read. Nothing is written.
-- **A run** logs the program's whole output, stops it as hung or at its limit (section 11), and gives the verdict, the test entries, whether the tests were counted, the covered-code hash before and after, the missing tests and where a moved results file went. A `command` check's entries never change its verdict, and it is never run again; its tests are not counted where its runner read none, and never recorded as 0. A whole run reruns its failing tests once; a run of named tests does not. Nothing is started where the covered code cannot be read, the kind has no runner, a sealed copy cannot be made, a tool is missing or a results file cannot be moved, and such a run reports no process. A sealed run works in a copy removed when it ends. A run that never starts gives no tool versions.
-- **Tool versions** are asked without running the check and are the same map the run records: a tool that cannot be run or read is `(unreadable)`, never left out, and a tool Jin cannot tell which copy of (section 8) is `(unreadable)` unasked. Two checks of the same kind, runner, folder, `env`, declared tools and probed words get the same versions.
-- **A reach run** is a run like any other but for its narrowed command, with no rerun and no missing tests; where the runner cannot run the set, nothing starts and the caller runs the check whole.
-- **A learning run** is one run of the check, whole, under the tracer, with no rerun and no receipt; the reads are sorted against one read before it and one after. A second run, where section 8 calls for one, is the caller's to make, with the same token.
-- **Reproduce** runs in a clean checkout under the scratch folder, removed whatever happens; a commit or checkout that cannot be made is `broken` with its reason, never `proven` without a run. The program keeps only the allowed variables, the check's `caller_env` names among them, with a scratch home; the real home's `.cargo` is never used.
-- **Readers** read what a run left and decide nothing about how it started. `hung` is the run's to decide, never a reader's. A line that says the run broke (the runner's phrases, the check's `broken_when`, a full disk's line) outranks the exit code, read once, line by line, never holding the log whole; a log that cannot be read is `broken`. Results that cannot be read are `broken`, never a pass. A failing test's place keeps the tool's form, but for `/` in its path on Windows; its message is as printed.
+## 7. What Jin asks Ting
+
+7.1 Jin sits above Ting. It asks Ting what a change reaches (blast radius), which files are tests and at what level,
+and whether code reaches another zone through its interface or around it. Jin parses no source code and builds no
+graph of its own. [design]
+
+7.2 Declarations are read through Ting 1.0.1 or later. [r17]
+
+7.3 Where code goes through the interface, the level above trusts the zone's receipt and reruns only when the
+interface changes. Where code goes around the interface, the receipt is not trusted for that connection: the test
+above reruns, and Jin says why each time. [design]
+
+7.4 What a test was seen to read on earlier runs adds to Ting's answer (a data file, for example). It never replaces
+it, and it is never the boundary of what a folder is responsible for. [design]
+
+7.5 When the test tool's listing gives no file for a test, Jin asks Ting where that test is declared. A runner never
+reads source code to find it. A listed test Ting cannot place does not stop the listing. It belongs to its test
+target as a whole: it is selected when any file the target is built from changes. Its level is the level every
+declared test file of that target shares. When they differ, that one test is left out and named, and the receipt is
+partial (rule 4.6). Jin says once per run how many tests Ting could not place, and that the cause is Ting's index,
+not the repository. [r58, r81]
+
+7.6 When the build tells which one file such a test is built from, the test belongs to that file: it takes that
+file's node and its declared level, and is listed, selected and run as a test of that file. For a Swift test that file
+is the one source of its target in which Ting has the test's name declared, or the target's only source. [r89]
+
+7.7 When Ting cannot answer (no index, no declarations, an old Ting), Jin refuses and names the cause and the command
+that fixes it. The exceptions are rule 4.12 and a test Ting cannot place (rule 7.5). [r15, r81]
+
+7.8 When Ting says its index is incomplete, stale for a file it could not catch up, cut short or not run, Jin refuses
+and prints Ting's own reason and the command that fixes it. `prove` and `--plan` ask Ting whether its index is
+current before they read the repository. Any other completeness note from Ting is printed as Ting
+gave it, and the run goes on. A test Ting marks uncertain runs unless rule 6.6 spares it. [r27, r39, r43, r66]
+
+7.9 Jin sends Ting's questions in batches, many files or names to a call, never one call per file and never one
+call whose size grows with the repository (rule 10.9). [r70, r86]
+
+## 8. Outside the repository
+
+8.1 A file outside the repository makes a result stale only when `jin.toml` declares it under `outside`. Tools,
+packages, compilers and other repositories' source never do: their own tests answer for them. [r10]
+
+8.2 A declared `outside` file is compared by its bytes. A declaration wins over every exclusion, lock and toolchain
+files included: the repository asked for it. [r25]
+
+8.3 A changed declared `outside` file makes the receipt that carries it stale, even when the zone's code hash
+matches. [r23]
+
+## 9. The verbs
+
+Jin has seven verbs: `prove`, `proven`, `init`, `new-test`, `tests-for`, `forget` and `show`. Each answers `--help`
+with its usage and options. `cjin --help` lists every verb and every option, and `cjin --version` prints the version.
+[help, r66, r67]
+
+### Exit codes
+
+The design gives exits 3 and 5; exits 0, 1 and 4 are as `cjin --help` gives them. [r18, r49, help]
+
+| Exit | Meaning |
+| --- | --- |
+| `0` | Every node asked for holds, or the verb did what it was asked. |
+| `1` | A test failed, ended in error or is disputed, or (for `proven`) a node does not hold. |
+| `3` | Refused. The output names the cause and the fix. |
+| `4` | Jin could not run or could not read what it needs, or `prove --within` could make no progress (rule 10.5). |
+| `5` | `prove --within` stopped before the work was done. Repeat the same command. |
+
+9.1 A failure or a refusal outranks exit 5. [r49]
+
+### `prove`
+
+```text
+cjin prove --level <word> [--zone <name>] [--base <rev>] [--plan] [--within <time>] [--jobs <n>] [--json]
+cjin prove --level <word> --full --because "<reason>" [--zone <name>] [--within <time>] [--jobs <n>] [--json]
+```
+
+9.2 `prove` runs the procedure (section 5) for the change, at the level given and every level before it.
+
+| Option | What it does |
+| --- | --- |
+| `--level <word>` | The level to prove up to, one of `levels`. Required. |
+| `--zone <name>` | One zone of `jin.toml`. |
+| `--base <rev>` | What the change is taken against where a zone has no receipt (rule 6.3). The default is the merge-base with the upstream branch, or `HEAD` when there is no upstream. |
+| `--plan` | Say what would run and why. Run nothing. |
+| `--full --because "<reason>"` | The full run (rule 5.5). Each needs the other. |
+| `--within <time>` | The caller's bound on this call, such as `150s`, `10m` or `1h30m` (rule 10.3). |
+| `--jobs <n>` | How many test files run at once (rule 10.7). |
+| `--json` | The report as JSON. |
+
+`--level`, `--zone`, `--base`, `--plan` and `--full --because` come from rulings 1, 20, 28, 37 and 38, and the
+default of `--base` from ruling 66; `--within` and `--jobs` from rulings 49 and 50; `--json` from `cjin --help`.
+[help]
+
+9.3 Before it runs, `prove` says the size: how many tests, the estimated time from stored durations, and the changed
+files that selected the most tests, largest first. [r48]
+
+9.4 `--plan` says the same from what is known without building. A count not yet known is printed as "not yet known",
+never as 0. [r48, r68]
+
+9.5 `--plan` writes and creates nothing: no database, no folder, no tool link, no build. [r38]
+
+9.6 A run answered by a receipt says so in its last line: the tests the receipt holds are counted as answered. [r85]
+
+### `proven`
+
+```text
+cjin proven --level <word> [--zone <name>] [--json]
+```
+
+9.7 `proven` is read-only. It answers for a node at a level with step 1 of the procedure, and runs nothing. It exits
+0 when every node asked for holds by a receipt that matches its code, and 1 when one does not. [r11]
+
+9.8 `proven` writes and creates nothing: no database, no folder, no tool link, no build. [r38]
+
+### `init`
+
+```text
+cjin init [--undeclared]
+```
+
+9.9 `init` drafts the zone map and tells the reader how to finish it. With no `jin.toml`, it creates one holding
+the `levels` line and the `[[runner]]` tables it can detect at the repository root: a Cargo workspace or package
+(`Cargo.toml`), a Python project (`pyproject.toml`, `setup.py`, `setup.cfg`, `pytest.ini` or `tox.ini`) and a Swift
+package (`Package.swift`), one table for each it finds. It never changes runner tables that exist. With no `levels`,
+it writes `levels = ["zut", "zit", "rit"]`. With no zones, it writes one zone per build unit (a Cargo package, a
+top-level Python package, a library target of a Swift package; a Swift test target is not a zone). It never changes a
+map that exists. [r46, r63, r65, r71, answer, config]
+
+9.10 Every run of `init` prints, in this order: the map; for each pair of zones, how much one reaches into the other
+and through which files, worst first, saying exactly what was measured; then plain steps. The steps say what to do
+about each pair, how a merge or a split is written in `jin.toml`, what to leave alone, and the command that checks
+the result. A reader who has never seen Jin must be able to act from the output alone. The same input gives the
+same output. The example of a split never separates code from the tests placed with it: fixtures, helpers and
+test-only build units under a folder of tests stay with those tests. [r46, r90]
+
+9.11 `init` advises a merge only when two zones use each other in both directions: they cannot be tested apart. Each
+advised merge states the size of the zone it would make. A merge that would put more than a third of the
+repository's files in one zone carries a warning in the same line. Use in one direction is ordinary layering. For
+it, `init` names the test files that make that use and gives the two fixes: declare the test at a higher level, or
+test through a stand-in. [r62]
+
+9.12 `init` lists the test files that carry no declaration, each with the exact line it needs. With `--undeclared`
+it prints them in a form a script can apply: `<path>\t<line>`, one per file. `init` changes no test file. [r55]
+
+9.13 The list holds only files in which a runner lists tests (rule 3.3): never a helper, a fixture, a `conftest.py`
+or a file whose comment form Jin does not know. When a runner's listing is incomplete, `init` refuses and names the
+listing. It never guesses from file names. [r64]
+
+9.14 The level `init` proposes for a test file comes from what the test was measured to use. One source file of its
+own zone gives the lowest level; several source files of its own zone, the zone level; another zone, a level above
+the zones. [r63]
+
+9.15 Many layouts keep tests in a folder of their own (`tests/` next to `src/`). When `init` drafts a map, it puts
+each such test file in the zone of the one build unit it was measured to use, by adding its path to that zone. A test
+file that uses several units is left outside the zones and proposed at a level above them. Against a map that
+exists, `init` prints the paths to add, one per line, and changes nothing. [r56, r65]
+
+9.16 `init` writes a folder, not its files. When every file of a folder goes to the same zone, the path added is the
+folder: the widest such folder that holds no zone's path. [r90]
+
+9.17 A test root that `init` accepts is one that `prove` accepts. [r67]
+
+9.18 `init` is bounded by the size of the repository, not multiplied by it. It asks Ting in batches, many files in
+one call, never one call per test file. It says at the start how many files it will measure and prints a line of
+progress at least every 30 seconds. On a repository of several thousand test files it finishes in minutes.
+`init --undeclared` builds nothing it does not need in order to list tests. [r70]
+
+9.19 A refused `init` writes nothing: no zones, no runner tables, no `levels` line. [r76]
+
+9.20 `init --undeclared` says where the line goes: on the first lines of the file, before any code (rule 3.1). [r84]
+
+9.21 For a test Ting cannot place, `init --undeclared` gives the line for the file the test tool builds it from,
+when that file is known from the build (rule 7.6). Otherwise it says plainly that the test will be left out until
+Ting's index places it, and names the Ting command that shows the gap (`ccting grep`). [r89]
+
+### `new-test`
+
+```text
+cjin new-test <path> --level <word> [--print]
+```
+
+9.22 `new-test` creates a new test file that holds the declaration line in the language's comment form, on its first
+line. It says that the line must stay before any code (rule 3.1), and prints what remains to do and the `prove`
+command to run after. [r44, r84]
+
+9.23 `new-test` refuses when the file exists, when the level is not in `levels`, or when the level needs a zone and
+the path is in none. A test of a level above the zones may live outside every zone. [r44]
+
+9.24 `--print` shows the line and the placement check, and creates nothing. [r44]
+
+9.25 Jin creates a new test file and never changes an existing one. [r44]
+
+### `tests-for`
+
+```text
+cjin tests-for <file>... [--level <word>] [--json]
+```
+
+9.26 `tests-for` prints, for each file named, the tests whose stored results were recorded on its current content,
+with each test's newest outcome. It is for other tools. It runs nothing and writes nothing. `--level <word>` keeps
+only the tests of that level and every level before it, by the level each test file declares; a test written in
+product code is of the lowest level. [r66, help]
+
+### `forget`
+
+```text
+cjin forget <test> --because "<reason>"
+```
+
+9.27 `forget` clears only an error or a dispute, so the next `prove` decides afresh. It never reopens a pass or a
+plain failure. [r12]
+
+### `show`
+
+```text
+cjin show
+```
+
+9.28 `show` prints the findings Jin has stored. It takes no options. [help, answer]
+
+## 10. Bounds and jobs
+
+10.1 Jin has no batch caps: no limit on the number of tests in a run, no fitting to an estimated time, no built-in
+wall deadline. `prove` runs every selected test to the end. [r47, Bob]
+
+10.2 The caller bounds a call. Without `--within`, nothing stops the run. [r49]
+
+10.3 `--within <time>` counts everything from the start of the call. After the bound has passed, Jin launches no
+test run, and listing, Ting calls and builds are stopped. A test run is given its own limit (rule 10.6) or the time
+the bound leaves, whichever is less, so the bound is overrun only by the time it takes to end what is running. A test
+the bound stopped is not an error: it is left to run, and the next call runs it again. When work is left, `prove`
+exits 5 with the same command to repeat. `--within` is allowed with `--full`. [r49, r61, r88]
+
+10.4 A test file whose stored durations add up to more than the time left is held back, and the call exits 5. The
+first launch of the call is the exception: it is launched, so that every call makes progress. Jin does not assume
+30 seconds for a test with no stored duration. Under a bound, such a test runs alone, and a file run the bound would
+stop before its own limit runs its tests one at a time, so that each test ends, or meets its own limit and is stored
+as its error, before the bound can stop it. A Swift file run stays together: when no test of it ends within one
+test's limit, Jin stops it, keeps the tests that finished, and runs the rest one at a time. [r61, r72, r88]
+
+10.5 A call under `--within` either makes progress or says truthfully why not. Tests that finished are saved before
+the call ends. When the bound passed before the first test could be launched, or the bound stopped every run the call
+started before any test ended, `prove` says so, names how many runs started, and exits 4 instead of asking to be
+repeated. It never says nothing was launched when something was. [r49, r88]
+
+10.6 One test has a limit of 30 seconds; a file run of several tests has that limit for each. A test that passes its
+own limit is stored as its error, with feedback that it is slow, so the next call does not launch it again. A build
+has a limit of 6 minutes, or the time the bound leaves when that is less. [r52, r61, r88, answer]
+
+10.7 `--jobs <n>` sets how many test files run at once in one call. The default is 1. [r50]
+
+10.8 Jin does not look at the machine's memory or load, and does not wait for other `cjin` processes. How many run at
+once on a machine is the caller's to limit. [r50]
+
+10.9 No size of repository breaks Jin. No query, command line or message grows with the number of paths, tests or
+zones in a way that can fail. Every list handed to the database or to another program is sent in bounded batches or
+as a table; one test run is given at most 100 tests. [r86]
+
+10.10 A stopped test leaves nothing running. When Jin stops a test, for its own limit or for `--within`, every
+process that test started is ended before Jin exits, whatever tool started it and whatever process group it put
+itself in. [r87]
+
+## 11. Runners and languages
+
+11.1 A runner lists the tests of its tool and runs the ones Jin selects. Jin runs Cargo, pytest and Swift. The
+rebuilt Jin is never narrower than Jin 1. [design, r54]
+
+11.2 Other languages are added one at a time, each as a complete runner that passes the runner contract suite and a
+fixture repository in its language. [r54]
+
+11.3 Only the packages of the selected tests are built. Nothing builds the whole workspace. [r42]
+
+11.4 Only documented options of a test tool are used. Where a tool cannot build less than all its test targets by a
+documented option, Jin lets it build what it needs and says so once, as a cost. [r60]
+
+11.5 Jin never switches off another tool's protection in order to trace. Where a test tool cannot be traced as it
+normally runs (SwiftPM starts its own sandbox), Jin runs it untraced, as the tool is normally run. It says once per
+run that reads made while those tests ran were not observed. What such a test covers comes from what it is built
+from and from Ting. [r59]
+
+11.6 Tests that cannot be listed are unknown, never absent. When a root's tests cannot be listed (its build fails,
+the tool is missing), `prove`, `proven` and `--plan` refuse for that root and say why. They never print "no test"
+for it. [r78]
+
+11.7 A Swift runner root is one Swift package. `init`, listing, building and `prove` all use the `Package.swift` at
+the runner's root. A nested `Package.swift` is a package of its own only when `jin.toml` lists its folder as a root.
+[r82]
+
+## 12. The store
+
+12.1 Jin keeps its results and receipts in its database: one database per repository per machine, under
+`~/.local/state/ccjin/` (`%LOCALAPPDATA%\ccjin\` on Windows). [design, answer]
+
+12.2 Results are saved as each test file's run finishes, not at the end. A killed or stopped run keeps what it
+finished, and a long run holds little in memory. A test that finished in a run the bound stopped is saved too.
+[r51, r88]
+
+12.3 Opening an older database drops its receipts and keeps its results. Receipts are rebuilt as work happens.
+[r41]
+
+12.4 The store keeps what a test is built from apart from what it was seen to read (rule 4.13). [r69]
+
+## 13. Refusals and feedback
+
+13.1 Every refusal names the cause and the command or line that fixes it, and the verb exits 3. [design, r15, r18,
+r67]
+
+13.2 Feedback is a fact printed with the result. It never changes the exit code. [r19]
+
+13.3 Output says only what is known, and only about this run. A count not yet known is printed as "not yet known",
+never as 0. Feedback about costly tests (slow, reading another zone, written inside a product file) names only tests
+selected in this run. [r68]
+
+The refusals, by the rule that makes them:
+
+| Refusal | Rule |
+| --- | --- |
+| A `jin.toml` that lists no `levels`, at any verb but `init` | 2.6 |
+| A `jin.toml` in Jin 1's form | 2.9 |
+| An undeclared test file the change reaches, or one that is new or edited | 3.5 |
+| A declared level that is not in `levels` | 3.6 |
+| A new or changed declared test file in which the runner lists no test | 3.7 |
+| A test that declares a zone level and lies in no zone | 3.10 |
+| `prove`, `proven` or `--plan` on a root whose tests cannot be listed | 11.6 |
+| Ting cannot answer, or says its answer is incomplete, stale, cut short or not run | 7.7, 7.8 |
+| `init` when a runner's listing is incomplete | 9.13 |
+| `new-test` on an existing file, an unlisted level, or a zone level outside every zone | 9.23 |
+| `forget` on a pass or a plain failure | 9.27 |
+
+The feedback, by the rule that makes it:
+
+| Feedback | Rule |
+| --- | --- |
+| The count of undeclared test files the change does not reach | 3.5 |
+| A test written inside a product file: its cost and its fix | 3.8 |
+| The count of files in no zone | 2.4 |
+| `<test> is declared zut but reads <path> in zone <zone>` | 4.10 |
+| `Ting cannot yet say whether <test> reaches <zone> through its interface` | 4.12 |
+| A change that reaches a zone's public interface | 5.3 |
+| A level with no tests holds | 5.8 |
+| A partial receipt: how many undeclared tests were left out | 4.6 |
+| How many tests Ting could not place, and that the cause is Ting's index; each one left out, by name | 7.5 |
+| Why a test above a zone reruns where code goes around the interface | 7.3 |
+| A completeness note from Ting, as Ting gave it | 7.8 |
+| The size of the run before it starts | 9.3 |
+| A slow test | 10.6 |
+| Why a call under `--within` made no progress | 10.5 |
+| A tool that builds all its test targets | 11.4 |
+| Reads not observed for tests run untraced | 11.5 |
+
+## 14. What was removed from earlier versions
+
+14.1 From Jin 2.0 the rebuilt Jin keeps the body: the small crates and their contracts, the database store, one
+identity per test, result ids, disputes and `forget`, the runners, and never falling back to running more. From
+Jin 1 it keeps levels, and reading a left-out file from the git index. [design]
+
+14.2 Removed from Jin 2.0: the recording run and the refusal to work without one; selection by read set alone; the
+Python environment fingerprint; tool-changed batches; lock-file and toolchain rows; whole-repository planning that
+loads all history; the prove over a whole publication tip; and Jin's own import-depth graph. [design]
+
+14.3 Removed for good: receipt files in the tree, the `.jin/` folder, hand-written covers, and any text naming the
+version-control tool earlier versions were built around. [design]
+
+14.4 Removed by the rulings: the `level` setting on a test root in `jin.toml` (the declaration replaces it); the
+batch limits of 60 tests and 6 minutes; the refusal of a test written inside a product file; and the refusal of a
+listed test Ting cannot place. [r17, r47, r19, r81]
