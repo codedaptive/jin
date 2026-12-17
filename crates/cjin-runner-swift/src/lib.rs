@@ -1,8 +1,7 @@
-//! Listing and running Swift package tests, XCTest and Swift Testing both, through `swift test`, as SwiftPM is
-//! normally run: untraced, since SwiftPM starts its own sandbox and Jin never switches it off (ruling 59).
 mod command;
 mod console;
 mod holders;
+mod holders_all;
 mod manifest;
 mod names;
 mod package;
@@ -24,9 +23,6 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, OnceLock};
 
-/// The Swift runner of one invocation: the files git can see; Ting, which places each listed test; the packages
-/// described; each package's build (the state of every file its test targets are built from when it started); the
-/// build's jobs; the build folder each package holds for this invocation, with its lock; and what it says once per run.
 pub struct Swift<'a> {
     pub ctx: Execution<'a>,
     visible: &'a BTreeSet<String>,
@@ -37,9 +33,7 @@ pub struct Swift<'a> {
     slots: Mutex<BTreeMap<String, (PathBuf, std::fs::File)>>,
     notes: Mutex<BTreeSet<String>>,
     driver: OnceLock<String>,
-    /// Candidate source files of unplaced tests, cached from `list` or persisted holders.
     unplaced_holders: Mutex<BTreeMap<String, Vec<String>>>,
-    /// A plan: nothing is described or built, and no folder or lock is made (k14 review).
     planning: bool,
 }
 
@@ -382,19 +376,16 @@ impl Runner for Swift<'_> {
         self.run_untraced(cases)
     }
 
-    /// Whether the test target of `case`, as SwiftPM resolves it now, is built from `file`: one of the sources or
-    /// resources it covers (`covered`), its dependencies' and its local products' included. A file SwiftPM does not
-    /// build (no source it compiles, no resource it copies, or one its manifest excludes) is not. None when the
-    /// package cannot be described.
     fn may_hold(&self, case: &TestCase, file: &str) -> Option<bool> {
-        Some(self.holders(case)?.iter().any(|f| f == file))
+        Some(self.holders_all(&[case]).pop().flatten()?.iter().any(|f| f == file))
     }
 
     fn holder_of(&self, case: &TestCase) -> Option<String> {
-        match self.holders(case)?.as_slice() {
-            [one] => Some(one.clone()),
-            _ => None,
-        }
+        unique_holder(self.holders_all(&[case]).pop().flatten())
+    }
+
+    fn holder_of_all(&self, cases: &[&TestCase]) -> Vec<Option<String>> {
+        self.holders_all(cases).into_iter().map(unique_holder).collect()
     }
 
     fn builds_from(&self, case: &TestCase, file: &str) -> Option<bool> {
@@ -428,42 +419,10 @@ impl Swift<'_> {
         }
         package.targets.iter().any(|t| path_within(&t.folder, file)).then_some(false)
     }
+}
 
-    /// The sources of the test target of `case` (a test listed under its target's folder) that may hold it: cached
-    /// from `list` or persisted holders (including during `--plan`); otherwise those in which Ting declares its
-    /// function or method name under any owner, or every source the target is compiled from. None when the package
-    /// cannot be described or Ting cannot answer.
-    fn holders(&self, case: &TestCase) -> Option<Vec<String>> {
-        if let Some(cached) = self.unplaced_holders.lock().unwrap_or_else(|e| e.into_inner()).get(&case.id) {
-            return Some(cached.clone());
-        }
-        let cjin_cases::TestKind::Swift { node } = &case.kind else { return None };
-        let runner = self.ctx.config.runner(&case.runner)?;
-        let folder = case.file();
-        let folder = folder.trim_end_matches('/');
-        let package = self.package(runner, folder).ok()?;
-        let target = package.targets.iter().find(|t| t.test && t.folder == folder)?;
-        let sources: Vec<String> = target.files.iter().filter(|f| target.declares(f) && f.ends_with(".swift")).cloned().collect();
-        let saved = holders::load(self.ctx.state, &package.root, &self.manifest_hash(&package.root));
-        if let Some(found) = saved.get(&case.id) {
-            let top = self.ctx.evaluator.top();
-            let kept: Vec<String> = found.iter().filter(|f| sources.contains(*f) && top.join(f).is_file()).cloned().collect();
-            if !kept.is_empty() {
-                self.unplaced_holders.lock().unwrap_or_else(|e| e.into_inner()).insert(case.id.clone(), kept.clone());
-                return Some(kept);
-            }
-        }
-        if self.planning {
-            return None;
-        }
-        let id = node.split_once("::").map_or(node.as_str(), |(_, id)| id);
-        let name = owner_and_name(&target.module, id).map(|(_, name)| name)?;
-        let found = self.ting?.declared_all(std::slice::from_ref(&name), &target.folder).ok()?;
-        let named: Vec<String> = sources.iter().filter(|f| found.get(&name).into_iter().flatten().any(|d| &d.path == *f)).cloned().collect();
-        let candidates = if named.is_empty() { sources } else { named };
-        self.unplaced_holders.lock().unwrap_or_else(|e| e.into_inner()).insert(case.id.clone(), candidates.clone());
-        Some(candidates)
-    }
+fn unique_holder(files: Option<Vec<String>>) -> Option<String> {
+    files.filter(|files| files.len() == 1)?.pop()
 }
 
 /// The build units of the Swift packages at `roots` (relative to `top`), for `cjin init`: each target's name, folder,
