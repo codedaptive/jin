@@ -14,6 +14,7 @@ pub struct Survey {
     pub zones: Vec<ZoneConfig>,
     pub files: Vec<String>,
     pub used: BTreeMap<String, BTreeSet<String>>,
+    pub uncertain: BTreeMap<String, BTreeSet<String>>,
     pub zone_tests: BTreeMap<String, String>,
     pub notes: Vec<String>,
     pub above: Vec<String>,
