@@ -78,6 +78,45 @@ fn r46_init_drafts_one_zone_per_package_and_says_which_to_merge_the_same_every_r
 }
 
 #[test]
+fn r46_init_prints_the_same_every_run_on_one_tree_the_first_included() {
+    let dir = tempfile::tempdir().unwrap();
+    let top = dir.path();
+    write(top, "Cargo.toml", "[workspace]\nmembers = [\"crates/a\", \"crates/b\"]\nresolver = \"2\"\n");
+    write(top, "crates/b/Cargo.toml", "[package]\nname = \"b\"\nversion = \"0.1.0\"\nedition = \"2021\"\n");
+    write(top, "crates/b/src/lib.rs", "pub fn two() -> u32 {\n    2\n}\n");
+    write(top, "crates/a/Cargo.toml", "[package]\nname = \"a\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[dependencies]\nb = { path = \"../b\" }\n");
+    write(top, "crates/a/src/lib.rs", "pub fn four() -> u32 {\n    b::two() * 2\n}\n");
+    write(top, "crates/a/tests/t.rs", "// codechi:test zut\nuse b::two;\n\n#[test]\nfn doubles() {\n    assert_eq!(a::four(), two() * 2);\n}\n");
+    write(top, "crates/a/tests/v.rs", "#[test]\nfn four() {\n    assert_eq!(a::four(), 4);\n}\n");
+    write(top, "crates/b/tests/u.rs", "#[test]\nfn two() {\n    assert_eq!(b::two(), 2);\n}\n");
+    write(top, "crates/b/tests/w.rs", "// codechi:test zut\n#[test]\nfn also_two() {\n    assert_eq!(b::two(), 2);\n}\n");
+    write(top, "jin.toml", "levels = [\"zut\", \"zit\", \"rit\"]\n\n[[runner]]\nname = \"rs\"\nkind = \"cargo\"\nroots = [\"crates/a\", \"crates/b\"]\n\n\
+        [[zone]]\nname = \"a\"\npaths = [\"crates/a\"]\n\n[[zone]]\nname = \"b\"\npaths = [\"crates/b\"]\n");
+    std::fs::write(top.join(".gitignore"), ".ccting/\ntarget/\n").unwrap();
+    commit_all(top);
+    let before = serving();
+    let indexed = Command::new(ting()).arg("init").arg(top).output().unwrap();
+    let first = init(top);
+    let second = init(top);
+    let third = init(top);
+    let first_undeclared = undeclared(top);
+    let second_undeclared = undeclared(top);
+    if !before && serving() {
+        Command::new(ting()).args(["daemon", "--stop"]).output().unwrap();
+    }
+    assert!(indexed.status.success(), "{indexed:?}");
+    for (run, out) in [(1, &first), (2, &second), (3, &third)] {
+        assert_eq!(out.status.code(), Some(0), "init run {run}: {out:?}");
+    }
+    let first = String::from_utf8(first.stdout).unwrap();
+    let second = String::from_utf8(second.stdout).unwrap();
+    let third = String::from_utf8(third.stdout).unwrap();
+    assert_eq!(first, second, "init stdout differs between runs 1 and 2");
+    assert_eq!(second, third, "init stdout differs between runs 2 and 3");
+    assert_eq!(first_undeclared, second_undeclared, "init --undeclared stdout differs between runs");
+}
+
+#[test]
 fn r46_init_finds_a_python_package_beside_its_tests_folder_and_shows_every_build_unit() {
     let dir = tempfile::tempdir().unwrap();
     let top = dir.path();
