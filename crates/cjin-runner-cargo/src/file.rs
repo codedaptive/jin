@@ -1,7 +1,27 @@
-//! Launch one harness with all requested exact names.
 use super::*;
+use super::libtest_runs::{libtest_runs, measured, LibtestRun};
+use super::merge_runs::merge_runs;
+
+const THREADS: &str = "--test-threads=1";
+
+fn fixed_size(program: &str, env: &[(String, String)]) -> usize {
+    measured(program.len()) + measured(THREADS.len())
+        + env.iter().map(|(key, value)| measured(key.len() + 1 + value.len())).sum::<usize>()
+        + std::env::vars_os().map(|(key, value)| measured(key.len() + 1 + value.len())).sum::<usize>()
+}
 
 impl Cargo<'_> {
+    fn plan_runs(&self, case: &TestCase, names: &[&str], listed: Option<&[String]>, fixed: usize) -> Vec<LibtestRun> {
+        let file = self.test_file(case).unwrap_or_else(|_| case.file());
+        let (mut runs, line) = libtest_runs(&file, names, listed, fixed, cjin_runner::arg_max());
+        if let Some(line) = line {
+            let mut notes = self.notes.lock().unwrap_or_else(|e| e.into_inner());
+            if !notes.contains(&line) { notes.push(line); }
+        }
+        for run in &mut runs { run.args.push(THREADS.into()); }
+        runs
+    }
+
     pub(super) fn trace(&self, cases: &[&TestCase], names: &[&str]) -> Result<Vec<TestRun>, RunError> {
         let case = cases[0];
         let ctx = &self.ctx;
@@ -25,11 +45,11 @@ impl Cargo<'_> {
         }
         let mut members = self.harness_graph(&build, root, kind, target)?;
         members.extend(build_level_rows(ctx, root));
-        let (program, args, cwd, env) = if kind == "doc" {
+        let (program, runs, cwd, env) = if kind == "doc" {
             let manifest = ctx.evaluator.top().join(root).join("Cargo.toml").to_string_lossy().into_owned();
             let mut args = ["test", "--doc", "--manifest-path", &manifest, "--"].map(String::from).to_vec();
             args.extend(doctest::selector(&build.doc_names(ctx.evaluator.top(), root)?, name)?);
-            (cargo(), args, ctx.evaluator.top().to_owned(), doctest::environment(&build))
+            (cargo(), vec![LibtestRun { cases: 0..1, args }], ctx.evaluator.top().to_owned(), doctest::environment(&build))
         } else {
             let copy = self.outputs.lock().unwrap_or_else(|e| e.into_inner()).launch(self, &build, case, &mut rows, &mut members)?;
             let dir = ctx.evaluator.top().join(root);
@@ -39,29 +59,39 @@ impl Cargo<'_> {
                 .then(|| super::cargo_list::cargo_list(&copy, &dir).ok())
                 .flatten()
                 .map(|listed| listed.into_iter().map(|(name, _)| name).collect::<Vec<_>>());
-            let mut args = super::libtest_args::libtest_args(names, listed.as_deref());
-            args.push("--test-threads=1".into());
-            (copy.to_string_lossy().into_owned(), args, dir, env)
+            let program = copy.to_string_lossy().into_owned();
+            let runs = self.plan_runs(case, names, listed.as_deref(), fixed_size(&program, &env));
+            (program, runs, dir, env)
         };
         members.sort();
         members.dedup();
         let graph = Some((cjin_rows::build_group(&format!("cargo:{root}")), members));
         let quiet = (kind != "doc").then_some(cjin_runner::TEST_DEADLINE);
-        let command = Command { program, cases: cases.len(), args, cwd, env, rows, graph, quiet, grace: std::time::Duration::ZERO };
-        let (run, code, stop) = self.run_prepared(shared, cases, started, command, known, names)?;
-        let verdicts = cjin_outcome::cargo_file(code, &run.output, names);
-        let results = if cases.len() == 1 {
-            vec![run]
-        } else if let Some(verdicts) = verdicts {
-            verdicts.into_iter().map(|(outcome, output)| TestRun {
-                duration_ms: run.duration_ms / cases.len() as i64, outcome, output, why: String::new(), ..run.clone()
-            }).collect()
+        let grace = std::time::Duration::ZERO;
+        let mut runs = runs.into_iter();
+        let results = if runs.len() == 1 {
+            let args = runs.next().ok_or("empty cargo selection")?.args;
+            let command = Command { program, cases: cases.len(), args, cwd, env, rows, graph, quiet, grace };
+            self.run_part(shared, cases, started, command, known, names)?
         } else {
-            return Err(unfinished(&run, stop, cases, names));
+            let mut parts = Vec::new();
+            let mut first = Some(shared);
+            for LibtestRun { cases: range, args } in runs {
+                let guard = first.take().unwrap_or_else(|| self.access.read().unwrap_or_else(|e| e.into_inner()));
+                let command = Command {
+                    program: program.clone(), cases: range.len(), args, cwd: cwd.clone(), env: env.clone(),
+                    rows: rows.clone(), graph: graph.clone(), quiet, grace,
+                };
+                let result = self.run_part(guard, &cases[range.clone()], started, command, known.clone(), &names[range.clone()]);
+                let failed = result.is_err();
+                parts.push((range, result));
+                if failed { break; }
+            }
+            merge_runs(cases.len(), parts)?
         };
         if !self.parallel.load(std::sync::atomic::Ordering::Relaxed) {
             self.outputs.lock().unwrap_or_else(|e| e.into_inner()).locks
-                .retain(|_, guard| guard.last_use.as_ref() != Some(&cases.last().unwrap().id));
+                .retain(|_, guard| guard.last_use.as_ref() != Some(&cases[cases.len() - 1].id));
         }
         Ok(results)
     }
@@ -83,37 +113,4 @@ impl Cargo<'_> {
         }
         Ok(members)
     }
-}
-
-/// What a run of several of `cases` (by their names `names`) that did not end as a whole keeps (rulings 73, 88 and 91):
-/// stopped by the bound or by its quiet window (`stop`), every test libtest reported ending, the bound leaving the
-/// rest to the next call and the quiet window making the test then running its error; otherwise only the failures it
-/// reported. The tests with nothing kept run again alone.
-fn unfinished(run: &TestRun, stop: Option<cjin_execution::Stop>, cases: &[&TestCase], names: &[&str]) -> RunError {
-    let (ended, running) = match stop {
-        Some(_) => cjin_outcome::cargo_finished(&run.output, names),
-        None => (cjin_outcome::cargo_failures(&run.output, names), None),
-    };
-    let limit = cjin_runner::TEST_DEADLINE;
-    let quiet = stop == Some(cjin_execution::Stop::Quiet) && running.is_some();
-    let (spent, share) = match quiet {
-        true => (run.duration_ms - limit.as_millis() as i64, ended.iter().flatten().count()),
-        false => (run.duration_ms, ended.iter().flatten().count() + usize::from(running.is_some())),
-    };
-    let each = spent.max(0) / share.max(1) as i64;
-    let mut kept: Vec<Option<TestRun>> = ended.into_iter()
-        .map(|ended| ended.map(|(outcome, output)| TestRun { duration_ms: each, outcome, output, why: String::new(), ..run.clone() }))
-        .collect();
-    if stop == Some(cjin_execution::Stop::Bound) {
-        return RunError::Bounded { message: run.why.clone(), kept };
-    }
-    if let (true, Some(at)) = (quiet, running) {
-        let why = format!("it ran past the {} s limit on one test and was stopped: the test is slow. Make it faster, or split it.", limit.as_secs());
-        let output = format!("{}\n{why}", run.output.trim_end());
-        kept[at] = Some(TestRun { outcome: "error".into(), duration_ms: limit.as_millis() as i64, why, output, ..run.clone() });
-    }
-    if kept.iter().all(Option::is_none) {
-        return RunError::unknown(&cases[0].id);
-    }
-    RunError::Partial(kept)
 }
