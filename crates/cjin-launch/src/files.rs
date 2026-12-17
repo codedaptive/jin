@@ -1,11 +1,10 @@
-//! Keep a test file's cases together in one run.
 use super::Launch;
 use cjin_cases::{TestCase, TestKind};
 use std::time::Duration;
 
-/// The most tests one run is given: the names a runner passes on a command line are bounded whatever the size of a
-/// file (ruling 86).
-pub const TESTS_AT_ONCE: usize = 100;
+#[cfg(test)]
+#[path = "files_tests.rs"]
+mod tests;
 
 impl Launch {
     pub(super) fn file(&self, case: &TestCase) -> String {
@@ -28,12 +27,8 @@ impl Launch {
         self.unit(a) == self.unit(b)
     }
 
-    /// The runs `cases` are launched in: a file's tests together, at most `TESTS_AT_ONCE` to a run (ruling 86), with or
-    /// without a bound (ruling 91). A test is run alone only when its file is in `per_case` or a candidate, or when its
-    /// file's run gave no clear result for it (`schedule`).
     pub(super) fn units<'c>(&self, cases: &'c [(TestCase, Vec<String>)]) -> Vec<Vec<&'c TestCase>> {
         cases.chunk_by(|a, b| self.together(&a.0, &b.0))
-            .flat_map(|chunk| chunk.chunks(TESTS_AT_ONCE))
             .map(|chunk| chunk.iter().map(|(case, _)| case).collect()).collect()
     }
 
