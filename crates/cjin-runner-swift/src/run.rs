@@ -46,9 +46,7 @@ impl Swift<'_> {
         }
         let mut command = Command::new(&swift);
         command.args(["test", "--skip-build", "--scratch-path"]).arg(&scratch);
-        for id in &ids {
-            command.args(["--filter", &filter(id)]);
-        }
+        command.args(crate::filter_args::filter_args(&ids));
         command.arg("--xunit-output").arg(&xunit).current_dir(ctx.evaluator.top().join(&package.root));
         command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
         self.note(UNTRACED);

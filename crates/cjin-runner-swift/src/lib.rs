@@ -2,6 +2,7 @@
 //! normally run: untraced, since SwiftPM starts its own sandbox and Jin never switches it off (ruling 59).
 mod command;
 mod console;
+mod filter_args;
 mod holders;
 mod manifest;
 mod names;
