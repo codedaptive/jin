@@ -5,7 +5,7 @@ use cjin_repo::Repository;
 use cjin_repo_git::Git;
 use cjin_ting::Ting;
 use cjin_ting_cli::CliTing;
-use cjin_zonemap::{add_paths, draft, placements, proposed_level, report, zone_tables, zones_used, Survey};
+use cjin_zonemap::{add_paths, draft, placements, proposed_level, report, zone_code, zone_tables, zones_used, Survey};
 use super::init_progress::Progress;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -213,9 +213,7 @@ fn run(args: &[String], progress: &Progress) -> Result<String, String> {
         let mut sources: BTreeMap<String, Vec<String>> = BTreeMap::new();
         for zone in homes.values().collect::<BTreeSet<_>>() {
             let Some(found) = config.zones.iter().find(|z| &z.name == zone) else { continue };
-            let own: Vec<String> = survey.files.iter()
-                .filter(|f| !tests.contains(*f) && found.paths.iter().any(|p| cjin_cases::path_within(p, f))).cloned().collect();
-            sources.insert(zone.clone(), own);
+            sources.insert(zone.clone(), zone_code(&found.paths, &survey.files, &tests));
         }
         let placed_files: BTreeSet<&String> = missing.iter().filter(|f| drafted && placed.iter().any(|(_, p)| cjin_cases::path_within(p, f))).collect();
         let counted: BTreeMap<String, String> = homes.iter()
@@ -350,7 +348,7 @@ fn measure(ting: &CliTing, top: &std::path::Path, survey: &mut Survey, tests: &B
     let mut used = BTreeMap::new();
     for zone in &survey.zones {
         let inside = |file: &String| zone.paths.iter().any(|p| cjin_cases::path_within(p, file));
-        let own: Vec<String> = survey.files.iter().filter(|f| inside(f)).cloned().collect();
+        let own = zone_code(&zone.paths, &survey.files, tests);
         let mut among: Vec<String> = survey.zones.iter().filter(|z| z.name != zone.name).flat_map(|z| z.paths.clone()).collect();
         among.extend(loose_folders.iter().cloned());
         let calls = cjin_ting_cli::path_globs(&among).len();
