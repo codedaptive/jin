@@ -12,7 +12,6 @@ pub(crate) const USAGE: &str = "usage: cjin <verb> [options]; cjin <verb> --help
        cjin --version
        cjin --help";
 
-/// The help of `verb`, or None for a verb Jin does not have.
 pub(crate) fn help(verb: &str) -> Option<&'static str> {
     Some(match verb {
         "prove" => "cjin prove --level <word> [options]: runs the tests a change needs, up to that level and every level below
@@ -55,10 +54,10 @@ writes levels = [\"zut\", \"zit\", \"rit\"] when it lists none, and prints the m
 another, and the steps that finish the map. A map or runner table that exists is never changed: the paths to add are
 printed. A refused init writes nothing. What it costs: every runner lists its tests, so a Cargo package's test
 targets are built (untraced, no examples, no doctests) and a Swift package's whole test build runs (SwiftPM builds
-every test target of a package). Then Ting is asked once per zone and once more per zone if init places test files
-in zones it just drafted. With --undeclared, Ting is also asked a few questions per bit of the largest zone. Init
-states the maximum number of calls before measuring. A line on standard error says each stage and, at least every
-30 s, that it goes on.
+every test target of a package). Then Ting is asked one question per zone; when init places test files in zones it just
+drafted, it asks those questions again, and new ones only for the folders placement added. With --undeclared, Ting is
+also asked a few questions per bit of the largest zone. Before each pass, init says the most calls that pass makes to
+Ting, and keeps to it. A line on standard error says each stage and, at least every 30 s, that it goes on.
   --undeclared        print only the test files the runners list tests in that declare no level, one per line as
                       <path>, a tab, and the line it needs; change nothing. Each line goes on the first lines of its
                       file, before any code (an attribute such as #![cfg(unix)] is code): Ting does not record a
