@@ -25,7 +25,7 @@ impl<'a> Runners<'a> {
         let execution = execution(ctx, events);
         let swift = Swift::new(execution, &ctx.visible, Some(ting), jobs);
         let swift = if plan { swift.planning() } else { swift };
-        Self { cargo: Cargo::new(execution, &ctx.visible).with_build_reads(reads).with_ting(ting), python: Pytest(execution), swift }
+        Self { cargo: Cargo::new(execution, &ctx.visible).with_build_reads(reads).with_ting(ting), python: Pytest::new(execution), swift }
     }
 
     /// The runners of `cjin init`, which lists tests and runs none: a Cargo package's test targets are built untraced,
@@ -33,7 +33,7 @@ impl<'a> Runners<'a> {
     pub(crate) fn for_listing(ctx: &'a Context, events: &'a (dyn Fn(std::time::SystemTime) -> (BTreeSet<String>, bool) + Sync),
         ting: &'a (dyn cjin_ting::Ting + Sync)) -> Self {
         let execution = execution(ctx, events);
-        Self { cargo: Cargo::new(execution, &ctx.visible).listing_only().with_ting(ting), python: Pytest(execution), swift: Swift::new(execution, &ctx.visible, Some(ting), 1) }
+        Self { cargo: Cargo::new(execution, &ctx.visible).listing_only().with_ting(ting), python: Pytest::new(execution), swift: Swift::new(execution, &ctx.visible, Some(ting), 1) }
     }
 }
 
@@ -72,9 +72,6 @@ impl cjin_procedure::Runners for Runners<'_> {
     }
 
     fn notes(&self) -> Vec<String> {
-        let mut notes = self.cargo.notes();
-        notes.extend(self.python.notes());
-        notes.extend(self.swift.notes());
-        notes
+        crate::merged_notes::merged_notes([self.cargo.notes(), self.python.notes(), self.swift.notes()])
     }
 }
