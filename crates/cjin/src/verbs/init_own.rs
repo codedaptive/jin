@@ -97,13 +97,9 @@ pub(crate) fn own_uses(ting: &CliTing, homes: &BTreeMap<String, String>, sources
     Ok(out)
 }
 
-/// The most calls counting can make before Ting has been asked anything: `CLASSES` classes, two questions per bit of
-/// the widest zone, each question one call per filter naming every test file in `missing` (`tests` and `others` split
-/// `files`).
 pub(crate) fn most_calls(zones: &[cjin_cases::ZoneConfig], files: &[String], tests: &BTreeSet<String>, missing: &BTreeSet<String>,
     others: &[String]) -> usize {
-    let widest = zones.iter().map(|z| files.iter().filter(|f| !tests.contains(*f) && z.paths.iter().any(|p| cjin_cases::path_within(p, f))).count())
-        .max().unwrap_or(0);
+    let widest = zones.iter().map(|z| cjin_zonemap::zone_code(&z.paths, files, tests).len()).max().unwrap_or(0);
     let filters = cjin_ting_cli::named_filters(&super::init_filter::name_filter(&missing.iter().collect(), others)).len();
     CLASSES * 2 * bits(widest) * filters
 }
