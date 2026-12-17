@@ -1,6 +1,7 @@
 //! What `cjin init` prints (ruling 46): the map, the reach between zones worst first, then the steps.
 use crate::advice::plural;
 use crate::examples::{merge_example, split_example};
+use crate::is_test::is_test;
 use crate::reach::{ruled_out, zone_of};
 use crate::{advice, reaches, Survey};
 
@@ -61,10 +62,11 @@ pub fn report(survey: &Survey) -> String {
     }
     let zones = survey.zones.len();
     let pairs = zones * zones.saturating_sub(1);
-    if reaches.is_empty() {
+    let measured = reaches.iter().filter(|r| !r.files.is_empty()).count();
+    if measured == 0 {
         out.push_str("  No zone uses another zone's files directly.\n");
     }
-    out.push_str(&format!("  {} of the {pairs} ordered pairs of zones do not reach each other.\n", pairs - reaches.len()));
+    out.push_str(&format!("  {} of the {pairs} ordered pairs of zones do not reach each other.\n", pairs - measured));
     out.push_str(&steps(survey, &reaches));
     out
 }
@@ -81,7 +83,7 @@ fn write_pair(out: &mut String, survey: &Survey, reach: &crate::Reach, n: usize,
         out.push_str(&format!("       {file}{test}\n"));
     }
     for file in &reach.uncertain {
-        let test = if survey.is_test(file) { " (test)" } else { "" };
+        let test = if is_test(survey, file) { " (test)" } else { "" };
         out.push_str(&format!("       {file}{test} (bound by name only)\n"));
     }
 }
