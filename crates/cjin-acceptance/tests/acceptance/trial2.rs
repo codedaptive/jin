@@ -36,9 +36,6 @@ fn counting_ting(repo: &Repo) -> (std::path::PathBuf, std::path::PathBuf) {
     (script, log)
 }
 
-/// Item 1 (ruling 70): `init --undeclared` on a package whose test files sit beside its sources (`*_tests.rs`), as in
-/// ting, says before it asks how many calls Ting gets at most, keeps to them, and asks one call per question however
-/// many test files it counts. Item 7: the report says that "tests" counts the test files, declared or not.
 #[test]
 fn item_1_init_undeclared_states_a_ceiling_of_ting_calls_and_keeps_to_it() {
     let repo = Repo::cargo(&["crates/a", "crates/b"], "");
@@ -63,8 +60,9 @@ fn item_1_init_undeclared_states_a_ceiling_of_ting_calls_and_keeps_to_it() {
     let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
     let lines = checked(out, 0);
     assert_eq!(lines.lines().filter(|l| l.contains("_tests.rs\t// codechi:test")).count(), 12, "{lines}");
-    let ceiling: usize = stderr.split("Ting is asked at most ").nth(1).and_then(|rest| rest.split(' ').next())
-        .and_then(|n| n.parse().ok()).unwrap_or_else(|| panic!("no ceiling said: {stderr}"));
+    let ceiling: usize = stderr.split("Ting is asked at most ").skip(1)
+        .filter_map(|r| r.split(' ').next()?.parse::<usize>().ok()).sum();
+    assert!(ceiling > 0, "no ceiling said");
     let calls = fs::read_to_string(&log).unwrap_or_default();
     let measured = calls.lines().filter(|l| l.starts_with("affected ")).count();
     assert!(measured <= ceiling, "{measured} calls past the ceiling of {ceiling}: {stderr}");

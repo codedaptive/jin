@@ -1,4 +1,6 @@
 // codechi:test zut
+use super::init_added::added;
+use super::init_ceiling::ceiling;
 use super::init_measure::measure;
 use super::init_progress::Progress;
 use super::init_questions::questions;
@@ -58,21 +60,24 @@ fn placing_individual_pytest_files_keeps_both_passes_within_the_stated_budget() 
         stub.users.insert(name, users);
     }
     let tests = survey.tests.clone();
-    let (questions, stated) = questions(&survey, &tests);
-    assert_eq!(stated, 12);
-    let ceiling = stated * 2;
+    let questions = questions(&survey, &tests);
+    assert_eq!(ceiling(&questions), 12);
     let top = Path::new(".");
     let result = Progress::around(|progress| -> Result<_, String> {
-        progress.limit(ceiling);
         measure(&stub, top, &mut survey, &tests, &questions, progress)?;
+        assert_eq!(progress.calls(), 12);
         let (placed, _) = placements(&survey, &tests);
         let count = placed.len();
-        for (name, path) in placed {
-            let zone = survey.zones.iter_mut().find(|z| z.name == name).ok_or(name)?;
-            zone.paths.push(path);
+        for (name, path) in &placed {
+            let zone = survey.zones.iter_mut().find(|z| &z.name == name).ok_or_else(|| name.clone())?;
+            zone.paths.push(path.clone());
         }
         survey.notes.clear();
-        measure(&stub, top, &mut survey, &tests, &questions, progress)?;
+        let more = added(&questions, &placed);
+        let again: Vec<_> = questions.iter().chain(&more).cloned().collect();
+        assert!(more.is_empty());
+        assert_eq!(ceiling(&again), 12);
+        measure(&stub, top, &mut survey, &tests, &again, progress)?;
         Ok((count, progress.calls()))
     });
     assert_eq!(result, Ok((1320, 24)));

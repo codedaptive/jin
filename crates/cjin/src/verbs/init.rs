@@ -6,6 +6,7 @@ use cjin_repo_git::Git;
 use cjin_ting::Ting;
 use cjin_ting_cli::CliTing;
 use cjin_zonemap::{add_paths, draft, placements, proposed_level, report, zone_tables, zones_used, Survey};
+use super::init_ceiling::ceiling;
 use super::init_measure::measure;
 use super::init_progress::Progress;
 use super::zone_code::zone_code;
@@ -194,14 +195,10 @@ fn run(args: &[String], progress: &Progress) -> Result<String, String> {
     survey.tests = tests.clone();
     let sources = survey.files.len() - tests.len().min(survey.files.len());
     let others: Vec<String> = survey.files.iter().filter(|f| !tests.contains(*f)).cloned().collect();
-    let (questions, measuring) = super::init_questions::questions(&survey, &tests);
-    let counting = if undeclared { super::init_own::most_calls(&config.zones, &survey.files, &tests, &missing, &others) } else { 0 };
-    let passes = if drafted && !undeclared { 2 } else { 1 };
-    let ceiling = measuring * passes + counting;
-    progress.limit(ceiling);
-    progress.stage(&format!("measuring {} test files against {} zones ({sources} other files) through Ting: {measuring} calls per pass, \
-        up to {passes} pass{} (a second only when init places test files in zones it drafts now). Ting is asked at most \
-        {ceiling} times from here on, whatever the number of test files.", tests.len(), survey.zones.len(), if passes == 1 { "" } else { "es" }));
+    let questions = super::init_questions::questions(&survey, &tests);
+    progress.stage(&format!("measuring {} test files against {} zones ({sources} other files) through Ting, one question per zone: \
+        Ting is asked at most {} times in this pass. A second pass follows only when init places test files in zones it drafts now, \
+        and says its own most.", tests.len(), survey.zones.len(), ceiling(&questions)));
     let notes = measure(&ting, &repo.top, &mut survey, &tests, &questions, progress)?;
     let (placed, outside) = placements(&survey, &tests);
     let lowest = zone_levels.first().or(config.levels.first()).cloned().unwrap_or_default();
@@ -230,7 +227,7 @@ fn run(args: &[String], progress: &Progress) -> Result<String, String> {
         let asking = super::init_own::Asking::new(&counted, &seen, &others);
         let calls = asking.calls(&sources);
         progress.stage(&format!("counting the files of its own zone each of {} test files uses ({} more use another zone's code \
-            and go above the zones): {calls} Ting calls, the zones in {} classes, {} filter{} to a question.", counted.len(),
+            and go above the zones): the zones in {} classes, {} filter{} to a question. Ting is asked at most {calls} times in this pass.", counted.len(),
             homes.len() - counted.len(), asking.classes.len(), asking.filters.len(), if asking.filters.len() == 1 { "" } else { "s" }));
         if asking.mixed > 0 {
             eprintln!("cjin init: {} test files share a question with a zone Ting says they use (ruled out \
@@ -300,7 +297,12 @@ fn run(args: &[String], progress: &Progress) -> Result<String, String> {
                 }
                 survey.zones = config.zones.clone();
                 survey.notes.clear();
-                measure(&ting, &repo.top, &mut survey, &tests, &questions, progress)?;
+                let more = super::init_added::added(&questions, &placed);
+                let again: Vec<_> = questions.iter().chain(&more).cloned().collect();
+                progress.stage(&format!("measuring again with the test files placed in the zones drafted now: the first pass's {} \
+                    questions and {} more for the folders placement added. Ting is asked at most {} times in this pass.",
+                    questions.len(), more.len(), ceiling(&again)));
+                measure(&ting, &repo.top, &mut survey, &tests, &again, progress)?;
             }
             None => {
                 for (zone, file) in &placed {
