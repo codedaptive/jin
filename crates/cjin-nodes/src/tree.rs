@@ -27,11 +27,21 @@ impl Tree {
 
     /// The nodes holding `file`, from the deepest up to the repository; empty for a file the tree does not hold.
     pub fn path_to(&self, file: &str) -> Vec<&Node> {
+        if let Some(unit) = self.nodes.get(&format!("unit:{file}")).filter(|n| n.holds(file)) {
+            let mut chain = vec![unit];
+            let mut parent = unit.parent.as_deref();
+            while let Some(id) = parent {
+                let Some(node) = self.nodes.get(id) else { break };
+                chain.push(node);
+                parent = node.parent.as_deref();
+            }
+            return chain;
+        }
         let mut chain = Vec::new();
         let mut next = Some(self.root()).filter(|root| root.holds(file));
         while let Some(node) = next {
             chain.push(node);
-            next = self.children(&node.id).into_iter().find(|child| child.holds(file));
+            next = node.children.iter().filter_map(|c| self.node(c)).find(|child| child.holds(file));
         }
         chain.reverse();
         chain
@@ -40,7 +50,11 @@ impl Tree {
     /// The files of the repository that no zone holds: they belong to the repository node only.
     pub fn unzoned(&self) -> Vec<&str> {
         let root = self.root();
-        root.files.iter().filter(|file| self.path_to(file).len() == 1).map(String::as_str).collect()
+        let zoned: std::collections::HashSet<&str> = root.children.iter()
+            .filter_map(|c| self.node(c))
+            .flat_map(|child| child.files.iter().map(String::as_str))
+            .collect();
+        root.files.iter().map(String::as_str).filter(|file| !zoned.contains(file)).collect()
     }
 
     /// The nodes of `tier`, by id.

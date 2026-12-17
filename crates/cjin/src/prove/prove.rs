@@ -66,15 +66,15 @@ fn prove_inner(args: &ProveArgs, started: Instant, report: &mut Report) -> Resul
     if args.plan {
         if store_path(&ctx.state_folder, &ctx.repo.id).exists() {
             let db = open_store(&ctx.state_folder, &ctx.repo.id, OpenMode::ReadOnly).map_err(|e| format!("4:{e}"))?;
-            return prove_with(args, started, base, report, &ctx, &db);
+            return prove_with(args, started, base, report, &ctx, &db, &ting);
         }
-        return prove_with(args, started, base, report, &ctx, &store_memory::Memory::default());
+        return prove_with(args, started, base, report, &ctx, &store_memory::Memory::default(), &ting);
     }
     let db = open_store(&ctx.state_folder, &ctx.repo.id, OpenMode::Write).map_err(|e| format!("4:{e}"))?;
-    prove_with(args, started, base, report, &ctx, &db)
+    prove_with(args, started, base, report, &ctx, &db, &ting)
 }
 
-fn prove_with<S: Store + Sync>(args: &ProveArgs, started: Instant, base: String, report: &mut Report, ctx: &Context, db: &S) -> Result<(), String> {
+fn prove_with<S: Store + Sync>(args: &ProveArgs, started: Instant, base: String, report: &mut Report, ctx: &Context, db: &S, ting: &CliTing) -> Result<(), String> {
     let changes = cjin_evaluator::watch::Changes::new(&ctx.repo.top)?;
     let error = |e| format!("4:cannot watch {}: {e}", ctx.repo.top.display());
     let mut watch = notify::recommended_watcher(changes.clone()).map_err(error)?;
@@ -82,16 +82,14 @@ fn prove_with<S: Store + Sync>(args: &ProveArgs, started: Instant, base: String,
         watch.watch(&ctx.repo.top, notify::RecursiveMode::Recursive).map_err(error)?;
     }
     let events = |started| changes.since(started);
-    let end = args.within.map(|within| started + within);
-    let ting = CliTing::from_env(&ctx.repo.top).with_deadline(end);
-    let runners = crate::runners::Runners::new(ctx, db, &events, &ting, args.jobs, args.plan);
+    let runners = crate::runners::Runners::new(ctx, db, &events, ting, args.jobs, args.plan);
     let bound = Bound::new(args.within, started);
     let ready = |need| bound.ready(need);
     let fits = |need| bound.fits(need);
     let say = |line: &str| eprintln!("cjin: {line}");
     let platform = platform();
     let world = World {
-        top: &ctx.repo.top, config: &ctx.config, store: db, ting: &ting, repo: &Git, runners: &runners,
+        top: &ctx.repo.top, config: &ctx.config, store: db, ting, repo: &Git, runners: &runners,
         rows: &ctx.evaluator, platform: &platform, ready: &ready, fits: &fits, say: &say,
     };
     let ask = Ask {

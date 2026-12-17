@@ -177,7 +177,7 @@ impl Scope {
     /// The zone whose declared paths hold `file` (the narrowest, when declared paths nest), by id; None for a file
     /// in no zone. Whether the file exists does not matter.
     pub(crate) fn zone_of(&self, file: &str) -> Option<String> {
-        self.tree.children(ROOT).into_iter()
+        self.tree.root().children.iter().filter_map(|c| self.tree.node(c))
             .filter_map(|zone| zone.paths.iter().filter(|p| within(std::slice::from_ref(*p), file)).map(String::len).max().map(|n| (n, zone)))
             .max_by_key(|(n, _)| *n)
             .map(|(_, zone)| zone.id.clone())
@@ -285,6 +285,11 @@ impl Scope {
 
     /// The changed files of `set` that Ting says reach the test file `test`, each asked of Ting alone once.
     pub(crate) fn reaching(&self, world: &World, set: &[String], test: &str) -> Result<Vec<String>, String> {
+        if let [only] = set {
+            if let Some(reach) = self.reach.get(set) {
+                return Ok(reach.tests.contains_key(test).then(|| only.clone()).into_iter().collect());
+            }
+        }
         let mut out = Vec::new();
         for file in set {
             if !self.per_file.borrow().contains_key(file) {
@@ -320,11 +325,11 @@ impl Scope {
     /// outside file it carries has other bytes now (ruling 20): the change is taken against a node's receipt, so a
     /// commit made without proving still touches it. Only the states are compared; nothing else of the receipt is read.
     fn moved_since_receipt(&self, world: &World, id: &str, levels: &[String]) -> Result<bool, String> {
-        let (_, now) = self.code(id);
+        let node = self.node(id);
         for level in levels {
             if let Some(stored) = world.store.latest_states(id, level).map_err(|e| format!("4:{e}"))? {
-                let edited = now.iter().any(|(path, state)| stored.files.get(path) != Some(state));
-                let gone = stored.files.keys().any(|path| !now.contains_key(path));
+                let edited = node.files.iter().any(|path| stored.files.get(path).map(String::as_str) != Some(self.states.file(path)));
+                let gone = stored.files.len() != node.files.len() || stored.files.keys().any(|path| !node.holds(path));
                 if edited || gone || stored.outside.iter().any(|(path, hash)| outside_moved(world, path, hash)) {
                     return Ok(true);
                 }
@@ -340,7 +345,7 @@ impl Scope {
     /// receipt at another level is among them too, so a level move already committed still reaches the level it moved
     /// to; a file that only changed since that receipt is not (k14 review).
     fn changed_at(&self, world: &World, id: &str, level: &str, base: &FileStates) -> Result<Changed, String> {
-        let (_, now) = self.code(id);
+        let now: BTreeMap<String, String> = self.node(id).files.iter().map(|f| (f.clone(), self.states.file(f).to_string())).collect();
         let receipt = world.store.latest_receipt(id, level).map_err(|e| format!("4:{e}"))?;
         if let Some(receipt) = receipt {
             let outside = receipt.outside.iter().filter(|(path, hash)| outside_moved(world, path, hash)).map(|(path, _)| path.clone()).collect();

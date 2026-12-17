@@ -7,18 +7,23 @@ pub struct CliTing {
     pub(crate) program: PathBuf,
     pub(crate) top: PathBuf,
     pub(crate) deadline: Option<std::time::Instant>,
+    pub(crate) fresh_ok: std::sync::atomic::AtomicBool,
 }
 
 impl Ting for CliTing {
     /// `ccting checkpoint --json <top>`: exit 0 with `fresh: true` passes; exit 3 or `fresh: false` / `pending > 0`
     /// reports Ting's staleness reason (ruling 27). Exit 2 (unsupported by older Ting or stand-in scripts) is ignored.
     fn check_fresh(&self) -> Result<(), TingError> {
+        if self.fresh_ok.load(std::sync::atomic::Ordering::Relaxed) {
+            return Ok(());
+        }
         let top = self.top.to_string_lossy().into_owned();
         let (status, stdout, stderr) = self.call(&["checkpoint", "--json", &top], None)?;
         if stderr.contains("Ting not initialized in ") {
             return Err(TingError::NoIndex(self.top.clone()));
         }
         if status.code() == Some(2) {
+            self.fresh_ok.store(true, std::sync::atomic::Ordering::Relaxed);
             return Ok(());
         }
         if let Ok(value) = serde_json::from_str::<serde_json::Value>(&stdout) {
@@ -45,11 +50,13 @@ impl Ting for CliTing {
                 }
                 return Err(TingError::Other(reasons.join("; ")));
             }
+            self.fresh_ok.store(true, std::sync::atomic::Ordering::Relaxed);
             return Ok(());
         }
         if !status.success() {
             return Err(TingError::Other(format!("{status}: {}", stderr.trim())));
         }
+        self.fresh_ok.store(true, std::sync::atomic::Ordering::Relaxed);
         Ok(())
     }
 
