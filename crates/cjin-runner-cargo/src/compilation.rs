@@ -1,6 +1,7 @@
 //! Cargo names each compiled unit and its published image. Rustc names its own dep-info file.
-use cjin_rows::blob_id;
+use super::snapshot::{resolved, stamp, Stamp};
 use serde_json::Value;
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 pub(super) struct Compilation {
@@ -8,6 +9,7 @@ pub(super) struct Compilation {
     pub package: String,
     pub image: PathBuf,
     pub hash: String,
+    pub stamp: Stamp,
     pub fresh: bool,
 }
 
@@ -34,25 +36,45 @@ pub(super) fn suffix<'a>(stem: &'a str, name: &str) -> Option<&'a str> {
 impl Compilation {
     /// Registry and git sources are pinned by Cargo.lock. Local path dependencies need their own evidence.
     pub(super) fn from_output(meta: &Value, output: &str) -> Result<Vec<Self>, String> {
-        let mut units = Vec::new();
+        let by_manifest: HashMap<&str, &Value> = meta["packages"].as_array().into_iter().flatten()
+            .filter_map(|p| Some((p["manifest_path"].as_str()?, p)))
+            .collect();
+        let mut raw = Vec::new();
         for message in output.lines().filter_map(|l| serde_json::from_str::<Value>(l).ok()) {
-            if message["reason"] != "compiler-artifact" {
-                continue;
-            }
-            let package = meta["packages"].as_array().into_iter().flatten()
-                .find(|p| p["manifest_path"] == message["manifest_path"]).ok_or("unknown Cargo manifest")?;
-            if !package["source"].is_null() {
-                continue;
-            }
-            let name = package["name"].as_str().ok_or("missing package name")?;
+            if message["reason"] != "compiler-artifact" { continue; }
+            let manifest = message["manifest_path"].as_str().ok_or("unknown Cargo manifest")?;
+            let package = by_manifest.get(manifest).copied().ok_or("unknown Cargo manifest")?;
+            if !package["source"].is_null() { continue; }
+            let name = package["name"].as_str().ok_or("missing package name")?.to_string();
             let image = message["executable"].as_str().or_else(|| message["filenames"][0].as_str())
                 .ok_or("missing Cargo artifact")?;
-            let image = super::snapshot::resolved(Path::new(image));
-            let hash = blob_id(&std::fs::read(&image).map_err(|e| format!("{}: {e}", image.display()))?);
+            let image = resolved(Path::new(image));
             let fresh = message["fresh"] != false;
-            units.push(Self { image, hash, fresh, message, package: name.into() });
+            raw.push((image, fresh, message, name));
         }
-        Ok(units)
+        let stamps: Vec<Option<Stamp>> = if raw.len() <= 2 {
+            raw.iter().map(|(img, _, _, _)| stamp(img)).collect()
+        } else {
+            let mut slots: Vec<Option<Stamp>> = vec![None; raw.len()];
+            let queue = std::sync::Mutex::new(0..raw.len());
+            let out = std::sync::Mutex::new(&mut slots);
+            let workers = 6.min(raw.len());
+            std::thread::scope(|s| {
+                for _ in 0..workers {
+                    s.spawn(|| loop {
+                        let Some(i) = queue.lock().unwrap_or_else(|e| e.into_inner()).next() else { break };
+                        let st = stamp(&raw[i].0);
+                        out.lock().unwrap_or_else(|e| e.into_inner())[i] = st;
+                    });
+                }
+            });
+            slots
+        };
+        raw.into_iter().zip(stamps).map(|((image, fresh, message, package), s)| {
+            let s = s.ok_or_else(|| format!("{}: cannot read artifact", image.display()))?;
+            let hash = s.hash.clone();
+            Ok(Self { image, hash, stamp: s, fresh, message, package })
+        }).collect()
     }
 
     /// Rustc writes the .d beside the original, before Cargo publishes a bin or example.

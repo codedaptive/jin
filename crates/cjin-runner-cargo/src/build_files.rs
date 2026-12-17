@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 pub(super) struct BuildFiles {
     target: PathBuf,
+    incremental: PathBuf,
     search: BTreeSet<PathBuf>,
     directories: BTreeSet<PathBuf>,
     outputs: BTreeMap<PathBuf, Option<usize>>,
@@ -16,6 +17,7 @@ impl BuildFiles {
     /// Registry outputs are pinned by the lock file. Local outputs need the producing unit's reads.
     pub(super) fn new(meta: &Value, output: &str, units: &[Compilation]) -> Result<Self, String> {
         let target = resolved(Path::new(meta["target_directory"].as_str().ok_or("no cargo target directory")?));
+        let incremental = target.join("debug/incremental");
         let mut search = BTreeSet::new();
         let mut outputs = BTreeMap::new();
         let mut generated = Vec::new();
@@ -43,7 +45,11 @@ impl BuildFiles {
         search.extend(outputs.keys().filter_map(|file| file.parent()).filter(|d| d.ends_with("out")).map(Path::to_owned));
         let directories = outputs.keys().chain(generated.iter().map(|(_, dir)| dir))
             .flat_map(|path| path.ancestors().skip(1)).map(Path::to_owned).collect();
-        Ok(Self { target, outputs, generated, directories, search })
+        Ok(Self { target, incremental, outputs, generated, directories, search })
+    }
+
+    pub(super) fn incremental_root(&self) -> &Path {
+        &self.incremental
     }
 
     /// Keep ordinary inputs. Replace each target read with an edge to its producer; a target file only looked at
@@ -52,7 +58,8 @@ impl BuildFiles {
     /// `declared` (under `outside`) is always kept: a declaration wins over every exclusion, the target folder and
     /// pinned sources included.
     pub(super) fn classify(&self, index: usize, unit: &Compilation, kinds: &mut BTreeMap<PathBuf, &'static str>,
-        dependencies: &mut BTreeSet<usize>, declared: &dyn Fn(&Path) -> bool) -> Result<(), String> {
+        dependencies: &mut BTreeSet<usize>, incr: &mut super::incremental::IncrTrace,
+        declared: &dyn Fn(&Path) -> bool) -> Result<(), String> {
         let mut own = BTreeSet::new();
         let mut stems = BTreeSet::new();
         let deps = self.target.join("debug/deps");
@@ -68,13 +75,17 @@ impl BuildFiles {
             }
         }
         let mut unknown = BTreeSet::new();
+        let mut dir_cache = std::collections::HashMap::new();
         kinds.retain(|path, kind| {
-            let file = resolved(path);
+            let file = super::snapshot::resolved_cached(&mut dir_cache, path);
             if declared(path) || declared(&file) {
                 return true;
             }
             if !file.starts_with(&self.target) {
                 return !super::rows_from_dep_info::pinned_elsewhere(path);
+            }
+            if file.starts_with(&self.incremental) && incr.classify(&self.incremental, &file, kind) {
+                return false;
             }
             if *kind == cjin_rows::LIST && (self.search.contains(&file) || file == deps) {
                 return false;

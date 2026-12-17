@@ -131,21 +131,16 @@ pub(super) fn host_triple() -> String {
 
 /// Walk only normal and build edges below the root.
 pub(super) fn dependencies(meta: &Value, root: &Value, dev: bool) -> BTreeSet<String> {
-    let nodes = meta["resolve"]["nodes"].as_array().map(Vec::as_slice).unwrap_or(&[]);
-    let by_id: std::collections::HashMap<&str, &Value> = nodes.iter()
-        .filter_map(|n| Some((n["id"].as_str()?, n)))
-        .collect();
+    let by_id: std::collections::HashMap<&str, &Value> = meta["resolve"]["nodes"].as_array().into_iter().flatten()
+        .filter_map(|n| Some((n["id"].as_str()?, n))).collect();
     let mut reached: BTreeSet<String> = BTreeSet::new();
     let mut pending = vec![(root["id"].as_str().unwrap_or("").to_string(), true)];
     while let Some((id, is_root)) = pending.pop() {
-        if !reached.insert(id.clone()) {
-            continue;
-        }
+        if !reached.insert(id.clone()) { continue; }
         let Some(node) = by_id.get(id.as_str()) else { continue };
         for dep in node["deps"].as_array().into_iter().flatten() {
             let kinds = dep["dep_kinds"].as_array().map(Vec::as_slice).unwrap_or(&[]);
-            let used = (is_root && dev) || kinds.iter().any(|k| k["kind"].is_null() || k["kind"] == "build");
-            if used {
+            if (is_root && dev) || kinds.iter().any(|k| k["kind"].is_null() || k["kind"] == "build") {
                 pending.push((dep["pkg"].as_str().unwrap_or("").to_string(), false));
             }
         }

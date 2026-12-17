@@ -160,7 +160,7 @@ fn validated_copy_and_doctest_commands(ctx: Execution) {
     assert_eq!(&calls[1].cwd, top);
     assert_eq!(calls[1].args, ["test", "--doc", "--manifest-path", top.join("sample/Cargo.toml").to_str().unwrap(), "--", "1)"]);
     assert!(calls[1].env.contains(&("CARGO_TARGET_DIR".into(), top.join("target").display().to_string())));
-    assert!(calls[1].env.contains(&("CARGO_INCREMENTAL".into(), "0".into())));
+    assert!(calls[1].env.contains(&("RUSTC_WRAPPER".into(), String::new())));
     for (key, default) in [("CARGO_HOME", ".cargo"), ("RUSTUP_HOME", ".rustup")] {
         let expected = env::var(key).unwrap_or_else(|_| format!("{}/{default}", env::var("HOME").unwrap()));
         assert!(calls[1].env.contains(&(key.into(), expected)));

@@ -52,7 +52,7 @@ impl Asking {
             class_of.insert(zone, at);
         }
         let mixed = seen.iter().filter(|(test, used)| homes.get(*test).is_some_and(|home| {
-            used.iter().any(|z| z != home && class_of.get(z).is_some() && class_of.get(z) == class_of.get(home))
+            used.iter().any(|z| z != home && class_of.contains_key(z) && class_of.get(z) == class_of.get(home))
         })).count();
         let global = cjin_ting_cli::named_filters(&super::init_filter::name_filter(&homes.keys().collect(), others));
         let filters = classes.iter().map(|class| {

@@ -4,6 +4,7 @@ mod file;
 mod source;
 mod target_lock;
 mod harness;
+mod incremental;
 mod build_files;
 mod snapshot;
 mod candidates;

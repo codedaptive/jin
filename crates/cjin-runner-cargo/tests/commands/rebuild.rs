@@ -126,3 +126,59 @@ fn a_worktree_alias_into_target_never_becomes_a_source_row() {
         vec![artifacts::report(&dir.join("debug/the-program"))]
     });
 }
+
+#[test]
+fn incremental_session_inherits_verified_rows_and_cleans_unverified_or_stale_sessions() {
+    let Some(dir) = fixture() else { return };
+    let top = dir.join("work");
+    let target = top.join("a/target");
+    let (commands, fresh) = artifacts::workspace(&top, "a", &target);
+    fs::write(top.join("hidden"), "v1").unwrap();
+    script(&top.join("rustc"), "echo 'host: test-target'");
+    script(&top.join("cargo"), &format!("if [[ \"$1\" == clean ]]; then exit 0; fi\ncase \"$*\" in\n{commands}\n*) exit 1 ;;\nesac"));
+    let config = JinConfig {
+        runners: vec![RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["a".into()], program: None }],
+        ..Default::default()
+    };
+    let evaluator = Evaluator::new(&top);
+    let incr_unit = target.join("debug/incremental/a-unit");
+    fs::create_dir_all(incr_unit.join("s-2-new-final")).unwrap();
+    let with_incr = |read_old: bool, read_hidden: bool| -> Traced {
+        let mut tr = recompiled(&fresh);
+        for proc in tr.processes.values_mut() {
+            if !read_hidden { proc.paths.remove(&top.join("hidden")); }
+            proc.paths.insert(incr_unit.join("s-2-new-working/query-cache.bin"), WT);
+            if read_old { proc.paths.insert(incr_unit.join("s-1-old-abc/dep-graph.bin"), WT); }
+        }
+        tr
+    };
+    // 1. Clean build saves verified incremental session `s-2-new-final` including `hidden`.
+    let store = Memory::default();
+    let tracer = tracer_fake::Fake::new([with_incr(false, true)]);
+    let tracked = ["hidden".to_owned()].into();
+    let ctx = Execution { config: &config, evaluator: &evaluator, state: &dir, tracer: &tracer, tracked: &tracked, events: None, tools: None };
+    Cargo::new(ctx, ctx.tracked).with_build_reads(&store).prebuild_cargo(&["a".into()]);
+    let unit_line = fresh.output.lines().next().unwrap();
+    let unit_key = format!("{}unit:{unit_line}", cjin_store::CARGO_EVIDENCE);
+    let saved_incr = store.build_reads(&format!("{}incr:a-unit:{unit_key}", cjin_store::CARGO_EVIDENCE), "s-2-new-final").unwrap();
+    assert!(saved_incr.as_ref().is_some_and(|rows| rows.iter().any(|r| r.name == "hidden")));
+    // 2. Next build reads verified `s-2-new-final` without re-reading `hidden`: succeeds in 1 call and inherits `hidden`.
+    fs::create_dir_all(incr_unit.join("s-3-next-final")).unwrap();
+    let mut reuse = with_incr(false, false);
+    for proc in reuse.processes.values_mut() {
+        proc.paths.remove(&incr_unit.join("s-2-new-working/query-cache.bin"));
+        proc.paths.insert(incr_unit.join("s-2-new-final/dep-graph.bin"), WT);
+        proc.paths.insert(incr_unit.join("s-3-next-working/query-cache.bin"), WT);
+    }
+    let tracer2 = tracer_fake::Fake::new([reuse]);
+    let ctx2 = Execution { config: &config, evaluator: &evaluator, state: &dir, tracer: &tracer2, tracked: &tracked, events: None, tools: None };
+    Cargo::new(ctx2, ctx2.tracked).with_build_reads(&store).prebuild_cargo(&["a".into()]);
+    assert_eq!(tracer2.calls.lock().unwrap().len(), 1);
+    let inherited = store.build_reads(&unit_key, &cjin_rows::blob_id(b"built")).unwrap().unwrap();
+    assert!(inherited.iter().any(|r| r.name == "hidden"), "inherited rows: {inherited:?}");
+    // 3. Reading an unverified prior session `s-1-old-abc` deletes `a-unit` and triggers clean rebuild (2 calls).
+    let tracer3 = tracer_fake::Fake::new([with_incr(true, false), with_incr(false, true)]);
+    let ctx3 = Execution { config: &config, evaluator: &evaluator, state: &dir, tracer: &tracer3, tracked: &tracked, events: None, tools: None };
+    Cargo::new(ctx3, ctx3.tracked).with_build_reads(&store).prebuild_cargo(&["a".into()]);
+    assert_eq!(tracer3.calls.lock().unwrap().len(), 2);
+}

@@ -14,10 +14,10 @@ pub(super) struct Artifacts {
 }
 
 impl Artifacts {
-    /// Snapshot only the local files that this build reported.
-    pub(super) fn add(&mut self, path: &Path, producer: Producer) {
+    /// Snapshot only the local files that this build reported, reusing a stamp already taken for this build when given.
+    pub(super) fn add(&mut self, path: &Path, before: Option<Stamp>, producer: Producer) {
         if let Ok(file) = path.canonicalize() {
-            if let Some(before) = stamp(&file) {
+            if let Some(before) = before.or_else(|| stamp(&file)) {
                 self.files.insert(file, (before, producer));
             }
         }

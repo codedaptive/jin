@@ -14,12 +14,16 @@ pub(super) fn flags(ctx: &cjin_execution::Execution<'_>) -> Vec<String> {
     keys
 }
 
+/// Output of `Cargo::compile`: Cargo JSON lines, verified local compilations, and optional doctest lists.
+type CompileOut = (String, Vec<Compilation>, Option<std::collections::BTreeMap<String, Vec<String>>>);
+
 impl Cargo<'_> {
     /// Builds the packages `packages` (package ids) alone, never the workspace (ruling 42), keeping Cargo's package
     /// selection, feature unification, profile and output location identical on retry. Listing alone builds no
     /// example, but builds the library and the programs on their own: what tells a test module of any name from the
     /// code it tests (ruling 77, the k13 review), when no `tests/` target has them built.
-    pub(super) fn compile(&self, workspace: &Path, meta: &Value, packages: &[String]) -> Result<String, String> {
+    pub(super) fn compile(&self, workspace: &Path, meta: &Value, packages: &[String],
+        doctest_pkgs: Option<&[(String, String)]>) -> Result<CompileOut, String> {
         let manifest = workspace.join("Cargo.toml").display().to_string();
         let mut args = ["build", "--profile", "test", "--tests", "--bins", "--examples", "--keep-going",
             "--message-format=json", "--manifest-path", &manifest].map(String::from).to_vec();
@@ -37,18 +41,30 @@ impl Cargo<'_> {
             let mut env = compiler_env();
             env.extend(self.target_env());
             let output = super::run_command::run_command_in(&cargo(), &args, self.ctx.evaluator.top(), &env)?;
-            return if self.listing_only { Ok(output) } else { super::library::archives(&output, None) };
+            let out = if self.listing_only { output } else { super::library::archives(&output, None)? };
+            let docs = doctest_pkgs.and_then(|p| super::list_doctests::list_doctests(workspace, p, meta, self.ctx.evaluator.top()));
+            return Ok((out, Vec::new(), docs));
         }
         let mut cleaned = BTreeSet::new();
         loop {
             let started = SystemTime::now();
             let mut trace = self.trace_build(&args)?;
-            trace.output = super::library::archives(&trace.output, Some(&trace))?;
-            self.ctx.evaluator.forget();
-            let units = Compilation::from_output(meta, &trace.output)?;
-            let missing = self.verify(&units, &trace, started, meta)?;
+            let (verified, docs) = std::thread::scope(|scope| {
+                let docs_task = doctest_pkgs.map(|p| {
+                    scope.spawn(|| super::list_doctests::list_doctests(workspace, p, meta, self.ctx.evaluator.top()))
+                });
+                let verified = (|| -> Result<(Vec<Compilation>, BTreeSet<String>), String> {
+                    trace.output = super::library::archives(&trace.output, Some(&trace))?;
+                    self.ctx.evaluator.forget();
+                    let units = Compilation::from_output(meta, &trace.output)?;
+                    let missing = self.verify(&units, &trace, started, meta)?;
+                    Ok((units, missing))
+                })();
+                (verified, docs_task.and_then(|h| h.join().ok().flatten()))
+            });
+            let (units, missing) = verified?;
             if missing.is_empty() {
-                return Ok(trace.output);
+                return Ok((trace.output, units, docs));
             }
             let mut clean = std::process::Command::new(cargo());
             clean.envs(self.target_env());
@@ -123,11 +139,10 @@ fn compiler_env() -> Vec<(String, String)> {
     env
 }
 
-/// Cargo's doctest listing must use the same compiler and linker as the traced build.
+/// Cargo's doctest listing must use the same compiler and linker as the traced build. Incremental compilation is left
+/// enabled (unless the caller sets `CARGO_INCREMENTAL=0`) because `verify` validates every prior session's inputs.
 pub(super) fn build_env() -> Vec<(String, String)> {
     let mut env = compiler_env();
-    // A prior incremental session has no Cargo artifact or recorded inputs.
-    env.push(("CARGO_INCREMENTAL".into(), "0".into()));
     if cfg!(target_os = "macos") {
         // The system dispatcher and signer must run in place. Still check every unseen launch.
         env.push(("JIN_SYSTEM_TOOLS".into(), BUILD_TOOLS.join(":")));

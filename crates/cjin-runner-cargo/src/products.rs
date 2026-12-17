@@ -88,13 +88,13 @@ impl Producer {
 
 impl Artifacts {
     /// Metadata defines the boundary. Only this invocation's compiler messages identify files.
-    pub(super) fn collect(&mut self, runner: &Cargo, workspace: &Path, meta: &Value, out: &str) -> Result<(), String> {
+    pub(super) fn collect(&mut self, runner: &Cargo, workspace: &Path, meta: &Value, out: &str,
+        units: &[super::compilation::Compilation]) -> Result<(), String> {
         let target = meta["target_directory"].as_str().ok_or("cargo metadata omitted target_directory")?;
         self.candidates(runner, meta, Path::new(target));
         self.files.retain(|_, (_, p)| p.workspace != workspace);
         self.staged.retain(|path, _| self.files.contains_key(&super::snapshot::resolved(path)));
         self.targets.insert(Path::new(target).canonicalize().map_err(|e| format!("{target}: {e}"))?);
-        let units = runner.reads.map(|_| super::compilation::Compilation::from_output(meta, out)).transpose()?.unwrap_or_default();
         for message in out.lines().filter_map(|line| serde_json::from_str::<Value>(line).ok()) {
             if message["reason"] != "compiler-artifact" {
                 continue;
@@ -102,16 +102,18 @@ impl Artifacts {
             let Some(manifest) = message["manifest_path"].as_str().map(Path::new) else { continue };
             let Some(root) = manifest.parent().and_then(|p| p.strip_prefix(runner.ctx.evaluator.top()).ok()) else { continue };
             let root = root.to_string_lossy().replace('\\', "/");
+            let unit = units.iter().find(|u| u.message == message);
             let files = message["filenames"].as_array().into_iter().flatten().filter_map(Value::as_str);
             for path in files.chain(message["executable"].as_str()).map(Path::new).collect::<std::collections::BTreeSet<_>>() {
                 let mut producer = Producer::new(&root, workspace, &message, path);
                 if path.extension().is_some_and(|ext| ext == "rmeta") {
-                    producer.primary = units.iter().find(|u| u.message == message).map(|u| u.hash.clone());
+                    producer.primary = unit.map(|u| u.hash.clone());
                 }
                 if message["executable"].is_string() {
-                    (producer.linked, producer.links) = runner.linked(meta, &message, &units, producer.dev)?;
+                    (producer.linked, producer.links) = runner.linked(meta, &message, units, producer.dev)?;
                 }
-                self.add(path, producer);
+                let reused = unit.filter(|u| super::snapshot::resolved(path) == u.image).map(|u| u.stamp.clone());
+                self.add(path, reused, producer);
             }
         }
         Ok(())

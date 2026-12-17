@@ -26,6 +26,25 @@ pub(super) fn library_rows(
     Ok(None)
 }
 
+/// Dep-info paths of the normal library without reading or hashing source files (`listing_only`).
+pub(super) fn library_paths(message: &serde_json::Value, build: &super::CargoBuild, evaluator: &dyn RowSource)
+    -> Result<Option<std::collections::BTreeSet<String>>, String> {
+    if message["reason"] != "compiler-artifact" || message["profile"]["test"] != false {
+        return Ok(None);
+    }
+    for file in message["filenames"].as_array().into_iter().flatten().filter_map(|v| v.as_str()) {
+        let path = Path::new(file);
+        if !matches!(path.extension().and_then(|e| e.to_str()), Some("rmeta" | "rlib")) { continue; }
+        if let Some(stem) = path.file_stem().and_then(|s| s.to_str()).and_then(|s| s.strip_prefix("lib")) {
+            let info = path.with_file_name(format!("{stem}.d"));
+            if info.is_file() {
+                return super::dep_info_paths::dep_info_paths(&info, &build.workspace, &build.target_dir, evaluator).map(Some);
+            }
+        }
+    }
+    Ok(None)
+}
+
 /// Only the harness uses its test-profile inputs. Keep unrelated build inputs in the shared graph.
 pub(super) fn separate_profiles(build: &mut super::CargoBuild, evaluator: &dyn RowSource) -> Result<(), String> {
     let Some(name) = &build.library_target else { return Ok(()) };
@@ -57,7 +76,7 @@ pub(super) fn archives(output: &str, trace: Option<&cjin_tracer::Traced>) -> Res
                 if let Some((published, original)) = originals(&message, trace)? {
                     let bytes = |p: &Path| std::fs::read(p).map_err(|e| format!("{}: {e}", p.display()));
                     if original != published {
-                        if bytes(&original)? != bytes(published)? {
+                        if !super::snapshot::same_inode(&original, published) && bytes(&original)? != bytes(published)? {
                             return Err(format!("{} differs from its Cargo library", published.display()));
                         }
                         message["filenames"].as_array_mut().unwrap().insert(0, serde_json::json!(original));
