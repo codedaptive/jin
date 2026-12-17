@@ -1,29 +1,8 @@
 use super::*;
 use super::libtest_run::LibtestRun;
-use super::libtest_runs::libtest_runs;
-use super::measured::measured;
 use super::merge_runs::merge_runs;
 
-const THREADS: &str = "--test-threads=1";
-
-fn fixed_size(program: &str, env: &[(String, String)]) -> usize {
-    measured(program.len()) + measured(THREADS.len())
-        + env.iter().map(|(key, value)| measured(key.len() + 1 + value.len())).sum::<usize>()
-        + std::env::vars_os().map(|(key, value)| measured(key.len() + 1 + value.len())).sum::<usize>()
-}
-
 impl Cargo<'_> {
-    fn plan_runs(&self, case: &TestCase, names: &[&str], listed: Option<&[String]>, fixed: usize) -> Vec<LibtestRun> {
-        let file = self.test_file(case).unwrap_or_else(|_| case.file());
-        let (mut runs, line) = libtest_runs(&file, names, listed, fixed, cjin_runner::arg_max());
-        if let Some(line) = line {
-            let mut notes = self.notes.lock().unwrap_or_else(|e| e.into_inner());
-            if !notes.contains(&line) { notes.push(line); }
-        }
-        for run in &mut runs { run.args.push(THREADS.into()); }
-        runs
-    }
-
     pub(super) fn trace(&self, cases: &[&TestCase], names: &[&str]) -> Result<Vec<TestRun>, RunError> {
         let case = cases[0];
         let ctx = &self.ctx;
@@ -62,7 +41,7 @@ impl Cargo<'_> {
                 .flatten()
                 .map(|listed| listed.into_iter().map(|(name, _)| name).collect::<Vec<_>>());
             let program = copy.to_string_lossy().into_owned();
-            let runs = self.plan_runs(case, names, listed.as_deref(), fixed_size(&program, &env));
+            let runs = self.plan_runs(case, names, listed.as_deref(), &program, &env);
             (program, runs, dir, env)
         };
         members.sort();

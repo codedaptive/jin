@@ -28,6 +28,7 @@ mod libtest_run;
 mod libtest_runs;
 mod measured;
 mod merge_runs;
+mod plan_runs;
 mod run_part;
 mod links;
 mod list_doctests;
