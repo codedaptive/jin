@@ -15,10 +15,7 @@ pub struct Advice {
 
 pub fn advice(survey: &Survey, reaches: &[Reach]) -> Advice {
     let key = |a: &str, b: &str| if a < b { (a.to_string(), b.to_string()) } else { (b.to_string(), a.to_string()) };
-    let product = |r: &Reach| {
-        let uncertain = survey.uncertain.get(&r.into);
-        r.files.iter().filter(|f| !r.tests.contains(f) && !uncertain.is_some_and(|files| files.contains(*f))).count()
-    };
+    let product = |r: &Reach| r.files.iter().filter(|f| !r.tests.contains(f)).count();
     let sizes = sizes(survey);
     let total = survey.files.len();
     let above = survey.above.first().cloned().unwrap_or_else(|| "a level above the zones".to_string());
