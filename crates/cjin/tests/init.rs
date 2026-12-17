@@ -78,42 +78,39 @@ fn r46_init_drafts_one_zone_per_package_and_says_which_to_merge_the_same_every_r
 }
 
 #[test]
-fn r46_init_prints_the_same_every_run_on_one_tree_the_first_included() {
+fn r46_a_test_files_measure_does_not_change_when_another_test_file_it_uses_is_placed() {
     let dir = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
     let top = dir.path();
-    write(top, "Cargo.toml", "[workspace]\nmembers = [\"crates/a\", \"crates/b\"]\nresolver = \"2\"\n");
-    write(top, "crates/b/Cargo.toml", "[package]\nname = \"b\"\nversion = \"0.1.0\"\nedition = \"2021\"\n");
-    write(top, "crates/b/src/lib.rs", "pub fn two() -> u32 {\n    2\n}\n");
-    write(top, "crates/a/Cargo.toml", "[package]\nname = \"a\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[dependencies]\nb = { path = \"../b\" }\n");
-    write(top, "crates/a/src/lib.rs", "pub fn four() -> u32 {\n    b::two() * 2\n}\n");
-    write(top, "crates/a/tests/t.rs", "// codechi:test zut\nuse b::two;\n\n#[test]\nfn doubles() {\n    assert_eq!(a::four(), two() * 2);\n}\n");
-    write(top, "crates/a/tests/v.rs", "#[test]\nfn four() {\n    assert_eq!(a::four(), 4);\n}\n");
-    write(top, "crates/b/tests/u.rs", "#[test]\nfn two() {\n    assert_eq!(b::two(), 2);\n}\n");
-    write(top, "crates/b/tests/w.rs", "// codechi:test zut\n#[test]\nfn also_two() {\n    assert_eq!(b::two(), 2);\n}\n");
-    write(top, "jin.toml", "levels = [\"zut\", \"zit\", \"rit\"]\n\n[[runner]]\nname = \"rs\"\nkind = \"cargo\"\nroots = [\"crates/a\", \"crates/b\"]\n\n\
-        [[zone]]\nname = \"a\"\npaths = [\"crates/a\"]\n\n[[zone]]\nname = \"b\"\npaths = [\"crates/b\"]\n");
-    std::fs::write(top.join(".gitignore"), ".ccting/\ntarget/\n").unwrap();
+    write(top, "src/hooks/__init__.py", "");
+    write(top, "src/hooks/guard.py", "def guard(words):\n    return list(words)\n");
+    write(top, "tests/test_shell.py", "from hooks.guard import guard\n\n\ndef helper():\n    return 1\n\n\ndef test_guard():\n    assert guard('ab') == ['a', 'b']\n");
+    write(top, "tests/test_store.py", "# codechi:test rit\nfrom test_shell import helper\n\n\ndef test_store():\n    assert helper() == 1\n");
+    write(top, "conftest.py", "import sys, os\nsys.path.insert(0, os.path.join(os.path.dirname(__file__), 'src'))\n");
+    let config = |paths: &str| format!("levels = [\"zut\", \"zit\", \"rit\"]\n\n[[runner]]\nname = \"py\"\nkind = \"pytest\"\nroots = [\"tests\"]\n\n\
+        [[zone]]\nname = \"hooks\"\npaths = [{paths}]\n");
+    write(top, "jin.toml", &config("\"src/hooks\""));
+    std::fs::write(top.join(".gitignore"), ".ccting/\n__pycache__/\n").unwrap();
     commit_all(top);
     let before = serving();
     let indexed = Command::new(ting()).arg("init").arg(top).output().unwrap();
-    let first = init(top);
-    let second = init(top);
-    let third = init(top);
-    let first_undeclared = undeclared(top);
-    let second_undeclared = undeclared(top);
+    let run = || Command::new(env!("CARGO_BIN_EXE_cjin")).current_dir(top).env_remove("CJIN_CONFIG")
+        .env("CJIN_STATE_DIR", state.path()).arg("init").output().unwrap();
+    let loose = run();
+    write(top, "jin.toml", &config("\"src/hooks\", \"tests/test_shell.py\""));
+    let placed = run();
     if !before && serving() {
         Command::new(ting()).args(["daemon", "--stop"]).output().unwrap();
     }
     assert!(indexed.status.success(), "{indexed:?}");
-    for (run, out) in [(1, &first), (2, &second), (3, &third)] {
-        assert_eq!(out.status.code(), Some(0), "init run {run}: {out:?}");
-    }
-    let first = String::from_utf8(first.stdout).unwrap();
-    let second = String::from_utf8(second.stdout).unwrap();
-    let third = String::from_utf8(third.stdout).unwrap();
-    assert_eq!(first, second, "init stdout differs between runs 1 and 2");
-    assert_eq!(second, third, "init stdout differs between runs 2 and 3");
-    assert_eq!(first_undeclared, second_undeclared, "init --undeclared stdout differs between runs");
+    let text = |out: &Output| format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    assert_eq!(loose.status.code(), Some(0), "{}", text(&loose));
+    assert_eq!(placed.status.code(), Some(0), "{}", text(&placed));
+    assert!(text(&loose).contains("\n    hooks\ttests/test_shell.py\n"), "{}", text(&loose));
+    let store = |out: &Output| String::from_utf8_lossy(&out.stdout).lines().filter(|l| l.contains("tests/test_store.py")).map(String::from).collect::<Vec<_>>();
+    assert_eq!(store(&loose), ["  tests/test_store.py, declared rit, lies in no zone and uses no zone's code that Ting or its package could measure: \
+        it is left outside the zones, a test above them (codechi:test rit)."], "{}", text(&loose));
+    assert_eq!(store(&placed), store(&loose), "placing tests/test_shell.py in zone hooks changed what tests/test_store.py was measured to use");
 }
 
 #[test]
