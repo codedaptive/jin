@@ -18,6 +18,7 @@ pub(crate) fn measure(
     let loose: BTreeSet<String> = tests.iter().filter(|f| !zoned(&survey.zones, f)).cloned().collect();
     let mut kinds = BTreeSet::new();
     let mut used: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    let mut uncertain: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     for (name, among) in questions {
         let Some(zone) = survey.zones.iter().find(|z| &z.name == name) else { continue };
         let inside = |file: &String| zone.paths.iter().any(|p| cjin_cases::path_within(p, file));
@@ -35,9 +36,12 @@ pub(crate) fn measure(
         }
         kinds.extend(reach.notes.iter().map(|note| note.kind.clone()));
         let counts = |f: &String| !inside(f) && (loose.contains(f) || zoned(&survey.zones, f));
-        used.entry(name.clone()).or_default().extend(reach.tests.into_keys().filter(counts));
+        let (sure, name_only) = super::split_uses::split_uses(reach);
+        used.entry(name.clone()).or_default().extend(sure.into_iter().filter(counts));
+        uncertain.entry(name.clone()).or_default().extend(name_only.into_iter().filter(counts));
     }
     survey.used = used;
+    survey.uncertain = uncertain;
     Ok((!kinds.is_empty()).then(|| format!("Ting marks its answers incomplete ({}), so a use it could not bind is missing and \
-        one it bound by name only may be counted", kinds.into_iter().collect::<Vec<_>>().join(", "))).into_iter().collect())
+        one it bound by name only is shown apart and counts toward no advice", kinds.into_iter().collect::<Vec<_>>().join(", "))).into_iter().collect())
 }
