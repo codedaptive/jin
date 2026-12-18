@@ -56,7 +56,7 @@ impl CliTing {
         if !status.success() {
             return Ok((status, String::from_utf8_lossy(&stdout).into_owned(), stderr));
         }
-        let grace = Instant::now() + cjin_runner::PIPE_GRACE;
+        let grace = Instant::now() + procio::PIPE_GRACE;
         while writer.as_ref().is_some_and(|w| !w.is_finished()) && Instant::now() < grace {
             std::thread::sleep(Duration::from_millis(5));
         }
