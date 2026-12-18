@@ -14,7 +14,8 @@ Rule 13.5 is new, with a feedback row. Every tool fault a call meets is written 
 `~/.local/state/code-chi/tool-faults.log`:
 
 - a tool fault is what Jin ends on (exit 4) and what it goes around by a slower path: a wide run because Ting was not
-  ready, and a store it cannot use;
+  ready, a store it cannot use, and a program the tracer could not see through a fault of its own (rule 11.5, ADR
+  0094);
 - the line is written when Jin meets the fault, once per tool and reason in a call, whatever the call's exit code;
 - the line is one JSON object: `time`, `tool`, `version`, `reason`, `folder`, `minutes_lost`, at most 2,048 bytes;
 - `tool` is `ccting` for a fault in Ting and `ccjin` for every other;
@@ -49,6 +50,8 @@ Rule 13.5 is new, with a feedback row. Every tool fault a call meets is written 
 
 - A person running Jin alone gets a small log in `~/.local/state/code-chi/`, one line per fault. Nothing trims it.
 - A form warning, such as a missing level line (rule 3.5), is feedback and is not logged: it is not a tool fault.
-  Output held past a program's exit (rule 10.12) is the test's doing, and is not logged either.
+  Output held past a program's exit (rule 10.12) is the test's doing, and is not logged either. Nor is a program the
+  system protects from tracing, or one a tool's sandbox holds (rule 11.5): those are kept out by design, not by a
+  fault.
 - The rule reads with the tool-faults table of rule 13.1 and its reason words (house rule 3 item 2, ADR 0092), which
   lands in the same release.

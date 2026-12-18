@@ -886,8 +886,8 @@ The feedback, by the rule that makes it:
 13.5 Every tool fault a call meets is written as one line to the fault log that the code-chi tools share,
 `~/.local/state/code-chi/tool-faults.log` under the home folder Jin is given, on every system and whatever
 `$XDG_STATE_HOME` says. A tool fault is anything Jin meets other than a failing test or build: what it ends on (exit
-4, rule 13.1), and what it goes around by a slower path, which is a wide run because Ting was not ready (rule 7.8)
-and a store it cannot use (rule 12.3).
+4, rule 13.1), and what it goes around by a slower path: a wide run because Ting was not ready (rule 7.8), a store it
+cannot use (rule 12.3), and a program the tracer could not see through a fault of its own (rule 11.5).
 
 - **When.** Jin writes the line when it meets the fault, once for each tool and reason in a call, whatever exit code
   the call ends with. A fault met in a call that a failing test or build ends is still written.
@@ -896,8 +896,8 @@ and a store it cannot use (rule 12.3).
   - `tool`: `ccting` for a fault in Ting, `ccjin` for every other;
   - `version`: that tool's version as Jin knows it, or `unknown`. Jin's own is what `cjin --version` prints after the
     name, as `2.1.1 (fb7aba6502bc)`;
-  - `reason`: the reason word (rule 13.1); for the slower paths, `ting-not-ready` for a wide run and
-    `store-unusable` for a store Jin cannot use;
+  - `reason`: the reason word (rule 13.1); for the slower paths, `ting-not-ready` for a wide run, `store-unusable`
+    for a store Jin cannot use, and `untraced` for a program the tracer could not see;
   - `folder`: the full path of the repository folder the call ran in;
   - `minutes_lost`: a number, the minutes from the start of the call to the moment Jin met the fault, to a tenth.
     It is a floor: what the fault costs afterwards is not Jin's to know (rule 13.3).
