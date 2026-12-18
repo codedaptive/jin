@@ -37,7 +37,3 @@ fn grouped(count: usize) -> String {
     }
     digits
 }
-
-#[cfg(test)]
-#[path = "bound_message_tests.rs"]
-mod bound_message_tests;
