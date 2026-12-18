@@ -323,6 +323,18 @@ pass, never a failure and never an error.
 
 [creator]
 
+4.24 Beside each result Jin keeps one reason, where known. The reasons are `reported`, `exit <code>`,
+`signal <name>`, `limit` and `unclear`.
+
+- `reported` means the tool gave the test's result. `limit` means the test exceeded its own limit (rule 10.6).
+  `unclear` means the tool gave no clear answer.
+- An exit code or signal of a file run is kept only against tests that run left without a clear answer. It is never
+  given to a test whose result the tool had already reported. A retry that gives a result supplies its own reason.
+- The text report and `--json` give the same reason when a stored result answers as when it was made. In `--json`
+  the field is `reason`. Where the reason was never recorded, its value is `null`.
+
+The reason changes no outcome. [Bob]
+
 ## 5. The procedure
 
 5.1 One procedure runs at every level:
@@ -772,14 +784,16 @@ after the change, since a stored pass or failure answers only for the code it wa
 cjin show
 ```
 
-9.28 `show` prints the findings Jin has stored. It takes no options. [help, answer]
+9.28 `show` prints the findings Jin has stored and the calls with no recorded end (rule 12.6). It takes no options.
+[help, answer, Bob]
 
 ## 10. Bounds and jobs
 
 10.1 Jin has no batch caps: no limit on the number of tests in a run, no fitting to an estimated time, no built-in
 wall deadline. `prove` runs every selected test to the end. [r47, Bob]
 
-10.2 The caller bounds a call. Without `--within`, nothing stops the run. [r49]
+10.2 The caller bounds a call. Without `--within`, the run continues until it ends or the caller stops it (rule
+10.10). [r49, Bob]
 
 10.3 `--within <time>` counts everything from the start of the call. After the bound has passed, Jin launches no
 test run, and listing, Ting calls and builds are stopped, with every process they started. A test run is given its own limit (rule 10.6) or the time
@@ -787,12 +801,16 @@ the bound leaves, whichever is less, so the bound is overrun only by the time it
 the bound stopped is not an error: it is left to run, and the next call runs it again. When work is left, `prove`
 exits 5 with the same command to repeat. `--within` is allowed with `--full`. [r49, r61, r88]
 
-10.4 A test file whose stored durations add up to more than the time left is held back, and the call exits 5. The
-first launch of the call is the exception: it is launched, so that every call makes progress. Jin does not assume
-30 seconds for a test with no stored duration. With or without a bound, the selected tests of one test file run in
-one process. The one exception is a cargo command line too long for the platform (rule 10.9). Under a bound, a file is launched as one run when its stored durations fit the time left, or when it has
-none and time remains. A test is run alone only when its file's run gave no clear result for it, or the file is
-listed in `[feedback] per_case`. [r61, r72, r88, r91]
+10.4 Under `--within`, a file whose selected tests' stored durations add up to more than the time left is passed over
+while another file that can run and fits is waiting. A test with no stored duration adds nothing: Jin never assumes
+30 seconds for it.
+
+When no such file fits, the first launch of the call is still made if time remains. Otherwise work is left for the
+next call (rules 9.1, 10.3 and 10.5).
+
+With or without a bound, the selected tests of one test file run in one process. The exception is a Cargo command
+line too long for the platform (rule 10.9). A test is run alone only when its file's run gave no clear result for it,
+or the file is listed in `[feedback] per_case`. [r61, r72, r88, r91, Bob]
 
 10.5 A call under `--within` either makes progress or says truthfully why not. Tests that finished are saved before
 the call ends. When the bound passed before the first test could be launched, or the bound stopped every run the call
@@ -842,6 +860,8 @@ Windows on Ctrl-C, Ctrl-Break or the closing of its console. [Bob, answer]
   stopped is not an error: it is left to run, and the next call runs it again (rule 10.3).
 - **How it ends.** It says it was told to stop and how many runs it ended, and exits 5, as a call `--within` stopped:
   the same command repeats the work.
+- **The grace** is 2 seconds from the first signal. A program started after the signal was received is stopped as any
+  other.
 - **A second signal** while it ends them cuts the grace short: what still runs is killed at once, and then it exits.
 
 10.11 What a test printed is bounded in a report. For each test whose output the report shows, it shows at most the
@@ -1072,6 +1092,21 @@ build starts from what an earlier build of the repository at the same base alrea
 
 [Bob, creator, answer]
 
+11.11 Under Cargo, Jin reads every line of a test binary's terse listing, both the ordinary listing and the listing
+with `--ignored`.
+
+- A line ending in `: test` names a test. Its name is everything before that ending.
+- A line ending in `: benchmark` names a benchmark. Jin does not run benchmarks.
+- A test named in the second listing is ignored, whether or not the first listing named it. It is counted once and
+  placed as any other test is (rules 6.9 and 7.5).
+- An empty listing holds no names. An empty name, a repeated name within one listing, disagreement about the kind of
+  a name, or any other line makes that binary's listing unknown. Neither listing supplies any names for proof.
+- Jin names the binary once, with the listing and the offending line, bounded as rule 10.11 says. The rest of the root
+  is listed and runs. Rule 11.6 applies to that binary as to one file pytest cannot collect, including the partial
+  receipt and the exit when the call would pick it.
+
+Rustdoc's separate listing keeps its own format. [Bob]
+
 ## 12. The store
 
 12.1 Jin keeps its results and receipts in its database: one database per repository per machine. A repository is
@@ -1082,9 +1117,14 @@ repository's database sits in a folder of its own inside the state folder. The s
 branches have parted, may keep a store of its own this way. Two stores share nothing: a result recorded in one never
 answers in the other. [design, answer, config, creator]
 
-12.2 Results are saved as each test file's run finishes, not at the end. A killed or stopped run keeps what it
-finished, and a long run holds little in memory. A test that finished in a run the bound stopped is saved too.
-[r51, r88]
+12.2 Results are saved as each run of a test file ends, before a retry of any of its tests (rule 5.10) and before the
+next part of a Cargo file split under rule 10.9.
+
+Where Jin must run a test again to establish what a newly discovered program was built from, the first run supplies
+no pass. A failure it reported is kept (rule 4.21).
+
+A result kept from a killed or stopped run is saved exactly as one from a run that ended. No receipt is written from
+a run Jin stopped (rule 10.10). A long run holds little in memory. [r51, r88, Bob]
 
 12.3 Opening an older database drops its receipts and keeps its results. Receipts are rebuilt as work happens.
 
@@ -1134,6 +1174,15 @@ these keeps, and the results that only those receipts kept.
   answers.
 
 [answer]
+
+12.6 A `prove` without `--plan` records its start when it opens the store for writing. It closes that record when the
+call ends, including when the caller stops it. Rule 12.3 applies.
+
+The record names the process that made it, by its id and when it started. It records history. Rule 10.14 does not
+clear it. Jin neither waits on it nor goes around it. Jin keeps the newest 20 open records.
+
+`show` names each such call with no recorded end and says only that. The record selects no test, holds none back,
+removes no result or receipt and makes no dispute. [Bob]
 
 ## 13. Tool faults and feedback
 
@@ -1243,6 +1292,9 @@ The feedback, by the rule that makes it:
 | A fault log Jin could not write, once per call | 13.5 |
 | Reads not observed: test tools run untraced, and programs the system protects from tracing | 11.5 |
 | Which commit's test build cache a run started from, or that it had none | 11.10 |
+| A Cargo test binary whose listing Jin could not read: the binary, the listing and the line | 11.11 |
+| A test file run still going, on standard error at 30 seconds and at each doubling | 13.6 |
+| A `prove` with no recorded end, in `show` | 12.6 |
 
 13.5 Every tool fault a call meets is written as one line to the fault log that the code-chi tools share,
 `~/.local/state/code-chi/tool-faults.log` under the home folder Jin is given, on every system and whatever
@@ -1276,6 +1328,13 @@ cannot use (rule 12.3), and a program the tracer could not see through a fault o
   faults never reach the shared log.
 
 [Bob, creator, answer]
+
+13.6 When a test file's run has gone 30 seconds without ending, Jin prints one line on standard error naming the file
+and the elapsed time. It prints another at each doubling of that time, while the run continues.
+
+Slow feedback names a test only when its own time was measured. A share of a file's time names the file.
+
+Progress lines change no limit, result or exit code. [Bob]
 
 ## 14. What was removed from earlier versions
 

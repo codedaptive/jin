@@ -3,6 +3,10 @@
 - **Date:** 2026-12-18
 - **Decided by:** Orc-Jin scheduled it as a fast fix (Bob 14:5x, creator #11336: every fault in parallel). It is the
   first of five candidates from Bob's nextest study (creator #11456; moot 932c6a1b). Designer-Jin wrote the rule.
+- **Amended 2026-12-18** by the agreed nextest study (creator #11556; moot e46baa13). In 10.10, the grace is 2
+  seconds from the first signal, as the traced-run grace in `cjin-tracer-procio/src/lib.rs:71` already is, and a
+  program started after the signal was received is stopped as any other. Rule 10.2 now says a run without
+  `--within` continues until it ends or the caller stops it. Exit 5 stands.
 
 ## What changed
 
