@@ -1,2 +1,0 @@
-lib/dan Counter({(('stat',), ('list',)): 67})
-lib/dan/paths Counter({(('stat',), ('list',)): 67})

@@ -1,2 +1,0 @@
-cjin: waiting for cjin 92073 in /Users/bob/devlop/jin-jS to finish with /Users/bob/devlop/jin-jS/target-jS
-cjin: incomplete Cargo build trace: ["/Applications/Xcode-beta.app/Contents/Developer/usr/bin/xcodebuild (ReadLost)", "/opt/homebrew/opt/llvm/bin/clang (ReadLost)", "/Users/bob/.cargo/bin/cargo (ReadLost)"], live children [] it passed its 360 s deadline
