@@ -3,7 +3,7 @@
 mod refusing;
 use cjin_cases::{JinConfig, RunnerConfig, TestCase, ZoneConfig};
 use cjin_procedure::{prove, Ask, Proved, Runners, World};
-use cjin_repo::FileStates;
+use cjin_repo::{FileStates, Files, Repository};
 use cjin_report::Report;
 use cjin_rows::{ReadRows, Row, RowSource, OUT, STAT, WT};
 use cjin_runner::{Discovery, ListingError, RunError, Runner, TestRun};
@@ -34,6 +34,7 @@ pub struct Repo {
     pub declared: Vec<(String, String)>,
     pub reaches: BTreeMap<String, Vec<String>>,
     pub notes: Vec<Note>,
+    pub stale: Vec<String>,
     pub outcomes: BTreeMap<String, String>,
     /// Besides its own file, the files each test reads; a test not named reads its zone's `src.py`.
     pub reads: BTreeMap<String, Vec<String>>,
@@ -102,7 +103,7 @@ impl Repo {
         ].into();
         let outcomes = TESTS.iter().map(|(f, _)| (id(f), "pass".to_string())).collect();
         Repo {
-            base: states.clone(), states, undeclared: Vec::new(), declared: Vec::new(), reaches, notes: Vec::new(), outcomes,
+            base: states.clone(), states, undeclared: Vec::new(), declared: Vec::new(), reaches, notes: Vec::new(), stale: Vec::new(), outcomes,
             reads: BTreeMap::new(), silent: Vec::new(), inline: BTreeMap::new(), uncertain: Vec::new(), failing: Vec::new(), broken: Vec::new(),
             outside: BTreeMap::new(), refuse: false, sparse: Vec::new(), zones: Vec::new(), listed: Mutex::default(),
             roots: ["a", "b", "top"].map(String::from).to_vec(), cargo_roots: vec!["a".into()], swift_roots: Vec::new(), probes: BTreeMap::new(), compiled: BTreeMap::new(),
@@ -150,12 +151,15 @@ impl Repo {
         let reaches = self.reaches.iter().map(|(file, tests)| {
             let tests: BTreeMap<String, Option<String>> = tests.iter().map(|t| (t.clone(), level_of(t))).collect();
             let uncertain = self.uncertain.iter().filter(|u| tests.contains_key(*u)).cloned().collect();
-            (file.clone(), Reach { tests, uncertain, notes: self.notes.clone(), ..Reach::default() })
+            (file.clone(), Reach { tests, uncertain, notes: self.notes.clone(), stale: self.stale.clone(), ..Reach::default() })
         }).collect();
         let ting = ting_fake::Fake { files: files.clone(), reaches, passages: BTreeMap::new(), declarations: BTreeMap::new() };
-        let repo = repo_fake::Fake(
-            Default::default(), FileStates(self.states.clone()), [("HEAD".to_string(), FileStates(self.base.clone()))].into(),
-        );
+        let repo = SparseRepo {
+            inner: repo_fake::Fake(
+                Default::default(), FileStates(self.states.clone()), [("HEAD".to_string(), FileStates(self.base.clone()))].into(),
+            ),
+            sparse: self.sparse.iter().cloned().collect(),
+        };
         let files: BTreeMap<String, Row> = if self.listing_rows {
             self.outcomes.keys().map(|test| {
                 let file = self.inline.get(test).cloned().unwrap_or_else(|| test.trim_start_matches("py:").split("::").next().unwrap().to_string());
@@ -167,7 +171,7 @@ impl Repo {
         let runners = Fakes {
             results: self.results(), inline: self.inline.clone(), failing: self.failing.clone(), broken: self.broken.clone(), listed: &self.listed,
             kill: self.kill.clone(), active: Default::default(), peak: &self.peak, started: Default::default(), files,
-            parallel: self.jobs > 1, prepared: &self.prepared, holders: self.holders.clone(),
+            parallel: self.jobs > 1, prepared: &self.prepared, holders: self.holders.clone(), sparse: self.sparse.iter().cloned().collect(),
         };
         let mut disk = self.states.clone();
         disk.retain(|file, _| !self.sparse.contains(file));
@@ -210,7 +214,7 @@ impl Repo {
             let read = self.reads.get(test).cloned().unwrap_or_else(|| vec![zone_source]);
             let mut rows: Vec<Row> = std::iter::once(&file).chain(&read).map(|f| match self.outside.get(f) {
                 Some(state) => Row::new(OUT, f.as_str(), state.as_str()),
-                None => Row::new(WT, f.as_str(), self.state(f)),
+                None => Row::new(WT, f.as_str(), if self.sparse.contains(f) { "-".to_string() } else { self.state(f) }),
             }).collect();
             let present = |f: &String| if self.states.contains_key(f) && !self.sparse.contains(f) { "f" } else { "-" };
             rows.extend(self.probes.get(test).into_iter().flatten().map(|f| Row::new(STAT, f.as_str(), present(f))));
@@ -238,6 +242,33 @@ impl Repo {
     }
 }
 
+struct SparseRepo {
+    inner: repo_fake::Fake,
+    sparse: BTreeSet<String>,
+}
+
+impl Repository for SparseRepo {
+    fn files(&self, top: &Path) -> Result<Files, String> {
+        self.inner.files(top)
+    }
+
+    fn file_states(&self, top: &Path) -> Result<FileStates, String> {
+        self.inner.file_states(top)
+    }
+
+    fn file_states_at(&self, top: &Path, rev: &str) -> Result<FileStates, String> {
+        self.inner.file_states_at(top, rev)
+    }
+
+    fn blobs(&self, top: &Path, ids: &[String]) -> BTreeMap<String, Vec<u8>> {
+        self.inner.blobs(top, ids)
+    }
+
+    fn left_out_files(&self, _: &Path) -> Result<BTreeSet<String>, String> {
+        Ok(self.sparse.clone())
+    }
+}
+
 /// The ids of the tests that ran.
 #[allow(dead_code)]
 pub fn ran(report: &Report) -> Vec<String> {
@@ -258,6 +289,7 @@ struct Fakes<'a> {
     files: BTreeMap<String, Row>,
     prepared: &'a Mutex<Vec<usize>>,
     holders: BTreeMap<String, String>,
+    sparse: BTreeSet<String>,
 }
 
 impl Runners for Fakes<'_> {
@@ -284,7 +316,8 @@ impl Runner for Fakes<'_> {
             let rest = id.strip_prefix(&format!("{}:", runner.name));
             rest.is_some_and(|rest| {
                 let path = rest.split("::").next().unwrap_or(rest);
-                cjin_cases::path_within(root, path) || path.ends_with('/') && cjin_cases::path_within(path.trim_end_matches('/'), root)
+                let file = self.inline.get(*id).map_or(path, String::as_str);
+                !self.sparse.contains(file) && (cjin_cases::path_within(root, path) || path.ends_with('/') && cjin_cases::path_within(path.trim_end_matches('/'), root))
             })
         }).cloned().collect();
         let mut rows: Vec<Row> = tests.iter().filter_map(|test| self.files.get(test).cloned()).collect();
