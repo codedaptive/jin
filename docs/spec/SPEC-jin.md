@@ -828,6 +828,17 @@ and a selection of 2,000 test files. [r47, r86, r91, creator, answer]
 process that test started is ended before Jin exits, whatever tool started it and whatever process group it put
 itself in. [r87]
 
+Jin stops its runs the same way when it is told to stop itself: on Ctrl-C (`SIGINT`), `SIGTERM` or `SIGHUP`, and on
+Windows on Ctrl-C, Ctrl-Break or the closing of its console. [Bob, answer]
+
+- **What it ends.** Every run in progress (a test run, a listing, a build, a call to Ting or git), with every process
+  each one started, as for a test Jin stops. It launches nothing more.
+- **What it keeps.** What finished is saved (rule 12.2), and no receipt is written from a run it stopped. A test it
+  stopped is not an error: it is left to run, and the next call runs it again (rule 10.3).
+- **How it ends.** It says it was told to stop and how many runs it ended, and exits 5, as a call `--within` stopped:
+  the same command repeats the work.
+- **A second signal** while it ends them cuts the grace short: what still runs is killed at once, and then it exits.
+
 10.11 What a test printed is bounded in a report. For each test whose output the report shows, it shows at most the
 last 50 lines and at most the last 16 KiB (16,384 bytes) of that output, in the text report and in the `message` of
 `--json` alike. It keeps whole lines, cuts inside a line only when the last line alone is longer than 16 KiB, and
