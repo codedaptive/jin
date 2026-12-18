@@ -12,7 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 pub(crate) fn spare(world: &World, stored: &mut Stored, doubtful: &BTreeSet<String>, changed: &[String]) -> Result<(), String> {
     let ids: Vec<String> = stored.to_run.iter().map(|(case, _)| case.id.clone()).filter(|id| doubtful.contains(id)).collect();
-    let mut spared = spareable(world, &ids, changed)?;
+    let mut spared = world.spareable(&ids, changed)?;
     let runs: Vec<_> = stored.to_run.drain(..).zip(stored.estimates.drain(..)).collect();
     for ((case, why), estimate) in runs {
         if let Some(answer) = spared.remove(&case.id) {
@@ -26,22 +26,24 @@ pub(crate) fn spare(world: &World, stored: &mut Stored, doubtful: &BTreeSet<Stri
     Ok(())
 }
 
-fn spareable(world: &World, ids: &[String], changed: &[String]) -> Result<BTreeMap<String, Answer>, String> {
-    if ids.is_empty() {
-        return Ok(BTreeMap::new());
+impl World<'_> {
+    pub(crate) fn spareable(&self, ids: &[String], changed: &[String]) -> Result<BTreeMap<String, Answer>, String> {
+        if ids.is_empty() {
+            return Ok(BTreeMap::new());
+        }
+        let regs = self.store.registrations_of(ids)?;
+        let groups = cjin_store::groups_for(self.store, regs.by_test.values().flatten().flat_map(|(_, rows)| rows))?;
+        let observations = self.store.observations_of(ids)?;
+        Ok(ids.iter().filter_map(|test| {
+            let read = regs.by_test.get(test).into_iter().flatten()
+                .any(|(_, rows)| cjin_diff::observed(rows, &groups).iter().any(|r| matches!(r.kind.as_str(), WT | STAT | LIST)));
+            let newest_rows = regs.latest_key.get(test).and_then(|key| regs.by_test.get(test)?.get(key));
+            let built = newest_rows.is_some_and(|rows| cjin_diff::built(rows, &groups).iter().any(|r| changed.contains(&r.name)));
+            let newest = regs.latest_key.get(test).and_then(|key| observations.get(&(test.clone(), key.clone())));
+            let passed = newest.and_then(|found| answer_of(&found.iter().collect::<Vec<_>>())).filter(|answer| answer.outcome == "pass")?;
+            (read && !built).then(|| (test.clone(), passed))
+        }).collect())
     }
-    let regs = world.store.registrations_of(ids)?;
-    let groups = cjin_store::groups_for(world.store, regs.by_test.values().flatten().flat_map(|(_, rows)| rows))?;
-    let observations = world.store.observations_of(ids)?;
-    Ok(ids.iter().filter_map(|test| {
-        let read = regs.by_test.get(test).into_iter().flatten()
-            .any(|(_, rows)| cjin_diff::observed(rows, &groups).iter().any(|r| matches!(r.kind.as_str(), WT | STAT | LIST)));
-        let newest_rows = regs.latest_key.get(test).and_then(|key| regs.by_test.get(test)?.get(key));
-        let built = newest_rows.is_some_and(|rows| cjin_diff::built(rows, &groups).iter().any(|r| changed.contains(&r.name)));
-        let newest = regs.latest_key.get(test).and_then(|key| observations.get(&(test.clone(), key.clone())));
-        let passed = newest.and_then(|found| answer_of(&found.iter().collect::<Vec<_>>())).filter(|answer| answer.outcome == "pass")?;
-        (read && !built).then(|| (test.clone(), passed))
-    }).collect())
 }
 
 pub(crate) fn spare_unlisted(world: &World, scope: &Scope, id: &str, picked: &mut Selection, unsettled: &BTreeSet<String>, ignored: bool,
@@ -55,7 +57,7 @@ pub(crate) fn spare_unlisted(world: &World, scope: &Scope, id: &str, picked: &mu
             continue;
         }
         let ids: Vec<String> = known.into_iter().collect();
-        let spared = spareable(world, &ids, changed)?;
+        let spared = world.spareable(&ids, changed)?;
         if spared.len() == ids.len() {
             picked.uncertain.remove(&file);
             if ids.iter().any(|test| picked.ids.contains_key(test)) {
