@@ -51,6 +51,7 @@ impl Receipts for Database {
                     store.upsert("receipt_children", values(&[("child", child), ("receipt", &id)], &[]), &keys(&["child", "receipt"]))
                         .map_err(Db::kit)?;
                 }
+                super::prune_receipts::prune_receipts(store, &receipt.node, &receipt.level)?;
             }
             Ok(Ok(id.clone()))
         }).map_err(|e| self.failure("save_receipt", e))?;
