@@ -87,8 +87,66 @@ fn unasked_reach_forgets_the_pass_but_a_plan_does_not() {
     repo.edit("a/src.py", "3");
     repo.include_ignored = false;
     let unasked = prove(&repo, false);
-    assert!(unasked.ran.is_empty());
+    assert!(!ran(&unasked).contains(&LIVE.into()));
     assert_eq!(unasked.exit, 0);
     repo.include_ignored = true;
     assert_eq!(ran(&prove(&repo, false)), [LIVE]);
+}
+
+#[test]
+fn uncertain_ignored_reach_spares_only_a_pass_with_unrelated_reads() {
+    for (reads, rerun) in [(vec![], true), (vec!["a/test_three.py".into()], false)] {
+        let mut repo = fixture();
+        repo.uncertain.push("a/test_one.py".into());
+        repo.outside.insert("a/test_one.py".into(), "1".into());
+        repo.reads.insert(LIVE.into(), reads);
+        repo.include_ignored = true;
+        assert!(ran(&prove(&repo, true)).contains(&LIVE.into()));
+        repo.edit("a/src.py", "3");
+        repo.include_ignored = false;
+        assert!(!ran(&prove(&repo, false)).contains(&LIVE.into()));
+        repo.include_ignored = true;
+        let asked = prove(&repo, false);
+        assert_eq!(ran(&asked).contains(&LIVE.into()), rerun, "{}", asked.text());
+    }
+}
+
+#[test]
+fn asked_missing_ignored_id_is_dropped_and_reported() {
+    let mut repo = fixture();
+    repo.listing_rows = false;
+    repo.include_ignored = true;
+    repo.reaches.clear();
+    assert!(ran(&prove(&repo, true)).contains(&LIVE.into()));
+    repo.outcomes.remove(LIVE);
+    repo.edit("a/src.py", "3");
+    let asked = prove(&repo, false);
+    assert_eq!(asked.exit, 0, "{}", asked.text());
+    assert!(asked.findings.iter().any(|line| line.starts_with("py:a/test_one.py::test_one was picked (")
+        && line.contains("), but no listing names it now")), "{}", asked.text());
+}
+
+#[test]
+fn unasked_matching_receipt_still_reports_ignored_count_once() {
+    let repo = fixture();
+    prove(&repo, true);
+    let held = prove(&repo, false);
+    assert_eq!(held.receipts.len(), 1);
+    assert_eq!(held.findings.iter().filter(|line| line.as_str() ==
+        "1 ignored test not run; --include-ignored to run them").count(), 1);
+}
+
+#[test]
+fn asked_plan_refuses_touched_undeclared_file_with_only_ignored_tests() {
+    let mut repo = fixture();
+    repo.undeclared.push("a/helper.py".into());
+    repo.edit("a/helper.py", "1");
+    repo.ignored.push("py:a/helper.py::test_helper".into());
+    repo.outcomes.insert("py:a/helper.py::test_helper".into(), "pass".into());
+    prove(&repo, true);
+    repo.edit("a/helper.py", "2");
+    repo.include_ignored = true;
+    let (plan, result) = repo.prove("zut", Some("a"), true, false);
+    result.unwrap();
+    assert!(plan.refusal.as_deref().is_some_and(|line| line.contains("a/helper.py")), "{}", plan.text());
 }

@@ -76,6 +76,7 @@ impl Run<'_> {
 
     fn walk(&mut self, report: &mut Report) -> Result<(), String> {
         let nodes = self.nodes();
+        let mut reaches = BTreeMap::new();
         if !self.scope.zones.is_empty() {
             report.findings.push("Ting cannot yet tell whether the change reaches a zone's public interface.".into());
         }
@@ -87,7 +88,9 @@ impl Run<'_> {
                     self.left.entry((id.clone(), level.clone())).or_default().extend(omitted.iter().map(|(_, path)| path.clone()));
                     report.left_out.extend(omitted);
                     let changed = self.scope.changed.get(&(id.clone(), level.clone())).map(|c| c.files.clone()).unwrap_or_default();
+                    let uncertain = picked.uncertain.keys().cloned().collect();
                     let left = spare_unlisted(self.world, &self.scope, id, picked, &self.unsettled, self.ask.include_ignored, &changed, &mut report.findings)?;
+                    reaches.insert((id.clone(), level.clone()), (uncertain, changed));
                     self.spared.insert((id.clone(), level.clone()), left);
                 }
                 self.decided.insert((id.clone(), level.clone()), decision);
@@ -98,24 +101,7 @@ impl Run<'_> {
             return Ok(());
         }
         if self.ask.plan {
-            report.plan = true;
-            let unlistable = self.unlistable()?;
-            let known = self.known(&self.undeclared_planned())?;
-            self.plan(report, &unlistable, &known);
-            let refused: Vec<String> = self.scope.touched_undeclared().into_iter().filter(|f| self.refused(f, &known))
-                .map(|f| crate::declaration::declaration(self.world.top, &f, &self.world.config.levels)).collect();
-            if !refused.is_empty() {
-                report.refusal = Some(report.refusal.take().into_iter().chain(refused).collect::<Vec<_>>().join("\n"));
-            }
-            if !unlistable.is_empty() {
-                let lines = unlistable.iter().map(|((id, level), why)| format!("{id} {level}: {why}"));
-                report.refusal = Some(report.refusal.take().into_iter().chain(lines).collect::<Vec<_>>().join("\n"));
-            }
-            if !self.decided.is_empty() {
-                let refused: BTreeSet<String> = known.keys().filter(|f| self.refused(f, &known)).cloned().collect();
-                report.size = Some(self.plan_size(&refused)?);
-            }
-            return Ok(());
+            return self.report_plan(report);
         }
         let picks: Vec<(String, String, Selection)> = self.decided.iter()
             .filter_map(|((id, level), d)| match d { Decision::Picked(s) => Some((id.clone(), level.clone(), s.clone())), _ => None })
@@ -123,10 +109,40 @@ impl Run<'_> {
         let borrowed: Vec<(String, String, &Selection)> = picks.iter().map(|(i, l, s)| (i.clone(), l.clone(), s)).collect();
         self.list(&borrowed, report)?;
         if !self.ask.include_ignored {
+            let count = self.ignored.iter().filter_map(|test| {
+                self.world.config.runners.iter().find_map(|runner| cjin_cases::TestCase::parse(test, runner))
+            }).filter(|case| nodes.iter().any(|(id, _)| self.scope.near(id, case))).count();
+            report.findings.extend(crate::ignored_line::ignored_line(count));
             for (id, level, picked) in &picks {
-                self.forget_reached(picked, id, level)?;
+                let (uncertain, changed) = &reaches[&(id.clone(), level.clone())];
+                self.forget_reached(picked, uncertain, changed, id, level)?;
             }
         }
+        self.run_nodes(&nodes, report)
+    }
+
+    fn report_plan(&self, report: &mut Report) -> Result<(), String> {
+        report.plan = true;
+        let unlistable = self.unlistable()?;
+        let known = self.known(&self.undeclared_planned(), self.ask.include_ignored)?;
+        self.plan(report, &unlistable, &known);
+        let refused: Vec<String> = self.scope.touched_undeclared().into_iter().filter(|f| self.refused(f, &known))
+            .map(|f| crate::declaration::declaration(self.world.top, &f, &self.world.config.levels)).collect();
+        if !refused.is_empty() {
+            report.refusal = Some(report.refusal.take().into_iter().chain(refused).collect::<Vec<_>>().join("\n"));
+        }
+        if !unlistable.is_empty() {
+            let lines = unlistable.iter().map(|((id, level), why)| format!("{id} {level}: {why}"));
+            report.refusal = Some(report.refusal.take().into_iter().chain(lines).collect::<Vec<_>>().join("\n"));
+        }
+        if !self.decided.is_empty() {
+            let refused: BTreeSet<String> = known.keys().filter(|f| self.refused(f, &known)).cloned().collect();
+            report.size = Some(self.plan_size(&refused)?);
+        }
+        Ok(())
+    }
+
+    fn run_nodes(&mut self, nodes: &[(String, Vec<String>)], report: &mut Report) -> Result<(), String> {
         for (id, level) in self.order.clone() {
             let Some(Decision::Picked(picked)) = self.decided.get(&(id.clone(), level.clone())).cloned() else { continue };
             if self.failed_for(&id, &level).is_none() {

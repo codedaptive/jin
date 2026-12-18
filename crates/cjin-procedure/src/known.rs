@@ -13,7 +13,7 @@ pub enum Known {
 }
 
 impl Run<'_> {
-    pub(crate) fn known(&self, files: &BTreeSet<String>) -> Result<BTreeMap<String, Known>, String> {
+    pub(crate) fn known(&self, files: &BTreeSet<String>, include_ignored: bool) -> Result<BTreeMap<String, Known>, String> {
         let mut out = BTreeMap::new();
         let mut stored: BTreeMap<String, Vec<cjin_store::StoredInventory>> = BTreeMap::new();
         let mut placed: BTreeMap<String, String> = BTreeMap::new();
@@ -39,7 +39,7 @@ impl Run<'_> {
                             covered.insert(file.clone());
                         }
                         let mut said = out.get(file).copied().unwrap_or(Known::NoTest);
-                        for id in found.iter().flat_map(|i| &i.tests) {
+                        for id in found.iter().flat_map(|i| i.tests.iter().chain(i.ignored.iter().filter(|_| include_ignored))) {
                             let Some(case) = TestCase::parse(id, runner) else { continue };
                             if !within(&[id_path(&case)], file) {
                                 continue;
