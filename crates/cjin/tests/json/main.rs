@@ -1,5 +1,9 @@
 // codechi:test rit
 //! Check the command's entire stdout, including anything printed before or after the object.
+#[path = "../support/scratch_ting.rs"]
+mod scratch_ting;
+#[path = "../support/cjin_under_test.rs"]
+mod cjin_under_test;
 mod fixture;
 use fixture::Fixture;
 mod forget;
