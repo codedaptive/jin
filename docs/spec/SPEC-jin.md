@@ -805,6 +805,11 @@ runner keeps that placement. It reads that file's declaration as `prove` reads i
 has not stored, such as one placed only by its test target (rule 7.5), is left out, and `tests-for` counts such tests
 once, saying that their files are not known. [answer]
 
+In `--json`, each test carries two fields for its level. `level` is the lowest level it is of, as one word, as in
+version 1 of the format. `levels` lists every level it is of, lowest first: one word for a declared test or a test
+written in product code, and the levels rule 3.5 gives a test of an undeclared test file. Neither is ever empty or
+null: a test with no level to run at has no stored result, so `tests-for` never prints it. [answer]
+
 ### `forget`
 
 ```text
