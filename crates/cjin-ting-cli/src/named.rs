@@ -31,16 +31,13 @@ fn braced(parts: &[&str]) -> String {
 }
 
 impl CliTing {
-    /// `ccting affected --depth 1` from `files`, counting as found only the files `filters` match (from
-    /// `named_filters`): one call per filter. Ting's note that depth 1 cut the walk short is that choice, not a gap,
-    /// and is dropped. Also how many calls were made.
     pub fn dependents_named(&self, files: &[String], filters: &[String]) -> Result<(Reach, usize), TingError> {
         let mut reach = Reach::default();
         if files.is_empty() {
             return Ok((reach, 0));
         }
         for filter in filters {
-            let found = parse_reach(&self.run(&["affected", "--json", "--depth", "1", "--filter", filter, "-p"], Some(files))?)?;
+            let found = parse_reach(&self.run(&["affected", "--json", "--depth", "1", "--filter", filter, "-p"], Some(files), None)?)?;
             reach.tests.extend(found.tests);
             reach.uncertain.extend(found.uncertain);
             reach.notes.extend(found.notes.into_iter().filter(|note| !(note.kind == "cut-short" && note.detail.contains("depth"))));

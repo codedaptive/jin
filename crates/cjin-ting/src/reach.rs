@@ -1,18 +1,12 @@
-use crate::Note;
+use crate::{NotReady, Note};
 use std::collections::{BTreeMap, BTreeSet};
 
-/// Tests downstream of a set of changes, with Ting's completeness notes kept as Ting gave them.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Reach {
-    /// Test paths and their declared levels, where present.
     pub tests: BTreeMap<String, Option<String>>,
-    /// Tests with no certain path from any change.
     pub uncertain: BTreeSet<String>,
-    /// Whether Ting reports a complete traversal.
     pub complete: bool,
-    /// Ting's completeness notes, in its order.
     pub notes: Vec<Note>,
-    /// Files the answer used that differ on disk from Ting's index.
     pub stale: Vec<String>,
 }
 
@@ -23,8 +17,25 @@ impl Default for Reach {
 }
 
 impl Reach {
-    /// Ting's reasons the answer cannot be used, as it gave them: every note that stops (`Note::stops`), and a line
-    /// per stale file. Empty when the answer can be used.
+    pub fn not_ready(&self, left_out: &BTreeSet<String>) -> Option<NotReady> {
+        for note in &self.notes {
+            match note.kind.as_str() {
+                "incomplete-index" => return Some(NotReady::Incomplete(note.detail.clone())),
+                "cut-short" => return Some(NotReady::CutShort(note.detail.clone())),
+                "not-run" => return Some(NotReady::Failed(note.detail.clone())),
+                _ => continue,
+            }
+        }
+        if self.stale.is_empty() {
+            return self.notes.iter().find(|note| note.kind == "stale")
+                .map(|note| NotReady::Stale(note.detail.clone()));
+        }
+        let stale: Vec<_> = self.stale.iter().map(String::as_str).filter(|path| {
+            !left_out.contains(*path) && !path.match_indices('/').any(|(i, _)| left_out.contains(&path[..i]))
+        }).collect();
+        (!stale.is_empty()).then(|| NotReady::Stale(stale.join(", ")))
+    }
+
     pub fn stops(&self) -> Vec<String> {
         let has_stale_note = self.notes.iter().any(|note| note.stops() && note.kind == "stale");
         let notes = self.notes.iter().filter(|note| note.stops()).map(|note| format!("{}: {}", note.kind, note.detail));
@@ -32,7 +43,6 @@ impl Reach {
         notes.chain(stale).collect()
     }
 
-    /// Ting's other notes, as it gave them: they are printed and the run goes on.
     pub fn remarks(&self) -> Vec<String> {
         self.notes.iter().filter(|note| !note.stops()).map(|note| format!("{}: {}", note.kind, note.detail)).collect()
     }
