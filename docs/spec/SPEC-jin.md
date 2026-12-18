@@ -857,6 +857,34 @@ finished, and a long run holds little in memory. A test that finished in a run t
 
 12.4 The store keeps what a test is built from apart from what it was seen to read (rule 4.13). [r69]
 
+12.5 The store is bounded. For each test it keeps:
+
+- its results on the 5 newest codes it ran on, every run on each of those codes included;
+- a plain failure on an older code, until the test passes on a newer code;
+- every error and dispute, until `forget` clears it (rule 9.27);
+- every result that a receipt still in the store rests on.
+
+For each node and level it keeps the receipts on the 5 newest codes they were written on, and every receipt that a
+kept receipt relied on (rule 4.2).
+
+Saving a newer result removes, in the same transaction, each older result of that test that none of these keeps,
+with its output, what it was built from and seen to read (rule 12.4), and every record of inputs that no kept result
+still uses. Writing a newer receipt removes, in the same transaction, each receipt of that node and level that none of
+these keeps, and the results that only those receipts kept.
+
+- **A removed result is a missing one.** The test has no result for that code, so it runs wherever it is picked, and
+  it is never counted as holding (rules 4.7 and 6.7).
+- **A removed receipt is a missing one,** and a missing receipt is a stale one (rule 4.20).
+- **The 5 codes** are for the request folders at different commits that share one store (rule 12.1). Where a folder's
+  code is older than those, a test whose result was removed runs once more where it is picked.
+- **The one way a plain failure leaves the store** is this rule, after the test has passed on newer code. Rule 4.21
+  stores every failure; this rule is how long it is kept. A folder still on that older code no longer finds the
+  failure (rule 4.18), so the test is left alone there unless the change reaches it (rule 6.7).
+- **What Jin keeps of the runners' listings** is not bounded by this rule: bounding it would change what a listing
+  answers.
+
+[answer]
+
 ## 13. Refusals and feedback
 
 13.1 Every refusal names the cause and the command or line that fixes it, and the verb exits 3. [design, r15, r18,
