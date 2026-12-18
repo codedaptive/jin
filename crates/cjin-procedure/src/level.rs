@@ -115,7 +115,7 @@ impl Run<'_> {
         let mut files = BTreeSet::new();
         for listed in self.listed.values().flatten().filter(|l| {
             l.kind == crate::cases::FileKind::Untold || l.kind == crate::cases::FileKind::Undeclared
-                && crate::undeclared_levels::undeclared_levels(&self.scope.tree, self.scope.zone_of(&l.file).as_deref()).is_empty()
+                && cjin_nodes::undeclared_levels(&self.scope.tree, self.scope.zone_of(&l.file).as_deref()).is_empty()
         }) {
             if id == ROOT || crate::scope::within(&self.scope.node(id).paths, &listed.file) {
                 tests.insert(&listed.case.id);

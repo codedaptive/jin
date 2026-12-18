@@ -38,9 +38,6 @@ mod stored;
 mod tracked_files;
 #[cfg(test)]
 mod tracked_files_tests;
-mod undeclared_levels;
-#[cfg(test)]
-mod undeclared_levels_tests;
 mod undeclared_test_file;
 mod unknown_level;
 #[cfg(test)]

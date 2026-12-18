@@ -164,13 +164,8 @@ impl Scope {
         zones.into_iter().collect()
     }
 
-    /// The zone whose declared paths hold `file` (the narrowest, when declared paths nest), by id; None for a file
-    /// in no zone. Whether the file exists does not matter.
     pub(crate) fn zone_of(&self, file: &str) -> Option<String> {
-        self.tree.children(ROOT).into_iter()
-            .filter_map(|zone| zone.paths.iter().filter(|p| within(std::slice::from_ref(*p), file)).map(String::len).max().map(|n| (n, zone)))
-            .max_by_key(|(n, _)| *n)
-            .map(|(_, zone)| zone.id.clone())
+        cjin_nodes::zone_of(&self.tree, file)
     }
 
     /// What `file` holds now, as a worktree row's state: its bytes on disk, or, for a file a sparse checkout leaves
@@ -396,7 +391,7 @@ impl Scope {
 
     pub(crate) fn runs_undeclared(&self, id: &str, level: &str, file: &str) -> bool {
         !self.declared.contains_key(file) && self.admits(file, None)
-            && crate::undeclared_levels::undeclared_levels(&self.tree, self.zone_of(file).as_deref())
+            && cjin_nodes::undeclared_levels(&self.tree, self.zone_of(file).as_deref())
                 .iter().any(|(node, word)| node == id && word == level)
     }
 
