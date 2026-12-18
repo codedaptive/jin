@@ -2,7 +2,6 @@
 
 use ccsrv_db::persistence_kit::{ColumnDeclaration as C, IndexDeclaration, Migration, SchemaOperation, SchemaDeclaration, TableDeclaration};
 
-/// Older readers omit the tables introduced after their recorded version.
 pub(super) fn schema(mode: ccsrv_db::OpenMode, version: i32) -> SchemaDeclaration {
     let t = |name: &str, columns: Vec<C>, key: &[&str]| {
         TableDeclaration::new(name, columns, key.iter().map(|k| k.to_string()).collect())
@@ -132,6 +131,10 @@ pub(super) fn schema(mode: ccsrv_db::OpenMode, version: i32) -> SchemaDeclaratio
             to_version: 7,
             operations: vec![SchemaOperation::Custom { sqlite: Some(drop.join("\n")), postgresql: None }],
         });
+    }
+    if version >= super::CALLS {
+        tables.push(t("calls", vec![C::int("id"), C::int("pid"), C::int("started_ms")], &["id"]));
+        migrations.push(Migration { from_version: 7, to_version: 8, operations: Vec::new() });
     }
     SchemaDeclaration::new("ccjin", version, tables).with_indices(indices).with_migrations(migrations)
 }
