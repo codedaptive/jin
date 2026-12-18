@@ -4,6 +4,10 @@ mod cases;
 mod claimed;
 mod declaration;
 mod declaration_only;
+mod declared_level;
+mod declared_on_disk;
+#[cfg(test)]
+mod declared_on_disk_tests;
 mod dropped;
 mod empty;
 mod failing;
@@ -44,6 +48,7 @@ mod size;
 mod spare;
 mod spareable;
 mod stored;
+mod ting_error;
 mod tracked_files;
 #[cfg(test)]
 mod tracked_files_tests;
@@ -52,6 +57,9 @@ mod unrun_ignored;
 mod usable;
 #[cfg(test)]
 mod usable_tests;
+mod wide_reason;
+#[cfg(test)]
+mod wide_reason_tests;
 mod world;
 mod write;
 

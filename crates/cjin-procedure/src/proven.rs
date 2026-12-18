@@ -8,8 +8,7 @@ use cjin_report::Report;
 
 pub fn proven(world: &World, level: &str, zone: Option<&str>, report: &mut Report) -> Result<(), String> {
     let ask = Ask { level: level.to_string(), zone: zone.map(String::from), base: "HEAD".into(), full: true, ..Ask::default() };
-    let mut findings = Vec::new();
-    let scope = Scope::open(world, &ask, &mut findings)?;
+    let scope = Scope::for_receipts(world, &ask)?;
     let ignored = crate::ignored::stored_ignored(world)?;
     let mut unsettled = crate::failing::unsettled(world, &scope)?;
     unsettled.retain(|test| !ignored.contains(test));
