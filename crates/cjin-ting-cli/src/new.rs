@@ -2,9 +2,14 @@ use crate::CliTing;
 use std::path::PathBuf;
 
 impl CliTing {
-    /// Uses this program and repository top for every query.
     pub fn new(program: impl Into<PathBuf>, top: impl Into<PathBuf>) -> Self {
-        Self { program: program.into(), top: top.into(), deadline: None, catch_up: crate::CATCH_UP }
+        Self {
+            program: program.into(),
+            top: top.into(),
+            deadline: None,
+            window: std::sync::OnceLock::new(),
+            catch_up: crate::CATCH_UP,
+        }
     }
 
     /// Stops every call still running at `deadline` (the invocation's one deadline, `prove --within`).

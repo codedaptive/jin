@@ -1,13 +1,12 @@
-use crate::{parse_reach, parse_tests};
+use crate::{parse_reach, parse_tests, path_globs};
 use cjin_ting::{Declaration, Passage, Reach, TestFile, Ting, TingError};
 use std::path::PathBuf;
 
-/// A Ting executable, the repository it answers for, the invocation's deadline, past which no call runs, and how long
-/// it is given to catch up with the working tree (ruling 92).
 pub struct CliTing {
     pub(crate) program: PathBuf,
     pub(crate) top: PathBuf,
     pub(crate) deadline: Option<std::time::Instant>,
+    pub(crate) window: std::sync::OnceLock<std::time::Instant>,
     pub(crate) catch_up: std::time::Duration,
 }
 
@@ -78,97 +77,5 @@ impl Ting for CliTing {
         reach.stale.dedup();
         reach.complete = reach.notes.is_empty();
         Ok(reach)
-    }
-}
-
-/// The most names one grep question is given: Ting shows 300 hits to an answer, and a name is most often declared
-/// once or twice.
-const NAMES_AT_ONCE: usize = 100;
-
-/// The longest list of names one grep pattern is given.
-const PATTERN_BYTES: usize = 16 * 1024;
-
-/// `name` with every character a regular expression gives a meaning escaped.
-fn escape(name: &str) -> String {
-    name.chars().map(|c| if c.is_alphanumeric() || c == '_' { c.to_string() } else { format!("\\{c}") }).collect()
-}
-
-/// The longest glob one call is given: one argument stays well under every platform's limit on it.
-const GLOB_BYTES: usize = 64 * 1024;
-
-/// `among` as globs (`/{a,a/**,b,b/**}`), each under `GLOB_BYTES` unless one path alone is longer: one call of
-/// `dependents` each.
-pub fn path_globs(among: &[String]) -> Vec<String> {
-    let mut out = Vec::new();
-    let mut parts: Vec<String> = Vec::new();
-    let mut size = 0;
-    for path in among {
-        let part = format!("{path},{path}/**");
-        if !parts.is_empty() && size + part.len() + 1 > GLOB_BYTES {
-            out.push(format!("/{{{}}}", parts.join(",")));
-            parts.clear();
-            size = 0;
-        }
-        size += part.len() + 1;
-        parts.push(part);
-    }
-    if !parts.is_empty() {
-        out.push(format!("/{{{}}}", parts.join(",")));
-    }
-    out
-}
-
-impl CliTing {
-    /// The hits of `ccting grep` for any of `names` after `before` (a pattern), many names to a question and a question
-    /// split again when Ting says its answer was cut short: with `declares`, each name a line declares (`fn`, `func`)
-    /// with its file and qualified name; otherwise each name written on a line, with its file.
-    fn grep_names(&self, names: &[String], under: &str, before: &str, declares: bool)
-        -> Result<std::collections::BTreeMap<String, Vec<Declaration>>, TingError> {
-        let mut out: std::collections::BTreeMap<String, Vec<Declaration>> = names.iter().map(|n| (n.clone(), Vec::new())).collect();
-        let mut todo: Vec<Vec<String>> = Vec::new();
-        let mut batch: Vec<String> = Vec::new();
-        let mut size = 0;
-        let mut wanted: Vec<&String> = names.iter().collect();
-        wanted.sort();
-        wanted.dedup();
-        for name in wanted {
-            if !batch.is_empty() && (size + name.len() > PATTERN_BYTES || batch.len() == NAMES_AT_ONCE) {
-                todo.push(std::mem::take(&mut batch));
-                size = 0;
-            }
-            size += name.len() + 1;
-            batch.push(name.clone());
-        }
-        if !batch.is_empty() {
-            todo.push(batch);
-        }
-        while let Some(batch) = todo.pop() {
-            let pattern = format!(r"{before}({})\b", batch.iter().map(|n| escape(n)).collect::<Vec<_>>().join("|"));
-            let mut args = vec!["grep", "--json", pattern.as_str()];
-            if !under.is_empty() {
-                args.extend(["--in", under]);
-            }
-            args.push("-p");
-            let answer = crate::parse_grep::parse_grep(&self.run(&args, None)?, if declares { None } else { Some(&batch) })?;
-            if answer.truncated && batch.len() > 1 {
-                let (first, second) = batch.split_at(batch.len() / 2);
-                todo.push(first.to_vec());
-                todo.push(second.to_vec());
-                continue;
-            }
-            if answer.truncated && declares {
-                return Err(TingError::Other(format!("ccting grep cut its answer short for the declarations of {}", batch[0])));
-            }
-            for (name, found) in answer.found {
-                if let Some(list) = out.get_mut(&name) {
-                    list.push(found);
-                }
-            }
-        }
-        for list in out.values_mut() {
-            list.sort_by(|a, b| (&a.path, &a.qualified).cmp(&(&b.path, &b.qualified)));
-            list.dedup();
-        }
-        Ok(out)
     }
 }
