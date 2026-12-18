@@ -92,9 +92,6 @@ impl Inputs {
 }
 
 impl Database {
-    /// Publishes the links `prepare` makes, and what `save` writes, in one transaction. The positions of the rows
-    /// already stored are read by their names; a concurrent writer that added rows first makes this one prepare again.
-    /// No test runs under a transaction and a failed publication leaves no partial links.
     pub(super) fn publish<T>(
         &self,
         rows_of: impl Fn() -> Vec<Row>,
@@ -109,7 +106,7 @@ impl Database {
         loop {
             let (start, positions) = self.read("publish", |store| {
                 Ok((store.count("input_rows", None).map_err(Db::kit)?, positions_of(store, &wanted)?))
-            }).map_err(|e| e.to_string())?;
+            }).map_err(|e| self.failure("publish", e))?;
             let mut inputs = Inputs { start, positions, added: vec![], sets: HashMap::new(), links: vec![], groups: HashSet::new() };
             let prepared = prepare(&mut inputs)?;
             let Inputs { added, sets, links, .. } = inputs;
@@ -137,7 +134,7 @@ impl Database {
                 }
                 save(store, prepared)?;
                 Ok(true)
-            }).map_err(|e| e.to_string())?;
+            }).map_err(|e| self.failure("publish", e))?;
             if committed {
                 return Ok(());
             }

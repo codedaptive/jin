@@ -1,4 +1,6 @@
 mod deadline;
+mod deadline_check;
+mod deadline_spend;
 mod open_error;
 mod unusable;
 

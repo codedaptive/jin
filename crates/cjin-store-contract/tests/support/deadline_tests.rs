@@ -33,15 +33,13 @@ fn reads_and_saves_share_one_budget() {
             assert_eq!(error, store.rows_of("b", "other").unwrap_err());
         });
     }
-    let hour = Duration::from_secs(3600);
-    if let Some(start) = Instant::now().checked_sub(hour) {
-        budgeted(hour, |store, clone| {
-            clone.spend(start);
-            let error = store.rows_of("a", "k").unwrap_err();
-            assert!(Unusable::of(&error).is_some());
-            assert_eq!(error, store.save_run(&run("k", "pass", &[])).unwrap_err());
-        });
-    }
+    let start = Instant::now().checked_sub(Duration::from_secs(2)).expect("the clock reaches 2 s back");
+    budgeted(Duration::from_secs(1), |store, clone| {
+        clone.spend(start);
+        let error = store.rows_of("a", "k").unwrap_err();
+        assert!(Unusable::of(&error).is_some());
+        assert_eq!(error, store.save_run(&run("k", "pass", &[])).unwrap_err());
+    });
     both(|store| {
         store.save_run(&run("k", "pass", &[])).unwrap();
         assert_eq!(store.registrations_of(&["a".into()]).unwrap().latest_key["a"], "k");
