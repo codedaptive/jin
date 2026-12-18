@@ -5,7 +5,7 @@ use cjin_repo::FileStates;
 use cjin_ting::TestFile;
 use std::collections::BTreeMap;
 
-pub(crate) fn declared_on_disk(world: &World, states: &FileStates, files: &[String]) -> Vec<TestFile> {
+pub fn declared_on_disk(world: &World, states: &FileStates, files: &[String]) -> Vec<TestFile> {
     let mut missing = BTreeMap::new();
     let mut tests = Vec::new();
     for file in files.iter().filter(|file| world.config.runners.iter().any(|r| r.lists(file))) {

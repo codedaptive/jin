@@ -63,6 +63,9 @@ mod shared_reach;
 mod size;
 mod spare;
 mod spareable;
+mod stop_ending;
+#[cfg(test)]
+mod stop_ending_tests;
 mod stored;
 mod ting_error;
 mod tracked_files;
@@ -88,6 +91,8 @@ pub use claimed::{claimed_now, file_now, recorded, row_now};
 pub use claimed_now_in::claimed_now_in;
 pub use declaration::{comment_marker, declaration_line, PLACE};
 pub use default_base::DefaultBase;
+pub use declared_level::declared_level;
+pub use declared_on_disk::declared_on_disk;
 pub use known::Known;
 pub use listed_as::listed_as;
 pub use listing::{remember_listing, LISTING};
