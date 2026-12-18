@@ -285,16 +285,19 @@ impl Scope {
         (self.states.code_hash(&paths), files)
     }
 
-    /// The changed files of `set` that Ting says reach the test file `test`, each asked of Ting alone once.
+    pub(crate) fn reach_of(&self, world: &World, file: &str) -> Result<std::cell::Ref<'_, BTreeSet<String>>, String> {
+        if !self.per_file.borrow().contains_key(file) {
+            let reach = world.ting.reach(&[file.to_owned()]).map_err(|e| format!("3:{e}"))?;
+            crate::usable::usable(world.top, &reach, &self.left_out)?;
+            self.per_file.borrow_mut().insert(file.to_owned(), reach.tests.into_keys().collect());
+        }
+        Ok(std::cell::Ref::map(self.per_file.borrow(), |cache| &cache[file]))
+    }
+
     pub(crate) fn reaching(&self, world: &World, set: &[String], test: &str) -> Result<Vec<String>, String> {
         let mut out = Vec::new();
         for file in set {
-            if !self.per_file.borrow().contains_key(file) {
-                let reach = world.ting.reach(std::slice::from_ref(file)).map_err(|e| format!("3:{e}"))?;
-                crate::usable::usable(world.top, &reach, &self.left_out)?;
-                self.per_file.borrow_mut().insert(file.clone(), reach.tests.into_keys().collect());
-            }
-            if self.per_file.borrow()[file].contains(test) {
+            if self.reach_of(world, file)?.contains(test) {
                 out.push(file.clone());
             }
         }
