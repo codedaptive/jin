@@ -1,3 +1,7 @@
+#[cfg(test)]
+mod absent_untracked_tests;
+mod left_out_read;
+pub use left_out_read::left_out_read;
 mod protected;
 mod protected_only;
 pub mod session;
@@ -111,6 +115,19 @@ pub trait RowSource {
             return false;
         }
         !path.strip_prefix(self.top()).is_ok_and(|p| tracked.contains(&p.to_string_lossy().replace('\\', "/")))
+    }
+    fn absent_untracked(&self, tracked: &BTreeSet<String>, path: &Path) -> bool {
+        let name = match path.strip_prefix(self.top()) {
+            Ok(relative) => {
+                let name = relative.to_string_lossy().replace('\\', "/");
+                if tracked.contains(&name) {
+                    return false;
+                }
+                name
+            }
+            Err(_) => path.to_string_lossy().into_owned(),
+        };
+        self.now(STAT, &name).hash == ABSENT
     }
     /// Whether `jin.toml`'s `outside` declares `path`, or a folder holding it, inside the worktree or outside it.
     fn declared_outside(&self, path: &Path) -> bool;
