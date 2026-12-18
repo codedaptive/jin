@@ -780,6 +780,11 @@ version 1 of the format. `levels` lists every level it is of, lowest first: one 
 written in product code, and the levels rule 3.5 gives a test of an undeclared test file. Neither is ever empty or
 null: a test with no level to run at has no stored result, so `tests-for` never prints it. [answer]
 
+`tests-for` asks Ting nothing (rule 7.7) and starts no program, the build tool included. It takes a test's file from
+what Jin has stored, and reads that file's declaration as `prove` reads it (rule 3.1). A test whose file Jin has not
+stored, such as one placed only by its test target (rule 7.5), is left out, and `tests-for` counts such tests once,
+saying that their files are not known. [answer]
+
 ### `forget`
 
 ```text
