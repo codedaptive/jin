@@ -35,6 +35,7 @@ mod size;
 mod spare;
 mod stored;
 mod undeclared_test_file;
+mod uncovered;
 mod usable;
 #[cfg(test)]
 mod usable_tests;
