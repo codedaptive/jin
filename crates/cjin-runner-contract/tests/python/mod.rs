@@ -9,7 +9,7 @@ use super::*;
 use cjin_runner_pytest::Pytest;
 use tracer_fake::Fake;
 
-pub(super) const PYTHON: &str = if cfg!(target_os = "macos") { "/opt/homebrew/bin/python3" } else { "python3" };
+pub(super) const PYTHON: &str = crate::fixture::PYTHON;
 pub(super) const ID: &str = "r:sample/test_a.py::test_one";
 
 #[test]

@@ -11,7 +11,10 @@ pub use names_per_list::NAMES_PER_LIST;
 pub use bounded::{own_group, run_bounded, stop_tree, wait_bounded, wait_watched, Ended, Pipes, Waited, Watch};
 pub use merged::run_bounded_merged;
 pub use limits::{bound_invocation, build_limit, deadline, past_limit, stopped_at_bound, test_limit, BUILD_DEADLINE, TEST_DEADLINE};
-use cjin_cases::{RunnerConfig, TestCase};
+mod runner;
+mod uncollected;
+pub use runner::Runner;
+pub use uncollected::Uncollected;
 use cjin_rows::Row;
 
 mod protected_untraced;
@@ -110,45 +113,5 @@ impl From<String> for ListingError {
     /// Build and infrastructure failures stop discovery.
     fn from(error: String) -> Self {
         Self::Fatal(error)
-    }
-}
-
-/// A runner bound to one invocation.
-pub trait Runner {
-    /// Returns a complete inventory or a listing error.
-    fn list(&self, runner: &RunnerConfig, root: &str) -> Result<Discovery, ListingError>;
-    /// Executes exactly the selected case and reports its inputs and any refusal.
-    fn run(&self, case: &TestCase) -> Result<TestRun, RunError> {
-        let mut runs = self.run_file(&[case])?;
-        if runs.len() != 1 { return Err(RunError::unknown(&case.id)); }
-        Ok(runs.remove(0))
-    }
-    /// Run these selected cases from one file, returning one result per case in request order.
-    fn run_file(&self, cases: &[&TestCase]) -> Result<Vec<TestRun>, RunError>;
-    /// The repository-relative file the case is written in.
-    fn file_of(&self, case: &TestCase) -> Result<String, String> {
-        Ok(case.file())
-    }
-    /// Whether `file` holds a test module alone (ruling 77): by its name (`tests.rs`, `*_tests.rs`), or by what the
-    /// runner knows of how it is built.
-    fn is_test_module(&self, file: &str) -> bool {
-        cjin_cases::is_test_module_file(file)
-    }
-    /// Whether what `case`'s test is built from, as its build tool resolves it now, holds `file`: Some when the runner
-    /// can tell (a Swift target's sources and resources as SwiftPM resolves them), None when it cannot, and the
-    /// folder's list of names stands for it (a test that lists a folder as it runs).
-    fn builds_from(&self, _case: &TestCase, _file: &str) -> Option<bool> {
-        None
-    }
-    /// For `case`, a test its runner lists under its test target as a whole (Ting could not place it in a file, ruling
-    /// 81), whether `file` may hold it: one of the sources the build compiles the target from in which Ting declares
-    /// the test's name under any owner, or the target's only source (ruling 89). None when the runner cannot tell.
-    fn may_hold(&self, _case: &TestCase, _file: &str) -> Option<bool> {
-        None
-    }
-    /// For such a `case`, the one source of its target that may hold it (`may_hold`), when the build and Ting's index
-    /// leave only one; None otherwise.
-    fn holder_of(&self, _case: &TestCase) -> Option<String> {
-        None
     }
 }

@@ -2,11 +2,39 @@
 
 import json
 import pytest
+from _pytest.pathlib import fnmatch_ex
 
 warm_environment()
 
 
+def eligible(session, arg):
+    config = session.config
+    path = config.invocation_params.dir / arg.partition("::")[0]
+    boundary = config.invocation_params.dir / runner_root
+    if boundary not in path.parents:
+        return True
+    for candidate in (path, *path.parents):
+        if candidate == boundary:
+            break
+        hooks = session.gethookproxy(candidate)
+        if hooks.pytest_ignore_collect(collection_path=candidate, config=config):
+            return False
+    if path.suffix == ".py" and path.is_file():
+        return any(fnmatch_ex(pattern, path) for pattern in config.getini("python_files"))
+    return True
+
+
 class Inventory:
+    @pytest.hookimpl(tryfirst=True)
+    def pytest_collection(self, session):
+        args = session.config.args
+        args[:] = [arg for arg in args if eligible(session, arg)]
+
+    def pytest_collectreport(self, report):
+        if report.failed:
+            path = report.nodeid.partition("::")[0]
+            print("CJIN_UNCOLLECTED", json.dumps({"path": path, "output": report.longreprtext}))
+
     @pytest.hookimpl(tryfirst=True)
     def pytest_collectstart(self, collector):
         """Separate bare test modules just as pytest separates bare conftest modules."""
