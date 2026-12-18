@@ -10,8 +10,8 @@ Report security problems through the
 
 ## Set up the workspace
 
-Use Git, Make and stable Rust with Cargo. Keep a checkout of `ccsrvlib`
-beside Jin so Cargo can resolve the local `ccsrv-db` dependency declared in
+Use Git, Make and stable Rust with Cargo. Cargo fetches `ccsrv-db` from the
+public `codedaptive/ccsrvlib` repository at the tag named in
 [the command's manifest](crates/cjin/Cargo.toml). Run `make check` at the
 workspace root to type-check the workspace and its targets. Follow the
 [source installation instructions](README.md#install) to install `cjin`.

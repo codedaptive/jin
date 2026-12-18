@@ -27,8 +27,10 @@ roots = [
     "crates/cjin-repo-git",
     "crates/cjin-report",
     "crates/cjin-rows",
+    "crates/cjin-runner",
     "crates/cjin-runner-cargo",
     "crates/cjin-runner-contract",
+    "crates/cjin-runner-pytest",
     "crates/cjin-runner-swift",
     "crates/cjin-store-contract",
     "crates/cjin-store-db",
@@ -38,11 +40,6 @@ roots = [
     "crates/cjin-tree",
     "crates/cjin-zonemap",
     "crates/procio",
-    # Keep discovering the workspace's existing Jin 1 suites.
-    "crates/checks",
-    "crates/cli",
-    "crates/receipts",
-    "crates/runners",
 ]
 
 # The zones: each holds an interface crate with its implementations, stand-ins and contract suite, or a layer of
@@ -83,7 +80,6 @@ paths = ["crates/cjin-procedure", "crates/cjin-discovery", "crates/cjin-launch",
 name = "cli"
 paths = ["crates/cjin", "crates/cjin-acceptance"]
 
-# Jin 1 (ccjin), kept beside the rebuild.
 [[zone]]
-name = "jin1"
-paths = ["crates/procio", "crates/checks", "crates/receipts", "crates/runners", "crates/cli"]
+name = "procio"
+paths = ["crates/procio"]
