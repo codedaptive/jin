@@ -6,9 +6,8 @@ pub(crate) fn stored_ignored(world: &World) -> Result<BTreeSet<String>, String> 
     for runner in &world.config.runners {
         for root in &runner.roots {
             let source = format!("{}:{}", runner.name, root.path);
-            match cjin_discovery::matching_inventory(world.store, &source, &|row| world.rows.current(row))? {
-                Some(inventory) => ignored.extend(inventory.ignored),
-                None => ignored.extend(world.store.inventories_of(&source)?.into_iter().flat_map(|inv| inv.ignored)),
+            if let Some(inventory) = cjin_discovery::matching_inventory(world.store, &source, &|row| world.rows.current(row), &|name| world.rows.tracked(name))? {
+                ignored.extend(inventory.ignored);
             }
         }
     }
