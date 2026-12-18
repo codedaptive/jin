@@ -1,5 +1,5 @@
-//! Listing the tests the selections name, and sorting each into the node and level it belongs to (rulings 19, 31, 33).
 use crate::declaration::declaration;
+use crate::{listed_as, undeclared_test_file};
 use crate::prove::Run;
 use crate::scope::{within, Scope};
 use crate::select::Selection;
@@ -107,13 +107,17 @@ impl Run<'_> {
                         FileKind::Untold
                     }
                 }
-            } else if self.scope.declared.contains_key(&file) {
-                FileKind::Declared
-            } else if !refuses_undeclared(&case, &file, runners.runner(&config.kind)) {
-                FileKind::Product
-            } else {
+            } else if undeclared_test_file(
+                &file,
+                &self.scope.declared,
+                Some(listed_as(&case, &file, runners.runner(&config.kind))),
+            ) {
                 undeclared.insert(file.clone());
                 FileKind::Undeclared
+            } else if self.scope.declared.contains_key(&file) {
+                FileKind::Declared
+            } else {
+                FileKind::Product
             };
             let path = id_path(&case);
             let listed_in = configs.iter().filter(|c| c.name == config.name).flat_map(|c| c.roots.iter().map(|r| &r.path))
@@ -306,17 +310,6 @@ pub(crate) fn targets(scope: &Scope, id: &str, runner: &RunnerConfig, root: &str
         return paths.iter().filter(|path| inside(path)).cloned().collect();
     }
     vec![root.to_string()]
-}
-
-/// Whether the listed test `case`, written in `file`, which declares no level, makes its file refused until it
-/// declares its level (ruling 31): every test but a doc test and a Cargo library's or program's own test inside
-/// product code (ruling 19; a Rust test module in a file of its own is not product code, ruling 77).
-pub(crate) fn refuses_undeclared(case: &TestCase, file: &str, runner: &dyn cjin_runner::Runner) -> bool {
-    match &case.kind {
-        TestKind::Cargo { kind, .. } if kind == "doc" => false,
-        TestKind::Cargo { kind, .. } if kind == "unit" || kind == "bin" => runner.is_test_module(file),
-        _ => true,
-    }
 }
 
 /// The path a test id names: a pytest node's or a swift test's file, a cargo test's package folder.

@@ -274,11 +274,8 @@ impl Run<'_> {
         files
     }
 
-    /// Whether `file`, declaring no level, makes a plan refuse with the line to add, as a proof does: a Rust test
-    /// module in a file of its own (ruling 77), or a file the runners' stored listings name tests in that a proof
-    /// refuses (`known`); its tests are never said to run (ruling 18).
     fn refused(&self, file: &str, known: &BTreeMap<String, Known>) -> bool {
-        !self.scope.declared.contains_key(file) && (cjin_cases::is_test_module_file(file) || known.get(file) == Some(&Known::Refused))
+        crate::undeclared_test_file(file, &self.scope.declared, known.get(file).copied())
     }
 
     /// Node `id` from the first of `levels` up: Ok with the receipt of the last level that holds, or Err with why a
