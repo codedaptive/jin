@@ -4,7 +4,7 @@ Implementation. The shared suite in `cjin-runner-contract/tests/` covers `cjin-r
 
 | Public operation | Condition | Test |
 |---|---|---|
-| `Runner::list, run` | An offline library runs one validated binary and a doctest through Procio. Compiled inputs are registered, ignored names excluded and unknown names rejected. | `cargo_lists_and_runs_one_case` |
+| `Runner::list, run` | An offline library runs one validated binary and a doctest through Procio. Compiled inputs are registered, ignored names listed apart (a picked one runs: SPEC-jin 6.9) and unknown names rejected. | `cargo_lists_and_runs_one_case` |
 | `Runner::run` | Checks the validated copy, arguments, environment and working directory for a binary and a doctest. An unseen program refuses both. | `cargo_lists_and_runs_one_case` |
 | `Runner::list, run` | Python collects and runs a real node. Checks commands, version, unknown node and unseen program. | `pytest_lists_and_runs_one_node` |
 | `Runner::list, run` | The stand-in lists and runs its case, rejects unknown ids and returns a refusal for an unseen reader. | `fake_lists_and_runs_one_case` |
@@ -17,6 +17,7 @@ Implementation. The shared suite in `cjin-runner-contract/tests/` covers `cjin-r
 | `package_roots` | Ruling 67: a folder of packages is a root init and prove both accept | `cjin-acceptance: trial::item_4_a_folder_of_packages_is_a_root_init_and_prove_both_accept` |
 | `Runner::list` (`place`) | Ruling 58: where a listed test is declared is asked of Ting, many names to a question | `cjin-acceptance: review_k10::a_cargo_test_module_kept_by_path_is_placed_where_ting_says` |
 | `Runner::list` (`place`), `Runner::file_of` | Ruling 81 (replaces 58's refusal): a test Ting cannot place (no declaration, or several files alike) is listed all the same, placed in its test target's folder with a trailing `/` (`crates/a/src/`, `crates/a/tests/suite/`); a harness compiled from one file holds its tests there | `cjin-runner-contract: cargo::review_k12::a_test_ting_cannot_place_is_listed_with_its_target_folder` |
+| `Runner::run_file` (`libtest_args`) | SPEC-jin 6.9: a picked test Cargo marks `#[ignore]` runs and its pass or fail returns, alone or beside plain tests; the exact name filter carries `--include-ignored`, the module-prefix filter never does and is chosen only when no picked name is ignored, so an ignored test nobody picked never runs | `cjin-runner-contract: cargo_lists_and_runs_one_case`, `libtest_args::tests::selects_only_requested_names_in_one_list` |
 | `Runner::run_file` | Ruling 73: a group that did not finish (an exit, a stop at its limit) keeps each failure libtest reported | `cjin-runner-contract: cargo_lists_and_runs_one_case` |
 | `Runner::run` | Every compiler input of the harness and every product linked into it is what the test is built from; a file the test opened while it ran stays a read though compiled in | `cjin-runner-contract: cargo_lists_and_runs_one_case` |
 | `prebuild_cargo` | A build folder another cjin holds is never waited for nor refused: this invocation builds in a folder of its own and says so | `cjin-acceptance: locking::*`, `concurrency::conflicting_writers_leave_a_dispute::rust` |

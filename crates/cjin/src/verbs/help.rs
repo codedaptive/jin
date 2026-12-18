@@ -1,9 +1,8 @@
 //! What each verb does and takes (ruling 67): `cjin --help` and `cjin <verb> --help`.
 
-/// Every verb with every option it takes.
 pub(crate) const USAGE: &str = "usage: cjin <verb> [options]; cjin <verb> --help says more about one verb.
-       cjin prove --level <word> [--zone <name>] [--base <rev>] [--within <time>] [--jobs <n>] [--plan] [--json]
-       cjin prove --level <word> --full --because <reason> [--zone <name>] [--within <time>] [--jobs <n>] [--json]
+       cjin prove --level <word> [--zone <name>] [--base <rev>] [--plan] [--include-ignored] [--within <time>] [--jobs <n>] [--json]
+       cjin prove --level <word> --full --because <reason> [--zone <name>] [--include-ignored] [--within <time>] [--jobs <n>] [--json]
        cjin proven --level <word> [--zone <name>] [--json]
        cjin tests-for <file>... [--level <word>] [--json]
        cjin forget <test> --because <reason>
@@ -28,6 +27,7 @@ it in jin.toml's levels, in each zone the change touches, and says which tests i
                       still going at it is stopped, and keeps the tests that ended. Exit 5 says to repeat the same
                       command.
   --jobs <n>          how many test files run at once (default 1).
+  --include-ignored   pick the tests the tool marks ignored as well (Cargo's #[ignore]).
   --plan              say what would run and why; run, build and write nothing.
   --full --because <reason>
                       every test of every zone (or of the one --zone names), asked for by a person.

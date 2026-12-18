@@ -1,8 +1,8 @@
 use cjin_runner::NAMES_PER_LIST;
 use std::collections::BTreeSet;
 
-pub(crate) fn libtest_args(names: &[&str], listed: Option<&[String]>) -> Vec<String> {
-    let exact = || names.iter().copied().chain(["--exact"]).map(String::from).collect();
+pub(crate) fn libtest_args(names: &[&str], listed: Option<&[(String, bool)]>) -> Vec<String> {
+    let exact = || names.iter().copied().chain(["--exact", "--include-ignored"]).map(String::from).collect();
     let Some(listed) = listed.filter(|_| names.len() > NAMES_PER_LIST) else {
         return exact();
     };
@@ -16,7 +16,7 @@ pub(crate) fn libtest_args(names: &[&str], listed: Option<&[String]>) -> Vec<Str
             return exact();
         }
     }
-    let selected: BTreeSet<_> = listed.iter().map(String::as_str)
+    let selected: BTreeSet<_> = listed.iter().filter(|(_, ignored)| !ignored).map(|(name, _)| name.as_str())
         .filter(|name| prefixes.iter().any(|&prefix| name.contains(prefix)))
         .collect();
     if selected != names.iter().copied().collect() {

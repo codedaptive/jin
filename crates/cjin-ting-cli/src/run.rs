@@ -1,12 +1,12 @@
-use crate::{parse_not_yet::parse_not_yet, CliTing};
-use cjin_ting::TingError;
+use crate::{parse_not_yet::parse_not_yet, preview::preview, CliTing};
+use cjin_ting::{NotReady, TingError};
 use std::io::{ErrorKind, Write};
 use std::process::{Command, ExitStatus, Stdio};
 use std::time::{Duration, Instant};
 
 impl CliTing {
-    pub(crate) fn run(&self, args: &[&str], changed: Option<&[String]>) -> Result<String, TingError> {
-        let (status, stdout, stderr) = self.call(args, changed, None)?;
+    pub(crate) fn run(&self, args: &[&str], changed: Option<&[String]>, until: Option<Instant>) -> Result<String, TingError> {
+        let (status, stdout, stderr) = self.call(args, changed, until)?;
         if let Some(why) = parse_not_yet(&stdout).map_err(TingError::Other)? {
             return Err(TingError::NotYet { folder: self.top.clone(), why });
         }
@@ -15,6 +15,9 @@ impl CliTing {
                 return Err(TingError::NoIndex(self.top.clone()));
             }
             return Err(TingError::Other(format!("{status}: {}", stderr.trim())));
+        }
+        if args.contains(&"--json") && serde_json::from_str::<serde::de::IgnoredAny>(&stdout).is_err() {
+            return Err(TingError::NotReady(NotReady::PlainText(preview(&stdout).into())));
         }
         Ok(stdout)
     }

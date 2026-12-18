@@ -1,4 +1,5 @@
-//! Fixed answers for code that queries Ting.
-
 mod fake;
+mod unready;
+
 pub use fake::Fake;
+pub use unready::Unready;

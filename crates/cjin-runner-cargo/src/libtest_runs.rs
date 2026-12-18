@@ -3,7 +3,7 @@ use super::libtest_run::LibtestRun;
 use super::measured::measured;
 
 pub(crate) fn libtest_runs(
-    file: &str, names: &[&str], listed: Option<&[String]>, fixed: usize, limit: usize,
+    file: &str, names: &[&str], listed: Option<&[(String, bool)]>, fixed: usize, limit: usize,
 ) -> (Vec<LibtestRun>, Option<String>) {
     let n = names.len();
     let args = libtest_args(names, listed);
@@ -12,7 +12,7 @@ pub(crate) fn libtest_runs(
         return (vec![LibtestRun { cases: 0..n, args }], None);
     }
     drop(args);
-    let budget = available.saturating_sub(measured("--exact".len()));
+    let budget = available.saturating_sub(measured("--exact".len()) + measured("--include-ignored".len()));
     let mut runs = Vec::new();
     let mut start = 0;
     while start < n {

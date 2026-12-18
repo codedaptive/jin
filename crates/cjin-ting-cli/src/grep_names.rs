@@ -1,5 +1,5 @@
 use crate::CliTing;
-use cjin_ting::{Declaration, TingError};
+use cjin_ting::{Declaration, NotReady, TingError};
 
 const NAMES_AT_ONCE: usize = 100;
 
@@ -10,26 +10,10 @@ fn escape(name: &str) -> String {
 }
 
 impl CliTing {
-    pub(crate) fn grep_names(&self, names: &[String], under: &str, before: &str, declares: bool)
+    pub(crate) fn grep_names(&self, names: &[String], under: &str, before: &str, declares: bool, until: Option<std::time::Instant>)
         -> Result<std::collections::BTreeMap<String, Vec<Declaration>>, TingError> {
         let mut out: std::collections::BTreeMap<String, Vec<Declaration>> = names.iter().map(|n| (n.clone(), Vec::new())).collect();
-        let mut todo: Vec<Vec<String>> = Vec::new();
-        let mut batch: Vec<String> = Vec::new();
-        let mut size = 0;
-        let mut wanted: Vec<&String> = names.iter().collect();
-        wanted.sort();
-        wanted.dedup();
-        for name in wanted {
-            if !batch.is_empty() && (size + name.len() > PATTERN_BYTES || batch.len() == NAMES_AT_ONCE) {
-                todo.push(std::mem::take(&mut batch));
-                size = 0;
-            }
-            size += name.len() + 1;
-            batch.push(name.clone());
-        }
-        if !batch.is_empty() {
-            todo.push(batch);
-        }
+        let mut todo = batches(names);
         while let Some(batch) = todo.pop() {
             let pattern = format!(r"{before}({})\b", batch.iter().map(|n| escape(n)).collect::<Vec<_>>().join("|"));
             let mut args = vec!["grep", "--json", pattern.as_str()];
@@ -37,15 +21,18 @@ impl CliTing {
                 args.extend(["--in", under]);
             }
             args.push("-p");
-            let answer = crate::parse_grep::parse_grep(&self.run(&args, None)?, if declares { None } else { Some(&batch) })?;
+            let answer = crate::parse_grep::parse_grep(&self.run(&args, None, until)?, if declares { None } else { Some(&batch) })?;
             if answer.truncated && batch.len() > 1 {
                 let (first, second) = batch.split_at(batch.len() / 2);
                 todo.push(first.to_vec());
                 todo.push(second.to_vec());
                 continue;
             }
-            if answer.truncated && declares {
-                return Err(TingError::Other(format!("ccting grep cut its answer short for the declarations of {}", batch[0])));
+            if answer.truncated {
+                return Err(TingError::NotReady(NotReady::CutShort(format!(
+                    "ccting grep cut its answer short for the {} of {}",
+                    if declares { "declarations" } else { "mentions" }, batch[0]
+                ))));
             }
             for (name, found) in answer.found {
                 if let Some(list) = out.get_mut(&name) {
@@ -59,4 +46,25 @@ impl CliTing {
         }
         Ok(out)
     }
+}
+
+fn batches(names: &[String]) -> Vec<Vec<String>> {
+    let mut todo: Vec<Vec<String>> = Vec::new();
+    let mut batch: Vec<String> = Vec::new();
+    let mut size = 0;
+    let mut wanted: Vec<&String> = names.iter().collect();
+    wanted.sort();
+    wanted.dedup();
+    for name in wanted {
+        if !batch.is_empty() && (size + name.len() > PATTERN_BYTES || batch.len() == NAMES_AT_ONCE) {
+            todo.push(std::mem::take(&mut batch));
+            size = 0;
+        }
+        size += name.len() + 1;
+        batch.push(name.clone());
+    }
+    if !batch.is_empty() {
+        todo.push(batch);
+    }
+    todo
 }

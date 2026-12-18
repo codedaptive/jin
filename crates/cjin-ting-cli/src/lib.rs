@@ -4,28 +4,51 @@ mod cli_ting;
 mod ensure_sync;
 mod from_env;
 mod grep_names;
+mod later;
 mod named;
 mod new;
+mod not_ready;
 mod parse_grep;
 mod parse_not_yet;
 mod parse_query;
 mod parse_reach;
+mod parse_status;
 mod parse_tests;
 mod path_globs;
 mod poll_checkpoint;
+mod preview;
 mod run;
 mod start_sync;
+mod status;
+mod too_old;
 mod wait_for_call;
+
+#[cfg(test)]
+mod new_tests;
+
+#[cfg(test)]
+mod not_ready_tests;
 
 #[cfg(test)]
 mod parse_not_yet_tests;
 
 #[cfg(test)]
+mod parse_status_tests;
+
+#[cfg(test)]
 mod path_globs_tests;
+
+#[cfg(test)]
+mod preview_tests;
+
+#[cfg(test)]
+mod too_old_tests;
 
 pub use catch_up::CATCH_UP;
 pub use cli_ting::CliTing;
+pub use later::QUESTION_BOUND;
 pub use named::named_filters;
 pub use parse_reach::parse_reach;
 pub use parse_tests::parse_tests;
 pub use path_globs::path_globs;
+pub use status::READY_BOUND;

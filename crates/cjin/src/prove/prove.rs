@@ -97,6 +97,7 @@ fn prove_with<S: Store + Sync>(args: &ProveArgs, started: Instant, base: String,
     let ask = Ask {
         level: args.level.clone(), zone: args.zone.clone(), base,
         plan: args.plan, full: args.full, because: args.because.clone().unwrap_or_default(), jobs: args.jobs,
+        include_ignored: args.include_ignored,
     };
     let proved = cjin_procedure::prove(&world, &ask, report)?;
     if args.plan {

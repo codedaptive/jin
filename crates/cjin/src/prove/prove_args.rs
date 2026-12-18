@@ -1,11 +1,5 @@
 //! `prove`'s flags.
 
-/// `--level <word>` (required: the level to prove up to), `--zone <name>` (that zone only), `--plan` (say what would
-/// run and why, run and write nothing), `--full --because "<reason>"` (the procedure from the repository node over
-/// every zone, or over the one zone `--zone` names, ruling 37), `--base <rev>` (what the change is taken against where a
-/// node has no receipt; the merge-base with the upstream branch, or HEAD, when not given, ruling 66), `--within <time>` (the caller's bound on this invocation, counted from its
-/// start, ruling 61), `--jobs <n>` (test files run at once, default 1, ruling 50) and `--json`. `words` are the
-/// arguments as given, for the command that repeats the call.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct ProveArgs {
     pub plan: bool,
@@ -17,11 +11,11 @@ pub(crate) struct ProveArgs {
     pub because: Option<String>,
     pub within: Option<std::time::Duration>,
     pub jobs: usize,
+    pub include_ignored: bool,
     pub words: Vec<String>,
 }
 
 impl ProveArgs {
-    /// The flags in `args`, or Err naming the one not understood, the value missing, or the flag another needs.
     pub(crate) fn parse(args: &[String]) -> Result<ProveArgs, String> {
         let mut out = ProveArgs { jobs: 1, words: args.to_vec(), ..ProveArgs::default() };
         let mut level = None;
@@ -31,6 +25,7 @@ impl ProveArgs {
                 "--plan" => out.plan = true,
                 "--json" => out.json = true,
                 "--full" => out.full = true,
+                "--include-ignored" => out.include_ignored = true,
                 "--level" => level = Some(value(rest.next()).ok_or("--level needs a level, such as --level zut.")?),
                 "--zone" => out.zone = Some(value(rest.next()).ok_or("--zone needs a zone of jin.toml, such as --zone store.")?),
                 "--base" => out.base = Some(value(rest.next()).ok_or("--base needs a revision, such as --base main.")?),

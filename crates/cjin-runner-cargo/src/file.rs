@@ -38,8 +38,7 @@ impl Cargo<'_> {
             if cases.len() > 1 { env.push(("JIN_NAMED_READS".into(), "1".into())); }
             let listed = (names.len() > cjin_runner::NAMES_PER_LIST)
                 .then(|| super::cargo_list::cargo_list(&copy, &dir).ok())
-                .flatten()
-                .map(|listed| listed.into_iter().map(|(name, _)| name).collect::<Vec<_>>());
+                .flatten();
             let program = copy.to_string_lossy().into_owned();
             let runs = self.plan_runs(case, names, listed.as_deref(), &program, &env);
             (program, runs, dir, env)

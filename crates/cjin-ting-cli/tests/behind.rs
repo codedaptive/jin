@@ -2,7 +2,7 @@
 //! Trial 5 item 3 and Dan trial 1 (rulings 27 and 92): `CliTing::check_fresh` reports Ting's staleness from `ccting
 //! checkpoint --json` only once Ting is still behind after being asked to catch up, passes when fresh or unsupported
 //! (exit 2), and surfaces an uninitialized index.
-use cjin_ting::{NotYetWhy, Ting, TingError};
+use cjin_ting::{NotReady, NotYetWhy, Ting, TingError};
 use cjin_ting_cli::CliTing;
 use std::os::unix::fs::PermissionsExt;
 use std::time::Duration;
@@ -150,7 +150,11 @@ exit {status}
         } else {
             ting.declared("x").unwrap_err()
         };
-        assert!(matches!(&error, TingError::Other(why) if why.contains("indexBuild")), "{command} exit {status}: {error:?}");
+        if command == "checkpoint --json" {
+            assert!(matches!(&error, TingError::Other(why) if why.contains("indexBuild")), "{command} exit {status}: {error:?}");
+        } else {
+            assert!(matches!(&error, TingError::NotReady(NotReady::Failed(why)) if why.contains("indexBuild")), "{command} exit {status}: {error:?}");
+        }
         assert!(!dir.path().join("sync").exists());
     }
 }
@@ -224,17 +228,40 @@ exit 0
 }
 
 #[test]
-fn later_query_building_returns_not_yet_after_one_ask() {
-    let dir = tempfile::tempdir().unwrap();
-    let ting = scripted_ting(dir.path(), r#"
-[ "$1 $2 $3 $4 $5 $6" = "query x --json --limit 500 -p" ] || exit 9
+fn readiness_asks_once_without_sync_and_respects_its_bound() {
+    for (body, expected) in [
+        (r#"echo '{"initialized":true,"version":"1.1.2","pendingChanges":{"added":0,"modified":2,"removed":0},"rebuildInProgress":false,"index":{"state":"complete"}}'"#, NotReady::Stale("pending changes: 0 added, 2 modified, 0 removed".into())),
+        ("exec sleep 30", NotReady::Silent(1)),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let ting = scripted_ting(dir.path(), &format!(r#"
+if [ "$1" = sync ]; then touch "$DIR/sync"; exit 0; fi
+[ "$1 $2 $3" = "status --json $DIR" ] || exit 9
+echo ask >> "$DIR/asks"
+{body}
+"#)).with_ready_bound(Duration::from_secs(1));
+        assert_eq!(ting.ready(), Err(expected));
+        assert_eq!(std::fs::read_to_string(dir.path().join("asks")).unwrap().lines().count(), 1);
+        assert!(!dir.path().join("sync").exists());
+    }
+}
+
+#[test]
+fn later_query_building_or_queued_returns_not_ready_after_one_ask() {
+    for (answer, why) in [
+        (r#"{"indexBuild":"building","root":"%s","message":"working"}"#, NotYetWhy::Building),
+        (r#"{"indexBuild":"queued","root":"%s","queuePlace":3}"#, NotYetWhy::Queued(3)),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let ting = scripted_ting(dir.path(), &format!(r#"
+[ "$1 $2 $3 $4 $5 $6 $7" = "query x --json --limit 500 -p $DIR" ] || exit 9
 echo ask >> "$DIR/queries"
-printf '{"indexBuild":"building","root":"%s","message":"working"}\n' "$DIR"
+printf '{answer}\n' "$DIR"
 exit 75
-"#);
-    let answer = ting.declared("x");
-    assert!(matches!(answer, Err(TingError::NotYet { ref folder, why: NotYetWhy::Building }) if folder == dir.path()), "{answer:?}");
-    assert_eq!(std::fs::read_to_string(dir.path().join("queries")).unwrap().lines().count(), 1);
+"#));
+        assert_eq!(ting.declared("x"), Err(TingError::NotReady(NotReady::NotYet(why))));
+        assert_eq!(std::fs::read_to_string(dir.path().join("queries")).unwrap().lines().count(), 1);
+    }
 }
 
 #[test]
