@@ -1,12 +1,11 @@
 use super::delete_receipt::delete_receipt;
 use super::predicates::{all_eq, eq};
-use super::prune::prune;
 use ccsrv_db::persistence_kit::RowStore;
 use ccsrv_db::{int_of, text_of, Db, DbError};
 use cjin_store::{receipts_to_remove, HeldTest};
 use std::collections::{BTreeSet, HashMap};
 
-pub(super) fn prune_receipts(store: &dyn RowStore, node: &str, level: &str) -> Result<(), DbError> {
+pub(super) fn prune_receipts(store: &dyn RowStore, node: &str, level: &str) -> Result<Vec<String>, DbError> {
     let scope = [("node", node), ("level", level)];
     let which = all_eq("receipt_states", &scope);
     let sequences: HashMap<_, _> = store.query("receipt_states", Some(&which), &[], None, None).map_err(Db::kit)?
@@ -34,5 +33,5 @@ pub(super) fn prune_receipts(store: &dyn RowStore, node: &str, level: &str) -> R
             delete_receipt(store, &id)?;
         }
     }
-    prune(store, &tests.iter().map(String::as_str).collect::<Vec<_>>(), &[])
+    Ok(tests.into_iter().collect())
 }

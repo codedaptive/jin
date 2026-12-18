@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 const BUDGET: Duration = Duration::from_secs(2);
 const BATCH_TIME: Duration = Duration::from_millis(250);
 const BATCH: usize = 50;
+const CODES_PER_STEP: usize = 25;
 
 pub(super) fn catch_up(db: &Db, state: &Path, repository_id: &str) -> Result<(), String> {
     let start = Instant::now();
@@ -21,7 +22,7 @@ pub(super) fn catch_up(db: &Db, state: &Path, repository_id: &str) -> Result<(),
     }
     let mut cursor: Vec<String> = serde_json::from_str(&saved).unwrap_or_default();
     while start.elapsed() < BUDGET {
-        let done = db.write(|store| {
+        let Ok(done) = db.write(|store| {
             let batch = Instant::now();
             for _ in 0..BATCH {
                 let Some(next) = advance(store, &cursor)? else { return Ok(true) };
@@ -31,7 +32,7 @@ pub(super) fn catch_up(db: &Db, state: &Path, repository_id: &str) -> Result<(),
                 }
             }
             Ok(false)
-        }).map_err(|e| e.to_string())?;
+        }) else { break };
         if done {
             let _ = fs::write(&marker, "done");
             break;
@@ -45,23 +46,29 @@ pub(super) fn catch_up(db: &Db, state: &Path, repository_id: &str) -> Result<(),
 
 fn advance(store: &dyn RowStore, cursor: &[String]) -> Result<Option<Vec<String>>, DbError> {
     let after = match cursor {
-        [node, level] => Some((node, level)),
-        _ => {
-            let test = Column::new("registrations", "test");
-            let which = cursor.first().map(|last| StoragePredicate::Gt(test.clone(), TypedValue::Text(last.clone())));
-            let order = [OrderClause::ascending(test)];
-            let rows = store.query("registrations", which.as_ref(), &order, Some(1), None).map_err(Db::kit)?;
-            if let Some(row) = rows.first() {
-                let name = text_of(row, "test");
-                prune(store, &[&name], &[])?;
-                return Ok(Some(vec![name]));
-            }
-            None
-        }
+        [phase, name] if phase == "tests" => return advance_test(store, Some((name, false))),
+        [phase, name] if phase == "tests-again" => return advance_test(store, Some((name, true))),
+        [phase, node, level] if phase == "receipts" => Some((node, level)),
+        _ => None,
     };
-    let Some((node, level)) = next_scope(store, after)? else { return Ok(None) };
+    let Some((node, level)) = next_scope(store, after)? else { return advance_test(store, None) };
     prune_receipts(store, &node, &level)?;
-    Ok(Some(vec![node, level]))
+    Ok(Some(vec!["receipts".into(), node, level]))
+}
+
+fn advance_test(store: &dyn RowStore, after: Option<(&str, bool)>) -> Result<Option<Vec<String>>, DbError> {
+    let test = Column::new("registrations", "test");
+    let which = after.map(|(last, again)| {
+        let compare = if again { StoragePredicate::Gte } else { StoragePredicate::Gt };
+        compare(test.clone(), TypedValue::Text(last.into()))
+    });
+    let order = [OrderClause::ascending(test)];
+    let rows = store.query("registrations", which.as_ref(), &order, Some(1), None).map_err(Db::kit)?;
+    let Some(row) = rows.first() else { return Ok(None) };
+    let name = text_of(row, "test");
+    let deferred = prune(store, &[&name], &[], Some(CODES_PER_STEP))?;
+    let phase = if deferred { "tests-again" } else { "tests" };
+    Ok(Some(vec![phase.into(), name]))
 }
 
 fn next_scope(store: &dyn RowStore, after: Option<(&String, &String)>) -> Result<Option<(String, String)>, DbError> {

@@ -35,12 +35,20 @@ fn live(store: &dyn RowStore, group: &Row) -> Result<bool, DbError> {
     let which = all_eq("input_rows", &[("kind", GROUP), ("name", &group.name), ("hash", &group.hash)]);
     for row in store.query("input_rows", Some(&which), &[], None, None).map_err(Db::kit)? {
         let at = among_ints("input_members", "position", &[int_of(&row, "position")]);
-        let members = store.query("input_members", Some(&at), &[], None, None).map_err(Db::kit)?;
-        for chunk in members.chunks(CHUNK) {
+        let mut offset = 0;
+        loop {
+            let chunk = store.query("input_members", Some(&at), &[], Some(CHUNK), Some(offset)).map_err(Db::kit)?;
+            if chunk.is_empty() {
+                break;
+            }
             let digests: Vec<_> = chunk.iter().map(|member| text_of(member, "digest")).collect();
             if linked(store, &digests.iter().map(String::as_str).collect::<Vec<_>>())? {
                 return Ok(true);
             }
+            if chunk.len() < CHUNK {
+                break;
+            }
+            offset += CHUNK;
         }
     }
     Ok(false)
