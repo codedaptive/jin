@@ -53,8 +53,6 @@ fn a_declaration_moved_to_another_level_moves_its_tests_between_receipts() {
     assert!(line("zit").contains("(1 tests)"), "the zit receipt does not hold the moved test: {moved}");
 }
 
-/// k12 review, list one (cases.rs, prove.rs): a listing that failed during `cjin init` is kept, so a plan made right
-/// after it refuses for that root; no earlier proof is needed.
 #[test]
 fn a_plan_right_after_init_failed_to_list_refuses() {
     let repo = shop("/nonexistent/python3");
@@ -64,7 +62,10 @@ fn a_plan_right_after_init_failed_to_list_refuses() {
     let init = repo.cjin(&["init"]).output().unwrap();
     let said = format!("{}{}", String::from_utf8_lossy(&init.stdout), String::from_utf8_lossy(&init.stderr));
     assert!(said.contains("listing failed"), "{said}");
-    raw(&repo, "shop/cart.py", "def total(prices):\n    return sum(list(prices))\n");
     let plan = checked(repo.cjin(&["prove", "--level", "zut", "--plan", "--base", "HEAD"]).output().unwrap(), 3);
     assert!(plan.contains("its tests cannot be known: the last listing of py:"), "{plan}");
+    raw(&repo, "shop/cart.py", "def total(prices):\n    return sum(prices, 0)\n");
+    let stale = repo.cjin(&["prove", "--level", "zut", "--plan", "--base", "HEAD"]).output().unwrap();
+    let stale = format!("{}{}", String::from_utf8_lossy(&stale.stdout), String::from_utf8_lossy(&stale.stderr));
+    assert!(!stale.contains("the last listing of py:"), "a kept failure answered after a file changed: {stale}");
 }
