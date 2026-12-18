@@ -27,9 +27,6 @@ pub fn declaration_line(file: &str, level: &str) -> Option<String> {
 /// Where a declaration goes, said wherever one is asked for (ruling 84).
 pub const PLACE: &str = "on its first lines, before any code (an attribute such as #![cfg(unix)] is code)";
 
-/// The exact line `file` (under `top`) adds on its first lines, before any code, in its language's comment, to
-/// declare its level (ruling 84); when the file already holds `codechi:test` text that Ting did not record as its
-/// declaration, on which line it is and that it must come before any code.
 pub(crate) fn declaration(top: &std::path::Path, file: &str, levels: &[String]) -> String {
     let marker = comment_marker(file).unwrap_or("//");
     let mut line = format!("{file} declares no level. Add this line {PLACE}: {marker} codechi:test <level>, <level> one of {}.", levels.join(", "));
@@ -40,5 +37,6 @@ pub(crate) fn declaration(top: &std::path::Path, file: &str, levels: &[String]) 
              any code, so move that line to the top.", at + 1
         ));
     }
+    line.push_str(" Until then it runs at every level its place allows.");
     line
 }

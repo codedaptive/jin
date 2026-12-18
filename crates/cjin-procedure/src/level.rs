@@ -47,6 +47,9 @@ impl Run<'_> {
         let taken = crate::ran_left_out::ran_left_out(report, &read, &files);
         if id != ROOT {
             for ran in &report.ran[ran..] {
+                if files.get(&ran.case.id).is_some_and(|file| self.scope.undeclared.contains(file)) {
+                    continue;
+                }
                 let read: BTreeSet<String> = ran.reads.iter()
                     .filter(|r| r.kind == WT && !crate::scope::within(&self.scope.node(id).paths, &r.name))
                     .map(|r| r.name.clone()).collect();
@@ -86,9 +89,8 @@ impl Run<'_> {
                 let count = receipt.as_ref().map_or(0, |r| r.tests.len());
                 if left_out > 0 {
                     report.findings.push(format!(
-                        "{id} {level}: {left_out} listed tests in {left_files} files that declare no level were left out, so its \
-                         receipt stands only for the tests it holds (partial). Declare their level (cjin init --undeclared prints \
-                         each line) for a complete receipt."
+                        "{id} {level}: {left_out} listed tests in {left_files} files were left out: their level cannot be told, \
+                         so its receipt stands only for the tests it holds (partial)."
                     ));
                 }
                 if count == 0 {
@@ -109,7 +111,10 @@ impl Run<'_> {
     fn left_out(&self, id: &str) -> (usize, usize) {
         let mut tests = BTreeSet::new();
         let mut files = BTreeSet::new();
-        for listed in self.listed.values().flatten().filter(|l| matches!(l.kind, crate::cases::FileKind::Undeclared | crate::cases::FileKind::Untold)) {
+        for listed in self.listed.values().flatten().filter(|l| {
+            l.kind == crate::cases::FileKind::Untold || l.kind == crate::cases::FileKind::Undeclared
+                && crate::undeclared_levels::undeclared_levels(&self.scope.tree, self.scope.zone_of(&l.file).as_deref()).is_empty()
+        }) {
             if id == ROOT || crate::scope::within(&self.scope.node(id).paths, &listed.file) {
                 tests.insert(&listed.case.id);
                 files.insert(&listed.file);
@@ -137,7 +142,21 @@ impl Run<'_> {
         let doubtful_ids: BTreeSet<String> = doubtful.iter().map(|(case, _)| case.id.clone()).collect();
         cases.extend(doubtful);
         let files: BTreeMap<String, String> = self.files_of().into_iter().map(|(t, f)| (t.to_string(), f.to_string())).collect();
-        let mut stored = stored(self.world, &self.scope, id, level, &changed, cases, &files, true)?;
+        let (wide, local): (Vec<_>, Vec<_>) = cases.into_iter().partition(|(case, _)| {
+            id != ROOT && files.get(&case.id).is_some_and(|file| self.scope.undeclared.contains(file))
+        });
+        let mut stored = stored(self.world, &self.scope, id, level, &changed, local, &files, true)?;
+        if !wide.is_empty() {
+            let wide = crate::stored::stored(self.world, &self.scope, ROOT, level, &changed, wide, &files, true)?;
+            stored.answered.extend(wide.answered);
+            stored.held.extend(wide.held);
+            stored.to_run.extend(wide.to_run);
+            stored.estimates.extend(wide.estimates);
+            stored.rows.extend(wide.rows);
+            stored.candidates.extend(wide.candidates);
+            stored.claims.extend(wide.claims);
+            stored.left_out.extend(wide.left_out);
+        }
         stored.dropped = dropped.ids;
         spare(self.world, &mut stored, &doubtful_ids, &changed.files)?;
         stored.spared.extend(self.spared.remove(&key).unwrap_or_default());

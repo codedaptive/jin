@@ -4,13 +4,6 @@
 mod stand_ins;
 use stand_ins::{id, ran, Repo};
 
-/// Ruling 77 (trial 2, item 2): a Rust test module in a file of its own (`one_tests.rs`, mounted from product code)
-/// that declares no level is a test file: the change reaching it is refused with the exact line to add, and it never
-/// Ruling 77, the other side: tests written inside a file that also holds product code still run as its tests, with
-/// Ruling 78 (trial 2, item 6): a plan whose change reaches a test file in no zone that declares no level never says
-/// Ruling 78: once a runner root's listing failed, a plan and `proven` for the files it holds now refuse for that root
-/// k11 review, list two (write.rs): a receipt's completeness is carried over only while every test the listing names
-/// now for the node is among its tests: a new test in a file the change does not reach makes the receipt partial.
 #[test]
 fn a_completeness_carried_over_is_rechecked_against_the_listing() {
     let mut repo = Repo::new();
@@ -23,8 +16,6 @@ fn a_completeness_carried_over_is_rechecked_against_the_listing() {
         "a receipt missing a newly listed test stands for every test: {}", again.text());
 }
 
-/// Ruling 79: what a test's newest result was built from decides what picks it; a file an older result's wider
-/// build group held (a README) picks nothing once the test has run again without it.
 #[test]
 fn r79_only_the_newest_result_decides_what_a_test_was_built_from() {
     let mut repo = Repo::new();

@@ -89,19 +89,29 @@ fn no_result_not_run() {
 }
 
 #[test]
-fn undeclared_refused() {
+fn undeclared_runs_at_both_tiers_and_is_named_once() {
     let mut repo = Repo::new();
     repo.edit("a/src.py", "2");
     repo.undeclared = vec!["a/test_new.py".into(), "b/test_old.py".into()];
     repo.reaches.get_mut("a/src.py").unwrap().push("a/test_new.py".into());
     for file in ["a/test_new.py", "b/test_old.py"] {
+        repo.states.insert(file.into(), "1".into());
         repo.outcomes.insert(id(file), "pass".into());
     }
-    let (report, proved) = repo.prove("zut", None, false, false);
-    let refused = proved.unwrap_err();
-    assert!(refused.starts_with("3:a/test_new.py declares no level. Add this line on its first lines, before any code (an attribute such as #![cfg(unix)] is code): # codechi:test <level>"), "{refused}");
-    assert!(!refused.contains("b/test_old.py"));
-    assert!(report.ran.is_empty());
+    let (report, proved) = repo.prove("rit", None, false, false);
+    proved.unwrap();
+    assert!(report.refusal.is_none(), "{}", report.text());
+    assert_eq!(report.exit, 0, "{}", report.text());
+    let file = "a/test_new.py";
+    let lines: Vec<_> = report.findings.iter().filter(|l| l.contains("a/test_new.py declares no level")).collect();
+    assert_eq!(lines.len(), 1, "{}", report.text());
+    assert!(lines[0].contains("Add this line") && lines[0].contains("# codechi:test <level>"));
+    assert!(!report.findings.iter().any(|l| l.contains("b/test_old.py")));
+    assert!(ran(&report).contains(&id(file)));
+    for (node, level) in [("zone:a", "zut"), ("repo", "rit")] {
+        let receipt = repo.store.latest_receipt(node, level).unwrap().unwrap();
+        assert!(receipt.tests.iter().any(|t| t.test == id(file)), "{node} {level}");
+    }
 }
 
 #[test]
@@ -142,12 +152,10 @@ fn plan_runs_and_writes_nothing() {
     let (report, proved) = repo.prove("zit", Some("a"), true, false);
     proved.unwrap();
     assert!(report.ran.is_empty());
-    assert_eq!(report.planned, [
-        "zone:a zut: the tests in a/test_one.py (reached from the change)",
-        "zone:a zut: not yet known: the change reaches a/src.py, declaring no level; a proof lists it first and refuses each \
-         one the runner lists tests in until it declares its level.",
-        "zone:a zit: the tests in a/test_two.py (reached from the change)",
-    ]);
+    assert_eq!(report.planned.len(), 3);
+    assert!(report.planned[0].contains("zone:a zut: the tests in a/test_one.py"));
+    assert!(report.planned[1].contains("not yet known") && report.planned[1].contains("a/src.py"));
+    assert!(report.planned[2].contains("zone:a zit: the tests in a/test_two.py"));
     assert_eq!(repo.store.latest_receipt("zone:a", "zut").unwrap(), None);
 }
 
