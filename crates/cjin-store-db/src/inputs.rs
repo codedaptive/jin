@@ -107,13 +107,13 @@ impl Database {
         let wanted = rows_of();
         let wanted: Vec<&Row> = wanted.iter().collect();
         loop {
-            let (start, positions) = self.0.read(|store| {
+            let (start, positions) = self.read("publish", |store| {
                 Ok((store.count("input_rows", None).map_err(Db::kit)?, positions_of(store, &wanted)?))
             }).map_err(|e| e.to_string())?;
             let mut inputs = Inputs { start, positions, added: vec![], sets: HashMap::new(), links: vec![], groups: HashSet::new() };
             let prepared = prepare(&mut inputs)?;
             let Inputs { added, sets, links, .. } = inputs;
-            let committed = self.0.write(|store| {
+            let committed = self.write("publish", |store| {
                 if !added.is_empty() && store.count("input_rows", None).map_err(Db::kit)? != start {
                     return Ok(false);
                 }
