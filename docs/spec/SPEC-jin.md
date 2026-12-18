@@ -205,8 +205,8 @@ test has a result and holds, and partial otherwise (rule 4.6). [r9, r34, r66, r7
 
 4.8 A zone's receipt holds the hash of the zone's code, with the shared zones' code (rule 2.10), as git sees it
 (index entries, with worktree edits), and the fact that every test of the zone at that level and below holds. When
-that hash matches, nothing inside the zone is looked at, except a test a sparse folder left out (rule 4.9). [r7,
-creator]
+that hash matches, nothing inside the zone is looked at, except a test a sparse folder left out (rule 4.9) and, with
+`--include-ignored`, an ignored test with no stored pass that answers (rule 6.9). [r7, creator, answer]
 
 4.9 A file left out of a sparse checkout is its git index entry, unchanged. It is never missing.
 
@@ -357,6 +357,40 @@ could not place, its file is its test target (rule 7.5). This is never a refusal
 output names each id dropped and the tests picked in its place. A test picked for its stored failure, error or
 dispute is judged by that result instead (rule 4.18). [answer]
 
+6.9 A test that its tool lists but runs only when asked is ignored: under Cargo, a test marked `#[ignore]`. The other
+runners list no such tests.
+
+- **Unasked, it never runs.** A run without `--include-ignored` never picks, runs or waits for an ignored test. It
+  says once how many there are, and names the option that runs them. A receipt never counts one: a node's receipt is
+  complete without its ignored tests (rule 4.6), and no receipt stands on one (rule 4.19).
+- **Asked for, it is picked like any test.** With `prove --include-ignored`, the ignored tests inside the scope (rule
+  6.1) are picked by the rules of this section, at the level their file declares (rule 3.2). An ignored test with no
+  stored result is picked as well: no earlier run vouches for the code under it, so rule 6.7 does not spare it. One
+  ignored test is run on demand with `--include-ignored` and `--zone` naming its zone, at its level. It runs when it
+  has no stored result, or when the change reaches it. `--plan --include-ignored` says the same.
+- **A receipt does not spare it either.** No receipt counts an ignored test, so a receipt that matches says nothing
+  about one. With the option, a receipt answers for its node (rule 5.1, step 1) only when every ignored test in scope
+  that the node covers has a stored pass that still answers. Otherwise the node is looked into. An ignored test with no
+  result that answers is picked. One whose stored error or dispute answers is judged by it (rule 4.18). The node's
+  other tests are picked as rule 6.4 says, which is none when the receipt matches.
+- **Its result.** It is stored as any test's is, and answers later runs that include ignored tests. A pass holds until
+  the change reaches the test (rule 5.4). A failure is stored as its error, with the test's output. An ignored test
+  usually reaches something outside the code, such as a live service, and Jin cannot tell a failure there from a
+  failure of the code. So a run that cannot reach its live service records an error: never a pass, and never a
+  failure of the code. Once the service is back, `forget` clears the error (rule 9.27), and the next run that
+  includes ignored tests runs the test again. The exit is that of any error, and the time limit of rule 10.6 applies
+  as to any test.
+- **A change seen without the option still counts.** When a run without the option sees a change that would pick an
+  ignored test in a run with it, the test is not run, and its stored result no longer answers from then on. That is
+  every pick of rules 6.4 to 6.6. A reach Ting is sure of always counts, as do recorded reads that include a changed
+  file and a changed test file. A reach only through edges Ting marks uncertain counts unless rule 6.6 spares the
+  test: a stored pass that has recorded reads, none of them the changed file, keeps answering, as it would for any
+  test.
+  Otherwise a receipt written on the changed code would match, and the next run with the option would trust a result
+  recorded before the change. `--plan` marks nothing (rule 9.5).
+
+[answer]
+
 ## 7. What Jin asks Ting
 
 7.1 Jin sits above Ting. It asks Ting what a change reaches (blast radius), which files are tests and at what level,
@@ -452,8 +486,10 @@ The design gives exits 3 and 5; exits 0, 1 and 4 are as `cjin --help` gives them
 ### `prove`
 
 ```text
-cjin prove --level <word> [--zone <name>] [--base <rev>] [--plan] [--within <time>] [--jobs <n>] [--json]
-cjin prove --level <word> --full --because "<reason>" [--zone <name>] [--within <time>] [--jobs <n>] [--json]
+cjin prove --level <word> [--zone <name>] [--base <rev>] [--plan] [--include-ignored] [--within <time>] [--jobs <n>]
+           [--json]
+cjin prove --level <word> --full --because "<reason>" [--zone <name>] [--include-ignored] [--within <time>]
+           [--jobs <n>] [--json]
 ```
 
 9.2 `prove` runs the procedure (section 5) for the change, at the level given and every level before it.
@@ -467,11 +503,12 @@ cjin prove --level <word> --full --because "<reason>" [--zone <name>] [--within 
 | `--full --because "<reason>"` | The full run (rule 5.5). Each needs the other. |
 | `--within <time>` | The caller's bound on this call, such as `150s`, `10m` or `1h30m` (rule 10.3). |
 | `--jobs <n>` | How many test files run at once (rule 10.7). |
+| `--include-ignored` | Pick the tests the tool marks ignored as well (rule 6.9). |
 | `--json` | The report as JSON. A test's output in it is bounded as in the text report (rule 10.11). |
 
 `--level`, `--zone`, `--base`, `--plan` and `--full --because` come from rulings 1, 20, 28, 37 and 38, and the
-default of `--base` from ruling 66; `--within` and `--jobs` from rulings 49 and 50; `--json` from `cjin --help`.
-[help]
+default of `--base` from ruling 66; `--within` and `--jobs` from rulings 49 and 50; `--json` from `cjin --help`;
+`--include-ignored` from the designer's answer (rule 6.9). [help, answer]
 
 9.3 Before it runs, `prove` says the size: how many tests, the estimated time from stored durations, and the changed
 files that selected the most tests, largest first. On every call of a bounded proof (rule 10.3) the total counts the
@@ -689,6 +726,25 @@ lines and bytes are not shown, for example `41,207 earlier lines (312,004,112 by
 the report shows and on nothing else: the outcome is read from the whole output, and what the store keeps is not cut
 by it. [answer]
 
+10.12 A program that has exited never keeps Jin waiting for its output. Jin reads what a program it starts prints (a
+test run, a listing, a build, a call to Ting or git) until that output closes. A process the program left running (a
+daemon, a background helper, a server a test started) can hold the output open after the program has exited. So once
+the program has exited, Jin reads its output for at most 2 seconds more, and under `--within` no later than the bound
+(rule 10.3), then stops reading.
+
+- **The answer.** What was read by then is the program's whole output (rule 10.11), and with its exit status it is
+  the program's answer, read as if the output had closed there. A test's outcome is read from it, and a listing, a
+  build or a call is judged by it as by any other. No run ends as stopped, slow or timed out because its output stayed
+  open: the program has ended, so this is no limit on it (rules 10.1, 10.2 and 10.6).
+- **What came later.** Whatever is written to that output after Jin stops reading is not read and not kept.
+- **The process left running.** Jin does not stop it for holding the output. Rule 10.10 ends processes for a test
+  Jin stops.
+- **What is said.** Each call says it in one line. The line names, once each, the programs whose output was held open
+  after they exited and the processes that held it, by program and process id where the system tells which process.
+  It says that what came later was not read.
+
+[creator, answer]
+
 ## 11. Runners and languages
 
 11.1 A runner lists the tests of its tool and runs the ones Jin selects. Jin runs Cargo, pytest and Swift. The
@@ -870,6 +926,7 @@ The feedback, by the rule that makes it:
 | A change that reaches a zone's public interface | 5.3 |
 | A level with no tests holds | 5.8 |
 | A picked id no listing names now: dropped, and the tests picked in its place | 6.8 |
+| How many tests are marked ignored, and the option that runs them | 6.9 |
 | A partial receipt: how many undeclared tests were left out | 4.6 |
 | Each picked test whose inputs the sparse folder does not hold, left out, by name | 4.9 |
 | How many tests Ting could not place, and that the cause is Ting's index; each one left out, by name | 7.5 |
@@ -878,6 +935,7 @@ The feedback, by the rule that makes it:
 | The size of the run before it starts | 9.3 |
 | A slow test | 10.6 |
 | Why a call under `--within` made no progress | 10.5 |
+| A program's output held open after it exited: not read past 2 seconds; the program and the process that held it | 10.12 |
 | A tool that builds all its test targets | 11.4 |
 | `code slop warning: test too deep`, printed first | 13.4 |
 | Reads not observed: test tools run untraced, and programs the system protects from tracing | 11.5 |

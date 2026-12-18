@@ -1,7 +1,8 @@
+// codechi:test zut
 use crate::Output;
 
 fn ok() -> Output {
-    Output { code: Some(0), stdout: b"out".to_vec(), stderr: b"err".to_vec() }
+    Output { code: Some(0), stdout: b"out".to_vec(), stderr: b"err".to_vec(), held_open: None }
 }
 
 #[test]

@@ -1,4 +1,3 @@
-//! The one procedure.
 use crate::cases::Listed;
 use crate::failing::failing;
 use crate::spare::spare_unlisted;
@@ -12,7 +11,6 @@ use cjin_nodes::ROOT;
 use cjin_report::Report;
 use std::collections::{BTreeMap, BTreeSet};
 
-/// How a node at a level stands before anything runs: its receipt holds (by its id), or these tests are picked.
 #[derive(Clone)]
 pub(crate) enum Decision {
     Holds(String),
@@ -35,14 +33,20 @@ pub(crate) struct Run<'a> {
     pub wants: BTreeMap<(String, String), BTreeSet<String>>,
     pub failed: BTreeSet<String>,
     pub refused: bool,
+    pub ignored: BTreeSet<String>,
     pub unsettled: BTreeSet<String>,
     pub spared: BTreeMap<(String, String), Vec<(cjin_cases::TestCase, cjin_report::Answer)>>,
 }
 
 pub fn prove(world: &World, ask: &Ask, report: &mut Report) -> Result<Proved, String> {
     let scope = Scope::open(world, ask, &mut report.findings)?;
-    let unsettled = if scope.changed.is_empty() { BTreeSet::new() } else { crate::failing::unsettled(world, &scope)? };
+    let ignored = crate::ignored::stored_ignored(world)?;
+    let mut unsettled = if scope.changed.is_empty() { BTreeSet::new() } else { crate::failing::unsettled(world, &scope)? };
+    if !ask.include_ignored {
+        unsettled.retain(|test| !ignored.contains(test));
+    }
     let mut run = Run {
+        ignored,
         world, ask, scope, decided: BTreeMap::new(), order: Vec::new(), listed: BTreeMap::new(), unlisted: Vec::new(), prepared: BTreeMap::new(), product: BTreeSet::new(),
         proved: Proved::default(), gone: false, wants: BTreeMap::new(), failed: BTreeSet::new(), refused: false, unsettled,
         spared: BTreeMap::new(), left: BTreeMap::new(),
@@ -62,7 +66,6 @@ pub fn prove(world: &World, ask: &Ask, report: &mut Report) -> Result<Proved, St
 }
 
 impl Run<'_> {
-    /// The nodes in scope, each with its levels: the zones, then the repository node.
     fn nodes(&self) -> Vec<(String, Vec<String>)> {
         let mut nodes: Vec<(String, Vec<String>)> = self.scope.zones.iter().map(|z| (z.clone(), self.scope.zone_levels.clone())).collect();
         if self.scope.root {
@@ -84,7 +87,7 @@ impl Run<'_> {
                     self.left.entry((id.clone(), level.clone())).or_default().extend(omitted.iter().map(|(_, path)| path.clone()));
                     report.left_out.extend(omitted);
                     let changed = self.scope.changed.get(&(id.clone(), level.clone())).map(|c| c.files.clone()).unwrap_or_default();
-                    let left = spare_unlisted(self.world, &self.scope, id, picked, &self.unsettled, &changed, &mut report.findings)?;
+                    let left = spare_unlisted(self.world, &self.scope, id, picked, &self.unsettled, self.ask.include_ignored, &changed, &mut report.findings)?;
                     self.spared.insert((id.clone(), level.clone()), left);
                 }
                 self.decided.insert((id.clone(), level.clone()), decision);
@@ -116,6 +119,11 @@ impl Run<'_> {
             .collect();
         let borrowed: Vec<(String, String, &Selection)> = picks.iter().map(|(i, l, s)| (i.clone(), l.clone(), s)).collect();
         self.list(&borrowed, report)?;
+        if !self.ask.include_ignored {
+            for (id, level, picked) in &picks {
+                self.forget_reached(picked, id, level)?;
+            }
+        }
         for (id, level) in self.order.clone() {
             let Some(Decision::Picked(picked)) = self.decided.get(&(id.clone(), level.clone())).cloned() else { continue };
             if self.failed_for(&id, &level).is_none() {
@@ -150,10 +158,17 @@ impl Run<'_> {
         let world = self.world;
         let (code, now) = self.scope.code(id);
         let changed = self.scope.changed.get(&(id.to_string(), level.to_string())).cloned().unwrap_or_default();
+        let unrun = if self.ask.include_ignored { self.unrun_ignored(id, level)? } else { Vec::new() };
         let failing = failing(world, &self.scope, id, level, &changed, &self.unsettled)?;
         if let Some(receipt) = world.store.receipt_for(id, level, &code).map_err(|e| format!("4:{e}"))? {
             let left = crate::left_by::left_by(&receipt, &now);
             match broken(world, &receipt)? {
+                None if !unrun.is_empty() => {
+                    report.findings.push(format!(
+                        "{id} {level}: receipt {} does not answer for {} ignored tests without a stored pass; they are picked.",
+                        &receipt.id()[..12], unrun.len()
+                    ));
+                }
                 None if !failing.is_empty() => {
                     let (test, outcome) = &failing[0];
                     let more = if failing.len() > 1 { format!(" and {} more", failing.len() - 1) } else { String::new() };
@@ -179,15 +194,16 @@ impl Run<'_> {
             }
         }
         let full = self.ask.full.then_some(self.ask.because.as_str());
-        let mut picked = select(world, &self.scope, id, level, &changed, full, &mut report.findings)?;
+        let mut picked = select(world, &self.scope, id, level, &changed, full, &self.ignored, self.ask.include_ignored, &mut report.findings)?;
+        for test in unrun {
+            Selection::add(&mut picked.ids, &test, "ignored, with no stored pass (--include-ignored)".into());
+        }
         for (test, outcome) in failing {
             Selection::add(&mut picked.ids, &test, format!("{}{outcome} for the code now", crate::failing::STORED));
         }
         Ok(Decision::Picked(picked))
     }
 
-    /// Each picked node and level that needs a runner root listed whose last listing failed for the files it holds
-    /// now, with why: its tests cannot be known, so a plan refuses for it (ruling 78).
     fn unlistable(&self) -> Result<BTreeMap<(String, String), String>, String> {
         let mut out = BTreeMap::new();
         for (id, level) in &self.order {
@@ -205,12 +221,6 @@ impl Run<'_> {
         Ok(out)
     }
 
-    /// Says, for each node and level, the receipt that holds or what would run and why; nothing is listed or run. A
-    /// node and level whose tests cannot be listed (`unlistable`) is said so, and one the change reaches only through
-    /// files declaring no level is not yet known; neither is ever "no test" (ruling 78). A file declaring no level is
-    /// judged by the runners' stored listings (`known`): one a proof would refuse is never said to run (its refusal is
-    /// the plan's); one holding tests inside product code runs them (ruling 19); one a listing names no test in is
-    /// not said; one no stored listing covers is not yet known (k13 review, item 1).
     fn plan(&self, report: &mut Report, unlistable: &BTreeMap<(String, String), String>, known: &BTreeMap<String, Known>) {
         let reached = |file: &String| self.scope.guessed.contains(file) || self.scope.reach.values().any(|r| r.tests.contains_key(file));
         let touched: BTreeSet<String> = self.scope.touched_undeclared().into_iter().filter(reached)
@@ -263,7 +273,6 @@ impl Run<'_> {
         }
     }
 
-    /// The files declaring no level a plan judges: those the change touches and those a node and level picked.
     fn undeclared_planned(&self) -> BTreeSet<String> {
         let mut files = self.scope.touched_undeclared();
         for decision in self.decided.values() {
@@ -281,8 +290,6 @@ impl Run<'_> {
         !self.scope.declared.contains_key(file) && (cjin_cases::is_test_module_file(file) || known.get(file) == Some(&Known::Refused))
     }
 
-    /// Node `id` from the first of `levels` up: Ok with the receipt of the last level that holds, or Err with why a
-    /// level did not hold; the levels above it are reported as not run.
     fn climb(&mut self, id: &str, levels: &[String], children: Vec<String>, report: &mut Report)
         -> Result<Result<Option<String>, String>, String> {
         let mut below = children;
@@ -305,8 +312,6 @@ impl Run<'_> {
     }
 }
 
-/// The plan's line for node `id` at `level` when the change reaches `files`, declaring no level, and no stored listing
-/// says whether the runner lists tests in them.
 fn not_yet_known(id: &str, level: &str, files: &[&str]) -> String {
     let names: Vec<&str> = files.iter().take(3).copied().collect();
     let more = if files.len() > 3 { format!(" and {} more", files.len() - 3) } else { String::new() };

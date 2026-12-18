@@ -147,6 +147,20 @@ fn external_edit_holds_only_the_reader_between_two_passing_tests() {
     report::counts(&repo.full(0), 1);
     repo.prove(&[]);
 }
+#[test]
+fn ignored_rust_test_runs_only_with_include_ignored() {
+    let repo = Rust.repo();
+    let config = repo.root.join("jin.toml");
+    let text = std::fs::read_to_string(&config).unwrap();
+    std::fs::write(&config, format!("{text}\n[[zone]]\nname='suite'\npaths=['suite']\n")).unwrap();
+    repo.write("suite/tests/skip.rs", "#[ignore] #[test] fn test_skip() {}");
+    let skip = Rust.id("skip");
+    let unasked = repo.record(0);
+    assert!(!unasked["tests"].to_string().contains(&skip), "{unasked}");
+    let asked = repo.json(&["prove", "--include-ignored", "--zone", "suite", "--level", "zut"], 0);
+    report::counts(&asked, 1);
+    assert_eq!(report::test(&asked, &skip)["outcome"], "pass", "{asked}");
+}
 mod trial4;
 mod trial5;
 mod review_k14;

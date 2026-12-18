@@ -1,4 +1,3 @@
-//! Writing a node's receipt at a level once every one of its tests there holds (rulings 9, 23, 24, 34).
 use crate::scope::{Changed, Scope};
 use crate::World;
 use cjin_cases::TestCase;
@@ -9,6 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 pub(crate) struct Held {
+    pub ignored: BTreeSet<String>,
     pub dropped: BTreeSet<String>,
     pub results: Vec<HeldTest>,
     pub whole: BTreeSet<String>,
@@ -28,7 +28,7 @@ pub(crate) fn write(world: &World, scope: &Scope, id: &str, level: &str, changed
     let mut complete = held.full;
     if let Some(receipt) = &changed.receipt {
         let renewed: BTreeSet<&str> = changed.files.iter().chain(&held.whole).chain(&held.left).map(String::as_str).collect();
-        for test in receipt.tests.iter().filter(|test| !held.dropped.contains(&test.test)) {
+        for test in receipt.tests.iter().filter(|test| !held.dropped.contains(&test.test) && !held.ignored.contains(&test.test)) {
             let file = match files.get(&test.test) {
                 Some(file) => Some(file.clone()),
                 None => file_of(world, &test.test)?,
@@ -51,10 +51,10 @@ pub(crate) fn write(world: &World, scope: &Scope, id: &str, level: &str, changed
         outside.extend(receipt.outside.keys().map(|path| (path.clone(), String::new())));
         complete |= receipt.complete && held.left_out == 0;
     }
-    tests.extend(held.results.into_iter().map(|t| (t.test.clone(), t)));
+    tests.extend(held.results.into_iter().filter(|t| !held.ignored.contains(&t.test)).map(|t| (t.test.clone(), t)));
     let mut unheld = false;
     for (test, file) in files {
-        if !tests.contains_key(test) {
+        if !held.ignored.contains(test) && !tests.contains_key(test) {
             let owner = if file.ends_with('/') {
                 owner_file(world, scope, test)?.unwrap_or_else(|| file.clone())
             } else {
@@ -92,10 +92,6 @@ pub(crate) fn write(world: &World, scope: &Scope, id: &str, level: &str, changed
     }
 }
 
-/// The zone receipts the repository node keeps relying on beside those its zones gave this run: for every zone not
-/// proved now, its receipt for the zone's code now at the top zone level, the one its last receipt relied on when
-/// the zone has not changed since (a deleted file changes it). A zone with no receipt for its code now gives none:
-/// the repository's tests that reach it were picked from its change.
 fn kept_children(world: &World, scope: &Scope) -> Result<Vec<String>, String> {
     let error = |e: String| format!("4:{e}");
     let Some(top) = scope.zone_levels.last() else { return Ok(Vec::new()) };
@@ -108,7 +104,6 @@ fn kept_children(world: &World, scope: &Scope) -> Result<Vec<String>, String> {
     Ok(kept)
 }
 
-/// The file the stored test id `test` is written in, by its runner; None when no runner of `jin.toml` owns the id.
 pub(crate) fn file_of(world: &World, test: &str) -> Result<Option<String>, String> {
     for runner in &world.config.runners {
         if let Some(case) = TestCase::parse(test, runner) {
@@ -118,9 +113,6 @@ pub(crate) fn file_of(world: &World, test: &str) -> Result<Option<String>, Strin
     Ok(None)
 }
 
-/// The file that decides the node and level of stored test id `test`: when Ting could not place it in a file (its
-/// `file_of` ends with `/`) and its runner knows a single declared source file holding it (`holder_of`), that declared
-/// file; otherwise `file_of`.
 pub(crate) fn owner_file(world: &World, scope: &Scope, test: &str) -> Result<Option<String>, String> {
     for runner in &world.config.runners {
         if let Some(case) = TestCase::parse(test, runner) {

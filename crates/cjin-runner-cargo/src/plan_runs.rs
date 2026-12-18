@@ -36,7 +36,7 @@ const CHILD_ENV_HEADROOM: [usize; 15] = [
 
 impl Cargo<'_> {
     pub(super) fn plan_runs(
-        &self, case: &TestCase, names: &[&str], listed: Option<&[String]>, program: &str, env: &[(String, String)],
+        &self, case: &TestCase, names: &[&str], listed: Option<&[(String, bool)]>, program: &str, env: &[(String, String)],
     ) -> Vec<LibtestRun> {
         let fixed = fixed_size(program, env, &std::env::vars_os().collect::<Vec<_>>(), cfg!(unix));
         let file = self.test_file(case).unwrap_or_else(|_| case.file());

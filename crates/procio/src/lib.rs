@@ -69,7 +69,7 @@ mod parse_cpu_time;
 #[cfg(all(unix, not(target_os = "linux")))]
 mod parse_process_table;
 mod path_candidates;
-mod poll_exit_after_pipes;
+mod pipe_grace;
 mod proc_error;
 mod proc_error_display;
 mod proc_error_source;
@@ -174,6 +174,7 @@ pub use cmd::Cmd;
 pub use measured::Measured;
 pub use outcome::Outcome;
 pub use output::Output;
+pub use pipe_grace::PIPE_GRACE;
 pub use proc_error::ProcError;
 pub use protected_folders::PROTECTED_FOLDERS;
 pub use read_kind::ReadKind;
@@ -239,8 +240,6 @@ mod parse_cpu_time_tests;
 mod parse_process_table_tests;
 #[cfg(test)]
 mod path_candidates_tests;
-#[cfg(test)]
-mod poll_exit_after_pipes_tests;
 #[cfg(test)]
 mod proc_error_display_tests;
 #[cfg(test)]
