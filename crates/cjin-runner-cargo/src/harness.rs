@@ -96,7 +96,13 @@ impl Artifacts {
                 fault: Some(why.clone()), message: why, tracer_fault: false, tree_changed: false, retry_on_change: None,
             });
         };
-        built.extend(self.harness(runner, binary)?);
+        let Some(inputs) = self.harness(runner, binary)? else {
+            let why = Self::missing_harness(binary);
+            return Err(RunError::Pending {
+                fault: Some(why.clone()), message: why, tracer_fault: true, tree_changed: false, retry_on_change: None,
+            });
+        };
+        built.extend(inputs);
         built.extend(compiled.iter().cloned());
         if let Some(file) = runner.ctx.evaluator.changed_since(compiled, staged.built) {
             let why = format!("{file} changed after {} was built. Prove again when nothing is editing the tree.", case.id);

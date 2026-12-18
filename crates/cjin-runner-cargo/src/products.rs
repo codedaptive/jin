@@ -11,15 +11,15 @@ pub(super) struct Producer {
     pub(super) program: Option<String>,
     pub(super) linked: Vec<Row>,
     pub(super) links: Option<std::collections::BTreeSet<String>>,
-    root: String,
-    workspace: PathBuf,
+    pub(super) root: String,
+    pub(super) workspace: PathBuf,
     source: Option<PathBuf>,
     info: Vec<PathBuf>,
     dev: bool,
 }
 
 impl Producer {
-    fn new(root: &str, workspace: &Path, message: &Value, path: &Path) -> Self {
+    pub(super) fn new(root: &str, workspace: &Path, message: &Value, path: &Path) -> Self {
         let target = &message["target"];
         let test = message["profile"]["test"] == true;
         let mut info = vec![path.with_extension("d")];
@@ -84,12 +84,10 @@ impl Producer {
 }
 
 impl Artifacts {
-    /// Metadata defines the boundary. Only this invocation's compiler messages identify files.
-    pub(super) fn collect(&mut self, runner: &Cargo, workspace: &Path, meta: &Value, out: &str) -> Result<(), String> {
+    pub(super) fn collect(&mut self, runner: &Cargo, workspace: &Path, meta: &Value, out: &str, wanted: &[String]) -> Result<(), String> {
         let target = meta["target_directory"].as_str().ok_or("cargo metadata omitted target_directory")?;
         self.candidates(runner, meta, Path::new(target));
-        self.files.retain(|_, (_, p)| p.workspace != workspace);
-        self.staged.retain(|path, _| self.files.contains_key(&super::snapshot::resolved(path)));
+        self.forget_rebuilt(workspace, wanted);
         self.targets.insert(Path::new(target).canonicalize().map_err(|e| format!("{target}: {e}"))?);
         let units = runner.reads.map(|_| super::compilation::Compilation::from_output(meta, out)).transpose()?.unwrap_or_default();
         for message in out.lines().filter_map(|line| serde_json::from_str::<Value>(line).ok()) {

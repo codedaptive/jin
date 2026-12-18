@@ -23,14 +23,13 @@ impl Artifacts {
         }
     }
 
-    /// Include recorded compilation inputs when the harness has a traced build.
-    pub(super) fn harness(&self, runner: &Cargo, binary: &Path) -> Result<Vec<cjin_rows::Row>, String> {
+    pub(super) fn harness(&self, runner: &Cargo, binary: &Path) -> Result<Option<Vec<cjin_rows::Row>>, String> {
         let Some((stamp, producer)) = self.files.get(&resolved(binary)) else {
-            return Err(format!("no Cargo output for {}", binary.display()));
+            return Ok(None);
         };
         let mut rows = producer.stored(runner, &stamp.hash)?.unwrap_or_default();
         rows.extend(producer.linked.iter().cloned());
-        Ok(rows)
+        Ok(Some(rows))
     }
 
     /// The packages harness `binary` links, by cargo's id (`Cargo::linked`); None when nothing tells.
