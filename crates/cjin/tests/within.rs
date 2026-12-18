@@ -62,8 +62,6 @@ fn r61_a_first_bounded_proof_with_no_stored_durations_runs_its_tests() {
     assert_eq!((known["exit"].as_i64(), known["ran"].as_i64()), (Some(0), Some(6)), "{known}");
 }
 
-/// A Ting that never answers: `prove --within 1s` still ends at the bound, with nothing added to it (ruling 61),
-/// naming the call it stopped, instead of waiting for Ting.
 #[test]
 fn the_bound_holds_through_a_ting_call_that_never_ends() {
     let dir = tempfile::tempdir().unwrap();
@@ -86,8 +84,9 @@ fn the_bound_holds_through_a_ting_call_that_never_ends() {
     let took = started.elapsed();
     let value: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap_or_else(|e| panic!("{e}: {out:?}"));
     assert!(took < std::time::Duration::from_secs(20), "prove --within 1s waited {took:?} for Ting: {value}");
-    assert_ne!(value["exit"], 0, "{value}");
+    assert_eq!(value["exit"], 4, "{value}");
     assert!(value.to_string().contains("was stopped at the bound --within gave this invocation"), "{value}");
+    assert!(value.to_string().contains("0 test runs started"), "{value}");
 }
 
 /// Ruling 72: under `--within`, the first test file of a call is launched though its stored durations add up to more

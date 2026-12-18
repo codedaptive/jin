@@ -5,6 +5,9 @@
 mod context;
 mod prove;
 mod runners;
+mod ting_refusal;
+#[cfg(test)]
+mod ting_refusal_tests;
 mod verbs;
 
 /// When this process started: `prove --within` counts from here (ruling 49).

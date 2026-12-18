@@ -177,7 +177,7 @@ dependencies = [
 
 [[package]]
 name = "checks"
-version = "2.0.11"
+version = "2.0.12"
 dependencies = [
  "toml",
 ]
@@ -207,7 +207,7 @@ dependencies = [
 
 [[package]]
 name = "cjin"
-version = "2.0.11"
+version = "2.0.12"
 dependencies = [
  "ccsrv-db",
  "cjin-cases",
@@ -244,7 +244,7 @@ dependencies = [
 
 [[package]]
 name = "cjin-acceptance"
-version = "2.0.11"
+version = "2.0.12"
 dependencies = [
  "serde_json",
  "tempfile",
@@ -252,14 +252,14 @@ dependencies = [
 
 [[package]]
 name = "cjin-cases"
-version = "2.0.11"
+version = "2.0.12"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "cjin-config"
-version = "2.0.11"
+version = "2.0.12"
 dependencies = [
  "cjin-cases",
  "toml",
@@ -267,14 +267,14 @@ dependencies = [
 
 [[package]]
 name = "cjin-diff"
-version = "2.0.11"
+version = "2.0.12"
 dependencies = [
  "cjin-rows",
 ]
 
 [[package]]
 name = "cjin-discovery"
-version = "2.0.11"
+version = "2.0.12"
 dependencies = [
  "cjin-cases",
  "cjin-diff",
@@ -287,7 +287,7 @@ dependencies = [
 
 [[package]]
 name = "cjin-evaluator"
-version = "2.0.11"
+version = "2.0.12"
 dependencies = [
  "cjin-rows",
  "cjin-tree",
@@ -297,7 +297,7 @@ dependencies = [
 
 [[package]]
 name = "cjin-execution"
-version = "2.0.11"
+version = "2.0.12"
 dependencies = [
  "cjin-cases",
  "cjin-evaluator",
@@ -312,7 +312,7 @@ dependencies = [
 
 [[package]]
 name = "cjin-feedback"
-version = "2.0.11"
+version = "2.0.12"
 dependencies = [
  "cjin-cases",
  "cjin-report",
@@ -321,7 +321,7 @@ dependencies = [
 
 [[package]]
 name = "cjin-launch"
-version = "2.0.11"
+version = "2.0.12"
 dependencies = [
  "cjin-cases",
  "cjin-report",
@@ -333,18 +333,18 @@ dependencies = [
 
 [[package]]
 name = "cjin-nodes"
-version = "2.0.11"
+version = "2.0.12"
 dependencies = [
  "cjin-cases",
 ]
 
 [[package]]
 name = "cjin-outcome"
-version = "2.0.11"
+version = "2.0.12"
 
 [[package]]
 name = "cjin-procedure"
-version = "2.0.11"
+version = "2.0.12"
 dependencies = [
  "cjin-cases",
  "cjin-diff",
@@ -364,7 +364,7 @@ dependencies = [
 
 [[package]]
 name = "cjin-receipt"
-version = "2.0.11"
+version = "2.0.12"
 dependencies = [
  "serde",
  "sha2 0.10.9",
@@ -372,14 +372,14 @@ dependencies = [
 
 [[package]]
 name = "cjin-repo"
-version = "2.0.11"
+version = "2.0.12"
 dependencies = [
  "sha2 0.10.9",
 ]
 
 [[package]]
 name = "cjin-repo-contract"
-version = "2.0.11"
+version = "2.0.12"
 dependencies = [
  "cjin-repo",
  "cjin-repo-git",
@@ -390,7 +390,7 @@ dependencies = [
 
 [[package]]
 name = "cjin-repo-git"
-version = "2.0.11"
+version = "2.0.12"
 dependencies = [
  "ccvcslib",
  "cjin-repo",
@@ -401,7 +401,7 @@ dependencies = [
 
 [[package]]
 name = "cjin-report"
-version = "2.0.11"
+version = "2.0.12"
 dependencies = [
  "cjin-cases",
  "cjin-rows",
@@ -410,7 +410,7 @@ dependencies = [
 
 [[package]]
 name = "cjin-rows"
-version = "2.0.11"
+version = "2.0.12"
 dependencies = [
  "sha1",
  "sha2 0.10.9",
@@ -418,7 +418,7 @@ dependencies = [
 
 [[package]]
 name = "cjin-runner"
-version = "2.0.11"
+version = "2.0.12"
 dependencies = [
  "cjin-cases",
  "cjin-rows",
@@ -428,7 +428,7 @@ dependencies = [
 
 [[package]]
 name = "cjin-runner-cargo"
-version = "2.0.11"
+version = "2.0.12"
 dependencies = [
  "cjin-cases",
  "cjin-evaluator",
@@ -448,7 +448,7 @@ dependencies = [
 
 [[package]]
 name = "cjin-runner-contract"
-version = "2.0.11"
+version = "2.0.12"
 dependencies = [
  "cjin-cases",
  "cjin-evaluator",
@@ -470,7 +470,7 @@ dependencies = [
 
 [[package]]
 name = "cjin-runner-pytest"
-version = "2.0.11"
+version = "2.0.12"
 dependencies = [
  "cjin-cases",
  "cjin-execution",
@@ -481,7 +481,7 @@ dependencies = [
 
 [[package]]
 name = "cjin-runner-swift"
-version = "2.0.11"
+version = "2.0.12"
 dependencies = [
  "cjin-cases",
  "cjin-execution",
@@ -494,7 +494,7 @@ dependencies = [
 
 [[package]]
 name = "cjin-store"
-version = "2.0.11"
+version = "2.0.12"
 dependencies = [
  "cjin-receipt",
  "cjin-rows",
@@ -502,7 +502,7 @@ dependencies = [
 
 [[package]]
 name = "cjin-store-contract"
-version = "2.0.11"
+version = "2.0.12"
 dependencies = [
  "ccsrv-db",
  "cjin-receipt",
@@ -518,7 +518,7 @@ dependencies = [
 
 [[package]]
 name = "cjin-store-db"
-version = "2.0.11"
+version = "2.0.12"
 dependencies = [
  "ccsrv-db",
  "cjin-rows",
@@ -530,11 +530,11 @@ dependencies = [
 
 [[package]]
 name = "cjin-ting"
-version = "2.0.11"
+version = "2.0.12"
 
 [[package]]
 name = "cjin-ting-cli"
-version = "2.0.11"
+version = "2.0.12"
 dependencies = [
  "cjin-runner",
  "cjin-ting",
@@ -545,7 +545,7 @@ dependencies = [
 
 [[package]]
 name = "cjin-ting-contract"
-version = "2.0.11"
+version = "2.0.12"
 dependencies = [
  "cjin-ting",
  "cjin-ting-cli",
@@ -555,11 +555,11 @@ dependencies = [
 
 [[package]]
 name = "cjin-tracer"
-version = "2.0.11"
+version = "2.0.12"
 
 [[package]]
 name = "cjin-tracer-contract"
-version = "2.0.11"
+version = "2.0.12"
 dependencies = [
  "cjin-rows",
  "cjin-tracer",
@@ -570,7 +570,7 @@ dependencies = [
 
 [[package]]
 name = "cjin-tracer-procio"
-version = "2.0.11"
+version = "2.0.12"
 dependencies = [
  "cjin-rows",
  "cjin-tracer",
@@ -579,7 +579,7 @@ dependencies = [
 
 [[package]]
 name = "cjin-tree"
-version = "2.0.11"
+version = "2.0.12"
 dependencies = [
  "cjin-rows",
  "sha2 0.10.9",
@@ -587,14 +587,14 @@ dependencies = [
 
 [[package]]
 name = "cjin-zonemap"
-version = "2.0.11"
+version = "2.0.12"
 dependencies = [
  "cjin-cases",
 ]
 
 [[package]]
 name = "cli"
-version = "2.0.11"
+version = "2.0.12"
 dependencies = [
  "ccvcslib",
  "checks",
@@ -1403,7 +1403,7 @@ dependencies = [
 
 [[package]]
 name = "procio"
-version = "2.0.11"
+version = "2.0.12"
 dependencies = [
  "libc",
  "windows-sys 0.61.2",
@@ -1452,7 +1452,7 @@ checksum = "63b8176103e19a2643978565ca18b50549f6101881c443590420e4dc998a3c69"
 
 [[package]]
 name = "receipts"
-version = "2.0.11"
+version = "2.0.12"
 dependencies = [
  "ccvcslib",
  "checks",
@@ -1477,14 +1477,14 @@ dependencies = [
 
 [[package]]
 name = "repo-fake"
-version = "2.0.11"
+version = "2.0.12"
 dependencies = [
  "cjin-repo",
 ]
 
 [[package]]
 name = "runner-fake"
-version = "2.0.11"
+version = "2.0.12"
 dependencies = [
  "cjin-cases",
  "cjin-rows",
@@ -1493,7 +1493,7 @@ dependencies = [
 
 [[package]]
 name = "runners"
-version = "2.0.11"
+version = "2.0.12"
 dependencies = [
  "ccvcslib",
  "checks",
@@ -1711,7 +1711,7 @@ dependencies = [
 
 [[package]]
 name = "store-memory"
-version = "2.0.11"
+version = "2.0.12"
 dependencies = [
  "cjin-rows",
  "cjin-store",
@@ -1776,7 +1776,7 @@ dependencies = [
 
 [[package]]
 name = "ting-fake"
-version = "2.0.11"
+version = "2.0.12"
 dependencies = [
  "cjin-ting",
 ]
@@ -1892,7 +1892,7 @@ checksum = "009dbb7700f11c55ef83aebbe4c0e9cf1f1ac0844bd8d6f00dc38f302026e13a"
 
 [[package]]
 name = "tracer-fake"
-version = "2.0.11"
+version = "2.0.12"
 dependencies = [
  "cjin-tracer",
 ]

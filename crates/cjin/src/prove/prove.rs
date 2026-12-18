@@ -59,7 +59,7 @@ fn prove_inner(args: &ProveArgs, started: Instant, report: &mut Report) -> Resul
         Err(TingError::Other(msg)) if !msg.contains("was stopped at the bound") => {
             return Err(format!("3:Ting's answer cannot be used ({msg}). Run ccting sync {}, then prove again.", repo.top.display()));
         }
-        Err(other) => return Err(format!("3:{other}")),
+        Err(other) => return Err(crate::ting_refusal::ting_refusal(other)),
     }
     let config = package_roots(&repo.top, config)?;
     let ctx = open_context_with(!args.plan, Some(config))?;

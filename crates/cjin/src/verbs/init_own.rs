@@ -114,7 +114,7 @@ fn users(ting: &CliTing, files: &[String], filters: &[String], progress: &Progre
         return Ok(Vec::new());
     }
     progress.allow(filters.len())?;
-    let (reach, calls) = ting.dependents_named(files, filters).map_err(|e| format!("3:{e}"))?;
+    let (reach, calls) = ting.dependents_named(files, filters).map_err(crate::ting_refusal::ting_refusal)?;
     progress.asked(calls);
     let stops = reach.stops();
     if !stops.is_empty() {

@@ -168,7 +168,7 @@ fn run(args: &[String], progress: &Progress) -> Result<String, String> {
     let ting = CliTing::from_env(&repo.top);
     let mut declared = BTreeMap::new();
     let mut known = BTreeSet::new();
-    for file in ting.test_files().map_err(|e| format!("3:{e}"))? {
+    for file in ting.test_files().map_err(crate::ting_refusal::ting_refusal)? {
         known.insert(file.path.clone());
         if let Some(level) = file.level {
             if zone_levels.contains(&level) {
@@ -355,7 +355,7 @@ fn measure(ting: &CliTing, top: &std::path::Path, survey: &mut Survey, tests: &B
         among.extend(loose_folders.iter().cloned());
         let calls = cjin_ting_cli::path_globs(&among).len();
         progress.allow(calls)?;
-        let reach = ting.dependents(&own, &among).map_err(|e| format!("3:{e}"))?;
+        let reach = ting.dependents(&own, &among).map_err(crate::ting_refusal::ting_refusal)?;
         progress.asked(calls);
         let stops = reach.stops();
         if !stops.is_empty() {
