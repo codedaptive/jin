@@ -411,17 +411,19 @@ impl Scope {
             if !self.admits(&path, level.as_deref()) {
                 continue;
             }
+            let zone = self.zone_of(&path);
+            let runs = cjin_nodes::effective_levels(&self.tree, level.as_deref(), zone.as_deref());
             match level {
                 None => { self.guessed.insert(path); }
+                Some(word) if runs.iter().any(|(_, w)| *w == word) => { self.declared.insert(path, word); }
                 Some(word) if !levels.contains(&word) => {
                     let line = crate::unknown_level::unknown_level(&path, &word, levels);
                     self.unread.insert(path, line);
                 }
-                Some(word) if self.tree.tier_of(&word).is_some_and(|t| t < top) && self.zone_of(&path).is_none() => {
+                Some(word) => {
                     let line = crate::unzoned_level::unzoned_level(&path, &word, above);
                     self.unread.insert(path, line);
                 }
-                Some(word) => { self.declared.insert(path, word); }
             }
         }
         if self.changed.is_empty() {
