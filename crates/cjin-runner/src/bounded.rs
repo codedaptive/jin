@@ -89,12 +89,9 @@ impl Pipes {
     }
 
 
-    /// What the child wrote to its standard output and error, once it has ended: read until both close, or for
-    /// `PIPE_GRACE` at most, past the invocation's bound only by the moment a closed pipe takes to drain; a process it
-    /// left holding them open is not waited for.
     pub fn finish(self) -> (Vec<u8>, Vec<u8>) {
         let now = Instant::now();
-        let mut end = now + crate::PIPE_GRACE;
+        let mut end = now + procio::PIPE_GRACE;
         if let Some(bound) = crate::deadline() {
             end = end.min(bound.max(now + Duration::from_millis(100)));
         }

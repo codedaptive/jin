@@ -63,7 +63,3 @@ pub fn stopped_at_bound(id: &str, ran: Duration) -> String {
     format!("{id} was stopped by the bound --within gave this invocation after {:.1} s, before it ended; it runs again on the \
         next call. A test may take up to {} s: give a --within that leaves that much after building.", ran.as_secs_f64(), TEST_DEADLINE.as_secs())
 }
-
-/// How long the output of a command that ended is still read: a process it left running may hold its pipes open,
-/// and the output a command wrote before it ended is read well within this. Never past the invocation's bound.
-pub const PIPE_GRACE: Duration = Duration::from_secs(2);

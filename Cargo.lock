@@ -423,6 +423,7 @@ dependencies = [
  "cjin-cases",
  "cjin-rows",
  "libc",
+ "procio",
  "tempfile",
 ]
 
