@@ -396,7 +396,7 @@ impl Scope {
         if self.changed.is_empty() && self.moved.is_empty() {
             return Ok(());
         }
-        world.ting.check_fresh().map_err(|e| Self::fresh_error(world.top, e))?;
+        world.ting.check_fresh().map_err(|e| crate::fresh_error::fresh_error(world.top, e))?;
         let levels = &world.config.levels;
         let top = self.tree.root().tier;
         let above = levels.iter().find(|l| self.tree.tier_of(l) == Some(top)).map(String::as_str);
@@ -446,15 +446,4 @@ fn outside_moved(world: &World, path: &str, hash: &str) -> bool {
 /// file. Paths are written as `cjin_cases::normal_path` writes them.
 pub(crate) fn within(paths: &[String], file: &str) -> bool {
     paths.iter().any(|p| cjin_cases::path_within(p, file))
-}
-
-impl Scope {
-    pub(crate) fn fresh_error(top: &std::path::Path, error: cjin_ting::TingError) -> String {
-        match error {
-            cjin_ting::TingError::Other(msg) if !msg.contains("was stopped at the bound") => {
-                format!("3:Ting's answer cannot be used ({msg}). Run ccting sync {}, then prove again.", top.display())
-            }
-            other => format!("3:{other}"),
-        }
-    }
 }
