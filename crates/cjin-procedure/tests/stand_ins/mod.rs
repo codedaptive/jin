@@ -5,7 +5,7 @@ use cjin_cases::{JinConfig, RunnerConfig, TestCase, ZoneConfig};
 use cjin_procedure::{prove, Ask, Proved, Runners, World};
 use cjin_repo::{FileStates, Files, Repository};
 use cjin_report::Report;
-use cjin_rows::{ReadRows, Row, RowSource, OUT, STAT, WT};
+use cjin_rows::{ReadRows, Row, RowSource, LIST, OUT, STAT, WT};
 use cjin_runner::{Discovery, ListingError, RunError, Runner, TestRun};
 use cjin_ting::{Note, Reach, TestFile};
 use std::collections::{BTreeMap, BTreeSet};
@@ -72,7 +72,7 @@ pub struct Repo {
     pub peak: std::sync::atomic::AtomicUsize,
     /// What each proof said before its report, in order, across proofs.
     pub said: Mutex<Vec<String>>,
-    /// The files each test probes for existence (`stat`), besides what it reads.
+    pub lists: BTreeMap<String, Vec<String>>,
     pub probes: BTreeMap<String, Vec<String>>,
     /// The files each test is built from, kept as its result's group, apart from what it reads.
     pub compiled: BTreeMap<String, Vec<String>>,
@@ -108,6 +108,7 @@ impl Repo {
             outside: BTreeMap::new(), refuse: false, sparse: Vec::new(), zones: Vec::new(), listed: Mutex::default(),
             roots: ["a", "b", "top"].map(String::from).to_vec(), cargo_roots: vec!["a".into()], swift_roots: Vec::new(), probes: BTreeMap::new(), compiled: BTreeMap::new(),
             budget: None, jobs: 1, said: Mutex::default(), kill: None, peak: Default::default(), listing_rows: false, prepared: Mutex::default(),
+            lists: BTreeMap::new(),
             store: Memory::default(),
             asked: Mutex::default(),
             holders: BTreeMap::new(),
@@ -156,7 +157,8 @@ impl Repo {
         let ting = ting_fake::Fake { files: files.clone(), reaches, passages: BTreeMap::new(), declarations: BTreeMap::new() };
         let repo = SparseRepo {
             inner: repo_fake::Fake(
-                Default::default(), FileStates(self.states.clone()), [("HEAD".to_string(), FileStates(self.base.clone()))].into(),
+                Files { tracked: self.states.keys().cloned().collect(), ..Files::default() },
+                FileStates(self.states.clone()), [("HEAD".to_string(), FileStates(self.base.clone()))].into(),
             ),
             sparse: self.sparse.iter().cloned().collect(),
         };
@@ -218,6 +220,7 @@ impl Repo {
             }).collect();
             let present = |f: &String| if self.states.contains_key(f) && !self.sparse.contains(f) { "f" } else { "-" };
             rows.extend(self.probes.get(test).into_iter().flatten().map(|f| Row::new(STAT, f.as_str(), present(f))));
+            rows.extend(self.lists.get(test).into_iter().flatten().map(|folder| Row::new(LIST, folder, "-")));
             let group = self.compiled.get(test).map(|files| {
                 let members: Vec<Row> = files.iter().map(|f| match self.outside.get(f) {
                     Some(state) => Row::new(OUT, f.as_str(), state.as_str()),

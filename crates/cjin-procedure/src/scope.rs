@@ -27,6 +27,7 @@ pub(crate) struct Scope {
     pub tree: Tree,
     pub states: FileStates,
     pub left_out: BTreeSet<String>,
+    pub tracked: BTreeSet<String>,
     /// The zone levels and the repository levels asked for, lowest first.
     pub zone_levels: Vec<String>,
     pub repo_levels: Vec<String>,
@@ -88,8 +89,14 @@ impl Scope {
             None => tree.children(ROOT).iter().map(|zone| zone.id.clone()).collect(),
         };
         let base = world.repo.file_states_at(world.top, &ask.base).map_err(|e| format!("3:{e}"))?;
+        let left_out = world.repo.left_out_files(world.top).map_err(|e| format!("4:{e}"))?;
+        let tracked = if left_out.is_empty() {
+            BTreeSet::new()
+        } else {
+            world.repo.files(world.top).map_err(|e| format!("4:{e}"))?.tracked
+        };
         let mut scope = Scope {
-            left_out: world.repo.left_out_files(world.top).map_err(|e| format!("4:{e}"))?,
+            left_out, tracked,
             tree, states, zone_levels, repo_levels, zones: Vec::new(), root: false, changed: BTreeMap::new(),
             declared: BTreeMap::new(), guessed: BTreeSet::new(), reach: BTreeMap::new(), moved: BTreeSet::new(),
             declared_only: BTreeMap::new(), per_file: RefCell::default(), whole_zone: RefCell::default(), ting_files: RefCell::default(),
