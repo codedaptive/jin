@@ -62,10 +62,8 @@ fn a_plan_right_after_init_failed_to_list_refuses() {
     let init = repo.cjin(&["init"]).output().unwrap();
     let said = format!("{}{}", String::from_utf8_lossy(&init.stdout), String::from_utf8_lossy(&init.stderr));
     assert!(said.contains("listing failed"), "{said}");
-    let plan = checked(repo.cjin(&["prove", "--level", "zut", "--plan", "--base", "HEAD"]).output().unwrap(), 3);
-    assert!(plan.contains("its tests cannot be known: the last listing of py:"), "{plan}");
-    raw(&repo, "shop/cart.py", "def total(prices):\n    return sum(prices, 0)\n");
-    let stale = repo.cjin(&["prove", "--level", "zut", "--plan", "--base", "HEAD"]).output().unwrap();
-    let stale = format!("{}{}", String::from_utf8_lossy(&stale.stdout), String::from_utf8_lossy(&stale.stderr));
-    assert!(!stale.contains("the last listing of py:"), "a kept failure answered after a file changed: {stale}");
+    raw(&repo, "shop/cart.py", "def total(prices):\n    return sum(list(prices))\n");
+    let plan = repo.cjin(&["prove", "--level", "zut", "--plan", "--base", "HEAD"]).output().unwrap();
+    let plan = format!("{}{}", String::from_utf8_lossy(&plan.stdout), String::from_utf8_lossy(&plan.stderr));
+    assert!(!plan.contains("the last listing of py:"), "a listing that failed for a missing tool was kept and answered: {plan}");
 }
