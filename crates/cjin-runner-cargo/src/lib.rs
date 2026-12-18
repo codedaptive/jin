@@ -18,6 +18,8 @@ mod compiled_inputs;
 mod selection;
 mod kept_failures;
 mod place;
+mod choose;
+mod ask_ting;
 mod place_names;
 mod kept_places;
 mod build_cargo;
