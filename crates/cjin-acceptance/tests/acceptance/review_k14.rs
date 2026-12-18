@@ -40,7 +40,9 @@ fn item_1_a_plan_never_takes_a_file_added_after_the_stored_listing_for_one_holdi
     let proof = checked(repo.cjin(&["prove", "--level", "zut", "--base", "HEAD"]).output().unwrap(), 0);
     assert!(proof.contains("tests/test_more.py declares no level"), "{proof}");
     assert!(proof.lines().any(|l| l.starts_with("ran") && l.contains("test_empty")), "{proof}");
-    checked(repo.cjin(&["prove", "--level", "zut", "--base", "HEAD", "--plan"]).output().unwrap(), 0);
+    raw(&repo, "shop/cart.py", "def total(prices):\n    return sum(p for p in prices)\n");
+    let plan = checked(repo.cjin(&["prove", "--level", "zut", "--base", "HEAD", "--plan"]).output().unwrap(), 0);
+    assert!(plan.lines().any(|l| l.starts_with("would run") && l.contains("tests/test_more.py")), "{plan}");
 }
 
 /// Item 3: a test file whose declaration alone moves from a zone level to a repository level is proved at the level it

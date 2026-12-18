@@ -129,9 +129,6 @@ fn item_4_a_committed_declaration_move_to_a_level_with_no_receipt_moves_its_test
     assert!(line("zit").contains("(1 tests)"), "the moved test is in neither level: {moved}");
 }
 
-/// Part B (should fix, tests_for.rs): `tests-for` tells a test's level by the file the runner last placed it in, not
-/// by a name guessed from its id: a unit test written in a test module of its own (`src/one_tests.rs`, ruling 77) that
-/// declares zit is a zit test, never one of the lowest level.
 #[test]
 fn tests_for_uses_the_latest_real_placement() {
     let repo = crate_a();
@@ -146,6 +143,7 @@ fn tests_for_uses_the_latest_real_placement() {
     let test = parsed["tests"].as_array().unwrap().iter().find(|t| t["test"].as_str().unwrap_or("").ends_with("one_is_still_one"))
         .unwrap_or_else(|| panic!("{json}"));
     assert_eq!(test["level"], "zit", "{json}");
+    assert_eq!(test["levels"], serde_json::json!(["zit"]), "{json}");
 }
 
 #[test]
@@ -160,6 +158,7 @@ fn tests_for_puts_an_undeclared_test_file_at_the_levels_its_place_allows() {
         let parsed: serde_json::Value = serde_json::from_str(json.trim()).unwrap();
         let test = parsed["tests"].as_array().unwrap().iter().find(|t| t["test"].as_str().unwrap_or("").ends_with("one_is_still_one"))
             .unwrap_or_else(|| panic!("{level}: {json}"));
-        assert_eq!(test["level"], serde_json::json!(["zut", "rit"]), "{level}: {json}");
+        assert_eq!(test["level"], "zut", "{level}: {json}");
+        assert_eq!(test["levels"], serde_json::json!(["zut", "rit"]), "{level}: {json}");
     }
 }

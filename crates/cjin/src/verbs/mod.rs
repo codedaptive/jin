@@ -23,6 +23,9 @@ mod init_measure_tests;
 mod init_questions_tests;
 #[cfg(test)]
 mod init_zoned_tests;
+mod level_filter;
+#[cfg(test)]
+mod level_filter_tests;
 mod linked_away;
 mod new_test;
 mod proven;
