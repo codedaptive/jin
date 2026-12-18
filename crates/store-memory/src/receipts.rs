@@ -18,6 +18,7 @@ impl Receipts for Memory {
             }
             if !state.receipts.iter().any(|(key, _)| *key == id) {
                 state.receipts.push((id.clone(), receipt.clone()));
+                super::prune_receipts::prune_receipts(state, &receipt.node, &receipt.level);
             }
             Ok(id)
         })
