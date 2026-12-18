@@ -1,7 +1,6 @@
 // codechi:test zut
-use crate::undeclared_levels::undeclared_levels;
+use crate::{undeclared_levels, Tree};
 use cjin_cases::ZoneConfig;
-use cjin_nodes::Tree;
 
 #[test]
 fn places_by_tier() {

@@ -4,5 +4,13 @@ mod build;
 mod node;
 mod owner;
 mod tree;
+mod undeclared_levels;
+#[cfg(test)]
+mod undeclared_levels_tests;
+mod zone_of;
+#[cfg(test)]
+mod zone_of_tests;
 pub use node::{Node, ROOT};
 pub use tree::Tree;
+pub use undeclared_levels::undeclared_levels;
+pub use zone_of::zone_of;
