@@ -99,7 +99,7 @@ impl Repo {
         self.with_world(|world| {
             let ask = Ask {
                 include_ignored: self.include_ignored,
-                level: level.into(), zone: zone.map(String::from), base: "HEAD".into(), plan, full, because: "asked".into(), jobs: self.jobs,
+                level: level.into(), zone: zone.map(String::from), base: "HEAD".into(), default_base: None, plan, full, because: "asked".into(), jobs: self.jobs,
             };
             let mut report = Report::default();
             let proved = prove(world, &ask, &mut report);
