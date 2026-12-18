@@ -1,16 +1,6 @@
 // codechi:test zut
-use cjin_ting::{Note, Reach, TestFile, TingError};
-use cjin_ting_cli::{parse_reach, parse_tests};
-
-#[test]
-fn listing_preserves_words_and_nulls() {
-    let json = r#"{"tests":[{"path":"x","level":"smoke"},{"path":"y","level":null}]}"#;
-    assert_eq!(parse_tests(json).unwrap(), [
-        TestFile { path: "x".into(), level: Some("smoke".into()) },
-        TestFile { path: "y".into(), level: None },
-    ]);
-    assert!(matches!(parse_tests("{}"), Err(TingError::Other(_))));
-}
+use cjin_ting::{Note, Reach, TingError};
+use cjin_ting_cli::parse_reach;
 
 #[test]
 fn optional_reach_fields_can_be_absent() {

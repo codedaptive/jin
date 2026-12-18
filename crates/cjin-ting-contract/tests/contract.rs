@@ -108,6 +108,29 @@ fn readiness_and_later_questions_report_not_ready() {
         ("building", r#"echo '{"initialized":true,"version":"1.1.2","pendingChanges":{"added":0,"modified":0,"removed":0},"rebuildInProgress":true,"index":{"state":"complete"}}'"#, NotReady::NotYet(NotYetWhy::Building), "ready"),
         ("queued", r#"printf '{"indexBuild":"queued","root":"%s","queuePlace":3}\n' "${0%/*}"; exit 75"#, NotReady::NotYet(NotYetWhy::Queued(3)), "declared"),
         ("plain", r#"if [ "$1" = --version ]; then echo '1.1.2 (x)'; else echo hello; fi"#, NotReady::PlainText("hello".into()), "tests"),
+        (
+            "stale-layer",
+            r#"if [ "$1" = --version ]; then echo '1.1.3 (10571c1c91ba)'; exit 0; fi
+cat <<'JSON'
+{
+  "message": "The index layer for /repo/wo/a is being brought up to date over its base's new revision 4dcb5b7a, so it has no answer yet: call again shortly.",
+  "indexState": [
+    {
+      "folder": "/repo/wo/a",
+      "revision": "4dcb5b7a",
+      "writes": 3
+    },
+    {
+      "folder": "/repo",
+      "revision": "4dcb5b7a",
+      "writes": 12
+    }
+  ]
+}
+JSON"#,
+            NotReady::Stale("The index layer for /repo/wo/a is being brought up to date over its base's new revision 4dcb5b7a, so it has no answer yet: call again shortly.".into()),
+            "tests",
+        ),
         ("silent-question", "exec sleep 30", NotReady::Silent(1), "declared"),
     ];
     for (name, body, reason, question) in rows {

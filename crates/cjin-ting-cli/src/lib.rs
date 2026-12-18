@@ -36,6 +36,9 @@ mod parse_not_yet_tests;
 mod parse_status_tests;
 
 #[cfg(test)]
+mod parse_tests_tests;
+
+#[cfg(test)]
 mod path_globs_tests;
 
 #[cfg(test)]
