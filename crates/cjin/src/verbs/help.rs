@@ -39,8 +39,10 @@ builds and writes nothing.",
         "tests-for" => "cjin tests-for <file>... [--level <word>] [--json]: the tests whose stored results were recorded with each
 file at its bytes now (they read it, or were built from it), with the newest outcome of each, from the store alone;
 Ting is not asked what the file reaches. Runs, builds and writes nothing.
-  --level <word>      only the tests of that level and every level below it, by the level each test file declares
-                      (Ting's list of test files); a test written in product code is of the lowest level.
+  --level <word>      only tests at or below that level, by the level each test file declares. A test written
+                      in product code is of the lowest level. If a test file declares no level or a word not in
+                      jin.toml's levels, its tests take the levels its place allows: its zone's lowest level
+                      and the repository's lowest level above the zones. Outside a zone, only the latter applies.
   --json              the answer as JSON.",
         "forget" => "cjin forget <test> --because <reason>: clears a stored error or dispute of one test, so the next proof
 runs it. A pass or a plain failure is never cleared.",

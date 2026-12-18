@@ -39,33 +39,31 @@ fn would_run(text: &str, file: &str) -> bool {
     text.lines().any(|l| l.starts_with("would run") && l.contains(file))
 }
 
-/// Item 1 (★): a plan reaching a Python test file that declares no level, which the runner's last listing named tests
-/// in, refuses with the line to add, as `prove` does; it never says the file's tests would run.
 #[test]
-fn item_1_a_plan_reaching_an_undeclared_python_test_file_refuses() {
+fn item_1_an_undeclared_python_test_file_is_named_in_the_plan_and_runs() {
     let repo = shop();
     raw(&repo, "tests/test_loose.py", "from shop.cart import total\n\n\ndef test_loose():\n    assert total([2]) == 2\n");
     repo.commit();
     repo.text(&["prove", "--full", "--because", "first"], 0);
     raw(&repo, "shop/cart.py", "def total(prices):\n    return sum(list(prices))\n");
-    let plan = checked(repo.cjin(&["prove", "--plan"]).output().unwrap(), 3);
+    let plan = checked(repo.cjin(&["prove", "--plan"]).output().unwrap(), 0);
     assert!(plan.contains("tests/test_loose.py declares no level. Add this line"), "{plan}");
-    assert!(!would_run(&plan, "tests/test_loose.py"), "{plan}");
-    let proof = checked(repo.cjin(&["prove"]).output().unwrap(), 3);
+    assert!(would_run(&plan, "tests/test_loose.py"), "{plan}");
+    let proof = checked(repo.cjin(&["prove"]).output().unwrap(), 0);
     assert!(proof.contains("tests/test_loose.py declares no level. Add this line"), "{proof}");
+    assert!(proof.lines().any(|l| l.starts_with("ran") && l.contains("test_loose")), "{proof}");
 }
 
-/// Item 1 (★): the same for a Rust integration test file (`tests/`) that declares no level.
 #[test]
-fn item_1_a_plan_reaching_an_undeclared_integration_test_file_refuses() {
+fn item_1_an_undeclared_integration_test_file_is_named_in_the_plan() {
     let repo = crate_a();
     raw(&repo, "crates/a/tests/loose.rs", "#[test]\nfn loose_one() {\n    assert_eq!(a::one(), 1);\n}\n");
     repo.commit();
     repo.cjin(&["prove", "--full", "--because", "first"]).output().unwrap();
     raw(&repo, "crates/a/src/lib.rs", "pub fn one() -> i32 {\n    2 - 1\n}\n");
-    let plan = checked(repo.cjin(&["prove", "--plan"]).output().unwrap(), 3);
+    let plan = checked(repo.cjin(&["prove", "--plan"]).output().unwrap(), 0);
     assert!(plan.contains("crates/a/tests/loose.rs declares no level. Add this line"), "{plan}");
-    assert!(!would_run(&plan, "crates/a/tests/loose.rs"), "{plan}");
+    assert!(would_run(&plan, "crates/a/tests/loose.rs"), "{plan}");
 }
 
 /// Item 2 (★): a Cargo build that does not compile is recorded as a failed listing before `prove` returns, so the next
@@ -148,4 +146,20 @@ fn tests_for_uses_the_latest_real_placement() {
     let test = parsed["tests"].as_array().unwrap().iter().find(|t| t["test"].as_str().unwrap_or("").ends_with("one_is_still_one"))
         .unwrap_or_else(|| panic!("{json}"));
     assert_eq!(test["level"], "zit", "{json}");
+}
+
+#[test]
+fn tests_for_puts_an_undeclared_test_file_at_the_levels_its_place_allows() {
+    let repo = crate_a();
+    raw(&repo, "crates/a/src/lib.rs", "pub fn one() -> i32 {\n    1\n}\n\n#[cfg(test)]\nmod one_tests;\n");
+    raw(&repo, "crates/a/src/one_tests.rs", "use super::*;\n\n#[test]\nfn one_is_still_one() {\n    assert_eq!(one(), 1);\n}\n");
+    repo.commit();
+    repo.text(&["prove", "--level", "zut", "--full", "--because", "first"], 0);
+    for level in ["zut", "zit", "rit"] {
+        let json = repo.text(&["tests-for", "crates/a/src/lib.rs", "--level", level, "--json"], 0);
+        let parsed: serde_json::Value = serde_json::from_str(json.trim()).unwrap();
+        let test = parsed["tests"].as_array().unwrap().iter().find(|t| t["test"].as_str().unwrap_or("").ends_with("one_is_still_one"))
+            .unwrap_or_else(|| panic!("{level}: {json}"));
+        assert_eq!(test["level"], serde_json::json!(["zut", "rit"]), "{level}: {json}");
+    }
 }

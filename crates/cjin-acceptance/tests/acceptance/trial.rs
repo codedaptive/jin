@@ -36,9 +36,6 @@ fn apply(repo: &Repo, lines: &str) {
     }
 }
 
-/// Item 1 (ruling 64), Rust: `init --undeclared` lists the files the runner lists tests in (an integration test and a
-/// unit-test file of its own) and never a fixture (`.json`, `.nix`) or a helper module with no test; applied as given,
-/// nothing is refused. A helper declared by hand and then edited is refused with the fix that removes its line.
 #[test]
 fn item_1_undeclared_lists_only_test_files_and_a_declared_helper_is_told_to_drop_its_line() {
     let repo = Repo::cargo(&["crates/a"], "");
@@ -64,9 +61,9 @@ fn item_1_undeclared_lists_only_test_files_and_a_declared_helper_is_told_to_drop
     assert_eq!(proved["ran"], 2, "{proved}");
     raw(&repo, "crates/a/tests/common/mod.rs", "// codechi:test zut\npub fn helper() -> i32 {\n    2 - 1\n}\n");
     repo.index();
-    let refused = checked(repo.cjin(&["prove", "--level", "zut"]).output().unwrap(), 3);
-    assert!(refused.contains("crates/a/tests/common/mod.rs declares level zut, but the runner lists no test in it"), "{refused}");
-    assert!(refused.contains("remove the declaration line (codechi:test zut) if this file is a helper"), "{refused}");
+    let warned = checked(repo.cjin(&["prove", "--level", "zut"]).output().unwrap(), 0);
+    assert!(warned.contains("crates/a/tests/common/mod.rs declares level zut, but the runner lists no test in it"), "{warned}");
+    assert!(warned.contains("remove the declaration line (codechi:test zut) if this file is a helper"), "{warned}");
 }
 
 /// Item 1 (ruling 64), Python: a `conftest.py`, a fake and an `__init__.py` are never listed; the test file is.
