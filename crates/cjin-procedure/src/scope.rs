@@ -290,7 +290,7 @@ impl Scope {
             let tests = if self.wide.is_some() {
                 let zone = self.zone_of(file);
                 self.declared.iter().filter(|(test, level)| {
-                    zone.is_some() && (self.tree.tier_of(level) == Some(self.tree.root().tier) || self.zone_of(test) == zone)
+                    self.tree.tier_of(level) == Some(self.tree.root().tier) || zone.is_some() && self.zone_of(test) == zone
                 }).map(|(test, _)| test.clone()).collect()
             } else {
                 self.ask_reach(world, &[file.to_owned()])?.tests.into_keys().collect()
