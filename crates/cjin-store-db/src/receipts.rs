@@ -1,5 +1,5 @@
 use super::{predicates::*, Database};
-use ccsrv_db::persistence_kit::{Column, OrderClause, RowStore, StoragePredicate};
+use ccsrv_db::persistence_kit::{Column, OrderClause, RowStore};
 use ccsrv_db::{int_of, text_of, Db, DbError};
 use cjin_store::{Receipt, Receipts, States, REFUSED_RECEIPT};
 use std::collections::BTreeSet;
@@ -7,18 +7,16 @@ use std::collections::BTreeSet;
 use super::RECEIPTS;
 
 impl Receipts for Database {
-    /// Saves `receipt` in one transaction with what it stands on: refused (Err starting with `REFUSED_RECEIPT`) when
-    /// a result it holds is disputed by a failure or error recorded under the same registration, or a receipt below
-    /// it no longer exists.
     fn save_receipt(&self, receipt: &Receipt) -> Result<String, String> {
+        self.check("save_receipt", std::time::Instant::now())?;
         let id = receipt.id();
-        let text = |json: serde_json::Result<String>| json.map_err(|e| e.to_string());
+        let text = |json: serde_json::Result<String>| json.map_err(|e| self.failure("save_receipt", e));
         let tests = text(serde_json::to_string(&receipt.tests))?;
         let children = text(serde_json::to_string(&receipt.children))?;
         let files = text(serde_json::to_string(&receipt.files))?;
         let outside = text(serde_json::to_string(&receipt.outside))?;
         let indexed = self.1 >= super::INDEXED;
-        let saved = self.0.write(|store| {
+        let saved = self.write("save_receipt", |store| {
             if let Some(why) = disputed(store, receipt)? {
                 return Ok(Err(why));
             }
@@ -55,27 +53,28 @@ impl Receipts for Database {
                 }
             }
             Ok(Ok(id.clone()))
-        }).map_err(|e| e.to_string())?;
+        }).map_err(|e| self.failure("save_receipt", e))?;
         saved
     }
 
     fn receipt(&self, id: &str) -> Result<Option<Receipt>, String> {
-        self.read_receipt(eq("receipts", "id", id))
+        self.read_receipt("receipt", eq("receipts", "id", id))
     }
 
     fn receipt_for(&self, node: &str, level: &str, code: &str) -> Result<Option<Receipt>, String> {
-        self.read_receipt(all_eq("receipts", &[("node", node), ("level", level), ("code", code)]))
+        self.read_receipt("receipt_for", all_eq("receipts", &[("node", node), ("level", level), ("code", code)]))
     }
 
     fn latest_receipt(&self, node: &str, level: &str) -> Result<Option<Receipt>, String> {
+        self.check("latest_receipt", std::time::Instant::now())?;
         if self.1 < RECEIPTS {
             return Ok(None);
         }
         let order = [OrderClause::descending(Column::new("receipt_states", "sequence"))];
         let which = all_eq("receipt_states", &[("node", node), ("level", level)]);
-        let rows = self.0.read(|store| {
+        let rows = self.read("latest_receipt", |store| {
             store.query("receipt_states", Some(&which), &order, Some(1), None).map_err(Db::kit)
-        }).map_err(|e| e.to_string())?;
+        }).map_err(|e| self.failure("latest_receipt", e))?;
         match rows.first() {
             Some(row) => self.receipt(&text_of(row, "id")),
             None => Ok(None),
@@ -83,16 +82,17 @@ impl Receipts for Database {
     }
 
     fn latest_states(&self, node: &str, level: &str) -> Result<Option<States>, String> {
+        self.check("latest_states", std::time::Instant::now())?;
         if self.1 < RECEIPTS {
             return Ok(None);
         }
         let order = [OrderClause::descending(Column::new("receipt_states", "sequence"))];
         let which = all_eq("receipt_states", &[("node", node), ("level", level)]);
-        let rows = self.0.read(|store| {
+        let rows = self.read("latest_states", |store| {
             store.query("receipt_states", Some(&which), &order, Some(1), None).map_err(Db::kit)
-        }).map_err(|e| e.to_string())?;
+        }).map_err(|e| self.failure("latest_states", e))?;
         let Some(row) = rows.first() else { return Ok(None) };
-        let error = |e: serde_json::Error| e.to_string();
+        let error = |e: serde_json::Error| self.failure("latest_states", e);
         Ok(Some(States {
             files: serde_json::from_str(&text_of(row, "files")).map_err(error)?,
             outside: serde_json::from_str(&text_of(row, "outside")).map_err(error)?,
@@ -100,8 +100,6 @@ impl Receipts for Database {
     }
 }
 
-/// Why `receipt` cannot be saved, or None: a result it holds has a failure or an error recorded beside it under the
-/// same registration and not forgotten, or a receipt below it is gone.
 fn disputed(store: &dyn RowStore, receipt: &Receipt) -> Result<Option<String>, DbError> {
     for held in &receipt.tests {
         let found = store.query("observations", Some(&eq("observations", "id", &held.result)), &[], Some(1), None).map_err(Db::kit)?;
@@ -120,8 +118,6 @@ fn disputed(store: &dyn RowStore, receipt: &Receipt) -> Result<Option<String>, D
     Ok(None)
 }
 
-/// Removes every receipt holding a result of one of `tests`, and every receipt that relied on a removed one, up to the
-/// top, inside the caller's transaction.
 pub(super) fn remove_standing_on(store: &dyn RowStore, tests: &[&str]) -> Result<(), DbError> {
     let mut doomed = BTreeSet::new();
     let mut next = Vec::new();
@@ -145,35 +141,4 @@ pub(super) fn remove_standing_on(store: &dyn RowStore, tests: &[&str]) -> Result
         store.delete("receipt_children", &eq("receipt_children", "receipt", id)).map_err(Db::kit)?;
     }
     Ok(())
-}
-
-impl Database {
-    /// The newest receipt `which` selects, with its file and outside hashes and what it stands for; None when it has
-    /// none stored, or the database is older than this schema (ruling 41: its receipts answer for nothing).
-    fn read_receipt(&self, which: StoragePredicate) -> Result<Option<Receipt>, String> {
-        if self.1 < RECEIPTS {
-            return Ok(None);
-        }
-        let order = [OrderClause::descending(Column::new("receipts", "sequence"))];
-        let rows = self.0.read(|store| {
-            store.query("receipts", Some(&which), &order, Some(1), None).map_err(Db::kit)
-        }).map_err(|e| e.to_string())?;
-        let Some(row) = rows.first() else { return Ok(None) };
-        let id = text_of(row, "id");
-        let states = self.0.read(|store| {
-            store.query("receipt_states", Some(&eq("receipt_states", "id", &id)), &[], Some(1), None).map_err(Db::kit)
-        }).map_err(|e| e.to_string())?;
-        let Some(state) = states.first() else { return Ok(None) };
-        let error = |e: serde_json::Error| e.to_string();
-        Ok(Some(Receipt {
-            node: text_of(row, "node"),
-            level: text_of(row, "level"),
-            code: text_of(row, "code"),
-            tests: serde_json::from_str(&text_of(row, "tests")).map_err(error)?,
-            children: serde_json::from_str(&text_of(row, "children")).map_err(error)?,
-            files: serde_json::from_str(&text_of(state, "files")).map_err(error)?,
-            outside: serde_json::from_str(&text_of(state, "outside")).map_err(error)?,
-            complete: self.1 >= super::INDEXED && int_of(state, "complete") == 1,
-        }))
-    }
 }

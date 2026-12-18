@@ -7,7 +7,6 @@ impl Memory {
         self
     }
 
-    #[allow(dead_code)]
     pub(crate) fn deadline(&self) -> &Deadline {
         &self.1
     }

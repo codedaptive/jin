@@ -7,7 +7,6 @@ impl Database {
         self
     }
 
-    #[allow(dead_code)]
     pub(super) fn deadline(&self) -> &Deadline {
         &self.2
     }

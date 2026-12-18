@@ -4,43 +4,41 @@ use std::collections::BTreeSet;
 
 impl Receipts for Memory {
     fn save_receipt(&self, receipt: &Receipt) -> Result<String, String> {
-        let id = receipt.id();
-        let mut state = self.0.lock().map_err(|e| e.to_string())?;
-        for held in &receipt.tests {
-            let key = state.runs.iter().find(|(_, runs)| runs.iter().any(|(o, _, _)| o.id == held.result)).map(|(k, _)| k.clone());
-            let Some(key) = key.filter(|k| k.0 == held.test) else { continue };
-            if state.runs[&key].iter().any(|(o, forgotten, _)| !forgotten && o.outcome != "pass") {
-                return Err(format!("{REFUSED_RECEIPT}{} is disputed: a run of the same code did not pass.", held.test));
+        self.access("save_receipt", false, |state| {
+            let id = receipt.id();
+            for held in &receipt.tests {
+                let key = state.runs.iter().find(|(_, runs)| runs.iter().any(|(o, _, _)| o.id == held.result)).map(|(k, _)| k.clone());
+                let Some(key) = key.filter(|k| k.0 == held.test) else { continue };
+                if state.runs[&key].iter().any(|(o, forgotten, _)| !forgotten && o.outcome != "pass") {
+                    return Err(format!("{REFUSED_RECEIPT}{} is disputed: a run of the same code did not pass.", held.test));
+                }
             }
-        }
-        if let Some(child) = receipt.children.iter().find(|child| !state.receipts.iter().any(|(key, _)| key == *child)) {
-            return Err(format!("{REFUSED_RECEIPT}the receipt below it, {}, no longer holds.", &child[..child.len().min(12)]));
-        }
-        if !state.receipts.iter().any(|(key, _)| *key == id) {
-            state.receipts.push((id.clone(), receipt.clone()));
-        }
-        Ok(id)
+            if let Some(child) = receipt.children.iter().find(|child| !state.receipts.iter().any(|(key, _)| key == *child)) {
+                return Err(format!("{REFUSED_RECEIPT}the receipt below it, {}, no longer holds.", &child[..child.len().min(12)]));
+            }
+            if !state.receipts.iter().any(|(key, _)| *key == id) {
+                state.receipts.push((id.clone(), receipt.clone()));
+            }
+            Ok(id)
+        })
     }
 
     fn receipt(&self, id: &str) -> Result<Option<Receipt>, String> {
-        let state = self.0.lock().map_err(|e| e.to_string())?;
-        Ok(state.receipts.iter().find(|(key, _)| key == id).map(|(_, r)| r.clone()))
+        self.access("receipt", true, |state| Ok(state.receipts.iter().find(|(key, _)| key == id).map(|(_, r)| r.clone())))
     }
 
     fn receipt_for(&self, node: &str, level: &str, code: &str) -> Result<Option<Receipt>, String> {
-        let state = self.0.lock().map_err(|e| e.to_string())?;
-        Ok(state.receipts.iter().rev().find(|(_, r)| r.node == node && r.level == level && r.code == code)
-            .map(|(_, r)| r.clone()))
+        self.access("receipt_for", true, |state| {
+            Ok(state.receipts.iter().rev().find(|(_, r)| r.node == node && r.level == level && r.code == code)
+                .map(|(_, r)| r.clone()))
+        })
     }
 
     fn latest_receipt(&self, node: &str, level: &str) -> Result<Option<Receipt>, String> {
-        let state = self.0.lock().map_err(|e| e.to_string())?;
-        Ok(state.receipts.iter().rev().find(|(_, r)| r.node == node && r.level == level).map(|(_, r)| r.clone()))
+        self.access("latest_receipt", true, |state| Ok(state.receipts.iter().rev().find(|(_, r)| r.node == node && r.level == level).map(|(_, r)| r.clone())))
     }
 }
 
-/// Removes from `receipts` every receipt holding a result of one of `tests`, and every receipt that relied on a removed
-/// one, up to the top.
 pub(super) fn remove_standing_on(receipts: &mut Vec<(String, Receipt)>, tests: &[&str]) {
     let mut doomed: BTreeSet<String> =
         receipts.iter().filter(|(_, r)| r.tests.iter().any(|t| tests.contains(&t.test.as_str()))).map(|(id, _)| id.clone()).collect();
