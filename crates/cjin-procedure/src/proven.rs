@@ -1,4 +1,4 @@
-//! Step 1 of the procedure alone (ruling 11).
+use crate::missing_store::MissingStore;
 use crate::failing::failing;
 use crate::holds::broken;
 use crate::scope::Scope;
@@ -7,6 +7,14 @@ use cjin_nodes::ROOT;
 use cjin_report::Report;
 
 pub fn proven(world: &World, level: &str, zone: Option<&str>, report: &mut Report) -> Result<(), String> {
+    let missing = MissingStore::new(world.store);
+    let world = &World { store: &missing, ..*world };
+    let result = check_receipts(world, level, zone, report);
+    report.findings.extend(missing.said());
+    result
+}
+
+fn check_receipts(world: &World, level: &str, zone: Option<&str>, report: &mut Report) -> Result<(), String> {
     let ask = Ask { level: level.to_string(), zone: zone.map(String::from), base: "HEAD".into(), full: true, ..Ask::default() };
     let mut findings = Vec::new();
     let scope = Scope::open(world, &ask, &mut findings)?;
