@@ -39,8 +39,6 @@ pub(crate) use dispatch::dispatch;
 
 use cjin_report::Report;
 
-/// Keeps the report assembled so far. Only prove recognizes explicit refusal tags.
-/// Every untagged error, including watcher or store failures, is a fault.
 pub(crate) fn problem(mut report: Report, error: &str, json: bool, allow_refusal: bool) -> i32 {
     if let Some(finding) = error.strip_prefix("1:").filter(|_| allow_refusal) {
         report.exit = 1;
