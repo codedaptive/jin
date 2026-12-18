@@ -5,7 +5,6 @@ use ccsrv_db::OpenMode;
 use cjin_store::*;
 use cjin_store_db::open_store;
 
-/// The findings, newest last; a runner root's last listing only when it failed (ruling 78). Nothing else is read: no verb loads the whole history.
 pub(crate) fn show(args: &[String]) -> i32 {
     if let Some(other) = args.first() {
         eprintln!("cjin: show does not take {other}.");

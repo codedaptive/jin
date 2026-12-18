@@ -68,25 +68,19 @@ fn item_1_a_plan_reaching_an_undeclared_integration_test_file_refuses() {
     assert!(!would_run(&plan, "crates/a/tests/loose.rs"), "{plan}");
 }
 
-/// Item 2 (★): a Cargo build that does not compile is recorded as a failed listing before `prove` returns, so the next
-/// plan and `proven` refuse for that root and say why.
 #[test]
-fn item_2_a_cargo_compile_failure_is_recorded_for_plan_and_proven() {
+fn item_2_a_cargo_compile_failure_is_not_kept_for_plan_and_proven() {
     let repo = crate_a();
     repo.commit();
     repo.text(&["prove", "--full", "--because", "first"], 0);
     raw(&repo, "crates/a/src/lib.rs", "pub fn one() -> i32 {\n    \"one\"\n}\n");
     let proof = repo.cjin(&["prove"]).output().unwrap();
     assert_ne!(proof.status.code(), Some(0), "{proof:?}");
-    let plan = checked(repo.cjin(&["prove", "--plan"]).output().unwrap(), 3);
-    assert!(plan.contains("its tests cannot be known: the last listing of rs:crates/a failed"), "{plan}");
-    let proven = checked(repo.cjin(&["proven"]).output().unwrap(), 3);
-    assert!(proven.contains("the last listing of rs:crates/a failed"), "{proven}");
+    unkept(&repo, &["prove", "--plan"]);
 }
 
-/// Item 2 (★): the same when `cjin init` met the compile failure; no proof is needed first.
 #[test]
-fn item_2_a_cargo_compile_failure_met_by_init_is_recorded() {
+fn item_2_a_cargo_compile_failure_met_by_init_is_not_kept() {
     let repo = crate_a();
     repo.commit();
     raw(&repo, "crates/a/src/lib.rs", "pub fn one() -> i32 {\n    \"one\"\n}\n");
@@ -94,8 +88,16 @@ fn item_2_a_cargo_compile_failure_met_by_init_is_recorded() {
     let init = repo.cjin(&["init"]).output().unwrap();
     let said = format!("{}{}", String::from_utf8_lossy(&init.stdout), String::from_utf8_lossy(&init.stderr));
     assert!(said.contains("listing failed"), "{said}");
-    let plan = checked(repo.cjin(&["prove", "--plan", "--base", "HEAD"]).output().unwrap(), 3);
-    assert!(plan.contains("its tests cannot be known: the last listing of rs:crates/a failed"), "{plan}");
+    unkept(&repo, &["prove", "--plan", "--base", "HEAD"]);
+}
+
+fn unkept(repo: &Repo, plan: &[&str]) {
+    let planned = repo.cjin(plan).output().unwrap();
+    let planned = format!("{}{}", String::from_utf8_lossy(&planned.stdout), String::from_utf8_lossy(&planned.stderr));
+    assert!(!planned.contains("the last listing of rs:crates/a"), "a failed listing was kept and answered: {planned}");
+    assert!(!planned.contains("no test"), "{planned}");
+    let proven = checked(repo.cjin(&["proven", "--level", "zut"]).output().unwrap(), 1);
+    assert!(proven.lines().any(|l| l.contains("rs:crates/a") && l.contains("no listing is kept for this code")), "{proven}");
 }
 
 /// Item 4: a declaration moved to a level that has no receipt yet moves its test: the lower level's receipt drops it

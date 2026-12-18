@@ -141,9 +141,6 @@ fn items_4_5_a_swift_package_with_no_jin_toml_and_a_failed_build() {
     assert!(written.contains("kind = \"swift\"") && written.contains("[[zone]]"), "{written}\n{done}");
 }
 
-/// Item 6 (ruling 78): a change that reaches only a test file in no zone that declares no level is never planned as
-/// "no test" at the repository level. And once the package's build fails, a plan refuses for the swift root and says
-/// why, as `prove` does, never planning its tests as known.
 #[test]
 fn item_6_the_repository_level_is_never_no_test_for_tests_that_cannot_be_known() {
     let repo = super::swift::package(super::swift::ZONES);
@@ -160,7 +157,11 @@ fn item_6_the_repository_level_is_never_no_test_for_tests_that_cannot_be_known()
     raw(&repo, "Sources/Core/State.swift", "public func state() -> Int {\n    return \"seven\"\n}\n");
     let proved = checked(repo.cjin(&["prove", "--level", "rit", "--base", "HEAD"]).output().unwrap(), 3);
     assert!(proved.contains("the Swift build of the tests"), "{proved}");
-    let refused = checked(repo.cjin(&["prove", "--level", "rit", "--plan", "--base", "HEAD"]).output().unwrap(), 3);
-    assert!(refused.contains("its tests cannot be known: the last listing of sw:"), "{refused}");
-    assert!(!refused.contains("repo rit: no test"), "{refused}");
+    let after = repo.cjin(&["prove", "--level", "rit", "--plan", "--base", "HEAD"]).output().unwrap();
+    let after = format!("{}{}", String::from_utf8_lossy(&after.stdout), String::from_utf8_lossy(&after.stderr));
+    assert!(!after.contains("the last listing of sw:"), "a failed build was kept and answered: {after}");
+    assert!(!after.contains("repo rit: no test"), "{after}");
+    let proven = repo.cjin(&["proven", "--level", "rit"]).output().unwrap();
+    let proven = String::from_utf8_lossy(&proven.stdout).to_string();
+    assert!(proven.lines().any(|l| l.contains("sw:") && l.contains("no listing is kept for this code")), "{proven}");
 }
