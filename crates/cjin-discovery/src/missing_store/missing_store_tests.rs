@@ -8,8 +8,10 @@ fn read_write_and_report_by_store_state() {
     for (read, write, value, saved, reason, stopped) in [
         (Ok(3), Ok(7), 3, Ok(7), None, false),
         (Err("row 9".into()), Ok(7), 0, Ok(7), Some("row 9"), false),
-        (Err(tagged()), Ok(7), 0, Ok(2), Some("deadline"), true),
-        (Ok(3), Err("refused".into()), 3, Err("refused".into()), None, false),
+        (Err(tagged()), Ok(7), 0, Ok(2), Some("store unusable for this call: deadline"), true),
+        (Ok(3), Err("4:disk full".into()), 3, Ok(2), Some("store unusable for this call: disk full"), true),
+        (Ok(3), Err("refused".into()), 3, Ok(2), Some("refused"), true),
+        (Ok(3), Err("refused: conflict".into()), 3, Err("refused: conflict".into()), None, false),
         (Err("row 9".into()), Err(tagged()), 0, Ok(2), Some("deadline"), true),
     ] {
         let memory = Memory::default();

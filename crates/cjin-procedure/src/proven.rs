@@ -1,4 +1,4 @@
-use crate::missing_store::MissingStore;
+use cjin_discovery::MissingStore;
 use crate::failing::failing;
 use crate::holds::broken;
 use crate::scope::Scope;
@@ -10,7 +10,9 @@ pub fn proven(world: &World, level: &str, zone: Option<&str>, report: &mut Repor
     let missing = MissingStore::new(world.store);
     let world = &World { store: &missing, ..*world };
     let result = check_receipts(world, level, zone, report);
-    report.findings.extend(missing.said());
+    if let Some(line) = missing.said() {
+        (world.say)(&line);
+    }
     result
 }
 
