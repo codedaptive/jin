@@ -43,6 +43,7 @@ pub struct Repo {
     pub refuse: bool,
     pub sparse: Vec<String>,
     pub zones: Vec<(String, Vec<String>)>,
+    pub shared: Vec<String>,
     pub roots: Vec<String>,
     pub cargo_roots: Vec<String>,
     pub swift_roots: Vec<String>,
@@ -76,7 +77,7 @@ impl Repo {
             ignored: Vec::new(), include_ignored: false,
             base: states.clone(), states, undeclared: Vec::new(), declared: Vec::new(), reaches, notes: Vec::new(), stale: Vec::new(), outcomes,
             reads: BTreeMap::new(), silent: Vec::new(), inline: BTreeMap::new(), uncertain: Vec::new(), failing: Vec::new(), broken: Vec::new(),
-            outside: BTreeMap::new(), refuse: false, sparse: Vec::new(), zones: Vec::new(), listed: Mutex::default(),
+            outside: BTreeMap::new(), refuse: false, sparse: Vec::new(), zones: Vec::new(), shared: Vec::new(), listed: Mutex::default(),
             roots: ["a", "b", "top"].map(String::from).to_vec(), cargo_roots: vec!["a".into()], swift_roots: Vec::new(), probes: BTreeMap::new(), compiled: BTreeMap::new(),
             budget: None, jobs: 1, said: Mutex::default(), kill: None, peak: Default::default(), listing_rows: false, prepared: Mutex::default(),
             lists: BTreeMap::new(),
@@ -161,6 +162,7 @@ impl Repo {
         let mut config = JinConfig {
             levels: ["zut", "zit", "rit"].map(String::from).to_vec(),
             zones: ["a", "b"].iter().map(|z| ZoneConfig { name: z.to_string(), paths: vec![z.to_string()] }).collect(),
+            shared: self.shared.iter().cloned().collect(),
             ..JinConfig::default()
         };
         config.zones.extend(self.zones.iter().map(|(name, paths)| ZoneConfig { name: name.clone(), paths: paths.clone() }));
