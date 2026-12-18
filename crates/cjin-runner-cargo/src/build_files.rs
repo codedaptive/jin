@@ -119,8 +119,9 @@ impl BuildFiles {
                 self.generated_by(&file, &unit.message["package_id"], kind)
             };
             match owners {
+                _ if *kind != cjin_rows::LIST && absent(&file) => {}
                 Ok(indices) if *kind != cjin_rows::STAT => dependencies.extend(indices.iter().copied().filter(|&i| i != index)),
-                Err(read) if *kind == cjin_rows::LIST || !absent(&file) => { unknown.insert(read); }
+                Err(read) => { unknown.insert(read); }
                 _ => {}
             }
             false

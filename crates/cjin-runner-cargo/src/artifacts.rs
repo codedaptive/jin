@@ -52,6 +52,7 @@ impl Artifacts {
     }
 
     pub(super) fn register(&self, runner: &Cargo, id: &str, launched: &Path, trace: TraceInputs<'_>, learned: &mut BTreeSet<String>) {
+        runner.ctx.evaluator.forget();
         let launched = resolved(launched);
         let copies = resolved(&runner.ctx.state.join("bin"));
         let writes: BTreeSet<_> = trace.writes.iter().map(|p| resolved(p)).collect();
@@ -84,7 +85,7 @@ impl Artifacts {
                 {
                     continue;
                 }
-                if trace.kinds.get(&path) != Some(&cjin_rows::LIST)
+                if !writes.contains(&file) && trace.kinds.get(&path) != Some(&cjin_rows::LIST)
                     && super::absent_untracked::absent_untracked(evaluator, runner.ctx.tracked, &path)
                 {
                     continue;

@@ -42,10 +42,11 @@ fn classify_cross_package_build_outputs() {
         ("tracked or present stat", STAT, git.into(), false, None),
         ("tracked or present read", WT, git.into(), false, None),
         ("missing list", cjin_rows::LIST, git.into(), true, None),
+        ("missing read under a produced out", WT, build.join("a-x/out/f"), true, Some(BTreeSet::new())),
     ] {
-        let mut kinds = BTreeMap::from([(path, kind)]);
+        let mut kinds = BTreeMap::from([(path.clone(), kind)]);
         let mut edges = [BTreeSet::new(), BTreeSet::new()];
-        let result = files.classify(1, &units[1], &mut kinds, &mut edges[1], &|_| false, &|p| absent && p == git);
+        let result = files.classify(1, &units[1], &mut kinds, &mut edges[1], &|_| false, &|p| absent && p == path);
         assert!(kinds.is_empty(), "{label}");
         let Some(expected) = expected else {
             assert!(result.is_err_and(|e| e.contains("did not attribute")), "{label}");
