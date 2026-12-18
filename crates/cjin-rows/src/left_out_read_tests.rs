@@ -16,6 +16,8 @@ fn reads_of_left_out_paths() {
         (STAT, "a/b", "d", &left, true),
         (WT, "a/b", "-", &left, true),
         (LIST, ".", "hash", &tracked, true),
+        (LIST, "", "hash", &tracked, true),
+        (LIST, "", "hash", &left, false),
         (LIST, "a", "hash", &left, false),
         (LIST, "empty", "-", &left, false),
         (WT, "a/b/x", "-", &left, true),
