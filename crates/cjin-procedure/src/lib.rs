@@ -48,7 +48,6 @@ mod tracked_files;
 #[cfg(test)]
 mod tracked_files_tests;
 mod undeclared_test_file;
-mod uncovered;
 mod unrun_ignored;
 mod usable;
 #[cfg(test)]
