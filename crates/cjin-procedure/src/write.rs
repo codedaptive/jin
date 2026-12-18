@@ -60,7 +60,8 @@ pub(crate) fn write(world: &World, scope: &Scope, id: &str, level: &str, changed
             } else {
                 file.clone()
             };
-            if scope.owns(id, level, &owner) || scope.owns_product(id, level, file) {
+            if scope.owns(id, level, &owner) || scope.owns_product(id, level, file)
+                || scope.undeclared.contains(&owner) && scope.runs_undeclared(id, level, &owner) {
                 unheld = true;
                 break;
             }
