@@ -1,10 +1,12 @@
 use serde::Deserialize;
 
 mod declared;
+mod from_declared;
 mod is_shared;
 mod jin_config;
 mod lists;
 mod normal_path;
+mod runner;
 mod test_module;
 mod test_root;
 mod zone_config;

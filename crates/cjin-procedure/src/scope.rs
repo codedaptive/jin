@@ -398,16 +398,11 @@ impl Scope {
         Ok(declaration_edits(world, &tests))
     }
 
-    /// Ting's declarations inside the scope and its reach from every changed set in scope. Refuses a declared level
-    /// `levels` does not list (ruling 36), an answer Ting says cannot be used (ruling 27), and a test file declaring a
-    /// zone level that lies in no zone (ruling 56) when it is in this proof's scope: its level is one asked for, no
-    /// zone is `named` (it lies in none, so a proof of one zone never refuses it), and the repository node is in scope,
-    /// a change in scope reaches it, or it is new or changed.
     fn ask_ting(&mut self, world: &World, named: bool, findings: &mut Vec<String>) -> Result<(), String> {
         if self.changed.is_empty() && self.moved.is_empty() {
             return Ok(());
         }
-        world.ting.check_fresh().map_err(|e| Self::fresh_error(world.top, e))?;
+        world.ting.check_fresh().map_err(|e| crate::fresh_error::fresh_error(world.top, e))?;
         let levels = &world.config.levels;
         let top = self.tree.root().tier;
         let mut unknown = Vec::new();
@@ -480,15 +475,4 @@ fn outside_moved(world: &World, path: &str, hash: &str) -> bool {
 /// file. Paths are written as `cjin_cases::normal_path` writes them.
 pub(crate) fn within(paths: &[String], file: &str) -> bool {
     paths.iter().any(|p| cjin_cases::path_within(p, file))
-}
-
-impl Scope {
-    pub(crate) fn fresh_error(top: &std::path::Path, error: cjin_ting::TingError) -> String {
-        match error {
-            cjin_ting::TingError::Other(msg) if !msg.contains("was stopped at the bound") => {
-                format!("3:Ting's answer cannot be used ({msg}). Run ccting sync {}, then prove again.", top.display())
-            }
-            other => format!("3:{other}"),
-        }
-    }
 }
