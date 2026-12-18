@@ -16,9 +16,3 @@ pub struct JinConfig {
     pub platforms: BTreeMap<String, Vec<String>>,
     pub feedback: FeedbackConfig,
 }
-
-impl JinConfig {
-    pub fn runner(&self, name: &str) -> Option<&RunnerConfig> {
-        self.runners.iter().find(|r| r.name == name)
-    }
-}
