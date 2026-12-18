@@ -183,3 +183,11 @@ fn a_revisions_paths_are_read_as_git_stores_them() {
     let tree = cjin_repo_git::read_tree(top, "HEAD").unwrap();
     assert!(odd.iter().all(|name| tree.states.contains_key(*name)), "{:?}", tree.states.keys());
 }
+
+#[test]
+fn a_sparse_folders_left_out_files_are_the_skip_worktree_entries_only() {
+    let dir = tempfile::tempdir().unwrap();
+    let top = dir.path();
+    states_fixture(top);
+    assert_eq!(Git.left_out_files(top).unwrap(), ["zone/left".to_string()].into());
+}

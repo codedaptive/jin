@@ -5,6 +5,7 @@ Development contract. This test-only package exports no library API. The shared 
 | Public operation | Condition | Test |
 |---|---|---|
 | `Repository::files` | Both sets include indexed paths. Only the visible set includes nonignored new files. Ignored files are absent. | `visible_adds_only_unignored_files` |
+| `Repository::left_out_files` | Only the tracked files a sparse checkout leaves out (skip-worktree) are listed, with forward slashes; a tracked file deleted from the worktree is not. Checked against `cjin-repo-git` only; the trait's default, which `repo-fake` keeps, is empty. | `a_sparse_folders_left_out_files_are_the_skip_worktree_entries_only` |
 | `Repository::file_states, FileStates::file, code_hash` | A file holds its index entry's id, or its worktree bytes' id when edited; a deleted file is absent; a file a sparse checkout leaves out is its index entry; a new unignored file is hashed and an ignored one left out; an executable carries `+x`. A zone's code hash covers its paths by whole parts and changes only with them. | `file_states_are_the_index_with_worktree_edits_and_a_left_out_file_is_its_index_entry` |
 | `Repository::file_states` | A link whose target does not exist is an error naming the link and its target, never a state. | `a_link_whose_target_is_missing_is_an_error_never_a_state` |
 | `Repository::file_states_at`, `read_tree` | Paths are read NUL-delimited, as git stores them: a non-ASCII name, a space or a quote is never quoted or escaped. | `a_revisions_paths_are_read_as_git_stores_them` |

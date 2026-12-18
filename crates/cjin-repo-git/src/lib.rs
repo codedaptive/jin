@@ -1,13 +1,14 @@
 //! Git worktrees and commit trees.
 mod blobs;
 mod file_states;
+mod left_out;
 use ccvcslib::{GitVcs, Vcs};
 use cjin_repo::{FileStates, Files, Repo, Repository};
 use cjin_tree::CommitTree;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::process::Command;
-/// Reads the Git index and the visible untracked entries.
+
 pub struct Git;
 impl Repository for Git {
     fn files(&self, top: &Path) -> Result<Files, String> {
@@ -19,6 +20,9 @@ impl Repository for Git {
         let visible: std::collections::BTreeSet<String> =
             tracked.iter().cloned().chain(untracked.into_iter().filter(|p| !p.ends_with('/'))).collect();
         Ok(Files { tracked, visible })
+    }
+    fn left_out_files(&self, top: &Path) -> Result<BTreeSet<String>, String> {
+        left_out::left_out_files(top)
     }
     fn file_states(&self, top: &Path) -> Result<FileStates, String> {
         file_states::file_states(top)
