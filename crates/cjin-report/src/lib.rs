@@ -1,5 +1,5 @@
 mod bound_message;
-pub use bound_message::bound_message;
+use bound_message::bound_message;
 mod json;
 pub mod finish;
 use cjin_cases::TestCase;
