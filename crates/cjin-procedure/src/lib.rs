@@ -31,13 +31,13 @@ mod ran_left_out_tests;
 mod read_left_out;
 #[cfg(test)]
 mod read_left_out_tests;
+mod refuse_uncovered;
 mod replacements;
 mod scope;
 mod select;
 mod size;
 mod spare;
 mod stored;
-mod uncovered;
 mod usable;
 #[cfg(test)]
 mod usable_tests;

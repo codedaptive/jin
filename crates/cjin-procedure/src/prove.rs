@@ -53,7 +53,7 @@ pub fn prove(world: &World, ask: &Ask, report: &mut Report) -> Result<Proved, St
     result?;
     report.remaining = report.pending.len();
     report.inventory = report.answered.len() + report.held + report.ran.len() + report.pending.len();
-    report.total_unknown = !run.failed.is_empty() || !run.unlisted.is_empty();
+    report.total_unknown = report.total_unknown || !run.failed.is_empty() || !run.unlisted.is_empty();
     report.exit = if run.gone && report.refusal.is_none() { 1 } else { cjin_report::finish::exit_code(report, run.proved.tracer_fault) };
     if run.refused && report.exit == 0 {
         report.exit = 1;
@@ -91,10 +91,7 @@ impl Run<'_> {
                 self.order.push((id.clone(), level.clone()));
             }
         }
-        let uncovered = crate::uncovered::uncovered(self.world, &self.scope)?;
-        if !uncovered.is_empty() {
-            report.plan = self.ask.plan;
-            report.refusal = Some(report.refusal.take().into_iter().chain(uncovered).collect::<Vec<_>>().join("\n"));
+        if crate::refuse_uncovered::refuse_uncovered(self.world, &self.scope, self.ask.plan, report)? {
             return Ok(());
         }
         if self.ask.plan {

@@ -1,9 +1,21 @@
 use crate::{scope::Scope, World};
-use cjin_cases::{path_within, TestCase};
+use cjin_cases::path_within;
+use cjin_report::Report;
 use cjin_rows::{ABSENT, WT};
 use std::collections::BTreeSet;
 
-pub(crate) fn uncovered(world: &World, scope: &Scope) -> Result<Vec<String>, String> {
+pub(crate) fn refuse_uncovered(world: &World, scope: &Scope, plan: bool, report: &mut Report) -> Result<bool, String> {
+    let lines = uncovered(world, scope)?;
+    if lines.is_empty() {
+        return Ok(false);
+    }
+    report.plan = plan;
+    report.total_unknown = true;
+    report.refusal = Some(report.refusal.take().into_iter().chain(lines).collect::<Vec<_>>().join("\n"));
+    Ok(true)
+}
+
+fn uncovered(world: &World, scope: &Scope) -> Result<Vec<String>, String> {
     let files: BTreeSet<_> = scope.changed.values().flat_map(|change| &change.files)
         .chain(&scope.moved)
         .filter(|file| matches!(file.rsplit_once('.'), Some((_, "rs" | "py" | "swift"))))
@@ -30,10 +42,11 @@ fn covered(world: &World, scope: &Scope, file: &str) -> Result<bool, String> {
     if rooted(file) || file.ends_with(".py") && runners.iter().any(|r| r.kind == "pytest") {
         return Ok(true);
     }
-    if scope.reach_of(world, file)?.iter().any(|test| rooted(test)) {
+    let listed = |test: &str| runners.iter().any(|r| r.lists(test));
+    if scope.reach_of(world, file)?.iter().any(|test| listed(test)) {
         return Ok(true);
     }
-    let declared = |(test, _): (String, String)| runners.iter().any(|r| TestCase::parse(&test, r).is_some());
+    let declared = |(test, _): (String, String)| listed(&test);
     let readers = world.store.readers(WT, file).map_err(|e| format!("4:{e}"))?;
     if readers.into_iter().any(declared) {
         return Ok(true);
