@@ -37,10 +37,14 @@ integration_targets() {
 }
 
 has_lib() { [ -f "$root/src/lib.rs" ]; }
+has_bin() { [ -f "$root/src/main.rs" ] || [ -d "$root/src/bin" ]; }
 
 run_unit() {
-    has_lib || { echo "test-one: $p has no library, so no unit tests"; return 0; }
-    $cargo test --manifest-path "$root/Cargo.toml" --lib $args $sep --skip integration::
+    has_lib || has_bin || { echo "test-one: $p has no library or binary, so no unit tests"; return 0; }
+    kinds=""
+    case " $args " in *" --lib "*) ;; *) has_lib && kinds="--lib" ;; esac
+    case " $args " in *" --bins "*) ;; *) has_bin && kinds="$kinds --bins" ;; esac
+    $cargo test --manifest-path "$root/Cargo.toml" $kinds $args $sep --skip integration::
 }
 
 run_integration() {
