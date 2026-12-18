@@ -114,9 +114,38 @@ fn refusal_keeps_counts_findings_and_tests_without_a_result() {
             "tests": [{"test": "p:t", "outcome": "unproven", "result_id": null, "answered": false,
                        "disputed": false, "seconds": 0.0, "why": ["new test"]}],
             "refusal": "cannot proceed", "findings": ["one finding"], "feedback": [],
-            "receipts": [], "not_run": [], "planned": [], "size": null
+            "receipts": [], "not_run": [], "left_out": [], "planned": [], "size": null
         })
     );
+}
+
+#[test]
+fn sparse_picks_are_named_in_order_without_results_or_an_error() {
+    use serde_json::json;
+    let picks = vec![
+        ("p:z".into(), "data/x".into()), ("a.py".into(), "a.py".into()),
+        ("p:b".into(), "data/x".into()), ("p:c".into(), "data/y".into()),
+    ];
+    let lines = "left out p:z: this folder does not hold data/x\n\
+                 left out a.py: this folder does not hold a.py\n\
+                 left out p:b: this folder does not hold data/x\n\
+                 left out p:c: this folder does not hold data/y\n";
+    let entries = json!([
+        {"test":"p:z", "path":"data/x"}, {"test":"a.py", "path":"a.py"},
+        {"test":"p:b", "path":"data/x"}, {"test":"p:c", "path":"data/y"}
+    ]);
+    for (plan, left_out, expected, summary, array) in [
+        (false, vec![], "", "0 tests: 0 answered, 0 ran, 0 remaining. exit 0", json!([])),
+        (false, picks.clone(), lines, "4 tests: 0 answered, 0 ran, 0 remaining, 4 left out. exit 0", entries.clone()),
+        (true, picks, lines, "plan: nothing was listed, run or written; nothing would run. exit 0", entries),
+    ] {
+        let report = Report { plan, inventory: left_out.len(), left_out, ..Report::default() };
+        assert_eq!(report.text(), format!("{expected}{summary}"));
+        let value: serde_json::Value = serde_json::from_str(&report.json()).unwrap();
+        assert_eq!(value["left_out"], array, "{summary}");
+        assert_eq!(value["tests"], json!([]), "{summary}");
+        assert_eq!(cjin_report::finish::exit_code(&report, false), 0, "{summary}");
+    }
 }
 
 #[test]

@@ -57,7 +57,6 @@ pub struct Ran {
     pub duration_ms: i64,
 }
 
-/// The whole result of one proof request.
 #[derive(Default)]
 pub struct Report {
     pub exit: i32,
@@ -65,30 +64,21 @@ pub struct Report {
     pub answered: Vec<(TestCase, Answer)>,
     pub ran: Vec<Ran>,
     pub remaining: usize,
-    /// Tests that still need a result, with the reasons they were selected.
     pub pending: Vec<(TestCase, Vec<String>)>,
-    /// The size of what the proof runs, or would run with `--plan`, said before anything runs (ruling 48).
+    pub left_out: Vec<(String, String)>,
     pub size: Option<String>,
     pub refusal: Option<String>,
     pub findings: Vec<String>,
     pub feedback: Vec<Feedback>,
-    /// Each node and level answered from its receipt, one line each.
     pub receipts: Vec<String>,
-    /// How many tests the receipts that held stand for: each counts as answered (ruling 85).
     pub held: usize,
-    /// What was not run and why: a level blocked by the one below it, a test written in a product file, one line each.
     pub not_run: Vec<String>,
-    /// With `--plan`, what would run and why, one line each.
     pub planned: Vec<String>,
-    /// Whether this is a `--plan` report: nothing ran, and how many tests would run is said by `size` alone.
     pub plan: bool,
-    /// Whether how many tests there are is not known (a listing failed): `inventory` is then never printed.
     pub total_unknown: bool,
 }
 
 impl Report {
-    /// The report for a person, in this order: what ran and its outcome; what was answered from a receipt or a stored
-    /// result; what was not run and why; what Jin refused and the fix; then the findings and one summary line.
     pub fn text(&self) -> String {
         let mut lines: Vec<String> = self.size.iter().cloned().collect();
         for r in &self.ran {
@@ -114,20 +104,31 @@ impl Report {
             format!("{} {line}", if known { "would run" } else { "plan" })
         }));
         lines.extend(self.pending.iter().map(|(case, why)| format!("not run {} ({})", case.id, why.join(", "))));
+        for (name, path) in &self.left_out {
+            lines.push(format!("left out {name}: this folder does not hold {path}"));
+        }
         lines.extend(self.not_run.iter().map(|line| format!("not run: {line}")));
         if let Some(refusal) = &self.refusal {
             lines.push(format!("refused: {refusal}"));
         }
         lines.extend(self.findings.iter().map(|f| format!("finding: {f}")));
         lines.extend(self.feedback.iter().map(|f| f.text()));
+        lines.push(self.summary());
+        lines.join("\n")
+    }
+
+    fn summary(&self) -> String {
         if self.plan {
             let size = if self.size.is_some() { "how many tests would run is the size line's to say" } else { "nothing would run" };
-            lines.push(format!("plan: nothing was listed, run or written; {size}. exit {}", self.exit));
-            return lines.join("\n");
+            return format!("plan: nothing was listed, run or written; {size}. exit {}", self.exit);
         }
         let total = if self.total_unknown { "how many tests there are is not yet known".to_string() } else { format!("{} tests", self.inventory) };
         let by_receipt = if self.held > 0 { format!(" ({} by receipt)", self.held) } else { String::new() };
-        lines.push(format!("{total}: {} answered{by_receipt}, {} ran, {} remaining. exit {}", self.answered.len() + self.held, self.ran.len(), self.remaining, self.exit));
-        lines.join("\n")
+        let omitted = match self.left_out.len() {
+            0 => String::new(),
+            n => format!(", {n} left out"),
+        };
+        format!("{total}: {} answered{by_receipt}, {} ran, {} remaining{omitted}. exit {}",
+            self.answered.len() + self.held, self.ran.len(), self.remaining, self.exit)
     }
 }

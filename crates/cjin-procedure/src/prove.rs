@@ -19,55 +19,33 @@ pub(crate) enum Decision {
     Picked(Selection),
 }
 
-/// One proof under way: what it works over and asks for, its scope, each node and level's decision, what each runner
-/// root listed, the tests of each node and level judged before anything runs, the product files already reported,
-/// and what it leaves its caller.
 pub(crate) struct Run<'a> {
     pub world: &'a World<'a>,
     pub ask: &'a Ask,
     pub scope: Scope,
+    pub left: BTreeMap<(String, String), BTreeSet<String>>,
     pub decided: BTreeMap<(String, String), Decision>,
-    /// The nodes and levels in the order they were decided: zones by id, then the repository; levels lowest first.
     pub order: Vec<(String, String)>,
     pub listed: BTreeMap<String, Vec<Listed>>,
-    /// The tests a refused listing left without a result.
     pub unlisted: Vec<cjin_cases::TestCase>,
-    /// Each picked node and level's tests judged against their stored results, before anything runs.
     pub prepared: BTreeMap<(String, String), crate::stored::Stored>,
     pub product: BTreeSet<String>,
     pub proved: Proved,
-    /// A listing named a test of a file that no longer exists.
     pub gone: bool,
-    /// The sources (`runner:root`) each node and level needed listed, and those whose listing failed.
     pub wants: BTreeMap<(String, String), BTreeSet<String>>,
     pub failed: BTreeSet<String>,
-    /// The store refused a receipt this run wrote.
     pub refused: bool,
-    /// The tests holding a stored result that is not a pass, read once.
     pub unsettled: BTreeSet<String>,
-    /// Each picked node and level's tests ruling 39 left alone before anything was listed, with their stored passes.
     pub spared: BTreeMap<(String, String), Vec<(cjin_cases::TestCase, cjin_report::Answer)>>,
 }
 
-/// Proves the change at `ask.level` into `report`, whose exit it sets. Only the scope is looked at (ruling 30): each
-/// zone the change touches (every zone, or the one named, with `full`), from its lowest level up to the level asked or
-/// the top zone level, and, when the level asked is above the zones, the repository node. First each node and level
-/// is decided: a receipt that matches its code and still holds is trusted (with `full`, only one that stands for
-/// every test); otherwise its tests are picked. Then the runner roots the picks need are listed, once each; an
-/// undeclared test file the change reaches is refused here, before anything runs. Each picked level's tests are judged
-/// against their stored results, and the size of what will run is said at once (ruling 48). Then each node climbs its
-/// levels: the picked tests are answered from stored results or run, and the receipt is written when every test of the
-/// level holds; a level that does not hold blocks the levels above it, and so does a runner root it needed whose
-/// listing failed. A receipt the store refuses makes the exit non-zero. With `plan`, the decisions and the size known
-/// without listing are reported and nothing is listed, run or written. Err `3:` when Jin refuses, with the cause and
-/// the fix; `4:` when it cannot run.
 pub fn prove(world: &World, ask: &Ask, report: &mut Report) -> Result<Proved, String> {
     let scope = Scope::open(world, ask, &mut report.findings)?;
     let unsettled = if scope.changed.is_empty() { BTreeSet::new() } else { crate::failing::unsettled(world, &scope)? };
     let mut run = Run {
         world, ask, scope, decided: BTreeMap::new(), order: Vec::new(), listed: BTreeMap::new(), unlisted: Vec::new(), prepared: BTreeMap::new(), product: BTreeSet::new(),
         proved: Proved::default(), gone: false, wants: BTreeMap::new(), failed: BTreeSet::new(), refused: false, unsettled,
-        spared: BTreeMap::new(),
+        spared: BTreeMap::new(), left: BTreeMap::new(),
     };
     let result = run.walk(report);
     world.runners.finish();
@@ -102,6 +80,9 @@ impl Run<'_> {
             for level in levels {
                 let mut decision = self.decide(id, level, report)?;
                 if let Decision::Picked(picked) = &mut decision {
+                    let omitted = crate::left_out_picks::left_out_picks(self.world, &self.scope, id, level, picked)?;
+                    self.left.entry((id.clone(), level.clone())).or_default().extend(omitted.iter().map(|(_, path)| path.clone()));
+                    report.left_out.extend(omitted);
                     let changed = self.scope.changed.get(&(id.clone(), level.clone())).map(|c| c.files.clone()).unwrap_or_default();
                     let left = spare_unlisted(self.world, &self.scope, id, picked, &self.unsettled, &changed, &mut report.findings)?;
                     self.spared.insert((id.clone(), level.clone()), left);
@@ -165,20 +146,24 @@ impl Run<'_> {
         Ok(())
     }
 
-    /// Node `id` at `level` before anything runs: its receipt for the current code, when it still holds (and, with
-    /// `full`, stands for every test) and no stored failure, error or dispute of a test of the node there answers for
-    /// the code now (ruling 43), or the tests the change picks, with every such test among them.
     fn decide(&self, id: &str, level: &str, report: &mut Report) -> Result<Decision, String> {
         let world = self.world;
-        let (code, _) = self.scope.code(id);
+        let (code, now) = self.scope.code(id);
         let changed = self.scope.changed.get(&(id.to_string(), level.to_string())).cloned().unwrap_or_default();
         let failing = failing(world, &self.scope, id, level, &changed, &self.unsettled)?;
         if let Some(receipt) = world.store.receipt_for(id, level, &code).map_err(|e| format!("4:{e}"))? {
+            let left = crate::left_by::left_by(&receipt, &now);
             match broken(world, &receipt)? {
                 None if !failing.is_empty() => {
                     let (test, outcome) = &failing[0];
                     let more = if failing.len() > 1 { format!(" and {} more", failing.len() - 1) } else { String::new() };
                     report.findings.push(format!("{id} {level}: receipt {} is not trusted: {test}{more} has a stored {outcome} for the code now.", &receipt.id()[..12]));
+                }
+                None if !left.is_empty() => {
+                    report.findings.push(format!(
+                        "{id} {level}: receipt {} left out tests whose inputs its folder did not hold ({}); they are picked again.",
+                        &receipt.id()[..12], left.join(", ")
+                    ));
                 }
                 None if self.ask.full && !receipt.complete => {
                     report.findings.push(format!("{id} {level}: receipt {} stands only for the tests it holds; a full run does not trust it.", &receipt.id()[..12]));

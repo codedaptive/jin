@@ -20,11 +20,6 @@ pub(crate) enum Step {
 }
 
 impl Run<'_> {
-    /// Node `id` at `level`. Decided to hold by its receipt: say nothing more. Otherwise answer the picked tests from
-    /// their stored results, run the rest, and write the receipt when every test holds (ruling 34: a test the runner
-    /// gives no result for is never a pass; a level with no test holds and says so). A runner root it needed whose
-    /// listing failed blocks it, known test ids or none. `children` are the receipts
-    /// below it relied on.
     pub(crate) fn level(&mut self, id: &str, level: &str, children: Vec<String>, report: &mut Report) -> Result<Step, String> {
         let key = (id.to_string(), level.to_string());
         let picked = match self.decided.get(&key) {
@@ -44,13 +39,15 @@ impl Run<'_> {
         let files: BTreeMap<String, String> = self.files_of().into_iter().map(|(t, f)| (t.to_string(), f.to_string())).collect();
         let (ran, pending, refusal) = (report.ran.len(), report.pending.len(), report.refusal.clone());
         report.findings.extend(stored.foreign.iter().cloned());
+        report.left_out.extend(stored.left_out.iter().map(|(case, path)| (case.id.clone(), path.clone())));
         report.answered.extend(stored.answered.iter().chain(&stored.spared).cloned());
         if !stored.held.is_empty() {
             let reasons = stored.held.iter().flat_map(|(_, why)| why.iter().cloned());
             report.refusal = Some(report.refusal.take().into_iter().chain(reasons).collect::<Vec<_>>().join("\n"));
             report.pending.extend(stored.held.iter().cloned());
         }
-        self.run_files(&stored.to_run, &stored.estimates, stored.candidates.clone(), &stored.claims, report)?;
+        let read = self.run_files(&stored.to_run, &stored.estimates, stored.candidates.clone(), &stored.claims, report)?;
+        let taken = crate::ran_left_out::ran_left_out(report, &read, &files);
         if id != ROOT {
             for ran in &report.ran[ran..] {
                 let read: BTreeSet<String> = ran.reads.iter()
@@ -81,7 +78,10 @@ impl Run<'_> {
         rows.extend(report.ran[ran..].iter().flat_map(|r| r.rows.iter().cloned()));
         let whole = picked.files.keys().cloned().collect();
         let (left_out, left_files) = self.left_out(id);
-        let held = Held { results, dropped: stored.dropped, whole, rows, children, full: picked.all.is_some() && left_out == 0, left_out };
+        let mut left = self.left.remove(&key).unwrap_or_default();
+        left.extend(stored.left_out.iter().map(|(case, _)| files.get(&case.id).cloned().unwrap_or_else(|| case.file())));
+        left.extend(taken);
+        let held = Held { left, results, dropped: stored.dropped, whole, rows, children, full: picked.all.is_some() && left_out == 0, left_out };
         match write(world, &self.scope, id, level, &changed, held, &files)? {
             Ok(rid) => {
                 let receipt = world.store.receipt(&rid).map_err(|e| format!("4:{e}"))?;
@@ -148,22 +148,21 @@ impl Run<'_> {
         Ok(stored)
     }
 
-    /// Runs `to_run`, a file's tests together and `jobs` file runs at once, each launch asking `ready` whether the
-    /// time it needs is left; what is not launched is left pending, for the same command to run next. Nothing is
-    /// prepared or built when not even the first file run has time (`fits`). Each run's rows gain its `claims`, so its result
-    /// says the code it was recorded at.
     fn run_files(&mut self, to_run: &[(TestCase, Vec<String>)], durations: &[Option<i64>], candidates: BTreeSet<String>,
-        claims: &BTreeMap<String, Vec<Row>>, report: &mut Report) -> Result<(), String> {
+        claims: &BTreeMap<String, Vec<Row>>, report: &mut Report) -> Result<Vec<(TestCase, String)>, String> {
         let world = self.world;
-        let mut launch = Launch { per_case: world.config.feedback.per_case.iter().cloned().collect(), candidates, ..Launch::default() };
+        let mut launch = Launch {
+            per_case: world.config.feedback.per_case.iter().cloned().collect(), candidates, left_out: self.scope.left_out.clone(),
+            ..Launch::default()
+        };
         launch.durations = to_run.iter().zip(durations).filter_map(|((case, _), ms)| Some((case.id.clone(), (*ms)?))).collect();
         if to_run.is_empty() {
-            return Ok(());
+            return Ok(Vec::new());
         }
         if !(world.fits)(launch.first_need(to_run)) {
             report.pending.extend_from_slice(to_run);
             report.remaining = report.pending.len();
-            return Ok(());
+            return Ok(Vec::new());
         }
         launch.exclusive = world.runners.prepare(to_run, self.ask.jobs.max(1))?;
         for (case, _) in to_run {
@@ -195,6 +194,6 @@ impl Run<'_> {
         self.proved.stopped += launch.stopped;
         self.proved.faults.extend(launch.faults);
         self.proved.tracer_fault |= launch.tracer_fault;
-        outcome
+        outcome.map(|()| launch.read_left_out)
     }
 }
