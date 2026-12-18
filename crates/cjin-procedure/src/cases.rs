@@ -110,7 +110,7 @@ impl Run<'_> {
             } else if undeclared_test_file(
                 &file,
                 &self.scope.declared,
-                Some(listed_as(&case, &file, runners.runner(&config.kind))),
+                listed_as(&case, &file, runners.runner(&config.kind)),
             ) {
                 undeclared.insert(file.clone());
                 FileKind::Undeclared
