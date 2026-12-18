@@ -4,6 +4,7 @@
 use super::init_progress::Progress;
 use cjin_ting_cli::CliTing;
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
 
 /// The most classes the zones are asked in: a ceiling on the questions whatever the repository (ruling 70).
 const CLASSES: usize = 8;
@@ -65,7 +66,7 @@ fn bits(widest: usize) -> usize {
     if widest == 0 { 0 } else { (usize::BITS - widest.saturating_sub(1).leading_zeros()).max(1) as usize }
 }
 
-pub(crate) fn own_uses(ting: &CliTing, homes: &BTreeMap<String, String>, sources: &BTreeMap<String, Vec<String>>, asking: &Asking,
+pub(crate) fn own_uses(ting: &CliTing, top: &Path, homes: &BTreeMap<String, String>, sources: &BTreeMap<String, Vec<String>>, asking: &Asking,
     progress: &Progress) -> Result<BTreeMap<String, usize>, String> {
     progress.limit(asking.calls(sources));
     let mut out = BTreeMap::new();
@@ -77,7 +78,7 @@ pub(crate) fn own_uses(ting: &CliTing, homes: &BTreeMap<String, String>, sources
                 let files: Vec<String> = class.iter().filter_map(|zone| sources.get(zone)).flat_map(|own| {
                     own.iter().enumerate().filter(|(n, _)| (n >> bit) & 1 == side).map(|(_, f)| f.clone())
                 }).collect();
-                let users = users(ting, &files, &asking.filters, progress)?;
+                let users = users(ting, top, &files, &asking.filters, progress)?;
                 for user in users.into_iter().filter(|f| homes.get(f).is_some_and(|z| class.contains(z))) {
                     sides.entry(user).or_insert_with(|| vec![[false; 2]; width])[bit][side] = true;
                 }
@@ -88,16 +89,15 @@ pub(crate) fn own_uses(ting: &CliTing, homes: &BTreeMap<String, String>, sources
     Ok(out)
 }
 
-fn users(ting: &CliTing, files: &[String], filters: &[String], progress: &Progress) -> Result<Vec<String>, String> {
+fn users(ting: &CliTing, top: &Path, files: &[String], filters: &[String], progress: &Progress) -> Result<Vec<String>, String> {
     if files.is_empty() {
         return Ok(Vec::new());
     }
     progress.allow(filters.len())?;
-    let (reach, calls) = ting.dependents_named(files, filters).map_err(crate::ting_refusal::ting_refusal)?;
+    let (reach, calls) = ting.dependents_named(files, filters).map_err(|e| crate::ting_refusal::ting_refusal(top, e))?;
     progress.asked(calls);
-    let stops = reach.stops();
-    if !stops.is_empty() {
-        return Err(format!("3:Ting's answer cannot be used ({}). Run ccting sync, then cjin init again.", stops.join("; ")));
+    if let Some(why) = reach.not_ready(&BTreeSet::new()) {
+        return Err(crate::ting_refusal::ting_refusal(top, cjin_ting::TingError::NotReady(why)));
     }
     let (sure, _) = super::split_uses::split_uses(reach);
     Ok(sure.into_iter().collect())

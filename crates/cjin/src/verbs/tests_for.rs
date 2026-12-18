@@ -9,14 +9,6 @@ use cjin_ting::Ting;
 use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet};
 
-/// Prints the tests whose stored results were recorded with each file at its current bytes (read, or built from), with
-/// the newest outcome of each, reading only those tests' history from the database opened read-only. `jin.toml` is
-/// read as every verb reads it: one with no levels, or in Jin 1's form, is refused. With `--level <word>`, only the
-/// tests of that level and every level below it: the declared level, as Ting says it, of the file the runner last
-/// placed the test in (never a file guessed from its id), a test written in product code at the lowest level, a test
-/// Ting could not place at the level its target's declared test files share (ruling 81), a test whose file declares
-/// no level never. `--json` prints `{"version": 1,
-/// "tests": [{"test", "file", "level", "result_id", "outcome", "time"}]}`.
 pub(crate) fn tests_for(args: &[String]) -> i32 {
     let json_out = args.iter().any(|a| a == "--json");
     let level = args.iter().position(|a| a == "--level").map(|at| args.get(at + 1).cloned().unwrap_or_default());
@@ -36,7 +28,7 @@ pub(crate) fn tests_for(args: &[String]) -> i32 {
         };
         let ting = cjin_ting_cli::CliTing::from_env(&ctx.repo.top);
         let declared: BTreeMap<String, Option<String>> = match &levels {
-            Some(_) => ting.test_files().map_err(crate::ting_refusal::ting_refusal)?.into_iter().map(|f| (f.path, f.level)).collect(),
+            Some(_) => ting.test_files().map_err(|e| crate::ting_refusal::ting_refusal(&ctx.repo.top, e))?.into_iter().map(|f| (f.path, f.level)).collect(),
             None => Default::default(),
         };
         let db = open_store(&ctx.state_folder, &ctx.repo.id, OpenMode::ReadOnly)?;

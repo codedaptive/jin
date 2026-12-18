@@ -5,7 +5,7 @@ use super::init_measure::measure;
 use super::init_progress::Progress;
 use super::init_questions::questions;
 use cjin_cases::{path_within, ZoneConfig};
-use cjin_ting::{Passage, Reach, TestFile, Ting, TingError};
+use cjin_ting::{Note, Passage, Reach, TestFile, Ting, TingError};
 use cjin_zonemap::{placements, Survey};
 use std::cell::Cell;
 use std::collections::BTreeMap;
@@ -14,6 +14,7 @@ use std::path::Path;
 #[derive(Default)]
 struct Counting {
     calls: Cell<usize>,
+    notes: Vec<Note>,
     users: BTreeMap<String, Vec<String>>,
 }
 
@@ -32,7 +33,7 @@ impl Ting for Counting {
 
     fn dependents(&self, files: &[String], among: &[String]) -> Result<Reach, TingError> {
         self.calls.set(self.calls.get() + cjin_ting_cli::path_globs(among).len());
-        let mut reach = Reach::default();
+        let mut reach = Reach { notes: self.notes.clone(), ..Reach::default() };
         for (zone, users) in &self.users {
             if files.iter().any(|file| path_within(zone, file)) {
                 reach.tests.extend(users.iter().filter(|test| among.iter().any(|p| path_within(p, test)))
@@ -41,6 +42,21 @@ impl Ting for Counting {
         }
         Ok(reach)
     }
+}
+
+#[test]
+fn incomplete_index_cannot_run_yet() {
+    let stub = Counting {
+        notes: vec![Note { kind: "incomplete-index".into(), detail: "missing src".into() }],
+        ..Counting::default()
+    };
+    let mut survey = Survey::default();
+    survey.zones.push(ZoneConfig { name: "pkg".into(), paths: vec!["pkg".into()] });
+    survey.files.extend(["pkg/mod_a.py".to_string()]);
+    let error = Progress::around(|progress| {
+        measure(&stub, Path::new("/r"), &mut survey, &Default::default(), &[("pkg".into(), vec!["tests".into()])], progress)
+    }).unwrap_err();
+    assert_eq!(error, "4:Ting is not ready for /r: Ting's index is incomplete: missing src: cannot run yet. Run the same command again once Ting is ready.");
 }
 
 #[test]

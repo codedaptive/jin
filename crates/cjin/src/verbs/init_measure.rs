@@ -1,7 +1,7 @@
 use super::init_progress::Progress;
 use super::init_zoned::zoned;
 use super::zone_code::zone_code;
-use cjin_ting::Ting;
+use cjin_ting::{Ting, TingError};
 use cjin_zonemap::Survey;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -28,11 +28,10 @@ pub(crate) fn measure(
         }
         let calls = cjin_ting_cli::path_globs(among).len();
         progress.allow(calls)?;
-        let reach = ting.dependents(&own, among).map_err(crate::ting_refusal::ting_refusal)?;
+        let reach = ting.dependents(&own, among).map_err(|e| crate::ting_refusal::ting_refusal(top, e))?;
         progress.asked(calls);
-        let stops = reach.stops();
-        if !stops.is_empty() {
-            return Err(format!("3:Ting's answer cannot be used ({}). Run ccting sync {}, then cjin init again.", stops.join("; "), top.display()));
+        if let Some(why) = reach.not_ready(&BTreeSet::new()) {
+            return Err(crate::ting_refusal::ting_refusal(top, TingError::NotReady(why)));
         }
         kinds.extend(reach.notes.iter().map(|note| note.kind.clone()));
         let counts = |f: &String| !inside(f) && (loose.contains(f) || zoned(&survey.zones, f));

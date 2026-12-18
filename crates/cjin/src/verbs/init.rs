@@ -168,10 +168,10 @@ fn run(args: &[String], progress: &Progress) -> Result<String, String> {
     let top = tree.root().tier;
     let zone_levels: Vec<String> = config.levels.iter().filter(|l| tree.tier_of(l).is_some_and(|t| t < top)).cloned().collect();
     survey.above = config.levels.iter().filter(|l| tree.tier_of(l) == Some(top)).cloned().collect();
-    let ting = CliTing::from_env(&repo.top);
+    let ting = CliTing::from_env(&repo.top).with_question_bound(cjin_ting_cli::CATCH_UP);
     let mut declared = BTreeMap::new();
     let mut known = BTreeSet::new();
-    for file in ting.test_files().map_err(crate::ting_refusal::ting_refusal)? {
+    for file in ting.test_files().map_err(|e| crate::ting_refusal::ting_refusal(&repo.top, e))? {
         known.insert(file.path.clone());
         if let Some(level) = file.level {
             if zone_levels.contains(&level) {
@@ -234,7 +234,7 @@ fn run(args: &[String], progress: &Progress) -> Result<String, String> {
                 by their package's dependencies), as the zones need more classes than {}: such a use may count as their own, \
                 proposing the zone level for a test of one file.", asking.mixed, asking.classes.len());
         }
-        survey.own = super::init_own::own_uses(&ting, &counted, &sources, &asking, progress)?;
+        survey.own = super::init_own::own_uses(&ting, &repo.top, &counted, &sources, &asking, progress)?;
         let mut lines = String::new();
         let mut unknown = Vec::new();
         let mut gaps = Vec::new();

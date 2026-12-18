@@ -11,7 +11,6 @@ use cjin_report::Report;
 use cjin_repo_git::{open_repo, Git};
 use cjin_store::Store;
 use cjin_store_db::{open_store, store_path};
-use cjin_ting::{Ting, TingError};
 use cjin_ting_cli::CliTing;
 use notify::Watcher;
 use std::time::Instant;
@@ -31,9 +30,6 @@ pub(crate) fn prove(args: &ProveArgs) -> i32 {
     report.exit
 }
 
-/// With `--plan`, the store is only read (an empty one when the repository has none yet), nothing runs, and nothing is
-/// created: no database, no state folder, no tool link, no build (ruling 38). Ting's freshness is checked before
-/// scanning the repository so a proof or plan right after an edit is refused before Ting's watcher catches up (ruling 27).
 fn prove_inner(args: &ProveArgs, started: Instant, report: &mut Report) -> Result<(), String> {
     let cwd = std::env::current_dir().map_err(|e| format!("4:current folder: {e}"))?;
     let repo = open_repo(&cwd)?;
@@ -52,15 +48,6 @@ fn prove_inner(args: &ProveArgs, started: Instant, report: &mut Report) -> Resul
         Some(base) => base.clone(),
         None => default_base(&repo.top)?,
     };
-    let end = args.within.map(|within| started + within);
-    let ting = CliTing::from_env(&repo.top).with_deadline(end);
-    match ting.check_fresh() {
-        Ok(()) | Err(TingError::NoIndex(_) | TingError::NotFound) => {}
-        Err(TingError::Other(msg)) if !msg.contains("was stopped at the bound") => {
-            return Err(format!("3:Ting's answer cannot be used ({msg}). Run ccting sync {}, then prove again.", repo.top.display()));
-        }
-        Err(other) => return Err(crate::ting_refusal::ting_refusal(other)),
-    }
     let config = package_roots(&repo.top, config)?;
     let ctx = open_context_with(!args.plan, Some(config))?;
     if args.plan {
