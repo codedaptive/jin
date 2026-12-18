@@ -1,6 +1,6 @@
-use cjin_nodes::{Tree, ROOT};
+use crate::{Tree, ROOT};
 
-pub(crate) fn undeclared_levels(tree: &Tree, zone: Option<&str>) -> Vec<(String, String)> {
+pub fn undeclared_levels(tree: &Tree, zone: Option<&str>) -> Vec<(String, String)> {
     let top = tree.root().tier;
     let mut places = Vec::new();
     if let Some(id) = zone {
