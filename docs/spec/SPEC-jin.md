@@ -700,6 +700,18 @@ counted only for a file that uses no other zone (rule 2.10). A use Ting marks un
 Against a map that exists, `init` prints the paths to add, one per line, and changes nothing. [r56, r65, creator,
 answer]
 
+Under SwiftPM, a test target's dependencies on the package's library targets, as SwiftPM gives them (its target
+graph, rule 13.4), are uses Jin is sure of for every test file of that target. They come from the build, not from a
+name, and Jin never reads `Package.swift` itself (rule 7.1). They count wherever a measured use counts (rules 9.10,
+9.11 and 9.14, and this rule). [answer]
+
+- **Placement.** A test file whose target depends on one zone's target goes in that zone. One whose target depends on
+  several zones' targets is left outside the zones and proposed at a level above them.
+- **Level.** A target dependency names a zone, not its files. A Swift test file whose only sure use of its own zone is
+  its target's dependency is proposed at the zone level, which covers every file of the zone.
+- **Names still count for nothing.** A use Ting binds by name only, such as an `@testable import`, stays uncertain
+  (rule 9.11).
+
 9.16 `init` writes a folder, not its files. When every file of a folder goes to the same zone, the path added is the
 folder: the widest such folder that holds no zone's path. [r90]
 
