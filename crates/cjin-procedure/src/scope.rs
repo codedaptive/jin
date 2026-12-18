@@ -320,12 +320,6 @@ impl Scope {
         Ok(false)
     }
 
-    /// The files of node `id` changed at `level`, against its newest receipt there or, with none, the base revision; a
-    /// test file whose only edit is its declaration line is not among them (ruling 75), unless it names another level
-    /// now: its tests moved between levels, so the level they moved to picks them even with no receipt (k13 review).
-    /// With no receipt, a test file declaring `level` now that declared another level, or none, in the node's newest
-    /// receipt at another level is among them too, so a level move already committed still reaches the level it moved
-    /// to; a file that only changed since that receipt is not (k14 review).
     fn changed_at(&self, world: &World, id: &str, level: &str, base: &FileStates) -> Result<Changed, String> {
         let (_, now) = self.code(id);
         let receipt = world.store.latest_receipt(id, level).map_err(|e| format!("4:{e}"))?;
@@ -337,8 +331,8 @@ impl Scope {
             let files = changed.into_iter().filter(|f| !only.contains(f)).collect();
             return Ok(Changed { files, outside, receipt: Some(receipt) });
         }
-        let node = self.node(id);
-        let inside = |file: &str| id == ROOT || within(&node.paths, file);
+        let paths = self.code_inputs(id).0;
+        let inside = |file: &str| id == ROOT || within(&paths, file);
         let mut files: BTreeSet<String> = now.iter().filter(|(f, s)| base.0.get(*f) != Some(*s) && self.declared_only.get(*f) != Some(&false))
             .map(|(f, _)| f.clone()).collect();
         files.extend(base.0.keys().filter(|f| inside(f) && !now.contains_key(*f)).cloned());
