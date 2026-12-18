@@ -853,7 +853,21 @@ finished, and a long run holds little in memory. A test that finished in a run t
 [r51, r88]
 
 12.3 Opening an older database drops its receipts and keeps its results. Receipts are rebuilt as work happens.
-[r41]
+
+What Jin cannot read or use in its store is missing (rule 4.20), and the slower path is to run fresh. That covers a
+record it cannot read, a database it cannot open, a database a newer Jin wrote, and a store too slow to read.
+
+- **The tests it would have answered for run fresh,** as tests with no stored result do where they are picked. A
+  receipt that is missing never answers, and a result that is missing never holds (rule 4.7).
+- **A record it cannot read** is passed over, and what this run saves replaces it.
+- **A database it cannot open, or one a newer Jin wrote,** is left as it is. Jin saves nothing to it, keeps this
+  run's results for this run only, and says so.
+- **Reading the store has a deadline.** A call's reads of the store take at most 60 seconds altogether. Past that,
+  the store is one Jin cannot use for the rest of the call: what it has not yet read is missing, and the call saves
+  nothing to it and keeps its results for this run only. The next call tries the store again.
+- **Each call says it once,** naming what it could not use and why. It is never exit 4.
+
+[r41, Bob, creator]
 
 12.4 The store keeps what a test is built from apart from what it was seen to read (rule 4.13). [r69]
 
@@ -951,6 +965,7 @@ The feedback, by the rule that makes it:
 | The count of files in no zone | 2.4 |
 | `<test> is declared zut but reads <path> in zone <zone>` | 4.10 |
 | `Ting cannot yet say whether <test> reaches <zone> through its interface` | 4.12 |
+| What the store could not use, and why; its tests run fresh | 12.3 |
 | A change that reaches a zone's public interface | 5.3 |
 | A level with no tests holds | 5.8 |
 | A picked id no listing names now: dropped, and the tests picked in its place | 6.8 |
