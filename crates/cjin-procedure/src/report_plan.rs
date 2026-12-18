@@ -1,4 +1,5 @@
 use crate::prove::Run;
+use crate::said_base::said_base;
 use cjin_report::Report;
 use std::collections::BTreeSet;
 
@@ -19,7 +20,7 @@ impl Run<'_> {
         }
         if !self.decided.is_empty() {
             let refused: BTreeSet<String> = known.keys().filter(|f| self.refused(f, &known)).cloned().collect();
-            report.size = Some(self.plan_size(&refused)?);
+            report.size = said_base(Some(self.plan_size(&refused)?), report.default_base.as_deref(), true);
         }
         Ok(())
     }
