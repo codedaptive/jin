@@ -31,6 +31,7 @@ mod read_left_out_tests;
 mod replacements;
 mod scope;
 mod select;
+mod shared_use;
 mod size;
 mod spare;
 mod stored;

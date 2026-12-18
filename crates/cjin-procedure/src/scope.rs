@@ -22,9 +22,9 @@ pub(crate) struct Changed {
     pub receipt: Option<Receipt>,
 }
 
-/// The scope of one proof.
 pub(crate) struct Scope {
     pub tree: Tree,
+    pub shared: Vec<String>,
     pub states: FileStates,
     pub left_out: BTreeSet<String>,
     /// The zone levels and the repository levels asked for, lowest first.
@@ -57,9 +57,6 @@ pub(crate) struct Scope {
 }
 
 impl Scope {
-    /// The scope of `ask`, its findings added to `findings`. Err `3:` with the cause and the fix when Jin refuses: an
-    /// unlisted level or zone, a declared level `levels` does not list (ruling 36), or Ting unable to answer or its
-    /// answer unusable. Err `4:` when the repository cannot be read.
     pub(crate) fn open(world: &World, ask: &Ask, findings: &mut Vec<String>) -> Result<Scope, String> {
         let levels = &world.config.levels;
         let at = levels.iter().position(|word| *word == ask.level).ok_or_else(|| {
@@ -76,20 +73,18 @@ impl Scope {
             Some(_) => Vec::new(),
             None => asked.iter().filter(|l| tree.tier_of(l) == Some(top)).cloned().collect(),
         };
-        let candidates: Vec<String> = match &ask.zone {
-            Some(name) => {
-                let id = format!("zone:{name}");
-                if tree.node(&id).is_none() {
-                    let names: Vec<&str> = world.config.zones.iter().map(|z| z.name.as_str()).collect();
-                    return Err(format!("3:jin.toml declares no zone {name} (zones: {}).", names.join(", ")));
-                }
-                vec![id]
+        if let Some(name) = &ask.zone {
+            if tree.node(&format!("zone:{name}")).is_none() {
+                let names: Vec<&str> = world.config.zones.iter().map(|z| z.name.as_str()).collect();
+                return Err(format!("3:jin.toml declares no zone {name} (zones: {}).", names.join(", ")));
             }
-            None => tree.children(ROOT).iter().map(|zone| zone.id.clone()).collect(),
-        };
+        }
         let base = world.repo.file_states_at(world.top, &ask.base).map_err(|e| format!("3:{e}"))?;
         let mut scope = Scope {
             left_out: world.repo.left_out_files(world.top).map_err(|e| format!("4:{e}"))?,
+            shared: tree.children(ROOT).into_iter()
+                .filter(|zone| zone.id.strip_prefix("zone:").is_some_and(|name| world.config.is_shared(name)))
+                .map(|zone| zone.id.clone()).collect(),
             tree, states, zone_levels, repo_levels, zones: Vec::new(), root: false, changed: BTreeMap::new(),
             declared: BTreeMap::new(), guessed: BTreeSet::new(), reach: BTreeMap::new(), moved: BTreeSet::new(),
             declared_only: BTreeMap::new(), per_file: RefCell::default(), whole_zone: RefCell::default(), ting_files: RefCell::default(),
@@ -99,11 +94,14 @@ impl Scope {
         scope.declared_only = scope.declaration_edits(world, edited)?;
         scope.moved = scope.states.0.iter().filter(|(f, s)| base.0.get(*f) != Some(*s) && scope.declared_only.get(*f) != Some(&false))
             .map(|(f, _)| f.clone()).chain(base.0.keys().filter(|f| !scope.states.0.contains_key(*f)).cloned()).collect();
+        let reached = scope.shared_reach(world)?;
+        let candidates = scope.candidates(ask, &reached);
         let mut quiet = Vec::new();
         for id in &candidates {
             let paths = scope.node(id).paths.clone();
             let levels = scope.zone_levels.clone();
-            if ask.full || scope.moved.iter().any(|file| within(&paths, file)) || scope.moved_since_receipt(world, id, &levels)? {
+            if ask.full || reached.contains(id) || scope.moved.iter().any(|file| within(&paths, file))
+                || scope.moved_since_receipt(world, id, &levels)? {
                 scope.zones.push(id.clone());
             } else {
                 quiet.push(id.clone());
@@ -277,11 +275,8 @@ impl Scope {
         lowest && !self.declared.contains_key(file) && self.tree.owner(file, level).is_ok_and(|owner| owner.id == id)
     }
 
-    /// The code hash of the node with `id`, and its files with their states.
     pub(crate) fn code(&self, id: &str) -> (String, BTreeMap<String, String>) {
-        let node = self.node(id);
-        let paths = if id == ROOT { vec![String::new()] } else { node.paths.clone() };
-        let files = node.files.iter().map(|f| (f.clone(), self.states.file(f).to_string())).collect();
+        let (paths, files) = self.code_inputs(id);
         (self.states.code_hash(&paths), files)
     }
 
@@ -412,7 +407,7 @@ impl Scope {
         if self.changed.is_empty() && self.moved.is_empty() {
             return Ok(());
         }
-        world.ting.check_fresh().map_err(|e| fresh_error(world.top, e))?;
+        world.ting.check_fresh().map_err(|e| Self::fresh_error(world.top, e))?;
         let levels = &world.config.levels;
         let top = self.tree.root().tier;
         let mut unknown = Vec::new();
@@ -487,12 +482,13 @@ pub(crate) fn within(paths: &[String], file: &str) -> bool {
     paths.iter().any(|p| cjin_cases::path_within(p, file))
 }
 
-/// Formats a `check_fresh` error from Ting (ruling 27), pointing stale/incomplete answers at `ccting sync`.
-fn fresh_error(top: &std::path::Path, error: cjin_ting::TingError) -> String {
-    match error {
-        cjin_ting::TingError::Other(msg) if !msg.contains("was stopped at the bound") => {
-            format!("3:Ting's answer cannot be used ({msg}). Run ccting sync {}, then prove again.", top.display())
+impl Scope {
+    pub(crate) fn fresh_error(top: &std::path::Path, error: cjin_ting::TingError) -> String {
+        match error {
+            cjin_ting::TingError::Other(msg) if !msg.contains("was stopped at the bound") => {
+                format!("3:Ting's answer cannot be used ({msg}). Run ccting sync {}, then prove again.", top.display())
+            }
+            other => format!("3:{other}"),
         }
-        other => format!("3:{other}"),
     }
 }
