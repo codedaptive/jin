@@ -880,8 +880,8 @@ The feedback, by the rule that makes it:
 | Why a call under `--within` made no progress | 10.5 |
 | A tool that builds all its test targets | 11.4 |
 | `code slop warning: test too deep`, printed first | 13.4 |
-| Reads not observed: test tools run untraced, and programs the system protects from tracing | 11.5 |
 | A fault log Jin could not write, once per call | 13.5 |
+| Reads not observed: test tools run untraced, and programs the system protects from tracing | 11.5 |
 
 13.5 Every tool fault a call meets is written as one line to the fault log that the code-chi tools share,
 `~/.local/state/code-chi/tool-faults.log` under the home folder Jin is given, on every system and whatever
