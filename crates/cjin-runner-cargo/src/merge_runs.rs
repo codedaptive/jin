@@ -13,7 +13,7 @@ pub(crate) fn merge_runs(total: usize, parts: Vec<Part>) -> Result<Vec<TestRun>,
             }
             Err(RunError::Partial(kept)) => (None, kept),
             Err(RunError::Bounded { message, kept }) => (Some(message), kept),
-            Err(RunError::Pending { .. }) if !results.is_empty() => (None, Vec::new()),
+            Err(RunError::Pending { .. } | RunError::Fatal(_) | RunError::Learned(_)) if !results.is_empty() => (None, Vec::new()),
             Err(error) => return Err(error),
         };
         let mut slots: Vec<_> = results.into_iter().map(Some).collect();
