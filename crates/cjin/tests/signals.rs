@@ -138,15 +138,14 @@ impl Drop for Fixture {
 fn plan_selects_slow_test(output: &Output) -> bool {
     let plan: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap_or_else(|e| panic!("{e}: {output:?}"));
     plan["planned"].as_array().unwrap().iter().any(|row| {
-        let text = row.as_str().unwrap();
-        text.contains("z/test_slow.py") || text.contains("every test")
+        row.as_str().unwrap().contains("z/test_slow.py")
     }) && plan["answered"] == 0
 }
 
 #[test]
 fn signals_stop_runs_without_saving_results() {
     let mut failures = Vec::new();
-    for (name, signal) in [("SIGINT", "-INT"), ("SIGTERM", "-TERM")] {
+    for (name, signal) in [("SIGINT", "-INT"), ("SIGTERM", "-TERM"), ("SIGHUP", "-HUP")] {
         let result = std::panic::catch_unwind(|| {
             let mut fixture = Fixture::new(false);
             fixture.start();

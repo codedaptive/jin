@@ -26,14 +26,14 @@ pub(crate) fn prove(args: &ProveArgs) -> i32 {
         if !cjin_runner::stop_requested() {
             return crate::verbs::problem(report, &message, args.json, true);
         }
-        let detail = match message.split_once(':') {
-            Some((prefix, text)) if prefix.parse::<i32>().is_ok() => text,
-            _ => &message,
+        let (exit, detail) = match message.split_once(':') {
+            Some(("1", text)) => (1, text),
+            Some(("3", text)) => (3, text),
+            Some(("4", text)) => (4, text),
+            _ => (5, message.as_str()),
         };
+        report.exit = exit;
         report.findings.push(detail.to_owned());
-        if report.exit == 0 {
-            report.exit = 5;
-        }
         told_to_stop(&mut report, 0);
     }
     println!("{}", if args.json { report.json() } else { report.text() });
