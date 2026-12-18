@@ -104,7 +104,7 @@ impl Cargo<'_> {
             match self.outputs.lock().unwrap_or_else(|e| e.into_inner()).reserve(&dir, top) {
                 Ok(()) => {
                     let by = held.split(" is in use by ").nth(1).and_then(|rest| rest.split(';').next()).unwrap_or("another cjin");
-                    self.notes.lock().unwrap_or_else(|e| e.into_inner()).push(format!(
+                    self.notes.lock().unwrap_or_else(|e| e.into_inner()).insert(format!(
                         "cargo: the build folder {target} is in use by {by}; Jin does not wait for another cjin (ruling 50), so this \
                          proof built in a folder of its own ({}), from the start.", dir.display()
                     ));

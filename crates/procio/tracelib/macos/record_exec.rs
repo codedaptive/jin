@@ -8,8 +8,6 @@ use crate::substitute::Substitute;
 use crate::sys::AT_FDCWD;
 use crate::write_record::write_record;
 
-/// Records the image that runs. Every substitution keeps the original program or script
-/// so a nested trace without tools can name it even when the copy starts.
 pub(crate) fn record_exec(config: &Config, pid: u32, asked: *const c_char, sub: Option<&Substitute>) {
     if asked.is_null() {
         return;
@@ -25,9 +23,10 @@ pub(crate) fn record_exec(config: &Config, pid: u32, asked: *const c_char, sub: 
     };
     let pid = pid.to_string();
     if let Some(error) = sub.and_then(|s| s.failure.as_ref()) {
-        record_tool(config, b'D', [pid.as_bytes(), error.as_bytes(), &base, asked.to_bytes()]);
+        let untraced = sub.is_some_and(|s| s.untraced);
+        record_tool(config, b'D', [pid.as_bytes(), error.as_bytes(), &base, asked.to_bytes()], untraced);
     } else if sub.is_some_and(|s| s.original.is_some()) {
-        record_tool(config, b'Y', [pid.as_bytes(), program.to_bytes(), &base, asked.to_bytes()]);
+        record_tool(config, b'Y', [pid.as_bytes(), program.to_bytes(), &base, asked.to_bytes()], true);
     } else if sub.is_some() {
         write_record(config, b'Y', &[pid.as_bytes(), program.to_bytes(), &base, asked.to_bytes()]);
     } else {
@@ -35,9 +34,8 @@ pub(crate) fn record_exec(config: &Config, pid: u32, asked: *const c_char, sub: 
     }
 }
 
-/// A failure to start a prepared copy must not look like an ordinary missing executable.
 pub(crate) fn failed_copy(config: &Config, sub: Option<&Substitute>, error: i32) {
-    let Some(sub) = sub else { return };
+    let Some(sub) = sub.filter(|s| !s.untraced) else { return };
     let Some(original) = sub.original.as_deref() else {
         return;
     };
@@ -55,11 +53,7 @@ pub(crate) fn failed_copy(config: &Config, sub: Option<&Substitute>, error: i32)
     );
 }
 
-/// An inner run can install its own temporary programs and remove them before
-/// its caller returns. Only that run owns those copies. Enclosing runs still
-/// observe the read and check the actual child's start, or just the read if
-/// preparation failed and no child ran.
-fn record_tool(config: &Config, kind: u8, fields: [&[u8]; 4]) {
+fn record_tool(config: &Config, kind: u8, fields: [&[u8]; 4], launched: bool) {
     use crate::record_bytes::record_bytes;
     use std::ffi::OsStr;
     use std::os::fd::AsRawFd;
@@ -86,8 +80,7 @@ fn record_tool(config: &Config, kind: u8, fields: [&[u8]; 4]) {
         owner.folder.parent().and_then(Path::parent).is_some_and(|temp| local_copy(temp, true))
         || std::env::var_os("TMPDIR").is_some_and(|tmp| local_copy(Path::new(&tmp), false))
     );
-    // A rejected preparation started no child. Only its owner refused the launch.
-    if !generated && kind != b'D' {
+    if !generated && launched {
         return write_record(config, kind, &fields);
     }
     owner.append(&record_bytes(kind, &fields));

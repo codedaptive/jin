@@ -4,6 +4,9 @@
 
 mod context;
 mod prove;
+mod protected_note;
+#[cfg(test)]
+mod protected_note_tests;
 mod runners;
 mod ting_refusal;
 #[cfg(test)]

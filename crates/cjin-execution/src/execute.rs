@@ -38,16 +38,13 @@ pub fn begin(ctx: &Execution<'_>) -> std::time::SystemTime {
     ctx.evaluator.forget();
     started
 }
-/// Runs a prepared test and refuses uncertain observations. The run's limit is the 30-second limit on one test for
-/// each test it runs (ruling 52). A run that passes it is stopped and ends as an error saying it is slow, whatever its
-/// trace left unfinished, with all it printed: for a run of several tests the runner keeps each failure it reported and
-/// runs the rest again alone (ruling 73).
 pub fn execute(
     ctx: &Execution<'_>,
     case: &TestCase,
     started: std::time::SystemTime,
     command: Command,
     classify: impl FnOnce(super::TraceInputs<'_>) -> Result<(), String>,
+    protected: &dyn Fn(&str),
 ) -> Result<TestRun, RunError> {
     let Command { program, cases, args, cwd, mut env, mut rows, mut graph, quiet, grace } = command;
     rows.push(ctx.evaluator.now(DECL, "platform"));
@@ -128,6 +125,9 @@ pub fn execute(
             return Err(bounded());
         }
         checked?;
+        for program in super::take_protected(&mut causes.into_iter().map(String::from).collect()) {
+            protected(&program);
+        }
     }
     let leftovers = read.outputs.into_iter()
         .filter(|name| ctx.evaluator.now(cjin_rows::STAT, name).hash != cjin_rows::ABSENT)
@@ -148,8 +148,6 @@ pub fn execute(
             graph = Some((format!("{}:startup", case.runner), members));
         }
     }
-    // A file the test opened while it ran stays a read even when it was also compiled in (ruling 69); only the startup
-    // probes gathered into a group of their own leave the reads.
     rows.extend(read.rows.into_iter().filter(|r| !startup.contains(&(r.kind.clone(), r.name.clone()))));
     let group = graph.map(|(name, members)| {
         let row = cjin_rows::group_row(&name, &members);

@@ -13,6 +13,12 @@ pub use merged::run_bounded_merged;
 pub use limits::{bound_invocation, build_limit, deadline, past_limit, stopped_at_bound, test_limit, BUILD_DEADLINE, PIPE_GRACE, TEST_DEADLINE};
 use cjin_cases::{RunnerConfig, TestCase};
 use cjin_rows::Row;
+
+mod protected_untraced;
+#[cfg(test)]
+mod protected_untraced_tests;
+pub use protected_untraced::protected_untraced;
+
 /// A complete, successful listing of one source: its registration rows and its test ids.
 pub struct Discovery {
     pub rows: Vec<Row>,

@@ -74,7 +74,8 @@ impl Cargo<'_> {
             return Err("4:the Cargo build was stopped at the bound --within gave this invocation, with every process it \
                 started; nothing it built was used. Give a larger --within, or none.".into());
         }
-        let missed: Vec<_> = trace.unseen.iter().filter(|entry| protected_tool(entry).is_none()).collect();
+        let mut missed: Vec<_> = trace.unseen.iter().filter(|entry| cjin_tracer::accepted_unseen(entry).is_none()).cloned().collect();
+        self.protected.lock().unwrap_or_else(|e| e.into_inner()).extend(cjin_execution::take_protected(&mut missed));
         if !missed.is_empty() || !trace.leftovers.is_empty() {
             return Err(format!("incomplete Cargo build trace: {missed:?}, live children {:?} {}", trace.leftovers, trace.why));
         }
@@ -87,17 +88,6 @@ impl Cargo<'_> {
 }
 
 const BUILD_TOOLS: &[&str] = &["ld", "ld64", "xcrun", "ar", "ranlib", "libtool", "strip", "dsymutil", "codesign"];
-
-/// System link and signing tools are only accepted during compilation.
-pub(super) fn protected_tool(entry: &str) -> Option<&str> {
-    if let Some(path) = cjin_tracer::accepted_unseen(entry) {
-        return Some(path);
-    }
-    let tool = entry.strip_suffix(" (Protected)")?;
-    let path = Path::new(tool);
-    let system = ["/usr/bin", "/Applications/Xcode.app/Contents/Developer", "/Library/Developer/CommandLineTools"];
-    (system.iter().any(|dir| path.starts_with(dir)) && BUILD_TOOLS.contains(&path.file_name()?.to_str()?)).then_some(tool)
-}
 
 /// The variables that put a wrapper around rustc; the traced build clears each.
 const WRAPPERS: [&str; 3] = ["RUSTC_WRAPPER", "RUSTC_WORKSPACE_WRAPPER", "CARGO_BUILD_RUSTC_WRAPPER"];

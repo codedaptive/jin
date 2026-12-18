@@ -1,4 +1,3 @@
-//! One list supplies both the links and the remedies for missing tools.
 use super::executable;
 use std::path::{Path, PathBuf};
 
@@ -6,8 +5,6 @@ pub const PREFIX: &str = "/opt/homebrew";
 /// Remove links from earlier runs whose replacements take incompatible flags.
 pub const RETIRED: &[&str] = &["time"];
 
-/// Formula, executable in bin (empty for the plain names in gnubin), and names supplied.
-/// Keep the names even on machines without the keg so a refusal can say what to install.
 const TOOLS: &[(&str, &str, &str)] = &[
     ("bash", "bash", "sh bash"),
     ("git", "git", "git"),
@@ -41,14 +38,4 @@ pub fn links(prefix: &Path) -> impl Iterator<Item = (String, PathBuf)> + '_ {
             Some((name.into(), path))
         })
     })
-}
-
-/// Only a protected system program can be replaced by a Homebrew tool of the same name.
-pub(super) fn formula(entry: &str) -> Option<&'static str> {
-    let path = Path::new(entry.strip_suffix(" (Protected)")?);
-    if !matches!(path.parent()?.to_str()?, "/bin" | "/usr/bin") {
-        return None;
-    }
-    let program = path.file_name()?;
-    TOOLS.iter().find(|t| t.2.split_whitespace().any(|name| program == name)).map(|t| t.0)
 }

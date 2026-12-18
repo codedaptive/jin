@@ -43,7 +43,7 @@ impl Cargo<'_> {
         let (mut runs, line) = libtest_runs(&file, names, listed, fixed, cjin_runner::arg_max());
         if let Some(line) = line {
             let mut notes = self.notes.lock().unwrap_or_else(|e| e.into_inner());
-            if !notes.contains(&line) { notes.push(line); }
+            notes.insert(line);
         }
         for run in &mut runs { run.args.push(THREADS.into()); }
         runs

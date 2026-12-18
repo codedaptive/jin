@@ -3,6 +3,10 @@ mod check;
 mod changes;
 mod execute;
 pub mod homebrew;
+mod take_protected;
+#[cfg(test)]
+mod take_protected_tests;
+pub use take_protected::take_protected;
 use cjin_cases::JinConfig;
 use cjin_rows::RowSource;
 use cjin_tracer::Tracer;

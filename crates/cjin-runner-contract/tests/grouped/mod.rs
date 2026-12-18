@@ -27,7 +27,7 @@ fn python_retains_both_verdicts_and_the_runtime_union() {
 def test_one(): assert open('input').read() == 'ok'
 def test_bad(): assert False, 'only_bad'
 "#).unwrap();
-        check_group(&cjin_runner_pytest::Pytest(ctx), &ctx.config.runners[0], python::ID, "r:sample/test_a.py::test_bad");
+        check_group(&cjin_runner_pytest::Pytest::new(ctx), &ctx.config.runners[0], python::ID, "r:sample/test_a.py::test_bad");
     });
 }
 
@@ -46,8 +46,6 @@ fn fake_keeps_group_results_in_request_order() {
     check_group(&fake, &config.runners[0], good, bad);
 }
 
-/// Ruling 73: a file run that ends before pytest reports every test (a test exits the interpreter) keeps the failure
-/// it reported, in its place; the test it never reported is left to run again alone.
 #[test]
 fn python_keeps_a_reported_failure_when_the_run_ends_early() {
     fixture("pytest", &["sample/test_a.py"], |ctx| {
@@ -60,7 +58,7 @@ def test_gone(): os._exit(3)
         let config = &ctx.config.runners[0];
         let bad = TestCase::parse("r:sample/test_a.py::test_bad", config).unwrap();
         let gone = TestCase::parse("r:sample/test_a.py::test_gone", config).unwrap();
-        match cjin_runner_pytest::Pytest(ctx).run_file(&[&bad, &gone]) {
+        match cjin_runner_pytest::Pytest::new(ctx).run_file(&[&bad, &gone]) {
             Err(RunError::Partial(kept)) => {
                 assert_eq!(kept[0].as_ref().map(|r| r.outcome.as_str()), Some("fail"), "{kept:?}");
                 assert!(kept[0].as_ref().is_some_and(|r| r.output.contains("only_bad")), "{kept:?}");
@@ -71,8 +69,6 @@ def test_gone(): os._exit(3)
     });
 }
 
-/// k11 review, list two (ruling 73): a run of one test that ends before its scans are complete, after pytest reported
-/// the test's failure, keeps that failure.
 #[test]
 fn python_keeps_a_single_test_failure_when_the_run_ends_early() {
     fixture("pytest", &["sample/test_a.py"], |ctx| {
@@ -90,7 +86,7 @@ def test_bad(ends): assert False, 'only_bad'
 "#).unwrap();
         let config = &ctx.config.runners[0];
         let bad = TestCase::parse("r:sample/test_a.py::test_bad", config).unwrap();
-        match cjin_runner_pytest::Pytest(ctx).run_file(&[&bad]) {
+        match cjin_runner_pytest::Pytest::new(ctx).run_file(&[&bad]) {
             Err(RunError::Partial(kept)) => {
                 assert_eq!(kept[0].as_ref().map(|r| r.outcome.as_str()), Some("fail"), "{kept:?}");
             }

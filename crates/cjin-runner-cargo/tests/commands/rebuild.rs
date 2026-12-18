@@ -41,6 +41,11 @@ esac"#));
         let store = Memory::default();
         let mut rebuilt = recompiled(&fresh);
         if lost { rebuilt.unseen.push("compiler (ReadLost)".into()); }
+        rebuilt.unseen.extend([
+            "/usr/bin/codesign (cannot prepare traced copy: code signature has entitlements) (Protected)".into(),
+            "/opt/homebrew/bin/dart (Protected)".into(),
+            "/usr/bin/codesign (the signed copy did not load the tracer) (Protected)".into(),
+        ]);
         let test = Traced { reads: [output.join("debug/the-program")].into(), ..Default::default() };
         let tracer = tracer_fake::Fake::new([fresh.clone(), rebuilt, test.clone(), test]);
         let ctx = Execution {
@@ -54,6 +59,7 @@ esac"#));
             assert!(store.programs(&case.id).unwrap().is_empty());
         } else {
             let Err(cjin_runner::RunError::Learned(keys)) = result else { panic!("{result:?}") };
+            assert_eq!(runner.protected(), ["/opt/homebrew/bin/dart", "/usr/bin/codesign"]);
             assert_eq!(keys, ["a/bin/the-program"]);
             assert!(store.programs(&case.id).unwrap().is_empty());
             store.learn_program(&case.id, &keys[0]).unwrap();

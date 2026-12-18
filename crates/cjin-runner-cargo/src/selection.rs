@@ -103,6 +103,8 @@ impl Cargo<'_> {
             }
             self.outputs.lock().unwrap_or_else(|e| e.into_inner()).register(self, &case.id, &launched, trace, &mut used);
             Ok(())
+        }, &|program| {
+            self.protected.lock().unwrap_or_else(|e| e.into_inner()).insert(program.to_owned());
         })?;
         drop(shared);
         let new: BTreeSet<_> = used.difference(&known).cloned().collect();

@@ -94,7 +94,9 @@ impl Tracer for Procio {
         };
         let unseen = run.unseen.iter().map(|u| {
             #[cfg(target_os = "macos")]
-            if let Some(copy) = run.tool_copies.get(&u.program) {
+            if let Some(copy) = run.tool_copies.get(&u.program)
+                .filter(|_| matches!(u.why, procio::UnseenWhy::Protected | procio::UnseenWhy::NotInjected))
+            {
                 let reason = copy.as_ref().err().map(String::as_str).unwrap_or("the signed copy did not load the tracer");
                 return format!("{} ({reason}) (Protected)", u.program.display());
             }

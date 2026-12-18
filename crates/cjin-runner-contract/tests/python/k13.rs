@@ -3,7 +3,6 @@
 //! scans are incomplete keeps what the tracer saw it read.
 use super::*;
 
-/// `test_bad` fails its assertion and its fixture's teardown then raises; `test_good` passes.
 const TEARDOWN: &str = "import pytest\n\n@pytest.fixture\ndef broken():\n    yield\n    raise RuntimeError('teardown_broke')\n\n\
     def test_bad(broken):\n    assert False, 'only_bad'\n\ndef test_good():\n    pass\n";
 
@@ -19,8 +18,8 @@ fn an_assertion_that_fails_before_a_teardown_error_is_a_failure() {
         let config = &ctx.config.runners[0];
         let bad = TestCase::parse("r:sample/test_a.py::test_bad", config).unwrap();
         let good = TestCase::parse("r:sample/test_a.py::test_good", config).unwrap();
-        assert_failed(&Pytest(ctx).run(&bad).unwrap());
-        let runs = Pytest(ctx).run_file(&[&bad, &good]).unwrap();
+        assert_failed(&Pytest::new(ctx).run(&bad).unwrap());
+        let runs = Pytest::new(ctx).run_file(&[&bad, &good]).unwrap();
         assert_failed(&runs[0]);
         assert_passed(&runs[1]);
     });
@@ -34,7 +33,7 @@ fn an_assertion_that_fails_before_a_teardown_error_stays_a_failure_when_the_run_
         let config = &ctx.config.runners[0];
         let bad = TestCase::parse("r:sample/test_a.py::test_bad", config).unwrap();
         let good = TestCase::parse("r:sample/test_a.py::test_good", config).unwrap();
-        match Pytest(ctx).run_file(&[&bad, &good]) {
+        match Pytest::new(ctx).run_file(&[&bad, &good]) {
             Err(RunError::Partial(kept)) => {
                 assert_failed(kept[0].as_ref().expect("the reported failure was lost"));
                 assert!(kept[1].is_none(), "{kept:?}");
@@ -44,7 +43,6 @@ fn an_assertion_that_fails_before_a_teardown_error_stays_a_failure_when_the_run_
     });
 }
 
-/// `test_bad` reads `sample/data.txt` and fails; `test_exit` then ends Python before its scans are written.
 #[test]
 fn a_failure_kept_from_incomplete_scans_keeps_what_the_tracer_saw_it_read() {
     let files = ["sample/test_a.py", "sample/data.txt"];
@@ -58,7 +56,7 @@ fn a_failure_kept_from_incomplete_scans_keeps_what_the_tracer_saw_it_read() {
         let bad = TestCase::parse("r:sample/test_a.py::test_bad", config).unwrap();
         let exit = TestCase::parse("r:sample/test_a.py::test_exit", config).unwrap();
         let data = ctx.evaluator.now(cjin_rows::WT, files[1]);
-        match Pytest(ctx).run_file(&[&bad, &exit]) {
+        match Pytest::new(ctx).run_file(&[&bad, &exit]) {
             Err(RunError::Partial(kept)) => {
                 let failure = kept[0].as_ref().expect("the reported failure was lost");
                 assert_eq!(failure.outcome, "fail", "{failure:?}");

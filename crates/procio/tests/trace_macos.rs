@@ -13,6 +13,7 @@ use std::path::PathBuf;
 use std::process::Command;
 use std::time::Duration;
 
+const KEYGEN: &str = "/usr/bin/ssh-keygen";
 const HELPER_ARGS: [&str; 5] = ["--ignored", "--exact", "helper_reads_files", "--nocapture", "--test-threads=1"];
 
 fn spec(cmd: Cmd, dir: &TempDir) -> RunSpec {
@@ -79,6 +80,13 @@ fn helper_reads_files() {
         Ok("missing") => {
             let _ = fs::read(std::env::var_os("JIN_TRACE_MISSING").unwrap());
         }
+        Ok("entitled") => {
+            let key = std::env::var_os("JIN_TRACE_KEY").unwrap();
+            let made = Command::new(KEYGEN).args(["-q", "-t", "ed25519", "-N", "", "-f"]).arg(&key).status().unwrap();
+            assert!(made.success() && PathBuf::from(&key).is_file());
+            let error = std::os::unix::process::CommandExt::exec(Command::new(KEYGEN).arg("-?"));
+            panic!("{error}");
+        }
         Ok("sh") => {
             assert!(Command::new("/bin/sh").args(["-c", "true"]).status().unwrap().success());
         }
@@ -138,6 +146,25 @@ fn protected_program_is_named_never_an_empty_answer() {
             result.unseen
         );
     }
+}
+
+#[test]
+fn an_entitled_program_runs_untraced_and_its_exit_code_reaches_the_test() {
+    let files = TempDir::new();
+    let key = files.path("key");
+    let mut cmd = helper_cmd("entitled");
+    cmd.env.push(("JIN_TOOLS".into(), files.0.clone().into()));
+    cmd.env.push(("JIN_UNSEEN".into(), "".into()));
+    cmd.env.push(("JIN_TRACE_KEY".into(), key.clone().into()));
+    let result = run_traced(&spec(cmd, &files), &CleanRun::default());
+    let log = fs::read_to_string(files.path("output.log")).unwrap();
+    assert_eq!(result.report.outcome, Outcome::Exited { code: 1 }, "{log}");
+    assert!(key.is_file());
+    let keygen = PathBuf::from(KEYGEN);
+    let named: Vec<_> = result.unseen.iter().filter(|u| u.program == keygen).collect();
+    assert_eq!(named, [&Unseen { program: keygen.clone(), why: UnseenWhy::Protected }]);
+    let refused = Err("cannot prepare traced copy: code signature has entitlements".to_string());
+    assert_eq!(result.tool_copies.get(&keygen), Some(&refused));
 }
 
 #[test]

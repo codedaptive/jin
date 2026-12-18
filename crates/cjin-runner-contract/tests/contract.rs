@@ -65,7 +65,7 @@ fn check(runner: &dyn Runner, config: &RunnerConfig, id: &str, extra: &[&str], i
     result
 }
 
-const UNSEEN: &str = "reader (Protected)";
+const UNSEEN: &str = "reader (NotInjected)";
 const LOST: &str = "child (ReadLost)";
 const START: &str = "tracer (TracerCannotStart)";
 

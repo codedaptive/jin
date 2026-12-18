@@ -53,7 +53,6 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use validated_copy::{toolchain_env, validated_copy};
-/// Built binaries and workspace metadata live for one invocation.
 pub struct Cargo<'a> {
     ctx: Execution<'a>,
     visible: &'a BTreeSet<String>,
@@ -73,8 +72,8 @@ pub struct Cargo<'a> {
     modules: Mutex<BTreeSet<String>>,
     /// The build folder of this invocation's own, when another cjin held the workspace's (`hold_target`).
     slot: Mutex<Option<PathBuf>>,
-    /// What this run has to say once.
-    notes: Mutex<Vec<String>>,
+    notes: Mutex<BTreeSet<String>>,
+    protected: Mutex<BTreeSet<String>>,
     /// What the compiler read for each local package this invocation built, by cargo's id: for what is linked into its
     /// users, its library and build script apart (ruling 79).
     compiled: Mutex<HashMap<String, compiled_inputs::Compiled>>,
@@ -82,18 +81,19 @@ pub struct Cargo<'a> {
     places_loaded: Mutex<BTreeSet<String>>,
 }
 impl<'a> Cargo<'a> {
-    /// Starts with empty build and metadata caches.
     pub fn new(ctx: Execution<'a>, visible: &'a BTreeSet<String>) -> Self {
-        Self { ctx, visible, parallel: Default::default(), access: Default::default(), reads: None, outputs: Mutex::default(), builds: Mutex::default(), metadata: Mutex::default(), listing_only: false, ting: None, placed: Mutex::default(), modules: Mutex::default(), slot: Mutex::default(), notes: Mutex::default(), compiled: Mutex::default(), places_loaded: Mutex::default() }
+        Self { ctx, visible, parallel: Default::default(), access: Default::default(), reads: None, outputs: Mutex::default(), builds: Mutex::default(), metadata: Mutex::default(), listing_only: false, ting: None, placed: Mutex::default(), modules: Mutex::default(), slot: Mutex::default(), notes: Mutex::default(), protected: Mutex::default(), compiled: Mutex::default(), places_loaded: Mutex::default() }
     }
     /// Use the repository's compilation evidence for harnesses and products alike.
     pub fn with_build_reads(mut self, reads: &'a (dyn cjin_store::BuildReads + Sync)) -> Self {
         self.reads = Some(reads);
         self
     }
-    /// What this run has to say once: a build folder of its own taken because another cjin held the workspace's.
+    pub fn protected(&self) -> Vec<String> {
+        self.protected.lock().unwrap_or_else(|e| e.into_inner()).iter().cloned().collect()
+    }
     pub fn notes(&self) -> Vec<String> {
-        self.notes.lock().unwrap_or_else(|e| e.into_inner()).clone()
+        self.notes.lock().unwrap_or_else(|e| e.into_inner()).iter().cloned().collect()
     }
     /// Asks `ting` where each listed test is declared (ruling 58), many tests to a question (ruling 70).
     pub fn with_ting(mut self, ting: &'a (dyn cjin_ting::Ting + Sync)) -> Self {

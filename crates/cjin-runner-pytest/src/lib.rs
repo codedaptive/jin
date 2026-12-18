@@ -7,17 +7,19 @@ mod results;
 mod trace;
 mod packages;
 pub use packages::packages;
+mod pytest;
+mod pytest_bridge;
+pub use pytest::Pytest;
+pub use pytest_bridge::Pytest;
 use cjin_rows::{session, DECL};
 use cjin_runner::{Discovery, ListingError, RunError, Runner, TestRun};
 use std::time::Duration;
 /// Python source for programs that produce the pytest runner's scan records.
 pub const SCAN_WRITER: &str = include_str!("writer.py");
 
-/// Uses the configured Python interpreter.
-pub struct Pytest<'a>(pub Execution<'a>);
 impl Runner for Pytest<'_> {
     fn list(&self, runner: &RunnerConfig, root: &str) -> Result<Discovery, ListingError> {
-        let ctx = &self.0;
+        let ctx = &self.ctx;
         let python = runner.program.clone().unwrap_or_else(|| "python3".to_string());
         let script = [bootstrap(ctx), include_str!("collect.py").into()].join("\n");
         let target = if root.is_empty() { "." } else { root };
@@ -48,9 +50,10 @@ impl Runner for Pytest<'_> {
         }
         let mut rows = Vec::new();
         ctx.register_utilities(&mut run, &mut rows);
+        let met = cjin_execution::take_protected(&mut run.unseen);
+        self.protected.lock().unwrap_or_else(|e| e.into_inner()).extend(met);
         if !run.unseen.is_empty() {
-            let fault = run.unseen.iter().any(|cause| !cause.ends_with(" (Protected)"));
-            return Err(pending(format!("the tracer could not see {} while listing {root}.", run.unseen.join(", ")), fault));
+            return Err(pending(format!("the tracer could not see {} while listing {root}.", run.unseen.join(", ")), true));
         }
         if !run.leftovers.is_empty() {
             return Err(pending(format!("Listing {root} left child processes running {:?}.", run.leftovers), false));
@@ -82,7 +85,7 @@ impl Runner for Pytest<'_> {
 
     fn run_file(&self, cases: &[&TestCase]) -> Result<Vec<TestRun>, RunError> {
         let case = cases.first().ok_or_else(|| "empty pytest selection".to_string())?;
-        let runner = self.0.config.runner(&case.runner).ok_or_else(|| format!("no runner {}", case.runner))?;
+        let runner = self.ctx.config.runner(&case.runner).ok_or_else(|| format!("no runner {}", case.runner))?;
         let nodes = cases.iter().map(|c| match &c.kind {
             TestKind::Pytest { node } if c.runner == case.runner && c.file() == case.file() => Ok(node.clone()),
             _ => Err(format!("{} is outside the selected pytest file", c.id)),

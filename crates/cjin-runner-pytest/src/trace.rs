@@ -3,7 +3,7 @@ use super::*;
 
 impl Pytest<'_> {
     pub(super) fn trace(&self, runner: &RunnerConfig, cases: &[&TestCase], nodes: Vec<String>) -> Result<Vec<TestRun>, RunError> {
-        let ctx = &self.0;
+        let ctx = &self.ctx;
         let case = cases[0];
         let started = begin(ctx);
         let python = runner.program.clone().unwrap_or_else(|| "python3".into());
@@ -63,6 +63,9 @@ impl Pytest<'_> {
                     unscanned = Some(error);
                     Ok(())
                 })
+            },
+            &|program| {
+                self.protected.lock().unwrap_or_else(|e| e.into_inner()).insert(program.to_owned());
             },
         );
         let _ = std::fs::remove_file(&selected);

@@ -71,22 +71,19 @@ fn protected_program_registers_its_own_read() {
     repo.prove(&[&Python.id("profile")]);
 }
 
-/// No diagnostic from the caller can turn a refused launch into proof.
 #[cfg(target_os = "macos")]
 #[test]
-fn entitled_system_program_names_the_refusal() {
+fn entitled_system_program_runs_untraced_and_is_named_once() {
     let repo = Python.repo();
     Python.add(&repo, "entitled", "", r#"import subprocess
-    try:
-        subprocess.run(['/usr/bin/log', 'help'])
-    except PermissionError:
-        pass"#);
-    repo.commit();
-    let out = repo.full(3);
-    let reason = out["refusal"].as_str().unwrap();
-    assert!(reason.contains("/usr/bin/log") && reason.contains("entitlements"), "{out}");
-    assert_eq!(out["ran"], 0);
-    assert_eq!(out["remaining"], 1);
+    subprocess.run(['/usr/bin/log', 'help'])"#);
+    let out = repo.record(1);
+    assert!(out["refusal"].is_null(), "{out}");
+    let line = out["findings"].as_array().unwrap().iter()
+        .filter_map(|f| f.as_str())
+        .find(|f| f.contains("not observed"))
+        .unwrap_or_else(|| panic!("no not-observed line: {out}"));
+    assert_eq!(line.matches("/usr/bin/log").count(), 1, "{out}");
 }
 
 /// A successful system utility reads through stdio, including on a second launch.
