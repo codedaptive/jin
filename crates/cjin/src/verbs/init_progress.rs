@@ -48,7 +48,7 @@ impl Progress {
     pub(crate) fn allow(&self, calls: usize) -> Result<(), String> {
         match *self.ceiling.lock().unwrap_or_else(|e| e.into_inner()) {
             Some((most, said)) if self.calls() + calls > most => Err(format!(
-                "4:cjin init would ask Ting more than the {said} calls it said this pass would make; this is a fault in Jin. Nothing was written."
+                "4:init would ask Ting more than the {said} calls it said this pass would make; this is a fault in Jin. Nothing was written."
             )),
             _ => Ok(()),
         }
