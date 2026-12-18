@@ -1,8 +1,9 @@
 // codechi:test zut
 mod stand_ins;
+use cjin_store::Receipts;
 use stand_ins::{ran, Repo};
 
-fn check(repo: &Repo, old: &str, replacement: Option<&str>) {
+fn check(repo: &Repo, old: &str, replacement: Option<&str>) -> cjin_report::Report {
     let (report, proved) = repo.prove("zut", Some("a"), false, false);
     let text = report.text();
     proved.unwrap_or_else(|e| panic!("{old}: {e} {text}"));
@@ -12,6 +13,7 @@ fn check(repo: &Repo, old: &str, replacement: Option<&str>) {
         .unwrap_or_else(|| panic!("{old}: {text}"));
     assert!(finding.contains(replacement.unwrap_or("nothing runs in its place")), "{finding}");
     assert_eq!(ran(&report), replacement.into_iter().collect::<Vec<_>>(), "{old}: {text}");
+    report
 }
 
 #[test]
@@ -41,9 +43,15 @@ fn regenerated_parameter_or_sibling_only_test() {
 fn sibling_module_or_renamed_swift_test_in_unchanged_target() {
     let target = "a/Tests/ShopTests/";
     let file = "a/Tests/ShopTests/CartTests.swift";
-    for (old, new, location) in [
-        ("sw:a/Tests/ShopTests/::Sibling.CartTests/testOther", "sw:a/Tests/ShopTests/::ShopTests.CartTests/testCart", file),
-        ("sw:a/Tests/ShopTests/::ShopTests.CartTests/testTotal", "sw:a/Tests/ShopTests/::ShopTests.CartTests/testTotal2", target),
+    let stored = "sw:a/Tests/ShopTests/::ShopTests.CartTests/testStored";
+    let gone = "sw:a/Tests/ShopTests/::ShopTests.CartTests/testGone";
+    let fresh = "sw:a/Tests/ShopTests/::ShopTests.CartTests/testFresh";
+    for (old, new, location, with_stored) in [
+        ("sw:a/Tests/ShopTests/::Sibling.CartTests/testOther", Some("sw:a/Tests/ShopTests/::ShopTests.CartTests/testCart"), file, false),
+        ("sw:a/Tests/ShopTests/::ShopTests.CartTests/testTotal", Some("sw:a/Tests/ShopTests/::ShopTests.CartTests/testTotal2"), target, false),
+        (gone, None, file, false),
+        (gone, None, file, true),
+        (gone, Some(fresh), file, true),
     ] {
         let mut repo = Repo::new();
         repo.swift_roots = vec!["a".into()];
@@ -52,16 +60,53 @@ fn sibling_module_or_renamed_swift_test_in_unchanged_target() {
         repo.base = repo.states.clone();
         repo.declared.push((file.into(), "zut".into()));
         repo.outcomes.insert(old.into(), "pass".into());
+        if with_stored {
+            repo.outcomes.insert(stored.into(), "pass".into());
+            repo.inline.insert(stored.into(), file.into());
+        }
         repo.inline.insert(old.into(), target.into());
         repo.compiled.insert(old.into(), vec!["a/Sources/Cart.swift".into()]);
         let (first, proved) = repo.prove("zut", Some("a"), false, true);
         proved.unwrap();
         assert!(ran(&first).iter().any(|test| test == old), "{}", first.text());
         repo.outcomes.remove(old);
-        repo.outcomes.insert(new.into(), "pass".into());
-        repo.inline.insert(new.into(), location.into());
+        if with_stored {
+            assert!(ran(&first).iter().any(|test| test == stored), "{}", first.text());
+        }
+        if let Some(new) = new {
+            repo.outcomes.insert(new.into(), "pass".into());
+            repo.inline.insert(new.into(), location.into());
+        }
         repo.edit("a/Sources/Cart.swift", "2");
-        check(&repo, old, Some(new));
+        check(&repo, old, new);
+        let receipt = repo.store.latest_receipt("zone:a", "zut").unwrap().unwrap();
+        assert!(!receipt.tests.iter().any(|t| t.test == old), "{old}, {new:?}, stored={with_stored}");
+    }
+}
+
+#[test]
+fn one_replacement_explains_both_dropped_ids() {
+    let mut repo = Repo::new();
+    let first = "py:a/test_three.py::test_first";
+    let second = "py:a/test_three.py::test_second";
+    let new = "py:a/test_three.py::test_new";
+    for (old, input) in [(first, "a/one.json"), (second, "a/two.json")] {
+        repo.states.insert(input.into(), "1".into());
+        repo.outcomes.insert(old.into(), "pass".into());
+        repo.reads.insert(old.into(), vec![input.into()]);
+    }
+    repo.base = repo.states.clone();
+    repo.prove("zut", Some("a"), false, true).1.unwrap();
+    repo.outcomes.remove(first);
+    repo.outcomes.remove(second);
+    repo.outcomes.insert(new.into(), "pass".into());
+    repo.edit("a/one.json", "2");
+    repo.edit("a/two.json", "2");
+    let report = check(&repo, first, Some(new));
+    assert!(report.findings.iter().any(|line| line.starts_with(second) && line.contains("dropped") && line.contains(new)));
+    for reason in ["in place of py:a/test_three.py::test_first", "in place of py:a/test_three.py::test_second",
+        "an earlier run read a/one.json", "an earlier run read a/two.json"] {
+        assert!(report.ran[0].why.iter().any(|why| why.starts_with(reason)), "{reason}: {:?}", report.ran[0].why);
     }
 }
 

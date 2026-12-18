@@ -81,7 +81,7 @@ impl Run<'_> {
         rows.extend(report.ran[ran..].iter().flat_map(|r| r.rows.iter().cloned()));
         let whole = picked.files.keys().cloned().collect();
         let (left_out, left_files) = self.left_out(id);
-        let held = Held { results, whole, rows, children, full: picked.all.is_some() && left_out == 0, left_out };
+        let held = Held { results, dropped: stored.dropped, whole, rows, children, full: picked.all.is_some() && left_out == 0, left_out };
         match write(world, &self.scope, id, level, &changed, held, &files)? {
             Ok(rid) => {
                 let receipt = world.store.receipt(&rid).map_err(|e| format!("4:{e}"))?;
@@ -135,13 +135,14 @@ impl Run<'_> {
                 cases.push((case, why.clone()));
             }
         }
-        let (replacements, lines) = self.dropped(id, level, picked, &changed, &have)?;
-        report.findings.extend(lines);
-        cases.extend(replacements);
+        let dropped = self.dropped(id, level, picked, &changed, &have)?;
+        report.findings.extend(dropped.lines);
+        cases.extend(dropped.cases);
         let doubtful_ids: BTreeSet<String> = doubtful.iter().map(|(case, _)| case.id.clone()).collect();
         cases.extend(doubtful);
         let files: BTreeMap<String, String> = self.files_of().into_iter().map(|(t, f)| (t.to_string(), f.to_string())).collect();
         let mut stored = stored(self.world, &self.scope, id, level, &changed, cases, &files, true)?;
+        stored.dropped = dropped.ids;
         spare(self.world, &mut stored, &doubtful_ids, &changed.files)?;
         stored.spared.extend(self.spared.remove(&key).unwrap_or_default());
         Ok(stored)

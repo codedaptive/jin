@@ -10,24 +10,15 @@ use cjin_rows::{Row, CLAIM, LIST, NODE, STAT, WT};
 use cjin_store::{groups_for, CARGO_EVIDENCE};
 use std::collections::{BTreeMap, BTreeSet};
 
-/// The picked tests split into those a stored result answers, those held by a refusal whose inputs are unchanged,
-/// and those that must run (each with why it was picked and its stored duration in milliseconds, if any); the rows each test that runs
-/// adds to its registration, so its result says the code it was recorded at; and one line per test that read files
-/// outside its zone.
 pub(crate) struct Stored {
+    pub dropped: BTreeSet<String>,
     pub answered: Vec<(TestCase, Answer)>,
-    /// The tests ruling 39 left alone, each with its newest stored pass: answered in the report, never in a receipt
-    /// (ruling 93).
     pub spared: Vec<(TestCase, Answer)>,
     pub held: Vec<(TestCase, Vec<String>)>,
     pub to_run: Vec<(TestCase, Vec<String>)>,
     pub estimates: Vec<Option<i64>>,
-    /// The rows of the registrations that answered, by test.
     pub rows: Vec<(String, Vec<Row>)>,
-    /// The files whose cases ran apart last time, from the newest registrations of the tests to run.
     pub candidates: BTreeSet<String>,
-    /// The rows each test that runs adds to what it reads: Ting's claims at their content now (ruling 32) and, above
-    /// the zones, the code of each zone it reaches (ruling 8).
     pub claims: BTreeMap<String, Vec<Row>>,
     pub foreign: Vec<String>,
 }
@@ -64,6 +55,7 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
         _ => covered(row) && current(row) != row.hash,
     };
     let mut out = Stored {
+        dropped: BTreeSet::new(),
         answered: Vec::new(), spared: Vec::new(), held: Vec::new(), to_run: Vec::new(), estimates: Vec::new(), rows: Vec::new(),
         candidates: BTreeSet::new(), claims: BTreeMap::new(), foreign: Vec::new(),
     };
