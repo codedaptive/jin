@@ -64,7 +64,7 @@ impl Observations for Database {
             for record in records {
                 record.write(store, &identity)?;
             }
-            super::receipts::remove_standing_on(store, &failed)
+            super::remove_standing_on::remove_standing_on(store, &failed)
         }).map_err(|e| self.failure("save_runs", e))?;
         Ok(ids)
     }
