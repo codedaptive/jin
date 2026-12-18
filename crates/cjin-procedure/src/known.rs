@@ -27,7 +27,9 @@ impl Run<'_> {
                     for path in between(&root.path, file) {
                         let source = format!("{}:{path}", runner.name);
                         if !stored.contains_key(&source) {
-                            stored.insert(source.clone(), self.world.store.inventories_of(&source).map_err(|e| format!("4:{e}"))?);
+                            let mut inventories = self.world.store.inventories_of(&source).map_err(|e| format!("4:{e}"))?;
+                            inventories.retain(|inv| cjin_discovery::answers(inv, &current, &|name| self.world.rows.tracked(name)));
+                            stored.insert(source.clone(), inventories);
                         }
                         let found = &stored[&source];
                         if found.is_empty() {

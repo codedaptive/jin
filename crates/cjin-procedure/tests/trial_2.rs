@@ -61,21 +61,56 @@ fn r78_a_plan_reaching_an_undeclared_test_file_is_not_yet_known() {
     assert!(report.planned.iter().any(|l| l.starts_with("repo rit: not yet known") && l.contains("top/test_loose.py")), "{text}");
 }
 
-/// and say why, never planning its tests as if they were known.
 #[test]
-fn r78_a_plan_refuses_a_root_whose_last_listing_failed() {
+fn an_untracked_listing_runs_once_without_being_kept() {
+    use cjin_store::Inventories;
     let mut repo = Repo::new();
-    repo.failing = vec!["py:a".into()];
+    repo.listing_rows = true;
+    repo.untracked.push("a/test_one.py".into());
     repo.edit("a/src.py", "2");
-    let (proved, _) = repo.prove("zut", Some("a"), false, false);
-    assert!(proved.refusal.is_some(), "{}", proved.text());
-    let (plan, _) = repo.prove("zut", Some("a"), true, false);
-    let refusal = plan.refusal.clone().unwrap_or_default();
-    assert!(refusal.contains("zone:a zut: its tests cannot be known: the last listing of py:a failed") && refusal.contains("a cannot be listed"),
-        "{}", plan.text());
-    assert!(!plan.planned.iter().any(|l| l.contains("the tests in a/test_one.py")), "{}", plan.text());
-    let (proven, _) = repo.proven("zut", Some("a"));
-    assert_eq!(proven.exit, 3, "{}", proven.text());
-    assert!(proven.refusal.as_deref().unwrap_or_default().contains("the last listing of py:a failed"), "{}", proven.text());
+    let (proof, result) = repo.prove("zut", Some("a"), false, false);
+    result.unwrap();
+    assert_eq!(ran(&proof), ["py:a/test_one.py::test_one"]);
+    assert_eq!(proof.findings.join("\n").matches("a/test_one.py").count(), 1, "{}", proof.text());
+    assert!(repo.store.inventories_of("py:a").unwrap().is_empty());
 }
 
+#[test]
+fn proven_without_a_listing_reports_unknown_tests_without_refusing() {
+    let repo = Repo::new();
+    let (report, result) = repo.proven("zut", Some("a"));
+    result.unwrap();
+    assert_eq!(report.exit, 1);
+    assert!(report.refusal.is_none());
+    assert_eq!(report.findings.iter().filter(|line| line.contains("py:a") && line.contains("no listing is kept for this code")).count(), 1);
+    assert!(repo.listed.lock().unwrap().is_empty());
+}
+
+#[test]
+fn r78_a_failed_listing_is_only_used_for_its_own_call() {
+    for still_failing in [true, false] {
+        let mut repo = Repo::new();
+        repo.failing.push("py:a".into());
+        repo.edit("a/src.py", "2");
+        let (first, _) = repo.prove("zut", Some("a"), false, false);
+        assert!(first.refusal.as_deref().unwrap_or_default().contains("a cannot be listed"), "{}", first.text());
+        if !still_failing {
+            repo.failing.clear();
+        }
+        let (plan, result) = repo.prove("zut", Some("a"), true, false);
+        result.unwrap();
+        assert!(plan.refusal.is_none(), "{}", plan.text());
+        assert!(!plan.text().contains("a cannot be listed"));
+        let listings = || repo.listed.lock().unwrap().iter().filter(|source| *source == "py:a").count();
+        assert_eq!(listings(), 1);
+        let (second, result) = repo.prove("zut", Some("a"), false, false);
+        assert_eq!(listings(), 2);
+        if still_failing {
+            assert!(second.refusal.as_deref().unwrap_or_default().contains("a cannot be listed"), "{}", second.text());
+        } else {
+            result.unwrap();
+            assert!(second.refusal.is_none(), "{}", second.text());
+            assert_eq!(ran(&second), ["py:a/test_one.py::test_one"]);
+        }
+    }
+}

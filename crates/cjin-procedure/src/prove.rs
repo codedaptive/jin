@@ -99,17 +99,12 @@ impl Run<'_> {
         }
         if self.ask.plan {
             report.plan = true;
-            let unlistable = self.unlistable()?;
             let known = self.known(&self.undeclared_planned())?;
-            self.plan(report, &unlistable, &known);
+            self.plan(report, &known);
             let refused: Vec<String> = self.scope.touched_undeclared().into_iter().filter(|f| self.refused(f, &known))
                 .map(|f| crate::declaration::declaration(self.world.top, &f, &self.world.config.levels)).collect();
             if !refused.is_empty() {
                 report.refusal = Some(report.refusal.take().into_iter().chain(refused).collect::<Vec<_>>().join("\n"));
-            }
-            if !unlistable.is_empty() {
-                let lines = unlistable.iter().map(|((id, level), why)| format!("{id} {level}: {why}"));
-                report.refusal = Some(report.refusal.take().into_iter().chain(lines).collect::<Vec<_>>().join("\n"));
             }
             if !self.decided.is_empty() {
                 let refused: BTreeSet<String> = known.keys().filter(|f| self.refused(f, &known)).cloned().collect();
@@ -207,33 +202,12 @@ impl Run<'_> {
         Ok(Decision::Picked(picked))
     }
 
-    fn unlistable(&self) -> Result<BTreeMap<(String, String), String>, String> {
-        let mut out = BTreeMap::new();
-        for (id, level) in &self.order {
-            let Some(Decision::Picked(picked)) = self.decided.get(&(id.clone(), level.clone())) else { continue };
-            let roots: BTreeSet<String> = self.needed(id, picked).into_iter().map(|(runner, _, target)| format!("{runner}:{target}")).collect();
-            for source in roots {
-                if let Some(why) = self.listing_failed(&source)? {
-                    out.entry((id.clone(), level.clone())).or_insert(format!(
-                        "its tests cannot be known: the last listing of {source} failed for the files it holds now ({why}). Fix \
-                         what stopped it; until then cjin prove refuses here too."
-                    ));
-                }
-            }
-        }
-        Ok(out)
-    }
-
-    fn plan(&self, report: &mut Report, unlistable: &BTreeMap<(String, String), String>, known: &BTreeMap<String, Known>) {
+    fn plan(&self, report: &mut Report, known: &BTreeMap<String, Known>) {
         let reached = |file: &String| self.scope.guessed.contains(file) || self.scope.reach.values().any(|r| r.tests.contains_key(file));
         let touched: BTreeSet<String> = self.scope.touched_undeclared().into_iter().filter(reached)
             .filter(|f| !self.refused(f, known) && !known.contains_key(f)).collect();
         for (id, level) in &self.order {
             let Some(Decision::Picked(picked)) = self.decided.get(&(id.clone(), level.clone())) else { continue };
-            if let Some(why) = unlistable.get(&(id.clone(), level.clone())) {
-                report.planned.push(format!("{id} {level}: {why}"));
-                continue;
-            }
             let before = report.planned.len();
             if let Some(all) = &picked.all {
                 report.planned.push(format!("{id} {level}: every test ({all})"));

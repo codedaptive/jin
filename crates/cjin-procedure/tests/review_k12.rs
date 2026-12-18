@@ -1,6 +1,8 @@
 // codechi:test rit
 //! The k12 review's procedure items and ruling 81, against the stand-ins; each fails on the k12 code.
 mod stand_ins;
+use cjin_rows::{registration_key, Row, WT};
+use cjin_store::Inventories;
 use stand_ins::{id, ran, Repo};
 
 /// k12 review, list one (starred): a stored failure that still answers for the code is checked before `prove`
@@ -20,26 +22,6 @@ fn a_stored_failure_is_checked_when_moving_the_base_leaves_no_difference_and_no_
     assert!(again.text().contains(&one), "{}", again.text());
 }
 
-/// k12 review, list one (cases.rs): a listing failure is kept per target, so listing another target of the same
-/// runner root does not clear it, and a plan for the failed target still refuses.
-#[test]
-fn a_listing_failure_is_kept_per_target() {
-    let mut repo = Repo::new();
-    repo.roots = vec![String::new()];
-    repo.failing = vec!["py:b".into()];
-    repo.edit("a/src.py", "2");
-    repo.edit("b/src.py", "2");
-    let (first, _) = repo.prove("zut", None, false, false);
-    assert!(first.refusal.as_deref().unwrap_or_default().contains("b cannot be listed"), "{}", first.text());
-    repo.edit("a/src.py", "3");
-    repo.prove("zut", Some("a"), false, false).1.unwrap();
-    let (plan, _) = repo.prove("zut", Some("b"), true, false);
-    assert!(plan.refusal.as_deref().unwrap_or_default().contains("zone:b zut: its tests cannot be known"),
-        "a listing of zone a cleared zone b's failure: {}", plan.text());
-}
-
-/// Ruling 81: a test Ting cannot place in a file belongs to its test target as a whole: it runs when a file of the
-/// target changes or is reached, at the level the target's declared test files share, and the count is said.
 #[test]
 fn r81_a_test_ting_cannot_place_runs_with_its_target_at_the_level_its_files_share() {
     let mut repo = Repo::new();
@@ -51,6 +33,16 @@ fn r81_a_test_ting_cannot_place_runs_with_its_target_at_the_level_its_files_shar
     assert!(ran(&report).contains(&lost), "{}", report.text());
     assert!(report.findings.iter().any(|f| f.contains("Ting could not place 1 listed tests") && f.contains("Ting's index, not the repository")),
         "{}", report.text());
+
+    let rows = [Row::new(WT, "b/test_b.py", "1")];
+    repo.store.save_inventory("py:b", &registration_key(&rows), &rows, &[id("b/test_b.py"), lost.clone()], &[]).unwrap();
+    repo.listed.lock().unwrap().clear();
+    repo.edit("b/src.py", "3");
+    let (cached, proved) = repo.prove("zut", Some("b"), false, false);
+    proved.unwrap();
+    assert!(!repo.listed.lock().unwrap().iter().any(|root| root == "py:b"));
+    assert!(ran(&cached).contains(&lost), "{}", cached.text());
+    assert!(!cached.findings.iter().any(|f| f.contains("Ting could not place")), "{}", cached.text());
 }
 
 #[test]

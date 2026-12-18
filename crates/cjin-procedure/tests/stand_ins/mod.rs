@@ -23,6 +23,7 @@ pub fn id(file: &str) -> String {
 }
 
 pub struct Repo {
+    pub untracked: Vec<String>,
     pub states: BTreeMap<String, String>,
     pub base: BTreeMap<String, String>,
     pub undeclared: Vec<String>,
@@ -74,6 +75,7 @@ impl Repo {
         let outcomes = TESTS.iter().map(|(f, _)| (id(f), "pass".to_string())).collect();
         Repo {
             ignored: Vec::new(), include_ignored: false,
+            untracked: Vec::new(),
             base: states.clone(), states, undeclared: Vec::new(), declared: Vec::new(), reaches, notes: Vec::new(), stale: Vec::new(), outcomes,
             reads: BTreeMap::new(), silent: Vec::new(), inline: BTreeMap::new(), uncertain: Vec::new(), failing: Vec::new(), broken: Vec::new(),
             outside: BTreeMap::new(), refuse: false, sparse: Vec::new(), zones: Vec::new(), listed: Mutex::default(),
@@ -146,7 +148,7 @@ impl Repo {
         };
         let mut disk = self.states.clone();
         disk.retain(|file, _| !self.sparse.contains(file));
-        let rows = States(disk, PathBuf::from("/repo"), self.outside.clone());
+        let rows = States(disk, PathBuf::from("/repo"), self.outside.clone(), &self.untracked);
         let refusing = refusing::Refusing(&self.store, self.refuse, &self.asked);
         let store: &(dyn cjin_store::Store + Sync) = &refusing;
         let ready = |_: std::time::Duration| self.budget.is_none_or(|budget| runners.started.load(std::sync::atomic::Ordering::SeqCst) < budget);
@@ -322,9 +324,12 @@ impl Runner for Fakes<'_> {
     }
 }
 
-struct States(BTreeMap<String, String>, PathBuf, BTreeMap<String, String>);
+struct States<'a>(BTreeMap<String, String>, PathBuf, BTreeMap<String, String>, &'a [String]);
 
-impl RowSource for States {
+impl RowSource for States<'_> {
+    fn tracked(&self, name: &str) -> bool {
+        !self.3.iter().any(|file| file == name)
+    }
     fn top(&self) -> &Path {
         &self.1
     }

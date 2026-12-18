@@ -57,7 +57,7 @@ pub use claimed::{claimed_now, file_now, recorded, row_now};
 pub use declaration::{comment_marker, declaration_line, PLACE};
 pub use known::Known;
 pub use listed_as::listed_as;
-pub use listing::{remember_listing, LISTING};
+pub use listing::remember_listing;
 pub use proved::Proved;
 pub use prove::prove;
 pub use proven::proven;
