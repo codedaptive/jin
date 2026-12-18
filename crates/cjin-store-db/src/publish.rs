@@ -1,8 +1,8 @@
 use super::inputs::{positions_of, Inputs};
 use super::predicates::{eq, keys, values};
 use super::Database;
-use ccsrv_db::persistence_kit::RowStore;
-use ccsrv_db::{Db, DbError};
+use ccsrv_db::persistence_kit::{Column, RowStore, StoragePredicate};
+use ccsrv_db::{text_of, Db, DbError};
 use cjin_rows::Row;
 use std::collections::{HashMap, HashSet};
 
@@ -11,7 +11,7 @@ impl Database {
         &self,
         rows_of: impl Fn() -> Vec<Row>,
         prepare: impl Fn(&mut Inputs) -> Result<T, String>,
-        save: impl Fn(&dyn RowStore, T) -> Result<(), DbError>,
+        save: impl Fn(&dyn RowStore, T, &[String]) -> Result<(), DbError>,
     ) -> Result<(), String> {
         if self.1 < super::INDEXED {
             return Err("cannot publish to a legacy reader".into());
@@ -44,10 +44,19 @@ impl Database {
                         store.insert("input_members", values(&[("digest", digest)], &[("position", position as i64)])).map_err(Db::kit)?;
                     }
                 }
+                let mut replaced = Vec::new();
                 for link in &links {
+                    let which = StoragePredicate::And(["scope", "owner", "key"].map(|column| {
+                        StoragePredicate::Eq(Column::new("input_links", column), link[column].clone())
+                    }).into());
+                    for old in store.query("input_links", Some(&which), &[], Some(1), None).map_err(Db::kit)? {
+                        if old.get("digest") != link.get("digest") {
+                            replaced.push(text_of(&old, "digest"));
+                        }
+                    }
                     store.upsert("input_links", link.clone(), &keys(&["scope", "owner", "key"])).map_err(Db::kit)?;
                 }
-                save(store, prepared)?;
+                save(store, prepared, &replaced)?;
                 Ok(true)
             }).map_err(|e| e.to_string())?;
             if committed {

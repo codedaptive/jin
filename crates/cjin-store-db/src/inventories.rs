@@ -39,7 +39,7 @@ impl Inventories for Database {
         self.publish(|| rows.to_vec(), |inputs| {
             inputs.link("inventory", source, key, rows)?;
             Ok(values(&[("source", source), ("key", key), ("tests", &listed)], &[("time", now_ms())]))
-        }, |store, inventory| {
+        }, |store, inventory, _| {
             store.upsert("inventory", inventory, &identity).map(|_| ()).map_err(Db::kit)
         }).map_err(|e| self.failure("save_inventory", e))
     }

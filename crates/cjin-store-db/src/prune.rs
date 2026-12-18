@@ -1,0 +1,53 @@
+use super::held_results::held_results;
+use super::inputs::{among, CHUNK};
+use super::predicates::{all_eq, eq};
+use super::sweep_sets::sweep_sets;
+use ccsrv_db::persistence_kit::RowStore;
+use ccsrv_db::{int_of, text_of, Db, DbError};
+use std::collections::BTreeSet;
+
+pub(super) fn prune(store: &dyn RowStore, tests: &[&str], replaced: &[String]) -> Result<(), DbError> {
+    let mut digests: BTreeSet<_> = replaced.iter().cloned().collect();
+    for test in tests.iter().copied().collect::<BTreeSet<_>>() {
+        let which = eq("registrations", "test", test);
+        let codes: Vec<_> = store.query("registrations", Some(&which), &[], None, None).map_err(Db::kit)?
+            .iter().map(|row| (text_of(row, "key"), int_of(row, "time"))).collect();
+        let which = eq("observations", "test", test);
+        let results: Vec<_> = store.query("observations", Some(&which), &[], None, None).map_err(Db::kit)?
+            .iter().map(|row| (text_of(row, "id"), text_of(row, "key"), text_of(row, "outcome"), int_of(row, "forgotten") != 0))
+            .collect();
+        let (removed, unused) = cjin_store::to_remove(&codes, &results, &held_results(store, test)?);
+        let ids: Vec<_> = removed.iter().map(String::as_str).collect();
+        for chunk in ids.chunks(CHUNK) {
+            for table in ["observations", "outputs"] {
+                store.delete(table, &among(table, "id", chunk)).map_err(Db::kit)?;
+            }
+        }
+        for key in unused {
+            remove_code(store, test, &key, &mut digests)?;
+        }
+    }
+    sweep_sets(store, digests)
+}
+
+fn remove_code(store: &dyn RowStore, test: &str, key: &str, digests: &mut BTreeSet<String>) -> Result<(), DbError> {
+    let link = all_eq("input_links", &[("scope", "test"), ("owner", test), ("key", key)]);
+    for row in store.query("input_links", Some(&link), &[], Some(1), None).map_err(Db::kit)? {
+        digests.insert(text_of(&row, "digest"));
+    }
+    store.delete("input_links", &link).map_err(Db::kit)?;
+    let code = [("test", test), ("key", key)];
+    store.delete("registrations", &all_eq("registrations", &code)).map_err(Db::kit)?;
+    let legacy = all_eq("registration_rows", &code);
+    let rows = store.query("registration_rows", Some(&legacy), &[], None, None).map_err(Db::kit)?;
+    for row in &rows {
+        let path = all_eq("paths", &[
+            ("kind", &text_of(row, "kind")), ("name", &text_of(row, "name")), ("hash", &text_of(row, "hash")), code[0], code[1],
+        ]);
+        store.delete("paths", &path).map_err(Db::kit)?;
+    }
+    if !rows.is_empty() {
+        store.delete("registration_rows", &legacy).map_err(Db::kit)?;
+    }
+    Ok(())
+}

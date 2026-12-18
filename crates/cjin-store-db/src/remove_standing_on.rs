@@ -20,10 +20,7 @@ pub(super) fn remove_standing_on(store: &dyn RowStore, tests: &[&str]) -> Result
         }
     }
     for id in &doomed {
-        store.delete("receipts", &eq("receipts", "id", id)).map_err(Db::kit)?;
-        store.delete("receipt_states", &eq("receipt_states", "id", id)).map_err(Db::kit)?;
-        store.delete("receipt_tests", &eq("receipt_tests", "receipt", id)).map_err(Db::kit)?;
-        store.delete("receipt_children", &eq("receipt_children", "receipt", id)).map_err(Db::kit)?;
+        super::delete_receipt::delete_receipt(store, id)?;
     }
     Ok(())
 }
