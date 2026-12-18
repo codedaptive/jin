@@ -18,6 +18,7 @@ pub struct Launch {
     pub exclusive: BTreeSet<String>,
     pub durations: BTreeMap<String, i64>,
     pub left_out: BTreeSet<String>,
+    pub left_out_folders: BTreeSet<String>,
     pub read_left_out: Vec<(TestCase, String)>,
     pub refused: usize,
     pub faults: Faults,

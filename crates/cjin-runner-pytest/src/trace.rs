@@ -1,4 +1,3 @@
-//! Run one selected file with one complete scan stream.
 use super::*;
 
 impl Pytest<'_> {
@@ -81,8 +80,8 @@ impl Pytest<'_> {
                 }
                 results::split(cases, reports, code, run, stopped.as_deref())
             }
-            (Err(RunError::Fatal(error)), _) => Err(RunError::Fatal(error)),
-            (Err(error), _) => Err(results::early(cases, &early).unwrap_or(error)),
+            (Err(Refused { error: RunError::Fatal(e), .. }), _) => Err(RunError::Fatal(e)),
+            (Err(Refused { error, inputs }), _) => Err(results::early_with_rows(cases, &early, inputs).unwrap_or(error)),
         }
     }
 }

@@ -105,7 +105,7 @@ impl Cargo<'_> {
             Ok(())
         }, &|program| {
             self.protected.lock().unwrap_or_else(|e| e.into_inner()).insert(program.to_owned());
-        })?;
+        }).map_err(|refused| refused.error)?;
         drop(shared);
         let new: BTreeSet<_> = used.difference(&known).cloned().collect();
         if new.is_empty() {

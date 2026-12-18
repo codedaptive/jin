@@ -23,7 +23,7 @@ fn run(trace: Traced, protected: &dyn Fn(&str)) -> Result<TestRun, RunError> {
         program: "python".into(), cases: 1, args: vec![], cwd: top.into(), env: vec![], rows: vec![],
         graph: None, quiet: None, grace: std::time::Duration::ZERO,
     };
-    execute(&ctx, &case, begin(&ctx), command, |_| Ok(()), protected)
+    execute(&ctx, &case, begin(&ctx), command, |_| Ok(()), protected).map_err(|refused| refused.error)
 }
 
 #[test]

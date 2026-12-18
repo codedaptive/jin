@@ -63,13 +63,14 @@ fn publish(db: &dyn Observations, saved: &[SavedRun]) -> (Vec<String>, Result<()
     (ids, Err(error))
 }
 
-fn left_out_reads(runs: &[Completed], left_out: &BTreeSet<String>) -> Vec<(TestCase, String)> {
-    if left_out.is_empty() { return Vec::new(); }
+fn left_out_reads(runs: &[Completed], launch: &Launch) -> Vec<(TestCase, String)> {
+    if launch.left_out.is_empty() && launch.left_out_folders.is_empty() { return Vec::new(); }
     let paths: Vec<_> = runs.iter().map(|done| {
         let members = done.run.group.iter().flat_map(|(_, _, members)| members);
-        done.run.rows.iter().chain(members)
-            .filter(|row| matches!(row.kind.as_str(), WT | STAT | LIST))
-            .find_map(|row| left_out.get(&row.name))
+        done.run.rows.iter().chain(members).find_map(|row| match row.kind.as_str() {
+            WT | STAT | LIST => launch.left_out.get(&row.name).or_else(|| launch.left_out_folders.get(&row.name)),
+            _ => None,
+        })
     }).collect();
     let Some(&first) = paths.iter().flatten().next() else { return Vec::new(); };
     runs.iter().zip(paths).map(|(done, path)| {
@@ -82,7 +83,7 @@ pub(super) fn record(
     read_left_out: &mut Vec<(TestCase, String)>,
 ) -> Result<(), String> {
     if runs.is_empty() { return Ok(()); }
-    let dropped = left_out_reads(&runs, &launch.left_out);
+    let dropped = left_out_reads(&runs, launch);
     if !dropped.is_empty() {
         read_left_out.extend(dropped);
         return Ok(());

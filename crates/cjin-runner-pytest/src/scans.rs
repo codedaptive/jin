@@ -3,8 +3,6 @@ use cjin_execution::TraceInputs;
 use cjin_rows::{LIST, STAT};
 use std::path::Path;
 
-/// Adds the scan records to the trace and the reports. Without the final record the test may be missing shadow
-/// candidates, so the whole run is rejected.
 pub(super) fn read(
     path: &Path, trace: TraceInputs<'_>, reports: &mut super::results::Reports, ctx: &super::Execution<'_>,
 ) -> Result<(), String> {
