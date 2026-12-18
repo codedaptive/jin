@@ -67,6 +67,34 @@ fn zones_are_named_and_hold_distinct_plain_paths() {
 }
 
 #[test]
+fn zones_are_shared_only_when_declared() {
+    for (field, expected) in [
+        ("shared = true", Ok(true)),
+        ("shared = false", Ok(false)),
+        ("sharde = true", Err("sharde")),
+    ] {
+        let text = format!(
+            "levels=['zut','zit']\n[[zone]]\nname='s'\npaths=['common','lib']\n{field}\n[[zone]]\nname='a'\npaths=['app']"
+        );
+        let result = config_from_text(&text, "jin.toml".as_ref());
+        match expected {
+            Ok(shared) => {
+                let config = result.expect(field);
+                assert_eq!(config.is_shared("s"), shared, "{field}");
+                assert!(!config.is_shared("a"), "{field}");
+                assert_eq!(config.zones.iter().map(|z| z.name.as_str()).collect::<Vec<_>>(), ["s", "a"], "{field}");
+                assert_eq!(config.zones[0].paths, ["common", "lib"], "{field}");
+                assert_eq!(config.zones[1].paths, ["app"], "{field}");
+            }
+            Err(key) => {
+                let error = result.expect_err(field);
+                assert!(error.contains(key), "{field}: {error}");
+            }
+        }
+    }
+}
+
+#[test]
 fn this_repositorys_jin_toml_files_are_valid_with_levels_and_zones() {
     let config = config_from_text(include_str!("../../../jin.toml"), "jin.toml".as_ref()).unwrap();
     assert_eq!(config.levels, ["zut", "zit", "rit"]);
