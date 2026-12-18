@@ -47,6 +47,7 @@ mod said_base;
 mod said_base_tests;
 mod scope;
 mod select;
+mod shared_use;
 mod size;
 mod spare;
 mod spareable;
