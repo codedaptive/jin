@@ -26,3 +26,22 @@ fn swift_test_of_a_whole_target_keeps_its_folder_with_a_trailing_slash() {
     assert_eq!(case.file(), "Tests/CoreTests/");
     assert!(matches!(case.kind, TestKind::Swift { node } if node == "Tests/CoreTests/::CoreTests.PriceTests/testMore"));
 }
+
+#[test]
+fn runner_lists_test() {
+    for (kind, root, test, expected) in [
+        ("pytest", "a", "r:a/test_x.py::one", true),
+        ("pytest", "a", "r:b/test_x.py::one", false),
+        ("pytest", "a", "other:a/test_x.py::one", false),
+        ("pytest", "a", "a/test_x.py", true),
+        ("pytest", "a", "a/test_x.rs", false),
+        ("pytest", "a", "b/test_x.py", false),
+        ("cargo", "c/a", "r:c/a/test/check::one", true),
+        ("cargo", "c/a", "c/a/tests/x.rs", true),
+        ("swift", "s", "s/Tests/X.swift", true),
+    ] {
+        let mut runner = config(kind);
+        runner.roots.push(root.into());
+        assert_eq!(runner.lists(test), expected, "{kind} {root} {test}");
+    }
+}
