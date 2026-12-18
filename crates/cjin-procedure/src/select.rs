@@ -47,7 +47,8 @@ pub(crate) fn select(world: &World, scope: &Scope, id: &str, level: &str, change
     findings: &mut Vec<String>) -> Result<Selection, String> {
     let mut picked = Selection { all: full.map(|because| format!("full run: {because}")), ..Selection::default() };
     if let Some(reach) = scope.reach.get(&changed.files) {
-        for test in reach.tests.keys().filter(|f| scope.owns(id, level, f) || scope.owns_product(id, level, f)) {
+        for test in reach.tests.keys().filter(|f| scope.owns(id, level, f) || scope.owns_product(id, level, f)
+            || scope.runs_undeclared(id, level, f)) {
             if reach.uncertain.contains(test) {
                 Selection::add(&mut picked.uncertain, test, "reached through uncertain edges".to_string());
             } else {
@@ -55,7 +56,8 @@ pub(crate) fn select(world: &World, scope: &Scope, id: &str, level: &str, change
             }
         }
     }
-    for file in changed.files.iter().filter(|f| scope.owns(id, level, f)) {
+    for file in changed.files.iter().filter(|f| scope.owns(id, level, f) || scope.runs_undeclared(id, level, f)
+        && (scope.guessed.contains(*f) || scope.unread.contains_key(*f) || cjin_cases::is_test_module_file(f))) {
         Selection::add(&mut picked.files, file, "new or changed test file".to_string());
     }
     for file in changed.files.iter().filter(|f| !scope.declared.contains_key(*f) && scope.owns_product(id, level, f)) {
@@ -67,7 +69,8 @@ pub(crate) fn select(world: &World, scope: &Scope, id: &str, level: &str, change
             zones.extend(scope.zones.iter().filter(|z| !zones.contains(z)).cloned().collect::<Vec<_>>());
         }
         for zone in &zones {
-            for (test, sure) in scope.zone_reach(world, zone)?.iter().filter(|(f, _)| scope.owns(id, level, f)) {
+            for (test, sure) in scope.zone_reach(world, zone)?.iter()
+                .filter(|(f, _)| scope.owns(id, level, f) || scope.runs_undeclared(id, level, f)) {
                 let why = match world.ting.passage(test, &scope.node(zone).paths).map_err(|e| format!("3:{e}"))? {
                     Passage::Through => continue,
                     Passage::Around => format!("{test} reaches {zone} around its interface; the zone's receipt is not trusted for it."),
@@ -134,7 +137,8 @@ pub(crate) fn select(world: &World, scope: &Scope, id: &str, level: &str, change
     for (test, why) in found {
         if !belongs.contains_key(&test) {
             let near = world.config.runners.iter().find_map(|runner| TestCase::parse(&test, runner)).is_some_and(|case| scope.near(id, &case));
-            let ours = near && owner_file(world, scope, &test)?.is_some_and(|f| scope.owns(id, level, &f) || scope.owns_product(id, level, &f));
+            let ours = near && owner_file(world, scope, &test)?.is_some_and(|f| scope.owns(id, level, &f)
+                || scope.owns_product(id, level, &f) || scope.runs_undeclared(id, level, &f));
             belongs.insert(test.clone(), ours);
         }
         if belongs[&test] {

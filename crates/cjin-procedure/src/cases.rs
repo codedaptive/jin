@@ -1,4 +1,4 @@
-use crate::declaration::declaration;
+use crate::undeclared_levels::undeclared_levels;
 use crate::{listed_as, undeclared_test_file};
 use crate::prove::Run;
 use crate::scope::{within, Scope};
@@ -19,10 +19,6 @@ pub(crate) struct Listed {
     pub holder: Option<String>,
 }
 
-/// A test file declaring its level; a file of product code holding tests (ruling 19); a test file with no
-/// declaration (ruling 31), a Rust test module in a file of its own among them (ruling 77); a test Ting could not place
-/// in a file, which belongs to its test target as a whole (ruling 81), at the level the target's declared test files
-/// share (`Target`) or, when they declare different levels or none, at none (`Untold`: left out and named).
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum FileKind {
     Declared,
@@ -33,11 +29,6 @@ pub(crate) enum FileKind {
 }
 
 impl Run<'_> {
-    /// Lists every runner root the `selections` (node, level, selection) need, once each, no wider than each node
-    /// (`targets`), and keeps what each lists under the folder it was listed for.
-    /// Refuses (`3:`) when an undeclared test file in scope is reached by the change or is itself new or changed, with
-    /// the line to add; counts the others in one line. Refuses when a new or changed declared test file was listed
-    /// and holds no test (ruling 45).
     pub(crate) fn list(&mut self, selections: &[(String, String, &Selection)], report: &mut Report) -> Result<(), String> {
         let mut wanted: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
         let mut wants: BTreeMap<(String, String), BTreeSet<String>> = BTreeMap::new();
@@ -133,19 +124,20 @@ impl Run<'_> {
             ));
         }
         report.findings.extend(untold);
-        let (refuse, quiet): (Vec<&String>, Vec<&String>) = undeclared.iter().filter(|f| self.scope.admits(f, None))
-            .partition(|f| self.scope.touches(f));
-        if !refuse.is_empty() {
-            let lines: Vec<String> = refuse.iter().map(|f| declaration(world.top, f, &world.config.levels)).collect();
-            return Err(format!("3:{}", lines.join("\n")));
+        let mut quiet = 0;
+        for file in undeclared.iter().filter(|f| self.scope.admits(f, None)) {
+            if undeclared_levels(&self.scope.tree, self.scope.zone_of(file).as_deref()).is_empty() {
+                report.findings.push(format!("{file} declares no level and lies in no zone, and jin.toml's levels have no level \
+                    above the zones, so it has no level to run at and is left out."));
+            } else if !self.scope.touches(file) {
+                quiet += 1;
+            }
         }
-        if !quiet.is_empty() {
-            report.findings.push(format!("{} test files declare no level; the change does not reach them.", quiet.len()));
+        self.scope.undeclared.extend(undeclared);
+        if quiet > 0 {
+            report.findings.push(format!("{quiet} test files declare no level; the change does not reach them."));
         }
-        let empty = self.empty_declared();
-        if !empty.is_empty() {
-            return Err(format!("3:{}", empty.join("\n")));
-        }
+        report.findings.extend(self.empty_declared());
         Ok(())
     }
 
@@ -196,11 +188,6 @@ impl Run<'_> {
         crate::listing::listing_failed(self.world.store, &self.scope.states, source)
     }
 
-    /// The listed tests of node `id` at `level` that `picked` names, each with why: every test of a picked file and a
-    /// test picked by its recorded reads alone by its own id (ruling 33); and apart, the tests of files Ting reaches
-    /// only through uncertain edges, which ruling 39 may spare once their stored results are known (ruling 43). A test
-    /// of an undeclared file is never among them. Says once per product file whose tests are among them that they run,
-    /// what that costs and the fix (ruling 19).
     pub(crate) fn cases(&mut self, id: &str, level: &str, picked: &Selection, report: &mut Report)
         -> Result<(Vec<(TestCase, Vec<String>)>, Vec<(TestCase, Vec<String>)>), String> {
         let mut out = Vec::new();
@@ -211,7 +198,8 @@ impl Run<'_> {
                 FileKind::Declared => self.scope.owns(id, level, &listed.file),
                 FileKind::Product => self.scope.owns_product(id, level, &listed.file),
                 FileKind::Target => self.scope.owns(id, level, listed.holder.as_deref().unwrap_or(&listed.file)),
-                FileKind::Undeclared | FileKind::Untold => false,
+                FileKind::Undeclared => self.scope.runs_undeclared(id, level, &listed.file),
+                FileKind::Untold => false,
             };
             if !belongs || !seen.insert(listed.case.id.clone()) {
                 continue;
@@ -227,6 +215,11 @@ impl Run<'_> {
                 out.push((listed.clone(), why));
             } else if let Some(why) = picked.uncertain.get(&listed.file) {
                 doubtful.push((listed.clone(), why.clone()));
+            }
+        }
+        for (listed, _) in out.iter().chain(&doubtful) {
+            if listed.kind == FileKind::Undeclared && self.named.insert(listed.file.clone()) {
+                report.findings.push(self.scope.level_line(self.world.top, &listed.file, &self.world.config.levels));
             }
         }
         let lowest = self.world.config.levels.first().cloned().unwrap_or_default();

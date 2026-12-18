@@ -36,15 +36,19 @@ fn a_stored_failure_answers_when_no_listing_names_its_test_now() {
 }
 
 #[test]
-fn r56_a_zone_level_test_in_no_zone_is_refused_with_both_fixes() {
+fn r56_a_zone_level_test_in_no_zone_runs_above_with_both_fixes() {
     let mut repo = Repo::new();
     repo.states.insert("lib/test_loose.py".into(), "1".into());
     repo.declared = vec![("lib/test_loose.py".into(), "zut".into())];
     repo.outcomes.insert(id("lib/test_loose.py"), "pass".into());
-    let (report, proved) = repo.prove("zut", None, false, false);
-    let refusal = proved.err().unwrap_or_default();
-    assert!(refusal.starts_with("3:lib/test_loose.py declares level zut, a zone level, but lies in no zone"), "{refusal} {}", report.text());
-    assert!(refusal.contains("add its path to the zone") && refusal.contains("codechi:test rit"), "{refusal}");
+    repo.roots.push("lib".into());
+    let (report, proved) = repo.prove("rit", None, false, false);
+    proved.unwrap();
+    assert!(report.refusal.is_none(), "{}", report.text());
+    assert_eq!(report.exit, 0, "{}", report.text());
+    assert!(report.findings.iter().any(|line| line.contains("lib/test_loose.py declares level zut, a zone level, but lies in no zone")), "{}", report.text());
+    assert!(ran(&report).contains(&id("lib/test_loose.py")), "{}", report.text());
+    assert!(report.findings.iter().any(|l| l.contains("add its path to the zone") && l.contains("codechi:test rit")));
 }
 
 #[test]

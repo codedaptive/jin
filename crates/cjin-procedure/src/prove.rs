@@ -30,6 +30,7 @@ pub(crate) struct Run<'a> {
     pub unlisted: Vec<cjin_cases::TestCase>,
     pub prepared: BTreeMap<(String, String), crate::stored::Stored>,
     pub product: BTreeSet<String>,
+    pub named: BTreeSet<String>,
     pub proved: Proved,
     pub gone: bool,
     pub wants: BTreeMap<(String, String), BTreeSet<String>>,
@@ -45,6 +46,7 @@ pub fn prove(world: &World, ask: &Ask, report: &mut Report) -> Result<Proved, St
     let mut run = Run {
         world, ask, scope, decided: BTreeMap::new(), order: Vec::new(), listed: BTreeMap::new(), unlisted: Vec::new(), prepared: BTreeMap::new(), product: BTreeSet::new(),
         proved: Proved::default(), gone: false, wants: BTreeMap::new(), failed: BTreeSet::new(), refused: false, unsettled,
+        named: BTreeSet::new(),
         spared: BTreeMap::new(), left: BTreeMap::new(),
     };
     let result = run.walk(report);
@@ -99,18 +101,12 @@ impl Run<'_> {
             let unlistable = self.unlistable()?;
             let known = self.known(&self.undeclared_planned())?;
             self.plan(report, &unlistable, &known);
-            let refused: Vec<String> = self.scope.touched_undeclared().into_iter().filter(|f| self.refused(f, &known))
-                .map(|f| crate::declaration::declaration(self.world.top, &f, &self.world.config.levels)).collect();
-            if !refused.is_empty() {
-                report.refusal = Some(report.refusal.take().into_iter().chain(refused).collect::<Vec<_>>().join("\n"));
-            }
             if !unlistable.is_empty() {
                 let lines = unlistable.iter().map(|((id, level), why)| format!("{id} {level}: {why}"));
                 report.refusal = Some(report.refusal.take().into_iter().chain(lines).collect::<Vec<_>>().join("\n"));
             }
             if !self.decided.is_empty() {
-                let refused: BTreeSet<String> = known.keys().filter(|f| self.refused(f, &known)).cloned().collect();
-                report.size = Some(self.plan_size(&refused)?);
+                report.size = Some(self.plan_size()?);
             }
             return Ok(());
         }
@@ -208,16 +204,11 @@ impl Run<'_> {
         Ok(out)
     }
 
-    /// Says, for each node and level, the receipt that holds or what would run and why; nothing is listed or run. A
-    /// node and level whose tests cannot be listed (`unlistable`) is said so, and one the change reaches only through
-    /// files declaring no level is not yet known; neither is ever "no test" (ruling 78). A file declaring no level is
-    /// judged by the runners' stored listings (`known`): one a proof would refuse is never said to run (its refusal is
-    /// the plan's); one holding tests inside product code runs them (ruling 19); one a listing names no test in is
-    /// not said; one no stored listing covers is not yet known (k13 review, item 1).
     fn plan(&self, report: &mut Report, unlistable: &BTreeMap<(String, String), String>, known: &BTreeMap<String, Known>) {
+        let mut named = BTreeSet::new();
         let reached = |file: &String| self.scope.guessed.contains(file) || self.scope.reach.values().any(|r| r.tests.contains_key(file));
         let touched: BTreeSet<String> = self.scope.touched_undeclared().into_iter().filter(reached)
-            .filter(|f| !self.refused(f, known) && !known.contains_key(f)).collect();
+            .filter(|f| !known.contains_key(f) && !self.undeclared(f, known)).collect();
         for (id, level) in &self.order {
             let Some(Decision::Picked(picked)) = self.decided.get(&(id.clone(), level.clone())) else { continue };
             if let Some(why) = unlistable.get(&(id.clone(), level.clone())) {
@@ -233,9 +224,17 @@ impl Run<'_> {
                 report.planned.push(format!("{id} {level}: the tests in {file} ({})", why.join(", ")));
             }
             let mut unknown = Vec::new();
-            for (file, why) in picked.files.iter().chain(&picked.uncertain).filter(|(file, _)| !declared(file) && !self.refused(file, known)) {
+            for (file, why) in picked.files.iter().chain(&picked.uncertain).filter(|(file, _)| !declared(file)) {
                 match known.get(file) {
-                    Some(Known::Product) => report.planned.push(format!("{id} {level}: the tests inside product code in {file} ({})", why.join(", "))),
+                    _ if self.undeclared(file, known) => {
+                        report.planned.push(format!("{id} {level}: the tests in {file}, which declares no level ({})", why.join(", ")));
+                        if named.insert(file) {
+                            report.findings.push(self.scope.level_line(self.world.top, file, &self.world.config.levels));
+                        }
+                    }
+                    Some(Known::Product) if self.scope.owns_product(id, level, file) => {
+                        report.planned.push(format!("{id} {level}: the tests inside product code in {file} ({})", why.join(", ")));
+                    }
                     Some(_) => {}
                     None => unknown.push(file.as_str()),
                 }
@@ -277,7 +276,7 @@ impl Run<'_> {
         files
     }
 
-    fn refused(&self, file: &str, known: &BTreeMap<String, Known>) -> bool {
+    fn undeclared(&self, file: &str, known: &BTreeMap<String, Known>) -> bool {
         match known.get(file) {
             Some(&listed) => crate::undeclared_test_file(file, &self.scope.declared, listed),
             None => !self.scope.declared.contains_key(file) && cjin_cases::is_test_module_file(file),
@@ -308,14 +307,12 @@ impl Run<'_> {
     }
 }
 
-/// The plan's line for node `id` at `level` when the change reaches `files`, declaring no level, and no stored listing
-/// says whether the runner lists tests in them.
 fn not_yet_known(id: &str, level: &str, files: &[&str]) -> String {
     let names: Vec<&str> = files.iter().take(3).copied().collect();
     let more = if files.len() > 3 { format!(" and {} more", files.len() - 3) } else { String::new() };
     format!(
         "{id} {level}: not yet known: the change reaches {}{more}, declaring no level; a proof lists {} first and \
-         refuses each one the runner lists tests in until it declares its level.",
+         runs each one the runner lists tests in at every level its place allows, named with the line to add.",
         names.join(", "), if files.len() == 1 { "it" } else { "them" }
     )
 }

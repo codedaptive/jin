@@ -50,12 +50,7 @@ impl Run<'_> {
         Ok(size.line(false))
     }
 
-    /// The same said with `--plan`, from what is known without listing or building: the tests the current stored
-    /// listings name in each picked file (for a full run, every test of the node and level they name, product files
-    /// included), less those a stored result answers; and the files, or with a full run the nodes, no current stored
-    /// listing covers, whose count is not yet known. A test in one of `refused` (files a proof refuses until they declare
-    /// their level) is never counted.
-    pub(crate) fn plan_size(&self, refused: &BTreeSet<String>) -> Result<String, String> {
+    pub(crate) fn plan_size(&self) -> Result<String, String> {
         let world = self.world;
         let mut size = Size::default();
         for (id, level) in &self.order {
@@ -74,7 +69,7 @@ impl Run<'_> {
                 }
             }
             let mut doubtful = BTreeSet::new();
-            for (file, why) in picked.files.iter().chain(&picked.uncertain).filter(|(file, _)| !refused.contains(*file)) {
+            for (file, why) in picked.files.iter().chain(&picked.uncertain) {
                 let Some(known) = listed_tests(world, &self.scope, id, file, picked)? else {
                     size.unknown.insert(file.clone());
                     continue;
@@ -98,9 +93,6 @@ impl Run<'_> {
             for (test, why) in tests {
                 let Some(case) = world.config.runners.iter().find_map(|runner| TestCase::parse(&test, runner)) else { continue };
                 let file = crate::write::file_of(world, &test)?.unwrap_or_default();
-                if refused.contains(&file) {
-                    continue;
-                }
                 files.insert(test.clone(), file);
                 cases.push((case, why));
             }
