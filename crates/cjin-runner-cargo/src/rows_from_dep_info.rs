@@ -18,7 +18,7 @@ pub(super) fn rows_from_dep_info(dep_info: &Path, base: &Path, target_dir: &Path
         for dep in split_escaped(deps) {
             let path = normalize(&base.join(&dep));
             let declared = evaluator.declared_outside(&path);
-            if !declared && (path.starts_with(target_dir) || evaluator.private(&path)) {
+            if !declared && (super::build_output::build_output(&path, evaluator.top(), target_dir) || evaluator.private(&path)) {
                 continue;
             }
             if let Ok(rel) = path.strip_prefix(evaluator.top()) {
