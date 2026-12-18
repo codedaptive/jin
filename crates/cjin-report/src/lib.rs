@@ -1,6 +1,8 @@
 mod bound_message;
 use bound_message::bound_message;
 mod json;
+#[cfg(test)]
+mod json_tests;
 pub mod finish;
 use cjin_cases::TestCase;
 use serde_json::json;
@@ -79,6 +81,20 @@ pub struct Report {
     pub total_unknown: bool,
 }
 
+fn result_id(id: &str) -> Option<&str> {
+    (!id.is_empty()).then_some(id)
+}
+
+impl Answer {
+    fn append_text(&self, case: &TestCase, lines: &mut Vec<String>) {
+        let suffix = result_id(&self.result_id).map_or_else(String::new, |id| format!(" (result {id})"));
+        lines.push(format!("answered {} {}{suffix}", self.outcome, case.id));
+        if self.outcome != "pass" {
+            lines.extend(bound_message(self.message.trim()).lines().map(|l| format!("    {l}")));
+        }
+    }
+}
+
 impl Report {
     pub fn text(&self) -> String {
         let mut lines: Vec<String> = self.size.iter().cloned().collect();
@@ -96,10 +112,7 @@ impl Report {
         }
         lines.extend(self.receipts.iter().map(|line| format!("held {line}")));
         for (c, a) in &self.answered {
-            lines.push(format!("answered {} {} (result {})", a.outcome, c.id, a.result_id));
-            if a.outcome != "pass" {
-                lines.extend(bound_message(a.message.trim()).lines().map(|l| format!("    {l}")));
-            }
+            a.append_text(c, &mut lines);
         }
         lines.extend(self.planned.iter().map(|line| {
             let said = line.split_once(": ").map_or("", |(_, said)| said);
