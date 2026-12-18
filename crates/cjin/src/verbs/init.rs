@@ -361,8 +361,9 @@ fn measure(ting: &CliTing, top: &std::path::Path, survey: &mut Survey, tests: &B
         }
         kinds.extend(reach.notes.iter().map(|note| note.kind.clone()));
         let counts = |f: &String| !inside(f) && (loose.contains(f) || zone_of(f));
-        used.insert(zone.name.clone(), reach.tests.into_keys().filter(|f| counts(f) && !reach.uncertain.contains(f)).collect());
-        uncertain.insert(zone.name.clone(), reach.uncertain.into_iter().filter(counts).collect());
+        let (sure, name_only) = super::split_uses::split_uses(reach);
+        used.insert(zone.name.clone(), sure.into_iter().filter(counts).collect());
+        uncertain.insert(zone.name.clone(), name_only.into_iter().filter(counts).collect());
     }
     survey.used = used;
     survey.uncertain = uncertain;

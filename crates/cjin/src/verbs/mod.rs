@@ -13,6 +13,9 @@ mod new_test;
 mod proven;
 mod remaining;
 mod show;
+mod split_uses;
+#[cfg(test)]
+mod split_uses_tests;
 mod tests_for;
 mod zone_code;
 #[cfg(test)]
