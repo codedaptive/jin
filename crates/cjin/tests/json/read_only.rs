@@ -31,7 +31,7 @@ fn plan_and_proven_create_no_state_and_full_takes_a_zone() {
         let value: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap_or_else(|e| panic!("{e}: {out:?}"));
         (out.status.code(), value)
     };
-    let (code, plan) = run(&["prove", "--level", "zut", "--plan", "--full", "--because", "one zone", "--zone", "store"]);
+    let (code, plan) = run(&["prove", "--level", "zut", "--plan", "--include-ignored", "--full", "--because", "one zone", "--zone", "store"]);
     assert_eq!(code, Some(0), "{plan}");
     assert!(plan.to_string().contains("every test (full run: one zone)"), "{plan}");
     let (code, proven) = run(&["proven", "--level", "zut", "--zone", "store"]);

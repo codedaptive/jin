@@ -78,17 +78,15 @@ fn within_and_jobs_need_a_value_they_can_use() {
     }
 }
 
-/// Ruling 67: `cjin --help` names every verb and every option, `--within` and `--jobs` among them, and each verb
-/// answers `--help` with what it does and takes, exit 0, wherever it is run.
 #[test]
 fn r67_every_verb_explains_itself() {
     let all = cjin().arg("--help").output().unwrap();
     let text = String::from_utf8_lossy(&all.stdout);
-    for part in ["--within <time>", "--jobs <n>", "--undeclared", "new-test", "tests-for", "forget", "proven", "show"] {
+    for part in ["--within <time>", "--jobs <n>", "--include-ignored", "--undeclared", "new-test", "tests-for", "forget", "proven", "show"] {
         assert!(text.contains(part), "cjin --help omits {part}: {text}");
     }
     let nowhere = tempfile::tempdir().unwrap();
-    for (verb, part) in [("prove", "--within <time>"), ("proven", "--zone <name>"), ("tests-for", "<file>"), ("forget", "--because"),
+    for (verb, part) in [("prove", "--within <time>"), ("prove", "--include-ignored"),("proven", "--zone <name>"), ("tests-for", "<file>"), ("forget", "--because"),
         ("new-test", "--print"), ("init", "--undeclared"), ("show", "findings")] {
         let out = cjin().current_dir(nowhere.path()).args([verb, "--help"]).output().unwrap();
         assert_eq!(out.status.code(), Some(0), "{verb} --help: {out:?}");
