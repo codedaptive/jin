@@ -1,4 +1,4 @@
-use super::Report;
+use super::{bound_message, Report};
 use serde_json::{json, Value};
 
 impl Report {
@@ -29,12 +29,11 @@ impl Report {
     }
 }
 
-/// A pending test has no result id. Only a matching observation counts as an answer.
 fn entry(test: &str, id: Option<&str>, outcome: &str, seconds: f64, answered: bool, why: &[String], output: &str) -> Value {
     let mut row = json!({"test": test, "result_id": id, "outcome": outcome, "seconds": seconds,
            "answered": answered, "disputed": outcome == "disputed", "why": why});
     if !matches!(outcome, "pass" | "unproven") && !output.trim().is_empty() {
-        row["message"] = json!(output.trim());
+        row["message"] = Value::String(bound_message(output.trim()));
     }
     row
 }

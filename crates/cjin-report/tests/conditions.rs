@@ -1,6 +1,6 @@
 // codechi:test zut
 use cjin_cases::{TestCase, TestKind};
-use cjin_report::{Answer, Feedback, Ran, Report};
+use cjin_report::{bound_message, Answer, Feedback, Ran, Report};
 #[test]
 fn feedback_names_its_nature_and_an_optional_recommendation() {
     let mut f = Feedback {
@@ -63,6 +63,62 @@ fn report_distinguishes_ran_from_disputed_answers() {
     assert!(r.text().contains("    child failed"));
     assert!(r.text().contains("    bad"));
     assert!(r.text().ends_with("2 tests: 1 answered, 1 ran, 0 remaining. exit 1"));
+}
+
+#[test]
+fn reports_bound_only_failure_messages_in_both_formats() {
+    let case = |id: &str| TestCase { id: id.into(), runner: "p".into(), kind: TestKind::Pytest { node: id.into() } };
+    let output = format!("  {}{}", "a\n".repeat(10), "b\n".repeat(50));
+    let message = format!("10 earlier lines (20 bytes) not shown\n{}b", "b\n".repeat(49));
+    let indented = format!("    10 earlier lines (20 bytes) not shown{}", "\n    b".repeat(50));
+    for (source, outcome, expected, lines) in [
+        ("ran", "fail", Some(&message), indented.as_str()),
+        ("answered", "fail", Some(&message), indented.as_str()),
+        ("ran", "pass", None, ""),
+        ("answered", "pass", None, ""),
+        ("pending", "unproven", None, ""),
+    ] {
+        let mut report = Report::default();
+        match source {
+            "ran" => report.ran.push(Ran {
+                case: case(source), outcome: outcome.into(), output: output.clone(), result_id: "1".into(),
+                why_error: String::new(), seconds: 0., rows: vec![], reads: vec![], compiled: Default::default(),
+                why: vec![], duration_ms: 0,
+            }),
+            "answered" => report.answered.push((case(source), Answer {
+                outcome: outcome.into(), result_id: "2".into(), message: output.clone(),
+            })),
+            _ => report.pending.push((case(source), vec![])),
+        }
+        let json: serde_json::Value = serde_json::from_str(&report.json()).unwrap();
+        assert_eq!(json["tests"][0].get("message").cloned(), expected.map(|s| serde_json::json!(s)), "{source} {outcome}");
+        let text = report.text();
+        let body = text.lines().filter(|l| l.starts_with(' ')).collect::<Vec<_>>().join("\n");
+        assert_eq!(body, lines, "{source} {outcome}");
+    }
+}
+
+#[test]
+fn bounds_the_display_suffix_by_lines_and_bytes() {
+    let fifty = format!("{}end", "y\r\n".repeat(49));
+    let wide = "x".repeat(4000);
+    for (name, input, notice, shown) in [
+        ("short", "a\r\nb".into(), "", "a\r\nb".into()),
+        ("50 lines", fifty.clone(), "", fifty.clone()),
+        ("16 KiB", "z".repeat(16384), "", "z".repeat(16384)),
+        ("120 lines", format!("{}{fifty}", "x\n".repeat(70)),
+         "70 earlier lines (140 bytes) not shown\n", fifty.clone()),
+        ("whole lines", [wide.as_str(); 10].join("\n"),
+         "6 earlier lines (24,006 bytes) not shown\n", [wide.as_str(); 4].join("\n")),
+        ("UTF-8", format!("{}!", "é".repeat(8193)),
+         "0 earlier lines (4 bytes) not shown\n", format!("{}!", "é".repeat(8191))),
+        ("thousands", format!("{}{fifty}", "x\n".repeat(1234)),
+         "1,234 earlier lines (2,468 bytes) not shown\n", fifty.clone()),
+        ("single line", format!("x\r\n{fifty}"), "1 earlier line (3 bytes) not shown\n", fifty),
+        ("single byte", "x".repeat(16385), "0 earlier lines (1 byte) not shown\n", "x".repeat(16384)),
+    ] {
+        assert_eq!(bound_message(&input), format!("{notice}{shown}"), "{name}");
+    }
 }
 
 #[test]
