@@ -1,30 +1,16 @@
-use crate::read_left_out::read_left_out;
 use cjin_cases::TestCase;
 use cjin_report::Report;
 use std::collections::{BTreeMap, BTreeSet};
 
-pub(crate) fn take_left_out(
+pub(crate) fn ran_left_out(
     report: &mut Report,
-    from: usize,
+    read: &[(TestCase, String)],
     files: &BTreeMap<String, String>,
-    left_out: &BTreeSet<String>,
 ) -> BTreeSet<String> {
-    let file = |case: &TestCase| files.get(&case.id).cloned().unwrap_or_else(|| case.file());
-    let mut paths = BTreeMap::new();
-    for run in &report.ran[from..] {
-        if let Some(path) = read_left_out(&run.reads, left_out) {
-            paths.entry(file(&run.case)).or_insert(path);
-        }
+    let mut taken = BTreeSet::new();
+    for (case, path) in read {
+        taken.insert(files.get(&case.id).cloned().unwrap_or_else(|| case.file()));
+        report.left_out.push((case.id.clone(), path.clone()));
     }
-    if paths.is_empty() {
-        return BTreeSet::new();
-    }
-    for run in report.ran.split_off(from) {
-        if let Some(path) = paths.get(&file(&run.case)) {
-            report.left_out.push((run.case.id, path.clone()));
-        } else {
-            report.ran.push(run);
-        }
-    }
-    paths.into_keys().collect()
+    taken
 }

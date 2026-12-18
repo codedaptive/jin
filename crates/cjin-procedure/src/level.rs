@@ -46,8 +46,8 @@ impl Run<'_> {
             report.refusal = Some(report.refusal.take().into_iter().chain(reasons).collect::<Vec<_>>().join("\n"));
             report.pending.extend(stored.held.iter().cloned());
         }
-        self.run_files(&stored.to_run, &stored.estimates, stored.candidates.clone(), &stored.claims, report)?;
-        let taken = crate::ran_left_out::take_left_out(report, ran, &files, &self.scope.left_out);
+        let read = self.run_files(&stored.to_run, &stored.estimates, stored.candidates.clone(), &stored.claims, report)?;
+        let taken = crate::ran_left_out::ran_left_out(report, &read, &files);
         if id != ROOT {
             for ran in &report.ran[ran..] {
                 let read: BTreeSet<String> = ran.reads.iter()
@@ -148,22 +148,21 @@ impl Run<'_> {
         Ok(stored)
     }
 
-    /// Runs `to_run`, a file's tests together and `jobs` file runs at once, each launch asking `ready` whether the
-    /// time it needs is left; what is not launched is left pending, for the same command to run next. Nothing is
-    /// prepared or built when not even the first file run has time (`fits`). Each run's rows gain its `claims`, so its result
-    /// says the code it was recorded at.
     fn run_files(&mut self, to_run: &[(TestCase, Vec<String>)], durations: &[Option<i64>], candidates: BTreeSet<String>,
-        claims: &BTreeMap<String, Vec<Row>>, report: &mut Report) -> Result<(), String> {
+        claims: &BTreeMap<String, Vec<Row>>, report: &mut Report) -> Result<Vec<(TestCase, String)>, String> {
         let world = self.world;
-        let mut launch = Launch { per_case: world.config.feedback.per_case.iter().cloned().collect(), candidates, ..Launch::default() };
+        let mut launch = Launch {
+            per_case: world.config.feedback.per_case.iter().cloned().collect(), candidates, left_out: self.scope.left_out.clone(),
+            ..Launch::default()
+        };
         launch.durations = to_run.iter().zip(durations).filter_map(|((case, _), ms)| Some((case.id.clone(), (*ms)?))).collect();
         if to_run.is_empty() {
-            return Ok(());
+            return Ok(Vec::new());
         }
         if !(world.fits)(launch.first_need(to_run)) {
             report.pending.extend_from_slice(to_run);
             report.remaining = report.pending.len();
-            return Ok(());
+            return Ok(Vec::new());
         }
         launch.exclusive = world.runners.prepare(to_run, self.ask.jobs.max(1))?;
         for (case, _) in to_run {
@@ -195,6 +194,6 @@ impl Run<'_> {
         self.proved.stopped += launch.stopped;
         self.proved.faults.extend(launch.faults);
         self.proved.tracer_fault |= launch.tracer_fault;
-        outcome
+        outcome.map(|()| launch.read_left_out)
     }
 }
