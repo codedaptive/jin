@@ -950,6 +950,10 @@ in that root does not hold. Why it cannot be listed decides the exit (rule 9.1).
   4.6). When the call would pick the file (it is new or changed, Ting reaches it from a changed file, or a wide run
   covers its zone; rules 6.4 and 7.8), its tests cannot be built: the call ends as for a test in error (exit 1), with
   what the tool printed. Otherwise the file is left out, and the exit code does not change.
+- **A failed listing is kept only with the reads Jin saw it make.** A failed listing whose reads Jin did not see, or
+  that ended in a tool fault (a tool that is not installed, a listing past its deadline), is used for its own call
+  and never kept. What made it fail can lie outside every file Jin could compare, so no file being the same shows that
+  it still holds: kept, it would go on answering after the tool was installed.
 - **A listing answers only where what it read is the same.** A listing Jin keeps, failed or not, answers in a folder
   only where every file it was seen to read is the same there, as a stored result does. Otherwise its root is listed
   afresh. A listing that read a file git does not track is used for its own call and never kept, and the file is
