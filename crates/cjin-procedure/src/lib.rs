@@ -4,6 +4,9 @@ mod candidates;
 mod cases;
 mod claimed;
 mod code_inputs;
+mod code_zones;
+#[cfg(test)]
+mod code_zones_tests;
 mod declaration;
 mod declaration_only;
 mod dropped;
