@@ -399,7 +399,14 @@ stored for them. With no receipt, they are the files that differ from `--base`. 
 6.4 The tests to run in a node at a level are: the tests of that node and level that Ting reaches from the changed
 files; those whose earlier recorded reads include a changed file; and the test files that are themselves new or
 changed. A test file whose only change is its declaration line is not new or changed (rule 3.12). Nothing else runs.
-When Ting is not ready, rule 7.8 says which tests run in its place. [r20, r75, Bob]
+When Ting is not ready, rule 7.8 says which tests run in its place.
+
+A test's recorded reads are the files it was seen to open while it ran (rule 4.13), less its own file, even where its
+run was seen to open that file. Its result covers its own file anyway (rule 4.10), and a change to that file selects
+the test as the third pick above does. So a test whose only recorded read is its own file has no recorded reads
+(rules 6.6 and 6.9).
+
+[r20, r75, Bob, answer]
 
 6.5 Every test of a test file Ting reaches is selected. A test selected only by its recorded reads is run by its own
 id, and the other tests of its file are left alone. [r33]
@@ -595,7 +602,7 @@ cjin prove --level <word> --full --because "<reason>" [--zone <name>] [--include
 | --- | --- |
 | `--level <word>` | The level to prove up to, one of `levels`. Required. |
 | `--zone <name>` | One zone of `jin.toml`. |
-| `--base <rev>` | What the change is taken against where a zone has no receipt (rule 6.3). The default is the merge-base with the upstream branch. With no upstream it is the fork point from `develop`: the merge-base of `HEAD` with the branch `develop`, or with `origin/develop` when there is no local `develop`. With neither, it is `HEAD` (rule 9.3). |
+| `--base <rev>` | What the change is taken against where a zone has no receipt (rule 6.3). The default is the merge-base with the upstream branch. With no upstream it is the fork point from `develop`: the merge-base of `HEAD` with the branch `develop`, or with `origin/develop` when there is no local `develop`. A `develop` that shares no history with `HEAD` counts as none. With neither, it is `HEAD` (rule 9.3). |
 | `--plan` | Say what would run and why. Run nothing. |
 | `--full --because "<reason>"` | The full run (rule 5.5). Each needs the other. |
 | `--within <time>` | The caller's bound on this call, such as `150s`, `10m` or `1h30m` (rule 10.3). |
@@ -616,7 +623,8 @@ When `--base` is not given and `HEAD` has no upstream, the change is taken again
 `--base` row above), so the branch's committed work is part of the change. The size says `no upstream: taken against
 the fork point from develop (<commit>); give --base <rev> to take another`, and the report ends with the same line.
 
-With no `develop` either, the change is taken against `HEAD`, and committed work is no change. A zone with no receipt
+With no `develop` either, the change is taken against `HEAD`, and committed work is no change. A `develop` that
+shares no history with `HEAD` counts as none here, the local one and `origin/develop` alike. A zone with no receipt
 whose edits are all committed is then not visited (rule 6.3). Zones whose receipts no longer match are still visited,
 so the run can look complete while the changed zone was never proven. So the size says `no upstream and no develop:
 taken against HEAD; give --base <rev> to prove committed work`, and the report ends with the same line.
@@ -780,10 +788,12 @@ version 1 of the format. `levels` lists every level it is of, lowest first: one 
 written in product code, and the levels rule 3.5 gives a test of an undeclared test file. Neither is ever empty or
 null: a test with no level to run at has no stored result, so `tests-for` never prints it. [answer]
 
-`tests-for` asks Ting nothing (rule 7.7) and starts no program, the build tool included. It takes a test's file from
-what Jin has stored, and reads that file's declaration as `prove` reads it (rule 3.1). A test whose file Jin has not
-stored, such as one placed only by its test target (rule 7.5), is left out, and `tests-for` counts such tests once,
-saying that their files are not known. [answer]
+`tests-for` asks Ting nothing (rule 7.7). It starts no program but git, and asks git only what every verb asks it to
+read the folder (rule 10.13 bounds each call); it never starts the build tool. It takes a test's file from what Jin
+has stored: the file the stored test's id names, or else the file Jin placed the test in (rules 7.5 and 7.6), as its
+runner keeps that placement. It reads that file's declaration as `prove` reads it (rule 3.1). A test whose file Jin
+has not stored, such as one placed only by its test target (rule 7.5), is left out, and `tests-for` counts such tests
+once, saying that their files are not known. [answer]
 
 ### `forget`
 
@@ -876,7 +886,10 @@ Windows on Ctrl-C, Ctrl-Break or the closing of its console. [Bob, answer]
 - **What it keeps.** What finished is saved (rule 12.2), and no receipt is written from a run it stopped. A test it
   stopped is not an error: it is left to run, and the next call runs it again (rule 10.3).
 - **How it ends.** It says it was told to stop and how many runs it ended, and exits 5, as a call `--within` stopped:
-  the same command repeats the work.
+  the same command repeats the work. This holds whatever the verb.
+- **What it ended is not a fault.** A run it ended (a call to Ting or git included) is counted among the runs it
+  ended, never as a tool fault or a stop. A stop or a tool fault the call met before the signal still outranks exit 5
+  (rule 9.1).
 - **The grace** is 2 seconds from the first signal. A program started after the signal was received is stopped as any
   other.
 - **A second signal** while it ends them cuts the grace short: what still runs is killed at once, and then it exits.
