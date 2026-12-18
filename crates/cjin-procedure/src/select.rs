@@ -1,4 +1,3 @@
-//! Which tests of a node at a level the change needs (rulings 8, 20, 21, 33).
 use crate::scope::{Changed, Scope};
 use crate::write::owner_file;
 use crate::World;
@@ -8,16 +7,12 @@ use cjin_rows::{LIST, OUT, STAT, WT};
 use cjin_ting::Passage;
 use std::collections::{BTreeMap, BTreeSet};
 
-/// The tests picked for one node at one level: with `all` (a full run) every test of the node there; the test files
-/// whose every test runs (Ting reaches them, they are new or changed, or, above the zones, they reach a zone that
-/// changed), each with why; the test files Ting reaches only through uncertain edges, whose tests run only when no
-/// earlier run recorded their reads (ruling 39); and the test ids an earlier run saw read a changed file, each run by
-/// its own id.
 #[derive(Debug, Default, Clone)]
 pub(crate) struct Selection {
     pub all: Option<String>,
     pub files: BTreeMap<String, Vec<String>>,
     pub uncertain: BTreeMap<String, Vec<String>>,
+    pub ignored: BTreeSet<String>,
     pub ids: BTreeMap<String, Vec<String>>,
 }
 
@@ -30,21 +25,8 @@ impl Selection {
     }
 }
 
-/// The tests of node `id` at `level` the change needs: the test files Ting reaches from the changed files, the test
-/// files that are themselves new or changed, the product files changed (their tests run, ruling 19), and the ids whose
-/// earlier recorded reads include a changed file or a changed declared outside file, or whose stored result was built
-/// from a changed file (ruling 69: what a test is built from decides what its result covers; never a read), or from
-/// the list of names of a folder holding a changed file, at any depth, that differs now (a source added in a new
-/// subfolder of a Swift target changes the list of its target's folder), when the file each id is written
-/// in belongs to this node at this level (an id whose path lies outside the node is passed over from the id alone;
-/// nothing is listed or built). A test file Ting
-/// reaches only through uncertain edges is kept apart (ruling 39). Above the zones, a test file that reaches a zone
-/// whose files differ from the repository's receipt (or, with none, the base) is picked unless Ting says the reach
-/// goes through the zone's interface (ruling 8), and `findings` says so each time; one that reaches the zone only
-/// through uncertain edges stays apart as uncertain; in a full run, every zone in scope counts.
-/// With `full`, every test of the node at that level. Nothing else.
 pub(crate) fn select(world: &World, scope: &Scope, id: &str, level: &str, changed: &Changed, full: Option<&str>,
-    findings: &mut Vec<String>) -> Result<Selection, String> {
+    ignored: &BTreeSet<String>, include: bool, findings: &mut Vec<String>) -> Result<Selection, String> {
     let mut picked = Selection { all: full.map(|because| format!("full run: {because}")), ..Selection::default() };
     if let Some(reach) = scope.reach.get(&changed.files) {
         for test in reach.tests.keys().filter(|f| scope.owns(id, level, f) || scope.owns_product(id, level, f)) {
@@ -137,17 +119,18 @@ pub(crate) fn select(world: &World, scope: &Scope, id: &str, level: &str, change
             let ours = near && owner_file(world, scope, &test)?.is_some_and(|f| scope.owns(id, level, &f) || scope.owns_product(id, level, &f));
             belongs.insert(test.clone(), ours);
         }
-        if belongs[&test] {
+        if !belongs[&test] {
+            continue;
+        }
+        if !include && ignored.contains(&test) {
+            picked.ignored.insert(test);
+        } else {
             Selection::add(&mut picked.ids, &test, why);
         }
     }
     Ok(picked)
 }
 
-/// The registrations of `built`, picked because a folder's list of names changed when `files` were added or removed,
-/// whose test is built from one of `files` (each looked at, k14 review) as its runner resolves it now, or whose runner cannot tell (k13 review): a file the
-/// build tool does not take (a note beside a Swift target's sources, a file its manifest excludes) picks no test. A
-/// member removed is picked by its own row. Each runner is asked once per test file and changed file (`asked`).
 fn members(world: &World, built: Vec<(String, String, String)>, files: &[&String], asked: &mut BTreeMap<(String, String), bool>)
     -> Vec<(String, String, String)> {
     built.into_iter().filter(|(test, _, _)| {
@@ -157,8 +140,6 @@ fn members(world: &World, built: Vec<(String, String, String)>, files: &[&String
     }).collect()
 }
 
-/// The (test, key) of each registration built from, or reading, the list of names in `folder` as it was before, now
-/// that it differs, with `why`; none of `read` (already picked as its readers).
 fn changed_listing(world: &World, folder: &str, read: &BTreeSet<(String, String)>, why: &str) -> Result<Vec<(String, String, String)>, String> {
     let now = world.rows.now(LIST, folder).hash;
     let current = world.store.built_from(LIST, folder, Some(&now)).map_err(|e| format!("4:{e}"))?;

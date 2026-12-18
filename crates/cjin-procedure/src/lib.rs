@@ -7,7 +7,12 @@ mod declaration_only;
 mod dropped;
 mod empty;
 mod failing;
+mod forget_reached;
 mod holds;
+mod ignored;
+mod ignored_line;
+#[cfg(test)]
+mod ignored_line_tests;
 mod known;
 mod left_by;
 #[cfg(test)]
@@ -39,6 +44,7 @@ mod tracked_files;
 #[cfg(test)]
 mod tracked_files_tests;
 mod undeclared_test_file;
+mod unrun_ignored;
 mod usable;
 #[cfg(test)]
 mod usable_tests;
