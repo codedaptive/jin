@@ -3,8 +3,6 @@
 mod stand_ins;
 use stand_ins::{id, ran, Repo};
 
-/// Item 1: a changed file in which the runner lists tests, and which declares no level, is refused whether or not
-/// Ting guessed it a test file (ruling 31).
 #[test]
 fn a_changed_file_the_runner_lists_tests_in_is_judged_whatever_ting_guessed() {
     let mut repo = Repo::new();
@@ -14,14 +12,15 @@ fn a_changed_file_the_runner_lists_tests_in_is_judged_whatever_ting_guessed() {
     repo.outcomes.insert(id("a/check_one.py"), "pass".into());
     repo.edit("a/check_one.py", "2");
     let (report, proved) = repo.prove("zut", Some("a"), false, false);
-    let refusal = proved.err().unwrap_or_default();
-    assert!(refusal.starts_with("3:a/check_one.py declares no level"), "it ran undeclared: {refusal} {}", report.text());
+    proved.unwrap();
+    assert!(report.refusal.is_none(), "{}", report.text());
+    assert_eq!(report.exit, 0, "{}", report.text());
+    assert!(report.findings.iter().any(|line| line.contains("a/check_one.py declares no level")), "{}", report.text());
+    assert!(ran(&report).contains(&id("a/check_one.py")), "{}", report.text());
 }
 
-/// Item 1: a test file declaring a zone level and lying in no zone is refused only at a level asked for (ruling 56
-/// keeps to the levels and zones asked for).
 #[test]
-fn a_placement_refusal_keeps_to_the_levels_asked_for() {
+fn a_placement_warning_keeps_to_the_levels_asked_for() {
     let mut repo = Repo::new();
     for map in [&mut repo.states, &mut repo.base] {
         map.insert("lib/test_loose.py".into(), "1".into());
@@ -30,10 +29,20 @@ fn a_placement_refusal_keeps_to_the_levels_asked_for() {
     repo.outcomes.insert(id("lib/test_loose.py"), "pass".into());
     repo.edit("lib/test_loose.py", "2");
     repo.edit("a/src.py", "2");
-    let (report, proved) = repo.prove("zut", None, false, false);
-    assert!(proved.is_ok(), "a zit file was refused at zut: {proved:?} {}", report.text());
-    let (_, proved) = repo.prove("zit", None, false, false);
-    assert!(proved.err().unwrap_or_default().contains("lib/test_loose.py declares level zit, a zone level, but lies in no zone"));
+    repo.roots.push("lib".into());
+    for level in ["zut", "zit"] {
+        let (report, proved) = repo.prove(level, None, false, false);
+        proved.unwrap();
+        assert!(report.refusal.is_none());
+        assert!(!ran(&report).contains(&id("lib/test_loose.py")));
+        assert!(!report.findings.iter().any(|f| f.contains("lib/test_loose.py")));
+    }
+    let (report, proved) = repo.prove("rit", None, false, false);
+    proved.unwrap();
+    assert!(report.refusal.is_none(), "{}", report.text());
+    assert_eq!(report.exit, 0, "{}", report.text());
+    assert!(report.findings.iter().any(|line| line.contains("lib/test_loose.py declares level zit, a zone level, but lies in no zone")), "{}", report.text());
+    assert!(ran(&report).contains(&id("lib/test_loose.py")), "{}", report.text());
 }
 
 /// Item 2: the stored-failure query is limited by scope in the store's own query: proving zone a never asks the
