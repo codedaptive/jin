@@ -28,7 +28,8 @@ made can be trusted". [design]
 
 1.5 Jin asks no questions. It prints facts, takes options and returns an exit code. [r53]
 
-1.6 Jin never falls back to running more. When it cannot decide, it refuses and names the cause. [design]
+1.6 Jin never falls back to running more on its own. Where a rule names a slower path in place of a refusal, Jin
+takes it and says so. Otherwise, when it cannot decide, it refuses and names the cause. [design, Bob]
 
 ## 2. The tree, zones and levels
 
@@ -138,16 +139,30 @@ no declaration. What the runner's listing places in a file decides which it is, 
 `prove`, `init` (rule 9.13) and `tests-for` answer from the same listing by this one rule, so they never disagree
 about which files are undeclared test files. [r31, answer]
 
-3.5 An undeclared test file is never run. When the change reaches one, or one is new or edited, `prove` exits 3 and
-names each such file with the exact line to add. When the file holds `codechi:test` text that Ting did not record as
-a declaration, the refusal says on which line it is and that it must come before any code (rule 3.1). Undeclared
-test files the change does not reach are counted in one line and do not stop the run. Only files inside the scope
-(rule 6.1) are checked. [design, r18, r30, r84]
+3.5 An undeclared test file runs at every level, and Jin warns of it. It is never refused. Its tests are tests of
+the lowest level its place allows on each tier of the tree:
 
-3.6 A declared level that is not in `levels` is refused, naming the file and the listed words. [r36]
+- **In a zone:** of that zone at the lowest level, and of the repository node at the lowest level above the zones.
+- **In no zone:** of the repository node at the lowest level above the zones (rule 2.4).
+
+A level covers every level before it (rule 2.6). So a proof at any level that visits the file's zone or the
+repository node selects its tests by section 6, as it selects any test there, and a stored result that holds answers
+for them wherever they belong (rule 5.4). A result of such a test covers what a result at each of those levels covers
+(rules 4.10 to 4.12), so it goes stale at whichever is soonest, and a read of another zone is never reported for it
+(rule 4.10). When `levels` has no level above the zones, an undeclared test file in no zone has no level to run at:
+it is named and left out, and the receipt is partial (rule 4.6).
+
+Each run that selects such a file names it once, with the exact line to add. When the file holds `codechi:test` text
+that was not read as a declaration, it says on which line that text is and that it must come before any code (rule
+3.1). Undeclared test files the change does not reach are counted in one line. All of this is feedback and never
+changes the exit code (rule 13.2). Only files inside the scope (rule 6.1) are checked. [design, r18, r30, r84, Bob]
+
+3.6 A declared level that is not in `levels` is read as no declaration: the file runs at every level, as rule 3.5
+says. Each run that selects it names the file, the word it declares and the listed words. It is never refused. [r36,
+Bob]
 
 3.7 A declared test file with no tests is a mistake. When a new or changed declared test file is in scope, its
-listing succeeded, and the runner lists no test in it, `prove` refuses (exit 3). It names the file and the usual
+listing succeeded, and the runner lists no test in it, `prove` warns and never refuses. It names the file and the usual
 causes and their fixes: wire it into the build, make the collector match it, stop ignoring its tests, or remove the
 declaration line if the file is a helper. This is not the same as a level that has no tests, which holds (rule 5.8).
 A declared file that may hold a test Ting cannot place, one the runner lists under the file's test target, is never
@@ -166,12 +181,13 @@ bodies written inside a file that also holds product code, never for a test modu
 The Rust project holds its compiler to the same standard (its `tidy` check `unit_tests`). Holding a repository to it
 is a lint rule, not Jin's. [r29]
 
-3.10 A test that declares a zone level and lies in no zone is refused by `prove`. Jin names the file and the two
-fixes: add its path to a zone, or declare a higher level. [r56]
+3.10 A test that declares a zone level and lies in no zone runs as an undeclared test file in no zone does (rule
+3.5), and Jin warns of it. It is never refused. Each run that selects it names the file and the two fixes: add its
+path to a zone, or declare a higher level. [r56, Bob]
 
 3.11 A test module in a file of its own is a test file. A Rust `tests.rs` or `*_tests.rs` that product code mounts
-with `mod` or `#[path]` holds only tests: it needs the declaration like any test file, and without one it is not run
-and `prove` gives the exact line to add (rule 3.5). [r77]
+with `mod` or `#[path]` holds only tests: it needs the declaration like any test file. Without one it runs at every
+level, and `prove` names it with the exact line to add (rule 3.5). [r77, Bob]
 
 3.12 Adding the declaration line is not a change to a test. A test file whose only difference from the base is its
 `codechi:test` line is not a new or changed test file for selection (rule 6.4), so committing declarations selects
@@ -194,10 +210,10 @@ covers and the receipts below it that it relied on. [design]
 also stores the hashes of the declared `outside` files its tests carry (rule 8.3). [r23]
 
 4.6 A receipt says what it stands for: every test of its node at that level (complete), or only the tests that have
-results (partial). A complete receipt means every listed test of the node at that level holds. Undeclared tests that
-were left out make the receipt partial, and the output says how many were left out. So does a test Ting cannot place
-whose level cannot be told (rule 7.5), and a test whose inputs a sparse folder does not hold (rule 4.9). [r34, r74,
-r81, creator]
+results (partial). A complete receipt means every listed test of the node at that level holds. A test that was left
+out makes the receipt partial, and the output says how many were left out: an undeclared test that has no level to
+run at (rule 3.5), a test that cannot be placed and whose level cannot be told (rule 7.5), and a test whose inputs a
+sparse folder does not hold (rule 4.9). [r34, r74, r81, creator, Bob]
 
 4.7 Tests the change does not reach keep their stored results. A node's receipt is written when every one of its
 tests at that level that has a result holds, whether it ran now or earlier. The receipt is complete when every listed
@@ -643,7 +659,8 @@ cjin tests-for <file>... [--level <word>] [--json]
 9.26 `tests-for` prints, for each file named, the tests whose stored results were recorded on its current content,
 with each test's newest outcome. It is for other tools. It runs nothing and writes nothing. `--level <word>` keeps
 only the tests of that level and every level before it, by the level each test file declares; a test written in
-product code is of the lowest level. [r66, help]
+product code is of the lowest level, and a test of an undeclared test file is of every level (rule 3.5). [r66, help,
+Bob]
 
 ### `forget`
 
@@ -945,10 +962,6 @@ The refusals, by the rule that makes them:
 | --- | --- |
 | A `jin.toml` that lists no `levels`, at any verb but `init` | 2.6 |
 | A `jin.toml` in Jin 1's form | 2.9 |
-| An undeclared test file the change reaches, or one that is new or edited | 3.5 |
-| A declared level that is not in `levels` | 3.6 |
-| A new or changed declared test file in which the runner lists no test | 3.7 |
-| A test that declares a zone level and lies in no zone | 3.10 |
 | `prove`, `proven` or `--plan` on a root whose tests cannot be listed | 11.6 |
 | `prove` or `--plan` on a changed Rust, Python or Swift file that no runner covers | 11.9 |
 | Ting cannot answer, or says its answer is incomplete, stale for a file the folder holds, cut short or not run | 7.7, 7.8 |
@@ -961,6 +974,10 @@ The feedback, by the rule that makes it:
 | Feedback | Rule |
 | --- | --- |
 | The count of undeclared test files the change does not reach | 3.5 |
+| Each undeclared test file a run selects, run at every level, with the line to add | 3.5 |
+| A declared level not in `levels`: the file, the word it declares and the listed words | 3.6 |
+| A new or changed declared test file in which the runner lists no test | 3.7 |
+| A test that declares a zone level and lies in no zone: the file and the two fixes | 3.10 |
 | A test written inside a product file: its cost and its fix | 3.8 |
 | The count of files in no zone | 2.4 |
 | `<test> is declared zut but reads <path> in zone <zone>` | 4.10 |
@@ -999,3 +1016,8 @@ version-control tool earlier versions were built around. [design]
 14.4 Removed by the rulings: the `level` setting on a test root in `jin.toml` (the declaration replaces it); the
 batch limits of 60 tests and 6 minutes; the refusal of a test written inside a product file; and the refusal of a
 listed test Ting cannot place. [r17, r47, r19, r81]
+
+14.5 Removed by house rule 3 (Bob, 18 December 2026: only a failing test or a failing build may stop work; rules
+about form warn and count, and never refuse): the refusals of a test file for its level line. Those were a file with
+no declaration (rule 3.5), a declared word not in `levels` (rule 3.6), a declared file in which the runner lists no
+test (rule 3.7), and a zone level on a file in no zone (rule 3.10). [Bob]
