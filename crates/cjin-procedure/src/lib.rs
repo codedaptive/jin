@@ -35,6 +35,9 @@ mod select;
 mod size;
 mod spare;
 mod stored;
+mod tracked_files;
+#[cfg(test)]
+mod tracked_files_tests;
 mod undeclared_test_file;
 mod usable;
 #[cfg(test)]

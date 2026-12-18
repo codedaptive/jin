@@ -58,9 +58,6 @@ pub(crate) struct Scope {
 }
 
 impl Scope {
-    /// The scope of `ask`, its findings added to `findings`. Err `3:` with the cause and the fix when Jin refuses: an
-    /// unlisted level or zone, a declared level `levels` does not list (ruling 36), or Ting unable to answer or its
-    /// answer unusable. Err `4:` when the repository cannot be read.
     pub(crate) fn open(world: &World, ask: &Ask, findings: &mut Vec<String>) -> Result<Scope, String> {
         let levels = &world.config.levels;
         let at = levels.iter().position(|word| *word == ask.level).ok_or_else(|| {
@@ -90,11 +87,7 @@ impl Scope {
         };
         let base = world.repo.file_states_at(world.top, &ask.base).map_err(|e| format!("3:{e}"))?;
         let left_out = world.repo.left_out_files(world.top).map_err(|e| format!("4:{e}"))?;
-        let tracked = if left_out.is_empty() {
-            BTreeSet::new()
-        } else {
-            world.repo.files(world.top).map_err(|e| format!("4:{e}"))?.tracked
-        };
+        let tracked = crate::tracked_files::tracked_files(world.repo, world.top, &left_out)?;
         let mut scope = Scope {
             left_out, tracked,
             tree, states, zone_levels, repo_levels, zones: Vec::new(), root: false, changed: BTreeMap::new(),
