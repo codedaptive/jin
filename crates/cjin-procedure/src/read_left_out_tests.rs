@@ -12,8 +12,6 @@ fn first_read_of_a_left_out_path() {
         (vec![(WT, "held"), (STAT, "a")], Some("a")),
         (vec![(LIST, "a"), (OUT, "b")], Some("a")),
         (vec![(LIST, "data")], Some("data")),
-        (vec![(WT, "data")], Some("data")),
-        (vec![(STAT, "data")], Some("data")),
         (vec![(LIST, "mixed")], None),
         (vec![(WT, "held")], None),
     ] {

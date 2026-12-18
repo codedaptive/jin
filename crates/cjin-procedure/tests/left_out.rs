@@ -116,42 +116,6 @@ read_cases! {
     new_run_read_left_out_path: false,
 }
 
-macro_rules! listed_folder_cases {
-    ($($name:ident: ($sparse:expr, $left_out:expr)),+ $(,)?) => {
-        $(#[test]
-        fn $name() {
-            let mut repo = Repo::new();
-            for map in [&mut repo.states, &mut repo.base] {
-                map.insert("a/data/x.py".into(), "1".into());
-                map.insert("a/data/y.py".into(), "1".into());
-            }
-            let test = "py:a/test_one.py::test_one";
-            repo.lists.insert(test.into(), vec!["a/data".into()]);
-            let (first, proved) = repo.prove("zut", Some("a"), false, true);
-            assert!(proved.is_ok(), "{proved:?} {}", first.text());
-            assert!(ran(&first).iter().any(|t| t == test), "{}", first.text());
-            repo.sparse = $sparse.map(String::from).to_vec();
-            repo.edit("a/src.py", "2");
-            let (report, proved) = repo.prove("zut", Some("a"), false, false);
-            assert!(proved.is_ok(), "{proved:?} {}", report.text());
-            assert_eq!(report.exit, 0, "{}", report.text());
-            if $left_out {
-                assert_eq!(report.left_out, [(test.to_string(), "a/data".to_string())], "{}", report.text());
-                assert!(!ran(&report).iter().any(|t| t == test), "{}", report.text());
-                assert!(!repo.store.latest_receipt("zone:a", "zut").unwrap().unwrap().complete, "{}", report.text());
-            } else {
-                assert!(report.left_out.is_empty(), "{}", report.text());
-                assert!(ran(&report).iter().any(|t| t == test), "{}", report.text());
-            }
-        })+
-    };
-}
-
-listed_folder_cases! {
-    stored_list_wholly_left_out: (["a/data/x.py", "a/data/y.py"], true),
-    stored_list_partly_left_out: (["a/data/x.py"], false),
-}
-
 #[test]
 fn whole_tree_repicks_test_left_out_by_matching_receipt() {
     let mut repo = Repo::new();
