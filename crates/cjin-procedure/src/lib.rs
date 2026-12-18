@@ -40,6 +40,7 @@ mod size;
 mod spare;
 mod stored;
 mod undeclared_test_file;
+mod uncovered;
 mod unrun_ignored;
 mod usable;
 #[cfg(test)]
