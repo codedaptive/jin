@@ -28,7 +28,7 @@ pub(crate) fn measure(
         }
         let calls = cjin_ting_cli::path_globs(among).len();
         progress.allow(calls)?;
-        let reach = ting.dependents(&own, among).map_err(|e| format!("3:{e}"))?;
+        let reach = ting.dependents(&own, among).map_err(crate::ting_refusal::ting_refusal)?;
         progress.asked(calls);
         let stops = reach.stops();
         if !stops.is_empty() {
