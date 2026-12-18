@@ -1,29 +1,18 @@
-//! What the runners' stored listings say of the files declaring no level that a plan reaches (k13 review, item 1): a
-//! plan lists nothing, so it judges such a file as a proof would only from a listing already made.
-use crate::cases::{id_path, refuses_undeclared};
+use crate::cases::id_path;
+use crate::listed_as;
 use crate::prove::Run;
 use crate::scope::within;
 use cjin_cases::TestCase;
 use std::collections::{BTreeMap, BTreeSet};
 
-/// What the stored listings say of one file declaring no level.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) enum Known {
-    /// The runner lists tests in it that a proof refuses until it declares its level (ruling 31).
+pub enum Known {
     Refused,
-    /// The runner lists tests in it that run as tests inside product code (ruling 19), and none a proof refuses.
     Product,
-    /// A listing that covers it names no test in it.
     NoTest,
 }
 
 impl Run<'_> {
-    /// For each of `files` (in scope, declaring no level) that a stored listing of a runner root holding it covers (the
-    /// root's own, or one narrowed to a folder or file between the root and it), what the listings say of it: the tests
-    /// they name in it. That it holds no test is said only when a listing saw the file as it is now (its own state, or
-    /// its folder's list of names, as stored): a file added or changed since is never taken for one holding none (k14
-    /// review). Any other file is left out: whether the runner lists tests in it is not yet known. Nothing is listed or
-    /// built; each source's stored listings are read once.
     pub(crate) fn known(&self, files: &BTreeSet<String>) -> Result<BTreeMap<String, Known>, String> {
         let mut out = BTreeMap::new();
         let mut stored: BTreeMap<String, Vec<cjin_store::StoredInventory>> = BTreeMap::new();
@@ -61,7 +50,9 @@ impl Run<'_> {
                             if placed[id] != *file {
                                 continue;
                             }
-                            said = if refuses_undeclared(&case, file, kind) { Known::Refused } else if said == Known::Refused { said } else { Known::Product };
+                            if said != Known::Refused {
+                                said = listed_as(&case, file, kind);
+                            }
                         }
                         out.insert(file.clone(), said);
                     }
