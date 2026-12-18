@@ -30,23 +30,12 @@ impl Selection {
     }
 }
 
-/// The tests of node `id` at `level` the change needs: the test files Ting reaches from the changed files, the test
-/// files that are themselves new or changed, the product files changed (their tests run, ruling 19), and the ids whose
-/// earlier recorded reads include a changed file or a changed declared outside file, or whose stored result was built
-/// from a changed file (ruling 69: what a test is built from decides what its result covers; never a read), or from
-/// the list of names of a folder holding a changed file, at any depth, that differs now (a source added in a new
-/// subfolder of a Swift target changes the list of its target's folder), when the file each id is written
-/// in belongs to this node at this level (an id whose path lies outside the node is passed over from the id alone;
-/// nothing is listed or built). A test file Ting
-/// reaches only through uncertain edges is kept apart (ruling 39). Above the zones, a test file that reaches a zone
-/// whose files differ from the repository's receipt (or, with none, the base) is picked unless Ting says the reach
-/// goes through the zone's interface (ruling 8), and `findings` says so each time; one that reaches the zone only
-/// through uncertain edges stays apart as uncertain; in a full run, every zone in scope counts.
-/// With `full`, every test of the node at that level. Nothing else.
 pub(crate) fn select(world: &World, scope: &Scope, id: &str, level: &str, changed: &Changed, full: Option<&str>,
     findings: &mut Vec<String>) -> Result<Selection, String> {
     let mut picked = Selection { all: full.map(|because| format!("full run: {because}")), ..Selection::default() };
-    if let Some(reach) = scope.reach.get(&changed.files) {
+    if let Some(reason) = &scope.wide {
+        picked.all = Some(format!("full set, Ting not used: {reason}"));
+    } else if let Some(reach) = scope.reach.get(&changed.files) {
         for test in reach.tests.keys().filter(|f| scope.owns(id, level, f) || scope.owns_product(id, level, f)) {
             if reach.uncertain.contains(test) {
                 Selection::add(&mut picked.uncertain, test, "reached through uncertain edges".to_string());
@@ -61,14 +50,14 @@ pub(crate) fn select(world: &World, scope: &Scope, id: &str, level: &str, change
     for file in changed.files.iter().filter(|f| !scope.declared.contains_key(*f) && scope.owns_product(id, level, f)) {
         Selection::add(&mut picked.files, file, "changed".to_string());
     }
-    if id == ROOT {
+    if id == ROOT && scope.wide.is_none() {
         let mut zones = scope.zones_of(&changed.files);
         if full.is_some() {
             zones.extend(scope.zones.iter().filter(|z| !zones.contains(z)).cloned().collect::<Vec<_>>());
         }
         for zone in &zones {
             for (test, sure) in scope.zone_reach(world, zone)?.iter().filter(|(f, _)| scope.owns(id, level, f)) {
-                let why = match world.ting.passage(test, &scope.node(zone).paths).map_err(|e| format!("3:{e}"))? {
+                let why = match world.ting.passage(test, &scope.node(zone).paths).map_err(crate::ting_error::ting_error)? {
                     Passage::Through => continue,
                     Passage::Around => format!("{test} reaches {zone} around its interface; the zone's receipt is not trusted for it."),
                     Passage::CannotSay => format!("Ting cannot yet say whether {test} reaches {zone} through its interface."),

@@ -1,0 +1,92 @@
+// codechi:test rit
+mod stand_ins;
+use cjin_ting::{NotYetWhy::*, Note, TingError::*};
+use stand_ins::{ran, Question::*, Repo};
+
+#[test]
+fn not_ready_selects_the_whole_touched_zone() {
+    let pending = |why| Some((Fresh, NotYet { folder: "/repo".into(), why }));
+    let mut failures = Vec::new();
+    for (failure, expected) in [
+        (pending(Building), "Ting is still building its index of /repo"),
+        (pending(Queued(3)), "Ting has the index of /repo queued at place 3"),
+        (pending(Silent), "Ting did not answer about /repo within its bound"),
+        (Some((Fresh, Other("ccting status failed: invalid JSON".into()))), "ccting status failed: invalid JSON"),
+        (Some((Files, Other("invalid file list".into()))), "invalid file list"),
+        (Some((Reach("a/src.py"), Other("reach was stopped at the bound".into()))), "reach was stopped at the bound"),
+        (None, "cut-short: every try saw a write"),
+    ] {
+        let mut repo = Repo::new();
+        repo.edit("a/src.py", "2");
+        repo.ting_fails = failure;
+        if repo.ting_fails.is_none() {
+            repo.notes.push(Note { kind: "cut-short".into(), detail: "every try saw a write".into() });
+        }
+        let (report, result) = repo.prove("zut", None, false, false);
+        let token = format!("full set, Ting not used: {expected}");
+        let text = report.text();
+        let size = report.size.as_deref().unwrap_or_default();
+        if result.is_err() || report.exit != 0 || report.wide.as_deref() != Some(expected)
+            || ran(&report) != ["py:a/test_one.py::test_one", "py:a/test_three.py::test_three"]
+            || !size.contains(&token) || size.contains("a/src.py") || !text.lines().last().unwrap_or_default().contains(&token)
+            || text.contains("ccting sync") || text.contains("public interface") {
+            failures.push(format!("{expected}: {result:?} {text}"));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
+fn later_failure_replaces_all_picks_in_proof_and_plan() {
+    for plan in [false, true] {
+        let mut repo = Repo::new();
+        repo.edit("a/src.py", "2");
+        repo.edit("b/src.py", "2");
+        repo.ting_fails = Some((Reach("b/src.py"), Other("bad reach".into())));
+        let (report, result) = repo.prove("zut", None, plan, false);
+        result.unwrap();
+        assert_eq!(report.exit, 0, "{}", report.text());
+        let token = "full set, Ting not used: bad reach";
+        assert!(report.size.as_ref().unwrap().contains(token));
+        assert!(report.text().lines().last().unwrap().contains(token));
+        if plan {
+            assert!(report.ran.is_empty());
+            assert_eq!(report.planned, ["zone:a zut: every test (full set, Ting not used: bad reach)",
+                "zone:b zut: every test (full set, Ting not used: bad reach)"]);
+        } else {
+            assert_eq!(ran(&report), ["py:a/test_one.py::test_one", "py:a/test_three.py::test_three", "py:b/test_b.py::test_b"]);
+        }
+    }
+}
+
+#[test]
+fn wide_results_hold_on_the_zone_hash() {
+    let mut repo = Repo::new();
+    repo.edit("a/src.py", "2");
+    repo.ting_fails = Some((Fresh, NotFound));
+    let (first, result) = repo.prove("zut", None, false, false);
+    result.unwrap();
+    assert_eq!(first.ran.len(), 2);
+    for test in first.ran {
+        assert!(test.rows.iter().any(|row| row.kind == cjin_rows::NODE && row.name == "zone:a"));
+    }
+    let (second, result) = repo.prove("zut", None, false, false);
+    result.unwrap();
+    assert!(second.ran.is_empty(), "{}", second.text());
+    assert_eq!(second.held + second.answered.len(), 2);
+}
+
+#[test]
+fn repository_test_covers_even_the_untouched_zone() {
+    let mut repo = Repo::new();
+    repo.edit("a/src.py", "2");
+    repo.ting_fails = Some((Passage, Other("unknown route".into())));
+    let (report, result) = repo.prove("rit", None, false, false);
+    result.unwrap();
+    assert_eq!(report.wide.as_deref(), Some("unknown route"));
+    assert!(ran(&report).contains(&"py:a/test_three.py::test_three".into()));
+    let top = report.ran.iter().find(|test| test.case.id == "py:top/test_all.py::test_all").unwrap();
+    let zones: Vec<_> = top.rows.iter().filter(|r| r.kind == cjin_rows::NODE).map(|r| r.name.as_str()).collect();
+    assert_eq!(zones, ["zone:a", "zone:b"]);
+    assert!(!report.text().contains("through its interface"));
+}

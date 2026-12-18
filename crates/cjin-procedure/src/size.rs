@@ -20,10 +20,6 @@ struct Size {
 }
 
 impl Run<'_> {
-    /// The size of what this proof runs, from the tests each picked level judged it must run: how many, the time
-    /// their stored durations give, and the changed files that selected the most, largest first; counted against all
-    /// the tests of the proof, those answered (`by_receipt` of them by receipts) and held back included, so that each
-    /// call of a bounded proof says the same total (ruling 93).
     pub(crate) fn size(&self, by_receipt: usize) -> Result<String, String> {
         let mut size = Size { answered: by_receipt, ..Size::default() };
         for (id, level) in &self.order {
@@ -47,14 +43,9 @@ impl Run<'_> {
                 }
             }
         }
-        Ok(size.line(false))
+        Ok(self.size_line(size, false))
     }
 
-    /// The same said with `--plan`, from what is known without listing or building: the tests the current stored
-    /// listings name in each picked file (for a full run, every test of the node and level they name, product files
-    /// included), less those a stored result answers; and the files, or with a full run the nodes, no current stored
-    /// listing covers, whose count is not yet known. A test in one of `refused` (files a proof refuses until they declare
-    /// their level) is never counted.
     pub(crate) fn plan_size(&self, refused: &BTreeSet<String>) -> Result<String, String> {
         let world = self.world;
         let mut size = Size::default();
@@ -119,7 +110,15 @@ impl Run<'_> {
                 }
             }
         }
-        Ok(size.line(true))
+        Ok(self.size_line(size, true))
+    }
+
+    fn size_line(&self, size: Size, plan: bool) -> String {
+        let mut line = size.line(plan);
+        if let Some(reason) = &self.scope.wide {
+            line.push_str(&format!(" full set, Ting not used: {reason}."));
+        }
+        line
     }
 
     /// Every test of node `id` at `level` the current stored listings name: every source the run would list for each
@@ -148,10 +147,10 @@ impl Run<'_> {
         Ok(Some(known))
     }
 
-    /// The changed files that selected a test of `file` in node `id` at `level`, from why it was picked: the file
-    /// itself when it is new or changed, each changed file Ting says reaches it, the file an earlier run saw it read,
-    /// the changed files of a zone it reaches; a full run selects every test.
     fn selecting(&self, id: &str, level: &str, file: &str, why: &[String]) -> Result<BTreeSet<String>, String> {
+        if self.scope.wide.is_some() || why.iter().any(|reason| reason.starts_with("full set, Ting not used")) {
+            return Ok(BTreeSet::new());
+        }
         let changed = self.scope.changed.get(&(id.to_string(), level.to_string())).cloned().unwrap_or_default();
         let mut out = BTreeSet::new();
         for reason in why {
