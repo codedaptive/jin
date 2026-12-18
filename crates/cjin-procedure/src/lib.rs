@@ -32,6 +32,7 @@ mod refuse_uncovered;
 mod replacements;
 mod scope;
 mod select;
+mod shared_use;
 mod size;
 mod spare;
 mod stored;
