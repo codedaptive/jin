@@ -5,14 +5,6 @@ use cjin_cases::{TestCase, TestKind};
 use std::path::Path;
 
 impl Cargo<'_> {
-    /// The file `case` is written in. A doctest is written in the file rustdoc names it by (`src/lib.rs - item (line
-    /// N)`, relative to its package or to the workspace) when that file is visible. A test this invocation listed is
-    /// where Ting placed it, and a test of a stored listing where Ting placed it for that listing (`kept_place`). Any
-    /// other (a stored id no listing names now, which may no longer exist) is followed from its target's root through
-    /// the conventional module files that exist, an inline module staying in its parent, while each step leads to one
-    /// file. A test none of these places (Ting could not, or a step leads to two files) belongs to its test target as a
-    /// whole: its placement is the target's folder with a trailing `/` (`target_folder`). A program's test stored under
-    /// its id from before k13 is placed as the program's test (`current`).
     pub fn test_file(&self, case: &TestCase) -> Result<String, String> {
         let TestKind::Cargo { root, kind, name, .. } = &case.kind else { return Ok(case.file()) };
         if kind == "doc" {
@@ -27,10 +19,7 @@ impl Cargo<'_> {
         if let Some(file) = self.placement(root, &case.id)? {
             return Ok(file);
         }
-        match self.guess(case)? {
-            Some(file) => Ok(file),
-            None => self.target_folder(case),
-        }
+        self.target_folder(case)
     }
 
     /// Where Ting placed test `id` of package `root`: for this invocation's listing, or for a stored listing.
@@ -124,3 +113,7 @@ impl Cargo<'_> {
         Ok(Some(file))
     }
 }
+
+#[cfg(test)]
+#[path = "source_tests.rs"]
+mod tests;
