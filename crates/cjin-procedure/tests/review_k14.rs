@@ -4,18 +4,19 @@
 mod stand_ins;
 use stand_ins::Repo;
 
-/// Item 2: a build that fails for good under two runner roots fails both, and both are recorded: the next plan of the
-/// second refuses. On k14 listing stopped at the first root, and the second, never listed, had its earlier failure
-/// cleared.
 #[test]
-fn item_2_every_root_a_failed_build_stops_is_recorded_and_none_unvisited_is_cleared() {
+fn item_2_every_root_is_visited_but_build_failures_do_not_answer_a_plan() {
     let mut repo = Repo::new();
     repo.broken = vec!["py:a".into(), "py:b".into()];
     repo.edit("a/src.py", "2");
     repo.edit("b/src.py", "2");
     let (report, proved) = repo.prove("zut", None, false, false);
     assert!(proved.is_err(), "{}", report.text());
-    let (plan, _) = repo.prove("zut", Some("b"), true, false);
-    let refusal = plan.refusal.clone().unwrap_or_default();
-    assert!(refusal.contains("the last listing of py:b failed") && refusal.contains("b does not compile"), "{}", plan.text());
+    for source in ["py:a", "py:b"] {
+        assert!(repo.listed.lock().unwrap().iter().any(|root| root == source), "{source}");
+    }
+    let (plan, result) = repo.prove("zut", Some("b"), true, false);
+    result.unwrap();
+    assert!(plan.refusal.is_none(), "{}", plan.text());
+    assert!(!plan.text().contains("b does not compile"));
 }

@@ -73,7 +73,7 @@ pub(crate) fn listed_tests(world: &World, scope: &Scope, id: &str, file: &str, p
         }
         for source in sources {
             let now = |row: &cjin_rows::Row| world.rows.current(row);
-            let Some(inventory) = cjin_discovery::matching_inventory(world.store, &format!("{}:{source}", runner.name), &now)? else {
+            let Some(inventory) = cjin_discovery::matching_inventory(world.store, &format!("{}:{source}", runner.name), &now, &|name| world.rows.tracked(name))? else {
                 return Ok(None);
             };
             for test in inventory.tests.into_iter().chain(inventory.ignored.into_iter().filter(|_| ignored)) {

@@ -114,7 +114,7 @@ impl Run<'_> {
             for root in runner.roots.iter().filter(|root| self.scope.overlaps(id, &root.path)) {
                 let sources: BTreeSet<String> = crate::cases::targets(&self.scope, id, runner, &root.path, picked).into_iter().collect();
                 for source in sources {
-                    let Some(inventory) = cjin_discovery::matching_inventory(world.store, &format!("{}:{source}", runner.name), &current)? else {
+                    let Some(inventory) = cjin_discovery::matching_inventory(world.store, &format!("{}:{source}", runner.name), &current, &|name| world.rows.tracked(name))? else {
                         return Ok(None);
                     };
                     for test in inventory.tests.into_iter().chain(inventory.ignored.into_iter().filter(|_| self.ask.include_ignored)) {

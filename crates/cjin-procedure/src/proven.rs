@@ -28,15 +28,15 @@ fn check_receipts(world: &World, level: &str, zone: Option<&str>, report: &mut R
         nodes.push((ROOT.to_string(), &scope.repo_levels));
     }
     let mut missing = 0;
-    let mut unlistable = Vec::new();
+    let tracked = |name: &str| world.rows.tracked(name);
+    let current = |row: &cjin_rows::Row| world.rows.current(row);
     for (id, asked) in &nodes {
         let (code, now) = scope.code(id);
         for runner in &world.config.runners {
             for root in runner.roots.iter().filter(|root| scope.overlaps(id, &root.path)) {
                 let source = format!("{}:{}", runner.name, root.path);
-                if let Some(why) = crate::listing_failed::listing_failed(world.store, &scope.states, &source)? {
-                    unlistable.push(format!("{id}: its tests cannot be known: the last listing of {source} failed for the files it \
-                        holds now ({why}). Fix what stopped it, then prove."));
+                if cjin_discovery::matching_inventory(world.store, &source, &current, &tracked)?.is_none() {
+                    report.findings.push(format!("{id}: the tests of {source} are not known: no listing is kept for this code."));
                 }
             }
         }
@@ -73,10 +73,5 @@ fn check_receipts(world: &World, level: &str, zone: Option<&str>, report: &mut R
         }
     }
     report.exit = i32::from(missing > 0);
-    if !unlistable.is_empty() {
-        unlistable.dedup();
-        report.refusal = Some(unlistable.join("\n"));
-        report.exit = 3;
-    }
     Ok(())
 }
