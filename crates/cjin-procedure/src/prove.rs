@@ -275,7 +275,10 @@ impl Run<'_> {
     }
 
     fn refused(&self, file: &str, known: &BTreeMap<String, Known>) -> bool {
-        crate::undeclared_test_file(file, &self.scope.declared, known.get(file).copied())
+        match known.get(file) {
+            Some(&listed) => crate::undeclared_test_file(file, &self.scope.declared, listed),
+            None => !self.scope.declared.contains_key(file) && cjin_cases::is_test_module_file(file),
+        }
     }
 
     /// Node `id` from the first of `levels` up: Ok with the receipt of the last level that holds, or Err with why a
