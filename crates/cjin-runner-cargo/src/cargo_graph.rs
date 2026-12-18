@@ -53,13 +53,11 @@ pub(super) fn cargo_graph(runner: &Cargo, root: &str, unit: Compilation, links: 
         let Some(abs) = dir_of(pkg) else { continue };
         let mut compiled = runner.compiled.lock().unwrap_or_else(|e| e.into_inner()).get(id).cloned();
         if !linked && compiled.is_none() {
-            // The root, built by this invocation, that the unit does not link: no library and no build script of its
-            // was compiled, so none is what the unit is built from.
-            compiled = Some(super::compiled_inputs::Compiled { library: Vec::new(), script: Some(Vec::new()) });
+            compiled = Some(super::compiled_inputs::Compiled { library: Some(Vec::new()), script: Some(Vec::new()) });
         }
         let compiled = compiled.and_then(|c| {
             let script = c.script?;
-            Some(if linked { c.library.into_iter().chain(script).collect() } else { script })
+            Some(if linked { c.library?.into_iter().chain(script).collect() } else { script })
         });
         match (rel(runner, &abs), compiled) {
             (Some(dir), Some(read)) => {

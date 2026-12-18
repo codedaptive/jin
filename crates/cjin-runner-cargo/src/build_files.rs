@@ -74,7 +74,7 @@ impl BuildFiles {
                 return true;
             }
             if !file.starts_with(&self.target) {
-                return !super::rows_from_dep_info::pinned_elsewhere(path);
+                return !super::pinned_elsewhere::pinned_elsewhere(path);
             }
             if *kind == cjin_rows::LIST && (self.search.contains(&file) || file == deps) {
                 return false;

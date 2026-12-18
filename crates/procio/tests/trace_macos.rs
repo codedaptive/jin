@@ -1,3 +1,4 @@
+// codechi:test zit
 #![cfg(target_os = "macos")]
 
 mod common;
@@ -75,6 +76,9 @@ fn helper_reads_files() {
         Ok("child") => {
             fs::read(std::env::var_os("JIN_TRACE_C").unwrap()).unwrap();
         }
+        Ok("missing") => {
+            let _ = fs::read(std::env::var_os("JIN_TRACE_MISSING").unwrap());
+        }
         Ok("sh") => {
             assert!(Command::new("/bin/sh").args(["-c", "true"]).status().unwrap().success());
         }
@@ -101,6 +105,21 @@ fn traced_run_sees_the_program_and_its_child() {
     let reads: BTreeSet<_> = result.read.into_iter().filter(|path| path.starts_with(&dir)).collect();
     assert_eq!(reads, expected);
     assert!(result.unseen.is_empty(), "{:?}", result.unseen);
+}
+
+#[test]
+fn traced_run_records_a_read_of_a_missing_file() {
+    let files = TempDir::new();
+    let logs = TempDir::new();
+    let dir = fs::canonicalize(&files.0).unwrap();
+    let missing = dir.join("missing.txt");
+    let mut cmd = helper_cmd("missing");
+    cmd.env.push(("JIN_TRACE_MISSING".into(), missing.clone().into_os_string()));
+
+    let result = run_traced(&spec(cmd, &logs), &CleanRun::default());
+    assert_eq!(result.report.outcome, Outcome::Exited { code: 0 });
+    let reads: BTreeSet<_> = result.read.into_iter().filter(|path| path.starts_with(&dir)).collect();
+    assert_eq!(reads, BTreeSet::from([missing]));
 }
 
 #[test]

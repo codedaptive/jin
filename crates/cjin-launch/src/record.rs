@@ -1,7 +1,6 @@
-//! Publish completed runs together, keeping result ids aligned with their tests.
 use super::*;
 use cjin_report::Ran;
-use cjin_rows::registration_key;
+use cjin_rows::{registration_key, LIST, STAT, WT};
 
 pub(super) struct Completed<'a> {
     pub case: &'a TestCase,
@@ -64,12 +63,30 @@ fn publish(db: &dyn Observations, saved: &[SavedRun]) -> (Vec<String>, Result<()
     (ids, Err(error))
 }
 
-/// Saves one file run's completed tests together, keeping a saved prefix when a later one is refused. A passing
-/// run's output is not kept in the report once saved: the report prints only the output of a run that did not pass.
+fn left_out_reads(runs: &[Completed], left_out: &BTreeSet<String>) -> Vec<(TestCase, String)> {
+    if left_out.is_empty() { return Vec::new(); }
+    let paths: Vec<_> = runs.iter().map(|done| {
+        let members = done.run.group.iter().flat_map(|(_, _, members)| members);
+        done.run.rows.iter().chain(members)
+            .filter(|row| matches!(row.kind.as_str(), WT | STAT | LIST))
+            .find_map(|row| left_out.get(&row.name))
+    }).collect();
+    let Some(&first) = paths.iter().flatten().next() else { return Vec::new(); };
+    runs.iter().zip(paths).map(|(done, path)| {
+        (done.case.clone(), path.unwrap_or(first).clone())
+    }).collect()
+}
+
 pub(super) fn record(
     launch: &Launch, db: &dyn Store, platform: &str, report: &mut Report, mut runs: Vec<Completed>,
+    read_left_out: &mut Vec<(TestCase, String)>,
 ) -> Result<(), String> {
     if runs.is_empty() { return Ok(()); }
+    let dropped = left_out_reads(&runs, &launch.left_out);
+    if !dropped.is_empty() {
+        read_left_out.extend(dropped);
+        return Ok(());
+    }
     for done in &mut runs {
         let file = launch.file(done.case);
         let candidate = done.run.input_gap > 0 || launch.candidates.contains(&file);
@@ -85,9 +102,17 @@ pub(super) fn record(
     let saved: Vec<_> = runs.iter().zip(&keys).map(|(done, key)| done.saved(platform, key)).collect();
     let (ids, publication) = publish(db, &saved);
     report.pending.extend(runs.drain(ids.len()..).map(|done| (done.case.clone(), done.why.to_vec())));
+    let result = save_findings(launch, db, report, &runs);
+    for (done, id) in runs.into_iter().zip(ids) {
+        done.report(report, id);
+    }
+    publication.and(result)
+}
+
+fn save_findings(launch: &Launch, db: &dyn Store, report: &mut Report, runs: &[Completed]) -> Result<(), String> {
     let mut findings = Vec::new();
     let mut candidates = std::collections::BTreeSet::new();
-    for Completed { case, run, .. } in &runs {
+    for Completed { case, run, .. } in runs {
         if run.input_gap > 0 && candidates.insert(launch.file(case)) {
             let file = launch.file(case);
             let message = format!("{file} is a per-case candidate. At least one case used {} fewer inputs than the file union. Jin will retry cases separately on the next change. To require this on every machine, set [feedback] per_case = [{file:?}].", run.input_gap);
@@ -106,9 +131,9 @@ pub(super) fn record(
             report.findings.push(finding);
         }
     }
-    let result = db.save_findings(&findings);
-    for (done, id) in runs.into_iter().zip(ids) {
-        done.report(report, id);
-    }
-    publication.and(result)
+    db.save_findings(&findings)
 }
+
+#[cfg(test)]
+#[path = "record_tests.rs"]
+mod record_tests;

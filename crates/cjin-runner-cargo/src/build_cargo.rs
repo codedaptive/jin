@@ -82,10 +82,7 @@ fn build_of(runner: &Cargo, root: &str, out: &str) -> Result<CargoBuild, String>
         let Ok(m) = serde_json::from_str::<serde_json::Value>(line) else { continue };
         let ours = m["manifest_path"].as_str().map(PathBuf::from) == Some(wanted.clone());
         if ours {
-            if let Some(rows) = super::library::library_rows(&m, &build, runner.ctx.evaluator)? {
-                build.library_target = m["target"]["name"].as_str().map(String::from);
-                build.library = rows;
-            }
+            super::library::library_rows(&m, &mut build, runner.ctx.evaluator)?;
         }
         let is_test = m["reason"] == "compiler-artifact" && m["profile"]["test"] == true && ours;
         let (Some(exe), Some(name)) = (m["executable"].as_str(), m["target"]["name"].as_str()) else { continue };
@@ -94,7 +91,7 @@ fn build_of(runner: &Cargo, root: &str, out: &str) -> Result<CargoBuild, String>
             build.binaries.insert(format!("{kind}/{name}"), PathBuf::from(exe));
         } else if ours && kind == "bin" && m["reason"] == "compiler-artifact" {
             let info = Path::new(exe).with_extension("d");
-            if let Ok(read) = rows_from_dep_info(&info, &build.workspace, &build.target_dir, runner.ctx.evaluator) {
+            if let Ok(Some(read)) = rows_from_dep_info(&info, &build.workspace, &build.target_dir, runner.ctx.evaluator) {
                 build.normal.insert(format!("bin/{name}"), read.into_iter().filter(|r| r.kind == WT).map(|r| r.name).collect());
             }
         }

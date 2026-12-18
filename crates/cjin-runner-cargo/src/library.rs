@@ -1,17 +1,14 @@
-//! Inputs of the normal library linked into a test target.
-
 use super::rows_from_dep_info::rows_from_dep_info;
-use cjin_rows::{Row, RowSource};
+use cjin_rows::RowSource;
 use std::path::Path;
 
-/// Cargo names the archive libNAME-HASH.rlib and rustc writes NAME-HASH.d beside it.
 pub(super) fn library_rows(
     message: &serde_json::Value,
-    build: &super::CargoBuild,
+    build: &mut super::CargoBuild,
     evaluator: &dyn RowSource,
-) -> Result<Option<Vec<Row>>, String> {
+) -> Result<(), String> {
     if message["reason"] != "compiler-artifact" || message["profile"]["test"] != false {
-        return Ok(None);
+        return Ok(());
     }
     for file in message["filenames"].as_array().into_iter().flatten().filter_map(|v| v.as_str()) {
         let path = Path::new(file);
@@ -20,17 +17,28 @@ pub(super) fn library_rows(
         }
         if let Some(stem) = path.file_stem().and_then(|s| s.to_str()).and_then(|s| s.strip_prefix("lib")) {
             let info = path.with_file_name(format!("{stem}.d"));
-            return rows_from_dep_info(&info, &build.workspace, &build.target_dir, evaluator).map(Some);
+            build.library_target = message["target"]["name"].as_str().map(String::from);
+            match rows_from_dep_info(&info, &build.workspace, &build.target_dir, evaluator)? {
+                Some(rows) => build.library = rows,
+                None => {
+                    let name = build.library_target.as_deref().unwrap_or(stem);
+                    build.unknown = Some(format!("{}: the dep-info Cargo wrote for {name} is gone, so what it was built from is unknown. Prove again when no other cargo is building in {}.", info.display(), build.target_dir.display()));
+                }
+            }
+            break;
         }
     }
-    Ok(None)
+    Ok(())
 }
 
-/// Only the harness uses its test-profile inputs. Keep unrelated build inputs in the shared graph.
 pub(super) fn separate_profiles(build: &mut super::CargoBuild, evaluator: &dyn RowSource) -> Result<(), String> {
     let Some(name) = &build.library_target else { return Ok(()) };
     let Some(binary) = build.binaries.get(&format!("unit/{name}")) else { return Ok(()) };
-    let harness = rows_from_dep_info(&binary.with_extension("d"), &build.workspace, &build.target_dir, evaluator)?;
+    let info = binary.with_extension("d");
+    let Some(harness) = rows_from_dep_info(&info, &build.workspace, &build.target_dir, evaluator)? else {
+        build.unknown.get_or_insert_with(|| format!("{}: the dep-info Cargo wrote for {name}'s harness is gone, so what it was built from is unknown. Prove again when no other cargo is building in {}.", info.display(), build.target_dir.display()));
+        return Ok(());
+    };
     let sources: std::collections::BTreeSet<_> = harness.iter().chain(&build.library).collect();
     build.graph.retain(|row| !sources.contains(row));
     Ok(())
@@ -109,3 +117,7 @@ fn originals<'a>(message: &'a serde_json::Value, trace: Option<&cjin_tracer::Tra
     }
     Ok(Some((published, candidates.pop_first().unwrap())))
 }
+
+#[cfg(test)]
+#[path = "library_tests.rs"]
+mod tests;

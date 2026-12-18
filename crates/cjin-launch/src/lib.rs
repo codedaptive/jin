@@ -1,4 +1,3 @@
-//! Launching the selected tests, a file's tests together, and saving each file's results as its run finishes.
 mod files;
 mod outcome;
 mod record;
@@ -11,10 +10,6 @@ use cjin_store::*;
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
-/// How the selected tests are launched, and what the launches left: the file each test is written in, the files
-/// whose cases run one per process, those whose cases run apart after diverging inputs, the tests that need the
-/// workers to themselves, each test's stored duration in milliseconds; then how many were refused, the faults, whether
-/// the tracer failed, and how many file runs were started.
 #[derive(Default)]
 pub struct Launch {
     pub files: BTreeMap<String, String>,
@@ -22,26 +17,18 @@ pub struct Launch {
     pub candidates: BTreeSet<String>,
     pub exclusive: BTreeSet<String>,
     pub durations: BTreeMap<String, i64>,
+    pub left_out: BTreeSet<String>,
+    pub read_left_out: Vec<(TestCase, String)>,
     pub refused: usize,
     pub faults: Faults,
     pub tracer_fault: bool,
     pub launched: usize,
-    /// How many tests the invocation's bound stopped before they ended (ruling 88).
     pub stopped: usize,
 }
 
-/// How many times a test whose run started programs Jin had not seen is rebuilt and run again in one invocation.
 const LEARNING: usize = 4;
 
 impl Launch {
-    /// Runs `cases` (each with why it was picked), a file's tests together in one run and `jobs` file runs at once,
-    /// in order. Before each launch, the retry of an unclear file run's tests one at a time included, `ready` is asked
-    /// whether the time that run is expected to take (`need`: its tests' stored durations, ruling 61) is left; once it says no, nothing more starts
-    /// and the rest are left pending. Each file run's results are saved as it finishes, in the order the runs finish
-    /// (ruling 51), so a run stopped or killed keeps what it finished. A test whose run started a program Jin sees for
-    /// the first time has the program learned, rebuilt by its runner, and is run again in the same invocation; one
-    /// still learning after that is refused, never left for another invocation. Only an infrastructure failure stops
-    /// the launches early.
     #[allow(clippy::too_many_arguments)]
     pub fn run(
         &mut self,
@@ -61,6 +48,7 @@ impl Launch {
         }).collect();
         let mut left = outcome::Left { refusals: report.refusal.take().into_iter().collect(), ..outcome::Left::default() };
         let mut handled = vec![false; cases.len()];
+        let mut read_left_out = Vec::new();
         let this = &*self;
         let learn = |unit: &[&TestCase], programs: &[String]| -> Result<(), String> {
             for case in unit {
@@ -90,7 +78,7 @@ impl Launch {
                     Err(()) => go_on = false,
                 }
             }
-            if let Err(error) = record::record(this, db, platform, report, completed) {
+            if let Err(error) = record::record(this, db, platform, report, completed, &mut read_left_out) {
                 left.result = Err(error);
                 go_on = false;
             }
@@ -102,6 +90,7 @@ impl Launch {
         if !left.refusals.is_empty() {
             report.refusal = Some(left.refusals.join("\n"));
         }
+        self.read_left_out.extend(read_left_out);
         self.refused += left.refused;
         self.faults.extend(left.faults);
         self.tracer_fault |= left.tracer_fault;

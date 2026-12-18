@@ -1,26 +1,15 @@
-//! What the compiler read for each local package a build compiled (ruling 79).
 use super::rows_from_dep_info::rows_from_dep_info;
 use cjin_rows::{Row, RowSource, WT};
 use serde_json::Value;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-/// What the compiler read for one local package, for what is linked into what uses it (ruling 79): its library's (or
-/// procedural macro's) own compile, `library`; its build script's compile and the files it said it reruns for,
-/// `script`, None when it names none, so cargo reruns it, and rebuilds every unit of the package, when any file of the
-/// package changes. A build script runs for every target of its package, whatever links its library.
 #[derive(Clone, Debug)]
 pub(super) struct Compiled {
-    pub library: Vec<Row>,
+    pub library: Option<Vec<Row>>,
     pub script: Option<Vec<Row>>,
 }
 
-/// For each package (by cargo's id) a build's messages (`out`, cargo's JSON lines) name, what of it is linked into
-/// what uses it (`Compiled`): the files the dep-info of its library or procedural macro names, and those its build
-/// script's dep-info and its `cargo:rerun-if-changed` lines name. Its programs, examples and test harnesses are left
-/// out: nothing links them, so an edit to one makes no other unit stale (a program a test starts is followed through
-/// its own producer, a harness through its own dep-info). `base` is the workspace's root and `target` its build
-/// folder; `meta` is `cargo metadata` for it.
 pub(super) fn compiled_inputs(out: &str, base: &Path, target: &Path, meta: &Value, evaluator: &dyn RowSource)
     -> Result<HashMap<String, Compiled>, String> {
     let mut inputs: HashMap<String, Compiled> = HashMap::new();
@@ -29,13 +18,8 @@ pub(super) fn compiled_inputs(out: &str, base: &Path, target: &Path, meta: &Valu
         let Some(package) = message["package_id"].as_str() else { continue };
         let (rows, script) = match message["reason"].as_str() {
             Some("compiler-artifact") if message["profile"]["test"] != true && linked(&message["target"]) => {
-                let mut rows = Vec::new();
-                for file in message["filenames"].as_array().into_iter().flatten().filter_map(Value::as_str) {
-                    if let Some(info) = dep_info(Path::new(file)) {
-                        rows.extend(rows_from_dep_info(&info, base, target, evaluator)?);
-                    }
-                }
-                (Some(rows), message["target"]["kind"].as_array().into_iter().flatten().any(|k| k == "custom-build"))
+                let rows = artifact_rows(&message, base, target, evaluator)?;
+                (rows, message["target"]["kind"].as_array().into_iter().flatten().any(|k| k == "custom-build"))
             }
             Some("build-script-executed") => {
                 let Some(out_dir) = message["out_dir"].as_str() else { continue };
@@ -45,15 +29,19 @@ pub(super) fn compiled_inputs(out: &str, base: &Path, target: &Path, meta: &Valu
             }
             _ => continue,
         };
-        let entry = inputs.entry(package.to_string()).or_insert_with(|| Compiled { library: Vec::new(), script: Some(Vec::new()) });
-        match (script, entry.script.as_mut(), rows) {
-            (false, _, rows) => entry.library.extend(rows.unwrap_or_default()),
-            (true, Some(all), Some(rows)) => all.extend(rows),
-            (true, _, _) => entry.script = None,
+        let entry = inputs.entry(package.to_string()).or_insert_with(|| Compiled { library: Some(vec![]), script: Some(vec![]) });
+        let known = if script { &mut entry.script } else { &mut entry.library };
+        match rows {
+            Some(rows) => {
+                if let Some(all) = known.as_mut() {
+                    all.extend(rows);
+                }
+            }
+            None => *known = None,
         }
     }
     for compiled in inputs.values_mut() {
-        for rows in std::iter::once(&mut compiled.library).chain(compiled.script.as_mut()) {
+        for rows in compiled.library.iter_mut().chain(compiled.script.as_mut()) {
             rows.sort();
             rows.dedup();
         }
@@ -68,27 +56,37 @@ fn linked(target: &Value) -> bool {
         .any(|k| matches!(k, "lib" | "rlib" | "dylib" | "cdylib" | "staticlib" | "proc-macro" | "custom-build"))
 }
 
-/// The dep-info rustc wrote beside `artifact`: `<name>.d` for `lib<name>.rlib` and the like, `<file>.d` beside an
-/// executable, or the one `.d` file in a build script's folder.
-fn dep_info(artifact: &Path) -> Option<PathBuf> {
-    let stem = artifact.file_stem()?.to_str()?;
-    let beside = artifact.with_extension("d");
-    if beside.is_file() {
-        return Some(beside);
-    }
-    if let Some(name) = stem.strip_prefix("lib") {
-        let info = artifact.with_file_name(format!("{name}.d"));
-        if info.is_file() {
-            return Some(info);
+fn artifact_rows(message: &Value, base: &Path, target: &Path, evaluator: &dyn RowSource) -> Result<Option<Vec<Row>>, String> {
+    let mut rows = None;
+    for file in message["filenames"].as_array().into_iter().flatten().filter_map(Value::as_str) {
+        for info in dep_info(Path::new(file)) {
+            if let Some(read) = rows_from_dep_info(&info, base, target, evaluator)? {
+                rows.get_or_insert_with(Vec::new).extend(read);
+                break;
+            }
         }
     }
-    let folder = artifact.parent()?;
-    if !folder.parent().is_some_and(|p| p.file_name().is_some_and(|n| n == "build")) {
-        return None;
+    Ok(rows)
+}
+
+fn dep_info(artifact: &Path) -> Vec<PathBuf> {
+    let mut candidates = vec![artifact.with_extension("d")];
+    if let Some(name) = artifact.file_stem().and_then(|s| s.to_str()).and_then(|s| s.strip_prefix("lib")) {
+        candidates.push(artifact.with_file_name(format!("{name}.d")));
     }
-    let mut found = std::fs::read_dir(folder).ok()?.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|e| e == "d"));
-    let first = found.next()?;
-    found.next().is_none().then_some(first)
+    let Some(folder) = artifact.parent() else { return candidates };
+    if folder.parent().and_then(Path::file_name).is_some_and(|n| n == "build") {
+        let Ok(entries) = std::fs::read_dir(folder) else { return candidates };
+        let mut found = entries.filter_map(|entry| match entry {
+            Ok(e) if e.path().extension().is_some_and(|ext| ext == "d") => Some(Ok(e.path())),
+            Ok(_) => None,
+            Err(e) => Some(Err(e)),
+        });
+        if let (Some(Ok(path)), None) = (found.next(), found.next()) {
+            candidates.push(path);
+        }
+    }
+    candidates
 }
 
 /// The folder of the package with cargo id `id`.
@@ -124,3 +122,7 @@ fn rerun_rows(output: &Path, package: Option<&Path>, evaluator: &dyn RowSource) 
     }
     said.then_some(rows)
 }
+
+#[cfg(test)]
+#[path = "compiled_inputs_tests.rs"]
+mod tests;

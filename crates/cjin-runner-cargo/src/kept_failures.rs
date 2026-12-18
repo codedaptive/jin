@@ -26,9 +26,6 @@ impl Cargo<'_> {
         })).collect()))
     }
 
-    /// What each of `programs` (`<package>/<kind>/<name>`) was built from: as its producer in this invocation's build
-    /// says, with its traced build reads when they are stored; for a program this invocation did not build, the local
-    /// packages its package links, every file of its package (none of it was compiled here) and its manifests.
     fn program_inputs(&self, programs: &BTreeSet<String>) -> Vec<Row> {
         let mut rows = Vec::new();
         for program in programs {
@@ -36,8 +33,10 @@ impl Cargo<'_> {
             let producer = outputs.files.values().find(|(_, p)| p.program.as_ref() == Some(program)).map(|(stamp, p)| (stamp.hash.clone(), p.clone()));
             drop(outputs);
             if let Some((hash, producer)) = producer {
-                rows.extend(producer.rows(self, &hash).or_else(|_| producer.compiled(self)).unwrap_or_default());
-                continue;
+                if let Ok(inputs) = producer.rows(self, &hash).or_else(|_| producer.compiled(self)) {
+                    rows.extend(inputs);
+                    continue;
+                }
             }
             let Some(owner) = program.rsplitn(3, '/').nth(2) else { continue };
             rows.extend(cargo_graph(self, owner, Compilation::Product { dev: false }, None).map(|(graph, _)| graph).unwrap_or_default());

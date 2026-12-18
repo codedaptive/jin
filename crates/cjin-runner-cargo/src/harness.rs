@@ -6,7 +6,7 @@ use std::time::SystemTime;
 
 pub(super) struct Harness {
     copy: PathBuf,
-    compiled: Vec<Row>,
+    compiled: Option<Vec<Row>>,
     built: SystemTime,
 }
 
@@ -24,7 +24,6 @@ impl CargoBuild {
 }
 
 impl Artifacts {
-    /// Capture the binary and its dep-info together while the builder still owns the directory.
     fn stage(&mut self, runner: &Cargo, build: &CargoBuild, binary: &Path) -> Result<(), String> {
         if !self.staged.contains_key(binary) {
             let compiled = rows_from_dep_info(&binary.with_extension("d"), &build.workspace, &build.target_dir, runner.ctx.evaluator)?;
@@ -84,18 +83,22 @@ impl Artifacts {
         Ok(exclusive)
     }
 
-    /// Check the build inputs and the private image again for each execution. Every compiler input of the harness (its
-    /// stored build reads and its dep-info) and every product linked into it go to `built`, what the test is built
-    /// from (ruling 69); `rows` gets nothing from the build.
     pub(super) fn launch(&mut self, runner: &Cargo, build: &CargoBuild, case: &TestCase, rows: &mut Vec<Row>, built: &mut Vec<Row>)
         -> Result<PathBuf, RunError> {
         let TestKind::Cargo { root, kind, target, .. } = &case.kind else { unreachable!() };
         let binary = build.binary(root, kind, target)?;
         self.stage(runner, build, binary)?;
         let staged = &self.staged[binary];
+        let Some(compiled) = &staged.compiled else {
+            let why = format!("{}: the dep-info Cargo wrote for {}'s harness is gone, so what it was built from is unknown. Prove again when no other cargo is building in {}.",
+                binary.with_extension("d").display(), case.id, build.target_dir.display());
+            return Err(RunError::Pending {
+                fault: Some(why.clone()), message: why, tracer_fault: false, tree_changed: false, retry_on_change: None,
+            });
+        };
         built.extend(self.harness(runner, binary)?);
-        built.extend(staged.compiled.iter().cloned());
-        if let Some(file) = runner.ctx.evaluator.changed_since(&staged.compiled, staged.built) {
+        built.extend(compiled.iter().cloned());
+        if let Some(file) = runner.ctx.evaluator.changed_since(compiled, staged.built) {
             let why = format!("{file} changed after {} was built. Prove again when nothing is editing the tree.", case.id);
             let inputs = rows.iter().chain(built.iter()).map(|r| runner.ctx.evaluator.now(&r.kind, &r.name)).collect();
             return Err(RunError::Pending {

@@ -25,6 +25,7 @@ mod doctest;
 mod library;
 mod links;
 mod list_doctests;
+mod pinned_elsewhere;
 mod rows_from_dep_info;
 mod run_command;
 mod validated_copy;
@@ -115,6 +116,9 @@ impl Runner for Cargo<'_> {
         let build = build_cargo(self, root)?;
         let mut tests = Vec::new();
         let pending = |message, tests| ListingError::Pending { message, tracer_fault: true, tests };
+        if let Some(why) = &build.unknown {
+            return Err(pending(why.clone(), Vec::new()));
+        }
         let mut ignored = Vec::new();
         let mut rows = build.graph.clone();
         rows.extend(build.library.iter().cloned());
@@ -130,7 +134,11 @@ impl Runner for Cargo<'_> {
                     tests.push(id)
                 }
             }
-            let read = rows_from_dep_info(&binary.with_extension("d"), &build.workspace, &build.target_dir, ctx.evaluator)?;
+            let info = binary.with_extension("d");
+            let Some(read) = rows_from_dep_info(&info, &build.workspace, &build.target_dir, ctx.evaluator)? else {
+                return Err(pending(format!("{}: the dep-info Cargo wrote for {root}/{target} is gone, so what it was built from is unknown. Prove again when no other cargo is building in {}.",
+                    info.display(), build.target_dir.display()), tests.clone()));
+            };
             let files: BTreeSet<String> = read.iter().filter(|r| r.kind == WT).map(|r| r.name.clone()).collect();
             if let Some(normal) = build.normal.get(target) {
                 self.modules.lock().unwrap_or_else(|e| e.into_inner())

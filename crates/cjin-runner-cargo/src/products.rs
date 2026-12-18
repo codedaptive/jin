@@ -10,25 +10,22 @@ pub(super) struct Producer {
     primary: Option<String>,
     pub(super) program: Option<String>,
     pub(super) linked: Vec<Row>,
-    /// The packages whose library it links, by cargo's id (`Cargo::linked`); None when nothing tells.
     pub(super) links: Option<std::collections::BTreeSet<String>>,
     root: String,
     workspace: PathBuf,
     source: Option<PathBuf>,
-    info: PathBuf,
+    info: Vec<PathBuf>,
     dev: bool,
 }
 
 impl Producer {
-    /// A normal binary does not link its package's dev-dependencies. Examples and harnesses can.
     fn new(root: &str, workspace: &Path, message: &Value, path: &Path) -> Self {
         let target = &message["target"];
         let test = message["profile"]["test"] == true;
-        let info = path.with_extension("d");
-        let info = match path.file_stem().and_then(|s| s.to_str()).and_then(|s| s.strip_prefix("lib")) {
-            Some(stem) if !info.is_file() => path.with_file_name(format!("{stem}.d")),
-            _ => info,
-        };
+        let mut info = vec![path.with_extension("d")];
+        if let Some(stem) = path.file_stem().and_then(|s| s.to_str()).and_then(|s| s.strip_prefix("lib")) {
+            info.push(path.with_file_name(format!("{stem}.d")));
+        }
         Self {
             unit: super::compilation::key(message),
             primary: None,
@@ -66,9 +63,6 @@ impl Producer {
         Ok(rows)
     }
 
-    /// What this output was built from as the compiler and Cargo said when it was built, without its traced build
-    /// reads: the local packages it links, the products linked into it, its manifests, its root source and the files
-    /// its dep-info names.
     pub(super) fn compiled(&self, runner: &Cargo) -> Result<Vec<Row>, String> {
         let (mut rows, _) = cargo_graph(runner, &self.root, Compilation::Product { dev: self.dev }, self.links.as_ref())?;
         rows.extend(self.linked.iter().cloned());
@@ -77,12 +71,15 @@ impl Producer {
         if let Some(path) = self.source.as_ref().and_then(|p| p.strip_prefix(evaluator.top()).ok()) {
             rows.push(evaluator.now(WT, &path.to_string_lossy().replace('\\', "/")));
         }
-        if self.info.is_file() {
-            let meta = runner.workspace_meta(&self.root)?;
-            let target = Path::new(meta["target_directory"].as_str().ok_or("missing target directory")?);
-            rows.extend(rows_from_dep_info(&self.info, &self.workspace, target, evaluator)?);
+        let meta = runner.workspace_meta(&self.root)?;
+        let target = Path::new(meta["target_directory"].as_str().ok_or("missing target directory")?);
+        for info in &self.info {
+            if let Some(read) = rows_from_dep_info(info, &self.workspace, target, evaluator)? {
+                rows.extend(read);
+                return Ok(rows);
+            }
         }
-        Ok(rows)
+        Err(format!("{}: the dep-info Cargo wrote for it is gone, so what it was built from is unknown", self.info[0].display()))
     }
 }
 

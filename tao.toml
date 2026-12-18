@@ -10,6 +10,10 @@ off = true
 rule = "tm-rust-allow-without-reason"
 off = true
 
+[[override]]
+rule = "tm-change-adds-comment-rust"
+exclude = ["**/*_tests.rs", "crates/*/tests/**"]
+
 [[rule]]
 id = "clippy-warnings"
 engine = "clippy"

@@ -18,6 +18,11 @@ impl Cargo<'_> {
         self.prepare(root, &known)?;
         let shared = self.access.read().unwrap_or_else(|e| e.into_inner());
         let build = build_cargo(self, root)?;
+        if let Some(why) = &build.unknown {
+            return Err(RunError::Pending {
+                message: why.clone(), fault: Some(why.clone()), tracer_fault: false, tree_changed: false, retry_on_change: None,
+            });
+        }
         let mut members = self.harness_graph(&build, root, kind, target)?;
         members.extend(build_level_rows(ctx, root));
         let (program, args, cwd, env) = if kind == "doc" {
@@ -50,7 +55,6 @@ impl Cargo<'_> {
         } else {
             return Err(unfinished(&run, stop, cases, names));
         };
-        // An incomplete group can still need its products for the individual retries.
         if !self.parallel.load(std::sync::atomic::Ordering::Relaxed) {
             self.outputs.lock().unwrap_or_else(|e| e.into_inner()).locks
                 .retain(|_, guard| guard.last_use.as_ref() != Some(&cases.last().unwrap().id));
