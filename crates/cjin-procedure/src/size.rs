@@ -122,9 +122,6 @@ impl Run<'_> {
         Ok(size.line(true))
     }
 
-    /// Every test of node `id` at `level` the current stored listings name: every source the run would list for each
-    /// runner root sharing files with the node (`cases::targets`) needs a current one; None when one has none, so the
-    /// count is not yet known.
     fn current_tests(&self, id: &str, level: &str, picked: &crate::select::Selection) -> Result<Option<BTreeSet<String>>, String> {
         let world = self.world;
         let current = |row: &cjin_rows::Row| world.rows.current(row);
@@ -133,7 +130,7 @@ impl Run<'_> {
             for root in runner.roots.iter().filter(|root| self.scope.overlaps(id, &root.path)) {
                 let sources: BTreeSet<String> = crate::cases::targets(&self.scope, id, runner, &root.path, picked).into_iter().collect();
                 for source in sources {
-                    let Some(inventory) = cjin_discovery::matching_inventory(world.store, &format!("{}:{source}", runner.name), &current)? else {
+                    let Some(inventory) = cjin_discovery::matching_inventory(world.store, &format!("{}:{source}", runner.name), &current, &|name| world.rows.tracked(name))? else {
                         return Ok(None);
                     };
                     for test in inventory.tests {

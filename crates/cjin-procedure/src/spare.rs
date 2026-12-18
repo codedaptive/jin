@@ -89,12 +89,6 @@ pub(crate) fn spare_unlisted(world: &World, scope: &Scope, id: &str, picked: &mu
     Ok(left)
 }
 
-/// The tests the current stored listings name in `file`. Every source that applies must have a current stored
-/// listing of its own: for every runner whose roots hold the file, each source the run would list the file from with
-/// `picked` (`cases::targets`; the root itself when none of them holds it). No other listing stands for one of them,
-/// another runner's or another source's of the same runner: a listing counts only while every input it recorded is
-/// unchanged, so a test added since is never missed. None when no runner's root holds the file or one such source has
-/// no current stored listing, and the file is then listed and judged by its tests' stored results.
 pub(crate) fn listed_tests(world: &World, scope: &Scope, id: &str, file: &str, picked: &Selection) -> Result<Option<BTreeSet<String>>, String> {
     let mut known = BTreeSet::new();
     let mut runners = 0;
@@ -115,7 +109,7 @@ pub(crate) fn listed_tests(world: &World, scope: &Scope, id: &str, file: &str, p
         }
         for source in sources {
             let now = |row: &cjin_rows::Row| world.rows.current(row);
-            let Some(inventory) = cjin_discovery::matching_inventory(world.store, &format!("{}:{source}", runner.name), &now)? else {
+            let Some(inventory) = cjin_discovery::matching_inventory(world.store, &format!("{}:{source}", runner.name), &now, &|name| world.rows.tracked(name))? else {
                 return Ok(None);
             };
             for test in inventory.tests {

@@ -1,6 +1,6 @@
 // codechi:test rit
 use cjin_cases::RunnerConfig;
-use cjin_discovery::{discover_all, matching_inventory};
+use cjin_discovery::{discover_all, discover_listed, matching_inventory};
 use cjin_rows::{Row, WT};
 use cjin_store::Inventories;
 use runner_fake::Fake;
@@ -11,8 +11,8 @@ fn empty_and_stale_inventories_cannot_answer() {
     let db = Memory::default();
     db.save_inventory("r:p", "empty", &[], &["r:bad".into()], &[]).unwrap();
     db.save_inventory("r:p", "old", &[Row::new(WT, "p", "1")], &[], &[]).unwrap();
-    assert!(matching_inventory(&db, "r:p", &|_| "2".into()).unwrap().is_none());
-    assert_eq!(matching_inventory(&db, "r:p", &|_| "1".into()).unwrap().unwrap().key, "old");
+    assert!(matching_inventory(&db, "r:p", &|_| "2".into(), &|_| true).unwrap().is_none());
+    assert_eq!(matching_inventory(&db, "r:p", &|_| "1".into(), &|_| true).unwrap().unwrap().key, "old");
 }
 #[test]
 fn relists_only_changed_roots() {
@@ -33,7 +33,7 @@ fn one_ignored_finding_survives_cached_discovery() {
     let db = Memory::default();
     let configs = [RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["a".into(), "b".into()], program: None }];
     let row = Row::new(WT, "file", "hash");
-    db.save_inventory("r:a", "k", &[row.clone()], &[], &["r:a/unit/lib::skip".into()]).unwrap();
+    db.save_inventory("r:a", "k", std::slice::from_ref(&row), &[], &["r:a/unit/lib::skip".into()]).unwrap();
     let runner = Fake { rows: vec![row], ignored: vec!["r:b/unit/lib::other".into()], ..Default::default() };
     for expected in [vec!["r:b"], vec![]] {
         let (tests, listed, finding, _) = discover_all(&configs, &|_| &runner, &|_| {}, &|r| r.hash.clone(), &db).unwrap();
@@ -85,7 +85,59 @@ fn a_fault_leaves_prior_names_pending_and_does_not_block_another_source() {
     assert!(refused.tracer_fault);
     assert_eq!(tests.len(), 1);
     assert_eq!(tests[0].id, "r:current");
-    assert_eq!(refused.pending[0].0.id, "r:stale");
-    assert_eq!(refused.pending[0].1, ["r:a: trace lost"]);
+    assert!(refused.pending.is_empty());
+    assert_eq!(refused.failed, ["r:a"]);
+    assert_eq!(refused.messages, ["r:a: trace lost"]);
     assert_eq!(db.inventories_of("r:a").unwrap()[0].key, "old");
+}
+
+#[test]
+fn inventory_requires_matching_tracked_reads() {
+    let db = Memory::default();
+    let rows = [Row::new(WT, "p/input", "abc")];
+    db.save_inventory("r:p", "saved", &rows, &[], &[]).unwrap();
+    for (tracked, hash, expected) in [(false, "abc", None), (true, "def", None), (true, "abc", Some("saved"))] {
+        let found = matching_inventory(&db, "r:p", &|_| hash.into(), &|_| tracked).unwrap();
+        assert_eq!(found.as_ref().map(|inv| inv.key.as_str()), expected, "tracked={tracked}, hash={hash}");
+    }
+}
+
+#[test]
+fn an_untracked_read_is_named_once_and_the_listing_is_used_only_now() {
+    let db = Memory::default();
+    let configs = [RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["p".into()], program: None }];
+    let id = "r:p/unit/lib::one";
+    let runner = Fake {
+        rows: vec![Row::new(WT, "p/local", "abc"); 2],
+        results: [(id.into(), Err(cjin_runner::RunError::unknown(id)))].into(),
+        ..Default::default()
+    };
+    let (tests, listed, _, refused) = discover_listed(
+        &configs, &|_| &runner, &|_| {}, &|_| "abc".into(), &|name| name != "p/local", &db,
+    ).unwrap();
+    assert_eq!(tests.iter().map(|test| test.id.as_str()).collect::<Vec<_>>(), ["r:p/unit/lib::one"]);
+    assert_eq!(listed, ["r:p"]);
+    assert!(db.inventories_of("r:p").unwrap().is_empty());
+    assert_eq!(refused.untracked.len(), 1);
+    assert_eq!(refused.untracked[0].matches("p/local").count(), 1);
+}
+
+#[test]
+fn only_a_listing_placed_in_a_file_is_kept() {
+    let configs = [RunnerConfig { name: "r".into(), kind: "swift".into(), roots: vec!["p".into()], program: None }];
+    for (id, kept) in [("r:p/Tests/::one", 0), ("r:p/Tests/One.swift::one", 1)] {
+        let db = Memory::default();
+        let runner = Fake {
+            rows: vec![Row::new(WT, "p/Package.swift", "abc")],
+            results: [(id.into(), Err(cjin_runner::RunError::unknown(id)))].into(),
+            ..Default::default()
+        };
+        let (tests, listed, _, refused) = discover_listed(
+            &configs, &|_| &runner, &|_| {}, &|_| "abc".into(), &|_| true, &db,
+        ).unwrap();
+        assert_eq!(tests.iter().map(|test| test.id.as_str()).collect::<Vec<_>>(), [id]);
+        assert_eq!(listed, ["r:p"]);
+        assert_eq!(db.inventories_of("r:p").unwrap().len(), kept, "{id}");
+        assert!(refused.untracked.is_empty());
+    }
 }

@@ -33,11 +33,6 @@ pub(crate) enum FileKind {
 }
 
 impl Run<'_> {
-    /// Lists every runner root the `selections` (node, level, selection) need, once each, no wider than each node
-    /// (`targets`), and keeps what each lists under the folder it was listed for.
-    /// Refuses (`3:`) when an undeclared test file in scope is reached by the change or is itself new or changed, with
-    /// the line to add; counts the others in one line. Refuses when a new or changed declared test file was listed
-    /// and holds no test (ruling 45).
     pub(crate) fn list(&mut self, selections: &[(String, String, &Selection)], report: &mut Report) -> Result<(), String> {
         let mut wanted: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
         let mut wants: BTreeMap<(String, String), BTreeSet<String>> = BTreeMap::new();
@@ -62,10 +57,9 @@ impl Run<'_> {
         let world = self.world;
         let runners = world.runners;
         let current = |row: &Row| world.rows.current(row);
-        let (tests, _, ignored, refused) = cjin_discovery::discover_all(
-            &configs, &|kind| runners.runner(kind), &|roots| runners.prebuild(roots), &current, world.store,
+        let (tests, relisted, ignored, refused) = cjin_discovery::discover_listed(
+            &configs, &|kind| runners.runner(kind), &|roots| runners.prebuild(roots), &current, &|name| world.rows.tracked(name), world.store,
         )?;
-        self.remember_listings(&configs, &refused)?;
         if let Some(fatal) = refused.fatal {
             return Err(fatal);
         }
@@ -77,6 +71,7 @@ impl Run<'_> {
         self.gone |= !refused.findings.is_empty();
         self.failed.extend(refused.failed.iter().cloned());
         report.findings.extend(refused.findings);
+        report.findings.extend(refused.untracked);
         self.unlisted.extend(refused.pending.iter().map(|(case, _)| case.clone()));
         report.pending.extend(refused.pending);
         report.findings.extend(ignored);
@@ -94,7 +89,6 @@ impl Run<'_> {
             let unit = matches!(&case.kind, TestKind::Cargo { kind, .. } if kind == "unit" || kind == "bin");
             let mut holder = None;
             let kind = if file.ends_with('/') {
-                unplaced.insert(case.id.clone());
                 holder = runners.runner(&config.kind).holder_of(&case).filter(|h| self.scope.declared.contains_key(h));
                 match self.scope.target_level(&file) {
                     _ if holder.is_some() => FileKind::Target,
@@ -124,7 +118,11 @@ impl Run<'_> {
                 .filter(|target| within(std::slice::from_ref(*target), &path) || path.ends_with('/') && within(&[path.trim_end_matches('/').to_string()], target))
                 .max_by_key(|target| target.len()).cloned();
             let Some(target) = listed_in else { continue };
-            self.listed.entry(format!("{}:{target}", config.name)).or_default().push(Listed { case, file, kind, holder });
+            let source = format!("{}:{target}", config.name);
+            if file.ends_with('/') && relisted.contains(&source) {
+                unplaced.insert(case.id.clone());
+            }
+            self.listed.entry(source).or_default().push(Listed { case, file, kind, holder });
         }
         if !unplaced.is_empty() {
             report.findings.push(format!(
@@ -169,31 +167,6 @@ impl Run<'_> {
             }
         }
         out
-    }
-
-    /// Keeps, for each runner target this listing covered, whether its tests could be listed for the files of that
-    /// target now: the cause when not, so that a plan made before the files change refuses for it and says why (ruling
-    /// 78); nothing when they could, which clears an earlier failure of that target alone.
-    fn remember_listings(&self, configs: &[RunnerConfig], refused: &cjin_discovery::Refused) -> Result<(), String> {
-        for runner in configs {
-            for target in &runner.roots {
-                let source = format!("{}:{}", runner.name, target.path);
-                if !refused.visited.contains(&source) {
-                    continue;
-                }
-                let why = refused.failed.contains(&source).then(|| {
-                    refused.messages.iter().find(|m| m.starts_with(&format!("{source}:"))).cloned().unwrap_or_else(|| format!("{source}: its listing failed"))
-                });
-                crate::listing::remember_listing(self.world.store, &self.scope.states, &source, why.as_deref())?;
-            }
-        }
-        Ok(())
-    }
-
-    /// The cause a stored listing of a target sharing files with `source` (`runner:path`) failed with, when it failed
-    /// for the files that target holds now (ruling 78).
-    pub(crate) fn listing_failed(&self, source: &str) -> Result<Option<String>, String> {
-        crate::listing::listing_failed(self.world.store, &self.scope.states, source)
     }
 
     /// The listed tests of node `id` at `level` that `picked` names, each with why: every test of a picked file and a
