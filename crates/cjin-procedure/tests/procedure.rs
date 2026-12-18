@@ -152,6 +152,29 @@ fn plan_runs_and_writes_nothing() {
 }
 
 #[test]
+fn an_unchanged_pending_runs_again_only_for_protected_programs_alone() {
+    use cjin_store::History;
+    let test = id("a/test_one.py");
+    let protected = format!("{test}: the tracer could not see /usr/bin/time (Protected). Its reads are unknown. Use a traceable copy of the program.");
+    let mixed = format!("{protected} {test} left child processes running [12]. Stop and wait for every child before the test ends.");
+    for (message, expected, exit, refusal) in [
+        (protected.as_str(), vec![id("a/test_one.py")], 0, None),
+        (mixed.as_str(), vec![], 3, Some(mixed.as_str())),
+    ] {
+        let mut repo = Repo::new();
+        repo.edit("a/src.py", "2");
+        repo.edit("a/data", "1");
+        let inputs = [cjin_rows::Row::new(cjin_rows::WT, "a/data", "1")];
+        repo.store.save_pending(&test, message, &inputs).unwrap();
+        let (report, proved) = repo.prove("zut", None, false, false);
+        proved.unwrap();
+        assert_eq!(ran(&report), expected, "{message}");
+        assert_eq!(report.exit, exit, "{message}");
+        assert_eq!(report.refusal.as_deref(), refusal, "{message}");
+    }
+}
+
+#[test]
 fn a_refusal_holds_its_test_until_its_inputs_change() {
     use cjin_store::History;
     let mut repo = Repo::new();

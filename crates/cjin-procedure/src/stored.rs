@@ -32,16 +32,6 @@ pub(crate) struct Stored {
     pub foreign: Vec<String>,
 }
 
-/// One picked test of node `id` at `level`, with its file, judged against its stored results. A stored result answers
-/// only when every row of one of its registrations still holds, every such registration judged together, where: a
-/// read outside the test's zone (for a test of a zone) never makes it stale and is reported (ruling 5); each file Ting
-/// claims reaches the test (the changed files that reach it now, and every file its newest registration claimed) was
-/// recorded at its current content, and a file it never recorded does not answer (ruling 32); a test above the zones
-/// was recorded at the code now of each zone it reaches that changed and of each zone its newest registration
-/// recorded (ruling 8). A file a sparse checkout leaves out is its index entry, and it exists; a lock or toolchain
-/// file read keeps its stored hash, as `row_now` says. Ting's claims are kept as `CLAIM` rows,
-/// apart from what the tracer saw. A cargo registration from before build inputs were traced answers for nothing. A
-/// refusal whose inputs changed is retired when `retire`; otherwise nothing is written.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, changed: &Changed,
     picked: Vec<(TestCase, Vec<String>)>, files: &BTreeMap<String, String>, retire: bool) -> Result<Stored, String> {
@@ -115,7 +105,7 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
             }
             None => {
                 if let Some((reason, inputs)) = pending.remove(&case.id) {
-                    if inputs.iter().all(|row| world.rows.current(row) == row.hash) {
+                    if !cjin_rows::protected_only(&reason) && inputs.iter().all(|row| world.rows.current(row) == row.hash) {
                         out.held.push((case, vec![reason]));
                         continue;
                     }
