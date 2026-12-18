@@ -162,3 +162,23 @@ fn tests_for_puts_an_undeclared_test_file_at_the_levels_its_place_allows() {
         assert_eq!(test["levels"], serde_json::json!(["zut", "rit"]), "{level}: {json}");
     }
 }
+
+#[test]
+fn tests_for_puts_a_zit_file_outside_every_zone_at_rit_only() {
+    let repo = shop();
+    let config = fs::read_to_string(repo.root.join("jin.toml")).unwrap();
+    raw(&repo, "jin.toml", &config.replace("roots=['tests']", "roots=['tests', 'outside']"));
+    raw(&repo, "outside/test_empty.py", "# codechi:test zit\nfrom shop.cart import total\n\n\ndef test_empty():\n    assert total([]) == 0\n");
+    repo.commit();
+    repo.text(&["prove", "--full", "--because", "first"], 0);
+    for (level, present) in [("zit", false), ("rit", true)] {
+        let json = repo.text(&["tests-for", "shop/cart.py", "--level", level, "--json"], 0);
+        let parsed: serde_json::Value = serde_json::from_str(json.trim()).unwrap();
+        let test = parsed["tests"].as_array().unwrap().iter().find(|t| t["test"].as_str().unwrap().ends_with("::test_empty"));
+        assert_eq!(test.is_some(), present, "{level}: {json}");
+        if let Some(test) = test {
+            assert_eq!(test["level"], "rit", "{level}: {json}");
+            assert_eq!(test["levels"], serde_json::json!(["rit"]), "{level}: {json}");
+        }
+    }
+}

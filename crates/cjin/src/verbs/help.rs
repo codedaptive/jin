@@ -37,11 +37,11 @@ Exit: 0 proven, 1 a test failed, errored or is disputed, 3 refused (the message 
 zone and the repository hold at that level for the code now (git says what changed, Ting what it reaches). Runs,
 builds and writes nothing.",
         "tests-for" => "cjin tests-for <file>... [--level <word>] [--json]: the tests whose stored results were recorded with each
-file at its bytes now (they read it, or were built from it), with the newest outcome of each. Jin uses the store
-and Ting's list of test files to find each test's levels. It never asks Ting what the file reaches. Runs, builds
-and writes nothing.
+file at its bytes now (they read it, or were built from it), with the newest outcome of each. Levels come from
+Jin's store and each test file's own declaration line. Jin asks Ting nothing and starts no program. It leaves
+out and counts tests whose files it has not stored.
   --level <word>      only tests at or below that level, by the level each test file declares. A test written
-                      in product code is of the lowest level. If a test file declares no level, a word not in
+                      in product code defaults to the lowest level. If a test file declares no level, a word not in
                       jin.toml's levels, or a zone level outside any zone, its tests take the levels its place
                       allows: its zone's lowest level and the repository's lowest level above the zones.
                       Outside a zone, only the latter applies.
