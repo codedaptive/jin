@@ -15,6 +15,7 @@ type Key = (String, String);
 #[derive(Default)]
 struct State {
     seq: i64,
+    calls: Vec<(i64, u32, i64)>,
     receipts: Vec<(String, Receipt)>,
     runs: BTreeMap<Key, Vec<(Observation, bool, String)>>,
     rows: BTreeMap<Key, Vec<Row>>,
