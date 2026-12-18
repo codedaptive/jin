@@ -1,20 +1,20 @@
 // codechi:test rit
 mod stand_ins;
-use cjin_ting::{NotYetWhy::*, Note, TingError::*};
+use cjin_ting::{NotReady, NotYetWhy::*, Note, TingError::*};
 use stand_ins::{ran, Question::*, Repo};
 
 #[test]
 fn not_ready_selects_the_whole_touched_zone() {
-    let pending = |why| Some((Fresh, NotYet { folder: "/repo".into(), why }));
+    let pending = |why| Some((Fresh, NotReady(NotReady::NotYet(why))));
     let mut failures = Vec::new();
     for (failure, expected) in [
-        (pending(Building), "Ting is still building its index of /repo"),
-        (pending(Queued(3)), "Ting has the index of /repo queued at place 3"),
-        (pending(Silent), "Ting did not answer about /repo within its bound"),
-        (Some((Fresh, Other("ccting status failed: invalid JSON".into()))), "ccting status failed: invalid JSON"),
+        (pending(Building), "Ting is still building its index"),
+        (pending(Queued(3)), "Ting has the index queued at place 3"),
+        (pending(Silent), "Ting did not answer"),
+        (Some((Fresh, NotReady(NotReady::Failed("ccting status failed: invalid JSON".into())))), "Ting failed: ccting status failed: invalid JSON"),
         (Some((Files, Other("invalid file list".into()))), "invalid file list"),
-        (Some((Reach("a/src.py"), Other("reach was stopped at the bound".into()))), "reach was stopped at the bound"),
-        (None, "cut-short: every try saw a write"),
+        (Some((Reach("a/src.py"), NotReady(NotReady::Silent(60)))), "Ting did not answer within 60 s"),
+        (None, "Ting cut its answer short: every try saw a write"),
     ] {
         let mut repo = Repo::new();
         repo.edit("a/src.py", "2");
@@ -60,10 +60,21 @@ fn later_failure_replaces_all_picks_in_proof_and_plan() {
 }
 
 #[test]
+fn wide_zut_skips_untouched_zone_declarations() {
+    let mut repo = Repo::new();
+    repo.edit("a/src.py", "2");
+    repo.ting_fails = Some((Fresh, NotReady(NotReady::Missing)));
+    let (report, result) = repo.prove("zut", None, false, false);
+    result.unwrap();
+    assert_eq!(ran(&report), ["py:a/test_one.py::test_one", "py:a/test_three.py::test_three"]);
+    assert!(!repo.requested_blobs.lock().unwrap().contains(&repo.states["b/test_b.py"]));
+}
+
+#[test]
 fn wide_results_hold_on_the_zone_hash() {
     let mut repo = Repo::new();
     repo.edit("a/src.py", "2");
-    repo.ting_fails = Some((Fresh, NotFound));
+    repo.ting_fails = Some((Fresh, NotReady(NotReady::Missing)));
     let (first, result) = repo.prove("zut", None, false, false);
     result.unwrap();
     assert_eq!(first.ran.len(), 2);
