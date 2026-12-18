@@ -1,6 +1,6 @@
 // codechi:test zut
 use cjin_cases::{TestCase, TestKind};
-use cjin_report::{bound_message, Answer, Feedback, Ran, Report};
+use cjin_report::{Answer, Feedback, Ran, Report};
 #[test]
 fn feedback_names_its_nature_and_an_optional_recommendation() {
     let mut f = Feedback {
@@ -76,6 +76,8 @@ fn reports_bound_only_failure_messages_in_both_formats() {
         ("answered", "fail", Some(&message), indented.as_str()),
         ("ran", "pass", None, ""),
         ("answered", "pass", None, ""),
+        ("ran", "unproven", None, indented.as_str()),
+        ("answered", "unproven", None, indented.as_str()),
         ("pending", "unproven", None, ""),
     ] {
         let mut report = Report::default();
@@ -102,10 +104,13 @@ fn reports_bound_only_failure_messages_in_both_formats() {
 fn bounds_the_display_suffix_by_lines_and_bytes() {
     let fifty = format!("{}end", "y\r\n".repeat(49));
     let wide = "x".repeat(4000);
+    let aligned = format!("{}\n{}", "d".repeat(16000), "e".repeat(383));
     for (name, input, notice, shown) in [
         ("short", "a\r\nb".into(), "", "a\r\nb".into()),
         ("50 lines", fifty.clone(), "", fifty.clone()),
         ("16 KiB", "z".repeat(16384), "", "z".repeat(16384)),
+        ("16 KiB at line start", format!("{}\n{aligned}", "c".repeat(1000)),
+         "1 earlier line (1,001 bytes) not shown\n", aligned),
         ("120 lines", format!("{}{fifty}", "x\n".repeat(70)),
          "70 earlier lines (140 bytes) not shown\n", fifty.clone()),
         ("whole lines", [wide.as_str(); 10].join("\n"),
@@ -117,7 +122,14 @@ fn bounds_the_display_suffix_by_lines_and_bytes() {
         ("single line", format!("x\r\n{fifty}"), "1 earlier line (3 bytes) not shown\n", fifty),
         ("single byte", "x".repeat(16385), "0 earlier lines (1 byte) not shown\n", "x".repeat(16384)),
     ] {
-        assert_eq!(bound_message(&input), format!("{notice}{shown}"), "{name}");
+        let mut report = Report::default();
+        report.ran.push(Ran {
+            case: TestCase { id: name.into(), runner: "p".into(), kind: TestKind::Pytest { node: name.into() } },
+            outcome: "fail".into(), output: input, result_id: "1".into(), why_error: String::new(),
+            seconds: 0., rows: vec![], reads: vec![], compiled: Default::default(), why: vec![], duration_ms: 0,
+        });
+        let json: serde_json::Value = serde_json::from_str(&report.json()).unwrap();
+        assert_eq!(json["tests"][0]["message"], format!("{notice}{shown}"), "{name}");
     }
 }
 
