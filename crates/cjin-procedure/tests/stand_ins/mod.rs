@@ -31,6 +31,7 @@ pub struct Repo {
     pub declared: Vec<(String, String)>,
     pub reaches: BTreeMap<String, Vec<String>>,
     pub notes: Vec<Note>,
+    pub ting_forbidden: bool,
     pub ting_fails: Option<(Question, cjin_ting::TingError)>,
     blobs: BTreeMap<String, Vec<u8>>,
     pub stale: Vec<String>,
@@ -87,6 +88,7 @@ impl Repo {
         let outcomes = TESTS.iter().map(|(f, _)| (id(f), "pass".to_string())).collect();
         let mut repo = Repo {
             ignored: Vec::new(), include_ignored: false,
+            ting_forbidden: false,
             ting_fails: None, blobs: BTreeMap::new(),
             base: states.clone(), states, undeclared: Vec::new(), declared: Vec::new(), reaches, notes: Vec::new(), stale: Vec::new(), outcomes,
             reads: BTreeMap::new(), silent: Vec::new(), inline: BTreeMap::new(), uncertain: Vec::new(), failing: Vec::new(), broken: Vec::new(),
@@ -141,6 +143,7 @@ impl Repo {
         }).collect();
         let ting = TestTing {
             inner: ting_fake::Fake { files, reaches, passages: BTreeMap::new(), declarations: BTreeMap::new() },
+            forbidden: self.ting_forbidden,
             fails: self.ting_fails.as_ref(),
         };
         let repo = SparseRepo {
@@ -234,12 +237,14 @@ impl Repo {
 }
 
 struct TestTing<'a> {
+    forbidden: bool,
     inner: ting_fake::Fake,
     fails: Option<&'a (Question, cjin_ting::TingError)>,
 }
 
 impl cjin_ting::Ting for TestTing<'_> {
     fn ready(&self) -> Result<(), cjin_ting::NotReady> {
+        assert!(!self.forbidden, "Ting was asked");
         match self.fails {
             Some((Question::Fresh, cjin_ting::TingError::NotReady(reason))) => Err(reason.clone()),
             Some((Question::Fresh, error)) => Err(cjin_ting::NotReady::Failed(error.to_string())),
@@ -247,7 +252,13 @@ impl cjin_ting::Ting for TestTing<'_> {
         }
     }
 
+    fn check_fresh(&self) -> Result<(), cjin_ting::TingError> {
+        assert!(!self.forbidden, "Ting was asked");
+        self.inner.check_fresh()
+    }
+
     fn test_files(&self) -> Result<Vec<TestFile>, cjin_ting::TingError> {
+        assert!(!self.forbidden, "Ting was asked");
         if let Some((Question::Files, error)) = self.fails {
             return Err(error.clone());
         }
@@ -255,6 +266,7 @@ impl cjin_ting::Ting for TestTing<'_> {
     }
 
     fn reach(&self, files: &[String]) -> Result<Reach, cjin_ting::TingError> {
+        assert!(!self.forbidden, "Ting was asked");
         if let Some((Question::Reach(file), error)) = self.fails {
             if files.iter().any(|f| f == file) {
                 return Err(error.clone());
@@ -264,6 +276,7 @@ impl cjin_ting::Ting for TestTing<'_> {
     }
 
     fn passage(&self, test: &str, paths: &[String]) -> Result<cjin_ting::Passage, cjin_ting::TingError> {
+        assert!(!self.forbidden, "Ting was asked");
         if let Some((Question::Passage, error)) = self.fails {
             return Err(error.clone());
         }
@@ -271,18 +284,22 @@ impl cjin_ting::Ting for TestTing<'_> {
     }
 
     fn dependents(&self, files: &[String], among: &[String]) -> Result<Reach, cjin_ting::TingError> {
+        assert!(!self.forbidden, "Ting was asked");
         self.inner.dependents(files, among)
     }
 
     fn declared(&self, name: &str) -> Result<Vec<cjin_ting::Declaration>, cjin_ting::TingError> {
+        assert!(!self.forbidden, "Ting was asked");
         self.inner.declared(name)
     }
 
     fn declared_all(&self, names: &[String], under: &str) -> Result<BTreeMap<String, Vec<cjin_ting::Declaration>>, cjin_ting::TingError> {
+        assert!(!self.forbidden, "Ting was asked");
         self.inner.declared_all(names, under)
     }
 
     fn mentioned_all(&self, names: &[String], under: &str) -> Result<BTreeMap<String, Vec<String>>, cjin_ting::TingError> {
+        assert!(!self.forbidden, "Ting was asked");
         self.inner.mentioned_all(names, under)
     }
 }

@@ -43,6 +43,9 @@ mod scope;
 mod select;
 mod size;
 mod spare;
+mod stop_ending;
+#[cfg(test)]
+mod stop_ending_tests;
 mod stored;
 mod ting_error;
 mod tracked_files;
@@ -60,6 +63,8 @@ pub use answer_of::answer_of;
 pub use ask::Ask;
 pub use claimed::{claimed_now, file_now, recorded, row_now};
 pub use declaration::{comment_marker, declaration_line, PLACE};
+pub use declared_level::declared_level;
+pub use declared_on_disk::declared_on_disk;
 pub use known::Known;
 pub use listed_as::listed_as;
 pub use listing::{remember_listing, LISTING};

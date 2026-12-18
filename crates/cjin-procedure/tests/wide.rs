@@ -4,6 +4,43 @@ use cjin_ting::{NotReady, NotYetWhy::*, Note, TingError::*};
 use stand_ins::{ran, Question::*, Repo};
 
 #[test]
+fn proven_never_asks_ting() {
+    let mut repo = Repo::new();
+    repo.edit("a/src.py", "2");
+    repo.prove("zut", None, false, false).1.unwrap();
+    repo.ting_forbidden = true;
+    for level in ["zut", "rit"] {
+        repo.proven(level, None).1.unwrap();
+    }
+}
+
+#[test]
+fn stops_do_not_start_a_wide_proof() {
+    let bound = "ccting status was stopped at the bound --within gave this invocation, with every process it started. Give a larger --within, or none.";
+    let signal = "ccting status was ended because Jin was told to stop, with every process it started; nothing it printed was kept.";
+    let mut failures = Vec::new();
+    for (question, error, expected) in [
+        (Fresh, NotReady(NotReady::Failed(bound.into())), Err("4:the bound passed before the first test could be launched")),
+        (Fresh, NotReady(NotReady::Failed(signal.into())), Ok(5)),
+        (Reach("a/src.py"), Other("ccting reach was ended because Jin was told to stop, ...".into()), Ok(5)),
+    ] {
+        let mut repo = Repo::new();
+        repo.edit("a/src.py", "2");
+        repo.ting_fails = Some((question, error));
+        let (report, result) = repo.prove("zut", None, false, false);
+        let ended = match (&result, expected) {
+            (Err(message), Err(prefix)) => message.starts_with(prefix),
+            (Ok(proved), Ok(exit)) => report.exit == exit && proved.launched == 0,
+            _ => false,
+        };
+        if !ended || !report.ran.is_empty() || report.wide.is_some() {
+            failures.push(format!("{expected:?}: {result:?} {}", report.text()));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
 fn not_ready_selects_the_whole_touched_zone() {
     let pending = |why| Some((Fresh, NotReady(NotReady::NotYet(why))));
     let mut failures = Vec::new();
