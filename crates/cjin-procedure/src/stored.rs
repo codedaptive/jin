@@ -38,8 +38,8 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
         _ => world.rows.current(row),
     };
     let reach = scope.reach.get(&changed.files);
-    let node = scope.node(id);
-    let covered = |row: &Row| id == ROOT || !matches!(row.kind.as_str(), WT | STAT | LIST) || within(&node.paths, &row.name);
+    let paths = scope.code_inputs(id).0;
+    let covered = |row: &Row| id == ROOT || !matches!(row.kind.as_str(), WT | STAT | LIST) || within(&paths, &row.name);
     let stale = |row: &Row| match row.kind.as_str() {
         CLAIM => scope.file_now(world, &row.name) != row.hash,
         WT | STAT => covered(row) && crate::claimed::row_now(&scope.states, world.rows, row) != row.hash,

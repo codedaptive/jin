@@ -46,9 +46,10 @@ impl Run<'_> {
         let read = self.run_files(&stored.to_run, &stored.estimates, stored.candidates.clone(), &stored.claims, report)?;
         let taken = crate::ran_left_out::ran_left_out(report, &read, &files);
         if id != ROOT {
+            let paths = self.scope.code_inputs(id).0;
             for ran in &report.ran[ran..] {
                 let read: BTreeSet<String> = ran.reads.iter()
-                    .filter(|r| r.kind == WT && !crate::scope::within(&self.scope.node(id).paths, &r.name))
+                    .filter(|r| r.kind == WT && !crate::scope::within(&paths, &r.name))
                     .map(|r| r.name.clone()).collect();
                 report.findings.extend(outside_reads(&self.scope, level, &ran.case.id, &read));
             }
