@@ -142,7 +142,7 @@ impl Scope {
         if unzoned > 0 {
             findings.push(format!("{unzoned} files lie in no zone; they belong to the repository node only."));
         }
-        if scope.zones.is_empty() && !scope.root {
+        if scope.zones.is_empty() && !scope.root && !matches!(ask.default_base, Some(crate::DefaultBase::Head)) {
             findings.push(format!("nothing changed against {} or against any receipt; nothing to prove.", ask.base));
         }
         scope.ask_ting(world, ask.zone.is_some(), findings)?;

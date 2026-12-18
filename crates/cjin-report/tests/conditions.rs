@@ -182,7 +182,7 @@ fn refusal_keeps_counts_findings_and_tests_without_a_result() {
             "tests": [{"test": "p:t", "outcome": "unproven", "result_id": null, "answered": false,
                        "disputed": false, "seconds": 0.0, "why": ["new test"]}],
             "refusal": "cannot proceed", "findings": ["one finding"], "feedback": [],
-            "receipts": [], "not_run": [], "left_out": [], "planned": [], "size": null
+            "receipts": [], "not_run": [], "left_out": [], "planned": [], "size": null, "default_base": null
         })
     );
 }
@@ -265,4 +265,13 @@ fn r68_a_plan_report_ends_without_a_count_it_does_not_know() {
     assert!(text.ends_with("plan: nothing was listed, run or written; how many tests would run is the size line's to say. exit 0"), "{text}");
     let json: serde_json::Value = serde_json::from_str(&report.json()).unwrap();
     assert!(json["inventory"].is_null(), "{json}");
+}
+
+#[test]
+fn default_base_follows_the_summary_and_is_in_json() {
+    let line = "no upstream and no develop: taken against HEAD; give --base <rev> to prove committed work";
+    let report = Report { default_base: Some(line.into()), ..Default::default() };
+    assert_eq!(report.text().lines().collect::<Vec<_>>(), ["0 tests: 0 answered, 0 ran, 0 remaining. exit 0", line]);
+    let value: serde_json::Value = serde_json::from_str(&report.json()).unwrap();
+    assert_eq!(value["default_base"], line);
 }

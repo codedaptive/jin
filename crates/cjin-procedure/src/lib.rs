@@ -5,6 +5,9 @@ mod claimed;
 mod declaration;
 mod declaration_only;
 mod default_base;
+mod default_base_line;
+#[cfg(test)]
+mod default_base_line_tests;
 mod dropped;
 mod empty;
 mod failing;
@@ -36,6 +39,9 @@ mod read_left_out;
 mod read_left_out_tests;
 mod refuse_uncovered;
 mod replacements;
+mod said_base;
+#[cfg(test)]
+mod said_base_tests;
 mod scope;
 mod select;
 mod size;

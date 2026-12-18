@@ -4,6 +4,7 @@ use crate::spare::spare_unlisted;
 use crate::holds::broken;
 use crate::known::Known;
 use crate::level::Step;
+use crate::said_base::said_base;
 use crate::scope::Scope;
 use crate::select::{select, Selection};
 use crate::{Ask, Proved, World};
@@ -39,6 +40,15 @@ pub(crate) struct Run<'a> {
 }
 
 pub fn prove(world: &World, ask: &Ask, report: &mut Report) -> Result<Proved, String> {
+    report.default_base = ask.default_base.as_ref().map(crate::DefaultBase::line);
+    let result = run_proof(world, ask, report);
+    if report.size.is_none() {
+        report.size = said_base(None, report.default_base.as_deref(), ask.plan);
+    }
+    result
+}
+
+fn run_proof(world: &World, ask: &Ask, report: &mut Report) -> Result<Proved, String> {
     let scope = Scope::open(world, ask, &mut report.findings)?;
     let ignored = crate::ignored::stored_ignored(world)?;
     let mut unsettled = if scope.changed.is_empty() { BTreeSet::new() } else { crate::failing::unsettled(world, &scope)? };
@@ -113,7 +123,7 @@ impl Run<'_> {
             }
             if !self.decided.is_empty() {
                 let refused: BTreeSet<String> = known.keys().filter(|f| self.refused(f, &known)).cloned().collect();
-                report.size = Some(self.plan_size(&refused)?);
+                report.size = said_base(Some(self.plan_size(&refused)?), report.default_base.as_deref(), true);
             }
             return Ok(());
         }
@@ -134,9 +144,10 @@ impl Run<'_> {
                 self.prepared.insert((id, level), stored);
             }
         }
-        let size = self.size(report.held)?;
-        (self.world.say)(&size);
-        report.size = Some(size);
+        report.size = said_base(Some(self.size(report.held)?), report.default_base.as_deref(), false);
+        if let Some(size) = &report.size {
+            (self.world.say)(size);
+        }
         let mut tops = Vec::new();
         let mut blocked = Vec::new();
         for (id, levels) in nodes.iter().filter(|(id, _)| id != ROOT) {
