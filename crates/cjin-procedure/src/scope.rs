@@ -1,7 +1,5 @@
-//! What one proof looks at, worked out before anything runs (ruling 30): the zones the change touches (a file differs
-//! from the base revision or from the state the zone's newest receipt stored) and, when the level asked is above the
-//! zones, the repository node; the files changed in each at each level; Ting's declarations
-//! inside them; Ting's reach from their changes. Nothing outside is read, checked or refused.
+use crate::ting_error::ting_error;
+use crate::wide_reason::TING;
 use crate::declaration_only::declaration_edits;
 use crate::{Ask, World};
 use cjin_nodes::{Node, Tree, ROOT};
@@ -24,6 +22,7 @@ pub(crate) struct Changed {
 
 /// The scope of one proof.
 pub(crate) struct Scope {
+    pub wide: Option<String>,
     pub tree: Tree,
     pub states: FileStates,
     pub left_out: BTreeSet<String>,
@@ -58,7 +57,16 @@ pub(crate) struct Scope {
 }
 
 impl Scope {
-    pub(crate) fn open(world: &World, ask: &Ask, findings: &mut Vec<String>) -> Result<Scope, String> {
+    pub(crate) fn open(world: &World, ask: &Ask, wide: Option<String>, findings: &mut Vec<String>) -> Result<Scope, String> {
+        let query_ting = wide.is_none();
+        Self::build(world, ask, wide, query_ting, findings)
+    }
+
+    pub(crate) fn for_receipts(world: &World, ask: &Ask) -> Result<Scope, String> {
+        Self::build(world, ask, None, false, &mut Vec::new())
+    }
+
+    fn build(world: &World, ask: &Ask, wide: Option<String>, query_ting: bool, findings: &mut Vec<String>) -> Result<Scope, String> {
         let levels = &world.config.levels;
         let at = levels.iter().position(|word| *word == ask.level).ok_or_else(|| {
             let listed = if levels.is_empty() { "none".to_string() } else { levels.join(", ") };
@@ -89,11 +97,15 @@ impl Scope {
         let left_out = world.repo.left_out_files(world.top).map_err(|e| format!("4:{e}"))?;
         let tracked = crate::tracked_files::tracked_files(world.repo, world.top, &left_out)?;
         let mut scope = Scope {
-            left_out, tracked,
+            wide, left_out, tracked,
             tree, states, zone_levels, repo_levels, zones: Vec::new(), root: false, changed: BTreeMap::new(),
             declared: BTreeMap::new(), guessed: BTreeSet::new(), reach: BTreeMap::new(), moved: BTreeSet::new(),
             declared_only: BTreeMap::new(), per_file: RefCell::default(), whole_zone: RefCell::default(), ting_files: RefCell::default(),
         };
+        if !query_ting {
+            let tests = crate::declared_on_disk::declared_on_disk(world, &scope.states, &scope.tree.root().files);
+            scope.ting_files = RefCell::new(Some(tests));
+        }
         let edited: Vec<(String, String, String)> = scope.states.0.iter().filter(|(f, s)| base.0.get(*f).is_some_and(|b| b != *s))
             .map(|(f, s)| (f.clone(), base.file(f).to_string(), s.clone())).collect();
         scope.declared_only = scope.declaration_edits(world, edited)?;
@@ -145,7 +157,7 @@ impl Scope {
         if scope.zones.is_empty() && !scope.root {
             findings.push(format!("nothing changed against {} or against any receipt; nothing to prove.", ask.base));
         }
-        scope.ask_ting(world, ask.zone.is_some(), findings)?;
+        scope.ask_ting(world, ask.zone.is_some(), query_ting, findings)?;
         Ok(scope)
     }
 
@@ -285,11 +297,23 @@ impl Scope {
         (self.states.code_hash(&paths), files)
     }
 
+    fn ask_reach(&self, world: &World, files: &[String]) -> Result<Reach, String> {
+        let reach = world.ting.reach(files).map_err(ting_error)?;
+        crate::usable::usable(&reach, &self.left_out).map_err(|reason| format!("{TING}{reason}"))?;
+        Ok(reach)
+    }
+
     pub(crate) fn reach_of(&self, world: &World, file: &str) -> Result<std::cell::Ref<'_, BTreeSet<String>>, String> {
         if !self.per_file.borrow().contains_key(file) {
-            let reach = world.ting.reach(&[file.to_owned()]).map_err(|e| format!("3:{e}"))?;
-            crate::usable::usable(world.top, &reach, &self.left_out)?;
-            self.per_file.borrow_mut().insert(file.to_owned(), reach.tests.into_keys().collect());
+            let tests = if self.wide.is_some() {
+                let zone = self.zone_of(file);
+                self.declared.iter().filter(|(test, level)| {
+                    self.tree.tier_of(level) == Some(self.tree.root().tier) || zone.is_some() && self.zone_of(test) == zone
+                }).map(|(test, _)| test.clone()).collect()
+            } else {
+                self.ask_reach(world, &[file.to_owned()])?.tests.into_keys().collect()
+            };
+            self.per_file.borrow_mut().insert(file.to_owned(), tests);
         }
         Ok(std::cell::Ref::map(self.per_file.borrow(), |cache| &cache[file]))
     }
@@ -304,15 +328,15 @@ impl Scope {
         Ok(out)
     }
 
-    /// The test files Ting reaches from any file of the zone `zone`, each with whether Ting is sure of the reach (false:
-    /// only through uncertain edges), asked of Ting once.
     pub(crate) fn zone_reach(&self, world: &World, zone: &str) -> Result<BTreeMap<String, bool>, String> {
+        if self.wide.is_some() {
+            return Ok(BTreeMap::new());
+        }
         if let Some(reached) = self.whole_zone.borrow().get(zone) {
             return Ok(reached.clone());
         }
         let files = self.node(zone).files.clone();
-        let reach = world.ting.reach(&files).map_err(|e| format!("3:{e}"))?;
-        crate::usable::usable(world.top, &reach, &self.left_out)?;
+        let reach = self.ask_reach(world, &files)?;
         let reached: BTreeMap<String, bool> = reach.tests.into_keys().map(|test| {
             let sure = !reach.uncertain.contains(&test);
             (test, sure)
@@ -379,12 +403,11 @@ impl Scope {
         Ok(Changed { files: files.into_iter().collect(), outside: Vec::new(), receipt: None })
     }
 
-    /// Ting's test files, each with the level it declares, asked of Ting once.
     fn test_files(&self, world: &World) -> Result<Vec<TestFile>, String> {
         if let Some(files) = self.ting_files.borrow().as_ref() {
             return Ok(files.clone());
         }
-        let files = world.ting.test_files().map_err(|e| format!("3:{e}"))?;
+        let files = world.ting.test_files().map_err(ting_error)?;
         *self.ting_files.borrow_mut() = Some(files.clone());
         Ok(files)
     }
@@ -406,16 +429,22 @@ impl Scope {
         Ok(declaration_edits(world, &tests))
     }
 
-    /// Ting's declarations inside the scope and its reach from every changed set in scope. Refuses a declared level
-    /// `levels` does not list (ruling 36), an answer Ting says cannot be used (ruling 27), and a test file declaring a
-    /// zone level that lies in no zone (ruling 56) when it is in this proof's scope: its level is one asked for, no
-    /// zone is `named` (it lies in none, so a proof of one zone never refuses it), and the repository node is in scope,
-    /// a change in scope reaches it, or it is new or changed.
-    fn ask_ting(&mut self, world: &World, named: bool, findings: &mut Vec<String>) -> Result<(), String> {
+    fn collect_reach(&mut self, world: &World, findings: &mut Vec<String>) -> Result<(), String> {
+        let sets: BTreeSet<Vec<String>> = self.changed.values().map(|c| c.files.clone()).filter(|f| !f.is_empty()).collect();
+        let mut remarks = BTreeSet::new();
+        for set in sets {
+            let reach = self.ask_reach(world, &set)?;
+            remarks.extend(reach.remarks());
+            self.reach.insert(set, reach);
+        }
+        findings.extend(remarks.into_iter().map(|remark| format!("Ting: {remark}")));
+        Ok(())
+    }
+
+    fn ask_ting(&mut self, world: &World, named: bool, query_ting: bool, findings: &mut Vec<String>) -> Result<(), String> {
         if self.changed.is_empty() && self.moved.is_empty() {
             return Ok(());
         }
-        world.ting.check_fresh().map_err(|e| fresh_error(world.top, e))?;
         let levels = &world.config.levels;
         let top = self.tree.root().tier;
         let mut unknown = Vec::new();
@@ -447,15 +476,9 @@ impl Scope {
             self.declared.clear();
             self.guessed.clear();
         }
-        let sets: BTreeSet<Vec<String>> = self.changed.values().map(|c| c.files.clone()).filter(|f| !f.is_empty()).collect();
-        let mut remarks = BTreeSet::new();
-        for set in sets {
-            let reach = world.ting.reach(&set).map_err(|e| format!("3:{e}"))?;
-            crate::usable::usable(world.top, &reach, &self.left_out)?;
-            remarks.extend(reach.remarks());
-            self.reach.insert(set, reach);
+        if query_ting {
+            self.collect_reach(world, findings)?;
         }
-        findings.extend(remarks.into_iter().map(|remark| format!("Ting: {remark}")));
         let reached: BTreeSet<&String> = self.reach.values().flat_map(|reach| reach.tests.keys()).collect();
         let above = levels.iter().find(|l| self.tree.tier_of(l) == Some(top)).map(String::as_str);
         let refused: Vec<String> = unplaced.iter()
@@ -488,14 +511,4 @@ fn outside_moved(world: &World, path: &str, hash: &str) -> bool {
 /// file. Paths are written as `cjin_cases::normal_path` writes them.
 pub(crate) fn within(paths: &[String], file: &str) -> bool {
     paths.iter().any(|p| cjin_cases::path_within(p, file))
-}
-
-/// Formats a `check_fresh` error from Ting (ruling 27), pointing stale/incomplete answers at `ccting sync`.
-fn fresh_error(top: &std::path::Path, error: cjin_ting::TingError) -> String {
-    match error {
-        cjin_ting::TingError::Other(msg) if !msg.contains("was stopped at the bound") => {
-            format!("3:Ting's answer cannot be used ({msg}). Run ccting sync {}, then prove again.", top.display())
-        }
-        other => format!("3:{other}"),
-    }
 }

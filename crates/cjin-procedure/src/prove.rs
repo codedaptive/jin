@@ -1,4 +1,5 @@
 use crate::cases::Listed;
+use crate::wide_reason::{wide_reason, TING};
 use crate::failing::failing;
 use crate::spare::spare_unlisted;
 use crate::holds::broken;
@@ -39,7 +40,22 @@ pub(crate) struct Run<'a> {
 }
 
 pub fn prove(world: &World, ask: &Ask, report: &mut Report) -> Result<Proved, String> {
-    let scope = Scope::open(world, ask, &mut report.findings)?;
+    let wide = world.ting.check_fresh().err().as_ref().map(wide_reason);
+    let result = match attempt(world, ask, wide.clone(), report) {
+        Err(error) if wide.is_none() && error.starts_with(TING) => {
+            *report = Report::default();
+            attempt(world, ask, Some(error[TING.len()..].to_string()), report)
+        }
+        result => result,
+    };
+    world.runners.finish();
+    report.findings.extend(world.runners.notes());
+    result
+}
+
+fn attempt(world: &World, ask: &Ask, wide: Option<String>, report: &mut Report) -> Result<Proved, String> {
+    let scope = Scope::open(world, ask, wide, &mut report.findings)?;
+    report.wide = scope.wide.clone();
     let ignored = crate::ignored::stored_ignored(world)?;
     let mut unsettled = if scope.changed.is_empty() { BTreeSet::new() } else { crate::failing::unsettled(world, &scope)? };
     if !ask.include_ignored {
@@ -51,10 +67,7 @@ pub fn prove(world: &World, ask: &Ask, report: &mut Report) -> Result<Proved, St
         proved: Proved::default(), gone: false, wants: BTreeMap::new(), failed: BTreeSet::new(), refused: false, unsettled,
         spared: BTreeMap::new(), left: BTreeMap::new(),
     };
-    let result = run.walk(report);
-    world.runners.finish();
-    report.findings.extend(world.runners.notes());
-    result?;
+    run.walk(report)?;
     report.remaining = report.pending.len();
     report.inventory = report.answered.len() + report.held + report.ran.len() + report.pending.len();
     report.total_unknown = report.total_unknown || !run.failed.is_empty() || !run.unlisted.is_empty();
@@ -76,7 +89,7 @@ impl Run<'_> {
 
     fn walk(&mut self, report: &mut Report) -> Result<(), String> {
         let nodes = self.nodes();
-        if !self.scope.zones.is_empty() {
+        if self.scope.wide.is_none() && !self.scope.zones.is_empty() {
             report.findings.push("Ting cannot yet tell whether the change reaches a zone's public interface.".into());
         }
         for (id, levels) in &nodes {
@@ -183,8 +196,9 @@ impl Run<'_> {
                         &receipt.id()[..12], left.join(", ")
                     ));
                 }
-                None if self.ask.full && !receipt.complete => {
-                    report.findings.push(format!("{id} {level}: receipt {} stands only for the tests it holds; a full run does not trust it.", &receipt.id()[..12]));
+                None if (self.ask.full || self.scope.wide.is_some()) && !receipt.complete => {
+                    let run = if self.ask.full { "a full run" } else { "a full set" };
+                    report.findings.push(format!("{id} {level}: receipt {} stands only for the tests it holds; {run} does not trust it.", &receipt.id()[..12]));
                 }
                 None => {
                     let rid = receipt.id();
@@ -237,6 +251,9 @@ impl Run<'_> {
             let before = report.planned.len();
             if let Some(all) = &picked.all {
                 report.planned.push(format!("{id} {level}: every test ({all})"));
+                if self.scope.wide.is_some() {
+                    continue;
+                }
             }
             let declared = |file: &&String| self.scope.declared.contains_key(*file);
             for (file, why) in picked.files.iter().filter(|(file, _)| declared(file)) {

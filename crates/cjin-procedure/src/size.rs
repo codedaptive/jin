@@ -39,7 +39,7 @@ impl Run<'_> {
                 }
             }
         }
-        Ok(size.line(false))
+        Ok(self.size_line(size, false))
     }
 
     pub(crate) fn plan_size(&self, refused: &BTreeSet<String>) -> Result<String, String> {
@@ -106,7 +106,15 @@ impl Run<'_> {
                 }
             }
         }
-        Ok(size.line(true))
+        Ok(self.size_line(size, true))
+    }
+
+    fn size_line(&self, size: Size, plan: bool) -> String {
+        let mut line = size.line(plan);
+        if let Some(reason) = &self.scope.wide {
+            line.push_str(&format!(" full set, Ting not used: {reason}."));
+        }
+        line
     }
 
     fn current_tests(&self, id: &str, level: &str, picked: &crate::select::Selection) -> Result<Option<BTreeSet<String>>, String> {
@@ -133,6 +141,9 @@ impl Run<'_> {
     }
 
     fn selecting(&self, id: &str, level: &str, file: &str, why: &[String]) -> Result<BTreeSet<String>, String> {
+        if self.scope.wide.is_some() || why.iter().any(|reason| reason.starts_with("full set, Ting not used")) {
+            return Ok(BTreeSet::new());
+        }
         let changed = self.scope.changed.get(&(id.to_string(), level.to_string())).cloned().unwrap_or_default();
         let mut out = BTreeSet::new();
         for reason in why {
