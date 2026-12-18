@@ -772,6 +772,36 @@ anything is built (the roots, Ting's reach and the stored results), so `--plan` 
 and Swift files are checked, because those are the languages Jin's runners test (rule 11.1). A file in another
 language, a document or a data file is never refused by this rule. [creator, Bob]
 
+11.10 Under Cargo, the folders of one repository share their builds. A run's build starts from what an earlier build
+of the repository at the same base already compiled, not from nothing.
+
+- **The cache and its key.** Jin keeps one Cargo build folder per base commit, the cache, in the repository's folder
+  of the state folder (rule 12.1). The base commit is the commit `--base` resolves to (rule 9.2). A run whose base
+  commit has no cache uses the cache of the newest commit that is an ancestor of its base. With none, it builds from
+  nothing.
+- **Where a run builds.** A run builds where it would without a cache: in the build folder Cargo names for the
+  workspace, or in a folder of Jin's own when another `cjin` holds that one (rule 10.8). When that folder is missing
+  or empty, Jin first fills it with a copy of the cache, cloned where the file system can clone. A folder that already
+  holds a build is used as it is.
+- **What a run may write.** A run never builds in a cache and never changes one. When its build ends without error
+  and its base commit has no cache, Jin copies its build folder as that commit's cache. The copy is made in a new
+  folder and moved into place, so a cache is whole or absent. When two runs do this at once, the first to move its
+  copy into place wins, and the other drops its copy. Jin keeps the three caches of a repository made most recently,
+  and removes an older one when it places a new one. A run whose cache is removed while it copies it builds what its
+  copy lacks.
+- **Why a receipt stays true.** Jin never takes Cargo's word that a unit is up to date: Cargo judges by file times,
+  and a copied build folder holds what another folder compiled. A unit that Cargo did not compile in this run is used
+  only when the store holds what it was built from, recorded when it was compiled under trace (rule 4.13), and every
+  one of those files has the same content in this folder now. Otherwise Jin has Cargo build that package again,
+  traced. The store is shared by the folders of the repository (rule 12.1). It keeps what a unit was built from as
+  repository paths and their content, never as the paths of the folder that built it. So a unit from the cache counts
+  exactly as one built here, and a receipt names only inputs whose content Jin checked in this folder. A read in the
+  build folder is attributed as rule 11.8 says, to the unit that made the file, wherever that unit was compiled.
+- **What it says.** The run says once which commit's cache it started from, or that it had none. `--plan` and
+  `proven` neither copy nor make a cache (rules 9.5 and 9.8).
+
+[Bob, creator, answer]
+
 ## 12. The store
 
 12.1 Jin keeps its results and receipts in its database: one database per repository per machine. A repository is
@@ -871,6 +901,7 @@ The feedback, by the rule that makes it:
 | A tool that builds all its test targets | 11.4 |
 | `code slop warning: test too deep`, printed first | 13.4 |
 | Reads not observed: test tools run untraced, and programs the system protects from tracing | 11.5 |
+| Which commit's Cargo build cache a run started from, or that it had none | 11.10 |
 
 ## 14. What was removed from earlier versions
 
