@@ -1,4 +1,3 @@
-//! One node at one level: trusted by its receipt, or its picked tests answered or run and its receipt written.
 use crate::prove::{Decision, Run};
 use crate::spare::spare;
 use crate::select::Selection;
@@ -12,8 +11,6 @@ use cjin_rows::{Row, WT};
 use cjin_store::HeldTest;
 use std::collections::{BTreeMap, BTreeSet};
 
-/// How one node at one level ended: it holds by the receipt with this id, or it did not hold and blocks the levels
-/// above it, with why.
 pub(crate) enum Step {
     Holds(String),
     Blocked(String),
@@ -74,6 +71,7 @@ impl Run<'_> {
         let mut results: Vec<HeldTest> = stored.answered.iter()
             .map(|(c, a)| HeldTest { test: c.id.clone(), result: a.result_id.clone(), outcome: a.outcome.clone() }).collect();
         results.extend(report.ran[ran..].iter().map(|r| HeldTest { test: r.case.id.clone(), result: r.result_id.clone(), outcome: r.outcome.clone() }));
+        results.retain(|t| !self.ignored.contains(&t.test));
         let mut rows: Vec<Row> = stored.rows.into_iter().flat_map(|(_, rows)| rows).collect();
         rows.extend(report.ran[ran..].iter().flat_map(|r| r.rows.iter().cloned()));
         let whole = picked.files.keys().cloned().collect();
@@ -81,7 +79,7 @@ impl Run<'_> {
         let mut left = self.left.remove(&key).unwrap_or_default();
         left.extend(stored.left_out.iter().map(|(case, _)| files.get(&case.id).cloned().unwrap_or_else(|| case.file())));
         left.extend(taken);
-        let held = Held { left, results, dropped: stored.dropped, whole, rows, children, full: picked.all.is_some() && left_out == 0, left_out };
+        let held = Held { ignored: self.ignored.clone(), left, results, dropped: stored.dropped, whole, rows, children, full: picked.all.is_some() && left_out == 0, left_out };
         match write(world, &self.scope, id, level, &changed, held, &files)? {
             Ok(rid) => {
                 let receipt = world.store.receipt(&rid).map_err(|e| format!("4:{e}"))?;
@@ -108,8 +106,6 @@ impl Run<'_> {
         }
     }
 
-    /// How many listed tests of node `id` were left out because their files declare no level, and in how many files:
-    /// those in its paths, or, for the repository node, every one listed. A receipt with any is partial (ruling 74).
     fn left_out(&self, id: &str) -> (usize, usize) {
         let mut tests = BTreeSet::new();
         let mut files = BTreeSet::new();
@@ -170,10 +166,15 @@ impl Run<'_> {
             launch.files.insert(case.id.clone(), world.runners.runner(kind).file_of(case)?);
         }
         let (runners, config, ready) = (world.runners, world.config, world.ready);
+        let ignored = self.ignored.clone();
         let outcome = launch.run(world.store, world.platform, to_run, report, self.ask.jobs.max(1), ready, |unit| {
             let case = unit[0];
             let runner = config.runner(&case.runner).ok_or_else(|| format!("no runner {}", case.runner))?;
             let claim = |run: &mut cjin_runner::TestRun, case: &TestCase| {
+                if run.outcome == "fail" && ignored.contains(&case.id) {
+                    run.outcome = "error".into();
+                    run.why = "an ignored test failed; Jin cannot tell a failing live service from failing code".into();
+                }
                 run.rows.extend(claims.get(&case.id).into_iter().flatten().cloned());
                 run.rows.sort();
                 run.rows.dedup();

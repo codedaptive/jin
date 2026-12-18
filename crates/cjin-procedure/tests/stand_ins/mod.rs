@@ -1,5 +1,4 @@
 // codechi:test rit
-//! A small repository behind the stand-ins: zones `a` and `b`, a file in no zone, tests at three levels.
 mod refusing;
 use cjin_cases::{JinConfig, RunnerConfig, TestCase, ZoneConfig};
 use cjin_procedure::{prove, Ask, Proved, Runners, World};
@@ -14,85 +13,55 @@ use std::sync::Mutex;
 use std::time::SystemTime;
 use store_memory::Memory;
 
-/// The test files and their declared levels.
 pub const TESTS: [(&str, &str); 5] = [
     ("a/test_one.py", "zut"), ("a/test_three.py", "zut"), ("a/test_two.py", "zit"), ("b/test_b.py", "zut"), ("top/test_all.py", "rit"),
 ];
 
-/// The id of the one test in `file`.
 pub fn id(file: &str) -> String {
     let name = file.rsplit('/').next().unwrap().trim_end_matches(".py");
     format!("py:{file}::{name}")
 }
 
-/// The repository, the answers of Ting and the runner, and the store, kept across proofs.
 pub struct Repo {
     pub states: BTreeMap<String, String>,
     pub base: BTreeMap<String, String>,
-    /// Test files Ting lists with no declaration, and with a declared word of their own.
     pub undeclared: Vec<String>,
     pub declared: Vec<(String, String)>,
     pub reaches: BTreeMap<String, Vec<String>>,
     pub notes: Vec<Note>,
     pub stale: Vec<String>,
+    pub ignored: Vec<String>,
+    pub include_ignored: bool,
     pub outcomes: BTreeMap<String, String>,
-    /// Besides its own file, the files each test reads; a test not named reads its zone's `src.py`.
     pub reads: BTreeMap<String, Vec<String>>,
-    /// Tests the runner lists but gives no result for.
     pub silent: Vec<String>,
-    /// The file of each cargo-style test (`rs:`), written inside product code.
     pub inline: BTreeMap<String, String>,
-    /// Test files Ting reaches only through uncertain edges.
     pub uncertain: Vec<String>,
-    /// Runner roots (`runner:root`) whose listing fails, naming no test.
     pub failing: Vec<String>,
-    /// Runner roots (`runner:root`) whose listing fails for good, as a build that does not compile does.
     pub broken: Vec<String>,
-    /// Files outside the worktree (absolute paths), each declared `outside`, with their states.
     pub outside: BTreeMap<String, String>,
-    /// Whether the store refuses every receipt.
     pub refuse: bool,
-    /// Files a sparse checkout leaves out: their index entry is in `states`, the disk has nothing.
     pub sparse: Vec<String>,
-    /// Zones besides `a` and `b`, each with its declared paths.
     pub zones: Vec<(String, Vec<String>)>,
-    /// The pytest runner's roots, as `jin.toml` writes them (`a`, `b` and `top` unless set), and the cargo runner's
-    /// (`a` unless set).
     pub roots: Vec<String>,
     pub cargo_roots: Vec<String>,
-    /// The swift runner's (`sw`) roots: no swift runner unless set.
     pub swift_roots: Vec<String>,
-    /// How many file runs a proof may start before `ready` says no time is left (no bound when None), and the file
-    /// runs at once.
     pub budget: Option<usize>,
     pub jobs: usize,
-    /// A test whose run kills the proof (its runner panics, as a killed process would end it).
     pub kill: Option<String>,
-    /// The most file runs under way at once, across proofs.
     pub peak: std::sync::atomic::AtomicUsize,
-    /// What each proof said before its report, in order, across proofs.
     pub said: Mutex<Vec<String>>,
-    /// The files each test probes for existence (`stat`), besides what it reads.
     pub probes: BTreeMap<String, Vec<String>>,
-    /// The files each test is built from, kept as its result's group, apart from what it reads.
     pub compiled: BTreeMap<String, Vec<String>>,
-    /// The runner roots (`runner:root`) listed, in order, across proofs.
     pub listed: Mutex<Vec<String>>,
-    /// Whether a listing records what it read (each listed test's file, at its state now, and its folder's list of
-    /// names, which never changes here), so a stored listing is current while those files are unchanged; without, no
-    /// stored listing is ever current.
     pub listing_rows: bool,
-    /// The `jobs` each preparation was given, across proofs.
     pub prepared: Mutex<Vec<usize>>,
     pub store: Memory,
-    /// The prefixes every stored-failure query was limited to, across proofs.
     pub asked: Mutex<Vec<String>>,
     pub holders: BTreeMap<String, String>,
 }
 
 impl Repo {
-    /// Everything committed at its first state; `a/src.py` reaches the tests of zone `a` and the repository's test,
-    /// `b/src.py` those of zone `b`, except `a/test_three.py`, which nothing reaches. Every test passes.
     pub fn new() -> Repo {
         let mut states: BTreeMap<String, String> =
             ["a/src.py", "b/src.py", "Makefile"].iter().map(|f| (f.to_string(), "1".to_string())).collect();
@@ -103,6 +72,7 @@ impl Repo {
         ].into();
         let outcomes = TESTS.iter().map(|(f, _)| (id(f), "pass".to_string())).collect();
         Repo {
+            ignored: Vec::new(), include_ignored: false,
             base: states.clone(), states, undeclared: Vec::new(), declared: Vec::new(), reaches, notes: Vec::new(), stale: Vec::new(), outcomes,
             reads: BTreeMap::new(), silent: Vec::new(), inline: BTreeMap::new(), uncertain: Vec::new(), failing: Vec::new(), broken: Vec::new(),
             outside: BTreeMap::new(), refuse: false, sparse: Vec::new(), zones: Vec::new(), listed: Mutex::default(),
@@ -114,15 +84,14 @@ impl Repo {
         }
     }
 
-    /// Edits `file` in the worktree.
     pub fn edit(&mut self, file: &str, state: &str) {
         self.states.insert(file.into(), state.into());
     }
 
-    /// Proves at `level` with `--base HEAD`, and `zone`, `plan` and `full` as given.
     pub fn prove(&self, level: &str, zone: Option<&str>, plan: bool, full: bool) -> (Report, Result<Proved, String>) {
         self.with_world(|world| {
             let ask = Ask {
+                include_ignored: self.include_ignored,
                 level: level.into(), zone: zone.map(String::from), base: "HEAD".into(), plan, full, because: "asked".into(), jobs: self.jobs,
             };
             let mut report = Report::default();
@@ -131,7 +100,6 @@ impl Repo {
         })
     }
 
-    /// Asks `proven` at `level`, and `zone` as given.
     #[allow(dead_code)]
     pub fn proven(&self, level: &str, zone: Option<&str>) -> (Report, Result<(), String>) {
         self.with_world(|world| {
@@ -141,7 +109,6 @@ impl Repo {
         })
     }
 
-    /// `act` over the world of these stand-ins.
     fn with_world<R>(&self, act: impl FnOnce(&World) -> R) -> R {
         let config = self.config();
         let mut files: Vec<TestFile> = TESTS.iter().map(|(f, l)| TestFile { path: f.to_string(), level: Some(l.to_string()) }).collect();
@@ -169,6 +136,7 @@ impl Repo {
             BTreeMap::new()
         };
         let runners = Fakes {
+            ignored: &self.ignored,
             results: self.results(), inline: self.inline.clone(), failing: self.failing.clone(), broken: self.broken.clone(), listed: &self.listed,
             kill: self.kill.clone(), active: Default::default(), peak: &self.peak, started: Default::default(), files,
             parallel: self.jobs > 1, prepared: &self.prepared, holders: self.holders.clone(), sparse: self.sparse.iter().cloned().collect(),
@@ -186,8 +154,6 @@ impl Repo {
         act(&world)
     }
 
-    /// `jin.toml`: levels zut, zit, rit; zones `a` and `b`; a pytest runner (`py`) over `a`, `b` and `top`, and a
-    /// cargo runner (`rs`) over `a`.
     fn config(&self) -> JinConfig {
         let mut config = JinConfig {
             levels: ["zut", "zit", "rit"].map(String::from).to_vec(),
@@ -206,7 +172,6 @@ impl Repo {
         config
     }
 
-    /// Each test's run: its outcome, and as its rows its own file and what it reads, at their states now.
     fn results(&self) -> BTreeMap<String, Result<TestRun, RunError>> {
         let mut results: BTreeMap<String, Result<TestRun, RunError>> = self.outcomes.iter().map(|(test, outcome)| {
             let file = self.inline.get(test).cloned().unwrap_or_else(|| test.trim_start_matches("py:").split("::").next().unwrap().to_string());
@@ -269,13 +234,13 @@ impl Repository for SparseRepo {
     }
 }
 
-/// The ids of the tests that ran.
 #[allow(dead_code)]
 pub fn ran(report: &Report) -> Vec<String> {
     report.ran.iter().map(|r| r.case.id.clone()).collect()
 }
 
 struct Fakes<'a> {
+    ignored: &'a [String],
     parallel: bool,
     results: BTreeMap<String, Result<TestRun, RunError>>,
     inline: BTreeMap<String, String>,
@@ -325,7 +290,8 @@ impl Runner for Fakes<'_> {
         rows.extend(folders);
         rows.sort();
         rows.dedup();
-        Ok(Discovery { ignored: Vec::new(), rows, tests })
+        let (ignored, tests) = tests.into_iter().partition(|id| self.ignored.contains(id));
+        Ok(Discovery { ignored, rows, tests })
     }
 
     fn run_file(&self, cases: &[&TestCase]) -> Result<Vec<TestRun>, RunError> {
@@ -352,8 +318,6 @@ impl Runner for Fakes<'_> {
     }
 }
 
-/// Every worktree row's state is the repository's, an outside file's is its own, an existence row's `f` or `-`; a
-/// declaration (`decl`) and a lock or toolchain file (`cjin_rows::settled`) never change.
 struct States(BTreeMap<String, String>, PathBuf, BTreeMap<String, String>);
 
 impl RowSource for States {

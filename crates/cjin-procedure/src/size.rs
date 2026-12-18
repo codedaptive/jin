@@ -1,13 +1,9 @@
-//! The size of a proof, said before anything runs (ruling 48).
 use crate::prove::{Decision, Run};
 use crate::spare::listed_tests;
 use crate::stored::stored;
 use cjin_cases::TestCase;
 use std::collections::{BTreeMap, BTreeSet};
 
-/// What a proof would run: how many tests, the milliseconds stored durations give and how many have none, the test
-/// files whose count no stored listing gives, and how many tests each changed file selected; and of the same proof's
-/// tests, how many are answered (by stored results, receipts, or left alone) and how many a refusal holds back.
 #[derive(Default)]
 struct Size {
     tests: usize,
@@ -20,10 +16,6 @@ struct Size {
 }
 
 impl Run<'_> {
-    /// The size of what this proof runs, from the tests each picked level judged it must run: how many, the time
-    /// their stored durations give, and the changed files that selected the most, largest first; counted against all
-    /// the tests of the proof, those answered (`by_receipt` of them by receipts) and held back included, so that each
-    /// call of a bounded proof says the same total (ruling 93).
     pub(crate) fn size(&self, by_receipt: usize) -> Result<String, String> {
         let mut size = Size { answered: by_receipt, ..Size::default() };
         for (id, level) in &self.order {
@@ -50,11 +42,6 @@ impl Run<'_> {
         Ok(size.line(false))
     }
 
-    /// The same said with `--plan`, from what is known without listing or building: the tests the current stored
-    /// listings name in each picked file (for a full run, every test of the node and level they name, product files
-    /// included), less those a stored result answers; and the files, or with a full run the nodes, no current stored
-    /// listing covers, whose count is not yet known. A test in one of `refused` (files a proof refuses until they declare
-    /// their level) is never counted.
     pub(crate) fn plan_size(&self, refused: &BTreeSet<String>) -> Result<String, String> {
         let world = self.world;
         let mut size = Size::default();
@@ -75,7 +62,7 @@ impl Run<'_> {
             }
             let mut doubtful = BTreeSet::new();
             for (file, why) in picked.files.iter().chain(&picked.uncertain).filter(|(file, _)| !refused.contains(*file)) {
-                let Some(known) = listed_tests(world, &self.scope, id, file, picked)? else {
+                let Some(known) = listed_tests(world, &self.scope, id, file, picked, self.ask.include_ignored)? else {
                     size.unknown.insert(file.clone());
                     continue;
                 };
@@ -122,9 +109,6 @@ impl Run<'_> {
         Ok(size.line(true))
     }
 
-    /// Every test of node `id` at `level` the current stored listings name: every source the run would list for each
-    /// runner root sharing files with the node (`cases::targets`) needs a current one; None when one has none, so the
-    /// count is not yet known.
     fn current_tests(&self, id: &str, level: &str, picked: &crate::select::Selection) -> Result<Option<BTreeSet<String>>, String> {
         let world = self.world;
         let current = |row: &cjin_rows::Row| world.rows.current(row);
@@ -136,7 +120,7 @@ impl Run<'_> {
                     let Some(inventory) = cjin_discovery::matching_inventory(world.store, &format!("{}:{source}", runner.name), &current)? else {
                         return Ok(None);
                     };
-                    for test in inventory.tests {
+                    for test in inventory.tests.into_iter().chain(inventory.ignored.into_iter().filter(|_| self.ask.include_ignored)) {
                         let Some(file) = crate::write::owner_file(world, &self.scope, &test)? else { continue };
                         if self.scope.owns(id, level, &file) || self.scope.owns_product(id, level, &file) {
                             known.insert(test);
@@ -148,9 +132,6 @@ impl Run<'_> {
         Ok(Some(known))
     }
 
-    /// The changed files that selected a test of `file` in node `id` at `level`, from why it was picked: the file
-    /// itself when it is new or changed, each changed file Ting says reaches it, the file an earlier run saw it read,
-    /// the changed files of a zone it reaches; a full run selects every test.
     fn selecting(&self, id: &str, level: &str, file: &str, why: &[String]) -> Result<BTreeSet<String>, String> {
         let changed = self.scope.changed.get(&(id.to_string(), level.to_string())).cloned().unwrap_or_default();
         let mut out = BTreeSet::new();
@@ -172,9 +153,6 @@ impl Run<'_> {
 }
 
 impl Size {
-    /// The line: how many tests, the time stored durations give, the files whose count is not yet known, and the ten
-    /// changed files that selected the most tests, largest first. A count or a time not known is said to be not yet
-    /// known, never 0 (ruling 68).
     fn line(&self, plan: bool) -> String {
         let verb = if plan { "would run" } else { "runs" };
         let count = |n: usize| if n == 1 { "1 test".to_string() } else { format!("{n} tests") };
@@ -218,8 +196,6 @@ impl Size {
         line
     }
 
-    /// What of the proof's tests is not run: `: <n> answered` (by stored results, receipts, or left alone as ruling 39
-    /// allows) and `, <n> held back by a refusal`.
     fn others(&self) -> String {
         let mut said = format!(": {} answered (by stored results, receipts, or left alone)", self.answered);
         if self.held > 0 {
@@ -229,7 +205,6 @@ impl Size {
     }
 }
 
-/// `ms` as seconds under a minute, else as minutes.
 fn time(ms: i64) -> String {
     if ms < 60_000 { format!("{} s", (ms + 999) / 1000) } else { format!("{:.1} min", ms as f64 / 60_000.0) }
 }

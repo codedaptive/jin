@@ -29,17 +29,17 @@ fn relists_only_changed_roots() {
 }
 
 #[test]
-fn one_ignored_finding_survives_cached_discovery() {
+fn ignored_ids_survive_cached_discovery() {
     let db = Memory::default();
     let configs = [RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["a".into(), "b".into()], program: None }];
     let row = Row::new(WT, "file", "hash");
     db.save_inventory("r:a", "k", &[row.clone()], &[], &["r:a/unit/lib::skip".into()]).unwrap();
     let runner = Fake { rows: vec![row], ignored: vec!["r:b/unit/lib::other".into()], ..Default::default() };
     for expected in [vec!["r:b"], vec![]] {
-        let (tests, listed, finding, _) = discover_all(&configs, &|_| &runner, &|_| {}, &|r| r.hash.clone(), &db).unwrap();
+        let (tests, listed, ignored, _) = discover_all(&configs, &|_| &runner, &|_| {}, &|r| r.hash.clone(), &db).unwrap();
         assert!(tests.is_empty());
         assert_eq!(listed, expected);
-        assert_eq!(finding.unwrap(), "2 tests are marked ignored and never run: r:a/unit/lib::skip, r:b/unit/lib::other");
+        assert_eq!(ignored, ["r:a/unit/lib::skip", "r:b/unit/lib::other"]);
     }
 }
 

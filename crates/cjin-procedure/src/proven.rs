@@ -10,7 +10,9 @@ pub fn proven(world: &World, level: &str, zone: Option<&str>, report: &mut Repor
     let ask = Ask { level: level.to_string(), zone: zone.map(String::from), base: "HEAD".into(), full: true, ..Ask::default() };
     let mut findings = Vec::new();
     let scope = Scope::open(world, &ask, &mut findings)?;
-    let unsettled = crate::failing::unsettled(world, &scope)?;
+    let ignored = crate::ignored::stored_ignored(world)?;
+    let mut unsettled = crate::failing::unsettled(world, &scope)?;
+    unsettled.retain(|test| !ignored.contains(test));
     let mut nodes: Vec<(String, &Vec<String>)> = scope.zones.iter().map(|z| (z.clone(), &scope.zone_levels)).collect();
     if scope.root {
         nodes.push((ROOT.to_string(), &scope.repo_levels));
