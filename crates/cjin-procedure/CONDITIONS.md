@@ -6,6 +6,7 @@ are `rit`.
 
 | Public operation | Condition | Test |
 |---|---|---|
+| `prove`, `--plan` | 11.9: a changed Rust, Python or Swift file in scope that no runner covers (roots, pytest's every .py, Ting's reach to a root test, a stored result's reads or build inputs) is refused (exit 3) naming the file; other kinds, deleted files and zones not visited are not | `no_runner_refuses` |
 | `prove` | The tests the change reaches run; when every test of the level holds the receipt is written, with each file's hash. | `run_and_write` |
 | `prove` | A receipt that matches the code is trusted and said: nothing below it runs. | `trust` |
 | `prove` | Each zone goes from its lowest level up; a level's receipt relies on the one below it. | `descend` |
