@@ -1,0 +1,42 @@
+use std::fmt;
+use std::path::PathBuf;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum OpenError {
+    Missing(PathBuf),
+    Newer { path: PathBuf, found: i32, ours: i32 },
+    Older { path: PathBuf, found: i32, ours: i32 },
+    NotLocal { path: PathBuf, file_system: String },
+    Busy(String),
+    Unreadable(String),
+}
+
+impl fmt::Display for OpenError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Missing(path) => write!(f, "no database at {}", path.display()),
+            Self::Newer { path, found, ours } => write!(f,
+                "the database {} has schema {found}, newer than this program's {ours}; install the newer program",
+                path.display()),
+            Self::Older { path, found, ours } => write!(f,
+                "the database {} has schema {found}, older than this program's {ours}; run a command that writes first",
+                path.display()),
+            Self::NotLocal { path, file_system } => write!(f,
+                "{} is on a {file_system} file system; keep the database on a local disk", path.display()),
+            Self::Busy(why) => write!(f, "the database stayed busy for 30 seconds ({why})"),
+            Self::Unreadable(why) => write!(f, "database error: {why}"),
+        }
+    }
+}
+
+impl std::error::Error for OpenError {}
+
+impl From<OpenError> for String {
+    fn from(error: OpenError) -> String {
+        error.to_string()
+    }
+}
+
+#[cfg(test)]
+#[path = "open_error_tests.rs"]
+mod tests;
