@@ -82,6 +82,9 @@ impl Paths for Refusing<'_> {
     fn readers(&self, kind: &str, name: &str) -> Result<BTreeSet<(String, String)>, String> {
         self.0.readers(kind, name)
     }
+    fn built_from(&self, kind: &str, name: &str, hash: Option<&str>) -> Result<BTreeSet<(String, String)>, String> {
+        self.0.built_from(kind, name, hash)
+    }
 }
 
 impl Inventories for Refusing<'_> {
