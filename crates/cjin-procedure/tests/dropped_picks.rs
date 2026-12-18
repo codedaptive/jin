@@ -129,3 +129,42 @@ fn unlisted_stored_failure_still_blocks_proof() {
     assert!(!ran(&report).iter().any(|test| test == old), "{text}");
     assert!(!report.findings.iter().any(|line| line.contains(old) && line.contains("dropped")), "{text}");
 }
+
+#[test]
+fn ids_only_in_another_folders_results_are_dropped() {
+    let file = "a/test_zone_tool_start_runner.py";
+    let kept = "py:a/test_zone_tool_start_runner.py::test_cmd_warm_zone[default]";
+    let elsewhere = ["caller-env-and-manifest", "caller-env", "manifest", "no-env", "empty-manifest", "two-zones", "missing-zone"]
+        .map(|p| format!("py:a/test_zone_tool_start_runner.py::test_cmd_warm_zone[{p}]"));
+    let folder = |ids: &[String]| {
+        let mut repo = Repo::new();
+        repo.states.insert(file.into(), "1".into());
+        repo.states.insert("a/data.json".into(), "1".into());
+        repo.base = repo.states.clone();
+        repo.declared.push((file.into(), "zut".into()));
+        for test in ids.iter().map(String::as_str).chain([kept]) {
+            repo.outcomes.insert(test.into(), "pass".into());
+            repo.reads.insert(test.into(), vec!["a/data.json".into()]);
+        }
+        repo
+    };
+    let mut other = folder(&elsewhere);
+    other.edit("a/data.json", "2");
+    other.prove("zut", Some("a"), false, true).1.unwrap();
+    let mut here = folder(&[]);
+    here.store = std::mem::take(&mut other.store);
+    here.edit("a/data.json", "3");
+    let (report, proved) = here.prove("zut", Some("a"), false, false);
+    let text = report.text();
+    proved.unwrap_or_else(|e| panic!("{e} {text}"));
+    assert_eq!(report.exit, 0, "{text}");
+    assert!(report.refusal.is_none() && !text.contains("--full"), "{text}");
+    assert_eq!(ran(&report), vec![kept.to_string()], "{text}");
+    for old in &elsewhere {
+        assert!(report.findings.iter().any(|line| line.starts_with(old.as_str()) && line.contains("dropped")
+            && line.ends_with("nothing runs in its place.")), "{old}: {text}");
+    }
+    let receipt = here.store.latest_receipt("zone:a", "zut").unwrap().unwrap();
+    assert!(receipt.tests.iter().any(|t| t.test == kept), "{text}");
+    assert!(!receipt.tests.iter().any(|t| elsewhere.contains(&t.test)), "{text}");
+}
