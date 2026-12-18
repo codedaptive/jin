@@ -3,7 +3,8 @@
 //! the positions it holds, so the owners of a row are found without reading any other set.
 use super::predicates::*;
 use super::Database;
-use ccsrv_db::persistence_kit::{RowStore, StoragePredicate, TypedValue, Column};
+use super::next_position::next_position;
+use ccsrv_db::persistence_kit::{Column, RowStore, StoragePredicate, TypedValue};
 use ccsrv_db::{int_of, text_of, Db, DbError};
 use cjin_rows::{program_hash, Row};
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -36,20 +37,6 @@ pub(super) fn positions_of(store: &dyn RowStore, rows: &[&Row]) -> Result<HashMa
         }
     }
     Ok(found)
-}
-
-/// The rows at `positions`, in the order given. Err when one is not in the dictionary.
-pub(super) fn rows_at(store: &dyn RowStore, positions: &[usize]) -> Result<Vec<Row>, DbError> {
-    let distinct: BTreeSet<i64> = positions.iter().map(|&p| p as i64).collect();
-    let distinct: Vec<i64> = distinct.into_iter().collect();
-    let mut by_position = HashMap::new();
-    for chunk in distinct.chunks(CHUNK) {
-        for row in store.query("input_rows", Some(&among_ints("input_rows", "position", chunk)), &[], None, None).map_err(Db::kit)? {
-            let input = Row::new(&text_of(&row, "kind"), text_of(&row, "name"), text_of(&row, "hash"));
-            by_position.insert(int_of(&row, "position") as usize, input);
-        }
-    }
-    positions.iter().map(|p| by_position.get(p).cloned().ok_or_else(|| DbError::Backend(format!("missing input row {p}")))).collect()
 }
 
 /// Prepare the data and all strings before taking SQLite's writer lock.
@@ -108,13 +95,13 @@ impl Database {
         let wanted: Vec<&Row> = wanted.iter().collect();
         loop {
             let (start, positions) = self.read("publish", |store| {
-                Ok((store.count("input_rows", None).map_err(Db::kit)?, positions_of(store, &wanted)?))
+                Ok((next_position(store)?, positions_of(store, &wanted)?))
             }).map_err(|e| e.to_string())?;
             let mut inputs = Inputs { start, positions, added: vec![], sets: HashMap::new(), links: vec![], groups: HashSet::new() };
             let prepared = prepare(&mut inputs)?;
             let Inputs { added, sets, links, .. } = inputs;
             let committed = self.write("publish", |store| {
-                if !added.is_empty() && store.count("input_rows", None).map_err(Db::kit)? != start {
+                if !added.is_empty() && next_position(store)? != start {
                     return Ok(false);
                 }
                 for (offset, row) in added.iter().enumerate() {

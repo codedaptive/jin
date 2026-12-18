@@ -6,11 +6,13 @@ use ccsrv_db::{Db, DbError};
 use cjin_rows::{Row, GROUP};
 use std::collections::{BTreeSet, HashMap};
 use cjin_store::*;
+use super::set_cache::SetCache;
 
 impl Paths for Database {
     fn groups_of(&self, wanted: &[(String, String)]) -> Result<HashMap<(String, String), Vec<Row>>, String> {
         self.read("groups_of", |store| {
                 let mut out: HashMap<(String, String), Vec<Row>> = HashMap::new();
+                let mut sets = SetCache::default();
                 for (name, hash) in wanted {
                     let which = all_eq("groups", &[("name", name), ("hash", hash)]);
                     for row in store.query("groups", Some(&which), &[], None, None).map_err(Db::kit)? {
@@ -18,7 +20,7 @@ impl Paths for Database {
                         out.entry((name.clone(), hash.clone())).or_default().push(member);
                     }
                     for (_, _, digest) in self.links_of(store, "group", name, Some(hash))? {
-                        out.insert((name.clone(), hash.clone()), self.set_rows(store, &digest)?);
+                        out.insert((name.clone(), hash.clone()), sets.rows(store, &digest)?);
                     }
                 }
                 Ok(out)
