@@ -71,8 +71,6 @@ impl Run<'_> {
         self.ignored.extend(ignored.iter().cloned());
         if self.ask.include_ignored {
             tests.extend(ignored.iter().filter_map(|test| configs.iter().find_map(|runner| TestCase::parse(test, runner))));
-        } else {
-            report.findings.extend(crate::ignored_line::ignored_line(ignored.len()));
         }
         for runner in &configs {
             for root in &runner.roots {

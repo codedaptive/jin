@@ -62,7 +62,7 @@ impl Run<'_> {
         listed.extend(self.listed.values().flatten().map(|l| &l.case.id));
         let mut files: BTreeMap<String, Missing<'a>> = BTreeMap::new();
         for (test, why) in &picked.ids {
-            if self.ignored.contains(test) || listed.contains(test) || why.iter().any(|w| w.starts_with(crate::failing::STORED)) {
+            if (!self.ask.include_ignored && self.ignored.contains(test)) || listed.contains(test) || why.iter().any(|w| w.starts_with(crate::failing::STORED)) {
                 continue;
             }
             let Some(file) = crate::write::file_of(self.world, test)? else { continue };
