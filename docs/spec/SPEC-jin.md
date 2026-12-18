@@ -565,7 +565,7 @@ cjin prove --level <word> --full --because "<reason>" [--zone <name>] [--include
 | --- | --- |
 | `--level <word>` | The level to prove up to, one of `levels`. Required. |
 | `--zone <name>` | One zone of `jin.toml`. |
-| `--base <rev>` | What the change is taken against where a zone has no receipt (rule 6.3). The default is the merge-base with the upstream branch, or `HEAD` when there is no upstream. |
+| `--base <rev>` | What the change is taken against where a zone has no receipt (rule 6.3). The default is the merge-base with the upstream branch. With no upstream it is the fork point from `develop`: the merge-base of `HEAD` with the branch `develop`, or with `origin/develop` when there is no local `develop`. With neither, it is `HEAD` (rule 9.3). |
 | `--plan` | Say what would run and why. Run nothing. |
 | `--full --because "<reason>"` | The full run (rule 5.5). Each needs the other. |
 | `--within <time>` | The caller's bound on this call, such as `150s`, `10m` or `1h30m` (rule 10.3). |
@@ -580,7 +580,19 @@ default of `--base` from ruling 66; `--within` and `--jobs` from rulings 49 and 
 9.3 Before it runs, `prove` says the size: how many tests, the estimated time from stored durations, and the changed
 files that selected the most tests, largest first. On every call of a bounded proof (rule 10.3) the total counts the
 same set of tests, from the first call to the last. A test spared on a later call is reported as answered, not
-dropped. [r48, r93]
+dropped.
+
+When `--base` is not given and `HEAD` has no upstream, the change is taken against the fork point from `develop` (the
+`--base` row above), so the branch's committed work is part of the change. The size says `no upstream: taken against
+the fork point from develop (<commit>); give --base <rev> to take another`, and the report ends with the same line.
+
+With no `develop` either, the change is taken against `HEAD`, and committed work is no change. A zone with no receipt
+whose edits are all committed is then not visited (rule 6.3). Zones whose receipts no longer match are still visited,
+so the run can look complete while the changed zone was never proven. So the size says `no upstream and no develop:
+taken against HEAD; give --base <rev> to prove committed work`, and the report ends with the same line.
+
+Either line is printed whatever was visited and however the run ends, and never changes the exit code (rule 13.2).
+[r48, r93, answer, Bob]
 
 9.4 `--plan` says the same from what is known without building. A count not yet known is printed as "not yet known",
 never as 0. [r48, r68]
@@ -1072,6 +1084,7 @@ The feedback, by the rule that makes it:
 | A note from Ting, as Ting gave it | 7.7 |
 | A wide run: `full set, Ting not used: <reason>`, before the run and in its last line | 7.8 |
 | The size of the run before it starts | 9.3 |
+| A change taken against a default base for want of an upstream (the fork point from `develop`, else `HEAD`), and the option that names a base | 9.3 |
 | A slow test | 10.6 |
 | Why a call under `--within` made no progress | 10.5 |
 | A program's output held open after it exited: not read past 2 seconds; the program and the process that held it | 10.12 |
