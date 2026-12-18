@@ -296,6 +296,19 @@ against that test. [r73]
 4.22 Reads in a shared file run stay shared. The tests of one file that ran together share what that run was seen to
 read, so an edit to a file one of them read can rerun its siblings in the same file. This is accepted. [r80]
 
+4.23 A test the tool reports as skipped did not run, whatever made it skip: a skip mark, a condition, or the test
+skipping itself, as a pytest test does when an input it needs is absent. A skip is not a result (rule 4.1): never a
+pass, never a failure and never an error.
+
+- **It is counted.** Each call says once how many of the tests it ran were skipped, and names them.
+- **It is a test with no result.** Its node's receipt is partial (rule 4.6). Where it has no other stored result, it
+  is picked again only where a change reaches it (rule 6.7).
+- **An earlier Jin's error for a skip no longer answers.** A stored error saved only because the test was skipped
+  (`the runner did not run exactly one test: 1 skipped`) is not a result. The test is treated as never having run,
+  and no `forget` is needed.
+
+[creator]
+
 ## 5. The procedure
 
 5.1 One procedure runs at every level:
@@ -796,7 +809,14 @@ the program has exited, Jin reads its output for at most 2 seconds more, and und
 ## 11. Runners and languages
 
 11.1 A runner lists the tests of its tool and runs the ones Jin selects. Jin runs Cargo, pytest and Swift. The
-rebuilt Jin is never narrower than Jin 1. [design, r54]
+rebuilt Jin is never narrower than Jin 1.
+
+A runner lists what its tool collects when it is run as usual over the runner's roots, and nothing more. A file the
+tool's own configuration keeps out of collection is never listed, even when Jin lists that file alone. Under pytest
+that is the `collect_ignore` and `collect_ignore_glob` of a `conftest.py`, the `python_files` patterns,
+`norecursedirs`, and `--ignore` in its options. Such a file is not a test file (rule 3.3).
+
+[design, r54, creator]
 
 11.2 Other languages are added one at a time, each as a complete runner that passes the runner contract suite and a
 fixture repository in its language. [r54]
@@ -840,6 +860,21 @@ each tool's sandbox once. [r59, answer, creator]
 11.6 Tests that cannot be listed are unknown, never absent. When a root's tests cannot be listed (its build fails,
 the tool is missing), `prove`, `proven` and `--plan` refuse for that root and say why. They never print "no test"
 for it. [r78]
+
+- **One file the tool cannot collect does not make its root unlistable.** Under pytest, a module that fails to import
+  is such a file. It is named once, with what the tool printed for it (bounded as rule 10.11 bounds a test's output),
+  and the rest of the root is listed and runs. The file's tests are unknown, so its node's receipt is partial (rule
+  4.6). When the call would pick the file (it is new or changed, Ting reaches it from a changed file, or a wide run
+  covers its zone; rules 6.4 and 7.8), its tests cannot be built: the call ends as for a test in error (exit 1), with
+  what the tool printed. Otherwise the file is left out, and the exit code does not change.
+- **A listing answers only where what it read is the same.** A listing Jin keeps, failed or not, answers in a folder
+  only where every file it was seen to read is the same there, as a stored result does. Otherwise its root is listed
+  afresh. A listing that read a file git does not track is used for its own call and never kept, and the file is
+  named once. `proven` lists nothing (rule 9.7). Where a kept failed listing answers, it says why, as above. Where no
+  kept listing answers, it says the root's tests are not known because no listing is kept for this code, with no
+  failure text, and it does not refuse: a node there holds only by a receipt that matches its code.
+
+[creator]
 
 11.7 A Swift runner root is one Swift package. `init`, listing, building and `prove` all use the `Package.swift` at
 the runner's root. A nested `Package.swift` is a package of its own only when `jin.toml` lists its folder as a root.
@@ -1012,6 +1047,8 @@ The feedback, by the rule that makes it:
 | A test written inside a product file: its cost and its fix | 3.8 |
 | The count of files in no zone | 2.4 |
 | `<test> is declared zut but reads <path> in zone <zone>` | 4.10 |
+| How many tests were skipped, and which | 4.23 |
+| A file the tool cannot collect, with what it printed; a listing that read a file git does not track | 11.6 |
 | `Ting cannot yet say whether <test> reaches <zone> through its interface` | 4.12 |
 | What the store could not use, and why; its tests run fresh | 12.3 |
 | A change that reaches a zone's public interface | 5.3 |
