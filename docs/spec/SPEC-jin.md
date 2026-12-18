@@ -713,15 +713,25 @@ tracer out, so that it could be traced only by taking away that protection. Jin 
 - **The hardened runtime.** A program signed with it, which the tracer could not be injected into, such as the
   `xcodebuild` of an Xcode beta.
 
-A program the tracer could not be injected into, whose signature does not keep the tracer out, is not this case: that
-is a fault in the tracer, and its test is held back as before.
+A process that a protected program starts, directly or through processes it started, belongs to that program's run.
+When the tracer does not see such a process, whatever reason it gives, the process's reads are that program's
+unobserved reads: no fault in the tracer, never named on its own, and never a reason to hold its test.
 
-The test runs as usual and its result is stored; only that program's reads go unobserved. It is never held back, and never left without a
-result, for that reason. A test that a stored result holds back for that reason alone, saved by an earlier Jin, is
-held no longer: it runs at its next selection. A test held back for any other reason, alone or beside that one, stays
-held. What such a test covers comes from what it is built from, from Ting, and from the reads that were observed.
-Each call says it once, one line per cause, whichever runners met it: one line naming the test tools that ran
-untraced, and one line naming each protected program once. [r59, answer, creator]
+A tool's own sandbox is the same case. A process that such a sandbox keeps the tracer out of goes unobserved,
+whatever program stands above it: no fault in the tracer, and never a reason to hold its test. SwiftPM runs each
+package's manifest program in its sandbox, through `/usr/bin/sandbox-exec`.
+
+A program or process the tracer could not see for any other reason is not this case: that is a fault in the tracer,
+and its test is held back as before. So is a program the tracer could not be injected into whose signature does not
+keep the tracer out, when no protected program started it and no tool's sandbox holds it.
+
+The test runs as usual and its result is stored; only the reads that such a protection kept from the tracer go
+unobserved. It is never held back, and never left without a result, for that reason. A test that a stored result
+holds back for that reason alone, saved by an earlier Jin, is held no longer: it runs at its next selection. A test
+held back for any other reason, alone or beside that one, stays held. What such a test covers comes from what it is
+built from, from Ting, and from the reads that were observed. Each call says it once, one line per cause, whichever
+runners met it: one line naming the test tools that ran untraced, and one line naming each protected program and
+each tool's sandbox once. [r59, answer, creator]
 
 11.6 Tests that cannot be listed are unknown, never absent. When a root's tests cannot be listed (its build fails,
 the tool is missing), `prove`, `proven` and `--plan` refuse for that root and say why. They never print "no test"

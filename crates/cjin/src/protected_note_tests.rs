@@ -1,11 +1,13 @@
 // codechi:test zut
 use super::protected_note::protected_note;
 
+type Row<'a> = (&'a str, Vec<&'a str>, Vec<&'a str>, Vec<&'a str>);
+
 #[test]
 fn protected_note_names_each_program_once() {
     let log = "/usr/bin/log";
     let ssh = "/usr/bin/ssh-keygen";
-    let rows: [(&str, Vec<&str>, Vec<&str>, Vec<&str>); 5] = [
+    let rows: [Row; 5] = [
         ("none", vec![], vec![], vec![]),
         ("both runners", vec![log], vec![log], vec![log]),
         ("cargo only", vec![ssh], vec![], vec![ssh]),

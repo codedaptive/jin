@@ -19,11 +19,15 @@ fn exec(pid: u32, program: &str, base: &str) -> ReportRecord {
     ReportRecord::Exec { pid, program: PathBuf::from(program), base: PathBuf::from(base) }
 }
 
+fn tool(pid: u32, original: &str) -> ReportRecord {
+    ReportRecord::Tool { pid, original: PathBuf::from(original), copy: Ok(PathBuf::from("/t/.hardened/h/copy")) }
+}
+
 fn expected(programs: &[&str]) -> Vec<Unseen> {
     programs.iter().map(|program| Unseen {
         program: PathBuf::from(program),
         why: match *program {
-            "/bin/sh" | "/usr/bin/env" => UnseenWhy::Protected,
+            "/bin/sh" | "/usr/bin/env" | "/usr/bin/sandbox-exec" => UnseenWhy::Protected,
             _ => UnseenWhy::ReadLost,
         },
     }).collect()
@@ -98,6 +102,38 @@ fn traced_result_collects_reads_and_names_each_program_not_seen() {
             ],
             vec![],
             vec!["/bin/sh", "/usr/bin/env"],
+        ),
+        (
+            "SwiftPM's manifests, lost inside sandbox-exec, name the sandbox once",
+            Some("/w/tool"),
+            vec![
+                (200, vec![start(100), tool(201, "/usr/bin/sandbox-exec"), tool(202, "/usr/bin/sandbox-exec")]),
+                (201, vec![start(200), exec(201, "/tmp/T1/core-manifest", "")]),
+                (202, vec![start(200), exec(202, "/tmp/T2/app-manifest", "")]),
+            ],
+            vec![],
+            vec!["/usr/bin/sandbox-exec"],
+        ),
+        (
+            "a program lost under another tool copy is still lost",
+            Some("/w/tool"),
+            vec![
+                (200, vec![start(100), tool(201, "/usr/bin/xcrun")]),
+                (201, vec![start(200), exec(201, "/tmp/T1/core-manifest", "")]),
+            ],
+            vec![],
+            vec!["/tmp/T1/core-manifest"],
+        ),
+        (
+            "beside a sandbox, a program lost elsewhere is still lost",
+            Some("/w/tool"),
+            vec![
+                (200, vec![start(100), tool(201, "/usr/bin/sandbox-exec"), exec(203, "/tmp/T3/unrelated", "")]),
+                (201, vec![start(200), exec(201, "/tmp/T1/core-manifest", "")]),
+                (300, vec![start(100), exec(300, "/tmp/T4/other", "")]),
+            ],
+            vec![],
+            vec!["/tmp/T3/unrelated", "/usr/bin/sandbox-exec", "/tmp/T4/other"],
         ),
     ] {
         let read_expected: BTreeSet<PathBuf> = read_expected.into_iter().map(PathBuf::from).collect();
