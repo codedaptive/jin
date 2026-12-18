@@ -4,6 +4,7 @@ use crate::spare::spare_unlisted;
 use crate::holds::broken;
 use crate::known::Known;
 use crate::level::Step;
+use crate::said_base::said_base;
 use crate::scope::Scope;
 use crate::select::{select, Selection};
 use crate::{Ask, Proved, World};
@@ -40,6 +41,15 @@ pub(crate) struct Run<'a> {
 }
 
 pub fn prove(world: &World, ask: &Ask, report: &mut Report) -> Result<Proved, String> {
+    report.default_base = ask.default_base.as_ref().map(crate::DefaultBase::line);
+    let result = run_proof(world, ask, report);
+    if report.size.is_none() {
+        report.size = said_base(None, report.default_base.as_deref(), ask.plan);
+    }
+    result
+}
+
+fn run_proof(world: &World, ask: &Ask, report: &mut Report) -> Result<Proved, String> {
     let scope = Scope::open(world, ask, &mut report.findings)?;
     let ignored = crate::ignored::stored_ignored(world)?;
     let mut unsettled = if scope.changed.is_empty() { BTreeSet::new() } else { crate::failing::unsettled(world, &scope)? };
