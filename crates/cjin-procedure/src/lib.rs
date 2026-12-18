@@ -43,8 +43,17 @@ mod stored;
 mod tracked_files;
 #[cfg(test)]
 mod tracked_files_tests;
+mod undeclared_levels;
+#[cfg(test)]
+mod undeclared_levels_tests;
 mod undeclared_test_file;
+mod unknown_level;
+#[cfg(test)]
+mod unknown_level_tests;
 mod unrun_ignored;
+mod unzoned_level;
+#[cfg(test)]
+mod unzoned_level_tests;
 mod usable;
 #[cfg(test)]
 mod usable_tests;

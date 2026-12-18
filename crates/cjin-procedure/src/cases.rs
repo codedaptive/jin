@@ -1,4 +1,4 @@
-use crate::declaration::declaration;
+use crate::undeclared_levels::undeclared_levels;
 use crate::{listed_as, undeclared_test_file};
 use crate::prove::Run;
 use crate::scope::{within, Scope};
@@ -127,19 +127,20 @@ impl Run<'_> {
             ));
         }
         report.findings.extend(untold);
-        let (refuse, quiet): (Vec<&String>, Vec<&String>) = undeclared.iter().filter(|f| self.scope.admits(f, None))
-            .partition(|f| self.scope.touches(f));
-        if !refuse.is_empty() {
-            let lines: Vec<String> = refuse.iter().map(|f| declaration(world.top, f, &world.config.levels)).collect();
-            return Err(format!("3:{}", lines.join("\n")));
+        let mut quiet = 0;
+        for file in undeclared.iter().filter(|f| self.scope.admits(f, None)) {
+            if undeclared_levels(&self.scope.tree, self.scope.zone_of(file).as_deref()).is_empty() {
+                report.findings.push(format!("{file} declares no level and lies in no zone, and jin.toml's levels have no level \
+                    above the zones, so it has no level to run at and is left out."));
+            } else if !self.scope.touches(file) {
+                quiet += 1;
+            }
         }
-        if !quiet.is_empty() {
-            report.findings.push(format!("{} test files declare no level; the change does not reach them.", quiet.len()));
+        self.scope.undeclared.extend(undeclared);
+        if quiet > 0 {
+            report.findings.push(format!("{quiet} test files declare no level; the change does not reach them."));
         }
-        let empty = self.empty_declared();
-        if !empty.is_empty() {
-            return Err(format!("3:{}", empty.join("\n")));
-        }
+        report.findings.extend(self.empty_declared());
         Ok(())
     }
 
@@ -192,7 +193,8 @@ impl Run<'_> {
                 FileKind::Declared => self.scope.owns(id, level, &listed.file),
                 FileKind::Product => self.scope.owns_product(id, level, &listed.file),
                 FileKind::Target => self.scope.owns(id, level, listed.holder.as_deref().unwrap_or(&listed.file)),
-                FileKind::Undeclared | FileKind::Untold => false,
+                FileKind::Undeclared => self.scope.runs_undeclared(id, level, &listed.file),
+                FileKind::Untold => false,
             };
             if !belongs || !seen.insert(listed.case.id.clone()) {
                 continue;
@@ -208,6 +210,11 @@ impl Run<'_> {
                 out.push((listed.clone(), why));
             } else if let Some(why) = picked.uncertain.get(&listed.file) {
                 doubtful.push((listed.clone(), why.clone()));
+            }
+        }
+        for (listed, _) in out.iter().chain(&doubtful) {
+            if listed.kind == FileKind::Undeclared && self.named.insert(listed.file.clone()) {
+                report.findings.push(self.scope.level_line(self.world.top, &listed.file, &self.world.config.levels));
             }
         }
         let lowest = self.world.config.levels.first().cloned().unwrap_or_default();

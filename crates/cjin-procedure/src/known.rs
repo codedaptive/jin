@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Known {
-    Refused,
+    Test,
     Product,
     NoTest,
 }
@@ -50,7 +50,7 @@ impl Run<'_> {
                             if placed[id] != *file {
                                 continue;
                             }
-                            if said != Known::Refused {
+                            if said != Known::Test {
                                 said = listed_as(&case, file, kind);
                             }
                         }
@@ -64,8 +64,6 @@ impl Run<'_> {
     }
 }
 
-/// The sources a listing of `file` may have been stored under inside runner root `root`: the root, each folder
-/// between it and the file, and the file.
 fn between(root: &str, file: &str) -> Vec<String> {
     let rest = if root.is_empty() { file } else { file.strip_prefix(root).map_or(file, |r| r.trim_start_matches('/')) };
     let mut out = vec![root.to_string()];

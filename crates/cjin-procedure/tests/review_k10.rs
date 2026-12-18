@@ -3,10 +3,8 @@
 mod stand_ins;
 use stand_ins::{id, ran, Repo};
 
-/// Item 1 (ruling 74): a full run that leaves out a listed test whose file declares no level writes a partial
-/// receipt, and says how many tests were left out.
 #[test]
-fn r74_a_receipt_with_undeclared_tests_left_out_is_partial() {
+fn r74_a_full_receipt_includes_undeclared_tests() {
     let mut repo = Repo::new();
     for map in [&mut repo.states, &mut repo.base] {
         map.insert("a/test_loose.py".into(), "1".into());
@@ -14,10 +12,12 @@ fn r74_a_receipt_with_undeclared_tests_left_out_is_partial() {
     repo.outcomes.insert(id("a/test_loose.py"), "pass".into());
     let (full, proved) = repo.prove("zut", Some("a"), false, true);
     proved.unwrap();
-    assert!(full.findings.iter().any(|f| f.contains("1 listed tests in 1 files that declare no level were left out")), "{}", full.text());
+    assert!(full.refusal.is_none(), "{}", full.text());
+    assert_eq!(full.exit, 0, "{}", full.text());
+    assert!(ran(&full).contains(&id("a/test_loose.py")));
+    assert!(full.findings.iter().any(|f| f.contains("a/test_loose.py declares no level")));
     let (again, _) = repo.proven("zut", Some("a"));
-    assert!(again.receipts.iter().any(|r| r.starts_with("zone:a zut: receipt") && r.contains("(the tests it holds")),
-        "a receipt that left out an undeclared test stands for every test: {}", again.text());
+    assert!(again.receipts.iter().any(|r| r.starts_with("zone:a zut: receipt") && r.contains("(every test")), "{}", again.text());
 }
 
 /// Item 1 (ruling 74): with no undeclared test in the node, a full run's receipt stands for every test.
