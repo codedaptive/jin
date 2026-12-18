@@ -11,6 +11,9 @@ impl Scope {
         if ask.full || !self.shared.contains(&id) {
             return vec![id];
         }
+        if self.wide.is_some() {
+            return self.tree.root().children.clone();
+        }
         self.tree.root().children.iter().filter(|zone| **zone == id || reached.contains(*zone)).cloned().collect()
     }
 }

@@ -14,11 +14,14 @@ mod default_base;
 mod default_base_line;
 #[cfg(test)]
 mod default_base_line_tests;
+mod declared_level;
+mod declared_on_disk;
+#[cfg(test)]
+mod declared_on_disk_tests;
 mod dropped;
 mod empty;
 mod failing;
 mod forget_reached;
-mod fresh_error;
 mod holds;
 mod ignored;
 mod ignored_line;
@@ -61,6 +64,7 @@ mod size;
 mod spare;
 mod spareable;
 mod stored;
+mod ting_error;
 mod tracked_files;
 #[cfg(test)]
 mod tracked_files_tests;
@@ -75,6 +79,9 @@ mod unzoned_level_tests;
 mod usable;
 #[cfg(test)]
 mod usable_tests;
+mod wide_reason;
+#[cfg(test)]
+mod wide_reason_tests;
 mod world;
 mod write;
 

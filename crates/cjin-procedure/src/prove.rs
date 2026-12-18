@@ -1,5 +1,6 @@
 use cjin_discovery::MissingStore;
 use crate::cases::Listed;
+use crate::wide_reason::{wide_reason, TING};
 use crate::failing::failing;
 use crate::spare::spare_unlisted;
 use crate::holds::broken;
@@ -43,18 +44,28 @@ pub(crate) struct Run<'a> {
 }
 
 pub fn prove(world: &World, ask: &Ask, report: &mut Report) -> Result<Proved, String> {
-    report.default_base = ask.default_base.as_ref().map(crate::DefaultBase::line);
-    let result = run_proof(world, ask, report);
+    let wide = world.ting.check_fresh().err().as_ref().map(wide_reason);
+    let result = match attempt(world, ask, wide.clone(), report) {
+        Err(error) if wide.is_none() && error.starts_with(TING) => {
+            *report = Report::default();
+            attempt(world, ask, Some(error[TING.len()..].to_string()), report)
+        }
+        result => result,
+    };
+    world.runners.finish();
+    report.findings.extend(world.runners.notes());
     if report.size.is_none() {
         report.size = said_base(None, report.default_base.as_deref(), ask.plan);
     }
     result
 }
 
-fn run_proof(world: &World, ask: &Ask, report: &mut Report) -> Result<Proved, String> {
+fn attempt(world: &World, ask: &Ask, wide: Option<String>, report: &mut Report) -> Result<Proved, String> {
+    report.default_base = ask.default_base.as_ref().map(crate::DefaultBase::line);
     let missing = MissingStore::new(world.store);
     let world = &World { store: &missing, ..*world };
-    let scope = Scope::open(world, ask, &mut report.findings)?;
+    let scope = Scope::open(world, ask, wide, &mut report.findings)?;
+    report.wide = scope.wide.clone();
     let ignored = crate::ignored::stored_ignored(world)?;
     let mut unsettled = if scope.changed.is_empty() { BTreeSet::new() } else { crate::failing::unsettled(world, &scope)? };
     if !ask.include_ignored {
@@ -69,10 +80,10 @@ fn run_proof(world: &World, ask: &Ask, report: &mut Report) -> Result<Proved, St
         spared: BTreeMap::new(), left: BTreeMap::new(),
     };
     let result = run.walk(report);
-    world.runners.finish();
-    report.findings.extend(world.runners.notes());
-    if let Some(line) = missing.said() {
-        (world.say)(&line);
+    if result.as_ref().err().is_none_or(|error| !error.starts_with(TING)) {
+        if let Some(line) = missing.said() {
+            (world.say)(&line);
+        }
     }
     result?;
     report.remaining = report.pending.len();
@@ -97,7 +108,7 @@ impl Run<'_> {
     fn walk(&mut self, report: &mut Report) -> Result<(), String> {
         let nodes = self.nodes();
         let mut reaches = BTreeMap::new();
-        if !self.scope.zones.is_empty() {
+        if self.scope.wide.is_none() && !self.scope.zones.is_empty() {
             report.findings.push("Ting cannot yet tell whether the change reaches a zone's public interface.".into());
         }
         for (id, levels) in &nodes {
@@ -163,8 +174,9 @@ impl Run<'_> {
                         &receipt.id()[..12], left.join(", ")
                     ));
                 }
-                None if self.ask.full && !receipt.complete => {
-                    report.findings.push(format!("{id} {level}: receipt {} stands only for the tests it holds; a full run does not trust it.", &receipt.id()[..12]));
+                None if (self.ask.full || self.scope.wide.is_some()) && !receipt.complete => {
+                    let run = if self.ask.full { "a full run" } else { "a full set" };
+                    report.findings.push(format!("{id} {level}: receipt {} stands only for the tests it holds; {run} does not trust it.", &receipt.id()[..12]));
                 }
                 None => {
                     let rid = receipt.id();
@@ -218,6 +230,9 @@ impl Run<'_> {
             let before = report.planned.len();
             if let Some(all) = &picked.all {
                 report.planned.push(format!("{id} {level}: every test ({all})"));
+                if self.scope.wide.is_some() {
+                    continue;
+                }
             }
             let declared = |file: &&String| self.scope.declared.contains_key(*file);
             for (file, why) in picked.files.iter().filter(|(file, _)| declared(file)) {

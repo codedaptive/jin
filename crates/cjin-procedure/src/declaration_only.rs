@@ -77,17 +77,11 @@ pub(crate) fn header_declaration(bytes: &[u8]) -> Option<(usize, usize)> {
     None
 }
 
-/// The levels the files of `states` (each a file with a state as `FileStates` writes it) declared in those states, read
-/// from git at once: None for a file that declared none, or whose bytes cannot be read.
 pub(crate) fn declared_levels(world: &World, states: &BTreeMap<String, String>) -> BTreeMap<String, Option<String>> {
     let ids: Vec<String> = states.values().map(|state| split(state).0.to_string()).filter(|id| !id.is_empty()).collect();
     let blobs = world.repo.blobs(world.top, &ids);
     states.iter().map(|(file, state)| {
-        let level = blobs.get(split(state).0).and_then(|bytes| {
-            let (start, end) = header_declaration(bytes)?;
-            let line = std::str::from_utf8(&bytes[start..end]).ok()?;
-            line.split_whitespace().skip_while(|w| !w.ends_with("codechi:test")).nth(1).map(str::to_string)
-        });
+        let level = blobs.get(split(state).0).and_then(|bytes| crate::declared_level::declared_level(bytes));
         (file.clone(), level)
     }).collect()
 }
@@ -97,7 +91,6 @@ fn is_line_comment(line: &str) -> bool {
     line.starts_with("//") || (line.starts_with('#') && !line.starts_with("#[") && !line.starts_with("#!["))
 }
 
-/// A state's blob id and its mark (`+x`, `@`, `/`, or none); an absent file (`-`) has no id.
 fn split(state: &str) -> (&str, &str) {
     let at = state.find(|c: char| !c.is_ascii_hexdigit()).unwrap_or(state.len());
     state.split_at(at)
