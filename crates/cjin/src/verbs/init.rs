@@ -12,26 +12,6 @@ use super::init_progress::Progress;
 use super::zone_code::zone_code;
 use std::collections::{BTreeMap, BTreeSet};
 
-/// With `--undeclared`, prints only the test files that declare no level, one per line as `<path>\t<line>`, the line
-/// in the file's comment form at the level it was measured for (ruling 63): above the zones when it uses another
-/// zone's code or lies in no zone, the zone level when it uses two or more source files of its own zone, else the
-/// lowest; nothing is written. A test file is one the runners list tests in (ruling 64): a file of product code holding
-/// Cargo unit tests only when Ting also lists it as a test file; never a helper, a fixture or a `conftest.py`, and
-/// never a file whose comment form Jin does not know (said on standard error). Otherwise: creates a missing `jin.toml`
-/// with the levels line and the runner tables it can detect (ruling 71; an existing one's runner tables are never
-/// changed); writes
-/// `levels = ["zut", "zit", "rit"]` at the top of a `jin.toml` that lists no levels (ruling 63); drafts the zone map
-/// when `jin.toml` declares no zone (one zone per build unit, from the runners' own package lists: `cargo metadata`
-/// for a cargo runner, its roots read as the packages they hold; for a pytest runner, the repository's top-level
-/// Python packages, wherever its tests are; for a swift runner, the targets `Package.swift` declares, a test target
-/// being no zone of its own) and appends it to `jin.toml`, replacing the file in one step. In zones drafted now, a test
-/// file in no zone measured to use one zone's code has its path, or its whole test target's folder when every file of
-/// it goes there, added to that zone; one using several is left outside and proposed above the zones (ruling 56). A
-/// map that exists is never changed (ruling 65): the paths to add are printed, one per line. Then, every run, prints
-/// the map with every build unit, how far each zone reaches into another (Ting's direct dependents, one question per
-/// zone), and the steps that finish the map (ruling 62). Exit 3 with the cause and the fix when `jin.toml` is missing
-/// or wrong, a runner's listing fails (its test files are then not known, and are never guessed from their names), or
-/// Ting cannot answer; 4 when Jin cannot run.
 pub(crate) fn init(args: &[String]) -> i32 {
     match super::init_progress::Progress::around(|progress| run(args, progress)) {
         Ok(text) => {
@@ -168,10 +148,16 @@ fn run(args: &[String], progress: &Progress) -> Result<String, String> {
     let top = tree.root().tier;
     let zone_levels: Vec<String> = config.levels.iter().filter(|l| tree.tier_of(l).is_some_and(|t| t < top)).cloned().collect();
     survey.above = config.levels.iter().filter(|l| tree.tier_of(l) == Some(top)).cloned().collect();
-    let ting = CliTing::from_env(&repo.top);
+    let command = if undeclared { "cjin init --undeclared" } else { "cjin init" };
+    let ting = CliTing::from_env(&repo.top).with_question_bound(cjin_ting_cli::CATCH_UP);
+    let fault = |error| crate::ting_refusal::ting_refusal(&repo.top, command, error);
+    ting.check_fresh().map_err(|error| {
+        cjin_ting_cli::end_watched_syncs();
+        fault(error)
+    })?;
     let mut declared = BTreeMap::new();
     let mut known = BTreeSet::new();
-    for file in ting.test_files().map_err(crate::ting_refusal::ting_refusal)? {
+    for file in ting.test_files().map_err(fault)? {
         known.insert(file.path.clone());
         if let Some(level) = file.level {
             if zone_levels.contains(&level) {
@@ -199,7 +185,7 @@ fn run(args: &[String], progress: &Progress) -> Result<String, String> {
     progress.stage(&format!("measuring {} test files against {} zones ({sources} other files) through Ting, one question per zone: \
         Ting is asked at most {} times in this pass. A second pass follows only when init places test files in zones it drafts now, \
         and says its own most.", tests.len(), survey.zones.len(), ceiling(&questions)));
-    let notes = measure(&ting, &repo.top, &mut survey, &tests, &questions, progress)?;
+    let notes = measure(&ting, &repo.top, command, &mut survey, &tests, &questions, progress)?;
     let (placed, outside) = placements(&survey, &tests);
     let lowest = zone_levels.first().or(config.levels.first()).cloned().unwrap_or_default();
     let zone_level = zone_levels.last().cloned().unwrap_or_else(|| lowest.clone());
@@ -234,7 +220,7 @@ fn run(args: &[String], progress: &Progress) -> Result<String, String> {
                 by their package's dependencies), as the zones need more classes than {}: such a use may count as their own, \
                 proposing the zone level for a test of one file.", asking.mixed, asking.classes.len());
         }
-        survey.own = super::init_own::own_uses(&ting, &counted, &sources, &asking, progress)?;
+        survey.own = super::own_uses::own_uses(&ting, &repo.top, command, &counted, &sources, &asking, progress)?;
         let mut lines = String::new();
         let mut unknown = Vec::new();
         let mut gaps = Vec::new();
@@ -302,7 +288,7 @@ fn run(args: &[String], progress: &Progress) -> Result<String, String> {
                 progress.stage(&format!("measuring again with the test files placed in the zones drafted now: the first pass's {} \
                     questions and {} more for the folders placement added. Ting is asked at most {} times in this pass.",
                     questions.len(), more.len(), ceiling(&again)));
-                measure(&ting, &repo.top, &mut survey, &tests, &again, progress)?;
+                measure(&ting, &repo.top, command, &mut survey, &tests, &again, progress)?;
             }
             None => {
                 for (zone, file) in &placed {

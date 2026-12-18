@@ -10,6 +10,7 @@ mod init_filter;
 mod init_listed;
 mod init_measure;
 mod init_own;
+mod own_uses;
 mod init_progress;
 mod init_questions;
 mod init_zoned;
@@ -24,6 +25,9 @@ mod init_questions_tests;
 #[cfg(test)]
 mod init_zoned_tests;
 mod linked_away;
+mod never_asked;
+#[cfg(test)]
+mod never_asked_tests;
 mod new_test;
 mod proven;
 mod remaining;

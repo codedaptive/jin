@@ -5,7 +5,7 @@ use cjin_procedure::World;
 use cjin_report::Report;
 use cjin_repo_git::Git;
 use cjin_store_db::{open_store, store_path};
-use cjin_ting_cli::CliTing;
+use super::never_asked::NeverAsked;
 
 /// `proven --level <word> [--zone <name>] [--json]`: exit 0 when every node asked for holds by a receipt that matches
 /// its code, 1 when one does not, 3 for a flag or word not understood, 4 when Jin cannot read.
@@ -45,7 +45,7 @@ fn proven_inner(args: &[String], report: &mut Report) -> Result<(), String> {
         &empty
     };
     let events = |_| (Default::default(), false);
-    let ting = CliTing::from_env(&ctx.repo.top);
+    let ting = NeverAsked;
     let runners = crate::runners::Runners::new(&ctx, store, &events, &ting, 1, true);
     let platform = cjin_evaluator::platform();
     let world = World {
