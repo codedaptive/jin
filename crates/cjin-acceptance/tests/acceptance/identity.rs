@@ -61,6 +61,6 @@ fn ignored_rust_test_is_a_finding_outside_the_inventory() {
     repo.write("suite/tests/skip.rs", "#[ignore] #[test] fn test_skip() { panic!() }");
     let report = repo.record(0);
     let findings = report["findings"].as_array().unwrap();
-    let finding = findings.iter().filter_map(|f| f.as_str()).find(|f| f.contains("ignored")).unwrap_or_else(|| panic!("{report}"));
-    assert!(finding.contains(&Rust.id("skip")), "{report}");
+    let ignored: Vec<&str> = findings.iter().filter_map(|f| f.as_str()).filter(|f| f.contains("ignored")).collect();
+    assert_eq!(ignored, ["1 ignored test not run; --include-ignored to run them"], "{report}");
 }
