@@ -1,4 +1,3 @@
-//! Inventories in the repository database.
 use super::predicates::*;
 use super::Database;
 use ccsrv_db::text_of;
@@ -7,15 +6,12 @@ use cjin_rows::Row;
 use cjin_store::*;
 use std::collections::BTreeMap;
 impl Inventories for Database {
-    /// Every inventory stored for `source`, one per registration key.
     fn inventories_of(&self, source: &str) -> Result<Vec<StoredInventory>, String> {
-        self.0
-            .read(|store| {
+        self.read("inventories_of", |store| {
                 let mut by_key: BTreeMap<String, StoredInventory> = BTreeMap::new();
                 for row in store.query("inventory", Some(&eq("inventory", "source", source)), &[], None, None).map_err(Db::kit)? {
                     let key = text_of(&row, "key");
                     let raw = text_of(&row, "tests");
-                    // Older line-based listings cannot distinguish ignored cases. Relist once.
                     let Ok((tests, ignored)) = serde_json::from_str(&raw) else { continue };
                     by_key.insert(key.clone(), StoredInventory { key, rows: Vec::new(), tests, ignored });
                 }
@@ -33,19 +29,18 @@ impl Inventories for Database {
                 }
                 Ok(by_key.into_values().collect())
             })
-            .map_err(|e| e.to_string())
+            .map_err(|e| self.failure("inventories_of", e))
     }
 
-    /// Records the tests a complete, successful discovery of `source` listed, under its registration `key` and
-    /// `rows`, in one transaction.
     fn save_inventory(&self, source: &str, key: &str, rows: &[Row], tests: &[String], ignored: &[String]) -> Result<(), String> {
-        let listed = serde_json::to_string(&(tests, ignored)).map_err(|e| e.to_string())?;
+        self.check("save_inventory", std::time::Instant::now())?;
+        let listed = serde_json::to_string(&(tests, ignored)).map_err(|e| self.failure("save_inventory", e))?;
         let identity = keys(&["source", "key"]);
         self.publish(|| rows.to_vec(), |inputs| {
             inputs.link("inventory", source, key, rows)?;
             Ok(values(&[("source", source), ("key", key), ("tests", &listed)], &[("time", now_ms())]))
         }, |store, inventory| {
             store.upsert("inventory", inventory, &identity).map(|_| ()).map_err(Db::kit)
-        })
+        }).map_err(|e| self.failure("save_inventory", e))
     }
 }

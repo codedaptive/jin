@@ -1,4 +1,3 @@
-//! Registrations in the repository database.
 use super::predicates::*;
 use super::Database;
 use ccsrv_db::int_of;
@@ -9,6 +8,7 @@ use cjin_store::*;
 use std::collections::HashMap;
 impl RegistrationIndex for Database {
     fn registrations_of(&self, tests: &[String]) -> Result<Registrations, String> {
+        self.check("registrations_of", std::time::Instant::now())?;
         let mut out = Registrations::default();
         for name in tests {
             let selected = self.registrations_where(name)?;
@@ -18,10 +18,8 @@ impl RegistrationIndex for Database {
         }
         Ok(out)
     }
-    /// The rows of one registration.
     fn rows_of(&self, test: &str, key: &str) -> Result<Vec<Row>, String> {
-        self.0
-            .read(|store| {
+        self.read("rows_of", |store| {
                 if let Some((_, _, digest)) = self.links_of(store, "test", test, Some(key))?.first() {
                     return self.set_rows(store, digest);
                 }
@@ -29,18 +27,13 @@ impl RegistrationIndex for Database {
                 let rows = store.query("registration_rows", Some(&which), &[], None, None).map_err(Db::kit)?;
                 Ok(rows.iter().map(|r| Row::new(&text_of(r, "kind"), text_of(r, "name"), text_of(r, "hash"))).collect())
             })
-            .map_err(|e| e.to_string())
+            .map_err(|e| self.failure("rows_of", e))
     }
 }
 
 impl Database {
-    /// The registrations of `test` only: its old per-row registrations, its linked sets and its keys and durations. A
-    /// save numbers its registration past every earlier one of the test, so two newest registrations sharing a time
-    /// were saved before that, in one millisecond: which is newer cannot be told, so the test has none here and its
-    /// stored results answer nothing until it runs again.
     fn registrations_where(&self, test: &str) -> Result<Registrations, String> {
-        self.0
-            .read(|store| {
+        self.read("registrations_of", |store| {
                 let mut out = Registrations::default();
                 let which = |table| eq(table, "test", test);
                 for row in store.query("registration_rows", Some(&which("registration_rows")), &[], None, None).map_err(Db::kit)? {
@@ -74,7 +67,7 @@ impl Database {
                 }
                 Ok(out)
             })
-            .map_err(|e| e.to_string())
+            .map_err(|e| self.failure("registrations_of", e))
     }
 }
 

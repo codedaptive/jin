@@ -15,5 +15,5 @@ pub fn open_store(state: &Path, repository_id: &str, mode: OpenMode) -> Result<D
         fill_row_hashes(&db).map_err(open_error)?;
         upgrade::index_inputs(&db).map_err(open_error)?;
     }
-    Ok(Database(db, version, Deadline::new(Deadline::DEFAULT)))
+    Ok(Database(db, version, Deadline::new(Deadline::DEFAULT), Default::default()))
 }

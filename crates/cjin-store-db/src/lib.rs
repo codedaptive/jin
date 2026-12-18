@@ -1,3 +1,9 @@
+mod budgeted;
+mod check;
+mod failure;
+mod read;
+mod read_receipt;
+mod write;
 mod build_reads;
 mod history;
 mod inputs;
@@ -18,7 +24,7 @@ mod store_path;
 pub use open_store::open_store;
 pub use store_path::store_path;
 
-pub struct Database(Db, i32, Deadline);
+pub struct Database(Db, i32, Deadline, std::sync::OnceLock<cjin_store::Unusable>);
 /// The schema version this build writes.
 const VERSION: i32 = 7;
 /// The schema version from which receipts are read: an older database's receipts answer for nothing, and its first

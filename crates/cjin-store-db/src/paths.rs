@@ -1,4 +1,3 @@
-//! Paths in the repository database: groups by key, and the readers of a row found through indexes.
 use super::predicates::*;
 use super::Database;
 use ccsrv_db::persistence_kit::RowStore;
@@ -10,8 +9,7 @@ use cjin_store::*;
 
 impl Paths for Database {
     fn groups_of(&self, wanted: &[(String, String)]) -> Result<HashMap<(String, String), Vec<Row>>, String> {
-        self.0
-            .read(|store| {
+        self.read("groups_of", |store| {
                 let mut out: HashMap<(String, String), Vec<Row>> = HashMap::new();
                 for (name, hash) in wanted {
                     let which = all_eq("groups", &[("name", name), ("hash", hash)]);
@@ -25,33 +23,25 @@ impl Paths for Database {
                 }
                 Ok(out)
             })
-            .map_err(|e| e.to_string())
+            .map_err(|e| self.failure("groups_of", e))
     }
 
-    /// Every (test, key) registered on worktree path `name` at `hash` (any hash when None), directly or through a group
-    /// that holds it.
     fn tests_for_paths(&self, name: &str, hash: Option<&str>) -> Result<BTreeSet<(String, String)>, String> {
-        self.readers_of(cjin_rows::WT, name, hash, false)
+        self.readers_of("tests_for_paths", cjin_rows::WT, name, hash, false)
     }
 
-    /// Only what a test was seen to read: never through a group of what it is built from (ruling 69), except for a
-    /// declared outside file, whose builders are its readers too.
     fn readers(&self, kind: &str, name: &str) -> Result<BTreeSet<(String, String)>, String> {
-        self.readers_of(kind, name, None, kind != cjin_rows::OUT)
+        self.readers_of("readers", kind, name, None, kind != cjin_rows::OUT)
     }
 
     fn built_from(&self, kind: &str, name: &str, hash: Option<&str>) -> Result<BTreeSet<(String, String)>, String> {
-        self.readers_of(kind, name, hash, false)
+        self.readers_of("built_from", kind, name, hash, false)
     }
 }
 
 impl Database {
-    /// Every (test, key) registered on a row of `kind` and `name` at `hash` (any hash when None), directly or through
-    /// groups that hold it, found through the indexes of the old per-row tables and of the input sets. With
-    /// `observed`, a group of what a test is built from is not followed (ruling 69): only what it was seen to read.
-    fn readers_of(&self, kind: &str, name: &str, hash: Option<&str>, observed: bool) -> Result<BTreeSet<(String, String)>, String> {
-        self.0
-            .read(|store| {
+    fn readers_of(&self, call: &str, kind: &str, name: &str, hash: Option<&str>, observed: bool) -> Result<BTreeSet<(String, String)>, String> {
+        self.read(call, |store| {
                 let mut out = BTreeSet::new();
                 let mut seen = BTreeSet::new();
                 let mut next = vec![(kind.to_string(), name.to_string(), hash.map(str::to_string))];
@@ -82,10 +72,9 @@ impl Database {
                 }
                 Ok(out)
             })
-            .map_err(|e| e.to_string())
+            .map_err(|e| self.failure(call, e))
     }
 
-    /// The (name, hash) of every group of the old `groups` table holding a member of `kind` and `name`.
     fn legacy_groups_holding(&self, store: &dyn RowStore, kind: &str, name: &str, hash: Option<&str>)
         -> Result<BTreeSet<(String, String)>, DbError> {
         let mut member = vec![("kind", kind), ("member", name)];

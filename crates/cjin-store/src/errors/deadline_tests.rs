@@ -3,7 +3,7 @@ use super::{Deadline, Duration, Instant};
 #[test]
 fn check() {
     for (limit, expected) in [
-        (Duration::ZERO, Err("x: the store's reads passed their 0 s budget".to_owned())),
+        (Duration::ZERO, Err("x: the store's reads passed their 0 s budget; the tests it would have answered run fresh".to_owned())),
         (Duration::from_secs(3600), Ok(())),
         (Duration::MAX, Ok(())),
     ] {
@@ -20,6 +20,6 @@ fn spend() {
     clone.spend(start);
     for handle in [&deadline, &clone] {
         assert_eq!(handle.check("x", Instant::now()).unwrap_err().reason,
-            "x: the store's reads passed their 3600 s budget");
+            "x: the store's reads passed their 3600 s budget; the tests it would have answered run fresh");
     }
 }

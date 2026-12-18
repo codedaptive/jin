@@ -1,5 +1,6 @@
 // codechi:test zit
-//! Shared inputs, atomic publication and upgrades of recorded databases.
+#[path = "support/deadline_tests.rs"]
+mod deadline_tests;
 mod support;
 use ccsrv_db::OpenMode::{ReadOnly, Write};
 use cjin_rows::{Row, WT};
@@ -62,6 +63,8 @@ fn a_late_output_error_rolls_back_the_entire_batch() {
     let rows = [Row::new(WT, "input", "one")];
     let rejected = SavedRun { output: "reject", ..run("second", "fail", &rows) };
     assert!(db.save_runs(&[run("first", "pass", &rows), rejected]).unwrap_err().contains("rejected output"));
+    assert!(Unusable::of(&db.observations_of(&["a".into()]).unwrap_err()).is_some());
+    let db = open_store(dir.path(), "proof", Write).unwrap();
     assert!(db.observations_of(&["a".into()]).unwrap().is_empty());
     assert!(db.registrations_of(&["a".into()]).unwrap().by_test.is_empty());
     assert!(db.tests_for_paths("input", None).unwrap().is_empty());
@@ -109,7 +112,8 @@ fn a_missing_or_invalid_input_set_cannot_supply_a_match() {
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     for damage in ["UPDATE input_sets SET members='[]'", "DELETE FROM input_sets"] {
         sql.execute_batch(damage).unwrap();
-        assert!(db.rows_of("a", "k").is_err());
+        let db = open_store(dir.path(), "proof", Write).unwrap();
+        assert!(Unusable::of(&db.rows_of("a", "k").unwrap_err()).is_some());
     }
 }
 
