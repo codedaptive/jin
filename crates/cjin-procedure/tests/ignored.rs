@@ -150,3 +150,37 @@ fn asked_plan_refuses_touched_undeclared_file_with_only_ignored_tests() {
     result.unwrap();
     assert!(plan.refusal.as_deref().is_some_and(|line| line.contains("a/helper.py")), "{}", plan.text());
 }
+
+#[test]
+fn unasked_read_alone_forgets_the_ignored_pass() {
+    let mut repo = fixture();
+    repo.reaches.clear();
+    repo.include_ignored = true;
+    assert!(ran(&prove(&repo, true)).contains(&LIVE.into()));
+    repo.include_ignored = false;
+    repo.edit("a/src.py", "3");
+    let unasked = prove(&repo, false);
+    assert_eq!(unasked.exit, 0);
+    assert!(!ran(&unasked).contains(&LIVE.into()));
+    repo.include_ignored = true;
+    let asked = prove(&repo, false);
+    assert!(ran(&asked).contains(&LIVE.into()), "{}", asked.text());
+}
+
+macro_rules! ignored_count {
+    ($name:ident, $plan:expr, $extra:expr) => {
+        #[test]
+        fn $name() {
+            let mut repo = fixture();
+            repo.ignored.extend($extra.map(String::from));
+            prove(&repo, true);
+            let (report, result) = repo.prove("zut", Some("a"), $plan, false);
+            result.unwrap();
+            let lines: Vec<_> = report.findings.iter().filter(|line| line.contains("--include-ignored")).collect();
+            assert_eq!(lines, ["1 ignored test not run; --include-ignored to run them"], "{}", report.text());
+        }
+    };
+}
+
+ignored_count!(unasked_zut_excludes_ignored_zit, false, Some("py:a/test_two.py::test_two"));
+ignored_count!(unasked_plan_counts_stored_ignored_once, true, None::<&str>);

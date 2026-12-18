@@ -1,18 +1,11 @@
 use crate::prove::Run;
-use crate::write::owner_file;
-use cjin_cases::TestCase;
 
 impl Run<'_> {
     pub(crate) fn unrun_ignored(&self, id: &str, level: &str) -> Result<Vec<String>, String> {
         let world = self.world;
         let mut tests = Vec::new();
         for test in &self.ignored {
-            let case = world.config.runners.iter().find_map(|runner| TestCase::parse(test, runner));
-            if !case.is_some_and(|case| self.scope.near(id, &case)) {
-                continue;
-            }
-            let Some(file) = owner_file(world, &self.scope, test)? else { continue };
-            if self.scope.owns(id, level, &file) || self.scope.owns_product(id, level, &file) {
+            if self.ignored_owner(test, id, level)?.is_some() {
                 tests.push(test.clone());
             }
         }

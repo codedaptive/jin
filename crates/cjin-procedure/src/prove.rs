@@ -88,89 +88,33 @@ impl Run<'_> {
                     self.left.entry((id.clone(), level.clone())).or_default().extend(omitted.iter().map(|(_, path)| path.clone()));
                     report.left_out.extend(omitted);
                     let changed = self.scope.changed.get(&(id.clone(), level.clone())).map(|c| c.files.clone()).unwrap_or_default();
-                    let uncertain = picked.uncertain.keys().cloned().collect();
+                    reaches.insert((id.clone(), level.clone()), picked.uncertain.keys().cloned().collect());
                     let left = spare_unlisted(self.world, &self.scope, id, picked, &self.unsettled, self.ask.include_ignored, &changed, &mut report.findings)?;
-                    reaches.insert((id.clone(), level.clone()), (uncertain, changed));
                     self.spared.insert((id.clone(), level.clone()), left);
                 }
                 self.decided.insert((id.clone(), level.clone()), decision);
                 self.order.push((id.clone(), level.clone()));
             }
         }
-        if crate::refuse_uncovered::refuse_uncovered(self.world, &self.scope, self.ask.plan, report)? {
-            return Ok(());
-        }
-        if self.ask.plan {
-            return self.report_plan(report);
+        let refused = crate::refuse_uncovered::refuse_uncovered(self.world, &self.scope, self.ask.plan, report)?;
+        if refused || self.ask.plan {
+            report_ignored(self, report)?;
+            return if refused { Ok(()) } else { self.report_plan(report) };
         }
         let picks: Vec<(String, String, Selection)> = self.decided.iter()
             .filter_map(|((id, level), d)| match d { Decision::Picked(s) => Some((id.clone(), level.clone(), s.clone())), _ => None })
             .collect();
         let borrowed: Vec<(String, String, &Selection)> = picks.iter().map(|(i, l, s)| (i.clone(), l.clone(), s)).collect();
         self.list(&borrowed, report)?;
+        report_ignored(self, report)?;
         if !self.ask.include_ignored {
-            let count = self.ignored.iter().filter_map(|test| {
-                self.world.config.runners.iter().find_map(|runner| cjin_cases::TestCase::parse(test, runner))
-            }).filter(|case| nodes.iter().any(|(id, _)| self.scope.near(id, case))).count();
-            report.findings.extend(crate::ignored_line::ignored_line(count));
             for (id, level, picked) in &picks {
-                let (uncertain, changed) = &reaches[&(id.clone(), level.clone())];
-                self.forget_reached(picked, uncertain, changed, id, level)?;
+                let key = (id.clone(), level.clone());
+                let changed = self.scope.changed.get(&key).map(|c| c.files.as_slice()).unwrap_or_default();
+                self.forget_reached(picked, &reaches[&key], changed, id, level)?;
             }
         }
         self.run_nodes(&nodes, report)
-    }
-
-    fn report_plan(&self, report: &mut Report) -> Result<(), String> {
-        report.plan = true;
-        let unlistable = self.unlistable()?;
-        let known = self.known(&self.undeclared_planned(), self.ask.include_ignored)?;
-        self.plan(report, &unlistable, &known);
-        let refused: Vec<String> = self.scope.touched_undeclared().into_iter().filter(|f| self.refused(f, &known))
-            .map(|f| crate::declaration::declaration(self.world.top, &f, &self.world.config.levels)).collect();
-        if !refused.is_empty() {
-            report.refusal = Some(report.refusal.take().into_iter().chain(refused).collect::<Vec<_>>().join("\n"));
-        }
-        if !unlistable.is_empty() {
-            let lines = unlistable.iter().map(|((id, level), why)| format!("{id} {level}: {why}"));
-            report.refusal = Some(report.refusal.take().into_iter().chain(lines).collect::<Vec<_>>().join("\n"));
-        }
-        if !self.decided.is_empty() {
-            let refused: BTreeSet<String> = known.keys().filter(|f| self.refused(f, &known)).cloned().collect();
-            report.size = Some(self.plan_size(&refused)?);
-        }
-        Ok(())
-    }
-
-    fn run_nodes(&mut self, nodes: &[(String, Vec<String>)], report: &mut Report) -> Result<(), String> {
-        for (id, level) in self.order.clone() {
-            let Some(Decision::Picked(picked)) = self.decided.get(&(id.clone(), level.clone())).cloned() else { continue };
-            if self.failed_for(&id, &level).is_none() {
-                let stored = self.prepare(&id, &level, &picked, report)?;
-                self.prepared.insert((id, level), stored);
-            }
-        }
-        let size = self.size(report.held)?;
-        (self.world.say)(&size);
-        report.size = Some(size);
-        let mut tops = Vec::new();
-        let mut blocked = Vec::new();
-        for (id, levels) in nodes.iter().filter(|(id, _)| id != ROOT) {
-            match self.climb(id, levels, Vec::new(), report)? {
-                Ok(top) => tops.extend(top),
-                Err(why) => blocked.push(why),
-            }
-        }
-        if let Some((_, levels)) = nodes.iter().find(|(id, _)| id == ROOT) {
-            if !blocked.is_empty() {
-                for level in levels {
-                    report.not_run.push(format!("{ROOT} {level}: not run; {}.", blocked.join("; ")));
-                }
-                return Ok(());
-            }
-            self.climb(ROOT, levels, tops, report)?.ok();
-        }
-        Ok(())
     }
 
     fn decide(&self, id: &str, level: &str, report: &mut Report) -> Result<Decision, String> {
@@ -223,7 +167,7 @@ impl Run<'_> {
         Ok(Decision::Picked(picked))
     }
 
-    fn unlistable(&self) -> Result<BTreeMap<(String, String), String>, String> {
+    pub(crate) fn unlistable(&self) -> Result<BTreeMap<(String, String), String>, String> {
         let mut out = BTreeMap::new();
         for (id, level) in &self.order {
             let Some(Decision::Picked(picked)) = self.decided.get(&(id.clone(), level.clone())) else { continue };
@@ -240,7 +184,7 @@ impl Run<'_> {
         Ok(out)
     }
 
-    fn plan(&self, report: &mut Report, unlistable: &BTreeMap<(String, String), String>, known: &BTreeMap<String, Known>) {
+    pub(crate) fn plan(&self, report: &mut Report, unlistable: &BTreeMap<(String, String), String>, known: &BTreeMap<String, Known>) {
         let reached = |file: &String| self.scope.guessed.contains(file) || self.scope.reach.values().any(|r| r.tests.contains_key(file));
         let touched: BTreeSet<String> = self.scope.touched_undeclared().into_iter().filter(reached)
             .filter(|f| !self.refused(f, known) && !known.contains_key(f)).collect();
@@ -292,7 +236,7 @@ impl Run<'_> {
         }
     }
 
-    fn undeclared_planned(&self) -> BTreeSet<String> {
+    pub(crate) fn undeclared_planned(&self) -> BTreeSet<String> {
         let mut files = self.scope.touched_undeclared();
         for decision in self.decided.values() {
             if let Decision::Picked(picked) = decision {
@@ -302,14 +246,14 @@ impl Run<'_> {
         files
     }
 
-    fn refused(&self, file: &str, known: &BTreeMap<String, Known>) -> bool {
+    pub(crate) fn refused(&self, file: &str, known: &BTreeMap<String, Known>) -> bool {
         match known.get(file) {
             Some(&listed) => crate::undeclared_test_file(file, &self.scope.declared, listed),
             None => !self.scope.declared.contains_key(file) && cjin_cases::is_test_module_file(file),
         }
     }
 
-    fn climb(&mut self, id: &str, levels: &[String], children: Vec<String>, report: &mut Report)
+    pub(crate) fn climb(&mut self, id: &str, levels: &[String], children: Vec<String>, report: &mut Report)
         -> Result<Result<Option<String>, String>, String> {
         let mut below = children;
         let mut top = None;
@@ -329,6 +273,23 @@ impl Run<'_> {
         }
         Ok(Ok(top))
     }
+}
+
+fn report_ignored(run: &Run, report: &mut Report) -> Result<(), String> {
+    if run.ask.include_ignored {
+        return Ok(());
+    }
+    let mut count = 0;
+    for test in &run.ignored {
+        for (id, level) in &run.order {
+            if run.ignored_owner(test, id, level)?.is_some() {
+                count += 1;
+                break;
+            }
+        }
+    }
+    report.findings.extend(crate::ignored_line::ignored_line(count));
+    Ok(())
 }
 
 fn not_yet_known(id: &str, level: &str, files: &[&str]) -> String {
