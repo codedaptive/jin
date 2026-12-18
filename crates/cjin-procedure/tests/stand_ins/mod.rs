@@ -31,6 +31,7 @@ pub struct Repo {
     pub notes: Vec<Note>,
     pub stale: Vec<String>,
     pub ignored: Vec<String>,
+    pub bounded: Vec<String>,
     pub include_ignored: bool,
     pub outcomes: BTreeMap<String, String>,
     pub reads: BTreeMap<String, Vec<String>>,
@@ -73,7 +74,7 @@ impl Repo {
         ].into();
         let outcomes = TESTS.iter().map(|(f, _)| (id(f), "pass".to_string())).collect();
         Repo {
-            ignored: Vec::new(), include_ignored: false,
+            ignored: Vec::new(), bounded: Vec::new(), include_ignored: false,
             base: states.clone(), states, undeclared: Vec::new(), declared: Vec::new(), reaches, notes: Vec::new(), stale: Vec::new(), outcomes,
             reads: BTreeMap::new(), silent: Vec::new(), inline: BTreeMap::new(), uncertain: Vec::new(), failing: Vec::new(), broken: Vec::new(),
             outside: BTreeMap::new(), refuse: false, sparse: Vec::new(), zones: Vec::new(), listed: Mutex::default(),
@@ -139,7 +140,7 @@ impl Repo {
             BTreeMap::new()
         };
         let runners = Fakes {
-            ignored: &self.ignored,
+            ignored: &self.ignored, bounded: &self.bounded,
             results: self.results(), inline: self.inline.clone(), failing: self.failing.clone(), broken: self.broken.clone(), listed: &self.listed,
             kill: self.kill.clone(), active: Default::default(), peak: &self.peak, started: Default::default(), files,
             parallel: self.jobs > 1, prepared: &self.prepared, holders: self.holders.clone(), sparse: self.sparse.iter().cloned().collect(),
@@ -245,6 +246,7 @@ pub fn ran(report: &Report) -> Vec<String> {
 
 struct Fakes<'a> {
     ignored: &'a [String],
+    bounded: &'a [String],
     parallel: bool,
     results: BTreeMap<String, Result<TestRun, RunError>>,
     inline: BTreeMap<String, String>,
@@ -310,6 +312,12 @@ impl Runner for Fakes<'_> {
             std::thread::sleep(std::time::Duration::from_millis(20));
         }
         self.active.fetch_sub(1, SeqCst);
+        if cases.iter().any(|case| self.bounded.contains(&case.id)) {
+            let kept = cases.iter().map(|case| {
+                if self.bounded.contains(&case.id) { None } else { self.results.get(&case.id).cloned().and_then(Result::ok) }
+            }).collect();
+            return Err(RunError::Bounded { message: "test bound stopped the run".into(), kept });
+        }
         cases.iter().map(|case| self.results.get(&case.id).cloned().unwrap_or_else(|| Err(RunError::unknown(&case.id)))).collect()
     }
 

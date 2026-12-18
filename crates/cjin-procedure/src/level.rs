@@ -184,11 +184,12 @@ impl Run<'_> {
                     runs.iter_mut().zip(unit).for_each(|(run, case)| claim(run, case));
                     Ok(runs)
                 }
-                Err(cjin_runner::RunError::Partial(mut kept)) => {
-                    kept.iter_mut().zip(unit).for_each(|(run, case)| if let Some(run) = run { claim(run, case) });
-                    Err(cjin_runner::RunError::Partial(kept))
+                Err(mut error) => {
+                    if let cjin_runner::RunError::Partial(kept) | cjin_runner::RunError::Bounded { kept, .. } = &mut error {
+                        kept.iter_mut().zip(unit).for_each(|(run, case)| if let Some(run) = run { claim(run, case) });
+                    }
+                    Err(error)
                 }
-                Err(error) => Err(error),
             }
         });
         self.proved.launched += launch.launched;
