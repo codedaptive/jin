@@ -1,6 +1,9 @@
-//! Registration rows and the interface for reading their current state.
+mod protected;
+mod protected_only;
 pub mod session;
 mod settled;
+pub use protected::PROTECTED;
+pub use protected_only::protected_only;
 pub use settled::{settled, COMPILER_ENV};
 use sha1::{Digest, Sha1};
 use std::collections::{BTreeMap, BTreeSet};
