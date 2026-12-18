@@ -1,10 +1,9 @@
-use crate::undeclared_levels::undeclared_levels;
 use crate::{listed_as, undeclared_test_file};
 use crate::prove::Run;
 use crate::scope::{within, Scope};
 use crate::select::Selection;
 use cjin_cases::{RunnerConfig, TestCase, TestKind, TestRoot};
-use cjin_nodes::ROOT;
+use cjin_nodes::{undeclared_levels, ROOT};
 use cjin_report::Report;
 use cjin_rows::Row;
 use std::collections::{BTreeMap, BTreeSet};
