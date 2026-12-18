@@ -1,7 +1,7 @@
-//! Share one proof history among in-memory clients.
 mod history;
 mod receipts;
 mod registrations;
+mod with_deadline;
 use cjin_rows::Row;
 use cjin_store::*;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -23,9 +23,15 @@ struct State {
     findings: Vec<(String, String, Option<Vec<String>>)>,
     invocations: Vec<(String, String, String, i64, i64, i64, i64, i64)>,
 }
-/// Cloning a handle shares its history.
-#[derive(Clone, Default)]
-pub struct Memory(Arc<Mutex<State>>);
+#[derive(Clone)]
+pub struct Memory(Arc<Mutex<State>>, Deadline);
+
+impl Default for Memory {
+    fn default() -> Self {
+        Self(Default::default(), Deadline::new(Deadline::DEFAULT))
+    }
+}
+
 impl Store for Memory {}
 impl BuildReads for Memory {
     fn programs(&self, test: &str) -> Result<BTreeSet<String>, String> {

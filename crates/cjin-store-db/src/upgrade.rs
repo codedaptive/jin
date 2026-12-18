@@ -1,10 +1,7 @@
-//! Bringing an older database up to date on its first writing open: its inputs indexed.
 use super::predicates::*;
 use ccsrv_db::{int_of, text_of, Db, DbError};
 
-/// Copies the dictionary blocks of an older database into `input_rows` and indexes each stored set by its members, in
-/// one transaction. Does nothing when the dictionary is already indexed or there is nothing to index.
-pub(super) fn index_inputs(db: &Db) -> Result<(), String> {
+pub(super) fn index_inputs(db: &Db) -> Result<(), DbError> {
     db.write(|store| {
         if store.count("input_rows", None).map_err(Db::kit)? != 0 || store.count("input_blocks", None).map_err(Db::kit)? == 0 {
             return Ok(());
@@ -31,5 +28,5 @@ pub(super) fn index_inputs(db: &Db) -> Result<(), String> {
             }
         }
         Ok(())
-    }).map_err(|e| e.to_string())
+    })
 }

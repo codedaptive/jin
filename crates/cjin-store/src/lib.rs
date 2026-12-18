@@ -1,11 +1,11 @@
-//! The operations on one repository’s proof records.
+mod errors;
+pub use errors::{Deadline, OpenError, Unusable};
 mod groups_for;
 mod receipts;
 pub use groups_for::groups_for;
 pub use cjin_receipt::{HeldTest, Receipt};
 pub use receipts::{Receipts, States, REFUSED_RECEIPT};
 use cjin_rows::Row;
-/// Cargo keys before this version did not prove the inputs of launched programs.
 pub const CARGO_EVIDENCE: &str = "cargo-v3:";
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 /// One run's outcome and its id.
