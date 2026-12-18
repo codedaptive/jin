@@ -104,7 +104,7 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
                     }
                     retired.push(case.id.clone());
                 }
-                if let Some(path) = crate::read_left_out::read_left_out(&newest_rows, &scope.left_out) {
+                if let Some(path) = crate::read_left_out::read_left_out(&newest_rows, &scope.left_out, &scope.tracked) {
                     out.left_out.push((case, path));
                     continue;
                 }
