@@ -94,6 +94,12 @@ impl Run<'_> {
                 self.order.push((id.clone(), level.clone()));
             }
         }
+        let uncovered = crate::uncovered::uncovered(self.world, &self.scope)?;
+        if !uncovered.is_empty() {
+            report.plan = self.ask.plan;
+            report.refusal = Some(report.refusal.take().into_iter().chain(uncovered).collect::<Vec<_>>().join("\n"));
+            return Ok(());
+        }
         if self.ask.plan {
             report.plan = true;
             let unlistable = self.unlistable()?;
