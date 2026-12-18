@@ -1090,7 +1090,41 @@ The feedback, by the rule that makes it:
 | A program's output held open after it exited: not read past 2 seconds; the program and the process that held it | 10.12 |
 | A tool that builds all its test targets | 11.4 |
 | `code slop warning: test too deep`, printed first | 13.4 |
+| A fault log Jin could not write, once per call | 13.5 |
 | Reads not observed: test tools run untraced, and programs the system protects from tracing | 11.5 |
+
+13.5 Every tool fault a call meets is written as one line to the fault log that the code-chi tools share,
+`~/.local/state/code-chi/tool-faults.log` under the home folder Jin is given, on every system and whatever
+`$XDG_STATE_HOME` says. A tool fault is anything Jin meets other than a failing test or build: what it ends on (exit
+4, rule 13.1), and what it goes around by a slower path: a wide run because Ting was not ready (rule 7.8), a store it
+cannot use (rule 12.3), and a program the tracer could not see through a fault of its own (rule 11.5).
+
+- **When.** Jin writes the line when it meets the fault, once for each tool and reason in a call, whatever exit code
+  the call ends with. A fault met in a call that a failing test or build ends is still written.
+- **The line.** One JSON object on one line, with these keys in this order:
+  - `time`: when Jin met the fault, in UTC to the second, as `2026-12-18T19:20:00Z`;
+  - `tool`: `ccting` for a fault in Ting, `ccjin` for every other;
+  - `version`: that tool's version as Jin knows it, or `unknown`. Jin's own is what `cjin --version` prints after the
+    name, as `2.1.1 (fb7aba6502bc)`;
+  - `reason`: the reason word (rule 13.1); for the slower paths, `ting-not-ready` for a wide run, `store-unusable`
+    for a store Jin cannot use, and `untraced` for a program the tracer could not see;
+  - `folder`: the full path of the repository folder the call ran in;
+  - `minutes_lost`: a number, the minutes from the start of the call to the moment Jin met the fault, to a tenth.
+    It is a floor: what the fault costs afterwards is not Jin's to know (rule 13.3).
+
+  A line is at most 2,048 bytes. A folder path too long for that loses its start and keeps its end. This is the line
+  Dan's fault-log writer makes, so Dan's reader, and the alert built on it, read Jin's lines as their own.
+- **How.** Jin makes the log's folder when it is missing and appends the line in one write, under an exclusive lock on
+  the file of the kind Dan's writer takes (`flock` where the system has it). A log Jin makes is readable by its owner
+  only. Jin waits at most 2 seconds for the lock, then appends without it.
+- **When it cannot.** A log Jin cannot write is said once in the call's output (rule 13.2) and changes nothing else:
+  not the exit code, and no line about the log is written.
+- **Only facts.** The line names a tool and a reason, never an owner (rule 1.4). What follows from it, such as an
+  alert when the same reason comes twice in an hour, is the caller's.
+- **Tests.** The path follows the home folder, so a test that runs Jin gives it a throwaway home, and a test's
+  faults never reach the shared log.
+
+[Bob, creator, answer]
 
 ## 14. What was removed from earlier versions
 
