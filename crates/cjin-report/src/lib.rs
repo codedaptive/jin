@@ -1,4 +1,5 @@
-//! Reports for prove and proven.
+mod bound_message;
+pub use bound_message::bound_message;
 mod json;
 pub mod finish;
 use cjin_cases::TestCase;
@@ -90,13 +91,15 @@ impl Report {
                 if r.why_error.is_empty() { String::new() } else { format!(" ({})", r.why_error) }
             ));
             if r.outcome != "pass" {
-                lines.extend(r.output.trim().lines().map(|l| format!("    {l}")));
+                lines.extend(bound_message(r.output.trim()).lines().map(|l| format!("    {l}")));
             }
         }
         lines.extend(self.receipts.iter().map(|line| format!("held {line}")));
         for (c, a) in &self.answered {
             lines.push(format!("answered {} {} (result {})", a.outcome, c.id, a.result_id));
-            lines.extend(a.message.trim().lines().filter(|_| a.outcome != "pass").map(|l| format!("    {l}")));
+            if a.outcome != "pass" {
+                lines.extend(bound_message(a.message.trim()).lines().map(|l| format!("    {l}")));
+            }
         }
         lines.extend(self.planned.iter().map(|line| {
             let said = line.split_once(": ").map_or("", |(_, said)| said);
