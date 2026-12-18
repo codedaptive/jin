@@ -27,7 +27,7 @@ fn filters_bound_the_number_of_exact_patterns_per_argument() {
     ] {
         let args = filter_args(&ids);
         assert_eq!(args.len(), patterns.len() * 2, "{} ids", ids.len());
-        for (pair, expected) in args.chunks_exact(2).zip(patterns) {
+        for (pair, expected) in args.as_chunks::<2>().0.iter().zip(patterns) {
             assert_eq!(pair[0], "--filter");
             assert_eq!(pair[1], expected, "{} ids", ids.len());
         }
