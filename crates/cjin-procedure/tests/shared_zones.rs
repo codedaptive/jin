@@ -3,7 +3,7 @@ mod stand_ins;
 use stand_ins::{ran, Repo};
 
 macro_rules! shared_zone_case {
-    ($name:ident, $zone:expr, $receipt:expr) => {
+    ($name:ident, $zone:expr, receipt = $receipt:expr, reach = $reach:expr) => {
         #[test]
         fn $name() {
             let mut repo = Repo::new();
@@ -11,7 +11,9 @@ macro_rules! shared_zone_case {
             repo.shared.push("s".into());
             repo.edit("s/types.py", "1");
             repo.base = repo.states.clone();
-            repo.reaches.insert("s/types.py".into(), vec!["a/test_one.py".into()]);
+            if $reach {
+                repo.reaches.insert("s/types.py".into(), vec!["a/test_one.py".into()]);
+            }
             repo.reads.insert("py:a/test_one.py::test_one".into(), vec!["s/types.py".into()]);
 
             if $receipt {
@@ -19,17 +21,24 @@ macro_rules! shared_zone_case {
                 proved.unwrap_or_else(|e| panic!("{}: {e}", stringify!($name)));
                 assert!(ran(&first).contains(&"py:a/test_one.py::test_one".to_string()),
                     "{}: {}", stringify!($name), first.text());
-                repo.base = repo.states.clone();
             }
             repo.edit("s/types.py", "2");
+            if $receipt && $reach {
+                repo.base = repo.states.clone();
+            }
             let (report, proved) = repo.prove("zut", $zone, false, false);
             proved.unwrap_or_else(|e| panic!("{}: {e} {}", stringify!($name), report.text()));
             assert_eq!(ran(&report), vec!["py:a/test_one.py::test_one"],
                 "{}: {}", stringify!($name), report.text());
+            if !$reach {
+                assert!(!report.text().contains("reads s/types.py"),
+                    "{}: {}", stringify!($name), report.text());
+            }
         }
     };
 }
 
-shared_zone_case!(picked_shared_change_reaches_user, None, false);
-shared_zone_case!(receipt_tracks_shared_change, None, true);
-shared_zone_case!(named_shared_zone_reaches_user, Some("s"), false);
+shared_zone_case!(picked_shared_change_reaches_user, None, receipt = false, reach = true);
+shared_zone_case!(receipt_tracks_shared_change, None, receipt = true, reach = true);
+shared_zone_case!(named_shared_zone_reaches_user, Some("s"), receipt = false, reach = true);
+shared_zone_case!(recorded_shared_read_without_reach, None, receipt = true, reach = false);
