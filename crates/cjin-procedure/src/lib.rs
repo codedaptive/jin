@@ -37,6 +37,7 @@ mod select;
 mod size;
 mod spare;
 mod stored;
+mod uncovered;
 mod usable;
 #[cfg(test)]
 mod usable_tests;
