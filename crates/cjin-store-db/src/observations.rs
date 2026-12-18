@@ -66,7 +66,8 @@ impl Observations for Database {
             }
             super::remove_standing_on::remove_standing_on(store, &failed)?;
             let tests: Vec<_> = runs.iter().map(|run| run.test).collect();
-            super::prune::prune(store, &tests, replaced)
+            super::prune::prune(store, &tests, replaced, None)?;
+            Ok(())
         }).map_err(|e| self.failure("save_runs", e))?;
         Ok(ids)
     }

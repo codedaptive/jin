@@ -4,9 +4,10 @@ use super::predicates::{all_eq, eq};
 use super::sweep_sets::sweep_sets;
 use ccsrv_db::persistence_kit::RowStore;
 use ccsrv_db::{int_of, text_of, Db, DbError};
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 
-pub(super) fn prune(store: &dyn RowStore, tests: &[&str], replaced: &[String]) -> Result<(), DbError> {
+pub(super) fn prune(store: &dyn RowStore, tests: &[&str], replaced: &[String], limit: Option<usize>) -> Result<bool, DbError> {
+    let mut deferred = false;
     let mut digests: BTreeSet<_> = replaced.iter().cloned().collect();
     for test in tests.iter().copied().collect::<BTreeSet<_>>() {
         let which = eq("registrations", "test", test);
@@ -16,7 +17,20 @@ pub(super) fn prune(store: &dyn RowStore, tests: &[&str], replaced: &[String]) -
         let results: Vec<_> = store.query("observations", Some(&which), &[], None, None).map_err(Db::kit)?
             .iter().map(|row| (text_of(row, "id"), text_of(row, "key"), text_of(row, "outcome"), int_of(row, "forgotten") != 0))
             .collect();
-        let (removed, unused) = cjin_store::to_remove(&codes, &results, &held_results(store, test)?);
+        let (mut removed, mut unused) = cjin_store::to_remove(&codes, &results, &held_results(store, test)?);
+        if let Some(cap) = limit.filter(|&cap| unused.len() > cap) {
+            let times: HashMap<_, _> = codes.into_iter().collect();
+            let mut oldest: Vec<_> = unused.iter().collect();
+            oldest.sort_by_key(|key| times.get(*key).copied());
+            let later: BTreeSet<_> = oldest.into_iter().skip(cap).cloned().collect();
+            unused.retain(|key| !later.contains(key));
+            for (id, key, _, _) in &results {
+                if later.contains(key) {
+                    removed.remove(id);
+                }
+            }
+            deferred = true;
+        }
         let ids: Vec<_> = removed.iter().map(String::as_str).collect();
         for chunk in ids.chunks(CHUNK) {
             for table in ["observations", "outputs"] {
@@ -27,7 +41,8 @@ pub(super) fn prune(store: &dyn RowStore, tests: &[&str], replaced: &[String]) -
             remove_code(store, test, &key, &mut digests)?;
         }
     }
-    sweep_sets(store, digests)
+    sweep_sets(store, digests)?;
+    Ok(deferred)
 }
 
 fn remove_code(store: &dyn RowStore, test: &str, key: &str, digests: &mut BTreeSet<String>) -> Result<(), DbError> {
