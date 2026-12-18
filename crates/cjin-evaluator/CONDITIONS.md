@@ -4,6 +4,7 @@ Implementation of the `RowSource` interface. Worktree inputs, file events and ma
 
 | Public operation | Condition | Test |
 |---|---|---|
+| `Evaluator::rows_from_reads` | A tracked file under `target/` is a worktree row; an untracked file there is neither a row nor refused as untracked. | `tracked_build_output_is_a_worktree_row_but_untracked_build_output_is_ignored` |
 | `Evaluator::new, current, now, forget` | File hashes are cached until reset. Probes and declarations use their own kinds. | `worktree_cache_refreshes_and_preserves_kinds` |
 | `platform` | Uses OS and architecture. | `worktree_cache_refreshes_and_preserves_kinds` |
 | `Evaluator::at_commit, with_visible` | A commit supplies states and listings. Visible paths affect only worktree listings. | `visible_listings_and_commit_states_override_disk` |
