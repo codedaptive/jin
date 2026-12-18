@@ -8,6 +8,7 @@ mod cases;
 mod claimed;
 mod declaration;
 mod declaration_only;
+mod dropped;
 mod empty;
 mod failing;
 mod holds;
