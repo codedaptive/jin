@@ -78,6 +78,42 @@ fn r46_init_drafts_one_zone_per_package_and_says_which_to_merge_the_same_every_r
 }
 
 #[test]
+fn r46_a_test_files_measure_does_not_change_when_another_test_file_it_uses_is_placed() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    let top = dir.path();
+    write(top, "src/hooks/__init__.py", "");
+    write(top, "src/hooks/guard.py", "def guard(words):\n    return list(words)\n");
+    write(top, "tests/test_shell.py", "from hooks.guard import guard\n\n\ndef helper():\n    return 1\n\n\ndef test_guard():\n    assert guard('ab') == ['a', 'b']\n");
+    write(top, "tests/test_store.py", "# codechi:test rit\nfrom test_shell import helper\n\n\ndef test_store():\n    assert helper() == 1\n");
+    write(top, "conftest.py", "import sys, os\nsys.path.insert(0, os.path.join(os.path.dirname(__file__), 'src'))\n");
+    let config = |paths: &str| format!("levels = [\"zut\", \"zit\", \"rit\"]\n\n[[runner]]\nname = \"py\"\nkind = \"pytest\"\nroots = [\"tests\"]\n\n\
+        [[zone]]\nname = \"hooks\"\npaths = [{paths}]\n");
+    write(top, "jin.toml", &config("\"src/hooks\""));
+    std::fs::write(top.join(".gitignore"), ".ccting/\n__pycache__/\n").unwrap();
+    commit_all(top);
+    let before = serving();
+    let indexed = Command::new(ting()).arg("init").arg(top).output().unwrap();
+    let run = || Command::new(env!("CARGO_BIN_EXE_cjin")).current_dir(top).env_remove("CJIN_CONFIG")
+        .env("CJIN_STATE_DIR", state.path()).arg("init").output().unwrap();
+    let loose = run();
+    write(top, "jin.toml", &config("\"src/hooks\", \"tests/test_shell.py\""));
+    let placed = run();
+    if !before && serving() {
+        Command::new(ting()).args(["daemon", "--stop"]).output().unwrap();
+    }
+    assert!(indexed.status.success(), "{indexed:?}");
+    let text = |out: &Output| format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    assert_eq!(loose.status.code(), Some(0), "{}", text(&loose));
+    assert_eq!(placed.status.code(), Some(0), "{}", text(&placed));
+    assert!(text(&loose).contains("\n    hooks\ttests/test_shell.py\n"), "{}", text(&loose));
+    let store = |out: &Output| String::from_utf8_lossy(&out.stdout).lines().filter(|l| l.contains("tests/test_store.py")).map(String::from).collect::<Vec<_>>();
+    assert_eq!(store(&loose), ["  tests/test_store.py, declared rit, lies in no zone and uses no zone's code that Ting or its package could measure: \
+        it is left outside the zones, a test above them (codechi:test rit)."], "{}", text(&loose));
+    assert_eq!(store(&placed), store(&loose), "placing tests/test_shell.py in zone hooks changed what tests/test_store.py was measured to use");
+}
+
+#[test]
 fn r46_init_finds_a_python_package_beside_its_tests_folder_and_shows_every_build_unit() {
     let dir = tempfile::tempdir().unwrap();
     let top = dir.path();
