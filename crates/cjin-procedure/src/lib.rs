@@ -3,6 +3,7 @@ mod ask;
 mod candidates;
 mod cases;
 mod claimed;
+mod claimed_now_in;
 mod code_inputs;
 mod code_zones;
 #[cfg(test)]
@@ -80,6 +81,7 @@ mod write;
 pub use answer_of::answer_of;
 pub use ask::Ask;
 pub use claimed::{claimed_now, file_now, recorded, row_now};
+pub use claimed_now_in::claimed_now_in;
 pub use declaration::{comment_marker, declaration_line, PLACE};
 pub use default_base::DefaultBase;
 pub use known::Known;
