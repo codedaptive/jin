@@ -15,6 +15,9 @@ fn budgeted(limit: Duration, check: impl Fn(&dyn Store, Deadline)) {
 fn reads_and_saves_share_one_budget() {
     type Case = (&'static str, fn(&dyn Store) -> Option<String>);
     let cases: &[Case] = &[
+        ("start_call", |s| s.start_call(1, 1).err()),
+        ("close_call", |s| s.close_call(1).err()),
+        ("unclosed_calls", |s| s.unclosed_calls().err()),
         ("registrations_of", |s| s.registrations_of(&["a".into()]).err()),
         ("rows_of", |s| s.rows_of("a", "k").err()),
         ("observations_of", |s| s.observations_of(&["a".into()]).err()),
