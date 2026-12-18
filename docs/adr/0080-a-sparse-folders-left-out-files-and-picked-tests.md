@@ -11,6 +11,21 @@
     caller could widen the folder (creator #10781 and #10782).
   - Then Jin's creator replaced the refusal: such a test is left out and named, and the receipt is partial
     (creator #10790).
+- **Made plain the same day, after it reached develop** (creator #10916, Dan2x #386, Orc-Jin #10919): a read that
+  fails counts. In Dan2x's sparse folder, `tests/program/test_land_history.py:33` reads `bin/codeteam-land`, which the
+  folder leaves out. The failed open was not recorded as a read, so the test was run, failed, and its failure was
+  stored for the code. Jin's creator ruled that rule 4.9 already meant such a read, and 4.9 now says so: a read is any
+  of three (opening a file, a stat, listing a folder), and each counts whether it succeeded or failed. The runners
+  lane found the two checks matched different kinds: launch matched all three, the known-inputs check before launch
+  matched the file and the stat but not the listing (Coord-runners #10936, Orc-Jin #10950). The rule names all three
+  for both. A folder is left out when it holds files git tracks and every one of them is left out; a folder that
+  holds none is never left out, like any path git does not track (core #10958). Any of the three kinds counts on any
+  left-out path: trying to list a left-out file is a read of it, since in the full folder that call meets a file and
+  in the sparse folder nothing, and a program can act on the difference. One test for all three kinds, against
+  left-out files and folders alike, is also simpler than one for each kind. Rule 11.8's absent path stays no input.
+  - **The cost:** a listing of a folder the sparse folder holds only in part is not covered. It succeeds and reads
+    no left-out path, so a test that lists such a folder runs and its result is stored, though it saw fewer names
+    than the code holds.
 
 ## What changed
 

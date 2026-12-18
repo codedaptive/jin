@@ -227,9 +227,17 @@ that hash matches, nothing inside the zone is looked at, except a test a sparse 
 
 4.9 A file left out of a sparse checkout is its git index entry, unchanged. It is never missing.
 
-- **Ting calling it stale changes nothing.** When Ting names such a file as stale or pending, that never makes Jin
-  refuse (rule 7.8), and Jin never tells the caller to catch Ting up for it. A count of pending files that does not
-  name them still counts, because Jin cannot tell whether the folder holds them (rule 1.6).
+A read of a path, in this rule, is any of three: opening a file, looking whether a path is there and what it is (a
+stat), and listing a folder. Each counts whether it succeeded or failed, and on any left-out path, whatever the call
+expected to find there: trying to list a left-out file is a read of that file. In the sparse folder a read of a
+left-out path fails, since nothing is on disk there, and it is still a read of that path. A left-out path is a
+left-out file, or a left-out folder: a folder that holds files git tracks, every one of them left out. A path git
+does not track is never left out, and neither is a folder that holds no file git tracks, so rule 11.8's absent path
+stays no input.
+
+- **Ting calling a left-out file stale changes nothing.** When Ting names such a file as stale or pending, that never
+  makes Ting not ready for the run (rule 7.7), and Jin never tells the caller to catch Ting up for it. A count of
+  pending files that does not name them still counts, because Jin cannot tell whether the folder holds them.
 - **A picked test whose inputs the folder does not hold is left out.** A test Jin would launch is left out when the
   folder does not hold its known inputs: its own file is left out, or its stored result recorded a read of a
   left-out path. It is neither run nor refused. `prove` and `--plan` name each such test once, in the text report and
