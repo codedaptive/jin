@@ -33,6 +33,7 @@ mod ran_left_out_tests;
 mod read_left_out;
 #[cfg(test)]
 mod read_left_out_tests;
+mod refuse_uncovered;
 mod replacements;
 mod scope;
 mod select;
@@ -40,7 +41,6 @@ mod size;
 mod spare;
 mod stored;
 mod undeclared_test_file;
-mod uncovered;
 mod unrun_ignored;
 mod usable;
 #[cfg(test)]
