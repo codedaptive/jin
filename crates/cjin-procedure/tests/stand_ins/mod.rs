@@ -62,6 +62,7 @@ pub struct Repo {
     pub listing_rows: bool,
     pub prepared: Mutex<Vec<usize>>,
     pub store: Memory,
+    pub requested_blobs: Mutex<Vec<String>>,
     pub asked: Mutex<Vec<String>>,
     pub holders: BTreeMap<String, String>,
 }
@@ -94,6 +95,7 @@ impl Repo {
             budget: None, jobs: 1, said: Mutex::default(), kill: None, peak: Default::default(), listing_rows: false, prepared: Mutex::default(),
             lists: BTreeMap::new(),
             store: Memory::default(),
+            requested_blobs: Mutex::default(),
             asked: Mutex::default(),
             holders: BTreeMap::new(),
         };
@@ -142,6 +144,7 @@ impl Repo {
             fails: self.ting_fails.as_ref(),
         };
         let repo = SparseRepo {
+            requested_blobs: &self.requested_blobs,
             blobs: self.blobs.clone(),
             inner: repo_fake::Fake(
                 Files { tracked: self.states.keys().cloned().collect(), ..Files::default() },
@@ -236,11 +239,12 @@ struct TestTing<'a> {
 }
 
 impl cjin_ting::Ting for TestTing<'_> {
-    fn check_fresh(&self) -> Result<(), cjin_ting::TingError> {
-        if let Some((Question::Fresh, error)) = self.fails {
-            return Err(error.clone());
+    fn ready(&self) -> Result<(), cjin_ting::NotReady> {
+        match self.fails {
+            Some((Question::Fresh, cjin_ting::TingError::NotReady(reason))) => Err(reason.clone()),
+            Some((Question::Fresh, error)) => Err(cjin_ting::NotReady::Failed(error.to_string())),
+            _ => self.inner.ready(),
         }
-        self.inner.check_fresh()
     }
 
     fn test_files(&self) -> Result<Vec<TestFile>, cjin_ting::TingError> {
@@ -283,13 +287,14 @@ impl cjin_ting::Ting for TestTing<'_> {
     }
 }
 
-struct SparseRepo {
+struct SparseRepo<'a> {
+    requested_blobs: &'a Mutex<Vec<String>>,
     blobs: BTreeMap<String, Vec<u8>>,
     inner: repo_fake::Fake,
     sparse: BTreeSet<String>,
 }
 
-impl Repository for SparseRepo {
+impl Repository for SparseRepo<'_> {
     fn files(&self, top: &Path) -> Result<Files, String> {
         self.inner.files(top)
     }
@@ -303,6 +308,7 @@ impl Repository for SparseRepo {
     }
 
     fn blobs(&self, top: &Path, ids: &[String]) -> BTreeMap<String, Vec<u8>> {
+        self.requested_blobs.lock().unwrap().extend_from_slice(ids);
         let mut blobs = self.inner.blobs(top, ids);
         blobs.extend(ids.iter().filter_map(|id| self.blobs.get(id).map(|bytes| (id.clone(), bytes.clone()))));
         blobs

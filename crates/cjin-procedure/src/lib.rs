@@ -50,9 +50,6 @@ mod tracked_files;
 mod tracked_files_tests;
 mod undeclared_test_file;
 mod unrun_ignored;
-mod usable;
-#[cfg(test)]
-mod usable_tests;
 mod wide_reason;
 #[cfg(test)]
 mod wide_reason_tests;

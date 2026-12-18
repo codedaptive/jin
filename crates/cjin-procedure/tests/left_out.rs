@@ -147,8 +147,8 @@ macro_rules! stale_cases {
             assert!(proved.is_ok(), "{proved:?} {}", report.text());
             assert_eq!(report.exit, 0, "{}", report.text());
             assert!(!report.text().contains("ccting sync"), "{}", report.text());
-            if $wide {
-                assert_eq!(report.wide.as_deref(), Some("stale: files differ"));
+            if let Some(reason) = $wide {
+                assert_eq!(report.wide.as_deref(), Some(reason));
                 assert_eq!(ran(&report), ["py:a/test_one.py::test_one", "py:a/test_three.py::test_three"], "{}", report.text());
             } else {
                 assert_eq!(report.wide, None);
@@ -159,7 +159,7 @@ macro_rules! stale_cases {
 }
 
 stale_cases! {
-    stale_left_out_file_does_not_refuse: (["b/test_b.py"], false),
-    stale_held_file_goes_wide: (["a/test_one.py"], true),
-    stale_note_without_files_goes_wide: ([] as [&str; 0], true),
+    stale_left_out_file_does_not_refuse: (["b/test_b.py"], None),
+    stale_held_file_goes_wide: (["a/test_one.py"], Some("Ting's index is stale: a/test_one.py")),
+    stale_note_without_files_goes_wide: ([] as [&str; 0], Some("Ting's index is stale: files differ")),
 }
