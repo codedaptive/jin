@@ -347,7 +347,14 @@ runner: that is refused (rule 11.9). [r34, creator]
 5.9 A selected test for which the runner gives no result is an error, never a pass. [r34]
 
 5.10 A test file run that gives no clear result is retried one test at a time. That runs the same tests, not more.
-[r14]
+
+A test run alone by its name is judged by the run Jin started: its exit code, and its own report of the test it was
+asked for. A test may start its own test program again, for a helper, and that run's lines then appear inside its
+output, naming other tests and giving their results. Those lines are the test's own output. They never make its result
+an error, and they never count as tests this run was given. Only a run that reports nothing of the test it was asked
+for gives no result for it (rule 5.9).
+
+[r14, creator]
 
 ## 6. Selection and scope
 
@@ -845,17 +852,19 @@ A tool's own sandbox is the same case. A process that such a sandbox keeps the t
 whatever program stands above it: no fault in the tracer, and never a reason to hold its test. SwiftPM runs each
 package's manifest program in its sandbox, through `/usr/bin/sandbox-exec`.
 
-A program or process the tracer could not see for any other reason is not this case: that is a fault in the tracer,
-and its test is held back as before. So is a program the tracer could not be injected into whose signature does not
-keep the tracer out, when no protected program started it and no tool's sandbox holds it.
+A program or process the tracer could not see for any other reason is a fault in the tracer. So is a program the
+tracer could not be injected into whose signature does not keep the tracer out, when no protected program started it
+and no tool's sandbox holds it. A fault in the tracer never holds its test back either (house rule 3): the result is
+kept, and the program is named with the reason the tracer gave, such as `ReadLost`.
 
-The test runs as usual and its result is stored; only the reads that such a protection kept from the tracer go
-unobserved. It is never held back, and never left without a result, for that reason. A test that a stored result
-holds back for that reason alone, saved by an earlier Jin, is held no longer: it runs at its next selection. A test
-held back for any other reason, alone or beside that one, stays held. What such a test covers comes from what it is
-built from, from Ting, and from the reads that were observed. Each call says it once, one line per cause, whichever
-runners met it: one line naming the test tools that ran untraced, and one line naming each protected program and
-each tool's sandbox once. [r59, answer, creator]
+The test runs as usual and its result is stored; only the reads the tracer did not see go unobserved. It is never
+held back, and never left without a result, for any of these reasons. A test that a stored result holds back for one
+of these reasons alone, saved by an earlier Jin, is held no longer: it runs at its next selection. A test held back
+for any other reason, alone or beside one of these, stays held. What such a test covers comes from what it is built
+from, from Ting, and from the reads that were observed. Each call says it once, one line per cause, whichever
+runners met it: one line naming the test tools that ran untraced; one line naming each protected program and each
+tool's sandbox once; and one line naming each program the tracer could not see through a fault of its own, with the
+reason it gave and the tests whose results stand without those reads. [r59, answer, creator]
 
 11.6 Tests that cannot be listed are unknown, never absent. When a root's tests cannot be listed (its build fails,
 the tool is missing), `prove`, `proven` and `--plan` refuse for that root and say why. They never print "no test"
@@ -1053,6 +1062,7 @@ The feedback, by the rule that makes it:
 | What the store could not use, and why; its tests run fresh | 12.3 |
 | A change that reaches a zone's public interface | 5.3 |
 | A level with no tests holds | 5.8 |
+| A program the tracer could not see through a fault of its own: the reason, and the tests whose results stand | 11.5 |
 | A picked id no listing names now: dropped, and the tests picked in its place | 6.8 |
 | How many tests are marked ignored, and the option that runs them | 6.9 |
 | A partial receipt: how many undeclared tests were left out | 4.6 |
