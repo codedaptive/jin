@@ -1,0 +1,35 @@
+// codechi:test zit
+mod stand_ins;
+use stand_ins::{ran, Repo};
+
+macro_rules! shared_zone_case {
+    ($name:ident, $zone:expr, $receipt:expr) => {
+        #[test]
+        fn $name() {
+            let mut repo = Repo::new();
+            repo.zones.push(("s".into(), vec!["s".into()]));
+            repo.shared.push("s".into());
+            repo.edit("s/types.py", "1");
+            repo.base = repo.states.clone();
+            repo.reaches.insert("s/types.py".into(), vec!["a/test_one.py".into()]);
+            repo.reads.insert("py:a/test_one.py::test_one".into(), vec!["s/types.py".into()]);
+
+            if $receipt {
+                let (first, proved) = repo.prove("zut", Some("a"), false, true);
+                proved.unwrap_or_else(|e| panic!("{}: {e}", stringify!($name)));
+                assert!(ran(&first).contains(&"py:a/test_one.py::test_one".to_string()),
+                    "{}: {}", stringify!($name), first.text());
+                repo.base = repo.states.clone();
+            }
+            repo.edit("s/types.py", "2");
+            let (report, proved) = repo.prove("zut", $zone, false, false);
+            proved.unwrap_or_else(|e| panic!("{}: {e} {}", stringify!($name), report.text()));
+            assert_eq!(ran(&report), vec!["py:a/test_one.py::test_one"],
+                "{}: {}", stringify!($name), report.text());
+        }
+    };
+}
+
+shared_zone_case!(picked_shared_change_reaches_user, None, false);
+shared_zone_case!(receipt_tracks_shared_change, None, true);
+shared_zone_case!(named_shared_zone_reaches_user, Some("s"), false);
