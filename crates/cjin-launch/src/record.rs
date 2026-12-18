@@ -24,7 +24,6 @@ impl Completed<'_> {
         }
     }
 
-    /// Only committed results enter the report. Move the rows instead of copying every path.
     fn report(self, report: &mut Report, result_id: String) {
         let Self { case, why, mut run } = self;
         if run.outcome == "pass" {
@@ -44,25 +43,6 @@ impl Completed<'_> {
     }
 }
 
-/// Try one atomic write. If it rolls back, keep the prefix before the first rejected
-/// result. Each retry halves the remaining range and never repeats a committed write.
-fn publish(db: &dyn Observations, saved: &[SavedRun]) -> (Vec<String>, Result<(), String>) {
-    let error = match db.save_runs(saved) {
-        Ok(ids) => return (ids, Ok(())),
-        Err(error) => error,
-    };
-    let mut ids = Vec::new();
-    let mut rejected = saved.len();
-    while rejected > ids.len() + 1 {
-        let end = (ids.len() + rejected) / 2;
-        match db.save_runs(&saved[ids.len()..end]) {
-            Ok(prefix) => ids.extend(prefix),
-            Err(_) => rejected = end,
-        }
-    }
-    (ids, Err(error))
-}
-
 fn left_out_reads(runs: &[Completed], launch: &Launch) -> Vec<(TestCase, String)> {
     if launch.left_out.is_empty() && launch.left_out_folders.is_empty() { return Vec::new(); }
     let paths: Vec<_> = runs.iter().map(|done| {
@@ -80,19 +60,28 @@ fn left_out_reads(runs: &[Completed], launch: &Launch) -> Vec<(TestCase, String)
 
 pub(super) fn record(
     launch: &Launch, db: &dyn Store, platform: &str, report: &mut Report, mut runs: Vec<Completed>,
-    read_left_out: &mut Vec<(TestCase, String)>,
-) -> Result<(), String> {
-    if runs.is_empty() { return Ok(()); }
+    read_left_out: &mut Vec<(TestCase, String)>, unusable: &OnceLock<String>,
+) {
+    if runs.is_empty() { return; }
     let dropped = left_out_reads(&runs, launch);
     if !dropped.is_empty() {
         read_left_out.extend(dropped);
-        return Ok(());
+        return;
     }
-    for done in &mut runs {
+    let mut ids = publish(launch, db, platform, &mut runs, unusable).into_iter();
+    save_findings(launch, db, report, &runs, unusable);
+    for done in runs {
+        done.report(report, ids.next().unwrap_or_default());
+    }
+}
+
+fn publish(launch: &Launch, db: &dyn Store, platform: &str, runs: &mut [Completed], unusable: &OnceLock<String>) -> Vec<String> {
+    for done in runs.iter_mut() {
         let file = launch.file(done.case);
         let candidate = done.run.input_gap > 0 || launch.candidates.contains(&file);
         done.run.rows.push(cjin_rows::Row::isolation(&file, &launch.per_case, candidate));
     }
+    if unusable.get().is_some() { return Vec::new(); }
     let keys: Vec<_> = runs.iter().map(|done| {
         let mut key = registration_key(&done.run.rows);
         if matches!(done.case.kind, cjin_cases::TestKind::Cargo { .. }) {
@@ -101,16 +90,13 @@ pub(super) fn record(
         key
     }).collect();
     let saved: Vec<_> = runs.iter().zip(&keys).map(|(done, key)| done.saved(platform, key)).collect();
-    let (ids, publication) = publish(db, &saved);
-    report.pending.extend(runs.drain(ids.len()..).map(|done| (done.case.clone(), done.why.to_vec())));
-    let result = save_findings(launch, db, report, &runs);
-    for (done, id) in runs.into_iter().zip(ids) {
-        done.report(report, id);
-    }
-    publication.and(result)
+    db.save_runs(&saved).unwrap_or_else(|error| {
+        mark(unusable, "save_runs", error);
+        Vec::new()
+    })
 }
 
-fn save_findings(launch: &Launch, db: &dyn Store, report: &mut Report, runs: &[Completed]) -> Result<(), String> {
+fn save_findings(launch: &Launch, db: &dyn Store, report: &mut Report, runs: &[Completed], unusable: &OnceLock<String>) {
     let mut findings = Vec::new();
     let mut candidates = std::collections::BTreeSet::new();
     for Completed { case, run, .. } in runs {
@@ -132,7 +118,11 @@ fn save_findings(launch: &Launch, db: &dyn Store, report: &mut Report, runs: &[C
             report.findings.push(finding);
         }
     }
-    db.save_findings(&findings)
+    if unusable.get().is_none() {
+        if let Err(error) = db.save_findings(&findings) {
+            mark(unusable, "save_findings", error);
+        }
+    }
 }
 
 #[cfg(test)]

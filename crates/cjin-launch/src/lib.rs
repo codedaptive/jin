@@ -8,6 +8,7 @@ use cjin_report::Report;
 use cjin_runner::{RunError, TestRun};
 use cjin_store::*;
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::OnceLock;
 use std::time::Duration;
 
 #[derive(Default)]
@@ -28,6 +29,20 @@ pub struct Launch {
 }
 
 const LEARNING: usize = 4;
+
+fn mark(unusable: &OnceLock<String>, call: &str, error: String) {
+    unusable.get_or_init(|| Unusable::of(&error).unwrap_or_else(|| Unusable::new(format!("{call}: {error}"))).to_string());
+}
+
+fn learn_programs(db: &dyn Store, case: &TestCase, programs: &[String], unusable: &OnceLock<String>) {
+    for program in programs {
+        if unusable.get().is_some() { return; }
+        if let Err(error) = db.learn_program(&case.id, program) {
+            mark(unusable, "learn_program", error);
+            return;
+        }
+    }
+}
 
 impl Launch {
     #[allow(clippy::too_many_arguments)]
@@ -51,13 +66,11 @@ impl Launch {
         let mut handled = vec![false; cases.len()];
         let mut read_left_out = Vec::new();
         let this = &*self;
-        let learn = |unit: &[&TestCase], programs: &[String]| -> Result<(), String> {
+        let unusable = OnceLock::new();
+        let learn = |unit: &[&TestCase], programs: &[String]| {
             for case in unit {
-                for program in programs {
-                    db.learn_program(&case.id, program)?;
-                }
+                learn_programs(db, case, programs, &unusable);
             }
-            Ok(())
         };
         let started = schedule::schedule(&units, jobs, &this.exclusive, |unit| this.need(unit), ready, run, learn, LEARNING, |unit, attempts| {
             let start = starts[unit];
@@ -73,16 +86,13 @@ impl Launch {
                     continue;
                 }
                 handled[start + offset] = true;
-                match left.take(db, case, why, attempt, report) {
+                match left.take(db, case, why, attempt, report, &unusable) {
                     Ok(Some(run)) => completed.push(record::Completed { case, why, run }),
                     Ok(None) => {}
                     Err(()) => go_on = false,
                 }
             }
-            if let Err(error) = record::record(this, db, platform, report, completed, &mut read_left_out) {
-                left.result = Err(error);
-                go_on = false;
-            }
+            record::record(this, db, platform, report, completed, &mut read_left_out, &unusable);
             go_on && left.result.is_ok()
         });
         left.launched = started;
@@ -97,6 +107,9 @@ impl Launch {
         self.tracer_fault |= left.tracer_fault;
         self.launched += left.launched;
         self.stopped += left.stopped;
+        if let Some(line) = unusable.into_inner().filter(|line| !report.findings.contains(line)) {
+            report.findings.push(line);
+        }
         left.result
     }
 }

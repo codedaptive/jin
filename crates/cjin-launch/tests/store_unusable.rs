@@ -1,0 +1,220 @@
+// codechi:test zit
+use cjin_cases::{TestCase, TestKind};
+use cjin_launch::Launch;
+use cjin_report::Report;
+use cjin_rows::{Row, WT};
+use cjin_runner::{RunError, TestRun};
+use cjin_store::*;
+use std::collections::{BTreeSet, HashMap};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
+use store_memory::Memory;
+
+struct FailingStore {
+    memory: Memory,
+    failure: &'static str,
+    failure_text: String,
+    calls: AtomicUsize,
+    failed: AtomicBool,
+    writes_after_failure: AtomicUsize,
+}
+
+impl FailingStore {
+    fn new(failure: &'static str, failure_text: String) -> Self {
+        Self {
+            memory: Memory::default(), failure, failure_text, calls: AtomicUsize::new(0),
+            failed: AtomicBool::new(false), writes_after_failure: AtomicUsize::new(0),
+        }
+    }
+
+    fn check(&self, method: &str, writes: bool) -> Result<(), String> {
+        if writes && self.failed.load(SeqCst) {
+            self.writes_after_failure.fetch_add(1, SeqCst);
+        }
+        if method == self.failure {
+            self.calls.fetch_add(1, SeqCst);
+            self.failed.store(true, SeqCst);
+            return Err(self.failure_text.clone());
+        }
+        Ok(())
+    }
+}
+
+impl Store for FailingStore {}
+
+impl Receipts for FailingStore {
+    fn save_receipt(&self, receipt: &Receipt) -> Result<String, String> {
+        self.check("save_receipt", true)?; self.memory.save_receipt(receipt)
+    }
+    fn receipt(&self, id: &str) -> Result<Option<Receipt>, String> {
+        self.check("receipt", false)?; self.memory.receipt(id)
+    }
+    fn receipt_for(&self, node: &str, level: &str, code: &str) -> Result<Option<Receipt>, String> {
+        self.check("receipt_for", false)?; self.memory.receipt_for(node, level, code)
+    }
+    fn latest_receipt(&self, node: &str, level: &str) -> Result<Option<Receipt>, String> {
+        self.check("latest_receipt", false)?; self.memory.latest_receipt(node, level)
+    }
+}
+
+impl BuildReads for FailingStore {
+    fn programs(&self, test: &str) -> Result<BTreeSet<String>, String> {
+        self.check("programs", false)?; self.memory.programs(test)
+    }
+    fn learn_program(&self, test: &str, program: &str) -> Result<(), String> {
+        self.check("learn_program", true)?; self.memory.learn_program(test, program)
+    }
+    fn build_reads(&self, unit: &str, artifact: &str) -> Result<Option<Vec<Row>>, String> {
+        self.check("build_reads", false)?; self.memory.build_reads(unit, artifact)
+    }
+    fn save_build_reads(&self, unit: &str, artifact: &str, rows: &[Row]) -> Result<(), String> {
+        self.check("save_build_reads", true)?; self.memory.save_build_reads(unit, artifact, rows)
+    }
+}
+
+impl Observations for FailingStore {
+    fn observations_of(&self, tests: &[String]) -> Result<HashMap<(String, String), Vec<Observation>>, String> {
+        self.check("observations_of", false)?; self.memory.observations_of(tests)
+    }
+    fn unsettled_among(&self, prefixes: &[String]) -> Result<BTreeSet<String>, String> {
+        self.check("unsettled_among", false)?; self.memory.unsettled_among(prefixes)
+    }
+    fn output_for(&self, id: &str) -> Result<Option<String>, String> {
+        self.check("output_for", false)?; self.memory.output_for(id)
+    }
+    fn save_runs(&self, runs: &[SavedRun]) -> Result<Vec<String>, String> {
+        self.check("save_runs", true)?; self.memory.save_runs(runs)
+    }
+    fn forget_test(&self, test: &str, keys: &[String]) -> Result<usize, String> {
+        self.check("forget_test", true)?; self.memory.forget_test(test, keys)
+    }
+}
+
+impl RegistrationIndex for FailingStore {
+    fn registrations_of(&self, tests: &[String]) -> Result<Registrations, String> {
+        self.check("registrations_of", false)?; self.memory.registrations_of(tests)
+    }
+    fn rows_of(&self, test: &str, key: &str) -> Result<Vec<Row>, String> {
+        self.check("rows_of", false)?; self.memory.rows_of(test, key)
+    }
+}
+
+impl Paths for FailingStore {
+    fn groups_of(&self, wanted: &[(String, String)]) -> Result<HashMap<(String, String), Vec<Row>>, String> {
+        self.check("groups_of", false)?; self.memory.groups_of(wanted)
+    }
+    fn tests_for_paths(&self, name: &str, hash: Option<&str>) -> Result<BTreeSet<(String, String)>, String> {
+        self.check("tests_for_paths", false)?; self.memory.tests_for_paths(name, hash)
+    }
+    fn readers(&self, kind: &str, name: &str) -> Result<BTreeSet<(String, String)>, String> {
+        self.check("readers", false)?; self.memory.readers(kind, name)
+    }
+}
+
+impl Inventories for FailingStore {
+    fn inventories_of(&self, source: &str) -> Result<Vec<StoredInventory>, String> {
+        self.check("inventories_of", false)?; self.memory.inventories_of(source)
+    }
+    fn save_inventory(&self, source: &str, key: &str, rows: &[Row], tests: &[String], ignored: &[String]) -> Result<(), String> {
+        self.check("save_inventory", true)?; self.memory.save_inventory(source, key, rows, tests, ignored)
+    }
+}
+
+impl History for FailingStore {
+    fn pending_of(&self, tests: &[String]) -> Result<PendingTests, String> {
+        self.check("pending_of", false)?; self.memory.pending_of(tests)
+    }
+    fn save_pending(&self, test: &str, reason: &str, inputs: &[Row]) -> Result<(), String> {
+        self.check("save_pending", true)?; self.memory.save_pending(test, reason, inputs)
+    }
+    fn clear_pending(&self, tests: &[&str]) -> Result<(), String> {
+        self.check("clear_pending", true)?; self.memory.clear_pending(tests)
+    }
+    fn update_faults(&self, completed: &[&str], faults: &Faults) -> Result<Faults, String> {
+        self.check("update_faults", true)?; self.memory.update_faults(completed, faults)
+    }
+    fn save_findings(&self, findings: &[Finding]) -> Result<(), String> {
+        self.check("save_findings", true)?; self.memory.save_findings(findings)
+    }
+    fn save_invocation(&self, call: &Invocation) -> Result<(), String> {
+        self.check("save_invocation", true)?; self.memory.save_invocation(call)
+    }
+    fn findings(&self) -> Result<Vec<(String, String)>, String> {
+        self.check("findings", false)?; self.memory.findings()
+    }
+}
+
+fn passed() -> TestRun {
+    TestRun {
+        input_gap: 0, outcome: "pass".into(), why: String::new(), output: String::new(),
+        leftovers: vec![], duration_ms: 1, rows: vec![], group: None,
+    }
+}
+
+fn exercise(store: &(dyn Store + Sync), mode: &str) -> (Result<(), String>, Report) {
+    let cases: Vec<_> = ["a", "b"].into_iter().map(|name| {
+        let node = format!("tests/test_{name}.py::test_{name}");
+        (TestCase { id: format!("py:{node}"), runner: "py".into(), kind: TestKind::Pytest { node } }, vec![])
+    }).collect();
+    let mut report = Report::default();
+    let first_attempt = AtomicBool::new(true);
+    let result = Launch::default().run(store, "test", &cases, &mut report, 1, |_| true, |unit| {
+        if unit[0].id == "py:tests/test_a.py::test_a" {
+            let learned = mode == "learn_always" || (mode == "learn_program" && first_attempt.swap(false, SeqCst));
+            if learned {
+                return Err(RunError::Learned(vec!["app/bin/tool".into()]));
+            }
+            if mode == "save_pending" {
+                return Err(RunError::Pending {
+                    retry_on_change: Some(vec![Row::new(WT, "file", "after")]),
+                    message: "edited".into(), tree_changed: true, tracer_fault: false, fault: None,
+                });
+            }
+        }
+        Ok(unit.iter().map(|_| passed()).collect())
+    });
+    (result, report)
+}
+
+#[test]
+fn run_keeps_results_when_the_store_becomes_unusable() {
+    let mut failed = Vec::new();
+    let plain = "store unavailable";
+    let tagged = Unusable::new("save_runs: the store's reads passed their 60 s budget").to_string();
+    let (a, b) = ("py:tests/test_a.py::test_a", "py:tests/test_b.py::test_b");
+    for (label, mode, method, text, line, ran, pending) in [
+        ("save_runs fails", "save_runs", "save_runs", plain,
+            "store unusable for this call: save_runs: store unavailable", &[a, b][..], &[][..]),
+        ("save_findings fails", "save_findings", "save_findings", plain,
+            "store unusable for this call: save_findings: store unavailable", &[a, b], &[]),
+        ("learn_program fails", "learn_program", "learn_program", plain,
+            "store unusable for this call: learn_program: store unavailable", &[a, b], &[]),
+        ("learn_program fails and every run starts a new program", "learn_always", "learn_program", plain,
+            "store unusable for this call: learn_program: store unavailable", &[b], &[a]),
+        ("save_pending fails", "save_pending", "save_pending", plain,
+            "store unusable for this call: save_pending: store unavailable", &[b], &[a]),
+        ("tagged save_runs fails", "save_runs", "save_runs", tagged.as_str(),
+            "store unusable for this call: save_runs: the store's reads passed their 60 s budget", &[a, b], &[]),
+    ] {
+        let outcome = std::panic::catch_unwind(|| {
+            let store = FailingStore::new(method, text.into());
+            let (result, report) = exercise(&store, mode);
+            assert!(result.is_ok(), "{label}: run returned {result:?}");
+            let ran_ids: Vec<_> = report.ran.iter().map(|item| item.case.id.as_str()).collect();
+            let pending_ids: Vec<_> = report.pending.iter().map(|item| item.0.id.as_str()).collect();
+            assert_eq!(ran_ids, ran, "{label}: ran");
+            assert_eq!(pending_ids, pending, "{label}: pending");
+            assert_eq!(report.findings, [line], "{label}: findings");
+            if mode == "learn_always" {
+                assert_eq!(report.refusal, None, "{label}: refusal");
+            }
+            assert_eq!(store.calls.load(SeqCst), 1, "{label}: {method} calls");
+            assert_eq!(store.writes_after_failure.load(SeqCst), 0, "{label}: writes after failure");
+        });
+        if outcome.is_err() {
+            failed.push(label);
+        } else {
+            eprintln!("{label}: passed");
+        }
+    }
+    assert!(failed.is_empty(), "failed rows: {failed:?}");
+}

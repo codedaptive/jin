@@ -42,7 +42,7 @@ fn record_drops_the_whole_file_run_only_for_left_out_reads() {
                     leftovers: vec![], duration_ms: 1, rows, group,
                 } }
             }).collect();
-        record(&launch, &db, "host", &mut report, runs, &mut omitted).unwrap();
+        record(&launch, &db, "host", &mut report, runs, &mut omitted, &OnceLock::new());
         assert_eq!(db.observations_of(&ids).unwrap().len(), saved, "{label}");
         assert_eq!(report.ran.len(), saved, "{label}");
         assert!(report.pending.is_empty(), "{label}");

@@ -14,15 +14,6 @@ fn stops(error: &RunError) -> bool {
     matches!(error, RunError::Fatal(_))
 }
 
-/// Runs `units` (each a file's tests, run together), `jobs` at once, a unit needing the workers to itself (one of
-/// `exclusive`) alone. Before every launch, each one-at-a-time retry included, `ready` is asked whether the time the
-/// run needs (`need`) is left; a no stops every worker before its next launch. `publish` gets each unit's attempts
-/// (None for a test never launched) by the unit's place, as soon as that unit finished, whatever units before it are
-/// still running (ruling 51); false from it stops the launches, while the units already under way finish and are
-/// published too, so a failure for good loses no finished run. A unit never launched is never published. A run that
-/// started programs not seen before has them learned (`learn`) and is run again, up to `rounds` times, by the same
-/// worker before its result is handed on, so no other launch of that worker overlaps it. Returns how many runs were
-/// started, each retry and relearning included, whatever became of them (ruling 88).
 #[allow(clippy::too_many_arguments)]
 pub(super) fn schedule(
     units: &[Job],
@@ -31,7 +22,7 @@ pub(super) fn schedule(
     need: impl Fn(&[&TestCase]) -> Duration + Sync,
     ready: impl Fn(Duration) -> bool + Sync,
     run: impl Fn(&[&TestCase]) -> Result<Vec<TestRun>, RunError> + Sync,
-    learn: impl Fn(&[&TestCase], &[String]) -> Result<(), String> + Sync,
+    learn: impl Fn(&[&TestCase], &[String]) + Sync,
     rounds: usize,
     mut publish: impl FnMut(usize, Vec<Option<Attempt>>) -> bool,
 ) -> usize {
@@ -54,9 +45,7 @@ pub(super) fn schedule(
             let mut outcome = run(unit);
             for _ in 0..rounds {
                 let Err(RunError::Learned(programs)) = &outcome else { break };
-                if let Err(error) = learn(unit, programs) {
-                    return Some(Err(RunError::Fatal(error)));
-                }
+                learn(unit, programs);
                 if !permit(unit) {
                     stop();
                     return None;

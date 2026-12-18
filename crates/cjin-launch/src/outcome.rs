@@ -3,6 +3,7 @@ use cjin_cases::TestCase;
 use cjin_report::Report;
 use cjin_runner::{RunError, TestRun};
 use cjin_store::*;
+use std::sync::OnceLock;
 
 /// What the launches gathered besides the runs: the refusal messages, how many were refused, the faults, whether the
 /// tracer failed, how many file runs were started, and the first infrastructure failure.
@@ -23,10 +24,8 @@ impl Default for Left {
 }
 
 impl Left {
-    /// The run of `case` to save, or None when it is left pending (not launched, or refused: a program it starts was
-    /// still new after `relearn`); Err(()) when an infrastructure failure stops every launch, kept in `result`.
     pub(crate) fn take(&mut self, db: &dyn Store, case: &TestCase, why: &[String], attempt: Option<Result<TestRun, RunError>>,
-        report: &mut Report) -> Result<Option<TestRun>, ()> {
+        report: &mut Report, unusable: &OnceLock<String>) -> Result<Option<TestRun>, ()> {
         let pending = |report: &mut Report, why: Vec<String>| report.pending.push((case.clone(), why));
         let Some(attempt) = attempt else {
             pending(report, why.to_vec());
@@ -35,24 +34,12 @@ impl Left {
         match attempt {
             Ok(run) => Ok(Some(run)),
             Err(RunError::Learned(programs)) => {
-                let mut names = Vec::new();
-                for program in programs {
-                    if let Err(error) = db.learn_program(&case.id, &program) {
-                        pending(report, why.to_vec());
-                        self.result = Err(error);
-                        return Err(());
-                    }
-                    names.push(program.rsplit('/').next().unwrap_or(&program).to_string());
+                super::learn_programs(db, case, &programs, unusable);
+                if unusable.get().is_some() {
+                    pending(report, why.to_vec());
+                } else {
+                    self.refuse_learned(case, &programs, report);
                 }
-                let message = format!(
-                    "{}: each of its runs started a program Jin had not seen ({}), even after rebuilding it under the tracer and \
-                     running the test again; its reads cannot be told. Make the test start the programs it builds the same way \
-                     on every run.", case.id, names.join(", ")
-                );
-                pending(report, vec![message.clone()]);
-                report.findings.push(message.clone());
-                self.refused += 1;
-                self.refusals.push(message);
                 Ok(None)
             }
             Err(RunError::Partial(_)) => {
@@ -78,8 +65,10 @@ impl Left {
             Err(RunError::Pending { message, fault, tracer_fault, retry_on_change, .. }) => {
                 if let Some(inputs) = retry_on_change {
                     pending(report, vec![message.clone()]);
-                    if let Err(error) = db.save_pending(&case.id, &message, &inputs) {
-                        self.result = Err(error);
+                    if unusable.get().is_none() {
+                        if let Err(error) = db.save_pending(&case.id, &message, &inputs) {
+                            super::mark(unusable, "save_pending", error);
+                        }
                     }
                 } else {
                     pending(report, why.to_vec());
@@ -90,8 +79,21 @@ impl Left {
                 if let Some(fault) = fault {
                     self.faults.insert(case.id.clone(), fault);
                 }
-                if self.result.is_err() { Err(()) } else { Ok(None) }
+                Ok(None)
             }
         }
+    }
+
+    fn refuse_learned(&mut self, case: &TestCase, programs: &[String], report: &mut Report) {
+        let names: Vec<_> = programs.iter().map(|program| program.rsplit('/').next().unwrap_or(program)).collect();
+        let message = format!(
+            "{}: each of its runs started a program Jin had not seen ({}), even after rebuilding it under the tracer and \
+             running the test again; its reads cannot be told. Make the test start the programs it builds the same way \
+             on every run.", case.id, names.join(", ")
+        );
+        report.pending.push((case.clone(), vec![message.clone()]));
+        report.findings.push(message.clone());
+        self.refused += 1;
+        self.refusals.push(message);
     }
 }
