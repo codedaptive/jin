@@ -22,7 +22,7 @@ fn classify_cross_package_build_outputs() {
     let ambiguous = BuildFiles::new(&meta, &output, &units).unwrap();
     let mut reads = BTreeMap::from([(build.join("a-x/out/f"), WT)]);
     let mut edges = [BTreeSet::new(), BTreeSet::new(), BTreeSet::new()];
-    assert_eq!(ambiguous.classify(1, &units[1], &mut reads, &mut edges[1], &|_| false), Ok(()));
+    assert_eq!(ambiguous.classify(1, &units[1], &mut reads, &mut edges[1], &|_| false, &|_| false), Ok(()));
     assert_eq!(edges[1], BTreeSet::from([0, 2]));
     let rows = [vec![Row::new(WT, "a-h-input", "h")], vec![], vec![Row::new(WT, "a-j-input", "j")]];
     let inputs = combined(1, &edges, &rows);
@@ -30,16 +30,22 @@ fn classify_cross_package_build_outputs() {
     assert!(inputs.contains(&rows[2][0]));
 
     let files = BuildFiles::new(&meta, &output, &units[..2]).unwrap();
-    for (label, kind, path, expected) in [
-        ("local read", WT, "a-x/out/f", Some(BTreeSet::from([0]))),
-        ("registry read", WT, "reg-x/out/f", Some(BTreeSet::new())),
-        ("git read", WT, "gitp-x/out/f", Some(BTreeSet::new())),
-        ("local stat", STAT, "a-x/out/f", Some(BTreeSet::new())),
-        ("unproduced", WT, "zzz/out/f", None),
+    let git = Path::new("/nonexistent-req173/target/debug/git");
+    for (label, kind, path, absent, expected) in [
+        ("local read", WT, build.join("a-x/out/f"), false, Some(BTreeSet::from([0]))),
+        ("registry read", WT, build.join("reg-x/out/f"), false, Some(BTreeSet::new())),
+        ("git read", WT, build.join("gitp-x/out/f"), false, Some(BTreeSet::new())),
+        ("local stat", STAT, build.join("a-x/out/f"), false, Some(BTreeSet::new())),
+        ("unproduced", WT, build.join("zzz/out/f"), false, None),
+        ("missing stat", STAT, git.into(), true, Some(BTreeSet::new())),
+        ("missing read", WT, git.into(), true, Some(BTreeSet::new())),
+        ("tracked or present stat", STAT, git.into(), false, None),
+        ("tracked or present read", WT, git.into(), false, None),
+        ("missing list", cjin_rows::LIST, git.into(), true, None),
     ] {
-        let mut kinds = BTreeMap::from([(build.join(path), kind)]);
+        let mut kinds = BTreeMap::from([(path, kind)]);
         let mut edges = [BTreeSet::new(), BTreeSet::new()];
-        let result = files.classify(1, &units[1], &mut kinds, &mut edges[1], &|_| false);
+        let result = files.classify(1, &units[1], &mut kinds, &mut edges[1], &|_| false, &|p| absent && p == git);
         assert!(kinds.is_empty(), "{label}");
         let Some(expected) = expected else {
             assert!(result.is_err_and(|e| e.contains("did not attribute")), "{label}");

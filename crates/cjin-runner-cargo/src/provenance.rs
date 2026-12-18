@@ -7,7 +7,6 @@ use serde_json::Value;
 use std::{collections::{BTreeMap, BTreeSet}, time::SystemTime};
 
 impl Cargo<'_> {
-    /// Check every local compilation before publishing any newly collected evidence.
     pub(super) fn verify(&self, units: &[Compilation], trace: &Traced, started: SystemTime, meta: &Value)
         -> Result<BTreeSet<String>, String> {
         let store = self.reads.ok_or("no build store")?;
@@ -63,7 +62,9 @@ impl Cargo<'_> {
                 return Err(format!("no compiler trace for {}", unit.image.display()));
             }
             kinds.retain(|p, _| !evaluator.private(p) || evaluator.declared_outside(p));
-            if let Err(reason) = files.classify(index, unit, &mut kinds, &mut edges[index], &|p| evaluator.declared_outside(p)) {
+            if let Err(reason) = files.classify(index, unit, &mut kinds, &mut edges[index],
+                &|p| evaluator.declared_outside(p),
+                &|p| super::absent_untracked::absent_untracked(evaluator, self.ctx.tracked, p)) {
                 errors.insert(reason);
                 continue;
             }
@@ -101,7 +102,6 @@ impl Cargo<'_> {
                 store.save_build_reads(&unit, hash, &rows)?;
             }
         } else {
-            // Never certify a consumer built against a stale dependency.
             missing.extend(units.iter().filter(|u| !u.fresh).map(|u| u.package.clone()));
         }
         Ok(missing)
