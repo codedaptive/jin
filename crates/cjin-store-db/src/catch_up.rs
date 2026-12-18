@@ -1,7 +1,7 @@
 use super::predicates::eq;
 use super::prune::prune;
 use super::prune_receipts::prune_receipts;
-use super::store_path;
+use super::{store_path, Database};
 use ccsrv_db::persistence_kit::{Column, OrderClause, RowStore, StoragePredicate, TypedValue};
 use ccsrv_db::{text_of, Db, DbError};
 use std::fs;
@@ -13,35 +13,39 @@ const BATCH_TIME: Duration = Duration::from_millis(250);
 const BATCH: usize = 50;
 const CODES_PER_STEP: usize = 25;
 
-pub(super) fn catch_up(db: &Db, state: &Path, repository_id: &str) -> Result<(), String> {
-    let start = Instant::now();
-    let marker = store_path(state, repository_id).with_extension("bound");
-    let saved = fs::read_to_string(&marker).unwrap_or_default();
-    if saved == "done" {
-        return Ok(());
-    }
-    let mut cursor: Vec<String> = serde_json::from_str(&saved).unwrap_or_default();
-    while start.elapsed() < BUDGET {
-        let Ok(done) = db.write(|store| {
-            let batch = Instant::now();
-            for _ in 0..BATCH {
-                let Some(next) = advance(store, &cursor)? else { return Ok(true) };
-                cursor = next;
-                if batch.elapsed() >= BATCH_TIME {
-                    break;
+impl Database {
+    pub(super) fn catch_up(&self, state: &Path, repository_id: &str) {
+        if self.3.get().is_some() {
+            return;
+        }
+        let start = Instant::now();
+        let marker = store_path(state, repository_id).with_extension("bound");
+        let saved = fs::read_to_string(&marker).unwrap_or_default();
+        if saved == "done" {
+            return;
+        }
+        let mut cursor: Vec<String> = serde_json::from_str(&saved).unwrap_or_default();
+        while start.elapsed() < BUDGET {
+            let Ok(done) = self.write("catch_up", |store| {
+                let batch = Instant::now();
+                for _ in 0..BATCH {
+                    let Some(next) = advance(store, &cursor)? else { return Ok(true) };
+                    cursor = next;
+                    if batch.elapsed() >= BATCH_TIME {
+                        break;
+                    }
                 }
+                Ok(false)
+            }) else { break };
+            if done {
+                let _ = fs::write(&marker, "done");
+                break;
             }
-            Ok(false)
-        }) else { break };
-        if done {
-            let _ = fs::write(&marker, "done");
-            break;
-        }
-        if let Ok(data) = serde_json::to_vec(&cursor) {
-            let _ = fs::write(&marker, data);
+            if let Ok(data) = serde_json::to_vec(&cursor) {
+                let _ = fs::write(&marker, data);
+            }
         }
     }
-    Ok(())
 }
 
 fn advance(store: &dyn RowStore, cursor: &[String]) -> Result<Option<Vec<String>>, DbError> {
