@@ -26,7 +26,7 @@ impl Fixture {
     pub(super) fn command(&self) -> Command {
         let mut cmd = Command::new(
             std::env::var_os("CJIN_BIN")
-                .unwrap_or_else(|| option_env!("CARGO_BIN_EXE_cjin").expect("set CJIN_BIN").into()),
+                .unwrap_or_else(|| env!("CARGO_BIN_EXE_cjin").into()),
         );
         cmd.env("CJIN_CONFIG", self.0.join("jin.toml")).env("CJIN_STATE_DIR", &self.0);
         cmd

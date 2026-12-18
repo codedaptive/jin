@@ -5,7 +5,7 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
-ccsrv-db = { path = "../../../ccsrvlib/crates/ccsrv-db" }
+ccsrv-db = { git = "https://github.com/codedaptive/ccsrvlib", tag = "v1.0.0" }
 cjin-rows = { path = "../cjin-rows" }
 cjin-store = { path = "../cjin-store" }
 sha2 = "0.10"

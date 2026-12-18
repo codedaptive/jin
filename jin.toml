@@ -29,6 +29,7 @@ roots = [
     "crates/cjin-rows",
     "crates/cjin-runner-cargo",
     "crates/cjin-runner-contract",
+    "crates/cjin-runner-swift",
     "crates/cjin-store-contract",
     "crates/cjin-store-db",
     "crates/cjin-ting-cli",
@@ -68,7 +69,7 @@ paths = ["crates/cjin-tracer", "crates/cjin-tracer-procio", "crates/tracer-fake"
 
 [[zone]]
 name = "runner"
-paths = ["crates/cjin-runner", "crates/cjin-runner-cargo", "crates/cjin-runner-pytest", "crates/runner-fake", "crates/cjin-runner-contract", "crates/cjin-execution", "crates/cjin-outcome"]
+paths = ["crates/cjin-runner", "crates/cjin-runner-cargo", "crates/cjin-runner-pytest", "crates/cjin-runner-swift", "crates/runner-fake", "crates/cjin-runner-contract", "crates/cjin-execution", "crates/cjin-outcome"]
 
 [[zone]]
 name = "ting"
