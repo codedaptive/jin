@@ -15,11 +15,13 @@ fn excludes_the_whole_file_only_in_this_level() {
         output: String::new(), rows: vec![], reads: vec![Row::new(WT, path, "-")],
         compiled: BTreeSet::new(), why: vec![], duration_ms: 0,
     };
-    let mut report = Report::default();
-    report.ran = vec![
-        run("a::old", "away"), run("mapped::one", "held"), run("b::two", "held"),
-        run("a::three", "away"), run("mapped::four", "held"),
-    ];
+    let mut report = Report {
+        ran: vec![
+            run("a::old", "away"), run("mapped::one", "held"), run("b::two", "held"),
+            run("a::three", "away"), run("mapped::four", "held"),
+        ],
+        ..Report::default()
+    };
     let files = BTreeMap::from([("py:mapped::one".into(), "a".into())]);
     let taken = take_left_out(&mut report, 1, &files, &BTreeSet::from(["away".into()]));
     assert_eq!(taken, BTreeSet::from(["a".into()]));
