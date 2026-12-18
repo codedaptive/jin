@@ -4,32 +4,52 @@ use cjin_store::*;
 use std::collections::{BTreeSet, HashMap};
 use store_memory::Memory;
 
-pub struct Refusing<'a>(pub &'a Memory, pub bool, pub &'a std::sync::Mutex<Vec<String>>, pub &'a Option<String>, pub &'a Option<String>);
+pub struct Refusing<'a>(pub &'a Memory, pub bool, pub &'a std::sync::Mutex<Vec<String>>, pub &'a Option<String>, pub &'a Option<String>,
+    pub &'a Option<(&'static str, String)>, pub &'a Option<String>, pub std::sync::Mutex<Option<String>>, pub std::sync::Mutex<bool>);
 
-macro_rules! check_unusable {
-    ($store:ident) => {
-        if let Some(reason) = $store.4 {
+impl Refusing<'_> {
+    fn check(&self, method: &str) -> Result<(), String> {
+        let mut latched = self.7.lock().unwrap();
+        if let Some(reason) = latched.as_ref().or(self.4.as_ref()) {
             return Err(Unusable::new(reason).to_string());
         }
-    };
+        if let Some((_, reason)) = self.5.as_ref().filter(|(target, _)| *target == method) {
+            *latched = Some(reason.clone());
+            return Err(Unusable::new(reason).to_string());
+        }
+        Ok(())
+    }
+}
+
+macro_rules! check_unusable {
+    ($store:ident) => { $store.check("")?; };
+    ($store:ident, $method:expr) => { $store.check($method)?; };
 }
 
 impl Store for Refusing<'_> {}
 
 impl Receipts for Refusing<'_> {
     fn save_receipt(&self, receipt: &Receipt) -> Result<String, String> {
-        check_unusable!(self);
+        check_unusable!(self, "save_receipt");
+        if let Some(error) = self.6 {
+            *self.7.lock().unwrap() = Some(error.clone());
+            return Err(error.clone());
+        }
         if !self.1 {
-            return self.0.save_receipt(receipt);
+            let saved = self.0.save_receipt(receipt);
+            if saved.is_ok() { *self.8.lock().unwrap() = true; }
+            return saved;
         }
         Err(format!("{REFUSED_RECEIPT}a result it holds is disputed."))
     }
     fn receipt(&self, id: &str) -> Result<Option<Receipt>, String> {
-        check_unusable!(self);
+        let method = if *self.8.lock().unwrap() { "receipt" } else { "" };
+        check_unusable!(self, method);
         self.0.receipt(id)
     }
     fn receipt_for(&self, node: &str, level: &str, code: &str) -> Result<Option<Receipt>, String> {
-        check_unusable!(self);
+        let method = if node == "zone:b" && *self.8.lock().unwrap() { "kept_children" } else { "receipt_for" };
+        check_unusable!(self, method);
         self.0.receipt_for(node, level, code)
     }
     fn latest_receipt(&self, node: &str, level: &str) -> Result<Option<Receipt>, String> {
@@ -97,7 +117,7 @@ impl RegistrationIndex for Refusing<'_> {
 
 impl Paths for Refusing<'_> {
     fn groups_of(&self, wanted: &[(String, String)]) -> Result<HashMap<(String, String), Vec<Row>>, String> {
-        check_unusable!(self);
+        check_unusable!(self, "groups_of");
         self.0.groups_of(wanted)
     }
     fn tests_for_paths(&self, name: &str, hash: Option<&str>) -> Result<BTreeSet<(String, String)>, String> {

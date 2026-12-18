@@ -1,4 +1,4 @@
-use crate::missing_store::MissingStore;
+use cjin_discovery::MissingStore;
 use crate::cases::Listed;
 use crate::failing::failing;
 use crate::spare::spare_unlisted;
@@ -59,7 +59,9 @@ pub fn prove(world: &World, ask: &Ask, report: &mut Report) -> Result<Proved, St
     let result = run.walk(report);
     world.runners.finish();
     report.findings.extend(world.runners.notes());
-    report.findings.extend(missing.said());
+    if let Some(line) = missing.said() {
+        (world.say)(&line);
+    }
     result?;
     report.remaining = report.pending.len();
     report.inventory = report.answered.len() + report.held + report.ran.len() + report.pending.len();

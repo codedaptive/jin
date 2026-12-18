@@ -1,6 +1,6 @@
 // codechi:test zit
 mod stand_ins;
-use cjin_store::Receipts;
+use cjin_store::{Receipts, Unusable};
 use stand_ins::{id, ran, Repo};
 
 #[test]
@@ -30,7 +30,8 @@ fn unreadable_stored_results_run_fresh() {
             assert_eq!(answered, !unreadable, "{test}: {}", report.text());
             assert_eq!(ran(&report).contains(test), unreadable, "{test}: {}", report.text());
         }
-        assert_eq!(report.findings.iter().filter(|finding| finding.contains(error)).count(), usize::from(unreadable), "{}", report.text());
+        assert_eq!(repo.said.lock().unwrap().iter().filter(|line| line.contains(error)).count(), usize::from(unreadable), "{}", report.text());
+        assert!(!report.findings.iter().any(|finding| finding.contains(error)), "{}", report.text());
     }
 }
 
@@ -65,7 +66,12 @@ fn unusable_store_runs_fresh_without_saving() {
     for test in &tests {
         assert!(ran(&report).contains(test), "unusable store: {}", report.text());
     }
-    assert_eq!(report.findings.iter().filter(|finding| finding.contains(reason)).count(), 1, "{}", report.text());
+    let said = repo.said.lock().unwrap();
+    let lines: Vec<_> = said.iter().filter(|line| line.contains(reason)).collect();
+    assert_eq!(lines.len(), 1, "{}", report.text());
+    assert_eq!(Unusable::of(lines[0]).unwrap().reason, reason);
+    assert!(!report.findings.iter().any(|finding| finding.contains(reason)), "{}", report.text());
+    drop(said);
 
     repo.unusable = None;
     assert_eq!(repo.store.latest_receipt("zone:a", "zit").unwrap().unwrap().id(), receipt);
@@ -75,4 +81,57 @@ fn unusable_store_runs_fresh_without_saving() {
     for test in &tests {
         assert!(after.answered.iter().any(|(case, _)| &case.id == test), "after: {}", after.text());
     }
+}
+
+fn failure_during_proof(method: &str) {
+    let reason = format!("store failed at {method}");
+    let repository = method == "kept_children";
+    let (level, zone, node) = if repository { ("rit", None, "repo") } else { ("zit", Some("a"), "zone:a") };
+    let mut repo = Repo::new();
+    repo.states.insert("a/other.py".into(), "1".into());
+    repo.base.insert("a/other.py".into(), "1".into());
+    let (first, proved) = repo.prove(level, zone, false, true);
+    assert!(proved.is_ok(), "first proof: {proved:?}; {}", first.text());
+    assert_eq!(first.exit, 0, "{}", first.text());
+    let before = repo.store.latest_receipt(node, level).unwrap().unwrap().id();
+    let before_zut = repo.store.latest_receipt("zone:a", "zut").unwrap().unwrap().id();
+
+    repo.edit("a/other.py", "2");
+    if method == "save_fails" {
+        repo.save_fails = Some(reason.clone());
+    } else {
+        repo.unusable_at = Some((match method {
+            "groups_of" => "groups_of",
+            "save_receipt" => "save_receipt",
+            "receipt" => "receipt",
+            "kept_children" => "kept_children",
+            _ => unreachable!(),
+        }, reason.clone()));
+    }
+    let (report, proved) = repo.prove(level, zone, false, false);
+    assert!(proved.is_ok(), "{method}: {proved:?}; {}", report.text());
+    assert_eq!(report.exit, 0, "{method}: {}", report.text());
+    assert_eq!(repo.said.lock().unwrap().iter().filter(|line| line.contains(&reason)).count(), 1, "{method}: {}", report.text());
+    if method == "receipt" {
+        assert!(!report.findings.iter().any(|finding| finding.contains("receipt  written")), "{}", report.text());
+    } else {
+        assert_eq!(repo.store.latest_receipt(node, level).unwrap().unwrap().id(), before, "{method}: {}", report.text());
+        if !repository {
+            assert_eq!(repo.store.latest_receipt("zone:a", "zut").unwrap().unwrap().id(), before_zut, "{method}: {}", report.text());
+        }
+    }
+}
+
+macro_rules! failure_rows {
+    ($($name:ident: $method:literal),+ $(,)?) => {
+        $(#[test] fn $name() { failure_during_proof($method); })+
+    };
+}
+
+failure_rows! {
+    groups_of_becomes_unusable: "groups_of",
+    save_receipt_becomes_unusable: "save_receipt",
+    receipt_after_save_becomes_unusable: "receipt",
+    save_receipt_plain_failure: "save_fails",
+    kept_child_receipt_for_becomes_unusable: "kept_children",
 }
