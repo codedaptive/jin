@@ -105,6 +105,46 @@ fn undeclared_refused() {
 }
 
 #[test]
+fn ting_cannot_answer_yet() {
+    use cjin_ting::{NotYetWhy::{Building, Queued, Silent}, TingError::{NotYet, Other}};
+    let pending = |why| NotYet { folder: "/repo".into(), why };
+    let stopped = || Other("ccting status was stopped at the bound --within gave this invocation, with every process it started. Give a larger --within, or none.".into());
+    let mut failures = Vec::new();
+    for (name, level, method, index, error, prefix, token) in [
+        ("building", "zut", "check_fresh", 0, pending(Building), "4:Ting is still building its index of /repo", ""),
+        ("queued", "zut", "check_fresh", 0, pending(Queued(3)), "4:", "queued at place 3"),
+        ("silent", "zut", "check_fresh", 0, pending(Silent), "4:", "did not answer within 30 s"),
+        ("files", "zut", "test_files", 0, pending(Building), "4:", ""),
+        ("change", "zut", "reach", 0, pending(Building), "4:", ""),
+        ("per-file", "zut", "reach", 1, pending(Building), "4:", ""),
+        ("zone", "rit", "reach", 1, pending(Building), "4:", ""),
+        ("passage", "rit", "passage", 0, pending(Building), "4:", ""),
+        ("fresh bound", "zut", "check_fresh", 0, stopped(), "4:", "No test run had started"),
+        ("files bound", "zut", "test_files", 0, stopped(), "4:", "No test run had started"),
+        ("walk bound", "rit", "passage", 0, stopped(), "4:", "No test run had started"),
+        ("proven building", "proven", "check_fresh", 0, pending(Building), "4:", ""),
+        ("proven bound", "proven", "check_fresh", 0, stopped(), "4:", ""),
+        ("stale", "zut", "check_fresh", 0, Other("index is stale".into()), "3:Ting's answer cannot be used (index is stale). Run ccting sync /repo", ""),
+        ("fault", "zut", "reach", 0, Other("boom".into()), "3:Ting failed: boom", ""),
+    ] {
+        let mut repo = Repo::new();
+        repo.edit("a/src.py", "2");
+        repo.ting_fails = Some((method, index, error));
+        let (report, result) = if level == "proven" {
+            repo.proven("zut", None)
+        } else {
+            let (report, result) = repo.prove(level, None, false, false);
+            (report, result.map(|_| ()))
+        };
+        let message = result.err().unwrap_or_default();
+        if !message.starts_with(prefix) || !message.contains(token) || (name == "silent" && message.contains("building")) || !report.ran.is_empty() {
+            failures.push(format!("{name}: {message}, ran {:?}", ran(&report)));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
 fn ting_incomplete_refused() {
     let mut repo = Repo::new();
     repo.edit("a/src.py", "2");

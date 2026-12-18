@@ -1,6 +1,7 @@
 // codechi:test rit
 //! A small repository behind the stand-ins: zones `a` and `b`, a file in no zone, tests at three levels.
 mod refusing;
+mod ting_failing;
 use cjin_cases::{JinConfig, RunnerConfig, TestCase, ZoneConfig};
 use cjin_procedure::{prove, Ask, Proved, Runners, World};
 use cjin_repo::{FileStates, Files, Repository};
@@ -25,74 +26,45 @@ pub fn id(file: &str) -> String {
     format!("py:{file}::{name}")
 }
 
-/// The repository, the answers of Ting and the runner, and the store, kept across proofs.
 pub struct Repo {
     pub states: BTreeMap<String, String>,
     pub base: BTreeMap<String, String>,
-    /// Test files Ting lists with no declaration, and with a declared word of their own.
     pub undeclared: Vec<String>,
     pub declared: Vec<(String, String)>,
     pub reaches: BTreeMap<String, Vec<String>>,
     pub notes: Vec<Note>,
     pub stale: Vec<String>,
+    pub ting_fails: Option<(&'static str, usize, cjin_ting::TingError)>,
     pub outcomes: BTreeMap<String, String>,
-    /// Besides its own file, the files each test reads; a test not named reads its zone's `src.py`.
     pub reads: BTreeMap<String, Vec<String>>,
-    /// Tests the runner lists but gives no result for.
     pub silent: Vec<String>,
-    /// The file of each cargo-style test (`rs:`), written inside product code.
     pub inline: BTreeMap<String, String>,
-    /// Test files Ting reaches only through uncertain edges.
     pub uncertain: Vec<String>,
-    /// Runner roots (`runner:root`) whose listing fails, naming no test.
     pub failing: Vec<String>,
-    /// Runner roots (`runner:root`) whose listing fails for good, as a build that does not compile does.
     pub broken: Vec<String>,
-    /// Files outside the worktree (absolute paths), each declared `outside`, with their states.
     pub outside: BTreeMap<String, String>,
-    /// Whether the store refuses every receipt.
     pub refuse: bool,
-    /// Files a sparse checkout leaves out: their index entry is in `states`, the disk has nothing.
     pub sparse: Vec<String>,
-    /// Zones besides `a` and `b`, each with its declared paths.
     pub zones: Vec<(String, Vec<String>)>,
-    /// The pytest runner's roots, as `jin.toml` writes them (`a`, `b` and `top` unless set), and the cargo runner's
-    /// (`a` unless set).
     pub roots: Vec<String>,
     pub cargo_roots: Vec<String>,
-    /// The swift runner's (`sw`) roots: no swift runner unless set.
     pub swift_roots: Vec<String>,
-    /// How many file runs a proof may start before `ready` says no time is left (no bound when None), and the file
-    /// runs at once.
     pub budget: Option<usize>,
     pub jobs: usize,
-    /// A test whose run kills the proof (its runner panics, as a killed process would end it).
     pub kill: Option<String>,
-    /// The most file runs under way at once, across proofs.
     pub peak: std::sync::atomic::AtomicUsize,
-    /// What each proof said before its report, in order, across proofs.
     pub said: Mutex<Vec<String>>,
-    /// The files each test probes for existence (`stat`), besides what it reads.
     pub probes: BTreeMap<String, Vec<String>>,
-    /// The files each test is built from, kept as its result's group, apart from what it reads.
     pub compiled: BTreeMap<String, Vec<String>>,
-    /// The runner roots (`runner:root`) listed, in order, across proofs.
     pub listed: Mutex<Vec<String>>,
-    /// Whether a listing records what it read (each listed test's file, at its state now, and its folder's list of
-    /// names, which never changes here), so a stored listing is current while those files are unchanged; without, no
-    /// stored listing is ever current.
     pub listing_rows: bool,
-    /// The `jobs` each preparation was given, across proofs.
     pub prepared: Mutex<Vec<usize>>,
     pub store: Memory,
-    /// The prefixes every stored-failure query was limited to, across proofs.
     pub asked: Mutex<Vec<String>>,
     pub holders: BTreeMap<String, String>,
 }
 
 impl Repo {
-    /// Everything committed at its first state; `a/src.py` reaches the tests of zone `a` and the repository's test,
-    /// `b/src.py` those of zone `b`, except `a/test_three.py`, which nothing reaches. Every test passes.
     pub fn new() -> Repo {
         let mut states: BTreeMap<String, String> =
             ["a/src.py", "b/src.py", "Makefile"].iter().map(|f| (f.to_string(), "1".to_string())).collect();
@@ -103,6 +75,7 @@ impl Repo {
         ].into();
         let outcomes = TESTS.iter().map(|(f, _)| (id(f), "pass".to_string())).collect();
         Repo {
+            ting_fails: None,
             base: states.clone(), states, undeclared: Vec::new(), declared: Vec::new(), reaches, notes: Vec::new(), stale: Vec::new(), outcomes,
             reads: BTreeMap::new(), silent: Vec::new(), inline: BTreeMap::new(), uncertain: Vec::new(), failing: Vec::new(), broken: Vec::new(),
             outside: BTreeMap::new(), refuse: false, sparse: Vec::new(), zones: Vec::new(), listed: Mutex::default(),
@@ -141,7 +114,6 @@ impl Repo {
         })
     }
 
-    /// `act` over the world of these stand-ins.
     fn with_world<R>(&self, act: impl FnOnce(&World) -> R) -> R {
         let config = self.config();
         let mut files: Vec<TestFile> = TESTS.iter().map(|(f, l)| TestFile { path: f.to_string(), level: Some(l.to_string()) }).collect();
@@ -154,6 +126,7 @@ impl Repo {
             (file.clone(), Reach { tests, uncertain, notes: self.notes.clone(), stale: self.stale.clone(), ..Reach::default() })
         }).collect();
         let ting = ting_fake::Fake { files: files.clone(), reaches, passages: BTreeMap::new(), declarations: BTreeMap::new() };
+        let ting = ting_failing::TingFailing { fake: &ting, failure: self.ting_fails.as_ref(), calls: Default::default() };
         let repo = SparseRepo {
             inner: repo_fake::Fake(
                 Default::default(), FileStates(self.states.clone()), [("HEAD".to_string(), FileStates(self.base.clone()))].into(),

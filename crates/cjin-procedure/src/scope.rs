@@ -8,6 +8,7 @@ use cjin_nodes::{Node, Tree, ROOT};
 use cjin_repo::FileStates;
 use cjin_rows::{Row, ABSENT, OUT};
 use cjin_store::Receipt;
+use crate::ting_failed::ting_failed;
 use cjin_ting::{Reach, TestFile};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
@@ -287,7 +288,7 @@ impl Scope {
 
     pub(crate) fn reach_of(&self, world: &World, file: &str) -> Result<std::cell::Ref<'_, BTreeSet<String>>, String> {
         if !self.per_file.borrow().contains_key(file) {
-            let reach = world.ting.reach(&[file.to_owned()]).map_err(|e| format!("3:{e}"))?;
+            let reach = world.ting.reach(&[file.to_owned()]).map_err(ting_failed)?;
             crate::usable::usable(world.top, &reach, &self.left_out)?;
             self.per_file.borrow_mut().insert(file.to_owned(), reach.tests.into_keys().collect());
         }
@@ -304,14 +305,12 @@ impl Scope {
         Ok(out)
     }
 
-    /// The test files Ting reaches from any file of the zone `zone`, each with whether Ting is sure of the reach (false:
-    /// only through uncertain edges), asked of Ting once.
     pub(crate) fn zone_reach(&self, world: &World, zone: &str) -> Result<BTreeMap<String, bool>, String> {
         if let Some(reached) = self.whole_zone.borrow().get(zone) {
             return Ok(reached.clone());
         }
         let files = self.node(zone).files.clone();
-        let reach = world.ting.reach(&files).map_err(|e| format!("3:{e}"))?;
+        let reach = world.ting.reach(&files).map_err(ting_failed)?;
         crate::usable::usable(world.top, &reach, &self.left_out)?;
         let reached: BTreeMap<String, bool> = reach.tests.into_keys().map(|test| {
             let sure = !reach.uncertain.contains(&test);
@@ -379,12 +378,11 @@ impl Scope {
         Ok(Changed { files: files.into_iter().collect(), outside: Vec::new(), receipt: None })
     }
 
-    /// Ting's test files, each with the level it declares, asked of Ting once.
     fn test_files(&self, world: &World) -> Result<Vec<TestFile>, String> {
         if let Some(files) = self.ting_files.borrow().as_ref() {
             return Ok(files.clone());
         }
-        let files = world.ting.test_files().map_err(|e| format!("3:{e}"))?;
+        let files = world.ting.test_files().map_err(ting_failed)?;
         *self.ting_files.borrow_mut() = Some(files.clone());
         Ok(files)
     }
@@ -406,11 +404,6 @@ impl Scope {
         Ok(declaration_edits(world, &tests))
     }
 
-    /// Ting's declarations inside the scope and its reach from every changed set in scope. Refuses a declared level
-    /// `levels` does not list (ruling 36), an answer Ting says cannot be used (ruling 27), and a test file declaring a
-    /// zone level that lies in no zone (ruling 56) when it is in this proof's scope: its level is one asked for, no
-    /// zone is `named` (it lies in none, so a proof of one zone never refuses it), and the repository node is in scope,
-    /// a change in scope reaches it, or it is new or changed.
     fn ask_ting(&mut self, world: &World, named: bool, findings: &mut Vec<String>) -> Result<(), String> {
         if self.changed.is_empty() && self.moved.is_empty() {
             return Ok(());
@@ -450,7 +443,7 @@ impl Scope {
         let sets: BTreeSet<Vec<String>> = self.changed.values().map(|c| c.files.clone()).filter(|f| !f.is_empty()).collect();
         let mut remarks = BTreeSet::new();
         for set in sets {
-            let reach = world.ting.reach(&set).map_err(|e| format!("3:{e}"))?;
+            let reach = world.ting.reach(&set).map_err(ting_failed)?;
             crate::usable::usable(world.top, &reach, &self.left_out)?;
             remarks.extend(reach.remarks());
             self.reach.insert(set, reach);
@@ -490,12 +483,11 @@ pub(crate) fn within(paths: &[String], file: &str) -> bool {
     paths.iter().any(|p| cjin_cases::path_within(p, file))
 }
 
-/// Formats a `check_fresh` error from Ting (ruling 27), pointing stale/incomplete answers at `ccting sync`.
 fn fresh_error(top: &std::path::Path, error: cjin_ting::TingError) -> String {
     match error {
         cjin_ting::TingError::Other(msg) if !msg.contains("was stopped at the bound") => {
             format!("3:Ting's answer cannot be used ({msg}). Run ccting sync {}, then prove again.", top.display())
         }
-        other => format!("3:{other}"),
+        other => ting_failed(other),
     }
 }

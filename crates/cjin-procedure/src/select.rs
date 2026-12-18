@@ -5,6 +5,7 @@ use crate::World;
 use cjin_cases::TestCase;
 use cjin_nodes::ROOT;
 use cjin_rows::{LIST, OUT, STAT, WT};
+use crate::ting_failed::ting_failed;
 use cjin_ting::Passage;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -30,19 +31,6 @@ impl Selection {
     }
 }
 
-/// The tests of node `id` at `level` the change needs: the test files Ting reaches from the changed files, the test
-/// files that are themselves new or changed, the product files changed (their tests run, ruling 19), and the ids whose
-/// earlier recorded reads include a changed file or a changed declared outside file, or whose stored result was built
-/// from a changed file (ruling 69: what a test is built from decides what its result covers; never a read), or from
-/// the list of names of a folder holding a changed file, at any depth, that differs now (a source added in a new
-/// subfolder of a Swift target changes the list of its target's folder), when the file each id is written
-/// in belongs to this node at this level (an id whose path lies outside the node is passed over from the id alone;
-/// nothing is listed or built). A test file Ting
-/// reaches only through uncertain edges is kept apart (ruling 39). Above the zones, a test file that reaches a zone
-/// whose files differ from the repository's receipt (or, with none, the base) is picked unless Ting says the reach
-/// goes through the zone's interface (ruling 8), and `findings` says so each time; one that reaches the zone only
-/// through uncertain edges stays apart as uncertain; in a full run, every zone in scope counts.
-/// With `full`, every test of the node at that level. Nothing else.
 pub(crate) fn select(world: &World, scope: &Scope, id: &str, level: &str, changed: &Changed, full: Option<&str>,
     findings: &mut Vec<String>) -> Result<Selection, String> {
     let mut picked = Selection { all: full.map(|because| format!("full run: {because}")), ..Selection::default() };
@@ -68,7 +56,7 @@ pub(crate) fn select(world: &World, scope: &Scope, id: &str, level: &str, change
         }
         for zone in &zones {
             for (test, sure) in scope.zone_reach(world, zone)?.iter().filter(|(f, _)| scope.owns(id, level, f)) {
-                let why = match world.ting.passage(test, &scope.node(zone).paths).map_err(|e| format!("3:{e}"))? {
+                let why = match world.ting.passage(test, &scope.node(zone).paths).map_err(ting_failed)? {
                     Passage::Through => continue,
                     Passage::Around => format!("{test} reaches {zone} around its interface; the zone's receipt is not trusted for it."),
                     Passage::CannotSay => format!("Ting cannot yet say whether {test} reaches {zone} through its interface."),

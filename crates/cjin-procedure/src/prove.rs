@@ -40,7 +40,7 @@ pub(crate) struct Run<'a> {
 }
 
 pub fn prove(world: &World, ask: &Ask, report: &mut Report) -> Result<Proved, String> {
-    let scope = Scope::open(world, ask, &mut report.findings)?;
+    let scope = Scope::open(world, ask, &mut report.findings).map_err(|e| with_launch_count(e, 0))?;
     let unsettled = if scope.changed.is_empty() { BTreeSet::new() } else { crate::failing::unsettled(world, &scope)? };
     let mut run = Run {
         world, ask, scope, decided: BTreeMap::new(), order: Vec::new(), listed: BTreeMap::new(), unlisted: Vec::new(), prepared: BTreeMap::new(), product: BTreeSet::new(),
@@ -50,7 +50,7 @@ pub fn prove(world: &World, ask: &Ask, report: &mut Report) -> Result<Proved, St
     let result = run.walk(report);
     world.runners.finish();
     report.findings.extend(world.runners.notes());
-    result?;
+    result.map_err(|e| with_launch_count(e, run.proved.launched))?;
     report.remaining = report.pending.len();
     report.inventory = report.answered.len() + report.held + report.ran.len() + report.pending.len();
     report.total_unknown = report.total_unknown || !run.failed.is_empty() || !run.unlisted.is_empty();
@@ -59,6 +59,17 @@ pub fn prove(world: &World, ask: &Ask, report: &mut Report) -> Result<Proved, St
         report.exit = 1;
     }
     Ok(run.proved)
+}
+
+fn with_launch_count(error: String, launched: usize) -> String {
+    if !error.starts_with("4:") || !error.contains("was stopped at the bound") {
+        return error;
+    }
+    match launched {
+        0 => format!("{error} No test run had started."),
+        1 => format!("{error} 1 test run had started."),
+        n => format!("{error} {n} test runs had started."),
+    }
 }
 
 impl Run<'_> {
