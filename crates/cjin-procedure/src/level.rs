@@ -1,7 +1,6 @@
 //! One node at one level: trusted by its receipt, or its picked tests answered or run and its receipt written.
 use crate::prove::{Decision, Run};
 use crate::spare::spare;
-use crate::scope::within;
 use crate::select::Selection;
 use crate::stored::{outside_reads, stored, Stored};
 use crate::write::{write, Held};
@@ -82,7 +81,7 @@ impl Run<'_> {
         rows.extend(report.ran[ran..].iter().flat_map(|r| r.rows.iter().cloned()));
         let whole = picked.files.keys().cloned().collect();
         let (left_out, left_files) = self.left_out(id);
-        let held = Held { results, whole, rows, children, full: picked.all.is_some() && left_out == 0, left_out };
+        let held = Held { results, dropped: stored.dropped, whole, rows, children, full: picked.all.is_some() && left_out == 0, left_out };
         match write(world, &self.scope, id, level, &changed, held, &files)? {
             Ok(rid) => {
                 let receipt = world.store.receipt(&rid).map_err(|e| format!("4:{e}"))?;
@@ -123,9 +122,6 @@ impl Run<'_> {
         (tests.len(), files.len())
     }
 
-    /// The picked tests of node `id` at `level` judged against their stored results, before anything runs: the
-    /// listed tests it names (`cases`), each answered, held or to run, with ruling 39 applied to the doubtful ones. A
-    /// test picked for its stored failure, error or dispute is judged even when no listing names it now (ruling 43).
     pub(crate) fn prepare(&mut self, id: &str, level: &str, picked: &Selection, report: &mut Report) -> Result<Stored, String> {
         let key = (id.to_string(), level.to_string());
         let changed = self.scope.changed.get(&key).cloned().unwrap_or_default();
@@ -139,55 +135,17 @@ impl Run<'_> {
                 cases.push((case, why.clone()));
             }
         }
-        self.missing(id, level, picked, &changed, &have)?;
+        let dropped = self.dropped(id, level, picked, &changed, &have)?;
+        report.findings.extend(dropped.lines);
+        cases.extend(dropped.cases);
         let doubtful_ids: BTreeSet<String> = doubtful.iter().map(|(case, _)| case.id.clone()).collect();
         cases.extend(doubtful);
         let files: BTreeMap<String, String> = self.files_of().into_iter().map(|(t, f)| (t.to_string(), f.to_string())).collect();
         let mut stored = stored(self.world, &self.scope, id, level, &changed, cases, &files, true)?;
+        stored.dropped = dropped.ids;
         spare(self.world, &mut stored, &doubtful_ids, &changed.files)?;
         stored.spared.extend(self.spared.remove(&key).unwrap_or_default());
         Ok(stored)
-    }
-
-    /// Err `3:` naming each test `picked` names by its own id that no listing names now with nothing to explain it:
-    /// its file is still there and neither changed nor picked whole, so the test was renamed by something outside its
-    /// file (a generated parameter, for one) and Jin cannot tell which listed test stands for it. For a test Ting could
-    /// not place in a file, its file is its test target's folder (ruling 81): it is there while a file is in it, and
-    /// changed when a file in it changed or was picked. A test picked for its stored failure is judged by its stored
-    /// result instead (`prepare`).
-    fn missing(&self, id: &str, level: &str, picked: &Selection, changed: &crate::scope::Changed, have: &BTreeSet<String>) -> Result<(), String> {
-        if picked.all.is_some() {
-            return Ok(());
-        }
-        let listed: BTreeSet<&str> = self.listed.values().flatten().map(|l| l.case.id.as_str()).collect();
-        let mut lines = Vec::new();
-        for (test, why) in &picked.ids {
-            if have.contains(test) || listed.contains(test.as_str()) || why.iter().any(|w| w.starts_with(crate::failing::STORED)) {
-                continue;
-            }
-            let Some(file) = crate::write::file_of(self.world, test)? else { continue };
-            if let Some(folder) = file.strip_suffix('/') {
-                let folder = [folder.to_string()];
-                let present = self.scope.states.0.iter().any(|(f, s)| s != cjin_rows::ABSENT && within(&folder, f));
-                let moved = changed.files.iter().chain(picked.files.keys()).any(|f| within(&folder, f));
-                if !present || moved {
-                    continue;
-                }
-            } else if self.scope.states.file(&file) == cjin_rows::ABSENT || changed.files.contains(&file) || picked.files.contains_key(&file) {
-                continue;
-            }
-            lines.push(format!(
-                "{test} was picked ({}), but no listing names it now, though its file {file} is still there and did not change: \
-                 its id is made when the tests are collected (a generated parameter, for one), so Jin cannot tell which listed \
-                 test stands for it now.", why.join(", ")
-            ));
-        }
-        if lines.is_empty() {
-            return Ok(());
-        }
-        let zone = id.strip_prefix("zone:").map(|z| format!(" --zone {z}")).unwrap_or_default();
-        lines.push(format!("Run every test of {id} at {level} once: cjin prove --level {level}{zone} --full --because \"<why>\"."));
-        Err(format!("3:{}", lines.join("\n")))
     }
 
     /// Runs `to_run`, a file's tests together and `jobs` file runs at once, each launch asking `ready` whether the

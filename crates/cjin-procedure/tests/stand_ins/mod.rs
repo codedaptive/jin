@@ -167,7 +167,7 @@ impl Repo {
         let runners = Fakes {
             results: self.results(), inline: self.inline.clone(), failing: self.failing.clone(), broken: self.broken.clone(), listed: &self.listed,
             kill: self.kill.clone(), active: Default::default(), peak: &self.peak, started: Default::default(), files,
-            prepared: &self.prepared, holders: self.holders.clone(),
+            parallel: self.jobs > 1, prepared: &self.prepared, holders: self.holders.clone(),
         };
         let mut disk = self.states.clone();
         disk.retain(|file, _| !self.sparse.contains(file));
@@ -244,11 +244,8 @@ pub fn ran(report: &Report) -> Vec<String> {
     report.ran.iter().map(|r| r.case.id.clone()).collect()
 }
 
-/// One runner for every kind: each root lists the tests whose ids name it (a test placed at its target's folder, `a/T/`,
-/// is listed for any root inside that folder too, as the Swift runner lists it, ruling 81), except a `failing` root, whose listing
-/// fails naming no test; a cargo-style test is written in the product file `inline` names. Each listing is noted in
-/// `listed`. A file run takes 20 ms, and the most under way at once is kept in `peak`; the run of `kill` panics.
 struct Fakes<'a> {
+    parallel: bool,
     results: BTreeMap<String, Result<TestRun, RunError>>,
     inline: BTreeMap<String, String>,
     failing: Vec<String>,
@@ -258,7 +255,6 @@ struct Fakes<'a> {
     active: std::sync::atomic::AtomicUsize,
     peak: &'a std::sync::atomic::AtomicUsize,
     started: std::sync::atomic::AtomicUsize,
-    /// The row each test's listing reads, by test (none unless `Repo::listing_rows`).
     files: BTreeMap<String, Row>,
     prepared: &'a Mutex<Vec<usize>>,
     holders: BTreeMap<String, String>,
@@ -307,7 +303,9 @@ impl Runner for Fakes<'_> {
         self.started.fetch_add(1, SeqCst);
         let now = self.active.fetch_add(1, SeqCst) + 1;
         self.peak.fetch_max(now, SeqCst);
-        std::thread::sleep(std::time::Duration::from_millis(20));
+        if self.parallel {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
         self.active.fetch_sub(1, SeqCst);
         cases.iter().map(|case| self.results.get(&case.id).cloned().unwrap_or_else(|| Err(RunError::unknown(&case.id)))).collect()
     }

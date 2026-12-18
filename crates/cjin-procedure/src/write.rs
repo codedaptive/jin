@@ -8,29 +8,16 @@ use cjin_store::{HeldTest, Receipt, REFUSED_RECEIPT};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-/// What one level leaves for its receipt: the results that hold now (test, result id, outcome), the rows of the
-/// tests that ran or were answered, the receipts below it relied on, and whether every test of the node there was
-/// listed and judged now (a full run), and the test files picked whole now.
 pub(crate) struct Held {
+    pub dropped: BTreeSet<String>,
     pub results: Vec<HeldTest>,
     pub whole: BTreeSet<String>,
     pub rows: Vec<Row>,
     pub children: Vec<String>,
     pub full: bool,
-    /// How many listed tests of the node were left out, their files declaring no level (ruling 74).
     pub left_out: usize,
 }
 
-/// Saves the receipt of node `id` at `level`: Ok(Ok(id)), or Ok(Err(why)) when the store refuses it (a result it
-/// holds is disputed, or a receipt below it is gone). Its tests are those of its newest receipt there, less those of
-/// the files that changed or were picked whole now and those their listed file no longer holds (`files`, every listed
-/// test's file), with `held.results` over them: a test the change did not reach keeps the
-/// result it held. It stands for every test of its node at that level (complete) after a full run, or when the
-/// receipt it continues did and every test listed now for the node at that level is among its tests, and only when no listed test of the node was left out for declaring no level (ruling 74);
-/// otherwise for only the tests it holds. Its outside hashes are those of the declared
-/// outside files its tests read or are built from (`held.rows` and the members of their build groups, and those its
-/// newest receipt carried), read now: one changed breaks the receipt. The repository node
-/// keeps relying on the zone receipts its last receipt relied on, and on those of zones proved since (ruling 8).
 pub(crate) fn write(world: &World, scope: &Scope, id: &str, level: &str, changed: &Changed, held: Held,
     files: &BTreeMap<String, String>) -> Result<Result<String, String>, String> {
     let (code, node_files) = scope.code(id);
@@ -39,7 +26,7 @@ pub(crate) fn write(world: &World, scope: &Scope, id: &str, level: &str, changed
     let mut complete = held.full;
     if let Some(receipt) = &changed.receipt {
         let renewed: BTreeSet<&str> = changed.files.iter().chain(&held.whole).map(String::as_str).collect();
-        for test in &receipt.tests {
+        for test in receipt.tests.iter().filter(|test| !held.dropped.contains(&test.test)) {
             let file = match files.get(&test.test) {
                 Some(file) => Some(file.clone()),
                 None => file_of(world, &test.test)?,

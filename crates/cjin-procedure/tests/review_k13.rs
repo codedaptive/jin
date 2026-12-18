@@ -127,19 +127,6 @@ fn item_5_a_target_test_picked_by_its_id_is_listed_and_runs() {
     assert!(ran(&report).contains(&test), "{}", report.text());
 }
 
-/// Item 5: such a test that no listing names now, while no file of its target changed, is not taken for a deleted
-/// test: the proof refuses, as for a test of a file (its id is made when the tests are collected).
-#[test]
-fn item_5_a_target_test_no_listing_names_is_not_taken_for_deleted() {
-    let (mut repo, test) = package();
-    repo.outcomes.remove(&test);
-    repo.outcomes.insert("sw:a/Tests/ShopTests/::ShopTests.CartTests/testTotal2".into(), "pass".into());
-    repo.edit("a/Sources/Cart.swift", "2");
-    let (report, proved) = repo.prove("zut", Some("a"), false, false);
-    let error = proved.err().unwrap_or_default();
-    assert!(error.contains(&format!("{test} was picked")), "{error} {}", report.text());
-}
-
 /// Item 5: a new declared test file of a target whose tests Ting could not place is not refused as holding no test.
 #[test]
 fn item_5_a_new_test_file_of_a_target_with_unplaced_tests_is_not_empty() {

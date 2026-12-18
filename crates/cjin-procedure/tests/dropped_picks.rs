@@ -1,0 +1,170 @@
+// codechi:test zut
+mod stand_ins;
+use cjin_store::Receipts;
+use stand_ins::{ran, Repo};
+
+fn check(repo: &Repo, old: &str, replacement: Option<&str>) -> cjin_report::Report {
+    let (report, proved) = repo.prove("zut", Some("a"), false, false);
+    let text = report.text();
+    proved.unwrap_or_else(|e| panic!("{old}: {e} {text}"));
+    assert_eq!(report.exit, 0, "{old}: {text}");
+    assert!(report.refusal.is_none() && !text.contains("--full"), "{old}: {text}");
+    let finding = report.findings.iter().find(|line| line.starts_with(old) && line.contains("dropped"))
+        .unwrap_or_else(|| panic!("{old}: {text}"));
+    assert!(finding.contains(replacement.unwrap_or("nothing runs in its place")), "{finding}");
+    assert_eq!(ran(&report), replacement.into_iter().collect::<Vec<_>>(), "{old}: {text}");
+    report
+}
+
+#[test]
+fn regenerated_parameter_or_sibling_only_test() {
+    for (old, replacement) in [
+        ("py:a/test_three.py::test_three[1]", Some("py:a/test_three.py::test_three[2]")),
+        ("py:a/test_three.py::test_sibling", None),
+    ] {
+        let mut repo = Repo::new();
+        repo.states.insert("a/data.json".into(), "1".into());
+        repo.base = repo.states.clone();
+        repo.outcomes.insert(old.into(), "pass".into());
+        repo.reads.insert(old.into(), vec!["a/data.json".into()]);
+        let (first, proved) = repo.prove("zut", Some("a"), false, true);
+        proved.unwrap();
+        assert!(ran(&first).iter().any(|test| test == old), "{}", first.text());
+        repo.outcomes.remove(old);
+        if let Some(new) = replacement {
+            repo.outcomes.insert(new.into(), "pass".into());
+        }
+        repo.edit("a/data.json", "2");
+        check(&repo, old, replacement);
+    }
+}
+
+#[test]
+fn sibling_module_or_renamed_swift_test_in_unchanged_target() {
+    let target = "a/Tests/ShopTests/";
+    let file = "a/Tests/ShopTests/CartTests.swift";
+    let stored = "sw:a/Tests/ShopTests/::ShopTests.CartTests/testStored";
+    let gone = "sw:a/Tests/ShopTests/::ShopTests.CartTests/testGone";
+    let fresh = "sw:a/Tests/ShopTests/::ShopTests.CartTests/testFresh";
+    for (old, new, location, with_stored) in [
+        ("sw:a/Tests/ShopTests/::Sibling.CartTests/testOther", Some("sw:a/Tests/ShopTests/::ShopTests.CartTests/testCart"), file, false),
+        ("sw:a/Tests/ShopTests/::ShopTests.CartTests/testTotal", Some("sw:a/Tests/ShopTests/::ShopTests.CartTests/testTotal2"), target, false),
+        (gone, None, file, false),
+        (gone, None, file, true),
+        (gone, Some(fresh), file, true),
+    ] {
+        let mut repo = Repo::new();
+        repo.swift_roots = vec!["a".into()];
+        repo.states.insert(file.into(), "1".into());
+        repo.states.insert("a/Sources/Cart.swift".into(), "1".into());
+        repo.base = repo.states.clone();
+        repo.declared.push((file.into(), "zut".into()));
+        repo.outcomes.insert(old.into(), "pass".into());
+        if with_stored {
+            repo.outcomes.insert(stored.into(), "pass".into());
+            repo.inline.insert(stored.into(), file.into());
+        }
+        repo.inline.insert(old.into(), target.into());
+        repo.compiled.insert(old.into(), vec!["a/Sources/Cart.swift".into()]);
+        let (first, proved) = repo.prove("zut", Some("a"), false, true);
+        proved.unwrap();
+        assert!(ran(&first).iter().any(|test| test == old), "{}", first.text());
+        repo.outcomes.remove(old);
+        if with_stored {
+            assert!(ran(&first).iter().any(|test| test == stored), "{}", first.text());
+        }
+        if let Some(new) = new {
+            repo.outcomes.insert(new.into(), "pass".into());
+            repo.inline.insert(new.into(), location.into());
+        }
+        repo.edit("a/Sources/Cart.swift", "2");
+        check(&repo, old, new);
+        let receipt = repo.store.latest_receipt("zone:a", "zut").unwrap().unwrap();
+        assert!(!receipt.tests.iter().any(|t| t.test == old), "{old}, {new:?}, stored={with_stored}");
+    }
+}
+
+#[test]
+fn one_replacement_explains_both_dropped_ids() {
+    let mut repo = Repo::new();
+    let first = "py:a/test_three.py::test_first";
+    let second = "py:a/test_three.py::test_second";
+    let new = "py:a/test_three.py::test_new";
+    for (old, input) in [(first, "a/one.json"), (second, "a/two.json")] {
+        repo.states.insert(input.into(), "1".into());
+        repo.outcomes.insert(old.into(), "pass".into());
+        repo.reads.insert(old.into(), vec![input.into()]);
+    }
+    repo.base = repo.states.clone();
+    repo.prove("zut", Some("a"), false, true).1.unwrap();
+    repo.outcomes.remove(first);
+    repo.outcomes.remove(second);
+    repo.outcomes.insert(new.into(), "pass".into());
+    repo.edit("a/one.json", "2");
+    repo.edit("a/two.json", "2");
+    let report = check(&repo, first, Some(new));
+    assert!(report.findings.iter().any(|line| line.starts_with(second) && line.contains("dropped") && line.contains(new)));
+    for reason in ["in place of py:a/test_three.py::test_first", "in place of py:a/test_three.py::test_second",
+        "an earlier run read a/one.json", "an earlier run read a/two.json"] {
+        assert!(report.ran[0].why.iter().any(|why| why.starts_with(reason)), "{reason}: {:?}", report.ran[0].why);
+    }
+}
+
+#[test]
+fn unlisted_stored_failure_still_blocks_proof() {
+    let mut repo = Repo::new();
+    let old = "py:a/test_three.py::test_missing";
+    repo.outcomes.insert(old.into(), "fail".into());
+    let (first, proved) = repo.prove("zut", Some("a"), false, true);
+    proved.unwrap();
+    assert_eq!(first.exit, 1, "{}", first.text());
+    repo.outcomes.remove(old);
+    let (report, proved) = repo.prove("zut", Some("a"), false, false);
+    proved.unwrap();
+    let text = report.text();
+    assert_eq!(report.exit, 1, "{text}");
+    assert!(report.refusal.is_none() && !text.contains("--full"), "{text}");
+    assert!(text.contains(old) && text.contains("fail"), "{text}");
+    assert!(report.answered.iter().any(|(case, answer)| case.id == old && answer.outcome == "fail"), "{text}");
+    assert!(!ran(&report).iter().any(|test| test == old), "{text}");
+    assert!(!report.findings.iter().any(|line| line.contains(old) && line.contains("dropped")), "{text}");
+}
+
+#[test]
+fn ids_only_in_another_folders_results_are_dropped() {
+    let file = "a/test_zone_tool_start_runner.py";
+    let kept = "py:a/test_zone_tool_start_runner.py::test_cmd_warm_zone[default]";
+    let elsewhere = ["caller-env-and-manifest", "caller-env", "manifest", "no-env", "empty-manifest", "two-zones", "missing-zone"]
+        .map(|p| format!("py:a/test_zone_tool_start_runner.py::test_cmd_warm_zone[{p}]"));
+    let folder = |ids: &[String]| {
+        let mut repo = Repo::new();
+        repo.states.insert(file.into(), "1".into());
+        repo.states.insert("a/data.json".into(), "1".into());
+        repo.base = repo.states.clone();
+        repo.declared.push((file.into(), "zut".into()));
+        for test in ids.iter().map(String::as_str).chain([kept]) {
+            repo.outcomes.insert(test.into(), "pass".into());
+            repo.reads.insert(test.into(), vec!["a/data.json".into()]);
+        }
+        repo
+    };
+    let mut other = folder(&elsewhere);
+    other.edit("a/data.json", "2");
+    other.prove("zut", Some("a"), false, true).1.unwrap();
+    let mut here = folder(&[]);
+    here.store = std::mem::take(&mut other.store);
+    here.edit("a/data.json", "3");
+    let (report, proved) = here.prove("zut", Some("a"), false, false);
+    let text = report.text();
+    proved.unwrap_or_else(|e| panic!("{e} {text}"));
+    assert_eq!(report.exit, 0, "{text}");
+    assert!(report.refusal.is_none() && !text.contains("--full"), "{text}");
+    assert_eq!(ran(&report), vec![kept.to_string()], "{text}");
+    for old in &elsewhere {
+        assert!(report.findings.iter().any(|line| line.starts_with(old.as_str()) && line.contains("dropped")
+            && line.ends_with("nothing runs in its place.")), "{old}: {text}");
+    }
+    let receipt = here.store.latest_receipt("zone:a", "zut").unwrap().unwrap();
+    assert!(receipt.tests.iter().any(|t| t.test == kept), "{text}");
+    assert!(!receipt.tests.iter().any(|t| elsewhere.contains(&t.test)), "{text}");
+}
