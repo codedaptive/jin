@@ -1,4 +1,4 @@
-//! The one procedure.
+use crate::missing_store::MissingStore;
 use crate::cases::Listed;
 use crate::failing::failing;
 use crate::spare::spare_unlisted;
@@ -20,6 +20,7 @@ pub(crate) enum Decision {
 }
 
 pub(crate) struct Run<'a> {
+    pub missing: &'a MissingStore<'a>,
     pub world: &'a World<'a>,
     pub ask: &'a Ask,
     pub scope: Scope,
@@ -40,9 +41,12 @@ pub(crate) struct Run<'a> {
 }
 
 pub fn prove(world: &World, ask: &Ask, report: &mut Report) -> Result<Proved, String> {
+    let missing = MissingStore::new(world.store);
+    let world = &World { store: &missing, ..*world };
     let scope = Scope::open(world, ask, &mut report.findings)?;
     let unsettled = if scope.changed.is_empty() { BTreeSet::new() } else { crate::failing::unsettled(world, &scope)? };
     let mut run = Run {
+        missing: &missing,
         world, ask, scope, decided: BTreeMap::new(), order: Vec::new(), listed: BTreeMap::new(), unlisted: Vec::new(), prepared: BTreeMap::new(), product: BTreeSet::new(),
         proved: Proved::default(), gone: false, wants: BTreeMap::new(), failed: BTreeSet::new(), refused: false, unsettled,
         spared: BTreeMap::new(), left: BTreeMap::new(),
@@ -50,6 +54,7 @@ pub fn prove(world: &World, ask: &Ask, report: &mut Report) -> Result<Proved, St
     let result = run.walk(report);
     world.runners.finish();
     report.findings.extend(world.runners.notes());
+    report.findings.extend(missing.said());
     result?;
     report.remaining = report.pending.len();
     report.inventory = report.answered.len() + report.held + report.ran.len() + report.pending.len();

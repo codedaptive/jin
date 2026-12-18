@@ -50,8 +50,9 @@ pub struct Repo {
     pub broken: Vec<String>,
     /// Files outside the worktree (absolute paths), each declared `outside`, with their states.
     pub outside: BTreeMap<String, String>,
-    /// Whether the store refuses every receipt.
     pub refuse: bool,
+    pub unreadable: Option<String>,
+    pub unusable: Option<String>,
     /// Files a sparse checkout leaves out: their index entry is in `states`, the disk has nothing.
     pub sparse: Vec<String>,
     /// Zones besides `a` and `b`, each with its declared paths.
@@ -105,7 +106,7 @@ impl Repo {
         Repo {
             base: states.clone(), states, undeclared: Vec::new(), declared: Vec::new(), reaches, notes: Vec::new(), stale: Vec::new(), outcomes,
             reads: BTreeMap::new(), silent: Vec::new(), inline: BTreeMap::new(), uncertain: Vec::new(), failing: Vec::new(), broken: Vec::new(),
-            outside: BTreeMap::new(), refuse: false, sparse: Vec::new(), zones: Vec::new(), listed: Mutex::default(),
+            outside: BTreeMap::new(), refuse: false, unreadable: None, unusable: None, sparse: Vec::new(), zones: Vec::new(), listed: Mutex::default(),
             roots: ["a", "b", "top"].map(String::from).to_vec(), cargo_roots: vec!["a".into()], swift_roots: Vec::new(), probes: BTreeMap::new(), compiled: BTreeMap::new(),
             budget: None, jobs: 1, said: Mutex::default(), kill: None, peak: Default::default(), listing_rows: false, prepared: Mutex::default(),
             lists: BTreeMap::new(),
@@ -178,7 +179,7 @@ impl Repo {
         let mut disk = self.states.clone();
         disk.retain(|file, _| !self.sparse.contains(file));
         let rows = States(disk, PathBuf::from("/repo"), self.outside.clone());
-        let refusing = refusing::Refusing(&self.store, self.refuse, &self.asked);
+        let refusing = refusing::Refusing(&self.store, self.refuse, &self.asked, &self.unreadable, &self.unusable);
         let store: &(dyn cjin_store::Store + Sync) = &refusing;
         let ready = |_: std::time::Duration| self.budget.is_none_or(|budget| runners.started.load(std::sync::atomic::Ordering::SeqCst) < budget);
         let world = World {

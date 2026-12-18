@@ -1,4 +1,3 @@
-//! One node at one level: trusted by its receipt, or its picked tests answered or run and its receipt written.
 use crate::prove::{Decision, Run};
 use crate::spare::spare;
 use crate::select::Selection;
@@ -71,6 +70,9 @@ impl Run<'_> {
             if report.refusal != refusal { why.push("a test was refused".to_string()); }
             return Ok(Step::Blocked(format!("{level} did not hold in {id} ({})", why.join(", "))));
         }
+        if self.missing.unusable() {
+            return Ok(Step::Holds(String::new()));
+        }
         let mut results: Vec<HeldTest> = stored.answered.iter()
             .map(|(c, a)| HeldTest { test: c.id.clone(), result: a.result_id.clone(), outcome: a.outcome.clone() }).collect();
         results.extend(report.ran[ran..].iter().map(|r| HeldTest { test: r.case.id.clone(), result: r.result_id.clone(), outcome: r.outcome.clone() }));
@@ -83,6 +85,7 @@ impl Run<'_> {
         left.extend(taken);
         let held = Held { left, results, dropped: stored.dropped, whole, rows, children, full: picked.all.is_some() && left_out == 0, left_out };
         match write(world, &self.scope, id, level, &changed, held, &files)? {
+            Ok(rid) if rid.is_empty() => Ok(Step::Holds(rid)),
             Ok(rid) => {
                 let receipt = world.store.receipt(&rid).map_err(|e| format!("4:{e}"))?;
                 let count = receipt.as_ref().map_or(0, |r| r.tests.len());
