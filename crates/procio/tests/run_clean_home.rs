@@ -1,3 +1,4 @@
+// codechi:test zit
 mod common;
 
 use common::{batch, shell, TempDir};

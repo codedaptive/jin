@@ -1,3 +1,4 @@
+// codechi:test zit
 //! A parent can kill a newly spawned child before it reaches main.
 
 use super::{helper_cmd, spec, TempDir, HELPER_ARGS};

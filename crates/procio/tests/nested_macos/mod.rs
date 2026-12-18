@@ -1,3 +1,4 @@
+// codechi:test zit
 //! Only the child after exec opens the input. Both runs must see that open.
 
 use super::{helper_cmd, spec, TempDir, HELPER_ARGS};

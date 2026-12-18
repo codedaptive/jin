@@ -1,3 +1,4 @@
+// codechi:test zut
 //! Small Mach-O images with only the header, load command and signature fields read by the tracer.
 use super::signature::{signature, Signature};
 use std::fs::File;

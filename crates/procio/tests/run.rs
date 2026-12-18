@@ -1,3 +1,4 @@
+// codechi:test zit
 //! procio's integration tests for the runner: `run` and `which` on real programs, with a throwaway dir
 //! where a test needs files.
 
