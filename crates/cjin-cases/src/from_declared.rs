@@ -1,4 +1,5 @@
-use crate::declared::{Declared, ZoneTable};
+use crate::declared::Declared;
+use crate::zone_table::ZoneTable;
 use crate::{JinConfig, ZoneConfig};
 use std::collections::BTreeSet;
 

@@ -10,6 +10,7 @@ mod runner;
 mod test_module;
 mod test_root;
 mod zone_config;
+mod zone_table;
 pub use jin_config::JinConfig;
 pub use normal_path::{normal_path, path_join, path_within};
 pub use test_module::is_test_module_file;

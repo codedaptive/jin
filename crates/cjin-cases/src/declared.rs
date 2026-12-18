@@ -1,3 +1,4 @@
+use crate::zone_table::ZoneTable;
 use crate::{FeedbackConfig, RunnerConfig};
 use serde::Deserialize;
 use std::collections::BTreeMap;
@@ -21,13 +22,4 @@ pub(crate) struct Declared {
     pub(crate) platforms: BTreeMap<String, Vec<String>>,
     #[serde(default)]
     pub(crate) feedback: FeedbackConfig,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct ZoneTable {
-    pub(crate) name: String,
-    pub(crate) paths: Vec<String>,
-    #[serde(default)]
-    pub(crate) shared: bool,
 }
