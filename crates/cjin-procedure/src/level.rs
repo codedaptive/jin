@@ -20,11 +20,6 @@ pub(crate) enum Step {
 }
 
 impl Run<'_> {
-    /// Node `id` at `level`. Decided to hold by its receipt: say nothing more. Otherwise answer the picked tests from
-    /// their stored results, run the rest, and write the receipt when every test holds (ruling 34: a test the runner
-    /// gives no result for is never a pass; a level with no test holds and says so). A runner root it needed whose
-    /// listing failed blocks it, known test ids or none. `children` are the receipts
-    /// below it relied on.
     pub(crate) fn level(&mut self, id: &str, level: &str, children: Vec<String>, report: &mut Report) -> Result<Step, String> {
         let key = (id.to_string(), level.to_string());
         let picked = match self.decided.get(&key) {
@@ -44,6 +39,7 @@ impl Run<'_> {
         let files: BTreeMap<String, String> = self.files_of().into_iter().map(|(t, f)| (t.to_string(), f.to_string())).collect();
         let (ran, pending, refusal) = (report.ran.len(), report.pending.len(), report.refusal.clone());
         report.findings.extend(stored.foreign.iter().cloned());
+        report.left_out.extend(stored.left_out.iter().map(|(case, path)| (case.id.clone(), path.clone())));
         report.answered.extend(stored.answered.iter().chain(&stored.spared).cloned());
         if !stored.held.is_empty() {
             let reasons = stored.held.iter().flat_map(|(_, why)| why.iter().cloned());
@@ -51,6 +47,7 @@ impl Run<'_> {
             report.pending.extend(stored.held.iter().cloned());
         }
         self.run_files(&stored.to_run, &stored.estimates, stored.candidates.clone(), &stored.claims, report)?;
+        let taken = crate::ran_left_out::take_left_out(report, ran, &files, &self.scope.left_out);
         if id != ROOT {
             for ran in &report.ran[ran..] {
                 let read: BTreeSet<String> = ran.reads.iter()
@@ -81,7 +78,10 @@ impl Run<'_> {
         rows.extend(report.ran[ran..].iter().flat_map(|r| r.rows.iter().cloned()));
         let whole = picked.files.keys().cloned().collect();
         let (left_out, left_files) = self.left_out(id);
-        let held = Held { results, dropped: stored.dropped, whole, rows, children, full: picked.all.is_some() && left_out == 0, left_out };
+        let mut left = self.left.remove(&key).unwrap_or_default();
+        left.extend(stored.left_out.iter().map(|(case, _)| files.get(&case.id).cloned().unwrap_or_else(|| case.file())));
+        left.extend(taken);
+        let held = Held { left, results, dropped: stored.dropped, whole, rows, children, full: picked.all.is_some() && left_out == 0, left_out };
         match write(world, &self.scope, id, level, &changed, held, &files)? {
             Ok(rid) => {
                 let receipt = world.store.receipt(&rid).map_err(|e| format!("4:{e}"))?;

@@ -13,17 +13,33 @@ mod empty;
 mod failing;
 mod holds;
 mod known;
+mod left_by;
+#[cfg(test)]
+mod left_by_tests;
+mod left_out_picks;
 mod level;
 mod listing;
+mod mark_left;
+#[cfg(test)]
+mod mark_left_tests;
 mod proved;
 mod prove;
 mod proven;
+mod ran_left_out;
+#[cfg(test)]
+mod ran_left_out_tests;
+mod read_left_out;
+#[cfg(test)]
+mod read_left_out_tests;
 mod replacements;
 mod scope;
 mod select;
 mod size;
 mod spare;
 mod stored;
+mod usable;
+#[cfg(test)]
+mod usable_tests;
 mod world;
 mod write;
 

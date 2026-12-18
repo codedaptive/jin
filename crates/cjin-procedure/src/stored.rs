@@ -21,6 +21,7 @@ pub(crate) struct Stored {
     pub candidates: BTreeSet<String>,
     pub claims: BTreeMap<String, Vec<Row>>,
     pub foreign: Vec<String>,
+    pub left_out: Vec<(TestCase, String)>,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -47,7 +48,7 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
     let mut out = Stored {
         dropped: BTreeSet::new(),
         answered: Vec::new(), spared: Vec::new(), held: Vec::new(), to_run: Vec::new(), estimates: Vec::new(), rows: Vec::new(),
-        candidates: BTreeSet::new(), claims: BTreeMap::new(), foreign: Vec::new(),
+        candidates: BTreeSet::new(), claims: BTreeMap::new(), foreign: Vec::new(), left_out: Vec::new(),
     };
     let mut retired = Vec::new();
     for (case, why) in picked {
@@ -102,6 +103,10 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
                         continue;
                     }
                     retired.push(case.id.clone());
+                }
+                if let Some(path) = crate::read_left_out::read_left_out(&newest_rows, &scope.left_out) {
+                    out.left_out.push((case, path));
+                    continue;
                 }
                 out.candidates.extend(newest.into_iter().flatten().filter_map(|r| r.candidate().map(str::to_owned)));
                 out.estimates.push(regs.duration_ms.get(&case.id).copied());
