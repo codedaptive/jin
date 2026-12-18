@@ -1,5 +1,6 @@
-use super::feedback_of::ran_feedback;
 use super::bound::Bound;
+use super::default_base::default_base;
+use super::feedback_of::ran_feedback;
 use super::ProveArgs;
 use crate::context::{load_config, open_context_with, package_roots, Context};
 use crate::missing_reads::MissingReads;
@@ -8,7 +9,7 @@ use crate::with_store::with_store;
 use ccsrv_db::OpenMode;
 use cjin_evaluator::platform;
 use cjin_feedback::tests_per_package;
-use cjin_procedure::{Ask, World};
+use cjin_procedure::{Ask, DefaultBase, World};
 use cjin_report::Report;
 use cjin_repo_git::{open_repo, Git};
 use cjin_store::{Store, Unusable};
@@ -44,8 +45,8 @@ fn prove_inner(args: &ProveArgs, started: Instant, report: &mut Report) -> Resul
             return Err(format!("3:jin.toml declares no zone {name} (zones: {}).", names.join(", ")));
         }
     }
-    let base = match &args.base {
-        Some(base) => base.clone(),
+    let (base, default) = match &args.base {
+        Some(base) => (base.clone(), None),
         None => default_base(&repo.top)?,
     };
     let end = args.within.map(|within| started + within);
@@ -62,12 +63,12 @@ fn prove_inner(args: &ProveArgs, started: Instant, report: &mut Report) -> Resul
     let call = StoreCall::new();
     with_store(&ctx, if args.plan { OpenMode::ReadOnly } else { OpenMode::Write }, &call, &mut |store| {
         *report = Report::default();
-        prove_with(args, started, base.clone(), report, &ctx, store, &call)
+        prove_with(args, started, base.clone(), default.clone(), report, &ctx, store, &call)
     })
 }
 
 fn prove_with(
-    args: &ProveArgs, started: Instant, base: String, report: &mut Report, ctx: &Context,
+    args: &ProveArgs, started: Instant, base: String, default: Option<DefaultBase>, report: &mut Report, ctx: &Context,
     db: &(dyn Store + Sync), call: &StoreCall,
 ) -> Result<(), String> {
     let changes = cjin_evaluator::watch::Changes::new(&ctx.repo.top)?;
@@ -97,7 +98,7 @@ fn prove_with(
         rows: &ctx.evaluator, platform: &platform, ready: &ready, fits: &fits, say: &say,
     };
     let ask = Ask {
-        level: args.level.clone(), zone: args.zone.clone(), base,
+        level: args.level.clone(), zone: args.zone.clone(), base, default_base: default,
         plan: args.plan, full: args.full, because: args.because.clone().unwrap_or_default(), jobs: args.jobs,
         include_ignored: args.include_ignored,
     };
@@ -113,19 +114,4 @@ fn prove_with(
     report.feedback = call.or_missing(|| ran_feedback(ctx, db, &report.ran, &tests_per_package(&tests)))?;
     call.or_missing(|| super::finish::repeats(db, &proved.faults, report))?;
     call.or_missing(|| super::finish::save_invocation(db, report, usize::from(report.refusal.is_some()), started))
-}
-
-/// The revision a change is taken against when `--base` is not given (ruling 66): the merge-base of `HEAD` with its
-/// upstream branch, or `HEAD` when there is none. Refused (`3:`) when there is an upstream but git finds no merge-base
-/// with it: taking the change against `HEAD` then would leave out every commit not yet pushed.
-fn default_base(top: &std::path::Path) -> Result<String, String> {
-    let first = |args: &[&str]| cjin_repo_git::git_lines(top, args).ok().and_then(|lines| lines.into_iter().next()).filter(|l| !l.is_empty());
-    let Some(upstream) = first(&["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}"]) else {
-        return Ok("HEAD".into());
-    };
-    first(&["merge-base", "HEAD", "@{upstream}"]).ok_or_else(|| format!(
-        "3:HEAD's upstream is {upstream}, but git finds no merge-base with it (a shallow clone, or histories that do not meet), \
-         so the change cannot be taken against it. Fix: fetch the history that joins them (git fetch --unshallow), or give \
-         --base <revision>."
-    ))
 }

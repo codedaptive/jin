@@ -19,7 +19,8 @@ it in jin.toml's levels, in each zone the change touches, and says which tests i
   --level <word>      the level to prove up to (one of jin.toml's levels); required.
   --zone <name>       only that zone of jin.toml.
   --base <rev>        what the change is taken against where a zone has no receipt; the merge-base with the
-                      upstream branch, or HEAD when there is none.
+                      upstream branch; with none, the fork point from develop (else origin/develop), or HEAD
+                      when there is neither.
   --within <time>     the caller's bound on this call (150s, 10m, 1h30m), counted from its start, in force before
                       anything is read: listing, Ting and builds stop at it; no test file is launched after it, and
                       after the first launch none whose stored durations need more than is left; a file's run
