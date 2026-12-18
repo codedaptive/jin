@@ -1,6 +1,6 @@
-//! `cjin prove`.
 use super::feedback_of::ran_feedback;
 use super::bound::Bound;
+use super::told_to_stop::told_to_stop;
 use super::ProveArgs;
 use crate::context::{load_config, open_context_with, package_roots, Context};
 use ccsrv_db::OpenMode;
@@ -16,24 +16,30 @@ use cjin_ting_cli::CliTing;
 use notify::Watcher;
 use std::time::Instant;
 
-/// Prove the change at `--level`, print the report and return its exit code.
 pub(crate) fn prove(args: &ProveArgs) -> i32 {
     let mut report = Report::default();
     let started = *crate::STARTED.get_or_init(Instant::now);
     if let Some(within) = args.within {
-        // In force before anything is read or listed: the roots' discovery included (ruling 61).
         cjin_runner::bound_invocation(started + within);
     }
     if let Err(message) = prove_inner(args, started, &mut report) {
-        return crate::verbs::problem(report, &message, args.json, true);
+        if !cjin_runner::stop_requested() {
+            return crate::verbs::problem(report, &message, args.json, true);
+        }
+        let detail = match message.split_once(':') {
+            Some((prefix, text)) if prefix.parse::<i32>().is_ok() => text,
+            _ => &message,
+        };
+        report.findings.push(detail.to_owned());
+        if report.exit == 0 {
+            report.exit = 5;
+        }
+        told_to_stop(&mut report, 0);
     }
     println!("{}", if args.json { report.json() } else { report.text() });
     report.exit
 }
 
-/// With `--plan`, the store is only read (an empty one when the repository has none yet), nothing runs, and nothing is
-/// created: no database, no state folder, no tool link, no build (ruling 38). Ting's freshness is checked before
-/// scanning the repository so a proof or plan right after an edit is refused before Ting's watcher catches up (ruling 27).
 fn prove_inner(args: &ProveArgs, started: Instant, report: &mut Report) -> Result<(), String> {
     let cwd = std::env::current_dir().map_err(|e| format!("4:current folder: {e}"))?;
     let repo = open_repo(&cwd)?;

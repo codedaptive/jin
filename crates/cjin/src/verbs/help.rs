@@ -32,7 +32,7 @@ it in jin.toml's levels, in each zone the change touches, and says which tests i
                       every test of every zone (or of the one --zone names), asked for by a person.
   --json              the report as JSON.
 Exit: 0 proven, 1 a test failed, errored or is disputed, 3 refused (the message names the fix), 4 Jin cannot run,
-5 tests are left to run (repeat the same command).",
+5 tests are left to run: --within, or a stop signal (Ctrl-C, SIGTERM, SIGHUP), ended the call (repeat the same command).",
         "proven" => "cjin proven --level <word> [--zone <name>] [--json]: says, from the stored receipts and results, whether each
 zone and the repository hold at that level for the code now (git says what changed, Ting what it reaches). Runs,
 builds and writes nothing.",

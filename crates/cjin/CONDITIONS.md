@@ -6,6 +6,7 @@ the CLI's flags and refusals; the procedure's rules are tested in `cjin-procedur
 
 | Public operation | Condition | Test |
 |---|---|---|
+| cjin, every verb | SPEC 10.10: Ctrl-C, SIGTERM or SIGHUP ends what runs, keeps no result from a stopped run and exits 5; a second signal kills at once | `signals_stop_runs_without_saving_results`, `second_signal_cuts_short_the_grace_period` |
 | `cjin` | Help succeeds. | `version_and_help_identify_the_cargo_release` |
 | `cjin prove --level` | A missing level word exits 3 and explains the flag. | `level_without_a_word_is_refused` |
 | `cjin prove --base` | A missing revision exits 3 and explains the flag; `--base --plan` is that refusal and runs nothing. | `base_without_a_revision_is_refused_and_runs_nothing` |
