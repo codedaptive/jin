@@ -1,6 +1,6 @@
 version = 1
 owner = "orc"
-baseline = ["standard@2"]
+baseline = ["standard@3"]
 
 [[override]]
 rule = "tm-rust-suppression"
