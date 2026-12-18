@@ -86,7 +86,7 @@ fn real_script_image_matches_symlinked_target_and_its_own_out_dir() {
 }
 
 #[test]
-fn another_packages_out_dir_is_refused() {
+fn an_out_dir_of_a_package_cargo_metadata_does_not_list_is_refused() {
     script_run("debug/build/b/abc/out/the-program", None);
 }
 
