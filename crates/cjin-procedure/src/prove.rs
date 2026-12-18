@@ -284,7 +284,10 @@ impl Run<'_> {
     }
 
     fn refused(&self, file: &str, known: &BTreeMap<String, Known>) -> bool {
-        crate::undeclared_test_file(file, &self.scope.declared, known.get(file).copied())
+        match known.get(file) {
+            Some(&listed) => crate::undeclared_test_file(file, &self.scope.declared, listed),
+            None => !self.scope.declared.contains_key(file) && cjin_cases::is_test_module_file(file),
+        }
     }
 
     fn climb(&mut self, id: &str, levels: &[String], children: Vec<String>, report: &mut Report)
