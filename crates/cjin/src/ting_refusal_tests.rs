@@ -27,8 +27,8 @@ fn ting_refusal_classifies_ting_errors() {
         ),
         (
             "told to stop",
-            TingError::Other("ccting checkpoint was stopped because Jin was told to stop".into()),
-            "ccting checkpoint was stopped because Jin was told to stop",
+            TingError::Other("ccting checkpoint --json was ended because Jin was told to stop, with every process it started; nothing it printed was kept.".into()),
+            "ccting checkpoint --json was ended because Jin was told to stop, with every process it started; nothing it printed was kept.",
         ),
         (
             "other",

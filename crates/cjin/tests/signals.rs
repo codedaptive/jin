@@ -163,7 +163,8 @@ fn signals_stop_runs_without_saving_results() {
             });
             assert!(gone, "{name}: background sync {sync_pid} outlived cjin: {out:?}");
             let message = format!("{} {}", String::from_utf8_lossy(&out.stderr), String::from_utf8_lossy(&out.stdout));
-            assert!(message.contains("told to stop"), "{name}: {out:?}");
+            assert!(message.contains("cjin was told to stop:"), "{name}: {out:?}");
+            assert!(!message.contains("cannot be used"), "{name}: {out:?}");
             let plan = fixture.command().arg("--plan").output().unwrap();
             assert!(plan.status.success() && plan_selects_slow_test(&plan), "{name}: {plan:?}");
         });
@@ -176,12 +177,10 @@ fn signals_stop_runs_without_saving_results() {
 fn second_signal_cuts_short_the_grace_period() {
     let mut fixture = Fixture::new(true);
     fixture.start();
-    fixture.signal("-INT");
-    std::thread::sleep(Duration::from_millis(500));
     let started = Instant::now();
     fixture.signal("-INT");
-    let (out, running) = fixture.finish(Duration::from_secs(10));
+    fixture.signal("-INT");
+    let (out, running) = fixture.finish(Duration::from_millis(1500).saturating_sub(started.elapsed()));
     assert_eq!(out.status.code(), Some(5), "{out:?}");
     assert!(!running, "pytest was still alive after cjin exited: {out:?}");
-    assert!(started.elapsed() < Duration::from_secs(10), "{out:?}");
 }

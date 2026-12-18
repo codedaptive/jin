@@ -26,15 +26,17 @@ pub(crate) fn prove(args: &ProveArgs) -> i32 {
         if !cjin_runner::stop_requested() {
             return crate::verbs::problem(report, &message, args.json, true);
         }
-        let (exit, detail) = match message.split_once(':') {
-            Some(("1", text)) => (1, text),
-            Some(("3", text)) => (3, text),
-            Some(("4", text)) => (4, text),
-            _ => (5, message.as_str()),
+        let ended = message.contains("Jin was told to stop");
+        let (prefix, detail) = message.split_once(':')
+            .filter(|(code, _)| !code.is_empty() && code.bytes().all(|b| b.is_ascii_digit()))
+            .map_or((None, message.as_str()), |(code, text)| (code.parse().ok(), text));
+        report.exit = if cjin_report::finish::exit_code(&report, false) == 1 {
+            crate::stop_exit::stop_exit(1, true, "")
+        } else {
+            crate::stop_exit::stop_exit(prefix.filter(|_| !ended).unwrap_or(5), true, &message)
         };
-        report.exit = exit;
         report.findings.push(detail.to_owned());
-        told_to_stop(&mut report, 0);
+        told_to_stop(&mut report, usize::from(ended));
     }
     println!("{}", if args.json { report.json() } else { report.text() });
     report.exit

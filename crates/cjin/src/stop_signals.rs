@@ -30,7 +30,9 @@ pub(crate) fn install_stop_signals() {
         }
         cjin_runner::request_stop();
         if ctrl_type == CTRL_CLOSE_EVENT {
-            std::thread::sleep(std::time::Duration::from_secs(5));
+            loop {
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
         }
         TRUE
     }
