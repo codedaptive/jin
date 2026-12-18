@@ -60,12 +60,12 @@ fn claimed_now_tracks_shared_zone_in_stored_node_claim() {
         .find(|row| row.kind == cjin_rows::NODE && row.name == "zone:a")
         .expect("stored zone:a claim").clone();
     repo.with_world(|world| {
-        assert_eq!(cjin_procedure::claimed_now(&cjin_repo::FileStates(repo.states.clone()), world.rows, world.config, &row),
+        assert_eq!(cjin_procedure::claimed_now_in(&cjin_repo::FileStates(repo.states.clone()), world.rows, world.config, &row),
             Some(row.hash.clone()));
     });
     repo.edit("s/types.py", "2");
     repo.with_world(|world| {
-        assert_ne!(cjin_procedure::claimed_now(&cjin_repo::FileStates(repo.states.clone()), world.rows, world.config, &row),
+        assert_ne!(cjin_procedure::claimed_now_in(&cjin_repo::FileStates(repo.states.clone()), world.rows, world.config, &row),
             Some(row.hash.clone()));
     });
 }
