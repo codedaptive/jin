@@ -7,7 +7,7 @@ pub fn left_out_read(row: &Row, left_out: &BTreeSet<String>, tracked: &BTreeSet<
 }
 
 fn folder_left_out(folder: &str, left_out: &BTreeSet<String>, tracked: &BTreeSet<String>) -> bool {
-    let prefix = if folder == "." { String::new() } else { format!("{folder}/") };
+    let prefix = if matches!(folder, "" | ".") { String::new() } else { format!("{folder}/") };
     let mut files = tracked.range(prefix.clone()..).take_while(|name| name.starts_with(&prefix)).peekable();
     files.peek().is_some() && files.all(|name| left_out.contains(name))
 }
