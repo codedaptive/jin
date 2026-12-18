@@ -1,4 +1,5 @@
 use crate::prove::{Decision, Run};
+use crate::said_base::said_base;
 use cjin_nodes::ROOT;
 use cjin_report::Report;
 
@@ -11,9 +12,10 @@ impl Run<'_> {
                 self.prepared.insert((id, level), stored);
             }
         }
-        let size = self.size(report.held)?;
-        (self.world.say)(&size);
-        report.size = Some(size);
+        report.size = said_base(Some(self.size(report.held)?), report.default_base.as_deref(), false);
+        if let Some(size) = &report.size {
+            (self.world.say)(size);
+        }
         let mut tops = Vec::new();
         let mut blocked = Vec::new();
         for (id, levels) in nodes.iter().filter(|(id, _)| id != ROOT) {

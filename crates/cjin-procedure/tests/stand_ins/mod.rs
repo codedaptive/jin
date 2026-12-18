@@ -1,7 +1,7 @@
 // codechi:test rit
 pub mod refusing;
 use cjin_cases::{JinConfig, RunnerConfig, TestCase, ZoneConfig};
-use cjin_procedure::{prove, Ask, Proved, Runners, World};
+use cjin_procedure::{prove, Ask, DefaultBase, Proved, Runners, World};
 use cjin_repo::{FileStates, Files, Repository};
 use cjin_report::Report;
 use cjin_rows::{ReadRows, Row, RowSource, LIST, OUT, STAT, WT};
@@ -24,6 +24,7 @@ pub fn id(file: &str) -> String {
 
 pub struct Repo {
     pub states: BTreeMap<String, String>,
+    pub default_base: Option<DefaultBase>,
     pub base: BTreeMap<String, String>,
     pub undeclared: Vec<String>,
     pub declared: Vec<(String, String)>,
@@ -79,6 +80,7 @@ impl Repo {
         let outcomes = TESTS.iter().map(|(f, _)| (id(f), "pass".to_string())).collect();
         Repo {
             ignored: Vec::new(), bounded: Vec::new(), include_ignored: false,
+            default_base: None,
             base: states.clone(), states, undeclared: Vec::new(), declared: Vec::new(), reaches, notes: Vec::new(), stale: Vec::new(), outcomes,
             reads: BTreeMap::new(), silent: Vec::new(), inline: BTreeMap::new(), uncertain: Vec::new(), failing: Vec::new(), broken: Vec::new(),
             outside: BTreeMap::new(), refuse: false, unreadable: None, unusable: None, unusable_at: None, save_fails: None, sparse: Vec::new(), zones: Vec::new(), listed: Mutex::default(),
@@ -99,7 +101,7 @@ impl Repo {
         self.with_world(|world| {
             let ask = Ask {
                 include_ignored: self.include_ignored,
-                level: level.into(), zone: zone.map(String::from), base: "HEAD".into(), default_base: None, plan, full, because: "asked".into(), jobs: self.jobs,
+                level: level.into(), zone: zone.map(String::from), base: "HEAD".into(), default_base: self.default_base.clone(), plan, full, because: "asked".into(), jobs: self.jobs,
             };
             let mut report = Report::default();
             let proved = prove(world, &ask, &mut report);

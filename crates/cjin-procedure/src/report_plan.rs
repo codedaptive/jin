@@ -1,4 +1,5 @@
 use crate::prove::Run;
+use crate::said_base::said_base;
 use cjin_report::Report;
 
 impl Run<'_> {
@@ -12,7 +13,7 @@ impl Run<'_> {
             report.refusal = Some(report.refusal.take().into_iter().chain(lines).collect::<Vec<_>>().join("\n"));
         }
         if !self.decided.is_empty() {
-            report.size = Some(self.plan_size()?);
+            report.size = said_base(Some(self.plan_size()?), report.default_base.as_deref(), true);
         }
         Ok(())
     }
