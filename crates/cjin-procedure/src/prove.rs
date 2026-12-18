@@ -1,6 +1,6 @@
 use cjin_discovery::MissingStore;
 use crate::cases::Listed;
-use crate::wide_reason::{wide_reason, TING};
+use crate::wide_reason::TING;
 use crate::failing::failing;
 use crate::spare::spare_unlisted;
 use crate::holds::broken;
@@ -44,7 +44,7 @@ pub(crate) struct Run<'a> {
 }
 
 pub fn prove(world: &World, ask: &Ask, report: &mut Report) -> Result<Proved, String> {
-    let wide = world.ting.check_fresh().err().as_ref().map(wide_reason);
+    let wide = world.ting.ready().err().map(|reason| reason.to_string());
     let result = match attempt(world, ask, wide.clone(), report) {
         Err(error) if wide.is_none() && error.starts_with(TING) => {
             *report = Report::default();

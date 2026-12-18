@@ -42,6 +42,7 @@ pub(crate) struct Scope {
     per_file: RefCell<BTreeMap<String, BTreeSet<String>>>,
     whole_zone: RefCell<BTreeMap<String, BTreeMap<String, bool>>>,
     ting_files: RefCell<Option<Vec<TestFile>>>,
+    disk_files: Option<RefCell<BTreeMap<String, Option<TestFile>>>>,
 }
 
 impl Scope {
@@ -88,11 +89,8 @@ impl Scope {
             unread: BTreeMap::new(), undeclared: BTreeSet::new(),
             declared: BTreeMap::new(), guessed: BTreeSet::new(), reach: BTreeMap::new(), moved: BTreeSet::new(),
             declared_only: BTreeMap::new(), per_file: RefCell::default(), whole_zone: RefCell::default(), ting_files: RefCell::default(),
+            disk_files: (!query_ting).then(RefCell::default),
         };
-        if !query_ting {
-            let tests = crate::declared_on_disk::declared_on_disk(world, &scope.states, &scope.tree.root().files);
-            scope.ting_files = RefCell::new(Some(tests));
-        }
         let edited: Vec<(String, String, String)> = scope.states.0.iter().filter(|(f, s)| base.0.get(*f).is_some_and(|b| b != *s))
             .map(|(f, s)| (f.clone(), base.file(f).to_string(), s.clone())).collect();
         scope.declared_only = scope.declaration_edits(world, edited)?;
@@ -281,7 +279,9 @@ impl Scope {
 
     pub(crate) fn ask_reach(&self, world: &World, files: &[String]) -> Result<Reach, String> {
         let reach = world.ting.reach(files).map_err(ting_error)?;
-        crate::usable::usable(&reach, &self.left_out).map_err(|reason| format!("{TING}{reason}"))?;
+        if let Some(reason) = reach.not_ready(&self.left_out) {
+            return Err(format!("{TING}{reason}"));
+        }
         Ok(reach)
     }
 
@@ -290,7 +290,7 @@ impl Scope {
             let tests = if self.wide.is_some() {
                 let zone = self.zone_of(file);
                 self.declared.iter().filter(|(test, level)| {
-                    self.tree.tier_of(level) == Some(self.tree.root().tier) || zone.is_some() && self.zone_of(test) == zone
+                    zone.is_some() && (self.tree.tier_of(level) == Some(self.tree.root().tier) || self.zone_of(test) == zone)
                 }).map(|(test, _)| test.clone()).collect()
             } else {
                 self.ask_reach(world, &[file.to_owned()])?.tests.into_keys().collect()
@@ -371,12 +371,26 @@ impl Scope {
             }
         }
         if !since.is_empty() {
-            let here: BTreeSet<String> = self.test_files(world)?.into_iter().filter(|f| f.level.as_deref() == Some(level)).map(|f| f.path).collect();
+            let here: BTreeSet<String> = self.declared_among(world, since.keys().collect())?.into_iter()
+                .filter(|f| f.level.as_deref() == Some(level)).map(|f| f.path).collect();
             since.retain(|file, _| here.contains(file));
             let then = crate::declaration_only::declared_levels(world, &since);
             files.extend(since.into_keys().filter(|file| then.get(file).is_none_or(|was| was.as_deref() != Some(level))));
         }
         Ok(Changed { files: files.into_iter().collect(), outside: Vec::new(), receipt: None })
+    }
+
+    fn declared_among(&self, world: &World, files: BTreeSet<&String>) -> Result<Vec<TestFile>, String> {
+        let Some(cache) = &self.disk_files else {
+            return Ok(self.test_files(world)?.into_iter().filter(|f| files.contains(&f.path)).collect());
+        };
+        let mut cache = cache.borrow_mut();
+        let missing: Vec<String> = files.iter().copied()
+            .filter(|file| !cache.contains_key(*file) && self.states.file(file) != ABSENT).cloned().collect();
+        let tests = crate::declared_on_disk::declared_on_disk(world, &self.states, &missing);
+        cache.extend(missing.into_iter().map(|file| (file, None)));
+        cache.extend(tests.into_iter().map(|test| (test.path.clone(), Some(test))));
+        Ok(files.into_iter().filter_map(|file| cache.get(file)?.clone()).collect())
     }
 
     fn test_files(&self, world: &World) -> Result<Vec<TestFile>, String> {
@@ -395,12 +409,12 @@ impl Scope {
         Ok(self.declaration_edits(world, edited)?.into_iter().filter(|(_, moved)| relevel || !moved).map(|(file, _)| file).collect())
     }
 
-    /// `declaration_only` with each file's whether it names another level now (`declaration_edits`).
     fn declaration_edits(&self, world: &World, edited: Vec<(String, String, String)>) -> Result<BTreeMap<String, bool>, String> {
         if edited.is_empty() {
             return Ok(BTreeMap::new());
         }
-        let declared: BTreeSet<String> = self.test_files(world)?.into_iter().filter(|f| f.level.is_some()).map(|f| f.path).collect();
+        let declared: BTreeSet<String> = self.declared_among(world, edited.iter().map(|e| &e.0).collect())?.into_iter()
+            .filter(|f| f.level.is_some()).map(|f| f.path).collect();
         let tests: Vec<(String, String, String)> = edited.into_iter().filter(|(f, _, _)| declared.contains(f)).collect();
         Ok(declaration_edits(world, &tests))
     }
@@ -413,6 +427,18 @@ impl Scope {
 
     pub(crate) fn level_line(&self, top: &std::path::Path, file: &str, levels: &[String]) -> String {
         self.unread.get(file).cloned().unwrap_or_else(|| crate::declaration::declaration(top, file, levels))
+    }
+
+    fn scope_tests(&self, world: &World) -> Result<Vec<TestFile>, String> {
+        if self.disk_files.is_none() {
+            return self.test_files(world);
+        }
+        let files = if self.root {
+            self.tree.root().files.iter().collect()
+        } else {
+            self.zones.iter().flat_map(|zone| &self.node(zone).files).chain(&self.moved).collect()
+        };
+        self.declared_among(world, files)
     }
 
     fn collect_reach(&mut self, world: &World, findings: &mut Vec<String>) -> Result<(), String> {
@@ -434,7 +460,7 @@ impl Scope {
         let levels = &world.config.levels;
         let top = self.tree.root().tier;
         let above = levels.iter().find(|l| self.tree.tier_of(l) == Some(top)).map(String::as_str);
-        for TestFile { path, level, .. } in self.test_files(world)? {
+        for TestFile { path, level, .. } in self.scope_tests(world)? {
             if !self.admits(&path, level.as_deref()) {
                 continue;
             }
