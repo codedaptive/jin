@@ -26,6 +26,11 @@ fn ting_refusal_classifies_ting_errors() {
             "4:the bound passed before the first test could be launched; 0 test runs started. ccting checkpoint was stopped at the bound --within gave this invocation, with every process it started. Give a larger --within, or none.",
         ),
         (
+            "told to stop",
+            TingError::Other("ccting checkpoint was stopped because Jin was told to stop".into()),
+            "ccting checkpoint was stopped because Jin was told to stop",
+        ),
+        (
             "other",
             TingError::Other("boom".into()),
             "3:Ting failed: boom",

@@ -62,6 +62,7 @@ fn prove_inner(args: &ProveArgs, started: Instant, report: &mut Report) -> Resul
     let ting = CliTing::from_env(&repo.top).with_deadline(end);
     match ting.check_fresh() {
         Ok(()) | Err(TingError::NoIndex(_) | TingError::NotFound) => {}
+        Err(TingError::Other(msg)) if msg.contains("because Jin was told to stop") => return Err(msg),
         Err(TingError::Other(msg)) if !msg.contains("was stopped at the bound") => {
             return Err(format!("3:Ting's answer cannot be used ({msg}). Run ccting sync {}, then prove again.", repo.top.display()));
         }
