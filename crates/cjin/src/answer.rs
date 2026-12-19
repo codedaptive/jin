@@ -9,12 +9,10 @@ use std::io::{stderr, stdout, Write};
 use std::os::fd::AsFd;
 #[cfg(windows)]
 use std::os::windows::io::AsHandle;
-use std::sync::OnceLock;
 use std::time::Instant;
 
 pub(crate) fn answer(text: &str, exit: i32) -> i32 {
-    static FIRST: OnceLock<Instant> = OnceLock::new();
-    let deadline = *FIRST.get_or_init(Instant::now) + OUTPUT_DEADLINE;
+    let deadline = Instant::now() + OUTPUT_DEADLINE;
     #[cfg(unix)]
     let handle = stdout().as_fd().try_clone_to_owned();
     #[cfg(windows)]

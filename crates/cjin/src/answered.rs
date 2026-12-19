@@ -10,7 +10,7 @@ pub(crate) fn answered(result: Result<(), Unwritten>, exit: i32) -> (i32, Vec<St
                 "cjin: the answer was not read within {} s; Jin stopped writing it.",
                 OUTPUT_DEADLINE.as_secs()
             ),
-            "tool fault: output-blocked; slower path: the same command, with its standard output read as it comes or sent to a file".into(),
+            "tool fault: output-blocked; slower path: the same command, with its standard output read as it comes or sent to a file; the saved results answer it without running the tests again".into(),
         ],
         Err(Unwritten::Failed(error)) => vec![
             format!("cjin: stdout: {error}"),

@@ -7,7 +7,7 @@ use std::io::Error;
 fn exit_and_stderr() {
     let blocked = [
         "cjin: the answer was not read within 60 s; Jin stopped writing it.",
-        "tool fault: output-blocked; slower path: the same command, with its standard output read as it comes or sent to a file",
+        "tool fault: output-blocked; slower path: the same command, with its standard output read as it comes or sent to a file; the saved results answer it without running the tests again",
     ];
     let failed = [
         "cjin: stdout: denied",
