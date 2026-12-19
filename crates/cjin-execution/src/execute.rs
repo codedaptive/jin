@@ -10,6 +10,7 @@ pub fn execute(
     command: Command,
     classify: impl FnOnce(super::TraceInputs<'_>) -> Result<(), String>,
     protected: &dyn Fn(&str),
+    faulted: &dyn Fn(&str),
 ) -> Result<TestRun, Box<Refused>> {
     let Command { program, cases, args, cwd, mut env, mut rows, mut graph, quiet, grace } = command;
     rows.push(ctx.evaluator.now(DECL, "platform"));
@@ -49,6 +50,7 @@ pub fn execute(
         return Err(Box::new(Refused { error: RunError::Fatal(error), inputs: Vec::new() }));
     }
     let (outcome, why, reason) = super::verdict::verdict(case, &run, stopped, stop, limit);
+    let missing = super::missing_test::missing_test(case, &run, &outcome);
     ctx.evaluator.forget();
     let mut shared = std::collections::BTreeSet::new();
     let mut derived = Vec::new();
@@ -61,7 +63,10 @@ pub fn execute(
         fault: &mut fault,
     });
     if let Some(fault) = fault {
-        return Err(Box::new(Refused { error: RunError::Fatal(format!("4:{fault}")), inputs: Vec::new() }));
+        if outcome == "pass" || missing {
+            return Err(Box::new(Refused { error: RunError::Fatal(format!("4:{fault}")), inputs: Vec::new() }));
+        }
+        faulted(&fault);
     }
     let mut read = ctx.read_rows(&run);
     read.rows.extend(derived);
@@ -117,20 +122,8 @@ pub fn execute(
     });
     rows.sort();
     rows.dedup_by(|a, b| a.kind == b.kind && a.name == b.name);
-    if outcome == "error" {
-        let missing = match case.kind {
-            TestKind::Cargo { .. } => run.code == Some(0) && run.output.lines().any(|l| l == "running 0 tests"),
-            TestKind::Swift { .. } => false,
-            TestKind::Pytest { .. } => match run.code {
-                Some(4) => run.output.contains("ERROR: not found:") || run.output.contains("ERROR: file or directory not found:"),
-                Some(5) => run.output.lines().rev().find(|l| l.contains(" in "))
-                    .is_some_and(|l| l.contains(" deselected") && !l.contains("skipped") && !l.contains("error")),
-                _ => false,
-            },
-        };
-        if missing {
-            return Err(Box::new(Refused { error: RunError::unknown(&case.id), inputs }));
-        }
+    if missing {
+        return Err(Box::new(Refused { error: RunError::unknown(&case.id), inputs }));
     }
     Ok(TestRun { reason, input_gap: 0, leftovers, outcome, why, output: run.output, duration_ms: run.wall.as_millis() as i64, rows, group })
 }

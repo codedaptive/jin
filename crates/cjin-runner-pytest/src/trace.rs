@@ -66,6 +66,7 @@ impl Pytest<'_> {
             &|program| {
                 self.protected.lock().unwrap_or_else(|e| e.into_inner()).insert(program.to_owned());
             },
+            &|_| {},
         );
         let _ = std::fs::remove_file(&selected);
         let early = results::read_failed(&failed);

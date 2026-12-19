@@ -30,6 +30,7 @@ impl Cargo<'_> {
         let mut used = BTreeSet::new();
         let launched = PathBuf::from(&command.program);
         let mut named = Vec::new();
+        let faulted = std::cell::Cell::new(false);
         let mut run = execute(&self.ctx, case, started, command, |trace| {
             code = trace.code;
             stop = trace.stop;
@@ -52,15 +53,20 @@ impl Cargo<'_> {
             Ok(())
         }, &|program| {
             self.protected.lock().unwrap_or_else(|e| e.into_inner()).insert(program.to_owned());
+        }, &|fault| {
+            self.notes.lock().unwrap_or_else(|e| e.into_inner()).insert(fault.to_owned());
+            faulted.set(true);
         }).map_err(|refused| Refused::into_error(*refused))?;
         drop(shared);
         let new: BTreeSet<_> = used.difference(&known).cloned().collect();
-        if new.is_empty() {
+        if !new.is_empty() {
+            for item in cases { self.store.remember(&item.id, &new); }
+        }
+        if new.is_empty() || faulted.get() {
             run.input_gap = run.gap(&mut named);
             return Ok((run, code, stop));
         }
         let TestKind::Cargo { root, .. } = &case.kind else { unreachable!() };
-        for item in cases { self.store.remember(&item.id, &new); }
         if let Some(kept) = self.keep_failures(&run, cases, names, root, &new) {
             return Err(kept);
         }

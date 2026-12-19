@@ -4,6 +4,7 @@ mod changes;
 mod command;
 mod execute;
 mod into_error;
+mod missing_test;
 mod refused;
 mod stop;
 mod verdict;

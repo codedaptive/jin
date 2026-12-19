@@ -7,7 +7,7 @@ Logic. Runs prepared commands through the tracer and decides whether an observat
 | `begin, execute` | A build input edited after the start invalidates the result. | `edit_after_begin_refuses_the_result` |
 | `execute` | Losing events or changing a member of a listed directory refuses the run. | `lost_event_or_changed_directory_member_refuses_recording` |
 | `execute` | Opening an untracked worktree file refuses the run. | `untracked_open_refuses_recording` |
-| `execute` | A fault the runner's classify reports is a tool fault (`4:`), never a refusal (SPEC-jin 13.1, 14.6). | `a_classify_fault_is_a_tool_fault_never_pending` |
+| `execute` | A classify fault ends the run as a tool fault (`4:`) only on a pass or no result. A fail or error keeps its outcome and names the fault (SPEC-jin 9.1, 13.1). | `a_classify_fault_ends_only_a_pass_or_no_result` |
 | `execute` | A file the test opened while it ran stays a direct read though it is also in its group (ruling 69). | `a_file_read_while_running_stays_a_read_though_compiled_in` |
 | `execute` | Only protected utilities on the inert list become outside rows. Other reasons and readers refuse. | `only_protected_inert_programs_are_registered_unseen` |
 | `execute` | A run of several tests stopped at its limit keeps all it printed, so its runner keeps the failures it reported (ruling 73); a file opened while running stays a read though also compiled in | `cjin-runner-contract: cargo_lists_and_runs_one_case` |
