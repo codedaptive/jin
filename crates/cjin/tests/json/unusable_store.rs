@@ -7,7 +7,7 @@ const ZONELESS: &str = "levels=['zut','zit','rit']";
 const STORE_ZONE: &str = "levels=['zut']\n[[zone]]\nname='store'\npaths=['crates/cjin-store']";
 
 macro_rules! unusable_store_cases {
-    ($( $name:ident: ($args:expr, $exit:expr, $config:expr) ),+ $(,)?) => {
+    ($( $name:ident: ($args:expr, $exit:expr, $config:expr, $meaning:expr) ),+ $(,)?) => {
         $(
             #[test]
             fn $name() {
@@ -42,6 +42,7 @@ esac
                 assert!(diagnostics[0].contains("newer"), "{stderr}");
                 assert_eq!(diagnostics[0].contains("run fresh"), stringify!($name) == "prove_plan", "{stderr}");
                 assert!(!diagnostics[0].contains("runs fresh"), "{stderr}");
+                assert!(diagnostics[0].contains(&format!("): {}, and this call saves nothing to it.", $meaning)), "{stderr}");
                 assert_eq!(fs::read(&path).unwrap(), before);
             }
         )+
@@ -50,9 +51,10 @@ esac
 
 #[cfg(unix)]
 unusable_store_cases! {
-    show: (["show"].as_slice(), 0, ZONELESS),
-    tests_for: (["tests-for", "crates/cjin/Cargo.toml"].as_slice(), 0, ZONELESS),
-    proven: (["proven", "--level", "zut"].as_slice(), 1, ZONELESS),
-    prove_plan: (["prove", "--level", "zut", "--plan", "--full", "--because", "x", "--zone", "store"].as_slice(), 0, STORE_ZONE),
-    forget: (["forget", "p:missing", "--because", "x"].as_slice(), 0, ZONELESS),
+    show: (["show"].as_slice(), 0, ZONELESS, "it cannot show the findings and results the store holds"),
+    tests_for: (["tests-for", "crates/cjin/Cargo.toml"].as_slice(), 0, ZONELESS, "it cannot name the tests the store records for these files"),
+    proven: (["proven", "--level", "zut"].as_slice(), 1, ZONELESS, "it cannot answer from the receipts the store holds"),
+    prove_plan: (["prove", "--level", "zut", "--plan", "--full", "--because", "x", "--zone", "store"].as_slice(), 0, STORE_ZONE, "the tests it would have answered for run fresh"),
+    forget: (["forget", "p:missing", "--because", "x"].as_slice(), 0, ZONELESS, "it cannot clear the results the store holds"),
+    init: (["init", "--undeclared"].as_slice(), 0, ZONELESS, "it cannot keep the test listings it made"),
 }

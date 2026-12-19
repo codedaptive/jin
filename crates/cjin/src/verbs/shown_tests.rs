@@ -46,7 +46,7 @@ fn shown_names_the_stores_reason_when_the_store_cannot_be_used() {
         (Err(newer()), Some(id), Err("the stored output of result 18f2c3a0b1c2d3e4-f04a-0 cannot be read: Jin cannot use its store (the database proof.db has schema 8, newer than this program's 7; install the newer program).".to_string()), 1),
         (Err(newer()), None, Ok(String::new()), 1),
         (Err(absent()), Some(id), Err("4:show knows no result 18f2c3a0b1c2d3e4-f04a-0.\ntool fault: usage; slower path: cjin show --help".to_string()), 0),
-        (Ok(late()), Some(id), Err("the stored output of result 18f2c3a0b1c2d3e4-f04a-0 cannot be read: Jin cannot use its store (output_for: the store's reads passed their 0 s budget; the tests it would have answered run fresh).".to_string()), 1),
+        (Ok(late()), Some(id), Err("the stored output of result 18f2c3a0b1c2d3e4-f04a-0 cannot be read: Jin cannot use its store (output_for: the store's reads passed their 0 s budget).".to_string()), 1),
     ] {
         let (send, lines) = mpsc::channel();
         let call = StoreCall::saying(crate::store_call::CallKind::Show, move |line| send.send(line.to_owned()).unwrap());
