@@ -6,11 +6,13 @@ use cjin_store::*;
 use cjin_store_db::open_store;
 use store_memory::Memory;
 
+#[allow(dead_code)]
 pub(super) fn both(check: impl Fn(&dyn Store)) {
     check(&Memory::default());
     let dir = tempfile::tempdir().unwrap();
     check(&open_store(dir.path(), "proof", OpenMode::Write).unwrap());
 }
+#[allow(dead_code)]
 pub(super) fn prune() -> Prune {
     Prune { versions: vec![], live: Some(Live { folders: vec![], commits: vec![] }) }
 }
