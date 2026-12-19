@@ -59,12 +59,16 @@ use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, OnceLock};
 
+mod on_disk;
+use build::{Build, Untracked};
+pub use on_disk::on_disk;
+
 pub struct Swift<'a> {
     pub ctx: Execution<'a>,
     ting: Option<&'a (dyn Ting + Sync)>,
     ting_failed: OnceLock<TingError>,
     packages: Mutex<BTreeMap<String, Package>>,
-    built: Mutex<BTreeMap<String, Result<BTreeMap<String, String>, String>>>,
+    built: Mutex<BTreeMap<String, Result<Build, String>>>,
     jobs: AtomicUsize,
     builds: TestBuilds,
     notes: Mutex<BTreeSet<String>>,
@@ -158,13 +162,18 @@ impl<'a> Swift<'a> {
             let scratch = self.scratch(root)?.to_string_lossy().into_owned();
             let described = command::run(swift, &["package", "--scratch-path", &scratch, "describe", "--type", "json"], &top.join(root), "listing-timeout")?;
             let dump = command::run(swift, &["package", "--scratch-path", &scratch, "dump-package"], &top.join(root), "listing-timeout")?;
+            (described, dump)
+        };
+        let package = Package::from_describe(top, root, &described)?.with_manifest(&manifest::manifest(top, root, &dump)?);
+        if !self.planning && package.targets.iter().all(|target| {
+            package.sources(&target.name, self.ctx.tracked, |file| on_disk(top, file)).1.iter()
+                .all(|file| self.ctx.evaluator.declared_outside(&top.join(file)))
+        }) {
             let saved = serde_json::json!({"manifest": manifest_hash, "describe": described, "dump": dump});
             if let Some(folder) = kept.parent() {
                 let _ = std::fs::create_dir_all(folder).and_then(|_| std::fs::write(&kept, saved.to_string()));
             }
-            (described, dump)
-        };
-        let package = Package::from_describe(top, root, &described)?.with_manifest(&manifest::manifest(top, root, &dump)?);
+        }
         self.packages.lock().unwrap_or_else(|e| e.into_inner()).insert(root.to_string(), package.clone());
         Ok(package)
     }
@@ -183,11 +192,14 @@ impl<'a> Swift<'a> {
         Ok(())
     }
 
-    pub(crate) fn covered(&self, swift: &str, package: &Package, target: &str) -> Result<Vec<Row>, String> {
+    pub(crate) fn covered(&self, swift: &str, package: &Package, target: &str) -> Result<(Vec<Row>, BTreeSet<String>), String> {
         let top = self.ctx.evaluator.top();
         let declared = |file: &String| self.ctx.evaluator.declared_outside(&top.join(file));
         let pins = |root: &str| Some(cjin_cases::path_join(root, "Package.resolved")).filter(declared);
-        let mut files: BTreeSet<String> = package.sources(target, self.ctx.tracked).into_iter().collect();
+        let disk = |file: &str| on_disk(top, file);
+        let (members, extra) = package.sources(target, self.ctx.tracked, disk);
+        let mut untracked = BTreeSet::from_iter(extra);
+        let mut files = BTreeSet::from_iter(members);
         files.extend(pins(&package.root));
         let mut folders: Vec<Target> = package.closure(target).into_iter().cloned().collect();
         let mut todo: Vec<(Package, Vec<(String, Option<String>)>)> = vec![(package.clone(), package.product_deps(target))];
@@ -207,7 +219,8 @@ impl<'a> Swift<'a> {
                     let Some(targets) = local.product(&product).cloned() else { continue };
                     for name in targets {
                         if seen.insert((root.clone(), name.clone())) {
-                            let mut got = local.sources(&name, self.ctx.tracked);
+                            let (mut got, extra) = local.sources(&name, self.ctx.tracked, disk);
+                            untracked.extend(extra);
                             if outside {
                                 got.retain(|f| declared(f));
                             } else {
@@ -221,6 +234,8 @@ impl<'a> Swift<'a> {
                 }
             }
         }
+        let (declared_files, untracked): (BTreeSet<_>, _) = untracked.into_iter().partition(declared);
+        files.extend(declared_files);
         let mut rows: Vec<Row> = files.iter().map(|f| {
             let kind = if Path::new(f).is_absolute() { cjin_rows::OUT } else { WT };
             self.ctx.evaluator.now(kind, f)
@@ -230,7 +245,7 @@ impl<'a> Swift<'a> {
         }
         rows.sort();
         rows.dedup();
-        Ok(rows)
+        Ok((rows, untracked))
     }
 
     /// `path` (absolute, as a package description gives a local package) relative to the top, when inside it.
@@ -257,7 +272,8 @@ impl Runner for Swift<'_> {
         if targets.is_empty() {
             return Ok(Discovery { rows, tests: Vec::new(), ignored: Vec::new() });
         }
-        self.build(runner, &package, "listing-timeout")?;
+        let (_, built) = self.build(runner, &package, "listing-timeout")?;
+        let mut untracked: BTreeSet<String> = built.into_values().flatten().collect();
         let swift = self.swift(Some(runner));
         let listed = self.listed_now(&swift, &self.scratch(&package.root).map_err(pending)?, &package.root)
             .map_err(|e| if e.starts_with("4:") { ListingError::Fatal(e) } else { pending(e) })?;
@@ -283,15 +299,18 @@ impl Runner for Swift<'_> {
         if let Some(error) = failed {
             let _ = self.ting_failed.set(error);
         }
-        if !self.planning {
+        for target in &targets {
+            let (members, extra) = self.covered(&swift, &package, &target.name).map_err(pending)?;
+            rows.extend(members);
+            rows.extend(self.listed(target));
+            untracked.extend(extra);
+        }
+        if !self.planning && untracked.is_empty() {
             let folders: Vec<String> = targets.iter().map(|t| t.folder.clone()).collect();
             holders::save(self.ctx.state, &package.root, &manifest_hash(self.ctx.evaluator.top(), &package.root), &folders, &new_holders);
         }
         self.unplaced_holders.lock().unwrap_or_else(|e| e.into_inner()).extend(new_holders);
-        for target in &targets {
-            rows.extend(self.covered(&swift, &package, &target.name).map_err(pending)?);
-            rows.extend(self.listed(target));
-        }
+        rows.extend(untracked.iter().map(|file| self.ctx.evaluator.now(WT, file)));
         rows.push(self.ctx.evaluator.now(cjin_rows::DECL, "platform"));
         rows.sort();
         rows.dedup();
@@ -322,7 +341,7 @@ impl Runner for Swift<'_> {
         let runner = self.ctx.config.runner(&case.runner)?;
         let package = self.package(runner, &case.file()).ok()?;
         let target = package.test_target_of(&case.file())?.name.clone();
-        let rows = self.covered(&self.swift(Some(runner)), &package, &target).ok()?;
+        let (rows, _) = self.covered(&self.swift(Some(runner)), &package, &target).ok()?;
         Some(rows.iter().any(|row| row.kind == WT && row.name == file))
     }
 }

@@ -11,7 +11,8 @@ fn a_package_description_gives_each_target_its_module_and_what_it_is_built_from(
         "targets": [
         {"c99name": "My_CoreTests", "name": "My-CoreTests", "path": "Tests/My-CoreTests", "sources": ["t.swift"], "target_dependencies": ["My-Core"], "type": "test"},
         {"c99name": "My_Core", "name": "My-Core", "path": "Sources/My-Core", "sources": ["a.swift", "new.swift", "ignored.swift"],
-         "resources": [{"path": "/top/pkg/Sources/My-Core/data.json", "rule": {"copy": {}}}], "product_dependencies": ["Money"], "type": "library"},
+         "resources": [{"path": "/top/pkg/Sources/My-Core/data.json", "rule": {"copy": {}}}, {"path": "/top/pkg/assets", "rule": {"copy": {}}}],
+         "product_dependencies": ["Money"], "type": "library"},
         {"c99name": "Gen", "name": "Gen", "path": "Plugins/Gen", "sources": ["p.swift"], "type": "plugin"}
     ]}"#;
     let package = cjin_runner_swift::Package::from_describe(std::path::Path::new("/top"), "pkg", described).unwrap();
@@ -20,7 +21,14 @@ fn a_package_description_gives_each_target_its_module_and_what_it_is_built_from(
     assert_eq!(package.test_module("My_CoreTests").map(|t| t.name.as_str()), Some("My-CoreTests"));
     let tracked = ["pkg/Package.swift", "pkg/Package.resolved", "pkg/Sources/My-Core/a.swift",
         "pkg/Sources/My-Core/data.json", "pkg/Tests/My-CoreTests/t.swift", "README.md"].map(String::from).into();
-    assert_eq!(package.sources("My-CoreTests", &tracked), ["pkg/Package.swift", "pkg/Sources/My-Core/a.swift", "pkg/Sources/My-Core/data.json",
+    let (members, untracked) = package.sources("My-CoreTests", &tracked, |path| match path {
+        "pkg/Sources/My-Core/new.swift" => vec![path.to_string()],
+        "pkg/assets" => ["pkg/assets/icon", "pkg/assets/.build/output", "pkg/assets/target/data", "pkg/assets/.swiftpm/x"]
+            .map(String::from).into(),
+        _ => Vec::new(),
+    });
+    assert_eq!(untracked, ["pkg/Sources/My-Core/new.swift", "pkg/assets/icon"]);
+    assert_eq!(members, ["pkg/Package.swift", "pkg/Sources/My-Core/a.swift", "pkg/Sources/My-Core/data.json",
         "pkg/Tests/My-CoreTests/t.swift"]);
     assert_eq!(package.products_of("My-CoreTests"), ["Money"]);
     assert_eq!(package.locals, [("money".to_string(), "/elsewhere/Money".to_string())]);

@@ -81,10 +81,6 @@ impl Execution<'_> {
     }
 }
 
-pub fn untracked_read(unit: &str, file: &str) -> String {
-    format!("{unit} reads {file}, which git does not track. Track it, or declare it as outside in jin.toml.")
-}
-
 /// Whether a file can be launched as a program on this platform.
 pub fn executable(path: &Path) -> bool {
     #[cfg(unix)]

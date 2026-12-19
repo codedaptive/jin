@@ -45,14 +45,10 @@ impl Cargo<'_> {
             let runs = self.plan_runs(case, names, listed.as_deref(), &program, &env);
             (program, runs, dir, env)
         };
-        if let Some((_, files)) = &build.untracked {
-            for row in members.iter_mut().filter(|row| row.kind == WT && row.hash != cjin_rows::ABSENT && !files.contains(&row.name)) {
-                let path = ctx.evaluator.top().join(&row.name);
-                if !ctx.evaluator.declared_outside(&path) && super::absent_untracked::absent_untracked(ctx.evaluator, ctx.tracked, &path) {
-                    row.hash = cjin_rows::ABSENT.into();
-                }
-            }
-        }
+        super::mark_absent_members::mark_absent_members(&mut members, &build.untracked, |name| {
+            let path = ctx.evaluator.top().join(name);
+            !ctx.evaluator.declared_outside(&path) && super::absent_untracked::absent_untracked(ctx.evaluator, ctx.tracked, &path)
+        });
         members.sort();
         members.dedup();
         let graph = Some((cjin_rows::build_group(&format!("cargo:{root}")), members));
@@ -61,7 +57,7 @@ impl Cargo<'_> {
         let LibtestRun { cases: range, args } = runs.into_iter().next().ok_or_else(|| "empty cargo selection".to_string())?;
         let command = Command {
             program, cases: range.len(), args, cwd, env, rows, graph, quiet, grace,
-            untracked: build.untracked.into_iter().flat_map(|(_, files)| files).collect(),
+            untracked: build.untracked.into_iter().collect(),
         };
         let results = self.run_part(shared, &cases[range.clone()], started, command, known, &names[range.clone()])?;
         if range.end == cases.len() && !self.parallel.load(std::sync::atomic::Ordering::Relaxed) {

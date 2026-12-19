@@ -74,7 +74,7 @@ impl Runner for Cargo<'_> {
             record.extend_from_slice(&rows[harness_start..]);
             record.sort();
             record.dedup();
-            if build.untracked.is_none() {
+            if build.untracked.is_empty() {
                 self.keep_built_from(root, target, &record);
             }
         }
@@ -85,7 +85,7 @@ impl Runner for Cargo<'_> {
         self.place(runner, &listed.tests, &compiled).map_err(|e| pending(e, Vec::new()))?;
         rows.extend(build_level_rows(ctx, root));
         rows.extend(ctx.evaluator.list_rows(root));
-        if listing_untracked(&mut rows, build.untracked.as_ref().map(|(_, f)| f), ctx.tracked, ctx.evaluator) {
+        if listing_untracked(&mut rows, &build.untracked, ctx.tracked, ctx.evaluator) {
             self.keep_places(root, &listed.tests, &rows).map_err(|e| pending(e, Vec::new()))?;
         }
         Ok((Discovery { rows, tests: listed.tests, ignored: listed.ignored }, listed.uncollected))

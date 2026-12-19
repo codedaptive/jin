@@ -19,6 +19,7 @@ mod artifacts;
 mod forget_rebuilt;
 mod call_store;
 mod file;
+mod mark_absent_members;
 mod source;
 mod stored_file;
 #[cfg(test)]

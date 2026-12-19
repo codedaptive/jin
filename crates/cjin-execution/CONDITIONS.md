@@ -4,7 +4,7 @@ Logic. Runs prepared commands through the tracer and decides whether an observat
 
 | Public operation | Condition | Test |
 |---|---|---|
-| `execute`, `verdict` | When Jin ends a traced run because it was told to stop (`Traced.told`), the bounded error carries `told_to_stop(<case id>)`. The test is left to run, never counted as a fault (SPEC-jin 10.10, 10.3). | `execute_keeps_worktree_reads_on_refusal`, `verdict_reasons` |
+| `execute`, `verdict` | When Jin ends a traced run because it was told to stop (`Traced.told`), the bounded error carries `told_to_stop(<case id>)`. The test is left to run, never counted as a fault (SPEC-jin 10.10, 10.3). | `execute_preserves_worktree_reads_for_refused_and_untracked_runs`, `verdict_reasons` |
 | `begin, execute` | A build input edited after the start invalidates the result. | `edit_after_begin_refuses_the_result` |
 | `execute` | Losing events or changing a member of a listed directory refuses the run. | `lost_event_or_changed_directory_member_refuses_recording` |
 | `execute` | Opening an untracked worktree file refuses the run. | `untracked_open_refuses_recording` |

@@ -31,14 +31,15 @@ fn listing_untracked_checks_all_rows_without_repeating_build_inputs() {
     let lib = Row::new(WT, "lib.rs", "hash");
     let local = Row::new(WT, "local", "hash");
     let absent = Row::new(WT, "local", ABSENT);
+    let empty = BTreeSet::new();
     for (case, row, files, keep, expected) in [
-        ("tracked", lib.clone(), None, true, vec![lib.clone()]),
-        ("gone after build", lib.clone(), Some(&gone), false, vec![lib.clone(), Row::new(WT, "gone", ABSENT)]),
-        ("build", lib.clone(), Some(&built), false, vec![lib, Row::new(WT, "local", "fixed")]),
-        ("already listed", local.clone(), Some(&built), false, vec![local.clone()]),
-        ("dep-info", local.clone(), None, false, vec![local]),
-        ("settled", Row::new(WT, "Package.resolved", "pin"), None, false, vec![Row::new(WT, "Package.resolved", "pin")]),
-        ("absent", absent.clone(), None, true, vec![absent]),
+        ("tracked", lib.clone(), &empty, true, vec![lib.clone()]),
+        ("gone after build", lib.clone(), &gone, false, vec![lib.clone(), Row::new(WT, "gone", ABSENT)]),
+        ("build", lib.clone(), &built, false, vec![lib, Row::new(WT, "local", "fixed")]),
+        ("already listed", local.clone(), &built, false, vec![local.clone()]),
+        ("dep-info", local.clone(), &empty, false, vec![local]),
+        ("settled", Row::new(WT, "Package.resolved", "pin"), &empty, false, vec![Row::new(WT, "Package.resolved", "pin")]),
+        ("absent", absent.clone(), &empty, true, vec![absent]),
     ] {
         let mut rows = vec![row];
         assert_eq!(listing_untracked(&mut rows, files, &tracked, &Source), keep, "{case}");

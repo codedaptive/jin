@@ -17,7 +17,7 @@ impl Swift<'_> {
         let package = self.package(runner, &file)?;
         let found = package.test_target_of(&file).ok_or_else(|| RunError::unknown(&case.id))?;
         let (target, module) = (found.name.clone(), found.module.clone());
-        let built = self.build(runner, &package, "build-timeout").map_err(tool_fault::tool_fault)?;
+        let (built, mut inputs) = self.build(runner, &package, "build-timeout").map_err(tool_fault::tool_fault)?;
         let swift = self.swift(Some(runner));
         let scratch = self.scratch(&package.root)?;
         std::fs::create_dir_all(ctx.state).map_err(|e| format!("4:cannot prepare a swift run: {e}"))?;
@@ -57,7 +57,8 @@ impl Swift<'_> {
             let _ = std::fs::remove_file(path);
         }
         ctx.evaluator.forget();
-        let mut members = self.covered(&swift, &package, &target)?;
+        let (mut members, mut untracked) = self.covered(&swift, &package, &target)?;
+        untracked.extend(inputs.remove(&target).into_iter().flatten());
         let moved = moved_since_build::moved_since_build(&mut members, &built);
         let mut rows = vec![ctx.evaluator.now(DECL, "platform")];
         rows.extend(session::common(&ctx.config.caller_env).into_iter().map(|var| ctx.evaluator.now(ENV, var)));
@@ -68,7 +69,7 @@ impl Swift<'_> {
         let base = TestRun {
             leftovers: Vec::new(), reason: None, input_gap: 0, outcome: "error".into(), why: String::new(), output: String::new(),
             duration_ms: wall, rows, group: Some((name, group_row.hash, members)),
-            untracked: Vec::new(),
+            untracked: untracked.into_iter().collect(),
         };
         let mut ended = xctest(&output, &module);
         ended.extend(testing(&xml));

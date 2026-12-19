@@ -171,10 +171,13 @@ impl Package {
         crate::manifest::locals_for(&self.locals, product, identity)
     }
 
-    pub fn sources(&self, target: &str, tracked: &BTreeSet<String>) -> Vec<String> {
+    pub fn sources(
+        &self, target: &str, tracked: &BTreeSet<String>, on_disk: impl Fn(&str) -> Vec<String>,
+    ) -> (Vec<String>, Vec<String>) {
         let mut files: BTreeSet<String> = self.closure(target).iter().flat_map(|t| t.files.iter().cloned()).collect();
         files.insert(path_join(&self.root, "Package.swift"));
         let mut out = BTreeSet::new();
+        let mut untracked = BTreeSet::new();
         for file in files {
             if Path::new(&file).is_absolute() {
                 within_on_disk(Path::new(&file), &mut out);
@@ -182,9 +185,12 @@ impl Package {
                 out.insert(file);
             } else {
                 out.extend(tracked.iter().filter(|f| path_within(&file, f)).cloned());
+                untracked.extend(on_disk(&file).into_iter().filter(|f| {
+                    !tracked.contains(f) && !cjin_rows::is_build_output(f, tracked)
+                }));
             }
         }
-        out.into_iter().collect()
+        (out.into_iter().collect(), untracked.into_iter().collect())
     }
 
     /// The products of other packages the closure of `target` depends on, by name.

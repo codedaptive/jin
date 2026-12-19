@@ -221,7 +221,7 @@ fn execute_keeps_results_without_a_trace() {
 }
 
 #[test]
-fn execute_keeps_worktree_reads_on_refusal() {
+fn execute_preserves_worktree_reads_for_refused_and_untracked_runs() {
     for (reason, code, output, untracked, unknown, expected) in [
         ("untracked input", Some(0), "1 passed in 0.01s", vec!["other".into()], false, "pass"),
         ("unknown and untracked", Some(1), "1 failed in 0.01s", vec!["other".into()], true, "fail"),

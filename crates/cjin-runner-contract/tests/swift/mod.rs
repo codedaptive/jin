@@ -83,6 +83,10 @@ fn swift_lists_and_runs_xctest_and_swift_testing_untraced_by_exact_id() {
         assert!(members.contains(&source), "{members:?}");
         let new = ctx.evaluator.now(cjin_rows::WT, "sample/Sources/Core/Extra.swift");
         assert!(!members.contains(&new), "untracked source in the target: {members:?}");
+        assert_eq!(result.untracked, ["sample/Sources/Core/Extra.swift"]);
+        assert!(found.rows.contains(&new), "{:?}", found.rows);
+        assert!(!ctx.state.join("swift/holders/sample.json").exists());
+        assert!(!ctx.state.join("swift/described/sample.json").exists());
         assert!(!members.iter().any(|r| r.name.ends_with("Package.resolved") || r.name == "swift.log"), "{members:?}");
         assert!(!result.rows.iter().any(|r| r.kind == cjin_rows::WT), "an untraced run claims reads: {:?}", result.rows);
         match runner.run(&case(&format!("{ID}_missing"))) {
@@ -207,7 +211,13 @@ fn what_a_swift_target_is_built_from_follows_swiftpm() {
     let mut tracked: std::collections::BTreeSet<String> = files.iter().map(|(f, _)| f.to_string()).collect();
     tracked.insert("c/Sources/CUtil/U.swift".into());
     let state = top.join("state");
-    let evaluator = Evaluator::new(&top).excluding(state.clone()).with_outside(&["app/Package.resolved".to_string()]);
+    let declared = ["app/Sources/A/Declared.swift", "b/Sources/Util/Declared.swift"];
+    for file in declared {
+        fs::write(top.join(file), "func declared() {}\n").unwrap();
+    }
+    let evaluator = Evaluator::new(&top).excluding(state.clone()).with_outside(&[
+        "app/Package.resolved".to_string(), declared[0].into(), declared[1].into(),
+    ]);
     let runner_config = RunnerConfig { name: "r".into(), kind: "swift".into(), roots: vec!["app".into()], program: None };
     let config = JinConfig { runners: vec![runner_config.clone()], ..Default::default() };
     let ctx = Execution { config: &config, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None };
@@ -218,7 +228,11 @@ fn what_a_swift_target_is_built_from_follows_swiftpm() {
     let result = runner.run(&case).unwrap();
     assert_passed(&result);
     let (_, _, members) = result.group.clone().expect("the files the test target is built from");
+    assert!(result.untracked.is_empty(), "{:?}", result.untracked);
     let names: Vec<&str> = members.iter().map(|r| r.name.as_str()).collect();
+    for file in declared {
+        assert!(names.contains(&file), "{file} missing from {names:?}");
+    }
     let mut wrong = Vec::new();
     for (file, why) in [
         ("app/Tests/ATests/Fixtures/data.txt", "a file of a resource folder is not covered"),

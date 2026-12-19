@@ -14,7 +14,8 @@ fn untracked_runs_count_in_order_but_only_clean_runs_are_saved() {
         .into_iter().map(|(case, outcome)| Completed {
             case, why: &[], run: TestRun {
                 reason: None, input_gap: usize::from(case != &clean), outcome: outcome.into(),
-                why: String::new(), output: String::new(), leftovers: vec![], duration_ms: 1,
+                why: String::new(), output: String::new(), duration_ms: 1,
+                leftovers: if case == &last { vec!["out.txt".into()] } else { vec![] },
                 rows: vec![], group: None,
                 untracked: if case == &clean { vec![] } else { vec!["a/new.rs".into()] },
             },
@@ -30,7 +31,9 @@ fn untracked_runs_count_in_order_but_only_clean_runs_are_saved() {
     }).collect::<Vec<_>>(), [
         (&first, "pass", ""), (&clean, "pass", observations[0].id.as_str()), (&last, "fail", ""),
     ]);
-    assert_eq!(report.findings.len(), 1);
+    assert_eq!(report.findings.len(), 2);
+    assert!(report.findings[1].starts_with(&last.id));
+    assert!(report.findings[1].contains("out.txt"));
     assert!(report.findings[0].starts_with(&first.id));
     assert_eq!(report.findings[0].matches("a/new.rs").count(), 1);
     assert!(db.findings().unwrap().is_empty());
