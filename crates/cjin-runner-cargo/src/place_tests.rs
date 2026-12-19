@@ -107,3 +107,53 @@ fn place_keeps_answers_stops_and_returns_first_ting_error() {
     }
     assert!(failures.is_empty(), "failed rows: {failures:?}");
 }
+
+struct Capped;
+
+impl Ting for Capped {
+    fn test_files(&self) -> Result<Vec<TestFile>, TingError> { unreachable!() }
+    fn reach(&self, _: &[String]) -> Result<Reach, TingError> { unreachable!() }
+    fn passage(&self, _: &str, _: &[String]) -> Result<Passage, TingError> { unreachable!() }
+    fn declared_all(&self, names: &[String], under: &str) -> Result<BTreeMap<String, Vec<Declaration>>, TingError> {
+        if names.iter().any(|name| name == "t3" || name == "big") {
+            return Err(TingError::NotReady(NotReady::CutShort("300 hits".into())));
+        }
+        Ok(names.iter().map(|name| {
+            let declaration = match name.as_str() {
+                "t1" => Some(("a/src/m.rs", "m::t1")),
+                "t2" => Some(("a/src/n.rs", "n::t2")),
+                _ => None,
+            };
+            let found = declaration.into_iter()
+                .filter(|(path, _)| under.is_empty() || *path == under || path.starts_with(&format!("{under}/")))
+                .map(|(path, qualified)| Declaration { path: path.into(), qualified: qualified.into() }).collect();
+            (name.clone(), found)
+        }).collect())
+    }
+    fn mentioned_all(&self, names: &[String], under: &str) -> Result<BTreeMap<String, Vec<String>>, TingError> {
+        Ok(self.declared_all(names, under)?.into_iter()
+            .map(|(name, declarations)| (name, declarations.into_iter().map(|d| d.path).collect())).collect())
+    }
+}
+
+#[test]
+fn place_leaves_a_name_past_the_cap_unplaced_and_keeps_ting() {
+    let tracked: BTreeSet<String> = ["a/src/lib.rs".into(), "a/src/m.rs".into(), "a/src/n.rs".into(), "a/src/big.rs".into()].into();
+    let config = JinConfig::default();
+    let tracer = tracer_fake::Fake::new([]);
+    let ctx = Execution { config: &config, tracked: &tracked, evaluator: &Source,
+        state: Path::new("/nonexistent-place-ting-error/state"), tracer: &tracer, tools: None, events: None };
+    let cargo = Cargo::new(ctx).with_ting(&Capped);
+    let runner = RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["a".into()], program: None };
+    let ids = vec!["r:a/unit/a::m::t1".into(), "r:a/unit/a::n::t2".into(), "r:a/unit/a::big::t3".into()];
+    let harnesses = [("unit/a".into(), tracked.clone())].into();
+
+    let result = cargo.place(&runner, &ids, &harnesses);
+    assert!(result.is_ok(), "place should succeed, got {result:?}");
+    let placed = cargo.placed.lock().unwrap();
+    assert_eq!(placed.get(&ids[0]).map(String::as_str), Some("a/src/m.rs"));
+    assert_eq!(placed.get(&ids[1]).map(String::as_str), Some("a/src/n.rs"));
+    assert_eq!(placed.get(&ids[2]).map(String::as_str), Some("a/src/"));
+    drop(placed);
+    assert_eq!(cargo.ting_not_ready(), None);
+}
