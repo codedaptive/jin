@@ -24,6 +24,7 @@ mod ignored_line;
 #[cfg(test)]
 mod ignored_line_tests;
 mod ignored_owner;
+mod kept;
 mod known;
 mod left_by;
 #[cfg(test)]
@@ -50,6 +51,7 @@ mod read_left_out_tests;
 mod refuse_uncovered;
 mod replacements;
 mod report_plan;
+mod retain;
 mod run_nodes;
 mod scope;
 mod select;

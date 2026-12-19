@@ -23,7 +23,10 @@ impl Run<'_> {
         let uncovered = || Step::Blocked(format!("{level} did not hold in {id} (a changed file in it no runner covers)"));
         let picked = match self.decided.get(&key) {
             Some(Decision::Holds(_)) if self.uncovered.contains(id) => return Ok(uncovered()),
-            Some(Decision::Holds(receipt)) => return Ok(Step::Holds(receipt.clone())),
+            Some(Decision::Holds(receipt)) => {
+                self.kept.lock().unwrap_or_else(|e| e.into_inner()).held.insert(receipt.clone());
+                return Ok(Step::Holds(receipt.clone()));
+            }
             Some(Decision::Picked(picked)) => picked.clone(),
             None => return Ok(Step::Blocked(format!("{level} was not decided in {id}"))),
         };
@@ -93,6 +96,7 @@ impl Run<'_> {
         match write(world, &self.scope, id, level, &changed, held, &files)? {
             Ok(rid) if rid.is_empty() => Ok(Step::Holds(rid)),
             Ok(rid) => {
+                self.kept.lock().unwrap_or_else(|e| e.into_inner()).written.insert(rid.clone());
                 let receipt = world.store.receipt(&rid).map_err(|e| format!("4:{e}"))?;
                 let count = receipt.as_ref().map_or(0, |r| r.tests.len());
                 if left_out > 0 {
