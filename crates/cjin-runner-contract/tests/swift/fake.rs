@@ -38,9 +38,9 @@ pub(super) fn driver(top: &Path, answers: &[Answer], list: &str, run: &str) -> (
     fs::write(dir.join("list"), list).unwrap();
     fs::write(dir.join("run.sh"), run).unwrap();
     let script = format!(
-        "#!/bin/sh\necho \"$PWD $*\" >> '{log}'\ncase \"$1 $2\" in\n  'test list') cat '{list}'; exit 0 ;;\n  'test '*) . '{run}' ;;\n  \
+        "#!/bin/sh\necho \"$PWD $*\" >> '{log}'\ncase \"$1 $2\" in\n  'test list') [ -f '{list_script}' ] && . '{list_script}'; cat '{list}'; exit 0 ;;\n  'test '*) . '{run}' ;;\n  \
          'build '*) [ -f '{build}' ] && . '{build}'; exit 0 ;;\nesac\ncase \"$PWD\" in\n{cases}  *) echo \"error: no package at $PWD\" >&2; exit 1 ;;\nesac\n",
-        build = dir.join("build.sh").display(),
+        build = dir.join("build.sh").display(), list_script = dir.join("list.sh").display(),
         log = log.display(), list = dir.join("list").display(), run = dir.join("run.sh").display(),
     );
     let program = dir.join("swift");

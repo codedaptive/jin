@@ -1,6 +1,4 @@
 // codechi:test zit
-//! Ruling 87 (trial 4, item 3): a test stopped at its limit takes with it every process it started, even one that put
-//! itself in a process group of its own, as SwiftPM does with swiftpm-testing-helper.
 use std::time::Duration;
 
 fn alive(pid: &str) -> bool {
@@ -17,8 +15,8 @@ fn r87_a_stopped_run_ends_a_process_that_left_its_group() {
     );
     let mut command = std::process::Command::new("/opt/homebrew/bin/python3");
     command.args(["-c", &script]).stdout(std::process::Stdio::null());
-    let mut child = cjin_runner::own_group(&mut command).spawn().unwrap();
-    let status = cjin_runner::wait_bounded(&mut child, Duration::from_secs(2)).unwrap();
+    let (mut child, mut family) = cjin_runner::held_spawn(&mut command).unwrap();
+    let status = cjin_runner::wait_bounded(&mut child, &mut family, Duration::from_secs(2)).unwrap();
     assert!(status.is_none(), "the run was not stopped at its limit");
     let pid = std::fs::read_to_string(&pid).unwrap();
     let mut gone = false;

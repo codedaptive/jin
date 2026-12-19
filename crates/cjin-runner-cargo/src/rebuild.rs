@@ -58,12 +58,12 @@ impl Cargo<'_> {
         keep.retain(|key| !WRAPPERS.contains(&key.as_str()));
         keep.extend(["CARGO_TARGET_DIR", "CARGO_BUILD_TARGET_DIR", "CARGO_NET_OFFLINE", "CARGO_BUILD_TARGET",
             "CARGO_INCREMENTAL", "SDKROOT", "MACOSX_DEPLOYMENT_TARGET"].map(String::from));
-        let mut env = build_env();
+        let mut env = build_env()?;
         env.extend(self.target_env(workspace));
         let (limit, bounded) = cjin_runner::build_limit();
         let trace = self.ctx.tracer.trace(&cargo(), args, self.ctx.evaluator.top(), &keep, &env, limit, self.ctx.tools);
         if bounded && trace.over_limit {
-            return Err("4:the Cargo build was stopped at the bound --within gave this invocation, with every process it \
+            return Err("the Cargo build was stopped at the bound --within gave this invocation, with every process it \
                 started; nothing it built was used. Give a larger --within, or none.".into());
         }
         let mut missed: Vec<_> = trace.unseen.iter().filter(|entry| cjin_tracer::accepted_unseen(entry).is_none()).cloned().collect();
@@ -84,24 +84,19 @@ const BUILD_TOOLS: &[&str] = &["ld", "ld64", "xcrun", "ar", "ranlib", "libtool",
 /// The variables that put a wrapper around rustc; the traced build clears each.
 const WRAPPERS: [&str; 3] = ["RUSTC_WRAPPER", "RUSTC_WORKSPACE_WRAPPER", "CARGO_BUILD_RUSTC_WRAPPER"];
 
-/// Cargo's doctest listing must use the same compiler and linker as the traced build.
-pub(super) fn build_env() -> Vec<(String, String)> {
+pub(super) fn build_env() -> Result<Vec<(String, String)>, String> {
     let mut env = toolchain_env();
-    // A compiler wrapper (sccache, a cache server) compiles outside the traced process tree, or not at all on a hit:
-    // the build would have no compiler trace. The traced build runs rustc itself.
     env.extend(WRAPPERS.iter().map(|key| (key.to_string(), String::new())));
-    // A prior incremental session has no Cargo artifact or recorded inputs.
     env.push(("CARGO_INCREMENTAL".into(), "0".into()));
     if cfg!(target_os = "macos") {
-        // The system dispatcher and signer must run in place. Still check every unseen launch.
         env.push(("JIN_SYSTEM_TOOLS".into(), BUILD_TOOLS.join(":")));
         let clang = Path::new(cjin_execution::homebrew::PREFIX).join("opt/llvm/bin/clang");
         if clang.is_file() {
             env.push(("CC".into(), clang.display().to_string()));
             env.push(("CXX".into(), clang.with_file_name("clang++").display().to_string()));
-            let host = super::cargo_graph::host_triple().to_uppercase().replace('-', "_");
+            let host = super::cargo_graph::host_triple()?.to_uppercase().replace('-', "_");
             env.push((format!("CARGO_TARGET_{host}_LINKER"), clang.display().to_string()));
         }
     }
-    env
+    Ok(env)
 }
