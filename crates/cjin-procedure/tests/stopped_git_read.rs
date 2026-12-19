@@ -14,12 +14,10 @@ fn failing(read: &'static str, error: &str) -> Repo {
 #[test]
 fn a_told_stop_during_a_listing_ends_prove_as_the_stop() {
     let told = "b listing was stopped, with every process it started, because Jin was told to stop; it runs again on the next call.";
-    for (name, earlier, exit, refusal, listed) in [
+    for (name, earlier, exit, finding, listed) in [
         ("stop alone", "", 5, None, vec!["py:b"]),
-        ("fault before stop", "faulting", 4, Some("py:a: a listing was stopped at the 360 s deadline, with every process it started.\n\
-            tool fault: listing-timeout; slower path: a longer [limits] build"), vec!["py:a", "py:b"]),
-        ("fatal before stop", "broken", 4, Some("a does not compile\n\
-            tool fault: internal; slower path: the tests run by their own tool, without Jin"), vec!["py:a", "py:b"]),
+        ("fault before stop", "faulting", 4, Some("py:a: a listing was stopped at the 360 s deadline, with every process it started."), vec!["py:a", "py:b"]),
+        ("fatal before stop", "broken", 4, Some("py:a: a does not compile"), vec!["py:a", "py:b"]),
         ("pending before stop", "failing", 5, None, vec!["py:a", "py:b"]),
     ] {
         let mut repo = Repo::new();
@@ -42,7 +40,10 @@ fn a_told_stop_during_a_listing_ends_prove_as_the_stop() {
         assert_eq!(*repo.listed.lock().unwrap(), listed, "{name}");
         assert!(proved.is_ok(), "{name}: {proved:?}");
         assert_eq!(report.exit, exit, "{name}");
-        assert_eq!(report.refusal.as_deref(), refusal, "{name}");
+        assert_eq!(report.refusal, None, "{name}");
+        if let Some(finding) = finding {
+            assert_eq!(report.findings.iter().filter(|line| line.as_str() == finding).count(), 1, "{name}: {:?}", report.findings);
+        }
         assert_eq!(report.findings.iter().filter(|line| line.as_str() == told).count(), 1, "{name}: {:?}", report.findings);
         assert!(report.findings.iter().all(|line| !line.starts_with("py:b:")), "{name}: {:?}", report.findings);
         if earlier == "failing" {
@@ -96,9 +97,11 @@ fn a_git_read_that_fails_after_a_stop_gives_the_stop_error() {
         ("ccting reach", reach_note, "zut"),
     ];
     let mut wrong = Vec::new();
+    let bound = "a git read was stopped at the bound --within gave this invocation, with every process it started. Give a larger --within, or none.";
     for (site, error, expected, fault, exit) in [
         ("walk stop", TOLD, TOLD, false, Some(5)),
         ("walk stop after listing fault", TOLD, TOLD, true, Some(4)),
+        ("walk bound", bound, bound, false, None),
         ("walk other error", "cannot determine the test file", "4:cannot determine the test file\ntool fault: internal; slower path: the tests run by their own tool, without Jin", false, None),
     ] {
         let mut repo = Repo::new();
@@ -107,21 +110,25 @@ fn a_git_read_that_fails_after_a_stop_gives_the_stop_error() {
             repo.edit("b/src.py", "2");
             repo.faulting.push("py:b".into());
         }
+        if exit.is_none() {
+            repo.edit("b/src.py", "2");
+            repo.failing.push("py:b".into());
+            let rows = [cjin_rows::Row::new(cjin_rows::WT, "b/test_old.py", "1")];
+            cjin_store::Inventories::save_inventory(&repo.store, "py:b", "old", &rows, &[stand_ins::id("b/test_old.py")], &[]).unwrap();
+        }
         repo.file_of_error = Some(error.into());
         let (report, proved) = repo.prove("zut", None, false, false);
         let matches = match exit {
             Some(exit) => proved.is_ok() && report.exit == exit
                 && report.findings.iter().any(|line| line == error)
-                && if fault {
-                    report.refusal.as_deref() == Some("py:b: b listing was stopped at the 360 s deadline, with every process it started.\n\
-                        tool fault: listing-timeout; slower path: a longer [limits] build")
-                } else {
-                    report.refusal.is_none()
-                },
-            None => proved.as_ref().err().map(String::as_str) == Some(expected),
+                && report.refusal.is_none()
+                && (!fault || report.findings.iter().any(|line| line == "py:b: b listing was stopped at the 360 s deadline, with every process it started."))
+                && (!fault || report.faults.iter().filter(|item| item.reason == "listing-timeout").count() == 1),
+            None => proved.as_ref().err().map(String::as_str) == Some(expected) && report.total_unknown && report.remaining == 1
+                && report.pending.iter().map(|(case, _)| case.id.as_str()).eq([stand_ins::id("b/test_old.py").as_str()]),
         };
         if !matches {
-            wrong.push(format!("{site}: {proved:?}; exit {}; refusal {:?}; findings {:?}", report.exit, report.refusal, report.findings));
+            wrong.push(format!("{site}: {proved:?}; exit {}; total unknown {}; remaining {}; findings {:?}", report.exit, report.total_unknown, report.remaining, report.findings));
         }
     }
     for (site, mut repo, level) in rows {

@@ -35,6 +35,7 @@ pub(crate) struct Run<'a> {
     pub proved: Proved,
     pub wants: BTreeMap<(String, String), BTreeSet<String>>,
     pub failed: BTreeSet<String>,
+    pub bounded: BTreeSet<String>,
     pub uncovered: BTreeSet<String>,
     pub ignored: BTreeSet<String>,
     pub unsettled: BTreeSet<String>,
@@ -70,14 +71,12 @@ pub fn prove(world: &World, ask: &Ask, report: &mut Report) -> Result<Proved, St
 fn attempt(world: &World, missing: &MissingStore, ask: &Ask, wide: Option<String>, report: &mut Report) -> Result<Proved, String> {
     let mut run = None;
     let walked = open(world, missing, ask, wide, report).and_then(|r| run.insert(r).walk(report));
-    let ended = crate::stop_finding::stop_finding(walked, report)?;
     report.remaining = report.pending.len();
     report.inventory = report.answered.len() + report.held + report.ran.len() + report.pending.len();
-    report.total_unknown |= run.as_ref().is_some_and(|r| !r.failed.is_empty() || !r.unlisted.is_empty());
+    report.total_unknown |= walked.is_err()
+        || run.as_ref().is_some_and(|r| !r.failed.is_empty() || !r.bounded.is_empty() || !r.unlisted.is_empty());
+    let ended = crate::stop_finding::stop_finding(walked, report)?;
     report.exit = cjin_report::finish::exit_code(report);
-    if report.refusal.is_some() && report.faults.is_empty() {
-        report.add_fault(cjin_cases::ToolFault::internal());
-    }
     Ok(run.map_or(Proved { stopped: ended, ..Proved::default() }, |r| r.proved))
 }
 
@@ -96,7 +95,7 @@ fn open<'a>(
         missing,
         world, ask, scope, decided: BTreeMap::new(), order: Vec::new(), listed: BTreeMap::new(), unlisted: Vec::new(), prepared: BTreeMap::new(), product: BTreeSet::new(),
         proved: Proved::default(), wants: BTreeMap::new(), failed: BTreeSet::new(), uncovered: BTreeSet::new(), unsettled,
-        named: BTreeSet::new(), stored_failures: BTreeMap::new(),
+        named: BTreeSet::new(), stored_failures: BTreeMap::new(), bounded: BTreeSet::new(),
         spared: BTreeMap::new(), left: BTreeMap::new(),
     })
 }
