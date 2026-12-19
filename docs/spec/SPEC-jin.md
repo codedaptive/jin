@@ -1561,21 +1561,23 @@ every record of inputs that no kept result still uses.
   branch or folder needs them (a release branch that pins an older compiler keeps its own). This is retention only.
   The versions are never an input of a result and never make one stale (rule 4.16). A result whose versions Jin
   does not know in full counts as made with the current ones.
-- **The versions** are those the runner's tools report: Cargo's `rustc` and `cargo`, pytest's Python and `pytest`,
-  and Swift's `swift`.
-  - **When.** A runner learns them once per call, and only in a call where it saves a result. Where a question it
-    already asks, or the output of its run, gives them (`rustc -vV`, pytest's session header), it reads them there.
-    Otherwise it asks its tool once. Cargo and Swift ask before their build, from the runner's root, so that the
-    root's toolchain choice (`rust-toolchain.toml`, `xcode-select`) applies.
-  - **Saving.** They are saved with each result the runner saves.
+- **The versions** are those the runner's tools report for each root: Cargo's `rustc` and `cargo`, pytest's Python
+  and `pytest`, and Swift's `swift`. A root can choose its own toolchain (`rust-toolchain.toml`, `xcode-select`, a
+  virtual environment), so versions belong to the root, not to the runner.
+  - **When.** Cargo and Swift ask their version question from the root before any build of that root, in any call:
+    a listing's build and `init`'s build included. The question is also the check that the tool is there (below).
+    A call that builds nothing for a root asks nothing for it. One answer serves the root for the whole call: Cargo's
+    `rustc -vV` gives both the versions and the host platform, and is never asked twice. pytest's versions are those
+    Jin records from inside each pytest run; pytest's header is not used, since a quiet run prints none.
+  - **Saving.** They are saved with each result the runner saves for that root, and only in a call that saves one.
   - **No answer.** When a tool cannot be started or cannot answer at all, as when a toolchain shim names a toolchain
     that is not installed, that is `tool-failed` for that root (rule 13.1). It is never a failed build, and the build
     is not tried. An answer Jin cannot read versions from is never a fault: that call knows those versions only in
     part.
 - **Which results go.** "Older" means first recorded in this store before the current versions. Jin never compares
-  version numbers. A call removes results made with older versions only for the runners whose versions it learned
-  in full. So a call that ran only pytest, or one that learned `rustc` but not `cargo`, removes no Cargo result for
-  this reason.
+  version numbers. A call removes results made with older versions only for the roots whose versions it learned in
+  full, and only that root's results. So a call that ran only pytest, one that did not build a Cargo root, or one
+  that learned that root's `rustc` but not its `cargo`, removes none of that root's Cargo results for this reason.
 - **Who needs what.** Each `prove` call records, in the write that ends the call (rule 12.6), its folder, the commit
   `HEAD` names, and the results and receipts it confirmed or saved.
   - The folder is the worktree's path; a detached `HEAD` or uncommitted edits count as that folder.
