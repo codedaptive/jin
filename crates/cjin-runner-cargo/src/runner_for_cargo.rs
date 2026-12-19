@@ -67,13 +67,13 @@ impl Runner for Cargo<'_> {
             }
             compiled.insert(target.clone(), files);
             rows.extend(read);
-            if let Ok(mut record) = self.harness_graph(&build, root, kind, name) {
-                record.extend(build_level_rows(ctx, root));
-                record.extend_from_slice(&rows[harness_start..]);
-                record.sort();
-                record.dedup();
-                self.keep_built_from(root, target, &record);
-            }
+            let mut record = self.harness_graph(&build, root, kind, name)
+                .map_err(|e| pending(e, listed.tests.clone()))?;
+            record.extend(build_level_rows(ctx, root));
+            record.extend_from_slice(&rows[harness_start..]);
+            record.sort();
+            record.dedup();
+            self.keep_built_from(root, target, &record);
         }
         if build.has_lib && !self.listing_only {
             let names = build.doc_names(top, root).map_err(|e| pending(e, listed.tests.clone()))?;
