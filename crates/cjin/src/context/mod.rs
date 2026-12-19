@@ -5,6 +5,8 @@ mod default_levels;
 #[cfg(test)]
 mod default_levels_tests;
 mod tool_copies;
+#[cfg(test)]
+mod tool_copies_tests;
 mod unknown_level;
 #[cfg(test)]
 mod unknown_level_tests;
