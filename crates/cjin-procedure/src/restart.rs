@@ -14,8 +14,11 @@ pub(crate) fn keep_met(met: Report, report: &mut Report) {
         report.refusal = Some(lines.join("\n"));
     }
     keep_findings(met.findings, &mut report.findings);
+    let mut known: std::collections::BTreeSet<_> = report.ran.iter().map(|r| &r.case.id)
+        .chain(report.answered.iter().map(|(case, _)| &case.id))
+        .chain(report.pending.iter().map(|(case, _)| &case.id)).cloned().collect();
     for (case, why) in met.pending {
-        if !report.pending.iter().any(|(other, _)| other.id == case.id) {
+        if known.insert(case.id.clone()) {
             report.pending.push((case, why));
         }
     }

@@ -290,3 +290,154 @@ fn repository_test_covers_even_the_untouched_zone() {
     assert_eq!(zones, ["zone:a", "zone:b"]);
     assert!(!report.text().contains("through its interface"));
 }
+
+fn restart_repo() -> Repo {
+    let mut repo = Repo::new();
+    repo.edit("a/src.py", "2");
+    repo.edit("b/src.py", "2");
+    repo.faulting_once.push("py:b".into());
+    repo.placement_error = Some(TooOld("0.9".into()));
+    repo
+}
+
+#[test]
+fn restart_open_keeps_the_first_listing_fault() {
+    let mut repo = restart_repo();
+    repo.git_fails.insert("file_states", "wide read failed".into());
+    repo.fail_on_call.insert("file_states", 2);
+    let (report, result) = repo.prove("zut", None, false, false);
+    assert_eq!(result.unwrap_err(), "4:wide read failed");
+    assert_eq!(report.exit, 4, "{}", report.text());
+    assert!(report.faults.iter().any(|fault| fault.reason == "listing-timeout"));
+}
+
+#[test]
+fn blobs_fail_on_the_requested_call_only() {
+    let mut repo = Repo::new();
+    repo.git_fails.insert("blobs", "second read".into());
+    repo.fail_on_call.insert("blobs", 2);
+    repo.with_world(|world| {
+        let ids = [repo.states["a/test_one.py"].clone(), repo.states["a/test_two.py"].clone()];
+        let read = || world.repo.blobs(world.top, &ids);
+        assert_eq!(read().unwrap().len(), 2);
+        assert_eq!(read().unwrap_err(), "second read");
+        assert_eq!(read().unwrap().len(), 2);
+    });
+}
+
+struct Retry<'a> {
+    runners: &'a dyn cjin_procedure::Runners,
+    wide: Option<&'a dyn cjin_procedure::Runners>,
+}
+
+impl cjin_procedure::Runners for Retry<'_> {
+    fn runner(&self, kind: &str) -> &dyn cjin_runner::Runner {
+        self.runners.runner(kind)
+    }
+
+    fn wide(&self) -> Option<&dyn cjin_procedure::Runners> {
+        self.wide
+    }
+
+    fn prepare(&self, cases: &[(cjin_cases::TestCase, Vec<String>)], jobs: usize) -> Result<std::collections::BTreeSet<String>, String> {
+        if self.wide.is_none() {
+            return Err(cjin_runner::told_to_stop("wide preparation"));
+        }
+        self.runners.prepare(cases, jobs)
+    }
+}
+
+fn retry_with(repo: &Repo, wide: &Repo, stop: bool) -> cjin_report::Report {
+    repo.with_world(|picked| wide.with_world(|retry| {
+        let stopping = Retry { runners: retry.runners, wide: None };
+        let runners = Retry { runners: picked.runners, wide: Some(if stop { &stopping } else { retry.runners }) };
+        let world = cjin_procedure::World { runners: &runners, ..*picked };
+        let ask = cjin_procedure::Ask {
+            level: if stop { "zit" } else { "zut" }.into(), base: "HEAD".into(), jobs: 1, ..Default::default()
+        };
+        let mut report = cjin_report::Report::default();
+        let proved = cjin_procedure::prove(&world, &ask, &mut report).unwrap();
+        assert_eq!(proved.stopped, usize::from(stop));
+        report
+    }))
+}
+
+#[test]
+fn restart_stop_keeps_the_first_listing_fault_and_not_run() {
+    let mut wide = Repo::new();
+    wide.failing.push("py:a".into());
+    let report = retry_with(&restart_repo(), &wide, true);
+    assert_eq!(report.exit, 4, "{}", report.text());
+    assert!(report.faults.iter().any(|fault| fault.reason == "listing-timeout"));
+    assert!(report.findings.contains(&cjin_runner::told_to_stop("wide preparation")));
+    assert_eq!(report.not_run.len(), 1, "{}", report.text());
+    assert!(report.not_run[0].starts_with("zone:a zit:"));
+}
+
+#[test]
+fn restart_lists_with_ting_free_runners_before_any_picked_launch() {
+    let picked = restart_repo();
+    let wide = Repo::new();
+    let report = retry_with(&picked, &wide, false);
+    assert_eq!(picked.peak.load(Relaxed), 0);
+    assert!(picked.listed.lock().unwrap().contains(&"py:b".into()));
+    assert!(wide.listed.lock().unwrap().contains(&"py:b".into()));
+    assert_eq!(ran(&report), ["py:a/test_one.py::test_one", "py:a/test_three.py::test_three", "py:b/test_b.py::test_b"]);
+    assert_eq!(wide.finish_count.load(Relaxed), 1);
+}
+
+fn drops_picked_findings(repo: &Repo, level: &str, token: &str) {
+    let (picked, result) = repo.prove(level, None, false, false);
+    result.unwrap();
+    assert!(picked.findings.iter().any(|line| line.contains(token)), "{:?}", picked.findings);
+    let mut report = cjin_report::Report { findings: picked.findings, ..Default::default() };
+    let mut retry = Repo::new();
+    retry.placement_error = Some(TooOld("0.9".into()));
+    retry.edit("b/src.py", "2");
+    retry.with_world(|world| {
+        let ask = cjin_procedure::Ask { level: "zut".into(), base: "HEAD".into(), jobs: 1, ..Default::default() };
+        cjin_procedure::prove(world, &ask, &mut report).unwrap();
+    });
+    assert!(report.wide.is_some());
+    assert!(!report.findings.iter().any(|line| line.contains(token)), "{:?}", report.findings);
+}
+
+#[test]
+fn restart_drops_passage() {
+    let mut repo = Repo::new();
+    repo.edit("a/src.py", "2");
+    repo.passages.insert(("top/test_all.py".into(), vec!["a".into()]), cjin_ting::Passage::Around);
+    drops_picked_findings(&repo, "rit", "top/test_all.py");
+}
+
+#[test]
+fn restart_drops_placement() {
+    let mut repo = Repo::new();
+    repo.edit("a/src.py", "2");
+    repo.inline.insert(stand_ins::id("a/test_one.py"), "a/".into());
+    drops_picked_findings(&repo, "zut", "py:a/test_one.py::test_one");
+}
+
+#[test]
+fn restart_drops_product_code() {
+    let mut repo = Repo::new();
+    repo.edit("a/src.py", "2");
+    let test = "rs:a/unit/lib::tests::inside";
+    repo.inline.insert(test.into(), "a/src.py".into());
+    repo.outcomes.insert(test.into(), "pass".into());
+    drops_picked_findings(&repo, "zut", "a/src.py");
+}
+
+#[test]
+fn restart_drops_uncertain_edge() {
+    let mut repo = Repo::new();
+    repo.cargo_roots.clear();
+    repo.listing_rows = true;
+    repo.uncertain.push("a/test_three.py".into());
+    repo.reaches.get_mut("a/src.py").unwrap().push("a/test_three.py".into());
+    repo.reads.insert(stand_ins::id("a/test_three.py"), vec!["a/data.txt".into()]);
+    repo.edit("a/src.py", "2");
+    repo.prove("zut", None, false, false).1.unwrap();
+    repo.edit("a/src.py", "3");
+    drops_picked_findings(&repo, "zut", "a/test_three.py");
+}

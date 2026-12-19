@@ -90,6 +90,8 @@ pub struct Repo {
     pub requested_blobs: Mutex<Vec<String>>,
     pub asked: Mutex<Vec<String>>,
     pub holders: BTreeMap<String, String>,
+    pub fail_on_call: BTreeMap<&'static str, usize>,
+    pub passages: BTreeMap<(String, Vec<String>), cjin_ting::Passage>,
     pub git_fails: BTreeMap<&'static str, String>,
     pub finish_count: std::sync::atomic::AtomicUsize,
     pub runner_note: Option<String>,
@@ -137,7 +139,7 @@ impl Repo {
             requested_blobs: Mutex::default(),
             asked: Mutex::default(),
             holders: BTreeMap::new(),
-            git_fails: BTreeMap::new(),
+            git_fails: BTreeMap::new(), fail_on_call: BTreeMap::new(), passages: BTreeMap::new(),
             finish_count: Default::default(), runner_note: None,
         };
         repo.declare_by_blob();
@@ -203,7 +205,7 @@ impl Repo {
             (file.clone(), Reach { tests, uncertain, notes: self.notes.clone(), stale: self.stale.clone(), ..Reach::default() })
         }).collect();
         let ting = TestTing {
-            inner: ting_fake::Fake { files, reaches, passages: BTreeMap::new(), declarations: BTreeMap::new() },
+            inner: ting_fake::Fake { files, reaches, passages: self.passages.clone(), declarations: BTreeMap::new() },
             forbidden: self.ting_forbidden,
             ready_calls: &self.ready_calls,
             later_calls: &self.later_calls,
@@ -217,7 +219,9 @@ impl Repo {
             ),
             sparse: self.sparse.iter().cloned().collect(),
             blobs: self.blobs.clone(),
-            fails: self.git_fails.clone(),
+            fails: self.git_fails.iter().map(|(&read, error)| {
+                (read, (self.fail_on_call.get(read).copied().unwrap_or(1), AtomicUsize::new(0), error.clone()))
+            }).collect(),
         };
         let files: BTreeMap<String, Row> = if self.listing_rows {
             self.outcomes.keys().map(|test| {
@@ -397,12 +401,17 @@ struct SparseRepo<'a> {
     inner: repo_fake::Fake,
     sparse: BTreeSet<String>,
     blobs: BTreeMap<String, String>,
-    fails: BTreeMap<&'static str, String>,
+    fails: BTreeMap<&'static str, (usize, AtomicUsize, String)>,
 }
 
 impl SparseRepo<'_> {
     fn fail(&self, read: &str) -> Result<(), String> {
-        self.fails.get(read).map_or(Ok(()), |error| Err(error.clone()))
+        if let Some((nth, calls, error)) = self.fails.get(read) {
+            if calls.fetch_add(1, Relaxed) + 1 == *nth {
+                return Err(error.clone());
+            }
+        }
+        Ok(())
     }
 }
 

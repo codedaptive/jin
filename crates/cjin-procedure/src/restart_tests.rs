@@ -51,3 +51,28 @@ fn keeps_standing_items_once_and_recounts_the_wide_inventory() {
         assert!(wide.total_unknown);
     }
 }
+
+#[test]
+fn wide_results_clear_picked_pending() {
+    let case = |id: &str| TestCase {
+        id: id.into(), runner: "py".into(), kind: TestKind::Pytest { node: id.into() },
+    };
+    let picked = Report {
+        pending: vec![(case("ran"), vec![]), (case("answered"), vec![])],
+        ..Report::default()
+    };
+    let mut wide = Report {
+        ran: vec![cjin_report::Ran {
+            case: case("ran"), outcome: "pass".into(), why_error: String::new(), seconds: 0.0,
+            result_id: "new".into(), output: String::new(), rows: vec![], reads: vec![],
+            compiled: Default::default(), why: vec![], duration_ms: 0,
+        }],
+        answered: vec![(case("answered"), cjin_report::Answer {
+            outcome: "pass".into(), result_id: "stored".into(), message: String::new(),
+        })],
+        ..Report::default()
+    };
+    keep_met(picked, &mut wide);
+    assert!(wide.pending.is_empty());
+    assert_eq!((wide.remaining, wide.inventory, wide.exit), (0, 2, 0));
+}
