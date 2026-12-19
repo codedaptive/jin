@@ -3,7 +3,7 @@ use cjin_ting::{NotYetWhy, TingError};
 use std::process::Child;
 use std::time::{Duration, Instant};
 
-const PAUSE: Duration = Duration::from_millis(250);
+pub const PAUSE: Duration = Duration::from_millis(250);
 
 impl CliTing {
     pub(crate) fn poll_checkpoint(&self, until: Instant, sync: &mut Option<Child>) -> Result<(), TingError> {

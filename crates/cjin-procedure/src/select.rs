@@ -113,7 +113,7 @@ pub(crate) fn select(world: &World, scope: &Scope, id: &str, level: &str, change
     }
     if !built.is_empty() {
         let tests: Vec<String> = built.iter().map(|(t, _, _)| t.clone()).collect::<std::collections::BTreeSet<_>>().into_iter().collect();
-        let latest = world.store.registrations_of(&tests).map_err(|e| format!("4:{e}"))?.latest_key;
+        let latest = world.store.latest_keys(&tests).map_err(|e| format!("4:{e}"))?;
         found.extend(built.into_iter().filter(|(test, key, _)| latest.get(test).is_none_or(|k| k == key)).map(|(t, _, why)| (t, why)));
     }
     for (test, why) in found {

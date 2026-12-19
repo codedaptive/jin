@@ -2,7 +2,7 @@
 //! from the base revision or from the state the zone's newest receipt stored) and, when the level asked is above the
 //! zones, the repository node; the files changed in each at each level; Ting's declarations
 //! inside them; Ting's reach from their changes. Nothing outside is read, checked or refused.
-use crate::declaration_only::declaration_edits;
+use crate::declaration_edits::declaration_edits;
 use crate::{Ask, World};
 use cjin_nodes::{Node, Tree, ROOT};
 use cjin_repo::FileStates;
@@ -356,7 +356,7 @@ impl Scope {
         if !since.is_empty() {
             let here: BTreeSet<String> = self.test_files(world)?.into_iter().filter(|f| f.level.as_deref() == Some(level)).map(|f| f.path).collect();
             since.retain(|file, _| here.contains(file));
-            let then = crate::declaration_only::declared_levels(world, &since);
+            let then = crate::declared_levels::declared_levels(world, &since)?;
             files.extend(since.into_keys().filter(|file| then.get(file).is_none_or(|was| was.as_deref() != Some(level))));
         }
         Ok(Changed { files: files.into_iter().collect(), outside: Vec::new(), receipt: None })
@@ -386,7 +386,7 @@ impl Scope {
         }
         let declared: BTreeSet<String> = self.test_files(world)?.into_iter().filter(|f| f.level.is_some()).map(|f| f.path).collect();
         let tests: Vec<(String, String, String)> = edited.into_iter().filter(|(f, _, _)| declared.contains(f)).collect();
-        Ok(declaration_edits(world, &tests))
+        declaration_edits(world, &tests)
     }
 
     pub(crate) fn runs_undeclared(&self, id: &str, level: &str, file: &str) -> bool {

@@ -1,4 +1,5 @@
-use crate::{answer_of, skip::skip};
+use crate::answer_of;
+use cjin_rows::skip;
 use cjin_report::Answer;
 use cjin_store::Observation;
 
