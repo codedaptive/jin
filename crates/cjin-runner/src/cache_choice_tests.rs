@@ -4,16 +4,16 @@ use super::cache_choice;
 fn cache_choice_selects_base_or_newest_ancestor() {
     let ancestors = [("old", "middle"), ("old", "base"), ("middle", "base"), ("other", "base")];
     for (case, cached, expected) in [
-        ("base", vec!["old", "base", "middle"], Ok((Some("base"), vec![]))),
-        ("newest", vec!["old", "middle"], Ok((Some("middle"), vec![]))),
-        ("first_unrelated", vec!["other", "middle"], Ok((Some("other"), vec![]))),
-        ("second_unrelated", vec!["middle", "other"], Ok((Some("middle"), vec![]))),
-        ("unrelated", vec!["unrelated"], Ok((None, vec![]))),
-        ("empty", vec![], Ok((None, vec![]))),
+        ("base", vec!["old", "base", "middle"], Ok(Some("base"))),
+        ("newest", vec!["old", "middle"], Ok(Some("middle"))),
+        ("first_unrelated", vec!["other", "middle"], Ok(Some("other"))),
+        ("second_unrelated", vec!["middle", "other"], Ok(Some("middle"))),
+        ("unrelated", vec!["unrelated"], Ok(None)),
+        ("empty", vec![], Ok(None)),
         ("ancestry_error", vec!["middle", "fault"], Err("4:x")),
-        ("gone_with_ancestor", vec!["gone", "old"], Ok((Some("old"), vec!["gone"]))),
-        ("gone_only", vec!["gone"], Ok((None, vec!["gone"]))),
-        ("present", vec!["middle"], Ok((Some("middle"), vec![]))),
+        ("gone_with_ancestor", vec!["gone", "old"], Ok(Some("old"))),
+        ("gone_only", vec!["gone"], Ok(None)),
+        ("present", vec!["middle"], Ok(Some("middle"))),
         ("exists_error", vec!["exists_fault"], Err("4:exists")),
     ] {
         let exists = |name: &str| {
@@ -32,7 +32,7 @@ fn cache_choice_selects_base_or_newest_ancestor() {
         };
         let cached: Vec<String> = cached.into_iter().map(str::to_owned).collect();
         let result = cache_choice("base", &cached, &exists, &is_ancestor);
-        let actual = result.as_ref().map(|(chosen, gone)| (chosen.as_deref(), gone.iter().map(String::as_str).collect::<Vec<_>>())).map_err(String::as_str);
+        let actual = result.as_ref().map(|chosen| chosen.as_deref()).map_err(String::as_str);
         assert_eq!(actual, expected, "{case}");
     }
 }

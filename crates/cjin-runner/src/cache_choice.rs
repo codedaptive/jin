@@ -2,18 +2,13 @@ pub fn cache_choice(
     base: &str, cached: &[String],
     exists: &dyn Fn(&str) -> Result<bool, String>,
     is_ancestor: &dyn Fn(&str, &str) -> Result<bool, String>,
-) -> Result<(Option<String>, Vec<String>), String> {
+) -> Result<Option<String>, String> {
     if cached.iter().any(|name| name == base) {
-        return Ok((Some(base.to_owned()), vec![]));
+        return Ok(Some(base.to_owned()));
     }
-    let mut gone = Vec::new();
     let mut eligible = Vec::new();
     for name in cached {
-        if !exists(name)? {
-            gone.push(name.clone());
-            continue;
-        }
-        if is_ancestor(name, base)? {
+        if exists(name)? && is_ancestor(name, base)? {
             eligible.push(name);
         }
     }
@@ -23,9 +18,9 @@ pub fn cache_choice(
                 continue 'candidate;
             }
         }
-        return Ok((Some(name.clone()), gone));
+        return Ok(Some(name.clone()));
     }
-    Ok((None, gone))
+    Ok(None)
 }
 
 #[cfg(test)]
