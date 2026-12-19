@@ -14,7 +14,7 @@ impl Cargo<'_> {
         let mut rows = Vec::new();
         let mut known = BTreeSet::new();
         if let Some(store) = self.reads {
-            for item in cases { known.extend(store.programs(&item.id)?); }
+            for item in cases { known.extend(self.store.programs(store, &item.id)); }
         }
         self.prepare(root, &known)?;
         let shared = self.access.read().unwrap_or_else(|e| e.into_inner());

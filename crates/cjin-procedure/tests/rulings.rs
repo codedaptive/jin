@@ -119,14 +119,18 @@ fn r35_a_failure_removes_every_receipt_that_stood_on_it() {
 }
 
 #[test]
-fn r36_a_declared_level_not_listed_is_refused_in_scope() {
+fn r36_a_declared_level_not_listed_runs_and_is_named() {
     let mut repo = Repo::new();
-    repo.edit("a/src.py", "2");
+    repo.edit("a/test_odd.py", "1");
+    repo.outcomes.insert(id("a/test_odd.py"), "pass".into());
     repo.declared = vec![("a/test_odd.py".into(), "unit".into())];
     let (report, proved) = repo.prove("zut", None, false, false);
-    let refused = proved.unwrap_err();
-    assert_eq!(refused, "3:a/test_odd.py declares level unit, which jin.toml does not list. Declare one of: zut, zit, rit.");
-    assert!(report.ran.is_empty());
+    proved.unwrap();
+    assert!(report.refusal.is_none(), "{}", report.text());
+    assert_eq!(report.exit, 0, "{}", report.text());
+    assert!(report.findings.iter().any(|line| line.contains("a/test_odd.py declares level unit, which jin.toml does not list")), "{}", report.text());
+    assert!(ran(&report).contains(&id("a/test_odd.py")), "{}", report.text());
+    assert!(report.findings.iter().any(|l| l.contains("Declare one of: zut, zit, rit")));
 }
 
 #[test]

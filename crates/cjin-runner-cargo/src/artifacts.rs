@@ -27,7 +27,11 @@ impl Artifacts {
         let Some((stamp, producer)) = self.files.get(&resolved(binary)) else {
             return Ok(None);
         };
-        let mut rows = producer.stored(runner, &stamp.hash)?.unwrap_or_default();
+        let mut rows = match producer.stored(runner, &stamp.hash)? {
+            Some(rows) => rows,
+            None if runner.reads.is_some() => return Ok(None),
+            None => Vec::new(),
+        };
         rows.extend(producer.linked.iter().cloned());
         Ok(Some(rows))
     }

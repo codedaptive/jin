@@ -46,7 +46,7 @@ impl Cargo<'_> {
         }
         for (index, (unit, mut kinds)) in units.iter().zip(paths).enumerate() {
             let identity = key(&unit.message);
-            let prior = store.build_reads(&identity, &unit.hash)?;
+            let prior = self.store.build_reads(store, &identity, &unit.hash);
             let valid = prior.as_ref().is_some_and(|rows| !rows.is_empty()
                 && rows.iter().all(|r| evaluator.current(r) == r.hash));
             let script = unit.message["target"]["kind"][0] == "custom-build";
@@ -99,7 +99,7 @@ impl Cargo<'_> {
         if missing.is_empty() {
             for (unit, hash, index) in save {
                 let rows = combined(index, &edges, &inputs_by_unit);
-                store.save_build_reads(&unit, hash, &rows)?;
+                self.store.save_build_reads(store, &unit, hash, &rows);
             }
         } else {
             missing.extend(units.iter().filter(|u| !u.fresh).map(|u| u.package.clone()));

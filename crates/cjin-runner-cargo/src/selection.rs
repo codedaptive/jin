@@ -10,7 +10,6 @@ fn owner(program: &str) -> Option<&str> {
 }
 
 impl Cargo<'_> {
-    /// Build the selected tests and their known products. Return the tests that may run nested builds.
     pub fn prebuild_selected(&self, cases: &[(TestCase, Vec<String>)], jobs: usize) -> Result<BTreeSet<String>, String> {
         self.parallel.store(jobs > 1, std::sync::atomic::Ordering::Relaxed);
         let mut roots = BTreeSet::new();
@@ -18,7 +17,7 @@ impl Cargo<'_> {
             if let TestKind::Cargo { root, .. } = &case.kind {
                 roots.insert(root.clone());
                 if let Some(store) = self.reads {
-                    for program in store.programs(&case.id)? {
+                    for program in self.store.programs(store, &case.id) {
                         roots.extend(owner(&program).map(str::to_owned));
                     }
                 }
@@ -73,8 +72,6 @@ impl Cargo<'_> {
         Ok(())
     }
 
-    /// Learn only from complete traces and confirm the compiler supplied every new program; a failure the run reported
-    /// is kept when it also started a new one.
     pub(super) fn run_prepared(&self, shared: std::sync::RwLockReadGuard<'_, ()>, cases: &[&TestCase], started: SystemTime, command: Command,
         known: BTreeSet<String>, names: &[&str]) -> Result<(TestRun, Option<i32>, Option<Stop>), RunError> {
         let case = cases[0];
@@ -113,6 +110,7 @@ impl Cargo<'_> {
             return Ok((run, code, stop));
         }
         let TestKind::Cargo { root, .. } = &case.kind else { unreachable!() };
+        for item in cases { self.store.remember(&item.id, &new); }
         if let Some(kept) = self.keep_failures(&run, cases, names, root, &new) {
             return Err(kept);
         }

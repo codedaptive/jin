@@ -1,7 +1,10 @@
 mod files;
 mod outcome;
 mod record;
+mod run_watched;
 mod schedule;
+mod slow_line;
+mod watch_slow;
 
 use cjin_cases::TestCase;
 use cjin_report::Report;
@@ -72,7 +75,9 @@ impl Launch {
                 learn_programs(db, case, programs, &unusable);
             }
         };
-        let started = schedule::schedule(&units, jobs, &this.exclusive, |unit| this.need(unit), ready, run, learn, LEARNING, |unit, attempts| {
+        let started = schedule::schedule(&units, jobs, &this.exclusive, |unit| this.need(unit), ready,
+            |unit: &[&TestCase]| run_watched::run_watched(&this.file(unit[0]), || run(unit)),
+            learn, LEARNING, |unit, attempts| {
             let start = starts[unit];
             let mut completed = Vec::new();
             let mut go_on = true;

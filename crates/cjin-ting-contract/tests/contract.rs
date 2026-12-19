@@ -131,6 +131,15 @@ JSON"#,
             NotReady::Stale("The index layer for /repo/wo/a is being brought up to date over its base's new revision 4dcb5b7a, so it has no answer yet: call again shortly.".into()),
             "tests",
         ),
+        (
+            "incomplete-listing",
+            r#"if [ "$1" = --version ]; then echo '1.1.3 (10571c1c91ba)'; exit 0; fi
+cat <<'JSON'
+{"tests":[{"path":"a.rs","level":"zut","source":"declared"}],"completeness":{"complete":false,"reasons":[{"kind":"incomplete-index","detail":"the index's last build or sync did not finish"}]},"indexState":[]}
+JSON"#,
+            NotReady::Incomplete("incomplete-index: the index's last build or sync did not finish".into()),
+            "tests",
+        ),
         ("silent-question", "exec sleep 30", NotReady::Silent(1), "declared"),
     ];
     for (name, body, reason, question) in rows {

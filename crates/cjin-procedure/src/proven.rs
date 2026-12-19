@@ -1,4 +1,4 @@
-//! Step 1 of the procedure alone (ruling 11).
+use cjin_discovery::MissingStore;
 use crate::failing::failing;
 use crate::holds::broken;
 use crate::scope::Scope;
@@ -7,6 +7,16 @@ use cjin_nodes::ROOT;
 use cjin_report::Report;
 
 pub fn proven(world: &World, level: &str, zone: Option<&str>, report: &mut Report) -> Result<(), String> {
+    let missing = MissingStore::new(world.store);
+    let world = &World { store: &missing, ..*world };
+    let result = check_receipts(world, level, zone, report);
+    if let Some(line) = missing.said() {
+        (world.say)(&line);
+    }
+    result
+}
+
+fn check_receipts(world: &World, level: &str, zone: Option<&str>, report: &mut Report) -> Result<(), String> {
     let ask = Ask { level: level.to_string(), zone: zone.map(String::from), base: "HEAD".into(), full: true, ..Ask::default() };
     let mut findings = Vec::new();
     let scope = Scope::open(world, &ask, &mut findings)?;
@@ -24,7 +34,7 @@ pub fn proven(world: &World, level: &str, zone: Option<&str>, report: &mut Repor
         for runner in &world.config.runners {
             for root in runner.roots.iter().filter(|root| scope.overlaps(id, &root.path)) {
                 let source = format!("{}:{}", runner.name, root.path);
-                if let Some(why) = crate::listing::listing_failed(world.store, &scope.states, &source)? {
+                if let Some(why) = crate::listing_failed::listing_failed(world.store, &scope.states, &source)? {
                     unlistable.push(format!("{id}: its tests cannot be known: the last listing of {source} failed for the files it \
                         holds now ({why}). Fix what stopped it, then prove."));
                 }

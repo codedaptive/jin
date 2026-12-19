@@ -1,0 +1,98 @@
+// codechi:test zut
+use super::*;
+use crate::store_call::StoreCall;
+use cjin_store::Unusable;
+use store_memory::Memory;
+
+struct Failing(String);
+
+impl BuildReads for Failing {
+    fn programs(&self, _: &str) -> Result<BTreeSet<String>, String> {
+        Err(self.0.clone())
+    }
+
+    fn learn_program(&self, _: &str, _: &str) -> Result<(), String> {
+        Err(self.0.clone())
+    }
+
+    fn build_reads(&self, _: &str, _: &str) -> Result<Option<Vec<Row>>, String> {
+        Err(self.0.clone())
+    }
+
+    fn save_build_reads(&self, _: &str, _: &str, _: &[Row]) -> Result<(), String> {
+        Err(self.0.clone())
+    }
+}
+
+fn cases() -> [(Failing, StoreCall, bool); 3] {
+    let already = StoreCall::saying(|_| {});
+    already.missing("earlier");
+    [
+        (Failing("plain".into()), StoreCall::saying(|_| {}), false),
+        (Failing(Unusable::new("late").into()), StoreCall::saying(|_| {}), true),
+        (Failing("must not call".into()), already, true),
+    ]
+}
+
+#[test]
+fn programs() {
+    let db = Memory::default();
+    db.learn_program("test", "old").unwrap();
+    let call = StoreCall::saying(|_| {});
+    let reads = MissingReads::new(&db, &call);
+    assert_eq!(reads.programs("test").unwrap(), BTreeSet::from(["old".into()]));
+    for (db, call, fresh) in cases() {
+        let reads = MissingReads::new(&db, &call);
+        let expected = if fresh { Ok(BTreeSet::new()) } else { Err("plain".into()) };
+        assert_eq!(reads.programs("test"), expected);
+        assert_eq!(call.unusable(), fresh);
+    }
+}
+
+#[test]
+fn learn_program() {
+    let db = Memory::default();
+    let call = StoreCall::saying(|_| {});
+    MissingReads::new(&db, &call).learn_program("test", "old").unwrap();
+    assert!(db.programs("test").unwrap().contains("old"));
+    for (db, call, fresh) in cases() {
+        let reads = MissingReads::new(&db, &call);
+        let expected = if fresh { Ok(()) } else { Err("plain".into()) };
+        assert_eq!(reads.learn_program("test", "new"), expected);
+        assert_eq!(call.unusable(), fresh);
+        if fresh {
+            assert!(reads.programs("test").unwrap().contains("new"));
+        }
+    }
+}
+
+#[test]
+fn build_reads() {
+    let db = Memory::default();
+    let call = StoreCall::saying(|_| {});
+    assert_eq!(MissingReads::new(&db, &call).build_reads("unit", "hash"), Ok(None));
+    for (db, call, fresh) in cases() {
+        let reads = MissingReads::new(&db, &call);
+        let expected = if fresh { Ok(None) } else { Err("plain".into()) };
+        assert_eq!(reads.build_reads("unit", "hash"), expected);
+        assert_eq!(call.unusable(), fresh);
+    }
+}
+
+#[test]
+fn save_build_reads() {
+    let rows = vec![Row { kind: "FILE".into(), name: "a.rs".into(), hash: "abc".into() }];
+    let db = Memory::default();
+    let call = StoreCall::saying(|_| {});
+    MissingReads::new(&db, &call).save_build_reads("unit", "hash", &rows).unwrap();
+    assert_eq!(db.build_reads("unit", "hash"), Ok(Some(rows.clone())));
+    for (db, call, fresh) in cases() {
+        let reads = MissingReads::new(&db, &call);
+        let expected = if fresh { Ok(()) } else { Err("plain".into()) };
+        assert_eq!(reads.save_build_reads("unit", "hash", &rows), expected);
+        assert_eq!(call.unusable(), fresh);
+        if fresh {
+            assert_eq!(reads.build_reads("unit", "hash"), Ok(Some(rows.clone())));
+        }
+    }
+}

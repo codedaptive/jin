@@ -42,7 +42,7 @@ impl Run<'_> {
         Ok(size.line(false))
     }
 
-    pub(crate) fn plan_size(&self, refused: &BTreeSet<String>) -> Result<String, String> {
+    pub(crate) fn plan_size(&self) -> Result<String, String> {
         let world = self.world;
         let mut size = Size::default();
         for (id, level) in &self.order {
@@ -61,7 +61,7 @@ impl Run<'_> {
                 }
             }
             let mut doubtful = BTreeSet::new();
-            for (file, why) in picked.files.iter().chain(&picked.uncertain).filter(|(file, _)| !refused.contains(*file)) {
+            for (file, why) in picked.files.iter().chain(&picked.uncertain) {
                 let Some(known) = listed_tests(world, &self.scope, id, file, picked, self.ask.include_ignored)? else {
                     size.unknown.insert(file.clone());
                     continue;
@@ -85,9 +85,6 @@ impl Run<'_> {
             for (test, why) in tests {
                 let Some(case) = world.config.runners.iter().find_map(|runner| TestCase::parse(&test, runner)) else { continue };
                 let file = crate::write::file_of(world, &test)?.unwrap_or_default();
-                if refused.contains(&file) {
-                    continue;
-                }
                 files.insert(test.clone(), file);
                 cases.push((case, why));
             }
