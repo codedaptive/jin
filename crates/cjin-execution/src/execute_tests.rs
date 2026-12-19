@@ -66,6 +66,36 @@ fn execute_told_quiet_run_is_not_a_startup_fault() {
 }
 
 #[test]
+fn execute_carries_and_inherits_caller_env() {
+    let mut failed = Vec::new();
+    for (label, kind, session_env) in [
+        ("cargo", TestKind::Cargo { root: ".".into(), kind: "test".into(), target: "suite".into(), name: "test".into() }, true),
+        ("pytest", TestKind::Pytest { node: "test.py::test".into() }, false),
+    ] {
+        let result = std::thread::spawn(move || {
+            let tracer = Fake::new([Traced { code: Some(0), output: "1 passed in 0.01s".into(), ..Default::default() }]);
+            let config = cjin_cases::JinConfig { caller_env: vec!["FEATURE".into(), "SSH_AUTH_SOCK".into()], ..Default::default() };
+            let ctx = Execution {
+                config: &config, tracked: &BTreeSet::new(), evaluator: &Source { top: "/repo".into(), ..Default::default() },
+                state: Path::new("/state"), tracer: &tracer, tools: None, events: None,
+            };
+            let case = TestCase { id: "r:test".into(), runner: "r".into(), kind };
+            let command = Command {
+                program: "suite".into(), cases: 1, args: vec![], cwd: "/repo".into(), env: vec![],
+                rows: vec![], graph: None, quiet: None, grace: Duration::ZERO,
+            };
+            let run = execute(&ctx, &case, SystemTime::UNIX_EPOCH, command, |_| Ok(()), &|_| {}, &|_| {})
+                .map_err(|refused| refused.error).unwrap();
+            assert_eq!(tracer.calls.lock().unwrap()[0].keep, ["FEATURE", "SSH_AUTH_SOCK"], "{label}");
+            assert!(run.rows.iter().any(|row| row.kind == cjin_rows::ENV && row.name == "FEATURE"), "{label}");
+            assert_eq!(run.rows.iter().any(|row| row.kind == cjin_rows::ENV && row.name == "SSH_AUTH_SOCK"), session_env, "{label}");
+        }).join();
+        if result.is_err() { failed.push(label); }
+    }
+    assert!(failed.is_empty(), "failed rows: {failed:?}");
+}
+
+#[test]
 fn execute_refuses_a_run_whose_declared_outside_file_changed() {
     const MODEL: &str = "/outside/model.bin";
     const LIB: &str = "/elsewhere/lib.dylib";
