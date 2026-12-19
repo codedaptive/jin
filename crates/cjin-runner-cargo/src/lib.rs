@@ -70,8 +70,7 @@ pub struct Cargo<'a> {
     metadata: Mutex<HashMap<PathBuf, Arc<serde_json::Value>>>,
     listing_only: bool,
     ting: Option<&'a (dyn cjin_ting::Ting + Sync)>,
-    /// Where Ting placed each listed test, by id (ruling 58): a file, or the folder of the test target a test Ting
-    /// cannot place belongs to, ending in `/` (ruling 81).
+    ting_failed: std::sync::OnceLock<cjin_ting::TingError>,
     placed: Mutex<HashMap<String, String>>,
     /// The files known by what compiled them to hold a test module alone: compiled into a test harness, not into the
     /// library or program itself (ruling 77).
@@ -88,7 +87,7 @@ pub struct Cargo<'a> {
 }
 impl<'a> Cargo<'a> {
     pub fn new(ctx: Execution<'a>, visible: &'a BTreeSet<String>) -> Self {
-        Self { ctx, visible, parallel: Default::default(), access: Default::default(), reads: None, outputs: Mutex::default(), builds: Mutex::default(), metadata: Mutex::default(), listing_only: false, ting: None, placed: Mutex::default(), modules: Mutex::default(), slot: Mutex::default(), notes: Mutex::default(), protected: Mutex::default(), compiled: Mutex::default(), places_loaded: Mutex::default() }
+        Self { ctx, visible, parallel: Default::default(), access: Default::default(), reads: None, outputs: Mutex::default(), builds: Mutex::default(), metadata: Mutex::default(), listing_only: false, ting: None, ting_failed: Default::default(), placed: Mutex::default(), modules: Mutex::default(), slot: Mutex::default(), notes: Mutex::default(), protected: Mutex::default(), compiled: Mutex::default(), places_loaded: Mutex::default() }
     }
     /// Use the repository's compilation evidence for harnesses and products alike.
     pub fn with_build_reads(mut self, reads: &'a (dyn cjin_store::BuildReads + Sync)) -> Self {

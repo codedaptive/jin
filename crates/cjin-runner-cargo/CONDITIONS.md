@@ -4,6 +4,7 @@ Implementation. The shared suite in `cjin-runner-contract/tests/` covers `cjin-r
 
 | Public operation | Condition | Test |
 |---|---|---|
+| `Runner::list` | A Ting placement error leaves unanswered tests at their target as a whole, stops further Ting questions in this call and returns in `Runner::ting_not_ready` (SPEC-jin 7.5, 7.7). | `place_keeps_answers_stops_and_returns_first_ting_error` |
 | `Runner::list, run` | An offline library runs one validated binary and a doctest through Procio. Compiled inputs are registered, ignored names listed apart (a picked one runs: SPEC-jin 6.9) and unknown names rejected. | `cargo_lists_and_runs_one_case` |
 | `Runner::run` | Checks the validated copy, arguments, environment and working directory for a binary and a doctest. An unseen program refuses both. | `cargo_lists_and_runs_one_case` |
 | `Runner::list, run` | Python collects and runs a real node. Checks commands, version, unknown node and unseen program. | `pytest_lists_and_runs_one_node` |

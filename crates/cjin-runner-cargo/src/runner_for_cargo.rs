@@ -4,6 +4,8 @@ use cjin_runner::{Discovery, ListingError, Runner};
 use std::collections::{BTreeMap, BTreeSet};
 
 impl Runner for Cargo<'_> {
+    fn ting_not_ready(&self) -> Option<cjin_ting::TingError> { self.ting_failed.get().cloned() }
+
     fn file_of(&self, case: &TestCase) -> Result<String, String> {
         self.test_file(case)
     }
