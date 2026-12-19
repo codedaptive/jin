@@ -1,4 +1,4 @@
-use super::{kept_build_reads::kept_build_reads, untracked::Untracked, untracked_rows::untracked_rows};
+use super::{kept_build_reads::kept_build_reads, units_untracked::UnitsUntracked, untracked_rows::untracked_rows};
 use super::{compilation::Compilation, key::key, Cargo};
 use super::{snapshot::resolved, build_files::{BuildFiles, combined}};
 use cjin_rows::WT;
@@ -8,13 +8,12 @@ use std::{collections::{BTreeMap, BTreeSet}, time::SystemTime};
 
 impl Cargo<'_> {
     pub(super) fn verify(&self, units: &[Compilation], trace: &Traced, unseen: bool, started: SystemTime, meta: &Value)
-        -> Result<(BTreeSet<String>, BTreeSet<String>, Option<Untracked>), String> {
+        -> Result<(BTreeSet<String>, BTreeSet<String>, UnitsUntracked), String> {
         let store = self.reads.ok_or("no build store")?;
         let mut unobserved = BTreeSet::new();
         let mut missing = BTreeSet::new();
         let mut gaps = BTreeSet::new();
-        let mut untracked = BTreeSet::new();
-        let mut refusal = None;
+        let mut untracked = vec![BTreeSet::new(); units.len()];
         let files = BuildFiles::new(meta, &trace.output, units)?;
         let mut inputs_by_unit = vec![Vec::new(); units.len()];
         let mut edges = vec![BTreeSet::new(); units.len()];
@@ -55,10 +54,7 @@ impl Cargo<'_> {
             let prior = prior.filter(|rows| !rows.is_empty()
                 && rows.iter().all(|r| evaluator.current(r) == r.hash));
             if let Some(rows) = prior.as_ref().filter(|_| unit.fresh) {
-                for name in untracked_rows(rows, self.ctx.tracked, evaluator) {
-                    refusal.get_or_insert_with(|| cjin_execution::untracked_read(&unit.package, name));
-                    untracked.insert(name.to_owned());
-                }
+                untracked[index].extend(untracked_rows(rows, self.ctx.tracked, evaluator).into_iter().map(str::to_owned));
             }
             let script = unit.message["target"]["kind"][0] == "custom-build";
             if unit.fresh && (!script || kinds.is_empty()) {
@@ -96,9 +92,8 @@ impl Cargo<'_> {
             let inputs = self.unit_reads(&reads, &kinds);
             let mut rows = inputs.rows;
             for path in inputs.untracked {
-                refusal.get_or_insert_with(|| cjin_execution::untracked_read(&unit.package, &path));
                 rows.push(evaluator.now(WT, &path));
-                untracked.insert(path);
+                untracked[index].insert(path);
             }
             if let Some(file) = evaluator.changed_since(&rows, started) {
                 return Err(format!("{file} changed during the Cargo build"));
@@ -115,8 +110,9 @@ impl Cargo<'_> {
         }
         if missing.is_empty() {
             self.notes.lock().unwrap_or_else(|e| e.into_inner()).extend(gaps);
+            let all = untracked.iter().flatten().cloned().collect();
             for (unit, hash, index) in save {
-                if let Some(rows) = kept_build_reads(index, &edges, &inputs_by_unit, &untracked) {
+                if let Some(rows) = kept_build_reads(index, &edges, &inputs_by_unit, &all) {
                     self.store.save_build_reads(store, &unit, hash, &rows);
                 } else {
                     self.store.hold_build_reads(&unit, hash, &combined(index, &edges, &inputs_by_unit));
@@ -125,7 +121,12 @@ impl Cargo<'_> {
         } else {
             missing.extend(units.iter().filter(|u| !u.fresh).map(|u| u.package.clone()));
         }
-        Ok((missing, unobserved, refusal.map(|message| (message, untracked))))
+        Ok((missing, unobserved, UnitsUntracked {
+            manifests: units.iter().map(|u| u.message["manifest_path"].as_str().map(Into::into)
+                .ok_or("missing Cargo manifest")).collect::<Result<_, _>>()?,
+            packages: units.iter().map(|u| u.package.clone()).collect(),
+            edges, files: untracked,
+        }))
     }
 }
 

@@ -36,7 +36,7 @@ impl RowSource for Source {
 }
 
 #[test]
-fn unit_reads_distinguish_visible_files_from_tracked_files() {
+fn unit_reads_name_files_outside_the_tracked_set() {
     let visible = BTreeSet::from(["lib.rs".into(), "new.rs".into()]);
     let ctx = Execution {
         config: &JinConfig::default(), tracked: &BTreeSet::from(["lib.rs".into()]),
