@@ -1,10 +1,8 @@
 mod cache_dir;
-mod reserved;
-mod reserved_names;
+mod reserved; mod reserved_names;
 mod fill_empty;
 mod hold_target;
-mod origin_read;
-mod origin_write;
+mod origin_read; mod origin_write;
 mod skip;
 mod target_env;
 mod fill_target;
@@ -21,76 +19,61 @@ mod call_store;
 mod file;
 mod source;
 mod stored_file;
-#[cfg(test)]
-#[path = "stored_file_tests.rs"]
-mod stored_file_tests;
+#[cfg(test)] mod stored_file_tests;
 mod sweep_work;
 mod target_lock;
 mod work_folder;
-#[cfg(test)]
-mod work_folder_tests;
+#[cfg(test)] mod work_folder_tests;
 mod workspace_key;
-mod harness;
-mod missing_harness;
-mod build_files;
-mod build_output;
+mod harness; mod missing_harness;
+mod build_files; mod build_output;
 mod snapshot;
 mod candidates;
 mod producer_error;
 mod products;
-mod rebuild;
+mod rebuild; mod rebuild_once;
 mod provenance;
-mod compilation;
-mod compiled_inputs;
+mod compilation; mod compiled_inputs;
 mod selection;
 mod prepare;
 mod program_owner;
-mod rebuild_once;
 mod kept_failures;
 mod place;
 mod choose;
 mod ask_ting;
-mod place_names;
-mod kept_places;
-mod build_cargo;
-mod build_with_dep_info;
+mod place_names; mod kept_places;
+mod build_cargo; mod build_with_dep_info;
 mod clean_packages;
 mod dep_info_gone;
-mod cargo_build;
-mod cargo_graph;
+mod cargo_build; mod cargo_graph;
+mod rustc_vv;
+mod learned_versions;
+mod cargo_versions;
+#[cfg(test)] mod cargo_versions_tests;
 mod bounded_text;
-#[cfg(test)]
-mod bounded_text_tests;
+#[cfg(test)] mod bounded_text_tests;
 mod cargo_list;
 mod binary_listings;
-#[cfg(test)]
-mod binary_listings_tests;
+#[cfg(test)] mod binary_listings_tests;
 mod target_src;
-#[cfg(test)]
-mod target_src_tests;
+#[cfg(test)] mod target_src_tests;
 mod listing_names;
-#[cfg(test)]
-mod listing_names_tests;
-mod doctest;
+#[cfg(test)] mod listing_names_tests;
+mod doctest; mod list_doctests;
 mod library;
-mod libtest_args;
-mod libtest_run;
-mod libtest_runs;
+mod libtest_args; mod libtest_run; mod libtest_runs;
 mod measured;
 mod plan_runs;
 mod run_part;
 mod links;
 mod root_reads;
-mod list_doctests;
 mod pinned_elsewhere;
 mod rows_from_dep_info;
 mod run_command;
 mod runner_for_cargo;
 mod validated_copy;
 mod workspace_meta;
-mod package_of;
-mod packages;
-mod roots;
+mod package_of; mod packages; mod roots;
 pub use packages::packages;
 pub use roots::package_roots;
 use build_cargo::{build_cargo, cargo};
@@ -107,6 +90,8 @@ use validated_copy::{toolchain_env, validated_copy};
 pub struct Cargo<'a> {
     ctx: Execution<'a>,
     visible: &'a BTreeSet<String>,
+    ran: Mutex<BTreeSet<String>>,
+    versions: std::sync::OnceLock<Option<Vec<(String, String)>>>,
     reads: Option<&'a (dyn cjin_store::BuildReads + Sync)>,
     store: call_store::CallStore,
     outputs: Mutex<artifacts::Artifacts>,
@@ -130,9 +115,8 @@ pub struct Cargo<'a> {
 }
 impl<'a> Cargo<'a> {
     pub fn new(ctx: Execution<'a>, visible: &'a BTreeSet<String>) -> Self {
-        Self { ctx, visible, base: None, started: Mutex::new(false), parallel: Default::default(), access: Default::default(), reads: None, store: Default::default(), outputs: Mutex::default(), builds: Mutex::default(), rebuilt: Mutex::default(), metadata: Mutex::default(), listing_only: false, ting: None, ting_failed: Default::default(), placed: Mutex::default(), modules: Mutex::default(), slot: Mutex::default(), notes: Mutex::default(), protected: Mutex::default(), compiled: Mutex::default(), places_loaded: Mutex::default() }
+        Self { ctx, visible, ran: Mutex::default(), versions: Default::default(), base: None, started: Mutex::new(false), parallel: Default::default(), access: Default::default(), reads: None, store: Default::default(), outputs: Mutex::default(), builds: Mutex::default(), rebuilt: Mutex::default(), metadata: Mutex::default(), listing_only: false, ting: None, ting_failed: Default::default(), placed: Mutex::default(), modules: Mutex::default(), slot: Mutex::default(), notes: Mutex::default(), protected: Mutex::default(), compiled: Mutex::default(), places_loaded: Mutex::default() }
     }
-    /// Use the repository's compilation evidence for harnesses and products alike.
     pub fn with_build_reads(mut self, reads: &'a (dyn cjin_store::BuildReads + Sync)) -> Self {
         self.reads = Some(reads);
         self
@@ -145,23 +129,16 @@ impl<'a> Cargo<'a> {
         notes.extend(cjin_runner::take_held_open_line());
         notes
     }
-    /// Asks `ting` where each listed test is declared (ruling 58), many tests to a question (ruling 70).
     pub fn with_ting(mut self, ting: &'a (dyn cjin_ting::Ting + Sync)) -> Self {
         self.ting = Some(ting);
         self
     }
-    /// Builds only what listing the tests needs (ruling 70): the test targets, and the library and programs on their
-    /// own, which tell a test module of any name (ruling 77), untraced, with no example and no doctest; a doctest is
-    /// never listed. For `cjin init`, which runs nothing.
     pub fn listing_only(mut self) -> Self {
         self.listing_only = true;
         self.reads = None;
         self
     }
 }
-/// The rows every cargo test of `root` shares: its manifest, the workspace manifest and cargo's configuration. The
-/// lock file, the toolchain pin, rustc's version, the compiler variables and the platform are not among them: a new
-/// compiler or package makes no result stale.
 fn build_level_rows(ctx: &Execution<'_>, root: &str) -> Vec<Row> {
     [cjin_cases::path_join(root, "Cargo.toml"), "Cargo.toml".into(), ".cargo/config.toml".into(), ".cargo/config".into()]
         .iter()

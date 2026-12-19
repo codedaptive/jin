@@ -31,6 +31,10 @@ mod drained;
 mod ended;
 #[cfg(test)]
 mod ended_tests;
+mod version_answer;
+pub use version_answer::version_answer;
+#[cfg(test)]
+mod version_answer_tests;
 mod wait_end;
 pub use wait_end::WaitEnd;
 mod wait_stoppable;

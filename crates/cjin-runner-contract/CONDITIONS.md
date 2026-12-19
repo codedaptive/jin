@@ -4,6 +4,7 @@ Development contract. This test-only package exports no library API. The shared 
 
 | Public operation | Condition | Test |
 |---|---|---|
+| `Runner::tool_versions` | No answer before a run; afterwards the ordered versions or no answer, unchanged on a repeated question; an unsuccessful Swift version question does not fail the run. | `fake_tool_versions_follow_a_run`, `cargo_lists_and_runs_one_case`, `pytest_tool_versions_follow_a_run`, `swift_tool_versions_follow_a_run`, `swift_failed_version_question_does_not_fail_the_run` |
 | `Runner::list, run` | An offline library runs one validated binary and a doctest through Procio. Compiled inputs are registered, ignored names listed apart (a picked one runs: SPEC-jin 6.9) and unknown names rejected. | `cargo_lists_and_runs_one_case` |
 | `Runner::run` | Checks the validated copy, arguments, environment and working directory for a binary and a doctest. An unseen program refuses both. | `cargo_lists_and_runs_one_case` |
 | `Runner::stored_file_of` | Cargo, Swift and the stand-in return no file for an unknown placement; Python returns its node file. No runner starts a program. | `stored_file_of_starts_no_program` |
