@@ -37,6 +37,10 @@ pub(super) fn edited(
     inputs.iter().find_map(|row| {
         match row.kind.as_str() {
             OUT if ctx.evaluator.declared_outside(std::path::Path::new(&row.name)) => {}
+            WT | STAT if cjin_rows::settled(row) && ctx.tracked.contains(&row.name)
+                && !ctx.evaluator.declared_outside(std::path::Path::new(&row.name)) => {
+                return None;
+            }
             WT | STAT | LIST => {
                 if events.contains(&row.name) || row.kind == LIST && events.iter().any(|event| parent(event) == row.name) {
                     return Some(row.name.clone());
