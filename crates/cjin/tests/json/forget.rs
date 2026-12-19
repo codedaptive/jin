@@ -392,3 +392,28 @@ fn forget_clears_a_held_pass_beside_a_held_error_on_the_current_code() {
     assert!(db.observations_of(&[test.to_string()]).unwrap().is_empty());
     assert_eq!(db.findings().unwrap().len(), 1);
 }
+
+#[test]
+fn forget_refuses_a_held_fail_beside_an_error_on_the_current_code_and_clears_nothing() {
+    use cjin_rows::{blob_id, Row, WT};
+
+    let (fixture, repo, id) = doc_test_repo();
+    let test = "rs:a/doc/a::src/governor.rs - Governor (line 13)";
+    let rows = [Row::new(WT, "a/src/governor.rs", blob_id(GOVERNOR.as_bytes()))];
+    let db = cjin_store_db::open_store(&fixture.0, &id, ccsrv_db::OpenMode::Write).unwrap();
+    for outcome in ["fail", "error"] {
+        db.save_run(&SavedRun {
+            test, key: "cargo-v3:now", rows: &rows, duration_ms: 1, platform: "p", outcome, output: "", caller: "test", group: None,
+        }).unwrap();
+    }
+    drop(db);
+
+    let out = fixture.command().current_dir(repo.path()).args(["forget", test, "--because", "build repaired"]).output().unwrap();
+    assert_eq!(out.status.code(), Some(4), "{out:?}");
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains(&format!("{test} has a fail. forget clears only an error or a dispute.")), "{out:?}");
+    let db = cjin_store_db::open_store(&fixture.0, &id, ccsrv_db::OpenMode::Write).unwrap();
+    let left = db.observations_of(&[test.to_string()]).unwrap();
+    assert_eq!(left.get(&(test.to_string(), "cargo-v3:now".to_string())).map(Vec::len), Some(2));
+    assert!(db.findings().unwrap().is_empty());
+}
