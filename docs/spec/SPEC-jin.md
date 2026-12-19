@@ -667,6 +667,13 @@ added to it or removed from it is a change, both between runs and while a run ru
 declared folders, or declared both on its own and under a folder, counts once. A path under it that Jin may not read
 is unreadable (rule 4.25). [answer]
 
+A declared `outside` path is written relative to the repository's top folder, as an absolute path, or starting `~/`
+for a path under the caller's own home folder: the one Jin was started with, never the scratch home a test runs with
+(rule 8.6). A test does not see the caller's home folder. A test that reads a file there is told where by an absolute
+path or by a variable the repository names under `caller_env`, and the file is declared under `outside` so its bytes
+count. Jin never gives a test the caller's home folder: everything under it would then be an input nobody declared,
+and rule 8.1 says such a file never counts, so a result could hold while what the test read had changed. [answer]
+
 8.5 Which declared `outside` files a result carries. A traced run carries those it was seen to read, and those its
 build is made from. A run Jin does not trace (rule 11.5) carries every declared `outside` file: Jin cannot see which
 ones it read, and a declaration says the bytes count. So a change to any of them makes such a result stale, and a
