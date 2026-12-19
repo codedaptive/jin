@@ -28,7 +28,9 @@ impl RowSource for Source {
         let untracked = rows.iter().filter(|row| !tracked.contains(&row.name)).map(|row| row.name.clone()).collect();
         ReadRows { rows, untracked, outputs: BTreeSet::new() }
     }
-    fn changed_since(&self, _: &[Row], _: SystemTime) -> Option<String> { self.changed.clone() }
+    fn changed_since(&self, _: &[Row], started: SystemTime) -> Option<String> {
+        self.changed.clone().filter(|_| started == SystemTime::UNIX_EPOCH)
+    }
 }
 
 #[test]
@@ -44,6 +46,7 @@ fn failed_build_reads() {
         ("an edited read stops recording", &both, None, Some("a/src/lib.rs"), Some("a/src/lib.rs changed during the Cargo build")),
         ("Cargo keeps tracked reads outside visible", &both, Some(&manifest), None, None),
         ("Cargo rejects visible but untracked reads", &manifest, Some(&both), None, Some(untracked)),
+        ("Cargo checks reads from the build's start", &both, Some(&both), Some("a/src/lib.rs"), Some("a/src/lib.rs changed during the Cargo build")),
     ] {
         let source = Source { changed: changed.map(String::from) };
         let traced = Traced {
