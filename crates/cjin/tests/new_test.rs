@@ -1,9 +1,13 @@
 // codechi:test rit
 //! `cjin new-test` (ruling 44) in a scratch repository with one zone, `store`, and a cargo, a pytest and a swift runner.
+#[path = "support/scratch_ting.rs"]
+mod scratch_ting;
+
+use scratch_ting::ScratchTing;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-struct Scratch(tempfile::TempDir);
+struct Scratch(tempfile::TempDir, ScratchTing);
 
 impl Scratch {
     fn new() -> Scratch {
@@ -17,7 +21,7 @@ impl Scratch {
         for args in [&["init", "-q", "-b", "main"][..], &["add", "-A"], &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "one"]] {
             assert!(Command::new("git").current_dir(dir.path()).args(args).status().unwrap().success());
         }
-        Scratch(dir)
+        Scratch(dir, ScratchTing::new())
     }
 
     fn top(&self) -> PathBuf {
@@ -25,8 +29,7 @@ impl Scratch {
     }
 
     fn new_test(&self, args: &[&str]) -> Output {
-        Command::new(env!("CARGO_BIN_EXE_cjin")).current_dir(self.0.path()).env_remove("CJIN_CONFIG").arg("new-test").args(args)
-            .output().unwrap()
+        self.1.cjin().current_dir(self.0.path()).arg("new-test").args(args).output().unwrap()
     }
 }
 
