@@ -124,6 +124,7 @@ fn pending_listing_of_a_gone_file_stops_only_when_picked() {
                 &configs, &|_| &runner, &|_| {}, &|_| cjin_rows::ABSENT.into(), &db, &|test| picked && test == "r:t",
             ).unwrap();
             assert_eq!(refused.failed, ["r:p"], "picked={picked}");
+            assert_eq!(refused.messages, ["r:p: boom"], "picked={picked}");
             if picked {
                 assert_eq!(refused.fatal.as_deref(), Some("1:r:t tests p/a.py, which no longer exists. Delete the test or point it at the new file.\nboom"), "picked={picked}");
                 assert!(!refused.findings.iter().any(|line| line.contains("r:t tests p/a.py, which no longer exists")), "picked={picked}: {:?}", refused.findings);
