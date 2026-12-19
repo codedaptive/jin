@@ -1,5 +1,6 @@
 use crate::context::open_context_with;
 use crate::store_call::{CallKind, StoreCall};
+use crate::on_unusable::OnUnusable;
 use crate::with_store::with_store;
 use ccsrv_db::OpenMode;
 use cjin_cases::TestKind;
@@ -56,7 +57,7 @@ pub(crate) fn listed_test_files(ting: &(dyn Ting + Sync), known: &BTreeSet<Strin
 fn remember(ctx: &crate::context::Context, refused: &cjin_discovery::Refused, call: &StoreCall) -> Result<(), String> {
     use cjin_repo::Repository as _;
     let states = cjin_repo_git::Git.file_states(&ctx.repo.top).map_err(crate::git_fault::git_fault)?;
-    with_store(ctx, OpenMode::Write, call, &mut |db| {
+    with_store(ctx, OpenMode::Write, call, OnUnusable::Empty, &mut |db| {
         for runner in &ctx.config.runners {
             for root in &runner.roots {
                 let source = format!("{}:{}", runner.name, root.path);

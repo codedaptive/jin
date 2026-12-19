@@ -2,6 +2,7 @@ use super::level_filter::level_filter;
 use super::stored_place::stored_place;
 use crate::missing_reads::MissingReads;
 use crate::store_call::{CallKind, StoreCall};
+use crate::on_unusable::OnUnusable;
 use crate::with_store::with_store;
 use ccsrv_db::OpenMode;
 use cjin_nodes::Tree;
@@ -45,7 +46,7 @@ fn lookup(files: &[&String], level: Option<&str>) -> Result<(Vec<Value>, usize),
     let config = &ctx.config;
     let keep = level_filter(&config.levels, level)?;
     let call = StoreCall::new(CallKind::TestsFor);
-    with_store(&ctx, OpenMode::ReadOnly, &call, &mut |db| {
+    with_store(&ctx, OpenMode::ReadOnly, &call, OnUnusable::Empty, &mut |db| {
         let mut stored = Vec::new();
         let mut seen = BTreeSet::new();
         for file in files {

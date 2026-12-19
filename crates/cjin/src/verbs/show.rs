@@ -1,5 +1,6 @@
 use crate::context::open_context;
 use crate::store_call::{CallKind, StoreCall};
+use crate::on_unusable::OnUnusable;
 use crate::with_store::with_store;
 use ccsrv_db::OpenMode;
 
@@ -11,7 +12,7 @@ pub(crate) fn show(args: &[String]) -> i32 {
     let shown = (|| -> Result<String, String> {
         let ctx = open_context(false)?;
         let call = StoreCall::new(CallKind::Show);
-        with_store(&ctx, OpenMode::ReadOnly, &call, &mut |db| super::shown::shown(db, result, call.unusable_reason()))
+        with_store(&ctx, OpenMode::ReadOnly, &call, OnUnusable::Empty, &mut |db| super::shown::shown(db, result, call.unusable_reason()))
     })();
     match shown {
         Ok(text) => crate::answer::answer(&text, 0),
