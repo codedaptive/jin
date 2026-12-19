@@ -31,3 +31,10 @@
 
 The store must tell the procedure that a test's newest key is unusable, not answer silently with an older key. That
 is one more value per test in the batched answer, and no extra query.
+
+## Amended 2026-12-19
+
+On Orc-Jin's #12610 (decision replacements-unusable, Kong on core 08bb92c0). Rule 6.8 picks, in a gone test's place,
+only tests with no stored result of any kind, and passes over one whose result merely no longer answers. A test whose
+newest result Jin cannot read has no result it can read, so in 6.8 it counts as having none and may be picked in a
+gone test's place. Picking it only adds a run, as everything else in this ADR does.

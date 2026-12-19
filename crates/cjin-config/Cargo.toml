@@ -6,4 +6,5 @@ publish.workspace = true
 
 [dependencies]
 cjin-cases = { path = "../cjin-cases" }
+cjin-report = { path = "../cjin-report" }
 toml = "1"

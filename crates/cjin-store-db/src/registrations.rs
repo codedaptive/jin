@@ -55,33 +55,47 @@ impl Database {
             out.by_test.entry(owner).or_default().insert(key, rows.into());
         }
         let gone = self.apply_links(store, test, sets, &mut out)?;
-        let mut latest: HashMap<String, (i64, usize, Newest, i64)> = HashMap::new();
+        let mut latest: Option<(i64, Newest, Option<i64>)> = None;
         for row in store.query("registrations", Some(&which("registrations")), &[], None, None).map_err(Db::kit)? {
             let pair = (text_of(&row, "test"), text_of(&row, "key"));
             let missing = gone.contains(&pair);
-            let (test, key) = pair;
+            let (owner, key) = pair;
             let newest = if missing {
                 Newest::Unusable
             } else {
-                out.by_test.entry(test.clone()).or_default().entry(key.clone()).or_default();
+                out.by_test.entry(owner).or_default().entry(key.clone()).or_default();
                 Newest::Usable(key)
             };
             let time = int_of(&row, "time");
-            match latest.get_mut(&test) {
-                Some((t, ties, ..)) if time == *t => *ties += 1,
+            match &mut latest {
+                Some((t, best, duration)) if time == *t => {
+                    *duration = None;
+                    if missing {
+                        *best = Newest::Unusable;
+                    }
+                }
                 Some((t, ..)) if time < *t => {}
-                _ => { latest.insert(test, (time, 1, newest, int_of(&row, "duration_ms"))); }
+                _ => latest = Some((time, newest, Some(int_of(&row, "duration_ms")))),
             }
         }
-        for (test, (_, ties, newest, duration)) in latest {
-            if ties > 1 {
-                out.by_test.remove(&test);
-                continue;
-            }
-            out.latest_key.insert(test.clone(), newest);
-            out.duration_ms.insert(test, duration);
-        }
+        Self::record_latest(&mut out, test, latest);
         Ok(out)
+    }
+
+    fn record_latest(out: &mut Registrations, test: &str, latest: Option<(i64, Newest, Option<i64>)>) {
+        match latest {
+            Some((_, newest, Some(duration))) => {
+                out.latest_key.insert(test.into(), newest);
+                out.duration_ms.insert(test.into(), duration);
+            }
+            Some((_, Newest::Unusable, None)) => {
+                out.latest_key.insert(test.into(), Newest::Unusable);
+            }
+            Some((_, Newest::Usable(_), None)) => {
+                out.by_test.remove(test);
+            }
+            None => {}
+        }
     }
 
     fn apply_links(

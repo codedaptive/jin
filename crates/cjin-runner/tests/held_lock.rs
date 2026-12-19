@@ -1,6 +1,7 @@
+// codechi:test zit
 use std::fs::{File, TryLockError};
 
-use super::HeldLock;
+use cjin_runner::HeldLock;
 
 #[test]
 fn held_lock_releases_on_drop() {

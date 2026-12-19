@@ -26,9 +26,7 @@ pub(crate) fn split(cases: &[&TestCase], mut reports: Reports, code: Option<i32>
     if let Some(stop) = stop {
         return Err(stopped(cases, &asked, reports, &run, stop));
     }
-    let failed = reports.values().any(|r| r.0 != "pass");
-    let fits = reports.values().all(|r| matches!(r.0.as_str(), "pass" | "error") || r.0 == "fail" && code == Some(1));
-    if reports.len() != cases.len() || !fits || !(code == Some(0) || code == Some(1) && failed) {
+    if reports.len() != cases.len() || !fits(&reports, code) {
         return Err(reported(cases, &reports, &run).unwrap_or_else(invalid));
     }
     let input_gap = run.gap(reports.values_mut().map(|r| &mut r.3));
@@ -58,6 +56,12 @@ fn stopped(cases: &[&TestCase], asked: &[&str], mut reports: Reports, run: &Test
         return RunError::unknown(&cases[0].id);
     }
     RunError::Partial(kept)
+}
+
+fn fits(reports: &Reports, code: Option<i32>) -> bool {
+    let failed = reports.values().any(|r| matches!(r.0.as_str(), "fail" | "error"));
+    reports.values().all(|r| matches!(r.0.as_str(), "pass" | "skipped" | "error") || r.0 == "fail" && code == Some(1))
+        && (code == Some(0) || code == Some(1) && failed)
 }
 
 fn single(
