@@ -49,8 +49,7 @@ pub fn run(cmd: &Cmd) -> Result<Output, ProcError> {
         Some(after) => wait_bounded(&mut child, cmd, &tree, after, after.saturating_sub(start.elapsed()))?,
     };
     let grace = cmd.timeout.map_or(PIPE_GRACE, |after| PIPE_GRACE.min(after.saturating_sub(start.elapsed())));
-    let pipes_done = || Ok((out.is_finished() && err.is_finished()).then_some(()));
-    let drained = matches!(wait_deadline(pipes_done, grace), Ok(Some(())));
+    let drained = crate::drain_pipes(|| out.is_finished() && err.is_finished(), grace);
     for handle in [out, err, writer] {
         settled(handle).map_err(|io| spawn_failed(cmd, io))?;
     }
@@ -58,7 +57,7 @@ pub fn run(cmd: &Cmd) -> Result<Output, ProcError> {
     if let (false, Some(job)) = (drained, &tree) {
         job.release();
     }
-    let held_open = (!drained).then(|| held_note(cmd));
+    let held_open = (!drained).then(|| crate::held_open_line([cmd.program.to_string_lossy().as_ref()])).flatten();
     Ok(Output { code: status.code(), stdout: taken(&out_bytes), stderr: taken(&err_bytes), held_open })
 }
 
@@ -88,13 +87,6 @@ fn settled(handle: JoinHandle<io::Result<()>>) -> io::Result<()> {
 
 fn taken(bytes: &Arc<Mutex<Vec<u8>>>) -> Vec<u8> {
     std::mem::take(&mut *bytes.lock().unwrap_or_else(PoisonError::into_inner))
-}
-
-fn held_note(cmd: &Cmd) -> String {
-    format!(
-        "{} exited with its output held open by a process it left; what came later was not read",
-        cmd.program.to_string_lossy()
-    )
 }
 
 /// Kills and reaps the child, first ending its `tree`: the job, if held, on Windows; the process group, with a

@@ -27,11 +27,13 @@ mod cpu_ledger;
 mod cpu_ledger_record;
 #[cfg(unix)]
 mod cpu_ledger_total;
+mod drain_pipes;
 mod exit_outcome;
 mod find_program;
 mod hang_watch;
 mod hang_watch_new;
 mod hang_watch_observe;
+mod held_open_line;
 mod is_executable;
 #[cfg(any(unix, windows))]
 mod kept_env;
@@ -171,6 +173,8 @@ use windows::watch_run;
 
 pub use clean_run::CleanRun;
 pub use cmd::Cmd;
+pub use drain_pipes::drain_pipes;
+pub use held_open_line::held_open_line;
 pub use measured::Measured;
 pub use outcome::Outcome;
 pub use output::Output;
@@ -217,6 +221,8 @@ mod cpu_ledger_record_tests;
 #[cfg(all(test, unix))]
 mod cpu_ledger_total_tests;
 #[cfg(test)]
+mod drain_pipes_tests;
+#[cfg(test)]
 mod exit_outcome_tests;
 #[cfg(test)]
 mod find_program_tests;
@@ -224,6 +230,8 @@ mod find_program_tests;
 mod hang_watch_new_tests;
 #[cfg(test)]
 mod hang_watch_observe_tests;
+#[cfg(test)]
+mod held_open_line_tests;
 #[cfg(test)]
 mod kept_env_tests;
 #[cfg(all(test, unix))]
