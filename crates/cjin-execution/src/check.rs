@@ -2,24 +2,11 @@ use cjin_runner::RunError;
 
 pub(super) fn observations(
     id: &str,
-    unseen: &[&str],
     scans: Option<String>,
     edited: Option<&str>,
     refusal: Option<String>,
 ) -> Result<Option<String>, RunError> {
-    let unseen: Vec<_> = unseen.iter().copied().filter(|entry| cjin_tracer::protected_program(entry).is_none()).collect();
-    let unannounced = |entry: &&str| entry.ends_with(" (NotInjected)");
-    let mut reasons = Vec::new();
-    if !unseen.is_empty() {
-        reasons.push(format!("{id}: the tracer could not see {}. Its reads are unknown.", unseen.join(", ")));
-        if unseen.iter().any(unannounced) {
-            reasons.push("A child did not announce its start. It may have been killed before the tracer loaded.".into());
-        }
-    }
-    if let Some(error) = scans {
-        reasons.push(format!("{id}: {error}."));
-    }
-    let fault = (!reasons.is_empty()).then(|| reasons.join(" "));
+    let fault = scans.map(|error| format!("{id}: {error}."));
     let message = match (edited, refusal) {
         (Some(file), _) => cjin_rows::changed_while(file, id),
         (None, Some(message)) => message,

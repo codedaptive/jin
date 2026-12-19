@@ -1,25 +1,11 @@
-//! A traced command and the inputs it observed.
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-mod protected_program;
+mod accepted_unseen;
 #[cfg(test)]
-mod protected_program_tests;
-pub use protected_program::protected_program;
-
-/// These system utilities can run in place. Even without a trace their paths are inputs.
-pub const ACCEPTED_UNSEEN: &[&str] = &[
-    "true", "false", "echo", "printf", "sleep", "ps", "pgrep", "kill", "uname", "date", "hostname", "id", "whoami",
-    "vm_stat", "sysctl", "sw_vers", "getconf", "launchctl", "lsof",
-];
-
-/// A failed copy or a missing trace is never an ordinary protected launch.
-pub fn accepted_unseen(entry: &str) -> Option<&str> {
-    let path = entry.strip_suffix(" (Protected)")?;
-    let name = Path::new(path).file_name()?.to_str()?;
-    ACCEPTED_UNSEEN.contains(&name).then_some(path)
-}
+mod accepted_unseen_tests;
+pub use accepted_unseen::{accepted_unseen, ACCEPTED_UNSEEN};
 
 /// A process and the paths it used, separate from its siblings.
 #[derive(Default, Clone)]
@@ -46,7 +32,7 @@ pub struct Traced {
     pub reads: BTreeSet<PathBuf>,
     pub kinds: std::collections::BTreeMap<PathBuf, &'static str>,
     pub programs: std::collections::BTreeMap<PathBuf, String>,
-    pub unseen: Vec<String>,
+    pub unseen: Vec<procio::Unseen>,
 }
 
 /// Executes commands with a fixed environment and a time limit.

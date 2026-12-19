@@ -54,7 +54,7 @@ fn a_bytecode_write_explains_the_package_timestamp_but_not_a_sibling_edit() {
         if sibling {
             assert!(pending(result, true).contains("lib/dan changed while"));
         } else {
-            let (test, _) = result.unwrap();
+            let (test, ..) = result.unwrap();
             assert!(test.leftovers.is_empty());
             assert!(!test.rows.iter().any(|r| r.name.contains("__pycache__")));
         }
@@ -83,8 +83,8 @@ fn created_programs_and_temp_descendants_never_register_but_a_neighbor_does() {
     let other = Path::new("/private/tmp/cj-123-40/bash");
     trace.created.extend([root.to_owned(), outside.to_owned()]);
     trace.programs = [child, outside.into(), other.into()].map(|p| (p, "hash".into())).into();
-    trace.unseen.push(format!("{}/bin/echo (Protected)", root.display()));
-    let (test, _) = run(top, trace, &[], Default::default(), |_, _| {}).unwrap();
+    trace.unseen.push(Unseen { program: root.join("bin/echo"), why: Protected });
+    let (test, ..) = run(top, trace, &[], Default::default(), |_, _| {}).unwrap();
     let programs: Vec<_> = test.rows.iter().filter(|r| r.kind == cjin_rows::PROGRAM || r.kind == OUT).collect();
     assert_eq!(programs, [&Row::new(cjin_rows::PROGRAM, other.to_string_lossy(), "hash+x")]);
 }
@@ -95,6 +95,6 @@ fn another_workers_tracked_edit_does_not_refuse_an_unrelated_reader() {
     let mut trace = report();
     trace.reads.insert(top.join("Cargo.toml"));
     let events = (["other".into()].into(), false);
-    let (test, _) = run(&top, trace, &["Cargo.toml", "other"], events, |_, _| {}).unwrap();
+    let (test, ..) = run(&top, trace, &["Cargo.toml", "other"], events, |_, _| {}).unwrap();
     assert!(test.rows.iter().any(|r| r.name == "Cargo.toml"));
 }

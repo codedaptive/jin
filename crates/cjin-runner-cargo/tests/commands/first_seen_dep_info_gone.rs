@@ -24,12 +24,15 @@ fn a_tracer_fault_still_learns_a_new_program_with_dep_info() {
     run_fixture(|runner, case, _, _| {
         let result = runner.run(case);
         assert!(matches!(&result, Err(RunError::Learned(keys)) if keys == &["a/bin/the-program"]), "{result:?}");
-        assert!(runner.notes().iter().any(|note| note.contains("child (ReadLost)")));
+        assert_eq!(runner.unseen_programs(), [cjin_runner::UnseenProgram {
+            program: "child".into(), reason: procio::UnseenWhy::ReadLost,
+            met: cjin_runner::Met::Running { test: "r:a/test/suite::one".into() },
+        }]);
     }, |a, _, _, _, _| {
         let mut run = report(&a.join("debug/the-program"));
         run.code = Some(0);
         run.output = "test one ... ok\ntest result: ok. 1 passed; 0 failed".into();
-        run.unseen.push("child (ReadLost)".into());
+        run.unseen.push(procio::Unseen { program: "child".into(), why: procio::UnseenWhy::ReadLost });
         vec![run]
     });
 }

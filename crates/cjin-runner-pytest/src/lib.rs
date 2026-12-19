@@ -28,7 +28,7 @@ mod pytest_bridge;
 pub use pytest::Pytest;
 pub use pytest_bridge::Pytest;
 use cjin_rows::{session, DECL};
-use cjin_runner::{Discovery, ListingError, RunError, Runner, TestRun, Uncollected};
+use cjin_runner::{Discovery, ListingError, Met, RunError, Runner, TestRun, Uncollected, UnseenProgram};
 pub const SCAN_WRITER: &str = include_str!("writer.py");
 
 impl Runner for Pytest<'_> {
@@ -75,12 +75,8 @@ impl Runner for Pytest<'_> {
         let pending = |message| ListingError::Pending { message, tracer_fault: false, tests: tests.clone() };
         let mut rows = Vec::new();
         ctx.register_utilities(&mut run, &mut rows);
-        let met = cjin_execution::take_protected(&mut run.unseen);
-        self.protected.lock().unwrap_or_else(|e| e.into_inner()).extend(met);
-        if !run.unseen.is_empty() {
-            self.notes.lock().unwrap_or_else(|e| e.into_inner()).insert(format!(
-                "the tracer could not see {} while listing {root}.", run.unseen.join(", ")
-            ));
+        for entry in &run.unseen {
+            self.record_unseen(UnseenProgram::new(entry, Met::Listing { root: root.to_string() }));
         }
         let uncollected = reports.map_err(|error| {
             let message = match error {
@@ -100,7 +96,7 @@ impl Runner for Pytest<'_> {
         }
         rows.extend(carried);
         rows.push(ctx.evaluator.now(DECL, "platform"));
-        Ok((Discovery { rows, tests, ignored: vec![] }, uncollected))
+        Ok((Discovery { rows, tests, ignored: vec![], needs_features: Vec::new() }, uncollected))
     }
 
     fn stored_file_of(&self, case: &TestCase) -> Result<Option<String>, String> {

@@ -71,11 +71,10 @@ impl Cargo<'_> {
         }
         let unseen = !trace.unseen.is_empty();
         trace.unseen.retain(|entry| cjin_tracer::accepted_unseen(entry).is_none());
-        self.protected.lock().unwrap_or_else(|e| e.into_inner()).extend(cjin_execution::take_protected(&mut trace.unseen));
-        if !trace.unseen.is_empty() {
-            self.notes.lock().unwrap_or_else(|e| e.into_inner()).insert(format!(
-                "the tracer could not see {} while building {}.", trace.unseen.join(", "), workspace.display()
-            ));
+        for entry in &trace.unseen {
+            self.record_unseen(cjin_runner::UnseenProgram::new(entry, cjin_runner::Met::Building {
+                workspace: workspace.display().to_string(),
+            }));
         }
         if trace.code != Some(0) {
             let tail: Vec<_> = trace.output.lines().filter(|l| !l.starts_with("{\"reason\":\"compiler-artifact\"")).rev().take(10).collect();
@@ -88,14 +87,11 @@ impl Cargo<'_> {
 
 const BUILD_TOOLS: &[&str] = &["ld", "ld64", "xcrun", "ar", "ranlib", "libtool", "strip", "dsymutil", "codesign"];
 
-/// Cargo's doctest listing must use the same compiler and linker as the traced build.
 pub(super) fn build_env() -> Vec<(String, String)> {
-    let mut env = toolchain_env();
+    let mut env = toolchain_env(|key| std::env::var(key).ok()).to_vec();
     env.extend(super::no_wrappers::no_wrappers());
-    // A prior incremental session has no Cargo artifact or recorded inputs.
     env.push(("CARGO_INCREMENTAL".into(), "0".into()));
     if cfg!(target_os = "macos") {
-        // The system dispatcher and signer must run in place. Still check every unseen launch.
         env.push(("JIN_SYSTEM_TOOLS".into(), BUILD_TOOLS.join(":")));
         let clang = Path::new(cjin_execution::homebrew::PREFIX).join("opt/llvm/bin/clang");
         if clang.is_file() {

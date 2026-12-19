@@ -51,9 +51,7 @@ impl Cargo<'_> {
             }
             self.outputs.lock().unwrap_or_else(|e| e.into_inner()).register(self, cases, &launched, trace, &mut used);
             Ok(())
-        }, &|program| {
-            self.protected.lock().unwrap_or_else(|e| e.into_inner()).insert(program.to_owned());
-        }, &|note| {
+        }, &|program| self.record_unseen(program), &|note| {
             self.notes.lock().unwrap_or_else(|e| e.into_inner()).insert(note.to_owned());
             inputs_not_known.set(true);
         }, &|fault| {
