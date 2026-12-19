@@ -19,6 +19,7 @@ fn git(top: &Path, args: &[&str]) -> String {
 }
 
 fn fixture(root: &Path) -> (PathBuf, PathBuf, PathBuf, String) {
+    let root = root.canonicalize().unwrap();
     let a = root.join("a");
     let b = root.join("b");
     let state = root.join("state");
