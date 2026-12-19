@@ -31,7 +31,7 @@ pub fn execute(
     let bounded = || RunError::Bounded {
         message: super::verdict::bound_message(&case.id, limit, told), kept: vec![None; cases.max(1)],
     };
-    if stopped && by_bound && quiet.is_none() {
+    if stopped && by_bound && cases < 2 {
         return Err(Box::new(Refused { error: bounded(), inputs: ctx.read_rows(&run).rows }));
     }
     let stop = match () {
