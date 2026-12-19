@@ -1,6 +1,6 @@
 use super::ListedTestFiles;
 use crate::World;
-use cjin_cases::{path_within, RunnerConfig, TestCase};
+use cjin_cases::{path_within, RunnerConfig, TestCase, ToolFault};
 use std::collections::{BTreeMap, BTreeSet};
 
 impl ListedTestFiles {
@@ -29,6 +29,9 @@ impl ListedTestFiles {
                     }
                 }
             }
+            for mut found in sources.into_values().flatten() {
+                listed.holders.append(&mut found.holders);
+            }
         }
         Ok(listed)
     }
@@ -47,7 +50,12 @@ fn inventory_members(world: &World, config: &RunnerConfig, source: &str, files: 
     let mut listed = ListedTestFiles::default();
     for id in inventory.tests.iter().chain(&inventory.ignored) {
         let Some(case) = TestCase::parse(id, config) else { continue };
-        let file = runner.file_of(&case)?;
+        let file = runner.file_of(&case).map_err(|error| {
+            if cjin_runner::ended_by_stop(&error) || cjin_runner::at_bound(&error) || ToolFault::from_text(&error).is_some() {
+                return error;
+            }
+            ToolFault::internal().error(error.strip_prefix("4:").or_else(|| error.strip_prefix("3:")).unwrap_or(&error))
+        })?;
         listed.place(runner, &case, &file, files.iter());
     }
     Ok(Some(listed))

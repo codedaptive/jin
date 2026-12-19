@@ -8,6 +8,9 @@ impl ListedTestFiles {
         file: &str, files: impl Iterator<Item = &'a String>,
     ) -> Known {
         if let Some(folder) = file.strip_suffix('/') {
+            if let Some(holder) = runner.holder_of(case) {
+                self.holders.insert(case.id.clone(), holder);
+            }
             self.candidates.extend(files.filter(|f| path_within(folder, f) && runner.may_hold(case, f) != Some(false)).cloned());
             return Known::NoTest;
         }

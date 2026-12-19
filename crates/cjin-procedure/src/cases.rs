@@ -113,13 +113,15 @@ impl Run<'_> {
                 placed.push((case, config, file, known));
             }
         }
-        self.scope.read_declarations(world, &listed.candidates, &listed.members)?;
+        let mut declarations = listed.candidates;
+        declarations.extend(listed.holders.values().cloned());
+        self.scope.read_declarations(world, &declarations, &listed.members)?;
         for (case, config, file, known) in placed {
             let unit = matches!(&case.kind, TestKind::Cargo { kind, .. } if kind == "unit" || kind == "bin");
             let mut holder = None;
             let kind = if file.ends_with('/') {
                 unplaced.insert(case.id.clone());
-                holder = runners.runner(&config.kind).holder_of(&case).filter(|h| self.scope.declared.contains_key(h));
+                holder = listed.holders.get(&case.id).filter(|h| self.scope.declared.contains_key(*h)).cloned();
                 match self.scope.target_level(&file) {
                     _ if holder.is_some() => FileKind::Target,
                     Ok(_) => FileKind::Target,
