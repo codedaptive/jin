@@ -33,7 +33,7 @@ impl Database {
             commits: live.commits.iter().cloned().collect(),
         };
         let mut versions = request.versions.iter();
-        bounded_walk(BUDGET, BATCH_TIME, BATCH, || start.elapsed(), |run| {
+        bounded_walk(BUDGET.min(self.deadline().limit()), BATCH_TIME, BATCH, || start.elapsed(), |run| {
             self.write("prune", |store| {
                 for (runner, tools) in versions.by_ref() {
                     walk.current.insert(runner.clone(), version_set(store, runner, tools)?);
@@ -106,3 +106,7 @@ fn next_scope(store: &dyn RowStore, after: Option<(&String, &String)>) -> Result
     }
     seek(Some(&StoragePredicate::Gt(node, TypedValue::Text(name.clone()))))
 }
+
+#[cfg(test)]
+#[path = "prune_walk_tests.rs"]
+mod tests;
