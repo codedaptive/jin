@@ -3,6 +3,10 @@ mod artifacts;
 mod forget_rebuilt;
 mod file;
 mod source;
+mod stored_file;
+#[cfg(test)]
+#[path = "stored_file_tests.rs"]
+mod stored_file_tests;
 mod target_lock;
 mod harness;
 mod missing_harness;
