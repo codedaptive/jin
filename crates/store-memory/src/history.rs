@@ -111,31 +111,3 @@ impl History for Memory {
         })
     }
 }
-
-impl State {
-    pub(super) fn version(&mut self, runner: &str, tools: &[Key]) -> Option<(String, i64)> {
-        if tools.is_empty() {
-            return None;
-        }
-        let mut sorted = tools.to_vec();
-        sorted.sort_by(|a, b| a.0.cmp(&b.0));
-        let order = self.versions.entry((runner.into(), sorted)).or_insert_with(|| {
-            self.seq += 1;
-            self.seq
-        });
-        Some((runner.into(), *order))
-    }
-}
-
-#[test]
-fn version_order_ignores_tool_order_and_version_numbers() {
-    let mut state = State::default();
-    let mut tools = [("rustc".into(), "9".into()), ("cargo".into(), "2".into())];
-    let first = state.version("cargo", &tools).unwrap().1;
-    tools[0].1 = "1".into();
-    assert!(state.version("cargo", &tools).unwrap().1 > first);
-    tools[0].1 = "9".into();
-    tools.reverse();
-    assert_eq!(state.version("cargo", &tools), Some(("cargo".into(), first)));
-    assert_eq!(state.version("cargo", &[]), None);
-}
