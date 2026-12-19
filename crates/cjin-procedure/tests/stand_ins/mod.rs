@@ -88,6 +88,7 @@ pub struct Repo {
     pub holders: BTreeMap<String, String>,
     pub git_fails: BTreeMap<&'static str, String>,
     pub clock_jump: Option<(String, Arc<AtomicU64>)>,
+    pub current_rows: Mutex<Vec<Row>>,
 }
 
 impl Repo {
@@ -133,6 +134,7 @@ impl Repo {
             holders: BTreeMap::new(),
             git_fails: BTreeMap::new(),
             clock_jump: None,
+            current_rows: Mutex::default(),
         };
         repo.declare_by_blob();
         repo
@@ -267,7 +269,7 @@ impl Repo {
         };
         let mut disk = self.states.clone();
         disk.retain(|file, _| !self.sparse.contains(file));
-        let rows = States(disk, self.top.clone(), self.outside.clone(), self.clock_jump.clone());
+        let rows = States(disk, self.top.clone(), self.outside.clone(), self.clock_jump.clone(), &self.current_rows);
         let refusing = refusing::Refusing(&self.store, self.refuse, &self.asked, &self.unreadable, &self.unusable, &self.unusable_at, &self.save_fails, Mutex::new(None), Mutex::new(false), &self.newest_unusable, &self.unreadable_output);
         let store: &(dyn cjin_store::Store + Sync) = &refusing;
         let ready = |_: std::time::Duration| self.budget.is_none_or(|budget| runners.started.load(std::sync::atomic::Ordering::SeqCst) < budget);
@@ -591,9 +593,9 @@ impl Runner for Fakes<'_> {
     }
 }
 
-struct States(BTreeMap<String, String>, PathBuf, BTreeMap<String, String>, Option<(String, Arc<AtomicU64>)>);
+struct States<'a>(BTreeMap<String, String>, PathBuf, BTreeMap<String, String>, Option<(String, Arc<AtomicU64>)>, &'a Mutex<Vec<Row>>);
 
-impl RowSource for States {
+impl RowSource for States<'_> {
     fn top(&self) -> &Path {
         &self.1
     }
@@ -614,6 +616,7 @@ impl RowSource for States {
         Row::new(kind, name, self.0.get(name).or_else(|| self.2.get(name)).cloned().unwrap_or_else(|| "-".into()))
     }
     fn current(&self, row: &Row) -> String {
+        self.4.lock().unwrap().push(row.clone());
         if row.kind == cjin_rows::DECL || cjin_rows::settled(row) {
             if let Some((_, clock)) = self.3.as_ref().filter(|(file, _)| file == &row.name) {
                 clock.fetch_add(61, Ordering::SeqCst);
