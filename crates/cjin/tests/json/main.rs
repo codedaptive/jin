@@ -7,6 +7,7 @@ mod cjin_under_test;
 mod fixture;
 use fixture::Fixture;
 mod forget;
+mod call_record;
 mod read_only;
 mod unusable_store;
 

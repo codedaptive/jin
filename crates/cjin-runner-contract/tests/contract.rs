@@ -4,7 +4,6 @@ mod grouped;
 mod cargo;
 mod python;
 mod swift;
-mod versions;
 #[path = "python/fixture.rs"]
 mod fixture;
 use cjin_cases::{JinConfig, RunnerConfig, TestCase};
@@ -86,25 +85,6 @@ fn stored_file_of_starts_no_program() {
     assert!(output.status.success(), "{output:?}");
     assert!(String::from_utf8_lossy(&output.stdout).contains("1 passed"), "{output:?}");
     assert!(!driver.with_extension("started").exists());
-}
-
-#[test]
-fn fake_tool_versions_follow_a_run() {
-    let config = config("pytest");
-    let config = &config.runners[0];
-    let case = TestCase::parse(python::ID, config).unwrap();
-    for expected in [Some(&[("tool", "1.2.3")][..]), None] {
-        let result = TestRun {
-            reason: None, input_gap: 0, leftovers: vec![], outcome: "pass".into(), why: String::new(),
-            output: String::new(), duration_ms: 0, rows: vec![], group: None,
-        };
-        let runner = runner_fake::Fake {
-            versions: expected.map(|versions| versions.iter().map(|(name, version)| (name.to_string(), version.to_string())).collect()),
-            results: [(case.id.clone(), Ok(result))].into(),
-            ..Default::default()
-        };
-        versions::check_versions(&runner, config, || assert_passed(&runner.run(&case).unwrap()), expected);
-    }
 }
 
 #[test]

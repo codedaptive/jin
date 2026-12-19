@@ -56,12 +56,9 @@ fn left_out_reads(runs: &[Completed], launch: &Launch) -> Vec<(TestCase, String)
     }).collect()
 }
 
-type Versions<'a> = dyn Fn(&str) -> Option<Vec<(String, String)>> + Sync + 'a;
-
-#[allow(clippy::too_many_arguments)]
 pub(super) fn record(
     launch: &Launch, db: &dyn Store, platform: &str, report: &mut Report, mut runs: Vec<Completed>,
-    read_left_out: &mut Vec<(TestCase, String)>, unusable: &OnceLock<String>, versions: &Versions,
+    read_left_out: &mut Vec<(TestCase, String)>, unusable: &OnceLock<String>,
 ) {
     if runs.is_empty() { return; }
     let dropped = left_out_reads(&runs, launch);
@@ -69,14 +66,14 @@ pub(super) fn record(
         read_left_out.extend(dropped);
         return;
     }
-    let mut ids = publish(launch, db, platform, &mut runs, unusable, versions).into_iter();
+    let mut ids = publish(launch, db, platform, &mut runs, unusable).into_iter();
     save_findings(launch, db, report, &runs, unusable);
     for done in runs {
         done.report(report, ids.next().unwrap_or_default());
     }
 }
 
-fn publish(launch: &Launch, db: &dyn Store, platform: &str, runs: &mut [Completed], unusable: &OnceLock<String>, versions: &Versions) -> Vec<String> {
+fn publish(launch: &Launch, db: &dyn Store, platform: &str, runs: &mut [Completed], unusable: &OnceLock<String>) -> Vec<String> {
     for done in runs.iter_mut() {
         let file = launch.file(done.case);
         let candidate = done.run.input_gap > 0 || launch.candidates.contains(&file);
@@ -90,28 +87,11 @@ fn publish(launch: &Launch, db: &dyn Store, platform: &str, runs: &mut [Complete
         }
         key
     }).collect();
-    let mut groups = Vec::new();
-    let mut positions = BTreeMap::new();
-    for (i, done) in runs.iter().enumerate() {
-        let runner = done.case.runner.as_str();
-        let index = *positions.entry(runner).or_insert_with(|| {
-            groups.push((runner, Vec::new(), Vec::new()));
-            groups.len() - 1
-        });
-        groups[index].1.push(i);
-        groups[index].2.push(done.saved(platform, &keys[i]));
-    }
-    let mut ids = vec![String::new(); runs.len()];
-    for (runner, indices, saved) in groups {
-        match db.save_runs_made_with(&saved, runner, &versions(runner).unwrap_or_default()) {
-            Ok(results) => for (i, id) in indices.into_iter().zip(results) { ids[i] = id; },
-            Err(error) => {
-                mark(unusable, "save_runs_made_with", error);
-                return Vec::new();
-            }
-        }
-    }
-    ids
+    let saved: Vec<_> = runs.iter().zip(&keys).map(|(done, key)| done.saved(platform, key)).collect();
+    db.save_runs(&saved).unwrap_or_else(|error| {
+        mark(unusable, "save_runs", error);
+        Vec::new()
+    })
 }
 
 fn save_findings(launch: &Launch, db: &dyn Store, report: &mut Report, runs: &[Completed], unusable: &OnceLock<String>) {

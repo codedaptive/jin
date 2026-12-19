@@ -23,10 +23,6 @@ impl Cargo<'_> {
             if self.builds.lock().unwrap_or_else(|e| e.into_inner()).contains_key(&root) {
                 continue;
             }
-            if let Err(fault) = self.ask_cargo(&root) {
-                self.builds.lock().unwrap_or_else(|e| e.into_inner()).insert(root, Err(fault));
-                continue;
-            }
             by_workspace.entry(super::workspace_meta::workspace_of(self, &root)).or_default().push(root);
         }
         for (workspace, wanted) in by_workspace {

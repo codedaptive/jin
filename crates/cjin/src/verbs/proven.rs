@@ -53,6 +53,7 @@ fn proven_inner(args: &[String], report: &mut Report) -> Result<(), String> {
             }
         };
         let world = World {
+            call: None,
             top: &ctx.repo.top, config: &ctx.config, store, ting: &ting, repo: &Git, runners: &runners,
             rows: &ctx.evaluator, platform: &platform, ready: &|_| false, fits: &|_| false, say: &say,
         };

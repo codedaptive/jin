@@ -40,10 +40,6 @@ mod build_prefix_tests;
 pub use build_prefix::build_prefix;
 mod run_build;
 pub use run_build::run_build;
-mod version_question;
-pub use version_question::version_question;
-#[cfg(test)]
-mod version_question_tests;
 mod wait_end;
 pub use wait_end::WaitEnd;
 mod wait_stoppable;

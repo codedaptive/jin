@@ -25,6 +25,10 @@ impl Observations for MissingStore<'_> {
         self.write(vec![String::new(); runs.len()], |s| s.save_runs(runs))
     }
 
+    fn save_runs_made_with(&self, runs: &[SavedRun], runner: &str, tools: &[(String, String)]) -> Result<Vec<String>, String> {
+        self.write(vec![String::new(); runs.len()], |s| s.save_runs_made_with(runs, runner, tools))
+    }
+
     fn save_run(&self, run: &SavedRun) -> Result<String, String> {
         self.write(String::new(), |s| s.save_run(run))
     }

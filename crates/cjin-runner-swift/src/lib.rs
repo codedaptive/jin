@@ -7,9 +7,7 @@ mod commit_of;
 mod evicted;
 mod folder_key;
 mod is_ancestor;
-mod learned_versions;
 mod listed_now;
-mod swift_version;
 mod package_name;
 mod record;
 mod record_of;
@@ -60,13 +58,11 @@ pub struct Swift<'a> {
     ting: Option<&'a (dyn Ting + Sync)>,
     ting_failed: OnceLock<TingError>,
     packages: Mutex<BTreeMap<String, Package>>,
-    built: Mutex<BTreeMap<(String, String), Result<BTreeMap<String, String>, String>>>,
+    built: Mutex<BTreeMap<String, Result<BTreeMap<String, String>, String>>>,
     jobs: AtomicUsize,
     builds: TestBuilds,
     notes: Mutex<BTreeSet<String>>,
     driver: OnceLock<String>,
-    ran: Mutex<BTreeSet<String>>,
-    versions: Mutex<BTreeMap<(String, String), Result<String, String>>>,
     unplaced_holders: Mutex<BTreeMap<String, Vec<String>>>,
     planning: bool,
 }
@@ -83,7 +79,6 @@ impl<'a> Swift<'a> {
             ctx, visible, ting, ting_failed: OnceLock::new(), packages: Mutex::default(),
             built: Mutex::default(), jobs: AtomicUsize::new(jobs.max(1)),
             notes: Mutex::default(), driver: OnceLock::new(),
-            ran: Mutex::default(), versions: Mutex::default(),
             unplaced_holders: Mutex::default(), planning: false,
         }
     }
@@ -252,10 +247,6 @@ fn shown(root: &str) -> &str {
 }
 
 impl Runner for Swift<'_> {
-    fn tool_versions(&self, runner: &RunnerConfig) -> Option<Vec<(String, String)>> {
-        self.learned_versions(runner)
-    }
-
     fn ting_not_ready(&self) -> Option<TingError> { self.ting_failed.get().cloned() }
 
     fn list(&self, runner: &RunnerConfig, root: &str) -> Result<Discovery, ListingError> {
@@ -310,9 +301,6 @@ impl Runner for Swift<'_> {
     }
 
     fn run_file(&self, cases: &[&TestCase]) -> Result<Vec<TestRun>, RunError> {
-        if let Some(case) = cases.first() {
-            self.ran.lock().unwrap_or_else(|e| e.into_inner()).insert(case.runner.clone());
-        }
         self.run_untraced(cases)
     }
 

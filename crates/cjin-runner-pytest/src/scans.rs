@@ -1,11 +1,10 @@
-use super::pytest_versions::pytest_versions;
+//! Python records finder probes here even when the interpreter never calls stat.
 use cjin_execution::TraceInputs;
 use cjin_rows::{LIST, STAT};
 use std::path::Path;
 
 pub(super) fn read(
     path: &Path, trace: TraceInputs<'_>, reports: &mut super::results::Reports, ctx: &super::Execution<'_>,
-    versions: &mut Option<Vec<(String, String)>>,
 ) -> Result<(), String> {
     let bytes = std::fs::read(path).map_err(|e| format!("cannot read pytest scans: {e}"))?;
     let _ = std::fs::remove_file(path);
@@ -20,10 +19,6 @@ pub(super) fn read(
         }
         if kind == "P" {
             *reports = serde_json::from_str(name).map_err(|_| incomplete)?;
-            continue;
-        }
-        if kind == "V" {
-            *versions = pytest_versions(name);
             continue;
         }
         let path = Path::new(name);

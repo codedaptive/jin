@@ -4,15 +4,8 @@
 use super::*;
 
 const RENAMING: [(&str, &str); 2] = [
-    ("sample/conftest.py", "import pytest
-
-@pytest.hookimpl(wrapper=True)
-def pytest_runtest_makereport(item, call):
-    report = yield
-    if item.name == 'test_two':
-        report.nodeid = report.nodeid.replace('test_two', 'test_renamed')
-    return report
-"),
+    ("sample/conftest.py", "def pytest_collection_modifyitems(items):\n    for item in items:\n        if item.name == 'test_two':\n            \
+        item._nodeid = item._nodeid.replace('test_two', 'test_renamed')\n"),
     ("sample/test_a.py", "def test_bad():\n    assert False, 'only_bad'\n\ndef test_two():\n    pass\n"),
 ];
 

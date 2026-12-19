@@ -11,9 +11,9 @@ use cjin_runner::{Discovery, ListingError, RunError, Runner, TestRun};
 use cjin_ting::{Note, Reach, TestFile};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
-use std::sync::Mutex;
-use std::time::SystemTime;
+use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering, Ordering::Relaxed};
+use std::time::{Duration, SystemTime};
 use store_memory::Memory;
 
 pub const TESTS: [(&str, &str); 5] = [
@@ -82,10 +82,16 @@ pub struct Repo {
     pub listing_rows: bool,
     pub prepared: Mutex<Vec<usize>>,
     pub store: Memory,
+    pub call: Option<i64>,
+    pub head: Option<String>,
+    pub closed: Mutex<Vec<(i64, Option<cjin_store::Holder>)>>,
+    pub pruned: Mutex<Vec<cjin_store::Prune>>,
+    pub live: Result<Option<cjin_repo::LiveSet>, String>,
     pub requested_blobs: Mutex<Vec<String>>,
     pub asked: Mutex<Vec<String>>,
     pub holders: BTreeMap<String, String>,
     pub git_fails: BTreeMap<&'static str, String>,
+    pub clock_jump: Option<(String, Arc<AtomicU64>)>,
 }
 
 impl Repo {
@@ -126,10 +132,12 @@ impl Repo {
             lists: BTreeMap::new(),
             newest_unusable: Vec::new(),
             store: Memory::default(),
+            call: None, head: None, closed: Mutex::default(), pruned: Mutex::default(), live: Ok(None),
             requested_blobs: Mutex::default(),
             asked: Mutex::default(),
             holders: BTreeMap::new(),
             git_fails: BTreeMap::new(),
+            clock_jump: None,
         };
         repo.declare_by_blob();
         repo
@@ -156,11 +164,47 @@ impl Repo {
         })
     }
 
+    pub fn prove_on_clock(&self, clock: &AtomicU64) -> (Report, Result<Proved, String>) {
+        self.with_world(|world| {
+            let ask = Ask {
+                include_ignored: self.include_ignored,
+                level: "zut".into(), zone: Some("a".into()), base: "HEAD".into(),
+                plan: false, full: true, because: "asked".into(), jobs: self.jobs,
+            };
+            let mut report = Report::default();
+            let result = cjin_procedure::prove_on_clock(world, &ask, &mut report, &|| Duration::from_secs(clock.load(Ordering::SeqCst)));
+            (report, result)
+        })
+    }
+
+    #[allow(dead_code)]
+    pub fn prove_picked_on_clock(&self, clock: &AtomicU64) -> (Report, Result<Proved, String>) {
+        self.with_world(|world| {
+            let ask = Ask {
+                include_ignored: self.include_ignored,
+                level: "zut".into(), zone: Some("a".into()), base: "HEAD".into(),
+                plan: false, full: false, because: "asked".into(), jobs: self.jobs,
+            };
+            let mut report = Report::default();
+            let result = cjin_procedure::prove_on_clock(world, &ask, &mut report, &|| Duration::from_secs(clock.load(Ordering::SeqCst)));
+            (report, result)
+        })
+    }
+
     #[allow(dead_code)]
     pub fn proven(&self, level: &str, zone: Option<&str>) -> (Report, Result<(), String>) {
         self.with_world(|world| {
             let mut report = Report::default();
             let result = cjin_procedure::proven(world, level, zone, &mut report);
+            (report, result)
+        })
+    }
+
+    #[allow(dead_code)]
+    pub fn proven_on_clock(&self, level: &str, zone: Option<&str>, clock: &AtomicU64) -> (Report, Result<(), String>) {
+        self.with_world(|world| {
+            let mut report = Report::default();
+            let result = cjin_procedure::proven_on_clock(world, level, zone, &mut report, &|| Duration::from_secs(clock.load(Ordering::SeqCst)));
             (report, result)
         })
     }
@@ -200,15 +244,21 @@ impl Repo {
             later_calls: &self.later_calls,
             fails: self.ting_fails.as_ref(),
         };
+        let fake = repo_fake::Fake(
+            Files { tracked: self.states.keys().cloned().collect(), ..Files::default() },
+            FileStates(self.states.clone()), [("HEAD".to_string(), FileStates(self.base.clone()))].into(),
+        );
+        let inner: Box<dyn Repository> = match &self.head {
+            Some(commit) => Box::new(repo_fake::Headed(fake, commit.clone())),
+            None => Box::new(fake),
+        };
         let repo = SparseRepo {
             requested_blobs: &self.requested_blobs,
-            inner: repo_fake::Fake(
-                Files { tracked: self.states.keys().cloned().collect(), ..Files::default() },
-                FileStates(self.states.clone()), [("HEAD".to_string(), FileStates(self.base.clone()))].into(),
-            ),
+            inner,
             sparse: self.sparse.iter().cloned().collect(),
             blobs: self.blobs.clone(),
             fails: self.git_fails.clone(),
+            live: &self.live,
         };
         let files: BTreeMap<String, Row> = if self.listing_rows {
             self.outcomes.keys().map(|test| {
@@ -228,12 +278,12 @@ impl Repo {
         };
         let mut disk = self.states.clone();
         disk.retain(|file, _| !self.sparse.contains(file));
-        let rows = States(disk, self.top.clone(), self.outside.clone());
-        let refusing = refusing::Refusing(&self.store, self.refuse, &self.asked, &self.unreadable, &self.unusable, &self.unusable_at, &self.save_fails, Mutex::new(None), Mutex::new(false), &self.newest_unusable, &self.unreadable_output);
+        let rows = States(disk, self.top.clone(), self.outside.clone(), self.clock_jump.clone());
+        let refusing = refusing::Refusing(&self.store, self.refuse, &self.asked, &self.unreadable, &self.unusable, &self.unusable_at, &self.save_fails, Mutex::new(None), Mutex::new(false), &self.newest_unusable, &self.unreadable_output, &self.closed, &self.pruned);
         let store: &(dyn cjin_store::Store + Sync) = &refusing;
         let ready = |_: std::time::Duration| self.budget.is_none_or(|budget| runners.started.load(std::sync::atomic::Ordering::SeqCst) < budget);
         let world = World {
-            top: &self.top, config: &config, store, ting: &ting, repo: &repo, runners: &runners,
+            top: &self.top, call: self.call, config: &config, store, ting: &ting, repo: &repo, runners: &runners,
             rows: &rows, platform: "test", ready: &ready, fits: &ready, say: &|line: &str| self.said.lock().unwrap().push(line.to_string()),
         };
         act(&world)
@@ -312,9 +362,13 @@ struct TestTing<'a> {
 }
 
 impl TestTing<'_> {
-    fn later(&self) {
+    fn later(&self) -> Result<(), cjin_ting::TingError> {
         assert!(!self.forbidden, "Ting was asked");
         self.later_calls.fetch_add(1, Relaxed);
+        match self.fails {
+            Some((Question::Every, error)) => Err(error.clone()),
+            _ => Ok(()),
+        }
     }
 }
 
@@ -323,19 +377,19 @@ impl cjin_ting::Ting for TestTing<'_> {
         assert!(!self.forbidden, "Ting was asked");
         self.ready_calls.fetch_add(1, Relaxed);
         match self.fails {
-            Some((Question::Fresh, cjin_ting::TingError::NotReady(reason))) => Err(reason.clone()),
-            Some((Question::Fresh, error)) => Err(cjin_ting::NotReady::Failed(error.to_string())),
+            Some((Question::Fresh | Question::Every, cjin_ting::TingError::NotReady(reason))) => Err(reason.clone()),
+            Some((Question::Fresh | Question::Every, error)) => Err(cjin_ting::NotReady::Failed(error.to_string())),
             _ => self.inner.ready(),
         }
     }
 
     fn check_fresh(&self) -> Result<(), cjin_ting::TingError> {
-        self.later();
+        self.later()?;
         self.inner.check_fresh()
     }
 
     fn test_files(&self) -> Result<Vec<TestFile>, cjin_ting::TingError> {
-        self.later();
+        self.later()?;
         if let Some((Question::Files, error)) = self.fails {
             return Err(error.clone());
         }
@@ -343,7 +397,7 @@ impl cjin_ting::Ting for TestTing<'_> {
     }
 
     fn reach(&self, files: &[String]) -> Result<Reach, cjin_ting::TingError> {
-        self.later();
+        self.later()?;
         if let Some((Question::Reach(file), error)) = self.fails {
             if files.iter().any(|f| f == file) {
                 return Err(error.clone());
@@ -353,7 +407,7 @@ impl cjin_ting::Ting for TestTing<'_> {
     }
 
     fn passage(&self, test: &str, paths: &[String]) -> Result<cjin_ting::Passage, cjin_ting::TingError> {
-        self.later();
+        self.later()?;
         if let Some((Question::Passage, error)) = self.fails {
             return Err(error.clone());
         }
@@ -361,32 +415,33 @@ impl cjin_ting::Ting for TestTing<'_> {
     }
 
     fn dependents(&self, files: &[String], among: &[String]) -> Result<Reach, cjin_ting::TingError> {
-        self.later();
+        self.later()?;
         self.inner.dependents(files, among)
     }
 
     fn declared(&self, name: &str) -> Result<Vec<cjin_ting::Declaration>, cjin_ting::TingError> {
-        self.later();
+        self.later()?;
         self.inner.declared(name)
     }
 
     fn declared_all(&self, names: &[String], under: &str) -> Result<BTreeMap<String, Vec<cjin_ting::Declaration>>, cjin_ting::TingError> {
-        self.later();
+        self.later()?;
         self.inner.declared_all(names, under)
     }
 
     fn mentioned_all(&self, names: &[String], under: &str) -> Result<BTreeMap<String, Vec<String>>, cjin_ting::TingError> {
-        self.later();
+        self.later()?;
         self.inner.mentioned_all(names, under)
     }
 }
 
 struct SparseRepo<'a> {
     requested_blobs: &'a Mutex<Vec<String>>,
-    inner: repo_fake::Fake,
+    inner: Box<dyn Repository>,
     sparse: BTreeSet<String>,
     blobs: BTreeMap<String, String>,
     fails: BTreeMap<&'static str, String>,
+    live: &'a Result<Option<cjin_repo::LiveSet>, String>,
 }
 
 impl SparseRepo<'_> {
@@ -396,6 +451,13 @@ impl SparseRepo<'_> {
 }
 
 impl Repository for SparseRepo<'_> {
+    fn head(&self, top: &Path) -> Result<Option<String>, String> {
+        self.fail("head")?;
+        self.inner.head(top)
+    }
+    fn live_set(&self, _: &Path) -> Result<Option<cjin_repo::LiveSet>, String> {
+        self.live.clone()
+    }
     fn files(&self, top: &Path) -> Result<Files, String> {
         self.fail("files")?;
         self.inner.files(top)
@@ -467,10 +529,6 @@ impl Runners for Fakes<'_> {
 }
 
 impl Runner for Fakes<'_> {
-    fn tool_versions(&self, _runner: &RunnerConfig) -> Option<Vec<(String, String)>> {
-        None
-    }
-
     fn ting_not_ready(&self) -> Option<cjin_ting::TingError> {
         assert_eq!(self.started.load(std::sync::atomic::Ordering::SeqCst), 0);
         self.placement_error.clone()
@@ -551,7 +609,7 @@ impl Runner for Fakes<'_> {
     }
 }
 
-struct States(BTreeMap<String, String>, PathBuf, BTreeMap<String, String>);
+struct States(BTreeMap<String, String>, PathBuf, BTreeMap<String, String>, Option<(String, Arc<AtomicU64>)>);
 
 impl RowSource for States {
     fn top(&self) -> &Path {
@@ -565,6 +623,9 @@ impl RowSource for States {
     }
     fn forget(&self) {}
     fn now(&self, kind: &str, name: &str) -> Row {
+        if let Some((_, clock)) = self.3.as_ref().filter(|(file, _)| file == name) {
+            clock.fetch_add(61, Ordering::SeqCst);
+        }
         if kind == STAT {
             return Row::new(kind, name, if self.0.contains_key(name) { "f" } else { "-" });
         }
@@ -572,6 +633,9 @@ impl RowSource for States {
     }
     fn current(&self, row: &Row) -> String {
         if row.kind == cjin_rows::DECL || cjin_rows::settled(row) {
+            if let Some((_, clock)) = self.3.as_ref().filter(|(file, _)| file == &row.name) {
+                clock.fetch_add(61, Ordering::SeqCst);
+            }
             return row.hash.clone();
         }
         self.now(&row.kind, &row.name).hash
