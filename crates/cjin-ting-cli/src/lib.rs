@@ -8,6 +8,7 @@ mod later;
 mod must_end;
 mod named;
 mod new;
+mod not_read_in_time;
 mod parse_grep;
 mod parse_not_yet;
 mod parse_query;
@@ -18,6 +19,7 @@ mod path_globs;
 mod poll_checkpoint;
 mod preview;
 mod refuse_after_stop;
+mod required_fields;
 mod run;
 mod start_sync;
 mod status;
@@ -30,7 +32,13 @@ mod watch_sync;
 mod new_tests;
 
 #[cfg(test)]
+mod not_read_in_time_tests;
+
+#[cfg(test)]
 mod parse_not_yet_tests;
+
+#[cfg(test)]
+mod parse_reach_tests;
 
 #[cfg(test)]
 mod parse_status_tests;
@@ -43,6 +51,9 @@ mod path_globs_tests;
 
 #[cfg(test)]
 mod preview_tests;
+
+#[cfg(test)]
+mod required_fields_tests;
 
 #[cfg(test)]
 mod told_to_stop_tests;

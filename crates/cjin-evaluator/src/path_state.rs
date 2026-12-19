@@ -4,8 +4,6 @@ use cjin_rows::blob_id;
 use std::path::Path;
 
 use cjin_rows::{ABSENT, DIRECTORY};
-/// The state of `path`: `-` when absent, `d` for a directory, the git blob id of a file's bytes followed by `+x`
-/// when it is executable. Inside the worktree and outside it alike, a file is compared by its bytes.
 pub(super) fn path_state(path: &Path) -> String {
     let Ok(meta) = std::fs::metadata(path) else {
         return ABSENT.to_string();
@@ -16,16 +14,22 @@ pub(super) fn path_state(path: &Path) -> String {
     file_state(path, &meta, blob_id)
 }
 
-/// Include execute permission in both worktree and installed program states.
 pub(super) fn file_state(path: &Path, meta: &std::fs::Metadata, hash: fn(&[u8]) -> String) -> String {
-    let Ok(bytes) = std::fs::read(path) else {
-        return ABSENT.to_string();
+    let mut state = match std::fs::read(path) {
+        Ok(bytes) => hash(&bytes),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return ABSENT.to_string(),
+        Err(_) => unreadable(meta),
     };
-    let mut state = hash(&bytes);
     if is_executable(meta) {
         state.push_str("+x");
     }
     state
+}
+
+fn unreadable(meta: &std::fs::Metadata) -> String {
+    let modified = meta.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok());
+    let modified = modified.map_or_else(String::new, |d| format!("{}.{:09}", d.as_secs(), d.subsec_nanos()));
+    format!("unreadable:{}:{modified}", meta.len())
 }
 
 #[cfg(unix)]

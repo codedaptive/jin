@@ -1,32 +1,29 @@
 // codechi:test rit
 use super::*;
 
-fn interrupted(body: &str) -> String {
-    let mut error = None;
+fn interrupted(body: &str, cause: &str) {
     fixture("pytest", &["sample/test_a.py"], |ctx| {
         let test = format!("import os, sys\ndef test_one():\n    {body}\n    os._exit(0)");
         std::fs::write(ctx.evaluator.top().join("sample/test_a.py"), test).unwrap();
         let case = TestCase::parse(ID, &ctx.config.runners[0]).unwrap();
-        error = Pytest::new(ctx).run(&case).err();
+        let runner = Pytest::new(ctx);
+        assert_unknown(runner.run(&case), ID);
+        assert_fault_note(&runner.notes(), ID, cause);
     });
-    match error {
-        Some(RunError::Pending { message, tracer_fault: true, tree_changed: false, .. }) => message,
-        other => panic!("expected a local trace fault, got {other:?}"),
-    }
 }
 
 #[test]
-fn missing_scans_are_a_tracer_fault() {
-    assert!(interrupted("pass").contains("cannot read pytest scans"));
+fn missing_scans_leave_the_test_unknown_and_name_the_fault() {
+    interrupted("pass", "cannot read pytest scans");
 }
 
 #[test]
-fn truncated_scans_are_a_tracer_fault() {
+fn truncated_scans_leave_the_test_unknown_and_name_the_fault() {
     let body = r#"from __main__ import write_scans
     path = sys.orig_argv[3]
     write_scans(path, probes=['/missing.py'])
     os.truncate(path, os.path.getsize(path) - 1)"#;
-    assert!(interrupted(body).contains("incomplete pytest scans"));
+    interrupted(body, "incomplete pytest scans");
 }
 
 #[test]
@@ -36,7 +33,7 @@ fn successive_traces_receive_distinct_scan_arguments_outside_the_environment() {
         let runner = Pytest::new(Execution { tracer: &tracer, ..ctx });
         let case = TestCase::parse(ID, &ctx.config.runners[0]).unwrap();
         for _ in 0..2 {
-            assert!(matches!(runner.run(&case), Err(RunError::Pending { tracer_fault: true, .. })));
+            assert_unknown(runner.run(&case), ID);
         }
         let calls = tracer.calls.lock().unwrap();
         assert_ne!(calls[0].args[2], calls[1].args[2]);
@@ -70,14 +67,14 @@ def test_one():
 }
 
 #[test]
-fn interrupted_pytest_names_the_stop_and_keeps_the_trace_unproven() {
+fn interrupted_pytest_leaves_the_test_unknown_and_names_the_stop() {
     fixture("pytest", &[], |ctx| {
         let why = "it passed its 30 s deadline";
         let tracer = Fake::new([Traced { why: why.into(), ..Default::default() }]);
         let case = TestCase::parse(ID, &ctx.config.runners[0]).unwrap();
-        let error = Pytest::new(Execution { tracer: &tracer, ..ctx }).run(&case).unwrap_err();
-        let RunError::Pending { message, tracer_fault: true, .. } = error else { panic!("{error:?}") };
-        assert!(message.contains(why) && message.contains("cannot read pytest scans"), "{message}");
+        let runner = Pytest::new(Execution { tracer: &tracer, ..ctx });
+        assert_unknown(runner.run(&case), ID);
+        assert_fault_note(&runner.notes(), ID, why);
     });
 }
 
@@ -97,7 +94,7 @@ fn a_test_stopped_by_its_limit_is_its_own_error_and_a_file_run_is_retried_test_b
         let error = runner.run_file(&[&case, &two]).unwrap_err();
         assert!(matches!(&error, RunError::Unknown { message, .. } if message.contains("unknown test")), "{error:?}");
         let calls = tracer.calls.lock().unwrap();
-        let limit = cjin_runner::TEST_DEADLINE;
+        let limit = cjin_runner::test_deadline();
         let end = std::time::Duration::from_secs(5);
         assert_eq!((calls[0].limit, calls[1].limit), (limit, limit * 2 + end), "30 s for each test of a run, and 5 s to end it");
     });

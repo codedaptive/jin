@@ -6,10 +6,10 @@ use cjin_tracer::{Process, Traced};
 use store_memory::Memory;
 
 fn script_run(read: &str, expected: Option<&str>) {
-    script_run_storing(read, expected, &[]);
+    script_run_storing(read, expected, &[], &[], false);
 }
 
-fn script_run_storing(read: &str, expected: Option<&str>, stored: &[cjin_rows::Row]) {
+fn script_run_storing(read: &str, expected: Option<&str>, stored: &[cjin_rows::Row], tracked: &[&str], pending: bool) {
     let Some(dir) = fixture() else { return };
     let top = dir.join("work");
     let target = dir.join("real");
@@ -56,10 +56,16 @@ fn script_run_storing(read: &str, expected: Option<&str>, stored: &[cjin_rows::R
         vec![]
     });
     let tracer = tracer_fake::Fake::new([build, Traced::default()]);
+    let tracked = tracked.iter().map(|name| (*name).to_owned()).collect();
     let ctx = Execution { config: &config, evaluator: &evaluator, state: &dir, tracer: &tracer,
-        tracked: &Default::default(), events: None, tools: None };
-    let runner = Cargo::new(ctx, ctx.tracked).with_build_reads(&store);
+        tracked: &tracked, events: None, tools: None };
+    let runner = Cargo::new(ctx).with_build_reads(&store);
     let result = runner.run(&TestCase::parse("r:a/test/suite::one", &config.runners[0]).unwrap());
+    if pending {
+        assert!(matches!(&result, Err(RunError::Pending { tree_changed: true, message, .. })
+            if message.contains("Cargo.lock")), "{result:?}");
+        return;
+    }
     match expected {
         Some(input) => {
             let run = result.unwrap();
@@ -67,7 +73,11 @@ fn script_run_storing(read: &str, expected: Option<&str>, stored: &[cjin_rows::R
             assert!(built.contains(&evaluator.now(WT, input)), "a compiler input is not among what the test is built from: {built:?}");
             assert!(!run.rows.contains(&evaluator.now(WT, input)), "a compiler input was taken for a read (ruling 69)");
         }
-        None => assert!(matches!(&result, Err(RunError::Fatal(e)) if e.contains(read)), "{result:?}"),
+        None => {
+            assert!(result.is_ok(), "{result:?}");
+            let gaps: Vec<_> = runner.notes().into_iter().filter(|n| n.contains("did not attribute")).collect();
+            assert!(matches!(gaps.as_slice(), [line] if line.contains(read)), "{gaps:?}");
+        }
     }
 }
 
@@ -80,7 +90,14 @@ fn build_script_launching_a_workspace_program_inherits_its_build_reads() {
 fn a_settled_row_never_makes_stored_build_reads_stale() {
     let lock = cjin_rows::Row::new(WT, "Cargo.lock", "an older lock");
     let toolchain = cjin_rows::Row::new(cjin_rows::DECL, "version:rustc -vV", "an older compiler");
-    script_run_storing("debug/the-program", Some("program-input"), &[lock, toolchain]);
+    script_run_storing("debug/the-program", Some("program-input"), &[lock, toolchain], &["Cargo.lock"], false);
+}
+
+#[test]
+fn an_untracked_missing_lock_makes_stored_build_reads_stale() {
+    let lock = cjin_rows::Row::new(WT, "Cargo.lock", "an older lock");
+    let toolchain = cjin_rows::Row::new(cjin_rows::DECL, "version:rustc -vV", "an older compiler");
+    script_run_storing("debug/the-program", Some("program-input"), &[lock, toolchain], &[], true);
 }
 
 #[test]
@@ -89,12 +106,12 @@ fn real_script_image_matches_symlinked_target_and_its_own_out_dir() {
 }
 
 #[test]
-fn an_out_dir_of_a_package_cargo_metadata_does_not_list_is_refused() {
+fn an_out_dir_of_a_package_cargo_metadata_does_not_list_is_named_and_the_build_stands() {
     script_run("debug/build/b/abc/out/the-program", None);
 }
 
 #[test]
-fn unreported_program_used_by_a_script_is_refused() {
+fn unreported_program_used_by_a_script_is_named_and_the_build_stands() {
     script_run("release/the-program", None);
 }
 
@@ -116,7 +133,7 @@ fn finishing_the_builds_releases_the_target_while_metadata_stays_cached() {
     let tracer = tracer_fake::Fake::new([fresh.clone(), Traced::default(), fresh, Traced::default()]);
     let ctx = Execution { config: &config, evaluator: &evaluator, state: &dir, tracer: &tracer,
         tracked: &Default::default(), events: None, tools: None };
-    let start = || Cargo::new(ctx, ctx.tracked).with_build_reads(&store);
+    let start = || Cargo::new(ctx).with_build_reads(&store);
     let case = TestCase::parse("r:a/test/suite::one", &config.runners[0]).unwrap();
     let first = start();
     first.prebuild_cargo(&["a".into()]);
@@ -128,7 +145,7 @@ fn finishing_the_builds_releases_the_target_while_metadata_stays_cached() {
 }
 
 #[test]
-fn a_stale_data_file_in_deps_is_not_an_input_of_this_unit() {
+fn a_stale_data_file_in_deps_is_named_and_not_an_input_of_this_unit() {
     script_run("debug/deps/stale.data", None);
 }
 
