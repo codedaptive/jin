@@ -569,6 +569,18 @@ these bounds.
 the decision holds for the whole run: Ting's picks or the wide set, never some of each. Every question the run needs
 from Ting is asked before the first launch, as the size line already needs (rule 9.3).
 
+When one of those questions finds Ting not ready after Jin began with Ting's picks, Jin goes wide from there.
+- **What it drops.** Everything the picked attempt drew from Ting's answers: its picks, and any file it named under
+  rule 11.9 by Ting's reach. The wide run decides those afresh by its own rules.
+- **What stands.** Every other fault and finding the attempt met, such as a git fault or a listing that failed. A
+  restart never loses a fault Jin has met.
+
+`--plan` decides the same way from what it knows without building (rule 9.4).
+- It places tests from the listings Jin keeps, and asks Ting the same placement questions `prove` would ask of them.
+- Where a root has no kept listing, those questions cannot be asked yet. The plan says that root's tests are not yet
+  known, and that `prove` decides once it has listed them whether the run goes wide.
+- So where `--plan` says it is wide or picked, `prove` agrees.
+
 - **The zones.** The change touches each zone holding a changed file. When a shared zone holds one, the change
   touches every zone. `--zone` visits the zone named, and every zone when it names a shared one.
 - **What a result covers.** A test's result is taken to cover its whole zone with the shared zones; a result of a test
@@ -1235,7 +1247,12 @@ never an input, and never counted as a read of a file git does not track.
 - for pytest, every Python file of the repository as well, because pytest loads code from anywhere and its roots say
   only where tests are collected;
 - every file from which Ting reaches a test it lists, and every file that a stored result of such a test was built
-  from or read. In a wide run, the files a result of such a test covers (rule 7.8) stand for Ting's reach.
+  from or read. In a wide run Ting's reach is not known, and nothing stands in for it here. A file is covered by the
+  first two bullets, or by what a stored result was built from or read. The zone a wide result covers (rule 7.8)
+  decides what goes stale and what runs, never that a file is covered. So a wide run never passes over a file that a
+  picked run would name. It can name one that only Ting's reach would have covered: a file outside every runner's
+  roots that no stored result was built from or read. That is `no-runner` as usual. The fault lies in where the file
+  sits, its slower path needs no Ting, and so Ting's state is not what makes it a fault (rule 7.7).
 
 When a changed Rust, Python or Swift file (`.rs`, `.py`, `.swift`) inside the scope (rule 6.1) is covered by no runner
 that `jin.toml` declares, `prove` and `--plan` name each such file and say that no runner lists tests for it. The
