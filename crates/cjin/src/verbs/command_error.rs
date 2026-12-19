@@ -3,6 +3,9 @@ use crate::stop_said::stop_said;
 
 pub(super) fn command_error(error: &str, allow_finding: bool) -> i32 {
     let (exit, message, ended) = error_exit(error, allow_finding);
+    if exit == 4 {
+        crate::fault_log::log_report([crate::fault_log::fault_reason(&message).unwrap_or_else(|| "internal".into())], false);
+    }
     if let Some(line) = cjin_runner::take_held_open_line() {
         eprintln!("cjin: {line}");
     }

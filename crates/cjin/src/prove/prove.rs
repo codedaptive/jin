@@ -32,6 +32,7 @@ pub(crate) fn prove(args: &ProveArgs) -> i32 {
             Err(message) => return crate::verbs::problem(report, &message, args.json, true),
         }
     }
+    crate::fault_log::log_report(report.refusal.as_deref().and_then(crate::fault_log::fault_reason), report.wide.is_some());
     println!("{}", if args.json { report.json() } else { report.text() });
     report.exit
 }

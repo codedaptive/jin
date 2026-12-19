@@ -16,6 +16,7 @@ pub(crate) fn proven(args: &[String]) -> i32 {
     if let Err(e) = proven_inner(args, &mut report) {
         return super::problem(report, &e, json, true);
     }
+    crate::fault_log::log_report(report.refusal.as_deref().and_then(crate::fault_log::fault_reason), report.wide.is_some());
     if json {
         println!("{}", report.json());
     } else {

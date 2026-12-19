@@ -24,7 +24,10 @@ pub(crate) fn listed_test_files(ting: &(dyn Ting + Sync), known: &BTreeSet<Strin
     let (tests, _, _, refused) = found?;
     remember(&ctx, &refused, &call)?;
     if let Some(fatal) = &refused.fatal {
-        return Err(super::build_stop::build_stop(fatal, &refused.messages));
+        if let Some(stop) = super::build_stop::build_stop(fatal) {
+            return Err(stop);
+        }
+        return Ok((BTreeSet::new(), vec![format!("a runner's listing failed: {fatal}")], Unplaced::new()));
     }
     let mut files = BTreeSet::new();
     let mut unplaced = Unplaced::new();

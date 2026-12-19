@@ -2,10 +2,12 @@ mod context;
 mod error_exit;
 #[cfg(test)]
 mod error_exit_tests;
+mod fault_log;
 mod git_fault;
 #[cfg(test)]
 mod git_fault_tests;
 mod internal_path;
+mod jin_version;
 mod missing_reads;
 mod protected_note;
 #[cfg(test)]
@@ -39,6 +41,7 @@ pub(crate) static STARTED: std::sync::OnceLock<std::time::Instant> = std::sync::
 pub(crate) static STOP_SAID: AtomicBool = AtomicBool::new(false);
 
 fn main() {
+    crate::fault_log::enable();
     stop_signals::install_stop_signals();
     STARTED.get_or_init(std::time::Instant::now);
     let args: Vec<String> = std::env::args().skip(1).collect();

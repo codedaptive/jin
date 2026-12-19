@@ -1,13 +1,15 @@
 use super::build_stop::build_stop;
 
 #[test]
-fn build_errors_stop_init() {
+fn only_findings_stop_init() {
     for (fatal, expected) in [
-        ("4:build failed\ntool fault: internal; slower path: run the tests",
-         "1:a runner's build failed, so cjin init wrote nothing:\ncrates/a: Cargo build failed with exit 101: err"),
+        ("1:Cargo build failed with exit 101: err",
+         Some("1:cjin init stopped and wrote nothing:\nCargo build failed with exit 101: err")),
         ("1:x tests y, which no longer exists...\nerr",
-         "1:a runner's build failed, so cjin init wrote nothing:\nx tests y, which no longer exists...\nerr"),
+         Some("1:cjin init stopped and wrote nothing:\nx tests y, which no longer exists...\nerr")),
+        ("4:cargo not found\ntool fault: tool-missing; slower path: install cargo", None),
+        ("4:listing refused\ntool fault: internal; slower path: run the tests", None),
     ] {
-        assert_eq!(build_stop(fatal, &["crates/a: Cargo build failed with exit 101: err".into()]), expected, "{fatal}");
+        assert_eq!(build_stop(fatal).as_deref(), expected, "{fatal}");
     }
 }

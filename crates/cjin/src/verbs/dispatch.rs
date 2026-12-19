@@ -39,9 +39,8 @@ fn run_verb(args: &[String]) -> i32 {
     }
 }
 
-/// Print Cargo's version and the release build ID, followed by usage for help requests.
 fn version(with_usage: bool) -> i32 {
-    println!("cjin {} ({})", env!("CARGO_PKG_VERSION"), option_env!("CJIN_BUILD").unwrap_or("dev"));
+    println!("cjin {}", crate::jin_version::jin_version());
     if with_usage {
         println!("{USAGE}");
     }

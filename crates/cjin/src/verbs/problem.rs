@@ -12,6 +12,7 @@ pub(crate) fn problem(mut report: Report, error: &str, json: bool, allow_finding
     report.exit = if cjin_report::finish::exit_code(&report, false) == 1 { 1 } else { exit };
     if exit == 4 {
         let message = exit4_message(earlier, stop_said(usize::from(ended)), message);
+        crate::fault_log::log_report([crate::fault_log::fault_reason(&message).unwrap_or_else(|| "internal".into())], false);
         if report.exit == 4 && !json {
             eprintln!("cjin: {message}");
             return 4;
