@@ -5,7 +5,7 @@ use super::{
     set_aside::set_aside,
     Evaluator,
 };
-use cjin_rows::{is_build_output, left_out_read, ReadRows, Row, RowSource, ABSENT, LIST, OUT, STAT, WT};
+use cjin_rows::{is_build_output, is_unreadable, left_out_read, ReadRows, Row, RowSource, ABSENT, LIST, OUT, STAT, WT};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
@@ -50,7 +50,12 @@ impl RowSource for Evaluator {
             })
             .find(|r| match std::fs::metadata(self.top.join(&r.name)) {
                 Ok(_) if r.kind == OUT && r.hash == ABSENT => true,
-                Ok(meta) => meta.modified().is_ok_and(|t| t >= started),
+                Ok(meta) => {
+                    let was_unreadable = is_unreadable(&r.hash);
+                    meta.modified().is_ok_and(|t| t >= started)
+                        || ((r.kind == OUT || was_unreadable) && is_unreadable(&self.machine(r)) != was_unreadable)
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => !is_unreadable(&r.hash),
                 Err(_) => r.hash != ABSENT && !left_out_read(r, &self.left_out, &self.tracked),
             })
             .map(|r| r.name.clone())

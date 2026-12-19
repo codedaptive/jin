@@ -1,12 +1,14 @@
-//! What a path holds now.
-
-use cjin_rows::blob_id;
+use cjin_rows::{blob_id, ABSENT, DIRECTORY, UNREADABLE};
+use std::io::ErrorKind;
 use std::path::Path;
+use std::sync::OnceLock;
+use std::time::{SystemTime, UNIX_EPOCH};
 
-use cjin_rows::{ABSENT, DIRECTORY};
 pub(super) fn path_state(path: &Path) -> String {
-    let Ok(meta) = std::fs::metadata(path) else {
-        return ABSENT.to_string();
+    let meta = match std::fs::metadata(path) {
+        Ok(meta) => meta,
+        Err(e) if e.kind() == ErrorKind::PermissionDenied => return unreadable(),
+        Err(_) => return ABSENT.to_string(),
     };
     if meta.is_dir() {
         return DIRECTORY.to_string();
@@ -17,8 +19,8 @@ pub(super) fn path_state(path: &Path) -> String {
 pub(super) fn file_state(path: &Path, meta: &std::fs::Metadata, hash: fn(&[u8]) -> String) -> String {
     let mut state = match std::fs::read(path) {
         Ok(bytes) => hash(&bytes),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return ABSENT.to_string(),
-        Err(_) => unreadable(meta),
+        Err(e) if e.kind() == ErrorKind::NotFound => return ABSENT.to_string(),
+        Err(_) => return unreadable(),
     };
     if is_executable(meta) {
         state.push_str("+x");
@@ -26,10 +28,13 @@ pub(super) fn file_state(path: &Path, meta: &std::fs::Metadata, hash: fn(&[u8]) 
     state
 }
 
-fn unreadable(meta: &std::fs::Metadata) -> String {
-    let modified = meta.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok());
-    let modified = modified.map_or_else(String::new, |d| format!("{}.{:09}", d.as_secs(), d.subsec_nanos()));
-    format!("unreadable:{}:{modified}", meta.len())
+pub(super) fn unreadable() -> String {
+    static TOKEN: OnceLock<String> = OnceLock::new();
+    let token = TOKEN.get_or_init(|| {
+        let nanos = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();
+        format!("{}.{nanos}", std::process::id())
+    });
+    format!("{UNREADABLE}{token}")
 }
 
 #[cfg(unix)]
