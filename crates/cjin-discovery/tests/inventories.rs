@@ -102,6 +102,23 @@ fn failed_listing_keeps_its_error_after_the_test_of_a_deleted_file() {
 }
 
 #[test]
+fn a_failed_build_listing_is_its_roots_stop_and_is_not_kept() {
+    let configs = [RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["p".into()], program: None }];
+    let db = Memory::default();
+    let reads = vec![Row::new(WT, "p/src/lib.rs", "h"), Row::new(cjin_rows::LIST, "p", "d")];
+    let error = cjin_runner::ListingError::Failed { message: "Cargo build failed exit 101: error[E0425]".into(), reads };
+    let runner = Fake { listing_error: Some(error), ..Default::default() };
+    for call in ["first", "second"] {
+        let (tests, listed, _, refused) = discover_all(&configs, &|_| &runner, &|_| {}, &|row| row.hash.clone(), &db).unwrap();
+        assert_eq!(refused.fatal.as_deref(), Some("1:Cargo build failed exit 101: error[E0425]"), "{call}");
+        assert_eq!(refused.failed, ["r:p"], "{call}");
+        assert_eq!(refused.messages, ["r:p: Cargo build failed exit 101: error[E0425]"], "{call}");
+        assert!(tests.is_empty() && listed.is_empty(), "{call}");
+        assert!(db.inventories_of("r:p").unwrap().is_empty(), "{call}");
+    }
+}
+
+#[test]
 fn a_deadline_faults_its_root_and_the_bound_ends_the_call() {
     let db = Memory::default();
     let configs = [
