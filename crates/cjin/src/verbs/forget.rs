@@ -26,14 +26,18 @@ pub(crate) fn forget(args: &[String]) -> i32 {
         let call = StoreCall::new();
         with_store(&ctx, OpenMode::Write, &call, &mut |db| {
             let named = std::slice::from_ref(test);
-            let regs = db.registrations_of(named)?;
+            let mut regs = db.registrations_of(named)?;
+            if regs.latest_key.get(test) == Some(&cjin_store::Newest::Unusable) {
+                call.newest_missing(test, "its inputs cannot be read");
+                regs.by_test.remove(test);
+            }
             let groups = groups_for(db, regs.by_test.get(test).into_iter().flatten().flat_map(|(_, rows)| rows))?;
             let observations = db.observations_of(named)?;
             let mut keys = Vec::new();
             let mut seen = Vec::new();
             let claimed = |row: &Row| cjin_procedure::claimed_now(&states, &ctx.evaluator, &ctx.config.zones, row);
             let now = |row: &Row| cjin_procedure::row_now(&states, &ctx.evaluator, row);
-            let newest = regs.latest_key.get(test).and_then(|key| regs.by_test.get(test)?.get(key));
+            let newest = match regs.latest_key.get(test) { Some(cjin_store::Newest::Usable(key)) => regs.by_test.get(test).and_then(|rows| rows.get(key)), _ => None };
             let accumulated: Vec<Row> = newest.map(|rows| cjin_diff::expand_groups(rows, &groups)).unwrap_or_default().into_iter()
                 .filter(is_claim).filter_map(|row| Some(Row::new(&row.kind, &row.name, claimed(&row)?))).collect();
             for (key, rows) in regs.by_test.get(test).into_iter().flatten() {
