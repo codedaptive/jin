@@ -20,15 +20,19 @@ fn split_reasons() {
         (1, vec!["fail"], Some(1), Reported, "fail", None, vec![Some(Reported)]),
         (1, vec!["pass"], Some(3), Exit(3), "error", None, vec![Some(Unclear)]),
     ] {
+        let limit = reason == Reason::Limit;
         let run = TestRun {
-            leftovers: vec![], input_gap: 0, outcome: outcome.into(), reason: Some(reason), why: String::new(),
+            leftovers: vec![], input_gap: 0, outcome: outcome.into(), reason: Some(reason), why: "slow".into(),
             output: String::new(), duration_ms: 10, rows: vec![], group: None,
         };
         let entries = ["one", "two"].into_iter().zip(&reports).map(|(node, said)| {
             (node.into(), ((*said).into(), String::new(), 1, BTreeSet::new()))
         }).collect();
         let result = split(&cases.each_ref()[..count], entries, code, run, stop);
-        assert_eq!(matches!(&result, Err(RunError::Unknown { .. })), reports.is_empty(), "{code:?} {outcome}");
+        assert_eq!(matches!(&result, Err(RunError::Unknown { .. })), reports.is_empty() && !limit, "{code:?} {outcome}");
+        if limit {
+            assert!(matches!(&result, Ok(runs) if runs[0].outcome == "error" && runs[0].why == "slow"), "{result:?}");
+        }
         let actual: Vec<_> = match result {
             Ok(runs) => runs.into_iter().map(|test| test.reason).collect(),
             Err(RunError::Partial(kept)) => kept.into_iter().map(|test| test.and_then(|t| t.reason)).collect(),
