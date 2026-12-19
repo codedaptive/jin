@@ -157,6 +157,10 @@ fn a_signed_arm64e_program_runs_traced_without_crashing() {
     let program = dir.join("mkdir");
     fs::copy("/bin/mkdir", &program).unwrap();
     assert!(Command::new("/usr/bin/codesign").args(["--force", "--sign", "-"]).arg(&program).status().unwrap().success());
+    let output = Command::new("/usr/bin/lipo").arg("-archs").arg(&program).output().unwrap();
+    let archs = String::from_utf8_lossy(&output.stdout);
+    assert!(output.status.success(), "{archs}");
+    assert!(archs.split_whitespace().any(|arch| arch == "arm64e"), "{archs}");
 
     let made = dir.join("made/deeper");
     let mut cmd = Cmd::new(&program);

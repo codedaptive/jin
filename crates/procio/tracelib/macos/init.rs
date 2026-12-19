@@ -6,6 +6,7 @@ use std::os::unix::ffi::OsStrExt;
 use std::path::PathBuf;
 
 use crate::config::{set_config, Config};
+use crate::env_var::env_var;
 use crate::quietly::quietly;
 use crate::report_fd::Report;
 
@@ -17,16 +18,16 @@ static INIT: extern "C" fn() = init;
 extern "C" fn init() {
     crate::quietly::initialize();
     quietly(|| {
-        let Some(reports) = env::var_os("JIN_TRACE_DIR").filter(|dir| !dir.is_empty()) else { return };
-        let Some(inserted) = env::var_os("DYLD_INSERT_LIBRARIES") else { return };
+        let Some(reports) = env_var(c"JIN_TRACE_DIR").filter(|dir| !dir.is_empty()) else { return };
+        let Some(inserted) = env_var(c"DYLD_INSERT_LIBRARIES") else { return };
         let Some(library) = inserted.as_bytes().split(|byte| *byte == b':').next().filter(|first| !first.is_empty())
         else {
             return;
         };
-        let tools = env::var_os("JIN_TOOLS").filter(|dir| !dir.is_empty()).map(PathBuf::from);
-        let unseen = env::var_os("JIN_UNSEEN");
+        let tools = env_var(c"JIN_TOOLS").filter(|dir| !dir.is_empty()).map(PathBuf::from);
+        let unseen = env_var(c"JIN_UNSEEN");
         let reports = env::split_paths(&reports).filter(|p| !p.as_os_str().is_empty()).map(Report::start).collect();
-        let named_reads = env::var_os("JIN_NAMED_READS").is_some();
+        let named_reads = env_var(c"JIN_NAMED_READS").is_some();
         set_config(Config { named_reads, library: PathBuf::from(OsStr::from_bytes(library)), reports, tools, unseen });
     });
 }

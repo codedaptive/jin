@@ -3,7 +3,7 @@
 use std::ffi::c_void;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use crate::config::config;
+use crate::config::current_config;
 use crate::sys::__error;
 
 static INSIDE: AtomicUsize = AtomicUsize::new(usize::MAX);
@@ -34,7 +34,7 @@ pub(crate) fn quietly(record: impl FnOnce()) {
         record();
         // SAFETY: the same key belongs to this thread for the duration of the call.
         unsafe { pthread_setspecific(key, std::ptr::null()) };
-    } else if let Some(config) = config() {
+    } else if let Some(config) = current_config() {
         for report in &config.reports {
             report.remove_marker();
         }
