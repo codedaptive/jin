@@ -36,6 +36,7 @@ impl Ended {
                 let tail: Vec<&str> = text.lines().filter(|l| !l.trim().is_empty()).rev().take(15).collect();
                 Err(format!("{what} exited with {status}:\n{}", tail.into_iter().rev().collect::<Vec<_>>().join("\n")))
             }
+            None if crate::stop_requested() => Err(crate::told_to_stop(what)),
             None if self.bounded => Err(format!(
                 "{what} was stopped at the bound --within gave this invocation, with every process it started. Give a \
                  larger --within, or none."
