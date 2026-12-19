@@ -1,4 +1,7 @@
 mod begin;
+mod carried_env;
+#[cfg(test)]
+mod carried_env_tests;
 mod check;
 mod changes;
 mod command;
@@ -18,6 +21,7 @@ use cjin_cases::JinConfig;
 use cjin_rows::RowSource;
 use cjin_tracer::Tracer;
 pub use begin::begin;
+pub use carried_env::carried_env;
 pub use command::Command;
 pub use execute::execute;
 pub use refused::Refused;
