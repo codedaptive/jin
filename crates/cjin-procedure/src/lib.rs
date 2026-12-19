@@ -33,6 +33,7 @@ mod mark_left;
 #[cfg(test)]
 mod mark_left_tests;
 mod path_of;
+mod picked_input;
 mod proved;
 mod prove;
 mod proven;
@@ -54,6 +55,7 @@ mod spare;
 mod spareable;
 mod split;
 mod stored;
+mod target_contains;
 mod tracked_files;
 #[cfg(test)]
 mod tracked_files_tests;
