@@ -283,7 +283,7 @@ impl Runner for Swift<'_> {
         if !unplaced.is_empty() {
             return Err(pending(unplaced.join("\n")));
         }
-        let (tests, new_holders, failed) = place_listed::place_listed(self.available_ting(), &runner.name, root, &targets, &ours);
+        let (tests, new_holders, failed) = place_listed::place_listed(self.available_ting(), &runner.name, root, &package.root, &ours);
         if let Some(error) = failed {
             let _ = self.ting_failed.set(error);
         }

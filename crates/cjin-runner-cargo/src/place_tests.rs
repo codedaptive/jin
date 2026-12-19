@@ -44,8 +44,12 @@ impl Ting for Fake {
         if let Some(error) = self.error.as_ref().filter(|_| calls.len() == self.fail_at) {
             return Err(error.clone());
         }
-        if under != "a" { return Ok(BTreeMap::new()); }
-        Ok([("t1", "a/src/m.rs", "m::t1"), ("n", "a/src/n.rs", "n")].into_iter()
+        let declarations = match under {
+            "a" => vec![("t1", "a/src/m.rs", "m::t1"), ("n", "a/src/n.rs", "n"), ("second", "a/src/m.rs", "second")],
+            "other" => vec![("late", "other/z.rs", "late"), ("second", "other/z.rs", "z::second")],
+            _ => vec![],
+        };
+        Ok(declarations.into_iter()
             .filter(|(name, _, _)| names.iter().any(|n| n == name))
             .map(|(name, path, qualified)| (name.into(), vec![Declaration { path: path.into(), qualified: qualified.into() }]))
             .collect())
@@ -64,14 +68,17 @@ impl Ting for Fake {
 #[test]
 fn place_keeps_answers_stops_and_returns_first_ting_error() {
     let rows = [
-        ("no_index", Some(TingError::NotReady(NotReady::NoIndex)), 2),
-        ("building", Some(TingError::NotReady(NotReady::NotYet(NotYetWhy::Building))), 2),
-        ("stale", Some(TingError::NotReady(NotReady::Stale("changed".into()))), 2),
+        ("no_index", Some(TingError::NotReady(NotReady::NoIndex)), 3),
+        ("building", Some(TingError::NotReady(NotReady::NotYet(NotYetWhy::Building))), 3),
+        ("stale", Some(TingError::NotReady(NotReady::Stale("changed".into()))), 3),
         ("not_found", Some(TingError::NotFound), 1),
-        ("silent", Some(TingError::NotReady(NotReady::Silent(30))), 2),
-        ("plain_text", Some(TingError::NotReady(NotReady::PlainText("invalid".into()))), 2),
-        ("other_error", Some(TingError::Other("question failed".into())), 2),
-        ("not_ready", Some(TingError::NotReady(NotReady::Failed("question failed".into()))), 2),
+        ("silent", Some(TingError::NotReady(NotReady::Silent(30))), 3),
+        ("plain_text", Some(TingError::NotReady(NotReady::PlainText("invalid".into()))), 3),
+        ("other_error", Some(TingError::Other("question failed".into())), 3),
+        ("not_ready", Some(TingError::NotReady(NotReady::Failed("question failed".into()))), 3),
+        ("second_declared_failure", Some(TingError::NotFound), 2),
+        ("later_declaration", Some(TingError::NotFound), 3),
+        ("two_targets", None, 4),
         ("answered", None, 4),
         ("no_ting", None, 0),
     ];
@@ -87,20 +94,32 @@ fn place_keeps_answers_stops_and_returns_first_ting_error() {
             let cargo = Cargo::new(ctx, &visible);
             let cargo = if count == 0 { cargo } else { cargo.with_ting(&fake) };
             let runner = RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["a".into()], program: None };
-            let ids = ["m::t1", "n::t2", "q::maybe", "q::missing"].map(|n| format!("r:a/test/a::{n}"));
+            let mut ids = ["m::t1", "n::t2", "q::maybe", "q::missing"].map(|n| format!("r:a/test/a::{n}")).to_vec();
             let compiled = visible.iter().filter(|f| *f != "a/tests/a.rs").cloned().collect();
-            let harnesses = [("test/a".into(), compiled)].into();
+            let mut harnesses = BTreeMap::from([("test/a".into(), compiled)]);
+            let mut names = vec!["m", "maybe", "missing", "n", "q", "t1", "t2"];
+            if name == "later_declaration" {
+                ids.push("r:a/test/a::late".into());
+                names.insert(0, "late");
+            }
+            if name == "two_targets" {
+                harnesses.insert("test/a".into(), ["a/src/m.rs".into(), "a/src/n.rs".into()].into());
+                harnesses.insert("test/b".into(), ["other/z.rs".into(), "a/src/n.rs".into()].into());
+                ids.push("r:a/test/b::z::second".into());
+                names.insert(5, "second");
+                names.push("z");
+            }
             cargo.place(&runner, &ids, &harnesses).unwrap();
             if error.is_some() {
                 let later = String::from("r:a/unit/b::later");
                 cargo.place(&runner, std::slice::from_ref(&later), &harnesses).unwrap();
                 assert_eq!(cargo.placed.lock().unwrap()[&later], "a/src/", "{name}: later placement");
             }
-            let names = ["m", "maybe", "missing", "n", "q", "t1", "t2"].map(String::from).to_vec();
+            let names: Vec<String> = names.into_iter().map(String::from).collect();
             let calls: [(String, Vec<String>, String); 4] = [
                 ("declared".into(), names.clone(), "a".into()),
-                ("mentioned".into(), names.clone(), "a".into()),
                 ("declared".into(), names.clone(), "other".into()),
+                ("mentioned".into(), names.clone(), "a".into()),
                 ("mentioned".into(), names, "other".into()),
             ];
             assert_eq!(*fake.calls.lock().unwrap(), calls[..count], "{name}: placement questions");
@@ -112,11 +131,14 @@ fn place_keeps_answers_stops_and_returns_first_ting_error() {
                 return;
             }
             let expected = match count {
-                1 => ["a/tests/"; 4],
-                2 => ["a/src/m.rs", "a/src/n.rs", "a/tests/", "a/tests/"],
+                1 | 2 => ["a/tests/"; 4],
+                3 => ["a/src/m.rs", "a/src/n.rs", "a/tests/", "a/tests/"],
                 _ => ["a/src/m.rs", "a/src/n.rs", "a/tests/a.rs", "a/tests/"],
             };
             let placed = cargo.placed.lock().unwrap();
+            if matches!(name, "later_declaration" | "two_targets") {
+                assert_eq!(placed[&ids[4]], "other/z.rs", "{name}");
+            }
             for (id, file) in ids.iter().zip(expected) {
                 assert_eq!(placed[id], file, "{name}: {id}");
             }

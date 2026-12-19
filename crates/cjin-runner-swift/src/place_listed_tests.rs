@@ -6,8 +6,8 @@ use std::cell::RefCell;
 use std::collections::BTreeMap;
 
 struct Recording {
-    failure: Option<(&'static str, TingError)>,
-    asked: RefCell<Vec<String>>,
+    failure: Option<TingError>,
+    asked: RefCell<Vec<(String, Vec<String>)>>,
 }
 
 impl Ting for Recording {
@@ -15,60 +15,61 @@ impl Ting for Recording {
     fn reach(&self, _: &[String]) -> Result<Reach, TingError> { unreachable!() }
     fn passage(&self, _: &str, _: &[String]) -> Result<Passage, TingError> { unreachable!() }
     fn declared_all(&self, names: &[String], under: &str) -> Result<BTreeMap<String, Vec<Declaration>>, TingError> {
-        self.asked.borrow_mut().push(under.into());
-        assert_eq!(names, ["check"]);
-        if let Some((folder, error)) = &self.failure {
-            if under == *folder { return Err(error.clone()); }
+        self.asked.borrow_mut().push((under.into(), names.to_vec()));
+        if let Some(error) = &self.failure {
+            return Err(error.clone());
         }
-        Ok([("check".into(), vec![Declaration {
-            path: format!("{under}/Test.swift"), qualified: "check".into(),
-        }])].into())
+        Ok([
+            ("verify".into(), vec![
+                Declaration { path: "Pkg/Tests/A/Test.swift".into(), qualified: "verify".into() },
+                Declaration { path: "Pkg/Tests/B/Extra.swift".into(), qualified: "verify".into() },
+            ]),
+            ("check".into(), vec![Declaration { path: "Pkg/Tests/B/Test.swift".into(), qualified: "check".into() }]),
+        ].into())
     }
 }
 
 #[test]
-fn place_listed_keeps_first_ting_error_and_lists_unanswered_targets_whole() {
-    let targets = ["A", "B"].map(|name| Target {
-        name: name.into(), module: name.into(), test: true, folder: format!("Tests/{name}"),
-        files: ["Test.swift", "Extra.swift", "Asset.swift", "Helper.c"].map(|f| format!("Tests/{name}/{f}")).into(),
-        resources: vec![format!("Tests/{name}/Asset.swift")], ..Target::default()
+fn place_listed_asks_once_per_package_and_places_within_each_target() {
+    let files = |name: &str| ["Test.swift", "Extra.swift", "Asset.swift", "Helper.c"].map(|f| format!("Pkg/Tests/{name}/{f}")).to_vec();
+    let [a, b] = ["A", "B"].map(|name| Target {
+        name: name.into(), module: name.into(), test: true, folder: format!("Pkg/Tests/{name}"),
+        files: files(name), resources: vec![format!("Pkg/Tests/{name}/Asset.swift")], ..Target::default()
     });
-    let ours = [("A.check()", &targets[0]), ("B.check()", &targets[1])];
-    let whole = ["r:Tests/A/::A.check()", "r:Tests/B/::B.check()"];
-    let placed = ["r:Tests/A/Test.swift::A.check()", "r:Tests/B/Test.swift::B.check()"];
-    let built_from = |name: &str| ["Test.swift", "Extra.swift", "Asset.swift", "Helper.c"].map(|f| format!("Tests/{name}/{f}")).to_vec();
+    let ours = [("A.verify()", &a), ("B.check()", &b), ("B.Suite/verify()", &b)];
+    let whole = ["r:Pkg/Tests/A/::A.verify()", "r:Pkg/Tests/B/::B.check()", "r:Pkg/Tests/B/::B.Suite/verify()"];
     let holders = BTreeMap::from([
-        (whole[0].to_string(), Kept { holders: built_from("A"), file: None }),
-        (whole[1].to_string(), Kept { holders: built_from("B"), file: None }),
+        (whole[0].to_string(), Kept { holders: files("A"), file: None }),
+        (whole[1].to_string(), Kept { holders: files("B"), file: None }),
+        (whole[2].to_string(), Kept { holders: files("B"), file: None }),
     ]);
-    for error in [
-        TingError::NotReady(NotReady::NoIndex), TingError::NotReady(NotReady::NotYet(NotYetWhy::Building)),
-        TingError::NotReady(NotReady::Stale("Test.swift".into())), TingError::NotFound,
-        TingError::NotReady(NotReady::Silent(60)), TingError::NotReady(NotReady::PlainText("oops".into())),
-        TingError::Other("bad reply".into()),
+    let batch = [(String::from("Pkg"), vec![String::from("check"), String::from("verify")])];
+    for failure in [
+        None, Some(TingError::NotReady(NotReady::NoIndex)), Some(TingError::NotReady(NotReady::NotYet(NotYetWhy::Building))),
+        Some(TingError::NotReady(NotReady::Stale("Test.swift".into()))), Some(TingError::NotFound),
+        Some(TingError::NotReady(NotReady::Silent(60))), Some(TingError::NotReady(NotReady::PlainText("oops".into()))),
+        Some(TingError::Other("bad reply".into())),
     ] {
-        let ting = Recording { failure: Some(("Tests/A", error.clone())), asked: RefCell::default() };
-        let result = place_listed(Some(&ting), "r", "Tests", &targets, &ours);
-        assert_eq!(result, (whole.map(String::from).to_vec(), holders.clone(), Some(error.clone())), "{error:?}");
-        assert_eq!(ting.asked.into_inner(), ["Tests/A"], "{error:?}");
+        let ting = Recording { failure: failure.clone(), asked: RefCell::default() };
+        let (tests, found, failed) = place_listed(Some(&ting), "r", "Pkg/Tests", "Pkg", &ours);
+        assert_eq!(ting.asked.into_inner(), batch, "{failure:?}");
+        assert_eq!(failed, failure);
+        if failure.is_some() {
+            assert_eq!(tests, whole, "{failure:?}");
+            assert_eq!(found, holders, "{failure:?}");
+        } else {
+            assert_eq!(tests, ["r:Pkg/Tests/A/Test.swift::A.verify()", "r:Pkg/Tests/B/Test.swift::B.check()", whole[2]]);
+            assert_eq!(found, BTreeMap::from([(whole[2].to_string(), Kept {
+                holders: files("B"), file: Some("Pkg/Tests/B/Extra.swift".into()),
+            })]));
+        }
     }
-    let (tests, found, failed) = place_listed(None, "r", "Tests", &targets, &ours);
+    let (tests, found, failed) = place_listed(None, "r", "Pkg/Tests", "Pkg", &ours);
     assert_eq!(tests, whole);
     assert_eq!(found, holders);
     assert_eq!(failed, None);
-    let suite = "r:Tests/A/::A.Suite/check()";
-    for (cases, error, expected, expected_holders) in [
-        (ours, Some(TingError::NotFound), [placed[0], whole[1]], BTreeMap::from([(whole[1].to_string(), holders[whole[1]].clone())])),
-        (ours, None, placed, BTreeMap::new()),
-        ([("A.Suite/check()", &targets[0]), ours[1]], None, [suite, placed[1]], BTreeMap::from([
-            (suite.to_string(), Kept { holders: built_from("A"), file: Some("Tests/A/Test.swift".into()) }),
-        ])),
-    ] {
-        let ting = Recording { failure: error.clone().map(|e| ("Tests/B", e)), asked: RefCell::default() };
-        let (tests, found, failed) = place_listed(Some(&ting), "r", "Tests", &targets, &cases);
-        assert_eq!(tests, expected, "{error:?}");
-        assert_eq!(found, expected_holders, "{error:?}");
-        assert_eq!(failed, error);
-        assert_eq!(ting.asked.into_inner(), ["Tests/A", "Tests/B"]);
-    }
+    let ting = Recording { failure: None, asked: RefCell::default() };
+    let (tests, _, _) = place_listed(Some(&ting), "r", "Pkg/Tests", "", &[("A.()", &a)]);
+    assert_eq!(tests, ["r:Pkg/Tests/A/::A.()"]);
+    assert!(ting.asked.into_inner().is_empty());
 }
