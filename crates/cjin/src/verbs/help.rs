@@ -37,11 +37,16 @@ Exit: 0 proven, 1 a test failed, errored or is disputed, 3 refused (the message 
 zone and the repository hold at that level for the code now (git says what changed, Ting what it reaches). Runs,
 builds and writes nothing.",
         "tests-for" => "cjin tests-for <file>... [--level <word>] [--json]: the tests whose stored results were recorded with each
-file at its bytes now (they read it, or were built from it), with the newest outcome of each, from the store alone;
-Ting is not asked what the file reaches. Runs, builds and writes nothing.
-  --level <word>      only the tests of that level and every level below it, by the level each test file declares
-                      (Ting's list of test files); a test written in product code is of the lowest level.
-  --json              the answer as JSON.",
+file at its bytes now (they read it, or were built from it), with the newest outcome of each. Runs, builds and writes nothing.
+Jin reads each test file's declared level from Ting's list of test files. It leaves out and counts tests whose
+files it has not stored.
+  --level <word>      only tests at or below that level, by the level each test file declares. A test written
+                      in product code defaults to the lowest level. If a test file declares no level, a word not in
+                      jin.toml's levels, or a zone level outside any zone, its tests take the levels its place
+                      allows: its zone's lowest level and the repository's lowest level above the zones.
+                      Outside a zone, only the latter applies.
+  --json              each test carries level, its lowest level as one word, and levels, every level it is of,
+                      lowest first.",
         "forget" => "cjin forget <test> --because <reason>: clears a stored error or dispute of one test, so the next proof
 runs it. A pass or a plain failure is never cleared.",
         "new-test" => "cjin new-test <path> --level <word> [--print]: creates a new test file holding only the line that

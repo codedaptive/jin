@@ -69,7 +69,6 @@ impl Run<'_> {
                 report.findings.push(message);
             }
         }
-        self.gone |= !refused.findings.is_empty();
         self.failed.extend(refused.failed.iter().cloned());
         report.findings.extend(refused.findings);
         self.unlisted.extend(refused.pending.iter().map(|(case, _)| case.clone()));

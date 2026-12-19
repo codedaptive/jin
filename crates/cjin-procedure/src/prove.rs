@@ -32,7 +32,6 @@ pub(crate) struct Run<'a> {
     pub product: BTreeSet<String>,
     pub named: BTreeSet<String>,
     pub proved: Proved,
-    pub gone: bool,
     pub wants: BTreeMap<(String, String), BTreeSet<String>>,
     pub failed: BTreeSet<String>,
     pub uncovered: BTreeSet<String>,
@@ -54,7 +53,7 @@ pub fn prove(world: &World, ask: &Ask, report: &mut Report) -> Result<Proved, St
         ignored,
         missing: &missing,
         world, ask, scope, decided: BTreeMap::new(), order: Vec::new(), listed: BTreeMap::new(), unlisted: Vec::new(), prepared: BTreeMap::new(), product: BTreeSet::new(),
-        proved: Proved::default(), gone: false, wants: BTreeMap::new(), failed: BTreeSet::new(), uncovered: BTreeSet::new(), unsettled,
+        proved: Proved::default(), wants: BTreeMap::new(), failed: BTreeSet::new(), uncovered: BTreeSet::new(), unsettled,
         named: BTreeSet::new(),
         spared: BTreeMap::new(), left: BTreeMap::new(),
     };
@@ -74,7 +73,7 @@ pub fn prove(world: &World, ask: &Ask, report: &mut Report) -> Result<Proved, St
     report.remaining = report.pending.len();
     report.inventory = report.answered.len() + report.held + report.ran.len() + report.pending.len();
     report.total_unknown = report.total_unknown || !run.failed.is_empty() || !run.unlisted.is_empty();
-    report.exit = if run.gone { 1 } else { cjin_report::finish::exit_code(report) };
+    report.exit = cjin_report::finish::exit_code(report);
     if report.refusal.is_some() && report.faults.is_empty() {
         report.add_fault(cjin_report::ToolFault::internal());
     }
@@ -191,7 +190,8 @@ impl Run<'_> {
             for source in roots {
                 if let Some(why) = self.listing_failed(&source)? {
                     out.entry((id.clone(), level.clone())).or_insert(format!(
-                        "its tests cannot be known: the last listing of {source} failed for the files it holds now ({why}), so it does not hold."
+                        "its tests cannot be known: the last listing of {source} failed for the files it holds now ({why}). Fix \
+                         what stopped it."
                     ));
                 }
             }
