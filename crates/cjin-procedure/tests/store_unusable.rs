@@ -327,11 +327,18 @@ fn prove_retention(case: &str) {
 
     let mut repo = Repo::new();
     repo.call = (case != "no_call").then_some(7);
-    if case == "headed" || case == "head_error" {
+    if matches!(case, "headed" | "head_error" | "stop_keeps_open_commit" | "head_moves_keeps_open_commit") {
         repo.head = Some("c0ffee1234567890".into());
     }
     if case == "head_error" {
         repo.git_fails.insert("head", cjin_runner::told_to_stop("git rev-parse"));
+    }
+    if case == "stop_keeps_open_commit" {
+        repo.moved_head = Some(Err(cjin_runner::told_to_stop("git rev-parse")));
+        repo.stopping.push("py:a".into());
+    }
+    if case == "head_moves_keeps_open_commit" {
+        repo.moved_head = Some(Ok(Some("beef123456789012".into())));
     }
     if case == "live" {
         repo.live = Ok(Some(LiveSet {
@@ -364,7 +371,7 @@ fn prove_retention(case: &str) {
         result.unwrap();
         report
     };
-    assert_eq!(report.exit, 0, "{}", report.text());
+    assert_eq!(report.exit, if case == "stop_keeps_open_commit" { 5 } else { 0 }, "{}", report.text());
     assert!(!report.findings.iter().any(|finding| finding.contains("git gone")));
     let closed = repo.closed.lock().unwrap();
     let pruned = repo.pruned.lock().unwrap();
@@ -380,7 +387,11 @@ fn prove_retention(case: &str) {
         assert_eq!(closed[0].0, 7);
         let holder = closed[0].1.as_ref().unwrap();
         assert_eq!(holder.folder, repo.top());
-        assert_eq!(holder.commit.as_deref(), if case == "headed" { Some("c0ffee1234567890") } else { None }, "{case}");
+        assert_eq!(holder.commit.as_deref(), if matches!(case, "headed" | "stop_keeps_open_commit" | "head_moves_keeps_open_commit") { Some("c0ffee1234567890") } else { None }, "{case}");
+        if case == "stop_keeps_open_commit" {
+            assert!(!repo.listed.lock().unwrap().is_empty());
+            return;
+        }
         let results: BTreeSet<_> = report.ran.iter().map(|run| &run.result_id)
             .chain(report.answered.iter().map(|(_, answer)| &answer.result_id))
             .filter(|id| !id.is_empty()).cloned().collect();
@@ -429,6 +440,8 @@ retention_rows! {
     retention_saved: "saved",
     retention_headed: "headed",
     retention_head_error: "head_error",
+    retention_stop_keeps_open_commit: "stop_keeps_open_commit",
+    retention_head_moves_keeps_open_commit: "head_moves_keeps_open_commit",
     retention_held: "held",
     retention_answered: "answered",
     retention_plan: "plan",

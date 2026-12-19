@@ -84,6 +84,7 @@ pub struct Repo {
     pub store: Memory,
     pub call: Option<i64>,
     pub head: Option<String>,
+    pub moved_head: Option<Result<Option<String>, String>>,
     pub closed: Mutex<Vec<(i64, Option<cjin_store::Holder>)>>,
     pub pruned: Mutex<Vec<cjin_store::Prune>>,
     pub live: Result<Option<cjin_repo::LiveSet>, String>,
@@ -132,7 +133,7 @@ impl Repo {
             lists: BTreeMap::new(),
             newest_unusable: Vec::new(),
             store: Memory::default(),
-            call: None, head: None, closed: Mutex::default(), pruned: Mutex::default(), live: Ok(None),
+            call: None, head: None, moved_head: None, closed: Mutex::default(), pruned: Mutex::default(), live: Ok(None),
             requested_blobs: Mutex::default(),
             asked: Mutex::default(),
             holders: BTreeMap::new(),
@@ -259,6 +260,8 @@ impl Repo {
             blobs: self.blobs.clone(),
             fails: self.git_fails.clone(),
             live: &self.live,
+            listed: &self.listed,
+            moved_head: &self.moved_head,
         };
         let files: BTreeMap<String, Row> = if self.listing_rows {
             self.outcomes.keys().map(|test| {
@@ -442,6 +445,8 @@ struct SparseRepo<'a> {
     blobs: BTreeMap<String, String>,
     fails: BTreeMap<&'static str, String>,
     live: &'a Result<Option<cjin_repo::LiveSet>, String>,
+    listed: &'a Mutex<Vec<String>>,
+    moved_head: &'a Option<Result<Option<String>, String>>,
 }
 
 impl SparseRepo<'_> {
@@ -453,6 +458,11 @@ impl SparseRepo<'_> {
 impl Repository for SparseRepo<'_> {
     fn head(&self, top: &Path) -> Result<Option<String>, String> {
         self.fail("head")?;
+        if !self.listed.lock().unwrap().is_empty() {
+            if let Some(answer) = self.moved_head {
+                return answer.clone();
+            }
+        }
         self.inner.head(top)
     }
     fn live_set(&self, _: &Path) -> Result<Option<cjin_repo::LiveSet>, String> {

@@ -55,7 +55,8 @@ pub fn prove(world: &World, ask: &Ask, report: &mut Report) -> Result<Proved, St
 pub fn prove_on_clock(
     world: &World, ask: &Ask, report: &mut Report, clock: &(dyn Fn() -> Duration + Sync),
 ) -> Result<Proved, String> {
-    let kept = Mutex::new(Kept::default());
+    let commit = if ask.plan { None } else { world.repo.head(world.top).ok().flatten() };
+    let kept = Mutex::new(Kept { commit, ..Kept::default() });
     let missing = MissingStore::new(world.store);
     let bounded = BoundedRows::new(world.rows, clock, CHECK_BUDGET);
     let node = ask.zone.as_ref().map_or_else(|| ROOT.to_string(), |z| format!("zone:{z}"));
