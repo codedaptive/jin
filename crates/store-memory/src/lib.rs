@@ -18,7 +18,7 @@ struct State {
     calls: Vec<(i64, u32, i64)>,
     receipts: Vec<(String, Receipt)>,
     runs: BTreeMap<Key, Vec<(Observation, bool, String)>>,
-    rows: BTreeMap<Key, Vec<Row>>,
+    rows: BTreeMap<Key, SharedRows>,
     index: BTreeMap<Key, (i64, i64)>,
     programs: HashMap<String, BTreeSet<String>>,
     builds: HashMap<Key, Vec<Row>>,
@@ -41,8 +41,8 @@ impl Default for Memory {
 fn group_keys(rows: &[Row]) -> impl Iterator<Item = Key> + '_ {
     rows.iter().filter(|r| r.kind == cjin_rows::GROUP).map(|r| (r.name.clone(), r.hash.clone()))
 }
-fn replaced(old: Option<&Vec<Row>>, rows: &[Row], groups: &mut Vec<Key>) {
-    if let Some(previous) = old.filter(|v| v.as_slice() != rows) {
+fn replaced(old: Option<&[Row]>, rows: &[Row], groups: &mut Vec<Key>) {
+    if let Some(previous) = old.filter(|v| *v != rows) {
         groups.extend(group_keys(previous));
     }
 }
@@ -59,11 +59,11 @@ impl Observations for Memory {
                 let time = state.seq;
                 let key = (run.test.into(), run.key.into());
                 state.index.insert(key.clone(), (run.duration_ms, time));
-                replaced(state.rows.get(&key), run.rows, &mut groups);
-                state.rows.insert(key.clone(), run.rows.to_vec());
+                replaced(state.rows.get(&key).map(|rows| &rows[..]), run.rows, &mut groups);
+                state.rows.insert(key.clone(), run.rows.to_vec().into());
                 if let Some((name, hash, members)) = run.group {
                     let group = (name.into(), hash.into());
-                    replaced(state.groups.get(&group), members, &mut groups);
+                    replaced(state.groups.get(&group).map(Vec::as_slice), members, &mut groups);
                     state.groups.insert(group, members.to_vec());
                 }
                 let id = time.to_string();

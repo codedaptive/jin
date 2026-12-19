@@ -22,7 +22,7 @@ impl RegistrationIndex for Memory {
         self.access("registrations_of", true, |state| Self::registrations_where(state, Some(tests)))
     }
     fn rows_of(&self, test: &str, key: &str) -> Result<Vec<Row>, String> {
-        self.access("rows_of", true, |state| Ok(state.rows.get(&(test.into(), key.into())).cloned().unwrap_or_default()))
+        self.access("rows_of", true, |state| Ok(state.rows.get(&(test.into(), key.into())).map(|rows| rows.to_vec()).unwrap_or_default()))
     }
 }
 impl Paths for Memory {
@@ -57,7 +57,7 @@ impl Memory {
         let mut out = Registrations::default();
         let mut latest = HashMap::new();
         for ((test, key), rows) in selected(&state.rows, tests) {
-            out.by_test.entry(test.clone()).or_default().insert(key.clone(), rows.clone().into());
+            out.by_test.entry(test.clone()).or_default().insert(key.clone(), rows.clone());
             let (duration, time) = state.index[&(test.clone(), key.clone())];
             let prev = latest.entry(test).or_insert(0);
             if time > *prev {
