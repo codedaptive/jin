@@ -4,7 +4,7 @@ mod stand_ins;
 use cjin_procedure::{Ask, BoundedRows, CHECK_BUDGET};
 use cjin_report::{CheckDeadline, Report};
 use cjin_rows::{group_row, Row, RowSource, CLAIM, LIST, WT};
-use cjin_store::{Inventories, Observations, Receipts, SavedRun};
+use cjin_store::{Inventories, Observations, Receipt, Receipts, SavedRun};
 use stand_ins::{id, ran, Repo};
 use std::sync::{Arc, atomic::{AtomicU64, Ordering}};
 use std::time::Duration;
@@ -79,6 +79,46 @@ fn the_deadline_keeps_what_it_checked_and_runs_only_the_unchecked() {
     assert!(report.faults.is_empty(), "{}", report.text());
     assert_eq!(report.refusal, None, "{}", report.text());
     assert_eq!(report.exit, plain_exit, "{}", report.text());
+}
+
+#[test]
+fn a_kept_listing_past_the_deadline_is_listed_afresh() {
+    let mut plain_exit = None;
+    for jump in [false, true] {
+        let mut repo = Repo::new();
+        let test = id("a/test_one.py");
+        repo.outcomes.retain(|id, _| id == &test);
+        repo.states.insert("a/listing-only.py".into(), "1".into());
+        repo.base.insert("a/listing-only.py".into(), "1".into());
+        repo.outside.insert("/external/one".into(), "1".into());
+        let listing_row = Row::new(WT, "a/listing-only.py", "1");
+        repo.store.save_inventory("py:a", "listing", std::slice::from_ref(&listing_row), &[test.clone()], &[]).unwrap();
+        save_pass(&repo, &test, &[Row::new(WT, "a/test_one.py", &repo.states["a/test_one.py"])]);
+        repo.store.save_receipt(&Receipt {
+            node: "zone:a".into(), level: "zut".into(), code: "stored".into(),
+            files: repo.states.iter().filter(|(path, _)| path.starts_with("a/")).map(|(path, hash)| (path.clone(), hash.clone())).collect(),
+            outside: [("/external/one".into(), "1".into())].into(),
+            tests: Vec::new(), children: Vec::new(), complete: true,
+        }).unwrap();
+        let clock = Arc::new(AtomicU64::new(0));
+        if jump {
+            repo.clock_jump = Some(("/external/one".into(), clock.clone()));
+        }
+        let (report, result) = repo.prove_on_clock(&clock);
+        result.unwrap();
+        let reads = repo.current_rows.lock().unwrap();
+        assert!(reads.iter().any(|row| row.name == "/external/one"), "jump={jump}");
+        assert_eq!(reads.contains(&listing_row), !jump, "jump={jump}: {reads:?}");
+        assert_eq!(repo.listed.lock().unwrap().contains(&"py:a".to_string()), jump, "jump={jump}: {}", report.text());
+        assert!(report.faults.is_empty(), "{}", report.text());
+        assert_eq!(report.refusal, None, "{}", report.text());
+        assert_eq!(report.check_deadline.is_some(), jump, "{}", report.text());
+        if jump {
+            assert_eq!(Some(report.exit), plain_exit, "{}", report.text());
+        } else {
+            plain_exit = Some(report.exit);
+        }
+    }
 }
 
 #[test]
