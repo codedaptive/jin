@@ -19,7 +19,7 @@ impl Cargo<'_> {
         let names: Vec<_> = caches(&dir).into_iter().map(|(name, _)| name).collect();
         let (chosen, gone) = cache_choice(sha, &names, &|name| commit_exists(top, name), &|a, b| is_ancestor(top, a, b))?;
         for name in &gone {
-            cjin_runner::remove_cache(&dir, name);
+            cjin_runner::remove_folder(&dir, name);
         }
         let Some(chosen) = chosen else { return Ok(None) };
         let source = dir.join(&chosen);

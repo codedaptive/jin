@@ -11,10 +11,8 @@ mod clone_folder;
 pub use clone_folder::clone_folder;
 mod cache_choice;
 mod caches;
-mod remove_cache;
-#[cfg(test)]
-mod remove_cache_tests;
-pub use self::{cache_choice::cache_choice, caches::caches, remove_cache::remove_cache};
+mod remove_folder;
+pub use self::{cache_choice::cache_choice, caches::caches, remove_folder::remove_folder};
 mod git_answer;
 mod git_call;
 pub use git_call::git_call;

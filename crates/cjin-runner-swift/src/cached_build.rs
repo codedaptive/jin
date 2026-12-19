@@ -10,7 +10,7 @@ impl TestBuilds {
         let cached: Vec<_> = caches(&dir).into_iter().map(|(name, _)| name).collect();
         let (chosen, gone) = cache_choice(base, &cached, &|name| commit_exists(&self.top, name), &|a, b| is_ancestor(&self.top, a, b))?;
         for name in &gone {
-            cjin_runner::remove_cache(&dir, name);
+            cjin_runner::remove_folder(&dir, name);
         }
         let Some(commit) = chosen else { return Ok(None) };
         let cache = dir.join(&commit);
