@@ -116,18 +116,21 @@ fn a_deadline_faults_its_root_and_the_bound_ends_the_call() {
 }
 
 #[test]
-fn a_fault_leaves_prior_names_pending_and_does_not_block_another_source() {
+fn a_tracer_fault_listing_is_used_for_its_call_and_never_kept() {
     let db = Memory::default();
     let config = RunnerConfig { name: "r".into(), kind: "pytest".into(), roots: vec!["a".into(), "b".into()], program: None };
     db.save_inventory("r:a", "old", &[Row::new(WT, "a", "old")], &["r:stale".into()], &[]).unwrap();
     db.save_inventory("r:b", "match", &[Row::new(WT, "b", "now")], &["r:current".into()], &[]).unwrap();
-    let error = cjin_runner::ListingError::Pending { message: "trace lost".into(), tracer_fault: true, tests: vec![] };
+    let error = cjin_runner::ListingError::Pending { message: "trace lost".into(), tracer_fault: true, tests: vec!["r:a1".into()] };
     let runner = Fake { listing_error: Some(error), ..Default::default() };
-    let (tests, listed, _, refused) = discover_all(&[config], &|_| &runner, &|_| {}, &|_| "now".into(), &db).unwrap();
+    let (tests, listed, ignored, refused) = discover_all(&[config], &|_| &runner, &|_| {}, &|_| "now".into(), &db).unwrap();
+    assert_eq!(tests.iter().map(|test| test.id.as_str()).collect::<Vec<_>>(), ["r:a1", "r:current"]);
     assert!(listed.is_empty());
-    assert_eq!(tests.len(), 1);
-    assert_eq!(tests[0].id, "r:current");
-    assert_eq!(refused.pending[0].0.id, "r:stale");
-    assert_eq!(refused.pending[0].1, ["r:a: trace lost"]);
-    assert_eq!(db.inventories_of("r:a").unwrap()[0].key, "old");
+    assert!(ignored.is_empty());
+    assert!(refused.pending.is_empty());
+    assert!(refused.failed.is_empty());
+    assert_eq!(refused.messages, ["r:a: trace lost"]);
+    let inventories = db.inventories_of("r:a").unwrap();
+    assert_eq!(inventories.len(), 1);
+    assert_eq!(inventories[0].key, "old");
 }

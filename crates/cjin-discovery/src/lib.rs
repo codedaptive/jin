@@ -55,8 +55,19 @@ pub fn discover_all<'a>(
             let (ids, excluded) = match matching {
                 Some(inventory) => (inventory.tests, inventory.ignored),
                 None => {
-                    let found = match select(&runner.kind).list(runner, root) {
-                        Ok(found) => found,
+                    match select(&runner.kind).list(runner, root) {
+                        Ok(found) => {
+                            db.save_inventory(&source, &registration_key(&found.rows), &found.rows, &found.tests, &found.ignored)?;
+                            relisted.push(source);
+                            (found.tests, found.ignored)
+                        }
+                        Err(ListingError::Pending { message, tracer_fault: true, tests }) => {
+                            let line = format!("{source}: {message}");
+                            if !refused.messages.contains(&line) {
+                                refused.messages.push(line);
+                            }
+                            (tests, Vec::new())
+                        }
                         Err(ListingError::Fatal(error)) => {
                             if error.starts_with("4:") && (cjin_runner::stop_requested()
                                 || cjin_runner::deadline().is_some_and(|end| std::time::Instant::now() >= end)) {
@@ -94,10 +105,7 @@ pub fn discover_all<'a>(
                                 .filter_map(|id| TestCase::parse(id, runner)).map(|case| (case, vec![reason.clone()])));
                             continue;
                         }
-                    };
-                    db.save_inventory(&source, &registration_key(&found.rows), &found.rows, &found.tests, &found.ignored)?;
-                    relisted.push(source);
-                    (found.tests, found.ignored)
+                    }
                 }
             };
             ignored.extend(excluded);
