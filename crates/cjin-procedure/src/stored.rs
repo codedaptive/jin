@@ -94,7 +94,7 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
             }
             None => {
                 if let Some((reason, inputs)) = pending.remove(&case.id) {
-                    if !cjin_rows::protected_only(&reason) && inputs.iter().all(|row| world.rows.current(row) == row.hash) {
+                    if !cjin_rows::untraced_only(&reason) && inputs.iter().all(|row| world.rows.current(row) == row.hash) {
                         out.held.push((case, vec![reason]));
                         continue;
                     }
