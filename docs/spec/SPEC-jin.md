@@ -1020,7 +1020,7 @@ test). Output read after a program exits is the one exception (rule 10.12): that
 | A call to git | 60 seconds | The tool fault `git`, naming the git command. The slower path is the same command once git answers. |
 | Reading the store | 60 seconds altogether in a call (rule 12.3) | The store is unusable for the rest of the call (rule 12.3). |
 | One write to the store | 60 seconds | The same (rule 12.3). |
-| Checking stored results, receipts and listings against the folder before the first launch | 60 seconds altogether in a call | What is not yet checked is missing: its tests run fresh where they are picked, and no receipt answers from it (rule 12.3). The run goes on, and says once how much went unchecked. Never a tool fault. |
+| Checking stored results, receipts and listings against the folder before the first launch | 60 seconds altogether in a call | Every result, receipt and listing already confirmed stands, and is used as if the check had finished: the check is never thrown away. Only what is not yet checked is missing: its tests run fresh where they are picked, and no receipt answers from it (rule 12.3). The run goes on. The output says once how many results the store holds, how many were checked, and which node and level the check had reached. Each time this deadline is reached it is written to the fault log as `check-deadline` (rule 13.5), and the exit code does not change. The acceptance suite holds a case with a store of 100,000 results whose check ends without reaching this deadline. |
 | The whole call | Only `--within` (rules 10.1 to 10.3) | Exit 5, or the tool fault `no-progress` (rule 10.5). |
 
 [Bob]
@@ -1342,34 +1342,47 @@ record it cannot read, a database it cannot open, a database a newer Jin wrote, 
 
 12.4 The store keeps what a test is built from apart from what it was seen to read (rule 4.13). [r69]
 
-12.5 The store is bounded. For each test it keeps:
+12.5 The store is bounded. For each test it keeps only:
 
-- its results on the 5 newest codes it ran on, every run on each of those codes included;
-- a plain failure on an older code, until the test passes on a newer code;
-- every error and dispute, until `forget` clears it (rule 9.27). A dispute is kept whole: every result on its code,
-  the pass included;
+- its results on the 5 newest codes it ran on, every run on each of those codes included, each made with the
+  compiler and test tool versions this call's runner uses;
+- every result a live branch or a live folder needs now, whatever versions made it. A live folder is each worktree
+  git lists for the repository, the folder Jin runs in included; a live branch is each local branch. A live folder
+  needs the results the newest call in it confirmed or saved; a live branch needs those the newest call at its tip
+  commit confirmed or saved. Jin keeps, with each result, the folders and commits of the newest calls that confirmed
+  or saved it;
 - every result that a receipt still in the store rests on.
 
-For each node and level it keeps the receipts on the 5 newest codes they were written on, and every receipt that a
-kept receipt relied on (rule 4.2).
+A dispute is kept whole while any of its results is kept: every result on its code, the pass included.
 
-Saving a newer result removes, in the same transaction, each older result of that test that none of these keeps,
-with its output, what it was built from and seen to read (rule 12.4), and every record of inputs that no kept result
-still uses. Writing a newer receipt removes, in the same transaction, each receipt of that node and level that none of
-these keeps, and the results that only those receipts kept.
+For each node and level it keeps the receipts on the 5 newest codes they were written on, the receipts a live branch
+or folder needs now, as above, and every receipt that a kept receipt relied on (rule 4.2).
+
+Everything else is removed: an older result or receipt none of these keeps, and every result made with an older
+compiler or test tool version than this call's runner uses that no live branch or folder needs, failures, errors and
+disputes included. A removed result goes with its output, what it was built from and seen to read (rule 12.4), and
+every record of inputs that no kept result still uses.
+
+- **When.** Each call that saves to the store prunes it, within one store write's deadline (rule 10.13). What it does
+  not reach in that time waits for the next call. Pruning never makes a call wait, and never changes a result it
+  keeps.
 
 - **A removed result is a missing one.** The test has no result for that code, so it runs wherever it is picked, and
   it is never counted as holding (rules 4.7 and 6.7).
 - **A removed receipt is a missing one,** and a missing receipt is a stale one (rule 4.20).
-- **The 5 codes** are for the request folders at different commits that share one store (rule 12.1). Where a folder's
-  code is older than those, a test whose result was removed runs once more where it is picked.
-- **The one way a plain failure leaves the store** is this rule, after the test has passed on newer code. Rule 4.21
-  stores every failure; this rule is how long it is kept. A folder still on that older code no longer finds the
-  failure (rule 4.18), so the test is left alone there unless the change reaches it (rule 6.7).
+- **The 5 codes and the live branches and folders** are for the folders at different commits that share one store
+  (rule 12.1). A folder that is still live keeps what its newest call used, a failure included. Where a folder's code
+  is older than all of these, a test whose result was removed runs once more where it is picked.
+- **A failure, an error or a dispute leaves the store by this rule too.** Rule 4.21 stores every failure; this rule is
+  how long it is kept. A removed failure is a missing result: the test runs where it is picked, and meets the failure
+  again if the code still fails. `forget` (rule 9.27) still clears an error or dispute that is kept.
+- **A newer compiler or test tool** makes every result an older one made untrusted, so those results go, except where
+  a live branch or folder needs them (a release branch that pins an older compiler keeps its own).
+- **A removal never gives a wrong answer.** A missing result only runs the test.
 - **What Jin keeps of the runners' listings** is not bounded by this rule: bounding it would change what a listing
   answers.
 
-[answer]
+[answer, Bob]
 
 12.6 A `prove` without `--plan` records its start when it opens the store for writing. It closes that record when the
 call ends, including when the caller stops it. Rule 12.3 applies.
@@ -1501,7 +1514,8 @@ The feedback, by the rule that makes it:
 `~/.local/state/code-chi/tool-faults.log` under the home folder Jin is given, on every system and whatever
 `$XDG_STATE_HOME` says. A tool fault is anything Jin meets other than a failing test or build: what it ends on (exit
 4, rule 13.1), and what it goes around by a slower path: a wide run because Ting was not ready (rule 7.8), a store it
-cannot use (rule 12.3), and a program the tracer could not see through a fault of its own (rule 11.5).
+cannot use (rule 12.3), a program the tracer could not see through a fault of its own (rule 11.5), and a check of
+stored results that reached its deadline (rule 10.13).
 
 - **When.** Jin writes the line when it meets the fault, once for each tool and reason in a call, whatever exit code
   the call ends with. A fault met in a call that a failing test or build ends is still written.
@@ -1511,7 +1525,8 @@ cannot use (rule 12.3), and a program the tracer could not see through a fault o
   - `version`: that tool's version as Jin knows it, or `unknown`. Jin's own is what `cjin --version` prints after the
     name, as `2.1.1 (fb7aba6502bc)`;
   - `reason`: the reason word (rule 13.1); for the slower paths, `ting-not-ready` for a wide run, `store-unusable`
-    for a store Jin cannot use, and `untraced` for a program the tracer could not see;
+    for a store Jin cannot use, `untraced` for a program the tracer could not see, and `check-deadline` for a check
+    of stored results that reached its deadline;
   - `folder`: the full path of the repository folder the call ran in;
   - `minutes_lost`: a number, the minutes from the start of the call to the moment Jin met the fault, to a tenth.
     It is a floor: what the fault costs afterwards is not Jin's to know (rule 13.3).
