@@ -55,7 +55,7 @@ pub fn run(cmd: &Cmd) -> Result<Output, ProcError> {
     }
     #[cfg(windows)]
     if let (false, Some(job)) = (drained, &tree) {
-        job.release();
+        let _ = job.release();
     }
     let held_open = (!drained).then(|| crate::held_open_line([cmd.program.to_string_lossy().as_ref()])).flatten();
     Ok(Output { code: status.code(), stdout: taken(&out_bytes), stderr: taken(&err_bytes), held_open })
