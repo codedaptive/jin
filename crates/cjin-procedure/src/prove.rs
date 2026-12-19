@@ -75,7 +75,7 @@ pub fn prove(world: &World, ask: &Ask, report: &mut Report) -> Result<Proved, St
     report.total_unknown = report.total_unknown || !run.failed.is_empty() || !run.unlisted.is_empty();
     report.exit = cjin_report::finish::exit_code(report);
     if report.refusal.is_some() && report.faults.is_empty() {
-        report.add_fault(cjin_report::ToolFault::internal());
+        report.add_fault(cjin_cases::ToolFault::internal());
     }
     Ok(run.proved)
 }
