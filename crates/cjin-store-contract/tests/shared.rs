@@ -27,24 +27,36 @@ fn an_old_two_field_inventory_row_still_reads() {
     let dir = tempfile::tempdir().unwrap();
     let db = open_store(dir.path(), "proof", Write).unwrap();
     let rows = [Row::new(WT, "file", "v")];
-    db.save_inventory_needing("src", "key", &rows, &["a".into()], &["skip".into()], &["needs_x".into(), "needs_y".into()]).unwrap();
+    db.save_inventory_needing("src", "key", &rows, &["a".into()], &["skip".into()], Some(&["pkg::needs_x".into(), "pkg::needs_y".into()])).unwrap();
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     assert_eq!(sql.execute("UPDATE inventory SET tests='[[\"a\"],[\"skip\"]]' WHERE source=?1 AND key=?2", ["src", "key"]).unwrap(), 1);
     let inventories = db.inventories_of("src").unwrap();
     assert_eq!(inventories.len(), 1);
     assert_eq!(inventories[0].tests, ["a"]);
     assert_eq!(inventories[0].ignored, ["skip"]);
-    assert!(inventories[0].needs_features.is_empty());
+    assert_eq!(inventories[0].needs_features, None);
     assert_eq!(inventories[0].rows, rows);
+}
+
+#[test]
+fn invalid_inventory_tests_return_an_error() {
+    for value in ["nonsense", "[[\"a\"]]"] {
+        let dir = tempfile::tempdir().unwrap();
+        let db = open_store(dir.path(), "proof", Write).unwrap();
+        db.save_inventory_needing("src", "key", &[], &["a".into()], &[], None).unwrap();
+        let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+        assert_eq!(sql.execute("UPDATE inventory SET tests=?1 WHERE source=?2 AND key=?3", [value, "src", "key"]).unwrap(), 1);
+        assert!(db.inventories_of("src").is_err(), "{value}");
+    }
 }
 
 #[test]
 fn replacing_an_inventory_removes_its_unlinked_set_and_members() {
     let dir = tempfile::tempdir().unwrap();
     let db = open_store(dir.path(), "proof", Write).unwrap();
-    db.save_inventory("py", "listing", &[Row::new(WT, "data", "old")], &[], &[]).unwrap();
+    db.save_inventory_needing("py", "listing", &[Row::new(WT, "data", "old")], &[], &[], None).unwrap();
     let rows = [Row::new(WT, "data", "new")];
-    db.save_inventory("py", "listing", &rows, &[], &[]).unwrap();
+    db.save_inventory_needing("py", "listing", &rows, &[], &[], None).unwrap();
     assert_eq!(db.inventories_of("py").unwrap()[0].rows, rows);
     assert_no_unlinked_sets(dir.path());
 }
@@ -82,7 +94,7 @@ fn a_large_repeated_set_is_stored_once_across_batches_and_discovery() {
     let dir = tempfile::tempdir().unwrap();
     let db = open_store(dir.path(), "proof", Write).unwrap();
     let rows: Vec<_> = (0..2000).map(|i| Row::new(WT, format!("modules/{i}"), "abc")).collect();
-    db.save_inventory("py", "listing", &rows, &[], &[]).unwrap();
+    db.save_inventory_needing("py", "listing", &rows, &[], &[], None).unwrap();
     let mut reversed = rows.clone();
     reversed.reverse();
     for batch in 0..2 {
@@ -194,7 +206,7 @@ fn a_missing_or_invalid_input_set_cannot_supply_a_match() {
         let db = open_store(dir.path(), "proof", Write).unwrap();
         let rows = [Row::new(WT, "data", "old")];
         db.save_run(&SavedRun { group: Some(("g", "v", &rows)), ..run("k", "pass", &rows) }).unwrap();
-        db.save_inventory("py", "listing", &rows, &[], &[]).unwrap();
+        db.save_inventory_needing("py", "listing", &rows, &[], &[], None).unwrap();
         let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
         sql.execute_batch(damage).unwrap();
         assert!(db.rows_of("a", "k").unwrap().is_empty(), "{damage}");
