@@ -85,9 +85,11 @@ fn failed_listing_keeps_its_error_after_the_test_of_a_deleted_file() {
     assert_eq!(refused.failed, ["r:p"]);
     assert_eq!(refused.messages, ["r:p: build failed: missing feature"]);
     for (name, listed, fatal, message) in [
-        ("untagged refusal", "3:listing unavailable",
+        ("untagged refusal", "listing unavailable",
          "4:listing unavailable\ntool fault: internal; slower path: the tests run by their own tool, without Jin", "r:p: listing unavailable"),
-        ("named fault", "3:cargo is not installed\ntool fault: tool-missing; slower path: cargo installed, then the same command",
+        ("leading 3 is preserved", "3:listing unavailable",
+         "4:3:listing unavailable\ntool fault: internal; slower path: the tests run by their own tool, without Jin", "r:p: 3:listing unavailable"),
+        ("named fault", "cargo is not installed\ntool fault: tool-missing; slower path: cargo installed, then the same command",
          "4:cargo is not installed\ntool fault: tool-missing; slower path: cargo installed, then the same command",
          "r:p: cargo is not installed\ntool fault: tool-missing; slower path: cargo installed, then the same command"),
         ("build stop", "1:build failed: error[E0425]", "1:build failed: error[E0425]", "r:p: 1:build failed: error[E0425]"),
@@ -157,6 +159,25 @@ fn a_told_stop_during_a_listing_ends_the_call_as_the_stop() {
     assert!(refused.pending.is_empty());
     assert!(db.inventories_of("r:b").unwrap().is_empty());
     assert_eq!(db.inventories_of("s:a").unwrap().iter().map(|inventory| inventory.key.as_str()).collect::<Vec<_>>(), ["old"]);
+}
+
+#[test]
+fn a_bound_listing_leaves_stored_tests_pending() {
+    let db = Memory::default();
+    let config = RunnerConfig { name: "r".into(), kind: "pytest".into(), roots: vec!["a".into()], program: None };
+    db.save_inventory("r:a", "old", &[Row::new(WT, "a/test.py", "old")], &["r:a/test.py::test_one".into()], &[]).unwrap();
+    let message = "a listing was stopped at the bound --within gave this invocation, with every process it started. Give a larger --within, or none.";
+    let runner = Fake {
+        listing_error: Some(cjin_runner::ListingError::Pending { message: message.into(), tracer_fault: false, tests: vec![] }),
+        ..Default::default()
+    };
+    let (_, _, _, refused) = discover_all(&[config], &|_| &runner, &|_| {}, &|_| "now".into(), &db).unwrap();
+    assert!(refused.failed.is_empty(), "{:?}", refused.failed);
+    assert_eq!(refused.bounded, ["r:a"]);
+    assert_eq!(refused.stopped, None);
+    assert_eq!(refused.pending.len(), 1);
+    assert_eq!(refused.pending[0].0.id, "r:a/test.py::test_one");
+    assert_eq!(refused.pending[0].1, [format!("r:a: {message}")]);
 }
 
 #[test]
