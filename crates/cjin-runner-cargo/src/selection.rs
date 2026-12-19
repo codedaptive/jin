@@ -52,7 +52,7 @@ impl Cargo<'_> {
             Ok(())
         }, &|program| {
             self.protected.lock().unwrap_or_else(|e| e.into_inner()).insert(program.to_owned());
-        }).map_err(|refused| Refused::into_error(*refused))?;
+        }, &|entry| self.faults.record(entry, cases.iter().map(|case| case.id.as_str()))).map_err(|refused| Refused::into_error(*refused))?;
         drop(shared);
         let new: BTreeSet<_> = used.difference(&known).cloned().collect();
         if new.is_empty() {

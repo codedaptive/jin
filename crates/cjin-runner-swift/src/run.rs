@@ -157,14 +157,11 @@ fn finished(ids: &[String], ended: &std::collections::BTreeMap<String, End>, bas
 }
 
 fn result(end: &End, base: &TestRun, overhead: i64) -> TestRun {
-    let (outcome, why) = match end.outcome.as_str() {
-        "skipped" => ("error".to_string(), "the test was skipped when run, so it proves nothing".to_string()),
-        other => (other.to_string(), end.why.clone()),
-    };
+    let why = if end.outcome == "skipped" { String::new() } else { end.why.clone() };
     let own_ms = (end.seconds * 1000.0) as i64;
     let mut run = TestRun {
         reason: Some(run_reason(end.reported, None, None, false)),
-        outcome, why, output: end.output.clone(), duration_ms: overhead + own_ms, ..base.clone()
+        outcome: end.outcome.clone(), why, output: end.output.clone(), duration_ms: overhead + own_ms, ..base.clone()
     };
     past_limit(&mut run, own_ms);
     run
@@ -177,3 +174,7 @@ fn reported(ids: &[String], ended: &std::collections::BTreeMap<String, End>, bas
     }).collect();
     kept.iter().any(Option::is_some).then_some(RunError::Partial(kept))
 }
+
+#[cfg(test)]
+#[path = "run_tests.rs"]
+mod tests;

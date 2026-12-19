@@ -81,6 +81,10 @@ mod protected_untraced;
 #[cfg(test)]
 mod protected_untraced_tests;
 pub use protected_untraced::protected_untraced;
+mod tracer_faults;
+pub use tracer_faults::TracerFaults;
+mod tracer_faults_note;
+pub use tracer_faults_note::tracer_faults_note;
 
 /// A complete, successful listing of one source: its registration rows and its test ids.
 pub struct Discovery {

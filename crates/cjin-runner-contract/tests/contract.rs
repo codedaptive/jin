@@ -49,7 +49,6 @@ fn unseen(cause: &str) -> Traced {
     Traced { unseen: vec![cause.into()], ..Default::default() }
 }
 
-/// Every runner keeps lost records local and stops on a tracer startup failure.
 fn check_fault(runner: &dyn Runner, config: &RunnerConfig, id: &str, cause: &str) {
     let error = runner.run(&TestCase::parse(id, config).unwrap()).unwrap_err();
     match (cause, error) {

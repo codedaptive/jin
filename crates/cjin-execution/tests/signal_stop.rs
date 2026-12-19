@@ -19,7 +19,7 @@ fn stopped_trace_without_exit_code_is_refused() {
     let command = Command { program: "python".into(), cases: 1, args: vec![], cwd: top.into(),
         env: vec![], rows: vec![], graph: None, quiet: None, grace: std::time::Duration::ZERO };
     cjin_runner::request_stop();
-    let result = execute(&ctx, &case, begin(&ctx), command, |_| Ok(()), &|_| {});
+    let result = execute(&ctx, &case, begin(&ctx), command, |_| Ok(()), &|_| {}, &|_| {});
     match result {
         Err(refused) => match refused.error {
             RunError::Bounded { message, .. } => assert!(cjin_runner::ended_by_stop(&message), "{message}"),
