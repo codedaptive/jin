@@ -301,7 +301,7 @@ impl Runner for Fakes<'_> {
             return Err(ListingError::Fatal(format!("{root} does not compile")));
         }
         if self.faulting.contains(&format!("{}:{root}", runner.name)) {
-            return Err(ListingError::Fatal(format!("4:{root} was stopped at its listing deadline")));
+            return Err(ListingError::Fatal(format!("4:{root} listing was stopped at the 360 s deadline, with every process it started.")));
         }
         let tests: Vec<String> = self.results.keys().filter(|id| {
             let rest = id.strip_prefix(&format!("{}:", runner.name));

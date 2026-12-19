@@ -53,9 +53,9 @@ impl Run<'_> {
         let (mut tests, _, ignored, refused) = cjin_discovery::discover_all(
             &configs, &|kind| runners.runner(kind), &|roots| runners.prebuild(roots), &current, world.store,
         )?;
-        for (source, message) in &refused.faulted {
-            report.findings.push(format!("{source}: {message}"));
-            self.faulted = true;
+        if !refused.faulted.is_empty() {
+            let lines = refused.faulted.iter().map(|(source, message)| format!("{source}: {message}"));
+            report.refusal = Some(report.refusal.take().into_iter().chain(lines).collect::<Vec<_>>().join("\n"));
         }
         self.remember_listings(&configs, &refused)?;
         if let Some(fatal) = refused.fatal {

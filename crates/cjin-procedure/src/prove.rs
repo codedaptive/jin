@@ -35,7 +35,6 @@ pub(crate) struct Run<'a> {
     pub gone: bool,
     pub wants: BTreeMap<(String, String), BTreeSet<String>>,
     pub failed: BTreeSet<String>,
-    pub(crate) faulted: bool,
     pub refused: bool,
     pub ignored: BTreeSet<String>,
     pub unsettled: BTreeSet<String>,
@@ -56,7 +55,6 @@ pub fn prove(world: &World, ask: &Ask, report: &mut Report) -> Result<Proved, St
         missing: &missing,
         world, ask, scope, decided: BTreeMap::new(), order: Vec::new(), listed: BTreeMap::new(), unlisted: Vec::new(), prepared: BTreeMap::new(), product: BTreeSet::new(),
         proved: Proved::default(), gone: false, wants: BTreeMap::new(), failed: BTreeSet::new(), refused: false, unsettled,
-        faulted: false,
         named: BTreeSet::new(),
         spared: BTreeMap::new(), left: BTreeMap::new(),
     };
