@@ -329,7 +329,11 @@ pass, never a failure and never an error.
   is picked again only where a change reaches it (rule 6.7).
 - **An earlier Jin's error for a skip no longer answers.** A stored error saved only because the test was skipped
   (`the runner did not run exactly one test: 1 skipped`) is not a result. The test is treated as never having run,
-  and no `forget` is needed.
+  and no `forget` is needed. Rule 4.18 does not apply to it. Under Cargo, a test marked `#[ignore]` that an earlier
+  Jin ran without asking for ignored tests was reported ignored, so it was skipped. That covers an error stored from a
+  run of that one test whose summary reads `0 passed; 0 failed; 1 ignored`, since that run could hold no other test.
+  It also covers a file run's error whose own line for that test reads `ignored`. An error from a run whose output
+  does not show the test itself was skipped stays an error.
 - **A test marked as expected to fail ran, so it is no skip.** It is judged as the tool judges it. Under pytest, an
   expected failure that fails (`xfail`) passes, and one that passes (`xpass`) passes unless the tool's strict mode
   makes it a failure, as pytest then reports it. A test marked expected to fail and not to run (pytest's
