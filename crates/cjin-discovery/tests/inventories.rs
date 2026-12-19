@@ -1,7 +1,8 @@
 // codechi:test rit
 use cjin_cases::RunnerConfig;
 use cjin_discovery::{discover_all, discover_listed, matching_inventory};
-use cjin_rows::{Row, WT};
+use cjin_rows::{Row, LIST, WT};
+use cjin_runner::ListingError;
 use cjin_store::{Deadline, Inventories, Unusable};
 use runner_fake::Fake;
 use store_memory::Memory;
@@ -226,6 +227,38 @@ fn a_failed_listing_is_kept_only_with_tracked_reads() {
             assert_eq!(listed, [source], "{case}: a changed read lists afresh");
             assert!(refused.fatal.is_none(), "{case}");
         }
+    }
+}
+
+#[test]
+fn adding_a_file_invalidates_a_failed_listing() {
+    let configs = [RunnerConfig { name: "rs".into(), kind: "cargo".into(), roots: vec!["p".into()], program: None }];
+    let db = Memory::default();
+    for (hash, message) in [("h1", "first"), ("h2", "second")] {
+        let reads = vec![Row::new(WT, "p/Cargo.toml", "1"), Row::new(LIST, "p", hash)];
+        let runner = Fake { listing_error: Some(ListingError::Failed { message: message.into(), reads }), ..Default::default() };
+        let current = |row: &Row| if row.kind == LIST { hash.into() } else { "1".into() };
+        let (_, _, _, refused) = discover_listed(&configs, &|_| &runner, &|_| {}, &current, &|_| true, &db).unwrap();
+        assert_eq!(refused.fatal.as_deref(), Some(message), "{hash}");
+        assert!(!db.inventories_of("rs:p").unwrap().is_empty());
+    }
+    let current = |row: &Row| if row.kind == LIST { "h2".into() } else { "1".into() };
+    let (_, _, _, refused) = discover_listed(&configs, &|_| panic!("listed again"), &|_| {}, &current, &|_| true, &db).unwrap();
+    assert_eq!(refused.fatal.as_deref(), Some("second"));
+}
+
+#[test]
+fn a_missing_tool_or_failure_without_reads_lists_again() {
+    let configs = [RunnerConfig { name: "rs".into(), kind: "cargo".into(), roots: vec!["p".into()], program: None }];
+    for error in [ListingError::Fatal("3:cargo is not installed".into()), ListingError::Failed { message: "build failed".into(), reads: vec![] }] {
+        let db = Memory::default();
+        let failing = Fake { listing_error: Some(error), ..Default::default() };
+        let (_, _, _, refused) = discover_listed(&configs, &|_| &failing, &|_| {}, &|_| "1".into(), &|_| true, &db).unwrap();
+        assert_eq!(refused.failed, ["rs:p"]);
+        assert!(db.inventories_of("rs:p").unwrap().is_empty());
+        let fixed = Fake::default();
+        let (_, listed, _, _) = discover_listed(&configs, &|_| &fixed, &|_| {}, &|_| "1".into(), &|_| true, &db).unwrap();
+        assert_eq!(listed, ["rs:p"]);
     }
 }
 

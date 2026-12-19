@@ -17,6 +17,22 @@ fn would_run(text: &str, file: &str) -> bool {
 }
 
 #[test]
+fn a_plan_uses_the_root_listing_for_a_named_test_file() {
+    let mut repo = Repo::new();
+    repo.listing_rows = true;
+    let (proof, proved) = repo.prove("rit", None, false, true);
+    proved.unwrap();
+    assert!(ran(&proof).contains(&id("top/test_all.py")), "{}", proof.text());
+    assert!(repo.listed.lock().unwrap().contains(&"py:top".to_string()));
+    repo.edit("a/src.py", "2");
+    let (plan, result) = repo.prove("rit", None, true, false);
+    result.unwrap();
+    assert_eq!(plan.exit, 0, "{}", plan.text());
+    assert!(plan.planned.iter().any(|line| line.contains("top/test_all.py")), "{}", plan.text());
+    assert!(!plan.findings.iter().any(|line| line.contains("py:top") && line.contains("not known")), "{}", plan.text());
+}
+
+#[test]
 fn item_1_a_plan_names_an_undeclared_python_test_file() {
     let mut repo = Repo::new();
     repo.listing_rows = true;
