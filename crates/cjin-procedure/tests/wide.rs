@@ -24,6 +24,31 @@ fn prove_asks_ting_once_at_the_start() {
 }
 
 #[test]
+fn wide_reason_in_proof_and_plan() {
+    for plan in [false, true] {
+        for (start, placement, expected) in [
+            (Some((Fresh, NotReady(NotReady::Silent(10)))), None, Some("Ting did not answer within 10 s")),
+            (None, Some(TooOld("0.9".into())), Some("Ting 0.9 is too old")),
+            (None, None, None),
+        ] {
+            let mut repo = Repo::new();
+            repo.edit("a/src.py", "2");
+            repo.ting_fails = start;
+            repo.placement_error = placement;
+            let (report, result) = repo.prove("zut", None, plan, false);
+            result.unwrap();
+            assert_eq!(report.wide.as_deref(), expected, "plan={plan}");
+            assert_eq!(report.exit, 0, "{}", report.text());
+            if plan {
+                assert!(report.ran.is_empty());
+            } else if repo.placement_error.is_some() {
+                assert_eq!(ran(&report), ["py:a/test_one.py::test_one", "py:a/test_three.py::test_three"]);
+            }
+        }
+    }
+}
+
+#[test]
 fn proven_never_asks_ting() {
     let mut repo = Repo::new();
     repo.edit("a/src.py", "2");

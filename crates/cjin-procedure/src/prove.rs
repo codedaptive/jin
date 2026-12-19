@@ -103,6 +103,18 @@ impl Run<'_> {
         nodes
     }
 
+    fn check_placement(&self) -> Result<(), String> {
+        if self.scope.wide.is_some() {
+            return Ok(());
+        }
+        for runner in &self.world.config.runners {
+            if let Some(error) = self.world.runners.runner(&runner.kind).ting_not_ready() {
+                return Err(crate::ting_error::ting_error(error));
+            }
+        }
+        Ok(())
+    }
+
     fn walk(&mut self, report: &mut Report) -> Result<(), String> {
         let nodes = self.nodes();
         let mut reaches = BTreeMap::new();
@@ -128,7 +140,10 @@ impl Run<'_> {
         let refused = crate::refuse_uncovered::refuse_uncovered(self.world, &self.scope, self.ask.plan, report)?;
         if refused || self.ask.plan {
             report_ignored(self, report)?;
-            return if refused { Ok(()) } else { self.report_plan(report) };
+            if !refused {
+                self.report_plan(report)?;
+            }
+            return self.check_placement();
         }
         let picks: Vec<(String, String, Selection)> = self.decided.iter()
             .filter_map(|((id, level), d)| match d { Decision::Picked(s) => Some((id.clone(), level.clone(), s.clone())), _ => None })
@@ -136,6 +151,7 @@ impl Run<'_> {
         let borrowed: Vec<(String, String, &Selection)> = picks.iter().map(|(i, l, s)| (i.clone(), l.clone(), s)).collect();
         self.list(&borrowed, report)?;
         report_ignored(self, report)?;
+        self.check_placement()?;
         if !self.ask.include_ignored {
             for (id, level, picked) in &picks {
                 let key = (id.clone(), level.clone());
