@@ -167,6 +167,14 @@ impl History for Refusing<'_> {
         check_unusable!(self);
         self.0.save_findings(findings)
     }
+    fn save_feedback(&self, kind: &str, tests: &[String], message: &str) -> Result<(), String> {
+        check_unusable!(self);
+        if let Some(error) = self.6 {
+            *self.7.lock().unwrap() = Some(error.clone());
+            return Err(error.clone());
+        }
+        self.0.save_feedback(kind, tests, message)
+    }
     fn save_invocation(&self, call: &Invocation) -> Result<(), String> {
         check_unusable!(self);
         self.0.save_invocation(call)

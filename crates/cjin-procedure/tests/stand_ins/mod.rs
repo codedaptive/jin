@@ -1,5 +1,5 @@
 // codechi:test rit
-mod refusing;
+pub mod refusing;
 use cjin_cases::{JinConfig, RunnerConfig, TestCase, ZoneConfig};
 use cjin_procedure::{prove, Ask, Proved, Runners, World};
 use cjin_repo::{FileStates, Files, Repository};

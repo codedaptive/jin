@@ -21,9 +21,11 @@ mod left_out_picks;
 mod level;
 mod listed_as;
 mod listing;
+mod listing_failed;
 mod mark_left;
 #[cfg(test)]
 mod mark_left_tests;
+mod path_of;
 mod proved;
 mod prove;
 mod proven;
