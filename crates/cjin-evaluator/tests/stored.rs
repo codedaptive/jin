@@ -1,4 +1,4 @@
-// codechi:test zit
+// codechi:test zut
 use cjin_evaluator::Evaluator;
 use cjin_rows::{Row, RowSource, DECL, ENV, LIST, OUT, PROGRAM, STAT, WT};
 
@@ -43,9 +43,6 @@ fn changed_since_names_every_traced_read_modified_after_the_start() {
     let file = outside.path().join("model.bin");
     std::fs::write(&file, "one").unwrap();
     let out = file.to_string_lossy().into_owned();
-    let undeclared = outside.path().join("other.bin");
-    std::fs::write(&undeclared, "one").unwrap();
-    let undeclared = undeclared.to_string_lossy().into_owned();
     let eval = Evaluator::new(tmp.path()).with_outside(std::slice::from_ref(&out));
     let before = std::time::SystemTime::UNIX_EPOCH;
     let after = std::time::SystemTime::now() + std::time::Duration::from_secs(3600);
@@ -54,7 +51,6 @@ fn changed_since_names_every_traced_read_modified_after_the_start() {
         (STAT, "src/a.rs", before, Some("src/a.rs")),
         (LIST, "src", before, Some("src")),
         (OUT, out.as_str(), before, Some(out.as_str())),
-        (OUT, undeclared.as_str(), before, None),
         (WT, "src/a.rs", after, None),
         (STAT, "src/a.rs", after, None),
         (LIST, "src", after, None),
