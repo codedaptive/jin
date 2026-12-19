@@ -8,9 +8,8 @@ fn unit(name: &str) -> String {
     format!("rs:a/unit/a::{name}")
 }
 
-/// runs as tests inside product code.
 #[test]
-fn r77_a_test_module_file_with_no_declaration_is_refused_with_its_line() {
+fn r77_a_test_module_file_with_no_declaration_runs_with_its_line() {
     let mut repo = Repo::new();
     let test = unit("one_tests::works");
     repo.outcomes.insert(test.clone(), "pass".into());
@@ -20,10 +19,12 @@ fn r77_a_test_module_file_with_no_declaration_is_refused_with_its_line() {
     }
     repo.edit("a/one_tests.rs", "2");
     let (report, proved) = repo.prove("zut", Some("a"), false, false);
-    let error = proved.err().unwrap_or_default();
-    assert!(error.contains("a/one_tests.rs declares no level. Add this line on its first lines, before any code (an attribute such as #![cfg(unix)] is code): // codechi:test <level>"),
-        "{error} {}", report.text());
-    assert!(!ran(&report).contains(&test), "an undeclared test module ran: {}", report.text());
+    proved.unwrap();
+    assert!(report.refusal.is_none(), "{}", report.text());
+    assert_eq!(report.exit, 0, "{}", report.text());
+    assert!(report.findings.iter().any(|line| line.contains("a/one_tests.rs declares no level. Add this line")), "{}", report.text());
+    assert!(ran(&report).contains(&test), "{}", report.text());
+    assert!(report.findings.iter().any(|l| l.contains("// codechi:test <level>")));
     assert!(!report.text().contains("inside product code"), "{}", report.text());
 }
 

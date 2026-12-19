@@ -5,7 +5,7 @@ use cjin_store::Receipts;
 use stand_ins::{id, ran, Repo};
 
 #[test]
-fn a_lone_undeclared_test_above_the_zones_is_listed_and_refused_when_nothing_else_is_picked() {
+fn a_lone_undeclared_test_above_the_zones_runs_when_nothing_else_is_picked() {
     let mut repo = Repo::new();
     repo.roots = vec![".".into()];
     for map in [&mut repo.states, &mut repo.base] {
@@ -15,9 +15,12 @@ fn a_lone_undeclared_test_above_the_zones_is_listed_and_refused_when_nothing_els
     repo.outcomes.insert(id("lib/test_lone.py"), "pass".into());
     repo.edit("lib/test_lone.py", "2");
     let (report, proved) = repo.prove("rit", None, false, false);
-    let refusal = proved.err().unwrap_or_default();
-    assert!(refusal.starts_with("3:lib/test_lone.py declares no level"), "it escaped discovery: {refusal} {}", report.text());
-    assert_eq!(repo.store.latest_receipt("repository", "rit").unwrap(), None, "a receipt was written over it");
+    proved.unwrap();
+    assert!(report.refusal.is_none(), "{}", report.text());
+    assert_eq!(report.exit, 0, "{}", report.text());
+    assert!(report.findings.iter().any(|line| line.contains("lib/test_lone.py declares no level")), "{}", report.text());
+    assert!(ran(&report).contains(&id("lib/test_lone.py")), "{}", report.text());
+    assert!(repo.store.latest_receipt("repo", "rit").unwrap().is_some());
 }
 
 #[test]
