@@ -1,6 +1,6 @@
 use super::{kept_build_reads::kept_build_reads, units_untracked::UnitsUntracked, untracked_rows::untracked_rows};
 use super::{compilation::Compilation, key::key, Cargo};
-use super::{snapshot::resolved, build_files::{BuildFiles, combined}};
+use super::{snapshot::resolved, build_files::BuildFiles, combined::combined, held_readers_of::held_readers_of};
 use cjin_rows::WT;
 use cjin_tracer::{Process, Traced};
 use serde_json::Value;
@@ -45,6 +45,7 @@ impl Cargo<'_> {
                 parent = p.parent;
             }
         }
+        let mut seen = vec![BTreeMap::new(); units.len()];
         let target = std::path::Path::new(meta["target_directory"].as_str().ok_or("missing target directory")?);
         for (index, (unit, mut kinds)) in units.iter().zip(paths).enumerate() {
             let identity = key(&unit.message, evaluator.top(), target);
@@ -53,9 +54,11 @@ impl Cargo<'_> {
                 && rows.iter().all(|r| evaluator.current(r) == r.hash));
             if let Some(rows) = prior.as_ref().filter(|_| unit.fresh) {
                 let readers = self.store.held_readers(&identity, &unit.hash).unwrap_or_default();
-                untracked[index].extend(untracked_rows(rows, self.ctx.tracked, evaluator).into_iter()
-                    .filter(|name| ![cjin_rows::ABSENT, cjin_rows::DIRECTORY].contains(&evaluator.now(WT, name).hash.as_str()))
+                seen[index].extend(untracked_rows(rows, self.ctx.tracked, evaluator).into_iter()
                     .map(|name| (name.to_owned(), readers.get(name).unwrap_or(&unit.package).clone())));
+                untracked[index].extend(seen[index].iter()
+                    .filter(|(name, _)| ![cjin_rows::ABSENT, cjin_rows::DIRECTORY].contains(&evaluator.now(WT, name).hash.as_str()))
+                    .map(|(name, reader)| (name.clone(), reader.clone())));
             }
             let script = unit.message["target"]["kind"][0] == "custom-build";
             if unit.fresh && (!script || kinds.is_empty()) {
@@ -87,6 +90,7 @@ impl Cargo<'_> {
             let mut rows = inputs.rows;
             for path in inputs.untracked {
                 rows.push(evaluator.now(WT, &path));
+                seen[index].insert(path.clone(), unit.package.clone());
                 untracked[index].insert(path, unit.package.clone());
             }
             if let Some(file) = evaluator.changed_since(&rows, started) {
@@ -106,17 +110,12 @@ impl Cargo<'_> {
             return Err(errors.into_iter().take(12).collect::<Vec<_>>().join("\n"));
         }
         if missing.is_empty() {
-            let all = untracked.iter().flat_map(BTreeMap::keys).cloned().collect();
+            let all = seen.iter().flat_map(BTreeMap::keys).cloned().collect();
             for (unit, hash, index) in save {
                 if let Some(rows) = kept_build_reads(index, &edges, &inputs_by_unit, &all) {
                     self.store.save_build_reads(store, &unit, hash, &rows);
                 } else {
-                    let mut readers = BTreeMap::new();
-                    for i in super::root_untracked_reachable::root_untracked_reachable([index], &edges) {
-                        for (file, reader) in &untracked[i] {
-                            readers.entry(file.clone()).or_insert_with(|| reader.clone());
-                        }
-                    }
+                    let readers = held_readers_of(index, &edges, &seen);
                     self.store.hold_build_reads(&unit, hash, &combined(index, &edges, &inputs_by_unit), readers);
                 }
             }
