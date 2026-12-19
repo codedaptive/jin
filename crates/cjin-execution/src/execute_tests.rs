@@ -13,6 +13,7 @@ pub(crate) struct Source {
     declared: Vec<PathBuf>,
     untracked: Vec<String>,
     reads: Vec<Row>,
+    env: BTreeMap<String, String>,
     changed: BTreeSet<String>,
 }
 
@@ -21,7 +22,13 @@ impl RowSource for Source {
     fn private(&self, _: &Path) -> bool { false }
     fn declared_outside(&self, path: &Path) -> bool { self.declared.iter().any(|entry| path.starts_with(entry)) }
     fn forget(&self) {}
-    fn now(&self, kind: &str, name: &str) -> Row { Row::new(kind, name, "fixed") }
+    fn now(&self, kind: &str, name: &str) -> Row {
+        let hash = match kind {
+            cjin_rows::ENV => self.env.get(name).map_or("fixed", String::as_str),
+            _ => "fixed",
+        };
+        Row::new(kind, name, hash)
+    }
     fn current(&self, row: &Row) -> String { row.hash.clone() }
     fn list_rows(&self, _: &str) -> Vec<Row> { vec![] }
     fn rows_from_reads(
@@ -68,15 +75,25 @@ fn execute_told_quiet_run_is_not_a_startup_fault() {
 #[test]
 fn execute_carries_and_inherits_caller_env() {
     let mut failed = Vec::new();
-    for (label, kind, session_env) in [
-        ("cargo", TestKind::Cargo { root: ".".into(), kind: "test".into(), target: "suite".into(), name: "test".into() }, true),
-        ("pytest", TestKind::Pytest { node: "test.py::test".into() }, false),
+    for (label, kind, expected) in [
+        (
+            "cargo", TestKind::Cargo { root: ".".into(), kind: "test".into(), target: "suite".into(), name: "test".into() },
+            vec![Row::new(cjin_rows::ENV, "FEATURE", "digest-a"), Row::new(cjin_rows::ENV, "SSH_AUTH_SOCK", "digest-b")],
+        ),
+        (
+            "pytest", TestKind::Pytest { node: "test.py::test".into() },
+            vec![Row::new(cjin_rows::ENV, "FEATURE", "digest-a")],
+        ),
     ] {
         let result = std::thread::spawn(move || {
             let tracer = Fake::new([Traced { code: Some(0), output: "1 passed in 0.01s".into(), ..Default::default() }]);
             let config = cjin_cases::JinConfig { caller_env: vec!["FEATURE".into(), "SSH_AUTH_SOCK".into()], ..Default::default() };
             let ctx = Execution {
-                config: &config, tracked: &BTreeSet::new(), evaluator: &Source { top: "/repo".into(), ..Default::default() },
+                config: &config, tracked: &BTreeSet::new(), evaluator: &Source {
+                    top: "/repo".into(),
+                    env: [("FEATURE".into(), "digest-a".into()), ("SSH_AUTH_SOCK".into(), "digest-b".into())].into(),
+                    ..Default::default()
+                },
                 state: Path::new("/state"), tracer: &tracer, tools: None, events: None,
             };
             let case = TestCase { id: "r:test".into(), runner: "r".into(), kind };
@@ -87,8 +104,7 @@ fn execute_carries_and_inherits_caller_env() {
             let run = execute(&ctx, &case, SystemTime::UNIX_EPOCH, command, |_| Ok(()), &|_| {}, &|_| {})
                 .map_err(|refused| refused.error).unwrap();
             assert_eq!(tracer.calls.lock().unwrap()[0].keep, ["FEATURE", "SSH_AUTH_SOCK"], "{label}");
-            assert!(run.rows.iter().any(|row| row.kind == cjin_rows::ENV && row.name == "FEATURE"), "{label}");
-            assert_eq!(run.rows.iter().any(|row| row.kind == cjin_rows::ENV && row.name == "SSH_AUTH_SOCK"), session_env, "{label}");
+            assert_eq!(run.rows.into_iter().filter(|row| row.kind == cjin_rows::ENV).collect::<Vec<_>>(), expected, "{label}");
         }).join();
         if result.is_err() { failed.push(label); }
     }

@@ -53,10 +53,10 @@ impl Runner for Pytest<'_> {
         let target = if root.is_empty() { "." } else { root };
         let args: Vec<String> =
             ["-c", &script, "--collect-only", "--rootdir=.", "-q", "-p", "no:cacheprovider", target]
-                .iter()
-                .map(|s| s.to_string())
-                .collect();
+                .iter().map(|s| s.to_string()).collect();
         let env = python_env(ctx);
+        let carried: Vec<_> = cjin_execution::carried_env(&ctx.config.caller_env, true)
+            .map(|key| ctx.evaluator.now(cjin_rows::ENV, key)).collect();
         let mut run = ctx.tracer.trace(
             &python,
             &args,
@@ -108,7 +108,7 @@ impl Runner for Pytest<'_> {
         for data in run.output.lines().filter_map(|line| line.strip_prefix("CJIN_ENV ")) {
             session_rows(ctx, data, &mut rows).map_err(|message| pending(message, true))?;
         }
-        rows.extend(cjin_execution::carried_env(&ctx.config.caller_env, true).map(|key| ctx.evaluator.now(cjin_rows::ENV, key)));
+        rows.extend(carried);
         rows.push(ctx.evaluator.now(DECL, "platform"));
         Ok((Discovery { rows, tests, ignored: vec![] }, uncollected))
     }

@@ -43,6 +43,8 @@ impl Swift<'_> {
         command.arg("--xunit-output").arg(&xunit).current_dir(ctx.evaluator.top().join(&package.root));
         command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
         self.note(UNTRACED);
+        let mut rows = vec![ctx.evaluator.now(DECL, "platform")];
+        rows.extend(cjin_execution::carried_env(&ctx.config.caller_env, false).map(|var| ctx.evaluator.now(ENV, var)));
         let started = Instant::now();
         if cjin_runner::stop_requested() {
             return Err(RunError::Bounded { message: cjin_runner::told_to_stop(&case.id), kept: vec![None; cases.len()] });
@@ -75,8 +77,6 @@ impl Swift<'_> {
                 }
             }
         }
-        let mut rows = vec![ctx.evaluator.now(DECL, "platform")];
-        rows.extend(cjin_execution::carried_env(&ctx.config.caller_env, false).map(|var| ctx.evaluator.now(ENV, var)));
         let name = cjin_rows::build_group(&format!("swift:{}", package.closure(&target).iter().map(|t| t.name.as_str()).collect::<Vec<_>>().join("+")));
         let group_row = cjin_rows::group_row(&name, &members);
         rows.push(group_row.clone());
