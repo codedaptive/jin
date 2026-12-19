@@ -153,13 +153,13 @@ fn stale_names_under_a_left_out_folder() {
 }
 
 macro_rules! stale_cases {
-    ($($name:ident: ($stale:expr, $wide:expr)),+ $(,)?) => {
+    ($($name:ident: ($stale:expr, $note:expr, $wide:expr)),+ $(,)?) => {
         $(#[test]
         fn $name() {
             let mut repo = Repo::new();
             repo.sparse = vec!["b/test_b.py".into()];
             repo.stale = $stale.iter().map(|s| s.to_string()).collect();
-            repo.notes = vec![cjin_ting::Note { kind: "stale".into(), detail: "files differ".into() }];
+            repo.notes = vec![cjin_ting::Note { kind: "stale".into(), detail: $note.into() }];
             repo.edit("a/src.py", "2");
             let (report, proved) = repo.prove("zut", Some("a"), false, false);
             assert!(proved.is_ok(), "{proved:?} {}", report.text());
@@ -177,7 +177,7 @@ macro_rules! stale_cases {
 }
 
 stale_cases! {
-    stale_left_out_file_does_not_refuse: (["b/test_b.py"], None),
-    stale_held_file_goes_wide: (["a/test_one.py"], Some("Ting's index is stale: a/test_one.py")),
-    stale_note_without_files_goes_wide: ([] as [&str; 0], Some("Ting's index is stale: files differ")),
+    stale_left_out_file_does_not_refuse: (["b/test_b.py"], "1 file differs on disk from the index: b/test_b.py", None),
+    stale_held_file_goes_wide: (["a/test_one.py"], "1 file differs on disk from the index: a/test_one.py", Some("Ting's index is stale: a/test_one.py")),
+    stale_note_without_files_goes_wide: ([] as [&str; 0], "files differ", Some("Ting's index is stale: files differ")),
 }
