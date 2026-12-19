@@ -58,6 +58,8 @@ mod macos;
 #[cfg(any(unix, windows))]
 mod make_scratch_home;
 mod measured;
+#[cfg(any(unix, windows))]
+mod not_launched;
 mod outcome;
 #[cfg(any(unix, windows))]
 mod other_load;
@@ -133,6 +135,12 @@ mod spawn_reader;
 mod spawn_writer;
 mod stop_cause;
 mod stop_cause_now;
+mod note_run_end;
+mod runs_ended;
+mod stop_clock;
+mod stop_due;
+mod stop_due_at;
+mod stop_grace;
 mod stop_requested;
 mod stop_requests;
 #[cfg(unix)]
@@ -200,6 +208,10 @@ pub use run_spec::RunSpec;
 pub use run_traced::run_traced;
 #[cfg(any(unix, windows))]
 pub use run_traced_measured::run_traced_measured;
+pub use note_run_end::note_run_end;
+pub use runs_ended::runs_ended;
+pub use stop_due::stop_due;
+pub use stop_grace::STOP_GRACE;
 pub use stop_requested::stop_requested;
 pub use traced_run::TracedRun;
 pub use under_protected_folder::under_protected_folder;
@@ -282,6 +294,8 @@ mod spawn_reader_tests;
 mod spawn_writer_tests;
 #[cfg(test)]
 mod stop_cause_now_tests;
+#[cfg(test)]
+mod stop_due_at_tests;
 #[cfg(all(test, unix))]
 mod tree_of_tests;
 #[cfg(test)]

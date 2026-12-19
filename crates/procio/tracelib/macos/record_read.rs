@@ -2,18 +2,14 @@
 
 use std::ffi::{c_char, c_int, CStr};
 
-use crate::config::CONFIG;
+use crate::config::current_config;
 use crate::path_base::path_base;
 use crate::quietly::quietly;
 use crate::write_record::write_record;
 
-/// Records `path` (resolved against `dirfd` when relative) whether the call succeeded or not: a path asked about
-/// and missing was still read. Nothing when the library is not tracing or `path` is null.
-/// A record of `kind` for `path`: `R` a file opened, `T` a path only looked at (stat, access, getattrlist), `L` a
-/// folder listed (opendir, or open with `O_DIRECTORY`).
 pub(crate) fn record_access(kind: u8, dirfd: c_int, path: *const c_char) {
     quietly(|| {
-        let Some(config) = CONFIG.get() else { return };
+        let Some(config) = current_config() else { return };
         if path.is_null() {
             return;
         }

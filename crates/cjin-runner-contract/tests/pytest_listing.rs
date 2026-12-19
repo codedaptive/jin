@@ -3,9 +3,11 @@
 mod fixture;
 
 use cjin_cases::TestCase;
+use cjin_execution::Execution;
 use cjin_runner::{ListingError, Runner};
 use cjin_runner_pytest::Pytest;
 use fixture::fixture;
+use tracer_fake::Fake;
 
 #[test]
 fn list_obeys_pytest_collection_rules_for_root_and_picked_files() {
@@ -44,6 +46,21 @@ fn list_obeys_pytest_collection_rules_for_root_and_picked_files() {
             }
         }
         assert!(failures.is_empty(), "{}", failures.join("\n"));
+    });
+}
+
+#[test]
+fn list_reports_listing_deadline_when_unbounded() {
+    fixture("pytest", &[], |ctx| {
+        let fake = Fake::new([cjin_tracer::Traced {
+            code: None, over_limit: true, why: "passed its deadline".into(), ..Default::default()
+        }]);
+        let config = &ctx.config.runners[0];
+        let error = Pytest::new(Execution { tracer: &fake, ..ctx }).list(config, "sample").err().expect("listing should fail");
+        let message = match error {
+            ListingError::Pending { message, .. } | ListingError::Fatal(message) => message,
+        };
+        assert!(message.contains("Listing sample failed (passed its deadline)"), "{message}");
     });
 }
 

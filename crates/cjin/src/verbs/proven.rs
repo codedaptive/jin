@@ -1,3 +1,4 @@
+use crate::tool_fault::tool_fault;
 use crate::context::open_context;
 use crate::missing_reads::MissingReads;
 use crate::store_call::StoreCall;
@@ -15,34 +16,37 @@ pub(crate) fn proven(args: &[String]) -> i32 {
     if let Err(e) = proven_inner(args, &mut report) {
         return super::problem(report, &e, json, true);
     }
-    if json {
-        println!("{}", report.json());
-    } else {
-        println!("{}", report.text());
-    }
-    report.exit
+    crate::named_fault::named_fault(&mut report);
+    crate::answer::answer(&format!("{}\n", if json { report.json() } else { report.text() }), report.exit)
 }
 
 fn proven_inner(args: &[String], report: &mut Report) -> Result<(), String> {
+    let usage = |cause: &str| tool_fault("usage", "cjin proven --help", cause);
     let (mut level, mut zone) = (None, None);
     let mut rest = args.iter();
     while let Some(arg) = rest.next() {
         match arg.as_str() {
             "--json" => {}
             "--level" => level = rest.next().filter(|w| !w.starts_with("--")).cloned(),
-            "--zone" => zone = Some(rest.next().filter(|w| !w.starts_with("--")).cloned().ok_or("3:--zone needs a zone of jin.toml.")?),
-            other => return Err(format!("3:proven does not take {other}.")),
+            "--zone" => zone = Some(rest.next().filter(|w| !w.starts_with("--")).cloned().ok_or_else(|| usage("--zone needs a zone of jin.toml."))?),
+            other => return Err(usage(&format!("proven does not take {other}."))),
         }
     }
-    let level = level.ok_or("3:proven needs --level <word>, one of jin.toml's levels.")?;
+    let level = level.ok_or_else(|| usage("proven needs --level <word>, one of jin.toml's levels."))?;
     let ctx = open_context(false)?;
+    if !ctx.config.levels.contains(&level) {
+        return Err(crate::context::unknown_level(&ctx.config, &level));
+    }
+    if let Some(name) = zone.as_ref().filter(|name| !ctx.config.zones.iter().any(|z| z.name == **name)) {
+        return Err(usage(&format!("jin.toml declares no zone {name}.")));
+    }
     let call = StoreCall::new();
     with_store(&ctx, OpenMode::ReadOnly, &call, &mut |store| {
         *report = Report::default();
         let reads = MissingReads::new(store, &call);
         let events = |_| (Default::default(), false);
         let ting = CliTing::from_env(&ctx.repo.top);
-        let runners = crate::runners::Runners::new(&ctx, &reads, &events, &ting, 1, true);
+        let runners = crate::runners::Runners::new(&ctx, &ctx.evaluator, &reads, &events, &ting, 1, true);
         let platform = cjin_evaluator::platform();
         let say = |line: &str| {
             if Unusable::of(line).is_some() {
@@ -53,6 +57,8 @@ fn proven_inner(args: &[String], report: &mut Report) -> Result<(), String> {
             top: &ctx.repo.top, config: &ctx.config, store, ting: &ting, repo: &Git, runners: &runners,
             rows: &ctx.evaluator, platform: &platform, ready: &|_| false, fits: &|_| false, say: &say,
         };
-        cjin_procedure::proven(&world, &level, zone.as_deref(), report)
+        cjin_procedure::proven(&world, &level, zone.as_deref(), report)?;
+        crate::refusal_fault::refusal_fault(report);
+        Ok(())
     })
 }
