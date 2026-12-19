@@ -228,11 +228,13 @@ dependencies = [
  "cjin-tracer-procio",
  "cjin-tree",
  "cjin-zonemap",
+ "libc",
  "notify",
  "rusqlite",
  "serde_json",
  "store-memory",
  "tempfile",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -248,6 +250,7 @@ name = "cjin-cases"
 version = "2.0.15"
 dependencies = [
  "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -255,7 +258,6 @@ name = "cjin-config"
 version = "2.0.15"
 dependencies = [
  "cjin-cases",
- "cjin-report",
  "toml",
 ]
 
@@ -272,7 +274,6 @@ version = "2.0.15"
 dependencies = [
  "cjin-cases",
  "cjin-diff",
- "cjin-report",
  "cjin-rows",
  "cjin-runner",
  "cjin-store",

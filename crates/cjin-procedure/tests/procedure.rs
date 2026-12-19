@@ -20,7 +20,7 @@ fn scope_errors_are_tool_faults() {
         if name == "unknown base" {
             assert!(error.starts_with("4:missing is not a revision here.\n"), "{error}");
         }
-        let fault = cjin_report::ToolFault::from_text(&error).unwrap_or_else(|| panic!("{name}: {error}"));
+        let fault = cjin_cases::ToolFault::from_text(&error).unwrap_or_else(|| panic!("{name}: {error}"));
         assert_eq!(fault.reason, reason, "{name}");
         assert_eq!(fault.slower_path, slower_path, "{name}");
     }

@@ -6,6 +6,12 @@ fn pytest_requires_one_consistent_verdict() {
     for (code, output, want) in [
         (0, "1 passed in 1s", "pass"),
         (1, "1 failed in 1s", "fail"),
+        (0, "1 xfailed in 0.01s", "pass"),
+        (0, "1 xpassed in 0.01s", "pass"),
+        (0, "1 xfailed, 1 passed in 0.01s", "error"),
+        (0, "1 xpassed, 1 passed in 0.01s", "error"),
+        (1, "1 xfailed in 0.01s", "error"),
+        (0, "x                                                                        [100%]\n1 xfailed in 0.01s\n", "pass"),
         (0, "1 skipped in 0.01s", "skipped"),
         (0, banner, "skipped"),
         (0, "s                                                                        [100%]\n1 skipped in 0.01s\n", "skipped"),

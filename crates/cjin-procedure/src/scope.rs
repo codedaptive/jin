@@ -7,7 +7,7 @@ use crate::declaration_edits::declaration_edits;
 use crate::{Ask, Declared, World};
 use cjin_nodes::{Node, Tree, ROOT};
 use cjin_repo::FileStates;
-use cjin_report::ToolFault;
+use cjin_cases::ToolFault;
 use cjin_rows::{Row, ABSENT, OUT};
 use cjin_store::Receipt;
 use cjin_ting::{Reach, TestFile};
@@ -29,6 +29,7 @@ pub(crate) struct Scope {
     pub states: FileStates,
     pub left_out: BTreeSet<String>,
     pub tracked: BTreeSet<String>,
+    pub left_out_folders: BTreeSet<String>,
     pub zone_levels: Vec<String>,
     pub repo_levels: Vec<String>,
     pub zones: Vec<String>,
@@ -90,8 +91,9 @@ impl Scope {
         })?;
         let left_out = world.repo.left_out_files(world.top).map_err(|e| crate::git_read_error::git_read_error("4", e))?;
         let tracked = crate::tracked_files::tracked_files(world.repo, world.top, &left_out)?;
+        let left_out_folders = crate::left_out_folders::left_out_folders(&left_out, &tracked);
         let mut scope = Scope {
-            left_out, tracked,
+            left_out, tracked, left_out_folders,
             tree, states, zone_levels, repo_levels, zones: Vec::new(), root: false, changed: BTreeMap::new(),
             unread: BTreeMap::new(), undeclared: BTreeSet::new(),
             declared: BTreeMap::new(), guessed: BTreeSet::new(), reach: BTreeMap::new(), moved: BTreeSet::new(),
