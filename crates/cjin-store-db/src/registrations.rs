@@ -44,9 +44,13 @@ impl Database {
     fn registrations_where(&self, store: &dyn RowStore, test: &str, sets: &mut SetCache) -> Result<Registrations, DbError> {
         let mut out = Registrations::default();
         let which = |table| eq(table, "test", test);
+        let mut direct: HashMap<(String, String), Vec<Row>> = HashMap::new();
         for row in store.query("registration_rows", Some(&which("registration_rows")), &[], None, None).map_err(Db::kit)? {
             let r = Row::new(&text_of(&row, "kind"), text_of(&row, "name"), text_of(&row, "hash"));
-            out.by_test.entry(text_of(&row, "test")).or_default().entry(text_of(&row, "key")).or_default().push(r);
+            direct.entry((text_of(&row, "test"), text_of(&row, "key"))).or_default().push(r);
+        }
+        for ((owner, key), rows) in direct {
+            out.by_test.entry(owner).or_default().insert(key, rows.into());
         }
         let mut latest: HashMap<String, (i64, usize)> = HashMap::new();
         for row in store.query("registrations", Some(&which("registrations")), &[], None, None).map_err(Db::kit)? {
@@ -76,7 +80,7 @@ impl Database {
     fn apply_links(&self, store: &dyn RowStore, test: &str, sets: &mut SetCache, out: &mut Registrations) -> Result<(), DbError> {
         for (owner, key, digest) in self.links_of(store, "test", test, None)? {
             if let Some(inputs) = sets.rows(store, &digest)? {
-                out.by_test.entry(owner).or_default().insert(key, inputs);
+                out.by_test.entry(owner).or_default().insert(key, inputs.into());
                 continue;
             }
             if let Some(keys) = out.by_test.get_mut(&owner) {
