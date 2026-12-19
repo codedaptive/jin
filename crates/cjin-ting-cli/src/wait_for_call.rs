@@ -7,6 +7,10 @@ use std::time::{Duration, Instant};
 impl CliTing {
     pub(crate) fn wait_for_call(&self, child: &mut Child, args: &[&str], until: Option<Instant>) -> Result<ExitStatus, TingError> {
         loop {
+            if cjin_runner::stop_requested() {
+                cjin_runner::stop_tree(child);
+                return Err(crate::told_to_stop::told_to_stop(args));
+            }
             if let Some(status) = child.try_wait().map_err(|e| TingError::Other(e.to_string()))? {
                 return Ok(status);
             }

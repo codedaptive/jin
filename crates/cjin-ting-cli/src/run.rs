@@ -28,6 +28,9 @@ impl CliTing {
         changed: Option<&[String]>,
         until: Option<Instant>,
     ) -> Result<(ExitStatus, String, String), TingError> {
+        if cjin_runner::stop_requested() {
+            return Err(crate::told_to_stop::told_to_stop(args));
+        }
         if self.past_deadline() {
             return Err(stopped(args));
         }

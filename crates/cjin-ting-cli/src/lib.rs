@@ -19,6 +19,7 @@ mod preview;
 mod run;
 mod start_sync;
 mod status;
+mod told_to_stop;
 mod too_old;
 mod wait_for_call;
 
@@ -39,6 +40,9 @@ mod path_globs_tests;
 
 #[cfg(test)]
 mod preview_tests;
+
+#[cfg(test)]
+mod told_to_stop_tests;
 
 #[cfg(test)]
 mod too_old_tests;
