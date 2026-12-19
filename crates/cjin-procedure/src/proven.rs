@@ -1,7 +1,6 @@
 use cjin_discovery::MissingStore;
 use crate::bounded_rows::{BoundedRows, CHECK_BUDGET};
 use crate::failing::failing;
-use crate::faults_met::FaultsMet;
 use crate::holds::broken;
 use crate::scope::Scope;
 use crate::{Ask, World};
@@ -18,14 +17,11 @@ pub fn proven_on_clock(
     clock: &(dyn Fn() -> std::time::Duration + Sync),
 ) -> Result<(), String> {
     cjin_runner::set_limits(world.config.limits.test, world.config.limits.build);
-    let met = FaultsMet::new(world.fault_log, world.top, clock);
-    let notice = || met.met("store-unusable");
-    let missing = MissingStore::with_notice(world.store, &notice);
+    let missing = MissingStore::new(world.store);
     let bounded = BoundedRows::new(world.rows, clock, CHECK_BUDGET);
     let world = &World { store: &missing, rows: &bounded, ..*world };
     let result = check_receipts(world, level, zone, report, &bounded);
     report.check_deadline = bounded.deadline();
-    met.finish(report, &result);
     if let Some(line) = missing.said() {
         (world.say)(&line);
     }

@@ -14,6 +14,7 @@ pub(crate) struct Selection {
     pub uncertain: BTreeMap<String, Vec<String>>,
     pub ignored: BTreeSet<String>,
     pub ids: BTreeMap<String, Vec<String>>,
+    pub absent: BTreeMap<String, (String, Vec<String>)>,
 }
 
 impl Selection {
@@ -118,6 +119,7 @@ pub(crate) fn select(world: &World, scope: &Scope, id: &str, level: &str, change
         let latest = world.store.latest_keys(&tests).map_err(|e| format!("4:{e}"))?;
         found.extend(built.into_iter().filter(|(test, key, _)| latest.get(test).and_then(|n| n.usable()).is_none_or(|k| k == key)).map(|(t, _, why)| (t, why)));
     }
+    found.extend(crate::env_changed::env_changed(world, changed)?);
     for (test, why) in found {
         if !belongs.contains_key(&test) {
             let near = world.config.runners.iter().find_map(|runner| TestCase::parse(&test, runner)).is_some_and(|case| scope.near(id, &case));

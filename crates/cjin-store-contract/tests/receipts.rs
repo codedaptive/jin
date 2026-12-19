@@ -70,6 +70,20 @@ fn a_receipt_on_a_disputed_result_or_a_missing_receipt_below_is_refused() {
 }
 
 #[test]
+fn an_error_with_unreadable_output_takes_no_part_in_a_dispute() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = open_store(dir.path(), "proof", Write).unwrap();
+    let error = db.save_run(&run("k", "error", &[])).unwrap();
+    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+    assert_eq!(sql.execute("UPDATE outputs SET text=X'00ff' WHERE id=?1", [&error]).unwrap(), 1);
+    let pass = db.save_run(&run("k", "pass", &[])).unwrap();
+    let receipt = proof(&pass, "h");
+    let id = db.save_receipt(&receipt).unwrap();
+    assert_eq!(db.receipt(&id).unwrap(), Some(receipt.clone()));
+    assert_eq!(db.receipt_for("repo", "zut", "h").unwrap(), Some(receipt));
+}
+
+#[test]
 fn a_receipt_keeps_what_it_stands_for() {
     both(|db| {
         let mut whole = proof("one", "hash");
@@ -206,7 +220,7 @@ fn version_two_changes_only_on_a_writing_open() {
             assert_eq!(count(obsolete), 3);
             assert_eq!(count("SELECT count(*) FROM sqlite_master WHERE name='receipts'"), 0);
         } else {
-            assert_eq!(count(version), 9);
+            assert_eq!(count(version), 10);
             assert_eq!(count(obsolete), 0);
             db.save_receipt(&receipt).unwrap();
             db.save_receipt(&receipt).unwrap();
@@ -263,7 +277,7 @@ fn r41_receipts_are_dropped_in_the_step_that_records_the_new_version() {
     drop(reader);
     sql.execute_batch("DROP TRIGGER interrupt;").unwrap();
     let db = open_store(dir.path(), "proof", Write).unwrap();
-    assert_eq!(count(version), 9);
+    assert_eq!(count(version), 10);
     assert_eq!(count("SELECT count(*) FROM receipts"), 0);
     assert_eq!(db.receipt(&receipt.id()).unwrap(), None);
     assert_eq!(db.observations_of(&["a".into()]).unwrap()[&("a".into(), "key".into())][0].id, result);

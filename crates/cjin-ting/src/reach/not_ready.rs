@@ -7,14 +7,24 @@ fn is_left_out(path: &str, left_out: &BTreeSet<String>) -> bool {
 }
 
 fn stale_names(detail: &str) -> Option<impl Iterator<Item = &str>> {
-    let list = detail.strip_prefix("pending: ")
-        .or_else(|| detail.split_once(" on disk from the index: ").map(|(_, list)| list))?;
+    let (required, list) = match detail.strip_prefix("pending: ") {
+        Some(list) => (1, list),
+        None => {
+            let (heading, list) = detail.split_once(" on disk from the index: ")?;
+            (heading.split_whitespace().next()?.parse::<usize>().ok()?, list)
+        }
+    };
     let names = list.split(", ");
-    let truncated = names.clone().any(|name| {
-        name.strip_prefix('+').and_then(|s| s.strip_suffix(" more"))
+    let mut distinct = BTreeSet::new();
+    for name in names.clone() {
+        if name.is_empty() || name.strip_prefix('+').and_then(|s| s.strip_suffix(" more"))
             .is_some_and(|count| !count.is_empty() && count.bytes().all(|b| b.is_ascii_digit()))
-    });
-    (!list.is_empty() && !truncated).then_some(names)
+        {
+            return None;
+        }
+        distinct.insert(name);
+    }
+    (distinct.len() >= required).then_some(names)
 }
 
 impl Reach {

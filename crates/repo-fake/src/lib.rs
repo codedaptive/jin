@@ -1,17 +1,20 @@
+mod before_read;
+mod headed;
+pub use headed::Headed;
+
+use before_read::before_read;
 use cjin_repo::{FileStates, Files, LiveSet, Repository};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 pub struct Fake(pub Files, pub FileStates, pub BTreeMap<String, FileStates>);
 
-fn before_read() -> Result<(), String> {
-    if cjin_runner::stop_requested() {
-        return Err(cjin_runner::told_to_stop("a git read"));
-    }
-    Ok(())
-}
-
 impl Repository for Fake {
+    fn head(&self, _: &Path) -> Result<Option<String>, String> {
+        before_read()?;
+        Ok(None)
+    }
+
     fn live_set(&self, _: &Path) -> Result<Option<LiveSet>, String> {
         before_read()?;
         Ok(None)

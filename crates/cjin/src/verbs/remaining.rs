@@ -8,8 +8,8 @@ pub(crate) fn remaining(config: &JinConfig, file: &str, top: &std::path::Path) -
     let parts: Vec<&str> = folder.split('/').filter(|p| !p.is_empty()).collect();
     let mut steps = vec![format!(
         "Track it: git add {file}. Ting indexes, and a runner finds tests in, only files git tracks, so an untracked \
-         file is not found as a test; a test, build or listing that reads it is used for its own call, but nothing \
-         that read it is kept, and the next call runs it again."
+         file is not found as a test; a test, build or listing that reads it is used for its own call and its verdict \
+         counts, but nothing that read it is kept, and the next call runs it again."
     )];
     match ext.as_str() {
         "rs" => match parts.iter().rposition(|p| *p == "tests") {

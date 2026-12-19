@@ -2,7 +2,12 @@
 mod support;
 use cjin_receipt::{HeldTest, Receipt};
 use cjin_rows::{Row, GROUP, WT};
-use cjin_store::{Holder, Live, Prune, SavedRun};
+use ccsrv_db::OpenMode;
+use cjin_store::{Deadline, History, Holder, Live, Observations, Prune, Receipts, RegistrationIndex, SavedRun, Unusable};
+use cjin_store_db::{open_store, store_path};
+use rusqlite::Connection;
+use std::time::Duration;
+use store_memory::Memory;
 use support::{both, prune, run};
 
 fn receipt(node: &str, code: &str, tests: Vec<HeldTest>, children: &[&str]) -> Receipt {
@@ -10,6 +15,80 @@ fn receipt(node: &str, code: &str, tests: Vec<HeldTest>, children: &[&str]) -> R
         node.into(), "zut".into(), code.into(), Default::default(), Default::default(), tests,
         children.iter().map(|id| (id.to_string(), "pass".into())).collect(),
     ).unwrap()
+}
+
+#[test]
+fn prune_past_its_budget_stops_keeps_the_cursor_and_returns_ok() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = open_store(dir.path(), "proof", OpenMode::Write).unwrap();
+    for i in 0..60 {
+        db.save_receipt(&receipt(&format!("n{i:02}"), "c1", vec![], &[])).unwrap();
+    }
+    let ids: Vec<_> = (1..=7).map(|i| db.save_run(&run(&format!("k{i}"), "pass", &[])).unwrap()).collect();
+    let budgeted = open_store(dir.path(), "proof", OpenMode::Write).unwrap()
+        .with_deadline(Deadline::new(Duration::ZERO));
+    assert_eq!(budgeted.prune(&prune()), Ok(()));
+    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+    let cursor = || sql.query_row("SELECT count(*) FROM prune_cursor", [], |row| row.get::<_, i64>(0)).unwrap();
+    assert_eq!(cursor(), 1);
+    assert_eq!(db.output_for(&ids[0]).unwrap().as_deref(), Some("log"));
+    assert_eq!(db.prune(&prune()), Ok(()));
+    for id in &ids[..2] {
+        assert_eq!(db.output_for(id).unwrap(), None);
+    }
+    for id in &ids[2..] {
+        assert_eq!(db.output_for(id).unwrap().as_deref(), Some("log"));
+    }
+    assert_eq!(cursor(), 0);
+}
+
+#[test]
+fn replacing_a_deadline_keeps_the_unusable_mark() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = open_store(dir.path(), "proof", OpenMode::Write).unwrap()
+        .with_deadline(Deadline::new(Duration::ZERO));
+    assert!(db.start_call(1, 1).is_ok());
+    let db = db.with_deadline(Deadline::new(Deadline::DEFAULT));
+    assert!(Unusable::of(&db.rows_of("a", "k").unwrap_err()).is_some(), "database");
+
+    let mem = Memory::default().with_deadline(Deadline::new(Duration::ZERO));
+    assert!(mem.start_call(1, 1).is_ok());
+    let mem = mem.with_deadline(Deadline::new(Deadline::DEFAULT));
+    assert!(mem.rows_of("a", "k").err().as_deref().and_then(Unusable::of).is_some(), "memory");
+}
+
+#[test]
+fn unreadable_error_does_not_keep_a_dispute_during_prune() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = open_store(dir.path(), "proof", OpenMode::Write).unwrap();
+    let error = db.save_run(&run("k1", "error", &[])).unwrap();
+    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+    assert_eq!(sql.execute("UPDATE outputs SET text=X'00ff' WHERE id=?1", [&error]).unwrap(), 1);
+    let pass = db.save_run(&run("k1", "pass", &[])).unwrap();
+    let held = HeldTest { test: "a".into(), result: pass.clone(), outcome: "pass".into() };
+    db.save_receipt(&receipt("n", "c1", vec![held], &[])).unwrap();
+    for i in 2..=6 {
+        db.save_run(&run(&format!("k{i}"), "pass", &[])).unwrap();
+    }
+    db.prune(&prune()).unwrap();
+    assert_eq!(db.output_for(&error), Ok(None));
+    assert_eq!(db.output_for(&pass).unwrap().as_deref(), Some("log"));
+}
+
+#[test]
+fn a_forgotten_result_goes_while_its_old_receipt_stays() {
+    both(|db| {
+        let id = db.save_run(&run("k1", "pass", &[])).unwrap();
+        let held = HeldTest { test: "a".into(), result: id.clone(), outcome: "pass".into() };
+        let receipt_id = db.save_receipt(&receipt("n", "c1", vec![held], &[])).unwrap();
+        db.forget_test("a", &["k1".into()]).unwrap();
+        for i in 2..=7 {
+            db.save_run(&run(&format!("k{i}"), "pass", &[])).unwrap();
+        }
+        db.prune(&prune()).unwrap();
+        assert_eq!(db.output_for(&id).unwrap(), None);
+        assert!(db.receipt(&receipt_id).unwrap().is_some());
+    });
 }
 
 #[test]
@@ -285,20 +364,40 @@ fn live_holder_and_newest_call_determine_retention() {
     for (kind, live, replaced) in [("folder", true, false), ("commit", true, false), ("folder", true, true), ("commit", true, true), ("folder", false, false)] {
         both(|db| {
             let id = db.save_run(&run("k1", "pass", &[])).unwrap();
-            let holder = Holder { folder: "/work/one".into(), commit: "head".into(), results: vec![id.clone()], receipts: vec![] };
+            let holder = Holder { folder: "/work/one".into(), commit: Some("head".into()), results: vec![id.clone()], receipts: vec![] };
             let call = db.start_call(1, 1).unwrap();
             db.close_call(call, Some(&holder)).unwrap();
             if replaced {
                 let next = Holder { folder: if kind == "folder" { holder.folder.clone() } else { "/work/two".into() },
-                    commit: if kind == "commit" { holder.commit.clone() } else { "other".into() }, results: vec![], receipts: vec![] };
+                    commit: if kind == "commit" { holder.commit.clone() } else { Some("other".into()) }, results: vec![], receipts: vec![] };
                 let call = db.start_call(2, 2).unwrap();
                 db.close_call(call, Some(&next)).unwrap();
             }
             for key in ["k2", "k3", "k4", "k5", "k6"] { db.save_run(&run(key, "pass", &[])).unwrap(); }
             let set = Live { folders: if live && kind == "folder" { vec![holder.folder] } else { vec![] },
-                commits: if live && kind == "commit" { vec![holder.commit] } else { vec![] } };
+                commits: if live && kind == "commit" { vec![holder.commit.unwrap()] } else { vec![] } };
             db.prune(&Prune { live: Some(set), ..prune() }).unwrap();
             assert_eq!(db.output_for(&id).unwrap().is_some(), live && !replaced, "{kind} {live} {replaced}");
+        });
+    }
+}
+
+#[test]
+fn a_holder_with_no_commit_records_the_folder_only() {
+    for (folders, commits, kept) in [
+        (vec!["/work".into()], vec![], true),
+        (vec![], vec!["".into()], false),
+    ] {
+        both(|db| {
+            let id = db.save_run(&run("k1", "pass", &[])).unwrap();
+            let holder = Holder { folder: "/work".into(), commit: None, results: vec![id.clone()], receipts: vec![] };
+            let call = db.start_call(1, 1).unwrap();
+            db.close_call(call, Some(&holder)).unwrap();
+            for i in 2..=7 {
+                db.save_run(&run(&format!("k{i}"), "pass", &[])).unwrap();
+            }
+            db.prune(&Prune { live: Some(Live { folders: folders.clone(), commits: commits.clone() }), ..prune() }).unwrap();
+            assert_eq!(db.output_for(&id).unwrap().is_some(), kept, "folders={folders:?} commits={commits:?}");
         });
     }
 }
@@ -333,7 +432,7 @@ fn live_holder_keeps_receipt_and_dispute_but_not_forgotten_result() {
             let fail = if kind == "dispute" { Some(db.save_run(&run("k1", "fail", &[])).unwrap()) } else { None };
             let old_receipt = if kind == "receipt" { Some(db.save_receipt(&receipt("n", "c1", vec![], &[])).unwrap()) } else { None };
             if kind == "forgotten" { db.forget_test("a", &["k1".into()]).unwrap(); }
-            let holder = Holder { folder: "/work".into(), commit: "head".into(),
+            let holder = Holder { folder: "/work".into(), commit: Some("head".into()),
                 results: vec![fail.clone().unwrap_or_else(|| pass.clone())], receipts: old_receipt.iter().cloned().collect() };
             let call = db.start_call(1, 1).unwrap();
             db.close_call(call, Some(&holder)).unwrap();

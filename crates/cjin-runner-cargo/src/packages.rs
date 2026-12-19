@@ -1,5 +1,4 @@
-use super::build_cargo::cargo;
-use super::run_command::run_command;
+use super::run_cargo::run_cargo;
 use std::collections::BTreeMap;
 use std::path::Path;
 
@@ -21,7 +20,7 @@ pub fn packages(top: &Path, roots: &[String]) -> Result<Vec<(String, String, Vec
         if !manifest.is_file() {
             continue;
         }
-        let text = run_command(&cargo(), &["metadata", "--no-deps", "--format-version", "1", "--manifest-path", &manifest.to_string_lossy()], top, "listing-timeout")?;
+        let text = run_cargo(&["metadata", "--no-deps", "--format-version", "1", "--manifest-path", &manifest.to_string_lossy()], top, &[], "listing-timeout")?;
         let meta: serde_json::Value = serde_json::from_str(&text).map_err(|e| format!("cargo metadata: {e}"))?;
         let workspace = meta["workspace_root"].as_str().unwrap_or_default().to_string();
         if workspaces.contains(&workspace) {

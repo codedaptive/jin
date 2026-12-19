@@ -66,12 +66,7 @@ impl Evaluator {
         self
     }
 
-    /// A row's hash now, read again even for a kept row; a session variable keeps its stored hash.
     pub(super) fn fresh(&self, row: &Row) -> String {
-        if row.kind == ENV && session::volatile(&row.name) {
-            return row.hash.clone();
-        }
-        // Two tests can list the same directory and leave different files.
         if row.kind == LIST {
             if let Some((_, excluded)) = row.hash.split_once('/') {
                 return self.filtered_listing(&row.name, excluded);
@@ -106,7 +101,7 @@ impl Evaluator {
             STAT => exists_as(&self.top.join(&row.name)),
             session::READ => std::env::var_os(&row.name).map_or_else(|| cjin_rows::ABSENT.into(),
                 |value| cjin_rows::program_hash(value.as_encoded_bytes())),
-            ENV => std::env::var(&row.name).unwrap_or_else(|_| "-".to_string()),
+            ENV => cjin_rows::env_digest(std::env::var_os(&row.name).as_ref().map(|value| value.as_encoded_bytes())),
             DECL if row.isolation_file().is_some() => Row::isolation(row.isolation_file().unwrap(), &self.separate, false).hash,
             DECL if row.name == "platform" => platform(),
             _ => "?".to_string(),

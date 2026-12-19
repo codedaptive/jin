@@ -3,18 +3,13 @@ use std::sync::{Mutex, PoisonError};
 
 pub struct MissingStore<'a> {
     inner: &'a (dyn Store + Sync),
-    notice: Option<&'a (dyn Fn() + Sync)>,
     unusable: Mutex<Option<String>>,
     unread: Mutex<Option<String>>,
 }
 
 impl<'a> MissingStore<'a> {
     pub fn new(inner: &'a (dyn Store + Sync)) -> Self {
-        Self { inner, notice: None, unusable: Mutex::new(None), unread: Mutex::new(None) }
-    }
-
-    pub fn with_notice(inner: &'a (dyn Store + Sync), notice: &'a (dyn Fn() + Sync)) -> Self {
-        Self { notice: Some(notice), ..Self::new(inner) }
+        Self { inner, unusable: Mutex::new(None), unread: Mutex::new(None) }
     }
 
     pub(super) fn read<T: Default>(&self, read: impl FnOnce(&(dyn Store + Sync)) -> Result<T, String>) -> T {
@@ -50,15 +45,7 @@ impl<'a> MissingStore<'a> {
     }
 
     fn mark_unusable(&self, problem: Unusable) {
-        let mut unusable = self.unusable.lock().unwrap_or_else(PoisonError::into_inner);
-        if unusable.is_some() {
-            return;
-        }
-        *unusable = Some(problem.reason);
-        drop(unusable);
-        if let Some(notice) = self.notice {
-            notice();
-        }
+        self.unusable.lock().unwrap_or_else(PoisonError::into_inner).get_or_insert(problem.reason);
     }
 
     pub fn unusable(&self) -> bool {

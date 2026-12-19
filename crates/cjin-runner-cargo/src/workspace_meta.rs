@@ -1,7 +1,5 @@
 //! The cargo workspace of a package, and its metadata, read once per invocation.
 
-use super::build_cargo::cargo;
-
 use super::Cargo;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
@@ -32,8 +30,7 @@ impl Cargo<'_> {
         }
         let manifest = workspace.join("Cargo.toml");
         let host = super::cargo_graph::host_triple();
-        let text = super::run_command::run_command_in(
-            &cargo(),
+        let text = super::run_cargo::run_cargo(
             &["metadata", "--format-version", "1", "--filter-platform", &host, "--manifest-path", &manifest.to_string_lossy()],
             self.ctx.evaluator.top(),
             &self.target_env(&workspace),

@@ -1,13 +1,7 @@
 mod add_fault;
 mod bound_message;
 mod check_deadline;
-mod fault_line;
-mod fault_log;
-#[cfg(test)]
-mod fault_line_tests;
 pub use check_deadline::CheckDeadline;
-pub use fault_line::fault_line;
-pub use fault_log::FaultLog;
 use bound_message::bound_message;
 mod json;
 mod skipped;

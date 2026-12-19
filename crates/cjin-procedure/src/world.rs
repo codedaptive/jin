@@ -28,8 +28,12 @@ pub trait Runners: Sync {
     }
 }
 
+/// Everything one proof reads and writes through: the worktree's top, `jin.toml`, the store, Ting, the repository,
+/// the runners, the rows' current state, this platform; `ready`, asked before each launch whether the time that run
+/// needs is left (always yes unless the caller bounds the call, ruling 49); `fits`, the same question asked before
+/// preparing or building, which launches nothing; and `say`, which prints a line at once, before the report (the
+/// size of a proof, ruling 48).
 pub struct World<'a> {
-    pub fault_log: &'a dyn cjin_report::FaultLog,
     pub top: &'a Path,
     pub config: &'a JinConfig,
     pub store: &'a (dyn Store + Sync),

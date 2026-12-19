@@ -478,6 +478,13 @@ could not place, its file is its test target (rule 7.5). This is never a refusal
 output names each id dropped and the tests picked in its place. A test picked for its stored failure, error or
 dispute is judged by that result instead (rule 4.18). [answer]
 
+A picked id whose test file is not in this folder is not such a gone test, and no stored result judges it. Its file
+may never have been here (another folder that shares the store recorded it), or it may have been deleted here. Either
+way the folder holds no code for that test, and a stored failure, error or dispute answers only for the same code
+(rule 4.18). The id is dropped, nothing is stored for it, nothing is picked in its place, and the output names it
+once with its missing file. Deleting a test removes it. A test whose own file is still there but whose source is
+gone is different: its build fails, and rule 11.6 names it. [answer]
+
 6.9 A test that its tool lists but runs only when asked is ignored: under Cargo, a test marked `#[ignore]`. The other
 runners list no such tests.
 
@@ -660,6 +667,13 @@ added to it or removed from it is a change, both between runs and while a run ru
 declared folders, or declared both on its own and under a folder, counts once. A path under it that Jin may not read
 is unreadable (rule 4.25). [answer]
 
+A declared `outside` path is written relative to the repository's top folder, as an absolute path, or starting `~/`
+for a path under the caller's own home folder: the one Jin was started with, never the scratch home a test runs with
+(rule 8.6). A test does not see the caller's home folder. A test that reads a file there is told where by an absolute
+path or by a variable the repository names under `caller_env`, and the file is declared under `outside` so its bytes
+count. Jin never gives a test the caller's home folder: everything under it would then be an input nobody declared,
+and rule 8.1 says such a file never counts, so a result could hold while what the test read had changed. [answer]
+
 8.5 Which declared `outside` files a result carries. A traced run carries those it was seen to read, and those its
 build is made from. A run Jin does not trace (rule 11.5) carries every declared `outside` file: Jin cannot see which
 ones it read, and a declaration says the bytes count. So a change to any of them makes such a result stale, and a
@@ -686,6 +700,14 @@ without them"). Undeclared variables never count, as with undeclared outside fil
   name Jin sets itself for every test run, such as `TMPDIR`, is refused as `bad-config` (rule 2.8), since the caller's
   value is not what the test sees. A name Jin sets or clears only for its builds (rule 11.10), such as
   `CARGO_TARGET_DIR` or `RUSTC_WRAPPER`, is not refused: the test runs with the caller's value.
+- **Where the tools are.** A test runs with a scratch home folder of its own, and the caller's other variables are
+  not passed to it unless `caller_env` names them. But the test still finds the same tools the caller's own build
+  finds. `PATH` is kept, and so is where a runner's toolchain lives: under Cargo, `CARGO_HOME` and `RUSTUP_HOME`, with
+  the caller's values, or where they lie under the caller's own home folder when the caller sets none. Jin's Cargo
+  builds use the same. Without them a test that starts `cargo` through rustup cannot choose a toolchain, and fails
+  for a reason that is not in the code. They locate tools, so they are no input (rule 8.1): the versions are recorded
+  instead (rule 12.5). A repository may still list them under `caller_env`, and they are not refused, since the test
+  sees the toolchain the caller's own tools find.
 - **While a run runs.** A call's environment is fixed when it starts, so a variable never changes while a run runs.
 
 [Bob, answer]
@@ -772,6 +794,26 @@ from what is known before anything is built, so `--plan` meets it as `prove` doe
 9.5 `--plan` writes and creates nothing: no database, no folder, no tool link, no build. [r38]
 
 9.6 A run answered by a receipt says so in its last line: the tests the receipt holds are counted as answered. [r85]
+
+In `--json`, `tests` holds one row for each test the call answered from a stored result, ran, or left to run. A test
+that a receipt holds has no row: it is counted in `answered`. Other tools read this answer, so its counts keep these
+rules.
+- **A row** has `test`, `outcome`, `result_id`, `answered`, `disputed` and `seconds`, and may carry `why` and
+  `message`.
+  - `result_id` is the id of the stored result the row answers from, or that its run saved. It is `null` where nothing
+    was stored.
+  - A row answered from a stored result has `answered` true and always has its result id.
+  - A row's outcome is `unproven` only for a test left to run. A test that ran but whose result was not kept (rules
+    11.8, 12.2) has its real outcome and a `null` result id: its verdict counts for this call, and Jin never makes up
+    an id for a result it did not keep.
+- **The counts.**
+  - `answered` is the rows answered from a stored result, plus the tests receipts hold.
+  - `ran` is the rows that ran in this call, except those the tool skipped, which `skipped` lists by id.
+  - `remaining` is the rows left to run.
+  - So the rows number exactly the answered rows, plus `ran`, plus the skipped, plus `remaining`.
+- **Exit 0** has `remaining` 0 and no refusal.
+
+[answer]
 
 ### `proven`
 
@@ -1319,6 +1361,12 @@ Swift, no `Package.swift` at the root, and for Cargo, no package at the root or 
 workspace lists. The fault names the root and the file it lacks, and the other roots
 go on, as with a build that passes its deadline (rule 10.13). A root that a sparse folder leaves out is not this case:
 it is left out (rule 4.9). [answer]
+
+A Cargo test target that names `required-features` its package does not turn on by default is not a test target of
+the run, as `cargo test` with no feature options leaves it out. It is not listed, built or run, and it is never a
+fault. Jin uses no feature options of its own: the repository's defaults decide what its tests are. The output says
+once per call how many test targets were left out this way, and names them. As with ignored tests (rule 6.9), a
+test left out this way is never a test with no result, and no receipt counts it. [answer]
 
 11.8 Under Cargo, a file that a step of the build reads in the build folder is attributed to the unit of the build
 that made it, and the reader takes in that unit's inputs (rule 4.13). That holds for the output folder of another

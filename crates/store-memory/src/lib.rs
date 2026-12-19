@@ -1,10 +1,15 @@
 mod build_reads;
 mod access;
+mod group_keys;
 mod history;
 mod prune;
 mod prune_receipts;
 mod receipts;
+mod save_receipt_state;
 mod registrations;
+mod replaced;
+mod sweep;
+mod version;
 mod deadline;
 mod with_deadline;
 use cjin_rows::Row;
@@ -12,12 +17,14 @@ use cjin_store::*;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::{Arc, Mutex, OnceLock};
 type Key = (String, String);
+type Run = (Observation, bool, String, Option<(String, i64)>);
 #[derive(Default)]
 struct State {
     seq: i64,
     calls: Vec<(i64, u32, i64)>,
     receipts: Vec<(String, Receipt)>,
-    runs: BTreeMap<Key, Vec<(Observation, bool, String, Option<(String, i64)>)>>,
+    receipt_envs: HashMap<String, CallerEnv>,
+    runs: BTreeMap<Key, Vec<Run>>,
     versions: HashMap<(String, Vec<Key>), i64>,
     folders: HashMap<std::path::PathBuf, Arc<Holder>>,
     commits: HashMap<String, Arc<Holder>>,
@@ -56,11 +63,11 @@ impl Observations for Memory {
                 let time = state.seq;
                 let key = (run.test.into(), run.key.into());
                 state.index.insert(key.clone(), (run.duration_ms, time));
-                prune::replaced(state.rows.get(&key).map(|rows| &rows[..]), run.rows, &mut groups);
+                replaced::replaced(state.rows.get(&key).map(|rows| &rows[..]), run.rows, &mut groups);
                 state.rows.insert(key.clone(), run.rows.to_vec().into());
                 if let Some((name, hash, members)) = run.group {
                     let group = (name.into(), hash.into());
-                    prune::replaced(state.groups.get(&group).map(Vec::as_slice), members, &mut groups);
+                    replaced::replaced(state.groups.get(&group).map(Vec::as_slice), members, &mut groups);
                     state.groups.insert(group, members.to_vec());
                 }
                 let id = time.to_string();
@@ -72,8 +79,10 @@ impl Observations for Memory {
                 let Ok(skipped) = cjin_rows::skip(run.outcome, || Ok::<_, std::convert::Infallible>([run.output]));
                 run.outcome != "pass" && !skipped
             }).map(|run| run.test).collect();
-            receipts::remove_standing_on(&mut state.receipts, &failed);
-            prune::sweep(state, groups);
+            for id in receipts::remove_standing_on(&mut state.receipts, &failed) {
+                state.receipt_envs.remove(&id);
+            }
+            sweep::sweep(state, groups);
             Ok(ids)
         })
     }
@@ -133,7 +142,6 @@ impl Memory {
         Ok(out)
     }
 }
-
 fn selected<'a, T>(
     entries: &'a BTreeMap<Key, T>, tests: Option<&'a [String]>,
 ) -> Box<dyn Iterator<Item = (&'a Key, &'a T)> + 'a> {

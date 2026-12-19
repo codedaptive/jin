@@ -25,16 +25,7 @@ pub fn id(file: &str) -> String {
     format!("py:{file}::{name}")
 }
 
-pub struct Lines<'a>(pub &'a Mutex<Vec<(String, String, String, f64)>>);
-
-impl cjin_report::FaultLog for Lines<'_> {
-    fn log(&self, tool: &str, reason: &str, folder: &str, minutes_lost: f64) {
-        self.0.lock().unwrap().push((tool.into(), reason.into(), folder.into(), minutes_lost));
-    }
-}
-
 pub struct Repo {
-    pub fault_lines: Mutex<Vec<(String, String, String, f64)>>,
     top: PathBuf,
     pub texts: BTreeMap<String, String>,
     pub blobs: BTreeMap<String, String>,
@@ -67,6 +58,8 @@ pub struct Repo {
     pub stopping: Vec<String>,
     pub file_of_error: Option<String>,
     pub outside: BTreeMap<String, String>,
+    pub caller_env: Vec<String>,
+    pub env: BTreeMap<String, String>,
     pub refuse: Option<String>,
     pub unreadable: Option<String>,
     pub newest_unusable: Vec<String>,
@@ -75,6 +68,7 @@ pub struct Repo {
     pub unusable_at: Option<(&'static str, String)>,
     pub save_fails: Option<String>,
     pub sparse: Vec<String>,
+    pub ignored_files: Vec<String>,
     pub zones: Vec<(String, Vec<String>)>,
     pub roots: Vec<String>,
     pub cargo_roots: Vec<String>,
@@ -123,7 +117,7 @@ impl Repo {
         ].into();
         let outcomes = TESTS.iter().map(|(f, _)| (id(f), "pass".to_string())).collect();
         let mut repo = Repo {
-            top, texts: BTreeMap::new(), fault_lines: Mutex::default(),
+            top, texts: BTreeMap::new(),
             ting_forbidden: false,
             placement_error: None,
             ready_calls: AtomicUsize::new(0),
@@ -133,7 +127,7 @@ impl Repo {
             base: states.clone(), states, undeclared: Vec::new(), declared: Vec::new(), reaches, notes: Vec::new(), stale: Vec::new(), outcomes,
             reasons: BTreeMap::new(), outputs: BTreeMap::new(), errors: BTreeMap::new(),
             reads: BTreeMap::new(), silent: Vec::new(), inline: BTreeMap::new(), uncertain: Vec::new(), failing: Vec::new(), broken: Vec::new(), faulting: Vec::new(), stopping: Vec::new(),
-            file_of_error: None, outside: BTreeMap::new(), refuse: None, unreadable: None, unreadable_output: None, unusable: None, unusable_at: None, save_fails: None, sparse: Vec::new(), zones: Vec::new(), listed: Mutex::default(),
+            file_of_error: None, outside: BTreeMap::new(), caller_env: Vec::new(), env: BTreeMap::new(), refuse: None, unreadable: None, unreadable_output: None, unusable: None, unusable_at: None, save_fails: None, sparse: Vec::new(), ignored_files: Vec::new(), zones: Vec::new(), listed: Mutex::default(),
             roots: ["a", "b", "top"].map(String::from).to_vec(), cargo_roots: vec!["a".into()], swift_roots: Vec::new(), probes: BTreeMap::new(), compiled: BTreeMap::new(),
             budget: None, limits: None, jobs: 1, said: Mutex::default(), kill: None, peak: Default::default(), listing_rows: false, prepared: Mutex::default(),
             lists: BTreeMap::new(), built_lists: BTreeMap::new(),
@@ -251,11 +245,13 @@ impl Repo {
             later_calls: &self.later_calls,
             fails: self.ting_fails.as_ref(),
         };
+        let mut seen = self.states.clone();
+        seen.retain(|file, _| !self.ignored_files.contains(file));
         let repo = SparseRepo {
             requested_blobs: &self.requested_blobs,
             inner: repo_fake::Fake(
-                Files { tracked: self.states.keys().cloned().collect(), ..Files::default() },
-                FileStates(self.states.clone()), [("HEAD".to_string(), FileStates(self.base.clone()))].into(),
+                Files { tracked: seen.keys().cloned().collect(), ..Files::default() },
+                FileStates(seen), [("HEAD".to_string(), FileStates(self.base.clone()))].into(),
             ),
             sparse: self.sparse.iter().cloned().collect(),
             blobs: self.blobs.clone(),
@@ -279,13 +275,12 @@ impl Repo {
         };
         let mut disk = self.states.clone();
         disk.retain(|file, _| !self.sparse.contains(file));
-        let rows = States(disk, self.top.clone(), self.outside.clone(), self.clock_jump.clone(), &self.current_rows);
+        let rows = States(disk, self.top.clone(), self.outside.clone(), self.clock_jump.clone(), &self.current_rows, self.env.clone());
         let refusing = refusing::Refusing(&self.store, &self.refuse, &self.asked, &self.unreadable, &self.unusable, &self.unusable_at, &self.save_fails, Mutex::new(None), Mutex::new(false), &self.newest_unusable, &self.unreadable_output);
         let store: &(dyn cjin_store::Store + Sync) = &refusing;
         let ready = |_: std::time::Duration| self.budget.is_none_or(|budget| runners.started.load(std::sync::atomic::Ordering::SeqCst) < budget);
         let world = World {
             top: &self.top, config: &config, store, ting: &ting, repo: &repo, runners: &runners,
-            fault_log: &Lines(&self.fault_lines),
             rows: &rows, platform: "test", ready: &ready, fits: &ready, say: &|line: &str| self.said.lock().unwrap().push(line.to_string()),
         };
         act(&world)
@@ -294,6 +289,7 @@ impl Repo {
     fn config(&self) -> JinConfig {
         let mut config = JinConfig {
             levels: ["zut", "zit", "rit"].map(String::from).to_vec(),
+            caller_env: self.caller_env.clone(),
             zones: ["a", "b"].iter().map(|z| ZoneConfig { name: z.to_string(), paths: vec![z.to_string()] }).collect(),
             limits: self.limits.unwrap_or_default(),
             ..JinConfig::default()
@@ -319,6 +315,7 @@ impl Repo {
                 Some(state) => Row::new(OUT, f.as_str(), state.as_str()),
                 None => Row::new(WT, f.as_str(), if self.sparse.contains(f) { "-".to_string() } else { self.state(f) }),
             }).collect();
+            rows.extend(self.caller_env.iter().map(|name| Row::new(cjin_rows::ENV, name, self.env.get(name).map_or("unset", String::as_str))));
             let present = |f: &String| if self.states.contains_key(f) && !self.sparse.contains(f) { "f" } else { "-" };
             rows.extend(self.probes.get(test).into_iter().flatten().map(|f| Row::new(STAT, f.as_str(), present(f))));
             rows.extend(self.lists.get(test).into_iter().flatten().map(|folder| Row::new(LIST, folder, self.state(folder))));
@@ -608,7 +605,7 @@ impl Runner for Fakes<'_> {
     }
 }
 
-struct States<'a>(BTreeMap<String, String>, PathBuf, BTreeMap<String, String>, Option<(String, Arc<AtomicU64>)>, &'a Mutex<Vec<Row>>);
+struct States<'a>(BTreeMap<String, String>, PathBuf, BTreeMap<String, String>, Option<(String, Arc<AtomicU64>)>, &'a Mutex<Vec<Row>>, BTreeMap<String, String>);
 
 impl RowSource for States<'_> {
     fn top(&self) -> &Path {
@@ -625,8 +622,13 @@ impl RowSource for States<'_> {
         if let Some((_, clock)) = self.3.as_ref().filter(|(file, _)| file == name) {
             clock.fetch_add(61, Ordering::SeqCst);
         }
+        if kind == cjin_rows::ENV {
+            return Row::new(kind, name, self.5.get(name).map_or("unset", String::as_str));
+        }
         if kind == STAT {
-            return Row::new(kind, name, if self.0.contains_key(name) { "f" } else { "-" });
+            let folder = format!("{}/", name.trim_end_matches('/'));
+            let stat = if self.0.contains_key(name) { "f" } else if self.0.keys().any(|f| f.starts_with(&folder)) { "d" } else { "-" };
+            return Row::new(kind, name, stat);
         }
         Row::new(kind, name, self.0.get(name).or_else(|| self.2.get(name)).cloned().unwrap_or_else(|| "-".into()))
     }
