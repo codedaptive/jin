@@ -15,7 +15,6 @@ pub struct Refused {
     pub pending: Vec<(TestCase, Vec<String>)>,
     pub messages: Vec<String>,
     pub findings: Vec<String>,
-    pub tracer_fault: bool,
     pub fatal: Option<String>,
     pub store: Option<String>,
     pub visited: Vec<String>,
@@ -65,7 +64,7 @@ pub fn discover_all<'a>(
                             refused.fatal.get_or_insert(cause);
                             continue;
                         }
-                        Err(ListingError::Pending { message, tracer_fault, mut tests }) => {
+                        Err(ListingError::Pending { message, mut tests, .. }) => {
                             refused.failed.push(source.clone());
                             let stored = db.inventories_of(&source)?;
                             let mut known = stored.clone();
@@ -79,7 +78,6 @@ pub fn discover_all<'a>(
                             } else {
                                 let reason = format!("{source}: {diagnosis}");
                                 refused.messages.push(reason.clone());
-                                refused.tracer_fault |= tracer_fault;
                                 reason
                             };
                             tests.extend(stored.into_iter().flat_map(|inv| inv.tests));
