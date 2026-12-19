@@ -1,4 +1,4 @@
-use super::{reserved_names::RESERVED_NAMES, target_lock::BUSY, Cargo};
+use super::{target_lock::BUSY, Cargo};
 use std::io::Write;
 
 impl Cargo<'_> {
@@ -6,10 +6,13 @@ impl Cargo<'_> {
         let workspace = super::workspace_meta::workspace_of(self, root);
         let mut outputs = self.outputs.lock().unwrap_or_else(|e| e.into_inner());
         let mut slots = self.slot.lock().unwrap_or_else(|e| e.into_inner());
+        if slots.contains_key(&workspace) {
+            return Ok(meta);
+        }
         let top = self.ctx.evaluator.top();
         super::sweep_work::sweep_work(self.ctx.state);
         let base = super::work_folder::work_folder(self.ctx.state, top, &workspace);
-        let mut dir = slots.get(&workspace).unwrap_or(&base).clone();
+        let mut dir = base.clone();
         for n in 1.. {
             match outputs.reserve(&dir, top) {
                 Ok(()) => break,
@@ -19,10 +22,6 @@ impl Cargo<'_> {
                 }
                 Err(error) => return Err(error),
             }
-        }
-        let error = |e: std::io::Error| format!("4:{}: {e}", dir.display());
-        if dir.join(cjin_runner::FILLING).try_exists().map_err(error)? {
-            cjin_runner::clear_except(&dir, RESERVED_NAMES).map_err(error)?;
         }
         let mut marker = tempfile::NamedTempFile::new_in(&dir).map_err(|e| e.to_string())?;
         writeln!(marker, "{}", top.display()).map_err(|e| e.to_string())?;

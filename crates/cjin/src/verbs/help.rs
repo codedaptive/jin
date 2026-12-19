@@ -38,8 +38,8 @@ zone and the repository hold at that level for the code now (git says what chang
 builds and writes nothing.",
         "tests-for" => "cjin tests-for <file>... [--level <word>] [--json]: the tests whose stored results were recorded with each
 file at its bytes now (they read it, or were built from it), with the newest outcome of each. Runs, builds and writes nothing.
-Jin reads each test file's declared level from the file itself, its codechi:test line before any code.
-It leaves out and counts tests whose files it has not stored.
+Jin reads each test file's declared level from Ting's list of test files. It leaves out and counts tests whose
+files it has not stored.
   --level <word>      only tests at or below that level, by the level each test file declares. A test written
                       in product code defaults to the lowest level. If a test file declares no level, a word not in
                       jin.toml's levels, or a zone level outside any zone, its tests take the levels its place
@@ -65,8 +65,8 @@ also asked a few questions per bit of the largest zone. Before each pass, init s
 Ting, and keeps to it. A line on standard error says each stage and, at least every 30 s, that it goes on.
   --undeclared        print only the test files the runners list tests in that declare no level, one per line as
                       <path>, a tab, and the line it needs; change nothing. Each line goes on the first lines of its
-                      file, before any code (an attribute such as #![cfg(unix)] is code): a declaration written
-                      after code is not read.",
+                      file, before any code (an attribute such as #![cfg(unix)] is code): Ting does not record a
+                      declaration written after code.",
         "show" => "cjin show: the stored findings of this repository, oldest first.",
         _ => return None,
     })

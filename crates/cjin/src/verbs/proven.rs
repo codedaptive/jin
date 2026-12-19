@@ -16,7 +16,12 @@ pub(crate) fn proven(args: &[String]) -> i32 {
     if let Err(e) = proven_inner(args, &mut report) {
         return super::problem(report, &e, json, true);
     }
-    crate::answer::answer(&format!("{}\n", if json { report.json() } else { report.text() }), report.exit)
+    if json {
+        println!("{}", report.json());
+    } else {
+        println!("{}", report.text());
+    }
+    report.exit
 }
 
 fn proven_inner(args: &[String], report: &mut Report) -> Result<(), String> {

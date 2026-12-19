@@ -24,7 +24,7 @@ impl Swift<'_> {
         let found = package.test_target_of(&file).ok_or_else(|| RunError::unknown(&case.id))?;
         let (target, module) = (found.name.clone(), found.module.clone());
         let tool_fault = |e: String| RunError::from(
-            if e.starts_with("1:") || e.starts_with("4:") || cjin_runner::at_bound(&e) || cjin_runner::ended_by_stop(&e) { e } else { format!("4:{e}") },
+            if e.starts_with("4:") || cjin_runner::at_bound(&e) || cjin_runner::ended_by_stop(&e) { e } else { format!("4:{e}") },
         );
         let built = self.build(runner, &package, "build-timeout").map_err(tool_fault)?;
         let swift = self.swift(Some(runner));

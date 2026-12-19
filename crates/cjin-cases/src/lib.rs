@@ -6,14 +6,10 @@ mod lists;
 mod normal_path;
 mod test_module;
 mod test_root;
-mod tool_fault;
-#[cfg(test)]
-mod tool_fault_tests;
 mod zone_config;
 pub use normal_path::{normal_path, path_join, path_within};
 pub use test_module::is_test_module_file;
 pub use test_root::TestRoot;
-pub use tool_fault::ToolFault;
 pub use zone_config::ZoneConfig;
 
 /// A runner: `kind` is `pytest`, `cargo` or `swift`; `roots` are the folders it discovers tests in (for cargo, each a

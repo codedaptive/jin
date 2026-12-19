@@ -19,8 +19,7 @@ impl Run<'_> {
             if matches!(latest.get(&test), Some(Newest::Unusable)) {
                 continue;
             }
-            if matches!(crate::stored_answer::stored_answer(&seen, |id| self.world.store.output_for(id))?,
-                crate::stored_result::StoredResult::Answer(_)) {
+            if crate::stored_answer::stored_answer(&seen, |id| self.world.store.output_for(id))?.is_some() {
                 candidates.remove(&test);
             }
         }

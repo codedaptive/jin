@@ -5,8 +5,7 @@ use std::collections::{BTreeSet, HashMap};
 use store_memory::Memory;
 
 pub struct Refusing<'a>(pub &'a Memory, pub bool, pub &'a std::sync::Mutex<Vec<String>>, pub &'a Option<String>, pub &'a Option<String>,
-    pub &'a Option<(&'static str, String)>, pub &'a Option<String>, pub std::sync::Mutex<Option<String>>, pub std::sync::Mutex<bool>, pub &'a [String],
-    pub &'a Option<String>);
+    pub &'a Option<(&'static str, String)>, pub &'a Option<String>, pub std::sync::Mutex<Option<String>>, pub std::sync::Mutex<bool>, pub &'a [String]);
 
 impl Refusing<'_> {
     fn check(&self, method: &str) -> Result<(), String> {
@@ -91,7 +90,7 @@ impl Observations for Refusing<'_> {
     }
     fn output_for(&self, id: &str) -> Result<Option<String>, String> {
         check_unusable!(self);
-        if let Some(error) = self.3.as_ref().or(self.10.as_ref()) { return Err(error.clone()); }
+        if let Some(error) = self.3 { return Err(error.clone()); }
         self.0.output_for(id)
     }
     fn save_runs(&self, runs: &[SavedRun]) -> Result<Vec<String>, String> {

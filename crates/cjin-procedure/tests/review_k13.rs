@@ -17,8 +17,25 @@ fn would_run(text: &str, file: &str) -> bool {
 }
 
 #[test]
+fn a_plan_uses_the_root_listing_for_a_named_test_file() {
+    let mut repo = Repo::new();
+    repo.listing_rows = true;
+    let (proof, proved) = repo.prove("rit", None, false, true);
+    proved.unwrap();
+    assert!(ran(&proof).contains(&id("top/test_all.py")), "{}", proof.text());
+    assert!(repo.listed.lock().unwrap().contains(&"py:top".to_string()));
+    repo.edit("a/src.py", "2");
+    let (plan, result) = repo.prove("rit", None, true, false);
+    result.unwrap();
+    assert_eq!(plan.exit, 0, "{}", plan.text());
+    assert!(plan.planned.iter().any(|line| line.contains("top/test_all.py")), "{}", plan.text());
+    assert!(!plan.findings.iter().any(|line| line.contains("py:top") && line.contains("not known")), "{}", plan.text());
+}
+
+#[test]
 fn item_1_a_plan_names_an_undeclared_python_test_file() {
     let mut repo = Repo::new();
+    repo.listing_rows = true;
     add(&mut repo, "a/test_loose.py");
     repo.undeclared.push("a/test_loose.py".into());
     repo.outcomes.insert(id("a/test_loose.py"), "pass".into());
@@ -38,6 +55,7 @@ fn item_1_a_plan_names_an_undeclared_python_test_file() {
 #[test]
 fn item_1_a_plan_names_an_undeclared_integration_test_file() {
     let mut repo = Repo::new();
+    repo.listing_rows = true;
     let test = "rs:a/test/loose::works".to_string();
     add(&mut repo, "a/tests/loose.rs");
     repo.undeclared.push("a/tests/loose.rs".into());
@@ -77,7 +95,7 @@ fn item_1_a_file_without_listed_tests_is_not_planned_to_run() {
 }
 
 #[test]
-fn item_2_a_listing_that_fails_for_good_is_recorded() {
+fn item_2_a_build_failure_without_reads_is_not_replayed() {
     let mut repo = Repo::new();
     repo.broken = vec!["py:a".into()];
     repo.edit("a/src.py", "2");
@@ -86,14 +104,15 @@ fn item_2_a_listing_that_fails_for_good_is_recorded() {
     assert!(error.contains("a does not compile"), "{error} {}", report.text());
     let (plan, _) = repo.prove("zut", Some("a"), true, false);
     assert!(plan.refusal.is_none(), "{}", plan.text());
-    assert_eq!(plan.findings.iter().filter(|f| {
-        f.contains("zone:a zut: its tests cannot be known: the last listing of py:a failed") && f.contains("a does not compile")
-    }).count(), 1, "{}", plan.text());
-    assert_eq!(plan.exit, 5, "{}", plan.text());
-    let (proven, _) = repo.proven("zut", Some("a"));
+    assert_eq!(plan.exit, 0, "{}", plan.text());
+    assert!(!plan.text().contains("a does not compile"));
+    assert_eq!(plan.findings.iter().filter(|line| line.contains("py:a") && line.contains("no listing is kept for this code")).count(), 1, "{}", plan.text());
+    let (proven, result) = repo.proven("zut", Some("a"));
+    result.unwrap();
     assert_eq!(proven.exit, 1, "{}", proven.text());
-    assert!(proven.refusal.is_none(), "{}", proven.text());
-    assert_eq!(proven.findings.iter().filter(|f| f.contains("the last listing of py:a failed")).count(), 1, "{}", proven.text());
+    assert!(proven.refusal.is_none());
+    assert!(!proven.text().contains("a does not compile"));
+    assert!(proven.findings.iter().any(|line| line.contains("py:a") && line.contains("no listing is kept")));
 }
 
 /// A Swift package in zone `a` (runner `sw`, root `a`) whose test target `a/Tests/ShopTests/` holds the declared test

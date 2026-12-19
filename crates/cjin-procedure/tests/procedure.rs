@@ -20,7 +20,7 @@ fn scope_errors_are_tool_faults() {
         if name == "unknown base" {
             assert!(error.starts_with("4:missing is not a revision here.\n"), "{error}");
         }
-        let fault = cjin_cases::ToolFault::from_text(&error).unwrap_or_else(|| panic!("{name}: {error}"));
+        let fault = cjin_report::ToolFault::from_text(&error).unwrap_or_else(|| panic!("{name}: {error}"));
         assert_eq!(fault.reason, reason, "{name}");
         assert_eq!(fault.slower_path, slower_path, "{name}");
     }
@@ -138,9 +138,14 @@ fn undeclared_runs_at_both_tiers_and_is_named_once() {
 }
 
 #[test]
-fn ting_unresolved_remark() {
+fn ting_incomplete_refused() {
     let mut repo = Repo::new();
     repo.edit("a/src.py", "2");
+    repo.notes = vec![cjin_ting::Note { kind: "cut-short".into(), detail: "every try saw a write".into() }];
+    let (report, proved) = repo.prove("zut", None, false, false);
+    let refused = proved.unwrap_err();
+    assert!(refused.starts_with(&format!("3:Ting's answer cannot be used (cut-short: every try saw a write). Run ccting sync {}", repo.top().display())), "{refused}");
+    assert!(report.ran.is_empty());
     repo.notes = vec![cjin_ting::Note { kind: "unresolved".into(), detail: "3 references".into() }];
     let (report, proved) = repo.prove("zut", None, false, false);
     proved.unwrap();

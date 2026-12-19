@@ -43,7 +43,8 @@ impl Cargo<'_> {
             let unit = Self::placements_unit(root);
             for key in self.store.build_reads(store, &unit, KEY).unwrap_or_default().into_iter().filter(|r| r.kind == KEY) {
                 let rows = self.store.build_reads(store, &unit, &key.name).unwrap_or_default();
-                if !cjin_runner::rows_current(self.ctx.evaluator, rows.iter().filter(|r| r.kind != PLACE && r.kind != MODULE)) {
+                let made_from = rows.iter().filter(|r| r.kind != PLACE && r.kind != MODULE);
+                if !made_from.into_iter().all(|r| self.ctx.evaluator.current(r) == r.hash) {
                     continue;
                 }
                 let visible = |file: &str| self.visible.contains(file);

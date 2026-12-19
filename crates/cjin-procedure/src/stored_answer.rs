@@ -1,22 +1,22 @@
 use crate::answer_of;
-use crate::stored_result::StoredResult;
-use cjin_store::{counted, Counted, Observation, Unusable};
+use cjin_rows::skip;
+use cjin_report::Answer;
+use cjin_store::Observation;
 
 pub(crate) fn stored_answer<'a>(seen: impl IntoIterator<Item = &'a Observation>,
-    output: impl Fn(&str) -> Result<Option<String>, String>) -> Result<StoredResult, String> {
-    let results = match counted(seen, &output)? {
-        Counted::Kept(results) => results,
-        Counted::Missing(id) => return Ok(StoredResult::Missing(id)),
-    };
-    let Some(mut answer) = answer_of(&results) else { return Ok(StoredResult::Nothing) };
-    if answer.outcome != "pass" {
-        answer.message = match output(&answer.result_id) {
-            Ok(message) => message.unwrap_or_default(),
-            Err(e) if Unusable::of(&e).is_some() => return Err(e),
-            Err(_) => return Ok(StoredResult::Missing(answer.result_id)),
-        };
+    output: impl Fn(&str) -> Result<Option<String>, String>) -> Result<Option<Answer>, String> {
+    let mut results = Vec::new();
+    for observation in seen {
+        if skip(&observation.outcome, || output(&observation.id))? {
+            continue;
+        }
+        results.push(observation);
     }
-    Ok(StoredResult::Answer(answer))
+    let Some(mut answer) = answer_of(&results) else { return Ok(None) };
+    if answer.outcome != "pass" {
+        answer.message = output(&answer.result_id)?.unwrap_or_default();
+    }
+    Ok(Some(answer))
 }
 
 #[cfg(test)]

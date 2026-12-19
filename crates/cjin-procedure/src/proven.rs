@@ -2,6 +2,7 @@ use cjin_discovery::MissingStore;
 use crate::failing::failing;
 use crate::holds::broken;
 use crate::scope::Scope;
+use crate::unknown_root::unknown_root;
 use crate::{Ask, World};
 use cjin_nodes::ROOT;
 use cjin_report::Report;
@@ -18,7 +19,8 @@ pub fn proven(world: &World, level: &str, zone: Option<&str>, report: &mut Repor
 
 fn check_receipts(world: &World, level: &str, zone: Option<&str>, report: &mut Report) -> Result<(), String> {
     let ask = Ask { level: level.to_string(), zone: zone.map(String::from), base: "HEAD".into(), full: true, ..Ask::default() };
-    let scope = Scope::for_receipts(world, &ask)?;
+    let mut findings = Vec::new();
+    let scope = Scope::open(world, &ask, &mut findings)?;
     let ignored = crate::ignored::stored_ignored(world)?;
     let mut unsettled = crate::failing::unsettled(world, &scope)?;
     unsettled.retain(|test| !ignored.contains(test));
@@ -27,19 +29,15 @@ fn check_receipts(world: &World, level: &str, zone: Option<&str>, report: &mut R
         nodes.push((ROOT.to_string(), &scope.repo_levels));
     }
     let mut missing = 0;
-    let mut unlistable = Vec::new();
     for (id, asked) in &nodes {
+        let failed = report_roots(world, &scope, id, report)?;
         let (code, now) = scope.code(id);
-        for runner in &world.config.runners {
-            for root in runner.roots.iter().filter(|root| scope.overlaps(id, &root.path)) {
-                let source = format!("{}:{}", runner.name, root.path);
-                if let Some(why) = crate::listing_failed::listing_failed(world.store, &scope.states, &source)? {
-                    unlistable.push(format!("{id}: its tests cannot be known: the last listing of {source} failed for the files it \
-                        holds now ({why}). Fix what stopped it, then prove."));
-                }
-            }
-        }
         for word in asked.iter() {
+            if let Some(source) = &failed {
+                missing += 1;
+                report.findings.push(format!("not proven: {id} {word}: its tests cannot be known (the listing of {source} failed). prove --level {word} proves it."));
+                continue;
+            }
             let receipt = world.store.receipt_for(id, word, &code).map_err(|e| format!("4:{e}"))?;
             let mut why = match &receipt {
                 Some(receipt) => broken(world, receipt)?.or_else(|| {
@@ -71,11 +69,22 @@ fn check_receipts(world: &World, level: &str, zone: Option<&str>, report: &mut R
             }
         }
     }
-    report.exit = i32::from(missing > 0 || !unlistable.is_empty());
-    for line in unlistable {
-        if !report.findings.contains(&line) {
-            report.findings.push(line);
+    report.exit = i32::from(missing > 0);
+    Ok(())
+}
+
+fn report_roots(world: &World, scope: &Scope, id: &str, report: &mut Report) -> Result<Option<String>, String> {
+    let mut failed = None;
+    for runner in &world.config.runners {
+        for root in runner.roots.iter().filter(|root| scope.overlaps(id, &root.path)) {
+            let source = format!("{}:{}", runner.name, root.path);
+            if let Some((line, kept_failure)) = unknown_root(world, id, &source)? {
+                report.findings.push(line);
+                if kept_failure {
+                    failed.get_or_insert(source);
+                }
+            }
         }
     }
-    Ok(())
+    Ok(failed)
 }

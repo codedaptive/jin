@@ -11,7 +11,7 @@ pub(crate) fn refuse_uncovered(world: &World, scope: &Scope, report: &mut Report
         return Ok(BTreeSet::new());
     }
     report.total_unknown = true;
-    report.add_fault(cjin_cases::ToolFault::new(
+    report.add_fault(cjin_report::ToolFault::new(
         "no-runner",
         "a runner of the file's kind whose roots hold it (for Swift, a root at its package), or the file's folder added to a runner's roots",
     ));

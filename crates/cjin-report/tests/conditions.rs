@@ -162,7 +162,7 @@ fn a_failure_then_a_fault_then_work_left_then_success() {
         }
         report.refusal = refusal.then(|| "unseen".into());
         if fault {
-            report.add_fault(cjin_cases::ToolFault::new("git", "run git"));
+            report.add_fault(cjin_report::ToolFault::new("git", "run git"));
         }
         assert_eq!(exit_code(&report), expected, "{name}");
     }
@@ -170,8 +170,8 @@ fn a_failure_then_a_fault_then_work_left_then_success() {
 
 #[test]
 fn report_fault_is_last_in_text_and_structured_in_json() {
-    let git = cjin_cases::ToolFault::new("git", "run git");
-    let usage = cjin_cases::ToolFault::new("usage", "cjin prove --level zut");
+    let git = cjin_report::ToolFault::new("git", "run git");
+    let usage = cjin_report::ToolFault::new("usage", "cjin prove --level zut");
     let git_line = "tool fault: git; slower path: run git";
     let git_json = serde_json::json!({"reason": "git", "slower_path": "run git"});
     for (name, faults, expected_lines, expected_json) in [

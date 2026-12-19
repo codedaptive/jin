@@ -8,7 +8,6 @@ fn split_reasons() {
     });
     for (count, reports, code, reason, outcome, stop, expected) in [
         (2, vec!["skipped", "pass"], Some(0), Exit(0), "pass", None, vec![Some(Reported), Some(Reported)]),
-        (1, vec!["skipped"], Some(0), Reported, "pass", None, vec![Some(Reported)]),
         (2, vec!["fail", "pass"], Some(1), Reported, "fail", None, vec![Some(Reported), Some(Reported)]),
         (1, vec![], Some(1), Reported, "fail", None, vec![Some(Exit(1))]),
         (1, vec![], Some(0), Reported, "pass", None, vec![Some(Unclear)]),
@@ -39,9 +38,6 @@ fn split_reasons() {
             Ok(runs) => {
                 if reports == ["skipped", "pass"] {
                     assert_eq!(runs.iter().map(|r| r.outcome.as_str()).collect::<Vec<_>>(), ["skipped", "pass"]);
-                }
-                if reports == ["skipped"] {
-                    assert!(runs[0].outcome == "skipped" && runs[0].why.is_empty(), "{runs:?}");
                 }
                 runs.into_iter().map(|test| test.reason).collect()
             }

@@ -1,6 +1,6 @@
 // codechi:test zit
 use cjin_runner::hold_copy;
-use std::fs::{File, TryLockError};
+use std::fs::{self, File, TryLockError};
 use std::io::ErrorKind;
 
 #[test]
@@ -13,7 +13,8 @@ fn hold_copy_holds_the_folder() {
         if row == "held" {
             let other = File::open(lock).unwrap();
             assert!(matches!(other.try_lock(), Err(TryLockError::WouldBlock)), "{row}");
-            assert!(!folder.join(".cjin-holder").exists(), "{row}");
+            assert_eq!(fs::read_to_string(folder.join(".cjin-holder")).unwrap(),
+                       format!("cjin {}", std::process::id()), "{row}");
             continue;
         }
         drop(held);

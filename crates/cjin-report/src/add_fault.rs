@@ -1,5 +1,4 @@
-use super::Report;
-use cjin_cases::ToolFault;
+use super::{Report, ToolFault};
 
 impl Report {
     pub fn add_fault(&mut self, fault: ToolFault) {

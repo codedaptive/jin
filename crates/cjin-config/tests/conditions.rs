@@ -16,7 +16,7 @@ fn rejects_old_unknown_and_malformed_config() {
         let error = config_from_text(text, "local.toml".as_ref()).unwrap_err();
         assert!(error.starts_with("4:"), "{text}: {error}");
         assert!(error.contains("local.toml"), "{text}: {error}");
-        let fault = cjin_cases::ToolFault::from_text(&error).unwrap();
+        let fault = cjin_report::ToolFault::from_text(&error).unwrap();
         assert_eq!(fault.reason, "old-config", "{text}");
         assert_eq!(fault.slower_path, "git mv jin.toml jin1.toml, then a jin.toml written as step 2 shows, then cjin init", "{text}");
     }

@@ -1,39 +1,29 @@
 use super::origin::Origin;
 use super::rebase_dep_info::rebase_dep_info;
-use super::reserved::reserved;
-use super::reserved_names::RESERVED_NAMES;
 use super::skip::SKIP;
 use super::Cargo;
 use cjin_runner::{cache_choice, caches, is_ancestor};
 use std::{fs, io, path::Path};
 
 impl Cargo<'_> {
-    pub(super) fn fill_empty(&self, workspace: &Path, target: &Path, sha: &str) -> Result<Option<String>, String> {
-        let outputs = self.outputs.lock().unwrap_or_else(|e| e.into_inner());
-        let top = self.ctx.evaluator.top();
-        let Some((chosen, source, origin)) = (|| {
-            outputs.locks.get(&target.canonicalize().ok()?)?;
-            if has_build(target).ok()? {
-                return None;
-            }
-            let dir = self.cache_dir(workspace);
-            let names: Vec<_> = caches(&dir).into_iter().map(|(name, _)| name).collect();
-            let chosen = cache_choice(sha, &names, &|a, b| is_ancestor(top, a, b))?;
-            let source = dir.join(&chosen);
-            let origin = Origin::read(&source).filter(|origin| origin.commit == chosen)?;
-            Some((chosen, source, origin))
-        })() else {
-            return Ok(None);
-        };
-        if cjin_runner::fill_marked(target, RESERVED_NAMES, || {
-            cjin_runner::clone_folder(&source, target, SKIP).is_ok()
-                && matches!(has_build(target), Ok(true))
-                && matches!(rebase_dep_info(target, &origin.top, &origin.target, top, target), Ok(true))
-        }).map_err(|e| format!("4:{}: {e}", target.display()))? {
-            Ok(Some(chosen))
-        } else {
-            Ok(None)
+    pub(super) fn fill_empty(&self, workspace: &Path, target: &Path, sha: &str) -> Option<String> {
+        if has_build(target).ok()? {
+            return None;
         }
+        let top = self.ctx.evaluator.top();
+        let dir = self.cache_dir(workspace);
+        let names: Vec<_> = caches(&dir).into_iter().map(|(name, _)| name).collect();
+        let chosen = cache_choice(sha, &names, &|a, b| is_ancestor(top, a, b))?;
+        let source = dir.join(&chosen);
+        let origin = Origin::read(&source).filter(|origin| origin.commit == chosen)?;
+        if cjin_runner::clone_folder(&source, target, SKIP).is_ok()
+            && matches!(has_build(target), Ok(true))
+            && matches!(rebase_dep_info(target, &origin.top, &origin.target, top, target), Ok(true))
+        {
+            return Some(chosen);
+        }
+        clear(target);
+        None
     }
 }
 
@@ -44,4 +34,19 @@ fn has_build(target: &Path) -> io::Result<bool> {
         }
     }
     Ok(false)
+}
+
+fn clear(target: &Path) {
+    let Ok(entries) = fs::read_dir(target) else { return };
+    for entry in entries.flatten().filter(|e| !reserved(e)) {
+        if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+            let _ = fs::remove_dir_all(entry.path());
+        } else {
+            let _ = fs::remove_file(entry.path());
+        }
+    }
+}
+
+fn reserved(entry: &fs::DirEntry) -> bool {
+    matches!(entry.file_name().to_str(), Some(".cjin-lock" | ".cjin-holder" | ".cjin-folder"))
 }

@@ -15,19 +15,10 @@ pub(super) fn sweep_work(state: &Path) {
         if !matches!(Path::new(top).try_exists(), Ok(false)) {
             continue;
         }
-        let Ok(_lock) = lock_work(&dir) else { continue };
         let nanos = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();
         let old = work.join(format!(".old-{}-{}-{nanos}", entry.file_name().to_string_lossy(), std::process::id()));
         if fs::rename(&dir, &old).is_ok() {
             let _ = fs::remove_dir_all(old);
         }
-    }
-}
-
-fn lock_work(dir: &Path) -> std::io::Result<Option<cjin_runner::HeldLock>> {
-    match fs::File::options().read(true).write(true).open(dir.join(".cjin-lock")) {
-        Ok(file) => Ok(Some(cjin_runner::HeldLock::try_hold(file)?)),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(e) => Err(e),
     }
 }

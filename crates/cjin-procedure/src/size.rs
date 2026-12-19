@@ -37,7 +37,7 @@ impl Run<'_> {
                 }
             }
         }
-        Ok(self.size_line(size, false))
+        Ok(size.line(false))
     }
 
     pub(crate) fn plan_size(&self) -> Result<String, String> {
@@ -101,15 +101,7 @@ impl Run<'_> {
                 }
             }
         }
-        Ok(self.size_line(size, true))
-    }
-
-    fn size_line(&self, size: Size, plan: bool) -> String {
-        let mut line = size.line(plan);
-        if let Some(reason) = &self.scope.wide {
-            line.push_str(&format!(" full set, Ting not used: {reason}."));
-        }
-        line
+        Ok(size.line(true))
     }
 
     fn current_tests(&self, id: &str, level: &str, picked: &crate::select::Selection) -> Result<Option<BTreeSet<String>>, String> {
@@ -120,7 +112,7 @@ impl Run<'_> {
             for root in runner.roots.iter().filter(|root| self.scope.overlaps(id, &root.path)) {
                 let sources: BTreeSet<String> = crate::cases::targets(&self.scope, id, runner, &root.path, picked).into_iter().collect();
                 for source in sources {
-                    let Some(inventory) = cjin_discovery::matching_inventory(world.store, &format!("{}:{source}", runner.name), &current)? else {
+                    let Some(inventory) = cjin_discovery::matching_inventory(world.store, &format!("{}:{source}", runner.name), &current, &|name| world.rows.tracked(name))? else {
                         return Ok(None);
                     };
                     for test in inventory.tests.into_iter().chain(inventory.ignored.into_iter().filter(|_| self.ask.include_ignored)) {
@@ -136,9 +128,6 @@ impl Run<'_> {
     }
 
     fn selecting(&self, id: &str, level: &str, file: &str, why: &[String]) -> Result<BTreeSet<String>, String> {
-        if self.scope.wide.is_some() || why.iter().any(|reason| reason.starts_with("full set, Ting not used")) {
-            return Ok(BTreeSet::new());
-        }
         let changed = self.scope.changed.get(&(id.to_string(), level.to_string())).cloned().unwrap_or_default();
         let mut out = BTreeSet::new();
         for reason in why {

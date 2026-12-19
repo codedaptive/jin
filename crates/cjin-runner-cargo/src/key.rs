@@ -17,7 +17,7 @@ pub(super) fn key(message: &Value, top: &Path, target: &Path) -> String {
             }
         }
     }
-    format!("{}linked-unit:{text}", cjin_store::CARGO_EVIDENCE)
+    format!("{}unit:{text}", cjin_store::CARGO_EVIDENCE)
 }
 
 #[cfg(test)]

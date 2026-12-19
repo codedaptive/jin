@@ -3,7 +3,6 @@ use crate::ting_refusal::ting_refusal;
 use crate::tool_fault::tool_fault;
 use cjin_config::{config_from_text, template_for, LEVELS_LINE};
 use cjin_nodes::Tree;
-use cjin_procedure::Declared;
 use cjin_repo::Repository;
 use cjin_repo_git::Git;
 use cjin_ting::Ting;
@@ -18,7 +17,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 pub(crate) fn init(args: &[String]) -> i32 {
     match super::init_progress::Progress::around(|progress| run(args, progress)) {
-        Ok(text) => crate::answer::answer(&text, 0),
+        Ok(text) => {
+            print!("{text}");
+            0
+        }
         Err(e) => super::command_error(&e),
     }
 }
@@ -148,8 +150,20 @@ fn run(args: &[String], progress: &Progress) -> Result<String, String> {
     let fault = TingFault { top: &repo.top, command, left_out: &left_out };
     let ting = CliTing::from_env(&repo.top);
     ting.check_fresh().map_err(|e| ting_refusal(&repo.top, command, e))?;
-    let mut known: BTreeSet<_> = ting.test_files().map_err(|e| ting_refusal(&repo.top, command, e))?
-        .into_iter().map(|file| file.path).collect();
+    let mut declared = BTreeMap::new();
+    let mut known = BTreeSet::new();
+    for file in ting.test_files().map_err(|e| ting_refusal(&repo.top, command, e))? {
+        known.insert(file.path.clone());
+        if let Some(level) = file.level {
+            if zone_levels.contains(&level) {
+                survey.zone_tests.insert(file.path.clone(), level.clone());
+            }
+            if survey.above.contains(&level) {
+                survey.above_tests.insert(file.path.clone());
+            }
+            declared.insert(file.path, level);
+        }
+    }
     let (mut tests, failed, unplaced) = super::init_listed::listed_test_files(&ting, &known, &config)?;
     if !failed.is_empty() {
         return Err(tool_fault("listing-incomplete",
@@ -158,29 +172,7 @@ fn run(args: &[String], progress: &Progress) -> Result<String, String> {
              64). Fix what stopped the listing (the lines above say what it was), then run cjin init again.", failed.join("\n")
         )));
     }
-    known.extend(tests.iter().cloned());
-    let mut declared = BTreeMap::new();
-    let mut unlisted = BTreeSet::new();
-    for (file, declaration) in super::declared_now::declared_now(&repo.top, &known, &config.levels)? {
-        match declaration {
-            Declared::Listed(level) => {
-                if zone_levels.contains(&level) {
-                    survey.zone_tests.insert(file.clone(), level.clone());
-                }
-                if survey.above.contains(&level) {
-                    survey.above_tests.insert(file.clone());
-                }
-                declared.insert(file, level);
-            }
-            Declared::Unlisted(word) => {
-                eprintln!("cjin init: {}", super::unlisted_line::unlisted_line(&file, &word, &config.levels));
-                unlisted.insert(file);
-            }
-            Declared::Undeclared => {}
-        }
-    }
-    let needs_line = |file: &String| !declared.contains_key(file) && !unlisted.contains(file);
-    let missing: BTreeSet<String> = tests.iter().filter(|f| needs_line(f)).cloned().collect();
+    let missing: BTreeSet<String> = tests.iter().filter(|f| !declared.contains_key(*f)).cloned().collect();
     tests.extend(declared.keys().cloned());
     survey.tests = tests.clone();
     let sources = survey.files.len() - tests.len().min(survey.files.len());
@@ -232,7 +224,7 @@ fn run(args: &[String], progress: &Progress) -> Result<String, String> {
             if let Some(tests) = unplaced.get(file) {
                 let holders: BTreeSet<&Option<String>> = tests.iter().map(|(_, holder)| holder).collect();
                 match holders.into_iter().collect::<Vec<_>>().as_slice() {
-                    [Some(holder)] if needs_line(holder) => {
+                    [Some(holder)] if !declared.contains_key(holder) => {
                         if let Some(marker) = cjin_procedure::comment_marker(holder) {
                             let level = proposed_level(&survey, file, placed_files.contains(file), &lowest, &zone_level, &above);
                             lines.push_str(&format!("{holder}\t{marker} codechi:test {level}\n"));
@@ -258,7 +250,7 @@ fn run(args: &[String], progress: &Progress) -> Result<String, String> {
                 line ({}).", unknown.len(), unknown.join(", "));
         }
         if !lines.is_empty() {
-            eprintln!("cjin init: put each line {} of its file; a line written after code is not read as a declaration, so its file runs at every level its place allows.", cjin_procedure::PLACE);
+            eprintln!("cjin init: put each line {} of its file; Ting does not record one written after code (ruling 84).", cjin_procedure::PLACE);
         }
         return Ok(lines);
     }

@@ -31,7 +31,7 @@ pub fn config_from_text(text: &str, path: &Path) -> Result<JinConfig, String> {
              4. Run cjin init --undeclared: it prints the declaration line each test file needs.",
             path.display(), template_for(path.parent().unwrap_or(Path::new(".")))
         );
-        return Err(cjin_cases::ToolFault::new(
+        return Err(cjin_report::ToolFault::new(
             "old-config",
             "git mv jin.toml jin1.toml, then a jin.toml written as step 2 shows, then cjin init",
         ).error(&cause));
