@@ -5,8 +5,8 @@ use cjin_store::{counted, Counted, Observation, Unusable};
 pub(crate) fn stored_answer<'a>(seen: impl IntoIterator<Item = &'a Observation>,
     output: impl Fn(&str) -> Result<Option<String>, String>) -> Result<StoredResult, String> {
     let results = match counted(seen, &output)? {
-        Counted::Kept(results) => results,
-        Counted::Missing(id) => return Ok(StoredResult::Missing(id)),
+        Counted::Kept(results, _) => results,
+        Counted::Missing(id, _) => return Ok(StoredResult::Missing(id)),
     };
     let Some(mut answer) = answer_of(&results) else { return Ok(StoredResult::Nothing) };
     if answer.outcome != "pass" {

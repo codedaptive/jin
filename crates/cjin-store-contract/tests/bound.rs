@@ -32,6 +32,7 @@ fn prune_past_its_budget_stops_keeps_the_cursor_and_returns_ok() {
     let cursor = || sql.query_row("SELECT count(*) FROM prune_cursor", [], |row| row.get::<_, i64>(0)).unwrap();
     assert_eq!(cursor(), 1);
     assert_eq!(db.output_for(&ids[0]).unwrap().as_deref(), Some("log"));
+    assert_eq!(db.output_for(&ids[1]).unwrap().as_deref(), Some("log"));
     assert_eq!(db.prune(&prune()), Ok(()));
     for id in &ids[..2] {
         assert_eq!(db.output_for(id).unwrap(), None);
@@ -73,6 +74,31 @@ fn unreadable_error_does_not_keep_a_dispute_during_prune() {
     db.prune(&prune()).unwrap();
     assert_eq!(db.output_for(&error), Ok(None));
     assert_eq!(db.output_for(&pass).unwrap().as_deref(), Some("log"));
+}
+
+#[test]
+fn older_versioned_pass_and_unreadable_error_in_a_kept_code_are_pruned() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = open_store(dir.path(), "proof", OpenMode::Write).unwrap();
+    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+    let memory = Memory::default();
+    for (store, connection) in [(&db as &dyn cjin_store::Store, Some(&sql)), (&memory as &dyn cjin_store::Store, None)] {
+        let v1 = [("compiler".into(), "1".into())];
+        let v2 = [("compiler".into(), "2".into())];
+        let rows = [Row::new(WT, "k1", "k1")];
+        let error = store.save_runs_made_with(&[run("k1", "error", &rows)], "cargo", &v1).unwrap().remove(0);
+        if let Some(connection) = connection {
+            assert_eq!(connection.execute("UPDATE outputs SET text=X'00ff' WHERE id=?1", [&error]).unwrap(), 1);
+        }
+        let pass = store.save_runs_made_with(&[run("k1", "pass", &rows)], "cargo", &v1).unwrap().remove(0);
+        for key in ["k2", "k3", "k4", "k5"] {
+            store.save_runs_made_with(&[run(key, "pass", &[Row::new(WT, key, key)])], "cargo", &v2).unwrap();
+        }
+        store.prune(&Prune { versions: vec![("cargo".into(), v2.to_vec())], ..prune() }).unwrap();
+        assert_eq!(store.output_for(&pass).unwrap(), None);
+        assert_eq!(store.output_for(&error), Ok(None));
+        assert!(store.rows_of("a", "k1").unwrap().is_empty());
+    }
 }
 
 #[test]
