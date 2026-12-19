@@ -42,7 +42,7 @@ fn a_write_and_an_external_replacement_refuse_only_the_reader() {
         fs::write(&replacement, "built").unwrap();
         fs::rename(replacement, bin).unwrap();
         local(runner.run(case), "for writing");
-        assert!(matches!(runner.run(case), Err(RunError::Pending { tree_changed: true, retry_on_change: None, .. })));
+        assert!(matches!(runner.run(case), Err(RunError::Pending { tree_changed: true, retry_on_change: Some(_), .. })));
     }, |_, dir, _, _, _| {
         let path = dir.join("debug/the-program");
         vec![Traced { writes: [path.clone()].into(), ..report(&path) }, report(&path)]

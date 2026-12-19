@@ -30,6 +30,7 @@ fn repository_reads_distinguish_a_bad_revision_from_a_stop() {
             ("file_states", repo.file_states(top).unwrap_err()),
             ("file_states_at", repo.file_states_at(top, "HEAD").unwrap_err()),
             ("blobs", repo.blobs(top, &[]).unwrap_err()),
+            ("live_set", repo.live_set(top).map(|_| ()).unwrap_err()),
         ] {
             assert!(ended_by_stop(&error), "{name}.{read}: {error}");
             if name == "Fake" {

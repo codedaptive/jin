@@ -24,10 +24,8 @@ pub(crate) fn show(args: &[String]) -> i32 {
     })();
     match shown {
         Ok(lines) => {
-            for line in lines {
-                println!("{line}");
-            }
-            0
+            let text: String = lines.into_iter().map(|line| line + "\n").collect();
+            crate::answer::answer(&text, 0)
         }
         Err(e) => super::command_error(&e),
     }

@@ -22,19 +22,19 @@ pub(crate) fn tests_for(args: &[String]) -> i32 {
                 1 => eprintln!("1 test left out: its file is not known until a prove stores it."),
                 n => eprintln!("{n} tests left out: their files are not known until a prove stores them."),
             }
-            if json_out {
-                println!("{}", json!({"version": 1, "tests": tests}));
+            let text = if json_out {
+                format!("{}\n", json!({"version": 1, "tests": tests}))
             } else {
-                for t in &tests {
-                    println!(
-                        "{} {} {}",
+                tests.iter().map(|t| {
+                    format!(
+                        "{} {} {}\n",
                         t["file"].as_str().unwrap_or(""),
                         t["outcome"].as_str().unwrap_or(""),
                         t["test"].as_str().unwrap_or("")
-                    );
-                }
-            }
-            0
+                    )
+                }).collect::<String>()
+            };
+            crate::answer::answer(&text, 0)
         }
         Err(e) => super::problem(Default::default(), &e, json_out, true),
     }
