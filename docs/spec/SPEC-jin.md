@@ -543,9 +543,10 @@ name declared, or the target's only source. Under the other runners such a test 
 
 Jin asks the declaration library where the names are declared once per listing, in one batch with the listing's other
 questions (rule 7.9), and keeps the answer with the listing as each test's file. Wherever that listing answers, the
-test is placed from it, `--plan` included; nothing asks again later. Where the listing has no answer for a test (the
-library could not answer, or found the name in no source, or more than one), and where no kept listing answers, the
-test stays a test of its target as a whole (rule 7.5). That only makes its cover wider: it is never a fault, and it
+test is placed from it, `--plan` included; nothing asks again later. A target with only one source needs no answer:
+its tests belong to that source, as above, whether the library answered or not. Where a target has more than one
+source and the listing has no answer for a test (the library could not answer, or found the name in no source, or more
+than one), and where no kept listing answers, the test stays a test of its target as a whole (rule 7.5). That only makes its cover wider: it is never a fault, and it
 never stops the listing. [answer]
 
 7.7 Ting's state never stops a proof. `prove`, with or without `--plan`, asks Ting once, at the start, whether its
