@@ -1617,8 +1617,8 @@ record it cannot read, a database it cannot open, a database a newer Jin wrote, 
 
 - **The tests it would have answered for run fresh.** A receipt that is missing never answers, and a result that is
   missing never holds (rule 4.7).
-- **A store Jin cannot use as a whole** (a database it cannot open, one a newer Jin wrote, or reads past their
-  deadline) cannot tell Jin which tests have a stored failure, error or dispute, and rule 4.18 makes those answer
+- **A store Jin cannot use as a whole** (a database it cannot open, one a newer Jin wrote, a lock it cannot take,
+  or reads past their deadline) cannot tell Jin which tests have a stored failure, error or dispute, and rule 4.18 makes those answer
   before any pick. So the call makes a wide run in the zones the change touches (rule 7.8, "What runs"), with no
   stored result holding, and its size line and last line say `full set, store not used: <reason>`. When Jin meets it
   after it began with its picks, it goes wide from there, as rule 7.8 does.
@@ -1666,7 +1666,8 @@ record it cannot read, a database it cannot open, a database a newer Jin wrote, 
 A result `forget` cleared is kept by none of these, a receipt resting on it and a live branch or folder included
 (rule 9.27): `forget` says the next `prove` decides afresh, and a kept result would answer instead.
 
-A dispute is kept whole while any of its results is kept: every result on its code, the pass included.
+A dispute is kept whole while any of its results is kept: every result on its code that `forget` did not clear, the
+pass included.
 
 For each node and level it keeps the receipts on the 5 newest codes they were written on, the receipts a live branch
 or folder needs now, as above, and every receipt that a kept receipt relied on (rule 4.2).
