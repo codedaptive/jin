@@ -292,11 +292,6 @@ fn shown(root: &str) -> &str {
 }
 
 impl Runner for Swift<'_> {
-    /// The tests of the test targets inside `root`, or of the one holding `root` when it is a file or folder inside a
-    /// target, after the package's test targets are built. Each test's file is the one among its target's sources that
-    /// Ting says declares it. A test Ting cannot place there (no such file, several, or a resource) belongs to its
-    /// target as a whole (ruling 81): its file is the target's folder with a trailing `/`, and it is listed when `root`
-    /// holds that folder. A listed id whose module is no test target's refuses the listing, naming it.
     fn list(&self, runner: &RunnerConfig, root: &str) -> Result<Discovery, ListingError> {
         let package = self.package(runner, root)?;
         let all_tests: Vec<&Target> = package.targets.iter().filter(|t| t.test).collect();
@@ -309,7 +304,7 @@ impl Runner for Swift<'_> {
             return Ok(Discovery { rows, tests, ignored: Vec::new() });
         }
         let ting = self.ting.ok_or_else(|| pending("the Swift runner needs Ting to place the tests SwiftPM lists (ruling 58).".into()))?;
-        self.build(runner, &package).map_err(pending)?;
+        self.build(runner, &package)?;
         let swift = self.swift(Some(runner));
         let cwd = self.ctx.evaluator.top().join(&package.root);
         let scratch = self.scratch(&package.root).map_err(pending)?.to_string_lossy().into_owned();
@@ -468,10 +463,6 @@ impl Swift<'_> {
     }
 }
 
-/// The build units of the Swift packages at `roots` (relative to `top`), for `cjin init`: each target's name, folder,
-/// the folders of the targets it depends on (of its own package, and of the products of local packages inside the
-/// repository it uses, found by package identity), and whether it is a test target, as its manifest declares them
-/// (`swift package dump-package`). SwiftPM writes what reading a manifest needs under `scratch`, never in the checkout.
 pub fn units(top: &Path, roots: &[String], program: Option<&str>, scratch: &Path)
     -> Result<Vec<(String, String, Vec<String>, bool)>, String> {
     let mut read: BTreeMap<String, manifest::Manifest> = BTreeMap::new();
@@ -486,7 +477,7 @@ pub fn units(top: &Path, roots: &[String], program: Option<&str>, scratch: &Path
                     let Some(local) = inside_top(top, path) else { continue };
                     let Ok(other) = dumped(top, &local, program, scratch, &mut read) else { continue };
                     let Some((_, targets)) = other.products.iter().find(|(name, _)| name == product) else { continue };
-                    deps.extend(targets.iter().filter_map(|t| other.places.iter().find(|p| &p.name == t)).map(|p| p.folder.clone()));
+                    deps.extend(targets.iter().filter_map(|t| other.places.iter().find(|p| p.library && &p.name == t)).map(|p| p.folder.clone()));
                 }
             }
             deps.sort();
