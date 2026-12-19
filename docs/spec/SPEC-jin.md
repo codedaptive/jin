@@ -1005,8 +1005,12 @@ Windows on Ctrl-C, Ctrl-Break or the closing of its console. [Bob, answer]
 - **Listings and builds.** A listing or build that finished before the signal is kept by the usual rules (rule 11.6).
   One that ends after the signal is counted among the runs Jin ended and is not kept, however it ends. Its answer is
   a whole one or none, so only a test run's finished tests outlive the signal.
-- **The grace** is 2 seconds from the first signal. A program started after the signal was received is stopped as any
-  other.
+- **The grace** is 2 seconds from the first signal, and it is the whole wait.
+  - At the signal, Jin asks every run to end (`SIGTERM` to it and every process it started), so a test can clean up
+    after itself.
+  - When the grace ends, whatever still runs is killed.
+  - No other wait is added after the grace, whatever the run, so a told stop ends within 2 seconds.
+  - A program started after the signal was received is stopped as any other.
 - **A second signal** while it ends them cuts the grace short: what still runs is killed at once, and then it exits.
 
 10.11 What a test printed is bounded in a report. For each test whose output the report shows, it shows at most the
