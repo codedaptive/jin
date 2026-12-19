@@ -22,7 +22,7 @@ impl Paths for Database {
                     for (_, _, digest) in self.links_of(store, "group", name, Some(hash))? {
                         let key = (name.clone(), hash.clone());
                         if let Some(rows) = sets.rows(store, &digest)? {
-                            out.insert(key, rows);
+                            out.insert(key, rows.to_vec());
                         } else {
                             out.remove(&key);
                         }
