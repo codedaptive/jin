@@ -13,6 +13,7 @@ use cjin_store::Store;
 #[derive(Default, Debug)]
 pub struct Refused {
     pub failed: Vec<String>,
+    pub tracer_faulted: Vec<String>,
     pub faulted: Vec<(String, String)>,
     pub pending: Vec<(TestCase, Vec<String>)>,
     pub messages: Vec<String>,
@@ -58,8 +59,12 @@ pub fn discover_all<'a>(
             let (ids, excluded) = match matching {
                 Some(inventory) => (inventory.tests, inventory.ignored),
                 None => {
-                    let found = match select(&runner.kind).list(runner, root) {
-                        Ok(found) => found,
+                    match select(&runner.kind).list(runner, root) {
+                        Ok(found) => {
+                            db.save_inventory(&source, &registration_key(&found.rows), &found.rows, &found.tests, &found.ignored)?;
+                            relisted.push(source);
+                            (found.tests, found.ignored)
+                        }
                         Err(ListingError::Fatal(error)) => {
                             if error.starts_with("4:") && (cjin_runner::stop_requested()
                                 || cjin_runner::deadline().is_some_and(|end| std::time::Instant::now() >= end)) {
@@ -88,6 +93,14 @@ pub fn discover_all<'a>(
                             refused.stopped = Some((source.clone(), message));
                             break 'walk;
                         }
+                        Err(ListingError::Pending { message, tracer_fault: true, tests }) => {
+                            let line = format!("{source}: {message}");
+                            refused.tracer_faulted.push(source);
+                            if !refused.messages.contains(&line) {
+                                refused.messages.push(line);
+                            }
+                            (tests, Vec::new())
+                        }
                         Err(ListingError::Pending { message, mut tests, .. }) => {
                             if cjin_runner::at_bound(&message) {
                                 refused.bounded.push(source.clone());
@@ -115,10 +128,7 @@ pub fn discover_all<'a>(
                                 .filter_map(|id| TestCase::parse(id, runner)).map(|case| (case, vec![reason.clone()])));
                             continue;
                         }
-                    };
-                    db.save_inventory(&source, &registration_key(&found.rows), &found.rows, &found.tests, &found.ignored)?;
-                    relisted.push(source);
-                    (found.tests, found.ignored)
+                    }
                 }
             };
             ignored.extend(excluded);
