@@ -31,8 +31,8 @@ impl Run<'_> {
                 lines.push(format!(
                     "{file} declares level {level}, but the runner lists no test in it (listed: {}). Usual causes: it is not wired \
                      into the build (Rust: a file under src/ or in a folder under tests/ needs a `mod` line in the module above it), \
-                     the runner's collector does not match it (pytest collects test_*.py and *_test.py), or every test in it is \
-                     ignored. Fix one of three ways: give it a test the runner lists; remove the declaration line \
+                     the runner's collector does not match it (pytest collects test_*.py and *_test.py), every test in it is \
+                     ignored, or its test target needs features its package does not turn on by default. Fix one of three ways: give it a test the runner lists; remove the declaration line \
                      (codechi:test {level}) if this file is a helper that holds no test; or delete the file.",
                     sources.join(", ")
                 ));
