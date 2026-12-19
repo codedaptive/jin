@@ -39,10 +39,10 @@ impl Inventories for Database {
     }
 
     fn save_inventory(&self, source: &str, key: &str, rows: &[Row], tests: &[String], ignored: &[String]) -> Result<(), String> {
-        self.check("save_inventory", std::time::Instant::now())?;
+        self.marked()?;
         let listed = serde_json::to_string(&(tests, ignored)).map_err(|e| self.failure("save_inventory", e))?;
         let identity = keys(&["source", "key"]);
-        self.publish(|| rows.to_vec(), |inputs| {
+        self.publish("save_inventory", || rows.to_vec(), |inputs| {
             inputs.link("inventory", source, key, rows)?;
             Ok(values(&[("source", source), ("key", key), ("tests", &listed)], &[("time", now_ms())]))
         }, |store, inventory, replaced| {

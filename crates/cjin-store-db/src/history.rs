@@ -39,7 +39,7 @@ impl History for Database {
     }
 
     fn save_pending(&self, test: &str, reason: &str, inputs: &[cjin_rows::Row]) -> Result<(), String> {
-        self.check("save_pending", std::time::Instant::now())?;
+        self.marked()?;
         let files = super::encode_rows(inputs).map_err(|e| self.failure("save_pending", e))?;
         self.write("save_pending", |store| {
             let id = feedback_id("pending", test);
@@ -88,7 +88,7 @@ impl History for Database {
     }
 
     fn save_findings(&self, findings: &[Finding]) -> Result<(), String> {
-        self.check("save_findings", std::time::Instant::now())?;
+        self.marked()?;
         if findings.is_empty() { return Ok(()); }
         let rows: Vec<_> = findings.iter().map(|finding| {
             let (id, kind, test, files, message) = match finding {
