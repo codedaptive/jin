@@ -15,16 +15,16 @@ fn stale_names(detail: &str) -> Option<impl Iterator<Item = &str>> {
         }
     };
     let names = list.split(", ");
-    let mut named = 0;
+    let mut distinct = BTreeSet::new();
     for name in names.clone() {
         if name.is_empty() || name.strip_prefix('+').and_then(|s| s.strip_suffix(" more"))
             .is_some_and(|count| !count.is_empty() && count.bytes().all(|b| b.is_ascii_digit()))
         {
             return None;
         }
-        named += 1;
+        distinct.insert(name);
     }
-    (named >= required).then_some(names)
+    (distinct.len() >= required).then_some(names)
 }
 
 impl Reach {
