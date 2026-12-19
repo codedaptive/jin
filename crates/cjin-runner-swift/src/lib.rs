@@ -178,10 +178,6 @@ impl<'a> Swift<'a> {
         Ok(package)
     }
 
-    /// Builds the test targets of `package` once per invocation, with the jobs `prepare` was given. SwiftPM has no
-    /// documented option that builds fewer than all of a package's test targets, so it builds them all and says so
-    /// once, as a cost (ruling 60). Returns the state, when the build started, of every file its test targets are
-    /// built from, so a run can tell a file changed since.
     fn build(&self, runner: &RunnerConfig, package: &Package) -> Result<BTreeMap<String, String>, String> {
         if let Some(done) = self.built.lock().unwrap_or_else(|e| e.into_inner()).get(&package.root) {
             return done.clone();
@@ -195,7 +191,12 @@ impl<'a> Swift<'a> {
         let jobs = self.jobs.load(Ordering::Relaxed).max(1).to_string();
         let cwd = self.ctx.evaluator.top().join(&package.root);
         let done = command::run(&swift, &["build", "--build-tests", "--scratch-path", &scratch, "--jobs", &jobs], &cwd)
-            .map(|_| before).map_err(|e| format!("the Swift build of the tests of {} failed: {e}", shown(&package.root)));
+            .map(|_| before).map_err(|e| {
+                if e.starts_with("4:") {
+                    return e;
+                }
+                format!("the Swift build of the tests of {} failed: {e}", shown(&package.root))
+            });
         let tests = package.targets.iter().filter(|t| t.test).count();
         if done.is_ok() && tests > 1 {
             self.note(&format!(

@@ -24,7 +24,9 @@ impl Swift<'_> {
         let package = self.package(runner, &file)?;
         let found = package.test_target_of(&file).ok_or_else(|| RunError::unknown(&case.id))?;
         let (target, module) = (found.name.clone(), found.module.clone());
-        let built = self.build(runner, &package).map_err(|e| format!("4:{e}"))?;
+        let built = self.build(runner, &package).map_err(|e| {
+            if e.starts_with("4:") { e } else { format!("4:{e}") }
+        })?;
         let swift = self.swift(Some(runner));
         let scratch = self.scratch(&package.root)?;
         std::fs::create_dir_all(ctx.state).map_err(|e| format!("4:cannot prepare a swift run: {e}"))?;
