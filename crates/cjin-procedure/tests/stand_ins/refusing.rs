@@ -4,7 +4,7 @@ use cjin_store::*;
 use std::collections::{BTreeSet, HashMap};
 use store_memory::Memory;
 
-pub struct Refusing<'a>(pub &'a Memory, pub bool, pub &'a std::sync::Mutex<Vec<String>>, pub &'a Option<String>, pub &'a Option<String>,
+pub struct Refusing<'a>(pub &'a Memory, pub &'a Option<String>, pub &'a std::sync::Mutex<Vec<String>>, pub &'a Option<String>, pub &'a Option<String>,
     pub &'a Option<(&'static str, String)>, pub &'a Option<String>, pub std::sync::Mutex<Option<String>>, pub std::sync::Mutex<bool>, pub &'a [String],
     pub &'a Option<String>);
 
@@ -36,12 +36,12 @@ impl Receipts for Refusing<'_> {
             *self.7.lock().unwrap() = Some(error.clone());
             return Err(error.clone());
         }
-        if !self.1 {
-            let saved = self.0.save_receipt(receipt);
-            if saved.is_ok() { *self.8.lock().unwrap() = true; }
-            return saved;
+        if let Some(text) = self.1 {
+            return Err(format!("{REFUSED_RECEIPT}{text}"));
         }
-        Err(format!("{REFUSED_RECEIPT}a result it holds is disputed."))
+        let saved = self.0.save_receipt(receipt);
+        if saved.is_ok() { *self.8.lock().unwrap() = true; }
+        saved
     }
     fn receipt(&self, id: &str) -> Result<Option<Receipt>, String> {
         let method = if *self.8.lock().unwrap() { "receipt" } else { "" };

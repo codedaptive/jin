@@ -28,5 +28,6 @@ pub(crate) fn problem(mut report: Report, error: &str, json: bool, allow_finding
             }
         }
     }
+    crate::named_fault::named_fault(&mut report);
     crate::answer::answer(&format!("{}\n", if json { report.json() } else { report.text() }), report.exit)
 }

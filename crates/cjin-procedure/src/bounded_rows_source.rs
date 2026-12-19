@@ -41,8 +41,8 @@ impl RowSource for BoundedRows<'_> {
         self.check(&Row::new(kind, name, ""), || self.rows.now(kind, name).hash)
     }
 
-    fn list_rows(&self, root: &str, limit: std::time::Duration) -> Result<Vec<Row>, String> {
-        self.timed(|| self.rows.list_rows(root, limit))
+    fn list_rows(&self, root: &str) -> Vec<Row> {
+        self.timed(|| self.rows.list_rows(root))
     }
 
     fn rows_from_reads(

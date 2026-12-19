@@ -58,7 +58,7 @@ pub struct Repo {
     pub stopping: Vec<String>,
     pub file_of_error: Option<String>,
     pub outside: BTreeMap<String, String>,
-    pub refuse: bool,
+    pub refuse: Option<String>,
     pub unreadable: Option<String>,
     pub newest_unusable: Vec<String>,
     pub unreadable_output: Option<String>,
@@ -71,12 +71,12 @@ pub struct Repo {
     pub cargo_roots: Vec<String>,
     pub swift_roots: Vec<String>,
     pub budget: Option<usize>,
-    pub limits: Option<cjin_cases::Limits>,
     pub jobs: usize,
     pub kill: Option<String>,
     pub peak: std::sync::atomic::AtomicUsize,
     pub said: Mutex<Vec<String>>,
     pub lists: BTreeMap<String, Vec<String>>,
+    pub built_lists: BTreeMap<String, Vec<String>>,
     pub probes: BTreeMap<String, Vec<String>>,
     pub compiled: BTreeMap<String, Vec<String>>,
     pub listed: Mutex<Vec<String>>,
@@ -123,10 +123,10 @@ impl Repo {
             base: states.clone(), states, undeclared: Vec::new(), declared: Vec::new(), reaches, notes: Vec::new(), stale: Vec::new(), outcomes,
             reasons: BTreeMap::new(), outputs: BTreeMap::new(), errors: BTreeMap::new(),
             reads: BTreeMap::new(), silent: Vec::new(), inline: BTreeMap::new(), uncertain: Vec::new(), failing: Vec::new(), broken: Vec::new(), faulting: Vec::new(), stopping: Vec::new(),
-            file_of_error: None, outside: BTreeMap::new(), refuse: false, unreadable: None, unreadable_output: None, unusable: None, unusable_at: None, save_fails: None, sparse: Vec::new(), zones: Vec::new(), listed: Mutex::default(),
+            file_of_error: None, outside: BTreeMap::new(), refuse: None, unreadable: None, unreadable_output: None, unusable: None, unusable_at: None, save_fails: None, sparse: Vec::new(), zones: Vec::new(), listed: Mutex::default(),
             roots: ["a", "b", "top"].map(String::from).to_vec(), cargo_roots: vec!["a".into()], swift_roots: Vec::new(), probes: BTreeMap::new(), compiled: BTreeMap::new(),
-            budget: None, limits: None, jobs: 1, said: Mutex::default(), kill: None, peak: Default::default(), listing_rows: false, prepared: Mutex::default(),
-            lists: BTreeMap::new(),
+            budget: None, jobs: 1, said: Mutex::default(), kill: None, peak: Default::default(), listing_rows: false, prepared: Mutex::default(),
+            lists: BTreeMap::new(), built_lists: BTreeMap::new(),
             newest_unusable: Vec::new(),
             store: Memory::default(),
             requested_blobs: Mutex::default(),
@@ -270,7 +270,7 @@ impl Repo {
         let mut disk = self.states.clone();
         disk.retain(|file, _| !self.sparse.contains(file));
         let rows = States(disk, self.top.clone(), self.outside.clone(), self.clock_jump.clone(), &self.current_rows);
-        let refusing = refusing::Refusing(&self.store, self.refuse, &self.asked, &self.unreadable, &self.unusable, &self.unusable_at, &self.save_fails, Mutex::new(None), Mutex::new(false), &self.newest_unusable, &self.unreadable_output);
+        let refusing = refusing::Refusing(&self.store, &self.refuse, &self.asked, &self.unreadable, &self.unusable, &self.unusable_at, &self.save_fails, Mutex::new(None), Mutex::new(false), &self.newest_unusable, &self.unreadable_output);
         let store: &(dyn cjin_store::Store + Sync) = &refusing;
         let ready = |_: std::time::Duration| self.budget.is_none_or(|budget| runners.started.load(std::sync::atomic::Ordering::SeqCst) < budget);
         let world = World {
@@ -284,7 +284,6 @@ impl Repo {
         let mut config = JinConfig {
             levels: ["zut", "zit", "rit"].map(String::from).to_vec(),
             zones: ["a", "b"].iter().map(|z| ZoneConfig { name: z.to_string(), paths: vec![z.to_string()] }).collect(),
-            limits: self.limits.unwrap_or_default(),
             ..JinConfig::default()
         };
         config.zones.extend(self.zones.iter().map(|(name, paths)| ZoneConfig { name: name.clone(), paths: paths.clone() }));
@@ -310,12 +309,13 @@ impl Repo {
             }).collect();
             let present = |f: &String| if self.states.contains_key(f) && !self.sparse.contains(f) { "f" } else { "-" };
             rows.extend(self.probes.get(test).into_iter().flatten().map(|f| Row::new(STAT, f.as_str(), present(f))));
-            rows.extend(self.lists.get(test).into_iter().flatten().map(|folder| Row::new(LIST, folder, "-")));
-            let group = self.compiled.get(test).map(|files| {
-                let members: Vec<Row> = files.iter().map(|f| match self.outside.get(f) {
+            rows.extend(self.lists.get(test).into_iter().flatten().map(|folder| Row::new(LIST, folder, self.state(folder))));
+            let group = (self.compiled.contains_key(test) || self.built_lists.contains_key(test)).then(|| {
+                let mut members: Vec<Row> = self.compiled.get(test).into_iter().flatten().map(|f| match self.outside.get(f) {
                     Some(state) => Row::new(OUT, f.as_str(), state.as_str()),
                     None => Row::new(WT, f.as_str(), self.state(f)),
                 }).collect();
+                members.extend(self.built_lists.get(test).into_iter().flatten().map(|folder| Row::new(LIST, folder, self.state(folder))));
                 let row = cjin_rows::group_row(&format!("build:{test}"), &members);
                 rows.push(row.clone());
                 (format!("build:{test}"), row.hash, members)
@@ -523,6 +523,9 @@ impl Runner for Fakes<'_> {
         if self.failing.contains(&format!("{}:{root}", runner.name)) {
             return Err(ListingError::Pending { message: format!("{root} cannot be listed"), tracer_fault: false, tests: Vec::new() });
         }
+        if self.broken.contains(&format!("1:{}:{root}", runner.name)) {
+            return Err(ListingError::Fatal(format!("1:{root} does not compile")));
+        }
         if self.broken.contains(&format!("{}:{root}", runner.name)) {
             return Err(ListingError::Fatal(format!("{root} does not compile")));
         }
@@ -625,8 +628,8 @@ impl RowSource for States<'_> {
         }
         self.now(&row.kind, &row.name).hash
     }
-    fn list_rows(&self, _: &str, _: std::time::Duration) -> Result<Vec<Row>, String> {
-        Ok(Vec::new())
+    fn list_rows(&self, _: &str) -> Vec<Row> {
+        Vec::new()
     }
     fn rows_from_reads(&self, _: &BTreeSet<PathBuf>, _: &BTreeMap<PathBuf, &'static str>, _: &BTreeSet<String>, _: &BTreeSet<PathBuf>)
         -> ReadRows {

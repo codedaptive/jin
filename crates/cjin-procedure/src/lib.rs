@@ -63,6 +63,7 @@ mod stop_ending;
 #[cfg(test)]
 mod stop_ending_tests;
 mod stored;
+mod unbuilt;
 mod target_contains;
 mod ting_error;
 mod tracked_files;
