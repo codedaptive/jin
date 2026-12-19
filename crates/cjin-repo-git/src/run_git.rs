@@ -2,7 +2,7 @@ use crate::git_run::GitRun;
 use std::io::Write;
 use std::path::Path;
 use std::process::{Command, Stdio};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 pub(crate) fn run_git(dir: &Path, args: &[&str], input: Option<Vec<u8>>) -> Result<GitRun, String> {
     let told = || cjin_runner::told_to_stop(&format!("git {}", args.join(" ")));
@@ -34,7 +34,13 @@ pub(crate) fn run_git(dir: &Path, args: &[&str], input: Option<Vec<u8>>) -> Resu
         }
     };
     if let Some(writer) = writer {
-        let _ = writer.join();
+        let grace = cjin_runner::deadline().map_or(Instant::now() + procio::PIPE_GRACE, |bound| bound.min(Instant::now() + procio::PIPE_GRACE));
+        while !writer.is_finished() && Instant::now() < grace {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        if writer.is_finished() {
+            let _ = writer.join();
+        }
     }
     let (stdout, stderr) = crate::drain_git::drain_git(pipes);
     Ok(GitRun { status, stdout, stderr })
