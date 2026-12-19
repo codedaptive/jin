@@ -7,7 +7,7 @@ use cjin_procedure::{prove, Ask, DefaultBase, Proved, Runners, World};
 use cjin_repo::{FileStates, Files, Repository};
 use cjin_report::Report;
 use cjin_rows::{ReadRows, Row, RowSource, LIST, OUT, STAT, WT};
-use cjin_runner::{Discovery, ListingError, RunError, Runner, TestRun};
+use cjin_runner::{Discovery, ListingError, RunError, Runner, TestRun, Uncollected};
 use cjin_ting::{Note, Reach, TestFile};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -44,6 +44,7 @@ pub struct Repo {
     pub silent: Vec<String>,
     pub inline: BTreeMap<String, String>,
     pub uncertain: Vec<String>,
+    pub uncollected: BTreeMap<String, Vec<Uncollected>>,
     pub failing: Vec<String>,
     pub broken: Vec<String>,
     pub outside: BTreeMap<String, String>,
@@ -98,6 +99,7 @@ impl Repo {
         let outcomes = TESTS.iter().map(|(f, _)| (id(f), "pass".to_string())).collect();
         let mut repo = Repo {
             ignored: Vec::new(), bounded: Vec::new(), include_ignored: false,
+            uncollected: BTreeMap::new(),
             default_base: None,
             ting_forbidden: false,
             ting_fails: None, blobs: BTreeMap::new(),
@@ -177,6 +179,7 @@ impl Repo {
             BTreeMap::new()
         };
         let runners = Fakes {
+            uncollected: &self.uncollected,
             ignored: &self.ignored, bounded: &self.bounded,
             results: self.results(), inline: self.inline.clone(), failing: self.failing.clone(), broken: self.broken.clone(), listed: &self.listed,
             kill: self.kill.clone(), active: Default::default(), peak: &self.peak, started: Default::default(), files,
@@ -356,6 +359,7 @@ pub fn ran(report: &Report) -> Vec<String> {
 }
 
 struct Fakes<'a> {
+    uncollected: &'a BTreeMap<String, Vec<Uncollected>>,
     ignored: &'a [String],
     bounded: &'a [String],
     parallel: bool,
@@ -386,6 +390,10 @@ impl Runners for Fakes<'_> {
 }
 
 impl Runner for Fakes<'_> {
+    fn list_collected(&self, runner: &RunnerConfig, root: &str) -> Result<(Discovery, Vec<Uncollected>), ListingError> {
+        Ok((self.list(runner, root)?, self.uncollected.get(&format!("{}:{root}", runner.name)).cloned().unwrap_or_default()))
+    }
+
     fn list(&self, runner: &RunnerConfig, root: &str) -> Result<Discovery, ListingError> {
         self.listed.lock().unwrap().push(format!("{}:{root}", runner.name));
         if self.failing.contains(&format!("{}:{root}", runner.name)) {

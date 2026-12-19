@@ -1,0 +1,119 @@
+use crate::{matching_inventory, MissingStore, Refused};
+use cjin_cases::RunnerConfig;
+use cjin_cases::TestCase;
+use cjin_rows::registration_key;
+use cjin_rows::Row;
+use cjin_rows::{ABSENT, WT};
+use cjin_runner::{ListingError, Runner};
+use cjin_store::Store;
+
+pub fn discover_all<'a>(
+    configs: &[RunnerConfig],
+    select: &dyn Fn(&str) -> &'a dyn Runner,
+    prebuild: &dyn Fn(&[String]),
+    current: &dyn Fn(&Row) -> String,
+    db: &(dyn Store + Sync),
+) -> Result<(Vec<TestCase>, Vec<String>, Vec<String>, Refused), String> {
+    let missing = MissingStore::new(db);
+    let db: &(dyn Store + Sync) = &missing;
+    let mut refused = Refused::default();
+    let mut tests = Vec::new();
+    let mut ignored = std::collections::BTreeSet::new();
+    let mut relisted = Vec::new();
+    let mut found_stored = std::collections::HashMap::new();
+    let mut to_build = Vec::new();
+    for runner in configs {
+        for root in runner.roots.iter().map(|r| &r.path) {
+            let source = format!("{}:{root}", runner.name);
+            let matching = matching_inventory(db, &source, current)?;
+            if matching.is_none() && runner.kind == "cargo" {
+                to_build.push(root.clone());
+            }
+            found_stored.insert(source, matching);
+        }
+    }
+    prebuild(&to_build);
+    for runner in configs {
+        for root in runner.roots.iter().map(|r| &r.path) {
+            let source = format!("{}:{root}", runner.name);
+            refused.visited.push(source.clone());
+            let matching = found_stored.remove(&source).flatten();
+            let (ids, excluded) = match matching {
+                Some(inventory) => (inventory.tests, inventory.ignored),
+                None => {
+                    let found = match select(&runner.kind).list(runner, root) {
+                        Ok(found) => found,
+                        Err(ListingError::Fatal(error) | ListingError::Failed { message: error, .. }) => {
+                            if error.starts_with("4:") { return Err(error); }
+                            refused.failed.push(source.clone());
+                            refused.messages.push(format!("{source}: {}", error.trim_start_matches("3:")));
+                            let cause = gone_files(current, db, &db.inventories_of(&source)?, error);
+                            refused.fatal.get_or_insert(cause);
+                            continue;
+                        }
+                        Err(ListingError::Pending { message, tracer_fault, mut tests }) => {
+                            refused.failed.push(source.clone());
+                            let stored = db.inventories_of(&source)?;
+                            let mut known = stored.clone();
+                            for folder in enclosing(root) {
+                                known.extend(db.inventories_of(&format!("{}:{folder}", runner.name))?);
+                            }
+                            let diagnosis = gone_files(current, db, &known, message);
+                            let reason = if let Some(finding) = diagnosis.strip_prefix("1:") {
+                                refused.findings.push(finding.to_owned());
+                                finding.to_owned()
+                            } else {
+                                let reason = format!("{source}: {diagnosis}");
+                                refused.messages.push(reason.clone());
+                                refused.tracer_fault |= tracer_fault;
+                                reason
+                            };
+                            tests.extend(stored.into_iter().flat_map(|inv| inv.tests));
+                            let mut seen = std::collections::BTreeSet::new();
+                            refused.pending.extend(tests.iter().filter(|id| seen.insert(*id))
+                                .filter_map(|id| TestCase::parse(id, runner)).map(|case| (case, vec![reason.clone()])));
+                            continue;
+                        }
+                    };
+                    db.save_inventory(&source, &registration_key(&found.rows), &found.rows, &found.tests, &found.ignored)?;
+                    relisted.push(source);
+                    (found.tests, found.ignored)
+                }
+            };
+            ignored.extend(excluded);
+            tests.extend(ids.iter().filter_map(|id| TestCase::parse(id, runner)));
+        }
+    }
+    refused.store = missing.said();
+    Ok((tests, relisted, ignored.into_iter().collect(), refused))
+}
+
+fn enclosing(root: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut at = root;
+    while !at.is_empty() {
+        at = at.rsplit_once('/').map_or("", |(up, _)| up);
+        out.push(at.to_string());
+    }
+    out
+}
+
+fn gone_files(current: &dyn Fn(&Row) -> String, db: &dyn Store, stored: &[cjin_store::StoredInventory], error: String) -> String {
+    let mut lines = Vec::new();
+    for row in stored.iter().flat_map(|i| &i.rows).filter(|r| r.kind == WT && r.hash != ABSENT) {
+        if current(row) != ABSENT {
+            continue;
+        }
+        for (test, _) in db.tests_for_paths(&row.name, None).unwrap_or_default() {
+            let line = format!("{test} tests {}, which no longer exists. Delete the test or point it at the new file.", row.name);
+            if !lines.contains(&line) {
+                lines.push(line);
+            }
+        }
+    }
+    if lines.is_empty() {
+        error
+    } else {
+        format!("1:{}\n{error}", lines.join("\n"))
+    }
+}
