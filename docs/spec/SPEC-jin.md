@@ -1009,6 +1009,11 @@ This holds for every program Jin traces, the steps of a build included, and for 
 
 - **A build whose trace lost reads** is used. Its tests run, and their results are kept. Jin names the program with
   the reason the tracer gave. What the tests are built from is what the trace did see.
+- **A compile missing from the trace,** where the build tool says it compiled a unit but the trace holds no compiler
+  for it, is a fault in the tracer unless the trace shows a protected program or a tool's sandbox that started it.
+  Other unseen programs in the same build do not explain it. The build is used. What that unit is built from is what
+  its compiler wrote down that it read: the dependency file (`.d`) it wrote beside its output (rule 4.13). Jin names
+  the compiler, with `no compiler trace` as the reason.
 - **A tracer that cannot start, or a trace Jin cannot read,** is a fault in the tracer for every program of that run.
   The run goes on untraced, as a tool Jin cannot trace does, and Jin names the fault.
 - **A tracer the system does not let trace** is the system's protection, not a fault in the tracer. The run goes on
