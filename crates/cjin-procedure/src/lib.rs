@@ -9,6 +9,9 @@ mod dropped;
 mod empty;
 mod failing;
 mod forget_reached;
+mod git_read_error;
+#[cfg(test)]
+mod git_read_error_tests;
 mod header_declaration;
 mod holds;
 mod ignored;
