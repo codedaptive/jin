@@ -81,26 +81,38 @@ fn item_1_a_file_without_listed_tests_is_not_planned_to_run() {
 #[test]
 fn plan_places_kept_ids_on_plan_only() {
     let mut failed = Vec::new();
-    for (name, plan, stale) in [("plan", true, false), ("normal path", false, false), ("stale listing", true, true)] {
+    for (name, plan, stale, kept) in [
+        ("plan", true, false, true), ("normal path", false, false, true),
+        ("stale listing", true, true, true), ("no kept listing", true, false, false),
+    ] {
         let result = std::panic::catch_unwind(|| {
             let mut repo = Repo::new();
             repo.edit("a/src.py", "2");
-            repo.store.save_inventory(
-                "py:a", "k",
-                &[Row::new(WT, "a/test_one.py", if stale { "stale" } else { &repo.states["a/test_one.py"] })],
-                &[id("a/test_one.py")], &[],
-            ).unwrap();
+            if kept {
+                let mut rows = vec![Row::new(WT, "a/test_one.py", if stale { "stale" } else { &repo.states["a/test_one.py"] })];
+                let mut ids = vec![id("a/test_one.py")];
+                if name == "plan" {
+                    rows.push(Row::new(WT, "a/test_three.py", &repo.states["a/test_three.py"]));
+                    ids.push(id("a/test_three.py"));
+                }
+                repo.store.save_inventory("py:a", "k", &rows, &ids, &[]).unwrap();
+            }
             repo.unplaced = vec![id("a/test_one.py")];
             let (report, proved) = repo.prove("zut", Some("a"), plan, false);
             proved.unwrap_or_else(|error| panic!("{name}: {error} {}", report.text()));
             assert!(report.wide.is_none(), "{name}: {}", report.text());
             let placing = repo.placing.lock().unwrap();
-            if plan && !stale {
+            if plan && kept && !stale {
                 assert!(placing.contains(&"py:a".to_string()), "{name}: missing py:a plan_places call; got {placing:?}");
                 assert!(report.planned.iter().any(|line| line.contains("not yet known") && line.contains("py:a/test_one.py::test_one")), "{name}: {}", report.text());
-            } else if stale {
+                assert!(!report.planned.iter().any(|line| line.contains("py:a/test_three.py::test_three")), "{name}: {}", report.text());
+            } else if plan {
                 assert!(!placing.contains(&"py:a".to_string()), "{name}: unexpected py:a plan_places call");
                 assert!(!report.planned.iter().any(|line| line.contains("py:a/test_one.py::test_one")), "{name}: {}", report.text());
+                let unknown: Vec<_> = report.planned.iter().filter(|line| line.contains("py:a") && line.contains("not yet known")).collect();
+                assert_eq!(unknown.len(), 1, "{name}: {}", report.text());
+                assert!(unknown[0].contains("prove decides once it has listed them whether the run goes wide"), "{name}: {}", report.text());
+                assert!(!report.planned.iter().any(|line| line.contains("not yet known") && ["a/test_one.py", "a/test_two.py", "a/test_three.py"].iter().any(|file| line.contains(file))), "{name}: {}", report.text());
             } else {
                 assert!(placing.is_empty(), "{name}: unexpected plan_places calls {placing:?}");
             }
