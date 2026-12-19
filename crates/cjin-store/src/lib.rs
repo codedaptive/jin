@@ -1,5 +1,12 @@
 mod errors;
 pub use errors::{Deadline, OpenError, Unusable};
+mod caller_env;
+mod caller_env_value;
+#[cfg(test)]
+#[path = "caller_env_tests.rs"]
+mod caller_env_tests;
+pub use caller_env::caller_env;
+pub use caller_env_value::{CallerEnv, CallerEnvValue, UNSET};
 mod groups_for;
 mod holder;
 mod live;
