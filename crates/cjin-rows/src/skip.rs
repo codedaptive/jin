@@ -8,13 +8,50 @@ where
         "skipped" => Ok(true),
         "error" => Ok(output()?.into_iter().any(|text| {
             let text = text.as_ref();
-            text.contains("the test was skipped when run") || pytest_skip(text)
+            text.contains("the test was skipped when run") || pytest_skip(text) || cargo_ignored(text)
         })),
         _ => Ok(false),
     }
 }
 
 const NOT_ONE: &str = "the runner did not run exactly one test: ";
+
+fn cargo_ignored(text: &str) -> bool {
+    let mut ignored = 0;
+    let mut running = 0;
+    let mut tests = 0;
+    let mut lines = 0;
+    for raw in text.lines().map(str::trim).filter(|line| !line.is_empty()) {
+        lines += 1;
+        let line = raw.strip_prefix(NOT_ONE).unwrap_or(raw).trim_start();
+        if let Some(result) = line.strip_prefix("test result:") {
+            let result = result.trim_start();
+            let mut fields = result.strip_prefix("ok.").unwrap_or(result).split(';').map(str::trim);
+            match (fields.next(), fields.next(), fields.next()) {
+                (Some("0 passed"), Some("0 failed"), Some("1 ignored")) => ignored += 1,
+                (Some("0 passed"), Some("0 failed"), Some("0 ignored")) => (),
+                _ => return false,
+            }
+        } else if let Some(count) = line.strip_prefix("running ") {
+            match count.split_once(' ') {
+                Some(("1", "test" | "tests")) => running += 1,
+                Some((n, "test" | "tests")) if n != "0" => return false,
+                _ => (),
+            }
+        } else if let Some(test) = line.strip_prefix("test ") {
+            match test.split_once(" ... ") {
+                Some((name, "ignored")) if !name.trim().is_empty() => tests += 1,
+                Some(_) => return false,
+                None => (),
+            }
+        }
+    }
+    match (ignored, tests, running, lines) {
+        (1, 0..=1, 0..=1, _) => true,
+        (0, 1, 0, 1) => text.trim_start().starts_with("test "),
+        _ => false,
+    }
+}
 
 fn pytest_skip(text: &str) -> bool {
     let summary = text.lines().rev()
