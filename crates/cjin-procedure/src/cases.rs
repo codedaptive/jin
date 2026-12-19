@@ -75,16 +75,15 @@ impl Run<'_> {
             listing_fault(report, source, message);
         }
         let stopped = refused.stopped.clone();
-        if stopped.is_none() {
-            self.remember_listings(&configs, &refused)?;
-        }
-        let mut gone = None;
+        self.remember_listings(&configs, &refused)?;
         if let Some(fatal) = refused.fatal {
             if stopped.is_none() {
                 return Err(fatal);
             }
-            if fatal.starts_with("1:") {
-                gone = Some(fatal);
+            if let Some(finding) = fatal.strip_prefix("1:") {
+                report.exit = 1;
+                report.findings.push(finding.to_owned());
+                report.not_run.push("Jin was told to stop; 1 run ended. Run the same command again to do the work.".into());
             } else {
                 let fault = fatal.trim_start_matches("4:");
                 report.add_fault(cjin_cases::ToolFault::from_text(fault).unwrap_or_else(cjin_cases::ToolFault::internal));
@@ -100,11 +99,13 @@ impl Run<'_> {
         self.bounded.extend(refused.bounded.iter().cloned());
         report.findings.extend(refused.findings);
         self.unlisted.extend(refused.pending.iter()
-            .filter(|(_, reasons)| !reasons.iter().any(|reason| cjin_runner::at_bound(reason)))
+            .filter(|(case, _)| !refused.bounded.iter().any(|source| {
+                source.split_once(':').is_some_and(|(runner, root)| runner == case.runner && cjin_cases::path_within(root, &id_path(case)))
+            }))
             .map(|(case, _)| case.clone()));
         report.pending.extend(refused.pending);
         if let Some((_, stop)) = stopped {
-            return Err(gone.unwrap_or(stop));
+            return Err(stop);
         }
         self.ignored.extend(ignored.iter().cloned());
         if self.ask.include_ignored {
@@ -184,7 +185,8 @@ impl Run<'_> {
         for runner in configs {
             for target in &runner.roots {
                 let source = format!("{}:{}", runner.name, target.path);
-                if !refused.visited.contains(&source) || refused.bounded.contains(&source) || refused.tracer_faulted.contains(&source)
+                if refused.stopped.as_ref().is_some_and(|(root, _)| root == &source)
+                    || !refused.visited.contains(&source) || refused.bounded.contains(&source) || refused.tracer_faulted.contains(&source)
                     || refused.faulted.iter().any(|(root, _)| root == &source) {
                     continue;
                 }

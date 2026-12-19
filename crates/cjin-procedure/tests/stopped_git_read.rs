@@ -64,8 +64,11 @@ fn a_told_stop_during_a_listing_ends_prove_as_the_stop() {
     repo.edit("a/src.py", "2");
     repo.edit("b/src.py", "2");
     let (report, proved) = repo.prove("zut", None, false, false);
-    let error = proved.err().unwrap_or_default();
-    assert!(error.starts_with("1:py:a/test_old.py::test_old tests a/test_old.py, which no longer exists."), "gone test before stop: {error}");
+    assert!(proved.is_ok(), "gone test before stop: {proved:?}");
+    assert_eq!(report.exit, 1, "gone test before stop: {}", report.text());
+    assert!(report.text().contains("tests a/test_old.py, which no longer exists"), "{}", report.text());
+    assert!(report.text().contains("Jin was told to stop"), "{}", report.text());
+    assert!(report.text().contains("1 run ended"), "{}", report.text());
     assert_eq!(report.findings.iter().filter(|line| line.as_str() == "py:a: a does not compile").count(), 1, "gone test before stop: {:?}", report.findings);
 }
 
@@ -137,7 +140,7 @@ fn a_git_read_that_fails_after_a_stop_gives_the_stop_error() {
         let (report, proved) = repo.prove(level, None, false, false);
         let expected = cjin_runner::told_to_stop(site);
         let stopped = report.findings.iter().any(|line| line == &expected || site == "ccting reach" && line.contains(&expected));
-        let ended = if site == "Ting placement" { 0 } else { 1 };
+        let ended = 1;
         if proved.as_ref().map_or(true, |proved| proved.stopped != ended) || report.exit != 5 || !report.total_unknown || report.refusal.is_some()
             || !stopped || report.findings.iter().any(|line| line.starts_with("ting:"))
             || site == "ccting reach" && report.wide.is_some()
@@ -151,6 +154,17 @@ fn a_git_read_that_fails_after_a_stop_gives_the_stop_error() {
 }
 
 #[test]
+fn a_pre_walk_git_read_passes_the_bound_error_unchanged_to_the_cli() {
+    for site in ["file_states_at", "left_out_files", "file_states"] {
+        let bound = format!("{site} was stopped at the bound --within gave this invocation, with every process it started. Give a larger --within, or none.");
+        let (report, result) = failing(site, &bound).prove("zut", None, false, false);
+        assert_eq!(result.unwrap_err(), bound, "{site}");
+        assert!(report.total_unknown, "{site}");
+        assert!(report.faults.is_empty(), "{site}: {:?}", report.faults);
+    }
+}
+
+#[test]
 fn proven_finishes_a_pre_walk_stop() {
     let stopped = cjin_runner::told_to_stop("proven file_states");
     let (report, result) = failing("file_states", &stopped).proven("zut", None);
@@ -158,4 +172,71 @@ fn proven_finishes_a_pre_walk_stop() {
     assert_eq!(report.exit, 5);
     assert!(report.findings.contains(&stopped), "{:?}", report.findings);
     assert_eq!(report.stopped, 1);
+}
+
+#[test]
+fn stop_keeps_only_finished_listings() {
+    let mut repo = Repo::new();
+    repo.edit("a/src.py", "2");
+    repo.edit("b/src.py", "2");
+    repo.stopping.push("py:b".into());
+    repo.prove("zut", None, false, false).1.unwrap();
+    let notes = cjin_store::History::findings(&repo.store).unwrap();
+    let listings: Vec<_> = notes.iter().filter(|(kind, _)| kind == "listing")
+        .map(|(_, line)| line.split('\t').next().unwrap()).collect();
+    assert_eq!(listings, ["py:a"]);
+}
+
+#[test]
+fn ting_bound_after_a_launch_counts_the_started_runs() {
+    let mut repo = Repo::new();
+    repo.edit("a/src.py", "2");
+    repo.edit("b/src.py", "2");
+    repo.prepare_after_launch = Some("ting:Ting was stopped at the bound".into());
+    let (report, result) = repo.prove("zut", None, false, true);
+    assert_eq!(report.ran.len(), 2, "{}", report.text());
+    let error = result.unwrap_err();
+    assert!(error.contains("2 test runs started"), "{error}");
+}
+
+#[test]
+fn proven_keeps_an_earlier_missing_receipt_when_a_read_stops() {
+    let mut repo = Repo::new();
+    repo.edit("b/src.py", "2");
+    repo.prove("zut", Some("b"), false, false).1.unwrap();
+    let test = stand_ins::id("b/test_unsettled.py");
+    let rows = [cjin_rows::Row::new(cjin_rows::WT, "b/src.py", "2")];
+    cjin_store::Observations::save_run(&repo.store, &cjin_store::SavedRun {
+        test: &test, key: "failed", rows: &rows, duration_ms: 1, platform: "test", outcome: "fail",
+        output: "", caller: "prove", group: None,
+    }).unwrap();
+    repo.file_of_error_for = Some((test, TOLD.into()));
+    let (report, result) = repo.proven("zut", None);
+    result.unwrap();
+    assert_eq!(report.stopped, 1, "{}", report.text());
+    assert!(report.findings.iter().any(|line| line.starts_with("not proven: zone:a")));
+    assert_eq!(report.exit, 1);
+}
+
+#[test]
+fn a_bounded_later_listing_with_a_gone_file_does_not_block_zut() {
+    let mut repo = Repo::new();
+    let file = "a/Tests/CartTests.swift";
+    repo.swift_roots = vec!["a".into()];
+    repo.declared.push((file.into(), "zit".into()));
+    repo.edit(file, "2");
+    repo.edit("a/test_one.py", "2");
+    let root = format!("sw:{file}");
+    repo.bound_listing.push(root.clone());
+    let rows = [cjin_rows::Row::new(cjin_rows::WT, "a/gone.swift", "1")];
+    let test = format!("sw:{file}::CartTests/testCart");
+    cjin_store::Inventories::save_inventory(&repo.store, &root, "old", &rows, std::slice::from_ref(&test), &[]).unwrap();
+    cjin_store::Observations::save_run(&repo.store, &cjin_store::SavedRun {
+        test: &stand_ins::id("b/test_other.py"), key: "old", rows: &rows, duration_ms: 1, platform: "test", outcome: "pass",
+        output: "", caller: "prove", group: None,
+    }).unwrap();
+    let (report, result) = repo.prove("zit", Some("a"), false, false);
+    result.unwrap();
+    assert!(report.pending.iter().any(|(case, why)| case.id == test && why.iter().any(|line| line.contains("a/gone.swift"))), "{}", report.text());
+    assert!(cjin_store::Receipts::latest_receipt(&repo.store, "zone:a", "zut").unwrap().is_some(), "{}", report.text());
 }

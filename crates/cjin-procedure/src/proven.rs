@@ -15,7 +15,9 @@ pub fn proven(world: &World, level: &str, zone: Option<&str>, report: &mut Repor
     }
     if result.is_err() {
         report.stopped = crate::stop_finding::stop_finding(result, report)?;
-        report.exit = cjin_report::finish::exit_code(report);
+        if report.exit != 1 {
+            report.exit = cjin_report::finish::exit_code(report);
+        }
     }
     Ok(())
 }
@@ -30,7 +32,6 @@ fn check_receipts(world: &World, level: &str, zone: Option<&str>, report: &mut R
     if scope.root {
         nodes.push((ROOT.to_string(), &scope.repo_levels));
     }
-    let mut missing = 0;
     let mut unlistable = Vec::new();
     for (id, asked) in &nodes {
         let (code, now) = scope.code(id);
@@ -68,15 +69,15 @@ fn check_receipts(world: &World, level: &str, zone: Option<&str>, report: &mut R
                     report.inventory += receipt.tests.len();
                 }
                 (_, why) => {
-                    missing += 1;
+                    report.exit = 1;
                     let why = why.unwrap_or_default();
                     report.findings.push(format!("not proven: {id} {word}{why}. prove --level {word} proves it."));
                 }
             }
         }
     }
-    report.exit = i32::from(missing > 0 || !unlistable.is_empty());
     for line in unlistable {
+        report.exit = 1;
         if !report.findings.contains(&line) {
             report.findings.push(line);
         }

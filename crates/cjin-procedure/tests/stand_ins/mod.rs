@@ -84,6 +84,7 @@ pub struct Repo {
     pub compiled: BTreeMap<String, Vec<String>>,
     pub listed: Mutex<Vec<String>>,
     pub listing_rows: bool,
+    pub prepare_after_launch: Option<String>,
     pub prepared: Mutex<Vec<usize>>,
     pub store: Memory,
     pub requested_blobs: Mutex<Vec<String>>,
@@ -129,7 +130,7 @@ impl Repo {
             tracer_faulting: Vec::new(),
             file_of_error: None, file_of_error_for: None, outside: BTreeMap::new(), refuse: false, unreadable: None, unreadable_output: None, unusable: None, unusable_at: None, save_fails: None, sparse: Vec::new(), zones: Vec::new(), listed: Mutex::default(),
             roots: ["a", "b", "top"].map(String::from).to_vec(), cargo_roots: vec!["a".into()], swift_roots: Vec::new(), probes: BTreeMap::new(), compiled: BTreeMap::new(),
-            budget: None, jobs: 1, said: Mutex::default(), kill: None, peak: Default::default(), listing_rows: false, prepared: Mutex::default(),
+            budget: None, jobs: 1, said: Mutex::default(), kill: None, peak: Default::default(), listing_rows: false, prepare_after_launch: None, prepared: Mutex::default(),
             lists: BTreeMap::new(),
             newest_unusable: Vec::new(),
             store: Memory::default(),
@@ -231,6 +232,7 @@ impl Repo {
             ignored: &self.ignored, bounded: &self.bounded, tracer_faulting: &self.tracer_faulting,
             results: self.results(), inline: self.inline.clone(), failing: self.failing.clone(), bound_listing: self.bound_listing.clone(), broken: self.broken.clone(), faulting: self.faulting.clone(), faulting_once: self.faulting_once.clone(), stopping: self.stopping.clone(), file_of_error: self.file_of_error.clone(), file_of_error_for: self.file_of_error_for.clone(), listed: &self.listed,
             kill: self.kill.clone(), active: Default::default(), peak: &self.peak, started: Default::default(), files,
+            prepare_after_launch: self.prepare_after_launch.as_deref(),
             parallel: self.jobs > 1, prepared: &self.prepared, holders: self.holders.clone(), sparse: self.sparse.iter().cloned().collect(),
             finish_count: &self.finish_count, runner_note: &self.runner_note,
             compiled: self.compiled.clone(),
@@ -462,6 +464,7 @@ struct Fakes<'a> {
     peak: &'a std::sync::atomic::AtomicUsize,
     started: std::sync::atomic::AtomicUsize,
     files: BTreeMap<String, Row>,
+    prepare_after_launch: Option<&'a str>,
     prepared: &'a Mutex<Vec<usize>>,
     holders: BTreeMap<String, String>,
     sparse: BTreeSet<String>,
@@ -476,6 +479,9 @@ impl Runners for Fakes<'_> {
     }
 
     fn prepare(&self, _: &[(TestCase, Vec<String>)], jobs: usize) -> Result<BTreeSet<String>, String> {
+        if let Some(error) = self.prepare_after_launch.filter(|_| self.started.load(Relaxed) > 0) {
+            return Err(error.into());
+        }
         self.prepared.lock().unwrap().push(jobs);
         Ok(BTreeSet::new())
     }

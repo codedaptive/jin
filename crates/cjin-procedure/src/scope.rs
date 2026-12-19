@@ -92,7 +92,7 @@ impl Scope {
             None => tree.children(ROOT).iter().map(|zone| zone.id.clone()).collect(),
         };
         let base = world.repo.file_states_at(world.top, &ask.base).map_err(|e| {
-            if cjin_runner::ended_by_stop(&e) {
+            if cjin_runner::ended_by_stop(&e) || cjin_runner::at_bound(&e) {
                 return e;
             }
             ToolFault::new("git", format!("the same command once git answers for {}, or --base <a revision git knows>", ask.base))

@@ -46,20 +46,24 @@ pub(crate) struct Run<'a> {
 pub fn prove(world: &World, ask: &Ask, report: &mut Report) -> Result<Proved, String> {
     let missing = MissingStore::new(world.store);
     let world = &World { store: &missing, ..*world };
-    let fallback = |reason: String, report: &mut Report| {
-        crate::stop_ending::stop_ending(&reason, report)
-            .unwrap_or_else(|| attempt(world, &missing, ask, Some(reason), report))
+    let fallback = |reason: String, launched, report: &mut Report| {
+        if let Some(result) = crate::stop_ending::stop_ending(&reason, report, launched) {
+            return result;
+        }
+        let met = std::mem::take(report);
+        let result = attempt(world, &missing, ask, Some(reason), report).map_err(|(error, _)| error);
+        let stopped = report.exit == 1;
+        crate::restart::keep_met(met, report);
+        if stopped {
+            report.exit = 1;
+        }
+        result
     };
     let result = match world.ting.ready() {
-        Err(reason) => fallback(reason.to_string(), report),
+        Err(reason) => fallback(reason.to_string(), 0, report),
         Ok(()) => match attempt(world, &missing, ask, None, report) {
-            Err(error) if error.starts_with(TING) => {
-                let met = std::mem::take(report);
-                let result = fallback(error[TING.len()..].to_string(), report);
-                crate::restart::keep_met(met, report);
-                result
-            }
-            result => result,
+            Err((error, launched)) if error.starts_with(TING) => fallback(error[TING.len()..].to_string(), launched, report),
+            result => result.map_err(|(error, _)| error),
         },
     };
     world.runners.finish();
@@ -70,16 +74,19 @@ pub fn prove(world: &World, ask: &Ask, report: &mut Report) -> Result<Proved, St
     result
 }
 
-fn attempt(world: &World, missing: &MissingStore, ask: &Ask, wide: Option<String>, report: &mut Report) -> Result<Proved, String> {
+fn attempt(world: &World, missing: &MissingStore, ask: &Ask, wide: Option<String>, report: &mut Report) -> Result<Proved, (String, usize)> {
     let mut run = None;
     let walked = open(world, missing, ask, wide, report).and_then(|r| run.insert(r).walk(report));
     report.remaining = report.pending.len();
     report.inventory = report.answered.len() + report.held + report.ran.len() + report.pending.len();
     report.total_unknown |= walked.is_err()
         || run.as_ref().is_some_and(|r| !r.failed.is_empty() || !r.bounded.is_empty() || !r.unlisted.is_empty());
-    let ended = crate::stop_finding::stop_finding(walked, report)?;
-    report.exit = cjin_report::finish::exit_code(report);
-    Ok(run.map_or(Proved { stopped: ended, ..Proved::default() }, |r| r.proved))
+    let mut proved = run.map(|r| r.proved).unwrap_or_default();
+    proved.stopped += crate::stop_finding::stop_finding(walked, report).map_err(|error| (error, proved.launched))?;
+    if report.exit != 1 {
+        report.exit = cjin_report::finish::exit_code(report);
+    }
+    Ok(proved)
 }
 
 fn open<'a>(
