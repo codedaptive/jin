@@ -1,21 +1,17 @@
+mod left_out;
+mod prepare;
+mod run_files;
+mod step;
+
+pub(crate) use self::step::Step;
 use crate::prove::{Decision, Run};
-use cjin_rows::skip;
-use crate::spare::spare;
-use crate::select::Selection;
-use crate::stored::{outside_reads, stored, Stored};
+use crate::stored::outside_reads;
 use crate::write::{write, Held};
-use cjin_launch::Launch;
-use cjin_cases::TestCase;
 use cjin_nodes::ROOT;
 use cjin_report::Report;
 use cjin_rows::{Row, WT};
 use cjin_store::HeldTest;
 use std::collections::{BTreeMap, BTreeSet};
-
-pub(crate) enum Step {
-    Holds(String),
-    Blocked(String),
-}
 
 impl Run<'_> {
     pub(crate) fn level(&mut self, id: &str, level: &str, children: Vec<String>, report: &mut Report) -> Result<Step, String> {
@@ -113,123 +109,5 @@ impl Run<'_> {
                 Ok(Step::Blocked(format!("{level} did not hold in {id} (its receipt was refused: {why})")))
             }
         }
-    }
-
-    fn left_out(&self, id: &str) -> (usize, usize) {
-        let mut tests = BTreeSet::new();
-        let mut files = BTreeSet::new();
-        for listed in self.listed.values().flatten().filter(|l| {
-            l.kind == crate::cases::FileKind::Untold || l.kind == crate::cases::FileKind::Undeclared
-                && cjin_nodes::undeclared_levels(&self.scope.tree, self.scope.zone_of(&l.file).as_deref()).is_empty()
-        }) {
-            if id == ROOT || crate::scope::within(&self.scope.node(id).paths, &listed.file) {
-                tests.insert(&listed.case.id);
-                files.insert(&listed.file);
-            }
-        }
-        (tests.len(), files.len())
-    }
-
-    pub(crate) fn prepare(&mut self, id: &str, level: &str, picked: &Selection, report: &mut Report) -> Result<Stored, String> {
-        let key = (id.to_string(), level.to_string());
-        let changed = self.scope.changed.get(&key).cloned().unwrap_or_default();
-        let (mut cases, doubtful) = self.cases(id, level, picked, report)?;
-        let have: BTreeSet<String> = cases.iter().chain(&doubtful).map(|(case, _)| case.id.clone()).collect();
-        for (test, why) in &picked.ids {
-            if have.contains(test) || !why.iter().any(|w| w.starts_with(crate::failing::STORED)) {
-                continue;
-            }
-            if let Some(case) = self.world.config.runners.iter().find_map(|runner| TestCase::parse(test, runner)) {
-                cases.push((case, why.clone()));
-            }
-        }
-        let dropped = self.dropped(id, level, picked, &have)?;
-        report.findings.extend(dropped.lines);
-        cases.extend(dropped.cases);
-        let doubtful_ids: BTreeSet<String> = doubtful.iter().map(|(case, _)| case.id.clone()).collect();
-        cases.extend(doubtful);
-        let files: BTreeMap<String, String> = self.files_of().into_iter().map(|(t, f)| (t.to_string(), f.to_string())).collect();
-        let (wide, local): (Vec<_>, Vec<_>) = cases.into_iter().partition(|(case, _)| {
-            id != ROOT && files.get(&case.id).is_some_and(|file| self.scope.undeclared.contains(file))
-        });
-        let mut stored = stored(self.world, &self.scope, id, level, &changed, local, &files, true)?;
-        if !wide.is_empty() {
-            let wide = crate::stored::stored(self.world, &self.scope, ROOT, level, &changed, wide, &files, true)?;
-            stored.answered.extend(wide.answered);
-            stored.to_run.extend(wide.to_run);
-            stored.estimates.extend(wide.estimates);
-            stored.rows.extend(wide.rows);
-            stored.candidates.extend(wide.candidates);
-            stored.claims.extend(wide.claims);
-            stored.left_out.extend(wide.left_out);
-        }
-        stored.dropped = dropped.ids;
-        spare(self.world, &mut stored, &doubtful_ids, &changed.files)?;
-        stored.spared.extend(self.spared.remove(&key).unwrap_or_default());
-        Ok(stored)
-    }
-
-    pub(crate) fn run_files(&mut self, stored: &Stored, ids: &BTreeMap<String, Vec<String>>,
-        report: &mut Report) -> Result<Vec<(TestCase, String)>, String> {
-        report.findings.extend(stored.foreign.iter().cloned());
-        report.left_out.extend(stored.left_out.iter().map(|(case, path)| (case.id.clone(), path.clone())));
-        let Stored { to_run, estimates: durations, claims, .. } = stored;
-        let world = self.world;
-        let mut launch = Launch {
-            per_case: world.config.feedback.per_case.iter().cloned().collect(), candidates: stored.candidates.clone(), left_out: self.scope.left_out.clone(),
-            left_out_folders: self.scope.left_out_folders.clone(),
-            ..Launch::default()
-        };
-        launch.durations = to_run.iter().zip(durations).filter_map(|((case, _), ms)| Some((case.id.clone(), (*ms)?))).collect();
-        if to_run.is_empty() {
-            return Ok(Vec::new());
-        }
-        if !(world.fits)(launch.least_need(to_run)) {
-            report.pending.extend_from_slice(to_run);
-            report.remaining = report.pending.len();
-            return Ok(Vec::new());
-        }
-        launch.exclusive = world.runners.prepare(to_run, self.ask.jobs.max(1))?;
-        for (case, _) in to_run {
-            let kind = world.config.runner(&case.runner).map_or("", |r| r.kind.as_str());
-            launch.files.insert(case.id.clone(), world.runners.runner(kind).file_of(case)?);
-        }
-        let (runners, config, ready) = (world.runners, world.config, world.ready);
-        let ignored = self.ignored.clone();
-        let outcome = launch.run(world.store, world.platform, to_run, report, self.ask.jobs.max(1), ready, |unit| {
-            let case = unit[0];
-            let runner = config.runner(&case.runner).ok_or_else(|| format!("no runner {}", case.runner))?;
-            let claim = |run: &mut cjin_runner::TestRun, case: &TestCase| {
-                let Ok(skipped) = skip(&run.outcome, || Ok::<_, std::convert::Infallible>([&run.why, &run.output]));
-                if skipped {
-                    run.outcome = "skipped".into();
-                } else if run.outcome == "fail" && ignored.contains(&case.id) {
-                    run.outcome = "error".into();
-                    run.why = "an ignored test failed; Jin cannot tell a failing live service from failing code".into();
-                }
-                run.rows.extend(claims.get(&case.id).into_iter().flatten().cloned());
-                run.rows.sort();
-                run.rows.dedup();
-            };
-            match runners.runner(&runner.kind).run_file(unit) {
-                Ok(mut runs) => {
-                    runs.iter_mut().zip(unit).for_each(|(run, case)| claim(run, case));
-                    Ok(runs)
-                }
-                Err(cjin_runner::RunError::Gone { .. }) if !ids.contains_key(&case.id) => {
-                    Err(cjin_runner::RunError::unknown(&case.id))
-                }
-                Err(mut error) => {
-                    if let cjin_runner::RunError::Partial(kept) | cjin_runner::RunError::Bounded { kept, .. } = &mut error {
-                        kept.iter_mut().zip(unit).for_each(|(run, case)| if let Some(run) = run { claim(run, case) });
-                    }
-                    Err(error)
-                }
-            }
-        });
-        self.proved.launched += launch.launched;
-        self.proved.stopped += launch.stopped;
-        self.proved.faults.extend(launch.faults);
-        outcome.map(|()| launch.read_left_out)
     }
 }
