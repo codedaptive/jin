@@ -14,6 +14,7 @@ pub(crate) struct Selection {
     pub uncertain: BTreeMap<String, Vec<String>>,
     pub ignored: BTreeSet<String>,
     pub ids: BTreeMap<String, Vec<String>>,
+    pub absent: BTreeMap<String, Vec<String>>,
 }
 
 impl Selection {

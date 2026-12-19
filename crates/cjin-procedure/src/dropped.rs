@@ -14,10 +14,17 @@ pub(crate) struct Dropped {
 }
 
 impl Dropped {
-    fn record(&mut self, file: &str, missing: Missing<'_>, replacements: BTreeMap<String, &TestCase>,
+    fn record(&mut self, file: &str, absent: bool, missing: Missing<'_>, replacements: BTreeMap<String, &TestCase>,
         chosen: &mut BTreeMap<String, usize>) {
         let names = replacements.keys().map(String::as_str).collect::<Vec<_>>().join(", ");
-        let result = if names.is_empty() {
+        let here = if absent {
+            format!("and its file {file} is not in this tree")
+        } else {
+            format!("though its file {file} is there and did not change")
+        };
+        let result = if absent {
+            "nothing runs in its place".to_string()
+        } else if names.is_empty() {
             "its file lists no test without a stored result, so nothing runs in its place".to_string()
         } else {
             format!("picked in its place: {names}")
@@ -26,8 +33,8 @@ impl Dropped {
         for (test, why) in missing {
             self.ids.insert(test.to_string());
             self.lines.push(format!(
-                "{test} was picked ({}), but no listing names it now, though its file {file} is there and did not change: \
-                 it is dropped from the picks; {result}.", why.join(", ")
+                "{test} was picked ({}), but no listing names it now, {here}: it is dropped from the picks; {result}.",
+                why.join(", ")
             ));
             reasons.push(format!("in place of {test}, which no listing names now"));
             reasons.extend_from_slice(why);
@@ -46,12 +53,20 @@ impl Run<'_> {
     pub(crate) fn dropped(&self, id: &str, level: &str, picked: &Selection, changed: &Changed, have: &BTreeSet<String>)
         -> Result<Dropped, String> {
         let mut dropped = Dropped::default();
+        let mut chosen = BTreeMap::new();
+        let mut absent: BTreeMap<String, Missing<'_>> = BTreeMap::new();
+        for (test, why) in &picked.absent {
+            let file = crate::write::file_of(self.world, test)?.unwrap_or_default();
+            absent.entry(file).or_default().push((test, why));
+        }
+        for (file, missing) in absent {
+            dropped.record(&file, true, missing, BTreeMap::new(), &mut chosen);
+        }
         if picked.all.is_some() || picked.ids.is_empty() {
             return Ok(dropped);
         }
-        let mut chosen = BTreeMap::new();
         for (file, missing) in self.missing_by_file(picked, changed, have)? {
-            dropped.record(&file, missing, self.replacements(id, level, &file, have)?, &mut chosen);
+            dropped.record(&file, false, missing, self.replacements(id, level, &file, have)?, &mut chosen);
         }
         Ok(dropped)
     }
