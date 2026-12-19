@@ -1,5 +1,26 @@
 use super::*;
 impl History for Memory {
+    fn start_call(&self, pid: u32, started_ms: i64) -> Result<i64, String> {
+        self.access("start_call", false, |state| {
+            state.seq += 1;
+            state.calls.push((state.seq, pid, started_ms));
+            if state.calls.len() > KEPT_CALLS {
+                state.calls.remove(0);
+            }
+            Ok(state.seq)
+        })
+    }
+    fn close_call(&self, id: i64) -> Result<(), String> {
+        self.access("close_call", false, |state| {
+            state.calls.retain(|call| call.0 != id);
+            Ok(())
+        })
+    }
+    fn unclosed_calls(&self) -> Result<Vec<OpenCall>, String> {
+        self.access("unclosed_calls", true, |state| {
+            Ok(state.calls.iter().rev().map(|&(id, pid, started_ms)| OpenCall { id, pid, started_ms }).collect())
+        })
+    }
     fn pending_of(&self, tests: &[String]) -> Result<PendingTests, String> {
         self.access("pending_of", true, |state| Ok(state.pending.iter().filter(|(test, _)| tests.contains(test)).map(|(t, p)| (t.clone(), p.clone())).collect()))
     }
@@ -18,7 +39,7 @@ impl History for Memory {
         })
     }
     fn update_faults(&self, completed: &[&str], faults: &Faults) -> Result<Faults, String> {
-        self.access("update_faults", true, |state| {
+        self.access("update_faults", false, |state| {
             let previous = state.faults.clone();
             state.findings.retain(|(kind, _, tests)| {
                 let Some([test]) = tests.as_deref() else { return true };

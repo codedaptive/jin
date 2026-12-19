@@ -1,4 +1,4 @@
-use crate::KEPT_CODES;
+use crate::{KEPT_CODES, SKIPPED};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub fn to_remove(
@@ -21,7 +21,7 @@ pub fn to_remove(
     for (_, key, outcome, _) in results.iter().filter(|row| !row.3) {
         if outcome == "pass" {
             passes.insert(key);
-        } else {
+        } else if outcome != SKIPPED {
             others.insert(key);
         }
     }
@@ -44,7 +44,7 @@ pub fn to_remove(
 
 fn unresolved(outcome: &str, forgotten: bool, time: Option<&i64>, last_pass: Option<&i64>) -> bool {
     match outcome {
-        "pass" => false,
+        "pass" | SKIPPED => false,
         "fail" => !forgotten && !matches!((time, last_pass), (Some(t), Some(p)) if p > t),
         _ => !forgotten,
     }

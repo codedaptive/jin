@@ -1,4 +1,4 @@
-use super::{artifacts, build_cargo, build_level_rows, cargo_list::cargo_list, rows_from_dep_info, Cargo, RunError, TestCase, TestKind, TestRun, WT};
+use super::{artifacts, build_level_rows, cargo_list::cargo_list, rows_from_dep_info, Cargo, RunError, TestCase, TestKind, TestRun, WT};
 use super::{binary_listings::BinaryListings, target_src::target_src};
 use cjin_cases::RunnerConfig;
 use cjin_runner::{Discovery, ListingError, Runner, Uncollected};
@@ -32,7 +32,7 @@ impl Runner for Cargo<'_> {
         &self, runner: &RunnerConfig, root: &str,
     ) -> Result<(Discovery, Vec<Uncollected>), ListingError> {
         let ctx = &self.ctx;
-        let build = build_cargo(self, root)?;
+        let build = self.build_with_dep_info(root)?;
         let mut listed = BinaryListings::default();
         let pending = |message, tests| ListingError::Pending { message, tracer_fault: true, tests };
         if let Some(why) = &build.unknown {

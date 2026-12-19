@@ -1,7 +1,8 @@
-//! The verbs (spec section 13).
-
 mod dispatch;
 mod forget;
+mod held_open_said;
+#[cfg(test)]
+mod held_open_said_tests;
 mod help;
 mod init;
 mod init_added;
