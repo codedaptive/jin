@@ -1,6 +1,7 @@
 //! Evaluate the files observed before and during a command.
 use super::{
     rows_from_reads::{canonical, is_noise},
+    set_aside::set_aside,
     Evaluator,
 };
 use cjin_rows::{is_build_output, ReadRows, Row, RowSource, ABSENT, LIST, OUT, STAT, WT};
@@ -48,8 +49,6 @@ impl RowSource for Evaluator {
             .map(|r| r.name.clone())
     }
 
-    /// A `list` row for `root` and every folder below it (hidden folders, `__pycache__` and `target` left out), so
-    /// a new test file anywhere under a discovery root re-lists the source.
     fn list_rows(&self, root: &str) -> Vec<Row> {
         let mut rows = Vec::new();
         let mut pending = vec![root.trim_end_matches('/').to_string()];
@@ -61,9 +60,12 @@ impl RowSource for Evaluator {
             let Ok(entries) = std::fs::read_dir(self.top.join(&rel)) else { continue };
             for entry in entries.filter_map(|e| e.ok()) {
                 let name = entry.file_name().to_string_lossy().into_owned();
-                let skip = name.starts_with('.') || cjin_tree::python_cache(&name) || name == "target";
-                if !skip && entry.path().is_dir() {
-                    pending.push(if rel.is_empty() || rel == "." { name } else { format!("{rel}/{name}") });
+                if name.starts_with('.') || cjin_tree::python_cache(&name) || !entry.path().is_dir() {
+                    continue;
+                }
+                let child_rel = if rel.is_empty() || rel == "." { name } else { format!("{rel}/{name}") };
+                if !set_aside(&child_rel, &self.tracked) {
+                    pending.push(child_rel);
                 }
             }
         }
