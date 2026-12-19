@@ -68,30 +68,26 @@ pub struct Cargo<'a> {
     metadata: Mutex<HashMap<PathBuf, Arc<serde_json::Value>>>,
     listing_only: bool,
     ting: Option<&'a (dyn cjin_ting::Ting + Sync)>,
-    /// Where Ting placed each listed test, by id (ruling 58): a file, or the folder of the test target a test Ting
-    /// cannot place belongs to, ending in `/` (ruling 81).
     placed: Mutex<HashMap<String, String>>,
-    /// The files known by what compiled them to hold a test module alone: compiled into a test harness, not into the
-    /// library or program itself (ruling 77).
     modules: Mutex<BTreeSet<String>>,
-    /// The build folder of this invocation's own, when another cjin held the workspace's (`hold_target`).
     slot: Mutex<Option<PathBuf>>,
     notes: Mutex<BTreeSet<String>>,
     protected: Mutex<BTreeSet<String>>,
-    /// What the compiler read for each local package this invocation built, by cargo's id: for what is linked into its
-    /// users, its library and build script apart (ruling 79).
+    faults: cjin_runner::TracerFaults,
     compiled: Mutex<HashMap<String, compiled_inputs::Compiled>>,
-    /// The packages whose kept placements were read this invocation.
     places_loaded: Mutex<BTreeSet<String>>,
 }
 impl<'a> Cargo<'a> {
     pub fn new(ctx: Execution<'a>, visible: &'a BTreeSet<String>) -> Self {
-        Self { ctx, visible, parallel: Default::default(), access: Default::default(), reads: None, outputs: Mutex::default(), builds: Mutex::default(), metadata: Mutex::default(), listing_only: false, ting: None, placed: Mutex::default(), modules: Mutex::default(), slot: Mutex::default(), notes: Mutex::default(), protected: Mutex::default(), compiled: Mutex::default(), places_loaded: Mutex::default() }
+        Self { ctx, visible, parallel: Default::default(), access: Default::default(), reads: None, outputs: Mutex::default(), builds: Mutex::default(), metadata: Mutex::default(), listing_only: false, ting: None, placed: Mutex::default(), modules: Mutex::default(), slot: Mutex::default(), notes: Mutex::default(), protected: Mutex::default(), faults: Default::default(), compiled: Mutex::default(), places_loaded: Mutex::default() }
     }
     /// Use the repository's compilation evidence for harnesses and products alike.
     pub fn with_build_reads(mut self, reads: &'a (dyn cjin_store::BuildReads + Sync)) -> Self {
         self.reads = Some(reads);
         self
+    }
+    pub fn tracer_faults(&self) -> Vec<(String, Vec<String>)> {
+        self.faults.list()
     }
     pub fn protected(&self) -> Vec<String> {
         self.protected.lock().unwrap_or_else(|e| e.into_inner()).iter().cloned().collect()

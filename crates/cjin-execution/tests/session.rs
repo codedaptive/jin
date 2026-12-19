@@ -23,6 +23,17 @@ fn run(
     events: (BTreeSet<String>, bool),
     prepare: impl FnOnce(&Evaluator, &mut Command),
 ) -> Result<TestRun, RunError> {
+    run_with_faults(top, trace, tracked, events, prepare, &[])
+}
+
+fn run_with_faults(
+    top: &Path,
+    trace: Traced,
+    tracked: &[&str],
+    events: (BTreeSet<String>, bool),
+    prepare: impl FnOnce(&Evaluator, &mut Command),
+    expected: &[&str],
+) -> Result<TestRun, RunError> {
     let evaluator = Evaluator::new(top);
     let tracer = Fake::new([trace]);
     let ctx = Execution {
@@ -38,12 +49,16 @@ fn run(
     let mut command = Command { program: "python".into(), cases: 1, args: vec![], cwd: top.into(), env: vec![], rows: vec![], graph: None, quiet: None, grace: std::time::Duration::ZERO };
     let started = begin(&ctx);
     prepare(&evaluator, &mut command);
-    execute(&ctx, &case, started, command, |_| Ok(()), &|_| {}).map_err(|refused| refused.error)
+    let faults = std::cell::RefCell::new(Vec::new());
+    let result = execute(&ctx, &case, started, command, |_| Ok(()), &|_| {}, &|entry| faults.borrow_mut().push(entry.to_owned()))
+        .map_err(|refused| refused.error);
+    assert_eq!(faults.into_inner(), expected);
+    result
 }
 
 fn pending(result: Result<TestRun, RunError>, fault: bool, changed: bool) -> String {
     let RunError::Pending { message, tracer_fault, tree_changed, fault: repeat, .. } = result.unwrap_err() else { panic!("fatal error") };
-    assert_eq!(repeat.is_some(), fault || message.contains("(NotInjected)"), "{message}");
+    assert_eq!(repeat.is_some(), fault, "{message}");
     assert_eq!((tracer_fault, tree_changed), (fault, changed), "{message}");
     message
 }
@@ -113,25 +128,23 @@ fn only_protected_inert_programs_are_registered_unseen() {
 }
 
 #[test]
-fn lost_record_names_the_case_and_only_the_fault() {
+fn lost_record_reports_only_the_fault_and_keeps_the_result() {
     let mut trace = report();
     trace.unseen = [
         "/bin/kill (Protected)", "tools/sleep (Protected)", "/usr/bin/vm_stat (Protected)",
-        "/bin/ps (Protected)", "bin/sync (ReadLost)",
+        "/bin/ps (Protected)", "bin/sync (ReadLost)", "bin/sync (ReadLost)",
     ].map(String::from).into();
-    let error = pending(run(Path::new("."), trace, &[], Default::default(), |_, _| {}), true, false);
-    assert!(error.starts_with("p:test") && error.contains("bin/sync (ReadLost)"), "{error}");
-    assert!(!error.contains("Protected") && error.contains("Repeat the same command"), "{error}");
+    let result = run_with_faults(Path::new("."), trace, &[], Default::default(), |_, _| {}, &["bin/sync (ReadLost)"]);
+    assert_eq!(result.unwrap().outcome, "pass");
 }
 
 #[test]
-fn broken_traces_never_return_a_recordable_result() {
-    for unseen in ["reader", "/usr/bin/ld (ReadLost)", "true (NotInjected)", "cc"] {
+fn local_trace_faults_preserve_the_result() {
+    for unseen in ["reader", "/usr/bin/ld (ReadLost)", "true (NotInjected)", "cc", "child (Compat32)"] {
         let mut trace = report();
         trace.unseen.push(unseen.into());
-        let error = pending(run(Path::new("."), trace, &[], Default::default(), |_, _| {}), !unseen.ends_with("(NotInjected)"), false);
-        assert!(error.contains(unseen), "{error}");
-        assert!(!unseen.ends_with("(NotInjected)") || error.contains("killed before the tracer loaded"), "{error}");
+        let result = run_with_faults(Path::new("."), trace, &[], Default::default(), |_, _| {}, &[unseen]);
+        assert_eq!(result.unwrap().outcome, "pass", "{unseen}");
     }
 }
 

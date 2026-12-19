@@ -11,6 +11,7 @@ pub fn execute(
     command: Command,
     classify: impl FnOnce(super::TraceInputs<'_>) -> Result<(), String>,
     protected: &dyn Fn(&str),
+    untraced: &dyn Fn(&str),
 ) -> Result<TestRun, Refused> {
     let Command { program, cases, args, cwd, mut env, mut rows, mut graph, quiet, grace } = command;
     rows.push(ctx.evaluator.now(DECL, "platform"));
@@ -41,7 +42,7 @@ pub fn execute(
             Some(path) if ctx.evaluator.private(std::path::Path::new(path))
                 || ctx.evaluator.is_output(std::path::Path::new(path), &run.created, ctx.tracked) => {}
             Some(path) => rows.push(ctx.evaluator.now(cjin_rows::OUT, path)),
-            None => causes.push(entry.as_str()),
+            None => causes.push(entry.clone()),
         }
     }
     causes.sort_unstable();
@@ -85,7 +86,7 @@ pub fn execute(
         }
     });
     if !stopped || stop.is_some() {
-        let checked = super::check::observations(&case.id, &causes, scan_error, &run.leftovers, edited.as_deref(), refusal,
+        let checked = super::check::observations(&case.id, scan_error, &run.leftovers, edited.as_deref(), refusal,
             || super::changes::snapshot(ctx, &inputs, edited.as_deref()));
         if checked.is_err() && stop == Some(Stop::Bound) {
             return Err(Refused { error: bounded(), inputs });
@@ -93,8 +94,11 @@ pub fn execute(
         if let Err(error) = checked {
             return Err(Refused { error, inputs });
         }
-        for program in super::take_protected(&mut causes.into_iter().map(String::from).collect()) {
+        for program in super::take_protected(&mut causes) {
             protected(&program);
+        }
+        for entry in causes {
+            untraced(&entry);
         }
     }
     let leftovers = read.outputs.into_iter()

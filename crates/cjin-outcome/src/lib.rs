@@ -1,29 +1,39 @@
-//! Reading a runner's report of one test.
+mod cargo_fallback;
 mod finished;
+mod own_transcript;
+mod quote_len;
 pub use finished::cargo_finished;
 
-/// pytest's verdict on one node id: `pass` only when exactly one test passed and nothing failed, errored or
-/// was skipped; `fail` when exactly one failed; otherwise `error` with why.
 pub fn pytest_outcome(code: Option<i32>, output: &str) -> (String, String) {
     let summary =
         output.lines().rev().find(|l| l.contains(" in ") && l.chars().next().is_some_and(|c| c.is_ascii_digit() || c == '='));
     let count = |word: &str| summary.map_or(0, |line| count_before(line, word));
     let (passed, failed) = (count("passed"), count("failed"));
-    let other = count("skipped") + count("error") + count("errors") + count("xfailed") + count("xpassed");
-    verdict(code, passed, failed, other, summary.unwrap_or("no summary"))
+    let skipped = count("skipped");
+    let other = count("error") + count("errors") + count("xfailed") + count("xpassed");
+    if let (Some(exit), 0, 0, 1, 0) = (code, passed, failed, skipped, other) {
+        let summary = summary.unwrap_or_default().trim();
+        return match exit {
+            0 => ("skipped".into(), summary.into()),
+            _ => ("error".into(), format!("pytest reported {summary} but exited {exit}")),
+        };
+    }
+    verdict(code, passed, failed, skipped + other, summary.unwrap_or("no summary"))
 }
 
-/// libtest's verdict on one test `name`, from its `test result:` line; an error unless the run reports exactly that
-/// test by name.
 pub fn cargo_outcome(code: Option<i32>, output: &str, name: &str) -> (String, String) {
-    let named = output.lines().filter(|l| l.starts_with("test ") && l.contains(" ... ")).collect::<Vec<_>>();
-    if named.len() != 1 || !named[0].starts_with(&format!("test {name} ... ")) {
-        return ("error".into(), format!("the runner did not run exactly {name}"));
+    let Some(exit) = code else { return ("error".into(), "the test did not finish".into()) };
+    let own = own_transcript::own_transcript(output);
+    let mut named = own.lines().filter(|l| l.starts_with("test ") && l.contains(" ... "));
+    if named.next().is_some_and(|l| l.starts_with(&format!("test {name} ... "))) && named.next().is_none() {
+        let summary = own.lines().rev().find(|l| l.trim_start().starts_with("test result:")).unwrap_or_default();
+        let count = |word: &str| count_before(summary, word);
+        let result = verdict(code, count("passed"), count("failed"), count("ignored"), summary);
+        if result.0 != "error" {
+            return result;
+        }
     }
-    let summary = output.lines().rev().find(|l| l.trim_start().starts_with("test result:"));
-    let count = |word: &str| summary.map_or(0, |line| count_before(line, word));
-    let (passed, failed) = (count("passed"), count("failed"));
-    verdict(code, passed, failed, count("ignored"), summary.unwrap_or("no test result line"))
+    cargo_fallback::cargo_fallback(exit, name, &own)
 }
 
 fn verdict(code: Option<i32>, passed: u32, failed: u32, other: u32, summary: &str) -> (String, String) {
@@ -42,9 +52,8 @@ fn count_before(line: &str, word: &str) -> u32 {
     tokens.windows(2).filter(|w| w[1] == word).filter_map(|w| w[0].parse::<u32>().ok()).sum()
 }
 
-/// Validate the complete libtest summary and match named results in request order.
-/// A partial or ambiguous transcript needs isolated retries.
 pub fn cargo_file(code: Option<i32>, output: &str, names: &[&str]) -> Option<Vec<(String, String)>> {
+    let output = own_transcript::own_transcript(output);
     let mut verdicts = std::collections::BTreeMap::new();
     let mut failures = std::collections::BTreeMap::new();
     let mut active = None;
@@ -83,10 +92,8 @@ pub fn cargo_file(code: Option<i32>, output: &str, names: &[&str]) -> Option<Vec
     }).collect()
 }
 
-/// For each of `names`, its failure when libtest's `output` reports one explicitly (`test <name> ... FAILED`, once,
-/// with its `---- <name> stdout ----` text when present), else None: what a run that did not finish, or whose report
-/// is incomplete, still says for certain (ruling 73).
 pub fn cargo_failures(output: &str, names: &[&str]) -> Vec<Option<(String, String)>> {
+    let output = own_transcript::own_transcript(output);
     let mut failed: std::collections::BTreeMap<&str, usize> = std::collections::BTreeMap::new();
     let mut texts: std::collections::BTreeMap<&str, String> = std::collections::BTreeMap::new();
     let mut active = None;

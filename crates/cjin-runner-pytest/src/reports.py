@@ -38,7 +38,7 @@ class CaseReports:
                         stream.write(json.dumps([report.nodeid, "fail", report.longreprtext, round(report.duration * 1000)]) + "\n")
             return
         status = report.outcome
-        if status == "skipped" or hasattr(report, "wasxfail") or (report.failed and report.when != "call"):
+        if hasattr(report, "wasxfail") or (report.failed and report.when != "call"):
             status = "error"
         text = report.longreprtext
         if hasattr(report, "wasxfail"):
@@ -47,7 +47,6 @@ class CaseReports:
         phases = reports.setdefault(report.nodeid, [])
         phases.append((report.when, status, text, report.duration))
         if status in ("failed", "error") and os.getpid() == scan_owner:
-            # Written as it is reported, so a run that ends before its scans keeps the failure (ruling 73).
             with open(destination + ".failed", "a") as stream:
                 outcome = "fail" if status == "failed" else "error"
                 stream.write(json.dumps([report.nodeid, outcome, text, round(report.duration * 1000)]) + "\n")
@@ -67,12 +66,14 @@ def results():
             outcome = "fail"
         elif "error" in statuses:
             outcome = "error"
+        elif "skipped" in statuses and set(statuses) <= {"passed", "skipped"}:
+            outcome = "skipped"
         elif len(names) == 3 and set(statuses) == {"passed"}:
             outcome = "pass"
         else:
             return {}
         text = "\n".join(filter(None, texts))
-        if node in subtests_failed and outcome == "pass":
+        if node in subtests_failed and outcome in ("pass", "skipped"):
             outcome, text = "fail", (text + subtests_failed[node]).strip()
         rows[node] = (outcome, text, round(sum(times) * 1000), sorted(case_reads[node]))
     return rows
