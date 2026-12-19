@@ -30,7 +30,7 @@ fn a_listing_failure_is_kept_per_target() {
     repo.edit("a/src.py", "2");
     repo.edit("b/src.py", "2");
     let (first, _) = repo.prove("zut", None, false, false);
-    assert!(first.refusal.as_deref().unwrap_or_default().contains("b cannot be listed"), "{}", first.text());
+    assert!(first.findings.iter().any(|f| f.contains("b cannot be listed")), "{}", first.text());
     repo.edit("a/src.py", "3");
     repo.prove("zut", Some("a"), false, false).1.unwrap();
     let (plan, _) = repo.prove("zut", Some("b"), true, false);
