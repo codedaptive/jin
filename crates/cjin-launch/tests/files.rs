@@ -82,7 +82,8 @@ fn an_edit_in_a_file_holds_only_its_reader_and_the_launches_go_on() {
     }).unwrap();
 
     assert_eq!(calls.into_inner().unwrap(), [2, 1, 1, 1]);
-    assert_eq!(launch.refused, 1);
+    assert_eq!(launch.refused, 0);
+    assert!(report.findings.iter().any(|line| line == "edited"));
     assert_eq!(report.pending, [(reader.clone(), vec!["edited".into()])]);
     assert_eq!(db.pending_of(std::slice::from_ref(&reader.id)).unwrap()[&reader.id], ("edited".into(), inputs));
     assert_eq!(report.ran.iter().map(|r| &r.case.id).collect::<Vec<_>>(), [&cases[1].0.id, &cases[2].0.id]);

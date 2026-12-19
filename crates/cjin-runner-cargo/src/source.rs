@@ -22,8 +22,7 @@ impl Cargo<'_> {
         self.target_folder(case)
     }
 
-    /// Where Ting placed test `id` of package `root`: for this invocation's listing, or for a stored listing.
-    fn placement(&self, root: &str, id: &str) -> Result<Option<String>, String> {
+    pub(super) fn placement(&self, root: &str, id: &str) -> Result<Option<String>, String> {
         if let Some(file) = self.placed.lock().unwrap_or_else(|e| e.into_inner()).get(id) {
             return Ok(Some(file.clone()));
         }

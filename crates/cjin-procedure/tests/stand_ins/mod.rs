@@ -329,6 +329,10 @@ impl Runner for Fakes<'_> {
         cases.iter().map(|case| self.results.get(&case.id).cloned().unwrap_or_else(|| Err(RunError::unknown(&case.id)))).collect()
     }
 
+    fn stored_file_of(&self, _case: &TestCase) -> Result<Option<String>, String> {
+        Ok(None)
+    }
+
     fn file_of(&self, case: &TestCase) -> Result<String, String> {
         Ok(self.inline.get(&case.id).cloned().unwrap_or_else(|| case.file()))
     }
