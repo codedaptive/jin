@@ -19,7 +19,7 @@ pub struct Refused {
     pub fatal: Option<String>,
     pub store: Option<String>,
     pub visited: Vec<String>,
-    pub stopped: Option<String>,
+    pub stopped: Option<(String, String)>,
 }
 
 pub fn discover_all<'a>(
@@ -77,7 +77,7 @@ pub fn discover_all<'a>(
                             let (ListingError::Pending { message, .. } | ListingError::Fatal(message)) = stop;
                             refused.failed.push(source.clone());
                             refused.messages.push(format!("{source}: {message}"));
-                            refused.stopped = Some(message);
+                            refused.stopped = Some((source.clone(), message));
                             break 'walk;
                         }
                         Err(ListingError::Pending { message, mut tests, .. }) => {
