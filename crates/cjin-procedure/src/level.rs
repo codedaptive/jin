@@ -107,7 +107,7 @@ impl Run<'_> {
                 let count = receipt.as_ref().map_or(0, |r| r.tests.len());
                 if left_out > 0 {
                     report.findings.push(format!(
-                        "{id} {level}: {left_out} listed tests in {left_files} files were left out: their level cannot be told, \
+                        "{id} {level}: {left_out} listed tests in {left_files} files were left out: they declare no level and have no level to run at, \
                          so its receipt stands only for the tests it holds (partial)."
                     ));
                 }
@@ -126,7 +126,7 @@ impl Run<'_> {
         let mut tests = BTreeSet::new();
         let mut files = BTreeSet::new();
         for listed in self.listed.values().flatten().filter(|l| {
-            l.kind == crate::cases::FileKind::Untold || l.kind == crate::cases::FileKind::Undeclared
+            l.kind == crate::cases::FileKind::Undeclared
                 && cjin_nodes::undeclared_levels(&self.scope.tree, self.scope.zone_of(&l.file).as_deref()).is_empty()
         }) {
             if id == ROOT || crate::scope::within(&self.scope.node(id).paths, &listed.file) {
