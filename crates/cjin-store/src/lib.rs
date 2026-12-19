@@ -1,6 +1,14 @@
 mod errors;
 pub use errors::{Deadline, OpenError, Unusable};
 mod groups_for;
+mod holder;
+mod live;
+mod prune;
+mod stored_result;
+pub use holder::Holder;
+pub use live::Live;
+pub use prune::Prune;
+pub use stored_result::StoredResult;
 mod newest;
 pub use newest::Newest;
 mod open_call;
@@ -36,16 +44,13 @@ pub struct Registrations {
     pub latest_key: HashMap<String, Newest>,
     pub duration_ms: HashMap<String, i64>,
 }
-/// One stored discovery: its registration rows and the tests it listed.
 #[derive(Clone)]
 pub struct StoredInventory {
     pub key: String,
     pub rows: Vec<Row>,
     pub tests: Vec<String>,
-    /// Ignored names are retained for findings only.
     pub ignored: Vec<String>,
 }
-/// What one invocation did.
 pub struct Invocation<'a> {
     pub caller: &'a str,
     pub kind: &'a str,
@@ -56,7 +61,6 @@ pub struct Invocation<'a> {
     pub refused: i64,
     pub seconds: i64,
 }
-/// One test run to record: its registration (key and rows), how long it took, its outcome and output.
 pub struct SavedRun<'a> {
     pub test: &'a str,
     pub key: &'a str,
@@ -66,7 +70,6 @@ pub struct SavedRun<'a> {
     pub outcome: &'a str,
     pub output: &'a str,
     pub caller: &'a str,
-    /// A group row's members to store once: (name, hash, members).
     pub group: Option<(&'a str, &'a str, &'a [Row])>,
 }
 pub trait Observations {
@@ -74,6 +77,9 @@ pub trait Observations {
     fn unsettled_among(&self, prefixes: &[String]) -> Result<BTreeSet<String>, String>;
     fn output_for(&self, id: &str) -> Result<Option<String>, String>;
     fn save_runs(&self, runs: &[SavedRun]) -> Result<Vec<String>, String>;
+    fn save_runs_made_with(&self, runs: &[SavedRun], _runner: &str, _tools: &[(String, String)]) -> Result<Vec<String>, String> {
+        self.save_runs(runs)
+    }
     fn save_run(&self, run: &SavedRun) -> Result<String, String> {
         self.save_runs(std::slice::from_ref(run))?.pop().ok_or_else(|| "missing result id".into())
     }
@@ -95,34 +101,22 @@ pub trait Paths {
     }
 }
 pub trait Inventories {
-    /// Every inventory stored for `source`, one per registration key.
     fn inventories_of(&self, source: &str) -> Result<Vec<StoredInventory>, String>;
-    /// Store a successful listing and its inputs together.
     fn save_inventory(&self, source: &str, key: &str, rows: &[Row], tests: &[String], ignored: &[String]) -> Result<(), String>;
 }
-/// A finding keyed by the affected test, retired when its next attempt succeeds.
 pub const REPEATED_FAULT: &str = "repeated fault";
 pub const KEPT_CALLS: usize = 20;
-/// The latest trace problems by test. They never supply proof evidence.
 pub type Faults = BTreeMap<String, String>;
-/// A refusal with its post-run inputs, keyed by test. These rows never answer a proof.
 pub type PendingTests = BTreeMap<String, (String, Vec<Row>)>;
-/// Feedback replaces a prior message for the same tests. Events always append.
 pub enum Finding<'a> {
     Feedback { kind: &'a str, tests: &'a [String], message: String },
     Event { kind: &'a str, test: &'a str, files: Vec<String>, message: String },
 }
 pub trait History {
-    /// The latest recurring refusal and retry conditions of each of `tests` that has one.
     fn pending_of(&self, tests: &[String]) -> Result<PendingTests, String>;
-    /// Replace this test's refusal without creating a registration or observation.
     fn save_pending(&self, test: &str, reason: &str, inputs: &[Row]) -> Result<(), String>;
-    /// Retire diagnoses that no longer apply.
     fn clear_pending(&self, tests: &[&str]) -> Result<(), String>;
-    /// Updates only completed and faulting tests, retiring stale repeat findings, and returns the prior faults of those
-    /// tests alone: no other test's fault is read.
     fn update_faults(&self, completed: &[&str], faults: &Faults) -> Result<Faults, String>;
-    /// Store all messages from a batch together.
     fn save_findings(&self, findings: &[Finding]) -> Result<(), String>;
     fn save_feedback(&self, kind: &str, tests: &[String], message: &str) -> Result<(), String> {
         self.save_findings(&[Finding::Feedback { kind, tests, message: message.into() }])
@@ -130,21 +124,17 @@ pub trait History {
     fn save_finding(&self, kind: &str, test: &str, files: &[String], message: &str) -> Result<(), String> {
         self.save_findings(&[Finding::Event { kind, test, files: files.to_vec(), message: message.into() }])
     }
-    /// Appends the invocation's row.
     fn save_invocation(&self, call: &Invocation) -> Result<(), String>;
-    /// Returns the findings in time order with their kinds.
     fn findings(&self) -> Result<Vec<(String, String)>, String>;
     fn start_call(&self, _pid: u32, _started_ms: i64) -> Result<i64, String> { Err("start_call: this store keeps no call record".into()) }
-    fn close_call(&self, _id: i64) -> Result<(), String> { Ok(()) }
+    fn close_call(&self, _id: i64, _holder: Option<&Holder>) -> Result<(), String> { Ok(()) }
+    fn prune(&self, _prune: &Prune) -> Result<(), String> { Ok(()) }
     fn unclosed_calls(&self) -> Result<Vec<OpenCall>, String> { Ok(Vec::new()) }
 }
-/// Traced compilation inputs for the exact unit and artifact bytes.
 pub trait BuildReads {
-    /// Programs seen in this test's earlier traces, even before its first proof.
     fn programs(&self, test: &str) -> Result<BTreeSet<String>, String>;
     fn learn_program(&self, test: &str, program: &str) -> Result<(), String>;
     fn build_reads(&self, unit: &str, artifact: &str) -> Result<Option<Vec<Row>>, String>;
     fn save_build_reads(&self, unit: &str, artifact: &str, rows: &[Row]) -> Result<(), String>;
 }
-/// All the records used together by a verb.
 pub trait Store: Receipts + BuildReads + Observations + RegistrationIndex + Paths + Inventories + History {}
