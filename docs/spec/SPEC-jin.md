@@ -1113,6 +1113,12 @@ or the time the bound leaves when that is less. Past it, that root is a tool fau
 packages, its targets and their graph) belongs to that root's listing, wherever Jin makes it. [r52, r61, r88, answer,
 Bob]
 
+Under Cargo, the doc tests of a package have a build of their own: the one their listing makes
+(`cargo test --doc --message-format json -- --list`). It is a build like the main one: traced and recorded as rule
+11.8 says, in Jin's own build folder (rule 11.10), under the build limit above. The doc tests then run with the
+environment that build used, so they use what it built and traced. Only a package with a doc test this call
+selected gets that build (rule 11.3). [answer]
+
 10.7 `--jobs <n>` sets how many test files run at once in one call. The default is 1. [r50]
 
 10.8 Jin does not look at the machine's memory or load, and does not wait for other `cjin` processes. How many run at
