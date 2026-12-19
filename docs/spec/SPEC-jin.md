@@ -564,7 +564,10 @@ catch up (`ccting sync`) and never waits for Ting to build. Ting is not ready fo
 - it says its index of this folder is missing, incomplete, stale, still building or queued;
 - its answer leaves out a part Jin reads to judge readiness, such as which files need reindexing, or says it did not
   read that part in time, or gives a state or form Jin does not know. A part Jin does not read is never a reason. A
-  part Ting gives another documented way, such as its exit code saying the index is fresh, is not left out;
+  part Ting gives another documented way, such as its exit code saying the index is fresh, is not left out. Ting
+  names what it did not read in time (`notReadInTime`), and leaves out a list that has nothing in it, such as
+  `staleFiles` or `uncertainTests`. A list absent from its answer and not named there is empty, never left out. A part
+  that changes which tests are picked, such as `testLevels` or `uncertainTests`, named there makes Ting not ready;
 - it counts files needing reindexing above zero. That is Ting saying its index is stale, whatever else it recommends,
   unless it names each such file and each is one a sparse folder leaves out (below);
 - a later question of the run fails, is cut short, says one of those things, answers in plain text where Jin asked for
