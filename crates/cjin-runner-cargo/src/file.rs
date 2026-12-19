@@ -22,6 +22,7 @@ impl Cargo<'_> {
         if let Some(why) = &build.unknown {
             return Err(RunError::Pending {
                 message: why.clone(), fault: Some(why.clone()), tracer_fault: false, tree_changed: false, retry_on_change: None,
+                reads: Vec::new(),
             });
         }
         let mut members = self.harness_graph(&build, root, kind, target)?;

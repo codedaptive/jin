@@ -7,15 +7,6 @@ use std::process::{Command, Stdio};
 use std::time::Instant;
 
 impl Swift<'_> {
-    /// Runs `cases`, all of one file, with one `swift test --skip-build` and one exact `--filter` per test, as SwiftPM is
-    /// normally run (no switch turns its sandbox off), given 30 s for each test and stopped if no test ends for 30 s;
-    /// reads each test's end from XCTest's lines and Swift Testing's xUnit file, and, when the run was stopped before
-    /// the xUnit file was written, the failures (`said_failed`) and unambiguous passes (`said_passed`) its console lines
-    /// say. A result covers what its test target is built from (its group), as the build saw it: a file of it changed
-    /// since the build leaves the tests to run again, but keeps each failure the run reported, as the failure of the
-    /// code that was built (ruling 73). A test with no end in the output is unknown (the run is retried test by test);
-    /// a result for a test not asked for refuses the run; a skipped test is an error, never a pass; a test that passed
-    /// though its own time passed 30 s is its error.
     pub(crate) fn run_untraced(&self, cases: &[&TestCase]) -> Result<Vec<TestRun>, RunError> {
         let ctx = &self.ctx;
         let case = *cases.first().ok_or_else(|| "empty swift selection".to_string())?;
@@ -33,7 +24,9 @@ impl Swift<'_> {
         let package = self.package(runner, &file)?;
         let found = package.test_target_of(&file).ok_or_else(|| RunError::unknown(&case.id))?;
         let (target, module) = (found.name.clone(), found.module.clone());
-        let built = self.build(runner, &package).map_err(|e| format!("4:{e}"))?;
+        let built = self.build(runner, &package).map_err(|e| {
+            if e.starts_with("4:") { e } else { format!("4:{e}") }
+        })?;
         let swift = self.swift(Some(runner));
         let scratch = self.scratch(&package.root)?;
         std::fs::create_dir_all(ctx.state).map_err(|e| format!("4:cannot prepare a swift run: {e}"))?;
@@ -99,6 +92,7 @@ impl Swift<'_> {
             let message = format!("{}: {moved} changed after the Swift build; its tests run again on the next build.", case.id);
             return Err(reported(&ids, &ended, &base).unwrap_or(RunError::Pending {
                 message, fault: None, tracer_fault: false, tree_changed: true, retry_on_change: None,
+                reads: Vec::new(),
             }));
         }
         let Some(status) = status else {
@@ -125,7 +119,7 @@ impl Swift<'_> {
             let message = format!(
                 "{}: swift test also gave a result for {stray}, which was not asked for, so no result of the run is kept.", case.id
             );
-            return Err(RunError::Pending { message, fault: None, tracer_fault: false, tree_changed: false, retry_on_change: None });
+            return Err(RunError::Pending { reads: Vec::new(), message, fault: None, tracer_fault: false, tree_changed: false, retry_on_change: None });
         }
         let found: Vec<Option<&End>> = ids.iter().map(|id| ended.get(id)).collect();
         if let Some(missing) = found.iter().position(Option::is_none) {

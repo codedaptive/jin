@@ -15,7 +15,7 @@ fn forget_rebuilt_keeps_unselected_harnesses() {
             "reason": "compiler-artifact", "target": {"name": root, "kind": ["lib"]},
             "profile": {"test": true}, "executable": path
         });
-        let producer = Producer::new(root, workspace, &message, &path);
+        let producer = Producer::new(root, workspace, &message, &path, dir.path(), dir.path());
         artifacts.files.insert(path.canonicalize().unwrap(), (stamp(&path).unwrap(), producer));
     }
 

@@ -3,6 +3,7 @@ mod check;
 mod changes;
 mod command;
 mod execute;
+mod into_error;
 mod refused;
 mod stop;
 pub mod homebrew;

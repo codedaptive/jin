@@ -33,15 +33,13 @@ fn reads_and_saves_share_one_budget() {
             assert_eq!(error, store.rows_of("b", "other").unwrap_err());
         });
     }
-    let hour = Duration::from_secs(3600);
-    if let Some(start) = Instant::now().checked_sub(hour) {
-        budgeted(hour, |store, clone| {
-            clone.spend(start);
-            let error = store.rows_of("a", "k").unwrap_err();
-            assert!(Unusable::of(&error).is_some());
-            assert_eq!(error, store.save_run(&run("k", "pass", &[])).unwrap_err());
-        });
-    }
+    let start = Instant::now().checked_sub(Duration::from_secs(2)).expect("the clock reaches 2 s back");
+    budgeted(Duration::from_secs(1), |store, clone| {
+        clone.spend(start);
+        let error = store.rows_of("a", "k").unwrap_err();
+        assert!(Unusable::of(&error).is_some());
+        assert_eq!(error, store.save_run(&run("k", "pass", &[])).unwrap_err());
+    });
     both(|store| {
         store.save_run(&run("k", "pass", &[])).unwrap();
         assert_eq!(store.registrations_of(&["a".into()]).unwrap().latest_key["a"], "k");
@@ -49,18 +47,23 @@ fn reads_and_saves_share_one_budget() {
 }
 
 #[test]
-fn a_broken_set_disables_unrelated_reads_and_writes() {
+fn a_broken_set_is_passed_over_and_unrelated_reads_and_writes_go_on() {
     let dir = tempfile::tempdir().unwrap();
     let db = open_store(dir.path(), "proof", Write).unwrap();
-    db.save_run(&run("k", "pass", &[Row::new(WT, "data", "old")])).unwrap();
+    let rows = [Row::new(WT, "data", "old")];
+    db.save_run(&run("k", "pass", &rows)).unwrap();
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
-    sql.execute_batch("UPDATE input_sets SET members='['").unwrap();
-    let first = db.rows_of("a", "k").unwrap_err();
-    assert!(Unusable::of(&first).is_some());
-    assert!(first.starts_with("store unusable for this call: rows_of: "));
-    assert!(first.ends_with("; the tests it would have answered run fresh"));
-    assert_eq!(db.observations_of(&["other".into()]).unwrap_err(), first);
-    assert_eq!(db.save_run(&run("new", "pass", &[])).unwrap_err(), first);
+    sql.execute_batch("UPDATE input_sets SET members='['; DELETE FROM input_members").unwrap();
+    assert!(db.rows_of("a", "k").unwrap().is_empty());
+    let regs = db.registrations_of(&["a".into()]).unwrap();
+    assert!(regs.by_test.is_empty());
+    assert!(regs.latest_key.is_empty());
+    assert!(regs.duration_ms.is_empty());
+    assert!(db.observations_of(&["other".into()]).unwrap().is_empty());
+    db.save_run(&SavedRun { test: "other", ..run("new", "pass", &[]) }).unwrap();
+    db.save_run(&run("k", "pass", &rows)).unwrap();
+    assert_eq!(db.rows_of("a", "k").unwrap(), rows);
+    assert_eq!(db.tests_for_paths("data", None).unwrap(), [("a".into(), "k".into())].into());
 }
 
 #[test]

@@ -17,6 +17,7 @@ pub(crate) fn split(cases: &[&TestCase], mut reports: Reports, code: Option<i32>
         let message = format!("{}: pytest also gave a result for {stray}, which was not asked for, so no result of the run is kept.", cases[0].id);
         return Err(reported(cases, &reports, &run).unwrap_or(RunError::Pending {
             message, fault: None, tracer_fault: false, tree_changed: false, retry_on_change: None,
+            reads: run.rows.clone(),
         }));
     }
     if cases.len() == 1 {

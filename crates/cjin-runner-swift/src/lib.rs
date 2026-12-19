@@ -1,5 +1,3 @@
-//! Listing and running Swift package tests, XCTest and Swift Testing both, through `swift test`, as SwiftPM is
-//! normally run: untraced, since SwiftPM starts its own sandbox and Jin never switches it off (ruling 59).
 mod command;
 mod console;
 mod filter_args;
@@ -9,6 +7,9 @@ mod names;
 mod package;
 mod results;
 mod run;
+mod stored_file;
+#[cfg(test)]
+mod stored_file_tests;
 
 pub use names::{owner_and_name, place, place_among};
 pub use manifest::Place;
@@ -140,21 +141,12 @@ impl<'a> Swift<'a> {
         roots.into_iter().flat_map(|root| self.ctx.evaluator.list_rows(root)).filter(|row| !target.excludes(&row.name)).collect()
     }
 
-    /// Hash of `Package.swift` under `root` (empty when unreadable).
-    fn manifest_hash(&self, root: &str) -> String {
-        std::fs::read(self.ctx.evaluator.top().join(root).join("Package.swift"))
-            .map(|bytes| cjin_rows::program_hash(&bytes))
-            .unwrap_or_default()
-    }
-
-    /// The package whose `Package.swift` is in `root` (relative to the top, or absolute outside it), described by
-    /// SwiftPM once per invocation.
     fn package_at(&self, swift: &str, root: &str) -> Result<Package, String> {
         if let Some(found) = self.packages.lock().unwrap_or_else(|e| e.into_inner()).get(root) {
             return Ok(found.clone());
         }
         let top = self.ctx.evaluator.top();
-        let manifest_hash = self.manifest_hash(root);
+        let manifest_hash = manifest_hash(top, root);
         let kept = self.ctx.state.join("swift").join("described").join(format!("{}.json", if root.is_empty() { "_top".to_string() } else { root.replace('/', "%") }));
         let (described, dump) = if self.planning {
             let text = std::fs::read_to_string(&kept).map_err(|_| format!("no description of {} is kept from a proof", shown(root)))?;
@@ -178,10 +170,6 @@ impl<'a> Swift<'a> {
         Ok(package)
     }
 
-    /// Builds the test targets of `package` once per invocation, with the jobs `prepare` was given. SwiftPM has no
-    /// documented option that builds fewer than all of a package's test targets, so it builds them all and says so
-    /// once, as a cost (ruling 60). Returns the state, when the build started, of every file its test targets are
-    /// built from, so a run can tell a file changed since.
     fn build(&self, runner: &RunnerConfig, package: &Package) -> Result<BTreeMap<String, String>, String> {
         if let Some(done) = self.built.lock().unwrap_or_else(|e| e.into_inner()).get(&package.root) {
             return done.clone();
@@ -195,7 +183,12 @@ impl<'a> Swift<'a> {
         let jobs = self.jobs.load(Ordering::Relaxed).max(1).to_string();
         let cwd = self.ctx.evaluator.top().join(&package.root);
         let done = command::run(&swift, &["build", "--build-tests", "--scratch-path", &scratch, "--jobs", &jobs], &cwd)
-            .map(|_| before).map_err(|e| format!("the Swift build of the tests of {} failed: {e}", shown(&package.root)));
+            .map(|_| before).map_err(|e| {
+                if e.starts_with("4:") {
+                    return e;
+                }
+                format!("the Swift build of the tests of {} failed: {e}", shown(&package.root))
+            });
         let tests = package.targets.iter().filter(|t| t.test).count();
         if done.is_ok() && tests > 1 {
             self.note(&format!(
@@ -292,11 +285,6 @@ fn shown(root: &str) -> &str {
 }
 
 impl Runner for Swift<'_> {
-    /// The tests of the test targets inside `root`, or of the one holding `root` when it is a file or folder inside a
-    /// target, after the package's test targets are built. Each test's file is the one among its target's sources that
-    /// Ting says declares it. A test Ting cannot place there (no such file, several, or a resource) belongs to its
-    /// target as a whole (ruling 81): its file is the target's folder with a trailing `/`, and it is listed when `root`
-    /// holds that folder. A listed id whose module is no test target's refuses the listing, naming it.
     fn list(&self, runner: &RunnerConfig, root: &str) -> Result<Discovery, ListingError> {
         let package = self.package(runner, root)?;
         let all_tests: Vec<&Target> = package.targets.iter().filter(|t| t.test).collect();
@@ -309,7 +297,7 @@ impl Runner for Swift<'_> {
             return Ok(Discovery { rows, tests, ignored: Vec::new() });
         }
         let ting = self.ting.ok_or_else(|| pending("the Swift runner needs Ting to place the tests SwiftPM lists (ruling 58).".into()))?;
-        self.build(runner, &package).map_err(pending)?;
+        self.build(runner, &package)?;
         let swift = self.swift(Some(runner));
         let cwd = self.ctx.evaluator.top().join(&package.root);
         let scratch = self.scratch(&package.root).map_err(pending)?.to_string_lossy().into_owned();
@@ -368,7 +356,7 @@ impl Runner for Swift<'_> {
         }
         if !self.planning {
             let folders: Vec<String> = targets.iter().map(|t| t.folder.clone()).collect();
-            holders::save(self.ctx.state, &package.root, &self.manifest_hash(&package.root), &folders, &new_holders);
+            holders::save(self.ctx.state, &package.root, &manifest_hash(self.ctx.evaluator.top(), &package.root), &folders, &new_holders);
         }
         for target in &targets {
             rows.extend(self.covered(&swift, &package, &target.name).map_err(pending)?);
@@ -382,6 +370,10 @@ impl Runner for Swift<'_> {
 
     fn run_file(&self, cases: &[&TestCase]) -> Result<Vec<TestRun>, RunError> {
         self.run_untraced(cases)
+    }
+
+    fn stored_file_of(&self, case: &TestCase) -> Result<Option<String>, String> {
+        Ok(stored_file::stored_file(self.ctx.config, self.ctx.evaluator.top(), self.ctx.state, case))
     }
 
     /// Whether the test target of `case`, as SwiftPM resolves it now, is built from `file`: one of the sources or
@@ -446,7 +438,7 @@ impl Swift<'_> {
         let package = self.package(runner, folder).ok()?;
         let target = package.targets.iter().find(|t| t.test && t.folder == folder)?;
         let sources: Vec<String> = target.files.iter().filter(|f| target.declares(f) && f.ends_with(".swift")).cloned().collect();
-        let saved = holders::load(self.ctx.state, &package.root, &self.manifest_hash(&package.root));
+        let saved = holders::load(self.ctx.state, &package.root, &manifest_hash(self.ctx.evaluator.top(), &package.root));
         if let Some(found) = saved.get(&case.id) {
             let top = self.ctx.evaluator.top();
             let kept: Vec<String> = found.iter().filter(|f| sources.contains(*f) && top.join(f).is_file()).cloned().collect();
@@ -468,10 +460,6 @@ impl Swift<'_> {
     }
 }
 
-/// The build units of the Swift packages at `roots` (relative to `top`), for `cjin init`: each target's name, folder,
-/// the folders of the targets it depends on (of its own package, and of the products of local packages inside the
-/// repository it uses, found by package identity), and whether it is a test target, as its manifest declares them
-/// (`swift package dump-package`). SwiftPM writes what reading a manifest needs under `scratch`, never in the checkout.
 pub fn units(top: &Path, roots: &[String], program: Option<&str>, scratch: &Path)
     -> Result<Vec<(String, String, Vec<String>, bool)>, String> {
     let mut read: BTreeMap<String, manifest::Manifest> = BTreeMap::new();
@@ -486,7 +474,7 @@ pub fn units(top: &Path, roots: &[String], program: Option<&str>, scratch: &Path
                     let Some(local) = inside_top(top, path) else { continue };
                     let Ok(other) = dumped(top, &local, program, scratch, &mut read) else { continue };
                     let Some((_, targets)) = other.products.iter().find(|(name, _)| name == product) else { continue };
-                    deps.extend(targets.iter().filter_map(|t| other.places.iter().find(|p| &p.name == t)).map(|p| p.folder.clone()));
+                    deps.extend(targets.iter().filter_map(|t| other.places.iter().find(|p| p.library && &p.name == t)).map(|p| p.folder.clone()));
                 }
             }
             deps.sort();
@@ -525,6 +513,12 @@ fn dumped(top: &Path, root: &str, program: Option<&str>, scratch: &Path, read: &
 pub fn package_root(runner: &RunnerConfig, path: &str) -> Option<String> {
     let path = path.trim_end_matches('/');
     runner.roots.iter().map(|root| root.path.as_str()).filter(|root| path_within(root, path)).max_by_key(|root| root.len()).map(String::from)
+}
+
+fn manifest_hash(top: &Path, root: &str) -> String {
+    std::fs::read(top.join(root).join("Package.swift"))
+        .map(|bytes| cjin_rows::program_hash(&bytes))
+        .unwrap_or_default()
 }
 
 /// `path` (absolute) relative to `top`, when inside it.

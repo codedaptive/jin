@@ -34,6 +34,8 @@ pub struct Repo {
     pub bounded: Vec<String>,
     pub include_ignored: bool,
     pub outcomes: BTreeMap<String, String>,
+    pub reasons: BTreeMap<String, String>,
+    pub outputs: BTreeMap<String, String>,
     pub reads: BTreeMap<String, Vec<String>>,
     pub silent: Vec<String>,
     pub inline: BTreeMap<String, String>,
@@ -80,6 +82,7 @@ impl Repo {
         Repo {
             ignored: Vec::new(), bounded: Vec::new(), include_ignored: false,
             base: states.clone(), states, undeclared: Vec::new(), declared: Vec::new(), reaches, notes: Vec::new(), stale: Vec::new(), outcomes,
+            reasons: BTreeMap::new(), outputs: BTreeMap::new(),
             reads: BTreeMap::new(), silent: Vec::new(), inline: BTreeMap::new(), uncertain: Vec::new(), failing: Vec::new(), broken: Vec::new(),
             outside: BTreeMap::new(), refuse: false, unreadable: None, unusable: None, unusable_at: None, save_fails: None, sparse: Vec::new(), zones: Vec::new(), listed: Mutex::default(),
             roots: ["a", "b", "top"].map(String::from).to_vec(), cargo_roots: vec!["a".into()], swift_roots: Vec::new(), probes: BTreeMap::new(), compiled: BTreeMap::new(),
@@ -201,7 +204,8 @@ impl Repo {
                 rows.push(row.clone());
                 (format!("build:{test}"), row.hash, members)
             });
-            let run = TestRun { leftovers: vec![], input_gap: 0, outcome: outcome.clone(), why: String::new(), output: String::new(),
+            let run = TestRun { leftovers: vec![], input_gap: 0, outcome: outcome.clone(),
+                why: self.reasons.get(test).cloned().unwrap_or_default(), output: self.outputs.get(test).cloned().unwrap_or_default(),
                 duration_ms: 5, rows, group };
             (test.clone(), Ok(run))
         }).collect();
@@ -323,6 +327,10 @@ impl Runner for Fakes<'_> {
             return Err(RunError::Bounded { message: "test bound stopped the run".into(), kept });
         }
         cases.iter().map(|case| self.results.get(&case.id).cloned().unwrap_or_else(|| Err(RunError::unknown(&case.id)))).collect()
+    }
+
+    fn stored_file_of(&self, _case: &TestCase) -> Result<Option<String>, String> {
+        Ok(None)
     }
 
     fn file_of(&self, case: &TestCase) -> Result<String, String> {
