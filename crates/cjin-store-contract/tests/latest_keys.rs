@@ -40,5 +40,7 @@ fn latest_keys_survives_missing_input_sets() {
     let db = open_store(dir.path(), "proof", ReadOnly).unwrap();
     let tests = ["a".into()];
     assert_eq!(db.latest_keys(&tests).unwrap(), HashMap::from([("a".into(), "new".into())]));
-    assert!(db.registrations_of(&tests).is_err());
+    let regs = db.registrations_of(&tests).unwrap();
+    assert!(regs.by_test.is_empty());
+    assert!(regs.latest_key.is_empty());
 }

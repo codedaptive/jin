@@ -2,8 +2,6 @@ use std::sync::atomic::AtomicU64;
 use std::sync::Arc;
 use std::time::Duration;
 
-mod check_save;
-
 #[derive(Debug, Clone)]
 pub struct Deadline {
     pub(super) limit: Duration,

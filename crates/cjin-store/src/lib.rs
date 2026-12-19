@@ -1,8 +1,15 @@
 mod errors;
 pub use errors::{Deadline, OpenError, Unusable};
+mod failing;
+pub use failing::failing;
 mod groups_for;
 mod open_call;
 mod receipts;
+mod shared_rows;
+#[cfg(test)]
+#[path = "shared_rows_tests.rs"]
+mod shared_rows_tests;
+pub use shared_rows::SharedRows;
 mod receipts_to_remove;
 mod to_remove;
 pub use open_call::OpenCall;
@@ -12,6 +19,7 @@ pub use receipts::{Receipts, States, REFUSED_RECEIPT};
 pub use receipts_to_remove::receipts_to_remove;
 pub use to_remove::to_remove;
 pub const KEPT_CODES: usize = 5;
+pub const SKIPPED: &str = "skipped";
 use cjin_rows::Row;
 pub const CARGO_EVIDENCE: &str = "cargo-v3:";
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -21,11 +29,9 @@ pub struct Observation {
     pub id: String,
     pub outcome: String,
 }
-/// Each test's registrations (key to rows) and its last duration in milliseconds.
 #[derive(Default)]
 pub struct Registrations {
-    pub by_test: HashMap<String, BTreeMap<String, Vec<Row>>>,
-    /// The registration used for each test’s most recent run.
+    pub by_test: HashMap<String, BTreeMap<String, SharedRows>>,
     pub latest_key: HashMap<String, String>,
     pub duration_ms: HashMap<String, i64>,
 }
