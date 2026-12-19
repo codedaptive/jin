@@ -1,8 +1,8 @@
 use std::process::Child;
 use std::time::Instant;
 
-pub(crate) fn watch_sync(mut child: Child, until: Option<Instant>) {
+pub(crate) fn watch_sync(mut child: Child, mut family: cjin_runner::Family, until: Option<Instant>) {
     std::thread::spawn(move || {
-        let _ = cjin_runner::wait_stoppable(&mut child, until);
+        let _ = family.wait(&mut child, until);
     });
 }

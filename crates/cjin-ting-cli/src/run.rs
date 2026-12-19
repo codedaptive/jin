@@ -14,6 +14,9 @@ impl CliTing {
             if stderr.contains("Ting not initialized in ") {
                 return Err(TingError::NoIndex(self.top.clone()));
             }
+            if let Some(folder) = crate::nothing_indexed::nothing_indexed(&stderr) {
+                return Err(TingError::NothingIndexedUnder(folder));
+            }
             return Err(TingError::Other(format!("{status}: {}", stderr.trim())));
         }
         if args.contains(&"--json") && serde_json::from_str::<serde::de::IgnoredAny>(&stdout).is_err() {
@@ -42,7 +45,7 @@ impl CliTing {
         } else {
             command.stdin(Stdio::null());
         }
-        let mut child = cjin_runner::own_group(&mut command).spawn().map_err(|error| match error.kind() {
+        let (mut child, mut family) = cjin_runner::held_spawn(&mut command).map_err(|error| match error.kind() {
             ErrorKind::NotFound => TingError::NotFound,
             _ => TingError::Other(error.to_string()),
         })?;
@@ -51,10 +54,13 @@ impl CliTing {
             input.iter().try_for_each(|file| writeln!(pipe, "{file}"))
         }));
         let pipes = cjin_runner::Pipes::take(&mut child);
-        let status = self.wait_for_call(&mut child, args, until)?;
-        let cjin_runner::Drained { stdout, stderr, held } = pipes.drain();
+        let status = self.wait_for_call(&mut child, &mut family, args, until)?;
+        let cjin_runner::Drained { stdout, stderr, held, holders } = pipes.drain();
         if held {
-            cjin_runner::held_open(&self.program.to_string_lossy());
+            cjin_runner::held_open_by(&self.program.to_string_lossy(), &holders);
+        }
+        if cjin_runner::stop_requested() {
+            return Err(crate::told_to_stop::told_to_stop(args));
         }
         let stderr = String::from_utf8_lossy(&stderr).into_owned();
         if !status.success() {
@@ -69,6 +75,9 @@ impl CliTing {
             Some(_) => Err(std::io::Error::other("ccting ended without reading all the files it was given")),
             None => Ok(()),
         };
+        if cjin_runner::stop_requested() {
+            return Err(crate::told_to_stop::told_to_stop(args));
+        }
         sent.map_err(|e| TingError::Other(e.to_string()))?;
         Ok((status, String::from_utf8(stdout).map_err(|e| TingError::Other(e.to_string()))?, stderr))
     }

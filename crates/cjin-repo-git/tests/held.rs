@@ -3,8 +3,6 @@
 use cjin_repo_git::git_lines;
 use std::time::{Duration, Instant};
 
-const HELD_LINE: &str = "git exited with its output held open by a process it left; what came later was not read";
-
 fn alive(pid: &str) -> bool {
     std::process::Command::new("kill").args(["-0", pid]).status().is_ok_and(|s| s.success())
 }
@@ -31,7 +29,8 @@ fn a_git_whose_output_is_held_open_answers_and_is_named_once() {
     let holder = Holder(pid.clone());
     assert!(alive(&pid), "the stand-in holder was not running when the call returned");
     assert_eq!(answer, Ok(vec!["answer".to_string()]));
-    assert_eq!(cjin_runner::take_held_open_line().as_deref(), Some(HELD_LINE));
+    let expected = format!("git exited with its output held open by a process it left (sleep, pid {pid}); what came later was not read");
+    assert_eq!(cjin_runner::take_held_open_line(), Some(expected));
     drop(holder);
     assert!(!alive(&pid), "the holder outlived the test");
 }

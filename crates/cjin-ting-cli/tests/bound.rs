@@ -53,11 +53,19 @@ fn a_ting_call_that_leaves_its_output_open_does_not_hold_jin() {
     let dir = tempfile::tempdir().unwrap();
     let pid = dir.path().join("pid");
     let body = format!("cat > /dev/null\nsleep 30 &\necho $! > {}\necho '{{\"changedFiles\": [], \"affectedTests\": []}}'", pid.display());
-    let ting = CliTing::new(script(dir.path(), &body), dir.path());
+    let program = script(dir.path(), &body);
+    let ting = CliTing::new(program.clone(), dir.path());
     let started = Instant::now();
     let _ = ting.reach(&["a.rs".to_string()]);
     let held = started.elapsed();
     let pid = std::fs::read_to_string(&pid).unwrap();
+    assert_eq!(
+        cjin_runner::take_held_open_line(),
+        Some(format!(
+            "{} exited with its output held open by a process it left (sleep, pid {}); what came later was not read",
+            program.display(), pid.trim()
+        ))
+    );
     let still_open = alive(pid.trim());
     let stopped = std::process::Command::new("kill").arg(pid.trim()).status().unwrap();
     assert!(still_open, "process {} that held ccting's output had already ended", pid.trim());
