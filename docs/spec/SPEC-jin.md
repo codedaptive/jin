@@ -1193,6 +1193,11 @@ in that root does not hold. Why it cannot be listed decides the exit (rule 9.1).
 the runner's root. A nested `Package.swift` is a package of its own only when `jin.toml` lists its folder as a root.
 [r82]
 
+A Cargo or Swift root that holds no package is the tool fault `no-package` for that root. "No package" means no
+`Cargo.toml` or no `Package.swift` at the root. The fault names the root and the file it lacks, and the other roots
+go on, as with a build that passes its deadline (rule 10.13). A root that a sparse folder leaves out is not this case:
+it is left out (rule 4.9). [answer]
+
 11.8 Under Cargo, a file that a step of the build reads in the build folder is attributed to the unit of the build
 that made it, and the reader takes in that unit's inputs (rule 4.13). That holds for the output folder of another
 package's build script (its `OUT_DIR`), which a dependent's build script learns through Cargo's `DEP_*` links.
@@ -1504,6 +1509,7 @@ The tool faults, by their reason word:
 | --- | --- | --- | --- |
 | `old-config` | A `jin.toml` in Jin 1's form | The steps to move it to this form, which Jin prints | 2.9 |
 | `tool-missing` | A runner's test tool that is not installed | The tool installed, then the same command | 11.6 |
+| `no-package` | A Cargo or Swift root with no `Cargo.toml` or `Package.swift` at it | The package's manifest added at the root, or the root taken out of the runner's `roots` in `jin.toml` | 11.7 |
 | `tool-failed` | A runner's tool that is installed but cannot be started, or cannot answer a question Jin asks it before any build or test (such as `rustc -vV` for the host, or the tool's environment); a build or listing that starts and fails is not this (rule 11.6); the output names the tool and the command | That command run by hand until it answers, then the same command | 11.1 |
 | `build-timeout` | A build past its deadline | A longer `[limits] build` | 10.13 |
 | `listing-timeout` | A listing past its deadline | A longer `[limits] build` | 10.13, 11.6 |
