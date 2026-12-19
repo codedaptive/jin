@@ -30,6 +30,7 @@ impl RowSource for Source {
 
 struct Fake {
     error: Option<TingError>,
+    fail_at: usize,
     calls: Mutex<Vec<(String, Vec<String>, String)>>,
 }
 
@@ -40,66 +41,85 @@ impl Ting for Fake {
     fn declared_all(&self, names: &[String], under: &str) -> Result<BTreeMap<String, Vec<Declaration>>, TingError> {
         let mut calls = self.calls.lock().unwrap();
         calls.push(("declared".into(), names.into(), under.into()));
-        let (name, path, qualified) = match calls.len() {
-            1 => ("t1", "a/src/m.rs", "m::t1"),
-            2 => {
-                if let Some(error) = &self.error { return Err(error.clone()); }
-                ("n", "a/src/n.rs", "n")
-            }
-            _ => return Ok(BTreeMap::new()),
-        };
-        Ok([(name.into(), vec![Declaration { path: path.into(), qualified: qualified.into() }])].into())
+        if let Some(error) = self.error.as_ref().filter(|_| calls.len() == self.fail_at) {
+            return Err(error.clone());
+        }
+        if under != "a" { return Ok(BTreeMap::new()); }
+        Ok([("t1", "a/src/m.rs", "m::t1"), ("n", "a/src/n.rs", "n")].into_iter()
+            .filter(|(name, _, _)| names.iter().any(|n| n == name))
+            .map(|(name, path, qualified)| (name.into(), vec![Declaration { path: path.into(), qualified: qualified.into() }]))
+            .collect())
     }
     fn mentioned_all(&self, names: &[String], under: &str) -> Result<BTreeMap<String, Vec<String>>, TingError> {
-        self.calls.lock().unwrap().push(("mentioned".into(), names.into(), under.into()));
-        Ok(BTreeMap::new())
+        let mut calls = self.calls.lock().unwrap();
+        calls.push(("mentioned".into(), names.into(), under.into()));
+        if let Some(error) = self.error.as_ref().filter(|_| calls.len() == self.fail_at) {
+            return Err(error.clone());
+        }
+        if under != "a" { return Ok(BTreeMap::new()); }
+        Ok([("maybe".into(), vec!["a/src/m.rs".into(), "a/src/n.rs".into(), "a/tests/a.rs".into()])].into())
     }
 }
 
 #[test]
 fn place_keeps_answers_stops_and_returns_first_ting_error() {
     let rows = [
-        ("no_index", Some(TingError::NotReady(NotReady::NoIndex)), "a/src/"),
-        ("building", Some(TingError::NotReady(NotReady::NotYet(NotYetWhy::Building))), "a/src/"),
-        ("stale", Some(TingError::NotReady(NotReady::Stale("changed".into()))), "a/src/"),
-        ("not_found", Some(TingError::NotFound), "a/src/"),
-        ("silent", Some(TingError::NotReady(NotReady::Silent(30))), "a/src/"),
-        ("plain_text", Some(TingError::NotReady(NotReady::PlainText("invalid".into()))), "a/src/"),
-        ("other_error", Some(TingError::Other("question failed".into())), "a/src/"),
-        ("not_ready", Some(TingError::NotReady(NotReady::Failed("question failed".into()))), "a/src/"),
-        ("all_answered", None, "a/src/n.rs"),
+        ("no_index", Some(TingError::NotReady(NotReady::NoIndex)), 2),
+        ("building", Some(TingError::NotReady(NotReady::NotYet(NotYetWhy::Building))), 2),
+        ("stale", Some(TingError::NotReady(NotReady::Stale("changed".into()))), 2),
+        ("not_found", Some(TingError::NotFound), 1),
+        ("silent", Some(TingError::NotReady(NotReady::Silent(30))), 2),
+        ("plain_text", Some(TingError::NotReady(NotReady::PlainText("invalid".into()))), 2),
+        ("other_error", Some(TingError::Other("question failed".into())), 2),
+        ("not_ready", Some(TingError::NotReady(NotReady::Failed("question failed".into()))), 2),
+        ("answered", None, 4),
+        ("no_ting", None, 0),
     ];
     let mut failures = Vec::new();
-    for (name, error, b_file) in rows {
+    for (name, error, count) in rows {
         let result = std::panic::catch_unwind(|| {
-            let fake = Fake { error: error.clone(), calls: Mutex::new(Vec::new()) };
-            let visible: BTreeSet<String> = ["a/src/lib.rs".into(), "a/src/m.rs".into(), "a/src/n.rs".into()].into();
+            let fake = Fake { fail_at: count, error: error.clone(), calls: Mutex::new(Vec::new()) };
+            let visible: BTreeSet<String> = ["a/tests/a.rs", "a/src/m.rs", "a/src/n.rs", "other/z.rs"].map(String::from).into();
             let config = JinConfig::default();
             let tracer = tracer_fake::Fake::new([]);
             let ctx = Execution { config: &config, tracked: &visible, evaluator: &Source,
                 state: Path::new("/nonexistent-place-ting-error/state"), tracer: &tracer, tools: None, events: None };
-            let cargo = Cargo::new(ctx, &visible).with_ting(&fake);
+            let cargo = Cargo::new(ctx, &visible);
+            let cargo = if count == 0 { cargo } else { cargo.with_ting(&fake) };
             let runner = RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["a".into()], program: None };
-            let ids = vec!["r:a/unit/a::m::t1".into(), "r:a/unit/a::n::t2".into()];
-            let harnesses = [("unit/a".into(), visible.clone())].into();
-
-            let result = cargo.place(&runner, &ids, &harnesses);
-            assert!(result.is_ok(), "{name}: place should succeed, got {result:?}");
-            let placed = cargo.placed.lock().unwrap();
-            assert_eq!(placed.get(&ids[0]).map(String::as_str), Some("a/src/m.rs"), "{name}: first placement");
-            assert_eq!(placed.get(&ids[1]).map(String::as_str), Some(b_file), "{name}: second placement");
-            drop(placed);
-            assert_eq!(cargo.ting_not_ready(), error, "{name}: placement error");
+            let ids = ["m::t1", "n::t2", "q::maybe", "q::missing"].map(|n| format!("r:a/test/a::{n}"));
+            let compiled = visible.iter().filter(|f| *f != "a/tests/a.rs").cloned().collect();
+            let harnesses = [("test/a".into(), compiled)].into();
+            cargo.place(&runner, &ids, &harnesses).unwrap();
             if error.is_some() {
-                let later = String::from("r:a/unit/a::later");
+                let later = String::from("r:a/unit/b::later");
                 cargo.place(&runner, std::slice::from_ref(&later), &harnesses).unwrap();
-                assert_eq!(cargo.placed.lock().unwrap().get(&later).map(String::as_str), Some("a/src/"), "{name}: later placement");
-                assert_eq!(cargo.ting_not_ready(), error, "{name}: first error retained");
+                assert_eq!(cargo.placed.lock().unwrap()[&later], "a/src/", "{name}: later placement");
             }
-            assert_eq!(*fake.calls.lock().unwrap(), vec![
-                ("declared".into(), vec!["t1".into(), "t2".into()], "a".into()),
-                ("declared".into(), vec!["n".into()], "a".into()),
-            ], "{name}: placement questions");
+            let names = ["m", "maybe", "missing", "n", "q", "t1", "t2"].map(String::from).to_vec();
+            let calls: [(String, Vec<String>, String); 4] = [
+                ("declared".into(), names.clone(), "a".into()),
+                ("mentioned".into(), names.clone(), "a".into()),
+                ("declared".into(), names.clone(), "other".into()),
+                ("mentioned".into(), names, "other".into()),
+            ];
+            assert_eq!(*fake.calls.lock().unwrap(), calls[..count], "{name}: placement questions");
+            assert_eq!(cargo.ting_not_ready(), error, "{name}: first error retained");
+            if count == 0 {
+                assert!(cargo.placed.lock().unwrap().is_empty());
+                let case = cjin_cases::TestCase::parse(&ids[0], &runner).unwrap();
+                assert_eq!(cargo.test_file(&case).unwrap(), "a/tests/");
+                return;
+            }
+            let expected = match count {
+                1 => ["a/tests/"; 4],
+                2 => ["a/src/m.rs", "a/src/n.rs", "a/tests/", "a/tests/"],
+                _ => ["a/src/m.rs", "a/src/n.rs", "a/tests/a.rs", "a/tests/"],
+            };
+            let placed = cargo.placed.lock().unwrap();
+            for (id, file) in ids.iter().zip(expected) {
+                assert_eq!(placed[id], file, "{name}: {id}");
+            }
         });
         if result.is_err() {
             failures.push(name);

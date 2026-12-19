@@ -100,6 +100,8 @@ fn swift_keeps_declared_names_for_whole_target_tests_and_planning() {
         ];
         for id in ids {
             let case = TestCase::parse(id, config).unwrap();
+            assert_eq!(runner.may_hold(&case, "sample/Tests/CoreTests/PassageTests.swift"), Some(true), "PassageTests: {id}");
+            assert_eq!(runner.may_hold(&case, "sample/Tests/CoreTests/LevelTests.swift"), Some(false), "LevelTests: {id}");
             assert_eq!(runner.holder_of(&case).as_deref(), Some("sample/Tests/CoreTests/PassageTests.swift"), "holder: {id}");
             assert_eq!(runner.stored_file_of(&case), Ok(Some("sample/Tests/CoreTests/PassageTests.swift".into())), "stored: {id}");
         }
@@ -107,6 +109,8 @@ fn swift_keeps_declared_names_for_whole_target_tests_and_planning() {
         let plan = Swift::new(ctx, &visible, Some(&counting), 1).planning();
         for id in ids {
             let case = TestCase::parse(id, config).unwrap();
+            assert_eq!(plan.may_hold(&case, "sample/Tests/CoreTests/PassageTests.swift"), Some(true), "plan PassageTests: {id}");
+            assert_eq!(plan.may_hold(&case, "sample/Tests/CoreTests/LevelTests.swift"), Some(false), "plan LevelTests: {id}");
             assert_eq!(plan.holder_of(&case).as_deref(), Some("sample/Tests/CoreTests/PassageTests.swift"), "plan holder: {id}");
             assert_eq!(plan.stored_file_of(&case), Ok(Some("sample/Tests/CoreTests/PassageTests.swift".into())), "plan stored: {id}");
         }

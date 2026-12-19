@@ -25,6 +25,16 @@ fn unplaced_holders_answers_from_saved_holders_or_every_file_the_target_is_built
         let saved = saved.map(|s| Kept { holders: s.into_iter().map(String::from).collect(), file: None });
         assert_eq!(unplaced_holders(saved.as_ref(), &target, present), Kept { holders: expected, file: None }, "{saved:?}");
     }
+    for (files, saved, expected) in [
+        (vec!["Tests/A/Test.swift"], None, Some("Tests/A/Test.swift")),
+        (vec!["Tests/A/Test.swift", "Tests/A/Extra.swift"], None, None),
+        (vec!["Tests/A/Test.swift"], Some("Tests/A/Gone.swift"), Some("Tests/A/Test.swift")),
+    ] {
+        let target = Target { files: files.into_iter().map(String::from).collect(), ..Target::default() };
+        let saved = saved.map(|file| Kept { holders: vec![], file: Some(file.into()) });
+        let found = unplaced_holders(saved.as_ref(), &target, present);
+        assert_eq!(found.file.as_deref(), expected, "{:?} {saved:?}", target.files);
+    }
     for (file, exists, expected) in [
         ("Tests/A/Test.swift", true, Some("Tests/A/Test.swift")),
         ("Tests/A/Test.swift", false, None),

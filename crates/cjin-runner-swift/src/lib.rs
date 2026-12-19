@@ -38,7 +38,7 @@ mod unplaced_holders;
 #[cfg(test)]
 mod stored_file_tests;
 
-pub use names::{owner_and_name, place, place_among};
+pub use names::{owner_and_name, place_among};
 pub use manifest::Place;
 pub use package::{Package, Target};
 pub use console::{said_failed, said_passed, testing_failed};
@@ -311,13 +311,15 @@ impl Runner for Swift<'_> {
     }
 
     fn may_hold(&self, case: &TestCase, file: &str) -> Option<bool> {
-        Some(held_by::held_by(&self.holders(case)?.holders, file))
+        let kept = self.holders(case)?;
+        Some(match kept.file {
+            Some(declared) => file == declared,
+            None => held_by::held_by(&kept.holders, file),
+        })
     }
 
     fn holder_of(&self, case: &TestCase) -> Option<String> {
-        let kept = self.holders(case)?;
-        let target = self.unplaced_target(case)?.1;
-        kept.file.or_else(|| sole_source::sole_source(None, &target))
+        self.holders(case)?.file
     }
 
     fn builds_from(&self, case: &TestCase, file: &str) -> Option<bool> {
