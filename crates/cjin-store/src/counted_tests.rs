@@ -7,14 +7,15 @@ fn keeps_non_skips_in_order_and_reports_unreadable_output() {
     let row = |id: &str, outcome: &str| Observation { id: id.into(), outcome: outcome.into() };
     let rows = [row("skip", "skipped"), row("pytest", "error"), row("legacy", "error"),
         row("real", "error"), row("z", "pass"), row("a", "fail"),
-        row("missing", "error"), row("unusable", "error")];
-    let [skip, pytest, legacy, real, z, a, missing, unusable] = &rows;
+        row("missing", "error"), row("unusable", "error"), row("empty", "error")];
+    let [skip, pytest, legacy, real, z, a, missing, unusable, empty] = &rows;
     for (seen, expected) in [
         (vec![], Ok(Counted::Kept(vec![]))),
         (vec![skip], Ok(Counted::Kept(vec![]))),
         (vec![pytest], Ok(Counted::Kept(vec![]))),
         (vec![legacy], Ok(Counted::Kept(vec![]))),
         (vec![real], Ok(Counted::Kept(vec![real]))),
+        (vec![empty], Ok(Counted::Kept(vec![empty]))),
         (vec![z, pytest, real, a], Ok(Counted::Kept(vec![z, real, a]))),
         (vec![missing, z], Ok(Counted::Kept(vec![z]))),
         (vec![z, missing, a], Ok(Counted::Kept(vec![z, a]))),
@@ -29,6 +30,7 @@ fn keeps_non_skips_in_order_and_reports_unreadable_output() {
             "pytest" => Ok(Some("1 skipped in 1s".into())),
             "legacy" => Ok(Some("the test was skipped when run".into())),
             "real" => Ok(Some("assertion failed".into())),
+            "empty" => Ok(None),
             "unusable" => Err(Unusable::new("deadline").to_string()),
             _ => Err("unreadable".to_string()),
         });
