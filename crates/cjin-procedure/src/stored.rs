@@ -64,6 +64,13 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
         let mut claims: Vec<Row> = claimed.iter().map(|f| Row::new(CLAIM, f.as_str(), scope.file_now(world, f))).collect();
         let mut zones: BTreeSet<String> = scope.tree.children(ROOT).into_iter()
             .filter(|z| why.iter().any(|w| w.starts_with(&format!("reaches {}, which changed", z.id)))).map(|z| z.id.clone()).collect();
+        if scope.wide.is_some() {
+            if id == ROOT {
+                zones.extend(scope.tree.children(ROOT).into_iter().map(|zone| zone.id.clone()));
+            } else {
+                zones.insert(id.to_string());
+            }
+        }
         zones.extend(newest_rows.iter().filter(|r| r.kind == NODE && scope.tree.node(&r.name).is_some()).map(|r| r.name.clone()));
         claims.extend(zones.iter().map(|z| Row::new(NODE, z.as_str(), scope.code(z).0)));
         let cargo = matches!(case.kind, TestKind::Cargo { .. });

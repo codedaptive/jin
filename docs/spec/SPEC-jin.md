@@ -326,6 +326,15 @@ pass, never a failure and never an error.
   expected failure that fails (`xfail`) passes, and one that passes (`xpass`) passes unless the tool's strict mode
   makes it a failure, as pytest then reports it. A test marked expected to fail and not to run (pytest's
   `run=False`) did not run, so it is a skip.
+  - **Under pytest, which phase reported the expected failure decides, never its message text.**
+    - **Setup.** An expected failure reported in setup means the test's body never ran, so it is a skip. That is how
+      pytest reports `run=False`, and a `pytest.xfail` called in a fixture's setup.
+    - **Call.** One reported in the call phase is the test's expected failure.
+    - **Teardown.** An error in teardown that pytest reports as expected under the mark is part of that same expected
+      failure.
+  - **Phases that agree give one verdict.** The test is counted once, never once per phase. A call reported as an
+    expected failure plus a teardown pytest also reports so is one expected failure, which passes. It is not a run
+    without a single verdict, and not an error.
 
 [creator]
 
@@ -749,6 +758,11 @@ the uses Ting is sure of. [r62, creator, answer]
 9.12 `init` lists the test files that carry no declaration, each with the exact line it needs. With `--undeclared`
 it prints them in a form a script can apply: `<path>\t<line>`, one per file. `init` changes no test file. [r55]
 
+A file whose `codechi:test` line names a word not in `levels` (rule 3.6) is not in that list, `--undeclared`
+included. It already carries a line, and a second would leave two declarations in one file. Its fix is the word,
+either changed to a listed level or added to `levels`. `init` names it as rule 3.6 does: the file, the word and the
+listed words. [answer]
+
 9.13 The list holds only files in which a runner lists tests (rule 3.3): never a helper, a fixture, a `conftest.py`
 or a file whose comment form Jin does not know. When a runner's listing is incomplete, `init` ends as the tool fault
 `listing-incomplete`, names the listing and writes nothing (rule 9.19). Its slower path is the same command once the
@@ -1028,6 +1042,7 @@ test). Output read after a program exits is the one exception (rule 10.12): that
 | Reading the store | 60 seconds altogether in a call (rule 12.3) | The store is unusable for the rest of the call (rule 12.3). |
 | One write to the store | 60 seconds | The same (rule 12.3). |
 | Checking stored results, receipts and listings against the folder before the first launch | 60 seconds altogether in a call | Every result, receipt and listing already confirmed stands, and is used as if the check had finished: the check is never thrown away. Only what is not yet checked is missing: its tests run fresh where they are picked, and no receipt answers from it (rule 12.3). The run goes on. The output says once how many results the store holds, how many were checked, and which node and level the check had reached. Each time this deadline is reached it is written to the fault log as `check-deadline` (rule 13.5), and the exit code does not change. The acceptance suite holds a case with a store of 100,000 results whose check ends without reaching this deadline. |
+| Writing the answer to standard output | 60 seconds altogether in a call, whatever `--within` says, since the work it bounds is done | The tool fault `output-blocked`, unless a stop outranks it (rule 9.1). Jin stops writing, and says so once on standard error and in the fault log (rule 13.5). Results are saved as each run ends (rule 12.2), so the same command answers from them without running the tests again. A reader that closes its end is not this: Jin stops writing and exits as the call would have, with no fault, as when the answer is cut short by `head`. A stop signal while writing is rule 10.10's stop. |
 | The whole call | Only `--within` (rules 10.1 to 10.3) | Exit 5, or the tool fault `no-progress` (rule 10.5). |
 
 [Bob]
@@ -1043,6 +1058,13 @@ A lock the system holds for a process, such as a file lock, is a mark that check
 the process ends, so taking it is the check, and it needs no process id or start time beside it. Such a lock is the
 mark only when nothing reads the lock file's presence or contents as work in progress. A Jin that takes a lock a dead
 process held still removes what that process left half made. [answer]
+
+A marker file written, read and removed only while its writer holds such a lock does not mark work in progress. An
+example is the `FILLING` file in a cache or build folder being filled. A Jin can only see the marker after it has
+taken the lock, and taking the lock proves the writer has gone. So the marker means only that something was left half
+made, and it needs no process id or start time. A Jin holding the lock that finds such a marker clears it and what was
+half made, then goes on. A marker written or read without the lock is a mark under this rule's first paragraph.
+[answer]
 
 ## 11. Runners and languages
 
@@ -1170,6 +1192,11 @@ in that root does not hold. Why it cannot be listed decides the exit (rule 9.1).
 11.7 A Swift runner root is one Swift package. `init`, listing, building and `prove` all use the `Package.swift` at
 the runner's root. A nested `Package.swift` is a package of its own only when `jin.toml` lists its folder as a root.
 [r82]
+
+A Cargo or Swift root that holds no package is the tool fault `no-package` for that root. "No package" means no
+`Cargo.toml` or no `Package.swift` at the root. The fault names the root and the file it lacks, and the other roots
+go on, as with a build that passes its deadline (rule 10.13). A root that a sparse folder leaves out is not this case:
+it is left out (rule 4.9). [answer]
 
 11.8 Under Cargo, a file that a step of the build reads in the build folder is attributed to the unit of the build
 that made it, and the reader takes in that unit's inputs (rule 4.13). That holds for the output folder of another
@@ -1348,6 +1375,12 @@ record it cannot read, a database it cannot open, a database a newer Jin wrote, 
   nothing to it and keeps its results for this run only. The next call tries the store again.
 - **Writing to the store has a deadline too.** One save that does not finish within 60 seconds makes the store one
   Jin cannot use for the rest of the call, as above (rule 10.13).
+- **A failure of the store itself** makes the store one Jin cannot use for the rest of the call, as a deadline does.
+  - Such failures are a query, a lock, or a read or write of the store's files that fails.
+  - This holds wherever the failure is met, including while reading a test's older entries after its newest one
+    decided.
+  - A damaged record is not such a failure. That record alone is missing, as above, and the store stays usable.
+  - Which entry of a test decides its result never turns a failed store back into a usable one.
 - **Each call says it once,** naming what it could not use and why. It is never exit 4.
 
 [r41, Bob, creator]
@@ -1388,8 +1421,25 @@ every record of inputs that no kept result still uses.
 - **A failure, an error or a dispute leaves the store by this rule too.** Rule 4.21 stores every failure; this rule is
   how long it is kept. A removed failure is a missing result: the test runs where it is picked, and meets the failure
   again if the code still fails. `forget` (rule 9.27) still clears an error or dispute that is kept.
-- **A newer compiler or test tool** makes every result an older one made untrusted, so those results go, except where
-  a live branch or folder needs them (a release branch that pins an older compiler keeps its own).
+- **A newer compiler or test tool** sends the results an older one made out of the store first, except where a live
+  branch or folder needs them (a release branch that pins an older compiler keeps its own). This is retention only.
+  The versions are never an input of a result and never make one stale (rule 4.16). A result whose versions Jin
+  does not know counts as made with the current ones.
+- **The versions** are those the runner's tools report: Cargo's `rustc` and `cargo`, pytest's Python and `pytest`,
+  and Swift's `swift`. The runner learns them once per call, with the questions it already asks its tool before any
+  build (rule 11.1), and saves them with each result it saves. "Older" means first recorded in this store before the
+  current versions. Jin never compares version numbers. A call removes results made with older versions only for the
+  runners whose versions it learned, so a call that ran only pytest removes no Cargo result for this reason.
+- **Who needs what.** Each `prove` call records, in the write that ends the call (rule 12.6), its folder, the commit
+  `HEAD` names, and the results and receipts it confirmed or saved.
+  - The folder is the worktree's path; a detached `HEAD` or uncommitted edits count as that folder.
+  - A folder's newest call replaces what its earlier calls recorded. The newest call at a commit replaces what earlier
+    calls at that commit recorded.
+  - Verbs that write nothing (`proven`, `show`, `--plan`) record nothing.
+  - A folder is live while `git worktree list` names it and it is on disk. A commit is live while it is the tip of a
+    local branch.
+  - Jin asks git for these once, in the call that prunes. When git does not answer in time, that call prunes nothing,
+    and this is never a fault.
 - **A removal never gives a wrong answer.** A missing result only runs the test.
 - **What Jin keeps of the runners' listings** is not bounded by this rule: bounding it would change what a listing
   answers.
@@ -1459,11 +1509,13 @@ The tool faults, by their reason word:
 | --- | --- | --- | --- |
 | `old-config` | A `jin.toml` in Jin 1's form | The steps to move it to this form, which Jin prints | 2.9 |
 | `tool-missing` | A runner's test tool that is not installed | The tool installed, then the same command | 11.6 |
+| `no-package` | A Cargo or Swift root with no `Cargo.toml` or `Package.swift` at it | The package's manifest added at the root, or the root taken out of the runner's `roots` in `jin.toml` | 11.7 |
 | `tool-failed` | A runner's tool that is installed but cannot be started, or cannot answer a question Jin asks it before any build or test (such as `rustc -vV` for the host, or the tool's environment); a build or listing that starts and fails is not this (rule 11.6); the output names the tool and the command | That command run by hand until it answers, then the same command | 11.1 |
 | `build-timeout` | A build past its deadline | A longer `[limits] build` | 10.13 |
 | `listing-timeout` | A listing past its deadline | A longer `[limits] build` | 10.13, 11.6 |
 | `no-runner` | A changed Rust, Python or Swift file that no runner covers | A runner whose roots hold the file, or its folder added to a runner's `roots` | 11.9 |
 | `git` | A call to git that failed or passed its deadline | The same command once git answers | 10.13 |
+| `output-blocked` | An answer that its reader did not take within the deadline: the reader keeps its end open and reads nothing | The same command, with its standard output read as it comes or sent to a file; the saved results answer it without running the tests again | 10.13 |
 | `shallow-clone` | A shallow clone, on a call that needs the repository's folder of the state folder | `git fetch --unshallow`, then the same command | 12.1 |
 | `no-progress` | `prove --within` that made no progress | A longer `--within`, or none | 10.5 |
 | `ting-not-ready` | `init` with Ting not ready | The same command once Ting is ready, or a `jin.toml` written by hand | 7.7 |
