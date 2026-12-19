@@ -1446,10 +1446,13 @@ every record of inputs that no kept result still uses.
   and Swift's `swift`.
   - **When.** A runner learns them once per call, and only in a call where it saves a result. Where a question it
     already asks, or the output of its run, gives them (`rustc -vV`, pytest's session header), it reads them there.
-    Otherwise it asks its tool once.
+    Otherwise it asks its tool once. Cargo and Swift ask before their build, from the runner's root, so that the
+    root's toolchain choice (`rust-toolchain.toml`, `xcode-select`) applies.
   - **Saving.** They are saved with each result the runner saves.
-  - **No answer.** A version question that fails or gets no answer is never a fault: that call knows those versions
-    only in part.
+  - **No answer.** When a tool cannot be started or cannot answer at all, as when a toolchain shim names a toolchain
+    that is not installed, that is `tool-failed` for that root (rule 13.1). It is never a failed build, and the build
+    is not tried. An answer Jin cannot read versions from is never a fault: that call knows those versions only in
+    part.
 - **Which results go.** "Older" means first recorded in this store before the current versions. Jin never compares
   version numbers. A call removes results made with older versions only for the runners whose versions it learned
   in full. So a call that ran only pytest, or one that learned `rustc` but not `cargo`, removes no Cargo result for
