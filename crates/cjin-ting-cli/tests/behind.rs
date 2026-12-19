@@ -3,11 +3,10 @@
 //! checkpoint --json` only once Ting is still behind after being asked to catch up, passes when fresh or unsupported
 //! (exit 2), and surfaces an uninitialized index.
 use cjin_ting::{NotReady, NotYetWhy, Ting, TingError};
-use cjin_ting_cli::CliTing;
+use cjin_ting_cli::{CliTing, PAUSE};
 use std::os::unix::fs::PermissionsExt;
 use std::time::Duration;
 
-/// A stand-in Ting at `name` answering `checkpoint --json` with `body`; `sync` writes the file `synced` beside it.
 fn ting(dir: &std::path::Path, name: &str, body: &str) -> CliTing {
     let path = dir.join(name);
     let synced = dir.join(format!("{name}.synced"));
@@ -15,16 +14,16 @@ fn ting(dir: &std::path::Path, name: &str, body: &str) -> CliTing {
         "#!/bin/sh\nif [ \"$1\" = sync ]; then touch {synced:?}; exit 0; fi\n[ \"$1 $2\" = \"checkpoint --json\" ] || exit 9\nSYNCED={synced:?}\n{body}\n"
     )).unwrap();
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
-    CliTing::new(path, dir).with_catch_up(Duration::from_secs(2))
+    CliTing::new(path, dir)
 }
 
 #[test]
 fn trial5_check_fresh_reports_stale_passes_when_fresh_or_unsupported_and_surfaces_no_index() {
     let dir = tempfile::tempdir().unwrap();
-    let stale = ting(dir.path(), "stale", r#"echo '{"pending":1,"fresh":false}'; exit 3"#);
+    let stale = ting(dir.path(), "stale", r#"echo '{"pending":1,"fresh":false}'; exit 3"#).with_catch_up(Duration::from_secs(2));
     assert!(matches!(stale.check_fresh(), Err(TingError::Other(ref why)) if why.starts_with("stale:") && why.contains("1 file pending")),
         "{:?}", stale.check_fresh());
-    let stale0 = ting(dir.path(), "stale0", r#"echo '{"pending":0,"fresh":false}'; exit 3"#);
+    let stale0 = ting(dir.path(), "stale0", r#"echo '{"pending":0,"fresh":false}'; exit 3"#).with_catch_up(Duration::from_secs(2));
     assert!(matches!(stale0.check_fresh(), Err(TingError::Other(ref why)) if why.starts_with("stale:") && why.contains("not caught up")),
         "{:?}", stale0.check_fresh());
     assert!(ting(dir.path(), "fresh", r#"echo '{"pending":0,"fresh":true}'"#).check_fresh().is_ok());
@@ -40,7 +39,7 @@ fn r92_jin_waits_for_ting_to_catch_up_before_refusing() {
     let late = ting(dir.path(), "late", r#"if [ -f "$SYNCED" ]; then echo '{"pending":0,"fresh":true}'; else echo '{"pending":1,"fresh":false}'; exit 3; fi"#).with_catch_up(Duration::from_secs(60));
     assert!(late.check_fresh().is_ok(), "{:?}", late.check_fresh());
     assert!(dir.path().join("late.synced").is_file(), "Jin did not ask Ting to catch up");
-    let behind = ting(dir.path(), "behind", r#"echo '{"pending":2,"fresh":false}'; exit 3"#);
+    let behind = ting(dir.path(), "behind", r#"echo '{"pending":2,"fresh":false}'; exit 3"#).with_catch_up(Duration::from_secs(2));
     let refused = behind.check_fresh();
     assert!(dir.path().join("behind.synced").is_file(), "refused without asking Ting to catch up");
     assert!(matches!(refused, Err(TingError::Other(ref why)) if why.contains("2 files pending") && why.contains("ccting sync")), "{refused:?}");
@@ -50,7 +49,7 @@ fn scripted_ting(dir: &std::path::Path, body: &str) -> CliTing {
     let path = dir.join("ccting");
     std::fs::write(&path, format!("#!/bin/sh\nDIR={dir:?}\n{body}\n")).unwrap();
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
-    CliTing::new(path, dir).with_catch_up(Duration::from_secs(1))
+    CliTing::new(path, dir)
 }
 
 #[test]
@@ -81,7 +80,7 @@ if [ "$1" = sync ]; then touch "$DIR/sync"; exit 0; fi
 [ "$1 $2" = "checkpoint --json" ] || exit 9
 printf '"#, $answer, r#"\n' "$DIR"
 exit 75
-"#));
+"#)).with_catch_up(Duration::from_secs(1));
             let error = ting.check_fresh().unwrap_err();
             assert!(matches!(&error, TingError::NotYet { folder, why } if folder == dir.path() && *why == $why), "{error:?}");
             let display = error.to_string();
@@ -165,7 +164,7 @@ fn silent_checkpoint_reports_silent_not_building() {
     let ting = scripted_ting(dir.path(), r#"
 [ "$1 $2" = "checkpoint --json" ] || exit 9
 exec sleep 30
-"#);
+"#).with_catch_up(Duration::from_secs(1));
     let error = ting.check_fresh().unwrap_err();
     assert!(matches!(&error, TingError::NotYet { folder, why: NotYetWhy::Silent } if folder == dir.path()), "{error:?}");
     let display = error.to_string();
@@ -210,7 +209,7 @@ exit 75
     assert!(matches!(first, Err(TingError::NotYet { ref folder, why: NotYetWhy::Building }) if folder == dir.path()), "{first:?}");
     assert!(dir.path().join("sync").exists());
     std::fs::write(dir.path().join("phase-b"), "").unwrap();
-    std::thread::sleep(Duration::from_millis(300));
+    std::thread::sleep(PAUSE + Duration::from_millis(50));
     let second = ting.check_fresh();
     assert!(matches!(second, Err(TingError::NotYet { ref folder, why: NotYetWhy::Building }) if folder == dir.path()), "{second:?}");
     assert_eq!(std::fs::read_to_string(dir.path().join("phase-b-asks")).unwrap().lines().count(), 1);

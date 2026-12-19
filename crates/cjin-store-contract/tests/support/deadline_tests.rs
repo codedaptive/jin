@@ -11,10 +11,19 @@ fn budgeted(limit: Duration, check: impl Fn(&dyn Store, Deadline)) {
     check(&db, deadline);
 }
 
+type Attempt = (&'static str, fn(&dyn Store) -> Option<String>);
+
+const SAVES: &[Attempt] = &[
+    ("start_call", |s| s.start_call(1, 1).err()),
+    ("close_call", |s| s.close_call(1).err()),
+    ("save_runs", |s| s.save_run(&run("k", "pass", &[])).err()),
+    ("update_faults", |s| s.update_faults(&[], &Default::default()).err()),
+];
+
 #[test]
-fn reads_and_saves_share_one_budget() {
-    type Case = (&'static str, fn(&dyn Store) -> Option<String>);
-    let cases: &[Case] = &[
+fn reads_share_one_budget() {
+    let cases: &[Attempt] = &[
+        ("unclosed_calls", |s| s.unclosed_calls().err()),
         ("registrations_of", |s| s.registrations_of(&["a".into()]).err()),
         ("rows_of", |s| s.rows_of("a", "k").err()),
         ("observations_of", |s| s.observations_of(&["a".into()]).err()),
@@ -24,7 +33,6 @@ fn reads_and_saves_share_one_budget() {
         ("receipt_for", |s| s.receipt_for("n", "l", "c").err()),
         ("inventories_of", |s| s.inventories_of("py").err()),
         ("pending_of", |s| s.pending_of(&["a".into()]).err()),
-        ("save_runs", |s| s.save_run(&run("k", "pass", &[])).err()),
     ];
     for &(call, attempt) in cases {
         budgeted(Duration::ZERO, |store, _| {
@@ -44,6 +52,32 @@ fn reads_and_saves_share_one_budget() {
         store.save_run(&run("k", "pass", &[])).unwrap();
         assert_eq!(store.registrations_of(&["a".into()]).unwrap().latest_key["a"], "k");
     });
+}
+
+#[test]
+fn a_save_after_spent_reads_succeeds() {
+    let hour = Duration::from_secs(3600);
+    let Some(start) = Instant::now().checked_sub(hour) else { return };
+    for &(call, attempt) in SAVES {
+        budgeted(hour, |store, clone| {
+            clone.spend(start);
+            assert_eq!(attempt(store), None, "{call}");
+            assert!(Unusable::of(&store.rows_of("a", "k").unwrap_err()).is_some(), "{call}");
+        });
+    }
+}
+
+#[test]
+fn a_save_past_its_bound_marks_the_handle() {
+    for &(call, attempt) in SAVES {
+        budgeted(Duration::ZERO, |store, _| {
+            assert_eq!(attempt(store), None, "{call}");
+            let next = store.save_run(&run("k", "pass", &[])).unwrap_err();
+            let expected = format!("{call}: a save ran past its 0 s bound; the tests it would have answered run fresh");
+            assert_eq!(Unusable::of(&next).map(|u| u.reason), Some(expected));
+            assert_eq!(store.rows_of("a", "k").unwrap_err(), next, "{call}");
+        });
+    }
 }
 
 #[test]

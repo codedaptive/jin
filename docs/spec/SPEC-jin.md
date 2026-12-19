@@ -421,10 +421,12 @@ selected. A reach Ting is sure of always selects. [r39, r43]
 the code shipped under the earlier tests, and that state is trusted. The full run is the one exception (rule 5.5).
 [r21, r28]
 
-6.8 A test picked by its own id (rules 6.5 and 6.6) may be gone: no listing names it now, though its file is there and did
-not change. Its id was made when the tests were collected (a generated parameter), or the test was removed. Such an
-id is dropped from the picks, and it is never carried into a new receipt: a receipt says which tests passed on this
-code (rule 4.2), and this code has no such test. In its place Jin picks the tests of its file that the listing names
+6.8 A test picked by its own id (rules 6.5 and 6.6) may be gone: no listing names it now, though its file is there,
+changed or not. Its id was made when the tests were collected (a generated parameter), or the test was removed. A run
+of its file in which the tool collects no test for it, with nothing skipped (pytest's `no tests ran`), says the same
+as a listing that does not name it. Such an id is dropped from the picks, nothing is stored for it, and it is never
+carried into a new receipt: a receipt says which tests passed on this code (rule 4.2), and this code has no such
+test. In its place Jin picks the tests of its file that the listing names
 now and that have no stored result of any kind: they are what stands for it. A test with a stored result, even one
 that no longer answers, is not picked in its place. When there are none, nothing runs in its place. For a test Jin
 could not place, its file is its test target (rule 7.5). This is never a refusal and never asks for a full run. The
@@ -860,7 +862,9 @@ started before any test ended, `prove` says so, names how many runs started, and
 nothing was launched when something was. [r49, r88, Bob]
 
 10.6 One test has a limit of 30 seconds; a file run of several tests has that limit for each. A test that passes its
-own limit is stored as its error, with feedback that it is slow, so the next call does not launch it again. A build,
+own limit is stored as its error, with feedback that it is slow, so the next call does not launch it again. A file run
+of several tests whose tool lets it end itself at a test's limit or at the bound, as pytest's does, is given 5
+seconds more to end and keep what finished. Past that, Jin stops it (rule 10.10). A build,
 and a listing (which may build), has a limit of 6 minutes, or the `[limits] build` that `jin.toml` sets (rule 2.8),
 or the time the bound leaves when that is less. Past it, that root is a tool fault and the other roots go on (rule
 10.13). [r52, r61, r88, answer, Bob]
@@ -943,6 +947,7 @@ test). Output read after a program exits is the one exception (rule 10.12): that
 | What waits | Deadline | Past it |
 | --- | --- | --- |
 | A test, or each test of a file run | 30 seconds (rule 10.6) | The test is stored as its error. |
+| A file run that ended itself at a test's limit or at the bound | 5 seconds (rule 10.6) | Jin stops it, with every process it started (rule 10.10). |
 | A build, or a listing | 6 minutes, or `[limits] build` (rules 2.8, 10.6) | That root is the tool fault `build-timeout`, or `listing-timeout` for a listing; the other roots go on. The slower path is a longer `[limits] build`. |
 | Ting's first answer, and each later question | 10 seconds, and 60 seconds (rule 7.7) | The run is wide (rule 7.8). `init`, which has nothing wider, ends as the tool fault `ting-not-ready` (rule 7.7). |
 | `init`'s wait for Ting to catch up | 30 seconds (rule 7.7) | The tool fault `ting-not-ready`. |
@@ -1009,6 +1014,11 @@ This holds for every program Jin traces, the steps of a build included, and for 
 
 - **A build whose trace lost reads** is used. Its tests run, and their results are kept. Jin names the program with
   the reason the tracer gave. What the tests are built from is what the trace did see.
+- **A compile missing from the trace,** where the build tool says it compiled a unit but the trace holds no compiler
+  for it, is a fault in the tracer unless the trace shows a protected program or a tool's sandbox that started it.
+  Other unseen programs in the same build do not explain it. The build is used. What that unit is built from is what
+  its compiler wrote down that it read: the dependency file (`.d`) it wrote beside its output (rule 4.13). Jin names
+  the compiler, with `no compiler trace` as the reason.
 - **A tracer that cannot start, or a trace Jin cannot read,** is a fault in the tracer for every program of that run.
   The run goes on untraced, as a tool Jin cannot trace does, and Jin names the fault.
 - **A tracer the system does not let trace** is the system's protection, not a fault in the tracer. The run goes on
@@ -1054,8 +1064,14 @@ in that root does not hold. Why it cannot be listed decides the exit (rule 9.1).
   named once. `proven` lists nothing (rule 9.7). Where a kept failed listing answers, it says why, as above. Where no
   kept listing answers, it says the root's tests are not known because no listing is kept for this code, with no
   failure text, and nothing else changes: a node there holds only by a receipt that matches its code.
+- **A listing also depends on the folders under its root.** Beside what the tool was seen to read, Jin keeps the
+  names in each folder under the root, so a file or folder added anywhere there lists the root afresh. That walk
+  passes over Jin's own state folder, a path git does not track that rule 11.8 sets aside, Python's caches
+  (`__pycache__` and `.pytest_cache`), and a folder whose name starts with a dot and that holds no file git tracks,
+  such as `.venv` or `.mypy_cache`. The walk only adds to what the tool was seen to read: a folder the tool read is
+  among its reads whatever its name.
 
-[creator]
+[creator, answer]
 
 11.7 A Swift runner root is one Swift package. `init`, listing, building and `prove` all use the `Package.swift` at
 the runner's root. A nested `Package.swift` is a package of its own only when `jin.toml` lists its folder as a root.
