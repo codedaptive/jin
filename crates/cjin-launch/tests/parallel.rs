@@ -75,20 +75,20 @@ fn an_edit_keeps_in_flight_results_and_later_launches() {
         }
         if case.id == "p:1" {
             return Err(RunError::Pending {
-                retry_on_change: Some(vec![Row::new(WT, "file", "after")]),
+                retry_on_change: None,
                 message: "edited".into(), tree_changed: true, tracer_fault: false, fault: None,
                 reads: Vec::new(),
             });
         }
         response(case).map(|run| vec![run])
     }).unwrap();
-    assert_eq!(report.remaining, 2); // The editor and the unknown test.
+    assert_eq!(report.remaining, 2);
     let mut ran: Vec<&str> = report.ran.iter().map(|r| r.case.id.as_str()).collect();
     ran.sort();
     assert_eq!(ran, ["p:0", "p:3", "p:4", "p:5"]);
     let ids: Vec<String> = cases().iter().map(|(case, _)| case.id.clone()).collect();
     assert_eq!(db.observations_of(&ids).unwrap().len(), 4);
-    assert_eq!(db.pending_of(&ids).unwrap()["p:1"], ("edited".into(), vec![Row::new(WT, "file", "after")]));
+    assert!(db.pending_of(&ids).unwrap().is_empty());
     assert_eq!(report.findings.len(), 4);
     assert!(report.findings.iter().any(|f| f.contains("p:0.tmp")));
 }

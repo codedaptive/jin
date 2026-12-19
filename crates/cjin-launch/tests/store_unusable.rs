@@ -167,7 +167,7 @@ fn exercise(store: &(dyn Store + Sync), mode: &str) -> (Result<(), String>, Repo
             if mode == "save_pending" {
                 return Err(RunError::Pending {
                     retry_on_change: Some(vec![Row::new(WT, "file", "after")]),
-                    message: "edited".into(), tree_changed: true, tracer_fault: false, fault: None, reads: Vec::new(),
+                    message: "edited".into(), tree_changed: false, tracer_fault: false, fault: None, reads: Vec::new(),
                 });
             }
         }

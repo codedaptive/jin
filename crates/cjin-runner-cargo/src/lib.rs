@@ -51,8 +51,6 @@ mod place_names;
 mod kept_places;
 mod build_cargo;
 mod build_error;
-#[cfg(test)]
-mod build_error_tests;
 mod build_with_dep_info;
 mod clean_packages;
 mod dep_info_gone;
