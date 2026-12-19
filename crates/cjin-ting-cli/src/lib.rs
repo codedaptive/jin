@@ -21,6 +21,7 @@ mod refuse_after_stop;
 mod run;
 mod start_sync;
 mod status;
+mod still_behind;
 mod told_to_stop;
 mod too_old;
 mod wait_for_call;
@@ -43,6 +44,9 @@ mod path_globs_tests;
 
 #[cfg(test)]
 mod preview_tests;
+
+#[cfg(test)]
+mod still_behind_tests;
 
 #[cfg(test)]
 mod told_to_stop_tests;

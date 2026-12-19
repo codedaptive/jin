@@ -4,6 +4,7 @@
 //! (exit 2), and surfaces an uninitialized index.
 use cjin_ting::{NotReady, NotYetWhy, Ting, TingError};
 use cjin_ting_cli::{CliTing, PAUSE};
+use std::collections::BTreeSet;
 use std::os::unix::fs::PermissionsExt;
 use std::time::Duration;
 
@@ -21,26 +22,26 @@ fn ting(dir: &std::path::Path, name: &str, body: &str) -> CliTing {
 fn trial5_check_fresh_reports_stale_passes_when_fresh_or_unsupported_and_surfaces_no_index() {
     let dir = tempfile::tempdir().unwrap();
     let stale = ting(dir.path(), "stale", r#"echo '{"pending":1,"fresh":false}'; exit 3"#).with_catch_up(Duration::from_secs(2));
-    assert!(matches!(stale.check_fresh(), Err(TingError::Other(ref why)) if why.starts_with("stale:") && why.contains("1 file pending")),
-        "{:?}", stale.check_fresh());
+    assert!(matches!(stale.check_fresh(&BTreeSet::new()), Err(TingError::Other(ref why)) if why.starts_with("stale:") && why.contains("1 file pending")),
+        "{:?}", stale.check_fresh(&BTreeSet::new()));
     let stale0 = ting(dir.path(), "stale0", r#"echo '{"pending":0,"fresh":false}'; exit 3"#).with_catch_up(Duration::from_secs(2));
-    assert!(matches!(stale0.check_fresh(), Err(TingError::Other(ref why)) if why.starts_with("stale:") && why.contains("not caught up")),
-        "{:?}", stale0.check_fresh());
-    assert!(ting(dir.path(), "fresh", r#"echo '{"pending":0,"fresh":true}'"#).check_fresh().is_ok());
-    assert!(ting(dir.path(), "old", "exit 2").check_fresh().is_ok());
-    assert!(ting(dir.path(), "other", r#"echo '{"affectedTests":[]}'"#).check_fresh().is_ok());
+    assert!(matches!(stale0.check_fresh(&BTreeSet::new()), Err(TingError::Other(ref why)) if why.starts_with("stale:") && why.contains("not caught up")),
+        "{:?}", stale0.check_fresh(&BTreeSet::new()));
+    assert!(ting(dir.path(), "fresh", r#"echo '{"pending":0,"fresh":true}'"#).check_fresh(&BTreeSet::new()).is_ok());
+    assert!(ting(dir.path(), "old", "exit 2").check_fresh(&BTreeSet::new()).is_ok());
+    assert!(ting(dir.path(), "other", r#"echo '{"affectedTests":[]}'"#).check_fresh(&BTreeSet::new()).is_ok());
     let no_index = ting(dir.path(), "no_index", "echo 'Ting not initialized in /tmp' >&2; exit 1");
-    assert!(matches!(no_index.check_fresh(), Err(TingError::NoIndex(_))));
+    assert!(matches!(no_index.check_fresh(&BTreeSet::new()), Err(TingError::NoIndex(_))));
 }
 
 #[test]
 fn r92_jin_waits_for_ting_to_catch_up_before_refusing() {
     let dir = tempfile::tempdir().unwrap();
     let late = ting(dir.path(), "late", r#"if [ -f "$SYNCED" ]; then echo '{"pending":0,"fresh":true}'; else echo '{"pending":1,"fresh":false}'; exit 3; fi"#).with_catch_up(Duration::from_secs(60));
-    assert!(late.check_fresh().is_ok(), "{:?}", late.check_fresh());
+    assert!(late.check_fresh(&BTreeSet::new()).is_ok(), "{:?}", late.check_fresh(&BTreeSet::new()));
     assert!(dir.path().join("late.synced").is_file(), "Jin did not ask Ting to catch up");
     let behind = ting(dir.path(), "behind", r#"echo '{"pending":2,"fresh":false}'; exit 3"#).with_catch_up(Duration::from_secs(2));
-    let refused = behind.check_fresh();
+    let refused = behind.check_fresh(&BTreeSet::new());
     assert!(dir.path().join("behind.synced").is_file(), "refused without asking Ting to catch up");
     assert!(matches!(refused, Err(TingError::Other(ref why)) if why.contains("2 files pending") && why.contains("ccting sync")), "{refused:?}");
 }
@@ -65,7 +66,7 @@ if [ "$(wc -l < "$DIR/asks")" -le 2 ]; then
 fi
 echo '{"pending":0,"fresh":true}'
 "#).with_catch_up(Duration::from_secs(60));
-    assert_eq!(ting.check_fresh(), Ok(()));
+    assert_eq!(ting.check_fresh(&BTreeSet::new()), Ok(()));
     assert_eq!(std::fs::read_to_string(dir.path().join("asks")).unwrap().lines().count(), 3);
     assert!(!dir.path().join("sync").exists());
 }
@@ -81,7 +82,7 @@ if [ "$1" = sync ]; then touch "$DIR/sync"; exit 0; fi
 printf '"#, $answer, r#"\n' "$DIR"
 exit 75
 "#)).with_catch_up(Duration::from_secs(1));
-            let error = ting.check_fresh().unwrap_err();
+            let error = ting.check_fresh(&BTreeSet::new()).unwrap_err();
             assert!(matches!(&error, TingError::NotYet { folder, why } if folder == dir.path() && *why == $why), "{error:?}");
             let display = error.to_string();
             assert!(display.contains("cannot run yet"), "{display}");
@@ -119,7 +120,7 @@ echo ask >> "$DIR/asks"
 {body}
 exit {status}
 "#)).with_catch_up(Duration::ZERO);
-        let error = ting.check_fresh().unwrap_err();
+        let error = ting.check_fresh(&BTreeSet::new()).unwrap_err();
         match (status, &error) {
             (75, TingError::NotYet { folder, why: NotYetWhy::Building }) => assert_eq!(folder, dir.path()),
             (3, TingError::Other(why)) => assert!(why.contains("1 file pending"), "{why}"),
@@ -145,7 +146,7 @@ printf '{{"indexBuild":"queued","root":"%s"}}\n' "$DIR"
 exit {status}
 "#));
         let error = if command == "checkpoint --json" {
-            ting.check_fresh().unwrap_err()
+            ting.check_fresh(&BTreeSet::new()).unwrap_err()
         } else {
             ting.declared("x").unwrap_err()
         };
@@ -165,7 +166,7 @@ fn silent_checkpoint_reports_silent_not_building() {
 [ "$1 $2" = "checkpoint --json" ] || exit 9
 exec sleep 30
 "#).with_catch_up(Duration::from_secs(1));
-    let error = ting.check_fresh().unwrap_err();
+    let error = ting.check_fresh(&BTreeSet::new()).unwrap_err();
     assert!(matches!(&error, TingError::NotYet { folder, why: NotYetWhy::Silent(1) } if folder == dir.path()), "{error:?}");
     let display = error.to_string();
     assert!(display.contains("did not answer within 1 s"), "{display}");
@@ -182,7 +183,7 @@ touch "$DIR/asked"
 printf '{"indexBuild":"building","root":"%s","message":"working"}\n' "$DIR"
 exit 75
 "#).with_catch_up(Duration::from_secs(10));
-    let error = ting.check_fresh().unwrap_err();
+    let error = ting.check_fresh(&BTreeSet::new()).unwrap_err();
     assert!(matches!(&error, TingError::NotYet { folder, why: NotYetWhy::Building } if folder == dir.path()), "{error:?}");
 }
 
@@ -205,12 +206,12 @@ fi
 printf '{"indexBuild":"building","root":"%s","message":"working"}\n' "$DIR"
 exit 75
 "#).with_catch_up(Duration::from_secs(10));
-    let first = ting.check_fresh();
+    let first = ting.check_fresh(&BTreeSet::new());
     assert!(matches!(first, Err(TingError::NotYet { ref folder, why: NotYetWhy::Building }) if folder == dir.path()), "{first:?}");
     assert!(dir.path().join("sync").exists());
     std::fs::write(dir.path().join("phase-b"), "").unwrap();
     std::thread::sleep(PAUSE + Duration::from_millis(50));
-    let second = ting.check_fresh();
+    let second = ting.check_fresh(&BTreeSet::new());
     assert!(matches!(second, Err(TingError::NotYet { ref folder, why: NotYetWhy::Building }) if folder == dir.path()), "{second:?}");
     assert_eq!(std::fs::read_to_string(dir.path().join("phase-b-asks")).unwrap().lines().count(), 1);
 }
@@ -223,7 +224,7 @@ fn plain_text_checkpoint_is_a_ting_fault() {
 echo 'all good'
 exit 0
 "#);
-    let answer = ting.check_fresh();
+    let answer = ting.check_fresh(&BTreeSet::new());
     assert!(matches!(answer, Err(TingError::Other(ref why)) if why.contains("plain text") && why.contains("all good")), "{answer:?}");
 }
 
@@ -278,7 +279,7 @@ fi
 echo '{"pending":1,"fresh":false}'
 exit 3
 "#).with_catch_up(Duration::from_secs(10));
-    let answer = ting.check_fresh();
+    let answer = ting.check_fresh(&BTreeSet::new());
     let pidfile = dir.path().join("syncpid");
     let pid = (0..1200).find_map(|_| {
         let pid = std::fs::read_to_string(&pidfile).ok().filter(|pid| pid.ends_with('\n'));

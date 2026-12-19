@@ -1,6 +1,6 @@
 use crate::{parse_query::parse_query, parse_reach, parse_tests, path_globs, too_old::too_old};
 use cjin_ting::{Declaration, NotReady, Passage, Reach, TestFile, Ting, TingError};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
@@ -19,8 +19,8 @@ impl Ting for CliTing {
         self.status()
     }
 
-    fn check_fresh(&self) -> Result<(), TingError> {
-        self.catch_up()
+    fn check_fresh(&self, left_out: &BTreeSet<String>) -> Result<(), TingError> {
+        self.catch_up(left_out)
     }
 
     fn test_files(&self) -> Result<Vec<TestFile>, TingError> {

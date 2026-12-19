@@ -5,7 +5,7 @@ pub trait Ting {
         Ok(())
     }
 
-    fn check_fresh(&self) -> Result<(), TingError> {
+    fn check_fresh(&self, _left_out: &std::collections::BTreeSet<String>) -> Result<(), TingError> {
         Ok(())
     }
     fn test_files(&self) -> Result<Vec<TestFile>, TingError>;
