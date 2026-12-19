@@ -43,19 +43,17 @@ impl Swift<'_> {
         command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
         self.note(UNTRACED);
         let started = Instant::now();
-        let mut child = cjin_runner::own_group(&mut command).spawn().map_err(|e| format!("4:{swift} test: {e}"))?;
+        let (mut child, mut family) = cjin_runner::held_spawn(&mut command).map_err(|e| format!("4:{swift} test: {e}"))?;
         let (pipes, watch) = cjin_runner::Pipes::watched(&mut child, test_ended);
         let (limit, by_bound) = cjin_runner::test_limit(cases.len());
-        let waited = wait_watched(&mut child, limit, (cases.len() > 1).then_some((&watch, TEST_DEADLINE)))?;
+        let waited = wait_watched(&mut child, &mut family, limit, (cases.len() > 1).then_some((&watch, TEST_DEADLINE)))?;
         let status = match waited {
             Waited::Exited(status) => Some(status),
             Waited::Limit | Waited::Quiet => None,
         };
         let wall = started.elapsed().as_millis() as i64;
         let drained = pipes.drain();
-        if drained.held && status.is_some() {
-            cjin_runner::held_open(&swift);
-        }
+        crate::note_held::note_held(&swift, status.is_some(), &drained);
         let output = format!("{}{}", String::from_utf8_lossy(&drained.stdout), String::from_utf8_lossy(&drained.stderr));
         let xml = std::fs::read_to_string(&testing_xml).unwrap_or_default();
         for path in [&xunit, &testing_xml] {
@@ -122,7 +120,17 @@ impl Swift<'_> {
         }
         let found: Vec<Option<&End>> = ids.iter().map(|id| ended.get(id)).collect();
         if let Some(missing) = found.iter().position(Option::is_none) {
-            return Err(reported(&ids, &ended, &base).unwrap_or_else(|| RunError::unknown(&cases[missing].id)));
+            return Err(reported(&ids, &ended, &base).unwrap_or_else(|| {
+                let id = &cases[missing].id;
+                if cases.len() > 1 {
+                    return RunError::unknown(id);
+                }
+                #[cfg(unix)]
+                let signal = std::os::unix::process::ExitStatusExt::signal(&status);
+                #[cfg(not(unix))]
+                let signal = None;
+                RunError::no_result(id, run_reason(false, status.code(), signal, false))
+            }));
         }
         let failed = found.iter().flatten().any(|end| end.outcome != "pass");
         if !status.success() && !failed {
