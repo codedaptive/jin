@@ -17,15 +17,6 @@ fn missing<'a>(cases: &'a Picks, ran: usize, pending: usize, read: &[(TestCase, 
 }
 
 impl Run<'_> {
-    fn latest_answer(&self, test: &String) -> Result<Option<Answer>, String> {
-        let store = self.world.store;
-        let ids = std::slice::from_ref(test);
-        let Some(key) = store.latest_keys(ids)?.remove(test) else { return Ok(None) };
-        let observations = store.observations_of(ids)?;
-        let seen = observations.get(&(test.clone(), key)).into_iter().flatten();
-        crate::stored_answer::stored_answer(seen, |id| store.output_for(id))
-    }
-
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn gone_at_run(&mut self, id: &str, level: &str, to_run: &Picks, ran: usize, pending: usize,
         read: &[(TestCase, String)], files: &BTreeMap<String, String>, changed: &Changed, report: &mut Report) -> Result<Gone, String> {
@@ -37,11 +28,8 @@ impl Run<'_> {
         let mut by_file = BTreeMap::new();
         let mut answers = Vec::new();
         for (case, why) in gone {
-            if why.iter().any(|reason| reason.starts_with(crate::failing::STORED)) {
-                match self.latest_answer(&case.id)? {
-                    Some(answer) => answers.push((case.clone(), answer)),
-                    None => report.pending.push((case.clone(), why.clone())),
-                }
+            if let Some(answer) = self.stored_failures.get(&case.id) {
+                answers.push((case.clone(), answer.clone()));
                 continue;
             }
             let file = match files.get(&case.id) {

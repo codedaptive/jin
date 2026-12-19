@@ -58,6 +58,7 @@ fn a_test_gone_at_run_time_is_replaced_by_its_files_unrun_tests() {
     assert_eq!(report.findings.iter().filter(|line| line.contains(gone) && line.contains(&picked)).count(), 1, "{}", report.text());
     let receipt = repo.store.latest_receipt("zone:a", "zut").unwrap().unwrap();
     assert!(!receipt.tests.iter().any(|t| t.test == gone));
+    assert!(receipt.tests.iter().any(|t| t.test == second), "{}", report.text());
 }
 
 #[test]
@@ -148,6 +149,28 @@ fn a_test_picked_for_its_stored_failure_and_gone_at_run_is_judged_by_it() {
     assert_eq!(report.exit, 1, "{text}");
     assert!(report.answered.iter().any(|(case, answer)| case.id == gone && answer.outcome == "fail"), "{text}");
     assert!(!report.findings.iter().any(|line| line.contains("dropped from the picks") || line.contains("picked in its place")), "{text}");
+    assert!(repo.store.latest_receipt("repo", "rit").unwrap().is_none());
+}
+
+#[test]
+fn a_gone_stored_failure_is_judged_by_its_stored_failure_not_its_newest_key() {
+    use cjin_store::{Observations, SavedRun};
+    let mut repo = Repo::new();
+    let gone = stand_ins::id("top/test_all.py");
+    for (key, outcome) in [("failed", "fail"), ("newer", "skipped")] {
+        repo.store.save_run(&SavedRun {
+            test: &gone, key, rows: &[], duration_ms: 1, platform: "test", outcome,
+            output: "", caller: "prove", group: None,
+        }).unwrap();
+    }
+    repo.errors.insert(gone.clone(), cjin_runner::RunError::gone(&gone));
+    let (report, proved) = repo.prove("rit", None, false, true);
+    proved.unwrap();
+    let text = report.text();
+    assert!(report.findings.iter().any(|line| line.contains(&gone) && line.contains("collected no test")), "{text}");
+    assert_eq!(report.exit, 1, "{text}");
+    assert!(report.answered.iter().any(|(case, answer)| case.id == gone && answer.outcome == "fail"), "{text}");
+    assert!(!report.pending.iter().any(|(case, _)| case.id == gone), "{text}");
     assert!(repo.store.latest_receipt("repo", "rit").unwrap().is_none());
 }
 
