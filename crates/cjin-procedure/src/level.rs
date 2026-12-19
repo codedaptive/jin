@@ -175,6 +175,7 @@ impl Run<'_> {
         let world = self.world;
         let mut launch = Launch {
             per_case: world.config.feedback.per_case.iter().cloned().collect(), candidates, left_out: self.scope.left_out.clone(),
+            left_out_folders: self.scope.left_out_folders.clone(),
             ..Launch::default()
         };
         launch.durations = to_run.iter().zip(durations).filter_map(|((case, _), ms)| Some((case.id.clone(), (*ms)?))).collect();

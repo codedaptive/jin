@@ -28,6 +28,7 @@ pub(crate) struct Scope {
     pub states: FileStates,
     pub left_out: BTreeSet<String>,
     pub tracked: BTreeSet<String>,
+    pub left_out_folders: BTreeSet<String>,
     pub zone_levels: Vec<String>,
     pub repo_levels: Vec<String>,
     pub zones: Vec<String>,
@@ -100,8 +101,9 @@ impl Scope {
         let tracked = crate::tracked_files::tracked_files(world.repo, world.top, &left_out)?;
         let test_paths = (!query_ting).then(|| files.into_iter()
             .filter(|file| world.config.runners.iter().any(|runner| runner.lists(file))).collect());
+        let left_out_folders = crate::left_out_folders::left_out_folders(&left_out, &tracked);
         let mut scope = Scope {
-            wide, left_out, tracked,
+            wide, left_out, tracked, left_out_folders,
             tree, states, zone_levels, repo_levels, zones: Vec::new(), root: false, changed: BTreeMap::new(),
             unread: BTreeMap::new(), undeclared: BTreeSet::new(),
             declared: BTreeMap::new(), guessed: BTreeSet::new(), reach: BTreeMap::new(), moved: BTreeSet::new(),
