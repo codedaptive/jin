@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::time::{Duration, SystemTime};
 
 #[derive(Default)]
-struct Rows {
+pub(super) struct Rows {
     calls: AtomicUsize,
     list_calls: AtomicUsize,
     ticks: AtomicU64,

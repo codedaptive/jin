@@ -11,15 +11,17 @@ pub(crate) fn refuse_uncovered(world: &World, scope: &Scope, report: &mut Report
         return Ok(BTreeSet::new());
     }
     report.total_unknown = true;
-    report.add_fault(cjin_cases::ToolFault::new(
+    let mut fault = cjin_cases::ToolFault::new(
         "no-runner",
         "a runner of the file's kind whose roots hold it (for Swift, a root at its package), or the file's folder added to a runner's roots",
-    ));
+    );
     let mut nodes = BTreeSet::new();
     for (file, line) in found {
         nodes.insert(scope.zone_of(&file).unwrap_or_else(|| ROOT.to_string()));
+        fault.paths.push(file);
         report.findings.push(line);
     }
+    report.add_fault(fault);
     Ok(nodes)
 }
 

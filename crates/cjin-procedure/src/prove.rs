@@ -22,7 +22,7 @@ pub(crate) enum Decision {
 }
 
 pub(crate) struct Run<'a> {
-    bound: &'a BoundedRows<'a>,
+    pub(crate) bound: &'a BoundedRows<'a>,
     pub missing: &'a MissingStore<'a>,
     pub world: &'a World<'a>,
     pub ask: &'a Ask,
@@ -57,7 +57,8 @@ pub fn prove_on_clock(
 
 pub fn prove_within(world: &World, ask: &Ask, report: &mut Report, bound: &BoundedRows) -> Result<Proved, String> {
     cjin_runner::set_limits(world.config.limits.test, world.config.limits.build);
-    let missing = MissingStore::new(world.store);
+    let now = || bound.now();
+    let missing = MissingStore::on_clock(world.store, &now);
     let node = ask.zone.as_ref().map_or_else(|| ROOT.to_string(), |z| format!("zone:{z}"));
     bound.at(&node, &ask.level);
     let outer_ready = world.ready;
@@ -66,20 +67,37 @@ pub fn prove_within(world: &World, ask: &Ask, report: &mut Report, bound: &Bound
         outer_ready(need)
     };
     let world = &World { store: &missing, rows: bound, ready: &ready, ..*world };
-    let fallback = |reason: String, report: &mut Report| {
+    let fallback = |reason: String, store: bool, report: &mut Report| {
+        if !store {
+            report.add_slower_path(cjin_report::SlowerReason::TingNotReady, bound.now());
+        }
         crate::stop_ending::stop_ending(&reason, report)
-            .unwrap_or_else(|| attempt(world, &missing, bound, ask, Some(reason), report))
+            .unwrap_or_else(|| attempt(world, &missing, bound, ask, Some(reason), store, report))
     };
-    let result = match world.ting.ready() {
-        Err(reason) => fallback(reason.to_string(), report),
-        Ok(()) => match attempt(world, &missing, bound, ask, None, report) {
+    let mut result = match world.ting.ready() {
+        Err(reason) => fallback(reason.to_string(), false, report),
+        Ok(()) => match attempt(world, &missing, bound, ask, None, false, report) {
             Err(error) if error.starts_with(TING) => {
                 *report = Report::default();
-                fallback(error[TING.len()..].to_string(), report)
+                fallback(error[TING.len()..].to_string(), false, report)
             }
             result => result,
         },
     };
+    if let Some(reason) = missing.unusable_reason() {
+        if !matches!(&result, Err(error) if cjin_runner::ended_by_stop(error) || cjin_runner::at_bound(error)) {
+            let met = std::mem::take(report);
+            let error = result.err();
+            result = fallback(reason, true, report);
+            crate::merge_attempt::merge_attempt(met, error, result.is_ok(), report);
+        }
+    }
+    if let Some(met) = missing.unusable_at() {
+        report.add_slower_path(cjin_report::SlowerReason::StoreUnusable, met);
+    }
+    if let Some(met) = bound.fired_at() {
+        report.add_slower_path(cjin_report::SlowerReason::CheckDeadline, met);
+    }
     report.check_deadline = bound.deadline();
     world.runners.finish();
     report.findings.extend(world.runners.notes());
@@ -89,10 +107,11 @@ pub fn prove_within(world: &World, ask: &Ask, report: &mut Report, bound: &Bound
     result
 }
 
-fn attempt(world: &World, missing: &MissingStore, bound: &BoundedRows, ask: &Ask, wide: Option<String>, report: &mut Report)
+fn attempt(world: &World, missing: &MissingStore, bound: &BoundedRows, ask: &Ask, wide: Option<String>, store: bool, report: &mut Report)
     -> Result<Proved, String> {
-    let scope = Scope::open(world, ask, wide, &mut report.findings)?;
+    let scope = Scope::open(world, ask, wide, store, &mut report.findings)?;
     report.wide = scope.wide.clone();
+    report.wide_store = scope.wide_store;
     let ignored = crate::ignored::stored_ignored(world)?;
     let mut unsettled = if scope.changed.is_empty() { BTreeSet::new() } else { crate::failing::unsettled(world, &scope)? };
     if !ask.include_ignored {
@@ -187,6 +206,9 @@ impl Run<'_> {
                 let changed = self.scope.changed.get(&key).map(|c| c.files.as_slice()).unwrap_or_default();
                 self.forget_reached(picked, &reaches[&key], changed, id, level)?;
             }
+        }
+        if !self.scope.wide_store && self.missing.unusable() {
+            return Ok(());
         }
         self.run_nodes(&nodes, report)
     }

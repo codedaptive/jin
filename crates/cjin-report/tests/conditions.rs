@@ -174,11 +174,18 @@ fn report_fault_is_last_in_text_and_structured_in_json() {
     let usage = cjin_cases::ToolFault::new("usage", "cjin prove --level zut");
     let git_line = "tool fault: git; slower path: run git";
     let git_json = serde_json::json!({"reason": "git", "slower_path": "run git"});
-    for (name, faults, expected_lines, expected_json) in [
-        ("fault", vec![git.clone()], vec![git_line], git_json.clone()),
-        ("two", vec![git.clone(), usage], vec!["tool fault: usage; slower path: cjin prove --level zut", git_line], git_json.clone()),
-        ("duplicate", vec![git.clone(), git], vec![git_line], git_json),
-        ("none", vec![], vec![], serde_json::Value::Null),
+    let mut commands = cjin_cases::ToolFault::new("git", "the same command once git answers");
+    commands.commands = vec!["git status --porcelain".into(), "git rev-parse HEAD".into()];
+    let commands_json = serde_json::json!({"reason": "git", "slower_path": "the same command once git answers",
+                                          "commands": ["git status --porcelain", "git rev-parse HEAD"]});
+    for (name, faults, expected_lines, expected_json, all) in [
+        ("two git commands", vec![commands], vec!["command: git status --porcelain", "command: git rev-parse HEAD",
+         "tool fault: git; slower path: the same command once git answers"], commands_json.clone(), serde_json::json!([commands_json])),
+        ("fault", vec![git.clone()], vec![git_line], git_json.clone(), serde_json::json!([git_json])),
+        ("two", vec![git.clone(), usage], vec!["tool fault: usage; slower path: cjin prove --level zut", git_line],
+         git_json.clone(), serde_json::json!([git_json, {"reason": "usage", "slower_path": "cjin prove --level zut"}])),
+        ("duplicate", vec![git.clone(), git], vec![git_line], git_json.clone(), serde_json::json!([git_json])),
+        ("none", vec![], vec![], serde_json::Value::Null, serde_json::json!([])),
     ] {
         let mut report = Report::default();
         for fault in faults {
@@ -190,6 +197,7 @@ fn report_fault_is_last_in_text_and_structured_in_json() {
         assert_eq!(lines.collect::<Vec<_>>(), expected_lines, "{name}");
         let value: serde_json::Value = serde_json::from_str(&report.json()).unwrap();
         assert_eq!(value.get("fault"), Some(&expected_json), "{name}");
+        assert_eq!(value["faults"], all, "{name}");
     }
 }
 
@@ -216,7 +224,7 @@ fn refusal_keeps_counts_findings_and_tests_without_a_result() {
             "exit": 4, "inventory": 1, "answered": 0, "ran": 0, "skipped": [], "remaining": 1,
             "tests": [{"test": "p:t", "outcome": "unproven", "result_id": null, "answered": false,
                        "disputed": false, "seconds": 0.0, "why": ["new test"]}],
-            "refusal": "cannot proceed", "fault": null, "findings": ["one finding"], "feedback": [],
+            "refusal": "cannot proceed", "fault": null, "faults": [], "findings": ["one finding"], "feedback": [],
             "receipts": [], "not_run": [], "left_out": [], "planned": [], "size": null, "wide": null,
             "check_deadline": null
         })
