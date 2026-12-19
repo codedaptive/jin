@@ -6,7 +6,7 @@ use crate::declaration_edits::declaration_edits;
 use crate::{Ask, World};
 use cjin_nodes::{Node, Tree, ROOT};
 use cjin_repo::FileStates;
-use cjin_report::ToolFault;
+use cjin_cases::ToolFault;
 use cjin_rows::{Row, ABSENT, OUT};
 use cjin_store::Receipt;
 use cjin_ting::{Reach, TestFile};
