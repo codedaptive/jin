@@ -80,6 +80,9 @@ pub trait Observations {
 pub trait RegistrationIndex {
     /// Only the named tests, including their latest keys and durations.
     fn registrations_of(&self, tests: &[String]) -> Result<Registrations, String>;
+    fn latest_keys(&self, tests: &[String]) -> Result<HashMap<String, String>, String> {
+        Ok(self.registrations_of(tests)?.latest_key)
+    }
     /// The rows of one registration.
     fn rows_of(&self, test: &str, key: &str) -> Result<Vec<Row>, String>;
 }
