@@ -21,7 +21,7 @@ impl Run<'_> {
         };
         for case in inventory.tests.iter().filter_map(|test| TestCase::parse(test, runner)) {
             let file = adapter.file_of(&case).map_err(|e| {
-                if cjin_runner::ended_by_stop(&e) {
+                if cjin_runner::ended_by_stop(&e) || cjin_runner::at_bound(&e) || cjin_report::ToolFault::from_text(&e).is_some() {
                     return e;
                 }
                 cjin_report::ToolFault::internal().error(e.strip_prefix("4:").or_else(|| e.strip_prefix("3:")).unwrap_or(&e))
