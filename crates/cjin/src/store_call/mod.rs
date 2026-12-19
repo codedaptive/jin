@@ -6,12 +6,13 @@ mod or_missing;
 mod results_unreadable;
 mod saying;
 mod unusable;
+mod unusable_reason;
 
 use cjin_store::Deadline;
-use std::sync::atomic::AtomicBool;
+use std::sync::OnceLock;
 
 pub(crate) struct StoreCall {
     deadline: Deadline,
-    said: AtomicBool,
+    reason: OnceLock<String>,
     say: Box<dyn Fn(&str) + Send + Sync>,
 }
