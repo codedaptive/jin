@@ -7,19 +7,18 @@ fn interrupted(body: &str, cause: &str) {
         std::fs::write(ctx.evaluator.top().join("sample/test_a.py"), test).unwrap();
         let case = TestCase::parse(ID, &ctx.config.runners[0]).unwrap();
         let runner = Pytest::new(ctx);
-        let run = runner.run(&case).unwrap();
-        assert_eq!(run.outcome, "error");
+        assert_unknown(runner.run(&case), ID);
         assert_fault_note(&runner.notes(), ID, cause);
     });
 }
 
 #[test]
-fn missing_scans_keep_the_error() {
+fn missing_scans_leave_the_test_unknown_and_name_the_fault() {
     interrupted("pass", "cannot read pytest scans");
 }
 
 #[test]
-fn truncated_scans_keep_the_error() {
+fn truncated_scans_leave_the_test_unknown_and_name_the_fault() {
     let body = r#"from __main__ import write_scans
     path = sys.orig_argv[3]
     write_scans(path, probes=['/missing.py'])
@@ -34,8 +33,7 @@ fn successive_traces_receive_distinct_scan_arguments_outside_the_environment() {
         let runner = Pytest::new(Execution { tracer: &tracer, ..ctx });
         let case = TestCase::parse(ID, &ctx.config.runners[0]).unwrap();
         for _ in 0..2 {
-            let run = runner.run(&case).unwrap();
-            assert_eq!(run.outcome, "error");
+            assert_unknown(runner.run(&case), ID);
         }
         let calls = tracer.calls.lock().unwrap();
         assert_ne!(calls[0].args[2], calls[1].args[2]);
@@ -69,14 +67,14 @@ def test_one():
 }
 
 #[test]
-fn interrupted_pytest_keeps_the_error_and_names_the_stop() {
+fn interrupted_pytest_leaves_the_test_unknown_and_names_the_stop() {
     fixture("pytest", &[], |ctx| {
         let why = "it passed its 30 s deadline";
         let tracer = Fake::new([Traced { why: why.into(), ..Default::default() }]);
         let case = TestCase::parse(ID, &ctx.config.runners[0]).unwrap();
-        let run = Pytest::new(Execution { tracer: &tracer, ..ctx }).run(&case).unwrap();
-        assert_eq!(run.outcome, "error");
-        assert!(run.why.contains(why), "{}", run.why);
+        let runner = Pytest::new(Execution { tracer: &tracer, ..ctx });
+        assert_unknown(runner.run(&case), ID);
+        assert_fault_note(&runner.notes(), ID, why);
     });
 }
 

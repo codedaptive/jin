@@ -53,10 +53,15 @@ fn assert_fault_note(notes: &[String], id: &str, cause: &str) {
     assert!(notes.iter().any(|note| note.contains(id) && note.contains(cause)), "{notes:?}");
 }
 
+fn assert_unknown(result: Result<TestRun, RunError>, id: &str) {
+    assert!(matches!(&result, Err(RunError::Unknown { message, .. }) if message.contains(id)), "{id}: {result:?}");
+}
+
 fn check_fault(runner: &dyn Runner, config: &RunnerConfig, id: &str, cause: &str) {
     let result = runner.run(&TestCase::parse(id, config).unwrap());
     match (cause, result) {
         (START, Err(RunError::Fatal(reason))) => assert!(reason.contains(START)),
+        (LOST | UNSEEN, result) if config.kind == "pytest" => assert_unknown(result, id),
         (LOST | UNSEEN, Ok(run)) => assert_eq!(run.outcome, "error", "{id}: {cause}"),
         (_, other) => panic!("{id} reported {other:?} for {cause}"),
     }
