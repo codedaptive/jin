@@ -23,6 +23,22 @@ fn pruning_removes_unlinked_sets_and_members_including_replaced_sets() {
 }
 
 #[test]
+fn an_old_two_field_inventory_row_still_reads() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = open_store(dir.path(), "proof", Write).unwrap();
+    let rows = [Row::new(WT, "file", "v")];
+    db.save_inventory_needing("src", "key", &rows, &["a".into()], &["skip".into()], &["needs_x".into(), "needs_y".into()]).unwrap();
+    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+    assert_eq!(sql.execute("UPDATE inventory SET tests='[[\"a\"],[\"skip\"]]' WHERE source=?1 AND key=?2", ["src", "key"]).unwrap(), 1);
+    let inventories = db.inventories_of("src").unwrap();
+    assert_eq!(inventories.len(), 1);
+    assert_eq!(inventories[0].tests, ["a"]);
+    assert_eq!(inventories[0].ignored, ["skip"]);
+    assert!(inventories[0].needs_features.is_empty());
+    assert_eq!(inventories[0].rows, rows);
+}
+
+#[test]
 fn replacing_an_inventory_removes_its_unlinked_set_and_members() {
     let dir = tempfile::tempdir().unwrap();
     let db = open_store(dir.path(), "proof", Write).unwrap();
