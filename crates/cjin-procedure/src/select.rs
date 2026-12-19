@@ -97,8 +97,9 @@ pub(crate) fn select(world: &World, scope: &Scope, id: &str, level: &str, change
             found.push((test.clone(), format!("an earlier run {how} {file}")));
         }
         if kind == WT {
+            let readers = reader_names(&read);
             for (test, key) in world.store.tests_for_paths(name, None).map_err(|e| format!("4:{e}"))? {
-                if !read.iter().any(|(t, _)| *t == test) {
+                if !readers.contains(test.as_str()) {
                     built.push((test, key, format!("its stored result was built from {file}, which changed")));
                 }
             }
@@ -146,10 +147,15 @@ fn members(world: &World, built: Vec<(String, String, String)>, files: &[&String
     }).collect()
 }
 
+fn reader_names(read: &BTreeSet<(String, String)>) -> BTreeSet<&str> {
+    read.iter().map(|(test, _)| test.as_str()).collect()
+}
+
 fn changed_listing(world: &World, folder: &str, read: &BTreeSet<(String, String)>, why: &str) -> Result<Vec<(String, String, String)>, String> {
     let now = world.rows.checked_now(LIST, folder);
     let current = world.store.built_from(LIST, folder, Some(&now)).map_err(|e| format!("4:{e}"))?;
+    let readers = reader_names(read);
     Ok(world.store.built_from(LIST, folder, None).map_err(|e| format!("4:{e}"))?.into_iter()
-        .filter(|(test, key)| !current.contains(&(test.clone(), key.clone())) && !read.iter().any(|(t, _)| t == test))
+        .filter(|(test, key)| !current.contains(&(test.clone(), key.clone())) && !readers.contains(test.as_str()))
         .map(|(test, key)| (test, key, why.to_string())).collect())
 }
