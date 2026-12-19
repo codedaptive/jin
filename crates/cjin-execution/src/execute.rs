@@ -128,10 +128,12 @@ pub fn execute(
         let missing = match case.kind {
             TestKind::Cargo { .. } => run.code == Some(0) && run.output.lines().any(|l| l == "running 0 tests"),
             TestKind::Swift { .. } => false,
-            TestKind::Pytest { .. } => {
-                run.code == Some(4)
-                    && (run.output.contains("ERROR: not found:") || run.output.contains("ERROR: file or directory not found:"))
-            }
+            TestKind::Pytest { .. } => match run.code {
+                Some(4) => run.output.contains("ERROR: not found:") || run.output.contains("ERROR: file or directory not found:"),
+                Some(5) => run.output.lines().rev().find(|l| l.contains(" in "))
+                    .is_some_and(|l| l.contains(" deselected") && !l.contains("skipped") && !l.contains("error")),
+                _ => false,
+            },
         };
         if missing {
             return Err(Box::new(Refused { error: RunError::unknown(&case.id), inputs }));

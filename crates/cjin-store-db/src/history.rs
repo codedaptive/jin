@@ -1,6 +1,5 @@
 use super::predicates::*;
 use super::Database;
-use ccsrv_db::persistence_kit::{Column, OrderClause};
 use ccsrv_db::{int_of, text_of, Db};
 use cjin_store::*;
 use sha2::{Digest, Sha256};
@@ -11,6 +10,18 @@ fn feedback_id(kind: &str, joined: &str) -> String {
 }
 
 impl History for Database {
+    fn start_call(&self, pid: u32, started_ms: i64) -> Result<i64, String> {
+        self.open_call_record(pid, started_ms)
+    }
+
+    fn close_call(&self, id: i64) -> Result<(), String> {
+        self.close_call_record(id)
+    }
+
+    fn unclosed_calls(&self) -> Result<Vec<OpenCall>, String> {
+        self.unclosed_call_records()
+    }
+
     fn pending_of(&self, tests: &[String]) -> Result<PendingTests, String> {
         self.check("pending_of", std::time::Instant::now())?;
         let mut out = PendingTests::new();
@@ -28,7 +39,7 @@ impl History for Database {
     }
 
     fn save_pending(&self, test: &str, reason: &str, inputs: &[cjin_rows::Row]) -> Result<(), String> {
-        self.check("save_pending", std::time::Instant::now())?;
+        self.marked()?;
         let files = super::encode_rows(inputs).map_err(|e| self.failure("save_pending", e))?;
         self.write("save_pending", |store| {
             let id = feedback_id("pending", test);
@@ -77,7 +88,7 @@ impl History for Database {
     }
 
     fn save_findings(&self, findings: &[Finding]) -> Result<(), String> {
-        self.check("save_findings", std::time::Instant::now())?;
+        self.marked()?;
         if findings.is_empty() { return Ok(()); }
         let rows: Vec<_> = findings.iter().map(|finding| {
             let (id, kind, test, files, message) = match finding {
@@ -124,21 +135,5 @@ impl History for Database {
                 Ok(rows.iter().map(|r| (text_of(r, "kind"), text_of(r, "message"))).collect::<Vec<_>>())
             })
             .map_err(|e| self.failure("findings", e))
-    }
-}
-
-impl Database {
-    pub fn continuing_proof(&self) -> Result<bool, String> {
-        let order = [OrderClause::descending(Column::new("invocations", "id"))];
-        self.read("continuing_proof", |store| {
-                let calls = store.query("invocations", None, &order, Some(1), None).map_err(Db::kit)?;
-                let latest = calls.first();
-                Ok(latest.is_some_and(|r| {
-                    text_of(r, "kind") == "prove"
-                        && int_of(r, "refused") == 0
-                        && int_of(r, "picked") > int_of(r, "answered") + int_of(r, "ran")
-                }))
-            })
-            .map_err(|e| self.failure("continuing_proof", e))
     }
 }
