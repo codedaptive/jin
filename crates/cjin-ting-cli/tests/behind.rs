@@ -46,6 +46,19 @@ fn r92_jin_waits_for_ting_to_catch_up_before_refusing() {
     assert!(matches!(refused, Err(TingError::Other(ref why)) if why.contains("2 files pending") && why.contains("ccting sync")), "{refused:?}");
 }
 
+#[test]
+fn a_left_out_pending_file_is_caught_up_without_sync() {
+    let dir = tempfile::tempdir().unwrap();
+    let body = r#"echo '{"pending":1,"fresh":false,"completeness":{"reasons":[{"kind":"stale","detail":"pending: skip.rs"}]}}'; exit 3"#;
+    let excluded = ting(dir.path(), "excluded", body).with_catch_up(Duration::from_secs(2));
+    assert_eq!(excluded.check_fresh(&BTreeSet::from(["skip.rs".to_string()])), Ok(()));
+    assert!(!dir.path().join("excluded.synced").exists());
+    let included = ting(dir.path(), "included", body).with_catch_up(Duration::from_secs(2));
+    assert!(matches!(included.check_fresh(&BTreeSet::new()), Err(TingError::Other(_))));
+    let duplicate = ting(dir.path(), "duplicate", r#"echo '{"pending":2,"fresh":false,"completeness":{"reasons":[{"kind":"stale","detail":"pending: skip.rs"},{"kind":"stale","detail":"1 file differs on disk from the index: skip.rs"}]}}'"#).with_catch_up(Duration::from_secs(2));
+    assert!(matches!(duplicate.check_fresh(&BTreeSet::from(["skip.rs".to_string(), "other".to_string()])), Err(TingError::Other(ref why)) if why.contains("stale: 2 files pending in Ting's index")));
+}
+
 fn scripted_ting(dir: &std::path::Path, body: &str) -> CliTing {
     let path = dir.join("ccting");
     std::fs::write(&path, format!("#!/bin/sh\nDIR={dir:?}\n{body}\n")).unwrap();
