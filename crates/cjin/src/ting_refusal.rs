@@ -1,11 +1,16 @@
-use cjin_ting::TingError;
+use cjin_ting::{NotReady, TingError};
+use std::path::Path;
 
-pub(crate) fn ting_refusal(error: TingError) -> String {
-    match error {
-        TingError::NotYet { .. } => format!("4:{error}"),
-        TingError::Other(msg) if msg.contains("was stopped at the bound") => {
-            format!("4:the bound passed before the first test could be launched; 0 test runs started. {msg}")
-        }
-        _ => format!("3:{error}"),
-    }
+pub(crate) fn ting_refusal(top: &Path, command: &str, error: TingError) -> String {
+    let reason = NotReady::from_error(error, cjin_ting_cli::CATCH_UP);
+    let top = top.display();
+    let fix = match reason {
+        NotReady::Missing => "put ccting on PATH or set CJIN_CCTING to its path".to_string(),
+        NotReady::NoIndex => format!("ccting init {top}"),
+        NotReady::TooOld(_) => "install Ting 1.0.1 or later".to_string(),
+        _ => return format!("4:Ting is not ready for {top}: {reason}. Nothing was written.\n\
+            tool fault: ting-not-ready; slower path: {command} once Ting is ready, or a jin.toml written by hand"),
+    };
+    format!("4:Ting cannot answer for {top}: {reason}. Nothing was written.\n\
+        tool fault: no-ting; slower path: {fix}, then {command}; or a jin.toml written by hand")
 }

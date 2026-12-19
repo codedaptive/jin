@@ -1,4 +1,4 @@
-use crate::{held_spawn, wait_bounded, Ended, Pipes};
+use crate::{own_group, wait_bounded, Ended, Pipes};
 use std::process::{Command, Stdio};
 
 pub fn run_bounded(command: &mut Command) -> Result<Ended, String> {
@@ -7,9 +7,9 @@ pub fn run_bounded(command: &mut Command) -> Result<Ended, String> {
     if let Some(ended) = Ended::too_late() {
         return Ok(ended);
     }
-    let (mut child, mut family) = held_spawn(command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()))
+    let mut child = own_group(command).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()
         .map_err(|e| format!("{program}: {e}"))?;
     let pipes = Pipes::take(&mut child);
-    let status = wait_bounded(&mut child, &mut family, limit)?;
+    let status = wait_bounded(&mut child, limit)?;
     Ok(Ended::from_drained(&program, status, pipes.drain(), limit, bounded))
 }

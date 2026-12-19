@@ -10,7 +10,7 @@ trait Waitable {
 
 struct Watched<'a> {
     child: &'a mut Child,
-    family: &'a mut crate::Family,
+    family: crate::Family,
 }
 
 impl Waitable for Watched<'_> {
@@ -23,7 +23,9 @@ impl Waitable for Watched<'_> {
     }
 
     fn stop_tree(&mut self) {
-        self.family.stop(self.child);
+        #[cfg(unix)]
+        self.family.end(self.child.id());
+        crate::stop_tree(self.child);
     }
 }
 
@@ -58,8 +60,11 @@ fn wait_on(
     }
 }
 
-pub fn wait_stoppable(child: &mut Child, family: &mut crate::Family, until: Option<Instant>) -> Result<WaitEnd, String> {
-    let mut watched = Watched { child, family };
+pub fn wait_stoppable(child: &mut Child, until: Option<Instant>) -> Result<WaitEnd, String> {
+    let mut watched = Watched {
+        child,
+        family: crate::Family::default(),
+    };
     wait_on(&mut watched, until, crate::stop_requested)
 }
 

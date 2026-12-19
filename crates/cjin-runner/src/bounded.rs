@@ -1,8 +1,8 @@
 use std::process::{Child, Command, ExitStatus};
 use std::time::{Duration, Instant};
 
-pub fn wait_bounded(child: &mut Child, family: &mut crate::Family, limit: Duration) -> Result<Option<ExitStatus>, String> {
-    Ok(match wait_watched(child, family, limit, None)? {
+pub fn wait_bounded(child: &mut Child, limit: Duration) -> Result<Option<ExitStatus>, String> {
+    Ok(match wait_watched(child, limit, None)? {
         Waited::Exited(status) => Some(status),
         Waited::Limit | Waited::Quiet => None,
     })
@@ -34,19 +34,20 @@ pub enum Waited {
     Quiet,
 }
 
-pub fn wait_watched(child: &mut Child, family: &mut crate::Family, limit: Duration, quiet: Option<(&Watch, Duration)>) -> Result<Waited, String> {
+pub fn wait_watched(child: &mut Child, limit: Duration, quiet: Option<(&Watch, Duration)>) -> Result<Waited, String> {
     let end = Instant::now() + limit;
+    let mut family = crate::Family::default();
     let mut next_look = Instant::now();
     loop {
         if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
             return Ok(Waited::Exited(status));
         }
         if Instant::now() >= end {
-            family.stop(child);
+            stop_family(child, &mut family);
             return Ok(Waited::Limit);
         }
         if quiet.is_some_and(|(watch, most)| watch.quiet() >= most) {
-            family.stop(child);
+            stop_family(child, &mut family);
             return Ok(Waited::Quiet);
         }
         if Instant::now() >= next_look {
@@ -64,5 +65,19 @@ pub fn own_group(command: &mut Command) -> &mut Command {
 }
 
 pub fn stop_tree(child: &mut Child) {
-    crate::Family::default().stop(child);
+    stop_family(child, &mut crate::Family::default());
+}
+
+fn stop_family(child: &mut Child, family: &mut crate::Family) {
+    #[cfg(unix)]
+    family.end(child.id());
+    #[cfg(unix)]
+    if let Ok(pid) = libc::pid_t::try_from(child.id()) {
+        // SAFETY: kill only sends a signal; a negative pid names the child's own process group.
+        unsafe {
+            libc::kill(-pid, libc::SIGKILL);
+        }
+    }
+    let _ = child.kill();
+    let _ = child.wait();
 }
