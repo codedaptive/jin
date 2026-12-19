@@ -1,4 +1,5 @@
-use super::inputs::{among, among_ints, rows_at, CHUNK};
+use super::inputs::{among, among_ints, CHUNK};
+use super::set_cache::SetCache;
 use super::predicates::{all_eq, eq};
 use ccsrv_db::persistence_kit::RowStore;
 use ccsrv_db::{int_of, text_of, Db, DbError};
@@ -6,18 +7,19 @@ use cjin_rows::{Row, GROUP};
 use std::collections::BTreeSet;
 
 pub(super) fn sweep_sets(store: &dyn RowStore, mut digests: BTreeSet<String>) -> Result<(), DbError> {
+    let mut cache = SetCache::default();
     while let Some(digest) = digests.pop_first() {
         if linked(store, &[&digest])? {
             continue;
         }
         let which = eq("input_sets", "digest", &digest);
-        let sets = store.query("input_sets", Some(&which), &[], Some(1), None).map_err(Db::kit)?;
-        let Some(set) = sets.first() else { continue };
-        let positions: Vec<usize> = serde_json::from_str(&text_of(set, "members"))
-            .map_err(|e| DbError::Backend(e.to_string()))?;
+        if store.count("input_sets", Some(&which)).map_err(Db::kit)? == 0 {
+            continue;
+        }
+        let rows = cache.rows(store, &digest)?;
         store.delete("input_sets", &which).map_err(Db::kit)?;
         store.delete("input_members", &eq("input_members", "digest", &digest)).map_err(Db::kit)?;
-        for row in rows_at(store, &positions)?.iter().filter(|r| r.kind == GROUP) {
+        for row in rows.iter().filter(|r| r.kind == GROUP) {
             if live(store, row)? {
                 continue;
             }

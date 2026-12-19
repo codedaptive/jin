@@ -1,4 +1,5 @@
 use super::inputs::{positions_of, Inputs};
+use super::next_position::next_position;
 use super::predicates::{eq, keys, values};
 use super::Database;
 use ccsrv_db::persistence_kit::{Column, RowStore, StoragePredicate};
@@ -20,13 +21,13 @@ impl Database {
         let wanted: Vec<&Row> = wanted.iter().collect();
         loop {
             let (start, positions) = self.read("publish", |store| {
-                Ok((store.count("input_rows", None).map_err(Db::kit)?, positions_of(store, &wanted)?))
+                Ok((next_position(store)?, positions_of(store, &wanted)?))
             }).map_err(|e| self.failure("publish", e))?;
             let mut inputs = Inputs { start, positions, added: vec![], sets: HashMap::new(), links: vec![], groups: HashSet::new() };
             let prepared = prepare(&mut inputs)?;
             let Inputs { added, sets, links, .. } = inputs;
             let committed = self.write("publish", |store| {
-                if !added.is_empty() && store.count("input_rows", None).map_err(Db::kit)? != start {
+                if !added.is_empty() && next_position(store)? != start {
                     return Ok(false);
                 }
                 for (offset, row) in added.iter().enumerate() {
