@@ -39,7 +39,7 @@ pub fn to_remove<E>(
     for (key, (status, rows)) in classified {
         let newest_failure = status.fails && newest.contains(key);
         let keep = |(r, older): &(&StoredResult, bool)| {
-            (!older && recent(key))
+            (!older && !r.forgotten && recent(key))
                 || (!r.forgotten && (newest_failure || held.contains(&r.id) || live.contains(&r.id)))
         };
         if rows.iter().any(keep) {
