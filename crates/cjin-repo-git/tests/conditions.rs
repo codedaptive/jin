@@ -9,6 +9,27 @@ fn rejects_non_worktree_and_unknown_tree() {
 }
 
 #[test]
+fn a_shallow_clone_is_a_tool_fault() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().canonicalize().unwrap().join("source");
+    std::fs::create_dir(&source).unwrap();
+    let git = |at: &std::path::Path, args: &[&str]| {
+        git_lines(at, &["-c", "user.name=Fixture", "-c", "user.email=test@example.invalid"].into_iter().chain(args.iter().copied()).collect::<Vec<_>>())
+            .unwrap()
+    };
+    git(&source, &["init", "-q"]);
+    git(&source, &["commit", "-q", "--allow-empty", "-m", "first"]);
+    git(&source, &["commit", "-q", "--allow-empty", "-m", "second"]);
+    let url = format!("file://{}", source.display());
+    git(dir.path(), &["clone", "-q", "--depth", "1", &url, "shallow"]);
+    assert_eq!(
+        open_repo(&dir.path().join("shallow")).unwrap_err(),
+        "4:This is a shallow clone: it hides the repository's first commit, which is the repository's id.\n\
+         tool fault: shallow-clone; slower path: git fetch --unshallow, then the same command"
+    );
+}
+
+#[test]
 fn lowest_root_and_commit_states_survive_worktree_changes() {
     let dir = tempfile::tempdir().unwrap();
     let top = dir.path().canonicalize().unwrap();
