@@ -1,4 +1,6 @@
-use crate::prove::Run;
+use crate::prove::{Decision, Run};
+use crate::unknown_root::unknown_root;
+use std::collections::BTreeSet;
 use cjin_report::Report;
 
 impl Run<'_> {
@@ -6,6 +8,19 @@ impl Run<'_> {
         report.plan = true;
         let known = self.known(&self.undeclared_planned(), self.ask.include_ignored)?;
         self.plan(report, &known);
+        let mut seen = BTreeSet::new();
+        for key @ (id, _) in &self.order {
+            let Some(Decision::Picked(picked)) = self.decided.get(key) else { continue };
+            for (runner, _, target) in self.needed(id, picked) {
+                let source = format!("{runner}:{target}");
+                if !seen.insert((id, source.clone())) {
+                    continue;
+                }
+                if let Some((line, _)) = unknown_root(self.world, id, &source)? {
+                    report.findings.push(line);
+                }
+            }
+        }
         if !self.decided.is_empty() {
             report.size = Some(self.plan_size()?);
         }

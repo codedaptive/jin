@@ -102,6 +102,7 @@ fn r78_a_failed_listing_is_only_used_for_its_own_call() {
         result.unwrap();
         assert!(plan.refusal.is_none(), "{}", plan.text());
         assert!(!plan.text().contains("a cannot be listed"));
+        assert_eq!(plan.findings.iter().filter(|line| line.contains("py:a") && line.contains("no listing is kept for this code")).count(), 1, "{}", plan.text());
         let listings = || repo.listed.lock().unwrap().iter().filter(|source| *source == "py:a").count();
         assert_eq!(listings(), 1);
         let (second, result) = repo.prove("zut", Some("a"), false, false);
@@ -113,6 +114,40 @@ fn r78_a_failed_listing_is_only_used_for_its_own_call() {
             assert!(second.refusal.is_none(), "{}", second.text());
             assert_eq!(ran(&second), ["py:a/test_one.py::test_one"]);
         }
+    }
+}
+
+#[test]
+fn failed_listing_reads_decide_what_proven_and_plan_can_report() {
+    use cjin_store::Inventories;
+    for tracked in [false, true] {
+        let mut repo = Repo::new();
+        repo.edit("a/src.py", "2");
+        repo.failed_reads.insert("py:a".into(), vec!["a/src.py".into(), "a/test_one.py".into()]);
+        if !tracked {
+            repo.untracked.push("a/test_one.py".into());
+        }
+        let (proof, result) = repo.prove("zut", Some("a"), false, false);
+        assert!(result.err().unwrap().contains("a does not compile"));
+        if !tracked {
+            assert_eq!(proof.findings.join("\n").matches("a/test_one.py").count(), 1, "{}", proof.text());
+            assert!(repo.store.inventories_of("py:a").unwrap().is_empty());
+            continue;
+        }
+        let (proven, result) = repo.proven("zut", Some("a"));
+        result.unwrap();
+        let (plan, result) = repo.prove("zut", Some("a"), true, false);
+        result.unwrap();
+        for report in [&proven, &plan] {
+            let lines: Vec<_> = report.findings.iter().filter(|line| line.contains("tests of py:a")).collect();
+            assert_eq!(lines.len(), 1, "{}", report.text());
+            assert!(lines[0].contains("cannot be known: its listing failed: a does not compile"), "{}", report.text());
+            assert!(!lines[0].contains("no listing is kept"));
+            assert!(report.refusal.is_none());
+        }
+        assert_eq!(plan.exit, 0);
+        assert_eq!(proven.exit, 1);
+        assert!(proven.findings.iter().any(|line| line.starts_with("not proven: zone:a zut") && line.contains("listing of py:a failed")));
     }
 }
 

@@ -89,6 +89,7 @@ fn item_2_a_build_failure_without_reads_is_not_replayed() {
     let (plan, _) = repo.prove("zut", Some("a"), true, false);
     assert!(plan.refusal.is_none(), "{}", plan.text());
     assert!(!plan.text().contains("a does not compile"));
+    assert_eq!(plan.findings.iter().filter(|line| line.contains("py:a") && line.contains("no listing is kept for this code")).count(), 1, "{}", plan.text());
     let (proven, result) = repo.proven("zut", Some("a"));
     result.unwrap();
     assert_eq!(proven.exit, 1, "{}", proven.text());

@@ -2,6 +2,7 @@ use cjin_discovery::MissingStore;
 use crate::failing::failing;
 use crate::holds::broken;
 use crate::scope::Scope;
+use crate::unknown_root::unknown_root;
 use crate::{Ask, World};
 use cjin_nodes::ROOT;
 use cjin_report::Report;
@@ -28,19 +29,15 @@ fn check_receipts(world: &World, level: &str, zone: Option<&str>, report: &mut R
         nodes.push((ROOT.to_string(), &scope.repo_levels));
     }
     let mut missing = 0;
-    let tracked = |name: &str| world.rows.tracked(name);
-    let current = |row: &cjin_rows::Row| world.rows.current(row);
     for (id, asked) in &nodes {
+        let failed = report_roots(world, &scope, id, report)?;
         let (code, now) = scope.code(id);
-        for runner in &world.config.runners {
-            for root in runner.roots.iter().filter(|root| scope.overlaps(id, &root.path)) {
-                let source = format!("{}:{}", runner.name, root.path);
-                if cjin_discovery::matching_inventory(world.store, &source, &current, &tracked)?.is_none() {
-                    report.findings.push(format!("{id}: the tests of {source} are not known: no listing is kept for this code."));
-                }
-            }
-        }
         for word in asked.iter() {
+            if let Some(source) = &failed {
+                missing += 1;
+                report.findings.push(format!("not proven: {id} {word}: its tests cannot be known (the listing of {source} failed). prove --level {word} proves it."));
+                continue;
+            }
             let receipt = world.store.receipt_for(id, word, &code).map_err(|e| format!("4:{e}"))?;
             let mut why = match &receipt {
                 Some(receipt) => broken(world, receipt)?.or_else(|| {
@@ -74,4 +71,20 @@ fn check_receipts(world: &World, level: &str, zone: Option<&str>, report: &mut R
     }
     report.exit = i32::from(missing > 0);
     Ok(())
+}
+
+fn report_roots(world: &World, scope: &Scope, id: &str, report: &mut Report) -> Result<Option<String>, String> {
+    let mut failed = None;
+    for runner in &world.config.runners {
+        for root in runner.roots.iter().filter(|root| scope.overlaps(id, &root.path)) {
+            let source = format!("{}:{}", runner.name, root.path);
+            if let Some((line, kept_failure)) = unknown_root(world, id, &source)? {
+                report.findings.push(line);
+                if kept_failure {
+                    failed.get_or_insert(source);
+                }
+            }
+        }
+    }
+    Ok(failed)
 }

@@ -56,6 +56,7 @@ mod undeclared_test_file;
 mod unknown_level;
 #[cfg(test)]
 mod unknown_level_tests;
+mod unknown_root;
 mod unrun_ignored;
 mod unzoned_level;
 #[cfg(test)]

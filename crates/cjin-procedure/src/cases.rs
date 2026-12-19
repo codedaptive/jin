@@ -57,6 +57,7 @@ impl Run<'_> {
             let lines = refused.faulted.iter().map(|(source, message)| format!("{source}: {message}"));
             report.refusal = Some(report.refusal.take().into_iter().chain(lines).collect::<Vec<_>>().join("\n"));
         }
+        report.findings.extend(refused.untracked);
         if let Some(fatal) = refused.fatal {
             return Err(fatal);
         }
@@ -68,7 +69,6 @@ impl Run<'_> {
         self.gone |= !refused.findings.is_empty();
         self.failed.extend(refused.failed.iter().cloned());
         report.findings.extend(refused.findings);
-        report.findings.extend(refused.untracked);
         self.unlisted.extend(refused.pending.iter().map(|(case, _)| case.clone()));
         report.pending.extend(refused.pending);
         self.ignored.extend(ignored.iter().cloned());

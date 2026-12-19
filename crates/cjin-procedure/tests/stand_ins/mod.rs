@@ -42,6 +42,7 @@ pub struct Repo {
     pub inline: BTreeMap<String, String>,
     pub uncertain: Vec<String>,
     pub failing: Vec<String>,
+    pub failed_reads: BTreeMap<String, Vec<String>>,
     pub broken: Vec<String>,
     pub faulting: Vec<String>,
     pub outside: BTreeMap<String, String>,
@@ -84,7 +85,7 @@ impl Repo {
         let outcomes = TESTS.iter().map(|(f, _)| (id(f), "pass".to_string())).collect();
         Repo {
             ignored: Vec::new(), bounded: Vec::new(), include_ignored: false,
-            untracked: Vec::new(),
+            untracked: Vec::new(), failed_reads: BTreeMap::new(),
             base: states.clone(), states, undeclared: Vec::new(), declared: Vec::new(), reaches, notes: Vec::new(), stale: Vec::new(), outcomes,
             reasons: BTreeMap::new(), outputs: BTreeMap::new(),
             reads: BTreeMap::new(), silent: Vec::new(), inline: BTreeMap::new(), uncertain: Vec::new(), failing: Vec::new(), broken: Vec::new(), faulting: Vec::new(),
@@ -152,15 +153,16 @@ impl Repo {
         } else {
             BTreeMap::new()
         };
+        let mut disk = self.states.clone();
+        disk.retain(|file, _| !self.sparse.contains(file));
+        let rows = States(disk, PathBuf::from("/repo"), self.outside.clone(), &self.untracked);
         let runners = Fakes {
+            failed_reads: &self.failed_reads, rows: &rows,
             ignored: &self.ignored, bounded: &self.bounded,
             results: self.results(), inline: self.inline.clone(), failing: self.failing.clone(), broken: self.broken.clone(), faulting: self.faulting.clone(), listed: &self.listed,
             kill: self.kill.clone(), active: Default::default(), peak: &self.peak, started: Default::default(), files,
             parallel: self.jobs > 1, prepared: &self.prepared, holders: self.holders.clone(), sparse: self.sparse.iter().cloned().collect(),
         };
-        let mut disk = self.states.clone();
-        disk.retain(|file, _| !self.sparse.contains(file));
-        let rows = States(disk, PathBuf::from("/repo"), self.outside.clone(), &self.untracked);
         let refusing = refusing::Refusing(&self.store, self.refuse, &self.asked, &self.unreadable, &self.unusable, &self.unusable_at, &self.save_fails, Mutex::new(None), Mutex::new(false));
         let store: &(dyn cjin_store::Store + Sync) = &refusing;
         let ready = |_: std::time::Duration| self.budget.is_none_or(|budget| runners.started.load(std::sync::atomic::Ordering::SeqCst) < budget);
@@ -269,6 +271,8 @@ struct Fakes<'a> {
     results: BTreeMap<String, Result<TestRun, RunError>>,
     inline: BTreeMap<String, String>,
     failing: Vec<String>,
+    failed_reads: &'a BTreeMap<String, Vec<String>>,
+    rows: &'a States<'a>,
     broken: Vec<String>,
     faulting: Vec<String>,
     listed: &'a Mutex<Vec<String>>,
@@ -295,14 +299,19 @@ impl Runners for Fakes<'_> {
 
 impl Runner for Fakes<'_> {
     fn list(&self, runner: &RunnerConfig, root: &str) -> Result<Discovery, ListingError> {
-        self.listed.lock().unwrap().push(format!("{}:{root}", runner.name));
-        if self.failing.contains(&format!("{}:{root}", runner.name)) {
+        let source = format!("{}:{root}", runner.name);
+        self.listed.lock().unwrap().push(source.clone());
+        if let Some(files) = self.failed_reads.get(&source) {
+            let reads = files.iter().map(|name| self.rows.now(WT, name)).collect();
+            return Err(ListingError::Failed { message: format!("{root} does not compile"), reads });
+        }
+        if self.failing.contains(&source) {
             return Err(ListingError::Pending { message: format!("{root} cannot be listed"), tracer_fault: false, tests: Vec::new() });
         }
-        if self.broken.contains(&format!("{}:{root}", runner.name)) {
+        if self.broken.contains(&source) {
             return Err(ListingError::Fatal(format!("{root} does not compile")));
         }
-        if self.faulting.contains(&format!("{}:{root}", runner.name)) {
+        if self.faulting.contains(&source) {
             return Err(ListingError::Fatal(format!("4:{root} listing was stopped at the 360 s deadline, with every process it started.")));
         }
         let tests: Vec<String> = self.results.keys().filter(|id| {
