@@ -10,7 +10,7 @@ impl Cargo<'_> {
             return Err(format!("{} is not a cargo test", case.id).into());
         };
         ctx.config.runner(&case.runner).ok_or_else(|| format!("no runner {}", case.runner))?;
-        let mut rows = Vec::new();
+        let rows = Vec::new();
         let mut known = BTreeSet::new();
         if let Some(store) = self.reads {
             for item in cases { known.extend(self.store.programs(store, &item.id)); }
@@ -32,7 +32,7 @@ impl Cargo<'_> {
             args.extend(doctest::selector(&build.doc_names(ctx.evaluator.top(), root)?, name)?);
             (cargo(), vec![LibtestRun { cases: 0..1, args }], ctx.evaluator.top().to_owned(), doctest::environment(&build))
         } else {
-            let copy = self.outputs.lock().unwrap_or_else(|e| e.into_inner()).launch(self, &build, case, &mut rows, &mut members)?;
+            let copy = self.outputs.lock().unwrap_or_else(|e| e.into_inner()).launch(self, &build, case, &mut members)?;
             let dir = ctx.evaluator.top().join(root);
             let mut env = vec![("CARGO_MANIFEST_DIR".to_string(), dir.to_string_lossy().into_owned())];
             if cases.len() > 1 { env.push(("JIN_NAMED_READS".into(), "1".into())); }

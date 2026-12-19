@@ -83,7 +83,7 @@ impl Artifacts {
         Ok(exclusive)
     }
 
-    pub(super) fn launch(&mut self, runner: &Cargo, build: &CargoBuild, case: &TestCase, rows: &mut Vec<Row>, built: &mut Vec<Row>)
+    pub(super) fn launch(&mut self, runner: &Cargo, build: &CargoBuild, case: &TestCase, built: &mut Vec<Row>)
         -> Result<PathBuf, RunError> {
         let TestKind::Cargo { root, kind, target, .. } = &case.kind else { unreachable!() };
         let binary = build.binary(root, kind, target)?;
@@ -108,9 +108,8 @@ impl Artifacts {
         built.extend(compiled.iter().cloned());
         if let Some(file) = runner.ctx.evaluator.changed_since(compiled, staged.built) {
             let why = format!("{file} changed after {} was built. Prove again when nothing is editing the tree.", case.id);
-            let inputs = rows.iter().chain(built.iter()).map(|r| runner.ctx.evaluator.now(&r.kind, &r.name)).collect();
             return Err(RunError::Pending {
-                message: why, fault: None, tracer_fault: false, tree_changed: true, retry_on_change: Some(inputs),
+                message: why, fault: None, tracer_fault: false, tree_changed: true, retry_on_change: None,
                 reads: Vec::new(),
             });
         }

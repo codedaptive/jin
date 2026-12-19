@@ -10,7 +10,8 @@ use serde_json::json;
 use std::{env, fs, os::unix::fs::PermissionsExt, path::Path};
 
 fn script(path: &Path, body: &str) {
-    let shell = if cfg!(target_os = "macos") { "/opt/homebrew/bin/bash" } else { "/bin/bash" };
+    let homebrew = Path::new("/opt/homebrew/bin/bash");
+    let shell = if cfg!(target_os = "macos") && homebrew.exists() { "/opt/homebrew/bin/bash" } else { "/bin/bash" };
     fs::write(path, format!("#!{shell}\nset -eu\n{body}\n")).unwrap();
     fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
 }

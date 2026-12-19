@@ -75,7 +75,7 @@ pub fn execute(
     });
     if !stopped || stop.is_some() {
         let checked = super::check::observations(&case.id, &causes, scan_error, &run.leftovers, edited.as_deref(), refusal,
-            || super::changes::snapshot(ctx, &inputs, edited.as_deref()));
+            || super::snapshot::snapshot(ctx, &inputs));
         if checked.is_err() && stop == Some(Stop::Bound) {
             return Err(Box::new(Refused { error: bounded(), inputs }));
         }
