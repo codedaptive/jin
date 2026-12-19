@@ -122,7 +122,17 @@ impl Swift<'_> {
         }
         let found: Vec<Option<&End>> = ids.iter().map(|id| ended.get(id)).collect();
         if let Some(missing) = found.iter().position(Option::is_none) {
-            return Err(reported(&ids, &ended, &base).unwrap_or_else(|| RunError::unknown(&cases[missing].id)));
+            return Err(reported(&ids, &ended, &base).unwrap_or_else(|| {
+                let id = &cases[missing].id;
+                if cases.len() > 1 {
+                    return RunError::unknown(id);
+                }
+                #[cfg(unix)]
+                let signal = std::os::unix::process::ExitStatusExt::signal(&status);
+                #[cfg(not(unix))]
+                let signal = None;
+                RunError::no_result(id, run_reason(false, status.code(), signal, false))
+            }));
         }
         let failed = found.iter().flatten().any(|end| end.outcome != "pass");
         if !status.success() && !failed {

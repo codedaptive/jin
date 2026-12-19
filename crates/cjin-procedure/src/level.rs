@@ -39,11 +39,12 @@ impl Run<'_> {
         report.findings.extend(stored.foreign.iter().cloned());
         report.left_out.extend(stored.left_out.iter().map(|(case, path)| (case.id.clone(), path.clone())));
         report.answered.extend(stored.answered.iter().chain(&stored.spared).cloned());
-        if !stored.held.is_empty() {
-            let reasons = stored.held.iter().flat_map(|(_, why)| why.iter().cloned());
-            report.refusal = Some(report.refusal.take().into_iter().chain(reasons).collect::<Vec<_>>().join("\n"));
-            report.pending.extend(stored.held.iter().cloned());
+        for reason in stored.held.iter().flat_map(|(_, why)| why) {
+            if !report.findings.contains(reason) {
+                report.findings.push(reason.clone());
+            }
         }
+        report.pending.extend(stored.held.iter().cloned());
         let read = self.run_files(&stored.to_run, &stored.estimates, stored.candidates.clone(), &stored.claims, report)?;
         let taken = crate::ran_left_out::ran_left_out(report, &read, &files);
         if id != ROOT {
@@ -225,7 +226,6 @@ impl Run<'_> {
         self.proved.launched += launch.launched;
         self.proved.stopped += launch.stopped;
         self.proved.faults.extend(launch.faults);
-        self.proved.tracer_fault |= launch.tracer_fault;
         outcome.map(|()| launch.read_left_out)
     }
 }
