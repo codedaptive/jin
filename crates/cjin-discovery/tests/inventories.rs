@@ -131,32 +131,35 @@ fn a_deadline_faults_its_root_and_the_bound_ends_the_call() {
 
 #[test]
 fn a_told_stop_during_a_listing_ends_the_call_as_the_stop() {
-    let db = Memory::default();
-    let configs = [
-        RunnerConfig { name: "s".into(), kind: "swift".into(), roots: vec!["a".into()], program: None },
-        RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["b".into()], program: None },
-    ];
-    db.save_inventory("s:a", "old", &[Row::new(WT, "a", "old")], &["s:a/stale".into()], &[]).unwrap();
-    let stopped = Fake {
-        listing_error: Some(cjin_runner::ListingError::Pending {
-            message: cjin_runner::told_to_stop("swift package describe"),
-            tracer_fault: false,
-            tests: vec![],
-        }),
-        ..Default::default()
-    };
-    let runner = Fake { rows: vec![Row::new(WT, "b", "1")], ..Default::default() };
-    let (_, _, _, refused) = discover_all(
-        &configs, &|kind| if kind == "swift" { &stopped } else { &runner }, &|_| {}, &|_| "1".into(), &db,
-    ).unwrap();
-    assert_eq!(refused.stopped, Some(("s:a".to_string(), "swift package describe was stopped, with every process it started, because Jin was told to stop; it runs again on the next call.".to_string())));
-    assert_eq!(refused.failed, ["s:a"]);
-    assert_eq!(refused.messages, ["s:a: swift package describe was stopped, with every process it started, because Jin was told to stop; it runs again on the next call."]);
-    assert!(refused.faulted.is_empty());
-    assert!(refused.fatal.is_none());
-    assert!(refused.pending.is_empty());
-    assert!(db.inventories_of("r:b").unwrap().is_empty());
-    assert_eq!(db.inventories_of("s:a").unwrap().iter().map(|inventory| inventory.key.as_str()).collect::<Vec<_>>(), ["old"]);
+    for tracer_fault in [false, true] {
+        let db = Memory::default();
+        let configs = [
+            RunnerConfig { name: "s".into(), kind: "swift".into(), roots: vec!["a".into()], program: None },
+            RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["b".into()], program: None },
+        ];
+        db.save_inventory("s:a", "old", &[Row::new(WT, "a", "old")], &["s:a/stale".into()], &[]).unwrap();
+        let stopped = Fake {
+            listing_error: Some(cjin_runner::ListingError::Pending {
+                message: cjin_runner::told_to_stop("swift package describe"),
+                tracer_fault,
+                tests: vec![],
+            }),
+            ..Default::default()
+        };
+        let runner = Fake { rows: vec![Row::new(WT, "b", "1")], ..Default::default() };
+        let (_, _, _, refused) = discover_all(
+            &configs, &|kind| if kind == "swift" { &stopped } else { &runner }, &|_| {}, &|_| "1".into(), &db,
+        ).unwrap();
+        assert_eq!(refused.stopped, Some(("s:a".to_string(), "swift package describe was stopped, with every process it started, because Jin was told to stop; it runs again on the next call.".to_string())), "{tracer_fault}");
+        assert_eq!(refused.failed, ["s:a"], "{tracer_fault}");
+        assert!(refused.tracer_faulted.is_empty(), "{tracer_fault}");
+        assert_eq!(refused.messages, ["s:a: swift package describe was stopped, with every process it started, because Jin was told to stop; it runs again on the next call."]);
+        assert!(refused.faulted.is_empty());
+        assert!(refused.fatal.is_none());
+        assert!(refused.pending.is_empty());
+        assert!(db.inventories_of("r:b").unwrap().is_empty());
+        assert_eq!(db.inventories_of("s:a").unwrap().iter().map(|inventory| inventory.key.as_str()).collect::<Vec<_>>(), ["old"]);
+    }
 }
 
 #[test]
