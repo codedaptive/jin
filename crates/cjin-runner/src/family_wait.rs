@@ -1,4 +1,4 @@
-use crate::wait_stoppable::{wait_on, Watched};
+use crate::wait_on::{wait_on, Watched};
 use crate::{Family, WaitEnd};
 use std::process::Child;
 use std::time::Instant;

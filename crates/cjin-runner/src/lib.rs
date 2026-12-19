@@ -49,8 +49,7 @@ mod run_build;
 pub use run_build::run_build;
 mod wait_end;
 pub use wait_end::WaitEnd;
-mod wait_stoppable;
-pub use wait_stoppable::wait_stoppable;
+mod wait_on;
 mod held_open;
 mod held_open_by;
 #[cfg(test)]

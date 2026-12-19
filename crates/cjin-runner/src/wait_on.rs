@@ -34,10 +34,6 @@ pub(crate) fn wait_on(
 ) -> Result<WaitEnd, String> {
     let mut next_look = Instant::now();
     loop {
-        if stopped() {
-            child.stop_tree();
-            return Ok(WaitEnd::Stopped);
-        }
         match child.try_wait() {
             Ok(Some(status)) => return Ok(WaitEnd::Exited(status)),
             Err(error) => {
@@ -45,6 +41,10 @@ pub(crate) fn wait_on(
                 return Err(error.to_string());
             }
             Ok(None) => {}
+        }
+        if stopped() {
+            child.stop_tree();
+            return Ok(WaitEnd::Stopped);
         }
         if until.is_some_and(|end| Instant::now() >= end) {
             child.stop_tree();
@@ -58,10 +58,6 @@ pub(crate) fn wait_on(
     }
 }
 
-pub fn wait_stoppable(child: &mut Child, until: Option<Instant>) -> Result<WaitEnd, String> {
-    crate::Family::default().wait(child, until)
-}
-
 #[cfg(test)]
-#[path = "wait_stoppable_tests.rs"]
+#[path = "wait_on_tests.rs"]
 mod tests;

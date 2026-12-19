@@ -44,6 +44,15 @@ fn wait_on_reports_exit_stop_deadline_and_error() {
             1,
         ),
         (
+            "exit precedes stop",
+            vec![Ok(Some(three))],
+            true,
+            None,
+            Ok(WaitEnd::Exited(three)),
+            0,
+            0,
+        ),
+        (
             "stop requested",
             vec![Ok(None)],
             true,
