@@ -19,6 +19,7 @@ mod declared;
 mod declared_level;
 mod declared_levels;
 mod dropped;
+mod gone_at_run;
 mod empty;
 mod failing;
 mod file_present;

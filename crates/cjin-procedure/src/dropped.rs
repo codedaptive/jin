@@ -13,14 +13,20 @@ pub(crate) struct Dropped {
     pub ids: BTreeSet<String>,
 }
 
+pub(crate) enum Cause<'a> {
+    Listing(&'a str),
+    Absent(&'a str),
+    Run(&'a str),
+}
+
 impl Dropped {
-    fn record(&mut self, file: &str, absent: bool, missing: Missing<'_>, replacements: BTreeMap<String, &TestCase>,
+    pub(crate) fn record(&mut self, cause: Cause<'_>, missing: Missing<'_>, replacements: BTreeMap<String, &TestCase>,
         chosen: &mut BTreeMap<String, usize>) {
         let names = replacements.keys().map(String::as_str).collect::<Vec<_>>().join(", ");
-        let here = if absent {
-            format!("and its file {file} is not in this tree")
-        } else {
-            format!("though its file {file} is there and did not change")
+        let (diagnosis, reason, absent) = match cause {
+            Cause::Listing(file) => (format!("no listing names it now, though its file {file} is there and did not change"), "which no listing names now", false),
+            Cause::Absent(file) => (format!("no listing names it now, and its file {file} is not in this tree"), "which no listing names now", true),
+            Cause::Run(file) => (format!("the run of its file {file} collected no test by that id"), "which its run did not collect", false),
         };
         let result = if absent {
             "nothing runs in its place".to_string()
@@ -33,10 +39,10 @@ impl Dropped {
         for (test, why) in missing {
             self.ids.insert(test.to_string());
             self.lines.push(format!(
-                "{test} was picked ({}), but no listing names it now, {here}: it is dropped from the picks; {result}.",
+                "{test} was picked ({}), but {diagnosis}: it is dropped from the picks; {result}.",
                 why.join(", ")
             ));
-            reasons.push(format!("in place of {test}, which no listing names now"));
+            reasons.push(format!("in place of {test}, {reason}"));
             reasons.extend_from_slice(why);
         }
         for (id, case) in replacements {
@@ -59,13 +65,13 @@ impl Run<'_> {
             absent.entry(file.clone()).or_default().push((test, why));
         }
         for (file, missing) in absent {
-            dropped.record(&file, true, missing, BTreeMap::new(), &mut chosen);
+            dropped.record(Cause::Absent(&file), missing, BTreeMap::new(), &mut chosen);
         }
         if picked.all.is_some() || picked.ids.is_empty() {
             return Ok(dropped);
         }
         for (file, missing) in self.missing_by_file(picked, changed, have)? {
-            dropped.record(&file, false, missing, self.replacements(id, level, &file, have)?, &mut chosen);
+            dropped.record(Cause::Listing(&file), missing, self.replacements(id, level, &file, have)?, &mut chosen);
         }
         Ok(dropped)
     }
