@@ -256,7 +256,9 @@ stays no input.
   leaves out, the run says nothing about this code. No result from it is stored for any test it ran, failure or pass,
   so no failure stands against this code (rule 4.18). Each of those tests is left out in the same way: named, with the
   path it read, and counted as a test with no result. A folder that holds the path runs it fresh. A run Jin does not
-  trace (rule 11.5) is not covered: Jin sees none of its reads.
+  trace (rule 11.5) is not covered: Jin sees none of its reads. What Jin learned from such a run about what its tests
+  are built from, such as a program a test started that the repository builds, is not a result and is kept. It only
+  adds inputs, and more inputs can only make a result stale sooner (rule 11.8).
 - **A receipt never answers for a test it left out this way.** It answers for the tests it holds. Wherever the same
   code is proved again, a test it left out is picked again, though the receipt's hash matches (rule 4.8), and a
   folder that holds its inputs runs it.
@@ -513,7 +515,8 @@ these bounds.
 
 - **A file a sparse folder leaves out** never makes Ting not ready: Ting naming it stale or pending is passed over
   (rule 4.9). A count of pending files that names no file does make Ting not ready, because Jin cannot tell whether
-  the folder holds them.
+  the folder holds them. This holds for `init` as for `prove`: `init` neither asks Ting to catch up for a left-out
+  file nor waits on one.
 - **Any other note from Ting** is printed as Ting gave it, and the run goes on. A test Ting marks uncertain runs
   unless rule 6.6 spares it.
 - **Other verbs.** `proven`, `tests-for`, `new-test`, `forget` and `show` ask Ting nothing. `init` is not a proof: it
