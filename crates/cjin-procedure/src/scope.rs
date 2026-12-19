@@ -358,6 +358,10 @@ impl Scope {
             }
         }
         if !since.is_empty() {
+            let tests: BTreeSet<String> = self.test_files(world)?.into_iter().map(|f| f.path).collect();
+            since.retain(|file, _| tests.contains(file));
+        }
+        if !since.is_empty() {
             let states = since.keys().map(|file| (file.clone(), self.states.file(file).to_string())).collect();
             let here = current_declared(world, &states)?;
             since.retain(|file, _| matches!(here.get(file), Some(Declared::Listed(w)) if w == level));

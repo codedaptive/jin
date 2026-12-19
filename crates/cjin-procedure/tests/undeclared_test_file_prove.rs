@@ -36,6 +36,36 @@ fn prove_reads_the_declaration_from_the_file_not_from_ting() {
 }
 
 #[test]
+fn prove_does_not_pick_a_non_test_file_as_a_new_level_declaration() {
+    let mut repo = Repo::new();
+    let file = "a/helper.py";
+    repo.states.insert(file.into(), "1".into());
+    repo.base.insert(file.into(), "1".into());
+    repo.prove("zut", Some("a"), false, true).1.unwrap();
+    repo.texts.insert(file.into(), "# codechi:test zit\n".into());
+    repo.edit(file, "2");
+    repo.base.insert(file.into(), "2".into());
+    repo.reaches.insert(file.into(), vec!["a/test_two.py".into()]);
+    let (report, proved) = repo.prove("zit", Some("a"), false, false);
+    proved.unwrap();
+    assert!(!ran(&report).contains(&id("a/test_two.py")), "{}", report.text());
+}
+
+#[test]
+fn prove_reads_a_missing_listed_file_from_its_blob() {
+    let mut repo = Repo::new();
+    let file = "a/test_sparse.py";
+    repo.undeclared.push(file.into());
+    repo.outcomes.insert(id(file), "pass".into());
+    repo.blobs.insert("b10b".into(), "# codechi:test zut\n".into());
+    repo.edit(file, "b10b");
+    let (report, proved) = repo.prove("zut", Some("a"), false, false);
+    proved.unwrap();
+    assert!(!report.findings.iter().any(|f| f.contains("a/test_sparse.py declares no level")), "{}", report.text());
+    assert!(ran(&report).contains(&id(file)), "{}", report.text());
+}
+
+#[test]
 fn plan_and_run_name_the_same_undeclared_test_module() {
     let mut repo = Repo::new();
     let file = "a/one_tests.rs";
