@@ -32,7 +32,7 @@ impl Runner for Cargo<'_> {
         &self, runner: &RunnerConfig, root: &str,
     ) -> Result<(Discovery, Vec<Uncollected>), ListingError> {
         let ctx = &self.ctx;
-        let build = self.build_with_dep_info(root)?;
+        let build = self.build_with_dep_info(root, "listing-timeout")?;
         let mut listed = BinaryListings::default();
         let pending = |message, tests| ListingError::Pending { message, tracer_fault: true, tests };
         if let Some(why) = &build.unknown {
