@@ -15,4 +15,5 @@ pub struct CargoBuild {
     pub library: Vec<Row>,
     pub doctests: Option<Vec<String>>,
     pub normal: BTreeMap<String, BTreeSet<String>>,
+    pub off: BTreeSet<String>,
 }

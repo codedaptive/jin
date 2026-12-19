@@ -21,6 +21,11 @@ impl CargoBuild {
             .map(PathBuf::as_path)
             .ok_or_else(|| format!("{root} has no {kind} target {target}"))
     }
+
+    fn is_off(&self, kind: &str, target: &str) -> bool {
+        self.off.contains(&format!("{kind}/{target}"))
+            || kind == "unit" && !self.binaries.contains_key(&format!("unit/{target}")) && self.off.contains(&format!("bin/{target}"))
+    }
 }
 
 impl Artifacts {
@@ -58,8 +63,9 @@ impl Artifacts {
         for (case, _) in cases {
             let TestKind::Cargo { root, kind, target, .. } = &case.kind else { continue };
             let Some(Ok(build)) = builds.get(root) else { continue };
-            // rustc records env!("CARGO") for the whole harness. Read it once before releasing
-            // the target lock. Nested Cargo pools compete for the same 30 second test budget.
+            if build.is_off(kind, target) {
+                continue;
+            }
             if runner.parallel.load(std::sync::atomic::Ordering::Relaxed) && kind != "doc" {
                 let binary = build.binary(root, kind, target)?;
                 if *nested.entry(binary).or_insert_with(|| {
@@ -90,6 +96,12 @@ impl Artifacts {
     pub(super) fn launch(&mut self, runner: &Cargo, build: &CargoBuild, case: &TestCase, rows: &mut Vec<Row>, built: &mut Vec<Row>)
         -> Result<PathBuf, RunError> {
         let TestKind::Cargo { root, kind, target, .. } = &case.kind else { unreachable!() };
+        if build.is_off(kind, target) {
+            return Err(RunError::Gone { message: format!(
+                "dropped {}: the required features of {root}'s {kind} target {target} are off by default, so it is not a test target of the run; nothing runs or is stored for it",
+                case.id,
+            ) });
+        }
         let binary = build.binary(root, kind, target)?;
         let missing = || Self::build_output_missing(binary, &build.target_dir);
         if !self.files.contains_key(&super::snapshot::resolved(binary)) {
