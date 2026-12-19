@@ -49,7 +49,7 @@ impl Swift<'_> {
         let waited = wait_watched(&mut child, limit, (cases.len() > 1).then_some((&watch, TEST_DEADLINE)))?;
         let status = match waited {
             Waited::Exited(status) => Some(status),
-            Waited::Limit | Waited::Quiet => None,
+            Waited::Limit | Waited::Quiet | Waited::Stopped => None,
         };
         let wall = started.elapsed().as_millis() as i64;
         let drained = pipes.drain();
@@ -86,6 +86,12 @@ impl Swift<'_> {
         said_failed(&mut ended, &ids, &module, &output);
         if status.is_none() {
             said_passed(&mut ended, &ids, &module, &output);
+        }
+        if waited == Waited::Stopped {
+            return Err(RunError::Bounded {
+                message: cjin_runner::told_to_stop(&case.id),
+                kept: finished(&ids, &ended, &base),
+            });
         }
         if let Some(moved) = moved {
             let message = format!("{}: {moved} changed after the Swift build; its tests run again on the next build.", case.id);

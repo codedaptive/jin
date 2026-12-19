@@ -1,15 +1,17 @@
 use super::Stop;
 use cjin_cases::{TestCase, TestKind};
 use cjin_outcome::{cargo_outcome, pytest_outcome};
-use cjin_runner::{run_reason, stopped_at_bound, Reason, TEST_DEADLINE};
+use cjin_runner::{run_reason, stopped_at_bound, told_to_stop, Reason, TEST_DEADLINE};
 use cjin_tracer::Traced;
 use std::time::Duration;
 
 pub(crate) fn verdict(
     case: &TestCase, run: &Traced, stopped: bool, stop: Option<Stop>, limit: Duration,
 ) -> (String, String, Option<Reason>) {
-    if stop == Some(Stop::Bound) {
-        return ("error".into(), stopped_at_bound(&case.id, limit), Some(Reason::Unclear));
+    match stop {
+        Some(Stop::Bound) => return ("error".into(), stopped_at_bound(&case.id, limit), Some(Reason::Unclear)),
+        Some(Stop::Signal) => return ("error".into(), told_to_stop(&case.id), Some(Reason::Unclear)),
+        _ => {}
     }
     if stopped {
         let why = format!(

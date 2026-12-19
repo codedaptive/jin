@@ -1,3 +1,4 @@
+use super::compiler_tool::{compiler_tool, IN_PLACE};
 use super::{Command, Execution, Refused, Stop};
 use cjin_cases::{TestCase, TestKind};
 use cjin_rows::{session, Row, DECL, ENV};
@@ -24,12 +25,16 @@ pub fn execute(
     let quiet = quiet.filter(|_| cases > 1);
     let mut run = ctx.tracer.trace_quiet(&program, &args, &cwd, &keep, &env, limit + grace, quiet, ctx.tools);
     let stopped = run.over_limit && run.code.is_none();
-    let bounded = || RunError::Bounded { message: cjin_runner::stopped_at_bound(&case.id, limit), kept: vec![None; cases.max(1)] };
-    if stopped && by_bound && quiet.is_none() {
+    let told = stopped && cjin_runner::stop_requested();
+    let interrupted = told || (stopped && by_bound);
+    let message = || if told { cjin_runner::told_to_stop(&case.id) } else { cjin_runner::stopped_at_bound(&case.id, limit) };
+    let bounded = || RunError::Bounded { message: message(), kept: vec![None; cases.max(1)] };
+    if interrupted && quiet.is_none() {
         return Err(Box::new(Refused { error: bounded(), inputs: ctx.read_rows(&run).rows }));
     }
     let stop = match () {
-        _ if stopped && by_bound => Some(Stop::Bound),
+        _ if told => Some(Stop::Signal),
+        _ if interrupted => Some(Stop::Bound),
         _ if run.quiet && run.code.is_none() => Some(Stop::Quiet),
         _ => None,
     };
@@ -76,7 +81,7 @@ pub fn execute(
     if !stopped || stop.is_some() {
         let checked = super::check::observations(&case.id, &causes, scan_error, &run.leftovers, edited.as_deref(), refusal,
             || super::changes::snapshot(ctx, &inputs, edited.as_deref()));
-        if checked.is_err() && stop == Some(Stop::Bound) {
+        if checked.is_err() && interrupted {
             return Err(Box::new(Refused { error: bounded(), inputs }));
         }
         if let Err(error) = checked {
@@ -129,14 +134,6 @@ pub fn execute(
         }
     }
     Ok(TestRun { reason, input_gap: 0, leftovers, outcome, why, output: run.output, duration_ms: run.wall.as_millis() as i64, rows, group })
-}
-
-const IN_PLACE: &[&str] = &["cc", "c++", "clang", "clang++", "ld", "ld64", "xcrun", "ar"];
-
-fn compiler_tool(unseen: &str) -> Option<&str> {
-    let program = unseen.strip_suffix(" (Protected)")?;
-    let name = std::path::Path::new(program).file_name()?.to_str()?;
-    IN_PLACE.contains(&name).then_some(program)
 }
 
 #[cfg(test)]

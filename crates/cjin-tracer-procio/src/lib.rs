@@ -1,10 +1,8 @@
-//! Execute a traced process in a scratch home.
 use std::collections::BTreeSet;
 use cjin_tracer::{Traced, Tracer};
 use procio::{CleanRun, Cmd, Outcome, ReadKind, RunSpec};
 use std::path::Path;
 use std::time::Duration;
-/// Runs commands with procio and translates its trace into input kinds.
 pub struct Procio;
 impl Tracer for Procio {
     fn trace(
@@ -78,15 +76,7 @@ impl Tracer for Procio {
         created.extend(real_tmp);
         let _ = std::fs::remove_dir_all(&tmp);
         created.insert(tmp);
-        let (code, why) = match &run.report.outcome {
-            Outcome::Exited { code } => (Some(*code), String::new()),
-            Outcome::Hung if quiet.is_some() => (None, format!("it wrote nothing for {} s", quiet.unwrap_or_default().as_secs())),
-            Outcome::Hung => (None, "it stopped answering".to_string()),
-            Outcome::OverLimit => (None, format!("it passed its {} s deadline", limit.as_secs())),
-            Outcome::KilledByOther { signal } => (None, format!("signal {signal}")),
-            Outcome::NotInstalled => (None, format!("{program} is not installed")),
-            Outcome::CouldNotStart { reason } => (None, format!("{program} could not start: {reason}")),
-        };
+        let (code, why) = describe(&run.report.outcome, program, limit, quiet);
         let unseen = run.unseen.iter().map(|u| {
             #[cfg(target_os = "macos")]
             if let Some(copy) = run.tool_copies.get(&u.program)
@@ -131,6 +121,19 @@ impl Tracer for Procio {
             leftovers: run.leftovers,
             unseen,
         }
+    }
+}
+
+fn describe(outcome: &Outcome, program: &str, limit: Duration, quiet: Option<Duration>) -> (Option<i32>, String) {
+    match outcome {
+        Outcome::Exited { code } => (Some(*code), String::new()),
+        Outcome::Hung if quiet.is_some() => (None, format!("it wrote nothing for {} s", quiet.unwrap_or_default().as_secs())),
+        Outcome::Hung => (None, "it stopped answering".to_string()),
+        Outcome::OverLimit if procio::stop_requested() => (None, "Jin was told to stop".to_string()),
+        Outcome::OverLimit => (None, format!("it passed its {} s deadline", limit.as_secs())),
+        Outcome::KilledByOther { signal } => (None, format!("signal {signal}")),
+        Outcome::NotInstalled => (None, format!("{program} is not installed")),
+        Outcome::CouldNotStart { reason } => (None, format!("{program} could not start: {reason}")),
     }
 }
 

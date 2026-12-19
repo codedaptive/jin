@@ -19,6 +19,7 @@ fn output_reports_exit_or_stop() {
             limit: Duration::from_secs(5),
             bounded,
             held: false,
+            stopped: false,
         };
         let result = ended.output("x");
         match expected {

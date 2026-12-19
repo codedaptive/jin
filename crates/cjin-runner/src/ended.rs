@@ -8,11 +8,12 @@ pub struct Ended {
     pub limit: Duration,
     pub bounded: bool,
     pub held: bool,
+    pub stopped: bool,
 }
 
 impl Ended {
     pub(crate) fn from_drained(
-        program: &str, status: Option<ExitStatus>, drained: crate::Drained, limit: Duration, bounded: bool,
+        program: &str, status: Option<ExitStatus>, stopped: bool, drained: crate::Drained, limit: Duration, bounded: bool,
     ) -> Self {
         let held = drained.held && status.is_some();
         if held {
@@ -25,27 +26,7 @@ impl Ended {
             limit,
             bounded,
             held,
+            stopped,
         }
-    }
-
-    pub fn output(self, what: &str) -> Result<String, String> {
-        match self.status {
-            Some(status) if status.success() => Ok(self.stdout),
-            Some(status) => {
-                let text = format!("{}\n{}", self.stdout, self.stderr);
-                let tail: Vec<&str> = text.lines().filter(|l| !l.trim().is_empty()).rev().take(15).collect();
-                Err(format!("{what} exited with {status}:\n{}", tail.into_iter().rev().collect::<Vec<_>>().join("\n")))
-            }
-            None if self.bounded => Err(format!(
-                "4:{what} was stopped at the bound --within gave this invocation, with every process it started. Give a \
-                 larger --within, or none."
-            )),
-            None => Err(format!("{what} was stopped after {} s", self.limit.as_secs())),
-        }
-    }
-
-    pub(crate) fn too_late() -> Option<Ended> {
-        let (limit, bounded) = crate::build_limit();
-        (bounded && limit.is_zero()).then(|| Ended { status: None, stdout: String::new(), stderr: String::new(), limit, bounded, held: false })
     }
 }
