@@ -61,10 +61,7 @@ pub(crate) fn forget(args: &[String]) -> i32 {
         })
     })();
     match done {
-        Ok(Ok(n)) => {
-            println!("forgot {n} observations of {test}.");
-            0
-        }
+        Ok(Ok(n)) => crate::answer::answer(&format!("forgot {n} observations of {test}.\n"), 0),
         Ok(Err(refused)) => {
             eprintln!("cjin: {refused}");
             3

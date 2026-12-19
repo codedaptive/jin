@@ -5,17 +5,9 @@ use cjin_cases::JinConfig;
 use cjin_nodes::{Tree, ROOT};
 use std::path::{Component, Path, PathBuf};
 
-/// Creates the new test file `<path>` holding only its declaration line in its language's comment form, and prints
-/// the placement check, what remains to do and the `prove` command to run after. With `--print`, prints the line and
-/// the placement check and creates nothing. Exit 3, creating nothing, when the file exists, when the level is not one
-/// of jin.toml's, when the level faces a zone and the path lies in none, or when Jin does not know the language's
-/// comment form. An existing file is never changed.
 pub(crate) fn new_test(args: &[String]) -> i32 {
     match run(args) {
-        Ok(text) => {
-            print!("{text}");
-            0
-        }
+        Ok(text) => crate::answer::answer(&text, 0),
         Err(e) if e.starts_with("4:") => {
             eprintln!("cjin: {}", &e[2..]);
             4

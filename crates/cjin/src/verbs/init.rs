@@ -12,32 +12,9 @@ use super::init_progress::Progress;
 use super::zone_code::zone_code;
 use std::collections::{BTreeMap, BTreeSet};
 
-/// With `--undeclared`, prints only the test files that declare no level, one per line as `<path>\t<line>`, the line
-/// in the file's comment form at the level it was measured for (ruling 63): above the zones when it uses another
-/// zone's code or lies in no zone, the zone level when it uses two or more source files of its own zone, else the
-/// lowest; nothing is written. A test file is one the runners list tests in (ruling 64): a file of product code holding
-/// Cargo unit tests only when Ting also lists it as a test file; never a helper, a fixture or a `conftest.py`, and
-/// never a file whose comment form Jin does not know (said on standard error). Otherwise: creates a missing `jin.toml`
-/// with the levels line and the runner tables it can detect (ruling 71; an existing one's runner tables are never
-/// changed); writes
-/// `levels = ["zut", "zit", "rit"]` at the top of a `jin.toml` that lists no levels (ruling 63); drafts the zone map
-/// when `jin.toml` declares no zone (one zone per build unit, from the runners' own package lists: `cargo metadata`
-/// for a cargo runner, its roots read as the packages they hold; for a pytest runner, the repository's top-level
-/// Python packages, wherever its tests are; for a swift runner, the targets `Package.swift` declares, a test target
-/// being no zone of its own) and appends it to `jin.toml`, replacing the file in one step. In zones drafted now, a test
-/// file in no zone measured to use one zone's code has its path, or its whole test target's folder when every file of
-/// it goes there, added to that zone; one using several is left outside and proposed above the zones (ruling 56). A
-/// map that exists is never changed (ruling 65): the paths to add are printed, one per line. Then, every run, prints
-/// the map with every build unit, how far each zone reaches into another (Ting's direct dependents, one question per
-/// zone), and the steps that finish the map (ruling 62). Exit 3 with the cause and the fix when `jin.toml` is missing
-/// or wrong, a runner's listing fails (its test files are then not known, and are never guessed from their names), or
-/// Ting cannot answer; 4 when Jin cannot run.
 pub(crate) fn init(args: &[String]) -> i32 {
     match super::init_progress::Progress::around(|progress| run(args, progress)) {
-        Ok(text) => {
-            print!("{text}");
-            0
-        }
+        Ok(text) => crate::answer::answer(&text, 0),
         Err(e) if e.starts_with("4:") => {
             eprintln!("cjin: {}", &e[2..]);
             4

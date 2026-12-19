@@ -84,19 +84,19 @@ pub(crate) fn tests_for(args: &[String]) -> i32 {
     })();
     match answer {
         Ok(tests) => {
-            if json_out {
-                println!("{}", json!({"version": 1, "tests": tests}));
+            let text = if json_out {
+                format!("{}\n", json!({"version": 1, "tests": tests}))
             } else {
-                for t in &tests {
-                    println!(
-                        "{} {} {}",
+                tests.iter().map(|t| {
+                    format!(
+                        "{} {} {}\n",
                         t["file"].as_str().unwrap_or(""),
                         t["outcome"].as_str().unwrap_or(""),
                         t["test"].as_str().unwrap_or("")
-                    );
-                }
-            }
-            0
+                    )
+                }).collect::<String>()
+            };
+            crate::answer::answer(&text, 0)
         }
         Err(e) => super::problem(Default::default(), &e, false, true),
     }

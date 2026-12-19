@@ -1,7 +1,4 @@
-//! `cjin`: Jin 2.0's command line. Each verb opens the repository's database, does its work and exits with the
-//! spec's code (section 11): 0 proven, 1 a test failed, errored or is disputed, 3 refused, 4 Jin cannot run,
-//! 5 work remains.
-
+mod answer;
 mod context;
 mod missing_reads;
 mod store_call;
@@ -15,8 +12,10 @@ mod ting_refusal;
 #[cfg(test)]
 mod ting_refusal_tests;
 mod verbs;
+mod write_whole;
+#[cfg(test)]
+mod write_whole_tests;
 
-/// When this process started: `prove --within` counts from here (ruling 49).
 pub(crate) static STARTED: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
 
 fn main() {
