@@ -42,7 +42,7 @@ impl<'a> BoundedRows<'a> {
         self.armed.store(false, Relaxed);
     }
 
-    pub(crate) fn at(&self, node: &str, level: &str) {
+    pub fn at(&self, node: &str, level: &str) {
         *self.position.lock().unwrap_or_else(PoisonError::into_inner) = (node.into(), level.into());
     }
 
@@ -54,7 +54,7 @@ impl<'a> BoundedRows<'a> {
         self.missed.lock().unwrap_or_else(PoisonError::into_inner).len()
     }
 
-    pub(crate) fn deadline(&self) -> Option<CheckDeadline> {
+    pub fn deadline(&self) -> Option<CheckDeadline> {
         let (node, level, seconds_in) = self.fired.lock().unwrap_or_else(PoisonError::into_inner).clone()?;
         let rows_checked = self.checked();
         Some(CheckDeadline {

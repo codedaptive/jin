@@ -30,6 +30,24 @@ fn two_stored_tests() -> Repo {
 }
 
 #[test]
+fn a_caller_reads_the_deadline_through_the_public_bound() {
+    let repo = Repo::new();
+    repo.with_world(|world| {
+        let ticks = AtomicU64::new(0);
+        let clock = || Duration::from_secs(ticks.fetch_add(61, Ordering::SeqCst));
+        let bound = BoundedRows::new(world.rows, &clock, CHECK_BUDGET);
+        bound.at("zone:a", "zut");
+        assert_eq!(bound.deadline(), None);
+        assert_eq!(RowSource::current(&bound, &Row::new(WT, "a/src.py", "1")), "1");
+        assert_eq!(bound.deadline(), None);
+        assert_eq!(RowSource::current(&bound, &Row::new(WT, "b/src.py", "1")), cjin_rows::UNCHECKED);
+        assert_eq!(bound.deadline(), Some(CheckDeadline {
+            rows_to_check: 2, rows_checked: 1, node: "zone:a".into(), level: "zut".into(), seconds_in: 61.0,
+        }));
+    });
+}
+
+#[test]
 fn prove_within_shares_one_bound_with_the_runners() {
     let repo = two_stored_tests();
     repo.with_world(|world| {
