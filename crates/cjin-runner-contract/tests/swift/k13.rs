@@ -34,13 +34,19 @@ fn package(top: &Path, listed: bool, list: &str, run: &str, check: impl FnOnce(&
 fn a_silent_single_run_is_gone_only_when_no_longer_listed() {
     let id = "r:app/Tests/ATests/Main/T.swift::ATests.ATests/testT";
     #[derive(Debug)]
-    enum Expected { Unknown, Gone, Fatal }
-    for (list, expected) in [("ATests.ATests/testT\n", Expected::Unknown), ("", Expected::Gone), ("", Expected::Fatal)] {
+    enum Expected { Unknown, Gone, Fatal, Bounded }
+    let bound = "echo 'swift test list was stopped at the bound --within gave this invocation' >&2\nexit 1\n";
+    for (list, hook, expected) in [
+        ("ATests.ATests/testT\n", None, Expected::Unknown),
+        ("", None, Expected::Gone),
+        ("", Some("exit 1\n"), Expected::Fatal),
+        ("", Some(bound), Expected::Bounded),
+    ] {
         let tmp = tempfile::tempdir().unwrap();
         let top = tmp.path().canonicalize().unwrap();
         package(&top, false, list, "exit 3\n", |runner, config| {
-            if matches!(expected, Expected::Fatal) {
-                fs::write(top.join("fake-swift/list.sh"), "exit 1\n").unwrap();
+            if let Some(hook) = hook {
+                fs::write(top.join("fake-swift/list.sh"), hook).unwrap();
             }
             match (expected, runner.run(&case("ATests/testT", config))) {
                 (Expected::Unknown, Err(RunError::Unknown { message, reason: Reason::Exit(3) })) => {
@@ -48,6 +54,9 @@ fn a_silent_single_run_is_gone_only_when_no_longer_listed() {
                 }
                 (Expected::Gone, Err(RunError::Gone { message })) => assert!(message.contains(id), "{message}"),
                 (Expected::Fatal, Err(RunError::Fatal(message))) => assert!(message.starts_with("4:"), "{message}"),
+                (Expected::Bounded, Err(RunError::Bounded { message, kept })) => {
+                    assert!(cjin_runner::at_bound(&message) && !message.starts_with("4:") && kept.is_empty(), "{message}");
+                }
                 other => panic!("listing {list:?}: {other:?}"),
             }
         });
