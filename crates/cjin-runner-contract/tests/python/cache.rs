@@ -60,7 +60,7 @@ fn caller_environment_is_a_listing_input() {
 fn listing_registers_only_observed_session_keys_and_keeps_regular_declarations() {
     fixture("pytest", &[], |ctx| {
         let mut config = ctx.config.clone();
-        config.caller_env = ["SSH_AUTH_SOCK", "TERM_PROGRAM", "TMPDIR", "FEATURE"].map(String::from).into();
+        config.caller_env = ["SSH_AUTH_SOCK", "TERM_PROGRAM", "FEATURE"].map(String::from).into();
         let listing = Traced {
             code: Some(5),
             output: "CJIN_COUNT 0\nCJIN_ENV [\"SSH_AUTH_SOCK\",\"TMPDIR\",\"HOME\"]\n".into(),

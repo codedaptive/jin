@@ -1,6 +1,6 @@
 use super::*;
 use cjin_cases::TestKind;
-use cjin_rows::{session, DECL, ENV};
+use cjin_rows::{DECL, ENV};
 use cjin_runner::{past_limit, run_reason, wait_watched, Reason, Waited, TEST_DEADLINE};
 use std::process::{Command, Stdio};
 use std::time::Instant;
@@ -76,7 +76,7 @@ impl Swift<'_> {
             }
         }
         let mut rows = vec![ctx.evaluator.now(DECL, "platform")];
-        rows.extend(session::common(&ctx.config.caller_env).into_iter().map(|var| ctx.evaluator.now(ENV, var)));
+        rows.extend(cjin_execution::carried_env(&ctx.config.caller_env, false).map(|var| ctx.evaluator.now(ENV, var)));
         let name = cjin_rows::build_group(&format!("swift:{}", package.closure(&target).iter().map(|t| t.name.as_str()).collect::<Vec<_>>().join("+")));
         let group_row = cjin_rows::group_row(&name, &members);
         rows.push(group_row.clone());
