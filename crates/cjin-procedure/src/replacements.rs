@@ -31,11 +31,6 @@ impl Run<'_> {
         if listed.file != file && !(file.ends_with('/') && listed.file.starts_with(file)) {
             return false;
         }
-        match listed.kind {
-            FileKind::Declared => self.scope.owns(id, level, &listed.file),
-            FileKind::Product => self.scope.owns_product(id, level, &listed.file),
-            FileKind::Target => self.scope.owns(id, level, listed.holder.as_deref().unwrap_or(&listed.file)),
-            FileKind::Undeclared | FileKind::Untold => false,
-        }
+        listed.kind != FileKind::Undeclared && listed.belongs_to(&self.scope, id, level)
     }
 }

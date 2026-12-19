@@ -3,12 +3,38 @@ mod stand_ins;
 use stand_ins::{id, ran, Repo};
 
 #[test]
+fn slower_path_ting_beside_no_runner_fault() {
+    let mut repo = Repo::new();
+    repo.roots.retain(|root| root != "b");
+    repo.edit("b/lib.rs", "2");
+    repo.ting_fails = Some((stand_ins::Question::Fresh, cjin_ting::TingError::NotReady(cjin_ting::NotReady::Missing)));
+    let clock = std::sync::atomic::AtomicU64::new(19);
+    let (report, result) = repo.with_world(|world| {
+        let ask = cjin_procedure::Ask { level: "zut".into(), base: "HEAD".into(), jobs: 1, ..Default::default() };
+        let mut report = cjin_report::Report::default();
+        let result = cjin_procedure::prove_on_clock(world, &ask, &mut report,
+            &|| std::time::Duration::from_secs(clock.load(std::sync::atomic::Ordering::SeqCst)));
+        (report, result)
+    });
+    result.unwrap();
+    assert_eq!(report.exit, 4);
+    assert!(report.faults.iter().any(|fault| fault.reason == "no-runner"));
+    assert_eq!(report.slower_paths, [cjin_report::SlowerPath {
+        reason: cjin_report::SlowerReason::TingNotReady, met: std::time::Duration::from_secs(19),
+    }], "no-runner alongside Ting not ready");
+}
+
+#[test]
 fn no_runner_refuses() {
-    type Row = (&'static str, fn(&mut Repo), Option<&'static str>, bool, i32, Option<(&'static str, &'static str)>, Option<&'static str>);
+    type Row = (&'static str, fn(&mut Repo), Option<&'static str>, bool, i32, Option<(&'static [&'static str], &'static str)>, Option<&'static str>);
     let outside = |repo: &mut Repo| repo.edit("b/lib.rs", "2");
     let rows: &[Row] = &[
         ("cargo root", |r| r.edit("a/lib.rs", "2"), None, false, 0, None, None),
-        ("no root", outside, None, false, 4, Some(("b/lib.rs", "zone:b")), None),
+        ("no root", outside, None, false, 4, Some((&["b/lib.rs"], "zone:b")), None),
+        ("two uncovered files", |r| {
+            r.edit("b/other.rs", "2");
+            r.edit("b/lib.rs", "2");
+        }, None, false, 4, Some((&["b/lib.rs", "b/other.rs"], "zone:b")), None),
         ("pytest outside roots", |r| r.edit("c/util.py", "2"), None, false, 0, None, None),
         ("document", |r| r.edit("b/notes.md", "2"), None, false, 0, None, None),
         ("uncertain reach into root", |r| {
@@ -24,7 +50,7 @@ fn no_runner_refuses() {
             r.reads.insert(id("a/test_one.py"), vec!["c/lib.rs".into()]);
             store_result(r, "dropped-root stored reader");
             r.roots.retain(|root| root != "a");
-        }, None, false, 4, Some(("c/lib.rs", "zone:c")), None),
+        }, None, false, 4, Some((&["c/lib.rs"], "zone:c")), None),
         ("stored build", |r| {
             r.compiled.insert(id("a/test_one.py"), vec!["c/lib.rs".into()]);
             store_result(r, "stored build");
@@ -33,19 +59,19 @@ fn no_runner_refuses() {
             r.edit("c/lib.rs", "2");
             r.declared.push(("c/test_c.py".into(), "zut".into()));
             r.reaches.insert("c/lib.rs".into(), vec!["c/test_c.py".into()]);
-        }, None, false, 4, Some(("c/lib.rs", "zone:c")), None),
-        ("plan matches prove", outside, None, true, 4, Some(("b/lib.rs", "zone:b")), None),
+        }, None, false, 4, Some((&["c/lib.rs"], "zone:c")), None),
+        ("plan matches prove", outside, None, true, 4, Some((&["b/lib.rs"], "zone:b")), None),
         ("deleted", |r| { r.base.insert("b/lib.rs".into(), "1".into()); }, None, false, 0, None, None),
         ("unvisited zone", outside, Some("a"), false, 0, None, None),
         ("the rest of the call runs", |r| {
             r.edit("b/lib.rs", "2");
             r.edit("a/src.py", "2");
-        }, None, false, 4, Some(("b/lib.rs", "zone:b")), Some("a/test_one.py")),
+        }, None, false, 4, Some((&["b/lib.rs"], "zone:b")), Some("a/test_one.py")),
         ("a stop outranks it", |r| {
             r.edit("b/lib.rs", "2");
             r.edit("a/src.py", "2");
             r.outcomes.insert(id("a/test_one.py"), "fail".into());
-        }, None, false, 1, Some(("b/lib.rs", "zone:b")), Some("a/test_one.py")),
+        }, None, false, 1, Some((&["b/lib.rs"], "zone:b")), Some("a/test_one.py")),
     ];
     for &(name, setup, zone, compare_plan, exit, uncovered, runs) in rows {
         let mut repo = Repo::new();
@@ -61,10 +87,13 @@ fn no_runner_refuses() {
             assert!(ran(&report).contains(&id(test)), "{name}: {text}");
         }
         match uncovered {
-            Some((file, node)) => {
+            Some((files, node)) => {
                 assert!(report.total_unknown, "{name}");
                 assert_eq!(report.faults.first().map(|f| f.reason.as_str()), Some("no-runner"), "{name}");
-                assert!(report.findings.iter().any(|l| l.contains(file) && l.contains("no runner lists tests for it")), "{name}: {text}");
+                assert_eq!(report.faults[0].paths, files, "{name}");
+                for &file in files {
+                    assert!(report.findings.iter().any(|l| l.contains(file) && l.contains("no runner lists tests for it")), "{name}: {text}");
+                }
                 assert!(!report.receipts.iter().any(|l| l.starts_with(node)), "{name}: {text}");
                 if exit == 4 {
                     assert!(text.lines().last().unwrap_or_default().starts_with("tool fault: no-runner; slower path: "), "{name}: {text}");

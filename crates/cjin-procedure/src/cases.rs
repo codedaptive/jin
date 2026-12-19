@@ -25,6 +25,17 @@ pub(crate) enum FileKind {
     Untold,
 }
 
+impl Listed {
+    pub(crate) fn belongs_to(&self, scope: &Scope, id: &str, level: &str) -> bool {
+        match self.kind {
+            FileKind::Declared => scope.owns(id, level, &self.file),
+            FileKind::Product => scope.owns_product(id, level, &self.file),
+            FileKind::Target => scope.owns(id, level, self.holder.as_deref().unwrap_or(&self.file)),
+            FileKind::Undeclared | FileKind::Untold => scope.runs_undeclared(id, level, &self.file),
+        }
+    }
+}
+
 impl Run<'_> {
     pub(crate) fn list(&mut self, selections: &[(String, String, &Selection)], report: &mut Report) -> Result<(), String> {
         let mut wanted: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
@@ -53,6 +64,9 @@ impl Run<'_> {
         let (mut tests, _, ignored, refused) = cjin_discovery::discover_all(
             &configs, &|kind| runners.runner(kind), &|roots| runners.prebuild(roots), &current, world.store,
         )?;
+        if refused.untraced {
+            report.add_slower_path(cjin_report::SlowerReason::Untraced, self.bound.now());
+        }
         for (_, message) in &refused.faulted {
             report.add_fault(cjin_cases::ToolFault::from_text(message).unwrap_or_else(cjin_cases::ToolFault::internal));
         }
@@ -101,7 +115,6 @@ impl Run<'_> {
         }
         let mut undeclared: BTreeSet<String> = BTreeSet::new();
         let mut unplaced: BTreeSet<String> = BTreeSet::new();
-        let mut untold = Vec::new();
         for case in tests {
             let Some(config) = world.config.runner(&case.runner).cloned() else { continue };
             let file = runners.runner(&config.kind).file_of(&case)?;
@@ -110,16 +123,10 @@ impl Run<'_> {
             let kind = if file.ends_with('/') {
                 unplaced.insert(case.id.clone());
                 holder = runners.runner(&config.kind).holder_of(&case).filter(|h| self.scope.declared.contains_key(h));
-                match self.scope.target_level(&file) {
-                    _ if holder.is_some() => FileKind::Target,
-                    Ok(_) => FileKind::Target,
-                    Err(levels) if levels.is_empty() && unit => FileKind::Product,
-                    Err(levels) => {
-                        if self.scope.admits(&file, None) {
-                            untold.push(untold_test(&case.id, &file, &levels));
-                        }
-                        FileKind::Untold
-                    }
+                match holder.is_some() || self.scope.target_level(&file).is_some() {
+                    true => FileKind::Target,
+                    false if unit => FileKind::Product,
+                    false => FileKind::Untold,
                 }
             } else if undeclared_test_file(
                 &file,
@@ -142,11 +149,12 @@ impl Run<'_> {
         }
         if !unplaced.is_empty() {
             report.findings.push(format!(
-                "Ting could not place {} listed tests in a file; each belongs to its test target as a whole and runs when \
-                 any file the target is built from changes (ruling 81). The cause is Ting's index, not the repository.", unplaced.len()
+                "Ting could not place {} listed tests in a file: {}; each belongs to its test target as a whole, runs at the \
+                 lowest level its test files declare (or the lowest configured level if none do), and runs when any file the \
+                 target is built from changes. The cause is Ting's index, not the repository.",
+                unplaced.len(), unplaced.into_iter().collect::<Vec<_>>().join(", ")
             ));
         }
-        report.findings.extend(untold);
         let mut quiet = 0;
         for file in undeclared.iter().filter(|f| self.scope.admits(f, None)) {
             if undeclared_levels(&self.scope.tree, self.scope.zone_of(file).as_deref()).is_empty() {
@@ -210,14 +218,7 @@ impl Run<'_> {
         let mut seen = BTreeSet::new();
         let mut doubtful = Vec::new();
         for listed in self.listed.values().flatten() {
-            let belongs = match listed.kind {
-                FileKind::Declared => self.scope.owns(id, level, &listed.file),
-                FileKind::Product => self.scope.owns_product(id, level, &listed.file),
-                FileKind::Target => self.scope.owns(id, level, listed.holder.as_deref().unwrap_or(&listed.file)),
-                FileKind::Undeclared => self.scope.runs_undeclared(id, level, &listed.file),
-                FileKind::Untold => false,
-            };
-            if !belongs || !seen.insert(listed.case.id.clone()) {
+            if !listed.belongs_to(&self.scope, id, level) || !seen.insert(listed.case.id.clone()) {
                 continue;
             }
             let mut why: Vec<String> = picked.all.iter().cloned().collect();
@@ -309,12 +310,4 @@ pub(crate) fn id_path(case: &TestCase) -> String {
         TestKind::Pytest { node } | TestKind::Swift { node } => node.split("::").next().unwrap_or(node).to_string(),
         TestKind::Cargo { root, .. } => root.clone(),
     }
-}
-
-fn untold_test(test: &str, file: &str, levels: &[String]) -> String {
-    let why = if levels.is_empty() { "none of them declares a level".to_string() } else { format!("they declare different levels ({})", levels.join(", ")) };
-    format!(
-        "{test} is left out: Ting could not place it in a file, so it belongs to its test target {file} as a whole, and the \
-         target's test files cannot give it a level: {why}. Its node's receipt stands only for the tests it holds (partial)."
-    )
 }

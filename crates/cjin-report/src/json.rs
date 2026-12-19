@@ -1,4 +1,5 @@
 use super::{bound_message, result_id, CheckDeadline, Report};
+use super::{NotKept, NotKeptReason};
 use serde_json::{json, Value};
 
 impl Report {
@@ -8,16 +9,18 @@ impl Report {
             .iter()
             .map(|(case, a)| entry(&case.id, result_id(&a.result_id), &a.outcome, 0.0, true, &[], &a.message))
             .collect();
-        tests.extend(
-            self.ran
-                .iter()
-                .map(|r| entry(&r.case.id, result_id(&r.result_id), &r.outcome, r.seconds, false, &r.why, &r.output)),
-        );
-        tests.extend(
-            self.pending
-                .iter()
-                .map(|(case, why)| entry(&case.id, None, "unproven", 0.0, false, why, "")),
-        );
+        tests.extend(self.ran.iter().map(|r| {
+            with_not_kept(
+                entry(&r.case.id, result_id(&r.result_id), &r.outcome, r.seconds, false, &r.why, &r.output),
+                self.not_kept.get(&r.case.id),
+            )
+        }));
+        tests.extend(self.pending.iter().map(|(case, why)| {
+            with_not_kept(
+                entry(&case.id, None, "unproven", 0.0, false, why, ""),
+                self.not_kept.get(&case.id),
+            )
+        }));
         let skipped = self.skipped();
         let report = json!({
             "exit": self.exit, "inventory": (!self.plan && !self.total_unknown).then_some(self.inventory), "answered": self.answered.len() + self.held,
@@ -30,6 +33,17 @@ impl Report {
         });
         report.to_string()
     }
+}
+
+fn with_not_kept(mut row: Value, not_kept: Option<&NotKept>) -> Value {
+    if let Some(not_kept) = not_kept {
+        let reason = match not_kept.reason {
+            NotKeptReason::Untracked => "untracked",
+            NotKeptReason::Changed => "changed",
+        };
+        row["not_kept"] = json!({"reason": reason, "path": not_kept.path});
+    }
+    row
 }
 
 fn entry(test: &str, id: Option<&str>, outcome: &str, seconds: f64, answered: bool, why: &[String], output: &str) -> Value {

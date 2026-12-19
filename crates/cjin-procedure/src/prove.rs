@@ -22,7 +22,8 @@ pub(crate) enum Decision {
 }
 
 pub(crate) struct Run<'a> {
-    bound: &'a BoundedRows<'a>,
+    pub replaced: BTreeSet<(String, String)>,
+    pub(crate) bound: &'a BoundedRows<'a>,
     pub missing: &'a MissingStore<'a>,
     pub world: &'a World<'a>,
     pub ask: &'a Ask,
@@ -57,7 +58,8 @@ pub fn prove_on_clock(
 
 pub fn prove_within(world: &World, ask: &Ask, report: &mut Report, bound: &BoundedRows) -> Result<Proved, String> {
     cjin_runner::set_limits(world.config.limits.test, world.config.limits.build);
-    let missing = MissingStore::new(world.store);
+    let now = || bound.now();
+    let missing = MissingStore::on_clock(world.store, &now);
     let node = ask.zone.as_ref().map_or_else(|| ROOT.to_string(), |z| format!("zone:{z}"));
     bound.at(&node, &ask.level);
     let outer_ready = world.ready;
@@ -66,20 +68,46 @@ pub fn prove_within(world: &World, ask: &Ask, report: &mut Report, bound: &Bound
         outer_ready(need)
     };
     let world = &World { store: &missing, rows: bound, ready: &ready, ..*world };
-    let fallback = |reason: String, report: &mut Report| {
-        crate::stop_ending::stop_ending(&reason, report)
-            .unwrap_or_else(|| attempt(world, &missing, bound, ask, Some(reason), report))
+    let ended = std::cell::Cell::new(false);
+    let fallback = |reason: String, store: bool, ting: Option<String>, report: &mut Report| {
+        if !store {
+            report.add_slower_path(cjin_report::SlowerReason::TingNotReady, bound.now());
+        }
+        if crate::stop_ending::stop_ending(&reason, report) {
+            ended.set(true);
+            Ok(Proved::default())
+        } else {
+            attempt(world, &missing, bound, ask, Some(reason), store, ting, report)
+        }
     };
-    let result = match world.ting.ready() {
-        Err(reason) => fallback(reason.to_string(), report),
-        Ok(()) => match attempt(world, &missing, bound, ask, None, report) {
+    let mut result = match world.ting.ready() {
+        Err(reason) => fallback(reason.to_string(), false, None, report),
+        Ok(()) => match attempt(world, &missing, bound, ask, None, false, None, report) {
             Err(error) if error.starts_with(TING) => {
-                *report = Report::default();
-                fallback(error[TING.len()..].to_string(), report)
+                let mut met = std::mem::take(report);
+                met.findings.retain(|line| !crate::ting_finding::ting_finding(line));
+                let result = fallback(error[TING.len()..].to_string(), false, None, report);
+                crate::merge_attempt::merge_attempt(met, None, result.is_ok(), report);
+                result
             }
             result => result,
         },
     };
+    if let Some(reason) = missing.unusable_reason() {
+        if !ended.get() && !matches!(&result, Err(error) if crate::stopped::stopped(error)) {
+            let met = std::mem::take(report);
+            let error = result.err();
+            result = fallback(reason, true, met.wide.clone(), report);
+            crate::merge_attempt::merge_attempt(met, error.clone(), result.is_ok(), report);
+            crate::keep_build::keep_build(error, &mut result, report);
+        }
+    }
+    if let Some(met) = missing.unusable_at() {
+        report.add_slower_path(cjin_report::SlowerReason::StoreUnusable, met);
+    }
+    if let Some(met) = bound.fired_at() {
+        report.add_slower_path(cjin_report::SlowerReason::CheckDeadline, met);
+    }
     report.check_deadline = bound.deadline();
     world.runners.finish();
     report.findings.extend(world.runners.notes());
@@ -89,16 +117,21 @@ pub fn prove_within(world: &World, ask: &Ask, report: &mut Report, bound: &Bound
     result
 }
 
-fn attempt(world: &World, missing: &MissingStore, bound: &BoundedRows, ask: &Ask, wide: Option<String>, report: &mut Report)
-    -> Result<Proved, String> {
-    let scope = Scope::open(world, ask, wide, &mut report.findings)?;
+fn attempt(
+    world: &World, missing: &MissingStore, bound: &BoundedRows, ask: &Ask,
+    wide: Option<String>, store: bool, ting: Option<String>, report: &mut Report,
+) -> Result<Proved, String> {
+    let scope = Scope::open(world, ask, wide, store, ting, &mut report.findings)?;
     report.wide = scope.wide.clone();
+    report.wide_store = scope.wide_store;
+    report.wide_ting = scope.wide_ting.clone();
     let ignored = crate::ignored::stored_ignored(world)?;
     let mut unsettled = if scope.changed.is_empty() { BTreeSet::new() } else { crate::failing::unsettled(world, &scope)? };
     if !ask.include_ignored {
         unsettled.retain(|test| !ignored.contains(test));
     }
     let mut run = Run {
+        replaced: BTreeSet::new(),
         bound,
         ignored,
         missing,
@@ -149,7 +182,7 @@ impl Run<'_> {
         let nodes = self.nodes();
         let mut reaches = BTreeMap::new();
         if self.scope.wide.is_none() && !self.scope.zones.is_empty() {
-            report.findings.push("Ting cannot yet tell whether the change reaches a zone's public interface.".into());
+            report.findings.push(ting_text!(reach).into());
         }
         for (id, levels) in &nodes {
             for level in levels {
@@ -161,7 +194,9 @@ impl Run<'_> {
                     report.left_out.extend(omitted);
                     let changed = self.scope.changed.get(&(id.clone(), level.clone())).map(|c| c.files.clone()).unwrap_or_default();
                     reaches.insert((id.clone(), level.clone()), picked.uncertain.keys().cloned().collect());
-                    let left = spare_unlisted(self.world, &self.scope, id, picked, &self.unsettled, self.ask.include_ignored, &changed, &mut report.findings)?;
+                    let left = if self.scope.full { Vec::new() } else {
+                        spare_unlisted(self.world, &self.scope, id, picked, &self.unsettled, self.ask.include_ignored, &changed, &mut report.findings)?
+                    };
                     self.spared.insert((id.clone(), level.clone()), left);
                 }
                 self.decided.insert((id.clone(), level.clone()), decision);
@@ -187,6 +222,9 @@ impl Run<'_> {
                 let changed = self.scope.changed.get(&key).map(|c| c.files.as_slice()).unwrap_or_default();
                 self.forget_reached(picked, &reaches[&key], changed, id, level)?;
             }
+        }
+        if !self.scope.wide_store && self.missing.unusable() {
+            return Ok(());
         }
         self.run_nodes(&nodes, report)
     }
@@ -217,9 +255,11 @@ impl Run<'_> {
                         &receipt.id()[..12], left.join(", ")
                     ));
                 }
-                None if (self.ask.full || self.scope.wide.is_some()) && !receipt.complete => {
-                    let run = if self.ask.full { "a full run" } else { "a full set" };
-                    report.findings.push(format!("{id} {level}: receipt {} stands only for the tests it holds; {run} does not trust it.", &receipt.id()[..12]));
+                None if self.ask.full => {
+                    report.findings.push(format!("{id} {level}: receipt {} does not answer a full run; every test it holds runs again.", &receipt.id()[..12]));
+                }
+                None if self.scope.wide.is_some() && !receipt.complete => {
+                    report.findings.push(format!("{id} {level}: receipt {} stands only for the tests it holds; a full set does not trust it.", &receipt.id()[..12]));
                 }
                 None => {
                     let rid = receipt.id();
@@ -236,8 +276,10 @@ impl Run<'_> {
         for test in unrun {
             Selection::add(&mut picked.ids, &test, "ignored, with no stored pass (--include-ignored)".into());
         }
-        for (test, outcome) in failing {
-            Selection::add(&mut picked.ids, &test, format!("{}{outcome} for the code now", crate::failing::STORED));
+        for (test, failure) in failing {
+            Selection::add(&mut picked.ids, &test, format!("{}{failure} for the code now", crate::failing::STORED));
+            picked.failure_holds.insert(test.clone(), failure.holds);
+            report.last_results.insert(test, failure.outcome);
         }
         crate::absent_picks::absent_picks(world, &self.scope, &mut picked)?;
         Ok(Decision::Picked(picked))

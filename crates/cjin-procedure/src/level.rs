@@ -1,3 +1,4 @@
+use crate::cases::FileKind;
 use crate::prove::{Decision, Run};
 use cjin_rows::skip;
 use crate::spare::spare;
@@ -51,7 +52,16 @@ impl Run<'_> {
         report.findings.extend(stored.foreign.iter().cloned());
         report.left_out.extend(stored.left_out.iter().map(|(case, path)| (case.id.clone(), path.clone())));
         report.answered.extend(stored.answered.iter().chain(&stored.spared).cloned());
-        let read = self.run_files(&stored.to_run, &stored.estimates, stored.candidates.clone(), &stored.claims, report)?;
+        let replace = if self.scope.full {
+            crate::replace_prior::replace_prior(&stored.prior, &stored.to_run)
+        } else { Vec::new() };
+        let read = self.run_files(&stored.to_run, &stored.estimates, stored.candidates.clone(), &stored.claims, &replace, report)?;
+        if self.scope.full {
+            report.findings.extend(report.ran[ran..].iter().filter_map(|r| {
+                let was = stored.prior.get(&r.case.id)?.outcome.as_deref()?;
+                crate::outcome_change::outcome_change(&r.case.id, was, &r.outcome, &self.ask.because)
+            }));
+        }
         let taken = crate::ran_left_out::ran_left_out(report, &read, &files);
         if id != ROOT {
             for ran in &report.ran[ran..] {
@@ -81,6 +91,9 @@ impl Run<'_> {
             if report.refusal != refusal { why.push("a test was refused".to_string()); }
             return Ok(Step::Blocked(format!("{level} did not hold in {id} ({})", why.join(", "))));
         }
+        if let Some((test, _)) = report.left_out.iter().find(|(test, _)| picked.failure_holds.contains_key(test)) {
+            return Ok(Step::Blocked(format!("{level} did not hold in {id} ({test} was left out)")));
+        }
         if self.uncovered.contains(id) {
             return Ok(uncovered());
         }
@@ -99,15 +112,16 @@ impl Run<'_> {
         left.extend(stored.left_out.iter().map(|(case, _)| files.get(&case.id).cloned().unwrap_or_else(|| case.file())));
         left.extend(taken);
         let held = Held { ignored: self.ignored.clone(), left, results, dropped, whole, rows, children,
+            untold: self.listed.values().flatten().filter(|l| l.kind == FileKind::Untold).map(|l| l.case.id.clone()).collect(),
             full: picked.all.is_some() && left_out + skipped == 0, left_out: left_out + skipped };
-        match write(world, &self.scope, id, level, &changed, held, &files)? {
+        match write(self, id, level, &changed, held, &files)? {
             Ok(rid) if rid.is_empty() => Ok(Step::Holds(rid)),
             Ok(rid) => {
                 let receipt = world.store.receipt(&rid).map_err(|e| format!("4:{e}"))?;
                 let count = receipt.as_ref().map_or(0, |r| r.tests.len());
                 if left_out > 0 {
                     report.findings.push(format!(
-                        "{id} {level}: {left_out} listed tests in {left_files} files were left out: their level cannot be told, \
+                        "{id} {level}: {left_out} listed tests in {left_files} files were left out: they declare no level and have no level to run at, \
                          so its receipt stands only for the tests it holds (partial)."
                     ));
                 }
@@ -126,7 +140,7 @@ impl Run<'_> {
         let mut tests = BTreeSet::new();
         let mut files = BTreeSet::new();
         for listed in self.listed.values().flatten().filter(|l| {
-            l.kind == crate::cases::FileKind::Untold || l.kind == crate::cases::FileKind::Undeclared
+            matches!(l.kind, FileKind::Undeclared | FileKind::Untold)
                 && cjin_nodes::undeclared_levels(&self.scope.tree, self.scope.zone_of(&l.file).as_deref()).is_empty()
         }) {
             if id == ROOT || crate::scope::within(&self.scope.node(id).paths, &listed.file) {
@@ -162,6 +176,7 @@ impl Run<'_> {
         let mut stored = stored(self.world, &self.scope, id, level, &changed, local, &files, true)?;
         if !wide.is_empty() {
             let wide = crate::stored::stored(self.world, &self.scope, ROOT, level, &changed, wide, &files, true)?;
+            stored.prior.extend(wide.prior);
             stored.answered.extend(wide.answered);
             stored.to_run.extend(wide.to_run);
             stored.estimates.extend(wide.estimates);
@@ -171,13 +186,18 @@ impl Run<'_> {
             stored.left_out.extend(wide.left_out);
         }
         stored.dropped = dropped.ids;
-        spare(self.world, &mut stored, &doubtful_ids, &changed.files)?;
-        stored.spared.extend(self.spared.remove(&key).unwrap_or_default());
+        if !self.scope.full {
+            spare(self.world, &mut stored, &doubtful_ids, &changed.files)?;
+            stored.spared.extend(self.spared.remove(&key).unwrap_or_default());
+        }
         Ok(stored)
     }
 
     fn run_files(&mut self, to_run: &[(TestCase, Vec<String>)], durations: &[Option<i64>], candidates: BTreeSet<String>,
-        claims: &BTreeMap<String, Vec<Row>>, report: &mut Report) -> Result<Vec<(TestCase, String)>, String> {
+        claims: &BTreeMap<String, Vec<Row>>, replace: &[(String, Vec<String>)], report: &mut Report) -> Result<Vec<(TestCase, String)>, String> {
+        use std::sync::{Mutex, PoisonError};
+        use std::time::Duration;
+
         let world = self.world;
         let mut launch = Launch {
             per_case: world.config.feedback.per_case.iter().cloned().collect(), candidates, left_out: self.scope.left_out.clone(),
@@ -193,6 +213,12 @@ impl Run<'_> {
             report.remaining = report.pending.len();
             return Ok(Vec::new());
         }
+        for (test, keys) in replace {
+            let fresh: Vec<_> = keys.iter().filter(|key| !self.replaced.contains(&(test.clone(), (*key).clone()))).cloned().collect();
+            if fresh.is_empty() { continue; }
+            world.store.forget_test(test, &fresh).map_err(|e| format!("4:{e}"))?;
+            self.replaced.extend(fresh.into_iter().map(|key| (test.clone(), key)));
+        }
         launch.exclusive = world.runners.prepare(to_run, self.ask.jobs.max(1))?;
         for (case, _) in to_run {
             let kind = world.config.runner(&case.runner).map_or("", |r| r.kind.as_str());
@@ -200,6 +226,8 @@ impl Run<'_> {
         }
         let (runners, config, ready) = (world.runners, world.config, world.ready);
         let ignored = self.ignored.clone();
+        let bound = self.bound;
+        let untraced = Mutex::new(None::<Duration>);
         let outcome = launch.run(world.store, world.platform, to_run, report, self.ask.jobs.max(1), ready, |unit| {
             let case = unit[0];
             let runner = config.runner(&case.runner).ok_or_else(|| format!("no runner {}", case.runner))?;
@@ -221,6 +249,11 @@ impl Run<'_> {
                     Ok(runs)
                 }
                 Err(mut error) => {
+                    if let cjin_runner::RunError::Pending { tracer_fault: true, .. } = &error {
+                        let met = bound.now();
+                        let mut first = untraced.lock().unwrap_or_else(PoisonError::into_inner);
+                        *first = Some(first.unwrap_or(met).min(met));
+                    }
                     if let cjin_runner::RunError::Partial(kept) | cjin_runner::RunError::Bounded { kept, .. } = &mut error {
                         kept.iter_mut().zip(unit).for_each(|(run, case)| if let Some(run) = run { claim(run, case) });
                     }
@@ -228,6 +261,9 @@ impl Run<'_> {
                 }
             }
         });
+        if let Some(met) = untraced.into_inner().unwrap_or_else(PoisonError::into_inner) {
+            report.add_slower_path(cjin_report::SlowerReason::Untraced, met);
+        }
         self.proved.launched += launch.launched;
         self.proved.stopped += launch.stopped;
         self.proved.faults.extend(launch.faults);
