@@ -1,5 +1,5 @@
 use crate::answer_of;
-use cjin_discovery::counted;
+use cjin_store::counted;
 use cjin_report::Answer;
 use cjin_store::Observation;
 

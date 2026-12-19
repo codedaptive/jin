@@ -1,6 +1,4 @@
-mod counted;
 mod missing_store;
-pub use counted::counted;
 pub use missing_store::MissingStore;
 
 use cjin_cases::RunnerConfig;
