@@ -32,13 +32,13 @@ impl RowSource for Source {
 fn builds_from(id: &str, file: &str, changed: Option<&'static str>, with_store: bool, fresh: bool, expected: Option<bool>) {
     let config = RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["a".into()], program: None };
     let jin = JinConfig { runners: vec![config.clone()], ..Default::default() };
-    let visible = BTreeSet::new();
+    let tracked = BTreeSet::new();
     let source = Source(changed);
     let tracer = tracer_fake::Fake::new([]);
     let store = Memory::default();
-    let ctx = Execution { config: &jin, tracked: &visible, evaluator: &source, state: Path::new("/nonexistent-builds-from/state"),
+    let ctx = Execution { config: &jin, tracked: &tracked, evaluator: &source, state: Path::new("/nonexistent-builds-from/state"),
         tracer: &tracer, tools: None, events: None };
-    let runner = Cargo::new(ctx, &visible);
+    let runner = Cargo::new(ctx);
     let runner = if with_store { runner.with_build_reads(&store) } else { runner };
     runner.keep_built_from("a", "test/it", &[
         Row::new("wt", "a/tests/it.rs", "fixed"),
@@ -48,7 +48,7 @@ fn builds_from(id: &str, file: &str, changed: Option<&'static str>, with_store: 
     runner.keep_built_from("a", "test/other", &[Row::new("wt", "a/tests/other.rs", "fixed")]);
     runner.keep_built_from("a", "bin/tool", &[Row::new("wt", "a/src/bin/tool.rs", "fixed")]);
     let case = TestCase::parse(id, &config).unwrap();
-    let fresh_runner = Cargo::new(ctx, &visible).with_build_reads(&store);
+    let fresh_runner = Cargo::new(ctx).with_build_reads(&store);
     let runner = if fresh { &fresh_runner } else { &runner };
     assert_eq!(Runner::builds_from(runner, &case, file), expected);
 }

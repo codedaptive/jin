@@ -26,6 +26,7 @@ fn split_reasons() {
         let run = TestRun {
             leftovers: vec![], input_gap: 0, outcome: outcome.into(), reason: Some(reason), why: "slow".into(),
             output: String::new(), duration_ms: 10, rows: vec![], group: None,
+            untracked: Vec::new(),
         };
         let entries = ["one", "two"].into_iter().zip(&reports).map(|(node, said)| {
             (node.into(), ((*said).into(), String::new(), 1, BTreeSet::new()))
@@ -54,6 +55,7 @@ fn split_reasons() {
     let run = TestRun {
         leftovers: vec![], input_gap: 0, outcome: "fail".into(), reason: Some(Exit(1)), why: String::new(),
         output: String::new(), duration_ms: 10, rows: vec![], group: None,
+        untracked: Vec::new(),
     };
     let entries = [("one", "skipped"), ("two", "pass")].into_iter()
         .map(|(node, said)| (node.into(), (said.into(), String::new(), 1, BTreeSet::new()))).collect();
@@ -69,7 +71,7 @@ fn split_stores_a_reported_skip_as_skipped() {
     for (ran, code) in [("error", 1), ("pass", 0)] {
         let run = TestRun {
             reason: Some(Exit(code)), outcome: ran.into(), output: String::new(), why: "file run failed".into(),
-            duration_ms: 1, input_gap: 0, leftovers: vec![], rows: vec![], group: None,
+            duration_ms: 1, input_gap: 0, leftovers: vec![], rows: vec![], group: None, untracked: vec![],
         };
         let mut reports = Reports::new();
         reports.insert("test".into(), ("skipped".into(), String::new(), 1, BTreeSet::new()));

@@ -9,7 +9,7 @@ use std::fs;
 use std::path::Path;
 
 fn package(top: &Path, listed: bool, list: &str, run: &str, check: impl FnOnce(&Swift, &RunnerConfig)) {
-    let visible = tree(top, &[
+    let tracked = tree(top, &[
         ("app/Package.swift", "// the package\n"),
         ("app/Sources/A/A.swift", "public func a() -> Int { 1 }\n"),
         ("app/Tests/ATests/Main/T.swift", "// codechi:test zut\n"),
@@ -25,9 +25,9 @@ fn package(top: &Path, listed: bool, list: &str, run: &str, check: impl FnOnce(&
     let (runner_config, jin) = config(&["app"], &program);
     let state = top.join("state");
     let evaluator = Evaluator::new(top).excluding(state.clone());
-    let ctx = Execution { config: &jin, tracked: &visible, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None };
+    let ctx = Execution { config: &jin, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None };
     let ting = ting_fake::Fake::default();
-    check(&Swift::new(ctx, &visible, Some(&ting), 1), &runner_config);
+    check(&Swift::new(ctx, Some(&ting), 1), &runner_config);
 }
 
 #[test]

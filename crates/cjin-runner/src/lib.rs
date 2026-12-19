@@ -125,6 +125,7 @@ pub struct TestRun {
     pub duration_ms: i64,
     pub rows: Vec<Row>,
     pub group: Option<(String, String, Vec<Row>)>,
+    pub untracked: Vec<String>,
 }
 
 impl TestRun {

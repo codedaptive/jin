@@ -12,6 +12,7 @@ fn configured_limits_apply_once() {
         let mut run = TestRun {
             leftovers: Vec::new(), reason: Some(Reason::Reported), input_gap: 0, outcome: "pass".into(),
             why: String::new(), output: "only_bad".into(), duration_ms: own_ms, rows: Vec::new(), group: None,
+            untracked: Vec::new(),
         };
         past_limit(&mut run, own_ms);
         assert_eq!((run.outcome.as_str(), run.reason, run.why.as_str()), (outcome, Some(reason), why), "{own_ms}");

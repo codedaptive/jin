@@ -60,9 +60,38 @@ fn version_seven_gains_call_records_only_on_a_writing_open() {
     assert_eq!(version(), 7);
     drop(reader);
     let db = open_store(dir.path(), "proof", Write).unwrap();
-    assert_eq!(version(), 9);
+    assert_eq!(version(), 10);
     assert_eq!(db.start_call(101, 1001).unwrap(), 1);
     assert_eq!(db.unclosed_calls().unwrap(), [OpenCall { id: 1, pid: 101, started_ms: 1001 }]);
+}
+
+#[test]
+fn version_nine_upgrade_preserves_results_and_receipts_without_caller_env() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = open_store(dir.path(), "proof", Write).unwrap();
+    let id = db.save_run(&support::run("k", "pass", &[])).unwrap();
+    let receipt = Receipt::new("n".into(), "zut".into(), "c".into(), Default::default(), Default::default(),
+        vec![HeldTest { test: "a".into(), result: id.clone(), outcome: "pass".into() }], Default::default()).unwrap();
+    db.save_receipt(&receipt).unwrap();
+    drop(db);
+    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+    sql.execute_batch("DROP TABLE IF EXISTS receipt_caller_env;
+        UPDATE _storagekit_migrations SET version=9 WHERE kit_id='ccjin';").unwrap();
+    let version = || sql.query_row::<i64, _, _>("SELECT version FROM _storagekit_migrations WHERE kit_id='ccjin'",
+        [], |row| row.get(0)).unwrap();
+    let reader = open_store(dir.path(), "proof", ReadOnly).unwrap();
+    assert_eq!(reader.receipt(&receipt.id()).unwrap(), Some(receipt.clone()));
+    assert_eq!(reader.caller_env_of_receipt(&receipt.id()).unwrap(), Some(Default::default()));
+    assert_eq!(version(), 9);
+    drop(reader);
+    let db = open_store(dir.path(), "proof", Write).unwrap();
+    assert_eq!(version(), 10);
+    assert_eq!(db.output_for(&id).unwrap().as_deref(), Some("log"));
+    assert_eq!(db.receipt(&receipt.id()).unwrap(), Some(receipt.clone()));
+    assert_eq!(db.caller_env_of_receipt(&receipt.id()).unwrap(), Some(Default::default()));
+    let env = [("A".into(), cjin_store::CallerEnvValue::Digest("d1".into()))].into();
+    assert_eq!(db.save_receipt_with_caller_env(&receipt, &env).unwrap(), receipt.id());
+    assert_eq!(db.caller_env_of_receipt(&receipt.id()).unwrap(), Some(env));
 }
 
 #[test]
@@ -81,7 +110,7 @@ fn version_eight_upgrade_preserves_results_and_receipts_as_current() {
         ALTER TABLE observations DROP COLUMN versions;").unwrap();
     let db = open_store(dir.path(), "proof", Write).unwrap();
     let version: i64 = sql.query_row("SELECT version FROM _storagekit_migrations WHERE kit_id='ccjin'", [], |row| row.get(0)).unwrap();
-    assert_eq!(version, 9);
+    assert_eq!(version, 10);
     assert_eq!(db.output_for(&id).unwrap().as_deref(), Some("log"));
     assert_eq!(db.receipt(&receipt.id()).unwrap(), Some(receipt));
     let versions = [("rustc".into(), "2".into())];

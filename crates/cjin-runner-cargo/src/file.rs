@@ -45,13 +45,20 @@ impl Cargo<'_> {
             let runs = self.plan_runs(case, names, listed.as_deref(), &program, &env);
             (program, runs, dir, env)
         };
+        super::mark_absent_members::mark_absent_members(&mut members, &build.untracked, |name| {
+            let path = ctx.evaluator.top().join(name);
+            !ctx.evaluator.declared_outside(&path) && super::absent_untracked::absent_untracked(ctx.evaluator, ctx.tracked, &path)
+        });
         members.sort();
         members.dedup();
         let graph = Some((cjin_rows::build_group(&format!("cargo:{root}")), members));
         let quiet = (kind != "doc").then_some(cjin_runner::test_deadline());
         let grace = std::time::Duration::ZERO;
         let LibtestRun { cases: range, args } = runs.into_iter().next().ok_or_else(|| "empty cargo selection".to_string())?;
-        let command = Command { program, cases: range.len(), args, cwd, env, rows, graph, quiet, grace };
+        let command = Command {
+            program, cases: range.len(), args, cwd, env, rows, graph, quiet, grace,
+            untracked: build.untracked.into_iter().collect(),
+        };
         let results = self.run_part(shared, &cases[range.clone()], started, command, known, &names[range.clone()])?;
         if range.end == cases.len() && !self.parallel.load(std::sync::atomic::Ordering::Relaxed) {
             self.outputs.lock().unwrap_or_else(|e| e.into_inner()).locks

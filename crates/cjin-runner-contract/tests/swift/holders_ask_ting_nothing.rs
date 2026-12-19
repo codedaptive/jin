@@ -27,7 +27,7 @@ fn described(sources: &str) -> String {
 fn with_runner(saved: bool, check: impl FnOnce(&Swift<'_>, &TestCase)) {
     let tmp = tempfile::tempdir().unwrap();
     let top = tmp.path().canonicalize().unwrap();
-    let visible = tree(&top, &[
+    let tracked = tree(&top, &[
         ("app/Package.swift", "package\n"),
         ("app/Tests/ATests/ATests.swift", "test A\n"),
         ("app/Tests/ATests/More.swift", "test B\n"),
@@ -41,15 +41,15 @@ fn with_runner(saved: bool, check: impl FnOnce(&Swift<'_>, &TestCase)) {
     let (runner_config, jin) = config(&["app"], &program);
     let state = top.join("state");
     let evaluator = Evaluator::new(&top).excluding(state.clone());
-    let ctx = Execution { config: &jin, tracked: &visible, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None };
+    let ctx = Execution { config: &jin, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None };
     let id = "r:app/Tests/ATests/::ATests.ATests/testA";
     if saved {
         let ting = ting_fake::Fake::default();
-        let listed = Swift::new(ctx, &visible, Some(&ting), 1).list(&runner_config, "app").unwrap();
+        let listed = Swift::new(ctx, Some(&ting), 1).list(&runner_config, "app").unwrap();
         assert_eq!(listed.tests, [id]);
         fs::write(top.join("fake-swift/0-describe.json"), described(r#""ATests.swift", "More.swift""#)).unwrap();
     }
-    let runner = Swift::new(ctx, &visible, Some(&NoTing), 1);
+    let runner = Swift::new(ctx, Some(&NoTing), 1);
     let case = TestCase::parse(id, &runner_config).unwrap();
     check(&runner, &case);
 }

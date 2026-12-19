@@ -6,7 +6,9 @@ fn builds_from(name: &str, test: &str, file: &str, expected: Option<bool>) {
     if !isolated(name) {
         return;
     }
-    fixture("cargo", &[], |ctx| {
+    let tracked = ["Cargo.toml", "crates/a/Cargo.toml", "crates/a/build.rs", "crates/a/src/lib.rs", "crates/a/tests/uses_helper.rs",
+            "crates/a/tests/alone.rs", "crates/helper/Cargo.toml", "crates/helper/src/lib.rs"];
+    fixture("cargo", &tracked, |ctx| {
         let top = ctx.evaluator.top();
         prepare(top);
         write(top, "Cargo.toml", "[workspace]\nmembers = ['crates/a', 'crates/helper']\nresolver = '2'\n");
@@ -17,13 +19,10 @@ fn builds_from(name: &str, test: &str, file: &str, expected: Option<bool>) {
         write(top, "crates/a/tests/alone.rs", "#[test] fn alone() {}\n");
         write(top, "crates/helper/Cargo.toml", "[package]\nname = 'helper'\nversion = '0.1.0'\nedition = '2021'\n");
         write(top, "crates/helper/src/lib.rs", "pub fn two() -> i32 { 2 }\n");
-        let visible = ["Cargo.toml", "crates/a/Cargo.toml", "crates/a/build.rs", "crates/a/src/lib.rs", "crates/a/tests/uses_helper.rs",
-            "crates/a/tests/alone.rs", "crates/helper/Cargo.toml", "crates/helper/src/lib.rs"]
-            .into_iter().map(str::to_owned).collect();
         let config = &ctx.config.runners[0];
         let store = store_memory::Memory::default();
         let ting = ting_fake::Fake::default();
-        let cargo = Cargo::new(ctx, &visible).with_build_reads(&store).with_ting(&ting);
+        let cargo = Cargo::new(ctx).with_build_reads(&store).with_ting(&ting);
         let found = cargo.list(config, "crates/a").unwrap_or_else(|e| panic!("{e:?}"));
         let id = found.tests.iter().find(|id| id.ends_with(&format!("::{test}")))
             .unwrap_or_else(|| panic!("{test}: {:?}", found.tests));

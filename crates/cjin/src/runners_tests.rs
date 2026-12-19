@@ -53,7 +53,6 @@ fn runner_listing_spends_the_stored_result_check_budget() {
             config: cjin_cases::JinConfig::default(),
             evaluator: cjin_evaluator::Evaluator::with_visible(top, cjin_tree::CommitTree::from_paths(visible.iter()), &tracked),
             tracked,
-            visible,
             state_folder: top.join("state"),
             state: top.join("state/test"),
             tools: None,

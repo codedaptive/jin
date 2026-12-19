@@ -26,6 +26,7 @@ fn refused_selects_fatal_early_or_pending() {
             reason: Some(Reason::Reported),
             leftovers: vec![], input_gap: 0, outcome: "fail".into(), why: String::new(),
             output: "failed".into(), duration_ms: 5, rows: vec![Row::new(WT, "left/out.rs", "hash")], group: None,
+            untracked: Vec::new(),
         }), None])),
     ] {
         let actual = refused(&cases.each_ref(), &reports, Refused {

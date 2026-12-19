@@ -125,7 +125,7 @@ pub(super) fn run_fixture_with_tracer(check: impl FnOnce(&mut Cargo, &TestCase, 
         tracked: &["hidden", "sdk/include/header.h", "sdk/clang.cfg"].map(String::from).into(),
         events: None, tools: None,
     };
-    let mut runner = Cargo::new(ctx, ctx.tracked).with_build_reads(&store);
+    let mut runner = Cargo::new(ctx).with_build_reads(&store);
     let config = &config.runners[0];
     runner.prebuild_cargo(&config.roots.iter().map(|r| r.path.clone()).collect::<Vec<_>>());
     check(&mut runner, &TestCase::parse("r:a/test/suite::one", config).unwrap(), &first, &outside, &tracer);

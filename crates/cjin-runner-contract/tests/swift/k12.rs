@@ -11,15 +11,11 @@ fn xctest(class: &str, test: &str, end: &str) -> String {
     format!("echo \"Test Case '-[{class} {test}]' started.\"\necho \"Test Case '-[{class} {test}]' {end} (0.001 seconds).\"\n")
 }
 
-/// Ruling 82 (trial 3, refusal 1): the package of a test is the one at its runner's root, never the nearest
-/// `Package.swift`. The package at `app` declares its targets inside `app/packages/libs/L`, which holds a manifest of
-/// its own that SwiftPM cannot read alone: the test is listed (as the procedure asks, for a folder inside the root),
-/// built and run through `app`, and the nested manifest is never read.
 #[test]
 fn r82_a_test_is_listed_built_and_run_through_its_runner_roots_manifest_never_a_nested_one() {
     let tmp = tempfile::tempdir().unwrap();
     let top = tmp.path().canonicalize().unwrap();
-    let visible = tree(&top, &[
+    let tracked = tree(&top, &[
         ("app/Package.swift", "// the package\n"),
         ("app/packages/libs/L/Package.swift", "// a package that does not build alone\n"),
         ("app/packages/libs/L/Sources/L/L.swift", "public func l() -> Int { 1 }\n"),
@@ -38,10 +34,10 @@ fn r82_a_test_is_listed_built_and_run_through_its_runner_roots_manifest_never_a_
     let (runner_config, jin) = config(&["app"], &program);
     let state = top.join("state");
     let evaluator = Evaluator::new(&top).excluding(state.clone());
-    let ctx = Execution { config: &jin, tracked: &visible, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None };
+    let ctx = Execution { config: &jin, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None };
     let at = vec![Declaration { path: "app/packages/libs/L/Tests/LTests/LTests.swift".into(), qualified: "LTests::testL".into() }];
     let ting = ting_fake::Fake { declarations: [("testL".to_string(), at)].into(), ..Default::default() };
-    let runner = Swift::new(ctx, &visible, Some(&ting), 1);
+    let runner = Swift::new(ctx, Some(&ting), 1);
     let id = "r:app/packages/libs/L/Tests/LTests/LTests.swift::LTests.LTests/testL";
     let narrowed = RunnerConfig { roots: vec!["app/packages/libs/L".into()], ..runner_config.clone() };
     let found = runner.list(&narrowed, "app/packages/libs/L").unwrap_or_else(|e| panic!("{e:?}"));
@@ -54,11 +50,8 @@ fn r82_a_test_is_listed_built_and_run_through_its_runner_roots_manifest_never_a_
     assert!(!calls.lines().any(|l| l.starts_with(&format!("{nested} "))), "the nested manifest was read: {calls}");
 }
 
-/// The package of the k12 membership and product cases: target A of `app` excludes `Notes` and uses product
-/// `KitProduct` of the local package at `kitdir`, whose target is `KitCore`, named under the package's alias `Fancy`
-/// (`.package(name: "Fancy", path: "../kitdir")`) with a module alias; ATests tests A. `run` runs the test.
 fn aliased(top: &std::path::Path, run: &str) -> (String, std::path::PathBuf, std::collections::BTreeSet<String>) {
-    let visible = tree(top, &[
+    let tracked = tree(top, &[
         ("app/Package.swift", "// the package\n"),
         ("app/Sources/A/A.swift", "import AliasCore\n"),
         ("app/Sources/A/Notes/n.txt", "notes\n"),
@@ -82,23 +75,20 @@ fn aliased(top: &std::path::Path, run: &str) -> (String, std::path::PathBuf, std
         Answer { root: "app", described: Some(described), dumped: Some(dumped) },
         Answer { root: "kitdir", described: Some(kit_described.into()), dumped: Some(kit_dumped.into()) },
     ], "ATests.ATests/testA\n", run);
-    (program, log, visible)
+    (program, log, tracked)
 }
 
-/// k12 review, list one and list two: what a test target is built from leaves out what its targets exclude (a file
-/// added there picks nothing), and takes a product named under its package's alias, with a module alias, whose name
-/// is not its target's, from the package that exports it.
 #[test]
 fn what_a_swift_target_is_built_from_leaves_out_what_it_excludes_and_follows_product_aliases() {
     let tmp = tempfile::tempdir().unwrap();
     let top = tmp.path().canonicalize().unwrap();
-    let (program, _, visible) = aliased(&top, &xctest("ATests.ATests", "testA", "passed"));
+    let (program, _, tracked) = aliased(&top, &xctest("ATests.ATests", "testA", "passed"));
     let (runner_config, jin) = config(&["app"], &program);
     let state = top.join("state");
     let evaluator = Evaluator::new(&top).excluding(state.clone());
-    let ctx = Execution { config: &jin, tracked: &visible, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None };
+    let ctx = Execution { config: &jin, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None };
     let ting = ting_fake::Fake::default();
-    let runner = Swift::new(ctx, &visible, Some(&ting), 1);
+    let runner = Swift::new(ctx, Some(&ting), 1);
     let case = TestCase::parse("r:app/Tests/ATests/ATests.swift::ATests.ATests/testA", &runner_config).unwrap();
     let result = runner.run(&case).unwrap_or_else(|e| panic!("{e:?}"));
     assert_passed(&result);
@@ -109,8 +99,6 @@ fn what_a_swift_target_is_built_from_leaves_out_what_it_excludes_and_follows_pro
     assert!(names.contains(&"app/Sources/A"), "A's folder's names are not covered: {names:?}");
 }
 
-/// k12 review, list two (ruling 73): a Swift Testing failure the run said on its console before it was killed (its
-/// xUnit file never written) is kept in its place; the test with no end runs again alone.
 #[test]
 fn a_swift_testing_failure_said_before_the_run_was_killed_is_kept() {
     let tmp = tempfile::tempdir().unwrap();
@@ -118,13 +106,13 @@ fn a_swift_testing_failure_said_before_the_run_was_killed_is_kept() {
     let run = "echo '\u{100784}  Test bad() started.'\necho '\u{100784}  Test gone() started.'\n\
         echo '\u{100884}  Test bad() recorded an issue at ATests.swift:3:20: Expectation failed: only_bad'\n\
         echo '\u{100884}  Test bad() failed after 0.001 seconds with 1 issue.'\nkill -9 $$\n";
-    let (program, _, visible) = aliased(&top, run);
+    let (program, _, tracked) = aliased(&top, run);
     let (runner_config, jin) = config(&["app"], &program);
     let state = top.join("state");
     let evaluator = Evaluator::new(&top).excluding(state.clone());
-    let ctx = Execution { config: &jin, tracked: &visible, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None };
+    let ctx = Execution { config: &jin, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None };
     let ting = ting_fake::Fake::default();
-    let runner = Swift::new(ctx, &visible, Some(&ting), 1);
+    let runner = Swift::new(ctx, Some(&ting), 1);
     let case = |name: &str| TestCase::parse(&format!("r:app/Tests/ATests/ATests.swift::ATests.{name}()"), &runner_config).unwrap();
     let (bad, gone) = (case("bad"), case("gone"));
     match runner.run_file(&[&bad, &gone]) {
@@ -137,21 +125,19 @@ fn a_swift_testing_failure_said_before_the_run_was_killed_is_kept() {
     }
 }
 
-/// k12 review, list two (ruling 73): a failure XCTest reported is kept though a file the test target is built from
-/// changed while the run went on; it stands for the code that was built, so the change makes it stale.
 #[test]
 fn a_swift_failure_is_kept_for_the_code_built_when_a_source_changes_during_the_run() {
     let tmp = tempfile::tempdir().unwrap();
     let top = tmp.path().canonicalize().unwrap();
     let source = top.join("app/Sources/A/A.swift");
     let run = format!("echo '// later' >> '{}'\n{}exit 1\n", source.display(), xctest("ATests.ATests", "testA", "failed"));
-    let (program, _, visible) = aliased(&top, &run);
+    let (program, _, tracked) = aliased(&top, &run);
     let (runner_config, jin) = config(&["app"], &program);
     let state = top.join("state");
     let evaluator = Evaluator::new(&top).excluding(state.clone());
-    let ctx = Execution { config: &jin, tracked: &visible, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None };
+    let ctx = Execution { config: &jin, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None };
     let ting = ting_fake::Fake::default();
-    let runner = Swift::new(ctx, &visible, Some(&ting), 1);
+    let runner = Swift::new(ctx, Some(&ting), 1);
     let case = TestCase::parse("r:app/Tests/ATests/ATests.swift::ATests.ATests/testA", &runner_config).unwrap();
     let before = evaluator.now(cjin_rows::WT, "app/Sources/A/A.swift");
     match runner.run_file(&[&case]) {
@@ -178,7 +164,7 @@ fn an_untraced_swift_run_is_pending_when_a_declared_outside_file_it_is_built_fro
         let tmp = tempfile::tempdir().unwrap();
         let base = tmp.path().canonicalize().unwrap();
         let (top, ext) = (base.join("repo"), base.join("ext"));
-        let visible = tree(&top, &[
+        let tracked = tree(&top, &[
             ("app/Package.swift", "// the package\n"),
             ("app/Sources/A/A.swift", "import KitCore\n"),
             ("app/Tests/ATests/ATests.swift", "// codechi:test zut\n"),
@@ -207,9 +193,9 @@ fn an_untraced_swift_run_is_pending_when_a_declared_outside_file_it_is_built_fro
         let (runner_config, jin) = config(&["app"], &program);
         let state = top.join("state");
         let evaluator = Evaluator::new(&top).excluding(state.clone()).with_outside(&[declared.to_string()]);
-        let ctx = Execution { config: &jin, tracked: &visible, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None };
+        let ctx = Execution { config: &jin, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None };
         let ting = ting_fake::Fake::default();
-        let runner = Swift::new(ctx, &visible, Some(&ting), 1);
+        let runner = Swift::new(ctx, Some(&ting), 1);
         let case = TestCase::parse("r:app/Tests/ATests/ATests.swift::ATests.ATests/testA", &runner_config).unwrap();
         match (pending, runner.run_file(&[&case])) {
             (true, Err(RunError::Pending { tree_changed: true, retry_on_change: None, .. })) => {}

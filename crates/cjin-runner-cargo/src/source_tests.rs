@@ -29,10 +29,10 @@ impl RowSource for Source {
 fn test_file_without_a_placement_is_its_target() {
     let config = JinConfig::default();
     let tracer = tracer_fake::Fake::new([]);
-    let visible: BTreeSet<String> = ["a/src/m.rs".to_string(), "a/tests/suite.rs".to_string()].into();
-    let ctx = Execution { config: &config, tracked: &visible, evaluator: &Source, state: Path::new("/nonexistent-amk-source/state"),
+    let tracked: BTreeSet<String> = ["a/src/m.rs".to_string(), "a/tests/suite.rs".to_string()].into();
+    let ctx = Execution { config: &config, tracked: &tracked, evaluator: &Source, state: Path::new("/nonexistent-amk-source/state"),
         tracer: &tracer, tools: None, events: None };
-    let runner = Cargo::new(ctx, &visible);
+    let runner = Cargo::new(ctx);
     let cargo = RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["a".into()], program: None };
     for (id, file) in [
         ("r:a/unit/a::m::t", "a/src/"),

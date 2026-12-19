@@ -66,6 +66,7 @@ pub struct Repo {
     pub unusable_at: Option<(&'static str, String)>,
     pub save_fails: Option<String>,
     pub sparse: Vec<String>,
+    pub ignored_files: Vec<String>,
     pub zones: Vec<(String, Vec<String>)>,
     pub roots: Vec<String>,
     pub cargo_roots: Vec<String>,
@@ -124,7 +125,7 @@ impl Repo {
             base: states.clone(), states, undeclared: Vec::new(), declared: Vec::new(), reaches, notes: Vec::new(), stale: Vec::new(), outcomes,
             reasons: BTreeMap::new(), outputs: BTreeMap::new(), errors: BTreeMap::new(),
             reads: BTreeMap::new(), silent: Vec::new(), inline: BTreeMap::new(), uncertain: Vec::new(), failing: Vec::new(), broken: Vec::new(), faulting: Vec::new(), stopping: Vec::new(),
-            file_of_error: None, outside: BTreeMap::new(), refuse: None, unreadable: None, unreadable_output: None, unusable: None, unusable_at: None, save_fails: None, sparse: Vec::new(), zones: Vec::new(), listed: Mutex::default(),
+            file_of_error: None, outside: BTreeMap::new(), refuse: None, unreadable: None, unreadable_output: None, unusable: None, unusable_at: None, save_fails: None, sparse: Vec::new(), ignored_files: Vec::new(), zones: Vec::new(), listed: Mutex::default(),
             roots: ["a", "b", "top"].map(String::from).to_vec(), cargo_roots: vec!["a".into()], swift_roots: Vec::new(), probes: BTreeMap::new(), compiled: BTreeMap::new(),
             budget: None, limits: None, jobs: 1, said: Mutex::default(), kill: None, peak: Default::default(), listing_rows: false, prepared: Mutex::default(),
             lists: BTreeMap::new(), built_lists: BTreeMap::new(),
@@ -242,11 +243,13 @@ impl Repo {
             later_calls: &self.later_calls,
             fails: self.ting_fails.as_ref(),
         };
+        let mut seen = self.states.clone();
+        seen.retain(|file, _| !self.ignored_files.contains(file));
         let repo = SparseRepo {
             requested_blobs: &self.requested_blobs,
             inner: repo_fake::Fake(
-                Files { tracked: self.states.keys().cloned().collect(), ..Files::default() },
-                FileStates(self.states.clone()), [("HEAD".to_string(), FileStates(self.base.clone()))].into(),
+                Files { tracked: seen.keys().cloned().collect(), ..Files::default() },
+                FileStates(seen), [("HEAD".to_string(), FileStates(self.base.clone()))].into(),
             ),
             sparse: self.sparse.iter().cloned().collect(),
             blobs: self.blobs.clone(),
@@ -324,7 +327,7 @@ impl Repo {
             });
             let run = TestRun { leftovers: vec![], input_gap: 0, outcome: outcome.clone(),
                 why: self.reasons.get(test).cloned().unwrap_or_default(), output: self.outputs.get(test).cloned().unwrap_or_default(),
-                duration_ms: 5, rows, group, reason: None };
+                duration_ms: 5, rows, group, reason: None, untracked: vec![] };
             (test.clone(), Ok(run))
         }).collect();
         for test in &self.silent {
@@ -616,7 +619,9 @@ impl RowSource for States<'_> {
             clock.fetch_add(61, Ordering::SeqCst);
         }
         if kind == STAT {
-            return Row::new(kind, name, if self.0.contains_key(name) { "f" } else { "-" });
+            let folder = format!("{}/", name.trim_end_matches('/'));
+            let stat = if self.0.contains_key(name) { "f" } else if self.0.keys().any(|f| f.starts_with(&folder)) { "d" } else { "-" };
+            return Row::new(kind, name, stat);
         }
         Row::new(kind, name, self.0.get(name).or_else(|| self.2.get(name)).cloned().unwrap_or_else(|| "-".into()))
     }

@@ -26,7 +26,6 @@ pub(crate) struct Context {
     pub repo: cjin_repo::Repo,
     pub config: JinConfig,
     pub tracked: BTreeSet<String>,
-    pub visible: BTreeSet<String>,
     pub evaluator: Evaluator,
     pub state_folder: PathBuf,
     pub state: PathBuf,
@@ -81,7 +80,7 @@ pub(crate) fn open_context_with(write: bool, config: Option<JinConfig>) -> Resul
         .with_left_out(&left_out);
     let tools = if write { tool_copies::tool_copies(&state) } else { None };
     let evaluator = environments(&config, evaluator);
-    Ok(Context { repo, config, tracked, visible, evaluator, state_folder, state, tools })
+    Ok(Context { repo, config, tracked, evaluator, state_folder, state, tools })
 }
 
 pub(crate) fn state_folder() -> Result<PathBuf, String> {

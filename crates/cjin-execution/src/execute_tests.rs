@@ -54,6 +54,7 @@ fn execute_told_quiet_run_is_not_a_startup_fault() {
     let command = Command {
         program: "suite".into(), cases: 2, args: vec![], cwd: "/repo".into(), env: vec![],
         rows: vec![], graph: None, quiet: Some(Duration::from_secs(1)), grace: Duration::ZERO,
+        untracked: Vec::new(),
     };
     let why = match execute(&ctx, &case, SystemTime::UNIX_EPOCH, command, |_| Ok(()), &|_| {}, &|_| {}, &|_| {}) {
         Ok(run) => run.why,
@@ -102,6 +103,7 @@ fn execute_refuses_a_run_whose_declared_outside_file_changed() {
         let command = Command {
             program: "python".into(), cases: 1, args: vec![], cwd: "/repo".into(), env: vec![],
             rows: vec![], graph: None, quiet: None, grace: Duration::ZERO,
+            untracked: Vec::new(),
         };
         match execute(&ctx, &case, SystemTime::UNIX_EPOCH, command, |_| Ok(()), &|_| {}, &|_| {}, &|_| {}) {
             Err(refused) if pending => {
@@ -138,6 +140,7 @@ fn classify_run(
     let command = Command {
         program: "python".into(), cases, args: vec![], cwd: "/repo".into(), env: vec![],
         rows: vec![], graph: None, quiet: None, grace: Duration::ZERO,
+        untracked: Vec::new(),
     };
     let notes = std::cell::RefCell::new(Vec::new());
     let faults = std::cell::RefCell::new(Vec::new());
@@ -184,7 +187,7 @@ fn execute_keeps_results_without_a_trace() {
     for (untracked, unseen, expected, named, programs) in [
         (vec![], "test (TracerCannotStart)", Ok("fail"), true, vec![]),
         (vec![], "echo (TraceForbidden)", Ok("fail"), false, vec!["echo"]),
-        (vec!["other".into()], "test (TracerCannotStart)", Err("Pending"), false, vec![]),
+        (vec!["other".into()], "test (TracerCannotStart)", Ok("fail"), true, vec![]),
     ] {
         let tracer = Fake::new([Traced {
             code: Some(1), output: "1 failed in 0.01s".into(), unseen: vec![unseen.into()], ..Default::default()
@@ -198,7 +201,7 @@ fn execute_keeps_results_without_a_trace() {
         };
         let command = Command {
             program: "python".into(), cases: 1, args: vec![], cwd: "/repo".into(), env: vec![],
-            rows: vec![], graph: None, quiet: None, grace: Duration::ZERO,
+            rows: vec![], graph: None, quiet: None, grace: Duration::ZERO, untracked: Vec::new(),
         };
         let protected = RefCell::new(Vec::new());
         let faulted = RefCell::new(Vec::new());
@@ -218,11 +221,10 @@ fn execute_keeps_results_without_a_trace() {
 }
 
 #[test]
-fn execute_keeps_worktree_reads_on_refusal() {
-    use RunError::{Gone, Pending};
+fn execute_preserves_worktree_reads_for_refused_and_untracked_runs() {
     for (reason, code, output, untracked, unknown, expected) in [
-        ("untracked input", Some(0), "1 passed in 0.01s", vec!["other".into()], false, "pending"),
-        ("unknown and untracked", Some(0), "1 passed in 0.01s", vec!["other".into()], true, "pending"),
+        ("untracked input", Some(0), "1 passed in 0.01s", vec!["other".into()], false, "pass"),
+        ("unknown and untracked", Some(1), "1 failed in 0.01s", vec!["other".into()], true, "fail"),
         ("missing test", Some(4), "ERROR: not found: test.py::test", vec![], false, "gone"),
         ("unknown and missing", Some(4), "ERROR: not found: test.py::test", vec![], true, "gone"),
         ("deselected test", Some(5), "1 deselected in 0.00s", vec![], false, "gone"),
@@ -233,10 +235,17 @@ fn execute_keeps_worktree_reads_on_refusal() {
             Ok(())
         });
         assert!(faults.is_empty(), "{reason}: {faults:?}");
+        if matches!(expected, "pass" | "fail") {
+            let run = result.map_err(|r| r.error).unwrap();
+            assert_eq!(run.outcome, expected, "{reason}");
+            assert_eq!(run.untracked, ["other"], "{reason}");
+            assert_eq!(named.len(), usize::from(unknown), "{reason}");
+            continue;
+        }
         assert!(named.is_empty(), "{reason}: {named:?}");
         let refused = result.unwrap_err();
         assert!(match (expected, &refused.error) {
-            ("pending", Pending { .. }) | ("gone", Gone { .. }) => true,
+            ("gone", RunError::Gone { .. }) => true,
             ("told", RunError::Bounded { message, .. }) => cjin_runner::ended_by_stop(message),
             _ => false,
         }, "{reason}: {:?}", refused.error);

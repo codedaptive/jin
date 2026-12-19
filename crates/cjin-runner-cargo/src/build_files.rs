@@ -63,9 +63,9 @@ impl BuildFiles {
         Ok(Self { target, outputs, generated, directories, search })
     }
 
-    fn generated_by(&self, file: &Path, package: &Value, kind: &str) -> Result<&[usize], String> {
+    fn generated_by(&self, file: &Path, kind: &str) -> Result<&[usize], String> {
         let mut matches = self.generated.iter().filter(|(_, dir, _)| file.starts_with(dir));
-        if matches.clone().any(|(id, _, _)| id == package || kind == cjin_rows::STAT) {
+        if kind == cjin_rows::STAT && matches.clone().next().is_some() {
             return Ok(&[]);
         }
         match matches.next() {
@@ -109,10 +109,10 @@ impl BuildFiles {
             } else if own_output(unit, &file, &own, &stems) {
                 return false;
             } else {
-                self.generated_by(&file, &unit.message["package_id"], kind)
+                self.generated_by(&file, kind)
             };
             match owners {
-                _ if *kind != cjin_rows::LIST && absent(&file) => {}
+                _ if absent(&file) => {}
                 Ok(indices) if *kind != cjin_rows::STAT => dependencies.extend(indices.iter().copied().filter(|&i| i != index)),
                 Err(read) => { unknown.insert(read); }
                 _ => {}
@@ -130,20 +130,6 @@ fn own_output(unit: &Compilation, file: &Path, own: &BTreeSet<PathBuf>, stems: &
             .is_some_and(|ext| ext.starts_with(b".") && ext.ends_with(b".o"))
     })
 }
-
-pub(super) fn combined(index: usize, edges: &[BTreeSet<usize>], rows: &[Vec<cjin_rows::Row>]) -> Vec<cjin_rows::Row> {
-    let mut reached = BTreeSet::new();
-    let mut pending = vec![index];
-    let mut result = BTreeSet::new();
-    while let Some(i) = pending.pop() {
-        if reached.insert(i) {
-            result.extend(rows[i].iter().cloned());
-            pending.extend(&edges[i]);
-        }
-    }
-    result.into_iter().collect()
-}
-
 #[cfg(test)]
 #[path = "build_files_tests.rs"]
 mod tests;

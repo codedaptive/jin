@@ -20,9 +20,9 @@ pub(super) fn prune(
     let ids: Vec<_> = results.iter().map(|r| r.id.as_str()).collect();
     let live = live_held(store, "result", &ids, folders, commits)?;
     let held = held_results(store, test)?;
-    let (mut removed, mut unused) = cjin_store::to_remove(&codes, &results, current, &held, &live, |id| {
-        output_of(store, id).map(|r| r.unwrap_or_default())
-    })?;
+    let (mut removed, mut unused) = cjin_store::to_remove(
+        &codes, &results, current, &held, &live, |id| output_of(store, id),
+    )?;
     let deferred = unused.len() > limit;
     if deferred {
         let times: HashMap<_, _> = codes.into_iter().collect();

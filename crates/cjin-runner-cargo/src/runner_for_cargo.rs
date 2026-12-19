@@ -1,5 +1,5 @@
 use super::{artifacts, build_level_rows, cargo_list::cargo_list, rows_from_dep_info, Cargo, RunError, TestCase, TestKind, TestRun, WT};
-use super::{binary_listings::BinaryListings, target_src::target_src};
+use super::{binary_listings::BinaryListings, listing_untracked::listing_untracked, target_src::target_src};
 use cjin_cases::RunnerConfig;
 use cjin_runner::{Discovery, ListingError, Runner, Uncollected};
 use std::collections::{BTreeMap, BTreeSet};
@@ -74,7 +74,9 @@ impl Runner for Cargo<'_> {
             record.extend_from_slice(&rows[harness_start..]);
             record.sort();
             record.dedup();
-            self.keep_built_from(root, target, &record);
+            if build.untracked.is_empty() {
+                self.keep_built_from(root, target, &record);
+            }
         }
         if build.has_lib && !self.listing_only {
             let names = build.doc_names(top, root).map_err(|e| pending(e, listed.tests.clone()))?;
@@ -83,7 +85,9 @@ impl Runner for Cargo<'_> {
         self.place(runner, &listed.tests, &compiled).map_err(|e| pending(e, Vec::new()))?;
         rows.extend(build_level_rows(ctx, root));
         rows.extend(ctx.evaluator.list_rows(root));
-        self.keep_places(root, &listed.tests, &rows).map_err(|e| pending(e, Vec::new()))?;
+        if listing_untracked(&mut rows, &build.untracked, ctx.tracked, ctx.evaluator) {
+            self.keep_places(root, &listed.tests, &rows).map_err(|e| pending(e, Vec::new()))?;
+        }
         Ok((Discovery { rows, tests: listed.tests, ignored: listed.ignored }, listed.uncollected))
     }
 

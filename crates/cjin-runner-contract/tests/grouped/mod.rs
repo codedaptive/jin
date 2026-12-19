@@ -40,6 +40,7 @@ fn fake_keeps_group_results_in_request_order() {
         reason: None, input_gap: 1, leftovers: vec![], outcome: "pass".into(),
         why: String::new(), output: String::new(), duration_ms: 1,
         rows: vec![Row::new(cjin_rows::WT, "input", "hi")], group: None,
+        untracked: Vec::new(),
     };
     let failed = TestRun { rows: vec![], outcome: "fail".into(), output: "only_bad".into(), ..run.clone() };
     let fake = runner_fake::Fake { results: [(good.into(), Ok(run)), (bad.into(), Ok(failed))].into(), ..Default::default() };

@@ -1,3 +1,4 @@
+mod absent_picks;
 mod answer_of;
 mod ask;
 mod bounded_rows;
@@ -13,6 +14,7 @@ mod declared_levels;
 mod dropped;
 mod empty;
 mod failing;
+mod file_present;
 mod forget_reached;
 mod git_read_error;
 #[cfg(test)]

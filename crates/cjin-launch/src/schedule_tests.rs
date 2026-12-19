@@ -40,6 +40,7 @@ fn schedule_passes_over_units_that_do_not_fit() {
                     reason: None,
                     input_gap: 0, outcome: "pass".into(), why: String::new(), output: String::new(),
                     leftovers: vec![], duration_ms: 1, rows: vec![], group: None,
+                    untracked: Vec::new(),
                 }])
             },
             |_, _| {}, 0,
@@ -73,7 +74,7 @@ fn schedule_stops_launching_and_publishes_the_finished_unit() {
             launched.lock().unwrap().push(unit[0].id.clone());
             stopped.store(true, SeqCst);
             Ok(vec![TestRun { reason: None, input_gap: 0, outcome: "pass".into(), why: String::new(),
-                output: String::new(), duration_ms: 1, leftovers: vec![], rows: vec![], group: None }])
+                output: String::new(), duration_ms: 1, leftovers: vec![], rows: vec![], group: None, untracked: vec![] }])
         }, |_, _| {}, 0, |index, attempts| {
             published.push((index, attempts.into_iter().map(|(_, a)| a.map(|r| r.unwrap().outcome)).collect::<Vec<_>>()));
             true

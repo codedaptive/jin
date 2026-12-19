@@ -91,17 +91,17 @@ esac"#,
     };
     let evaluator = Evaluator::new(&top).with_outside(&[outside.to_string_lossy().into_owned()]);
     let tracer = tracer_fake::Fake::new([Default::default(), Default::default()]);
-    let visible = ["a/src/lib.rs".into(), "a/src/checks.rs".into(), "a/guide.md".into()].into();
+    let tracked = ["a/src/lib.rs".into(), "a/src/checks.rs".into(), "a/guide.md".into()].into();
     let ctx = Execution {
         config: &config,
         evaluator: &evaluator,
         state: &dir,
         tracer: &tracer,
-        tracked: &visible,
+        tracked: &tracked,
         events: None,
         tools: None,
     };
-    let runner = Cargo::new(ctx, ctx.tracked);
+    let runner = Cargo::new(ctx);
     runner.prebuild_cargo(&["a".into()]);
     let found = runner.list(&config.runners[0], "a").unwrap();
     assert_eq!(found.tests, ["r:a/unit/sample::one", "r:a/doc/lib::src/lib.rs - (line 1)", "r:a/doc/lib::src/lib.rs - (line 11)"]);

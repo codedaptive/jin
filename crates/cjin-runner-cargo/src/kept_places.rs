@@ -46,9 +46,8 @@ impl Cargo<'_> {
                 if !self.rows_current(rows.iter().filter(|r| r.kind != PLACE && r.kind != MODULE)) {
                     continue;
                 }
-                let visible = |file: &str| self.visible.contains(file);
                 let mut placed = self.placed.lock().unwrap_or_else(|e| e.into_inner());
-                for row in rows.iter().filter(|r| r.kind == PLACE && visible(&r.hash)) {
+                for row in rows.iter().filter(|r| r.kind == PLACE && self.ctx.tracked.contains(&r.hash)) {
                     placed.entry(row.name.clone()).or_insert(row.hash.clone());
                 }
                 drop(placed);

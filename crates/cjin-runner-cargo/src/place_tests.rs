@@ -73,15 +73,15 @@ fn place_keeps_answers_stops_and_returns_first_ting_error() {
     for (name, error, b_file) in rows {
         let result = std::panic::catch_unwind(|| {
             let fake = Fake { error: error.clone(), calls: Mutex::new(Vec::new()) };
-            let visible: BTreeSet<String> = ["a/src/lib.rs".into(), "a/src/m.rs".into(), "a/src/n.rs".into()].into();
+            let tracked: BTreeSet<String> = ["a/src/lib.rs".into(), "a/src/m.rs".into(), "a/src/n.rs".into()].into();
             let config = JinConfig::default();
             let tracer = tracer_fake::Fake::new([]);
-            let ctx = Execution { config: &config, tracked: &visible, evaluator: &Source,
+            let ctx = Execution { config: &config, tracked: &tracked, evaluator: &Source,
                 state: Path::new("/nonexistent-place-ting-error/state"), tracer: &tracer, tools: None, events: None };
-            let cargo = Cargo::new(ctx, &visible).with_ting(&fake);
+            let cargo = Cargo::new(ctx).with_ting(&fake);
             let runner = RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["a".into()], program: None };
             let ids = vec!["r:a/unit/a::m::t1".into(), "r:a/unit/a::n::t2".into()];
-            let harnesses = [("unit/a".into(), visible.clone())].into();
+            let harnesses = [("unit/a".into(), tracked.clone())].into();
 
             let result = cargo.place(&runner, &ids, &harnesses);
             assert!(result.is_ok(), "{name}: place should succeed, got {result:?}");

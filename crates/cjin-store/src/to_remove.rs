@@ -7,7 +7,7 @@ pub fn to_remove<E>(
     current: &BTreeMap<String, i64>,
     held: &BTreeSet<String>,
     live: &BTreeSet<String>,
-    output: impl Fn(&str) -> Result<Option<String>, E>,
+    output: impl Fn(&str) -> Result<Result<Option<String>, String>, E>,
 ) -> Result<(BTreeSet<String>, BTreeSet<String>), E> {
     let mut groups = BTreeMap::new();
     for result in results {
@@ -28,7 +28,7 @@ pub fn to_remove<E>(
     let mut removed = BTreeSet::new();
     for (key, rows) in groups {
         let keep = |(r, older): &(&StoredResult, bool)| {
-            (!older && recent(key)) || held.contains(&r.id) || (!r.forgotten && live.contains(&r.id))
+            (!older && recent(key)) || (!r.forgotten && (held.contains(&r.id) || live.contains(&r.id)))
         };
         let disputed = dispute(&rows, &output)?;
         if rows.iter().any(keep) {
@@ -44,17 +44,20 @@ pub fn to_remove<E>(
 
 fn dispute<E>(
     rows: &[(&StoredResult, bool)],
-    output: &impl Fn(&str) -> Result<Option<String>, E>,
+    output: &impl Fn(&str) -> Result<Result<Option<String>, String>, E>,
 ) -> Result<bool, E> {
     let mut pass = false;
     let mut other = false;
     for (r, _) in rows {
-        if cjin_rows::skip(&r.outcome, || output(&r.id))? || r.forgotten {
+        if r.forgotten {
             continue;
         }
         if r.outcome == "pass" {
             pass = true;
-        } else {
+            continue;
+        }
+        let Ok(text) = output(&r.id)? else { continue };
+        if !cjin_rows::skip(&r.outcome, || Ok::<_, E>(text))? {
             other = true;
         }
     }
