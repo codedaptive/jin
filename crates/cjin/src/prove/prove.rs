@@ -31,6 +31,7 @@ pub(crate) fn prove(args: &ProveArgs) -> i32 {
             Err(message) => return crate::verbs::problem(report, &message, args.json, true),
         }
     }
+    crate::named_fault::named_fault(&mut report);
     crate::answer::answer(&format!("{}\n", if args.json { report.json() } else { report.text() }), report.exit)
 }
 
@@ -74,7 +75,9 @@ fn prove_with(
     let events = |started| changes.since(started);
     let ting = CliTing::from_env(&ctx.repo.top).with_deadline(args.within.map(|within| bound.started + within));
     let reads = MissingReads::new(db, call);
-    let runners = crate::runners::Runners::new(ctx, &reads, &events, &ting, args.jobs, args.plan);
+    let clock = move || bound.started.elapsed();
+    let bounded = cjin_procedure::BoundedRows::new(&ctx.evaluator, &clock, cjin_procedure::CHECK_BUDGET);
+    let runners = crate::runners::Runners::new(ctx, &bounded, &reads, &events, &ting, args.jobs, args.plan);
     let ready = |need| bound.ready(need);
     let fits = |need| bound.fits(need);
     let say = |line: &str| {
@@ -94,7 +97,7 @@ fn prove_with(
         plan: args.plan, full: args.full, because: args.because.clone().unwrap_or_default(), jobs: args.jobs,
         include_ignored: args.include_ignored,
     };
-    let proved = cjin_procedure::prove(&world, &ask, report)?;
+    let proved = cjin_procedure::prove_within(&world, &ask, report, &bounded)?;
     crate::refusal_fault::refusal_fault(report);
     if args.plan {
         return Ok(());

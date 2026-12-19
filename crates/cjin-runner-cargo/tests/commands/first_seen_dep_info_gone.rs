@@ -20,6 +20,21 @@ fn a_program_whose_stored_build_reads_changed_stays_a_refusal() {
     });
 }
 #[test]
+fn a_tracer_fault_still_learns_a_new_program_with_dep_info() {
+    run_fixture(|runner, case, _, _| {
+        let result = runner.run(case);
+        assert!(matches!(&result, Err(RunError::Learned(keys)) if keys == &["a/bin/the-program"]), "{result:?}");
+        assert!(runner.notes().iter().any(|note| note.contains("child (ReadLost)")));
+    }, |a, _, _, _, _| {
+        let mut run = report(&a.join("debug/the-program"));
+        run.code = Some(0);
+        run.output = "test one ... ok\ntest result: ok. 1 passed; 0 failed".into();
+        run.unseen.push("child (ReadLost)".into());
+        vec![run]
+    });
+}
+
+#[test]
 fn each_first_seen_program_whose_dep_info_is_gone_is_named() {
     run_fixture(|runner, case, a, b| {
         for dir in [a, b] { std::fs::remove_file(dir.join("debug/the-program.d")).unwrap(); }
@@ -101,7 +116,7 @@ fn a_new_file_invalidates_wide_cover_and_a_rebuild_restores_precise_inputs() {
 #[test]
 fn first_seen_missing_dep_info_keeps_both_file_results() { mixed(false); }
 #[test]
-fn known_program_losing_dep_info_after_prepare_is_refused() {
+fn known_program_losing_dep_info_keeps_its_result() {
     run_fixture(|runner, case, first, outside| {
         let original = std::fs::read_to_string(super::fixture_top().join("cargo")).unwrap();
         let harness = first.join("debug/suite-a.d");
@@ -110,10 +125,21 @@ fn known_program_losing_dep_info_after_prepare_is_refused() {
         std::fs::write(super::fixture_top().join("cargo"), original.replacen("case \"$*\" in\n", &arm, 1)).unwrap();
         std::fs::remove_file(harness).unwrap();
         let result = runner.run(case);
-        assert!(matches!(&result, Err(RunError::Pending { message, fault: None, .. })
-            if message.contains("cannot register") && message.contains("the-program") && message.contains("dep-info")), "{result:?}");
+        assert!(result.is_ok(), "{result:?}");
+        let run = result.unwrap();
+        assert_eq!(run.outcome, "pass");
+        for file in ["hidden", "sdk/include/header.h", "sdk/clang.cfg"] {
+            assert!(run.group.as_ref().unwrap().2.iter().any(|row| row.kind == WT && row.name == file), "{run:?}");
+        }
+        let notes = runner.notes();
+        let program = outside.join("debug/the-program");
+        assert!(notes.iter().any(|line| line.contains(program.to_str().unwrap()) && line.contains("(inputs not known)")
+            && line.contains("r:a/test/suite::one")), "{notes:?}");
     }, |_, outside, store, _, [build, _]| {
         store.learn_program("r:a/test/suite::one", "b/bin/the-program").unwrap();
-        vec![build.clone(), report(&outside.join("debug/the-program"))]
+        let mut run = report(&outside.join("debug/the-program"));
+        run.code = Some(0);
+        run.output = "test one ... ok\ntest result: ok. 1 passed; 0 failed".into();
+        vec![build.clone(), run]
     });
 }

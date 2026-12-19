@@ -3,7 +3,7 @@
 use std::ffi::c_char;
 use std::process;
 
-use crate::config::CONFIG;
+use crate::config::current_config;
 use crate::quietly::quietly;
 use crate::record_exec::record_exec;
 use crate::substitute::{substitute, Substitute};
@@ -20,7 +20,7 @@ pub(crate) unsafe extern "C" fn hook_execve(
     let mut traced = None;
     let mut sub = None;
     quietly(|| {
-        let Some(config) = CONFIG.get() else { return };
+        let Some(config) = current_config() else { return };
         traced = traced_envp(config, envp);
         if traced.is_some() {
             sub = substitute(config, path, argv);
@@ -42,7 +42,7 @@ pub(crate) unsafe extern "C" fn hook_execve(
     let result = unsafe { execve(path, argv, env) };
     if traced.is_some() {
         quietly(|| {
-            if let Some(config) = CONFIG.get() {
+            if let Some(config) = current_config() {
                 // SAFETY: __error points to this thread's errno.
                 let error = unsafe { *crate::sys::__error() };
                 write_record(config, b'F', &[]);

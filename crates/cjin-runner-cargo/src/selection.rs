@@ -49,13 +49,15 @@ impl Cargo<'_> {
                     named.push(paths);
                 }
             }
-            self.outputs.lock().unwrap_or_else(|e| e.into_inner()).register(self, cases, &launched, trace, &known, &mut used);
+            self.outputs.lock().unwrap_or_else(|e| e.into_inner()).register(self, cases, &launched, trace, &mut used);
             Ok(())
         }, &|program| {
             self.protected.lock().unwrap_or_else(|e| e.into_inner()).insert(program.to_owned());
         }, &|note| {
             self.notes.lock().unwrap_or_else(|e| e.into_inner()).insert(note.to_owned());
             inputs_not_known.set(true);
+        }, &|fault| {
+            self.notes.lock().unwrap_or_else(|e| e.into_inner()).insert(fault.to_owned());
         }).map_err(|refused| Refused::into_error(*refused))?;
         drop(shared);
         let new: BTreeSet<_> = used.difference(&known).cloned().collect();

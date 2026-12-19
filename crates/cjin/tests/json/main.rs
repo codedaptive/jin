@@ -20,6 +20,47 @@ fn fake_command(fixture: &Fixture) -> std::process::Command {
     command
 }
 
+#[cfg(unix)]
+#[test]
+fn prove_json_with_nothing_to_run_is_one_document() {
+    use std::os::unix::fs::PermissionsExt;
+    use std::process::Command;
+
+    let fixture = Fixture::new();
+    let repo = tempfile::tempdir().unwrap();
+    assert!(Command::new("git").current_dir(repo.path())
+        .args(["init", "-q", "-b", "main"]).status().unwrap().success());
+    std::fs::write(repo.path().join("jin.toml"), "levels = ['zut']\n").unwrap();
+    std::fs::write(repo.path().join("file.txt"), "one file\n").unwrap();
+    assert!(Command::new("git").current_dir(repo.path())
+        .args(["add", "jin.toml", "file.txt"]).status().unwrap().success());
+    assert!(Command::new("git").current_dir(repo.path())
+        .args(["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "initial"])
+        .status().unwrap().success());
+    let fake = fixture.0.join("fake-ccting-exit-one");
+    std::fs::write(&fake, "#!/bin/sh\nexit 1\n").unwrap();
+    std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let out = fixture.command().current_dir(repo.path()).env("CJIN_CONFIG", repo.path().join("jin.toml"))
+        .env("CJIN_CCTING", fake).args(["prove", "--level", "zut", "--json"]).output().unwrap();
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    let stdout = out.stdout.strip_suffix(b"\n").unwrap();
+    let value: serde_json::Value = serde_json::from_slice(stdout).unwrap();
+    assert_eq!(value["exit"], 0);
+    assert_eq!(value["ran"], 0);
+    assert_eq!(value["tests"], serde_json::json!([]));
+    assert!(value["size"].as_str().unwrap().starts_with("size: this proof runs no test."), "{value}");
+    assert!(value["fault"].is_null(), "{value}");
+}
+
+fn assert_fault_matches_refusal(value: &serde_json::Value) {
+    let line = value["refusal"].as_str().unwrap().lines().last().unwrap();
+    let (reason, slower_path) = line.strip_prefix("tool fault: ").unwrap()
+        .split_once("; slower path: ").unwrap();
+    assert!(!reason.is_empty(), "{value}");
+    assert!(!slower_path.is_empty(), "{value}");
+    assert_eq!(value["fault"], serde_json::json!({"reason": reason, "slower_path": slower_path}), "{value}");
+}
+
 #[test]
 fn plain_config_error_is_json_exit_four_for_prove_and_proven() {
     let fixture = Fixture::new();
@@ -27,6 +68,7 @@ fn plain_config_error_is_json_exit_four_for_prove_and_proven() {
     for verb in ["prove", "proven"] {
         let value = fixture.run(&[verb, "--level", "zut"], 4);
         assert!(value["refusal"].as_str().unwrap().contains("jin.toml"), "{verb}: {value}");
+        assert_fault_matches_refusal(&value);
     }
 }
 
@@ -41,6 +83,8 @@ fn an_unlisted_level_is_an_unknown_level_fault_before_anything_runs() {
         let refusal = value["refusal"].as_str().unwrap();
         assert!(refusal.contains("tool fault: unknown-level;") && refusal.contains("slower path:") && refusal.contains("top is not one of the levels in jin.toml (levels: zut, zit)"), "{value}");
         assert_eq!(value["ran"], 0);
+        assert_fault_matches_refusal(&value);
+        assert_eq!(value["fault"]["reason"], "unknown-level");
     }
 }
 
@@ -54,5 +98,13 @@ fn an_undeclared_zone_is_a_usage_fault() {
         let value: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
         let refusal = value["refusal"].as_str().unwrap();
         assert!(refusal.contains("tool fault: usage;") && refusal.contains("slower path:") && refusal.contains("jin.toml declares no zone nowhere"), "{value}");
+        assert_fault_matches_refusal(&value);
+        assert_eq!(value["fault"]["reason"], "usage");
+        if verb == "prove" {
+            assert_eq!(value["fault"], serde_json::json!({
+                "reason": "usage",
+                "slower_path": "cjin prove --level <word> --zone <one of the zones listed>"
+            }));
+        }
     }
 }

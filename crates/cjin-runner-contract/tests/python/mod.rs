@@ -21,6 +21,14 @@ fn pytest_lists_and_runs_one_node() {
         let platform = ctx.evaluator.now(cjin_rows::DECL, "platform");
         let result = check(&Pytest::new(ctx), config, ID, &[], &[], &platform);
         assert!(result.output.contains("1 passed"));
+    });
+}
+
+#[test]
+fn pytest_keeps_results_and_reports_tracer_faults() {
+    fixture("pytest", &["sample/test_a.py"], |ctx| {
+        let top = ctx.evaluator.top();
+        let config = &ctx.config.runners[0];
         let listing = Traced {
             code: Some(0),
             output: "warning::not_a_node\nCJIN_NODE sample/test_a.py::test_one\nCJIN_COUNT 1\n".into(),
@@ -31,10 +39,10 @@ fn pytest_lists_and_runs_one_node() {
         let runner = Pytest::new(Execution { tracer: &tracer, ..ctx });
         assert_eq!(runner.list(config, "sample").unwrap().tests, [ID]);
         assert_eq!(runner.protected(), ["/usr/bin/ssh-keygen"]);
-        let error = runner.run(&TestCase::parse(ID, config).unwrap()).err().unwrap();
-        assert!(matches!(error, RunError::Pending { message, tracer_fault: true, .. } if message.contains(UNSEEN)));
-        check_fault(&runner, config, ID, LOST);
-        check_fault(&runner, config, ID, START);
+        for cause in [UNSEEN, LOST, START] {
+            check_fault(&runner, config, ID, cause);
+            assert_fault_note(&runner.notes(), ID, cause);
+        }
         let calls = tracer.calls.lock().unwrap();
         assert_eq!(calls.len(), 4);
         for call in calls.iter() {
@@ -74,13 +82,32 @@ fn bare_test_modules_with_the_same_name_collect_separately() {
 }
 
 #[test]
-fn incomplete_collection_never_replaces_an_inventory() {
+fn incomplete_or_failed_listings_are_not_tracer_faults() {
     fixture("pytest", &[], |ctx| {
-        for output in ["CJIN_NODE sample/test_a.py::test_one\n", "CJIN_COUNT 10000\n"] {
-            let tracer = Fake::new([Traced { code: Some(0), output: output.into(), ..Default::default() }]);
+        for (code, output, prefix) in [
+            (0, "CJIN_NODE sample/test_a.py::test_one\n", "incomplete"),
+            (0, "CJIN_COUNT 10000\n", "incomplete"),
+            (1, "collection failed\n", "Listing"),
+        ] {
+            let tracer = Fake::new([Traced { code: Some(code), output: output.into(), ..Default::default() }]);
             let runner = Pytest::new(Execution { tracer: &tracer, ..ctx });
-            assert!(matches!(runner.list(&ctx.config.runners[0], "sample"), Err(cjin_runner::ListingError::Pending { message, tracer_fault: true, .. }) if message.starts_with("incomplete")));
+            assert!(matches!(runner.list(&ctx.config.runners[0], "sample"), Err(cjin_runner::ListingError::Pending { message, tracer_fault: false, .. }) if message.starts_with(prefix)));
         }
+    });
+}
+
+#[test]
+fn listing_keeps_inventory_and_reports_tracer_fault() {
+    fixture("pytest", &[], |ctx| {
+        let tracer = Fake::new([Traced {
+            code: Some(0), output: "CJIN_NODE sample/test_a.py::test_one\nCJIN_COUNT 1\n".into(),
+            unseen: vec![LOST.into()], ..Default::default()
+        }]);
+        let runner = Pytest::new(Execution { tracer: &tracer, ..ctx });
+        assert_eq!(runner.list(&ctx.config.runners[0], "sample").unwrap().tests, [ID]);
+        let notes = runner.notes();
+        assert_eq!(notes.len(), 1);
+        assert_fault_note(&notes, "sample", LOST);
     });
 }
 

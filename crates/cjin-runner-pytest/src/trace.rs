@@ -44,6 +44,9 @@ impl Pytest<'_> {
         let mut reports = results::Reports::new();
         let mut code = None;
         let mut unscanned = None;
+        let record_note = |note: &str| {
+            self.notes.lock().unwrap_or_else(|e| e.into_inner()).insert(note.to_owned());
+        };
         let result = execute(
             ctx,
             case,
@@ -67,7 +70,8 @@ impl Pytest<'_> {
             &|program| {
                 self.protected.lock().unwrap_or_else(|e| e.into_inner()).insert(program.to_owned());
             },
-            &|_inputs_not_known| {},
+            &record_note,
+            &record_note,
         );
         let _ = std::fs::remove_file(&selected);
         let early = results::read_failed(&failed);
@@ -89,8 +93,6 @@ impl Pytest<'_> {
 
 const SELF_STOP_ALLOWANCE: std::time::Duration = std::time::Duration::from_secs(5);
 
-/// The limits a run of `cases` tests ends itself at (`stop.py`): the invocation's bound, in seconds since the epoch,
-/// and the limit on one test; neither for a run of one test, which Jin stops itself.
 fn limits(cases: usize) -> String {
     if cases < 2 {
         return "none,none".into();
@@ -100,5 +102,5 @@ fn limits(cases: usize) -> String {
         let at = std::time::SystemTime::now() + left;
         format!("{:.3}", at.duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs_f64())
     });
-    format!("{bound},{}", cjin_runner::TEST_DEADLINE.as_secs())
+    format!("{bound},{}", cjin_runner::test_deadline().as_secs())
 }

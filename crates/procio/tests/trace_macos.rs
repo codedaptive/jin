@@ -40,6 +40,10 @@ fn helper_cmd(role: &str) -> Cmd {
 fn helper_reads_files() {
     match std::env::var("JIN_TRACE_HELPER_ROLE").as_deref() {
         Ok("delay" | "fork" | "leftovers" | "burst" | "announcements" | "image") => startup::child_test(),
+        Ok("library validated") => {
+            let path = std::env::var_os("JIN_VALIDATED_COPY").unwrap();
+            assert!(Command::new(path).args(["--exact", "no_such_test"]).status().unwrap().success());
+        }
         Ok("missing child") => startup::missing_child(),
         Ok("reap") => startup::reap(),
         Ok("park") => std::thread::sleep(Duration::from_secs(10)),
@@ -97,6 +101,20 @@ fn helper_reads_files() {
 }
 
 #[test]
+fn library_validated_child_is_protected() {
+    let files = TempDir::new();
+    let copy = fs::canonicalize(&files.0).unwrap().join("validated-test");
+    fs::copy(std::env::current_exe().unwrap(), &copy).unwrap();
+    assert!(Command::new("/usr/bin/codesign").args(["-f", "-s", "-", "-o", "library"]).arg(&copy).status().unwrap().success());
+    let mut cmd = helper_cmd("library validated");
+    cmd.env.push(("JIN_VALIDATED_COPY".into(), copy.clone().into_os_string()));
+    cmd.env_remove.push("JIN_TOOLS".into());
+    let result = run_traced(&spec(cmd, &files), &CleanRun::default());
+    assert_eq!(result.report.outcome, Outcome::Exited { code: 0 });
+    assert_eq!(result.unseen, [Unseen { program: copy, why: UnseenWhy::Protected }]);
+}
+
+#[test]
 fn traced_run_sees_the_program_and_its_child() {
     let files = TempDir::new();
     let logs = TempDir::new();
@@ -148,6 +166,30 @@ fn protected_program_is_named_never_an_empty_answer() {
             result.unseen
         );
     }
+}
+
+#[test]
+fn a_signed_arm64e_program_runs_traced_without_crashing() {
+    let files = TempDir::new();
+    let dir = fs::canonicalize(&files.0).unwrap();
+    let program = dir.join("mkdir");
+    fs::copy("/bin/mkdir", &program).unwrap();
+    assert!(Command::new("/usr/bin/codesign").args(["--force", "--sign", "-"]).arg(&program).status().unwrap().success());
+    let output = Command::new("/usr/bin/lipo").arg("-archs").arg(&program).output().unwrap();
+    let archs = String::from_utf8_lossy(&output.stdout);
+    assert!(output.status.success(), "{archs}");
+    assert!(archs.split_whitespace().any(|arch| arch == "arm64e"), "{archs}");
+
+    let made = dir.join("made/deeper");
+    let mut cmd = Cmd::new(&program);
+    cmd.args = vec!["-p".into(), made.clone().into_os_string()];
+    cmd.env_remove.push("JIN_TOOLS".into());
+    let result = run_traced(&spec(cmd, &files), &CleanRun::default());
+    let log = fs::read_to_string(files.path("output.log")).unwrap();
+    assert_eq!(result.report.outcome, Outcome::Exited { code: 0 }, "{log}");
+    assert!(made.is_dir());
+    assert!(result.unseen.is_empty(), "{:?}", result.unseen);
+    assert!(result.read.iter().any(|path| path.starts_with(&dir)), "{:?}", result.read);
 }
 
 #[test]

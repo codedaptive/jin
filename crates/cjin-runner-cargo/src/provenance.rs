@@ -7,16 +7,17 @@ use serde_json::Value;
 use std::{collections::{BTreeMap, BTreeSet}, time::SystemTime};
 
 impl Cargo<'_> {
-    pub(super) fn verify(&self, units: &[Compilation], trace: &Traced, started: SystemTime, meta: &Value)
-        -> Result<(BTreeSet<String>, UnitsUntracked), String> {
+    pub(super) fn verify(&self, units: &[Compilation], trace: &Traced, unseen: bool, started: SystemTime, meta: &Value)
+        -> Result<(BTreeSet<String>, BTreeSet<String>, UnitsUntracked), String> {
         let store = self.reads.ok_or("no build store")?;
+        let mut unobserved = BTreeSet::new();
         let mut missing = BTreeSet::new();
+        let mut gaps = BTreeSet::new();
         let mut untracked = vec![BTreeMap::new(); units.len()];
         let files = BuildFiles::new(meta, &trace.output, units)?;
         let mut inputs_by_unit = vec![Vec::new(); units.len()];
         let mut edges = vec![BTreeSet::new(); units.len()];
         let mut save = Vec::new();
-        let mut errors = BTreeSet::new();
         let evaluator = self.ctx.evaluator;
         let mut owners = BTreeMap::new();
         for (&pid, process) in &trace.processes {
@@ -70,13 +71,20 @@ impl Cargo<'_> {
                 continue;
             }
             if kinds.is_empty() {
-                return Err(format!("no compiler trace for {}", unit.image.display()));
-            }
-            if let Err(reason) = files.classify(index, unit, &mut kinds, &mut edges[index],
-                &|p| evaluator.declared_outside(p),
-                &|p| super::absent_untracked::absent_untracked(evaluator, self.ctx.tracked, p)) {
-                errors.insert(reason);
+                if !unseen {
+                    return Err(format!("no compiler trace for {}", unit.image.display()));
+                }
+                unobserved.insert(identity);
                 continue;
+            }
+            let unknown = files.classify(index, unit, &mut kinds, &mut edges[index],
+                &|p| evaluator.declared_outside(p),
+                &|p| super::absent_untracked::absent_untracked(evaluator, self.ctx.tracked, p));
+            if !unknown.is_empty() {
+                gaps.insert(format!(
+                    "{} reads target files Cargo did not attribute: {}",
+                    unit.image.display(), unknown.into_iter().collect::<Vec<_>>().join(", ")
+                ));
             }
             kinds.retain(|p, _| !evaluator.private(p) || evaluator.declared_outside(p));
             for &other in &edges[index] {
@@ -106,10 +114,8 @@ impl Cargo<'_> {
             inputs_by_unit[index] = rows;
             save.push((identity, &unit.hash, index));
         }
-        if !errors.is_empty() {
-            return Err(errors.into_iter().take(12).collect::<Vec<_>>().join("\n"));
-        }
         if missing.is_empty() {
+            self.notes.lock().unwrap_or_else(|e| e.into_inner()).extend(gaps);
             let all = seen.iter().flat_map(BTreeMap::keys).cloned().collect();
             for (unit, hash, index) in save {
                 if let Some(rows) = kept_build_reads(index, &edges, &inputs_by_unit, &all) {
@@ -122,7 +128,7 @@ impl Cargo<'_> {
         } else {
             missing.extend(units.iter().filter(|u| !u.fresh).map(|u| u.package.clone()));
         }
-        Ok((missing, UnitsUntracked {
+        Ok((missing, unobserved, UnitsUntracked {
             manifests: units.iter().map(|u| u.message["manifest_path"].as_str().map(Into::into)
                 .ok_or("missing Cargo manifest")).collect::<Result<_, _>>()?,
             edges, files: untracked,

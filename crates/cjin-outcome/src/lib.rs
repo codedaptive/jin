@@ -4,7 +4,9 @@ mod cargo_outcome;
 mod cargo_status;
 mod count_before;
 mod finished;
+mod own_transcript;
 mod pytest_outcome;
+mod quote_len;
 
 pub use cargo_failures::cargo_failures;
 pub use cargo_file::cargo_file;

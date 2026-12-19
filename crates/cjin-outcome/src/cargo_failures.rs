@@ -1,4 +1,5 @@
 pub fn cargo_failures(output: &str, names: &[&str]) -> Vec<Option<(String, String)>> {
+    let output = crate::own_transcript::own_transcript(output);
     let mut failed: std::collections::BTreeMap<&str, usize> = std::collections::BTreeMap::new();
     let mut texts: std::collections::BTreeMap<&str, String> = std::collections::BTreeMap::new();
     let mut active = None;

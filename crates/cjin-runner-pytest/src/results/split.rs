@@ -48,6 +48,9 @@ fn stopped(cases: &[&TestCase], asked: &[&str], mut reports: Reports, run: &Test
         cjin_runner::past_limit(&mut test, duration);
         Some(test)
     }).collect();
+    if stop == "signal" {
+        return RunError::Bounded { message: cjin_runner::told_to_stop(&cases[0].id), kept };
+    }
     if stop == "bound" {
         let ran = std::time::Duration::from_millis(run.duration_ms.max(0) as u64);
         return RunError::Bounded { message: cjin_runner::stopped_at_bound(&cases[0].id, ran), kept };
@@ -77,7 +80,7 @@ fn single(
     };
     Ok(match (outcome.as_str(), run.outcome.as_str()) {
         (said, ran) if said == ran => TestRun { reason: Some(Reason::Reported), ..run },
-        ("skipped", "pass") => TestRun { reason: Some(Reason::Reported), outcome, why: String::new(), ..run },
+        ("skipped", "pass" | "error") => TestRun { reason: Some(Reason::Reported), outcome, why: String::new(), ..run },
         ("fail", _) => TestRun { reason: Some(Reason::Reported), outcome, output, why: String::new(), ..run },
         ("error", _) => TestRun { reason: Some(Reason::Reported), outcome, why: output.clone(), output, ..run },
         (_, "error") => TestRun { reason: Some(Reason::Unclear), ..run },

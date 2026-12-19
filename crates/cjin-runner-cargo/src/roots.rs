@@ -1,5 +1,9 @@
 use std::path::Path;
 
+#[cfg(test)]
+#[path = "roots_tests.rs"]
+mod tests;
+
 pub fn package_roots(top: &Path, roots: &[String]) -> Result<Vec<String>, String> {
     let mut out = Vec::new();
     for root in roots {
@@ -25,7 +29,7 @@ pub fn package_roots(top: &Path, roots: &[String]) -> Result<Vec<String>, String
                     .collect::<Vec<_>>().join(", ")),
             };
             return Err(format!(
-                "3:the cargo root {root:?} holds no Cargo package: no Cargo.toml with a [package] table lies in it or in a folder \
+                "4:the cargo root {root:?} holds no Cargo package: no Cargo.toml with a [package] table lies in it or in a folder \
                  below it that a workspace lists. Fix: in jin.toml, give the folder of a package (the folder holding its \
                  Cargo.toml) or a folder of packages; {example}."
             ));
