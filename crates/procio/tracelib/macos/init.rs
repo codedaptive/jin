@@ -5,7 +5,7 @@ use std::ffi::OsStr;
 use std::os::unix::ffi::OsStrExt;
 use std::path::PathBuf;
 
-use crate::config::{Config, CONFIG};
+use crate::config::{set_config, Config};
 use crate::quietly::quietly;
 use crate::report_fd::Report;
 
@@ -14,8 +14,6 @@ use crate::report_fd::Report;
 #[link_section = "__DATA,__mod_init_func"]
 static INIT: extern "C" fn() = init;
 
-/// With `JIN_TRACE_DIR` and `DYLD_INSERT_LIBRARIES` both set, writes a start record for each layer.
-/// A process missing either is not traced.
 extern "C" fn init() {
     crate::quietly::initialize();
     quietly(|| {
@@ -29,6 +27,6 @@ extern "C" fn init() {
         let unseen = env::var_os("JIN_UNSEEN");
         let reports = env::split_paths(&reports).filter(|p| !p.as_os_str().is_empty()).map(Report::start).collect();
         let named_reads = env::var_os("JIN_NAMED_READS").is_some();
-        let _ = CONFIG.set(Config { named_reads, library: PathBuf::from(OsStr::from_bytes(library)), reports, tools, unseen });
+        set_config(Config { named_reads, library: PathBuf::from(OsStr::from_bytes(library)), reports, tools, unseen });
     });
 }

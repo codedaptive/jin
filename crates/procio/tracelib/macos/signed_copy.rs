@@ -10,9 +10,8 @@ use std::os::unix::fs::{symlink, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-/// Hash the same bytes that go to codesign, even if the installed path is replaced.
 pub(super) fn signed_copy(tools: &Path, name: &OsStr, mut file: File, link: bool) -> io::Result<PathBuf> {
-    let run = crate::config::CONFIG.get().and_then(|c| c.reports.last()).and_then(|r| r.folder.parent())
+    let run = crate::config::config().and_then(|c| c.reports.last()).and_then(|r| r.folder.parent())
         .ok_or_else(|| io::Error::other("missing trace folder"))?;
     let (hash, bytes) = crate::original_hash::original_hash(&mut file, run)?;
     let dir = tools.join(HARDENED).join(&hash);

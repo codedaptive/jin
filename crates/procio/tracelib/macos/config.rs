@@ -2,24 +2,31 @@
 
 use crate::report_fd::Report;
 use std::path::PathBuf;
-use std::sync::OnceLock;
+use std::ptr::null_mut;
+use std::sync::atomic::{AtomicPtr, Ordering};
 
-/// Where reports go and the library's own path, for the environment of every process it sees started.
 pub(crate) struct Config {
-    /// Named thread reads provide feedback for a grouped harness.
     pub(crate) named_reads: bool,
-    /// The first entry of `DYLD_INSERT_LIBRARIES` at load, which procio puts first: this library.
     pub(crate) library: PathBuf,
-    /// `JIN_TRACE_DIR` at load: one destination for each enclosing run, outermost first.
     pub(crate) reports: Vec<Report>,
-    /// `JIN_TOOLS` at load: Jin's traceable copies of protected programs (`substitute`), passed on to children.
     pub(crate) tools: Option<PathBuf>,
-    /// System utilities the runner registers by path, even in a child with a fresh environment.
     pub(crate) unseen: Option<std::ffi::OsString>,
 }
 
-/// Set once by the constructor when `JIN_TRACE_DIR` is set; unset, every hook passes its call straight through.
-pub(crate) static CONFIG: OnceLock<Config> = OnceLock::new();
+static CONFIG: AtomicPtr<Config> = AtomicPtr::new(null_mut());
+
+pub(crate) fn set_config(config: Config) {
+    let ptr = Box::into_raw(Box::new(config));
+    if CONFIG.compare_exchange(null_mut(), ptr, Ordering::Release, Ordering::Acquire).is_err() {
+        // SAFETY: publication failed, so this call still owns the Box returned by Box::into_raw.
+        unsafe { drop(Box::from_raw(ptr)) };
+    }
+}
+
+pub(crate) fn config() -> Option<&'static Config> {
+    // SAFETY: the only non-null pointer is a leaked Box published once and never freed.
+    unsafe { CONFIG.load(Ordering::Acquire).as_ref() }
+}
 
 impl Config {
     /// A call whose path cannot be resolved is missing from every report.

@@ -2,7 +2,7 @@
 
 use std::ffi::{c_char, c_int, c_void};
 
-use crate::config::CONFIG;
+use crate::config::config;
 use crate::quietly::quietly;
 use crate::record_exec::record_exec;
 use crate::substitute::{substitute, Substitute};
@@ -22,7 +22,7 @@ pub(crate) unsafe extern "C" fn hook_posix_spawn(
     let mut traced = None;
     let mut sub = None;
     quietly(|| {
-        let Some(config) = CONFIG.get() else { return };
+        let Some(config) = config() else { return };
         traced = traced_envp(config, envp);
         if traced.is_some() {
             sub = substitute(config, path, argv);
@@ -46,7 +46,7 @@ pub(crate) unsafe extern "C" fn hook_posix_spawn(
     let result = unsafe { posix_spawn(child, program, actions, attrs, argv, env) };
     if result != 0 && sub.is_some() {
         quietly(|| {
-            if let Some(config) = CONFIG.get() {
+            if let Some(config) = config() {
                 crate::record_exec::failed_copy(config, sub.as_ref(), result);
             }
         });
@@ -54,7 +54,7 @@ pub(crate) unsafe extern "C" fn hook_posix_spawn(
         // SAFETY: `child` is the caller's slot or `own`, which posix_spawn filled on success.
         let started = unsafe { *child };
         quietly(|| {
-            if let Some(config) = CONFIG.get() {
+            if let Some(config) = config() {
                 record_exec(config, started as u32, path, sub.as_ref());
                 if untraced {
                     return;
