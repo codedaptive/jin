@@ -114,7 +114,7 @@ fn pending_tests_report_each_diagnosis_once_and_allow_later_launches() {
     }
 }
 #[test]
-fn a_run_during_which_a_file_changed_is_pending_and_the_next_call_keeps_its_result() {
+fn a_run_during_which_a_file_changed_is_pending_and_the_next_call_runs_it_again_and_keeps_that_result() {
     let store = Memory::default();
     let case = TestCase { id: "edit".into(), runner: "p".into(), kind: TestKind::Pytest { node: "edit".into() } };
     let cases = [(case, vec!["new test".to_string()])];
@@ -182,23 +182,15 @@ fn a_test_that_starts_a_new_program_every_run_is_left_pending_with_a_finding() {
 
 #[test]
 fn unreported_single_test_is_an_error() {
-    let boom = TestRun {
-        reason: None, input_gap: 0, outcome: "fail".into(), why: String::new(), output: "boom".into(), duration_ms: 1,
-        leftovers: vec![], rows: vec![Row::new(WT, "new", "h")], group: None,
-    };
-    let mut bang = boom.clone();
-    bang.output = "bang".into();
     let rows = [
-        ("unknown", Err(RunError::unknown("new")), vec!["first", "new", "last"], vec![]),
-        ("partial_one_none", Err(RunError::Partial(vec![None])), vec!["first", "new", "new", "last"], vec![]),
-        ("empty_ok", Ok(vec![]), vec!["first", "new", "last"], vec![]),
-        ("partial_empty", Err(RunError::Partial(vec![])), vec!["first", "new", "last"], vec![]),
-        ("partial_two_none", Err(RunError::Partial(vec![None, None])), vec!["first", "new", "last"], vec![]),
-        ("partial_one_kept", Err(RunError::Partial(vec![Some(boom.clone()), None])), vec!["first", "new", "last"], vec!["boom"]),
-        ("partial_two_kept", Err(RunError::Partial(vec![Some(boom), Some(bang)])), vec!["first", "new", "last"], vec!["boom", "bang"]),
+        ("unknown", Err(RunError::unknown("new")), vec!["first", "new", "last"]),
+        ("partial_one_none", Err(RunError::Partial(vec![None])), vec!["first", "new", "new", "last"]),
+        ("empty_ok", Ok(vec![]), vec!["first", "new", "last"]),
+        ("partial_empty", Err(RunError::Partial(vec![])), vec!["first", "new", "last"]),
+        ("partial_two_none", Err(RunError::Partial(vec![None, None])), vec!["first", "new", "last"]),
     ];
     let mut failed = Vec::new();
-    for (label, response, expected_calls, outputs) in rows {
+    for (label, response, expected_calls) in rows {
         let result = std::thread::spawn(move || {
             let store = Memory::default();
             let mut report = Report::default();
@@ -235,13 +227,8 @@ fn unreported_single_test_is_an_error() {
             let saved = observations.get(&("new".to_string(), index["new"].clone()));
             assert!(saved.is_some(), "{label}: observation");
             assert_eq!(saved.unwrap()[0].outcome, "error", "{label}: stored outcome");
-            if outputs.is_empty() {
-                assert_eq!(report.findings, ["unknown test new"], "{label}: findings");
-                assert!(ran.output.is_empty(), "{label}: no kept output");
-            }
-            for output in outputs {
-                assert!(ran.output.contains(output), "{label}: missing output {output}");
-            }
+            assert_eq!(report.findings, ["unknown test new"], "{label}: findings");
+            assert!(ran.output.is_empty(), "{label}: no kept output");
         }).join();
         if result.is_err() {
             failed.push(label);

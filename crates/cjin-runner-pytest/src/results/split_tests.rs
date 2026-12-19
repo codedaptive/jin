@@ -6,24 +6,30 @@ fn split_reasons() {
     let cases = ["one", "two"].map(|node| TestCase {
         id: format!("pytest:{node}"), runner: "pytest".into(), kind: TestKind::Pytest { node: node.into() },
     });
-    for (count, reports, code, outcome, stop, expected) in [
-        (2, vec!["fail", "pass"], 1, "fail", None, vec![Some(Reported), Some(Reported)]),
-        (1, vec![], 1, "fail", None, vec![Some(Exit(1))]),
-        (1, vec![], 0, "pass", None, vec![Some(Unclear)]),
-        (1, vec![], 3, "error", None, vec![Some(Exit(3))]),
-        (1, vec!["pass"], 1, "fail", None, vec![Some(Unclear)]),
-        (2, vec!["pass"], 1, "error", Some("quiet"), vec![Some(Reported), None]),
-        (1, vec!["fail"], 1, "fail", None, vec![Some(Reported)]),
-        (1, vec!["pass"], 3, "error", None, vec![Some(Unclear)]),
+    for (count, reports, code, reason, outcome, stop, expected) in [
+        (2, vec!["fail", "pass"], Some(1), Reported, "fail", None, vec![Some(Reported), Some(Reported)]),
+        (1, vec![], Some(1), Reported, "fail", None, vec![Some(Exit(1))]),
+        (1, vec![], Some(0), Reported, "pass", None, vec![Some(Unclear)]),
+        (1, vec![], Some(3), Exit(3), "error", None, vec![Some(Exit(3))]),
+        (1, vec![], Some(3), Unclear, "error", None, vec![Some(Exit(3))]),
+        #[cfg(unix)]
+        (1, vec![], None, run_reason(false, None, Some(9), false), "error", None, vec![Some(Reason::Signal("SIGKILL".into()))]),
+        (1, vec![], None, Reason::Limit, "error", None, vec![Some(Reason::Limit)]),
+        (1, vec!["pass"], Some(1), Reported, "fail", None, vec![Some(Unclear)]),
+        (2, vec!["pass"], Some(1), Exit(1), "error", Some("quiet"), vec![Some(Reported), None]),
+        (1, vec!["fail"], Some(1), Reported, "fail", None, vec![Some(Reported)]),
+        (1, vec!["pass"], Some(3), Exit(3), "error", None, vec![Some(Unclear)]),
     ] {
         let run = TestRun {
-            leftovers: vec![], input_gap: 0, outcome: outcome.into(), reason: Some(Exit(code)), why: String::new(),
+            leftovers: vec![], input_gap: 0, outcome: outcome.into(), reason: Some(reason), why: String::new(),
             output: String::new(), duration_ms: 10, rows: vec![], group: None,
         };
         let entries = ["one", "two"].into_iter().zip(&reports).map(|(node, said)| {
             (node.into(), ((*said).into(), String::new(), 1, BTreeSet::new()))
         }).collect();
-        let actual: Vec<_> = match split(&cases.each_ref()[..count], entries, Some(code), run, stop) {
+        let result = split(&cases.each_ref()[..count], entries, code, run, stop);
+        assert_eq!(matches!(&result, Err(RunError::Unknown { .. })), reports.is_empty(), "{code:?} {outcome}");
+        let actual: Vec<_> = match result {
             Ok(runs) => runs.into_iter().map(|test| test.reason).collect(),
             Err(RunError::Partial(kept)) => kept.into_iter().map(|test| test.and_then(|t| t.reason)).collect(),
             Err(RunError::Unknown { reason, .. }) => vec![Some(reason)],
