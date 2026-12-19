@@ -165,7 +165,7 @@ fn refusal_keeps_counts_findings_and_tests_without_a_result() {
         kind: TestKind::Pytest { node: "t".into() },
     };
     let report = Report {
-        exit: 3,
+        exit: 4,
         inventory: 1,
         remaining: 1,
         pending: vec![(case, vec!["new test".into()])],
@@ -177,7 +177,7 @@ fn refusal_keeps_counts_findings_and_tests_without_a_result() {
     assert_eq!(
         value,
         serde_json::json!({
-            "exit": 3, "inventory": 1, "answered": 0, "ran": 0, "remaining": 1,
+            "exit": 4, "inventory": 1, "answered": 0, "ran": 0, "skipped": [], "remaining": 1,
             "tests": [{"test": "p:t", "outcome": "unproven", "result_id": null, "answered": false,
                        "disputed": false, "seconds": 0.0, "why": ["new test"]}],
             "refusal": "cannot proceed", "findings": ["one finding"], "feedback": [],
