@@ -2,8 +2,9 @@
 //! from the base revision or from the state the zone's newest receipt stored) and, when the level asked is above the
 //! zones, the repository node; the files changed in each at each level; Ting's declarations
 //! inside them; Ting's reach from their changes. Nothing outside is read, checked or refused.
+use crate::current_declared::current_declared;
 use crate::declaration_edits::declaration_edits;
-use crate::{Ask, World};
+use crate::{Ask, Declared, World};
 use cjin_nodes::{Node, Tree, ROOT};
 use cjin_repo::FileStates;
 use cjin_rows::{Row, ABSENT, OUT};
@@ -321,12 +322,6 @@ impl Scope {
         Ok(false)
     }
 
-    /// The files of node `id` changed at `level`, against its newest receipt there or, with none, the base revision; a
-    /// test file whose only edit is its declaration line is not among them (ruling 75), unless it names another level
-    /// now: its tests moved between levels, so the level they moved to picks them even with no receipt (k13 review).
-    /// With no receipt, a test file declaring `level` now that declared another level, or none, in the node's newest
-    /// receipt at another level is among them too, so a level move already committed still reaches the level it moved
-    /// to; a file that only changed since that receipt is not (k14 review).
     fn changed_at(&self, world: &World, id: &str, level: &str, base: &FileStates) -> Result<Changed, String> {
         let (_, now) = self.code(id);
         let receipt = world.store.latest_receipt(id, level).map_err(|e| format!("4:{e}"))?;
@@ -354,10 +349,11 @@ impl Scope {
             }
         }
         if !since.is_empty() {
-            let here: BTreeSet<String> = self.test_files(world)?.into_iter().filter(|f| f.level.as_deref() == Some(level)).map(|f| f.path).collect();
-            since.retain(|file, _| here.contains(file));
+            let states = since.keys().map(|file| (file.clone(), self.states.file(file).to_string())).collect();
+            let here = current_declared(world, &states)?;
+            since.retain(|file, _| matches!(here.get(file), Some(Declared::Listed(w)) if w == level));
             let then = crate::declared_levels::declared_levels(world, &since)?;
-            files.extend(since.into_keys().filter(|file| then.get(file).is_none_or(|was| was.as_deref() != Some(level))));
+            files.extend(since.into_keys().filter(|file| !matches!(then.get(file), Some(Declared::Listed(w)) if w == level)));
         }
         Ok(Changed { files: files.into_iter().collect(), outside: Vec::new(), receipt: None })
     }
@@ -372,20 +368,16 @@ impl Scope {
         Ok(files)
     }
 
-    /// The files of `edited` (file, state before, state now) whose only edit is their declaration line (ruling 75),
-    /// looking only at those Ting lists as test files declaring a level, all at once (ruling 83); with `relevel` false,
-    /// not one whose level changed (`declaration_only`). Ting is not asked when nothing is edited.
     fn declaration_only(&self, world: &World, edited: Vec<(String, String, String)>, relevel: bool) -> Result<BTreeSet<String>, String> {
         Ok(self.declaration_edits(world, edited)?.into_iter().filter(|(_, moved)| relevel || !moved).map(|(file, _)| file).collect())
     }
 
-    /// `declaration_only` with each file's whether it names another level now (`declaration_edits`).
     fn declaration_edits(&self, world: &World, edited: Vec<(String, String, String)>) -> Result<BTreeMap<String, bool>, String> {
         if edited.is_empty() {
             return Ok(BTreeMap::new());
         }
-        let declared: BTreeSet<String> = self.test_files(world)?.into_iter().filter(|f| f.level.is_some()).map(|f| f.path).collect();
-        let tests: Vec<(String, String, String)> = edited.into_iter().filter(|(f, _, _)| declared.contains(f)).collect();
+        let paths: BTreeSet<String> = self.test_files(world)?.into_iter().map(|f| f.path).collect();
+        let tests: Vec<(String, String, String)> = edited.into_iter().filter(|(f, _, _)| paths.contains(f)).collect();
         declaration_edits(world, &tests)
     }
 
@@ -407,20 +399,25 @@ impl Scope {
         let levels = &world.config.levels;
         let top = self.tree.root().tier;
         let above = levels.iter().find(|l| self.tree.tier_of(l) == Some(top)).map(String::as_str);
-        for TestFile { path, level, .. } in self.test_files(world)? {
-            if !self.admits(&path, level.as_deref()) {
+        let states = self.test_files(world)?.into_iter().filter(|f| self.admits(&f.path, above))
+            .map(|f| (f.path.clone(), self.states.file(&f.path).to_string())).collect();
+        for (path, declared) in current_declared(world, &states)? {
+            let level = match &declared {
+                Declared::Listed(word) => Some(word.as_str()),
+                _ => None,
+            };
+            if !self.admits(&path, level) {
                 continue;
             }
-            let zone = self.zone_of(&path);
-            let runs = cjin_nodes::effective_levels(&self.tree, level.as_deref(), zone.as_deref());
-            match level {
-                None => { self.guessed.insert(path); }
-                Some(word) if runs.iter().any(|(_, w)| *w == word) => { self.declared.insert(path, word); }
-                Some(word) if !levels.contains(&word) => {
+            let runs = cjin_nodes::effective_levels(&self.tree, level, self.zone_of(&path).as_deref());
+            match declared {
+                Declared::Undeclared => { self.guessed.insert(path); }
+                Declared::Unlisted(word) => {
                     let line = crate::unknown_level::unknown_level(&path, &word, levels);
                     self.unread.insert(path, line);
                 }
-                Some(word) => {
+                Declared::Listed(word) if runs.iter().any(|(_, w)| *w == word) => { self.declared.insert(path, word); }
+                Declared::Listed(word) => {
                     let line = crate::unzoned_level::unzoned_level(&path, &word, above);
                     self.unread.insert(path, line);
                 }

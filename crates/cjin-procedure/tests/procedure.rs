@@ -122,7 +122,7 @@ fn ting_incomplete_refused() {
     repo.notes = vec![cjin_ting::Note { kind: "cut-short".into(), detail: "every try saw a write".into() }];
     let (report, proved) = repo.prove("zut", None, false, false);
     let refused = proved.unwrap_err();
-    assert!(refused.starts_with("3:Ting's answer cannot be used (cut-short: every try saw a write). Run ccting sync /repo"), "{refused}");
+    assert!(refused.starts_with(&format!("3:Ting's answer cannot be used (cut-short: every try saw a write). Run ccting sync {}", repo.top().display())), "{refused}");
     assert!(report.ran.is_empty());
     repo.notes = vec![cjin_ting::Note { kind: "unresolved".into(), detail: "3 references".into() }];
     let (report, proved) = repo.prove("zut", None, false, false);
