@@ -71,6 +71,7 @@ pub struct Repo {
     pub cargo_roots: Vec<String>,
     pub swift_roots: Vec<String>,
     pub budget: Option<usize>,
+    pub limits: Option<cjin_cases::Limits>,
     pub jobs: usize,
     pub kill: Option<String>,
     pub peak: std::sync::atomic::AtomicUsize,
@@ -124,7 +125,7 @@ impl Repo {
             reads: BTreeMap::new(), silent: Vec::new(), inline: BTreeMap::new(), uncertain: Vec::new(), failing: Vec::new(), broken: Vec::new(), faulting: Vec::new(), stopping: Vec::new(),
             file_of_error: None, outside: BTreeMap::new(), refuse: false, unreadable: None, unreadable_output: None, unusable: None, unusable_at: None, save_fails: None, sparse: Vec::new(), zones: Vec::new(), listed: Mutex::default(),
             roots: ["a", "b", "top"].map(String::from).to_vec(), cargo_roots: vec!["a".into()], swift_roots: Vec::new(), probes: BTreeMap::new(), compiled: BTreeMap::new(),
-            budget: None, jobs: 1, said: Mutex::default(), kill: None, peak: Default::default(), listing_rows: false, prepared: Mutex::default(),
+            budget: None, limits: None, jobs: 1, said: Mutex::default(), kill: None, peak: Default::default(), listing_rows: false, prepared: Mutex::default(),
             lists: BTreeMap::new(),
             newest_unusable: Vec::new(),
             store: Memory::default(),
@@ -283,6 +284,7 @@ impl Repo {
         let mut config = JinConfig {
             levels: ["zut", "zit", "rit"].map(String::from).to_vec(),
             zones: ["a", "b"].iter().map(|z| ZoneConfig { name: z.to_string(), paths: vec![z.to_string()] }).collect(),
+            limits: self.limits.unwrap_or_default(),
             ..JinConfig::default()
         };
         config.zones.extend(self.zones.iter().map(|(name, paths)| ZoneConfig { name: name.clone(), paths: paths.clone() }));
@@ -352,9 +354,13 @@ struct TestTing<'a> {
 }
 
 impl TestTing<'_> {
-    fn later(&self) {
+    fn later(&self) -> Result<(), cjin_ting::TingError> {
         assert!(!self.forbidden, "Ting was asked");
         self.later_calls.fetch_add(1, Relaxed);
+        match self.fails {
+            Some((Question::Every, error)) => Err(error.clone()),
+            _ => Ok(()),
+        }
     }
 }
 
@@ -363,19 +369,19 @@ impl cjin_ting::Ting for TestTing<'_> {
         assert!(!self.forbidden, "Ting was asked");
         self.ready_calls.fetch_add(1, Relaxed);
         match self.fails {
-            Some((Question::Fresh, cjin_ting::TingError::NotReady(reason))) => Err(reason.clone()),
-            Some((Question::Fresh, error)) => Err(cjin_ting::NotReady::Failed(error.to_string())),
+            Some((Question::Fresh | Question::Every, cjin_ting::TingError::NotReady(reason))) => Err(reason.clone()),
+            Some((Question::Fresh | Question::Every, error)) => Err(cjin_ting::NotReady::Failed(error.to_string())),
             _ => self.inner.ready(),
         }
     }
 
     fn check_fresh(&self) -> Result<(), cjin_ting::TingError> {
-        self.later();
+        self.later()?;
         self.inner.check_fresh()
     }
 
     fn test_files(&self) -> Result<Vec<TestFile>, cjin_ting::TingError> {
-        self.later();
+        self.later()?;
         if let Some((Question::Files, error)) = self.fails {
             return Err(error.clone());
         }
@@ -383,7 +389,7 @@ impl cjin_ting::Ting for TestTing<'_> {
     }
 
     fn reach(&self, files: &[String]) -> Result<Reach, cjin_ting::TingError> {
-        self.later();
+        self.later()?;
         if let Some((Question::Reach(file), error)) = self.fails {
             if files.iter().any(|f| f == file) {
                 return Err(error.clone());
@@ -393,7 +399,7 @@ impl cjin_ting::Ting for TestTing<'_> {
     }
 
     fn passage(&self, test: &str, paths: &[String]) -> Result<cjin_ting::Passage, cjin_ting::TingError> {
-        self.later();
+        self.later()?;
         if let Some((Question::Passage, error)) = self.fails {
             return Err(error.clone());
         }
@@ -401,22 +407,22 @@ impl cjin_ting::Ting for TestTing<'_> {
     }
 
     fn dependents(&self, files: &[String], among: &[String]) -> Result<Reach, cjin_ting::TingError> {
-        self.later();
+        self.later()?;
         self.inner.dependents(files, among)
     }
 
     fn declared(&self, name: &str) -> Result<Vec<cjin_ting::Declaration>, cjin_ting::TingError> {
-        self.later();
+        self.later()?;
         self.inner.declared(name)
     }
 
     fn declared_all(&self, names: &[String], under: &str) -> Result<BTreeMap<String, Vec<cjin_ting::Declaration>>, cjin_ting::TingError> {
-        self.later();
+        self.later()?;
         self.inner.declared_all(names, under)
     }
 
     fn mentioned_all(&self, names: &[String], under: &str) -> Result<BTreeMap<String, Vec<String>>, cjin_ting::TingError> {
-        self.later();
+        self.later()?;
         self.inner.mentioned_all(names, under)
     }
 }

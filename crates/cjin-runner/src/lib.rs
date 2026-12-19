@@ -58,7 +58,15 @@ mod reason;
 mod run_reason;
 pub use reason::Reason;
 pub use run_reason::run_reason;
+mod in_force;
 mod limits;
+mod longer_minutes;
+mod set_limits;
+pub use set_limits::set_limits;
+mod slow_test;
+pub use slow_test::slow_test;
+mod test_deadline;
+pub use test_deadline::test_deadline;
 mod merged;
 mod arg_max;
 pub use arg_max::arg_max;
@@ -84,7 +92,7 @@ pub use take_held_open_line::take_held_open_line;
 pub use merged::run_bounded_merged;
 pub use limits::{
     bound_invocation, build_limit, deadline, note_run_end, past_limit, request_stop, runs_ended, stop_due,
-    stop_requested, stopped_at_bound, test_limit, BUILD_DEADLINE, STOP_GRACE, TEST_DEADLINE,
+    stop_requested, stopped_at_bound, test_limit, STOP_GRACE,
 };
 mod runner;
 mod uncollected;
