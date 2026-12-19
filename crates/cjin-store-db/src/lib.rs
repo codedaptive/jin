@@ -14,6 +14,7 @@ mod build_reads;
 mod history;
 mod inputs;
 mod inventories;
+mod latest_keys;
 mod links;
 mod record;
 mod receipts;
