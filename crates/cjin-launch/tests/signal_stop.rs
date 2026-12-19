@@ -59,7 +59,8 @@ fn launch_keeps_finished_results_and_stops_the_running_tree() {
     let observations = db.observations_of(&ids).unwrap();
     assert_eq!(index.len(), 1);
     assert_eq!(observations.len(), 1);
-    assert_eq!(observations[&("first".to_string(), index["first"].clone())][0].outcome, "pass");
+    let cjin_store::Newest::Usable(key) = &index["first"] else { panic!("first: newest unusable") };
+    assert_eq!(observations[&("first".to_string(), key.clone())][0].outcome, "pass");
     for path in [child, grandchild] {
         let pid = fs::read_to_string(path).unwrap();
         let status = Command::new("/bin/ps").args(["-o", "stat=", "-p", pid.trim()]).output().unwrap();

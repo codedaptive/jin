@@ -10,9 +10,6 @@ use std::time::Duration;
 use crate::cpu_ledger::CpuLedger;
 use crate::hang_watch::HangWatch;
 
-/// What the ticks carry from one to the next: the tree's CPU readings, the hang watch, whether any tick read the
-/// process table, the log's and the stderr log's lengths last seen, how far each was copied to stderr, and when the
-/// last alive line was printed (time since the run's start).
 pub(crate) struct Tick {
     pub(super) ledger: CpuLedger,
     pub(super) watch: HangWatch,
@@ -21,4 +18,5 @@ pub(crate) struct Tick {
     pub(super) copied: u64,
     pub(super) copied_err: u64,
     pub(super) alive_at: Duration,
+    pub(crate) told: crate::told_stop::ToldStop,
 }

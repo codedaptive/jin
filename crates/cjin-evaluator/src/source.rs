@@ -5,7 +5,7 @@ use super::{
     set_aside::set_aside,
     Evaluator,
 };
-use cjin_rows::{is_build_output, ReadRows, Row, RowSource, ABSENT, LIST, OUT, STAT, WT};
+use cjin_rows::{is_build_output, left_out_read, ReadRows, Row, RowSource, ABSENT, LIST, OUT, STAT, WT};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
@@ -48,12 +48,10 @@ impl RowSource for Evaluator {
                 OUT => self.declared_outside(Path::new(&r.name)),
                 _ => false,
             })
-            .find(|r| {
-                let meta = std::fs::metadata(self.top.join(&r.name));
-                if r.kind == OUT && r.hash == ABSENT {
-                    return meta.is_ok();
-                }
-                meta.and_then(|m| m.modified()).is_ok_and(|t| t >= started)
+            .find(|r| match std::fs::metadata(self.top.join(&r.name)) {
+                Ok(_) if r.kind == OUT && r.hash == ABSENT => true,
+                Ok(meta) => meta.modified().is_ok_and(|t| t >= started),
+                Err(_) => r.hash != ABSENT && !left_out_read(r, &self.left_out, &self.tracked),
             })
             .map(|r| r.name.clone())
     }
@@ -120,7 +118,7 @@ impl RowSource for Evaluator {
                     continue;
                 }
                 out.rows.push(row);
-            } else if declared && read.is_file() {
+            } else if declared && (read.is_file() || !read.exists()) {
                 out.rows.push(self.now(OUT, &read.to_string_lossy()));
             }
         }

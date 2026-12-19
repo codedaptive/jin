@@ -11,17 +11,16 @@ use tracer_fake::Fake;
 fn stopped_trace_is_returned_only_for_multiple_cases() {
     let top = Path::new(".");
     let counts = [1, 2];
-    let tracer = Fake::new(counts.map(|_| Traced { code: None, over_limit: true, ..Default::default() }));
+    let tracer = Fake::new(counts.map(|_| Traced { code: None, told: true, ..Default::default() }));
     let ctx = Execution {
         config: &Default::default(), tracer: &tracer, evaluator: &Evaluator::new(top),
         state: top, tools: None, events: Some(&|_| Default::default()), tracked: &Default::default(),
     };
     let case = TestCase { id: "p:test".into(), runner: "p".into(), kind: TestKind::Pytest { node: "test".into() } };
-    cjin_runner::request_stop();
     for cases in counts {
         let command = Command { program: "python".into(), cases, args: vec![], cwd: top.into(),
             env: vec![], rows: vec![], graph: None, quiet: None, grace: std::time::Duration::ZERO };
-        match execute(&ctx, &case, begin(&ctx), command, |_| Ok(()), &|_| {}, &|_| {}) {
+        match execute(&ctx, &case, begin(&ctx), command, |_| Ok(()), &|_| {}, &|_| {}, &|_| {}) {
             Err(refused) => {
                 assert_eq!(cases, 1);
                 let RunError::Bounded { message, .. } = refused.error else { panic!("expected bounded stop") };

@@ -1,6 +1,7 @@
 mod collected;
 mod failed;
 mod nodes;
+mod notes;
 mod collection;
 #[cfg(test)]
 mod collection_tests;
@@ -74,18 +75,15 @@ impl Runner for Pytest<'_> {
             Err(error) => (nodes::nodes(&run.output), Err(error)),
         };
         let tests: Vec<_> = nodes.into_iter().map(|node| format!("{}:{node}", runner.name)).collect();
-        let pending = |message, tracer_fault| ListingError::Pending { message, tracer_fault, tests: tests.clone() };
+        let pending = |message| ListingError::Pending { message, tracer_fault: false, tests: tests.clone() };
         let mut rows = Vec::new();
         ctx.register_utilities(&mut run, &mut rows);
         let met = cjin_execution::take_protected(&mut run.unseen);
         self.protected.lock().unwrap_or_else(|e| e.into_inner()).extend(met);
-        if !tests.is_empty() {
-            for entry in &run.unseen {
-                self.faults.record(entry, tests.iter().map(String::as_str));
-            }
-        }
-        if !run.leftovers.is_empty() {
-            return Err(pending(format!("Listing {root} left child processes running {:?}.", run.leftovers), false));
+        if !run.unseen.is_empty() {
+            self.notes.lock().unwrap_or_else(|e| e.into_inner()).insert(format!(
+                "the tracer could not see {} while listing {root}.", run.unseen.join(", ")
+            ));
         }
         let uncollected = reports.map_err(|error| {
             let message = match error {
@@ -95,17 +93,17 @@ impl Runner for Pytest<'_> {
                 }
                 Failed::Incomplete => format!("incomplete pytest listing for {root}."),
             };
-            pending(message, true)
+            pending(message)
         })?;
         let read = ctx.read_rows(&run);
         if let Some(file) = read.untracked.first() {
             let message = cjin_execution::untracked_read(&format!("Listing {root}"), file);
-            return Err(pending(message, false));
+            return Err(pending(message));
         }
         rows.extend(read.rows);
         rows.extend(ctx.evaluator.list_rows(root));
         for data in run.output.lines().filter_map(|line| line.strip_prefix("CJIN_ENV ")) {
-            session_rows(ctx, data, &mut rows).map_err(|message| pending(message, true))?;
+            session_rows(ctx, data, &mut rows).map_err(|message| pending(message))?;
         }
         rows.extend(session::common(&ctx.config.caller_env).map(|key| ctx.evaluator.now(cjin_rows::ENV, key)));
         rows.push(ctx.evaluator.now(DECL, "platform"));

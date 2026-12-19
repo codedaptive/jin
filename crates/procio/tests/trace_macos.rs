@@ -2,6 +2,8 @@
 #![cfg(target_os = "macos")]
 
 mod common;
+#[path = "common/stop_trace.rs"]
+mod stop_trace;
 mod nested_macos;
 mod startup;
 
@@ -38,6 +40,10 @@ fn helper_cmd(role: &str) -> Cmd {
 fn helper_reads_files() {
     match std::env::var("JIN_TRACE_HELPER_ROLE").as_deref() {
         Ok("delay" | "fork" | "leftovers" | "burst" | "announcements" | "image") => startup::child_test(),
+        Ok("library validated") => {
+            let path = std::env::var_os("JIN_VALIDATED_COPY").unwrap();
+            assert!(Command::new(path).args(["--exact", "no_such_test"]).status().unwrap().success());
+        }
         Ok("missing child") => startup::missing_child(),
         Ok("reap") => startup::reap(),
         Ok("park") => std::thread::sleep(Duration::from_secs(10)),
@@ -92,6 +98,20 @@ fn helper_reads_files() {
         }
         _ => {}
     }
+}
+
+#[test]
+fn library_validated_child_is_protected() {
+    let files = TempDir::new();
+    let copy = fs::canonicalize(&files.0).unwrap().join("validated-test");
+    fs::copy(std::env::current_exe().unwrap(), &copy).unwrap();
+    assert!(Command::new("/usr/bin/codesign").args(["-f", "-s", "-", "-o", "library"]).arg(&copy).status().unwrap().success());
+    let mut cmd = helper_cmd("library validated");
+    cmd.env.push(("JIN_VALIDATED_COPY".into(), copy.clone().into_os_string()));
+    cmd.env_remove.push("JIN_TOOLS".into());
+    let result = run_traced(&spec(cmd, &files), &CleanRun::default());
+    assert_eq!(result.report.outcome, Outcome::Exited { code: 0 });
+    assert_eq!(result.unseen, [Unseen { program: copy, why: UnseenWhy::Protected }]);
 }
 
 #[test]

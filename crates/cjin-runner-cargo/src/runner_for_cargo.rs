@@ -36,9 +36,10 @@ impl Runner for Cargo<'_> {
         let ctx = &self.ctx;
         let build = self.build_with_dep_info(root, "listing-timeout")?;
         let mut listed = BinaryListings::default();
-        let pending = |message, tests| ListingError::Pending { message, tracer_fault: true, tests };
+        let pending = |message, tests| ListingError::Pending { message, tracer_fault: false, tests };
+        let missing_dep_info = |message, tests| ListingError::Pending { message, tracer_fault: true, tests };
         if let Some(why) = &build.unknown {
-            return Err(pending(why.clone(), Vec::new()));
+            return Err(missing_dep_info(why.clone(), Vec::new()));
         }
         let top = ctx.evaluator.top();
         let targets = self.package_targets(root).map_err(|e| pending(e, Vec::new()))?;
@@ -46,6 +47,7 @@ impl Runner for Cargo<'_> {
         rows.extend(build.library.iter().cloned());
         let mut compiled: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
         for (target, binary) in &build.binaries {
+            let harness_start = rows.len();
             rows.extend(self.outputs.lock().unwrap_or_else(|e| e.into_inner()).harness(self, binary)?
                 .ok_or_else(|| pending(artifacts::Artifacts::missing_harness(binary), listed.tests.clone()))?);
             let names = cargo_list(binary, &top.join(root)).map_err(|e| pending(e, listed.tests.clone()))?;
@@ -56,7 +58,7 @@ impl Runner for Cargo<'_> {
             listed.add(&format!("{}:{root}/{target}", runner.name), source, names);
             let info = binary.with_extension("d");
             let Some(read) = rows_from_dep_info(&info, &build.workspace, &build.target_dir, ctx.evaluator, ctx.tracked)? else {
-                return Err(pending(format!("{}: the dep-info Cargo wrote for {root}/{target} is gone, so what it was built from is unknown. Prove again when no other cargo is building in {}.",
+                return Err(missing_dep_info(format!("{}: the dep-info Cargo wrote for {root}/{target} is gone, so what it was built from is unknown. Prove again when no other cargo is building in {}.",
                     info.display(), build.target_dir.display()), listed.tests.clone()));
             };
             let files: BTreeSet<String> = read.iter().filter(|r| r.kind == WT).map(|r| r.name.clone()).collect();
@@ -66,6 +68,13 @@ impl Runner for Cargo<'_> {
             }
             compiled.insert(target.clone(), files);
             rows.extend(read);
+            let mut record = self.harness_graph(&build, root, kind, name)
+                .map_err(|e| pending(e, listed.tests.clone()))?;
+            record.extend(build_level_rows(ctx, root));
+            record.extend_from_slice(&rows[harness_start..]);
+            record.sort();
+            record.dedup();
+            self.keep_built_from(root, target, &record);
         }
         if build.has_lib && !self.listing_only {
             let names = build.doc_names(top, root).map_err(|e| pending(e, listed.tests.clone()))?;
@@ -90,5 +99,9 @@ impl Runner for Cargo<'_> {
         }).collect::<Result<Vec<_>, _>>()?;
         if kind == "doc" && names.len() != 1 { return Err("rustdoc requires an isolated example".to_string().into()); }
         self.trace(cases, &names)
+    }
+
+    fn builds_from(&self, case: &TestCase, file: &str) -> Option<bool> {
+        self.built_from(case, file)
     }
 }

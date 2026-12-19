@@ -39,7 +39,9 @@ impl Observations for Database {
                 ]);
                 let rows = store.query("observations", Some(&candidates), &[], None, None).map_err(Db::kit)?;
                 for row in &rows {
-                    if !cjin_rows::skip(&text_of(row, "outcome"), || output_of(store, &text_of(row, "id")))? {
+                    if !cjin_rows::skip(&text_of(row, "outcome"), || {
+                        output_of(store, &text_of(row, "id")).map(|r| r.unwrap_or_default())
+                    })? {
                         found.insert(text_of(row, "test"));
                     }
                 }
@@ -49,10 +51,14 @@ impl Observations for Database {
     }
     fn output_for(&self, id: &str) -> Result<Option<String>, String> {
         self.read("output_for", |store| output_of(store, id))
-            .map_err(|e| self.failure("output_for", e))
+            .map_err(|e| self.failure("output_for", e))?
     }
 
     fn save_runs(&self, runs: &[SavedRun]) -> Result<Vec<String>, String> {
+        self.save_runs_made_with(runs, "", &[])
+    }
+
+    fn save_runs_made_with(&self, runs: &[SavedRun], runner: &str, tools: &[(String, String)]) -> Result<Vec<String>, String> {
         self.marked()?;
         if runs.is_empty() { return Ok(vec![]); }
         let ids: Vec<_> = runs.iter().map(|_| new_id()).collect();
@@ -66,14 +72,12 @@ impl Observations for Database {
             runs.iter().zip(&ids).map(|(run, id)| super::record::Record::prepare(run, id, inputs))
                 .collect::<Result<Vec<_>, _>>()
         }, |store, records, replaced| {
+            let versions = super::version_set::version_set(store, runner, tools)?;
             for record in records {
-                record.write(store, &identity)?;
+                record.write(store, &identity, versions)?;
             }
             super::remove_standing_on::remove_standing_on(store, &failed)?;
-            let tests: Vec<_> = runs.iter().map(|run| run.test).collect();
-            let held = super::held_results::held_results(store, &tests)?;
-            super::prune::prune(store, &held, replaced, None, None)?;
-            Ok(())
+            super::sweep_sets::sweep_sets(store, replaced.iter().cloned().collect())
         }).map_err(|e| self.failure("save_runs", e))?;
         Ok(ids)
     }

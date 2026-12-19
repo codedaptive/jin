@@ -3,8 +3,9 @@ use crate::stop_cause::StopCause;
 
 pub(crate) fn exit_outcome(code: Option<i32>, signal: Option<i32>, stopped: Option<StopCause>) -> Outcome {
     match (stopped, code, signal) {
+        (Some(StopCause::Told), _, _) => Outcome::Told,
         (Some(StopCause::Hung), _, _) => Outcome::Hung,
-        (Some(StopCause::Requested | StopCause::OverLimit), _, _) => Outcome::OverLimit,
+        (Some(StopCause::OverLimit), _, _) => Outcome::OverLimit,
         (None, Some(code), _) => Outcome::Exited { code },
         (None, None, Some(signal)) => Outcome::KilledByOther { signal },
         (None, None, None) => Outcome::CouldNotStart {

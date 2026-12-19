@@ -22,7 +22,7 @@ fn first_stop_gives_the_untraced_family_term_and_grace() {
     });
     let waited = cjin_runner::wait_watched(&mut child, Duration::from_secs(60), None).unwrap();
     stopper.join().unwrap();
-    assert_eq!(waited, cjin_runner::Waited::Stopped);
+    assert_eq!(waited, cjin_runner::Waited::Told);
     for path in paths {
         let pid = fs::read_to_string(path).unwrap();
         let status = Command::new("/bin/ps").args(["-o", "stat=", "-p", pid.trim()]).output().unwrap();

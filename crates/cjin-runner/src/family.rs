@@ -35,14 +35,6 @@ impl Family {
         self.look(root);
         signal(&self.seen, libc::SIGTERM);
     }
-
-    #[cfg(unix)]
-    pub(crate) fn any_alive(&self) -> bool {
-        self.seen.iter().filter_map(|pid| libc::pid_t::try_from(*pid).ok()).any(|pid| {
-            // SAFETY: signal zero only asks whether the process exists.
-            unsafe { libc::kill(pid, 0) == 0 }
-        })
-    }
 }
 
 #[cfg(unix)]

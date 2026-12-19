@@ -8,6 +8,7 @@ fn split_reasons() {
     });
     for (count, reports, code, reason, outcome, stop, expected) in [
         (2, vec!["skipped", "pass"], Some(0), Exit(0), "pass", None, vec![Some(Reported), Some(Reported)]),
+        (1, vec!["skipped"], Some(0), Reported, "pass", None, vec![Some(Reported)]),
         (2, vec!["fail", "pass"], Some(1), Reported, "fail", None, vec![Some(Reported), Some(Reported)]),
         (1, vec![], Some(1), Reported, "fail", None, vec![Some(Exit(1))]),
         (1, vec![], Some(0), Reported, "pass", None, vec![Some(Unclear)]),
@@ -29,7 +30,7 @@ fn split_reasons() {
         let entries = ["one", "two"].into_iter().zip(&reports).map(|(node, said)| {
             (node.into(), ((*said).into(), String::new(), 1, BTreeSet::new()))
         }).collect();
-        let result = split(&cases.each_ref()[..count], entries, code, run, stop, false);
+        let result = split(&cases.each_ref()[..count], entries, code, run, stop);
         assert_eq!(matches!(&result, Err(RunError::Unknown { .. })), reports.is_empty() && !limit, "{code:?} {outcome}");
         if limit {
             assert!(matches!(&result, Ok(runs) if runs[0].outcome == "error" && runs[0].why == "slow"), "{result:?}");
@@ -38,6 +39,9 @@ fn split_reasons() {
             Ok(runs) => {
                 if reports == ["skipped", "pass"] {
                     assert_eq!(runs.iter().map(|r| r.outcome.as_str()).collect::<Vec<_>>(), ["skipped", "pass"]);
+                }
+                if reports == ["skipped"] {
+                    assert!(runs[0].outcome == "skipped" && runs[0].why.is_empty(), "{runs:?}");
                 }
                 runs.into_iter().map(|test| test.reason).collect()
             }
@@ -53,26 +57,8 @@ fn split_reasons() {
     };
     let entries = [("one", "skipped"), ("two", "pass")].into_iter()
         .map(|(node, said)| (node.into(), (said.into(), String::new(), 1, BTreeSet::new()))).collect();
-    let error = split(&cases.each_ref(), entries, Some(1), run, None, false).unwrap_err();
+    let error = split(&cases.each_ref(), entries, Some(1), run, None).unwrap_err();
     assert!(format!("{error:?}").contains("unknown test"), "{error:?}");
-}
-
-#[test]
-fn split_keeps_a_single_pass_without_reports_only_for_unread_scans() {
-    let case = TestCase {
-        id: "p:test".into(), runner: "p".into(), kind: TestKind::Pytest { node: "test".into() },
-    };
-    for (unread, expected) in [
-        (true, Ok(vec!["pass".to_owned()])),
-        (false, Err(RunError::no_result("p:test", Unclear))),
-    ] {
-        let run = TestRun {
-            reason: None, outcome: "pass".into(), output: String::new(), why: String::new(), duration_ms: 1,
-            input_gap: 0, leftovers: vec![], rows: vec![], group: None,
-        };
-        let result = split(&[&case], Reports::new(), Some(0), run, None, unread);
-        assert_eq!(result.map(|runs| runs.into_iter().map(|r| r.outcome).collect::<Vec<_>>()), expected, "unread={unread}");
-    }
 }
 
 #[test]
@@ -87,7 +73,7 @@ fn split_stores_a_reported_skip_as_skipped() {
         };
         let mut reports = Reports::new();
         reports.insert("test".into(), ("skipped".into(), String::new(), 1, BTreeSet::new()));
-        let runs = split(&[&case], reports, Some(code), run, None, false).unwrap();
+        let runs = split(&[&case], reports, Some(code), run, None).unwrap();
         let actual: Vec<_> = runs.iter().map(|r| (r.outcome.as_str(), r.reason.clone(), r.why.as_str())).collect();
         assert_eq!(actual, [("skipped", Some(Reported), "")], "{ran}");
     }

@@ -1,6 +1,6 @@
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum StopCause {
-    Requested,
+    Told,
     Hung,
     OverLimit,
 }

@@ -5,6 +5,7 @@ use cjin_runner_cargo::Cargo;
 use std::{env, fs, path::Path};
 use tracer_fake::Fake;
 
+mod builds_from;
 mod review_k12;
 mod review_k13;
 
@@ -155,16 +156,13 @@ fn validated_copy_and_doctest_commands(ctx: Execution) {
     let top = ctx.evaluator.top();
     let config = &ctx.config.runners[0];
     let visible = Default::default();
-    let passed = |cause, name: &str| Traced {
-        code: Some(0), output: format!("running 1 test\ntest {name} ... ok\n\ntest result: ok. 1 passed; 0 failed; 0 ignored\n"),
-        ..unseen(cause)
-    };
-    let tracer = Fake::new([passed(UNSEEN, "one"), passed(UNSEEN, "src/lib.rs - answer (line 1)"), passed(LOST, "one"), passed(START, "one")]);
+    let tracer = Fake::new([unseen(UNSEEN), unseen(UNSEEN), unseen(LOST), unseen(START)]);
     let runner = Cargo::new(Execution { tracer: &tracer, ..ctx }, &visible);
-    for id in [ID, DOC, ID, ID] {
-        assert_passed(&runner.run(&TestCase::parse(id, config).unwrap()).unwrap());
+    for (id, cause) in [(ID, UNSEEN), (DOC, UNSEEN), (ID, LOST), (ID, START)] {
+        check_fault(&runner, config, id, cause);
+        let notes = runner.notes();
+        assert!(notes.iter().any(|note| note.contains(id) && note.contains(cause)), "{notes:?}");
     }
-    assert_eq!(runner.tracer_faults(), [(LOST.into(), vec![ID.into()]), (UNSEEN.into(), vec![DOC.into(), ID.into()]), (START.into(), vec![ID.into()])]);
     let calls = tracer.calls.lock().unwrap();
     assert_eq!(calls.len(), 4);
     for call in calls.iter() {

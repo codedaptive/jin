@@ -2,7 +2,6 @@ use std::io::{self, Write};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use crate::stop_requests::remaining_grace;
 use crate::trace::linux::kill_wait_line::kill_wait_line;
 use crate::trace::linux::step::Step;
 use crate::trace::linux::sys::{kill, SIGKILL, SIGTERM, WNOHANG};
@@ -10,11 +9,9 @@ use crate::trace::linux::tracer::Tracer;
 use crate::trace::linux::watch_traced::IDLE;
 
 pub(crate) fn stop_traced(tracer: &mut Tracer, grace: Duration, mut alive: impl FnMut() -> bool) {
-    if !remaining_grace(grace).is_zero() {
-        signal_each(tracer, SIGTERM);
-    }
+    signal_each(tracer, SIGTERM);
     let start = Instant::now();
-    while !tracer.tracees.is_empty() && !remaining_grace(grace.saturating_sub(start.elapsed())).is_zero() {
+    while !crate::kill_requested() && !tracer.tracees.is_empty() && start.elapsed() < grace {
         alive();
         if !step_once(tracer) {
             return;

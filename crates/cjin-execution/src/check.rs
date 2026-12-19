@@ -2,26 +2,34 @@ use cjin_runner::RunError;
 
 pub(super) fn observations(
     id: &str,
-    leftovers: &[u32],
+    unseen: &[&str],
+    scans: Option<String>,
     edited: Option<&str>,
     refusal: Option<String>,
-    snapshot: impl FnOnce() -> Vec<cjin_rows::Row>,
-) -> Result<(), RunError> {
+) -> Result<Option<String>, RunError> {
+    let unseen: Vec<_> = unseen.iter().copied().filter(|entry| cjin_tracer::protected_program(entry).is_none()).collect();
+    let unannounced = |entry: &&str| entry.ends_with(" (NotInjected)");
     let mut reasons = Vec::new();
-    if !leftovers.is_empty() {
-        reasons.push(format!(
-            "{id} left child processes running {leftovers:?}. Stop and wait for every child before the test ends."
-        ));
+    if !unseen.is_empty() {
+        reasons.push(format!("{id}: the tracer could not see {}. Its reads are unknown.", unseen.join(", ")));
+        if unseen.iter().any(unannounced) {
+            reasons.push("A child did not announce its start. It may have been killed before the tracer loaded.".into());
+        }
     }
-    if let Some(file) = &edited {
-        reasons.push(cjin_rows::changed_while(file, id));
-    } else if reasons.is_empty() {
-        reasons.extend(refusal);
+    if let Some(error) = scans {
+        reasons.push(format!("{id}: {error}."));
     }
-    if reasons.is_empty() {
-        return Ok(());
-    }
-    let recurring = edited.is_none() && !leftovers.is_empty();
-    let retry_on_change = recurring.then(snapshot);
-    Err(RunError::Pending { reads: Vec::new(), retry_on_change, message: reasons.join(" "), fault: None, tracer_fault: false, tree_changed: edited.is_some() })
+    let fault = (!reasons.is_empty()).then(|| reasons.join(" "));
+    let message = match (edited, refusal) {
+        (Some(file), _) => cjin_rows::changed_while(file, id),
+        (None, Some(message)) => message,
+        (None, None) => return Ok(fault),
+    };
+    Err(RunError::Pending {
+        message, fault, tracer_fault: false, tree_changed: edited.is_some(), retry_on_change: None, reads: Vec::new(),
+    })
 }
+
+#[cfg(test)]
+#[path = "check_tests.rs"]
+mod tests;

@@ -39,7 +39,7 @@ fn unfinished(run: &TestRun, stop: Option<cjin_execution::Stop>, cases: &[&TestC
             reason: Some(Reason::Reported), duration_ms: each, outcome, output, why: String::new(), ..run.clone()
         }))
         .collect();
-    if matches!(stop, Some(cjin_execution::Stop::Bound | cjin_execution::Stop::Signal)) {
+    if stop == Some(cjin_execution::Stop::Bound) {
         return RunError::Bounded { message: run.why.clone(), kept };
     }
     if let (true, Some(at)) = (quiet, running) {

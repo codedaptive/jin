@@ -44,30 +44,33 @@ impl Pytest<'_> {
         let mut reports = results::Reports::new();
         let mut code = None;
         let mut unscanned = None;
-        let mut unread = false;
+        let record_note = |note: &str| {
+            self.notes.lock().unwrap_or_else(|e| e.into_inner()).insert(note.to_owned());
+        };
         let result = execute(
             ctx,
             case,
             started,
             Command {
                 program: python, cases: cases.len(), args, cwd: ctx.evaluator.top().to_owned(), env: python_env(ctx), rows: Vec::new(),
-                graph: None, quiet: None, grace: if cases.len() > 1 { STOP_GRACE } else { std::time::Duration::ZERO },
+                graph: None, quiet: None, grace: if cases.len() > 1 { SELF_STOP_ALLOWANCE } else { std::time::Duration::ZERO },
             },
             |trace| {
                 code = trace.code;
-                scans::read(&scans, trace, &mut reports, ctx).inspect_err(|error| {
-                    if results::early(cases, &results::read_failed(&failed)).is_some() {
-                        reports.clear();
-                        unscanned = Some(error.clone());
-                    } else {
-                        unread = true;
+                scans::read(&scans, trace, &mut reports, ctx).or_else(|error| {
+                    if results::early(cases, &results::read_failed(&failed)).is_none() {
+                        return Err(error);
                     }
+                    reports.clear();
+                    unscanned = Some(error);
+                    Ok(())
                 })
             },
             &|program| {
                 self.protected.lock().unwrap_or_else(|e| e.into_inner()).insert(program.to_owned());
             },
-            &|entry| self.faults.record(entry, cases.iter().map(|case| case.id.as_str())),
+            &record_note,
+            &record_note,
         );
         let _ = std::fs::remove_file(&selected);
         let early = results::read_failed(&failed);
@@ -80,15 +83,14 @@ impl Pytest<'_> {
                 for (node, report) in early {
                     reports.entry(node).or_insert(report);
                 }
-                results::split(cases, reports, code, run, stopped.as_deref(), unread)
+                results::split(cases, reports, code, run, stopped.as_deref())
             }
             (Err(refused), _) => Err(results::refused(cases, &early, *refused)),
         }
     }
 }
 
-/// How long after the bound, or a test's own limit, a run of several tests that ends itself there is given to end.
-const STOP_GRACE: std::time::Duration = std::time::Duration::from_secs(5);
+const SELF_STOP_ALLOWANCE: std::time::Duration = std::time::Duration::from_secs(5);
 
 /// The limits a run of `cases` tests ends itself at (`stop.py`): the invocation's bound, in seconds since the epoch,
 /// and the limit on one test; neither for a run of one test, which Jin stops itself.

@@ -3,7 +3,7 @@ use cjin_cases::{TestCase, TestKind};
 use cjin_runner::{run_reason, Reason, RunError, TestRun};
 use std::collections::BTreeSet;
 
-pub(crate) fn split(cases: &[&TestCase], mut reports: Reports, code: Option<i32>, run: TestRun, stop: Option<&str>, unread: bool)
+pub(crate) fn split(cases: &[&TestCase], mut reports: Reports, code: Option<i32>, run: TestRun, stop: Option<&str>)
     -> Result<Vec<TestRun>, RunError> {
     let invalid = || RunError::unknown(&cases[0].id);
     let asked: Vec<&str> = cases.iter().filter_map(|case| match &case.kind {
@@ -21,7 +21,7 @@ pub(crate) fn split(cases: &[&TestCase], mut reports: Reports, code: Option<i32>
         }));
     }
     if cases.len() == 1 {
-        return single(cases[0], reports.remove(asked[0]), code, run, unread).map(|test| vec![test]);
+        return single(cases[0], reports.remove(asked[0]), code, run).map(|test| vec![test]);
     }
     if let Some(stop) = stop {
         return Err(stopped(cases, &asked, reports, &run, stop));
@@ -68,11 +68,10 @@ fn fits(reports: &Reports, code: Option<i32>) -> bool {
 }
 
 fn single(
-    case: &TestCase, own: Option<(String, String, i64, BTreeSet<String>)>, code: Option<i32>, run: TestRun, unread: bool,
+    case: &TestCase, own: Option<(String, String, i64, BTreeSet<String>)>, code: Option<i32>, run: TestRun,
 ) -> Result<TestRun, RunError> {
     let Some((outcome, output, _, _)) = own else {
         let reason = match run.reason {
-            _ if unread => return Ok(run),
             Some(Reason::Limit) => return Ok(run),
             Some(reason @ (Reason::Signal(_) | Reason::Exit(_))) => reason,
             _ => run_reason(false, code, None, false),
@@ -81,7 +80,8 @@ fn single(
     };
     Ok(match (outcome.as_str(), run.outcome.as_str()) {
         (said, ran) if said == ran => TestRun { reason: Some(Reason::Reported), ..run },
-        ("fail", _) | ("skipped", "pass" | "error") => TestRun { reason: Some(Reason::Reported), outcome, output, why: String::new(), ..run },
+        ("skipped", "pass" | "error") => TestRun { reason: Some(Reason::Reported), outcome, why: String::new(), ..run },
+        ("fail", _) => TestRun { reason: Some(Reason::Reported), outcome, output, why: String::new(), ..run },
         ("error", _) => TestRun { reason: Some(Reason::Reported), outcome, why: output.clone(), output, ..run },
         (_, "error") => TestRun { reason: Some(Reason::Unclear), ..run },
         (said, ran) => TestRun {

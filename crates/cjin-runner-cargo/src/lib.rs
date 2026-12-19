@@ -1,4 +1,6 @@
 mod cache_dir;
+mod reserved;
+mod reserved_names;
 mod fill_empty;
 mod hold_target;
 mod origin_read;
@@ -34,6 +36,7 @@ mod build_files;
 mod build_output;
 mod snapshot;
 mod candidates;
+mod producer_error;
 mod products;
 mod rebuild;
 mod provenance;
@@ -49,6 +52,11 @@ mod choose;
 mod ask_ting;
 mod place_names;
 mod kept_places;
+mod builds_from;
+mod built_from_unit;
+mod keep_built_from;
+mod rows_current;
+mod harness_graph;
 mod build_cargo;
 mod build_with_dep_info;
 mod clean_packages;
@@ -122,21 +130,17 @@ pub struct Cargo<'a> {
     started: Mutex<bool>,
     notes: Mutex<BTreeSet<String>>,
     protected: Mutex<BTreeSet<String>>,
-    faults: cjin_runner::TracerFaults,
     compiled: Mutex<HashMap<String, compiled_inputs::Compiled>>,
     places_loaded: Mutex<BTreeSet<String>>,
 }
 impl<'a> Cargo<'a> {
     pub fn new(ctx: Execution<'a>, visible: &'a BTreeSet<String>) -> Self {
-        Self { ctx, visible, base: None, started: Mutex::new(false), parallel: Default::default(), access: Default::default(), reads: None, store: Default::default(), outputs: Mutex::default(), builds: Mutex::default(), rebuilt: Mutex::default(), metadata: Mutex::default(), listing_only: false, ting: None, ting_failed: Default::default(), placed: Mutex::default(), modules: Mutex::default(), slot: Mutex::default(), notes: Mutex::default(), protected: Mutex::default(), faults: Default::default(), compiled: Mutex::default(), places_loaded: Mutex::default() }
+        Self { ctx, visible, base: None, started: Mutex::new(false), parallel: Default::default(), access: Default::default(), reads: None, store: Default::default(), outputs: Mutex::default(), builds: Mutex::default(), rebuilt: Mutex::default(), metadata: Mutex::default(), listing_only: false, ting: None, ting_failed: Default::default(), placed: Mutex::default(), modules: Mutex::default(), slot: Mutex::default(), notes: Mutex::default(), protected: Mutex::default(), compiled: Mutex::default(), places_loaded: Mutex::default() }
     }
     /// Use the repository's compilation evidence for harnesses and products alike.
     pub fn with_build_reads(mut self, reads: &'a (dyn cjin_store::BuildReads + Sync)) -> Self {
         self.reads = Some(reads);
         self
-    }
-    pub fn tracer_faults(&self) -> Vec<(String, Vec<String>)> {
-        self.faults.list()
     }
     pub fn protected(&self) -> Vec<String> {
         self.protected.lock().unwrap_or_else(|e| e.into_inner()).iter().cloned().collect()

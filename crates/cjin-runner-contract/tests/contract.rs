@@ -49,9 +49,21 @@ fn unseen(cause: &str) -> Traced {
     Traced { unseen: vec![cause.into()], ..Default::default() }
 }
 
-fn check_refusal(runner: &dyn Runner, config: &RunnerConfig, id: &str) {
-    let error = runner.run(&TestCase::parse(id, config).unwrap()).unwrap_err();
-    assert!(matches!(error, RunError::Pending { message, tracer_fault: false, tree_changed: false, .. } if message.contains(UNSEEN)));
+fn assert_fault_note(notes: &[String], id: &str, cause: &str) {
+    assert!(notes.iter().any(|note| note.contains(id) && note.contains(cause)), "{notes:?}");
+}
+
+fn assert_unknown(result: Result<TestRun, RunError>, id: &str) {
+    assert!(matches!(&result, Err(RunError::Unknown { message, .. }) if message.contains(id)), "{id}: {result:?}");
+}
+
+fn check_fault(runner: &dyn Runner, config: &RunnerConfig, id: &str, cause: &str) {
+    let result = runner.run(&TestCase::parse(id, config).unwrap());
+    match (cause, result) {
+        (LOST | UNSEEN | START, result) if config.kind == "pytest" => assert_unknown(result, id),
+        (LOST | UNSEEN | START, Ok(run)) => assert_eq!(run.outcome, "error", "{id}: {cause}"),
+        (_, other) => panic!("{id} reported {other:?} for {cause}"),
+    }
 }
 
 #[test]
@@ -92,9 +104,4 @@ fn fake_lists_and_runs_one_case() {
     let id = python::ID;
     let mut runner = runner_fake::Fake { rows: vec![row.clone()], results: [(id.into(), Ok(result))].into(), ..Default::default() };
     check(&runner, &config.runners[0], id, &[], &[], &row);
-    runner.results.insert(id.into(), Err(RunError::Pending {
-        message: format!("{id}: the tracer could not see {UNSEEN}"), fault: Some(UNSEEN.into()), tracer_fault: false, tree_changed: false, retry_on_change: None,
-        reads: Vec::new(),
-    }));
-    check_refusal(&runner, &config.runners[0], id);
 }

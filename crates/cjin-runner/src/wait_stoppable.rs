@@ -6,7 +6,7 @@ trait Waitable {
     fn try_wait(&mut self) -> std::io::Result<Option<ExitStatus>>;
     fn look(&mut self);
     fn stop_tree(&mut self);
-    fn grace(&mut self) {}
+    fn term(&mut self) {}
 }
 
 struct Watched<'a> {
@@ -29,42 +29,44 @@ impl Waitable for Watched<'_> {
         crate::stop_tree(self.child);
     }
 
-    fn grace(&mut self) {
-        #[cfg(unix)]
-        crate::give_grace::give_grace(self.child, &mut self.family);
+    fn term(&mut self) {
+        crate::bounded::term_family(self.child, &mut self.family);
     }
 }
 
 fn wait_on(
     child: &mut impl Waitable,
     until: Option<Instant>,
-    stopped: impl Fn() -> bool,
+    signals: impl Fn() -> (bool, bool),
 ) -> Result<WaitEnd, String> {
+    let mut told = procio::ToldStop::default();
     let mut next_look = Instant::now();
-    loop {
-        if stopped() {
-            child.grace();
-            child.stop_tree();
-            return Ok(WaitEnd::Stopped);
-        }
+    let end = loop {
+        let (requested, due) = signals();
         match child.try_wait() {
-            Ok(Some(status)) => return Ok(WaitEnd::Exited(status)),
+            Ok(Some(status)) => break if told.sent() { WaitEnd::Stopped } else { WaitEnd::Exited(status) },
             Err(error) => {
                 child.stop_tree();
                 return Err(error.to_string());
             }
             Ok(None) => {}
         }
+        if told.step(requested, due, || child.term()) {
+            child.stop_tree();
+            break WaitEnd::Stopped;
+        }
         if until.is_some_and(|end| Instant::now() >= end) {
             child.stop_tree();
-            return Ok(WaitEnd::Deadline);
+            break WaitEnd::Deadline;
         }
         if Instant::now() >= next_look {
             child.look();
             next_look = Instant::now() + Duration::from_millis(250);
         }
         std::thread::sleep(Duration::from_millis(10));
-    }
+    };
+    crate::note_run_end();
+    Ok(end)
 }
 
 pub fn wait_stoppable(child: &mut Child, until: Option<Instant>) -> Result<WaitEnd, String> {
@@ -72,7 +74,7 @@ pub fn wait_stoppable(child: &mut Child, until: Option<Instant>) -> Result<WaitE
         child,
         family: crate::Family::default(),
     };
-    wait_on(&mut watched, until, crate::stop_requested)
+    wait_on(&mut watched, until, || (crate::stop_requested(), crate::stop_due()))
 }
 
 #[cfg(test)]

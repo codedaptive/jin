@@ -10,7 +10,6 @@ use crate::read_process_table::read_process_table;
 use crate::run;
 use crate::signal::Signal;
 use crate::signal_cmd::signal_cmd;
-use crate::stop_requests::remaining_grace;
 use crate::tree_of::tree_of;
 
 pub(crate) fn stop_tree(
@@ -19,6 +18,7 @@ pub(crate) fn stop_tree(
     initial: Option<&[ProcessRow]>,
     traced: &dyn Fn() -> Vec<u32>,
     leftovers: &mut Vec<u32>,
+    grace: std::time::Duration,
 ) -> io::Result<ExitStatus> {
     let root = child.id();
     let live = |rows: &[ProcessRow]| {
@@ -45,7 +45,11 @@ pub(crate) fn stop_tree(
     leftovers.extend_from_slice(&tree);
     if initial.is_none() || !tree.is_empty() {
         tree.push(root);
-        terminate_with_grace(&tree, spec);
+        signal_each(&tree, Signal::Term);
+        let deadline = Instant::now() + grace;
+        while !crate::kill_requested() && Instant::now() < deadline && any_alive(&tree) {
+            thread::sleep(spec.tick);
+        }
         let mut kill = snapshot();
         leftovers.extend_from_slice(&kill);
         leftovers.sort_unstable();
@@ -57,21 +61,6 @@ pub(crate) fn stop_tree(
         let _ = run(&kill_group_cmd(pgid));
     }
     child.wait()
-}
-
-fn terminate_with_grace(tree: &[u32], spec: &crate::RunSpec) {
-    if remaining_grace(spec.kill_grace).is_zero() {
-        return;
-    }
-    signal_each(tree, Signal::Term);
-    let start = Instant::now();
-    while any_alive(tree) {
-        let left = remaining_grace(spec.kill_grace.saturating_sub(start.elapsed()));
-        if left.is_zero() {
-            break;
-        }
-        thread::sleep(spec.tick.min(left));
-    }
 }
 
 fn signal_each(pids: &[u32], signal: Signal) {

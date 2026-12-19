@@ -7,13 +7,13 @@ use cjin_rows::{RowSource, OUT, WT};
 use cjin_runner::Runner;
 use cjin_runner_cargo::Cargo;
 use serde_json::json;
-use std::{env, fs, os::unix::fs::PermissionsExt, path::Path};
+use std::{fs, path::Path};
 
-fn script(path: &Path, body: &str) {
-    let shell = if cfg!(target_os = "macos") { "/opt/homebrew/bin/bash" } else { "/bin/bash" };
-    fs::write(path, format!("#!{shell}\nset -eu\n{body}\n")).unwrap();
-    fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
-}
+#[path = "commands/command_fixture.rs"]
+mod command_fixture;
+#[path = "commands/mixed.rs"]
+mod mixed;
+use command_fixture::{fixture, fixture_top, script, work_folder};
 
 #[path = "commands/artifacts.rs"]
 mod artifacts;
@@ -23,41 +23,12 @@ mod build_inputs;
 mod dep_info_gone;
 #[path = "commands/program_dep_info_gone.rs"]
 mod program_dep_info_gone;
+#[path = "commands/first_seen_dep_info_gone.rs"]
+mod first_seen_dep_info_gone;
 #[path = "commands/rebuild.rs"]
 mod rebuild;
 #[path = "commands/libraries.rs"]
 mod libraries;
-
-fn work_folder(state: &Path, top: &Path, workspace: &str) -> std::path::PathBuf {
-    fs::create_dir_all(top).unwrap();
-    let key = format!("{}\n{workspace}", top.canonicalize().unwrap().display());
-    let parent = state.join("cargo-work");
-    fs::create_dir_all(&parent).unwrap();
-    parent.join(&cjin_rows::blob_id(key.as_bytes())[..16])
-}
-
-fn fixture_top() -> std::path::PathBuf {
-    std::path::PathBuf::from(env::var_os("JIN_COMMANDS_FIXTURE").unwrap()).join("work")
-}
-
-fn fixture() -> Option<std::path::PathBuf> {
-    let Some(dir) = env::var_os("JIN_COMMANDS_FIXTURE") else {
-        let tmp = tempfile::tempdir().unwrap();
-        let dir = tmp.path().canonicalize().unwrap();
-        let top = dir.join("work");
-        let output = std::process::Command::new(env::current_exe().unwrap())
-            .args(["--exact", std::thread::current().name().unwrap()])
-            .env("JIN_COMMANDS_FIXTURE", dir)
-            .env_remove("CARGO_TARGET_DIR")
-            .env("CARGO", top.join("cargo"))
-            .env("PATH", top)
-            .output().unwrap();
-        assert!(output.status.success(), "{output:?}");
-        assert!(String::from_utf8_lossy(&output.stdout).contains("1 passed"), "{output:?}");
-        return None;
-    };
-    Some(dir.into())
-}
 
 #[test]
 fn each_root_selection_builds_its_own_packages_and_never_the_workspace() {

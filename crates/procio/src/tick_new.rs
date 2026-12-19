@@ -21,6 +21,7 @@ impl Tick {
             copied: 0,
             copied_err: 0,
             alive_at: Duration::ZERO,
+            told: Default::default(),
         }
     }
 }

@@ -1,4 +1,5 @@
 use crate::stored_answer::stored_answer;
+use crate::stored_result::StoredResult;
 use crate::claimed::recorded;
 use crate::scope::{within, Changed, Scope};
 use crate::World;
@@ -6,7 +7,7 @@ use cjin_cases::{TestCase, TestKind};
 use cjin_nodes::ROOT;
 use cjin_report::Answer;
 use cjin_rows::{Row, CLAIM, LIST, NODE, STAT, WT};
-use cjin_store::{groups_for, CARGO_EVIDENCE};
+use cjin_store::{groups_for, Newest, CARGO_EVIDENCE};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(crate) struct Stored {
@@ -56,20 +57,28 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
             Some(_) => scope.reaching(world, &changed.files, file)?,
             None => Vec::new(),
         };
-        let newest = regs.latest_key.get(&case.id).and_then(|key| regs.by_test.get(&case.id)?.get(key));
+        let newest = regs.latest_key.get(&case.id).and_then(|n| n.usable()).and_then(|key| regs.by_test.get(&case.id)?.get(key));
         let newest_rows = newest.map(|rows| cjin_diff::expand_groups(rows, &groups)).unwrap_or_default();
         let mut claimed: BTreeSet<String> = reaching.into_iter().collect();
         claimed.extend(newest_rows.iter().filter(|r| r.kind == CLAIM).map(|r| r.name.clone()));
         let mut claims: Vec<Row> = claimed.iter().map(|f| Row::new(CLAIM, f.as_str(), scope.file_now(world, f))).collect();
         let mut zones: BTreeSet<String> = scope.tree.children(ROOT).into_iter()
             .filter(|z| why.iter().any(|w| w.starts_with(&format!("reaches {}, which changed", z.id)))).map(|z| z.id.clone()).collect();
+        if scope.wide.is_some() {
+            if id == ROOT {
+                zones.extend(scope.tree.children(ROOT).into_iter().map(|zone| zone.id.clone()));
+            } else {
+                zones.insert(id.to_string());
+            }
+        }
         zones.extend(newest_rows.iter().filter(|r| r.kind == NODE && scope.tree.node(&r.name).is_some()).map(|r| r.name.clone()));
         claims.extend(zones.iter().map(|z| Row::new(NODE, z.as_str(), scope.code(z).0)));
         let cargo = matches!(case.kind, TestKind::Cargo { .. });
         let mut seen = Vec::new();
         let mut held = Vec::new();
         let mut foreign = BTreeSet::new();
-        for (key, rows) in regs.by_test.get(&case.id).into_iter().flatten() {
+        let unusable = matches!(regs.latest_key.get(&case.id), Some(Newest::Unusable));
+        for (key, rows) in regs.by_test.get(&case.id).filter(|_| !unusable).into_iter().flatten() {
             if cargo && !key.starts_with(CARGO_EVIDENCE) {
                 continue;
             }
@@ -86,12 +95,12 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
             seen.extend(found);
         }
         match stored_answer(seen, |id| store.output_for(id))? {
-            Some(answer) => {
+            StoredResult::Answer(answer) => {
                 out.foreign.extend(outside_reads(scope, level, &case.id, &foreign));
                 out.rows.push((case.id.clone(), held));
                 out.answered.push((case, answer));
             }
-            None => {
+            StoredResult::Missing(_) | StoredResult::Nothing => {
                 if pending.remove(&case.id).is_some() {
                     retired.push(case.id.clone());
                 }
