@@ -35,7 +35,7 @@ pub(crate) struct Run<'a> {
     pub proved: Proved,
     pub wants: BTreeMap<(String, String), BTreeSet<String>>,
     pub failed: BTreeSet<String>,
-    pub stopped: BTreeSet<String>,
+    pub bounded: BTreeSet<String>,
     pub uncovered: BTreeSet<String>,
     pub ignored: BTreeSet<String>,
     pub unsettled: BTreeSet<String>,
@@ -80,7 +80,7 @@ fn attempt(world: &World, missing: &MissingStore, ask: &Ask, wide: Option<String
         missing,
         world, ask, scope, decided: BTreeMap::new(), order: Vec::new(), listed: BTreeMap::new(), unlisted: Vec::new(), prepared: BTreeMap::new(), product: BTreeSet::new(),
         proved: Proved::default(), wants: BTreeMap::new(), failed: BTreeSet::new(), uncovered: BTreeSet::new(), unsettled,
-        named: BTreeSet::new(), stopped: BTreeSet::new(),
+        named: BTreeSet::new(), bounded: BTreeSet::new(),
         spared: BTreeMap::new(), left: BTreeMap::new(),
     };
     if let Err(error) = run.walk(report) {
@@ -92,7 +92,7 @@ fn attempt(world: &World, missing: &MissingStore, ask: &Ask, wide: Option<String
     }
     report.remaining = report.pending.len();
     report.inventory = report.answered.len() + report.held + report.ran.len() + report.pending.len();
-    report.total_unknown |= !run.failed.is_empty() || !run.stopped.is_empty() || !run.unlisted.is_empty();
+    report.total_unknown |= !run.failed.is_empty() || !run.bounded.is_empty() || !run.unlisted.is_empty();
     report.exit = cjin_report::finish::exit_code(report);
     Ok(run.proved)
 }
@@ -218,7 +218,7 @@ impl Run<'_> {
         let mut out = BTreeMap::new();
         for (id, level) in &self.order {
             let Some(Decision::Picked(picked)) = self.decided.get(&(id.clone(), level.clone())) else { continue };
-            let roots: BTreeSet<String> = self.needed(id, picked).into_iter().map(|(runner, _, target)| format!("{runner}:{target}")).collect();
+            let roots: BTreeSet<String> = self.needed(id, picked)?.into_iter().map(|(runner, _, target)| format!("{runner}:{target}")).collect();
             for source in roots {
                 if let Some(why) = self.listing_failed(&source)? {
                     out.entry((id.clone(), level.clone())).or_insert(format!(

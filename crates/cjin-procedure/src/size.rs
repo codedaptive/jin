@@ -19,7 +19,7 @@ impl Run<'_> {
         let mut size = Size { answered: by_receipt, ..Size::default() };
         for (id, level) in &self.order {
             if let Some(source) = self.failed_for(id, level) {
-                let status = if self.stopped.contains(source) { "was stopped" } else { "failed" };
+                let status = if self.bounded.contains(source) { "was stopped" } else { "failed" };
                 size.unknown.insert(format!("{source} (its listing {status})"));
             }
         }

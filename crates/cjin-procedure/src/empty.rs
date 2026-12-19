@@ -7,7 +7,7 @@ impl Run<'_> {
     pub(crate) fn empty_declared(&self) -> Vec<String> {
         let listed: BTreeSet<&str> = self.listed.values().flatten().map(|l| l.file.as_str()).collect();
         let unplaced: Vec<&crate::cases::Listed> = self.listed.values().flatten().filter(|l| l.file.ends_with('/')).collect();
-        let held = |file: &str| unplaced.iter().filter(|l| within(&[l.file.trim_end_matches('/').to_string()], file)).any(|l| {
+        let held = |file: &str| unplaced.iter().filter(|l| self.target_contains(&l.case, &[l.file.trim_end_matches('/').to_string()], file)).any(|l| {
             let kind = self.world.config.runner(&l.case.runner).map_or("", |r| r.kind.as_str());
             self.world.runners.runner(kind).may_hold(&l.case, file).unwrap_or(true)
         });
@@ -24,7 +24,7 @@ impl Run<'_> {
                 let holding: Vec<&String> = self.wants.get(&(id.clone(), level.clone())).into_iter().flatten()
                     .filter(|source| source.split_once(':').is_some_and(|(_, target)| within(&[target.to_string()], file)))
                     .collect();
-                if holding.is_empty() || holding.iter().any(|source| self.failed.contains(*source) || self.stopped.contains(*source)) {
+                if holding.is_empty() || holding.iter().any(|source| self.failed.contains(*source) || self.bounded.contains(*source)) {
                     continue;
                 }
                 let sources: Vec<&str> = holding.iter().map(|s| s.as_str()).collect();

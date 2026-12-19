@@ -29,7 +29,7 @@ impl Run<'_> {
         };
         let world = self.world;
         if let Some(source) = self.failed_for(id, level) {
-            let status = if self.stopped.contains(source) { "was stopped; prove again" } else { "failed" };
+            let status = if self.bounded.contains(source) { "was stopped; prove again" } else { "failed" };
             return Ok(Step::Blocked(format!("{level} did not hold in {id} (the listing of {source} {status})")));
         }
         let stored = match self.prepared.remove(&key) {

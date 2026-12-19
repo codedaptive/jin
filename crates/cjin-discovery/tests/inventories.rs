@@ -148,10 +148,15 @@ fn a_told_stop_during_a_listing_ends_the_call_as_the_stop() {
         ..Default::default()
     };
     let runner = Fake { rows: vec![Row::new(WT, "b", "1")], ..Default::default() };
-    let result = discover_all(
+    let (_, _, _, refused) = discover_all(
         &configs, &|kind| if kind == "swift" { &stopped } else { &runner }, &|_| {}, &|_| "1".into(), &db,
-    );
-    assert_eq!(result.err(), Some(cjin_runner::told_to_stop("swift package describe")));
+    ).unwrap();
+    assert_eq!(refused.stopped, Some(("s:a".to_string(), "swift package describe was stopped, with every process it started, because Jin was told to stop; it runs again on the next call.".to_string())));
+    assert_eq!(refused.failed, ["s:a"]);
+    assert_eq!(refused.messages, ["s:a: swift package describe was stopped, with every process it started, because Jin was told to stop; it runs again on the next call."]);
+    assert!(refused.faulted.is_empty());
+    assert!(refused.fatal.is_none());
+    assert!(refused.pending.is_empty());
     assert!(db.inventories_of("r:b").unwrap().is_empty());
     assert_eq!(db.inventories_of("s:a").unwrap().iter().map(|inventory| inventory.key.as_str()).collect::<Vec<_>>(), ["old"]);
 }
@@ -168,7 +173,8 @@ fn a_bound_listing_leaves_stored_tests_pending() {
     };
     let (_, _, _, refused) = discover_all(&[config], &|_| &runner, &|_| {}, &|_| "now".into(), &db).unwrap();
     assert!(refused.failed.is_empty(), "{:?}", refused.failed);
-    assert_eq!(refused.stopped, ["r:a"]);
+    assert_eq!(refused.bounded, ["r:a"]);
+    assert_eq!(refused.stopped, None);
     assert_eq!(refused.pending.len(), 1);
     assert_eq!(refused.pending[0].0.id, "r:a/test.py::test_one");
     assert_eq!(refused.pending[0].1, [format!("r:a: {message}")]);
