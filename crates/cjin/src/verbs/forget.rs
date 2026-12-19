@@ -64,14 +64,8 @@ pub(crate) fn forget(args: &[String]) -> i32 {
         })
     })();
     match done {
-        Ok(None) => {
-            println!("{test} has no result on this tree; nothing to forget.");
-            0
-        }
-        Ok(Some(n)) => {
-            println!("forgot {n} observations of {test}.");
-            0
-        }
+        Ok(None) => crate::answer::answer(&format!("{test} has no result on this tree; nothing to forget.\n"), 0),
+        Ok(Some(n)) => crate::answer::answer(&format!("forgot {n} observations of {test}.\n"), 0),
         Err(e) => super::problem(Default::default(), &e, false, false),
     }
 }
