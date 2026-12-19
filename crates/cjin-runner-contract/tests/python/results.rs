@@ -72,6 +72,13 @@ fn check_xfail(mark: &str, body: &str, ini: bool, expected: &str) {
 #[test]
 fn pytest_xfail_is_a_pass() {
     check_xfail("@pytest.mark.xfail", "assert False", false, "pass");
+    check_xfail("@pytest.mark.xfail(reason='[NOTRUN] tracking')", "assert False", false, "pass");
+}
+
+#[test]
+fn pytest_xfail_in_setup_is_a_pass() {
+    check_xfail("@pytest.fixture\ndef broken():\n    raise RuntimeError('setup')\n@pytest.mark.xfail\n@pytest.mark.usefixtures('broken')",
+        "pass", false, "pass");
 }
 
 #[test]
