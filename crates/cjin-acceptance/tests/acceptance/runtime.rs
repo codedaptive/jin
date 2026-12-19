@@ -18,7 +18,7 @@ both!(changed_data_reruns_only_its_reader, |lang| {
     repo.prove(&[&lang.id("data")]);
 });
 
-both!(editing_an_input_during_the_run_refuses_the_result, |lang| {
+both!(editing_an_input_during_the_run_is_not_kept, |lang| {
     let repo = lang.repo();
     repo.write("data.txt", "before");
     lang.add(
@@ -29,8 +29,8 @@ both!(editing_an_input_during_the_run_refuses_the_result, |lang| {
         "old = open('data.txt').read()\n    open('data.txt', 'w').write(old + '!')",
     );
     repo.commit();
-    let report = repo.full(3);
-    let why = report["refusal"].as_str().unwrap();
+    let report = repo.full(5);
+    let why = report::pending_message(&report, &lang.id("edit"));
     assert!(why.contains("data.txt") && why.contains("changed while"), "{report}");
     assert_eq!(fs::read_to_string(repo.root.join("data.txt")).unwrap(), "before!");
     let result = repo.json(&["tests-for", "data.txt"], 0);

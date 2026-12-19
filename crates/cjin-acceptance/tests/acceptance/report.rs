@@ -63,3 +63,14 @@ pub(super) fn test<'a>(report: &'a Value, id: &str) -> &'a Value {
         .find(|row| row["test"] == id)
         .unwrap_or_else(|| panic!("missing {id} in {report}"))
 }
+
+pub(super) fn pending_message(report: &Value, id: &str) -> String {
+    assert!(report["refusal"].is_null(), "{report}");
+    let why = &test(report, id)["why"];
+    let Some([Value::String(message)]) = why.as_array().map(Vec::as_slice) else {
+        panic!("{report}");
+    };
+    let findings = report["findings"].as_array().unwrap_or_else(|| panic!("{report}"));
+    assert_eq!(findings.iter().filter(|entry| entry.as_str() == Some(message.as_str())).count(), 1, "{report}");
+    message.clone()
+}

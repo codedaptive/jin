@@ -17,7 +17,7 @@ declare their level; `record` is the first proof, a full run, after which each p
 | A runtime data edit selects the reader | `runtime::changed_data_reruns_only_its_reader` |
 | 61 new tests all run in one proof (no cap, ruling 47) | `no_cap::sixty_one_new_tests_run_in_one_proof` |
 | Tracer startup failure refuses before execution | `runtime::tracer_start_failure_refuses_before_test_execution` |
-| An edit during a run discards its observation | `runtime::editing_an_input_during_the_run_refuses_the_result` |
+| An edit during a run is not kept and exits 5 | `runtime::editing_an_input_during_the_run_is_not_kept` |
 | File lookup returns the reader and its result ID | `selection::tests_for_returns_only_the_matching_reader` |
 | Two processes produce conflicting outcomes on the same input; `prove` answers the dispute, `proven` holds nothing, `forget` clears it | `concurrency::conflicting_writers_leave_a_dispute` |
 | A file's cases share one registration; a new isolation runs nothing | `file_recording::the_file_union_reopens_both_cases_once_and_a_new_isolation_reruns_nothing` |
