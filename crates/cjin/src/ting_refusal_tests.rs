@@ -20,9 +20,9 @@ fn ting_refusal_classifies_ting_errors() {
         (TingError::NotYet { folder: "/r".into(), why: NotYetWhy::Queued(3) },
          "4:Ting is not ready for /r: Ting has the index queued at place 3. Nothing was written.\n\
           tool fault: ting-not-ready; slower path: cjin init once Ting is ready, or a jin.toml written by hand"),
-        (TingError::NotYet { folder: "/r".into(), why: NotYetWhy::Silent }, silent),
-        (TingError::NotReady(NotReady::NotYet(NotYetWhy::Silent)),
-         "4:Ting is not ready for /r: Ting did not answer. Nothing was written.\n\
+        (TingError::NotYet { folder: "/r".into(), why: NotYetWhy::Silent(30) }, silent),
+        (TingError::NotReady(NotReady::NotYet(NotYetWhy::Silent(30))),
+         "4:Ting is not ready for /r: Ting did not answer within 30 s. Nothing was written.\n\
           tool fault: ting-not-ready; slower path: cjin init once Ting is ready, or a jin.toml written by hand"),
         (TingError::NotReady(NotReady::Silent(60)),
          "4:Ting is not ready for /r: Ting did not answer within 60 s. Nothing was written.\n\
