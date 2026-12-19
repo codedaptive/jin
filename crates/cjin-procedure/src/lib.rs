@@ -22,15 +22,16 @@ mod dropped;
 mod empty;
 mod failing;
 mod file_present;
+mod forget_plan;
 mod forget_reached;
 mod git_read_error;
 #[cfg(test)]
 mod git_read_error_tests;
 mod header_declaration;
-mod clearable_keys;
 mod holding_keys;
 mod holds;
 mod judge;
+mod judge_forget;
 mod ignored;
 mod ignored_line;
 #[cfg(test)]
@@ -109,8 +110,9 @@ pub use claimed::{claimed_now, file_now, recorded, row_now};
 pub use declaration::{comment_marker, declaration_line, PLACE};
 pub use declared::Declared;
 pub use declared_level::declared_level;
-pub use clearable_keys::clearable_keys;
+pub use forget_plan::ForgetPlan;
 pub use holding_keys::holding_keys;
+pub use judge_forget::judge_forget;
 pub use known::Known;
 pub use listed_as::listed_as;
 pub use listing::{remember_listing, LISTING};

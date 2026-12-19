@@ -41,7 +41,7 @@ fn stored_doc_test_error_does_not_answer_after_a_build_input_changes() {
 }
 
 #[test]
-fn clearable_keys_includes_a_stored_error_on_holding_and_other_code() {
+fn judge_forget_clears_a_stored_error_on_holding_and_other_code() {
     let mut repo = repo_with_doc_test();
     repo.edit("a/src/governor.rs", "2");
     let (first, proved) = repo.prove("zut", Some("a"), false, false);
@@ -49,29 +49,41 @@ fn clearable_keys_includes_a_stored_error_on_holding_and_other_code() {
     assert!(first.ran.iter().any(|run| run.case.id == TEST && run.outcome == "error"));
 
     let mut original = Vec::new();
+    let mut failures = Vec::new();
     for (label, edit) in [("holding code", false), ("other code", true)] {
         if edit {
             repo.edit("b/src.py", "2");
         }
-        let (mut holding, clearable) = repo.with_world(|world| {
+        let (mut holding, plan) = repo.with_world(|world| {
             let states = world.repo.file_states(world.top).unwrap();
             let registrations = world.store.registrations_of(&[TEST.into()]).unwrap();
             let groups = cjin_store::groups_for(world.store,
                 registrations.by_test.values().flatten().flat_map(|(_, rows)| rows.iter())).unwrap();
             let observations = world.store.observations_of(&[TEST.into()]).unwrap();
-            (cjin_procedure::holding_keys(world.config, &states, world.rows, TEST, &registrations, &groups),
-                cjin_procedure::clearable_keys(TEST, &observations, &|id| world.store.output_for(id)).unwrap())
+            let holding = cjin_procedure::holding_keys(world.config, &states, world.rows, TEST, &registrations, &groups);
+            let plan = cjin_procedure::judge_forget(TEST, &observations, &holding, &|id| world.store.output_for(id)).unwrap();
+            (holding, plan)
         });
         holding.sort();
         if !edit {
-            assert!(!holding.is_empty(), "{label}");
             original = holding.clone();
-        } else {
-            assert!(holding.is_empty(), "{label}: {holding:?}");
         }
-        assert_eq!(clearable, original, "{label}");
-        println!("{label}: passed");
+        let result = std::panic::catch_unwind(|| {
+            if edit {
+                assert!(holding.is_empty(), "{label}: {holding:?}");
+            } else {
+                assert!(!holding.is_empty(), "{label}");
+            }
+            assert_eq!(plan.clear, original, "{label}: clear");
+            assert_eq!(plan.holding.as_ref().map(|answer| answer.outcome.as_str()),
+                if edit { None } else { Some("error") }, "{label}: holding");
+            println!("{label}: passed");
+        });
+        if result.is_err() {
+            failures.push(label);
+        }
     }
+    assert!(failures.is_empty(), "failed rows: {failures:?}");
 }
 
 #[test]
