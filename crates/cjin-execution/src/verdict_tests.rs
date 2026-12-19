@@ -6,6 +6,7 @@ fn verdict_reasons() {
     let pytest = TestKind::Pytest { node: "test_a".into() };
     for (kind, code, signal, output, stopped, stop, expected, reason) in [
         (&cargo, Some(0), None, "test a ... ok\ntest result: ok. 1 passed; 0 failed", false, None, "pass", Reason::Reported),
+        (&cargo, Some(0), None, "test a ... ignored\ntest result: ok. 0 passed; 0 failed; 1 ignored", false, None, "skipped", Reason::Reported),
         (&cargo, Some(101), None, "", false, None, "error", Reason::Exit(101)),
         (&cargo, Some(101), None, "test a ... ok", false, None, "error", Reason::Unclear),
         (&cargo, Some(0), None, "", false, None, "error", Reason::Unclear),
@@ -14,6 +15,7 @@ fn verdict_reasons() {
         (&cargo, None, None, "", true, None, "error", Reason::Limit),
         (&cargo, None, None, "", true, Some(Stop::Bound), "error", Reason::Unclear),
         (&pytest, Some(1), None, "1 failed in 0.1s", false, None, "fail", Reason::Reported),
+        (&pytest, Some(0), None, "1 skipped in 0.01s", false, None, "skipped", Reason::Reported),
         (&pytest, Some(1), None, "1 passed in 0.1s", false, None, "error", Reason::Unclear),
         (&pytest, Some(2), None, "", false, None, "error", Reason::Exit(2)),
     ] {

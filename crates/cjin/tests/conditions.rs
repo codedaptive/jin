@@ -146,6 +146,8 @@ fn tests_for_respects_the_levels() {
     assert!(String::from_utf8_lossy(&out.stderr).contains("levels = [\"zut\", \"zit\", \"rit\"]"), "{out:?}");
     std::fs::write(top.join("jin.toml"), "levels = [\"zut\", \"zit\", \"rit\"]\n\n[[runner]]\nname = \"py\"\nkind = \"pytest\"\nroots = [\"z\"]\n").unwrap();
     let out = run(&["tests-for", "z/a.py", "--level", "top"]);
-    assert_eq!(out.status.code(), Some(3), "{out:?}");
-    assert!(String::from_utf8_lossy(&out.stderr).contains("--level takes one of jin.toml's levels"), "{out:?}");
+    assert_eq!(out.status.code(), Some(4), "{out:?}");
+    let said = String::from_utf8_lossy(&out.stderr);
+    assert!(said.contains("--level takes one of jin.toml's levels"), "{out:?}");
+    assert!(said.contains("tool fault: usage; slower path:"), "{out:?}");
 }

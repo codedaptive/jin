@@ -37,6 +37,7 @@ impl Cargo<'_> {
             &["metadata", "--format-version", "1", "--filter-platform", &host, "--manifest-path", &manifest.to_string_lossy()],
             self.ctx.evaluator.top(),
             &self.target_env(&workspace),
+            "listing-timeout",
         )?;
         let meta: Arc<Value> = Arc::new(serde_json::from_str(&text).map_err(|e| format!("4:cargo metadata: {e}"))?);
         self.metadata.lock().unwrap_or_else(|e| e.into_inner()).insert(workspace, meta.clone());

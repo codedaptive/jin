@@ -2,10 +2,12 @@
 //! from the base revision or from the state the zone's newest receipt stored) and, when the level asked is above the
 //! zones, the repository node; the files changed in each at each level; Ting's declarations
 //! inside them; Ting's reach from their changes. Nothing outside is read, checked or refused.
+use crate::current_declared::current_declared;
 use crate::declaration_edits::declaration_edits;
-use crate::{Ask, World};
+use crate::{Ask, Declared, World};
 use cjin_nodes::{Node, Tree, ROOT};
 use cjin_repo::FileStates;
+use cjin_report::ToolFault;
 use cjin_rows::{Row, ABSENT, OUT};
 use cjin_store::Receipt;
 use cjin_ting::{Reach, TestFile};
@@ -48,10 +50,14 @@ impl Scope {
     pub(crate) fn open(world: &World, ask: &Ask, findings: &mut Vec<String>) -> Result<Scope, String> {
         let levels = &world.config.levels;
         let at = levels.iter().position(|word| *word == ask.level).ok_or_else(|| {
-            let listed = if levels.is_empty() { "none".to_string() } else { levels.join(", ") };
-            format!("3:{} is not one of the levels in jin.toml (levels: {listed}).", ask.level)
+            let (listed, path) = if levels.is_empty() {
+                ("none".into(), "the levels line added to jin.toml: levels = [\"zut\", \"zit\", \"rit\"]".into())
+            } else {
+                (levels.join(", "), format!("cjin prove --level <{}>", levels.join("|")))
+            };
+            ToolFault::new("usage", path).error(&format!("{} is not one of the levels in jin.toml (levels: {listed}).", ask.level))
         })?;
-        let states = world.repo.file_states(world.top).map_err(|e| format!("4:{e}"))?;
+        let states = world.repo.file_states(world.top).map_err(|e| crate::git_read_error::git_read_error("4", e))?;
         let files: Vec<String> = states.0.iter().filter(|(_, s)| s.as_str() != ABSENT).map(|(p, _)| p.clone()).collect();
         let tree = Tree::build(levels, &world.config.zones, &files);
         let top = tree.root().tier;
@@ -66,14 +72,23 @@ impl Scope {
                 let id = format!("zone:{name}");
                 if tree.node(&id).is_none() {
                     let names: Vec<&str> = world.config.zones.iter().map(|z| z.name.as_str()).collect();
-                    return Err(format!("3:jin.toml declares no zone {name} (zones: {}).", names.join(", ")));
+                    let path = if names.is_empty() { "without --zone".into() } else {
+                        format!("cjin prove --level {} --zone <{}>", ask.level, names.join("|"))
+                    };
+                    return Err(ToolFault::new("usage", path).error(&format!("jin.toml declares no zone {name} (zones: {}).", names.join(", "))));
                 }
                 vec![id]
             }
             None => tree.children(ROOT).iter().map(|zone| zone.id.clone()).collect(),
         };
-        let base = world.repo.file_states_at(world.top, &ask.base).map_err(|e| format!("3:{e}"))?;
-        let left_out = world.repo.left_out_files(world.top).map_err(|e| format!("4:{e}"))?;
+        let base = world.repo.file_states_at(world.top, &ask.base).map_err(|e| {
+            if cjin_runner::ended_by_stop(&e) {
+                return e;
+            }
+            ToolFault::new("git", format!("the same command once git answers for {}, or --base <a revision git knows>", ask.base))
+                .error(e.strip_prefix("3:").or_else(|| e.strip_prefix("4:")).unwrap_or(&e))
+        })?;
+        let left_out = world.repo.left_out_files(world.top).map_err(|e| crate::git_read_error::git_read_error("4", e))?;
         let tracked = crate::tracked_files::tracked_files(world.repo, world.top, &left_out)?;
         let mut scope = Scope {
             left_out, tracked,
@@ -137,18 +152,13 @@ impl Scope {
         Ok(scope)
     }
 
-    /// The tests holding a stored result that is not a pass, told from their ids alone, that may belong to one of the
-    /// zones `quiet` or, with `top`, to any node. Asked only when no file changed against the base or any receipt (the
-    /// base moved past every edit), so that a stored failure that still answers for the code is checked before nothing
-    /// is said to need proving (ruling 43); otherwise only the zones the change touches are looked at (ruling 30). The
-    /// store is asked once, only for the ids those nodes' tests can start with.
     fn unsettled_in(&self, world: &World, quiet: &[String], top: bool) -> Result<Vec<cjin_cases::TestCase>, String> {
         if quiet.is_empty() && !top {
             return Ok(Vec::new());
         }
         let paths: Vec<&String> = quiet.iter().flat_map(|zone| self.node(zone).paths.iter()).collect();
         let prefixes = crate::failing::prefixes_of(world, &paths, top);
-        let found = world.store.unsettled_among(&prefixes).map_err(|e| format!("4:{e}"))?;
+        let found = crate::unsettled_among::unsettled_among(world, &prefixes)?;
         Ok(found.iter().filter_map(|test| world.config.runners.iter().find_map(|runner| cjin_cases::TestCase::parse(test, runner))).collect())
     }
 
@@ -321,12 +331,6 @@ impl Scope {
         Ok(false)
     }
 
-    /// The files of node `id` changed at `level`, against its newest receipt there or, with none, the base revision; a
-    /// test file whose only edit is its declaration line is not among them (ruling 75), unless it names another level
-    /// now: its tests moved between levels, so the level they moved to picks them even with no receipt (k13 review).
-    /// With no receipt, a test file declaring `level` now that declared another level, or none, in the node's newest
-    /// receipt at another level is among them too, so a level move already committed still reaches the level it moved
-    /// to; a file that only changed since that receipt is not (k14 review).
     fn changed_at(&self, world: &World, id: &str, level: &str, base: &FileStates) -> Result<Changed, String> {
         let (_, now) = self.code(id);
         let receipt = world.store.latest_receipt(id, level).map_err(|e| format!("4:{e}"))?;
@@ -354,10 +358,15 @@ impl Scope {
             }
         }
         if !since.is_empty() {
-            let here: BTreeSet<String> = self.test_files(world)?.into_iter().filter(|f| f.level.as_deref() == Some(level)).map(|f| f.path).collect();
-            since.retain(|file, _| here.contains(file));
+            let tests: BTreeSet<String> = self.test_files(world)?.into_iter().map(|f| f.path).collect();
+            since.retain(|file, _| tests.contains(file));
+        }
+        if !since.is_empty() {
+            let states = since.keys().map(|file| (file.clone(), self.states.file(file).to_string())).collect();
+            let here = current_declared(world, &states)?;
+            since.retain(|file, _| matches!(here.get(file), Some(Declared::Listed(w)) if w == level));
             let then = crate::declared_levels::declared_levels(world, &since)?;
-            files.extend(since.into_keys().filter(|file| then.get(file).is_none_or(|was| was.as_deref() != Some(level))));
+            files.extend(since.into_keys().filter(|file| !matches!(then.get(file), Some(Declared::Listed(w)) if w == level)));
         }
         Ok(Changed { files: files.into_iter().collect(), outside: Vec::new(), receipt: None })
     }
@@ -372,20 +381,16 @@ impl Scope {
         Ok(files)
     }
 
-    /// The files of `edited` (file, state before, state now) whose only edit is their declaration line (ruling 75),
-    /// looking only at those Ting lists as test files declaring a level, all at once (ruling 83); with `relevel` false,
-    /// not one whose level changed (`declaration_only`). Ting is not asked when nothing is edited.
     fn declaration_only(&self, world: &World, edited: Vec<(String, String, String)>, relevel: bool) -> Result<BTreeSet<String>, String> {
         Ok(self.declaration_edits(world, edited)?.into_iter().filter(|(_, moved)| relevel || !moved).map(|(file, _)| file).collect())
     }
 
-    /// `declaration_only` with each file's whether it names another level now (`declaration_edits`).
     fn declaration_edits(&self, world: &World, edited: Vec<(String, String, String)>) -> Result<BTreeMap<String, bool>, String> {
         if edited.is_empty() {
             return Ok(BTreeMap::new());
         }
-        let declared: BTreeSet<String> = self.test_files(world)?.into_iter().filter(|f| f.level.is_some()).map(|f| f.path).collect();
-        let tests: Vec<(String, String, String)> = edited.into_iter().filter(|(f, _, _)| declared.contains(f)).collect();
+        let paths: BTreeSet<String> = self.test_files(world)?.into_iter().map(|f| f.path).collect();
+        let tests: Vec<(String, String, String)> = edited.into_iter().filter(|(f, _, _)| paths.contains(f)).collect();
         declaration_edits(world, &tests)
     }
 
@@ -407,20 +412,25 @@ impl Scope {
         let levels = &world.config.levels;
         let top = self.tree.root().tier;
         let above = levels.iter().find(|l| self.tree.tier_of(l) == Some(top)).map(String::as_str);
-        for TestFile { path, level, .. } in self.test_files(world)? {
-            if !self.admits(&path, level.as_deref()) {
+        let states = self.test_files(world)?.into_iter().filter(|f| self.admits(&f.path, above))
+            .map(|f| (f.path.clone(), self.states.file(&f.path).to_string())).collect();
+        for (path, declared) in current_declared(world, &states)? {
+            let level = match &declared {
+                Declared::Listed(word) => Some(word.as_str()),
+                _ => None,
+            };
+            if !self.admits(&path, level) {
                 continue;
             }
-            let zone = self.zone_of(&path);
-            let runs = cjin_nodes::effective_levels(&self.tree, level.as_deref(), zone.as_deref());
-            match level {
-                None => { self.guessed.insert(path); }
-                Some(word) if runs.iter().any(|(_, w)| *w == word) => { self.declared.insert(path, word); }
-                Some(word) if !levels.contains(&word) => {
+            let runs = cjin_nodes::effective_levels(&self.tree, level, self.zone_of(&path).as_deref());
+            match declared {
+                Declared::Undeclared => { self.guessed.insert(path); }
+                Declared::Unlisted(word) => {
                     let line = crate::unknown_level::unknown_level(&path, &word, levels);
                     self.unread.insert(path, line);
                 }
-                Some(word) => {
+                Declared::Listed(word) if runs.iter().any(|(_, w)| *w == word) => { self.declared.insert(path, word); }
+                Declared::Listed(word) => {
                     let line = crate::unzoned_level::unzoned_level(&path, &word, above);
                     self.unread.insert(path, line);
                 }

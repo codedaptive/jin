@@ -1,6 +1,6 @@
 use super::Reports;
 use cjin_cases::{TestCase, TestKind};
-use cjin_runner::{Reason, RunError, TestRun};
+use cjin_runner::{run_reason, Reason, RunError, TestRun};
 use std::collections::BTreeSet;
 
 pub(crate) fn split(cases: &[&TestCase], mut reports: Reports, code: Option<i32>, run: TestRun, stop: Option<&str>)
@@ -21,14 +21,12 @@ pub(crate) fn split(cases: &[&TestCase], mut reports: Reports, code: Option<i32>
         }));
     }
     if cases.len() == 1 {
-        return single(cases[0], reports.remove(asked[0]), run).map(|test| vec![test]);
+        return single(cases[0], reports.remove(asked[0]), code, run).map(|test| vec![test]);
     }
     if let Some(stop) = stop {
         return Err(stopped(cases, &asked, reports, &run, stop));
     }
-    let failed = reports.values().any(|r| r.0 != "pass");
-    let fits = reports.values().all(|r| matches!(r.0.as_str(), "pass" | "error") || r.0 == "fail" && code == Some(1));
-    if reports.len() != cases.len() || !fits || !(code == Some(0) || code == Some(1) && failed) {
+    if reports.len() != cases.len() || !fits(&reports, code) {
         return Err(reported(cases, &reports, &run).unwrap_or_else(invalid));
     }
     let input_gap = run.gap(reports.values_mut().map(|r| &mut r.3));
@@ -60,9 +58,21 @@ fn stopped(cases: &[&TestCase], asked: &[&str], mut reports: Reports, run: &Test
     RunError::Partial(kept)
 }
 
-fn single(case: &TestCase, own: Option<(String, String, i64, BTreeSet<String>)>, run: TestRun) -> Result<TestRun, RunError> {
+fn fits(reports: &Reports, code: Option<i32>) -> bool {
+    let failed = reports.values().any(|r| matches!(r.0.as_str(), "fail" | "error"));
+    reports.values().all(|r| matches!(r.0.as_str(), "pass" | "skipped" | "error") || r.0 == "fail" && code == Some(1))
+        && (code == Some(0) || code == Some(1) && failed)
+}
+
+fn single(
+    case: &TestCase, own: Option<(String, String, i64, BTreeSet<String>)>, code: Option<i32>, run: TestRun,
+) -> Result<TestRun, RunError> {
     let Some((outcome, output, _, _)) = own else {
-        return if run.outcome == "error" { Ok(run) } else { Err(RunError::unknown(&case.id)) };
+        return if run.outcome == "error" {
+            Ok(run)
+        } else {
+            Err(RunError::no_result(&case.id, run_reason(false, code, None, false)))
+        };
     };
     Ok(match (outcome.as_str(), run.outcome.as_str()) {
         (said, ran) if said == ran => TestRun { reason: Some(Reason::Reported), ..run },

@@ -71,7 +71,10 @@ impl Observations for Memory {
                 state.runs.entry(key).or_default().push((obs, false, run.output.into()));
                 ids.push(id);
             }
-            let failed: Vec<&str> = runs.iter().filter(|run| failing(run.outcome)).map(|run| run.test).collect();
+            let failed: Vec<&str> = runs.iter().filter(|run| {
+                let Ok(skipped) = cjin_rows::skip(run.outcome, || Ok::<_, std::convert::Infallible>([run.output]));
+                run.outcome != "pass" && !skipped
+            }).map(|run| run.test).collect();
             receipts::remove_standing_on(&mut state.receipts, &failed);
             prune::prune(state, &Vec::from_iter(tests), groups, None);
             Ok(ids)
@@ -85,9 +88,13 @@ impl Observations for Memory {
     }
     fn unsettled_among(&self, prefixes: &[String]) -> Result<BTreeSet<String>, String> {
         self.access("unsettled_among", true, |state| {
-            let has_failure = |records: &Vec<(Observation, bool, String)>| records.iter().any(|(obs, forgotten, _)| !forgotten && failing(&obs.outcome));
             let among = |test: &str| prefixes.iter().any(|prefix| test.starts_with(prefix.as_str()));
-            Ok(state.runs.iter().filter(|((test, _), records)| among(test) && has_failure(records)).map(|((test, _), _)| test.clone()).collect())
+            Ok(state.runs.iter().filter(|((test, _), records)| {
+                among(test) && records.iter().any(|(obs, forgotten, output)| {
+                    let Ok(skipped) = cjin_rows::skip(&obs.outcome, || Ok::<_, std::convert::Infallible>([output]));
+                    !forgotten && obs.outcome != "pass" && !skipped
+                })
+            }).map(|((test, _), _)| test.clone()).collect())
         })
     }
     fn forget_test(&self, test: &str, keys: &[String]) -> Result<usize, String> {
