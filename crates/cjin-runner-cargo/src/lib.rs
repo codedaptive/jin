@@ -36,7 +36,11 @@ mod snapshot;
 mod candidates;
 mod products;
 mod rebuild;
+#[cfg(test)]
+mod rebuild_tests;
 mod provenance;
+#[cfg(test)]
+mod provenance_tests;
 mod compilation;
 mod compiled_inputs;
 mod selection;
@@ -120,6 +124,7 @@ pub struct Cargo<'a> {
     metadata: Mutex<HashMap<PathBuf, Arc<serde_json::Value>>>,
     listing_only: bool,
     ting: Option<&'a (dyn cjin_ting::Ting + Sync)>,
+    ting_failed: std::sync::OnceLock<cjin_ting::TingError>,
     placed: Mutex<HashMap<String, String>>,
     modules: Mutex<BTreeSet<String>>,
     slot: Mutex<HashMap<PathBuf, PathBuf>>,
@@ -132,7 +137,7 @@ pub struct Cargo<'a> {
 }
 impl<'a> Cargo<'a> {
     pub fn new(ctx: Execution<'a>, visible: &'a BTreeSet<String>) -> Self {
-        Self { ctx, visible, base: None, started: Mutex::new(false), parallel: Default::default(), access: Default::default(), reads: None, store: Default::default(), outputs: Mutex::default(), builds: Mutex::default(), rebuilt: Mutex::default(), metadata: Mutex::default(), listing_only: false, ting: None, placed: Mutex::default(), modules: Mutex::default(), slot: Mutex::default(), notes: Mutex::default(), protected: Mutex::default(), compiled: Mutex::default(), places_loaded: Mutex::default() }
+        Self { ctx, visible, base: None, started: Mutex::new(false), parallel: Default::default(), access: Default::default(), reads: None, store: Default::default(), outputs: Mutex::default(), builds: Mutex::default(), rebuilt: Mutex::default(), metadata: Mutex::default(), listing_only: false, ting: None, ting_failed: Default::default(), placed: Mutex::default(), modules: Mutex::default(), slot: Mutex::default(), notes: Mutex::default(), protected: Mutex::default(), compiled: Mutex::default(), places_loaded: Mutex::default() }
     }
     /// Use the repository's compilation evidence for harnesses and products alike.
     pub fn with_build_reads(mut self, reads: &'a (dyn cjin_store::BuildReads + Sync)) -> Self {

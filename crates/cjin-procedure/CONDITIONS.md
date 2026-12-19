@@ -73,3 +73,4 @@ are `rit`.
 | `prove` | 4.23: a skipped test is not a failure and leaves its receipt partial; a real error still fails the proof. | `skipped_outcome`, `legacy_skip_error`, `genuine_error`, `mixed_error_and_skip` |
 | `prove` | 4.23, 6.7: a stored skip-only error neither blocks nor picks an unchanged test. | `stored_legacy_skip_is_not_a_reason_to_run`, `legacy_errors_do_not_dispute_or_hide_results` |
 | `answer_of` | Skips give no answer and never change another result or its id. | `only_skips`, `keeps_pass`, `keeps_failure`, `keeps_dispute` |
+| `declared_level` | 3.1, 3.6: a file's level is the one word of its `codechi:test` line among its first lines, before any code; a word `levels` does not list, or no such line, is no declaration. `prove` reads declarations through it. | `declared_level_reads_the_header_line_of_a_listed_level` |
