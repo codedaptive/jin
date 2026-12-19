@@ -69,7 +69,7 @@ impl Run<'_> {
                 return Err(fatal);
             }
             let fault = fatal.trim_start_matches("4:");
-            report.add_fault(cjin_report::ToolFault::from_text(fault).unwrap_or_else(cjin_report::ToolFault::internal));
+            report.add_fault(cjin_cases::ToolFault::from_text(fault).unwrap_or_else(cjin_cases::ToolFault::internal));
             report.refusal = Some(report.refusal.take().into_iter().chain([fault.to_owned()]).collect::<Vec<_>>().join("\n"));
         }
         let stopped_root = stopped.as_ref().map(|(source, _)| format!("{source}:"));
