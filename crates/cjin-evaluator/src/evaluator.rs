@@ -20,15 +20,16 @@ pub struct Evaluator {
     pub(super) commit: Option<cjin_tree::CommitTree>,
     /// The worktree's folders' member names as git sees them (tracked and untracked, not ignored).
     pub(super) visible: Option<cjin_tree::CommitTree>,
-    /// `jin.toml`'s `outside` entries, resolved (`stored::resolve`).
     pub(super) outside: Vec<PathBuf>,
+    pub(super) left_out: BTreeSet<String>,
+    pub(super) real: super::real_paths::RealPaths,
 }
 
 impl Evaluator {
-    /// Evaluates the worktree with filesystem listings.
     pub fn new(top: &Path) -> Evaluator {
         Evaluator { separate: BTreeSet::new(), private: None, top: top.to_path_buf(), cache: Mutex::new(HashMap::new()),
-            tracked: BTreeSet::new(), commit: None, visible: None, outside: Vec::new() }
+            tracked: BTreeSet::new(), commit: None, visible: None, outside: Vec::new(),
+            left_out: BTreeSet::new(), real: super::real_paths::RealPaths::on_disk() }
     }
 
     /// An evaluator of the worktree whose listings are taken from `visible` (git's view of its files).
@@ -51,6 +52,11 @@ impl Evaluator {
     /// outside the worktree does.
     pub fn with_outside(mut self, entries: &[String]) -> Self {
         self.outside = super::stored::resolve(&self.top, entries);
+        self
+    }
+
+    pub fn with_left_out(mut self, left_out: &BTreeSet<String>) -> Self {
+        self.left_out = left_out.clone();
         self
     }
 

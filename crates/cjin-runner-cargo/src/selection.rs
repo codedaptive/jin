@@ -18,7 +18,7 @@ impl Cargo<'_> {
                 }
             }
         }
-        self.prebuild_cargo(&roots.into_iter().collect::<Vec<_>>());
+        self.prebuild_roots(roots, "build-timeout");
         self.outputs.lock().unwrap_or_else(|e| e.into_inner()).stage_private(self, cases)
     }
 
@@ -49,23 +49,31 @@ impl Cargo<'_> {
                     named.push(paths);
                 }
             }
-            self.outputs.lock().unwrap_or_else(|e| e.into_inner()).register(self, cases, &launched, trace, &known, &mut used);
+            self.outputs.lock().unwrap_or_else(|e| e.into_inner()).register(self, cases, &launched, trace, &mut used);
             Ok(())
         }, &|program| {
             self.protected.lock().unwrap_or_else(|e| e.into_inner()).insert(program.to_owned());
         }, &|note| {
             self.notes.lock().unwrap_or_else(|e| e.into_inner()).insert(note.to_owned());
             inputs_not_known.set(true);
+        }, &|fault| {
+            self.notes.lock().unwrap_or_else(|e| e.into_inner()).insert(fault.to_owned());
         }).map_err(|refused| Refused::into_error(*refused))?;
         drop(shared);
         let new: BTreeSet<_> = used.difference(&known).cloned().collect();
-        if !new.is_empty() {
-            for item in cases { self.store.remember(&item.id, &new); }
-        }
         let TestKind::Cargo { root, .. } = &case.kind else { unreachable!() };
         if inputs_not_known.get() {
-            self.learn_inputs(&mut run, cases, root, &new);
+            if let Err(error) = self.learn_inputs(&mut run, cases, root, &new) {
+                let RunError::Bounded { message, .. } = error else { return Err(error) };
+                let kept = if cases.len() == 1 {
+                    vec![Some(run)]
+                } else {
+                    Self::reported(&run, cjin_outcome::cargo_finished(&run.output, names).0)
+                };
+                return Err(RunError::Bounded { message, kept });
+            }
         } else if !new.is_empty() {
+            for item in cases { self.store.remember(&item.id, &new); }
             if let Some(kept) = self.keep_failures(&run, cases, names, root, &new) {
                 return Err(kept);
             }

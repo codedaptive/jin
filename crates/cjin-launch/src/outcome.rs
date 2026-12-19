@@ -1,13 +1,12 @@
 use cjin_cases::TestCase;
 use cjin_report::Report;
-use cjin_runner::{RunError, TestRun};
+use cjin_runner::{Reason, RunError, TestRun};
 use cjin_store::*;
 use std::sync::OnceLock;
 
 pub(crate) struct Left {
     pub read_left_out: Vec<(TestCase, String)>,
-    pub refusals: Vec<String>,
-    pub refused: usize,
+    pub told: fn() -> bool,
     pub faults: Faults,
     pub tracer_fault: bool,
     pub launched: usize,
@@ -17,7 +16,10 @@ pub(crate) struct Left {
 
 impl Default for Left {
     fn default() -> Self {
-        Left { read_left_out: Vec::new(), refusals: Vec::new(), refused: 0, faults: Faults::new(), tracer_fault: false, launched: 0, stopped: 0, result: Ok(()) }
+        Left {
+            read_left_out: Vec::new(), told: cjin_runner::stop_requested, faults: Faults::new(), tracer_fault: false,
+            launched: 0, stopped: 0, result: Ok(()),
+        }
     }
 }
 
@@ -40,23 +42,24 @@ impl Left {
                 if unusable.get().is_some() {
                     pending(report, why.to_vec());
                 } else {
-                    self.refuse_learned(case, &programs, report);
+                    Self::unseen_every_run(case, &programs, report);
                 }
                 Ok(None)
             }
-            Err(RunError::Partial(_)) => {
-                let message = format!("unknown test {}", case.id);
-                pending(report, why.to_vec());
-                self.refused += 1;
-                self.refusals.push(message);
+            Err(RunError::Unknown { reason, .. }) => Ok(Some(Self::unknown(case, reason, report))),
+            Err(RunError::Gone { message }) => {
+                Self::finding(report, message);
                 Ok(None)
             }
+            Err(RunError::Partial(kept)) => Ok(Some(kept.into_iter().next().flatten()
+                .filter(|run| run.outcome == "fail")
+                .unwrap_or_else(|| Self::unknown(case, Reason::Unclear, report)))),
             Err(RunError::Bounded { message, .. }) => {
-                pending(report, why.to_vec());
-                if !report.findings.contains(&message) {
-                    report.findings.push(message);
-                }
-                self.stopped += 1;
+                self.ended(case, why, message, report);
+                Ok(None)
+            }
+            Err(RunError::Fatal(message)) if (self.told)() && cjin_runner::ended_by_stop(&message) => {
+                self.ended(case, why, message, report);
                 Ok(None)
             }
             Err(RunError::Fatal(error)) => {
@@ -76,9 +79,11 @@ impl Left {
                     pending(report, why.to_vec());
                 }
                 self.tracer_fault |= tracer_fault;
-                self.refused += 1;
-                self.refusals.push(message);
+                Self::finding(report, message);
                 if let Some(fault) = fault {
+                    if let Some(tool_fault) = cjin_cases::ToolFault::from_text(&fault) {
+                        report.add_fault(tool_fault);
+                    }
                     self.faults.insert(case.id.clone(), fault);
                 }
                 Ok(None)
@@ -86,7 +91,28 @@ impl Left {
         }
     }
 
-    fn refuse_learned(&mut self, case: &TestCase, programs: &[String], report: &mut Report) {
+    fn ended(&mut self, case: &TestCase, why: &[String], message: String, report: &mut Report) {
+        report.pending.push((case.clone(), why.to_vec()));
+        Self::finding(report, message);
+        self.stopped += 1;
+    }
+
+    fn finding(report: &mut Report, message: String) {
+        if !report.findings.contains(&message) {
+            report.findings.push(message);
+        }
+    }
+
+    fn unknown(case: &TestCase, reason: Reason, report: &mut Report) -> TestRun {
+        Self::finding(report, format!("unknown test {}", case.id));
+        TestRun {
+            outcome: "error".into(), reason: Some(reason),
+            why: "the runner gave no result for it, so it is an error and never a pass".into(),
+            output: String::new(), duration_ms: 0, rows: vec![], group: None, leftovers: vec![], input_gap: 0,
+        }
+    }
+
+    fn unseen_every_run(case: &TestCase, programs: &[String], report: &mut Report) {
         let names: Vec<_> = programs.iter().map(|program| program.rsplit('/').next().unwrap_or(program)).collect();
         let message = format!(
             "{}: each of its runs started a program Jin had not seen ({}), even after rebuilding it under the tracer and \
@@ -94,8 +120,6 @@ impl Left {
              on every run.", case.id, names.join(", ")
         );
         report.pending.push((case.clone(), vec![message.clone()]));
-        report.findings.push(message.clone());
-        self.refused += 1;
-        self.refusals.push(message);
+        Self::finding(report, message);
     }
 }

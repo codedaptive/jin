@@ -2,7 +2,7 @@
 mod support;
 use ccsrv_db::OpenMode::{ReadOnly, Write};
 use cjin_receipt::{HeldTest, Receipt};
-use cjin_store::{BuildReads, History, Observations, Receipts, SavedRun};
+use cjin_store::{BuildReads, History, Newest, Observations, Receipts, SavedRun};
 use cjin_store_db::{open_store, store_path};
 use rusqlite::Connection;
 use support::{both, run};
@@ -129,7 +129,10 @@ fn history_is_scoped_to_named_tests() {
         assert_eq!(*regs.by_test["a"]["key"], rows);
         assert!(regs.by_test["b"]["other"].is_empty());
         assert_eq!(regs.duration_ms, [("a".into(), 42), ("b".into(), 42)].into());
-        assert_eq!(regs.latest_key, [("a".into(), "key".into()), ("b".into(), "other".into())].into());
+        assert_eq!(regs.latest_key, [
+            ("a".into(), Newest::Usable("key".into())),
+            ("b".into(), Newest::Usable("other".into())),
+        ].into());
         assert!(db.observations_of(&[]).unwrap().is_empty());
         assert!(db.registrations_of(&[]).unwrap().by_test.is_empty());
     });
@@ -203,7 +206,7 @@ fn version_two_changes_only_on_a_writing_open() {
             assert_eq!(count(obsolete), 3);
             assert_eq!(count("SELECT count(*) FROM sqlite_master WHERE name='receipts'"), 0);
         } else {
-            assert_eq!(count(version), 8);
+            assert_eq!(count(version), 9);
             assert_eq!(count(obsolete), 0);
             db.save_receipt(&receipt).unwrap();
             db.save_receipt(&receipt).unwrap();
@@ -260,7 +263,7 @@ fn r41_receipts_are_dropped_in_the_step_that_records_the_new_version() {
     drop(reader);
     sql.execute_batch("DROP TRIGGER interrupt;").unwrap();
     let db = open_store(dir.path(), "proof", Write).unwrap();
-    assert_eq!(count(version), 8);
+    assert_eq!(count(version), 9);
     assert_eq!(count("SELECT count(*) FROM receipts"), 0);
     assert_eq!(db.receipt(&receipt.id()).unwrap(), None);
     assert_eq!(db.observations_of(&["a".into()]).unwrap()[&("a".into(), "key".into())][0].id, result);

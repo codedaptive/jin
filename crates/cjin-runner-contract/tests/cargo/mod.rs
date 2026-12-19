@@ -5,6 +5,7 @@ use cjin_runner_cargo::Cargo;
 use std::{env, fs, path::Path};
 use tracer_fake::Fake;
 
+mod builds_from;
 mod review_k12;
 mod review_k13;
 
@@ -151,17 +152,17 @@ fn reported_failures_survive_an_unfinished_group(ctx: Execution) {
     }
 }
 
-/// Use the same compiled crate to check refusals and the exact commands the tracer receives.
 fn validated_copy_and_doctest_commands(ctx: Execution) {
     let top = ctx.evaluator.top();
     let config = &ctx.config.runners[0];
     let visible = Default::default();
     let tracer = Fake::new([unseen(UNSEEN), unseen(UNSEEN), unseen(LOST), unseen(START)]);
     let runner = Cargo::new(Execution { tracer: &tracer, ..ctx }, &visible);
-    check_refusal(&runner, config, ID);
-    check_refusal(&runner, config, DOC);
-    check_fault(&runner, config, ID, LOST);
-    check_fault(&runner, config, ID, START);
+    for (id, cause) in [(ID, UNSEEN), (DOC, UNSEEN), (ID, LOST), (ID, START)] {
+        check_fault(&runner, config, id, cause);
+        let notes = runner.notes();
+        assert!(notes.iter().any(|note| note.contains(id) && note.contains(cause)), "{notes:?}");
+    }
     let calls = tracer.calls.lock().unwrap();
     assert_eq!(calls.len(), 4);
     for call in calls.iter() {

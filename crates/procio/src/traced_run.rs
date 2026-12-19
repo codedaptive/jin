@@ -34,6 +34,4 @@ pub struct TracedRun {
     /// Hardened programs named by the test and the verified SHA-256 of each original or a copy error.
     #[cfg(target_os = "macos")]
     pub tool_copies: BTreeMap<PathBuf, Result<String, String>>,
-    /// Processes still alive when their root ended, stopped before the next run.
-    pub leftovers: Vec<u32>,
 }
