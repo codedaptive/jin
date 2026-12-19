@@ -78,6 +78,25 @@ fn errors_and_disputes_stay_until_forgotten() {
 }
 
 #[test]
+fn expired_skip_error_is_removed_but_real_error_stays() {
+    both(|db| {
+        let skipped = db.save_run(&SavedRun {
+            output: "the test was skipped when run",
+            ..run("skip", "error", &[Row::new(WT, "skip", "skip")])
+        }).unwrap();
+        let error = db.save_run(&SavedRun {
+            output: "boom",
+            ..run("error", "error", &[Row::new(WT, "error", "error")])
+        }).unwrap();
+        for key in ["k1", "k2", "k3", "k4", "k5", "k6"] {
+            db.save_run(&run(key, "pass", &[Row::new(WT, key, key)])).unwrap();
+        }
+        assert_eq!(db.output_for(&skipped).unwrap(), None);
+        assert_eq!(db.output_for(&error).unwrap().as_deref(), Some("boom"));
+    });
+}
+
+#[test]
 fn receipt_holds_its_exact_result_beyond_five_newer_codes() {
     both(|db| {
         let id = db.save_run(&run("k1", "pass", &[Row::new(WT, "k1", "k1")])).unwrap();

@@ -39,7 +39,7 @@ impl Cargo<'_> {
         let mut meta = self.workspace_meta(&wanted[0])?;
         meta = self.hold_target(&wanted[0], meta)?;
         if self.reads.is_some() {
-            self.fill_target(workspace, Path::new(meta["target_directory"].as_str().ok_or("missing target directory")?));
+            self.fill_target(workspace, Path::new(meta["target_directory"].as_str().ok_or("missing target directory")?))?;
         }
         let mut packages = Vec::new();
         let mut ids = Vec::new();

@@ -1,5 +1,6 @@
 use crate::stored_answer::stored_answer;
 use crate::World;
+use cjin_store::Newest;
 use std::collections::BTreeSet;
 
 pub(crate) fn unsettled_among(world: &World, prefixes: &[String]) -> Result<BTreeSet<String>, String> {
@@ -7,10 +8,11 @@ pub(crate) fn unsettled_among(world: &World, prefixes: &[String]) -> Result<BTre
     if found.is_empty() {
         return Ok(BTreeSet::new());
     }
+    let latest = world.store.latest_keys(&found).map_err(|e| format!("4:{e}"))?;
     let observations = world.store.observations_of(&found).map_err(|e| format!("4:{e}"))?;
     let mut unsettled = BTreeSet::new();
     for ((test, _), seen) in &observations {
-        if unsettled.contains(test) || !found.contains(test) {
+        if unsettled.contains(test) || !found.contains(test) || matches!(latest.get(test), Some(Newest::Unusable)) {
             continue;
         }
         let answer = stored_answer(seen, |id| world.store.output_for(id)).map_err(|e| format!("4:{e}"))?;
