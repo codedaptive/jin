@@ -10,7 +10,8 @@ use cjin_cases::{JinConfig, RunnerConfig, TestCase};
 use cjin_evaluator::Evaluator;
 use cjin_execution::Execution;
 use cjin_rows::{Row, DECL};
-use cjin_runner::{RunError, Runner, TestRun};
+use cjin_runner::{Met, RunError, Runner, TestRun, UnseenProgram};
+use procio::{Unseen, UnseenWhy};
 use cjin_tracer::Traced;
 use cjin_tracer_procio::Procio;
 use fixture::{config, fixture};
@@ -41,12 +42,19 @@ fn check(runner: &dyn Runner, config: &RunnerConfig, id: &str, extra: &[&str], i
     result
 }
 
-const UNSEEN: &str = "reader (NotInjected)";
-const LOST: &str = "child (ReadLost)";
-const START: &str = "tracer (TracerCannotStart)";
+type Cause = (&'static str, UnseenWhy);
+const UNSEEN: Cause = ("reader", UnseenWhy::NotInjected);
+const LOST: Cause = ("child", UnseenWhy::ReadLost);
+const START: Cause = ("tracer", UnseenWhy::TracerCannotStart);
 
-fn unseen(cause: &str) -> Traced {
-    Traced { unseen: vec![cause.into()], ..Default::default() }
+fn unseen((program, why): Cause) -> Traced {
+    Traced { unseen: vec![Unseen { program: program.into(), why }], ..Default::default() }
+}
+
+fn assert_running(programs: &[UnseenProgram], id: &str, (program, reason): Cause) {
+    assert!(programs.contains(&UnseenProgram {
+        program: program.into(), reason, met: Met::Running { test: id.into() },
+    }), "{programs:?}");
 }
 
 fn assert_fault_note(notes: &[String], id: &str, cause: &str) {
@@ -57,12 +65,12 @@ fn assert_unknown(result: Result<TestRun, RunError>, id: &str) {
     assert!(matches!(&result, Err(RunError::Unknown { message, .. }) if message.contains(id)), "{id}: {result:?}");
 }
 
-fn check_fault(runner: &dyn Runner, config: &RunnerConfig, id: &str, cause: &str) {
+fn check_fault(runner: &dyn Runner, config: &RunnerConfig, id: &str, cause: Cause) {
     let result = runner.run(&TestCase::parse(id, config).unwrap());
     match (cause, result) {
         (LOST | UNSEEN | START, result) if config.kind == "pytest" => assert_unknown(result, id),
-        (LOST | UNSEEN | START, Ok(run)) => assert_eq!(run.outcome, "error", "{id}: {cause}"),
-        (_, other) => panic!("{id} reported {other:?} for {cause}"),
+        (LOST | UNSEEN | START, Ok(run)) => assert_eq!(run.outcome, "error", "{id}: {cause:?}"),
+        (_, other) => panic!("{id} reported {other:?} for {cause:?}"),
     }
 }
 

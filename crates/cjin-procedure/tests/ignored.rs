@@ -21,6 +21,18 @@ fn prove(repo: &Repo, full: bool) -> Report {
 }
 
 #[test]
+fn a_fresh_listing_names_the_targets_that_need_features_once_per_call() {
+    let mut repo = Repo::new();
+    repo.needs_features = vec!["web::api".into(), "core::big".into(), "web::api".into()];
+    repo.listing_rows = true;
+    repo.edit("a/src.py", "2");
+    let report = prove(&repo, true);
+    let line = "2 test targets left out: they need features their package does not turn on by default: core::big, web::api; \
+                turn the feature on by default for Jin to prove them.";
+    assert_eq!(report.findings.iter().filter(|found| found.as_str() == line).count(), 1, "{}", report.text());
+}
+
+#[test]
 fn receipt_never_counts_ignored_and_only_a_stored_pass_spares_it_when_asked() {
     for asked in [false, true] {
         let mut repo = fixture();

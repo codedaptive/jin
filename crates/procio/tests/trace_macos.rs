@@ -5,6 +5,7 @@ mod common;
 #[path = "common/stop_trace.rs"]
 mod stop_trace;
 mod nested_macos;
+mod spawn_actions;
 mod startup;
 
 use common::TempDir;
@@ -112,6 +113,10 @@ fn helper_reads_files() {
             match how {
                 "exec" => panic!("{}", std::os::unix::process::CommandExt::exec(&mut command)),
                 "inner" => drop(command.current_dir("inner").status().unwrap()),
+                "setexec" | "fchdir" | "reinit" => spawn_actions::run(how, &command),
+                "named" => std::thread::Builder::new().name("argv".into()).spawn(move || {
+                    assert!(command.status().unwrap().success());
+                }).unwrap().join().unwrap(),
                 _ => drop(command.status().unwrap()),
             }
         }
@@ -281,7 +286,7 @@ fn an_untraced_program_a_test_starts_reads_the_files_its_arguments_name() {
     type Names = &'static [&'static str];
     const UNSEEN: &str = "true:false:echo:printf:sleep:ps:pgrep:kill:uname:date:hostname:id:whoami:vm_stat:sysctl:\
                           sw_vers:getconf:launchctl:lsof";
-    let rows: [(&str, &str, Names, Names, Names); 8] = [
+    let rows: [(&str, &str, Names, Names, Names); 12] = [
         ("sandbox-exec -f", "", &["spawn", "/usr/bin/sandbox-exec", "-f", "profile.sb", "/usr/bin/true"], &["profile.sb"], &[]),
         ("sed -n 1p", "", &["spawn", "/usr/bin/sed", "-n", "1p", "data.txt"], &["data.txt"], &[]),
         ("--file=", "", &["spawn", "/usr/bin/true", "--file=joined.txt"], &["joined.txt"], &[]),
@@ -290,6 +295,10 @@ fn an_untraced_program_a_test_starts_reads_the_files_its_arguments_name() {
         ("start folder", "", &["inner", "/usr/bin/sed", "-n", "1p", "inner.txt"], &["inner/inner.txt"], &["inner.txt"]),
         ("exec", "", &["exec", "/usr/bin/sed", "-n", "1p", "data.txt"], &["data.txt"], &[]),
         ("in place", "", &["spawn", "/usr/bin/ar", "t", "data.txt"], &["data.txt"], &[]),
+        ("setexec", "", &["setexec", "/usr/bin/sed", "-n", "1p", "data.txt"], &["data.txt"], &[]),
+        ("addfchdir", "", &["fchdir", "/usr/bin/sed", "-n", "1p", "inner.txt"], &["inner/inner.txt"], &["inner.txt"]),
+        ("init again", "", &["reinit", "/usr/bin/sed", "-n", "1p", "inner.txt"], &["inner.txt"], &["inner/inner.txt"]),
+        ("named", "", &["named", "/usr/bin/sed", "-n", "1p", "data.txt"], &["data.txt"], &[]),
     ];
     let mut wrong = Vec::new();
     for (row, unseen, argv, read, not_read) in rows {
@@ -308,11 +317,22 @@ fn an_untraced_program_a_test_starts_reads_the_files_its_arguments_name() {
         cmd.env.push(("JIN_UNSEEN".into(), unseen.into()));
         cmd.env.push(("JIN_SYSTEM_TOOLS".into(), "cc:c++:clang:clang++:ld:ld64:xcrun:ar:*".into()));
         cmd.env.push(("JIN_ARGV".into(), argv.join("\u{1f}").into()));
+        if row == "named" {
+            cmd.env.push(("JIN_NAMED_READS".into(), "1".into()));
+        }
         let result = run_traced(&spec(cmd, &files), &CleanRun::default());
         let log = fs::read_to_string(files.path("output.log")).unwrap();
         assert_eq!(result.report.outcome, Outcome::Exited { code: 0 }, "{row}: {log}");
-        wrong.extend(read.iter().filter(|n| !result.read.contains(&dir.join(n))).map(|n| format!("{row}: {n} unread")));
-        wrong.extend(not_read.iter().filter(|n| result.read.contains(&dir.join(n))).map(|n| format!("{row}: {n} read")));
+        let contains = |name: &&str| {
+            let path = dir.join(name);
+            if row == "named" {
+                result.processes.values().any(|process| process.named.get("argv").is_some_and(|paths| paths.contains(&path)))
+            } else {
+                result.read.contains(&path)
+            }
+        };
+        wrong.extend(read.iter().filter(|n| !contains(n)).map(|n| format!("{row}: {n} unread")));
+        wrong.extend(not_read.iter().filter(|n| contains(n)).map(|n| format!("{row}: {n} read")));
     }
     assert_eq!(wrong, Vec::<String>::new());
 }
