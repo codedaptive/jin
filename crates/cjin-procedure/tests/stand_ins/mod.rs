@@ -523,6 +523,9 @@ impl Runner for Fakes<'_> {
         if self.failing.contains(&format!("{}:{root}", runner.name)) {
             return Err(ListingError::Pending { message: format!("{root} cannot be listed"), tracer_fault: false, tests: Vec::new() });
         }
+        if self.broken.contains(&format!("1:{}:{root}", runner.name)) {
+            return Err(ListingError::Fatal(format!("1:{root} does not compile")));
+        }
         if self.broken.contains(&format!("{}:{root}", runner.name)) {
             return Err(ListingError::Fatal(format!("{root} does not compile")));
         }
