@@ -6,7 +6,7 @@ are `rit`.
 
 | Public operation | Condition | Test |
 |---|---|---|
-| `prove`, `--plan` | 11.9: a changed Rust, Python or Swift file in scope that no runner covers (roots, pytest's every .py, Ting's reach to a root test, a stored result's reads or build inputs) is refused (exit 3, before `--plan` output and before any build) naming the file; other kinds, deleted files and zones not visited are not | `no_runner_refuses` |
+| `prove`, `--plan` | 11.9: a changed Rust, Python or Swift file in scope that no runner covers (roots, pytest's every .py, Ting's reach to a root test, a stored result's reads or build inputs) is refused as a fault (exit 4, before `--plan` output and before any build) naming the file; other kinds, deleted files and zones not visited are not | `no_runner_refuses` |
 | `prove` | The tests the change reaches run; when every test of the level holds the receipt is written, with each file's hash. | `run_and_write` |
 | `prove` | A receipt that matches the code is trusted and said: nothing below it runs. | `trust` |
 | `prove` | Each zone goes from its lowest level up; a level's receipt relies on the one below it. | `descend` |
@@ -18,7 +18,7 @@ are `rit`.
 | `prove` | `full` visits every zone and the repository node and runs tests with no stored result; Ting's silence on interfaces is said once per run, and per test above the zones. | `full_run` |
 | `prove` | `plan` says what would run and why, and runs and writes nothing. | `plan_runs_and_writes_nothing` |
 | `answer_of` | A pass beside a failure or an error is disputed; no observation is no answer. | `run_and_write` |
-| `prove` | A test refused for a reason whose inputs are unchanged is held, not run (exit 3); once they change it runs. | `a_refusal_holds_its_test_until_its_inputs_change` |
+| `prove` | 12.2, 14.6: a pending test whose inputs are unchanged is held, not run, its reason named once in the findings (exit 5, never a refusal); once they change it runs. A root whose listing is pending is one finding and exit 5. | `a_held_pending_is_one_finding_and_holds_its_test_until_its_inputs_change`, `a_pending_listing_is_one_finding_and_the_call_exits_5` |
 | `prove` | Ruling 30: only the zones the change touches are looked at: a bad declaration, an undeclared file or a reached test in another zone is not read, checked, listed or refused. | `r30_nothing_outside_the_scope_is_read_checked_or_refused` |
 | `prove` | Ruling 31: a file Ting lists by its path alone, in which the runner lists no test, is no test file and refuses nothing. | `r31_a_path_guess_never_makes_a_test_file` |
 | `prove` | Ruling 32: a stored result answers a test Ting reaches only when recorded at the current content of each changed file that reaches it, whatever it read; a read in another zone never makes it stale and is reported; the same code and the same failure is not run again. | `r32_tings_reach_alone_makes_a_result_stale_and_the_same_failure_is_not_run_again` |
