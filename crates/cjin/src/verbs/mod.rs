@@ -38,7 +38,16 @@ mod problem_tests;
 mod proven;
 mod remaining;
 mod show;
+mod show_result;
+#[cfg(test)]
+mod show_result_tests;
+mod shown;
+#[cfg(test)]
+mod shown_tests;
 mod split_uses;
+mod stored_output;
+#[cfg(test)]
+mod stored_output_tests;
 #[cfg(test)]
 mod split_uses_tests;
 mod stored_place;
