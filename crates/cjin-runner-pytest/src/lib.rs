@@ -56,17 +56,14 @@ impl Runner for Pytest<'_> {
                 .map(|s| s.to_string())
                 .collect();
         let env = python_env(ctx);
-        let mut run = ctx.tracer.trace(
-            &python,
-            &args,
-            ctx.evaluator.top(),
-            &session::inherited(&ctx.config.caller_env, true),
-            &env,
-            cjin_runner::build_limit().0,
-            ctx.tools,
-        );
+        let (limit, bounded) = cjin_runner::build_limit();
+        let mut run = ctx.tracer.trace(&python, &args, ctx.evaluator.top(),
+            &session::inherited(&ctx.config.caller_env, true), &env, limit, ctx.tools);
         if cjin_runner::stop_requested() {
             return Err(cjin_runner::told_to_stop(&format!("Listing {root}")).into());
+        }
+        if run.over_limit && bounded {
+            return Err(cjin_runner::stopped_text(&format!("Listing {root}"), limit, true, "listing-timeout").into());
         }
         let (nodes, reports) = match collection(&run.output, run.code) {
             Ok(found) => (found.nodes, Ok(found.uncollected)),
