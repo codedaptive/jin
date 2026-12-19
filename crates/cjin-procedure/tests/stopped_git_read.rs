@@ -22,6 +22,7 @@ fn a_told_stop_during_a_listing_ends_prove_as_the_stop() {
             tool fault: listing-timeout; slower path: a longer [limits] build"), vec!["py:a", "py:b"]),
         ("fatal before stop", "broken", 4, Some("a does not compile\n\
             tool fault: internal; slower path: the tests run by their own tool, without Jin"), vec!["py:a", "py:b"]),
+        ("pending before stop", "failing", 5, None, vec!["py:a", "py:b"]),
     ] {
         let mut repo = Repo::new();
         repo.edit("b/src.py", "2");
@@ -32,6 +33,7 @@ fn a_told_stop_during_a_listing_ends_prove_as_the_stop() {
         match earlier {
             "faulting" => repo.faulting.push("py:a".into()),
             "broken" => repo.broken.push("py:a".into()),
+            "failing" => repo.failing.push("py:a".into()),
             _ => {}
         }
         let (report, proved) = repo.prove("zut", None, false, false);
@@ -40,7 +42,26 @@ fn a_told_stop_during_a_listing_ends_prove_as_the_stop() {
         assert_eq!(report.exit, exit, "{name}");
         assert_eq!(report.refusal.as_deref(), refusal, "{name}");
         assert_eq!(report.findings.iter().filter(|line| line.as_str() == told).count(), 1, "{name}: {:?}", report.findings);
+        assert!(report.findings.iter().all(|line| !line.starts_with("py:b:")), "{name}: {:?}", report.findings);
+        if earlier == "failing" {
+            assert_eq!(report.findings.iter().filter(|line| line.as_str() == "py:a: a cannot be listed").count(), 1, "{name}: {:?}", report.findings);
+        }
     }
+    let test = stand_ins::id("a/test_old.py");
+    let rows = [cjin_rows::Row::new(cjin_rows::WT, "a/test_old.py", "1")];
+    let mut repo = Repo::new();
+    repo.broken.push("py:a".into());
+    repo.stopping.push("py:b".into());
+    cjin_store::Inventories::save_inventory(&repo.store, "py:a", "old", &rows, std::slice::from_ref(&test), &[]).unwrap();
+    cjin_store::Observations::save_run(&repo.store, &cjin_store::SavedRun {
+        test: &test, key: "old", rows: &rows, duration_ms: 1, platform: "test", outcome: "pass",
+        output: "", caller: "prove", group: None,
+    }).unwrap();
+    repo.edit("a/src.py", "2");
+    repo.edit("b/src.py", "2");
+    let (_, proved) = repo.prove("zut", None, false, false);
+    let error = proved.err().unwrap_or_default();
+    assert!(error.starts_with("1:py:a/test_old.py::test_old tests a/test_old.py, which no longer exists."), "gone test before stop: {error}");
 }
 
 #[test]

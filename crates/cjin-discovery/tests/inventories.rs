@@ -149,7 +149,7 @@ fn a_told_stop_during_a_listing_ends_the_call_as_the_stop() {
     let (_, _, _, refused) = discover_all(
         &configs, &|kind| if kind == "swift" { &stopped } else { &runner }, &|_| {}, &|_| "1".into(), &db,
     ).unwrap();
-    assert_eq!(refused.stopped.as_deref(), Some("swift package describe was stopped, with every process it started, because Jin was told to stop; it runs again on the next call."));
+    assert_eq!(refused.stopped, Some(("s:a".to_string(), "swift package describe was stopped, with every process it started, because Jin was told to stop; it runs again on the next call.".to_string())));
     assert_eq!(refused.failed, ["s:a"]);
     assert_eq!(refused.messages, ["s:a: swift package describe was stopped, with every process it started, because Jin was told to stop; it runs again on the next call."]);
     assert!(refused.faulted.is_empty());

@@ -60,31 +60,31 @@ impl Run<'_> {
             let lines = refused.faulted.iter().map(|(source, message)| format!("{source}: {message}"));
             report.refusal = Some(report.refusal.take().into_iter().chain(lines).collect::<Vec<_>>().join("\n"));
         }
-        if let Some(stop) = &refused.stopped {
-            match refused.fatal.as_deref() {
-                Some(fatal) if fatal.starts_with("1:") => report.findings.extend(fatal["1:".len()..].lines().map(str::to_owned)),
-                Some(fatal) => {
-                    let fault = fatal.strip_prefix("4:").unwrap_or(fatal);
-                    report.add_fault(cjin_report::ToolFault::from_text(fault).unwrap_or_else(cjin_report::ToolFault::internal));
-                    report.refusal = Some(report.refusal.take().into_iter().chain([fault.to_owned()]).collect::<Vec<_>>().join("\n"));
-                }
-                None => {}
-            }
-            return Err(stop.clone());
+        let stopped = refused.stopped.clone();
+        if stopped.is_none() {
+            self.remember_listings(&configs, &refused)?;
         }
-        self.remember_listings(&configs, &refused)?;
         if let Some(fatal) = refused.fatal {
-            return Err(fatal);
+            if stopped.is_none() || fatal.starts_with("1:") {
+                return Err(fatal);
+            }
+            let fault = fatal.trim_start_matches("4:");
+            report.add_fault(cjin_report::ToolFault::from_text(fault).unwrap_or_else(cjin_report::ToolFault::internal));
+            report.refusal = Some(report.refusal.take().into_iter().chain([fault.to_owned()]).collect::<Vec<_>>().join("\n"));
         }
+        let stopped_root = stopped.as_ref().map(|(source, _)| format!("{source}:"));
         for message in refused.messages {
-            if !report.findings.contains(&message) {
+            if stopped_root.as_ref().is_none_or(|root| !message.starts_with(root.as_str())) && !report.findings.contains(&message) {
                 report.findings.push(message);
             }
         }
-        self.failed.extend(refused.failed.iter().cloned());
+        self.failed.extend(refused.failed.iter().filter(|source| stopped.as_ref().is_none_or(|(root, _)| root != *source)).cloned());
         report.findings.extend(refused.findings);
         self.unlisted.extend(refused.pending.iter().map(|(case, _)| case.clone()));
         report.pending.extend(refused.pending);
+        if let Some((_, stop)) = stopped {
+            return Err(stop);
+        }
         self.ignored.extend(ignored.iter().cloned());
         if self.ask.include_ignored {
             tests.extend(ignored.iter().filter_map(|test| configs.iter().find_map(|runner| TestCase::parse(test, runner))));
