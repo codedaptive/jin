@@ -77,14 +77,25 @@ fn record_results(
         read_left_out.extend(dropped);
         return;
     }
-    let mut ids = publish(launch, db, platform, &mut runs, unusable).into_iter();
-    save_findings(launch, db, report, &runs, unusable);
+    let mut clean: Vec<_> = runs.iter_mut().filter(|done| done.run.untracked.is_empty()).collect();
+    let mut ids = publish(launch, db, platform, &mut clean, unusable).into_iter();
+    save_findings(launch, db, report, &clean, unusable);
     for done in runs {
-        done.report(report, ids.next().unwrap_or_default());
+        let id = if done.run.untracked.is_empty() {
+            ids.next().unwrap_or_default()
+        } else {
+            untracked_runs::untracked_runs(report, &done);
+            String::new()
+        };
+        done.report(report, id);
     }
 }
 
-fn publish(launch: &Launch, db: &dyn Store, platform: &str, runs: &mut [Completed], unusable: &OnceLock<String>) -> Vec<String> {
+#[path = "untracked_runs.rs"]
+mod untracked_runs;
+
+fn publish(launch: &Launch, db: &dyn Store, platform: &str, runs: &mut [&mut Completed], unusable: &OnceLock<String>) -> Vec<String> {
+    if runs.is_empty() { return Vec::new(); }
     for done in runs.iter_mut() {
         let file = launch.file(done.case);
         let candidate = done.run.input_gap > 0 || launch.candidates.contains(&file);
@@ -105,7 +116,8 @@ fn publish(launch: &Launch, db: &dyn Store, platform: &str, runs: &mut [Complete
     })
 }
 
-fn save_findings(launch: &Launch, db: &dyn Store, report: &mut Report, runs: &[Completed], unusable: &OnceLock<String>) {
+fn save_findings(launch: &Launch, db: &dyn Store, report: &mut Report, runs: &[&mut Completed], unusable: &OnceLock<String>) {
+    if runs.is_empty() { return; }
     let mut findings = Vec::new();
     let mut candidates = std::collections::BTreeSet::new();
     for Completed { case, run, .. } in runs {

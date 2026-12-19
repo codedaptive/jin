@@ -36,8 +36,11 @@ fn check_dependency(extra: &[&str], input: &str, rounds: usize, sources: impl Fn
             let found = cargo.list(config, "sample/app").unwrap_or_else(|e| panic!("round {round}: {e:?}"));
             assert!(found.tests.iter().any(|test| test == id), "round {round}: {:?}", found.tests);
             assert!(found.rows.iter().any(|row| row.kind == WT && row.name == input), "round {round}: {:?}", found.rows);
-            let error = cargo.run(&case).unwrap_err();
-            assert!(format!("{error:?}").contains(&format!("dep reads {input}")), "round {round}: {error:?}");
+            let fresh = Cargo::new(ctx).with_build_reads(&store);
+            assert_eq!(fresh.builds_from(&case, "sample/app/src/lib.rs"), None, "round {round}");
+            let run = cargo.run(&case).unwrap();
+            assert_passed(&run);
+            assert_eq!(run.untracked, [input], "round {round}");
         }
     });
 }
@@ -130,18 +133,19 @@ fn a_held_prior_names_its_reader_without_a_rebuild() {
         let cargo = Cargo::new(ctx).with_build_reads(&store);
         cargo.prebuild_cargo(&["sample/other".into()]);
         let other = TestCase::parse("r:sample/other/unit/other::t", config).unwrap();
-        let error = cargo.run(&other).unwrap_err();
-        assert!(format!("{error:?}").contains("dep reads sample/dep/local"), "{error:?}");
+        let run = cargo.run(&other).unwrap();
+        assert_passed(&run);
+        assert!(run.untracked.iter().any(|file| file == "sample/dep/local"));
         assert_eq!(*builds.compiled_dep.lock().unwrap(), [true]);
 
         fs::remove_file(top.join("sample/Package.resolved")).unwrap();
         cargo.prebuild_cargo(&["sample/app".into()]);
         let found = cargo.list(config, "sample/app").unwrap();
         let app = TestCase::parse("r:sample/app/unit/app::t", config).unwrap();
-        let error = format!("{:?}", cargo.run(&app).unwrap_err());
+        let run = cargo.run(&app).unwrap();
+        assert_passed(&run);
         assert_eq!(*builds.compiled_dep.lock().unwrap(), [true, false]);
-        assert!(error.contains("dep reads sample/dep/local"), "{error}");
-        assert!(!error.contains("Package.resolved"), "{error}");
+        assert_eq!(run.untracked, ["sample/dep/local"]);
         assert!(found.rows.iter().any(|row| row.kind == WT && row.name == "sample/dep/local"), "{:?}", found.rows);
     });
 }
@@ -183,9 +187,15 @@ fn untracked_build_reads_are_scoped_to_the_package() {
             assert_eq!(found.rows.iter().any(|row| row.kind == WT && row.name == "sample/b/local"), has_local, "{root}: {:?}", found.rows);
         }
         let a = TestCase::parse("r:sample/a/unit/a::t", config).unwrap();
-        assert_passed(&cargo.run(&a).unwrap_or_else(|error| panic!("sample/a: {error:?}")));
+        let run = cargo.run(&a).unwrap();
+        assert_passed(&run);
+        assert!(run.untracked.is_empty());
         let b = TestCase::parse("r:sample/b/unit/b::t", config).unwrap();
-        let error = cargo.run(&b).unwrap_err();
-        assert!(format!("{error:?}").contains("b reads sample/b/local, which git does not track"), "{error:?}");
+        let run = cargo.run(&b).unwrap();
+        assert_passed(&run);
+        assert_eq!(run.untracked, ["sample/b/local"]);
+        let fresh = Cargo::new(ctx).with_build_reads(&store);
+        assert_eq!(fresh.builds_from(&a, "sample/a/src/lib.rs"), Some(true));
+        assert_eq!(fresh.builds_from(&b, "sample/b/src/lib.rs"), None);
     });
 }

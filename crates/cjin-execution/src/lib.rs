@@ -81,7 +81,6 @@ impl Execution<'_> {
     }
 }
 
-/// An untracked input prevents both discovery and test recording (detail §5.2).
 pub fn untracked_read(unit: &str, file: &str) -> String {
     format!("{unit} reads {file}, which git does not track. Track it, or declare it as outside in jin.toml.")
 }

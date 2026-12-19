@@ -74,7 +74,9 @@ impl Runner for Cargo<'_> {
             record.extend_from_slice(&rows[harness_start..]);
             record.sort();
             record.dedup();
-            self.keep_built_from(root, target, &record);
+            if build.untracked.is_none() {
+                self.keep_built_from(root, target, &record);
+            }
         }
         if build.has_lib && !self.listing_only {
             let names = build.doc_names(top, root).map_err(|e| pending(e, listed.tests.clone()))?;

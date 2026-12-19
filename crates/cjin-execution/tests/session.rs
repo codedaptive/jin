@@ -77,13 +77,16 @@ fn lost_event_or_changed_directory_member_refuses_recording() {
 }
 
 #[test]
-fn untracked_open_refuses_recording() {
+fn untracked_open_keeps_the_verdict_and_names_each_input_once() {
     let top = std::env::current_dir().unwrap();
     let mut trace = report();
     trace.reads.insert(top.join("Cargo.toml"));
-    let result = run(&top, trace, &[], Default::default(), |_, _| {});
-    assert_eq!(pending(result, false),
-        "p:test reads Cargo.toml, which git does not track. Track it, or declare it as outside in jin.toml.");
+    let (result, faults) = run(&top, trace, &[], Default::default(), |_, command| {
+        command.untracked = vec!["local".into(), "Cargo.toml".into()];
+    }).unwrap();
+    assert_eq!(result.outcome, "pass");
+    assert_eq!(result.untracked, ["Cargo.toml", "local"]);
+    assert!(faults.is_empty(), "{faults:?}");
 }
 
 /// Ruling 69 (the k10 review): a file the test opened while it ran stays among its reads though it is also among

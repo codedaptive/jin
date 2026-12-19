@@ -13,7 +13,7 @@ pub fn execute(
     inputs_not_known: &dyn Fn(&str),
     faulted: &dyn Fn(&str),
 ) -> Result<TestRun, Box<Refused>> {
-    let Command { program, cases, args, cwd, mut env, mut rows, mut graph, quiet, grace, .. } = command;
+    let Command { program, cases, args, cwd, mut env, mut rows, mut graph, quiet, grace, mut untracked } = command;
     rows.push(ctx.evaluator.now(DECL, "platform"));
     let keep = session::inherited(&ctx.config.caller_env, matches!(case.kind, TestKind::Pytest { .. }));
     for var in session::common(&ctx.config.caller_env) {
@@ -73,7 +73,6 @@ pub fn execute(
     let mut inputs: Vec<Row> = rows.iter().chain(compiled).chain(&built).chain(&read.rows).cloned().collect();
     inputs.extend(read.untracked.iter().map(|file| ctx.evaluator.now(cjin_rows::WT, file)));
     let edited = changed.or_else(|| super::changes::edited(ctx, &inputs, &read.outputs, &run, started));
-    let refusal = refusal.or_else(|| read.untracked.first().map(|file| super::untracked_read(&case.id, file)));
     let scan_error = scans.err().map(|error| {
         if run.code.is_none() && !run.why.is_empty() {
             format!("{} before pytest could finish recording: {error}", run.why)
@@ -126,7 +125,10 @@ pub fn execute(
         return Err(Box::new(Refused { error: RunError::gone(&case.id), inputs }));
     }
     for note in notes { inputs_not_known(&note); }
-    Ok(TestRun { reason, input_gap: 0, leftovers, outcome, why, output: run.output, duration_ms: run.wall.as_millis() as i64, rows, group, untracked: Vec::new() })
+    untracked.extend(read.untracked);
+    untracked.sort();
+    untracked.dedup();
+    Ok(TestRun { reason, input_gap: 0, leftovers, outcome, why, output: run.output, duration_ms: run.wall.as_millis() as i64, rows, group, untracked })
 }
 
 const IN_PLACE: &[&str] = &["cc", "c++", "clang", "clang++", "ld", "ld64", "xcrun", "ar"];
