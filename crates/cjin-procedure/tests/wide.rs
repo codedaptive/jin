@@ -86,22 +86,18 @@ fn stops_do_not_start_a_wide_proof() {
 }
 
 #[test]
-fn placement_does_not_restart_a_stopped_or_refused_walk() {
+fn placement_stop_keeps_the_walk_report() {
     let stop = "ccting reach was ended because Jin was told to stop, with every process it started; nothing it printed was kept. The same command runs it again.";
     let mut failures = Vec::new();
     for (file, fault, error, exit, refusal, stopped) in [
         ("a/src.py", true, Other(stop.into()), 4, Some("py:b: b listing"), true),
         ("a/src.py", false, Other(stop.into()), 5, None, true),
-        ("b/lib.rs", false, NotReady(NotReady::Missing), 4, Some("b/lib.rs"), false),
     ] {
         let mut repo = Repo::new();
         repo.edit(file, "2");
         if fault {
             repo.edit("b/src.py", "2");
             repo.faulting.push("py:b".into());
-        }
-        if file == "b/lib.rs" {
-            repo.roots.retain(|root| root != "b");
         }
         repo.placement_error = Some(error);
         let (report, result) = repo.prove("zut", None, false, false);

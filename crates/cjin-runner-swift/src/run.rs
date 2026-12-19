@@ -23,8 +23,8 @@ impl Swift<'_> {
         let package = self.package(runner, &file)?;
         let found = package.test_target_of(&file).ok_or_else(|| RunError::unknown(&case.id))?;
         let (target, module) = (found.name.clone(), found.module.clone());
-        let built = self.build(runner, &package).map_err(|e| {
-            if e.starts_with("4:") || cjin_runner::at_bound(&e) { e } else { format!("4:{e}") }
+        let built = self.build(runner, &package, "build-timeout").map_err(|e| {
+            if e.starts_with("4:") || cjin_runner::at_bound(&e) || cjin_runner::ended_by_stop(&e) { e } else { format!("4:{e}") }
         })?;
         let swift = self.swift(Some(runner));
         let scratch = self.scratch(&package.root)?;
