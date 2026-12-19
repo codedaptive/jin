@@ -14,7 +14,7 @@ impl CliTing {
             if self.must_end() {
                 cjin_runner::stop_tree(&mut child);
             } else {
-                crate::watch_sync::watch_sync(child);
+                crate::watch_sync::watch_sync(child, Some(self.deadline.unwrap_or(until).min(until)));
             }
         }
         answer

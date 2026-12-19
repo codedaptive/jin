@@ -1,9 +1,9 @@
-use crate::{Package, Swift, command, shown};
+use crate::{Package, Swift, shown};
 use cjin_cases::RunnerConfig;
 use std::{collections::BTreeMap, sync::atomic::Ordering};
 
 impl Swift<'_> {
-    pub(crate) fn build(&self, runner: &RunnerConfig, package: &Package) -> Result<BTreeMap<String, String>, String> {
+    pub(crate) fn build(&self, runner: &RunnerConfig, package: &Package, reason: &str) -> Result<BTreeMap<String, String>, String> {
         if let Some(done) = self.built.lock().unwrap_or_else(|e| e.into_inner()).get(&package.root) {
             return done.clone();
         }
@@ -21,12 +21,13 @@ impl Swift<'_> {
         self.builds.prune(&package.root, &now).map_err(|e| format!("4:{scratch}: {e}"))?;
         let jobs = self.jobs.load(Ordering::Relaxed).max(1).to_string();
         let cwd = self.ctx.evaluator.top().join(&package.root);
-        let done = command::run(&swift, &["build", "--build-tests", "--scratch-path", &scratch, "--jobs", &jobs], &cwd)
-            .map(|_| before).map_err(|e| {
-                if e.starts_with("4:") {
-                    return e;
-                }
-                format!("the Swift build of the tests of {} failed: {e}", shown(&package.root))
+        let mut command = std::process::Command::new(&swift);
+        command.args(["build", "--build-tests", "--scratch-path", &scratch, "--jobs", &jobs]).current_dir(&cwd);
+        let done = cjin_runner::run_build(&mut command, reason)
+            .map(|_| before)
+            .map_err(|e| match e.strip_prefix("1:") {
+                Some(failed) => format!("1:the Swift build of the tests of {} failed: {failed}", shown(&package.root)),
+                None => e,
             });
         if done.is_ok() && self.record_of(&swift, package).as_ref() == Ok(&now) {
             self.builds.place(&package.root, &now);

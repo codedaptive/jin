@@ -5,6 +5,8 @@ use cjin_runner::{Discovery, ListingError, Runner, Uncollected};
 use std::collections::{BTreeMap, BTreeSet};
 
 impl Runner for Cargo<'_> {
+    fn ting_not_ready(&self) -> Option<cjin_ting::TingError> { self.ting_failed.get().cloned() }
+
     fn file_of(&self, case: &TestCase) -> Result<String, String> {
         self.test_file(case)
     }
@@ -32,7 +34,7 @@ impl Runner for Cargo<'_> {
         &self, runner: &RunnerConfig, root: &str,
     ) -> Result<(Discovery, Vec<Uncollected>), ListingError> {
         let ctx = &self.ctx;
-        let build = self.build_with_dep_info(root)?;
+        let build = self.build_with_dep_info(root, "listing-timeout")?;
         let mut listed = BinaryListings::default();
         let pending = |message, tests| ListingError::Pending { message, tracer_fault: true, tests };
         if let Some(why) = &build.unknown {
@@ -44,6 +46,7 @@ impl Runner for Cargo<'_> {
         rows.extend(build.library.iter().cloned());
         let mut compiled: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
         for (target, binary) in &build.binaries {
+            let harness_start = rows.len();
             rows.extend(self.outputs.lock().unwrap_or_else(|e| e.into_inner()).harness(self, binary)?
                 .ok_or_else(|| pending(artifacts::Artifacts::missing_harness(binary), listed.tests.clone()))?);
             let names = cargo_list(binary, &top.join(root)).map_err(|e| pending(e, listed.tests.clone()))?;
@@ -64,6 +67,13 @@ impl Runner for Cargo<'_> {
             }
             compiled.insert(target.clone(), files);
             rows.extend(read);
+            let mut record = self.harness_graph(&build, root, kind, name)
+                .map_err(|e| pending(e, listed.tests.clone()))?;
+            record.extend(build_level_rows(ctx, root));
+            record.extend_from_slice(&rows[harness_start..]);
+            record.sort();
+            record.dedup();
+            self.keep_built_from(root, target, &record);
         }
         if build.has_lib && !self.listing_only {
             let names = build.doc_names(top, root).map_err(|e| pending(e, listed.tests.clone()))?;
@@ -88,5 +98,9 @@ impl Runner for Cargo<'_> {
         }).collect::<Result<Vec<_>, _>>()?;
         if kind == "doc" && names.len() != 1 { return Err("rustdoc requires an isolated example".to_string().into()); }
         self.trace(cases, &names)
+    }
+
+    fn builds_from(&self, case: &TestCase, file: &str) -> Option<bool> {
+        self.built_from(case, file)
     }
 }
