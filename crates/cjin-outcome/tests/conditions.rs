@@ -3,11 +3,19 @@ use cjin_outcome::*;
 #[test]
 fn pytest_requires_one_consistent_verdict() {
     let banner = "============================== 1 skipped in 0.01s ==============================";
+    let mut failures = 0;
     for (code, output, want) in [
         (0, "1 passed in 1s", "pass"),
         (1, "1 failed in 1s", "fail"),
         (0, "1 xfailed in 0.01s", "pass"),
         (0, "1 xpassed in 0.01s", "pass"),
+        (0, "2 xfailed in 0.01s", "pass"),
+        (0, "1 deselected, 2 xfailed in 0.04s", "pass"),
+        (0, "1 xfailed, 1 xpassed in 0.01s", "pass"),
+        (0, "3 xfailed in 0.01s", "error"),
+        (0, "2 xpassed in 0.01s", "error"),
+        (0, "2 xfailed, 1 passed in 0.01s", "error"),
+        (1, "2 xfailed in 0.01s", "error"),
         (0, "1 xfailed, 1 passed in 0.01s", "error"),
         (0, "1 xpassed, 1 passed in 0.01s", "error"),
         (1, "1 xfailed in 0.01s", "error"),
@@ -21,10 +29,15 @@ fn pytest_requires_one_consistent_verdict() {
         (0, "1 failed in 1s", "error"),
         (1, "1 error in 1s", "error"),
     ] {
-        let (outcome, why) = pytest_outcome(Some(code), output);
-        assert_eq!(outcome, want, "{output}");
-        if want == "skipped" { assert_eq!(why, "", "{output}"); }
+        if std::panic::catch_unwind(|| {
+            let (outcome, why) = pytest_outcome(Some(code), output);
+            assert_eq!(outcome, want, "{output}");
+            if want == "skipped" { assert_eq!(why, "", "{output}"); }
+        }).is_err() {
+            failures += 1;
+        }
     }
+    assert_eq!(failures, 0, "pytest summary cases failed");
     let (_, why) = pytest_outcome(Some(0), "1 passed, 1 skipped in 0.01s");
     assert!(why.contains("did not run exactly one test"), "{why}");
 }

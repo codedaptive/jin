@@ -58,7 +58,7 @@ fn check_xfail(mark: &str, body: &str, ini: bool, expected: &str) {
         let runner = Pytest::new(ctx);
         let lone = runner.run(&marked).unwrap();
         let file = runner.run_file(&[&marked, &pass]).unwrap();
-        assert_eq!(lone.outcome, expected, "{lone:?}");
+        assert_eq!(lone.outcome, expected, "{mark} {body}: {lone:?}");
         assert_eq!(file.iter().map(|r| r.outcome.as_str()).collect::<Vec<_>>(), [expected, "pass"]);
         for run in std::iter::once(&lone).chain(file.iter()) {
             assert_eq!(run.reason, Some(cjin_runner::Reason::Reported), "{run:?}");
@@ -76,9 +76,30 @@ fn pytest_xfail_is_a_pass() {
 }
 
 #[test]
-fn pytest_xfail_in_setup_is_a_pass() {
-    check_xfail("@pytest.fixture\ndef broken():\n    raise RuntimeError('setup')\n@pytest.mark.xfail\n@pytest.mark.usefixtures('broken')",
-        "pass", false, "pass");
+fn pytest_xfail_in_setup_is_a_skip() {
+    let mut failures = 0;
+    for mark in [
+        "@pytest.fixture\ndef broken():\n    raise RuntimeError('setup')\n@pytest.mark.xfail\n@pytest.mark.usefixtures('broken')",
+        "@pytest.fixture\ndef broken():\n    pytest.xfail('in setup')\n@pytest.mark.usefixtures('broken')",
+        "@pytest.mark.xfail(run=False, reason='plain')",
+    ] {
+        if std::panic::catch_unwind(|| check_xfail(mark, "pass", false, "skipped")).is_err() {
+            failures += 1;
+        }
+    }
+    assert_eq!(failures, 0, "setup cases failed");
+}
+
+#[test]
+fn pytest_xfail_with_teardown_xfail_is_one_pass() {
+    let mark = "@pytest.fixture\ndef broken():\n    yield\n    raise RuntimeError('teardown')\n@pytest.mark.xfail\n@pytest.mark.usefixtures('broken')";
+    let mut failures = 0;
+    for body in ["assert False", "pass"] {
+        if std::panic::catch_unwind(|| check_xfail(mark, body, false, "pass")).is_err() {
+            failures += 1;
+        }
+    }
+    assert_eq!(failures, 0, "teardown cases failed");
 }
 
 #[test]
