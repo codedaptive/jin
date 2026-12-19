@@ -124,6 +124,8 @@ impl Run<'_> {
             if !self.decided.is_empty() {
                 let refused: BTreeSet<String> = known.keys().filter(|f| self.refused(f, &known)).cloned().collect();
                 report.size = said_base(Some(self.plan_size(&refused)?), report.default_base.as_deref(), true);
+            } else if report.default_base.is_some() {
+                report.size = said_base(Some("size: this proof would run no test.".into()), report.default_base.as_deref(), true);
             }
             return Ok(());
         }
