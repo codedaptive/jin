@@ -5,15 +5,16 @@ use cjin_report::{Ran, Report};
 #[test]
 fn errors_respect_findings_stops_and_failed_runs() {
     let stopped = cjin_runner::told_to_stop("pytest");
-    for (error, allow, failed, expected) in [
-        ("fault", true, false, 4),
-        ("1:finding", true, false, 1),
-        ("1:finding", false, false, 4),
-        ("3:x", true, false, 4),
-        (stopped.as_str(), false, false, 5),
-        ("4:fault", true, true, 1),
+    for (error, allow, failed, earlier, expected) in [
+        ("fault", true, false, None, 4),
+        ("1:finding", true, false, None, 1),
+        ("1:finding", false, false, None, 4),
+        ("3:x", true, false, None, 4),
+        (stopped.as_str(), false, false, None, 5),
+        (stopped.as_str(), false, false, Some("refused"), 4),
+        ("4:fault", true, true, None, 1),
     ] {
-        let mut report = Report::default();
+        let mut report = Report { refusal: earlier.map(str::to_owned), ..Report::default() };
         if failed {
             report.ran.push(Ran {
                 case: TestCase {

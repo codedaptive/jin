@@ -6,8 +6,8 @@ use std::time::{Duration, Instant};
 
 pub(super) struct Bound {
     within: Option<Duration>,
-    started: Instant,
-    first: OnceLock<Duration>,
+    pub(super) started: Instant,
+    pub(super) first: OnceLock<Duration>,
     denied: Mutex<Option<Duration>>,
     pub(super) stopped: fn() -> bool,
     pub(super) said: &'static AtomicBool,
@@ -49,7 +49,7 @@ impl Bound {
                 first.as_secs_f64()
             ));
         }
-        if (self.stopped)() {
+        if (self.stopped)() || report.findings.iter().any(|line| cjin_runner::ended_by_stop(line)) {
             if let Some(line) = crate::stop_line::stop_line(self.said, stopped + cjin_ting_cli::end_watched_syncs()) {
                 report.findings.push(line);
             }
@@ -58,27 +58,31 @@ impl Bound {
             self.check_progress(launched, stopped, report);
         }
         if report.exit == 5 {
-            let words: Vec<String> = args.words.iter().map(|w| if w.contains(char::is_whitespace) { format!("{w:?}") } else { w.clone() }).collect();
-            report.findings.push(format!("{} tests are left to run; repeat: cjin prove {}", report.remaining, words.join(" ")));
+            if let Some(line) = super::repeat_line::repeat_line(args, report) {
+                report.findings.push(line);
+            }
         }
     }
 
     fn check_progress(&self, launched: usize, stopped: usize, report: &mut Report) {
         let Some(within) = self.within else { return };
-        if launched == 0 && self.denied.lock().unwrap_or_else(|e| e.into_inner()).is_some() {
-            report.exit = 4;
-            report.findings.push(format!(
+        let explanation = if launched == 0 && self.denied.lock().unwrap_or_else(|e| e.into_inner()).is_some() {
+            format!(
                 "--within {} s left no time to launch a test: {:.1} s had gone on reading, listing and building, and the bound passed before the first test could be launched. \
                  Nothing was launched, so the same command could stop at the same place: give a larger --within, or none.",
                 within.as_secs(), self.started.elapsed().as_secs_f64()
-            ));
+            )
         } else if stopped > 0 && report.ran.is_empty() {
-            report.exit = 4;
-            report.findings.push(format!(
+            format!(
                 "--within {} s: {launched} test runs were started, but the bound stopped {stopped} tests before any test \
                  ended, so nothing was saved and the same command would stop at the same place. Give a larger --within, or none.",
                 within.as_secs()
-            ));
-        }
+            )
+        } else {
+            return;
+        };
+        report.exit = 4;
+        let fault = crate::tool_fault::tool_fault("no-progress", "a longer --within, or none", &explanation);
+        report.refusal = Some(fault.trim_start_matches("4:").to_owned());
     }
 }
