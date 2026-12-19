@@ -58,7 +58,7 @@ fn check_xfail(mark: &str, body: &str, ini: bool, expected: &str) {
         let runner = Pytest::new(ctx);
         let lone = runner.run(&marked).unwrap();
         let file = runner.run_file(&[&marked, &pass]).unwrap();
-        assert_eq!(lone.outcome, expected, "{mark} {body}: {lone:?}");
+        assert_eq!(lone.outcome, expected, "{lone:?}");
         assert_eq!(file.iter().map(|r| r.outcome.as_str()).collect::<Vec<_>>(), [expected, "pass"]);
         for run in std::iter::once(&lone).chain(file.iter()) {
             assert_eq!(run.reason, Some(cjin_runner::Reason::Reported), "{run:?}");
