@@ -292,6 +292,13 @@ test opened while it ran. What a test is built from is what the compiler read, a
 README or an unrelated file never makes a result stale. Under Cargo that includes what the build's own steps read in
 the build folder, as rule 11.8 attributes it. [r57, r69, r79, creator]
 
+Where Jin does not know what the compiler read for a package a test is built from (no compiler trace for it and no
+dependency file), every file under that package's folder stands in for what it read, in the repository or under a
+declared `outside` folder alike. Only three things are passed over: its build output (`target`), git's own folder
+(`.git`), and a package nested in its folder, which is a package of its own. Its `tests`, `benches` and `examples`
+folders are not passed over: a package's build can read a file there, and an unknown read never counts as none.
+[answer]
+
 4.14 A read of a file in no zone is not a read of another zone. It is not reported per test. [r40]
 
 4.15 Rules 4.10 to 4.12 say what makes a stored result stale. They do not make Jin collect a list of covered files
