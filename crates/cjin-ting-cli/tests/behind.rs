@@ -53,6 +53,16 @@ fn scripted_ting(dir: &std::path::Path, body: &str) -> CliTing {
 }
 
 #[test]
+fn a_folder_ting_has_not_indexed_is_named_as_such() {
+    let dir = tempfile::tempdir().unwrap();
+    let ting = scripted_ting(dir.path(), r#"echo 'nothing indexed under "crates/a"' >&2; exit 1"#);
+    assert_eq!(
+        ting.declared("x"),
+        Err(TingError::NotReady(NotReady::Failed("Ting has nothing indexed under crates/a.".into())))
+    );
+}
+
+#[test]
 fn building_then_ready_never_starts_sync() {
     let dir = tempfile::tempdir().unwrap();
     let ting = scripted_ting(dir.path(), r#"
