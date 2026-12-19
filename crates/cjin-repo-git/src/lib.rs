@@ -1,5 +1,8 @@
 mod blobs;
 mod dirty_files;
+mod failure_reason;
+#[cfg(test)]
+mod failure_reason_tests;
 mod file_states;
 mod git_bytes;
 mod git_failure;
@@ -8,6 +11,9 @@ mod git_failure_tests;
 mod git_lines;
 mod git_records;
 mod left_out;
+mod masked_urls;
+#[cfg(test)]
+mod masked_urls_tests;
 mod parse_status;
 #[cfg(test)]
 mod parse_status_tests;

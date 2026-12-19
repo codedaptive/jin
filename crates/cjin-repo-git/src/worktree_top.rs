@@ -1,3 +1,4 @@
+use crate::failure_reason::failure_reason;
 use std::path::{Path, PathBuf};
 
 pub fn worktree_top(dir: &Path) -> Result<PathBuf, String> {

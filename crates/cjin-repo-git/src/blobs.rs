@@ -14,8 +14,9 @@ pub(crate) fn blobs(top: &Path, ids: &[String]) -> Result<BTreeMap<String, Vec<u
         return Ok(BTreeMap::new());
     }
     let asked: String = wanted.iter().map(|id| format!("{id}\n")).collect();
-    let output = cjin_runner::git_call(top, &["cat-file", "--batch"], Some(asked.into_bytes()))?;
-    if let Some(error) = git_failure(what, cjin_runner::stop_requested(), &output) {
+    let args = &["cat-file", "--batch"];
+    let output = cjin_runner::git_call(top, args, Some(asked.into_bytes()))?;
+    if let Some(error) = git_failure(what, args, cjin_runner::stop_requested(), &output) {
         return Err(error);
     }
     let short = || "git cat-file --batch: its answer ended early".to_string();

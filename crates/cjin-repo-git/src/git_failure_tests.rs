@@ -27,7 +27,7 @@ mod git_failure {
             (true, 128, Some(told)),
         ] {
             let run = GitRun { status: status(code), stdout: Vec::new(), stderr: b"bad\n".to_vec() };
-            assert_eq!(git_failure("git ls-tree", stopped, &run).as_deref(), expected, "stopped={stopped}, code={code}");
+            assert_eq!(git_failure("git ls-tree", &["ls-tree"], stopped, &run).as_deref(), expected, "stopped={stopped}, code={code}");
         }
     }
 }
