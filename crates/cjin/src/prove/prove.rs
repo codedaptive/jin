@@ -51,7 +51,7 @@ fn prove_inner(args: &ProveArgs, bound: &Bound, report: &mut Report) -> Result<(
     }
     let base = match &args.base {
         Some(base) => base.clone(),
-        None => default_base(&repo.top)?,
+        None => super::default_base::default_base(&repo.top)?,
     };
     let config = package_roots(&repo.top, config)?;
     let ctx = open_context_with(!args.plan, Some(config))?;
@@ -112,30 +112,6 @@ fn prove_with(
     call.or_missing(|| super::finish::save_invocation(db, report, report.pending.len(), bound.started))
 }
 
-fn default_base(top: &std::path::Path) -> Result<String, String> {
-    let first = |args: &[&str]| cjin_repo_git::git_lines(top, args)?.into_iter().next()
-        .filter(|line| !line.is_empty()).ok_or_else(|| format!("git {}: empty answer", args.join(" ")));
-    let upstream = match first(&["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}"]) {
-        Ok(name) => name,
-        Err(error) => return base_error(error, None),
-    };
-    first(&["merge-base", "HEAD", "@{upstream}"]).or_else(|error| base_error(error, Some(&upstream)))
-}
-
 #[cfg(test)]
 #[path = "bound_cut_tests.rs"]
 mod bound_cut_tests;
-
-fn base_error(error: String, upstream: Option<&str>) -> Result<String, String> {
-    if cjin_runner::ended_by_stop(&error) {
-        return Err(error);
-    }
-    match upstream {
-        None if error.contains(": fatal: no upstream configured for branch ") => Ok("HEAD".into()),
-        Some(name) if error.trim_end() == "git merge-base HEAD @{upstream}:" => Err(tool_fault(
-            "git", "the same command with --base <revision>",
-            &format!("{error}HEAD's upstream is {name}, but git finds no merge-base with it. Fetch the history that joins them or give --base <revision>."),
-        )),
-        _ => Err(tool_fault("git", "the same command once git answers", &error)),
-    }
-}
