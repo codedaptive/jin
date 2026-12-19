@@ -57,7 +57,11 @@ prove_skipped! {
 #[test]
 fn stored_legacy_skip_is_not_a_reason_to_run() {
     use cjin_store::{Observations, SavedRun};
-    for output in ["=== 1 skipped in 0.01s ===", "the runner did not run exactly one test: 1 skipped"] {
+    for output in [
+        "=== 1 skipped in 0.01s ===",
+        "the runner did not run exactly one test: 1 skipped",
+        "\nrunning 1 test\ntest m::t ... ignored\n\ntest result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n",
+    ] {
         let repo = Repo::new();
         let test = id("a/test_two.py");
         repo.store.save_run(&SavedRun {
