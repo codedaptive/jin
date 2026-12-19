@@ -16,6 +16,8 @@ pub use cjin_receipt::{HeldTest, Receipt};
 pub use receipts::{Receipts, States, REFUSED_RECEIPT};
 pub use receipts_to_remove::receipts_to_remove;
 pub use to_remove::to_remove;
+mod counted;
+pub use counted::counted;
 pub const KEPT_CODES: usize = 5;
 pub const SKIPPED: &str = "skipped";
 use cjin_rows::Row;
