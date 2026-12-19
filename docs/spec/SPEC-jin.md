@@ -549,8 +549,9 @@ Then the run is wide (rule 7.8). Ting's state never makes a proof a tool fault, 
 these bounds.
 
 - **A file a sparse folder leaves out** never makes Ting not ready: Ting naming it stale or pending is passed over
-  (rule 4.9). A count of pending files that names no file does make Ting not ready, because Jin cannot tell whether
-  the folder holds them. This holds for `init` as for `prove`: `init` neither asks Ting to catch up for a left-out
+  (rule 4.9). Some of Ting's answers leave stale or pending files unnamed, and those do make Ting not ready, because
+  Jin cannot tell whether the folder holds them: a count of such files that names none, a count larger than the files
+  it names, or a list cut short (`+N more`). This holds for `init` as for `prove`: `init` neither asks Ting to catch up for a left-out
   file nor waits on one.
 - **Any other note from Ting** is printed as Ting gave it, and the run goes on. A test Ting marks uncertain runs
   unless rule 6.6 spares it.
