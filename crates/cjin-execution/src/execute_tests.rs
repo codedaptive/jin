@@ -69,7 +69,7 @@ fn execute_refuses_a_run_whose_declared_outside_file_changed() {
             program: "python".into(), cases: 1, args: vec![], cwd: "/repo".into(), env: vec![],
             rows: vec![], graph: None, quiet: None, grace: Duration::ZERO,
         };
-        match execute(&ctx, &case, SystemTime::UNIX_EPOCH, command, |_| Ok(()), &|_| {}) {
+        match execute(&ctx, &case, SystemTime::UNIX_EPOCH, command, |_| Ok(()), &|_| {}, &|_| {}) {
             Err(refused) if pending => {
                 assert!(matches!(refused.error, RunError::Pending { tree_changed: true, retry_on_change: None, .. }),
                     "{label}: {:?}", refused.error);
@@ -82,6 +82,61 @@ fn execute_refuses_a_run_whose_declared_outside_file_changed() {
     assert!(mismatches.is_empty(), "{mismatches:?}");
 }
 
+fn classify_run(
+    cases: usize, code: i32, output: &str, untracked: Vec<String>,
+    classify: impl FnOnce(crate::TraceInputs<'_>) -> Result<(), String>,
+) -> (Result<super::TestRun, Box<super::Refused>>, Vec<String>) {
+    let tracer = Fake::new([Traced {
+        code: Some(code), output: output.into(), reads: ["/repo/bin/codeteam-land".into()].into(),
+        ..Default::default()
+    }]);
+    let ctx = Execution {
+        config: &Default::default(), tracked: &["src/a.rs".into(), "docs/b.md".into()].into(), evaluator: &Source {
+            top: "/repo".into(), untracked, reads: vec![Row::new(WT, "bin/codeteam-land", "absent")],
+            ..Default::default()
+        },
+        state: Path::new("/state"), tracer: &tracer, tools: None, events: None,
+    };
+    let case = TestCase {
+        id: "p:test".into(), runner: "p".into(), kind: TestKind::Pytest { node: "test.py::test".into() },
+    };
+    let command = Command {
+        program: "python".into(), cases, args: vec![], cwd: "/repo".into(), env: vec![],
+        rows: vec![], graph: None, quiet: None, grace: Duration::ZERO,
+    };
+    let notes = std::cell::RefCell::new(Vec::new());
+    let result = execute(&ctx, &case, SystemTime::UNIX_EPOCH, command, classify, &|_| {}, &|note| {
+        notes.borrow_mut().push(note.to_owned());
+    });
+    (result, notes.into_inner())
+}
+
+#[test]
+fn unknown_inputs_keep_the_result_and_cover_every_tracked_file() {
+    let note = "/repo/prog (inputs not known): p:test";
+    for (cases, code, output, unknown, expected, notes) in [
+        (1, 0, "1 passed in 0.01s", true, "pass", vec![note]),
+        (1, 1, "1 failed in 0.01s", true, "fail", vec![note]),
+        (1, 1, "1 error in 0.01s", true, "error", vec![note]),
+        (2, 0, "1 passed in 0.01s", true, "pass", vec![note]),
+        (1, 0, "1 passed in 0.01s", false, "pass", vec![]),
+    ] {
+        let (result, named) = classify_run(cases, code, output, vec![], |trace| {
+            *trace.inputs_not_known = unknown.then(|| note.into());
+            Ok(())
+        });
+        let actual = result.as_ref().map(|run| run.outcome.as_str()).map_err(|r| &r.error);
+        assert_eq!(actual, Ok(expected), "{cases}: {output}");
+        assert_eq!(named, notes, "{cases}: {output}");
+        let run = result.map_err(|r| r.error).unwrap();
+        for file in ["src/a.rs", "docs/b.md"] {
+            let row = Row::new(WT, file, "fixed");
+            assert_eq!(run.group.iter().any(|(_, _, rows)| rows.contains(&row)), unknown, "{file}: {output}");
+            assert!(!run.rows.contains(&row));
+        }
+    }
+}
+
 #[test]
 fn execute_keeps_worktree_reads_on_refusal() {
     use RunError::{Gone, Pending};
@@ -90,26 +145,7 @@ fn execute_keeps_worktree_reads_on_refusal() {
         ("missing test", 4, "ERROR: not found: test.py::test", vec![], "gone"),
         ("deselected test", 5, "1 deselected in 0.00s", vec![], "gone"),
     ] {
-        let tracer = Fake::new([Traced {
-            code: Some(code), output: output.into(), reads: ["/repo/bin/codeteam-land".into()].into(),
-            ..Default::default()
-        }]);
-        let ctx = Execution {
-            config: &Default::default(), tracked: &BTreeSet::new(),
-            evaluator: &Source {
-                top: "/repo".into(), untracked, reads: vec![Row::new(WT, "bin/codeteam-land", "absent")],
-                ..Default::default()
-            },
-            state: Path::new("/state"), tracer: &tracer, tools: None, events: None,
-        };
-        let case = TestCase {
-            id: "p:test".into(), runner: "p".into(), kind: TestKind::Pytest { node: "test.py::test".into() },
-        };
-        let command = Command {
-            program: "python".into(), cases: 1, args: vec![], cwd: "/repo".into(), env: vec![],
-            rows: vec![], graph: None, quiet: None, grace: Duration::ZERO,
-        };
-        let refused = execute(&ctx, &case, SystemTime::UNIX_EPOCH, command, |_| Ok(()), &|_| {}).unwrap_err();
+        let refused = classify_run(1, code, output, untracked, |_| Ok(())).0.unwrap_err();
         assert!(matches!((expected, &refused.error), ("pending", Pending { .. }) | ("gone", Gone { .. })),
             "{reason}: {:?}", refused.error);
         assert!(refused.inputs.iter().any(|row| row.kind == WT && row.name == "bin/codeteam-land"), "{reason}");

@@ -10,14 +10,18 @@ impl Cargo<'_> {
             return None;
         }
         let mut run = run.clone();
-        built_from(&mut run, root, self.program_inputs(new));
-        if let (Ok(()), Some(store)) = (self.prepare(root, new), self.reads) {
-            for item in cases { self.store.learn(store, &item.id, new); }
-        }
+        self.learn_inputs(&mut run, cases, root, new);
         let each = run.duration_ms / cases.len().max(1) as i64;
         Some(RunError::Partial(failures.into_iter().map(|failed| failed.map(|(outcome, output)| TestRun {
             reason: Some(cjin_runner::Reason::Reported), duration_ms: each, outcome, output, why: String::new(), ..run.clone()
         })).collect()))
+    }
+
+    pub(super) fn learn_inputs(&self, run: &mut TestRun, cases: &[&TestCase], root: &str, new: &BTreeSet<String>) {
+        built_from(run, root, self.program_inputs(new));
+        if let (Ok(()), Some(store)) = (self.prepare(root, new), self.reads) {
+            for item in cases { self.store.learn(store, &item.id, new); }
+        }
     }
 
     fn program_inputs(&self, programs: &BTreeSet<String>) -> Vec<Row> {

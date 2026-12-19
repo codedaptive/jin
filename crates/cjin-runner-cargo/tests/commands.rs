@@ -23,6 +23,8 @@ mod build_inputs;
 mod dep_info_gone;
 #[path = "commands/program_dep_info_gone.rs"]
 mod program_dep_info_gone;
+#[path = "commands/first_seen_dep_info_gone.rs"]
+mod first_seen_dep_info_gone;
 #[path = "commands/rebuild.rs"]
 mod rebuild;
 #[path = "commands/libraries.rs"]
