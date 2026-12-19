@@ -24,6 +24,7 @@ pub(crate) struct Changed {
 
 pub(crate) struct Scope {
     pub wide: Option<String>,
+    pub wide_store: bool,
     pub tree: Tree,
     pub states: FileStates,
     pub left_out: BTreeSet<String>,
@@ -47,16 +48,16 @@ pub(crate) struct Scope {
 }
 
 impl Scope {
-    pub(crate) fn open(world: &World, ask: &Ask, wide: Option<String>, findings: &mut Vec<String>) -> Result<Scope, String> {
+    pub(crate) fn open(world: &World, ask: &Ask, wide: Option<String>, store: bool, findings: &mut Vec<String>) -> Result<Scope, String> {
         let query_ting = wide.is_none();
-        Self::build(world, ask, wide, query_ting, findings)
+        Self::build(world, ask, wide, store, query_ting, findings)
     }
 
     pub(crate) fn for_receipts(world: &World, ask: &Ask) -> Result<Scope, String> {
-        Self::build(world, ask, None, false, &mut Vec::new())
+        Self::build(world, ask, None, false, false, &mut Vec::new())
     }
 
-    fn build(world: &World, ask: &Ask, wide: Option<String>, query_ting: bool, findings: &mut Vec<String>) -> Result<Scope, String> {
+    fn build(world: &World, ask: &Ask, wide: Option<String>, wide_store: bool, query_ting: bool, findings: &mut Vec<String>) -> Result<Scope, String> {
         let levels = &world.config.levels;
         let at = levels.iter().position(|word| *word == ask.level).ok_or_else(|| {
             let (listed, path) = if levels.is_empty() {
@@ -103,7 +104,7 @@ impl Scope {
             .filter(|file| world.config.runners.iter().any(|runner| runner.lists(file))).collect());
         let left_out_folders = crate::left_out_folders::left_out_folders(&left_out, &tracked);
         let mut scope = Scope {
-            wide, left_out, tracked, left_out_folders,
+            wide, wide_store, left_out, tracked, left_out_folders,
             tree, states, zone_levels, repo_levels, zones: Vec::new(), root: false, changed: BTreeMap::new(),
             unread: BTreeMap::new(), undeclared: BTreeSet::new(),
             declared: BTreeMap::new(), guessed: BTreeSet::new(), reach: BTreeMap::new(), moved: BTreeSet::new(),

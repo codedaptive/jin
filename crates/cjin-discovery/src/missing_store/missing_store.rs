@@ -52,6 +52,10 @@ impl<'a> MissingStore<'a> {
         self.unusable.lock().unwrap_or_else(PoisonError::into_inner).is_some()
     }
 
+    pub fn unusable_reason(&self) -> Option<String> {
+        self.unusable.lock().unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
     pub fn said(&self) -> Option<String> {
         if let Some(reason) = self.unusable.lock().unwrap_or_else(PoisonError::into_inner).as_ref() {
             return Some(Unusable::new(reason).to_string());
