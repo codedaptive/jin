@@ -1,13 +1,14 @@
+use crate::current_declared::current_declared;
 use crate::ting_error::ting_error;
 use crate::wide_reason::TING;
 use crate::declaration_edits::declaration_edits;
-use crate::{Ask, World};
+use crate::{Ask, Declared, World};
 use cjin_nodes::{Node, Tree, ROOT};
 use cjin_repo::FileStates;
 use cjin_report::ToolFault;
 use cjin_rows::{Row, ABSENT, OUT};
 use cjin_store::Receipt;
-use cjin_ting::{Reach, TestFile};
+use cjin_ting::Reach;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -41,8 +42,7 @@ pub(crate) struct Scope {
     declared_only: BTreeMap<String, bool>,
     per_file: RefCell<BTreeMap<String, BTreeSet<String>>>,
     whole_zone: RefCell<BTreeMap<String, BTreeMap<String, bool>>>,
-    ting_files: RefCell<Option<Vec<TestFile>>>,
-    disk_files: Option<RefCell<BTreeMap<String, Option<TestFile>>>>,
+    test_paths: RefCell<Option<BTreeSet<String>>>,
 }
 
 impl Scope {
@@ -98,13 +98,14 @@ impl Scope {
         })?;
         let left_out = world.repo.left_out_files(world.top).map_err(|e| crate::git_read_error::git_read_error("4", e))?;
         let tracked = crate::tracked_files::tracked_files(world.repo, world.top, &left_out)?;
+        let test_paths = (!query_ting).then(|| files.into_iter()
+            .filter(|file| world.config.runners.iter().any(|runner| runner.lists(file))).collect());
         let mut scope = Scope {
             wide, left_out, tracked,
             tree, states, zone_levels, repo_levels, zones: Vec::new(), root: false, changed: BTreeMap::new(),
             unread: BTreeMap::new(), undeclared: BTreeSet::new(),
             declared: BTreeMap::new(), guessed: BTreeSet::new(), reach: BTreeMap::new(), moved: BTreeSet::new(),
-            declared_only: BTreeMap::new(), per_file: RefCell::default(), whole_zone: RefCell::default(), ting_files: RefCell::default(),
-            disk_files: (!query_ting).then(RefCell::default),
+            declared_only: BTreeMap::new(), per_file: RefCell::default(), whole_zone: RefCell::default(), test_paths: RefCell::new(test_paths),
         };
         let edited: Vec<(String, String, String)> = scope.states.0.iter().filter(|(f, s)| base.0.get(*f).is_some_and(|b| b != *s))
             .map(|(f, s)| (f.clone(), base.file(f).to_string(), s.clone())).collect();
@@ -379,35 +380,26 @@ impl Scope {
             }
         }
         if !since.is_empty() {
-            let here: BTreeSet<String> = self.declared_among(world, since.keys().collect())?.into_iter()
-                .filter(|f| f.level.as_deref() == Some(level)).map(|f| f.path).collect();
-            since.retain(|file, _| here.contains(file));
+            let tests = self.test_files(world)?;
+            since.retain(|file, _| tests.contains(file));
+        }
+        if !since.is_empty() {
+            let states = since.keys().map(|file| (file.clone(), self.states.file(file).to_string())).collect();
+            let here = current_declared(world, &states)?;
+            since.retain(|file, _| matches!(here.get(file), Some(Declared::Listed(w)) if w == level));
             let then = crate::declared_levels::declared_levels(world, &since)?;
-            files.extend(since.into_keys().filter(|file| then.get(file).is_none_or(|was| was.as_deref() != Some(level))));
+            files.extend(since.into_keys().filter(|file| !matches!(then.get(file), Some(Declared::Listed(w)) if w == level)));
         }
         Ok(Changed { files: files.into_iter().collect(), outside: Vec::new(), receipt: None })
     }
 
-    fn declared_among(&self, world: &World, files: BTreeSet<&String>) -> Result<Vec<TestFile>, String> {
-        let Some(cache) = &self.disk_files else {
-            return Ok(self.test_files(world)?.into_iter().filter(|f| files.contains(&f.path)).collect());
-        };
-        let mut cache = cache.borrow_mut();
-        let missing: Vec<String> = files.iter().copied()
-            .filter(|file| !cache.contains_key(*file) && self.states.file(file) != ABSENT).cloned().collect();
-        let tests = crate::declared_on_disk::declared_on_disk(world, &self.states, &missing)?;
-        cache.extend(missing.into_iter().map(|file| (file, None)));
-        cache.extend(tests.into_iter().map(|test| (test.path.clone(), Some(test))));
-        Ok(files.into_iter().filter_map(|file| cache.get(file)?.clone()).collect())
-    }
-
-    fn test_files(&self, world: &World) -> Result<Vec<TestFile>, String> {
-        if let Some(files) = self.ting_files.borrow().as_ref() {
-            return Ok(files.clone());
+    fn test_files(&self, world: &World) -> Result<BTreeSet<String>, String> {
+        if let Some(paths) = self.test_paths.borrow().as_ref() {
+            return Ok(paths.clone());
         }
-        let files = world.ting.test_files().map_err(ting_error)?;
-        *self.ting_files.borrow_mut() = Some(files.clone());
-        Ok(files)
+        let paths: BTreeSet<String> = world.ting.test_files().map_err(ting_error)?.into_iter().map(|file| file.path).collect();
+        *self.test_paths.borrow_mut() = Some(paths.clone());
+        Ok(paths)
     }
 
     fn declaration_only(&self, world: &World, edited: Vec<(String, String, String)>, relevel: bool) -> Result<BTreeSet<String>, String> {
@@ -418,9 +410,8 @@ impl Scope {
         if edited.is_empty() {
             return Ok(BTreeMap::new());
         }
-        let declared: BTreeSet<String> = self.declared_among(world, edited.iter().map(|e| &e.0).collect())?.into_iter()
-            .filter(|f| f.level.is_some()).map(|f| f.path).collect();
-        let tests: Vec<(String, String, String)> = edited.into_iter().filter(|(f, _, _)| declared.contains(f)).collect();
+        let paths = self.test_files(world)?;
+        let tests: Vec<(String, String, String)> = edited.into_iter().filter(|(f, _, _)| paths.contains(f)).collect();
         declaration_edits(world, &tests)
     }
 
@@ -432,18 +423,6 @@ impl Scope {
 
     pub(crate) fn level_line(&self, top: &std::path::Path, file: &str, levels: &[String]) -> String {
         self.unread.get(file).cloned().unwrap_or_else(|| crate::declaration::declaration(top, file, levels))
-    }
-
-    fn scope_tests(&self, world: &World) -> Result<Vec<TestFile>, String> {
-        if self.disk_files.is_none() {
-            return self.test_files(world);
-        }
-        let files = if self.root {
-            self.tree.root().files.iter().collect()
-        } else {
-            self.zones.iter().flat_map(|zone| &self.node(zone).files).chain(&self.moved).collect()
-        };
-        self.declared_among(world, files)
     }
 
     fn collect_reach(&mut self, world: &World, findings: &mut Vec<String>) -> Result<(), String> {
@@ -465,20 +444,26 @@ impl Scope {
         let levels = &world.config.levels;
         let top = self.tree.root().tier;
         let above = levels.iter().find(|l| self.tree.tier_of(l) == Some(top)).map(String::as_str);
-        for TestFile { path, level, .. } in self.scope_tests(world)? {
-            if !self.admits(&path, level.as_deref()) {
+        let states = self.test_files(world)?.into_iter().filter(|f| self.admits(f, above))
+            .map(|f| (f.clone(), self.states.file(&f).to_string())).collect();
+        for (path, declared) in current_declared(world, &states)? {
+            let level = match &declared {
+                Declared::Listed(word) => Some(word.as_str()),
+                _ => None,
+            };
+            if !self.admits(&path, level) {
                 continue;
             }
-            let zone = self.zone_of(&path);
-            let runs = cjin_nodes::effective_levels(&self.tree, level.as_deref(), zone.as_deref());
-            match level {
-                None => { self.guessed.insert(path); }
-                Some(word) if runs.iter().any(|(_, w)| *w == word) => { self.declared.insert(path, word); }
-                Some(word) if !levels.contains(&word) => {
+            let runs = cjin_nodes::effective_levels(&self.tree, level, self.zone_of(&path).as_deref());
+            match declared {
+                Declared::Undeclared if query_ting => { self.guessed.insert(path); }
+                Declared::Undeclared => {}
+                Declared::Unlisted(word) => {
                     let line = crate::unknown_level::unknown_level(&path, &word, levels);
                     self.unread.insert(path, line);
                 }
-                Some(word) => {
+                Declared::Listed(word) if runs.iter().any(|(_, w)| *w == word) => { self.declared.insert(path, word); }
+                Declared::Listed(word) => {
                     let line = crate::unzoned_level::unzoned_level(&path, &word, above);
                     self.unread.insert(path, line);
                 }

@@ -7,6 +7,7 @@ mod commit_of;
 mod evicted;
 mod folder_key;
 mod is_ancestor;
+mod listed_now;
 mod package_name;
 mod record;
 mod record_of;
@@ -260,9 +261,7 @@ impl Runner for Swift<'_> {
         }
         self.build(runner, &package, "listing-timeout")?;
         let swift = self.swift(Some(runner));
-        let cwd = self.ctx.evaluator.top().join(&package.root);
-        let scratch = self.scratch(&package.root).map_err(pending)?.to_string_lossy().into_owned();
-        let listed = command::run(&swift, &["test", "list", "--skip-build", "--scratch-path", &scratch], &cwd, "listing-timeout")
+        let listed = self.listed_now(&swift, &self.scratch(&package.root).map_err(pending)?, &package.root)
             .map_err(|e| if e.starts_with("4:") { ListingError::Fatal(e) } else { pending(e) })?;
         let mut unplaced = Vec::new();
         let mut ours: Vec<(&str, &Target)> = Vec::new();

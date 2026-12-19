@@ -184,6 +184,19 @@ fn wide_zut_skips_untouched_zone_declarations() {
 }
 
 #[test]
+fn wide_reports_an_unlisted_level_from_the_file() {
+    let mut repo = Repo::new();
+    repo.edit("a/test_one.py", "2");
+    repo.texts.insert("a/test_one.py".into(), "# codechi:test unit\n".into());
+    repo.ting_fails = Some((Fresh, NotReady(NotReady::Missing)));
+    let (report, result) = repo.prove("zut", None, false, false);
+    result.unwrap();
+    assert!(report.findings.iter().any(|line| line.contains("a/test_one.py declares level unit, which jin.toml does not list")));
+    assert!(ran(&report).contains(&"py:a/test_one.py::test_one".into()));
+    assert_eq!(repo.later_calls.load(Relaxed), 0);
+}
+
+#[test]
 fn wide_results_hold_on_the_zone_hash() {
     let mut repo = Repo::new();
     repo.edit("a/src.py", "2");
