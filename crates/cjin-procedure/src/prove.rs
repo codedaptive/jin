@@ -52,23 +52,26 @@ pub fn prove(world: &World, ask: &Ask, report: &mut Report) -> Result<Proved, St
 pub fn prove_on_clock(
     world: &World, ask: &Ask, report: &mut Report, clock: &(dyn Fn() -> Duration + Sync),
 ) -> Result<Proved, String> {
+    prove_within(world, ask, report, &BoundedRows::new(world.rows, clock, CHECK_BUDGET))
+}
+
+pub fn prove_within(world: &World, ask: &Ask, report: &mut Report, bound: &BoundedRows) -> Result<Proved, String> {
     let missing = MissingStore::new(world.store);
-    let bounded = BoundedRows::new(world.rows, clock, CHECK_BUDGET);
     let node = ask.zone.as_ref().map_or_else(|| ROOT.to_string(), |z| format!("zone:{z}"));
-    bounded.at(&node, &ask.level);
+    bound.at(&node, &ask.level);
     let outer_ready = world.ready;
     let ready = |need| {
-        bounded.disarm();
+        bound.disarm();
         outer_ready(need)
     };
-    let world = &World { store: &missing, rows: &bounded, ready: &ready, ..*world };
+    let world = &World { store: &missing, rows: bound, ready: &ready, ..*world };
     let fallback = |reason: String, report: &mut Report| {
         crate::stop_ending::stop_ending(&reason, report)
-            .unwrap_or_else(|| attempt(world, &missing, &bounded, ask, Some(reason), report))
+            .unwrap_or_else(|| attempt(world, &missing, bound, ask, Some(reason), report))
     };
     let result = match world.ting.ready() {
         Err(reason) => fallback(reason.to_string(), report),
-        Ok(()) => match attempt(world, &missing, &bounded, ask, None, report) {
+        Ok(()) => match attempt(world, &missing, bound, ask, None, report) {
             Err(error) if error.starts_with(TING) => {
                 *report = Report::default();
                 fallback(error[TING.len()..].to_string(), report)
@@ -76,7 +79,7 @@ pub fn prove_on_clock(
             result => result,
         },
     };
-    report.check_deadline = bounded.deadline();
+    report.check_deadline = bound.deadline();
     world.runners.finish();
     report.findings.extend(world.runners.notes());
     if let Some(line) = missing.said() {

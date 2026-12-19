@@ -76,14 +76,16 @@ impl BuildFiles {
     }
 
     pub(super) fn classify(&self, index: usize, unit: &Compilation, kinds: &mut BTreeMap<PathBuf, &'static str>,
-        dependencies: &mut BTreeSet<usize>, declared: &dyn Fn(&Path) -> bool, absent: &dyn Fn(&Path) -> bool) -> BTreeSet<String> {
+        dependencies: &mut BTreeSet<usize>, declared: &dyn Fn(&Path) -> bool, absent: &dyn Fn(&Path) -> bool) -> Result<(), String> {
         let mut own = BTreeSet::new();
         let mut stems = BTreeSet::new();
         let deps = self.target.join("debug/deps");
         for p in kinds.keys().filter(|p| p.extension().is_some_and(|e| e == "d")) {
             let file = resolved(p);
             if unit.owns(&file) {
-                stems.insert(file.with_extension(""));
+                if file.parent() == Some(&deps) {
+                    stems.insert(file.with_extension(""));
+                }
                 if let Some(dir) = file.parent().filter(|d| d.ends_with("out") && d.starts_with(self.target.join("debug/build"))) {
                     own.insert(dir.to_owned());
                 }
@@ -107,11 +109,10 @@ impl BuildFiles {
             let owners = if let Some(owner) = self.outputs.get(&file) {
                 Ok(owner.as_slice())
             } else if unit.owns(&file) || own.iter().any(|dir| file.starts_with(dir))
-                || stems.contains(&file) || stems.iter().any(|stem| {
-                    file.parent() == stem.parent() && file.as_os_str().as_encoded_bytes()
-                        .strip_prefix(stem.as_os_str().as_encoded_bytes())
-                        .is_some_and(|ext| ext.starts_with(b".") && ext.ends_with(b".o"))
-                })
+                || (file.parent() == Some(&deps) && stems.iter().any(|stem| {
+                    let name = file.to_string_lossy();
+                    name.strip_prefix(stem.to_string_lossy().as_ref()).is_some_and(|ext| ext.starts_with('.') && ext.ends_with(".o"))
+                }))
             {
                 return false;
             } else {
@@ -125,7 +126,10 @@ impl BuildFiles {
             }
             false
         });
-        unknown
+        if !unknown.is_empty() {
+            return Err(format!("{} reads target files Cargo did not attribute: {unknown:?}", unit.image.display()));
+        }
+        Ok(())
     }
 }
 

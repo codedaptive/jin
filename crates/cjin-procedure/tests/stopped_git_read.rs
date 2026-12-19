@@ -37,7 +37,7 @@ fn a_told_stop_during_a_listing_ends_prove_as_the_stop() {
             _ => {}
         }
         if earlier == "failing" {
-            let rows = [cjin_rows::Row::new(cjin_rows::WT, "a/test_old.py", "1")];
+            let rows = [cjin_rows::Row::new(cjin_rows::WT, "a/src.py", "1"), cjin_rows::Row::new(cjin_rows::WT, "a/test_old.py", "-")];
             cjin_store::Inventories::save_inventory(&repo.store, "py:a", "old", &rows, &[stand_ins::id("a/test_old.py")], &[]).unwrap();
         }
         let (report, proved) = repo.prove("zut", None, false, false);
@@ -55,7 +55,7 @@ fn a_told_stop_during_a_listing_ends_prove_as_the_stop() {
     let test = stand_ins::id("a/test_old.py");
     let rows = [cjin_rows::Row::new(cjin_rows::WT, "a/test_old.py", "1")];
     let mut repo = Repo::new();
-    repo.broken.push("py:a".into());
+    repo.broken.push("1:py:a".into());
     repo.stopping.push("py:b".into());
     cjin_store::Inventories::save_inventory(&repo.store, "py:a", "old", &rows, std::slice::from_ref(&test), &[]).unwrap();
     cjin_store::Observations::save_run(&repo.store, &cjin_store::SavedRun {
@@ -67,7 +67,7 @@ fn a_told_stop_during_a_listing_ends_prove_as_the_stop() {
     let (report, proved) = repo.prove("zut", None, false, false);
     let error = proved.err().unwrap_or_default();
     assert!(error.starts_with("1:py:a/test_old.py::test_old tests a/test_old.py, which no longer exists."), "gone test before stop: {error}");
-    assert_eq!(report.findings.iter().filter(|line| line.as_str() == "py:a: a does not compile").count(), 1, "gone test before stop: {:?}", report.findings);
+    assert_eq!(report.findings.iter().filter(|line| line.as_str() == "py:a: 1:a does not compile").count(), 1, "gone test before stop: {:?}", report.findings);
 }
 
 #[test]
