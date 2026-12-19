@@ -1,15 +1,8 @@
 use super::inputs::{among, among_ints, CHUNK};
+use super::members_of::members_of;
 use ccsrv_db::persistence_kit::RowStore;
 use ccsrv_db::{int_of, text_of, Db, DbError};
-use cjin_rows::program_hash;
 use std::collections::HashSet;
-
-pub(super) fn members_of(digest: &str, data: &str) -> Option<Vec<usize>> {
-    if program_hash(data.as_bytes()) != digest {
-        return None;
-    }
-    serde_json::from_str(data).ok()
-}
 
 pub(super) fn usable_sets(store: &dyn RowStore, digests: &[&str]) -> Result<HashSet<String>, DbError> {
     let mut sets = Vec::new();
@@ -52,7 +45,3 @@ fn missing_positions(store: &dyn RowStore, positions: HashSet<usize>) -> Result<
     }
     Ok(missing)
 }
-
-#[cfg(test)]
-#[path = "usable_sets_tests.rs"]
-mod tests;

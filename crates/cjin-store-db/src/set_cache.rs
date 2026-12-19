@@ -2,7 +2,7 @@ use super::inputs::{among_ints, CHUNK};
 use super::predicates::eq;
 use ccsrv_db::persistence_kit::RowStore;
 use ccsrv_db::{int_of, text_of, Db, DbError};
-use super::usable_sets::members_of;
+use super::members_of::members_of;
 use cjin_rows::Row;
 use cjin_store::SharedRows;
 use std::collections::{BTreeSet, HashMap};
