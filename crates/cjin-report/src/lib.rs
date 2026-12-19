@@ -88,6 +88,7 @@ pub struct Report {
     pub planned: Vec<String>,
     pub plan: bool,
     pub total_unknown: bool,
+    pub stopped: usize,
 }
 
 fn result_id(id: &str) -> Option<&str> {

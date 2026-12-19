@@ -25,7 +25,11 @@ pub fn proven_on_clock(
     if let Some(line) = missing.said() {
         (world.say)(&line);
     }
-    result
+    if result.is_err() {
+        report.stopped = crate::stop_finding::stop_finding(result, report)?;
+        report.exit = cjin_report::finish::exit_code(report);
+    }
+    Ok(())
 }
 
 fn check_receipts(

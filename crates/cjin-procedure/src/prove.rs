@@ -93,6 +93,21 @@ pub fn prove_within(world: &World, ask: &Ask, report: &mut Report, bound: &Bound
 
 fn attempt(world: &World, missing: &MissingStore, bound: &BoundedRows, ask: &Ask, wide: Option<String>, report: &mut Report)
     -> Result<Proved, String> {
+    let mut run = None;
+    let walked = open(world, missing, bound, ask, wide, report).and_then(|r| run.insert(r).walk(report));
+    report.remaining = report.pending.len();
+    report.inventory = report.answered.len() + report.held + report.ran.len() + report.pending.len();
+    report.total_unknown |= walked.as_ref().is_err_and(|error| !error.starts_with(TING))
+        || run.as_ref().is_some_and(|r| !r.failed.is_empty() || !r.bounded.is_empty() || !r.unlisted.is_empty());
+    let ended = crate::stop_finding::stop_finding(walked, report)?;
+    report.exit = cjin_report::finish::exit_code(report);
+    Ok(run.map_or(Proved { stopped: ended, ..Proved::default() }, |r| r.proved))
+}
+
+fn open<'a>(
+    world: &'a World<'a>, missing: &'a MissingStore<'a>, bound: &'a BoundedRows<'a>, ask: &'a Ask, wide: Option<String>,
+    report: &mut Report,
+) -> Result<Run<'a>, String> {
     let scope = Scope::open(world, ask, wide, &mut report.findings)?;
     report.wide = scope.wide.clone();
     let ignored = crate::ignored::stored_ignored(world)?;
@@ -100,7 +115,7 @@ fn attempt(world: &World, missing: &MissingStore, bound: &BoundedRows, ask: &Ask
     if !ask.include_ignored {
         unsettled.retain(|test| !ignored.contains(test));
     }
-    let mut run = Run {
+    Ok(Run {
         bound,
         ignored,
         missing,
@@ -108,19 +123,7 @@ fn attempt(world: &World, missing: &MissingStore, bound: &BoundedRows, ask: &Ask
         proved: Proved::default(), wants: BTreeMap::new(), failed: BTreeSet::new(), uncovered: BTreeSet::new(), unsettled,
         named: BTreeSet::new(), bounded: BTreeSet::new(), stored_failures: BTreeMap::new(),
         spared: BTreeMap::new(), left: BTreeMap::new(),
-    };
-    let walked = run.walk(report);
-    report.remaining = report.pending.len();
-    report.inventory = report.answered.len() + report.held + report.ran.len() + report.pending.len();
-    report.total_unknown |= walked.is_err() || !run.failed.is_empty() || !run.bounded.is_empty() || !run.unlisted.is_empty();
-    if let Err(error) = walked {
-        if !cjin_runner::ended_by_stop(&error) {
-            return Err(error);
-        }
-        report.findings.push(error.strip_prefix(TING).unwrap_or(&error).to_owned());
-    }
-    report.exit = cjin_report::finish::exit_code(report);
-    Ok(run.proved)
+    })
 }
 
 impl Run<'_> {
