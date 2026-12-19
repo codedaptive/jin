@@ -116,7 +116,7 @@ fn ancestor_fill_and_prune_changed_target() {
 }
 
 #[test]
-fn ancestor_fill_skips_and_removes_gone_commit() {
+fn ancestor_fill_passes_over_and_keeps_gone_commit() {
     let dir = Sandbox::new();
     let top_a = dir.0.join("a");
     fs::create_dir(&top_a).unwrap();
@@ -138,7 +138,7 @@ fn ancestor_fill_skips_and_removes_gone_commit() {
     let filled = second.hold("pkg").unwrap();
     assert!(second.started("pkg").unwrap().contains(&format!("started from the cache of commit {ancestor}")));
     assert!(filled.join("product").exists());
-    assert!(!gone.exists());
+    assert!(gone.is_dir());
 }
 
 #[test]

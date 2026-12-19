@@ -115,7 +115,7 @@ fn build_cache_reuses_and_verifies_ancestor_builds() {
 }
 
 #[test]
-fn build_cache_skips_and_removes_gone_commit() {
+fn build_cache_passes_over_and_keeps_gone_commit() {
     let dir = tempfile::tempdir().unwrap();
     let (a, b, state, c1) = fixture(dir.path());
     let store = Memory::default();
@@ -127,7 +127,7 @@ fn build_cache_skips_and_removes_gone_commit() {
     fs::write(gone.join(".cjin-origin"), "gone").unwrap();
     let (notes, _) = build(&b, &state, Some(&c2), Some(&store));
     build_note(&notes, &format!("cargo: this build started from the Cargo build cache of commit {c1} (base {c2})."));
-    assert!(!gone.exists());
+    assert!(gone.is_dir());
     assert!(workspace_cache(&state).join(c1).is_dir());
 }
 

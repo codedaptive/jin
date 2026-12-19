@@ -13,11 +13,9 @@ impl Cargo<'_> {
         let top = self.ctx.evaluator.top();
         let dir = self.cache_dir(workspace);
         let names: Vec<_> = caches(&dir).into_iter().map(|(name, _)| name).collect();
-        let (chosen, gone) = cache_choice(sha, &names, &|name| commit_exists(top, name), &|a, b| is_ancestor(top, a, b))?;
-        for name in &gone {
-            cjin_runner::remove_folder(&dir, name);
-        }
-        let Some(chosen) = chosen else { return Ok(None) };
+        let Some(chosen) = cache_choice(sha, &names, &|name| commit_exists(top, name), &|a, b| is_ancestor(top, a, b))? else {
+            return Ok(None);
+        };
         let source = dir.join(&chosen);
         let Some(origin) = Origin::read(&source).filter(|origin| origin.commit == chosen) else { return Ok(None) };
         if cjin_runner::clone_folder(&source, target, SKIP).is_ok()
