@@ -1,21 +1,11 @@
 mod blobs;
 mod drain_git;
 mod file_states;
-mod git_deadline;
 mod git_lines;
 mod git_records;
 mod git_run;
-mod git_until;
-#[cfg(test)]
-mod git_until_tests;
 mod left_out;
-mod roots_error;
-#[cfg(test)]
-mod roots_error_tests;
 mod run_git;
-mod wait_answer;
-#[cfg(test)]
-mod wait_answer_tests;
 mod worktree_top;
 pub use git_lines::git_lines;
 pub use git_records::git_records;
@@ -59,7 +49,10 @@ pub fn open_repo(dir: &Path) -> Result<Repo, String> {
             tool fault: shallow-clone; slower path: git fetch --unshallow, then the same command"
             .to_string());
     }
-    let roots = git_lines(&top, &["rev-list", "--max-parents=0", "HEAD"]).map_err(roots_error::roots_error)?;
+    let roots = git_lines(&top, &["rev-list", "--max-parents=0", "HEAD"]).map_err(|e| match cjin_runner::ended_by_stop(&e) {
+        true => e,
+        false => format!("{e}. Commit once before proving."),
+    })?;
     let id = roots.into_iter().min().ok_or("The repository has no commit. Commit once before proving.")?;
     Ok(Repo { top, id })
 }
