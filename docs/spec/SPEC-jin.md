@@ -1112,6 +1112,11 @@ This holds for every program Jin traces, the steps of a build included, and for 
   against inputs it does not know. Jin names the program, with `inputs not known` as the reason. A later build that
   Jin sees, traced or with its dependency file, tells what the program is built from, and from then on the test's
   result covers what it covers as usual.
+  - Such a result also carries every declared `outside` file, as an untraced run does (rule 8.5).
+  - It also keeps the names in every folder of the repository. Those are found by the walk a listing keeps for the
+    folders under its root (rule 11.6), with the same folders passed over. So a file or folder added anywhere makes
+    the result stale, in a folder that holds no file git tracks too. Build output and Jin's own state folder are passed
+    over (rule 11.8), so a build never makes it stale.
 - **None of these is ever a tool fault that ends the call, or a refusal** (rule 14.6).
 
 The test runs as usual and its result is stored; only the reads the tracer did not see go unobserved. It is never
