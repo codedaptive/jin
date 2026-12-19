@@ -3,6 +3,11 @@ pub use errors::{Deadline, OpenError, Unusable};
 mod groups_for;
 mod open_call;
 mod receipts;
+mod shared_rows;
+#[cfg(test)]
+#[path = "shared_rows_tests.rs"]
+mod shared_rows_tests;
+pub use shared_rows::SharedRows;
 mod receipts_to_remove;
 mod to_remove;
 pub use open_call::OpenCall;
@@ -21,11 +26,9 @@ pub struct Observation {
     pub id: String,
     pub outcome: String,
 }
-/// Each test's registrations (key to rows) and its last duration in milliseconds.
 #[derive(Default)]
 pub struct Registrations {
-    pub by_test: HashMap<String, BTreeMap<String, Vec<Row>>>,
-    /// The registration used for each test’s most recent run.
+    pub by_test: HashMap<String, BTreeMap<String, SharedRows>>,
     pub latest_key: HashMap<String, String>,
     pub duration_ms: HashMap<String, i64>,
 }

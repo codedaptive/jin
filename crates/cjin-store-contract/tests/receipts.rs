@@ -111,7 +111,7 @@ fn history_is_scoped_to_named_tests() {
         assert_eq!(observed[&("b".into(), "other".into())][0].outcome, "fail");
         let regs = db.registrations_of(&tests).unwrap();
         assert_eq!(regs.by_test.len(), 2);
-        assert_eq!(regs.by_test["a"]["key"], rows);
+        assert_eq!(*regs.by_test["a"]["key"], rows);
         assert!(regs.by_test["b"]["other"].is_empty());
         assert_eq!(regs.duration_ms, [("a".into(), 42), ("b".into(), 42)].into());
         assert_eq!(regs.latest_key, [("a".into(), "key".into()), ("b".into(), "other".into())].into());
