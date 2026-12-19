@@ -22,8 +22,13 @@ pub const OUT: &str = "out";
 pub const PROGRAM: &str = "program";
 /// A worktree folder's member names; its hash is `list_state`.
 pub const LIST: &str = "list";
-/// An environment variable from `caller_env`; its hash is the value.
 pub const ENV: &str = "env";
+pub const UNSET: &str = "unset";
+mod env_digest;
+pub use env_digest::env_digest;
+#[cfg(test)]
+#[path = "env_digest_tests.rs"]
+mod env_digest_tests;
 /// A group of rows stored once (`group_row`); its hash is the digest of its members' hashes.
 pub const GROUP: &str = "group";
 /// The code of a node a test above the zones reached without Ting saying it went through the node's interface (ruling
