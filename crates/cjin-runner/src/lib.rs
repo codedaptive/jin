@@ -1,7 +1,11 @@
+mod held_lock;
+pub use held_lock::HeldLock;
 mod hold_copy;
 pub use hold_copy::hold_copy;
 mod sweep_unplaced;
 pub use sweep_unplaced::sweep_unplaced;
+mod at_bound;
+pub use at_bound::at_bound;
 mod bounded;
 mod clone_folder;
 pub use clone_folder::clone_folder;
@@ -44,6 +48,8 @@ mod merged;
 mod arg_max;
 pub use arg_max::arg_max;
 mod names_per_list;
+mod stopped_text;
+pub use stopped_text::stopped_text;
 mod told_to_stop;
 #[cfg(test)]
 mod told_to_stop_tests;
@@ -53,7 +59,7 @@ mod ended_by_stop;
 mod ended_by_stop_tests;
 pub use ended_by_stop::ended_by_stop;
 pub use names_per_list::NAMES_PER_LIST;
-pub use bounded::{own_group, stop_tree, wait_bounded, wait_watched, Waited, Watch};
+pub use bounded::{own_group, stop_tree, wait_watched, Waited, Watch};
 pub use drained::Drained;
 pub use ended::Ended;
 pub use held_open::held_open;
@@ -114,16 +120,5 @@ impl TestRun {
 mod run_error;
 pub use run_error::RunError;
 
-/// A refused source may name tests for diagnostics, never for proof.
-#[derive(Debug, Clone)]
-pub enum ListingError {
-    Fatal(String),
-    Pending { message: String, tracer_fault: bool, tests: Vec<String> },
-}
-
-impl From<String> for ListingError {
-    /// Build and infrastructure failures stop discovery.
-    fn from(error: String) -> Self {
-        Self::Fatal(error)
-    }
-}
+mod listing_error;
+pub use listing_error::ListingError;

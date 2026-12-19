@@ -32,7 +32,7 @@ fn check(runner: &dyn Runner, config: &RunnerConfig, id: &str, extra: &[&str], i
     assert!(result.rows.contains(row) || built.contains(row), "{:?} {built:?}", result.rows);
     let unknown = TestCase::parse(&format!("{id}_missing"), config).unwrap();
     match runner.run(&unknown) {
-        Err(RunError::Pending { message, fault: None, tracer_fault: false, tree_changed: false, .. }) => {
+        Err(RunError::Gone { message }) => {
             assert!(message.contains(&unknown.id), "{message}");
         }
         Err(other) => panic!("{other:?}"),

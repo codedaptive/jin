@@ -39,8 +39,7 @@ pub(super) fn observations(
     if reasons.is_empty() {
         return Ok(());
     }
-    let recurring = (!unseen.is_empty() && !tracer_fault) || !leftovers.is_empty()
-        || edited.is_some_and(|name| name != super::changes::LOST);
+    let recurring = edited.is_none() && ((!unseen.is_empty() && !tracer_fault) || !leftovers.is_empty());
     let retry_on_change = recurring.then(snapshot);
     Err(RunError::Pending { reads: Vec::new(), retry_on_change, message: reasons.join(" "), fault, tracer_fault, tree_changed: edited.is_some() })
 }
