@@ -863,7 +863,10 @@ nothing was launched when something was. [r49, r88, Bob]
 own limit is stored as its error, with feedback that it is slow, so the next call does not launch it again. A build,
 and a listing (which may build), has a limit of 6 minutes, or the `[limits] build` that `jin.toml` sets (rule 2.8),
 or the time the bound leaves when that is less. Past it, that root is a tool fault and the other roots go on (rule
-10.13). [r52, r61, r88, answer, Bob]
+10.13). One build or one listing has that one deadline for every call to its tool it makes, such as `cargo metadata`,
+`cargo clean`, `swift package describe` or `swift package dump-package`. A call that learns what a root holds (its
+packages, its targets and their graph) belongs to that root's listing, wherever Jin makes it. [r52, r61, r88, answer,
+Bob]
 
 10.7 `--jobs <n>` sets how many test files run at once in one call. The default is 1. [r50]
 
