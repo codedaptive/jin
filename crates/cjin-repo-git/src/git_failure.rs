@@ -1,6 +1,9 @@
-pub(crate) fn git_failure(what: &str, ended_by_signal: bool, stopped: bool, fault: String) -> String {
-    if ended_by_signal && stopped {
-        return cjin_runner::told_to_stop(what);
+pub(crate) fn git_failure(what: &str, stopped: bool, run: &crate::git_run::GitRun) -> Option<String> {
+    if stopped {
+        return Some(cjin_runner::told_to_stop(what));
     }
-    fault
+    if !run.status.success() {
+        return Some(format!("{what}: {}", String::from_utf8_lossy(&run.stderr).trim()));
+    }
+    None
 }

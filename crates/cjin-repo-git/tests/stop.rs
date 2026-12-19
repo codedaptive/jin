@@ -103,9 +103,6 @@ fn a_stop_ends_git_calls_and_starts_none() {
     stand_in_git_for_cat_file(&dir.path().join("bin"), &top, &log);
     git_lines(&top, &["init", "-q"]).unwrap();
     git_lines(&top, &["-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "--allow-empty", "-qm", "initial"]).unwrap();
-    let error = Git.file_states_at(&top, "no-such-revision").unwrap_err();
-    assert!(!cjin_runner::ended_by_stop(&error), "unknown revision: {error}");
-    assert!(error.contains("no-such-revision is not a revision here"), "unknown revision: {error}");
     row_a_stop_ends_git_calls_in_flight_and_their_processes(&top);
     row_no_git_call_starts_after_a_stop(&top, &log);
 }

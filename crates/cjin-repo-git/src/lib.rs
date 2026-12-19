@@ -10,6 +10,8 @@ mod git_run;
 mod left_out;
 mod run_git;
 mod vcs_read;
+#[cfg(test)]
+mod vcs_read_tests;
 mod worktree_top;
 pub use git_lines::git_lines;
 pub use git_records::git_records;
