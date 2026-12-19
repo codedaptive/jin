@@ -72,7 +72,7 @@ impl Observations for Memory {
             }
             let failed: Vec<&str> = runs.iter().filter(|run| run.outcome != "pass").map(|run| run.test).collect();
             receipts::remove_standing_on(&mut state.receipts, &failed);
-            prune::prune(state, &Vec::from_iter(tests), groups);
+            prune::prune(state, &Vec::from_iter(tests), groups, None);
             Ok(ids)
         })
     }

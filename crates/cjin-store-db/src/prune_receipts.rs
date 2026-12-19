@@ -27,14 +27,13 @@ fn prune_scope(
         .iter().map(|row| (text_of(row, "id"), int_of(row, "sequence"))).collect();
     let which = all_eq("receipts", &scope);
     let rows = store.query("receipts", Some(&which), &[], None, None).map_err(Db::kit)?;
-    let mut receipts = Vec::new();
-    for row in &rows {
+    let (readable, receipts): (Vec<_>, Vec<_>) = rows.iter().filter_map(|row| {
         let id = text_of(row, "id");
-        let sequence = sequences.get(&id).ok_or_else(|| DbError::Backend(format!("missing receipt state {id}")))?;
-        receipts.push((id, text_of(row, "code"), *sequence));
-    }
-    let candidates = receipts_to_remove(&receipts, &BTreeSet::new());
-    let mut parents_first: Vec<_> = rows.iter().zip(receipts)
+        let sequence = *sequences.get(&id)?;
+        Some((row, (id, text_of(row, "code"), sequence)))
+    }).unzip();
+    let candidates = receipts_to_remove(&receipts);
+    let mut parents_first: Vec<_> = readable.into_iter().zip(receipts)
         .filter(|(_, (id, _, _))| candidates.contains(id)).collect();
     parents_first.sort_unstable_by_key(|(_, (_, _, sequence))| std::cmp::Reverse(*sequence));
     for (row, (id, _, _)) in parents_first {

@@ -3,7 +3,10 @@ use cjin_rows::{Row, GROUP};
 use cjin_store::to_remove;
 use std::collections::{BTreeSet, HashMap};
 
-pub(super) fn prune(state: &mut State, tests: &[String], mut groups: Vec<Key>) {
+pub(super) fn prune(
+    state: &mut State, tests: &[String], mut groups: Vec<Key>,
+    only: Option<&HashMap<String, BTreeSet<String>>>,
+) {
     let mut pins: HashMap<_, _> = tests.iter().map(|test| (test, BTreeSet::new())).collect();
     if !pins.is_empty() {
         for held in state.receipts.iter().flat_map(|(_, receipt)| &receipt.tests) {
@@ -13,7 +16,7 @@ pub(super) fn prune(state: &mut State, tests: &[String], mut groups: Vec<Key>) {
         }
     }
     for (test, held) in pins {
-        prune_test(state, test, &held, &mut groups);
+        prune_test(state, test, &held, &mut groups, only.map(|released| &released[test]));
     }
     while let Some(group) = groups.pop() {
         if live(state, &group) {
@@ -25,7 +28,10 @@ pub(super) fn prune(state: &mut State, tests: &[String], mut groups: Vec<Key>) {
     }
 }
 
-fn prune_test(state: &mut State, test: &String, held: &BTreeSet<String>, groups: &mut Vec<Key>) {
+fn prune_test(
+    state: &mut State, test: &String, held: &BTreeSet<String>, groups: &mut Vec<Key>,
+    only: Option<&BTreeSet<String>>,
+) {
     let target = Some(std::slice::from_ref(test));
     let codes: Vec<_> = selected(&state.index, target)
         .map(|((_, key), (_, time))| (key.clone(), *time))
@@ -35,7 +41,15 @@ fn prune_test(state: &mut State, test: &String, held: &BTreeSet<String>, groups:
             (obs.id.clone(), key.clone(), obs.outcome.clone(), *forgotten)
         }))
         .collect();
-    let (removed, unused) = to_remove(&codes, &results, held);
+    let (mut removed, mut unused) = to_remove(&codes, &results, held);
+    if let Some(released) = only {
+        removed.retain(|id| released.contains(id));
+        unused.retain(|code| {
+            state.runs.get(&(test.clone(), code.clone())).is_some_and(|runs| {
+                !runs.is_empty() && runs.iter().all(|(obs, _, _)| removed.contains(&obs.id))
+            })
+        });
+    }
     for (_, runs) in state.runs.range_mut((test.clone(), String::new())..)
         .take_while(|((name, _), _)| name == test)
     {
