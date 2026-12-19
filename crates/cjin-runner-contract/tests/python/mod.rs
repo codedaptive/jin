@@ -85,10 +85,14 @@ fn bare_test_modules_with_the_same_name_collect_separately() {
 #[test]
 fn incomplete_collection_never_replaces_an_inventory() {
     fixture("pytest", &[], |ctx| {
-        for output in ["CJIN_NODE sample/test_a.py::test_one\n", "CJIN_COUNT 10000\n"] {
-            let tracer = Fake::new([Traced { code: Some(0), output: output.into(), ..Default::default() }]);
+        for (code, output, prefix) in [
+            (0, "CJIN_NODE sample/test_a.py::test_one\n", "incomplete"),
+            (0, "CJIN_COUNT 10000\n", "incomplete"),
+            (1, "collection failed\n", "Listing"),
+        ] {
+            let tracer = Fake::new([Traced { code: Some(code), output: output.into(), ..Default::default() }]);
             let runner = Pytest::new(Execution { tracer: &tracer, ..ctx });
-            assert!(matches!(runner.list(&ctx.config.runners[0], "sample"), Err(cjin_runner::ListingError::Pending { message, tracer_fault: true, .. }) if message.starts_with("incomplete")));
+            assert!(matches!(runner.list(&ctx.config.runners[0], "sample"), Err(cjin_runner::ListingError::Pending { message, tracer_fault: false, .. }) if message.starts_with(prefix)));
         }
     });
 }
