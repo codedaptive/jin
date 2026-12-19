@@ -134,7 +134,7 @@ fn bounds_the_display_suffix_by_lines_and_bytes() {
 }
 
 #[test]
-fn tracer_faults_then_refusals_then_failures_then_work_left_then_success() {
+fn a_stop_then_a_fault_then_work_left_then_success_and_a_tracer_fault_changes_nothing() {
     use cjin_report::finish::exit_code;
     for (name, failure, refusal, fault, tracer, remaining, expected) in [
         ("success", false, false, false, false, 0, 0),
@@ -145,7 +145,8 @@ fn tracer_faults_then_refusals_then_failures_then_work_left_then_success() {
         ("ran failure and tracer", true, false, false, true, 0, 1),
         ("failure and fault", true, false, true, false, 0, 1),
         ("refusal", false, true, false, false, 0, 4),
-        ("tracer", false, false, false, true, 0, 4),
+        ("tracer", false, false, false, true, 0, 0),
+        ("tracer and remaining", false, false, false, true, 1, 5),
         ("fault", false, false, true, false, 0, 4),
     ] {
         let mut report = Report { remaining, ..Default::default() };
@@ -168,7 +169,7 @@ fn tracer_faults_then_refusals_then_failures_then_work_left_then_success() {
 fn settle_records_the_first_fault_and_the_exit() {
     for (name, refusal, tracer, initial, expected_reason, expected_exit) in [
         ("refusal", true, false, None, Some("internal"), 4),
-        ("tracer", false, true, None, Some("internal"), 4),
+        ("tracer", false, true, None, None, 0),
         ("first fault", true, true, Some("git"), Some("git"), 4),
         ("no fault", false, false, None, None, 0),
     ] {
