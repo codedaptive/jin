@@ -44,6 +44,7 @@ roots = [
     "crates/cjin-tree",
     "crates/cjin-zonemap",
     "crates/procio",
+    "crates/store-memory",
 ]
 
 # The zones: each holds an interface crate with its implementations, stand-ins and contract suite, or a layer of
