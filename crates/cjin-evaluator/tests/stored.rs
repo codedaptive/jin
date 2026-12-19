@@ -39,6 +39,54 @@ fn declared_outside_rows_lists_every_declared_file_and_walks_folders() {
     assert_eq!(eval.current(names), names.hash);
 }
 
+#[cfg(unix)]
+#[test]
+fn a_symlink_inside_a_declared_folder_is_one_leaf() {
+    let top = tempfile::tempdir().unwrap();
+    let outside = outside_folder();
+    let root = outside.path().canonicalize().unwrap();
+    let folder = root.join("data");
+    let target_dir = root.join("target-dir");
+    let target_file = root.join("target.bin");
+    std::fs::create_dir(&folder).unwrap();
+    std::fs::create_dir(&target_dir).unwrap();
+    std::fs::write(folder.join("real.bin"), "real").unwrap();
+    std::fs::write(&target_file, "one").unwrap();
+    std::fs::write(target_dir.join("t.bin"), "one").unwrap();
+    std::os::unix::fs::symlink(&target_file, folder.join("file-link")).unwrap();
+    std::os::unix::fs::symlink(&target_dir, folder.join("dir-link")).unwrap();
+    let declared = [folder.to_string_lossy().into_owned()];
+    let rows = Evaluator::new(top.path()).with_outside(&declared).declared_outside_rows();
+    let names = rows.iter().find(|r| r.name == folder.to_string_lossy()).unwrap();
+    assert_eq!(names.hash, "2eb132e68807c51d61a9ee69");
+    assert_eq!(rows.iter().find(|r| r.name == folder.join("file-link").to_string_lossy()).unwrap().hash,
+        "43dd47ea691c90a5fa7827892c70241913351963");
+    assert!(!rows.iter().any(|r| r.name.ends_with("t.bin")));
+    std::fs::write(target_dir.join("t.bin"), "a longer two").unwrap();
+    std::fs::write(target_dir.join("added.bin"), "new").unwrap();
+    let after = Evaluator::new(top.path()).with_outside(&declared).declared_outside_rows();
+    assert_eq!(after.iter().find(|r| r.name == folder.to_string_lossy()).unwrap().hash, names.hash);
+    assert!(!after.iter().any(|r| r.name.ends_with("added.bin") || r.name.ends_with("t.bin")));
+    assert_eq!(rows.iter().find(|r| r.name == folder.join("dir-link").to_string_lossy()).unwrap().hash,
+        cjin_rows::DIRECTORY);
+}
+
+#[test]
+fn declared_outside_rows_reads_the_tree_now() {
+    let top = tempfile::tempdir().unwrap();
+    let outside = outside_folder();
+    let file = outside.path().canonicalize().unwrap().join("m.bin");
+    std::fs::write(&file, "one").unwrap();
+    let name = file.to_string_lossy().into_owned();
+    let eval = Evaluator::new(top.path()).with_outside(&[name.clone()]);
+    let first = eval.now(OUT, &name);
+    std::fs::write(&file, "a longer two").unwrap();
+    let rows = eval.declared_outside_rows();
+    let row = rows.iter().find(|r| r.name == name).unwrap();
+    assert_ne!(row.hash, first.hash);
+    assert_eq!(row.hash, "daa99c14650cb5b6a27c1e528743dcfc98e1fad7");
+}
+
 #[test]
 fn a_file_covered_twice_is_one_row() {
     let top = tempfile::tempdir().unwrap();

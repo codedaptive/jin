@@ -102,7 +102,7 @@ impl Evaluator {
     pub(super) fn machine(&self, row: &Row) -> String {
         match row.kind.as_str() {
             WT => path_state(&self.top.join(&row.name)),
-            OUT => super::outside_walk::out_state(Path::new(&row.name)),
+            OUT => super::out_state::out_state(Path::new(&row.name)),
             LIST => list_state(&self.top.join(&row.name)),
             STAT => exists_as(&self.top.join(&row.name)),
             session::READ => std::env::var_os(&row.name).map_or_else(|| cjin_rows::ABSENT.into(),

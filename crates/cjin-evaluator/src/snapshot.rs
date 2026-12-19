@@ -1,5 +1,5 @@
-use super::{outside_walk::walk, rows_from_reads::canonical, Evaluator};
-use cjin_rows::{Row, RowSource, OUT};
+use super::{out_state::out_state, rows_from_reads::canonical, walk::walk, Evaluator};
+use cjin_rows::{Row, OUT};
 use std::collections::BTreeSet;
 
 impl Evaluator {
@@ -16,6 +16,6 @@ impl Evaluator {
             }
             paths.insert(entry);
         }
-        paths.iter().map(|path| self.now(OUT, &path.to_string_lossy())).collect()
+        paths.iter().map(|path| Row::new(OUT, path.to_string_lossy(), out_state(path))).collect()
     }
 }
