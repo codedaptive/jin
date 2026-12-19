@@ -327,6 +327,12 @@ fn prove_retention(case: &str) {
 
     let mut repo = Repo::new();
     repo.call = (case != "no_call").then_some(7);
+    if case == "headed" || case == "head_error" {
+        repo.head = Some("c0ffee1234567890".into());
+    }
+    if case == "head_error" {
+        repo.git_fails.insert("head", cjin_runner::told_to_stop("git rev-parse"));
+    }
     if case == "live" {
         repo.live = Ok(Some(LiveSet {
             folders: [PathBuf::from("x"), PathBuf::from("y")].into(),
@@ -335,12 +341,19 @@ fn prove_retention(case: &str) {
     } else if case == "live_error" {
         repo.live = Err("git gone".into());
     }
-    if case == "held" || case == "proven" {
+    if case == "answered" {
+        repo.states.insert("a/other.py".into(), "1".into());
+        repo.base.insert("a/other.py".into(), "1".into());
+    }
+    if case == "held" || case == "proven" || case == "answered" {
         let (first, result) = repo.prove("zit", Some("a"), false, true);
         result.unwrap();
         assert_eq!(first.exit, 0);
         repo.closed.lock().unwrap().clear();
         repo.pruned.lock().unwrap().clear();
+        if case == "answered" {
+            repo.edit("a/other.py", "2");
+        }
     }
     let report = if case == "proven" {
         let (report, result) = repo.proven("zit", Some("a"));
@@ -367,7 +380,7 @@ fn prove_retention(case: &str) {
         assert_eq!(closed[0].0, 7);
         let holder = closed[0].1.as_ref().unwrap();
         assert_eq!(holder.folder, repo.top());
-        assert_eq!(holder.commit, "");
+        assert_eq!(holder.commit.as_deref(), if case == "headed" { Some("c0ffee1234567890") } else { None }, "{case}");
         let results: BTreeSet<_> = report.ran.iter().map(|run| &run.result_id)
             .chain(report.answered.iter().map(|(_, answer)| &answer.result_id))
             .filter(|id| !id.is_empty()).cloned().collect();
@@ -387,7 +400,12 @@ fn prove_retention(case: &str) {
         assert_eq!(holder.receipts.iter().cloned().collect::<BTreeSet<_>>(), receipts);
         assert_eq!(holder.receipts.len(), receipts.len());
     }
-    if case == "held" {
+    if case == "answered" {
+        assert!(report.ran.is_empty(), "{}", report.text());
+        assert!(!report.answered.is_empty(), "{}", report.text());
+        let wrote_receipt = report.findings.iter().any(|line| line.contains("receipt ") && line.contains(" written"));
+        assert_eq!(pruned.len(), usize::from(wrote_receipt), "{}", report.text());
+    } else if case == "held" {
         assert!(report.ran.is_empty());
         assert!(pruned.is_empty());
     } else {
@@ -409,7 +427,10 @@ macro_rules! retention_rows {
 
 retention_rows! {
     retention_saved: "saved",
+    retention_headed: "headed",
+    retention_head_error: "head_error",
     retention_held: "held",
+    retention_answered: "answered",
     retention_plan: "plan",
     retention_proven: "proven",
     retention_no_call: "no_call",

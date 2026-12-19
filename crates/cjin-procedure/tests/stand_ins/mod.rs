@@ -83,6 +83,7 @@ pub struct Repo {
     pub prepared: Mutex<Vec<usize>>,
     pub store: Memory,
     pub call: Option<i64>,
+    pub head: Option<String>,
     pub closed: Mutex<Vec<(i64, Option<cjin_store::Holder>)>>,
     pub pruned: Mutex<Vec<cjin_store::Prune>>,
     pub live: Result<Option<cjin_repo::LiveSet>, String>,
@@ -131,7 +132,7 @@ impl Repo {
             lists: BTreeMap::new(),
             newest_unusable: Vec::new(),
             store: Memory::default(),
-            call: None, closed: Mutex::default(), pruned: Mutex::default(), live: Ok(None),
+            call: None, head: None, closed: Mutex::default(), pruned: Mutex::default(), live: Ok(None),
             requested_blobs: Mutex::default(),
             asked: Mutex::default(),
             holders: BTreeMap::new(),
@@ -243,12 +244,17 @@ impl Repo {
             later_calls: &self.later_calls,
             fails: self.ting_fails.as_ref(),
         };
+        let fake = repo_fake::Fake(
+            Files { tracked: self.states.keys().cloned().collect(), ..Files::default() },
+            FileStates(self.states.clone()), [("HEAD".to_string(), FileStates(self.base.clone()))].into(),
+        );
+        let inner: Box<dyn Repository> = match &self.head {
+            Some(commit) => Box::new(repo_fake::Headed(fake, commit.clone())),
+            None => Box::new(fake),
+        };
         let repo = SparseRepo {
             requested_blobs: &self.requested_blobs,
-            inner: repo_fake::Fake(
-                Files { tracked: self.states.keys().cloned().collect(), ..Files::default() },
-                FileStates(self.states.clone()), [("HEAD".to_string(), FileStates(self.base.clone()))].into(),
-            ),
+            inner,
             sparse: self.sparse.iter().cloned().collect(),
             blobs: self.blobs.clone(),
             fails: self.git_fails.clone(),
@@ -431,7 +437,7 @@ impl cjin_ting::Ting for TestTing<'_> {
 
 struct SparseRepo<'a> {
     requested_blobs: &'a Mutex<Vec<String>>,
-    inner: repo_fake::Fake,
+    inner: Box<dyn Repository>,
     sparse: BTreeSet<String>,
     blobs: BTreeMap<String, String>,
     fails: BTreeMap<&'static str, String>,
@@ -445,6 +451,10 @@ impl SparseRepo<'_> {
 }
 
 impl Repository for SparseRepo<'_> {
+    fn head(&self, top: &Path) -> Result<Option<String>, String> {
+        self.fail("head")?;
+        self.inner.head(top)
+    }
     fn live_set(&self, _: &Path) -> Result<Option<cjin_repo::LiveSet>, String> {
         self.live.clone()
     }

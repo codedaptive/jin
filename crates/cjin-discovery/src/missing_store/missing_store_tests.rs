@@ -47,7 +47,7 @@ fn retention_forwarders(unusable: bool) {
     if unusable {
         store.write((), |_| Err("disk full".into())).unwrap();
     }
-    let holder = Holder { folder: "folder".into(), commit: "commit".into(), results: vec![], receipts: vec![] };
+    let holder = Holder { folder: "folder".into(), commit: Some("commit".into()), results: vec![], receipts: vec![] };
     store.close_call(id, Some(&holder)).unwrap();
     let new_id = store.start_call(43, 124).unwrap();
     let open = memory.unclosed_calls().unwrap();
