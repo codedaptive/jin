@@ -1,4 +1,5 @@
 use crate::stored_answer::stored_answer;
+use crate::stored_result::StoredResult;
 use crate::claimed::recorded;
 use crate::scope::{within, Changed, Scope};
 use crate::World;
@@ -63,6 +64,13 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
         let mut claims: Vec<Row> = claimed.iter().map(|f| Row::new(CLAIM, f.as_str(), scope.file_now(world, f))).collect();
         let mut zones: BTreeSet<String> = scope.tree.children(ROOT).into_iter()
             .filter(|z| why.iter().any(|w| w.starts_with(&format!("reaches {}, which changed", z.id)))).map(|z| z.id.clone()).collect();
+        if scope.wide.is_some() {
+            if id == ROOT {
+                zones.extend(scope.tree.children(ROOT).into_iter().map(|zone| zone.id.clone()));
+            } else {
+                zones.insert(id.to_string());
+            }
+        }
         zones.extend(newest_rows.iter().filter(|r| r.kind == NODE && scope.tree.node(&r.name).is_some()).map(|r| r.name.clone()));
         claims.extend(zones.iter().map(|z| Row::new(NODE, z.as_str(), scope.code(z).0)));
         let cargo = matches!(case.kind, TestKind::Cargo { .. });
@@ -87,12 +95,12 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
             seen.extend(found);
         }
         match stored_answer(seen, |id| store.output_for(id))? {
-            Some(answer) => {
+            StoredResult::Answer(answer) => {
                 out.foreign.extend(outside_reads(scope, level, &case.id, &foreign));
                 out.rows.push((case.id.clone(), held));
                 out.answered.push((case, answer));
             }
-            None => {
+            StoredResult::Missing(_) | StoredResult::Nothing => {
                 if pending.remove(&case.id).is_some() {
                     retired.push(case.id.clone());
                 }

@@ -1,4 +1,5 @@
 mod command_error;
+mod declared_now;
 mod dispatch;
 mod forget;
 mod held_open_said;
@@ -45,6 +46,9 @@ mod tests_for;
 mod ting_fault;
 #[cfg(test)]
 mod ting_fault_tests;
+mod unlisted_line;
+#[cfg(test)]
+mod unlisted_line_tests;
 mod zone_code;
 #[cfg(test)]
 mod zone_code_tests;

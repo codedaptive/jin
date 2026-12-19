@@ -134,8 +134,26 @@ fn whole_tree_repicks_test_left_out_by_matching_receipt() {
     assert_eq!(report.exit, 0, "{}", report.text());
 }
 
+#[test]
+fn stale_names_under_a_left_out_folder() {
+    for (detail, expected) in [
+        ("1 file differs on disk from the index: b/test_b.py", None),
+        ("3 files differ on disk from the index: b/test_b.py, +2 more",
+            Some("Ting's index is stale: 3 files differ on disk from the index: b/test_b.py, +2 more")),
+    ] {
+        let mut repo = Repo::new();
+        repo.sparse = vec!["b".into()];
+        repo.notes.push(cjin_ting::Note { kind: "stale".into(), detail: detail.into() });
+        repo.edit("a/src.py", "2");
+        let (report, proved) = repo.prove("zut", Some("a"), false, false);
+        proved.unwrap();
+        assert_eq!(report.exit, 0, "{}", report.text());
+        assert_eq!(report.wide.as_deref(), expected, "{detail}");
+    }
+}
+
 macro_rules! stale_cases {
-    ($($name:ident: ($stale:expr, $refused:expr)),+ $(,)?) => {
+    ($($name:ident: ($stale:expr, $wide:expr)),+ $(,)?) => {
         $(#[test]
         fn $name() {
             let mut repo = Repo::new();
@@ -144,22 +162,22 @@ macro_rules! stale_cases {
             repo.notes = vec![cjin_ting::Note { kind: "stale".into(), detail: "files differ".into() }];
             repo.edit("a/src.py", "2");
             let (report, proved) = repo.prove("zut", Some("a"), false, false);
-            if $refused {
-                let error = proved.err().unwrap_or_default();
-                assert!(error.starts_with("3:"), "{error} {}", report.text());
-                assert!(error.contains("ccting sync"), "{error} {}", report.text());
+            assert!(proved.is_ok(), "{proved:?} {}", report.text());
+            assert_eq!(report.exit, 0, "{}", report.text());
+            assert!(!report.text().contains("ccting sync"), "{}", report.text());
+            if let Some(reason) = $wide {
+                assert_eq!(report.wide.as_deref(), Some(reason));
+                assert_eq!(ran(&report), ["py:a/test_one.py::test_one", "py:a/test_three.py::test_three"], "{}", report.text());
             } else {
-                assert!(proved.is_ok(), "{proved:?} {}", report.text());
+                assert_eq!(report.wide, None);
                 assert_eq!(ran(&report), ["py:a/test_one.py::test_one"], "{}", report.text());
-                assert_eq!(report.exit, 0, "{}", report.text());
-                assert!(!report.text().contains("ccting sync"), "{}", report.text());
             }
         })+
     };
 }
 
 stale_cases! {
-    stale_left_out_file_does_not_refuse: (["b/test_b.py"], false),
-    stale_held_file_refuses: (["a/test_one.py"], true),
-    stale_note_without_files_refuses: ([] as [&str; 0], true),
+    stale_left_out_file_does_not_refuse: (["b/test_b.py"], None),
+    stale_held_file_goes_wide: (["a/test_one.py"], Some("Ting's index is stale: a/test_one.py")),
+    stale_note_without_files_goes_wide: ([] as [&str; 0], Some("Ting's index is stale: files differ")),
 }
