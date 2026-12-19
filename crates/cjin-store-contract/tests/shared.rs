@@ -112,7 +112,7 @@ fn damaged_output_is_missing_without_marking_the_store() {
         let observations = db.observations_of(&["a".into()]).unwrap();
         assert_eq!(
             counted(observations[&("a".into(), "k".into())].iter(), |id| db.output_for(id)),
-            Ok(Counted::Missing(damaged_id)),
+            Ok(Counted::Missing(damaged_id.clone(), vec![damaged_id])),
             "{damage}",
         );
         assert_eq!(db.output_for(&unrelated_id), Ok(Some("unrelated failure".into())), "{damage}");
