@@ -1,5 +1,3 @@
-//! The database's tables.
-
 use ccsrv_db::persistence_kit::{ColumnDeclaration as C, IndexDeclaration, Migration, SchemaOperation, SchemaDeclaration, TableDeclaration};
 
 pub(super) fn schema(mode: ccsrv_db::OpenMode, version: i32) -> SchemaDeclaration {
@@ -7,6 +5,13 @@ pub(super) fn schema(mode: ccsrv_db::OpenMode, version: i32) -> SchemaDeclaratio
         TableDeclaration::new(name, columns, key.iter().map(|k| k.to_string()).collect())
     };
     let row_cols = || vec![C::text("kind"), C::text("name"), C::text("hash")];
+    let versions = || C::int("versions").with_default(ccsrv_db::persistence_kit::TypedValue::Int(0));
+    let mut observations = vec![
+        C::text("id"), C::text("test"), C::text("key"), C::text("outcome"), C::int("forgotten"), C::int("time"), C::text("caller"),
+    ];
+    if version >= super::RETENTION {
+        observations.push(versions());
+    }
     let mut tables = vec![
         t("inventory", vec![C::text("source"), C::text("key"), C::text("tests"), C::int("time")], &["source", "key"]),
         t("inventory_rows", [vec![C::text("source"), C::text("key")], row_cols()].concat(), &["source", "key", "kind", "name"]),
@@ -17,32 +22,13 @@ pub(super) fn schema(mode: ccsrv_db::OpenMode, version: i32) -> SchemaDeclaratio
         ),
         t("registration_rows", [vec![C::text("test"), C::text("key")], row_cols()].concat(), &["test", "key", "kind", "name"]),
         t("paths", [row_cols(), vec![C::text("test"), C::text("key")]].concat(), &["kind", "name", "hash", "test", "key"]),
-        t(
-            "observations",
-            vec![
-                C::text("id"),
-                C::text("test"),
-                C::text("key"),
-                C::text("outcome"),
-                C::int("forgotten"),
-                C::int("time"),
-                C::text("caller"),
-            ],
-            &["id"],
-        ),
+        t("observations", observations, &["id"]),
         t("outputs", vec![C::text("id"), C::text("text")], &["id"]),
         t(
             "invocations",
             vec![
-                C::text("id"),
-                C::text("caller"),
-                C::text("kind"),
-                C::text("reason"),
-                C::int("picked"),
-                C::int("answered"),
-                C::int("ran"),
-                C::int("refused"),
-                C::int("seconds"),
+                C::text("id"), C::text("caller"), C::text("kind"), C::text("reason"),
+                C::int("picked"), C::int("answered"), C::int("ran"), C::int("refused"), C::int("seconds"),
             ],
             &["id"],
         ),
@@ -94,8 +80,7 @@ pub(super) fn schema(mode: ccsrv_db::OpenMode, version: i32) -> SchemaDeclaratio
         indices.push(index("receipt_states_latest", "receipt_states", &["node", "level", "sequence"]));
     }
     let mut migrations = vec![Migration {
-        from_version: 2,
-        to_version: 3,
+        from_version: 2, to_version: 3,
         operations: ["claims", "recordings", "imports"].into_iter()
             .map(|name| SchemaOperation::DropTable { name: name.into() }).collect(),
     }];
@@ -127,8 +112,7 @@ pub(super) fn schema(mode: ccsrv_db::OpenMode, version: i32) -> SchemaDeclaratio
         indices.push(index("invocations_id", "invocations", &["id"]));
         let drop = ["receipts", "receipt_states", "receipt_tests", "receipt_children"].map(|table| format!("DELETE FROM \"{table}\";"));
         migrations.push(Migration {
-            from_version: 6,
-            to_version: 7,
+            from_version: 6, to_version: 7,
             operations: vec![SchemaOperation::Custom { sqlite: Some(drop.join("\n")), postgresql: None }],
         });
     }
@@ -136,6 +120,31 @@ pub(super) fn schema(mode: ccsrv_db::OpenMode, version: i32) -> SchemaDeclaratio
         tables.push(t("call_ids", vec![C::int("slot"), C::int("last")], &["slot"]));
         tables.push(t("calls", vec![C::int("id"), C::int("pid"), C::int("started_ms")], &["id"]));
         migrations.push(Migration { from_version: 7, to_version: 8, operations: Vec::new() });
+    }
+    if version >= super::RETENTION {
+        tables.push(t("version_sets", vec![C::int("id"), C::text("runner"), C::text("tools")], &["id"]));
+        let holds = ["holder", "name", "what", "id"];
+        tables.push(t("holds", holds.map(C::text).into(), &holds));
+        tables.push(t("prune_cursor", vec![C::int("slot"), C::text("cursor")], &["slot"]));
+        indices.push(index("version_sets_tools", "version_sets", &["runner", "tools"]));
+        indices.push(index("holds_name", "holds", &["holder", "name"]));
+        indices.push(index("holds_item", "holds", &["what", "id"]));
+        migrations.push(Migration {
+            from_version: 8, to_version: 9,
+            operations: vec![SchemaOperation::AddColumn { table: "observations".into(), column: versions() }],
+        });
+    }
+    if version >= super::CALLER_ENV {
+        tables.push(t("receipt_caller_env", vec![C::text("receipt"), C::text("name"), C::text("value")], &["receipt", "name"]));
+        migrations.push(Migration { from_version: 9, to_version: 10, operations: Vec::new() });
+    }
+    if version >= super::ENV_DIGEST {
+        tables.push(t("env_digest_pending", vec![C::int("slot")], &["slot"]));
+        migrations.push(Migration {
+            from_version: 10, to_version: 11,
+            operations: vec![SchemaOperation::Custom {
+                sqlite: Some("INSERT INTO \"env_digest_pending\" (\"slot\") VALUES (0);".into()), postgresql: None }],
+        });
     }
     SchemaDeclaration::new("ccjin", version, tables).with_indices(indices).with_migrations(migrations)
 }

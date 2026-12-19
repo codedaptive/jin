@@ -1,26 +1,24 @@
-use super::Memory;
-use cjin_store::{failing, Receipt, Receipts, REFUSED_RECEIPT};
+use super::{save_receipt_state::save_receipt_state, Memory};
+use cjin_store::{CallerEnv, Receipt, Receipts};
 use std::collections::BTreeSet;
 
 impl Receipts for Memory {
     fn save_receipt(&self, receipt: &Receipt) -> Result<String, String> {
+        self.access("save_receipt", false, |state| save_receipt_state(state, receipt))
+    }
+
+    fn save_receipt_with_caller_env(&self, receipt: &Receipt, env: &CallerEnv) -> Result<String, String> {
         self.access("save_receipt", false, |state| {
-            let id = receipt.id();
-            for held in &receipt.tests {
-                let key = state.runs.iter().find(|(_, runs)| runs.iter().any(|(o, _, _)| o.id == held.result)).map(|(k, _)| k.clone());
-                let Some(key) = key.filter(|k| k.0 == held.test) else { continue };
-                if state.runs[&key].iter().any(|(o, forgotten, _)| !forgotten && failing(&o.outcome)) {
-                    return Err(format!("{REFUSED_RECEIPT}{} is disputed: a run of the same code did not pass.", held.test));
-                }
-            }
-            if let Some(child) = receipt.children.iter().find(|child| !state.receipts.iter().any(|(key, _)| key == *child)) {
-                return Err(format!("{REFUSED_RECEIPT}the receipt below it, {}, no longer holds.", &child[..child.len().min(12)]));
-            }
-            if !state.receipts.iter().any(|(key, _)| *key == id) {
-                state.receipts.push((id.clone(), receipt.clone()));
-                super::prune_receipts::prune_receipts(state, &receipt.node, &receipt.level);
-            }
+            let id = save_receipt_state(state, receipt)?;
+            state.receipt_envs.insert(id.clone(), env.clone());
             Ok(id)
+        })
+    }
+
+    fn caller_env_of_receipt(&self, id: &str) -> Result<Option<CallerEnv>, String> {
+        self.access("caller_env_of_receipt", true, |state| {
+            Ok(state.receipts.iter().any(|(key, _)| key == id)
+                .then(|| state.receipt_envs.get(id).cloned().unwrap_or_default()))
         })
     }
 
@@ -40,7 +38,7 @@ impl Receipts for Memory {
     }
 }
 
-pub(super) fn remove_standing_on(receipts: &mut Vec<(String, Receipt)>, tests: &[&str]) {
+pub(super) fn remove_standing_on(receipts: &mut Vec<(String, Receipt)>, tests: &[&str]) -> BTreeSet<String> {
     let mut doomed: BTreeSet<String> =
         receipts.iter().filter(|(_, r)| r.tests.iter().any(|t| tests.contains(&t.test.as_str()))).map(|(id, _)| id.clone()).collect();
     loop {
@@ -53,4 +51,5 @@ pub(super) fn remove_standing_on(receipts: &mut Vec<(String, Receipt)>, tests: &
         doomed.extend(above);
     }
     receipts.retain(|(id, _)| !doomed.contains(id));
+    doomed
 }

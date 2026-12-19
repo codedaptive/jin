@@ -4,7 +4,7 @@ use super::super::Reports;
 use cjin_cases::{TestCase, TestKind};
 use cjin_execution::Refused;
 use cjin_rows::{Row, WT};
-use cjin_runner::{RunError, TestRun};
+use cjin_runner::{Reason, RunError, TestRun};
 
 #[test]
 fn refused_selects_fatal_early_or_pending() {
@@ -23,7 +23,7 @@ fn refused_selects_fatal_early_or_pending() {
         }),
         ("fatal wins", early.clone(), RunError::Fatal("fatal".into()), RunError::Fatal("fatal".into())),
         ("early failure", early, pending(), RunError::Partial(vec![Some(TestRun {
-            reason: None,
+            reason: Some(Reason::Reported),
             leftovers: vec![], input_gap: 0, outcome: "fail".into(), why: String::new(),
             output: "failed".into(), duration_ms: 5, rows: vec![Row::new(WT, "left/out.rs", "hash")], group: None,
         }), None])),

@@ -18,7 +18,7 @@ fn existing_version_reopens_read_only() {
 fn future_jin_schema_is_refused() {
     let dir = tempfile::tempdir().unwrap();
     let id = "future";
-    let schema = SchemaDeclaration::new("ccjin", 9, vec![]);
+    let schema = SchemaDeclaration::new("ccjin", 12, vec![]);
     drop(Db::open(&store_path(dir.path(), id), &schema, OpenMode::Write).unwrap());
     for mode in [OpenMode::Write, OpenMode::ReadOnly] {
         let message = open_store(dir.path(), id, mode).err().expect("future schema").to_string();
@@ -46,7 +46,7 @@ fn only_an_unfinished_proof_announces_a_continuation() {
 
 #[test]
 fn the_newest_registration_is_the_one_saved_last_even_within_one_millisecond() {
-    use cjin_store::{Observations, RegistrationIndex, SavedRun};
+    use cjin_store::{Newest, Observations, RegistrationIndex, SavedRun};
     let dir = tempfile::tempdir().unwrap();
     let db = open_store(dir.path(), "sequence", OpenMode::Write).unwrap();
     let test = "p:quick";
@@ -54,7 +54,10 @@ fn the_newest_registration_is_the_one_saved_last_even_within_one_millisecond() {
         for key in ["older", "newer"] {
             let run = SavedRun { test, key, rows: &[], duration_ms: 1, platform: "p", outcome: "pass", output: "", caller: "t", group: None };
             db.save_run(&run).unwrap();
-            let latest = db.registrations_of(&[test.to_string()]).unwrap().latest_key[test].clone();
+            let regs = db.registrations_of(&[test.to_string()]).unwrap();
+            let Newest::Usable(latest) = &regs.latest_key[test] else {
+                panic!("round {round}: newest registration is unusable");
+            };
             assert_eq!(latest, key, "round {round}: two saves in one millisecond tied");
         }
     }

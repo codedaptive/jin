@@ -2,14 +2,14 @@ use super::{cargo, Cargo};
 use std::path::Path;
 
 impl Cargo<'_> {
-    pub(super) fn clean_packages(&self, workspace: &Path, manifest: &str, packages: &[String]) -> Result<(), String> {
+    pub(super) fn clean_packages(&self, workspace: &Path, manifest: &str, packages: &[String], reason: &str) -> Result<(), String> {
         let mut clean = std::process::Command::new(cargo());
         clean.envs(self.target_env(workspace));
         clean.current_dir(self.ctx.evaluator.top()).args(["clean", "--profile", "test", "--manifest-path", manifest]);
         for package in packages {
             clean.args(["-p", package]);
         }
-        cjin_runner::run_bounded(&mut clean)?.output("cargo clean")?;
+        cjin_runner::run_bounded(&mut clean)?.output("cargo clean", reason)?;
         Ok(())
     }
 }

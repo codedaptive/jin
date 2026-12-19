@@ -7,7 +7,8 @@ fn is_left_out(path: &str, left_out: &BTreeSet<String>) -> bool {
 }
 
 fn stale_names(detail: &str) -> Option<impl Iterator<Item = &str>> {
-    let (_, list) = detail.split_once(" on disk from the index: ")?;
+    let list = detail.strip_prefix("pending: ")
+        .or_else(|| detail.split_once(" on disk from the index: ").map(|(_, list)| list))?;
     let names = list.split(", ");
     let truncated = names.clone().any(|name| {
         name.strip_prefix('+').and_then(|s| s.strip_suffix(" more"))
