@@ -6,6 +6,7 @@ are `rit`.
 
 | Public operation | Condition | Test |
 |---|---|---|
+| `prove_on_clock`, `proven_on_clock` | SPEC-jin 10.13, 13.5: like `prove` and `proven`, respectively, but the last argument supplies the clock (`&(dyn Fn() -> Duration + Sync)`) instead of the real clock. Each call allows 60 seconds in all to check stored results, receipts and listings before the first launch. If the check reaches its deadline, `Report.check_deadline` is `Some(CheckDeadline)` and what was checked stands. | `the_deadline_keeps_what_it_checked_and_runs_only_the_unchecked`, `proven_keeps_the_receipts_it_checked`, `a_listing_walk_past_the_deadline_is_made_afresh` |
 | `prove`, `--plan` | 11.9: a changed Rust, Python or Swift file in scope that no runner covers (roots, pytest's every .py, Ting's reach to a root test, a stored result's reads or build inputs) is refused as a fault (exit 4, before `--plan` output and before any build) naming the file; other kinds, deleted files and zones not visited are not | `no_runner_refuses` |
 | `prove` | The tests the change reaches run; when every test of the level holds the receipt is written, with each file's hash. | `run_and_write` |
 | `prove` | A receipt that matches the code is trusted and said: nothing below it runs. | `trust` |

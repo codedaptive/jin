@@ -4,6 +4,7 @@ Data. Reports describe executed tests separately from cached answers.
 
 | Public operation | Condition | Test |
 |---|---|---|
+| `CheckDeadline`, `CheckDeadline::json, line` | SPEC-jin 10.13, 13.5: `json()` returns an object with the five fields `rows_to_check`, `rows_checked`, `node`, `level` and `seconds_in` as keys. `Report::json` gives that object under `check_deadline`, or `null` if the check did not reach its deadline. When it does, `Report::text` includes `line()` once: `check-deadline: checking stored results before the first launch reached its limit at NODE LEVEL after S.S s: N of M checked; checked results stand and nothing unchecked answers.` The deadline is logged as `check-deadline`, never a finding, refusal or fault, and does not change the exit code. | `check_deadline_is_structured_in_json_and_said_once_in_text` |
 | `Feedback::json, text` | A finding states its nature. Disabled recommendations remain null in JSON. | `feedback_names_its_nature_and_an_optional_recommendation` |
 | `Report::json, text` | Output preserves the disputed flag, failure details, counts and exit code. | `report_distinguishes_ran_from_disputed_answers` |
 | `Report::json` | SPEC-jin 10.11: A shown test message is at most its last 50 lines and 16,384 bytes, in text and `--json` alike; when cut, one line before it says `N earlier lines (B bytes) not shown`; pass and unproven carry no JSON message. | `reports_bound_only_failure_messages_in_both_formats`, `bounds_the_display_suffix_by_lines_and_bytes` |
