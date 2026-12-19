@@ -242,34 +242,39 @@ impl Run<'_> {
         Ok(Decision::Picked(picked))
     }
 
-    pub(crate) fn unlistable(&self) -> Result<BTreeMap<(String, String), String>, String> {
-        let mut out = BTreeMap::new();
+    pub(crate) fn unlistable(&self) -> Result<BTreeMap<(String, String), (String, Vec<String>)>, String> {
+        let mut out: BTreeMap<(String, String), (String, Vec<String>)> = BTreeMap::new();
         for (id, level) in &self.order {
             let Some(Decision::Picked(picked)) = self.decided.get(&(id.clone(), level.clone())) else { continue };
-            let roots: BTreeSet<String> = self.needed(id, picked)?.into_iter().map(|(runner, _, target)| format!("{runner}:{target}")).collect();
-            for source in roots {
+            let roots: BTreeSet<(String, String)> = self.needed(id, picked)?.into_iter()
+                .map(|(runner, _, target)| (format!("{runner}:{target}"), target)).collect();
+            for (source, target) in roots {
                 if let Some(why) = self.listing_failed(&source)? {
-                    out.entry((id.clone(), level.clone())).or_insert(format!(
+                    let entry = out.entry((id.clone(), level.clone())).or_insert_with(|| (format!(
                         "its tests cannot be known: the last listing of {source} failed for the files it holds now ({why}). Fix \
                          what stopped it."
-                    ));
+                    ), Vec::new()));
+                    entry.1.push(target);
                 }
             }
         }
         Ok(out)
     }
 
-    pub(crate) fn plan(&self, report: &mut Report, unlistable: &BTreeMap<(String, String), String>, known: &BTreeMap<String, Known>) {
+    pub(crate) fn plan(&self, report: &mut Report, unlistable: &BTreeMap<(String, String), (String, Vec<String>)>,
+        known: &BTreeMap<String, Known>) {
         let mut named = BTreeSet::new();
         let reached = |file: &String| self.scope.guessed.contains(file) || self.scope.reach.values().any(|r| r.tests.contains_key(file));
         let touched: BTreeSet<String> = self.scope.touched_undeclared().into_iter().filter(reached)
             .filter(|f| !known.contains_key(f) && !self.undeclared(f, known)).collect();
         for (id, level) in &self.order {
             let Some(Decision::Picked(picked)) = self.decided.get(&(id.clone(), level.clone())) else { continue };
-            if let Some(why) = unlistable.get(&(id.clone(), level.clone())) {
+            let unknown_roots = unlistable.get(&(id.clone(), level.clone()));
+            if let Some((why, _)) = unknown_roots {
                 report.planned.push(format!("{id} {level}: {why}"));
-                continue;
             }
+            let failed_roots = unknown_roots.map_or(&[][..], |(_, roots)| roots.as_slice());
+            let listed = |file: &&String| !failed_roots.iter().any(|root| crate::scope::within(std::slice::from_ref(root), file));
             let before = report.planned.len();
             if let Some(all) = &picked.all {
                 report.planned.push(format!("{id} {level}: every test ({all})"));
@@ -278,11 +283,11 @@ impl Run<'_> {
                 }
             }
             let declared = |file: &&String| self.scope.declared.contains_key(*file);
-            for (file, why) in picked.files.iter().filter(|(file, _)| declared(file)) {
+            for (file, why) in picked.files.iter().filter(|(file, _)| declared(file) && listed(file)) {
                 report.planned.push(format!("{id} {level}: the tests in {file} ({})", why.join(", ")));
             }
             let mut unknown = Vec::new();
-            for (file, why) in picked.files.iter().chain(&picked.uncertain).filter(|(file, _)| !declared(file)) {
+            for (file, why) in picked.files.iter().chain(&picked.uncertain).filter(|(file, _)| !declared(file) && listed(file)) {
                 match known.get(file) {
                     _ if self.undeclared(file, known) => {
                         report.planned.push(format!("{id} {level}: the tests in {file}, which declares no level ({})", why.join(", ")));
@@ -300,13 +305,13 @@ impl Run<'_> {
             if !unknown.is_empty() {
                 report.planned.push(not_yet_known(id, level, &unknown));
             }
-            for (file, why) in picked.uncertain.iter().filter(|(file, _)| declared(file)) {
+            for (file, why) in picked.uncertain.iter().filter(|(file, _)| declared(file) && listed(file)) {
                 report.planned.push(format!("{id} {level}: the tests in {file} no earlier run saw read the change ({})", why.join(", ")));
             }
             for (test, why) in &picked.ids {
                 report.planned.push(format!("{id} {level}: {test}, if it is a test of this level ({})", why.join(", ")));
             }
-            if report.planned.len() == before {
+            if report.planned.len() == before && unknown_roots.is_none() {
                 let mine: Vec<&str> = touched.iter().filter(|file| match self.scope.zone_of(file) {
                     Some(zone) => zone == *id,
                     None => id == ROOT,

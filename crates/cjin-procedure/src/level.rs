@@ -38,9 +38,7 @@ impl Run<'_> {
             None => return Ok(Step::Blocked(format!("{level} was not decided in {id}"))),
         };
         let world = self.world;
-        if let Some(source) = self.failed_for(id, level) {
-            return Ok(Step::Blocked(format!("{level} did not hold in {id} (the listing of {source} failed)")));
-        }
+        let unlisted_root = self.failed_for(id, level).cloned();
         let stored = match self.prepared.remove(&key) {
             Some(stored) => stored,
             None => self.prepare(id, level, &picked, report)?,
@@ -72,8 +70,9 @@ impl Run<'_> {
         let unknown = |refusal: &Option<String>| refusal.iter().flat_map(|r| r.lines()).filter(|l| l.starts_with("unknown test ")).count();
         let silent = unknown(&report.refusal).saturating_sub(unknown(&refusal));
         let unlisted = self.unlisted_in(id);
-        if failed > 0 || left > 0 || unlisted > 0 || report.refusal != refusal {
+        if unlisted_root.is_some() || failed > 0 || left > 0 || unlisted > 0 || report.refusal != refusal {
             let mut why = Vec::new();
+            if let Some(source) = &unlisted_root { why.push(format!("the listing of {source} failed")); }
             if unlisted > 0 { why.push(format!("{unlisted} could not be listed")); }
             if failed > 0 { why.push(format!("{failed} did not pass")); }
             if silent > 0 { why.push(format!("{silent} got no result from the runner, an error and never a pass")); }

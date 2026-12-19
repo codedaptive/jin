@@ -1,7 +1,7 @@
 // codechi:test rit
 //! One test per fix of the k4 review (items 1 to 4) and per ruling 39, against the stand-ins.
 mod stand_ins;
-use cjin_store::Receipts;
+use cjin_store::{Observations, Receipts};
 use stand_ins::{id, ran, Repo};
 
 #[test]
@@ -34,6 +34,49 @@ fn a_root_whose_listing_failed_blocks_its_level_and_writes_no_receipt() {
     let (full, _) = repo.prove("zut", Some("a"), false, true);
     assert_ne!(full.exit, 0);
     assert_eq!(repo.store.latest_receipt("zone:a", "zut").unwrap(), None, "a failed listing gave a receipt");
+}
+
+#[test]
+fn a_node_with_a_failed_root_runs_its_listed_picks() {
+    let mut repo = Repo::new();
+    repo.roots = vec!["a/good".into(), "a/bad".into()];
+    repo.cargo_roots.clear();
+    repo.faulting = vec!["py:a/bad".into()];
+    for file in ["a/good/test_good.py", "a/bad/test_bad.py"] {
+        repo.states.insert(file.into(), "1".into());
+        repo.base.insert(file.into(), "1".into());
+        repo.declared.push((file.into(), "zut".into()));
+        repo.outcomes.insert(id(file), "pass".into());
+        repo.reaches.get_mut("a/src.py").unwrap().push(file.into());
+    }
+    repo.edit("a/src.py", "2");
+    let (report, _) = repo.prove("zit", Some("a"), false, false);
+    let test = id("a/good/test_good.py");
+    assert!(report.ran.iter().any(|run| run.case.id == test), "{}", report.text());
+    assert!(!repo.store.observations_of(&[test]).unwrap().is_empty(), "{}", report.text());
+    assert!(report.not_run.iter().any(|line| line.contains("did not hold") && line.contains("the listing of py:a/bad failed")), "{}", report.text());
+    assert_eq!(repo.store.latest_receipt("zone:a", "zut").unwrap(), None, "{}", report.text());
+    assert_eq!(report.exit, 4, "{}", report.text());
+}
+
+#[test]
+fn plan_lists_the_listed_picks_beside_the_unknown_line() {
+    let mut repo = Repo::new();
+    repo.roots = vec!["a/good".into(), "a/bad".into()];
+    repo.cargo_roots.clear();
+    repo.broken = vec!["py:a/bad".into()];
+    for file in ["a/good/test_good.py", "a/bad/test_bad.py"] {
+        repo.states.insert(file.into(), "1".into());
+        repo.base.insert(file.into(), "1".into());
+        repo.declared.push((file.into(), "zut".into()));
+        repo.outcomes.insert(id(file), "pass".into());
+        repo.reaches.get_mut("a/src.py").unwrap().push(file.into());
+    }
+    repo.edit("a/src.py", "2");
+    repo.prove("zut", Some("a"), false, false);
+    let (report, _) = repo.prove("zut", Some("a"), true, false);
+    assert!(report.planned.iter().any(|line| line.contains("zone:a zut: its tests cannot be known: the last listing of py:a/bad failed")), "{}", report.text());
+    assert!(report.planned.iter().any(|line| line.contains("zone:a zut: the tests in a/good/test_good.py (")), "{}", report.text());
 }
 
 #[test]
