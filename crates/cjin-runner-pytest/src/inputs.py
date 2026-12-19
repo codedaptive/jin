@@ -57,7 +57,6 @@ def find_spec(self, fullname, target=None):
 
 sys.addaudithook(observe)
 finder.find_spec = find_spec
-import platform
 import pytest
 
 warm_environment()
@@ -102,7 +101,4 @@ try:
     sys.exit(pytest.main(sys.argv[1:], plugins=[SelectedNode()]))
 finally:
     finishing = True
-    write_scans(
-        destination, probes, startup, framework - explicit, results(), session_reads,
-        versions={"python": platform.python_version(), "pytest": pytest.__version__},
-    )
+    write_scans(destination, probes, startup, framework - explicit, results(), session_reads)

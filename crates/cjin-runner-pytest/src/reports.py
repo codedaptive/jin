@@ -61,9 +61,7 @@ class CaseReports:
 
 def phase_status(report):
     if hasattr(report, "wasxfail"):
-        if report.when == "setup":
-            return "skipped" if str(report.wasxfail).startswith("[NOTRUN]") else "xfailed"
-        return "passed" if report.when == "call" else "error"
+        return "skipped" if report.when == "setup" else "passed"
     return "error" if report.failed and report.when != "call" else report.outcome
 
 
@@ -90,8 +88,6 @@ def results():
             outcome = "fail"
         elif "error" in statuses:
             outcome = "error"
-        elif "xfailed" in statuses and set(statuses) <= {"passed", "xfailed"}:
-            outcome = "pass"
         elif "skipped" in statuses and set(statuses) <= {"passed", "skipped"}:
             outcome = "skipped"
         elif len(names) == 3 and set(statuses) == {"passed"}:
@@ -101,5 +97,5 @@ def results():
         text = "\n".join(filter(None, texts))
         if node in subtests_failed and outcome in ("pass", "skipped"):
             outcome, text = "fail", (text + subtests_failed[node]).strip()
-        rows[node] = (outcome, text, round(sum(times) * 1000), sorted(case_reads.get(node, ())))
+        rows[node] = (outcome, text, round(sum(times) * 1000), sorted(case_reads[node]))
     return rows

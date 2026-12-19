@@ -19,12 +19,18 @@ pub use worktree_top::worktree_top;
 use vcs_read::vcs_read;
 use ccvcslib::Vcs;
 use cjin_repo::{FileStates, Files, Repo, Repository};
+use cjin_repo::LiveSet;
+mod live_folders;
+mod live_set;
 use cjin_tree::CommitTree;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 pub struct Git;
 impl Repository for Git {
+    fn live_set(&self, top: &Path) -> Result<Option<LiveSet>, String> {
+        live_set::live_set(top)
+    }
     fn files(&self, top: &Path) -> Result<Files, String> {
         let entries = vcs_read("git ls-files", |vcs| vcs.tracked_entries(top), |e| format!("tracked files: {e}"))?;
         let tracked: std::collections::BTreeSet<String> =

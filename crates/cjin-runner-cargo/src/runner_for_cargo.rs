@@ -5,10 +5,6 @@ use cjin_runner::{Discovery, ListingError, Runner, Uncollected};
 use std::collections::{BTreeMap, BTreeSet};
 
 impl Runner for Cargo<'_> {
-    fn tool_versions(&self, runner: &RunnerConfig) -> Option<Vec<(String, String)>> {
-        self.learned_versions(runner)
-    }
-
     fn ting_not_ready(&self) -> Option<cjin_ting::TingError> { self.ting_failed.get().cloned() }
 
     fn file_of(&self, case: &TestCase) -> Result<String, String> {
@@ -50,6 +46,7 @@ impl Runner for Cargo<'_> {
         rows.extend(build.library.iter().cloned());
         let mut compiled: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
         for (target, binary) in &build.binaries {
+            let harness_start = rows.len();
             rows.extend(self.outputs.lock().unwrap_or_else(|e| e.into_inner()).harness(self, binary)?
                 .ok_or_else(|| pending(artifacts::Artifacts::missing_harness(binary), listed.tests.clone()))?);
             let names = cargo_list(binary, &top.join(root)).map_err(|e| pending(e, listed.tests.clone()))?;
@@ -70,6 +67,13 @@ impl Runner for Cargo<'_> {
             }
             compiled.insert(target.clone(), files);
             rows.extend(read);
+            let mut record = self.harness_graph(&build, root, kind, name)
+                .map_err(|e| pending(e, listed.tests.clone()))?;
+            record.extend(build_level_rows(ctx, root));
+            record.extend_from_slice(&rows[harness_start..]);
+            record.sort();
+            record.dedup();
+            self.keep_built_from(root, target, &record);
         }
         if build.has_lib && !self.listing_only {
             let names = build.doc_names(top, root).map_err(|e| pending(e, listed.tests.clone()))?;
@@ -93,7 +97,10 @@ impl Runner for Cargo<'_> {
             _ => Err(format!("{} is outside the selected cargo target", c.id)),
         }).collect::<Result<Vec<_>, _>>()?;
         if kind == "doc" && names.len() != 1 { return Err("rustdoc requires an isolated example".to_string().into()); }
-        self.ran.lock().unwrap_or_else(|e| e.into_inner()).insert(case.runner.clone());
         self.trace(cases, &names)
+    }
+
+    fn builds_from(&self, case: &TestCase, file: &str) -> Option<bool> {
+        self.built_from(case, file)
     }
 }

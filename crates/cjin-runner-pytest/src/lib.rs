@@ -22,7 +22,6 @@ mod trace;
 mod packages;
 pub use packages::packages;
 mod pytest;
-mod pytest_versions;
 mod pytest_bridge;
 pub use pytest::Pytest;
 pub use pytest_bridge::Pytest;
@@ -32,10 +31,6 @@ use std::time::Duration;
 pub const SCAN_WRITER: &str = include_str!("writer.py");
 
 impl Runner for Pytest<'_> {
-    fn tool_versions(&self, runner: &RunnerConfig) -> Option<Vec<(String, String)>> {
-        self.versions.lock().unwrap_or_else(|e| e.into_inner()).get(&runner.name).cloned()
-    }
-
     fn list(&self, runner: &RunnerConfig, root: &str) -> Result<Discovery, ListingError> {
         let (discovery, uncollected) = self.list_collected(runner, root)?;
         if uncollected.is_empty() {
@@ -63,8 +58,13 @@ impl Runner for Pytest<'_> {
                 .collect();
         let env = python_env(ctx);
         let mut run = ctx.tracer.trace(
-            &python, &args, ctx.evaluator.top(), &session::inherited(&ctx.config.caller_env, true),
-            &env, cjin_runner::build_limit().0.min(Duration::from_secs(300)), ctx.tools,
+            &python,
+            &args,
+            ctx.evaluator.top(),
+            &session::inherited(&ctx.config.caller_env, true),
+            &env,
+            cjin_runner::build_limit().0.min(Duration::from_secs(300)),
+            ctx.tools,
         );
         if cjin_runner::stop_requested() {
             return Err(cjin_runner::told_to_stop(&format!("Listing {root}")).into());

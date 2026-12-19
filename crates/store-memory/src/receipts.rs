@@ -7,9 +7,9 @@ impl Receipts for Memory {
         self.access("save_receipt", false, |state| {
             let id = receipt.id();
             for held in &receipt.tests {
-                let key = state.runs.iter().find(|(_, runs)| runs.iter().any(|(o, _, _)| o.id == held.result)).map(|(k, _)| k.clone());
+                let key = state.runs.iter().find(|(_, runs)| runs.iter().any(|(o, ..)| o.id == held.result)).map(|(k, _)| k.clone());
                 let Some(key) = key.filter(|k| k.0 == held.test) else { continue };
-                if state.runs[&key].iter().any(|(obs, forgotten, output)| {
+                if state.runs[&key].iter().any(|(obs, forgotten, output, _)| {
                     let Ok(skipped) = cjin_rows::skip(&obs.outcome, || Ok::<_, std::convert::Infallible>([output]));
                     !forgotten && obs.outcome != "pass" && !skipped
                 }) {
@@ -21,7 +21,6 @@ impl Receipts for Memory {
             }
             if !state.receipts.iter().any(|(key, _)| *key == id) {
                 state.receipts.push((id.clone(), receipt.clone()));
-                super::prune_receipts::prune_receipts(state, &receipt.node, &receipt.level);
             }
             Ok(id)
         })

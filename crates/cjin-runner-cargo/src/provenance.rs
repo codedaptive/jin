@@ -45,6 +45,7 @@ impl Cargo<'_> {
             }
         }
         let target = std::path::Path::new(meta["target_directory"].as_str().ok_or("missing target directory")?);
+        let work = resolved(target);
         for (index, (unit, mut kinds)) in units.iter().zip(paths).enumerate() {
             let identity = key(&unit.message, evaluator.top(), target);
             let prior = self.store.build_reads(store, &identity, &unit.hash);
@@ -62,7 +63,7 @@ impl Cargo<'_> {
             if kinds.is_empty() {
                 return Err(format!("no compiler trace for {}", unit.image.display()));
             }
-            kinds.retain(|p, _| !evaluator.private(p) || evaluator.declared_outside(p));
+            kinds.retain(|p, _| !evaluator.private(p) || evaluator.declared_outside(p) || resolved(p).starts_with(&work));
             if let Err(reason) = files.classify(index, unit, &mut kinds, &mut edges[index],
                 &|p| evaluator.declared_outside(p),
                 &|p| super::absent_untracked::absent_untracked(evaluator, self.ctx.tracked, p)) {

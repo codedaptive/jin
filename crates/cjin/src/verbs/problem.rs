@@ -28,6 +28,5 @@ pub(crate) fn problem(mut report: Report, error: &str, json: bool, allow_finding
             }
         }
     }
-    println!("{}", if json { report.json() } else { report.text() });
-    report.exit
+    crate::answer::answer(&format!("{}\n", if json { report.json() } else { report.text() }), report.exit)
 }

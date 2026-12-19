@@ -42,7 +42,6 @@ impl Pytest<'_> {
         let _ = std::fs::remove_file(&failed);
         let _ = std::fs::remove_file(&stop);
         let mut reports = results::Reports::new();
-        let mut versions = None;
         let mut code = None;
         let mut unscanned = None;
         let result = execute(
@@ -51,11 +50,11 @@ impl Pytest<'_> {
             started,
             Command {
                 program: python, cases: cases.len(), args, cwd: ctx.evaluator.top().to_owned(), env: python_env(ctx), rows: Vec::new(),
-                graph: None, quiet: None, grace: if cases.len() > 1 { STOP_GRACE } else { std::time::Duration::ZERO },
+                graph: None, quiet: None, grace: if cases.len() > 1 { SELF_STOP_ALLOWANCE } else { std::time::Duration::ZERO },
             },
             |trace| {
                 code = trace.code;
-                scans::read(&scans, trace, &mut reports, ctx, &mut versions).or_else(|error| {
+                scans::read(&scans, trace, &mut reports, ctx).or_else(|error| {
                     if results::early(cases, &results::read_failed(&failed)).is_none() {
                         return Err(error);
                     }
@@ -70,9 +69,6 @@ impl Pytest<'_> {
             &|_inputs_not_known| {},
         );
         let _ = std::fs::remove_file(&selected);
-        if let Some(pair) = versions {
-            self.versions.lock().unwrap_or_else(|e| e.into_inner()).entry(runner.name.clone()).or_insert(pair);
-        }
         let early = results::read_failed(&failed);
         let _ = std::fs::remove_file(&failed);
         let stopped = std::fs::read_to_string(&stop).ok();
@@ -90,8 +86,7 @@ impl Pytest<'_> {
     }
 }
 
-/// How long after the bound, or a test's own limit, a run of several tests that ends itself there is given to end.
-const STOP_GRACE: std::time::Duration = std::time::Duration::from_secs(5);
+const SELF_STOP_ALLOWANCE: std::time::Duration = std::time::Duration::from_secs(5);
 
 /// The limits a run of `cases` tests ends itself at (`stop.py`): the invocation's bound, in seconds since the epoch,
 /// and the limit on one test; neither for a run of one test, which Jin stops itself.
