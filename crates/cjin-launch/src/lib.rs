@@ -6,6 +6,7 @@ mod record;
 mod refused;
 #[cfg(test)]
 mod refused_tests;
+mod run_unit;
 mod run_watched;
 mod schedule;
 mod slow_line;
@@ -77,11 +78,11 @@ impl Launch {
         };
         let started = schedule::schedule(&units, jobs, &this.exclusive, |unit| this.need(unit), ready,
             |unit: &[&TestCase]| refused::refused(this, run_watched::run_watched(&this.file(unit[0]), || run(unit))),
-            learn, LEARNING, |unit, attempts| {
+            learn, LEARNING, |unit, batch| {
             let start = starts[unit];
             let mut completed = Vec::new();
             let mut go_on = true;
-            for (offset, attempt) in attempts.into_iter().enumerate() {
+            for (offset, attempt) in batch {
                 let (case, why) = &cases[start + offset];
                 if !go_on {
                     if let Some(Ok(run)) = attempt {

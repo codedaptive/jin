@@ -36,6 +36,7 @@ fn schedule_passes_over_units_that_do_not_fit() {
             |unit| {
                 launched.lock().unwrap().push(needs[&unit[0].id].0);
                 Ok(vec![TestRun {
+                    reason: None,
                     input_gap: 0, outcome: "pass".into(), why: String::new(), output: String::new(),
                     leftovers: vec![], duration_ms: 1, rows: vec![], group: None,
                 }])
