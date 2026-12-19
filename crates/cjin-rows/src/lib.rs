@@ -1,5 +1,7 @@
 mod is_build_output;
 pub use is_build_output::is_build_output;
+mod is_unreadable;
+pub use is_unreadable::is_unreadable;
 mod left_out_read;
 pub use left_out_read::left_out_read;
 mod skip;
@@ -67,9 +69,9 @@ impl Row {
     }
 }
 
-/// Path states for missing entries and directories.
 pub const ABSENT: &str = "-";
 pub const DIRECTORY: &str = "d";
+pub const UNREADABLE: &str = "unreadable:";
 
 /// The git blob id of `bytes`: the SHA-1 of `blob <length>\0` and the bytes, in hex, as `git hash-object` gives.
 pub fn blob_id(bytes: &[u8]) -> String {

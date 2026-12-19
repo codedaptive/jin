@@ -106,30 +106,175 @@ fn changed_since_keeps_a_path_the_sparse_folder_leaves_out() {
 
 #[cfg(unix)]
 #[test]
-fn an_unreadable_declared_outside_file_remains_present() {
+fn an_unreadable_file_is_never_equal_between_calls_and_unchanged_within_a_run() {
     use std::os::unix::fs::PermissionsExt;
+    use std::time::{Duration, SystemTime};
 
     let tmp = tempfile::tempdir().unwrap();
     let outside = outside_folder();
-    let file = outside.path().join("unreadable.bin");
+    let out = outside.path().join("unreadable.bin");
+    let wt = tmp.path().join("unreadable.rs");
+    for file in [&out, &wt] {
+        std::fs::write(file, "one").unwrap();
+    }
+    let out_name = out.to_string_lossy().into_owned();
+    let eval = Evaluator::new(tmp.path()).with_outside(&[out_name.clone()]);
+    let files = [(OUT, out_name.as_str(), &out), (WT, "unreadable.rs", &wt)];
+    let metadata: Vec<_> = files.iter().map(|(_, _, file)| std::fs::metadata(file).unwrap()).collect();
+    for (_, _, file) in &files {
+        std::fs::set_permissions(file, std::fs::Permissions::from_mode(0o000)).unwrap();
+    }
+    if files.iter().any(|(_, _, file)| std::fs::read(file).is_ok()) {
+        for ((_, _, file), meta) in files.iter().zip(&metadata) {
+            std::fs::set_permissions(file, meta.permissions()).unwrap();
+        }
+        return;
+    }
+    let after = SystemTime::now() + Duration::from_secs(3600);
+    let mut observations = Vec::new();
+    for ((kind, name, _), meta) in files.iter().zip(&metadata) {
+        let modified = meta.modified().unwrap().duration_since(SystemTime::UNIX_EPOCH).unwrap();
+        let legacy = format!("unreadable:{}:{}.{:09}", meta.len(), modified.as_secs(), modified.subsec_nanos());
+        let first = eval.now(kind, name);
+        eval.forget();
+        let second = eval.now(kind, name);
+        let mut comparisons = Vec::new();
+        for hash in [legacy, "unreadable:1.000000001".to_string()] {
+            eval.forget();
+            let row = Row::new(*kind, *name, &hash);
+            comparisons.push((eval.current(&row), hash));
+        }
+        let changed = eval.changed_since(std::slice::from_ref(&first), after);
+        observations.push((first, second, comparisons, changed));
+    }
+    for ((_, _, file), meta) in files.iter().zip(&metadata) {
+        std::fs::set_permissions(file, meta.permissions()).unwrap();
+    }
+    for (first, second, comparisons, changed) in observations {
+        assert!(first.hash.starts_with("unreadable:"), "{first:?}");
+        assert_ne!(first.hash, ABSENT);
+        assert_eq!(first.hash, second.hash);
+        for (current, stored) in comparisons {
+            assert_ne!(current, stored);
+        }
+        assert_eq!(changed, None);
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_path_that_becomes_unreadable_during_a_run_has_changed() {
+    use std::os::unix::fs::PermissionsExt;
+    use std::time::{Duration, SystemTime};
+
+    let tmp = tempfile::tempdir().unwrap();
+    let outside = outside_folder();
+    let file = outside.path().join("data.bin");
     std::fs::write(&file, "one").unwrap();
-    let permissions = std::fs::metadata(&file).unwrap().permissions();
-    let eval = Evaluator::new(tmp.path()).with_outside(&[file.to_string_lossy().into_owned()]);
+    let meta = std::fs::metadata(&file).unwrap();
+    let handle = std::fs::File::options().write(true).open(&file).unwrap();
+    let name = file.to_string_lossy().into_owned();
+    let eval = Evaluator::new(tmp.path()).with_outside(&[name.clone()]);
+    let readable = eval.now(OUT, &name);
     std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o000)).unwrap();
-    let unreadable = std::fs::read(&file).is_err();
-    let after = std::time::SystemTime::now() + std::time::Duration::from_secs(3600);
-    let row = eval.now(OUT, &file.to_string_lossy());
+    if std::fs::read(&file).is_ok() {
+        std::fs::set_permissions(&file, meta.permissions()).unwrap();
+        return;
+    }
+    handle.set_modified(meta.modified().unwrap()).unwrap();
+    let after = SystemTime::now() + Duration::from_secs(3600);
     eval.forget();
-    let first = eval.current(&row);
+    let unreadable = eval.now(OUT, &name);
+    let became_unreadable = eval.changed_since(&[readable], after);
+    std::fs::set_permissions(&file, meta.permissions()).unwrap();
+    handle.set_modified(meta.modified().unwrap()).unwrap();
     eval.forget();
-    let second = eval.current(&row);
-    let changed = eval.changed_since(std::slice::from_ref(&row), after);
-    std::fs::set_permissions(&file, permissions).unwrap();
-    assert!(unreadable, "file must be unreadable");
-    assert_ne!(row.hash, ABSENT);
-    assert_eq!(first, row.hash);
-    assert_eq!(second, row.hash);
-    assert_eq!(changed, None);
+    let became_readable = eval.changed_since(&[unreadable], after);
+    assert_eq!(became_unreadable.as_deref(), Some(name.as_str()));
+    assert_eq!(became_readable.as_deref(), Some(name.as_str()));
+
+    std::fs::write(tmp.path().join("w.rs"), "one").unwrap();
+    std::fs::write(tmp.path().join("control.rs"), "one").unwrap();
+    std::fs::create_dir(tmp.path().join("d")).unwrap();
+    std::fs::write(tmp.path().join("d/a.rs"), "one").unwrap();
+    let mut results = Vec::new();
+    for (kind, name, lock) in [(WT, "w.rs", true), (LIST, "d", true), (WT, "control.rs", false)] {
+        let path = tmp.path().join(name);
+        let meta = std::fs::metadata(&path).unwrap();
+        let handle = std::fs::File::open(&path).unwrap();
+        let eval = Evaluator::new(tmp.path());
+        let row = eval.now(kind, name);
+        if lock {
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o000)).unwrap();
+            let can_read = if kind == LIST { std::fs::read_dir(&path).is_ok() } else { std::fs::read(&path).is_ok() };
+            if can_read {
+                std::fs::set_permissions(&path, meta.permissions()).unwrap();
+                return;
+            }
+            if std::fs::metadata(&path).unwrap().modified().unwrap() != meta.modified().unwrap() {
+                handle.set_modified(meta.modified().unwrap()).unwrap();
+            }
+        }
+        eval.forget();
+        let changed = eval.changed_since(&[row], after);
+        if lock {
+            std::fs::set_permissions(&path, meta.permissions()).unwrap();
+        }
+        results.push((name, changed));
+    }
+    assert_eq!(results, [
+        ("w.rs", Some("w.rs".to_string())),
+        ("d", Some("d".to_string())),
+        ("control.rs", None),
+    ]);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_path_in_a_folder_jin_may_not_search_is_unreadable() {
+    use std::os::unix::fs::PermissionsExt;
+    use std::time::{Duration, SystemTime};
+
+    let tmp = tempfile::tempdir().unwrap();
+    let outside = outside_folder();
+    let locked = tmp.path().join("locked");
+    let outside_locked = outside.path().join("locked");
+    for folder in [&locked, &outside_locked] {
+        std::fs::create_dir(folder).unwrap();
+    }
+    std::fs::write(locked.join("a.rs"), "one").unwrap();
+    let out = outside_locked.join("f.bin");
+    std::fs::write(&out, "one").unwrap();
+    let permissions: Vec<_> = [&locked, &outside_locked].iter().map(|p| std::fs::metadata(p).unwrap().permissions()).collect();
+    let name = out.to_string_lossy().into_owned();
+    let eval = Evaluator::new(tmp.path()).with_outside(&[outside_locked.to_string_lossy().into_owned()]);
+    for folder in [&locked, &outside_locked] {
+        std::fs::set_permissions(folder, std::fs::Permissions::from_mode(0o000)).unwrap();
+    }
+    if [&locked, &outside_locked].iter().any(|p| std::fs::read_dir(p).is_ok()) {
+        for (folder, mode) in [&locked, &outside_locked].iter().zip(&permissions) {
+            std::fs::set_permissions(folder, mode.clone()).unwrap();
+        }
+        return;
+    }
+    let after = SystemTime::now() + Duration::from_secs(3600);
+    let mut observations = Vec::new();
+    for (kind, path) in [(WT, "locked/a.rs"), (STAT, "locked/a.rs"), (LIST, "locked"), (OUT, name.as_str())] {
+        let row = eval.now(kind, path);
+        let changed = eval.changed_since(std::slice::from_ref(&row), after);
+        observations.push((row, changed));
+    }
+    let recorded = Row::new(WT, "locked/a.rs", "blob-id");
+    let became_unreadable = eval.changed_since(&[recorded], after);
+    for (folder, mode) in [&locked, &outside_locked].iter().zip(&permissions) {
+        std::fs::set_permissions(folder, mode.clone()).unwrap();
+    }
+    for (row, changed) in observations {
+        assert!(row.hash.starts_with("unreadable:"), "{row:?}");
+        assert_ne!(row.hash, ABSENT, "{row:?}");
+        assert_eq!(changed, None, "{row:?}");
+    }
+    assert_eq!(became_unreadable.as_deref(), Some("locked/a.rs"));
 }
 
 #[test]

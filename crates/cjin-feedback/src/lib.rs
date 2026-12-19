@@ -3,7 +3,7 @@
 use cjin_cases::{TestCase, TestKind};
 use cjin_report::Feedback;
 use cjin_rows::{Row, WT};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 /// A micro-lib's size: more source files or tests than this in one crate makes its tests broad.
@@ -21,9 +21,6 @@ pub struct Looked<'a> {
     pub pytest: bool,
 }
 
-/// The feedback on `looked` (tests that `verb`: "ran" or "would run"; only tests selected in this run, ruling 68): a
-/// broad crate, named only as the package a looked-at test belongs to, slow tests, wide reads.
-/// `tests_per_package` counts the current tests of each package root; `packages` lists folders with manifests.
 pub fn feedback(
     looked: &[Looked],
     verb: &str,
@@ -91,7 +88,28 @@ pub fn feedback(
                 .then(|| format!("{} reads {n} files; test one module through its own interface.", first.id)),
         });
     }
+    out.extend(unreadable_feedback(looked, recommend));
     out
+}
+
+fn unreadable_feedback(looked: &[Looked], recommend: bool) -> Vec<Feedback> {
+    let mut paths: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    for test in looked {
+        for row in test.rows.iter().filter(|row| cjin_rows::is_unreadable(&row.hash)) {
+            paths.entry(row.name.clone()).or_default().insert(test.id.to_owned());
+        }
+    }
+    paths.into_iter().map(|(path, ids)| {
+        let tests: Vec<_> = ids.into_iter().collect();
+        let n = tests.len();
+        let list = tests.join(", ");
+        Feedback {
+            kind: "unreadable".into(),
+            tests,
+            nature: format!("Jin may not read {path}, so the {n} tests that depend on it run fresh at every call that picks them: {list}."),
+            recommendation: recommend.then(|| format!("let Jin read {path}.")),
+        }
+    }).collect()
 }
 
 /// The number of existing `.rs` worktree files per package folder (the nearest folder above each file with a `Cargo.toml`).
