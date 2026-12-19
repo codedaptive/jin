@@ -1,4 +1,5 @@
 use crate::stored_answer::stored_answer;
+use crate::stored_result::StoredResult;
 use crate::claimed::recorded;
 use crate::scope::{within, Changed, Scope};
 use crate::World;
@@ -87,12 +88,12 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
             seen.extend(found);
         }
         match stored_answer(seen, |id| store.output_for(id))? {
-            Some(answer) => {
+            StoredResult::Answer(answer) => {
                 out.foreign.extend(outside_reads(scope, level, &case.id, &foreign));
                 out.rows.push((case.id.clone(), held));
                 out.answered.push((case, answer));
             }
-            None => {
+            StoredResult::Missing(_) | StoredResult::Nothing => {
                 if pending.remove(&case.id).is_some() {
                     retired.push(case.id.clone());
                 }

@@ -19,7 +19,7 @@ impl Run<'_> {
             let newest = latest.get(test).and_then(|n| n.usable()).and_then(|key| observations.get(&(test.clone(), key.to_string())));
             let answer = crate::stored_answer::stored_answer(newest.into_iter().flatten(), |id| world.store.output_for(id))
                 .map_err(|e| format!("4:{e}"))?;
-            if answer.is_none_or(|a| a.outcome != "pass") {
+            if !matches!(answer, crate::stored_result::StoredResult::Answer(a) if a.outcome == "pass") {
                 unrun.push(test.clone());
             }
         }
