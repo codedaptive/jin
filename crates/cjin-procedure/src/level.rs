@@ -179,7 +179,7 @@ impl Run<'_> {
         if to_run.is_empty() {
             return Ok(Vec::new());
         }
-        if !(world.fits)(launch.first_need(to_run)) {
+        if !(world.fits)(launch.least_need(to_run)) {
             report.pending.extend_from_slice(to_run);
             report.remaining = report.pending.len();
             return Ok(Vec::new());

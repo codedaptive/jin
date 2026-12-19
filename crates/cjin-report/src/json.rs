@@ -24,7 +24,7 @@ impl Report {
             "left_out": self.left_out.iter().map(|(test, path)| json!({"test": test, "path": path})).collect::<Vec<_>>(),
             "findings": self.findings, "feedback": self.feedback.iter().map(|f| f.json()).collect::<Vec<_>>(),
             "receipts": self.receipts, "not_run": self.not_run, "planned": self.planned, "size": self.size,
-            "default_base": self.default_base
+            "default_base": self.default_base, "wide": self.wide
         });
         report.to_string()
     }

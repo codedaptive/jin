@@ -95,10 +95,16 @@ fn unasked_reach_forgets_the_pass_but_a_plan_does_not() {
 
 #[test]
 fn uncertain_ignored_reach_spares_only_a_pass_with_unrelated_reads() {
-    for (reads, rerun) in [(vec![], true), (vec!["a/test_three.py".into()], false)] {
+    for (name, reads, rerun) in [
+        ("unrelated", vec!["a/test_three.py".into()], false),
+        ("no reads", vec![], true),
+        ("own file", vec!["a/test_one.py".into()], true),
+    ] {
         let mut repo = fixture();
         repo.uncertain.push("a/test_one.py".into());
-        repo.outside.insert("a/test_one.py".into(), "1".into());
+        if reads.is_empty() {
+            repo.outside.insert("a/test_one.py".into(), "1".into());
+        }
         repo.reads.insert(LIVE.into(), reads);
         repo.include_ignored = true;
         assert!(ran(&prove(&repo, true)).contains(&LIVE.into()));
@@ -107,7 +113,7 @@ fn uncertain_ignored_reach_spares_only_a_pass_with_unrelated_reads() {
         assert!(!ran(&prove(&repo, false)).contains(&LIVE.into()));
         repo.include_ignored = true;
         let asked = prove(&repo, false);
-        assert_eq!(ran(&asked).contains(&LIVE.into()), rerun, "{}", asked.text());
+        assert_eq!(ran(&asked).contains(&LIVE.into()), rerun, "{name}: {}", asked.text());
     }
 }
 

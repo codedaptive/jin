@@ -182,7 +182,7 @@ fn refusal_keeps_counts_findings_and_tests_without_a_result() {
             "tests": [{"test": "p:t", "outcome": "unproven", "result_id": null, "answered": false,
                        "disputed": false, "seconds": 0.0, "why": ["new test"]}],
             "refusal": "cannot proceed", "findings": ["one finding"], "feedback": [],
-            "receipts": [], "not_run": [], "left_out": [], "planned": [], "size": null, "default_base": null
+            "receipts": [], "not_run": [], "left_out": [], "planned": [], "size": null, "default_base": null, "wide": null
         })
     );
 }
@@ -274,4 +274,15 @@ fn default_base_follows_the_summary_and_is_in_json() {
     assert_eq!(report.text().lines().collect::<Vec<_>>(), ["0 tests: 0 answered, 0 ran, 0 remaining. exit 0", line]);
     let value: serde_json::Value = serde_json::from_str(&report.json()).unwrap();
     assert_eq!(value["default_base"], line);
+}
+
+#[test]
+fn wide_reason_in_text_and_json() {
+    let report = Report { wide: Some("index pending".into()), ..Report::default() };
+    for (output, token) in [
+        (report.text(), "full set, Ting not used: index pending. exit 0"),
+        (report.json(), r#""wide":"index pending""#),
+    ] {
+        assert!(output.contains(token), "{output}");
+    }
 }

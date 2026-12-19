@@ -10,7 +10,6 @@ fn script_run(read: &str, expected: Option<&str>) {
     script_run_storing(read, expected, &[]);
 }
 
-/// `script_run` with `stored` added to the program's stored build reads.
 fn script_run_storing(read: &str, expected: Option<&str>, stored: &[cjin_rows::Row]) {
     let Some(dir) = fixture() else { return };
     let top = dir.join("work");
@@ -24,6 +23,11 @@ fn script_run_storing(read: &str, expected: Option<&str>, stored: &[cjin_rows::R
     let image = alias.join("debug/build/a/hash/out/build_script_build");
     fs::create_dir_all(image.parent().unwrap()).unwrap();
     fs::write(&image, "script").unwrap();
+    let on_disk = target.join(read);
+    if !on_disk.exists() {
+        fs::create_dir_all(on_disk.parent().unwrap()).unwrap();
+        fs::write(&on_disk, "stale").unwrap();
+    }
     let message = json!({"reason":"compiler-artifact","target":{"kind":["custom-build"]},
         "manifest_path":top.join("a/Cargo.toml"),"package_id":"a","filenames":[image],"fresh":false});
     let out = json!({"reason":"build-script-executed","package_id":"a","out_dir":alias.join("debug/build/a/gen/out")});
