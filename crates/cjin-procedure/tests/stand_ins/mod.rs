@@ -122,7 +122,7 @@ impl Repo {
         })
     }
 
-    fn with_world<R>(&self, act: impl FnOnce(&World) -> R) -> R {
+    pub fn with_world<R>(&self, act: impl FnOnce(&World) -> R) -> R {
         let config = self.config();
         let mut files: Vec<TestFile> = TESTS.iter().map(|(f, l)| TestFile { path: f.to_string(), level: Some(l.to_string()) }).collect();
         files.extend(self.undeclared.iter().map(|f| TestFile { path: f.clone(), level: None }));
