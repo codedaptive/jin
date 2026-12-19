@@ -63,22 +63,115 @@ fn r78_a_plan_reaching_an_undeclared_test_file_is_not_yet_known() {
 }
 
 #[test]
-fn r78_a_plan_names_a_root_whose_last_listing_failed() {
+fn an_untracked_listing_runs_once_without_being_kept() {
+    use cjin_store::Inventories;
     let mut repo = Repo::new();
-    repo.failing = vec!["py:a".into()];
+    repo.listing_rows = true;
+    repo.untracked.push("a/test_one.py".into());
     repo.edit("a/src.py", "2");
-    let (proved, _) = repo.prove("zut", Some("a"), false, false);
-    assert!(proved.findings.iter().any(|f| f.contains("a cannot be listed")), "{}", proved.text());
-    let (plan, _) = repo.prove("zut", Some("a"), true, false);
-    assert!(plan.refusal.is_none(), "{}", plan.text());
-    assert_eq!(plan.findings.iter().filter(|f| {
-        f.contains("zone:a zut: its tests cannot be known: the last listing of py:a failed") && f.contains("a cannot be listed")
-    }).count(), 1, "{}", plan.text());
-    assert_eq!(plan.exit, 5, "{}", plan.text());
-    assert!(!plan.planned.iter().any(|l| l.contains("the tests in a/test_one.py")), "{}", plan.text());
-    let (proven, _) = repo.proven("zut", Some("a"));
-    assert_eq!(proven.exit, 1, "{}", proven.text());
-    assert!(proven.refusal.is_none(), "{}", proven.text());
-    assert_eq!(proven.findings.iter().filter(|f| f.contains("the last listing of py:a failed")).count(), 1, "{}", proven.text());
+    let (proof, result) = repo.prove("zut", Some("a"), false, false);
+    result.unwrap();
+    assert_eq!(ran(&proof), ["py:a/test_one.py::test_one"]);
+    assert_eq!(proof.findings.join("\n").matches("a/test_one.py").count(), 1, "{}", proof.text());
+    assert!(repo.store.inventories_of("py:a").unwrap().is_empty());
 }
 
+#[test]
+fn proven_without_a_listing_reports_unknown_tests_without_refusing() {
+    let repo = Repo::new();
+    let (report, result) = repo.proven("zut", Some("a"));
+    result.unwrap();
+    assert_eq!(report.exit, 1);
+    assert!(report.refusal.is_none());
+    assert_eq!(report.findings.iter().filter(|line| line.contains("py:a") && line.contains("no listing is kept for this code")).count(), 1);
+    assert!(repo.listed.lock().unwrap().is_empty());
+}
+
+#[test]
+fn r78_a_failed_listing_is_only_used_for_its_own_call() {
+    for still_failing in [true, false] {
+        let mut repo = Repo::new();
+        repo.failing.push("py:a".into());
+        repo.edit("a/src.py", "2");
+        let (first, _) = repo.prove("zut", Some("a"), false, false);
+        assert!(first.findings.iter().any(|f| f.contains("a cannot be listed")), "{}", first.text());
+        if !still_failing {
+            repo.failing.clear();
+        }
+        let (plan, result) = repo.prove("zut", Some("a"), true, false);
+        result.unwrap();
+        assert!(plan.refusal.is_none(), "{}", plan.text());
+        assert!(!plan.text().contains("a cannot be listed"));
+        assert_eq!(plan.findings.iter().filter(|line| line.contains("py:a") && line.contains("no listing is kept for this code")).count(), 1, "{}", plan.text());
+        assert_eq!(plan.exit, 0, "{}", plan.text());
+        let (proven, result) = repo.proven("zut", Some("a"));
+        result.unwrap();
+        assert_eq!(proven.exit, 1, "{}", proven.text());
+        assert!(proven.refusal.is_none(), "{}", proven.text());
+        assert_eq!(proven.findings.iter().filter(|f| f.contains("the tests of py:a are not known: no listing is kept for this code")).count(), 1, "{}", proven.text());
+        let listings = || repo.listed.lock().unwrap().iter().filter(|source| *source == "py:a").count();
+        assert_eq!(listings(), 1);
+        let (second, result) = repo.prove("zut", Some("a"), false, false);
+        assert_eq!(listings(), 2);
+        if still_failing {
+            assert!(second.findings.iter().any(|f| f.contains("a cannot be listed")), "{}", second.text());
+        } else {
+            result.unwrap();
+            assert!(second.refusal.is_none(), "{}", second.text());
+            assert_eq!(ran(&second), ["py:a/test_one.py::test_one"]);
+        }
+    }
+}
+
+#[test]
+fn failed_listing_reads_decide_what_proven_and_plan_can_report() {
+    use cjin_store::Inventories;
+    for tracked in [false, true] {
+        let mut repo = Repo::new();
+        repo.edit("a/src.py", "2");
+        repo.failed_reads.insert("py:a".into(), vec!["a/src.py".into(), "a/test_one.py".into()]);
+        if !tracked {
+            repo.untracked.push("a/test_one.py".into());
+        }
+        let (proof, result) = repo.prove("zut", Some("a"), false, false);
+        assert!(result.err().unwrap().contains("a does not compile"));
+        if !tracked {
+            assert_eq!(proof.findings.join("\n").matches("a/test_one.py").count(), 1, "{}", proof.text());
+            assert!(repo.store.inventories_of("py:a").unwrap().is_empty());
+            continue;
+        }
+        let (proven, result) = repo.proven("zut", Some("a"));
+        result.unwrap();
+        let (plan, result) = repo.prove("zut", Some("a"), true, false);
+        result.unwrap();
+        for report in [&proven, &plan] {
+            let lines: Vec<_> = report.findings.iter().filter(|line| line.contains("tests of py:a")).collect();
+            assert_eq!(lines.len(), 1, "{}", report.text());
+            assert!(lines[0].contains("cannot be known: its listing failed: a does not compile"), "{}", report.text());
+            assert!(!lines[0].contains("no listing is kept"));
+            assert!(report.refusal.is_none());
+        }
+        assert_eq!(plan.exit, 0);
+        assert!(!plan.planned.iter().any(|l| l.contains("the tests in a/test_one.py")), "{}", plan.text());
+        assert_eq!(proven.exit, 1);
+        assert!(proven.findings.iter().any(|line| line.starts_with("not proven: zone:a zut") && line.contains("listing of py:a failed")));
+    }
+}
+
+#[test]
+fn an_older_jins_stored_failed_listing_never_answers() {
+    use cjin_store::History;
+    let repo = Repo::new();
+    let code = cjin_repo::FileStates(repo.states.clone()).code_hash(&["a".to_string()]);
+    let why = "py:a reads lab/refuse_if_training.py, which git does not track. Track it, or declare it as outside in jin.toml.";
+    repo.store.save_feedback("listing", &["py:a".to_string()], &format!("py:a\t{code}\t{why}")).unwrap();
+    let (plan, result) = repo.prove("zut", Some("a"), true, false);
+    result.unwrap();
+    let (proven, result) = repo.proven("zut", Some("a"));
+    result.unwrap();
+    for report in [&plan, &proven] {
+        assert!(!report.text().contains("refuse_if_training"), "{}", report.text());
+        assert!(report.refusal.is_none(), "{}", report.text());
+    }
+    assert!(proven.findings.iter().any(|line| line.contains("py:a") && line.contains("no listing is kept for this code")), "{}", proven.text());
+}

@@ -182,32 +182,14 @@ impl Run<'_> {
         Ok(Decision::Picked(picked))
     }
 
-    pub(crate) fn unlistable(&self) -> Result<BTreeMap<(String, String), String>, String> {
-        let mut out = BTreeMap::new();
-        for (id, level) in &self.order {
-            let Some(Decision::Picked(picked)) = self.decided.get(&(id.clone(), level.clone())) else { continue };
-            let roots: BTreeSet<String> = self.needed(id, picked).into_iter().map(|(runner, _, target)| format!("{runner}:{target}")).collect();
-            for source in roots {
-                if let Some(why) = self.listing_failed(&source)? {
-                    out.entry((id.clone(), level.clone())).or_insert(format!(
-                        "its tests cannot be known: the last listing of {source} failed for the files it holds now ({why}). Fix \
-                         what stopped it."
-                    ));
-                }
-            }
-        }
-        Ok(out)
-    }
-
-    pub(crate) fn plan(&self, report: &mut Report, unlistable: &BTreeMap<(String, String), String>, known: &BTreeMap<String, Known>) {
+    pub(crate) fn plan(&self, report: &mut Report, known: &BTreeMap<String, Known>, blocked: &BTreeSet<(String, String)>) {
         let mut named = BTreeSet::new();
         let reached = |file: &String| self.scope.guessed.contains(file) || self.scope.reach.values().any(|r| r.tests.contains_key(file));
         let touched: BTreeSet<String> = self.scope.touched_undeclared().into_iter().filter(reached)
             .filter(|f| !known.contains_key(f) && !self.undeclared(f, known)).collect();
         for (id, level) in &self.order {
             let Some(Decision::Picked(picked)) = self.decided.get(&(id.clone(), level.clone())) else { continue };
-            if let Some(why) = unlistable.get(&(id.clone(), level.clone())) {
-                report.planned.push(format!("{id} {level}: {why}"));
+            if blocked.contains(&(id.clone(), level.clone())) {
                 continue;
             }
             let before = report.planned.len();

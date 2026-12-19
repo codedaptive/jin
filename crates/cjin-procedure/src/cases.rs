@@ -50,8 +50,8 @@ impl Run<'_> {
         let world = self.world;
         let runners = world.runners;
         let current = |row: &Row| world.rows.current(row);
-        let (mut tests, _, ignored, refused) = cjin_discovery::discover_all(
-            &configs, &|kind| runners.runner(kind), &|roots| runners.prebuild(roots), &current, world.store,
+        let (mut tests, relisted, ignored, refused) = cjin_discovery::discover_listed(
+            &configs, &|kind| runners.runner(kind), &|roots| runners.prebuild(roots), &current, &|name| world.rows.tracked(name), world.store,
         )?;
         for (_, message) in &refused.faulted {
             report.add_fault(cjin_report::ToolFault::from_text(message).unwrap_or_else(cjin_report::ToolFault::internal));
@@ -60,7 +60,7 @@ impl Run<'_> {
             let lines = refused.faulted.iter().map(|(source, message)| format!("{source}: {message}"));
             report.refusal = Some(report.refusal.take().into_iter().chain(lines).collect::<Vec<_>>().join("\n"));
         }
-        self.remember_listings(&configs, &refused)?;
+        report.findings.extend(refused.untracked);
         if let Some(fatal) = refused.fatal {
             return Err(fatal);
         }
@@ -91,7 +91,6 @@ impl Run<'_> {
             let unit = matches!(&case.kind, TestKind::Cargo { kind, .. } if kind == "unit" || kind == "bin");
             let mut holder = None;
             let kind = if file.ends_with('/') {
-                unplaced.insert(case.id.clone());
                 holder = runners.runner(&config.kind).holder_of(&case).filter(|h| self.scope.declared.contains_key(h));
                 match self.scope.target_level(&file) {
                     _ if holder.is_some() => FileKind::Target,
@@ -121,7 +120,11 @@ impl Run<'_> {
                 .filter(|target| within(std::slice::from_ref(*target), &path) || path.ends_with('/') && within(&[path.trim_end_matches('/').to_string()], target))
                 .max_by_key(|target| target.len()).cloned();
             let Some(target) = listed_in else { continue };
-            self.listed.entry(format!("{}:{target}", config.name)).or_default().push(Listed { case, file, kind, holder });
+            let source = format!("{}:{target}", config.name);
+            if file.ends_with('/') && relisted.contains(&source) {
+                unplaced.insert(case.id.clone());
+            }
+            self.listed.entry(source).or_default().push(Listed { case, file, kind, holder });
         }
         if !unplaced.is_empty() {
             report.findings.push(format!(
@@ -164,26 +167,6 @@ impl Run<'_> {
             }
         }
         out
-    }
-
-    fn remember_listings(&self, configs: &[RunnerConfig], refused: &cjin_discovery::Refused) -> Result<(), String> {
-        for runner in configs {
-            for target in &runner.roots {
-                let source = format!("{}:{}", runner.name, target.path);
-                if !refused.visited.contains(&source) || refused.faulted.iter().any(|(root, _)| root == &source) {
-                    continue;
-                }
-                let why = refused.failed.contains(&source).then(|| {
-                    refused.messages.iter().find(|m| m.starts_with(&format!("{source}:"))).cloned().unwrap_or_else(|| format!("{source}: its listing failed"))
-                });
-                crate::listing::remember_listing(self.world.store, &self.scope.states, &source, why.as_deref())?;
-            }
-        }
-        Ok(())
-    }
-
-    pub(crate) fn listing_failed(&self, source: &str) -> Result<Option<String>, String> {
-        crate::listing_failed::listing_failed(self.world.store, &self.scope.states, source)
     }
 
     pub(crate) fn cases(&mut self, id: &str, level: &str, picked: &Selection, report: &mut Report)
