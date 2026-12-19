@@ -26,6 +26,47 @@ impl Ting for Recording {
     }
 }
 
+#[derive(Default)]
+struct Cutting {
+    batches: RefCell<Vec<Vec<String>>>,
+}
+
+impl Ting for Cutting {
+    fn test_files(&self) -> Result<Vec<TestFile>, TingError> { unreachable!() }
+    fn reach(&self, _: &[String]) -> Result<Reach, TingError> { unreachable!() }
+    fn passage(&self, _: &str, _: &[String]) -> Result<Passage, TingError> { unreachable!() }
+    fn declared_all(&self, names: &[String], under: &str) -> Result<BTreeMap<String, Vec<Declaration>>, TingError> {
+        assert_eq!(under, "Tests/A");
+        self.batches.borrow_mut().push(names.to_vec());
+        if names.iter().any(|name| name == "cut") {
+            return Err(TingError::NotReady(NotReady::CutShort("cut".into())));
+        }
+        Ok(names.iter().map(String::as_str).chain(["cut"]).map(|name| (name.into(), vec![Declaration {
+            path: format!("{under}/{name}.swift"), qualified: name.into(),
+        }])).collect())
+    }
+}
+
+#[test]
+fn place_listed_retries_and_leaves_only_the_cut_name_at_target_level() {
+    let ting = Cutting::default();
+    let targets = [Target {
+        name: "A".into(), module: "A".into(), test: true, folder: "Tests/A".into(),
+        files: ["alpha.swift", "cut.swift", "omega.swift", "Helper.c"].map(|f| format!("Tests/A/{f}")).into(),
+        ..Target::default()
+    }];
+    let ours = ["A.alpha()", "A.cut()", "A.omega()"].map(|id| (id, &targets[0]));
+    let (tests, holders, failed) = place_listed(Some(&ting), "r", "Tests", &targets, &ours);
+    assert_eq!(failed, None);
+    assert_eq!(tests, ["r:Tests/A/alpha.swift::A.alpha()", "r:Tests/A/::A.cut()", "r:Tests/A/omega.swift::A.omega()"]);
+    assert_eq!(holders, BTreeMap::from([("r:Tests/A/::A.cut()".into(), vec![
+        "Tests/A/alpha.swift".into(), "Tests/A/cut.swift".into(), "Tests/A/omega.swift".into(), "Tests/A/Helper.c".into(),
+    ])]));
+    assert_eq!(ting.batches.into_inner(), [
+        vec!["alpha", "cut", "omega"], vec!["alpha"], vec!["cut", "omega"], vec!["cut"], vec!["omega"],
+    ]);
+}
+
 #[test]
 fn place_listed_keeps_first_ting_error_and_lists_unanswered_targets_whole() {
     let targets = ["A", "B"].map(|name| Target {

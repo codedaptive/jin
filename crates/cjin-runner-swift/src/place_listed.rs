@@ -14,8 +14,13 @@ pub(crate) fn place_listed(
             if names.is_empty() {
                 continue;
             }
-            match ting.declared_all(&names.into_iter().collect::<Vec<_>>(), &target.folder) {
-                Ok(answer) => { found.insert(target.name.as_str(), answer); }
+            match cjin_runner::split_cut_short(&names.into_iter().collect::<Vec<_>>(), &mut |batch| {
+                ting.declared_all(batch, &target.folder)
+            }) {
+                Ok((mut answer, cut)) => {
+                    for name in cut { answer.remove(&name); }
+                    found.insert(target.name.as_str(), answer);
+                }
                 Err(error) => return Some(error),
             }
         }
