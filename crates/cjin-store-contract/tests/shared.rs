@@ -193,3 +193,21 @@ fn an_oversized_store_from_before_the_bound_is_bounded_on_open() {
     assert!(db.receipt_for("n", "zut", "c1").unwrap().is_none());
     assert!(db.receipt_for("n", "zut", "c6").unwrap().is_some());
 }
+
+#[test]
+fn registrations_of_tests_saved_apart_and_sharing_rows_keep_each_its_own_rows() {
+    both(|db| {
+        let first = [Row::new(WT, "base", "same"), Row::new(WT, "module", "one")];
+        let second = [Row::new(WT, "base", "same"), Row::new(WT, "module", "two"), Row::new(WT, "extra", "x")];
+        db.save_run(&run("k1", "pass", &first)).unwrap();
+        db.save_run(&SavedRun { test: "b", ..run("k2", "pass", &second) }).unwrap();
+        db.save_run(&SavedRun { test: "c", ..run("k3", "pass", &first) }).unwrap();
+        let regs = db.registrations_of(&["a".into(), "b".into(), "c".into()]).unwrap();
+        assert_eq!(regs.by_test["a"]["k1"], first);
+        assert_eq!(regs.by_test["b"]["k2"], second);
+        assert_eq!(regs.by_test["c"]["k3"], first);
+        let readers: std::collections::BTreeSet<_> = [("b".to_string(), "k2".to_string())].into();
+        assert_eq!(db.tests_for_paths("extra", Some("x")).unwrap(), readers);
+        assert_eq!(db.tests_for_paths("base", None).unwrap().len(), 3);
+    });
+}
