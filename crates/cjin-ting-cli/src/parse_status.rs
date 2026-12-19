@@ -1,4 +1,4 @@
-use crate::{parse_not_yet::parse_not_yet, preview::preview, too_old::too_old};
+use crate::{not_read_in_time::not_read_in_time, parse_not_yet::parse_not_yet, preview::preview, too_old::too_old};
 use cjin_ting::{NotReady, NotYetWhy};
 use serde_json::Value;
 
@@ -20,52 +20,55 @@ pub(crate) fn parse_status(code: Option<i32>, stdout: &str, stderr: &str) -> Res
     if status["initialized"] == false {
         return Err(NotReady::NoIndex);
     }
-    if let Some(version) = status["version"].as_str().filter(|v| too_old(v) == Some(true)) {
-        return Err(NotReady::TooOld(version.into()));
-    }
     readiness(&status, stdout)
 }
 
 fn readiness(status: &Value, stdout: &str) -> Result<(), NotReady> {
     let unknown = || NotReady::Incomplete(format!("ccting status gave a state Jin does not know: {}", preview(stdout)));
-    let delayed = match status.get("notReadInTime") {
-        None => &[][..],
-        Some(Value::Array(names)) if names.iter().all(Value::is_string) => names.as_slice(),
+    match &status["version"] {
+        Value::String(v) if too_old(v) == Some(true) => return Err(NotReady::TooOld(v.clone())),
+        Value::String(_) | Value::Null => {}
         _ => return Err(unknown()),
-    };
+    }
+    let counts = ["added", "modified", "removed"].map(|key| status["pendingChanges"][key].as_u64());
+    let fields = [
+        ("initialized", status["initialized"].is_null()),
+        ("version", status["version"].is_null()),
+        ("rebuildInProgress", status["rebuildInProgress"].is_null()),
+        ("state", status["index"]["state"].is_null()),
+        ("pendingChanges", counts.contains(&None)),
+        ("reindexRecommended", status["index"]["reindexRecommended"].is_null()),
+        ("filesNeedingReindex", status["index"]["filesNeedingReindex"].is_null()),
+        ("completeness", false),
+    ];
+    let late = not_read_in_time(status, &fields.map(|(name, _)| name)).ok_or_else(unknown)?;
     if !status.is_object() || !matches!(status["initialized"], Value::Null | Value::Bool(true)) {
         return Err(unknown());
     }
     index_state(status, unknown)?;
-    let counts = ["added", "modified", "removed"].map(|key| status["pendingChanges"][key].as_u64());
     if let [Some(a), Some(m), Some(r)] = counts {
         if [a, m, r] != [0, 0, 0] {
             return Err(NotReady::Stale(format!("pending changes: {a} added, {m} modified, {r} removed")));
         }
     }
-    required_fields(status, delayed, counts.contains(&None))?;
-    match (status["rebuildInProgress"].as_bool(), status["index"]["reindexRecommended"].as_bool()) {
-        (Some(_), Some(true)) => Err(NotReady::Stale("reindex recommended".into())),
-        (Some(_), Some(false)) => Ok(()),
+    required_fields(&fields, &late)?;
+    reindex(status, unknown)
+}
+
+fn reindex(status: &Value, unknown: impl FnOnce() -> NotReady) -> Result<(), NotReady> {
+    let index = &status["index"];
+    match (status["rebuildInProgress"].as_bool(), index["reindexRecommended"].as_bool(), index["filesNeedingReindex"].as_u64()) {
+        (Some(_), Some(true), _) => Err(NotReady::Stale("reindex recommended".into())),
+        (Some(_), Some(false), Some(0)) => Ok(()),
+        (Some(_), Some(false), Some(n)) => Err(NotReady::Stale(format!("files needing reindexing: {n}"))),
         _ => Err(unknown()),
     }
 }
 
-fn required_fields(status: &Value, delayed: &[Value], pending_missing: bool) -> Result<(), NotReady> {
-    let mut late = Vec::new();
+fn required_fields(fields: &[(&str, bool)], late: &[&str]) -> Result<(), NotReady> {
     let mut missing = Vec::new();
-    for (name, absent) in [
-        ("initialized", status["initialized"].is_null()),
-        ("version", status["version"].is_null()),
-        ("rebuildInProgress", status["rebuildInProgress"].is_null()),
-        ("state", status["index"]["state"].is_null()),
-        ("pendingChanges", pending_missing),
-        ("reindexRecommended", status["index"]["reindexRecommended"].is_null()),
-        ("completeness", false),
-    ] {
-        if delayed.iter().any(|field| field == name) {
-            late.push(name);
-        } else if absent {
+    for &(name, absent) in fields {
+        if absent && !late.contains(&name) {
             missing.push(name);
         }
     }
