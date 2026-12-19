@@ -21,6 +21,6 @@ fn rows() {
     let producer = Producer::new("lib", Path::new("/work"), &message, Path::new("target/liblib.rlib"));
     for (case, reply) in [("error", Err("read failed".into())), ("absent", Ok(None))] {
         assert_eq!(with_reads(reply, |runner| producer.rows(runner, "hash")),
-            Err("no stored build reads for these artifact bytes".into()), "{case}");
+            Err(ProducerError::Other("no stored build reads for these artifact bytes".into())), "{case}");
     }
 }

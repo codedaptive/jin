@@ -64,12 +64,16 @@ pub fn execute(
     let mut shared = std::collections::BTreeSet::new();
     let mut derived = Vec::new();
     let mut built = Vec::new();
-    let (mut changed, mut refusal) = (None, None);
+    let (mut changed, mut refusal, mut fault) = (None, None, None);
     let scans = classify(super::TraceInputs {
         code: run.code, stop, named: &run.named, processes: &run.processes, created: &run.created,
         writes: &run.writes, reads: &mut run.reads, kinds: &mut run.kinds, shared: &mut shared,
         programs: &mut run.programs, rows: &mut derived, built: &mut built, changed: &mut changed, refusal: &mut refusal,
+        fault: &mut fault,
     });
+    if let Some(fault) = fault {
+        return Err(Refused { error: RunError::Fatal(format!("4:{fault}")), inputs: Vec::new() });
+    }
     let mut read = ctx.read_rows(&run);
     read.rows.extend(derived);
     let compiled = graph.iter().flat_map(|(_, rows)| rows);
