@@ -27,5 +27,5 @@ fn unavailable(spec: &RunSpec, Measured { run: report, other_load }: Measured<cr
     Measured { run: TracedRun {
         #[cfg(target_os = "macos")]
         tool_copies: Default::default(),
-        report, processes: Default::default(), read: BTreeSet::new(), kinds: Default::default(), leftovers: vec![], unseen }, other_load }
+        report, processes: Default::default(), read: BTreeSet::new(), kinds: Default::default(), unseen }, other_load }
 }

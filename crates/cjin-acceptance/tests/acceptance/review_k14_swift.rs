@@ -26,14 +26,13 @@ fn item_4_a_folder_swiftpm_does_not_build_leaves_a_stored_failure_standing() {
     assert!(text.contains("totalAddsCents"), "{text}");
 }
 
-/// Item 5: a new source of a test target is seen though a file SwiftPM does not build was added first, in another new
-/// folder of the same target. On k14 only the first file below the target's folder was asked about.
 #[test]
 fn item_5_a_new_source_is_not_hidden_by_a_file_swiftpm_does_not_build() {
     let repo = package(ZONES);
     repo.json(&["prove", "--level", "zut", "--full", "--because", "first"], 0);
     raw(&repo, "Tests/ShopTests/A/notes.md", "Notes.\n");
     raw(&repo, "Tests/ShopTests/B/Helper.swift", "func helper() -> Int { 1 }\n");
+    repo.git(&["add", "Tests/ShopTests"]);
     let text = checked(repo.cjin(&["prove", "--level", "zut", "--base", "HEAD"]).output().unwrap(), 0);
     assert!(text.lines().any(|l| l.starts_with("ran pass") && l.contains("totalAddsCents")), "{text}");
 }
@@ -58,16 +57,14 @@ fn item_6_a_plan_never_runs_swiftpm() {
     assert!(calls.is_empty(), "the plan ran SwiftPM: {calls}");
 }
 
-/// Item 7: in a test target holding tests Ting cannot place, a declared file holding no test is refused like any
-/// other; only a file that may hold one of those tests is spared. On k14 every file of the target's folder was spared.
 #[test]
-fn item_7_an_empty_declared_file_beside_tests_ting_cannot_place_is_refused() {
+fn item_7_an_empty_declared_file_beside_tests_ting_cannot_place_is_named() {
     let repo = package(ZONES);
     raw(&repo, "Tests/ShopTests/PassageTests.swift", super::trial3::PASSAGES);
     repo.commit();
     repo.index();
     raw(&repo, "Tests/ShopTests/Empty.swift", "// codechi:test zut\nimport Foundation\n");
-    let text = checked(repo.cjin(&["prove", "--level", "zut", "--base", "HEAD"]).output().unwrap(), 3);
+    let text = checked(repo.cjin(&["prove", "--level", "zut", "--base", "HEAD"]).output().unwrap(), 0);
     assert!(text.contains("Tests/ShopTests/Empty.swift declares level zut, but the runner lists no test in it"), "{text}");
     assert!(!text.contains("PassageTests.swift declares level zut, but"), "{text}");
 }

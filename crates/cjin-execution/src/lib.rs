@@ -8,6 +8,7 @@ mod missing_test;
 mod refused;
 mod stop;
 mod verdict;
+mod widest_cover;
 pub mod homebrew;
 mod take_protected;
 #[cfg(test)]
@@ -38,7 +39,7 @@ pub struct TraceInputs<'a> {
     pub programs: &'a mut std::collections::BTreeMap<std::path::PathBuf, String>,
     pub changed: &'a mut Option<String>,
     pub refusal: &'a mut Option<String>,
-    pub inputs_not_known: &'a mut Option<String>,
+    pub inputs_not_known: &'a mut Vec<String>,
     pub shared: &'a mut BTreeSet<std::path::PathBuf>,
 }
 
@@ -78,17 +79,6 @@ impl Execution<'_> {
         }
         read
     }
-}
-
-/// A tracer that cannot start makes every source unsafe to run.
-pub fn startup_error(unit: &str, unseen: &[String]) -> Option<String> {
-    unseen.iter().any(|e| e.ends_with(" (TracerCannotStart)") || e.ends_with(" (TraceForbidden)"))
-        .then(|| format!("4:{unit}: the tracer could not start for {}. Check tracing permissions.", unseen.join(", ")))
-}
-
-/// An untracked input prevents both discovery and test recording (detail §5.2).
-pub fn untracked_read(unit: &str, file: &str) -> String {
-    format!("{unit} reads {file}, which git does not track. Track it, or declare it as outside in jin.toml.")
 }
 
 /// Whether a file can be launched as a program on this platform.

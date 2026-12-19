@@ -5,8 +5,12 @@ use cjin_runner_cargo::Cargo;
 use std::{env, fs, path::Path};
 use tracer_fake::Fake;
 
+mod builds_from;
+mod doc_build_once;
+mod required_features;
 mod review_k12;
 mod review_k13;
+mod untracked;
 
 const DOC: &str = "r:sample/doc/lib::src/lib.rs - answer (line 1)";
 const ID: &str = "r:sample/unit/sample::one";
@@ -75,8 +79,7 @@ fn cargo_lists_and_runs_one_case() {
         let top = ctx.evaluator.top();
         prepare(top);
         let config = &ctx.config.runners[0];
-        let visible = ["sample/src/lib.rs".to_owned()].into();
-        let cargo = Cargo::new(ctx, &visible);
+        let cargo = Cargo::new(ctx);
         cargo.prebuild_cargo(&config.roots.iter().map(|r| r.path.clone()).collect::<Vec<_>>());
         let meta = cargo.workspace_meta("sample").unwrap();
         assert!(std::sync::Arc::ptr_eq(&meta, &cargo.workspace_meta("sample").unwrap()));
@@ -128,16 +131,13 @@ fn ignored_cases(cargo: &Cargo<'_>, config: &RunnerConfig) {
     }
 }
 
-/// Ruling 73: a group whose run ended before libtest's summary (a test exited the process), or was stopped at its
-/// limit, keeps the failure it reported; the other test is left to run again alone.
 fn reported_failures_survive_an_unfinished_group(ctx: Execution) {
     let config = &ctx.config.runners[0];
-    let visible = Default::default();
     let printed = "\nrunning 2 tests\ntest two ... FAILED\n".to_string();
     let exited = cjin_tracer::Traced { code: Some(3), output: printed.clone(), ..Default::default() };
     let stopped = cjin_tracer::Traced { code: None, over_limit: true, output: printed, why: "stopped".into(), ..Default::default() };
     let tracer = Fake::new([exited, stopped]);
-    let runner = Cargo::new(Execution { tracer: &tracer, ..ctx }, &visible);
+    let runner = Cargo::new(Execution { tracer: &tracer, ..ctx });
     let one = TestCase::parse(ID, config).unwrap();
     let two = TestCase::parse("r:sample/unit/sample::two", config).unwrap();
     for how in ["exited", "stopped"] {
@@ -151,17 +151,16 @@ fn reported_failures_survive_an_unfinished_group(ctx: Execution) {
     }
 }
 
-/// Use the same compiled crate to check refusals and the exact commands the tracer receives.
 fn validated_copy_and_doctest_commands(ctx: Execution) {
     let top = ctx.evaluator.top();
     let config = &ctx.config.runners[0];
-    let visible = Default::default();
     let tracer = Fake::new([unseen(UNSEEN), unseen(UNSEEN), unseen(LOST), unseen(START)]);
-    let runner = Cargo::new(Execution { tracer: &tracer, ..ctx }, &visible);
-    check_refusal(&runner, config, ID);
-    check_refusal(&runner, config, DOC);
-    check_fault(&runner, config, ID, LOST);
-    check_fault(&runner, config, ID, START);
+    let runner = Cargo::new(Execution { tracer: &tracer, ..ctx });
+    for (id, cause) in [(ID, UNSEEN), (DOC, UNSEEN), (ID, LOST), (ID, START)] {
+        check_fault(&runner, config, id, cause);
+        let notes = runner.notes();
+        assert!(notes.iter().any(|note| note.contains(id) && note.contains(cause)), "{notes:?}");
+    }
     let calls = tracer.calls.lock().unwrap();
     assert_eq!(calls.len(), 4);
     for call in calls.iter() {

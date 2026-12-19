@@ -1,7 +1,9 @@
 mod deadline;
 mod missing;
 mod new;
+mod newest_missing;
 mod or_missing;
+mod results_unreadable;
 mod saying;
 mod unusable;
 

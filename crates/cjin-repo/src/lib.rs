@@ -1,6 +1,8 @@
 //! An open repository.
 mod file_states;
+mod live_set;
 pub use file_states::FileStates;
+pub use live_set::LiveSet;
 
 use std::path::PathBuf;
 
@@ -20,6 +22,12 @@ pub struct Files {
 }
 
 pub trait Repository {
+    fn head(&self, _top: &std::path::Path) -> Result<Option<String>, String> {
+        Ok(None)
+    }
+    fn live_set(&self, _top: &std::path::Path) -> Result<Option<LiveSet>, String> {
+        Ok(None)
+    }
     fn files(&self, top: &std::path::Path) -> Result<Files, String>;
     fn left_out_files(&self, _top: &std::path::Path) -> Result<std::collections::BTreeSet<String>, String> {
         Ok(std::collections::BTreeSet::new())
