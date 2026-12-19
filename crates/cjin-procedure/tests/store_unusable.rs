@@ -84,6 +84,111 @@ fn unusable_store_runs_fresh_without_saving() {
     }
 }
 
+fn newest_stored_result(unusable: bool) {
+    let test = id("a/test_one.py");
+    let mut repo = Repo::new();
+    repo.states.insert("a/other.py".into(), "1".into());
+    repo.base.insert("a/other.py".into(), "1".into());
+    let (first, result) = repo.prove("zit", Some("a"), false, true);
+    result.unwrap();
+    assert!(ran(&first).contains(&test), "{}", first.text());
+    repo.edit("a/src.py", "2");
+    let (second, result) = repo.prove("zit", Some("a"), false, true);
+    result.unwrap();
+    assert!(ran(&second).contains(&test), "{}", second.text());
+    repo.edit("a/src.py", "1");
+    repo.edit("a/other.py", "2");
+    if unusable { repo.newest_unusable.push(test.clone()); }
+    let (report, result) = repo.prove("zit", Some("a"), false, true);
+    result.unwrap();
+    assert_eq!(ran(&report).contains(&test), unusable, "{}", report.text());
+    assert_eq!(report.answered.iter().any(|(case, _)| case.id == test), !unusable, "{}", report.text());
+}
+
+fn newest_doubtful_result(unusable: bool) {
+    let test = id("a/test_one.py");
+    let mut repo = Repo::new();
+    repo.listing_rows = true;
+    repo.uncertain.push("a/test_one.py".into());
+    repo.states.insert("a/data.txt".into(), "1".into());
+    repo.base.insert("a/data.txt".into(), "1".into());
+    repo.reads.insert(test.clone(), vec!["a/data.txt".into()]);
+    let (first, result) = repo.prove("zut", Some("a"), false, true);
+    result.unwrap();
+    assert!(ran(&first).contains(&test), "{}", first.text());
+    repo.edit("a/data.txt", "2");
+    let (second, result) = repo.prove("zut", Some("a"), false, true);
+    result.unwrap();
+    assert!(ran(&second).contains(&test), "{}", second.text());
+    repo.edit("a/src.py", "2");
+    if unusable { repo.newest_unusable.push(test.clone()); }
+    let (report, result) = repo.prove("zut", Some("a"), false, false);
+    result.unwrap();
+    assert_eq!(ran(&report).contains(&test), unusable, "{}", report.text());
+    assert_eq!(report.answered.iter().any(|(case, _)| case.id == test), !unusable, "{}", report.text());
+}
+
+fn newest_ignored_result(unusable: bool) {
+    let test = id("a/test_one.py");
+    let mut repo = Repo::new();
+    repo.ignored.push(test.clone());
+    repo.include_ignored = true;
+    repo.listing_rows = true;
+    let (first, result) = repo.prove("zut", Some("a"), false, true);
+    result.unwrap();
+    assert!(ran(&first).contains(&test), "{}", first.text());
+    repo.edit("a/src.py", "2");
+    let (second, result) = repo.prove("zut", Some("a"), false, true);
+    result.unwrap();
+    assert!(ran(&second).contains(&test), "{}", second.text());
+    if unusable { repo.newest_unusable.push(test.clone()); }
+    let (report, result) = repo.prove("zut", Some("a"), false, false);
+    result.unwrap();
+    assert_eq!(ran(&report).contains(&test), unusable, "{}", report.text());
+    assert_eq!(report.findings.iter().any(|line| line.contains("receipt ") && line.contains("does not answer for 1 ignored tests")), unusable, "{}", report.text());
+    if !unusable { assert_eq!(report.receipts.len(), 1, "{}", report.text()); }
+}
+
+fn newest_built_from_result(unusable: bool) {
+    let test = id("a/test_three.py");
+    let mut repo = Repo::new();
+    repo.states.insert("a/gen.py".into(), "1".into());
+    repo.base.insert("a/gen.py".into(), "1".into());
+    let (older, newer) = if unusable { ("a/src.py", "a/gen.py") } else { ("a/gen.py", "a/src.py") };
+    repo.compiled.insert(test.clone(), vec![older.into()]);
+    let (first, result) = repo.prove("zut", Some("a"), false, true);
+    result.unwrap();
+    assert!(ran(&first).contains(&test), "{}", first.text());
+    repo.compiled.insert(test.clone(), vec![newer.into()]);
+    repo.edit("a/src.py", "2");
+    let (second, result) = repo.prove("zut", Some("a"), false, true);
+    result.unwrap();
+    assert!(ran(&second).contains(&test), "{}", second.text());
+    repo.edit("a/gen.py", "2");
+    if unusable { repo.newest_unusable.push(test.clone()); }
+    let (report, result) = repo.prove("zut", Some("a"), false, false);
+    result.unwrap();
+    assert_eq!(ran(&report).contains(&test), unusable, "{}", report.text());
+    assert_eq!(report.ran.iter().any(|run| run.case.id == test && run.why.iter().any(|why| why.contains("a/gen.py"))), unusable, "{}", report.text());
+}
+
+macro_rules! newest_rows {
+    ($($name:ident: $function:ident($unusable:literal)),+ $(,)?) => {
+        $(#[test] fn $name() { $function($unusable); })+
+    };
+}
+
+newest_rows! {
+    newest_stored_usable: newest_stored_result(false),
+    newest_stored_unusable: newest_stored_result(true),
+    newest_doubtful_usable: newest_doubtful_result(false),
+    newest_doubtful_unusable: newest_doubtful_result(true),
+    newest_ignored_usable: newest_ignored_result(false),
+    newest_ignored_unusable: newest_ignored_result(true),
+    newest_built_from_usable: newest_built_from_result(false),
+    newest_built_from_unusable: newest_built_from_result(true),
+}
+
 fn failure_during_proof(method: &str) {
     let reason = format!("store failed at {method}");
     let repository = method == "kept_children";
@@ -141,7 +246,7 @@ fn remember_listing_result(fails: bool) {
     let reason = "feedback save failed";
     let mut repo = Repo::new();
     repo.save_fails = fails.then(|| reason.to_string());
-    let refusing = stand_ins::refusing::Refusing(&repo.store, repo.refuse, &repo.asked, &repo.unreadable, &repo.unusable, &repo.unusable_at, &repo.save_fails, Default::default(), Default::default());
+    let refusing = stand_ins::refusing::Refusing(&repo.store, repo.refuse, &repo.asked, &repo.unreadable, &repo.unusable, &repo.unusable_at, &repo.save_fails, Default::default(), Default::default(), &repo.newest_unusable);
     let states = FileStates(repo.states.clone());
     let result = cjin_procedure::remember_listing(&refusing, &states, "py:a", Some("why"));
     if fails {

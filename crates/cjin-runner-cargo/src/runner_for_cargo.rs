@@ -5,6 +5,8 @@ use cjin_runner::{Discovery, ListingError, Runner, Uncollected};
 use std::collections::{BTreeMap, BTreeSet};
 
 impl Runner for Cargo<'_> {
+    fn ting_not_ready(&self) -> Option<cjin_ting::TingError> { self.ting_failed.get().cloned() }
+
     fn file_of(&self, case: &TestCase) -> Result<String, String> {
         self.test_file(case)
     }
@@ -32,7 +34,7 @@ impl Runner for Cargo<'_> {
         &self, runner: &RunnerConfig, root: &str,
     ) -> Result<(Discovery, Vec<Uncollected>), ListingError> {
         let ctx = &self.ctx;
-        let build = self.build_with_dep_info(root)?;
+        let build = self.build_with_dep_info(root, "listing-timeout")?;
         let mut listed = BinaryListings::default();
         let pending = |message, tests| ListingError::Pending { message, tracer_fault: true, tests };
         if let Some(why) = &build.unknown {

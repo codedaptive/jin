@@ -6,11 +6,8 @@ use crate::World;
 use cjin_cases::TestCase;
 use std::collections::{BTreeMap, BTreeSet};
 
-/// The tests holding a stored result that is not a pass that may belong to a node in `scope`, told from their ids
-/// alone before anything is listed. The store is asked only for the ids that start as a test of the scope's nodes can
-/// (`prefixes`), so no other test's result is read; what it gives is then held to the scope exactly.
 pub(crate) fn unsettled(world: &World, scope: &Scope) -> Result<BTreeSet<String>, String> {
-    let found = world.store.unsettled_among(&prefixes(world, scope)).map_err(|e| format!("4:{e}"))?;
+    let found = crate::unsettled_among::unsettled_among(world, &prefixes(world, scope))?;
     Ok(found.into_iter().filter(|test| {
         world.config.runners.iter().find_map(|runner| TestCase::parse(test, runner)).is_some_and(|case| scope.may_hold(&case))
     }).collect())
