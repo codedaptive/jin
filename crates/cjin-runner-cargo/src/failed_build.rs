@@ -14,5 +14,5 @@ pub(super) fn failed_build(evaluator: &dyn RowSource, tracked: &BTreeSet<String>
     if let Some(file) = evaluator.changed_since(&read.rows, started) {
         return ListingError::Fatal(format!("{message}\n{file} changed during the Cargo build"));
     }
-    ListingError::Failed { message, reads: if trace.over_limit { vec![] } else { read.rows } }
+    ListingError::Failed { message, reads: read.rows }
 }
