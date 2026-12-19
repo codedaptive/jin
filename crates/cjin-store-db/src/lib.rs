@@ -28,6 +28,7 @@ mod next_position;
 mod record;
 mod receipts;
 mod observations;
+mod output_of;
 mod paths;
 mod predicates;
 mod publish;

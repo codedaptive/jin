@@ -42,14 +42,17 @@ fn run(
 }
 
 fn pending(result: Result<TestRun, RunError>, fault: bool, changed: bool) -> String {
-    let RunError::Pending { message, tracer_fault, tree_changed, fault: repeat, .. } = result.unwrap_err() else { panic!("fatal error") };
+    let RunError::Pending { message, tracer_fault, tree_changed, fault: repeat, retry_on_change, .. } = result.unwrap_err() else { panic!("fatal error") };
+    if changed {
+        assert_eq!(retry_on_change, None, "{message}");
+    }
     assert_eq!(repeat.is_some(), fault || message.contains("(NotInjected)"), "{message}");
     assert_eq!((tracer_fault, tree_changed), (fault, changed), "{message}");
     message
 }
 
 #[test]
-fn edit_after_begin_refuses_the_result() {
+fn edit_after_begin_leaves_the_test_pending() {
     let tmp = tempfile::tempdir().unwrap();
     let file = tmp.path().join("x");
     std::fs::write(&file, "before").unwrap();

@@ -1,5 +1,6 @@
 """Keep case diagnostics separate from the complete process trace."""
 reports = {}
+skipped_collectors = {}
 subtests_failed = {}
 active = None
 case_reads = {}
@@ -17,6 +18,14 @@ def case_input(event, args):
 
 
 class CaseReports:
+    def pytest_collectreport(self, report):
+        if report.skipped:
+            skipped_collectors[report.nodeid] = report.longreprtext
+
+    def pytest_sessionfinish(self, session, exitstatus):
+        if exitstatus == pytest.ExitCode.NO_TESTS_COLLECTED and selected_nodes and collection_skips().keys() == selected_nodes:
+            session.exitstatus = pytest.ExitCode.OK
+
     def pytest_runtest_logstart(self, nodeid, location):
         global active
         active = nodeid
@@ -38,7 +47,7 @@ class CaseReports:
                         stream.write(json.dumps([report.nodeid, "fail", report.longreprtext, round(report.duration * 1000)]) + "\n")
             return
         status = report.outcome
-        if status == "skipped" or hasattr(report, "wasxfail") or (report.failed and report.when != "call"):
+        if hasattr(report, "wasxfail") or (report.failed and report.when != "call"):
             status = "error"
         text = report.longreprtext
         if hasattr(report, "wasxfail"):
@@ -47,16 +56,24 @@ class CaseReports:
         phases = reports.setdefault(report.nodeid, [])
         phases.append((report.when, status, text, report.duration))
         if status in ("failed", "error") and os.getpid() == scan_owner:
-            # Written as it is reported, so a run that ends before its scans keeps the failure (ruling 73).
             with open(destination + ".failed", "a") as stream:
                 outcome = "fail" if status == "failed" else "error"
                 stream.write(json.dumps([report.nodeid, outcome, text, round(report.duration * 1000)]) + "\n")
 
 
+def collection_skips():
+    rows = {}
+    for collector, text in skipped_collectors.items():
+        for node in selected_nodes.difference(reports):
+            if node.startswith((collector + "::", collector + "/")):
+                rows[node] = ("skipped", text, 0, [])
+    return rows
+
+
 def results():
     """Invalid or repeated phase sequences force an isolated retry; the test a stop cut short has no result. A failed
-    call stays a failure whatever its teardown."""
-    rows = {}
+    call stays a failure whatever its teardown. Phase and collection skips produce rows."""
+    rows = collection_skips()
     for node, phases in reports.items():
         names, statuses, texts, times = zip(*phases)
         if stopping is not None and names in (("setup",), ("setup", "call")):
@@ -67,12 +84,14 @@ def results():
             outcome = "fail"
         elif "error" in statuses:
             outcome = "error"
+        elif "skipped" in statuses and set(statuses) <= {"passed", "skipped"}:
+            outcome = "skipped"
         elif len(names) == 3 and set(statuses) == {"passed"}:
             outcome = "pass"
         else:
             return {}
         text = "\n".join(filter(None, texts))
-        if node in subtests_failed and outcome == "pass":
+        if node in subtests_failed and outcome in ("pass", "skipped"):
             outcome, text = "fail", (text + subtests_failed[node]).strip()
         rows[node] = (outcome, text, round(sum(times) * 1000), sorted(case_reads[node]))
     return rows
