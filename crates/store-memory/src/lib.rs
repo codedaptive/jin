@@ -15,7 +15,7 @@ struct State {
     calls: Vec<(i64, u32, i64)>,
     receipts: Vec<(String, Receipt)>,
     runs: BTreeMap<Key, Vec<(Observation, bool, String)>>,
-    rows: BTreeMap<Key, Vec<Row>>,
+    rows: BTreeMap<Key, SharedRows>,
     index: HashMap<Key, (i64, i64)>,
     programs: HashMap<String, BTreeSet<String>>,
     builds: HashMap<Key, Vec<Row>>,
@@ -45,7 +45,7 @@ impl Observations for Memory {
                 let time = state.seq;
                 let key = (run.test.into(), run.key.into());
                 state.index.insert(key.clone(), (run.duration_ms, time));
-                state.rows.insert(key.clone(), run.rows.to_vec());
+                state.rows.insert(key.clone(), run.rows.to_vec().into());
                 if let Some((name, hash, members)) = run.group {
                     state.groups.insert((name.into(), hash.into()), members.to_vec());
                 }
