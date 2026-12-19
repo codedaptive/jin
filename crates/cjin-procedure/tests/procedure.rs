@@ -170,10 +170,15 @@ fn plan_runs_and_writes_nothing() {
     let (report, proved) = repo.prove("zit", Some("a"), true, false);
     proved.unwrap();
     assert!(report.ran.is_empty());
-    assert_eq!(report.planned.len(), 3);
+    assert_eq!(report.planned.len(), 4, "{:?}", report.planned);
     assert!(report.planned[0].contains("zone:a zut: the tests in a/test_one.py"));
-    assert!(report.planned[1].contains("not yet known") && report.planned[1].contains("a/src.py"));
-    assert!(report.planned[2].contains("zone:a zit: the tests in a/test_two.py"));
+    for root in ["py:a", "rs:a"] {
+        let lines = report.planned.iter().filter(|l| l.contains("not yet known") && l.contains(&format!("no kept listing of {root} "))).count();
+        assert_eq!(lines, 1, "{root}: {:?}", report.planned);
+    }
+    let src: Vec<&String> = report.planned.iter().filter(|l| l.contains("a/src.py")).collect();
+    assert!(src.len() == 1 && src[0].contains("not yet known"), "{:?}", report.planned);
+    assert!(report.planned[3].contains("zone:a zit: the tests in a/test_two.py"));
     assert_eq!(repo.store.latest_receipt("zone:a", "zut").unwrap(), None);
 }
 

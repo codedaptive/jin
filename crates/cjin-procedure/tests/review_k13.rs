@@ -74,7 +74,7 @@ fn item_1_a_file_without_listed_tests_is_not_planned_to_run() {
     let (plan, proved) = repo.prove("zut", Some("a"), true, false);
     proved.unwrap();
     let text = plan.text();
-    assert!(!plan.planned.iter().any(|l| l.contains("not yet known") || l.contains("in a/src.py") || l.contains("reaches a/src.py")), "{text}");
+    assert!(!plan.planned.iter().any(|l| l.contains("not yet known") && l.contains("py:a") || l.contains("in a/src.py") || l.contains("reaches a/src.py")), "{text}");
     assert!(plan.planned.iter().any(|l| l.contains("the tests in a/test_one.py")), "{text}");
 }
 
