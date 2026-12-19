@@ -17,7 +17,7 @@ fn wait_stoppable_ends_an_orphan_that_left_the_process_group() {
     let mut command = Command::new("sh");
     command.args(["-c", &script, "sh"]).arg(&pidfile).stdin(Stdio::null()).stdout(Stdio::null());
     let (mut child, mut family) = cjin_runner::held_spawn(&mut command).unwrap();
-    let result = cjin_runner::wait_stoppable(&mut child, &mut family, Some(Instant::now() + Duration::from_secs(3)));
+    let result = family.wait(&mut child, Some(Instant::now() + Duration::from_secs(3)));
     let child_gone = child.try_wait().unwrap().is_some();
     if !child_gone {
         let _ = child.kill();

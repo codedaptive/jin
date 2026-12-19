@@ -9,11 +9,10 @@ pub(super) fn run_command(program: &str, args: &[&str], cwd: &Path) -> Result<St
     run_command_in(program, args, cwd, &[])
 }
 
-/// `run_command` with `env` set besides (a build folder of this invocation's own, `CARGO_TARGET_DIR`).
 pub(super) fn run_command_in(program: &str, args: &[&str], cwd: &Path, env: &[(String, String)]) -> Result<String, String> {
     let mut command = Command::new(program);
     if args.starts_with(&["build", "--profile"]) || args.starts_with(&["test", "--doc"]) {
-        command.envs(super::rebuild::build_env());
+        command.envs(super::rebuild::build_env()?);
     }
     command.envs(env.iter().map(|(k, v)| (k, v)));
     command.args(args).current_dir(cwd);

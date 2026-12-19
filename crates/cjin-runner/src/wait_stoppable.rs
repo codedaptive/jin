@@ -2,15 +2,15 @@ use crate::WaitEnd;
 use std::process::{Child, ExitStatus};
 use std::time::{Duration, Instant};
 
-trait Waitable {
+pub(crate) trait Waitable {
     fn try_wait(&mut self) -> std::io::Result<Option<ExitStatus>>;
     fn look(&mut self);
     fn stop_tree(&mut self);
 }
 
-struct Watched<'a> {
-    child: &'a mut Child,
-    family: &'a mut crate::Family,
+pub(crate) struct Watched<'a> {
+    pub(crate) child: &'a mut Child,
+    pub(crate) family: &'a mut crate::Family,
 }
 
 impl Waitable for Watched<'_> {
@@ -27,7 +27,7 @@ impl Waitable for Watched<'_> {
     }
 }
 
-fn wait_on(
+pub(crate) fn wait_on(
     child: &mut impl Waitable,
     until: Option<Instant>,
     stopped: impl Fn() -> bool,
@@ -58,9 +58,8 @@ fn wait_on(
     }
 }
 
-pub fn wait_stoppable(child: &mut Child, family: &mut crate::Family, until: Option<Instant>) -> Result<WaitEnd, String> {
-    let mut watched = Watched { child, family };
-    wait_on(&mut watched, until, crate::stop_requested)
+pub fn wait_stoppable(child: &mut Child, until: Option<Instant>) -> Result<WaitEnd, String> {
+    crate::Family::default().wait(child, until)
 }
 
 #[cfg(test)]
