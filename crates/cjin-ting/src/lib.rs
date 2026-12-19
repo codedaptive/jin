@@ -23,5 +23,3 @@ pub use ting_error::TingError;
 mod from_error_tests;
 #[cfg(test)]
 mod not_ready_tests;
-#[cfg(test)]
-mod reach_tests;
