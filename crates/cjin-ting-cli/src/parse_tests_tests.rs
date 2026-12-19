@@ -8,8 +8,8 @@ fn listing_or_reason_for_no_answer() {
         (
             r#"{"tests":[{"path":"z.rs","level":"zut","source":"declared"},{"path":"a.rs","level":null,"source":"by-path"}],"indexState":[]}"#,
             Ok(vec![
-                TestFile { path: "z.rs".into(), level: Some("zut".into()) },
-                TestFile { path: "a.rs".into(), level: None },
+                TestFile::new("z.rs"),
+                TestFile::new("a.rs"),
             ]),
         ),
         (
@@ -48,7 +48,7 @@ fn listing_or_reason_for_no_answer() {
         ),
         (
             r#"{"tests":[{"path":"a.rs","level":"zut"}],"completeness":{"complete":true,"reasons":[]}}"#,
-            Ok(vec![TestFile { path: "a.rs".into(), level: Some("zut".into()) }]),
+            Ok(vec![TestFile::new("a.rs")]),
         ),
         (
             r#"{"tests":[],"completeness":{"complete":true,"reasons":[{"kind":"cut-short"}]}}"#,

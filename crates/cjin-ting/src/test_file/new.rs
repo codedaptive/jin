@@ -2,7 +2,7 @@ use super::TestFile;
 
 impl TestFile {
     pub fn new(path: impl Into<String>) -> Self {
-        Self { path: path.into(), level: None }
+        Self { path: path.into() }
     }
 }
 
