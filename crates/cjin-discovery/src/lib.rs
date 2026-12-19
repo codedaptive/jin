@@ -12,6 +12,7 @@ use cjin_store::Store;
 #[derive(Default, Debug)]
 pub struct Refused {
     pub failed: Vec<String>,
+    pub faulted: Vec<(String, String)>,
     pub pending: Vec<(TestCase, Vec<String>)>,
     pub messages: Vec<String>,
     pub findings: Vec<String>,
@@ -58,8 +59,11 @@ pub fn discover_all<'a>(
                     let found = match select(&runner.kind).list(runner, root) {
                         Ok(found) => found,
                         Err(ListingError::Fatal(error)) => {
-                            if error.starts_with("4:") { return Err(error); }
                             refused.failed.push(source.clone());
+                            if let Some(message) = error.strip_prefix("4:") {
+                                refused.faulted.push((source.clone(), message.to_owned()));
+                                continue;
+                            }
                             refused.messages.push(format!("{source}: {}", error.trim_start_matches("3:")));
                             let cause = gone_files(current, db, &db.inventories_of(&source)?, error);
                             refused.fatal.get_or_insert(cause);

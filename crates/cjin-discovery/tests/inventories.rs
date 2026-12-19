@@ -79,14 +79,36 @@ fn failed_listing_keeps_its_error_after_the_test_of_a_deleted_file() {
         group: None,
     })
     .unwrap();
-    let fault = Fake { listing_error: Some(cjin_runner::ListingError::Fatal("4:trace lost".into())), ..Default::default() };
-    let err = discover_all(&configs, &|_| &fault, &|_| {}, &|_| "-".into(), &db).unwrap_err();
-    assert_eq!(err, "4:trace lost");
     let runner = Fake { listing_error: Some(cjin_runner::ListingError::Fatal("build failed: missing feature".into())), ..Default::default() };
     let (_, _, _, refused) = discover_all(&configs, &|_| &runner, &|_| {}, &|_| "-".into(), &db).unwrap();
     assert_eq!(refused.fatal.as_deref(), Some("1:r:t tests p/a.py, which no longer exists. Delete the test or point it at the new file.\nbuild failed: missing feature"));
     assert_eq!(refused.failed, ["r:p"]);
     assert_eq!(refused.messages, ["r:p: build failed: missing feature"]);
+}
+
+#[test]
+fn deadline_fault_does_not_stop_other_roots_or_save_an_inventory() {
+    let db = Memory::default();
+    let configs = [
+        RunnerConfig { name: "s".into(), kind: "swift".into(), roots: vec!["a".into()], program: None },
+        RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["b".into()], program: None },
+    ];
+    let fault = Fake { listing_error: Some(cjin_runner::ListingError::Fatal("4:swift build was stopped at the bound".into())), ..Default::default() };
+    let runner = Fake {
+        rows: vec![Row::new(WT, "b", "1")],
+        results: [("r:b/unit/lib::one".into(), Err(cjin_runner::RunError::unknown("r:b/unit/lib::one")))].into(),
+        ..Default::default()
+    };
+    let (tests, listed, _, refused) = discover_all(
+        &configs, &|kind| if kind == "swift" { &fault } else { &runner }, &|_| {}, &|_| "1".into(), &db,
+    ).unwrap();
+    assert_eq!(refused.failed, ["s:a"]);
+    assert_eq!(refused.faulted, [("s:a".to_string(), "swift build was stopped at the bound".to_string())]);
+    assert!(refused.messages.is_empty());
+    assert!(refused.fatal.is_none());
+    assert_eq!(tests.iter().map(|test| test.id.as_str()).collect::<Vec<_>>(), ["r:b/unit/lib::one"]);
+    assert_eq!(listed, ["r:b"]);
+    assert!(db.inventories_of("s:a").unwrap().is_empty());
 }
 
 #[test]
