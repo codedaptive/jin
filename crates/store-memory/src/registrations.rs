@@ -57,7 +57,7 @@ impl Memory {
         let mut out = Registrations::default();
         let mut latest = HashMap::new();
         for ((test, key), rows) in selected(&state.rows, tests) {
-            out.by_test.entry(test.clone()).or_default().insert(key.clone(), rows.clone());
+            out.by_test.entry(test.clone()).or_default().insert(key.clone(), rows.clone().into());
             let (duration, time) = state.index[&(test.clone(), key.clone())];
             let prev = latest.entry(test).or_insert(0);
             if time > *prev {
