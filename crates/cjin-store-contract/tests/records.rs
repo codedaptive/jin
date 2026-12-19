@@ -57,17 +57,19 @@ fn registration_and_reverse_index() {
 fn inventories_are_scoped_by_source() {
     both(|db| {
         let rows = [Row::new(WT, "file", "v")];
-        db.save_inventory_needing("src", "key", &rows, &["a".into()], &["skip".into()], &["needs_x".into(), "needs_y".into()]).unwrap();
+        db.save_inventory_needing("src", "key", &rows, &["a".into()], &["skip".into()], Some(&["pkg::needs_x".into(), "pkg::needs_y".into()])).unwrap();
         assert!(db.inventories_of("other").unwrap().is_empty());
         let inv = db.inventories_of("src").unwrap().pop().unwrap();
         assert_eq!(inv.key, "key");
         assert_eq!(inv.rows, rows);
         assert_eq!(inv.tests, ["a"]);
         assert_eq!(inv.ignored, ["skip"]);
-        assert_eq!(inv.needs_features, ["needs_x", "needs_y"]);
-        db.save_inventory("other", "plain", &rows, &["b".into()], &[]).unwrap();
+        assert_eq!(inv.needs_features, Some(vec!["pkg::needs_x".to_string(), "pkg::needs_y".to_string()]));
+        db.save_inventory_needing("other", "plain", &rows, &["b".into()], &[], Some(&[])).unwrap();
         let plain = db.inventories_of("other").unwrap().pop().unwrap();
-        assert!(plain.needs_features.is_empty());
+        assert_eq!(plain.needs_features, Some(vec![]));
+        db.save_inventory_needing("unknown", "key", &rows, &[], &[], None).unwrap();
+        assert_eq!(db.inventories_of("unknown").unwrap().pop().unwrap().needs_features, None);
     })
 }
 #[test]
