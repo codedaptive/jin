@@ -9,9 +9,9 @@ fn check_save() {
     spent.spend(hour_ago);
     for (deadline, since, expected) in [
         (Deadline::new(Duration::ZERO), Instant::now(),
-            Err("x: a save ran past its 0 s bound; the tests it would have answered run fresh".to_owned())),
+            Err("x: a save ran past its 0 s bound".to_owned())),
         (Deadline::new(hour), hour_ago,
-            Err("x: a save ran past its 3600 s bound; the tests it would have answered run fresh".to_owned())),
+            Err("x: a save ran past its 3600 s bound".to_owned())),
         (Deadline::new(hour), Instant::now(), Ok(())),
         (spent, Instant::now(), Ok(())),
     ] {
