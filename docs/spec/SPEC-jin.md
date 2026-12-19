@@ -921,7 +921,9 @@ read the folder (rule 10.13 bounds each call); it never starts the build tool. I
 has stored: the file the stored test's id names, or else the file Jin placed the test in (rules 7.5 and 7.6), as its
 runner keeps that placement. That placement is the newest listing's, and it stands until a later listing replaces
 it, even when a file that listing read or was built from has changed since: `tests-for` lists nothing, so it never
-learns a newer answer, and the edited file still holds the test until a listing says otherwise. A placement whose file
+learns a newer answer, and the edited file still holds the test until a listing says otherwise. What that same
+listing says of the file, such as whether the test is written in product code, comes with the placement, so the two
+never disagree. A placement whose file
 is no longer in the folder is not known. Only `tests-for` keeps a placement past a change; `prove` and `--plan` place as
 rule 11.6 lets them. It reads that file's declaration as `prove` reads it (rule 3.1), as it is now. A test whose file Jin
 has not stored, such as one placed only by its test target (rule 7.5), is left out, and `tests-for` counts such tests
