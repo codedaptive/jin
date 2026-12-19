@@ -10,8 +10,10 @@ fn unplaced_holders_answers_from_saved_holders_or_every_file_the_target_is_built
         resources: vec!["Tests/A/Fixtures".into()], ..Target::default()
     };
     let built_from: Vec<String> = ["Tests/A/Test.swift", "Tests/A/Extra.swift", "Tests/A/Helper.c", "Tests/A/Fixtures"].map(String::from).into();
-    let present = |f: &str| f != "Tests/A/Gone.swift";
-    let rows: [(Option<Vec<&str>>, Vec<String>); 5] = [
+    let present = |f: &str| f != "Tests/A/Gone.swift" && f != "Tests/A/Fixtures/gone.json";
+    let rows: [(Option<Vec<&str>>, Vec<String>); 7] = [
+        (Some(vec!["Tests/A/Fixtures/gone.json"]), built_from.clone()),
+        (Some(vec!["Tests/A/Fixtures/gone.json", "Tests/A/Extra.swift"]), vec!["Tests/A/Extra.swift".into()]),
         (None, built_from.clone()),
         (Some(vec![]), built_from.clone()),
         (Some(vec!["Tests/A/Extra.swift"]), vec!["Tests/A/Extra.swift".into()]),

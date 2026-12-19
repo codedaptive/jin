@@ -29,6 +29,8 @@ mod package;
 mod place_listed;
 mod results;
 mod run;
+mod held_by;
+mod sole_source;
 mod stored_file;
 mod unplaced_holders;
 #[cfg(test)]
@@ -307,19 +309,13 @@ impl Runner for Swift<'_> {
         Ok(stored_file::stored_file(self.ctx.config, self.ctx.evaluator.top(), self.ctx.state, case))
     }
 
-    /// Whether the test target of `case`, as SwiftPM resolves it now, is built from `file`: one of the sources or
-    /// resources it covers (`covered`), its dependencies' and its local products' included. A file SwiftPM does not
-    /// build (no source it compiles, no resource it copies, or one its manifest excludes) is not. None when the
-    /// package cannot be described.
     fn may_hold(&self, case: &TestCase, file: &str) -> Option<bool> {
-        Some(self.holders(case)?.iter().any(|f| f == file))
+        Some(held_by::held_by(&self.holders(case)?, file))
     }
 
     fn holder_of(&self, case: &TestCase) -> Option<String> {
-        match self.holders(case)?.as_slice() {
-            [one] => Some(one.clone()),
-            _ => None,
-        }
+        let holders = self.holders(case)?;
+        sole_source::sole_source(&holders, &self.unplaced_target(case)?.1)
     }
 
     fn builds_from(&self, case: &TestCase, file: &str) -> Option<bool> {
@@ -363,17 +359,22 @@ impl Swift<'_> {
         if let Some(cached) = self.unplaced_holders.lock().unwrap_or_else(|e| e.into_inner()).get(&case.id) {
             return Some(cached.clone());
         }
+        let (root, target) = self.unplaced_target(case)?;
+        let top = self.ctx.evaluator.top();
+        let saved = holders::load(self.ctx.state, &root, &manifest_hash(top, &root));
+        let found = unplaced_holders::unplaced_holders(saved.get(&case.id).map(Vec::as_slice), &target, |f| top.join(f).exists());
+        self.unplaced_holders.lock().unwrap_or_else(|e| e.into_inner()).insert(case.id.clone(), found.clone());
+        Some(found)
+    }
+
+    fn unplaced_target(&self, case: &TestCase) -> Option<(String, Target)> {
         if !matches!(&case.kind, cjin_cases::TestKind::Swift { .. }) { return None; }
         let runner = self.ctx.config.runner(&case.runner)?;
         let folder = case.file();
         let folder = folder.trim_end_matches('/');
         let package = self.package(runner, folder).ok()?;
-        let target = package.targets.iter().find(|t| t.test && t.folder == folder)?;
-        let saved = holders::load(self.ctx.state, &package.root, &manifest_hash(self.ctx.evaluator.top(), &package.root));
-        let top = self.ctx.evaluator.top();
-        let found = unplaced_holders::unplaced_holders(saved.get(&case.id).map(Vec::as_slice), target, |f| top.join(f).exists());
-        self.unplaced_holders.lock().unwrap_or_else(|e| e.into_inner()).insert(case.id.clone(), found.clone());
-        Some(found)
+        let target = package.targets.iter().find(|t| t.test && t.folder == folder)?.clone();
+        Some((package.root, target))
     }
 }
 
