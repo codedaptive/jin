@@ -1,5 +1,6 @@
 //! Evaluate the files observed before and during a command.
 use super::{
+    has_tracked::has_tracked,
     rows_from_reads::{canonical, is_noise},
     set_aside::set_aside,
     Evaluator,
@@ -60,10 +61,14 @@ impl RowSource for Evaluator {
             let Ok(entries) = std::fs::read_dir(self.top.join(&rel)) else { continue };
             for entry in entries.filter_map(|e| e.ok()) {
                 let name = entry.file_name().to_string_lossy().into_owned();
-                if name.starts_with('.') || cjin_tree::python_cache(&name) || !entry.path().is_dir() {
+                if cjin_tree::python_cache(&name) || !entry.path().is_dir() {
                     continue;
                 }
+                let hidden = name.starts_with('.');
                 let child_rel = if rel.is_empty() || rel == "." { name } else { format!("{rel}/{name}") };
+                if hidden && !has_tracked(&child_rel, &self.tracked) {
+                    continue;
+                }
                 if !set_aside(&child_rel, &self.tracked) {
                     pending.push(child_rel);
                 }
