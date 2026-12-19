@@ -7,8 +7,10 @@
 //!
 //! Built by procio's `build.rs` with plain rustc: std only, no crates, `panic=abort`, so no code here may panic.
 
+mod accepted_unseen;
 mod await_start;
 mod config;
+mod env_var;
 mod executable_path;
 mod hook_access;
 mod hook_create;
@@ -16,7 +18,9 @@ mod hook_exec;
 mod hook_getattrlist;
 mod hook_open;
 mod hook_posix_spawn;
+mod hook_spawn_folder;
 mod hook_stat;
+mod in_place;
 mod init;
 mod path_base;
 #[path = "../../src/protected_folders.rs"]
@@ -24,6 +28,7 @@ mod protected_folders;
 #[path = "../../src/under_protected_folder.rs"]
 mod under_protected_folder;
 mod quietly;
+mod record_args;
 mod record_bytes;
 mod record_exec;
 mod record_read;
@@ -31,6 +36,11 @@ mod report_fd;
 mod runtime;
 mod signature;
 mod sign;
+mod spawn_folders;
+mod start_folder;
+mod started_by_test;
+mod system_folders;
+mod system_program;
 mod signed_copy;
 mod original_hash;
 mod substitute;
@@ -58,7 +68,15 @@ unsafe impl Sync for Interpose {}
 /// files pick the x86_64 names.
 #[used]
 #[link_section = "__DATA,__interpose"]
-static INTERPOSE: [Interpose; 16] = [
+static INTERPOSE: [Interpose; 18] = [
+    Interpose {
+        replacement: hook_spawn_folder::hook_addchdir as *const (),
+        original: hook_spawn_folder::posix_spawn_file_actions_addchdir_np as *const (),
+    },
+    Interpose {
+        replacement: hook_spawn_folder::hook_destroy as *const (),
+        original: hook_spawn_folder::posix_spawn_file_actions_destroy as *const (),
+    },
     Interpose { replacement: hook_create::hook_mkdir as *const (), original: hook_create::mkdir as *const () },
     Interpose { replacement: hook_create::hook_mkdirat as *const (), original: hook_create::mkdirat as *const () },
     Interpose { replacement: hook_create::hook_mkdtemp as *const (), original: hook_create::mkdtemp as *const () },

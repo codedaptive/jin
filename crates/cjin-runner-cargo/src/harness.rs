@@ -21,13 +21,22 @@ impl CargoBuild {
             .map(PathBuf::as_path)
             .ok_or_else(|| format!("{root} has no {kind} target {target}"))
     }
+
+    fn is_off(&self, kind: &str, target: &str) -> bool {
+        self.off.contains(&format!("{kind}/{target}"))
+            || kind == "unit" && !self.binaries.contains_key(&format!("unit/{target}")) && self.off.contains(&format!("bin/{target}"))
+    }
 }
 
 impl Artifacts {
     fn stage(&mut self, runner: &Cargo, build: &CargoBuild, binary: &Path) -> Result<(), String> {
         if !self.staged.contains_key(binary) {
             let compiled = rows_from_dep_info(&binary.with_extension("d"), &build.workspace, &build.target_dir, runner.ctx.evaluator, runner.ctx.tracked)?;
-            let built = binary.metadata().and_then(|m| m.modified()).map_err(|e| format!("{}: {e}", binary.display()))?;
+            let built = match binary.metadata().and_then(|m| m.modified()) {
+                Ok(time) => time,
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+                Err(e) => return Err(format!("{}: {e}", binary.display())),
+            };
             let copy = validated_copy(&runner.ctx, binary)?;
             self.staged.insert(binary.to_owned(), Harness { copy, compiled, built });
         }
@@ -54,8 +63,9 @@ impl Artifacts {
         for (case, _) in cases {
             let TestKind::Cargo { root, kind, target, .. } = &case.kind else { continue };
             let Some(Ok(build)) = builds.get(root) else { continue };
-            // rustc records env!("CARGO") for the whole harness. Read it once before releasing
-            // the target lock. Nested Cargo pools compete for the same 30 second test budget.
+            if build.is_off(kind, target) {
+                continue;
+            }
             if runner.parallel.load(std::sync::atomic::Ordering::Relaxed) && kind != "doc" {
                 let binary = build.binary(root, kind, target)?;
                 if *nested.entry(binary).or_insert_with(|| {
@@ -86,25 +96,27 @@ impl Artifacts {
     pub(super) fn launch(&mut self, runner: &Cargo, build: &CargoBuild, case: &TestCase, rows: &mut Vec<Row>, built: &mut Vec<Row>)
         -> Result<PathBuf, RunError> {
         let TestKind::Cargo { root, kind, target, .. } = &case.kind else { unreachable!() };
+        if build.is_off(kind, target) {
+            return Err(RunError::Gone { message: format!(
+                "dropped {}: the required features of {root}'s {kind} target {target} are off by default, so it is not a test target of the run; nothing runs or is stored for it",
+                case.id,
+            ) });
+        }
         let binary = build.binary(root, kind, target)?;
+        let missing = || Self::build_output_missing(binary, &build.target_dir);
+        if !self.files.contains_key(&super::snapshot::resolved(binary)) {
+            return Err(missing());
+        }
         self.stage(runner, build, binary)?;
-        let staged = &self.staged[binary];
-        let Some(compiled) = &staged.compiled else {
-            let why = format!("{}: the dep-info Cargo wrote for {}'s harness is gone, so what it was built from is unknown. Prove again when no other cargo is building in {}.",
-                binary.with_extension("d").display(), case.id, build.target_dir.display());
-            return Err(RunError::Pending {
-                fault: Some(why.clone()), message: why, tracer_fault: true, tree_changed: false, retry_on_change: None,
-                reads: Vec::new(),
-            });
-        };
-        let Some(inputs) = self.harness(runner, binary)? else {
-            let why = Self::missing_harness(binary);
-            return Err(RunError::Pending {
-                fault: Some(why.clone()), message: why, tracer_fault: true, tree_changed: false, retry_on_change: None,
-                reads: Vec::new(),
-            });
-        };
-        built.extend(inputs);
+        let staged = self.staged.get(binary).ok_or_else(missing)?;
+        let inputs = self.harness(runner, binary)?;
+        if build.unknown.is_some() || staged.compiled.is_none() || inputs.is_none() {
+            self.unknown.insert(case.id.clone(), binary.display().to_string());
+        } else {
+            self.unknown.remove(&case.id);
+        }
+        built.extend(inputs.unwrap_or_default());
+        let compiled = staged.compiled.as_deref().unwrap_or_default();
         built.extend(compiled.iter().cloned());
         if let Some(file) = runner.ctx.evaluator.changed_since(compiled, staged.built) {
             let why = format!("{file} changed after {} was built. Prove again when nothing is editing the tree.", case.id);

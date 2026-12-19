@@ -2,6 +2,8 @@
 #![cfg(target_os = "macos")]
 
 mod common;
+#[path = "common/stop_trace.rs"]
+mod stop_trace;
 mod nested_macos;
 mod startup;
 
@@ -38,6 +40,10 @@ fn helper_cmd(role: &str) -> Cmd {
 fn helper_reads_files() {
     match std::env::var("JIN_TRACE_HELPER_ROLE").as_deref() {
         Ok("delay" | "fork" | "leftovers" | "burst" | "announcements" | "image") => startup::child_test(),
+        Ok("library validated") => {
+            let path = std::env::var_os("JIN_VALIDATED_COPY").unwrap();
+            assert!(Command::new(path).args(["--exact", "no_such_test"]).status().unwrap().success());
+        }
         Ok("missing child") => startup::missing_child(),
         Ok("reap") => startup::reap(),
         Ok("park") => std::thread::sleep(Duration::from_secs(10)),
@@ -49,9 +55,11 @@ fn helper_reads_files() {
             assert_eq!(std::env::var_os("JIN_TOOLS"), Some(tools));
             let logs = TempDir::new();
             let clean = CleanRun { keep_env: Some(vec!["JIN_TOOLS".into()]), scratch_home: false };
-            let result = run_traced(&spec(helper_cmd("inherited tool"), &logs), &clean);
+            let mut cmd = helper_cmd("inherited tool");
+            cmd.env.push(("JIN_SYSTEM_TOOLS".into(), "*".into()));
+            let result = run_traced(&spec(cmd, &logs), &clean);
             assert_eq!(result.report.outcome, Outcome::Exited { code: 0 });
-            assert!(result.unseen.is_empty(), "{:?}", result.unseen);
+            assert_eq!(result.unseen, [Unseen { program: PathBuf::from("/usr/bin/true"), why: UnseenWhy::Protected }]);
         }
         Ok("inherited tool") => {
             assert!(Command::new("/usr/bin/true").arg("no_matching_test").status().unwrap().success());
@@ -90,29 +98,70 @@ fn helper_reads_files() {
         Ok("sh") => {
             assert!(Command::new("/bin/sh").args(["-c", "true"]).status().unwrap().success());
         }
+        Ok("cp") => {
+            let (from, to) = (std::env::var_os("JIN_CP_FROM").unwrap(), std::env::var_os("JIN_CP_TO").unwrap());
+            assert!(Command::new("/bin/cp").arg("-c").arg(&from).arg(&to).status().unwrap().success());
+            assert_eq!(fs::read(to).unwrap(), b"cloned");
+        }
+        Ok("argv") => {
+            let argv = std::env::var("JIN_ARGV").unwrap();
+            let mut words = argv.split('\u{1f}');
+            let how = words.next().unwrap();
+            let mut command = Command::new(words.next().unwrap());
+            command.args(words);
+            match how {
+                "exec" => panic!("{}", std::os::unix::process::CommandExt::exec(&mut command)),
+                "inner" => drop(command.current_dir("inner").status().unwrap()),
+                _ => drop(command.status().unwrap()),
+            }
+        }
         _ => {}
     }
 }
 
 #[test]
-fn traced_run_sees_the_program_and_its_child() {
+fn library_validated_child_is_protected() {
     let files = TempDir::new();
-    let logs = TempDir::new();
-    let dir = fs::canonicalize(&files.0).unwrap();
-    let mut cmd = helper_cmd("parent");
-    let mut expected = BTreeSet::new();
-    for (key, name) in [("JIN_TRACE_A", "a.txt"), ("JIN_TRACE_B", "b.txt"), ("JIN_TRACE_C", "c.txt")] {
-        let path = dir.join(name);
-        fs::write(&path, name).unwrap();
-        cmd.env.push((key.into(), path.clone().into_os_string()));
-        expected.insert(path);
-    }
-
-    let result: TracedRun = run_traced(&spec(cmd, &logs), &CleanRun::default());
+    let copy = fs::canonicalize(&files.0).unwrap().join("validated-test");
+    fs::copy(std::env::current_exe().unwrap(), &copy).unwrap();
+    assert!(Command::new("/usr/bin/codesign").args(["-f", "-s", "-", "-o", "library"]).arg(&copy).status().unwrap().success());
+    let mut cmd = helper_cmd("library validated");
+    cmd.env.push(("JIN_VALIDATED_COPY".into(), copy.clone().into_os_string()));
+    cmd.env_remove.push("JIN_TOOLS".into());
+    let result = run_traced(&spec(cmd, &files), &CleanRun::default());
     assert_eq!(result.report.outcome, Outcome::Exited { code: 0 });
-    let reads: BTreeSet<_> = result.read.into_iter().filter(|path| path.starts_with(&dir)).collect();
-    assert_eq!(reads, expected);
-    assert!(result.unseen.is_empty(), "{:?}", result.unseen);
+    assert_eq!(result.unseen, [Unseen { program: copy, why: UnseenWhy::Protected }]);
+}
+
+#[test]
+fn traced_run_sees_the_program_and_its_child() {
+    for marked in [false, true] {
+        let files = TempDir::new();
+        let logs = TempDir::new();
+        let dir = fs::canonicalize(&files.0).unwrap();
+        let tools = dir.join("tools");
+        fs::create_dir(&tools).unwrap();
+        let mut cmd = helper_cmd("parent");
+        if marked {
+            cmd.env.push(("JIN_TOOLS".into(), tools.clone().into()));
+            cmd.env.push(("JIN_UNSEEN".into(), "".into()));
+            cmd.env.push(("JIN_SYSTEM_TOOLS".into(), "cc:c++:clang:clang++:ld:ld64:xcrun:ar:*".into()));
+        }
+        let mut expected = BTreeSet::new();
+        for (key, name) in [("JIN_TRACE_A", "a.txt"), ("JIN_TRACE_B", "b.txt"), ("JIN_TRACE_C", "c.txt")] {
+            let path = dir.join(name);
+            fs::write(&path, name).unwrap();
+            cmd.env.push((key.into(), path.clone().into_os_string()));
+            expected.insert(path);
+        }
+
+        let result: TracedRun = run_traced(&spec(cmd, &logs), &CleanRun::default());
+        assert_eq!(result.report.outcome, Outcome::Exited { code: 0 }, "marked {marked}");
+        let reads: BTreeSet<_> = result.read.into_iter().filter(|path| path.starts_with(&dir)).collect();
+        assert_eq!(reads, expected, "marked {marked}");
+        assert!(result.unseen.is_empty(), "marked {marked}: {:?}", result.unseen);
+        assert_eq!(fs::read_dir(&tools).unwrap().count(), 0, "marked {marked}");
+    }
 }
 
 #[test]
@@ -149,6 +198,30 @@ fn protected_program_is_named_never_an_empty_answer() {
 }
 
 #[test]
+fn a_signed_arm64e_program_runs_traced_without_crashing() {
+    let files = TempDir::new();
+    let dir = fs::canonicalize(&files.0).unwrap();
+    let program = dir.join("mkdir");
+    fs::copy("/bin/mkdir", &program).unwrap();
+    assert!(Command::new("/usr/bin/codesign").args(["--force", "--sign", "-"]).arg(&program).status().unwrap().success());
+    let output = Command::new("/usr/bin/lipo").arg("-archs").arg(&program).output().unwrap();
+    let archs = String::from_utf8_lossy(&output.stdout);
+    assert!(output.status.success(), "{archs}");
+    assert!(archs.split_whitespace().any(|arch| arch == "arm64e"), "{archs}");
+
+    let made = dir.join("made/deeper");
+    let mut cmd = Cmd::new(&program);
+    cmd.args = vec!["-p".into(), made.clone().into_os_string()];
+    cmd.env_remove.push("JIN_TOOLS".into());
+    let result = run_traced(&spec(cmd, &files), &CleanRun::default());
+    let log = fs::read_to_string(files.path("output.log")).unwrap();
+    assert_eq!(result.report.outcome, Outcome::Exited { code: 0 }, "{log}");
+    assert!(made.is_dir());
+    assert!(result.unseen.is_empty(), "{:?}", result.unseen);
+    assert!(result.read.iter().any(|path| path.starts_with(&dir)), "{:?}", result.read);
+}
+
+#[test]
 fn an_entitled_program_runs_untraced_and_its_exit_code_reaches_the_test() {
     let files = TempDir::new();
     let key = files.path("key");
@@ -168,22 +241,147 @@ fn an_entitled_program_runs_untraced_and_its_exit_code_reaches_the_test() {
 }
 
 #[test]
-fn a_substituted_interpreter_does_not_hide_the_requested_script() {
-    with_tools("script");
+fn a_protected_program_never_runs_another_file_of_its_name_from_the_tools_folder() {
+    let place: [(&str, fn(&std::path::Path)); 2] = [
+        ("link", |cp| std::os::unix::fs::symlink("/usr/bin/false", cp).unwrap()),
+        ("file", |cp| {
+            fs::copy("/usr/bin/false", cp).unwrap();
+        }),
+    ];
+    for (row, put) in place {
+        let files = TempDir::new();
+        let dir = fs::canonicalize(&files.0).unwrap();
+        let tools = dir.join("tools");
+        fs::create_dir(&tools).unwrap();
+        put(&tools.join("cp"));
+        fs::write(dir.join("from"), "cloned").unwrap();
+        let mut cmd = helper_cmd("cp");
+        cmd.env.push(("JIN_TOOLS".into(), tools.into()));
+        cmd.env.push(("JIN_UNSEEN".into(), "".into()));
+        cmd.env.push(("JIN_CP_FROM".into(), dir.join("from").into()));
+        cmd.env.push(("JIN_CP_TO".into(), dir.join("to").into()));
+        let result = run_traced(&spec(cmd, &files), &CleanRun::default());
+        let log = fs::read_to_string(files.path("output.log")).unwrap();
+        assert_eq!(result.report.outcome, Outcome::Exited { code: 0 }, "{row}: {log}");
+    }
+}
+
+#[test]
+fn a_system_tool_runs_as_itself_untraced_and_no_copy_is_made() {
+    let (_files, dir, result) = cp_under("cc:c++:clang:clang++:ld:ld64:xcrun:ar:*");
+    assert_eq!(fs::read_dir(dir.join("tools")).unwrap().count(), 0);
+    assert!(result.read.contains(&dir.join("from")), "{:?}", result.read);
+    let cp = PathBuf::from("/bin/cp");
+    let named: Vec<_> = result.unseen.iter().filter(|u| u.program == cp).collect();
+    assert_eq!(named, [&Unseen { program: cp.clone(), why: UnseenWhy::Protected }]);
+}
+
+#[test]
+fn an_untraced_program_a_test_starts_reads_the_files_its_arguments_name() {
+    type Names = &'static [&'static str];
+    const UNSEEN: &str = "true:false:echo:printf:sleep:ps:pgrep:kill:uname:date:hostname:id:whoami:vm_stat:sysctl:\
+                          sw_vers:getconf:launchctl:lsof";
+    let rows: [(&str, &str, Names, Names, Names); 8] = [
+        ("sandbox-exec -f", "", &["spawn", "/usr/bin/sandbox-exec", "-f", "profile.sb", "/usr/bin/true"], &["profile.sb"], &[]),
+        ("sed -n 1p", "", &["spawn", "/usr/bin/sed", "-n", "1p", "data.txt"], &["data.txt"], &[]),
+        ("--file=", "", &["spawn", "/usr/bin/true", "--file=joined.txt"], &["joined.txt"], &[]),
+        ("word and folder", "", &["spawn", "/usr/bin/true", "word", "folder", "--dir=folder"], &[], &["word", "folder"]),
+        ("accepted unseen", UNSEEN, &["spawn", "/bin/date", "-r", "data.txt"], &["data.txt"], &[]),
+        ("start folder", "", &["inner", "/usr/bin/sed", "-n", "1p", "inner.txt"], &["inner/inner.txt"], &["inner.txt"]),
+        ("exec", "", &["exec", "/usr/bin/sed", "-n", "1p", "data.txt"], &["data.txt"], &[]),
+        ("in place", "", &["spawn", "/usr/bin/ar", "t", "data.txt"], &["data.txt"], &[]),
+    ];
+    let mut wrong = Vec::new();
+    for (row, unseen, argv, read, not_read) in rows {
+        let files = TempDir::new();
+        let dir = fs::canonicalize(&files.0).unwrap();
+        let tools = dir.join("tools");
+        fs::create_dir(&tools).unwrap();
+        fs::create_dir(dir.join("folder")).unwrap();
+        fs::create_dir(dir.join("inner")).unwrap();
+        for name in ["profile.sb", "data.txt", "joined.txt", "inner.txt", "inner/inner.txt"] {
+            fs::write(dir.join(name), "(invalid profile)\n").unwrap();
+        }
+        let mut cmd = helper_cmd("argv");
+        cmd.cwd = Some(dir.clone());
+        cmd.env.push(("JIN_TOOLS".into(), tools.into()));
+        cmd.env.push(("JIN_UNSEEN".into(), unseen.into()));
+        cmd.env.push(("JIN_SYSTEM_TOOLS".into(), "cc:c++:clang:clang++:ld:ld64:xcrun:ar:*".into()));
+        cmd.env.push(("JIN_ARGV".into(), argv.join("\u{1f}").into()));
+        let result = run_traced(&spec(cmd, &files), &CleanRun::default());
+        let log = fs::read_to_string(files.path("output.log")).unwrap();
+        assert_eq!(result.report.outcome, Outcome::Exited { code: 0 }, "{row}: {log}");
+        wrong.extend(read.iter().filter(|n| !result.read.contains(&dir.join(n))).map(|n| format!("{row}: {n} unread")));
+        wrong.extend(not_read.iter().filter(|n| result.read.contains(&dir.join(n))).map(|n| format!("{row}: {n} read")));
+    }
+    assert_eq!(wrong, Vec::<String>::new());
+}
+
+#[test]
+fn a_build_step_runs_a_system_tool_through_its_signed_copy_and_is_traced() {
+    let (_files, dir, result) = cp_under("ld:ld64:xcrun:ar:ranlib:libtool:strip:dsymutil:codesign");
+    assert_eq!(signed_copies(&dir.join("tools"), "cp"), 1);
+    assert!(result.read.contains(&dir.join("from")), "{:?}", result.read);
+    assert!(!result.unseen.iter().any(|u| u.program == PathBuf::from("/bin/cp")), "{:?}", result.unseen);
+}
+
+#[test]
+fn a_hardened_program_a_test_starts_runs_as_itself_untraced_and_no_copy_is_made() {
+    let files = TempDir::new();
+    let dir = fs::canonicalize(&files.0).unwrap();
+    let tools = dir.join("tools");
+    fs::create_dir(&tools).unwrap();
+    let copy = dir.join("hardened-test");
+    fs::copy(std::env::current_exe().unwrap(), &copy).unwrap();
+    assert!(Command::new("/usr/bin/codesign").args(["-f", "-s", "-", "-o", "runtime"]).arg(&copy).status().unwrap().success());
+    let mut cmd = helper_cmd("library validated");
+    cmd.env.push(("JIN_VALIDATED_COPY".into(), copy.clone().into()));
+    cmd.env.push(("JIN_TOOLS".into(), tools.clone().into()));
+    cmd.env.push(("JIN_UNSEEN".into(), "".into()));
+    cmd.env.push(("JIN_SYSTEM_TOOLS".into(), "cc:c++:clang:clang++:ld:ld64:xcrun:ar:*".into()));
+    let result = run_traced(&spec(cmd, &files), &CleanRun::default());
+    let log = fs::read_to_string(files.path("output.log")).unwrap();
+    assert_eq!(result.report.outcome, Outcome::Exited { code: 0 }, "{log}");
+    assert_eq!(fs::read_dir(&tools).unwrap().count(), 0);
+    assert_eq!(result.unseen, [Unseen { program: copy, why: UnseenWhy::Protected }]);
+}
+
+fn signed_copies(tools: &std::path::Path, name: &str) -> usize {
+    let Ok(hashes) = fs::read_dir(tools.join(".hardened")) else { return 0 };
+    hashes.map(|hash| hash.unwrap().path()).filter(|hash| hash.join(name).is_file()).count()
+}
+
+fn cp_under(system_tools: &str) -> (TempDir, PathBuf, TracedRun) {
+    let files = TempDir::new();
+    let dir = fs::canonicalize(&files.0).unwrap();
+    let tools = dir.join("tools");
+    fs::create_dir(&tools).unwrap();
+    fs::write(dir.join("from"), "cloned").unwrap();
+    let mut cmd = helper_cmd("cp");
+    cmd.env.push(("JIN_TOOLS".into(), tools.into()));
+    cmd.env.push(("JIN_UNSEEN".into(), "".into()));
+    cmd.env.push(("JIN_SYSTEM_TOOLS".into(), system_tools.into()));
+    cmd.env.push(("JIN_CP_FROM".into(), dir.join("from").into()));
+    cmd.env.push(("JIN_CP_TO".into(), dir.join("to").into()));
+    let result = run_traced(&spec(cmd, &files), &CleanRun::default());
+    let log = fs::read_to_string(files.path("output.log")).unwrap();
+    assert_eq!(result.report.outcome, Outcome::Exited { code: 0 }, "{log}");
+    (files, dir, result)
+}
+
+#[test]
+fn a_protected_interpreter_runs_as_itself_and_is_named() {
+    with_tools("script", &["/usr/bin/true"]);
 }
 
 #[test]
 fn the_child_keeps_its_own_tools_and_recognizes_inherited_tools() {
-    with_tools("inherit");
+    with_tools("inherit", &["/usr/bin/true"]);
 }
 
-fn with_tools(role: &str) {
+fn with_tools(role: &str, unseen: &[&str]) {
     let files = TempDir::new();
-    // The test binary treats a script path or other lone argument as a test name filter.
-    std::os::unix::fs::symlink(std::env::current_exe().unwrap(), files.path("true")).unwrap();
     let mut cmd = helper_cmd(role);
-    // The nested monitor looks up ps and kill on PATH. Keep those protected system
-    // programs out of this trace so it observes only the requested substitutions.
     cmd.env.push(("PATH".into(), files.0.clone().into()));
     cmd.env.push(("JIN_TOOLS".into(), files.0.clone().into()));
     cmd.env.push(("JIN_UNSEEN".into(), "".into()));
@@ -191,5 +389,6 @@ fn with_tools(role: &str) {
     let result = run_traced(&spec(cmd, &files), &CleanRun::default());
     let log = fs::read_to_string(files.path("output.log")).unwrap();
     assert_eq!(result.report.outcome, Outcome::Exited { code: 0 }, "{:?}", log.lines().take(8).collect::<Vec<_>>());
-    assert!(result.unseen.is_empty(), "{:?}", result.unseen);
+    let expected: Vec<_> = unseen.iter().map(|p| Unseen { program: p.into(), why: UnseenWhy::Protected }).collect();
+    assert_eq!(result.unseen, expected);
 }

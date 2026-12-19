@@ -2,73 +2,95 @@ use crate::context::open_context;
 use crate::store_call::StoreCall;
 use crate::with_store::with_store;
 use ccsrv_db::OpenMode;
-use cjin_diff::diff_rows;
 use cjin_repo::Repository;
 use cjin_repo_git::Git;
-use cjin_store::groups_for;
+use cjin_store::{groups_for, Counted, Observation};
+use std::collections::{HashMap, HashSet};
+
+#[derive(Default)]
+struct Judged<'a> {
+    kept: Vec<&'a Observation>,
+    held: Vec<String>,
+    missing: Vec<String>,
+}
+
+fn judged<'a>(
+    test: &str,
+    observations: &'a HashMap<(String, String), Vec<Observation>>,
+    holding: HashSet<String>,
+    output: impl Fn(&str) -> Result<Option<String>, String>,
+) -> Result<Judged<'a>, String> {
+    let mut judged = Judged::default();
+    for ((t, key), rows) in observations {
+        if t != test {
+            continue;
+        }
+        match cjin_store::counted(rows, &output)? {
+            Counted::Missing(id) => judged.missing.push(id),
+            Counted::Kept(results) if !results.is_empty() && holding.contains(key) => {
+                judged.kept.extend(results);
+                judged.held.push(key.clone());
+            }
+            Counted::Kept(_) => {}
+        }
+    }
+    Ok(judged)
+}
 
 pub(crate) fn forget(args: &[String]) -> i32 {
     let test = args.iter().find(|a| !a.starts_with("--"));
     let because = args.iter().position(|a| a == "--because").and_then(|i| args.get(i + 1));
     let (Some(test), Some(because)) = (test, because) else {
-        eprintln!("cjin: forget needs <test> --because \"<reason>\".");
-        return 3;
+        return super::problem(
+            Default::default(),
+            "4:forget needs <test> --because \"<reason>\".\n\
+             tool fault: usage; slower path: cjin forget --help",
+            false,
+            false,
+        );
     };
-    let done = (|| -> Result<Result<usize, String>, String> {
+    let done = (|| -> Result<Option<usize>, String> {
         let ctx = open_context(true)?;
-        let states = Git.file_states(&ctx.repo.top).map_err(|e| format!("4:{e}"))?;
+        let states = Git.file_states(&ctx.repo.top).map_err(crate::git_fault::git_fault)?;
         let call = StoreCall::new();
         with_store(&ctx, OpenMode::Write, &call, &mut |db| {
             let named = std::slice::from_ref(test);
-            let regs = db.registrations_of(named)?;
+            let mut regs = db.registrations_of(named)?;
+            if regs.latest_key.get(test) == Some(&cjin_store::Newest::Unusable) {
+                call.newest_missing(test, "its inputs cannot be read");
+                regs.by_test.remove(test);
+            }
             let groups = groups_for(db, regs.by_test.get(test).into_iter().flatten().flat_map(|(_, rows)| rows))?;
             let observations = db.observations_of(named)?;
-            let mut keys = Vec::new();
-            let mut seen = Vec::new();
-            let claimed = |row: &cjin_rows::Row| cjin_procedure::claimed_now(&states, &ctx.evaluator, &ctx.config.zones, row);
-            let is_claim = |row: &cjin_rows::Row| row.kind == cjin_rows::NODE || row.kind == cjin_rows::CLAIM;
-            let newest = regs.latest_key.get(test).and_then(|key| regs.by_test.get(test)?.get(key));
-            let accumulated: Vec<cjin_rows::Row> = newest.map(|rows| cjin_diff::expand_groups(rows, &groups)).unwrap_or_default().into_iter()
-                .filter(is_claim).filter_map(|row| Some(cjin_rows::Row::new(&row.kind, &row.name, claimed(&row)?))).collect();
-            for (key, rows) in regs.by_test.get(test).into_iter().flatten() {
-                let rows = cjin_diff::expand_groups(rows, &groups);
-                if !accumulated.iter().all(|claim| cjin_procedure::recorded(&rows, claim)) {
-                    continue;
-                }
-                let (claims, rows): (Vec<_>, Vec<_>) = rows.into_iter().partition(is_claim);
-                if claims.iter().any(|row| claimed(row).as_deref() != Some(row.hash.as_str())) {
-                    continue;
-                }
-                if !rows.is_empty() && !diff_rows(&rows, &|r| cjin_procedure::row_now(&states, &ctx.evaluator, r)).is_empty() {
-                    continue;
-                }
-                let found = observations.get(&(test.clone(), key.clone())).into_iter().flatten();
-                let before = seen.len();
-                seen.extend(found);
-                if seen.len() > before {
-                    keys.push(key.clone());
-                }
+            let Judged { kept, held, missing } = judged(
+                test,
+                &observations,
+                cjin_procedure::holding_keys(&ctx.config, &states, &ctx.evaluator, test, &regs, &groups)
+                    .into_iter().collect(),
+                |id| db.output_for(id),
+            )?;
+            if !missing.is_empty() {
+                call.results_unreadable(test, &missing);
             }
-            let outcome = cjin_procedure::answer_of(&seen).map(|answer| answer.outcome);
-            match outcome.as_deref() {
-                Some("error" | "disputed") => {}
-                Some(held) => return Ok(Err(format!("{test} has a {held}. forget clears only an error or a dispute."))),
-                None => return Ok(Err(format!("{test} has no result on this tree. forget clears only an error or a dispute."))),
+            if let Some(held @ ("pass" | "fail")) = cjin_procedure::answer_of(&kept).map(|a| a.outcome).as_deref() {
+                return Err(format!(
+                    "4:{test} has a {held}. forget clears only an error or a dispute.\n\
+                     tool fault: not-forgettable; slower path: prove after the change"
+                ));
+            }
+            let mut keys = cjin_procedure::clearable_keys(test, &observations, &|id| db.output_for(id))?;
+            keys.extend(held.into_iter().filter(|key| !keys.contains(key)).collect::<Vec<_>>());
+            if keys.is_empty() {
+                return Ok(None);
             }
             let count = db.forget_test(test, &keys)?;
             call.or_missing(|| db.save_finding("forgotten", test, &[], because))?;
-            Ok(Ok(count))
+            Ok(Some(count))
         })
     })();
     match done {
-        Ok(Ok(n)) => {
-            println!("forgot {n} observations of {test}.");
-            0
-        }
-        Ok(Err(refused)) => {
-            eprintln!("cjin: {refused}");
-            3
-        }
+        Ok(None) => crate::answer::answer(&format!("{test} has no result on this tree; nothing to forget.\n"), 0),
+        Ok(Some(n)) => crate::answer::answer(&format!("forgot {n} observations of {test}.\n"), 0),
         Err(e) => super::problem(Default::default(), &e, false, false),
     }
 }

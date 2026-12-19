@@ -1,3 +1,4 @@
+use crate::tool_fault::tool_fault;
 use crate::context::open_context;
 use crate::store_call::StoreCall;
 use crate::with_store::with_store;
@@ -5,8 +6,7 @@ use ccsrv_db::OpenMode;
 
 pub(crate) fn show(args: &[String]) -> i32 {
     if let Some(other) = args.first() {
-        eprintln!("cjin: show does not take {other}.");
-        return 3;
+        return super::command_error(&tool_fault("usage", "cjin show --help", &format!("show does not take {other}.")));
     }
     let shown = (|| -> Result<Vec<String>, String> {
         let ctx = open_context(false)?;
@@ -24,11 +24,9 @@ pub(crate) fn show(args: &[String]) -> i32 {
     })();
     match shown {
         Ok(lines) => {
-            for line in lines {
-                println!("{line}");
-            }
-            0
+            let text: String = lines.into_iter().map(|line| line + "\n").collect();
+            crate::answer::answer(&text, 0)
         }
-        Err(e) => super::problem(Default::default(), &e, false, false),
+        Err(e) => super::command_error(&e),
     }
 }

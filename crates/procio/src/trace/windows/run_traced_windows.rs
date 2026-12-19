@@ -66,7 +66,7 @@ pub(crate) fn run_traced_windows(spec: &RunSpec, clean: &CleanRun) -> Measured<T
         }
     }
     unseen.extend(watch_unseen);
-    Measured { run: TracedRun { report, processes, read, kinds, leftovers, unseen }, other_load }
+    Measured { run: TracedRun { report, processes, read, kinds, unseen }, other_load }
 }
 
 /// Removes the trace folder; a failure is one line on stderr.

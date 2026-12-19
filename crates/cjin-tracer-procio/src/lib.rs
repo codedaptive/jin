@@ -42,8 +42,7 @@ impl Tracer for Procio {
             let inherited = std::env::var_os("PATH").unwrap_or_default();
             let outer = std::env::var_os("JIN_TOOLS").map(std::path::PathBuf::from);
             let dirs = std::env::split_paths(&inherited).filter(|dir| Some(dir) != outer.as_ref());
-            let path = std::env::join_paths(std::iter::once(tools.to_owned()).chain(dirs))
-                .unwrap_or(inherited);
+            let path = std::env::join_paths(dirs).unwrap_or(inherited);
             cmd.env.push(("PATH".into(), path));
             #[cfg(target_os = "macos")]
             cmd.env.push(("JIN_UNSEEN".into(), cjin_tracer::ACCEPTED_UNSEEN.join(":").into()));
@@ -80,6 +79,7 @@ impl Tracer for Procio {
         created.insert(tmp);
         let (code, why) = match &run.report.outcome {
             Outcome::Exited { code } => (Some(*code), String::new()),
+            Outcome::Told => (None, "Jin was told to stop".to_string()),
             Outcome::Hung if quiet.is_some() => (None, format!("it wrote nothing for {} s", quiet.unwrap_or_default().as_secs())),
             Outcome::Hung => (None, "it stopped answering".to_string()),
             Outcome::OverLimit => (None, format!("it passed its {} s deadline", limit.as_secs())),
@@ -116,6 +116,7 @@ impl Tracer for Procio {
                 Outcome::KilledByOther { signal } => Some(signal),
                 _ => None,
             },
+            told: matches!(run.report.outcome, Outcome::Told),
             over_limit: matches!(run.report.outcome, Outcome::OverLimit),
             quiet: quiet.is_some() && matches!(run.report.outcome, Outcome::Hung),
             why,
@@ -128,7 +129,6 @@ impl Tracer for Procio {
             processes: run.processes.into_iter().map(|(pid, p)| (pid, cjin_tracer::Process {
                 parent: p.parent, image: p.image, paths: kinds(p.paths),
             })).collect(),
-            leftovers: run.leftovers,
             unseen,
         }
     }

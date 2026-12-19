@@ -24,22 +24,28 @@ fn swift_builds_in_separate_folders_and_reuses_the_base_cache() {
     let state = home.join("state");
     fs::create_dir(&first).unwrap();
     let files = [
-        ("sample/Package.swift", "// swift-tools-version:5.9\nimport PackageDescription\nlet package = Package(name: \"Sample\", targets: [.testTarget(name: \"CoreTests\")])\n"),
-        ("sample/Tests/CoreTests/PriceTests.swift", "import XCTest\nfinal class PriceTests: XCTestCase { func testCents() { XCTAssertEqual(2, 2) } }\n"),
+        ("apps/sample/Package.swift", "// swift-tools-version:5.9\nimport PackageDescription\nlet package = Package(name: \"Sample\", targets: [.testTarget(name: \"CoreTests\")])\n"),
+        ("apps/sample/Tests/CoreTests/PriceTests.swift", "import XCTest\nfinal class PriceTests: XCTestCase { func testCents() { XCTAssertEqual(2, 2) } }\n"),
     ];
     for (file, text) in files {
         fs::create_dir_all(first.join(file).parent().unwrap()).unwrap();
         fs::write(first.join(file), text).unwrap();
     }
     git(&first, &["init", "-q"]);
-    git(&first, &["add", "sample"]);
+    git(&first, &["add", "apps"]);
     git(&first, &["-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "sample"]);
     let commit = git(&first, &["rev-parse", "HEAD"]);
     git(&home, &["clone", "-q", first.to_str().unwrap(), second.to_str().unwrap()]);
 
-    let visible: BTreeSet<String> = files.iter().map(|(file, _)| (*file).to_string()).collect();
+    let tracked: BTreeSet<String> = files.iter().map(|(file, _)| (*file).to_string()).collect();
     let tracer = tracer_fake::Fake::new([]);
-    let ting = ting();
+    let mut ting = ting();
+    for declarations in ting.declarations.values_mut() {
+        for declaration in declarations {
+            declaration.path = format!("apps/{}", declaration.path);
+        }
+    }
+    let id = "r:apps/sample/Tests/CoreTests/PriceTests.swift::CoreTests.PriceTests/testCents";
     let mut scratch_paths = Vec::new();
     for (index, top) in [&first, &second].into_iter().enumerate() {
         let log = home.join(format!("swift-{index}.log"));
@@ -48,21 +54,23 @@ fn swift_builds_in_separate_folders_and_reuses_the_base_cache() {
         fs::set_permissions(&wrapper, fs::Permissions::from_mode(0o755)).unwrap();
         let mut runner_config = config("swift").runners.remove(0);
         runner_config.program = Some(wrapper.to_string_lossy().into_owned());
+        runner_config.roots = vec!["apps/sample".into()];
         let config = JinConfig { runners: vec![runner_config.clone()], ..Default::default() };
         let evaluator = Evaluator::new(top).excluding(state.clone());
-        let ctx = Execution { config: &config, tracked: &visible, evaluator: &evaluator, state: &state, tracer: &tracer, tools: None, events: None };
-        let runner = Swift::new(ctx, &visible, Some(&ting), 2).with_base(Some("HEAD".into()));
-        let found = runner.list(&runner_config, "sample").unwrap_or_else(|e| panic!("Swift build and list failed: {e:?}"));
-        assert!(found.tests.iter().any(|id| id == ID), "{:?}", found.tests);
-        let case = TestCase::parse(ID, &runner_config).unwrap();
+        let ctx = Execution { config: &config, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &tracer, tools: None, events: None };
+        let runner = Swift::new(ctx, Some(&ting), 2).with_base(Some("HEAD".into()));
+        let found = runner.list(&runner_config, "apps/sample").unwrap_or_else(|e| panic!("Swift build and list failed: {e:?}"));
+        assert!(found.tests.iter().any(|found_id| found_id == id), "{:?}", found.tests);
+        let case = TestCase::parse(id, &runner_config).unwrap();
         assert_passed(&runner.run(&case).unwrap());
-        assert!(!top.join("sample/.build").exists(), "SwiftPM wrote into the checkout");
+        assert!(!top.join("apps/sample/.build").exists(), "SwiftPM wrote into the checkout");
         let calls = fs::read_to_string(&log).unwrap();
         let build = calls.lines().find(|line| line.starts_with("build ")).expect("no Swift build was logged");
         let words: Vec<&str> = build.split_whitespace().collect();
         let scratch = PathBuf::from(words[words.iter().position(|word| *word == "--scratch-path").unwrap() + 1]);
         assert!(scratch.starts_with(state.join("swift/work")), "scratch path {scratch:?}: {calls}");
-        assert!(state.join("swift/cache/sample").join(&commit).join(".cjin-origin").is_file(), "base cache missing for {commit}");
+        assert!(!scratch.to_string_lossy().contains('%'), "scratch path {scratch:?}: {calls}");
+        assert!(state.join("swift/cache/apps+ssample").join(&commit).join(".cjin-origin").is_file(), "base cache missing for {commit}");
         if index == 1 {
             assert_ne!(scratch, scratch_paths[0], "both checkouts used the same working folder");
             assert!(calls.lines().any(|line| Path::new(line).starts_with(&scratch) && (line.ends_with("/CoreTests.build") || line.ends_with("/CoreTests-p.build"))),
