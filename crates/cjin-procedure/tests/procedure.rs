@@ -283,7 +283,7 @@ fn a_pending_listing_is_one_finding_and_the_call_exits_5() {
 fn unreadable_blobs_fail_the_call() {
     let mut repo = Repo::new();
     repo.edit("a/test_one.py", "2");
-    repo.blobs_fail = Some("git cat-file --batch: its answer ended early".into());
+    repo.git_fails.insert("blobs", "git cat-file --batch: its answer ended early".into());
     let (report, proved) = repo.prove("zut", None, false, false);
     assert_eq!(proved.unwrap_err(), "4:git cat-file --batch: its answer ended early");
     assert!(report.ran.is_empty(), "{}", report.text());

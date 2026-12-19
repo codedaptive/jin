@@ -56,7 +56,7 @@ impl Scope {
             };
             ToolFault::new("usage", path).error(&format!("{} is not one of the levels in jin.toml (levels: {listed}).", ask.level))
         })?;
-        let states = world.repo.file_states(world.top).map_err(|e| format!("4:{e}"))?;
+        let states = world.repo.file_states(world.top).map_err(|e| crate::git_read_error::git_read_error("4", e))?;
         let files: Vec<String> = states.0.iter().filter(|(_, s)| s.as_str() != ABSENT).map(|(p, _)| p.clone()).collect();
         let tree = Tree::build(levels, &world.config.zones, &files);
         let top = tree.root().tier;
@@ -81,10 +81,13 @@ impl Scope {
             None => tree.children(ROOT).iter().map(|zone| zone.id.clone()).collect(),
         };
         let base = world.repo.file_states_at(world.top, &ask.base).map_err(|e| {
+            if cjin_runner::ended_by_stop(&e) {
+                return e;
+            }
             ToolFault::new("git", format!("the same command once git answers for {}, or --base <a revision git knows>", ask.base))
                 .error(e.strip_prefix("3:").or_else(|| e.strip_prefix("4:")).unwrap_or(&e))
         })?;
-        let left_out = world.repo.left_out_files(world.top).map_err(|e| format!("4:{e}"))?;
+        let left_out = world.repo.left_out_files(world.top).map_err(|e| crate::git_read_error::git_read_error("4", e))?;
         let tracked = crate::tracked_files::tracked_files(world.repo, world.top, &left_out)?;
         let mut scope = Scope {
             left_out, tracked,

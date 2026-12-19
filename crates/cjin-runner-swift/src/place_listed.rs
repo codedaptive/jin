@@ -32,7 +32,7 @@ pub(crate) fn place_listed(
             Ok(file) if in_scope(&file) => tests.push(format!("{runner_name}:{file}::{id}")),
             Err(_) if in_scope(&target.folder) => {
                 let test_id = format!("{runner_name}:{}/::{id}", target.folder);
-                new_holders.insert(test_id.clone(), crate::candidates(crate::swift_sources(target), &declared));
+                new_holders.insert(test_id.clone(), target.files.clone());
                 tests.push(test_id);
             }
             _ => {}
