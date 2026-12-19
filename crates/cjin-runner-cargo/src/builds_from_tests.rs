@@ -29,7 +29,7 @@ impl RowSource for Source {
     fn changed_since(&self, _: &[Row], _: SystemTime) -> Option<String> { None }
 }
 
-fn builds_from(id: &str, file: &str, changed: Option<&'static str>, with_store: bool, expected: Option<bool>) {
+fn builds_from(id: &str, file: &str, changed: Option<&'static str>, with_store: bool, fresh: bool, expected: Option<bool>) {
     let config = RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["a".into()], program: None };
     let jin = JinConfig { runners: vec![config.clone()], ..Default::default() };
     let visible = BTreeSet::new();
@@ -48,22 +48,25 @@ fn builds_from(id: &str, file: &str, changed: Option<&'static str>, with_store: 
     runner.keep_built_from("a", "test/other", &[Row::new("wt", "a/tests/other.rs", "fixed")]);
     runner.keep_built_from("a", "bin/tool", &[Row::new("wt", "a/src/bin/tool.rs", "fixed")]);
     let case = TestCase::parse(id, &config).unwrap();
-    assert_eq!(Runner::builds_from(&runner, &case, file), expected);
+    let fresh_runner = Cargo::new(ctx, &visible).with_build_reads(&store);
+    let runner = if fresh { &fresh_runner } else { &runner };
+    assert_eq!(Runner::builds_from(runner, &case, file), expected);
 }
 
 macro_rules! rows {
-    ($( $name:ident: ($id:expr, $file:expr, $changed:expr, $store:expr, $expected:expr) ),+ $(,)?) => {
-        $(#[test] fn $name() { builds_from($id, $file, $changed, $store, $expected); })+
+    ($( $name:ident: ($id:expr, $file:expr, $changed:expr, $store:expr, $fresh:expr, $expected:expr) ),+ $(,)?) => {
+        $(#[test] fn $name() { builds_from($id, $file, $changed, $store, $fresh, $expected); })+
     };
 }
 
 rows! {
-    inside: ("r:a/test/it::t", "a/tests/it.rs", None, true, Some(true)),
-    path_module: ("r:a/test/it::t", "shared/path_mod.rs", None, true, Some(true)),
-    sibling: ("r:a/test/it::t", "a/tests/other.rs", None, true, Some(false)),
-    never_built: ("r:a/test/never::t", "a/tests/it.rs", None, true, None),
-    stale: ("r:a/test/it::t", "a/tests/it.rs", Some("a/tests/it.rs"), true, None),
-    absolute: ("r:a/test/it::t", "/outside/dependency.rs", None, true, None),
-    bin_fallback: ("r:a/unit/tool::m::t", "a/src/bin/tool.rs", None, true, Some(true)),
-    no_store: ("r:a/test/it::t", "a/tests/it.rs", None, false, None),
+    inside: ("r:a/test/it::t", "a/tests/it.rs", None, true, false, Some(true)),
+    path_module: ("r:a/test/it::t", "shared/path_mod.rs", None, true, false, Some(true)),
+    sibling: ("r:a/test/it::t", "a/tests/other.rs", None, true, false, Some(false)),
+    never_built: ("r:a/test/never::t", "a/tests/it.rs", None, true, false, None),
+    stale: ("r:a/test/it::t", "a/tests/it.rs", Some("a/tests/it.rs"), true, false, None),
+    absolute: ("r:a/test/it::t", "/outside/dependency.rs", None, true, false, None),
+    bin_fallback: ("r:a/unit/tool::m::t", "a/src/bin/tool.rs", None, true, false, Some(true)),
+    no_store: ("r:a/test/it::t", "a/tests/it.rs", None, false, false, None),
+    fresh_runner: ("r:a/test/it::t", "a/tests/it.rs", None, true, true, Some(true)),
 }
