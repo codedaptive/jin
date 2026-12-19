@@ -53,10 +53,8 @@ fn a_declaration_moved_to_another_level_moves_its_tests_between_receipts() {
     assert!(line("zit").contains("(1 tests)"), "the zit receipt does not hold the moved test: {moved}");
 }
 
-/// k12 review, list one (cases.rs, prove.rs): a listing that failed during `cjin init` is kept, so a plan made right
-/// after it refuses for that root; no earlier proof is needed.
 #[test]
-fn a_plan_right_after_init_failed_to_list_refuses() {
+fn a_plan_right_after_init_failed_to_list_is_a_fault_for_that_root() {
     let repo = shop("/nonexistent/python3");
     raw(&repo, "tests/test_cart.py", "# codechi:test zut\nfrom shop.cart import total\n\n\ndef test_total():\n    assert total([1, 2]) == 3\n");
     repo.commit();
@@ -65,6 +63,6 @@ fn a_plan_right_after_init_failed_to_list_refuses() {
     let said = format!("{}{}", String::from_utf8_lossy(&init.stdout), String::from_utf8_lossy(&init.stderr));
     assert!(said.contains("listing failed"), "{said}");
     raw(&repo, "shop/cart.py", "def total(prices):\n    return sum(list(prices))\n");
-    let plan = checked(repo.cjin(&["prove", "--level", "zut", "--plan", "--base", "HEAD"]).output().unwrap(), 3);
+    let plan = checked(repo.cjin(&["prove", "--level", "zut", "--plan", "--base", "HEAD"]).output().unwrap(), 4);
     assert!(plan.contains("its tests cannot be known: the last listing of py:"), "{plan}");
 }
