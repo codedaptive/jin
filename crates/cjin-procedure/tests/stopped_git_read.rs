@@ -36,6 +36,10 @@ fn a_told_stop_during_a_listing_ends_prove_as_the_stop() {
             "failing" => repo.failing.push("py:a".into()),
             _ => {}
         }
+        if earlier == "failing" {
+            let rows = [cjin_rows::Row::new(cjin_rows::WT, "a/test_old.py", "1")];
+            cjin_store::Inventories::save_inventory(&repo.store, "py:a", "old", &rows, &[stand_ins::id("a/test_old.py")], &[]).unwrap();
+        }
         let (report, proved) = repo.prove("zut", None, false, false);
         assert_eq!(*repo.listed.lock().unwrap(), listed, "{name}");
         assert!(proved.is_ok(), "{name}: {proved:?}");
@@ -45,6 +49,7 @@ fn a_told_stop_during_a_listing_ends_prove_as_the_stop() {
         assert!(report.findings.iter().all(|line| !line.starts_with("py:b:")), "{name}: {:?}", report.findings);
         if earlier == "failing" {
             assert_eq!(report.findings.iter().filter(|line| line.as_str() == "py:a: a cannot be listed").count(), 1, "{name}: {:?}", report.findings);
+            assert_eq!(report.pending.iter().map(|(case, _)| case.id.as_str()).collect::<Vec<_>>(), ["py:a/test_old.py::test_old"], "{name}");
         }
     }
     let test = stand_ins::id("a/test_old.py");
@@ -59,9 +64,10 @@ fn a_told_stop_during_a_listing_ends_prove_as_the_stop() {
     }).unwrap();
     repo.edit("a/src.py", "2");
     repo.edit("b/src.py", "2");
-    let (_, proved) = repo.prove("zut", None, false, false);
+    let (report, proved) = repo.prove("zut", None, false, false);
     let error = proved.err().unwrap_or_default();
     assert!(error.starts_with("1:py:a/test_old.py::test_old tests a/test_old.py, which no longer exists."), "gone test before stop: {error}");
+    assert_eq!(report.findings.iter().filter(|line| line.as_str() == "py:a: a does not compile").count(), 1, "gone test before stop: {:?}", report.findings);
 }
 
 #[test]
