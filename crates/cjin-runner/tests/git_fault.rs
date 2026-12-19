@@ -14,7 +14,7 @@ impl Drop for KillSleeper {
 }
 
 #[test]
-fn git_failures_and_deadlines_are_tool_faults() {
+fn git_failures_are_tool_faults_and_the_bound_is_not() {
     let dir = tempfile::tempdir().unwrap();
     let repo = dir.path().join("repo");
     fs::create_dir(&repo).unwrap();
@@ -28,9 +28,11 @@ fn git_failures_and_deadlines_are_tool_faults() {
         assert!(out.status.success());
     }
     let missing = cjin_runner::commit_of(&repo, "no-such-rev").unwrap_err();
-    assert!(missing.starts_with("4:git rev-parse"), "{missing}");
+    assert!(missing.starts_with("4:git rev-parse") && missing.ends_with("; tool fault: git; slower path: the same command once git answers"), "{missing}");
     let invalid = cjin_runner::is_ancestor(&repo, "0000000000000000000000000000000000000000", "HEAD").unwrap_err();
-    assert!(invalid.starts_with("4:git merge-base"), "{invalid}");
+    assert!(invalid.starts_with("4:git merge-base") && invalid.contains("tool fault: git"), "{invalid}");
+    let hashed = cjin_runner::git_call(&repo, &["hash-object", "--stdin"], Some(b"hello\n".to_vec())).unwrap();
+    assert_eq!((hashed.status.code(), hashed.stdout), (Some(0), b"ce013625030ba8dba906f756967f9e9ca394464a\n".to_vec()));
 
     let git = dir.path().join("git");
     let _cleanup = KillSleeper(dir.path().join("pid"));
@@ -39,7 +41,7 @@ fn git_failures_and_deadlines_are_tool_faults() {
     let path = env::var_os("PATH").unwrap();
     env::set_var("PATH", env::join_paths(std::iter::once(dir.path().to_owned()).chain(env::split_paths(&path))).unwrap());
     cjin_runner::bound_invocation(Instant::now() + Duration::from_secs(1));
-    let timeout = cjin_runner::commit_of(&repo, "HEAD").unwrap_err();
-    assert!(timeout.starts_with("4:git rev-parse"), "{timeout}");
-    assert!(timeout.contains("--within"), "{timeout}");
+    let bound = cjin_runner::commit_of(&repo, "HEAD").unwrap_err();
+    assert!(bound.starts_with("git rev-parse --verify --end-of-options HEAD^{commit} was stopped at the bound --within gave this invocation"), "{bound}");
+    assert!(!bound.contains("tool fault"), "{bound}");
 }
