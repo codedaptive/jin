@@ -40,7 +40,7 @@ mod kept_env;
 mod kill_group;
 #[cfg(unix)]
 mod kill_group_cmd;
-// Signals: the kill command and its time limit; Windows terminates the job instead.
+mod kill_requested;
 #[cfg(unix)]
 mod kill_timeout;
 #[cfg(any(target_os = "linux", test))]
@@ -87,7 +87,7 @@ mod read_machine_cpu;
 mod read_process_table;
 #[cfg(any(unix, windows))]
 mod remove_scratch_home;
-// Only Windows resolves a program before the spawn: std's Command there searches PATH for `.exe` alone.
+mod request_stop;
 #[cfg(any(windows, test))]
 mod resolve_program;
 // Process-table readers and the tree they find: on Windows the job's accounting gives the CPU and the job holds
@@ -131,7 +131,8 @@ mod spawn_reader;
 mod spawn_writer;
 mod stop_cause;
 mod stop_cause_now;
-// Signals and process groups: on Windows the job holds the tree, and terminating the job stops it.
+mod stop_requested;
+mod stop_requests;
 #[cfg(unix)]
 mod stop_tree;
 // The unix watch loops (`watch_run`, and Linux's `trace::linux::watch_traced`) share the tick.
@@ -171,6 +172,7 @@ use windows::watch_run;
 
 pub use clean_run::CleanRun;
 pub use cmd::Cmd;
+pub use kill_requested::kill_requested;
 pub use measured::Measured;
 pub use outcome::Outcome;
 pub use output::Output;
@@ -178,6 +180,7 @@ pub use pipe_grace::PIPE_GRACE;
 pub use proc_error::ProcError;
 pub use protected_folders::PROTECTED_FOLDERS;
 pub use read_kind::ReadKind;
+pub use request_stop::request_stop;
 pub use run::run;
 pub use run_report::RunReport;
 #[cfg(any(unix, windows))]
@@ -193,6 +196,7 @@ pub use run_spec::RunSpec;
 pub use run_traced::run_traced;
 #[cfg(any(unix, windows))]
 pub use run_traced_measured::run_traced_measured;
+pub use stop_requested::stop_requested;
 pub use traced_run::TracedRun;
 pub use under_protected_folder::under_protected_folder;
 pub use unseen::Unseen;
