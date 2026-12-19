@@ -72,6 +72,10 @@ pub fn discover_all<'a>(
                             refused.fatal.get_or_insert_with(|| listing_cause(cause));
                             continue;
                         }
+                        Err(stop @ ListingError::Pending { .. }) if stop.stopped() => {
+                            let (ListingError::Pending { message, .. } | ListingError::Fatal(message)) = stop;
+                            return Err(message);
+                        }
                         Err(ListingError::Pending { message, mut tests, .. }) => {
                             refused.failed.push(source.clone());
                             let stored = db.inventories_of(&source)?;

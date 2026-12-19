@@ -130,6 +130,31 @@ fn a_deadline_faults_its_root_and_the_bound_ends_the_call() {
 }
 
 #[test]
+fn a_told_stop_during_a_listing_ends_the_call_as_the_stop() {
+    let db = Memory::default();
+    let configs = [
+        RunnerConfig { name: "s".into(), kind: "swift".into(), roots: vec!["a".into()], program: None },
+        RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["b".into()], program: None },
+    ];
+    db.save_inventory("s:a", "old", &[Row::new(WT, "a", "old")], &["s:a/stale".into()], &[]).unwrap();
+    let stopped = Fake {
+        listing_error: Some(cjin_runner::ListingError::Pending {
+            message: cjin_runner::told_to_stop("swift package describe"),
+            tracer_fault: false,
+            tests: vec![],
+        }),
+        ..Default::default()
+    };
+    let runner = Fake { rows: vec![Row::new(WT, "b", "1")], ..Default::default() };
+    let result = discover_all(
+        &configs, &|kind| if kind == "swift" { &stopped } else { &runner }, &|_| {}, &|_| "1".into(), &db,
+    );
+    assert_eq!(result.err(), Some(cjin_runner::told_to_stop("swift package describe")));
+    assert!(db.inventories_of("r:b").unwrap().is_empty());
+    assert_eq!(db.inventories_of("s:a").unwrap().iter().map(|inventory| inventory.key.as_str()).collect::<Vec<_>>(), ["old"]);
+}
+
+#[test]
 fn a_fault_leaves_prior_names_pending_and_does_not_block_another_source() {
     let db = Memory::default();
     let config = RunnerConfig { name: "r".into(), kind: "pytest".into(), roots: vec!["a".into(), "b".into()], program: None };
