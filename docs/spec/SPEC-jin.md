@@ -710,7 +710,8 @@ never as 0. [r48, r68]
 `--plan` exits 0 when it has said its plan, whatever the plan foresees: a root whose tests are not yet known, a build
 a kept listing says fails, tests that would fail. It ran none of them, so it meets no stop of its own, and repeating it
 would not finish anything, so it never exits 5 for what it could not know. It exits 4 only for a tool fault in its own
-work, such as a git call that cannot answer (rule 13.1). [answer]
+work, such as a git call that cannot answer (rule 13.1). A changed file that no runner covers is one: rule 11.9 decides it
+from what is known before anything is built, so `--plan` meets it as `prove` does, and ends as `no-runner`. [answer]
 
 9.5 `--plan` writes and creates nothing: no database, no folder, no tool link, no build. [r38]
 
@@ -1191,7 +1192,9 @@ in that root does not hold. Why it cannot be listed decides the exit (rule 9.1).
 - **A listing answers only where what it read is the same.** A listing Jin keeps, failed or not, answers in a folder
   only where every file it was seen to read is the same there, as a stored result does. Otherwise its root is listed
   afresh. A listing that read a file git does not track is used for its own call and never kept, and the file is
-  named once. `proven` lists nothing (rule 9.7). Where a kept failed listing answers, it says why, as above. Where no
+  named once. So is a listing whose trace lost reads or missed a program (rule 11.5). It did not fail, so it is never
+  a failed listing. But Jin cannot tell what else it read, so it never answers a later call: the program is named,
+  and the next call lists afresh. `proven` lists nothing (rule 9.7). Where a kept failed listing answers, it says why, as above. Where no
   kept listing answers, it says the root's tests are not known because no listing is kept for this code, with no
   failure text, and nothing else changes: a node there holds only by a receipt that matches its code.
 - **A listing also depends on the folders under its root.** Beside what the tool was seen to read, Jin keeps the
