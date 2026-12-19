@@ -1,35 +1,28 @@
-use super::observations;
-use cjin_runner::RunError;
-
-static LINE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+// codechi:test zut
+use super::*;
 
 #[test]
-fn observations_keeps_tracer_faults_and_holds_leftovers() {
-    let _line = LINE.lock().unwrap_or_else(|e| e.into_inner());
-    for (unseen, scans, leftovers, pending, recorded) in [
-        (Some("/x/xcodebuild (NotInjected)"), None, &[][..], false, Some("/x/xcodebuild (NotInjected)")),
-        (Some("/x/helper (NotInjected)"), None, &[7][..], true, Some("/x/helper (NotInjected)")),
-        (Some("/bin/sync (ReadLost)"), None, &[][..], false, Some("/bin/sync (ReadLost)")),
-        (None, Some("cannot read pytest scans: x"), &[][..], false, Some("cannot read pytest scans")),
-        (Some("/bin/sync (ReadLost)"), None, &[7][..], true, Some("/bin/sync (ReadLost)")),
-        (Some("/usr/bin/ssh-keygen (Protected)"), None, &[][..], false, None),
+fn observations_keep_results_and_carry_tracer_faults() {
+    let id = "p:test";
+    let unseen = "child (ReadLost)";
+    assert_eq!(cjin_tracer::accepted_unseen(unseen), None);
+    for (label, entries, edited, refusal) in [
+        ("nothing", vec![], None, None),
+        ("edited", vec![], Some("src/x.py"), None),
+        ("unseen", vec![unseen], None, None),
+        ("untracked and unseen", vec![unseen], None, Some("r".to_owned())),
     ] {
-        let result = observations("test", &unseen.into_iter().collect::<Vec<_>>(), scans.map(String::from), leftovers, None, None, Vec::new);
-        match result {
-            Ok(()) => assert!(!pending, "{unseen:?} {scans:?}"),
-            Err(RunError::Pending { message, tracer_fault, .. }) => {
-                assert!(pending, "{unseen:?}: {message}");
-                assert!(!tracer_fault, "{message}");
-                if let Some(entry) = unseen { assert!(!message.contains(entry), "{message}"); }
-            }
-            other => panic!("{unseen:?} {scans:?}: {other:?}"),
-        }
-        let line = cjin_runner::take_tracer_fault_line();
-        if let Some(entry) = recorded {
-            let line = line.unwrap();
-            assert!(line.contains("test") && line.contains(entry), "{line}");
-        } else {
-            assert!(!line.as_deref().is_some_and(|line| line.contains(unseen.unwrap())), "{line:?}");
+        let result = observations(id, &entries, None, edited, refusal);
+        match label {
+            "nothing" => assert!(matches!(&result, Ok(None)), "{label}: {result:?}"),
+            "edited" => assert!(matches!(&result, Err(RunError::Pending {
+                tree_changed: true, tracer_fault: false, retry_on_change: None, message, ..
+            }) if message == &cjin_rows::changed_while("src/x.py", id)), "{label}: {result:?}"),
+            "unseen" => assert!(matches!(&result, Ok(Some(fault)) if fault.contains(unseen)), "{label}: {result:?}"),
+            "untracked and unseen" => assert!(matches!(&result, Err(RunError::Pending {
+                tracer_fault: false, fault: Some(fault), retry_on_change: None, message, ..
+            }) if message == "r" && fault.contains(unseen)), "{label}: {result:?}"),
+            _ => unreachable!(),
         }
     }
 }

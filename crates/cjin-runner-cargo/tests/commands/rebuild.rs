@@ -28,9 +28,13 @@ esac"#));
     };
     let evaluator = Evaluator::new(&top);
     let case = TestCase::parse("r:a/test/suite::one", &config.runners[0]).unwrap();
-    for lost in [true, false] {
+    for (lost, told) in [(true, false), (false, false), (true, true)] {
         let store = Memory::default();
-        let mut rebuilt = recompiled(&fresh);
+        let mut rebuilt = if told {
+            Traced { told: true, code: None, ..Default::default() }
+        } else {
+            recompiled(&fresh)
+        };
         if lost { rebuilt.unseen.push("compiler (ReadLost)".into()); }
         rebuilt.unseen.extend([
             "/usr/bin/codesign (cannot prepare traced copy: code signature has entitlements) (Protected)".into(),
@@ -45,10 +49,12 @@ esac"#));
         };
         let runner = Cargo::new(ctx, ctx.tracked).with_build_reads(&store);
         let result = runner.run(&case);
-        if lost {
-            assert!(matches!(result, Err(cjin_runner::RunError::Fatal(e)) if e.contains("ReadLost")));
-            assert!(store.programs(&case.id).unwrap().is_empty());
+        if told {
+            let Err(cjin_runner::RunError::Bounded { message, .. }) = result else { panic!("{result:?}") };
+            assert!(cjin_runner::ended_by_stop(&message));
+            assert!(!message.starts_with("4:"));
         } else {
+            assert_eq!(runner.notes().iter().any(|note| note.contains("compiler (ReadLost)")), lost, "{result:?}");
             let Err(cjin_runner::RunError::Learned(keys)) = result else { panic!("{result:?}") };
             assert_eq!(runner.protected(), ["/opt/homebrew/bin/dart", "/usr/bin/codesign"]);
             assert_eq!(keys, ["a/bin/the-program"]);

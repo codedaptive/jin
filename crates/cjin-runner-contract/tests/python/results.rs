@@ -4,8 +4,9 @@
 use super::*;
 
 const RENAMING: [(&str, &str); 2] = [
-    ("sample/conftest.py", "def pytest_collection_modifyitems(items):\n    for item in items:\n        if item.name == 'test_two':\n            \
-        item._nodeid = item._nodeid.replace('test_two', 'test_renamed')\n"),
+    ("sample/conftest.py", "import pytest\n\n@pytest.hookimpl(wrapper=True)\ndef pytest_runtest_makereport(item, call):\n    \
+        report = yield\n    if item.name == 'test_two':\n        report.nodeid = report.nodeid.replace('test_two', 'test_renamed')\n    \
+        return report\n"),
     ("sample/test_a.py", "def test_bad():\n    assert False, 'only_bad'\n\ndef test_two():\n    pass\n"),
 ];
 
@@ -37,6 +38,7 @@ fn a_reported_pytest_failure_is_kept_beside_a_result_for_an_id_not_asked_for() {
         match Pytest::new(ctx).run_file(&[&bad, &two]) {
             Err(RunError::Partial(kept)) => {
                 assert_eq!(kept[0].as_ref().map(|r| r.outcome.as_str()), Some("fail"), "{kept:?}");
+                assert_eq!(kept[0].as_ref().map(|r| r.output.contains("\n\nJin: ")), Some(false), "{kept:?}");
                 assert!(kept[1].is_none(), "{kept:?}");
             }
             other => panic!("the failure pytest reported was lost: {other:?}"),

@@ -220,7 +220,7 @@ impl Run<'_> {
         let mut out = BTreeMap::new();
         for (id, level) in &self.order {
             let Some(Decision::Picked(picked)) = self.decided.get(&(id.clone(), level.clone())) else { continue };
-            let roots: BTreeSet<String> = self.needed(id, picked).into_iter().map(|(runner, _, target)| format!("{runner}:{target}")).collect();
+            let roots: BTreeSet<String> = self.needed(id, picked)?.into_iter().map(|(runner, _, target)| format!("{runner}:{target}")).collect();
             for source in roots {
                 if let Some(why) = self.listing_failed(&source)? {
                     out.entry((id.clone(), level.clone())).or_insert(format!(

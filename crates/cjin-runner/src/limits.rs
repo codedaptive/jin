@@ -25,7 +25,7 @@ pub const BUILD_DEADLINE: Duration = Duration::from_secs(6 * 60);
 /// nothing added (ruling 61). A test run still running at it is stopped (`test_limit`).
 static INVOCATION_END: OnceLock<Instant> = OnceLock::new();
 
-pub use procio::{request_stop, stop_requested};
+pub use procio::{note_run_end, request_stop, runs_ended, stop_due, stop_requested, STOP_GRACE};
 
 /// This invocation stops at `end` (set once, by `prove --within`).
 pub fn bound_invocation(end: Instant) {

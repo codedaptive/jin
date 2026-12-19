@@ -18,6 +18,7 @@ fn pruning_removes_unlinked_sets_and_members_including_replaced_sets() {
     for key in ["k2", "k3", "k4", "k5", "k6", "k7"] {
         db.save_run(&run(key, "pass", &[Row::new(WT, key, key)])).unwrap();
     }
+    db.prune(&support::prune()).unwrap();
     assert_no_unlinked_sets(dir.path());
 }
 
@@ -150,7 +151,7 @@ fn a_recorded_version_one_store_keeps_results_and_reverse_lookups_after_upgrade(
         INSERT INTO registration_rows VALUES ('a','old','wt','module','one');
         INSERT INTO paths VALUES ('wt','module','one','a','old');
         INSERT INTO row_hashes VALUES ('wt','module','one');
-        INSERT INTO observations VALUES ('result','a','old','pass',0,123,'cjin');
+        INSERT INTO observations VALUES ('result','a','old','pass',0,123,'cjin',0);
         INSERT INTO outputs VALUES ('result','original');
         INSERT INTO inventory VALUES ('py','listing','[[\"a\"],[]]',123);
         INSERT INTO inventory_rows VALUES ('py','listing','wt','module','one');").unwrap();
@@ -211,7 +212,7 @@ fn inputs_kept_in_blocks_are_indexed_on_the_first_writing_open() {
 }
 
 #[test]
-fn an_oversized_store_from_before_the_bound_is_bounded_on_open() {
+fn oversized_store_is_pruned_only_on_request_and_remains_usable() {
     let dir = tempfile::tempdir().unwrap();
     let db = open_store(dir.path(), "proof", Write).unwrap();
     for key in ["k1", "k2", "k3", "k4", "k5"] {
@@ -223,7 +224,7 @@ fn an_oversized_store_from_before_the_bound_is_bounded_on_open() {
     let sql = Connection::open(&path).unwrap();
     for (id, key, time) in [("o1", "old1", 1), ("o2", "old2", 2)] {
         sql.execute("INSERT INTO registrations VALUES ('a', ?1, 42, 'p', ?2)", (key, time)).unwrap();
-        sql.execute("INSERT INTO observations VALUES (?1, 'a', ?2, 'pass', 0, ?3, 'c')", (id, key, time)).unwrap();
+        sql.execute("INSERT INTO observations VALUES (?1, 'a', ?2, 'pass', 0, ?3, 'c', 0)", (id, key, time)).unwrap();
         sql.execute("INSERT INTO outputs VALUES (?1, 'old output')", [id]).unwrap();
     }
     for sequence in 1..=6 {
@@ -233,9 +234,14 @@ fn an_oversized_store_from_before_the_bound_is_bounded_on_open() {
         sql.execute("INSERT INTO receipt_states VALUES (?1, 'n', 'zut', '{}', '{}', ?2, 0)", (&id, sequence)).unwrap();
     }
     drop(sql);
-    let _ = std::fs::remove_file(path.with_extension("bound"));
-
     let db = open_store(dir.path(), "proof", Write).unwrap();
+    assert!(db.output_for("o1").unwrap().is_some());
+    assert!(db.receipt_for("n", "zut", "c1").unwrap().is_some());
+    assert!(!path.with_extension("bound").exists());
+    for _ in 0..10 {
+        db.prune(&support::prune()).unwrap();
+    }
+    assert!(!path.with_extension("bound").exists());
     let observations = db.observations_of(&["a".into()]).unwrap();
     for key in ["old1", "old2"] {
         assert!(!observations.contains_key(&("a".into(), key.into())));

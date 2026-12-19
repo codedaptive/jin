@@ -62,7 +62,7 @@ impl Cargo<'_> {
         env.extend(self.target_env(workspace));
         let (limit, bounded) = cjin_runner::build_limit();
         let trace = self.ctx.tracer.trace(&cargo(), args, self.ctx.evaluator.top(), &keep, &env, limit, self.ctx.tools);
-        if cjin_runner::stop_requested() {
+        if trace.told || cjin_runner::stop_requested() {
             return Err(cjin_runner::told_to_stop("the Cargo build"));
         }
         if trace.over_limit {
@@ -70,8 +70,10 @@ impl Cargo<'_> {
         }
         let mut missed: Vec<_> = trace.unseen.iter().filter(|entry| cjin_tracer::accepted_unseen(entry).is_none()).cloned().collect();
         self.protected.lock().unwrap_or_else(|e| e.into_inner()).extend(cjin_execution::take_protected(&mut missed));
-        if !missed.is_empty() || !trace.leftovers.is_empty() {
-            return Err(format!("incomplete Cargo build trace: {missed:?}, live children {:?} {}", trace.leftovers, trace.why));
+        if !missed.is_empty() {
+            self.notes.lock().unwrap_or_else(|e| e.into_inner()).insert(format!(
+                "the tracer could not see {} while building {}.", missed.join(", "), workspace.display()
+            ));
         }
         if trace.code != Some(0) {
             let tail: Vec<_> = trace.output.lines().filter(|l| !l.starts_with("{\"reason\":\"compiler-artifact\"")).rev().take(10).collect();

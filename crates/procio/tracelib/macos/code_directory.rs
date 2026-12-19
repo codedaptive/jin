@@ -4,10 +4,9 @@ use std::os::unix::fs::FileExt;
 const CPU: u32 = if cfg!(target_arch = "aarch64") { 0x0100000c } else { 0x01000007 };
 const MH_MAGIC_64: u32 = 0xfeedfacf;
 const LC_CODE_SIGNATURE: u32 = 0x1d;
-const CS_REQUIRE_LV: u32 = 0x2000;
 const CS_RUNTIME: u32 = 0x10000;
 
-type Directory = (u32, Option<&'static str>, Option<(bool, bool, bool, bool)>);
+type Directory = (u32, Option<&'static str>, Option<(bool, bool, bool)>);
 
 pub(super) fn code_directory(file: &File) -> Option<Directory> {
     let start = native_slice(file)?;
@@ -38,7 +37,7 @@ pub(super) fn code_directory(file: &File) -> Option<Directory> {
         match little(cmd, 0)? & 0x7fff_ffff {
             LC_CODE_SIGNATURE => {
                 let offset = start.checked_add(little(cmd, 8)?.into())?;
-                signed = Some(signature_flags(file, offset, little(cmd, 12)?)?);
+                signed = Some(runtime_flag(file, offset, little(cmd, 12)?)?);
             }
             0xc | 0x18 | 0x1f | 0x20 | 0x23 | 0xe | 0x1c => {
                 let path = cmd.get(little(cmd, 8)? as usize..)?;
@@ -77,7 +76,7 @@ fn native_slice(file: &File) -> Option<u64> {
     None
 }
 
-fn signature_flags(file: &File, offset: u64, size: u32) -> Option<(bool, bool, bool, bool)> {
+fn runtime_flag(file: &File, offset: u64, size: u32) -> Option<(bool, bool, bool)> {
     let mut head = [0; 12];
     file.read_exact_at(&mut head, offset).ok()?;
     let len = big(&head, 4)?;
@@ -88,7 +87,7 @@ fn signature_flags(file: &File, offset: u64, size: u32) -> Option<(bool, bool, b
     if count > 128 || 12 + count * 8 > len {
         return None;
     }
-    let mut flags = None;
+    let mut runtime = None;
     let mut entitled = false;
     let mut platform = false;
     for i in 0..count {
@@ -111,11 +110,10 @@ fn signature_flags(file: &File, offset: u64, size: u32) -> Option<(bool, bool, b
                 file.read_exact_at(&mut byte, offset.checked_add(u64::from(at) + 38)?).ok()?;
                 platform = byte[0] != 0;
             }
-            flags = (big(&directory, 0)? == 0xfade0c02).then_some(big(&directory, 12)?);
+            runtime = (big(&directory, 0)? == 0xfade0c02).then_some(big(&directory, 12)? & CS_RUNTIME != 0);
         }
     }
-    let flags = flags?;
-    Some((flags & CS_RUNTIME != 0, entitled, platform, flags & CS_REQUIRE_LV != 0))
+    Some((runtime?, entitled, platform))
 }
 
 fn little(bytes: &[u8], at: usize) -> Option<u32> {

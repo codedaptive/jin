@@ -67,7 +67,6 @@ fn swift_builds_in_separate_folders_and_reuses_the_base_cache() {
             assert_ne!(scratch, scratch_paths[0], "both checkouts used the same working folder");
             assert!(calls.lines().any(|line| Path::new(line).starts_with(&scratch) && (line.ends_with("/CoreTests.build") || line.ends_with("/CoreTests-p.build"))),
                 "the second build did not start with the cached test target: {calls}");
-            let _line = LINE.lock().unwrap_or_else(|e| e.into_inner());
             assert!(runner.notes().iter().any(|note| note.contains(&format!("started from the cache of commit {commit}"))), "{:?}", runner.notes());
         }
         scratch_paths.push(scratch);

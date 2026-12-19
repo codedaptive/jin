@@ -8,6 +8,5 @@ pub(crate) fn system_protects(path: &Path) -> bool {
     File::open(path)
         .ok()
         .and_then(|file| code_directory::code_directory(&file))
-        .and_then(|(_, _, signed)| signed)
-        .is_some_and(|(runtime, _, _, library_validation)| runtime || library_validation)
+        .is_some_and(|(_, _, signed)| matches!(signed, Some((true, _, _))))
 }

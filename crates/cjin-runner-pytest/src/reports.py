@@ -97,5 +97,5 @@ def results():
         text = "\n".join(filter(None, texts))
         if node in subtests_failed and outcome in ("pass", "skipped"):
             outcome, text = "fail", (text + subtests_failed[node]).strip()
-        rows[node] = (outcome, text, round(sum(times) * 1000), sorted(case_reads[node]))
+        rows[node] = (outcome, text, round(sum(times) * 1000), sorted(case_reads.get(node, ())))
     return rows

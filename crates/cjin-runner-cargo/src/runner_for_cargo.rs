@@ -36,10 +36,9 @@ impl Runner for Cargo<'_> {
         let ctx = &self.ctx;
         let build = self.build_with_dep_info(root, "listing-timeout")?;
         let mut listed = BinaryListings::default();
-        let pending = |message, tests| ListingError::Pending { message, tracer_fault: false, tests };
-        let missing_dep_info = |message, tests| ListingError::Pending { message, tracer_fault: true, tests };
+        let pending = |message, tests| ListingError::Pending { message, tracer_fault: true, tests };
         if let Some(why) = &build.unknown {
-            return Err(missing_dep_info(why.clone(), Vec::new()));
+            return Err(pending(why.clone(), Vec::new()));
         }
         let top = ctx.evaluator.top();
         let targets = self.package_targets(root).map_err(|e| pending(e, Vec::new()))?;
@@ -58,7 +57,7 @@ impl Runner for Cargo<'_> {
             listed.add(&format!("{}:{root}/{target}", runner.name), source, names);
             let info = binary.with_extension("d");
             let Some(read) = rows_from_dep_info(&info, &build.workspace, &build.target_dir, ctx.evaluator, ctx.tracked)? else {
-                return Err(missing_dep_info(format!("{}: the dep-info Cargo wrote for {root}/{target} is gone, so what it was built from is unknown. Prove again when no other cargo is building in {}.",
+                return Err(pending(format!("{}: the dep-info Cargo wrote for {root}/{target} is gone, so what it was built from is unknown. Prove again when no other cargo is building in {}.",
                     info.display(), build.target_dir.display()), listed.tests.clone()));
             };
             let files: BTreeSet<String> = read.iter().filter(|r| r.kind == WT).map(|r| r.name.clone()).collect();
