@@ -1,7 +1,7 @@
 // codechi:test zut
 mod git_failure {
     use crate::git_failure::git_failure;
-    use crate::git_run::GitRun;
+    use cjin_runner::GitRun;
     use std::process::ExitStatus;
 
     fn status(code: i32) -> ExitStatus {
