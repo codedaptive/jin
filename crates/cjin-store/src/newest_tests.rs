@@ -7,3 +7,10 @@ fn equality_distinguishes_keys_and_usability() {
         assert_eq!(newest == other, equal, "{other:?}");
     }
 }
+
+#[test]
+fn usable_gives_the_key_only_when_usable() {
+    for (newest, want) in [(Usable("k1".into()), Some("k1")), (Unusable, None)] {
+        assert_eq!(newest.usable(), want, "{newest:?}");
+    }
+}
