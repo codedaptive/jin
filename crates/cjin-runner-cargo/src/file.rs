@@ -5,7 +5,7 @@ impl Cargo<'_> {
     pub(super) fn trace(&self, cases: &[&TestCase], names: &[&str]) -> Result<Vec<TestRun>, RunError> {
         let case = cases[0];
         let ctx = &self.ctx;
-        ctx.evaluator.forget();
+        let started = begin(ctx);
         let TestKind::Cargo { root, kind, target, name } = &case.kind else {
             return Err(format!("{} is not a cargo test", case.id).into());
         };
@@ -18,7 +18,6 @@ impl Cargo<'_> {
         self.prepare(root, &known)?;
         let build = self.build_with_dep_info(root, "build-timeout")?;
         let shared = self.access.read().unwrap_or_else(|e| e.into_inner());
-        let started = begin(ctx);
         if kind == "doc" {
             let mut outputs = self.outputs.lock().unwrap_or_else(|e| e.into_inner());
             if build.unknown.is_some() {

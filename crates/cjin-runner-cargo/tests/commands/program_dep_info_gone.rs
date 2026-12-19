@@ -7,7 +7,7 @@ fn program_dep_info_gone(restored: bool) {
         let top = fixture_top();
         let cargo = top.join("cargo");
         let info = outside.join("debug/the-program.d");
-        let log = top.join("clean-calls");
+        let log = top.parent().unwrap().join("clean-calls");
         let original = fs::read_to_string(&cargo).unwrap();
         let restore = if restored {
             format!("printf '%s\\n' 'the-program: main.rs data' > '{}'", info.display())

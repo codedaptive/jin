@@ -7,7 +7,7 @@ fn dep_info_gone(listing: bool, restored: bool) {
         let top = fixture_top();
         let cargo = top.join("cargo");
         let info = first.join("debug/suite-a.d");
-        let log = top.join("clean-calls");
+        let log = top.parent().unwrap().join("clean-calls");
         let original = fs::read_to_string(&cargo).unwrap();
         let restore = if restored {
             format!("printf '%s\\n' 'suite: check.rs' > '{}'", info.display())
