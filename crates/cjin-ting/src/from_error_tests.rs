@@ -7,8 +7,9 @@ fn from_error() {
     for (error, expected) in [
         (TingError::NotFound, NotReady::Missing),
         (TingError::NoIndex("/r".into()), NotReady::NoIndex),
+        (TingError::NothingIndexedUnder("crates/a".into()), NotReady::Failed("Ting has nothing indexed under crates/a.".into())),
         (TingError::TooOld("1.0.0".into()), NotReady::TooOld("1.0.0".into())),
-        (TingError::NotYet { folder: "/r".into(), why: NotYetWhy::Silent }, NotReady::Silent(7)),
+        (TingError::NotYet { folder: "/r".into(), why: NotYetWhy::Silent(3) }, NotReady::Silent(7)),
         (TingError::NotYet { folder: "/r".into(), why: NotYetWhy::Building }, NotReady::NotYet(NotYetWhy::Building)),
         (TingError::NotReady(NotReady::Stale("a.rs".into())), NotReady::Stale("a.rs".into())),
         (TingError::Other("busy".into()), NotReady::Failed("busy".into())),

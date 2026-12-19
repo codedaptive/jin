@@ -53,6 +53,16 @@ fn scripted_ting(dir: &std::path::Path, body: &str) -> CliTing {
 }
 
 #[test]
+fn a_folder_ting_has_not_indexed_is_named_as_such() {
+    let dir = tempfile::tempdir().unwrap();
+    let ting = scripted_ting(dir.path(), r#"echo 'nothing indexed under "crates/a"' >&2; exit 1"#);
+    assert_eq!(
+        ting.declared("x"),
+        Err(TingError::NotReady(NotReady::Failed("Ting has nothing indexed under crates/a.".into())))
+    );
+}
+
+#[test]
 fn building_then_ready_never_starts_sync() {
     let dir = tempfile::tempdir().unwrap();
     let ting = scripted_ting(dir.path(), r#"
@@ -166,9 +176,9 @@ fn silent_checkpoint_reports_silent_not_building() {
 exec sleep 30
 "#).with_catch_up(Duration::from_secs(1));
     let error = ting.check_fresh().unwrap_err();
-    assert!(matches!(&error, TingError::NotYet { folder, why: NotYetWhy::Silent } if folder == dir.path()), "{error:?}");
+    assert!(matches!(&error, TingError::NotYet { folder, why: NotYetWhy::Silent(1) } if folder == dir.path()), "{error:?}");
     let display = error.to_string();
-    assert!(display.contains("did not answer within 30 s"), "{display}");
+    assert!(display.contains("did not answer within 1 s"), "{display}");
     assert!(!display.to_lowercase().contains("building"), "{display}");
 }
 
