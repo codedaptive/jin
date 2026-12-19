@@ -42,9 +42,9 @@ pub fn run(cmd: &Cmd) -> Result<Output, ProcError> {
         return Err(spawn_failed(cmd, io::Error::other("a standard stream was not piped")));
     };
     #[cfg(unix)]
-    let fds = {
+    let pipes: Vec<u64> = {
         use std::os::fd::AsRawFd;
-        [stdout.as_raw_fd(), stderr.as_raw_fd()]
+        [stdout.as_raw_fd(), stderr.as_raw_fd()].into_iter().filter_map(crate::pipe_id).collect()
     };
     let writer = spawn_writer(stdin, cmd.stdin.clone());
     let (out, out_bytes) = spawn_reader(stdout);
@@ -59,10 +59,7 @@ pub fn run(cmd: &Cmd) -> Result<Output, ProcError> {
         None
     } else {
         #[cfg(unix)]
-        let holders = {
-            let found = crate::read_holders(&fds);
-            if out.is_finished() && err.is_finished() { Vec::new() } else { found }
-        };
+        let holders = crate::read_holders(&pipes);
         #[cfg(not(unix))]
         let holders = Vec::new();
         crate::held_open_line_by([cmd.program.to_string_lossy().as_ref()], &holders)

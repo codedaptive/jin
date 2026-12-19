@@ -1,5 +1,7 @@
 mod host_cpu_counters;
 #[cfg(target_os = "macos")]
+pub(crate) mod pipe_info;
+#[cfg(target_os = "macos")]
 pub(crate) mod read_holders;
 #[cfg(target_os = "macos")]
 pub(crate) mod read_host_cpu;

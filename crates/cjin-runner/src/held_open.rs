@@ -1,8 +1,8 @@
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 use std::sync::Mutex;
 
-pub(crate) static HELD: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
+pub(crate) static HELD: Mutex<BTreeMap<String, Vec<procio::Holder>>> = Mutex::new(BTreeMap::new());
 
 pub fn held_open(program: &str) {
-    HELD.lock().unwrap_or_else(|e| e.into_inner()).insert(program.to_owned());
+    crate::held_open_by(program, &[]);
 }

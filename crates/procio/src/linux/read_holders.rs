@@ -1,13 +1,9 @@
 use std::fs;
-use std::os::unix::fs::MetadataExt;
 
 use super::pipe_inode::pipe_inode;
 use crate::{open_pipe::OpenPipe, pipe_holders::pipe_holders, Holder};
 
-pub(crate) fn read_holders(fds: &[i32]) -> Vec<Holder> {
-    let pipes: Vec<_> = fds.iter()
-        .filter_map(|fd| fs::metadata(format!("/proc/self/fd/{fd}")).ok().map(|meta| meta.ino()))
-        .collect();
+pub(crate) fn read_holders(pipes: &[u64]) -> Vec<Holder> {
     let mut open = Vec::new();
     let Ok(processes) = fs::read_dir("/proc") else { return vec![] };
     for process in processes.flatten() {
@@ -21,5 +17,5 @@ pub(crate) fn read_holders(fds: &[i32]) -> Vec<Holder> {
             }
         }
     }
-    pipe_holders(&open, &pipes, std::process::id())
+    pipe_holders(&open, pipes, std::process::id())
 }
