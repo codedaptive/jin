@@ -66,6 +66,11 @@ impl Cargo<'_> {
             return Err("4:the Cargo build was stopped at the bound --within gave this invocation, with every process it \
                 started; nothing it built was used. Give a larger --within, or none.".into());
         }
+        if trace.over_limit {
+            let reason = if self.listing_only { "listing-timeout" } else { "build-timeout" };
+            return Err(format!("4:the Cargo build passed its deadline and was stopped with every process it started; \
+                nothing it built was used ({reason}). Slower path: a longer [limits] build."));
+        }
         let mut missed: Vec<_> = trace.unseen.iter().filter(|entry| cjin_tracer::accepted_unseen(entry).is_none()).cloned().collect();
         self.protected.lock().unwrap_or_else(|e| e.into_inner()).extend(cjin_execution::take_protected(&mut missed));
         if !missed.is_empty() || !trace.leftovers.is_empty() {
