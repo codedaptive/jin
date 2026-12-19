@@ -2,7 +2,7 @@
 use super::*;
 use super::review_k12::{isolated, write};
 
-fn check_dependency(extra: &[&str], input: &str, rounds: usize, sources: impl FnOnce(&Path)) {
+fn dependency_workspace(extra: &[&str], check: impl FnOnce(Execution<'_>)) {
     let mut tracked = vec![
         ".cargo/config.toml", "sample/Cargo.toml", "sample/Cargo.lock", "sample/input", "sample/src/lib.rs",
         "sample/dep/Cargo.toml", "sample/dep/src/lib.rs", "sample/app/Cargo.toml", "sample/app/src/lib.rs",
@@ -14,7 +14,13 @@ fn check_dependency(extra: &[&str], input: &str, rounds: usize, sources: impl Fn
         write(top, "sample/Cargo.toml", "[workspace]\nmembers=['dep','app']\nresolver='2'\n");
         write(top, "sample/dep/Cargo.toml", "[package]\nname='dep'\nversion='0.1.0'\nedition='2021'\n");
         write(top, "sample/app/Cargo.toml", "[package]\nname='app'\nversion='0.1.0'\nedition='2021'\n[dependencies]\ndep={path='../dep'}\n");
-        sources(top);
+        check(ctx);
+    });
+}
+
+fn check_dependency(extra: &[&str], input: &str, rounds: usize, sources: impl FnOnce(&Path)) {
+    dependency_workspace(extra, |ctx| {
+        sources(ctx.evaluator.top());
         let cfg = JinConfig {
             runners: vec![RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["sample/app".into()], program: None }],
             ..Default::default()
@@ -64,6 +70,79 @@ fn a_dependency_untracked_read_is_named_on_each_call() {
         write(top, "sample/dep/local", "x");
         write(top, "sample/dep/src/lib.rs", r#"pub const L: &str = include_str!("../local");"#);
         write(top, "sample/app/src/lib.rs", r#"#[test] fn t() { assert_eq!(dep::L, "x"); }"#);
+    });
+}
+
+struct Builds<'a> {
+    tracer: &'a (dyn cjin_tracer::Tracer + Sync),
+    compiled_dep: std::sync::Mutex<Vec<bool>>,
+}
+
+impl cjin_tracer::Tracer for Builds<'_> {
+    fn trace(&self, program: &str, args: &[String], cwd: &Path, keep: &[String], env: &[(String, String)],
+        limit: std::time::Duration, tools: Option<&Path>) -> cjin_tracer::Traced {
+        let trace = self.tracer.trace(program, args, cwd, keep, env, limit, tools);
+        if args.first().is_some_and(|arg| arg == "build") {
+            let compiled = trace.processes.values().any(|process| process.paths.iter().any(|(path, kind)| {
+                *kind == WT && (path.ends_with("sample/dep/local") || path.ends_with("sample/dep/build.rs"))
+            }));
+            self.compiled_dep.lock().unwrap().push(compiled);
+        }
+        trace
+    }
+}
+
+#[test]
+fn a_held_prior_names_its_reader_without_a_rebuild() {
+    if !isolated("cargo::untracked::a_held_prior_names_its_reader_without_a_rebuild") {
+        return;
+    }
+    dependency_workspace(&["sample/dep/build.rs", "sample/other/Cargo.toml", "sample/other/src/lib.rs"], |ctx| {
+        let top = ctx.evaluator.top();
+        write(top, "sample/Cargo.toml", "[workspace]\nmembers=['dep','app','other']\nresolver='2'\n");
+        write(top, "sample/other/Cargo.toml", "[package]\nname='other'\nversion='0.1.0'\nedition='2021'\n[dependencies]\ndep={path='../dep'}\n");
+        write(top, "sample/dep/build.rs", r#"fn main() {
+    let _ = std::fs::read_to_string("../Package.resolved");
+    let out = std::env::var("OUT_DIR").unwrap();
+    std::fs::write(format!("{out}/gen.rs"), "pub const G: i32 = 1;").unwrap();
+    println!("cargo:rerun-if-changed=build.rs");
+}
+"#);
+        write(top, "sample/Package.resolved", "pin");
+        write(top, "sample/dep/local", "x");
+        write(top, "sample/dep/src/lib.rs", r#"include!(concat!(env!("OUT_DIR"), "/gen.rs"));
+            pub const L: &str = include_str!("../local");
+            #[test] fn t() { assert_eq!((G, L), (1, "x")); }"#);
+        for package in ["other", "app"] {
+            write(top, &format!("sample/{package}/src/lib.rs"), r#"#[test] fn t() { assert_eq!((dep::G, dep::L), (1, "x")); }"#);
+        }
+        let cfg = JinConfig {
+            runners: vec![RunnerConfig {
+                name: "r".into(), kind: "cargo".into(), program: None,
+                roots: vec!["sample/dep".into(), "sample/app".into(), "sample/other".into()],
+            }],
+            ..Default::default()
+        };
+        let builds = Builds { tracer: ctx.tracer, compiled_dep: Default::default() };
+        let ctx = Execution { config: &cfg, tracer: &builds, ..ctx };
+        let config = &cfg.runners[0];
+        let store = store_memory::Memory::default();
+        let cargo = Cargo::new(ctx, ctx.tracked).with_build_reads(&store);
+        cargo.prebuild_cargo(&["sample/other".into()]);
+        let other = TestCase::parse("r:sample/other/unit/other::t", config).unwrap();
+        let error = cargo.run(&other).unwrap_err();
+        assert!(format!("{error:?}").contains("dep reads"), "{error:?}");
+        assert_eq!(*builds.compiled_dep.lock().unwrap(), [true]);
+
+        fs::remove_file(top.join("sample/Package.resolved")).unwrap();
+        cargo.prebuild_cargo(&["sample/app".into()]);
+        let found = cargo.list(config, "sample/app").unwrap();
+        let app = TestCase::parse("r:sample/app/unit/app::t", config).unwrap();
+        let error = format!("{:?}", cargo.run(&app).unwrap_err());
+        assert_eq!(*builds.compiled_dep.lock().unwrap(), [true, false]);
+        assert!(error.contains("dep reads sample/dep/local"), "{error}");
+        assert!(!error.contains("Package.resolved"), "{error}");
+        assert!(found.rows.iter().any(|row| row.kind == WT && row.name == "sample/dep/local"), "{:?}", found.rows);
     });
 }
 

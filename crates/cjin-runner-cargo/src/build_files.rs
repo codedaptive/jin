@@ -112,7 +112,7 @@ impl BuildFiles {
                 self.generated_by(&file, kind)
             };
             match owners {
-                _ if *kind != cjin_rows::LIST && absent(&file) => {}
+                _ if absent(&file) => {}
                 Ok(indices) if *kind != cjin_rows::STAT => dependencies.extend(indices.iter().copied().filter(|&i| i != index)),
                 Err(read) => { unknown.insert(read); }
                 _ => {}
@@ -132,14 +132,9 @@ fn own_output(unit: &Compilation, file: &Path, own: &BTreeSet<PathBuf>, stems: &
 }
 
 pub(super) fn combined(index: usize, edges: &[BTreeSet<usize>], rows: &[Vec<cjin_rows::Row>]) -> Vec<cjin_rows::Row> {
-    let mut reached = BTreeSet::new();
-    let mut pending = vec![index];
     let mut result = BTreeSet::new();
-    while let Some(i) = pending.pop() {
-        if reached.insert(i) {
-            result.extend(rows[i].iter().cloned());
-            pending.extend(&edges[i]);
-        }
+    for i in super::root_untracked_reachable::root_untracked_reachable([index], edges) {
+        result.extend(rows[i].iter().cloned());
     }
     result.into_iter().collect()
 }

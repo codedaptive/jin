@@ -12,7 +12,9 @@ impl RowSource for Source {
     fn declared_outside(&self, _: &Path) -> bool { false }
     fn private(&self, _: &Path) -> bool { unreachable!() }
     fn forget(&self) { unreachable!() }
-    fn now(&self, kind: &str, name: &str) -> Row { Row::new(kind, name, "fixed") }
+    fn now(&self, kind: &str, name: &str) -> Row {
+        Row::new(kind, name, if name == "gone" { ABSENT } else { "fixed" })
+    }
     fn current(&self, _: &Row) -> String { unreachable!() }
     fn list_rows(&self, _: &str) -> Vec<Row> { unreachable!() }
     fn rows_from_reads(&self, _: &BTreeSet<PathBuf>, _: &BTreeMap<PathBuf, &'static str>,
@@ -24,11 +26,13 @@ impl RowSource for Source {
 fn listing_untracked_checks_all_rows_without_repeating_build_inputs() {
     let tracked = BTreeSet::from([String::from("lib.rs")]);
     let built = BTreeSet::from([String::from("local")]);
+    let gone = BTreeSet::from([String::from("gone")]);
     let lib = Row::new(WT, "lib.rs", "hash");
     let local = Row::new(WT, "local", "hash");
     let absent = Row::new(WT, "local", ABSENT);
     for (case, row, files, keep, expected) in [
         ("tracked", lib.clone(), None, true, vec![lib.clone()]),
+        ("gone after build", lib.clone(), Some(&gone), false, vec![lib.clone(), Row::new(WT, "gone", ABSENT)]),
         ("build", lib.clone(), Some(&built), false, vec![lib, Row::new(WT, "local", "fixed")]),
         ("already listed", local.clone(), Some(&built), false, vec![local.clone()]),
         ("dep-info", local.clone(), None, false, vec![local]),

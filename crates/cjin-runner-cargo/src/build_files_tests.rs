@@ -64,7 +64,7 @@ fn classify_cross_package_build_outputs() {
         ("missing read", WT, "git", true, None, None),
         ("tracked or present stat", STAT, "git", false, None, Some("stat /nonexistent-req173/target/debug/git")),
         ("tracked or present read", WT, "git", false, None, Some("wt /nonexistent-req173/target/debug/git")),
-        ("missing list", cjin_rows::LIST, "git", true, None, Some("list /nonexistent-req173/target/debug/git")),
+        ("missing list", cjin_rows::LIST, "git", true, None, None),
         ("missing read under a produced out", WT, "build/a-x/out/f", true, None, None),
     ] {
         let path = debug.join(name);
