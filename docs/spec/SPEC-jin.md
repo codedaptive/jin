@@ -1184,6 +1184,11 @@ repository's database sits in a folder of its own inside the state folder. The s
 branches have parted, may keep a store of its own this way. Two stores share nothing: a result recorded in one never
 answers in the other. [design, answer, config, creator]
 
+A shallow clone does not hold the repository's first commit, so Jin cannot tell which folder of the state folder is
+the repository's: the one that holds its database and its test build folders (rule 11.7). A call that needs that
+folder ends as a tool fault, `shallow-clone` (rule 13.1). This is not a store Jin cannot use (rule 12.3): Jin cannot
+tell which store is its own. A call that needs neither, such as `new-test`, goes on. [answer]
+
 12.2 Results are saved as each run of a test file ends, before a retry of any of its tests (rule 5.10) and before the
 next part of a Cargo file split under rule 10.9.
 
@@ -1310,6 +1315,7 @@ The tool faults, by their reason word:
 | `listing-timeout` | A listing past its deadline | A longer `[limits] build` | 10.13, 11.6 |
 | `no-runner` | A changed Rust, Python or Swift file that no runner covers | A runner whose roots hold the file, or its folder added to a runner's `roots` | 11.9 |
 | `git` | A call to git that failed or passed its deadline | The same command once git answers | 10.13 |
+| `shallow-clone` | A shallow clone, on a call that needs the repository's folder of the state folder | `git fetch --unshallow`, then the same command | 12.1 |
 | `no-progress` | `prove --within` that made no progress | A longer `--within`, or none | 10.5 |
 | `ting-not-ready` | `init` with Ting not ready | The same command once Ting is ready, or a `jin.toml` written by hand | 7.7 |
 | `no-ting` | `init` with Ting unable to answer at all | The command that makes Ting answer, or a `jin.toml` written by hand | 7.7 |
