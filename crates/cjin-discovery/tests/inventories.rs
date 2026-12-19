@@ -79,9 +79,6 @@ fn failed_listing_keeps_its_error_after_the_test_of_a_deleted_file() {
         group: None,
     })
     .unwrap();
-    let fault = Fake { listing_error: Some(cjin_runner::ListingError::Fatal("4:trace lost".into())), ..Default::default() };
-    let err = discover_all(&configs, &|_| &fault, &|_| {}, &|_| "-".into(), &db).unwrap_err();
-    assert_eq!(err, "4:trace lost");
     let runner = Fake { listing_error: Some(cjin_runner::ListingError::Fatal("build failed: missing feature".into())), ..Default::default() };
     let (_, _, _, refused) = discover_all(&configs, &|_| &runner, &|_| {}, &|_| "-".into(), &db).unwrap();
     assert_eq!(refused.fatal.as_deref(), Some("1:r:t tests p/a.py, which no longer exists. Delete the test or point it at the new file.\nbuild failed: missing feature"));
@@ -104,6 +101,35 @@ fn failed_listing_keeps_its_error_after_the_test_of_a_deleted_file() {
 }
 
 #[test]
+fn a_deadline_faults_its_root_and_the_bound_ends_the_call() {
+    let db = Memory::default();
+    let configs = [
+        RunnerConfig { name: "s".into(), kind: "swift".into(), roots: vec!["a".into()], program: None },
+        RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["b".into()], program: None },
+    ];
+    let error = "4:swift build was stopped at the 360 s deadline, with every process it started.";
+    let fault = Fake { listing_error: Some(cjin_runner::ListingError::Fatal(error.into())), ..Default::default() };
+    let runner = Fake {
+        rows: vec![Row::new(WT, "b", "1")],
+        results: [("r:b/unit/lib::one".into(), Err(cjin_runner::RunError::unknown("r:b/unit/lib::one")))].into(),
+        ..Default::default()
+    };
+    let discover = || discover_all(
+        &configs, &|kind| if kind == "swift" { &fault } else { &runner }, &|_| {}, &|_| "1".into(), &db,
+    );
+    let (tests, listed, _, refused) = discover().unwrap();
+    assert_eq!(refused.failed, ["s:a"]);
+    assert_eq!(refused.faulted, [("s:a".to_string(), "swift build was stopped at the 360 s deadline, with every process it started.".to_string())]);
+    assert!(refused.messages.is_empty());
+    assert!(refused.fatal.is_none());
+    assert_eq!(tests.iter().map(|test| test.id.as_str()).collect::<Vec<_>>(), ["r:b/unit/lib::one"]);
+    assert_eq!(listed, ["r:b"]);
+    assert!(db.inventories_of("s:a").unwrap().is_empty());
+    cjin_runner::bound_invocation(std::time::Instant::now());
+    assert_eq!(discover().unwrap_err(), error);
+}
+
+#[test]
 fn a_fault_leaves_prior_names_pending_and_does_not_block_another_source() {
     let db = Memory::default();
     let config = RunnerConfig { name: "r".into(), kind: "pytest".into(), roots: vec!["a".into(), "b".into()], program: None };
@@ -113,7 +139,6 @@ fn a_fault_leaves_prior_names_pending_and_does_not_block_another_source() {
     let runner = Fake { listing_error: Some(error), ..Default::default() };
     let (tests, listed, _, refused) = discover_all(&[config], &|_| &runner, &|_| {}, &|_| "now".into(), &db).unwrap();
     assert!(listed.is_empty());
-    assert!(refused.tracer_fault);
     assert_eq!(tests.len(), 1);
     assert_eq!(tests[0].id, "r:current");
     assert_eq!(refused.pending[0].0.id, "r:stale");

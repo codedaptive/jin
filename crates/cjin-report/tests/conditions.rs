@@ -136,20 +136,23 @@ fn bounds_the_display_suffix_by_lines_and_bytes() {
 #[test]
 fn a_stop_then_a_fault_then_work_left_then_success_and_a_tracer_fault_changes_nothing() {
     use cjin_report::finish::exit_code;
-    for (name, failure, refusal, fault, tracer, remaining, expected) in [
-        ("success", false, false, false, false, 0, 0),
-        ("remaining", false, false, false, false, 1, 5),
-        ("failure and remaining", true, false, false, false, 1, 1),
-        ("failure and refusal", true, true, false, false, 1, 1),
-        ("failure and tracer", true, false, false, true, 0, 1),
-        ("ran failure and tracer", true, false, false, true, 0, 1),
-        ("failure and fault", true, false, true, false, 0, 1),
-        ("refusal", false, true, false, false, 0, 4),
-        ("tracer", false, false, false, true, 0, 0),
-        ("tracer and remaining", false, false, false, true, 1, 5),
-        ("fault", false, false, true, false, 0, 4),
+    for (name, failure, refusal, fault, tracer, remaining, unknown, expected) in [
+        ("success", false, false, false, false, 0, false, 0),
+        ("work left", false, false, false, false, 1, false, 5),
+        ("tests not yet known", false, false, false, false, 0, true, 5),
+        ("failure", true, false, false, false, 0, false, 1),
+        ("failure outranks work left", true, false, false, false, 1, true, 1),
+        ("failure outranks a refusal", true, true, false, true, 1, false, 1),
+        ("failure outranks a fault", true, false, true, false, 0, false, 1),
+        ("ran failure and tracer", true, false, false, true, 0, false, 1),
+        ("refusal", false, true, false, false, 0, false, 4),
+        ("fault", false, false, true, false, 0, false, 4),
+        ("fault outranks work left", false, false, true, false, 1, true, 4),
+        ("refusal outranks work left", false, true, false, false, 1, true, 4),
+        ("tracer alone", false, false, false, true, 0, false, 0),
+        ("tracer and work left", false, false, false, true, 1, false, 5),
     ] {
-        let mut report = Report { remaining, ..Default::default() };
+        let mut report = Report { remaining, total_unknown: unknown, ..Default::default() };
         if failure {
             let case = TestCase { id: "p:x".into(), runner: "p".into(), kind: TestKind::Pytest { node: "x".into() } };
             if name == "ran failure and tracer" {
@@ -162,25 +165,6 @@ fn a_stop_then_a_fault_then_work_left_then_success_and_a_tracer_fault_changes_no
         report.refusal = refusal.then(|| "unseen".into());
         report.fault = fault.then(|| cjin_report::ToolFault::new("git", "run git"));
         assert_eq!(exit_code(&report, tracer), expected, "{name}");
-    }
-}
-
-#[test]
-fn settle_records_the_first_fault_and_the_exit() {
-    for (name, refusal, tracer, initial, expected_reason, expected_exit) in [
-        ("refusal", true, false, None, Some("internal"), 4),
-        ("tracer", false, true, None, None, 0),
-        ("first fault", true, true, Some("git"), Some("git"), 4),
-        ("no fault", false, false, None, None, 0),
-    ] {
-        let mut report = Report { refusal: refusal.then(|| "unseen".into()),
-            fault: initial.map(|reason| cjin_report::ToolFault::new(reason, "run git")), ..Default::default() };
-        assert_eq!(cjin_report::finish::settle(&mut report, tracer), expected_exit, "{name}");
-        assert_eq!(report.exit, expected_exit, "{name}");
-        assert_eq!(report.fault.as_ref().map(|f| f.reason.as_str()), expected_reason, "{name}");
-        if initial.is_none() && expected_reason.is_some() {
-            assert_eq!(report.fault.as_ref().unwrap().slower_path, "the tests run by their own tool, without Jin", "{name}");
-        }
     }
 }
 
@@ -218,10 +202,10 @@ fn refusal_keeps_counts_findings_and_tests_without_a_result() {
     assert_eq!(
         value,
         serde_json::json!({
-            "exit": 4, "inventory": 1, "answered": 0, "ran": 0, "remaining": 1,
+            "exit": 4, "inventory": 1, "answered": 0, "ran": 0, "skipped": [], "remaining": 1,
             "tests": [{"test": "p:t", "outcome": "unproven", "result_id": null, "answered": false,
                        "disputed": false, "seconds": 0.0, "why": ["new test"]}],
-            "refusal": "cannot proceed", "fault": null, "findings": ["one finding"], "feedback": [], "skipped": [],
+            "refusal": "cannot proceed", "fault": null, "findings": ["one finding"], "feedback": [],
             "receipts": [], "not_run": [], "left_out": [], "planned": [], "size": null, "wide": null
         })
     );

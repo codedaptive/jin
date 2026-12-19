@@ -53,15 +53,19 @@ impl Run<'_> {
         let (mut tests, _, ignored, refused) = cjin_discovery::discover_all(
             &configs, &|kind| runners.runner(kind), &|roots| runners.prebuild(roots), &current, world.store,
         )?;
+        if let Some((_, first)) = refused.faulted.first() {
+            report.fault.get_or_insert_with(|| cjin_report::ToolFault::from_text(first).unwrap_or_else(cjin_report::ToolFault::internal));
+            let lines = refused.faulted.iter().map(|(source, message)| format!("{source}: {message}"));
+            report.refusal = Some(report.refusal.take().into_iter().chain(lines).collect::<Vec<_>>().join("\n"));
+        }
         self.remember_listings(&configs, &refused)?;
         if let Some(fatal) = refused.fatal {
             return Err(fatal);
         }
-        if let Some(first) = refused.messages.first() {
-            self.proved.tracer_fault |= refused.tracer_fault;
-            report.fault.get_or_insert_with(|| cjin_report::ToolFault::from_text(first).unwrap_or_else(cjin_report::ToolFault::internal));
-            let joined = report.refusal.take().into_iter().chain(refused.messages).collect::<Vec<_>>().join("\n");
-            report.refusal = Some(joined);
+        for message in refused.messages {
+            if !report.findings.contains(&message) {
+                report.findings.push(message);
+            }
         }
         self.gone |= !refused.findings.is_empty();
         self.failed.extend(refused.failed.iter().cloned());
@@ -165,7 +169,7 @@ impl Run<'_> {
         for runner in configs {
             for target in &runner.roots {
                 let source = format!("{}:{}", runner.name, target.path);
-                if !refused.visited.contains(&source) {
+                if !refused.visited.contains(&source) || refused.faulted.iter().any(|(root, _)| root == &source) {
                     continue;
                 }
                 let why = refused.failed.contains(&source).then(|| {

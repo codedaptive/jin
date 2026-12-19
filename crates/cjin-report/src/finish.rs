@@ -1,4 +1,3 @@
-pub use super::settle::settle;
 use super::Report;
 
 pub fn exit_code(report: &Report, _tracer_fault: bool) -> i32 {
@@ -6,7 +5,7 @@ pub fn exit_code(report: &Report, _tracer_fault: bool) -> i32 {
         1
     } else if report.fault.is_some() || report.refusal.is_some() {
         4
-    } else if report.remaining > 0 {
+    } else if report.remaining > 0 || report.total_unknown {
         5
     } else {
         0

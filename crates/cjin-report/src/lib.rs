@@ -5,7 +5,6 @@ mod tool_fault;
 #[cfg(test)]
 mod tool_fault_tests;
 pub use tool_fault::ToolFault;
-mod settle;
 mod skipped;
 #[cfg(test)]
 mod json_tests;
