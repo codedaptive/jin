@@ -1,4 +1,4 @@
-//! `cjin proven`: whether receipts hold, with nothing run and nothing written.
+use crate::tool_fault::tool_fault;
 use crate::context::open_context;
 use ccsrv_db::OpenMode;
 use cjin_procedure::World;
@@ -7,8 +7,6 @@ use cjin_repo_git::Git;
 use cjin_store_db::{open_store, store_path};
 use cjin_ting_cli::CliTing;
 
-/// `proven --level <word> [--zone <name>] [--json]`: exit 0 when every node asked for holds by a receipt that matches
-/// its code, 1 when one does not, 3 for a flag or word not understood, 4 when Jin cannot read.
 pub(crate) fn proven(args: &[String]) -> i32 {
     let json = args.iter().any(|a| a == "--json");
     let mut report = Report::default();
@@ -24,18 +22,25 @@ pub(crate) fn proven(args: &[String]) -> i32 {
 }
 
 fn proven_inner(args: &[String], report: &mut Report) -> Result<(), String> {
+    let usage = |cause: &str| tool_fault("usage", "cjin proven --help", cause);
     let (mut level, mut zone) = (None, None);
     let mut rest = args.iter();
     while let Some(arg) = rest.next() {
         match arg.as_str() {
             "--json" => {}
             "--level" => level = rest.next().filter(|w| !w.starts_with("--")).cloned(),
-            "--zone" => zone = Some(rest.next().filter(|w| !w.starts_with("--")).cloned().ok_or("3:--zone needs a zone of jin.toml.")?),
-            other => return Err(format!("3:proven does not take {other}.")),
+            "--zone" => zone = Some(rest.next().filter(|w| !w.starts_with("--")).cloned().ok_or_else(|| usage("--zone needs a zone of jin.toml."))?),
+            other => return Err(usage(&format!("proven does not take {other}."))),
         }
     }
-    let level = level.ok_or("3:proven needs --level <word>, one of jin.toml's levels.")?;
+    let level = level.ok_or_else(|| usage("proven needs --level <word>, one of jin.toml's levels."))?;
     let ctx = open_context(false)?;
+    if !ctx.config.levels.contains(&level) {
+        return Err(crate::context::unknown_level(&ctx.config, &level));
+    }
+    if let Some(name) = zone.as_ref().filter(|name| !ctx.config.zones.iter().any(|z| z.name == **name)) {
+        return Err(usage(&format!("jin.toml declares no zone {name}.")));
+    }
     let empty = store_memory::Memory::default();
     let db;
     let store: &(dyn cjin_store::Store + Sync) = if store_path(&ctx.state_folder, &ctx.repo.id).exists() {
@@ -52,5 +57,10 @@ fn proven_inner(args: &[String], report: &mut Report) -> Result<(), String> {
         top: &ctx.repo.top, config: &ctx.config, store, ting: &ting, repo: &Git, runners: &runners,
         rows: &ctx.evaluator, platform: &platform, ready: &|_| false, fits: &|_| false, say: &|_| {},
     };
-    cjin_procedure::proven(&world, &level, zone.as_deref(), report)
+    cjin_procedure::proven(&world, &level, zone.as_deref(), report)?;
+    if report.exit == 3 {
+        return Err(tool_fault("listing-incomplete", "cjin prove --level <word> once the runner lists its tests whole",
+            &report.refusal.take().unwrap_or_default()));
+    }
+    Ok(())
 }

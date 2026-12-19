@@ -1,16 +1,12 @@
-//! Choosing the verb.
+use crate::tool_fault::tool_fault;
 
 use super::help::{asks, help, USAGE};
 use crate::prove::{prove, ProveArgs};
 
-/// Runs the verb in `args` and returns its exit code.
 pub(crate) fn dispatch(args: &[String]) -> i32 {
     let (verb, rest) = match args.split_first() {
         Some((verb, rest)) => (verb.as_str(), rest),
-        None => {
-            eprintln!("{USAGE}");
-            return 3;
-        }
+        None => return usage("a verb is required.", "cjin --help"),
     };
     if asks(rest) {
         if let Some(text) = help(verb) {
@@ -21,8 +17,10 @@ pub(crate) fn dispatch(args: &[String]) -> i32 {
     match verb {
         "prove" => match ProveArgs::parse(rest) {
             Ok(parsed) => prove(&parsed),
-            Err(e) if rest.iter().any(|arg| arg == "--json") => super::problem(Default::default(), &format!("3:{e}"), true, true),
-            Err(e) => usage(&e),
+            Err(e) if rest.iter().any(|arg| arg == "--json") => {
+                super::problem(Default::default(), &tool_fault("usage", "cjin prove --help", &e), true, true)
+            }
+            Err(e) => usage(&e, "cjin prove --help"),
         },
         "proven" => super::proven::proven(rest),
         "tests-for" => super::tests_for::tests_for(rest),
@@ -32,11 +30,10 @@ pub(crate) fn dispatch(args: &[String]) -> i32 {
         "show" => super::show::show(rest),
         "version" | "--version" | "-V" => version(false),
         "help" | "--help" | "-h" => version(true),
-        other => usage(&format!("unknown verb {other}.")),
+        other => usage(&format!("unknown verb {other}."), "cjin --help"),
     }
 }
 
-/// Print Cargo's version and the release build ID, followed by usage for help requests.
 fn version(with_usage: bool) -> i32 {
     println!("cjin {} ({})", env!("CARGO_PKG_VERSION"), option_env!("CJIN_BUILD").unwrap_or("dev"));
     if with_usage {
@@ -45,7 +42,6 @@ fn version(with_usage: bool) -> i32 {
     0
 }
 
-fn usage(why: &str) -> i32 {
-    eprintln!("cjin: {why}\n{USAGE}");
-    3
+fn usage(why: &str, help: &str) -> i32 {
+    super::command_error(&tool_fault("usage", help, &format!("{why}\n{USAGE}")))
 }

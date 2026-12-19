@@ -1,4 +1,4 @@
-//! `cjin forget`: clearing an error or a dispute.
+use crate::tool_fault::tool_fault;
 
 use crate::context::open_context;
 use ccsrv_db::OpenMode;
@@ -8,19 +8,11 @@ use cjin_repo_git::Git;
 use cjin_store::*;
 use cjin_store_db::open_store;
 
-/// Judges the observations of all of the test's registrations that match the tree together, reading only that test's
-/// history: a registration matches when it recorded every claim its newest registration carries (each file Ting
-/// claimed reaches the test, at its content now, and each zone, at its code now), every claim of its own holds now,
-/// and every row it read holds now (`row_now`: a file a sparse checkout leaves out is its index entry), so results of
-/// different code are never combined, and an older pass that never saw a file cannot dispute a failure that did; when together they are an error or a dispute, marks them forgotten so the next `prove` decides
-/// afresh. A pass or a plain failure is never reopened: nothing changes and the exit is 3. Needs
-/// `--because "<reason>"`, which is recorded.
 pub(crate) fn forget(args: &[String]) -> i32 {
     let test = args.iter().find(|a| !a.starts_with("--"));
     let because = args.iter().position(|a| a == "--because").and_then(|i| args.get(i + 1));
     let (Some(test), Some(because)) = (test, because) else {
-        eprintln!("cjin: forget needs <test> --because \"<reason>\".");
-        return 3;
+        return super::command_error(&tool_fault("usage", "cjin forget --help", "forget needs <test> --because \"<reason>\"."));
     };
     let done = (|| -> Result<Result<usize, String>, String> {
         let ctx = open_context(true)?;
@@ -71,10 +63,7 @@ pub(crate) fn forget(args: &[String]) -> i32 {
             println!("forgot {n} observations of {test}.");
             0
         }
-        Ok(Err(refused)) => {
-            eprintln!("cjin: {refused}");
-            3
-        }
+        Ok(Err(cause)) => super::command_error(&tool_fault("not-forgettable", "cjin prove --level <word> after the change", &cause)),
         Err(e) => super::problem(Default::default(), &e, false, false),
     }
 }

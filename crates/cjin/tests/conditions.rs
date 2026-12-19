@@ -25,18 +25,18 @@ fn version_and_help_identify_the_cargo_release() {
 }
 
 #[test]
-fn level_without_a_word_is_refused() {
+fn level_without_a_word_is_a_usage_fault() {
     let bad = cjin().args(["prove", "--level"]).output().unwrap();
-    assert_eq!(bad.status.code(), Some(3));
-    assert!(String::from_utf8_lossy(&bad.stderr).contains("--level needs a level"));
+    assert_eq!(bad.status.code(), Some(4));
+    assert!(String::from_utf8_lossy(&bad.stderr).contains("tool fault: usage;"));
 }
 
 #[test]
-fn base_without_a_revision_is_refused_and_runs_nothing() {
+fn base_without_a_revision_is_a_usage_fault_and_runs_nothing() {
     for args in [&["prove", "--base"][..], &["prove", "--base", "--plan"]] {
         let bad = cjin().args(args).output().unwrap();
-        assert_eq!(bad.status.code(), Some(3), "{args:?}");
-        assert!(String::from_utf8_lossy(&bad.stderr).contains("--base needs a revision"), "{args:?}");
+        assert_eq!(bad.status.code(), Some(4), "{args:?}");
+        assert!(String::from_utf8_lossy(&bad.stderr).contains("tool fault: usage;"), "{args:?}");
     }
 }
 
@@ -50,19 +50,20 @@ fn prove_needs_a_level_and_full_needs_a_reason() {
         (&["prove", "--level", "zut", "--zone"], "--zone needs a zone"),
     ] {
         let bad = cjin().args(args).output().unwrap();
-        assert_eq!(bad.status.code(), Some(3), "{args:?}");
-        assert!(String::from_utf8_lossy(&bad.stderr).contains(needle), "{args:?}: {bad:?}");
+        assert_eq!(bad.status.code(), Some(4), "{args:?}");
+        let message = String::from_utf8_lossy(&bad.stderr);
+        assert!(message.contains("tool fault: usage;") && message.contains(needle), "{args:?}: {bad:?}");
     }
 }
 
 #[test]
 fn proven_needs_a_level_and_show_takes_no_flag() {
     let proven = cjin().args(["proven"]).output().unwrap();
-    assert_eq!(proven.status.code(), Some(3));
-    assert!(String::from_utf8_lossy(&proven.stderr).contains("proven needs --level <word>"), "{proven:?}");
+    assert_eq!(proven.status.code(), Some(4));
+    assert!(String::from_utf8_lossy(&proven.stderr).contains("tool fault: usage;"), "{proven:?}");
     let show = cjin().args(["show", "--gaps"]).output().unwrap();
-    assert_eq!(show.status.code(), Some(3));
-    assert!(String::from_utf8_lossy(&show.stderr).contains("show does not take --gaps"), "{show:?}");
+    assert_eq!(show.status.code(), Some(4));
+    assert!(String::from_utf8_lossy(&show.stderr).contains("tool fault: usage;"), "{show:?}");
 }
 
 #[test]
@@ -73,8 +74,9 @@ fn within_and_jobs_need_a_value_they_can_use() {
         (&["prove", "--level", "zut", "--jobs", "0"], "--jobs takes a whole number from 1 up"),
     ] {
         let bad = cjin().args(args).output().unwrap();
-        assert_eq!(bad.status.code(), Some(3), "{args:?}");
-        assert!(String::from_utf8_lossy(&bad.stderr).contains(needle), "{args:?}: {bad:?}");
+        assert_eq!(bad.status.code(), Some(4), "{args:?}");
+        let message = String::from_utf8_lossy(&bad.stderr);
+        assert!(message.contains("tool fault: usage;") && message.contains(needle), "{args:?}: {bad:?}");
     }
 }
 
@@ -94,10 +96,8 @@ fn r67_every_verb_explains_itself() {
     }
 }
 
-/// Ruling 67: a jin.toml in Jin 1's form is refused with the steps that move it over; ruling 63: one with no levels
-/// is refused by every verb but init, with the line to add.
 #[test]
-fn r67_a_jin_1_file_is_refused_with_the_steps_and_r63_no_levels_with_the_line() {
+fn old_config_needs_migration_but_missing_levels_default_with_a_warning() {
     let dir = tempfile::tempdir().unwrap();
     let top = dir.path();
     for args in [&["init", "-q"][..], &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "--allow-empty", "-qm", "one"]] {
@@ -106,21 +106,26 @@ fn r67_a_jin_1_file_is_refused_with_the_steps_and_r63_no_levels_with_the_line() 
     std::fs::write(top.join("jin.toml"), "[[check]]\nid = \"all\"\nkind = \"command\"\nrun = \"make test\"\n").unwrap();
     let out = cjin().current_dir(top).env_remove("CJIN_CONFIG").args(["prove", "--level", "zut", "--plan"]).output().unwrap();
     let said = String::from_utf8_lossy(&out.stderr);
-    assert_eq!(out.status.code(), Some(3), "{out:?}");
-    for part in ["git mv jin.toml jin1.toml", "[[runner]]\nname = \"rs\"\nkind = \"cargo\"", "Run cjin init", "cjin init --undeclared"] {
+    assert_eq!(out.status.code(), Some(4), "{out:?}");
+    for part in ["tool fault: old-config;", "git mv jin.toml jin1.toml", "[[runner]]", "cjin init", "cjin init --undeclared"] {
         assert!(said.contains(part), "{part}: {said}");
     }
     std::fs::write(top.join("jin.toml"), "[[runner]]\nname = \"py\"\nkind = \"pytest\"\nroots = [\"tests\"]\n").unwrap();
-    for args in [&["prove", "--level", "zut", "--plan"][..], &["proven", "--level", "zut"], &["new-test", "tests/test_a.py", "--level", "zut"]] {
+    for args in [&["prove", "--level", "zut", "--plan", "--zone", "missing"][..], &["proven", "--level", "zit", "--zone", "missing"],
+        &["new-test", "tests/test_a.py", "--level", "rit", "--print"]] {
         let out = cjin().current_dir(top).env_remove("CJIN_CONFIG").args(args).output().unwrap();
         let said = String::from_utf8_lossy(&out.stderr);
-        assert_eq!(out.status.code(), Some(3), "{args:?}: {out:?}");
+        if args[0] == "new-test" {
+            assert!(out.status.success(), "{out:?}");
+            assert!(String::from_utf8_lossy(&out.stdout).contains("# codechi:test rit"), "{out:?}");
+        } else {
+            assert_eq!(out.status.code(), Some(4), "{args:?}: {out:?}");
+            assert!(said.contains("tool fault: usage;") && said.contains("missing"), "{said}");
+        }
         assert!(said.contains("lists no levels") && said.contains("levels = [\"zut\", \"zit\", \"rit\"]"), "{args:?}: {said}");
     }
 }
 
-/// Should fix: `tests-for` reads `jin.toml` as every verb does (ruling 63): one that lists no levels is refused with
-/// the line to add, and `--level` takes only one of its levels.
 #[test]
 fn tests_for_respects_the_levels() {
     let dir = tempfile::tempdir().unwrap();
@@ -132,10 +137,10 @@ fn tests_for_respects_the_levels() {
     }
     let run = |args: &[&str]| cjin().current_dir(top).env_remove("CJIN_CONFIG").env("CJIN_STATE_DIR", state.path()).args(args).output().unwrap();
     let out = run(&["tests-for", "z/a.py"]);
-    assert_eq!(out.status.code(), Some(3), "{out:?}");
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
     assert!(String::from_utf8_lossy(&out.stderr).contains("levels = [\"zut\", \"zit\", \"rit\"]"), "{out:?}");
     std::fs::write(top.join("jin.toml"), "levels = [\"zut\", \"zit\", \"rit\"]\n\n[[runner]]\nname = \"py\"\nkind = \"pytest\"\nroots = [\"z\"]\n").unwrap();
     let out = run(&["tests-for", "z/a.py", "--level", "top"]);
-    assert_eq!(out.status.code(), Some(3), "{out:?}");
-    assert!(String::from_utf8_lossy(&out.stderr).contains("--level takes one of jin.toml's levels"), "{out:?}");
+    assert_eq!(out.status.code(), Some(4), "{out:?}");
+    assert!(String::from_utf8_lossy(&out.stderr).contains("tool fault: unknown-level;"), "{out:?}");
 }

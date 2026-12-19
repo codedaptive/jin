@@ -16,22 +16,24 @@ fn plain_config_error_is_json_exit_four_for_prove_and_proven() {
 }
 
 #[test]
-fn an_unlisted_level_is_refused_before_anything_runs() {
+fn an_unlisted_level_is_a_fault_before_anything_runs() {
     let fixture = Fixture::new();
     fixture.config("levels=['zut','zit']");
     for verb in ["prove", "proven"] {
-        let value = fixture.run(&[verb, "--level", "top"], 3);
-        assert!(value["refusal"].as_str().unwrap().contains("top is not one of the levels in jin.toml (levels: zut, zit)"), "{value}");
+        let value = fixture.run(&[verb, "--level", "top"], 4);
+        let message = value["refusal"].as_str().unwrap();
+        assert!(message.contains("tool fault: unknown-level;") && message.contains("top") && message.contains("zut, zit"), "{value}");
         assert_eq!(value["ran"], 0);
     }
 }
 
 #[test]
-fn an_undeclared_zone_is_refused() {
+fn an_undeclared_zone_is_a_usage_fault() {
     let fixture = Fixture::new();
     fixture.config("levels=['zut']\n[[zone]]\nname='store'\npaths=['crates/cjin-store']");
     for verb in ["prove", "proven"] {
-        let value = fixture.run(&[verb, "--level", "zut", "--zone", "nowhere"], 3);
-        assert!(value["refusal"].as_str().unwrap().contains("jin.toml declares no zone nowhere"), "{value}");
+        let value = fixture.run(&[verb, "--level", "zut", "--zone", "nowhere"], 4);
+        let message = value["refusal"].as_str().unwrap();
+        assert!(message.contains("tool fault: usage;") && message.contains("nowhere"), "{value}");
     }
 }

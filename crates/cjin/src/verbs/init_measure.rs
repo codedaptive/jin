@@ -32,7 +32,7 @@ pub(crate) fn measure(
         progress.asked(calls);
         let stops = reach.stops();
         if !stops.is_empty() {
-            return Err(format!("3:Ting's answer cannot be used ({}). Run ccting sync {}, then cjin init again.", stops.join("; "), top.display()));
+            return Err(crate::ting_refusal::no_ting(top, &format!("Ting's answer cannot be used ({}).", stops.join("; "))));
         }
         kinds.extend(reach.notes.iter().map(|note| note.kind.clone()));
         let counts = |f: &String| !inside(f) && (loose.contains(f) || zoned(&survey.zones, f));

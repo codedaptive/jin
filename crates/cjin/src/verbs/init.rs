@@ -1,4 +1,4 @@
-//! `cjin init` (rulings 46, 55, 56 and 62 to 65).
+use crate::tool_fault::tool_fault;
 use cjin_config::{config_from_text, template_for, LEVELS_LINE};
 use cjin_nodes::Tree;
 use cjin_repo::Repository;
@@ -12,40 +12,13 @@ use super::init_progress::Progress;
 use super::zone_code::zone_code;
 use std::collections::{BTreeMap, BTreeSet};
 
-/// With `--undeclared`, prints only the test files that declare no level, one per line as `<path>\t<line>`, the line
-/// in the file's comment form at the level it was measured for (ruling 63): above the zones when it uses another
-/// zone's code or lies in no zone, the zone level when it uses two or more source files of its own zone, else the
-/// lowest; nothing is written. A test file is one the runners list tests in (ruling 64): a file of product code holding
-/// Cargo unit tests only when Ting also lists it as a test file; never a helper, a fixture or a `conftest.py`, and
-/// never a file whose comment form Jin does not know (said on standard error). Otherwise: creates a missing `jin.toml`
-/// with the levels line and the runner tables it can detect (ruling 71; an existing one's runner tables are never
-/// changed); writes
-/// `levels = ["zut", "zit", "rit"]` at the top of a `jin.toml` that lists no levels (ruling 63); drafts the zone map
-/// when `jin.toml` declares no zone (one zone per build unit, from the runners' own package lists: `cargo metadata`
-/// for a cargo runner, its roots read as the packages they hold; for a pytest runner, the repository's top-level
-/// Python packages, wherever its tests are; for a swift runner, the targets `Package.swift` declares, a test target
-/// being no zone of its own) and appends it to `jin.toml`, replacing the file in one step. In zones drafted now, a test
-/// file in no zone measured to use one zone's code has its path, or its whole test target's folder when every file of
-/// it goes there, added to that zone; one using several is left outside and proposed above the zones (ruling 56). A
-/// map that exists is never changed (ruling 65): the paths to add are printed, one per line. Then, every run, prints
-/// the map with every build unit, how far each zone reaches into another (Ting's direct dependents, one question per
-/// zone), and the steps that finish the map (ruling 62). Exit 3 with the cause and the fix when `jin.toml` is missing
-/// or wrong, a runner's listing fails (its test files are then not known, and are never guessed from their names), or
-/// Ting cannot answer; 4 when Jin cannot run.
 pub(crate) fn init(args: &[String]) -> i32 {
     match super::init_progress::Progress::around(|progress| run(args, progress)) {
         Ok(text) => {
             print!("{text}");
             0
         }
-        Err(e) if e.starts_with("4:") => {
-            eprintln!("cjin: {}", &e[2..]);
-            4
-        }
-        Err(e) => {
-            eprintln!("cjin: {}", e.strip_prefix("3:").unwrap_or(&e));
-            3
-        }
+        Err(e) => super::command_error(&e),
     }
 }
 
@@ -53,7 +26,7 @@ fn run(args: &[String], progress: &Progress) -> Result<String, String> {
     let undeclared = match args {
         [] => false,
         [flag] if flag == "--undeclared" => true,
-        [arg, ..] => return Err(format!("3:init takes only --undeclared, not {arg}; run cjin init in the repository.")),
+        [arg, ..] => return Err(tool_fault("usage", "cjin init --help", &format!("init takes only --undeclared, not {arg}."))),
     };
     let cwd = std::env::current_dir().map_err(|e| format!("4:current folder: {e}"))?;
     let repo = cjin_repo_git::open_repo(&cwd)?;
@@ -65,9 +38,9 @@ fn run(args: &[String], progress: &Progress) -> Result<String, String> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound && !undeclared => {
             let tables = cjin_config::detected_runners(&repo.top);
             if tables.is_empty() {
-                return Err(format!("3:{}: {e}, and no Cargo.toml, Python project file or Package.swift lies at the top of the \
+                return Err(tool_fault("internal", "a jin.toml written by hand, then cjin init", &format!("{}: {e}, and no Cargo.toml, Python project file or Package.swift lies at the top of the \
                     repository for cjin init to start it from. Write it with the level words, lowest first, and a [[runner]] per \
-                    test runner, then run cjin init again:\n{}", path.display(), template_for(&repo.top)));
+                    test runner, then run cjin init again:\n{}", path.display(), template_for(&repo.top))));
             }
             let text = format!("{LEVELS_LINE}\n\n{}\n", tables.join("\n\n"));
             pending = Some(text.clone());
@@ -75,18 +48,17 @@ fn run(args: &[String], progress: &Progress) -> Result<String, String> {
                 the repository ({} [[runner]] tables, ruling 71). Check their roots: a root is a folder the runner lists tests in.", tables.len()));
             text
         }
-        Err(e) => return Err(format!(
-            "3:{}: {e}. Write it first with the level words, lowest first, and a [[runner]] per test runner, or run cjin init, \
+        Err(e) => return Err(tool_fault("internal", "cjin init, or a jin.toml written by hand", &format!(
+            "{}: {e}. Write it first with the level words, lowest first, and a [[runner]] per test runner, or run cjin init, \
              which writes it from the runners it finds:\n{}", path.display(), template_for(&repo.top)
-        )),
+        ))),
     };
-    let mut config = config_from_text(&text, &path).map_err(refusal)?;
-    if config.levels.is_empty() {
-        if undeclared {
-            return Err(format!("3:{} lists no levels; run cjin init first, which writes this line at its top:\n{LEVELS_LINE}", path.display()));
-        }
+    let mut config = config_from_text(&text, &path).map_err(crate::context::config_fault)?;
+    if undeclared {
+        crate::context::default_levels(&mut config, &path);
+    } else if config.levels.is_empty() {
         text = format!("{LEVELS_LINE}\n{text}");
-        config = config_from_text(&text, &path).map_err(refusal)?;
+        config = config_from_text(&text, &path).map_err(crate::context::config_fault)?;
         pending = Some(text.clone());
         done.push(format!("jin.toml listed no levels; cjin init wrote {LEVELS_LINE} at its top (ruling 63)."));
     }
@@ -149,7 +121,8 @@ fn run(args: &[String], progress: &Progress) -> Result<String, String> {
             survey.done.push("jin.toml declares no zone, and the runners' package lists hold no build unit; write the zones by hand.".into());
         } else {
             let written = format!("{}{}", text.trim_end_matches('\n').to_string() + "\n", zone_tables(&zones));
-            let parsed = config_from_text(&written, &path).map_err(|e| format!("3:the drafted zones are not valid ({e}); jin.toml is unchanged."))?;
+            let parsed = config_from_text(&written, &path).map_err(|e| tool_fault("internal", "zones written by hand in jin.toml",
+                &format!("the drafted zones are not valid ({e}); jin.toml is unchanged.")))?;
             config.zones = parsed.zones;
             if !undeclared {
                 pending = Some(written.clone());
@@ -185,10 +158,8 @@ fn run(args: &[String], progress: &Progress) -> Result<String, String> {
     }
     let (mut tests, failed, unplaced) = super::init_listed::listed_test_files(&ting, &known, &config)?;
     if !failed.is_empty() {
-        return Err(format!(
-            "3:{}\nSo the test files of that listing are not known, and cjin init never guesses them from file names (ruling \
-             64). Fix what stopped the listing (the lines above say what it was), then run cjin init again.", failed.join("\n")
-        ));
+        return Err(tool_fault("listing-incomplete", "cjin init once the runner lists its tests whole, or the declarations written by hand",
+            &failed.join("\n")));
     }
     let missing: BTreeSet<String> = tests.iter().filter(|f| !declared.contains_key(*f)).cloned().collect();
     tests.extend(declared.keys().cloned());
@@ -234,7 +205,7 @@ fn run(args: &[String], progress: &Progress) -> Result<String, String> {
                 by their package's dependencies), as the zones need more classes than {}: such a use may count as their own, \
                 proposing the zone level for a test of one file.", asking.mixed, asking.classes.len());
         }
-        survey.own = super::init_own::own_uses(&ting, &counted, &sources, &asking, progress)?;
+        survey.own = super::init_own::own_uses(&ting, &repo.top, &counted, &sources, &asking, progress)?;
         let mut lines = String::new();
         let mut unknown = Vec::new();
         let mut gaps = Vec::new();
@@ -327,11 +298,6 @@ fn run(args: &[String], progress: &Progress) -> Result<String, String> {
         replace(&path, text)?;
     }
     Ok(report(&survey))
-}
-
-/// A `jin.toml` that cannot be read, as `init`'s refusal.
-fn refusal(e: String) -> String {
-    if e.starts_with("3:") { e } else { format!("3:{e}") }
 }
 
 /// Replaces the file at `path` with `text` in one step: the text is written beside it and renamed over it, so an

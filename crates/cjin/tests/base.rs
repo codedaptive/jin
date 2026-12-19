@@ -8,10 +8,8 @@ fn git(top: &Path, args: &[&str]) {
     assert!(ok, "git {args:?}");
 }
 
-/// With an upstream branch git finds no merge-base with, `prove` refuses and says the fix, never taking the change
-/// against `HEAD` as if nothing were unpushed.
 #[test]
-fn a_failed_merge_base_with_an_upstream_is_refused() {
+fn a_failed_merge_base_with_an_upstream_is_a_git_fault() {
     let dir = tempfile::tempdir().unwrap();
     let state = tempfile::tempdir().unwrap();
     let top = dir.path();
@@ -26,6 +24,6 @@ fn a_failed_merge_base_with_an_upstream_is_refused() {
     let out = Command::new(env!("CARGO_BIN_EXE_cjin")).current_dir(top).env_remove("CJIN_CONFIG").env("CJIN_STATE_DIR", state.path())
         .args(["prove", "--level", "zut", "--plan"]).output().unwrap();
     let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
-    assert_eq!(out.status.code(), Some(3), "{text}");
-    assert!(text.contains("git finds no merge-base with it") && text.contains("--base <revision>"), "{text}");
+    assert_eq!(out.status.code(), Some(4), "{text}");
+    assert!(text.contains("tool fault: git;") && text.contains("--base <revision>"), "{text}");
 }

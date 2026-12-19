@@ -1,4 +1,3 @@
-//! What each verb does and takes (ruling 67): `cjin --help` and `cjin <verb> --help`.
 
 pub(crate) const USAGE: &str = "usage: cjin <verb> [options]; cjin <verb> --help says more about one verb.
        cjin prove --level <word> [--zone <name>] [--base <rev>] [--plan] [--include-ignored] [--within <time>] [--jobs <n>] [--json]
@@ -31,8 +30,9 @@ it in jin.toml's levels, in each zone the change touches, and says which tests i
   --full --because <reason>
                       every test of every zone (or of the one --zone names), asked for by a person.
   --json              the report as JSON.
-Exit: 0 proven, 1 a test failed, errored or is disputed, 3 refused (the message names the fix), 4 Jin cannot run,
-5 tests are left to run (repeat the same command).",
+Exit: 0 proven, 1 a test failed, errored or is disputed,
+4 a tool fault (its last line names the reason and the slower path),
+5 tests are left to run: --within, or a stop signal (Ctrl-C, SIGTERM, SIGHUP), ended the call (repeat the same command).",
         "proven" => "cjin proven --level <word> [--zone <name>] [--json]: says, from the stored receipts and results, whether each
 zone and the repository hold at that level for the code now (git says what changed, Ting what it reaches). Runs,
 builds and writes nothing.",
@@ -52,7 +52,7 @@ the file would belong, and creates nothing. An existing file is never changed.",
 workspace, a Python project, a Swift package); drafts the zone map when it declares none (one zone per build unit),
 writes levels = [\"zut\", \"zit\", \"rit\"] when it lists none, and prints the map, how far each zone reaches into
 another, and the steps that finish the map. A map or runner table that exists is never changed: the paths to add are
-printed. A refused init writes nothing. What it costs: every runner lists its tests, so a Cargo package's test
+printed. A failed init writes nothing. What it costs: every runner lists its tests, so a Cargo package's test
 targets are built (untraced, no examples, no doctests) and a Swift package's whole test build runs (SwiftPM builds
 every test target of a package). Then Ting is asked one question per zone; when init places test files in zones it just
 drafted, it asks those questions again, and new ones only for the folders placement added. With --undeclared, Ting is

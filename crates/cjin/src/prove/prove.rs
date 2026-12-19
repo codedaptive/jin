@@ -1,6 +1,6 @@
-//! `cjin prove`.
 use super::feedback_of::ran_feedback;
 use super::bound::Bound;
+use crate::tool_fault::tool_fault;
 use super::ProveArgs;
 use crate::context::{load_config, open_context_with, package_roots, Context};
 use ccsrv_db::OpenMode;
@@ -16,12 +16,10 @@ use cjin_ting_cli::CliTing;
 use notify::Watcher;
 use std::time::Instant;
 
-/// Prove the change at `--level`, print the report and return its exit code.
 pub(crate) fn prove(args: &ProveArgs) -> i32 {
     let mut report = Report::default();
     let started = *crate::STARTED.get_or_init(Instant::now);
     if let Some(within) = args.within {
-        // In force before anything is read or listed: the roots' discovery included (ruling 61).
         cjin_runner::bound_invocation(started + within);
     }
     if let Err(message) = prove_inner(args, started, &mut report) {
@@ -31,21 +29,24 @@ pub(crate) fn prove(args: &ProveArgs) -> i32 {
     report.exit
 }
 
-/// With `--plan`, the store is only read (an empty one when the repository has none yet), nothing runs, and nothing is
-/// created: no database, no state folder, no tool link, no build (ruling 38). Ting's freshness is checked before
-/// scanning the repository so a proof or plan right after an edit is refused before Ting's watcher catches up (ruling 27).
 fn prove_inner(args: &ProveArgs, started: Instant, report: &mut Report) -> Result<(), String> {
     let cwd = std::env::current_dir().map_err(|e| format!("4:current folder: {e}"))?;
     let repo = open_repo(&cwd)?;
     let config = load_config(&repo.top)?;
     if !config.levels.iter().any(|word| word == &args.level) {
         let listed = if config.levels.is_empty() { "none".to_string() } else { config.levels.join(", ") };
-        return Err(format!("3:{} is not one of the levels in jin.toml (levels: {listed}).", args.level));
+        return Err(tool_fault(
+            "unknown-level", "a listed level, or the word added to levels in jin.toml",
+            &format!("{} is not one of the levels in jin.toml (levels: {listed}).", args.level),
+        ));
     }
     if let Some(name) = &args.zone {
         if !config.zones.iter().any(|z| z.name == *name) {
             let names: Vec<&str> = config.zones.iter().map(|z| z.name.as_str()).collect();
-            return Err(format!("3:jin.toml declares no zone {name} (zones: {}).", names.join(", ")));
+            return Err(tool_fault(
+                "usage", "cjin prove --level <word> --zone <one of: the zones listed>",
+                &format!("jin.toml declares no zone {name} (zones: {}).", names.join(", ")),
+            ));
         }
     }
     let base = match &args.base {
@@ -56,8 +57,12 @@ fn prove_inner(args: &ProveArgs, started: Instant, report: &mut Report) -> Resul
     let ting = CliTing::from_env(&repo.top).with_deadline(end);
     match ting.check_fresh() {
         Ok(()) | Err(TingError::NoIndex(_) | TingError::NotFound) => {}
+        Err(TingError::Other(msg)) if msg.contains("because Jin was told to stop") => return Err(msg),
         Err(TingError::Other(msg)) if !msg.contains("was stopped at the bound") => {
-            return Err(format!("3:Ting's answer cannot be used ({msg}). Run ccting sync {}, then prove again.", repo.top.display()));
+            return Err(tool_fault(
+                "no-ting", &format!("ccting sync {}, then the same command", repo.top.display()),
+                &format!("Ting's answer cannot be used ({msg})."),
+            ));
         }
         Err(other) => return Err(crate::ting_refusal::ting_refusal(other)),
     }
@@ -100,6 +105,14 @@ fn prove_with<S: Store + Sync>(args: &ProveArgs, started: Instant, base: String,
         include_ignored: args.include_ignored,
     };
     let proved = cjin_procedure::prove(&world, &ask, report)?;
+    if report.exit == 3 {
+        report.exit = 4;
+        let refusal = report.refusal.get_or_insert_with(String::new);
+        if !refusal.is_empty() {
+            refusal.push('\n');
+        }
+        refusal.push_str("tool fault: internal; slower path: the tests run by their own tool, without Jin");
+    }
     if args.plan {
         return Ok(());
     }
@@ -113,17 +126,14 @@ fn prove_with<S: Store + Sync>(args: &ProveArgs, started: Instant, base: String,
     super::finish::save_invocation(db, report, usize::from(report.refusal.is_some()), started)
 }
 
-/// The revision a change is taken against when `--base` is not given (ruling 66): the merge-base of `HEAD` with its
-/// upstream branch, or `HEAD` when there is none. Refused (`3:`) when there is an upstream but git finds no merge-base
-/// with it: taking the change against `HEAD` then would leave out every commit not yet pushed.
 fn default_base(top: &std::path::Path) -> Result<String, String> {
     let first = |args: &[&str]| cjin_repo_git::git_lines(top, args).ok().and_then(|lines| lines.into_iter().next()).filter(|l| !l.is_empty());
     let Some(upstream) = first(&["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}"]) else {
         return Ok("HEAD".into());
     };
-    first(&["merge-base", "HEAD", "@{upstream}"]).ok_or_else(|| format!(
-        "3:HEAD's upstream is {upstream}, but git finds no merge-base with it (a shallow clone, or histories that do not meet), \
-         so the change cannot be taken against it. Fix: fetch the history that joins them (git fetch --unshallow), or give \
-         --base <revision>."
+    first(&["merge-base", "HEAD", "@{upstream}"]).ok_or_else(|| tool_fault(
+        "git", "the same command with --base <revision>",
+        &format!("HEAD's upstream is {upstream}, but git finds no merge-base with it (a shallow clone, or histories that do not meet), \
+                  so the change cannot be taken against it."),
     ))
 }

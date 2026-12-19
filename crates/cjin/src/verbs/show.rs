@@ -1,15 +1,13 @@
-//! `cjin show`: the findings.
+use crate::tool_fault::tool_fault;
 
 use crate::context::open_context;
 use ccsrv_db::OpenMode;
 use cjin_store::*;
 use cjin_store_db::open_store;
 
-/// The findings, newest last; a runner root's last listing only when it failed (ruling 78). Nothing else is read: no verb loads the whole history.
 pub(crate) fn show(args: &[String]) -> i32 {
     if let Some(other) = args.first() {
-        eprintln!("cjin: show does not take {other}.");
-        return 3;
+        return super::command_error(&tool_fault("usage", "cjin show --help", &format!("show does not take {other}.")));
     }
     let shown = (|| -> Result<Vec<String>, String> {
         let ctx = open_context(false)?;

@@ -1,6 +1,3 @@
-//! How many source files of its own zone each test file uses directly (ruling 63), for `cjin init`, asked of Ting in
-//! a number of questions that grows with the logarithm of the largest zone, never with the number of test files, each
-//! question one call however many test files it counts, and the calls fixed before the first is made (ruling 70).
 use super::init_progress::Progress;
 use cjin_ting_cli::CliTing;
 use std::collections::{BTreeMap, BTreeSet};
@@ -65,7 +62,7 @@ fn bits(widest: usize) -> usize {
     if widest == 0 { 0 } else { (usize::BITS - widest.saturating_sub(1).leading_zeros()).max(1) as usize }
 }
 
-pub(crate) fn own_uses(ting: &CliTing, homes: &BTreeMap<String, String>, sources: &BTreeMap<String, Vec<String>>, asking: &Asking,
+pub(crate) fn own_uses(ting: &CliTing, top: &std::path::Path, homes: &BTreeMap<String, String>, sources: &BTreeMap<String, Vec<String>>, asking: &Asking,
     progress: &Progress) -> Result<BTreeMap<String, usize>, String> {
     progress.limit(asking.calls(sources));
     let mut out = BTreeMap::new();
@@ -77,7 +74,7 @@ pub(crate) fn own_uses(ting: &CliTing, homes: &BTreeMap<String, String>, sources
                 let files: Vec<String> = class.iter().filter_map(|zone| sources.get(zone)).flat_map(|own| {
                     own.iter().enumerate().filter(|(n, _)| (n >> bit) & 1 == side).map(|(_, f)| f.clone())
                 }).collect();
-                let users = users(ting, &files, &asking.filters, progress)?;
+                let users = users(ting, top, &files, &asking.filters, progress)?;
                 for user in users.into_iter().filter(|f| homes.get(f).is_some_and(|z| class.contains(z))) {
                     sides.entry(user).or_insert_with(|| vec![[false; 2]; width])[bit][side] = true;
                 }
@@ -88,7 +85,7 @@ pub(crate) fn own_uses(ting: &CliTing, homes: &BTreeMap<String, String>, sources
     Ok(out)
 }
 
-fn users(ting: &CliTing, files: &[String], filters: &[String], progress: &Progress) -> Result<Vec<String>, String> {
+fn users(ting: &CliTing, top: &std::path::Path, files: &[String], filters: &[String], progress: &Progress) -> Result<Vec<String>, String> {
     if files.is_empty() {
         return Ok(Vec::new());
     }
@@ -97,7 +94,7 @@ fn users(ting: &CliTing, files: &[String], filters: &[String], progress: &Progre
     progress.asked(calls);
     let stops = reach.stops();
     if !stops.is_empty() {
-        return Err(format!("3:Ting's answer cannot be used ({}). Run ccting sync, then cjin init again.", stops.join("; ")));
+        return Err(crate::ting_refusal::no_ting(top, &format!("Ting's answer cannot be used ({}).", stops.join("; "))));
     }
     let (sure, _) = super::split_uses::split_uses(reach);
     Ok(sure.into_iter().collect())

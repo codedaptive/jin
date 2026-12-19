@@ -1,4 +1,3 @@
-//! `cjin tests-for`: the tests registered on files, for other tools (Ting's blast radius).
 
 use ccsrv_db::OpenMode;
 use cjin_procedure::Runners as _;
@@ -9,14 +8,6 @@ use cjin_ting::Ting;
 use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet};
 
-/// Prints the tests whose stored results were recorded with each file at its current bytes (read, or built from), with
-/// the newest outcome of each, reading only those tests' history from the database opened read-only. `jin.toml` is
-/// read as every verb reads it: one with no levels, or in Jin 1's form, is refused. With `--level <word>`, only the
-/// tests of that level and every level below it: the declared level, as Ting says it, of the file the runner last
-/// placed the test in (never a file guessed from its id), a test written in product code at the lowest level, a test
-/// Ting could not place at the level its target's declared test files share (ruling 81), a test whose file declares
-/// no level never. `--json` prints `{"version": 1,
-/// "tests": [{"test", "file", "level", "result_id", "outcome", "time"}]}`.
 pub(crate) fn tests_for(args: &[String]) -> i32 {
     let json_out = args.iter().any(|a| a == "--json");
     let level = args.iter().position(|a| a == "--level").map(|at| args.get(at + 1).cloned().unwrap_or_default());
@@ -28,7 +19,7 @@ pub(crate) fn tests_for(args: &[String]) -> i32 {
         let levels = match &level {
             Some(word) => {
                 let Some(at) = config.levels.iter().position(|l| l == word) else {
-                    return Err(format!("3:--level takes one of jin.toml's levels ({}), not {word:?}.", config.levels.join(", ")));
+                    return Err(crate::context::unknown_level(config, word));
                 };
                 Some(config.levels[..=at].to_vec())
             }
@@ -104,6 +95,6 @@ pub(crate) fn tests_for(args: &[String]) -> i32 {
             }
             0
         }
-        Err(e) => super::problem(Default::default(), &e, false, true),
+        Err(e) => super::problem(Default::default(), &e, json_out, true),
     }
 }
