@@ -1064,8 +1064,14 @@ in that root does not hold. Why it cannot be listed decides the exit (rule 9.1).
   named once. `proven` lists nothing (rule 9.7). Where a kept failed listing answers, it says why, as above. Where no
   kept listing answers, it says the root's tests are not known because no listing is kept for this code, with no
   failure text, and nothing else changes: a node there holds only by a receipt that matches its code.
+- **A listing also depends on the folders under its root.** Beside what the tool was seen to read, Jin keeps the
+  names in each folder under the root, so a file or folder added anywhere there lists the root afresh. That walk
+  passes over Jin's own state folder, a path git does not track that rule 11.8 sets aside, Python's caches
+  (`__pycache__` and `.pytest_cache`), and a folder whose name starts with a dot and that holds no file git tracks,
+  such as `.venv` or `.mypy_cache`. The walk only adds to what the tool was seen to read: a folder the tool read is
+  among its reads whatever its name.
 
-[creator]
+[creator, answer]
 
 11.7 A Swift runner root is one Swift package. `init`, listing, building and `prove` all use the `Package.swift` at
 the runner's root. A nested `Package.swift` is a package of its own only when `jin.toml` lists its folder as a root.
