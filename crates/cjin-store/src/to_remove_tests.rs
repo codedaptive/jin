@@ -1,5 +1,19 @@
 // codechi:test zut
 use super::*;
+use std::cell::Cell;
+
+#[test]
+fn tied_newest_codes_do_not_read_output() {
+    let called = Cell::new(false);
+    let codes = vec![("a".into(), 2), ("b".into(), 2)];
+    let results = vec![("r".into(), "a".into(), "error".into(), false)];
+    let answer = to_remove(&codes, &results, &BTreeSet::new(), |_| {
+        called.set(true);
+        Ok::<_, std::convert::Infallible>(Some("boom".into()))
+    }).unwrap();
+    assert!(!called.get());
+    assert_eq!(answer, (BTreeSet::new(), BTreeSet::new()));
+}
 
 #[test]
 fn removes_only_expired_results_and_unused_codes() {

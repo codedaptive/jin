@@ -68,14 +68,16 @@ fn single(
     case: &TestCase, own: Option<(String, String, i64, BTreeSet<String>)>, code: Option<i32>, run: TestRun,
 ) -> Result<TestRun, RunError> {
     let Some((outcome, output, _, _)) = own else {
-        return if run.outcome == "error" {
-            Ok(run)
-        } else {
-            Err(RunError::no_result(&case.id, run_reason(false, code, None, false)))
+        let reason = match run.reason {
+            Some(Reason::Limit) => return Ok(run),
+            Some(reason @ (Reason::Signal(_) | Reason::Exit(_))) => reason,
+            _ => run_reason(false, code, None, false),
         };
+        return Err(RunError::no_result(&case.id, reason));
     };
     Ok(match (outcome.as_str(), run.outcome.as_str()) {
         (said, ran) if said == ran => TestRun { reason: Some(Reason::Reported), ..run },
+        ("skipped", "pass") => TestRun { reason: Some(Reason::Reported), outcome, why: String::new(), ..run },
         ("fail", _) => TestRun { reason: Some(Reason::Reported), outcome, output, why: String::new(), ..run },
         ("error", _) => TestRun { reason: Some(Reason::Reported), outcome, why: output.clone(), output, ..run },
         (_, "error") => TestRun { reason: Some(Reason::Unclear), ..run },

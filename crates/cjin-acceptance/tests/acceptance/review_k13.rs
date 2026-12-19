@@ -3,6 +3,7 @@
 //! indexed by Ting; each fails on the k13 code.
 
 use super::fixture::{checked, Repo};
+use super::review_k12_cargo::would_run;
 use std::fs;
 
 /// Writes `text` to `file` as it is, with no declaration line added.
@@ -34,11 +35,6 @@ fn crate_a() -> Repo {
     repo
 }
 
-/// Whether the plan `text` says the tests of `file` would run.
-fn would_run(text: &str, file: &str) -> bool {
-    text.lines().any(|l| l.starts_with("would run") && l.contains(file))
-}
-
 #[test]
 fn item_1_an_undeclared_python_test_file_is_named_in_the_plan_and_runs() {
     let repo = shop();
@@ -67,8 +63,6 @@ fn item_1_an_undeclared_integration_test_file_is_named_and_runs() {
     assert!(proof.lines().any(|l| l.starts_with("ran") && l.contains("loose_one")), "{proof}");
 }
 
-/// Item 2 (★): a Cargo build that does not compile is recorded as a failed listing before `prove` returns, so the next
-/// plan and `proven` refuse for that root and say why.
 #[test]
 fn item_2_a_cargo_compile_failure_is_recorded_for_plan_and_proven() {
     let repo = crate_a();
@@ -77,13 +71,12 @@ fn item_2_a_cargo_compile_failure_is_recorded_for_plan_and_proven() {
     raw(&repo, "crates/a/src/lib.rs", "pub fn one() -> i32 {\n    \"one\"\n}\n");
     let proof = repo.cjin(&["prove"]).output().unwrap();
     assert_ne!(proof.status.code(), Some(0), "{proof:?}");
-    let plan = checked(repo.cjin(&["prove", "--plan"]).output().unwrap(), 3);
+    let plan = checked(repo.cjin(&["prove", "--plan"]).output().unwrap(), 0);
     assert!(plan.contains("its tests cannot be known: the last listing of rs:crates/a failed"), "{plan}");
-    let proven = checked(repo.cjin(&["proven"]).output().unwrap(), 3);
+    let proven = checked(repo.cjin(&["proven"]).output().unwrap(), 1);
     assert!(proven.contains("the last listing of rs:crates/a failed"), "{proven}");
 }
 
-/// Item 2 (★): the same when `cjin init` met the compile failure; no proof is needed first.
 #[test]
 fn item_2_a_cargo_compile_failure_met_by_init_is_recorded() {
     let repo = crate_a();
@@ -93,7 +86,7 @@ fn item_2_a_cargo_compile_failure_met_by_init_is_recorded() {
     let init = repo.cjin(&["init"]).output().unwrap();
     let said = format!("{}{}", String::from_utf8_lossy(&init.stdout), String::from_utf8_lossy(&init.stderr));
     assert!(said.contains("listing failed"), "{said}");
-    let plan = checked(repo.cjin(&["prove", "--plan", "--base", "HEAD"]).output().unwrap(), 3);
+    let plan = checked(repo.cjin(&["prove", "--plan", "--base", "HEAD"]).output().unwrap(), 0);
     assert!(plan.contains("its tests cannot be known: the last listing of rs:crates/a failed"), "{plan}");
 }
 
@@ -165,6 +158,34 @@ fn tests_for_puts_an_undeclared_test_file_at_the_levels_its_place_allows() {
 }
 
 #[test]
+fn tests_for_reads_declared_levels_from_the_file() {
+    for (word, level, levels, warning) in [
+        ("zut", "zut", serde_json::json!(["zut"]), None),
+        ("unit", "zut", serde_json::json!(["zut", "rit"]), Some("crates/a/src/one_tests.rs declares level unit, which jin.toml does not list (levels: zut, zit, rit), so it is read as no declaration and runs at every level its place allows. Declare one of: zut, zit, rit.")),
+    ] {
+        let repo = crate_a();
+        raw(&repo, "crates/a/src/lib.rs", "pub fn one() -> i32 {\n    1\n}\n\n#[cfg(test)]\nmod one_tests;\n");
+        let test = "use super::*;\n\n#[test]\nfn one_is_still_one() {\n    assert_eq!(one(), 1);\n}\n";
+        raw(&repo, "crates/a/src/one_tests.rs", &format!("// codechi:test zit\n{test}"));
+        repo.commit();
+        repo.text(&["prove", "--level", "zit", "--full", "--because", "first"], 0);
+        raw(&repo, "crates/a/src/one_tests.rs", &format!("// codechi:test {word}\n{test}"));
+        let out = repo.cjin_as_is(&["tests-for", "crates/a/src/lib.rs", "--level", "zut", "--json"]).output().unwrap();
+        assert_eq!(out.status.code(), Some(0), "{word}: {out:?}");
+        let json = String::from_utf8_lossy(&out.stdout);
+        let parsed: serde_json::Value = serde_json::from_str(json.trim()).unwrap();
+        let found = parsed["tests"].as_array().unwrap().iter().find(|t| t["test"].as_str().unwrap_or("").ends_with("one_is_still_one"))
+            .unwrap_or_else(|| panic!("{word}: {json}"));
+        assert_eq!(found["level"], level, "{word}: {json}");
+        assert_eq!(found["levels"], levels, "{word}: {json}");
+        if let Some(line) = warning {
+            let stderr = String::from_utf8_lossy(&out.stderr);
+            assert_eq!(stderr.lines().filter(|actual| *actual == line).count(), 1, "{word}: {stderr}");
+        }
+    }
+}
+
+#[test]
 fn tests_for_leaves_out_and_counts_tests_whose_file_is_not_stored() {
     let repo = crate_a();
     raw(&repo, "crates/a/src/lib.rs", "mod value;\npub use value::one;\n#[cfg(test)]\ninclude!(\"cases.inc\");\n");
@@ -186,7 +207,7 @@ fn tests_for_puts_a_zit_file_outside_every_zone_at_rit_only() {
     raw(&repo, "jin.toml", &config.replace("roots=['tests']", "roots=['tests', 'outside']"));
     raw(&repo, "outside/test_empty.py", "# codechi:test zit\nfrom shop.cart import total\n\n\ndef test_empty():\n    assert total([]) == 0\n");
     repo.commit();
-    repo.text(&["prove", "--full", "--because", "first"], 0);
+    repo.text(&["prove", "--level", "rit", "--full", "--because", "first"], 0);
     for (level, present) in [("zit", false), ("rit", true)] {
         let json = repo.text(&["tests-for", "shop/cart.py", "--level", level, "--json"], 0);
         let parsed: serde_json::Value = serde_json::from_str(json.trim()).unwrap();

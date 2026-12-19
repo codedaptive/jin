@@ -1,0 +1,15 @@
+use crate::error_exit::error_exit;
+use crate::stop_said::stop_said;
+
+pub(super) fn command_error(error: &str) -> i32 {
+    let (exit, message, ended) = error_exit(error, false);
+    if let Some(line) = cjin_runner::take_held_open_line() {
+        eprintln!("cjin: {line}");
+    }
+    match (exit, stop_said(usize::from(ended))) {
+        (5, Some(line)) => eprintln!("cjin: {message}\n{line} Repeat the same command."),
+        (_, Some(line)) => eprintln!("{line}\ncjin: {message}"),
+        (_, None) => eprintln!("cjin: {message}"),
+    }
+    exit
+}

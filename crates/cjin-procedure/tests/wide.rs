@@ -86,6 +86,34 @@ fn stops_do_not_start_a_wide_proof() {
 }
 
 #[test]
+fn placement_stop_keeps_the_walk_report() {
+    let stop = "ccting reach was ended because Jin was told to stop, with every process it started; nothing it printed was kept. The same command runs it again.";
+    let mut failures = Vec::new();
+    for (file, fault, error, exit, refusal, stopped) in [
+        ("a/src.py", true, Other(stop.into()), 4, Some("py:b: b listing"), true),
+        ("a/src.py", false, Other(stop.into()), 5, None, true),
+    ] {
+        let mut repo = Repo::new();
+        repo.edit(file, "2");
+        if fault {
+            repo.edit("b/src.py", "2");
+            repo.faulting.push("py:b".into());
+        }
+        repo.placement_error = Some(error);
+        let (report, result) = repo.prove("zut", None, false, false);
+        let kept = match refusal {
+            Some(token) => report.refusal.as_deref().is_some_and(|line| line.contains(token)),
+            None => report.refusal.is_none(),
+        };
+        if result.is_err() || report.exit != exit || report.wide.is_some() || !kept
+            || report.findings.iter().any(|line| line == stop) != stopped {
+            failures.push(format!("{file} fault={fault}: expected exit {exit}, got {}; wide {:?}; {result:?} {}", report.exit, report.wide, report.text()));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
 fn not_ready_selects_the_whole_touched_zone() {
     let pending = |why| Some((Fresh, NotReady(NotReady::NotYet(why))));
     let mut failures = Vec::new();
@@ -153,6 +181,19 @@ fn wide_zut_skips_untouched_zone_declarations() {
     result.unwrap();
     assert_eq!(ran(&report), ["py:a/test_one.py::test_one", "py:a/test_three.py::test_three"]);
     assert!(!repo.requested_blobs.lock().unwrap().contains(&repo.states["b/test_b.py"]));
+}
+
+#[test]
+fn wide_reports_an_unlisted_level_from_the_file() {
+    let mut repo = Repo::new();
+    repo.edit("a/test_one.py", "2");
+    repo.texts.insert("a/test_one.py".into(), "# codechi:test unit\n".into());
+    repo.ting_fails = Some((Fresh, NotReady(NotReady::Missing)));
+    let (report, result) = repo.prove("zut", None, false, false);
+    result.unwrap();
+    assert!(report.findings.iter().any(|line| line.contains("a/test_one.py declares level unit, which jin.toml does not list")));
+    assert!(ran(&report).contains(&"py:a/test_one.py::test_one".into()));
+    assert_eq!(repo.later_calls.load(Relaxed), 0);
 }
 
 #[test]

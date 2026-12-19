@@ -136,22 +136,60 @@ fn bounds_the_display_suffix_by_lines_and_bytes() {
 #[test]
 fn a_failure_then_a_fault_then_work_left_then_success() {
     use cjin_report::finish::exit_code;
-    for (name, failure, refusal, remaining, unknown, expected) in [
-        ("success", false, false, 0, false, 0),
-        ("work left", false, false, 1, false, 5),
-        ("tests not yet known", false, false, 0, true, 5),
-        ("failure", true, false, 0, false, 1),
-        ("failure outranks work left", true, false, 1, true, 1),
-        ("failure outranks a fault", true, true, 1, false, 1),
-        ("fault", false, true, 0, false, 4),
-        ("fault outranks work left", false, true, 1, true, 4),
+    for (name, failure, refusal, fault, remaining, unknown, expected) in [
+        ("success", false, false, false, 0, false, 0),
+        ("work left", false, false, false, 1, false, 5),
+        ("tests not yet known", false, false, false, 0, true, 5),
+        ("failure", true, false, false, 0, false, 1),
+        ("failure outranks work left", true, false, false, 1, true, 1),
+        ("failure outranks a refusal", true, true, false, 1, false, 1),
+        ("failure outranks a fault", true, false, true, 0, false, 1),
+        ("ran failure", true, false, false, 0, false, 1),
+        ("refusal", false, true, false, 0, false, 4),
+        ("fault", false, false, true, 0, false, 4),
+        ("fault outranks work left", false, false, true, 1, true, 4),
+        ("refusal outranks work left", false, true, false, 1, true, 4),
     ] {
-        let mut report = Report { remaining, total_unknown: unknown, refusal: refusal.then(|| "unseen".into()), ..Default::default() };
+        let mut report = Report { remaining, total_unknown: unknown, ..Default::default() };
         if failure {
             let case = TestCase { id: "p:x".into(), runner: "p".into(), kind: TestKind::Pytest { node: "x".into() } };
-            report.answered.push((case, Answer { outcome: "fail".into(), result_id: "r".into(), message: String::new() }));
+            if name == "ran failure" {
+                report.ran.push(Ran { case, outcome: "fail".into(), why_error: String::new(), seconds: 0., result_id: "r".into(),
+                    output: String::new(), rows: vec![], reads: vec![], compiled: Default::default(), why: vec![], duration_ms: 0 });
+            } else {
+                report.answered.push((case, Answer { outcome: "fail".into(), result_id: "r".into(), message: String::new() }));
+            }
+        }
+        report.refusal = refusal.then(|| "unseen".into());
+        if fault {
+            report.add_fault(cjin_cases::ToolFault::new("git", "run git"));
         }
         assert_eq!(exit_code(&report), expected, "{name}");
+    }
+}
+
+#[test]
+fn report_fault_is_last_in_text_and_structured_in_json() {
+    let git = cjin_cases::ToolFault::new("git", "run git");
+    let usage = cjin_cases::ToolFault::new("usage", "cjin prove --level zut");
+    let git_line = "tool fault: git; slower path: run git";
+    let git_json = serde_json::json!({"reason": "git", "slower_path": "run git"});
+    for (name, faults, expected_lines, expected_json) in [
+        ("fault", vec![git.clone()], vec![git_line], git_json.clone()),
+        ("two", vec![git.clone(), usage], vec!["tool fault: usage; slower path: cjin prove --level zut", git_line], git_json.clone()),
+        ("duplicate", vec![git.clone(), git], vec![git_line], git_json),
+        ("none", vec![], vec![], serde_json::Value::Null),
+    ] {
+        let mut report = Report::default();
+        for fault in faults {
+            report.add_fault(fault);
+        }
+        let text = report.text();
+        let mut lines = text.lines();
+        assert_eq!(lines.next(), Some("0 tests: 0 answered, 0 ran, 0 remaining. exit 0"), "{name}");
+        assert_eq!(lines.collect::<Vec<_>>(), expected_lines, "{name}");
+        let value: serde_json::Value = serde_json::from_str(&report.json()).unwrap();
+        assert_eq!(value.get("fault"), Some(&expected_json), "{name}");
     }
 }
 
@@ -178,7 +216,7 @@ fn refusal_keeps_counts_findings_and_tests_without_a_result() {
             "exit": 4, "inventory": 1, "answered": 0, "ran": 0, "skipped": [], "remaining": 1,
             "tests": [{"test": "p:t", "outcome": "unproven", "result_id": null, "answered": false,
                        "disputed": false, "seconds": 0.0, "why": ["new test"]}],
-            "refusal": "cannot proceed", "findings": ["one finding"], "feedback": [],
+            "refusal": "cannot proceed", "fault": null, "findings": ["one finding"], "feedback": [],
             "receipts": [], "not_run": [], "left_out": [], "planned": [], "size": null, "wide": null
         })
     );

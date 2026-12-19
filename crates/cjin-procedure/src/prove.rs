@@ -35,7 +35,7 @@ pub(crate) struct Run<'a> {
     pub proved: Proved,
     pub wants: BTreeMap<(String, String), BTreeSet<String>>,
     pub failed: BTreeSet<String>,
-    pub refused: bool,
+    pub uncovered: BTreeSet<String>,
     pub ignored: BTreeSet<String>,
     pub unsettled: BTreeSet<String>,
     pub spared: BTreeMap<(String, String), Vec<(cjin_cases::TestCase, cjin_report::Answer)>>,
@@ -74,8 +74,8 @@ fn attempt(world: &World, missing: &MissingStore, ask: &Ask, wide: Option<String
     report.inventory = report.answered.len() + report.held + report.ran.len() + report.pending.len();
     report.total_unknown |= run.as_ref().is_some_and(|r| !r.failed.is_empty() || !r.unlisted.is_empty());
     report.exit = cjin_report::finish::exit_code(report);
-    if run.as_ref().is_some_and(|r| r.refused) && report.exit == 0 {
-        report.exit = 1;
+    if report.refusal.is_some() && report.faults.is_empty() {
+        report.add_fault(cjin_cases::ToolFault::internal());
     }
     Ok(run.map(|r| r.proved).unwrap_or_default())
 }
@@ -94,7 +94,7 @@ fn open<'a>(
         ignored,
         missing,
         world, ask, scope, decided: BTreeMap::new(), order: Vec::new(), listed: BTreeMap::new(), unlisted: Vec::new(), prepared: BTreeMap::new(), product: BTreeSet::new(),
-        proved: Proved::default(), wants: BTreeMap::new(), failed: BTreeSet::new(), refused: false, unsettled,
+        proved: Proved::default(), wants: BTreeMap::new(), failed: BTreeSet::new(), uncovered: BTreeSet::new(), unsettled,
         named: BTreeSet::new(),
         spared: BTreeMap::new(), left: BTreeMap::new(),
     })
@@ -143,12 +143,10 @@ impl Run<'_> {
                 self.order.push((id.clone(), level.clone()));
             }
         }
-        let refused = crate::refuse_uncovered::refuse_uncovered(self.world, &self.scope, self.ask.plan, report)?;
-        if refused || self.ask.plan {
+        self.uncovered = crate::refuse_uncovered::refuse_uncovered(self.world, &self.scope, report)?;
+        if self.ask.plan {
             report_ignored(self, report)?;
-            if !refused {
-                self.report_plan(report)?;
-            }
+            self.report_plan(report)?;
             return self.check_placement();
         }
         let picks: Vec<(String, String, Selection)> = self.decided.iter()

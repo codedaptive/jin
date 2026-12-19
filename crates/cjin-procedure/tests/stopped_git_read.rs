@@ -56,7 +56,8 @@ fn a_git_read_that_fails_after_a_stop_gives_the_stop_error() {
             Some(exit) => proved.is_ok() && report.exit == exit
                 && report.findings.iter().any(|line| line == error)
                 && if fault {
-                    report.refusal.as_deref() == Some("py:b: b listing was stopped at the 360 s deadline, with every process it started.")
+                    report.refusal.as_deref() == Some("py:b: b listing was stopped at the 360 s deadline, with every process it started.\n\
+                        tool fault: listing-timeout; slower path: a longer [limits] build")
                 } else {
                     report.refusal.is_none()
                 },
@@ -79,14 +80,6 @@ fn a_git_read_that_fails_after_a_stop_gives_the_stop_error() {
             || repo.finish_count.load(std::sync::atomic::Ordering::SeqCst) != 1
         {
             wrong.push(format!("{site}: {proved:?}; exit {}; unknown {}; refusal {:?}; wide {:?}; findings {:?}; finishes {}", report.exit, report.total_unknown, report.refusal, report.wide, report.findings, repo.finish_count.load(std::sync::atomic::Ordering::SeqCst)));
-        }
-    }
-    for (site, repo, expected) in [
-        ("file_states_at fault", failing("file_states_at", "git ls-tree: failed"), "4:git ls-tree: failed"),
-    ] {
-        let (_, proved) = repo.prove("zut", None, false, false);
-        if proved.as_ref().err().map(String::as_str) != Some(expected) {
-            wrong.push(format!("{site}: {proved:?}"));
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");

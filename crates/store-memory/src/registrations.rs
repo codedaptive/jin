@@ -18,10 +18,10 @@ fn newest_keys<'a>(entries: impl Iterator<Item = (&'a Key, i64)>) -> impl Iterat
 }
 
 impl RegistrationIndex for Memory {
-    fn latest_keys(&self, tests: &[String]) -> Result<HashMap<String, String>, String> {
+    fn latest_keys(&self, tests: &[String]) -> Result<HashMap<String, Newest>, String> {
         self.access("latest_keys", true, |state| {
             let entries = selected(&state.index, Some(tests)).map(|(id, &(_, time))| (id, time));
-            Ok(newest_keys(entries).cloned().collect())
+            Ok(newest_keys(entries).map(|(test, key)| (test.clone(), Newest::Usable(key.clone()))).collect())
         })
     }
     fn registrations_of(&self, tests: &[String]) -> Result<Registrations, String> {
@@ -67,7 +67,7 @@ impl Memory {
             (id, state.index[id].1)
         });
         for id in newest_keys(entries) {
-            out.latest_key.insert(id.0.clone(), id.1.clone());
+            out.latest_key.insert(id.0.clone(), Newest::Usable(id.1.clone()));
             out.duration_ms.insert(id.0.clone(), state.index[id].0);
         }
         out.by_test.retain(|test, _| out.latest_key.contains_key(test));

@@ -3,12 +3,12 @@ use crate::stop_finding::stop_finding;
 use cjin_report::Report;
 
 #[test]
-fn only_an_unprefixed_stop_becomes_a_finding() {
+fn a_stop_becomes_a_finding_without_the_ting_prefix() {
     let stop = "git ended because Jin was told to stop";
-    let ting = "ting:git ended because Jin was told to stop";
     for (input, expected, findings, unknown) in [
         (Err(stop), Ok(()), vec![stop], true),
-        (Err(ting), Err(ting), vec![], false),
+        (Err("ting:git ended because Jin was told to stop"), Ok(()), vec![stop], true),
+        (Err("ting:Ting is not installed"), Err("ting:Ting is not installed"), vec![], false),
         (Err("4:git failed"), Err("4:git failed"), vec![], false),
         (Ok(()), Ok(()), vec![], false),
     ] {

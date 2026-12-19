@@ -85,8 +85,6 @@ fn item_1_undeclared_never_lists_a_conftest_a_fake_or_an_init_file() {
     assert_eq!(files, ["tests/test_cart.py"], "init --undeclared listed: {lines}");
 }
 
-/// Ruling 64 (and the review's item 8): when a runner's listing fails, `init` refuses and says which listing; it never
-/// falls back to guessing test files from their names.
 #[test]
 fn item_1_an_incomplete_listing_is_refused_not_guessed() {
     let repo = Repo::cargo(&["crates/a"], "");
@@ -97,7 +95,8 @@ fn item_1_an_incomplete_listing_is_refused_not_guessed() {
     repo.index();
     for args in [&["init"][..], &["init", "--undeclared"]] {
         let out = repo.cjin(args).output().unwrap();
-        let said = checked(out, 3);
+        let said = checked(out, 4);
+        assert!(said.contains("tool fault: listing-incomplete;"), "{args:?}: {said}");
         assert!(said.contains("listing failed") && said.contains("never guesses them from file names"), "{args:?}: {said}");
     }
 }
@@ -177,8 +176,6 @@ fn items_3_and_8_tests_across_zones_are_named_not_merged_and_what_a_test_is_buil
     assert!(!proved.contains("but reads"), "what a test is built from was reported as a read: {proved}");
 }
 
-/// Items 6 and 7 (rulings 63 and 65): with no `levels`, `init` writes the line; on an existing map, every rerun
-/// changes nothing and prints the paths to add, one per line.
 #[test]
 fn items_6_and_7_init_writes_the_levels_and_never_changes_a_map_that_exists() {
     let repo = Repo::new("");
@@ -191,8 +188,8 @@ fn items_6_and_7_init_writes_the_levels_and_never_changes_a_map_that_exists() {
     raw(&repo, "tests/test_cart.py", "# codechi:test zut\nfrom shop.cart import total\n\n\ndef test_total():\n    assert total([1, 2]) == 3\n");
     repo.commit();
     repo.index();
-    let refused = checked(repo.cjin(&["prove", "--level", "zut", "--plan"]).output().unwrap(), 3);
-    assert!(refused.contains("lists no levels") && refused.contains("levels = [\"zut\", \"zit\", \"rit\"]"), "{refused}");
+    let plan = checked(repo.cjin(&["prove", "--level", "zut", "--plan"]).output().unwrap(), 0);
+    assert!(plan.contains("lists no levels") && plan.contains("levels = [\"zut\", \"zit\", \"rit\"]"), "{plan}");
     let first = repo.text(&["init"], 0);
     let written = fs::read_to_string(repo.root.join("jin.toml")).unwrap();
     assert_eq!(written, format!("levels = [\"zut\", \"zit\", \"rit\"]\n{config}"), "{first}");

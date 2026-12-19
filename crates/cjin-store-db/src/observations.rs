@@ -39,7 +39,9 @@ impl Observations for Database {
                 ]);
                 let rows = store.query("observations", Some(&candidates), &[], None, None).map_err(Db::kit)?;
                 for row in &rows {
-                    if !cjin_rows::skip(&text_of(row, "outcome"), || output_of(store, &text_of(row, "id")))? {
+                    if !cjin_rows::skip(&text_of(row, "outcome"), || {
+                        output_of(store, &text_of(row, "id")).map(|r| r.unwrap_or_default())
+                    })? {
                         found.insert(text_of(row, "test"));
                     }
                 }
@@ -49,7 +51,7 @@ impl Observations for Database {
     }
     fn output_for(&self, id: &str) -> Result<Option<String>, String> {
         self.read("output_for", |store| output_of(store, id))
-            .map_err(|e| self.failure("output_for", e))
+            .map_err(|e| self.failure("output_for", e))?
     }
 
     fn save_runs(&self, runs: &[SavedRun]) -> Result<Vec<String>, String> {
