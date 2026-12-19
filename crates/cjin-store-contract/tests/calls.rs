@@ -56,7 +56,7 @@ fn version_ten_upgrade_digests_every_env_value() {
     let members = [rows[0].clone()];
     let run_rows = [rows[0].clone(), rows[1].clone(), Row::new(GROUP, "g", "v")];
     let id = db.save_run(&SavedRun { group: Some(("g", "v", &members)), ..support::run("k", "pass", &run_rows) }).unwrap();
-    db.save_inventory("source", "inventory", &rows, &["a".into()], &[]).unwrap();
+    db.save_inventory_needing("source", "inventory", &rows, &["a".into()], &[], None).unwrap();
     db.save_build_reads("unit", "artifact", &rows).unwrap();
     let receipt = Receipt::new("n".into(), "zut".into(), "c".into(), Default::default(), Default::default(),
         vec![HeldTest { test: "a".into(), result: id, outcome: "pass".into() }], Default::default()).unwrap();
