@@ -81,9 +81,6 @@ impl Runner for Pytest<'_> {
         if !run.unseen.is_empty() {
             return Err(pending(format!("the tracer could not see {} while listing {root}.", run.unseen.join(", ")), true));
         }
-        if !run.leftovers.is_empty() {
-            return Err(pending(format!("Listing {root} left child processes running {:?}.", run.leftovers), false));
-        }
         let uncollected = reports.map_err(|error| {
             let message = match error {
                 Failed::Exit => {

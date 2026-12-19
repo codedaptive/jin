@@ -70,8 +70,8 @@ impl Cargo<'_> {
         }
         let mut missed: Vec<_> = trace.unseen.iter().filter(|entry| cjin_tracer::accepted_unseen(entry).is_none()).cloned().collect();
         self.protected.lock().unwrap_or_else(|e| e.into_inner()).extend(cjin_execution::take_protected(&mut missed));
-        if !missed.is_empty() || !trace.leftovers.is_empty() {
-            return Err(format!("incomplete Cargo build trace: {missed:?}, live children {:?} {}", trace.leftovers, trace.why));
+        if !missed.is_empty() {
+            return Err(format!("incomplete Cargo build trace: {missed:?} {}", trace.why));
         }
         if trace.code != Some(0) {
             let tail: Vec<_> = trace.output.lines().filter(|l| !l.starts_with("{\"reason\":\"compiler-artifact\"")).rev().take(10).collect();

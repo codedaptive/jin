@@ -86,13 +86,13 @@ pub fn execute(
         }
     });
     if !stopped || stop.is_some() {
-        let checked = super::check::observations(&case.id, &causes, scan_error, &run.leftovers, edited.as_deref(), refusal,
-            || super::snapshot::snapshot(ctx, &inputs));
+        let checked = super::check::observations(&case.id, &causes, scan_error, edited.as_deref(), refusal);
         if checked.is_err() && stop == Some(Stop::Bound) {
             return Err(Box::new(Refused { error: bounded(), inputs }));
         }
-        if let Err(error) = checked {
-            return Err(Box::new(Refused { error, inputs }));
+        match checked {
+            Ok(fault) => notes.extend(fault),
+            Err(error) => return Err(Box::new(Refused { error, inputs })),
         }
         for program in super::take_protected(&mut causes.into_iter().map(String::from).collect()) {
             protected(&program);

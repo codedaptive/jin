@@ -28,7 +28,7 @@ esac"#));
     };
     let evaluator = Evaluator::new(&top);
     let case = TestCase::parse("r:a/test/suite::one", &config.runners[0]).unwrap();
-    for (lost, told) in [(true, false), (false, false), (true, true)] {
+    for (lost, told, left) in [(false, false, true), (true, false, false), (false, false, false), (true, true, false)] {
         let store = Memory::default();
         let mut rebuilt = if told {
             Traced { told: true, code: None, ..Default::default() }
@@ -36,6 +36,7 @@ esac"#));
             recompiled(&fresh)
         };
         if lost { rebuilt.unseen.push("compiler (ReadLost)".into()); }
+        if left { rebuilt.leftovers = vec![12]; }
         rebuilt.unseen.extend([
             "/usr/bin/codesign (cannot prepare traced copy: code signature has entitlements) (Protected)".into(),
             "/opt/homebrew/bin/dart (Protected)".into(),

@@ -4,11 +4,9 @@ pub(super) fn observations(
     id: &str,
     unseen: &[&str],
     scans: Option<String>,
-    leftovers: &[u32],
     edited: Option<&str>,
     refusal: Option<String>,
-    snapshot: impl FnOnce() -> Vec<cjin_rows::Row>,
-) -> Result<(), RunError> {
+) -> Result<Option<String>, RunError> {
     let unseen: Vec<_> = unseen.iter().copied().filter(|entry| !entry.ends_with(" (Protected)")).collect();
     let unannounced = |entry: &&str| entry.ends_with(" (NotInjected)");
     let tracer_fault = scans.is_some() || unseen.iter().any(|e| !unannounced(e));
@@ -26,20 +24,16 @@ pub(super) fn observations(
         reasons.push("Repeat the same command. If it recurs, report this tracer fault to Jin's creator.".into());
     }
     let fault = (!reasons.is_empty()).then(|| reasons.join(" "));
-    if !leftovers.is_empty() {
-        reasons.push(format!(
-            "{id} left child processes running {leftovers:?}. Stop and wait for every child before the test ends."
-        ));
-    }
-    if let Some(file) = &edited {
-        reasons.push(cjin_rows::changed_while(file, id));
-    } else if reasons.is_empty() {
-        reasons.extend(refusal);
-    }
-    if reasons.is_empty() {
-        return Ok(());
-    }
-    let recurring = edited.is_none() && ((!unseen.is_empty() && !tracer_fault) || !leftovers.is_empty());
-    let retry_on_change = recurring.then(snapshot);
-    Err(RunError::Pending { reads: Vec::new(), retry_on_change, message: reasons.join(" "), fault, tracer_fault, tree_changed: edited.is_some() })
+    let message = match (edited, refusal) {
+        (Some(file), _) => cjin_rows::changed_while(file, id),
+        (None, Some(message)) => message,
+        (None, None) => return Ok(fault),
+    };
+    Err(RunError::Pending {
+        message, fault, tracer_fault: false, tree_changed: edited.is_some(), retry_on_change: None, reads: Vec::new(),
+    })
 }
+
+#[cfg(test)]
+#[path = "check_tests.rs"]
+mod tests;

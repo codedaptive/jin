@@ -22,7 +22,7 @@ fn run(
     tracked: &[&str],
     events: (BTreeSet<String>, bool),
     prepare: impl FnOnce(&Evaluator, &mut Command),
-) -> Result<TestRun, RunError> {
+) -> Result<(TestRun, Vec<String>), RunError> {
     let evaluator = Evaluator::new(top);
     let tracer = Fake::new([trace]);
     let ctx = Execution {
@@ -38,16 +38,16 @@ fn run(
     let mut command = Command { program: "python".into(), cases: 1, args: vec![], cwd: top.into(), env: vec![], rows: vec![], graph: None, quiet: None, grace: std::time::Duration::ZERO };
     let started = begin(&ctx);
     prepare(&evaluator, &mut command);
-    execute(&ctx, &case, started, command, |_| Ok(()), &|_| {}, &|_inputs_not_known| {}).map_err(|refused| refused.error)
+    let faults = std::cell::RefCell::new(Vec::new());
+    let result = execute(&ctx, &case, started, command, |_| Ok(()), &|_| {}, &|msg| faults.borrow_mut().push(msg.to_owned()));
+    result.map(|run| (run, faults.into_inner())).map_err(|refused| refused.error)
 }
 
-fn pending(result: Result<TestRun, RunError>, fault: bool, changed: bool) -> String {
-    let RunError::Pending { message, tracer_fault, tree_changed, fault: repeat, retry_on_change, .. } = result.unwrap_err() else { panic!("fatal error") };
-    if changed {
-        assert_eq!(retry_on_change, None, "{message}");
-    }
-    assert_eq!(repeat.is_some(), fault || message.contains("(NotInjected)"), "{message}");
-    assert_eq!((tracer_fault, tree_changed), (fault, changed), "{message}");
+fn pending(result: Result<(TestRun, Vec<String>), RunError>, changed: bool) -> String {
+    let RunError::Pending { message, tracer_fault, tree_changed, fault, retry_on_change, .. } = result.unwrap_err() else { panic!("fatal error") };
+    assert_eq!(fault, None);
+    assert_eq!(retry_on_change, None, "{message}");
+    assert_eq!((tracer_fault, tree_changed), (false, changed), "{message}");
     message
 }
 
@@ -61,7 +61,7 @@ fn edit_after_begin_leaves_the_test_pending() {
         std::thread::sleep(std::time::Duration::from_millis(10));
         std::fs::write(file, "after").unwrap();
     });
-    assert!(pending(result, false, true).contains("x changed while p:test ran"));
+    assert!(pending(result, true).contains("x changed while p:test ran"));
 }
 
 #[test]
@@ -70,7 +70,7 @@ fn lost_event_or_changed_directory_member_refuses_recording() {
         [((BTreeSet::new(), true), "a file event was lost"), ((["dir/new".into()].into(), false), "dir changed while")]
     {
         let result = run(Path::new("."), report(), &[], events, |_, cmd| cmd.rows.push(Row::new(LIST, "dir", "old")));
-        assert!(pending(result, false, true).contains(why));
+        assert!(pending(result, true).contains(why));
     }
 }
 
@@ -80,7 +80,7 @@ fn untracked_open_refuses_recording() {
     let mut trace = report();
     trace.reads.insert(top.join("Cargo.toml"));
     let result = run(&top, trace, &[], Default::default(), |_, _| {});
-    assert_eq!(pending(result, false, false),
+    assert_eq!(pending(result, false),
         "p:test reads Cargo.toml, which git does not track. Track it, or declare it as outside in jin.toml.");
 }
 
@@ -91,7 +91,7 @@ fn a_file_read_while_running_stays_a_read_though_compiled_in() {
     let top = std::env::current_dir().unwrap();
     let mut trace = report();
     trace.reads.extend([top.join("Cargo.toml"), top.join("src/lib.rs")]);
-    let result = run(&top, trace, &["Cargo.toml", "src/lib.rs"], Default::default(), |eval, cmd| {
+    let (result, _) = run(&top, trace, &["Cargo.toml", "src/lib.rs"], Default::default(), |eval, cmd| {
         cmd.graph = Some(("package".into(), vec![eval.now(WT, "Cargo.toml")]));
     }).unwrap();
     let (name, hash, members) = result.group.unwrap();
@@ -109,7 +109,8 @@ fn only_protected_inert_programs_are_registered_unseen() {
     ];
     let mut trace = report();
     trace.unseen = programs.iter().map(|n| format!("/usr/bin/{n} (Protected)")).collect();
-    let accepted = run(Path::new("."), trace, &[], Default::default(), |_, _| {}).unwrap();
+    let (accepted, faults) = run(Path::new("."), trace, &[], Default::default(), |_, _| {}).unwrap();
+    assert!(faults.is_empty());
     for name in programs {
         assert!(accepted.rows.iter().any(|r| r.kind == OUT && r.name == format!("/usr/bin/{name}")));
     }
@@ -122,17 +123,21 @@ fn lost_record_names_the_case_and_only_the_fault() {
         "/bin/kill (Protected)", "tools/sleep (Protected)", "/usr/bin/vm_stat (Protected)",
         "/bin/ps (Protected)", "bin/sync (ReadLost)",
     ].map(String::from).into();
-    let error = pending(run(Path::new("."), trace, &[], Default::default(), |_, _| {}), true, false);
+    let (result, faults) = run(Path::new("."), trace, &[], Default::default(), |_, _| {}).unwrap();
+    assert_eq!(result.outcome, "pass");
+    let [error] = faults.as_slice() else { panic!("{faults:?}") };
     assert!(error.starts_with("p:test") && error.contains("bin/sync (ReadLost)"), "{error}");
     assert!(!error.contains("Protected") && error.contains("Repeat the same command"), "{error}");
 }
 
 #[test]
-fn broken_traces_never_return_a_recordable_result() {
+fn broken_traces_keep_the_result_and_name_the_program() {
     for unseen in ["reader", "/usr/bin/ld (ReadLost)", "true (NotInjected)", "cc"] {
         let mut trace = report();
         trace.unseen.push(unseen.into());
-        let error = pending(run(Path::new("."), trace, &[], Default::default(), |_, _| {}), !unseen.ends_with("(NotInjected)"), false);
+        let (result, faults) = run(Path::new("."), trace, &[], Default::default(), |_, _| {}).unwrap();
+        assert_eq!(result.outcome, "pass");
+        let [error] = faults.as_slice() else { panic!("{faults:?}") };
         assert!(error.contains(unseen), "{error}");
         assert!(!unseen.ends_with("(NotInjected)") || error.contains("killed before the tracer loaded"), "{error}");
     }

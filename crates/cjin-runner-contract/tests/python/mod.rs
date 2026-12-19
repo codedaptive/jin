@@ -31,8 +31,7 @@ fn pytest_lists_and_runs_one_node() {
         let runner = Pytest::new(Execution { tracer: &tracer, ..ctx });
         assert_eq!(runner.list(config, "sample").unwrap().tests, [ID]);
         assert_eq!(runner.protected(), ["/usr/bin/ssh-keygen"]);
-        let error = runner.run(&TestCase::parse(ID, config).unwrap()).err().unwrap();
-        assert!(matches!(error, RunError::Pending { message, tracer_fault: true, .. } if message.contains(UNSEEN)));
+        check_fault(&runner, config, ID, UNSEEN);
         check_fault(&runner, config, ID, LOST);
         check_fault(&runner, config, ID, START);
         let calls = tracer.calls.lock().unwrap();
@@ -81,6 +80,19 @@ fn incomplete_collection_never_replaces_an_inventory() {
             let runner = Pytest::new(Execution { tracer: &tracer, ..ctx });
             assert!(matches!(runner.list(&ctx.config.runners[0], "sample"), Err(cjin_runner::ListingError::Pending { message, tracer_fault: true, .. }) if message.starts_with("incomplete")));
         }
+    });
+}
+
+#[test]
+fn listing_keeps_inventory_when_child_is_left() {
+    fixture("pytest", &[], |ctx| {
+        let tracer = Fake::new([Traced {
+            code: Some(0), output: "CJIN_NODE sample/test_a.py::test_one\nCJIN_COUNT 1\n".into(),
+            leftovers: vec![12], ..Default::default()
+        }]);
+        let runner = Pytest::new(Execution { tracer: &tracer, ..ctx });
+        let result = runner.list(&ctx.config.runners[0], "sample");
+        assert!(matches!(&result, Ok(listing) if listing.tests == [ID]), "listing with left child was not kept");
     });
 }
 

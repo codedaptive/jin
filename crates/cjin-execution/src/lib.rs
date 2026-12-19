@@ -6,7 +6,6 @@ mod execute;
 mod into_error;
 mod missing_test;
 mod refused;
-mod snapshot;
 mod stop;
 mod verdict;
 mod widest_cover;
