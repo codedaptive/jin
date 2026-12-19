@@ -43,7 +43,11 @@ impl RowSource for Evaluator {
     }
     fn changed_since(&self, rows: &[Row], started: SystemTime) -> Option<String> {
         rows.iter()
-            .filter(|r| matches!(r.kind.as_str(), WT | LIST | STAT | OUT))
+            .filter(|r| match r.kind.as_str() {
+                WT | LIST | STAT => true,
+                OUT => self.declared_outside(Path::new(&r.name)),
+                _ => false,
+            })
             .find(|r| std::fs::metadata(self.top.join(&r.name)).and_then(|m| m.modified()).is_ok_and(|t| t >= started))
             .map(|r| r.name.clone())
     }
