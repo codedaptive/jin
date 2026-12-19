@@ -1,3 +1,4 @@
+// codechi:test validation
 use cjin_rows::{Row, WT};
 #[path = "../support/mod.rs"]
 #[allow(dead_code)]
