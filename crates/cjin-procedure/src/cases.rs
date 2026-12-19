@@ -1,4 +1,5 @@
-use crate::{listed_as, undeclared_test_file};
+use crate::listed_test_files::ListedTestFiles;
+use crate::undeclared_test_file;
 use crate::prove::Run;
 use crate::scope::{within, Scope};
 use crate::select::Selection;
@@ -90,10 +91,7 @@ impl Run<'_> {
             let Some(config) = world.config.runner(&case.runner) else { continue };
             let runner = runners.runner(&config.kind);
             let file = runner.file_of(&case)?;
-            let known = if file.ends_with('/') { crate::Known::NoTest } else { listed_as(&case, &file, runner) };
-            if known == crate::Known::Test {
-                members.insert(file.clone());
-            }
+            let known = ListedTestFiles::place(&mut members, runner, &case, &file, self.scope.tree.root().files.iter());
             if index < active || self.ask.include_ignored {
                 placed.push((case, config, file, known));
             }
@@ -199,6 +197,7 @@ impl Run<'_> {
         let mut out = Vec::new();
         let mut seen = BTreeSet::new();
         let mut doubtful = Vec::new();
+        let changed = self.scope.changed.get(&(id.to_string(), level.to_string()));
         for listed in self.listed.values().flatten() {
             let belongs = match listed.kind {
                 FileKind::Declared => self.scope.owns(id, level, &listed.file),
@@ -213,6 +212,9 @@ impl Run<'_> {
             let mut why: Vec<String> = picked.all.iter().cloned().collect();
             why.extend(picked.files.get(&listed.file).into_iter().flatten().cloned());
             why.extend(picked.ids.get(&listed.case.id).into_iter().flatten().cloned());
+            if listed.kind == FileKind::Undeclared && changed.is_some_and(|c| c.files.contains(&listed.file)) {
+                why.push("new or changed test file".to_string());
+            }
             if listed.file.ends_with('/') {
                 why.extend(self.target_reached(id, level, &listed.case, &listed.file, picked));
             }
