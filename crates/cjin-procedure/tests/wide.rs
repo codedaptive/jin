@@ -147,6 +147,24 @@ fn not_ready_selects_the_whole_touched_zone() {
 }
 
 #[test]
+fn unreadable_status_at_every_call_goes_wide() {
+    let reason = "Ting failed: unrecognised status: {}";
+    let mut repo = Repo::new();
+    repo.edit("a/src.py", "2");
+    let error = NotReady(NotReady::Failed("unrecognised status: {}".into()));
+    repo.ting_fails = Some((Every, error.clone()));
+    repo.placement_error = Some(error);
+    let (report, result) = repo.prove("zut", None, false, false);
+    let size = report.size.clone().unwrap_or_default();
+    assert!(result.is_ok(), "{result:?} {}", report.text());
+    assert_ne!(report.exit, 4, "{}", report.text());
+    assert_eq!(report.exit, 0, "{}", report.text());
+    assert_eq!(report.wide.as_deref(), Some(reason));
+    assert!(size.contains(&format!("full set, Ting not used: {reason}")), "{size}");
+    assert_eq!(ran(&report), ["py:a/test_one.py::test_one", "py:a/test_three.py::test_three"]);
+}
+
+#[test]
 fn later_failure_replaces_all_picks_in_proof_and_plan() {
     for plan in [false, true] {
         let mut repo = Repo::new();
