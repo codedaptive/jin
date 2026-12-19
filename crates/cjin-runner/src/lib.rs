@@ -18,6 +18,14 @@ mod merged;
 mod arg_max;
 pub use arg_max::arg_max;
 mod names_per_list;
+mod told_to_stop;
+#[cfg(test)]
+mod told_to_stop_tests;
+pub use told_to_stop::told_to_stop;
+mod ended_by_stop;
+#[cfg(test)]
+mod ended_by_stop_tests;
+pub use ended_by_stop::ended_by_stop;
 pub use names_per_list::NAMES_PER_LIST;
 pub use bounded::{own_group, stop_tree, wait_bounded, wait_watched, Waited, Watch};
 pub use drained::Drained;
