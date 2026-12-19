@@ -103,12 +103,6 @@ fn helper_reads_files() {
             assert!(Command::new("/bin/cp").arg("-c").arg(&from).arg(&to).status().unwrap().success());
             assert_eq!(fs::read(to).unwrap(), b"cloned");
         }
-        Ok("copy") => {
-            let (program, input) = (std::env::var_os("JIN_COPY").unwrap(), std::env::var_os("JIN_COPY_INPUT").unwrap());
-            let output = Command::new(program).arg(input).output().unwrap();
-            assert!(output.status.success());
-            assert_eq!(output.stdout, b"read");
-        }
         _ => {}
     }
 }
@@ -129,23 +123,33 @@ fn library_validated_child_is_protected() {
 
 #[test]
 fn traced_run_sees_the_program_and_its_child() {
-    let files = TempDir::new();
-    let logs = TempDir::new();
-    let dir = fs::canonicalize(&files.0).unwrap();
-    let mut cmd = helper_cmd("parent");
-    let mut expected = BTreeSet::new();
-    for (key, name) in [("JIN_TRACE_A", "a.txt"), ("JIN_TRACE_B", "b.txt"), ("JIN_TRACE_C", "c.txt")] {
-        let path = dir.join(name);
-        fs::write(&path, name).unwrap();
-        cmd.env.push((key.into(), path.clone().into_os_string()));
-        expected.insert(path);
-    }
+    for marked in [false, true] {
+        let files = TempDir::new();
+        let logs = TempDir::new();
+        let dir = fs::canonicalize(&files.0).unwrap();
+        let tools = dir.join("tools");
+        fs::create_dir(&tools).unwrap();
+        let mut cmd = helper_cmd("parent");
+        if marked {
+            cmd.env.push(("JIN_TOOLS".into(), tools.clone().into()));
+            cmd.env.push(("JIN_UNSEEN".into(), "".into()));
+            cmd.env.push(("JIN_SYSTEM_TOOLS".into(), "cc:c++:clang:clang++:ld:ld64:xcrun:ar:*".into()));
+        }
+        let mut expected = BTreeSet::new();
+        for (key, name) in [("JIN_TRACE_A", "a.txt"), ("JIN_TRACE_B", "b.txt"), ("JIN_TRACE_C", "c.txt")] {
+            let path = dir.join(name);
+            fs::write(&path, name).unwrap();
+            cmd.env.push((key.into(), path.clone().into_os_string()));
+            expected.insert(path);
+        }
 
-    let result: TracedRun = run_traced(&spec(cmd, &logs), &CleanRun::default());
-    assert_eq!(result.report.outcome, Outcome::Exited { code: 0 });
-    let reads: BTreeSet<_> = result.read.into_iter().filter(|path| path.starts_with(&dir)).collect();
-    assert_eq!(reads, expected);
-    assert!(result.unseen.is_empty(), "{:?}", result.unseen);
+        let result: TracedRun = run_traced(&spec(cmd, &logs), &CleanRun::default());
+        assert_eq!(result.report.outcome, Outcome::Exited { code: 0 }, "marked {marked}");
+        let reads: BTreeSet<_> = result.read.into_iter().filter(|path| path.starts_with(&dir)).collect();
+        assert_eq!(reads, expected, "marked {marked}");
+        assert!(result.unseen.is_empty(), "marked {marked}: {:?}", result.unseen);
+        assert_eq!(fs::read_dir(&tools).unwrap().count(), 0, "marked {marked}");
+    }
 }
 
 #[test]
@@ -269,26 +273,24 @@ fn a_build_step_runs_a_system_tool_through_its_signed_copy_and_is_traced() {
 }
 
 #[test]
-fn a_copy_of_a_system_program_a_test_starts_keeps_its_signed_copy_and_is_traced() {
+fn a_hardened_program_a_test_starts_runs_as_itself_untraced_and_no_copy_is_made() {
     let files = TempDir::new();
     let dir = fs::canonicalize(&files.0).unwrap();
     let tools = dir.join("tools");
     fs::create_dir(&tools).unwrap();
-    let cat = dir.join("cat");
-    fs::copy("/bin/cat", &cat).unwrap();
-    fs::write(dir.join("input"), "read").unwrap();
-    let mut cmd = helper_cmd("copy");
+    let copy = dir.join("hardened-test");
+    fs::copy(std::env::current_exe().unwrap(), &copy).unwrap();
+    assert!(Command::new("/usr/bin/codesign").args(["-f", "-s", "-", "-o", "runtime"]).arg(&copy).status().unwrap().success());
+    let mut cmd = helper_cmd("library validated");
+    cmd.env.push(("JIN_VALIDATED_COPY".into(), copy.clone().into()));
     cmd.env.push(("JIN_TOOLS".into(), tools.clone().into()));
     cmd.env.push(("JIN_UNSEEN".into(), "".into()));
     cmd.env.push(("JIN_SYSTEM_TOOLS".into(), "cc:c++:clang:clang++:ld:ld64:xcrun:ar:*".into()));
-    cmd.env.push(("JIN_COPY".into(), cat.clone().into()));
-    cmd.env.push(("JIN_COPY_INPUT".into(), dir.join("input").into()));
     let result = run_traced(&spec(cmd, &files), &CleanRun::default());
     let log = fs::read_to_string(files.path("output.log")).unwrap();
     assert_eq!(result.report.outcome, Outcome::Exited { code: 0 }, "{log}");
-    assert_eq!(signed_copies(&tools, "cat"), 1);
-    assert!(result.read.contains(&dir.join("input")), "{:?}", result.read);
-    assert!(!result.unseen.iter().any(|u| u.program == cat), "{:?}", result.unseen);
+    assert_eq!(fs::read_dir(&tools).unwrap().count(), 0);
+    assert_eq!(result.unseen, [Unseen { program: copy, why: UnseenWhy::Protected }]);
 }
 
 fn signed_copies(tools: &std::path::Path, name: &str) -> usize {
