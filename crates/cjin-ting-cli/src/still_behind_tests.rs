@@ -41,6 +41,10 @@ fn still_behind_cases() {
         (json!({"pending": 1, "fresh": false, "completeness": {"reasons": [
             {"kind": "stale", "detail": "1 file differs on disk from the index: a.rs"}
         ]}}), true, &left_out, Some("stale: 1 file differs on disk from the index: a.rs")),
+        (json!({"pending": 2, "fresh": false, "completeness": {"reasons": [
+            {"kind": "stale", "detail": "pending: skip.rs"},
+            {"kind": "stale", "detail": "1 file differs on disk from the index: skip.rs"}
+        ]}}), true, &left_out, Some("stale: 2 files pending in Ting's index")),
         (json!({"pending": 1, "fresh": false, "completeness": {"reasons": [
             {"kind": "stale", "detail": "two pending"}
         ]}}), true, &left_out, Some("stale: two pending")),
