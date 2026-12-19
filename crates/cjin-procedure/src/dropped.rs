@@ -91,8 +91,7 @@ impl Run<'_> {
         if let Some(folder) = file.strip_suffix('/') {
             let Some(case) = self.world.config.runners.iter().find_map(|r| TestCase::parse(test, r)) else { return false };
             let folder = [folder.to_string()];
-            let on_disk = |path: &str| self.world.rows.checked_now(cjin_rows::STAT, path) != cjin_rows::ABSENT;
-            let present = crate::file_present::file_present(&self.scope.states, &on_disk, file);
+            let present = crate::file_present::file_present(&self.scope.states, self.world.rows, file) == Some(true);
             let moved = changed.files.iter().chain(picked.files.keys()).any(|f| self.target_contains(&case, &folder, f));
             return present && !moved;
         }

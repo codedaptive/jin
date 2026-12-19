@@ -392,7 +392,7 @@ fn deleted_source_still_names_the_stranded_test() {
 
 #[test]
 fn a_deleted_test_file_with_a_stored_failure_is_dropped() {
-    for (zone, node, level, folder) in [(Some("a"), "zone:a", "zut", "a"), (None, cjin_nodes::ROOT, "rit", "top")] {
+    for (zone, node, level, folder, count) in [(Some("a"), "zone:a", "zut", "a", 0), (None, cjin_nodes::ROOT, "rit", "top", 0)] {
         let file = format!("{folder}/test_x.py");
         let test = format!("py:{file}::test_x");
         let data = format!("{folder}/data.json");
@@ -419,7 +419,7 @@ fn a_deleted_test_file_with_a_stored_failure_is_dropped() {
         assert!(report.pending.is_empty() && report.refusal.is_none(), "{node}: {text}");
         assert!(!report.answered.iter().any(|(case, _)| case.id == test) && !ran(&report).contains(&test), "{node}: {text}");
         let named: Vec<&String> = report.findings.iter().filter(|line| line.starts_with(&test)).collect();
-        assert!(named.len() <= 1, "{node}: {text}");
+        assert_eq!(named.len(), count, "{node}: {text}");
         assert!(named.iter().all(|line| line.contains(&format!("its file {file} is not in this tree"))
             && line.ends_with("nothing runs in its place.")), "{node}: {text}");
         let receipt = repo.store.latest_receipt(node, level).unwrap();
@@ -445,17 +445,14 @@ fn an_undeclared_absent_file_in_a_zone_is_named_once_at_each_level() {
     here.failing.push("py:a/test_gone.py".into());
     here.store = std::mem::take(&mut other.store);
     here.edit("a/data.json", "2");
-    let mut named = 0;
     for level in ["zut", "rit"] {
         let (report, proved) = here.prove(level, None, false, false);
         let text = report.text();
         proved.unwrap_or_else(|e| panic!("{level}: {e} {text}"));
         assert_eq!(report.exit, 0, "{level}: {text}");
         let lines = report.findings.iter().filter(|line| line.starts_with(gone)).count();
-        assert!(lines <= 1, "{level}: {text}");
-        named += lines;
+        assert_eq!(lines, 1, "{level}: {text}");
     }
-    assert!(named >= 1, "never named");
     assert!(!here.listed.lock().unwrap().contains(&"py:a/test_gone.py".to_string()));
 }
 
@@ -477,4 +474,77 @@ fn an_ignored_test_file_on_disk_is_not_dropped() {
     proved.unwrap_or_else(|e| panic!("{e} {text}"));
     assert!(!report.findings.iter().any(|line| line.starts_with(test) && line.contains("dropped")), "{text}");
     assert_eq!(ran(&report), vec![test.to_string()], "{text}");
+}
+
+#[test]
+fn an_unchecked_test_file_past_the_deadline_is_neither_dropped_nor_answered() {
+    let (checked, late) = ("py:a/test_x.py::test_x", "py:a/test_y.py::test_y");
+    let mut repo = Repo::new();
+    repo.states.insert("a/data.json".into(), "1".into());
+    for (test, file) in [(checked, "a/test_x.py"), (late, "a/test_y.py")] {
+        repo.states.insert(file.into(), "1".into());
+        repo.outcomes.insert(test.into(), "fail".into());
+        repo.reads.insert(test.into(), vec!["a/data.json".into()]);
+    }
+    repo.base = repo.states.clone();
+    repo.prove("zut", Some("a"), false, true).1.unwrap();
+    for (test, file) in [(checked, "a/test_x.py"), (late, "a/test_y.py")] {
+        repo.states.remove(file);
+        repo.outcomes.remove(test);
+    }
+    repo.edit("a/data.json", "2");
+    let clock = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
+    repo.clock_jump = Some(("a/test_x.py".into(), clock.clone()));
+    let (report, _) = repo.prove_picked_on_clock(&clock);
+    let text = report.text();
+    assert!(report.check_deadline.is_some(), "{text}");
+    assert!(!report.findings.iter().any(|line| line.starts_with(late) && line.contains("dropped")), "{text}");
+    assert!(!report.answered.iter().any(|(case, _)| case.id == late), "{text}");
+}
+
+#[test]
+fn a_target_folder_holding_only_ignored_leftovers_is_dropped() {
+    let test = "sw:a/Tests/ShopTests/::ShopTests.CartTests/testCart";
+    let target = "a/Tests/ShopTests/";
+    let folder = || {
+        let mut repo = Repo::new();
+        repo.swift_roots = vec!["a".into()];
+        repo.states.insert("a/data.json".into(), "1".into());
+        repo.inline.insert(test.into(), target.into());
+        repo
+    };
+    let mut other = folder();
+    other.states.insert("a/Tests/ShopTests/CartTests.swift".into(), "1".into());
+    other.declared.push(("a/Tests/ShopTests/CartTests.swift".into(), "zut".into()));
+    other.base = other.states.clone();
+    other.outcomes.insert(test.into(), "pass".into());
+    other.reads.insert(test.into(), vec!["a/data.json".into()]);
+    let (first, proved) = other.prove("zut", Some("a"), false, true);
+    proved.unwrap();
+    assert!(ran(&first).contains(&test.to_string()), "{}", first.text());
+    let mut here = folder();
+    here.base = here.states.clone();
+    here.states.insert("a/Tests/ShopTests/stray.o".into(), "1".into());
+    here.ignored_files.push("a/Tests/ShopTests/stray.o".into());
+    here.store = std::mem::take(&mut other.store);
+    here.edit("a/data.json", "2");
+    let (report, proved) = here.prove("zut", Some("a"), false, false);
+    let text = report.text();
+    proved.unwrap_or_else(|e| panic!("{e} {text}"));
+    let named: Vec<&String> = report.findings.iter().filter(|line| line.starts_with(test)).collect();
+    assert_eq!(named.len(), 1, "{text}");
+    assert!(named[0].contains(&format!("its file {target} is not in this tree")) && named[0].ends_with("nothing runs in its place."), "{text}");
+    assert!(!ran(&report).contains(&test.to_string()), "{text}");
+}
+
+#[test]
+fn a_file_of_error_at_the_absent_check_is_the_call_error() {
+    let test = stand_ins::id("a/test_one.py");
+    let mut repo = Repo::new();
+    repo.outcomes.insert(test.clone(), "fail".into());
+    repo.prove("zut", Some("a"), false, true).1.unwrap();
+    repo.edit("a/other.txt", "1");
+    repo.file_of_error = Some("4:file_of failed here".into());
+    let (report, proved) = repo.prove("zut", Some("a"), false, false);
+    assert_eq!(proved.err().as_deref(), Some("4:file_of failed here"), "{}", report.text());
 }

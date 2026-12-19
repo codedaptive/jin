@@ -619,7 +619,9 @@ impl RowSource for States<'_> {
             clock.fetch_add(61, Ordering::SeqCst);
         }
         if kind == STAT {
-            return Row::new(kind, name, if self.0.contains_key(name) { "f" } else { "-" });
+            let folder = format!("{}/", name.trim_end_matches('/'));
+            let stat = if self.0.contains_key(name) { "f" } else if self.0.keys().any(|f| f.starts_with(&folder)) { "d" } else { "-" };
+            return Row::new(kind, name, stat);
         }
         Row::new(kind, name, self.0.get(name).or_else(|| self.2.get(name)).cloned().unwrap_or_else(|| "-".into()))
     }
