@@ -14,8 +14,6 @@ mod missing_env;
 mod missing_env_tests;
 mod claimed;
 mod current_declared;
-#[cfg(test)]
-mod current_declared_tests;
 mod declaration;
 mod declaration_edits;
 mod declared;
