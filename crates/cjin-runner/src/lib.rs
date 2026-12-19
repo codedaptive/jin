@@ -34,6 +34,7 @@ pub use wait_end::WaitEnd;
 mod wait_stoppable;
 pub use wait_stoppable::wait_stoppable;
 mod held_open;
+mod held_open_by;
 #[cfg(test)]
 mod held_open_tests;
 mod pipes;
@@ -65,6 +66,7 @@ pub use bounded::{own_group, stop_tree, wait_bounded, wait_watched, Waited, Watc
 pub use drained::Drained;
 pub use ended::Ended;
 pub use held_open::held_open;
+pub use held_open_by::held_open_by;
 pub use pipes::Pipes;
 pub use run_bounded::run_bounded;
 pub use take_held_open_line::take_held_open_line;

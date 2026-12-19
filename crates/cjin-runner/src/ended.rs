@@ -16,7 +16,7 @@ impl Ended {
     ) -> Self {
         let held = drained.held && status.is_some();
         if held {
-            crate::held_open(program);
+            crate::held_open_by(program, &drained.holders);
         }
         Self {
             status,
