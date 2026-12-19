@@ -13,13 +13,17 @@ fn verdict_reasons() {
         (&cargo, None, Some(11), "", false, None, "error", Reason::Signal("SIGSEGV".into())),
         (&cargo, None, None, "", true, None, "error", Reason::Limit),
         (&cargo, None, None, "", true, Some(Stop::Bound), "error", Reason::Unclear),
+        (&pytest, None, None, "", true, Some(Stop::Signal), "error", Reason::Unclear),
         (&pytest, Some(1), None, "1 failed in 0.1s", false, None, "fail", Reason::Reported),
         (&pytest, Some(1), None, "1 passed in 0.1s", false, None, "error", Reason::Unclear),
         (&pytest, Some(2), None, "", false, None, "error", Reason::Exit(2)),
     ] {
         let case = TestCase { id: "a".into(), runner: "r".into(), kind: kind.clone() };
         let run = Traced { code, signal, output: output.into(), ..Traced::default() };
-        let (outcome, _, actual) = verdict(&case, &run, stopped, stop, Duration::from_secs(30));
+        let (outcome, why, actual) = verdict(&case, &run, stopped, stop, Duration::from_secs(30));
         assert_eq!((outcome.as_str(), actual), (expected, Some(reason)), "{kind:?} {code:?} {signal:?} {output:?} {stop:?}");
+        if stop == Some(Stop::Signal) {
+            assert_eq!(why, told_to_stop("a"));
+        }
     }
 }

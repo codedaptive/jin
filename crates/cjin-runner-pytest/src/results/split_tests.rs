@@ -50,3 +50,21 @@ fn split_keeps_a_single_pass_without_reports_only_for_unread_scans() {
         assert_eq!(result.map(|runs| runs.into_iter().map(|r| r.outcome).collect::<Vec<_>>()), expected, "unread={unread}");
     }
 }
+
+#[test]
+fn split_stores_a_reported_skip_as_skipped() {
+    let case = TestCase {
+        id: "p:test".into(), runner: "p".into(), kind: TestKind::Pytest { node: "test".into() },
+    };
+    for (ran, code) in [("error", 1), ("pass", 0)] {
+        let run = TestRun {
+            reason: Some(Exit(code)), outcome: ran.into(), output: String::new(), why: "file run failed".into(),
+            duration_ms: 1, input_gap: 0, leftovers: vec![], rows: vec![], group: None,
+        };
+        let mut reports = Reports::new();
+        reports.insert("test".into(), ("skipped".into(), String::new(), 1, BTreeSet::new()));
+        let runs = split(&[&case], reports, Some(code), run, None, false).unwrap();
+        let actual: Vec<_> = runs.iter().map(|r| (r.outcome.as_str(), r.reason.clone(), r.why.as_str())).collect();
+        assert_eq!(actual, [("skipped", Some(Reported), "")], "{ran}");
+    }
+}

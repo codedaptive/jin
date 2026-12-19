@@ -73,7 +73,7 @@ fn single(case: &TestCase, own: Option<(String, String, i64, BTreeSet<String>)>,
     };
     Ok(match (outcome.as_str(), run.outcome.as_str()) {
         (said, ran) if said == ran => TestRun { reason: Some(Reason::Reported), ..run },
-        ("fail", _) | ("skipped", "pass") => TestRun { reason: Some(Reason::Reported), outcome, output, why: String::new(), ..run },
+        ("fail", _) | ("skipped", "pass" | "error") => TestRun { reason: Some(Reason::Reported), outcome, output, why: String::new(), ..run },
         ("error", _) => TestRun { reason: Some(Reason::Reported), outcome, why: output.clone(), output, ..run },
         (_, "error") => TestRun { reason: Some(Reason::Unclear), ..run },
         (said, ran) => TestRun {
