@@ -1,6 +1,6 @@
 use crate::{scope::Scope, World};
 use cjin_cases::path_within;
-use cjin_report::{Fault, Report};
+use cjin_report::Report;
 use cjin_rows::{ABSENT, WT};
 use std::collections::BTreeSet;
 
@@ -11,12 +11,7 @@ pub(crate) fn refuse_uncovered(world: &World, scope: &Scope, plan: bool, report:
     }
     report.plan = plan;
     report.total_unknown = true;
-    report.findings.extend(lines);
-    report.fault = Some(Fault {
-        reason: "no-runner".into(),
-        slower_path: "declare a runner of the file's kind whose roots hold it (for Swift, a root at its package), \
-                      or add its folder to a runner's roots in jin.toml.".into(),
-    });
+    report.refusal = Some(report.refusal.take().into_iter().chain(lines).collect::<Vec<_>>().join("\n"));
     Ok(true)
 }
 
@@ -31,7 +26,12 @@ fn uncovered(world: &World, scope: &Scope) -> Result<Vec<String>, String> {
         if covered(world, scope, file)? {
             continue;
         }
-        lines.push(format!("{file}: no runner lists tests for it."));
+        let runner = if file.ends_with(".swift") {
+            "a swift runner with a root at its package"
+        } else {
+            "a runner of its kind whose roots hold it"
+        };
+        lines.push(format!("{file}: no runner lists tests for it. Fix: declare {runner}, or add its folder to a runner's roots in jin.toml."));
     }
     Ok(lines)
 }

@@ -18,7 +18,7 @@ impl Report {
                 .iter()
                 .map(|(case, why)| entry(&case.id, None, "unproven", 0.0, false, why, "")),
         );
-        let mut report = json!({
+        let report = json!({
             "exit": self.exit, "inventory": (!self.plan && !self.total_unknown).then_some(self.inventory), "answered": self.answered.len() + self.held,
             "ran": self.ran.len(), "remaining": self.remaining, "tests": tests, "refusal": self.refusal,
             "left_out": self.left_out.iter().map(|(test, path)| json!({"test": test, "path": path})).collect::<Vec<_>>(),
@@ -26,9 +26,6 @@ impl Report {
             "receipts": self.receipts, "not_run": self.not_run, "planned": self.planned, "size": self.size,
             "default_base": self.default_base, "wide": self.wide
         });
-        if let Some(fault) = &self.fault {
-            report["fault"] = json!({"reason": fault.reason, "slower_path": fault.slower_path});
-        }
         report.to_string()
     }
 }
