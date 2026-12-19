@@ -1038,6 +1038,13 @@ This holds for every program Jin traces, the steps of a build included, and for 
   The run goes on untraced, as a tool Jin cannot trace does, and Jin names the fault.
 - **A tracer the system does not let trace** is the system's protection, not a fault in the tracer. The run goes on
   untraced, as above, and is not named as a fault.
+- **A program whose inputs nothing tells** is one that a test started, that the repository builds and that Jin had
+  not seen before, when neither its compiler's trace nor its dependency file (`.d`) is there to say what it is built
+  from. Cargo removing the dependency file is one cause. The test's result is kept, failure or pass. Jin takes it to
+  cover every file the repository tracks, so any change to the repository makes it stale, and Jin never keeps it
+  against inputs it does not know. Jin names the program, with `inputs not known` as the reason. A later build that
+  Jin sees, traced or with its dependency file, tells what the program is built from, and from then on the test's
+  result covers what it covers as usual.
 - **None of these is ever a tool fault that ends the call, or a refusal** (rule 14.6).
 
 The test runs as usual and its result is stored; only the reads the tracer did not see go unobserved. It is never
@@ -1224,7 +1231,9 @@ tell which store is its own. A call that needs neither, such as `new-test`, goes
 next part of a Cargo file split under rule 10.9.
 
 Where Jin must run a test again to establish what a newly discovered program was built from, the first run supplies
-no pass. A failure it reported is kept (rule 4.21).
+no pass. A failure it reported is kept (rule 4.21). Where no run would tell, because nothing says what the program
+is built from, Jin does not run the test again. The result is kept and taken to cover every file the repository
+tracks (rule 11.5).
 
 A run during which a file it read or is built from changed is not kept: it may have read the file in one state and be
 stored against another. Its tests are left to run, and the next call runs them again, since what they read has
@@ -1401,6 +1410,7 @@ The feedback, by the rule that makes it:
 | `code slop warning: test too deep`, printed first | 13.4 |
 | A fault log Jin could not write, once per call | 13.5 |
 | Reads not observed: test tools run untraced, and programs the system protects from tracing | 11.5 |
+| A program whose inputs nothing tells: the program, `inputs not known`, and the tests whose results cover the repository | 11.5 |
 | Which commit's test build cache a run started from, or that it had none | 11.10 |
 | A Cargo test binary whose listing Jin could not read: the binary, the listing and the line | 11.11 |
 | A test file run still going, on standard error at 30 seconds and at each doubling | 13.6 |
