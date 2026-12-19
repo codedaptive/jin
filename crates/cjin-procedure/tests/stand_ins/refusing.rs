@@ -90,7 +90,7 @@ impl Observations for Refusing<'_> {
         self.0.unsettled_among(prefixes)
     }
     fn output_for(&self, id: &str) -> Result<Option<String>, String> {
-        check_unusable!(self, "output_for");
+        check_unusable!(self);
         if let Some(error) = self.3.as_ref().or(self.10.as_ref()) { return Err(error.clone()); }
         self.0.output_for(id)
     }
