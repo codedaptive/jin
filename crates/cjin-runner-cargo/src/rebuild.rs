@@ -73,7 +73,8 @@ impl Cargo<'_> {
         }
         if trace.code != Some(0) {
             let tail: Vec<_> = trace.output.lines().filter(|l| !l.starts_with("{\"reason\":\"compiler-artifact\"")).rev().take(10).collect();
-            return Err(format!("Cargo build failed {}: {}", trace.why, tail.join("\n")));
+            let prefix = if trace.code.is_some() { "1:" } else { "4:" };
+            return Err(format!("{prefix}Cargo build failed {}: {}", trace.why, tail.join("\n")));
         }
         Ok(trace)
     }

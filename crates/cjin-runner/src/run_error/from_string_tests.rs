@@ -9,6 +9,7 @@ fn only_the_bound_leaves_the_run_bounded() {
         (bound, RunError::Bounded { message: bound.into(), kept: vec![] }),
         (deadline, RunError::Fatal(deadline.into())),
         ("build failed", RunError::Fatal("build failed".into())),
+        ("1:the Swift build of the tests of app failed: error: x", RunError::Fatal("1:the Swift build of the tests of app failed: error: x".into())),
     ] {
         assert_eq!(RunError::from(text.to_owned()), expected, "{text}");
     }

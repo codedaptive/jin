@@ -31,6 +31,9 @@ mod drained;
 mod ended;
 #[cfg(test)]
 mod ended_tests;
+mod build_output;
+#[cfg(test)]
+mod build_output_tests;
 mod wait_end;
 pub use wait_end::WaitEnd;
 mod wait_stoppable;
