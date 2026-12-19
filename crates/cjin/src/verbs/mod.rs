@@ -24,6 +24,9 @@ mod init_measure_tests;
 mod init_questions_tests;
 #[cfg(test)]
 mod init_zoned_tests;
+mod level_filter;
+#[cfg(test)]
+mod level_filter_tests;
 mod linked_away;
 mod new_test;
 mod own_uses;
@@ -33,6 +36,7 @@ mod show;
 mod split_uses;
 #[cfg(test)]
 mod split_uses_tests;
+mod stored_place;
 mod tests_for;
 mod ting_fault;
 #[cfg(test)]

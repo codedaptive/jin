@@ -5,6 +5,7 @@ mod command;
 mod execute;
 mod into_error;
 mod refused;
+mod snapshot;
 mod stop;
 mod verdict;
 pub mod homebrew;

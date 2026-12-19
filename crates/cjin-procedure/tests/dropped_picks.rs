@@ -1,4 +1,4 @@
-// codechi:test zut
+// codechi:test zit
 mod stand_ins;
 use cjin_store::Receipts;
 use stand_ins::{ran, Repo};
