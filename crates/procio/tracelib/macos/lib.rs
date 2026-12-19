@@ -31,9 +31,6 @@ mod record_read;
 mod report_fd;
 mod runtime;
 mod signature;
-mod sign;
-mod signed_copy;
-mod original_hash;
 mod substitute;
 mod sys;
 #[path = "../../src/trace/macos/tool_image.rs"]

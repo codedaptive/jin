@@ -3,7 +3,6 @@
 use crate::env_var::env_var;
 use crate::signature::{signature, Signature};
 use crate::under_protected_folder::under_protected_folder;
-use crate::signed_copy::signed_copy;
 use crate::substitute::Substitute;
 use crate::tool_image::HARDENED;
 use std::ffi::{CString, OsStr};
@@ -40,17 +39,11 @@ pub(super) fn runtime(config: &crate::config::Config, asked: &[u8]) -> Option<Su
     {
         return if alias { redirect(&original, None, false) } else { None };
     }
-    let Some((file, cause)) = candidate(&original) else {
+    let Some((_, cause)) = candidate(&original) else {
         return if alias { redirect(&original, None, false) } else { None };
     };
-    if let Some(cause) = cause {
-        return redirect(&original, Some(format!("cannot prepare traced copy: {cause}")), true);
-    }
-    let link = alias || on_path(tools, name).as_deref() == Some(&original);
-    match signed_copy(tools, name, file, link) {
-        Ok(copy) => redirect(&copy, None, false),
-        Err(error) => redirect(&original, Some(format!("cannot prepare traced copy: {error}")), false),
-    }
+    let cause = cause.unwrap_or("a system tool runs as itself");
+    redirect(&original, Some(format!("cannot prepare traced copy: {cause}")), true)
 }
 
 fn candidate(path: &Path) -> Option<(File, Option<&'static str>)> {
