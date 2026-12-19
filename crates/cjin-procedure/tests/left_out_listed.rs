@@ -4,7 +4,7 @@ use cjin_store::Receipts;
 use stand_ins::{ran, Repo};
 
 macro_rules! listed_folder_cases {
-    ($($name:ident: ($sparse:expr, $left_out:expr)),+ $(,)?) => {
+    ($($name:ident: ($stored:expr, $sparse:expr, $left_out:expr)),+ $(,)?) => {
         $(#[test]
         fn $name() {
             let mut repo = Repo::new();
@@ -14,9 +14,11 @@ macro_rules! listed_folder_cases {
             }
             let test = "py:a/test_one.py::test_one";
             repo.lists.insert(test.into(), vec!["a/data".into()]);
-            let (first, proved) = repo.prove("zut", Some("a"), false, true);
-            assert!(proved.is_ok(), "{proved:?} {}", first.text());
-            assert!(ran(&first).iter().any(|t| t == test), "{}", first.text());
+            if $stored {
+                let (first, proved) = repo.prove("zut", Some("a"), false, true);
+                assert!(proved.is_ok(), "{proved:?} {}", first.text());
+                assert!(ran(&first).iter().any(|t| t == test), "{}", first.text());
+            }
             repo.sparse = $sparse.map(String::from).to_vec();
             repo.edit("a/src.py", "2");
             let (report, proved) = repo.prove("zut", Some("a"), false, false);
@@ -35,6 +37,7 @@ macro_rules! listed_folder_cases {
 }
 
 listed_folder_cases! {
-    stored_list_wholly_left_out: (["a/data/x.py", "a/data/y.py"], true),
-    stored_list_partly_left_out: (["a/data/x.py"], false),
+    stored_list_wholly_left_out: (true, ["a/data/x.py", "a/data/y.py"], true),
+    stored_list_partly_left_out: (true, ["a/data/x.py"], false),
+    new_list_wholly_left_out: (false, ["a/data/x.py", "a/data/y.py"], true),
 }
