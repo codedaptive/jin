@@ -94,6 +94,8 @@ mod pinned_elsewhere;
 mod rows_from_dep_info;
 mod run_command;
 mod runner_for_cargo;
+#[cfg(test)]
+mod runner_for_cargo_tests;
 mod validated_copy;
 mod workspace_meta;
 mod package_of;
