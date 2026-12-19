@@ -3,11 +3,11 @@ use cjin_cases::{RunnerConfig, TestCase};
 use cjin_rows::Row;
 use cjin_runner::{Discovery, ListingError, RunError, Runner, TestRun};
 use std::collections::BTreeMap;
-/// Cases in a single source, indexed by their stable identifiers.
 #[derive(Default)]
 pub struct Fake {
     pub listing_error: Option<ListingError>,
     pub ignored: Vec<String>,
+    pub needs_features: Vec<String>,
     pub rows: Vec<Row>,
     pub results: BTreeMap<String, Result<TestRun, RunError>>,
     pub built_from: BTreeMap<(String, String), bool>,
@@ -17,7 +17,7 @@ impl Runner for Fake {
         if let Some(error) = &self.listing_error {
             return Err(error.clone());
         }
-        Ok(Discovery { ignored: self.ignored.clone(), rows: self.rows.clone(), tests: self.results.keys().cloned().collect() })
+        Ok(Discovery { ignored: self.ignored.clone(), rows: self.rows.clone(), tests: self.results.keys().cloned().collect(), needs_features: self.needs_features.clone() })
     }
     fn stored_file_of(&self, _case: &TestCase) -> Result<Option<String>, String> {
         Ok(None)
