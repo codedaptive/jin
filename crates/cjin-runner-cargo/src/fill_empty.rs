@@ -4,7 +4,7 @@ use super::reserved::reserved;
 use super::reserved_names::RESERVED_NAMES;
 use super::skip::SKIP;
 use super::Cargo;
-use cjin_runner::{cache_choice, caches, is_ancestor};
+use cjin_runner::{cache_choice, caches, commit_exists, is_ancestor};
 use std::{fs, io, path::Path};
 
 impl Cargo<'_> {
@@ -17,7 +17,11 @@ impl Cargo<'_> {
         }
         let dir = self.cache_dir(workspace);
         let names: Vec<_> = caches(&dir).into_iter().map(|(name, _)| name).collect();
-        let Some(chosen) = cache_choice(sha, &names, &|a, b| is_ancestor(top, a, b))? else { return Ok(None) };
+        let (chosen, gone) = cache_choice(sha, &names, &|name| commit_exists(top, name), &|a, b| is_ancestor(top, a, b))?;
+        for name in &gone {
+            cjin_runner::remove_cache(&dir, name);
+        }
+        let Some(chosen) = chosen else { return Ok(None) };
         let source = dir.join(&chosen);
         let Some(origin) = Origin::read(&source).filter(|origin| origin.commit == chosen) else { return Ok(None) };
         if cjin_runner::fill_marked(target, RESERVED_NAMES, || {

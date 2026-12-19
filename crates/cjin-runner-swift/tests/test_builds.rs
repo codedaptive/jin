@@ -121,6 +121,32 @@ fn ancestor_fill_and_prune_changed_target() {
 }
 
 #[test]
+fn ancestor_fill_skips_and_removes_gone_commit() {
+    let dir = Sandbox::new();
+    let top_a = dir.0.join("a");
+    fs::create_dir(&top_a).unwrap();
+    git(&top_a, &["init", "-q"]);
+    git(&top_a, &["commit", "-q", "--allow-empty", "-m", "ancestor"]);
+    let ancestor = git(&top_a, &["rev-parse", "HEAD"]);
+    git(&top_a, &["commit", "-q", "--allow-empty", "-m", "child"]);
+    let child = git(&top_a, &["rev-parse", "HEAD"]);
+    let top_b = dir.0.join("b");
+    git(&dir.0, &["clone", "-q", top_a.to_str().unwrap(), top_b.to_str().unwrap()]);
+    let first = TestBuilds::new(&dir.0, &top_a, Some(ancestor.clone()));
+    let slot = first.hold("pkg").unwrap();
+    file(&slot, "product");
+    first.place("pkg", &record());
+    let gone = dir.0.join("swift/cache/pkg/0000000000000000000000000000000000000000");
+    fs::create_dir(&gone).unwrap();
+    fs::write(gone.join(".cjin-origin"), "gone").unwrap();
+    let second = TestBuilds::new(&dir.0, &top_b, Some(child));
+    let filled = second.hold("pkg").unwrap();
+    assert!(second.started("pkg").unwrap().contains(&format!("started from the cache of commit {ancestor}")));
+    assert!(filled.join("product").exists());
+    assert!(!gone.exists());
+}
+
+#[test]
 fn prune_manifest_and_hyphenated_module_artifacts() {
     let dir = Sandbox::new();
     let commit = "a".repeat(40);
@@ -297,5 +323,5 @@ fn a_git_fault_in_the_cache_choice_is_the_git_tool_fault() {
     first.place("pkg", &record());
     let second = TestBuilds::new(&dir.0, &dir.0, Some("b".repeat(40)));
     let fault = second.hold("pkg").unwrap_err();
-    assert!(fault.starts_with("4:git merge-base --is-ancestor"), "{fault}");
+    assert!(fault.starts_with("4:git cat-file -e"), "{fault}");
 }

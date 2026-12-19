@@ -26,15 +26,12 @@ impl TestBuilds {
             let _ = fs::remove_dir_all(temp);
             return;
         }
-        trim(&dir, &id);
+        trim(&dir);
     }
 }
 
-fn trim(dir: &Path, id: &str) {
+fn trim(dir: &Path) {
     for name in evicted(&caches(dir), 3) {
-        let old = dir.join(format!(".old-{id}-{name}"));
-        if fs::rename(dir.join(name), &old).is_ok() {
-            let _ = fs::remove_dir_all(old);
-        }
+        cjin_runner::remove_cache(dir, &name);
     }
 }

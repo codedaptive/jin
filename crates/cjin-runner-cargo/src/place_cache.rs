@@ -32,10 +32,7 @@ impl Cargo<'_> {
             return Ok(());
         }
         for name in evicted(&caches(&dir), 3) {
-            let old = dir.join(format!(".old-{name}-{suffix}"));
-            if fs::rename(dir.join(name), &old).is_ok() {
-                let _ = fs::remove_dir_all(old);
-            }
+            cjin_runner::remove_cache(&dir, &name);
         }
         Ok(())
     }
