@@ -112,6 +112,28 @@ fn missing_env_release_session_name_receipt_and_selection() {
 }
 
 #[test]
+fn missing_env_release_session_name_holds_after_rerun() {
+    let mut repo = Repo::new();
+    repo.edit("a/unreached.txt", "1");
+    repo.base.insert("a/unreached.txt".into(), "1".into());
+    let (_, proved) = repo.prove("zut", Some("a"), false, true);
+    proved.unwrap();
+    repo.caller_env.push("SSH_AUTH_SOCK".into());
+    repo.env.insert("SSH_AUTH_SOCK".into(), "/private/agent.sock".into());
+    let (rerun, proved) = repo.prove("zut", Some("a"), false, false);
+    proved.unwrap();
+    assert_eq!(ran(&rerun), [id("a/test_one.py"), id("a/test_three.py")], "{}", rerun.text());
+    repo.edit("a/unreached.txt", "2");
+    let (report, proved) = repo.prove("zut", Some("a"), false, true);
+    proved.unwrap();
+    let text = report.text();
+    assert_eq!(ran(&report), Vec::<String>::new(), "{text}");
+    assert!(text.contains("answered pass py:a/test_one.py::test_one"), "{text}");
+    assert!(text.contains("answered pass py:a/test_three.py::test_three"), "{text}");
+    assert_eq!(report.exit, 0, "{text}");
+}
+
+#[test]
 fn missing_env_release_plan_names_selected_test_without_running() {
     let mut repo = Repo::new();
     repo.prove("zut", Some("a"), false, true).1.unwrap();
