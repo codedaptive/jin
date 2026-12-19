@@ -3,7 +3,14 @@ mod answer_of;
 mod ask;
 mod bounded_rows;
 mod bounded_rows_source;
+mod caller_env_moved;
+mod caller_env_now;
 mod cases;
+mod env_changed;
+mod missing_env;
+#[cfg(test)]
+#[path = "missing_env_tests.rs"]
+mod missing_env_tests;
 mod claimed;
 mod current_declared;
 mod declaration;

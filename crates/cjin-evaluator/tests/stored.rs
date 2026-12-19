@@ -28,7 +28,6 @@ fn rows_outside_the_code_keep_their_stored_hash() {
         Row::new(DECL, "python:py", "old environment"),
         Row::new(DECL, "platform", "another-platform"),
         Row::new(DECL, "isolation:a.py", "another isolation"),
-        Row::new(ENV, "RUSTFLAGS", "an older flag"),
     ] {
         assert_eq!(eval.current(&row), row.hash, "{row:?}");
     }
@@ -64,6 +63,8 @@ env_rows! {
     env_current_abc: ("CJIN_ENV_INPUTS_CURRENT_A", Some("abc"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", true),
     env_current_empty: ("CJIN_ENV_INPUTS_CURRENT_B", Some(""), "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", true),
     env_current_unset: ("CJIN_ENV_INPUTS_CURRENT_C", None::<&str>, "unset", true),
+    env_current_session: ("TERM_PROGRAM_CJIN_ENV_INPUTS", Some("abc"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", true),
+    env_current_cargo_profile: ("CARGO_PROFILE_CJIN_ENV_INPUTS", Some("abc"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", true),
 }
 
 #[test]

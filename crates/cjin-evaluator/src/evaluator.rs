@@ -66,12 +66,7 @@ impl Evaluator {
         self
     }
 
-    /// A row's hash now, read again even for a kept row; a session variable keeps its stored hash.
     pub(super) fn fresh(&self, row: &Row) -> String {
-        if row.kind == ENV && session::volatile(&row.name) {
-            return row.hash.clone();
-        }
-        // Two tests can list the same directory and leave different files.
         if row.kind == LIST {
             if let Some((_, excluded)) = row.hash.split_once('/') {
                 return self.filtered_listing(&row.name, excluded);
