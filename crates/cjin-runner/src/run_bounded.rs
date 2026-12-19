@@ -10,6 +10,6 @@ pub fn run_bounded(command: &mut Command) -> Result<Ended, String> {
     let (mut child, mut family) = held_spawn(command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()))
         .map_err(|e| format!("{program}: {e}"))?;
     let pipes = Pipes::take(&mut child);
-    let end = crate::wait_stoppable(&mut child, &mut family, Some(std::time::Instant::now() + limit))?;
+    let end = family.wait(&mut child, Some(std::time::Instant::now() + limit))?;
     Ok(Ended::from_drained(&program, end, pipes.drain(), limit, bounded))
 }

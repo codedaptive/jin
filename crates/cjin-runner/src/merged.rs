@@ -20,6 +20,6 @@ pub fn run_bounded_merged(command: &mut Command) -> Result<Ended, String> {
     #[cfg(not(unix))]
     let id = None;
     let pipes = Pipes::merged(reader, id);
-    let end = crate::wait_stoppable(&mut child, &mut family, Some(std::time::Instant::now() + limit))?;
+    let end = family.wait(&mut child, Some(std::time::Instant::now() + limit))?;
     Ok(Ended::from_drained(&program, end, pipes.drain(), limit, bounded))
 }

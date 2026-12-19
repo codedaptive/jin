@@ -64,6 +64,7 @@ mod take_held_open_line;
 mod family;
 mod family_end;
 mod family_stop;
+mod family_wait;
 mod held_spawn;
 pub use held_spawn::held_spawn;
 pub use family::Family;
