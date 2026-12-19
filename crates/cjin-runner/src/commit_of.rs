@@ -1,9 +1,7 @@
-use crate::run_bounded;
-use std::{path::Path, process::Command};
+use crate::git_call::git_call;
+use std::path::Path;
 
-pub fn commit_of(top: &Path, rev: &str) -> Option<String> {
-    let mut git = Command::new("git");
-    git.arg("-C").arg(top).args(["rev-parse", "--verify", "--end-of-options", &format!("{rev}^{{commit}}")]);
-    let output = run_bounded(&mut git).ok()?.output("git rev-parse", "git").ok()?;
-    Some(output.trim().to_owned())
+pub fn commit_of(top: &Path, rev: &str) -> Result<String, String> {
+    let (_, stdout) = git_call(top, &["rev-parse", "--verify", "--end-of-options", &format!("{rev}^{{commit}}")], &[0])?;
+    Ok(stdout.trim().to_owned())
 }
