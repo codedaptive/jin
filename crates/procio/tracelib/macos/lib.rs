@@ -1,24 +1,18 @@
-//! jintrace: the learning tracer's library on macOS (spec s8 "A learning run"). procio names it in
-//! `DYLD_INSERT_LIBRARIES`. Each process appends records to its own file in every folder
-//! listed in `JIN_TRACE_DIR`. Spawn and exec carry the library and the folders to the next
-//! program. Without `JIN_TRACE_DIR` the hooks pass calls through unchanged.
-//!
-//! Procio describes the record format in `src/trace/macos/report_record.rs`.
-//!
-//! Built by procio's `build.rs` with plain rustc: std only, no crates, `panic=abort`, so no code here may panic.
-
 mod accepted_unseen;
 mod await_start;
 mod config;
 mod env_var;
 mod executable_path;
 mod hook_access;
+mod hook_addchdir;
+mod hook_addfchdir;
 mod hook_create;
+mod hook_destroy;
 mod hook_exec;
 mod hook_getattrlist;
+mod hook_init;
 mod hook_open;
 mod hook_posix_spawn;
-mod hook_spawn_folder;
 mod hook_stat;
 mod in_place;
 mod init;
@@ -32,6 +26,7 @@ mod record_args;
 mod record_bytes;
 mod record_exec;
 mod record_read;
+mod remember;
 mod report_fd;
 mod runtime;
 mod signature;
@@ -42,6 +37,7 @@ mod started_by_test;
 mod system_folders;
 mod system_program;
 mod signed_copy;
+mod slot;
 mod original_hash;
 mod substitute;
 mod sys;
@@ -50,9 +46,9 @@ mod tool_image;
 #[path = "../../src/trace/macos/trace_env.rs"]
 mod trace_env;
 mod traced_envp;
+mod write_read;
 mod write_record;
 
-/// One entry of dyld's interpose table: calls to `original` from other images go to `replacement`.
 #[repr(C)]
 struct Interpose {
     replacement: *const (),
@@ -63,19 +59,24 @@ struct Interpose {
 // threads is sound.
 unsafe impl Sync for Interpose {}
 
-/// dyld reads `__DATA,__interpose` of an inserted image and binds every other image's calls to each `original`
-/// to its `replacement`. The names bound on arm64 are the plain ones (`_stat`, not `_stat$INODE64`); the hook
-/// files pick the x86_64 names.
 #[used]
 #[link_section = "__DATA,__interpose"]
-static INTERPOSE: [Interpose; 18] = [
+static INTERPOSE: [Interpose; 20] = [
     Interpose {
-        replacement: hook_spawn_folder::hook_addchdir as *const (),
-        original: hook_spawn_folder::posix_spawn_file_actions_addchdir_np as *const (),
+        replacement: hook_addchdir::hook_addchdir as *const (),
+        original: hook_addchdir::posix_spawn_file_actions_addchdir_np as *const (),
     },
     Interpose {
-        replacement: hook_spawn_folder::hook_destroy as *const (),
-        original: hook_spawn_folder::posix_spawn_file_actions_destroy as *const (),
+        replacement: hook_addfchdir::hook_addfchdir as *const (),
+        original: hook_addfchdir::posix_spawn_file_actions_addfchdir_np as *const (),
+    },
+    Interpose {
+        replacement: hook_destroy::hook_destroy as *const (),
+        original: hook_destroy::posix_spawn_file_actions_destroy as *const (),
+    },
+    Interpose {
+        replacement: hook_init::hook_init as *const (),
+        original: hook_init::posix_spawn_file_actions_init as *const (),
     },
     Interpose { replacement: hook_create::hook_mkdir as *const (), original: hook_create::mkdir as *const () },
     Interpose { replacement: hook_create::hook_mkdirat as *const (), original: hook_create::mkdirat as *const () },
