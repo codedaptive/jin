@@ -43,8 +43,8 @@ fn notes() -> Vec<Note> {
 fn check(ting: &dyn Ting) {
     assert_eq!(ting.ready(), Ok(()));
     assert_eq!(ting.test_files().unwrap(), [
-        TestFile::new("a.rs"),
-        TestFile::new("tests/b.rs"),
+        TestFile { path: "a.rs".into(), level: Some("zut".into()) },
+        TestFile { path: "tests/b.rs".into(), level: None },
     ]);
     assert_eq!(ting.reach(&["src/x.rs".into(), "src/y.rs".into()]).unwrap(), Reach {
         tests: [("a.rs".into(), Some("zut".into())), ("tests/b.rs".into(), None)].into(),
@@ -66,8 +66,8 @@ fn both_answer_the_same_questions() {
     check(&script(dir.path(), ANSWERS));
     let fake = Fake {
         files: vec![
-            TestFile::new("a.rs"),
-            TestFile::new("tests/b.rs"),
+            TestFile { path: "a.rs".into(), level: Some("zut".into()) },
+            TestFile { path: "tests/b.rs".into(), level: None },
         ],
         reaches: [
             ("src/x.rs".into(), Reach {
