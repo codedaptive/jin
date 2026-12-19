@@ -31,8 +31,7 @@ pub(crate) fn prove(args: &ProveArgs) -> i32 {
             Err(message) => return crate::verbs::problem(report, &message, args.json, true),
         }
     }
-    println!("{}", if args.json { report.json() } else { report.text() });
-    report.exit
+    crate::answer::answer(&format!("{}\n", if args.json { report.json() } else { report.text() }), report.exit)
 }
 
 fn prove_inner(args: &ProveArgs, bound: &Bound, report: &mut Report) -> Result<(), String> {
