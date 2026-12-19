@@ -1,7 +1,7 @@
 use crate::tool_fault::tool_fault;
 use crate::context::open_context;
 use crate::missing_reads::MissingReads;
-use crate::store_call::StoreCall;
+use crate::store_call::{CallKind, StoreCall};
 use crate::with_store::with_store;
 use ccsrv_db::OpenMode;
 use cjin_procedure::World;
@@ -40,7 +40,7 @@ fn proven_inner(args: &[String], report: &mut Report) -> Result<(), String> {
     if let Some(name) = zone.as_ref().filter(|name| !ctx.config.zones.iter().any(|z| z.name == **name)) {
         return Err(usage(&format!("jin.toml declares no zone {name}.")));
     }
-    let call = StoreCall::new();
+    let call = StoreCall::new().kind(CallKind::Proven);
     with_store(&ctx, OpenMode::ReadOnly, &call, &mut |store| {
         *report = Report::default();
         let reads = MissingReads::new(store, &call);
