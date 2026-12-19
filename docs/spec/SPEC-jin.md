@@ -1610,6 +1610,10 @@ A run during which a file it read or is built from changed is not kept: it may h
 stored against another. Its tests are left to run, and the next call runs them again, since what they read has
 changed. The call exits 5 (rule 9.1). A failure the run reported is still kept (rule 4.21).
 
+A file the build tool made and writes again with the same bytes, in a build Jin ran for this run, and that nothing
+else wrote, has not changed: Cargo on macOS copies each build script's program afresh on every call. A write by
+anything else, or with other bytes, is a change, and Jin looks for those first. [answer]
+
 A result kept from a killed or stopped run is saved exactly as one from a run that ended. No receipt is written from
 a run Jin stopped (rule 10.10). A long run holds little in memory. [r51, r88, Bob]
 
