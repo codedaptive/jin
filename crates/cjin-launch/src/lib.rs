@@ -64,6 +64,7 @@ impl Launch {
         report: &mut Report,
         jobs: usize,
         ready: impl Fn(Duration) -> bool + Sync,
+        versions: impl Fn(&str) -> Option<Vec<(String, String)>> + Sync,
         run: impl Fn(&[&TestCase]) -> Result<Vec<TestRun>, RunError> + Sync,
     ) -> Result<(), String> {
         let (starts, units): (Vec<_>, Vec<_>) = self.units(cases).into_iter().unzip();
@@ -99,7 +100,7 @@ impl Launch {
                     Err(()) => go_on = false,
                 }
             }
-            record::record(this, db, platform, report, completed, &mut read_left_out, &unusable);
+            record::record(this, db, platform, report, completed, &mut read_left_out, &unusable, &versions);
             go_on && left.result.is_ok()
         });
         left.launched = started;

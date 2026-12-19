@@ -84,6 +84,10 @@ impl Observations for FailingStore {
     fn save_runs(&self, runs: &[SavedRun]) -> Result<Vec<String>, String> {
         self.check("save_runs", true)?; self.memory.save_runs(runs)
     }
+    fn save_runs_made_with(&self, runs: &[SavedRun], runner: &str, tools: &[(String, String)]) -> Result<Vec<String>, String> {
+        self.check(if self.failure == runner { runner } else { "save_runs_made_with" }, true)?;
+        self.memory.save_runs_made_with(runs, runner, tools)
+    }
     fn forget_test(&self, test: &str, keys: &[String]) -> Result<usize, String> {
         self.check("forget_test", true)?; self.memory.forget_test(test, keys)
     }
@@ -120,6 +124,18 @@ impl Inventories for FailingStore {
 }
 
 impl History for FailingStore {
+    fn start_call(&self, pid: u32, started_ms: i64) -> Result<i64, String> {
+        self.check("start_call", true)?; self.memory.start_call(pid, started_ms)
+    }
+    fn unclosed_calls(&self) -> Result<Vec<OpenCall>, String> {
+        self.check("unclosed_calls", false)?; self.memory.unclosed_calls()
+    }
+    fn close_call(&self, id: i64, holder: Option<&Holder>) -> Result<(), String> {
+        self.check("close_call", true)?; self.memory.close_call(id, holder)
+    }
+    fn prune(&self, request: &Prune) -> Result<(), String> {
+        self.check("prune", true)?; self.memory.prune(request)
+    }
     fn pending_of(&self, tests: &[String]) -> Result<PendingTests, String> {
         self.check("pending_of", false)?; self.memory.pending_of(tests)
     }
@@ -143,6 +159,56 @@ impl History for FailingStore {
     }
 }
 
+#[test]
+fn failing_store_checks_and_forwards_start_call_and_unclosed_calls() {
+    let mut failed = Vec::new();
+    for (failure, start, open) in [
+        ("neither", Ok(1), Ok(vec![OpenCall { id: 1, pid: 42, started_ms: 123 }])),
+        ("start_call", Err("store unavailable"), Ok(vec![])),
+        ("unclosed_calls", Ok(1), Err("store unavailable")),
+    ] {
+        let store = FailingStore::new(failure, "store unavailable".into());
+        let started = store.start_call(42, 123);
+        let listed = store.unclosed_calls();
+        if started != start.map_err(String::from) || listed != open.map_err(String::from) {
+            failed.push((failure, started, listed));
+        } else if failure == "neither" {
+            assert_eq!(store.close_call(start.unwrap(), None), Ok(()));
+            assert_eq!(store.unclosed_calls(), Ok(vec![]));
+        }
+    }
+    assert!(failed.is_empty(), "failed rows: {failed:?}");
+}
+
+#[test]
+fn failing_store_checks_and_forwards_close_call_and_prune() {
+    for (failure, close, prune, open, held, spare) in [
+        ("close_call", Err("store unavailable"), Ok(()), 1, None, None),
+        ("prune", Ok(()), Err("store unavailable"), 0, Some("held"), Some("spare")),
+        ("neither", Ok(()), Ok(()), 0, Some("held"), None),
+    ] {
+        let store = FailingStore::new(failure, "store unavailable".into());
+        let id = store.memory.start_call(42, 1).unwrap();
+        let runs = ["held", "spare"].map(|output| SavedRun {
+            test: "py:a", key: "code", rows: &[], duration_ms: 1, platform: "test",
+            outcome: "pass", output, caller: "test", group: None,
+        });
+        let ids = store.save_runs_made_with(&runs, "py", &[("python".into(), "3.11".into())]).unwrap();
+        let holder = Holder {
+            folder: "repo".into(), commit: Some("tip".into()), results: vec![ids[0].clone()], receipts: vec![],
+        };
+        let request = Prune {
+            versions: vec![("py".into(), vec![("python".into(), "3.12".into())])],
+            live: Some(Live { folders: vec!["repo".into()], commits: vec![] }),
+        };
+        assert_eq!(store.close_call(id, Some(&holder)), close.map_err(String::from), "{failure}");
+        assert_eq!(store.memory.unclosed_calls().unwrap().len(), open, "{failure}");
+        assert_eq!(store.prune(&request), prune.map_err(String::from), "{failure}");
+        assert_eq!(store.memory.output_for(&ids[0]).unwrap().as_deref(), held, "{failure}");
+        assert_eq!(store.memory.output_for(&ids[1]).unwrap().as_deref(), spare, "{failure}");
+    }
+}
+
 fn passed() -> TestRun {
     TestRun {
         reason: None,
@@ -158,7 +224,7 @@ fn exercise(store: &(dyn Store + Sync), mode: &str) -> (Result<(), String>, Repo
     }).collect();
     let mut report = Report::default();
     let first_attempt = AtomicBool::new(true);
-    let result = Launch::default().run(store, "test", &cases, &mut report, 1, |_| true, |unit| {
+    let result = Launch::default().run(store, "test", &cases, &mut report, 1, |_| true, |_| None, |unit| {
         if unit[0].id == "py:tests/test_a.py::test_a" {
             let learned = mode == "learn_always" || (mode == "learn_program" && first_attempt.swap(false, SeqCst));
             if learned {
@@ -177,14 +243,33 @@ fn exercise(store: &(dyn Store + Sync), mode: &str) -> (Result<(), String>, Repo
 }
 
 #[test]
+fn run_reports_one_store_failure_and_keeps_the_first_runners_output() {
+    let cases = ["first", "second"].map(|runner| (TestCase {
+        id: format!("{runner}:pair.py::A"), runner: runner.into(), kind: TestKind::Pytest { node: "pair.py::A".into() },
+    }, vec![]));
+    let store = FailingStore::new("second", "store unavailable".into());
+    let mut report = Report::default();
+    Launch::default().run(&store, "test", &cases, &mut report, 1, |_| true, |_| None, |unit| {
+        Ok(unit.iter().map(|case| TestRun { output: case.id.clone(), ..passed() }).collect())
+    }).unwrap();
+    assert_eq!(report.findings, ["store unusable for this call: save_runs_made_with: store unavailable"]);
+    assert_eq!(report.ran.len(), 2);
+    for (index, output) in [(0, Some("first:pair.py::A")), (1, None)] {
+        let id = &report.ran[index].result_id;
+        assert_eq!(id.is_empty(), output.is_none(), "{index}");
+        assert_eq!(store.output_for(id).unwrap().as_deref(), output, "{index}");
+    }
+}
+
+#[test]
 fn run_keeps_results_when_the_store_becomes_unusable() {
     let mut failed = Vec::new();
     let plain = "store unavailable";
-    let tagged = Unusable::new("save_runs: the store's reads passed their 60 s budget").to_string();
+    let tagged = Unusable::new("save_runs_made_with: the store's reads passed their 60 s budget").to_string();
     let (a, b) = ("py:tests/test_a.py::test_a", "py:tests/test_b.py::test_b");
     for (label, mode, method, text, findings, ran, pending) in [
-        ("save_runs fails", "save_runs", "save_runs", plain,
-            vec!["store unusable for this call: save_runs: store unavailable"], &[a, b][..], &[][..]),
+        ("save_runs_made_with fails", "save_runs", "save_runs_made_with", plain,
+            vec!["store unusable for this call: save_runs_made_with: store unavailable"], &[a, b][..], &[][..]),
         ("save_findings fails", "save_findings", "save_findings", plain,
             vec!["store unusable for this call: save_findings: store unavailable"], &[a, b], &[]),
         ("learn_program fails", "learn_program", "learn_program", plain,
@@ -193,8 +278,8 @@ fn run_keeps_results_when_the_store_becomes_unusable() {
             vec!["store unusable for this call: learn_program: store unavailable"], &[b], &[a]),
         ("save_pending fails", "save_pending", "save_pending", plain,
             vec!["edited", "store unusable for this call: save_pending: store unavailable"], &[b], &[a]),
-        ("tagged save_runs fails", "save_runs", "save_runs", tagged.as_str(),
-            vec!["store unusable for this call: save_runs: the store's reads passed their 60 s budget"], &[a, b], &[]),
+        ("tagged save_runs_made_with fails", "save_runs", "save_runs_made_with", tagged.as_str(),
+            vec!["store unusable for this call: save_runs_made_with: the store's reads passed their 60 s budget"], &[a, b], &[]),
     ] {
         let outcome = std::panic::catch_unwind(|| {
             let store = FailingStore::new(method, text.into());
