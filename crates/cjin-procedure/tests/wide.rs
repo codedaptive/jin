@@ -24,6 +24,31 @@ fn prove_asks_ting_once_at_the_start() {
 }
 
 #[test]
+fn wide_reason_in_proof_and_plan() {
+    for plan in [false, true] {
+        for (start, placement, expected) in [
+            (Some((Fresh, NotReady(NotReady::Silent(10)))), None, Some("Ting did not answer within 10 s")),
+            (None, Some(TooOld("0.9".into())), Some("Ting 0.9 is too old")),
+            (None, None, None),
+        ] {
+            let mut repo = Repo::new();
+            repo.edit("a/src.py", "2");
+            repo.ting_fails = start;
+            repo.placement_error = placement;
+            let (report, result) = repo.prove("zut", None, plan, false);
+            result.unwrap();
+            assert_eq!(report.wide.as_deref(), expected, "plan={plan}");
+            assert_eq!(report.exit, 0, "{}", report.text());
+            if plan {
+                assert!(report.ran.is_empty());
+            } else if repo.placement_error.is_some() {
+                assert_eq!(ran(&report), ["py:a/test_one.py::test_one", "py:a/test_three.py::test_three"]);
+            }
+        }
+    }
+}
+
+#[test]
 fn proven_never_asks_ting() {
     let mut repo = Repo::new();
     repo.edit("a/src.py", "2");
@@ -55,6 +80,34 @@ fn stops_do_not_start_a_wide_proof() {
         };
         if !ended || !report.ran.is_empty() || report.wide.is_some() {
             failures.push(format!("{expected:?}: {result:?} {}", report.text()));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
+fn placement_stop_keeps_the_walk_report() {
+    let stop = "ccting reach was ended because Jin was told to stop, with every process it started; nothing it printed was kept. The same command runs it again.";
+    let mut failures = Vec::new();
+    for (file, fault, error, exit, refusal, stopped) in [
+        ("a/src.py", true, Other(stop.into()), 4, Some("py:b: b listing"), true),
+        ("a/src.py", false, Other(stop.into()), 5, None, true),
+    ] {
+        let mut repo = Repo::new();
+        repo.edit(file, "2");
+        if fault {
+            repo.edit("b/src.py", "2");
+            repo.faulting.push("py:b".into());
+        }
+        repo.placement_error = Some(error);
+        let (report, result) = repo.prove("zut", None, false, false);
+        let kept = match refusal {
+            Some(token) => report.refusal.as_deref().is_some_and(|line| line.contains(token)),
+            None => report.refusal.is_none(),
+        };
+        if result.is_err() || report.exit != exit || report.wide.is_some() || !kept
+            || report.findings.iter().any(|line| line == stop) != stopped {
+            failures.push(format!("{file} fault={fault}: expected exit {exit}, got {}; wide {:?}; {result:?} {}", report.exit, report.wide, report.text()));
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
