@@ -25,7 +25,7 @@ fn removes_only_expired_results_and_unused_codes() {
         ("older only does not count", normal, vec![old, pass], vec![], vec![], vec!["o"], vec!["f"]),
         ("runner absent", normal, vec![absent], vec![], vec![], vec![], vec!["a"]),
         ("unknown version", normal, vec![unknown], vec![], vec![], vec![], vec!["a"]),
-        ("held", normal, vec![forgotten], vec!["x"], vec![], vec![], vec![]),
+        ("held", normal, vec![forgotten], vec!["x"], vec![], vec!["x"], vec!["a"]),
         ("live", normal, vec![old], vec![], vec!["o"], vec![], vec![]),
         ("live forgotten", normal, vec![forgotten], vec![], vec!["x"], vec!["x"], vec!["a"]),
         ("kept dispute", normal, vec![pass, fail, forgotten], vec!["f"], vec![], vec![], vec![]),
