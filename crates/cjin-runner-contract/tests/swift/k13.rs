@@ -167,7 +167,7 @@ echo "Test Case '-[ATests.ATests testA]' passed (0.001 seconds)."
 echo "Test Case '-[ATests.ATests testS]' started."
 echo "Test Case '-[ATests.ATests testS]' skipped (0.001 seconds)."
 {ending}"#);
-        package(&top, false, &run, |runner, config| {
+        package(&top, false, "", &run, |runner, config| {
             let result = runner.run_file(&[&case("ATests/testA", config), &case("ATests/testS", config)]);
             if ending.is_empty() {
                 let runs = result.unwrap();
@@ -186,7 +186,7 @@ echo "Test Case '-[ATests.ATests testS]' skipped (0.001 seconds)."
 echo "Test Case '-[ATests.ATests testS]' skipped (0.001 seconds)."
 exit 1
 "#;
-    package(&top, false, run, |runner, config| {
+    package(&top, false, "", run, |runner, config| {
         let alone = runner.run(&case("ATests/testS", config)).unwrap_or_else(|e| panic!("{e:?}"));
         assert_eq!((alone.outcome.as_str(), &alone.reason), ("error", &Some(cjin_runner::Reason::Unclear)), "{alone:?}");
     });
