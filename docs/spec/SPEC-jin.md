@@ -247,8 +247,7 @@ also stores the hashes of the declared `outside` files its tests carry (rule 8.3
 4.6 A receipt says what it stands for: every test of its node at that level (complete), or only the tests that have
 results (partial). A complete receipt means every listed test of the node at that level holds. A test that was left
 out makes the receipt partial, and the output says how many were left out: an undeclared test that has no level to
-run at (rule 3.5), a test that cannot be placed and whose level cannot be told (rule 7.5), and a test whose inputs a
-sparse folder does not hold (rule 4.9). [r34, r74, r81, creator, Bob]
+run at (rule 3.5), and a test whose inputs a sparse folder does not hold (rule 4.9). [r34, r74, r81, creator, Bob]
 
 4.7 Tests the change does not reach keep their stored results. A node's receipt is written when every one of its
 tests at that level that has a result holds, whether it ran now or earlier. The receipt is complete when every listed
@@ -575,8 +574,10 @@ it, and it is never the boundary of what a folder is responsible for. [design]
 7.5 When the test tool's listing gives no file for a test, Jin asks the declaration library where that test is
 declared (rule 7.1). A runner never reads source code to find it. A listed test Jin cannot place does not stop the
 listing. It belongs to its test target as a whole: it is selected when any file the target is built from changes. Its
-level is the level every declared test file of that target shares. When they differ, that one test is left out and
-named, and the receipt is partial (rule 4.6). Jin says once per run how many tests it could not place.
+level is the lowest level a declared test file of that target holds, so it runs in every call at that level or above
+(rule 6.1) and is never left out: when Jin cannot tell where a test is, it runs the test rather than skip it (section
+1, What makes a good test). Jin says once per run how many tests it could not place, and names them, so that a test
+Jin cannot trace to a file is seen and its design reviewed. [answer]
 
 Where a rule speaks of a test's own file (rules 4.10 and 6.4), such a test's own file is every file its target is
 built from. Its result covers them, and a change to any of them selects it, as above. A file it was seen to read that
