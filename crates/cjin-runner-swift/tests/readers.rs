@@ -4,9 +4,6 @@
 use cjin_runner_swift::{owner_and_name, place, testing, xctest};
 use cjin_ting::Declaration;
 
-/// The k9 review: SwiftPM's description gives each target its real module (`My_CoreTests` for `My-CoreTests`) and
-/// the files it is built from as SwiftPM resolves them: a new source git can see counts, one git ignores does not,
-/// resources count, and so do `Package.swift` and the targets it depends on; `Package.resolved` never does.
 #[test]
 fn a_package_description_gives_each_target_its_module_and_what_it_is_built_from() {
     let described = r#"{"dependencies": [{"identity": "money", "path": "/elsewhere/Money", "type": "fileSystem"}],
@@ -14,17 +11,25 @@ fn a_package_description_gives_each_target_its_module_and_what_it_is_built_from(
         "targets": [
         {"c99name": "My_CoreTests", "name": "My-CoreTests", "path": "Tests/My-CoreTests", "sources": ["t.swift"], "target_dependencies": ["My-Core"], "type": "test"},
         {"c99name": "My_Core", "name": "My-Core", "path": "Sources/My-Core", "sources": ["a.swift", "new.swift", "ignored.swift"],
-         "resources": [{"path": "/top/pkg/Sources/My-Core/data.json", "rule": {"copy": {}}}], "product_dependencies": ["Money"], "type": "library"},
+         "resources": [{"path": "/top/pkg/Sources/My-Core/data.json", "rule": {"copy": {}}}, {"path": "/top/pkg/assets", "rule": {"copy": {}}}],
+         "product_dependencies": ["Money"], "type": "library"},
         {"c99name": "Gen", "name": "Gen", "path": "Plugins/Gen", "sources": ["p.swift"], "type": "plugin"}
     ]}"#;
     let package = cjin_runner_swift::Package::from_describe(std::path::Path::new("/top"), "pkg", described).unwrap();
     let modules: Vec<(&str, &str, bool)> = package.targets.iter().map(|t| (t.name.as_str(), t.module.as_str(), t.test)).collect();
     assert_eq!(modules, [("My-CoreTests", "My_CoreTests", true), ("My-Core", "My_Core", false)], "a plugin builds no test");
     assert_eq!(package.test_module("My_CoreTests").map(|t| t.name.as_str()), Some("My-CoreTests"));
-    let visible = ["pkg/Package.swift", "pkg/Package.resolved", "pkg/Sources/My-Core/a.swift", "pkg/Sources/My-Core/new.swift",
+    let tracked = ["pkg/Package.swift", "pkg/Package.resolved", "pkg/Sources/My-Core/a.swift",
         "pkg/Sources/My-Core/data.json", "pkg/Tests/My-CoreTests/t.swift", "README.md"].map(String::from).into();
-    assert_eq!(package.sources("My-CoreTests", &visible), ["pkg/Package.swift", "pkg/Sources/My-Core/a.swift", "pkg/Sources/My-Core/data.json",
-        "pkg/Sources/My-Core/new.swift", "pkg/Tests/My-CoreTests/t.swift"]);
+    let (members, untracked) = package.sources("My-CoreTests", &tracked, |path| match path {
+        "pkg/Sources/My-Core/new.swift" => vec![path.to_string()],
+        "pkg/assets" => ["pkg/assets/icon", "pkg/assets/.build/output", "pkg/assets/target/data", "pkg/assets/.swiftpm/x"]
+            .map(String::from).into(),
+        _ => Vec::new(),
+    });
+    assert_eq!(untracked, ["pkg/Sources/My-Core/new.swift", "pkg/assets/icon"]);
+    assert_eq!(members, ["pkg/Package.swift", "pkg/Sources/My-Core/a.swift", "pkg/Sources/My-Core/data.json",
+        "pkg/Tests/My-CoreTests/t.swift"]);
     assert_eq!(package.products_of("My-CoreTests"), ["Money"]);
     assert_eq!(package.locals, [("money".to_string(), "/elsewhere/Money".to_string())]);
     assert_eq!(package.product("Lib"), Some(&vec!["My-Core".to_string()]));

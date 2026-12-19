@@ -15,10 +15,11 @@ fn executable(flags: u32, platform: u8) -> Vec<u8> {
 }
 
 #[test]
-fn only_the_runtime_flag_proves_protection() {
+fn runtime_or_library_validation_proves_protection() {
     let path = std::env::temp_dir().join(format!("jin-runtime-{}", std::process::id()));
     for (name, bytes, expected) in [
         ("runtime", executable(0x10000, 0), true),
+        ("library validation", executable(0x2000, 0), true),
         ("plain", executable(0, 0), false),
         ("platform only", executable(0, 1), false),
         ("not Mach-O", b"text".to_vec(), false),

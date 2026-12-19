@@ -11,7 +11,8 @@ use std::path::{Path, PathBuf};
 pub(super) type Linked = (Vec<Row>, Option<BTreeSet<String>>);
 
 impl Cargo<'_> {
-    pub(super) fn linked(&self, meta: &Value, message: &Value, units: &[Compilation], dev: bool) -> Result<Linked, String> {
+    pub(super) fn linked(&self, meta: &Value, message: &Value, units: &[Compilation], dev: bool,
+        unobserved: &BTreeSet<String>) -> Result<Linked, String> {
         let Some(store) = self.reads else { return Ok((Vec::new(), None)) };
         let own = message["package_id"].as_str().unwrap_or_default();
         let reached = dependencies(meta, &serde_json::json!({ "id": own }), dev);
@@ -20,7 +21,13 @@ impl Cargo<'_> {
         let roots = library_roots(meta, &reached);
         let paths: BTreeSet<PathBuf> = roots.values().cloned().collect();
         let mut reads = RootReads::new(top, target, &paths, self.ctx.tracked, &|p: &Path| resolved(p));
-        let build_reads = |unit: &Compilation| self.store.build_reads(store, &key(&unit.message, top, target), &unit.hash);
+        let build_reads = |unit: &Compilation| -> Option<Vec<Row>> {
+            let identity = key(&unit.message, top, target);
+            if unobserved.contains(&identity) {
+                return Some(Vec::new());
+            }
+            self.store.build_reads(store, &identity, &unit.hash)
+        };
         let unit = units.iter().find(|u| u.message == *message).ok_or("no Cargo compilation for this output")?;
         let Some(inputs) = build_reads(unit) else { return Ok((Vec::new(), None)) };
         reads.add(&inputs);

@@ -1,6 +1,7 @@
-// codechi:test zut
+// codechi:test zit
 mod stand_ins;
-use cjin_store::Receipts;
+use cjin_rows::{Row, WT};
+use cjin_store::{Inventories, Receipts};
 use stand_ins::{ran, Repo};
 
 fn check(repo: &Repo, old: &str, replacement: Option<&str>) -> cjin_report::Report {
@@ -57,6 +58,7 @@ fn sibling_module_or_renamed_swift_test_in_unchanged_target() {
         repo.swift_roots = vec!["a".into()];
         repo.states.insert(file.into(), "1".into());
         repo.states.insert("a/Sources/Cart.swift".into(), "1".into());
+        repo.states.insert("a/data.json".into(), "1".into());
         repo.base = repo.states.clone();
         repo.declared.push((file.into(), "zut".into()));
         repo.outcomes.insert(old.into(), "pass".into());
@@ -66,6 +68,7 @@ fn sibling_module_or_renamed_swift_test_in_unchanged_target() {
         }
         repo.inline.insert(old.into(), target.into());
         repo.compiled.insert(old.into(), vec!["a/Sources/Cart.swift".into()]);
+        repo.reads.insert(old.into(), vec!["a/data.json".into()]);
         let (first, proved) = repo.prove("zut", Some("a"), false, true);
         proved.unwrap();
         assert!(ran(&first).iter().any(|test| test == old), "{}", first.text());
@@ -77,7 +80,7 @@ fn sibling_module_or_renamed_swift_test_in_unchanged_target() {
             repo.outcomes.insert(new.into(), "pass".into());
             repo.inline.insert(new.into(), location.into());
         }
-        repo.edit("a/Sources/Cart.swift", "2");
+        repo.edit("a/data.json", "2");
         check(&repo, old, new);
         let receipt = repo.store.latest_receipt("zone:a", "zut").unwrap().unwrap();
         assert!(!receipt.tests.iter().any(|t| t.test == old), "{old}, {new:?}, stored={with_stored}");
@@ -130,6 +133,150 @@ fn unlisted_stored_failure_still_blocks_proof() {
     assert!(!report.findings.iter().any(|line| line.contains(old) && line.contains("dropped")), "{text}");
 }
 
+fn unplaced_repo() -> Repo {
+    let mut repo = Repo::new();
+    for file in ["a/sub/unit.py", "a/gen/shared.py"] {
+        repo.states.insert(file.into(), "1".into());
+    }
+    repo.base = repo.states.clone();
+    repo.outcomes.insert("py:a/sub/::lost".into(), "pass".into());
+    repo.holders.insert("py:a/sub/::lost".into(), "a/test_one.py".into());
+    repo
+}
+
+macro_rules! unplaced_selection_rows {
+    ($( $name:ident: ($changed:literal, $compiled:expr, $selected:literal) ),+ $(,)?) => {
+        $(
+            #[test]
+            fn $name() {
+                let mut repo = unplaced_repo();
+                let lost = "py:a/sub/::lost";
+                if let Some(files) = $compiled {
+                    repo.compiled.insert(lost.into(), files);
+                }
+                repo.edit($changed, "2");
+                let (report, proved) = repo.prove("zut", Some("a"), false, false);
+                proved.unwrap();
+                assert_eq!(ran(&report).iter().any(|id| id == lost), $selected, "{}", report.text());
+            }
+        )+
+    };
+}
+
+unplaced_selection_rows! {
+    unplaced_selects_built_file_outside_folder: ("a/gen/shared.py", Some(vec!["a/gen/shared.py".into()]), true),
+    unplaced_excludes_unbuilt_file_inside_folder: ("a/sub/unit.py", Some(vec!["a/gen/shared.py".into()]), false),
+    unplaced_unknown_selects_file_inside_folder: ("a/sub/unit.py", None, true),
+    unplaced_unknown_excludes_file_outside_folder: ("a/gen/shared.py", None, false),
+}
+
+#[test]
+fn r67_stored_listing_finds_unplaced_test_built_from_other_target() {
+    let mut repo = Repo::new();
+    let lost = "py:a/pkg/sub/::lost";
+    repo.roots = ["a/pkg", "a/gen", "b", "top"].map(String::from).to_vec();
+    repo.listing_rows = true;
+    for file in ["a/pkg/sub/unit.py", "a/gen/shared.py"] {
+        repo.states.insert(file.into(), "1".into());
+    }
+    repo.base = repo.states.clone();
+    repo.outcomes.insert(lost.into(), "pass".into());
+    repo.holders.insert(lost.into(), "a/test_one.py".into());
+    let (first, proved) = repo.prove("zut", Some("a"), false, true);
+    proved.unwrap();
+    assert!(ran(&first).iter().any(|id| id == lost), "{}", first.text());
+    repo.compiled.insert(lost.into(), vec!["a/gen/shared.py".into()]);
+    repo.edit("a/gen/shared.py", "2");
+    let (report, proved) = repo.prove("zut", Some("a"), false, false);
+    proved.unwrap();
+    let answered = report.answered.iter().any(|(case, _)| case.id == lost);
+    assert!(answered || ran(&report).iter().any(|id| id == lost), "{}", report.text());
+}
+
+#[test]
+fn r8_stored_listing_file_of_error_is_a_fault() {
+    let mut repo = Repo::new();
+    let lost = "py:a/pkg/sub/::lost";
+    repo.roots = ["a/pkg", "a/gen", "b", "top"].map(String::from).to_vec();
+    repo.listing_rows = true;
+    for file in ["a/pkg/sub/unit.py", "a/gen/shared.py"] {
+        repo.states.insert(file.into(), "1".into());
+    }
+    repo.base = repo.states.clone();
+    repo.outcomes.insert(lost.into(), "pass".into());
+    repo.holders.insert(lost.into(), "a/test_one.py".into());
+    let (first, proved) = repo.prove("zut", Some("a"), false, true);
+    proved.unwrap();
+    assert!(ran(&first).iter().any(|id| id == lost), "{}", first.text());
+    repo.compiled.insert(lost.into(), vec!["a/gen/shared.py".into()]);
+    repo.edit("a/gen/shared.py", "2");
+    let previous = std::mem::take(&mut repo.store);
+    for source in ["py:a/pkg", "py:a/gen"] {
+        for inventory in previous.inventories_of(source).unwrap() {
+            repo.store.save_inventory(source, &inventory.key, &inventory.rows, &inventory.tests, &inventory.ignored).unwrap();
+        }
+    }
+    let internal = "file_of fault for r8\ntool fault: internal; slower path: the tests run by their own tool, without Jin";
+    let deadline = cjin_runner::stopped_text("cargo metadata", std::time::Duration::from_secs(360), false, "listing-timeout");
+    let bound = cjin_runner::stopped_text("cargo metadata", std::time::Duration::from_secs(360), true, "listing-timeout");
+    for (given, expected) in [
+        ("file_of fault for r8".to_string(), format!("4:{internal}")),
+        (deadline.clone(), deadline),
+        (bound.clone(), bound),
+    ] {
+        repo.file_of_error = Some(given.clone());
+        let (report, proved) = repo.prove("zut", Some("a"), false, false);
+        let error = proved.err().unwrap_or_else(|| panic!("{given}: {}", report.text()));
+        assert_eq!(error, expected, "{given}");
+    }
+}
+
+#[test]
+fn r67_declared_built_file_outside_unplaced_folder_is_not_empty() {
+    let mut repo = unplaced_repo();
+    let file = "a/other/test_extra.py";
+    repo.states.insert(file.into(), "1".into());
+    repo.declared.push((file.into(), "zut".into()));
+    repo.compiled.insert("py:a/sub/::lost".into(), vec![file.into()]);
+    let (report, proved) = repo.prove("zut", Some("a"), false, false);
+    proved.unwrap();
+    assert!(!report.findings.iter().any(|line| line.starts_with("a/other/test_extra.py declares level")), "{}", report.text());
+}
+
+#[test]
+fn unplaced_built_file_invalidates_carried_result() {
+    let mut repo = unplaced_repo();
+    let lost = "py:a/sub/::lost";
+    let (first, proved) = repo.prove("zut", Some("a"), false, true);
+    proved.unwrap();
+    assert!(ran(&first).iter().any(|id| id == lost), "{}", first.text());
+    repo.outcomes.remove(lost);
+    repo.compiled.insert(lost.into(), vec!["a/gen/shared.py".into()]);
+    repo.edit("a/gen/shared.py", "2");
+    let (report, proved) = repo.prove("zut", Some("a"), false, false);
+    proved.unwrap();
+    assert!(!ran(&report).iter().any(|id| id == lost), "{}", report.text());
+    assert!(!report.findings.iter().any(|line| line.contains(lost) && line.contains("dropped")), "{}", report.text());
+    let receipt = repo.store.latest_receipt("zone:a", "zut").unwrap().unwrap();
+    assert!(!receipt.tests.iter().any(|test| test.test == lost), "{}", report.text());
+}
+
+#[test]
+fn unlisted_unplaced_pick_with_built_file_changed_is_not_dropped() {
+    let mut repo = unplaced_repo();
+    let lost = "py:a/sub/::lost";
+    repo.reads.insert(lost.into(), vec!["a/gen/shared.py".into()]);
+    let (first, proved) = repo.prove("zut", Some("a"), false, true);
+    proved.unwrap();
+    assert!(ran(&first).iter().any(|id| id == lost), "{}", first.text());
+    repo.outcomes.remove(lost);
+    repo.compiled.insert(lost.into(), vec!["a/gen/shared.py".into()]);
+    repo.edit("a/gen/shared.py", "2");
+    let (report, proved) = repo.prove("zut", Some("a"), false, false);
+    proved.unwrap();
+    assert!(!report.findings.iter().any(|line| line.contains(lost) && line.contains("dropped")), "{}", report.text());
+}
+
 #[test]
 fn ids_only_in_another_folders_results_are_dropped() {
     let file = "a/test_zone_tool_start_runner.py";
@@ -167,4 +314,238 @@ fn ids_only_in_another_folders_results_are_dropped() {
     let receipt = here.store.latest_receipt("zone:a", "zut").unwrap().unwrap();
     assert!(receipt.tests.iter().any(|t| t.test == kept), "{text}");
     assert!(!receipt.tests.iter().any(|t| elsewhere.contains(&t.test)), "{text}");
+}
+
+#[test]
+fn picks_whose_file_only_another_folder_holds_are_dropped_and_never_listed() {
+    for outcome in ["pass", "fail"] {
+        only_another_folder_holds(outcome);
+    }
+}
+
+fn only_another_folder_holds(outcome: &str) {
+    let own = stand_ins::id("top/test_mine.py");
+    let gone = [("py:top/test_gone.py::test_gone", "top/test_gone.py"), ("rs:top/test/gone::works", "top/tests/gone.rs")];
+    let folder = || {
+        let mut repo = Repo::new();
+        repo.cargo_roots.push("top".into());
+        repo.states.insert("top/data.json".into(), "1".into());
+        repo.states.insert("top/test_mine.py".into(), "1".into());
+        repo.outcomes.insert(own.clone(), "pass".into());
+        repo.reads.insert(own.clone(), vec!["top/data.json".into()]);
+        repo.declared.push(("top/test_mine.py".into(), "rit".into()));
+        repo
+    };
+    let mut other = folder();
+    for (test, file) in gone {
+        other.states.insert(file.into(), "1".into());
+        other.outcomes.insert(test.into(), outcome.into());
+        other.reads.insert(test.into(), vec!["top/data.json".into()]);
+        other.declared.push((file.into(), "rit".into()));
+    }
+    other.base = other.states.clone();
+    other.edit("top/data.json", "2");
+    let (first, proved) = other.prove("rit", None, false, true);
+    proved.unwrap();
+    assert!(gone.iter().all(|(test, _)| ran(&first).iter().any(|id| id == test)), "{}", first.text());
+    let mut here = folder();
+    here.base = here.states.clone();
+    here.failing.push("py:top/test_gone.py".into());
+    here.store = std::mem::take(&mut other.store);
+    here.edit("top/data.json", "3");
+    let (report, proved) = here.prove("rit", None, false, false);
+    let text = report.text();
+    proved.unwrap_or_else(|e| panic!("{outcome}: {e} {text}"));
+    let listed = here.listed.lock().unwrap().clone();
+    assert!(!listed.iter().any(|root| gone.iter().any(|(_, file)| root.ends_with(file))), "{outcome}: {listed:?} {text}");
+    assert_eq!(report.exit, 0, "{outcome}: {text}");
+    assert!(report.pending.is_empty() && report.refusal.is_none(), "{outcome}: {text}");
+    assert_eq!(ran(&report), vec![own.clone()], "{outcome}: {text}");
+    for (test, file) in gone {
+        let named: Vec<&String> = report.findings.iter().filter(|line| line.starts_with(test)).collect();
+        assert_eq!(named.len(), 1, "{outcome} {test}: {text}");
+        assert!(named[0].contains(file) && named[0].contains("dropped") && named[0].ends_with("nothing runs in its place."), "{outcome} {test}: {text}");
+    }
+    let receipt = here.store.latest_receipt(cjin_nodes::ROOT, "rit").unwrap().unwrap();
+    assert!(!receipt.tests.iter().any(|t| gone.iter().any(|(test, _)| t.test == *test)), "{text}");
+}
+
+#[test]
+fn deleted_source_still_names_the_stranded_test() {
+    let test = "rs:a/test/one::test_one";
+    let mut repo = Repo::new();
+    repo.states.insert("a/tests/one.rs".into(), "1".into());
+    repo.states.insert("a/src/value.rs".into(), "1".into());
+    repo.base = repo.states.clone();
+    repo.declared.push(("a/tests/one.rs".into(), "zut".into()));
+    repo.outcomes.insert(test.into(), "pass".into());
+    repo.compiled.insert(test.into(), vec!["a/tests/one.rs".into(), "a/src/value.rs".into()]);
+    repo.prove("zut", Some("a"), false, true).1.unwrap();
+    let rows = [Row::new(WT, "a/tests/one.rs", "1"), Row::new(WT, "a/src/value.rs", "1")];
+    repo.store.save_inventory("rs:a", "listing", &rows, &[test.into()], &[]).unwrap();
+    repo.states.remove("a/src/value.rs");
+    repo.broken.push("1:rs:a".into());
+    let (report, proved) = repo.prove("zut", Some("a"), false, false);
+    let error = proved.err().unwrap_or_else(|| panic!("{}", report.text()));
+    assert!(error.starts_with(&format!("1:{test} tests a/src/value.rs, which no longer exists.")), "{error} {}", report.text());
+}
+
+#[test]
+fn a_deleted_test_file_with_a_stored_failure_is_dropped() {
+    for (zone, node, level, folder, count) in [(Some("a"), "zone:a", "zut", "a", 0), (None, cjin_nodes::ROOT, "rit", "top", 0)] {
+        let file = format!("{folder}/test_x.py");
+        let test = format!("py:{file}::test_x");
+        let data = format!("{folder}/data.json");
+        let mut repo = Repo::new();
+        repo.states.insert(file.clone(), "1".into());
+        repo.states.insert(data.clone(), "1".into());
+        repo.base = repo.states.clone();
+        repo.declared.push((file.clone(), level.into()));
+        repo.outcomes.insert(test.clone(), "fail".into());
+        repo.reads.insert(test.clone(), vec![data.clone()]);
+        let (first, proved) = repo.prove(level, zone, false, true);
+        proved.unwrap();
+        assert!(ran(&first).contains(&test), "{node}: {}", first.text());
+        repo.states.remove(&file);
+        repo.outcomes.remove(&test);
+        repo.failing.push(format!("py:{file}"));
+        repo.edit(&data, "2");
+        let (report, proved) = repo.prove(level, zone, false, false);
+        let text = report.text();
+        proved.unwrap_or_else(|e| panic!("{node}: {e} {text}"));
+        let listed = repo.listed.lock().unwrap().clone();
+        assert!(!listed.contains(&format!("py:{file}")), "{node}: {listed:?} {text}");
+        assert_eq!(report.exit, 0, "{node}: {text}");
+        assert!(report.pending.is_empty() && report.refusal.is_none(), "{node}: {text}");
+        assert!(!report.answered.iter().any(|(case, _)| case.id == test) && !ran(&report).contains(&test), "{node}: {text}");
+        let named: Vec<&String> = report.findings.iter().filter(|line| line.starts_with(&test)).collect();
+        assert_eq!(named.len(), count, "{node}: {text}");
+        assert!(named.iter().all(|line| line.contains(&format!("its file {file} is not in this tree"))
+            && line.ends_with("nothing runs in its place.")), "{node}: {text}");
+        let receipt = repo.store.latest_receipt(node, level).unwrap();
+        assert!(!receipt.is_some_and(|r| r.tests.iter().any(|t| t.test == test)), "{node}: {text}");
+    }
+}
+
+#[test]
+fn an_undeclared_absent_file_in_a_zone_is_named_once_at_each_level() {
+    let gone = "py:a/test_gone.py::test_gone";
+    let mut other = Repo::new();
+    other.states.insert("a/test_gone.py".into(), "1".into());
+    other.states.insert("a/data.json".into(), "1".into());
+    other.base = other.states.clone();
+    other.outcomes.insert(gone.into(), "pass".into());
+    other.reads.insert(gone.into(), vec!["a/data.json".into()]);
+    for level in ["zut", "rit"] {
+        other.prove(level, None, false, true).1.unwrap();
+    }
+    let mut here = Repo::new();
+    here.states.insert("a/data.json".into(), "1".into());
+    here.base = here.states.clone();
+    here.failing.push("py:a/test_gone.py".into());
+    here.store = std::mem::take(&mut other.store);
+    here.edit("a/data.json", "2");
+    for level in ["zut", "rit"] {
+        let (report, proved) = here.prove(level, None, false, false);
+        let text = report.text();
+        proved.unwrap_or_else(|e| panic!("{level}: {e} {text}"));
+        assert_eq!(report.exit, 0, "{level}: {text}");
+        let lines = report.findings.iter().filter(|line| line.starts_with(gone)).count();
+        assert_eq!(lines, 1, "{level}: {text}");
+    }
+    assert!(!here.listed.lock().unwrap().contains(&"py:a/test_gone.py".to_string()));
+}
+
+#[test]
+fn an_ignored_test_file_on_disk_is_not_dropped() {
+    let test = "py:a/test_ign.py::test_ign";
+    let mut repo = Repo::new();
+    repo.states.insert("a/test_ign.py".into(), "1".into());
+    repo.states.insert("a/data.json".into(), "1".into());
+    repo.base = repo.states.clone();
+    repo.outcomes.insert(test.into(), "pass".into());
+    repo.reads.insert(test.into(), vec!["a/data.json".into()]);
+    repo.prove("zut", Some("a"), false, true).1.unwrap();
+    repo.ignored_files.push("a/test_ign.py".into());
+    repo.base.remove("a/test_ign.py");
+    repo.edit("a/data.json", "2");
+    let (report, proved) = repo.prove("zut", Some("a"), false, false);
+    let text = report.text();
+    proved.unwrap_or_else(|e| panic!("{e} {text}"));
+    assert!(!report.findings.iter().any(|line| line.starts_with(test) && line.contains("dropped")), "{text}");
+    assert_eq!(ran(&report), vec![test.to_string()], "{text}");
+}
+
+#[test]
+fn an_unchecked_test_file_past_the_deadline_is_neither_dropped_nor_answered() {
+    let (checked, late) = ("py:a/test_x.py::test_x", "py:a/test_y.py::test_y");
+    let mut repo = Repo::new();
+    repo.states.insert("a/data.json".into(), "1".into());
+    for (test, file) in [(checked, "a/test_x.py"), (late, "a/test_y.py")] {
+        repo.states.insert(file.into(), "1".into());
+        repo.outcomes.insert(test.into(), "fail".into());
+        repo.reads.insert(test.into(), vec!["a/data.json".into()]);
+    }
+    repo.base = repo.states.clone();
+    repo.prove("zut", Some("a"), false, true).1.unwrap();
+    for (test, file) in [(checked, "a/test_x.py"), (late, "a/test_y.py")] {
+        repo.states.remove(file);
+        repo.outcomes.remove(test);
+    }
+    repo.edit("a/data.json", "2");
+    let clock = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
+    repo.clock_jump = Some(("a/test_x.py".into(), clock.clone()));
+    let (report, _) = repo.prove_picked_on_clock(&clock);
+    let text = report.text();
+    assert!(report.check_deadline.is_some(), "{text}");
+    assert!(!report.findings.iter().any(|line| line.starts_with(late) && line.contains("dropped")), "{text}");
+    assert!(!report.answered.iter().any(|(case, _)| case.id == late), "{text}");
+    assert_eq!(report.findings.iter().filter(|line| line.starts_with(checked) && line.contains("its file a/test_x.py is not in this tree")).count(), 1, "{text}");
+}
+
+#[test]
+fn a_target_folder_holding_only_ignored_leftovers_is_dropped() {
+    let test = "sw:a/Tests/ShopTests/::ShopTests.CartTests/testCart";
+    let target = "a/Tests/ShopTests/";
+    let folder = || {
+        let mut repo = Repo::new();
+        repo.swift_roots = vec!["a".into()];
+        repo.states.insert("a/data.json".into(), "1".into());
+        repo.inline.insert(test.into(), target.into());
+        repo
+    };
+    let mut other = folder();
+    other.states.insert("a/Tests/ShopTests/CartTests.swift".into(), "1".into());
+    other.declared.push(("a/Tests/ShopTests/CartTests.swift".into(), "zut".into()));
+    other.base = other.states.clone();
+    other.outcomes.insert(test.into(), "pass".into());
+    other.reads.insert(test.into(), vec!["a/data.json".into()]);
+    let (first, proved) = other.prove("zut", Some("a"), false, true);
+    proved.unwrap();
+    assert!(ran(&first).contains(&test.to_string()), "{}", first.text());
+    let mut here = folder();
+    here.base = here.states.clone();
+    here.states.insert("a/Tests/ShopTests/stray.o".into(), "1".into());
+    here.ignored_files.push("a/Tests/ShopTests/stray.o".into());
+    here.store = std::mem::take(&mut other.store);
+    here.edit("a/data.json", "2");
+    let (report, proved) = here.prove("zut", Some("a"), false, false);
+    let text = report.text();
+    proved.unwrap_or_else(|e| panic!("{e} {text}"));
+    let named: Vec<&String> = report.findings.iter().filter(|line| line.starts_with(test)).collect();
+    assert_eq!(named.len(), 1, "{text}");
+    assert!(named[0].contains(&format!("its file {target} is not in this tree")) && named[0].ends_with("nothing runs in its place."), "{text}");
+    assert!(!ran(&report).contains(&test.to_string()), "{text}");
+}
+
+#[test]
+fn a_file_of_error_at_the_absent_check_is_the_call_error() {
+    let test = stand_ins::id("a/test_one.py");
+    let mut repo = Repo::new();
+    repo.outcomes.insert(test.clone(), "fail".into());
+    repo.prove("zut", Some("a"), false, true).1.unwrap();
+    repo.edit("a/other.txt", "1");
+    repo.file_of_error = Some("4:file_of failed here".into());
+    let (report, proved) = repo.prove("zut", Some("a"), false, false);
+    assert_eq!(proved.err().as_deref(), Some("4:file_of failed here"), "{}", report.text());
 }

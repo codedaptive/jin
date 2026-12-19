@@ -12,6 +12,7 @@ fn run_unit_saves_each_run_before_the_next_launch() {
         reason: None,
         input_gap: 0, outcome: outcome.into(), why: String::new(), output: String::new(),
         leftovers: vec![], duration_ms: 1, rows: vec![], group: None,
+        untracked: Vec::new(),
     };
     let partial = || Err(RunError::Partial(vec![Some(run("fail")), None]));
     for (label, count, script, expected) in [

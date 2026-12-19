@@ -1,5 +1,4 @@
 // codechi:test rit
-//! The k12 review's Cargo items met at the runner, on a real package built by Cargo and a Ting with fixed answers.
 use super::*;
 use cjin_ting::Declaration;
 use std::collections::BTreeSet;
@@ -32,8 +31,7 @@ pub(super) fn write(top: &Path, file: &str, text: &str) {
     fs::write(path, text).unwrap();
 }
 
-/// The files of the package `sample`, as a visible set.
-pub(super) fn visible(top: &Path) -> BTreeSet<String> {
+pub(super) fn sample_files(top: &Path) -> BTreeSet<String> {
     let mut out = BTreeSet::new();
     let mut pending = vec![top.join("sample")];
     while let Some(dir) = pending.pop() {
@@ -62,8 +60,6 @@ pub(super) fn file_of(runner: &Cargo, config: &RunnerConfig, id: &str) -> String
     runner.file_of(&TestCase::parse(id, config).unwrap()).unwrap()
 }
 
-/// Item 1 (k12 review, list one): a library and a program of the same name each have a test harness; their tests keep
-/// ids of their own, and each runs in its own harness.
 #[test]
 fn a_library_and_a_binary_of_one_name_keep_their_own_test_ids() {
     if !isolated("cargo::review_k12::a_library_and_a_binary_of_one_name_keep_their_own_test_ids") {
@@ -75,9 +71,9 @@ fn a_library_and_a_binary_of_one_name_keep_their_own_test_ids() {
         write(top, "sample/src/lib.rs", "pub fn one() -> i32 {\n    1\n}\n\n#[test]\nfn in_lib() {\n    assert_eq!(one(), 1);\n}\n");
         write(top, "sample/src/main.rs", "fn main() {}\n\n#[test]\nfn in_bin() {\n    assert_eq!(sample::one(), 1);\n}\n");
         let config = &ctx.config.runners[0];
-        let visible = visible(top);
+        let tracked = sample_files(top);
         let ting = declaring(&[("in_lib", "sample/src/lib.rs"), ("in_bin", "sample/src/main.rs")]);
-        let cargo = Cargo::new(ctx, &visible).with_ting(&ting);
+        let cargo = Cargo::new(Execution { tracked: &tracked, ..ctx }).with_ting(&ting);
         let found = cargo.list(config, "sample").unwrap_or_else(|e| panic!("{e:?}"));
         let (lib, bin) = ("r:sample/unit/sample::in_lib", "r:sample/bin/sample::in_bin");
         assert!(found.tests.iter().any(|t| t == lib) && found.tests.iter().any(|t| t == bin), "{:?}", found.tests);
@@ -88,9 +84,6 @@ fn a_library_and_a_binary_of_one_name_keep_their_own_test_ids() {
     });
 }
 
-/// Ruling 81: a test Ting cannot place does not stop the listing. It is placed in its test target as a whole: the
-/// folder of the target's root source file, with a trailing `/` (a `tests/<name>/main.rs` harness, the library's own
-/// harness), or the one file a target is compiled from.
 #[test]
 fn a_test_ting_cannot_place_is_listed_with_its_target_folder() {
     if !isolated("cargo::review_k12::a_test_ting_cannot_place_is_listed_with_its_target_folder") {
@@ -105,9 +98,9 @@ fn a_test_ting_cannot_place_is_listed_with_its_target_folder() {
         write(top, "sample/tests/suite/more.rs", "#[test]\nfn in_suite() {\n    assert_eq!(sample::one(), 1);\n}\n");
         write(top, "sample/tests/single.rs", "#[test]\nfn alone() {\n    assert_eq!(sample::one(), 1);\n}\n");
         let config = &ctx.config.runners[0];
-        let visible = visible(top);
+        let tracked = sample_files(top);
         let ting = ting_fake::Fake::default();
-        let cargo = Cargo::new(ctx, &visible).with_ting(&ting);
+        let cargo = Cargo::new(Execution { tracked: &tracked, ..ctx }).with_ting(&ting);
         let found = cargo.list(config, "sample").unwrap_or_else(|e| panic!("the listing was refused: {e:?}"));
         for (id, placed) in [
             ("r:sample/unit/sample::in_lib", "sample/src/"),
@@ -131,22 +124,20 @@ fn a_module_path_leading_to_two_files_is_never_guessed() {
         write(top, "sample/src/m.rs", "pub fn f() {}\n");
         write(top, "sample/src/m/mod.rs", "pub fn f() {}\n");
         let config = &ctx.config.runners[0];
-        let visible = visible(top);
-        let cargo = Cargo::new(ctx, &visible);
+        let tracked = sample_files(top);
+        let cargo = Cargo::new(Execution { tracked: &tracked, ..ctx });
         assert_eq!(file_of(&cargo, config, "r:sample/unit/sample::m::t"), "sample/src/");
     });
 }
 
-/// Item 4 (k12 review, list two): where Ting placed a test is kept with the listing it was made for. The same test
-/// (`tests::checks`, its module kept by `#[path]`) is written in `first_tests.rs` in one state of the package and in
-/// `second_tests.rs` in another; back in the first state, with no listing made (a stored listing answers), it is the
-/// test of `first_tests.rs` again, never of the file the newest listing placed it in.
 #[test]
 fn a_kept_placement_answers_only_for_the_listing_it_was_made_for() {
     if !isolated("cargo::review_k12::a_kept_placement_answers_only_for_the_listing_it_was_made_for") {
         return;
     }
-    fixture("cargo", &[], |ctx| {
+    let tracked = [".cargo/config.toml", "sample/Cargo.toml", "sample/Cargo.lock", "sample/input",
+        "sample/src/lib.rs", "sample/src/first_tests.rs", "sample/src/second_tests.rs"];
+    fixture("cargo", &tracked, |ctx| {
         let top = ctx.evaluator.top();
         prepare(top);
         let test = "use super::*;\n\n#[test]\nfn checks() {\n    assert_eq!(answer(), 42);\n}\n";
@@ -160,9 +151,8 @@ fn a_kept_placement_answers_only_for_the_listing_it_was_made_for() {
         let store = store_memory::Memory::default();
         let id = "r:sample/unit/sample::tests::checks";
         let placed = |file: &str, list: bool| -> String {
-            let visible = visible(top);
             let ting = declaring(&[("checks", file)]);
-            let cargo = Cargo::new(ctx, &visible).with_build_reads(&store).with_ting(&ting);
+            let cargo = Cargo::new(ctx).with_build_reads(&store).with_ting(&ting);
             if list {
                 let found = cargo.list(config, "sample").unwrap_or_else(|e| panic!("{e:?}"));
                 assert!(found.tests.iter().any(|t| t == id), "{:?}", found.tests);
@@ -179,9 +169,6 @@ fn a_kept_placement_answers_only_for_the_listing_it_was_made_for() {
     });
 }
 
-/// Item 4 (k12 review, list two; ruling 77): a test module in a file of its own is known whatever its name, by what
-/// compiled it: `checks.rs`, mounted by `#[cfg(test)] mod checks;`, is compiled into the library's test harness and
-/// not into the library, so it holds a test module alone; `util.rs`, product code holding a test, and `lib.rs` do not.
 #[test]
 fn a_test_module_of_any_name_is_known_by_what_compiled_it() {
     if !isolated("cargo::review_k12::a_test_module_of_any_name_is_known_by_what_compiled_it") {
@@ -195,9 +182,9 @@ fn a_test_module_of_any_name_is_known_by_what_compiled_it() {
         write(top, "sample/src/checks.rs", "#[test]\nfn one_apart() {\n    assert_eq!(crate::util::one(), 1);\n}\n");
         write(top, "sample/tests/uses.rs", "#[test]\nfn one_outside() {\n    assert_eq!(sample::util::one(), 1);\n}\n");
         let config = &ctx.config.runners[0];
-        let visible = visible(top);
+        let tracked = sample_files(top);
         let ting = declaring(&[("one_inline", "sample/src/util.rs"), ("one_apart", "sample/src/checks.rs")]);
-        let cargo = Cargo::new(ctx, &visible).with_ting(&ting);
+        let cargo = Cargo::new(Execution { tracked: &tracked, ..ctx }).with_ting(&ting);
         cargo.list(config, "sample").unwrap_or_else(|e| panic!("{e:?}"));
         assert!(cargo.is_test_module("sample/src/checks.rs"));
         assert!(!cargo.is_test_module("sample/src/util.rs") && !cargo.is_test_module("sample/src/lib.rs"));

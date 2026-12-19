@@ -27,7 +27,11 @@ impl Artifacts {
     fn stage(&mut self, runner: &Cargo, build: &CargoBuild, binary: &Path) -> Result<(), String> {
         if !self.staged.contains_key(binary) {
             let compiled = rows_from_dep_info(&binary.with_extension("d"), &build.workspace, &build.target_dir, runner.ctx.evaluator, runner.ctx.tracked)?;
-            let built = binary.metadata().and_then(|m| m.modified()).map_err(|e| format!("{}: {e}", binary.display()))?;
+            let built = match binary.metadata().and_then(|m| m.modified()) {
+                Ok(time) => time,
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+                Err(e) => return Err(format!("{}: {e}", binary.display())),
+            };
             let copy = validated_copy(&runner.ctx, binary)?;
             self.staged.insert(binary.to_owned(), Harness { copy, compiled, built });
         }
@@ -87,24 +91,20 @@ impl Artifacts {
         -> Result<PathBuf, RunError> {
         let TestKind::Cargo { root, kind, target, .. } = &case.kind else { unreachable!() };
         let binary = build.binary(root, kind, target)?;
+        let missing = || Self::build_output_missing(binary, &build.target_dir);
+        if !self.files.contains_key(&super::snapshot::resolved(binary)) {
+            return Err(missing());
+        }
         self.stage(runner, build, binary)?;
-        let staged = &self.staged[binary];
-        let Some(compiled) = &staged.compiled else {
-            let why = format!("{}: the dep-info Cargo wrote for {}'s harness is gone, so what it was built from is unknown. Prove again when no other cargo is building in {}.",
-                binary.with_extension("d").display(), case.id, build.target_dir.display());
-            return Err(RunError::Pending {
-                fault: Some(why.clone()), message: why, tracer_fault: true, tree_changed: false, retry_on_change: None,
-                reads: Vec::new(),
-            });
-        };
-        let Some(inputs) = self.harness(runner, binary)? else {
-            let why = Self::missing_harness(binary);
-            return Err(RunError::Pending {
-                fault: Some(why.clone()), message: why, tracer_fault: true, tree_changed: false, retry_on_change: None,
-                reads: Vec::new(),
-            });
-        };
-        built.extend(inputs);
+        let staged = self.staged.get(binary).ok_or_else(missing)?;
+        let inputs = self.harness(runner, binary)?;
+        if build.unknown.is_some() || staged.compiled.is_none() || inputs.is_none() {
+            self.unknown.insert(case.id.clone(), binary.display().to_string());
+        } else {
+            self.unknown.remove(&case.id);
+        }
+        built.extend(inputs.unwrap_or_default());
+        let compiled = staged.compiled.as_deref().unwrap_or_default();
         built.extend(compiled.iter().cloned());
         if let Some(file) = runner.ctx.evaluator.changed_since(compiled, staged.built) {
             let why = format!("{file} changed after {} was built. Prove again when nothing is editing the tree.", case.id);

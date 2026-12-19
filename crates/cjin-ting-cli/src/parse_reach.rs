@@ -1,24 +1,24 @@
-use cjin_ting::{Note, Reach, TingError};
+use crate::{not_read_in_time::not_read_in_time, preview::preview, required_fields::required_fields};
+use cjin_ting::{NotReady, Note, Reach, TingError};
 use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Report {
-    #[serde(default)]
-    affected_tests: Vec<String>,
+    affected_tests: Option<Vec<String>>,
     #[serde(default)]
     test_levels: BTreeMap<String, String>,
     #[serde(default)]
     uncertain_tests: BTreeSet<String>,
-    completeness: Completeness,
+    completeness: Option<Completeness>,
     #[serde(default)]
     stale_files: Vec<String>,
 }
 
-#[derive(Deserialize)]
+#[derive(Default, Deserialize)]
 struct Completeness {
-    complete: bool,
+    complete: Option<bool>,
     #[serde(default)]
     reasons: Vec<Reason>,
 }
@@ -30,18 +30,31 @@ struct Reason {
     detail: String,
 }
 
-/// Reads an affected JSON report, including tests without declarations, Ting's completeness reasons and its stale
-/// files. A report whose read never settled carries no tests and its `cut-short` reason.
 pub fn parse_reach(text: &str) -> Result<Reach, TingError> {
-    let mut report: Report = serde_json::from_str(text).map_err(|e| TingError::Other(e.to_string()))?;
+    let unknown = || TingError::NotReady(NotReady::Incomplete(format!(
+        "ccting affected gave a state Jin does not know: {}", preview(text)
+    )));
+    let value: serde_json::Value = serde_json::from_str(text)
+        .map_err(|_| TingError::NotReady(NotReady::PlainText(preview(text).into())))?;
+    let read = ["affectedTests", "testLevels", "uncertainTests", "completeness", "staleFiles"];
+    let late = not_read_in_time(&value, &read).ok_or_else(unknown)?;
+    let mut report: Report = serde_json::from_value(value).map_err(|_| unknown())?;
+    let Completeness { complete, reasons } = report.completeness.unwrap_or_default();
+    let mut notes: Vec<_> = reasons.into_iter().map(|r| Note { kind: r.kind, detail: r.detail }).collect();
+    let fields = [("affectedTests", report.affected_tests.is_none()), ("completeness", complete.is_none())];
+    if let Err(missing) = required_fields("affected", &fields, &late) {
+        notes.retain(|note| note.kind != "stale");
+        let reach = Reach { notes, ..Reach::default() };
+        return Err(TingError::NotReady(reach.not_ready(&BTreeSet::new()).unwrap_or(missing)));
+    }
     Ok(Reach {
-        tests: report.affected_tests.into_iter().map(|path| {
+        tests: report.affected_tests.unwrap_or_default().into_iter().map(|path| {
             let level = report.test_levels.remove(&path);
             (path, level)
         }).collect(),
         uncertain: report.uncertain_tests,
-        complete: report.completeness.complete,
-        notes: report.completeness.reasons.into_iter().map(|r| Note { kind: r.kind, detail: r.detail }).collect(),
+        complete: complete.unwrap_or_default(),
+        notes,
         stale: report.stale_files,
     })
 }

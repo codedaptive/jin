@@ -1,0 +1,22 @@
+// codechi:test zit
+#![cfg(unix)]
+
+use std::{fs, process::{Command, Stdio}, time::Duration};
+
+#[test]
+fn own_limit_kills_the_untraced_family_without_term() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut command = Command::new("/bin/sh");
+    command.args(["-c", "trap ': > term' TERM; sh -c 'trap \"\" TERM; while :; do sleep 1; done' & echo $$ > child; echo $! > grandchild; while :; do wait; done"])
+        .current_dir(dir.path()).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    let mut child = cjin_runner::own_group(&mut command).spawn().unwrap();
+    let waited = cjin_runner::wait_watched(&mut child, Duration::from_secs(2), None).unwrap();
+    assert_eq!(waited, cjin_runner::Waited::Limit);
+    assert!(!dir.path().join("term").exists(), "own limit sent TERM");
+    for name in ["child", "grandchild"] {
+        let pid = fs::read_to_string(dir.path().join(name)).unwrap();
+        let status = Command::new("/bin/ps").args(["-o", "stat=", "-p", pid.trim()]).output().unwrap();
+        let state = String::from_utf8_lossy(&status.stdout);
+        assert!(!status.status.success() || state.trim().is_empty() || state.trim().starts_with('Z') || state.contains('E'), "pid {pid} still runs: {state}");
+    }
+}

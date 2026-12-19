@@ -37,7 +37,7 @@ fn swift_builds_in_separate_folders_and_reuses_the_base_cache() {
     let commit = git(&first, &["rev-parse", "HEAD"]);
     git(&home, &["clone", "-q", first.to_str().unwrap(), second.to_str().unwrap()]);
 
-    let visible: BTreeSet<String> = files.iter().map(|(file, _)| (*file).to_string()).collect();
+    let tracked: BTreeSet<String> = files.iter().map(|(file, _)| (*file).to_string()).collect();
     let tracer = tracer_fake::Fake::new([]);
     let ting = ting();
     let mut scratch_paths = Vec::new();
@@ -50,8 +50,8 @@ fn swift_builds_in_separate_folders_and_reuses_the_base_cache() {
         runner_config.program = Some(wrapper.to_string_lossy().into_owned());
         let config = JinConfig { runners: vec![runner_config.clone()], ..Default::default() };
         let evaluator = Evaluator::new(top).excluding(state.clone());
-        let ctx = Execution { config: &config, tracked: &visible, evaluator: &evaluator, state: &state, tracer: &tracer, tools: None, events: None };
-        let runner = Swift::new(ctx, &visible, Some(&ting), 2).with_base(Some("HEAD".into()));
+        let ctx = Execution { config: &config, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &tracer, tools: None, events: None };
+        let runner = Swift::new(ctx, Some(&ting), 2).with_base(Some("HEAD".into()));
         let found = runner.list(&runner_config, "sample").unwrap_or_else(|e| panic!("Swift build and list failed: {e:?}"));
         assert!(found.tests.iter().any(|id| id == ID), "{:?}", found.tests);
         let case = TestCase::parse(ID, &runner_config).unwrap();
