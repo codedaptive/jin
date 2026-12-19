@@ -12,6 +12,7 @@ struct Listing {
 #[derive(Deserialize)]
 struct Entry {
     path: String,
+    level: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -37,7 +38,7 @@ pub fn parse_tests(text: &str) -> Result<Vec<TestFile>, TingError> {
         return Err(TingError::NotReady(reason));
     }
     let tests = listing.tests.ok_or_else(|| TingError::Other("ccting tests answered without a tests list".into()))?;
-    Ok(tests.into_iter().map(|entry| TestFile::new(entry.path)).collect())
+    Ok(tests.into_iter().map(|entry| TestFile { path: entry.path, level: entry.level }).collect())
 }
 
 fn not_ready(Completeness { complete, reasons }: Completeness) -> Option<NotReady> {
