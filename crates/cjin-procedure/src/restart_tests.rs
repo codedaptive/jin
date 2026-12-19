@@ -21,8 +21,7 @@ fn keeps_standing_items_once_and_recounts_the_wide_inventory() {
         crate::unzoned_level::unzoned_level("a.py", "zut", None),
     ] {
         let met = Report {
-            faults: vec![ToolFault::new("no-runner", "run a directly")],
-            refusal: Some("shared\na refused".into()),
+            faults: vec![ToolFault::internal(), ToolFault::new("no-runner", "run a directly")],
             findings: vec![drawn, "shared".into(), "listing failed".into(),
                 "1 ignored test not run; --include-ignored to run them".into()],
             pending: vec![(case("a"), vec!["blocked".into()]), (case("b"), vec![])],
@@ -32,16 +31,17 @@ fn keeps_standing_items_once_and_recounts_the_wide_inventory() {
         };
         let mut wide = Report {
             wide: Some("not ready".into()),
-            refusal: Some("b refused\nshared".into()),
+            faults: vec![ToolFault::new("git", "run git"), ToolFault::internal()],
             findings: vec!["shared".into(), "3 ignored tests not run; --include-ignored to run them".into()],
             pending: vec![(case("b"), vec!["wide".into()])],
             held: 1,
             ..Report::default()
         };
         keep_met(met, &mut wide);
-        assert_eq!(wide.faults, [ToolFault::new("no-runner", "run a directly")]);
+        assert_eq!(wide.faults, [
+            ToolFault::new("git", "run git"), ToolFault::internal(), ToolFault::new("no-runner", "run a directly"),
+        ]);
         assert_eq!(wide.exit, 4);
-        assert_eq!(wide.refusal.as_deref(), Some("b refused\nshared\na refused"));
         assert_eq!(wide.findings, ["shared", "3 ignored tests not run; --include-ignored to run them", "listing failed"]);
         assert_eq!((wide.remaining, wide.inventory), (2, 3));
         assert_eq!(wide.pending[0].0.id, "b");

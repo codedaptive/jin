@@ -12,7 +12,6 @@ fn r74_a_full_receipt_includes_undeclared_tests() {
     repo.outcomes.insert(id("a/test_loose.py"), "pass".into());
     let (full, proved) = repo.prove("zut", Some("a"), false, true);
     proved.unwrap();
-    assert!(full.refusal.is_none(), "{}", full.text());
     assert_eq!(full.exit, 0, "{}", full.text());
     assert!(ran(&full).contains(&id("a/test_loose.py")));
     assert!(full.findings.iter().any(|f| f.contains("a/test_loose.py declares no level")));

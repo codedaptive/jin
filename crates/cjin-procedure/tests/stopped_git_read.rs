@@ -40,7 +40,6 @@ fn a_told_stop_during_a_listing_ends_prove_as_the_stop() {
         assert_eq!(*repo.listed.lock().unwrap(), listed, "{name}");
         assert!(proved.is_ok(), "{name}: {proved:?}");
         assert_eq!(report.exit, exit, "{name}");
-        assert_eq!(report.refusal, None, "{name}");
         if let Some(finding) = finding {
             assert_eq!(report.findings.iter().filter(|line| line.as_str() == finding).count(), 1, "{name}: {:?}", report.findings);
         }
@@ -124,7 +123,6 @@ fn a_git_read_that_fails_after_a_stop_gives_the_stop_error() {
         let matches = match exit {
             Some(exit) => proved.is_ok() && report.exit == exit
                 && report.findings.iter().any(|line| line == error)
-                && report.refusal.is_none()
                 && (!fault || report.findings.iter().any(|line| line == "py:b: b listing was stopped at the 360 s deadline, with every process it started."))
                 && (!fault || report.faults.iter().filter(|item| item.reason == "listing-timeout").count() == 1),
             None => proved.as_ref().err().map(String::as_str) == Some(expected) && report.total_unknown && report.remaining == 1
@@ -141,13 +139,13 @@ fn a_git_read_that_fails_after_a_stop_gives_the_stop_error() {
         let expected = cjin_runner::told_to_stop(site);
         let stopped = report.findings.iter().any(|line| line == &expected || site == "ccting reach" && line.contains(&expected));
         let ended = 1;
-        if proved.as_ref().map_or(true, |proved| proved.stopped != ended) || report.exit != 5 || !report.total_unknown || report.refusal.is_some()
+        if proved.as_ref().map_or(true, |proved| proved.stopped != ended) || report.exit != 5 || !report.total_unknown
             || !stopped || report.findings.iter().any(|line| line.starts_with("ting:"))
             || site == "ccting reach" && report.wide.is_some()
             || !report.findings.iter().any(|line| line == "runner note")
             || repo.finish_count.load(std::sync::atomic::Ordering::SeqCst) != 1
         {
-            wrong.push(format!("{site}: {proved:?}; exit {}; unknown {}; refusal {:?}; wide {:?}; findings {:?}; finishes {}", report.exit, report.total_unknown, report.refusal, report.wide, report.findings, repo.finish_count.load(std::sync::atomic::Ordering::SeqCst)));
+            wrong.push(format!("{site}: {proved:?}; exit {}; unknown {}; wide {:?}; findings {:?}; finishes {}", report.exit, report.total_unknown, report.wide, report.findings, repo.finish_count.load(std::sync::atomic::Ordering::SeqCst)));
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");

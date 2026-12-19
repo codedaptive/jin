@@ -13,7 +13,6 @@ fn a_changed_file_the_runner_lists_tests_in_is_judged_whatever_ting_guessed() {
     repo.edit("a/check_one.py", "2");
     let (report, proved) = repo.prove("zut", Some("a"), false, false);
     proved.unwrap();
-    assert!(report.refusal.is_none(), "{}", report.text());
     assert_eq!(report.exit, 0, "{}", report.text());
     assert!(report.findings.iter().any(|line| line.contains("a/check_one.py declares no level")), "{}", report.text());
     assert!(ran(&report).contains(&id("a/check_one.py")), "{}", report.text());
@@ -33,13 +32,11 @@ fn a_placement_warning_keeps_to_the_levels_asked_for() {
     for level in ["zut", "zit"] {
         let (report, proved) = repo.prove(level, None, false, false);
         proved.unwrap();
-        assert!(report.refusal.is_none());
         assert!(!ran(&report).contains(&id("lib/test_loose.py")));
         assert!(!report.findings.iter().any(|f| f.contains("lib/test_loose.py")));
     }
     let (report, proved) = repo.prove("rit", None, false, false);
     proved.unwrap();
-    assert!(report.refusal.is_none(), "{}", report.text());
     assert_eq!(report.exit, 0, "{}", report.text());
     assert!(report.findings.iter().any(|line| line.contains("lib/test_loose.py declares level zit, a zone level, but lies in no zone")), "{}", report.text());
     assert!(ran(&report).contains(&id("lib/test_loose.py")), "{}", report.text());

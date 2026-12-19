@@ -45,7 +45,6 @@ macro_rules! left_out_file_cases {
             assert_eq!(ran(&report), ["py:a/test_three.py::test_three"], "{}", report.text());
             assert_eq!(report.left_out, [("a/test_one.py".to_string(), "a/test_one.py".to_string())], "{}", report.text());
             assert_eq!(report.exit, $exit, "{}", report.text());
-            assert!(report.refusal.is_none(), "{}", report.text());
             assert!(report.text().contains("left out"), "{}", report.text());
             assert!(report.json().contains("\"left_out\""), "{}", report.text());
             if $exit == 0 {
@@ -78,7 +77,6 @@ fn left_out_id_picked_by_recorded_read_is_not_gone() {
     assert!(proved.is_ok(), "{proved:?} {}", report.text());
     assert!(!ran(&report).iter().any(|test| test == "py:a/test_one.py::test_one"), "{}", report.text());
     assert_eq!(report.left_out, [("py:a/test_one.py::test_one".to_string(), "a/test_one.py".to_string())], "{}", report.text());
-    assert!(report.refusal.is_none(), "{}", report.text());
     assert!(!report.text().contains("no listing names it"), "{}", report.text());
     assert_eq!(report.exit, 0, "{}", report.text());
 }

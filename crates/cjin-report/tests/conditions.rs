@@ -48,7 +48,6 @@ fn report_distinguishes_ran_from_disputed_answers() {
         )],
         ran: vec![ran],
         remaining: 0,
-        refusal: None,
         findings: vec![],
         ..Default::default()
     };
@@ -136,19 +135,16 @@ fn bounds_the_display_suffix_by_lines_and_bytes() {
 #[test]
 fn a_failure_then_a_fault_then_work_left_then_success() {
     use cjin_report::finish::exit_code;
-    for (name, failure, refusal, fault, remaining, unknown, expected) in [
-        ("success", false, false, false, 0, false, 0),
-        ("work left", false, false, false, 1, false, 5),
-        ("tests not yet known", false, false, false, 0, true, 5),
-        ("failure", true, false, false, 0, false, 1),
-        ("failure outranks work left", true, false, false, 1, true, 1),
-        ("failure outranks a refusal", true, true, false, 1, false, 1),
-        ("failure outranks a fault", true, false, true, 0, false, 1),
-        ("ran failure", true, false, false, 0, false, 1),
-        ("refusal", false, true, false, 0, false, 4),
-        ("fault", false, false, true, 0, false, 4),
-        ("fault outranks work left", false, false, true, 1, true, 4),
-        ("refusal outranks work left", false, true, false, 1, true, 4),
+    for (name, failure, fault, remaining, unknown, expected) in [
+        ("success", false, false, 0, false, 0),
+        ("work left", false, false, 1, false, 5),
+        ("tests not yet known", false, false, 0, true, 5),
+        ("failure", true, false, 0, false, 1),
+        ("failure outranks work left", true, false, 1, true, 1),
+        ("failure outranks a fault", true, true, 0, false, 1),
+        ("ran failure", true, false, 0, false, 1),
+        ("fault", false, true, 0, false, 4),
+        ("fault outranks work left", false, true, 1, true, 4),
     ] {
         let mut report = Report { remaining, total_unknown: unknown, ..Default::default() };
         if failure {
@@ -160,7 +156,6 @@ fn a_failure_then_a_fault_then_work_left_then_success() {
                 report.answered.push((case, Answer { outcome: "fail".into(), result_id: "r".into(), message: String::new() }));
             }
         }
-        report.refusal = refusal.then(|| "unseen".into());
         if fault {
             report.add_fault(cjin_cases::ToolFault::new("git", "run git"));
         }
@@ -194,7 +189,7 @@ fn report_fault_is_last_in_text_and_structured_in_json() {
 }
 
 #[test]
-fn refusal_keeps_counts_findings_and_tests_without_a_result() {
+fn fault_keeps_counts_findings_and_tests_without_a_result() {
     let case = TestCase {
         id: "p:t".into(),
         runner: "p".into(),
@@ -205,7 +200,7 @@ fn refusal_keeps_counts_findings_and_tests_without_a_result() {
         inventory: 1,
         remaining: 1,
         pending: vec![(case, vec!["new test".into()])],
-        refusal: Some("cannot proceed".into()),
+        faults: vec![cjin_cases::ToolFault::new("git", "run git")],
         findings: vec!["one finding".into()],
         ..Default::default()
     };
@@ -216,7 +211,7 @@ fn refusal_keeps_counts_findings_and_tests_without_a_result() {
             "exit": 4, "inventory": 1, "answered": 0, "ran": 0, "skipped": [], "remaining": 1,
             "tests": [{"test": "p:t", "outcome": "unproven", "result_id": null, "answered": false,
                        "disputed": false, "seconds": 0.0, "why": ["new test"]}],
-            "refusal": "cannot proceed", "fault": null, "findings": ["one finding"], "feedback": [],
+            "fault": {"reason": "git", "slower_path": "run git"}, "findings": ["one finding"], "feedback": [],
             "receipts": [], "not_run": [], "left_out": [], "planned": [], "size": null, "wide": null
         })
     );
@@ -260,7 +255,7 @@ fn the_size_comes_first_in_the_text_and_is_in_the_json() {
 }
 
 #[test]
-fn text_says_what_ran_then_what_was_answered_then_what_did_not_run_then_what_was_refused() {
+fn text_says_what_ran_then_what_was_answered_then_what_did_not_run_then_findings() {
     let case = |id: &str| TestCase { id: id.into(), runner: "p".into(), kind: TestKind::Pytest { node: id.into() } };
     let ran = cjin_report::Ran {
         case: case("p:ran"), outcome: "pass".into(), why_error: String::new(), seconds: 0.1, result_id: "1".into(),
@@ -273,11 +268,11 @@ fn text_says_what_ran_then_what_was_answered_then_what_did_not_run_then_what_was
         receipts: vec!["zone:a zut: receipt 0123 holds.".into()],
         planned: vec!["zone:a zit: the tests in t.py (reached from the change)".into()],
         not_run: vec!["zone:a zit: not run; zut did not hold in zone:a (1 did not pass).".into()],
-        refusal: Some("a.py declares no level.".into()),
+        findings: vec!["a.py declares no level.".into()],
         ..Default::default()
     };
     let text = report.text();
-    let order = ["ran pass", "held zone:a zut", "answered pass p:answered", "would run zone:a zit", "not run: zone:a zit", "refused: a.py"];
+    let order = ["ran pass", "held zone:a zut", "answered pass p:answered", "would run zone:a zit", "not run: zone:a zit", "finding: a.py"];
     let at: Vec<usize> = order.iter().map(|line| text.find(line).unwrap_or_else(|| panic!("{line}: {text}"))).collect();
     assert!(at.windows(2).all(|w| w[0] < w[1]), "{text}");
     let value: serde_json::Value = serde_json::from_str(&report.json()).unwrap();

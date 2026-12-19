@@ -74,7 +74,6 @@ pub struct Report {
     pub size: Option<String>,
     pub faults: Vec<ToolFault>,
     pub wide: Option<String>,
-    pub refusal: Option<String>,
     pub findings: Vec<String>,
     pub feedback: Vec<Feedback>,
     pub receipts: Vec<String>,
@@ -133,9 +132,6 @@ impl Report {
             lines.push(format!("left out {name}: this folder does not hold {path}"));
         }
         lines.extend(self.not_run.iter().map(|line| format!("not run: {line}")));
-        if let Some(refusal) = &self.refusal {
-            lines.push(format!("refused: {refusal}"));
-        }
         lines.extend(self.findings.iter().map(|f| format!("finding: {f}")));
         lines.extend(self.feedback.iter().map(|f| f.text()));
         lines.push(self.summary(skipped.len()));

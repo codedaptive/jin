@@ -17,7 +17,6 @@ fn r45_a_new_declared_file_with_no_test_is_named() {
     let repo = with_empty_file();
     let (report, proved) = repo.prove("zut", Some("a"), false, false);
     proved.unwrap();
-    assert!(report.refusal.is_none(), "{}", report.text());
     assert_eq!(report.exit, 0, "{}", report.text());
     let line = report.findings.iter().find(|l| l.contains("a/test_new.py declares level zut, but the runner lists no test in it")).unwrap();
     for cause in ["not wired into the build", "collector does not match it", "every test in it is ignored"] {

@@ -126,7 +126,6 @@ fn r36_a_declared_level_not_listed_runs_and_is_named() {
     repo.declared = vec![("a/test_odd.py".into(), "unit".into())];
     let (report, proved) = repo.prove("zut", None, false, false);
     proved.unwrap();
-    assert!(report.refusal.is_none(), "{}", report.text());
     assert_eq!(report.exit, 0, "{}", report.text());
     assert!(report.findings.iter().any(|line| line.contains("a/test_odd.py declares level unit, which jin.toml does not list")), "{}", report.text());
     assert!(ran(&report).contains(&id("a/test_odd.py")), "{}", report.text());

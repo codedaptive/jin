@@ -26,7 +26,6 @@ macro_rules! prove_skipped {
             if $exit == 0 {
                 let text = report.text();
                 assert!(!text.contains("did not pass"), "{text}");
-                assert!(report.refusal.is_none(), "{text}");
                 assert!(report.findings.iter().any(|f| f.starts_with("zone:a zit holds; receipt ")), "{text}");
                 let receipt = repo.store.latest_receipt("zone:a", "zit").unwrap().unwrap();
                 assert!(!receipt.complete, "{text}");
@@ -38,7 +37,6 @@ macro_rules! prove_skipped {
                 assert!(proved.is_ok(), "{proved:?} {}", again.text());
                 assert_eq!(again.exit, 0, "{}", again.text());
                 assert!(again.ran.is_empty(), "{}", again.text());
-                assert!(again.refusal.is_none(), "{}", again.text());
                 assert!(!again.text().contains("has a stored"), "{}", again.text());
                 assert!(!again.text().contains("did not pass"), "{}", again.text());
             }

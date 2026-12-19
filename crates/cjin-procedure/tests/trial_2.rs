@@ -20,7 +20,6 @@ fn r77_a_test_module_file_with_no_declaration_runs_with_its_line() {
     repo.edit("a/one_tests.rs", "2");
     let (report, proved) = repo.prove("zut", Some("a"), false, false);
     proved.unwrap();
-    assert!(report.refusal.is_none(), "{}", report.text());
     assert_eq!(report.exit, 0, "{}", report.text());
     assert!(report.findings.iter().any(|line| line.contains("a/one_tests.rs declares no level. Add this line")), "{}", report.text());
     assert!(ran(&report).contains(&test), "{}", report.text());
@@ -70,7 +69,6 @@ fn r78_a_plan_names_a_root_whose_last_listing_failed() {
     let (proved, _) = repo.prove("zut", Some("a"), false, false);
     assert!(proved.findings.iter().any(|f| f.contains("a cannot be listed")), "{}", proved.text());
     let (plan, _) = repo.prove("zut", Some("a"), true, false);
-    assert!(plan.refusal.is_none(), "{}", plan.text());
     assert_eq!(plan.findings.iter().filter(|f| {
         f.contains("zone:a zut: its tests cannot be known: the last listing of py:a failed") && f.contains("a cannot be listed")
     }).count(), 1, "{}", plan.text());
@@ -78,7 +76,6 @@ fn r78_a_plan_names_a_root_whose_last_listing_failed() {
     assert!(!plan.planned.iter().any(|l| l.contains("the tests in a/test_one.py")), "{}", plan.text());
     let (proven, _) = repo.proven("zut", Some("a"));
     assert_eq!(proven.exit, 1, "{}", proven.text());
-    assert!(proven.refusal.is_none(), "{}", proven.text());
     assert_eq!(proven.findings.iter().filter(|f| f.contains("the last listing of py:a failed")).count(), 1, "{}", proven.text());
 }
 

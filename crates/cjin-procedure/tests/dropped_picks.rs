@@ -8,7 +8,7 @@ fn check(repo: &Repo, old: &str, replacement: Option<&str>) -> cjin_report::Repo
     let text = report.text();
     proved.unwrap_or_else(|e| panic!("{old}: {e} {text}"));
     assert_eq!(report.exit, 0, "{old}: {text}");
-    assert!(report.refusal.is_none() && !text.contains("--full"), "{old}: {text}");
+    assert!(!text.contains("--full"), "{old}: {text}");
     let finding = report.findings.iter().find(|line| line.starts_with(old) && line.contains("dropped"))
         .unwrap_or_else(|| panic!("{old}: {text}"));
     assert!(finding.contains(replacement.unwrap_or("nothing runs in its place")), "{finding}");
@@ -189,7 +189,7 @@ fn unlisted_stored_failure_still_blocks_proof() {
     proved.unwrap();
     let text = report.text();
     assert_eq!(report.exit, 1, "{text}");
-    assert!(report.refusal.is_none() && !text.contains("--full"), "{text}");
+    assert!(!text.contains("--full"), "{text}");
     assert!(text.contains(old) && text.contains("fail"), "{text}");
     assert!(report.answered.iter().any(|(case, answer)| case.id == old && answer.outcome == "fail"), "{text}");
     assert!(!ran(&report).iter().any(|test| test == old), "{text}");
@@ -417,7 +417,7 @@ fn ids_only_in_another_folders_results_are_dropped() {
     let text = report.text();
     proved.unwrap_or_else(|e| panic!("{e} {text}"));
     assert_eq!(report.exit, 0, "{text}");
-    assert!(report.refusal.is_none() && !text.contains("--full"), "{text}");
+    assert!(!text.contains("--full"), "{text}");
     assert_eq!(ran(&report), vec![kept.to_string()], "{text}");
     for old in &elsewhere {
         assert!(report.findings.iter().any(|line| line.starts_with(old.as_str()) && line.contains("dropped")

@@ -101,7 +101,7 @@ fn placement_stop_keeps_the_walk_report() {
         }
         repo.placement_error = Some(error);
         let (report, result) = repo.prove("zut", None, false, false);
-        let kept = report.refusal.is_none() && finding.is_none_or(|line| report.findings.iter().any(|f| f == line));
+        let kept = finding.is_none_or(|line| report.findings.iter().any(|f| f == line));
         if result.is_err() || report.exit != exit || report.wide.is_some() || !kept
             || report.findings.iter().any(|line| line == stop) != stopped {
             failures.push(format!("{file} fault={fault}: expected exit {exit}, got {}; wide {:?}; {result:?} {}", report.exit, report.wide, report.text()));

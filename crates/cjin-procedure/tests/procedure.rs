@@ -176,7 +176,6 @@ fn undeclared_runs_at_both_tiers_and_is_named_once() {
     repo.base.insert("b/test_old.py".into(), "1".into());
     let (report, proved) = repo.prove("rit", None, false, false);
     proved.unwrap();
-    assert!(report.refusal.is_none(), "{}", report.text());
     assert_eq!(report.exit, 0, "{}", report.text());
     let file = "a/test_new.py";
     let lines: Vec<_> = report.findings.iter().filter(|l| l.contains("a/test_new.py declares no level")).collect();
@@ -250,7 +249,6 @@ fn a_stored_pending_never_holds_its_test() {
         proved.unwrap();
         assert_eq!(ran(&report), [id("a/test_one.py")], "{message}");
         assert_eq!(report.exit, 0, "{message}");
-        assert_eq!(report.refusal, None, "{message}");
         assert_eq!(report.findings.iter().filter(|f| *f == message).count(), 0, "{message}");
         assert!(repo.store.pending_of(std::slice::from_ref(&test)).unwrap().is_empty(), "{message}");
     }
@@ -272,7 +270,6 @@ fn a_run_whose_input_changed_is_one_finding_and_runs_at_the_next_call() {
     proved.unwrap();
     assert!(report.ran.is_empty(), "{}", report.text());
     assert_eq!(report.exit, 5);
-    assert_eq!(report.refusal, None);
     assert_eq!(report.findings.iter().filter(|f| *f == message).count(), 1, "{}", report.text());
     assert!(report.pending.iter().any(|(case, _)| case.id == test), "{}", report.text());
     repo.errors.clear();
@@ -315,7 +312,6 @@ fn listing_deadline_fault_does_not_stop_another_root_or_persist() {
         repo.edit("b/src.py", "2");
         let (report, proved) = repo.prove("zut", None, false, false);
         assert!(proved.is_ok(), "{proved:?} {}", report.text());
-        assert_eq!(report.refusal, None, "{}", report.text());
         assert_eq!(report.findings.iter().filter(|line| *line == "py:a: a listing was stopped at the 360 s deadline, with every process it started.").count(), 1, "{}", report.text());
         assert_eq!(report.faults.iter().filter(|fault| fault.reason == "listing-timeout").count(), 1, "{}", report.text());
         assert!(repo.listed.lock().unwrap().contains(&"py:b".to_string()));
@@ -352,7 +348,6 @@ fn a_bound_stopped_listing_stays_pending() {
             proved.unwrap();
             assert_eq!(report.exit, 5, "{scenario}: {}", report.text());
             assert!(report.faults.is_empty(), "{scenario}: {}", report.text());
-            assert_eq!(report.refusal, None, "{scenario}: {}", report.text());
             assert_eq!(repo.store.latest_receipt("zone:a", "zut").unwrap().map(|receipt| receipt.id()), before, "{scenario}");
             if scenario == "stored inventory" {
                 for file in ["a/test_one.py", "a/test_two.py", "a/test_three.py"] {
@@ -388,7 +383,6 @@ fn a_pending_listing_is_one_finding_and_the_call_exits_5() {
     repo.edit("a/src.py", "2");
     let (report, proved) = repo.prove("zut", Some("a"), false, false);
     proved.unwrap();
-    assert_eq!(report.refusal, None, "{}", report.text());
     assert_eq!(report.findings.iter().filter(|f| *f == "py:a: a cannot be listed").count(), 1, "{}", report.text());
     assert_eq!(report.exit, 5, "{}", report.text());
     assert_eq!(repo.store.latest_receipt("zone:a", "zut").unwrap(), None, "{}", report.text());
@@ -439,7 +433,6 @@ fn a_pending_listing_naming_a_gone_test_stops_only_a_call_that_picks_it() {
                 output: "", caller: "prove", group: None,
             }).unwrap();
             let (report, proved) = repo.prove("zut", Some("a"), false, false);
-            assert_eq!(report.refusal, None, "picked={picked}: {}", report.text());
             if picked {
                 assert_eq!(proved.err().as_deref(), Some("1:py:a/test_one.py::test_one tests a/gone.py, which no longer exists. Delete the test or point it at the new file.\na cannot be listed"), "picked={picked}: {}", report.text());
             } else {

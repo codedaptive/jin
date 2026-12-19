@@ -94,7 +94,6 @@ fn r45_an_empty_file_under_a_root_at_the_top_is_named() {
     repo.declared = vec![("a/test_new.py".into(), "zut".into())];
     let (report, proved) = repo.prove("zut", Some("a"), false, false);
     proved.unwrap();
-    assert!(report.refusal.is_none(), "{}", report.text());
     assert_eq!(report.exit, 0, "{}", report.text());
     assert!(report.findings.iter().any(|line| line.contains("a/test_new.py declares level zut, but the runner lists no test in it")), "{}", report.text());
 }

@@ -16,7 +16,6 @@ fn a_lone_undeclared_test_above_the_zones_runs_when_nothing_else_is_picked() {
     repo.edit("lib/test_lone.py", "2");
     let (report, proved) = repo.prove("rit", None, false, false);
     proved.unwrap();
-    assert!(report.refusal.is_none(), "{}", report.text());
     assert_eq!(report.exit, 0, "{}", report.text());
     assert!(report.findings.iter().any(|line| line.contains("lib/test_lone.py declares no level")), "{}", report.text());
     assert!(ran(&report).contains(&id("lib/test_lone.py")), "{}", report.text());

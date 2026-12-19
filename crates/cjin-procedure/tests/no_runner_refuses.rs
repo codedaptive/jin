@@ -56,7 +56,6 @@ fn no_runner_refuses() {
         result.unwrap_or_else(|e| panic!("{name}: {e}"));
         let text = report.text();
         assert_eq!(report.exit, exit, "{name}: {text}");
-        assert_eq!(report.refusal, None, "{name}: {text}");
         if let Some(test) = runs {
             assert!(ran(&report).contains(&id(test)), "{name}: {text}");
         }

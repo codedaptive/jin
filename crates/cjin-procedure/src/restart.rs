@@ -4,15 +4,6 @@ pub(crate) fn keep_met(met: Report, report: &mut Report) {
     for fault in met.faults {
         report.add_fault(fault);
     }
-    if let Some(refusal) = met.refusal {
-        let mut lines: Vec<_> = report.refusal.iter().flat_map(|text| text.lines()).collect();
-        for line in refusal.lines() {
-            if !lines.contains(&line) {
-                lines.push(line);
-            }
-        }
-        report.refusal = Some(lines.join("\n"));
-    }
     keep_findings(met.findings, &mut report.findings);
     let mut known: std::collections::BTreeSet<_> = report.ran.iter().map(|r| &r.case.id)
         .chain(report.answered.iter().map(|(case, _)| &case.id))

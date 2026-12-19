@@ -154,7 +154,6 @@ fn asked_plan_runs_touched_undeclared_file_with_only_ignored_tests() {
     repo.include_ignored = true;
     let (plan, result) = repo.prove("zut", Some("a"), true, false);
     result.unwrap();
-    assert!(plan.refusal.is_none(), "{}", plan.text());
     assert!(plan.planned.iter().any(|line| line.contains("the tests in a/helper.py, which declares no level")), "{}", plan.text());
 }
 

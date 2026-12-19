@@ -23,7 +23,6 @@ fn prove_reads_the_declaration_from_the_file_not_from_ting() {
             repo.edit(file, "2");
             let (report, proved) = repo.prove("zut", Some("a"), false, false);
             proved.unwrap();
-            assert!(report.refusal.is_none(), "{row}: {}", report.text());
             assert_eq!(report.exit, 0, "{row}: {}", report.text());
             assert!(report.findings.iter().any(|f| f.contains(finding)), "{row}: {}", report.text());
             assert!(ran(&report).contains(&id(file)), "{row}: {}", report.text());
@@ -83,14 +82,12 @@ fn plan_and_run_name_the_same_undeclared_test_module() {
     let line = "a/one_tests.rs declares no level. Add this line";
     let (plan, proved) = repo.prove("zut", Some("a"), true, false);
     proved.unwrap();
-    assert!(plan.refusal.is_none(), "{}", plan.text());
     assert_eq!(plan.exit, 0, "{}", plan.text());
     assert!(plan.findings.iter().any(|f| f.contains(line)), "{}", plan.text());
     assert!(plan.planned.iter().any(|f| f.contains(file)), "{}", plan.text());
     assert!(!ran(&plan).contains(&test));
     let (run, proved) = repo.prove("zut", Some("a"), false, false);
     proved.unwrap();
-    assert!(run.refusal.is_none(), "{}", run.text());
     assert_eq!(run.exit, 0, "{}", run.text());
     assert!(run.findings.iter().any(|f| f.contains(line)), "{}", run.text());
     assert!(ran(&run).contains(&test));

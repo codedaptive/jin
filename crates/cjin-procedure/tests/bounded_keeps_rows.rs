@@ -26,7 +26,6 @@ macro_rules! bounded_cases {
             assert_eq!(report.ran.len(), 1, "{}", report.text());
             assert_eq!(report.ran[0].case.id, KEPT);
             assert!(report.pending.iter().any(|(case, _)| case.id == STOPPED), "{}", report.text());
-            assert!(report.refusal.is_none(), "{}", report.text());
             let registrations = repo.store.registrations_of(&[KEPT.into()]).unwrap();
             let cjin_store::Newest::Usable(key) = &registrations.latest_key[KEPT] else { panic!("kept run has no usable newest key") };
             if $ignored_failure {
