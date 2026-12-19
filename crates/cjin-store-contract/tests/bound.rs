@@ -3,8 +3,9 @@ mod support;
 use cjin_receipt::{HeldTest, Receipt};
 use cjin_rows::{Row, GROUP, WT};
 use ccsrv_db::OpenMode;
-use cjin_store::{Deadline, History, Holder, Live, Prune, SavedRun, Store};
-use cjin_store_db::open_store;
+use cjin_store::{Deadline, History, Holder, Live, Observations, Prune, Receipts, RegistrationIndex, SavedRun, Unusable};
+use cjin_store_db::{open_store, store_path};
+use rusqlite::Connection;
 use std::time::Duration;
 use store_memory::Memory;
 use support::{both, prune, run};
@@ -16,34 +17,62 @@ fn receipt(node: &str, code: &str, tests: Vec<HeldTest>, children: &[&str]) -> R
     ).unwrap()
 }
 
-fn budget_case(db: &dyn Store, budgeted_prune: impl FnOnce() -> Result<(), String>) {
+#[test]
+fn prune_past_its_budget_stops_keeps_the_cursor_and_returns_ok() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = open_store(dir.path(), "proof", OpenMode::Write).unwrap();
     for i in 0..60 {
         db.save_receipt(&receipt(&format!("n{i:02}"), "c1", vec![], &[])).unwrap();
     }
     let ids: Vec<_> = (1..=7).map(|i| db.save_run(&run(&format!("k{i}"), "pass", &[])).unwrap()).collect();
-    assert_eq!(budgeted_prune(), Ok(()));
-    for id in &ids[2..] {
-        assert_eq!(db.output_for(id).unwrap().as_deref(), Some("log"));
-    }
-    db.prune(&prune()).unwrap();
+    let budgeted = open_store(dir.path(), "proof", OpenMode::Write).unwrap()
+        .with_deadline(Deadline::new(Duration::ZERO));
+    assert_eq!(budgeted.prune(&prune()), Ok(()));
+    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+    let cursor = || sql.query_row("SELECT count(*) FROM prune_cursor", [], |row| row.get::<_, i64>(0)).unwrap();
+    assert_eq!(cursor(), 1);
+    assert_eq!(db.output_for(&ids[0]).unwrap().as_deref(), Some("log"));
+    assert_eq!(db.prune(&prune()), Ok(()));
     for id in &ids[..2] {
         assert_eq!(db.output_for(id).unwrap(), None);
     }
     for id in &ids[2..] {
         assert_eq!(db.output_for(id).unwrap().as_deref(), Some("log"));
     }
+    assert_eq!(cursor(), 0);
 }
 
 #[test]
-fn a_prune_past_its_budget_stops_returns_ok_and_a_later_prune_finishes() {
-    let mem = Memory::default();
-    budget_case(&mem, || mem.clone().with_deadline(Deadline::new(Duration::ZERO)).prune(&prune()));
+fn replacing_a_deadline_keeps_the_unusable_mark() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = open_store(dir.path(), "proof", OpenMode::Write).unwrap()
+        .with_deadline(Deadline::new(Duration::ZERO));
+    assert!(db.start_call(1, 1).is_ok());
+    let db = db.with_deadline(Deadline::new(Deadline::DEFAULT));
+    assert!(Unusable::of(&db.rows_of("a", "k").unwrap_err()).is_some(), "database");
+
+    let mem = Memory::default().with_deadline(Deadline::new(Duration::ZERO));
+    assert!(mem.start_call(1, 1).is_ok());
+    let mem = mem.with_deadline(Deadline::new(Deadline::DEFAULT));
+    assert!(mem.rows_of("a", "k").err().as_deref().and_then(Unusable::of).is_some(), "memory");
+}
+
+#[test]
+fn unreadable_error_does_not_keep_a_dispute_during_prune() {
     let dir = tempfile::tempdir().unwrap();
     let db = open_store(dir.path(), "proof", OpenMode::Write).unwrap();
-    budget_case(&db, || {
-        open_store(dir.path(), "proof", OpenMode::Write).unwrap()
-            .with_deadline(Deadline::new(Duration::ZERO)).prune(&prune())
-    });
+    let error = db.save_run(&run("k1", "error", &[])).unwrap();
+    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+    assert_eq!(sql.execute("UPDATE outputs SET text=X'00ff' WHERE id=?1", [&error]).unwrap(), 1);
+    let pass = db.save_run(&run("k1", "pass", &[])).unwrap();
+    let held = HeldTest { test: "a".into(), result: pass.clone(), outcome: "pass".into() };
+    db.save_receipt(&receipt("n", "c1", vec![held], &[])).unwrap();
+    for i in 2..=6 {
+        db.save_run(&run(&format!("k{i}"), "pass", &[])).unwrap();
+    }
+    db.prune(&prune()).unwrap();
+    assert_eq!(db.output_for(&error), Ok(None));
+    assert_eq!(db.output_for(&pass).unwrap().as_deref(), Some("log"));
 }
 
 #[test]
