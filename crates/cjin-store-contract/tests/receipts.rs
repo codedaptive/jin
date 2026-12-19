@@ -206,7 +206,7 @@ fn version_two_changes_only_on_a_writing_open() {
             assert_eq!(count(obsolete), 3);
             assert_eq!(count("SELECT count(*) FROM sqlite_master WHERE name='receipts'"), 0);
         } else {
-            assert_eq!(count(version), 8);
+            assert_eq!(count(version), 9);
             assert_eq!(count(obsolete), 0);
             db.save_receipt(&receipt).unwrap();
             db.save_receipt(&receipt).unwrap();
@@ -263,7 +263,7 @@ fn r41_receipts_are_dropped_in_the_step_that_records_the_new_version() {
     drop(reader);
     sql.execute_batch("DROP TRIGGER interrupt;").unwrap();
     let db = open_store(dir.path(), "proof", Write).unwrap();
-    assert_eq!(count(version), 8);
+    assert_eq!(count(version), 9);
     assert_eq!(count("SELECT count(*) FROM receipts"), 0);
     assert_eq!(db.receipt(&receipt.id()).unwrap(), None);
     assert_eq!(db.observations_of(&["a".into()]).unwrap()[&("a".into(), "key".into())][0].id, result);

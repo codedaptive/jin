@@ -5,11 +5,15 @@ use cjin_runner::{run_reason, stopped_at_bound, Reason, TEST_DEADLINE};
 use cjin_tracer::Traced;
 use std::time::Duration;
 
+pub(super) fn bound_message(id: &str, limit: Duration, told: bool) -> String {
+    if told { cjin_runner::told_to_stop(id) } else { stopped_at_bound(id, limit) }
+}
+
 pub(crate) fn verdict(
     case: &TestCase, run: &Traced, stopped: bool, stop: Option<Stop>, limit: Duration,
 ) -> (String, String, Option<Reason>) {
     if stop == Some(Stop::Bound) {
-        return ("error".into(), stopped_at_bound(&case.id, limit), Some(Reason::Unclear));
+        return ("error".into(), bound_message(&case.id, limit, run.told), Some(Reason::Unclear));
     }
     if stopped {
         let why = format!(

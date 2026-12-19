@@ -24,4 +24,10 @@ fn verdict_reasons() {
         let (outcome, _, actual) = verdict(&case, &run, stopped, stop, Duration::from_secs(30));
         assert_eq!((outcome.as_str(), actual), (expected, Some(reason)), "{kind:?} {code:?} {signal:?} {output:?} {stop:?}");
     }
+    let case = TestCase { id: "a".into(), runner: "r".into(), kind: cargo };
+    let run = Traced { told: true, code: None, ..Default::default() };
+    assert_eq!(
+        verdict(&case, &run, true, Some(Stop::Bound), Duration::from_secs(30)),
+        ("error".into(), cjin_runner::told_to_stop("a"), Some(Reason::Unclear)),
+    );
 }

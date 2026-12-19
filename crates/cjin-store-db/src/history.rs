@@ -14,8 +14,12 @@ impl History for Database {
         self.open_call_record(pid, started_ms)
     }
 
-    fn close_call(&self, id: i64) -> Result<(), String> {
-        self.close_call_record(id)
+    fn close_call(&self, id: i64, holder: Option<&Holder>) -> Result<(), String> {
+        self.close_call_record(id, holder)
+    }
+
+    fn prune(&self, prune: &Prune) -> Result<(), String> {
+        self.prune_walk(prune)
     }
 
     fn unclosed_calls(&self) -> Result<Vec<OpenCall>, String> {

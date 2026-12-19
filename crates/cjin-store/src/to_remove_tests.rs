@@ -1,57 +1,51 @@
 // codechi:test zut
 use super::*;
-use std::cell::Cell;
-
-#[test]
-fn tied_newest_codes_do_not_read_output() {
-    let called = Cell::new(false);
-    let codes = vec![("a".into(), 2), ("b".into(), 2)];
-    let results = vec![("r".into(), "a".into(), "error".into(), false)];
-    let answer = to_remove(&codes, &results, &BTreeSet::new(), |_| {
-        called.set(true);
-        Ok::<_, std::convert::Infallible>(Some("boom".into()))
-    }).unwrap();
-    assert!(!called.get());
-    assert_eq!(answer, (BTreeSet::new(), BTreeSet::new()));
-}
 
 #[test]
 fn removes_only_expired_results_and_unused_codes() {
     let normal = [1, 2, 3, 4, 5, 6];
-    let pass = ("p", "a", "pass", false);
-    let fail = ("f", "a", "fail", false);
-    let newer = ("n", "f", "pass", false);
-    let error = ("e", "a", "error", false);
-    let forgotten = ("x", "a", "error", true);
+    let tied = [1, 6, 3, 4, 5, 6];
+    let pass = ("p", "a", "pass", false, None);
+    let fail = ("f", "a", "fail", false, None);
+    let error = ("e", "a", "error", false, None);
+    let skipped = ("s", "a", "error", false, None);
+    let forgotten = ("x", "a", "error", true, None);
+    let old = ("o", "f", "pass", false, Some(("cargo", 1)));
+    let newest = ("n", "f", "pass", false, Some(("cargo", 2)));
+    let absent = ("r", "f", "pass", false, Some(("pytest", 1)));
+    let unknown = ("u", "f", "pass", false, None);
+    let current = BTreeMap::from([("cargo".into(), 2)]);
     let set = |ids: Vec<&str>| ids.into_iter().map(String::from).collect::<BTreeSet<_>>();
-    for (case, times, rows, output, held, ids, keys) in [
-        ("oldest", normal, vec![pass, newer], None, vec![], vec!["p"], vec!["a"]),
-        ("pass and skip", normal, vec![pass, ("s", "a", SKIPPED, false)], None, vec![], vec!["p", "s"], vec!["a"]),
-        ("legacy tie", [1, 6, 3, 4, 5, 6], vec![pass], None, vec![], vec![], vec![]),
-        ("boundary tie", [2, 2, 3, 4, 5, 6], vec![pass], None, vec![], vec![], vec![]),
-        ("open failure", normal, vec![fail], None, vec![], vec![], vec![]),
-        ("resolved", normal, vec![fail, newer], None, vec![], vec!["f"], vec!["a"]),
-        ("recent", normal, vec![("r", "b", "fail", false), newer], None, vec![], vec![], vec!["a"]),
-        ("error", normal, vec![error, newer], None, vec![], vec![], vec![]),
-        ("skip error", normal, vec![("k", "a", "error", false), newer], Some("the test was skipped when run"), vec![], vec!["k"], vec!["a"]),
-        ("pytest skip error", normal, vec![("k", "a", "error", false), newer], Some("the runner did not run exactly one test: 1 skipped"), vec![], vec!["k"], vec!["a"]),
-        ("real error output", normal, vec![("k", "a", "error", false), newer], Some("boom"), vec![], vec![], vec![]),
-        ("forgotten", normal, vec![forgotten], None, vec![], vec!["x"], vec!["a"]),
-        ("dispute", normal, vec![fail, pass, forgotten, newer], None, vec![], vec![], vec![]),
-        ("held", normal, vec![pass, forgotten], None, vec!["p"], vec!["x"], vec![]),
-        ("forgotten pass", normal, vec![fail, ("n", "f", "pass", true)], None, vec![], vec![], vec![]),
-        ("no registration", normal, vec![("u", "z", "pass", false)], None, vec![], vec!["u"], vec!["a", "z"]),
+    for (case, times, rows, held, live, ids, keys) in [
+        ("oldest", normal, vec![pass, newest], vec![], vec![], vec!["p"], vec!["a"]),
+        ("failure", normal, vec![fail], vec![], vec![], vec!["f"], vec!["a"]),
+        ("error", normal, vec![error], vec![], vec![], vec!["e"], vec!["a"]),
+        ("older version", normal, vec![old], vec![], vec![], vec!["o"], vec!["f"]),
+        ("mixed versions", normal, vec![old, newest], vec![], vec![], vec!["o"], vec!["a"]),
+        ("older only does not count", normal, vec![old, pass], vec![], vec![], vec!["o"], vec!["f"]),
+        ("runner absent", normal, vec![absent], vec![], vec![], vec![], vec!["a"]),
+        ("unknown version", normal, vec![unknown], vec![], vec![], vec![], vec!["a"]),
+        ("held", normal, vec![forgotten], vec!["x"], vec![], vec![], vec![]),
+        ("live", normal, vec![old], vec![], vec!["o"], vec![], vec![]),
+        ("live forgotten", normal, vec![forgotten], vec![], vec!["x"], vec!["x"], vec!["a"]),
+        ("kept dispute", normal, vec![pass, fail, forgotten], vec!["f"], vec![], vec![], vec![]),
+        ("expired dispute", normal, vec![pass, fail], vec![], vec![], vec!["p", "f"], vec!["a"]),
+        ("error dispute", normal, vec![pass, error], vec![], vec!["p"], vec![], vec![]),
+        ("skip error", normal, vec![pass, skipped], vec!["p"], vec![], vec!["s"], vec![]),
+        ("forgotten error", normal, vec![pass, forgotten], vec!["p"], vec![], vec!["x"], vec![]),
+        ("newest tie", tied, vec![error], vec![], vec![], vec![], vec![]),
+        ("boundary tie", [2, 2, 3, 4, 5, 6], vec![pass], vec![], vec![], vec![], vec![]),
+        ("no code", normal, vec![("z", "g", "pass", false, None)], vec![], vec![], vec!["z"], vec!["a", "g"]),
     ] {
-        let codes = ["a", "b", "c", "d", "e", "f"].map(String::from);
-        let results: Vec<_> = rows.into_iter()
-            .map(|(id, key, outcome, forgotten)| (id.into(), key.into(), outcome.into(), forgotten))
-            .collect();
-        let outputs: BTreeMap<_, _> = output.map(|text| ("k", text)).into_iter().collect();
-        assert_eq!(
-            to_remove(&codes.into_iter().zip(times).collect::<Vec<_>>(), &results, &set(held),
-                |id| Ok::<_, std::convert::Infallible>(outputs.get(id).map(|text| (*text).to_string()))).unwrap(),
-            (set(ids), set(keys)),
-            "{case}"
-        );
+        let codes: Vec<_> = ["a", "b", "c", "d", "e", "f"].map(String::from).into_iter().zip(times).collect();
+        let results: Vec<_> = rows.into_iter().map(|(id, key, outcome, forgotten, made)| StoredResult {
+            id: id.into(), key: key.into(), outcome: outcome.into(), forgotten,
+            made: made.map(|(runner, first)| (runner.into(), first)),
+        }).collect();
+        let answer = to_remove(&codes, &results, &current, &set(held), &set(live), |id| {
+            assert_ne!(times, tied, "a newest tie must not read output");
+            Ok::<_, std::convert::Infallible>((id == "s").then(|| "the test was skipped when run".into()))
+        });
+        assert_eq!(answer.unwrap(), (set(ids), set(keys)), "{case}");
     }
 }
