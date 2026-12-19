@@ -75,6 +75,7 @@ mod ting_error;
 mod tracked_files;
 #[cfg(test)]
 mod tracked_files_tests;
+mod uncollected;
 mod undeclared_test_file;
 mod unknown_level;
 #[cfg(test)]

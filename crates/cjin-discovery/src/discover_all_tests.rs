@@ -34,5 +34,8 @@ fn partial_listing_is_not_reusable_as_complete() {
     let (tests, _, _, refused) = discover_all(&[config], &|_| &Mixed, &|_| {}, &|_| "1".into(), &db).unwrap();
     assert_eq!(tests[0].id, "rs:a/unit/lib::one");
     assert!(refused.failed.is_empty());
+    assert_eq!(refused.uncollected, vec![("rs:a".into(), Uncollected {
+        path: "a/tests/b.rs".into(), output: "bad name".into(),
+    })]);
     assert!(db.inventories_of("rs:a").unwrap().is_empty());
 }

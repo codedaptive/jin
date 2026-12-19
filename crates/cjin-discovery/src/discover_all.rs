@@ -7,13 +7,15 @@ use cjin_rows::{ABSENT, WT};
 use cjin_runner::{ListingError, Runner};
 use cjin_store::Store;
 
+type DiscoveryResult = (Vec<TestCase>, Vec<String>, Vec<String>, Refused);
+
 pub fn discover_all<'a>(
     configs: &[RunnerConfig],
     select: &dyn Fn(&str) -> &'a dyn Runner,
     prebuild: &dyn Fn(&[String]),
     current: &dyn Fn(&Row) -> String,
     db: &(dyn Store + Sync),
-) -> Result<(Vec<TestCase>, Vec<String>, Vec<String>, Refused), String> {
+) -> Result<DiscoveryResult, String> {
     let missing = MissingStore::new(db);
     let db: &(dyn Store + Sync) = &missing;
     let mut refused = Refused::default();
@@ -41,7 +43,7 @@ pub fn discover_all<'a>(
             let (ids, excluded) = match matching {
                 Some(inventory) => (inventory.tests, inventory.ignored),
                 None => {
-                    let found = match select(&runner.kind).list(runner, root) {
+                    let (found, uncollected) = match select(&runner.kind).list_collected(runner, root) {
                         Ok(found) => found,
                         Err(ListingError::Fatal(error) | ListingError::Failed { message: error, .. }) => {
                             if error.starts_with("4:") { return Err(error); }
@@ -75,8 +77,12 @@ pub fn discover_all<'a>(
                             continue;
                         }
                     };
-                    db.save_inventory(&source, &registration_key(&found.rows), &found.rows, &found.tests, &found.ignored)?;
-                    relisted.push(source);
+                    if uncollected.is_empty() {
+                        db.save_inventory(&source, &registration_key(&found.rows), &found.rows, &found.tests, &found.ignored)?;
+                        relisted.push(source);
+                    } else {
+                        refused.uncollected.extend(uncollected.into_iter().map(|file| (source.clone(), file)));
+                    }
                     (found.tests, found.ignored)
                 }
             };

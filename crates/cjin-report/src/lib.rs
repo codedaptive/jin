@@ -1,5 +1,5 @@
 mod bound_message;
-use bound_message::bound_message;
+pub use bound_message::bound_message;
 mod json;
 mod skipped;
 #[cfg(test)]
