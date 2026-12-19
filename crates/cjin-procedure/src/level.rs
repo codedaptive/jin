@@ -194,7 +194,9 @@ impl Run<'_> {
         }
         let (runners, config, ready) = (world.runners, world.config, world.ready);
         let ignored = self.ignored.clone();
-        let outcome = launch.run(world.store, world.platform, to_run, report, self.ask.jobs.max(1), ready, |unit| {
+        let outcome = launch.run(world.store, world.platform, to_run, report, self.ask.jobs.max(1), ready,
+            |name: &str| config.runner(name).and_then(|runner| runners.runner(&runner.kind).tool_versions(runner)),
+            |unit| {
             let case = unit[0];
             let runner = config.runner(&case.runner).ok_or_else(|| format!("no runner {}", case.runner))?;
             let claim = |run: &mut cjin_runner::TestRun, case: &TestCase| {
