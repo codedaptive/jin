@@ -1,0 +1,28 @@
+// codechi:test zit
+#![cfg(unix)]
+
+use std::{fs, process::Command, thread, time::{Duration, Instant}};
+
+#[test]
+fn a_told_stop_gives_an_untraced_command_term_and_grace() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = dir.path().join("ready");
+    let watched = ready.clone();
+    let stopper = thread::spawn(move || {
+        let deadline = Instant::now() + Duration::from_secs(15);
+        while !watched.is_file() {
+            assert!(Instant::now() < deadline, "the command did not start");
+            thread::sleep(Duration::from_millis(10));
+        }
+        cjin_runner::request_stop();
+    });
+    let mut command = Command::new("/bin/sh");
+    command.args(["-c", "trap ': > term; sleep 1; : > graced; exit 0' TERM; : > ready; while :; do sleep 1; done"])
+        .current_dir(dir.path());
+    let ended = cjin_runner::run_bounded(&mut command).unwrap();
+    stopper.join().unwrap();
+    let message = ended.output("x", "build-timeout").unwrap_err();
+    assert!(cjin_runner::ended_by_stop(&message), "{message}");
+    assert!(fs::metadata(dir.path().join("term")).is_ok(), "the stop sent no TERM");
+    assert!(fs::metadata(dir.path().join("graced")).is_ok(), "the stop gave no grace");
+}

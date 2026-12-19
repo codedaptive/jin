@@ -1,4 +1,5 @@
-use crate::{Swift, TestBuilds, commit_of::commit_of};
+use crate::{Swift, TestBuilds};
+use cjin_runner::commit_of;
 
 impl Swift<'_> {
     pub fn with_base(mut self, base: Option<String>) -> Self {

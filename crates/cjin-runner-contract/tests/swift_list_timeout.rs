@@ -13,10 +13,10 @@ use std::fs;
 use std::time::{Duration, Instant};
 
 #[test]
-fn a_swift_listing_past_its_bound_is_a_listing_timeout_tool_fault() {
+fn a_swift_listing_stopped_at_the_bound_is_left_pending() {
     let tmp = tempfile::tempdir().unwrap();
     let top = tmp.path().canonicalize().unwrap();
-    let visible = tree(&top, &[
+    let tracked = tree(&top, &[
         ("app/Package.swift", "import PackageDescription\n"),
         ("app/Sources/A/A.swift", "let value = 1\n"),
         ("app/Tests/ATests/T.swift", "import A\n"),
@@ -34,9 +34,9 @@ fn a_swift_listing_past_its_bound_is_a_listing_timeout_tool_fault() {
     let (config, jin) = config(&["app"], &program);
     let state = top.join("state");
     let evaluator = Evaluator::new(&top).excluding(state.clone());
-    let ctx = Execution { config: &jin, tracked: &visible, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None };
+    let ctx = Execution { config: &jin, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None };
     let ting = ting_fake::Fake::default();
-    let runner = Swift::new(ctx, &visible, Some(&ting), 1);
+    let runner = Swift::new(ctx, Some(&ting), 1);
     cjin_runner::bound_invocation(Instant::now() + Duration::from_secs(5));
     let error = match runner.list(&config, "app") {
         Err(error) => error,
@@ -45,9 +45,9 @@ fn a_swift_listing_past_its_bound_is_a_listing_timeout_tool_fault() {
     let calls = fs::read_to_string(log).unwrap();
     assert!(calls.contains("build --build-tests"), "{calls}");
     assert!(calls.contains("test list"), "{calls}");
-    assert!(matches!(&error, ListingError::Fatal(_)), "expected a fatal listing timeout, got {error:?}");
-    if let ListingError::Fatal(message) = error {
-        assert!(message.starts_with("4:"), "{message}");
-        assert!(message.contains("was stopped at the bound"), "{message}");
-    }
+    let ListingError::Pending { message, .. } = error else {
+        panic!("expected a pending listing, got {error:?}");
+    };
+    assert!(!message.starts_with("4:"), "{message}");
+    assert!(message.contains("was stopped at the bound"), "{message}");
 }

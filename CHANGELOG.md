@@ -1,6 +1,39 @@
 # Changelog
 
-## <version>
+## Jin 2.0.15
+
+Only a failing test or a failing build stops work now; everything else Jin cannot go around is a tool fault that
+names its reason and a slower path. If you used Jin 2.0.11, do these things differently:
+
+- Read exit 1 as the only stop: a test failed, ended in error or is disputed, a build failed, or `proven` found a
+  node that does not hold. Exit 3 is gone. Exit 4 is a tool fault, and its last line is
+  `tool fault: <reason>; slower path: <what to do instead>`. Exit 5 also covers a stop signal and a file that
+  changed while a run read it: repeat the same command.
+- Expect warnings where Jin refused. A test file with no declaration, a declared level not in `levels`, a zone level
+  on a file in no zone, and a declared file that holds no test are named and run; an undeclared test file runs at
+  every level its place allows. A `jin.toml` with no `levels` is read as `zut`, `zit` and `rit`, with the line to add.
+  A `--level` that `levels` does not list is the tool fault `unknown-level`.
+- Expect a proof without a ready Ting. When Ting is missing, too old, still building or behind, `prove` runs wide:
+  every test of the zones the change touches whose stored result does not hold, said as
+  `full set, Ting not used: <reason>`. Only `init` still needs Ting, and ends as `ting-not-ready` or `no-ting`.
+- Set your own limits in `jin.toml` under `[limits]`: `test` for one test (default 30 seconds) and `build` for one
+  build or listing (default 6 minutes). A value Jin cannot read is the tool fault `bad-config`.
+- Run Cargo's `#[ignore]` tests with `cjin prove --level <word> --include-ignored`. Without it they never run, and the
+  run says how many there are.
+- Find Jin's test builds in its state folder, apart from `target/` and `.build/`, so a product build and a test build
+  never rebuild each other. A folder's first build starts from a cache kept per base commit. Rustc wrappers such as
+  sccache are cleared for test builds. Set `CJIN_STATE_DIR` to keep the state folder elsewhere.
+- Stop Jin with Ctrl-C, `SIGTERM` or `SIGHUP` (Ctrl-C, Ctrl-Break or closing the console on Windows): it ends every
+  run it started within 2 seconds, keeps what finished, and exits 5.
+- Expect no wait on a program that has exited: a process it left holding its output is read for 2 seconds more, then
+  named.
+- Expect results from programs the system protects from tracing, and from SwiftPM's sandbox: they run untraced, as
+  they normally run, and Jin names them once.
+- Read a test's output in a report as its last 50 lines and 16 KiB, with a line saying how much is not shown.
+  A skipped test did not run: it is counted, and is never a pass, a failure or an error.
+- Clone in full: a shallow clone is the tool fault `shallow-clone` where Jin needs its store.
+
+## Jin 2.0.11
 
 Jin is rebuilt on receipts kept in a tree: a receipt says the tests of one part of the repository, at one level,
 passed on this code. If you used an earlier Jin, do these things differently:

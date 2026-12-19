@@ -1,7 +1,8 @@
 use crate::{Built, Package, Record, Swift};
 
 impl Swift<'_> {
-    pub(crate) fn record_of(&self, swift: &str, package: &Package) -> Result<Record, String> {
+    pub(crate) fn record_of(&self, swift: &str, package: &Package) -> Result<(Record, crate::Untracked), String> {
+        let mut untracked = crate::Untracked::new();
         let pins = self.ctx.evaluator.top().join(&package.root).join("Package.resolved");
         let mut record = Record {
             manifest: crate::manifest_hash(self.ctx.evaluator.top(), &package.root),
@@ -9,10 +10,14 @@ impl Swift<'_> {
             ..Default::default()
         };
         for target in &package.targets {
-            let files = self.covered(swift, package, &target.name)?.into_iter()
+            let (rows, extra) = self.covered(swift, package, &target.name)?;
+            if !extra.is_empty() {
+                untracked.insert(target.name.clone(), extra);
+            }
+            let files = rows.into_iter()
                 .map(|row| (format!("{}:{}", row.kind, row.name), row.hash)).collect();
             record.targets.insert(target.name.clone(), Built { module: target.module.clone(), files });
         }
-        Ok(record)
+        Ok((record, untracked))
     }
 }
