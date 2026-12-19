@@ -929,6 +929,13 @@ rule 11.6 lets them. It reads that file's declaration as `prove` reads it (rule 
 has not stored, such as one placed only by its test target (rule 7.5), is left out, and `tests-for` counts such tests
 once, saying that their files are not known. [answer]
 
+`tests-for` is bounded as `prove` is (rules 10.9 and 10.13). Checking its stored results against the folder has the
+same 60 seconds altogether in a call. A placement needs no such check, since `tests-for` takes the newest one as it
+stands. Past the deadline, what is not yet checked is missing (rule 12.3): `tests-for` prints the tests it checked,
+leaves the rest out, and says once how many it left out because they were not checked in time, and that the same
+command checks them again. It still exits 0, and the deadline is written to the fault log as `check-deadline` (rule
+13.5). [answer]
+
 ### `forget`
 
 ```text
