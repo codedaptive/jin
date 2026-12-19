@@ -1,42 +1,58 @@
 // codechi:test zut
 use super::ting_refusal::ting_refusal;
-use cjin_ting::{NotYetWhy, TingError};
+use cjin_ting::{NotReady, NotYetWhy, TingError};
+use std::path::Path;
 
 #[test]
 fn ting_refusal_classifies_ting_errors() {
+    let missing = "4:Ting cannot answer for /r: Ting is not installed: put ccting on PATH or set CJIN_CCTING to its path. Nothing was written.\n\
+        tool fault: no-ting; slower path: put ccting on PATH or set CJIN_CCTING to its path, then cjin init; or a jin.toml written by hand";
+    let no_index = "4:Ting cannot answer for /r: Ting has no index of this folder: run ccting init. Nothing was written.\n\
+        tool fault: no-ting; slower path: ccting init /r, then cjin init; or a jin.toml written by hand";
+    let old = "4:Ting cannot answer for /r: Ting 0.9 is too old: Jin needs Ting 1.0.1 or later. Nothing was written.\n\
+        tool fault: no-ting; slower path: install Ting 1.0.1 or later, then cjin init; or a jin.toml written by hand";
+    let silent = "4:Ting is not ready for /r: Ting did not answer within 30 s. Nothing was written.\n\
+        tool fault: ting-not-ready; slower path: cjin init once Ting is ready, or a jin.toml written by hand";
     let cases = [
-        (
-            "building",
-            TingError::NotYet { folder: "/r".into(), why: NotYetWhy::Building },
-            "4:Ting is still building its index of /r: cannot run yet. Run the same command again once Ting is done.",
-        ),
-        (
-            "queued",
-            TingError::NotYet { folder: "/r".into(), why: NotYetWhy::Queued(3) },
-            "4:Ting has the index of /r queued at place 3: cannot run yet. Run the same command again once Ting is done.",
-        ),
-        (
-            "silent",
-            TingError::NotYet { folder: "/r".into(), why: NotYetWhy::Silent },
-            "4:Ting did not answer within 30 s about /r: cannot run yet. Run the same command again once Ting answers.",
-        ),
-        (
-            "bound",
-            TingError::Other("ccting checkpoint was stopped at the bound --within gave this invocation, with every process it started. Give a larger --within, or none.".into()),
-            "4:the bound passed before the first test could be launched; 0 test runs started. ccting checkpoint was stopped at the bound --within gave this invocation, with every process it started. Give a larger --within, or none.",
-        ),
-        (
-            "other",
-            TingError::Other("boom".into()),
-            "3:Ting failed: boom",
-        ),
-        (
-            "too old",
-            TingError::TooOld("0.9".into()),
-            "3:Ting 0.9 cannot list test files and levels; ccting tests needs Ting 1.0.1 or later. Install Ting 1.0.1 or later, or set CJIN_CCTING to its path.",
-        ),
+        (TingError::NotYet { folder: "/r".into(), why: NotYetWhy::Building },
+         "4:Ting is not ready for /r: Ting is still building its index. Nothing was written.\n\
+          tool fault: ting-not-ready; slower path: cjin init once Ting is ready, or a jin.toml written by hand"),
+        (TingError::NotYet { folder: "/r".into(), why: NotYetWhy::Queued(3) },
+         "4:Ting is not ready for /r: Ting has the index queued at place 3. Nothing was written.\n\
+          tool fault: ting-not-ready; slower path: cjin init once Ting is ready, or a jin.toml written by hand"),
+        (TingError::NotYet { folder: "/r".into(), why: NotYetWhy::Silent }, silent),
+        (TingError::NotReady(NotReady::NotYet(NotYetWhy::Silent)),
+         "4:Ting is not ready for /r: Ting did not answer. Nothing was written.\n\
+          tool fault: ting-not-ready; slower path: cjin init once Ting is ready, or a jin.toml written by hand"),
+        (TingError::NotReady(NotReady::Silent(60)),
+         "4:Ting is not ready for /r: Ting did not answer within 60 s. Nothing was written.\n\
+          tool fault: ting-not-ready; slower path: cjin init once Ting is ready, or a jin.toml written by hand"),
+        (TingError::NotReady(NotReady::Incomplete("src".into())),
+         "4:Ting is not ready for /r: Ting's index is incomplete: src. Nothing was written.\n\
+          tool fault: ting-not-ready; slower path: cjin init once Ting is ready, or a jin.toml written by hand"),
+        (TingError::NotReady(NotReady::Stale("src".into())),
+         "4:Ting is not ready for /r: Ting's index is stale: src. Nothing was written.\n\
+          tool fault: ting-not-ready; slower path: cjin init once Ting is ready, or a jin.toml written by hand"),
+        (TingError::NotReady(NotReady::Failed("sync".into())),
+         "4:Ting is not ready for /r: Ting failed: sync. Nothing was written.\n\
+          tool fault: ting-not-ready; slower path: cjin init once Ting is ready, or a jin.toml written by hand"),
+        (TingError::NotReady(NotReady::CutShort("limit".into())),
+         "4:Ting is not ready for /r: Ting cut its answer short: limit. Nothing was written.\n\
+          tool fault: ting-not-ready; slower path: cjin init once Ting is ready, or a jin.toml written by hand"),
+        (TingError::NotReady(NotReady::PlainText("oops".into())),
+         "4:Ting is not ready for /r: Ting answered plain text where JSON was asked: oops. Nothing was written.\n\
+          tool fault: ting-not-ready; slower path: cjin init once Ting is ready, or a jin.toml written by hand"),
+        (TingError::Other("boom".into()),
+         "4:Ting is not ready for /r: Ting failed: boom. Nothing was written.\n\
+          tool fault: ting-not-ready; slower path: cjin init once Ting is ready, or a jin.toml written by hand"),
+        (TingError::NotFound, missing),
+        (TingError::NoIndex("/r".into()), no_index),
+        (TingError::TooOld("0.9".into()), old),
+        (TingError::NotReady(NotReady::Missing), missing),
+        (TingError::NotReady(NotReady::NoIndex), no_index),
+        (TingError::NotReady(NotReady::TooOld("0.9".into())), old),
     ];
-    for (name, error, expected) in cases {
-        assert_eq!(ting_refusal(error), expected, "case: {name}");
+    for (index, (error, expected)) in cases.into_iter().enumerate() {
+        assert_eq!(ting_refusal(Path::new("/r"), "cjin init", error), expected, "row {index}");
     }
 }
