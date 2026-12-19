@@ -780,6 +780,26 @@ from what is known before anything is built, so `--plan` meets it as `prove` doe
 
 9.6 A run answered by a receipt says so in its last line: the tests the receipt holds are counted as answered. [r85]
 
+In `--json`, `tests` holds one row for each test the call answered from a stored result, ran, or left to run. A test
+that a receipt holds has no row: it is counted in `answered`. Other tools read this answer, so its counts keep these
+rules.
+- **A row** has `test`, `outcome`, `result_id`, `answered`, `disputed` and `seconds`, and may carry `why` and
+  `message`.
+  - `result_id` is the id of the stored result the row answers from, or that its run saved. It is `null` where nothing
+    was stored.
+  - A row answered from a stored result has `answered` true and always has its result id.
+  - A row's outcome is `unproven` only for a test left to run. A test that ran but whose result was not kept (rules
+    11.8, 12.2) has its real outcome and a `null` result id: its verdict counts for this call, and Jin never makes up
+    an id for a result it did not keep.
+- **The counts.**
+  - `answered` is the rows answered from a stored result, plus the tests receipts hold.
+  - `ran` is the rows that ran in this call, except those the tool skipped, which `skipped` lists by id.
+  - `remaining` is the rows left to run.
+  - So the rows number exactly the answered rows, plus `ran`, plus the skipped, plus `remaining`.
+- **Exit 0** has `remaining` 0 and no refusal.
+
+[answer]
+
 ### `proven`
 
 ```text
