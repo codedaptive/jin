@@ -1,4 +1,4 @@
-use crate::{not_read_in_time::not_read_in_time, parse_not_yet::parse_not_yet, preview::preview, too_old::too_old};
+use crate::{not_read_in_time::not_read_in_time, parse_not_yet::parse_not_yet, preview::preview, required_fields::required_fields, too_old::too_old};
 use cjin_ting::{NotReady, NotYetWhy};
 use serde_json::Value;
 
@@ -51,38 +51,18 @@ fn readiness(status: &Value, stdout: &str) -> Result<(), NotReady> {
             return Err(NotReady::Stale(format!("pending changes: {a} added, {m} modified, {r} removed")));
         }
     }
-    required_fields(&fields, &late)?;
+    required_fields("status", &fields, &late)?;
     reindex(status, unknown)
 }
 
 fn reindex(status: &Value, unknown: impl FnOnce() -> NotReady) -> Result<(), NotReady> {
     let index = &status["index"];
     match (status["rebuildInProgress"].as_bool(), index["reindexRecommended"].as_bool(), index["filesNeedingReindex"].as_u64()) {
-        (Some(_), Some(true), _) => Err(NotReady::Stale("reindex recommended".into())),
+        (Some(_), Some(_), Some(n)) if n > 0 => Err(NotReady::Stale(format!("files needing reindexing: {n}"))),
+        (Some(_), Some(true), Some(0)) => Err(NotReady::Stale("reindex recommended".into())),
         (Some(_), Some(false), Some(0)) => Ok(()),
-        (Some(_), Some(false), Some(n)) => Err(NotReady::Stale(format!("files needing reindexing: {n}"))),
         _ => Err(unknown()),
     }
-}
-
-fn required_fields(fields: &[(&str, bool)], late: &[&str]) -> Result<(), NotReady> {
-    let mut missing = Vec::new();
-    for &(name, absent) in fields {
-        if absent && !late.contains(&name) {
-            missing.push(name);
-        }
-    }
-    let mut parts = Vec::new();
-    if !late.is_empty() {
-        parts.push(format!("did not read in time: {}", late.join(", ")));
-    }
-    if !missing.is_empty() {
-        parts.push(format!("left out: {}", missing.join(", ")));
-    }
-    if parts.is_empty() {
-        return Ok(());
-    }
-    Err(NotReady::Incomplete(format!("ccting status {}", parts.join("; "))))
 }
 
 fn index_state(status: &Value, unknown: impl FnOnce() -> NotReady) -> Result<(), NotReady> {
