@@ -10,6 +10,7 @@ fn only_the_bound_leaves_the_run_bounded() {
         (deadline, RunError::Fatal(deadline.into())),
         ("build failed", RunError::Fatal("build failed".into())),
         ("1:the Swift build of the tests of app failed: error: x", RunError::Fatal("1:the Swift build of the tests of app failed: error: x".into())),
+        ("1:x was stopped at the bound --within gave this invocation", RunError::Fatal("1:x was stopped at the bound --within gave this invocation".into())),
     ] {
         assert_eq!(RunError::from(text.to_owned()), expected, "{text}");
     }

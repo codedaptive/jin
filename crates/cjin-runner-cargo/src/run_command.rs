@@ -15,9 +15,8 @@ pub(super) fn run_command_in(program: &str, args: &[&str], cwd: &Path, env: &[(S
     }
     command.envs(env.iter().map(|(k, v)| (k, v)));
     command.args(args).current_dir(cwd);
-    let what = format!("{program} {}", args.join(" "));
-    if !build {
-        return cjin_runner::run_bounded(&mut command)?.output(&what);
+    if build {
+        return cjin_runner::run_build(&mut command);
     }
-    cjin_runner::run_bounded(&mut command).map_err(|e| format!("4:{e}"))?.build_output(&what)
+    cjin_runner::run_bounded(&mut command)?.output(&format!("{program} {}", args.join(" ")))
 }

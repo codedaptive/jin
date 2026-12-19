@@ -40,6 +40,15 @@ fn a_failed_swift_build_stops_the_listing_with_the_builds_errors() {
             Err(other) => panic!("expected a fatal build error, got {other:?}"),
             Ok(_) => panic!("listing succeeded after a failed build"),
         }
+        let runner = Swift::new(ctx, &visible, Some(&ting), 1);
+        let case = TestCase::parse("r:app/Tests/ATests/T.swift::ATests.ATests/testA", &config).unwrap();
+        match runner.run(&case) {
+            Err(RunError::Fatal(message)) => {
+                assert!(message.starts_with(prefix), "{body:?}: expected {prefix:?}, got {message:?}");
+                assert!(!message.starts_with("4:1:"), "{message}");
+            }
+            other => panic!("{body:?}: expected a fatal build error, got {other:?}"),
+        }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }

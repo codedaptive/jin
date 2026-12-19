@@ -100,10 +100,11 @@ esac"#));
     let evaluator = Evaluator::new(&top);
     let case = TestCase::parse("r:a/test/suite::one", &config.runners[0]).unwrap();
     let mut failures = Vec::new();
-    for (name, traced, result, prefix) in [
-        ("traced exit 101", true, Traced { code: Some(101), output: "error[E0308]: mismatched types".into(), ..Default::default() }, "1:"),
-        ("traced deadline", true, Traced { code: None, over_limit: true, why: "it passed its 360 s deadline".into(), ..Default::default() }, "4:"),
-        ("untraced exit 101", false, Traced::default(), "1:"),
+    for (name, traced, listing, result, prefix) in [
+        ("traced exit 101", true, false, Traced { code: Some(101), output: "error[E0308]: mismatched types".into(), ..Default::default() }, "1:"),
+        ("traced deadline", true, false, Traced { code: None, over_limit: true, why: "it passed its 360 s deadline".into(), ..Default::default() }, "4:"),
+        ("untraced exit 101", false, false, Traced::default(), "1:"),
+        ("listing traced exit 101", true, true, Traced { code: Some(101), output: "error[E0308]: mismatched types".into(), ..Default::default() }, "1:"),
     ] {
         let store = Memory::default();
         let tracer = tracer_fake::Fake::new([result]);
@@ -113,11 +114,21 @@ esac"#));
         };
         let runner = Cargo::new(ctx, ctx.tracked);
         let runner = if traced { runner.with_build_reads(&store) } else { runner };
-        match runner.run(&case) {
-            Err(cjin_runner::RunError::Fatal(message)) => {
-                if !message.starts_with(prefix) { failures.push(format!("{name}: expected {prefix:?}, got {message:?}")); }
+        if listing {
+            match runner.list(&config.runners[0], "a") {
+                Err(cjin_runner::ListingError::Fatal(message)) => {
+                    if !message.starts_with(prefix) { failures.push(format!("{name}: expected {prefix:?}, got {message:?}")); }
+                }
+                Err(other) => panic!("{name}: expected a fatal listing error, got {other:?}"),
+                Ok(_) => panic!("{name}: listing succeeded after a failed build"),
             }
-            other => panic!("{name}: expected a fatal build error, got {other:?}"),
+        } else {
+            match runner.run(&case) {
+                Err(cjin_runner::RunError::Fatal(message)) => {
+                    if !message.starts_with(prefix) { failures.push(format!("{name}: expected {prefix:?}, got {message:?}")); }
+                }
+                other => panic!("{name}: expected a fatal build error, got {other:?}"),
+            }
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
