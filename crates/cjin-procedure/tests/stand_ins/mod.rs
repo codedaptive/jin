@@ -25,7 +25,16 @@ pub fn id(file: &str) -> String {
     format!("py:{file}::{name}")
 }
 
+pub struct Lines<'a>(pub &'a Mutex<Vec<(String, String, String, f64)>>);
+
+impl cjin_report::FaultLog for Lines<'_> {
+    fn log(&self, tool: &str, reason: &str, folder: &str, minutes_lost: f64) {
+        self.0.lock().unwrap().push((tool.into(), reason.into(), folder.into(), minutes_lost));
+    }
+}
+
 pub struct Repo {
+    pub fault_lines: Mutex<Vec<(String, String, String, f64)>>,
     top: PathBuf,
     pub texts: BTreeMap<String, String>,
     pub blobs: BTreeMap<String, String>,
@@ -114,7 +123,7 @@ impl Repo {
         ].into();
         let outcomes = TESTS.iter().map(|(f, _)| (id(f), "pass".to_string())).collect();
         let mut repo = Repo {
-            top, texts: BTreeMap::new(),
+            top, texts: BTreeMap::new(), fault_lines: Mutex::default(),
             ting_forbidden: false,
             placement_error: None,
             ready_calls: AtomicUsize::new(0),
@@ -276,6 +285,7 @@ impl Repo {
         let ready = |_: std::time::Duration| self.budget.is_none_or(|budget| runners.started.load(std::sync::atomic::Ordering::SeqCst) < budget);
         let world = World {
             top: &self.top, config: &config, store, ting: &ting, repo: &repo, runners: &runners,
+            fault_log: &Lines(&self.fault_lines),
             rows: &rows, platform: "test", ready: &ready, fits: &ready, say: &|line: &str| self.said.lock().unwrap().push(line.to_string()),
         };
         act(&world)

@@ -17,11 +17,11 @@ pub(crate) enum Step {
     Blocked(String),
 }
 
-fn refused_receipt(report: &mut Report, id: &str, level: &str, why: &str) -> Step {
+fn refused_receipt(met: &crate::faults_met::FaultsMet, report: &mut Report, id: &str, level: &str, why: &str) -> Step {
     match why {
         _ if why.contains(" is disputed: ") => report.disputed_receipt = true,
         _ if why.ends_with(" no longer holds.") => report.unkept_receipt = true,
-        _ => report.add_fault(cjin_cases::ToolFault::from_text(why).unwrap_or_else(cjin_cases::ToolFault::internal)),
+        _ => met.add(report, cjin_cases::ToolFault::from_text(why).unwrap_or_else(cjin_cases::ToolFault::internal)),
     }
     report.findings.push(format!("{id} {level}: the store refused its receipt: {why}"));
     Step::Blocked(format!("{level} did not hold in {id} (its receipt was refused: {why})"))
@@ -118,7 +118,7 @@ impl Run<'_> {
                 }
                 Ok(Step::Holds(rid))
             }
-            Err(why) => Ok(refused_receipt(report, id, level, &why)),
+            Err(why) => Ok(refused_receipt(self.met, report, id, level, &why)),
         }
     }
 
@@ -200,6 +200,8 @@ impl Run<'_> {
         }
         let (runners, config, ready) = (world.runners, world.config, world.ready);
         let ignored = self.ignored.clone();
+        let faults_before = report.faults.len();
+        let findings_before = report.findings.len();
         let outcome = launch.run(world.store, world.platform, to_run, report, self.ask.jobs.max(1), ready, |unit| {
             let case = unit[0];
             let runner = config.runner(&case.runner).ok_or_else(|| format!("no runner {}", case.runner))?;
@@ -228,6 +230,13 @@ impl Run<'_> {
                 }
             }
         });
+        self.met.met_since(&report.faults, faults_before);
+        if launch.tracer_fault {
+            self.met.met("untraced");
+        }
+        if report.findings.iter().skip(findings_before).any(|line| cjin_store::Unusable::of(line).is_some()) {
+            self.met.met("store-unusable");
+        }
         self.proved.launched += launch.launched;
         self.proved.stopped += launch.stopped;
         self.proved.faults.extend(launch.faults);
