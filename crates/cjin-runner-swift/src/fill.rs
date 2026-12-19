@@ -1,21 +1,24 @@
 use super::TestBuilds;
-use crate::{Record, cache_choice::cache_choice, caches::caches, is_ancestor::is_ancestor};
+use crate::{Record, caches::caches};
+use cjin_runner::{cache_choice, is_ancestor};
 use std::{fs, path::Path};
 
 impl TestBuilds {
-    pub(super) fn fill(&self, root: &str, path: &Path) -> Option<Record> {
-        let base = self.base.as_deref()?;
+    pub(super) fn fill(&self, root: &str, path: &Path) -> Result<Option<Record>, String> {
+        let Some(base) = self.base.as_deref() else { return Ok(None) };
         let dir = self.cache(root);
         let cached: Vec<_> = caches(&dir).into_iter().map(|(name, _)| name).collect();
-        let commit = cache_choice(base, &cached, &|a, b| is_ancestor(&self.top, a, b))?;
+        let Some(commit) = cache_choice(base, &cached, &|a, b| is_ancestor(&self.top, a, b))? else { return Ok(None) };
         let cache = dir.join(&commit);
-        let record = Record::from_json(&fs::read_to_string(cache.join(".cjin-origin")).ok()?)?;
-        if record.commit != commit { return None; }
+        let Some(record) = fs::read_to_string(cache.join(".cjin-origin")).ok().and_then(|text| Record::from_json(&text)) else {
+            return Ok(None);
+        };
+        if record.commit != commit { return Ok(None); }
         if cjin_runner::clone_folder(&cache, path, &[".cjin-lock", ".cjin-origin"]).is_err() {
             clear(path);
-            return None;
+            return Ok(None);
         }
-        Some(record)
+        Ok(Some(record))
     }
 }
 
