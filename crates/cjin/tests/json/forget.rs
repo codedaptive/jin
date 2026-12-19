@@ -289,7 +289,7 @@ fn forget_says_once_which_results_it_cannot_read() {
     let db = cjin_store_db::open_store(&fixture.0, &id, ccsrv_db::OpenMode::Write).unwrap();
     let observations = db.observations_of(&[test.to_string()]).unwrap();
     for seen in observations.values() {
-        assert!(matches!(cjin_store::counted(seen, |id| db.output_for(id)).unwrap(), cjin_store::Counted::Missing(_)));
+        assert!(matches!(cjin_store::counted(seen, |id| db.output_for(id)).unwrap(), cjin_store::Counted::Missing(_, _)));
     }
     drop(db);
     let out = fixture.command().current_dir(repo.path()).args(["forget", test, "--because", "flaky machine"]).output().unwrap();
@@ -331,6 +331,43 @@ fn forget_names_an_unreadable_result_stored_on_other_code() {
     assert!(!stderr.contains("newest"), "{stderr}");
     let db = cjin_store_db::open_store(&fixture.0, &id, ccsrv_db::OpenMode::Write).unwrap();
     assert_eq!(db.observations_of(&[test.to_string()]).unwrap().values().map(Vec::len).sum::<usize>(), 1);
+}
+
+#[test]
+fn forget_names_every_unreadable_result_beside_a_readable_one_sorted() {
+    use cjin_rows::{blob_id, Row, WT};
+
+    let (fixture, repo, id) = doc_test_repo();
+    let test = "rs:a/doc/a::src/governor.rs - Governor (line 13)";
+    let rows = [Row::new(WT, "a/src/governor.rs", blob_id(b"older"))];
+    let db = cjin_store_db::open_store(&fixture.0, &id, ccsrv_db::OpenMode::Write).unwrap();
+    let mut unreadable = Vec::new();
+    for n in 0..3 {
+        for key in ["cargo-v3:old", "cargo-v3:older"] {
+            let saved = db.save_run(&SavedRun {
+                test, key, rows: &rows, duration_ms: 1, platform: "p", outcome: "error", output: "failed",
+                caller: "test", group: None,
+            }).unwrap();
+            if n < 2 {
+                unreadable.push(saved);
+            }
+        }
+    }
+    drop(db);
+    let sql = rusqlite::Connection::open(cjin_store_db::store_path(&fixture.0, &id)).unwrap();
+    for result in &unreadable {
+        assert_eq!(sql.execute("DELETE FROM outputs WHERE id = ?1", [result]).unwrap(), 1);
+    }
+    drop(sql);
+    unreadable.sort();
+
+    let out = fixture.command().current_dir(repo.path()).args(["forget", test, "--because", "flaky machine"]).output().unwrap();
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    assert!(String::from_utf8_lossy(&out.stdout).contains("forgot 6 observations"), "{out:?}");
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    let lines: Vec<_> = stderr.lines().filter(|line| line.contains("are ones Jin cannot read or use (their output cannot be read)")).collect();
+    assert_eq!(lines.len(), 1, "{stderr}");
+    assert!(lines[0].contains(&format!("the results {} of {test} ", unreadable.join(", "))), "{stderr}");
 }
 
 #[test]
