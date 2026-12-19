@@ -35,6 +35,7 @@ pub(crate) struct Run<'a> {
     pub gone: bool,
     pub wants: BTreeMap<(String, String), BTreeSet<String>>,
     pub failed: BTreeSet<String>,
+    pub(crate) faulted: bool,
     pub refused: bool,
     pub ignored: BTreeSet<String>,
     pub unsettled: BTreeSet<String>,
@@ -55,6 +56,7 @@ pub fn prove(world: &World, ask: &Ask, report: &mut Report) -> Result<Proved, St
         missing: &missing,
         world, ask, scope, decided: BTreeMap::new(), order: Vec::new(), listed: BTreeMap::new(), unlisted: Vec::new(), prepared: BTreeMap::new(), product: BTreeSet::new(),
         proved: Proved::default(), gone: false, wants: BTreeMap::new(), failed: BTreeSet::new(), refused: false, unsettled,
+        faulted: false,
         named: BTreeSet::new(),
         spared: BTreeMap::new(), left: BTreeMap::new(),
     };
@@ -68,7 +70,7 @@ pub fn prove(world: &World, ask: &Ask, report: &mut Report) -> Result<Proved, St
     report.remaining = report.pending.len();
     report.inventory = report.answered.len() + report.held + report.ran.len() + report.pending.len();
     report.total_unknown = report.total_unknown || !run.failed.is_empty() || !run.unlisted.is_empty();
-    report.exit = if run.gone && report.refusal.is_none() { 1 } else { cjin_report::finish::exit_code(report, run.proved.tracer_fault) };
+    report.exit = if run.gone && report.refusal.is_none() { 1 } else { cjin_report::finish::exit_code(report, run.proved.tracer_fault || run.faulted) };
     if run.refused && report.exit == 0 {
         report.exit = 1;
     }

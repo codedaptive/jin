@@ -206,6 +206,23 @@ fn a_refusal_holds_its_test_until_its_inputs_change() {
 }
 
 #[test]
+fn listing_deadline_fault_does_not_stop_another_root_or_persist() {
+    let mut repo = Repo::new();
+    repo.roots = vec!["a".into(), "b".into()];
+    repo.faulting = vec!["py:a".into()];
+    repo.edit("a/src.py", "2");
+    repo.edit("b/src.py", "2");
+    let (report, proved) = repo.prove("zut", None, false, false);
+    assert!(proved.is_ok(), "{proved:?} {}", report.text());
+    assert!(report.findings.iter().any(|finding| finding.contains("py:a: a was stopped at its listing deadline")), "{}", report.text());
+    assert!(repo.listed.lock().unwrap().contains(&"py:b".to_string()));
+    assert!(report.ran.iter().any(|run| run.case.id == "py:b/test_b.py::test_b" && run.outcome == "pass"), "{}", report.text());
+    assert_eq!(report.exit, 4, "{}", report.text());
+    let (plan, _) = repo.prove("zut", None, true, false);
+    assert!(!plan.text().contains("the last listing of py:a failed"), "{}", plan.text());
+}
+
+#[test]
 fn unreadable_blobs_fail_the_call() {
     let mut repo = Repo::new();
     repo.edit("a/test_one.py", "2");
