@@ -18,6 +18,7 @@ fn pruning_removes_unlinked_sets_and_members_including_replaced_sets() {
     for key in ["k2", "k3", "k4", "k5", "k6", "k7"] {
         db.save_run(&run(key, "pass", &[Row::new(WT, key, key)])).unwrap();
     }
+    db.prune(&support::prune()).unwrap();
     assert_no_unlinked_sets(dir.path());
 }
 
@@ -85,6 +86,41 @@ fn a_large_repeated_set_is_stored_once_across_batches_and_discovery() {
 }
 
 #[test]
+fn damaged_output_is_missing_without_marking_the_store() {
+    for damage in [
+        "DELETE FROM outputs WHERE id=?1",
+        "UPDATE outputs SET text=X'00ff' WHERE id=?1",
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let db = open_store(dir.path(), "proof", Write).unwrap();
+        let mut older = run("k", "error", &[]);
+        older.output = "older failure";
+        let older_id = db.save_run(&older).unwrap();
+        let mut newest = run("k", "error", &[]);
+        newest.output = "newest failure";
+        let damaged_id = db.save_run(&newest).unwrap();
+        let mut unrelated = run("other", "error", &[]);
+        unrelated.output = "unrelated failure";
+        let unrelated_id = db.save_run(&unrelated).unwrap();
+        let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+        sql.execute("UPDATE observations SET time=1 WHERE id=?1", [&older_id]).unwrap();
+        sql.execute("UPDATE observations SET time=2 WHERE id=?1", [&damaged_id]).unwrap();
+        assert_eq!(sql.execute(damage, [&damaged_id]).unwrap(), 1, "{damage}");
+        let result = db.output_for(&damaged_id);
+        assert!(result.is_err(), "{damage}: {result:?}");
+        assert!(Unusable::of(&result.unwrap_err()).is_none(), "{damage}");
+        let observations = db.observations_of(&["a".into()]).unwrap();
+        assert_eq!(
+            counted(observations[&("a".into(), "k".into())].iter(), |id| db.output_for(id)),
+            Ok(Counted::Missing(damaged_id)),
+            "{damage}",
+        );
+        assert_eq!(db.output_for(&unrelated_id), Ok(Some("unrelated failure".into())), "{damage}");
+        assert_eq!(db.output_for("unknown"), Ok(None), "{damage}");
+    }
+}
+
+#[test]
 fn a_late_output_error_rolls_back_the_entire_batch() {
     let dir = tempfile::tempdir().unwrap();
     let db = open_store(dir.path(), "proof", Write).unwrap();
@@ -115,7 +151,7 @@ fn a_recorded_version_one_store_keeps_results_and_reverse_lookups_after_upgrade(
         INSERT INTO registration_rows VALUES ('a','old','wt','module','one');
         INSERT INTO paths VALUES ('wt','module','one','a','old');
         INSERT INTO row_hashes VALUES ('wt','module','one');
-        INSERT INTO observations VALUES ('result','a','old','pass',0,123,'cjin');
+        INSERT INTO observations VALUES ('result','a','old','pass',0,123,'cjin',0);
         INSERT INTO outputs VALUES ('result','original');
         INSERT INTO inventory VALUES ('py','listing','[[\"a\"],[]]',123);
         INSERT INTO inventory_rows VALUES ('py','listing','wt','module','one');").unwrap();
@@ -176,7 +212,7 @@ fn inputs_kept_in_blocks_are_indexed_on_the_first_writing_open() {
 }
 
 #[test]
-fn an_oversized_store_from_before_the_bound_is_bounded_on_open() {
+fn oversized_store_is_pruned_only_on_request_and_remains_usable() {
     let dir = tempfile::tempdir().unwrap();
     let db = open_store(dir.path(), "proof", Write).unwrap();
     for key in ["k1", "k2", "k3", "k4", "k5"] {
@@ -188,7 +224,7 @@ fn an_oversized_store_from_before_the_bound_is_bounded_on_open() {
     let sql = Connection::open(&path).unwrap();
     for (id, key, time) in [("o1", "old1", 1), ("o2", "old2", 2)] {
         sql.execute("INSERT INTO registrations VALUES ('a', ?1, 42, 'p', ?2)", (key, time)).unwrap();
-        sql.execute("INSERT INTO observations VALUES (?1, 'a', ?2, 'pass', 0, ?3, 'c')", (id, key, time)).unwrap();
+        sql.execute("INSERT INTO observations VALUES (?1, 'a', ?2, 'pass', 0, ?3, 'c', 0)", (id, key, time)).unwrap();
         sql.execute("INSERT INTO outputs VALUES (?1, 'old output')", [id]).unwrap();
     }
     for sequence in 1..=6 {
@@ -198,9 +234,14 @@ fn an_oversized_store_from_before_the_bound_is_bounded_on_open() {
         sql.execute("INSERT INTO receipt_states VALUES (?1, 'n', 'zut', '{}', '{}', ?2, 0)", (&id, sequence)).unwrap();
     }
     drop(sql);
-    let _ = std::fs::remove_file(path.with_extension("bound"));
-
     let db = open_store(dir.path(), "proof", Write).unwrap();
+    assert!(db.output_for("o1").unwrap().is_some());
+    assert!(db.receipt_for("n", "zut", "c1").unwrap().is_some());
+    assert!(!path.with_extension("bound").exists());
+    for _ in 0..10 {
+        db.prune(&support::prune()).unwrap();
+    }
+    assert!(!path.with_extension("bound").exists());
     let observations = db.observations_of(&["a".into()]).unwrap();
     for key in ["old1", "old2"] {
         assert!(!observations.contains_key(&("a".into(), key.into())));
