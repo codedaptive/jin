@@ -7,26 +7,29 @@ type Reader = (std::sync::Arc<std::sync::Mutex<Vec<u8>>>, std::thread::JoinHandl
 
 pub struct Pipes {
     read: Vec<Reader>,
+    ids: Vec<u64>,
 }
 
 impl Pipes {
-    pub fn merged(pipe: impl Read + Send + 'static) -> Pipes {
-        Pipes { read: vec![reader(pipe)] }
+    pub fn merged(pipe: impl Read + Send + 'static, id: Option<u64>) -> Pipes {
+        Pipes { read: vec![reader(pipe)], ids: id.into_iter().collect() }
     }
 
     pub fn take(child: &mut Child) -> Pipes {
+        let ids = pipe_ids(child);
         let empty = || (std::sync::Arc::new(std::sync::Mutex::new(Vec::new())), std::thread::spawn(|| {}));
         let out = child.stdout.take().map_or_else(empty, reader);
         let err = child.stderr.take().map_or_else(empty, reader);
-        Pipes { read: vec![out, err] }
+        Pipes { read: vec![out, err], ids }
     }
 
     pub fn watched(child: &mut Child, ends: fn(&str) -> bool) -> (Pipes, Watch) {
         let watch = Watch::default();
+        let ids = pipe_ids(child);
         let empty = || (std::sync::Arc::new(std::sync::Mutex::new(Vec::new())), std::thread::spawn(|| {}));
         let out = child.stdout.take().map_or_else(empty, |pipe| watching(pipe, ends, watch.clone()));
         let err = child.stderr.take().map_or_else(empty, |pipe| watching(pipe, ends, watch.clone()));
-        (Pipes { read: vec![out, err] }, watch)
+        (Pipes { read: vec![out, err], ids }, watch)
     }
 
     pub fn finish(self) -> (Vec<u8>, Vec<u8>) {
@@ -48,7 +51,23 @@ impl Pipes {
             stdout: texts.next().unwrap_or_default(),
             stderr: texts.next().unwrap_or_default(),
             held,
+            holders: if held { procio::read_holders(&self.ids) } else { Vec::new() },
         }
+    }
+}
+
+fn pipe_ids(child: &Child) -> Vec<u64> {
+    #[cfg(unix)]
+    {
+        use std::os::fd::AsRawFd;
+        let out = child.stdout.as_ref().map(AsRawFd::as_raw_fd);
+        let err = child.stderr.as_ref().map(AsRawFd::as_raw_fd);
+        [out, err].into_iter().flatten().filter_map(procio::pipe_id).collect()
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = child;
+        Vec::new()
     }
 }
 
