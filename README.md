@@ -1,3 +1,5 @@
+<img src="docs/assets/jin-hero.png" alt="Code Chi Jin. Keep the test receipt." width="100%">
+
 <div align="center">
 
 # Code Chi Jin
