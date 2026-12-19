@@ -52,5 +52,5 @@ unusable_store_cases! {
     tests_for: (["tests-for", "crates/cjin/Cargo.toml"].as_slice(), 0, ZONELESS),
     proven: (["proven", "--level", "zut"].as_slice(), 1, ZONELESS),
     prove_plan: (["prove", "--level", "zut", "--plan", "--full", "--because", "x", "--zone", "store"].as_slice(), 0, STORE_ZONE),
-    forget: (["forget", "p:missing", "--because", "x"].as_slice(), 3, ZONELESS),
+    forget: (["forget", "p:missing", "--because", "x"].as_slice(), 0, ZONELESS),
 }
