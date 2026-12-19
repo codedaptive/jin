@@ -39,6 +39,21 @@ fn a_result_that_did_not_pass_removes_every_receipt_that_stood_on_it_and_above()
 }
 
 #[test]
+fn a_skipped_result_is_never_a_failure() {
+    both(|db| {
+        let pass = db.save_run(&run("k", "pass", &[])).unwrap();
+        let id = db.save_receipt(&proof(&pass, "h")).unwrap();
+        db.save_runs(&[
+            run("k", cjin_store::SKIPPED, &[]),
+            SavedRun { test: "a_fail", ..run("k", "fail", &[]) },
+        ]).unwrap();
+        assert!(db.receipt(&id).unwrap().is_some());
+        assert_eq!(db.unsettled_among(&["a".into()]).unwrap(), ["a_fail".into()].into());
+        assert!(db.save_receipt(&proof(&pass, "other")).is_ok());
+    });
+}
+
+#[test]
 fn a_receipt_on_a_disputed_result_or_a_missing_receipt_below_is_refused() {
     both(|db| {
         let ids = db.save_runs(&[run("k", "pass", &[])]).unwrap();
