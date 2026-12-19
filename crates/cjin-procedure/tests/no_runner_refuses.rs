@@ -86,6 +86,26 @@ fn no_runner_refuses() {
     }
 }
 
+#[test]
+fn contract_wide_refuses_a_file_covered_only_by_picked_reach() {
+    let mut repo = Repo::new();
+    repo.roots.retain(|root| root != "b");
+    repo.roots.push("b/test_b.py".into());
+    repo.edit("b/lib.rs", "2");
+    repo.edit("a/src.py", "2");
+    repo.reaches.insert("b/lib.rs".into(), vec!["b/test_b.py".into()]);
+    let (picked, result) = repo.prove("zut", None, true, false);
+    result.unwrap();
+    assert_eq!(picked.exit, 0, "{}", picked.text());
+    repo.placement_error = Some(cjin_ting::TingError::TooOld("0.9".into()));
+    let (wide, result) = repo.prove("zut", None, false, false);
+    result.unwrap();
+    assert!(wide.wide.is_some(), "{}", wide.text());
+    assert_eq!(wide.exit, 4, "{}", wide.text());
+    assert!(wide.faults.iter().any(|fault| fault.reason == "no-runner"), "{}", wide.text());
+    assert!(wide.findings.iter().any(|line| line.contains("b/lib.rs") && line.contains("no runner lists tests for it")), "{}", wide.text());
+}
+
 fn store_result(repo: &mut Repo, name: &str) {
     repo.edit("c/lib.rs", "1");
     repo.base.insert("c/lib.rs".into(), "1".into());

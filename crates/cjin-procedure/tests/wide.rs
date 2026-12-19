@@ -188,6 +188,60 @@ fn later_failure_replaces_all_picks_in_proof_and_plan() {
 }
 
 #[test]
+fn contract_wide_restart_keeps_no_runner_and_drops_ting_finding() {
+    let mut repo = Repo::new();
+    repo.roots.retain(|root| root != "b");
+    repo.roots.push("b/test_b.py".into());
+    repo.edit("b/lib.rs", "2");
+    repo.edit("a/src.py", "2");
+    repo.placement_error = Some(TooOld("0.9".into()));
+    let (report, result) = repo.prove("zut", None, false, false);
+    result.unwrap();
+    assert!(report.wide.is_some(), "{}", report.text());
+    assert!(!report.findings.iter().any(|line| line.contains("public interface")), "{}", report.text());
+    assert_eq!(report.exit, 4, "{}", report.text());
+    assert!(report.faults.iter().any(|fault| fault.reason == "no-runner"), "{}", report.text());
+    assert!(report.findings.iter().any(|line| line.contains("b/lib.rs") && line.contains("no runner lists tests for it")), "{}", report.text());
+}
+
+#[test]
+fn contract_wide_reach_does_not_cover_an_unrooted_file() {
+    let mut repo = Repo::new();
+    repo.roots.retain(|root| root != "b");
+    repo.roots.push("b/test_b.py".into());
+    repo.edit("b/lib.rs", "2");
+    repo.reaches.insert("b/lib.rs".into(), vec!["b/test_b.py".into()]);
+    repo.ting_fails = Some((Fresh, NotReady(NotReady::Missing)));
+    let (report, result) = repo.prove("zut", None, false, false);
+    result.unwrap();
+    assert!(report.wide.is_some(), "{}", report.text());
+    assert_eq!(report.exit, 4, "{}", report.text());
+    assert!(report.faults.iter().any(|fault| fault.reason == "no-runner"), "{}", report.text());
+    assert!(report.findings.iter().any(|line| line.contains("b/lib.rs") && line.contains("no runner lists tests for it")), "{}", report.text());
+}
+
+#[test]
+fn contract_plan_names_a_missing_listing() {
+    let mut repo = Repo::new();
+    repo.edit("a/src.py", "2");
+    let (report, result) = repo.prove("zut", Some("a"), true, false);
+    result.unwrap();
+    assert!(report.wide.is_none(), "{}", report.text());
+    assert!(!report.planned.iter().any(|line| line.contains("would go wide")), "{}", report.text());
+    assert!(report.planned.iter().any(|line| line == "py:a: its tests are not yet known: no listing of it is kept. prove lists it first, then decides whether the run goes wide."), "{}", report.text());
+}
+
+#[test]
+fn contract_plan_omits_a_kept_listing() {
+    let mut repo = Repo::new();
+    repo.edit("a/src.py", "2");
+    repo.prove("zut", Some("a"), false, false).1.unwrap();
+    let (report, result) = repo.prove("zut", Some("a"), true, false);
+    result.unwrap();
+    assert!(!report.planned.iter().any(|line| line.contains("no listing of it is kept")), "{}", report.text());
+}
+
+#[test]
 fn wide_zut_skips_untouched_zone_declarations() {
     let mut repo = Repo::new();
     repo.edit("a/src.py", "2");

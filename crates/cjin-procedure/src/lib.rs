@@ -60,6 +60,9 @@ mod read_left_out_tests;
 mod refuse_uncovered;
 mod replacements;
 mod report_plan;
+mod restart;
+#[cfg(test)]
+mod restart_tests;
 mod run_nodes;
 mod scope;
 mod select;
@@ -86,6 +89,7 @@ mod left_out_folders;
 #[cfg(test)]
 mod left_out_folders_tests;
 mod undeclared_test_file;
+mod unkept;
 mod unknown_level;
 #[cfg(test)]
 mod unknown_level_tests;

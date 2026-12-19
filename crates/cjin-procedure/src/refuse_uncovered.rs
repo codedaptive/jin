@@ -51,7 +51,7 @@ fn covered(world: &World, scope: &Scope, file: &str) -> Result<bool, String> {
         return Ok(true);
     }
     let listed = |test: &str| runners.iter().any(|r| r.lists(test));
-    if scope.reach_of(world, file)?.iter().any(|test| listed(test)) {
+    if scope.wide.is_none() && scope.reach_of(world, file)?.iter().any(|test| listed(test)) {
         return Ok(true);
     }
     let declared = |(test, _): (String, String)| listed(&test);
