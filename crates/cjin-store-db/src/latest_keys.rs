@@ -7,6 +7,8 @@ use ccsrv_db::{int_of, text_of, Db, DbError};
 use cjin_store::Newest;
 use std::collections::{HashMap, HashSet};
 
+type Candidates = (Option<i64>, Vec<String>);
+
 impl Database {
     pub(super) fn latest_keys_among(&self, tests: &[String]) -> Result<HashMap<String, Newest>, String> {
         self.read("latest_keys", |store| {
@@ -18,12 +20,13 @@ impl Database {
                 for row in store.query("registrations", Some(&which), &[], None, None).map_err(Db::kit)? {
                     consider(best.entry(text_of(&row, "test")).or_default(), int_of(&row, "time"), || text_of(&row, "key"));
                 }
-                let winners: HashMap<_, _> = best.into_iter()
-                    .filter_map(|(test, (_, key))| key.map(|k| (test, k))).collect();
-                let unusable = self.unusable_winners(store, &winners)?;
-                for (test, key) in winners {
-                    let newest = if unusable.contains(&test) { Newest::Unusable } else { Newest::Usable(key) };
-                    latest.insert(test, newest);
+                let unusable = self.unusable_winners(store, &best)?;
+                for (test, (_, keys)) in best {
+                    if unusable.contains(&test) {
+                        latest.insert(test, Newest::Unusable);
+                    } else if let [key] = keys.as_slice() {
+                        latest.insert(test, Newest::Usable(key.clone()));
+                    }
                 }
             }
             Ok(latest)
@@ -32,7 +35,7 @@ impl Database {
     }
 
     fn unusable_winners(
-        &self, store: &dyn RowStore, winners: &HashMap<String, String>,
+        &self, store: &dyn RowStore, winners: &HashMap<String, Candidates>,
     ) -> Result<HashSet<String>, DbError> {
         if self.1 < super::INDEXED || winners.is_empty() {
             return Ok(HashSet::new());
@@ -40,13 +43,14 @@ impl Database {
         let which = StoragePredicate::And(vec![
             eq("input_links", "scope", "test"),
             among("input_links", "owner", &winners.keys().map(String::as_str).collect::<Vec<_>>()),
-            among("input_links", "key", &winners.values().map(String::as_str).collect::<Vec<_>>()),
+            among("input_links", "key", &winners.values().flat_map(|(_, keys)| keys).map(String::as_str).collect::<Vec<_>>()),
         ]);
         let links = store.query_projected("input_links", &["owner", "key", "digest"], Some(&which), &[], None, None)
             .map_err(Db::kit)?;
         let selected: Vec<_> = links.into_iter().filter_map(|link| {
             let owner = text_of(&link, "owner");
-            (winners.get(&owner) == Some(&text_of(&link, "key"))).then(|| (owner, text_of(&link, "digest")))
+            let (_, keys) = winners.get(&owner)?;
+            keys.contains(&text_of(&link, "key")).then(|| (owner, text_of(&link, "digest")))
         }).collect();
         let digests: HashSet<_> = selected.iter().map(|(_, digest)| digest.as_str()).collect();
         let usable = usable_sets(store, &digests.into_iter().collect::<Vec<_>>())?;
@@ -54,11 +58,11 @@ impl Database {
     }
 }
 
-fn consider(best: &mut (Option<i64>, Option<String>), time: i64, key: impl FnOnce() -> String) {
+fn consider(best: &mut Candidates, time: i64, key: impl FnOnce() -> String) {
     match best.0 {
-        Some(t) if time == t => best.1 = None,
+        Some(t) if time == t => best.1.push(key()),
         Some(t) if time < t => {}
-        _ => *best = (Some(time), Some(key())),
+        _ => *best = (Some(time), vec![key()]),
     }
 }
 
