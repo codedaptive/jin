@@ -98,6 +98,6 @@ pub use listed_as::listed_as;
 pub use listing::{remember_listing, LISTING};
 pub use proved::Proved;
 pub use prove::{prove, prove_on_clock};
-pub use proven::proven;
+pub use proven::{proven, proven_on_clock};
 pub use undeclared_test_file::undeclared_test_file;
 pub use world::{Runners, World};

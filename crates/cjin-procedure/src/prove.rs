@@ -54,6 +54,8 @@ pub fn prove_on_clock(
 ) -> Result<Proved, String> {
     let missing = MissingStore::new(world.store);
     let bounded = BoundedRows::new(world.rows, clock, CHECK_BUDGET);
+    let node = ask.zone.as_ref().map_or_else(|| ROOT.to_string(), |z| format!("zone:{z}"));
+    bounded.at(&node, &ask.level);
     let outer_ready = world.ready;
     let ready = |need| {
         bounded.disarm();

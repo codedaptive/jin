@@ -34,7 +34,11 @@ impl RowSource for BoundedRows<'_> {
     }
 
     fn current(&self, row: &Row) -> String {
-        self.check(row)
+        self.check(row, || self.rows.current(row))
+    }
+
+    fn checked_now(&self, kind: &str, name: &str) -> String {
+        self.check(&Row::new(kind, name, ""), || self.rows.now(kind, name).hash)
     }
 
     fn list_rows(&self, root: &str) -> Vec<Row> {

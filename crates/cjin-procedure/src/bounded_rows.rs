@@ -67,13 +67,12 @@ impl<'a> BoundedRows<'a> {
         })
     }
 
-    pub(crate) fn check(&self, row: &Row) -> String {
+    pub(super) fn check(&self, row: &Row, read: impl FnOnce() -> String) -> String {
         if !self.armed.load(Relaxed) {
-            return self.rows.current(row);
+            return read();
         }
-        let mut memo = self.memo.lock().unwrap_or_else(PoisonError::into_inner);
         if Duration::from_nanos(self.spent.load(Relaxed)) >= self.budget {
-            if let Some(answer) = memo.get(row) {
+            if let Some(answer) = self.memo.lock().unwrap_or_else(PoisonError::into_inner).get(row) {
                 return answer.clone();
             }
             self.missed.lock().unwrap_or_else(PoisonError::into_inner).insert(row.clone());
@@ -84,11 +83,11 @@ impl<'a> BoundedRows<'a> {
             return UNCHECKED.into();
         }
         let start = (self.clock)();
-        let answer = self.rows.current(row);
+        let answer = read();
         let elapsed = (self.clock)().saturating_sub(start);
         let nanos = u64::try_from(elapsed.as_nanos()).unwrap_or(u64::MAX);
+        self.memo.lock().unwrap_or_else(PoisonError::into_inner).insert(row.clone(), answer.clone());
         self.spent.update(Relaxed, Relaxed, |spent| spent.saturating_add(nanos));
-        memo.insert(row.clone(), answer.clone());
         answer
     }
 }

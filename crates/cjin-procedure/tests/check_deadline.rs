@@ -2,8 +2,8 @@
 mod stand_ins;
 
 use cjin_report::CheckDeadline;
-use cjin_rows::{Row, WT};
-use cjin_store::{Inventories, Observations, SavedRun};
+use cjin_rows::{Row, CLAIM, WT};
+use cjin_store::{Inventories, Observations, Receipts, SavedRun};
 use stand_ins::{id, ran, Repo};
 use std::sync::{Arc, atomic::AtomicU64};
 
@@ -20,7 +20,7 @@ fn two_stored_tests() -> Repo {
     for file in ["a/test_one.py", "a/test_three.py"] {
         let test = id(file);
         repo.outcomes.insert(test.clone(), "pass".into());
-        save_pass(&repo, &test, &[Row::new(WT, file, "1")]);
+        save_pass(&repo, &test, &[Row::new(WT, file, &repo.states[file])]);
     }
     repo.store.save_inventory("py:a", "listing", &[Row::new(WT, "a/src.py", "1")],
         &[id("a/test_one.py"), id("a/test_three.py")], &[]).unwrap();
@@ -51,6 +51,7 @@ fn the_deadline_keeps_what_it_checked_and_runs_only_the_unchecked() {
     assert_eq!(report.check_deadline, Some(CheckDeadline {
         store_size: 3, rows_checked: 2, node: "zone:a".into(), level: "zut".into(), seconds_in: 61.0,
     }));
+    assert!(!report.check_deadline.as_ref().unwrap().line().contains("run fresh"));
     assert!(!bounded.listed.lock().unwrap().contains(&"py:a".to_string()));
     assert!(report.faults.is_empty(), "{}", report.text());
     assert_eq!(report.refusal, None, "{}", report.text());
@@ -58,13 +59,99 @@ fn the_deadline_keeps_what_it_checked_and_runs_only_the_unchecked() {
 }
 
 #[test]
+fn the_deadline_reaches_a_stored_result_s_claim() {
+    let mut repo = Repo::new();
+    let test = id("a/test_one.py");
+    repo.outcomes.retain(|id, _| id == &test);
+    for file in ["a/claim_one.py", "a/claim_two.py"] {
+        repo.states.insert(file.into(), "1".into());
+        repo.base.insert(file.into(), "1".into());
+    }
+    save_pass(&repo, &test, &[
+        Row::new(CLAIM, "a/claim_one.py", "1"),
+        Row::new(CLAIM, "a/claim_two.py", "1"),
+    ]);
+    repo.store.save_inventory("py:a", "listing", &[Row::new(WT, "a/src.py", "1")], &[test.clone()], &[]).unwrap();
+    let clock = Arc::new(AtomicU64::new(0));
+    repo.clock_jump = Some(("a/claim_one.py".into(), clock.clone()));
+    let (report, result) = repo.prove_on_clock(&clock);
+    result.unwrap();
+    assert_eq!(ran(&report), ["py:a/test_one.py::test_one"], "{}", report.text());
+    assert!(report.answered.is_empty(), "{}", report.text());
+    assert_eq!(report.check_deadline, Some(CheckDeadline {
+        store_size: 3, rows_checked: 2, node: "zone:a".into(), level: "zut".into(), seconds_in: 61.0,
+    }));
+}
+
+#[test]
+fn a_deadline_in_scope_open_names_the_asked_node() {
+    let mut repo = Repo::new();
+    let test = id("a/test_one.py");
+    repo.outcomes.retain(|id, _| id == &test);
+    repo.reads.insert(test, vec!["/external/one".into(), "/external/two".into()]);
+    repo.outside.insert("/external/one".into(), "1".into());
+    repo.outside.insert("/external/two".into(), "1".into());
+    let (_, result) = repo.prove("zut", Some("a"), false, true);
+    result.unwrap();
+    assert_eq!(repo.store.latest_receipt("zone:a", "zut").unwrap().unwrap().outside.len(), 2);
+    let clock = Arc::new(AtomicU64::new(0));
+    repo.clock_jump = Some(("/external/one".into(), clock.clone()));
+    let (report, result) = repo.prove_on_clock(&clock);
+    result.unwrap();
+    let deadline = report.check_deadline.unwrap();
+    assert_eq!(deadline.node, "zone:a");
+    assert_eq!(deadline.level, "zut");
+}
+
+#[test]
+fn proven_keeps_the_receipts_it_checked() {
+    let mut repo = Repo::new();
+    repo.outcomes.retain(|id, _| id == &stand_ins::id("a/test_one.py") || id == &stand_ins::id("b/test_b.py"));
+    let (_, result) = repo.prove("zut", Some("a"), false, true);
+    result.unwrap();
+    let (missing, result) = repo.proven("zut", None);
+    result.unwrap();
+    assert_eq!(missing.exit, 1, "{}", missing.text());
+    let (_, result) = repo.prove("zut", Some("b"), false, true);
+    result.unwrap();
+    let mut parent = repo.store.latest_receipt("zone:b", "zut").unwrap().unwrap();
+    let mut child = parent.clone();
+    child.node = "child:b".into();
+    child.code = "child".into();
+    child.files.clear();
+    child.tests.clear();
+    child.children.clear();
+    child.outside = [("/external/one".into(), "1".into()), ("/external/two".into(), "1".into())].into();
+    parent.children.push(repo.store.save_receipt(&child).unwrap());
+    repo.store.save_receipt(&parent).unwrap();
+    repo.outside = child.outside.clone();
+    let clock = Arc::new(AtomicU64::new(0));
+    repo.clock_jump = Some(("/external/one".into(), clock.clone()));
+    let (report, result) = repo.proven_on_clock("zut", None, &clock);
+    result.unwrap();
+    assert!(report.receipts.iter().any(|line| line.starts_with("zone:a zut:")), "{}", report.text());
+    assert!(!report.receipts.iter().any(|line| line.starts_with("zone:b zut:")), "{}", report.text());
+    assert!(report.findings.iter().any(|line| line.contains("not proven: zone:b zut")), "{}", report.text());
+    let deadline = report.check_deadline.as_ref().unwrap();
+    assert_eq!((&*deadline.node, &*deadline.level), ("zone:b", "zut"));
+    assert!(!deadline.line().contains("run fresh"));
+    assert!(report.faults.is_empty(), "{}", report.text());
+    assert_eq!(report.exit, missing.exit, "{}", report.text());
+}
+
+#[test]
 fn a_large_store_is_checked_within_the_deadline() {
     let mut repo = Repo::new();
     let tests: Vec<String> = (0..20_000).map(|n| format!("py:a/test_one.py::case_{n:06}")).collect();
     repo.outcomes = tests.iter().map(|test| (test.clone(), "pass".into())).collect();
-    let rows = [Row::new(WT, "a/test_one.py", "1")];
-    let runs: Vec<SavedRun<'_>> = tests.iter().map(|test| SavedRun {
-        test, key: "stored", rows: &rows, duration_ms: 1, platform: "test", outcome: "pass",
+    let rows: Vec<Vec<Row>> = (0..20_000).map(|n| {
+        let file = format!("a/input_{:04}.py", n % 2_000);
+        repo.states.insert(file.clone(), "1".into());
+        repo.base.insert(file.clone(), "1".into());
+        vec![Row::new(WT, file, "1")]
+    }).collect();
+    let runs: Vec<SavedRun<'_>> = tests.iter().zip(&rows).map(|(test, rows)| SavedRun {
+        test, key: "stored", rows, duration_ms: 1, platform: "test", outcome: "pass",
         output: "", caller: "prove", group: None,
     }).collect();
     repo.store.save_runs(&runs).unwrap();

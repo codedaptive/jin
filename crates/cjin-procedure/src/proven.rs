@@ -8,10 +8,16 @@ use cjin_nodes::ROOT;
 use cjin_report::Report;
 
 pub fn proven(world: &World, level: &str, zone: Option<&str>, report: &mut Report) -> Result<(), String> {
-    let missing = MissingStore::new(world.store);
     let started = std::time::Instant::now();
-    let clock = move || started.elapsed();
-    let bounded = BoundedRows::new(world.rows, &clock, CHECK_BUDGET);
+    proven_on_clock(world, level, zone, report, &move || started.elapsed())
+}
+
+pub fn proven_on_clock(
+    world: &World, level: &str, zone: Option<&str>, report: &mut Report,
+    clock: &(dyn Fn() -> std::time::Duration + Sync),
+) -> Result<(), String> {
+    let missing = MissingStore::new(world.store);
+    let bounded = BoundedRows::new(world.rows, clock, CHECK_BUDGET);
     let world = &World { store: &missing, rows: &bounded, ..*world };
     let result = check_receipts(world, level, zone, report, &bounded);
     report.check_deadline = bounded.deadline();

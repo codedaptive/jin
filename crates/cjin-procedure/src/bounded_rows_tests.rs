@@ -53,6 +53,24 @@ impl RowSource for Rows {
 }
 
 #[test]
+fn checked_now_respects_the_budget_and_keeps_confirmed_answers() {
+    for (names, answers, checked, unchecked) in [
+        (vec!["one"], vec!["hash"], 1, 0),
+        (vec!["one", "two", "one", "three"], vec!["hash", "hash", "hash", UNCHECKED], 2, 1),
+    ] {
+        let rows = Rows { calls: AtomicUsize::new(0) };
+        let ticks = AtomicU64::new(0);
+        let clock = || Duration::from_secs(ticks.fetch_add(30, Ordering::SeqCst));
+        let bounded = BoundedRows::new(&rows, &clock, CHECK_BUDGET);
+        for (name, answer) in names.iter().zip(answers) {
+            assert_eq!(bounded.checked_now("wt", name), answer, "{name}");
+        }
+        assert_eq!(bounded.checked(), checked);
+        assert_eq!(bounded.unchecked(), unchecked);
+    }
+}
+
+#[test]
 fn current_stops_checking_once_the_budget_is_spent() {
     assert_eq!(CHECK_BUDGET, Duration::from_secs(60));
     assert_ne!(UNCHECKED, cjin_rows::ABSENT);

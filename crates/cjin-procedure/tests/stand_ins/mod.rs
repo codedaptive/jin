@@ -179,6 +179,15 @@ impl Repo {
         })
     }
 
+    #[allow(dead_code)]
+    pub fn proven_on_clock(&self, level: &str, zone: Option<&str>, clock: &AtomicU64) -> (Report, Result<(), String>) {
+        self.with_world(|world| {
+            let mut report = Report::default();
+            let result = cjin_procedure::proven_on_clock(world, level, zone, &mut report, &|| Duration::from_secs(clock.load(Ordering::SeqCst)));
+            (report, result)
+        })
+    }
+
     pub fn with_world<R>(&self, act: impl FnOnce(&World) -> R) -> R {
         let config = self.config();
         let mut files: Vec<TestFile> = TESTS.iter().map(|(f, l)| TestFile { path: f.to_string(), level: Some(l.to_string()) }).collect();
@@ -563,16 +572,19 @@ impl RowSource for States {
     }
     fn forget(&self) {}
     fn now(&self, kind: &str, name: &str) -> Row {
+        if let Some((_, clock)) = self.3.as_ref().filter(|(file, _)| file == name) {
+            clock.fetch_add(61, Ordering::SeqCst);
+        }
         if kind == STAT {
             return Row::new(kind, name, if self.0.contains_key(name) { "f" } else { "-" });
         }
         Row::new(kind, name, self.0.get(name).or_else(|| self.2.get(name)).cloned().unwrap_or_else(|| "-".into()))
     }
     fn current(&self, row: &Row) -> String {
-        if let Some((_, clock)) = self.3.as_ref().filter(|(file, _)| file == &row.name) {
-            clock.fetch_add(61, Ordering::SeqCst);
-        }
         if row.kind == cjin_rows::DECL || cjin_rows::settled(row) {
+            if let Some((_, clock)) = self.3.as_ref().filter(|(file, _)| file == &row.name) {
+                clock.fetch_add(61, Ordering::SeqCst);
+            }
             return row.hash.clone();
         }
         self.now(&row.kind, &row.name).hash
