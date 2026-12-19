@@ -1,5 +1,5 @@
-//! Evaluate the files observed before and during a command.
 use super::{
+    became_unreadable::became_unreadable,
     has_tracked::has_tracked,
     rows_from_reads::{canonical, is_noise},
     set_aside::set_aside,
@@ -51,14 +51,18 @@ impl RowSource for Evaluator {
                 OUT => self.declared_outside(Path::new(&r.name)),
                 _ => false,
             })
-            .find(|r| match std::fs::metadata(self.top.join(&r.name)) {
-                Ok(_) if r.kind == OUT && r.hash == ABSENT => true,
-                Ok(meta) => {
-                    meta.modified().is_ok_and(|t| t >= started)
-                        || ((r.kind == OUT || is_unreadable(&r.hash)) && self.machine(r) != r.hash)
+            .find(|r| {
+                let path = self.top.join(&r.name);
+                match std::fs::metadata(&path) {
+                    Ok(_) if r.kind == OUT && r.hash == ABSENT => true,
+                    Ok(meta) => {
+                        meta.modified().is_ok_and(|t| t >= started)
+                            || ((r.kind == OUT || is_unreadable(&r.hash)) && self.machine(r) != r.hash)
+                            || (!is_unreadable(&r.hash) && r.hash != ABSENT && became_unreadable(&path, &meta))
+                    }
+                    Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => !is_unreadable(&r.hash),
+                    Err(_) => r.hash != ABSENT && !left_out_read(r, &self.left_out, &self.tracked),
                 }
-                Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => !is_unreadable(&r.hash),
-                Err(_) => r.hash != ABSENT && !left_out_read(r, &self.left_out, &self.tracked),
             })
             .map(|r| r.name.clone())
     }

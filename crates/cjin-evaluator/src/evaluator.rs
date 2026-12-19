@@ -1,7 +1,7 @@
 //! A row's hash now.
 
 use super::list_state::list_state;
-use super::path_state::{path_state, unreadable};
+use super::{path_state::path_state, unreadable::unreadable};
 use super::platform;
 use cjin_rows::{session, Row, DECL, ENV, LIST, OUT, STAT, WT};
 use std::collections::{BTreeSet, HashMap};

@@ -1,4 +1,4 @@
-use super::path_state::{path_state, unreadable};
+use super::{path_state::path_state, unreadable::unreadable};
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 

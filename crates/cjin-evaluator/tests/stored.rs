@@ -331,6 +331,41 @@ fn a_path_that_becomes_unreadable_during_a_run_has_changed() {
     let became_readable = eval.changed_since(&[unreadable], after);
     assert_eq!(became_unreadable.as_deref(), Some(name.as_str()));
     assert_eq!(became_readable.as_deref(), Some(name.as_str()));
+
+    std::fs::write(tmp.path().join("w.rs"), "one").unwrap();
+    std::fs::write(tmp.path().join("control.rs"), "one").unwrap();
+    std::fs::create_dir(tmp.path().join("d")).unwrap();
+    std::fs::write(tmp.path().join("d/a.rs"), "one").unwrap();
+    let mut results = Vec::new();
+    for (kind, name, lock) in [(WT, "w.rs", true), (LIST, "d", true), (WT, "control.rs", false)] {
+        let path = tmp.path().join(name);
+        let meta = std::fs::metadata(&path).unwrap();
+        let handle = std::fs::File::open(&path).unwrap();
+        let eval = Evaluator::new(tmp.path());
+        let row = eval.now(kind, name);
+        if lock {
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o000)).unwrap();
+            let can_read = if kind == LIST { std::fs::read_dir(&path).is_ok() } else { std::fs::read(&path).is_ok() };
+            if can_read {
+                std::fs::set_permissions(&path, meta.permissions()).unwrap();
+                return;
+            }
+            if std::fs::metadata(&path).unwrap().modified().unwrap() != meta.modified().unwrap() {
+                handle.set_modified(meta.modified().unwrap()).unwrap();
+            }
+        }
+        eval.forget();
+        let changed = eval.changed_since(&[row], after);
+        if lock {
+            std::fs::set_permissions(&path, meta.permissions()).unwrap();
+        }
+        results.push((name, changed));
+    }
+    assert_eq!(results, [
+        ("w.rs", Some("w.rs".to_string())),
+        ("d", Some("d".to_string())),
+        ("control.rs", None),
+    ]);
 }
 
 #[cfg(unix)]

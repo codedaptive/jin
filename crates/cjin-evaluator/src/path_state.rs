@@ -1,8 +1,7 @@
-use cjin_rows::{blob_id, ABSENT, DIRECTORY, UNREADABLE};
+use super::unreadable::unreadable;
+use cjin_rows::{blob_id, ABSENT, DIRECTORY};
 use std::io::ErrorKind;
 use std::path::Path;
-use std::sync::OnceLock;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 pub(super) fn path_state(path: &Path) -> String {
     let meta = match std::fs::metadata(path) {
@@ -16,7 +15,7 @@ pub(super) fn path_state(path: &Path) -> String {
     file_state(path, &meta, blob_id)
 }
 
-pub(super) fn file_state(path: &Path, meta: &std::fs::Metadata, hash: fn(&[u8]) -> String) -> String {
+fn file_state(path: &Path, meta: &std::fs::Metadata, hash: fn(&[u8]) -> String) -> String {
     let mut state = match std::fs::read(path) {
         Ok(bytes) => hash(&bytes),
         Err(e) if e.kind() == ErrorKind::NotFound => return ABSENT.to_string(),
@@ -26,15 +25,6 @@ pub(super) fn file_state(path: &Path, meta: &std::fs::Metadata, hash: fn(&[u8]) 
         state.push_str("+x");
     }
     state
-}
-
-pub(super) fn unreadable() -> String {
-    static TOKEN: OnceLock<String> = OnceLock::new();
-    let token = TOKEN.get_or_init(|| {
-        let nanos = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();
-        format!("{}.{nanos}", std::process::id())
-    });
-    format!("{UNREADABLE}{token}")
 }
 
 #[cfg(unix)]
