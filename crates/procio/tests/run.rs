@@ -17,6 +17,28 @@ use procio::{run, which, Cmd, ProcError};
 
 const MISSING: &str = "procio-no-such-program-zit";
 
+#[cfg(unix)]
+#[test]
+fn spawn_error_of_classifies_start_failure() {
+    use std::io::{Error, ErrorKind};
+
+    for (program, kind, missing) in [
+        ("/no/such/dir/tool", ErrorKind::NotFound, true),
+        ("/bin/sh", ErrorKind::NotFound, false),
+        ("/no/such/dir/tool", ErrorKind::PermissionDenied, false),
+    ] {
+        let command = Command::new(program);
+        match procio::spawn_error_of(&command, Error::from(kind)) {
+            ProcError::NotFound { program: actual } if missing => assert_eq!(actual, program),
+            ProcError::Spawn { program: actual, io } if !missing => {
+                assert_eq!(actual, program);
+                assert_eq!(io.kind(), kind);
+            }
+            other => panic!("{program} {kind:?}: unexpected {other:?}"),
+        }
+    }
+}
+
 #[test]
 fn true_exits_zero_with_empty_output() {
     #[cfg(unix)]

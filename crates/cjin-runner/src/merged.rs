@@ -11,7 +11,7 @@ pub fn run_bounded_merged(command: &mut Command) -> Result<Ended, String> {
     let error = writer.try_clone().map_err(|e| format!("{program}: {e}"))?;
     let started = held_spawn(command.stdin(Stdio::null()).stdout(writer).stderr(error));
     command.stdout(Stdio::null()).stderr(Stdio::null());
-    let (mut child, mut family) = started.map_err(|e| format!("{program}: {e}"))?;
+    let (mut child, mut family) = started.map_err(|e| crate::start_fault(command, e))?;
     #[cfg(unix)]
     let id = {
         use std::os::fd::AsRawFd;

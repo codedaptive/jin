@@ -83,6 +83,9 @@ mod pinned_elsewhere;
 mod rows_from_dep_info;
 mod run_command;
 mod tool_fault;
+#[cfg(test)]
+mod tool_fault_tests;
+mod host_triple;
 mod runner_for_cargo;
 mod validated_copy;
 mod workspace_meta;

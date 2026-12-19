@@ -94,7 +94,7 @@ pub(super) fn build_env() -> Result<Vec<(String, String)>, String> {
         if clang.is_file() {
             env.push(("CC".into(), clang.display().to_string()));
             env.push(("CXX".into(), clang.with_file_name("clang++").display().to_string()));
-            let host = super::cargo_graph::host_triple()?.to_uppercase().replace('-', "_");
+            let host = super::host_triple::host_triple()?.to_uppercase().replace('-', "_");
             env.push((format!("CARGO_TARGET_{host}_LINKER"), clang.display().to_string()));
         }
     }
