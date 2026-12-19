@@ -13,9 +13,11 @@ pub(super) fn disputed(store: &dyn RowStore, receipt: &Receipt) -> Result<Option
         let beside = store.query("observations", Some(&same), &[], None, None).map_err(Db::kit)?;
         for o in beside.iter().filter(|o| int_of(o, "forgotten") == 0) {
             let outcome = text_of(o, "outcome");
-            if outcome != "pass" && !skip(&outcome, || {
-                output_of(store, &text_of(o, "id")).map(|r| r.unwrap_or_default())
-            })? {
+            if outcome == "pass" {
+                continue;
+            }
+            let Ok(output) = output_of(store, &text_of(o, "id"))? else { continue };
+            if !skip(&outcome, || Ok::<_, DbError>(output))? {
                 return Ok(Some(format!("{REFUSED_RECEIPT}{} is disputed: a run of the same code did not pass.", held.test)));
             }
         }
