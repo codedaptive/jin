@@ -8,8 +8,9 @@ use std::{collections::{BTreeMap, BTreeSet}, time::SystemTime};
 
 impl Cargo<'_> {
     pub(super) fn verify(&self, units: &[Compilation], trace: &Traced, started: SystemTime, meta: &Value)
-        -> Result<BTreeSet<String>, String> {
+        -> Result<(BTreeSet<String>, BTreeSet<String>), String> {
         let store = self.reads.ok_or("no build store")?;
+        let mut unobserved = BTreeSet::new();
         let mut missing = BTreeSet::new();
         let files = BuildFiles::new(meta, &trace.output, units)?;
         let mut inputs_by_unit = vec![Vec::new(); units.len()];
@@ -60,7 +61,11 @@ impl Cargo<'_> {
                 continue;
             }
             if kinds.is_empty() {
-                return Err(format!("no compiler trace for {}", unit.image.display()));
+                if trace.unseen.is_empty() {
+                    return Err(format!("no compiler trace for {}", unit.image.display()));
+                }
+                unobserved.insert(identity);
+                continue;
             }
             kinds.retain(|p, _| !evaluator.private(p) || evaluator.declared_outside(p));
             if let Err(reason) = files.classify(index, unit, &mut kinds, &mut edges[index],
@@ -105,7 +110,7 @@ impl Cargo<'_> {
         } else {
             missing.extend(units.iter().filter(|u| !u.fresh).map(|u| u.package.clone()));
         }
-        Ok(missing)
+        Ok((missing, unobserved))
     }
 }
 
