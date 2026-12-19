@@ -179,7 +179,7 @@ impl Run<'_> {
             for source in roots {
                 if let Some(why) = self.listing_failed(&source)? {
                     out.entry((id.clone(), level.clone())).or_insert(format!(
-                        "its tests cannot be known: the last listing of {source} failed for the files it holds now ({why})."
+                        "its tests cannot be known: the last listing of {source} failed for the files it holds now ({why}), so it does not hold."
                     ));
                 }
             }
