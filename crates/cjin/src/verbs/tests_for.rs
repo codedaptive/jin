@@ -62,7 +62,7 @@ fn lookup(files: &[&String], level: Option<&str>) -> Result<(Vec<Value>, usize),
         let ting = cjin_ting_cli::CliTing::from_env(&ctx.repo.top);
         let reads = MissingReads::new(db, &call);
         let events = |_| (Default::default(), false);
-        let runners = crate::runners::Runners::new(&ctx, &reads, &events, &ting, 1, true);
+        let runners = crate::runners::Runners::new(&ctx, &ctx.evaluator, &reads, &events, &ting, 1, true);
         let mut known = BTreeMap::new();
         let ids = stored.iter().map(|(_, test, _)| test).collect::<BTreeSet<_>>();
         let count = ids.len();

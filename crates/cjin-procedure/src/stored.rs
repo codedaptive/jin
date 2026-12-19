@@ -2,6 +2,7 @@ use crate::stored_answer::stored_answer;
 use crate::stored_result::StoredResult;
 use crate::claimed::recorded;
 use crate::scope::{within, Changed, Scope};
+use crate::unbuilt::unbuilt;
 use crate::World;
 use cjin_cases::{TestCase, TestKind};
 use cjin_nodes::ROOT;
@@ -63,7 +64,7 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
         let mut claimed: BTreeSet<String> = reaching.into_iter().collect();
         claimed.extend(newest_rows.iter().filter(|r| r.kind == CLAIM).map(|r| r.name.clone()));
         let mut claims: Vec<Row> = claimed.iter().map(|f| Row::new(CLAIM, f.as_str(), checked(f))).collect();
-        let unchecked = claims.iter().any(|row| row.hash == crate::bounded_rows::UNCHECKED);
+        let unchecked = claims.iter().any(|row| row.hash == cjin_rows::UNCHECKED);
         if unchecked {
             for claim in &mut claims {
                 claim.hash = scope.file_now(world, &claim.name);
@@ -90,8 +91,10 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
                 continue;
             }
             let read: Vec<String> = rows.iter().filter(|r| r.kind == WT && !covered(r)).map(|r| r.name.clone()).collect();
+            let observed = cjin_diff::observed(rows, &groups);
             let rows = cjin_diff::expand_groups(rows, &groups);
-            if !claims.iter().all(|claim| recorded(&rows, claim)) || rows.iter().any(|r| stale(r) && !unbuilt(world, scope, changed, &case, r)) {
+            if !claims.iter().all(|claim| recorded(&rows, claim))
+                || rows.iter().any(|r| stale(r) && !unbuilt(world, scope, changed, &case, r, &observed)) {
                 continue;
             }
             foreign.extend(read);
@@ -138,19 +141,4 @@ pub(crate) fn outside_reads(scope: &Scope, level: &str, test: &str, paths: &BTre
     let (first, zone) = zoned.first()?;
     let more = if zoned.len() > 1 { format!(" and {} more files outside its zone", zoned.len() - 1) } else { String::new() };
     Some(format!("{test} is declared {level} but reads {first} in {zone}{more}; those reads never make it stale."))
-}
-
-/// Whether `row`, a folder's list of names that differs now, changed only by files `case`'s runner says its test is
-/// not built from as its build tool resolves them now (a note beside a Swift target's sources, a folder its manifest
-/// excludes): every changed file below the folder, against the base or the node's receipt, is one. Such a change
-/// leaves the test's stored result standing, as it picks no test (k14 review); one the runner cannot tell about does
-/// not.
-fn unbuilt(world: &World, scope: &Scope, changed: &Changed, case: &TestCase, row: &Row) -> bool {
-    if row.kind != LIST {
-        return false;
-    }
-    let Some(runner) = world.config.runner(&case.runner) else { return false };
-    let below: BTreeSet<&String> = changed.files.iter().chain(&scope.moved)
-        .filter(|file| row.name == "." || within(std::slice::from_ref(&row.name), file)).collect();
-    !below.is_empty() && below.iter().all(|file| world.runners.runner(&runner.kind).builds_from(case, file) == Some(false))
 }

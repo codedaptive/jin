@@ -151,6 +151,30 @@ fn protected_program_is_named_never_an_empty_answer() {
 }
 
 #[test]
+fn a_signed_arm64e_program_runs_traced_without_crashing() {
+    let files = TempDir::new();
+    let dir = fs::canonicalize(&files.0).unwrap();
+    let program = dir.join("mkdir");
+    fs::copy("/bin/mkdir", &program).unwrap();
+    assert!(Command::new("/usr/bin/codesign").args(["--force", "--sign", "-"]).arg(&program).status().unwrap().success());
+    let output = Command::new("/usr/bin/lipo").arg("-archs").arg(&program).output().unwrap();
+    let archs = String::from_utf8_lossy(&output.stdout);
+    assert!(output.status.success(), "{archs}");
+    assert!(archs.split_whitespace().any(|arch| arch == "arm64e"), "{archs}");
+
+    let made = dir.join("made/deeper");
+    let mut cmd = Cmd::new(&program);
+    cmd.args = vec!["-p".into(), made.clone().into_os_string()];
+    cmd.env_remove.push("JIN_TOOLS".into());
+    let result = run_traced(&spec(cmd, &files), &CleanRun::default());
+    let log = fs::read_to_string(files.path("output.log")).unwrap();
+    assert_eq!(result.report.outcome, Outcome::Exited { code: 0 }, "{log}");
+    assert!(made.is_dir());
+    assert!(result.unseen.is_empty(), "{:?}", result.unseen);
+    assert!(result.read.iter().any(|path| path.starts_with(&dir)), "{:?}", result.read);
+}
+
+#[test]
 fn an_entitled_program_runs_untraced_and_its_exit_code_reaches_the_test() {
     let files = TempDir::new();
     let key = files.path("key");

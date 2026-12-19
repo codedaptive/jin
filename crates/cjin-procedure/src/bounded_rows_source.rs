@@ -42,7 +42,7 @@ impl RowSource for BoundedRows<'_> {
     }
 
     fn list_rows(&self, root: &str) -> Vec<Row> {
-        self.rows.list_rows(root)
+        self.timed(|| self.rows.list_rows(root))
     }
 
     fn rows_from_reads(

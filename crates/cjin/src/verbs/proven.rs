@@ -16,6 +16,7 @@ pub(crate) fn proven(args: &[String]) -> i32 {
     if let Err(e) = proven_inner(args, &mut report) {
         return super::problem(report, &e, json, true);
     }
+    crate::named_fault::named_fault(&mut report);
     crate::answer::answer(&format!("{}\n", if json { report.json() } else { report.text() }), report.exit)
 }
 
@@ -45,7 +46,7 @@ fn proven_inner(args: &[String], report: &mut Report) -> Result<(), String> {
         let reads = MissingReads::new(store, &call);
         let events = |_| (Default::default(), false);
         let ting = CliTing::from_env(&ctx.repo.top);
-        let runners = crate::runners::Runners::new(&ctx, &reads, &events, &ting, 1, true);
+        let runners = crate::runners::Runners::new(&ctx, &ctx.evaluator, &reads, &events, &ting, 1, true);
         let platform = cjin_evaluator::platform();
         let say = |line: &str| {
             if Unusable::of(line).is_some() {

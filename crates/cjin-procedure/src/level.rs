@@ -17,6 +17,16 @@ pub(crate) enum Step {
     Blocked(String),
 }
 
+fn refused_receipt(report: &mut Report, id: &str, level: &str, why: &str) -> Step {
+    match why {
+        _ if why.contains(" is disputed: ") => report.disputed_receipt = true,
+        _ if why.ends_with(" no longer holds.") => report.unkept_receipt = true,
+        _ => report.add_fault(cjin_cases::ToolFault::from_text(why).unwrap_or_else(cjin_cases::ToolFault::internal)),
+    }
+    report.findings.push(format!("{id} {level}: the store refused its receipt: {why}"));
+    Step::Blocked(format!("{level} did not hold in {id} (its receipt was refused: {why})"))
+}
+
 impl Run<'_> {
     pub(crate) fn level(&mut self, id: &str, level: &str, children: Vec<String>, report: &mut Report) -> Result<Step, String> {
         let key = (id.to_string(), level.to_string());
@@ -108,11 +118,7 @@ impl Run<'_> {
                 }
                 Ok(Step::Holds(rid))
             }
-            Err(why) => {
-                report.add_fault(cjin_cases::ToolFault::from_text(&why).unwrap_or_else(cjin_cases::ToolFault::internal));
-                report.findings.push(format!("{id} {level}: the store refused its receipt: {why}"));
-                Ok(Step::Blocked(format!("{level} did not hold in {id} (its receipt was refused: {why})")))
-            }
+            Err(why) => Ok(refused_receipt(report, id, level, &why)),
         }
     }
 
