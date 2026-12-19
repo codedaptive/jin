@@ -81,12 +81,6 @@ impl Execution<'_> {
     }
 }
 
-/// A tracer that cannot start makes every source unsafe to run.
-pub fn startup_error(unit: &str, unseen: &[String]) -> Option<String> {
-    unseen.iter().any(|e| e.ends_with(" (TracerCannotStart)") || e.ends_with(" (TraceForbidden)"))
-        .then(|| format!("4:{unit}: the tracer could not start for {}. Check tracing permissions.", unseen.join(", ")))
-}
-
 /// An untracked input prevents both discovery and test recording (detail §5.2).
 pub fn untracked_read(unit: &str, file: &str) -> String {
     format!("{unit} reads {file}, which git does not track. Track it, or declare it as outside in jin.toml.")

@@ -179,6 +179,45 @@ fn unknown_inputs_keep_the_result_and_cover_every_tracked_file() {
 }
 
 #[test]
+fn execute_keeps_results_without_a_trace() {
+    use std::cell::RefCell;
+    for (untracked, unseen, expected, named, programs) in [
+        (vec![], "test (TracerCannotStart)", Ok("fail"), true, vec![]),
+        (vec![], "echo (TraceForbidden)", Ok("fail"), false, vec!["echo"]),
+        (vec!["other".into()], "test (TracerCannotStart)", Err("Pending"), false, vec![]),
+    ] {
+        let tracer = Fake::new([Traced {
+            code: Some(1), output: "1 failed in 0.01s".into(), unseen: vec![unseen.into()], ..Default::default()
+        }]);
+        let ctx = Execution {
+            config: &Default::default(), tracked: &BTreeSet::new(), evaluator: &Source { untracked, ..Default::default() },
+            state: Path::new("/state"), tracer: &tracer, tools: None, events: None,
+        };
+        let case = TestCase {
+            id: "p:test".into(), runner: "p".into(), kind: TestKind::Pytest { node: "test.py::test".into() },
+        };
+        let command = Command {
+            program: "python".into(), cases: 1, args: vec![], cwd: "/repo".into(), env: vec![],
+            rows: vec![], graph: None, quiet: None, grace: Duration::ZERO,
+        };
+        let protected = RefCell::new(Vec::new());
+        let faulted = RefCell::new(Vec::new());
+        let result = execute(&ctx, &case, SystemTime::UNIX_EPOCH, command, |_| Ok(()),
+            &|program| protected.borrow_mut().push(program.to_owned()), &|_inputs_not_known| {},
+            &|fault| faulted.borrow_mut().push(fault.to_owned()));
+        let actual = result.as_ref().map(|run| run.outcome.as_str()).map_err(|e| match &e.error {
+            RunError::Pending { .. } => "Pending",
+            other => panic!("{other:?}"),
+        });
+        assert_eq!(actual, expected, "{unseen}");
+        let faulted = faulted.into_inner();
+        assert_eq!(faulted.len(), usize::from(named), "{unseen}: {faulted:?}");
+        assert!(faulted.iter().all(|fault| fault.contains(unseen)), "{unseen}: {faulted:?}");
+        assert_eq!(protected.into_inner(), programs, "{unseen}");
+    }
+}
+
+#[test]
 fn execute_keeps_worktree_reads_on_refusal() {
     use RunError::{Gone, Pending};
     for (reason, code, output, untracked, unknown, expected) in [

@@ -7,7 +7,7 @@ pub(super) fn observations(
     edited: Option<&str>,
     refusal: Option<String>,
 ) -> Result<Option<String>, RunError> {
-    let unseen: Vec<_> = unseen.iter().copied().filter(|entry| !entry.ends_with(" (Protected)")).collect();
+    let unseen: Vec<_> = unseen.iter().copied().filter(|entry| cjin_tracer::protected_program(entry).is_none()).collect();
     let unannounced = |entry: &&str| entry.ends_with(" (NotInjected)");
     let mut reasons = Vec::new();
     if !unseen.is_empty() {

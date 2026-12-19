@@ -60,9 +60,8 @@ fn assert_unknown(result: Result<TestRun, RunError>, id: &str) {
 fn check_fault(runner: &dyn Runner, config: &RunnerConfig, id: &str, cause: &str) {
     let result = runner.run(&TestCase::parse(id, config).unwrap());
     match (cause, result) {
-        (START, Err(RunError::Fatal(reason))) => assert!(reason.contains(START)),
-        (LOST | UNSEEN, result) if config.kind == "pytest" => assert_unknown(result, id),
-        (LOST | UNSEEN, Ok(run)) => assert_eq!(run.outcome, "error", "{id}: {cause}"),
+        (LOST | UNSEEN | START, result) if config.kind == "pytest" => assert_unknown(result, id),
+        (LOST | UNSEEN | START, Ok(run)) => assert_eq!(run.outcome, "error", "{id}: {cause}"),
         (_, other) => panic!("{id} reported {other:?} for {cause}"),
     }
 }
@@ -105,6 +104,4 @@ fn fake_lists_and_runs_one_case() {
     let id = python::ID;
     let mut runner = runner_fake::Fake { rows: vec![row.clone()], results: [(id.into(), Ok(result))].into(), ..Default::default() };
     check(&runner, &config.runners[0], id, &[], &[], &row);
-    runner.results.insert(id.into(), Err(RunError::Fatal(START.into())));
-    check_fault(&runner, &config.runners[0], id, START);
 }

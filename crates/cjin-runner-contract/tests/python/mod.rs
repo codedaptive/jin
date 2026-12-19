@@ -39,11 +39,10 @@ fn pytest_keeps_results_and_reports_tracer_faults() {
         let runner = Pytest::new(Execution { tracer: &tracer, ..ctx });
         assert_eq!(runner.list(config, "sample").unwrap().tests, [ID]);
         assert_eq!(runner.protected(), ["/usr/bin/ssh-keygen"]);
-        for cause in [UNSEEN, LOST] {
+        for cause in [UNSEEN, LOST, START] {
             check_fault(&runner, config, ID, cause);
             assert_fault_note(&runner.notes(), ID, cause);
         }
-        check_fault(&runner, config, ID, START);
         let calls = tracer.calls.lock().unwrap();
         assert_eq!(calls.len(), 4);
         for call in calls.iter() {

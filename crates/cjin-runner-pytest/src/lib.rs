@@ -72,9 +72,6 @@ impl Runner for Pytest<'_> {
         };
         let tests: Vec<_> = nodes.into_iter().map(|node| format!("{}:{node}", runner.name)).collect();
         let pending = |message| ListingError::Pending { message, tracer_fault: false, tests: tests.clone() };
-        if let Some(error) = cjin_execution::startup_error(root, &run.unseen) {
-            return Err(error.into());
-        }
         let mut rows = Vec::new();
         ctx.register_utilities(&mut run, &mut rows);
         let met = cjin_execution::take_protected(&mut run.unseen);
