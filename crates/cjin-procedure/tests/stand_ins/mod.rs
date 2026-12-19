@@ -201,7 +201,7 @@ impl Repo {
                 (format!("build:{test}"), row.hash, members)
             });
             let run = TestRun { leftovers: vec![], input_gap: 0, outcome: outcome.clone(), why: String::new(), output: String::new(),
-                duration_ms: 5, rows, group };
+                duration_ms: 5, rows, group, reason: None };
             (test.clone(), Ok(run))
         }).collect();
         for test in &self.silent {
@@ -315,6 +315,10 @@ impl Runner for Fakes<'_> {
         }
         self.active.fetch_sub(1, SeqCst);
         cases.iter().map(|case| self.results.get(&case.id).cloned().unwrap_or_else(|| Err(RunError::unknown(&case.id)))).collect()
+    }
+
+    fn stored_file_of(&self, _case: &TestCase) -> Result<Option<String>, String> {
+        Ok(None)
     }
 
     fn file_of(&self, case: &TestCase) -> Result<String, String> {
