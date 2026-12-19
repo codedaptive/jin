@@ -25,6 +25,7 @@ mod listing;
 mod mark_left;
 #[cfg(test)]
 mod mark_left_tests;
+mod missing_store;
 mod proved;
 mod prove;
 mod proven;
