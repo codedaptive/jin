@@ -25,6 +25,15 @@ mod drained;
 mod ended;
 #[cfg(test)]
 mod ended_tests;
+mod build_output;
+#[cfg(test)]
+mod build_output_tests;
+mod build_prefix;
+#[cfg(test)]
+mod build_prefix_tests;
+pub use build_prefix::build_prefix;
+mod run_build;
+pub use run_build::run_build;
 mod wait_end;
 pub use wait_end::WaitEnd;
 mod wait_stoppable;
