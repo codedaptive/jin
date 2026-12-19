@@ -10,6 +10,9 @@ mod dropped;
 mod empty;
 mod failing;
 mod forget_reached;
+mod git_read_error;
+#[cfg(test)]
+mod git_read_error_tests;
 mod header_declaration;
 mod holds;
 mod ignored;
@@ -59,6 +62,7 @@ mod unknown_level;
 #[cfg(test)]
 mod unknown_level_tests;
 mod unrun_ignored;
+mod unsettled_among;
 mod unzoned_level;
 #[cfg(test)]
 mod unzoned_level_tests;

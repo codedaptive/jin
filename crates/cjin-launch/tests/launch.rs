@@ -68,7 +68,7 @@ fn fixture(errors: &[(&str, RunError)], expected: &[&str], calls: &[&str], exit:
         }
     }
     match result {
-        Ok(()) => assert_eq!(exit_code(&report, launch.tracer_fault), exit),
+        Ok(()) => assert_eq!(exit_code(&report), exit),
         Err(e) => assert_eq!(e, "4:startup failed"),
     }
     let ids: Vec<String> = cases.iter().map(|(case, _)| case.id.clone()).collect();
@@ -94,12 +94,12 @@ fn pending_tests_report_each_diagnosis_once_and_allow_later_launches() {
     let lost = ("a", pending("a lost", true, false));
     let unseen = ("b", pending("b unseen", false, false));
     for (errors, findings, exit) in [
-        (vec![("lost", pending("ReadLost", true, false))], vec!["ReadLost"], 4),
-        (vec![("lost", pending("NotInjected", true, false))], vec!["NotInjected"], 4),
+        (vec![("lost", pending("ReadLost", true, false))], vec!["ReadLost"], 5),
+        (vec![("lost", pending("NotInjected", true, false))], vec!["NotInjected"], 5),
         (vec![("unseen", pending("reader (NotInjected)", false, false))], vec!["reader (NotInjected)"], 5),
         (vec![("edit", pending("target-t2/debug changed", false, true))], vec!["target-t2/debug changed"], 5),
-        (vec![lost.clone(), unseen.clone()], vec!["a lost", "b unseen"], 4),
-        (vec![unseen, lost], vec!["b unseen", "a lost"], 4),
+        (vec![lost.clone(), unseen.clone()], vec!["a lost", "b unseen"], 5),
+        (vec![unseen, lost], vec!["b unseen", "a lost"], 5),
         (vec![("one", pending("edited", false, true)), ("two", pending("edited", false, true))], vec!["edited"], 5),
     ] {
         let ids: Vec<_> = errors.iter().map(|(id, _)| *id).collect();
@@ -121,7 +121,7 @@ fn a_run_during_which_a_file_changed_is_pending_and_the_next_call_keeps_its_resu
     let mut first = Report::default();
     let mut launch = Launch::default();
     launch.run(&store, "host", &cases, &mut first, 1, |_| true, |_| Err(pending("x changed while edit ran", false, true))).unwrap();
-    assert_eq!(exit_code(&first, launch.tracer_fault), 5);
+    assert_eq!(exit_code(&first), 5);
     assert_eq!(first.refusal, None);
     assert_eq!(first.findings, ["x changed while edit ran"]);
     assert_eq!(first.pending.len(), 1);
@@ -133,7 +133,7 @@ fn a_run_during_which_a_file_changed_is_pending_and_the_next_call_keeps_its_resu
         reason: None, input_gap: 0, outcome: "pass".into(), why: String::new(), output: String::new(), duration_ms: 1,
         leftovers: vec![], rows: vec![Row::new(WT, "x", "after")], group: None,
     }])).unwrap();
-    assert_eq!(exit_code(&second, launch.tracer_fault), 0);
+    assert_eq!(exit_code(&second), 0);
     assert!(second.pending.is_empty());
     let index = store.registrations_of(&ids).unwrap().latest_key;
     assert_eq!(store.observations_of(&ids).unwrap()[&("edit".to_string(), index["edit"].clone())][0].outcome, "pass");
@@ -165,13 +165,13 @@ fn a_learned_program_is_rebuilt_and_its_test_run_again_in_the_same_invocation() 
     assert_eq!(db.programs("new").unwrap(), ["app/bin/tool".into()].into());
     assert_eq!(report.ran.len(), 1, "{}", report.text());
     assert!(report.pending.is_empty(), "{}", report.text());
-    assert_eq!(exit_code(&report, false), 0, "an unbounded proof asked to be repeated: {}", report.text());
+    assert_eq!(exit_code(&report), 0, "an unbounded proof asked to be repeated: {}", report.text());
 }
 
 #[test]
 fn a_test_that_starts_a_new_program_every_run_is_left_pending_with_a_finding() {
     let failure = RunError::Learned(vec!["tool".into()]);
-    let report = fixture(&[("new", failure)], &["first", "last"], &["first", "new", "new", "new", "new", "new", "last"], 5);
+    let report = fixture(&[("new", failure)], &["first", "last"], &["first", "new", "new", "new", "new", "new", "last"], 4);
     let message = "new: each of its runs started a program Jin had not seen (tool), even after rebuilding it under the tracer and running the test again; its reads cannot be told. Make the test start the programs it builds the same way on every run.";
     assert_eq!(report.refusal, None);
     assert_eq!(report.findings, [message]);
@@ -220,7 +220,7 @@ fn unreported_single_test_is_an_error() {
             });
             assert_eq!(result, Ok(()), "{label}: launch result");
             assert_eq!(calls.into_inner().unwrap(), expected_calls, "{label}: calls");
-            assert_eq!(exit_code(&report, launch.tracer_fault), 1, "{label}: exit code");
+            assert_eq!(exit_code(&report), 1, "{label}: exit code");
             assert_eq!(report.refusal, None, "{label}: refusal");
             let ran = report.ran.iter().find(|ran| ran.case.id == "new");
             assert!(ran.is_some(), "{label}: new must be in report.ran");
@@ -271,7 +271,7 @@ fn a_gone_test_is_dropped_without_storing_a_result() {
         }])
     }).unwrap();
     assert_eq!(calls.into_inner().unwrap(), ["first", "new", "last"]);
-    assert_eq!(exit_code(&report, launch.tracer_fault), 0);
+    assert_eq!(exit_code(&report), 0);
     assert_eq!(report.ran.iter().map(|r| r.case.id.as_str()).collect::<Vec<_>>(), ["first", "last"]);
     assert!(report.pending.is_empty());
     assert_eq!(report.remaining, 0);
