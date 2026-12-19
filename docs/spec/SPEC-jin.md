@@ -33,6 +33,26 @@ Only a failing test or a failing build stops work (exit 1). Anything else Jin ca
 4): it names the reason and the slower path the caller can take instead, and never says the code is wrong (rule
 13.1). [design, Bob]
 
+### What makes a good test
+
+A well-designed test has three properties:
+
+- **Fast:** It performs only the work necessary to establish its result.
+- **Deterministic:** Given the same inputs, it produces the same result.
+- **Traceable:** Its dependencies are explicit and readily identifiable, making it inexpensive to determine whether a
+  change requires it to run.
+
+**The cost of avoiding a test should be less than the cost of running it.**
+
+Where determining whether a test needs to run would cost more than running the average test, Jin flags the test for
+design review. Jin runs the test rather than attempting to devise an elaborate method to determine whether a receipt
+can be reused.
+
+Jin reports the reason to the agent. Where the inefficiency originates in Jin itself, Jin identifies it as a tool
+defect rather than a test design defect.
+
+[Bob, 2026-12-19: a design principle, not a runtime timing gate]
+
 ## 2. The tree, zones and levels
 
 2.1 The repository is a tree of nodes: the repository, its zones (kits, libraries), and the units inside them. The
