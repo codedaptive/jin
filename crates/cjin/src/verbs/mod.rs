@@ -1,3 +1,5 @@
+mod command_error;
+mod declared_now;
 mod dispatch;
 mod forget;
 mod held_open_said;
@@ -24,45 +26,33 @@ mod init_measure_tests;
 mod init_questions_tests;
 #[cfg(test)]
 mod init_zoned_tests;
+mod level_filter;
+#[cfg(test)]
+mod level_filter_tests;
 mod linked_away;
 mod new_test;
 mod own_uses;
+mod problem;
+#[cfg(test)]
+mod problem_tests;
 mod proven;
 mod remaining;
 mod show;
 mod split_uses;
 #[cfg(test)]
 mod split_uses_tests;
+mod stored_place;
 mod tests_for;
 mod ting_fault;
 #[cfg(test)]
 mod ting_fault_tests;
+mod unlisted_line;
+#[cfg(test)]
+mod unlisted_line_tests;
 mod zone_code;
 #[cfg(test)]
 mod zone_code_tests;
 pub(crate) use dispatch::dispatch;
 
-use cjin_report::Report;
-
-pub(crate) fn problem(mut report: Report, error: &str, json: bool, allow_refusal: bool) -> i32 {
-    if let Some(finding) = error.strip_prefix("1:").filter(|_| allow_refusal) {
-        report.exit = 1;
-        report.findings.push(finding.to_owned());
-        println!("{}", if json { report.json() } else { report.text() });
-        return report.exit;
-    }
-    let refusal = error.strip_prefix("3:");
-    report.exit = if allow_refusal && refusal.is_some() { 3 } else { 4 };
-    let message = refusal.or_else(|| error.strip_prefix("4:")).unwrap_or(error);
-    let message = match report.refusal.take() {
-        Some(local) => format!("{local}\n{message}"),
-        None => message.to_owned(),
-    };
-    if json {
-        report.refusal = Some(message);
-        println!("{}", report.json());
-    } else {
-        eprintln!("cjin: {message}");
-    }
-    report.exit
-}
+use command_error::command_error;
+pub(crate) use problem::problem;

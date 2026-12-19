@@ -34,3 +34,17 @@
 ## What it costs
 
 Until a traced build of the program, any change to the repository reruns the test, a change to the docs included.
+
+## Amended 2026-12-19
+
+On Orc-Jin's #12658 (decision new-program-every-run, runners #12651), the case the first ruling left open.
+- **What changed.** A test that starts a newly discovered program on every run is a case where no run would tell.
+  - Jin knows a program by what it is built from, not only by its path, so a rebuild at a new path is not new.
+  - When the run Jin makes to learn a program meets a second new program, the result of that run is kept, covering
+    every file the repository tracks.
+  - Jin keeps the fact that the test does this. At later calls it runs the test once and keeps its result the same
+    way, without the run to learn.
+  - The output names the test once. This is never exit 5 and never an error.
+- **Why.** Left pending, the test exited 5 at every call, which is the loop ADR 0123 rules out. An error would stop
+  work over a test that may pass. Keeping the result with the widest cover is safe, as above.
+- **What it costs.** Such a test reruns on any change to the repository.

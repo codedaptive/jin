@@ -1,39 +1,27 @@
 // codechi:test rit
-//! Fault streaks through the command: a test whose run leaves no record is retried, and the same fault on two
-//! consecutive attempts is a finding until the test completes.
+//! A trace Jin cannot read keeps the test's result and names the fault once (SPEC-jin 11.5, 5.9).
 use super::*;
 
-fn findings(repo: &Repo) -> String {
-    fixture::run(&mut repo.cjin(&["show"]), 0)
-}
-
 #[test]
-fn a_missing_record_is_retried_and_the_second_fault_is_a_finding() {
+fn a_trace_jin_cannot_read_keeps_the_result_and_names_the_fault() {
     let repo = Python.repo();
     Python.add(&repo, "a", "", "pass");
     Python.add(&repo, "b", "", "import os; os._exit(0)");
     Python.add(&repo, "c", "", "pass");
     repo.commit();
     let id = Python.id("b");
-    for attempt in 1..=3 {
-        let report = repo.full(4);
-        assert_eq!(report["ran"], if attempt == 1 { 2 } else { 0 }, "{report}");
-        assert_eq!(report["answered"], if attempt == 1 { 0 } else { 2 }, "{report}");
-        assert_eq!(report["remaining"], 1, "{report}");
-        let message = report["refusal"].as_str().unwrap();
-        for part in [id.as_str(), "cannot read pytest scans", "Repeat the same command"] {
-            assert!(message.contains(part), "{message}");
-        }
-        let shown = findings(&repo);
-        assert_eq!(shown.matches("repeated fault").count(), usize::from(attempt >= 2), "{shown}");
-        if attempt >= 2 {
-            assert!(shown.contains("same fault on two consecutive attempts") && !shown.contains("Owner"), "{shown}");
-        }
-    }
+    let first = repo.full(1);
+    report::counts(&first, 3);
+    assert!(first["refusal"].is_null(), "{first}");
+    assert_eq!(report::test(&first, &id)["outcome"], "error", "{first}");
+    let named = first["findings"].as_array().unwrap().iter().filter_map(|f| f.as_str())
+        .filter(|f| f.contains(id.as_str()) && f.contains("cannot read pytest scans")).count();
+    assert_eq!(named, 1, "{first}");
+    let again = repo.full(1);
+    assert_eq!(again["ran"], 0, "{again}");
+    assert_eq!(again["answered"], 3, "{again}");
     Python.add(&repo, "b", "", "pass");
     let fixed = repo.json(&["prove"], 0);
     assert_eq!(fixed["ran"], 1, "{fixed}");
-    assert!(!findings(&repo).contains("repeated fault"));
     assert_eq!(repo.full(0)["ran"], 0);
 }
-

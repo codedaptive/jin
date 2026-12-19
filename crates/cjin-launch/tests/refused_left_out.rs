@@ -31,6 +31,7 @@ fn run_names_every_test_of_a_refused_unit_that_read_left_out() {
                 reason: None,
                 leftovers: vec![], input_gap: 0, outcome: "fail".into(), why: String::new(),
                 output: "failed".into(), duration_ms: 1, rows: vec![Row::new(WT, "left/out.rs", "hash")], group: None,
+                untracked: Vec::new(),
             }), None]),
             vec![(a.clone(), "left/out.rs".into()), (b.clone(), "left/out.rs".into())], vec![], 1, vec![]),
         ("kept read", vec![a.clone(), b.clone()], BTreeSet::new(),

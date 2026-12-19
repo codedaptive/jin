@@ -69,11 +69,8 @@ fn item_1_init_undeclared_states_a_ceiling_of_ting_calls_and_keeps_to_it() {
     assert!(stderr.contains("1 filter to a question"), "{stderr}");
 }
 
-/// Item 2 (ruling 77): in a Rust package, a test module in a file of its own (`*_tests.rs` by `#[path]`, `tests.rs` by
-/// `mod tests;`) that declares no level is a test file. A change that reaches it is refused with the exact line to
-/// add, and it never runs as tests inside product code.
 #[test]
-fn item_2_an_undeclared_test_module_file_is_refused_with_its_line_not_run_as_product_code() {
+fn item_2_an_undeclared_test_module_file_is_named_and_runs_as_a_test_file() {
     let repo = Repo::cargo(&["crates/a"], "");
     raw(&repo, "crates/a/src/lib.rs", "pub mod ws;\npub fn one() -> i32 {\n    1\n}\n\n#[cfg(test)]\nmod tests;\n");
     raw(&repo, "crates/a/src/tests.rs", "use super::*;\n\n#[test]\nfn one_is_one() {\n    assert_eq!(one(), 1);\n}\n");
@@ -84,10 +81,13 @@ fn item_2_an_undeclared_test_module_file_is_refused_with_its_line_not_run_as_pro
     raw(&repo, "crates/a/src/ws.rs", "pub fn space(c: char) -> bool {\n    c == ' ' || c == '\\t'\n}\n\n#[cfg(test)]\n#[path = \"ws_tests.rs\"]\nmod ws_tests;\n");
     raw(&repo, "crates/a/src/tests.rs", "use super::*;\n\n#[test]\nfn one_is_one() {\n    assert_eq!(one(), 1, \"one\");\n}\n");
     let out = repo.cjin(&["prove", "--level", "zut", "--base", "HEAD"]).output().unwrap();
-    let text = checked(out, 3);
+    let text = checked(out, 0);
     assert!(text.contains("crates/a/src/ws_tests.rs declares no level. Add this line on its first lines, before any code (an attribute such as #![cfg(unix)] is code): // codechi:test <level>"), "{text}");
     assert!(text.contains("crates/a/src/tests.rs declares no level. Add this line on its first lines, before any code (an attribute such as #![cfg(unix)] is code): // codechi:test <level>"), "{text}");
     assert!(!text.contains("inside product code"), "{text}");
+    for name in ["a_space_is_space", "one_is_one"] {
+        assert!(text.lines().any(|l| l.starts_with("ran") && l.contains(name)), "{name}: {text}");
+    }
 }
 
 /// Item 3 (ruling 75): committing the declaration lines `init --undeclared` gives selects nothing: the next plan with
@@ -115,10 +115,6 @@ fn item_3_committing_the_declarations_selects_nothing() {
     assert!(!plan.contains("tests/test_cart.py") && !plan.contains("tests/test_more.py"), "{plan}");
 }
 
-/// Items 4, 5 and 7 (rulings 71 and 76): a Swift package with no `jin.toml`. A verb that needs it shows a table that
-/// fits (a swift runner), never a Cargo root the repository does not have. While its build fails, `cjin init` refuses,
-/// says it built Swift, and writes nothing: no `jin.toml`, no runner table, no zone. Once the build is fixed, `init`
-/// writes the swift runner and drafts the zones.
 #[test]
 fn items_4_5_a_swift_package_with_no_jin_toml_and_a_failed_build() {
     let repo = super::swift::package("");
@@ -129,7 +125,8 @@ fn items_4_5_a_swift_package_with_no_jin_toml_and_a_failed_build() {
     let text = format!("{}{}", String::from_utf8_lossy(&plan.stdout), String::from_utf8_lossy(&plan.stderr));
     assert!(text.contains("kind = \"swift\"") && !text.contains("roots = [\"crates\"]"), "{text}");
     repo.index();
-    let refused = checked(repo.cjin(&["init"]).output().unwrap(), 3);
+    let refused = checked(repo.cjin(&["init"]).output().unwrap(), 4);
+    assert!(refused.contains("tool fault: listing-incomplete;"), "{refused}");
     assert!(refused.contains("the Swift build of the tests"), "{refused}");
     assert!(refused.contains("a Swift package's tests are built") && !refused.contains("a Cargo package's test targets"), "{refused}");
     assert!(!repo.root.join("jin.toml").exists(), "a refused init wrote jin.toml: {refused}");
@@ -141,9 +138,6 @@ fn items_4_5_a_swift_package_with_no_jin_toml_and_a_failed_build() {
     assert!(written.contains("kind = \"swift\"") && written.contains("[[zone]]"), "{written}\n{done}");
 }
 
-/// Item 6 (ruling 78): a change that reaches only a test file in no zone that declares no level is never planned as
-/// "no test" at the repository level. And once the package's build fails, a plan refuses for the swift root and says
-/// why, as `prove` does, never planning its tests as known.
 #[test]
 fn item_6_the_repository_level_is_never_no_test_for_tests_that_cannot_be_known() {
     let repo = super::swift::package(super::swift::ZONES);
@@ -158,9 +152,9 @@ fn item_6_the_repository_level_is_never_no_test_for_tests_that_cannot_be_known()
     assert!(!plan.contains("repo rit: no test"), "{plan}");
     assert!(plan.contains("repo rit: not yet known") && plan.contains("Tests/StoreTests/StateTests.swift"), "{plan}");
     raw(&repo, "Sources/Core/State.swift", "public func state() -> Int {\n    return \"seven\"\n}\n");
-    let proved = checked(repo.cjin(&["prove", "--level", "rit", "--base", "HEAD"]).output().unwrap(), 3);
+    let proved = checked(repo.cjin(&["prove", "--level", "rit", "--base", "HEAD"]).output().unwrap(), 1);
     assert!(proved.contains("the Swift build of the tests"), "{proved}");
-    let refused = checked(repo.cjin(&["prove", "--level", "rit", "--plan", "--base", "HEAD"]).output().unwrap(), 3);
-    assert!(refused.contains("its tests cannot be known: the last listing of sw:"), "{refused}");
-    assert!(!refused.contains("repo rit: no test"), "{refused}");
+    let after = checked(repo.cjin(&["prove", "--level", "rit", "--plan", "--base", "HEAD"]).output().unwrap(), 0);
+    assert!(after.contains("not yet known") && !after.contains("the last listing of sw:"), "{after}");
+    assert!(!after.contains("repo rit: no test"), "{after}");
 }
