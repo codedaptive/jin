@@ -116,7 +116,7 @@ fn the_doc_build_is_traced_once_under_the_build_limit() {
             args.starts_with(&["test".into(), "--doc".into(), "--message-format=json".into()])
         }).collect();
         assert_eq!(builds.len(), 1, "traced calls: {calls:?}");
-        assert_eq!(builds[0].1.2, cjin_runner::build_limit().0);
+        assert_eq!(builds[0].1.2, Duration::from_secs(300));
         let doc_runs: Vec<_> = calls.iter().enumerate().filter(|(_, (_, args, _))| {
             args.starts_with(&["test".into(), "--doc".into(), "--manifest-path".into()])
         }).collect();
@@ -143,5 +143,24 @@ fn a_package_with_no_selected_doc_test_gets_no_doc_build() {
         assert_eq!(run.outcome, "pass", "{id}: {}\n{}", run.why, run.output);
         let calls = tracer.calls.lock().unwrap();
         assert!(!calls.iter().any(|(_, args, _)| args.starts_with(&["test".into(), "--doc".into()])), "traced calls: {calls:?}");
+    });
+}
+
+#[test]
+fn a_unit_test_after_a_doc_test_of_its_root_still_runs() {
+    if !isolated("cargo::doc_build_once::a_unit_test_after_a_doc_test_of_its_root_still_runs") {
+        return;
+    }
+    cjin_runner::set_limits(Duration::from_secs(30), Duration::from_secs(300));
+    recorded_workspace(&format!("{LIB}\n#[test] fn t() {{}}\n"), |ctx, _| {
+        let config = &ctx.config.runners[0];
+        let store = store_memory::Memory::default();
+        let cargo = Cargo::new(ctx).with_build_reads(&store);
+        let found = cargo.list(config, "sample").unwrap();
+        for id in [DOCS[0], "r:sample/unit/sample::t"] {
+            assert!(found.tests.iter().any(|t| t == id), "{:?}", found.tests);
+            let run = cargo.run(&TestCase::parse(id, config).unwrap()).unwrap_or_else(|e| panic!("{id}: {e:?}"));
+            assert_eq!(run.outcome, "pass", "{id}: {}\n{}", run.why, run.output);
+        }
     });
 }

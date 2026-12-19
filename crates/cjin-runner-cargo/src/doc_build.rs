@@ -18,7 +18,7 @@ impl Cargo<'_> {
             let compiled = compiled_inputs(&out, workspace, &build.target_dir, &meta, self.ctx.evaluator, self.ctx.tracked)?;
             self.compiled.lock().unwrap_or_else(|e| e.into_inner()).extend(compiled);
             self.outputs.lock().unwrap_or_else(|e| e.into_inner())
-                .collect(self, workspace, &meta, &out, &[root.to_owned()], &unobserved)?;
+                .collect(self, workspace, &meta, &out, &[], &unobserved)?;
             Ok(env)
         }).clone()
     }
