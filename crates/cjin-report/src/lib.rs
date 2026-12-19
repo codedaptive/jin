@@ -85,6 +85,7 @@ pub struct Report {
     pub faults: Vec<ToolFault>,
     pub wide: Option<String>,
     pub wide_store: bool,
+    pub wide_ting: Option<String>,
     pub refusal: Option<String>,
     pub findings: Vec<String>,
     pub feedback: Vec<Feedback>,
@@ -158,7 +159,9 @@ impl Report {
     }
 
     fn summary(&self, skipped: usize) -> String {
-        let wide = self.wide.as_ref().map_or_else(String::new, |reason| format!("{}. ", full_set(reason, self.wide_store)));
+        let wide = self.wide.as_ref().map_or_else(String::new, |reason| {
+            format!("{}. ", full_set(reason, self.wide_store, self.wide_ting.as_deref()))
+        });
         if self.plan {
             let size = if self.size.is_some() { "how many tests would run is the size line's to say" } else { "nothing would run" };
             return format!("plan: nothing was listed, run or written; {size}. {wide}exit {}", self.exit);

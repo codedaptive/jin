@@ -116,7 +116,7 @@ fn unusable_store_runs_fresh_without_saving() {
         assert!(ran(&report).contains(test), "unusable store: {}", report.text());
     }
     let said = repo.said.lock().unwrap();
-    let lines: Vec<_> = said.iter().filter(|line| line.contains(reason)).collect();
+    let lines: Vec<_> = said.iter().filter(|line| Unusable::of(line).is_some_and(|error| error.reason == reason)).collect();
     assert_eq!(lines.len(), 1, "{}", report.text());
     assert_eq!(Unusable::of(lines[0]).unwrap().reason, reason);
     assert!(!report.findings.iter().any(|finding| finding.contains(reason)), "{}", report.text());
@@ -265,7 +265,8 @@ fn failure_during_proof(method: &str) {
     let (report, proved) = repo.prove(level, zone, false, false);
     assert!(proved.is_ok(), "{method}: {proved:?}; {}", report.text());
     assert_eq!(report.exit, 0, "{method}: {}", report.text());
-    assert_eq!(repo.said.lock().unwrap().iter().filter(|line| line.contains(&reason)).count(), 1, "{method}: {}", report.text());
+    assert_eq!(repo.said.lock().unwrap().iter()
+        .filter(|line| Unusable::of(line).is_some_and(|error| error.reason == reason)).count(), 1, "{method}: {}", report.text());
     if method == "receipt" {
         assert!(!report.findings.iter().any(|finding| finding.contains("receipt  written")), "{}", report.text());
     } else {
