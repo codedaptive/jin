@@ -38,7 +38,7 @@ pub(super) fn edited(
         match row.kind.as_str() {
             OUT if ctx.evaluator.declared_outside(std::path::Path::new(&row.name)) => {}
             WT | STAT if cjin_rows::settled(row) && ctx.tracked.contains(&row.name)
-                && !ctx.evaluator.declared_outside(std::path::Path::new(&row.name)) => {
+                && !ctx.evaluator.declared_outside(&ctx.evaluator.top().join(&row.name)) => {
                 return None;
             }
             WT | STAT | LIST => {
