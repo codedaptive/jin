@@ -93,7 +93,7 @@ impl Artifacts {
             let why = format!("{}: the dep-info Cargo wrote for {}'s harness is gone, so what it was built from is unknown. Prove again when no other cargo is building in {}.",
                 binary.with_extension("d").display(), case.id, build.target_dir.display());
             return Err(RunError::Pending {
-                fault: Some(why.clone()), message: why, tracer_fault: false, tree_changed: false, retry_on_change: None,
+                fault: Some(why.clone()), message: why, tracer_fault: true, tree_changed: false, retry_on_change: None,
                 reads: Vec::new(),
             });
         };
