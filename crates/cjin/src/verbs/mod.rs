@@ -33,8 +33,9 @@ mod linked_away;
 mod new_test;
 mod own_uses;
 mod problem;
+mod problem_report;
 #[cfg(test)]
-mod problem_tests;
+mod problem_report_tests;
 mod proven;
 mod remaining;
 mod show;
