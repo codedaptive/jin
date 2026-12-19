@@ -196,7 +196,7 @@ impl Run<'_> {
         for runner in configs {
             for target in &runner.roots {
                 let source = format!("{}:{}", runner.name, target.path);
-                if !refused.visited.contains(&source) || refused.tracer_faulted.contains(&source) || refused.bounded.contains(&source)
+                if !refused.visited.contains(&source) || refused.bounded.contains(&source) || refused.tracer_faulted.contains(&source)
                     || refused.faulted.iter().any(|(root, _)| root == &source) {
                     continue;
                 }
