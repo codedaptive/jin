@@ -21,7 +21,11 @@ fn verdict_reasons() {
     ] {
         let case = TestCase { id: "a".into(), runner: "r".into(), kind: kind.clone() };
         let run = Traced { code, signal, output: output.into(), ..Traced::default() };
-        let (outcome, _, actual) = verdict(&case, &run, stopped, stop, Duration::from_secs(30));
+        let limit = if stopped && stop.is_none() { 60 } else { 30 };
+        let (outcome, why, actual) = verdict(&case, &run, stopped, stop, Duration::from_secs(limit));
         assert_eq!((outcome.as_str(), actual), (expected, Some(reason)), "{kind:?} {code:?} {signal:?} {output:?} {stop:?}");
+        if stopped && stop.is_none() {
+            assert_eq!(why, "it ran past the 30 s limit on one test and was stopped: the test is slow. Make it faster, or split it; slower path: [limits] test = \"1m\" in jin.toml");
+        }
     }
 }

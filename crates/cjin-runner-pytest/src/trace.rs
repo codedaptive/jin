@@ -89,8 +89,6 @@ impl Pytest<'_> {
 /// How long after the bound, or a test's own limit, a run of several tests that ends itself there is given to end.
 const STOP_GRACE: std::time::Duration = std::time::Duration::from_secs(5);
 
-/// The limits a run of `cases` tests ends itself at (`stop.py`): the invocation's bound, in seconds since the epoch,
-/// and the limit on one test; neither for a run of one test, which Jin stops itself.
 fn limits(cases: usize) -> String {
     if cases < 2 {
         return "none,none".into();
@@ -100,5 +98,5 @@ fn limits(cases: usize) -> String {
         let at = std::time::SystemTime::now() + left;
         format!("{:.3}", at.duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs_f64())
     });
-    format!("{bound},{}", cjin_runner::TEST_DEADLINE.as_secs())
+    format!("{bound},{}", cjin_runner::test_deadline().as_secs())
 }

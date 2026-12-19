@@ -1,7 +1,7 @@
 use super::Stop;
 use cjin_cases::{TestCase, TestKind};
 use cjin_outcome::{cargo_outcome, pytest_outcome};
-use cjin_runner::{run_reason, stopped_at_bound, Reason, TEST_DEADLINE};
+use cjin_runner::{run_reason, stopped_at_bound, Reason};
 use cjin_tracer::Traced;
 use std::time::Duration;
 
@@ -12,11 +12,7 @@ pub(crate) fn verdict(
         return ("error".into(), stopped_at_bound(&case.id, limit), Some(Reason::Unclear));
     }
     if stopped {
-        let why = format!(
-            "it ran past the {} s limit on one test and was stopped: the test is slow. Make it faster, or split it.",
-            TEST_DEADLINE.as_secs()
-        );
-        return ("error".into(), why, Some(Reason::Limit));
+        return ("error".into(), cjin_runner::slow_test(None), Some(Reason::Limit));
     }
     let (outcome, why) = match (&case.kind, run.code) {
         (_, None) => return ("error".into(), run.why.clone(), Some(run_reason(false, None, run.signal, false))),
