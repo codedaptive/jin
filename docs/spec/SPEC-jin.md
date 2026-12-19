@@ -326,6 +326,15 @@ pass, never a failure and never an error.
   expected failure that fails (`xfail`) passes, and one that passes (`xpass`) passes unless the tool's strict mode
   makes it a failure, as pytest then reports it. A test marked expected to fail and not to run (pytest's
   `run=False`) did not run, so it is a skip.
+  - **Under pytest, which phase reported the expected failure decides, never its message text.**
+    - **Setup.** An expected failure reported in setup means the test's body never ran, so it is a skip. That is how
+      pytest reports `run=False`, and a `pytest.xfail` called in a fixture's setup.
+    - **Call.** One reported in the call phase is the test's expected failure.
+    - **Teardown.** An error in teardown that pytest reports as expected under the mark is part of that same expected
+      failure.
+  - **Phases that agree give one verdict.** The test is counted once, never once per phase. A call reported as an
+    expected failure plus a teardown pytest also reports so is one expected failure, which passes. It is not a run
+    without a single verdict, and not an error.
 
 [creator]
 
