@@ -12,7 +12,7 @@ impl Run<'_> {
             if unlistable.contains_key(key) {
                 continue;
             }
-            for (runner, _, target) in self.needed(&key.0, picked) {
+            for (runner, _, target) in self.needed(&key.0, picked)? {
                 sources.insert(format!("{runner}:{target}"));
             }
         }
