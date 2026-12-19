@@ -132,6 +132,17 @@ fn build_cache_continues_an_existing_build_folder() {
     assert_eq!(fs::read_to_string(marker).unwrap(), "untouched");
     assert_eq!(fs::metadata(artifact(&folders[0], "one")).unwrap().modified().unwrap(), one_mtime);
     assert!(!a.join("target").exists());
+
+    let target = &folders[0];
+    fs::remove_dir_all(target).unwrap();
+    fs::create_dir(target).unwrap();
+    for name in [".cjin-lock", cjin_runner::FILLING, "stray"] {
+        fs::write(target.join(name), "").unwrap();
+    }
+    let (notes, _) = build(&a, &state, Some(&c1), Some(&store));
+    build_note(&notes, &format!("cargo: this build started from the Cargo build cache of commit {c1} (base {c1})."));
+    assert!(!target.join("stray").exists());
+    assert!(!target.join(cjin_runner::FILLING).exists());
 }
 
 #[test]

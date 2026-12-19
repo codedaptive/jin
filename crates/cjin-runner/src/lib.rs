@@ -21,6 +21,8 @@ mod is_ancestor;
 pub use is_ancestor::is_ancestor;
 mod origin_mark;
 pub use origin_mark::ORIGIN;
+mod filling_mark;
+pub use filling_mark::FILLING;
 mod drained;
 mod ended;
 #[cfg(test)]
