@@ -1,3 +1,4 @@
+use crate::git_deadline::GIT_DEADLINE;
 use crate::git_run::GitRun;
 use std::io::Write;
 use std::path::Path;
@@ -19,20 +20,11 @@ pub(crate) fn run_git(dir: &Path, args: &[&str], input: Option<Vec<u8>>) -> Resu
             let _ = stdin.write_all(&bytes);
         })
     });
-    let status = loop {
-        if cjin_runner::stop_requested() {
-            cjin_runner::stop_tree(&mut child);
-            return Err(told());
-        }
-        match child.try_wait() {
-            Ok(Some(status)) => break status,
-            Ok(None) => std::thread::sleep(Duration::from_millis(10)),
-            Err(e) => {
-                cjin_runner::stop_tree(&mut child);
-                return Err(format!("git {}: {e}", args.join(" ")));
-            }
-        }
-    };
+    let (until, by_bound) = crate::git_until::git_until(Instant::now(), GIT_DEADLINE, cjin_runner::deadline());
+    let end = cjin_runner::wait_stoppable(&mut child, Some(until));
+    let status = crate::wait_answer::wait_answer(
+        args, end, GIT_DEADLINE, by_bound, cjin_runner::stop_requested(),
+    )?;
     if let Some(writer) = writer {
         let grace = cjin_runner::deadline().map_or(Instant::now() + procio::PIPE_GRACE, |bound| bound.min(Instant::now() + procio::PIPE_GRACE));
         while !writer.is_finished() && Instant::now() < grace {
@@ -43,5 +35,8 @@ pub(crate) fn run_git(dir: &Path, args: &[&str], input: Option<Vec<u8>>) -> Resu
         }
     }
     let (stdout, stderr) = crate::drain_git::drain_git(pipes);
+    if cjin_runner::stop_requested() {
+        return Err(told());
+    }
     Ok(GitRun { status, stdout, stderr })
 }
