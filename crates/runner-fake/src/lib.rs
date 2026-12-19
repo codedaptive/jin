@@ -23,7 +23,7 @@ impl Runner for Fake {
     }
     fn run_file(&self, cases: &[&TestCase]) -> Result<Vec<TestRun>, RunError> {
         let mut results = cases.iter().map(|case| {
-            self.results.get(&case.id).cloned().unwrap_or_else(|| Err(RunError::unknown(&case.id)))
+            self.results.get(&case.id).cloned().unwrap_or_else(|| Err(RunError::gone(&case.id)))
         }).collect::<Result<Vec<_>, _>>()?;
         if results.len() > 1 {
             let mut rows: Vec<_> = results.iter().flat_map(|run| run.rows.iter().cloned()).collect();

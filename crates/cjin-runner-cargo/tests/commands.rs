@@ -59,6 +59,51 @@ fn fixture() -> Option<std::path::PathBuf> {
 }
 
 #[test]
+fn host_probe_start_fault() {
+    let Some(dir) = fixture() else { return };
+    let top = dir.join("work");
+    fs::create_dir_all(&top).unwrap();
+    script(&top.join("cargo"), "echo '{}'");
+    let evaluator = Evaluator::new(&top);
+    let ctx = Execution {
+        config: &JinConfig::default(), evaluator: &evaluator, state: &dir,
+        tracer: &tracer_fake::Fake::new([]), tracked: &Default::default(), events: None, tools: None,
+    };
+    let result = Cargo::new(ctx, ctx.tracked).workspace_meta("a");
+    assert!(matches!(&result, Err(e) if e.starts_with("4:rustc:")), "{result:?}");
+}
+
+#[test]
+fn doctest_listing_start_fault() {
+    let Some(dir) = fixture() else { return };
+    let top = dir.join("work");
+    fs::create_dir_all(top.join("a")).unwrap();
+    fs::create_dir_all(top.join("target")).unwrap();
+    let metadata = json!({"target_directory":top.join("target"),"packages":[{
+        "id":"a","name":"alpha","manifest_path":top.join("a/Cargo.toml"),
+        "targets":[{"name":"sample","kind":["lib"]}]
+    }],"resolve":{"nodes":[{"id":"a","deps":[]}]}});
+    script(&top.join("rustc"), "echo 'host: test-target'");
+    let cargo = top.join("cargo");
+    script(&cargo, &format!(r#"case "$1" in
+        metadata) echo '{metadata}' ;;
+        build) /bin/chmod -x "$0" ;;
+        *) exit 1 ;;
+    esac"#));
+    let config = RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["a".into()], program: None };
+    let evaluator = Evaluator::new(&top);
+    let ctx = Execution {
+        config: &JinConfig { runners: vec![config.clone()], ..Default::default() }, evaluator: &evaluator,
+        state: &dir, tracer: &tracer_fake::Fake::new([]), tracked: &Default::default(), events: None, tools: None,
+    };
+    let runner = Cargo::new(ctx, ctx.tracked);
+    runner.prebuild_cargo(&["a".into()]);
+    let result = runner.list(&config, "a");
+    let prefix = format!("4:{}:", cargo.display());
+    assert!(matches!(&result, Err(cjin_runner::ListingError::Fatal(e)) if e.starts_with(&prefix)), "{:?}", result.err());
+}
+
+#[test]
 fn each_root_selection_builds_its_own_packages_and_never_the_workspace() {
     let Some(dir) = fixture() else { return };
     let top = dir.join("work");

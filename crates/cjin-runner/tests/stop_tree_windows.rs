@@ -1,0 +1,103 @@
+// codechi:test zit
+#![cfg(windows)]
+
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
+
+fn alive(pid: u32) -> bool {
+    let output = Command::new("tasklist")
+        .args(["/FI", &format!("PID eq {pid}"), "/NH", "/FO", "CSV"])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "tasklist failed for {pid}");
+    String::from_utf8_lossy(&output.stdout).contains(&format!("\"{pid}\""))
+}
+
+#[derive(Clone, Copy)]
+enum StopCase {
+    StopTree,
+    AtLimit,
+    Orphan,
+}
+
+fn stopped_tree(case: StopCase) {
+    let dir = tempfile::tempdir().unwrap();
+    let pid_file = dir.path().join("pid");
+    let ready_file = dir.path().join("ready");
+    let path = pid_file.to_string_lossy().replace('\'', "''");
+    let grandchild_script = format!(
+        "$p = Start-Process -PassThru -WindowStyle Hidden -FilePath ping -ArgumentList '-n','120','127.0.0.1'; \
+         Set-Content -LiteralPath '{path}.tmp' -Value $p.Id; \
+         Move-Item -LiteralPath '{path}.tmp' -Destination '{path}'"
+    );
+    let script = match case {
+        StopCase::Orphan => {
+            let encoded_script = grandchild_script.replace('\'', "''");
+            let ready = ready_file.to_string_lossy().replace('\'', "''");
+            format!(
+                "$encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes('{encoded_script}')); \
+                 $i = Start-Process -PassThru -WindowStyle Hidden -FilePath powershell -ArgumentList '-NoProfile','-NonInteractive','-EncodedCommand',$encoded; \
+                 $i.WaitForExit(); \
+                 Set-Content -LiteralPath '{ready}.tmp' -Value 'ready'; \
+                 Move-Item -LiteralPath '{ready}.tmp' -Destination '{ready}'; Start-Sleep 120"
+            )
+        }
+        _ => format!("{grandchild_script}; Start-Sleep 120"),
+    };
+    let mut command = Command::new("powershell");
+    command.args(["-NoProfile", "-NonInteractive", "-Command", &script]).stdout(Stdio::null()).stderr(Stdio::null());
+    let (mut child, mut family) = cjin_runner::held_spawn(&mut command).unwrap();
+    let child_pid = child.id();
+
+    if matches!(case, StopCase::Orphan) {
+        assert!(cjin_runner::wait_bounded(&mut child, &mut family, Duration::from_secs(20)).unwrap().is_none(), "the child exited before its limit");
+        assert!(ready_file.exists(), "the intermediate did not exit before the stop");
+    } else {
+        let deadline = Instant::now() + Duration::from_secs(20);
+        while !pid_file.exists() && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        assert!(pid_file.exists(), "the grandchild pid file did not appear within 20 seconds");
+        match case {
+            StopCase::StopTree => cjin_runner::stop_tree(&mut child),
+            StopCase::AtLimit => assert!(cjin_runner::wait_bounded(&mut child, &mut family, Duration::from_secs(8)).unwrap().is_none(), "the child exited before its limit"),
+            StopCase::Orphan => unreachable!(),
+        }
+    }
+
+    let grandchild_pid: u32 = std::fs::read_to_string(&pid_file).unwrap().trim().parse().unwrap();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let (mut child_alive, mut grandchild_alive);
+    loop {
+        child_alive = alive(child_pid);
+        grandchild_alive = alive(grandchild_pid);
+        if (!child_alive && !grandchild_alive) || Instant::now() >= deadline {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    for (pid, still_alive) in [(child_pid, child_alive), (grandchild_pid, grandchild_alive)] {
+        if still_alive {
+            let _ = Command::new("taskkill").args(["/F", "/PID", &pid.to_string()]).output();
+        }
+    }
+    assert!(!child_alive, "child {child_pid} outlived the stopped run");
+    assert!(!grandchild_alive, "grandchild {grandchild_pid} outlived the stopped run");
+}
+
+macro_rules! stop_cases {
+    ($( $name:ident => $case:expr ),+ $(,)?) => {
+        $(
+            #[test]
+            fn $name() {
+                stopped_tree($case);
+            }
+        )+
+    };
+}
+
+stop_cases! {
+    stop_tree => StopCase::StopTree,
+    wait_bounded_at_its_limit => StopCase::AtLimit,
+    wait_bounded_ends_an_orphaned_grandchild => StopCase::Orphan,
+}
