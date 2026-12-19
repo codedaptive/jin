@@ -40,7 +40,10 @@ impl Ended {
                 "4:{what} was stopped at the bound --within gave this invocation, with every process it started. Give a \
                  larger --within, or none."
             )),
-            None => Err(format!("{what} was stopped after {} s", self.limit.as_secs())),
+            None => Err(format!(
+                "4:{what} was stopped at the {} s deadline, with every process it started.",
+                self.limit.as_secs()
+            )),
         }
     }
 

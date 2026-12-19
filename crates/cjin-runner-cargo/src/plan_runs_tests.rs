@@ -1,5 +1,19 @@
 // codechi:test zut
-use super::fixed_size;
+use super::{fixed_size, record_split};
+
+#[test]
+fn record_split_keeps_the_first_note_per_file() {
+    for (label, prior, inserted) in [
+        ("empty", None, true),
+        ("same file", Some("a.rs: 9 tests ran as 3 runs."), false),
+        ("other file", Some("a.rs.bak: 9 tests ran as 3 runs."), true),
+    ] {
+        let mut notes = prior.into_iter().map(String::from).collect();
+        record_split(&mut notes, "a.rs", "a.rs: 6 tests ran as 2 runs.".into());
+        assert_eq!(notes.contains("a.rs: 6 tests ran as 2 runs."), inserted, "{label}");
+        if let Some(first) = prior { assert!(notes.contains(first), "{label}"); }
+    }
+}
 
 #[test]
 fn fixed_size_counts_environment_only_for_shared_limits() {

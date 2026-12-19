@@ -1,8 +1,9 @@
-//! Files, declarations and the rows observed during a proof.
 mod evaluator;
+mod has_tracked;
 mod list_state;
 mod path_state;
 mod rows_from_reads;
+mod set_aside;
 mod source;
 mod stored;
 pub mod watch;

@@ -36,6 +36,7 @@ fn execute_keeps_worktree_reads_on_refusal() {
     for (reason, code, output, untracked) in [
         ("untracked input", 0, "1 passed in 0.01s", vec!["other".into()]),
         ("missing test", 4, "ERROR: not found: test.py::test", vec![]),
+        ("deselected test", 5, "1 deselected in 0.00s", vec![]),
     ] {
         let tracer = Fake::new([Traced {
             code: Some(code), output: output.into(), reads: ["/repo/bin/codeteam-land".into()].into(),

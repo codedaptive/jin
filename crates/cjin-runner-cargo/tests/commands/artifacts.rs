@@ -46,6 +46,10 @@ pub(super) fn workspace(top: &Path, name: &str, target: &Path) -> (String, Trace
 }
 
 pub(super) fn run_fixture(check: impl FnOnce(&mut Cargo, &TestCase, &Path, &Path), reports: impl FnOnce(&Path, &Path, &Memory, &str, [&Traced; 2]) -> Vec<Traced>) {
+    run_fixture_with_tracer(|runner, case, first, outside, _| check(runner, case, first, outside), reports);
+}
+
+pub(super) fn run_fixture_with_tracer(check: impl FnOnce(&mut Cargo, &TestCase, &Path, &Path, &tracer_fake::Fake), reports: impl FnOnce(&Path, &Path, &Memory, &str, [&Traced; 2]) -> Vec<Traced>) {
     let Some(dir) = fixture() else { return };
     let top = dir.join("work");
     let first = work_folder(&dir, &top, "a");
@@ -74,7 +78,7 @@ pub(super) fn run_fixture(check: impl FnOnce(&mut Cargo, &TestCase, &Path, &Path
     let mut runner = Cargo::new(ctx, ctx.tracked).with_build_reads(&store);
     let config = &config.runners[0];
     runner.prebuild_cargo(&config.roots.iter().map(|r| r.path.clone()).collect::<Vec<_>>());
-    check(&mut runner, &TestCase::parse("r:a/test/suite::one", config).unwrap(), &first, &outside);
+    check(&mut runner, &TestCase::parse("r:a/test/suite::one", config).unwrap(), &first, &outside, &tracer);
 }
 
 #[test]

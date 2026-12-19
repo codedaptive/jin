@@ -1,6 +1,8 @@
 //! Evaluate the files observed before and during a command.
 use super::{
+    has_tracked::has_tracked,
     rows_from_reads::{canonical, is_noise},
+    set_aside::set_aside,
     Evaluator,
 };
 use cjin_rows::{is_build_output, ReadRows, Row, RowSource, ABSENT, LIST, OUT, STAT, WT};
@@ -39,17 +41,13 @@ impl RowSource for Evaluator {
         }
         self.fresh(row)
     }
-    /// The first worktree input (of the build rows taken before the run, or of what the run read) modified since
-    /// `started`: its result is thrown away, since it may have read a file in one state and be registered on another.
     fn changed_since(&self, rows: &[Row], started: SystemTime) -> Option<String> {
         rows.iter()
-            .filter(|r| r.kind == WT || r.kind == LIST || r.kind == STAT)
+            .filter(|r| matches!(r.kind.as_str(), WT | LIST | STAT | OUT))
             .find(|r| std::fs::metadata(self.top.join(&r.name)).and_then(|m| m.modified()).is_ok_and(|t| t >= started))
             .map(|r| r.name.clone())
     }
 
-    /// A `list` row for `root` and every folder below it (hidden folders, `__pycache__` and `target` left out), so
-    /// a new test file anywhere under a discovery root re-lists the source.
     fn list_rows(&self, root: &str) -> Vec<Row> {
         let mut rows = Vec::new();
         let mut pending = vec![root.trim_end_matches('/').to_string()];
@@ -61,9 +59,16 @@ impl RowSource for Evaluator {
             let Ok(entries) = std::fs::read_dir(self.top.join(&rel)) else { continue };
             for entry in entries.filter_map(|e| e.ok()) {
                 let name = entry.file_name().to_string_lossy().into_owned();
-                let skip = name.starts_with('.') || cjin_tree::python_cache(&name) || name == "target";
-                if !skip && entry.path().is_dir() {
-                    pending.push(if rel.is_empty() || rel == "." { name } else { format!("{rel}/{name}") });
+                if cjin_tree::python_cache(&name) || !entry.path().is_dir() {
+                    continue;
+                }
+                let hidden = name.starts_with('.');
+                let child_rel = if rel.is_empty() || rel == "." { name } else { format!("{rel}/{name}") };
+                if hidden && !has_tracked(&child_rel, &self.tracked) {
+                    continue;
+                }
+                if !set_aside(&child_rel, &self.tracked) {
+                    pending.push(child_rel);
                 }
             }
         }

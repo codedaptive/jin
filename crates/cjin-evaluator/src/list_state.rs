@@ -1,5 +1,5 @@
 //! A folder's member names as one hash.
-use super::Evaluator;
+use super::{has_tracked::has_tracked, Evaluator};
 use cjin_rows::{Row, RowSource, ABSENT, LIST, STAT};
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -44,9 +44,7 @@ impl Evaluator {
         };
         let omit: BTreeSet<_> = excluded.split('/').filter(|name| {
             let path = if key.is_empty() { name.to_string() } else { format!("{key}/{name}") };
-            let prefix = format!("{path}/");
-            self.commit.is_none() && !self.tracked.contains(&path)
-                && !self.tracked.range(prefix.clone()..).next().is_some_and(|file| file.starts_with(&prefix))
+            self.commit.is_none() && !has_tracked(&path, &self.tracked)
         }).collect();
         let digest = names.map_or_else(|| ABSENT.to_owned(), |names| {
             let mut kept = names.iter().filter(|name| !omit.contains(name.as_str())).peekable();

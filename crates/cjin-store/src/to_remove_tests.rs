@@ -12,6 +12,7 @@ fn removes_only_expired_results_and_unused_codes() {
     let set = |ids: Vec<&str>| ids.into_iter().map(String::from).collect::<BTreeSet<_>>();
     for (case, times, rows, held, ids, keys) in [
         ("oldest", normal, vec![pass, newer], vec![], vec!["p"], vec!["a"]),
+        ("pass and skip", normal, vec![pass, ("s", "a", SKIPPED, false)], vec![], vec!["p", "s"], vec!["a"]),
         ("legacy tie", [1, 6, 3, 4, 5, 6], vec![pass], vec![], vec![], vec![]),
         ("boundary tie", [2, 2, 3, 4, 5, 6], vec![pass], vec![], vec![], vec![]),
         ("open failure", normal, vec![fail], vec![], vec![], vec![]),

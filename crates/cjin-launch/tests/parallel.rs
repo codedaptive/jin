@@ -22,7 +22,7 @@ fn response(case: &TestCase) -> Result<TestRun, RunError> {
         return Err(RunError::unknown(&case.id));
     }
     Ok(TestRun {
-        input_gap: 0,
+        reason: None, input_gap: 0,
         outcome: if case.id == "p:4" { "fail" } else { "pass" }.into(),
         output: case.id.clone(), why: String::new(), duration_ms: 1,
         leftovers: vec![format!("{}.tmp", case.id)],

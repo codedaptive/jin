@@ -1,13 +1,8 @@
-//! A test's first observation of a program schedules a retry, never an observation.
-use super::{snapshot::stamp, execute, Cargo, Command, RunError, TestCase, TestKind, TestRun};
+use super::{program_owner::program_owner, execute, Cargo, Command, RunError, TestCase, TestKind, TestRun};
 use cjin_execution::{Refused, Stop};
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::time::SystemTime;
-
-fn owner(program: &str) -> Option<&str> {
-    program.rsplitn(3, '/').nth(2)
-}
 
 impl Cargo<'_> {
     pub fn prebuild_selected(&self, cases: &[(TestCase, Vec<String>)], jobs: usize) -> Result<BTreeSet<String>, String> {
@@ -18,58 +13,13 @@ impl Cargo<'_> {
                 roots.insert(root.clone());
                 if let Some(store) = self.reads {
                     for program in self.store.programs(store, &case.id) {
-                        roots.extend(owner(&program).map(str::to_owned));
+                        roots.extend(program_owner(&program).map(str::to_owned));
                     }
                 }
             }
         }
         self.prebuild_cargo(&roots.into_iter().collect::<Vec<_>>());
         self.outputs.lock().unwrap_or_else(|e| e.into_inner()).stage_private(self, cases)
-    }
-
-    /// A changed or missing product must go through the same build as its consumer again.
-    pub(super) fn prepare(&self, root: &str, programs: &BTreeSet<String>) -> Result<(), String> {
-        if programs.is_empty() {
-            return Ok(());
-        }
-        let mut roots = BTreeSet::new();
-        {
-            let outputs = self.outputs.lock().unwrap_or_else(|e| e.into_inner());
-            for program in programs {
-                let valid = outputs.files.iter().any(|(path, (before, producer))| {
-                    producer.program.as_ref() == Some(program) && stamp(path).as_ref() == Some(before)
-                        && producer.stored(self, &before.hash).is_ok_and(|r| r.is_some())
-                });
-                if !valid {
-                    roots.insert(owner(program).ok_or("invalid cargo program")?.to_owned());
-                }
-            }
-        }
-        if roots.is_empty() {
-            return Ok(());
-        }
-        let _exclusive = self.access.write().unwrap_or_else(|e| e.into_inner());
-        roots.insert(root.into());
-        let mut builds = self.builds.lock().unwrap_or_else(|e| e.into_inner());
-        for r in &roots {
-            builds.remove(r);
-        }
-        drop(builds);
-        self.prebuild_cargo(&roots.into_iter().collect::<Vec<_>>());
-        let builds = self.builds.lock().unwrap_or_else(|e| e.into_inner());
-        for program in programs {
-            if let Some(Err(e)) = builds.get(owner(program).unwrap()) {
-                return Err(e.clone());
-            }
-        }
-        drop(builds);
-        let outputs = self.outputs.lock().unwrap_or_else(|e| e.into_inner());
-        for program in programs {
-            if !outputs.files.values().any(|(_, p)| p.program.as_ref() == Some(program)) {
-                return Err(format!("Cargo did not report {program}"));
-            }
-        }
-        Ok(())
     }
 
     pub(super) fn run_prepared(&self, shared: std::sync::RwLockReadGuard<'_, ()>, cases: &[&TestCase], started: SystemTime, command: Command,
