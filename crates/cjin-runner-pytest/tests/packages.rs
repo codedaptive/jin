@@ -1,6 +1,11 @@
 // codechi:test zut
-//! The Python packages of a repository, from its file list.
 use cjin_runner_pytest::packages;
+
+#[test]
+fn a_package_under_target_is_found() {
+    let files = ["fixtures/target/pkg/__init__.py".to_string()];
+    assert_eq!(packages(&files), [("pkg".to_string(), "fixtures/target/pkg".to_string())]);
+}
 
 #[test]
 fn packages_are_found_wherever_the_tests_are() {

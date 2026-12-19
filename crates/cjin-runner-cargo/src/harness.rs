@@ -26,7 +26,7 @@ impl CargoBuild {
 impl Artifacts {
     fn stage(&mut self, runner: &Cargo, build: &CargoBuild, binary: &Path) -> Result<(), String> {
         if !self.staged.contains_key(binary) {
-            let compiled = rows_from_dep_info(&binary.with_extension("d"), &build.workspace, &build.target_dir, runner.ctx.evaluator)?;
+            let compiled = rows_from_dep_info(&binary.with_extension("d"), &build.workspace, &build.target_dir, runner.ctx.evaluator, runner.ctx.tracked)?;
             let built = binary.metadata().and_then(|m| m.modified()).map_err(|e| format!("{}: {e}", binary.display()))?;
             let copy = validated_copy(&runner.ctx, binary)?;
             self.staged.insert(binary.to_owned(), Harness { copy, compiled, built });

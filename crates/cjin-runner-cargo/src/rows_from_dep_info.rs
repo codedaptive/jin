@@ -1,8 +1,9 @@
 use cjin_rows::RowSource;
 use cjin_rows::{Row, WT};
+use std::collections::BTreeSet;
 use std::path::Path;
 
-pub(super) fn rows_from_dep_info(dep_info: &Path, base: &Path, target_dir: &Path, evaluator: &dyn RowSource)
+pub(super) fn rows_from_dep_info(dep_info: &Path, base: &Path, target_dir: &Path, evaluator: &dyn RowSource, tracked: &BTreeSet<String>)
     -> Result<Option<Vec<Row>>, String> {
     let text = match std::fs::read_to_string(dep_info) {
         Ok(text) => text,
@@ -18,7 +19,7 @@ pub(super) fn rows_from_dep_info(dep_info: &Path, base: &Path, target_dir: &Path
         for dep in split_escaped(deps) {
             let path = normalize(&base.join(&dep));
             let declared = evaluator.declared_outside(&path);
-            if !declared && (super::build_output::build_output(&path, evaluator.top(), target_dir) || evaluator.private(&path)) {
+            if !declared && (super::build_output::build_output(&path, evaluator.top(), target_dir, tracked) || evaluator.private(&path)) {
                 continue;
             }
             if let Ok(rel) = path.strip_prefix(evaluator.top()) {

@@ -74,7 +74,7 @@ impl Producer {
         let meta = runner.workspace_meta(&self.root)?;
         let target = Path::new(meta["target_directory"].as_str().ok_or("missing target directory")?);
         for info in &self.info {
-            if let Some(read) = rows_from_dep_info(info, &self.workspace, target, evaluator)? {
+            if let Some(read) = rows_from_dep_info(info, &self.workspace, target, evaluator, runner.ctx.tracked)? {
                 rows.extend(read);
                 return Ok(rows);
             }
