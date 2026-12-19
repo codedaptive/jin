@@ -21,7 +21,7 @@ fn output_distinguishes_a_stop_from_a_bound_or_build_limit() {
             Err(token) => {
                 let message = result.unwrap_err();
                 assert!(message.contains("swift test") && message.contains(token), "{message}");
-                assert_eq!(message.starts_with("4:"), token == "--within", "{message}");
+                assert_eq!(message.starts_with("4:"), token == "30 s", "{message}");
             }
         }
     }

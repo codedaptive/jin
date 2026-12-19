@@ -134,28 +134,25 @@ fn bounds_the_display_suffix_by_lines_and_bytes() {
 }
 
 #[test]
-fn tracer_faults_then_refusals_then_failures_then_work_left_then_success() {
+fn a_failure_then_a_fault_then_work_left_then_success() {
     use cjin_report::finish::exit_code;
-    let mut report = Report::default();
-    assert_eq!(exit_code(&report, false), 0);
-    report.remaining = 1;
-    assert_eq!(exit_code(&report, false), 5);
-    report.remaining = 0;
-    let case = TestCase {
-        id: "p:x".into(),
-        runner: "p".into(),
-        kind: TestKind::Pytest { node: "x".into() },
-    };
-    report.answered.push((case, Answer { outcome: "fail".into(), result_id: "r".into(), message: String::new() }));
-    assert_eq!(exit_code(&report, false), 1);
-    report.remaining = 1;
-    assert_eq!(exit_code(&report, false), 1, "a failure outranks work left to run (ruling 49)");
-    report.refusal = Some("unseen".into());
-    assert_eq!(exit_code(&report, false), 3);
-    assert_eq!(exit_code(&report, true), 4);
-    report.answered.clear();
-    assert_eq!(exit_code(&report, false), 3);
-    assert_eq!(exit_code(&report, true), 4);
+    for (name, failure, refusal, remaining, unknown, expected) in [
+        ("success", false, false, 0, false, 0),
+        ("work left", false, false, 1, false, 5),
+        ("tests not yet known", false, false, 0, true, 5),
+        ("failure", true, false, 0, false, 1),
+        ("failure outranks work left", true, false, 1, true, 1),
+        ("failure outranks a fault", true, true, 1, false, 1),
+        ("fault", false, true, 0, false, 4),
+        ("fault outranks work left", false, true, 1, true, 4),
+    ] {
+        let mut report = Report { remaining, total_unknown: unknown, refusal: refusal.then(|| "unseen".into()), ..Default::default() };
+        if failure {
+            let case = TestCase { id: "p:x".into(), runner: "p".into(), kind: TestKind::Pytest { node: "x".into() } };
+            report.answered.push((case, Answer { outcome: "fail".into(), result_id: "r".into(), message: String::new() }));
+        }
+        assert_eq!(exit_code(&report), expected, "{name}");
+    }
 }
 
 #[test]
@@ -166,7 +163,7 @@ fn refusal_keeps_counts_findings_and_tests_without_a_result() {
         kind: TestKind::Pytest { node: "t".into() },
     };
     let report = Report {
-        exit: 3,
+        exit: 4,
         inventory: 1,
         remaining: 1,
         pending: vec![(case, vec!["new test".into()])],
@@ -178,7 +175,7 @@ fn refusal_keeps_counts_findings_and_tests_without_a_result() {
     assert_eq!(
         value,
         serde_json::json!({
-            "exit": 3, "inventory": 1, "answered": 0, "ran": 0, "remaining": 1,
+            "exit": 4, "inventory": 1, "answered": 0, "ran": 0, "skipped": [], "remaining": 1,
             "tests": [{"test": "p:t", "outcome": "unproven", "result_id": null, "answered": false,
                        "disputed": false, "seconds": 0.0, "why": ["new test"]}],
             "refusal": "cannot proceed", "findings": ["one finding"], "feedback": [],
@@ -212,7 +209,7 @@ fn sparse_picks_are_named_in_order_without_results_or_an_error() {
         let value: serde_json::Value = serde_json::from_str(&report.json()).unwrap();
         assert_eq!(value["left_out"], array, "{summary}");
         assert_eq!(value["tests"], json!([]), "{summary}");
-        assert_eq!(cjin_report::finish::exit_code(&report, false), 0, "{summary}");
+        assert_eq!(cjin_report::finish::exit_code(&report), 0, "{summary}");
     }
 }
 

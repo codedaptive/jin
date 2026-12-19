@@ -102,7 +102,7 @@ fn a_test_stopped_by_its_limit_is_its_own_error_and_a_file_run_is_retried_test_b
         assert!(run.why.contains("30 s limit on one test") && run.why.contains("slow"), "{}", run.why);
         let two = TestCase::parse("r:sample/test_a.py::test_two", config).unwrap();
         let error = runner.run_file(&[&case, &two]).unwrap_err();
-        assert!(matches!(&error, RunError::Pending { message, .. } if message.contains("unknown test")), "{error:?}");
+        assert!(matches!(&error, RunError::Unknown { message, .. } if message.contains("unknown test")), "{error:?}");
         let calls = tracer.calls.lock().unwrap();
         let limit = cjin_runner::TEST_DEADLINE;
         let end = std::time::Duration::from_secs(5);

@@ -1,6 +1,6 @@
 use super::Reports;
 use cjin_cases::{TestCase, TestKind};
-use cjin_runner::{Reason, RunError, TestRun};
+use cjin_runner::{run_reason, Reason, RunError, TestRun};
 use std::collections::BTreeSet;
 
 pub(crate) fn split(cases: &[&TestCase], mut reports: Reports, code: Option<i32>, run: TestRun, stop: Option<&str>, unread: bool)
@@ -21,7 +21,7 @@ pub(crate) fn split(cases: &[&TestCase], mut reports: Reports, code: Option<i32>
         }));
     }
     if cases.len() == 1 {
-        return single(cases[0], reports.remove(asked[0]), run, unread).map(|test| vec![test]);
+        return single(cases[0], reports.remove(asked[0]), code, run, unread).map(|test| vec![test]);
     }
     if let Some(stop) = stop {
         return Err(stopped(cases, &asked, reports, &run, stop));
@@ -67,9 +67,15 @@ fn fits(reports: &Reports, code: Option<i32>) -> bool {
         && (code == Some(0) || code == Some(1) && failed)
 }
 
-fn single(case: &TestCase, own: Option<(String, String, i64, BTreeSet<String>)>, run: TestRun, unread: bool) -> Result<TestRun, RunError> {
+fn single(
+    case: &TestCase, own: Option<(String, String, i64, BTreeSet<String>)>, code: Option<i32>, run: TestRun, unread: bool,
+) -> Result<TestRun, RunError> {
     let Some((outcome, output, _, _)) = own else {
-        return if unread || run.outcome == "error" { Ok(run) } else { Err(RunError::unknown(&case.id)) };
+        return if unread || run.outcome == "error" {
+            Ok(run)
+        } else {
+            Err(RunError::no_result(&case.id, run_reason(false, code, None, false)))
+        };
     };
     Ok(match (outcome.as_str(), run.outcome.as_str()) {
         (said, ran) if said == ran => TestRun { reason: Some(Reason::Reported), ..run },

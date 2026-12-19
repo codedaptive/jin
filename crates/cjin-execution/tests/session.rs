@@ -64,7 +64,7 @@ fn pending(result: Result<TestRun, RunError>, fault: bool, changed: bool) -> Str
 }
 
 #[test]
-fn edit_after_begin_refuses_the_result() {
+fn edit_after_begin_leaves_the_test_pending() {
     let tmp = tempfile::tempdir().unwrap();
     let file = tmp.path().join("x");
     std::fs::write(&file, "before").unwrap();

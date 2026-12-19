@@ -97,24 +97,26 @@ fn said_once(report: &serde_json::Value) {
 }
 
 #[test]
-fn a_declared_swift_file_with_no_test_is_refused() {
+fn a_declared_swift_file_with_no_test_is_named_in_a_finding() {
     let repo = package(ZONES);
     repo.full(0);
     repo.write("Tests/CoreTests/EmptyTests.swift", "// codechi:test zut\nimport XCTest\n");
     repo.git(&["add", "-A"]);
-    let report = repo.json(&["prove"], 3);
-    let refusal = report["refusal"].as_str().unwrap_or_default();
-    assert!(refusal.contains("Tests/CoreTests/EmptyTests.swift declares level zut, but the runner lists no test in it"), "{report}");
+    let report = repo.json(&["prove"], 0);
+    assert!(report["refusal"].is_null(), "{report}");
+    assert!(report["findings"].as_array().unwrap().iter().filter_map(|f| f.as_str()).any(|f|
+        f.contains("Tests/CoreTests/EmptyTests.swift declares level zut, but the runner lists no test in it")), "{report}");
 }
 
 #[test]
-fn an_undeclared_swift_test_file_the_change_touches_is_refused_with_its_line() {
+fn an_undeclared_swift_test_file_the_change_touches_is_named_and_runs() {
     let repo = package(ZONES);
     repo.full(0);
     repo.write("Tests/CoreTests/RoundTests.swift", "import Testing\n@testable import Core\n\n@Test func rounds() { #expect(cents(1) == 100) }\n");
     repo.git(&["add", "-A"]);
-    let report = repo.json(&["prove"], 3);
-    let refusal = report["refusal"].as_str().unwrap_or_default();
-    assert!(refusal.contains("Tests/CoreTests/RoundTests.swift declares no level. Add this line on its first lines, before any code (an attribute such as #![cfg(unix)] is code): // codechi:test <level>"), "{report}");
-    assert_eq!(report["ran"], 0, "{report}");
+    let report = repo.json(&["prove"], 0);
+    assert!(report["findings"].as_array().unwrap().iter().filter_map(|f| f.as_str()).any(|f|
+        f.contains("Tests/CoreTests/RoundTests.swift declares no level. Add this line on its first lines, before any code (an attribute such as #![cfg(unix)] is code): // codechi:test <level>")), "{report}");
+    assert_ne!(report["ran"].as_u64().unwrap(), 0, "{report}");
+    assert!(report["tests"].as_array().unwrap().iter().any(|t| t["test"].as_str().unwrap().contains("rounds")), "{report}");
 }

@@ -13,10 +13,13 @@ impl Ended {
                 Err(format!("{what} exited with {status}:\n{}", tail.into_iter().rev().collect::<Vec<_>>().join("\n")))
             }
             None if self.bounded => Err(format!(
-                "4:{what} was stopped at the bound --within gave this invocation, with every process it started. Give a \
+                "{what} was stopped at the bound --within gave this invocation, with every process it started. Give a \
                  larger --within, or none."
             )),
-            None => Err(format!("{what} was stopped after {} s", self.limit.as_secs())),
+            None => Err(format!(
+                "4:{what} was stopped at the {} s deadline, with every process it started.",
+                self.limit.as_secs()
+            )),
         }
     }
 }

@@ -67,7 +67,7 @@ impl Cargo<'_> {
             return Err(cjin_runner::told_to_stop("the Cargo build"));
         }
         if bounded && trace.over_limit {
-            return Err("4:the Cargo build was stopped at the bound --within gave this invocation, with every process it \
+            return Err("the Cargo build was stopped at the bound --within gave this invocation, with every process it \
                 started; nothing it built was used. Give a larger --within, or none.".into());
         }
         if trace.over_limit {

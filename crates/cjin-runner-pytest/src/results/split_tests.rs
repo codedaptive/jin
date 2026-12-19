@@ -8,6 +8,8 @@ fn split_reasons() {
     });
     for (count, reports, code, outcome, stop, expected) in [
         (2, vec!["fail", "pass"], 1, "fail", None, vec![Some(Reported), Some(Reported)]),
+        (1, vec![], 1, "fail", None, vec![Some(Exit(1))]),
+        (1, vec![], 0, "pass", None, vec![Some(Unclear)]),
         (1, vec![], 3, "error", None, vec![Some(Exit(3))]),
         (1, vec!["pass"], 1, "fail", None, vec![Some(Unclear)]),
         (2, vec!["pass"], 1, "error", Some("quiet"), vec![Some(Reported), None]),
@@ -24,6 +26,7 @@ fn split_reasons() {
         let actual: Vec<_> = match split(&cases.each_ref()[..count], entries, Some(code), run, stop, false) {
             Ok(runs) => runs.into_iter().map(|test| test.reason).collect(),
             Err(RunError::Partial(kept)) => kept.into_iter().map(|test| test.and_then(|t| t.reason)).collect(),
+            Err(RunError::Unknown { reason, .. }) => vec![Some(reason)],
             Err(error) => panic!("{error:?}"),
         };
         assert_eq!(actual, expected, "{reports:?} {outcome} {stop:?}");
@@ -37,10 +40,7 @@ fn split_keeps_a_single_pass_without_reports_only_for_unread_scans() {
     };
     for (unread, expected) in [
         (true, Ok(vec!["pass".to_owned()])),
-        (false, Err(RunError::Pending {
-            message: "unknown test p:test".into(), fault: None, tracer_fault: false, tree_changed: false, retry_on_change: None,
-            reads: Vec::new(),
-        })),
+        (false, Err(RunError::no_result("p:test", Unclear))),
     ] {
         let run = TestRun {
             reason: None, outcome: "pass".into(), output: String::new(), why: String::new(), duration_ms: 1,

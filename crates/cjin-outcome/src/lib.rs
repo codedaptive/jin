@@ -8,17 +8,9 @@ pub fn pytest_outcome(code: Option<i32>, output: &str) -> (String, String) {
     let summary =
         output.lines().rev().find(|l| l.contains(" in ") && l.chars().next().is_some_and(|c| c.is_ascii_digit() || c == '='));
     let count = |word: &str| summary.map_or(0, |line| count_before(line, word));
-    let (passed, failed) = (count("passed"), count("failed"));
-    let skipped = count("skipped");
+    let (passed, failed, skipped) = (count("passed"), count("failed"), count("skipped"));
     let other = count("error") + count("errors") + count("xfailed") + count("xpassed");
-    if let (Some(exit), 0, 0, 1, 0) = (code, passed, failed, skipped, other) {
-        let summary = summary.unwrap_or_default().trim();
-        return match exit {
-            0 => ("skipped".into(), summary.into()),
-            _ => ("error".into(), format!("pytest reported {summary} but exited {exit}")),
-        };
-    }
-    verdict(code, passed, failed, skipped + other, summary.unwrap_or("no summary"))
+    verdict(code, passed, failed, skipped, other, summary.unwrap_or("no summary"))
 }
 
 pub fn cargo_outcome(code: Option<i32>, output: &str, name: &str) -> (String, String) {
@@ -28,18 +20,20 @@ pub fn cargo_outcome(code: Option<i32>, output: &str, name: &str) -> (String, St
     if named.next().is_some_and(|l| l.starts_with(&format!("test {name} ... "))) && named.next().is_none() {
         let summary = own.lines().rev().find(|l| l.trim_start().starts_with("test result:")).unwrap_or_default();
         let count = |word: &str| count_before(summary, word);
-        let result = verdict(code, count("passed"), count("failed"), count("ignored"), summary);
-        if result.0 != "error" {
+        let result = verdict(code, count("passed"), count("failed"), count("ignored"), 0, summary);
+        let beside_a_skip = count("ignored") > 0 && count("passed") + count("failed") > 0;
+        if result.0 != "error" || beside_a_skip {
             return result;
         }
     }
     cargo_fallback::cargo_fallback(exit, name, &own)
 }
 
-fn verdict(code: Option<i32>, passed: u32, failed: u32, other: u32, summary: &str) -> (String, String) {
-    match (code, passed, failed, other) {
-        (Some(0), 1, 0, 0) => ("pass".into(), String::new()),
-        (Some(c), 0, 1, 0) if c != 0 => ("fail".into(), String::new()),
+fn verdict(code: Option<i32>, passed: u32, failed: u32, skipped: u32, other: u32, summary: &str) -> (String, String) {
+    match (code, passed, failed, skipped, other) {
+        (Some(0), 1, 0, 0, 0) => ("pass".into(), String::new()),
+        (Some(c), 0, 1, 0, 0) if c != 0 => ("fail".into(), String::new()),
+        (Some(0), 0, 0, 1, 0) => ("skipped".into(), String::new()),
         (None, ..) => ("error".into(), "the test did not finish".into()),
         _ => ("error".into(), format!("the runner did not run exactly one test: {}", summary.trim())),
     }
