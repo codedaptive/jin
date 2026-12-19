@@ -40,13 +40,18 @@ impl Database {
         if self.1 < super::INDEXED || winners.is_empty() {
             return Ok(HashSet::new());
         }
-        let which = StoragePredicate::And(vec![
-            eq("input_links", "scope", "test"),
-            among("input_links", "owner", &winners.keys().map(String::as_str).collect::<Vec<_>>()),
-            among("input_links", "key", &winners.values().flat_map(|(_, keys)| keys).map(String::as_str).collect::<Vec<_>>()),
-        ]);
-        let links = store.query_projected("input_links", &["owner", "key", "digest"], Some(&which), &[], None, None)
-            .map_err(Db::kit)?;
+        let owners: Vec<_> = winners.keys().map(String::as_str).collect();
+        let keys: Vec<_> = winners.values().flat_map(|(_, keys)| keys).map(String::as_str).collect();
+        let mut links = Vec::new();
+        for chunk in keys.chunks(CHUNK) {
+            let which = StoragePredicate::And(vec![
+                eq("input_links", "scope", "test"),
+                among("input_links", "owner", &owners),
+                among("input_links", "key", chunk),
+            ]);
+            links.extend(store.query_projected("input_links", &["owner", "key", "digest"], Some(&which), &[], None, None)
+                .map_err(Db::kit)?);
+        }
         let selected: Vec<_> = links.into_iter().filter_map(|link| {
             let owner = text_of(&link, "owner");
             let (_, keys) = winners.get(&owner)?;

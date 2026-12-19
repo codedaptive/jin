@@ -81,7 +81,7 @@ fn a_save_past_its_bound_marks_the_handle() {
 }
 
 #[test]
-fn a_broken_set_is_passed_over_and_unrelated_reads_and_writes_go_on() {
+fn a_broken_newest_set_answers_unusable_and_unrelated_reads_and_writes_go_on() {
     let dir = tempfile::tempdir().unwrap();
     let db = open_store(dir.path(), "proof", Write).unwrap();
     let rows = [Row::new(WT, "data", "old")];
