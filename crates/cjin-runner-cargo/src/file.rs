@@ -16,7 +16,7 @@ impl Cargo<'_> {
             for item in cases { known.extend(self.store.programs(store, &item.id)); }
         }
         self.prepare(root, &known)?;
-        let build = self.build_with_dep_info(root)?;
+        let build = self.build_with_dep_info(root, "build-timeout")?;
         let shared = self.access.read().unwrap_or_else(|e| e.into_inner());
         if let Some(why) = &build.unknown {
             return Err(RunError::Pending {

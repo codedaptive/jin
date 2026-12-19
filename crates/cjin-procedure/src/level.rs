@@ -1,5 +1,5 @@
 use crate::prove::{Decision, Run};
-use crate::skip::skip;
+use cjin_rows::skip;
 use crate::spare::spare;
 use crate::select::Selection;
 use crate::stored::{outside_reads, stored, Stored};
@@ -20,7 +20,9 @@ pub(crate) enum Step {
 impl Run<'_> {
     pub(crate) fn level(&mut self, id: &str, level: &str, children: Vec<String>, report: &mut Report) -> Result<Step, String> {
         let key = (id.to_string(), level.to_string());
+        let uncovered = || Step::Blocked(format!("{level} did not hold in {id} (a changed file in it no runner covers)"));
         let picked = match self.decided.get(&key) {
+            Some(Decision::Holds(_)) if self.uncovered.contains(id) => return Ok(uncovered()),
             Some(Decision::Holds(receipt)) => return Ok(Step::Holds(receipt.clone())),
             Some(Decision::Picked(picked)) => picked.clone(),
             None => return Ok(Step::Blocked(format!("{level} was not decided in {id}"))),
@@ -39,11 +41,6 @@ impl Run<'_> {
         report.findings.extend(stored.foreign.iter().cloned());
         report.left_out.extend(stored.left_out.iter().map(|(case, path)| (case.id.clone(), path.clone())));
         report.answered.extend(stored.answered.iter().chain(&stored.spared).cloned());
-        if !stored.held.is_empty() {
-            let reasons = stored.held.iter().flat_map(|(_, why)| why.iter().cloned());
-            report.refusal = Some(report.refusal.take().into_iter().chain(reasons).collect::<Vec<_>>().join("\n"));
-            report.pending.extend(stored.held.iter().cloned());
-        }
         let read = self.run_files(&stored.to_run, &stored.estimates, stored.candidates.clone(), &stored.claims, report)?;
         let taken = crate::ran_left_out::ran_left_out(report, &read, &files);
         if id != ROOT {
@@ -73,6 +70,9 @@ impl Run<'_> {
             if left > silent { why.push(format!("{} left to run; prove again", left - silent)); }
             if report.refusal != refusal { why.push("a test was refused".to_string()); }
             return Ok(Step::Blocked(format!("{level} did not hold in {id} ({})", why.join(", "))));
+        }
+        if self.uncovered.contains(id) {
+            return Ok(uncovered());
         }
         if self.missing.unusable() {
             return Ok(Step::Holds(String::new()));
@@ -109,7 +109,7 @@ impl Run<'_> {
                 Ok(Step::Holds(rid))
             }
             Err(why) => {
-                self.refused = true;
+                report.add_fault(cjin_report::ToolFault::from_text(&why).unwrap_or_else(cjin_report::ToolFault::internal));
                 report.findings.push(format!("{id} {level}: the store refused its receipt: {why}"));
                 Ok(Step::Blocked(format!("{level} did not hold in {id} (its receipt was refused: {why})")))
             }
@@ -157,7 +157,6 @@ impl Run<'_> {
         if !wide.is_empty() {
             let wide = crate::stored::stored(self.world, &self.scope, ROOT, level, &changed, wide, &files, true)?;
             stored.answered.extend(wide.answered);
-            stored.held.extend(wide.held);
             stored.to_run.extend(wide.to_run);
             stored.estimates.extend(wide.estimates);
             stored.rows.extend(wide.rows);
@@ -198,7 +197,8 @@ impl Run<'_> {
             let case = unit[0];
             let runner = config.runner(&case.runner).ok_or_else(|| format!("no runner {}", case.runner))?;
             let claim = |run: &mut cjin_runner::TestRun, case: &TestCase| {
-                if skip(&run.outcome, &run.why) || skip(&run.outcome, &run.output) {
+                let Ok(skipped) = skip(&run.outcome, || Ok::<_, std::convert::Infallible>([&run.why, &run.output]));
+                if skipped {
                     run.outcome = "skipped".into();
                 } else if run.outcome == "fail" && ignored.contains(&case.id) {
                     run.outcome = "error".into();
@@ -224,7 +224,6 @@ impl Run<'_> {
         self.proved.launched += launch.launched;
         self.proved.stopped += launch.stopped;
         self.proved.faults.extend(launch.faults);
-        self.proved.tracer_fault |= launch.tracer_fault;
         outcome.map(|()| launch.read_left_out)
     }
 }

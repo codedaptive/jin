@@ -1,5 +1,5 @@
 use super::Memory;
-use cjin_store::{failing, Receipt, Receipts, REFUSED_RECEIPT};
+use cjin_store::{Receipt, Receipts, REFUSED_RECEIPT};
 use std::collections::BTreeSet;
 
 impl Receipts for Memory {
@@ -9,7 +9,10 @@ impl Receipts for Memory {
             for held in &receipt.tests {
                 let key = state.runs.iter().find(|(_, runs)| runs.iter().any(|(o, _, _)| o.id == held.result)).map(|(k, _)| k.clone());
                 let Some(key) = key.filter(|k| k.0 == held.test) else { continue };
-                if state.runs[&key].iter().any(|(o, forgotten, _)| !forgotten && failing(&o.outcome)) {
+                if state.runs[&key].iter().any(|(obs, forgotten, output)| {
+                    let Ok(skipped) = cjin_rows::skip(&obs.outcome, || Ok::<_, std::convert::Infallible>([output]));
+                    !forgotten && obs.outcome != "pass" && !skipped
+                }) {
                     return Err(format!("{REFUSED_RECEIPT}{} is disputed: a run of the same code did not pass.", held.test));
                 }
             }

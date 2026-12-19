@@ -1,4 +1,3 @@
-//! Building one package's test binaries.
 
 use super::cargo_graph::{cargo_graph, Compilation};
 
@@ -7,25 +6,27 @@ use super::{package_of::package_of, Cargo, CargoBuild};
 use cjin_rows::WT;
 use std::path::{Path, PathBuf};
 
-/// Build the package once per invocation and keep each test binary by kind and target,
-/// and the package's local compilation graph. A failed build is an error.
-pub(super) fn build_cargo(runner: &Cargo, root: &str) -> Result<CargoBuild, String> {
-    runner.prebuild_cargo(&[root.to_owned()]);
+pub(super) fn build_cargo(runner: &Cargo, root: &str, reason: &str) -> Result<CargoBuild, String> {
+    runner.prebuild_roots([root.to_owned()].into(), reason);
     runner.builds.lock().unwrap_or_else(|e| e.into_inner()).get(root).cloned()
         .unwrap_or_else(|| Err(format!("{root}: cargo built no test target")))
 }
 
 impl Cargo<'_> {
-    /// Builds the packages of `roots` together, one cargo build per workspace, and nothing else (ruling 42).
     pub fn prebuild_cargo(&self, roots: &[String]) {
-        let todo: Vec<String> =
-            roots.iter().filter(|r| !self.builds.lock().unwrap_or_else(|e| e.into_inner()).contains_key(*r)).cloned().collect();
+        self.prebuild_roots(roots.iter().cloned().collect(), "listing-timeout");
+    }
+
+    pub(super) fn prebuild_roots(&self, roots: std::collections::BTreeSet<String>, reason: &str) {
         let mut by_workspace: std::collections::BTreeMap<PathBuf, Vec<String>> = std::collections::BTreeMap::new();
-        for root in todo.into_iter().collect::<std::collections::BTreeSet<_>>() {
+        for root in roots {
+            if self.builds.lock().unwrap_or_else(|e| e.into_inner()).contains_key(&root) {
+                continue;
+            }
             by_workspace.entry(super::workspace_meta::workspace_of(self, &root)).or_default().push(root);
         }
         for (workspace, wanted) in by_workspace {
-            if let Err(error) = self.build_workspace(&workspace, &wanted) {
+            if let Err(error) = self.build_workspace(&workspace, &wanted, reason) {
                 let mut builds = self.builds.lock().unwrap_or_else(|e| e.into_inner());
                 for root in wanted {
                     builds.insert(root, Err(error.clone()));
@@ -34,7 +35,7 @@ impl Cargo<'_> {
         }
     }
 
-    pub(super) fn build_workspace(&self, workspace: &std::path::Path, wanted: &[String]) -> Result<(), String> {
+    pub(super) fn build_workspace(&self, workspace: &std::path::Path, wanted: &[String], reason: &str) -> Result<(), String> {
         let mut meta = self.workspace_meta(&wanted[0])?;
         meta = self.hold_target(&wanted[0], meta)?;
         if self.reads.is_some() {
@@ -52,7 +53,7 @@ impl Cargo<'_> {
         if ids.is_empty() {
             return Err(format!("{}: no package of the workspace has its manifest there", wanted.join(", ")));
         }
-        let out = self.compile(workspace, &meta, &ids)?;
+        let out = self.compile(workspace, &meta, &ids, reason)?;
         let target = PathBuf::from(meta["target_directory"].as_str().ok_or("missing target directory")?);
         if self.reads.is_some() {
             self.place_cache(workspace, &target);

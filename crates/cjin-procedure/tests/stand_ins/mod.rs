@@ -38,10 +38,13 @@ pub struct Repo {
     pub outputs: BTreeMap<String, String>,
     pub reads: BTreeMap<String, Vec<String>>,
     pub silent: Vec<String>,
+    pub errors: BTreeMap<String, RunError>,
     pub inline: BTreeMap<String, String>,
     pub uncertain: Vec<String>,
     pub failing: Vec<String>,
     pub broken: Vec<String>,
+    pub faulting: Vec<String>,
+    pub file_of_error: Option<String>,
     pub outside: BTreeMap<String, String>,
     pub refuse: bool,
     pub unreadable: Option<String>,
@@ -67,7 +70,7 @@ pub struct Repo {
     pub store: Memory,
     pub asked: Mutex<Vec<String>>,
     pub holders: BTreeMap<String, String>,
-    pub blobs_fail: Option<String>,
+    pub git_fails: BTreeMap<&'static str, String>,
 }
 
 impl Repo {
@@ -83,16 +86,16 @@ impl Repo {
         Repo {
             ignored: Vec::new(), bounded: Vec::new(), include_ignored: false,
             base: states.clone(), states, undeclared: Vec::new(), declared: Vec::new(), reaches, notes: Vec::new(), stale: Vec::new(), outcomes,
-            reasons: BTreeMap::new(), outputs: BTreeMap::new(),
-            reads: BTreeMap::new(), silent: Vec::new(), inline: BTreeMap::new(), uncertain: Vec::new(), failing: Vec::new(), broken: Vec::new(),
-            outside: BTreeMap::new(), refuse: false, unreadable: None, unusable: None, unusable_at: None, save_fails: None, sparse: Vec::new(), zones: Vec::new(), listed: Mutex::default(),
+            reasons: BTreeMap::new(), outputs: BTreeMap::new(), errors: BTreeMap::new(),
+            reads: BTreeMap::new(), silent: Vec::new(), inline: BTreeMap::new(), uncertain: Vec::new(), failing: Vec::new(), broken: Vec::new(), faulting: Vec::new(),
+            file_of_error: None, outside: BTreeMap::new(), refuse: false, unreadable: None, unusable: None, unusable_at: None, save_fails: None, sparse: Vec::new(), zones: Vec::new(), listed: Mutex::default(),
             roots: ["a", "b", "top"].map(String::from).to_vec(), cargo_roots: vec!["a".into()], swift_roots: Vec::new(), probes: BTreeMap::new(), compiled: BTreeMap::new(),
             budget: None, jobs: 1, said: Mutex::default(), kill: None, peak: Default::default(), listing_rows: false, prepared: Mutex::default(),
             lists: BTreeMap::new(),
             store: Memory::default(),
             asked: Mutex::default(),
             holders: BTreeMap::new(),
-            blobs_fail: None,
+            git_fails: BTreeMap::new(),
         }
     }
 
@@ -121,7 +124,7 @@ impl Repo {
         })
     }
 
-    fn with_world<R>(&self, act: impl FnOnce(&World) -> R) -> R {
+    pub fn with_world<R>(&self, act: impl FnOnce(&World) -> R) -> R {
         let config = self.config();
         let mut files: Vec<TestFile> = TESTS.iter().map(|(f, l)| TestFile { path: f.to_string(), level: Some(l.to_string()) }).collect();
         files.extend(self.undeclared.iter().map(|f| TestFile { path: f.clone(), level: None }));
@@ -139,7 +142,7 @@ impl Repo {
                 FileStates(self.states.clone()), [("HEAD".to_string(), FileStates(self.base.clone()))].into(),
             ),
             sparse: self.sparse.iter().cloned().collect(),
-            blobs_fail: self.blobs_fail.clone(),
+            fails: self.git_fails.clone(),
         };
         let files: BTreeMap<String, Row> = if self.listing_rows {
             self.outcomes.keys().map(|test| {
@@ -151,7 +154,7 @@ impl Repo {
         };
         let runners = Fakes {
             ignored: &self.ignored, bounded: &self.bounded,
-            results: self.results(), inline: self.inline.clone(), failing: self.failing.clone(), broken: self.broken.clone(), listed: &self.listed,
+            results: self.results(), inline: self.inline.clone(), failing: self.failing.clone(), broken: self.broken.clone(), faulting: self.faulting.clone(), file_of_error: self.file_of_error.clone(), listed: &self.listed,
             kill: self.kill.clone(), active: Default::default(), peak: &self.peak, started: Default::default(), files,
             parallel: self.jobs > 1, prepared: &self.prepared, holders: self.holders.clone(), sparse: self.sparse.iter().cloned().collect(),
         };
@@ -215,6 +218,9 @@ impl Repo {
         for test in &self.silent {
             results.insert(test.clone(), Err(RunError::unknown(test)));
         }
+        for (test, error) in &self.errors {
+            results.insert(test.clone(), Err(error.clone()));
+        }
         results
     }
 
@@ -226,30 +232,38 @@ impl Repo {
 struct SparseRepo {
     inner: repo_fake::Fake,
     sparse: BTreeSet<String>,
-    blobs_fail: Option<String>,
+    fails: BTreeMap<&'static str, String>,
+}
+
+impl SparseRepo {
+    fn fail(&self, read: &str) -> Result<(), String> {
+        self.fails.get(read).map_or(Ok(()), |error| Err(error.clone()))
+    }
 }
 
 impl Repository for SparseRepo {
     fn files(&self, top: &Path) -> Result<Files, String> {
+        self.fail("files")?;
         self.inner.files(top)
     }
 
     fn file_states(&self, top: &Path) -> Result<FileStates, String> {
+        self.fail("file_states")?;
         self.inner.file_states(top)
     }
 
     fn file_states_at(&self, top: &Path, rev: &str) -> Result<FileStates, String> {
+        self.fail("file_states_at")?;
         self.inner.file_states_at(top, rev)
     }
 
     fn blobs(&self, top: &Path, ids: &[String]) -> Result<BTreeMap<String, Vec<u8>>, String> {
-        match &self.blobs_fail {
-            Some(error) => Err(error.clone()),
-            None => self.inner.blobs(top, ids),
-        }
+        self.fail("blobs")?;
+        self.inner.blobs(top, ids)
     }
 
     fn left_out_files(&self, _: &Path) -> Result<BTreeSet<String>, String> {
+        self.fail("left_out_files")?;
         Ok(self.sparse.clone())
     }
 }
@@ -267,6 +281,8 @@ struct Fakes<'a> {
     inline: BTreeMap<String, String>,
     failing: Vec<String>,
     broken: Vec<String>,
+    faulting: Vec<String>,
+    file_of_error: Option<String>,
     listed: &'a Mutex<Vec<String>>,
     kill: Option<String>,
     active: std::sync::atomic::AtomicUsize,
@@ -297,6 +313,10 @@ impl Runner for Fakes<'_> {
         }
         if self.broken.contains(&format!("{}:{root}", runner.name)) {
             return Err(ListingError::Fatal(format!("{root} does not compile")));
+        }
+        if self.faulting.contains(&format!("{}:{root}", runner.name)) {
+            return Err(ListingError::Fatal(format!("4:{root} listing was stopped at the 360 s deadline, with every process it started.\n\
+                tool fault: listing-timeout; slower path: a longer [limits] build")));
         }
         let tests: Vec<String> = self.results.keys().filter(|id| {
             let rest = id.strip_prefix(&format!("{}:", runner.name));
@@ -341,6 +361,9 @@ impl Runner for Fakes<'_> {
     }
 
     fn file_of(&self, case: &TestCase) -> Result<String, String> {
+        if let Some(error) = &self.file_of_error {
+            return Err(error.clone());
+        }
         Ok(self.inline.get(&case.id).cloned().unwrap_or_else(|| case.file()))
     }
 
