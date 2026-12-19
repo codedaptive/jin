@@ -48,6 +48,25 @@ fn list_obeys_pytest_collection_rules_for_root_and_picked_files() {
 }
 
 #[test]
+fn listing_is_pending_when_a_collected_file_changes() {
+    let files = ["sample/conftest.py", "sample/test_changing.py"];
+    fixture("pytest", &files, |ctx| {
+        let top = ctx.evaluator.top();
+        std::fs::write(top.join(files[1]), "def test_one(): pass\n").unwrap();
+        std::fs::write(top.join(files[0]), "from pathlib import Path\ndef pytest_collection_modifyitems(items):\n    p = Path(__file__).parent / 'test_changing.py'\n    p.write_text(p.read_text() + '\\nchanged = 1\\n')\n").unwrap();
+        let runner = Pytest::new(ctx);
+        match runner.list_collected(&ctx.config.runners[0], "sample") {
+            Err(ListingError::Pending { message, tracer_fault: false, tests }) => {
+                assert!(message.contains(files[1]), "{message}");
+                assert!(tests.is_empty(), "{tests:?}");
+            }
+            Err(other) => panic!("expected Pending, got {other:?}"),
+            Ok((discovery, _)) => panic!("expected Pending, got {:?}", discovery.tests),
+        }
+    });
+}
+
+#[test]
 fn list_collected_keeps_good_tests_and_reports_broken_files() {
     let files = ["sample/test_broken.py", "sample/test_ok.py"];
     fixture("pytest", &files, |ctx| {
