@@ -33,10 +33,11 @@ impl RowSource for Source {
 
 #[test]
 fn execute_keeps_worktree_reads_on_refusal() {
-    for (reason, code, output, untracked) in [
-        ("untracked input", 0, "1 passed in 0.01s", vec!["other".into()]),
-        ("missing test", 4, "ERROR: not found: test.py::test", vec![]),
-        ("deselected test", 5, "1 deselected in 0.00s", vec![]),
+    use RunError::{Gone, Pending};
+    for (reason, code, output, untracked, expected) in [
+        ("untracked input", 0, "1 passed in 0.01s", vec!["other".into()], "pending"),
+        ("missing test", 4, "ERROR: not found: test.py::test", vec![], "gone"),
+        ("deselected test", 5, "1 deselected in 0.00s", vec![], "gone"),
     ] {
         let tracer = Fake::new([Traced {
             code: Some(code), output: output.into(), reads: ["/repo/bin/codeteam-land".into()].into(),
@@ -54,7 +55,8 @@ fn execute_keeps_worktree_reads_on_refusal() {
             rows: vec![], graph: None, quiet: None, grace: Duration::ZERO,
         };
         let refused = execute(&ctx, &case, SystemTime::UNIX_EPOCH, command, |_| Ok(()), &|_| {}).unwrap_err();
-        assert!(matches!(refused.error, RunError::Pending { .. }), "{reason}: {:?}", refused.error);
+        assert!(matches!((expected, &refused.error), ("pending", Pending { .. }) | ("gone", Gone { .. })),
+            "{reason}: {:?}", refused.error);
         assert!(refused.inputs.iter().any(|row| row.kind == WT && row.name == "bin/codeteam-land"), "{reason}");
     }
 }

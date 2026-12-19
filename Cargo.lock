@@ -392,6 +392,7 @@ dependencies = [
  "cjin-rows",
  "cjin-runner",
  "cjin-tree",
+ "procio",
  "tempfile",
 ]
 

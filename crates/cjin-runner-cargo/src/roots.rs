@@ -13,7 +13,7 @@ pub fn package_roots(top: &Path, roots: &[String]) -> Result<Vec<String>, String
             out.push(root.clone());
             continue;
         }
-        let packages = super::packages(top, std::slice::from_ref(root)).map_err(|e| format!("4:{e}"))?;
+        let packages = super::packages(top, std::slice::from_ref(root)).map_err(|e| if e.starts_with("4:") { e } else { format!("4:{e}") })?;
         let inside: Vec<String> = packages.into_iter().map(|(_, folder, _)| folder)
             .filter(|folder| root.is_empty() || root == "." || cjin_cases::path_within(root, folder)).collect();
         if inside.is_empty() {

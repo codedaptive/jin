@@ -28,8 +28,13 @@ fn output_reports_exit_or_stop() {
                 assert!(error.starts_with("x exited with"), "{error}");
                 assert!(error.contains('b'), "{error}");
             }
-            Err("bound") => assert!(result.unwrap_err().starts_with("4:")),
-            Err("limit") => assert_eq!(result.unwrap_err(), "x was stopped after 5 s"),
+            Err("bound") => {
+                let error = result.unwrap_err();
+                assert!(error.starts_with("4:x was stopped at the bound"), "{error}");
+            }
+            Err("limit") => {
+                assert_eq!(result.unwrap_err(), "4:x was stopped at the 5 s deadline, with every process it started.")
+            }
             _ => unreachable!(),
         }
     }
