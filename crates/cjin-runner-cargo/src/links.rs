@@ -12,7 +12,7 @@ pub(super) type Linked = (Vec<Row>, Option<BTreeSet<String>>);
 
 impl Cargo<'_> {
     pub(super) fn linked(&self, meta: &Value, message: &Value, units: &[Compilation], dev: bool) -> Result<Linked, String> {
-        let Some(store) = self.reads else { return Ok((Vec::new(), None)) };
+        if self.reads.is_none() { return Ok((Vec::new(), None)); }
         let own = message["package_id"].as_str().unwrap_or_default();
         let reached = dependencies(meta, &serde_json::json!({ "id": own }), dev);
         let top = self.ctx.evaluator.top();
@@ -21,7 +21,7 @@ impl Cargo<'_> {
         let paths: BTreeSet<PathBuf> = roots.values().cloned().collect();
         let mut reads = RootReads::new(top, target, &paths, &|p: &Path| resolved(p));
         let build_reads = |unit: &Compilation| -> Result<Vec<Row>, String> {
-            store.build_reads(&key(&unit.message), &unit.hash)?.ok_or_else(|| format!("missing build reads of {}", unit.image.display()))
+            self.build_reads(&key(&unit.message), &unit.hash)?.ok_or_else(|| format!("missing build reads of {}", unit.image.display()))
         };
         let unit = units.iter().find(|u| u.message == *message).ok_or("no Cargo compilation for this output")?;
         reads.add(&build_reads(unit)?);

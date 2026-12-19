@@ -56,7 +56,7 @@ impl Cargo<'_> {
         if ids.is_empty() {
             return Err(format!("{}: no package of the workspace has its manifest there", wanted.join(", ")));
         }
-        let out = self.compile(workspace, &meta, &ids)?;
+        let (out, untracked) = self.compile(workspace, &meta, &ids)?;
         let target = PathBuf::from(meta["target_directory"].as_str().ok_or("missing target directory")?);
         let compiled = super::compiled_inputs::compiled_inputs(&out, workspace, &target, &meta, self.ctx.evaluator)?;
         self.compiled.lock().unwrap_or_else(|e| e.into_inner()).extend(compiled);
@@ -64,6 +64,7 @@ impl Cargo<'_> {
         let mut docs = if self.listing_only { None } else { super::list_doctests::list_doctests(workspace, &packages, &meta, self.ctx.evaluator.top()) };
         for root in wanted {
             let mut build = build_of(self, root, &out)?;
+            build.untracked = untracked.clone();
             build.doctests = docs.as_mut().and_then(|docs| docs.remove(root));
             self.builds.lock().unwrap_or_else(|e| e.into_inner()).insert(root.clone(), Ok(build));
         }

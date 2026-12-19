@@ -1,6 +1,6 @@
-//! Keep rustc and its children with the unit that wrote the dep-info. Cargo's own reads never enter a unit.
 use super::{compilation::{key, Compilation}, Cargo};
 use super::{snapshot::resolved, build_files::{BuildFiles, combined}};
+use super::kept_build_reads::kept_build_reads;
 use cjin_rows::WT;
 use cjin_tracer::{Process, Traced};
 use serde_json::Value;
@@ -8,9 +8,11 @@ use std::{collections::{BTreeMap, BTreeSet}, time::SystemTime};
 
 impl Cargo<'_> {
     pub(super) fn verify(&self, units: &[Compilation], trace: &Traced, started: SystemTime, meta: &Value)
-        -> Result<BTreeSet<String>, String> {
+        -> Result<(BTreeSet<String>, Option<super::untracked::Untracked>), String> {
         let store = self.reads.ok_or("no build store")?;
         let mut missing = BTreeSet::new();
+        let mut untracked = BTreeSet::new();
+        let mut refusal = None;
         let files = BuildFiles::new(meta, &trace.output, units)?;
         let mut inputs_by_unit = vec![Vec::new(); units.len()];
         let mut edges = vec![BTreeSet::new(); units.len()];
@@ -46,9 +48,18 @@ impl Cargo<'_> {
         }
         for (index, (unit, mut kinds)) in units.iter().zip(paths).enumerate() {
             let identity = key(&unit.message);
-            let prior = store.build_reads(&identity, &unit.hash)?;
+            let prior = self.build_reads(&identity, &unit.hash)?;
             let valid = prior.as_ref().is_some_and(|rows| !rows.is_empty()
                 && rows.iter().all(|r| evaluator.current(r) == r.hash));
+            if unit.fresh && valid && self.unkept.lock().unwrap_or_else(|e| e.into_inner())
+                .contains_key(&(identity.clone(), unit.hash.clone())) {
+                for row in prior.iter().flatten().filter(|r| r.kind == WT && !self.visible.contains(&r.name)
+                    && r.hash != cjin_rows::ABSENT && r.hash != cjin_rows::DIRECTORY
+                    && !evaluator.declared_outside(&evaluator.top().join(&r.name))) {
+                    refusal.get_or_insert_with(|| cjin_execution::untracked_read(&unit.package, &row.name));
+                    untracked.insert(row.name.clone());
+                }
+            }
             let script = unit.message["target"]["kind"][0] == "custom-build";
             if unit.fresh && (!script || kinds.is_empty()) {
                 if !valid {
@@ -76,10 +87,12 @@ impl Cargo<'_> {
             }
             let reads = kinds.keys().cloned().collect();
             let inputs = evaluator.rows_from_reads(&reads, &kinds, self.visible, &BTreeSet::new());
-            if let Some(path) = inputs.untracked.first() {
-                return Err(cjin_execution::untracked_read(&unit.package, path));
-            }
             let mut rows = inputs.rows;
+            for path in inputs.untracked {
+                refusal.get_or_insert_with(|| cjin_execution::untracked_read(&unit.package, &path));
+                rows.push(evaluator.now(WT, &path));
+                untracked.insert(path);
+            }
             if let Some(file) = evaluator.changed_since(&rows, started) {
                 return Err(format!("{file} changed during the Cargo build"));
             }
@@ -98,13 +111,17 @@ impl Cargo<'_> {
         }
         if missing.is_empty() {
             for (unit, hash, index) in save {
-                let rows = combined(index, &edges, &inputs_by_unit);
-                store.save_build_reads(&unit, hash, &rows)?;
+                if let Some(rows) = kept_build_reads(index, &edges, &inputs_by_unit, &untracked) {
+                    store.save_build_reads(&unit, hash, &rows)?;
+                } else {
+                    let rows = combined(index, &edges, &inputs_by_unit);
+                    self.unkept.lock().unwrap_or_else(|e| e.into_inner()).insert((unit, hash.clone()), rows);
+                }
             }
         } else {
             missing.extend(units.iter().filter(|u| !u.fresh).map(|u| u.package.clone()));
         }
-        Ok(missing)
+        Ok((missing, refusal.map(|message| (message, untracked))))
     }
 }
 

@@ -24,6 +24,9 @@ impl Cargo<'_> {
                 message: why.clone(), fault: Some(why.clone()), tracer_fault: false, tree_changed: false, retry_on_change: None,
             });
         }
+        if let Some((message, _)) = build.untracked {
+            return Err(message.into());
+        }
         let mut members = self.harness_graph(&build, root, kind, target)?;
         members.extend(build_level_rows(ctx, root));
         let (program, runs, cwd, env) = if kind == "doc" {

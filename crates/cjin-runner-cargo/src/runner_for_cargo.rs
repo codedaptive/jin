@@ -56,7 +56,11 @@ impl Runner for Cargo<'_> {
         self.place(runner, &tests, &compiled).map_err(|e| pending(e, Vec::new()))?;
         rows.extend(build_level_rows(ctx, root));
         rows.extend(ctx.evaluator.list_rows(root));
-        self.keep_places(root, &tests, &rows).map_err(|e| pending(e, Vec::new()))?;
+        if let Some((_, files)) = &build.untracked {
+            rows.extend(files.iter().map(|file| ctx.evaluator.now(WT, file)));
+        } else {
+            self.keep_places(root, &tests, &rows).map_err(|e| pending(e, Vec::new()))?;
+        }
         Ok(Discovery { rows, tests, ignored })
     }
 
