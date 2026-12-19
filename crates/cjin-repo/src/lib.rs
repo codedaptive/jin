@@ -26,7 +26,7 @@ pub trait Repository {
     }
     fn file_states(&self, top: &std::path::Path) -> Result<FileStates, String>;
     fn file_states_at(&self, top: &std::path::Path, rev: &str) -> Result<FileStates, String>;
-    fn blobs(&self, _top: &std::path::Path, _ids: &[String]) -> std::collections::BTreeMap<String, Vec<u8>> {
-        std::collections::BTreeMap::new()
+    fn blobs(&self, _top: &std::path::Path, _ids: &[String]) -> Result<std::collections::BTreeMap<String, Vec<u8>>, String> {
+        Ok(std::collections::BTreeMap::new())
     }
 }
