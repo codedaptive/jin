@@ -4,6 +4,7 @@ use super::ProveArgs;
 use crate::context::{load_config, open_context_with, package_roots, Context};
 use crate::missing_reads::MissingReads;
 use crate::store_call::StoreCall;
+use crate::tool_fault::tool_fault;
 use crate::with_store::with_store;
 use ccsrv_db::OpenMode;
 use cjin_evaluator::platform;
@@ -22,25 +23,30 @@ pub(crate) fn prove(args: &ProveArgs) -> i32 {
     if let Some(within) = args.within {
         cjin_runner::bound_invocation(started + within);
     }
-    if let Err(message) = prove_inner(args, started, &mut report) {
-        return crate::verbs::problem(report, &message, args.json, true);
+    let bound = Bound::new(args.within, started);
+    if let Err(message) = prove_inner(args, &bound, &mut report) {
+        let past = cjin_runner::deadline().is_some_and(|end| Instant::now() >= end);
+        match super::bound_cut::bound_cut(message, past, bound.first.get().is_some()) {
+            Ok(cause) => super::work_left::work_left(&mut report, cause, args),
+            Err(message) => return crate::verbs::problem(report, &message, args.json, true),
+        }
     }
     println!("{}", if args.json { report.json() } else { report.text() });
     report.exit
 }
 
-fn prove_inner(args: &ProveArgs, started: Instant, report: &mut Report) -> Result<(), String> {
+fn prove_inner(args: &ProveArgs, bound: &Bound, report: &mut Report) -> Result<(), String> {
     let cwd = std::env::current_dir().map_err(|e| format!("4:current folder: {e}"))?;
     let repo = open_repo(&cwd)?;
     let config = load_config(&repo.top)?;
     if !config.levels.iter().any(|word| word == &args.level) {
-        let listed = if config.levels.is_empty() { "none".to_string() } else { config.levels.join(", ") };
-        return Err(format!("3:{} is not one of the levels in jin.toml (levels: {listed}).", args.level));
+        return Err(crate::context::unknown_level(&config, &args.level));
     }
     if let Some(name) = &args.zone {
         if !config.zones.iter().any(|z| z.name == *name) {
             let names: Vec<&str> = config.zones.iter().map(|z| z.name.as_str()).collect();
-            return Err(format!("3:jin.toml declares no zone {name} (zones: {}).", names.join(", ")));
+            return Err(tool_fault("usage", "cjin prove --level <word> --zone <one of the zones listed>",
+                &format!("jin.toml declares no zone {name} (zones: {}).", names.join(", "))));
         }
     }
     let base = match &args.base {
@@ -52,12 +58,12 @@ fn prove_inner(args: &ProveArgs, started: Instant, report: &mut Report) -> Resul
     let call = StoreCall::new();
     with_store(&ctx, if args.plan { OpenMode::ReadOnly } else { OpenMode::Write }, &call, &mut |store| {
         *report = Report::default();
-        prove_with(args, started, base.clone(), report, &ctx, store, &call)
+        prove_with(args, bound, base.clone(), report, &ctx, store, &call)
     })
 }
 
 fn prove_with(
-    args: &ProveArgs, started: Instant, base: String, report: &mut Report, ctx: &Context,
+    args: &ProveArgs, bound: &Bound, base: String, report: &mut Report, ctx: &Context,
     db: &(dyn Store + Sync), call: &StoreCall,
 ) -> Result<(), String> {
     let changes = cjin_evaluator::watch::Changes::new(&ctx.repo.top)?;
@@ -67,11 +73,9 @@ fn prove_with(
         watch.watch(&ctx.repo.top, notify::RecursiveMode::Recursive).map_err(error)?;
     }
     let events = |started| changes.since(started);
-    let end = args.within.map(|within| started + within);
-    let ting = CliTing::from_env(&ctx.repo.top).with_deadline(end);
+    let ting = CliTing::from_env(&ctx.repo.top).with_deadline(args.within.map(|within| bound.started + within));
     let reads = MissingReads::new(db, call);
     let runners = crate::runners::Runners::new(ctx, &reads, &events, &ting, args.jobs, args.plan);
-    let bound = Bound::new(args.within, started);
     let ready = |need| bound.ready(need);
     let fits = |need| bound.fits(need);
     let say = |line: &str| {
@@ -92,6 +96,7 @@ fn prove_with(
         include_ignored: args.include_ignored,
     };
     let proved = cjin_procedure::prove(&world, &ask, report)?;
+    crate::refusal_fault::refusal_fault(report);
     if args.plan {
         return Ok(());
     }
@@ -102,20 +107,33 @@ fn prove_with(
     let tests: Vec<_> = report.answered.iter().map(|(case, _)| case.clone()).chain(report.ran.iter().map(|r| r.case.clone())).collect();
     report.feedback = call.or_missing(|| ran_feedback(ctx, db, &report.ran, &tests_per_package(&tests)))?;
     call.or_missing(|| super::finish::repeats(db, &proved.faults, report))?;
-    call.or_missing(|| super::finish::save_invocation(db, report, usize::from(report.refusal.is_some()), started))
+    call.or_missing(|| super::finish::save_invocation(db, report, report.pending.len(), bound.started))
 }
 
-/// The revision a change is taken against when `--base` is not given (ruling 66): the merge-base of `HEAD` with its
-/// upstream branch, or `HEAD` when there is none. Refused (`3:`) when there is an upstream but git finds no merge-base
-/// with it: taking the change against `HEAD` then would leave out every commit not yet pushed.
 fn default_base(top: &std::path::Path) -> Result<String, String> {
-    let first = |args: &[&str]| cjin_repo_git::git_lines(top, args).ok().and_then(|lines| lines.into_iter().next()).filter(|l| !l.is_empty());
-    let Some(upstream) = first(&["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}"]) else {
-        return Ok("HEAD".into());
+    let first = |args: &[&str]| cjin_repo_git::git_lines(top, args)?.into_iter().next()
+        .filter(|line| !line.is_empty()).ok_or_else(|| format!("git {}: empty answer", args.join(" ")));
+    let upstream = match first(&["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}"]) {
+        Ok(name) => name,
+        Err(error) => return base_error(error, None),
     };
-    first(&["merge-base", "HEAD", "@{upstream}"]).ok_or_else(|| format!(
-        "3:HEAD's upstream is {upstream}, but git finds no merge-base with it (a shallow clone, or histories that do not meet), \
-         so the change cannot be taken against it. Fix: fetch the history that joins them (git fetch --unshallow), or give \
-         --base <revision>."
-    ))
+    first(&["merge-base", "HEAD", "@{upstream}"]).or_else(|error| base_error(error, Some(&upstream)))
+}
+
+#[cfg(test)]
+#[path = "bound_cut_tests.rs"]
+mod bound_cut_tests;
+
+fn base_error(error: String, upstream: Option<&str>) -> Result<String, String> {
+    if cjin_runner::ended_by_stop(&error) {
+        return Err(error);
+    }
+    match upstream {
+        None if error.contains(": fatal: no upstream configured for branch ") => Ok("HEAD".into()),
+        Some(name) if error.trim_end() == "git merge-base HEAD @{upstream}:" => Err(tool_fault(
+            "git", "the same command with --base <revision>",
+            &format!("{error}HEAD's upstream is {name}, but git finds no merge-base with it. Fetch the history that joins them or give --base <revision>."),
+        )),
+        _ => Err(tool_fault("git", "the same command once git answers", &error)),
+    }
 }

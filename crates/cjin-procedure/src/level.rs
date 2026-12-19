@@ -20,7 +20,9 @@ pub(crate) enum Step {
 impl Run<'_> {
     pub(crate) fn level(&mut self, id: &str, level: &str, children: Vec<String>, report: &mut Report) -> Result<Step, String> {
         let key = (id.to_string(), level.to_string());
+        let uncovered = || Step::Blocked(format!("{level} did not hold in {id} (a changed file in it no runner covers)"));
         let picked = match self.decided.get(&key) {
+            Some(Decision::Holds(_)) if self.uncovered.contains(id) => return Ok(uncovered()),
             Some(Decision::Holds(receipt)) => return Ok(Step::Holds(receipt.clone())),
             Some(Decision::Picked(picked)) => picked.clone(),
             None => return Ok(Step::Blocked(format!("{level} was not decided in {id}"))),
@@ -69,6 +71,9 @@ impl Run<'_> {
             if report.refusal != refusal { why.push("a test was refused".to_string()); }
             return Ok(Step::Blocked(format!("{level} did not hold in {id} ({})", why.join(", "))));
         }
+        if self.uncovered.contains(id) {
+            return Ok(uncovered());
+        }
         if self.missing.unusable() {
             return Ok(Step::Holds(String::new()));
         }
@@ -104,7 +109,7 @@ impl Run<'_> {
                 Ok(Step::Holds(rid))
             }
             Err(why) => {
-                self.refused = true;
+                report.add_fault(cjin_report::ToolFault::from_text(&why).unwrap_or_else(cjin_report::ToolFault::internal));
                 report.findings.push(format!("{id} {level}: the store refused its receipt: {why}"));
                 Ok(Step::Blocked(format!("{level} did not hold in {id} (its receipt was refused: {why})")))
             }
@@ -170,6 +175,7 @@ impl Run<'_> {
         let world = self.world;
         let mut launch = Launch {
             per_case: world.config.feedback.per_case.iter().cloned().collect(), candidates, left_out: self.scope.left_out.clone(),
+            left_out_folders: self.scope.left_out_folders.clone(),
             ..Launch::default()
         };
         launch.durations = to_run.iter().zip(durations).filter_map(|((case, _), ms)| Some((case.id.clone(), (*ms)?))).collect();
