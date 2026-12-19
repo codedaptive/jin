@@ -22,6 +22,9 @@ pub struct Files {
 }
 
 pub trait Repository {
+    fn head(&self, _top: &std::path::Path) -> Result<Option<String>, String> {
+        Ok(None)
+    }
     fn live_set(&self, _top: &std::path::Path) -> Result<Option<LiveSet>, String> {
         Ok(None)
     }
