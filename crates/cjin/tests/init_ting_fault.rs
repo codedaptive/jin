@@ -38,6 +38,7 @@ fn init_reports_unavailable_ting_as_a_tool_fault_without_changing_config() {
                 ("RUSTUP_HOME", option_env!("RUSTUP_HOME"), Some(".rustup")),
                 ("CARGO_HOME", option_env!("CARGO_HOME"), Some(".cargo")),
                 ("RUSTUP_TOOLCHAIN", option_env!("RUSTUP_TOOLCHAIN"), None),
+                ("CARGO", option_env!("CARGO"), Some(".cargo/bin/cargo")),
             ] {
                 if std::env::var_os(var).is_none() {
                     if let Some(value) = built.map(PathBuf::from).or_else(|| Some(home.as_ref()?.join(under_home?))) {
