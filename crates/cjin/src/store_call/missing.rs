@@ -8,7 +8,8 @@ impl StoreCall {
             return;
         }
         (self.say)(&format!(
-            "Jin cannot use its store for this call ({reason}): what it would answer runs fresh, and this call saves nothing to it."
+            "Jin cannot use its store for this call ({reason}): {}, and this call saves nothing to it.",
+            self.kind.meaning()
         ));
     }
 }

@@ -40,6 +40,8 @@ esac
                 let diagnostics: Vec<_> = stderr.lines().filter(|line| line.contains(&*path.to_string_lossy())).collect();
                 assert_eq!(diagnostics.len(), 1, "{stderr}");
                 assert!(diagnostics[0].contains("newer"), "{stderr}");
+                assert_eq!(diagnostics[0].contains("run fresh"), stringify!($name) == "prove_plan", "{stderr}");
+                assert!(!diagnostics[0].contains("runs fresh"), "{stderr}");
                 assert_eq!(fs::read(&path).unwrap(), before);
             }
         )+
