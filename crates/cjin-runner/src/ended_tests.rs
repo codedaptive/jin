@@ -6,18 +6,21 @@ fn output_reports_exit_or_stop() {
     use std::time::Duration;
 
     let cases = [
-        (Some(ExitStatus::from_raw(0)), false, "out", Ok("out")),
-        (Some(ExitStatus::from_raw(256)), false, "a\nb", Err("exit")),
-        (None, true, "", Err("bound")),
-        (None, false, "", Err("limit")),
+        (Some(ExitStatus::from_raw(0)), false, false, "out", Ok("out")),
+        (Some(ExitStatus::from_raw(256)), false, false, "a\nb", Err("exit")),
+        (None, true, false, "", Err("bound")),
+        (None, false, true, "", Err("told")),
+        (None, true, true, "", Err("told")),
+        (None, false, false, "", Err("limit")),
     ];
-    for (status, bounded, stdout, expected) in cases {
+    for (status, bounded, told, stdout, expected) in cases {
         let ended = crate::Ended {
             status,
             stdout: stdout.to_owned(),
             stderr: String::new(),
             limit: Duration::from_secs(5),
             bounded,
+            told,
             held: false,
         };
         let result = ended.output("x");
@@ -28,6 +31,7 @@ fn output_reports_exit_or_stop() {
                 assert!(error.starts_with("x exited with"), "{error}");
                 assert!(error.contains('b'), "{error}");
             }
+            Err("told") => assert_eq!(result.unwrap_err(), crate::told_to_stop("x")),
             Err("bound") => {
                 let error = result.unwrap_err();
                 assert!(error.starts_with("x was stopped at the bound"), "{error}");

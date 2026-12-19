@@ -1,4 +1,4 @@
-use crate::{own_group, wait_bounded, Ended, Pipes};
+use crate::{own_group, wait_watched, Ended, Pipes, Waited};
 use std::process::{Command, Stdio};
 
 pub fn run_bounded_merged(command: &mut Command) -> Result<Ended, String> {
@@ -13,6 +13,10 @@ pub fn run_bounded_merged(command: &mut Command) -> Result<Ended, String> {
     command.stdout(Stdio::null()).stderr(Stdio::null());
     let mut child = started.map_err(|e| format!("{program}: {e}"))?;
     let pipes = Pipes::merged(reader);
-    let status = wait_bounded(&mut child, limit)?;
-    Ok(Ended::from_drained(&program, status, pipes.drain(), limit, bounded))
+    let waited = wait_watched(&mut child, limit, None)?;
+    let status = match waited {
+        Waited::Exited(status) => Some(status),
+        Waited::Limit | Waited::Quiet | Waited::Told => None,
+    };
+    Ok(Ended::from_drained(&program, status, pipes.drain(), limit, bounded, waited == Waited::Told))
 }

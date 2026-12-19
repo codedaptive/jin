@@ -18,8 +18,8 @@ fn r87_a_stopped_run_ends_a_process_that_left_its_group() {
     let mut command = std::process::Command::new("/opt/homebrew/bin/python3");
     command.args(["-c", &script]).stdout(std::process::Stdio::null());
     let mut child = cjin_runner::own_group(&mut command).spawn().unwrap();
-    let status = cjin_runner::wait_bounded(&mut child, Duration::from_secs(2)).unwrap();
-    assert!(status.is_none(), "the run was not stopped at its limit");
+    let waited = cjin_runner::wait_watched(&mut child, Duration::from_secs(2), None).unwrap();
+    assert_eq!(waited, cjin_runner::Waited::Limit, "the run was not stopped at its limit");
     let pid = std::fs::read_to_string(&pid).unwrap();
     let mut gone = false;
     for _ in 0..100 {

@@ -2,8 +2,10 @@
 use crate::ListingError;
 
 #[test]
-fn only_the_bound_leaves_the_listing_pending() {
+fn the_bound_or_a_stop_leaves_the_listing_pending() {
+    let told = crate::told_to_stop("x");
     for (text, pending) in [
+        (told.as_str(), true),
         ("x was stopped at the bound --within gave this invocation", true),
         ("4:x was stopped at the 5 s deadline, with every process it started.", false),
         ("build failed", false),

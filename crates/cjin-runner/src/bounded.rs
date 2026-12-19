@@ -1,13 +1,6 @@
 use std::process::{Child, Command, ExitStatus};
 use std::time::{Duration, Instant};
 
-pub fn wait_bounded(child: &mut Child, limit: Duration) -> Result<Option<ExitStatus>, String> {
-    Ok(match wait_watched(child, limit, None)? {
-        Waited::Exited(status) => Some(status),
-        Waited::Limit | Waited::Quiet | Waited::Told => None,
-    })
-}
-
 #[derive(Clone)]
 pub struct Watch(std::sync::Arc<std::sync::Mutex<Instant>>);
 

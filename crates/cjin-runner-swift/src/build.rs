@@ -23,7 +23,7 @@ impl Swift<'_> {
         let cwd = self.ctx.evaluator.top().join(&package.root);
         let done = command::run(&swift, &["build", "--build-tests", "--scratch-path", &scratch, "--jobs", &jobs], &cwd)
             .map(|_| before).map_err(|e| {
-                if e.starts_with("4:") || cjin_runner::at_bound(&e) {
+                if e.starts_with("4:") || cjin_runner::at_bound(&e) || cjin_runner::ended_by_stop(&e) {
                     return e;
                 }
                 format!("the Swift build of the tests of {} failed: {e}", shown(&package.root))

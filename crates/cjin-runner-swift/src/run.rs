@@ -24,7 +24,7 @@ impl Swift<'_> {
         let found = package.test_target_of(&file).ok_or_else(|| RunError::unknown(&case.id))?;
         let (target, module) = (found.name.clone(), found.module.clone());
         let built = self.build(runner, &package).map_err(|e| {
-            if e.starts_with("4:") || cjin_runner::at_bound(&e) { e } else { format!("4:{e}") }
+            if e.starts_with("4:") || cjin_runner::at_bound(&e) || cjin_runner::ended_by_stop(&e) { e } else { format!("4:{e}") }
         })?;
         let swift = self.swift(Some(runner));
         let scratch = self.scratch(&package.root)?;
@@ -43,6 +43,9 @@ impl Swift<'_> {
         command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
         self.note(UNTRACED);
         let started = Instant::now();
+        if cjin_runner::stop_requested() {
+            return Err(RunError::Bounded { message: cjin_runner::told_to_stop(&case.id), kept: vec![None; cases.len()] });
+        }
         let mut child = cjin_runner::own_group(&mut command).spawn().map_err(|e| format!("4:{swift} test: {e}"))?;
         let (pipes, watch) = cjin_runner::Pipes::watched(&mut child, test_ended);
         let (limit, by_bound) = cjin_runner::test_limit(cases.len());

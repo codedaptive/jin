@@ -51,6 +51,10 @@ fn stop_helper() {
         let ended = cjin_runner::run_bounded(&mut command).unwrap();
         let error = ended.output("x").unwrap_err();
         assert!(cjin_runner::ended_by_stop(&error), "{error}");
+        let skipped = cjin_runner::run_bounded(Command::new("sh").current_dir(dir.path()).args(["-c", "touch started"])).unwrap();
+        assert!(skipped.status.is_none());
+        assert!(skipped.told);
+        assert!(!dir.path().join("started").exists());
     }
     signal.join().unwrap();
     let pid = std::fs::read_to_string(pid).unwrap();
