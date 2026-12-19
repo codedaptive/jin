@@ -106,12 +106,11 @@ mod protected_untraced;
 mod protected_untraced_tests;
 pub use protected_untraced::protected_untraced;
 
-/// A complete, successful listing of one source: its registration rows and its test ids.
 pub struct Discovery {
     pub rows: Vec<Row>,
     pub tests: Vec<String>,
-    /// Names excluded from the inventory by the test framework.
     pub ignored: Vec<String>,
+    pub needs_features: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
