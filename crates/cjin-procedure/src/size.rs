@@ -1,4 +1,5 @@
 use crate::prove::{Decision, Run};
+use crate::report_plan::{listed, Unlistable};
 use crate::spare::listed_tests;
 use crate::stored::stored;
 use cjin_cases::TestCase;
@@ -40,11 +41,15 @@ impl Run<'_> {
         Ok(self.size_line(size, false))
     }
 
-    pub(crate) fn plan_size(&self) -> Result<String, String> {
+    pub(crate) fn plan_size(&self, unlistable: &Unlistable) -> Result<String, String> {
         let world = self.world;
         let mut size = Size::default();
-        for (id, level) in &self.order {
-            let Some(Decision::Picked(picked)) = self.decided.get(&(id.clone(), level.clone())) else { continue };
+        for node @ (id, level) in &self.order {
+            let Some(Decision::Picked(picked)) = self.decided.get(node) else { continue };
+            let failed = unlistable.get(node).map_or(&[][..], |(_, roots)| roots.as_slice());
+            for (source, _) in failed {
+                size.unknown.insert(format!("{source} (its listing failed)"));
+            }
             let mut tests: BTreeMap<String, Vec<String>> = BTreeMap::new();
             if let Some(all) = &picked.all {
                 match self.current_tests(id, level, picked)? {
@@ -59,7 +64,7 @@ impl Run<'_> {
                 }
             }
             let mut doubtful = BTreeSet::new();
-            for (file, why) in picked.files.iter().chain(&picked.uncertain) {
+            for (file, why) in picked.files.iter().chain(&picked.uncertain).filter(|(file, _)| listed(failed, file)) {
                 let Some(known) = listed_tests(world, &self.scope, id, file, picked, self.ask.include_ignored)? else {
                     size.unknown.insert(file.clone());
                     continue;
@@ -83,8 +88,10 @@ impl Run<'_> {
             for (test, why) in tests {
                 let Some(case) = world.config.runners.iter().find_map(|runner| TestCase::parse(&test, runner)) else { continue };
                 let file = crate::write::file_of(world, &test)?.unwrap_or_default();
-                files.insert(test.clone(), file);
-                cases.push((case, why));
+                if listed(failed, &file) {
+                    files.insert(test, file);
+                    cases.push((case, why));
+                }
             }
             let changed = self.scope.changed.get(&(id.clone(), level.clone())).cloned().unwrap_or_default();
             let mut judged = stored(world, &self.scope, id, level, &changed, cases, &files, false)?;

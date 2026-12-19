@@ -7,6 +7,7 @@ use crate::spare::spare_unlisted;
 use crate::holds::broken;
 use crate::known::Known;
 use crate::level::Step;
+use crate::report_plan::Unlistable;
 use crate::scope::Scope;
 use crate::select::{select, Selection};
 use crate::{Ask, Proved, World};
@@ -242,8 +243,8 @@ impl Run<'_> {
         Ok(Decision::Picked(picked))
     }
 
-    pub(crate) fn unlistable(&self) -> Result<BTreeMap<(String, String), (String, Vec<String>)>, String> {
-        let mut out: BTreeMap<(String, String), (String, Vec<String>)> = BTreeMap::new();
+    pub(crate) fn unlistable(&self) -> Result<Unlistable, String> {
+        let mut out = Unlistable::new();
         for (id, level) in &self.order {
             let Some(Decision::Picked(picked)) = self.decided.get(&(id.clone(), level.clone())) else { continue };
             let roots: BTreeSet<(String, String)> = self.needed(id, picked)?.into_iter()
@@ -254,15 +255,14 @@ impl Run<'_> {
                         "its tests cannot be known: the last listing of {source} failed for the files it holds now ({why}). Fix \
                          what stopped it."
                     ), Vec::new()));
-                    entry.1.push(target);
+                    entry.1.push((source, target));
                 }
             }
         }
         Ok(out)
     }
 
-    pub(crate) fn plan(&self, report: &mut Report, unlistable: &BTreeMap<(String, String), (String, Vec<String>)>,
-        known: &BTreeMap<String, Known>) {
+    pub(crate) fn plan(&self, report: &mut Report, unlistable: &Unlistable, known: &BTreeMap<String, Known>) -> Result<(), String> {
         let mut named = BTreeSet::new();
         let reached = |file: &String| self.scope.guessed.contains(file) || self.scope.reach.values().any(|r| r.tests.contains_key(file));
         let touched: BTreeSet<String> = self.scope.touched_undeclared().into_iter().filter(reached)
@@ -274,7 +274,7 @@ impl Run<'_> {
                 report.planned.push(format!("{id} {level}: {why}"));
             }
             let failed_roots = unknown_roots.map_or(&[][..], |(_, roots)| roots.as_slice());
-            let listed = |file: &&String| !failed_roots.iter().any(|root| crate::scope::within(std::slice::from_ref(root), file));
+            let listed = |file: &str| crate::report_plan::listed(failed_roots, file);
             let before = report.planned.len();
             if let Some(all) = &picked.all {
                 report.planned.push(format!("{id} {level}: every test ({all})"));
@@ -309,6 +309,9 @@ impl Run<'_> {
                 report.planned.push(format!("{id} {level}: the tests in {file} no earlier run saw read the change ({})", why.join(", ")));
             }
             for (test, why) in &picked.ids {
+                if unknown_roots.is_some() && crate::write::file_of(self.world, test)?.as_deref().is_some_and(|file| !listed(file)) {
+                    continue;
+                }
                 report.planned.push(format!("{id} {level}: {test}, if it is a test of this level ({})", why.join(", ")));
             }
             if report.planned.len() == before && unknown_roots.is_none() {
@@ -326,6 +329,7 @@ impl Run<'_> {
         if !self.decided.is_empty() {
             report.findings.push("--plan lists nothing and builds nothing: stored results are judged when the tests are listed.".into());
         }
+        Ok(())
     }
 
     pub(crate) fn undeclared_planned(&self) -> BTreeSet<String> {

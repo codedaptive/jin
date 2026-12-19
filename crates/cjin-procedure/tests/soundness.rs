@@ -73,10 +73,42 @@ fn plan_lists_the_listed_picks_beside_the_unknown_line() {
         repo.reaches.get_mut("a/src.py").unwrap().push(file.into());
     }
     repo.edit("a/src.py", "2");
-    repo.prove("zut", Some("a"), false, false);
-    let (report, _) = repo.prove("zut", Some("a"), true, false);
+    assert!(repo.prove("zut", Some("a"), false, false).1.is_err());
+    let (report, proved) = repo.prove("zut", Some("a"), true, false);
+    proved.unwrap();
     assert!(report.planned.iter().any(|line| line.contains("zone:a zut: its tests cannot be known: the last listing of py:a/bad failed")), "{}", report.text());
     assert!(report.planned.iter().any(|line| line.contains("zone:a zut: the tests in a/good/test_good.py (")), "{}", report.text());
+    assert!(!report.planned.iter().any(|line| line.contains("a/bad/test_bad.py") || line.contains(&id("a/bad/test_bad.py"))), "{}", report.text());
+    assert!(!report.planned.iter().any(|line| line.contains("no test")), "{}", report.text());
+    let size = report.size.as_ref().unwrap();
+    assert!(size.contains("py:a/bad (its listing failed)"), "{size}");
+    assert!(!size.contains("no test"), "{size}");
+}
+
+#[test]
+fn plan_leaves_out_a_stored_failure_inside_a_failed_root() {
+    let mut repo = Repo::new();
+    repo.roots = vec!["a/good".into(), "a/bad".into()];
+    repo.cargo_roots.clear();
+    for file in ["a/good/test_good.py", "a/bad/test_bad.py", "a/bad/test_peer.py"] {
+        repo.states.insert(file.into(), "1".into());
+        repo.base.insert(file.into(), "1".into());
+        repo.declared.push((file.into(), "zut".into()));
+        repo.outcomes.insert(id(file), if file == "a/bad/test_bad.py" { "fail" } else { "pass" }.into());
+        repo.reaches.get_mut("a/src.py").unwrap().push(file.into());
+    }
+    repo.edit("a/src.py", "2");
+    let (first, proved) = repo.prove("zut", Some("a"), false, false);
+    proved.unwrap();
+    assert!(first.ran.iter().any(|run| run.case.id == id("a/bad/test_bad.py") && run.outcome == "fail"), "{}", first.text());
+    assert!(!repo.store.observations_of(&[id("a/bad/test_bad.py")]).unwrap().is_empty());
+    repo.edit("a/bad/test_peer.py", "2");
+    repo.broken = vec!["py:a/bad".into()];
+    assert!(repo.prove("zut", Some("a"), false, false).1.is_err());
+    let (report, proved) = repo.prove("zut", Some("a"), true, false);
+    proved.unwrap();
+    assert!(report.planned.iter().any(|line| line.contains("its tests cannot be known") && line.contains("py:a/bad")), "{}", report.text());
+    assert!(!report.planned.iter().any(|line| line.contains(&format!("{}, if it is a test of this level", id("a/bad/test_bad.py")))), "{}", report.text());
 }
 
 #[test]
