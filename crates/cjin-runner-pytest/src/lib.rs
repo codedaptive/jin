@@ -71,7 +71,7 @@ impl Runner for Pytest<'_> {
             Err(error) => (nodes::nodes(&run.output), Err(error)),
         };
         let tests: Vec<_> = nodes.into_iter().map(|node| format!("{}:{node}", runner.name)).collect();
-        let pending = |message, tracer_fault| ListingError::Pending { message, tracer_fault, tests: tests.clone() };
+        let pending = |message| ListingError::Pending { message, tracer_fault: false, tests: tests.clone() };
         if let Some(error) = cjin_execution::startup_error(root, &run.unseen) {
             return Err(error.into());
         }
@@ -92,17 +92,17 @@ impl Runner for Pytest<'_> {
                 }
                 Failed::Incomplete => format!("incomplete pytest listing for {root}."),
             };
-            pending(message, false)
+            pending(message)
         })?;
         let read = ctx.read_rows(&run);
         if let Some(file) = read.untracked.first() {
             let message = cjin_execution::untracked_read(&format!("Listing {root}"), file);
-            return Err(pending(message, false));
+            return Err(pending(message));
         }
         rows.extend(read.rows);
         rows.extend(ctx.evaluator.list_rows(root));
         for data in run.output.lines().filter_map(|line| line.strip_prefix("CJIN_ENV ")) {
-            session_rows(ctx, data, &mut rows).map_err(|message| pending(message, false))?;
+            session_rows(ctx, data, &mut rows).map_err(|message| pending(message))?;
         }
         rows.extend(session::common(&ctx.config.caller_env).map(|key| ctx.evaluator.now(cjin_rows::ENV, key)));
         rows.push(ctx.evaluator.now(DECL, "platform"));

@@ -83,7 +83,7 @@ fn bare_test_modules_with_the_same_name_collect_separately() {
 }
 
 #[test]
-fn incomplete_collection_never_replaces_an_inventory() {
+fn incomplete_or_failed_listings_are_not_tracer_faults() {
     fixture("pytest", &[], |ctx| {
         for (code, output, prefix) in [
             (0, "CJIN_NODE sample/test_a.py::test_one\n", "incomplete"),
