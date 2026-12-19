@@ -1,8 +1,8 @@
-use super::RunError;
+use crate::{Reason, RunError};
 
 impl RunError {
     pub fn unknown(id: &str) -> Self {
-        Self::Pending { message: format!("unknown test {id}"), fault: None, tracer_fault: false, tree_changed: false, retry_on_change: None, reads: Vec::new() }
+        Self::no_result(id, Reason::Unclear)
     }
 }
 

@@ -38,13 +38,17 @@ both!(editing_an_input_during_the_run_refuses_the_result, |lang| {
 });
 
 #[test]
-fn skipping_is_an_error_and_never_proves() {
+fn a_skip_is_counted_and_is_no_result() {
     let repo = Python.repo();
     Python.add(&repo, "skip", "", "import pytest; pytest.skip('fixture')");
     repo.commit();
-    let report = repo.full(1);
-    assert_eq!(test(&report, &Python.id("skip"))["outcome"], "error", "{report}");
-    repo.json(&["proven"], 1);
+    let id = Python.id("skip");
+    let report = repo.full(0);
+    assert_eq!(test(&report, &id)["outcome"], "skipped", "{report}");
+    assert!(report["skipped"].to_string().contains(id.as_str()), "{report}");
+    let again = repo.full(0);
+    assert_eq!(test(&again, &id)["outcome"], "skipped", "{again}");
+    assert_eq!(again["answered"], 0, "{again}");
 }
 
 both!(tracer_start_failure_refuses_before_test_execution, |lang| {
