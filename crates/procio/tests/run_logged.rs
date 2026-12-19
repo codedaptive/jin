@@ -130,12 +130,12 @@ fn stop_requested_logged_helper() {
     if row == "late" {
         let before = procio::runs_ended();
         procio::request_stop();
-        thread::sleep(procio::STOP_GRACE);
-        let mut run_spec = spec(shell("sleep 30", ""), &dir);
-        run_spec.hang_window = Duration::from_secs(120);
-        let report = run_logged(&run_spec);
+        let report = run_logged(&spec(shell("touch started", ""), &dir));
         assert_eq!(report.outcome, Outcome::Told);
-        assert_eq!(procio::runs_ended() - before, 1);
+        assert_eq!(report.wall, Duration::ZERO);
+        assert_eq!(report.cpu, None);
+        assert!(!dir.path("started").exists());
+        assert_eq!(procio::runs_ended(), before);
         return;
     }
     let command = match row.as_str() {

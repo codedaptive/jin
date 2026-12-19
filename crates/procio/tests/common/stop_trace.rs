@@ -9,7 +9,7 @@ fn traced_run_obeys_stop() {
         .args(["--ignored", "--exact", "stop_trace::helper", "--test-threads=1"])
         .env("PROCIO_TRACE_STOP", "1")
         .output().unwrap();
-    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+    assert!(output.status.success(), "{} {}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
 }
 
 #[test]
@@ -20,7 +20,7 @@ fn helper() {
     #[cfg(unix)]
     let mut cmd = {
         let mut cmd = Cmd::new("/bin/sh");
-        cmd.args = ["-c", "echo ready > ready; sleep 30"].into_iter().map(Into::into).collect();
+        cmd.args = ["-c", "sleep 30 & echo $! > pid; wait"].into_iter().map(Into::into).collect();
         cmd
     };
     #[cfg(windows)]
@@ -35,16 +35,31 @@ fn helper() {
     spec.hang_window = Duration::from_secs(120);
     spec.limit = Some(Duration::from_secs(45));
     spec.tick = Duration::from_millis(100);
-    let ready = dir.path("ready");
+    let before = procio::runs_ended();
+    let ready = dir.path(if cfg!(unix) { "pid" } else { "ready" });
     let signal = std::thread::spawn(move || {
         let deadline = Instant::now() + Duration::from_secs(30);
-        while !ready.exists() {
+        while std::fs::read_to_string(&ready).map_or(true, |s| s.trim().is_empty()) {
             assert!(Instant::now() < deadline, "traced program did not start");
             std::thread::sleep(Duration::from_millis(20));
         }
+        let requested = Instant::now();
         procio::request_stop();
+        requested
     });
     let traced = run_traced(&spec, &CleanRun::default());
-    signal.join().unwrap();
+    let ended = Instant::now();
+    let requested = signal.join().unwrap();
     assert_eq!(traced.report.outcome, Outcome::Told);
+    assert!(ended.duration_since(requested) >= procio::STOP_GRACE);
+    assert_eq!(procio::runs_ended(), before + 1);
+    #[cfg(unix)]
+    {
+        let pid = std::fs::read_to_string(dir.path("pid")).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while Command::new("kill").args(["-0", pid.trim()]).output().unwrap().status.success() {
+            assert!(Instant::now() < deadline, "child {pid} still alive");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
 }

@@ -1,4 +1,4 @@
-use crate::stop_due::stop_due_at;
+use crate::stop_due_at::stop_due_at;
 
 #[test]
 fn first_request_allows_two_seconds_and_second_ends_grace() {

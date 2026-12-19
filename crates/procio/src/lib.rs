@@ -58,6 +58,8 @@ mod macos;
 #[cfg(any(unix, windows))]
 mod make_scratch_home;
 mod measured;
+#[cfg(any(unix, windows))]
+mod not_launched;
 mod outcome;
 #[cfg(any(unix, windows))]
 mod other_load;
@@ -137,6 +139,7 @@ mod note_run_end;
 mod runs_ended;
 mod stop_clock;
 mod stop_due;
+mod stop_due_at;
 mod stop_grace;
 mod stop_requested;
 mod stop_requests;
@@ -292,7 +295,7 @@ mod spawn_writer_tests;
 #[cfg(test)]
 mod stop_cause_now_tests;
 #[cfg(test)]
-mod stop_due_tests;
+mod stop_due_at_tests;
 #[cfg(all(test, unix))]
 mod tree_of_tests;
 #[cfg(test)]
