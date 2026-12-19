@@ -53,10 +53,8 @@ esac"#));
             let Err(cjin_runner::RunError::Bounded { message, .. }) = result else { panic!("{result:?}") };
             assert!(cjin_runner::ended_by_stop(&message));
             assert!(!message.starts_with("4:"));
-        } else if lost {
-            assert!(matches!(result, Err(cjin_runner::RunError::Fatal(e)) if e.contains("ReadLost")));
-            assert!(store.programs(&case.id).unwrap().is_empty());
         } else {
+            assert_eq!(runner.notes().iter().any(|note| note.contains("compiler (ReadLost)")), lost, "{result:?}");
             let Err(cjin_runner::RunError::Learned(keys)) = result else { panic!("{result:?}") };
             assert_eq!(runner.protected(), ["/opt/homebrew/bin/dart", "/usr/bin/codesign"]);
             assert_eq!(keys, ["a/bin/the-program"]);

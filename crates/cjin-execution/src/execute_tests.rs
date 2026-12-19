@@ -55,7 +55,7 @@ fn execute_told_quiet_run_is_not_a_startup_fault() {
         program: "suite".into(), cases: 2, args: vec![], cwd: "/repo".into(), env: vec![],
         rows: vec![], graph: None, quiet: Some(Duration::from_secs(1)), grace: Duration::ZERO,
     };
-    let why = match execute(&ctx, &case, SystemTime::UNIX_EPOCH, command, |_| Ok(()), &|_| {}, &|_| {}) {
+    let why = match execute(&ctx, &case, SystemTime::UNIX_EPOCH, command, |_| Ok(()), &|_| {}, &|_| {}, &|_| {}) {
         Ok(run) => run.why,
         Err(refused) => match refused.error {
             RunError::Bounded { message, .. } => message,
@@ -103,7 +103,7 @@ fn execute_refuses_a_run_whose_declared_outside_file_changed() {
             program: "python".into(), cases: 1, args: vec![], cwd: "/repo".into(), env: vec![],
             rows: vec![], graph: None, quiet: None, grace: Duration::ZERO,
         };
-        match execute(&ctx, &case, SystemTime::UNIX_EPOCH, command, |_| Ok(()), &|_| {}, &|_| {}) {
+        match execute(&ctx, &case, SystemTime::UNIX_EPOCH, command, |_| Ok(()), &|_| {}, &|_| {}, &|_| {}) {
             Err(refused) if pending => {
                 assert!(matches!(refused.error, RunError::Pending { tree_changed: true, retry_on_change: None, .. }),
                     "{label}: {:?}", refused.error);
@@ -119,11 +119,12 @@ fn execute_refuses_a_run_whose_declared_outside_file_changed() {
 fn classify_run(
     cases: usize, code: Option<i32>, output: &str, untracked: Vec<String>, trace: Traced,
     classify: impl FnOnce(crate::TraceInputs<'_>) -> Result<(), String>,
-) -> (Result<super::TestRun, Box<super::Refused>>, Vec<String>) {
-    let tracer = Fake::new([Traced {
-        code, told: code.is_none(), output: output.into(), reads: ["/repo/bin/codeteam-land".into()].into(),
-        ..trace
-    }]);
+) -> (Result<super::TestRun, Box<super::Refused>>, Vec<String>, Vec<String>) {
+    let mut traced = Traced { code, told: code.is_none(), output: output.into(), ..trace };
+    if traced.reads.is_empty() {
+        traced.reads = ["/repo/bin/codeteam-land".into()].into();
+    }
+    let tracer = Fake::new([traced]);
     let ctx = Execution {
         config: &Default::default(), tracked: &["src/a.rs".into(), "docs/b.md".into()].into(), evaluator: &Source {
             top: "/repo".into(), untracked, reads: vec![Row::new(WT, "bin/codeteam-land", "absent")],
@@ -139,10 +140,13 @@ fn classify_run(
         rows: vec![], graph: None, quiet: None, grace: Duration::ZERO,
     };
     let notes = std::cell::RefCell::new(Vec::new());
-    let result = execute(&ctx, &case, SystemTime::UNIX_EPOCH, command, classify, &|_| {}, &|note| {
-        notes.borrow_mut().push(note.to_owned());
-    });
-    (result, notes.into_inner())
+    let faults = std::cell::RefCell::new(Vec::new());
+    let result = execute(
+        &ctx, &case, SystemTime::UNIX_EPOCH, command, classify, &|_| {},
+        &|note| notes.borrow_mut().push(note.to_owned()),
+        &|fault| faults.borrow_mut().push(fault.to_owned()),
+    );
+    (result, notes.into_inner(), faults.into_inner())
 }
 
 #[test]
@@ -155,12 +159,13 @@ fn unknown_inputs_keep_the_result_and_cover_every_tracked_file() {
         (2, 0, "1 passed in 0.01s", true, "pass", vec![note]),
         (1, 0, "1 passed in 0.01s", false, "pass", vec![]),
     ] {
-        let (result, named) = classify_run(cases, Some(code), output, vec![], Traced::default(), |trace| {
+        let (result, named, faults) = classify_run(cases, Some(code), output, vec![], Traced::default(), |trace| {
             if unknown { trace.inputs_not_known.push(note.into()); }
             Ok(())
         });
         let actual = result.as_ref().map(|run| run.outcome.as_str()).map_err(|r| &r.error);
         assert_eq!(actual, Ok(expected), "{cases}: {output}");
+        assert!(faults.is_empty(), "{cases}: {faults:?}");
         assert_eq!(named, notes, "{cases}: {output}");
         let run = result.map_err(|r| r.error).unwrap();
         for (kind, file) in [
@@ -184,10 +189,11 @@ fn execute_keeps_worktree_reads_on_refusal() {
         ("deselected test", Some(5), "1 deselected in 0.00s", vec![], false, "gone"),
         ("told to stop", None, "", vec![], false, "told"),
     ] {
-        let (result, named) = classify_run(1, code, output, untracked, Traced::default(), |trace| {
+        let (result, named, faults) = classify_run(1, code, output, untracked, Traced::default(), |trace| {
             if unknown { trace.inputs_not_known.push("/repo/prog (inputs not known): p:test".into()); }
             Ok(())
         });
+        assert!(faults.is_empty(), "{reason}: {faults:?}");
         assert!(named.is_empty(), "{reason}: {named:?}");
         let refused = result.unwrap_err();
         assert!(match (expected, &refused.error) {
@@ -218,10 +224,11 @@ fn execute_keeps_results_beside_a_tracer_fault_and_holds_only_on_edit() {
                 unseen: if label.starts_with("unseen") { vec![unseen.into()] } else { vec![] },
                 ..Default::default()
             };
-            let (result, faults) = classify_run(1, Some(code), output, vec![], trace, |inputs| {
+            let (result, named, faults) = classify_run(1, Some(code), output, vec![], trace, |inputs| {
                 if label == "edited" { *inputs.changed = Some("src/x.py".into()); }
                 Ok(())
             });
+            assert!(named.is_empty(), "{label}: {named:?}");
             let result = result.as_ref().map_err(|refused| &refused.error);
             if label == "edited" {
                 assert!(matches!(result, Err(RunError::Pending {
@@ -232,7 +239,13 @@ fn execute_keeps_results_beside_a_tracer_fault_and_holds_only_on_edit() {
             let run = result.unwrap();
             if let Some(expected) = label.strip_prefix("unseen ") {
                 assert_eq!(run.outcome, expected, "{label}");
-                assert!(matches!(faults.as_slice(), [fault] if fault.contains(unseen) && !fault.contains("left child")),
+                for (kind, file) in [
+                    (WT, "src/a.rs"), (WT, "docs/b.md"), (cjin_rows::LIST, ""), (cjin_rows::LIST, "src"), (cjin_rows::LIST, "docs"),
+                ] {
+                    let row = Row::new(kind, file, "fixed");
+                    assert!(!run.group.iter().any(|(_, _, rows)| rows.contains(&row)), "{label}: {row:?}");
+                }
+                assert!(matches!(faults.as_slice(), [fault] if fault.contains(unseen)),
                     "{label}: {faults:?}");
             } else {
                 assert_eq!(run.outcome, label);

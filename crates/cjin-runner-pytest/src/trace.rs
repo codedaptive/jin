@@ -44,6 +44,9 @@ impl Pytest<'_> {
         let mut reports = results::Reports::new();
         let mut code = None;
         let mut unscanned = None;
+        let record_note = |note: &str| {
+            self.notes.lock().unwrap_or_else(|e| e.into_inner()).insert(note.to_owned());
+        };
         let result = execute(
             ctx,
             case,
@@ -66,9 +69,8 @@ impl Pytest<'_> {
             &|program| {
                 self.protected.lock().unwrap_or_else(|e| e.into_inner()).insert(program.to_owned());
             },
-            &|note| {
-                self.notes.lock().unwrap_or_else(|e| e.into_inner()).insert(note.to_owned());
-            },
+            &record_note,
+            &record_note,
         );
         let _ = std::fs::remove_file(&selected);
         let early = results::read_failed(&failed);

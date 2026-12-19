@@ -11,6 +11,7 @@ pub fn execute(
     classify: impl FnOnce(super::TraceInputs<'_>) -> Result<(), String>,
     protected: &dyn Fn(&str),
     inputs_not_known: &dyn Fn(&str),
+    faulted: &dyn Fn(&str),
 ) -> Result<TestRun, Box<Refused>> {
     let Command { program, cases, args, cwd, mut env, mut rows, mut graph, quiet, grace } = command;
     rows.push(ctx.evaluator.now(DECL, "platform"));
@@ -91,7 +92,8 @@ pub fn execute(
             return Err(Box::new(Refused { error: bounded(), inputs }));
         }
         match checked {
-            Ok(fault) => notes.extend(fault),
+            Ok(Some(fault)) => faulted(&fault),
+            Ok(None) => {}
             Err(error) => return Err(Box::new(Refused { error, inputs })),
         }
         for program in super::take_protected(&mut causes.into_iter().map(String::from).collect()) {

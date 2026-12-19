@@ -9,7 +9,6 @@ pub(super) fn observations(
 ) -> Result<Option<String>, RunError> {
     let unseen: Vec<_> = unseen.iter().copied().filter(|entry| !entry.ends_with(" (Protected)")).collect();
     let unannounced = |entry: &&str| entry.ends_with(" (NotInjected)");
-    let tracer_fault = scans.is_some() || unseen.iter().any(|e| !unannounced(e));
     let mut reasons = Vec::new();
     if !unseen.is_empty() {
         reasons.push(format!("{id}: the tracer could not see {}. Its reads are unknown.", unseen.join(", ")));
@@ -19,9 +18,6 @@ pub(super) fn observations(
     }
     if let Some(error) = scans {
         reasons.push(format!("{id}: {error}."));
-    }
-    if tracer_fault {
-        reasons.push("Repeat the same command.".into());
     }
     let fault = (!reasons.is_empty()).then(|| reasons.join(" "));
     let message = match (edited, refusal) {

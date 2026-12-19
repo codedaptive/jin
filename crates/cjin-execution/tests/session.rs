@@ -39,7 +39,9 @@ fn run(
     let started = begin(&ctx);
     prepare(&evaluator, &mut command);
     let faults = std::cell::RefCell::new(Vec::new());
-    let result = execute(&ctx, &case, started, command, |_| Ok(()), &|_| {}, &|msg| faults.borrow_mut().push(msg.to_owned()));
+    let result = execute(&ctx, &case, started, command, |_| Ok(()), &|_| {}, &|_| {}, &|msg| {
+        faults.borrow_mut().push(msg.to_owned());
+    });
     result.map(|run| (run, faults.into_inner())).map_err(|refused| refused.error)
 }
 
@@ -127,7 +129,7 @@ fn lost_record_names_the_case_and_only_the_fault() {
     assert_eq!(result.outcome, "pass");
     let [error] = faults.as_slice() else { panic!("{faults:?}") };
     assert!(error.starts_with("p:test") && error.contains("bin/sync (ReadLost)"), "{error}");
-    assert!(!error.contains("Protected") && error.contains("Repeat the same command"), "{error}");
+    assert!(!error.contains("Protected") && !error.contains("Repeat the same command"), "{error}");
 }
 
 #[test]

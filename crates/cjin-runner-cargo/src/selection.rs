@@ -56,6 +56,8 @@ impl Cargo<'_> {
         }, &|note| {
             self.notes.lock().unwrap_or_else(|e| e.into_inner()).insert(note.to_owned());
             inputs_not_known.set(true);
+        }, &|fault| {
+            self.notes.lock().unwrap_or_else(|e| e.into_inner()).insert(fault.to_owned());
         }).map_err(|refused| Refused::into_error(*refused))?;
         drop(shared);
         let new: BTreeSet<_> = used.difference(&known).cloned().collect();
