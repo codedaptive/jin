@@ -6,7 +6,7 @@ use cjin_cases::{TestCase, TestKind};
 use cjin_nodes::ROOT;
 use cjin_report::Answer;
 use cjin_rows::{Row, CLAIM, LIST, NODE, STAT, WT};
-use cjin_store::{groups_for, CARGO_EVIDENCE};
+use cjin_store::{groups_for, Newest, CARGO_EVIDENCE};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(crate) struct Stored {
@@ -56,7 +56,10 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
             Some(_) => scope.reaching(world, &changed.files, file)?,
             None => Vec::new(),
         };
-        let newest = regs.latest_key.get(&case.id).and_then(|key| regs.by_test.get(&case.id)?.get(key));
+        let newest = match regs.latest_key.get(&case.id) {
+            Some(Newest::Usable(key)) => regs.by_test.get(&case.id).and_then(|keys| keys.get(key)),
+            _ => None,
+        };
         let newest_rows = newest.map(|rows| cjin_diff::expand_groups(rows, &groups)).unwrap_or_default();
         let mut claimed: BTreeSet<String> = reaching.into_iter().collect();
         claimed.extend(newest_rows.iter().filter(|r| r.kind == CLAIM).map(|r| r.name.clone()));
@@ -69,7 +72,8 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
         let mut seen = Vec::new();
         let mut held = Vec::new();
         let mut foreign = BTreeSet::new();
-        for (key, rows) in regs.by_test.get(&case.id).into_iter().flatten() {
+        let unusable = matches!(regs.latest_key.get(&case.id), Some(Newest::Unusable));
+        for (key, rows) in regs.by_test.get(&case.id).filter(|_| !unusable).into_iter().flatten() {
             if cargo && !key.starts_with(CARGO_EVIDENCE) {
                 continue;
             }
