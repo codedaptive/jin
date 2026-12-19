@@ -26,6 +26,7 @@ mod holders;
 mod manifest;
 mod names;
 mod package;
+mod place_listed;
 mod results;
 mod run;
 mod stored_file;
@@ -41,7 +42,7 @@ use cjin_cases::{path_within, RunnerConfig, TestCase};
 use cjin_execution::Execution;
 use cjin_rows::{Row, WT};
 use cjin_runner::{Discovery, ListingError, RunError, Runner, TestRun};
-use cjin_ting::Ting;
+use cjin_ting::{Ting, TingError};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -51,6 +52,7 @@ pub struct Swift<'a> {
     pub ctx: Execution<'a>,
     visible: &'a BTreeSet<String>,
     ting: Option<&'a (dyn Ting + Sync)>,
+    ting_failed: OnceLock<TingError>,
     packages: Mutex<BTreeMap<String, Package>>,
     built: Mutex<BTreeMap<String, Result<BTreeMap<String, String>, String>>>,
     jobs: AtomicUsize,
@@ -70,7 +72,7 @@ impl<'a> Swift<'a> {
     pub fn new(ctx: Execution<'a>, visible: &'a BTreeSet<String>, ting: Option<&'a (dyn Ting + Sync)>, jobs: usize) -> Self {
         Swift {
             builds: TestBuilds::new(ctx.state, ctx.evaluator.top(), None),
-            ctx, visible, ting, packages: Mutex::default(), built: Mutex::default(), jobs: AtomicUsize::new(jobs.max(1)),
+            ctx, visible, ting, ting_failed: OnceLock::new(), packages: Mutex::default(), built: Mutex::default(), jobs: AtomicUsize::new(jobs.max(1)),
             notes: Mutex::default(), driver: OnceLock::new(),
             unplaced_holders: Mutex::default(), planning: false,
         }
@@ -241,16 +243,17 @@ fn shown(root: &str) -> &str {
 }
 
 impl Runner for Swift<'_> {
+    fn ting_not_ready(&self) -> Option<TingError> { self.ting_failed.get().cloned() }
+
     fn list(&self, runner: &RunnerConfig, root: &str) -> Result<Discovery, ListingError> {
         let package = self.package(runner, root)?;
         let all_tests: Vec<&Target> = package.targets.iter().filter(|t| t.test).collect();
         let targets: Vec<Target> = package.targets.iter()
             .filter(|t| t.test && (path_within(root, &t.folder) || path_within(&t.folder, root))).cloned().collect();
         let mut rows = vec![self.ctx.evaluator.now(WT, &cjin_cases::path_join(&package.root, "Package.swift"))];
-        let mut tests = Vec::new();
         let pending = |message: String| ListingError::Pending { message, tracer_fault: false, tests: Vec::new() };
         if targets.is_empty() {
-            return Ok(Discovery { rows, tests, ignored: Vec::new() });
+            return Ok(Discovery { rows, tests: Vec::new(), ignored: Vec::new() });
         }
         let ting = self.ting.ok_or_else(|| pending("the Swift runner needs Ting to place the tests SwiftPM lists (ruling 58).".into()))?;
         self.build(runner, &package)?;
@@ -273,43 +276,15 @@ impl Runner for Swift<'_> {
                 ours.push((id, target));
             }
         }
-        let mut found: BTreeMap<&str, BTreeMap<String, Vec<cjin_ting::Declaration>>> = BTreeMap::new();
-        for target in &targets {
-            let names: BTreeSet<String> = ours.iter().filter(|(_, t)| t.name == target.name)
-                .filter_map(|(id, t)| owner_and_name(&t.module, id).map(|(_, name)| name)).collect();
-            if names.is_empty() {
-                continue;
-            }
-            let names: Vec<String> = names.into_iter().collect();
-            let answer = ting.declared_all(&names, &target.folder).map_err(|e| pending(format!(
-                "Ting cannot say where the tests of {} are declared ({e}), so its listing is incomplete. Run ccting sync, then \
-                 list again.", target.folder
-            )))?;
-            found.insert(target.name.as_str(), answer);
-        }
         if !unplaced.is_empty() {
             return Err(pending(unplaced.join("\n")));
         }
-        let mut new_holders = BTreeMap::new();
-        for (id, target) in ours {
-            let name = owner_and_name(&target.module, id).map(|(_, name)| name).unwrap_or_default();
-            let declared: Vec<cjin_ting::Declaration> = found.get(target.name.as_str()).and_then(|f| f.get(&name)).into_iter().flatten()
-                .filter(|d| target.declares(&d.path)).cloned().collect();
-            match names::place_among(&declared, &target.module, id, &target.folder) {
-                Ok(file) if path_within(root, &file) || path_within(&file, root) => tests.push(format!("{}:{file}::{id}", runner.name)),
-                Ok(_) => {}
-                Err(_) if path_within(root, &target.folder) || path_within(&target.folder, root) => {
-                    let test_id = format!("{}:{}/::{id}", runner.name, target.folder);
-                    let sources: Vec<String> = target.files.iter().filter(|f| target.declares(f) && f.ends_with(".swift")).cloned().collect();
-                    let named: Vec<String> = sources.iter().filter(|f| declared.iter().any(|d| &d.path == *f)).cloned().collect();
-                    let candidates = if named.is_empty() { sources } else { named };
-                    self.unplaced_holders.lock().unwrap_or_else(|e| e.into_inner()).insert(test_id.clone(), candidates.clone());
-                    new_holders.insert(test_id.clone(), candidates);
-                    tests.push(test_id);
-                }
-                Err(_) => {}
-            }
+        let to_ask = if self.ting_failed.get().is_some() { &[][..] } else { &targets[..] };
+        let (tests, new_holders, ting_not_ready) = place_listed::place_listed(ting, &runner.name, root, to_ask, &ours);
+        if let Some(e) = ting_not_ready {
+            let _ = self.ting_failed.set(e);
         }
+        self.unplaced_holders.lock().unwrap_or_else(|e| e.into_inner()).extend(new_holders.clone());
         if !self.planning {
             let folders: Vec<String> = targets.iter().map(|t| t.folder.clone()).collect();
             holders::save(self.ctx.state, &package.root, &manifest_hash(self.ctx.evaluator.top(), &package.root), &folders, &new_holders);

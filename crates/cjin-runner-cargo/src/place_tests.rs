@@ -1,5 +1,6 @@
 // codechi:test zut
 use crate::Cargo;
+use cjin_runner::Runner;
 use cjin_cases::{JinConfig, RunnerConfig};
 use cjin_execution::Execution;
 use cjin_rows::{ReadRows, Row, RowSource};
@@ -56,7 +57,7 @@ impl Ting for Fake {
 }
 
 #[test]
-fn place_preserves_earlier_answers_and_falls_back_on_ting_error() {
+fn place_keeps_answers_stops_and_returns_first_ting_error() {
     let rows = [
         ("other_error", Some(TingError::Other("question failed".into())), "a/src/"),
         ("not_ready", Some(TingError::NotReady(NotReady::Failed("question failed".into()))), "a/src/"),
@@ -65,7 +66,7 @@ fn place_preserves_earlier_answers_and_falls_back_on_ting_error() {
     let mut failures = Vec::new();
     for (name, error, b_file) in rows {
         let result = std::panic::catch_unwind(|| {
-            let fake = Fake { error, calls: Mutex::new(Vec::new()) };
+            let fake = Fake { error: error.clone(), calls: Mutex::new(Vec::new()) };
             let visible: BTreeSet<String> = ["a/src/lib.rs".into(), "a/src/m.rs".into(), "a/src/n.rs".into()].into();
             let config = JinConfig::default();
             let tracer = tracer_fake::Fake::new([]);
@@ -78,9 +79,17 @@ fn place_preserves_earlier_answers_and_falls_back_on_ting_error() {
 
             let result = cargo.place(&runner, &ids, &harnesses);
             assert!(result.is_ok(), "{name}: place should succeed, got {result:?}");
+            assert_eq!(cargo.ting_not_ready(), error, "{name}: placement error");
             let placed = cargo.placed.lock().unwrap();
             assert_eq!(placed.get(&ids[0]).map(String::as_str), Some("a/src/m.rs"), "{name}: first placement");
             assert_eq!(placed.get(&ids[1]).map(String::as_str), Some(b_file), "{name}: second placement");
+            drop(placed);
+            if error.is_some() {
+                let later = String::from("r:a/unit/a::later");
+                cargo.place(&runner, std::slice::from_ref(&later), &harnesses).unwrap();
+                assert_eq!(cargo.placed.lock().unwrap().get(&later).map(String::as_str), Some("a/src/"), "{name}: later placement");
+                assert_eq!(cargo.ting_not_ready(), error, "{name}: first error retained");
+            }
             assert_eq!(*fake.calls.lock().unwrap(), vec![
                 ("declared".into(), vec!["t1".into(), "t2".into()], "a".into()),
                 ("declared".into(), vec!["n".into()], "a".into()),

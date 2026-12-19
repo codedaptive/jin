@@ -2,7 +2,7 @@ use super::ask_ting::ask_ting;
 use super::place_names::{segment, shared_names};
 use super::Cargo;
 use cjin_cases::{path_within, RunnerConfig, TestCase, TestKind};
-use std::cell::Cell;
+use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet};
 
 impl Cargo<'_> {
@@ -17,7 +17,7 @@ impl Cargo<'_> {
             }
         }
         let empty = BTreeSet::new();
-        let failed = Cell::new(false);
+        let failed = self.ting_failed.get().cloned().map(OnceCell::from).unwrap_or_default();
         for ((root, harness), cases) in by_harness {
             let compiled = harnesses.get(&harness).unwrap_or(&empty);
             let sources: Vec<&String> = compiled.iter().filter(|f| f.ends_with(".rs")).collect();
@@ -85,7 +85,9 @@ impl Cargo<'_> {
             }
             for (guess, cases) in doubtful {
                 let names: Vec<String> = cases.iter().filter_map(|case| segment(case, 1)).collect::<BTreeSet<_>>().into_iter().collect();
-                let there = if failed.get() { None } else { ting.mentioned_all(&names, &guess).inspect_err(|_| failed.set(true)).ok() };
+                let there = if failed.get().is_some() { None } else {
+                    ting.mentioned_all(&names, &guess).map_err(|e| { let _ = failed.set(e); }).ok()
+                };
                 for case in cases {
                     let named = there.as_ref().zip(segment(case, 1)).and_then(|(there, name)| there.get(&name));
                     if named.is_some_and(|at| at.iter().any(|p| p == &guess)) {
@@ -95,6 +97,9 @@ impl Cargo<'_> {
                     }
                 }
             }
+        }
+        if let Some(e) = failed.into_inner() {
+            let _ = self.ting_failed.set(e);
         }
         Ok(())
     }
