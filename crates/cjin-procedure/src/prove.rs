@@ -5,6 +5,7 @@ use crate::wide_reason::TING;
 use crate::failing::failing;
 use crate::spare::spare_unlisted;
 use crate::holds::broken;
+use crate::kept::Kept;
 use crate::known::Known;
 use crate::level::Step;
 use crate::scope::Scope;
@@ -13,6 +14,7 @@ use crate::{Ask, Proved, World};
 use cjin_nodes::ROOT;
 use cjin_report::Report;
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 #[derive(Clone)]
@@ -26,6 +28,7 @@ pub(crate) struct Run<'a> {
     pub missing: &'a MissingStore<'a>,
     pub world: &'a World<'a>,
     pub ask: &'a Ask,
+    pub kept: &'a Mutex<Kept>,
     pub scope: Scope,
     pub left: BTreeMap<(String, String), BTreeSet<String>>,
     pub decided: BTreeMap<(String, String), Decision>,
@@ -52,6 +55,7 @@ pub fn prove(world: &World, ask: &Ask, report: &mut Report) -> Result<Proved, St
 pub fn prove_on_clock(
     world: &World, ask: &Ask, report: &mut Report, clock: &(dyn Fn() -> Duration + Sync),
 ) -> Result<Proved, String> {
+    let kept = Mutex::new(Kept::default());
     let missing = MissingStore::new(world.store);
     let bounded = BoundedRows::new(world.rows, clock, CHECK_BUDGET);
     let node = ask.zone.as_ref().map_or_else(|| ROOT.to_string(), |z| format!("zone:{z}"));
@@ -64,11 +68,11 @@ pub fn prove_on_clock(
     let world = &World { store: &missing, rows: &bounded, ready: &ready, ..*world };
     let fallback = |reason: String, report: &mut Report| {
         crate::stop_ending::stop_ending(&reason, report)
-            .unwrap_or_else(|| attempt(world, &missing, &bounded, ask, Some(reason), report))
+            .unwrap_or_else(|| attempt(world, &missing, &bounded, &kept, ask, Some(reason), report))
     };
     let result = match world.ting.ready() {
         Err(reason) => fallback(reason.to_string(), report),
-        Ok(()) => match attempt(world, &missing, &bounded, ask, None, report) {
+        Ok(()) => match attempt(world, &missing, &bounded, &kept, ask, None, report) {
             Err(error) if error.starts_with(TING) => {
                 *report = Report::default();
                 fallback(error[TING.len()..].to_string(), report)
@@ -79,14 +83,24 @@ pub fn prove_on_clock(
     report.check_deadline = bounded.deadline();
     world.runners.finish();
     report.findings.extend(world.runners.notes());
+    if !ask.plan {
+        crate::retain::retain(world, report, &kept.into_inner().unwrap_or_else(|e| e.into_inner()));
+    }
     if let Some(line) = missing.said() {
         (world.say)(&line);
     }
     result
 }
 
-fn attempt(world: &World, missing: &MissingStore, bound: &BoundedRows, ask: &Ask, wide: Option<String>, report: &mut Report)
-    -> Result<Proved, String> {
+fn attempt(
+    world: &World,
+    missing: &MissingStore,
+    bound: &BoundedRows,
+    kept: &Mutex<Kept>,
+    ask: &Ask,
+    wide: Option<String>,
+    report: &mut Report,
+) -> Result<Proved, String> {
     let scope = Scope::open(world, ask, wide, &mut report.findings)?;
     report.wide = scope.wide.clone();
     let ignored = crate::ignored::stored_ignored(world)?;
@@ -96,6 +110,7 @@ fn attempt(world: &World, missing: &MissingStore, bound: &BoundedRows, ask: &Ask
     }
     let mut run = Run {
         bound,
+        kept,
         ignored,
         missing,
         world, ask, scope, decided: BTreeMap::new(), order: Vec::new(), listed: BTreeMap::new(), unlisted: Vec::new(), prepared: BTreeMap::new(), product: BTreeSet::new(),

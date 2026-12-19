@@ -6,6 +6,10 @@ are `rit`.
 
 | Public operation | Condition | Test |
 |---|---|---|
+| `prove` | A call closes with its folder and the confirmed or saved result and receipt ids; plan and proven do not close it. | `retention_saved`, `retention_held`, `retention_plan`, `retention_proven` |
+| `prove` | A saving call prunes once even without a call record; a call that saved nothing does not prune. | `retention_saved`, `retention_held`, `retention_no_call` |
+| `prove` | Pruning receives the live folders and commits, or none when git has no answer or fails without a finding. | `retention_live`, `retention_live_none`, `retention_live_error` |
+| `MissingStore` | Retention calls forward to the store, except writes skipped when unusable; starting a call still forwards. | `retention_forwarders_usable`, `retention_forwarders_unusable` |
 | `prove`, `--plan` | 11.9: a changed Rust, Python or Swift file in scope that no runner covers (roots, pytest's every .py, Ting's reach to a root test, a stored result's reads or build inputs) is refused as a fault (exit 4, before `--plan` output and before any build) naming the file; other kinds, deleted files and zones not visited are not | `no_runner_refuses` |
 | `prove` | The tests the change reaches run; when every test of the level holds the receipt is written, with each file's hash. | `run_and_write` |
 | `prove` | A receipt that matches the code is trusted and said: nothing below it runs. | `trust` |
