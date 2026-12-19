@@ -20,16 +20,40 @@ enum StopCase {
     Orphan,
 }
 
+fn grandchild_script(pid_file: &std::path::Path) -> String {
+    let path = pid_file.to_string_lossy().replace('\'', "''");
+    format!(
+        "$p = Start-Process -PassThru -WindowStyle Hidden -FilePath ping -ArgumentList '-n','120','127.0.0.1'; \
+         Set-Content -LiteralPath '{path}.tmp' -Value $p.Id; \
+         Move-Item -LiteralPath '{path}.tmp' -Destination '{path}'"
+    )
+}
+
+fn powershell(script: &str) -> (std::process::Child, cjin_runner::Family) {
+    let mut command = Command::new("powershell");
+    command.args(["-NoProfile", "-NonInteractive", "-Command", script]).stdout(Stdio::null()).stderr(Stdio::null());
+    cjin_runner::held_spawn(&mut command).unwrap()
+}
+
+#[test]
+fn a_normal_end_leaves_what_the_call_left() {
+    let dir = tempfile::tempdir().unwrap();
+    let pid_file = dir.path().join("pid");
+    let (mut child, mut family) = powershell(&grandchild_script(&pid_file));
+    let end = family.wait(&mut child, Some(Instant::now() + Duration::from_secs(20))).unwrap();
+    assert!(matches!(end, cjin_runner::WaitEnd::Exited(_)), "{end:?}");
+    drop(family);
+    let pid: u32 = std::fs::read_to_string(&pid_file).unwrap().trim().parse().unwrap();
+    std::thread::sleep(Duration::from_secs(2));
+    assert!(alive(pid), "grandchild {pid} died after a normal end");
+    assert!(Command::new("taskkill").args(["/F", "/PID", &pid.to_string()]).output().unwrap().status.success());
+}
+
 fn stopped_tree(case: StopCase) {
     let dir = tempfile::tempdir().unwrap();
     let pid_file = dir.path().join("pid");
     let ready_file = dir.path().join("ready");
-    let path = pid_file.to_string_lossy().replace('\'', "''");
-    let grandchild_script = format!(
-        "$p = Start-Process -PassThru -WindowStyle Hidden -FilePath ping -ArgumentList '-n','120','127.0.0.1'; \
-         Set-Content -LiteralPath '{path}.tmp' -Value $p.Id; \
-         Move-Item -LiteralPath '{path}.tmp' -Destination '{path}'"
-    );
+    let grandchild_script = grandchild_script(&pid_file);
     let script = match case {
         StopCase::Orphan => {
             let encoded_script = grandchild_script.replace('\'', "''");
@@ -44,13 +68,14 @@ fn stopped_tree(case: StopCase) {
         }
         _ => format!("{grandchild_script}; Start-Sleep 120"),
     };
-    let mut command = Command::new("powershell");
-    command.args(["-NoProfile", "-NonInteractive", "-Command", &script]).stdout(Stdio::null()).stderr(Stdio::null());
-    let (mut child, mut family) = cjin_runner::held_spawn(&mut command).unwrap();
+    let (mut child, mut family) = powershell(&script);
     let child_pid = child.id();
 
     if matches!(case, StopCase::Orphan) {
-        assert!(cjin_runner::wait_bounded(&mut child, &mut family, Duration::from_secs(20)).unwrap().is_none(), "the child exited before its limit");
+        assert_eq!(
+            family.wait(&mut child, Some(Instant::now() + Duration::from_secs(20))).unwrap(),
+            cjin_runner::WaitEnd::Deadline,
+        );
         assert!(ready_file.exists(), "the intermediate did not exit before the stop");
     } else {
         let deadline = Instant::now() + Duration::from_secs(20);
@@ -60,7 +85,10 @@ fn stopped_tree(case: StopCase) {
         assert!(pid_file.exists(), "the grandchild pid file did not appear within 20 seconds");
         match case {
             StopCase::StopTree => cjin_runner::stop_tree(&mut child),
-            StopCase::AtLimit => assert!(cjin_runner::wait_bounded(&mut child, &mut family, Duration::from_secs(8)).unwrap().is_none(), "the child exited before its limit"),
+            StopCase::AtLimit => assert_eq!(
+                family.wait(&mut child, Some(Instant::now() + Duration::from_secs(8))).unwrap(),
+                cjin_runner::WaitEnd::Deadline,
+            ),
             StopCase::Orphan => unreachable!(),
         }
     }
