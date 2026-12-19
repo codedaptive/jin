@@ -50,9 +50,12 @@ esac"#));
         };
         let runner = Cargo::new(ctx, ctx.tracked).with_build_reads(&store);
         let result = runner.run(&case);
-        if stop.is_some() {
+        if let Some(kind) = stop {
             let Err(cjin_runner::RunError::Bounded { message, .. }) = result else { panic!("{result:?}") };
-            assert_eq!(cjin_runner::stop_kind(&message), stop);
+            match kind {
+                StopKind::Ended => assert_eq!(message, cjin_runner::told_to_stop("the Cargo build")),
+                StopKind::Refused => assert_eq!(message, cjin_runner::refused_by_stop("the Cargo build")),
+            }
             assert!(!message.starts_with("4:"));
         } else if lost {
             assert!(matches!(result, Err(cjin_runner::RunError::Fatal(e)) if e.contains("ReadLost")));

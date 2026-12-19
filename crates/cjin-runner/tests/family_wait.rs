@@ -9,7 +9,7 @@ fn alive(pid: &str) -> bool {
 }
 
 #[test]
-fn wait_stoppable_ends_an_orphan_that_left_the_process_group() {
+fn family_wait_ends_an_orphan_that_left_the_process_group() {
     let dir = tempfile::tempdir().unwrap();
     let pidfile = dir.path().join("pid");
     let perl = r#"my $pid = fork(); die "fork failed" unless defined $pid; if ($pid) { sleep 1; exit; } POSIX::setsid(); open(my $f, '>', $ARGV[0]) or die $!; print $f $$; close($f); sleep 30;"#;

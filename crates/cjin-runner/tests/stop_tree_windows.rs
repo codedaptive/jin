@@ -126,6 +126,6 @@ macro_rules! stop_cases {
 
 stop_cases! {
     stop_tree => StopCase::StopTree,
-    wait_bounded_at_its_limit => StopCase::AtLimit,
-    wait_bounded_ends_an_orphaned_grandchild => StopCase::Orphan,
+    family_wait_at_its_limit => StopCase::AtLimit,
+    family_wait_ends_an_orphaned_grandchild => StopCase::Orphan,
 }
