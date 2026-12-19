@@ -1,4 +1,5 @@
 mod files;
+mod least_need;
 mod outcome;
 mod record;
 mod schedule;
@@ -56,12 +57,7 @@ impl Launch {
         ready: impl Fn(Duration) -> bool + Sync,
         run: impl Fn(&[&TestCase]) -> Result<Vec<TestRun>, RunError> + Sync,
     ) -> Result<(), String> {
-        let units = self.units(cases);
-        let starts: Vec<usize> = units.iter().scan(0, |at, unit| {
-            let start = *at;
-            *at += unit.len();
-            Some(start)
-        }).collect();
+        let (starts, units): (Vec<_>, Vec<_>) = self.units(cases).into_iter().unzip();
         let mut left = outcome::Left { refusals: report.refusal.take().into_iter().collect(), ..outcome::Left::default() };
         let mut handled = vec![false; cases.len()];
         let mut read_left_out = Vec::new();

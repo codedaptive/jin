@@ -102,7 +102,7 @@ fn save_findings(launch: &Launch, db: &dyn Store, report: &mut Report, runs: &[C
     for Completed { case, run, .. } in runs {
         if run.input_gap > 0 && candidates.insert(launch.file(case)) {
             let file = launch.file(case);
-            let message = format!("{file} is a per-case candidate. At least one case used {} fewer inputs than the file union. Jin will retry cases separately on the next change. To require this on every machine, set [feedback] per_case = [{file:?}].", run.input_gap);
+            let message = format!("{file} is a per-case candidate. At least one case used {} fewer inputs than the file union. To require this on every machine, set [feedback] per_case = [{file:?}].", run.input_gap);
             findings.push(Finding::Feedback { kind: "per_case", tests: std::slice::from_ref(&case.id), message });
         }
         if run.outcome == "error" {
