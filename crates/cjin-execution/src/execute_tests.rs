@@ -1,5 +1,6 @@
 // codechi:test zut
-use super::{execute, Command, Execution, RunError, TestCase, TestKind};
+use super::{execute, Command, Execution, RunError, TestCase};
+use cjin_cases::TestKind;
 use cjin_rows::{ReadRows, Row, RowSource, ABSENT, OUT, WT};
 use cjin_tracer::Traced;
 use std::collections::{BTreeMap, BTreeSet};
@@ -83,7 +84,7 @@ fn execute_carries_and_inherits_caller_env() {
         ),
         (
             "pytest", TestKind::Pytest { node: "test.py::test".into() },
-            vec![Row::new(cjin_rows::ENV, "FEATURE", "digest-a")],
+            vec![Row::new(cjin_rows::ENV, "FEATURE", "digest-a"), Row::new(cjin_rows::ENV, "SSH_AUTH_SOCK", "digest-b")],
         ),
     ] {
         let result = std::thread::spawn(move || {

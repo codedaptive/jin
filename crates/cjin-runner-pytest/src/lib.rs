@@ -56,7 +56,7 @@ impl Runner for Pytest<'_> {
             ["-c", &script, "--collect-only", "--rootdir=.", "-q", "-p", "no:cacheprovider", target]
                 .iter().map(|s| s.to_string()).collect();
         let env = python_env(ctx);
-        let carried: Vec<_> = cjin_execution::carried_env(&ctx.config.caller_env, true)
+        let carried: Vec<_> = ctx.config.caller_env.iter()
             .map(|key| ctx.evaluator.now(cjin_rows::ENV, key)).collect();
         let (limit, bounded) = cjin_runner::build_limit();
         let mut run = ctx.tracer.trace(&python, &args, ctx.evaluator.top(),

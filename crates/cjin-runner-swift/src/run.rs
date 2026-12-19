@@ -35,7 +35,7 @@ impl Swift<'_> {
         command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
         self.note(UNTRACED);
         let mut rows = vec![ctx.evaluator.now(DECL, "platform")];
-        rows.extend(cjin_execution::carried_env(&ctx.config.caller_env, false).map(|var| ctx.evaluator.now(ENV, var)));
+        rows.extend(ctx.config.caller_env.iter().map(|var| ctx.evaluator.now(ENV, var)));
         let started = Instant::now();
         if cjin_runner::stop_requested() {
             return Err(RunError::Bounded { message: cjin_runner::told_to_stop(&case.id), kept: vec![None; cases.len()] });

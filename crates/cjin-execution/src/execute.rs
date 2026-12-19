@@ -1,5 +1,5 @@
 use super::{Command, Execution, Refused, Stop};
-use cjin_cases::{TestCase, TestKind};
+use cjin_cases::TestCase;
 use cjin_rows::{session, Row, DECL, ENV};
 use cjin_runner::{RunError, TestRun};
 
@@ -16,7 +16,7 @@ pub fn execute(
     let Command { program, cases, args, cwd, mut env, mut rows, mut graph, quiet, grace, mut untracked } = command;
     rows.push(ctx.evaluator.now(DECL, "platform"));
     let keep = session::inherited(&ctx.config.caller_env, true);
-    for var in super::carried_env(&ctx.config.caller_env, matches!(case.kind, TestKind::Pytest { .. })) {
+    for var in &ctx.config.caller_env {
         rows.push(ctx.evaluator.now(ENV, var));
     }
     if cfg!(target_os = "macos") && ctx.tools.is_some() && !env.iter().any(|(name, _)| name == "JIN_SYSTEM_TOOLS") {
