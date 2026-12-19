@@ -228,11 +228,13 @@ dependencies = [
  "cjin-tracer-procio",
  "cjin-tree",
  "cjin-zonemap",
+ "libc",
  "notify",
  "rusqlite",
  "serde_json",
  "store-memory",
  "tempfile",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
