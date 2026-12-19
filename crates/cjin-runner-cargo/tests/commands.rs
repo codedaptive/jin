@@ -31,6 +31,80 @@ mod rebuild;
 mod libraries;
 
 #[test]
+fn host_probe_start_fault() {
+    let Some(dir) = fixture() else { return };
+    let top = dir.join("work");
+    fs::create_dir_all(&top).unwrap();
+    script(&top.join("cargo"), "echo '{}'");
+    let evaluator = Evaluator::new(&top);
+    let ctx = Execution {
+        config: &JinConfig::default(), evaluator: &evaluator, state: &dir,
+        tracer: &tracer_fake::Fake::new([]), tracked: &Default::default(), events: None, tools: None,
+    };
+    let result = Cargo::new(ctx, ctx.tracked).workspace_meta("a");
+    assert_eq!(result.unwrap_err(), "4:rustc: rustc -vV: not installed\ntool fault: tool-missing; slower path: rustc installed, then the same command");
+}
+
+#[test]
+fn host_probe_answer_fault() {
+    let Some(dir) = fixture() else { return };
+    let top = dir.join("work");
+    fs::create_dir_all(&top).unwrap();
+    script(&top.join("cargo"), "echo '{}'");
+    let evaluator = Evaluator::new(&top);
+    let ctx = Execution {
+        config: &JinConfig::default(), evaluator: &evaluator, state: &dir,
+        tracer: &tracer_fake::Fake::new([]), tracked: &Default::default(), events: None, tools: None,
+    };
+    for (body, expected) in [
+        ("echo 'error: broken' >&2; exit 3",
+         "4:rustc: rustc -vV: exited with 3: error: broken\ntool fault: tool-failed; slower path: rustc -vV run by hand until it answers, then the same command"),
+        ("echo 'release: 1.0'",
+         "4:rustc: rustc -vV: printed no host: line\ntool fault: tool-failed; slower path: rustc -vV run by hand until it answers, then the same command"),
+    ] {
+        script(&top.join("rustc"), body);
+        let result = Cargo::new(ctx, ctx.tracked).workspace_meta("a");
+        assert_eq!(result.unwrap_err(), expected, "{body}");
+    }
+}
+
+#[test]
+fn doctest_listing_start_fault() {
+    let Some(dir) = fixture() else { return };
+    let top = dir.join("work");
+    fs::create_dir_all(top.join("a")).unwrap();
+    fs::create_dir_all(top.join("target")).unwrap();
+    let metadata = json!({"target_directory":top.join("target"),"packages":[{
+        "id":"a","name":"alpha","manifest_path":top.join("a/Cargo.toml"),
+        "targets":[{"name":"sample","kind":["lib"]}]
+    }],"resolve":{"nodes":[{"id":"a","deps":[]}]}});
+    script(&top.join("rustc"), "echo 'host: test-target'");
+    let cargo = top.join("cargo");
+    script(&cargo, &format!(r#"case "$1" in
+        metadata) echo '{metadata}' ;;
+        build) /bin/chmod -x "$0" ;;
+        *) exit 1 ;;
+    esac"#));
+    let config = RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["a".into()], program: None };
+    let evaluator = Evaluator::new(&top);
+    let ctx = Execution {
+        config: &JinConfig { runners: vec![config.clone()], ..Default::default() }, evaluator: &evaluator,
+        state: &dir, tracer: &tracer_fake::Fake::new([]), tracked: &Default::default(), events: None, tools: None,
+    };
+    let runner = Cargo::new(ctx, ctx.tracked);
+    runner.prebuild_cargo(&["a".into()]);
+    let result = runner.list(&config, "a");
+    let Err(cjin_runner::ListingError::Fatal(message)) = result else { panic!("{:?}", result.err()) };
+    let cargo = cargo.display();
+    let lines: Vec<_> = message.lines().collect();
+    assert_eq!(lines.len(), 2, "{message}");
+    assert!(lines[0].starts_with(&format!("4:{cargo}: {cargo} test --doc")), "{message}");
+    assert!(lines[0].ends_with("Permission denied (os error 13)"), "{message}");
+    assert!(lines[1].starts_with(&format!("tool fault: tool-failed; slower path: {cargo} test --doc")), "{message}");
+    assert!(lines[1].ends_with(" run by hand until it answers, then the same command"), "{message}");
+}
+
+#[test]
 fn each_root_selection_builds_its_own_packages_and_never_the_workspace() {
     let Some(dir) = fixture() else { return };
     let top = dir.join("work");

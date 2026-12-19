@@ -17,6 +17,28 @@ use procio::{run, which, Cmd, ProcError};
 
 const MISSING: &str = "procio-no-such-program-zit";
 
+#[cfg(unix)]
+#[test]
+fn spawn_error_of_classifies_start_failure() {
+    use std::io::{Error, ErrorKind};
+
+    for (program, kind, missing) in [
+        ("/no/such/dir/tool", ErrorKind::NotFound, true),
+        ("/bin/sh", ErrorKind::NotFound, false),
+        ("/no/such/dir/tool", ErrorKind::PermissionDenied, false),
+    ] {
+        let command = Command::new(program);
+        match procio::spawn_error_of(&command, Error::from(kind)) {
+            ProcError::NotFound { program: actual } if missing => assert_eq!(actual, program),
+            ProcError::Spawn { program: actual, io } if !missing => {
+                assert_eq!(actual, program);
+                assert_eq!(io.kind(), kind);
+            }
+            other => panic!("{program} {kind:?}: unexpected {other:?}"),
+        }
+    }
+}
+
 #[test]
 fn true_exits_zero_with_empty_output() {
     #[cfg(unix)]
@@ -213,17 +235,25 @@ fn run_returns_while_a_grandchild_holds_both_pipes() {
         let result = run(&Cmd { cwd: Some(dir.0.clone()), timeout, ..shell(script, "") });
         let pid = fs::read_to_string(dir.path("pid")).unwrap().trim().to_string();
         let alive = Command::new("kill").args(["-0", &pid]).stderr(Stdio::null()).status().unwrap().success();
+        let children = Command::new("pgrep").args(["-P", &pid]).output();
+        let shell_name = Command::new("ps").args(["-o", "ucomm=", "-p", &pid]).output().unwrap().stdout;
+        let shell_name = String::from_utf8(shell_name).unwrap();
+        let shell_name = shell_name.trim().rsplit('/').next().unwrap().to_string();
         let gone = kill_and_wait_gone(&pid);
+        let sleep = String::from_utf8(children.unwrap().stdout).unwrap();
+        let sleep = sleep.trim();
+        assert!(!sleep.is_empty());
         assert!(alive, "holder {pid} was not alive when run returned, timeout {timeout:?}");
         assert!(gone, "holder {pid} still exists after kill");
         let out = result.unwrap();
         assert_eq!(out.code, Some(3));
         assert_eq!(out.stdout, b"out\n");
         assert_eq!(out.stderr, b"err\n");
-        assert_eq!(
-            out.held_open,
-            Some("sh exited with its output held open by a process it left; what came later was not read".to_string())
-        );
+        let line = out.held_open.unwrap();
+        let mut holders = [(pid.parse::<u32>().unwrap(), shell_name.as_str()), (sleep.parse().unwrap(), "sleep")];
+        holders.sort_unstable();
+        let [first, second] = holders.map(|(pid, name)| format!("{name}, pid {pid}"));
+        assert_eq!(line, format!("sh exited with its output held open by processes it left ({first}; {second}); what came later was not read"));
     }
 }
 

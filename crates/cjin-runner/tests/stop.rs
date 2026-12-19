@@ -43,8 +43,8 @@ fn stop_helper() {
         sender.send(requested).unwrap();
     });
     if row == "watched" {
-        let mut child = cjin_runner::own_group(&mut command).spawn().unwrap();
-        assert_eq!(cjin_runner::wait_watched(&mut child, Duration::from_secs(45), None).unwrap(), cjin_runner::Waited::Told);
+        let (mut child, mut family) = cjin_runner::held_spawn(&mut command).unwrap();
+        assert_eq!(cjin_runner::wait_watched(&mut child, &mut family, Duration::from_secs(45), None).unwrap(), cjin_runner::Waited::Told);
         assert!(receiver.recv().unwrap().elapsed() >= cjin_runner::STOP_GRACE);
         assert_eq!(cjin_runner::runs_ended() - before, 1);
     } else {
@@ -53,7 +53,9 @@ fn stop_helper() {
         assert!(cjin_runner::ended_by_stop(&error), "{error}");
         let skipped = cjin_runner::run_bounded(Command::new("sh").current_dir(dir.path()).args(["-c", "touch started"])).unwrap();
         assert!(skipped.status.is_none());
-        assert!(skipped.stopped);
+        assert_eq!(skipped.stop, Some(cjin_runner::StopKind::Refused));
+        let error = cjin_runner::git_call(dir.path(), &["status"], None).unwrap_err();
+        assert_eq!(error, cjin_runner::refused_by_stop("git status"));
         assert!(!dir.path().join("started").exists());
     }
     signal.join().unwrap();

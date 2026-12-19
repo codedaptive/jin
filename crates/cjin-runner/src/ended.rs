@@ -1,3 +1,4 @@
+use crate::StopKind;
 use std::process::ExitStatus;
 use std::time::Duration;
 
@@ -8,21 +9,21 @@ pub struct Ended {
     pub limit: Duration,
     pub bounded: bool,
     pub held: bool,
-    pub stopped: bool,
+    pub stop: Option<StopKind>,
 }
 
 impl Ended {
     pub(crate) fn from_drained(
         program: &str, end: crate::WaitEnd, drained: crate::Drained, limit: Duration, bounded: bool,
     ) -> Self {
-        let (status, stopped) = match end {
-            crate::WaitEnd::Exited(status) => (Some(status), false),
-            crate::WaitEnd::Deadline => (None, false),
-            crate::WaitEnd::Stopped => (None, true),
+        let (status, stop) = match end {
+            crate::WaitEnd::Exited(status) => (Some(status), None),
+            crate::WaitEnd::Deadline => (None, None),
+            crate::WaitEnd::Stopped => (None, Some(StopKind::Ended)),
         };
         let held = drained.held && status.is_some();
         if held {
-            crate::held_open(program);
+            crate::held_open_by(program, &drained.holders);
         }
         Self {
             status,
@@ -31,13 +32,15 @@ impl Ended {
             limit,
             bounded,
             held,
-            stopped,
+            stop,
         }
     }
 
     pub fn output(self, what: &str, reason: &str) -> Result<String, String> {
-        if self.stopped {
-            return Err(crate::told_to_stop(what));
+        match self.stop {
+            Some(StopKind::Refused) => return Err(crate::refused_by_stop(what)),
+            Some(StopKind::Ended) => return Err(crate::told_to_stop(what)),
+            None => {}
         }
         match self.status {
             Some(status) if status.success() => Ok(self.stdout),
@@ -50,10 +53,10 @@ impl Ended {
         }
     }
 
-    pub(crate) fn too_late(limit: Duration, bounded: bool) -> Option<Ended> {
-        let stopped = crate::stop_requested();
+    pub(crate) fn too_late(limit: Duration, bounded: bool, stopped: bool) -> Option<Ended> {
         (stopped || (bounded && limit.is_zero())).then(|| Ended {
-            status: None, stdout: String::new(), stderr: String::new(), limit, bounded, held: false, stopped,
+            status: None, stdout: String::new(), stderr: String::new(), limit, bounded, held: false,
+            stop: stopped.then_some(StopKind::Refused),
         })
     }
 }

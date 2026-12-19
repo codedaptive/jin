@@ -1,15 +1,18 @@
 use super::TestBuilds;
-use crate::{Record, cache_choice::cache_choice, caches::caches, is_ancestor::is_ancestor};
+use crate::{Record, caches::caches};
+use cjin_runner::{cache_choice, commit_exists, is_ancestor};
 use std::{fs, path::PathBuf};
 
 impl TestBuilds {
-    pub(super) fn cached_build(&self, root: &str) -> Option<(PathBuf, Record)> {
-        let base = self.base.as_deref()?;
+    pub(super) fn cached_build(&self, root: &str) -> Result<Option<(PathBuf, Record)>, String> {
+        let Some(base) = self.base.as_deref() else { return Ok(None) };
         let dir = self.cache(root);
         let cached: Vec<_> = caches(&dir).into_iter().map(|(name, _)| name).collect();
-        let commit = cache_choice(base, &cached, &|a, b| is_ancestor(&self.top, a, b))?;
+        let Some(commit) = cache_choice(base, &cached, &|name| commit_exists(&self.top, name), &|a, b| is_ancestor(&self.top, a, b))? else {
+            return Ok(None);
+        };
         let cache = dir.join(&commit);
-        let record = Record::from_json(&fs::read_to_string(cache.join(".cjin-origin")).ok()?)?;
-        (record.commit == commit).then_some((cache, record))
+        let record = fs::read_to_string(cache.join(".cjin-origin")).ok().and_then(|text| Record::from_json(&text));
+        Ok(record.filter(|record| record.commit == commit).map(|record| (cache, record)))
     }
 }

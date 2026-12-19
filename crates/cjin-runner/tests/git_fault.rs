@@ -1,0 +1,59 @@
+// codechi:test zit
+#![cfg(unix)]
+use std::time::{Duration, Instant};
+use std::{env, fs, os::unix::fs::PermissionsExt, path::PathBuf, process::Command};
+
+struct KillSleeper(PathBuf);
+
+impl Drop for KillSleeper {
+    fn drop(&mut self) {
+        if let Ok(pid) = fs::read_to_string(&self.0) {
+            let _ = Command::new("/bin/kill").arg(pid.trim()).output();
+        }
+    }
+}
+
+#[test]
+fn git_failures_are_tool_faults_and_the_bound_is_not() {
+    let dir = tempfile::tempdir().unwrap();
+    let repo = dir.path().join("repo");
+    fs::create_dir(&repo).unwrap();
+    for args in [
+        vec!["init"],
+        vec!["config", "user.name", "Test User"],
+        vec!["config", "user.email", "test@example.invalid"],
+        vec!["commit", "--allow-empty", "-m", "initial"],
+    ] {
+        let out = Command::new("git").env("GIT_CONFIG_GLOBAL", "/dev/null").arg("-C").arg(&repo).args(args).output().unwrap();
+        assert!(out.status.success());
+    }
+    let missing = cjin_runner::commit_of(&repo, "no-such-rev").unwrap_err();
+    assert!(missing.starts_with("4:git rev-parse") && missing.ends_with("; tool fault: git; slower path: the same command once git answers"), "{missing}");
+    let head = Command::new("git").arg("-C").arg(&repo).args(["rev-parse", "HEAD"]).output().unwrap();
+    assert!(head.status.success());
+    let head = String::from_utf8(head.stdout).unwrap();
+    for (name, expected) in [(head.trim(), true), ("0000000000000000000000000000000000000000", false)] {
+        assert_eq!(cjin_runner::commit_exists(&repo, name), Ok(expected), "{name}");
+    }
+    let broken = dir.path().join("broken");
+    fs::create_dir(&broken).unwrap();
+    assert!(Command::new("git").arg("-C").arg(&broken).arg("init").status().unwrap().success());
+    fs::write(broken.join(".git/HEAD"), "garbage\n").unwrap();
+    let fault = cjin_runner::commit_exists(&broken, head.trim()).unwrap_err();
+    assert!(fault.starts_with("4:git cat-file -e") && fault.contains("tool fault: git"), "{fault}");
+    let invalid = cjin_runner::is_ancestor(&broken, head.trim(), "HEAD").unwrap_err();
+    assert!(invalid.starts_with("4:git merge-base") && invalid.contains("tool fault: git"), "{invalid}");
+    let hashed = cjin_runner::git_call(&repo, &["hash-object", "--stdin"], Some(b"hello\n".to_vec())).unwrap();
+    assert_eq!((hashed.status.code(), hashed.stdout), (Some(0), b"ce013625030ba8dba906f756967f9e9ca394464a\n".to_vec()));
+
+    let git = dir.path().join("git");
+    let _cleanup = KillSleeper(dir.path().join("pid"));
+    fs::write(&git, "#!/bin/sh\necho $$ > \"${0%/*}/pid\"\nexec sleep 30\n").unwrap();
+    fs::set_permissions(&git, fs::Permissions::from_mode(0o755)).unwrap();
+    let path = env::var_os("PATH").unwrap();
+    env::set_var("PATH", env::join_paths(std::iter::once(dir.path().to_owned()).chain(env::split_paths(&path))).unwrap());
+    cjin_runner::bound_invocation(Instant::now() + Duration::from_secs(1));
+    let bound = cjin_runner::commit_of(&repo, "HEAD").unwrap_err();
+    assert!(bound.starts_with("git rev-parse --verify --end-of-options HEAD^{commit} was stopped at the bound --within gave this invocation"), "{bound}");
+    assert!(!bound.contains("tool fault"), "{bound}");
+}

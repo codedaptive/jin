@@ -131,7 +131,7 @@ fn stop_requested_logged_helper() {
         let before = procio::runs_ended();
         procio::request_stop();
         let report = run_logged(&spec(shell("touch started", ""), &dir));
-        assert_eq!(report.outcome, Outcome::Told);
+        assert_eq!(report.outcome, Outcome::NotLaunched);
         assert_eq!(report.wall, Duration::ZERO);
         assert_eq!(report.cpu, None);
         assert!(!dir.path("started").exists());

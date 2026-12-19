@@ -1,6 +1,7 @@
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Outcome {
     Exited { code: i32 },
+    NotLaunched,
     Told,
     Hung,
     OverLimit,
