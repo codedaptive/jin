@@ -1,32 +1,28 @@
 // codechi:test rit
 use super::*;
 
-fn interrupted(body: &str) -> String {
-    let mut error = None;
+fn interrupted(body: &str) {
     fixture("pytest", &["sample/test_a.py"], |ctx| {
         let test = format!("import os, sys\ndef test_one():\n    {body}\n    os._exit(0)");
         std::fs::write(ctx.evaluator.top().join("sample/test_a.py"), test).unwrap();
         let case = TestCase::parse(ID, &ctx.config.runners[0]).unwrap();
-        error = Pytest::new(ctx).run(&case).err();
+        let run = Pytest::new(ctx).run(&case).unwrap();
+        assert_eq!(run.outcome, "error");
     });
-    match error {
-        Some(RunError::Pending { message, tracer_fault: true, tree_changed: false, .. }) => message,
-        other => panic!("expected a local trace fault, got {other:?}"),
-    }
 }
 
 #[test]
-fn missing_scans_are_a_tracer_fault() {
-    assert!(interrupted("pass").contains("cannot read pytest scans"));
+fn missing_scans_keep_the_error() {
+    interrupted("pass");
 }
 
 #[test]
-fn truncated_scans_are_a_tracer_fault() {
+fn truncated_scans_keep_the_error() {
     let body = r#"from __main__ import write_scans
     path = sys.orig_argv[3]
     write_scans(path, probes=['/missing.py'])
     os.truncate(path, os.path.getsize(path) - 1)"#;
-    assert!(interrupted(body).contains("incomplete pytest scans"));
+    interrupted(body);
 }
 
 #[test]
@@ -36,7 +32,8 @@ fn successive_traces_receive_distinct_scan_arguments_outside_the_environment() {
         let runner = Pytest::new(Execution { tracer: &tracer, ..ctx });
         let case = TestCase::parse(ID, &ctx.config.runners[0]).unwrap();
         for _ in 0..2 {
-            assert!(matches!(runner.run(&case), Err(RunError::Pending { tracer_fault: true, .. })));
+            let run = runner.run(&case).unwrap();
+            assert_eq!(run.outcome, "error");
         }
         let calls = tracer.calls.lock().unwrap();
         assert_ne!(calls[0].args[2], calls[1].args[2]);
@@ -70,14 +67,14 @@ def test_one():
 }
 
 #[test]
-fn interrupted_pytest_names_the_stop_and_keeps_the_trace_unproven() {
+fn interrupted_pytest_keeps_the_error_and_names_the_stop() {
     fixture("pytest", &[], |ctx| {
         let why = "it passed its 30 s deadline";
         let tracer = Fake::new([Traced { why: why.into(), ..Default::default() }]);
         let case = TestCase::parse(ID, &ctx.config.runners[0]).unwrap();
-        let error = Pytest::new(Execution { tracer: &tracer, ..ctx }).run(&case).unwrap_err();
-        let RunError::Pending { message, tracer_fault: true, .. } = error else { panic!("{error:?}") };
-        assert!(message.contains(why) && message.contains("cannot read pytest scans"), "{message}");
+        let run = Pytest::new(Execution { tracer: &tracer, ..ctx }).run(&case).unwrap();
+        assert_eq!(run.outcome, "error");
+        assert!(run.why.contains(why), "{}", run.why);
     });
 }
 

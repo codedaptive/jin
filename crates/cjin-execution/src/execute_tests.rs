@@ -32,12 +32,12 @@ impl RowSource for Source {
 }
 
 fn classify_run(
-    code: i32, output: &str, untracked: Vec<String>,
+    code: i32, output: &str, untracked: Vec<String>, trace: Traced,
     classify: impl FnOnce(crate::TraceInputs<'_>) -> Result<(), String>,
 ) -> (Result<super::TestRun, Box<super::Refused>>, Vec<String>) {
     let tracer = Fake::new([Traced {
         code: Some(code), output: output.into(), reads: ["/repo/bin/codeteam-land".into()].into(),
-        ..Default::default()
+        ..trace
     }]);
     let ctx = Execution {
         config: &Default::default(), tracked: &BTreeSet::new(), evaluator: &Source { untracked },
@@ -67,7 +67,7 @@ fn a_classify_fault_ends_only_a_pass_or_no_result() {
         (1, "1 error in 0.01s", Ok("error"), vec![fault]),
         (4, "ERROR: not found: test.py::test", Err(&fatal), vec![]),
     ] {
-        let (result, faults) = classify_run(code, output, vec![], |trace| {
+        let (result, faults) = classify_run(code, output, vec![], Traced::default(), |trace| {
             *trace.fault = Some(fault.into());
             Ok(())
         });
@@ -84,8 +84,48 @@ fn execute_keeps_worktree_reads_on_refusal() {
         ("missing test", 4, "ERROR: not found: test.py::test", vec![]),
         ("deselected test", 5, "1 deselected in 0.00s", vec![]),
     ] {
-        let refused = classify_run(code, output, untracked, |_| Ok(())).0.unwrap_err();
+        let refused = classify_run(code, output, untracked, Traced::default(), |_| Ok(())).0.unwrap_err();
         assert!(matches!(refused.error, RunError::Pending { .. }), "{reason}: {:?}", refused.error);
         assert!(refused.inputs.iter().any(|row| row.kind == WT && row.name == "bin/codeteam-land"), "{reason}");
     }
+}
+
+#[test]
+fn execute_keeps_results_when_children_are_left() {
+    let unseen = "child (ReadLost)";
+    assert_eq!(cjin_tracer::accepted_unseen(unseen), None);
+    let mut failed = Vec::new();
+    for (label, code, output) in [
+        ("pass", 0, "1 passed in 0.01s"),
+        ("fail", 1, "1 failed in 0.01s"),
+        ("edited", 0, "1 passed in 0.01s"),
+        ("unseen pass", 0, "1 passed in 0.01s"),
+        ("unseen fail", 1, "1 failed in 0.01s"),
+    ] {
+        let result = std::panic::catch_unwind(|| {
+            let trace = Traced {
+                leftovers: vec![12],
+                unseen: if label.starts_with("unseen") { vec![unseen.into()] } else { vec![] },
+                ..Default::default()
+            };
+            let (result, faults) = classify_run(code, output, vec![], trace, |inputs| {
+                if label == "edited" { *inputs.changed = Some("src/x.py".into()); }
+                Ok(())
+            });
+            let result = result.as_ref().map_err(|refused| &refused.error);
+            match label {
+                "pass" | "fail" => assert!(matches!(&result, Ok(run) if run.outcome == label && faults.is_empty()), "{label}: {result:?}"),
+                "edited" => assert!(matches!(&result, Err(RunError::Pending {
+                    tree_changed: true, tracer_fault: false, retry_on_change: Some(_), message, ..
+                }) if !message.contains("left child")), "{label}: {result:?}"),
+                "unseen pass" | "unseen fail" => assert!(matches!(&result, Ok(run)
+                    if run.outcome == (if code == 0 { "pass" } else { "fail" })
+                    && matches!(faults.as_slice(), [fault] if fault.contains(unseen) && !fault.contains("left child"))),
+                    "{label}: {result:?}"),
+                _ => unreachable!(),
+            }
+        });
+        if result.is_err() { failed.push(label); }
+    }
+    assert!(failed.is_empty(), "failed rows: {failed:?}");
 }
