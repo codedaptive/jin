@@ -166,9 +166,9 @@ fn silent_checkpoint_reports_silent_not_building() {
 exec sleep 30
 "#).with_catch_up(Duration::from_secs(1));
     let error = ting.check_fresh().unwrap_err();
-    assert!(matches!(&error, TingError::NotYet { folder, why: NotYetWhy::Silent } if folder == dir.path()), "{error:?}");
+    assert!(matches!(&error, TingError::NotYet { folder, why: NotYetWhy::Silent(1) } if folder == dir.path()), "{error:?}");
     let display = error.to_string();
-    assert!(display.contains("did not answer within 30 s"), "{display}");
+    assert!(display.contains("did not answer within 1 s"), "{display}");
     assert!(!display.to_lowercase().contains("building"), "{display}");
 }
 
