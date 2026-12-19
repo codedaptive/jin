@@ -26,6 +26,12 @@ fn trial5_check_fresh_reports_stale_passes_when_fresh_or_unsupported_and_surface
     let stale0 = ting(dir.path(), "stale0", r#"echo '{"pending":0,"fresh":false}'; exit 3"#).with_catch_up(Duration::from_secs(2));
     assert!(matches!(stale0.check_fresh(), Err(TingError::Other(ref why)) if why.starts_with("stale:") && why.contains("not caught up")),
         "{:?}", stale0.check_fresh());
+    assert_eq!(
+        ting(dir.path(), "late_pending", r#"echo '{"head":"x","dirtyHash":null,"fresh":true,"waitedMs":0,"timedOut":false,"notReadInTime":["pending"]}'"#).check_fresh(),
+        Err(TingError::NotReady(NotReady::Incomplete("ccting checkpoint did not read in time: pending".into())))
+    );
+    assert!(!dir.path().join("late_pending.synced").exists());
+    assert!(ting(dir.path(), "late_other", r#"echo '{"pending":0,"fresh":true,"notReadInTime":["headCount"]}'"#).check_fresh().is_ok());
     assert!(ting(dir.path(), "fresh", r#"echo '{"pending":0,"fresh":true}'"#).check_fresh().is_ok());
     assert!(ting(dir.path(), "old", "exit 2").check_fresh().is_ok());
     assert!(ting(dir.path(), "other", r#"echo '{"affectedTests":[]}'"#).check_fresh().is_ok());
@@ -166,9 +172,9 @@ fn silent_checkpoint_reports_silent_not_building() {
 exec sleep 30
 "#).with_catch_up(Duration::from_secs(1));
     let error = ting.check_fresh().unwrap_err();
-    assert!(matches!(&error, TingError::NotYet { folder, why: NotYetWhy::Silent } if folder == dir.path()), "{error:?}");
+    assert!(matches!(&error, TingError::NotYet { folder, why: NotYetWhy::Silent(1) } if folder == dir.path()), "{error:?}");
     let display = error.to_string();
-    assert!(display.contains("did not answer within 30 s"), "{display}");
+    assert!(display.contains("did not answer within 1 s"), "{display}");
     assert!(!display.to_lowercase().contains("building"), "{display}");
 }
 
