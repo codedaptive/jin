@@ -16,7 +16,9 @@ impl History for Memory {
             if let Some(holder) = holder {
                 let record = Arc::new(holder.clone());
                 state.folders.insert(holder.folder.clone(), record.clone());
-                state.commits.insert(holder.commit.clone(), record);
+                if let Some(commit) = &holder.commit {
+                    state.commits.insert(commit.clone(), record);
+                }
             }
             Ok(())
         })

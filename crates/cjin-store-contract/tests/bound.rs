@@ -335,20 +335,40 @@ fn live_holder_and_newest_call_determine_retention() {
     for (kind, live, replaced) in [("folder", true, false), ("commit", true, false), ("folder", true, true), ("commit", true, true), ("folder", false, false)] {
         both(|db| {
             let id = db.save_run(&run("k1", "pass", &[])).unwrap();
-            let holder = Holder { folder: "/work/one".into(), commit: "head".into(), results: vec![id.clone()], receipts: vec![] };
+            let holder = Holder { folder: "/work/one".into(), commit: Some("head".into()), results: vec![id.clone()], receipts: vec![] };
             let call = db.start_call(1, 1).unwrap();
             db.close_call(call, Some(&holder)).unwrap();
             if replaced {
                 let next = Holder { folder: if kind == "folder" { holder.folder.clone() } else { "/work/two".into() },
-                    commit: if kind == "commit" { holder.commit.clone() } else { "other".into() }, results: vec![], receipts: vec![] };
+                    commit: if kind == "commit" { holder.commit.clone() } else { Some("other".into()) }, results: vec![], receipts: vec![] };
                 let call = db.start_call(2, 2).unwrap();
                 db.close_call(call, Some(&next)).unwrap();
             }
             for key in ["k2", "k3", "k4", "k5", "k6"] { db.save_run(&run(key, "pass", &[])).unwrap(); }
             let set = Live { folders: if live && kind == "folder" { vec![holder.folder] } else { vec![] },
-                commits: if live && kind == "commit" { vec![holder.commit] } else { vec![] } };
+                commits: if live && kind == "commit" { vec![holder.commit.unwrap()] } else { vec![] } };
             db.prune(&Prune { live: Some(set), ..prune() }).unwrap();
             assert_eq!(db.output_for(&id).unwrap().is_some(), live && !replaced, "{kind} {live} {replaced}");
+        });
+    }
+}
+
+#[test]
+fn a_holder_with_no_commit_records_the_folder_only() {
+    for (folders, commits, kept) in [
+        (vec!["/work".into()], vec![], true),
+        (vec![], vec!["".into()], false),
+    ] {
+        both(|db| {
+            let id = db.save_run(&run("k1", "pass", &[])).unwrap();
+            let holder = Holder { folder: "/work".into(), commit: None, results: vec![id.clone()], receipts: vec![] };
+            let call = db.start_call(1, 1).unwrap();
+            db.close_call(call, Some(&holder)).unwrap();
+            for i in 2..=7 {
+                db.save_run(&run(&format!("k{i}"), "pass", &[])).unwrap();
+            }
+            db.prune(&Prune { live: Some(Live { folders: folders.clone(), commits: commits.clone() }), ..prune() }).unwrap();
+            assert_eq!(db.output_for(&id).unwrap().is_some(), kept, "folders={folders:?} commits={commits:?}");
         });
     }
 }
@@ -383,7 +403,7 @@ fn live_holder_keeps_receipt_and_dispute_but_not_forgotten_result() {
             let fail = if kind == "dispute" { Some(db.save_run(&run("k1", "fail", &[])).unwrap()) } else { None };
             let old_receipt = if kind == "receipt" { Some(db.save_receipt(&receipt("n", "c1", vec![], &[])).unwrap()) } else { None };
             if kind == "forgotten" { db.forget_test("a", &["k1".into()]).unwrap(); }
-            let holder = Holder { folder: "/work".into(), commit: "head".into(),
+            let holder = Holder { folder: "/work".into(), commit: Some("head".into()),
                 results: vec![fail.clone().unwrap_or_else(|| pass.clone())], receipts: old_receipt.iter().cloned().collect() };
             let call = db.start_call(1, 1).unwrap();
             db.close_call(call, Some(&holder)).unwrap();
