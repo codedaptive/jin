@@ -19,9 +19,3 @@ pub struct Survey {
     pub above_tests: BTreeSet<String>,
     pub own: BTreeMap<String, usize>,
 }
-
-impl Survey {
-    pub(crate) fn is_test(&self, file: &str) -> bool {
-        self.tests.contains(file) || self.zone_tests.contains_key(file)
-    }
-}
