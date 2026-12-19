@@ -11,6 +11,7 @@ impl Cargo<'_> {
         -> Result<BTreeSet<String>, String> {
         let store = self.reads.ok_or("no build store")?;
         let mut missing = BTreeSet::new();
+        let mut gaps = BTreeSet::new();
         let files = BuildFiles::new(meta, &trace.output, units)?;
         let mut inputs_by_unit = vec![Vec::new(); units.len()];
         let mut edges = vec![BTreeSet::new(); units.len()];
@@ -67,7 +68,7 @@ impl Cargo<'_> {
                 &|p| evaluator.declared_outside(p),
                 &|p| super::absent_untracked::absent_untracked(evaluator, self.ctx.tracked, p));
             if !unknown.is_empty() {
-                self.notes.lock().unwrap_or_else(|e| e.into_inner()).insert(format!(
+                gaps.insert(format!(
                     "{} reads target files Cargo did not attribute: {}",
                     unit.image.display(), unknown.into_iter().collect::<Vec<_>>().join(", ")
                 ));
@@ -98,6 +99,7 @@ impl Cargo<'_> {
             save.push((identity, &unit.hash, index));
         }
         if missing.is_empty() {
+            self.notes.lock().unwrap_or_else(|e| e.into_inner()).extend(gaps);
             for (unit, hash, index) in save {
                 let rows = combined(index, &edges, &inputs_by_unit);
                 self.store.save_build_reads(store, &unit, hash, &rows);

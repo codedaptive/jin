@@ -59,6 +59,8 @@ fn classify_cross_package_build_outputs() {
     let bin = "deps/a-0123456789abcdef.d";
     for (kind, name, info, read, gap) in [
         ("bin", "a", bin, "deps/a-0123456789abcdef", None),
+        ("bin", "a", bin, "deps/a-fedcba9876543210",
+            Some("wt /nonexistent-req173/target/debug/deps/a-fedcba9876543210")),
         ("example", "demo", "examples/demo-0123456789abcdef.d", "examples/demo-0123456789abcdef", None),
         ("bin", "a", bin, "deps/libserde_derive-0123456789abcdef.dylib",
             Some("wt /nonexistent-req173/target/debug/deps/libserde_derive-0123456789abcdef.dylib")),

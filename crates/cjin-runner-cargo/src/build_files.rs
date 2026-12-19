@@ -106,13 +106,7 @@ impl BuildFiles {
             }
             let owners = if let Some(owner) = self.outputs.get(&file) {
                 Ok(owner.as_slice())
-            } else if unit.owns(&file) || own.iter().any(|dir| file.starts_with(dir))
-                || stems.contains(&file) || stems.iter().any(|stem| {
-                    file.parent() == stem.parent() && file.as_os_str().as_encoded_bytes()
-                        .strip_prefix(stem.as_os_str().as_encoded_bytes())
-                        .is_some_and(|ext| ext.starts_with(b".") && ext.ends_with(b".o"))
-                })
-            {
+            } else if own_output(unit, &file, &own, &stems) {
                 return false;
             } else {
                 self.generated_by(&file, &unit.message["package_id"], kind)
@@ -129,7 +123,14 @@ impl BuildFiles {
     }
 }
 
-/// Gather the transitive inputs before publishing any unit, independent of message order.
+fn own_output(unit: &Compilation, file: &Path, own: &BTreeSet<PathBuf>, stems: &BTreeSet<PathBuf>) -> bool {
+    unit.owns(file) || own.iter().any(|dir| file.starts_with(dir)) || stems.contains(file) || stems.iter().any(|stem| {
+        file.parent() == stem.parent() && file.as_os_str().as_encoded_bytes()
+            .strip_prefix(stem.as_os_str().as_encoded_bytes())
+            .is_some_and(|ext| ext.starts_with(b".") && ext.ends_with(b".o"))
+    })
+}
+
 pub(super) fn combined(index: usize, edges: &[BTreeSet<usize>], rows: &[Vec<cjin_rows::Row>]) -> Vec<cjin_rows::Row> {
     let mut reached = BTreeSet::new();
     let mut pending = vec![index];
