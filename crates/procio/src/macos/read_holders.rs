@@ -59,3 +59,7 @@ pub(crate) fn read_holders(pipes: &[u64]) -> Vec<Holder> {
     }
     pipe_holders(&open, pipes, own)
 }
+
+#[cfg(test)]
+#[path = "read_holders_tests.rs"]
+mod tests;

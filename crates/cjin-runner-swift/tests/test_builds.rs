@@ -142,8 +142,13 @@ fn prune_manifest_and_hyphenated_module_artifacts() {
 #[test]
 fn place_records_once_and_evicts_only_oldest_valid_caches() {
     let dir = Sandbox::new();
+    git(&dir.0, &["init", "-q"]);
+    let commit = || {
+        git(&dir.0, &["commit", "-q", "--allow-empty", "-m", "C"]);
+        git(&dir.0, &["rev-parse", "HEAD"])
+    };
     let cache = dir.0.join("swift/cache/pkg");
-    let first_commit = "a".repeat(40);
+    let first_commit = commit();
     let first = TestBuilds::new(&dir.0, &dir.0, Some(first_commit.clone()));
     let slot = first.hold("pkg").unwrap();
     file(&slot, "product");
@@ -168,7 +173,7 @@ fn place_records_once_and_evicts_only_oldest_valid_caches() {
     assert_eq!(fs::read_to_string(&marker).unwrap(), text);
     assert!(!cache.join(&first_commit).join("later").exists());
     fs::File::open(&marker).unwrap().set_modified(UNIX_EPOCH + Duration::from_secs(1)).unwrap();
-    let second_commit = "b".repeat(64);
+    let second_commit = commit();
     let second = TestBuilds::new(&dir.0, &dir.0, Some(second_commit.clone()));
     second.hold("pkg").unwrap();
     second.place("pkg", &original);
@@ -177,12 +182,12 @@ fn place_records_once_and_evicts_only_oldest_valid_caches() {
         fs::create_dir(cache.join(&name)).unwrap();
         if marker { fs::write(cache.join(name).join(".cjin-origin"), "not a record").unwrap(); }
     }
-    let third_commit = "d".repeat(40);
+    let third_commit = commit();
     let third = TestBuilds::new(&dir.0, &dir.0, Some(third_commit.clone()));
     third.hold("pkg").unwrap();
     third.place("pkg", &original);
     fs::File::open(cache.join(&third_commit).join(".cjin-origin")).unwrap().set_modified(UNIX_EPOCH + Duration::from_secs(3)).unwrap();
-    let fourth_commit = "e".repeat(40);
+    let fourth_commit = commit();
     let fourth = TestBuilds::new(&dir.0, &dir.0, Some(fourth_commit.clone()));
     fourth.hold("pkg").unwrap();
     fourth.place("pkg", &original);
@@ -281,4 +286,16 @@ fn hold_without_base_does_not_fill_or_place() {
     file(&other, "product");
     second.place("other", &record());
     assert!(!dir.0.join("swift/cache/other").exists());
+}
+
+#[test]
+fn a_git_fault_in_the_cache_choice_is_the_git_tool_fault() {
+    let dir = Sandbox::new();
+    let first = TestBuilds::new(&dir.0, &dir.0, Some("a".repeat(40)));
+    let slot = first.hold("pkg").unwrap();
+    file(&slot, "product");
+    first.place("pkg", &record());
+    let second = TestBuilds::new(&dir.0, &dir.0, Some("b".repeat(40)));
+    let fault = second.hold("pkg").unwrap_err();
+    assert!(fault.starts_with("4:git merge-base --is-ancestor"), "{fault}");
 }

@@ -1,12 +1,9 @@
 mod build;
 mod built;
 mod built_for;
-mod cache_choice;
 mod caches;
-mod commit_of;
 mod evicted;
 mod folder_key;
-mod is_ancestor;
 mod listed_now;
 mod package_name;
 mod record;
@@ -64,6 +61,7 @@ pub struct Swift<'a> {
     built: Mutex<BTreeMap<String, Result<BTreeMap<String, String>, String>>>,
     jobs: AtomicUsize,
     builds: TestBuilds,
+    base_fault: Option<String>,
     notes: Mutex<BTreeSet<String>>,
     driver: OnceLock<String>,
     unplaced_holders: Mutex<BTreeMap<String, Vec<String>>>,
@@ -78,7 +76,7 @@ pub const UNTRACED: &str = "swift: SwiftPM starts its own sandbox, which Jin doe
 impl<'a> Swift<'a> {
     pub fn new(ctx: Execution<'a>, visible: &'a BTreeSet<String>, ting: Option<&'a (dyn Ting + Sync)>, jobs: usize) -> Self {
         Swift {
-            builds: TestBuilds::new(ctx.state, ctx.evaluator.top(), None),
+            builds: TestBuilds::new(ctx.state, ctx.evaluator.top(), None), base_fault: None,
             ctx, visible, ting, ting_failed: OnceLock::new(), packages: Mutex::default(),
             built: Mutex::default(), jobs: AtomicUsize::new(jobs.max(1)),
             notes: Mutex::default(), driver: OnceLock::new(),
@@ -95,6 +93,7 @@ impl<'a> Swift<'a> {
     pub fn planning(mut self) -> Self {
         self.planning = true;
         self.builds = TestBuilds::new(self.ctx.state, self.ctx.evaluator.top(), None);
+        self.base_fault = None;
         self
     }
 

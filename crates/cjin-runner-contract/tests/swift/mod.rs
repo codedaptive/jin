@@ -1,4 +1,5 @@
 // codechi:test rit
+mod base_fault;
 mod build_fails;
 mod build_folders;
 mod fake;
