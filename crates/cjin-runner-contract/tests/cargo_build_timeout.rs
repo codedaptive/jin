@@ -21,7 +21,12 @@ fn traced_build_distinguishes_listing_deadline_from_invocation_bound() {
                 cjin_runner::bound_invocation(Instant::now());
             }
             let error = cargo.list(&ctx.config.runners[0], "sample").err().unwrap();
-            assert_eq!(tracer.calls.lock().unwrap()[0].args[0], "build");
+            let calls = tracer.calls.lock().unwrap();
+            if bounded {
+                assert!(calls.is_empty());
+            } else {
+                assert_eq!(calls[0].args[0], "build");
+            }
             match error {
                 ListingError::Pending { message, .. } if bounded => {
                     assert!(!message.starts_with("4:"), "{message}");

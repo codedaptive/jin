@@ -67,6 +67,9 @@ impl Cargo<'_> {
             "CARGO_INCREMENTAL", "SDKROOT", "MACOSX_DEPLOYMENT_TARGET"].map(String::from));
         let env = self.workspace_env(workspace, reason)?;
         let (limit, bounded) = cjin_runner::build_limit();
+        if bounded && limit.is_zero() {
+            return Err(cjin_runner::stopped_text("the Cargo build", limit, bounded, reason));
+        }
         let trace = self.ctx.tracer.trace(&cargo(), args, self.ctx.evaluator.top(), &keep, &env, limit, self.ctx.tools);
         if trace.refused {
             return Err(cjin_runner::refused_by_stop("the Cargo build"));

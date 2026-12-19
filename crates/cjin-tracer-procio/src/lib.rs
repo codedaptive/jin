@@ -1,4 +1,6 @@
-//! Execute a traced process in a scratch home.
+mod stop_flags;
+#[cfg(test)]
+mod stop_flags_tests;
 use std::collections::BTreeSet;
 use cjin_tracer::{Traced, Tracer};
 use procio::{CleanRun, Cmd, Outcome, ReadKind, RunSpec};
@@ -111,15 +113,14 @@ impl Tracer for Procio {
                 named.entry(name.clone()).or_default().extend(paths.iter().cloned());
             }
         }
+        let (told, refused) = stop_flags::stop_flags(&run.report.outcome);
         Traced {
             named, programs,
-            code,
+            code, told, refused,
             signal: match run.report.outcome {
                 Outcome::KilledByOther { signal } => Some(signal),
                 _ => None,
             },
-            told: matches!(run.report.outcome, Outcome::Told | Outcome::NotLaunched),
-            refused: matches!(run.report.outcome, Outcome::NotLaunched),
             over_limit: matches!(run.report.outcome, Outcome::OverLimit),
             quiet: quiet.is_some() && matches!(run.report.outcome, Outcome::Hung),
             why,
