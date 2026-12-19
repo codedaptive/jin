@@ -35,7 +35,6 @@ mod file_recording;
 
 mod no_cap;
 mod concurrency;
-mod feedback;
 mod graph;
 mod identity;
 mod runtime;

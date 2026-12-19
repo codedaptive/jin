@@ -19,25 +19,26 @@ fn run_names_every_test_of_a_refused_unit_that_read_left_out() {
         message: "refused".into(), fault: None, tracer_fault: false, tree_changed: false,
         retry_on_change, reads: vec![Row::new(kind, path, "hash")],
     };
-    for (label, cases, folders, error, expected_left_out, expected_pending, expected_calls, expected_refused) in [
+    for (label, cases, folders, error, expected_left_out, expected_pending, expected_calls, expected_findings) in [
         ("pending file", vec![a.clone(), b.clone()], BTreeSet::new(),
             pending(WT, "left/out.rs", None),
-            vec![(a.clone(), "left/out.rs".into()), (b.clone(), "left/out.rs".into())], vec![], 1, 0),
+            vec![(a.clone(), "left/out.rs".into()), (b.clone(), "left/out.rs".into())], vec![], 1, vec![]),
         ("pending folder listing", vec![a.clone(), b.clone()], BTreeSet::from(["left".into()]),
             pending(LIST, "left", None),
-            vec![(a.clone(), "left".into()), (b.clone(), "left".into())], vec![], 1, 0),
+            vec![(a.clone(), "left".into()), (b.clone(), "left".into())], vec![], 1, vec![]),
         ("partial failure", vec![a.clone(), b.clone()], BTreeSet::new(),
             RunError::Partial(vec![Some(TestRun {
                 reason: None,
                 leftovers: vec![], input_gap: 0, outcome: "fail".into(), why: String::new(),
                 output: "failed".into(), duration_ms: 1, rows: vec![Row::new(WT, "left/out.rs", "hash")], group: None,
+                untracked: Vec::new(),
             }), None]),
-            vec![(a.clone(), "left/out.rs".into()), (b.clone(), "left/out.rs".into())], vec![], 1, 0),
+            vec![(a.clone(), "left/out.rs".into()), (b.clone(), "left/out.rs".into())], vec![], 1, vec![]),
         ("kept read", vec![a.clone(), b.clone()], BTreeSet::new(),
-            pending(WT, "kept.rs", None), vec![], vec![(a.clone(), vec![]), (b.clone(), vec![])], 3, 2),
+            pending(WT, "kept.rs", None), vec![], vec![(a.clone(), vec![]), (b.clone(), vec![])], 3, vec!["refused".to_string()]),
         ("retryable pending", vec![a.clone()], BTreeSet::new(),
             pending(WT, "left/out.rs", Some(vec![Row::new(WT, "retry.rs", "hash")])),
-            vec![(a.clone(), "left/out.rs".into())], vec![], 1, 0),
+            vec![(a.clone(), "left/out.rs".into())], vec![], 1, vec![]),
     ] {
         let mut launch = Launch {
             left_out: BTreeSet::from(["left/out.rs".into()]), left_out_folders: folders, ..Launch::default()
@@ -56,7 +57,8 @@ fn run_names_every_test_of_a_refused_unit_that_read_left_out() {
         assert!(report.ran.is_empty(), "{label}");
         assert!(db.observations_of(&ids).unwrap().is_empty(), "{label}");
         assert!(db.pending_of(&ids).unwrap().is_empty(), "{label}");
-        assert_eq!(launch.refused, expected_refused, "{label}");
+        assert_eq!(report.findings, expected_findings, "{label}");
+        assert_eq!(report.refusal, None, "{label}");
         assert_eq!(calls.load(Ordering::SeqCst), expected_calls, "{label}");
     }
 }

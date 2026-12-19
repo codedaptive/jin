@@ -76,8 +76,6 @@ fn item_1_a_file_without_listed_tests_is_not_planned_to_run() {
     assert!(plan.planned.iter().any(|l| l.contains("the tests in a/test_one.py")), "{text}");
 }
 
-/// Item 2: a listing that fails for good (a build that does not compile) is recorded before the proof returns, so the
-/// next plan and `proven` refuse for that root and say why.
 #[test]
 fn item_2_a_listing_that_fails_for_good_is_recorded() {
     let mut repo = Repo::new();
@@ -87,11 +85,15 @@ fn item_2_a_listing_that_fails_for_good_is_recorded() {
     let error = proved.err().unwrap_or_default();
     assert!(error.contains("a does not compile"), "{error} {}", report.text());
     let (plan, _) = repo.prove("zut", Some("a"), true, false);
-    let refusal = plan.refusal.clone().unwrap_or_default();
-    assert!(refusal.contains("the last listing of py:a failed") && refusal.contains("a does not compile"), "{}", plan.text());
+    assert!(plan.refusal.is_none(), "{}", plan.text());
+    assert_eq!(plan.findings.iter().filter(|f| {
+        f.contains("zone:a zut: its tests cannot be known: the last listing of py:a failed") && f.contains("a does not compile")
+    }).count(), 1, "{}", plan.text());
+    assert_eq!(plan.exit, 5, "{}", plan.text());
     let (proven, _) = repo.proven("zut", Some("a"));
-    assert_eq!(proven.exit, 3, "{}", proven.text());
-    assert!(proven.refusal.as_deref().unwrap_or_default().contains("the last listing of py:a failed"), "{}", proven.text());
+    assert_eq!(proven.exit, 1, "{}", proven.text());
+    assert!(proven.refusal.is_none(), "{}", proven.text());
+    assert_eq!(proven.findings.iter().filter(|f| f.contains("the last listing of py:a failed")).count(), 1, "{}", proven.text());
 }
 
 /// A Swift package in zone `a` (runner `sw`, root `a`) whose test target `a/Tests/ShopTests/` holds the declared test
@@ -131,6 +133,7 @@ fn item_5_a_new_test_file_of_a_target_with_unplaced_tests_is_not_empty() {
     let (mut repo, test) = package();
     repo.edit("a/Tests/ShopTests/NewTests.swift", "1");
     repo.declared.push(("a/Tests/ShopTests/NewTests.swift".into(), "zut".into()));
+    repo.compiled.get_mut(&test).unwrap().push("a/Tests/ShopTests/NewTests.swift".into());
     let (report, proved) = repo.prove("zut", Some("a"), false, false);
     proved.unwrap_or_else(|e| panic!("{e} {}", report.text()));
     let answered = report.answered.iter().any(|(case, _)| case.id == test);

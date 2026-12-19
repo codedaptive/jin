@@ -20,15 +20,16 @@ pub struct Evaluator {
     pub(super) commit: Option<cjin_tree::CommitTree>,
     /// The worktree's folders' member names as git sees them (tracked and untracked, not ignored).
     pub(super) visible: Option<cjin_tree::CommitTree>,
-    /// `jin.toml`'s `outside` entries, resolved (`stored::resolve`).
     pub(super) outside: Vec<PathBuf>,
+    pub(super) left_out: BTreeSet<String>,
+    pub(super) real: super::real_paths::RealPaths,
 }
 
 impl Evaluator {
-    /// Evaluates the worktree with filesystem listings.
     pub fn new(top: &Path) -> Evaluator {
         Evaluator { separate: BTreeSet::new(), private: None, top: top.to_path_buf(), cache: Mutex::new(HashMap::new()),
-            tracked: BTreeSet::new(), commit: None, visible: None, outside: Vec::new() }
+            tracked: BTreeSet::new(), commit: None, visible: None, outside: Vec::new(),
+            left_out: BTreeSet::new(), real: super::real_paths::RealPaths::on_disk() }
     }
 
     /// An evaluator of the worktree whose listings are taken from `visible` (git's view of its files).
@@ -54,18 +55,18 @@ impl Evaluator {
         self
     }
 
+    pub fn with_left_out(mut self, left_out: &BTreeSet<String>) -> Self {
+        self.left_out = left_out.clone();
+        self
+    }
+
     /// Omits Jin's state directory from discovery and traced inputs.
     pub fn excluding(mut self, state: PathBuf) -> Self {
         self.private = Some(state);
         self
     }
 
-    /// A row's hash now, read again even for a kept row; a session variable keeps its stored hash.
     pub(super) fn fresh(&self, row: &Row) -> String {
-        if row.kind == ENV && session::volatile(&row.name) {
-            return row.hash.clone();
-        }
-        // Two tests can list the same directory and leave different files.
         if row.kind == LIST {
             if let Some((_, excluded)) = row.hash.split_once('/') {
                 return self.filtered_listing(&row.name, excluded);
@@ -100,7 +101,7 @@ impl Evaluator {
             STAT => exists_as(&self.top.join(&row.name)),
             session::READ => std::env::var_os(&row.name).map_or_else(|| cjin_rows::ABSENT.into(),
                 |value| cjin_rows::program_hash(value.as_encoded_bytes())),
-            ENV => std::env::var(&row.name).unwrap_or_else(|_| "-".to_string()),
+            ENV => cjin_rows::env_digest(std::env::var_os(&row.name).as_ref().map(|value| value.as_encoded_bytes())),
             DECL if row.isolation_file().is_some() => Row::isolation(row.isolation_file().unwrap(), &self.separate, false).hash,
             DECL if row.name == "platform" => platform(),
             _ => "?".to_string(),

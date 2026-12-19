@@ -4,8 +4,9 @@ use cjin_store::*;
 use std::collections::{BTreeSet, HashMap};
 use store_memory::Memory;
 
-pub struct Refusing<'a>(pub &'a Memory, pub bool, pub &'a std::sync::Mutex<Vec<String>>, pub &'a Option<String>, pub &'a Option<String>,
-    pub &'a Option<(&'static str, String)>, pub &'a Option<String>, pub std::sync::Mutex<Option<String>>, pub std::sync::Mutex<bool>);
+pub struct Refusing<'a>(pub &'a Memory, pub &'a Option<String>, pub &'a std::sync::Mutex<Vec<String>>, pub &'a Option<String>, pub &'a Option<String>,
+    pub &'a Option<(&'static str, String)>, pub &'a Option<String>, pub std::sync::Mutex<Option<String>>, pub std::sync::Mutex<bool>, pub &'a [String],
+    pub &'a Option<String>);
 
 impl Refusing<'_> {
     fn check(&self, method: &str) -> Result<(), String> {
@@ -28,19 +29,33 @@ macro_rules! check_unusable {
 
 impl Store for Refusing<'_> {}
 
-impl Receipts for Refusing<'_> {
-    fn save_receipt(&self, receipt: &Receipt) -> Result<String, String> {
-        check_unusable!(self, "save_receipt");
+impl Refusing<'_> {
+    fn saving(&self, method: &str, save: impl FnOnce(&Memory) -> Result<String, String>) -> Result<String, String> {
+        check_unusable!(self, method);
         if let Some(error) = self.6 {
             *self.7.lock().unwrap() = Some(error.clone());
             return Err(error.clone());
         }
-        if !self.1 {
-            let saved = self.0.save_receipt(receipt);
-            if saved.is_ok() { *self.8.lock().unwrap() = true; }
-            return saved;
+        if let Some(text) = self.1 {
+            return Err(format!("{REFUSED_RECEIPT}{text}"));
         }
-        Err(format!("{REFUSED_RECEIPT}a result it holds is disputed."))
+        let saved = save(self.0);
+        if saved.is_ok() { *self.8.lock().unwrap() = true; }
+        saved
+    }
+}
+
+impl Receipts for Refusing<'_> {
+    fn save_receipt(&self, receipt: &Receipt) -> Result<String, String> {
+        self.saving("save_receipt", |store| store.save_receipt(receipt))
+    }
+    fn save_receipt_with_caller_env(&self, receipt: &Receipt, env: &CallerEnv) -> Result<String, String> {
+        self.saving("save_receipt_with_caller_env", |store| store.save_receipt_with_caller_env(receipt, env))
+    }
+    fn caller_env_of_receipt(&self, id: &str) -> Result<Option<CallerEnv>, String> {
+        let method = if *self.8.lock().unwrap() { "caller_env_of_receipt" } else { "" };
+        check_unusable!(self, method);
+        self.0.caller_env_of_receipt(id)
     }
     fn receipt(&self, id: &str) -> Result<Option<Receipt>, String> {
         let method = if *self.8.lock().unwrap() { "receipt" } else { "" };
@@ -90,7 +105,7 @@ impl Observations for Refusing<'_> {
     }
     fn output_for(&self, id: &str) -> Result<Option<String>, String> {
         check_unusable!(self);
-        if let Some(error) = self.3 { return Err(error.clone()); }
+        if let Some(error) = self.3.as_ref().or(self.10.as_ref()) { return Err(error.clone()); }
         self.0.output_for(id)
     }
     fn save_runs(&self, runs: &[SavedRun]) -> Result<Vec<String>, String> {
@@ -107,7 +122,16 @@ impl RegistrationIndex for Refusing<'_> {
     fn registrations_of(&self, tests: &[String]) -> Result<Registrations, String> {
         check_unusable!(self);
         if let Some(error) = self.3 { return Err(error.clone()); }
-        self.0.registrations_of(tests)
+        let mut registrations = self.0.registrations_of(tests)?;
+        for test in self.9 {
+            if let Some(Newest::Usable(key)) = registrations.latest_key.get_mut(test) {
+                if let Some(rows) = registrations.by_test.get_mut(test) {
+                    rows.remove(key);
+                }
+                registrations.latest_key.insert(test.clone(), Newest::Unusable);
+            }
+        }
+        Ok(registrations)
     }
     fn rows_of(&self, test: &str, key: &str) -> Result<Vec<Row>, String> {
         check_unusable!(self);

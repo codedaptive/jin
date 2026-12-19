@@ -12,7 +12,7 @@ fn a_created_name_cannot_hide_a_tracked_replacement_or_a_sibling_edit() {
         trace.reads.insert(top.join(changed));
         let events = (["scratch".into(), "neighbor".into()].into(), false);
         let error = run(&top, trace, &[changed], events, |_, _| {});
-        assert!(pending(error, false, true).contains(&format!("{changed} changed while")));
+        assert!(pending(error, true).contains(&format!("{changed} changed while")));
     }
 }
 
@@ -25,7 +25,7 @@ fn creation_cannot_hide_another_change_in_the_same_listing() {
     trace.created = trace.reads.clone();
     let events = (["dir/scratch".into(), "dir/other".into()].into(), false);
     let error = run(&top, trace, &[], events, |_, cmd| cmd.rows.push(Row::new(LIST, "dir", "old")));
-    assert!(pending(error, false, true).contains("dir changed while"));
+    assert!(pending(error, true).contains("dir changed while"));
 }
 
 #[test]
@@ -52,9 +52,9 @@ fn a_bytecode_write_explains_the_package_timestamp_but_not_a_sibling_edit() {
             std::fs::write(top.join(&file), if first { "new" } else { "replacement" }).unwrap();
         });
         if sibling {
-            assert!(pending(result, false, true).contains("lib/dan changed while"));
+            assert!(pending(result, true).contains("lib/dan changed while"));
         } else {
-            let test = result.unwrap();
+            let (test, _) = result.unwrap();
             assert!(test.leftovers.is_empty());
             assert!(!test.rows.iter().any(|r| r.name.contains("__pycache__")));
         }
@@ -84,7 +84,7 @@ fn created_programs_and_temp_descendants_never_register_but_a_neighbor_does() {
     trace.created.extend([root.to_owned(), outside.to_owned()]);
     trace.programs = [child, outside.into(), other.into()].map(|p| (p, "hash".into())).into();
     trace.unseen.push(format!("{}/bin/echo (Protected)", root.display()));
-    let test = run(top, trace, &[], Default::default(), |_, _| {}).unwrap();
+    let (test, _) = run(top, trace, &[], Default::default(), |_, _| {}).unwrap();
     let programs: Vec<_> = test.rows.iter().filter(|r| r.kind == cjin_rows::PROGRAM || r.kind == OUT).collect();
     assert_eq!(programs, [&Row::new(cjin_rows::PROGRAM, other.to_string_lossy(), "hash+x")]);
 }
@@ -95,6 +95,6 @@ fn another_workers_tracked_edit_does_not_refuse_an_unrelated_reader() {
     let mut trace = report();
     trace.reads.insert(top.join("Cargo.toml"));
     let events = (["other".into()].into(), false);
-    let test = run(&top, trace, &["Cargo.toml", "other"], events, |_, _| {}).unwrap();
+    let (test, _) = run(&top, trace, &["Cargo.toml", "other"], events, |_, _| {}).unwrap();
     assert!(test.rows.iter().any(|r| r.name == "Cargo.toml"));
 }

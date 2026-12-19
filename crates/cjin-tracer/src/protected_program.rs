@@ -5,6 +5,9 @@ const COPY_REASONS: [&str; 3] = [
 ];
 
 pub fn protected_program(entry: &str) -> Option<&str> {
+    if let Some(program) = entry.strip_suffix(" (TraceForbidden)") {
+        return Some(program);
+    }
     let program = entry.strip_suffix(" (Protected)")?;
     let failed = [" (cannot prepare traced copy: ", " (cannot start traced copy: "];
     if let Some((path, _)) = failed.iter().find_map(|prefix| program.split_once(prefix)) {

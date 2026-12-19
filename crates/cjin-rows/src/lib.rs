@@ -2,14 +2,12 @@ mod is_build_output;
 pub use is_build_output::is_build_output;
 mod left_out_read;
 pub use left_out_read::left_out_read;
-mod protected;
-mod untraced_only;
+mod skip;
+pub use skip::skip;
 mod row_source;
 pub use row_source::RowSource;
 pub mod session;
 mod settled;
-pub use protected::PROTECTED;
-pub use untraced_only::untraced_only;
 pub use settled::{settled, COMPILER_ENV};
 use sha1::{Digest, Sha1};
 use std::collections::BTreeSet;
@@ -24,8 +22,13 @@ pub const OUT: &str = "out";
 pub const PROGRAM: &str = "program";
 /// A worktree folder's member names; its hash is `list_state`.
 pub const LIST: &str = "list";
-/// An environment variable from `caller_env`; its hash is the value.
 pub const ENV: &str = "env";
+pub const UNSET: &str = "unset";
+mod env_digest;
+pub use env_digest::env_digest;
+#[cfg(test)]
+#[path = "env_digest_tests.rs"]
+mod env_digest_tests;
 /// A group of rows stored once (`group_row`); its hash is the digest of its members' hashes.
 pub const GROUP: &str = "group";
 /// The code of a node a test above the zones reached without Ting saying it went through the node's interface (ruling
@@ -71,6 +74,7 @@ impl Row {
 
 /// Path states for missing entries and directories.
 pub const ABSENT: &str = "-";
+pub const UNCHECKED: &str = "unchecked";
 pub const DIRECTORY: &str = "d";
 
 /// The git blob id of `bytes`: the SHA-1 of `blob <length>\0` and the bytes, in hex, as `git hash-object` gives.

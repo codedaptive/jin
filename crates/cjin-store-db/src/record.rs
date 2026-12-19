@@ -39,10 +39,8 @@ impl Record {
         })
     }
 
-    /// Every new observation gets its own output, even when it reuses a registration. The registration's `time` is a
-    /// sequence for its test: past every registration of the test stored before, in the same transaction, so the
-    /// newest registration is the one saved last even when two saves share a millisecond.
-    pub fn write(self, store: &dyn RowStore, identity: &[String]) -> Result<(), DbError> {
+    pub fn write(mut self, store: &dyn RowStore, identity: &[String], versions: i64) -> Result<(), DbError> {
+        self.observation.insert("versions".into(), ccsrv_db::persistence_kit::TypedValue::Int(versions));
         let which = eq("registrations", "test", &self.test);
         let last = store.query("registrations", Some(&which), &[], None, None).map_err(Db::kit)?
             .iter().map(|row| int_of(row, "time")).max();
