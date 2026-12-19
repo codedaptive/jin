@@ -624,6 +624,11 @@ these bounds.
   Jin cannot tell whether the folder holds them: a count of such files that names none, a count larger than the files
   it names, or a list cut short (`+N more`). This holds for `init` as for `prove`: `init` neither asks Ting to catch up for a left-out
   file nor waits on one.
+- **A placement question cut short** (where a test is declared, rule 7.5) does not make Ting not ready. Jin asks it
+  again in smaller batches (rule 7.9). A name whose answer is still cut short is never placed from what came back:
+  its tests stay unplaced and run at their target's level (rule 7.5). A placement left undone only widens what a
+  change reruns, while a cut-short answer to a question that picks tests could narrow it; only the second makes Ting
+  not ready.
 - **Any other note from Ting** is printed as Ting gave it, and the run goes on. A test Ting marks uncertain runs
   unless rule 6.6 spares it.
 - **Other verbs.** `proven`, `tests-for`, `new-test`, `forget` and `show` ask Ting nothing. `init` is not a proof: it
