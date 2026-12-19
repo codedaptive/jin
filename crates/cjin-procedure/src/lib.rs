@@ -30,11 +30,9 @@ mod left_out_picks;
 mod level;
 mod listed_as;
 mod listing;
-mod listing_failed;
 mod mark_left;
 #[cfg(test)]
 mod mark_left_tests;
-mod path_of;
 mod proved;
 mod prove;
 mod proven;
@@ -66,6 +64,7 @@ mod undeclared_test_file;
 mod unknown_level;
 #[cfg(test)]
 mod unknown_level_tests;
+mod unknown_root;
 mod unrun_ignored;
 mod unsettled_among;
 mod unzoned_level;
@@ -85,7 +84,7 @@ pub use declared::Declared;
 pub use declared_level::declared_level;
 pub use known::Known;
 pub use listed_as::listed_as;
-pub use listing::{remember_listing, LISTING};
+pub use listing::remember_listing;
 pub use proved::Proved;
 pub use prove::prove;
 pub use proven::proven;
