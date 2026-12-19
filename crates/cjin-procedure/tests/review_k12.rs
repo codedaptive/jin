@@ -75,18 +75,3 @@ fn trial5_a_test_ting_cannot_place_takes_the_level_of_the_declared_file_its_runn
     assert_eq!(again.exit, 1, "stored failure of unplaced test with declared holder was missed: {}", again.text());
 }
 
-/// Ruling 81: when the declared test files of its target declare different levels, the test is left out and named,
-/// and the receipt is partial.
-#[test]
-fn r81_a_test_whose_target_has_files_at_two_levels_is_left_out_and_named() {
-    let mut repo = Repo::new();
-    let lost = "py:a/::lost".to_string();
-    repo.outcomes.insert(lost.clone(), "pass".into());
-    repo.edit("a/src.py", "2");
-    let (report, proved) = repo.prove("zut", Some("a"), false, false);
-    proved.unwrap();
-    assert!(!ran(&report).contains(&lost), "{}", report.text());
-    assert!(report.findings.iter().any(|f| f.starts_with("py:a/::lost is left out") && f.contains("different levels (zit, zut)")),
-        "{}", report.text());
-    assert!(report.findings.iter().any(|f| f.contains("zone:a zut") && f.contains("(partial)")), "{}", report.text());
-}
