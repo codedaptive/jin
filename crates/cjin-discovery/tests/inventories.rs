@@ -127,10 +127,53 @@ fn a_fault_leaves_prior_names_pending_and_does_not_block_another_source() {
     assert!(listed.is_empty());
     assert_eq!(tests.len(), 1);
     assert_eq!(tests[0].id, "r:current");
-    assert!(refused.pending.is_empty());
+    assert_eq!(refused.pending.iter().map(|(test, _)| test.id.as_str()).collect::<Vec<_>>(), ["r:stale"]);
     assert_eq!(refused.failed, ["r:a"]);
     assert_eq!(refused.messages, ["r:a: trace lost"]);
     assert_eq!(db.inventories_of("r:a").unwrap()[0].key, "old");
+}
+
+#[test]
+fn discover_all_reports_a_failed_listing_without_saving_it() {
+    let db = Memory::default();
+    let configs = [RunnerConfig { name: "r".into(), kind: "pytest".into(), roots: vec!["p".into()], program: None }];
+    let runner = Fake {
+        listing_error: Some(cjin_runner::ListingError::Failed {
+            message: "3:collection failed".into(), reads: vec![Row::new(WT, "p/input", "1")],
+        }),
+        ..Default::default()
+    };
+    let (_, _, _, refused) = discover_all(&configs, &|_| &runner, &|_| {}, &|_| "1".into(), &db).unwrap();
+    assert_eq!(refused.fatal.as_deref(), Some("3:collection failed"));
+    assert_eq!(refused.failed, ["r:p"]);
+    assert!(db.inventories_of("r:p").unwrap().is_empty());
+}
+
+#[test]
+fn kept_failure_requires_current_tracked_reads_and_no_answering_success() {
+    let configs = [RunnerConfig { name: "r".into(), kind: "pytest".into(), roots: vec!["p".into()], program: None }];
+    let reads = vec![Row::new(WT, "p/input", "1")];
+    let runner = Fake {
+        listing_error: Some(cjin_runner::ListingError::Failed { message: "3:collection failed".into(), reads: reads.clone() }),
+        ..Default::default()
+    };
+    for (case, hash, tracked, expected) in [
+        ("failure", "1", true, Some("3:collection failed")),
+        ("both", "1", true, None),
+        ("changed", "2", true, None),
+        ("untracked", "1", false, None),
+        ("empty", "1", true, None),
+    ] {
+        let db = Memory::default();
+        if case != "empty" {
+            discover_listed(&configs, &|_| &runner, &|_| {}, &|_| "1".into(), &|_| true, &db).unwrap();
+        }
+        if case == "both" {
+            db.save_inventory("r:p", "success", &reads, &["r:t".into()], &[]).unwrap();
+        }
+        let answer = cjin_discovery::kept_failure(&db, "r:p", &|_| hash.into(), &|_| tracked).unwrap();
+        assert_eq!(answer.as_deref(), expected, "{case}");
+    }
 }
 
 #[test]

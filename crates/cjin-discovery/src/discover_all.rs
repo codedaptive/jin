@@ -1,5 +1,5 @@
 use crate::listing_result::ListingResult;
-use crate::discover_listed;
+use crate::list_roots::list_roots;
 use cjin_cases::RunnerConfig;
 use cjin_rows::Row;
 use cjin_runner::Runner;
@@ -12,5 +12,5 @@ pub fn discover_all<'a>(
     current: &dyn Fn(&Row) -> String,
     db: &(dyn Store + Sync),
 ) -> ListingResult {
-    discover_listed(configs, select, prebuild, current, &|_| true, db)
+    list_roots(configs, select, prebuild, current, &|_| true, false, db)
 }
