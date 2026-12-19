@@ -693,6 +693,14 @@ without them"). Undeclared variables never count, as with undeclared outside fil
   name Jin sets itself for every test run, such as `TMPDIR`, is refused as `bad-config` (rule 2.8), since the caller's
   value is not what the test sees. A name Jin sets or clears only for its builds (rule 11.10), such as
   `CARGO_TARGET_DIR` or `RUSTC_WRAPPER`, is not refused: the test runs with the caller's value.
+- **Where the tools are.** A test runs with a scratch home folder of its own, and the caller's other variables are
+  not passed to it unless `caller_env` names them. But the test still finds the same tools the caller's own build
+  finds. `PATH` is kept, and so is where a runner's toolchain lives: under Cargo, `CARGO_HOME` and `RUSTUP_HOME`, with
+  the caller's values, or where they lie under the caller's own home folder when the caller sets none. Jin's Cargo
+  builds use the same. Without them a test that starts `cargo` through rustup cannot choose a toolchain, and fails
+  for a reason that is not in the code. They locate tools, so they are no input (rule 8.1): the versions are recorded
+  instead (rule 12.5). A repository may still list them under `caller_env`, and they are not refused, since the test
+  sees the toolchain the caller's own tools find.
 - **While a run runs.** A call's environment is fixed when it starts, so a variable never changes while a run runs.
 
 [Bob, answer]
