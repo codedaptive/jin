@@ -1,5 +1,4 @@
 // codechi:test rit
-//! Drive the launches with one controlled response per test and verify both proof tables.
 use cjin_cases::{TestCase, TestKind};
 use cjin_launch::Launch;
 use cjin_report::{finish::exit_code, Report};
@@ -18,7 +17,6 @@ fn pending(message: &str, tracer_fault: bool, tree_changed: bool) -> RunError {
     }
 }
 
-/// Test a problem between successful runs. A stopped run of launches must never call the last runner.
 fn fixture(errors: &[(&str, RunError)], expected: &[&str], calls: &[&str], exit: i32) -> Report {
     let store = Memory::default();
     let mut report = Report::default();
@@ -42,7 +40,7 @@ fn fixture(errors: &[(&str, RunError)], expected: &[&str], calls: &[&str], exit:
         "host",
         &cases,
         &mut report,
-        1, |_| true,
+        1, |_| true, |_| None,
         |unit| {
             let case = unit[0];
             launched.lock().unwrap().push(case.id.clone());
@@ -120,7 +118,7 @@ fn a_run_during_which_a_file_changed_is_pending_and_the_next_call_runs_it_again_
     let cases = [(case, vec!["new test".to_string()])];
     let mut first = Report::default();
     let mut launch = Launch::default();
-    launch.run(&store, "host", &cases, &mut first, 1, |_| true, |_| Err(pending("x changed while edit ran", false, true))).unwrap();
+    launch.run(&store, "host", &cases, &mut first, 1, |_| true, |_| None, |_| Err(pending("x changed while edit ran", false, true))).unwrap();
     assert_eq!(exit_code(&first), 5);
     assert_eq!(first.refusal, None);
     assert_eq!(first.findings, ["x changed while edit ran"]);
@@ -129,7 +127,7 @@ fn a_run_during_which_a_file_changed_is_pending_and_the_next_call_runs_it_again_
     assert!(store.registrations_of(&ids).unwrap().latest_key.is_empty());
     let mut second = Report::default();
     let mut launch = Launch::default();
-    launch.run(&store, "host", &cases, &mut second, 1, |_| true, |_| Ok(vec![TestRun {
+    launch.run(&store, "host", &cases, &mut second, 1, |_| true, |_| None, |_| Ok(vec![TestRun {
         reason: None, input_gap: 0, outcome: "pass".into(), why: String::new(), output: String::new(), duration_ms: 1,
         leftovers: vec![], rows: vec![Row::new(WT, "x", "after")], group: None,
     }])).unwrap();
@@ -153,7 +151,7 @@ fn a_learned_program_is_rebuilt_and_its_test_run_again_in_the_same_invocation() 
     let mut report = Report::default();
     let calls = std::sync::Mutex::new(0);
     let case = TestCase { id: "new".into(), runner: "p".into(), kind: TestKind::Pytest { node: "new".into() } };
-    Launch::default().run(&db, "host", &[(case, vec!["new test".into()])], &mut report, 1, |_| true, |_| {
+    Launch::default().run(&db, "host", &[(case, vec!["new test".into()])], &mut report, 1, |_| true, |_| None, |_| {
         let mut calls = calls.lock().unwrap();
         *calls += 1;
         if *calls == 1 {
@@ -200,7 +198,7 @@ fn unreported_single_test_is_an_error() {
             let cases: Vec<_> = ["first", "new", "last"].into_iter().map(|id| {
                 (TestCase { id: id.into(), runner: "p".into(), kind: TestKind::Pytest { node: id.into() } }, vec!["new test".into()])
             }).collect();
-            let result = launch.run(&store, "host", &cases, &mut report, 1, |_| true, |unit| {
+            let result = launch.run(&store, "host", &cases, &mut report, 1, |_| true, |_| None, |unit| {
                 let id = &unit[0].id;
                 calls.lock().unwrap().push(id.clone());
                 if id == "new" {
@@ -248,7 +246,7 @@ fn a_gone_test_is_dropped_without_storing_a_result() {
     let cases = ["first", "new", "last"].map(|id| {
         (TestCase { id: id.into(), runner: "p".into(), kind: TestKind::Pytest { node: id.into() } }, vec!["new test".into()])
     });
-    launch.run(&store, "host", &cases, &mut report, 1, |_| true, |unit| {
+    launch.run(&store, "host", &cases, &mut report, 1, |_| true, |_| None, |unit| {
         let id = &unit[0].id;
         calls.lock().unwrap().push(id.clone());
         if id == "new" {
@@ -279,7 +277,7 @@ fn a_failure_for_good_starts_nothing_new_and_still_saves_the_runs_that_finished(
     let cases: Vec<_> = ["fatal", "slow", "never"].map(|id| {
         (TestCase { id: id.into(), runner: "p".into(), kind: TestKind::Pytest { node: id.into() } }, vec!["new test".to_string()])
     }).into();
-    let result = launch.run(&store, "host", &cases, &mut report, 2, |_| true, |unit| {
+    let result = launch.run(&store, "host", &cases, &mut report, 2, |_| true, |_| None, |unit| {
         let id = unit[0].id.clone();
         launched.lock().unwrap().push(id.clone());
         if id == "fatal" {

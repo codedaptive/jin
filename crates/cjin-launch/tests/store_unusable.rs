@@ -84,6 +84,9 @@ impl Observations for FailingStore {
     fn save_runs(&self, runs: &[SavedRun]) -> Result<Vec<String>, String> {
         self.check("save_runs", true)?; self.memory.save_runs(runs)
     }
+    fn save_runs_made_with(&self, runs: &[SavedRun], runner: &str, tools: &[(String, String)]) -> Result<Vec<String>, String> {
+        self.check("save_runs_made_with", true)?; self.memory.save_runs_made_with(runs, runner, tools)
+    }
     fn forget_test(&self, test: &str, keys: &[String]) -> Result<usize, String> {
         self.check("forget_test", true)?; self.memory.forget_test(test, keys)
     }
@@ -120,6 +123,12 @@ impl Inventories for FailingStore {
 }
 
 impl History for FailingStore {
+    fn close_call(&self, id: i64, holder: Option<&Holder>) -> Result<(), String> {
+        self.check("close_call", true)?; self.memory.close_call(id, holder)
+    }
+    fn prune(&self, request: &Prune) -> Result<(), String> {
+        self.check("prune", true)?; self.memory.prune(request)
+    }
     fn pending_of(&self, tests: &[String]) -> Result<PendingTests, String> {
         self.check("pending_of", false)?; self.memory.pending_of(tests)
     }
@@ -158,7 +167,7 @@ fn exercise(store: &(dyn Store + Sync), mode: &str) -> (Result<(), String>, Repo
     }).collect();
     let mut report = Report::default();
     let first_attempt = AtomicBool::new(true);
-    let result = Launch::default().run(store, "test", &cases, &mut report, 1, |_| true, |unit| {
+    let result = Launch::default().run(store, "test", &cases, &mut report, 1, |_| true, |_| None, |unit| {
         if unit[0].id == "py:tests/test_a.py::test_a" {
             let learned = mode == "learn_always" || (mode == "learn_program" && first_attempt.swap(false, SeqCst));
             if learned {
@@ -183,7 +192,7 @@ fn run_keeps_results_when_the_store_becomes_unusable() {
     let tagged = Unusable::new("save_runs: the store's reads passed their 60 s budget").to_string();
     let (a, b) = ("py:tests/test_a.py::test_a", "py:tests/test_b.py::test_b");
     for (label, mode, method, text, findings, ran, pending) in [
-        ("save_runs fails", "save_runs", "save_runs", plain,
+        ("save_runs_made_with fails", "save_runs", "save_runs_made_with", plain,
             vec!["store unusable for this call: save_runs: store unavailable"], &[a, b][..], &[][..]),
         ("save_findings fails", "save_findings", "save_findings", plain,
             vec!["store unusable for this call: save_findings: store unavailable"], &[a, b], &[]),
@@ -193,7 +202,7 @@ fn run_keeps_results_when_the_store_becomes_unusable() {
             vec!["store unusable for this call: learn_program: store unavailable"], &[b], &[a]),
         ("save_pending fails", "save_pending", "save_pending", plain,
             vec!["edited", "store unusable for this call: save_pending: store unavailable"], &[b], &[a]),
-        ("tagged save_runs fails", "save_runs", "save_runs", tagged.as_str(),
+        ("tagged save_runs_made_with fails", "save_runs", "save_runs_made_with", tagged.as_str(),
             vec!["store unusable for this call: save_runs: the store's reads passed their 60 s budget"], &[a, b], &[]),
     ] {
         let outcome = std::panic::catch_unwind(|| {
