@@ -63,16 +63,22 @@ impl Cargo<'_> {
         env.extend(self.target_env(workspace));
         let (limit, bounded) = cjin_runner::build_limit();
         let trace = self.ctx.tracer.trace(&cargo(), args, self.ctx.evaluator.top(), &keep, &env, limit, self.ctx.tools);
-        if bounded && trace.over_limit {
-            return Err(ListingError::Fatal("4:the Cargo build was stopped at the bound --within gave this invocation, with every process it \
-                started; nothing it built was used. Give a larger --within, or none.".into()));
+        if trace.over_limit {
+            let ended = cjin_runner::Ended {
+                status: None, stdout: String::new(), stderr: String::new(), limit, bounded, held: false,
+            };
+            let (Ok(text) | Err(text)) = ended.output("the Cargo build");
+            return Err(ListingError::Fatal(text));
         }
+        let Some(code) = trace.code else {
+            return Err(ListingError::Fatal(format!("4:the Cargo build ended without an exit code: {}", trace.why)));
+        };
         let mut missed: Vec<_> = trace.unseen.iter().filter(|entry| cjin_tracer::accepted_unseen(entry).is_none()).cloned().collect();
         self.protected.lock().unwrap_or_else(|e| e.into_inner()).extend(cjin_execution::take_protected(&mut missed));
         if !missed.is_empty() || !trace.leftovers.is_empty() {
             return Err(format!("incomplete Cargo build trace: {missed:?}, live children {:?} {}", trace.leftovers, trace.why).into());
         }
-        if trace.code != Some(0) {
+        if code != 0 {
             return Err(super::failed_build::failed_build(self.ctx.evaluator, self.ctx.tracked, &trace, started));
         }
         Ok(trace)
