@@ -1,1 +1,1 @@
-pub const UNSET: &str = "unset";
+pub use cjin_rows::UNSET;

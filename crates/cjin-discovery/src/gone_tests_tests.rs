@@ -8,7 +8,7 @@ fn gone_tests_are_those_whose_own_read_file_is_absent_now() {
     let config = RunnerConfig { name: "py".into(), kind: "pytest".into(), roots: vec!["p".into()], program: None };
     let runner = runner_fake::Fake::default();
     let inventory = |rows: Vec<Row>, tests: &[&str]| StoredInventory {
-        key: "k".into(), rows, tests: tests.iter().map(|t| t.to_string()).collect(), ignored: Vec::new(),
+        key: "k".into(), rows, tests: tests.iter().map(|t| t.to_string()).collect(), ignored: Vec::new(), needs_features: None,
     };
     for (name, rows, now, expected) in [
         ("own file deleted", vec![Row::new(WT, "p/test_a.py", "1")], "-", vec!["py:p/test_a.py::t"]),
