@@ -1,5 +1,7 @@
 mod answer_of;
 mod ask;
+mod bounded_rows;
+mod bounded_rows_source;
 mod cases;
 mod claimed;
 mod current_declared;
@@ -76,6 +78,9 @@ mod usable;
 mod usable_tests;
 mod world;
 mod write;
+#[cfg(test)]
+#[path = "bounded_rows_tests.rs"]
+mod bounded_rows_tests;
 
 pub use answer_of::answer_of;
 pub use ask::Ask;
@@ -87,7 +92,7 @@ pub use known::Known;
 pub use listed_as::listed_as;
 pub use listing::{remember_listing, LISTING};
 pub use proved::Proved;
-pub use prove::prove;
+pub use prove::{prove, prove_on_clock};
 pub use proven::proven;
 pub use undeclared_test_file::undeclared_test_file;
 pub use world::{Runners, World};
