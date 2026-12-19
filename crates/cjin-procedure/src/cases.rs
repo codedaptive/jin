@@ -53,6 +53,10 @@ impl Run<'_> {
         let (mut tests, _, ignored, refused) = cjin_discovery::discover_all(
             &configs, &|kind| runners.runner(kind), &|roots| runners.prebuild(roots), &current, world.store,
         )?;
+        if !refused.faulted.is_empty() {
+            let lines = refused.faulted.iter().map(|(source, message)| format!("{source}: {message}"));
+            report.refusal = Some(report.refusal.take().into_iter().chain(lines).collect::<Vec<_>>().join("\n"));
+        }
         self.remember_listings(&configs, &refused)?;
         if let Some(fatal) = refused.fatal {
             return Err(fatal);
@@ -164,7 +168,7 @@ impl Run<'_> {
         for runner in configs {
             for target in &runner.roots {
                 let source = format!("{}:{}", runner.name, target.path);
-                if !refused.visited.contains(&source) {
+                if !refused.visited.contains(&source) || refused.faulted.iter().any(|(root, _)| root == &source) {
                     continue;
                 }
                 let why = refused.failed.contains(&source).then(|| {
