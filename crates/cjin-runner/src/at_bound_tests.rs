@@ -14,6 +14,7 @@ fn distinguishes_build_and_listing_bounds_from_other_stops() {
           started. Give a larger --within, or none.".into(), true),
         (ended(false), false),
         ("x exited with exit status: 1:\nb".into(), false),
+        ("1:the Cargo build failed : error: x was stopped at the bound --within gave this invocation".into(), false),
         (stopped_at_bound("t", Duration::from_secs(1)), false),
     ];
     for (message, expected) in rows {

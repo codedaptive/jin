@@ -1424,12 +1424,19 @@ every record of inputs that no kept result still uses.
 - **A newer compiler or test tool** sends the results an older one made out of the store first, except where a live
   branch or folder needs them (a release branch that pins an older compiler keeps its own). This is retention only.
   The versions are never an input of a result and never make one stale (rule 4.16). A result whose versions Jin
-  does not know counts as made with the current ones.
+  does not know in full counts as made with the current ones.
 - **The versions** are those the runner's tools report: Cargo's `rustc` and `cargo`, pytest's Python and `pytest`,
-  and Swift's `swift`. The runner learns them once per call, with the questions it already asks its tool before any
-  build (rule 11.1), and saves them with each result it saves. "Older" means first recorded in this store before the
-  current versions. Jin never compares version numbers. A call removes results made with older versions only for the
-  runners whose versions it learned, so a call that ran only pytest removes no Cargo result for this reason.
+  and Swift's `swift`.
+  - **When.** A runner learns them once per call, and only in a call where it saves a result. Where a question it
+    already asks, or the output of its run, gives them (`rustc -vV`, pytest's session header), it reads them there.
+    Otherwise it asks its tool once.
+  - **Saving.** They are saved with each result the runner saves.
+  - **No answer.** A version question that fails or gets no answer is never a fault: that call knows those versions
+    only in part.
+- **Which results go.** "Older" means first recorded in this store before the current versions. Jin never compares
+  version numbers. A call removes results made with older versions only for the runners whose versions it learned
+  in full. So a call that ran only pytest, or one that learned `rustc` but not `cargo`, removes no Cargo result for
+  this reason.
 - **Who needs what.** Each `prove` call records, in the write that ends the call (rule 12.6), its folder, the commit
   `HEAD` names, and the results and receipts it confirmed or saved.
   - The folder is the worktree's path; a detached `HEAD` or uncommitted edits count as that folder.
