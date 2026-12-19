@@ -18,7 +18,7 @@ impl Cargo<'_> {
                 }
             }
         }
-        self.prebuild_cargo(&roots.into_iter().collect::<Vec<_>>());
+        self.prebuild_roots(roots, "build-timeout");
         self.outputs.lock().unwrap_or_else(|e| e.into_inner()).stage_private(self, cases)
     }
 
