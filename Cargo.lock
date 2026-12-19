@@ -176,13 +176,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "checks"
-version = "2.0.15"
-dependencies = [
- "toml",
-]
-
-[[package]]
 name = "chrono"
 version = "0.4.45"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -593,18 +586,6 @@ name = "cjin-zonemap"
 version = "2.0.15"
 dependencies = [
  "cjin-cases",
-]
-
-[[package]]
-name = "cli"
-version = "2.0.15"
-dependencies = [
- "ccvcslib",
- "checks",
- "procio",
- "receipts",
- "runners",
- "serde_json",
 ]
 
 [[package]]
@@ -1454,22 +1435,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "63b8176103e19a2643978565ca18b50549f6101881c443590420e4dc998a3c69"
 
 [[package]]
-name = "receipts"
-version = "2.0.15"
-dependencies = [
- "ccvcslib",
- "checks",
- "libc",
- "procio",
- "serde",
- "serde_json",
- "sha1",
- "sha2 0.10.9",
- "tempfile",
- "windows-sys 0.61.2",
-]
-
-[[package]]
 name = "redox_syscall"
 version = "0.5.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1492,16 +1457,6 @@ dependencies = [
  "cjin-cases",
  "cjin-rows",
  "cjin-runner",
-]
-
-[[package]]
-name = "runners"
-version = "2.0.15"
-dependencies = [
- "ccvcslib",
- "checks",
- "procio",
- "receipts",
 ]
 
 [[package]]
