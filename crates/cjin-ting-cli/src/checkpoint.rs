@@ -1,5 +1,5 @@
 use crate::{parse_not_yet::parse_not_yet, CliTing};
-use cjin_ting::TingError;
+use cjin_ting::{NotReady, TingError};
 use std::time::Instant;
 
 pub(crate) fn checkpoint(ting: &CliTing, window: Option<Instant>) -> Result<Option<TingError>, TingError> {
@@ -16,6 +16,16 @@ pub(crate) fn checkpoint(ting: &CliTing, window: Option<Instant>) -> Result<Opti
     }
     let value: serde_json::Value = serde_json::from_str(&stdout)
         .map_err(|_| checkpoint_fault(status, &stdout, &stderr))?;
+    if let Some(delayed) = value["notReadInTime"].as_array() {
+        let late: Vec<_> = ["fresh", "pending"].into_iter()
+            .filter(|name| delayed.iter().any(|field| field == *name))
+            .collect();
+        if !late.is_empty() {
+            return Err(TingError::NotReady(NotReady::Incomplete(format!(
+                "ccting checkpoint did not read in time: {}", late.join(", ")
+            ))));
+        }
+    }
     let fresh = value.get("fresh").and_then(|v| v.as_bool()).unwrap_or(status.success());
     let pending = value.get("pending").and_then(|v| v.as_u64()).unwrap_or(0);
     if fresh && pending == 0 {

@@ -11,9 +11,9 @@ use cjin_runner::{Discovery, ListingError, RunError, Runner, TestRun};
 use cjin_ting::{Note, Reach, TestFile};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
-use std::sync::Mutex;
-use std::time::SystemTime;
+use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering, Ordering::Relaxed};
+use std::time::{Duration, SystemTime};
 use store_memory::Memory;
 
 pub const TESTS: [(&str, &str); 5] = [
@@ -86,6 +86,7 @@ pub struct Repo {
     pub asked: Mutex<Vec<String>>,
     pub holders: BTreeMap<String, String>,
     pub git_fails: BTreeMap<&'static str, String>,
+    pub clock_jump: Option<(String, Arc<AtomicU64>)>,
 }
 
 impl Repo {
@@ -130,6 +131,7 @@ impl Repo {
             asked: Mutex::default(),
             holders: BTreeMap::new(),
             git_fails: BTreeMap::new(),
+            clock_jump: None,
         };
         repo.declare_by_blob();
         repo
@@ -156,11 +158,33 @@ impl Repo {
         })
     }
 
+    pub fn prove_on_clock(&self, clock: &AtomicU64) -> (Report, Result<Proved, String>) {
+        self.with_world(|world| {
+            let ask = Ask {
+                include_ignored: self.include_ignored,
+                level: "zut".into(), zone: Some("a".into()), base: "HEAD".into(),
+                plan: false, full: true, because: "asked".into(), jobs: self.jobs,
+            };
+            let mut report = Report::default();
+            let result = cjin_procedure::prove_on_clock(world, &ask, &mut report, &|| Duration::from_secs(clock.load(Ordering::SeqCst)));
+            (report, result)
+        })
+    }
+
     #[allow(dead_code)]
     pub fn proven(&self, level: &str, zone: Option<&str>) -> (Report, Result<(), String>) {
         self.with_world(|world| {
             let mut report = Report::default();
             let result = cjin_procedure::proven(world, level, zone, &mut report);
+            (report, result)
+        })
+    }
+
+    #[allow(dead_code)]
+    pub fn proven_on_clock(&self, level: &str, zone: Option<&str>, clock: &AtomicU64) -> (Report, Result<(), String>) {
+        self.with_world(|world| {
+            let mut report = Report::default();
+            let result = cjin_procedure::proven_on_clock(world, level, zone, &mut report, &|| Duration::from_secs(clock.load(Ordering::SeqCst)));
             (report, result)
         })
     }
@@ -228,7 +252,7 @@ impl Repo {
         };
         let mut disk = self.states.clone();
         disk.retain(|file, _| !self.sparse.contains(file));
-        let rows = States(disk, self.top.clone(), self.outside.clone());
+        let rows = States(disk, self.top.clone(), self.outside.clone(), self.clock_jump.clone());
         let refusing = refusing::Refusing(&self.store, self.refuse, &self.asked, &self.unreadable, &self.unusable, &self.unusable_at, &self.save_fails, Mutex::new(None), Mutex::new(false), &self.newest_unusable, &self.unreadable_output);
         let store: &(dyn cjin_store::Store + Sync) = &refusing;
         let ready = |_: std::time::Duration| self.budget.is_none_or(|budget| runners.started.load(std::sync::atomic::Ordering::SeqCst) < budget);
@@ -312,9 +336,13 @@ struct TestTing<'a> {
 }
 
 impl TestTing<'_> {
-    fn later(&self) {
+    fn later(&self) -> Result<(), cjin_ting::TingError> {
         assert!(!self.forbidden, "Ting was asked");
         self.later_calls.fetch_add(1, Relaxed);
+        match self.fails {
+            Some((Question::Every, error)) => Err(error.clone()),
+            _ => Ok(()),
+        }
     }
 }
 
@@ -323,24 +351,24 @@ impl cjin_ting::Ting for TestTing<'_> {
         assert!(!self.forbidden, "Ting was asked");
         self.ready_calls.fetch_add(1, Relaxed);
         match self.fails {
-            Some((Question::Fresh, cjin_ting::TingError::NotReady(reason))) => Err(reason.clone()),
-            Some((Question::Fresh, error)) => Err(cjin_ting::NotReady::Failed(error.to_string())),
+            Some((Question::Fresh | Question::Every, cjin_ting::TingError::NotReady(reason))) => Err(reason.clone()),
+            Some((Question::Fresh | Question::Every, error)) => Err(cjin_ting::NotReady::Failed(error.to_string())),
             _ => self.inner.ready(),
         }
     }
 
     fn check_fresh(&self) -> Result<(), cjin_ting::TingError> {
-        self.later();
+        self.later()?;
         self.inner.check_fresh()
     }
 
     fn test_files(&self) -> Result<Vec<TestFile>, cjin_ting::TingError> {
-        self.later();
+        self.later()?;
         self.inner.test_files()
     }
 
     fn reach(&self, files: &[String]) -> Result<Reach, cjin_ting::TingError> {
-        self.later();
+        self.later()?;
         if let Some((Question::Reach(file), error)) = self.fails {
             if files.iter().any(|f| f == file) {
                 return Err(error.clone());
@@ -350,7 +378,7 @@ impl cjin_ting::Ting for TestTing<'_> {
     }
 
     fn passage(&self, test: &str, paths: &[String]) -> Result<cjin_ting::Passage, cjin_ting::TingError> {
-        self.later();
+        self.later()?;
         if let Some((Question::Passage, error)) = self.fails {
             return Err(error.clone());
         }
@@ -358,22 +386,22 @@ impl cjin_ting::Ting for TestTing<'_> {
     }
 
     fn dependents(&self, files: &[String], among: &[String]) -> Result<Reach, cjin_ting::TingError> {
-        self.later();
+        self.later()?;
         self.inner.dependents(files, among)
     }
 
     fn declared(&self, name: &str) -> Result<Vec<cjin_ting::Declaration>, cjin_ting::TingError> {
-        self.later();
+        self.later()?;
         self.inner.declared(name)
     }
 
     fn declared_all(&self, names: &[String], under: &str) -> Result<BTreeMap<String, Vec<cjin_ting::Declaration>>, cjin_ting::TingError> {
-        self.later();
+        self.later()?;
         self.inner.declared_all(names, under)
     }
 
     fn mentioned_all(&self, names: &[String], under: &str) -> Result<BTreeMap<String, Vec<String>>, cjin_ting::TingError> {
-        self.later();
+        self.later()?;
         self.inner.mentioned_all(names, under)
     }
 }
@@ -544,7 +572,7 @@ impl Runner for Fakes<'_> {
     }
 }
 
-struct States(BTreeMap<String, String>, PathBuf, BTreeMap<String, String>);
+struct States(BTreeMap<String, String>, PathBuf, BTreeMap<String, String>, Option<(String, Arc<AtomicU64>)>);
 
 impl RowSource for States {
     fn top(&self) -> &Path {
@@ -558,6 +586,9 @@ impl RowSource for States {
     }
     fn forget(&self) {}
     fn now(&self, kind: &str, name: &str) -> Row {
+        if let Some((_, clock)) = self.3.as_ref().filter(|(file, _)| file == name) {
+            clock.fetch_add(61, Ordering::SeqCst);
+        }
         if kind == STAT {
             return Row::new(kind, name, if self.0.contains_key(name) { "f" } else { "-" });
         }
@@ -565,6 +596,9 @@ impl RowSource for States {
     }
     fn current(&self, row: &Row) -> String {
         if row.kind == cjin_rows::DECL || cjin_rows::settled(row) {
+            if let Some((_, clock)) = self.3.as_ref().filter(|(file, _)| file == &row.name) {
+                clock.fetch_add(61, Ordering::SeqCst);
+            }
             return row.hash.clone();
         }
         self.now(&row.kind, &row.name).hash

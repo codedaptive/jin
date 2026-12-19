@@ -4,4 +4,5 @@ pub enum Question {
     Fresh,
     Reach(&'static str),
     Passage,
+    Every,
 }
