@@ -630,7 +630,9 @@ so the run can look complete while the changed zone was never proven. So the siz
 taken against HEAD; give --base <rev> to prove committed work`, and the report ends with the same line.
 
 Either line is printed whatever was visited and however the run ends, and never changes the exit code (rule 13.2).
-[r48, r93, answer, Bob]
+When the call ends as a tool fault, the line comes just before the tool fault's line, which stays the last (rule
+13.1). In `--json` it is the field `default_base`, which holds the same sentence, or `null` when the change was taken
+against an upstream or a `--base` given. [r48, r93, answer, Bob]
 
 9.4 `--plan` says the same from what is known without building. A count not yet known is printed as "not yet known",
 never as 0. [r48, r68]
@@ -1075,6 +1077,12 @@ A read under the build folder of a path that is not on disk and that git does no
 attributed and never refused. A program looked up on the `PATH` makes such reads: with `target/debug` on its `PATH`,
 a test that runs `git` probes `target/debug/git` first. A file git tracks that a sparse folder leaves out is not this
 case: it is its index entry (rule 4.9).
+
+A file git tracks is an input wherever it sits and whatever its folders are called: what the compiler read (rule
+4.13), and what a test was seen to read (rules 4.10 and 4.11). Only a path git does not track is set aside by where
+it sits. That covers a path under a folder named `target`, `.build` or `.swiftpm` (build output), and one under
+`.git`, `.jj` or `.jin` at the top of the repository (the state of version control, and of Jin 1). Such a path is
+never an input, and never counted as a read of a file git does not track.
 
 [creator, Bob, answer]
 
