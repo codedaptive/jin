@@ -33,7 +33,8 @@ mod find_program;
 mod hang_watch;
 mod hang_watch_new;
 mod hang_watch_observe;
-mod held_open_line;
+mod held_open_line_by;
+mod holder;
 mod is_executable;
 #[cfg(any(unix, windows))]
 mod kept_env;
@@ -72,6 +73,13 @@ mod parse_cpu_time;
 mod parse_process_table;
 mod path_candidates;
 mod pipe_grace;
+#[cfg(any(target_os = "linux", target_os = "macos", test))]
+mod open_pipe;
+#[cfg(any(target_os = "linux", target_os = "macos", test))]
+mod pipe_holders;
+#[cfg(unix)]
+mod pipe_id;
+mod read_holders;
 mod proc_error;
 mod proc_error_display;
 mod proc_error_source;
@@ -175,12 +183,16 @@ use windows::watch_run;
 pub use clean_run::CleanRun;
 pub use cmd::Cmd;
 pub use drain_pipes::drain_pipes;
-pub use held_open_line::held_open_line;
+pub use held_open_line_by::held_open_line_by;
+pub use holder::Holder;
+pub use read_holders::read_holders;
 pub use kill_requested::kill_requested;
 pub use measured::Measured;
 pub use outcome::Outcome;
 pub use output::Output;
 pub use pipe_grace::PIPE_GRACE;
+#[cfg(unix)]
+pub use pipe_id::pipe_id;
 pub use proc_error::ProcError;
 pub use protected_folders::PROTECTED_FOLDERS;
 pub use read_kind::ReadKind;
@@ -235,7 +247,11 @@ mod hang_watch_new_tests;
 #[cfg(test)]
 mod hang_watch_observe_tests;
 #[cfg(test)]
-mod held_open_line_tests;
+mod held_open_line_by_tests;
+#[cfg(all(test, any(target_os = "linux", target_os = "macos")))]
+mod pipe_id_tests;
+#[cfg(test)]
+mod pipe_holders_tests;
 #[cfg(test)]
 mod kept_env_tests;
 #[cfg(all(test, unix))]

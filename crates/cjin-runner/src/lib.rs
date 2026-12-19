@@ -1,6 +1,14 @@
+mod held_lock;
+#[cfg(test)]
+mod held_lock_tests;
+pub use held_lock::HeldLock;
 mod hold_copy;
+#[cfg(test)]
+mod hold_copy_tests;
 pub use hold_copy::hold_copy;
 mod sweep_unplaced;
+#[cfg(test)]
+mod sweep_unplaced_tests;
 pub use sweep_unplaced::sweep_unplaced;
 mod bounded;
 mod clone_folder;
@@ -9,6 +17,14 @@ mod cache_choice;
 pub use cache_choice::cache_choice;
 mod caches;
 pub use caches::caches;
+mod git_answer;
+mod git_call;
+pub use git_call::git_call;
+mod git_fault;
+mod git_run;
+pub use git_run::GitRun;
+mod git_until;
+mod exit_fault;
 mod commit_of;
 pub use commit_of::commit_of;
 mod evicted;
@@ -26,6 +42,7 @@ pub use wait_end::WaitEnd;
 mod wait_stoppable;
 pub use wait_stoppable::wait_stoppable;
 mod held_open;
+mod held_open_by;
 #[cfg(test)]
 mod held_open_tests;
 mod pipes;
@@ -56,8 +73,9 @@ pub use names_per_list::NAMES_PER_LIST;
 pub use bounded::{own_group, stop_tree, wait_bounded, wait_watched, Waited, Watch};
 pub use drained::Drained;
 pub use ended::Ended;
-pub use held_open::held_open;
+pub use held_open_by::held_open_by;
 pub use pipes::Pipes;
+pub use procio::Holder;
 pub use run_bounded::run_bounded;
 pub use take_held_open_line::take_held_open_line;
 pub use merged::run_bounded_merged;
