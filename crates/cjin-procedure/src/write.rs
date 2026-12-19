@@ -1,3 +1,4 @@
+use crate::add_folders::add_folders;
 use crate::scope::{Changed, Scope};
 use crate::World;
 use cjin_cases::TestCase;
@@ -79,6 +80,7 @@ pub(crate) fn write(world: &World, scope: &Scope, id: &str, level: &str, changed
     for row in rows.filter(|r| r.kind == OUT && world.rows.declared_outside(Path::new(&r.name))) {
         outside.insert(row.name.clone(), String::new());
     }
+    add_folders(&mut outside, world.rows.declared_outside_rows());
     for (path, hash) in &mut outside {
         *hash = world.rows.now(OUT, path).hash;
     }
