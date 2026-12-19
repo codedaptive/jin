@@ -62,7 +62,7 @@ esac"#);
         let top = fixture_top();
         for line in build.output.lines() {
             let normalized = line.replace(first.to_str().unwrap(), "$TARGET").replace(top.to_str().unwrap(), "$TOP");
-            let key = format!("{}unit:{normalized}", cjin_store::CARGO_EVIDENCE);
+            let key = format!("{}linked-unit:{normalized}", cjin_store::CARGO_EVIDENCE);
             let rows = [cjin_rows::Row::new(WT, "missing", cjin_rows::ABSENT)];
             store.save_build_reads(&key, &hash, &rows).unwrap();
         }

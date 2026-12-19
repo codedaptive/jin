@@ -3,23 +3,24 @@ use super::inputs::{among, CHUNK};
 use super::predicates::{all_eq, eq};
 use ccsrv_db::persistence_kit::RowStore;
 use ccsrv_db::{int_of, text_of, Db, DbError};
-use cjin_store::{receipts_to_remove, HeldTest};
+use cjin_store::receipts_to_remove;
 use std::collections::{BTreeSet, HashMap};
 
 type Scopes = BTreeSet<(String, String)>;
-type Released = HashMap<String, BTreeSet<String>>;
 
-pub(super) fn prune_receipts(store: &dyn RowStore, node: &str, level: &str) -> Result<Released, DbError> {
+pub(super) fn prune_receipts(
+    store: &dyn RowStore, node: &str, level: &str, folders: &BTreeSet<String>, commits: &BTreeSet<String>,
+) -> Result<(), DbError> {
     let mut pending = Scopes::from([(node.into(), level.into())]);
-    let mut released = Released::new();
     while let Some((node, level)) = pending.pop_first() {
-        prune_scope(store, &node, &level, &mut pending, &mut released)?;
+        prune_scope(store, &node, &level, &mut pending, folders, commits)?;
     }
-    Ok(released)
+    Ok(())
 }
 
 fn prune_scope(
-    store: &dyn RowStore, node: &str, level: &str, pending: &mut Scopes, released: &mut Released,
+    store: &dyn RowStore, node: &str, level: &str, pending: &mut Scopes,
+    folders: &BTreeSet<String>, commits: &BTreeSet<String>,
 ) -> Result<(), DbError> {
     let scope = [("node", node), ("level", level)];
     let which = all_eq("receipt_states", &scope);
@@ -27,27 +28,23 @@ fn prune_scope(
         .iter().map(|row| (text_of(row, "id"), int_of(row, "sequence"))).collect();
     let which = all_eq("receipts", &scope);
     let rows = store.query("receipts", Some(&which), &[], None, None).map_err(Db::kit)?;
-    let (readable, receipts): (Vec<_>, Vec<_>) = rows.iter().filter_map(|row| {
+    let mut receipts: Vec<_> = rows.iter().filter_map(|row| {
         let id = text_of(row, "id");
         let sequence = *sequences.get(&id)?;
-        Some((row, (id, text_of(row, "code"), sequence)))
-    }).unzip();
-    let candidates = receipts_to_remove(&receipts);
-    let mut parents_first: Vec<_> = readable.into_iter().zip(receipts)
-        .filter(|(_, (id, _, _))| candidates.contains(id)).collect();
-    parents_first.sort_unstable_by_key(|(_, (_, _, sequence))| std::cmp::Reverse(*sequence));
-    for (row, (id, _, _)) in parents_first {
+        Some((id, text_of(row, "code"), sequence))
+    }).collect();
+    let ids: Vec<_> = receipts.iter().map(|(id, _, _)| id.as_str()).collect();
+    let live = super::live_held::live_held(store, "receipt", &ids, folders, commits)?;
+    let candidates = receipts_to_remove(&receipts, &live);
+    receipts.retain(|(id, _, _)| candidates.contains(id));
+    receipts.sort_unstable_by_key(|(_, _, sequence)| std::cmp::Reverse(*sequence));
+    for (id, _, _) in receipts {
         let which = eq("receipt_children", "child", &id);
         if !store.query("receipt_children", Some(&which), &[], Some(1), None).map_err(Db::kit)?.is_empty() {
             continue;
         }
         queue_children(store, &id, pending)?;
         delete_receipt(store, &id)?;
-        if let Ok(entries) = serde_json::from_str::<Vec<HeldTest>>(&text_of(row, "tests")) {
-            for entry in entries {
-                released.entry(entry.test).or_default().insert(entry.result);
-            }
-        }
     }
     Ok(())
 }

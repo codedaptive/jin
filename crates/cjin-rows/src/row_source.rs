@@ -34,6 +34,9 @@ pub trait RowSource {
     }
     fn forget(&self);
     fn now(&self, kind: &str, name: &str) -> Row;
+    fn checked_now(&self, kind: &str, name: &str) -> String {
+        self.now(kind, name).hash
+    }
     fn current(&self, row: &Row) -> String;
     fn list_rows(&self, root: &str) -> Vec<Row>;
     fn rows_from_reads(
