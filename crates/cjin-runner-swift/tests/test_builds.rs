@@ -1,12 +1,17 @@
 // codechi:test zit
+use cjin_runner::FILLING;
 use cjin_runner_swift::{Built, Record, TestBuilds};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::{fs, path::{Path, PathBuf}, process::Command, time::{Duration, SystemTime, UNIX_EPOCH}};
 
 struct Sandbox(PathBuf);
 
 impl Sandbox {
     fn new() -> Self {
-        let path = std::env::temp_dir().join(format!("jin-swift-builds-{}-{}", std::process::id(), SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()));
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let path = std::env::temp_dir().join(format!("jin-swift-builds-{}-{}-{}",
+            std::process::id(), SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos(),
+            NEXT.fetch_add(1, Ordering::Relaxed)));
         fs::create_dir(&path).unwrap();
         Self(path)
     }
@@ -175,6 +180,28 @@ fn place_records_once_and_evicts_only_oldest_valid_caches() {
     fourth.hold("pkg").unwrap();
     fourth.place("pkg", &original);
     for (name, kept) in [(first_commit, false), (second_commit, true), (third_commit, true), (fourth_commit, true), ("F".repeat(40), true), ("c".repeat(40), true), (".tmp".into(), true)] { assert_eq!(cache.join(&name).exists(), kept, "{name}"); }
+}
+
+#[test]
+fn hold_refills_an_interrupted_slot() {
+    let dir = Sandbox::new();
+    let commit = "a".repeat(40);
+    let first = TestBuilds::new(&dir.0, &dir.0, Some(commit.clone()));
+    let slot = first.hold("pkg").unwrap();
+    file(&slot, "product");
+    first.place("pkg", &record());
+    drop(first);
+    fs::remove_file(slot.join("product")).unwrap();
+    fs::write(slot.join(FILLING), []).unwrap();
+    file(&slot, "stray");
+
+    let next = TestBuilds::new(&dir.0, &dir.0, Some(commit.clone()));
+    assert_eq!(next.hold("pkg").unwrap(), slot);
+    assert!(slot.ends_with("pkg/0"));
+    assert!(!slot.join("stray").exists());
+    assert!(!slot.join(FILLING).exists());
+    assert!(slot.join("product").is_file());
+    assert!(next.started("pkg").unwrap().contains(&format!("started from the cache of commit {commit}")));
 }
 
 #[test]
