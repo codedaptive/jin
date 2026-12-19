@@ -1,5 +1,6 @@
 // codechi:test zit
 mod stand_ins;
+use cjin_repo::FileStates;
 use cjin_store::{Receipts, Unusable};
 use stand_ins::{id, ran, Repo};
 
@@ -134,4 +135,33 @@ failure_rows! {
     receipt_after_save_becomes_unusable: "receipt",
     save_receipt_plain_failure: "save_fails",
     kept_child_receipt_for_becomes_unusable: "kept_children",
+}
+
+fn remember_listing_result(fails: bool) {
+    let reason = "feedback save failed";
+    let mut repo = Repo::new();
+    repo.save_fails = fails.then(|| reason.to_string());
+    let refusing = stand_ins::refusing::Refusing(&repo.store, repo.refuse, &repo.asked, &repo.unreadable, &repo.unusable, &repo.unusable_at, &repo.save_fails, Default::default(), Default::default());
+    let states = FileStates(repo.states.clone());
+    let result = cjin_procedure::remember_listing(&refusing, &states, "py:a", Some("why"));
+    if fails {
+        let err = result.expect_err("save failure must be returned");
+        let unusable = Unusable::of(&err);
+        assert!(unusable.is_some(), "missing Unusable tag: {err}");
+        assert!(unusable.unwrap().reason.contains(reason), "{err}");
+        assert!(err.contains(reason), "{err}");
+    } else {
+        assert!(result.is_ok(), "{result:?}");
+    }
+}
+
+macro_rules! listing_rows {
+    ($($name:ident: $fails:literal),+ $(,)?) => {
+        $(#[test] fn $name() { remember_listing_result($fails); })+
+    };
+}
+
+listing_rows! {
+    remember_listing_plain_failure: true,
+    remember_listing_success: false,
 }
