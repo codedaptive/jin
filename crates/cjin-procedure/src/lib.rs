@@ -57,6 +57,9 @@ mod split;
 mod stop_ending;
 #[cfg(test)]
 mod stop_ending_tests;
+mod stop_finding;
+#[cfg(test)]
+mod stop_finding_tests;
 mod stored;
 mod ting_error;
 mod tracked_files;

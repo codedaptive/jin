@@ -81,7 +81,7 @@ impl Scope {
             }
             None => tree.children(ROOT).iter().map(|zone| zone.id.clone()).collect(),
         };
-        let base = world.repo.file_states_at(world.top, &ask.base).map_err(|e| crate::git_read_error::git_read_error("3", e))?;
+        let base = world.repo.file_states_at(world.top, &ask.base).map_err(|e| crate::git_read_error::git_read_error("4", e))?;
         let left_out = world.repo.left_out_files(world.top).map_err(|e| crate::git_read_error::git_read_error("4", e))?;
         let tracked = crate::tracked_files::tracked_files(world.repo, world.top, &left_out)?;
         let mut scope = Scope {
