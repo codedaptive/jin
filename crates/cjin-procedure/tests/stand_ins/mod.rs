@@ -467,6 +467,10 @@ impl Runners for Fakes<'_> {
 }
 
 impl Runner for Fakes<'_> {
+    fn tool_versions(&self, _runner: &RunnerConfig) -> Option<Vec<(String, String)>> {
+        None
+    }
+
     fn ting_not_ready(&self) -> Option<cjin_ting::TingError> {
         assert_eq!(self.started.load(std::sync::atomic::Ordering::SeqCst), 0);
         self.placement_error.clone()
