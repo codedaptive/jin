@@ -33,7 +33,7 @@ pub fn git_call(top: &Path, args: &[&str], input: Option<Vec<u8>>) -> Result<Git
         if let Some(bound) = crate::deadline() {
             grace = grace.min(bound);
         }
-        while !writer.is_finished() && Instant::now() < grace {
+        while !writer.is_finished() && !crate::stop_requested() && Instant::now() < grace {
             std::thread::sleep(Duration::from_millis(10));
         }
         if writer.is_finished() {

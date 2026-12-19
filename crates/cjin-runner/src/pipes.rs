@@ -43,7 +43,11 @@ impl Pipes {
         if let Some(bound) = crate::deadline() {
             end = end.min(bound);
         }
-        let held = !procio::drain_pipes(|| self.read.iter().all(|(_, handle)| handle.is_finished()), end.saturating_duration_since(now));
+        let mut held = false;
+        procio::drain_pipes(|| {
+            held = self.read.iter().any(|(_, handle)| !handle.is_finished());
+            !held || crate::stop_requested()
+        }, end.saturating_duration_since(now));
         let mut texts = self.read.into_iter().map(|(text, _)| {
             std::mem::take(&mut *text.lock().unwrap_or_else(|e| e.into_inner()))
         });
