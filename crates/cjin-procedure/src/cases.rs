@@ -50,8 +50,17 @@ impl Run<'_> {
         let world = self.world;
         let runners = world.runners;
         let current = |row: &Row| world.rows.current(row);
-        let (mut tests, _, ignored, refused) = cjin_discovery::discover_all(
-            &configs, &|kind| runners.runner(kind), &|roots| runners.prebuild(roots), &current, world.store,
+        let scope = &self.scope;
+        let picked = |test: &str| {
+            let file = world.config.runners.iter().find_map(|runner| TestCase::parse(test, runner)).map(|case| case.file());
+            selections.iter().any(|(id, level, selection)| {
+                selection.ids.contains_key(test) || file.as_ref().is_some_and(|file| {
+                    selection.files.contains_key(file) || selection.all.is_some() && scope.owns(id, level, file)
+                })
+            })
+        };
+        let (mut tests, _, ignored, refused) = cjin_discovery::discover_picked(
+            &configs, &|kind| runners.runner(kind), &|roots| runners.prebuild(roots), &current, world.store, &picked,
         )?;
         for (source, message) in &refused.faulted {
             let fault = cjin_cases::ToolFault::from_text(message);
