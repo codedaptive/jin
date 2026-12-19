@@ -69,7 +69,7 @@ fn r78_a_plan_refuses_a_root_whose_last_listing_failed() {
     repo.failing = vec!["py:a".into()];
     repo.edit("a/src.py", "2");
     let (proved, _) = repo.prove("zut", Some("a"), false, false);
-    assert!(proved.refusal.is_some(), "{}", proved.text());
+    assert!(proved.findings.iter().any(|f| f.contains("a cannot be listed")), "{}", proved.text());
     let (plan, _) = repo.prove("zut", Some("a"), true, false);
     let refusal = plan.refusal.clone().unwrap_or_default();
     assert!(refusal.contains("zone:a zut: its tests cannot be known: the last listing of py:a failed") && refusal.contains("a cannot be listed"),
