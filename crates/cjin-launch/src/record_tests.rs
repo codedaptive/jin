@@ -65,6 +65,26 @@ fn record_restores_interleaved_runner_ids() {
 }
 
 #[test]
+fn record_keeps_ids_when_the_next_runner_cannot_save() {
+    let cases = [("r", "A"), ("py", "B"), ("r", "C")].map(|(runner, name)| TestCase {
+        id: format!("{runner}:pair.py::{name}"), runner: runner.into(), kind: TestKind::Pytest { node: format!("pair.py::{name}") },
+    });
+    let db = Memory::default();
+    let bounded = db.clone().with_deadline(Deadline::new(Duration::ZERO));
+    let mut report = Report::default();
+    let unusable = OnceLock::new();
+    let runs = cases.iter().map(|case| Completed { case, why: &[], run: passed(case) }).collect();
+    record(&Launch::default(), &bounded, "host", &mut report, runs, &mut vec![], &unusable, &|_| None);
+    assert!(unusable.get().is_some());
+    assert_eq!(report.ran.len(), 3);
+    for (index, output) in [(0, Some("r:pair.py::A")), (1, None), (2, Some("r:pair.py::C"))] {
+        let id = &report.ran[index].result_id;
+        assert_eq!(id.is_empty(), output.is_none(), "{index}");
+        assert_eq!(db.output_for(id).unwrap().as_deref(), output, "{index}");
+    }
+}
+
+#[test]
 fn record_drops_the_whole_file_run_only_for_left_out_reads() {
     let [a, b] = ["A", "B"].map(|name| TestCase {
         id: format!("p:pair.py::{name}"), runner: "p".into(),

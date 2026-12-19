@@ -16,6 +16,7 @@ esac
 "#;
 
 const RUSTC: &str = r#"#!/bin/sh
+echo "$PWD $*" >> "$0.log"
 case "$PWD" in
     */bad) echo 'compiler unavailable' >&2; exit 1 ;;
 esac
@@ -42,6 +43,7 @@ fn cargo_presence_before_build() {
         assert!(output.status.success() && String::from_utf8_lossy(&output.stdout).contains("1 passed"), "{output:?}");
         return;
     }
+    listing_only_skips_version_questions();
     for (roots, question, cause) in [
         (&["bad", "good"][..], "cargo -V", "error: toolchain 'nightly-2099-01-01' is not installed"),
         (&["unknown"], "", ""),
@@ -84,4 +86,25 @@ fn cargo_presence_before_build() {
             }
         });
     }
+}
+
+fn listing_only_skips_version_questions() {
+    fixture("cargo", &["plan/Cargo.toml"], |ctx| {
+        let dir = ctx.evaluator.top().join("plan");
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("Cargo.toml"), "[package]\nname='plan'\nversion='0.1.0'\n").unwrap();
+        let mut config = super::config("cargo");
+        config.runners[0].roots = vec!["plan".into()];
+        let cargo = Cargo::new(Execution { config: &config, ..ctx }, ctx.tracked).listing_only();
+        let driver = std::path::PathBuf::from(env::var_os("CARGO").unwrap());
+        let compiler_log = driver.with_file_name("rustc.log");
+        fs::write(&compiler_log, "").unwrap();
+        cargo.prebuild_cargo(&["plan".into()]);
+        assert_eq!(cargo.tool_versions(&config.runners[0]), None);
+        let calls = fs::read_to_string(driver.with_extension("log")).unwrap();
+        assert!(calls.contains(" metadata "), "{calls}");
+        assert!(!calls.lines().any(|line| line.ends_with(" -V")), "{calls}");
+        let compiler = fs::read_to_string(compiler_log).unwrap();
+        assert!(!compiler.lines().any(|line| line == format!("{} -vV", dir.display())), "{compiler}");
+    });
 }

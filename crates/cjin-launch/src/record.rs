@@ -107,7 +107,7 @@ fn publish(launch: &Launch, db: &dyn Store, platform: &str, runs: &mut [Complete
             Ok(results) => for (i, id) in indices.into_iter().zip(results) { ids[i] = id; },
             Err(error) => {
                 mark(unusable, "save_runs_made_with", error);
-                return Vec::new();
+                break;
             }
         }
     }

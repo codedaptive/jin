@@ -51,6 +51,17 @@ fn check_swift_versions(version: Option<&str>, expected: Option<&[(&str, &str)]>
         Some(_) => assert!(calls.find(" --version").unwrap() < calls.find(" build ").unwrap(), "{calls}"),
         None => assert!(!calls.contains(" build "), "{calls}"),
     }
+    if expected.is_some() {
+        drop(runner);
+        fs::write(&log, "").unwrap();
+        let planning = Swift::new(ctx, &visible, Some(&ting), 1).planning();
+        let listing = planning.list(&runner_config, "app").unwrap();
+        assert_eq!(listing.tests, [case.id]);
+        assert_eq!(planning.tool_versions(&runner_config), None);
+        let calls = fs::read_to_string(&log).unwrap();
+        assert!(calls.contains(" test list "), "{calls}");
+        assert!(!calls.contains(" --version"), "{calls}");
+    }
 }
 
 #[test]

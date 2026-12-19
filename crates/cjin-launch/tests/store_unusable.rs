@@ -85,7 +85,8 @@ impl Observations for FailingStore {
         self.check("save_runs", true)?; self.memory.save_runs(runs)
     }
     fn save_runs_made_with(&self, runs: &[SavedRun], runner: &str, tools: &[(String, String)]) -> Result<Vec<String>, String> {
-        self.check("save_runs_made_with", true)?; self.memory.save_runs_made_with(runs, runner, tools)
+        self.check(if self.failure == runner { runner } else { "save_runs_made_with" }, true)?;
+        self.memory.save_runs_made_with(runs, runner, tools)
     }
     fn forget_test(&self, test: &str, keys: &[String]) -> Result<usize, String> {
         self.check("forget_test", true)?; self.memory.forget_test(test, keys)
@@ -239,6 +240,25 @@ fn exercise(store: &(dyn Store + Sync), mode: &str) -> (Result<(), String>, Repo
         Ok(unit.iter().map(|_| passed()).collect())
     });
     (result, report)
+}
+
+#[test]
+fn run_reports_one_store_failure_and_keeps_the_first_runners_output() {
+    let cases = ["first", "second"].map(|runner| (TestCase {
+        id: format!("{runner}:pair.py::A"), runner: runner.into(), kind: TestKind::Pytest { node: "pair.py::A".into() },
+    }, vec![]));
+    let store = FailingStore::new("second", "store unavailable".into());
+    let mut report = Report::default();
+    Launch::default().run(&store, "test", &cases, &mut report, 1, |_| true, |_| None, |unit| {
+        Ok(unit.iter().map(|case| TestRun { output: case.id.clone(), ..passed() }).collect())
+    }).unwrap();
+    assert_eq!(report.findings, ["store unusable for this call: save_runs_made_with: store unavailable"]);
+    assert_eq!(report.ran.len(), 2);
+    for (index, output) in [(0, Some("first:pair.py::A")), (1, None)] {
+        let id = &report.ran[index].result_id;
+        assert_eq!(id.is_empty(), output.is_none(), "{index}");
+        assert_eq!(store.output_for(id).unwrap().as_deref(), output, "{index}");
+    }
 }
 
 #[test]

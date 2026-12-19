@@ -40,6 +40,10 @@ mod build_prefix_tests;
 pub use build_prefix::build_prefix;
 mod run_build;
 pub use run_build::run_build;
+mod agreed_versions;
+pub use agreed_versions::agreed_versions;
+#[cfg(test)]
+mod agreed_versions_tests;
 mod version_question;
 pub use version_question::version_question;
 #[cfg(test)]
