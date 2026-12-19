@@ -40,6 +40,7 @@ mod producer_error;
 mod products;
 mod rebuild;
 mod provenance;
+mod unit_reads;
 mod kept_build_reads;
 mod untracked;
 mod untracked_rows;
