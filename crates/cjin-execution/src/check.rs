@@ -22,7 +22,7 @@ pub(super) fn observations(
         reasons.push(format!("{id}: {error}."));
     }
     if tracer_fault {
-        reasons.push("Repeat the same command. If it recurs, report this tracer fault to Jin's creator.".into());
+        reasons.push("Repeat the same command.".into());
     }
     let fault = (!reasons.is_empty()).then(|| reasons.join(" "));
     let (message, retry_on_change) = match (edited, refusal) {

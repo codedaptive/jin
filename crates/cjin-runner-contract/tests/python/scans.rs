@@ -1,19 +1,21 @@
 // codechi:test rit
 use super::*;
 
-fn interrupted(body: &str) {
+fn interrupted(body: &str, cause: &str) {
     fixture("pytest", &["sample/test_a.py"], |ctx| {
         let test = format!("import os, sys\ndef test_one():\n    {body}\n    os._exit(0)");
         std::fs::write(ctx.evaluator.top().join("sample/test_a.py"), test).unwrap();
         let case = TestCase::parse(ID, &ctx.config.runners[0]).unwrap();
-        let run = Pytest::new(ctx).run(&case).unwrap();
+        let runner = Pytest::new(ctx);
+        let run = runner.run(&case).unwrap();
         assert_eq!(run.outcome, "error");
+        assert_fault_note(&runner.notes(), ID, cause);
     });
 }
 
 #[test]
 fn missing_scans_keep_the_error() {
-    interrupted("pass");
+    interrupted("pass", "cannot read pytest scans");
 }
 
 #[test]
@@ -22,7 +24,7 @@ fn truncated_scans_keep_the_error() {
     path = sys.orig_argv[3]
     write_scans(path, probes=['/missing.py'])
     os.truncate(path, os.path.getsize(path) - 1)"#;
-    interrupted(body);
+    interrupted(body, "incomplete pytest scans");
 }
 
 #[test]

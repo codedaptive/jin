@@ -91,20 +91,21 @@ fn execute_keeps_worktree_reads_on_refusal() {
 }
 
 #[test]
-fn execute_keeps_results_when_children_are_left() {
+fn execute_keeps_results_beside_a_tracer_fault_and_holds_only_on_edit() {
     let unseen = "child (ReadLost)";
     assert_eq!(cjin_tracer::accepted_unseen(unseen), None);
     let mut failed = Vec::new();
     for (label, code, output) in [
         ("pass", 0, "1 passed in 0.01s"),
         ("fail", 1, "1 failed in 0.01s"),
+        ("error", 1, "1 error in 0.01s"),
         ("edited", 0, "1 passed in 0.01s"),
         ("unseen pass", 0, "1 passed in 0.01s"),
         ("unseen fail", 1, "1 failed in 0.01s"),
+        ("unseen error", 1, "1 error in 0.01s"),
     ] {
         let result = std::panic::catch_unwind(|| {
             let trace = Traced {
-                leftovers: vec![12],
                 unseen: if label.starts_with("unseen") { vec![unseen.into()] } else { vec![] },
                 ..Default::default()
             };
@@ -113,16 +114,20 @@ fn execute_keeps_results_when_children_are_left() {
                 Ok(())
             });
             let result = result.as_ref().map_err(|refused| &refused.error);
-            match label {
-                "pass" | "fail" => assert!(matches!(&result, Ok(run) if run.outcome == label && faults.is_empty()), "{label}: {result:?}"),
-                "edited" => assert!(matches!(&result, Err(RunError::Pending {
+            if label == "edited" {
+                assert!(matches!(result, Err(RunError::Pending {
                     tree_changed: true, tracer_fault: false, retry_on_change: Some(_), message, ..
-                }) if !message.contains("left child")), "{label}: {result:?}"),
-                "unseen pass" | "unseen fail" => assert!(matches!(&result, Ok(run)
-                    if run.outcome == (if code == 0 { "pass" } else { "fail" })
-                    && matches!(faults.as_slice(), [fault] if fault.contains(unseen) && !fault.contains("left child"))),
-                    "{label}: {result:?}"),
-                _ => unreachable!(),
+                }) if message == &cjin_rows::changed_while("src/x.py", "p:test")), "{label}: {result:?}");
+                return;
+            }
+            let run = result.unwrap();
+            if let Some(expected) = label.strip_prefix("unseen ") {
+                assert_eq!(run.outcome, expected, "{label}");
+                assert!(matches!(faults.as_slice(), [fault] if fault.contains(unseen) && !fault.contains("left child")),
+                    "{label}: {faults:?}");
+            } else {
+                assert_eq!(run.outcome, label);
+                assert!(faults.is_empty(), "{label}: {faults:?}");
             }
         });
         if result.is_err() { failed.push(label); }

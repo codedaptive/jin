@@ -1,6 +1,7 @@
 mod collected;
 mod failed;
 mod nodes;
+mod notes;
 mod collection;
 #[cfg(test)]
 mod collection_tests;
@@ -80,7 +81,9 @@ impl Runner for Pytest<'_> {
         let met = cjin_execution::take_protected(&mut run.unseen);
         self.protected.lock().unwrap_or_else(|e| e.into_inner()).extend(met);
         if !run.unseen.is_empty() {
-            return Err(pending(format!("the tracer could not see {} while listing {root}.", run.unseen.join(", ")), true));
+            self.notes.lock().unwrap_or_else(|e| e.into_inner()).insert(format!(
+                "the tracer could not see {} while listing {root}.", run.unseen.join(", ")
+            ));
         }
         let uncollected = reports.map_err(|error| {
             let message = match error {

@@ -128,7 +128,6 @@ impl Tracer for Procio {
             processes: run.processes.into_iter().map(|(pid, p)| (pid, cjin_tracer::Process {
                 parent: p.parent, image: p.image, paths: kinds(p.paths),
             })).collect(),
-            leftovers: run.leftovers,
             unseen,
         }
     }
