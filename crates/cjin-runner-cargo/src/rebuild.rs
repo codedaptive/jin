@@ -15,7 +15,7 @@ pub(super) fn flags(ctx: &cjin_execution::Execution<'_>) -> Vec<String> {
 
 impl Cargo<'_> {
     pub(super) fn compile(&self, workspace: &Path, meta: &Value, packages: &[String], reason: &str)
-        -> Result<(String, Option<super::untracked::Untracked>), String> {
+        -> Result<(String, super::units_untracked::UnitsUntracked), String> {
         let manifest = workspace.join("Cargo.toml").display().to_string();
         let mut args = ["build", "--profile", "test", "--tests", "--bins", "--examples", "--keep-going",
             "--message-format=json", "--manifest-path", &manifest].map(String::from).to_vec();
@@ -31,7 +31,7 @@ impl Cargo<'_> {
         if self.reads.is_none() {
             let args: Vec<_> = args.iter().map(String::as_str).collect();
             let output = super::run_command::run_command_in(&cargo(), &args, self.ctx.evaluator.top(), &self.target_env(workspace), reason)?;
-            return Ok((super::library::archives(&output, None)?, None));
+            return Ok((super::library::archives(&output, None)?, Default::default()));
         }
         let mut cleaned = BTreeSet::new();
         loop {
