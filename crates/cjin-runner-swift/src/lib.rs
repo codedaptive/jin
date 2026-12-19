@@ -28,6 +28,7 @@ mod manifest;
 mod names;
 mod package;
 mod place_listed;
+mod plan_places;
 mod results;
 mod run;
 mod held_by;
@@ -247,6 +248,10 @@ fn shown(root: &str) -> &str {
 }
 
 impl Runner for Swift<'_> {
+    fn plan_places(&self, runner: &RunnerConfig, root: &str, ids: &[String]) -> Vec<String> {
+        self.plan_placed(runner, root, ids)
+    }
+
     fn ting_not_ready(&self) -> Option<TingError> { self.ting_failed.get().cloned() }
 
     fn list(&self, runner: &RunnerConfig, root: &str) -> Result<Discovery, ListingError> {

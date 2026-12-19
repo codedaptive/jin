@@ -31,6 +31,10 @@ use std::time::Duration;
 pub const SCAN_WRITER: &str = include_str!("writer.py");
 
 impl Runner for Pytest<'_> {
+    fn plan_places(&self, _runner: &RunnerConfig, _root: &str, _ids: &[String]) -> Vec<String> {
+        Vec::new()
+    }
+
     fn list(&self, runner: &RunnerConfig, root: &str) -> Result<Discovery, ListingError> {
         let (discovery, uncollected) = self.list_collected(runner, root)?;
         if uncollected.is_empty() {
