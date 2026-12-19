@@ -1,5 +1,7 @@
 // codechi:test rit
 pub mod refusing;
+mod question;
+pub use question::Question;
 use cjin_cases::{JinConfig, RunnerConfig, TestCase, ZoneConfig};
 use cjin_procedure::{prove, Ask, Proved, Runners, World};
 use cjin_repo::{FileStates, Files, Repository};
@@ -29,6 +31,8 @@ pub struct Repo {
     pub declared: Vec<(String, String)>,
     pub reaches: BTreeMap<String, Vec<String>>,
     pub notes: Vec<Note>,
+    pub ting_fails: Option<(Question, cjin_ting::TingError)>,
+    blobs: BTreeMap<String, Vec<u8>>,
     pub stale: Vec<String>,
     pub ignored: Vec<String>,
     pub bounded: Vec<String>,
@@ -65,22 +69,32 @@ pub struct Repo {
     pub listing_rows: bool,
     pub prepared: Mutex<Vec<usize>>,
     pub store: Memory,
+    pub requested_blobs: Mutex<Vec<String>>,
     pub asked: Mutex<Vec<String>>,
     pub holders: BTreeMap<String, String>,
     pub blobs_fail: Option<String>,
 }
 
 impl Repo {
+    fn declare_by_blob(&mut self) {
+        for (n, (file, level)) in TESTS.into_iter().enumerate() {
+            let blob = format!("ab{n:038x}");
+            self.states.insert(file.into(), blob.clone());
+            self.base.insert(file.into(), blob.clone());
+            self.blobs.insert(blob, format!("# codechi:test {level}\npass\n").into_bytes());
+        }
+    }
+
     pub fn new() -> Repo {
-        let mut states: BTreeMap<String, String> =
+        let states: BTreeMap<String, String> =
             ["a/src.py", "b/src.py", "Makefile"].iter().map(|f| (f.to_string(), "1".to_string())).collect();
-        states.extend(TESTS.iter().map(|(f, _)| (f.to_string(), "1".to_string())));
         let reaches = [
             ("a/src.py".to_string(), vec!["a/test_one.py".to_string(), "a/test_two.py".into(), "top/test_all.py".into()]),
             ("b/src.py".to_string(), vec!["b/test_b.py".to_string(), "top/test_all.py".into()]),
         ].into();
         let outcomes = TESTS.iter().map(|(f, _)| (id(f), "pass".to_string())).collect();
-        Repo {
+        let mut repo = Repo {
+            ting_fails: None, blobs: BTreeMap::new(),
             ignored: Vec::new(), bounded: Vec::new(), include_ignored: false,
             base: states.clone(), states, undeclared: Vec::new(), declared: Vec::new(), reaches, notes: Vec::new(), stale: Vec::new(), outcomes,
             reasons: BTreeMap::new(), outputs: BTreeMap::new(),
@@ -90,10 +104,13 @@ impl Repo {
             budget: None, jobs: 1, said: Mutex::default(), kill: None, peak: Default::default(), listing_rows: false, prepared: Mutex::default(),
             lists: BTreeMap::new(),
             store: Memory::default(),
+            requested_blobs: Mutex::default(),
             asked: Mutex::default(),
             holders: BTreeMap::new(),
             blobs_fail: None,
-        }
+        };
+        repo.declare_by_blob();
+        repo
     }
 
     pub fn edit(&mut self, file: &str, state: &str) {
@@ -132,8 +149,13 @@ impl Repo {
             let uncertain = self.uncertain.iter().filter(|u| tests.contains_key(*u)).cloned().collect();
             (file.clone(), Reach { tests, uncertain, notes: self.notes.clone(), stale: self.stale.clone(), ..Reach::default() })
         }).collect();
-        let ting = ting_fake::Fake { files: files.clone(), reaches, passages: BTreeMap::new(), declarations: BTreeMap::new() };
+        let ting = TestTing {
+            inner: ting_fake::Fake { files, reaches, passages: BTreeMap::new(), declarations: BTreeMap::new() },
+            fails: self.ting_fails.as_ref(),
+        };
         let repo = SparseRepo {
+            requested_blobs: &self.requested_blobs,
+            blobs: self.blobs.clone(),
             inner: repo_fake::Fake(
                 Files { tracked: self.states.keys().cloned().collect(), ..Files::default() },
                 FileStates(self.states.clone()), [("HEAD".to_string(), FileStates(self.base.clone()))].into(),
@@ -223,13 +245,69 @@ impl Repo {
     }
 }
 
-struct SparseRepo {
+struct TestTing<'a> {
+    inner: ting_fake::Fake,
+    fails: Option<&'a (Question, cjin_ting::TingError)>,
+}
+
+impl cjin_ting::Ting for TestTing<'_> {
+    fn ready(&self) -> Result<(), cjin_ting::NotReady> {
+        match self.fails {
+            Some((Question::Fresh, cjin_ting::TingError::NotReady(reason))) => Err(reason.clone()),
+            Some((Question::Fresh, error)) => Err(cjin_ting::NotReady::Failed(error.to_string())),
+            _ => self.inner.ready(),
+        }
+    }
+
+    fn test_files(&self) -> Result<Vec<TestFile>, cjin_ting::TingError> {
+        if let Some((Question::Files, error)) = self.fails {
+            return Err(error.clone());
+        }
+        self.inner.test_files()
+    }
+
+    fn reach(&self, files: &[String]) -> Result<Reach, cjin_ting::TingError> {
+        if let Some((Question::Reach(file), error)) = self.fails {
+            if files.iter().any(|f| f == file) {
+                return Err(error.clone());
+            }
+        }
+        self.inner.reach(files)
+    }
+
+    fn passage(&self, test: &str, paths: &[String]) -> Result<cjin_ting::Passage, cjin_ting::TingError> {
+        if let Some((Question::Passage, error)) = self.fails {
+            return Err(error.clone());
+        }
+        self.inner.passage(test, paths)
+    }
+
+    fn dependents(&self, files: &[String], among: &[String]) -> Result<Reach, cjin_ting::TingError> {
+        self.inner.dependents(files, among)
+    }
+
+    fn declared(&self, name: &str) -> Result<Vec<cjin_ting::Declaration>, cjin_ting::TingError> {
+        self.inner.declared(name)
+    }
+
+    fn declared_all(&self, names: &[String], under: &str) -> Result<BTreeMap<String, Vec<cjin_ting::Declaration>>, cjin_ting::TingError> {
+        self.inner.declared_all(names, under)
+    }
+
+    fn mentioned_all(&self, names: &[String], under: &str) -> Result<BTreeMap<String, Vec<String>>, cjin_ting::TingError> {
+        self.inner.mentioned_all(names, under)
+    }
+}
+
+struct SparseRepo<'a> {
+    requested_blobs: &'a Mutex<Vec<String>>,
+    blobs: BTreeMap<String, Vec<u8>>,
     inner: repo_fake::Fake,
     sparse: BTreeSet<String>,
     blobs_fail: Option<String>,
 }
 
-impl Repository for SparseRepo {
+impl Repository for SparseRepo<'_> {
     fn files(&self, top: &Path) -> Result<Files, String> {
         self.inner.files(top)
     }
@@ -245,7 +323,12 @@ impl Repository for SparseRepo {
     fn blobs(&self, top: &Path, ids: &[String]) -> Result<BTreeMap<String, Vec<u8>>, String> {
         match &self.blobs_fail {
             Some(error) => Err(error.clone()),
-            None => self.inner.blobs(top, ids),
+            None => {
+                self.requested_blobs.lock().unwrap().extend_from_slice(ids);
+                let mut blobs = self.inner.blobs(top, ids)?;
+                blobs.extend(ids.iter().filter_map(|id| self.blobs.get(id).map(|bytes| (id.clone(), bytes.clone()))));
+                Ok(blobs)
+            }
         }
     }
 
