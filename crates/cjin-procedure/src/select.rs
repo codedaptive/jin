@@ -147,7 +147,7 @@ fn members(world: &World, built: Vec<(String, String, String)>, files: &[&String
 }
 
 fn changed_listing(world: &World, folder: &str, read: &BTreeSet<(String, String)>, why: &str) -> Result<Vec<(String, String, String)>, String> {
-    let now = world.rows.now(LIST, folder).hash;
+    let now = world.rows.checked_now(LIST, folder);
     let current = world.store.built_from(LIST, folder, Some(&now)).map_err(|e| format!("4:{e}"))?;
     Ok(world.store.built_from(LIST, folder, None).map_err(|e| format!("4:{e}"))?.into_iter()
         .filter(|(test, key)| !current.contains(&(test.clone(), key.clone())) && !read.iter().any(|(t, _)| t == test))

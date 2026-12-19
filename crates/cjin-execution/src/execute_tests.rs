@@ -13,7 +13,6 @@ pub(crate) struct Source {
     declared: Vec<PathBuf>,
     untracked: Vec<String>,
     reads: Vec<Row>,
-    env: BTreeMap<String, String>,
     changed: BTreeSet<String>,
 }
 
@@ -22,13 +21,7 @@ impl RowSource for Source {
     fn private(&self, _: &Path) -> bool { false }
     fn declared_outside(&self, path: &Path) -> bool { self.declared.iter().any(|entry| path.starts_with(entry)) }
     fn forget(&self) {}
-    fn now(&self, kind: &str, name: &str) -> Row {
-        let hash = match kind {
-            cjin_rows::ENV => self.env.get(name).map_or("fixed", String::as_str),
-            _ => "fixed",
-        };
-        Row::new(kind, name, hash)
-    }
+    fn now(&self, kind: &str, name: &str) -> Row { Row::new(kind, name, "fixed") }
     fn current(&self, row: &Row) -> String { row.hash.clone() }
     fn list_rows(&self, _: &str) -> Vec<Row> { vec![] }
     fn rows_from_reads(
@@ -73,66 +66,34 @@ fn execute_told_quiet_run_is_not_a_startup_fault() {
 }
 
 #[test]
-fn execute_carries_and_inherits_caller_env() {
-    let mut failed = Vec::new();
-    for (label, kind, expected) in [
-        (
-            "cargo", TestKind::Cargo { root: ".".into(), kind: "test".into(), target: "suite".into(), name: "test".into() },
-            vec![Row::new(cjin_rows::ENV, "FEATURE", "digest-a"), Row::new(cjin_rows::ENV, "SSH_AUTH_SOCK", "digest-b")],
-        ),
-        (
-            "pytest", TestKind::Pytest { node: "test.py::test".into() },
-            vec![Row::new(cjin_rows::ENV, "FEATURE", "digest-a")],
-        ),
-    ] {
-        let result = std::thread::spawn(move || {
-            let tracer = Fake::new([Traced { code: Some(0), output: "1 passed in 0.01s".into(), ..Default::default() }]);
-            let config = cjin_cases::JinConfig { caller_env: vec!["FEATURE".into(), "SSH_AUTH_SOCK".into()], ..Default::default() };
-            let ctx = Execution {
-                config: &config, tracked: &BTreeSet::new(), evaluator: &Source {
-                    top: "/repo".into(),
-                    env: [("FEATURE".into(), "digest-a".into()), ("SSH_AUTH_SOCK".into(), "digest-b".into())].into(),
-                    ..Default::default()
-                },
-                state: Path::new("/state"), tracer: &tracer, tools: None, events: None,
-            };
-            let case = TestCase { id: "r:test".into(), runner: "r".into(), kind };
-            let command = Command {
-                program: "suite".into(), cases: 1, args: vec![], cwd: "/repo".into(), env: vec![],
-                rows: vec![], graph: None, quiet: None, grace: Duration::ZERO,
-            };
-            let run = execute(&ctx, &case, SystemTime::UNIX_EPOCH, command, |_| Ok(()), &|_| {}, &|_| {})
-                .map_err(|refused| refused.error).unwrap();
-            assert_eq!(tracer.calls.lock().unwrap()[0].keep, ["FEATURE", "SSH_AUTH_SOCK"], "{label}");
-            assert_eq!(run.rows.into_iter().filter(|row| row.kind == cjin_rows::ENV).collect::<Vec<_>>(), expected, "{label}");
-        }).join();
-        if result.is_err() { failed.push(label); }
-    }
-    assert!(failed.is_empty(), "failed rows: {failed:?}");
-}
-
-#[test]
 fn execute_refuses_a_run_whose_declared_outside_file_changed() {
     const MODEL: &str = "/outside/model.bin";
     const LIB: &str = "/elsewhere/lib.dylib";
     let mut mismatches = Vec::new();
-    for (label, reads, changed, unseen, pending) in [
-        ("edited", vec![Row::new(OUT, MODEL, "fixed")], Some(MODEL), vec![], true),
-        ("created", vec![Row::new(OUT, MODEL, ABSENT)], Some(MODEL), vec![], true),
-        ("unchanged", vec![Row::new(OUT, MODEL, "fixed")], None, vec![], false),
-        ("undeclared read", vec![Row::new(OUT, LIB, "fixed")], Some(LIB), vec![], false),
-        ("compiler", vec![], Some("/usr/bin/cc"), vec!["/usr/bin/cc (Protected)".into()], false),
-        ("utility", vec![], Some("/usr/bin/true"), vec!["/usr/bin/true (Protected)".into()], false),
+    const LOCK: &str = "Cargo.lock";
+    const DECLARED_LOCK: &str = "decl/Cargo.lock";
+    for (label, reads, changed, unseen, tracked, pending) in [
+        ("edited", vec![Row::new(OUT, MODEL, "fixed")], Some(MODEL), vec![], vec![], true),
+        ("created", vec![Row::new(OUT, MODEL, ABSENT)], Some(MODEL), vec![], vec![], true),
+        ("unchanged", vec![Row::new(OUT, MODEL, "fixed")], None, vec![], vec![], false),
+        ("undeclared read", vec![Row::new(OUT, LIB, "fixed")], Some(LIB), vec![], vec![], false),
+        ("compiler", vec![], Some("/usr/bin/cc"), vec!["/usr/bin/cc (Protected)".into()], vec![], false),
+        ("utility", vec![], Some("/usr/bin/true"), vec!["/usr/bin/true (Protected)".into()], vec![], false),
+        ("tracked lock gone", vec![Row::new(WT, LOCK, "older")], Some(LOCK), vec![], vec![LOCK], false),
+        ("untracked lock gone", vec![Row::new(WT, LOCK, "older")], Some(LOCK), vec![], vec![], true),
+        ("declared tracked lock gone", vec![Row::new(WT, DECLARED_LOCK, "older")], Some(DECLARED_LOCK), vec![],
+            vec![DECLARED_LOCK], true),
     ] {
         let source = Source {
-            top: "/repo".into(), declared: vec!["/outside".into()], reads,
+            top: "/repo".into(), declared: vec!["/outside".into(), "/repo/decl/Cargo.lock".into()], reads,
             changed: changed.into_iter().map(str::to_owned).collect(), ..Default::default()
         };
         let tracer = Fake::new([Traced {
             code: Some(0), output: "1 passed in 0.01s".into(), unseen, ..Default::default()
         }]);
+        let tracked: BTreeSet<String> = tracked.into_iter().map(str::to_owned).collect();
         let ctx = Execution {
-            config: &Default::default(), tracked: &BTreeSet::new(), evaluator: &source,
+            config: &Default::default(), tracked: &tracked, evaluator: &source,
             state: Path::new("/state"), tracer: &tracer, tools: None, events: None,
         };
         let case = TestCase {

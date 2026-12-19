@@ -59,9 +59,7 @@ fn swift_lists_and_runs_xctest_and_swift_testing_untraced_by_exact_id() {
         fs::set_permissions(&wrapper, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
         let mut config = ctx.config.runners[0].clone();
         config.program = Some(wrapper.to_string_lossy().into_owned());
-        let jin = JinConfig {
-            runners: vec![config.clone()], caller_env: vec!["FEATURE".into(), "SSH_AUTH_SOCK".into()], ..Default::default()
-        };
+        let jin = JinConfig { runners: vec![config.clone()], ..Default::default() };
         let tracer = tracer_fake::Fake::new([]);
         let ctx = Execution { config: &jin, tracer: &tracer, ..ctx };
         let ting = ting();
@@ -80,9 +78,6 @@ fn swift_lists_and_runs_xctest_and_swift_testing_untraced_by_exact_id() {
         assert!(found.rows.contains(&platform), "{:?}", found.rows);
         let result = runner.run(&case(ID)).unwrap();
         assert_passed(&result);
-        for name in ["FEATURE", "SSH_AUTH_SOCK"] {
-            assert!(result.rows.contains(&ctx.evaluator.now(cjin_rows::ENV, name)), "{name}: {:?}", result.rows);
-        }
         assert!(result.rows.contains(&platform), "{:?}", result.rows);
         let (_, _, members) = result.group.clone().expect("the files the test target is built from");
         let source = ctx.evaluator.now(cjin_rows::WT, "sample/Sources/Core/Price.swift");

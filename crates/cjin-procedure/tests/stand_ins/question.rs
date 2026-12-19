@@ -5,4 +5,5 @@ pub enum Question {
     Files,
     Reach(&'static str),
     Passage,
+    Every,
 }

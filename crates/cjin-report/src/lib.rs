@@ -1,5 +1,7 @@
 mod add_fault;
 mod bound_message;
+mod check_deadline;
+pub use check_deadline::CheckDeadline;
 use bound_message::bound_message;
 mod json;
 mod skipped;
@@ -72,6 +74,7 @@ pub struct Report {
     pub pending: Vec<(TestCase, Vec<String>)>,
     pub left_out: Vec<(String, String)>,
     pub size: Option<String>,
+    pub check_deadline: Option<CheckDeadline>,
     pub faults: Vec<ToolFault>,
     pub wide: Option<String>,
     pub refusal: Option<String>,
@@ -137,6 +140,7 @@ impl Report {
         }
         lines.extend(self.findings.iter().map(|f| format!("finding: {f}")));
         lines.extend(self.feedback.iter().map(|f| f.text()));
+        lines.extend(self.check_deadline.iter().map(CheckDeadline::line));
         lines.push(self.summary(skipped.len()));
         lines.extend(self.faults.iter().skip(1).chain(self.faults.first()).map(ToolFault::line));
         lines.join("\n")

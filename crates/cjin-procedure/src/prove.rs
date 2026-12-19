@@ -1,4 +1,5 @@
 use cjin_discovery::MissingStore;
+use crate::bounded_rows::{BoundedRows, CHECK_BUDGET};
 use crate::cases::Listed;
 use crate::wide_reason::TING;
 use crate::failing::failing;
@@ -12,6 +13,7 @@ use crate::{Ask, Proved, World};
 use cjin_nodes::ROOT;
 use cjin_report::Report;
 use std::collections::{BTreeMap, BTreeSet};
+use std::time::{Duration, Instant};
 
 #[derive(Clone)]
 pub(crate) enum Decision {
@@ -20,6 +22,7 @@ pub(crate) enum Decision {
 }
 
 pub(crate) struct Run<'a> {
+    bound: &'a BoundedRows<'a>,
     pub missing: &'a MissingStore<'a>,
     pub world: &'a World<'a>,
     pub ask: &'a Ask,
@@ -42,15 +45,33 @@ pub(crate) struct Run<'a> {
 }
 
 pub fn prove(world: &World, ask: &Ask, report: &mut Report) -> Result<Proved, String> {
+    let started = Instant::now();
+    prove_on_clock(world, ask, report, &move || started.elapsed())
+}
+
+pub fn prove_on_clock(
+    world: &World, ask: &Ask, report: &mut Report, clock: &(dyn Fn() -> Duration + Sync),
+) -> Result<Proved, String> {
+    prove_within(world, ask, report, &BoundedRows::new(world.rows, clock, CHECK_BUDGET))
+}
+
+pub fn prove_within(world: &World, ask: &Ask, report: &mut Report, bound: &BoundedRows) -> Result<Proved, String> {
     let missing = MissingStore::new(world.store);
-    let world = &World { store: &missing, ..*world };
+    let node = ask.zone.as_ref().map_or_else(|| ROOT.to_string(), |z| format!("zone:{z}"));
+    bound.at(&node, &ask.level);
+    let outer_ready = world.ready;
+    let ready = |need| {
+        bound.disarm();
+        outer_ready(need)
+    };
+    let world = &World { store: &missing, rows: bound, ready: &ready, ..*world };
     let fallback = |reason: String, report: &mut Report| {
         crate::stop_ending::stop_ending(&reason, report)
-            .unwrap_or_else(|| attempt(world, &missing, ask, Some(reason), report))
+            .unwrap_or_else(|| attempt(world, &missing, bound, ask, Some(reason), report))
     };
     let result = match world.ting.ready() {
         Err(reason) => fallback(reason.to_string(), report),
-        Ok(()) => match attempt(world, &missing, ask, None, report) {
+        Ok(()) => match attempt(world, &missing, bound, ask, None, report) {
             Err(error) if error.starts_with(TING) => {
                 *report = Report::default();
                 fallback(error[TING.len()..].to_string(), report)
@@ -58,6 +79,7 @@ pub fn prove(world: &World, ask: &Ask, report: &mut Report) -> Result<Proved, St
             result => result,
         },
     };
+    report.check_deadline = bound.deadline();
     world.runners.finish();
     report.findings.extend(world.runners.notes());
     if let Some(line) = missing.said() {
@@ -66,7 +88,8 @@ pub fn prove(world: &World, ask: &Ask, report: &mut Report) -> Result<Proved, St
     result
 }
 
-fn attempt(world: &World, missing: &MissingStore, ask: &Ask, wide: Option<String>, report: &mut Report) -> Result<Proved, String> {
+fn attempt(world: &World, missing: &MissingStore, bound: &BoundedRows, ask: &Ask, wide: Option<String>, report: &mut Report)
+    -> Result<Proved, String> {
     let scope = Scope::open(world, ask, wide, &mut report.findings)?;
     report.wide = scope.wide.clone();
     let ignored = crate::ignored::stored_ignored(world)?;
@@ -75,6 +98,7 @@ fn attempt(world: &World, missing: &MissingStore, ask: &Ask, wide: Option<String
         unsettled.retain(|test| !ignored.contains(test));
     }
     let mut run = Run {
+        bound,
         ignored,
         missing,
         world, ask, scope, decided: BTreeMap::new(), order: Vec::new(), listed: BTreeMap::new(), unlisted: Vec::new(), prepared: BTreeMap::new(), product: BTreeSet::new(),
@@ -128,6 +152,7 @@ impl Run<'_> {
         }
         for (id, levels) in &nodes {
             for level in levels {
+                self.bound.at(id, level);
                 let mut decision = self.decide(id, level, report)?;
                 if let Decision::Picked(picked) = &mut decision {
                     let omitted = crate::left_out_picks::left_out_picks(self.world, &self.scope, id, level, picked)?;

@@ -14,8 +14,8 @@ pub fn execute(
 ) -> Result<TestRun, Box<Refused>> {
     let Command { program, cases, args, cwd, mut env, mut rows, mut graph, quiet, grace } = command;
     rows.push(ctx.evaluator.now(DECL, "platform"));
-    let keep = session::inherited(&ctx.config.caller_env, true);
-    for var in super::carried_env(&ctx.config.caller_env, matches!(case.kind, TestKind::Pytest { .. })) {
+    let keep = session::inherited(&ctx.config.caller_env, matches!(case.kind, TestKind::Pytest { .. }));
+    for var in session::common(&ctx.config.caller_env) {
         rows.push(ctx.evaluator.now(ENV, var));
     }
     if cfg!(target_os = "macos") && ctx.tools.is_some() && !env.iter().any(|(name, _)| name == "JIN_SYSTEM_TOOLS") {
