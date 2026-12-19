@@ -1,61 +1,76 @@
-use super::inputs::{among, CHUNK};
+use super::held_results::held_results;
+use super::inputs::{among, among_ints, CHUNK};
+use super::live_held::live_held;
+use super::output_of::output_of;
 use super::predicates::{all_eq, eq};
 use super::sweep_sets::sweep_sets;
-use ccsrv_db::persistence_kit::RowStore;
+use ccsrv_db::persistence_kit::{RowStore, StoragePredicate};
 use ccsrv_db::{int_of, text_of, Db, DbError};
-use std::collections::{BTreeSet, HashMap};
+use cjin_store::StoredResult;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 pub(super) fn prune(
-    store: &dyn RowStore,
-    held: &HashMap<String, BTreeSet<String>>,
-    replaced: &[String],
-    limit: Option<usize>,
-    only: Option<&HashMap<String, BTreeSet<String>>>,
+    store: &dyn RowStore, test: &str, current: &BTreeMap<String, i64>,
+    folders: &BTreeSet<String>, commits: &BTreeSet<String>, limit: usize,
 ) -> Result<bool, DbError> {
-    let mut deferred = false;
-    let mut digests: BTreeSet<_> = replaced.iter().cloned().collect();
-    for (test, pinned) in held {
-        let which = eq("registrations", "test", test);
-        let codes: Vec<_> = store.query("registrations", Some(&which), &[], None, None).map_err(Db::kit)?
-            .iter().map(|row| (text_of(row, "key"), int_of(row, "time"))).collect();
-        let which = eq("observations", "test", test);
-        let results: Vec<_> = store.query("observations", Some(&which), &[], None, None).map_err(Db::kit)?
-            .iter().map(|row| (text_of(row, "id"), text_of(row, "key"), text_of(row, "outcome"), int_of(row, "forgotten") != 0))
-            .collect();
-        let (mut removed, mut unused) = cjin_store::to_remove(&codes, &results, pinned);
-        if let Some(only) = only {
-            let released = only.get(test.as_str()).cloned().unwrap_or_default();
-            removed.retain(|id| released.contains(id));
-            unused.retain(|key| {
-                let mut on = results.iter().filter(|(_, at, _, _)| at == key).peekable();
-                on.peek().is_some() && on.all(|(id, _, _, _)| removed.contains(id))
-            });
-        }
-        if let Some(cap) = limit.filter(|&cap| unused.len() > cap) {
-            let times: HashMap<_, _> = codes.into_iter().collect();
-            let mut oldest: Vec<_> = unused.iter().collect();
-            oldest.sort_by_key(|key| times.get(*key).copied());
-            let later: BTreeSet<_> = oldest.into_iter().skip(cap).cloned().collect();
-            unused.retain(|key| !later.contains(key));
-            for (id, key, _, _) in &results {
-                if later.contains(key) {
-                    removed.remove(id);
-                }
-            }
-            deferred = true;
-        }
-        let ids: Vec<_> = removed.iter().map(String::as_str).collect();
-        for chunk in ids.chunks(CHUNK) {
-            for table in ["observations", "outputs"] {
-                store.delete(table, &among(table, "id", chunk)).map_err(Db::kit)?;
+    let which = eq("registrations", "test", test);
+    let codes: Vec<_> = store.query("registrations", Some(&which), &[], None, None).map_err(Db::kit)?
+        .iter().map(|row| (text_of(row, "key"), int_of(row, "time"))).collect();
+    let results = observations(store, test)?;
+    let ids: Vec<_> = results.iter().map(|r| r.id.as_str()).collect();
+    let live = live_held(store, "result", &ids, folders, commits)?;
+    let held = held_results(store, test)?;
+    let (mut removed, mut unused) = cjin_store::to_remove(&codes, &results, current, &held, &live, |id| {
+        output_of(store, id).map(|r| r.unwrap_or_default())
+    })?;
+    let deferred = unused.len() > limit;
+    if deferred {
+        let times: HashMap<_, _> = codes.into_iter().collect();
+        let mut oldest: Vec<_> = unused.iter().collect();
+        oldest.sort_by_key(|key| times.get(*key).copied());
+        let later: BTreeSet<_> = oldest.into_iter().skip(limit).cloned().collect();
+        unused.retain(|key| !later.contains(key));
+        for result in &results {
+            if later.contains(&result.key) {
+                removed.remove(&result.id);
             }
         }
-        for key in unused {
-            remove_code(store, test, &key, &mut digests)?;
+    }
+    let ids: Vec<_> = removed.iter().map(String::as_str).collect();
+    for chunk in ids.chunks(CHUNK) {
+        for table in ["observations", "outputs"] {
+            store.delete(table, &among(table, "id", chunk)).map_err(Db::kit)?;
         }
+        let which = StoragePredicate::And(vec![eq("holds", "what", "result"), among("holds", "id", chunk)]);
+        store.delete("holds", &which).map_err(Db::kit)?;
+    }
+    let mut digests = BTreeSet::new();
+    for key in unused {
+        remove_code(store, test, &key, &mut digests)?;
     }
     sweep_sets(store, digests)?;
     Ok(deferred)
+}
+
+fn observations(store: &dyn RowStore, test: &str) -> Result<Vec<StoredResult>, DbError> {
+    let which = eq("observations", "test", test);
+    let rows = store.query("observations", Some(&which), &[], None, None).map_err(Db::kit)?;
+    let ids: BTreeSet<_> = rows.iter().map(|row| int_of(row, "versions")).filter(|&id| id != 0).collect();
+    let mut runners = HashMap::new();
+    for chunk in ids.into_iter().collect::<Vec<_>>().chunks(CHUNK) {
+        let which = among_ints("version_sets", "id", chunk);
+        for row in store.query("version_sets", Some(&which), &[], None, None).map_err(Db::kit)? {
+            runners.insert(int_of(&row, "id"), text_of(&row, "runner"));
+        }
+    }
+    Ok(rows.iter().map(|row| {
+        let id = int_of(row, "versions");
+        StoredResult {
+            id: text_of(row, "id"), key: text_of(row, "key"), outcome: text_of(row, "outcome"),
+            forgotten: int_of(row, "forgotten") != 0,
+            made: runners.get(&id).map(|runner| (runner.clone(), id)),
+        }
+    }).collect())
 }
 
 fn remove_code(store: &dyn RowStore, test: &str, key: &str, digests: &mut BTreeSet<String>) -> Result<(), DbError> {
