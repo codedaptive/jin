@@ -38,12 +38,10 @@ impl Producer {
         }
     }
 
-    /// A Cargo freshness decision cannot certify an undeclared build input. A stored read is judged as every stored
-    /// row is (`RowSource::current`): a settled row never makes it stale.
     pub(super) fn stored(&self, runner: &Cargo, hash: &str) -> Result<Option<Vec<Row>>, String> {
         let Some(store) = runner.reads else { return Ok(None) };
-        let rows = store.build_reads(&self.unit, self.primary.as_deref().unwrap_or(hash))?.filter(|r| !r.is_empty())
-            .ok_or("no stored build reads for these artifact bytes")?;
+        let Some(rows) = runner.store.build_reads(store, &self.unit, self.primary.as_deref().unwrap_or(hash))
+            .filter(|r| !r.is_empty()) else { return Ok(None) };
         for row in rows.iter().chain(&self.linked) {
             if runner.ctx.evaluator.current(row) != row.hash {
                 return Err(format!("stored build reads changed at {}", row.name));
@@ -52,9 +50,11 @@ impl Producer {
         Ok(Some(rows))
     }
 
-    /// Include the target's own dep-info even for binary-only packages and examples outside src.
     pub(super) fn rows(&self, runner: &Cargo, hash: &str) -> Result<Vec<Row>, String> {
         let reads = self.stored(runner, hash)?;
+        if reads.is_none() && runner.reads.is_some() {
+            return Err("no stored build reads for these artifact bytes".into());
+        }
         if reads.is_none() && self.program.is_some() {
             return Err("missing build store".into());
         }
@@ -112,3 +112,7 @@ impl Artifacts {
         Ok(())
     }
 }
+
+#[cfg(test)]
+#[path = "products_tests.rs"]
+mod tests;

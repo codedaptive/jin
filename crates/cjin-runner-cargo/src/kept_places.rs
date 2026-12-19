@@ -28,11 +28,12 @@ impl Cargo<'_> {
         kept.extend(modules.iter().filter(|file| cjin_cases::path_within(root, file)).map(|file| Row::new(MODULE, file, "")));
         drop(modules);
         kept.extend(rows.iter().cloned());
-        store.save_build_reads(&unit, &key, &kept)?;
+        self.store.save_build_reads(store, &unit, &key, &kept);
         let mut index = vec![Row::new(KEY, &key, "")];
-        index.extend(store.build_reads(&unit, KEY)?.unwrap_or_default().into_iter().filter(|r| r.kind == KEY && r.name != key));
+        index.extend(self.store.build_reads(store, &unit, KEY).unwrap_or_default().into_iter().filter(|r| r.kind == KEY && r.name != key));
         index.truncate(KEPT);
-        store.save_build_reads(&unit, KEY, &index)
+        self.store.save_build_reads(store, &unit, KEY, &index);
+        Ok(())
     }
 
     pub(super) fn kept_place(&self, root: &str, id: &str) -> Result<Option<String>, String> {
@@ -40,8 +41,8 @@ impl Cargo<'_> {
         let mut loaded = self.places_loaded.lock().unwrap_or_else(|e| e.into_inner());
         if loaded.insert(root.to_string()) {
             let unit = Self::placements_unit(root);
-            for key in store.build_reads(&unit, KEY)?.unwrap_or_default().into_iter().filter(|r| r.kind == KEY) {
-                let rows = store.build_reads(&unit, &key.name)?.unwrap_or_default();
+            for key in self.store.build_reads(store, &unit, KEY).unwrap_or_default().into_iter().filter(|r| r.kind == KEY) {
+                let rows = self.store.build_reads(store, &unit, &key.name).unwrap_or_default();
                 let made_from = rows.iter().filter(|r| r.kind != PLACE && r.kind != MODULE);
                 if !made_from.into_iter().all(|r| self.ctx.evaluator.current(r) == r.hash) {
                     continue;
