@@ -1411,8 +1411,25 @@ every record of inputs that no kept result still uses.
 - **A failure, an error or a dispute leaves the store by this rule too.** Rule 4.21 stores every failure; this rule is
   how long it is kept. A removed failure is a missing result: the test runs where it is picked, and meets the failure
   again if the code still fails. `forget` (rule 9.27) still clears an error or dispute that is kept.
-- **A newer compiler or test tool** makes every result an older one made untrusted, so those results go, except where
-  a live branch or folder needs them (a release branch that pins an older compiler keeps its own).
+- **A newer compiler or test tool** sends the results an older one made out of the store first, except where a live
+  branch or folder needs them (a release branch that pins an older compiler keeps its own). This is retention only.
+  The versions are never an input of a result and never make one stale (rule 4.16). A result whose versions Jin
+  does not know counts as made with the current ones.
+- **The versions** are those the runner's tools report: Cargo's `rustc` and `cargo`, pytest's Python and `pytest`,
+  and Swift's `swift`. The runner learns them once per call, with the questions it already asks its tool before any
+  build (rule 11.1), and saves them with each result it saves. "Older" means first recorded in this store before the
+  current versions. Jin never compares version numbers. A call removes results made with older versions only for the
+  runners whose versions it learned, so a call that ran only pytest removes no Cargo result for this reason.
+- **Who needs what.** Each `prove` call records, in the write that ends the call (rule 12.6), its folder, the commit
+  `HEAD` names, and the results and receipts it confirmed or saved.
+  - The folder is the worktree's path; a detached `HEAD` or uncommitted edits count as that folder.
+  - A folder's newest call replaces what its earlier calls recorded. The newest call at a commit replaces what earlier
+    calls at that commit recorded.
+  - Verbs that write nothing (`proven`, `show`, `--plan`) record nothing.
+  - A folder is live while `git worktree list` names it and it is on disk. A commit is live while it is the tip of a
+    local branch.
+  - Jin asks git for these once, in the call that prunes. When git does not answer in time, that call prunes nothing,
+    and this is never a fault.
 - **A removal never gives a wrong answer.** A missing result only runs the test.
 - **What Jin keeps of the runners' listings** is not bounded by this rule: bounding it would change what a listing
   answers.
