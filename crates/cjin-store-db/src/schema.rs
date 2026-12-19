@@ -133,6 +133,7 @@ pub(super) fn schema(mode: ccsrv_db::OpenMode, version: i32) -> SchemaDeclaratio
         });
     }
     if version >= super::CALLS {
+        tables.push(t("call_ids", vec![C::int("slot"), C::int("last")], &["slot"]));
         tables.push(t("calls", vec![C::int("id"), C::int("pid"), C::int("started_ms")], &["id"]));
         migrations.push(Migration { from_version: 7, to_version: 8, operations: Vec::new() });
     }
