@@ -62,6 +62,9 @@ impl Cargo<'_> {
         env.extend(self.target_env(workspace));
         let (limit, bounded) = cjin_runner::build_limit();
         let trace = self.ctx.tracer.trace(&cargo(), args, self.ctx.evaluator.top(), &keep, &env, limit, self.ctx.tools);
+        if trace.told {
+            return Err(cjin_runner::told_to_stop("the Cargo build"));
+        }
         if bounded && trace.over_limit {
             return Err("the Cargo build was stopped at the bound --within gave this invocation, with every process it \
                 started; nothing it built was used. Give a larger --within, or none.".into());
