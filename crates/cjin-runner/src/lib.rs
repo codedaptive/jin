@@ -13,7 +13,6 @@ mod cache_choice;
 pub use cache_choice::cache_choice;
 mod caches;
 pub use caches::caches;
-mod commit_answer;
 mod commit_of;
 pub use commit_of::commit_of;
 mod evicted;
