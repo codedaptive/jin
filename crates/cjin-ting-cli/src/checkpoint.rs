@@ -1,4 +1,4 @@
-use crate::{parse_not_yet::parse_not_yet, CliTing};
+use crate::{not_read_in_time::not_read_in_time, parse_not_yet::parse_not_yet, preview::preview, CliTing};
 use cjin_ting::{NotReady, TingError};
 use std::time::Instant;
 
@@ -16,15 +16,15 @@ pub(crate) fn checkpoint(ting: &CliTing, window: Option<Instant>) -> Result<Opti
     }
     let value: serde_json::Value = serde_json::from_str(&stdout)
         .map_err(|_| checkpoint_fault(status, &stdout, &stderr))?;
-    if let Some(delayed) = value["notReadInTime"].as_array() {
-        let late: Vec<_> = ["fresh", "pending"].into_iter()
-            .filter(|name| delayed.iter().any(|field| field == *name))
-            .collect();
-        if !late.is_empty() {
-            return Err(TingError::NotReady(NotReady::Incomplete(format!(
-                "ccting checkpoint did not read in time: {}", late.join(", ")
-            ))));
-        }
+    let late = not_read_in_time(&value, &["fresh", "pending"]).ok_or_else(|| {
+        TingError::NotReady(NotReady::Incomplete(format!(
+            "ccting checkpoint gave a state Jin does not know: {}", preview(&stdout)
+        )))
+    })?;
+    if !late.is_empty() {
+        return Err(TingError::NotReady(NotReady::Incomplete(format!(
+            "ccting checkpoint did not read in time: {}", late.join(", ")
+        ))));
     }
     let fresh = value.get("fresh").and_then(|v| v.as_bool()).unwrap_or(status.success());
     let pending = value.get("pending").and_then(|v| v.as_u64()).unwrap_or(0);
@@ -41,11 +41,7 @@ fn checkpoint_fault(status: std::process::ExitStatus, stdout: &str, stderr: &str
     if !status.success() {
         return TingError::Other(format!("{status}: {}", stderr.trim()));
     }
-    if stdout.trim().is_empty() {
-        return TingError::Other("ccting checkpoint --json answered nothing where JSON was asked".into());
-    }
-    TingError::Other(format!("ccting checkpoint --json answered plain text where JSON was asked: {}",
-        stdout.lines().next().unwrap_or_default().trim()))
+    TingError::NotReady(NotReady::PlainText(preview(stdout).into()))
 }
 
 fn reasons(value: &serde_json::Value, pending: u64) -> String {
