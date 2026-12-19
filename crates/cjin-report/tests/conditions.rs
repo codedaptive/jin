@@ -303,6 +303,18 @@ fn r68_a_plan_report_ends_without_a_count_it_does_not_know() {
 }
 
 #[test]
+fn remaining_count_in_text_and_json() {
+    for (total_unknown, text, json) in [
+        (true, "remaining not yet known", r#""remaining":null"#),
+        (false, "2 remaining", r#""remaining":2"#),
+    ] {
+        let report = Report { total_unknown, inventory: 2, remaining: 2, ..Report::default() };
+        assert!(report.text().contains(text), "{}", report.text());
+        assert!(report.json().contains(json), "{}", report.json());
+    }
+}
+
+#[test]
 fn wide_reason_in_text_and_json() {
     let report = Report { wide: Some("index pending".into()), ..Report::default() };
     for (output, token) in [

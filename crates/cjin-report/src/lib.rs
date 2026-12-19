@@ -149,13 +149,17 @@ impl Report {
             let size = if self.size.is_some() { "how many tests would run is the size line's to say" } else { "nothing would run" };
             return format!("plan: nothing was listed, run or written; {size}. {wide}exit {}", self.exit);
         }
-        let total = if self.total_unknown { "how many tests there are is not yet known".to_string() } else { format!("{} tests", self.inventory) };
+        let (total, remaining) = if self.total_unknown {
+            ("how many tests there are is not yet known".to_string(), "remaining not yet known".to_string())
+        } else {
+            (format!("{} tests", self.inventory), format!("{} remaining", self.remaining))
+        };
         let by_receipt = if self.held > 0 { format!(" ({} by receipt)", self.held) } else { String::new() };
         let omitted = match self.left_out.len() {
             0 => String::new(),
             n => format!(", {n} left out"),
         };
-        format!("{total}: {} answered{by_receipt}, {} ran, {} remaining{omitted}. {wide}exit {}",
-            self.answered.len() + self.held, self.ran.len() - skipped, self.remaining, self.exit)
+        format!("{total}: {} answered{by_receipt}, {} ran, {remaining}{omitted}. {wide}exit {}",
+            self.answered.len() + self.held, self.ran.len() - skipped, self.exit)
     }
 }
