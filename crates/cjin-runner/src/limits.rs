@@ -1,4 +1,4 @@
-use crate::{set_limits::in_force, slow_test, test_deadline};
+use crate::{in_force::in_force, slow_test, test_deadline};
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 

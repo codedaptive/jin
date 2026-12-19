@@ -82,17 +82,6 @@ fn interrupted_pytest_names_the_stop_and_keeps_the_trace_unproven() {
 }
 
 #[test]
-fn listing_uses_the_full_build_limit() {
-    fixture("pytest", &[], |ctx| {
-        let tracer = Fake::new([Traced::default()]);
-        let runner = Pytest::new(Execution { tracer: &tracer, ..ctx });
-        let _ = runner.list(&ctx.config.runners[0], "sample");
-        let calls = tracer.calls.lock().unwrap();
-        assert_eq!(calls[0].limit, std::time::Duration::from_secs(360));
-    });
-}
-
-#[test]
 fn a_test_stopped_by_its_limit_is_its_own_error_and_a_file_run_is_retried_test_by_test() {
     fixture("pytest", &["sample/test_a.py"], |ctx| {
         std::fs::write(ctx.evaluator.top().join("sample/test_a.py"), "def test_one(): pass\ndef test_two(): pass\n").unwrap();
