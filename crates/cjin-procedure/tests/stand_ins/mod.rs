@@ -124,7 +124,7 @@ impl Repo {
         })
     }
 
-    fn with_world<R>(&self, act: impl FnOnce(&World) -> R) -> R {
+    pub fn with_world<R>(&self, act: impl FnOnce(&World) -> R) -> R {
         let config = self.config();
         let mut files: Vec<TestFile> = TESTS.iter().map(|(f, l)| TestFile { path: f.to_string(), level: Some(l.to_string()) }).collect();
         files.extend(self.undeclared.iter().map(|f| TestFile { path: f.clone(), level: None }));
@@ -315,7 +315,8 @@ impl Runner for Fakes<'_> {
             return Err(ListingError::Fatal(format!("{root} does not compile")));
         }
         if self.faulting.contains(&format!("{}:{root}", runner.name)) {
-            return Err(ListingError::Fatal(format!("4:{root} listing was stopped at the 360 s deadline, with every process it started.")));
+            return Err(ListingError::Fatal(format!("4:{root} listing was stopped at the 360 s deadline, with every process it started.\n\
+                tool fault: listing-timeout; slower path: a longer [limits] build")));
         }
         let tests: Vec<String> = self.results.keys().filter(|id| {
             let rest = id.strip_prefix(&format!("{}:", runner.name));
