@@ -57,6 +57,17 @@ fn left_out_reads(runs: &[Completed], launch: &Launch) -> Vec<(TestCase, String)
 }
 
 pub(super) fn record(
+    launch: &Launch, db: &dyn Store, platform: &str, report: &mut Report, runs: Vec<Completed>,
+    read_left_out: &mut Vec<(TestCase, String)>, unusable: &OnceLock<String>,
+) {
+    let (skipped, results): (Vec<_>, _) = runs.into_iter().partition(|done| done.run.outcome == "skipped");
+    record_results(launch, db, platform, report, results, read_left_out, unusable);
+    for done in skipped {
+        done.report(report, String::new());
+    }
+}
+
+fn record_results(
     launch: &Launch, db: &dyn Store, platform: &str, report: &mut Report, mut runs: Vec<Completed>,
     read_left_out: &mut Vec<(TestCase, String)>, unusable: &OnceLock<String>,
 ) {

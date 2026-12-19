@@ -2,6 +2,7 @@ use crate::cargo_status::cargo_status;
 use crate::count_before::count_before;
 
 pub fn cargo_file(code: Option<i32>, output: &str, names: &[&str]) -> Option<Vec<(String, String)>> {
+    let output = crate::own_transcript::own_transcript(output);
     let mut verdicts = std::collections::BTreeMap::new();
     let mut failures = std::collections::BTreeMap::new();
     let mut active = None;
