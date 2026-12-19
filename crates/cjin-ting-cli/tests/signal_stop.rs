@@ -71,7 +71,7 @@ fn stop_ends_the_in_flight_call_and_the_background_sync_and_prevents_another() {
 
     let pid = std::fs::read_to_string(&pid_file).unwrap();
     assert!(gone(pid.trim()), "process {} outlived the stopped call", pid.trim());
-    cjin_ting_cli::end_watched_syncs();
+    assert_eq!(cjin_ting_cli::end_watched_syncs(), 1, "end_watched_syncs did not count the background sync the stop ended");
     assert!(!alive(&sync_pid), "the background sync {sync_pid} outlived end_watched_syncs");
     assert_eq!(cjin_ting_cli::end_watched_syncs(), 0, "end_watched_syncs counted a sync already ended");
 

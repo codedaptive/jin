@@ -4,11 +4,13 @@ use std::time::Duration;
 
 pub(crate) fn watch_sync(child: Child) {
     let pid = child.id();
-    watched_syncs().push(child);
+    watched_syncs().children.push(child);
     std::thread::spawn(move || {
         while still_running(pid) {
             if cjin_runner::stop_requested() {
-                crate::end_watched_syncs();
+                let mut watched = watched_syncs();
+                let ended = watched.stop_all();
+                watched.ended_on_stop += ended;
                 return;
             }
             std::thread::sleep(Duration::from_millis(10));
@@ -18,12 +20,12 @@ pub(crate) fn watch_sync(child: Child) {
 
 fn still_running(pid: u32) -> bool {
     let mut watched = watched_syncs();
-    let Some(at) = watched.iter().position(|child| child.id() == pid) else {
+    let Some(at) = watched.children.iter().position(|child| child.id() == pid) else {
         return false;
     };
-    if matches!(watched[at].try_wait(), Ok(None)) {
+    if matches!(watched.children[at].try_wait(), Ok(None)) {
         return true;
     }
-    watched.swap_remove(at);
+    watched.children.swap_remove(at);
     false
 }
