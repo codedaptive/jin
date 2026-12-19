@@ -1,12 +1,11 @@
-use cjin_runner::{run_bounded, version_answer};
+use cjin_runner::{run_bounded, version_question};
 use std::process::Command;
-use std::sync::OnceLock;
+use super::rustc_answer::RUSTC_ANSWER;
 
 pub(super) fn rustc_vv() -> Option<String> {
-    static ANSWER: OnceLock<String> = OnceLock::new();
-    if ANSWER.get().is_none() {
-        let answer = version_answer(run_bounded(Command::new("rustc").arg("-vV")))?;
-        let _ = ANSWER.set(answer);
+    if RUSTC_ANSWER.get().is_none() {
+        let answer = version_question(run_bounded(Command::new("rustc").arg("-vV")), "rustc", "rustc -vV", "").ok()?;
+        let _ = RUSTC_ANSWER.set(answer);
     }
-    ANSWER.get().cloned()
+    RUSTC_ANSWER.get().cloned()
 }

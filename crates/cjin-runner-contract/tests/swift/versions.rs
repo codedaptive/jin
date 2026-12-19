@@ -18,8 +18,10 @@ fn check_swift_versions(version: Option<&str>, expected: Option<&[(&str, &str)]>
         {"name": "L", "type": "regular", "path": "Sources/L", "exclude": [], "dependencies": []}]}"#;
     let run = "echo \"Test Case '-[LTests.LTests testL]' started.\"\necho \"Test Case '-[LTests.LTests testL]' passed (0.001 seconds).\"\n";
     let (program, log) = driver(&top, &[Answer { root: "app", described: Some(described.into()), dumped: Some(dumped.into()) }], "LTests.LTests/testL\n", run);
-    if let Some(version) = version {
-        fs::write(top.join("fake-swift/version"), version).unwrap();
+    let file = top.join("fake-swift/version");
+    match version {
+        Some(text) => fs::write(file, text).unwrap(),
+        None => fs::remove_file(file).unwrap(),
     }
     let (runner_config, jin) = config(&["app"], &program);
     let state = top.join("state");
@@ -29,14 +31,26 @@ fn check_swift_versions(version: Option<&str>, expected: Option<&[(&str, &str)]>
     let ting = ting_fake::Fake { declarations: [("testL".to_string(), at)].into(), ..Default::default() };
     let runner = Swift::new(ctx, &visible, Some(&ting), 1);
     let case = TestCase::parse("r:app/Tests/LTests/LTests.swift::LTests.LTests/testL", &runner_config).unwrap();
-    runner.prepare(&[(case.clone(), Vec::new())], 1).unwrap();
-    crate::versions::check_versions(&runner, &runner_config, || {
-        let calls = fs::read_to_string(&log).unwrap_or_default();
-        assert!(!calls.lines().any(|line| line.ends_with(" --version")), "{calls}");
-        assert_passed(&runner.run(&case).unwrap());
-    }, expected);
+    let prepared = runner.prepare(&[(case.clone(), Vec::new())], 1);
+    let result = crate::versions::check_versions(&runner, &runner_config, || runner.run(&case), expected);
+    if version.is_some() {
+        prepared.unwrap();
+        assert_passed(&result.unwrap());
+    } else {
+        let cjin_runner::RunError::Fatal(message) = result.unwrap_err() else { panic!("expected a tool fault") };
+        assert!(message.starts_with("4:app:"), "{message}");
+        assert!(message.contains("tool fault: tool-failed"), "{message}");
+        assert!(message.contains("swift --version"), "{message}");
+        assert_eq!(prepared.unwrap_err(), message);
+        assert!(matches!(runner.list(&runner_config, "app"), Err(ListingError::Fatal(e)) if e == message));
+    }
     let calls = fs::read_to_string(&log).unwrap();
-    assert_eq!(calls.lines().filter(|line| line.ends_with(" --version")).count(), 1, "{calls}");
+    let questions: Vec<_> = calls.lines().filter(|line| line.ends_with(" --version")).collect();
+    assert_eq!(questions, [format!("{}/app --version", top.display())], "{calls}");
+    match version {
+        Some(_) => assert!(calls.find(" --version").unwrap() < calls.find(" build ").unwrap(), "{calls}"),
+        None => assert!(!calls.contains(" build "), "{calls}"),
+    }
 }
 
 #[test]
@@ -48,6 +62,11 @@ fn swift_tool_versions_follow_a_run() {
 }
 
 #[test]
-fn swift_failed_version_question_does_not_fail_the_run() {
+fn swift_unreadable_version_does_not_fail_the_run() {
+    check_swift_versions(Some("garbage\n"), None);
+}
+
+#[test]
+fn swift_failed_version_question_skips_build() {
     check_swift_versions(None, None);
 }
