@@ -359,24 +359,44 @@ fn a_tracer_fault_listing_never_clears_a_kept_listing_failure() {
 }
 
 #[test]
-fn a_pending_listing_naming_a_gone_test_changes_no_exit() {
+fn a_pending_listing_naming_a_gone_test_stops_only_a_call_that_picks_it() {
     use cjin_rows::{Row, WT};
     use cjin_store::{Inventories, Observations, SavedRun};
-    let mut repo = Repo::new();
-    repo.failing = vec!["py:a".into()];
-    let test = id("a/test_old.py");
-    let rows = [Row::new(WT, "a/test_old.py", "1")];
-    repo.store.save_inventory("py:a", "old", &rows, std::slice::from_ref(&test), &[]).unwrap();
-    repo.store.save_run(&SavedRun {
-        test: &test, key: "old", rows: &rows, duration_ms: 1, platform: "test", outcome: "pass",
-        output: "", caller: "prove", group: None,
-    }).unwrap();
-    repo.edit("a/src.py", "2");
-    let (report, proved) = repo.prove("zut", Some("a"), false, false);
-    proved.unwrap();
-    assert_eq!(report.findings.iter().filter(|f| f.contains("which no longer exists")).count(), 1, "{}", report.text());
-    assert_eq!(report.exit, 5, "{}", report.text());
-    assert_eq!(report.refusal, None, "{}", report.text());
+    let mut failed = Vec::new();
+    for picked in [false, true] {
+        let result = std::panic::catch_unwind(|| {
+            let mut repo = Repo::new();
+            repo.failing = vec!["py:a".into()];
+            let test = id(if picked { "a/test_one.py" } else { "a/test_old.py" });
+            let inventory = if picked { "a/gone.py" } else { "a/test_old.py" };
+            let inventory_rows = [Row::new(WT, inventory, "1")];
+            let rows = if picked {
+                repo.base.insert("a/gone.py".into(), "1".into());
+                vec![Row::new(WT, "a/test_one.py", "1"), Row::new(WT, "a/gone.py", "1")]
+            } else {
+                repo.edit("a/src.py", "2");
+                vec![Row::new(WT, "a/test_old.py", "1")]
+            };
+            repo.store.save_inventory("py:a", "old", &inventory_rows, std::slice::from_ref(&test), &[]).unwrap();
+            repo.store.save_run(&SavedRun {
+                test: &test, key: "old", rows: &rows, duration_ms: 1, platform: "test", outcome: "pass",
+                output: "", caller: "prove", group: None,
+            }).unwrap();
+            let (report, proved) = repo.prove("zut", Some("a"), false, false);
+            assert_eq!(report.refusal, None, "picked={picked}: {}", report.text());
+            if picked {
+                assert_eq!(proved.err().as_deref(), Some("1:py:a/test_one.py::test_one tests a/gone.py, which no longer exists. Delete the test or point it at the new file.\na cannot be listed"), "picked={picked}: {}", report.text());
+            } else {
+                assert!(proved.is_ok(), "picked={picked}: {proved:?} {}", report.text());
+                assert_eq!(report.findings.iter().filter(|f| f.contains("which no longer exists")).count(), 1, "picked={picked}: {}", report.text());
+                assert_eq!(report.exit, 5, "picked={picked}: {}", report.text());
+            }
+        });
+        if result.is_err() {
+            failed.push(picked);
+        }
+    }
+    assert!(failed.is_empty(), "failed rows, picked: {failed:?}");
 }
 
 #[test]
