@@ -1,6 +1,6 @@
 // codechi:test zit
 mod stand_ins;
-use cjin_store::Receipts;
+use cjin_store::{Inventories, Receipts};
 use stand_ins::{ran, Repo};
 
 fn check(repo: &Repo, old: &str, replacement: Option<&str>) -> cjin_report::Report {
@@ -190,6 +190,34 @@ fn r67_stored_listing_finds_unplaced_test_built_from_other_target() {
     proved.unwrap();
     let answered = report.answered.iter().any(|(case, _)| case.id == lost);
     assert!(answered || ran(&report).iter().any(|id| id == lost), "{}", report.text());
+}
+
+#[test]
+fn r8_stored_listing_file_of_error_is_a_fault() {
+    let mut repo = Repo::new();
+    let lost = "py:a/pkg/sub/::lost";
+    repo.roots = ["a/pkg", "a/gen", "b", "top"].map(String::from).to_vec();
+    repo.listing_rows = true;
+    for file in ["a/pkg/sub/unit.py", "a/gen/shared.py"] {
+        repo.states.insert(file.into(), "1".into());
+    }
+    repo.base = repo.states.clone();
+    repo.outcomes.insert(lost.into(), "pass".into());
+    repo.holders.insert(lost.into(), "a/test_one.py".into());
+    let (first, proved) = repo.prove("zut", Some("a"), false, true);
+    proved.unwrap();
+    assert!(ran(&first).iter().any(|id| id == lost), "{}", first.text());
+    repo.compiled.insert(lost.into(), vec!["a/gen/shared.py".into()]);
+    repo.edit("a/gen/shared.py", "2");
+    let previous = std::mem::take(&mut repo.store);
+    for source in ["py:a/pkg", "py:a/gen"] {
+        for inventory in previous.inventories_of(source).unwrap() {
+            repo.store.save_inventory(source, &inventory.key, &inventory.rows, &inventory.tests, &inventory.ignored).unwrap();
+        }
+    }
+    repo.file_of_error = Some("file_of fault for r8".into());
+    let (report, proved) = repo.prove("zut", Some("a"), false, false);
+    assert!(proved.is_err_and(|error| error.contains("file_of fault for r8")), "{}", report.text());
 }
 
 #[test]
