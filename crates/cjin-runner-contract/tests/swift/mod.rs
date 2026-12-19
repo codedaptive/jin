@@ -2,6 +2,7 @@
 //! The Swift runner on a real package, untraced (ruling 59): a library and one test target holding an XCTest class
 //! (one of its tests declared in an extension, in a file of its own), a Swift Testing function and a parameterised
 //! one; Ting places each listed test (ruling 58).
+mod build_folders;
 mod fake;
 mod k12;
 mod k13;

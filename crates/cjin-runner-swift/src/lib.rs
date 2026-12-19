@@ -1,5 +1,24 @@
-//! Listing and running Swift package tests, XCTest and Swift Testing both, through `swift test`, as SwiftPM is
-//! normally run: untraced, since SwiftPM starts its own sandbox and Jin never switches it off (ruling 59).
+mod build;
+mod built;
+mod built_for;
+mod cache_choice;
+mod caches;
+mod commit_of;
+mod evicted;
+mod folder_key;
+mod is_ancestor;
+mod package_name;
+mod record;
+mod record_of;
+mod scratch;
+mod stale_targets;
+mod started_line;
+mod sweep_gone;
+mod test_builds;
+mod with_base;
+pub use record::Record;
+pub use built::Built;
+pub use test_builds::TestBuilds;
 mod command;
 mod console;
 mod filter_args;
@@ -21,13 +40,10 @@ use cjin_rows::{Row, WT};
 use cjin_runner::{Discovery, ListingError, RunError, Runner, TestRun};
 use cjin_ting::Ting;
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, OnceLock};
 
-/// The Swift runner of one invocation: the files git can see; Ting, which places each listed test; the packages
-/// described; each package's build (the state of every file its test targets are built from when it started); the
-/// build's jobs; the build folder each package holds for this invocation, with its lock; and what it says once per run.
 pub struct Swift<'a> {
     pub ctx: Execution<'a>,
     visible: &'a BTreeSet<String>,
@@ -35,12 +51,10 @@ pub struct Swift<'a> {
     packages: Mutex<BTreeMap<String, Package>>,
     built: Mutex<BTreeMap<String, Result<BTreeMap<String, String>, String>>>,
     jobs: AtomicUsize,
-    slots: Mutex<BTreeMap<String, (PathBuf, std::fs::File)>>,
+    builds: TestBuilds,
     notes: Mutex<BTreeSet<String>>,
     driver: OnceLock<String>,
-    /// Candidate source files of unplaced tests, cached from `list` or persisted holders.
     unplaced_holders: Mutex<BTreeMap<String, Vec<String>>>,
-    /// A plan: nothing is described or built, and no folder or lock is made (k14 review).
     planning: bool,
 }
 
@@ -50,12 +64,11 @@ pub const UNTRACED: &str = "swift: SwiftPM starts its own sandbox, which Jin doe
     built from.";
 
 impl<'a> Swift<'a> {
-    /// The Swift runner over `ctx`, with the files git can see (`visible`), placing listed tests with `ting` (without
-    /// one, a listing is refused), its builds given `jobs` jobs from the first, the one before listing included.
     pub fn new(ctx: Execution<'a>, visible: &'a BTreeSet<String>, ting: Option<&'a (dyn Ting + Sync)>, jobs: usize) -> Self {
         Swift {
+            builds: TestBuilds::new(ctx.state, ctx.evaluator.top(), None),
             ctx, visible, ting, packages: Mutex::default(), built: Mutex::default(), jobs: AtomicUsize::new(jobs.max(1)),
-            slots: Mutex::default(), notes: Mutex::default(), driver: OnceLock::new(),
+            notes: Mutex::default(), driver: OnceLock::new(),
             unplaced_holders: Mutex::default(), planning: false,
         }
     }
@@ -65,11 +78,9 @@ impl<'a> Swift<'a> {
         self.notes.lock().unwrap_or_else(|e| e.into_inner()).iter().cloned().collect()
     }
 
-    /// This runner for a plan: it runs no SwiftPM command and makes no scratch folder or lock (k14 review). What a
-    /// test is built from is told from the package description a proof kept (`would_build`), and unplaced-test holders
-    /// from what a proof kept (`holders::load`).
     pub fn planning(mut self) -> Self {
         self.planning = true;
+        self.builds = TestBuilds::new(self.ctx.state, self.ctx.evaluator.top(), None);
         self
     }
 
@@ -83,33 +94,6 @@ impl<'a> Swift<'a> {
             return program;
         }
         self.driver.get_or_init(|| "swift".into()).clone()
-    }
-
-    /// SwiftPM's build folder for the package at `root`, under Jin's state folder, never the checkout's `.build`: the
-    /// first of its numbered folders no other invocation holds, held (locked) by this one until it ends, so two
-    /// invocations at once never build into, or run from, the same folder. Jin never waits for another (ruling 50).
-    pub(crate) fn scratch(&self, root: &str) -> Result<PathBuf, String> {
-        let mut slots = self.slots.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some((dir, _)) = slots.get(root) {
-            return Ok(dir.clone());
-        }
-        let name = if root.is_empty() { "_top".to_string() } else { root.replace('/', "%") };
-        let base = self.ctx.state.join("swift").join(name);
-        for n in 0.. {
-            let dir = base.join(n.to_string());
-            let error = |e: std::io::Error| format!("4:{}: {e}", dir.display());
-            std::fs::create_dir_all(&dir).map_err(error)?;
-            let file = std::fs::File::options().create(true).truncate(false).read(true).write(true).open(dir.join(".cjin-lock")).map_err(error)?;
-            match file.try_lock() {
-                Ok(()) => {
-                    slots.insert(root.to_string(), (dir.clone(), file));
-                    return Ok(dir);
-                }
-                Err(std::fs::TryLockError::WouldBlock) => continue,
-                Err(std::fs::TryLockError::Error(e)) => return Err(error(e)),
-            }
-        }
-        unreachable!("an unbounded range always yields")
     }
 
     /// The package that holds `path`: the one whose `Package.swift` is at the root of `runner` that holds it, as
@@ -154,7 +138,7 @@ impl<'a> Swift<'a> {
         }
         let top = self.ctx.evaluator.top();
         let manifest_hash = self.manifest_hash(root);
-        let kept = self.ctx.state.join("swift").join("described").join(format!("{}.json", if root.is_empty() { "_top".to_string() } else { root.replace('/', "%") }));
+        let kept = self.ctx.state.join("swift").join("described").join(format!("{}.json", package_name::package_name(root)));
         let (described, dump) = if self.planning {
             let text = std::fs::read_to_string(&kept).map_err(|_| format!("no description of {} is kept from a proof", shown(root)))?;
             let saved: serde_json::Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
@@ -175,35 +159,6 @@ impl<'a> Swift<'a> {
         let package = Package::from_describe(top, root, &described)?.with_manifest(&manifest::manifest(top, root, &dump)?);
         self.packages.lock().unwrap_or_else(|e| e.into_inner()).insert(root.to_string(), package.clone());
         Ok(package)
-    }
-
-    /// Builds the test targets of `package` once per invocation, with the jobs `prepare` was given. SwiftPM has no
-    /// documented option that builds fewer than all of a package's test targets, so it builds them all and says so
-    /// once, as a cost (ruling 60). Returns the state, when the build started, of every file its test targets are
-    /// built from, so a run can tell a file changed since.
-    fn build(&self, runner: &RunnerConfig, package: &Package) -> Result<BTreeMap<String, String>, String> {
-        if let Some(done) = self.built.lock().unwrap_or_else(|e| e.into_inner()).get(&package.root) {
-            return done.clone();
-        }
-        let swift = self.swift(Some(runner));
-        let mut before = BTreeMap::new();
-        for target in package.targets.iter().filter(|t| t.test) {
-            before.extend(self.covered(&swift, package, &target.name)?.into_iter().map(|row| (row.name, row.hash)));
-        }
-        let scratch = self.scratch(&package.root)?.to_string_lossy().into_owned();
-        let jobs = self.jobs.load(Ordering::Relaxed).max(1).to_string();
-        let cwd = self.ctx.evaluator.top().join(&package.root);
-        let done = command::run(&swift, &["build", "--build-tests", "--scratch-path", &scratch, "--jobs", &jobs], &cwd)
-            .map(|_| before).map_err(|e| format!("the Swift build of the tests of {} failed: {e}", shown(&package.root)));
-        let tests = package.targets.iter().filter(|t| t.test).count();
-        if done.is_ok() && tests > 1 {
-            self.note(&format!(
-                "swift: SwiftPM has no documented option that builds fewer than all the test targets of a package, so the \
-                 build of {} built all {tests} of them (ruling 60): a cost of the run, whatever was selected.", shown(&package.root)
-            ));
-        }
-        self.built.lock().unwrap_or_else(|e| e.into_inner()).insert(package.root.clone(), done.clone());
-        done
     }
 
     /// Builds the packages the selected `cases` need, with `jobs` build jobs, before any runs.
