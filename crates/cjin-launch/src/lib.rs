@@ -78,6 +78,7 @@ impl Launch {
             }
         };
         let started = schedule::schedule(&units, jobs, &this.exclusive, |unit| this.need(unit), ready,
+            cjin_runner::stop_requested,
             |unit: &[&TestCase]| refused::refused(this, run_watched::run_watched(&this.file(unit[0]), || run(unit))),
             learn, LEARNING, |unit, batch| {
             let start = starts[unit];
