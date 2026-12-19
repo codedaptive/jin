@@ -28,7 +28,7 @@ pub fn to_remove<E>(
     let mut removed = BTreeSet::new();
     for (key, rows) in groups {
         let keep = |(r, older): &(&StoredResult, bool)| {
-            (!older && recent(key)) || held.contains(&r.id) || (!r.forgotten && live.contains(&r.id))
+            (!older && recent(key)) || (!r.forgotten && (held.contains(&r.id) || live.contains(&r.id)))
         };
         let disputed = dispute(&rows, &output)?;
         if rows.iter().any(keep) {
