@@ -156,9 +156,9 @@ fn forget_clears_every_stored_error_when_the_newest_key_is_unusable() {
     assert_eq!(db.findings().unwrap().len(), 1);
 }
 
-const GOVERNOR: &str = "\n\n\n\n\n\n\n\n\n\n\n\n/// ```\n/// assert_eq!(2 + 2, 4);\n/// ```\npub struct Governor;\n";
+pub(super) const GOVERNOR: &str = "\n\n\n\n\n\n\n\n\n\n\n\n/// ```\n/// assert_eq!(2 + 2, 4);\n/// ```\npub struct Governor;\n";
 
-fn doc_test_repo() -> (Fixture, tempfile::TempDir, String) {
+pub(super) fn doc_test_repo() -> (Fixture, tempfile::TempDir, String) {
     use std::{fs, process::Command};
 
     let fixture = Fixture::new();

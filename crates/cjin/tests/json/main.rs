@@ -8,6 +8,7 @@ mod fixture;
 use fixture::Fixture;
 mod forget;
 mod read_only;
+mod show;
 mod unusable_store;
 
 fn fake_command(fixture: &Fixture) -> std::process::Command {
