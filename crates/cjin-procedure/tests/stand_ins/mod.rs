@@ -410,6 +410,7 @@ impl SparseRepo<'_> {
 
 impl Repository for SparseRepo<'_> {
     fn head(&self, top: &Path) -> Result<Option<String>, String> {
+        self.fail("head")?;
         self.inner.head(top)
     }
     fn live_set(&self, _: &Path) -> Result<Option<cjin_repo::LiveSet>, String> {

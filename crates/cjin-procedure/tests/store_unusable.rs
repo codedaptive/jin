@@ -327,8 +327,11 @@ fn prove_retention(case: &str) {
 
     let mut repo = Repo::new();
     repo.call = (case != "no_call").then_some(7);
-    if case == "headed" {
+    if case == "headed" || case == "head_error" {
         repo.head = Some("c0ffee1234567890".into());
+    }
+    if case == "head_error" {
+        repo.git_fails.insert("head", cjin_runner::told_to_stop("git rev-parse"));
     }
     if case == "live" {
         repo.live = Ok(Some(LiveSet {
@@ -413,6 +416,7 @@ macro_rules! retention_rows {
 retention_rows! {
     retention_saved: "saved",
     retention_headed: "headed",
+    retention_head_error: "head_error",
     retention_held: "held",
     retention_plan: "plan",
     retention_proven: "proven",
