@@ -1,7 +1,24 @@
 // codechi:test zut
 use super::*;
-use cjin_store::BuildReads;
+use crate::store_call::CallKind;
+use cjin_store::{BuildReads, Deadline};
 use std::sync::mpsc;
+use std::time::Duration;
+
+#[test]
+fn run_with_never_says_run_fresh_for_a_call_that_runs_none() {
+    for kind in [CallKind::Show, CallKind::Proven, CallKind::Forget, CallKind::TestsFor, CallKind::Init] {
+        let (send, lines) = mpsc::channel();
+        let call = StoreCall::saying(kind, move |line| send.send(line.to_owned()).unwrap());
+        let late = Memory::default().with_deadline(Deadline::new(Duration::ZERO));
+        let _ = super::run_with(Ok(late), &call, &mut |store| store.programs("test").map(|_| ()));
+        let said: Vec<String> = lines.try_iter().collect();
+        assert_eq!(said.len(), 1, "{kind:?}: {said:?}");
+        assert!(said[0].starts_with("Jin cannot use its store for this call (programs: the store's reads passed their 0 s budget): "), "{kind:?}: {said:?}");
+        assert!(!said[0].contains("run fresh"), "{kind:?}: {said:?}");
+        assert!(!said[0].contains("runs fresh"), "{kind:?}: {said:?}");
+    }
+}
 
 #[test]
 fn run_with() {
