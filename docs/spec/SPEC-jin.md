@@ -1241,8 +1241,10 @@ existing repository file its arguments name counts as an input of that test. Wha
 it starts reads, goes unobserved: no fault in the tracer, never named as one, and never a reason to hold its test.
 
 The same holds for a program the system protects from tracing. On macOS that is a program whose signature keeps the
-tracer out, so that it could be traced only by taking away that protection. Jin meets it in three forms:
+tracer out, so that it could be traced only by taking away that protection. Jin meets it in four forms:
 
+- **A program of the system's own,** in a folder the system protects such as `/bin` and `/usr/bin` (`cp`, `true`),
+  which never loads the tracer.
 - **Entitlements the system guards,** as with `/usr/bin/ssh-keygen`, `codesign` and `dart`.
 - **The hardened runtime.** A program signed with it, which the tracer could not be injected into, such as the
   `xcodebuild` of an Xcode beta.
