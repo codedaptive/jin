@@ -65,7 +65,7 @@ if [ "$(wc -l < "$DIR/asks")" -le 2 ]; then
     exit 75
 fi
 echo '{"pending":0,"fresh":true}'
-"#);
+"#).with_catch_up(Duration::from_secs(60));
     assert_eq!(ting.check_fresh(), Ok(()));
     assert_eq!(std::fs::read_to_string(dir.path().join("asks")).unwrap().lines().count(), 3);
     assert!(!dir.path().join("sync").exists());
@@ -205,7 +205,7 @@ elif [ ! -f "$DIR/sync" ]; then
 fi
 printf '{"indexBuild":"building","root":"%s","message":"working"}\n' "$DIR"
 exit 75
-"#);
+"#).with_catch_up(Duration::from_secs(10));
     let first = ting.check_fresh();
     assert!(matches!(first, Err(TingError::NotYet { ref folder, why: NotYetWhy::Building }) if folder == dir.path()), "{first:?}");
     assert!(dir.path().join("sync").exists());
