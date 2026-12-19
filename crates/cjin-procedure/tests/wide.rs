@@ -190,6 +190,21 @@ fn contract_wide_restart_keeps_no_runner_and_drops_ting_finding() {
 }
 
 #[test]
+fn contract_wide_restart_keeps_a_first_listing_fault() {
+    let mut repo = Repo::new();
+    repo.edit("a/src.py", "2");
+    repo.edit("b/src.py", "2");
+    repo.faulting_once.push("py:b".into());
+    repo.placement_error = Some(TooOld("0.9".into()));
+    let (report, result) = repo.prove("zut", None, false, false);
+    result.unwrap();
+    assert!(report.wide.is_some(), "{}", report.text());
+    assert_eq!(repo.listed.lock().unwrap().iter().filter(|source| *source == "py:b").count(), 2);
+    assert!(report.faults.iter().any(|fault| fault.reason == "listing-timeout"), "{}", report.text());
+    assert_eq!(report.exit, 4, "{}", report.text());
+}
+
+#[test]
 fn contract_wide_reach_does_not_cover_an_unrooted_file() {
     let mut repo = Repo::new();
     repo.roots.retain(|root| root != "b");
