@@ -5,6 +5,7 @@ mod prune;
 mod prune_receipts;
 mod receipts;
 mod registrations;
+mod deadline;
 mod with_deadline;
 use cjin_rows::Row;
 use cjin_store::*;

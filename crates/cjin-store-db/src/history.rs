@@ -20,7 +20,7 @@ impl History for Database {
                 store.query("findings", Some(&which), &[], None, None).map_err(Db::kit)
             }).map_err(|e| self.failure("pending_of", e))?;
             for row in rows {
-                let inputs = super::decode_rows(&text_of(&row, "files")).map_err(|e| self.failure("pending_of", e))?;
+                let Ok(inputs) = super::decode_rows(&text_of(&row, "files")) else { continue };
                 out.insert(text_of(&row, "test"), (text_of(&row, "message"), inputs));
             }
         }
