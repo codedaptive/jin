@@ -75,7 +75,8 @@ impl Cargo<'_> {
         }
         if trace.code != Some(0) {
             let tail: Vec<_> = trace.output.lines().filter(|l| !l.starts_with("{\"reason\":\"compiler-artifact\"")).rev().take(10).collect();
-            return Err(format!("Cargo build failed {}: {}", trace.why, tail.join("\n")));
+            let prefix = cjin_runner::build_prefix(trace.code);
+            return Err(format!("{prefix}Cargo build failed {}: {}", trace.why, tail.join("\n")));
         }
         Ok(trace)
     }

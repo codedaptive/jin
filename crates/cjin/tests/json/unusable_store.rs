@@ -34,7 +34,7 @@ case "$1" in
 esac
 "#).unwrap();
                 fs::set_permissions(&ting, fs::Permissions::from_mode(0o700)).unwrap();
-                let out = fixture.command().env("CJIN_CCTING", &ting).args($args).output().unwrap();
+                let out = fixture.command().env("CJIN_CCTING", &ting).env("CCTING_STATE_DIR", fixture.0.join("ting")).args($args).output().unwrap();
                 let stderr = String::from_utf8_lossy(&out.stderr);
                 assert_eq!(out.status.code(), Some($exit), "{out:?}");
                 let diagnostics: Vec<_> = stderr.lines().filter(|line| line.contains(&*path.to_string_lossy())).collect();

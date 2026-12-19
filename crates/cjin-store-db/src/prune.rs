@@ -23,7 +23,9 @@ pub(super) fn prune(
         let results: Vec<_> = store.query("observations", Some(&which), &[], None, None).map_err(Db::kit)?
             .iter().map(|row| (text_of(row, "id"), text_of(row, "key"), text_of(row, "outcome"), int_of(row, "forgotten") != 0))
             .collect();
-        let (mut removed, mut unused) = cjin_store::to_remove(&codes, &results, pinned, |id| output_of(store, id))?;
+        let (mut removed, mut unused) = cjin_store::to_remove(&codes, &results, pinned, |id| {
+            output_of(store, id).map(|r| r.unwrap_or_default())
+        })?;
         if let Some(only) = only {
             let released = only.get(test.as_str()).cloned().unwrap_or_default();
             removed.retain(|id| released.contains(id));
