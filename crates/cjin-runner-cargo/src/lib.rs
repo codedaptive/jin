@@ -27,6 +27,12 @@ mod bounded_text;
 #[cfg(test)]
 mod bounded_text_tests;
 mod cargo_list;
+mod binary_listings;
+#[cfg(test)]
+mod binary_listings_tests;
+mod target_src;
+#[cfg(test)]
+mod target_src_tests;
 mod listing_names;
 #[cfg(test)]
 mod listing_names_tests;
