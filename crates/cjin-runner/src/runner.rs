@@ -2,6 +2,7 @@ use crate::{Discovery, ListingError, RunError, TestRun, Uncollected};
 use cjin_cases::{RunnerConfig, TestCase};
 
 pub trait Runner {
+    fn tool_versions(&self, runner: &RunnerConfig) -> Option<Vec<(String, String)>>;
     fn ting_not_ready(&self) -> Option<cjin_ting::TingError> { None }
     fn list(&self, runner: &RunnerConfig, root: &str) -> Result<Discovery, ListingError>;
     fn list_collected(

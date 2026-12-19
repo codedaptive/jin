@@ -8,6 +8,7 @@ use tracer_fake::Fake;
 mod builds_from;
 mod review_k12;
 mod review_k13;
+#[cfg(unix)] mod presence;
 
 const DOC: &str = "r:sample/doc/lib::src/lib.rs - answer (line 1)";
 const ID: &str = "r:sample/unit/sample::one";
@@ -88,7 +89,14 @@ fn cargo_lists_and_runs_one_case() {
         let row = ctx.evaluator.now(WT, "sample/input");
         assert_eq!(row.hash, cjin_rows::blob_id(b"compiled"));
         let bad = "r:sample/unit/sample::two";
-        let unit = check(&cargo, config, ID, &[bad, DOC], &["r:sample/unit/sample::asked", "r:sample/unit/sample::skipped"], &row);
+        let rustc = std::process::Command::new(Path::new(env!("CARGO")).parent().unwrap().join("rustc")).arg("-V").output().unwrap();
+        assert!(rustc.status.success());
+        let rustc = String::from_utf8(rustc.stdout).unwrap();
+        let cargo_version = std::process::Command::new(env!("CARGO")).arg("-V").output().unwrap();
+        assert!(cargo_version.status.success());
+        let cargo_version = String::from_utf8(cargo_version.stdout).unwrap();
+        let expected = [("rustc", rustc.trim().strip_prefix("rustc ").unwrap()), ("cargo", cargo_version.trim().strip_prefix("cargo ").unwrap())];
+        let unit = versions::check_versions(&cargo, config, || check(&cargo, config, ID, &[bad, DOC], &["r:sample/unit/sample::asked", "r:sample/unit/sample::skipped"], &row), Some(&expected));
         grouped::check_group(&cargo, config, ID, bad);
         let opened = cargo.run(&TestCase::parse(bad, config).unwrap()).unwrap();
         let compiled_in = opened.group.as_ref().is_some_and(|(_, _, members)| members.contains(&row));

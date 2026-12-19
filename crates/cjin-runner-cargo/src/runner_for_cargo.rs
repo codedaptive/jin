@@ -5,6 +5,10 @@ use cjin_runner::{Discovery, ListingError, Runner, Uncollected};
 use std::collections::{BTreeMap, BTreeSet};
 
 impl Runner for Cargo<'_> {
+    fn tool_versions(&self, runner: &RunnerConfig) -> Option<Vec<(String, String)>> {
+        self.learned_versions(runner)
+    }
+
     fn ting_not_ready(&self) -> Option<cjin_ting::TingError> { self.ting_failed.get().cloned() }
 
     fn file_of(&self, case: &TestCase) -> Result<String, String> {
@@ -97,6 +101,7 @@ impl Runner for Cargo<'_> {
             _ => Err(format!("{} is outside the selected cargo target", c.id)),
         }).collect::<Result<Vec<_>, _>>()?;
         if kind == "doc" && names.len() != 1 { return Err("rustdoc requires an isolated example".to_string().into()); }
+        self.ran.lock().unwrap_or_else(|e| e.into_inner()).insert(case.runner.clone());
         self.trace(cases, &names)
     }
 
