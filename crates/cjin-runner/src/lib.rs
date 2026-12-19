@@ -27,7 +27,7 @@ pub use pipes::Pipes;
 pub use run_bounded::run_bounded;
 pub use take_held_open_line::take_held_open_line;
 pub use merged::run_bounded_merged;
-pub use limits::{bound_invocation, build_limit, deadline, past_limit, stopped_at_bound, test_limit, BUILD_DEADLINE, TEST_DEADLINE};
+pub use limits::{bound_invocation, build_limit, deadline, past_limit, request_stop, stop_requested, stopped_at_bound, test_limit, BUILD_DEADLINE, TEST_DEADLINE};
 mod runner;
 mod uncollected;
 pub use runner::Runner;
