@@ -12,6 +12,10 @@ pub struct Fake {
     pub results: BTreeMap<String, Result<TestRun, RunError>>,
 }
 impl Runner for Fake {
+    fn plan_places(&self, _runner: &RunnerConfig, _root: &str, _ids: &[String]) -> Vec<String> {
+        Vec::new()
+    }
+
     fn list(&self, _runner: &RunnerConfig, _root: &str) -> Result<Discovery, ListingError> {
         if let Some(error) = &self.listing_error {
             return Err(error.clone());

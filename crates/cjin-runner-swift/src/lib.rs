@@ -8,6 +8,7 @@ mod evicted;
 mod folder_key;
 mod is_ancestor;
 mod listed_now;
+mod module_of;
 mod package_name;
 mod record;
 mod record_of;
@@ -16,6 +17,7 @@ mod stale_targets;
 mod started_line;
 mod sweep_gone;
 mod test_builds;
+mod tests_in;
 mod with_base;
 pub use record::Record;
 pub use built::Built;
@@ -28,6 +30,7 @@ mod manifest;
 mod names;
 mod package;
 mod place_listed;
+mod plan_places;
 mod results;
 mod run;
 mod held_by;
@@ -247,13 +250,16 @@ fn shown(root: &str) -> &str {
 }
 
 impl Runner for Swift<'_> {
+    fn plan_places(&self, runner: &RunnerConfig, root: &str, ids: &[String]) -> Vec<String> {
+        self.plan_placed(runner, root, ids)
+    }
+
     fn ting_not_ready(&self) -> Option<TingError> { self.ting_failed.get().cloned() }
 
     fn list(&self, runner: &RunnerConfig, root: &str) -> Result<Discovery, ListingError> {
         let package = self.package(runner, root)?;
         let all_tests: Vec<&Target> = package.targets.iter().filter(|t| t.test).collect();
-        let targets: Vec<Target> = package.targets.iter()
-            .filter(|t| t.test && (path_within(root, &t.folder) || path_within(&t.folder, root))).cloned().collect();
+        let targets = package.tests_in(root);
         let mut rows = vec![self.ctx.evaluator.now(WT, &cjin_cases::path_join(&package.root, "Package.swift"))];
         let pending = |message: String| ListingError::Pending { message, tracer_fault: false, tests: Vec::new() };
         if targets.is_empty() {
@@ -266,7 +272,7 @@ impl Runner for Swift<'_> {
         let mut unplaced = Vec::new();
         let mut ours: Vec<(&str, &Target)> = Vec::new();
         for id in listed.lines().map(str::trim).filter(|l| !l.is_empty()) {
-            let module = id.split(['.', '/']).next().unwrap_or(id);
+            let module = module_of::module_of(id);
             if !all_tests.iter().any(|t| t.module == module) {
                 unplaced.push(format!(
                     "{id}: swift test list named it, but no test target of {} has the module {module}, so Jin cannot tell \

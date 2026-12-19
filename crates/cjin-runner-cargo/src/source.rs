@@ -1,5 +1,3 @@
-//! Where a libtest name is declared: Ting says (ruling 58), many tests to a question (ruling 70), without changing
-//! the stored test identity; a test Ting cannot place belongs to its test target as a whole (ruling 81).
 use super::Cargo;
 use cjin_cases::{TestCase, TestKind};
 use std::path::Path;
@@ -69,6 +67,10 @@ impl Cargo<'_> {
 
     pub(super) fn target_source(&self, case: &TestCase) -> Result<Option<String>, String> {
         let TestKind::Cargo { root, kind, target, .. } = &case.kind else { return Ok(None) };
+        let key = (root.clone(), format!("{kind}/{target}"));
+        if let Some(source) = self.kept_sources.lock().unwrap_or_else(|e| e.into_inner()).get(&key) {
+            return Ok(source.clone());
+        }
         Ok(super::target_src::target_src(&self.package_targets(root)?, self.ctx.evaluator.top(), kind, target))
     }
 

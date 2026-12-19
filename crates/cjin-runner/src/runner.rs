@@ -31,4 +31,7 @@ pub trait Runner {
     fn holder_of(&self, _case: &TestCase) -> Option<String> {
         None
     }
+    fn plan_places(&self, _runner: &RunnerConfig, _root: &str, _ids: &[String]) -> Vec<String> {
+        Vec::new()
+    }
 }
