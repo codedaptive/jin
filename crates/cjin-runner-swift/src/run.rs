@@ -53,9 +53,7 @@ impl Swift<'_> {
         };
         let wall = started.elapsed().as_millis() as i64;
         let drained = pipes.drain();
-        if drained.held && status.is_some() {
-            cjin_runner::held_open(&swift);
-        }
+        crate::note_held::note_held(&swift, status.is_some(), &drained);
         let output = format!("{}{}", String::from_utf8_lossy(&drained.stdout), String::from_utf8_lossy(&drained.stderr));
         let xml = std::fs::read_to_string(&testing_xml).unwrap_or_default();
         for path in [&xunit, &testing_xml] {
