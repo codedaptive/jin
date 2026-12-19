@@ -44,5 +44,12 @@ fn internal() {
 
 #[test]
 fn json() {
-    assert_eq!(ToolFault::new("git", "run git").json(), serde_json::json!({"reason": "git", "slower_path": "run git"}));
+    let mut uncovered = ToolFault::new("no-runner", "add roots");
+    uncovered.paths.push("a/x.rs".into());
+    for (fault, expected) in [
+        (ToolFault::new("git", "run git"), serde_json::json!({"reason": "git", "slower_path": "run git"})),
+        (uncovered, serde_json::json!({"reason": "no-runner", "slower_path": "add roots", "paths": ["a/x.rs"]})),
+    ] {
+        assert_eq!(fault.json(), expected, "{}", fault.reason);
+    }
 }

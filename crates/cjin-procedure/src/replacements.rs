@@ -15,8 +15,9 @@ impl Run<'_> {
         }
         let ids: Vec<_> = candidates.keys().cloned().collect();
         let latest = self.world.store.latest_keys(&ids)?;
-        for ((test, _), seen) in self.world.store.observations_of(&ids)? {
-            if matches!(latest.get(&test), Some(Newest::Unusable)) {
+        let held = crate::held_observations::held_observations(self.world.store.observations_of(&ids))?;
+        for ((test, _), seen) in held.read {
+            if held.missing.contains_key(&test) || matches!(latest.get(&test), Some(Newest::Unusable)) {
                 continue;
             }
             if matches!(crate::stored_answer::stored_answer(&seen, |id| self.world.store.output_for(id))?,
@@ -31,11 +32,6 @@ impl Run<'_> {
         if listed.file != file && !(file.ends_with('/') && listed.file.starts_with(file)) {
             return false;
         }
-        match listed.kind {
-            FileKind::Declared => self.scope.owns(id, level, &listed.file),
-            FileKind::Product => self.scope.owns_product(id, level, &listed.file),
-            FileKind::Target => self.scope.owns(id, level, listed.holder.as_deref().unwrap_or(&listed.file)),
-            FileKind::Undeclared | FileKind::Untold => false,
-        }
+        listed.kind != FileKind::Undeclared && listed.belongs_to(&self.scope, id, level)
     }
 }

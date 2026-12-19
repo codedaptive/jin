@@ -2,6 +2,10 @@ mod absent_picks;
 mod answer_of;
 mod ask;
 mod bounded_rows;
+mod bounded_rows_fired_at;
+#[cfg(test)]
+mod bounded_rows_fired_at_tests;
+mod bounded_rows_now;
 mod bounded_rows_source;
 mod caller_env_moved;
 mod caller_env_now;
@@ -9,7 +13,6 @@ mod cases;
 mod env_changed;
 mod missing_env;
 #[cfg(test)]
-#[path = "missing_env_tests.rs"]
 mod missing_env_tests;
 mod claimed;
 mod current_declared;
@@ -21,6 +24,9 @@ mod declared_levels;
 mod dropped;
 mod empty;
 mod failing;
+mod failure;
+#[cfg(test)]
+mod failure_tests;
 mod file_present;
 mod forget_reached;
 mod git_read_error;
@@ -28,6 +34,8 @@ mod git_read_error;
 mod git_read_error_tests;
 mod header_declaration;
 mod clearable_keys;
+mod held;
+mod held_observations;
 mod holding_keys;
 mod holds;
 mod judge;
@@ -36,6 +44,9 @@ mod ignored_line;
 #[cfg(test)]
 mod ignored_line_tests;
 mod ignored_owner;
+mod keep_build;
+#[cfg(test)]
+mod keep_build_tests;
 mod known;
 mod left_by;
 #[cfg(test)]
@@ -48,9 +59,22 @@ mod listing_failed;
 mod mark_left;
 #[cfg(test)]
 mod mark_left_tests;
+mod merge_attempt;
+#[cfg(test)]
+mod merge_attempt_tests;
+mod needs_features_line;
+#[cfg(test)]
+mod needs_features_line_tests;
+mod not_shown;
+#[cfg(test)]
+mod not_shown_tests;
 mod path_of;
 mod picked_input;
 mod proved;
+#[macro_use]
+mod ting_finding;
+#[cfg(test)]
+mod ting_finding_tests;
 mod prove;
 mod proven;
 mod ran_left_out;
@@ -59,6 +83,9 @@ mod ran_left_out_tests;
 mod read_left_out;
 #[cfg(test)]
 mod read_left_out_tests;
+mod record_fault;
+#[cfg(test)]
+mod record_fault_tests;
 mod refuse_uncovered;
 mod replacements;
 mod report_plan;
@@ -74,6 +101,9 @@ mod split;
 mod stop_ending;
 #[cfg(test)]
 mod stop_ending_tests;
+mod stopped;
+#[cfg(test)]
+mod stopped_tests;
 mod stored;
 mod unbuilt;
 mod target_contains;
@@ -99,7 +129,6 @@ mod wide_reason_tests;
 mod world;
 mod write;
 #[cfg(test)]
-#[path = "bounded_rows_tests.rs"]
 mod bounded_rows_tests;
 
 pub use answer_of::answer_of;

@@ -55,6 +55,8 @@ pub struct Repo {
     pub failing: Vec<String>,
     pub broken: Vec<String>,
     pub faulting: Vec<String>,
+    pub faulting_once: Vec<String>,
+    pub untraced_once: Vec<String>,
     pub stopping: Vec<String>,
     pub file_of_error: Option<String>,
     pub outside: BTreeMap<String, String>,
@@ -62,6 +64,7 @@ pub struct Repo {
     pub env: BTreeMap<String, String>,
     pub refuse: Option<String>,
     pub unreadable: Option<String>,
+    pub missing: Vec<(String, bool)>,
     pub newest_unusable: Vec<String>,
     pub unreadable_output: Option<String>,
     pub unusable: Option<String>,
@@ -126,11 +129,12 @@ impl Repo {
             ignored: Vec::new(), bounded: Vec::new(), include_ignored: false,
             base: states.clone(), states, undeclared: Vec::new(), declared: Vec::new(), reaches, notes: Vec::new(), stale: Vec::new(), outcomes,
             reasons: BTreeMap::new(), outputs: BTreeMap::new(), errors: BTreeMap::new(),
-            reads: BTreeMap::new(), silent: Vec::new(), inline: BTreeMap::new(), uncertain: Vec::new(), failing: Vec::new(), broken: Vec::new(), faulting: Vec::new(), stopping: Vec::new(),
+            reads: BTreeMap::new(), silent: Vec::new(), inline: BTreeMap::new(), uncertain: Vec::new(), failing: Vec::new(), broken: Vec::new(), faulting: Vec::new(), faulting_once: Vec::new(), untraced_once: Vec::new(), stopping: Vec::new(),
             file_of_error: None, outside: BTreeMap::new(), caller_env: Vec::new(), env: BTreeMap::new(), refuse: None, unreadable: None, unreadable_output: None, unusable: None, unusable_at: None, save_fails: None, sparse: Vec::new(), ignored_files: Vec::new(), zones: Vec::new(), listed: Mutex::default(),
             roots: ["a", "b", "top"].map(String::from).to_vec(), cargo_roots: vec!["a".into()], swift_roots: Vec::new(), probes: BTreeMap::new(), compiled: BTreeMap::new(),
             budget: None, limits: None, jobs: 1, said: Mutex::default(), kill: None, peak: Default::default(), listing_rows: false, prepared: Mutex::default(),
             lists: BTreeMap::new(), built_lists: BTreeMap::new(),
+            missing: Vec::new(),
             newest_unusable: Vec::new(),
             store: Memory::default(),
             requested_blobs: Mutex::default(),
@@ -268,7 +272,7 @@ impl Repo {
         let runners = Fakes {
             placement_error: self.placement_error.clone(),
             ignored: &self.ignored, bounded: &self.bounded,
-            results: self.results(), inline: self.inline.clone(), failing: self.failing.clone(), broken: self.broken.clone(), faulting: self.faulting.clone(), stopping: self.stopping.clone(), file_of_error: self.file_of_error.clone(), listed: &self.listed,
+            results: self.results(), inline: self.inline.clone(), failing: self.failing.clone(), broken: self.broken.clone(), faulting: self.faulting.clone(), faulting_once: self.faulting_once.clone(), untraced_once: self.untraced_once.clone(), stopping: self.stopping.clone(), file_of_error: self.file_of_error.clone(), listed: &self.listed,
             kill: self.kill.clone(), active: Default::default(), peak: &self.peak, started: Default::default(), files,
             parallel: self.jobs > 1, prepared: &self.prepared, holders: self.holders.clone(), sparse: self.sparse.iter().cloned().collect(),
             compiled: self.compiled.clone(),
@@ -276,7 +280,7 @@ impl Repo {
         let mut disk = self.states.clone();
         disk.retain(|file, _| !self.sparse.contains(file));
         let rows = States(disk, self.top.clone(), self.outside.clone(), self.clock_jump.clone(), &self.current_rows, self.env.clone());
-        let refusing = refusing::Refusing(&self.store, &self.refuse, &self.asked, &self.unreadable, &self.unusable, &self.unusable_at, &self.save_fails, Mutex::new(None), Mutex::new(false), &self.newest_unusable, &self.unreadable_output);
+        let refusing = refusing::Refusing(&self.store, &self.refuse, &self.asked, &self.unreadable, &self.unusable, &self.unusable_at, &self.save_fails, Mutex::new(None), Mutex::new(false), &self.newest_unusable, &self.unreadable_output, &self.missing);
         let store: &(dyn cjin_store::Store + Sync) = &refusing;
         let ready = |_: std::time::Duration| self.budget.is_none_or(|budget| runners.started.load(std::sync::atomic::Ordering::SeqCst) < budget);
         let world = World {
@@ -496,6 +500,8 @@ struct Fakes<'a> {
     failing: Vec<String>,
     broken: Vec<String>,
     faulting: Vec<String>,
+    faulting_once: Vec<String>,
+    untraced_once: Vec<String>,
     stopping: Vec<String>,
     file_of_error: Option<String>,
     listed: &'a Mutex<Vec<String>>,
@@ -528,7 +534,12 @@ impl Runner for Fakes<'_> {
     }
 
     fn list(&self, runner: &RunnerConfig, root: &str) -> Result<Discovery, ListingError> {
-        self.listed.lock().unwrap().push(format!("{}:{root}", runner.name));
+        let key = format!("{}:{root}", runner.name);
+        let first = {
+            let mut listed = self.listed.lock().unwrap();
+            listed.push(key.clone());
+            listed.iter().filter(|entry| *entry == &key).count() == 1
+        };
         if self.failing.contains(&format!("{}:{root}", runner.name)) {
             return Err(ListingError::Pending { message: format!("{root} cannot be listed"), tracer_fault: false, tests: Vec::new() });
         }
@@ -538,7 +549,7 @@ impl Runner for Fakes<'_> {
         if self.broken.contains(&format!("{}:{root}", runner.name)) {
             return Err(ListingError::Fatal(format!("{root} does not compile")));
         }
-        if self.faulting.contains(&format!("{}:{root}", runner.name)) {
+        if self.faulting.contains(&key) || first && self.faulting_once.contains(&key) {
             return Err(ListingError::Fatal(format!("4:{root} listing was stopped at the 360 s deadline, with every process it started.\n\
                 tool fault: listing-timeout; slower path: a longer [limits] build")));
         }
@@ -555,6 +566,9 @@ impl Runner for Fakes<'_> {
                 !self.sparse.contains(file) && (cjin_cases::path_within(root, path) || path.ends_with('/') && cjin_cases::path_within(path.trim_end_matches('/'), root))
             })
         }).cloned().collect();
+        if first && self.untraced_once.contains(&key) {
+            return Err(ListingError::Pending { message: "listing pending".into(), tracer_fault: true, tests });
+        }
         let mut rows: Vec<Row> = tests.iter().filter_map(|test| self.files.get(test).cloned()).collect();
         let folders: Vec<Row> = rows.iter().map(|row| Row::new(cjin_rows::LIST, row.name.rsplit_once('/').map_or(".", |(f, _)| f), "-")).collect();
         rows.extend(folders);

@@ -6,7 +6,7 @@ use store_memory::Memory;
 
 pub struct Refusing<'a>(pub &'a Memory, pub &'a Option<String>, pub &'a std::sync::Mutex<Vec<String>>, pub &'a Option<String>, pub &'a Option<String>,
     pub &'a Option<(&'static str, String)>, pub &'a Option<String>, pub std::sync::Mutex<Option<String>>, pub std::sync::Mutex<bool>, pub &'a [String],
-    pub &'a Option<String>);
+    pub &'a Option<String>, pub &'a [(String, bool)]);
 
 impl Refusing<'_> {
     fn check(&self, method: &str) -> Result<(), String> {
@@ -93,10 +93,26 @@ impl BuildReads for Refusing<'_> {
 }
 
 impl Observations for Refusing<'_> {
-    fn observations_of(&self, tests: &[String]) -> Result<HashMap<(String, String), Vec<Observation>>, String> {
+    fn observations_of(&self, tests: &[String]) -> Result<HashMap<(String, String), Observed>, String> {
         check_unusable!(self);
         if let Some(error) = self.3 { return Err(error.clone()); }
-        self.0.observations_of(tests)
+        let mut observed = self.0.observations_of(tests)?;
+        for (test, whole) in self.11 {
+            if !tests.contains(test) {
+                continue;
+            }
+            if *whole {
+                observed.retain(|(id, _), _| id != test);
+                observed.insert((test.clone(), String::new()), Observed::Missing("unreadable key".into()));
+                continue;
+            }
+            for ((id, _), entry) in &mut observed {
+                if id == test {
+                    *entry = Observed::Missing("record cannot be decoded".into());
+                }
+            }
+        }
+        Ok(observed)
     }
     fn unsettled_among(&self, prefixes: &[String]) -> Result<BTreeSet<String>, String> {
         check_unusable!(self);

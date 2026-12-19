@@ -1,5 +1,5 @@
 use super::predicates::*;
-use super::Database;
+use super::{Database, DbError};
 use ccsrv_db::text_of;
 use ccsrv_db::Db;
 use cjin_rows::Row;
@@ -13,8 +13,11 @@ impl Inventories for Database {
                 for row in store.query("inventory", Some(&eq("inventory", "source", source)), &[], None, None).map_err(Db::kit)? {
                     let key = text_of(&row, "key");
                     let raw = text_of(&row, "tests");
-                    let Ok((tests, ignored)) = serde_json::from_str(&raw) else { continue };
-                    by_key.insert(key.clone(), StoredInventory { key, rows: Vec::new(), tests, ignored });
+                    let invalid = || DbError::Backend(format!("invalid inventory tests for source {source}, key {key}"));
+                    let mut fields: Vec<Vec<String>> = serde_json::from_str(&raw).map_err(|_| invalid())?;
+                    let needs_features = if fields.len() == 3 { fields.pop() } else { None };
+                    let [tests, ignored]: [_; 2] = fields.try_into().map_err(|_| invalid())?;
+                    by_key.insert(key.clone(), StoredInventory { key, rows: Vec::new(), tests, ignored, needs_features });
                 }
                 for row in
                     store.query("inventory_rows", Some(&eq("inventory_rows", "source", source)), &[], None, None).map_err(Db::kit)?
@@ -38,16 +41,21 @@ impl Inventories for Database {
             .map_err(|e| self.failure("inventories_of", e))
     }
 
-    fn save_inventory(&self, source: &str, key: &str, rows: &[Row], tests: &[String], ignored: &[String]) -> Result<(), String> {
+    fn save_inventory_needing(
+        &self, source: &str, key: &str, rows: &[Row], tests: &[String], ignored: &[String], needs_features: Option<&[String]>,
+    ) -> Result<(), String> {
         self.marked()?;
-        let listed = serde_json::to_string(&(tests, ignored)).map_err(|e| self.failure("save_inventory", e))?;
+        let listed = match needs_features {
+            None => serde_json::to_string(&(tests, ignored)),
+            Some(n) => serde_json::to_string(&(tests, ignored, n)),
+        }.map_err(|e| self.failure("save_inventory_needing", e))?;
         let identity = keys(&["source", "key"]);
-        self.publish("save_inventory", || rows.to_vec(), |inputs| {
+        self.publish("save_inventory_needing", || rows.to_vec(), |inputs| {
             inputs.link("inventory", source, key, rows)?;
             Ok(values(&[("source", source), ("key", key), ("tests", &listed)], &[("time", now_ms())]))
         }, |store, inventory, replaced| {
             store.upsert("inventory", inventory, &identity).map_err(Db::kit)?;
             super::sweep_sets::sweep_sets(store, replaced.iter().cloned().collect())
-        }).map_err(|e| self.failure("save_inventory", e))
+        }).map_err(|e| self.failure("save_inventory_needing", e))
     }
 }

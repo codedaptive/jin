@@ -44,11 +44,10 @@ pub const SKIPPED: &str = "skipped";
 use cjin_rows::Row;
 pub const CARGO_EVIDENCE: &str = "cargo-v3:";
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Observation {
-    pub id: String,
-    pub outcome: String,
-}
+mod observation;
+pub use observation::Observation;
+mod observed;
+pub use observed::Observed;
 #[derive(Default)]
 pub struct Registrations {
     pub by_test: HashMap<String, BTreeMap<String, SharedRows>>,
@@ -61,6 +60,7 @@ pub struct StoredInventory {
     pub rows: Vec<Row>,
     pub tests: Vec<String>,
     pub ignored: Vec<String>,
+    pub needs_features: Option<Vec<String>>,
 }
 pub struct Invocation<'a> {
     pub caller: &'a str,
@@ -84,7 +84,7 @@ pub struct SavedRun<'a> {
     pub group: Option<(&'a str, &'a str, &'a [Row])>,
 }
 pub trait Observations {
-    fn observations_of(&self, tests: &[String]) -> Result<HashMap<(String, String), Vec<Observation>>, String>;
+    fn observations_of(&self, tests: &[String]) -> Result<HashMap<(String, String), Observed>, String>;
     fn unsettled_among(&self, prefixes: &[String]) -> Result<BTreeSet<String>, String>;
     fn output_for(&self, id: &str) -> Result<Option<String>, String>;
     fn save_runs(&self, runs: &[SavedRun]) -> Result<Vec<String>, String>;
@@ -113,7 +113,14 @@ pub trait Paths {
 }
 pub trait Inventories {
     fn inventories_of(&self, source: &str) -> Result<Vec<StoredInventory>, String>;
-    fn save_inventory(&self, source: &str, key: &str, rows: &[Row], tests: &[String], ignored: &[String]) -> Result<(), String>;
+    fn save_inventory_needing(
+        &self, _source: &str, _key: &str, _rows: &[Row], _tests: &[String], _ignored: &[String], _needs_features: Option<&[String]>,
+    ) -> Result<(), String> {
+        Err("save_inventory_needing is not forwarded by this store".into())
+    }
+    fn save_inventory(&self, source: &str, key: &str, rows: &[Row], tests: &[String], ignored: &[String]) -> Result<(), String> {
+        self.save_inventory_needing(source, key, rows, tests, ignored, None)
+    }
 }
 pub const REPEATED_FAULT: &str = "repeated fault";
 pub const KEPT_CALLS: usize = 20;

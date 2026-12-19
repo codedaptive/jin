@@ -7,7 +7,7 @@ use cjin_rows::{Row, WT};
 use cjin_store::*;
 use cjin_store_db::{open_store, store_path};
 use rusqlite::Connection;
-use support::{both, run};
+use support::{both, read, run};
 
 #[test]
 fn pruning_removes_unlinked_sets_and_members_including_replaced_sets() {
@@ -23,12 +23,40 @@ fn pruning_removes_unlinked_sets_and_members_including_replaced_sets() {
 }
 
 #[test]
+fn an_old_two_field_inventory_row_still_reads() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = open_store(dir.path(), "proof", Write).unwrap();
+    let rows = [Row::new(WT, "file", "v")];
+    db.save_inventory_needing("src", "key", &rows, &["a".into()], &["skip".into()], Some(&["pkg::needs_x".into(), "pkg::needs_y".into()])).unwrap();
+    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+    assert_eq!(sql.execute("UPDATE inventory SET tests='[[\"a\"],[\"skip\"]]' WHERE source=?1 AND key=?2", ["src", "key"]).unwrap(), 1);
+    let inventories = db.inventories_of("src").unwrap();
+    assert_eq!(inventories.len(), 1);
+    assert_eq!(inventories[0].tests, ["a"]);
+    assert_eq!(inventories[0].ignored, ["skip"]);
+    assert_eq!(inventories[0].needs_features, None);
+    assert_eq!(inventories[0].rows, rows);
+}
+
+#[test]
+fn invalid_inventory_tests_return_an_error() {
+    for value in ["nonsense", "[[\"a\"]]"] {
+        let dir = tempfile::tempdir().unwrap();
+        let db = open_store(dir.path(), "proof", Write).unwrap();
+        db.save_inventory_needing("src", "key", &[], &["a".into()], &[], None).unwrap();
+        let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+        assert_eq!(sql.execute("UPDATE inventory SET tests=?1 WHERE source=?2 AND key=?3", [value, "src", "key"]).unwrap(), 1);
+        assert!(db.inventories_of("src").is_err(), "{value}");
+    }
+}
+
+#[test]
 fn replacing_an_inventory_removes_its_unlinked_set_and_members() {
     let dir = tempfile::tempdir().unwrap();
     let db = open_store(dir.path(), "proof", Write).unwrap();
-    db.save_inventory("py", "listing", &[Row::new(WT, "data", "old")], &[], &[]).unwrap();
+    db.save_inventory_needing("py", "listing", &[Row::new(WT, "data", "old")], &[], &[], None).unwrap();
     let rows = [Row::new(WT, "data", "new")];
-    db.save_inventory("py", "listing", &rows, &[], &[]).unwrap();
+    db.save_inventory_needing("py", "listing", &rows, &[], &[], None).unwrap();
     assert_eq!(db.inventories_of("py").unwrap()[0].rows, rows);
     assert_no_unlinked_sets(dir.path());
 }
@@ -66,7 +94,7 @@ fn a_large_repeated_set_is_stored_once_across_batches_and_discovery() {
     let dir = tempfile::tempdir().unwrap();
     let db = open_store(dir.path(), "proof", Write).unwrap();
     let rows: Vec<_> = (0..2000).map(|i| Row::new(WT, format!("modules/{i}"), "abc")).collect();
-    db.save_inventory("py", "listing", &rows, &[], &[]).unwrap();
+    db.save_inventory_needing("py", "listing", &rows, &[], &[], None).unwrap();
     let mut reversed = rows.clone();
     reversed.reverse();
     for batch in 0..2 {
@@ -111,7 +139,7 @@ fn damaged_output_is_missing_without_marking_the_store() {
         assert!(Unusable::of(&result.unwrap_err()).is_none(), "{damage}");
         let observations = db.observations_of(&["a".into()]).unwrap();
         assert_eq!(
-            counted(observations[&("a".into(), "k".into())].iter(), |id| db.output_for(id)),
+            counted(read(&observations[&("a".into(), "k".into())]).iter(), |id| db.output_for(id)),
             Ok(Counted::Missing(damaged_id)),
             "{damage}",
         );
@@ -143,7 +171,6 @@ fn a_late_output_error_rolls_back_the_entire_batch() {
 fn a_recorded_version_one_store_keeps_results_and_reverse_lookups_after_upgrade() {
     let dir = tempfile::tempdir().unwrap();
     drop(open_store(dir.path(), "proof", Write).unwrap());
-    // Give the fixture the exact physical rows and schema ledger used by 2.0.5 and 2.0.6.
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     sql.execute_batch("DROP TABLE input_links; DROP TABLE input_sets; DROP TABLE input_blocks;
         UPDATE _storagekit_migrations SET version=1 WHERE kit_id='ccjin';
@@ -161,7 +188,7 @@ fn a_recorded_version_one_store_keeps_results_and_reverse_lookups_after_upgrade(
         let db = open_store(dir.path(), "proof", mode).unwrap();
         assert_eq!(db.inventories_of("py").unwrap()[0].rows, rows);
         assert_eq!(db.rows_of("a", "old").unwrap(), rows);
-        assert_eq!(db.observations_of(&["a".into()]).unwrap()[&("a".into(), "old".into())][0].id, "result");
+        assert_eq!(read(&db.observations_of(&["a".into()]).unwrap()[&("a".into(), "old".into())])[0].id, "result");
         assert_eq!(db.output_for("result").unwrap().unwrap(), "original");
         if mode == Write {
             db.save_run(&run("new", "pass", &[Row::new(WT, "module", "two")])).unwrap();
@@ -178,7 +205,7 @@ fn a_missing_or_invalid_input_set_cannot_supply_a_match() {
         let db = open_store(dir.path(), "proof", Write).unwrap();
         let rows = [Row::new(WT, "data", "old")];
         db.save_run(&SavedRun { group: Some(("g", "v", &rows)), ..run("k", "pass", &rows) }).unwrap();
-        db.save_inventory("py", "listing", &rows, &[], &[]).unwrap();
+        db.save_inventory_needing("py", "listing", &rows, &[], &[], None).unwrap();
         let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
         sql.execute_batch(damage).unwrap();
         assert!(db.rows_of("a", "k").unwrap().is_empty(), "{damage}");

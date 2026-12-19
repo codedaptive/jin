@@ -11,6 +11,7 @@ fn stored_answer_case(
     expected: Result<StoredResult, String>,
 ) {
     let seen: Vec<Observation> = observations.iter().map(|(id, outcome)| Observation {
+        cjin: None,
         id: (*id).into(), outcome: (*outcome).into(),
     }).collect();
     let result = stored_answer(&seen, |id| {

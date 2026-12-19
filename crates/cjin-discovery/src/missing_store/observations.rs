@@ -1,10 +1,20 @@
 use super::MissingStore;
-use cjin_store::{Observation, Observations, SavedRun, Unusable};
+use cjin_store::{Observations, Observed, SavedRun, Unusable};
 use std::collections::{BTreeSet, HashMap};
 
 impl Observations for MissingStore<'_> {
-    fn observations_of(&self, tests: &[String]) -> Result<HashMap<(String, String), Vec<Observation>>, String> {
-        Ok(self.read(|s| s.observations_of(tests)))
+    fn observations_of(&self, tests: &[String]) -> Result<HashMap<(String, String), Observed>, String> {
+        let observed = self.read(|s| s.observations_of(tests));
+        if let Some(reason) = self.unusable_reason() {
+            return Err(Unusable::new(reason).to_string());
+        }
+        if let Some(reason) = observed.values().filter_map(|entry| match entry {
+            Observed::Missing(reason) => Some(reason),
+            Observed::Read(_) => None,
+        }).min() {
+            self.note_unread(reason.clone());
+        }
+        Ok(observed)
     }
 
     fn unsettled_among(&self, prefixes: &[String]) -> Result<BTreeSet<String>, String> {
@@ -12,13 +22,21 @@ impl Observations for MissingStore<'_> {
     }
 
     fn output_for(&self, id: &str) -> Result<Option<String>, String> {
-        let mut unread = None;
-        let output = self.read(|s| s.output_for(id).inspect_err(|e| {
-            if Unusable::of(e).is_none() {
-                unread = Some(e.clone());
+        let mut damaged = None;
+        let output = self.read(|s| match s.output_for(id) {
+            Err(e) if Unusable::of(&e).is_none() => {
+                damaged = Some(e);
+                Ok(None)
             }
-        }));
-        unread.map_or(Ok(output), Err)
+            read => read,
+        });
+        match damaged {
+            Some(e) => {
+                self.note_unread(e.clone());
+                Err(e)
+            }
+            None => Ok(output),
+        }
     }
 
     fn save_runs(&self, runs: &[SavedRun]) -> Result<Vec<String>, String> {

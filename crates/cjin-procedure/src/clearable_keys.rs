@@ -1,10 +1,10 @@
 use crate::answer_of::answer_of;
-use cjin_store::{Counted, Observation};
+use cjin_store::{Counted, Observed};
 use std::collections::HashMap;
 
 pub fn clearable_keys(
     test: &str,
-    observations: &HashMap<(String, String), Vec<Observation>>,
+    observations: &HashMap<(String, String), Observed>,
     output: &dyn Fn(&str) -> Result<Option<String>, String>,
 ) -> Result<Vec<String>, String> {
     let mut keys = Vec::new();
@@ -12,6 +12,7 @@ pub fn clearable_keys(
         if t != test {
             continue;
         }
+        let Observed::Read(obs) = obs else { continue };
         let Counted::Kept(kept) = cjin_store::counted(obs.iter(), |id| output(id))? else {
             continue;
         };

@@ -5,7 +5,7 @@ use cjin_receipt::{HeldTest, Receipt};
 use cjin_store::{BuildReads, History, Newest, Observations, Receipts, SavedRun};
 use cjin_store_db::{open_store, store_path};
 use rusqlite::Connection;
-use support::{both, run};
+use support::{both, read, run};
 
 fn proof(result: &str, code: &str) -> Receipt {
     receipt("repo", "zut", "a", result, code, &[])
@@ -136,8 +136,8 @@ fn history_is_scoped_to_named_tests() {
         let tests = ["a".into(), "b".into(), "missing".into()];
         let observed = db.observations_of(&tests).unwrap();
         assert_eq!(observed.len(), 2);
-        assert_eq!(observed[&("a".into(), "key".into())][0].outcome, "pass");
-        assert_eq!(observed[&("b".into(), "other".into())][0].outcome, "fail");
+        assert_eq!(read(&observed[&("a".into(), "key".into())])[0].outcome, "pass");
+        assert_eq!(read(&observed[&("b".into(), "other".into())])[0].outcome, "fail");
         let regs = db.registrations_of(&tests).unwrap();
         assert_eq!(regs.by_test.len(), 2);
         assert_eq!(*regs.by_test["a"]["key"], rows);
@@ -212,7 +212,7 @@ fn version_two_changes_only_on_a_writing_open() {
     let receipt = proof(&result, "hash");
     for mode in [ReadOnly, Write] {
         let db = open_store(dir.path(), "proof", mode).unwrap();
-        assert_eq!(db.observations_of(&["a".into()]).unwrap()[&("a".into(), "key".into())][0].id, result);
+        assert_eq!(read(&db.observations_of(&["a".into()]).unwrap()[&("a".into(), "key".into())])[0].id, result);
         assert_eq!(db.receipt(&receipt.id()).unwrap(), None);
         assert_eq!(db.receipt_for("repo", "zut", "hash").unwrap(), None);
         if mode == ReadOnly {
@@ -220,7 +220,7 @@ fn version_two_changes_only_on_a_writing_open() {
             assert_eq!(count(obsolete), 3);
             assert_eq!(count("SELECT count(*) FROM sqlite_master WHERE name='receipts'"), 0);
         } else {
-            assert_eq!(count(version), 10);
+            assert_eq!(count(version), 11);
             assert_eq!(count(obsolete), 0);
             db.save_receipt(&receipt).unwrap();
             db.save_receipt(&receipt).unwrap();
@@ -247,7 +247,7 @@ fn r41_opening_an_older_database_drops_its_receipts_and_keeps_its_results() {
     drop(reader);
     let db = open_store(dir.path(), "proof", Write).unwrap();
     assert_eq!(db.receipt(&receipt.id()).unwrap(), None);
-    assert_eq!(db.observations_of(&["a".into()]).unwrap()[&("a".into(), "key".into())][0].id, result);
+    assert_eq!(read(&db.observations_of(&["a".into()]).unwrap()[&("a".into(), "key".into())])[0].id, result);
     let count = |table: &str| sql.query_row::<i64, _, _>(&format!("SELECT count(*) FROM {table}"), [], |row| row.get(0)).unwrap();
     for table in ["receipts", "receipt_states", "receipt_tests", "receipt_children"] {
         assert_eq!(count(table), 0, "{table} kept rows");
@@ -277,10 +277,10 @@ fn r41_receipts_are_dropped_in_the_step_that_records_the_new_version() {
     drop(reader);
     sql.execute_batch("DROP TRIGGER interrupt;").unwrap();
     let db = open_store(dir.path(), "proof", Write).unwrap();
-    assert_eq!(count(version), 10);
+    assert_eq!(count(version), 11);
     assert_eq!(count("SELECT count(*) FROM receipts"), 0);
     assert_eq!(db.receipt(&receipt.id()).unwrap(), None);
-    assert_eq!(db.observations_of(&["a".into()]).unwrap()[&("a".into(), "key".into())][0].id, result);
+    assert_eq!(read(&db.observations_of(&["a".into()]).unwrap()[&("a".into(), "key".into())])[0].id, result);
 }
 
 #[test]

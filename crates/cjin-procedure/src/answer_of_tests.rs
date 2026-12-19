@@ -6,6 +6,7 @@ macro_rules! answers {
         $(#[test]
         fn $name() {
             let seen: Vec<_> = $seen.into_iter().enumerate().map(|(i, outcome)| Observation {
+                cjin: None,
                 id: i.to_string(), outcome: outcome.into(),
             }).collect();
             let answer = answer_of(&seen.iter().collect::<Vec<_>>());
