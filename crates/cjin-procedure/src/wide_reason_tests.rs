@@ -11,7 +11,7 @@ fn reasons_without_recovery_advice() {
         (TooOld("0.8".into()), "Ting 0.8 is too old"),
         (pending(Building), "Ting is still building its index of work"),
         (pending(Queued(3)), "Ting has the index of work queued at place 3"),
-        (pending(Silent), "Ting did not answer about work within its bound"),
+        (pending(Silent(30)), "Ting did not answer within 30 s about work"),
         (Other("invalid JSON".into()), "invalid JSON"),
     ] {
         assert_eq!(wide_reason(&error), expected, "{error:?}");

@@ -30,7 +30,7 @@ fn output_reports_exit_or_stop() {
             }
             Err("bound") => {
                 let error = result.unwrap_err();
-                assert!(error.starts_with("4:x was stopped at the bound"), "{error}");
+                assert!(error.starts_with("x was stopped at the bound"), "{error}");
             }
             Err("limit") => {
                 assert_eq!(result.unwrap_err(), "4:x was stopped at the 5 s deadline, with every process it started.")

@@ -5,13 +5,13 @@ use cjin_repo::FileStates;
 use cjin_ting::TestFile;
 use std::collections::BTreeMap;
 
-pub fn declared_on_disk(world: &World, states: &FileStates, files: &[String]) -> Result<Vec<TestFile>, String> {
+pub(crate) fn declared_on_disk(world: &World, states: &FileStates, files: &[String]) -> Result<Vec<TestFile>, String> {
     let mut missing = BTreeMap::new();
     let mut tests = Vec::new();
     for file in files.iter().filter(|file| world.config.runners.iter().any(|r| r.lists(file))) {
         match std::fs::read(world.top.join(file)) {
             Ok(bytes) => {
-                if let Some(level) = declared_level(&bytes) {
+                if let Some(level) = declared_level(&bytes, &world.config.levels) {
                     tests.push(TestFile { path: file.clone(), level: Some(level) });
                 }
             }

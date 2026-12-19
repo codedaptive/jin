@@ -1,10 +1,5 @@
-//! A cargo runner's roots as the packages they hold (ruling 67): one rule for `init` and `prove`.
 use std::path::Path;
 
-/// `roots` (relative to `top`) with each root that is no package's folder replaced by the folders of the packages of
-/// its workspace that lie inside it, so a folder of packages (`crates`) is a root `init` and `prove` both accept. A
-/// root holding a `Cargo.toml` with a `[package]` table is kept as it is, and nothing is asked of cargo for it. Err
-/// `3:`, naming the fix, for a root that holds no package.
 pub fn package_roots(top: &Path, roots: &[String]) -> Result<Vec<String>, String> {
     let mut out = Vec::new();
     for root in roots {
@@ -13,7 +8,9 @@ pub fn package_roots(top: &Path, roots: &[String]) -> Result<Vec<String>, String
             out.push(root.clone());
             continue;
         }
-        let packages = super::packages(top, std::slice::from_ref(root)).map_err(|e| if e.starts_with("4:") { e } else { format!("4:{e}") })?;
+        let packages = super::packages(top, std::slice::from_ref(root)).map_err(|e| {
+            if e.starts_with("4:") || cjin_runner::at_bound(&e) { e } else { format!("4:{e}") }
+        })?;
         let inside: Vec<String> = packages.into_iter().map(|(_, folder, _)| folder)
             .filter(|folder| root.is_empty() || root == "." || cjin_cases::path_within(root, folder)).collect();
         if inside.is_empty() {

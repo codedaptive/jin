@@ -67,7 +67,7 @@ fn not_ready_selects_the_whole_touched_zone() {
     for (failure, expected) in [
         (pending(Building), "Ting is still building its index"),
         (pending(Queued(3)), "Ting has the index queued at place 3"),
-        (pending(Silent), "Ting did not answer"),
+        (pending(Silent(10)), "Ting did not answer within 10 s"),
         (Some((Fresh, NotReady(NotReady::Failed("ccting status failed: invalid JSON".into())))), "Ting failed: ccting status failed: invalid JSON"),
         (Some((Files, Other("invalid file list".into()))), "invalid file list"),
         (Some((Reach("a/src.py"), NotReady(NotReady::Silent(60)))), "Ting did not answer within 60 s"),

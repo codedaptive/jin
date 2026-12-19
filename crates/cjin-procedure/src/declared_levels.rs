@@ -7,7 +7,7 @@ pub(crate) fn declared_levels(world: &World, states: &BTreeMap<String, String>) 
     let ids: Vec<String> = states.values().map(|state| split(state).0.to_string()).filter(|id| !id.is_empty()).collect();
     let blobs = world.repo.blobs(world.top, &ids).map_err(|e| format!("4:{e}"))?;
     Ok(states.iter().map(|(file, state)| {
-        let level = blobs.get(split(state).0).and_then(|bytes| declared_level(bytes));
+        let level = blobs.get(split(state).0).and_then(|bytes| declared_level(bytes, &world.config.levels));
         (file.clone(), level)
     }).collect())
 }
