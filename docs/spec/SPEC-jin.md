@@ -1841,7 +1841,7 @@ The feedback, by the rule that makes it:
 | How many tests were skipped, and which | 4.23 |
 | A file the tool cannot collect, with what it printed; a listing that read a file git does not track | 11.6 |
 | `Ting cannot yet say whether <test> reaches <zone> through its interface` | 4.12 |
-| What the store could not use, and why; its tests run fresh | 12.3 |
+| What the store could not use, and why, and what that means for the call: in `prove`, its tests run fresh; in `init`, what it cannot keep; in a verb that runs no tests, what it could not answer | 12.3 |
 | A run not kept because a file it read or is built from changed while it ran: the file, and the tests left to run | 12.2 |
 | A change that reaches a zone's public interface | 5.3 |
 | A level with no tests holds | 5.8 |
