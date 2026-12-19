@@ -1,8 +1,8 @@
 # 0001: A flaky test is rerun once and recorded
 
 - Date: 2026-11-28
-- Decided by: Bob (CHARTER-jin.md "always true" 2), from the Gortex review
-  (MISSIONS-from-gortex-2026-11-28.md, Jin item 1). Recorded by Designer-Jin.
+- Decided by: the owner (an internal charter, "always true" 2), from the Gortex review
+  (an internal review, Jin item 1). Recorded by Designer-Jin.
 
 ## What changed in the spec
 docs/spec/SPEC-jin.md section 11 gains the bullet "A flaky test is rerun once, and recorded": a test check's
@@ -11,5 +11,5 @@ as flaky; otherwise the check fails. No second rerun, no request filed. Section 
 receipt and says flaky entries are scrubbed as failing tests are. `ccjin run`, `status`, `show` and `--json` list them.
 
 ## Why
-Bob: "my rule about flakey test was to avoid lopping and deferrals." One rerun settles a flake at once and keeps
+The owner: "my rule about flakey test was to avoid lopping and deferrals." One rerun settles a flake at once and keeps
 the evidence; a loop or a deferred request would hide it.

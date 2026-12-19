@@ -12,6 +12,8 @@ mod job_drop;
 #[cfg(windows)]
 mod job_start;
 #[cfg(windows)]
+mod job_release;
+#[cfg(windows)]
 mod job_terminate;
 #[cfg(windows)]
 pub(crate) mod new_process_port;

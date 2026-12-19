@@ -63,10 +63,10 @@ declare their level; `record` is the first proof, a full run, after which each p
 | --- | --- |
 | A test whose run leaves no record is retried; the same fault twice is a finding, retired when it completes | `faults::a_missing_record_is_retried_and_the_second_fault_is_a_finding` |
 | Two proofs sharing a Cargo target never wait: the second builds in a folder of its own, names the holder once, and both pass | `locking::a_second_proof_on_a_held_target_builds_in_a_folder_of_its_own_and_names_the_holder` |
-| trial 1 | Each defect of TRIAL-1.md, done again as the tester did it, with what rulings 61 to 68 say | `trial::*` |
-| trial 2 | Each defect of TRIAL-2.md, done again as the tester did it, with what rulings 75 to 78 say | `trial2::*` |
+| trial 1 | Each defect of the trial, done again as the tester did it, with what rulings 61 to 68 say | `trial::*` |
+| trial 2 | Each defect of the trial, done again as the tester did it, with what rulings 75 to 78 say | `trial2::*` |
 | k11 review | Its Cargo and Swift items (ruling 79, build inputs apart from reads, a failure kept when a new program is learned, a Swift source added), and the Cargo placements met proving ting | `review_k11::*` |
-| trial 3 | Each defect of TRIAL-3.md, done again as the tester did it, with what rulings 81 to 85 say | `trial3::*`, `review_k12_swift::*`, `review_k12_cargo::*` |
+| trial 3 | Each defect of the trial, done again as the tester did it, with what rulings 81 to 85 say | `trial3::*`, `review_k12_swift::*`, `review_k12_cargo::*` |
 | k12 review | Its procedure items that need git's bytes and a real listing: a verified declaration only, a declaration moved to another level, a plan right after a failed `init` | `review_k12::*` |
 | k12 review, Swift | Ruling 82 (init and prove through the runner root's manifest, never a nested one), a source in a new subfolder of a target picks its tests, a file added where the target excludes picks none | `review_k12_swift::*` |
 | k13 review | Its procedure items end to end: undeclared Python and integration test files refused by a plan, a Cargo compile failure recorded by `prove` and `init`, a declaration moved to a level with no receipt, `tests-for` by the latest real placement | `review_k13::*` |

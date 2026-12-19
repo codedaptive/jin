@@ -1,7 +1,7 @@
 # 0064: Each zone's promises are a section of the spec
 
 - **Date:** 2026-12-11
-- **Decided by:** Bob, through creator #9696: one written document per repository; a zone's interface promises (what a
+- **Decided by:** the owner, through creator #9696: one written document per repository; a zone's interface promises (what a
   call guarantees, refuses, and what other zones may rely on) are sections of its spec, there are no hand-written
   INTERFACE files, and the public surface (names and signatures) is generated from the code by Ting. Merged as orc
   found work on Orc-Jin's order #9698.

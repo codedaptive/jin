@@ -1,7 +1,7 @@
 # 0045: The tokens-saved line is off by default, a plain string, and always recorded
 
 - **Date:** 2026-12-10
-- **Decided by:** Bob, through creator (#8428, #8430, #8432, required), passed on by Orc-Jin (#8435); the spec lines
+- **Decided by:** the owner, through creator (#8428, #8430, #8432, required), passed on by Orc-Jin (#8435); the spec lines
   are Designer-Jin's.
 
 ## What changed in the spec
@@ -19,7 +19,7 @@ Section 16, "The saving", "What is credited" and "The record of runs":
 
 ## Why
 
-Bob: four blind reviewers in two rounds called the "tell the user" text a dealbreaker. His order: "Off by default";
+The owner: four blind reviewers in two rounds called the "tell the user" text a dealbreaker. His order: "Off by default";
 "Remove every instruction to the agent"; the tool "always records its tokens-saved estimates on the machine, whatever
 the setting"; "The on/off setting only decides whether the savings line is printed in the output; it never stops the
 recording"; the report "goes in the tool's 'stats' command".

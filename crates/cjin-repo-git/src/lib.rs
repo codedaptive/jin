@@ -1,13 +1,16 @@
 //! Git worktrees and commit trees.
 mod blobs;
 mod file_states;
+mod left_out;
+mod worktree_top;
+pub use worktree_top::worktree_top;
 use ccvcslib::{GitVcs, Vcs};
 use cjin_repo::{FileStates, Files, Repo, Repository};
 use cjin_tree::CommitTree;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::process::Command;
-/// Reads the Git index and the visible untracked entries.
+
 pub struct Git;
 impl Repository for Git {
     fn files(&self, top: &Path) -> Result<Files, String> {
@@ -20,6 +23,9 @@ impl Repository for Git {
             tracked.iter().cloned().chain(untracked.into_iter().filter(|p| !p.ends_with('/'))).collect();
         Ok(Files { tracked, visible })
     }
+    fn left_out_files(&self, top: &Path) -> Result<BTreeSet<String>, String> {
+        left_out::left_out_files(top)
+    }
     fn file_states(&self, top: &Path) -> Result<FileStates, String> {
         file_states::file_states(top)
     }
@@ -30,13 +36,13 @@ impl Repository for Git {
         blobs::blobs(top, ids)
     }
 }
-/// Finds the repository root. Only a shallow clone is a policy refusal.
 pub fn open_repo(dir: &Path) -> Result<Repo, String> {
-    let top =
-        GitVcs::default().working_copy_root(dir).map_err(|e| format!("{} is not in a git worktree ({e}).", dir.display()))?;
+    let top = worktree_top(dir)?;
     let shallow = git_lines(&top, &["rev-parse", "--is-shallow-repository"])?;
     if shallow.first().map(String::as_str) == Some("true") {
-        return Err("3:Shallow clone: run git fetch --unshallow, then prove.".to_string());
+        return Err("4:This is a shallow clone: it hides the repository's first commit, which is the repository's id.\n\
+            tool fault: shallow-clone; slower path: git fetch --unshallow, then the same command"
+            .to_string());
     }
     let roots =
         git_lines(&top, &["rev-list", "--max-parents=0", "HEAD"]).map_err(|e| format!("{e}. Commit once before proving."))?;

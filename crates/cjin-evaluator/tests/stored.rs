@@ -2,6 +2,10 @@
 use cjin_evaluator::Evaluator;
 use cjin_rows::{Row, RowSource, DECL, ENV, OUT, PROGRAM, WT};
 
+fn outside_folder() -> tempfile::TempDir {
+    tempfile::Builder::new().prefix(".stored-outside-").tempdir_in(env!("CARGO_MANIFEST_DIR")).unwrap()
+}
+
 #[test]
 fn rows_outside_the_code_keep_their_stored_hash() {
     let tmp = tempfile::tempdir().unwrap();
@@ -33,7 +37,7 @@ fn rows_outside_the_code_keep_their_stored_hash() {
 #[test]
 fn a_file_declared_outside_makes_a_result_stale() {
     let tmp = tempfile::tempdir().unwrap();
-    let outside = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+    let outside = outside_folder();
     let data = outside.path().join("data");
     std::fs::create_dir(&data).unwrap();
     let file = data.join("model.bin");
@@ -67,7 +71,7 @@ fn an_edited_worktree_file_is_still_stale() {
 #[test]
 fn a_declared_outside_file_is_compared_by_its_bytes() {
     let tmp = tempfile::tempdir().unwrap();
-    let outside = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+    let outside = outside_folder();
     let file = outside.path().join("model.bin");
     std::fs::write(&file, "one").unwrap();
     let when = std::fs::metadata(&file).unwrap().modified().unwrap();

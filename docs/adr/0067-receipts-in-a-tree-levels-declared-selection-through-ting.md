@@ -1,8 +1,8 @@
 # 0067: Receipts in a tree, levels declared in the test, selection through Ting
 
 - **Date:** 2026-12-15
-- **Decided by:** Bob, in the design page of 2026-12-15 (`DESIGN-jin-2026-12-15.md`). The rulings made on
-  2026-12-15 and 2026-12-16 (`DESIGN-jin-rulings-1.md` to `-13.md`) settle its details; Bob made rulings 19 (as
+- **Decided by:** the owner, in the design page of 2026-12-15 (an internal document). The rulings made on
+  2026-12-15 and 2026-12-16 (the rulings pages) settle its details; the owner made rulings 19 (as
   replaced) and 47, and the rest stand unless he overturns them.
 
 ## What changed

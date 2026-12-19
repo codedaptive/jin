@@ -2,6 +2,7 @@
 use serde::Deserialize;
 use std::collections::BTreeMap;
 
+mod lists;
 mod normal_path;
 mod test_module;
 mod test_root;

@@ -4,7 +4,9 @@ import importlib.machinery
 
 destination = sys.argv.pop(1)
 limits = sys.argv.pop(1)
-# A new interpreter can replay sys.orig_argv, including the outer scan destination.
+selected_path = sys.argv.pop(1)
+with open(selected_path, encoding="utf-8", newline="\n") as selection:
+    selected_nodes = {line.rstrip("\n") for line in selection}
 if os.getppid() != scan_parent:
     scan_owner = None
 probes = set()
@@ -73,8 +75,20 @@ class SelectedNode(CaseReports):
             startup.update(probes)
 
     @pytest.hookimpl(tryfirst=True)
+    def pytest_collection_modifyitems(self, session, config, items):
+        kept = []
+        deselected = []
+        for item in items:
+            if item.nodeid in selected_nodes:
+                kept.append(item)
+            else:
+                deselected.append(item)
+        items[:] = kept
+        if deselected:
+            config.hook.pytest_deselected(items=deselected)
+
+    @pytest.hookimpl(tryfirst=True)
     def pytest_ignore_collect(self, collection_path, config):
-        # Keep pytest from probing unrelated siblings when running one explicit node.
         requested = os.path.abspath(sys.argv[-1].split("::", 1)[0])
         path = os.path.abspath(collection_path)
         if path != requested and not requested.startswith(path + os.sep):

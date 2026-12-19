@@ -1,7 +1,7 @@
 # 0005: A path selects the checks that cover it
 
 - Date: 2026-12-01
-- Decided by: Bob, in the ccjin rollout plan (`~/dev_docs/forge-design/ccjin-rollout/PLAN.md`: "`ccjin run <paths>`
+- Decided by: the owner, in the ccjin rollout plan (an internal document: "`ccjin run <paths>`
   runs only the checks covering those paths"). Recorded by Designer-Jin, on Orc-Jin's report.
 
 ## What changed in the spec

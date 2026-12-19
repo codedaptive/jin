@@ -14,8 +14,6 @@ extern "C" {
     pub(crate) fn execve(path: *const c_char, argv: *const *const c_char, envp: *const *const c_char) -> i32;
 }
 
-/// Records `X` for this process and runs the program with the library passed on in its environment. `execve`
-/// returns only on failure: then `F` says the `X` just written did not happen.
 pub(crate) unsafe extern "C" fn hook_execve(
     path: *const c_char, argv: *const *const c_char, envp: *const *const c_char,
 ) -> i32 {
@@ -29,12 +27,13 @@ pub(crate) unsafe extern "C" fn hook_execve(
             record_exec(config, process::id(), path, sub.as_ref());
         }
     });
-    if sub.as_ref().is_some_and(|s| s.failure.is_some()) {
+    let untraced = sub.as_ref().is_some_and(|s| s.untraced);
+    if !untraced && sub.as_ref().is_some_and(|s| s.failure.is_some()) {
         // SAFETY: __error points to this thread's errno.
         unsafe { *crate::sys::__error() = crate::sys::EPERM };
         return -1;
     }
-    let env = traced.as_ref().map_or(envp, |(_, pointers)| pointers.as_ptr());
+    let env = if untraced { envp } else { traced.as_ref().map_or(envp, |(_, pointers)| pointers.as_ptr()) };
     let sub_argv = sub.as_ref().and_then(Substitute::argv_ptrs);
     let path = sub.as_ref().map_or(path, |s| s.path.as_ptr());
     let argv = sub_argv.as_ref().map_or(argv, |a| a.as_ptr());

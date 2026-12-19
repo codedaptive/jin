@@ -1,4 +1,3 @@
-//! History in the repository database.
 use super::predicates::*;
 use super::Database;
 use ccsrv_db::persistence_kit::{Column, OrderClause};
@@ -6,7 +5,6 @@ use ccsrv_db::{int_of, text_of, Db};
 use cjin_store::*;
 use sha2::{Digest, Sha256};
 
-/// Feedback is unique per kind and ordered list of tests.
 fn feedback_id(kind: &str, joined: &str) -> String {
     let digest = Sha256::digest(format!("{kind}\n{joined}").as_bytes());
     digest.iter().take(12).map(|b| format!("{b:02x}")).collect()
@@ -14,14 +12,15 @@ fn feedback_id(kind: &str, joined: &str) -> String {
 
 impl History for Database {
     fn pending_of(&self, tests: &[String]) -> Result<PendingTests, String> {
+        self.check("pending_of", std::time::Instant::now())?;
         let mut out = PendingTests::new();
         for test in tests {
             let which = eq("findings", "id", &feedback_id("pending", test));
-            let rows = self.0.read(|store| {
+            let rows = self.read("pending_of", |store| {
                 store.query("findings", Some(&which), &[], None, None).map_err(Db::kit)
-            }).map_err(|e| e.to_string())?;
+            }).map_err(|e| self.failure("pending_of", e))?;
             for row in rows {
-                let inputs = super::decode_rows(&text_of(&row, "files"))?;
+                let Ok(inputs) = super::decode_rows(&text_of(&row, "files")) else { continue };
                 out.insert(text_of(&row, "test"), (text_of(&row, "message"), inputs));
             }
         }
@@ -29,27 +28,28 @@ impl History for Database {
     }
 
     fn save_pending(&self, test: &str, reason: &str, inputs: &[cjin_rows::Row]) -> Result<(), String> {
-        let files = super::encode_rows(inputs)?;
-        self.0.write(|store| {
+        self.check("save_pending", std::time::Instant::now())?;
+        let files = super::encode_rows(inputs).map_err(|e| self.failure("save_pending", e))?;
+        self.write("save_pending", |store| {
             let id = feedback_id("pending", test);
             let row = values(&[("id", &id), ("kind", "pending"), ("test", test), ("files", &files),
                 ("message", reason)], &[("time", now_ms())]);
             store.upsert("findings", row, &keys(&["id"])).map(|_| ()).map_err(Db::kit)
-        }).map_err(|e| e.to_string())
+        }).map_err(|e| self.failure("save_pending", e))
     }
 
     fn clear_pending(&self, tests: &[&str]) -> Result<(), String> {
-        self.0.write(|store| {
+        self.write("clear_pending", |store| {
             for test in tests {
                 let id = feedback_id("pending", test);
                 store.delete("findings", &eq("findings", "id", &id)).map_err(Db::kit)?;
             }
             Ok(())
-        }).map_err(|e| e.to_string())
+        }).map_err(|e| self.failure("clear_pending", e))
     }
 
     fn update_faults(&self, completed: &[&str], faults: &Faults) -> Result<Faults, String> {
-        self.0.write(|store| {
+        self.write("update_faults", |store| {
             let mut previous = Faults::new();
             let asked: std::collections::BTreeSet<&str> = completed.iter().copied().chain(faults.keys().map(String::as_str)).collect();
             for test in asked {
@@ -73,10 +73,11 @@ impl History for Database {
                 store.upsert("last_faults", row, &keys(&["test"])).map_err(Db::kit)?;
             }
             Ok(previous)
-        }).map_err(|e| e.to_string())
+        }).map_err(|e| self.failure("update_faults", e))
     }
 
     fn save_findings(&self, findings: &[Finding]) -> Result<(), String> {
+        self.check("save_findings", std::time::Instant::now())?;
         if findings.is_empty() { return Ok(()); }
         let rows: Vec<_> = findings.iter().map(|finding| {
             let (id, kind, test, files, message) = match finding {
@@ -90,18 +91,16 @@ impl History for Database {
                 &[("time", now_ms())])
         }).collect();
         let key = keys(&["id"]);
-        self.0.write(|store| {
+        self.write("save_findings", |store| {
             for row in rows {
                 store.upsert("findings", row, &key).map_err(Db::kit)?;
             }
             Ok(())
-        }).map_err(|e| e.to_string())
+        }).map_err(|e| self.failure("save_findings", e))
     }
 
-    /// Appends the invocation's row.
     fn save_invocation(&self, call: &Invocation) -> Result<(), String> {
-        self.0
-            .write(|store| {
+        self.write("save_invocation", |store| {
                 let id = new_id();
                 let row = values(
                     &[("id", &id), ("caller", call.caller), ("kind", call.kind), ("reason", call.reason)],
@@ -115,28 +114,23 @@ impl History for Database {
                 );
                 store.insert("invocations", row).map(|_| ()).map_err(Db::kit)
             })
-            .map_err(|e| e.to_string())
+            .map_err(|e| self.failure("save_invocation", e))
     }
 
-    /// Returns the findings in time order with their kinds.
     fn findings(&self) -> Result<Vec<(String, String)>, String> {
-        self.0
-            .read(|store| {
+        self.read("findings", |store| {
                 let mut rows = store.query("findings", None, &[], None, None).map_err(Db::kit)?;
                 rows.sort_by_key(|r| int_of(r, "time"));
                 Ok(rows.iter().map(|r| (text_of(r, "kind"), text_of(r, "message"))).collect::<Vec<_>>())
             })
-            .map_err(|e| e.to_string())
+            .map_err(|e| self.failure("findings", e))
     }
 }
 
 impl Database {
-    /// Reports whether the preceding ordinary proof left work, for the closing batch announcement. Reads the newest
-    /// invocation alone, through the index on its id (ids grow with time).
     pub fn continuing_proof(&self) -> Result<bool, String> {
         let order = [OrderClause::descending(Column::new("invocations", "id"))];
-        self.0
-            .read(|store| {
+        self.read("continuing_proof", |store| {
                 let calls = store.query("invocations", None, &order, Some(1), None).map_err(Db::kit)?;
                 let latest = calls.first();
                 Ok(latest.is_some_and(|r| {
@@ -145,6 +139,6 @@ impl Database {
                         && int_of(r, "picked") > int_of(r, "answered") + int_of(r, "ran")
                 }))
             })
-            .map_err(|e| e.to_string())
+            .map_err(|e| self.failure("continuing_proof", e))
     }
 }

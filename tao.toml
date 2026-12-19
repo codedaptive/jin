@@ -1,6 +1,6 @@
 version = 1
 owner = "orc"
-baseline = ["standard@2"]
+baseline = ["standard@3"]
 
 [[override]]
 rule = "tm-rust-suppression"
@@ -9,6 +9,10 @@ off = true
 [[override]]
 rule = "tm-rust-allow-without-reason"
 off = true
+
+[[override]]
+rule = "tm-change-adds-comment-rust"
+exclude = ["**/*_tests.rs", "crates/*/tests/**"]
 
 [[rule]]
 id = "clippy-warnings"

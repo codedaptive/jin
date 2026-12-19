@@ -21,7 +21,7 @@ fn future_jin_schema_is_refused() {
     let schema = SchemaDeclaration::new("ccjin", 8, vec![]);
     drop(Db::open(&store_path(dir.path(), id), &schema, OpenMode::Write).unwrap());
     for mode in [OpenMode::Write, OpenMode::ReadOnly] {
-        let message = open_store(dir.path(), id, mode).err().expect("future schema");
+        let message = open_store(dir.path(), id, mode).err().expect("future schema").to_string();
         assert!(message.contains("newer"), "{message}");
     }
 }

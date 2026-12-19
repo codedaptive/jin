@@ -1,5 +1,5 @@
 //! Keep rustc and its children with the unit that wrote the dep-info. Cargo's own reads never enter a unit.
-use super::{compilation::{key, Compilation}, Cargo};
+use super::{compilation::Compilation, key::key, Cargo};
 use super::{snapshot::resolved, build_files::{BuildFiles, combined}};
 use cjin_rows::WT;
 use cjin_tracer::{Process, Traced};
@@ -7,7 +7,6 @@ use serde_json::Value;
 use std::{collections::{BTreeMap, BTreeSet}, time::SystemTime};
 
 impl Cargo<'_> {
-    /// Check every local compilation before publishing any newly collected evidence.
     pub(super) fn verify(&self, units: &[Compilation], trace: &Traced, started: SystemTime, meta: &Value)
         -> Result<BTreeSet<String>, String> {
         let store = self.reads.ok_or("no build store")?;
@@ -45,9 +44,10 @@ impl Cargo<'_> {
                 parent = p.parent;
             }
         }
+        let target = std::path::Path::new(meta["target_directory"].as_str().ok_or("missing target directory")?);
         for (index, (unit, mut kinds)) in units.iter().zip(paths).enumerate() {
-            let identity = key(&unit.message);
-            let prior = store.build_reads(&identity, &unit.hash)?;
+            let identity = key(&unit.message, evaluator.top(), target);
+            let prior = self.store.build_reads(store, &identity, &unit.hash);
             let valid = prior.as_ref().is_some_and(|rows| !rows.is_empty()
                 && rows.iter().all(|r| evaluator.current(r) == r.hash));
             let script = unit.message["target"]["kind"][0] == "custom-build";
@@ -63,7 +63,9 @@ impl Cargo<'_> {
                 return Err(format!("no compiler trace for {}", unit.image.display()));
             }
             kinds.retain(|p, _| !evaluator.private(p) || evaluator.declared_outside(p));
-            if let Err(reason) = files.classify(index, unit, &mut kinds, &mut edges[index], &|p| evaluator.declared_outside(p)) {
+            if let Err(reason) = files.classify(index, unit, &mut kinds, &mut edges[index],
+                &|p| evaluator.declared_outside(p),
+                &|p| super::absent_untracked::absent_untracked(evaluator, self.ctx.tracked, p)) {
                 errors.insert(reason);
                 continue;
             }
@@ -98,10 +100,9 @@ impl Cargo<'_> {
         if missing.is_empty() {
             for (unit, hash, index) in save {
                 let rows = combined(index, &edges, &inputs_by_unit);
-                store.save_build_reads(&unit, hash, &rows)?;
+                self.store.save_build_reads(store, &unit, hash, &rows);
             }
         } else {
-            // Never certify a consumer built against a stale dependency.
             missing.extend(units.iter().filter(|u| !u.fresh).map(|u| u.package.clone()));
         }
         Ok(missing)

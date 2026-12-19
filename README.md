@@ -361,8 +361,9 @@ exits, whatever tool started it.
 
 `--jobs` sets how many test files run at once; the default is 1. Jin does not look at the machine's load or wait
 for other `cjin` processes. One test has a limit of 30 seconds, and a build has a limit of 6 minutes. Jin sends long
-lists to its database and to other programs in batches, and gives one test run at most 100 tests, so the size of a
-repository does not make a call fail.
+lists to its database in batches, so the size of a repository does not make a call fail. A file's tests run in one
+process. Jin hands their names to pytest in a file, to Swift in lists of 100, and to Cargo on one command line; only
+a Cargo command line too long for the platform splits the file into the fewest runs that fit.
 
 ## Languages
 

@@ -15,8 +15,6 @@ extern "C" {
     ) -> c_int;
 }
 
-/// Starts the program with the library passed on in its environment and, once started, records `X` with the
-/// child's pid. A caller that passes no pid pointer still gets the child recorded.
 pub(crate) unsafe extern "C" fn hook_posix_spawn(
     pid: *mut c_int, path: *const c_char, actions: *const c_void, attrs: *const c_void,
     argv: *const *const c_char, envp: *const *const c_char,
@@ -28,15 +26,16 @@ pub(crate) unsafe extern "C" fn hook_posix_spawn(
         traced = traced_envp(config, envp);
         if traced.is_some() {
             sub = substitute(config, path, argv);
-            if sub.as_ref().is_some_and(|s| s.failure.is_some()) {
+            if sub.as_ref().is_some_and(|s| s.failure.is_some() && !s.untraced) {
                 record_exec(config, std::process::id(), path, sub.as_ref());
             }
         }
     });
-    if sub.as_ref().is_some_and(|s| s.failure.is_some()) {
+    let untraced = sub.as_ref().is_some_and(|s| s.untraced);
+    if !untraced && sub.as_ref().is_some_and(|s| s.failure.is_some()) {
         return crate::sys::EPERM;
     }
-    let env = traced.as_ref().map_or(envp, |(_, pointers)| pointers.as_ptr());
+    let env = if untraced { envp } else { traced.as_ref().map_or(envp, |(_, pointers)| pointers.as_ptr()) };
     let sub_argv = sub.as_ref().and_then(Substitute::argv_ptrs);
     let program = sub.as_ref().map_or(path, |s| s.path.as_ptr());
     let argv = sub_argv.as_ref().map_or(argv, |a| a.as_ptr());
@@ -57,6 +56,9 @@ pub(crate) unsafe extern "C" fn hook_posix_spawn(
         quietly(|| {
             if let Some(config) = CONFIG.get() {
                 record_exec(config, started as u32, path, sub.as_ref());
+                if untraced {
+                    return;
+                }
                 // SAFETY: a successful spawn used this NUL-terminated path, still alive here.
                 let image = unsafe { std::ffi::CStr::from_ptr(program) };
                 crate::await_start::await_start(config, started as u32, image);

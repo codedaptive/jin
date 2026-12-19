@@ -1,7 +1,7 @@
 # 0050: The scrub's edges, and when the index is saved
 
 - **Date:** 2026-12-10
-- **Decided by:** Designer-Jin, while Bob is away. The points came from the cli lane's gammaAI runs (Coord-cli #8771,
+- **Decided by:** Designer-Jin, while the owner is away. The points came from the cli lane's runs on a Windows machine (Coord-cli #8771,
   answered #8772) and from the receipts lane while it built ADR 0048 (receipts #8785, with a FIX-FORWARD line on
   `secret_spans.rs:26-27`).
 

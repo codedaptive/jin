@@ -1,8 +1,8 @@
 # 0036: go's module lookups: which failed lookup is the code's
 
 - Date: 2026-12-09
-- Decided by: Designer-Jin, while Bob is away. It answers runners-req113 (Orc-Jin and Coord-runners, #7784 to
-  #7800) and Kong's findings qqwnvtkw#2 and #6 on the runners squash (Orc-Jin #7852). It is on Bob's review list,
+- Decided by: Designer-Jin, while the owner is away. It answers runners-req113 (Orc-Jin and Coord-runners, #7784 to
+  #7800) and Kong's findings qqwnvtkw#2 and #6 on the runners squash (Orc-Jin #7852). It is on the owner's review list,
   and he may reverse it.
 
 ## What changed in the spec
@@ -59,5 +59,5 @@
   `failed`.
 - **Other runners are unchanged.** cargo reads "no matching package named" as `broken`, and swift reads
   "Dependencies could not be resolved" the same way. Whether a source's "does not exist" is the code's for every
-  runner is a question on Bob's review list. So is whether go's "missing go.sum entry" and "updates to go.mod needed",
+  runner is a question on the owner's review list. So is whether go's "missing go.sum entry" and "updates to go.mod needed",
   `broken` today, should be `failed`. This ADR changes go only.

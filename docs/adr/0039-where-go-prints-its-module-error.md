@@ -1,8 +1,8 @@
 # 0039: where go prints its module error, and a toolchain go could not download
 
 - Date: 2026-12-09
-- Decided by: Designer-Jin, while Bob is away. It answers Kong's kzlytssp#8 (Orc-Jin #7951), runners' questions on
-  topryylx (Orc-Jin #7995), and Kong's kzlytssp#9 and nlulkllk#1 (Orc-Jin #7999). It is on Bob's review list, and he
+- Decided by: Designer-Jin, while the owner is away. It answers Kong's kzlytssp#8 (Orc-Jin #7951), runners' questions on
+  topryylx (Orc-Jin #7995), and Kong's kzlytssp#9 and nlulkllk#1 (Orc-Jin #7999). It is on the owner's review list, and he
   may reverse it.
 
 ## What changed in the spec

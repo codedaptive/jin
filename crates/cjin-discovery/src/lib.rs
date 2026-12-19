@@ -1,4 +1,6 @@
-//! Reuse a matching inventory or ask its runner for a new listing.
+mod missing_store;
+pub use missing_store::MissingStore;
+
 use cjin_cases::RunnerConfig;
 use cjin_cases::TestCase;
 use cjin_diff::diff_rows;
@@ -7,37 +9,27 @@ use cjin_rows::Row;
 use cjin_rows::{ABSENT, WT};
 use cjin_runner::{ListingError, Runner};
 use cjin_store::Store;
-/// Incomplete listings can only supply pending names and reasons. A source
-/// without any known names still blocks recording completion.
 #[derive(Default, Debug)]
 pub struct Refused {
-    /// Every source (`runner:root`) whose listing failed, whether or not any of its tests is known.
     pub failed: Vec<String>,
     pub pending: Vec<(TestCase, Vec<String>)>,
     pub messages: Vec<String>,
     pub findings: Vec<String>,
     pub tracer_fault: bool,
-    /// The error of a listing that failed for good (a build that does not compile): listing stopped there. Its source
-    /// is among `failed` and its cause among `messages`, so the caller records the failure before it returns this.
     pub fatal: Option<String>,
-    /// Every source whose tests were asked for, from a stored listing or by listing it: only these may have a listing's
-    /// failure recorded or cleared.
+    pub store: Option<String>,
     pub visited: Vec<String>,
 }
 
-/// The tests of every runner's roots. A source with a stored inventory whose registration still matches every
-/// row is answered from it; any other is listed again and the new inventory recorded. Also returns the sources
-/// listed again and a single finding naming ignored tests across all sources. A listing that fails for good (a build
-/// that does not compile) fails its source, and the first such error is `Refused::fatal`, which the caller returns once
-/// it has recorded the failures; every other source is still asked, so each root the failure stops is recorded too
-/// (k14 review). Err only when Jin cannot run (`4:`).
 pub fn discover_all<'a>(
     configs: &[RunnerConfig],
     select: &dyn Fn(&str) -> &'a dyn Runner,
     prebuild: &dyn Fn(&[String]),
     current: &dyn Fn(&Row) -> String,
-    db: &dyn Store,
-) -> Result<(Vec<TestCase>, Vec<String>, Option<String>, Refused), String> {
+    db: &(dyn Store + Sync),
+) -> Result<(Vec<TestCase>, Vec<String>, Vec<String>, Refused), String> {
+    let missing = MissingStore::new(db);
+    let db: &(dyn Store + Sync) = &missing;
     let mut refused = Refused::default();
     let mut tests = Vec::new();
     let mut ignored = std::collections::BTreeSet::new();
@@ -106,14 +98,10 @@ pub fn discover_all<'a>(
             tests.extend(ids.iter().filter_map(|id| TestCase::parse(id, runner)));
         }
     }
-    let finding = (!ignored.is_empty()).then(|| {
-        format!("{} tests are marked ignored and never run: {}", ignored.len(), ignored.into_iter().collect::<Vec<_>>().join(", "))
-    });
-    Ok((tests, relisted, finding, refused))
+    refused.store = missing.said();
+    Ok((tests, relisted, ignored.into_iter().collect(), refused))
 }
 
-/// The folders enclosing `root` (a runner root, or a file a listing was narrowed to), nearest first, the top last: an
-/// earlier listing made for any of them may have recorded the files `root`'s tests use.
 fn enclosing(root: &str) -> Vec<String> {
     let mut out = Vec::new();
     let mut at = root;
@@ -124,8 +112,6 @@ fn enclosing(root: &str) -> Vec<String> {
     out
 }
 
-/// Name tests of missing files before the listing error, from the stored listings of the source and of the folders
-/// enclosing it, whichever recorded the file. Keep tracer faults separate.
 fn gone_files(current: &dyn Fn(&Row) -> String, db: &dyn Store, stored: &[cjin_store::StoredInventory], error: String) -> String {
     let mut lines = Vec::new();
     for row in stored.iter().flat_map(|i| &i.rows).filter(|r| r.kind == WT && r.hash != ABSENT) {
@@ -146,7 +132,6 @@ fn gone_files(current: &dyn Fn(&Row) -> String, db: &dyn Store, stored: &[cjin_s
     }
 }
 
-/// Selects the first inventory with inputs that still match. An empty registration proves nothing.
 pub fn matching_inventory(
     db: &dyn Store,
     source: &str,

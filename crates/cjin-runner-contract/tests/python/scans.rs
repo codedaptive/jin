@@ -1,14 +1,13 @@
 // codechi:test rit
 use super::*;
 
-/// Stop Python before the runner's finally block can finish the record.
 fn interrupted(body: &str) -> String {
     let mut error = None;
     fixture("pytest", &["sample/test_a.py"], |ctx| {
         let test = format!("import os, sys\ndef test_one():\n    {body}\n    os._exit(0)");
         std::fs::write(ctx.evaluator.top().join("sample/test_a.py"), test).unwrap();
         let case = TestCase::parse(ID, &ctx.config.runners[0]).unwrap();
-        error = Pytest(ctx).run(&case).err();
+        error = Pytest::new(ctx).run(&case).err();
     });
     match error {
         Some(RunError::Pending { message, tracer_fault: true, tree_changed: false, .. }) => message,
@@ -34,7 +33,7 @@ fn truncated_scans_are_a_tracer_fault() {
 fn successive_traces_receive_distinct_scan_arguments_outside_the_environment() {
     fixture("pytest", &[], |ctx| {
         let tracer = Fake::new([Traced::default(), Traced::default()]);
-        let runner = Pytest(Execution { tracer: &tracer, ..ctx });
+        let runner = Pytest::new(Execution { tracer: &tracer, ..ctx });
         let case = TestCase::parse(ID, &ctx.config.runners[0]).unwrap();
         for _ in 0..2 {
             assert!(matches!(runner.run(&case), Err(RunError::Pending { tracer_fault: true, .. })));
@@ -76,7 +75,7 @@ fn interrupted_pytest_names_the_stop_and_keeps_the_trace_unproven() {
         let why = "it passed its 30 s deadline";
         let tracer = Fake::new([Traced { why: why.into(), ..Default::default() }]);
         let case = TestCase::parse(ID, &ctx.config.runners[0]).unwrap();
-        let error = Pytest(Execution { tracer: &tracer, ..ctx }).run(&case).unwrap_err();
+        let error = Pytest::new(Execution { tracer: &tracer, ..ctx }).run(&case).unwrap_err();
         let RunError::Pending { message, tracer_fault: true, .. } = error else { panic!("{error:?}") };
         assert!(message.contains(why) && message.contains("cannot read pytest scans"), "{message}");
     });
@@ -88,7 +87,7 @@ fn a_test_stopped_by_its_limit_is_its_own_error_and_a_file_run_is_retried_test_b
         std::fs::write(ctx.evaluator.top().join("sample/test_a.py"), "def test_one(): pass\ndef test_two(): pass\n").unwrap();
         let stopped = || Traced { why: "it passed its 30 s deadline".into(), over_limit: true, ..Default::default() };
         let tracer = Fake::new([stopped(), stopped()]);
-        let runner = Pytest(Execution { tracer: &tracer, ..ctx });
+        let runner = Pytest::new(Execution { tracer: &tracer, ..ctx });
         let config = &ctx.config.runners[0];
         let case = TestCase::parse(ID, config).unwrap();
         let run = runner.run(&case).unwrap();
@@ -103,8 +102,6 @@ fn a_test_stopped_by_its_limit_is_its_own_error_and_a_file_run_is_retried_test_b
     });
 }
 
-/// Two tests share a file run of 60 s; the first itself takes 45 s by pytest's own clock (it moves the clock pytest
-/// times its tests by, so the run takes no time): the run finishes, and the first is stored as its own error.
 #[test]
 fn a_test_past_its_own_limit_is_its_error_though_its_files_run_finished() {
     fixture("pytest", &["sample/test_a.py"], |ctx| {
@@ -114,7 +111,7 @@ fn a_test_past_its_own_limit_is_its_error_though_its_files_run_finished() {
         let config = &ctx.config.runners[0];
         let one = TestCase::parse(ID, config).unwrap();
         let two = TestCase::parse("r:sample/test_a.py::test_two", config).unwrap();
-        let runs = Pytest(ctx).run_file(&[&one, &two]).unwrap();
+        let runs = Pytest::new(ctx).run_file(&[&one, &two]).unwrap();
         assert!(runs[0].duration_ms >= 45_000, "pytest's clock did not move: {} ms", runs[0].duration_ms);
         assert_eq!(runs[0].outcome, "error", "a test that took 45 s of a 60 s file run passed: {} ms", runs[0].duration_ms);
         assert!(runs[0].why.contains("30 s limit on one test") && runs[0].why.contains("slow"), "{}", runs[0].why);

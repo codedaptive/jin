@@ -23,17 +23,10 @@ script-test:
 test:
 	@$(MAKE) --no-print-directory test-group GROUP=$(GROUP)
 
-# The acceptance drive (mission, Done), on throwaway repositories: builds ccjin, runs the cli package's ignored tests in
-# the test target accept (crates/cli/tests/accept) one at a time, and prints the report at $(ACCEPT_REPORT). Exits
-# with cargo test's status. It runs on this machine only: no other platform is proven from here (Bob, 2026-12-03, via
-# creator). make accept is the orchestrator's (S-76: Done).
-ACCEPT_REPORT ?= $(CURDIR)/target/accept/report.txt
 accept:
-	$(CARGO) build -p cli --bins
-	@mkdir -p "$(dir $(ACCEPT_REPORT))"; rm -f "$(ACCEPT_REPORT)"
-	@rc=0; ACCEPT_REPORT="$(ACCEPT_REPORT)" $(CARGO) test -p cli --test accept -- --ignored --test-threads=1 || rc=$$?; \
-	  if [ -f "$(ACCEPT_REPORT)" ]; then cat "$(ACCEPT_REPORT)"; else echo "accept: no report at $(ACCEPT_REPORT)"; fi; \
-	  exit $$rc
+	$(CARGO) build --release -p cjin
+	@mkdir -p "$(CURDIR)/crates/cjin-acceptance/target/fixtures"
+	@CJIN_BIN="$${CARGO_TARGET_DIR:-$(CURDIR)/target}/release/cjin" $(MAKE) --no-print-directory test-one DIR=crates/cjin-acceptance GROUP=integration
 
 ifeq ($(GROUP),unit)
 ZONE_TEST = $(CARGO) test --workspace --lib -- --skip integration::

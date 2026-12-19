@@ -1,9 +1,9 @@
 # 0058: Install offers Grok Build in place of Cursor
 
 - **Date:** 2026-12-11
-- **Decided by:** Bob, through creator #9295: "drop Cursor from the harnesses the installer offers, and add Grok Build,
+- **Decided by:** the owner, through creator #9295: "drop Cursor from the harnesses the installer offers, and add Grok Build,
   desktop and CLI"; the installer "asks per harness and changes nothing without a yes". The details below are
-  Designer-Jin's, while Bob is away.
+  Designer-Jin's, while the owner is away.
 
 ## What changed in the spec
 

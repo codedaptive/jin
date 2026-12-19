@@ -1,7 +1,5 @@
-//! Check every available input even when another part of this test's trace is missing.
 use cjin_runner::RunError;
 
-/// A damaged trace outranks a refusal. An input edit holds only this test.
 pub(super) fn observations(
     id: &str,
     unseen: &[&str],
@@ -11,21 +9,14 @@ pub(super) fn observations(
     refusal: Option<String>,
     snapshot: impl FnOnce() -> Vec<cjin_rows::Row>,
 ) -> Result<(), RunError> {
+    let unseen: Vec<_> = unseen.iter().copied().filter(|entry| !entry.ends_with(" (Protected)")).collect();
     let unannounced = |entry: &&str| entry.ends_with(" (NotInjected)");
-    let tracer_fault = scans.is_some() || unseen.iter().any(|e| !e.ends_with(" (Protected)") && !unannounced(e));
+    let tracer_fault = scans.is_some() || unseen.iter().any(|e| !unannounced(e));
     let mut reasons = Vec::new();
     if !unseen.is_empty() {
         reasons.push(format!("{id}: the tracer could not see {}. Its reads are unknown.", unseen.join(", ")));
         if unseen.iter().any(unannounced) {
             reasons.push("A child did not announce its start. It may have been killed before the tracer loaded.".into());
-        }
-        if unseen.iter().any(|e| e.ends_with(" (Protected)")) {
-            reasons.push("Use a traceable copy of the program.".into());
-            let packages: std::collections::BTreeSet<_> = unseen.iter().filter_map(|s| super::homebrew::formula(s)).collect();
-            if !packages.is_empty() {
-                let names = packages.into_iter().collect::<Vec<_>>().join(", ");
-                reasons.push(format!("Homebrew provides traceable copies through {names}."));
-            }
         }
     }
     if let Some(error) = scans {
@@ -48,9 +39,8 @@ pub(super) fn observations(
     if reasons.is_empty() {
         return Ok(());
     }
-    // A child we cannot trace belongs to this test. A lost record still needs a fresh attempt.
     let recurring = (!unseen.is_empty() && !tracer_fault) || !leftovers.is_empty()
         || edited.is_some_and(|name| name != super::changes::LOST);
     let retry_on_change = recurring.then(snapshot);
-    Err(RunError::Pending { retry_on_change, message: reasons.join(" "), fault, tracer_fault, tree_changed: edited.is_some() })
+    Err(RunError::Pending { reads: Vec::new(), retry_on_change, message: reasons.join(" "), fault, tracer_fault, tree_changed: edited.is_some() })
 }

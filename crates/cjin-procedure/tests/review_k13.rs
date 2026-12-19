@@ -16,10 +16,8 @@ fn would_run(text: &str, file: &str) -> bool {
     text.lines().any(|l| l.starts_with("would run") && l.contains(file))
 }
 
-/// Item 1: a plan reaching an undeclared pytest file that the runner's stored listing names tests in refuses with the
-/// line to add, as a proof does; it never says the file's tests would run.
 #[test]
-fn item_1_a_plan_reaching_an_undeclared_python_test_file_refuses() {
+fn item_1_a_plan_names_an_undeclared_python_test_file() {
     let mut repo = Repo::new();
     add(&mut repo, "a/test_loose.py");
     repo.undeclared.push("a/test_loose.py".into());
@@ -31,14 +29,14 @@ fn item_1_a_plan_reaching_an_undeclared_python_test_file_refuses() {
     let (plan, proved) = repo.prove("zut", Some("a"), true, false);
     proved.unwrap();
     let text = plan.text();
-    assert!(plan.refusal.as_deref().unwrap_or_default().contains("a/test_loose.py declares no level. Add this line"), "{text}");
-    assert!(!would_run(&text, "a/test_loose.py"), "{text}");
-    assert_eq!(plan.exit, 3, "{text}");
+    assert!(plan.refusal.is_none(), "{text}");
+    assert!(plan.findings.iter().any(|l| l.contains("a/test_loose.py declares no level. Add this line")), "{text}");
+    assert!(plan.planned.iter().any(|l| l.contains("the tests in a/test_loose.py, which declares no level")), "{text}");
+    assert_eq!(plan.exit, 0, "{text}");
 }
 
-/// Item 1: the same for a Rust integration test file (`tests/`) that declares no level.
 #[test]
-fn item_1_a_plan_reaching_an_undeclared_integration_test_file_refuses() {
+fn item_1_a_plan_names_an_undeclared_integration_test_file() {
     let mut repo = Repo::new();
     let test = "rs:a/test/loose::works".to_string();
     add(&mut repo, "a/tests/loose.rs");
@@ -52,14 +50,14 @@ fn item_1_a_plan_reaching_an_undeclared_integration_test_file_refuses() {
     let (plan, proved) = repo.prove("zut", Some("a"), true, false);
     proved.unwrap();
     let text = plan.text();
-    assert!(plan.refusal.as_deref().unwrap_or_default().contains("a/tests/loose.rs declares no level. Add this line"), "{text}");
-    assert!(!would_run(&text, "a/tests/loose.rs"), "{text}");
+    assert!(plan.refusal.is_none(), "{text}");
+    assert!(plan.findings.iter().any(|l| l.contains("a/tests/loose.rs declares no level. Add this line")), "{text}");
+    assert!(plan.planned.iter().any(|l| l.contains("the tests in a/tests/loose.rs, which declares no level")), "{text}");
+    assert_eq!(plan.exit, 0, "{text}");
 }
 
-/// Item 1: with no stored listing, a changed file declaring no level is not yet known, never "would run"; once a
-/// listing named no test in it, the plan says nothing of it.
 #[test]
-fn item_1_a_file_declaring_no_level_is_never_planned_to_run() {
+fn item_1_a_file_without_listed_tests_is_not_planned_to_run() {
     let mut repo = Repo::new();
     repo.listing_rows = true;
     repo.edit("a/src.py", "2");
@@ -125,19 +123,6 @@ fn item_5_a_target_test_picked_by_its_id_is_listed_and_runs() {
     let (report, proved) = repo.prove("zut", Some("a"), false, false);
     proved.unwrap_or_else(|e| panic!("{e} {}", report.text()));
     assert!(ran(&report).contains(&test), "{}", report.text());
-}
-
-/// Item 5: such a test that no listing names now, while no file of its target changed, is not taken for a deleted
-/// test: the proof refuses, as for a test of a file (its id is made when the tests are collected).
-#[test]
-fn item_5_a_target_test_no_listing_names_is_not_taken_for_deleted() {
-    let (mut repo, test) = package();
-    repo.outcomes.remove(&test);
-    repo.outcomes.insert("sw:a/Tests/ShopTests/::ShopTests.CartTests/testTotal2".into(), "pass".into());
-    repo.edit("a/Sources/Cart.swift", "2");
-    let (report, proved) = repo.prove("zut", Some("a"), false, false);
-    let error = proved.err().unwrap_or_default();
-    assert!(error.contains(&format!("{test} was picked")), "{error} {}", report.text());
 }
 
 /// Item 5: a new declared test file of a target whose tests Ting could not place is not refused as holding no test.

@@ -1,7 +1,7 @@
 // codechi:test zit
 //! Ruling 61 on a Ting call: at the invocation's bound a call is stopped with every process it started, and writing
 //! the changed files to it never holds Jin past the bound. Each case runs a stand-in `ccting` script.
-use cjin_ting::Ting;
+use cjin_ting::{NotReady, Ting, TingError};
 use cjin_ting_cli::CliTing;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
@@ -48,16 +48,21 @@ fn r61_a_ting_call_stopped_at_the_bound_takes_every_process_it_started_with_it()
     assert!(gone, "process {} that the call started outlived the bound", pid.trim());
 }
 
-/// A Ting call that ends but leaves a process holding its output open never holds Jin: its pipes are read a moment
-/// after it ends, not until they close.
 #[test]
 fn a_ting_call_that_leaves_its_output_open_does_not_hold_jin() {
     let dir = tempfile::tempdir().unwrap();
-    let body = "cat > /dev/null\nsleep 30 &\necho '{\"changedFiles\": [], \"affectedTests\": []}'";
-    let ting = CliTing::new(script(dir.path(), body), dir.path());
+    let pid = dir.path().join("pid");
+    let body = format!("cat > /dev/null\nsleep 30 &\necho $! > {}\necho '{{\"changedFiles\": [], \"affectedTests\": []}}'", pid.display());
+    let ting = CliTing::new(script(dir.path(), &body), dir.path());
     let started = Instant::now();
     let _ = ting.reach(&["a.rs".to_string()]);
-    assert!(started.elapsed() < Duration::from_secs(10), "the call held Jin {:?} after ccting ended", started.elapsed());
+    let held = started.elapsed();
+    let pid = std::fs::read_to_string(&pid).unwrap();
+    let still_open = alive(pid.trim());
+    let stopped = std::process::Command::new("kill").arg(pid.trim()).status().unwrap();
+    assert!(still_open, "process {} that held ccting's output had already ended", pid.trim());
+    assert!(stopped.success(), "could not clean up process {}", pid.trim());
+    assert!(held < Duration::from_secs(10), "the call held Jin {held:?} after ccting ended");
 }
 
 /// Ruling 61, k13 review: once the invocation's bound has passed no Ting call is started at all. The stand-in here
@@ -69,4 +74,24 @@ fn r61_no_ting_call_is_started_once_the_bound_has_passed() {
     let ting = CliTing::new(dir.path().join("absent-ccting"), dir.path()).with_deadline(Some(Instant::now()));
     let answer = ting.reach(&["a.rs".to_string()]);
     assert!(answer.as_ref().is_err_and(|e| e.to_string().contains("was stopped at the bound")), "a call was started past the bound: {answer:?}");
+}
+
+#[test]
+fn later_question_is_cut_at_its_bound() {
+    let dir = tempfile::tempdir().unwrap();
+    let ting = CliTing::new(script(dir.path(), "exec sleep 30"), dir.path())
+        .with_question_bound(Duration::from_secs(1));
+    assert_eq!(ting.reach(&["a.rs".into()]), Err(TingError::NotReady(NotReady::Silent(1))));
+}
+
+#[test]
+fn dependents_shares_one_bound_across_globs() {
+    let dir = tempfile::tempdir().unwrap();
+    let ting = CliTing::new(script(dir.path(), r#"
+sleep 0.6
+cat >/dev/null
+echo '{"affectedTests":[],"completeness":{"complete":true,"reasons":[]}}'
+"#), dir.path()).with_question_bound(Duration::from_secs(1));
+    let among: Vec<String> = (0..4000).map(|n| format!("src/{n:04}/a-rather-long-directory-name/file.rs")).collect();
+    assert_eq!(ting.dependents(&["a.rs".into()], &among), Err(TingError::NotReady(NotReady::Silent(1))));
 }

@@ -36,8 +36,9 @@ impl Cargo<'_> {
 
     pub(super) fn build_workspace(&self, workspace: &std::path::Path, wanted: &[String]) -> Result<(), String> {
         let mut meta = self.workspace_meta(&wanted[0])?;
+        meta = self.hold_target(&wanted[0], meta)?;
         if self.reads.is_some() {
-            meta = self.hold_target(&wanted[0], meta)?;
+            self.fill_target(workspace, Path::new(meta["target_directory"].as_str().ok_or("missing target directory")?));
         }
         let mut packages = Vec::new();
         let mut ids = Vec::new();
@@ -58,9 +59,12 @@ impl Cargo<'_> {
         }
         let out = self.compile(workspace, &meta, &ids)?;
         let target = PathBuf::from(meta["target_directory"].as_str().ok_or("missing target directory")?);
-        let compiled = super::compiled_inputs::compiled_inputs(&out, workspace, &target, &meta, self.ctx.evaluator)?;
+        if self.reads.is_some() {
+            self.place_cache(workspace, &target);
+        }
+        let compiled = super::compiled_inputs::compiled_inputs(&out, workspace, &target, &meta, self.ctx.evaluator, self.ctx.tracked)?;
         self.compiled.lock().unwrap_or_else(|e| e.into_inner()).extend(compiled);
-        self.outputs.lock().unwrap_or_else(|e| e.into_inner()).collect(self, workspace, &meta, &out)?;
+        self.outputs.lock().unwrap_or_else(|e| e.into_inner()).collect(self, workspace, &meta, &out, wanted)?;
         let mut docs = if self.listing_only { None } else { super::list_doctests::list_doctests(workspace, &packages, &meta, self.ctx.evaluator.top()) };
         for root in wanted {
             let mut build = build_of(self, root, &out)?;
@@ -82,10 +86,7 @@ fn build_of(runner: &Cargo, root: &str, out: &str) -> Result<CargoBuild, String>
         let Ok(m) = serde_json::from_str::<serde_json::Value>(line) else { continue };
         let ours = m["manifest_path"].as_str().map(PathBuf::from) == Some(wanted.clone());
         if ours {
-            if let Some(rows) = super::library::library_rows(&m, &build, runner.ctx.evaluator)? {
-                build.library_target = m["target"]["name"].as_str().map(String::from);
-                build.library = rows;
-            }
+            super::library::library_rows(&m, &mut build, runner.ctx.evaluator, runner.ctx.tracked)?;
         }
         let is_test = m["reason"] == "compiler-artifact" && m["profile"]["test"] == true && ours;
         let (Some(exe), Some(name)) = (m["executable"].as_str(), m["target"]["name"].as_str()) else { continue };
@@ -94,7 +95,7 @@ fn build_of(runner: &Cargo, root: &str, out: &str) -> Result<CargoBuild, String>
             build.binaries.insert(format!("{kind}/{name}"), PathBuf::from(exe));
         } else if ours && kind == "bin" && m["reason"] == "compiler-artifact" {
             let info = Path::new(exe).with_extension("d");
-            if let Ok(read) = rows_from_dep_info(&info, &build.workspace, &build.target_dir, runner.ctx.evaluator) {
+            if let Ok(Some(read)) = rows_from_dep_info(&info, &build.workspace, &build.target_dir, runner.ctx.evaluator, runner.ctx.tracked) {
                 build.normal.insert(format!("bin/{name}"), read.into_iter().filter(|r| r.kind == WT).map(|r| r.name).collect());
             }
         }
@@ -103,7 +104,7 @@ fn build_of(runner: &Cargo, root: &str, out: &str) -> Result<CargoBuild, String>
         let read = build.library.iter().filter(|r| r.kind == WT).map(|r| r.name.clone()).collect();
         build.normal.insert(format!("unit/{name}"), read);
     }
-    super::library::separate_profiles(&mut build, runner.ctx.evaluator)?;
+    super::library::separate_profiles(&mut build, runner.ctx.evaluator, runner.ctx.tracked)?;
     Ok(build)
 }
 

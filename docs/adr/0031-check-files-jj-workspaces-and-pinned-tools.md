@@ -1,7 +1,7 @@
 # 0031: Check files as the folder holds them, jj workspaces outside, and tools a pin fixes
 
 - Date: 2026-12-08
-- Decided by: Designer-Jin, while Bob is away, answering Orc-Jin (#7255) for three of Kong's spec findings
+- Decided by: Designer-Jin, while the owner is away, answering Orc-Jin (#7255) for three of Kong's spec findings
   (krzxywtw#13, xxqlorpz#5, tkpkmtnw#9). Each writes down a ruling made earlier the same day and built: #6722,
   #6237 and #6506, #6313 and #6326.
 

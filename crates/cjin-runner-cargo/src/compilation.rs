@@ -11,13 +11,6 @@ pub(super) struct Compilation {
     pub fresh: bool,
 }
 
-/// The freshness flag describes the invocation, not the compilation.
-pub(super) fn key(message: &Value) -> String {
-    let mut stable = message.clone();
-    stable.as_object_mut().unwrap().remove("fresh");
-    format!("{}unit:{stable}", cjin_store::CARGO_EVIDENCE)
-}
-
 pub(super) fn product(message: &Value) -> Option<(&str, &str)> {
     let target = &message["target"];
     let kind = target["kind"][0].as_str()?;
@@ -32,7 +25,10 @@ pub(super) fn suffix<'a>(stem: &'a str, name: &str) -> Option<&'a str> {
 }
 
 impl Compilation {
-    /// Registry and git sources are pinned by Cargo.lock. Local path dependencies need their own evidence.
+    pub(super) fn pinned(package: &Value) -> bool {
+        !package["source"].is_null()
+    }
+
     pub(super) fn from_output(meta: &Value, output: &str) -> Result<Vec<Self>, String> {
         let mut units = Vec::new();
         for message in output.lines().filter_map(|l| serde_json::from_str::<Value>(l).ok()) {
@@ -41,7 +37,7 @@ impl Compilation {
             }
             let package = meta["packages"].as_array().into_iter().flatten()
                 .find(|p| p["manifest_path"] == message["manifest_path"]).ok_or("unknown Cargo manifest")?;
-            if !package["source"].is_null() {
+            if Self::pinned(package) {
                 continue;
             }
             let name = package["name"].as_str().ok_or("missing package name")?;

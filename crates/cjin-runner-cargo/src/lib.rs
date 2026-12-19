@@ -1,10 +1,33 @@
-//! The cargo runner and the compilation records it reuses.
+mod cache_dir;
+mod fill_empty;
+mod hold_target;
+mod origin_read;
+mod origin_write;
+mod skip;
+mod target_env;
+mod fill_target;
+mod key;
+mod origin;
+mod place_cache;
+mod rebase_dep_info;
+mod started_line;
+mod with_base;
+mod absent_untracked;
 mod artifacts;
+mod forget_rebuilt;
+mod call_store;
 mod file;
 mod source;
+mod sweep_work;
 mod target_lock;
+mod work_folder;
+#[cfg(test)]
+mod work_folder_tests;
+mod workspace_key;
 mod harness;
+mod missing_harness;
 mod build_files;
+mod build_output;
 mod snapshot;
 mod candidates;
 mod products;
@@ -15,18 +38,42 @@ mod compiled_inputs;
 mod selection;
 mod kept_failures;
 mod place;
+mod choose;
+mod ask_ting;
 mod place_names;
 mod kept_places;
 mod build_cargo;
 mod cargo_build;
 mod cargo_graph;
+mod bounded_text;
+#[cfg(test)]
+mod bounded_text_tests;
 mod cargo_list;
+mod binary_listings;
+#[cfg(test)]
+mod binary_listings_tests;
+mod target_src;
+#[cfg(test)]
+mod target_src_tests;
+mod listing_names;
+#[cfg(test)]
+mod listing_names_tests;
 mod doctest;
 mod library;
+mod libtest_args;
+mod libtest_run;
+mod libtest_runs;
+mod measured;
+mod merge_runs;
+mod plan_runs;
+mod run_part;
 mod links;
+mod root_reads;
 mod list_doctests;
+mod pinned_elsewhere;
 mod rows_from_dep_info;
 mod run_command;
+mod runner_for_cargo;
 mod validated_copy;
 mod workspace_meta;
 mod packages;
@@ -35,21 +82,20 @@ pub use packages::packages;
 pub use roots::package_roots;
 use build_cargo::{build_cargo, cargo};
 use cargo_build::CargoBuild;
-use cargo_list::cargo_list;
-use cjin_cases::{RunnerConfig, TestCase, TestKind};
+use cjin_cases::{TestCase, TestKind};
 use cjin_execution::{begin, execute, Command, Execution};
 use cjin_rows::{Row, WT};
-use cjin_runner::{Discovery, ListingError, RunError, Runner, TestRun};
+use cjin_runner::{RunError, TestRun};
 use rows_from_dep_info::rows_from_dep_info;
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use validated_copy::{toolchain_env, validated_copy};
-/// Built binaries and workspace metadata live for one invocation.
 pub struct Cargo<'a> {
     ctx: Execution<'a>,
     visible: &'a BTreeSet<String>,
     reads: Option<&'a (dyn cjin_store::BuildReads + Sync)>,
+    store: call_store::CallStore,
     outputs: Mutex<artifacts::Artifacts>,
     parallel: std::sync::atomic::AtomicBool,
     access: std::sync::RwLock<()>,
@@ -63,10 +109,11 @@ pub struct Cargo<'a> {
     /// The files known by what compiled them to hold a test module alone: compiled into a test harness, not into the
     /// library or program itself (ruling 77).
     modules: Mutex<BTreeSet<String>>,
-    /// The build folder of this invocation's own, when another cjin held the workspace's (`hold_target`).
-    slot: Mutex<Option<PathBuf>>,
-    /// What this run has to say once.
-    notes: Mutex<Vec<String>>,
+    slot: Mutex<HashMap<PathBuf, PathBuf>>,
+    base: Option<String>,
+    started: Mutex<bool>,
+    notes: Mutex<BTreeSet<String>>,
+    protected: Mutex<BTreeSet<String>>,
     /// What the compiler read for each local package this invocation built, by cargo's id: for what is linked into its
     /// users, its library and build script apart (ruling 79).
     compiled: Mutex<HashMap<String, compiled_inputs::Compiled>>,
@@ -74,18 +121,21 @@ pub struct Cargo<'a> {
     places_loaded: Mutex<BTreeSet<String>>,
 }
 impl<'a> Cargo<'a> {
-    /// Starts with empty build and metadata caches.
     pub fn new(ctx: Execution<'a>, visible: &'a BTreeSet<String>) -> Self {
-        Self { ctx, visible, parallel: Default::default(), access: Default::default(), reads: None, outputs: Mutex::default(), builds: Mutex::default(), metadata: Mutex::default(), listing_only: false, ting: None, placed: Mutex::default(), modules: Mutex::default(), slot: Mutex::default(), notes: Mutex::default(), compiled: Mutex::default(), places_loaded: Mutex::default() }
+        Self { ctx, visible, base: None, started: Mutex::new(false), parallel: Default::default(), access: Default::default(), reads: None, store: Default::default(), outputs: Mutex::default(), builds: Mutex::default(), metadata: Mutex::default(), listing_only: false, ting: None, placed: Mutex::default(), modules: Mutex::default(), slot: Mutex::default(), notes: Mutex::default(), protected: Mutex::default(), compiled: Mutex::default(), places_loaded: Mutex::default() }
     }
     /// Use the repository's compilation evidence for harnesses and products alike.
     pub fn with_build_reads(mut self, reads: &'a (dyn cjin_store::BuildReads + Sync)) -> Self {
         self.reads = Some(reads);
         self
     }
-    /// What this run has to say once: a build folder of its own taken because another cjin held the workspace's.
+    pub fn protected(&self) -> Vec<String> {
+        self.protected.lock().unwrap_or_else(|e| e.into_inner()).iter().cloned().collect()
+    }
     pub fn notes(&self) -> Vec<String> {
-        self.notes.lock().unwrap_or_else(|e| e.into_inner()).clone()
+        let mut notes: Vec<_> = self.notes.lock().unwrap_or_else(|e| e.into_inner()).iter().cloned().collect();
+        notes.extend(cjin_runner::take_held_open_line());
+        notes
     }
     /// Asks `ting` where each listed test is declared (ruling 58), many tests to a question (ruling 70).
     pub fn with_ting(mut self, ting: &'a (dyn cjin_ting::Ting + Sync)) -> Self {
@@ -99,69 +149,6 @@ impl<'a> Cargo<'a> {
         self.listing_only = true;
         self.reads = None;
         self
-    }
-}
-impl Runner for Cargo<'_> {
-    fn file_of(&self, case: &TestCase) -> Result<String, String> {
-        self.test_file(case)
-    }
-
-    fn is_test_module(&self, file: &str) -> bool {
-        Cargo::is_test_module(self, file)
-    }
-
-    fn list(&self, runner: &RunnerConfig, root: &str) -> Result<Discovery, ListingError> {
-        let ctx = &self.ctx;
-        let build = build_cargo(self, root)?;
-        let mut tests = Vec::new();
-        let pending = |message, tests| ListingError::Pending { message, tracer_fault: true, tests };
-        let mut ignored = Vec::new();
-        let mut rows = build.graph.clone();
-        rows.extend(build.library.iter().cloned());
-        let mut compiled: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
-        for (target, binary) in &build.binaries {
-            rows.extend(self.outputs.lock().unwrap_or_else(|e| e.into_inner()).harness(self, binary)?);
-            let names = cargo_list(binary, &ctx.evaluator.top().join(root)).map_err(|e| pending(e, tests.clone()))?;
-            for (name, skip) in names {
-                let id = format!("{}:{root}/{target}::{name}", runner.name);
-                if skip {
-                    ignored.push(id)
-                } else {
-                    tests.push(id)
-                }
-            }
-            let read = rows_from_dep_info(&binary.with_extension("d"), &build.workspace, &build.target_dir, ctx.evaluator)?;
-            let files: BTreeSet<String> = read.iter().filter(|r| r.kind == WT).map(|r| r.name.clone()).collect();
-            if let Some(normal) = build.normal.get(target) {
-                self.modules.lock().unwrap_or_else(|e| e.into_inner())
-                    .extend(files.iter().filter(|f| f.ends_with(".rs") && !normal.contains(*f)).cloned());
-            }
-            compiled.insert(target.clone(), files);
-            rows.extend(read);
-        }
-        if build.has_lib && !self.listing_only {
-            let names = build.doc_names(ctx.evaluator.top(), root).map_err(|e| pending(e, tests.clone()))?;
-            tests.extend(names.iter().map(|name| format!("{}:{root}/doc/lib::{name}", runner.name)));
-        }
-        self.place(runner, &tests, &compiled).map_err(|e| pending(e, Vec::new()))?;
-        rows.extend(build_level_rows(ctx, root));
-        rows.extend(ctx.evaluator.list_rows(root));
-        self.keep_places(root, &tests, &rows).map_err(|e| pending(e, Vec::new()))?;
-        Ok(Discovery { rows, tests, ignored })
-    }
-
-    fn run_file(&self, cases: &[&TestCase]) -> Result<Vec<TestRun>, RunError> {
-        let case = cases.first().ok_or_else(|| "empty cargo selection".to_string())?;
-        let TestKind::Cargo { root, kind, target, .. } = &case.kind else {
-            return Err(format!("{} is not a cargo test", case.id).into());
-        };
-        let names = cases.iter().map(|c| match &c.kind {
-            TestKind::Cargo { root: r, kind: k, target: t, name }
-                if c.runner == case.runner && r == root && k == kind && t == target => Ok(name.as_str()),
-            _ => Err(format!("{} is outside the selected cargo target", c.id)),
-        }).collect::<Result<Vec<_>, _>>()?;
-        if kind == "doc" && names.len() != 1 { return Err("rustdoc requires an isolated example".to_string().into()); }
-        self.trace(cases, &names)
     }
 }
 /// The rows every cargo test of `root` shares: its manifest, the workspace manifest and cargo's configuration. The

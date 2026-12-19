@@ -1,11 +1,16 @@
-//! The operations on one repository’s proof records.
+mod errors;
+pub use errors::{Deadline, OpenError, Unusable};
 mod groups_for;
 mod receipts;
+mod receipts_to_remove;
+mod to_remove;
 pub use groups_for::groups_for;
 pub use cjin_receipt::{HeldTest, Receipt};
 pub use receipts::{Receipts, States, REFUSED_RECEIPT};
+pub use receipts_to_remove::receipts_to_remove;
+pub use to_remove::to_remove;
+pub const KEPT_CODES: usize = 5;
 use cjin_rows::Row;
-/// Cargo keys before this version did not prove the inputs of launched programs.
 pub const CARGO_EVIDENCE: &str = "cargo-v3:";
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 /// One run's outcome and its id.
@@ -56,23 +61,13 @@ pub struct SavedRun<'a> {
     pub group: Option<(&'a str, &'a str, &'a [Row])>,
 }
 pub trait Observations {
-    /// The observations of each (test, key) of `tests` only that are not forgotten, oldest first.
     fn observations_of(&self, tests: &[String]) -> Result<HashMap<(String, String), Vec<Observation>>, String>;
-    /// The tests whose id starts with one of `prefixes` that have a result, not forgotten, that is not a pass: those a
-    /// stored failure, error or dispute may still answer for (ruling 43). The prefixes limit the query itself: no
-    /// other test's observation is read. No prefix, no test.
     fn unsettled_among(&self, prefixes: &[String]) -> Result<BTreeSet<String>, String>;
-    /// Read the saved runner output by result id. Older results may have lost their logs.
     fn output_for(&self, id: &str) -> Result<Option<String>, String>;
-    /// Publish all registrations, observations and outputs atomically. Return ids in plan order. A result that is not a
-    /// pass removes, in the same transaction, every receipt that held a result of its test and every receipt that
-    /// relied on a removed one (ruling 35).
     fn save_runs(&self, runs: &[SavedRun]) -> Result<Vec<String>, String>;
-    /// Return the id of one newly appended observation.
     fn save_run(&self, run: &SavedRun) -> Result<String, String> {
         self.save_runs(std::slice::from_ref(run))?.pop().ok_or_else(|| "missing result id".into())
     }
-    /// Forget matching observations atomically and return the count.
     fn forget_test(&self, test: &str, keys: &[String]) -> Result<usize, String>;
 }
 pub trait RegistrationIndex {

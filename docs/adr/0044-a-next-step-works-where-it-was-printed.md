@@ -1,9 +1,9 @@
 # 0044: A next step works where it was printed
 
 - Date: 2026-12-10
-- Decided by: Designer-Jin, while Bob is away. It answers Coord-cli (#8396) on cli-untracked-check-file, which Orc-Jin
-  ordered (#8356) from Bob's newcomer-docs request, relayed by creator (#8350). Kong's check found the gap. It is on
-  Bob's review list, and he may reverse it.
+- Decided by: Designer-Jin, while the owner is away. It answers Coord-cli (#8396) on cli-untracked-check-file, which Orc-Jin
+  ordered (#8356) from the owner's newcomer-docs request, relayed by creator (#8350). Kong's check found the gap. It is on
+  The owner's review list, and he may reverse it.
 
 ## What changed in the spec
 - **Section 5, the next step.** A command in a reply's next step works when pasted in the folder where `ccjin` was

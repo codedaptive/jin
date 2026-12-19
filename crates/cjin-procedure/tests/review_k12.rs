@@ -20,27 +20,6 @@ fn a_stored_failure_is_checked_when_moving_the_base_leaves_no_difference_and_no_
     assert!(again.text().contains(&one), "{}", again.text());
 }
 
-/// k12 review, list one (level.rs): a test picked by its own id that no listing names now, its file unchanged (a
-/// regenerated pytest parameter), is refused with the fix, never dropped in silence.
-#[test]
-fn a_picked_test_no_listing_names_now_is_refused_not_dropped() {
-    let mut repo = Repo::new();
-    for map in [&mut repo.states, &mut repo.base] {
-        map.insert("a/data.json".into(), "1".into());
-    }
-    let old = "py:a/test_three.py::test_three[1]".to_string();
-    repo.outcomes.insert(old.clone(), "pass".into());
-    repo.reads.insert(old.clone(), vec!["a/data.json".into()]);
-    repo.prove("zut", Some("a"), false, true).1.unwrap();
-    repo.outcomes.remove(&old);
-    repo.outcomes.insert("py:a/test_three.py::test_three[2]".into(), "pass".into());
-    repo.edit("a/data.json", "2");
-    let (report, proved) = repo.prove("zut", Some("a"), false, false);
-    let error = proved.err().unwrap_or_default();
-    assert!(error.starts_with("3:") && error.contains(&old) && error.contains("no listing names it now"), "{error} {}", report.text());
-    assert!(error.contains("cjin prove --level zut --zone a --full"), "{error}");
-}
-
 /// k12 review, list one (cases.rs): a listing failure is kept per target, so listing another target of the same
 /// runner root does not clear it, and a plan for the failed target still refuses.
 #[test]

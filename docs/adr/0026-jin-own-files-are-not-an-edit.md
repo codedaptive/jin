@@ -1,7 +1,7 @@
 # 0026: Jin's own files are not the folder's edit
 
 - Date: 2026-12-08
-- Decided by: Designer-Jin, while Bob is away, answering Orc-Jin #6693 (from cli wo-cli-115, #6692). It fixes the
+- Decided by: Designer-Jin, while the owner is away, answering Orc-Jin #6693 (from cli wo-cli-115, #6692). It fixes the
   clause on untracked files that ADR 0014 added, which was mine.
 
 ## What changed in the spec

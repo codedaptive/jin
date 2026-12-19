@@ -1,11 +1,36 @@
 // codechi:test zut
-use cjin_repo_git::{git_lines, open_repo, read_tree};
+use cjin_repo_git::{git_lines, open_repo, read_tree, worktree_top};
 #[test]
 fn rejects_non_worktree_and_unknown_tree() {
     let tmp = tempfile::tempdir().unwrap();
     assert!(open_repo(tmp.path()).is_err());
     assert!(git_lines(tmp.path(), &["rev-parse", "HEAD"]).is_err());
     assert!(read_tree(tmp.path(), "missing").is_err());
+}
+
+#[test]
+fn a_shallow_clone_gives_its_worktree_top_but_faults_on_the_id() {
+    let dir = tempfile::tempdir().unwrap();
+    let base = dir.path().canonicalize().unwrap();
+    let source = base.join("source");
+    std::fs::create_dir(&source).unwrap();
+    let git = |at: &std::path::Path, args: &[&str]| {
+        git_lines(at, &["-c", "user.name=Fixture", "-c", "user.email=test@example.invalid"].into_iter().chain(args.iter().copied()).collect::<Vec<_>>())
+            .unwrap()
+    };
+    git(&source, &["init", "-q"]);
+    git(&source, &["commit", "-q", "--allow-empty", "-m", "first"]);
+    git(&source, &["commit", "-q", "--allow-empty", "-m", "second"]);
+    let url = format!("file://{}", source.display());
+    git(&base, &["clone", "-q", "--depth", "1", &url, "shallow"]);
+    let shallow = base.join("shallow");
+    std::fs::create_dir(shallow.join("sub")).unwrap();
+    assert_eq!(worktree_top(&shallow.join("sub")).unwrap(), shallow);
+    assert_eq!(
+        open_repo(&shallow).unwrap_err(),
+        "4:This is a shallow clone: it hides the repository's first commit, which is the repository's id.\n\
+         tool fault: shallow-clone; slower path: git fetch --unshallow, then the same command"
+    );
 }
 
 #[test]

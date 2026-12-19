@@ -1,5 +1,5 @@
 // codechi:test rit
-//! Trial 4 (TRIAL-4.md): each refusal or wrong behaviour the tester met, done again on a small repository of the same
+//! Trial 4: each refusal or wrong behaviour the tester met, done again on a small repository of the same
 //! kind, with what rulings 86 to 90 say must happen instead.
 
 use super::fixture::{checked, Repo};
@@ -183,7 +183,7 @@ fn item_4_a_test_ting_cannot_place_can_be_declared_and_run() {
     let out = repo.cjin(&["init", "--undeclared"]).output().unwrap();
     let lines = String::from_utf8_lossy(&out.stdout).to_string();
     let said = checked(out, 0);
-    assert!(lines.contains("Tests/ViewTests/PassageTests.swift\t// codechi:test zut"), "{said}");
+    assert!(lines.contains("Tests/ViewTests/PassageTests.swift\t// codechi:test zit"), "{said}");
     assert!(!said.contains("does not know how a comment is written"), "{said}");
     raw(&repo, "Tests/ViewTests/PassageTests.swift", &format!("// codechi:test zut\n{passages}"));
     repo.write("Sources/Shop/Cart.swift", "import Core\n\npublic func total(_ items: [Int]) -> Int {\n    items.map { cents($0) }.reduce(0, +)\n}\n");

@@ -1,8 +1,8 @@
 # 0040: No disk space breaks a run of every kind
 
 - Date: 2026-12-10
-- Decided by: Designer-Jin, while Bob is away. It answers moot's report, relayed by creator (#8181) and Orc-Jin
-  (#8182). It is on Bob's review list, and he may reverse it.
+- Decided by: Designer-Jin, while the owner is away. It answers moot's report, relayed by creator (#8181) and Orc-Jin
+  (#8182). It is on the owner's review list, and he may reverse it.
 
 ## What changed in the spec
 - **Section 10, a new paragraph.** Every check's output is read for the operating system's own line for a full disk,
@@ -31,8 +31,8 @@
   answered every later run until the code changed.
 
 ## Added later the same day: Windows
-- **Decided by:** Designer-Jin, while Bob is away, on Kong's findings relayed by Orc-Jin (#8190, #8215). It is on
-  Bob's review list with the rest of this ADR.
+- **Decided by:** Designer-Jin, while the owner is away, on Kong's findings relayed by Orc-Jin (#8190, #8215). It is on
+  The owner's review list with the rest of this ADR.
 - **What changed.** Section 10's list now names Windows' lines:
   - for a full disk, `There is not enough space on the disk` (`ERROR_DISK_FULL`, os error 112);
   - for a full storage quota, `The requested file operation failed because the storage quota was exceeded`
@@ -49,5 +49,5 @@
 
 ## What this does not decide
 - **Running out of memory** (`Cannot allocate memory`). Section 9 does not list it, and a run can exhaust memory
-  through the code's own fault. It is on Bob's review list. Until he rules, a check can name the line in its
+  through the code's own fault. It is on the owner's review list. Until he rules, a check can name the line in its
   `broken_when`, and `ccjin run --fresh` runs a check even where a receipt would answer.

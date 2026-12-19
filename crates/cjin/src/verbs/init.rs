@@ -6,7 +6,10 @@ use cjin_repo_git::Git;
 use cjin_ting::Ting;
 use cjin_ting_cli::CliTing;
 use cjin_zonemap::{add_paths, draft, placements, proposed_level, report, zone_tables, zones_used, Survey};
+use super::init_ceiling::ceiling;
+use super::init_measure::measure;
 use super::init_progress::Progress;
+use super::zone_code::zone_code;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// With `--undeclared`, prints only the test files that declare no level, one per line as `<path>\t<line>`, the line
@@ -168,7 +171,7 @@ fn run(args: &[String], progress: &Progress) -> Result<String, String> {
     let ting = CliTing::from_env(&repo.top);
     let mut declared = BTreeMap::new();
     let mut known = BTreeSet::new();
-    for file in ting.test_files().map_err(|e| format!("3:{e}"))? {
+    for file in ting.test_files().map_err(crate::ting_refusal::ting_refusal)? {
         known.insert(file.path.clone());
         if let Some(level) = file.level {
             if zone_levels.contains(&level) {
@@ -192,13 +195,11 @@ fn run(args: &[String], progress: &Progress) -> Result<String, String> {
     survey.tests = tests.clone();
     let sources = survey.files.len() - tests.len().min(survey.files.len());
     let others: Vec<String> = survey.files.iter().filter(|f| !tests.contains(*f)).cloned().collect();
-    let measuring = measure_calls(&survey, &tests);
-    let counting = if undeclared { super::init_own::most_calls(&config.zones, &survey.files, &tests, &missing, &others) } else { 0 };
-    let ceiling = measuring * if drafted && !undeclared { 2 } else { 1 } + counting;
-    progress.limit(ceiling);
-    progress.stage(&format!("measuring {} test files against {} zones ({sources} other files) through Ting: {measuring} calls, \
-        one per zone. Ting is asked at most {ceiling} times from here on, whatever the number of test files.", tests.len(), survey.zones.len()));
-    let notes = measure(&ting, &repo.top, &mut survey, &tests, progress)?;
+    let questions = super::init_questions::questions(&survey, &tests);
+    progress.stage(&format!("measuring {} test files against {} zones ({sources} other files) through Ting, one question per zone: \
+        Ting is asked at most {} times in this pass. A second pass follows only when init places test files in zones it drafts now, \
+        and says its own most.", tests.len(), survey.zones.len(), ceiling(&questions)));
+    let notes = measure(&ting, &repo.top, &mut survey, &tests, &questions, progress)?;
     let (placed, outside) = placements(&survey, &tests);
     let lowest = zone_levels.first().or(config.levels.first()).cloned().unwrap_or_default();
     let zone_level = zone_levels.last().cloned().unwrap_or_else(|| lowest.clone());
@@ -213,9 +214,7 @@ fn run(args: &[String], progress: &Progress) -> Result<String, String> {
         let mut sources: BTreeMap<String, Vec<String>> = BTreeMap::new();
         for zone in homes.values().collect::<BTreeSet<_>>() {
             let Some(found) = config.zones.iter().find(|z| &z.name == zone) else { continue };
-            let own: Vec<String> = survey.files.iter()
-                .filter(|f| !tests.contains(*f) && found.paths.iter().any(|p| cjin_cases::path_within(p, f))).cloned().collect();
-            sources.insert(zone.clone(), own);
+            sources.insert(zone.clone(), zone_code(&found.paths, &survey.files, &tests));
         }
         let placed_files: BTreeSet<&String> = missing.iter().filter(|f| drafted && placed.iter().any(|(_, p)| cjin_cases::path_within(p, f))).collect();
         let counted: BTreeMap<String, String> = homes.iter()
@@ -228,10 +227,10 @@ fn run(args: &[String], progress: &Progress) -> Result<String, String> {
         let asking = super::init_own::Asking::new(&counted, &seen, &others);
         let calls = asking.calls(&sources);
         progress.stage(&format!("counting the files of its own zone each of {} test files uses ({} more use another zone's code \
-            and go above the zones): {calls} Ting calls, the zones in {} classes, {} filter{} to a question.", counted.len(),
+            and go above the zones): the zones in {} classes, {} filter{} to a question. Ting is asked at most {calls} times in this pass.", counted.len(),
             homes.len() - counted.len(), asking.classes.len(), asking.filters.len(), if asking.filters.len() == 1 { "" } else { "s" }));
         if asking.mixed > 0 {
-            eprintln!("cjin init: {} test files share a question with a zone Ting says they use (bound by name only, and ruled out \
+            eprintln!("cjin init: {} test files share a question with a zone Ting says they use (ruled out \
                 by their package's dependencies), as the zones need more classes than {}: such a use may count as their own, \
                 proposing the zone level for a test of one file.", asking.mixed, asking.classes.len());
         }
@@ -298,7 +297,12 @@ fn run(args: &[String], progress: &Progress) -> Result<String, String> {
                 }
                 survey.zones = config.zones.clone();
                 survey.notes.clear();
-                measure(&ting, &repo.top, &mut survey, &tests, progress)?;
+                let more = super::init_added::added(&questions, &placed);
+                let again: Vec<_> = questions.iter().chain(&more).cloned().collect();
+                progress.stage(&format!("measuring again with the test files placed in the zones drafted now: the first pass's {} \
+                    questions and {} more for the folders placement added. Ting is asked at most {} times in this pass.",
+                    questions.len(), more.len(), ceiling(&again)));
+                measure(&ting, &repo.top, &mut survey, &tests, &again, progress)?;
             }
             None => {
                 for (zone, file) in &placed {
@@ -323,51 +327,6 @@ fn run(args: &[String], progress: &Progress) -> Result<String, String> {
         replace(&path, text)?;
     }
     Ok(report(&survey))
-}
-
-/// The calls `measure` makes: one per zone, more only for a zone whose question names more paths than one call takes.
-fn measure_calls(survey: &Survey, tests: &BTreeSet<String>) -> usize {
-    let zone_of = |file: &String| survey.zones.iter().any(|z| z.paths.iter().any(|p| cjin_cases::path_within(p, file)));
-    let loose: Vec<&String> = tests.iter().filter(|f| !zone_of(f)).collect();
-    let zoned: Vec<&String> = survey.files.iter().filter(|f| zone_of(f)).collect();
-    let loose_folders = super::init_own::folders(loose.into_iter(), zoned.into_iter());
-    survey.zones.iter().map(|zone| {
-        let mut among: Vec<String> = survey.zones.iter().filter(|z| z.name != zone.name).flat_map(|z| z.paths.clone()).collect();
-        among.extend(loose_folders.iter().cloned());
-        cjin_ting_cli::path_globs(&among).len()
-    }).sum()
-}
-
-/// Asks Ting, for each zone, which files outside it use its files directly (`survey.used`), among the other zones'
-/// paths and the test files in no zone; returns the note on incomplete answers, if any.
-fn measure(ting: &CliTing, top: &std::path::Path, survey: &mut Survey, tests: &BTreeSet<String>, progress: &Progress)
-    -> Result<Vec<String>, String> {
-    let zone_of = |file: &String| survey.zones.iter().any(|z| z.paths.iter().any(|p| cjin_cases::path_within(p, file)));
-    let loose: BTreeSet<String> = tests.iter().filter(|f| !zone_of(f)).cloned().collect();
-    let zoned: Vec<&String> = survey.files.iter().filter(|f| zone_of(f)).collect();
-    let loose_folders = super::init_own::folders(loose.iter(), zoned.into_iter());
-    let mut kinds = BTreeSet::new();
-    let mut used = BTreeMap::new();
-    for zone in &survey.zones {
-        let inside = |file: &String| zone.paths.iter().any(|p| cjin_cases::path_within(p, file));
-        let own: Vec<String> = survey.files.iter().filter(|f| inside(f)).cloned().collect();
-        let mut among: Vec<String> = survey.zones.iter().filter(|z| z.name != zone.name).flat_map(|z| z.paths.clone()).collect();
-        among.extend(loose_folders.iter().cloned());
-        let calls = cjin_ting_cli::path_globs(&among).len();
-        progress.allow(calls)?;
-        let reach = ting.dependents(&own, &among).map_err(|e| format!("3:{e}"))?;
-        progress.asked(calls);
-        let stops = reach.stops();
-        if !stops.is_empty() {
-            return Err(format!("3:Ting's answer cannot be used ({}). Run ccting sync {}, then cjin init again.", stops.join("; "), top.display()));
-        }
-        kinds.extend(reach.notes.iter().map(|note| note.kind.clone()));
-        let counts = |f: &String| !inside(f) && (loose.contains(f) || zone_of(f));
-        used.insert(zone.name.clone(), reach.tests.into_keys().filter(counts).collect());
-    }
-    survey.used = used;
-    Ok((!kinds.is_empty()).then(|| format!("Ting marks its answers incomplete ({}), so a use it could not bind is missing and \
-        one it bound by name only may be counted", kinds.into_iter().collect::<Vec<_>>().join(", "))).into_iter().collect())
 }
 
 /// A `jin.toml` that cannot be read, as `init`'s refusal.

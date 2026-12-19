@@ -9,8 +9,8 @@
 # GROUP=integration).
 # DIR=crates/<crate>/tests runs the integration targets (GROUP=validation: the validation target);
 # DIR=crates/<crate>/tests/<target> runs that target, and tests/validation runs in release like GROUP=validation.
-# The crate is selected by its manifest's path, never by package name: a dependency may share the name (Tensile's
-# procio and Temperare's, both `procio`).
+# The crate is selected by its manifest's path, never by package name: a dependency may share the name (two
+# packages may both be named `procio`).
 # CARGO (default cargo) and CARGO_TEST_ARGS come from the environment. A bare CARGO_TEST_ARGS name replaces a module's
 # filter; dash arguments are appended. Arguments after a `--` in CARGO_TEST_ARGS reach libtest beside the group filter.
 set -u
@@ -37,10 +37,14 @@ integration_targets() {
 }
 
 has_lib() { [ -f "$root/src/lib.rs" ]; }
+has_bin() { [ -f "$root/src/main.rs" ] || [ -d "$root/src/bin" ]; }
 
 run_unit() {
-    has_lib || { echo "test-one: $p has no library, so no unit tests"; return 0; }
-    $cargo test --manifest-path "$root/Cargo.toml" --lib $args $sep --skip integration::
+    has_lib || has_bin || { echo "test-one: $p has no library or binary, so no unit tests"; return 0; }
+    kinds=""
+    case " $args " in *" --lib "*) ;; *) has_lib && kinds="--lib" ;; esac
+    case " $args " in *" --bins "*) ;; *) has_bin && kinds="$kinds --bins" ;; esac
+    $cargo test --manifest-path "$root/Cargo.toml" $kinds $args $sep --skip integration::
 }
 
 run_integration() {

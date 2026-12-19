@@ -22,7 +22,8 @@ fn one() {
     assert_eq!(include_str!("../input"), "compiled");
 }
 #[test] fn two() { assert_eq!(std::fs::read_to_string("input").unwrap(), "compiled"); panic!("only_bad"); }
-#[test] #[ignore] fn skipped() { panic!("ignored") }
+#[test] #[ignore] fn asked() {}
+#[test] #[ignore] fn skipped() { panic!("asked_and_ran") }
 "#;
 
 /// Use the compiling toolchain even when the outer run gives the test a scratch home.
@@ -79,11 +80,14 @@ fn cargo_lists_and_runs_one_case() {
         cargo.prebuild_cargo(&config.roots.iter().map(|r| r.path.clone()).collect::<Vec<_>>());
         let meta = cargo.workspace_meta("sample").unwrap();
         assert!(std::sync::Arc::ptr_eq(&meta, &cargo.workspace_meta("sample").unwrap()));
-        assert_eq!(meta["target_directory"], top.join("target").to_str().unwrap());
+        let target = Path::new(meta["target_directory"].as_str().unwrap());
+        assert_eq!(target.parent().unwrap(), ctx.state.join("cargo-work"));
+        assert!(target.is_dir());
+        assert!(!top.join("target").exists());
         let row = ctx.evaluator.now(WT, "sample/input");
         assert_eq!(row.hash, cjin_rows::blob_id(b"compiled"));
         let bad = "r:sample/unit/sample::two";
-        let unit = check(&cargo, config, ID, &[bad, DOC], &["r:sample/unit/sample::skipped"], &row);
+        let unit = check(&cargo, config, ID, &[bad, DOC], &["r:sample/unit/sample::asked", "r:sample/unit/sample::skipped"], &row);
         grouped::check_group(&cargo, config, ID, bad);
         let opened = cargo.run(&TestCase::parse(bad, config).unwrap()).unwrap();
         let compiled_in = opened.group.as_ref().is_some_and(|(_, _, members)| members.contains(&row));
@@ -100,9 +104,28 @@ fn cargo_lists_and_runs_one_case() {
         assert_eq!(result.outcome, "pass", "{} {}", result.why, result.output);
         let (_, _, members) = result.group.unwrap();
         assert!(members.contains(&source));
+        ignored_cases(&cargo, config);
         validated_copy_and_doctest_commands(ctx);
         reported_failures_survive_an_unfinished_group(ctx);
+        assert!(!top.join("target").exists());
     });
+}
+
+fn ignored_cases(cargo: &Cargo<'_>, config: &RunnerConfig) {
+    for (name, ids, expected, ran) in [
+        ("picked passing", &["asked"][..], &["pass"][..], "test asked ... ok"),
+        ("picked failing", &["skipped"], &["fail"], "asked_and_ran"),
+        ("mixed", &["one", "skipped"], &["pass", "fail"], "asked_and_ran"),
+        ("unpicked", &["one", "two"], &["pass", "fail"], "only_bad"),
+    ] {
+        let cases: Vec<_> = ids.iter().map(|id| TestCase::parse(&format!("r:sample/unit/sample::{id}"), config).unwrap()).collect();
+        let runs = cargo.run_file(&cases.iter().collect::<Vec<_>>()).unwrap_or_else(|error| panic!("{name}: {error:?}"));
+        assert_eq!(runs.iter().map(|run| run.outcome.as_str()).collect::<Vec<_>>(), expected, "{name}: {runs:?}");
+        assert!(runs.iter().any(|run| run.output.contains(ran)), "{name}: {runs:?}");
+        if name == "unpicked" {
+            assert!(runs.iter().all(|run| !run.output.contains("asked") && !run.output.contains("skipped")), "{name}: {runs:?}");
+        }
+    }
 }
 
 /// Ruling 73: a group whose run ended before libtest's summary (a test exited the process), or was stopped at its
@@ -150,16 +173,19 @@ fn validated_copy_and_doctest_commands(ctx: Execution) {
     let bytes = fs::read(copy).unwrap();
     let suffix = format!("-{}", &cjin_rows::blob_id(&bytes)[..16]);
     let original = copy.file_name().unwrap().to_str().unwrap().strip_suffix(&suffix).unwrap();
-    let built = find_binary(&top.join("target"), original).expect("compiled test in fixture target");
+    let meta = runner.workspace_meta("sample").unwrap();
+    let target = Path::new(meta["target_directory"].as_str().unwrap());
+    assert_eq!(target.parent().unwrap(), ctx.state.join("cargo-work"));
+    let built = find_binary(target, original).expect("compiled test in fixture target");
     assert_eq!(bytes, fs::read(built).unwrap());
     assert!(copy.metadata().unwrap().permissions().readonly());
-    assert_eq!(calls[0].args, ["one", "--exact", "--test-threads=1"]);
+    assert_eq!(calls[0].args, ["one", "--exact", "--include-ignored", "--test-threads=1"]);
     assert_eq!(calls[0].cwd, top.join("sample"));
     assert_eq!(calls[0].env, [("CARGO_MANIFEST_DIR".into(), top.join("sample").display().to_string())]);
     assert_eq!(calls[1].program, env!("CARGO"));
     assert_eq!(&calls[1].cwd, top);
     assert_eq!(calls[1].args, ["test", "--doc", "--manifest-path", top.join("sample/Cargo.toml").to_str().unwrap(), "--", "1)"]);
-    assert!(calls[1].env.contains(&("CARGO_TARGET_DIR".into(), top.join("target").display().to_string())));
+    assert!(calls[1].env.contains(&("CARGO_TARGET_DIR".into(), target.display().to_string())));
     assert!(calls[1].env.contains(&("CARGO_INCREMENTAL".into(), "0".into())));
     for (key, default) in [("CARGO_HOME", ".cargo"), ("RUSTUP_HOME", ".rustup")] {
         let expected = env::var(key).unwrap_or_else(|_| format!("{}/{default}", env::var("HOME").unwrap()));

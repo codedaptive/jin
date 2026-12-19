@@ -3,8 +3,17 @@
 //! 5 work remains.
 
 mod context;
+mod missing_reads;
+mod store_call;
+mod with_store;
 mod prove;
+mod protected_note;
+#[cfg(test)]
+mod protected_note_tests;
 mod runners;
+mod ting_refusal;
+#[cfg(test)]
+mod ting_refusal_tests;
 mod verbs;
 
 /// When this process started: `prove --within` counts from here (ruling 49).

@@ -1,9 +1,9 @@
 # 0056: A check names the caller's variables that key its receipt
 
 - **Date:** 2026-12-11
-- **Decided by:** Bob required it on 2026-12-10, through creator #8690: "a check must be able to name environment
+- **Decided by:** the owner required it on 2026-12-10, through creator #8690: "a check must be able to name environment
   variables that key its receipt, so a run with different values never reuses one made without them". Designer-Jin
-  wrote the mechanics while Bob is away, at Orc-Jin's request #9061, as the first item of M14.
+  wrote the mechanics while the owner is away, at Orc-Jin's request #9061, as the first item of M14.
 
 ## What changed in the spec
 
@@ -22,14 +22,14 @@
 - **Section 8, what a receipt cannot know:** a variable the check neither sets nor names.
 - **Section 11:** the receipt holds no part of the caller's environment except those hashes.
 - **Section 14:** `ccjin reproduce` passes the named variables through, and records them.
-- **Section 18:** Bob's words, as the rule's source.
+- **Section 18:** the owner's words, as the rule's source.
 - **Section 20:** acceptance item 39.
 
 ## Why
 
 Moot's live model tests read `MOOT_COL_SMALL_COREAI_ASSET`, `MOOT_COL_SMALL_TOKENIZER`, `MOOT_COL_SMALL_BUDGET` and
 `MOOT_COL_SMALL_ONNX_ASSET` (moot #30480). On 2026-12-11 a live fp16 run with a different model folder was answered
-from the first run's receipt and never ran, so an aimodel export receipt was wrong (moot #30705, creator's note to
+from the first run's receipt and never ran, so a Python project's export receipt was wrong (moot #30705, creator's note to
 Designer-Jin). The spec said nothing from the caller's environment keys a receipt, and `env` could not help: it sets a
 fixed value, and these values are the caller's, different on every machine.
 
@@ -56,5 +56,5 @@ fixed value, and these values are the caller's, different on every machine.
 
 ## What it costs
 
-Every machine with its own paths in these variables runs the check once for itself. That is what Bob asked for. A
+Every machine with its own paths in these variables runs the check once for itself. That is what the owner asked for. A
 receipt made on another machine with other values was never proof of this machine's run.

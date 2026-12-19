@@ -25,34 +25,35 @@ pub(super) fn runtime(config: &crate::config::Config, asked: &[u8]) -> Option<Su
     } else {
         asked.to_owned()
     };
-    let redirect = |path: &Path, failure| {
+    let redirect = |path: &Path, failure, untraced| {
         Some(Substitute {
             path: CString::new(path.as_os_str().as_bytes()).ok()?,
             original: Some(CString::new(original.as_os_str().as_bytes()).ok()?),
             failure,
+            untraced,
             argv: None,
         })
     };
     if original.parent().is_some_and(|dir| SYSTEM.iter().any(|root| dir == Path::new(root)))
         && config.unseen.as_ref().is_some_and(|names| std::env::split_paths(names).any(|n| n.as_os_str() == name))
     {
-        return if alias { redirect(&original, None) } else { None };
+        return if alias { redirect(&original, None, false) } else { None };
     }
     if under_protected_folder(asked) {
         if let Some(path) = copy_of(tools, asked.as_os_str().as_bytes()) {
-            return Some(Substitute { original: None, failure: None, path, argv: None });
+            return Some(Substitute { original: None, failure: None, untraced: false, path, argv: None });
         }
     }
     let Some((file, cause)) = candidate(&original) else {
-        return if alias { redirect(&original, None) } else { None };
+        return if alias { redirect(&original, None, false) } else { None };
     };
     if let Some(cause) = cause {
-        return redirect(&original, Some(format!("cannot prepare traced copy: {cause}")));
+        return redirect(&original, Some(format!("cannot prepare traced copy: {cause}")), true);
     }
     let link = alias || on_path(tools, name).as_deref() == Some(&original);
     match signed_copy(tools, name, file, link) {
-        Ok(copy) => redirect(&copy, None),
-        Err(error) => redirect(&original, Some(format!("cannot prepare traced copy: {error}"))),
+        Ok(copy) => redirect(&copy, None, false),
+        Err(error) => redirect(&original, Some(format!("cannot prepare traced copy: {error}")), false),
     }
 }
 

@@ -1,7 +1,7 @@
 # 0032: A git folder whose left-out list cannot be made answers as a jj that fails
 
 - Date: 2026-12-09
-- Decided by: Designer-Jin, while Bob is away, answering Orc-Jin (#7373) on the last open point of Kong's finding
+- Decided by: Designer-Jin, while the owner is away, answering Orc-Jin (#7373) on the last open point of Kong's finding
   krzxywtw#12 (runners #7371). It writes down what cli already does.
 
 ## What changed in the spec

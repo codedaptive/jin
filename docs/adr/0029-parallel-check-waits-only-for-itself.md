@@ -1,7 +1,7 @@
 # 0029: A parallel check waits only for itself, and the locks are taken in one order
 
 - Date: 2026-12-08
-- Decided by: Designer-Jin, while Bob is away, answering Orc-Jin's request for Kong's finding pvylyy#1 on receipts.
+- Decided by: Designer-Jin, while the owner is away, answering Orc-Jin's request for Kong's finding pvylyy#1 on receipts.
   It writes down rulings made for receipts REQ-95, REQ-96 and REQ-87 B2 the same day, which were built.
 
 ## What changed in the spec

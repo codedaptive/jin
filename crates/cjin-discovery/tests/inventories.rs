@@ -2,7 +2,7 @@
 use cjin_cases::RunnerConfig;
 use cjin_discovery::{discover_all, matching_inventory};
 use cjin_rows::{Row, WT};
-use cjin_store::Inventories;
+use cjin_store::{Deadline, Inventories, Unusable};
 use runner_fake::Fake;
 use store_memory::Memory;
 
@@ -29,17 +29,34 @@ fn relists_only_changed_roots() {
 }
 
 #[test]
-fn one_ignored_finding_survives_cached_discovery() {
+fn unusable_store_lists_fresh() {
+    let db = Memory::default().with_deadline(Deadline::new(std::time::Duration::ZERO));
+    let configs = [RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["a".into()], program: None }];
+    let runner = Fake {
+        rows: vec![Row::new(WT, "a", "new")],
+        results: ["r:a/unit/lib::one", "r:a/unit/lib::two"].into_iter()
+            .map(|id| (id.into(), Err(cjin_runner::RunError::unknown(id)))).collect(),
+        ..Fake::default()
+    };
+    let (tests, listed, _, refused) =
+        discover_all(&configs, &|_| &runner, &|roots| assert_eq!(roots, ["a"]), &|_| "new".into(), &db).unwrap();
+    assert_eq!(tests.iter().map(|test| test.id.as_str()).collect::<Vec<_>>(), ["r:a/unit/lib::one", "r:a/unit/lib::two"]);
+    assert_eq!(listed, ["r:a"]);
+    assert!(Unusable::of(refused.store.as_deref().unwrap()).is_some());
+}
+
+#[test]
+fn ignored_ids_survive_cached_discovery() {
     let db = Memory::default();
     let configs = [RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["a".into(), "b".into()], program: None }];
     let row = Row::new(WT, "file", "hash");
     db.save_inventory("r:a", "k", &[row.clone()], &[], &["r:a/unit/lib::skip".into()]).unwrap();
     let runner = Fake { rows: vec![row], ignored: vec!["r:b/unit/lib::other".into()], ..Default::default() };
     for expected in [vec!["r:b"], vec![]] {
-        let (tests, listed, finding, _) = discover_all(&configs, &|_| &runner, &|_| {}, &|r| r.hash.clone(), &db).unwrap();
+        let (tests, listed, ignored, _) = discover_all(&configs, &|_| &runner, &|_| {}, &|r| r.hash.clone(), &db).unwrap();
         assert!(tests.is_empty());
         assert_eq!(listed, expected);
-        assert_eq!(finding.unwrap(), "2 tests are marked ignored and never run: r:a/unit/lib::skip, r:b/unit/lib::other");
+        assert_eq!(ignored, ["r:a/unit/lib::skip", "r:b/unit/lib::other"]);
     }
 }
 

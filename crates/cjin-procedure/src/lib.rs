@@ -1,27 +1,67 @@
-//! The one procedure, over the Store, Ting, Repo and Runner interfaces: for a change and a level, each zone the change
-//! touches is proved from its lowest level up, trusting a receipt that matches and still holds, running the tests the
-//! change needs and writing the receipt when every test of a level holds; a level that does not hold blocks the levels
-//! above it.
 mod answer_of;
 mod ask;
 mod cases;
 mod claimed;
 mod declaration;
 mod declaration_only;
+mod dropped;
 mod empty;
 mod failing;
+mod forget_reached;
 mod holds;
+mod ignored;
+mod ignored_line;
+#[cfg(test)]
+mod ignored_line_tests;
+mod ignored_owner;
 mod known;
+mod left_by;
+#[cfg(test)]
+mod left_by_tests;
+mod left_out_picks;
 mod level;
+mod listed_as;
 mod listing;
+mod listing_failed;
+mod mark_left;
+#[cfg(test)]
+mod mark_left_tests;
+mod path_of;
 mod proved;
 mod prove;
 mod proven;
+mod ran_left_out;
+#[cfg(test)]
+mod ran_left_out_tests;
+mod read_left_out;
+#[cfg(test)]
+mod read_left_out_tests;
+mod refuse_uncovered;
+mod replacements;
+mod report_plan;
+mod run_nodes;
 mod scope;
 mod select;
 mod size;
+mod skip;
+mod stored_answer;
 mod spare;
+mod spareable;
 mod stored;
+mod tracked_files;
+#[cfg(test)]
+mod tracked_files_tests;
+mod undeclared_test_file;
+mod unknown_level;
+#[cfg(test)]
+mod unknown_level_tests;
+mod unrun_ignored;
+mod unzoned_level;
+#[cfg(test)]
+mod unzoned_level_tests;
+mod usable;
+#[cfg(test)]
+mod usable_tests;
 mod world;
 mod write;
 
@@ -29,8 +69,11 @@ pub use answer_of::answer_of;
 pub use ask::Ask;
 pub use claimed::{claimed_now, file_now, recorded, row_now};
 pub use declaration::{comment_marker, declaration_line, PLACE};
+pub use known::Known;
+pub use listed_as::listed_as;
 pub use listing::{remember_listing, LISTING};
 pub use proved::Proved;
 pub use prove::prove;
 pub use proven::proven;
+pub use undeclared_test_file::undeclared_test_file;
 pub use world::{Runners, World};

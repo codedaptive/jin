@@ -1,54 +1,17 @@
-//! Run an individual command and register the files it used.
-use super::Execution;
+use super::{Command, Execution, Refused, Stop};
 use cjin_cases::{TestCase, TestKind};
-use cjin_runner::TEST_DEADLINE;
 use cjin_outcome::{cargo_outcome, pytest_outcome};
 use cjin_rows::{session, Row, DECL, ENV};
-use cjin_runner::{RunError, TestRun};
-use std::path::PathBuf;
+use cjin_runner::{RunError, TestRun, TEST_DEADLINE};
 
-/// A prepared test invocation, how many tests it runs, and its compile-time inputs.
-pub struct Command {
-    pub program: String,
-    pub cases: usize,
-    pub args: Vec<String>,
-    pub cwd: PathBuf,
-    pub env: Vec<(String, String)>,
-    pub rows: Vec<Row>,
-    pub graph: Option<(String, Vec<Row>)>,
-    /// For a run of several tests: stopped once its output has not grown for this long, one test then being past its
-    /// own limit; its runner reads the tests that finished from what it wrote, at that stop or the bound's.
-    pub quiet: Option<std::time::Duration>,
-    /// For a run that stops itself at the bound and at each test's limit: how long after them it is given to end.
-    pub grace: std::time::Duration,
-}
-
-/// Why a run of several tests whose runner reads the tests that finished was stopped before it ended.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Stop {
-    /// The invocation's bound (ruling 88).
-    Bound,
-    /// Its output did not grow for `Command::quiet`: the test running then was past its own limit (ruling 52).
-    Quiet,
-}
-/// Captures the start time before any inputs are collected.
-pub fn begin(ctx: &Execution<'_>) -> std::time::SystemTime {
-    // Taken before any row is hashed, so an edit between hashing and running is caught too.
-    let started = std::time::SystemTime::now();
-    ctx.evaluator.forget();
-    started
-}
-/// Runs a prepared test and refuses uncertain observations. The run's limit is the 30-second limit on one test for
-/// each test it runs (ruling 52). A run that passes it is stopped and ends as an error saying it is slow, whatever its
-/// trace left unfinished, with all it printed: for a run of several tests the runner keeps each failure it reported and
-/// runs the rest again alone (ruling 73).
 pub fn execute(
     ctx: &Execution<'_>,
     case: &TestCase,
     started: std::time::SystemTime,
     command: Command,
     classify: impl FnOnce(super::TraceInputs<'_>) -> Result<(), String>,
-) -> Result<TestRun, RunError> {
+    protected: &dyn Fn(&str),
+) -> Result<TestRun, Box<Refused>> {
     let Command { program, cases, args, cwd, mut env, mut rows, mut graph, quiet, grace } = command;
     rows.push(ctx.evaluator.now(DECL, "platform"));
     let keep = session::inherited(&ctx.config.caller_env, matches!(case.kind, TestKind::Pytest { .. }));
@@ -64,7 +27,7 @@ pub fn execute(
     let stopped = run.over_limit && run.code.is_none();
     let bounded = || RunError::Bounded { message: cjin_runner::stopped_at_bound(&case.id, limit), kept: vec![None; cases.max(1)] };
     if stopped && by_bound && quiet.is_none() {
-        return Err(bounded());
+        return Err(Box::new(Refused { error: bounded(), inputs: ctx.read_rows(&run).rows }));
     }
     let stop = match () {
         _ if stopped && by_bound => Some(Stop::Bound),
@@ -84,7 +47,7 @@ pub fn execute(
     causes.sort_unstable();
     causes.dedup();
     if let Some(error) = super::startup_error(&case.id, &run.unseen) {
-        return Err(RunError::Fatal(error));
+        return Err(Box::new(Refused { error: RunError::Fatal(error), inputs: Vec::new() }));
     }
     let (outcome, why) = match (&case.kind, run.code) {
         _ if stop == Some(Stop::Bound) => ("error".to_string(), cjin_runner::stopped_at_bound(&case.id, limit)),
@@ -125,9 +88,14 @@ pub fn execute(
         let checked = super::check::observations(&case.id, &causes, scan_error, &run.leftovers, edited.as_deref(), refusal,
             || super::changes::snapshot(ctx, &inputs, edited.as_deref()));
         if checked.is_err() && stop == Some(Stop::Bound) {
-            return Err(bounded());
+            return Err(Box::new(Refused { error: bounded(), inputs }));
         }
-        checked?;
+        if let Err(error) = checked {
+            return Err(Box::new(Refused { error, inputs }));
+        }
+        for program in super::take_protected(&mut causes.into_iter().map(String::from).collect()) {
+            protected(&program);
+        }
     }
     let leftovers = read.outputs.into_iter()
         .filter(|name| ctx.evaluator.now(cjin_rows::STAT, name).hash != cjin_rows::ABSENT)
@@ -148,8 +116,6 @@ pub fn execute(
             graph = Some((format!("{}:startup", case.runner), members));
         }
     }
-    // A file the test opened while it ran stays a read even when it was also compiled in (ruling 69); only the startup
-    // probes gathered into a group of their own leave the reads.
     rows.extend(read.rows.into_iter().filter(|r| !startup.contains(&(r.kind.clone(), r.name.clone()))));
     let group = graph.map(|(name, members)| {
         let row = cjin_rows::group_row(&name, &members);
@@ -168,13 +134,12 @@ pub fn execute(
             }
         };
         if missing {
-            return Err(RunError::unknown(&case.id));
+            return Err(Box::new(Refused { error: RunError::unknown(&case.id), inputs }));
         }
     }
     Ok(TestRun { input_gap: 0, leftovers, outcome, why, output: run.output, duration_ms: run.wall.as_millis() as i64, rows, group })
 }
 
-/// Apple's toolchain dispatchers locate developer tools from their installed paths.
 const IN_PLACE: &[&str] = &["cc", "c++", "clang", "clang++", "ld", "ld64", "xcrun", "ar"];
 
 fn compiler_tool(unseen: &str) -> Option<&str> {
@@ -182,3 +147,7 @@ fn compiler_tool(unseen: &str) -> Option<&str> {
     let name = std::path::Path::new(program).file_name()?.to_str()?;
     IN_PLACE.contains(&name).then_some(program)
 }
+
+#[cfg(test)]
+#[path = "execute_tests.rs"]
+mod tests;

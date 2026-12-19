@@ -1,7 +1,7 @@
 # 0011: Cargo's own count settles a passing run
 
 - Date: 2026-12-02
-- Decided by: Bob (through creator, required: "never fail a whole run on a count mismatch when the summary says 0
+- Decided by: the owner (through creator, required: "never fail a whole run on a count mismatch when the summary says 0
   failed"). The wording is Designer-Jin's.
 
 ## What changed in the spec

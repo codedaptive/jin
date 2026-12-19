@@ -1,9 +1,9 @@
 # 0057: Every run carries a token a test can check
 
 - **Date:** 2026-12-11
-- **Decided by:** Bob, through creator #9250 ("never run a test that is not run via jin"; the variable name
+- **Decided by:** the owner, through creator #9250 ("never run a test that is not run via jin"; the variable name
   `CCJIN_RUN_TOKEN=<path>`, a token file made for the run and deleted after). The details below are Designer-Jin's,
-  while Bob is away.
+  while the owner is away.
 
 ## What changed in the spec
 

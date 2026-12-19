@@ -1,5 +1,5 @@
 // codechi:test rit
-//! Trial 3 (TRIAL-3.md): each refusal or wrong behaviour the tester met, done again on a small repository of the same
+//! Trial 3: each refusal or wrong behaviour the tester met, done again on a small repository of the same
 //! kind, with what rulings 83 to 85 say must happen instead.
 
 use super::fixture::{checked, Repo};

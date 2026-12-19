@@ -1,5 +1,5 @@
-//! The runner of each configured kind, as the procedure asks for them.
 use crate::context::Context;
+use crate::missing_reads::MissingReads;
 use cjin_cases::TestCase;
 use cjin_runner::Runner;
 use cjin_runner_cargo::Cargo;
@@ -16,7 +16,7 @@ pub(crate) struct Runners<'a> {
 impl<'a> Runners<'a> {
     pub(crate) fn new(
         ctx: &'a Context,
-        reads: &'a (dyn cjin_store::BuildReads + Sync),
+        reads: &'a MissingReads<'a>,
         events: &'a (dyn Fn(std::time::SystemTime) -> (BTreeSet<String>, bool) + Sync),
         ting: &'a (dyn cjin_ting::Ting + Sync),
         jobs: usize,
@@ -28,8 +28,6 @@ impl<'a> Runners<'a> {
         Self { cargo: Cargo::new(execution, &ctx.visible).with_build_reads(reads).with_ting(ting), python: Pytest(execution), swift }
     }
 
-    /// The runners of `cjin init`, which lists tests and runs none: a Cargo package's test targets are built untraced,
-    /// with no example and no doctest (ruling 70).
     pub(crate) fn for_listing(ctx: &'a Context, events: &'a (dyn Fn(std::time::SystemTime) -> (BTreeSet<String>, bool) + Sync),
         ting: &'a (dyn cjin_ting::Ting + Sync)) -> Self {
         let execution = execution(ctx, events);
@@ -74,6 +72,7 @@ impl cjin_procedure::Runners for Runners<'_> {
     fn notes(&self) -> Vec<String> {
         let mut notes = self.cargo.notes();
         notes.extend(self.swift.notes());
+        notes.extend(crate::protected_note::protected_note(self.cargo.protected(), self.python.protected()));
         notes
     }
 }

@@ -1,9 +1,8 @@
 //! What each verb does and takes (ruling 67): `cjin --help` and `cjin <verb> --help`.
 
-/// Every verb with every option it takes.
 pub(crate) const USAGE: &str = "usage: cjin <verb> [options]; cjin <verb> --help says more about one verb.
-       cjin prove --level <word> [--zone <name>] [--base <rev>] [--within <time>] [--jobs <n>] [--plan] [--json]
-       cjin prove --level <word> --full --because <reason> [--zone <name>] [--within <time>] [--jobs <n>] [--json]
+       cjin prove --level <word> [--zone <name>] [--base <rev>] [--plan] [--include-ignored] [--within <time>] [--jobs <n>] [--json]
+       cjin prove --level <word> --full --because <reason> [--zone <name>] [--include-ignored] [--within <time>] [--jobs <n>] [--json]
        cjin proven --level <word> [--zone <name>] [--json]
        cjin tests-for <file>... [--level <word>] [--json]
        cjin forget <test> --because <reason>
@@ -13,7 +12,6 @@ pub(crate) const USAGE: &str = "usage: cjin <verb> [options]; cjin <verb> --help
        cjin --version
        cjin --help";
 
-/// The help of `verb`, or None for a verb Jin does not have.
 pub(crate) fn help(verb: &str) -> Option<&'static str> {
     Some(match verb {
         "prove" => "cjin prove --level <word> [options]: runs the tests a change needs, up to that level and every level below
@@ -28,6 +26,7 @@ it in jin.toml's levels, in each zone the change touches, and says which tests i
                       still going at it is stopped, and keeps the tests that ended. Exit 5 says to repeat the same
                       command.
   --jobs <n>          how many test files run at once (default 1).
+  --include-ignored   pick the tests the tool marks ignored as well (Cargo's #[ignore]).
   --plan              say what would run and why; run, build and write nothing.
   --full --because <reason>
                       every test of every zone (or of the one --zone names), asked for by a person.
@@ -55,9 +54,10 @@ writes levels = [\"zut\", \"zit\", \"rit\"] when it lists none, and prints the m
 another, and the steps that finish the map. A map or runner table that exists is never changed: the paths to add are
 printed. A refused init writes nothing. What it costs: every runner lists its tests, so a Cargo package's test
 targets are built (untraced, no examples, no doctests) and a Swift package's whole test build runs (SwiftPM builds
-every test target of a package); then Ting is asked once per zone and, with --undeclared, a few questions per bit of
-the largest zone, each one call whatever the number of test files: the most calls is said before the first. A line on
-standard error says each stage and, at least every 30 s, that it goes on.
+every test target of a package). Then Ting is asked one question per zone; when init places test files in zones it just
+drafted, it asks those questions again, and new ones only for the folders placement added. With --undeclared, Ting is
+also asked a few questions per bit of the largest zone. Before each pass, init says the most calls that pass makes to
+Ting, and keeps to it. A line on standard error says each stage and, at least every 30 s, that it goes on.
   --undeclared        print only the test files the runners list tests in that declare no level, one per line as
                       <path>, a tab, and the line it needs; change nothing. Each line goes on the first lines of its
                       file, before any code (an attribute such as #![cfg(unix)] is code): Ting does not record a

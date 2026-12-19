@@ -66,6 +66,74 @@ fn report_distinguishes_ran_from_disputed_answers() {
 }
 
 #[test]
+fn reports_bound_only_failure_messages_in_both_formats() {
+    let case = |id: &str| TestCase { id: id.into(), runner: "p".into(), kind: TestKind::Pytest { node: id.into() } };
+    let output = format!("  {}{}", "a\n".repeat(10), "b\n".repeat(50));
+    let message = format!("10 earlier lines (20 bytes) not shown\n{}b", "b\n".repeat(49));
+    let indented = format!("    10 earlier lines (20 bytes) not shown{}", "\n    b".repeat(50));
+    for (source, outcome, expected, lines) in [
+        ("ran", "fail", Some(&message), indented.as_str()),
+        ("answered", "fail", Some(&message), indented.as_str()),
+        ("ran", "pass", None, ""),
+        ("answered", "pass", None, ""),
+        ("ran", "unproven", None, indented.as_str()),
+        ("answered", "unproven", None, indented.as_str()),
+        ("pending", "unproven", None, ""),
+    ] {
+        let mut report = Report::default();
+        match source {
+            "ran" => report.ran.push(Ran {
+                case: case(source), outcome: outcome.into(), output: output.clone(), result_id: "1".into(),
+                why_error: String::new(), seconds: 0., rows: vec![], reads: vec![], compiled: Default::default(),
+                why: vec![], duration_ms: 0,
+            }),
+            "answered" => report.answered.push((case(source), Answer {
+                outcome: outcome.into(), result_id: "2".into(), message: output.clone(),
+            })),
+            _ => report.pending.push((case(source), vec![])),
+        }
+        let json: serde_json::Value = serde_json::from_str(&report.json()).unwrap();
+        assert_eq!(json["tests"][0].get("message").cloned(), expected.map(|s| serde_json::json!(s)), "{source} {outcome}");
+        let text = report.text();
+        let body = text.lines().filter(|l| l.starts_with(' ')).collect::<Vec<_>>().join("\n");
+        assert_eq!(body, lines, "{source} {outcome}");
+    }
+}
+
+#[test]
+fn bounds_the_display_suffix_by_lines_and_bytes() {
+    let fifty = format!("{}end", "y\r\n".repeat(49));
+    let wide = "x".repeat(4000);
+    let aligned = format!("{}\n{}", "d".repeat(16000), "e".repeat(383));
+    for (name, input, notice, shown) in [
+        ("short", "a\r\nb".into(), "", "a\r\nb".into()),
+        ("50 lines", fifty.clone(), "", fifty.clone()),
+        ("16 KiB", "z".repeat(16384), "", "z".repeat(16384)),
+        ("16 KiB at line start", format!("{}\n{aligned}", "c".repeat(1000)),
+         "1 earlier line (1,001 bytes) not shown\n", aligned),
+        ("120 lines", format!("{}{fifty}", "x\n".repeat(70)),
+         "70 earlier lines (140 bytes) not shown\n", fifty.clone()),
+        ("whole lines", [wide.as_str(); 10].join("\n"),
+         "6 earlier lines (24,006 bytes) not shown\n", [wide.as_str(); 4].join("\n")),
+        ("UTF-8", format!("{}!", "é".repeat(8193)),
+         "0 earlier lines (4 bytes) not shown\n", format!("{}!", "é".repeat(8191))),
+        ("thousands", format!("{}{fifty}", "x\n".repeat(1234)),
+         "1,234 earlier lines (2,468 bytes) not shown\n", fifty.clone()),
+        ("single line", format!("x\r\n{fifty}"), "1 earlier line (3 bytes) not shown\n", fifty),
+        ("single byte", "x".repeat(16385), "0 earlier lines (1 byte) not shown\n", "x".repeat(16384)),
+    ] {
+        let mut report = Report::default();
+        report.ran.push(Ran {
+            case: TestCase { id: name.into(), runner: "p".into(), kind: TestKind::Pytest { node: name.into() } },
+            outcome: "fail".into(), output: input, result_id: "1".into(), why_error: String::new(),
+            seconds: 0., rows: vec![], reads: vec![], compiled: Default::default(), why: vec![], duration_ms: 0,
+        });
+        let json: serde_json::Value = serde_json::from_str(&report.json()).unwrap();
+        assert_eq!(json["tests"][0]["message"], format!("{notice}{shown}"), "{name}");
+    }
+}
+
+#[test]
 fn tracer_faults_then_refusals_then_failures_then_work_left_then_success() {
     use cjin_report::finish::exit_code;
     let mut report = Report::default();
@@ -114,9 +182,38 @@ fn refusal_keeps_counts_findings_and_tests_without_a_result() {
             "tests": [{"test": "p:t", "outcome": "unproven", "result_id": null, "answered": false,
                        "disputed": false, "seconds": 0.0, "why": ["new test"]}],
             "refusal": "cannot proceed", "findings": ["one finding"], "feedback": [],
-            "receipts": [], "not_run": [], "planned": [], "size": null
+            "receipts": [], "not_run": [], "left_out": [], "planned": [], "size": null, "wide": null
         })
     );
+}
+
+#[test]
+fn sparse_picks_are_named_in_order_without_results_or_an_error() {
+    use serde_json::json;
+    let picks = vec![
+        ("p:z".into(), "data/x".into()), ("a.py".into(), "a.py".into()),
+        ("p:b".into(), "data/x".into()), ("p:c".into(), "data/y".into()),
+    ];
+    let lines = "left out p:z: this folder does not hold data/x\n\
+                 left out a.py: this folder does not hold a.py\n\
+                 left out p:b: this folder does not hold data/x\n\
+                 left out p:c: this folder does not hold data/y\n";
+    let entries = json!([
+        {"test":"p:z", "path":"data/x"}, {"test":"a.py", "path":"a.py"},
+        {"test":"p:b", "path":"data/x"}, {"test":"p:c", "path":"data/y"}
+    ]);
+    for (plan, left_out, expected, summary, array) in [
+        (false, vec![], "", "0 tests: 0 answered, 0 ran, 0 remaining. exit 0", json!([])),
+        (false, picks.clone(), lines, "4 tests: 0 answered, 0 ran, 0 remaining, 4 left out. exit 0", entries.clone()),
+        (true, picks, lines, "plan: nothing was listed, run or written; nothing would run. exit 0", entries),
+    ] {
+        let report = Report { plan, inventory: left_out.len(), left_out, ..Report::default() };
+        assert_eq!(report.text(), format!("{expected}{summary}"));
+        let value: serde_json::Value = serde_json::from_str(&report.json()).unwrap();
+        assert_eq!(value["left_out"], array, "{summary}");
+        assert_eq!(value["tests"], json!([]), "{summary}");
+        assert_eq!(cjin_report::finish::exit_code(&report, false), 0, "{summary}");
+    }
 }
 
 #[test]
@@ -168,4 +265,15 @@ fn r68_a_plan_report_ends_without_a_count_it_does_not_know() {
     assert!(text.ends_with("plan: nothing was listed, run or written; how many tests would run is the size line's to say. exit 0"), "{text}");
     let json: serde_json::Value = serde_json::from_str(&report.json()).unwrap();
     assert!(json["inventory"].is_null(), "{json}");
+}
+
+#[test]
+fn wide_reason_in_text_and_json() {
+    let report = Report { wide: Some("index pending".into()), ..Report::default() };
+    for (output, token) in [
+        (report.text(), "full set, Ting not used: index pending. exit 0"),
+        (report.json(), r#""wide":"index pending""#),
+    ] {
+        assert!(output.contains(token), "{output}");
+    }
 }

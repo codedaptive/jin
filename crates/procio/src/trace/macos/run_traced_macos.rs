@@ -21,7 +21,9 @@ use crate::remove_scratch_home::remove_scratch_home;
 use crate::run_clean_watched::run_clean_watched;
 use crate::watch_run::watch_run;
 use crate::trace::macos::parse_report::parse_report;
+use crate::trace::macos::protect_hardened::protect_hardened;
 use crate::trace::macos::report_record::ReportRecord;
+use crate::trace::macos::system_protects::system_protects;
 use crate::trace::macos::trace_env::{trace_env, INTACT, LIBRARY, REPORTS};
 use crate::trace::macos::traced_result::traced_result;
 use crate::trace::macos::tracer_library::TRACER_LIBRARY;
@@ -41,7 +43,6 @@ pub(crate) fn run_traced_macos(spec: &RunSpec, clean: &CleanRun) -> Measured<Tra
     let kept = clean.keep_env.as_ref().map(|keep| kept_env(keep, std::env::vars_os(), false));
     let value = |name| seen(name, &spec.cmd, kept.as_deref(), &[], &|key| std::env::var_os(key), false);
     let existing = value("DYLD_INSERT_LIBRARIES");
-    // An enclosing tracer may still supply its copy when this run did not ask for tools.
     let requested = std::env::var_os("JIN_TRACE_DIR").is_some()
         && !value("JIN_TOOLS").is_some_and(|path| !path.is_empty());
     traced.cmd.env.extend(trace_env(&folder.join(LIBRARY), &reports, existing.as_deref()));
@@ -59,8 +60,8 @@ pub(crate) fn run_traced_macos(spec: &RunSpec, clean: &CleanRun) -> Measured<Tra
         _ => Some(root_program(spec, kept.as_deref())),
     };
     let (records, complete) = read_reports(&reports, requested);
-    let (mut read, mut kinds, mut unseen) = traced_result(&records, std::process::id(), root.as_deref());
-    // Executing an image need not call open in user code. Its constructor names what actually ran.
+    let (mut read, mut kinds, unseen) = traced_result(&records, std::process::id(), root.as_deref());
+    let mut unseen = protect_hardened(unseen, system_protects);
     for record in records.iter().flat_map(|(_, events)| events) {
         if let ReportRecord::Start { exe, ppid } = record {
             if *ppid != std::process::id() && exe.is_absolute() {

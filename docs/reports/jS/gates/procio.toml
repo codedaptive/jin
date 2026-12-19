@@ -1,9 +1,0 @@
-caller_env = ["CJIN_BIN", "CARGO_HOME", "RUSTUP_HOME", "CARGO_NET_OFFLINE", "RUSTC_WRAPPER", "CARGO_TARGET_DIR"]
-
-[feedback]
-programs = ["cjin-acceptance"]
-
-[[runner]]
-name = "rs"
-kind = "cargo"
-roots = ["crates/procio"]

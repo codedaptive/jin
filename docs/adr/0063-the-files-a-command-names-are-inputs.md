@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-11
 - **Decided by:** Designer-Jin, on creator #9649 (from Orc-Ting, through Orc-Jin #9652): "count the files named on
-  the command line (and the script a shell is given) as inputs, so --fresh is never needed for that". Bob's rule 16
+  the command line (and the script a shell is given) as inputs, so --fresh is never needed for that". The owner's rule 16
   (2026-12-11) runs every test through Jin, so a receipt that answers must mean nothing the run reads has changed.
 
 ## What changed in the spec

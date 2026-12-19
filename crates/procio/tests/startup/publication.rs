@@ -1,3 +1,4 @@
+// codechi:test zit
 //! Interrupt the start record after writing it but before publishing the pid file.
 use super::*;
 use std::time::{Duration, Instant};

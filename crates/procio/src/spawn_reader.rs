@@ -1,14 +1,22 @@
-//! `spawn_reader`: drain a pipe on its own thread.
-
 use std::io::{self, Read};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::{self, JoinHandle};
 
-/// Reads `r` to its end on a new thread and hands back every byte. One per output pipe lets both drain at once,
-/// so a child that fills one pipe while `run` waits on the other never blocks.
-pub(crate) fn spawn_reader<R: Read + Send + 'static>(mut r: R) -> JoinHandle<io::Result<Vec<u8>>> {
-    thread::spawn(move || {
-        let mut bytes = Vec::new();
-        r.read_to_end(&mut bytes)?;
-        Ok(bytes)
-    })
+const CHUNK: usize = 64 * 1024;
+
+pub(crate) fn spawn_reader<R: Read + Send + 'static>(mut r: R) -> (JoinHandle<io::Result<()>>, Arc<Mutex<Vec<u8>>>) {
+    let bytes = Arc::new(Mutex::new(Vec::new()));
+    let sink = Arc::clone(&bytes);
+    let handle = thread::spawn(move || {
+        let mut chunk = vec![0; CHUNK];
+        loop {
+            match r.read(&mut chunk) {
+                Ok(0) => return Ok(()),
+                Ok(n) => sink.lock().unwrap_or_else(PoisonError::into_inner).extend_from_slice(&chunk[..n]),
+                Err(err) if err.kind() == io::ErrorKind::Interrupted => {}
+                Err(err) => return Err(err),
+            }
+        }
+    });
+    (handle, bytes)
 }

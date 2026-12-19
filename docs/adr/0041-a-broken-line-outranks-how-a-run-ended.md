@@ -1,9 +1,9 @@
 # 0041: A line that says the run broke outranks how the run ended
 
 - Date: 2026-12-10
-- Decided by: Designer-Jin, while Bob is away. It answers Kong's findings on the runners squash rzvwpuso (#2, #4,
+- Decided by: Designer-Jin, while the owner is away. It answers Kong's findings on the runners squash rzvwpuso (#2, #4,
   #5), relayed by Orc-Jin (#8262). The first part was given to Coord-runners in #8201 (on #8200); this change writes
-  it into the spec. It is on Bob's review list, and he may reverse it.
+  it into the spec. It is on the owner's review list, and he may reverse it.
 
 ## What changed in the spec
 - **Section 9, the `broken` row.** A run that printed a line that says it broke is `broken`, with that line as its
@@ -45,8 +45,8 @@
   already accepts that cost for a test that prints a full disk's line (ADR 0040).
 
 ## Added later the same day: a log that cannot be read
-- **Decided by:** Designer-Jin, while Bob is away, on Coord-runners' question from runners-req130 (#8299). It is on
-  Bob's review list with the rest of this ADR.
+- **Decided by:** Designer-Jin, while the owner is away, on Coord-runners' question from runners-req130 (#8299). It is on
+  The owner's review list with the rest of this ADR.
 - **What changed.** Section 9's `broken` row now lists a run's log that could not be read, however the run ended:
   a run Jin stopped as `hung` or over its limit, and one something else killed, are `broken` then too, with the
   read error as the reason. The `hung` row, section 7's run that never finished and section 11's limit say so.
@@ -59,4 +59,4 @@
 ## Also in this change
 - **Section 6, the `ccjin show` row** now names what show prints of the cover beside `covers`: `also`, the file `run`
   starts and the runner's pin files. Orc-Jin ordered it from section 8's cover (#8198, creator #8197). The row now
-  says it, on Kong's finding nkwzxztr #1. Decided by Designer-Jin, while Bob is away (#8262).
+  says it, on Kong's finding nkwzxztr #1. Decided by Designer-Jin, while the owner is away (#8262).

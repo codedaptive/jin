@@ -1,7 +1,7 @@
 # 0008: Flaky is a verdict of its own
 
 - Date: 2026-12-02
-- Decided by: Bob (through creator: "A check that fails and then passes on retry becomes 'proven'. Make it its own
+- Decided by: the owner (through creator: "A check that fails and then passes on retry becomes 'proven'. Make it its own
   verdict, 'flaky', with a per-check or per-run setting for whether flaky counts"). The mechanics are Designer-Jin's.
   This replaces "the check is `proven`" in ADR 0001; the single rerun stays as it was.
 
@@ -26,7 +26,7 @@
     and pytest-rerunfailures do.
   - It is listed with its first failed attempt's place and message. It makes the check `flaky` unless a test failed.
   - Where the tool's output doesn't show the failed attempt, the test reads as passed.
-  - Why: Bob's words were a check that "fails and then passes on retry". Every reader had turned a tool's own retry
+  - Why: the owner's words were a check that "fails and then passes on retry". Every reader had turned a tool's own retry
     into a plain pass, which hid flaky tests in cli's acceptance run.
 - **Sections 7, 11 and 14, later on 2026-12-03** (asked by runners, through Orc-Jin; decided by Designer-Jin).
   - A tool's mark that a pass came after a retry shows the retry, even with no failed attempt printed: nextest's
@@ -51,8 +51,8 @@
 A pass that needed a second try is weaker evidence than a clean pass, and calling it `proven` hid that from every
 caller that reads only the verdict. codeteam's landings will refuse `flaky`.
 
-Answering later runs from a flaky receipt keeps Bob's rule from ADR 0001 ("avoid looping and deferrals"): the flake is
+Answering later runs from a flaky receipt keeps the owner's rule from ADR 0001 ("avoid looping and deferrals"): the flake is
 recorded once and stands until the code changes or someone asks for `--fresh`.
 
-No exit code covered this outcome. The family spec (`CLI-SPEC-codechi.md` section 4) leaves codes from 3 up to each
+No exit code covered this outcome. The family spec (section 4) leaves codes from 3 up to each
 tool, as long as no such outcome is read as clean, so `flaky` gets 7.

@@ -1,7 +1,7 @@
 # 0033: Outside inputs: a .jj of any type, a .git git passes over, and a checkout under an ignored folder
 
 - Date: 2026-12-09
-- Decided by: Designer-Jin, while Bob is away, answering Orc-Jin (#7437) on three of Kong's spec findings on
+- Decided by: Designer-Jin, while the owner is away, answering Orc-Jin (#7437) on three of Kong's spec findings on
   runners (rnuxsxyy#4, #5, #6, raised in runners #7434). Runners' picks, backed by Orc-Jin.
 
 ## What changed in the spec

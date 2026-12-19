@@ -1,7 +1,7 @@
 # 0027: In a jj folder, a change `@` holds to a left-out path is an edit
 
 - Date: 2026-12-08
-- Decided by: Designer-Jin, while Bob is away, answering Coord-runners #6747 (raised by Kong's check of runners
+- Decided by: Designer-Jin, while the owner is away, answering Coord-runners #6747 (raised by Kong's check of runners
   req91). It fixes wording I wrote for ADR 0025.
 
 ## What changed in the spec

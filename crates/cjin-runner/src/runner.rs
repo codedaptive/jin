@@ -1,0 +1,32 @@
+use crate::{Discovery, ListingError, RunError, TestRun, Uncollected};
+use cjin_cases::{RunnerConfig, TestCase};
+
+pub trait Runner {
+    fn list(&self, runner: &RunnerConfig, root: &str) -> Result<Discovery, ListingError>;
+    fn list_collected(
+        &self, runner: &RunnerConfig, root: &str,
+    ) -> Result<(Discovery, Vec<Uncollected>), ListingError> {
+        Ok((self.list(runner, root)?, Vec::new()))
+    }
+    fn run(&self, case: &TestCase) -> Result<TestRun, RunError> {
+        let mut runs = self.run_file(&[case])?;
+        if runs.len() != 1 { return Err(RunError::unknown(&case.id)); }
+        Ok(runs.remove(0))
+    }
+    fn run_file(&self, cases: &[&TestCase]) -> Result<Vec<TestRun>, RunError>;
+    fn file_of(&self, case: &TestCase) -> Result<String, String> {
+        Ok(case.file())
+    }
+    fn is_test_module(&self, file: &str) -> bool {
+        cjin_cases::is_test_module_file(file)
+    }
+    fn builds_from(&self, _case: &TestCase, _file: &str) -> Option<bool> {
+        None
+    }
+    fn may_hold(&self, _case: &TestCase, _file: &str) -> Option<bool> {
+        None
+    }
+    fn holder_of(&self, _case: &TestCase) -> Option<String> {
+        None
+    }
+}

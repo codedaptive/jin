@@ -1,7 +1,7 @@
 # 0009: A learning run finds what a cover leaves out
 
 - Date: 2026-12-02
-- Decided by: Bob (through creator: "Add a learning run that records the files a check actually read and reports any
+- Decided by: the owner (through creator: "Add a learning run that records the files a check actually read and reports any
   outside its declaration, and have ccjin init use it"). The tracer, the scope of the report, the exit codes and init's
   `--no-learn` are Designer-Jin's.
 

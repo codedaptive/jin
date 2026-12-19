@@ -1,12 +1,24 @@
-//! Run a prepared test and decide whether its result can be recorded.
+mod begin;
 mod check;
 mod changes;
+mod command;
 mod execute;
+mod into_error;
+mod refused;
+mod stop;
 pub mod homebrew;
+mod take_protected;
+#[cfg(test)]
+mod take_protected_tests;
+pub use take_protected::take_protected;
 use cjin_cases::JinConfig;
 use cjin_rows::RowSource;
 use cjin_tracer::Tracer;
-pub use execute::{begin, execute, Command, Stop};
+pub use begin::begin;
+pub use command::Command;
+pub use execute::execute;
+pub use refused::Refused;
+pub use stop::Stop;
 use std::collections::BTreeSet;
 use std::path::Path;
 

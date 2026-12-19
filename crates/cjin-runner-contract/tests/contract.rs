@@ -4,6 +4,8 @@ mod grouped;
 mod cargo;
 mod python;
 mod swift;
+#[path = "python/fixture.rs"]
+mod fixture;
 use cjin_cases::{JinConfig, RunnerConfig, TestCase};
 use cjin_evaluator::Evaluator;
 use cjin_execution::Execution;
@@ -11,33 +13,7 @@ use cjin_rows::{Row, DECL};
 use cjin_runner::{RunError, Runner, TestRun};
 use cjin_tracer::Traced;
 use cjin_tracer_procio::Procio;
-
-fn config(kind: &str) -> JinConfig {
-    let program = (kind == "pytest").then(|| python::PYTHON.to_owned());
-    let runner = RunnerConfig { name: "r".into(), kind: kind.into(), roots: vec!["sample".into()], program };
-    JinConfig { runners: vec![runner], ..Default::default() }
-}
-
-fn fixture(kind: &str, tracked: &[&str], check: impl FnOnce(Execution)) {
-    // Each pytest fixture starts with an empty checked-hash cache. Keep concurrent
-    // cold starts from consuming a node's deadline before its interpreter exits.
-    static PYTEST: std::sync::Mutex<()> = std::sync::Mutex::new(());
-    let _cold_start = (kind == "pytest").then(|| PYTEST.lock().unwrap_or_else(|e| e.into_inner()));
-    let tmp = tempfile::tempdir().unwrap();
-    let top = tmp.path().canonicalize().unwrap();
-    std::fs::create_dir(top.join("sample")).unwrap();
-    let state = top.join("state");
-    let evaluator = Evaluator::new(&top).excluding(state.clone());
-    check(Execution {
-        config: &config(kind),
-        tracked: &tracked.iter().map(|path| path.to_string()).collect(),
-        evaluator: &evaluator,
-        state: &state,
-        tracer: &Procio,
-        tools: None,
-        events: None,
-    });
-}
+use fixture::{config, fixture};
 
 /// Keep the process diagnosis and duration even if the framework printed a passing summary.
 fn assert_passed(result: &TestRun) {
@@ -65,7 +41,7 @@ fn check(runner: &dyn Runner, config: &RunnerConfig, id: &str, extra: &[&str], i
     result
 }
 
-const UNSEEN: &str = "reader (Protected)";
+const UNSEEN: &str = "reader (NotInjected)";
 const LOST: &str = "child (ReadLost)";
 const START: &str = "tracer (TracerCannotStart)";
 
@@ -109,9 +85,10 @@ fn fake_lists_and_runs_one_case() {
     check(&runner, &config.runners[0], id, &[], &[], &row);
     runner.results.insert(id.into(), Err(RunError::Pending {
         message: format!("{id}: the tracer could not see {UNSEEN}"), fault: Some(UNSEEN.into()), tracer_fault: false, tree_changed: false, retry_on_change: None,
+        reads: Vec::new(),
     }));
     check_refusal(&runner, &config.runners[0], id);
-    let lost = RunError::Pending { message: format!("{id}: {LOST}"), fault: Some(LOST.into()), tracer_fault: true, tree_changed: false, retry_on_change: None };
+    let lost = RunError::Pending { reads: Vec::new(), message: format!("{id}: {LOST}"), fault: Some(LOST.into()), tracer_fault: true, tree_changed: false, retry_on_change: None };
     for (cause, error) in [(LOST, lost), (START, RunError::Fatal(START.into()))] {
         runner.results.insert(id.into(), Err(error));
         check_fault(&runner, &config.runners[0], id, cause);

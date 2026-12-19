@@ -1,8 +1,8 @@
 # 0023: A side run keeps the receipt it replaces; a command check records its count
 
 - Date: 2026-12-07
-- Decided by: Bob required both outcomes on 2026-12-07, through creator: "a side run must never overwrite a receipt a
-  verdict counted" and "receipts must record the right test count". Designer-Jin chose how, the same day, while Bob
+- Decided by: the owner required both outcomes on 2026-12-07, through creator: "a side run must never overwrite a receipt a
+  verdict counted" and "receipts must record the right test count". Designer-Jin chose how, the same day, while the owner
   is away.
 
 ## What changed in the spec

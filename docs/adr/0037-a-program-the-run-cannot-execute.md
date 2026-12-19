@@ -1,8 +1,8 @@
 # 0037: A program the run cannot execute is never a failure
 
 - Date: 2026-12-09
-- Decided by: Designer-Jin, while Bob is away. It answers tessera's report through creator (#7805) and Orc-Jin
-  (#7807), with Coord-runners' details (#7821, #7840). My answers were #7809, #7822 and #7843. It is on Bob's
+- Decided by: Designer-Jin, while the owner is away. It answers tessera's report through creator (#7805) and Orc-Jin
+  (#7807), with Coord-runners' details (#7821, #7840). My answers were #7809, #7822 and #7843. It is on the owner's
   review list, and he may reverse it.
 
 ## What changed in the spec
@@ -41,8 +41,8 @@
   or a filesystem mounted without exec, so the reason says what Jin saw, not a guess at why.
 
 ## Added later the same day: a program whose interpreter is missing
-- **Decided by:** Designer-Jin, while Bob is away, on Kong's finding yxwwvwrs#1 (Orc-Jin #8021, #8028). It is on
-  Bob's review list.
+- **Decided by:** Designer-Jin, while the owner is away, on Kong's finding yxwwvwrs#1 (Orc-Jin #8021, #8028). It is on
+  The owner's review list.
 - **What changed.** Section 9's `broken` row now covers a program in the repository that is there but whose
   interpreter is not (a script's `#!` program, or a binary's dynamic loader). It fails to start with "no such file",
   as a missing file does. It cannot be executed, and its reason says its interpreter is missing. This answers Kong's

@@ -1,5 +1,5 @@
 // codechi:test rit
-//! Trial 1 (TRIAL-1.md): each refusal or wrong behaviour the tester met by following Jin's own printed steps, done
+//! Trial 1: each refusal or wrong behaviour the tester met by following Jin's own printed steps, done
 //! again on a small repository of the same kind, with what rulings 61 to 68 say must happen instead.
 
 use super::fixture::{checked, Repo};

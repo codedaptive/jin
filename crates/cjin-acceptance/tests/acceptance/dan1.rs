@@ -1,5 +1,5 @@
 // codechi:test rit
-//! Dan trial 1 (TRIAL-DAN-1.md), ruling 91: the selected tests of one test file run in one process for every runner,
+//! Trial 1, ruling 91: the selected tests of one test file run in one process for every runner,
 //! under `--within` too, and a stopped run still makes progress and leaves nothing running (rulings 87 and 88).
 
 use super::report::test;

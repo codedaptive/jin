@@ -9,7 +9,7 @@ use super::*;
 use cjin_runner_pytest::Pytest;
 use tracer_fake::Fake;
 
-pub(super) const PYTHON: &str = if cfg!(target_os = "macos") { "/opt/homebrew/bin/python3" } else { "python3" };
+pub(super) const PYTHON: &str = crate::fixture::PYTHON;
 pub(super) const ID: &str = "r:sample/test_a.py::test_one";
 
 #[test]
@@ -19,16 +19,18 @@ fn pytest_lists_and_runs_one_node() {
         std::fs::write(top.join("sample/test_a.py"), "def test_one():\n    assert 1 + 1 == 2\n").unwrap();
         let config = &ctx.config.runners[0];
         let platform = ctx.evaluator.now(cjin_rows::DECL, "platform");
-        let result = check(&Pytest(ctx), config, ID, &[], &[], &platform);
+        let result = check(&Pytest::new(ctx), config, ID, &[], &[], &platform);
         assert!(result.output.contains("1 passed"));
         let listing = Traced {
             code: Some(0),
             output: "warning::not_a_node\nCJIN_NODE sample/test_a.py::test_one\nCJIN_COUNT 1\n".into(),
+            unseen: vec!["/usr/bin/ssh-keygen (cannot prepare traced copy: code signature has entitlements) (Protected)".into()],
             ..Default::default()
         };
         let tracer = Fake::new([listing, unseen(UNSEEN), unseen(LOST), unseen(START)]);
-        let runner = Pytest(Execution { tracer: &tracer, ..ctx });
+        let runner = Pytest::new(Execution { tracer: &tracer, ..ctx });
         assert_eq!(runner.list(config, "sample").unwrap().tests, [ID]);
+        assert_eq!(runner.protected(), ["/usr/bin/ssh-keygen"]);
         let error = runner.run(&TestCase::parse(ID, config).unwrap()).err().unwrap();
         assert!(matches!(error, RunError::Pending { message, tracer_fault: true, .. } if message.contains(UNSEEN)));
         check_fault(&runner, config, ID, LOST);
@@ -63,7 +65,7 @@ fn bare_test_modules_with_the_same_name_collect_separately() {
         for (path, name) in paths.iter().zip(["one", "two"]) {
             std::fs::write(top.join(path), format!("def test_{name}(): pass")).unwrap();
         }
-        let mut result = Pytest(ctx).list(&ctx.config.runners[0], "sample").unwrap();
+        let mut result = Pytest::new(ctx).list(&ctx.config.runners[0], "sample").unwrap();
         result.tests.sort();
         assert_eq!(result.tests, ["r:sample/nested/test_a.py::test_two", ID]);
     });
@@ -74,16 +76,15 @@ fn incomplete_collection_never_replaces_an_inventory() {
     fixture("pytest", &[], |ctx| {
         for output in ["CJIN_NODE sample/test_a.py::test_one\n", "CJIN_COUNT 10000\n"] {
             let tracer = Fake::new([Traced { code: Some(0), output: output.into(), ..Default::default() }]);
-            let runner = Pytest(Execution { tracer: &tracer, ..ctx });
+            let runner = Pytest::new(Execution { tracer: &tracer, ..ctx });
             assert!(matches!(runner.list(&ctx.config.runners[0], "sample"), Err(cjin_runner::ListingError::Pending { message, tracer_fault: true, .. }) if message.starts_with("incomplete")));
         }
     });
 }
 
-/// Run one pytest node and fail the fixture if the runner could not record it.
 fn passing(ctx: Execution, id: &str) -> TestRun {
     let case = TestCase::parse(id, &ctx.config.runners[0]).unwrap();
-    let result = Pytest(ctx).run(&case).unwrap();
+    let result = Pytest::new(ctx).run(&case).unwrap();
     assert_passed(&result);
     result
 }

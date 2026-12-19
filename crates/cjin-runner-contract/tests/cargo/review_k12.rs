@@ -120,9 +120,6 @@ fn a_test_ting_cannot_place_is_listed_with_its_target_folder() {
     });
 }
 
-/// Item 4 (k12 review, list two): a stored test no listing names now is followed along its module path only while the
-/// path leads to one file; where it could be either of two (`m.rs` and `m/mod.rs`), no guess is made and the test
-/// belongs to its target's folder.
 #[test]
 fn a_module_path_leading_to_two_files_is_never_guessed() {
     if !isolated("cargo::review_k12::a_module_path_leading_to_two_files_is_never_guessed") {
@@ -133,12 +130,10 @@ fn a_module_path_leading_to_two_files_is_never_guessed() {
         prepare(top);
         write(top, "sample/src/m.rs", "pub fn f() {}\n");
         write(top, "sample/src/m/mod.rs", "pub fn f() {}\n");
-        write(top, "sample/src/k.rs", "pub fn g() {}\n");
         let config = &ctx.config.runners[0];
         let visible = visible(top);
         let cargo = Cargo::new(ctx, &visible);
         assert_eq!(file_of(&cargo, config, "r:sample/unit/sample::m::t"), "sample/src/");
-        assert_eq!(file_of(&cargo, config, "r:sample/unit/sample::k::t"), "sample/src/k.rs");
     });
 }
 

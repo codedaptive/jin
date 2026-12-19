@@ -1,4 +1,3 @@
-//! Observations in the repository database.
 use super::predicates::*;
 use super::Database;
 use ccsrv_db::int_of;
@@ -8,12 +7,11 @@ use ccsrv_db::Db;
 use cjin_store::*;
 use std::collections::HashMap;
 
-/// The most prefixes one query names: SQLite nests each `OR` one level deeper and refuses a tree deeper than 1000
-/// (ruling 86).
 const PREFIXES_AT_ONCE: usize = 100;
 
 impl Observations for Database {
     fn observations_of(&self, tests: &[String]) -> Result<HashMap<(String, String), Vec<Observation>>, String> {
+        self.check("observations_of", std::time::Instant::now())?;
         let mut out = HashMap::new();
         for test in tests {
             out.extend(self.observations_where(Some(&eq("observations", "test", test)))?);
@@ -21,11 +19,12 @@ impl Observations for Database {
         Ok(out)
     }
     fn unsettled_among(&self, prefixes: &[String]) -> Result<std::collections::BTreeSet<String>, String> {
+        self.check("unsettled_among", std::time::Instant::now())?;
         if prefixes.is_empty() {
             return Ok(Default::default());
         }
         let test = || Column::new("observations", "test");
-        self.0.read(|store| {
+        self.read("unsettled_among", |store| {
             let mut found = std::collections::BTreeSet::new();
             for batch in prefixes.chunks(PREFIXES_AT_ONCE) {
                 let among = batch.iter().map(|prefix| StoragePredicate::And(vec![
@@ -41,19 +40,18 @@ impl Observations for Database {
                 found.extend(rows.iter().map(|row| text_of(row, "test")));
             }
             Ok(found)
-        }).map_err(|e| e.to_string())
+        }).map_err(|e| self.failure("unsettled_among", e))
     }
     fn output_for(&self, id: &str) -> Result<Option<String>, String> {
-        self.0.read(|store| {
+        self.read("output_for", |store| {
             let which = eq("outputs", "id", id);
             let rows = store.query("outputs", Some(&which), &[], None, None).map_err(Db::kit)?;
             Ok(rows.first().map(|row| text_of(row, "text")))
-        }).map_err(|e| e.to_string())
+        }).map_err(|e| self.failure("output_for", e))
     }
 
-    /// Every result that did not pass removes, in the same transaction, the receipts that stood on its test and every
-    /// receipt above them (ruling 35).
     fn save_runs(&self, runs: &[SavedRun]) -> Result<Vec<String>, String> {
+        self.check("save_runs", std::time::Instant::now())?;
         if runs.is_empty() { return Ok(vec![]); }
         let ids: Vec<_> = runs.iter().map(|_| new_id()).collect();
         let identity = keys(&["test", "key"]);
@@ -62,20 +60,21 @@ impl Observations for Database {
         self.publish(rows_of, |inputs| {
             runs.iter().zip(&ids).map(|(run, id)| super::record::Record::prepare(run, id, inputs))
                 .collect::<Result<Vec<_>, _>>()
-        }, |store, records| {
+        }, |store, records, replaced| {
             for record in records {
                 record.write(store, &identity)?;
             }
-            super::receipts::remove_standing_on(store, &failed)
-        })?;
+            super::remove_standing_on::remove_standing_on(store, &failed)?;
+            let tests: Vec<_> = runs.iter().map(|run| run.test).collect();
+            let held = super::held_results::held_results(store, &tests)?;
+            super::prune::prune(store, &held, replaced, None, None)?;
+            Ok(())
+        }).map_err(|e| self.failure("save_runs", e))?;
         Ok(ids)
     }
 
-    /// Marks every observation of `test` under each of `keys` (its registrations that match the tree) forgotten,
-    /// in one transaction; returns how many.
     fn forget_test(&self, test: &str, keys: &[String]) -> Result<usize, String> {
-        self.0
-            .write(|store| {
+        self.write("forget_test", |store| {
                 let mut count = 0;
                 for key in keys {
                     let which = all_eq("observations", &[("test", test), ("key", key)]);
@@ -83,15 +82,13 @@ impl Observations for Database {
                 }
                 Ok(count)
             })
-            .map_err(|e| e.to_string())
+            .map_err(|e| self.failure("forget_test", e))
     }
 }
 
 impl Database {
-    /// The observations that are not forgotten, of the tests `which` selects (every test when None), oldest first.
     fn observations_where(&self, which: Option<&StoragePredicate>) -> Result<HashMap<(String, String), Vec<Observation>>, String> {
-        self.0
-            .read(|store| {
+        self.read("observations_of", |store| {
                 let mut out: HashMap<(String, String), Vec<Observation>> = HashMap::new();
                 let mut rows = store.query("observations", which, &[], None, None).map_err(Db::kit)?;
                 rows.sort_by_key(|r| int_of(r, "time"));
@@ -101,6 +98,6 @@ impl Database {
                 }
                 Ok(out)
             })
-            .map_err(|e| e.to_string())
+            .map_err(|e| self.failure("observations_of", e))
     }
 }

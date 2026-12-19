@@ -6,6 +6,7 @@ Data. Reports describe executed tests separately from cached answers.
 |---|---|---|
 | `Feedback::json, text` | A finding states its nature. Disabled recommendations remain null in JSON. | `feedback_names_its_nature_and_an_optional_recommendation` |
 | `Report::json, text` | Output preserves the disputed flag, failure details, counts and exit code. | `report_distinguishes_ran_from_disputed_answers` |
+| `Report::json` | SPEC-jin 10.11: A shown test message is at most its last 50 lines and 16,384 bytes, in text and `--json` alike; when cut, one line before it says `N earlier lines (B bytes) not shown`; pass and unproven carry no JSON message. | `reports_bound_only_failure_messages_in_both_formats`, `bounds_the_display_suffix_by_lines_and_bytes` |
 | `finish::exit_code` | Tracer faults win over refusals, refusals over failures, and a failure or a refusal over tests left to run (exit 5, ruling 49). | `tracer_faults_then_refusals_then_failures_then_work_left_then_success` |
 | `finish::changed_files` | Shows the ten most common paths in count order with stable ties. | `changed_files_orders_by_count_then_name_and_limits_to_ten` |
 | `Report::text, json` | The text says what ran, then what a receipt or stored result answered, then what did not run and why, then what was refused; the JSON carries `receipts`, `not_run` and `planned`. | `text_says_what_ran_then_what_was_answered_then_what_did_not_run_then_what_was_refused` |
@@ -13,3 +14,4 @@ Data. Reports describe executed tests separately from cached answers.
 | `Report::text, json` | A total that is not known (a listing failed) is never printed | `cjin-procedure: a_total_that_is_not_known_is_not_printed` |
 | `Report::text` | Ruling 85: a run answered by a receipt counts the receipt's tests as answered in its last line, and says how many were by receipt | `cjin-acceptance: trial3::r85_a_run_held_by_a_receipt_counts_its_tests_as_answered` |
 | `Report::text` | Trial 3, item 6: a plan with no size line ends saying nothing would run, never pointing at a size line; a plan line that runs nothing (no test, not yet known, cannot be known) starts `plan`, not `would run` | `cjin-acceptance: trial3::item_6_a_plan_with_no_size_line_does_not_point_at_one` |
+| `Report::text, json`, `finish::exit_code` | 4.23: skipped tests are named together and counted separately from runs, never as failures. | `skips_are_named_once_and_not_failures` |

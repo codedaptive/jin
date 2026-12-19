@@ -1,8 +1,8 @@
 # 0035: A file that is not a receipt costs only its own check
 
 - Date: 2026-12-09
-- Decided by: Bob (question J-NOT-A-RECEIPT, option (c), relayed by creator #7630), from tessera's request through
-  Orc-Jin #7170. Bob put it first, to be released.
+- Decided by: the owner (question J-NOT-A-RECEIPT, option (c), relayed by creator #7630), from tessera's request through
+  Orc-Jin #7170. The owner put it first, to be released.
 
 ## What changed in the spec
 - **Section 7, a new paragraph, "A file that is not a receipt".** A file in a receipt's place,

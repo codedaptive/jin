@@ -1,7 +1,7 @@
 # 0053: A failing test's place is written with `/` on every platform
 
 - **Date:** 2026-12-11
-- **Decided by:** Designer-Jin, while Bob is away, on the cli lane's question (#8882, wo-cli-152, acceptance item 7 on
+- **Decided by:** Designer-Jin, while the owner is away, on the cli lane's question (#8882, wo-cli-152, acceptance item 7 on
   Windows). The cli lane picked `/` and proposed doing it in the cli where the receipt is built. This ADR confirms `/`
   and puts the work in the runner.
 

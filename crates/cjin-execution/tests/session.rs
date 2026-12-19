@@ -38,12 +38,12 @@ fn run(
     let mut command = Command { program: "python".into(), cases: 1, args: vec![], cwd: top.into(), env: vec![], rows: vec![], graph: None, quiet: None, grace: std::time::Duration::ZERO };
     let started = begin(&ctx);
     prepare(&evaluator, &mut command);
-    execute(&ctx, &case, started, command, |_| Ok(()))
+    execute(&ctx, &case, started, command, |_| Ok(()), &|_| {}).map_err(|refused| refused.error)
 }
 
 fn pending(result: Result<TestRun, RunError>, fault: bool, changed: bool) -> String {
     let RunError::Pending { message, tracer_fault, tree_changed, fault: repeat, .. } = result.unwrap_err() else { panic!("fatal error") };
-    assert_eq!(repeat.is_some(), fault || message.contains("(Protected)") || message.contains("(NotInjected)"), "{message}");
+    assert_eq!(repeat.is_some(), fault || message.contains("(NotInjected)"), "{message}");
     assert_eq!((tracer_fault, tree_changed), (fault, changed), "{message}");
     message
 }
@@ -110,12 +110,6 @@ fn only_protected_inert_programs_are_registered_unseen() {
     for name in programs {
         assert!(accepted.rows.iter().any(|r| r.kind == OUT && r.name == format!("/usr/bin/{name}")));
     }
-    let mut trace = report();
-    trace.unseen.push("/bin/sh (Protected)".into());
-    let refused = run(Path::new("."), trace, &[], Default::default(), |_, _| {});
-    let message = pending(refused, false, false);
-    assert!(message.contains("p:test: the tracer could not see /bin/sh (Protected)"));
-    assert!(message.contains("traceable copy"));
 }
 
 #[test]

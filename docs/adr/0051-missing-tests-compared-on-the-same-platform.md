@@ -1,7 +1,7 @@
 # 0051: Missing tests are found by comparing runs on the same platform
 
 - **Date:** 2026-12-10
-- **Decided by:** Designer-Jin, while Bob is away, on the runners lane's question (#8807, from Kong's review of
+- **Decided by:** Designer-Jin, while the owner is away, on the runners lane's question (#8807, from Kong's review of
   runners-req137). The runners lane picked showing a cross-platform difference as gone; this ADR corrects that pick.
 
 ## What changed in the spec

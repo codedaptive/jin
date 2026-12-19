@@ -2,7 +2,7 @@
 
 - Date: 2026-12-07
 - Decided by: Designer-Jin, 2026-12-07, on Coord-cli's questions of the same day from Kong's findings on the cli
-  squash, while Bob is away. The codes are Bob's (2026-11-21 and 2026-11-23); this change only puts them in order.
+  squash, while the owner is away. The codes are the owner's (2026-11-21 and 2026-11-23); this change only puts them in order.
 
 ## What changed in the spec
 - **Section 6, the `ccjin show` row.** It is rewritten with the same codes, listed in the order they apply:
@@ -17,7 +17,7 @@
 ## Why
 The old row gave the codes in three sentences, and readers took them in different orders. Code built to one reading
 was sent back by a review that held another, three times. Two points were open, and are settled here:
-- A receipt named by its id under `--log` with no log here gives 0. Bob's 2026-11-21 ruling gave 0 whenever `--log`
+- A receipt named by its id under `--log` with no log here gives 0. The owner's 2026-11-21 ruling gave 0 whenever `--log`
   finds no local log. The 2026-11-23 sentence, that an id "always gives its own verdict code", was added to keep the
   owed and dispute codes away from an id, not to undo the 0.
 - A dispute under `--log` with no log here gives 5, as the owed code 6 already did: the state of the check outranks

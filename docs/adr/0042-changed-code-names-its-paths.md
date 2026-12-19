@@ -1,8 +1,8 @@
 # 0042: A run whose covered code changed names the paths
 
 - Date: 2026-12-10
-- Decided by: Designer-Jin, while Bob is away. It answers Coord-runners (#8368, runners-req131), on the order Orc-Jin
-  cut (#8357) from Bob's newcomer-docs request, relayed by creator (#8350). It is on Bob's review list, and he may
+- Decided by: Designer-Jin, while the owner is away. It answers Coord-runners (#8368, runners-req131), on the order Orc-Jin
+  cut (#8357) from the owner's newcomer-docs request, relayed by creator (#8350). It is on the owner's review list, and he may
   reverse it.
 
 ## What changed in the spec

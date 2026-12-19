@@ -1,7 +1,7 @@
 # 0022: A receipt file that cannot be read
 
 - Date: 2026-12-07
-- Decided by: Designer-Jin, on Coord-cli's question of the same day from Kong's finding on the cli squash, while Bob
+- Decided by: Designer-Jin, on Coord-cli's question of the same day from Kong's finding on the cli squash, while the owner
   is away. Coord-cli's pick taken for `ccjin status`, not for `ccjin checks`.
 
 ## What changed in the spec

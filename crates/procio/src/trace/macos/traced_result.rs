@@ -84,6 +84,8 @@ pub(crate) fn traced_result(
                     let program = resolve_read(base, program);
                     if under_protected_folder(&program) {
                         note(program, UnseenWhy::Protected);
+                    } else if let Some(sandbox) = tool_sandbox(reports, *pid, *owner).filter(|_| missed) {
+                        note(sandbox, UnseenWhy::Protected);
                     } else if missed {
                         let absent = pid != owner && records[index + 1..].contains(&ReportRecord::NoStart(*pid))
                             && !reports.iter().any(|(other, _)| other == pid);
@@ -95,4 +97,18 @@ pub(crate) fn traced_result(
         }
     }
     (read, kinds, unseen)
+}
+
+const TOOL_SANDBOXES: [&str; 1] = ["/usr/bin/sandbox-exec"];
+
+fn tool_sandbox(reports: &[(u32, Vec<ReportRecord>)], pid: u32, owner: u32) -> Option<PathBuf> {
+    if pid != owner {
+        return None;
+    }
+    reports.iter().flat_map(|(_, records)| records).find_map(|record| match record {
+        ReportRecord::Tool { pid, original, .. } if *pid == owner && TOOL_SANDBOXES.iter().any(|s| original == Path::new(s)) => {
+            Some(original.clone())
+        }
+        _ => None,
+    })
 }

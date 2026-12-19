@@ -1,19 +1,43 @@
-//! Proof records in ccsrv-db.
+mod budgeted;
+mod check;
+mod decode_states;
+mod failure;
+mod read;
+mod read_receipt;
+mod write;
+mod catch_up;
+mod delete_receipt;
+mod held_results;
+mod prune;
+mod prune_receipts;
+mod sweep_sets;
 mod build_reads;
+mod disputed;
 mod history;
 mod inputs;
 mod inventories;
 mod links;
+mod next_position;
 mod record;
 mod receipts;
 mod observations;
 mod paths;
 mod predicates;
+mod publish;
 mod registrations;
+mod remove_standing_on;
 mod schema;
+mod set_cache;
 mod upgrade;
-/// A connection to the proof store and the schema version it was opened at.
-pub struct Database(Db, i32);
+mod deadline;
+mod with_deadline;
+mod open_store;
+mod store_path;
+
+pub use open_store::open_store;
+pub use store_path::store_path;
+
+pub struct Database(Db, i32, Deadline, std::sync::OnceLock<cjin_store::Unusable>);
 /// The schema version this build writes.
 const VERSION: i32 = 7;
 /// The schema version from which receipts are read: an older database's receipts answer for nothing, and its first
@@ -23,36 +47,26 @@ const RECEIPTS: i32 = 7;
 /// the old per-row tables.
 const INDEXED: i32 = 5;
 impl cjin_store::Store for Database {}
-use ccsrv_db::{text_of, Db, OpenMode};
+use ccsrv_db::{text_of, Db, DbError};
+use cjin_store::{Deadline, OpenError};
 use predicates::{keys, values};
-use schema::schema;
-use std::path::{Path, PathBuf};
 
-/// The database of repository `repository_id`, opened for writing (created when missing) or read-only (never
-/// created). Err is the message for exit 4. A database written before `row_hashes` existed gets it filled from
-/// the reverse index on its first writing open; one written before inputs were indexed gets its dictionary and sets
-/// indexed on its first writing open; one of an older schema has its receipts dropped by the schema step to version
-/// 7, in the transaction that records that version, so no open ever sees the new version with the old receipts.
-pub fn open_store(state: &Path, repository_id: &str, mode: OpenMode) -> Result<Database, String> {
-    let path = store_path(state, repository_id);
-    let (db, version) = match Db::open(&path, &schema(mode, VERSION), mode) {
-        Err(ccsrv_db::DbError::Older { found: version @ 1..VERSION, .. }) if mode == OpenMode::ReadOnly => {
-            (Db::open(&path, &schema(mode, version), mode).map_err(|e| e.to_string())?, version)
-        }
-        result => (result.map_err(|e| e.to_string())?, VERSION),
-    };
-    if mode == OpenMode::Write {
-        fill_row_hashes(&db)?;
-        upgrade::index_inputs(&db)?;
+fn open_error(error: DbError) -> OpenError {
+    match error {
+        DbError::Missing(path) => OpenError::Missing(path),
+        DbError::Newer { path, found, ours } => OpenError::Newer { path, found, ours },
+        DbError::Older { path, found, ours } => OpenError::Older { path, found, ours },
+        DbError::NotLocal { path, file_system } => OpenError::NotLocal { path, file_system },
+        DbError::Busy(why) => OpenError::Busy(why),
+        DbError::Backend(why) => OpenError::Unreadable(why),
     }
-    Ok(Database(db, version))
 }
 
-fn fill_row_hashes(db: &Db) -> Result<(), String> {
+fn fill_row_hashes(db: &Db) -> Result<(), DbError> {
     let needs_index = db.read(|store| {
         let empty = |table| store.query(table, None, &[], Some(1), None).map(|r| r.is_empty()).map_err(Db::kit);
         Ok(empty("row_hashes")? && !empty("paths")?)
-    }).map_err(|e| e.to_string())?;
+    })?;
     if !needs_index {
         return Ok(());
     }
@@ -64,12 +78,6 @@ fn fill_row_hashes(db: &Db) -> Result<(), String> {
         }
         Ok(())
     })
-    .map_err(|e| e.to_string())
-}
-
-/// The repository database in the caller's state folder.
-pub fn store_path(state: &Path, repository_id: &str) -> PathBuf {
-    state.join(format!("{repository_id}.db"))
 }
 
 /// Encode a snapshot without tying the row interface to a storage format.

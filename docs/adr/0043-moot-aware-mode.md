@@ -1,11 +1,11 @@
 # 0043: The MOOT-aware mode
 
 - Date: 2026-12-10
-- Decided by: Bob, who required the mode through creator (#8374) and Orc-Jin (#8375): "all the tools should become
+- Decided by: the owner, who required the mode through creator (#8374) and Orc-Jin (#8375): "all the tools should become
   moot aware mode that can log agentic trends and states into moot". He set its frame: off by default; switched on
   in the tool's own config or by an environment variable; it reaches MOOT through MOOT's own CLI or MCP, called only
   when the mode is on and MOOT is present; and the tool works exactly as before without MOOT. Designer-Jin designed
-  the rest while Bob is away. It is on Bob's review list, and he may change any of it.
+  the rest while the owner is away. It is on the owner's review list, and he may change any of it.
 
 ## What changed in the spec
 - **Section 16, a new rule: the MOOT-aware mode.**
@@ -36,7 +36,7 @@
 - **What a team learns from.** Each receipt already holds what one run found. What no single receipt shows is the
   pattern over weeks: the test that flakes every few days, the machine whose disk keeps filling, the compiler update
   that reran everything, the check whose cover keeps missing a fixture, and the share of asks a receipt answered.
-  Those are the "agentic trends and states" Bob named for Jin: "flaky tests, reruns and receipt reuse". The events
+  Those are the "agentic trends and states" The owner named for Jin: "flaky tests, reruns and receipt reuse". The events
   are the states, and the daily summary is the trend.
 - **Events only where something happened.** This machine makes about 2,400 `ccjin run` calls a day, so a memory for
   each call would bury MOOT. A `proven` or `failed` check is the normal work, and the trend counts it. A flaky test, a
@@ -48,16 +48,16 @@
   Calling MCP would put a JSON-RPC client into `ccjin` to do the same thing. `procio` already starts every program
   Jin runs, with a time limit and a kill, so MOOT is one more program. The caller's environment is passed through
   because MOOT finds its estate under the caller's home, not in a scratch home.
-- **Exactly as before.** Bob's frame is that the tool works exactly as before without MOOT. With the mode on, the
+- **Exactly as before.** the owner's frame is that the tool works exactly as before without MOOT. With the mode on, the
   answer is written first, and a filing can neither fail the call nor change its exit. The one cost is time. The
   shared 10-second limit bounds it, and the hour's pause keeps a hung MOOT from charging every later call.
 - **Scrubbed as a receipt.** A memory may leave the repository, so it follows the rule that already governs what
   leaves it: a receipt's scrubbing.
 - **In today's lanes** (Orc-Jin's placement). `cli` decides when to file and what, as it already writes the record of
-  runs. `procio` runs `mootx01`. A new crate would change the team's manifest, which is Bob's.
+  runs. `procio` runs `mootx01`. A new crate would change the team's manifest, which is the owner's.
 
 ## Considered and left out
-- **A line saying the mode is on but MOOT is missing.** That would change the output in a mode Bob said leaves Jin
+- **A line saying the mode is on but MOOT is missing.** That would change the output in a mode the owner said leaves Jin
   exactly as before. `which mootx01` answers the question.
 - **A queue that keeps unfiled events for later.** The trend is made again from the record of runs, so a lost event
   costs a detail and never the pattern. A queue would be state to keep, lock and bound, for little gain.

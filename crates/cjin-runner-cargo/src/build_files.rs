@@ -1,4 +1,3 @@
-//! Cargo reports the build-script output directories separately from compiled files.
 use super::{compilation::Compilation, snapshot::resolved};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
@@ -9,11 +8,29 @@ pub(super) struct BuildFiles {
     search: BTreeSet<PathBuf>,
     directories: BTreeSet<PathBuf>,
     outputs: BTreeMap<PathBuf, Option<usize>>,
-    generated: Vec<(Value, PathBuf)>,
+    generated: Vec<(Value, PathBuf, Producer)>,
+}
+
+enum Producer {
+    Units(Vec<usize>),
+    Pinned,
+    Unknown,
+}
+
+fn producer(id: &Value, meta: &Value, units: &[Compilation]) -> Producer {
+    let matches: Vec<_> = units.iter().enumerate().filter(|(_, u)| {
+        u.message["target"]["kind"][0] == "custom-build" && u.message["package_id"] == *id
+    }).map(|(i, _)| i).collect();
+    if !matches.is_empty() {
+        return Producer::Units(matches);
+    }
+    match meta["packages"].as_array().into_iter().flatten().find(|p| p["id"] == *id) {
+        Some(p) if Compilation::pinned(p) => Producer::Pinned,
+        _ => Producer::Unknown,
+    }
 }
 
 impl BuildFiles {
-    /// Registry outputs are pinned by the lock file. Local outputs need the producing unit's reads.
     pub(super) fn new(meta: &Value, output: &str, units: &[Compilation]) -> Result<Self, String> {
         let target = resolved(Path::new(meta["target_directory"].as_str().ok_or("no cargo target directory")?));
         let mut search = BTreeSet::new();
@@ -26,7 +43,8 @@ impl BuildFiles {
                     search.insert(resolved(Path::new(dir)));
                 }
                 if let Some(dir) = m["out_dir"].as_str() {
-                    generated.push((m["package_id"].clone(), resolved(Path::new(dir))));
+                    let id = &m["package_id"];
+                    generated.push((id.clone(), resolved(Path::new(dir)), producer(id, meta, units)));
                 }
             } else if m["reason"] == "compiler-artifact" {
                 let owner = units.iter().position(|u| u.message == m);
@@ -39,20 +57,26 @@ impl BuildFiles {
                 }
             }
         }
-        // Cargo's per-unit layout gives rustc one search directory per dependency.
         search.extend(outputs.keys().filter_map(|file| file.parent()).filter(|d| d.ends_with("out")).map(Path::to_owned));
-        let directories = outputs.keys().chain(generated.iter().map(|(_, dir)| dir))
+        let directories = outputs.keys().chain(generated.iter().map(|(_, dir, _)| dir))
             .flat_map(|path| path.ancestors().skip(1)).map(Path::to_owned).collect();
         Ok(Self { target, outputs, generated, directories, search })
     }
 
-    /// Keep ordinary inputs. Replace each target read with an edge to its producer; a target file only looked at
-    /// (`stat`: rustc resolves the path of every `--extern` crate Cargo gives it, though it loads only those the unit
-    /// uses) is no use of its producer and makes no edge (the k13 review: a unit is built from what it links). A file
-    /// `declared` (under `outside`) is always kept: a declaration wins over every exclusion, the target folder and
-    /// pinned sources included.
+    fn generated_by(&self, file: &Path, package: &Value, kind: &str) -> Result<&[usize], String> {
+        let mut matches = self.generated.iter().filter(|(_, dir, _)| file.starts_with(dir));
+        if matches.clone().any(|(id, _, _)| id == package || kind == cjin_rows::STAT) {
+            return Ok(&[]);
+        }
+        match matches.next() {
+            Some((_, _, Producer::Units(indices))) => Ok(indices),
+            Some((_, _, Producer::Pinned)) => Ok(&[]),
+            Some((_, _, Producer::Unknown)) | None => Err(format!("{kind} {}", file.display())),
+        }
+    }
+
     pub(super) fn classify(&self, index: usize, unit: &Compilation, kinds: &mut BTreeMap<PathBuf, &'static str>,
-        dependencies: &mut BTreeSet<usize>, declared: &dyn Fn(&Path) -> bool) -> Result<(), String> {
+        dependencies: &mut BTreeSet<usize>, declared: &dyn Fn(&Path) -> bool, absent: &dyn Fn(&Path) -> bool) -> Result<(), String> {
         let mut own = BTreeSet::new();
         let mut stems = BTreeSet::new();
         let deps = self.target.join("debug/deps");
@@ -74,7 +98,7 @@ impl BuildFiles {
                 return true;
             }
             if !file.starts_with(&self.target) {
-                return !super::rows_from_dep_info::pinned_elsewhere(path);
+                return !super::pinned_elsewhere::pinned_elsewhere(path);
             }
             if *kind == cjin_rows::LIST && (self.search.contains(&file) || file == deps) {
                 return false;
@@ -82,18 +106,23 @@ impl BuildFiles {
             if *kind == cjin_rows::STAT && (self.directories.contains(&file) || own.iter().any(|p| p.starts_with(&file))) {
                 return false;
             }
-            if let Some(owner) = self.outputs.get(&file) {
-                if let Some(other) = owner.filter(|i| *i != index && *kind != cjin_rows::STAT) {
-                    dependencies.insert(other);
-                }
-            } else if !unit.owns(&file) && !own.iter().any(|dir| file.starts_with(dir))
-                && !self.generated.iter().any(|(id, dir)| *id == unit.message["package_id"] && file.starts_with(dir))
-                && !(file.parent() == Some(&deps) && stems.iter().any(|stem| {
+            let owners = if let Some(owner) = self.outputs.get(&file) {
+                Ok(owner.as_slice())
+            } else if unit.owns(&file) || own.iter().any(|dir| file.starts_with(dir))
+                || (file.parent() == Some(&deps) && stems.iter().any(|stem| {
                     let name = file.to_string_lossy();
                     name.strip_prefix(stem.to_string_lossy().as_ref()).is_some_and(|ext| ext.starts_with('.') && ext.ends_with(".o"))
                 }))
             {
-                unknown.insert(format!("{kind} {}", file.display()));
+                return false;
+            } else {
+                self.generated_by(&file, &unit.message["package_id"], kind)
+            };
+            match owners {
+                _ if *kind != cjin_rows::LIST && absent(&file) => {}
+                Ok(indices) if *kind != cjin_rows::STAT => dependencies.extend(indices.iter().copied().filter(|&i| i != index)),
+                Err(read) => { unknown.insert(read); }
+                _ => {}
             }
             false
         });
@@ -117,3 +146,7 @@ pub(super) fn combined(index: usize, edges: &[BTreeSet<usize>], rows: &[Vec<cjin
     }
     result.into_iter().collect()
 }
+
+#[cfg(test)]
+#[path = "build_files_tests.rs"]
+mod tests;

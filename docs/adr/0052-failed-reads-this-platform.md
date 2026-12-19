@@ -1,7 +1,7 @@
 # 0052: `--failed` and the earlier test list read this platform's latest whole run
 
 - **Date:** 2026-12-11
-- **Decided by:** Designer-Jin, while Bob is away, on the cli lane's question (#8869, after wo-cli-151). The cli lane
+- **Decided by:** Designer-Jin, while the owner is away, on the cli lane's question (#8869, after wo-cli-151). The cli lane
   had `--failed` read the failing tests from any platform. This ADR corrects that pick and confirms its other two.
 
 ## What changed in the spec

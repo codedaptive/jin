@@ -13,7 +13,7 @@ fn under_protected_folder_is_true_under_the_sip_folders_only() {
         ("/binx/a", false),
         ("/usrx/a", false),
         ("/usr/binary/a", true),
-        ("/Users/me/bin/sh", false),
+        ("/home/me/bin/sh", false),
         ("bin/sh", false),
     ] {
         assert_eq!(under_protected_folder(Path::new(program)), expected, "{program}");

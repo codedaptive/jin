@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-10
 - **Decided by:** Designer-Jin, from code gaps 1 and 2 of the newcomer-path review (Designer-Jin's
-  `public-docs-8351/claims.md`, section 3), raised again by Bob's second blind review (creator #8582) and asked for by
+  an internal review, section 3), raised again by the owner's second blind review (creator #8582) and asked for by
   Orc-Jin (#8584).
 
 ## What changed in the spec

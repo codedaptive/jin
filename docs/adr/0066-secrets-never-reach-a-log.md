@@ -2,9 +2,9 @@
 
 - **Date:** 2026-12-12
 - **Decided by:** creator, as a security fix-forward under rule 12, after a failing test printed its process
-  environment and the run's log in `.jin/logs/` kept the session's keys. Severity 2 was set by Designer-Jin. Bob, the
+  environment and the run's log in `.jin/logs/` kept the session's keys. Severity 2 was set by Designer-Jin. The owner, the
   same day: none of those values mattered, so the scrub is good hygiene for 1.0.0 final, not a gate on the tools in
-  use. The details below are Designer-Jin's, while Bob is away.
+  use. The details below are Designer-Jin's, while the owner is away.
 
 ## What changed in the spec
 

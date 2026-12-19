@@ -1,7 +1,7 @@
 # 0025: A path a sparse git folder leaves out is keyed as its index holds it
 
 - Date: 2026-12-08
-- Decided by: Designer-Jin, while Bob is away, answering Orc-Jin #6422 (from runners #6421) and Coord-runners #6507.
+- Decided by: Designer-Jin, while the owner is away, answering Orc-Jin #6422 (from runners #6421) and Coord-runners #6507.
   Kong's review of the orc squash that carried the first line asked for this record and for the jj wording below.
 
 ## What changed in the spec

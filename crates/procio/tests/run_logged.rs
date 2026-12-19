@@ -1,3 +1,4 @@
+// codechi:test zit
 //! Zone integration tests for logged runs, outcomes, and process-tree cleanup.
 //! These start real throwaway processes, so they are not unit tests.
 mod common;

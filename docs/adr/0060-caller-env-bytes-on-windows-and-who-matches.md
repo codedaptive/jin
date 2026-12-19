@@ -1,7 +1,7 @@
 # 0060: The bytes a caller variable's hash is taken over, and which commands match it
 
 - **Date:** 2026-12-11
-- **Decided by:** Designer-Jin, while Bob is away, on cli's question #9379. It fills two gaps in Bob's `caller_env`
+- **Decided by:** Designer-Jin, while the owner is away, on cli's question #9379. It fills two gaps in the owner's `caller_env`
   decision (2026-12-10, through creator #8690, ADR 0056).
 
 ## What changed in the spec

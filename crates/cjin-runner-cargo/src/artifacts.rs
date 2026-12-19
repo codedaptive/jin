@@ -23,14 +23,17 @@ impl Artifacts {
         }
     }
 
-    /// Include recorded compilation inputs when the harness has a traced build.
-    pub(super) fn harness(&self, runner: &Cargo, binary: &Path) -> Result<Vec<cjin_rows::Row>, String> {
+    pub(super) fn harness(&self, runner: &Cargo, binary: &Path) -> Result<Option<Vec<cjin_rows::Row>>, String> {
         let Some((stamp, producer)) = self.files.get(&resolved(binary)) else {
-            return Err(format!("no Cargo output for {}", binary.display()));
+            return Ok(None);
         };
-        let mut rows = producer.stored(runner, &stamp.hash)?.unwrap_or_default();
+        let mut rows = match producer.stored(runner, &stamp.hash)? {
+            Some(rows) => rows,
+            None if runner.reads.is_some() => return Ok(None),
+            None => Vec::new(),
+        };
         rows.extend(producer.linked.iter().cloned());
-        Ok(rows)
+        Ok(Some(rows))
     }
 
     /// The packages harness `binary` links, by cargo's id (`Cargo::linked`); None when nothing tells.
@@ -51,8 +54,8 @@ impl Artifacts {
         Ok(())
     }
 
-    /// Resolve outputs before the ordinary untracked, scratch and outside-file rules run.
     pub(super) fn register(&self, runner: &Cargo, id: &str, launched: &Path, trace: TraceInputs<'_>, learned: &mut BTreeSet<String>) {
+        runner.ctx.evaluator.forget();
         let launched = resolved(launched);
         let copies = resolved(&runner.ctx.state.join("bin"));
         let writes: BTreeSet<_> = trace.writes.iter().map(|p| resolved(p)).collect();
@@ -63,8 +66,6 @@ impl Artifacts {
             }
             let file = resolved(&path);
             let Some((before, producer)) = self.files.get(&file) else {
-                // Jin's private state may itself live inside target. Its tool links and
-                // failed bundle probes are not Cargo outputs. A real private binary still is.
                 let evaluator = runner.ctx.evaluator;
                 let private_bin = file.starts_with(&copies) && file.is_file();
                 let target = self.targets.iter().find(|dir| {
@@ -84,6 +85,11 @@ impl Artifacts {
                 }
                 if !program && !writes.contains(&file) && trace.kinds.get(&path) != Some(&cjin_rows::LIST)
                     && (self.targets.contains(&file) || self.bundle_probe(&file))
+                {
+                    continue;
+                }
+                if !writes.contains(&file) && trace.kinds.get(&path) != Some(&cjin_rows::LIST)
+                    && super::absent_untracked::absent_untracked(evaluator, runner.ctx.tracked, &path)
                 {
                     continue;
                 }

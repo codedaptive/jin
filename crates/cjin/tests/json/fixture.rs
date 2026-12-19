@@ -1,20 +1,21 @@
 // codechi:test rit
 //! Private state and a small pytest runner shared by the CLI tests.
 use ccsrv_db::OpenMode;
+use crate::cjin_under_test::cjin_under_test;
+use crate::scratch_ting::ScratchTing;
 use cjin_store_db::{open_store, Database};
 use serde_json::Value;
 use std::{fs, path::PathBuf, process::Command};
 
-pub(super) struct Fixture(pub(super) PathBuf);
+pub(super) struct Fixture(pub(super) PathBuf, ScratchTing);
 
 impl Fixture {
-    /// Use the checkout read-only with a private configuration and empty state for each test.
     pub(super) fn new() -> Self {
         static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
         let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let dir = std::env::temp_dir().join(format!("gate-{}-{n}", std::process::id()));
         fs::create_dir(&dir).unwrap();
-        let fixture = Self(dir);
+        let fixture = Self(dir, ScratchTing::new());
         fixture.config("levels=['zut','zit','rit']");
         fixture
     }
@@ -24,10 +25,7 @@ impl Fixture {
     }
 
     pub(super) fn command(&self) -> Command {
-        let mut cmd = Command::new(
-            std::env::var_os("CJIN_BIN")
-                .unwrap_or_else(|| option_env!("CARGO_BIN_EXE_cjin").expect("set CJIN_BIN").into()),
-        );
+        let mut cmd = cjin_under_test(&self.1.cjin());
         cmd.env("CJIN_CONFIG", self.0.join("jin.toml")).env("CJIN_STATE_DIR", &self.0);
         cmd
     }

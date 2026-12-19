@@ -1,7 +1,7 @@
 # 0055: `ccwuji need` is given a path that starts with `--` after `--`
 
 - **Date:** 2026-12-11
-- **Decided by:** Designer-Jin, while Bob is away, on Orc-Jin's recommendation (#8949). It settles the question
+- **Decided by:** Designer-Jin, while the owner is away, on Orc-Jin's recommendation (#8949). It settles the question
   ADR 0049 left open: whether `ccwuji need` reads a dash-led path as an option.
 
 ## What changed in the spec

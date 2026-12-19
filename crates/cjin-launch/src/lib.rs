@@ -1,20 +1,24 @@
-//! Launching the selected tests, a file's tests together, and saving each file's results as its run finishes.
 mod files;
+mod least_need;
+mod left_out_path;
 mod outcome;
 mod record;
+mod refused;
+#[cfg(test)]
+mod refused_tests;
+mod run_watched;
 mod schedule;
+mod slow_line;
+mod watch_slow;
 
 use cjin_cases::TestCase;
 use cjin_report::Report;
 use cjin_runner::{RunError, TestRun};
 use cjin_store::*;
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::OnceLock;
 use std::time::Duration;
 
-/// How the selected tests are launched, and what the launches left: the file each test is written in, the files
-/// whose cases run one per process, those whose cases run apart after diverging inputs, the tests that need the
-/// workers to themselves, each test's stored duration in milliseconds; then how many were refused, the faults, whether
-/// the tracer failed, and how many file runs were started.
 #[derive(Default)]
 pub struct Launch {
     pub files: BTreeMap<String, String>,
@@ -22,26 +26,33 @@ pub struct Launch {
     pub candidates: BTreeSet<String>,
     pub exclusive: BTreeSet<String>,
     pub durations: BTreeMap<String, i64>,
+    pub left_out: BTreeSet<String>,
+    pub left_out_folders: BTreeSet<String>,
+    pub read_left_out: Vec<(TestCase, String)>,
     pub refused: usize,
     pub faults: Faults,
     pub tracer_fault: bool,
     pub launched: usize,
-    /// How many tests the invocation's bound stopped before they ended (ruling 88).
     pub stopped: usize,
 }
 
-/// How many times a test whose run started programs Jin had not seen is rebuilt and run again in one invocation.
 const LEARNING: usize = 4;
 
+fn mark(unusable: &OnceLock<String>, call: &str, error: String) {
+    unusable.get_or_init(|| Unusable::of(&error).unwrap_or_else(|| Unusable::new(format!("{call}: {error}"))).to_string());
+}
+
+fn learn_programs(db: &dyn Store, case: &TestCase, programs: &[String], unusable: &OnceLock<String>) {
+    for program in programs {
+        if unusable.get().is_some() { return; }
+        if let Err(error) = db.learn_program(&case.id, program) {
+            mark(unusable, "learn_program", error);
+            return;
+        }
+    }
+}
+
 impl Launch {
-    /// Runs `cases` (each with why it was picked), a file's tests together in one run and `jobs` file runs at once,
-    /// in order. Before each launch, the retry of an unclear file run's tests one at a time included, `ready` is asked
-    /// whether the time that run is expected to take (`need`: its tests' stored durations, ruling 61) is left; once it says no, nothing more starts
-    /// and the rest are left pending. Each file run's results are saved as it finishes, in the order the runs finish
-    /// (ruling 51), so a run stopped or killed keeps what it finished. A test whose run started a program Jin sees for
-    /// the first time has the program learned, rebuilt by its runner, and is run again in the same invocation; one
-    /// still learning after that is refused, never left for another invocation. Only an infrastructure failure stops
-    /// the launches early.
     #[allow(clippy::too_many_arguments)]
     pub fn run(
         &mut self,
@@ -53,24 +64,20 @@ impl Launch {
         ready: impl Fn(Duration) -> bool + Sync,
         run: impl Fn(&[&TestCase]) -> Result<Vec<TestRun>, RunError> + Sync,
     ) -> Result<(), String> {
-        let units = self.units(cases);
-        let starts: Vec<usize> = units.iter().scan(0, |at, unit| {
-            let start = *at;
-            *at += unit.len();
-            Some(start)
-        }).collect();
+        let (starts, units): (Vec<_>, Vec<_>) = self.units(cases).into_iter().unzip();
         let mut left = outcome::Left { refusals: report.refusal.take().into_iter().collect(), ..outcome::Left::default() };
         let mut handled = vec![false; cases.len()];
+        let mut read_left_out = Vec::new();
         let this = &*self;
-        let learn = |unit: &[&TestCase], programs: &[String]| -> Result<(), String> {
+        let unusable = OnceLock::new();
+        let learn = |unit: &[&TestCase], programs: &[String]| {
             for case in unit {
-                for program in programs {
-                    db.learn_program(&case.id, program)?;
-                }
+                learn_programs(db, case, programs, &unusable);
             }
-            Ok(())
         };
-        let started = schedule::schedule(&units, jobs, &this.exclusive, |unit| this.need(unit), ready, run, learn, LEARNING, |unit, attempts| {
+        let started = schedule::schedule(&units, jobs, &this.exclusive, |unit| this.need(unit), ready,
+            |unit: &[&TestCase]| refused::refused(this, run_watched::run_watched(&this.file(unit[0]), || run(unit))),
+            learn, LEARNING, |unit, attempts| {
             let start = starts[unit];
             let mut completed = Vec::new();
             let mut go_on = true;
@@ -84,16 +91,13 @@ impl Launch {
                     continue;
                 }
                 handled[start + offset] = true;
-                match left.take(db, case, why, attempt, report) {
+                match left.take(db, case, why, attempt, report, &unusable) {
                     Ok(Some(run)) => completed.push(record::Completed { case, why, run }),
                     Ok(None) => {}
                     Err(()) => go_on = false,
                 }
             }
-            if let Err(error) = record::record(this, db, platform, report, completed) {
-                left.result = Err(error);
-                go_on = false;
-            }
+            record::record(this, db, platform, report, completed, &mut read_left_out, &unusable);
             go_on && left.result.is_ok()
         });
         left.launched = started;
@@ -102,11 +106,16 @@ impl Launch {
         if !left.refusals.is_empty() {
             report.refusal = Some(left.refusals.join("\n"));
         }
+        self.read_left_out.extend(read_left_out);
+        self.read_left_out.extend(left.read_left_out);
         self.refused += left.refused;
         self.faults.extend(left.faults);
         self.tracer_fault |= left.tracer_fault;
         self.launched += left.launched;
         self.stopped += left.stopped;
+        if let Some(line) = unusable.into_inner().filter(|line| !report.findings.contains(line)) {
+            report.findings.push(line);
+        }
         left.result
     }
 }

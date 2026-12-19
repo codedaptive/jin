@@ -1,0 +1,88 @@
+use super::Reports;
+use cjin_cases::{TestCase, TestKind};
+use cjin_runner::{RunError, TestRun};
+use std::collections::BTreeSet;
+
+pub(crate) fn split(cases: &[&TestCase], mut reports: Reports, code: Option<i32>, run: TestRun, stop: Option<&str>)
+    -> Result<Vec<TestRun>, RunError> {
+    let invalid = || RunError::unknown(&cases[0].id);
+    let asked: Vec<&str> = cases.iter().filter_map(|case| match &case.kind {
+        TestKind::Pytest { node } => Some(node.as_str()),
+        _ => None,
+    }).collect();
+    if asked.len() != cases.len() {
+        return Err(invalid());
+    }
+    if let Some(stray) = reports.keys().find(|node| !asked.contains(&node.as_str())) {
+        let message = format!("{}: pytest also gave a result for {stray}, which was not asked for, so no result of the run is kept.", cases[0].id);
+        return Err(reported(cases, &reports, &run).unwrap_or(RunError::Pending {
+            message, fault: None, tracer_fault: false, tree_changed: false, retry_on_change: None,
+            reads: run.rows.clone(),
+        }));
+    }
+    if cases.len() == 1 {
+        return single(cases[0], reports.remove(asked[0]), run).map(|test| vec![test]);
+    }
+    if let Some(stop) = stop {
+        return Err(stopped(cases, &asked, reports, &run, stop));
+    }
+    let failed = reports.values().any(|r| r.0 != "pass");
+    let fits = reports.values().all(|r| matches!(r.0.as_str(), "pass" | "error") || r.0 == "fail" && code == Some(1));
+    if reports.len() != cases.len() || !fits || !(code == Some(0) || code == Some(1) && failed) {
+        return Err(reported(cases, &reports, &run).unwrap_or_else(invalid));
+    }
+    let input_gap = run.gap(reports.values_mut().map(|r| &mut r.3));
+    let overhead = (run.duration_ms - reports.values().map(|r| r.2).sum::<i64>()).max(0) / cases.len() as i64;
+    Ok(asked.iter().filter_map(|node| reports.remove(*node)).map(|(outcome, output, duration, _)| {
+        let why = if outcome == "error" { output.clone() } else { String::new() };
+        let mut test = TestRun { outcome, output, why, duration_ms: overhead + duration, input_gap, ..run.clone() };
+        cjin_runner::past_limit(&mut test, duration);
+        test
+    }).collect())
+}
+
+fn stopped(cases: &[&TestCase], asked: &[&str], mut reports: Reports, run: &TestRun, stop: &str) -> RunError {
+    let input_gap = run.gap(reports.values_mut().map(|r| &mut r.3));
+    let kept: Vec<Option<TestRun>> = asked.iter().map(|node| {
+        let (outcome, output, duration, _) = reports.remove(*node)?;
+        let why = if outcome == "error" { output.clone() } else { String::new() };
+        let mut test = TestRun { outcome, output, why, duration_ms: duration, input_gap, ..run.clone() };
+        cjin_runner::past_limit(&mut test, duration);
+        Some(test)
+    }).collect();
+    if stop == "bound" {
+        let ran = std::time::Duration::from_millis(run.duration_ms.max(0) as u64);
+        return RunError::Bounded { message: cjin_runner::stopped_at_bound(&cases[0].id, ran), kept };
+    }
+    if kept.iter().all(Option::is_none) {
+        return RunError::unknown(&cases[0].id);
+    }
+    RunError::Partial(kept)
+}
+
+fn single(case: &TestCase, own: Option<(String, String, i64, BTreeSet<String>)>, run: TestRun) -> Result<TestRun, RunError> {
+    let Some((outcome, output, _, _)) = own else {
+        return if run.outcome == "error" { Ok(run) } else { Err(RunError::unknown(&case.id)) };
+    };
+    Ok(match (outcome.as_str(), run.outcome.as_str()) {
+        (said, ran) if said == ran => run,
+        ("fail", _) => TestRun { outcome, output, why: String::new(), ..run },
+        ("error", _) => TestRun { outcome, why: output.clone(), output, ..run },
+        (_, "error") => run,
+        (said, ran) => TestRun {
+            outcome: "error".into(),
+            why: format!("pytest reported {said} for it, but its summary says {ran}, so the run proves nothing"),
+            ..run
+        },
+    })
+}
+
+fn reported(cases: &[&TestCase], reports: &Reports, run: &TestRun) -> Option<RunError> {
+    let kept: Vec<Option<TestRun>> = cases.iter().map(|case| {
+        let TestKind::Pytest { node } = &case.kind else { return None };
+        let (outcome, output, duration, _) = reports.get(node).filter(|r| matches!(r.0.as_str(), "fail" | "error"))?;
+        let why = if outcome == "error" { output.clone() } else { String::new() };
+        Some(TestRun { outcome: outcome.clone(), output: output.clone(), why, duration_ms: *duration, input_gap: 0, ..run.clone() })
+    }).collect();
+    kept.iter().any(Option::is_some).then_some(RunError::Partial(kept))
+}

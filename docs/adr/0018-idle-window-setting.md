@@ -2,7 +2,7 @@
 
 - Date: 2026-12-03
 - Decided by: Designer-Jin, on Orc-Jin's question, taking Orc-Jin's pick. Section 11 already gave the idle window as
-  "600 seconds by default" but named no way to set it. Bob's rule that no zone test takes over 30 minutes (through
+  "600 seconds by default" but named no way to set it. The owner's rule that no zone test takes over 30 minutes (through
   creator, REQUIRED) made the gap matter.
 
 ## What changed in the spec

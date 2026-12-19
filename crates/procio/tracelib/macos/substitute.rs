@@ -14,12 +14,11 @@ use std::ptr;
 use crate::config::Config;
 use crate::runtime::runtime;
 
-/// The program to run in place of the one asked for, and its arguments when they change (a script's interpreter
-/// takes the script as an argument).
 pub(crate) struct Substitute {
     pub(crate) path: CString,
     pub(crate) original: Option<CString>,
     pub(crate) failure: Option<String>,
+    pub(crate) untraced: bool,
     pub(crate) argv: Option<Vec<CString>>,
 }
 
@@ -33,7 +32,6 @@ impl Substitute {
     }
 }
 
-/// The substitute for running `path` with `argv`, when there is one. Called from inside `quietly`.
 pub(crate) fn substitute(config: &Config, path: *const c_char, argv: *const *const c_char) -> Option<Substitute> {
     config.tools.as_ref()?;
     if path.is_null() {
@@ -46,6 +44,10 @@ pub(crate) fn substitute(config: &Config, path: *const c_char, argv: *const *con
     }
     let (interpreter, arg) = shebang(asked)?;
     let mut sub = runtime(config, &interpreter)?;
+    if sub.untraced {
+        sub.path = CString::new(asked).ok()?;
+        return Some(sub);
+    }
     let first = if sub.original.is_some() { CString::new(interpreter).ok()? } else { sub.path.clone() };
     let mut new_argv = vec![first];
     if let Some(arg) = arg {

@@ -7,15 +7,6 @@ use std::process::{Command, Stdio};
 use std::time::Instant;
 
 impl Swift<'_> {
-    /// Runs `cases`, all of one file, with one `swift test --skip-build` and one exact `--filter` per test, as SwiftPM is
-    /// normally run (no switch turns its sandbox off), given 30 s for each test and stopped if no test ends for 30 s;
-    /// reads each test's end from XCTest's lines and Swift Testing's xUnit file, and, when the run was stopped before
-    /// the xUnit file was written, the failures (`said_failed`) and unambiguous passes (`said_passed`) its console lines
-    /// say. A result covers what its test target is built from (its group), as the build saw it: a file of it changed
-    /// since the build leaves the tests to run again, but keeps each failure the run reported, as the failure of the
-    /// code that was built (ruling 73). A test with no end in the output is unknown (the run is retried test by test);
-    /// a result for a test not asked for refuses the run; a skipped test is an error, never a pass; a test that passed
-    /// though its own time passed 30 s is its error.
     pub(crate) fn run_untraced(&self, cases: &[&TestCase]) -> Result<Vec<TestRun>, RunError> {
         let ctx = &self.ctx;
         let case = *cases.first().ok_or_else(|| "empty swift selection".to_string())?;
@@ -46,9 +37,7 @@ impl Swift<'_> {
         }
         let mut command = Command::new(&swift);
         command.args(["test", "--skip-build", "--scratch-path"]).arg(&scratch);
-        for id in &ids {
-            command.args(["--filter", &filter(id)]);
-        }
+        command.args(crate::filter_args::filter_args(&ids));
         command.arg("--xunit-output").arg(&xunit).current_dir(ctx.evaluator.top().join(&package.root));
         command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
         self.note(UNTRACED);
@@ -62,8 +51,11 @@ impl Swift<'_> {
             Waited::Limit | Waited::Quiet => None,
         };
         let wall = started.elapsed().as_millis() as i64;
-        let (out, err) = pipes.finish();
-        let output = format!("{}{}", String::from_utf8_lossy(&out), String::from_utf8_lossy(&err));
+        let drained = pipes.drain();
+        if drained.held && status.is_some() {
+            cjin_runner::held_open(&swift);
+        }
+        let output = format!("{}{}", String::from_utf8_lossy(&drained.stdout), String::from_utf8_lossy(&drained.stderr));
         let xml = std::fs::read_to_string(&testing_xml).unwrap_or_default();
         for path in [&xunit, &testing_xml] {
             let _ = std::fs::remove_file(path);
@@ -98,6 +90,7 @@ impl Swift<'_> {
             let message = format!("{}: {moved} changed after the Swift build; its tests run again on the next build.", case.id);
             return Err(reported(&ids, &ended, &base).unwrap_or(RunError::Pending {
                 message, fault: None, tracer_fault: false, tree_changed: true, retry_on_change: None,
+                reads: Vec::new(),
             }));
         }
         let Some(status) = status else {
@@ -124,7 +117,7 @@ impl Swift<'_> {
             let message = format!(
                 "{}: swift test also gave a result for {stray}, which was not asked for, so no result of the run is kept.", case.id
             );
-            return Err(RunError::Pending { message, fault: None, tracer_fault: false, tree_changed: false, retry_on_change: None });
+            return Err(RunError::Pending { reads: Vec::new(), message, fault: None, tracer_fault: false, tree_changed: false, retry_on_change: None });
         }
         let found: Vec<Option<&End>> = ids.iter().map(|id| ended.get(id)).collect();
         if let Some(missing) = found.iter().position(Option::is_none) {

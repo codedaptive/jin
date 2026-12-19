@@ -3,9 +3,14 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+mod protected_program;
+#[cfg(test)]
+mod protected_program_tests;
+pub use protected_program::protected_program;
+
 /// These system utilities can run in place. Even without a trace their paths are inputs.
 pub const ACCEPTED_UNSEEN: &[&str] = &[
-    "true", "false", "echo", "printf", "sleep", "ps", "kill", "uname", "date", "hostname", "id", "whoami",
+    "true", "false", "echo", "printf", "sleep", "ps", "pgrep", "kill", "uname", "date", "hostname", "id", "whoami",
     "vm_stat", "sysctl", "sw_vers", "getconf", "launchctl", "lsof",
 ];
 

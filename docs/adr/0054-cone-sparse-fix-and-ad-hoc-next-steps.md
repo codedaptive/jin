@@ -1,7 +1,7 @@
 # 0054: The sparse fix in a cone folder, and an ad hoc check's next steps
 
 - **Date:** 2026-12-11
-- **Decided by:** Designer-Jin, while Bob is away, on the cli lane's question (#8918, after wo-cli-149b, ADR 0049). The
+- **Decided by:** Designer-Jin, while the owner is away, on the cli lane's question (#8918, after wo-cli-149b, ADR 0049). The
   cli lane's three picks are confirmed. The cone form is widened past the dash case after a check against git 2.56.0.
 
 ## What changed in the spec

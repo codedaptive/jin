@@ -1,8 +1,8 @@
 # 0024: A sparse folder's refusal names every path at once
 
 - Date: 2026-12-08
-- Decided by: Bob required the outcome on 2026-12-07, through creator: "a sparse folder reports every missing root
-  file at once". Designer-Jin settled its form by message the same day, while Bob is away (answers to Coord-cli
+- Decided by: the owner required the outcome on 2026-12-07, through creator: "a sparse folder reports every missing root
+  file at once". Designer-Jin settled its form by message the same day, while the owner is away (answers to Coord-cli
   #6005, #6090 and #6141, and to Orc-Jin #6163). Kong's finding on the cli squash that built it asked for the spec
   line.
 

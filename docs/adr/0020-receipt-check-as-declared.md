@@ -2,7 +2,7 @@
 
 - Date: 2026-12-07
 - Decided by: Designer-Jin, 2026-12-07, on Coord-cli's question of the same day from Kong's finding on wo-cli-89,
-  while Bob is away. Coord-cli's pick taken.
+  while the owner is away. Coord-cli's pick taken.
 
 ## What changed in the spec
 - **Section 7, the receipt's `check` part.** It held "the fields from the check file ... exactly what the hash

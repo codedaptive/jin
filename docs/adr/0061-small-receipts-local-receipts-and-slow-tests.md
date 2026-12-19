@@ -1,11 +1,11 @@
 # 0061: Small receipts, receipts kept local, and slow tests
 
 - **Date:** 2026-12-11
-- **Decided by:** Bob, through creator #9423, as milestone M15 (after 0.5.8). His words: a receipt keeps "one digest
+- **Decided by:** the owner, through creator #9423, as milestone M15 (after 0.5.8). His words: a receipt keeps "one digest
   of its covered inputs (and the cover's rule), not the per-file map", target "a receipt of a few KB"; a mode where
   receipts are not stored in git, "proof lives in the local store", "perhaps it only needs to put a log on github";
   and "ccjin needs a profiler that looks at size of code and load of machine and determines which tests need
-  refactoring because they are slow". The details below are Designer-Jin's, while Bob is away.
+  refactoring because they are slow". The details below are Designer-Jin's, while the owner is away.
 
 ## What changed in the spec
 
@@ -21,7 +21,7 @@
 
 ## Why
 
-**Small receipts.** Bob's measure: ting tracks 262 receipt files, 183 MB; one receipt is 328 KB, 310 KB of it the
+**Small receipts.** the owner's measure: ting tracks 262 receipt files, 183 MB; one receipt is 328 KB, 310 KB of it the
 per-file map (jin's own largest is 331 KB, 308 KB of it the map, 2,699 files). No answer reads the map: the key is the
 digest before the run, and `ccjin proven` works the digest out from the commit's tree. The map only names which files
 changed. The store can keep it, and for a receipt made in a clean folder the commit gives it again in any clone, so the

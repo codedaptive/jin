@@ -14,6 +14,7 @@ fn pending(message: &str, tracer_fault: bool, tree_changed: bool) -> RunError {
         fault: (!tree_changed).then(|| message.into()),
         tracer_fault,
         tree_changed, retry_on_change: None,
+        reads: Vec::new(),
     }
 }
 
@@ -99,7 +100,7 @@ fn a_lost_record_or_unannounced_child_leaves_only_its_test_pending() {
 }
 #[test]
 fn an_unseen_reader_refuses_only_its_test() {
-    let failure = pending("reader (Protected)", false, false);
+    let failure = pending("reader (NotInjected)", false, false);
     let report = fixture(&[("unseen", failure)], &["first", "last"], &["first", "unseen", "last"], 3);
     assert_eq!(report.pending[0].0.id, "unseen");
 }

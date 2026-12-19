@@ -2,7 +2,7 @@
 
 - Date: 2026-12-02, with the overlap rule settled on 2026-12-03
 - Decided by: Designer-Jin, on three questions from Coord-receipts, the first a sev 1 from the spec-guard check
-  inside a receipts request's review. The scrub rules are Bob's (2026-11-21): no host name, and the person's values
+  inside a receipts request's review. The scrub rules are the owner's (2026-11-21): no host name, and the person's values
   taken out whatever their length. This change says how the values come out of text that also holds paths.
 
 ## What changed in the spec

@@ -6,6 +6,7 @@ are `rit`.
 
 | Public operation | Condition | Test |
 |---|---|---|
+| `prove`, `--plan` | 11.9: a changed Rust, Python or Swift file in scope that no runner covers (roots, pytest's every .py, Ting's reach to a root test, a stored result's reads or build inputs) is refused (exit 3, before `--plan` output and before any build) naming the file; other kinds, deleted files and zones not visited are not | `no_runner_refuses` |
 | `prove` | The tests the change reaches run; when every test of the level holds the receipt is written, with each file's hash. | `run_and_write` |
 | `prove` | A receipt that matches the code is trusted and said: nothing below it runs. | `trust` |
 | `prove` | Each zone goes from its lowest level up; a level's receipt relies on the one below it. | `descend` |
@@ -69,3 +70,6 @@ are `rit`.
 | `prove`, `--plan` | k13 review, item 6: a test picked because a folder's list of names changed is kept only when its runner cannot tell, or says its test is built from the file added or removed (`Runner::builds_from`; Swift: the target's sources and resources as SwiftPM resolves them now), so a file SwiftPM does not build picks nothing | `cjin-acceptance: review_k13_swift::a_file_added_to_a_default_target_that_swiftpm_does_not_build_picks_none_of_its_tests` |
 | `prove` | k14 review, item 2: a build that fails for good fails every runner root it stops, each recorded; a root never visited keeps its recorded failure | `review_k14::item_2_every_root_a_failed_build_stops_is_recorded_and_none_unvisited_is_cleared` |
 | `prove`, `--plan` | k14 review, item 1: a file declaring no level is judged only from a current stored listing (`known`); a file a proof refuses is never counted in the plan's size | `cjin-acceptance: review_k14::item_1_*` |
+| `prove` | 4.23: a skipped test is not a failure and leaves its receipt partial; a real error still fails the proof. | `skipped_outcome`, `legacy_skip_error`, `genuine_error`, `mixed_error_and_skip` |
+| `prove` | 4.23, 6.7: a stored skip-only error neither blocks nor picks an unchanged test. | `stored_legacy_skip_is_not_a_reason_to_run`, `legacy_errors_do_not_dispute_or_hide_results` |
+| `answer_of` | Skips give no answer and never change another result or its id. | `only_skips`, `keeps_pass`, `keeps_failure`, `keeps_dispute` |

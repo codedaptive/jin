@@ -1,11 +1,11 @@
 # 0065: Reach on Ting, and one build for a Cargo workspace's checks
 
 - **Date:** 2026-12-12
-- **Decided by:** Bob, through creator (2026-12-12): "throughput is the first job; nothing here waits on anyone's
+- **Decided by:** the owner, through creator (2026-12-12): "throughput is the first job; nothing here waits on anyone's
   approval". Creator put two things ahead of all other work: `--reach` on Ting 1.0.0's `ccting affected`, and one
-  build when one `ccjin run` names several checks of one Cargo workspace. The fail-closed rules are Bob's own, from
+  build when one `ccjin run` names several checks of one Cargo workspace. The fail-closed rules are the owner's own, from
   the Gortex missions (2026-11-28, Jin item 2), which said they apply "to `--reach` when it resumes". The details
-  below are Designer-Jin's, while Bob is away.
+  below are Designer-Jin's, while the owner is away.
 
 ## What changed in the spec
 
@@ -28,7 +28,7 @@ any call graph, and they were Tessera's limits too, so the answer stands where t
 recorded in the receipt, and proof by reach counts only where the caller asks with `--reach-ok`. The reasons that say
 the answer is about other code (a stale index, a path not in the index, a depth cut) make the check run whole.
 
-**Failing closed.** Bob's words: the closure "includes the old paths of renamed and deleted files", and "an empty
+**Failing closed.** the owner's words: the closure "includes the old paths of renamed and deleted files", and "an empty
 plan is sealed as empty, never taken as 'run nothing because nothing matched'". Ting's index holds only the code as it
 is, so it cannot place an old path, and the check runs whole. Where Ting names no test, the reading taken is the
 closed one: the check runs whole, since a reach receipt that ran no test would prove the change on nothing.

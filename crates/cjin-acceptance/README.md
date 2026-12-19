@@ -11,7 +11,7 @@ this package alone. The fixtures use their own `jin.toml` files.
 
 ```sh
 export PATH=/opt/homebrew/bin:$HOME/.cargo/bin:$PATH RUSTC_WRAPPER=
-export CARGO_NET_OFFLINE=true CARGO_TARGET_DIR=$HOME/devlop/jin-jB/target-jB
+export CARGO_NET_OFFLINE=true CARGO_TARGET_DIR=$PWD/target
 export RUSTUP_HOME="$HOME/.rustup" CARGO_HOME="$HOME/.cargo"
 cargo build --release -p cjin
 mkdir -p crates/cjin-acceptance/target/fixtures

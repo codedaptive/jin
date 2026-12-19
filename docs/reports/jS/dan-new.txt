@@ -1,3 +1,0 @@
-1 5 327s 996 tests: 0 answered, 713 ran, 283 remaining. exit 5
-2 0 336s 996 tests: 713 answered, 283 ran, 0 remaining. exit 0
-6544	/private/tmp/jS.lakwJm/final/dan-new-state/a72f91bd7766164e84828865d3d2d7025cf4882e.db

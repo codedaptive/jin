@@ -1,8 +1,8 @@
 # 0038: A rerun that cannot run leaves the check failed, and says why
 
 - Date: 2026-12-09
-- Decided by: Designer-Jin, while Bob is away. It closes Kong's finding kzlytssp#1 and answers Coord-runners'
-  question (#7952). It is on Bob's review list, and he may reverse it.
+- Decided by: Designer-Jin, while the owner is away. It closes Kong's finding kzlytssp#1 and answers Coord-runners'
+  question (#7952). It is on the owner's review list, and he may reverse it.
 
 ## What changed in the spec
 - **Section 11, a flaky test is rerun once.** Some reruns of failing tests do not run them to an end Jin can read:
@@ -28,7 +28,7 @@
   and no next step.
 
 ## Added 2026-12-10: why a rerun did not finish
-- **Decided by:** Designer-Jin, while Bob is away, on Kong's finding rpkmpkto#2 (Orc-Jin #8056). It is on Bob's
+- **Decided by:** Designer-Jin, while the owner is away, on Kong's finding rpkmpkto#2 (Orc-Jin #8056). It is on the owner's
   review list.
 - **What changed.** Section 11's clause now says why a rerun did not finish, in the words a run's own reason would
   use. A rerun that passed the check's `limit` names the limit, and one that hung or was killed says so. The clause

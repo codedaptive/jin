@@ -1,2 +1,0 @@
-go::go_tool_version_has_no_go_prefix
-go::only_skipped_tests_are_no_tests

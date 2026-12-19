@@ -1,16 +1,15 @@
-//! Rows from a compiler's dependency file.
-
 use cjin_rows::RowSource;
 use cjin_rows::{Row, WT};
+use std::collections::BTreeSet;
 use std::path::Path;
 
-/// The worktree files a cargo dependency file (`<binary>.d`) names as compiled into its target, as `wt` rows with
-/// their hashes now. Relative paths are rustc's, relative to the workspace root `base`. A file outside the worktree
-/// is a row only when `jin.toml` declares it under `outside`: registry sources, the toolchain's and other
-/// repositories' source never make a result stale. A declared file is a row even inside the target folder: a
-/// declaration wins over every exclusion.
-pub(super) fn rows_from_dep_info(dep_info: &Path, base: &Path, target_dir: &Path, evaluator: &dyn RowSource) -> Result<Vec<Row>, String> {
-    let text = std::fs::read_to_string(dep_info).map_err(|e| format!("{}: {e}", dep_info.display()))?;
+pub(super) fn rows_from_dep_info(dep_info: &Path, base: &Path, target_dir: &Path, evaluator: &dyn RowSource, tracked: &BTreeSet<String>)
+    -> Result<Option<Vec<Row>>, String> {
+    let text = match std::fs::read_to_string(dep_info) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(format!("{}: {e}", dep_info.display())),
+    };
     let mut rows = Vec::new();
     for line in text.lines() {
         let Some((target, deps)) = line.split_once(": ") else { continue };
@@ -20,7 +19,7 @@ pub(super) fn rows_from_dep_info(dep_info: &Path, base: &Path, target_dir: &Path
         for dep in split_escaped(deps) {
             let path = normalize(&base.join(&dep));
             let declared = evaluator.declared_outside(&path);
-            if !declared && (path.starts_with(target_dir) || evaluator.private(&path)) {
+            if !declared && (super::build_output::build_output(&path, evaluator.top(), target_dir, tracked) || evaluator.private(&path)) {
                 continue;
             }
             if let Ok(rel) = path.strip_prefix(evaluator.top()) {
@@ -32,16 +31,7 @@ pub(super) fn rows_from_dep_info(dep_info: &Path, base: &Path, target_dir: &Path
     }
     rows.sort();
     rows.dedup();
-    Ok(rows)
-}
-
-/// Whether `path` is pinned by something other than its own content: a registry or git dependency's source (the lock
-/// file's rows) or the toolchain's (rustc's version row).
-pub(super) fn pinned_elsewhere(path: &Path) -> bool {
-    let home = std::env::var_os("HOME").map(std::path::PathBuf::from).unwrap_or_default();
-    let cargo = std::env::var_os("CARGO_HOME").map(std::path::PathBuf::from).unwrap_or_else(|| home.join(".cargo"));
-    let rustup = std::env::var_os("RUSTUP_HOME").map(std::path::PathBuf::from).unwrap_or_else(|| home.join(".rustup"));
-    [cargo.join("registry"), cargo.join("git"), rustup].iter().any(|dir| path.starts_with(dir))
+    Ok(Some(rows))
 }
 
 /// The space-separated paths of a make rule, with `\ ` as an escaped space.

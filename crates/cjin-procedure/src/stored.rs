@@ -1,5 +1,4 @@
-//! Answering picked tests from their stored results, reading only their history (rulings 5, 6, 8 and 32).
-use crate::answer_of;
+use crate::stored_answer::stored_answer;
 use crate::claimed::recorded;
 use crate::scope::{within, Changed, Scope};
 use crate::World;
@@ -10,38 +9,20 @@ use cjin_rows::{Row, CLAIM, LIST, NODE, STAT, WT};
 use cjin_store::{groups_for, CARGO_EVIDENCE};
 use std::collections::{BTreeMap, BTreeSet};
 
-/// The picked tests split into those a stored result answers, those held by a refusal whose inputs are unchanged,
-/// and those that must run (each with why it was picked and its stored duration in milliseconds, if any); the rows each test that runs
-/// adds to its registration, so its result says the code it was recorded at; and one line per test that read files
-/// outside its zone.
 pub(crate) struct Stored {
+    pub dropped: BTreeSet<String>,
     pub answered: Vec<(TestCase, Answer)>,
-    /// The tests ruling 39 left alone, each with its newest stored pass: answered in the report, never in a receipt
-    /// (ruling 93).
     pub spared: Vec<(TestCase, Answer)>,
     pub held: Vec<(TestCase, Vec<String>)>,
     pub to_run: Vec<(TestCase, Vec<String>)>,
     pub estimates: Vec<Option<i64>>,
-    /// The rows of the registrations that answered, by test.
     pub rows: Vec<(String, Vec<Row>)>,
-    /// The files whose cases ran apart last time, from the newest registrations of the tests to run.
     pub candidates: BTreeSet<String>,
-    /// The rows each test that runs adds to what it reads: Ting's claims at their content now (ruling 32) and, above
-    /// the zones, the code of each zone it reaches (ruling 8).
     pub claims: BTreeMap<String, Vec<Row>>,
     pub foreign: Vec<String>,
+    pub left_out: Vec<(TestCase, String)>,
 }
 
-/// One picked test of node `id` at `level`, with its file, judged against its stored results. A stored result answers
-/// only when every row of one of its registrations still holds, every such registration judged together, where: a
-/// read outside the test's zone (for a test of a zone) never makes it stale and is reported (ruling 5); each file Ting
-/// claims reaches the test (the changed files that reach it now, and every file its newest registration claimed) was
-/// recorded at its current content, and a file it never recorded does not answer (ruling 32); a test above the zones
-/// was recorded at the code now of each zone it reaches that changed and of each zone its newest registration
-/// recorded (ruling 8). A file a sparse checkout leaves out is its index entry, and it exists; a lock or toolchain
-/// file read keeps its stored hash, as `row_now` says. Ting's claims are kept as `CLAIM` rows,
-/// apart from what the tracer saw. A cargo registration from before build inputs were traced answers for nothing. A
-/// refusal whose inputs changed is retired when `retire`; otherwise nothing is written.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, changed: &Changed,
     picked: Vec<(TestCase, Vec<String>)>, files: &BTreeMap<String, String>, retire: bool) -> Result<Stored, String> {
@@ -64,8 +45,9 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
         _ => covered(row) && current(row) != row.hash,
     };
     let mut out = Stored {
+        dropped: BTreeSet::new(),
         answered: Vec::new(), spared: Vec::new(), held: Vec::new(), to_run: Vec::new(), estimates: Vec::new(), rows: Vec::new(),
-        candidates: BTreeSet::new(), claims: BTreeMap::new(), foreign: Vec::new(),
+        candidates: BTreeSet::new(), claims: BTreeMap::new(), foreign: Vec::new(), left_out: Vec::new(),
     };
     let mut retired = Vec::new();
     for (case, why) in picked {
@@ -104,22 +86,23 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
             }
             seen.extend(found);
         }
-        match answer_of(&seen) {
-            Some(mut answer) => {
-                if answer.outcome != "pass" {
-                    answer.message = store.output_for(&answer.result_id)?.unwrap_or_default();
-                }
+        match stored_answer(seen, |id| store.output_for(id))? {
+            Some(answer) => {
                 out.foreign.extend(outside_reads(scope, level, &case.id, &foreign));
                 out.rows.push((case.id.clone(), held));
                 out.answered.push((case, answer));
             }
             None => {
                 if let Some((reason, inputs)) = pending.remove(&case.id) {
-                    if inputs.iter().all(|row| world.rows.current(row) == row.hash) {
+                    if !cjin_rows::untraced_only(&reason) && inputs.iter().all(|row| world.rows.current(row) == row.hash) {
                         out.held.push((case, vec![reason]));
                         continue;
                     }
                     retired.push(case.id.clone());
+                }
+                if let Some(path) = crate::read_left_out::read_left_out(&newest_rows, &scope.left_out, &scope.tracked) {
+                    out.left_out.push((case, path));
+                    continue;
                 }
                 out.candidates.extend(newest.into_iter().flatten().filter_map(|r| r.candidate().map(str::to_owned)));
                 out.estimates.push(regs.duration_ms.get(&case.id).copied());

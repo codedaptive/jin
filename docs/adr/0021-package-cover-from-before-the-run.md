@@ -1,7 +1,7 @@
 # 0021: A run works out its package cover once, before it starts
 
 - Date: 2026-12-07
-- Decided by: Designer-Jin, on a question from runners that Orc-Jin passed on, the same day, while Bob is away.
+- Decided by: Designer-Jin, on a question from runners that Orc-Jin passed on, the same day, while the owner is away.
   Runners' and Orc-Jin's pick taken.
 
 ## What changed in the spec

@@ -1,0 +1,52 @@
+// codechi:test zut
+use super::*;
+use cjin_cases::TestKind;
+use cjin_rows::{Row, CLAIM, LIST, STAT, WT};
+use store_memory::Memory;
+
+#[test]
+fn record_drops_the_whole_file_run_only_for_left_out_reads() {
+    let [a, b] = ["A", "B"].map(|name| TestCase {
+        id: format!("p:pair.py::{name}"), runner: "p".into(),
+        kind: TestKind::Pytest { node: format!("pair.py::{name}") },
+    });
+    let ids = [a.id.clone(), b.id.clone()];
+    let dropped = vec![(a.clone(), "left/out.rs".into()), (b.clone(), "left/out.rs".into())];
+    let folder_drop = vec![(a.clone(), "left".into()), (b.clone(), "left".into())];
+    let sparse = BTreeSet::from(["left/out.rs".to_string()]);
+    let folders = BTreeSet::from(["left".to_string()]);
+    for (label, left_out, left_out_folders, kind, name, outcome, grouped, saved, expected) in [
+        ("worktree", sparse.clone(), BTreeSet::new(), WT, "left/out.rs", "pass", false, 0, &dropped),
+        ("failed open", sparse.clone(), BTreeSet::new(), WT, "left/out.rs", "fail", false, 0, &dropped),
+        ("stat", sparse.clone(), BTreeSet::new(), STAT, "left/out.rs", "pass", false, 0, &dropped),
+        ("listing", sparse.clone(), BTreeSet::new(), LIST, "left/out.rs", "fail", false, 0, &dropped),
+        ("listing a left-out folder", sparse.clone(), folders.clone(), LIST, "left", "fail", false, 0, &folder_drop),
+        ("stat of a left-out folder", sparse.clone(), folders.clone(), STAT, "left", "pass", false, 0, &folder_drop),
+        ("untyped read of a left-out folder", sparse.clone(), folders, WT, "left", "fail", false, 0, &folder_drop),
+        ("a folder only partly left out", sparse.clone(), BTreeSet::new(), LIST, "left", "fail", false, 2, &vec![]),
+        ("claim", sparse.clone(), BTreeSet::new(), CLAIM, "left/out.rs", "pass", false, 2, &vec![]),
+        ("group member", sparse, BTreeSet::new(), WT, "left/out.rs", "pass", true, 0, &dropped),
+        ("full checkout", BTreeSet::new(), BTreeSet::new(), WT, "left/out.rs", "fail", false, 2, &vec![]),
+    ] {
+        let launch = Launch { left_out, left_out_folders, ..Launch::default() };
+        let db = Memory::default();
+        let mut report = Report::default();
+        let mut omitted = Vec::new();
+        let runs = [(&a, Row::new(kind, name, "-")), (&b, Row::new(WT, "kept.rs", "hash"))]
+            .into_iter().map(|(case, row)| {
+                let (rows, group) = if grouped && case == &a {
+                    (vec![], Some(("build".into(), "hash".into(), vec![row])))
+                } else { (vec![row], None) };
+                Completed { case, why: &[], run: TestRun {
+                    input_gap: 0, outcome: outcome.into(), why: String::new(), output: String::new(),
+                    leftovers: vec![], duration_ms: 1, rows, group,
+                } }
+            }).collect();
+        record(&launch, &db, "host", &mut report, runs, &mut omitted, &OnceLock::new());
+        assert_eq!(db.observations_of(&ids).unwrap().len(), saved, "{label}");
+        assert_eq!(report.ran.len(), saved, "{label}");
+        assert!(report.pending.is_empty(), "{label}");
+        assert!(report.findings.is_empty(), "{label}");
+        assert_eq!(&omitted, expected, "{label}");
+    }
+}

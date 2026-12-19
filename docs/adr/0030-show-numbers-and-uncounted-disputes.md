@@ -1,7 +1,7 @@
 # 0030: show gives a measure's numbers, and a dispute with uncounted tests names no test
 
 - Date: 2026-12-08
-- Decided by: Designer-Jin, while Bob is away, answering cli's questions (#6726, ruled in #6727). Written into the
+- Decided by: Designer-Jin, while the owner is away, answering cli's questions (#6726, ruled in #6727). Written into the
   spec for Kong's finding vvynnpvq#3 on cli, after the build landed in 5e3846a7.
 
 ## What changed in the spec
