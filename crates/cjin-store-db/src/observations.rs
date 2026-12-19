@@ -51,13 +51,13 @@ impl Observations for Database {
     }
 
     fn save_runs(&self, runs: &[SavedRun]) -> Result<Vec<String>, String> {
-        self.check("save_runs", std::time::Instant::now())?;
+        self.marked()?;
         if runs.is_empty() { return Ok(vec![]); }
         let ids: Vec<_> = runs.iter().map(|_| new_id()).collect();
         let identity = keys(&["test", "key"]);
         let rows_of = || runs.iter().flat_map(|run| run.rows.iter().chain(run.group.into_iter().flat_map(|g| g.2))).cloned().collect();
         let failed: Vec<&str> = runs.iter().filter(|run| run.outcome != "pass").map(|run| run.test).collect();
-        self.publish(rows_of, |inputs| {
+        self.publish("save_runs", rows_of, |inputs| {
             runs.iter().zip(&ids).map(|(run, id)| super::record::Record::prepare(run, id, inputs))
                 .collect::<Result<Vec<_>, _>>()
         }, |store, records, replaced| {
