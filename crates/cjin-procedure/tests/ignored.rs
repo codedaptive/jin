@@ -137,7 +137,7 @@ fn unasked_matching_receipt_still_reports_ignored_count_once() {
 }
 
 #[test]
-fn asked_plan_refuses_touched_undeclared_file_with_only_ignored_tests() {
+fn asked_plan_runs_touched_undeclared_file_with_only_ignored_tests() {
     let mut repo = fixture();
     repo.undeclared.push("a/helper.py".into());
     repo.edit("a/helper.py", "1");
@@ -148,7 +148,8 @@ fn asked_plan_refuses_touched_undeclared_file_with_only_ignored_tests() {
     repo.include_ignored = true;
     let (plan, result) = repo.prove("zut", Some("a"), true, false);
     result.unwrap();
-    assert!(plan.refusal.as_deref().is_some_and(|line| line.contains("a/helper.py")), "{}", plan.text());
+    assert!(plan.refusal.is_none(), "{}", plan.text());
+    assert!(plan.planned.iter().any(|line| line.contains("the tests in a/helper.py, which declares no level")), "{}", plan.text());
 }
 
 #[test]
