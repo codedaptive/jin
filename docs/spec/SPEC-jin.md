@@ -758,6 +758,11 @@ the uses Ting is sure of. [r62, creator, answer]
 9.12 `init` lists the test files that carry no declaration, each with the exact line it needs. With `--undeclared`
 it prints them in a form a script can apply: `<path>\t<line>`, one per file. `init` changes no test file. [r55]
 
+A file whose `codechi:test` line names a word not in `levels` (rule 3.6) is not in that list, `--undeclared`
+included. It already carries a line, and a second would leave two declarations in one file. Its fix is the word,
+either changed to a listed level or added to `levels`. `init` names it as rule 3.6 does: the file, the word and the
+listed words. [answer]
+
 9.13 The list holds only files in which a runner lists tests (rule 3.3): never a helper, a fixture, a `conftest.py`
 or a file whose comment form Jin does not know. When a runner's listing is incomplete, `init` ends as the tool fault
 `listing-incomplete`, names the listing and writes nothing (rule 9.19). Its slower path is the same command once the
