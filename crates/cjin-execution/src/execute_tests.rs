@@ -8,7 +8,7 @@ use std::time::{Duration, SystemTime};
 use tracer_fake::Fake;
 
 #[derive(Default)]
-struct Source {
+pub(crate) struct Source {
     top: PathBuf,
     declared: Vec<PathBuf>,
     untracked: Vec<String>,

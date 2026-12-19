@@ -59,20 +59,26 @@ impl Cargo<'_> {
         }).map_err(|refused| Refused::into_error(*refused))?;
         drop(shared);
         let new: BTreeSet<_> = used.difference(&known).cloned().collect();
-        if !new.is_empty() {
-            for item in cases { self.store.remember(&item.id, &new); }
-        }
         let TestKind::Cargo { root, .. } = &case.kind else { unreachable!() };
+        run.input_gap = run.gap(&mut named);
         if inputs_not_known.get() {
-            self.learn_inputs(&mut run, cases, root, &new);
+            if let Err(error) = self.learn_inputs(&mut run, cases, root, &new) {
+                let RunError::Bounded { message, .. } = error else { return Err(error) };
+                let kept = if cases.len() == 1 {
+                    vec![Some(run)]
+                } else {
+                    Self::reported(&run, cjin_outcome::cargo_finished(&run.output, names).0)
+                };
+                return Err(RunError::Bounded { message, kept });
+            }
         } else if !new.is_empty() {
+            for item in cases { self.store.remember(&item.id, &new); }
             if let Some(kept) = self.keep_failures(&run, cases, names, root, &new) {
                 return Err(kept);
             }
             self.prepare(root, &new)?;
             return Err(RunError::Learned(new.into_iter().collect()));
         }
-        run.input_gap = run.gap(&mut named);
         Ok((run, code, stop))
     }
 }

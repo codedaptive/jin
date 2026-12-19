@@ -10,27 +10,40 @@ impl Cargo<'_> {
             return None;
         }
         let mut run = run.clone();
-        self.learn_inputs(&mut run, cases, root, new);
-        let each = run.duration_ms / cases.len().max(1) as i64;
-        Some(RunError::Partial(failures.into_iter().map(|failed| failed.map(|(outcome, output)| TestRun {
-            reason: Some(cjin_runner::Reason::Reported), duration_ms: each, outcome, output, why: String::new(), ..run.clone()
-        })).collect()))
+        let preparation = self.learn_inputs(&mut run, cases, root, new);
+        let kept = Self::reported(&run, failures);
+        Some(match preparation {
+            Err(RunError::Bounded { message, .. }) => RunError::Bounded { message, kept },
+            Err(error) => error,
+            Ok(()) => RunError::Partial(kept),
+        })
     }
 
-    pub(super) fn learn_inputs(&self, run: &mut TestRun, cases: &[&TestCase], root: &str, new: &BTreeSet<String>) {
+    pub(super) fn reported(run: &TestRun, verdicts: Vec<Option<(String, String)>>) -> Vec<Option<TestRun>> {
+        let each = run.duration_ms / verdicts.len().max(1) as i64;
+        verdicts.into_iter().map(|verdict| verdict.map(|(outcome, output)| TestRun {
+            reason: Some(cjin_runner::Reason::Reported), duration_ms: each, outcome, output, why: String::new(), ..run.clone()
+        })).collect()
+    }
+
+    pub(super) fn learn_inputs(&self, run: &mut TestRun, cases: &[&TestCase], root: &str, new: &BTreeSet<String>) -> Result<(), RunError> {
         built_from(run, root, self.program_inputs(new));
         if let Err(error) = self.prepare(root, new) {
             let reason = match error {
-                RunError::Pending { message, .. } | RunError::Fatal(message) => message,
-                other => format!("{other:?}"),
+                RunError::Bounded { .. } => return Err(error),
+                RunError::Pending { message, .. } | RunError::Fatal(message) | RunError::Gone { message }
+                | RunError::Unknown { message, .. } | RunError::LeftOut(message) => message,
+                RunError::Learned(_) => "new program inputs learned".into(),
+                RunError::Partial(_) => "only partial results available".into(),
             };
             let programs = new.iter().map(String::as_str).collect::<Vec<_>>().join(", ");
             self.notes.lock().unwrap_or_else(|e| e.into_inner()).insert(format!("could not prepare {programs}: {reason}"));
-            return;
+            return Ok(());
         }
         if let Some(store) = self.reads {
             for item in cases { self.store.learn(store, &item.id, new); }
         }
+        Ok(())
     }
 
     fn program_inputs(&self, programs: &BTreeSet<String>) -> Vec<Row> {

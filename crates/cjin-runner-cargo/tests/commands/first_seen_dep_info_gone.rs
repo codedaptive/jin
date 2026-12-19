@@ -3,7 +3,6 @@ use super::artifacts::{report, run_fixture};
 use cjin_rows::{blob_id, Row, WT};
 use cjin_runner::{RunError, Runner, TestRun};
 use cjin_store::BuildReads;
-
 #[test]
 fn a_program_whose_stored_build_reads_changed_stays_a_refusal() {
     run_fixture(|runner, case, _, outside| {
@@ -19,7 +18,6 @@ fn a_program_whose_stored_build_reads_changed_stays_a_refusal() {
         vec![report(&outside.join("debug/the-program")); 2]
     });
 }
-
 #[test]
 fn each_first_seen_program_whose_dep_info_is_gone_is_named() {
     run_fixture(|runner, case, a, b| {
@@ -41,35 +39,29 @@ fn each_first_seen_program_whose_dep_info_is_gone_is_named() {
 fn covers_hidden(run: &TestRun) {
     assert!(run.group.iter().any(|(_, _, members)| members.iter().any(|r| r.kind == WT && r.name == "hidden")), "{run:?}");
 }
-
 #[test]
-fn first_seen_missing_dep_info_keeps_a_pass() {
-    single(0, "test one ... ok\ntest result: ok. 1 passed; 0 failed", "pass");
-}
-
+fn first_seen_missing_dep_info_keeps_a_pass() { single(0, "test one ... ok\ntest result: ok. 1 passed; 0 failed", "pass"); }
 #[test]
-fn first_seen_missing_dep_info_keeps_a_failure() {
-    single(101, "test one ... FAILED\ntest result: FAILED. 0 passed; 1 failed", "fail");
-}
-
+fn first_seen_missing_dep_info_keeps_a_failure() { single(101, "test one ... FAILED\ntest result: FAILED. 0 passed; 1 failed", "fail"); }
 fn single(code: i32, output: &str, expected: &str) {
     run_fixture(|runner, case, first, _| {
         std::fs::write(super::fixture_top().join("hidden"), "unread").unwrap();
         std::fs::remove_file(first.join("debug/the-program.d")).unwrap();
-        let run = runner.run(case).unwrap();
-        assert_eq!(run.outcome, expected);
-        covers_hidden(&run);
-        let notes = runner.notes();
-        assert!(notes.iter().any(|m| m.contains("the-program") && m.contains("inputs not known")
-            && m.contains("r:a/test/suite::one")), "{notes:?}");
+        for attempt in 1..=2 {
+            let run = runner.run(case).unwrap();
+            assert_eq!(run.outcome, expected, "attempt {attempt}");
+            covers_hidden(&run);
+            let notes = runner.notes();
+            assert!(notes.iter().any(|m| m.starts_with("could not prepare a/bin/the-program:") && m.contains("dep-info")), "{notes:?}");
+            assert!(notes.iter().any(|m| m.contains("the-program (inputs not known)") && m.contains("r:a/test/suite::one")), "{notes:?}");
+        }
     }, |a, _, _, _, [build, _]| {
         let mut run = report(&a.join("debug/the-program"));
         run.code = Some(code);
         run.output = output.into();
-        vec![run, build.clone()]
+        vec![run.clone(), build.clone(), run]
     });
 }
-
 #[test]
 fn a_new_file_invalidates_wide_cover_and_a_rebuild_restores_precise_inputs() {
     use cjin_rows::{RowSource, LIST};
@@ -86,12 +78,14 @@ fn a_new_file_invalidates_wide_cover_and_a_rebuild_restores_precise_inputs() {
         covers_hidden(&wide);
         let notes = runner.notes();
         assert_eq!(notes.iter().filter(|n| n.contains("(inputs not known)")).count(), 1);
-        let listing = wide.group.as_ref().unwrap().2.iter().find(|r| r.kind == LIST && r.name == "sdk/include").unwrap();
         let evaluator = super::Evaluator::new(&top);
-        assert_eq!(evaluator.current(listing), listing.hash);
-        std::fs::write(top.join("sdk/include/new.h"), "added").unwrap();
-        evaluator.forget();
-        assert_ne!(evaluator.current(listing), listing.hash);
+        for dir in ["", "sdk/include"] {
+            let listing = wide.group.as_ref().unwrap().2.iter().find(|r| r.kind == LIST && r.name == dir).unwrap();
+            assert_eq!(evaluator.current(listing), listing.hash);
+            std::fs::write(top.join(dir).join("new.h"), "added").unwrap();
+            evaluator.forget();
+            assert_ne!(evaluator.current(listing), listing.hash);
+        }
         let precise = runner.run(case).unwrap();
         assert_eq!(precise.outcome, "pass");
         assert!(info.is_file());
@@ -104,17 +98,24 @@ fn a_new_file_invalidates_wide_cover_and_a_rebuild_restores_precise_inputs() {
         vec![run.clone(), build.clone(), run]
     });
 }
-
 #[test]
-fn first_seen_missing_dep_info_keeps_both_file_results() {
+fn first_seen_missing_dep_info_keeps_both_file_results() { mixed(false); }
+#[test]
+fn bounded_preparation_keeps_both_file_results() { mixed(true); }
+fn mixed(bounded: bool) {
     run_fixture(|runner, case, first, _| {
+        if bounded { cjin_runner::bound_invocation(std::time::Instant::now() + std::time::Duration::from_secs(120)); }
         std::fs::write(super::fixture_top().join("hidden"), "unread").unwrap();
         std::fs::remove_file(first.join("debug/the-program.d")).unwrap();
         let mut two = case.clone();
         two.id = "r:a/test/suite::two".into();
         let cjin_cases::TestKind::Cargo { name, .. } = &mut two.kind else { panic!() };
         *name = "two".into();
-        let runs = runner.run_file(&[case, &two]).unwrap();
+        let runs = match (bounded, runner.run_file(&[case, &two])) {
+            (true, Err(RunError::Bounded { kept, .. })) => kept.into_iter().map(Option::unwrap).collect(),
+            (false, Ok(runs)) => runs,
+            other => panic!("{other:?}"),
+        };
         assert_eq!(runs.iter().map(|r| r.outcome.as_str()).collect::<Vec<_>>(), ["fail", "pass"]);
         for run in &runs {
             assert_eq!(run.reason, Some(cjin_runner::Reason::Reported));
@@ -127,10 +128,9 @@ fn first_seen_missing_dep_info_keeps_both_file_results() {
         let mut run = report(&a.join("debug/the-program"));
         run.code = Some(101);
         run.output = "test one ... FAILED\ntest two ... ok\ntest result: FAILED. 1 passed; 1 failed".into();
-        vec![run, build.clone()]
+        vec![run, cjin_tracer::Traced { over_limit: bounded, ..build.clone() }]
     });
 }
-
 #[test]
 fn known_program_losing_dep_info_after_prepare_is_refused() {
     run_fixture(|runner, case, first, outside| {

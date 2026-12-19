@@ -63,12 +63,7 @@ pub fn execute(
         inputs_not_known: &mut notes,
     });
     if !notes.is_empty() {
-        built.extend(ctx.tracked.iter().map(|file| ctx.evaluator.now(cjin_rows::WT, file)));
-        let mut dirs = std::collections::BTreeSet::from([""]);
-        for file in ctx.tracked {
-            dirs.extend(file.match_indices('/').map(|(end, _)| &file[..end]));
-        }
-        built.extend(dirs.into_iter().map(|dir| ctx.evaluator.now(cjin_rows::LIST, dir)));
+        built.extend(super::widest_cover::widest_cover(ctx));
     }
     let mut read = ctx.read_rows(&run);
     read.rows.extend(derived);
@@ -141,4 +136,4 @@ fn compiler_tool(unseen: &str) -> Option<&str> {
 
 #[cfg(test)]
 #[path = "execute_tests.rs"]
-mod tests;
+pub(crate) mod tests;

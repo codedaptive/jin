@@ -9,6 +9,7 @@ mod refused;
 mod snapshot;
 mod stop;
 mod verdict;
+mod widest_cover;
 pub mod homebrew;
 mod take_protected;
 #[cfg(test)]
