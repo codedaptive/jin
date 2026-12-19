@@ -17,9 +17,8 @@ impl RegistrationIndex for Database {
         self.read("registrations_of", |store| {
                 let mut out = Registrations::default();
                 let mut sets = SetCache::default();
-                let mut shared = HashMap::new();
                 for name in tests {
-                    let selected = self.registrations_where(store, name, &mut sets, &mut shared)?;
+                    let selected = self.registrations_where(store, name, &mut sets)?;
                     out.by_test.extend(selected.by_test);
                     out.latest_key.extend(selected.latest_key);
                     out.duration_ms.extend(selected.duration_ms);
@@ -31,7 +30,7 @@ impl RegistrationIndex for Database {
     fn rows_of(&self, test: &str, key: &str) -> Result<Vec<Row>, String> {
         self.read("rows_of", |store| {
                 if let Some((_, _, digest)) = self.links_of(store, "test", test, Some(key))?.first() {
-                    return Ok(SetCache::default().rows(store, digest)?.unwrap_or_default());
+                    return Ok(SetCache::default().rows(store, digest)?.map(|rows| rows.to_vec()).unwrap_or_default());
                 }
                 let which = all_eq("registration_rows", &[("test", test), ("key", key)]);
                 let rows = store.query("registration_rows", Some(&which), &[], None, None).map_err(Db::kit)?;
@@ -43,7 +42,7 @@ impl RegistrationIndex for Database {
 
 impl Database {
     fn registrations_where(
-        &self, store: &dyn RowStore, test: &str, sets: &mut SetCache, shared: &mut HashMap<String, SharedRows>,
+        &self, store: &dyn RowStore, test: &str, sets: &mut SetCache,
     ) -> Result<Registrations, DbError> {
         let mut out = Registrations::default();
         let which = |table| eq(table, "test", test);
@@ -71,7 +70,7 @@ impl Database {
                 }
             }
         }
-        self.apply_links(store, test, sets, shared, &mut out)?;
+        self.apply_links(store, test, sets, &mut out)?;
         for (test, _) in latest.into_iter().filter(|(_, (_, ties))| *ties > 1) {
             out.by_test.remove(&test);
             out.latest_key.remove(&test);
@@ -81,17 +80,11 @@ impl Database {
     }
 
     fn apply_links(
-        &self, store: &dyn RowStore, test: &str, sets: &mut SetCache, shared: &mut HashMap<String, SharedRows>,
+        &self, store: &dyn RowStore, test: &str, sets: &mut SetCache,
         out: &mut Registrations,
     ) -> Result<(), DbError> {
         for (owner, key, digest) in self.links_of(store, "test", test, None)? {
-            if let Some(inputs) = shared.get(&digest) {
-                out.by_test.entry(owner).or_default().insert(key, inputs.clone());
-                continue;
-            }
             if let Some(inputs) = sets.rows(store, &digest)? {
-                let inputs = SharedRows::from(inputs);
-                shared.insert(digest, inputs.clone());
                 out.by_test.entry(owner).or_default().insert(key, inputs);
                 continue;
             }

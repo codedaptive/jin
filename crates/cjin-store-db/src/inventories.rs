@@ -27,7 +27,7 @@ impl Inventories for Database {
                 for (_, key, digest) in self.links_of(store, "inventory", source, None)? {
                     if let Some(inv) = by_key.get_mut(&key) {
                         if let Some(rows) = sets.rows(store, &digest)? {
-                            inv.rows = rows;
+                            inv.rows = rows.to_vec();
                         } else {
                             by_key.remove(&key);
                         }
