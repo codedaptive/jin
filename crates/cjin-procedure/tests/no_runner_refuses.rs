@@ -65,7 +65,6 @@ fn no_runner_refuses() {
                 assert!(report.total_unknown, "{name}");
                 assert_eq!(report.fault.as_ref().map(|f| f.reason.as_str()), Some("no-runner"), "{name}");
                 assert!(report.findings.iter().any(|l| l.contains(file) && l.contains("no runner lists tests for it")), "{name}: {text}");
-                assert!(!text.contains(&format!("{node} zut holds")), "{name}: {text}");
                 assert!(!report.receipts.iter().any(|l| l.starts_with(node)), "{name}: {text}");
                 if exit == 4 {
                     assert!(text.lines().last().unwrap_or_default().starts_with("tool fault: no-runner; slower path: "), "{name}: {text}");

@@ -53,6 +53,12 @@ mod stored;
 mod tracked_files;
 #[cfg(test)]
 mod tracked_files_tests;
+mod ting_not_ready;
+#[cfg(test)]
+mod ting_not_ready_tests;
+mod no_ting;
+#[cfg(test)]
+mod no_ting_tests;
 mod undeclared_test_file;
 mod unknown_level;
 #[cfg(test)]

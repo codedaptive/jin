@@ -14,5 +14,5 @@ pub(crate) fn usable(top: &Path, reach: &Reach, left_out: &BTreeSet<String>) -> 
     if stops.is_empty() {
         return Ok(());
     }
-    Err(format!("3:Ting's answer cannot be used ({}). Run ccting sync {}, then prove again.", stops.join("; "), top.display()))
+    Err(crate::ting_not_ready::ting_not_ready(top, &stops.join("; ")))
 }
