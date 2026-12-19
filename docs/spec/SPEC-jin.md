@@ -1580,10 +1580,10 @@ The tool faults, by their reason word:
 | `listing-incomplete` | `init` with a runner's listing incomplete | The same command once the runner lists its tests whole, or the declarations written by hand | 9.13 |
 | `ceiling` | `init` with a pass that would go past its ceiling | A `jin.toml` written by hand | 9.18 |
 | `file-exists` | `new-test` on an existing file | The declaration line added to that file by hand | 9.23 |
-| `unknown-level` | `new-test` with a level `levels` does not list | A listed level, or the word added to `levels` | 9.23 |
+| `unknown-level` | A verb given a level (`--level`, or `new-test`'s level) that `levels` does not list. A test file that declares such a level is not this: it runs at every level and is named (rule 3.6) | A listed level, or the word added to `levels` | 9.23, 3.6 |
 | `no-zone` | `new-test` with a zone level on a path in no zone | A path inside a zone, or the path added to a zone | 9.23 |
 | `not-forgettable` | `forget` on a pass or a plain failure | `prove` after the change | 9.27 |
-| `usage` | A verb or an option Jin does not know, or one given without the option it needs | The usage `--help` prints | 9 |
+| `usage` | A verb or an option Jin does not know, one given without the option it needs, or a `--zone` naming a zone `jin.toml` does not declare | The usage `--help` prints, or the same command with a zone `jin.toml` declares | 9 |
 | `internal` | Anything else Jin could not go around | The tests run by their own tool, without Jin | 13.1 |
 
 The feedback, by the rule that makes it:
