@@ -10,6 +10,7 @@ pub struct CargoBuild {
     pub has_lib: bool,
     pub graph: Vec<Row>,
     pub unknown: Option<String>,
+    pub untracked: BTreeSet<String>,
     pub library_target: Option<String>,
     pub library: Vec<Row>,
     pub doctests: Option<Vec<String>>,

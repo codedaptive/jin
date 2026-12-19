@@ -78,7 +78,7 @@ pub(crate) fn run_traced_macos(spec: &RunSpec, clean: &CleanRun) -> Measured<Tra
     if let Err(error) = remove_scratch_home(&folder) {
         let _ = writeln!(io::stderr(), "could not remove the trace folder {}: {error}", folder.display());
     }
-    Measured { run: TracedRun { report, processes, read, kinds, leftovers, unseen, tool_copies }, other_load }
+    Measured { run: TracedRun { report, processes, read, kinds, unseen, tool_copies }, other_load }
 }
 
 /// Makes `jin-trace-<pid>-<nanos>-<counter>` under the system temp folder, its `reports` folder (both mode 0700,

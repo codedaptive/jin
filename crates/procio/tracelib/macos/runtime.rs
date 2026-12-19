@@ -1,5 +1,6 @@
 //! Resolve a tools link back through the test's PATH on every launch. A stale
 //! link must never select yesterday's bytes or shadow a different installation.
+use crate::env_var::env_var;
 use crate::signature::{signature, Signature};
 use crate::under_protected_folder::under_protected_folder;
 use crate::signed_copy::signed_copy;
@@ -57,7 +58,6 @@ pub(super) fn runtime(config: &crate::config::Config, asked: &[u8]) -> Option<Su
     }
 }
 
-/// System programs reached through a symlink are still system programs.
 fn candidate(path: &Path) -> Option<(File, Option<&'static str>)> {
     let file = File::open(path).ok()?;
     let meta = file.metadata().ok()?;
@@ -67,9 +67,7 @@ fn candidate(path: &Path) -> Option<(File, Option<&'static str>)> {
     let bytes = crate::path_base::descriptor_path(file.as_raw_fd())?;
     let real = Path::new(OsStr::from_bytes(&bytes));
     let system = real == Path::new("/usr/libexec/path_helper") || SYSTEM.iter().any(|dir| real.starts_with(dir));
-    // A runner may require the installed linker or signer. The ordinary
-    // protected launch record still goes to every layer for its own checks.
-    if system && under_protected_folder(path) && std::env::var_os("JIN_SYSTEM_TOOLS")
+    if system && under_protected_folder(path) && env_var(c"JIN_SYSTEM_TOOLS")
         .is_some_and(|names| std::env::split_paths(&names).any(|n| Some(n.as_os_str()) == path.file_name()))
     {
         return None;
@@ -89,7 +87,7 @@ pub(super) fn is_link(tools: &Path, path: &Path) -> bool {
 }
 
 fn on_path(tools: &Path, name: &OsStr) -> Option<PathBuf> {
-    std::env::split_paths(&std::env::var_os("PATH")?)
+    std::env::split_paths(&env_var(c"PATH")?)
         .filter(|dir| dir != tools)
         .map(|dir| dir.join(name))
         .find(|p| p.metadata().is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0))

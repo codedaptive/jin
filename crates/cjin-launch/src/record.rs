@@ -57,6 +57,17 @@ fn left_out_reads(runs: &[Completed], launch: &Launch) -> Vec<(TestCase, String)
 }
 
 pub(super) fn record(
+    launch: &Launch, db: &dyn Store, platform: &str, report: &mut Report, runs: Vec<Completed>,
+    read_left_out: &mut Vec<(TestCase, String)>, unusable: &OnceLock<String>,
+) {
+    let (skipped, results): (Vec<_>, _) = runs.into_iter().partition(|done| done.run.outcome == "skipped");
+    record_results(launch, db, platform, report, results, read_left_out, unusable);
+    for done in skipped {
+        done.report(report, String::new());
+    }
+}
+
+fn record_results(
     launch: &Launch, db: &dyn Store, platform: &str, report: &mut Report, mut runs: Vec<Completed>,
     read_left_out: &mut Vec<(TestCase, String)>, unusable: &OnceLock<String>,
 ) {
@@ -66,14 +77,24 @@ pub(super) fn record(
         read_left_out.extend(dropped);
         return;
     }
-    let mut ids = publish(launch, db, platform, &mut runs, unusable).into_iter();
+    let mut clean: Vec<_> = runs.iter_mut().filter(|done| done.run.untracked.is_empty()).collect();
+    let mut ids = publish(launch, db, platform, &mut clean, unusable).into_iter();
     save_findings(launch, db, report, &runs, unusable);
     for done in runs {
-        done.report(report, ids.next().unwrap_or_default());
+        let id = if done.run.untracked.is_empty() {
+            ids.next().unwrap_or_default()
+        } else {
+            String::new()
+        };
+        done.report(report, id);
     }
 }
 
-fn publish(launch: &Launch, db: &dyn Store, platform: &str, runs: &mut [Completed], unusable: &OnceLock<String>) -> Vec<String> {
+#[path = "untracked_runs.rs"]
+mod untracked_runs;
+
+fn publish(launch: &Launch, db: &dyn Store, platform: &str, runs: &mut [&mut Completed], unusable: &OnceLock<String>) -> Vec<String> {
+    if runs.is_empty() { return Vec::new(); }
     for done in runs.iter_mut() {
         let file = launch.file(done.case);
         let candidate = done.run.input_gap > 0 || launch.candidates.contains(&file);
@@ -97,7 +118,14 @@ fn publish(launch: &Launch, db: &dyn Store, platform: &str, runs: &mut [Complete
 fn save_findings(launch: &Launch, db: &dyn Store, report: &mut Report, runs: &[Completed], unusable: &OnceLock<String>) {
     let mut findings = Vec::new();
     let mut candidates = std::collections::BTreeSet::new();
-    for Completed { case, run, .. } in runs {
+    for done @ Completed { case, run, .. } in runs {
+        untracked_runs::untracked_runs(report, done);
+        let leftover = (!run.leftovers.is_empty()).then(|| {
+            let message = format!("{} left behind {}. Remove test outputs before returning.", case.id, run.leftovers.join(", "));
+            report.findings.push(message.clone());
+            Finding::Feedback { kind: "leftover", tests: std::slice::from_ref(&case.id), message }
+        });
+        if !run.untracked.is_empty() { continue; }
         if run.input_gap > 0 && candidates.insert(launch.file(case)) {
             let file = launch.file(case);
             let message = format!("{file} is a per-case candidate. At least one case used {} fewer inputs than the file union. To require this on every machine, set [feedback] per_case = [{file:?}].", run.input_gap);
@@ -108,15 +136,9 @@ fn save_findings(launch: &Launch, db: &dyn Store, report: &mut Report, runs: &[C
                 kind: "error", test: &case.id, files: vec![case.file()], message: format!("{}: {}", case.id, run.why),
             });
         }
-        if !run.leftovers.is_empty() {
-            let finding = format!("{} left behind {}. Remove test outputs before returning.", case.id, run.leftovers.join(", "));
-            findings.push(Finding::Feedback {
-                kind: "leftover", tests: std::slice::from_ref(&case.id), message: finding.clone(),
-            });
-            report.findings.push(finding);
-        }
+        findings.extend(leftover);
     }
-    if unusable.get().is_none() {
+    if !findings.is_empty() && unusable.get().is_none() {
         if let Err(error) = db.save_findings(&findings) {
             mark(unusable, "save_findings", error);
         }

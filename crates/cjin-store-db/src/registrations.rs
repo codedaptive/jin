@@ -7,9 +7,9 @@ use ccsrv_db::{Db, DbError};
 use super::set_cache::SetCache;
 use cjin_rows::Row;
 use cjin_store::*;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 impl RegistrationIndex for Database {
-    fn latest_keys(&self, tests: &[String]) -> Result<HashMap<String, String>, String> {
+    fn latest_keys(&self, tests: &[String]) -> Result<HashMap<String, Newest>, String> {
         self.latest_keys_among(tests)
     }
     fn registrations_of(&self, tests: &[String]) -> Result<Registrations, String> {
@@ -54,35 +54,55 @@ impl Database {
         for ((owner, key), rows) in direct {
             out.by_test.entry(owner).or_default().insert(key, rows.into());
         }
-        let mut latest: HashMap<String, (i64, usize)> = HashMap::new();
+        let gone = self.apply_links(store, test, sets, &mut out)?;
+        let mut latest: Option<(i64, Newest, Option<i64>)> = None;
         for row in store.query("registrations", Some(&which("registrations")), &[], None, None).map_err(Db::kit)? {
-            let (test, time) = (text_of(&row, "test"), int_of(&row, "time"));
-            out.by_test.entry(test.clone()).or_default().entry(text_of(&row, "key")).or_default();
-            match latest.get(&test) {
-                Some((t, ties)) if time == *t => {
-                    latest.insert(test.clone(), (time, ties + 1));
+            let pair = (text_of(&row, "test"), text_of(&row, "key"));
+            let missing = gone.contains(&pair);
+            let (owner, key) = pair;
+            let newest = if missing {
+                Newest::Unusable
+            } else {
+                out.by_test.entry(owner).or_default().entry(key.clone()).or_default();
+                Newest::Usable(key)
+            };
+            let time = int_of(&row, "time");
+            match &mut latest {
+                Some((t, best, duration)) if time == *t => {
+                    *duration = None;
+                    if missing {
+                        *best = Newest::Unusable;
+                    }
                 }
-                Some((t, _)) if time < *t => {}
-                _ => {
-                    latest.insert(test.clone(), (time, 1));
-                    out.latest_key.insert(test.clone(), text_of(&row, "key"));
-                    out.duration_ms.insert(test, int_of(&row, "duration_ms"));
-                }
+                Some((t, ..)) if time < *t => {}
+                _ => latest = Some((time, newest, Some(int_of(&row, "duration_ms")))),
             }
         }
-        self.apply_links(store, test, sets, &mut out)?;
-        for (test, _) in latest.into_iter().filter(|(_, (_, ties))| *ties > 1) {
-            out.by_test.remove(&test);
-            out.latest_key.remove(&test);
-            out.duration_ms.remove(&test);
-        }
+        Self::record_latest(&mut out, test, latest);
         Ok(out)
+    }
+
+    fn record_latest(out: &mut Registrations, test: &str, latest: Option<(i64, Newest, Option<i64>)>) {
+        match latest {
+            Some((_, newest, Some(duration))) => {
+                out.latest_key.insert(test.into(), newest);
+                out.duration_ms.insert(test.into(), duration);
+            }
+            Some((_, Newest::Unusable, None)) => {
+                out.latest_key.insert(test.into(), Newest::Unusable);
+            }
+            Some((_, Newest::Usable(_), None)) => {
+                out.by_test.remove(test);
+            }
+            None => {}
+        }
     }
 
     fn apply_links(
         &self, store: &dyn RowStore, test: &str, sets: &mut SetCache,
         out: &mut Registrations,
-    ) -> Result<(), DbError> {
+    ) -> Result<HashSet<(String, String)>, DbError> {
+        let mut gone = HashSet::new();
         for (owner, key, digest) in self.links_of(store, "test", test, None)? {
             if let Some(inputs) = sets.rows(store, &digest)? {
                 out.by_test.entry(owner).or_default().insert(key, inputs);
@@ -94,12 +114,9 @@ impl Database {
                     out.by_test.remove(&owner);
                 }
             }
-            if out.latest_key.get(&owner) == Some(&key) {
-                out.latest_key.remove(&owner);
-                out.duration_ms.remove(&owner);
-            }
+            gone.insert((owner, key));
         }
-        Ok(())
+        Ok(gone)
     }
 }
 

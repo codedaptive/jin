@@ -63,9 +63,9 @@ impl BuildFiles {
         Ok(Self { target, outputs, generated, directories, search })
     }
 
-    fn generated_by(&self, file: &Path, package: &Value, kind: &str) -> Result<&[usize], String> {
+    fn generated_by(&self, file: &Path, kind: &str) -> Result<&[usize], String> {
         let mut matches = self.generated.iter().filter(|(_, dir, _)| file.starts_with(dir));
-        if matches.clone().any(|(id, _, _)| id == package || kind == cjin_rows::STAT) {
+        if kind == cjin_rows::STAT && matches.clone().next().is_some() {
             return Ok(&[]);
         }
         match matches.next() {
@@ -76,16 +76,14 @@ impl BuildFiles {
     }
 
     pub(super) fn classify(&self, index: usize, unit: &Compilation, kinds: &mut BTreeMap<PathBuf, &'static str>,
-        dependencies: &mut BTreeSet<usize>, declared: &dyn Fn(&Path) -> bool, absent: &dyn Fn(&Path) -> bool) -> Result<(), String> {
+        dependencies: &mut BTreeSet<usize>, declared: &dyn Fn(&Path) -> bool, absent: &dyn Fn(&Path) -> bool) -> BTreeSet<String> {
         let mut own = BTreeSet::new();
         let mut stems = BTreeSet::new();
         let deps = self.target.join("debug/deps");
         for p in kinds.keys().filter(|p| p.extension().is_some_and(|e| e == "d")) {
             let file = resolved(p);
             if unit.owns(&file) {
-                if file.parent() == Some(&deps) {
-                    stems.insert(file.with_extension(""));
-                }
+                stems.insert(file.with_extension(""));
                 if let Some(dir) = file.parent().filter(|d| d.ends_with("out") && d.starts_with(self.target.join("debug/build"))) {
                     own.insert(dir.to_owned());
                 }
@@ -108,45 +106,30 @@ impl BuildFiles {
             }
             let owners = if let Some(owner) = self.outputs.get(&file) {
                 Ok(owner.as_slice())
-            } else if unit.owns(&file) || own.iter().any(|dir| file.starts_with(dir))
-                || (file.parent() == Some(&deps) && stems.iter().any(|stem| {
-                    let name = file.to_string_lossy();
-                    name.strip_prefix(stem.to_string_lossy().as_ref()).is_some_and(|ext| ext.starts_with('.') && ext.ends_with(".o"))
-                }))
-            {
+            } else if own_output(unit, &file, &own, &stems) {
                 return false;
             } else {
-                self.generated_by(&file, &unit.message["package_id"], kind)
+                self.generated_by(&file, kind)
             };
             match owners {
-                _ if *kind != cjin_rows::LIST && absent(&file) => {}
+                _ if absent(&file) => {}
                 Ok(indices) if *kind != cjin_rows::STAT => dependencies.extend(indices.iter().copied().filter(|&i| i != index)),
                 Err(read) => { unknown.insert(read); }
                 _ => {}
             }
             false
         });
-        if !unknown.is_empty() {
-            return Err(format!("{} reads target files Cargo did not attribute: {unknown:?}", unit.image.display()));
-        }
-        Ok(())
+        unknown
     }
 }
 
-/// Gather the transitive inputs before publishing any unit, independent of message order.
-pub(super) fn combined(index: usize, edges: &[BTreeSet<usize>], rows: &[Vec<cjin_rows::Row>]) -> Vec<cjin_rows::Row> {
-    let mut reached = BTreeSet::new();
-    let mut pending = vec![index];
-    let mut result = BTreeSet::new();
-    while let Some(i) = pending.pop() {
-        if reached.insert(i) {
-            result.extend(rows[i].iter().cloned());
-            pending.extend(&edges[i]);
-        }
-    }
-    result.into_iter().collect()
+fn own_output(unit: &Compilation, file: &Path, own: &BTreeSet<PathBuf>, stems: &BTreeSet<PathBuf>) -> bool {
+    unit.owns(file) || own.iter().any(|dir| file.starts_with(dir)) || stems.contains(file) || stems.iter().any(|stem| {
+        file.parent() == stem.parent() && file.as_os_str().as_encoded_bytes()
+            .strip_prefix(stem.as_os_str().as_encoded_bytes())
+            .is_some_and(|ext| ext.starts_with(b".") && ext.ends_with(b".o"))
+    })
 }
-
 #[cfg(test)]
 #[path = "build_files_tests.rs"]
 mod tests;

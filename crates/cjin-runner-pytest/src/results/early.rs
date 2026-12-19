@@ -8,7 +8,7 @@ pub(crate) fn early(cases: &[&TestCase], early: &Reports) -> Option<RunError> {
         let (outcome, output, duration, _) = early.get(node)?;
         let why = if outcome == "error" { output.clone() } else { String::new() };
         Some(TestRun { leftovers: Vec::new(), reason: Some(Reason::Reported), input_gap: 0, outcome: outcome.clone(), why, output: output.clone(), duration_ms: *duration,
-            rows: Vec::new(), group: None })
+            rows: Vec::new(), group: None, untracked: Vec::new() })
     }).collect();
     kept.iter().any(Option::is_some).then_some(RunError::Partial(kept))
 }

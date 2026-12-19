@@ -1,6 +1,8 @@
 mod collected;
+mod listing_reads;
 mod failed;
 mod nodes;
+mod notes;
 mod collection;
 #[cfg(test)]
 mod collection_tests;
@@ -27,7 +29,6 @@ pub use pytest::Pytest;
 pub use pytest_bridge::Pytest;
 use cjin_rows::{session, DECL};
 use cjin_runner::{Discovery, ListingError, RunError, Runner, TestRun, Uncollected};
-use std::time::Duration;
 pub const SCAN_WRITER: &str = include_str!("writer.py");
 
 impl Runner for Pytest<'_> {
@@ -57,33 +58,29 @@ impl Runner for Pytest<'_> {
                 .map(|s| s.to_string())
                 .collect();
         let env = python_env(ctx);
-        let mut run = ctx.tracer.trace(
-            &python,
-            &args,
-            ctx.evaluator.top(),
-            &session::inherited(&ctx.config.caller_env, true),
-            &env,
-            cjin_runner::build_limit().0.min(Duration::from_secs(300)),
-            ctx.tools,
-        );
+        let (limit, bounded) = cjin_runner::build_limit();
+        let mut run = ctx.tracer.trace(&python, &args, ctx.evaluator.top(),
+            &session::inherited(&ctx.config.caller_env, true), &env, limit, ctx.tools);
+        if cjin_runner::stop_requested() {
+            return Err(cjin_runner::told_to_stop(&format!("Listing {root}")).into());
+        }
+        if run.over_limit && bounded {
+            return Err(cjin_runner::stopped_text(&format!("Listing {root}"), limit, true, "listing-timeout").into());
+        }
         let (nodes, reports) = match collection(&run.output, run.code) {
             Ok(found) => (found.nodes, Ok(found.uncollected)),
             Err(error) => (nodes::nodes(&run.output), Err(error)),
         };
         let tests: Vec<_> = nodes.into_iter().map(|node| format!("{}:{node}", runner.name)).collect();
-        let pending = |message, tracer_fault| ListingError::Pending { message, tracer_fault, tests: tests.clone() };
-        if let Some(error) = cjin_execution::startup_error(root, &run.unseen) {
-            return Err(error.into());
-        }
+        let pending = |message| ListingError::Pending { message, tracer_fault: false, tests: tests.clone() };
         let mut rows = Vec::new();
         ctx.register_utilities(&mut run, &mut rows);
         let met = cjin_execution::take_protected(&mut run.unseen);
         self.protected.lock().unwrap_or_else(|e| e.into_inner()).extend(met);
         if !run.unseen.is_empty() {
-            return Err(pending(format!("the tracer could not see {} while listing {root}.", run.unseen.join(", ")), true));
-        }
-        if !run.leftovers.is_empty() {
-            return Err(pending(format!("Listing {root} left child processes running {:?}.", run.leftovers), false));
+            self.notes.lock().unwrap_or_else(|e| e.into_inner()).insert(format!(
+                "the tracer could not see {} while listing {root}.", run.unseen.join(", ")
+            ));
         }
         let uncollected = reports.map_err(|error| {
             let message = match error {
@@ -93,17 +90,13 @@ impl Runner for Pytest<'_> {
                 }
                 Failed::Incomplete => format!("incomplete pytest listing for {root}."),
             };
-            pending(message, true)
+            pending(message)
         })?;
         let read = ctx.read_rows(&run);
-        if let Some(file) = read.untracked.first() {
-            let message = cjin_execution::untracked_read(&format!("Listing {root}"), file);
-            return Err(pending(message, false));
-        }
-        rows.extend(read.rows);
+        rows.extend(listing_reads::listing_reads(read, &|file| ctx.evaluator.now(cjin_rows::WT, file)));
         rows.extend(ctx.evaluator.list_rows(root));
         for data in run.output.lines().filter_map(|line| line.strip_prefix("CJIN_ENV ")) {
-            session_rows(ctx, data, &mut rows).map_err(|message| pending(message, true))?;
+            session_rows(ctx, data, &mut rows).map_err(|message| pending(message))?;
         }
         rows.extend(session::common(&ctx.config.caller_env).map(|key| ctx.evaluator.now(cjin_rows::ENV, key)));
         rows.push(ctx.evaluator.now(DECL, "platform"));
