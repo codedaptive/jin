@@ -651,6 +651,11 @@ against an upstream or a `--base` given. [r48, r93, answer, Bob]
 9.4 `--plan` says the same from what is known without building. A count not yet known is printed as "not yet known",
 never as 0. [r48, r68]
 
+`--plan` exits 0 when it has said its plan, whatever the plan foresees: a root whose tests are not yet known, a build
+a kept listing says fails, tests that would fail. It ran none of them, so it meets no stop of its own, and repeating it
+would not finish anything, so it never exits 5 for what it could not know. It exits 4 only for a tool fault in its own
+work, such as a git call that cannot answer (rule 13.1). [answer]
+
 9.5 `--plan` writes and creates nothing: no database, no folder, no tool link, no build. [r38]
 
 9.6 A run answered by a receipt says so in its last line: the tests the receipt holds are counted as answered. [r85]
@@ -663,6 +668,10 @@ cjin proven --level <word> [--zone <name>] [--json]
 
 9.7 `proven` is read-only. It answers for a node at a level with step 1 of the procedure, and runs nothing. It exits
 0 when every node asked for holds by a receipt that matches its code, and 1 when one does not. [r11]
+
+A node whose tests lie in a root that cannot be listed does not hold, so it is exit 1 whatever the cause. `proven`
+lists and builds nothing (rule 11.6), so a failed build, a missing tool or a listing past its deadline is never a tool
+fault of its own. Where a kept listing says why the root cannot be listed, `proven` says so. [answer]
 
 9.8 `proven` writes and creates nothing: no database, no folder, no tool link, no build. [r38]
 
