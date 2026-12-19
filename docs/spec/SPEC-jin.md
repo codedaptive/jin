@@ -478,6 +478,13 @@ could not place, its file is its test target (rule 7.5). This is never a refusal
 output names each id dropped and the tests picked in its place. A test picked for its stored failure, error or
 dispute is judged by that result instead (rule 4.18). [answer]
 
+A picked id whose test file is not in this folder is not such a gone test, and no stored result judges it. Its file
+may never have been here (another folder that shares the store recorded it), or it may have been deleted here. Either
+way the folder holds no code for that test, and a stored failure, error or dispute answers only for the same code
+(rule 4.18). The id is dropped, nothing is stored for it, nothing is picked in its place, and the output names it
+once with its missing file. Deleting a test removes it. A test whose own file is still there but whose source is
+gone is different: its build fails, and rule 11.6 names it. [answer]
+
 6.9 A test that its tool lists but runs only when asked is ignored: under Cargo, a test marked `#[ignore]`. The other
 runners list no such tests.
 
