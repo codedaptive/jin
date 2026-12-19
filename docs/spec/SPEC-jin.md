@@ -1176,7 +1176,9 @@ build starts from what an earlier build of the repository at the same base alrea
 - **The cache and its key.** Jin keeps one test build folder per base commit for each Cargo workspace and each Swift
   package, the cache, in the same place. The base commit is the commit `--base` resolves to (rule 9.2). A run whose
   base commit has no cache uses the cache of the newest commit that is an ancestor of its base. With none, it builds
-  from nothing.
+  from nothing. A cache whose commit the repository no longer holds (git has collected it) is no commit's ancestor:
+  Jin passes it over and removes it, and this is never a fault. Jin learns that the commit is gone by asking git
+  whether it exists, never from a failed ancestry check, so any other failure of git stays the fault `git` names.
 - **Filling a working folder.** When a working folder is missing or empty, Jin first fills it with a copy of the
   cache, cloned where the file system can clone. A working folder that already holds a build is used as it is.
 - **What a run may write.** A run never builds in a cache and never changes one. When its build ends without error
@@ -1260,6 +1262,11 @@ record it cannot read, a database it cannot open, a database a newer Jin wrote, 
 - **The tests it would have answered for run fresh,** as tests with no stored result do where they are picked. A
   receipt that is missing never answers, and a result that is missing never holds (rule 4.7).
 - **A record it cannot read** is passed over, and what this run saves replaces it.
+- **An older result never stands in for one Jin cannot read.** When the newest result of a test is one Jin cannot
+  read or use (its inputs cannot be read, say), the test's result is missing, even where an older result of the same
+  test can be read. The older one neither holds, nor spares the test (rule 6.6), nor answers for it as an ignored
+  test (rule 6.9): it describes code the test has run past. What can still be read of the newer record only adds to
+  selection: where its rows name a changed file, the test is picked, as by a recorded read (rule 6.4).
 - **A database it cannot open, or one a newer Jin wrote,** is left as it is. Jin saves nothing to it, keeps this
   run's results for this run only, and says so.
 - **Reading the store has a deadline.** A call's reads of the store take at most 60 seconds altogether. Past that,
