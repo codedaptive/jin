@@ -39,6 +39,7 @@ pub(crate) fn load_config(top: &Path) -> Result<JinConfig, String> {
             the zones. Or write it yourself, starting from:\n{}", path.display(), cjin_config::template_for(top))
     })?;
     let mut config = config_from_text(&text, &path).map_err(config_fault)?;
+    cjin_runner::set_limits(config.limits.test, config.limits.build);
     default_levels(&mut config, &path);
     Ok(config)
 }

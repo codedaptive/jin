@@ -63,6 +63,7 @@ fn run(args: &[String], progress: &Progress) -> Result<String, String> {
         pending = Some(text.clone());
         done.push(format!("jin.toml listed no levels; cjin init wrote {LEVELS_LINE} at its top (ruling 63)."));
     }
+    cjin_runner::set_limits(config.limits.test, config.limits.build);
     let mut config = crate::context::package_roots(&repo.top, config)?;
     let roots: usize = config.runners.iter().map(|r| r.roots.len()).sum();
     let kinds: BTreeSet<&str> = config.runners.iter().map(|r| r.kind.as_str()).collect();
