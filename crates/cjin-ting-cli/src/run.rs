@@ -52,18 +52,15 @@ impl CliTing {
         }));
         let pipes = cjin_runner::Pipes::take(&mut child);
         let status = self.wait_for_call(&mut child, args, until)?;
-        let cjin_runner::Drained { stdout, stderr, held, holders } = pipes.drain();
+        let cjin_runner::Drained { stdout, stderr, held } = pipes.drain();
         if held {
-            cjin_runner::held_open_by(&self.program.to_string_lossy(), &holders);
-        }
-        if cjin_runner::stop_requested() {
-            return Err(crate::told_to_stop::told_to_stop(args));
+            cjin_runner::held_open(&self.program.to_string_lossy());
         }
         let stderr = String::from_utf8_lossy(&stderr).into_owned();
         if !status.success() {
             return Ok((status, String::from_utf8_lossy(&stdout).into_owned(), stderr));
         }
-        let grace = Instant::now() + procio::PIPE_GRACE;
+        let grace = cjin_runner::deadline().map_or(Instant::now() + procio::PIPE_GRACE, |bound| bound.min(Instant::now() + procio::PIPE_GRACE));
         while writer.as_ref().is_some_and(|w| !w.is_finished()) && Instant::now() < grace {
             std::thread::sleep(Duration::from_millis(5));
         }
