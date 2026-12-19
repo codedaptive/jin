@@ -339,6 +339,26 @@ fn a_pending_listing_is_one_finding_and_the_call_exits_5() {
 }
 
 #[test]
+fn a_tracer_fault_listing_never_clears_a_kept_listing_failure() {
+    let mut repo = Repo::new();
+    repo.edit("a/src.py", "2");
+    repo.failing = vec!["py:a".into()];
+    repo.prove("zut", Some("a"), false, false).1.unwrap();
+    let failure = "the last listing of py:a failed";
+    let (before, checked) = repo.proven("zut", Some("a"));
+    checked.unwrap();
+    assert!(before.findings.iter().any(|line| line.contains(failure)), "{}", before.text());
+    repo.failing.clear();
+    repo.tracer_faulting = vec!["py:a".into()];
+    let (report, proved) = repo.prove("zut", Some("a"), false, false);
+    proved.unwrap();
+    assert!(report.findings.iter().any(|line| line.contains("py:a: a trace lost")), "{}", report.text());
+    let (after, checked) = repo.proven("zut", Some("a"));
+    checked.unwrap();
+    assert!(after.findings.iter().any(|line| line.contains(failure)), "{}", after.text());
+}
+
+#[test]
 fn a_pending_listing_naming_a_gone_test_changes_no_exit() {
     use cjin_rows::{Row, WT};
     use cjin_store::{Inventories, Observations, SavedRun};
