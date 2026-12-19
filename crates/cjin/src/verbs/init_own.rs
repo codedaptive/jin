@@ -1,8 +1,3 @@
-//! How many source files of its own zone each test file uses directly (ruling 63), for `cjin init`, asked of Ting in
-//! a number of questions that grows with the logarithm of the largest zone, never with the number of test files, each
-//! question one call however many test files it counts, and the calls fixed before the first is made (ruling 70).
-use super::init_progress::Progress;
-use cjin_ting_cli::CliTing;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The most classes the zones are asked in: a ceiling on the questions whatever the repository (ruling 70).
@@ -51,9 +46,12 @@ impl Asking {
         Asking { classes, filters, mixed }
     }
 
-    /// The Ting calls the counting makes, at most: two per bit of each class's widest zone, one per filter.
+    pub(crate) fn width(class: &[String], sources: &BTreeMap<String, Vec<String>>) -> usize {
+        bits(widest(class, sources))
+    }
+
     pub(crate) fn calls(&self, sources: &BTreeMap<String, Vec<String>>) -> usize {
-        self.classes.iter().map(|class| 2 * bits(widest(class, sources)) * self.filters.len()).sum()
+        self.classes.iter().map(|class| 2 * Self::width(class, sources) * self.filters.len()).sum()
     }
 }
 
@@ -63,44 +61,6 @@ fn widest(class: &[String], sources: &BTreeMap<String, Vec<String>>) -> usize {
 
 fn bits(widest: usize) -> usize {
     if widest == 0 { 0 } else { (usize::BITS - widest.saturating_sub(1).leading_zeros()).max(1) as usize }
-}
-
-pub(crate) fn own_uses(ting: &CliTing, homes: &BTreeMap<String, String>, sources: &BTreeMap<String, Vec<String>>, asking: &Asking,
-    progress: &Progress) -> Result<BTreeMap<String, usize>, String> {
-    progress.limit(asking.calls(sources));
-    let mut out = BTreeMap::new();
-    for class in &asking.classes {
-        let width = bits(widest(class, sources));
-        let mut sides: BTreeMap<String, Vec<[bool; 2]>> = BTreeMap::new();
-        for bit in 0..width {
-            for side in 0..2 {
-                let files: Vec<String> = class.iter().filter_map(|zone| sources.get(zone)).flat_map(|own| {
-                    own.iter().enumerate().filter(|(n, _)| (n >> bit) & 1 == side).map(|(_, f)| f.clone())
-                }).collect();
-                let users = users(ting, &files, &asking.filters, progress)?;
-                for user in users.into_iter().filter(|f| homes.get(f).is_some_and(|z| class.contains(z))) {
-                    sides.entry(user).or_insert_with(|| vec![[false; 2]; width])[bit][side] = true;
-                }
-            }
-        }
-        out.extend(sides.into_iter().map(|(test, seen)| (test, if seen.iter().any(|s| s[0] && s[1]) { 2 } else { 1 })));
-    }
-    Ok(out)
-}
-
-fn users(ting: &CliTing, files: &[String], filters: &[String], progress: &Progress) -> Result<Vec<String>, String> {
-    if files.is_empty() {
-        return Ok(Vec::new());
-    }
-    progress.allow(filters.len())?;
-    let (reach, calls) = ting.dependents_named(files, filters).map_err(crate::ting_refusal::ting_refusal)?;
-    progress.asked(calls);
-    let stops = reach.stops();
-    if !stops.is_empty() {
-        return Err(format!("3:Ting's answer cannot be used ({}). Run ccting sync, then cjin init again.", stops.join("; ")));
-    }
-    let (sure, _) = super::split_uses::split_uses(reach);
-    Ok(sure.into_iter().collect())
 }
 
 /// The fewest paths that name every file of `wanted` and no file of `others`: each wanted file's highest folder holding

@@ -50,7 +50,7 @@ fn reads_share_one_budget() {
     });
     both(|store| {
         store.save_run(&run("k", "pass", &[])).unwrap();
-        assert_eq!(store.registrations_of(&["a".into()]).unwrap().latest_key["a"], "k");
+        assert_eq!(store.registrations_of(&["a".into()]).unwrap().latest_key["a"], Newest::Usable("k".into()));
     });
 }
 
@@ -91,8 +91,8 @@ fn a_broken_set_is_passed_over_and_unrelated_reads_and_writes_go_on() {
     assert!(db.rows_of("a", "k").unwrap().is_empty());
     let regs = db.registrations_of(&["a".into()]).unwrap();
     assert!(regs.by_test.is_empty());
-    assert!(regs.latest_key.is_empty());
-    assert!(regs.duration_ms.is_empty());
+    assert_eq!(regs.latest_key, [("a".into(), Newest::Unusable)].into());
+    assert_eq!(regs.duration_ms, [("a".into(), 42)].into());
     assert!(db.observations_of(&["other".into()]).unwrap().is_empty());
     db.save_run(&SavedRun { test: "other", ..run("new", "pass", &[]) }).unwrap();
     db.save_run(&run("k", "pass", &rows)).unwrap();
