@@ -92,7 +92,7 @@ impl Runner for Pytest<'_> {
                 }
                 Failed::Incomplete => format!("incomplete pytest listing for {root}."),
             };
-            pending(message, true)
+            pending(message, false)
         })?;
         let read = ctx.read_rows(&run);
         if let Some(file) = read.untracked.first() {
@@ -102,7 +102,7 @@ impl Runner for Pytest<'_> {
         rows.extend(read.rows);
         rows.extend(ctx.evaluator.list_rows(root));
         for data in run.output.lines().filter_map(|line| line.strip_prefix("CJIN_ENV ")) {
-            session_rows(ctx, data, &mut rows).map_err(|message| pending(message, true))?;
+            session_rows(ctx, data, &mut rows).map_err(|message| pending(message, false))?;
         }
         rows.extend(session::common(&ctx.config.caller_env).map(|key| ctx.evaluator.now(cjin_rows::ENV, key)));
         rows.push(ctx.evaluator.now(DECL, "platform"));

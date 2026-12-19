@@ -79,6 +79,28 @@ esac"#);
     });
 }
 
+#[test]
+fn a_missing_listing_harness_is_not_a_tracer_fault() {
+    run_fixture_with_tracer(|runner, _, first, _, _| {
+        fs::remove_file(first.join("debug/suite-a")).unwrap();
+        let config = RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["a".into(), "b".into()], program: None };
+        let result = runner.list(&config, "a");
+        assert!(matches!(&result, Err(cjin_runner::ListingError::Pending { tracer_fault: false, .. })), "{:?}", result.as_ref().err());
+    }, |first, _, store, _, [build, _]| {
+        use cjin_store::BuildReads;
+        let harness = first.join("debug/suite-a");
+        script(&harness, "exit 0");
+        let hash = cjin_rows::blob_id(&fs::read(harness).unwrap());
+        let top = fixture_top();
+        for line in build.output.lines() {
+            let normalized = line.replace(first.to_str().unwrap(), "$TARGET").replace(top.to_str().unwrap(), "$TOP");
+            let key = format!("{}linked-unit:{normalized}", cjin_store::CARGO_EVIDENCE);
+            store.save_build_reads(&key, &hash, &[cjin_rows::Row::new(WT, "missing", cjin_rows::ABSENT)]).unwrap();
+        }
+        vec![build.clone()]
+    });
+}
+
 macro_rules! dep_info_gone_cases {
     ($( $name:ident: ($listing:expr, $restored:expr) ),+ $(,)?) => {
         $(#[test] fn $name() { dep_info_gone($listing, $restored); })+
