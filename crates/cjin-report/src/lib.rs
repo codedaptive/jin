@@ -1,11 +1,14 @@
+mod add_fault;
 mod bound_message;
+mod check_deadline;
+pub use check_deadline::CheckDeadline;
 use bound_message::bound_message;
 mod json;
 mod skipped;
 #[cfg(test)]
 mod json_tests;
 pub mod finish;
-use cjin_cases::TestCase;
+use cjin_cases::{TestCase, ToolFault};
 use serde_json::json;
 
 /// What the observations of a test's matching registrations say: `pass`, `fail`, `error` or `disputed`, and the
@@ -71,11 +74,15 @@ pub struct Report {
     pub pending: Vec<(TestCase, Vec<String>)>,
     pub left_out: Vec<(String, String)>,
     pub size: Option<String>,
+    pub check_deadline: Option<CheckDeadline>,
+    pub faults: Vec<ToolFault>,
     pub wide: Option<String>,
     pub refusal: Option<String>,
     pub findings: Vec<String>,
     pub feedback: Vec<Feedback>,
     pub receipts: Vec<String>,
+    pub disputed_receipt: bool,
+    pub unkept_receipt: bool,
     pub held: usize,
     pub not_run: Vec<String>,
     pub planned: Vec<String>,
@@ -135,7 +142,9 @@ impl Report {
         }
         lines.extend(self.findings.iter().map(|f| format!("finding: {f}")));
         lines.extend(self.feedback.iter().map(|f| f.text()));
+        lines.extend(self.check_deadline.iter().map(CheckDeadline::line));
         lines.push(self.summary(skipped.len()));
+        lines.extend(self.faults.iter().skip(1).chain(self.faults.first()).map(ToolFault::line));
         lines.join("\n")
     }
 
