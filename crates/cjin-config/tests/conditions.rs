@@ -77,7 +77,7 @@ fn zones_are_named_and_hold_distinct_plain_paths() {
 #[test]
 fn this_repositorys_jin_toml_files_are_valid_with_levels_and_zones() {
     let config = config_from_text(include_str!("../../../jin.toml"), "jin.toml".as_ref()).unwrap();
-    assert_eq!(config.levels, ["zut", "zit", "rit"]);
+    assert_eq!(config.levels, ["zut", "zit", "rit", "validation"]);
     assert!(config.zones.len() > 1);
     let acceptance = config_from_text(include_str!("../../cjin-acceptance/jin.toml"), "jin.toml".as_ref()).unwrap();
     assert_eq!(acceptance.levels, ["zut", "zit", "rit"]);
