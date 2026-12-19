@@ -1,6 +1,10 @@
 mod test_tmp;
 #[cfg(test)]
 mod test_tmp_tests;
+#[cfg(target_os = "macos")]
+mod unseen_of;
+#[cfg(all(test, target_os = "macos"))]
+mod unseen_of_tests;
 
 use std::collections::BTreeSet;
 use cjin_tracer::{Traced, Tracer};
@@ -92,16 +96,10 @@ impl Tracer for Procio {
             Outcome::NotInstalled => (None, format!("{program} is not installed")),
             Outcome::CouldNotStart { reason } => (None, format!("{program} could not start: {reason}")),
         };
-        let unseen = run.unseen.iter().map(|u| {
-            #[cfg(target_os = "macos")]
-            if let Some(copy) = run.tool_copies.get(&u.program)
-                .filter(|_| matches!(u.why, procio::UnseenWhy::Protected | procio::UnseenWhy::NotInjected))
-            {
-                let reason = copy.as_ref().err().map(String::as_str).unwrap_or("the signed copy did not load the tracer");
-                return format!("{} ({reason}) (Protected)", u.program.display());
-            }
-            format!("{} ({:?})", u.program.display(), u.why)
-        }).collect();
+        #[cfg(target_os = "macos")]
+        let unseen = unseen_of::unseen_of(&run.unseen, &run.tool_copies);
+        #[cfg(not(target_os = "macos"))]
+        let unseen = run.unseen;
         #[cfg(target_os = "macos")]
         let programs = run.tool_copies.into_iter().filter_map(|(path, copy)| {
             copy.ok().map(|hash| (path, hash))

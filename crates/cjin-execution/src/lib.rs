@@ -10,10 +10,6 @@ mod stop;
 mod verdict;
 mod widest_cover;
 pub mod homebrew;
-mod take_protected;
-#[cfg(test)]
-mod take_protected_tests;
-pub use take_protected::take_protected;
 use cjin_cases::JinConfig;
 use cjin_rows::RowSource;
 use cjin_tracer::Tracer;
@@ -56,12 +52,11 @@ pub struct Execution<'a> {
 }
 
 impl Execution<'_> {
-    /// Register accepted utilities for both discovery and execution. Keep other diagnoses intact.
     pub fn register_utilities(&self, run: &mut cjin_tracer::Traced, rows: &mut Vec<cjin_rows::Row>) {
         run.unseen.retain(|entry| {
             let Some(path) = cjin_tracer::accepted_unseen(entry) else { return true };
-            if !self.evaluator.private(Path::new(path)) && !self.evaluator.is_output(Path::new(path), &run.created, self.tracked) {
-                rows.push(self.evaluator.now(cjin_rows::OUT, path));
+            if !self.evaluator.private(path) && !self.evaluator.is_output(path, &run.created, self.tracked) {
+                rows.push(self.evaluator.now(cjin_rows::OUT, &path.to_string_lossy()));
             }
             false
         });

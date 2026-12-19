@@ -7,7 +7,9 @@ use store_memory::Memory;
 pub(super) use super::command_fixture::cached;
 
 #[test]
-fn a_rebuild_with_lost_reads_is_used_and_names_only_tracer_faults() {
+fn a_rebuild_with_lost_reads_is_used_and_reports_unseen_programs_in_order() {
+    use cjin_runner::{Met, UnseenProgram};
+    use procio::{Unseen, UnseenWhy::{Protected, ReadLost, TraceForbidden}};
     let Some(dir) = fixture() else { return };
     let top = dir.join("work");
     let output = work_folder(&dir, &top, "a");
@@ -28,16 +30,20 @@ esac"#));
     };
     let evaluator = Evaluator::new(&top);
     let case = TestCase::parse("r:a/test/suite::one", &config.runners[0]).unwrap();
-    let lost = "compiler (ReadLost)";
-    let protected = ["/opt/homebrew/bin/dart", "/usr/bin/codesign"];
-    let forbidden = ["/opt/homebrew/bin/dart", "/usr/bin/codesign", "/x/tool"];
-    for (unseen, compiler_seen, told, named, protected) in [
-        (None, true, false, false, &protected[..]),
-        (Some(lost), true, false, true, &protected[..]),
-        (Some(lost), false, false, true, &protected[..]),
-        (Some("/x/tool (TraceForbidden)"), true, false, false, &forbidden[..]),
-        (None, false, false, false, &protected[..]),
-        (Some(lost), true, true, false, &protected[..]),
+    let building = |program: &str, reason| UnseenProgram {
+        program: program.into(), reason, met: Met::Building { workspace: top.join("a").display().to_string() },
+    };
+    let lost = Some(("compiler", ReadLost));
+    let protected = [building("/usr/bin/codesign", Protected), building("/opt/homebrew/bin/dart", Protected)];
+    let with_loss = [vec![building("compiler", ReadLost)], protected.to_vec()].concat();
+    let forbidden = [vec![building("/x/tool", TraceForbidden)], protected.to_vec()].concat();
+    for (unseen, compiler_seen, told, expected) in [
+        (None, true, false, &protected[..]),
+        (lost.clone(), true, false, &with_loss[..]),
+        (lost.clone(), false, false, &with_loss[..]),
+        (Some(("/x/tool", TraceForbidden)), true, false, &forbidden[..]),
+        (None, false, false, &protected[..]),
+        (lost, true, true, &[]),
     ] {
         let store = Memory::default();
         let mut rebuilt = if told {
@@ -45,13 +51,10 @@ esac"#));
         } else {
             recompiled(&fresh)
         };
-        rebuilt.unseen.extend(unseen.map(String::from));
+        rebuilt.unseen.extend(unseen.clone().map(|(program, why)| Unseen { program: program.into(), why }));
         if !compiler_seen { rebuilt.processes.clear(); }
-        rebuilt.unseen.extend([
-            "/usr/bin/codesign (cannot prepare traced copy: code signature has entitlements) (Protected)".into(),
-            "/opt/homebrew/bin/dart (Protected)".into(),
-            "/usr/bin/codesign (the signed copy did not load the tracer) (Protected)".into(),
-        ]);
+        rebuilt.unseen.extend(["/usr/bin/codesign", "/bin/echo", "/opt/homebrew/bin/dart", "/usr/bin/codesign"]
+            .map(|program| Unseen { program: program.into(), why: Protected }));
         let test = Traced { reads: [output.join("debug/the-program")].into(), ..Default::default() };
         let tracer = tracer_fake::Fake::new([fresh.clone(), rebuilt, test.clone(), test]);
         let ctx = Execution {
@@ -60,6 +63,7 @@ esac"#));
         };
         let runner = Cargo::new(ctx).with_build_reads(&store);
         let result = runner.run(&case);
+        assert_eq!(runner.unseen_programs(), expected, "{unseen:?} {compiler_seen} {told}");
         if told {
             let Err(cjin_runner::RunError::Bounded { message, .. }) = result else { panic!("{result:?}") };
             assert!(cjin_runner::ended_by_stop(&message), "{message}");
@@ -67,13 +71,12 @@ esac"#));
             assert!(runner.notes().is_empty(), "{:?}", runner.notes());
         } else {
             let Err(cjin_runner::RunError::Learned(keys)) = result else { panic!("{unseen:?} {compiler_seen}: {result:?}") };
-            assert_eq!(runner.protected(), protected, "{unseen:?} {compiler_seen}");
             assert_eq!(keys, ["a/bin/the-program"]);
             assert!(store.programs(&case.id).unwrap().is_empty());
             store.learn_program(&case.id, &keys[0]).unwrap();
             let run = runner.run(&case).unwrap();
             let notes = runner.notes();
-            assert_eq!(notes.iter().any(|note| note.contains(lost)), named, "{unseen:?} {compiler_seen}: {notes:?}");
+            assert!(!notes.iter().any(|note| note.contains("compiler") || note.contains("/x/tool")), "{notes:?}");
             assert!(!notes.iter().any(|note| note.contains("TraceForbidden")), "{notes:?}");
             let built = run.group.as_ref().map(|(_, _, members)| members.clone()).unwrap_or_default();
             assert_eq!(built.contains(&evaluator.now(WT, "the-program")), compiler_seen, "{unseen:?}: {run:?}");

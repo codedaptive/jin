@@ -2,7 +2,9 @@
 use super::{execute, Command, Execution, RunError, TestCase};
 use cjin_cases::TestKind;
 use cjin_rows::{ReadRows, Row, RowSource, ABSENT, OUT, WT};
+use cjin_runner::{Met, UnseenProgram};
 use cjin_tracer::Traced;
+use procio::{Unseen, UnseenWhy::{ReadLost, TraceForbidden, TracerCannotStart}};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
@@ -49,7 +51,7 @@ impl RowSource for Source {
 #[test]
 fn execute_told_quiet_run_is_not_a_startup_fault() {
     let tracer = Fake::new([Traced {
-        told: true, code: None, unseen: vec!["suite (TracerCannotStart)".into()], ..Default::default()
+        told: true, code: None, unseen: vec![Unseen { program: "suite".into(), why: TracerCannotStart }], ..Default::default()
     }]);
     let ctx = Execution {
         config: &Default::default(), tracked: &BTreeSet::new(), evaluator: &Source { top: "/repo".into(), ..Default::default() },
@@ -144,8 +146,10 @@ fn execute_refuses_a_run_whose_declared_outside_file_changed() {
         ("created", vec![Row::new(OUT, MODEL, ABSENT)], Some(MODEL), vec![], vec![], true),
         ("unchanged", vec![Row::new(OUT, MODEL, "fixed")], None, vec![], vec![], false),
         ("undeclared read", vec![Row::new(OUT, LIB, "fixed")], Some(LIB), vec![], vec![], false),
-        ("compiler", vec![], Some("/usr/bin/cc"), vec!["/usr/bin/cc (Protected)".into()], vec![], false),
-        ("utility", vec![], Some("/usr/bin/true"), vec!["/usr/bin/true (Protected)".into()], vec![], false),
+        ("compiler", vec![], Some("/usr/bin/cc"),
+            vec![Unseen { program: "/usr/bin/cc".into(), why: procio::UnseenWhy::Protected }], vec![], false),
+        ("utility", vec![], Some("/usr/bin/true"),
+            vec![Unseen { program: "/usr/bin/true".into(), why: procio::UnseenWhy::Protected }], vec![], false),
         ("tracked lock gone", vec![Row::new(WT, LOCK, "older")], Some(LOCK), vec![], vec![LOCK], false),
         ("untracked lock gone", vec![Row::new(WT, LOCK, "older")], Some(LOCK), vec![], vec![], true),
         ("declared tracked lock gone", vec![Row::new(WT, DECLARED_LOCK, "older")], Some(DECLARED_LOCK), vec![],
@@ -187,7 +191,7 @@ fn execute_refuses_a_run_whose_declared_outside_file_changed() {
 fn classify_run(
     cases: usize, code: Option<i32>, output: &str, untracked: Vec<String>, trace: Traced,
     classify: impl FnOnce(crate::TraceInputs<'_>) -> Result<(), String>,
-) -> (Result<super::TestRun, Box<super::Refused>>, Vec<String>, Vec<String>) {
+) -> (Result<super::TestRun, Box<super::Refused>>, Vec<String>, Vec<String>, Vec<UnseenProgram>) {
     let mut traced = Traced { code, told: code.is_none(), output: output.into(), ..trace };
     if traced.reads.is_empty() {
         traced.reads = ["/repo/bin/codeteam-land".into()].into();
@@ -208,14 +212,15 @@ fn classify_run(
         rows: vec![], graph: None, quiet: None, grace: Duration::ZERO,
         untracked: Vec::new(),
     };
+    let programs = std::cell::RefCell::new(Vec::new());
     let notes = std::cell::RefCell::new(Vec::new());
     let faults = std::cell::RefCell::new(Vec::new());
     let result = execute(
-        &ctx, &case, SystemTime::UNIX_EPOCH, command, classify, &|_| {},
+        &ctx, &case, SystemTime::UNIX_EPOCH, command, classify, &|entry| programs.borrow_mut().push(entry),
         &|note| notes.borrow_mut().push(note.to_owned()),
         &|fault| faults.borrow_mut().push(fault.to_owned()),
     );
-    (result, notes.into_inner(), faults.into_inner())
+    (result, notes.into_inner(), faults.into_inner(), programs.into_inner())
 }
 
 #[test]
@@ -228,7 +233,7 @@ fn unknown_inputs_keep_the_result_and_cover_every_tracked_file() {
         (2, 0, "1 passed in 0.01s", true, "pass", vec![note]),
         (1, 0, "1 passed in 0.01s", false, "pass", vec![]),
     ] {
-        let (result, named, faults) = classify_run(cases, Some(code), output, vec![], Traced::default(), |trace| {
+        let (result, named, faults, _) = classify_run(cases, Some(code), output, vec![], Traced::default(), |trace| {
             if unknown { trace.inputs_not_known.push(note.into()); }
             Ok(())
         });
@@ -250,13 +255,14 @@ fn unknown_inputs_keep_the_result_and_cover_every_tracked_file() {
 #[test]
 fn execute_keeps_results_without_a_trace() {
     use std::cell::RefCell;
-    for (untracked, unseen, expected, named, programs) in [
-        (vec![], "test (TracerCannotStart)", Ok("fail"), true, vec![]),
-        (vec![], "echo (TraceForbidden)", Ok("fail"), false, vec!["echo"]),
-        (vec!["other".into()], "test (TracerCannotStart)", Ok("fail"), true, vec![]),
+    for (untracked, program, reason) in [
+        (vec![], "test", TracerCannotStart),
+        (vec![], "echo", TraceForbidden),
+        (vec!["other".into()], "test", TracerCannotStart),
     ] {
         let tracer = Fake::new([Traced {
-            code: Some(1), output: "1 failed in 0.01s".into(), unseen: vec![unseen.into()], ..Default::default()
+            code: Some(1), output: "1 failed in 0.01s".into(),
+            unseen: vec![Unseen { program: program.into(), why: reason.clone() }], ..Default::default()
         }]);
         let ctx = Execution {
             config: &Default::default(), tracked: &BTreeSet::new(), evaluator: &Source { untracked, ..Default::default() },
@@ -269,20 +275,16 @@ fn execute_keeps_results_without_a_trace() {
             program: "python".into(), cases: 1, args: vec![], cwd: "/repo".into(), env: vec![],
             rows: vec![], graph: None, quiet: None, grace: Duration::ZERO, untracked: Vec::new(),
         };
-        let protected = RefCell::new(Vec::new());
+        let unseen = RefCell::new(Vec::new());
         let faulted = RefCell::new(Vec::new());
         let result = execute(&ctx, &case, SystemTime::UNIX_EPOCH, command, |_| Ok(()),
-            &|program| protected.borrow_mut().push(program.to_owned()), &|_inputs_not_known| {},
+            &|entry| unseen.borrow_mut().push(entry), &|_inputs_not_known| {},
             &|fault| faulted.borrow_mut().push(fault.to_owned()));
-        let actual = result.as_ref().map(|run| run.outcome.as_str()).map_err(|e| match &e.error {
-            RunError::Pending { .. } => "Pending",
-            other => panic!("{other:?}"),
-        });
-        assert_eq!(actual, expected, "{unseen}");
-        let faulted = faulted.into_inner();
-        assert_eq!(faulted.len(), usize::from(named), "{unseen}: {faulted:?}");
-        assert!(faulted.iter().all(|fault| fault.contains(unseen)), "{unseen}: {faulted:?}");
-        assert_eq!(protected.into_inner(), programs, "{unseen}");
+        assert_eq!(result.map_err(|e| e.error).unwrap().outcome, "fail", "{program}");
+        assert!(faulted.into_inner().is_empty(), "{program}");
+        assert_eq!(unseen.into_inner(), [UnseenProgram {
+            program: program.into(), reason, met: Met::Running { test: "p:test".into() },
+        }]);
     }
 }
 
@@ -296,7 +298,7 @@ fn execute_preserves_worktree_reads_for_refused_and_untracked_runs() {
         ("deselected test", Some(5), "1 deselected in 0.00s", vec![], false, "gone"),
         ("told to stop", None, "", vec![], false, "told"),
     ] {
-        let (result, named, faults) = classify_run(1, code, output, untracked, Traced::default(), |trace| {
+        let (result, named, faults, _) = classify_run(1, code, output, untracked, Traced::default(), |trace| {
             if unknown { trace.inputs_not_known.push("/repo/prog (inputs not known): p:test".into()); }
             Ok(())
         });
@@ -321,8 +323,7 @@ fn execute_preserves_worktree_reads_for_refused_and_untracked_runs() {
 
 #[test]
 fn execute_keeps_results_beside_a_tracer_fault_and_holds_only_on_edit() {
-    let unseen = "child (ReadLost)";
-    assert_eq!(cjin_tracer::accepted_unseen(unseen), None);
+    let unseen = Unseen { program: "child".into(), why: ReadLost };
     let mut failed = Vec::new();
     for (label, code, output) in [
         ("pass", 0, "1 passed in 0.01s"),
@@ -335,10 +336,10 @@ fn execute_keeps_results_beside_a_tracer_fault_and_holds_only_on_edit() {
     ] {
         let result = std::panic::catch_unwind(|| {
             let trace = Traced {
-                unseen: if label.starts_with("unseen") { vec![unseen.into()] } else { vec![] },
+                unseen: if label.starts_with("unseen") { vec![unseen.clone()] } else { vec![] },
                 ..Default::default()
             };
-            let (result, named, faults) = classify_run(1, Some(code), output, vec![], trace, |inputs| {
+            let (result, named, faults, programs) = classify_run(1, Some(code), output, vec![], trace, |inputs| {
                 if label == "edited" { *inputs.changed = Some("src/x.py".into()); }
                 Ok(())
             });
@@ -350,6 +351,7 @@ fn execute_keeps_results_beside_a_tracer_fault_and_holds_only_on_edit() {
                 }) if message == &cjin_rows::changed_while("src/x.py", "p:test")), "{label}: {result:?}");
                 return;
             }
+            assert!(faults.is_empty(), "{label}: {faults:?}");
             let run = result.unwrap();
             if let Some(expected) = label.strip_prefix("unseen ") {
                 assert_eq!(run.outcome, expected, "{label}");
@@ -359,11 +361,12 @@ fn execute_keeps_results_beside_a_tracer_fault_and_holds_only_on_edit() {
                     let row = Row::new(kind, file, "fixed");
                     assert!(!run.group.iter().any(|(_, _, rows)| rows.contains(&row)), "{label}: {row:?}");
                 }
-                assert!(matches!(faults.as_slice(), [fault] if fault.contains(unseen)),
-                    "{label}: {faults:?}");
+                assert_eq!(programs, [UnseenProgram {
+                    program: "child".into(), reason: ReadLost, met: Met::Running { test: "p:test".into() },
+                }]);
             } else {
                 assert_eq!(run.outcome, label);
-                assert!(faults.is_empty(), "{label}: {faults:?}");
+                assert!(programs.is_empty());
             }
         });
         if result.is_err() { failed.push(label); }

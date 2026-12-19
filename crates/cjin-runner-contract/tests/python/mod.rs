@@ -32,16 +32,18 @@ fn pytest_keeps_results_and_reports_tracer_faults() {
         let listing = Traced {
             code: Some(0),
             output: "warning::not_a_node\nCJIN_NODE sample/test_a.py::test_one\nCJIN_COUNT 1\n".into(),
-            unseen: vec!["/usr/bin/ssh-keygen (cannot prepare traced copy: code signature has entitlements) (Protected)".into()],
-            ..Default::default()
+            ..unseen(("/usr/bin/ssh-keygen", UnseenWhy::Protected))
         };
         let tracer = Fake::new([listing, unseen(UNSEEN), unseen(LOST), unseen(START)]);
         let runner = Pytest::new(Execution { tracer: &tracer, ..ctx });
         assert_eq!(runner.list(config, "sample").unwrap().tests, [ID]);
-        assert_eq!(runner.protected(), ["/usr/bin/ssh-keygen"]);
+        assert_eq!(runner.unseen_programs(), [UnseenProgram {
+            program: "/usr/bin/ssh-keygen".into(), reason: UnseenWhy::Protected,
+            met: Met::Listing { root: "sample".into() },
+        }]);
         for cause in [UNSEEN, LOST, START] {
-            check_fault(&runner, config, ID, cause);
-            assert_fault_note(&runner.notes(), ID, cause);
+            check_fault(&runner, config, ID, cause.clone());
+            assert_running(&runner.unseen_programs(), ID, cause);
         }
         let calls = tracer.calls.lock().unwrap();
         assert_eq!(calls.len(), 4);
@@ -62,6 +64,28 @@ fn pytest_keeps_results_and_reports_tracer_faults() {
         assert_eq!(calls[1].args[3], "none,none");
         assert_eq!(calls[1].args[4], format!("{}.nodes", calls[1].args[2]));
         assert_eq!(&calls[1].args[5..], ["-p", "no:cacheprovider", "--rootdir=.", "-q", "sample/test_a.py"]);
+    });
+}
+
+#[test]
+fn listing_keeps_distinct_programs_in_first_seen_order() {
+    fixture("pytest", &[], |ctx| {
+        let tracer = Fake::new([Traced {
+            code: Some(0), output: "CJIN_NODE sample/test_a.py::test_one\nCJIN_COUNT 1\n".into(),
+            unseen: vec![
+                Unseen { program: "reader".into(), why: UnseenWhy::NotInjected },
+                Unseen { program: "child".into(), why: UnseenWhy::ReadLost },
+                Unseen { program: "reader".into(), why: UnseenWhy::NotInjected },
+            ],
+            ..Default::default()
+        }]);
+        let runner = Pytest::new(Execution { tracer: &tracer, ..ctx });
+        runner.list(&ctx.config.runners[0], "sample").unwrap();
+        let met = Met::Listing { root: "sample".into() };
+        assert_eq!(runner.unseen_programs(), [
+            UnseenProgram { program: "reader".into(), reason: UnseenWhy::NotInjected, met: met.clone() },
+            UnseenProgram { program: "child".into(), reason: UnseenWhy::ReadLost, met },
+        ]);
     });
 }
 
@@ -101,13 +125,15 @@ fn listing_keeps_inventory_and_reports_tracer_fault() {
     fixture("pytest", &[], |ctx| {
         let tracer = Fake::new([Traced {
             code: Some(0), output: "CJIN_NODE sample/test_a.py::test_one\nCJIN_COUNT 1\n".into(),
-            unseen: vec![LOST.into()], ..Default::default()
+            ..unseen(LOST)
         }]);
         let runner = Pytest::new(Execution { tracer: &tracer, ..ctx });
         assert_eq!(runner.list(&ctx.config.runners[0], "sample").unwrap().tests, [ID]);
-        let notes = runner.notes();
-        assert_eq!(notes.len(), 1);
-        assert_fault_note(&notes, "sample", LOST);
+        assert!(runner.notes().is_empty());
+        assert_eq!(runner.unseen_programs(), [UnseenProgram {
+            program: "child".into(), reason: UnseenWhy::ReadLost,
+            met: Met::Listing { root: "sample".into() },
+        }]);
     });
 }
 

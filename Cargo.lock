@@ -142,8 +142,8 @@ dependencies = [
 
 [[package]]
 name = "ccsrv-db"
-version = "1.0.0"
-source = "git+https://github.com/codedaptive/ccsrvlib?tag=v1.0.0#8a4d757660aad5169da74540ffda11dc5d937a98"
+version = "1.1.0"
+source = "git+https://github.com/codedaptive/ccsrvlib?tag=v1.1.0#fd41b6b1aa95bc929c47c11c32b01e069c992eda"
 dependencies = [
  "libc",
  "persistence-kit",
@@ -302,6 +302,7 @@ dependencies = [
  "cjin-runner",
  "cjin-tracer",
  "cjin-tree",
+ "procio",
  "tempfile",
  "tracer-fake",
 ]
@@ -441,6 +442,7 @@ dependencies = [
  "cjin-ting",
  "cjin-tracer",
  "cjin-tracer-procio",
+ "procio",
  "serde_json",
  "store-memory",
  "tempfile",
@@ -462,6 +464,7 @@ dependencies = [
  "cjin-ting",
  "cjin-tracer",
  "cjin-tracer-procio",
+ "procio",
  "runner-fake",
  "store-memory",
  "tempfile",
@@ -558,6 +561,9 @@ dependencies = [
 [[package]]
 name = "cjin-tracer"
 version = "2.0.15"
+dependencies = [
+ "procio",
+]
 
 [[package]]
 name = "cjin-tracer-contract"
