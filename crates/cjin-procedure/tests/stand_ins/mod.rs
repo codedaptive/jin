@@ -76,6 +76,7 @@ pub struct Repo {
     pub peak: std::sync::atomic::AtomicUsize,
     pub said: Mutex<Vec<String>>,
     pub lists: BTreeMap<String, Vec<String>>,
+    pub built_lists: BTreeMap<String, Vec<String>>,
     pub probes: BTreeMap<String, Vec<String>>,
     pub compiled: BTreeMap<String, Vec<String>>,
     pub listed: Mutex<Vec<String>>,
@@ -124,7 +125,7 @@ impl Repo {
             file_of_error: None, outside: BTreeMap::new(), refuse: false, unreadable: None, unreadable_output: None, unusable: None, unusable_at: None, save_fails: None, sparse: Vec::new(), zones: Vec::new(), listed: Mutex::default(),
             roots: ["a", "b", "top"].map(String::from).to_vec(), cargo_roots: vec!["a".into()], swift_roots: Vec::new(), probes: BTreeMap::new(), compiled: BTreeMap::new(),
             budget: None, jobs: 1, said: Mutex::default(), kill: None, peak: Default::default(), listing_rows: false, prepared: Mutex::default(),
-            lists: BTreeMap::new(),
+            lists: BTreeMap::new(), built_lists: BTreeMap::new(),
             newest_unusable: Vec::new(),
             store: Memory::default(),
             requested_blobs: Mutex::default(),
@@ -306,12 +307,13 @@ impl Repo {
             }).collect();
             let present = |f: &String| if self.states.contains_key(f) && !self.sparse.contains(f) { "f" } else { "-" };
             rows.extend(self.probes.get(test).into_iter().flatten().map(|f| Row::new(STAT, f.as_str(), present(f))));
-            rows.extend(self.lists.get(test).into_iter().flatten().map(|folder| Row::new(LIST, folder, "-")));
-            let group = self.compiled.get(test).map(|files| {
-                let members: Vec<Row> = files.iter().map(|f| match self.outside.get(f) {
+            rows.extend(self.lists.get(test).into_iter().flatten().map(|folder| Row::new(LIST, folder, self.state(folder))));
+            let group = (self.compiled.contains_key(test) || self.built_lists.contains_key(test)).then(|| {
+                let mut members: Vec<Row> = self.compiled.get(test).into_iter().flatten().map(|f| match self.outside.get(f) {
                     Some(state) => Row::new(OUT, f.as_str(), state.as_str()),
                     None => Row::new(WT, f.as_str(), self.state(f)),
                 }).collect();
+                members.extend(self.built_lists.get(test).into_iter().flatten().map(|folder| Row::new(LIST, folder, self.state(folder))));
                 let row = cjin_rows::group_row(&format!("build:{test}"), &members);
                 rows.push(row.clone());
                 (format!("build:{test}"), row.hash, members)
