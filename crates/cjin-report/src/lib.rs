@@ -1,15 +1,43 @@
 mod add_fault;
+mod add_slower_path;
+mod slower_path;
+mod slower_reason;
+mod slower_reason_tool;
+mod slower_reason_word;
+pub use slower_path::SlowerPath;
+pub use slower_reason::SlowerReason;
+#[cfg(test)]
+mod add_fault_tests;
+#[cfg(test)]
+mod add_slower_path_tests;
+#[cfg(test)]
+mod slower_reason_tool_tests;
+#[cfg(test)]
+mod slower_reason_word_tests;
 mod bound_message;
 mod check_deadline;
+mod feedback;
+mod full_set;
+pub use feedback::Feedback;
 pub use check_deadline::CheckDeadline;
-use bound_message::bound_message;
+pub use full_set::full_set;
+pub use bound_message::bound_message;
 mod json;
+mod not_kept;
+mod not_kept_reason;
+mod ran;
+pub use not_kept::NotKept;
+pub use not_kept_reason::NotKeptReason;
+pub use ran::Ran;
 mod skipped;
 #[cfg(test)]
+mod full_set_tests;
+#[cfg(test)]
 mod json_tests;
+#[cfg(test)]
+mod text_tests;
 pub mod finish;
 use cjin_cases::{TestCase, ToolFault};
-use serde_json::json;
 
 /// What the observations of a test's matching registrations say: `pass`, `fail`, `error` or `disputed`, and the
 /// newest observation's id (the result id).
@@ -21,49 +49,6 @@ pub struct Answer {
     pub message: String,
 }
 
-/// One kind of inefficiency: the tests, the nature (always given) and the recommendation (None when `jin.toml`
-/// turns recommendations off).
-pub struct Feedback {
-    pub kind: String,
-    pub tests: Vec<String>,
-    pub nature: String,
-    pub recommendation: Option<String>,
-}
-
-impl Feedback {
-    /// The two lines the model reads.
-    pub fn text(&self) -> String {
-        let head = format!("inefficient tests detected: {}", self.nature);
-        match &self.recommendation {
-            Some(r) => format!("{head}\nrecommendation: {r}"),
-            None => head,
-        }
-    }
-
-    /// Encodes the finding, including a null recommendation when disabled.
-    pub fn json(&self) -> serde_json::Value {
-        json!({"kind": self.kind, "tests": self.tests, "nature": self.nature, "recommendation": self.recommendation})
-    }
-}
-
-/// One test that ran.
-pub struct Ran {
-    pub case: TestCase,
-    pub outcome: String,
-    pub why_error: String,
-    pub seconds: f64,
-    pub result_id: String,
-    pub output: String,
-    /// What it read and what it was built from (its result's group).
-    pub rows: Vec<cjin_rows::Row>,
-    /// What it was seen to read while it ran alone, a file also compiled into it included (ruling 69).
-    pub reads: Vec<cjin_rows::Row>,
-    /// The files it was built from, apart from what it read (ruling 57: never a read outside its zone).
-    pub compiled: std::collections::BTreeSet<String>,
-    pub why: Vec<String>,
-    pub duration_ms: i64,
-}
-
 #[derive(Default)]
 pub struct Report {
     pub exit: i32,
@@ -73,10 +58,14 @@ pub struct Report {
     pub remaining: usize,
     pub pending: Vec<(TestCase, Vec<String>)>,
     pub left_out: Vec<(String, String)>,
+    pub last_results: std::collections::BTreeMap<String, String>,
     pub size: Option<String>,
     pub check_deadline: Option<CheckDeadline>,
     pub faults: Vec<ToolFault>,
+    pub slower_paths: Vec<SlowerPath>,
     pub wide: Option<String>,
+    pub wide_store: bool,
+    pub wide_ting: Option<String>,
     pub refusal: Option<String>,
     pub findings: Vec<String>,
     pub feedback: Vec<Feedback>,
@@ -88,6 +77,7 @@ pub struct Report {
     pub planned: Vec<String>,
     pub plan: bool,
     pub total_unknown: bool,
+    pub not_kept: std::collections::BTreeMap<String, NotKept>,
 }
 
 fn result_id(id: &str) -> Option<&str> {
@@ -134,7 +124,8 @@ impl Report {
         }));
         lines.extend(self.pending.iter().map(|(case, why)| format!("not run {} ({})", case.id, why.join(", "))));
         for (name, path) in &self.left_out {
-            lines.push(format!("left out {name}: this folder does not hold {path}"));
+            let last = self.last_results.get(name).map_or_else(String::new, |result| format!("; last result: {result}"));
+            lines.push(format!("left out {name}: this folder does not hold {path}{last}"));
         }
         lines.extend(self.not_run.iter().map(|line| format!("not run: {line}")));
         if let Some(refusal) = &self.refusal {
@@ -149,7 +140,9 @@ impl Report {
     }
 
     fn summary(&self, skipped: usize) -> String {
-        let wide = self.wide.as_ref().map_or_else(String::new, |reason| format!("full set, Ting not used: {reason}. "));
+        let wide = self.wide.as_ref().map_or_else(String::new, |reason| {
+            format!("{}. ", full_set(reason, self.wide_store, self.wide_ting.as_deref()))
+        });
         if self.plan {
             let size = if self.size.is_some() { "how many tests would run is the size line's to say" } else { "nothing would run" };
             return format!("plan: nothing was listed, run or written; {size}. {wide}exit {}", self.exit);
