@@ -44,13 +44,16 @@ impl Swift<'_> {
         command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
         self.note(UNTRACED);
         let started = Instant::now();
+        if cjin_runner::stop_requested() {
+            return Err(RunError::Bounded { message: cjin_runner::told_to_stop(&case.id), kept: vec![None; cases.len()] });
+        }
         let mut child = cjin_runner::own_group(&mut command).spawn().map_err(|e| format!("4:{swift} test: {e}"))?;
         let (pipes, watch) = cjin_runner::Pipes::watched(&mut child, test_ended);
         let (limit, by_bound) = cjin_runner::test_limit(cases.len());
         let waited = wait_watched(&mut child, limit, (cases.len() > 1).then_some((&watch, TEST_DEADLINE)))?;
         let status = match waited {
             Waited::Exited(status) => Some(status),
-            Waited::Limit | Waited::Quiet => None,
+            Waited::Limit | Waited::Quiet | Waited::Told => None,
         };
         let wall = started.elapsed().as_millis() as i64;
         let drained = pipes.drain();
@@ -98,6 +101,9 @@ impl Swift<'_> {
         let Some(status) = status else {
             if waited == Waited::Quiet {
                 return Err(RunError::Partial(finished(&ids, &ended, &base)));
+            }
+            if waited == Waited::Told {
+                return Err(RunError::Bounded { message: cjin_runner::told_to_stop(&case.id), kept: finished(&ids, &ended, &base) });
             }
             if by_bound {
                 return Err(RunError::Bounded { message: cjin_runner::stopped_at_bound(&case.id, limit), kept: finished(&ids, &ended, &base) });
