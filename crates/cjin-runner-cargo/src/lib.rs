@@ -47,6 +47,9 @@ mod ask_ting;
 mod place_names;
 mod kept_places;
 mod build_cargo;
+mod build_with_dep_info;
+mod clean_packages;
+mod dep_info_gone;
 mod cargo_build;
 mod cargo_graph;
 mod bounded_text;
@@ -80,6 +83,7 @@ mod run_command;
 mod runner_for_cargo;
 mod validated_copy;
 mod workspace_meta;
+mod package_of;
 mod packages;
 mod roots;
 pub use packages::packages;
@@ -103,30 +107,24 @@ pub struct Cargo<'a> {
     outputs: Mutex<artifacts::Artifacts>,
     parallel: std::sync::atomic::AtomicBool,
     access: std::sync::RwLock<()>,
+    rebuilt: Mutex<BTreeSet<String>>,
     builds: Mutex<HashMap<String, Result<CargoBuild, String>>>,
     metadata: Mutex<HashMap<PathBuf, Arc<serde_json::Value>>>,
     listing_only: bool,
     ting: Option<&'a (dyn cjin_ting::Ting + Sync)>,
-    /// Where Ting placed each listed test, by id (ruling 58): a file, or the folder of the test target a test Ting
-    /// cannot place belongs to, ending in `/` (ruling 81).
     placed: Mutex<HashMap<String, String>>,
-    /// The files known by what compiled them to hold a test module alone: compiled into a test harness, not into the
-    /// library or program itself (ruling 77).
     modules: Mutex<BTreeSet<String>>,
     slot: Mutex<HashMap<PathBuf, PathBuf>>,
     base: Option<String>,
     started: Mutex<bool>,
     notes: Mutex<BTreeSet<String>>,
     protected: Mutex<BTreeSet<String>>,
-    /// What the compiler read for each local package this invocation built, by cargo's id: for what is linked into its
-    /// users, its library and build script apart (ruling 79).
     compiled: Mutex<HashMap<String, compiled_inputs::Compiled>>,
-    /// The packages whose kept placements were read this invocation.
     places_loaded: Mutex<BTreeSet<String>>,
 }
 impl<'a> Cargo<'a> {
     pub fn new(ctx: Execution<'a>, visible: &'a BTreeSet<String>) -> Self {
-        Self { ctx, visible, base: None, started: Mutex::new(false), parallel: Default::default(), access: Default::default(), reads: None, store: Default::default(), outputs: Mutex::default(), builds: Mutex::default(), metadata: Mutex::default(), listing_only: false, ting: None, placed: Mutex::default(), modules: Mutex::default(), slot: Mutex::default(), notes: Mutex::default(), protected: Mutex::default(), compiled: Mutex::default(), places_loaded: Mutex::default() }
+        Self { ctx, visible, base: None, started: Mutex::new(false), parallel: Default::default(), access: Default::default(), reads: None, store: Default::default(), outputs: Mutex::default(), builds: Mutex::default(), rebuilt: Mutex::default(), metadata: Mutex::default(), listing_only: false, ting: None, placed: Mutex::default(), modules: Mutex::default(), slot: Mutex::default(), notes: Mutex::default(), protected: Mutex::default(), compiled: Mutex::default(), places_loaded: Mutex::default() }
     }
     /// Use the repository's compilation evidence for harnesses and products alike.
     pub fn with_build_reads(mut self, reads: &'a (dyn cjin_store::BuildReads + Sync)) -> Self {
