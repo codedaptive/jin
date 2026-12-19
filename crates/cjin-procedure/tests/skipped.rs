@@ -60,8 +60,6 @@ fn stored_legacy_skip_is_not_a_reason_to_run() {
     for output in [
         "=== 1 skipped in 0.01s ===",
         "the runner did not run exactly one test: 1 skipped",
-        "the runner did not run exactly one test: test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s",
-        "\nrunning 1 test\ntest m::t ... ignored\n\ntest result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n",
     ] {
         let repo = Repo::new();
         let test = id("a/test_two.py");
@@ -78,4 +76,33 @@ fn stored_legacy_skip_is_not_a_reason_to_run() {
         assert!(!text.contains("not a pass"), "{output}: {text}");
         assert!(text.contains("nothing to prove"), "{output}: {text}");
     }
+}
+
+macro_rules! stored_legacy_cargo_error {
+    ($($name:ident: $output:expr),+ $(,)?) => {
+        $(#[test]
+        fn $name() {
+            use cjin_store::{Observations, SavedRun};
+            let mut repo = Repo::new();
+            let file = "a/tests/legacy.rs";
+            let test = "rs:a/test/legacy::works".to_string();
+            repo.states.insert(file.into(), "1".into());
+            repo.base.insert(file.into(), "1".into());
+            repo.declared.push((file.into(), "zit".into()));
+            repo.outcomes.insert(test.clone(), "pass".into());
+            repo.store.save_run(&SavedRun {
+                test: &test, key: "cargo-v3:current", rows: &[], duration_ms: 1, platform: "test", outcome: "error",
+                output: $output, caller: "prove", group: None,
+            }).unwrap();
+            let (report, proved) = repo.prove("zit", Some("a"), false, false);
+            assert!(proved.is_ok(), "{proved:?} {}", report.text());
+            assert_eq!(report.exit, 0, "{}", report.text());
+            assert_eq!(stand_ins::ran(&report), [test], "{}", report.text());
+        })+
+    };
+}
+
+stored_legacy_cargo_error! {
+    stored_legacy_cargo_error_summary_runs_again: "the runner did not run exactly one test: test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+    stored_legacy_cargo_error_output_runs_again: "\nrunning 1 test\ntest m::t ... ignored\n\ntest result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n",
 }
