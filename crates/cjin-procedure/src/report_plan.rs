@@ -14,6 +14,8 @@ impl Run<'_> {
         }
         if !self.decided.is_empty() {
             report.size = said_base(Some(self.plan_size()?), report.default_base.as_deref(), true);
+        } else if report.default_base.is_some() {
+            report.size = said_base(Some("size: this proof would run no test.".into()), report.default_base.as_deref(), true);
         }
         Ok(())
     }
