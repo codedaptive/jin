@@ -39,3 +39,36 @@ fn stored_doc_test_error_does_not_answer_after_a_build_input_changes() {
         println!("{label}: passed");
     }
 }
+
+#[test]
+fn holding_keys_and_prove_agree_on_a_stored_doc_test_error() {
+    for (label, reads, holds) in [
+        ("read outside the zone", true, true),
+        ("built from another zone", false, false),
+    ] {
+        let mut repo = repo_with_doc_test();
+        if reads {
+            repo.reads.insert(TEST.into(), vec!["b/src.py".into()]);
+            repo.compiled.insert(TEST.into(), vec!["a/src/governor.rs".into()]);
+        }
+        repo.edit("a/src/governor.rs", "2");
+        let (first, proved) = repo.prove("zut", Some("a"), false, false);
+        assert!(proved.is_ok(), "{label}: first prove failed: {:?}", proved.err());
+        assert!(first.ran.iter().any(|run| run.case.id == TEST && run.outcome == "error"),
+            "{label}: doc test did not store an error: {}", first.text());
+
+        repo.edit("b/src.py", "2");
+        let keys = repo.with_world(|world| {
+            let states = world.repo.file_states(world.top).unwrap();
+            let registrations = world.store.registrations_of(&[TEST.into()]).unwrap();
+            let groups = cjin_store::groups_for(world.store,
+                registrations.by_test.values().flatten().flat_map(|(_, rows)| rows.iter())).unwrap();
+            cjin_procedure::holding_keys(world.config, &states, world.rows, TEST, &registrations, &groups)
+        });
+        assert_eq!(!keys.is_empty(), holds, "{label}: holding keys: {keys:?}");
+        let (report, proved) = repo.prove("zut", Some("a"), false, false);
+        assert!(proved.is_ok(), "{label}: second prove failed: {:?}", proved.err());
+        assert_eq!(report.answered.iter().any(|(case, _)| case.id == TEST), holds, "{label}: {}", report.text());
+        assert_eq!(ran(&report).contains(&TEST.to_string()), !holds, "{label}: {}", report.text());
+    }
+}

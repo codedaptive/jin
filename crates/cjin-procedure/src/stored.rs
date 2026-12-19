@@ -1,13 +1,13 @@
 use crate::stored_answer::stored_answer;
 use crate::stored_result::StoredResult;
-use crate::claimed::recorded;
+use crate::judge::Judge;
 use crate::scope::{within, Changed, Scope};
 use crate::unbuilt::unbuilt;
 use crate::World;
 use cjin_cases::{TestCase, TestKind};
 use cjin_nodes::ROOT;
 use cjin_report::Answer;
-use cjin_rows::{Row, CLAIM, LIST, NODE, STAT, WT};
+use cjin_rows::{Row, CLAIM, NODE, WT};
 use cjin_store::{groups_for, Newest, CARGO_EVIDENCE};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -33,18 +33,16 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
     let observations = store.observations_of(&ids)?;
     let groups = groups_for(store, regs.by_test.values().flatten().flat_map(|(_, rows)| rows))?;
     let mut pending = store.pending_of(&ids)?;
-    let current = |row: &Row| match row.kind.as_str() {
-        NODE => scope.code(&row.name).0,
-        _ => world.rows.current(row),
-    };
     let reach = scope.reach.get(&changed.files);
     let node = scope.node(id);
-    let covered = |row: &Row| id == ROOT || !matches!(row.kind.as_str(), WT | STAT | LIST) || within(&node.paths, &row.name);
+    let inside = |path: &str| id == ROOT || within(&node.paths, path);
     let checked = |file: &str| crate::claimed::file_checked(&scope.states, world.rows, file);
-    let stale = |row: &Row| match row.kind.as_str() {
-        CLAIM => checked(&row.name) != row.hash,
-        WT | STAT => covered(row) && crate::claimed::row_now(&scope.states, world.rows, row) != row.hash,
-        _ => covered(row) && current(row) != row.hash,
+    let judge = Judge {
+        caller_env: &world.config.caller_env,
+        states: &scope.states,
+        rows: world.rows,
+        zone: &|z| scope.code(z).0,
+        inside: &inside,
     };
     let mut out = Stored {
         dropped: BTreeSet::new(),
@@ -90,18 +88,13 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
             if cargo && !key.starts_with(CARGO_EVIDENCE) {
                 continue;
             }
-            let read: Vec<String> = rows.iter().filter(|r| r.kind == WT && !covered(r)).map(|r| r.name.clone()).collect();
-            let observed = cjin_diff::observed(rows, &groups);
-            let rows = cjin_diff::expand_groups(rows, &groups);
-            if crate::missing_env::missing_env(&world.config.caller_env, &rows).is_some()
-                || !claims.iter().all(|claim| recorded(&rows, claim))
-                || rows.iter().any(|r| stale(r) && !unbuilt(world, scope, changed, &case, r, &observed)) {
+            if !judge.holds(rows, &groups, &claims, &|r, observed| unbuilt(world, scope, changed, &case, r, observed)) {
                 continue;
             }
-            foreign.extend(read);
+            foreign.extend(rows.iter().filter(|r| r.kind == WT && !inside(&r.name)).map(|r| r.name.clone()));
             let found: Vec<_> = observations.get(&(case.id.clone(), key.clone())).into_iter().flatten().collect();
             if !found.is_empty() {
-                held.extend(rows);
+                held.extend(cjin_diff::expand_groups(rows, &groups));
             }
             seen.extend(found);
         }

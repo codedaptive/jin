@@ -27,7 +27,9 @@ mod git_read_error;
 #[cfg(test)]
 mod git_read_error_tests;
 mod header_declaration;
+mod holding_keys;
 mod holds;
+mod judge;
 mod ignored;
 mod ignored_line;
 #[cfg(test)]
@@ -106,6 +108,7 @@ pub use claimed::{claimed_now, file_now, recorded, row_now};
 pub use declaration::{comment_marker, declaration_line, PLACE};
 pub use declared::Declared;
 pub use declared_level::declared_level;
+pub use holding_keys::holding_keys;
 pub use known::Known;
 pub use listed_as::listed_as;
 pub use listing::{remember_listing, LISTING};
