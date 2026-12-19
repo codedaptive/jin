@@ -27,7 +27,6 @@ mod program_dep_info_gone;
 mod first_seen_dep_info_gone;
 #[path = "commands/rebuild.rs"]
 mod rebuild;
-#[path = "commands/trace_gap.rs"] mod trace_gap;
 #[path = "commands/libraries.rs"]
 mod libraries;
 
