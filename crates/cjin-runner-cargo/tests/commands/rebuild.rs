@@ -7,7 +7,7 @@ use store_memory::Memory;
 pub(super) use super::command_fixture::cached;
 
 #[test]
-fn a_fresh_unverified_program_requires_a_complete_traced_rebuild() {
+fn a_rebuild_with_lost_reads_is_used_and_names_only_tracer_faults() {
     let Some(dir) = fixture() else { return };
     let top = dir.join("work");
     let output = work_folder(&dir, &top, "a");
@@ -28,14 +28,22 @@ esac"#));
     };
     let evaluator = Evaluator::new(&top);
     let case = TestCase::parse("r:a/test/suite::one", &config.runners[0]).unwrap();
-    for (lost, told) in [(true, false), (false, false), (true, true)] {
+    let lost = "compiler (ReadLost)";
+    for (unseen, compiler_seen, told, named) in [
+        (None, true, false, false),
+        (Some(lost), true, false, true),
+        (Some(lost), false, false, true),
+        (Some("/x/tool (TraceForbidden)"), true, false, false),
+        (Some(lost), true, true, false),
+    ] {
         let store = Memory::default();
         let mut rebuilt = if told {
             Traced { told: true, code: None, ..Default::default() }
         } else {
             recompiled(&fresh)
         };
-        if lost { rebuilt.unseen.push("compiler (ReadLost)".into()); }
+        rebuilt.unseen.extend(unseen.map(String::from));
+        if !compiler_seen { rebuilt.processes.clear(); }
         rebuilt.unseen.extend([
             "/usr/bin/codesign (cannot prepare traced copy: code signature has entitlements) (Protected)".into(),
             "/opt/homebrew/bin/dart (Protected)".into(),
@@ -51,18 +59,21 @@ esac"#));
         let result = runner.run(&case);
         if told {
             let Err(cjin_runner::RunError::Bounded { message, .. }) = result else { panic!("{result:?}") };
-            assert!(cjin_runner::ended_by_stop(&message));
-            assert!(!message.starts_with("4:"));
+            assert!(cjin_runner::ended_by_stop(&message), "{message}");
+            assert!(!message.starts_with("4:"), "{message}");
+            assert!(runner.notes().is_empty(), "{:?}", runner.notes());
         } else {
-            assert_eq!(runner.notes().iter().any(|note| note.contains("compiler (ReadLost)")), lost, "{result:?}");
-            let Err(cjin_runner::RunError::Learned(keys)) = result else { panic!("{result:?}") };
+            let Err(cjin_runner::RunError::Learned(keys)) = result else { panic!("{unseen:?} {compiler_seen}: {result:?}") };
             assert_eq!(runner.protected(), ["/opt/homebrew/bin/dart", "/usr/bin/codesign"]);
             assert_eq!(keys, ["a/bin/the-program"]);
             assert!(store.programs(&case.id).unwrap().is_empty());
             store.learn_program(&case.id, &keys[0]).unwrap();
             let run = runner.run(&case).unwrap();
+            let notes = runner.notes();
+            assert_eq!(notes.iter().any(|note| note.contains(lost)), named, "{unseen:?} {compiler_seen}: {notes:?}");
+            assert!(!notes.iter().any(|note| note.contains("TraceForbidden")), "{notes:?}");
             let built = run.group.as_ref().map(|(_, _, members)| members.clone()).unwrap_or_default();
-            assert!(built.contains(&evaluator.now(WT, "the-program")), "what a program the test started was built from is what the test is built from: {run:?}");
+            assert_eq!(built.contains(&evaluator.now(WT, "the-program")), compiler_seen, "{unseen:?}: {run:?}");
             assert!(!run.rows.contains(&evaluator.now(WT, "the-program")), "and never a read: {:?}", run.rows);
         }
         let calls = tracer.calls.lock().unwrap();

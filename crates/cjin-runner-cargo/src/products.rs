@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 #[derive(Clone)]
 pub(super) struct Producer {
     unit: String,
+    unobserved: bool,
     primary: Option<String>,
     pub(super) program: Option<String>,
     pub(super) linked: Vec<Row>,
@@ -28,6 +29,7 @@ impl Producer {
         }
         Self {
             unit: super::key::key(message, top, target_dir),
+            unobserved: false,
             primary: None,
             program: super::compilation::product(message).map(|(kind, name)| format!("{root}/{kind}/{name}")),
             linked: Vec::new(),
@@ -40,8 +42,13 @@ impl Producer {
 
     pub(super) fn stored(&self, runner: &Cargo, hash: &str) -> Result<Option<Vec<Row>>, String> {
         let Some(store) = runner.reads else { return Ok(None) };
-        let Some(rows) = runner.store.build_reads(store, &self.unit, self.primary.as_deref().unwrap_or(hash))
-            .filter(|r| !r.is_empty()) else { return Ok(None) };
+        let rows = if self.unobserved {
+            Vec::new()
+        } else {
+            let Some(rows) = runner.store.build_reads(store, &self.unit, self.primary.as_deref().unwrap_or(hash))
+                .filter(|r| !r.is_empty()) else { return Ok(None) };
+            rows
+        };
         for row in rows.iter().chain(&self.linked) {
             if runner.ctx.evaluator.current(row) != row.hash {
                 return Err(format!("stored build reads changed at {}", row.name));
@@ -86,7 +93,8 @@ impl Producer {
 }
 
 impl Artifacts {
-    pub(super) fn collect(&mut self, runner: &Cargo, workspace: &Path, meta: &Value, out: &str, wanted: &[String]) -> Result<(), String> {
+    pub(super) fn collect(&mut self, runner: &Cargo, workspace: &Path, meta: &Value, out: &str, wanted: &[String],
+        unobserved: &std::collections::BTreeSet<String>) -> Result<(), String> {
         let target = meta["target_directory"].as_str().ok_or("cargo metadata omitted target_directory")?;
         self.candidates(runner, meta, Path::new(target));
         self.forget_rebuilt(workspace, wanted);
@@ -105,11 +113,12 @@ impl Artifacts {
             let files = message["filenames"].as_array().into_iter().flatten().filter_map(Value::as_str);
             for path in files.chain(message["executable"].as_str()).map(Path::new).collect::<std::collections::BTreeSet<_>>() {
                 let mut producer = Producer::new(&root, workspace, &message, path, runner.ctx.evaluator.top(), Path::new(target));
+                producer.unobserved = unobserved.contains(&producer.unit);
                 if path.extension().is_some_and(|ext| ext == "rmeta") {
                     producer.primary = units.iter().find(|u| u.message == message).map(|u| u.hash.clone());
                 }
                 if message["executable"].is_string() {
-                    (producer.linked, producer.links) = runner.linked(meta, &message, &units, producer.dev)?;
+                    (producer.linked, producer.links) = runner.linked(meta, &message, &units, producer.dev, unobserved)?;
                 }
                 self.add(path, producer);
             }
