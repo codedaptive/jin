@@ -22,12 +22,9 @@ fn a_changed_file_the_runner_lists_tests_in_is_judged_whatever_ting_guessed() {
 #[test]
 fn a_placement_warning_keeps_to_the_levels_asked_for() {
     let mut repo = Repo::new();
-    for map in [&mut repo.states, &mut repo.base] {
-        map.insert("lib/test_loose.py".into(), "1".into());
-    }
-    repo.declared = vec![("lib/test_loose.py".into(), "zit".into())];
+    repo.declare("lib/test_loose.py", "zit", true);
     repo.outcomes.insert(id("lib/test_loose.py"), "pass".into());
-    repo.edit("lib/test_loose.py", "2");
+    repo.declare("lib/test_loose.py", "zit", false);
     repo.edit("a/src.py", "2");
     repo.roots.push("lib".into());
     for level in ["zut", "zit"] {

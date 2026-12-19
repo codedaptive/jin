@@ -5,15 +5,11 @@ mod stand_ins;
 use cjin_store::{Observations, Receipts};
 use stand_ins::{id, ran, Repo};
 
-/// The repository with `n` more test files of zone `a`, `a/test_f<i>.py`, each declared zut and holding one test.
 fn with_files(n: usize) -> Repo {
     let mut repo = Repo::new();
     for i in 0..n {
         let file = format!("a/test_f{i}.py");
-        for map in [&mut repo.states, &mut repo.base] {
-            map.insert(file.clone(), "1".into());
-        }
-        repo.declared.push((file.clone(), "zut".into()));
+        repo.declare(&file, "zut", true);
         repo.outcomes.insert(id(&file), "pass".into());
     }
     repo
@@ -22,10 +18,7 @@ fn with_files(n: usize) -> Repo {
 #[test]
 fn r47_every_selected_test_runs_to_the_end() {
     let mut repo = Repo::new();
-    for map in [&mut repo.states, &mut repo.base] {
-        map.insert("a/test_many.py".into(), "1".into());
-    }
-    repo.declared.push(("a/test_many.py".into(), "zut".into()));
+    repo.declare("a/test_many.py", "zut", true);
     for n in 0..75 {
         repo.outcomes.insert(format!("py:a/test_many.py::t{n}"), "pass".into());
     }

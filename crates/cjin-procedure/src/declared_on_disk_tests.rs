@@ -14,3 +14,13 @@ fn only_header_declarations_supply_a_level() {
         assert_eq!(declared_level(text.as_bytes()).as_deref(), level, "{text}");
     }
 }
+
+#[test]
+fn undeclared_candidates_follow_runner_roots_not_test_names() {
+    let runners = [cjin_cases::RunnerConfig {
+        name: "py".into(), kind: "pytest".into(), roots: vec!["a".into()], program: None,
+    }];
+    for (file, candidate) in [("a/helper.py", true), ("b/test_b.py", false), ("a/data.json", false)] {
+        assert_eq!(crate::scope::Scope::listable(&runners, file), candidate, "{file}");
+    }
+}

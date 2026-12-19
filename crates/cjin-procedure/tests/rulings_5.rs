@@ -4,11 +4,9 @@ mod stand_ins;
 use cjin_store::Receipts;
 use stand_ins::{id, ran, Repo};
 
-/// The repository with a new file `a/test_new.py` declared `zut`, in which the runner lists no test.
 fn with_empty_file() -> Repo {
     let mut repo = Repo::new();
-    repo.states.insert("a/test_new.py".into(), "1".into());
-    repo.declared = vec![("a/test_new.py".into(), "zut".into())];
+    repo.declare("a/test_new.py", "zut", false);
     repo
 }
 

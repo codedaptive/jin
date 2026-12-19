@@ -94,16 +94,11 @@ fn item_2_a_listing_that_fails_for_good_is_recorded() {
     assert!(proven.refusal.as_deref().unwrap_or_default().contains("the last listing of py:a failed"), "{}", proven.text());
 }
 
-/// A Swift package in zone `a` (runner `sw`, root `a`) whose test target `a/Tests/ShopTests/` holds the declared test
-/// file `CartTests.swift` (zut) and one test Ting could not place in a file, which belongs to the target as a whole
-/// (ruling 81) and is built from `a/Sources/Cart.swift`. Proved once in full.
 fn package() -> (Repo, String) {
     let mut repo = Repo::new();
     repo.swift_roots = vec!["a".into()];
-    for file in ["a/Tests/ShopTests/CartTests.swift", "a/Sources/Cart.swift"] {
-        add(&mut repo, file);
-    }
-    repo.declared.push(("a/Tests/ShopTests/CartTests.swift".into(), "zut".into()));
+    add(&mut repo, "a/Sources/Cart.swift");
+    repo.declare("a/Tests/ShopTests/CartTests.swift", "zut", true);
     let test = "sw:a/Tests/ShopTests/::ShopTests.CartTests/testTotal".to_string();
     repo.outcomes.insert(test.clone(), "pass".into());
     repo.inline.insert(test.clone(), "a/Tests/ShopTests/".into());
@@ -125,12 +120,10 @@ fn item_5_a_target_test_picked_by_its_id_is_listed_and_runs() {
     assert!(ran(&report).contains(&test), "{}", report.text());
 }
 
-/// Item 5: a new declared test file of a target whose tests Ting could not place is not refused as holding no test.
 #[test]
 fn item_5_a_new_test_file_of_a_target_with_unplaced_tests_is_not_empty() {
     let (mut repo, test) = package();
-    repo.edit("a/Tests/ShopTests/NewTests.swift", "1");
-    repo.declared.push(("a/Tests/ShopTests/NewTests.swift".into(), "zut".into()));
+    repo.declare("a/Tests/ShopTests/NewTests.swift", "zut", false);
     let (report, proved) = repo.prove("zut", Some("a"), false, false);
     proved.unwrap_or_else(|e| panic!("{e} {}", report.text()));
     let answered = report.answered.iter().any(|(case, _)| case.id == test);

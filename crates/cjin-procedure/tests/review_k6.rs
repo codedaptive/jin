@@ -56,9 +56,9 @@ fn an_uncertain_file_whose_listed_tests_qualify_is_left_alone_before_anything_is
     repo.listing_rows = true;
     repo.roots.push("c/tests".into());
     for map in [&mut repo.states, &mut repo.base] {
-        map.extend([("c/lib.py".to_string(), "1".to_string()), ("c/tests/test_c.py".to_string(), "1".to_string())]);
+        map.insert("c/lib.py".into(), "1".into());
     }
-    repo.declared = vec![("c/tests/test_c.py".into(), "zut".into())];
+    repo.declare("c/tests/test_c.py", "zut", true);
     repo.outcomes.insert(id("c/tests/test_c.py"), "pass".into());
     repo.reads.insert(id("c/tests/test_c.py"), vec!["c/data.txt".into()]);
     repo.prove("zut", Some("c"), false, true).1.unwrap();
@@ -76,8 +76,7 @@ fn an_uncertain_file_whose_listed_tests_qualify_is_left_alone_before_anything_is
 #[test]
 fn r45_an_empty_file_of_another_level_does_not_refuse_the_level_asked_for() {
     let mut repo = Repo::new();
-    repo.states.insert("a/test_wide.py".into(), "1".into());
-    repo.declared = vec![("a/test_wide.py".into(), "rit".into())];
+    repo.declare("a/test_wide.py", "rit", false);
     repo.edit("a/src.py", "2");
     let (report, proved) = repo.prove("zut", Some("a"), false, false);
     proved.unwrap();
@@ -90,8 +89,7 @@ fn r45_an_empty_file_under_a_root_at_the_top_is_named() {
     let mut repo = Repo::new();
     repo.roots = vec![".".into()];
     repo.cargo_roots.clear();
-    repo.states.insert("a/test_new.py".into(), "1".into());
-    repo.declared = vec![("a/test_new.py".into(), "zut".into())];
+    repo.declare("a/test_new.py", "zut", false);
     let (report, proved) = repo.prove("zut", Some("a"), false, false);
     proved.unwrap();
     assert!(report.refusal.is_none(), "{}", report.text());

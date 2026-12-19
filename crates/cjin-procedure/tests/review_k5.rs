@@ -117,10 +117,7 @@ fn the_repository_receipt_relies_on_each_zone_receipt_for_its_code_now() {
 fn a_runner_root_enclosing_a_narrower_zone_lists_its_tests() {
     let mut repo = Repo::new();
     repo.zones = vec![("n".into(), vec!["top/n".into()])];
-    for map in [&mut repo.states, &mut repo.base] {
-        map.insert("top/n/test_n.py".into(), "1".into());
-    }
-    repo.declared = vec![("top/n/test_n.py".into(), "zut".into())];
+    repo.declare("top/n/test_n.py", "zut", true);
     repo.outcomes.insert(id("top/n/test_n.py"), "pass".into());
     let (report, proved) = repo.prove("zut", Some("n"), false, true);
     proved.unwrap();

@@ -31,7 +31,7 @@ fn no_runner_refuses() {
         }, None, false, 0, None),
         ("reach outside roots", |r| {
             r.edit("c/lib.rs", "2");
-            r.declared.push(("c/test_c.py".into(), "zut".into()));
+            r.declare("c/test_c.py", "zut", true);
             r.reaches.insert("c/lib.rs".into(), vec!["c/test_c.py".into()]);
         }, None, false, 3, Some("c/lib.rs")),
         ("plan matches prove", outside, None, true, 3, Some("b/lib.rs")),

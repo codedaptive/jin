@@ -29,7 +29,7 @@ pub struct Repo {
     pub default_base: Option<DefaultBase>,
     pub base: BTreeMap<String, String>,
     pub undeclared: Vec<String>,
-    pub declared: Vec<(String, String)>,
+    declared: BTreeMap<String, String>,
     pub reaches: BTreeMap<String, Vec<String>>,
     pub notes: Vec<Note>,
     pub ting_forbidden: bool,
@@ -76,13 +76,16 @@ pub struct Repo {
 }
 
 impl Repo {
-    fn declare_by_blob(&mut self) {
-        for (n, (file, level)) in TESTS.into_iter().enumerate() {
-            let blob = format!("ab{n:038x}");
-            self.states.insert(file.into(), blob.clone());
-            self.base.insert(file.into(), blob.clone());
-            self.blobs.insert(blob, format!("# codechi:test {level}\npass\n").into_bytes());
+    pub fn declare(&mut self, file: &str, level: &str, committed: bool) {
+        let blob = format!("ab{:038x}", self.blobs.len());
+        let marker = if file.ends_with(".py") { "#" } else { "//" };
+        let bytes = format!("{marker} codechi:test {level}\n{marker} {blob}\n");
+        self.blobs.insert(blob.clone(), bytes.into_bytes());
+        self.states.insert(file.into(), blob.clone());
+        if committed {
+            self.base.insert(file.into(), blob);
         }
+        self.declared.insert(file.into(), level.into());
     }
 
     pub fn new() -> Repo {
@@ -98,7 +101,7 @@ impl Repo {
             default_base: None,
             ting_forbidden: false,
             ting_fails: None, blobs: BTreeMap::new(),
-            base: states.clone(), states, undeclared: Vec::new(), declared: Vec::new(), reaches, notes: Vec::new(), stale: Vec::new(), outcomes,
+            base: states.clone(), states, undeclared: Vec::new(), declared: BTreeMap::new(), reaches, notes: Vec::new(), stale: Vec::new(), outcomes,
             reads: BTreeMap::new(), silent: Vec::new(), inline: BTreeMap::new(), uncertain: Vec::new(), failing: Vec::new(), broken: Vec::new(),
             outside: BTreeMap::new(), refuse: false, unreadable: None, unusable: None, unusable_at: None, save_fails: None, sparse: Vec::new(), zones: Vec::new(), shared: Vec::new(), listed: Mutex::default(),
             roots: ["a", "b", "top"].map(String::from).to_vec(), cargo_roots: vec!["a".into()], swift_roots: Vec::new(), probes: BTreeMap::new(), compiled: BTreeMap::new(),
@@ -109,7 +112,9 @@ impl Repo {
             asked: Mutex::default(),
             holders: BTreeMap::new(),
         };
-        repo.declare_by_blob();
+        for (file, level) in TESTS {
+            repo.declare(file, level, true);
+        }
         repo
     }
 
@@ -140,7 +145,7 @@ impl Repo {
 
     pub fn with_world<R>(&self, act: impl FnOnce(&World) -> R) -> R {
         let config = self.config();
-        let mut files: Vec<TestFile> = TESTS.iter().map(|(f, l)| TestFile { path: f.to_string(), level: Some(l.to_string()) }).collect();
+        let mut files: Vec<TestFile> = Vec::new();
         files.extend(self.undeclared.iter().map(|f| TestFile { path: f.clone(), level: None }));
         files.extend(self.declared.iter().map(|(f, l)| TestFile { path: f.clone(), level: Some(l.clone()) }));
         let level_of = |test: &String| files.iter().find(|f| f.path == *test).and_then(|f| f.level.clone());

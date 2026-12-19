@@ -26,10 +26,7 @@ fn a_lone_undeclared_test_above_the_zones_runs_when_nothing_else_is_picked() {
 #[test]
 fn a_full_proof_of_one_zone_does_not_refuse_a_test_outside_it() {
     let mut repo = Repo::new();
-    for map in [&mut repo.states, &mut repo.base] {
-        map.insert("lib/test_loose.py".into(), "1".into());
-    }
-    repo.declared = vec![("lib/test_loose.py".into(), "zut".into())];
+    repo.declare("lib/test_loose.py", "zut", true);
     repo.outcomes.insert(id("lib/test_loose.py"), "pass".into());
     let (report, proved) = repo.prove("zut", Some("a"), false, true);
     assert!(proved.is_ok(), "an unplaced test outside the zone refused its full run: {:?}", proved.err());
@@ -40,10 +37,7 @@ fn a_full_proof_of_one_zone_does_not_refuse_a_test_outside_it() {
 fn the_tests_above_the_zones_are_collected_as_exactly_the_files_selected() {
     let mut repo = Repo::new();
     repo.roots = vec![".".into()];
-    for map in [&mut repo.states, &mut repo.base] {
-        map.insert("top/test_other.py".into(), "1".into());
-    }
-    repo.declared = vec![("top/test_other.py".into(), "rit".into())];
+    repo.declare("top/test_other.py", "rit", true);
     repo.outcomes.insert(id("top/test_other.py"), "pass".into());
     repo.edit("a/src.py", "2");
     let (report, proved) = repo.prove("rit", None, false, false);

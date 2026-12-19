@@ -38,8 +38,7 @@ fn a_stored_failure_answers_when_no_listing_names_its_test_now() {
 #[test]
 fn r56_a_zone_level_test_in_no_zone_runs_above_with_both_fixes() {
     let mut repo = Repo::new();
-    repo.states.insert("lib/test_loose.py".into(), "1".into());
-    repo.declared = vec![("lib/test_loose.py".into(), "zut".into())];
+    repo.declare("lib/test_loose.py", "zut", false);
     repo.outcomes.insert(id("lib/test_loose.py"), "pass".into());
     repo.roots.push("lib".into());
     let (report, proved) = repo.prove("rit", None, false, false);
@@ -105,7 +104,7 @@ fn the_planned_size_does_not_count_a_listing_that_is_no_longer_current() {
     let mut repo = Repo::new();
     repo.listing_rows = true;
     repo.prove("zut", Some("a"), false, true).1.unwrap();
-    repo.edit("a/test_three.py", "2");
+    repo.declare("a/test_three.py", "zut", false);
     let (plan, _) = repo.prove("zut", Some("a"), true, false);
     let size = plan.size.clone().unwrap_or_default();
     assert!(size.contains("a/test_three.py") && size.contains("is not yet known"), "{size}");

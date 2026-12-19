@@ -55,10 +55,9 @@ fn sibling_module_or_renamed_swift_test_in_unchanged_target() {
     ] {
         let mut repo = Repo::new();
         repo.swift_roots = vec!["a".into()];
-        repo.states.insert(file.into(), "1".into());
         repo.states.insert("a/Sources/Cart.swift".into(), "1".into());
         repo.base = repo.states.clone();
-        repo.declared.push((file.into(), "zut".into()));
+        repo.declare(file, "zut", true);
         repo.outcomes.insert(old.into(), "pass".into());
         if with_stored {
             repo.outcomes.insert(stored.into(), "pass".into());
@@ -138,10 +137,9 @@ fn ids_only_in_another_folders_results_are_dropped() {
         .map(|p| format!("py:a/test_zone_tool_start_runner.py::test_cmd_warm_zone[{p}]"));
     let folder = |ids: &[String]| {
         let mut repo = Repo::new();
-        repo.states.insert(file.into(), "1".into());
         repo.states.insert("a/data.json".into(), "1".into());
         repo.base = repo.states.clone();
-        repo.declared.push((file.into(), "zut".into()));
+        repo.declare(file, "zut", true);
         for test in ids.iter().map(String::as_str).chain([kept]) {
             repo.outcomes.insert(test.into(), "pass".into());
             repo.reads.insert(test.into(), vec!["a/data.json".into()]);

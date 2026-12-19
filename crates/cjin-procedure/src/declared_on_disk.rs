@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 pub fn declared_on_disk(world: &World, states: &FileStates, files: &[String]) -> Vec<TestFile> {
     let mut missing = BTreeMap::new();
     let mut tests = Vec::new();
-    for file in files.iter().filter(|file| world.config.runners.iter().any(|r| r.lists(file))) {
+    for file in files.iter().filter(|file| crate::scope::Scope::listable(&world.config.runners, file)) {
         match std::fs::read(world.top.join(file)) {
             Ok(bytes) => {
                 if let Some(level) = declared_level(&bytes) {

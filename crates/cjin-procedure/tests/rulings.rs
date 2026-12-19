@@ -8,7 +8,7 @@ use stand_ins::{id, ran, Repo};
 fn r30_nothing_outside_the_scope_is_read_checked_or_refused() {
     let mut repo = Repo::new();
     repo.edit("a/src.py", "2");
-    repo.declared = vec![("b/test_odd.py".into(), "odd".into())];
+    repo.declare("b/test_odd.py", "odd", true);
     repo.undeclared = vec!["b/test_loose.py".into()];
     repo.outcomes.insert(id("b/test_loose.py"), "pass".into());
     repo.reaches.get_mut("a/src.py").unwrap().extend(["b/test_b.py".to_string(), "b/test_loose.py".into()]);
@@ -121,9 +121,8 @@ fn r35_a_failure_removes_every_receipt_that_stood_on_it() {
 #[test]
 fn r36_a_declared_level_not_listed_runs_and_is_named() {
     let mut repo = Repo::new();
-    repo.edit("a/test_odd.py", "1");
     repo.outcomes.insert(id("a/test_odd.py"), "pass".into());
-    repo.declared = vec![("a/test_odd.py".into(), "unit".into())];
+    repo.declare("a/test_odd.py", "unit", false);
     let (report, proved) = repo.prove("zut", None, false, false);
     proved.unwrap();
     assert!(report.refusal.is_none(), "{}", report.text());
