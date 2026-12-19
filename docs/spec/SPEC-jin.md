@@ -594,8 +594,11 @@ When one of those questions finds Ting not ready after Jin began with Ting's pic
   restart never loses a fault Jin has met.
 
 `--plan` decides the same way from what it knows without building (rule 9.4).
-- It places tests from the listings Jin keeps, and asks Ting the same placement questions `prove` would ask of them.
-- Where a root has no kept listing, those questions cannot be asked yet. The plan says that root's tests are not yet
+- It places tests from the listings Jin keeps that answer in this folder (rule 11.6), and asks Ting the same placement
+  questions `prove` would ask of them. A kept listing, or what a runner keeps with it such as the set of programs it
+  built, that no longer answers because a file it read has changed is one `prove` would make afresh, so `--plan` does
+  not place from it.
+- Where a root has no kept listing that answers, those questions cannot be asked yet. The plan says that root's tests are not yet
   known, and that `prove` decides once it has listed them whether the run goes wide.
 - So where `--plan` says it is wide or picked, `prove` agrees.
 
