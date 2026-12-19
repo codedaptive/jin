@@ -297,14 +297,7 @@ impl Scope {
 
     pub(crate) fn reach_of(&self, world: &World, file: &str) -> Result<std::cell::Ref<'_, BTreeSet<String>>, String> {
         if !self.per_file.borrow().contains_key(file) {
-            let tests = if self.wide.is_some() {
-                let zone = self.zone_of(file);
-                self.declared.iter().filter(|(test, level)| {
-                    self.tree.tier_of(level) == Some(self.tree.root().tier) || zone.is_some() && self.zone_of(test) == zone
-                }).map(|(test, _)| test.clone()).collect()
-            } else {
-                self.ask_reach(world, &[file.to_owned()])?.tests.into_keys().collect()
-            };
+            let tests = self.ask_reach(world, &[file.to_owned()])?.tests.into_keys().collect();
             self.per_file.borrow_mut().insert(file.to_owned(), tests);
         }
         Ok(std::cell::Ref::map(self.per_file.borrow(), |cache| &cache[file]))
