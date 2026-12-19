@@ -1,15 +1,33 @@
-use super::predicates::{eq, keys};
+use super::predicates::{eq, keys, values};
 use ccsrv_db::persistence_kit::{RowStore, StoragePredicate, TypedValue};
-use ccsrv_db::{text_of, Db, DbError};
+use ccsrv_db::{int_of, text_of, Db, DbError};
 use cjin_rows::{env_digest, ENV};
 
 const PENDING: &str = "env_digest_pending";
+const REWRITE: i64 = 0;
+const VACUUM: i64 = 1;
+
+fn pending(store: &dyn RowStore) -> Result<Option<i64>, DbError> {
+    let rows = store.query(PENDING, None, &[], Some(1), None).map_err(Db::kit)?;
+    Ok(rows.first().map(|row| int_of(row, "slot")))
+}
 
 pub(super) fn digest_env(db: &Db) -> Result<(), DbError> {
+    match db.read(pending)? {
+        Some(REWRITE) if db.write(rewrite)? => (),
+        Some(VACUUM) => (),
+        _ => return Ok(()),
+    }
+    super::vacuum::vacuum(&db.path)?;
     db.write(|store| {
-        if store.count(PENDING, None).map_err(Db::kit)? == 0 {
-            return Ok(());
-        }
+        store.delete(PENDING, &StoragePredicate::IsTrue).map_err(Db::kit)?;
+        Ok(())
+    })
+}
+
+fn rewrite(store: &dyn RowStore) -> Result<bool, DbError> {
+    let slot = pending(store)?;
+    if slot == Some(REWRITE) {
         rewrite_values(store, "inventory_rows", "hash", &["source", "key", "kind", "name"])?;
         rewrite_values(store, "registration_rows", "hash", &["test", "key", "kind", "name"])?;
         rewrite_values(store, "input_rows", "hash", &["position"])?;
@@ -20,8 +38,10 @@ pub(super) fn digest_env(db: &Db) -> Result<(), DbError> {
         rewrite_blocks(store, "input_blocks", "data", &["id"])?;
         rewrite_blocks(store, "crate_builds", "reads", &["unit", "artifact"])?;
         store.delete(PENDING, &StoragePredicate::IsTrue).map_err(Db::kit)?;
-        Ok(())
-    })
+        store.upsert(PENDING, values(&[], &[("slot", VACUUM)]), &keys(&["slot"])).map_err(Db::kit)?;
+        return Ok(true);
+    }
+    Ok(slot == Some(VACUUM))
 }
 
 fn digest(value: &str) -> String {
