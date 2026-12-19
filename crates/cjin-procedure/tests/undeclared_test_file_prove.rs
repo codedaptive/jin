@@ -75,6 +75,36 @@ fn by_path_guess_without_a_listed_test_is_not_a_test_file() {
 }
 
 #[test]
+fn unplaced_target_test_does_not_make_a_sibling_a_test_file() {
+    use cjin_store::Inventories;
+    let mut repo = Repo::new();
+    repo.swift_roots = vec!["a".into()];
+    let file = "a/Tests/ShopTests/Helper.swift";
+    let declared = "a/Tests/ShopTests/CartTests.swift";
+    let test = "sw:a/Tests/ShopTests/::ShopTests.CartTests/testTotal";
+    for path in [file, declared] {
+        repo.states.insert(path.into(), "1".into());
+        repo.base.insert(path.into(), "1".into());
+    }
+    repo.texts.insert(file.into(), "struct Helper {}\n".into());
+    repo.declared.push((declared.into(), "zut".into()));
+    repo.inline.insert(test.into(), "a/Tests/ShopTests/".into());
+    repo.outcomes.insert(test.into(), "pass".into());
+    repo.store.save_inventory("sw:a", "listing", &[cjin_rows::Row::new(cjin_rows::WT, "a/src.py", "1")],
+        &[test.into()], &[]).unwrap();
+    repo.edit(file, "2");
+    let (plan, proved) = repo.prove("zut", Some("a"), true, false);
+    proved.unwrap();
+    assert!(!plan.findings.iter().any(|line| line.contains("a/Tests/ShopTests/Helper.swift declares no level")), "{}", plan.text());
+    assert!(!plan.planned.iter().any(|line| line.contains(file) && line.contains("declaring no level")), "{}", plan.text());
+    assert!(!plan.planned.iter().any(|line| line.contains(file) && line.contains("new or changed test file")), "{}", plan.text());
+    let (report, proved) = repo.prove("zut", Some("a"), false, false);
+    proved.unwrap();
+    assert!(!report.findings.iter().any(|line| line.contains("a/Tests/ShopTests/Helper.swift declares no level")), "{}", report.text());
+    assert!(!report.ran.iter().any(|run| run.why.iter().any(|why| why.contains("new or changed test file"))), "{}", report.text());
+}
+
+#[test]
 fn prove_reads_a_missing_listed_file_from_its_blob() {
     let mut repo = Repo::new();
     let file = "a/test_sparse.py";
