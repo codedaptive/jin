@@ -29,7 +29,16 @@ pub fn git_call(top: &Path, args: &[&str], input: Option<Vec<u8>>) -> Result<Git
     let end = crate::wait_stoppable(&mut child, Some(until));
     let status = git_answer(args, end, GIT_DEADLINE, by_bound, crate::stop_requested())?;
     if let Some(writer) = writer {
-        let _ = writer.join();
+        let mut grace = Instant::now() + procio::PIPE_GRACE;
+        if let Some(bound) = crate::deadline() {
+            grace = grace.min(bound);
+        }
+        while !writer.is_finished() && Instant::now() < grace {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        if writer.is_finished() {
+            let _ = writer.join();
+        }
     }
     let drained = pipes.drain();
     if drained.held {
