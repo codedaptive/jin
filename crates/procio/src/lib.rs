@@ -34,6 +34,9 @@ mod hang_watch;
 mod hang_watch_new;
 mod hang_watch_observe;
 mod held_open_line_by;
+mod held_tree;
+mod held_tree_end;
+mod held_tree_hold;
 mod holder;
 mod is_executable;
 #[cfg(any(unix, windows))]
@@ -192,6 +195,7 @@ pub use clean_run::CleanRun;
 pub use cmd::Cmd;
 pub use drain_pipes::drain_pipes;
 pub use held_open_line_by::held_open_line_by;
+pub use held_tree::HeldTree;
 pub use holder::Holder;
 pub use read_holders::read_holders;
 pub use kill_requested::kill_requested;
@@ -231,6 +235,12 @@ pub use unseen::Unseen;
 pub use unseen_why::UnseenWhy;
 pub use which::which;
 pub use which_for::which_for;
+#[cfg(windows)]
+pub use windows::end_process::end_process;
+#[cfg(windows)]
+pub use windows::process_parents::process_parents;
+#[cfg(windows)]
+pub use windows::process_started::process_started;
 
 #[cfg(test)]
 mod alive_line_tests;

@@ -62,6 +62,8 @@ mod pipes_tests;
 mod run_bounded;
 mod take_held_open_line;
 mod family;
+mod family_end;
+mod family_hold;
 pub use family::Family;
 mod reason;
 mod run_reason;

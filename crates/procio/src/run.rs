@@ -69,7 +69,7 @@ pub fn run(cmd: &Cmd) -> Result<Output, ProcError> {
     }
     #[cfg(windows)]
     if let (false, Some(job)) = (drained, &tree) {
-        job.release();
+        let _ = job.release();
     }
     Ok(Output { code: status.code(), stdout: taken(&out_bytes), stderr: taken(&err_bytes), held_open })
 }
