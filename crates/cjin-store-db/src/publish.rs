@@ -9,6 +9,7 @@ use std::collections::{HashMap, HashSet};
 impl Database {
     pub(super) fn publish<T>(
         &self,
+        call: &str,
         rows_of: impl Fn() -> Vec<Row>,
         prepare: impl Fn(&mut Inputs) -> Result<T, String>,
         save: impl Fn(&dyn RowStore, T, &[String]) -> Result<(), DbError>,
@@ -16,16 +17,17 @@ impl Database {
         if self.1 < super::INDEXED {
             return Err("cannot publish to a legacy reader".into());
         }
+        let since = std::time::Instant::now();
         let wanted = rows_of();
         let wanted: Vec<&Row> = wanted.iter().collect();
         loop {
-            let (start, positions) = self.read("publish", |store| {
+            let (start, positions) = self.read_for_save(call, |store| {
                 Ok((store.count("input_rows", None).map_err(Db::kit)?, positions_of(store, &wanted)?))
             }).map_err(|e| e.to_string())?;
             let mut inputs = Inputs { start, positions, added: vec![], sets: HashMap::new(), links: vec![], groups: HashSet::new() };
             let prepared = prepare(&mut inputs)?;
             let Inputs { added, sets, links, .. } = inputs;
-            let committed = self.write("publish", |store| {
+            let committed = self.write(call, |store| {
                 if !added.is_empty() && store.count("input_rows", None).map_err(Db::kit)? != start {
                     return Ok(false);
                 }
@@ -60,6 +62,7 @@ impl Database {
                 Ok(true)
             }).map_err(|e| e.to_string())?;
             if committed {
+                self.saved(call, since);
                 return Ok(());
             }
         }
