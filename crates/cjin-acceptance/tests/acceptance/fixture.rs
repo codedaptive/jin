@@ -1,55 +1,29 @@
 // codechi:test rit
 //! Keep the fixture, its build output and its store separate from the worker's own proof.
 
+use super::scratch_ting::ScratchTing;
 use std::env;
 use std::fs;
 use std::path::PathBuf;
 use std::process::{Command, Output};
-use std::sync::Mutex;
 use tempfile::TempDir;
 
 pub(super) struct Repo {
     home: TempDir,
+    ting: ScratchTing,
     pub root: PathBuf,
-    /// The Cargo build folder: the fixture's own, since Jin never waits for another cjin on a shared one (ruling 50).
     pub target: PathBuf,
 }
 
-static TING: Mutex<usize> = Mutex::new(0);
-
-fn ting_state() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("target/ting")
-}
-
-fn ting() -> Command {
-    let mut cmd = Command::new(env::var("CJIN_CCTING").unwrap_or_else(|_| "ccting".into()));
-    cmd.env("CCTING_STATE_DIR", ting_state());
-    cmd
-}
-
-impl Drop for Repo {
-    fn drop(&mut self) {
-        let mut live = TING.lock().unwrap_or_else(|e| e.into_inner());
-        *live -= 1;
-        if *live == 0 {
-            let _ = ting().args(["daemon", "--stop"]).output();
-        }
-    }
-}
-
 impl Repo {
-    /// Cargo probes every ancestor of a fixture for configuration. Keep the nested
-    /// repositories in this crate's ignored output, outside the outer Cargo target.
     pub fn new(config: &str) -> Self {
         let base = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("target/fixtures");
         fs::create_dir_all(&base).unwrap();
         let home = tempfile::tempdir_in(base).unwrap();
-        fs::create_dir_all(ting_state()).unwrap();
-        *TING.lock().unwrap_or_else(|e| e.into_inner()) += 1;
         let root = home.path().join("repo");
         fs::create_dir(&root).unwrap();
         let target = home.path().join("cargo-target");
-        let repo = Self { home, root, target };
+        let repo = Self { home, ting: ScratchTing::new(), root, target };
         repo.git(&["init", "-b", "main"]);
         repo.git(&["config", "user.name", "Fixture"]);
         repo.git(&["config", "user.email", "fixture@example.invalid"]);
@@ -89,9 +63,6 @@ impl Repo {
         self.git(&["commit", "-m", "fixture"]);
     }
 
-    /// Every command the fixture starts uses the toolchain that built these tests: `CARGO`, and rustup's home and
-    /// toolchain when rustup chose it. Under `cjin` a test runs with a scratch home, where rustup's proxies find no
-    /// toolchain.
     fn command(&self, program: &str) -> Command {
         let mut cmd = Command::new(program);
         for (var, value) in [("RUSTUP_HOME", option_env!("RUSTUP_HOME")), ("RUSTUP_TOOLCHAIN", option_env!("RUSTUP_TOOLCHAIN"))] {
@@ -105,8 +76,8 @@ impl Repo {
             .env("CARGO_PROFILE_TEST_DEBUG", "0")
             .env("CARGO_INCREMENTAL", "0")
             .env("CJIN_STATE_DIR", self.home.path().join("state"))
-            .env("CCTING_STATE_DIR", ting_state())
             .env("CARGO_TARGET_DIR", &self.target);
+        self.ting.private(&mut cmd);
         cmd
     }
 
@@ -131,10 +102,9 @@ impl Repo {
         cmd
     }
 
-    /// Ting's index of the fixture, made or synced.
     pub fn index(&self) {
         let verb = if self.root.join(".ccting").is_dir() { "sync" } else { "init" };
-        run(ting().arg(verb).arg(&self.root), 0);
+        run(self.ting.ting().arg(verb).arg(&self.root), 0);
     }
 
     pub fn text(&self, args: &[&str], exit: i32) -> String {

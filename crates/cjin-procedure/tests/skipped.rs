@@ -37,6 +37,7 @@ macro_rules! prove_skipped {
                 let (again, proved) = repo.prove("zit", Some("a"), false, false);
                 assert!(proved.is_ok(), "{proved:?} {}", again.text());
                 assert_eq!(again.exit, 0, "{}", again.text());
+                assert!(again.ran.is_empty(), "{}", again.text());
                 assert!(again.refusal.is_none(), "{}", again.text());
                 assert!(!again.text().contains("has a stored"), "{}", again.text());
                 assert!(!again.text().contains("did not pass"), "{}", again.text());

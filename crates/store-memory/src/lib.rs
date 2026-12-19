@@ -1,6 +1,8 @@
 mod build_reads;
 mod access;
 mod history;
+mod prune;
+mod prune_receipts;
 mod receipts;
 mod registrations;
 mod with_deadline;
@@ -15,7 +17,7 @@ struct State {
     receipts: Vec<(String, Receipt)>,
     runs: BTreeMap<Key, Vec<(Observation, bool, String)>>,
     rows: BTreeMap<Key, Vec<Row>>,
-    index: HashMap<Key, (i64, i64)>,
+    index: BTreeMap<Key, (i64, i64)>,
     programs: HashMap<String, BTreeSet<String>>,
     builds: HashMap<Key, Vec<Row>>,
     groups: HashMap<Key, Vec<Row>>,
@@ -34,19 +36,33 @@ impl Default for Memory {
     }
 }
 
+fn group_keys(rows: &[Row]) -> impl Iterator<Item = Key> + '_ {
+    rows.iter().filter(|r| r.kind == cjin_rows::GROUP).map(|r| (r.name.clone(), r.hash.clone()))
+}
+fn replaced(old: Option<&Vec<Row>>, rows: &[Row], groups: &mut Vec<Key>) {
+    if let Some(previous) = old.filter(|v| v.as_slice() != rows) {
+        groups.extend(group_keys(previous));
+    }
+}
 impl Store for Memory {}
 impl Observations for Memory {
     fn save_runs(&self, runs: &[SavedRun]) -> Result<Vec<String>, String> {
         self.access("save_runs", false, |state| {
             let mut ids = Vec::with_capacity(runs.len());
+            let mut tests = BTreeSet::new();
+            let mut groups = Vec::new();
             for run in runs {
+                tests.insert(run.test.to_owned());
                 state.seq += 1;
                 let time = state.seq;
                 let key = (run.test.into(), run.key.into());
                 state.index.insert(key.clone(), (run.duration_ms, time));
+                replaced(state.rows.get(&key), run.rows, &mut groups);
                 state.rows.insert(key.clone(), run.rows.to_vec());
                 if let Some((name, hash, members)) = run.group {
-                    state.groups.insert((name.into(), hash.into()), members.to_vec());
+                    let group = (name.into(), hash.into());
+                    replaced(state.groups.get(&group), members, &mut groups);
+                    state.groups.insert(group, members.to_vec());
                 }
                 let id = time.to_string();
                 let obs = Observation { id: id.clone(), outcome: run.outcome.into() };
@@ -55,6 +71,7 @@ impl Observations for Memory {
             }
             let failed: Vec<&str> = runs.iter().filter(|run| run.outcome != "pass").map(|run| run.test).collect();
             receipts::remove_standing_on(&mut state.receipts, &failed);
+            prune::prune(state, &Vec::from_iter(tests), groups);
             Ok(ids)
         })
     }

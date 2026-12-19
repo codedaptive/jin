@@ -60,9 +60,10 @@ impl<'a> Swift<'a> {
         }
     }
 
-    /// What this run has to say once: that Swift tests ran untraced, and the cost of each package's build.
     pub fn notes(&self) -> Vec<String> {
-        self.notes.lock().unwrap_or_else(|e| e.into_inner()).iter().cloned().collect()
+        let mut notes: Vec<_> = self.notes.lock().unwrap_or_else(|e| e.into_inner()).iter().cloned().collect();
+        notes.extend(cjin_runner::take_held_open_line());
+        notes
     }
 
     /// This runner for a plan: it runs no SwiftPM command and makes no scratch folder or lock (k14 review). What a

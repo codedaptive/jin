@@ -1,6 +1,7 @@
 mod absent_untracked;
 mod artifacts;
 mod forget_rebuilt;
+mod call_store;
 mod file;
 mod source;
 mod target_lock;
@@ -18,12 +19,20 @@ mod compiled_inputs;
 mod selection;
 mod kept_failures;
 mod place;
+mod choose;
+mod ask_ting;
 mod place_names;
 mod kept_places;
 mod build_cargo;
 mod cargo_build;
 mod cargo_graph;
+mod bounded_text;
+#[cfg(test)]
+mod bounded_text_tests;
 mod cargo_list;
+mod listing_names;
+#[cfg(test)]
+mod listing_names_tests;
 mod doctest;
 mod library;
 mod libtest_args;
@@ -61,6 +70,7 @@ pub struct Cargo<'a> {
     ctx: Execution<'a>,
     visible: &'a BTreeSet<String>,
     reads: Option<&'a (dyn cjin_store::BuildReads + Sync)>,
+    store: call_store::CallStore,
     outputs: Mutex<artifacts::Artifacts>,
     parallel: std::sync::atomic::AtomicBool,
     access: std::sync::RwLock<()>,
@@ -86,7 +96,7 @@ pub struct Cargo<'a> {
 }
 impl<'a> Cargo<'a> {
     pub fn new(ctx: Execution<'a>, visible: &'a BTreeSet<String>) -> Self {
-        Self { ctx, visible, parallel: Default::default(), access: Default::default(), reads: None, outputs: Mutex::default(), builds: Mutex::default(), metadata: Mutex::default(), listing_only: false, ting: None, placed: Mutex::default(), modules: Mutex::default(), slot: Mutex::default(), notes: Mutex::default(), protected: Mutex::default(), compiled: Mutex::default(), places_loaded: Mutex::default() }
+        Self { ctx, visible, parallel: Default::default(), access: Default::default(), reads: None, store: Default::default(), outputs: Mutex::default(), builds: Mutex::default(), metadata: Mutex::default(), listing_only: false, ting: None, placed: Mutex::default(), modules: Mutex::default(), slot: Mutex::default(), notes: Mutex::default(), protected: Mutex::default(), compiled: Mutex::default(), places_loaded: Mutex::default() }
     }
     /// Use the repository's compilation evidence for harnesses and products alike.
     pub fn with_build_reads(mut self, reads: &'a (dyn cjin_store::BuildReads + Sync)) -> Self {
@@ -97,7 +107,9 @@ impl<'a> Cargo<'a> {
         self.protected.lock().unwrap_or_else(|e| e.into_inner()).iter().cloned().collect()
     }
     pub fn notes(&self) -> Vec<String> {
-        self.notes.lock().unwrap_or_else(|e| e.into_inner()).iter().cloned().collect()
+        let mut notes: Vec<_> = self.notes.lock().unwrap_or_else(|e| e.into_inner()).iter().cloned().collect();
+        notes.extend(cjin_runner::take_held_open_line());
+        notes
     }
     /// Asks `ting` where each listed test is declared (ruling 58), many tests to a question (ruling 70).
     pub fn with_ting(mut self, ting: &'a (dyn cjin_ting::Ting + Sync)) -> Self {

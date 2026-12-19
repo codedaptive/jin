@@ -1,4 +1,0 @@
-[[runner]]
-name = "rs"
-kind = "cargo"
-roots = ["crates/strip-comments", "crates/fts-tokens", "crates/name-segments"]

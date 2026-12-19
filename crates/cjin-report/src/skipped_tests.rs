@@ -29,7 +29,8 @@ fn skips_are_named_once_and_not_failures() {
             assert!(!text.contains("skipped"));
         } else {
             assert_eq!(lines, [format!("skipped {}: {}", ids.len(), ids.join(", "))]);
-            assert!(text.lines().last().unwrap().contains(&format!(", {} skipped", ids.len())));
+            let last = text.lines().last().unwrap();
+            assert!(last.contains(&format!(", {ran} ran,")) && !last.contains("skipped"), "{text}");
             assert!(!text.contains("ran skipped"));
         }
     }

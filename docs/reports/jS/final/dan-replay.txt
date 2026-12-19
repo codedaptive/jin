@@ -1,7 +1,0 @@
-old 996 tests 126 sets Counter({'pass': 996}) 7303168 bytes Counter({'stat': 3568482, 'out': 318340, 'wt': 33626, 'list': 6855, 'decl': 1992, 'env': 996, 'group': 996})
-new 996 tests 83 sets Counter({'pass': 996}) 6701056 bytes Counter({'stat': 3588659, 'wt': 195146, 'list': 12684, 'out': 8321, 'decl': 2988, 'env': 996, 'group': 996})
-verdict differences []
-totals [7599, 8238, 0, 639] means [37.995, 41.19, 0.0, 3.195]
-wt lost paths 0 sample []
-stat lost paths 2 sample [('lib/dan', 67), ('lib/dan/paths', 67)]
-list lost paths 0 sample []

@@ -1,4 +1,4 @@
-use super::{bound_message, Report};
+use super::{bound_message, result_id, Report};
 use serde_json::{json, Value};
 
 impl Report {
@@ -6,12 +6,12 @@ impl Report {
         let mut tests: Vec<_> = self
             .answered
             .iter()
-            .map(|(case, a)| entry(&case.id, Some(&a.result_id), &a.outcome, 0.0, true, &[], &a.message))
+            .map(|(case, a)| entry(&case.id, result_id(&a.result_id), &a.outcome, 0.0, true, &[], &a.message))
             .collect();
         tests.extend(
             self.ran
                 .iter()
-                .map(|r| entry(&r.case.id, Some(&r.result_id), &r.outcome, r.seconds, false, &r.why, &r.output)),
+                .map(|r| entry(&r.case.id, result_id(&r.result_id), &r.outcome, r.seconds, false, &r.why, &r.output)),
         );
         tests.extend(
             self.pending
@@ -24,7 +24,7 @@ impl Report {
             "ran": self.ran.len() - skipped.len(), "skipped": skipped, "remaining": self.remaining, "tests": tests, "refusal": self.refusal,
             "left_out": self.left_out.iter().map(|(test, path)| json!({"test": test, "path": path})).collect::<Vec<_>>(),
             "findings": self.findings, "feedback": self.feedback.iter().map(|f| f.json()).collect::<Vec<_>>(),
-            "receipts": self.receipts, "not_run": self.not_run, "planned": self.planned, "size": self.size
+            "receipts": self.receipts, "not_run": self.not_run, "planned": self.planned, "size": self.size, "wide": self.wide
         });
         report.to_string()
     }

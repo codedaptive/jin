@@ -95,10 +95,16 @@ fn unasked_reach_forgets_the_pass_but_a_plan_does_not() {
 
 #[test]
 fn uncertain_ignored_reach_spares_only_a_pass_with_unrelated_reads() {
-    for (reads, rerun) in [(vec![], true), (vec!["a/test_three.py".into()], false)] {
+    for (name, reads, rerun) in [
+        ("unrelated", vec!["a/test_three.py".into()], false),
+        ("no reads", vec![], true),
+        ("own file", vec!["a/test_one.py".into()], true),
+    ] {
         let mut repo = fixture();
         repo.uncertain.push("a/test_one.py".into());
-        repo.outside.insert("a/test_one.py".into(), "1".into());
+        if reads.is_empty() {
+            repo.outside.insert("a/test_one.py".into(), "1".into());
+        }
         repo.reads.insert(LIVE.into(), reads);
         repo.include_ignored = true;
         assert!(ran(&prove(&repo, true)).contains(&LIVE.into()));
@@ -107,7 +113,7 @@ fn uncertain_ignored_reach_spares_only_a_pass_with_unrelated_reads() {
         assert!(!ran(&prove(&repo, false)).contains(&LIVE.into()));
         repo.include_ignored = true;
         let asked = prove(&repo, false);
-        assert_eq!(ran(&asked).contains(&LIVE.into()), rerun, "{}", asked.text());
+        assert_eq!(ran(&asked).contains(&LIVE.into()), rerun, "{name}: {}", asked.text());
     }
 }
 
@@ -137,7 +143,7 @@ fn unasked_matching_receipt_still_reports_ignored_count_once() {
 }
 
 #[test]
-fn asked_plan_refuses_touched_undeclared_file_with_only_ignored_tests() {
+fn asked_plan_runs_touched_undeclared_file_with_only_ignored_tests() {
     let mut repo = fixture();
     repo.undeclared.push("a/helper.py".into());
     repo.edit("a/helper.py", "1");
@@ -148,7 +154,8 @@ fn asked_plan_refuses_touched_undeclared_file_with_only_ignored_tests() {
     repo.include_ignored = true;
     let (plan, result) = repo.prove("zut", Some("a"), true, false);
     result.unwrap();
-    assert!(plan.refusal.as_deref().is_some_and(|line| line.contains("a/helper.py")), "{}", plan.text());
+    assert!(plan.refusal.is_none(), "{}", plan.text());
+    assert!(plan.planned.iter().any(|line| line.contains("the tests in a/helper.py, which declares no level")), "{}", plan.text());
 }
 
 #[test]
