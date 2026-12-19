@@ -13,7 +13,7 @@ fn version_ten_upgrade_leaves_no_raw_env_bytes_and_vacuums_once() {
     let raw = token.repeat(400);
     let db = open_store(dir.path(), "proof", Write).unwrap();
     let rows = [Row::new(ENV, "SECRET_A", raw)];
-    db.save_inventory("source", "inventory", &rows, &["a".into()], &[]).unwrap();
+    db.save_inventory_needing("source", "inventory", &rows, &["a".into()], &[], None).unwrap();
     db.save_build_reads("unit", "artifact", &rows).unwrap();
     drop(db);
 
