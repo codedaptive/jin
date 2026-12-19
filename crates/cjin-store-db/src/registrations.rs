@@ -13,8 +13,9 @@ impl RegistrationIndex for Database {
     fn registrations_of(&self, tests: &[String]) -> Result<Registrations, String> {
         self.check("registrations_of", std::time::Instant::now())?;
         let mut out = Registrations::default();
+        let mut sets = HashMap::new();
         for name in tests {
-            let selected = self.registrations_where(name)?;
+            let selected = self.registrations_where(name, &mut sets)?;
             out.by_test.extend(selected.by_test);
             out.latest_key.extend(selected.latest_key);
             out.duration_ms.extend(selected.duration_ms);
@@ -35,7 +36,7 @@ impl RegistrationIndex for Database {
 }
 
 impl Database {
-    fn registrations_where(&self, test: &str) -> Result<Registrations, String> {
+    fn registrations_where(&self, test: &str, sets: &mut HashMap<String, SharedRows>) -> Result<Registrations, String> {
         self.read("registrations_of", |store| {
                 let mut out = Registrations::default();
                 let which = |table| eq(table, "test", test);
@@ -48,8 +49,15 @@ impl Database {
                     out.by_test.entry(owner).or_default().insert(key, rows.into());
                 }
                 for (owner, key, digest) in self.links_of(store, "test", test, None)? {
-                    let inputs = self.set_rows(store, &digest)?;
-                    out.by_test.entry(owner).or_default().insert(key, inputs.into());
+                    let inputs = match sets.get(&digest) {
+                        Some(shared) => shared.clone(),
+                        None => {
+                            let shared = SharedRows::from(self.set_rows(store, &digest)?);
+                            sets.insert(digest, shared.clone());
+                            shared
+                        }
+                    };
+                    out.by_test.entry(owner).or_default().insert(key, inputs);
                 }
                 let mut latest: HashMap<String, (i64, usize)> = HashMap::new();
                 for row in store.query("registrations", Some(&which("registrations")), &[], None, None).map_err(Db::kit)? {
