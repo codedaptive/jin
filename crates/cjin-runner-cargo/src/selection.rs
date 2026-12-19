@@ -1,4 +1,3 @@
-//! A test's first observation of a program schedules a retry, never an observation.
 use super::{snapshot::stamp, execute, Cargo, Command, RunError, TestCase, TestKind, TestRun};
 use cjin_execution::Stop;
 use std::collections::BTreeSet;
@@ -73,8 +72,6 @@ impl Cargo<'_> {
         Ok(())
     }
 
-    /// Learn only from complete traces and confirm the compiler supplied every new program; a failure the run reported
-    /// is kept when it also started a new one.
     pub(super) fn run_prepared(&self, shared: std::sync::RwLockReadGuard<'_, ()>, cases: &[&TestCase], started: SystemTime, command: Command,
         known: BTreeSet<String>, names: &[&str]) -> Result<(TestRun, Option<i32>, Option<Stop>), RunError> {
         let case = cases[0];
@@ -105,7 +102,7 @@ impl Cargo<'_> {
             Ok(())
         }, &|program| {
             self.protected.lock().unwrap_or_else(|e| e.into_inner()).insert(program.to_owned());
-        }).map_err(|refused| refused.error)?;
+        }, &|entry| self.faults.record(entry, cases.iter().map(|case| case.id.as_str()))).map_err(|refused| refused.error)?;
         drop(shared);
         let new: BTreeSet<_> = used.difference(&known).cloned().collect();
         if new.is_empty() {

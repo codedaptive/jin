@@ -21,6 +21,10 @@ mod protected_untraced;
 #[cfg(test)]
 mod protected_untraced_tests;
 pub use protected_untraced::protected_untraced;
+mod tracer_faults;
+pub use tracer_faults::TracerFaults;
+mod tracer_faults_note;
+pub use tracer_faults_note::tracer_faults_note;
 
 /// A complete, successful listing of one source: its registration rows and its test ids.
 pub struct Discovery {
@@ -72,11 +76,9 @@ pub enum RunError {
     Learned(Vec<String>),
     Pending {
         message: String,
-        /// Only failures of the tracer and programs it could not see count towards a repeat.
         fault: Option<String>,
         tracer_fault: bool,
         tree_changed: bool,
-        /// Post-run inputs for a recurring refusal. Transient faults must always retry.
         retry_on_change: Option<Vec<Row>>,
     },
     /// A run of several tests that cannot certify them all, with what it can keep, test by test in request order: a
