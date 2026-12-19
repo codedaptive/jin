@@ -25,6 +25,9 @@ fn a_git_read_that_fails_after_a_stop_gives_the_stop_error() {
     let mut placement = Repo::new();
     placement.edit("a/src.py", "2");
     placement.placement_error = Some(cjin_ting::TingError::Other(cjin_runner::told_to_stop("Ting placement")));
+    let mut reach_note = Repo::new();
+    reach_note.edit("a/src.py", "2");
+    reach_note.notes.push(cjin_ting::Note { kind: "not-run".into(), detail: cjin_runner::told_to_stop("ccting reach") });
     let rows = [
         ("file_states", failing("file_states", &cjin_runner::told_to_stop("file_states")), "zut"),
         ("file_states_at", failing("file_states_at", &cjin_runner::told_to_stop("file_states_at")), "zut"),
@@ -33,6 +36,7 @@ fn a_git_read_that_fails_after_a_stop_gives_the_stop_error() {
         ("declaration_edits", edited, "zut"),
         ("declared_levels", level_move, "zit"),
         ("Ting placement", placement, "zut"),
+        ("ccting reach", reach_note, "zut"),
     ];
     let mut wrong = Vec::new();
     for (site, error, fault, exit) in [
@@ -67,12 +71,14 @@ fn a_git_read_that_fails_after_a_stop_gives_the_stop_error() {
         repo.runner_note = Some("runner note".into());
         let (report, proved) = repo.prove(level, None, false, false);
         let expected = cjin_runner::told_to_stop(site);
+        let stopped = report.findings.iter().any(|line| line == &expected || site == "ccting reach" && line.contains(&expected));
         if proved.is_err() || report.exit != 5 || !report.total_unknown || report.refusal.is_some()
-            || !report.findings.contains(&expected) || report.findings.iter().any(|line| line.starts_with("ting:"))
+            || !stopped || report.findings.iter().any(|line| line.starts_with("ting:"))
+            || site == "ccting reach" && report.wide.is_some()
             || !report.findings.iter().any(|line| line == "runner note")
             || repo.finish_count.load(std::sync::atomic::Ordering::SeqCst) != 1
         {
-            wrong.push(format!("{site}: {proved:?}; exit {}; unknown {}; refusal {:?}; findings {:?}; finishes {}", report.exit, report.total_unknown, report.refusal, report.findings, repo.finish_count.load(std::sync::atomic::Ordering::SeqCst)));
+            wrong.push(format!("{site}: {proved:?}; exit {}; unknown {}; refusal {:?}; wide {:?}; findings {:?}; finishes {}", report.exit, report.total_unknown, report.refusal, report.wide, report.findings, repo.finish_count.load(std::sync::atomic::Ordering::SeqCst)));
         }
     }
     for (site, repo, expected) in [

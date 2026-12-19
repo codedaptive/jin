@@ -1,5 +1,4 @@
 use crate::ting_error::ting_error;
-use crate::wide_reason::TING;
 use crate::declaration_edits::declaration_edits;
 use crate::{Ask, World};
 use cjin_nodes::{Node, Tree, ROOT};
@@ -274,7 +273,7 @@ impl Scope {
     fn ask_reach(&self, world: &World, files: &[String]) -> Result<Reach, String> {
         let reach = world.ting.reach(files).map_err(ting_error)?;
         if let Some(reason) = reach.not_ready(&self.left_out) {
-            return Err(format!("{TING}{reason}"));
+            return Err(ting_error(cjin_ting::TingError::NotReady(reason)));
         }
         Ok(reach)
     }
