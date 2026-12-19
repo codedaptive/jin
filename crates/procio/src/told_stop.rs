@@ -12,7 +12,7 @@ impl ToldStop {
         self.termed
     }
 
-    pub(crate) fn step(&mut self, requested: bool, due: bool, term: impl FnOnce()) -> bool {
+    pub fn step(&mut self, requested: bool, due: bool, term: impl FnOnce()) -> bool {
         if requested && !self.termed {
             self.termed = true;
             term();
