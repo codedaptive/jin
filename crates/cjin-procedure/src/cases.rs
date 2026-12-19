@@ -85,6 +85,7 @@ impl Run<'_> {
         }
         self.failed.extend(refused.failed.iter().filter(|source| stopped.as_ref().is_none_or(|(root, _)| root != *source)).cloned());
         report.findings.extend(refused.findings);
+        self.needs_features.extend(refused.needs_features);
         self.unlisted.extend(refused.pending.iter().map(|(case, _)| case.clone()));
         report.pending.extend(refused.pending);
         if let Some((_, stop)) = stopped {
