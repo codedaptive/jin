@@ -27,6 +27,7 @@ fn prove_asks_ting_once_at_the_start() {
 fn wide_reason_in_proof_and_plan() {
     for plan in [false, true] {
         for (start, placement, expected) in [
+            (Some((Fresh, NotReady(NotReady::Missing))), None, Some("Ting is not installed")),
             (Some((Fresh, NotReady(NotReady::Silent(10)))), None, Some("Ting did not answer within 10 s")),
             (None, Some(TooOld("0.9".into())), Some("Ting 0.9 is too old")),
             (None, None, None),

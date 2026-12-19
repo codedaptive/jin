@@ -73,7 +73,7 @@ pub fn prove_within(world: &World, ask: &Ask, report: &mut Report, bound: &Bound
             .unwrap_or_else(|| attempt(world, &missing, bound, ask, Some(reason), report))
     };
     let result = match world.ting.ready() {
-        Err(reason) => fallback(reason.to_string(), report),
+        Err(reason) => fallback(crate::wide_reason::not_ready_reason(&reason), report),
         Ok(()) => match attempt(world, &missing, bound, ask, None, report) {
             Err(error) if error.starts_with(TING) => {
                 let met = std::mem::take(report);
