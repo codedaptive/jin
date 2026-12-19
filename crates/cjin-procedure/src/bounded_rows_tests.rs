@@ -5,8 +5,11 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::time::{Duration, SystemTime};
 
+#[derive(Default)]
 struct Rows {
     calls: AtomicUsize,
+    list_calls: AtomicUsize,
+    ticks: AtomicU64,
 }
 
 impl RowSource for Rows {
@@ -33,8 +36,10 @@ impl RowSource for Rows {
         row.hash.clone()
     }
 
-    fn list_rows(&self, _root: &str) -> Vec<Row> {
-        Vec::new()
+    fn list_rows(&self, root: &str) -> Vec<Row> {
+        self.list_calls.fetch_add(1, Ordering::SeqCst);
+        self.ticks.fetch_add(61, Ordering::SeqCst);
+        vec![Row::new("list", root, "h-root"), Row::new("list", format!("{root}/a"), "h-a")]
     }
 
     fn rows_from_reads(
@@ -53,12 +58,50 @@ impl RowSource for Rows {
 }
 
 #[test]
+fn list_rows_walk_counts_against_the_budget() {
+    for (armed, answer, calls, deadline) in [
+        (false, "h-new", 1, None),
+        (true, UNCHECKED, 0, Some(cjin_report::CheckDeadline {
+            rows_to_check: 1, rows_checked: 0, node: "zone:a".into(), level: "zut".into(), seconds_in: 61.0,
+        })),
+    ] {
+        let rows = Rows::default();
+        let clock = || Duration::from_secs(rows.ticks.load(Ordering::SeqCst));
+        let bounded = BoundedRows::new(&rows, &clock, CHECK_BUDGET);
+        bounded.at("zone:a", "zut");
+        if !armed {
+            bounded.disarm();
+        }
+        assert_eq!(bounded.list_rows("root"), vec![
+            Row::new("list", "root", "h-root"), Row::new("list", "root/a", "h-a"),
+        ], "armed={armed}");
+        assert_eq!(bounded.current(&Row::new("wt", "new", "h-new")), answer, "armed={armed}");
+        assert_eq!(rows.calls.load(Ordering::SeqCst), calls, "armed={armed}");
+        assert_eq!(bounded.deadline(), deadline, "armed={armed}");
+    }
+}
+
+#[test]
+fn a_fresh_listing_walk_runs_past_the_deadline() {
+    let rows = Rows::default();
+    let ticks = AtomicU64::new(0);
+    let clock = || Duration::from_secs(ticks.fetch_add(61, Ordering::SeqCst));
+    let bounded = BoundedRows::new(&rows, &clock, CHECK_BUDGET);
+    assert_eq!(bounded.current(&Row::new("wt", "first", "h-first")), "h-first");
+    assert_eq!(bounded.current(&Row::new("wt", "second", "h-second")), UNCHECKED);
+    let listed = bounded.list_rows("root");
+    assert_eq!(listed, vec![Row::new("list", "root", "h-root"), Row::new("list", "root/a", "h-a")]);
+    assert_eq!(rows.list_calls.load(Ordering::SeqCst), 1);
+    assert!(listed.iter().all(|row| row.hash != UNCHECKED));
+}
+
+#[test]
 fn checked_now_respects_the_budget_and_keeps_confirmed_answers() {
     for (names, answers, checked, unchecked) in [
         (vec!["one"], vec!["hash"], 1, 0),
         (vec!["one", "two", "one", "three"], vec!["hash", "hash", "hash", UNCHECKED], 2, 1),
     ] {
-        let rows = Rows { calls: AtomicUsize::new(0) };
+        let rows = Rows::default();
         let ticks = AtomicU64::new(0);
         let clock = || Duration::from_secs(ticks.fetch_add(30, Ordering::SeqCst));
         let bounded = BoundedRows::new(&rows, &clock, CHECK_BUDGET);
@@ -78,7 +121,7 @@ fn current_stops_checking_once_the_budget_is_spent() {
         ("partial check kept", vec!["h1", "h2", "h3", "h4", "h5", "h6", UNCHECKED, UNCHECKED, UNCHECKED, UNCHECKED], 6, 4, true),
         ("within budget", vec!["h1", "h2", "h3"], 3, 0, false),
     ] {
-        let rows = Rows { calls: AtomicUsize::new(0) };
+        let rows = Rows::default();
         let ticks = AtomicU64::new(0);
         let clock = || Duration::from_secs(ticks.fetch_add(10, Ordering::SeqCst));
         let bounded = BoundedRows::new(&rows, &clock, CHECK_BUDGET);

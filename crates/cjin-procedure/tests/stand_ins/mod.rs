@@ -76,6 +76,7 @@ pub struct Repo {
     pub peak: std::sync::atomic::AtomicUsize,
     pub said: Mutex<Vec<String>>,
     pub lists: BTreeMap<String, Vec<String>>,
+    pub built_lists: BTreeMap<String, Vec<String>>,
     pub probes: BTreeMap<String, Vec<String>>,
     pub compiled: BTreeMap<String, Vec<String>>,
     pub listed: Mutex<Vec<String>>,
@@ -87,6 +88,7 @@ pub struct Repo {
     pub holders: BTreeMap<String, String>,
     pub git_fails: BTreeMap<&'static str, String>,
     pub clock_jump: Option<(String, Arc<AtomicU64>)>,
+    pub current_rows: Mutex<Vec<Row>>,
 }
 
 impl Repo {
@@ -124,7 +126,7 @@ impl Repo {
             file_of_error: None, outside: BTreeMap::new(), refuse: None, unreadable: None, unreadable_output: None, unusable: None, unusable_at: None, save_fails: None, sparse: Vec::new(), zones: Vec::new(), listed: Mutex::default(),
             roots: ["a", "b", "top"].map(String::from).to_vec(), cargo_roots: vec!["a".into()], swift_roots: Vec::new(), probes: BTreeMap::new(), compiled: BTreeMap::new(),
             budget: None, jobs: 1, said: Mutex::default(), kill: None, peak: Default::default(), listing_rows: false, prepared: Mutex::default(),
-            lists: BTreeMap::new(),
+            lists: BTreeMap::new(), built_lists: BTreeMap::new(),
             newest_unusable: Vec::new(),
             store: Memory::default(),
             requested_blobs: Mutex::default(),
@@ -132,6 +134,7 @@ impl Repo {
             holders: BTreeMap::new(),
             git_fails: BTreeMap::new(),
             clock_jump: None,
+            current_rows: Mutex::default(),
         };
         repo.declare_by_blob();
         repo
@@ -266,7 +269,7 @@ impl Repo {
         };
         let mut disk = self.states.clone();
         disk.retain(|file, _| !self.sparse.contains(file));
-        let rows = States(disk, self.top.clone(), self.outside.clone(), self.clock_jump.clone());
+        let rows = States(disk, self.top.clone(), self.outside.clone(), self.clock_jump.clone(), &self.current_rows);
         let refusing = refusing::Refusing(&self.store, &self.refuse, &self.asked, &self.unreadable, &self.unusable, &self.unusable_at, &self.save_fails, Mutex::new(None), Mutex::new(false), &self.newest_unusable, &self.unreadable_output);
         let store: &(dyn cjin_store::Store + Sync) = &refusing;
         let ready = |_: std::time::Duration| self.budget.is_none_or(|budget| runners.started.load(std::sync::atomic::Ordering::SeqCst) < budget);
@@ -306,12 +309,13 @@ impl Repo {
             }).collect();
             let present = |f: &String| if self.states.contains_key(f) && !self.sparse.contains(f) { "f" } else { "-" };
             rows.extend(self.probes.get(test).into_iter().flatten().map(|f| Row::new(STAT, f.as_str(), present(f))));
-            rows.extend(self.lists.get(test).into_iter().flatten().map(|folder| Row::new(LIST, folder, "-")));
-            let group = self.compiled.get(test).map(|files| {
-                let members: Vec<Row> = files.iter().map(|f| match self.outside.get(f) {
+            rows.extend(self.lists.get(test).into_iter().flatten().map(|folder| Row::new(LIST, folder, self.state(folder))));
+            let group = (self.compiled.contains_key(test) || self.built_lists.contains_key(test)).then(|| {
+                let mut members: Vec<Row> = self.compiled.get(test).into_iter().flatten().map(|f| match self.outside.get(f) {
                     Some(state) => Row::new(OUT, f.as_str(), state.as_str()),
                     None => Row::new(WT, f.as_str(), self.state(f)),
                 }).collect();
+                members.extend(self.built_lists.get(test).into_iter().flatten().map(|folder| Row::new(LIST, folder, self.state(folder))));
                 let row = cjin_rows::group_row(&format!("build:{test}"), &members);
                 rows.push(row.clone());
                 (format!("build:{test}"), row.hash, members)
@@ -519,6 +523,9 @@ impl Runner for Fakes<'_> {
         if self.failing.contains(&format!("{}:{root}", runner.name)) {
             return Err(ListingError::Pending { message: format!("{root} cannot be listed"), tracer_fault: false, tests: Vec::new() });
         }
+        if self.broken.contains(&format!("1:{}:{root}", runner.name)) {
+            return Err(ListingError::Fatal(format!("1:{root} does not compile")));
+        }
         if self.broken.contains(&format!("{}:{root}", runner.name)) {
             return Err(ListingError::Fatal(format!("{root} does not compile")));
         }
@@ -589,9 +596,9 @@ impl Runner for Fakes<'_> {
     }
 }
 
-struct States(BTreeMap<String, String>, PathBuf, BTreeMap<String, String>, Option<(String, Arc<AtomicU64>)>);
+struct States<'a>(BTreeMap<String, String>, PathBuf, BTreeMap<String, String>, Option<(String, Arc<AtomicU64>)>, &'a Mutex<Vec<Row>>);
 
-impl RowSource for States {
+impl RowSource for States<'_> {
     fn top(&self) -> &Path {
         &self.1
     }
@@ -612,6 +619,7 @@ impl RowSource for States {
         Row::new(kind, name, self.0.get(name).or_else(|| self.2.get(name)).cloned().unwrap_or_else(|| "-".into()))
     }
     fn current(&self, row: &Row) -> String {
+        self.4.lock().unwrap().push(row.clone());
         if row.kind == cjin_rows::DECL || cjin_rows::settled(row) {
             if let Some((_, clock)) = self.3.as_ref().filter(|(file, _)| file == &row.name) {
                 clock.fetch_add(61, Ordering::SeqCst);
