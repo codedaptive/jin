@@ -68,6 +68,7 @@ fn plan_places_from_kept_harnesses(
         runner.keep_built_from("a", "unit/a", &[
             Row::new("wt", "a/lib/root.rs", "fixed"),
             Row::new("wt", "a/lib/m.rs", "fixed"),
+            Row::new("wt", "a/Cargo.toml", "fixed"),
         ]);
     }
     let runner = Cargo::new(ctx, &visible).with_ting(&ting);
@@ -98,4 +99,5 @@ rows! {
     no_store: (false, true, true, None, "r:a/unit/a::m::t", None, true, None, false),
     edited_source: (true, true, true, Some("a/lib/m.rs"), "r:a/unit/a::m::t", None, true, None, false),
     no_built_from: (true, true, false, None, "r:a/unit/a::m::t", None, true, None, false),
+    edited_manifest: (true, true, true, Some("a/Cargo.toml"), "r:a/unit/a::m::t", None, true, None, false),
 }

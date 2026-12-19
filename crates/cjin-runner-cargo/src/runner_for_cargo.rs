@@ -70,7 +70,6 @@ impl Runner for Cargo<'_> {
                 self.modules.lock().unwrap_or_else(|e| e.into_inner())
                     .extend(files.iter().filter(|f| f.ends_with(".rs") && !normal.contains(*f)).cloned());
             }
-            self.keep_compiled(root, target, &files, found.as_deref());
             compiled.insert(target.clone(), files);
             rows.extend(read);
             let mut record = self.harness_graph(&build, root, kind, name)
@@ -80,6 +79,7 @@ impl Runner for Cargo<'_> {
             record.sort();
             record.dedup();
             self.keep_built_from(root, target, &record);
+            self.keep_compiled(root, target, &compiled[target], found.as_deref());
         }
         if build.has_lib && !self.listing_only {
             let names = build.doc_names(top, root).map_err(|e| pending(e, listed.tests.clone()))?;
