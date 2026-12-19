@@ -9,6 +9,26 @@ fn incomplete_duplicate_and_crashed_harnesses_cannot_answer() {
     assert!(cargo_file(Some(0), &output.replace("test b", "test a"), &["a", "b"]).is_none());
     assert!(cargo_file(Some(0), &output.replace("2 passed", "1 passed"), &["a", "b"]).is_none());
     assert!(cargo_file(Some(0), output, &["a", "c"]).is_none());
+
+    let rows: [(&str, &str, &[&str], &[&str], Option<&str>); 3] = [
+        ("picked ignored", "test a ... ok\ntest b ... ignored\ntest result: ok. 1 passed; 0 failed; 1 ignored;", &["a", "b"], &["pass", "skipped"], Some("b")),
+        ("unpicked ignored", "test a ... ok\ntest c ... ignored\ntest result: ok. 1 passed; 0 failed; 1 ignored;", &["a"], &["pass"], None),
+        ("picked ignored with reason", "test a ... ok\ntest b ... ignored, slow\ntest result: ok. 1 passed; 0 failed; 1 ignored;", &["a", "b"], &["pass", "skipped"], Some("b")),
+    ];
+    let mut failures = Vec::new();
+    for (case, output, names, want, skipped_name) in rows {
+        let result = cargo_file(Some(0), output, names);
+        match result {
+            Some(entries) => {
+                let outcomes: Vec<_> = entries.iter().map(|(outcome, _)| outcome.as_str()).collect();
+                if outcomes != want || skipped_name.is_some_and(|name| !entries.get(1).is_some_and(|(_, text)| text.contains(name))) {
+                    failures.push(format!("{case}: got {entries:?}, expected outcomes {want:?} and skipped text containing {skipped_name:?}"));
+                }
+            }
+            None => failures.push(format!("{case}: got None, expected outcomes {want:?}")),
+        }
+    }
+    assert!(failures.is_empty(), "{failures:#?}");
 }
 
 /// Ruling 91: a run of one test at a time that was stopped keeps what finished, and names the test it was running.
