@@ -1,4 +1,4 @@
-//! Match Cargo outputs to the package and compilation that produced them.
+use super::producer_error::ProducerError;
 use super::{artifacts::Artifacts, build_level_rows, cargo_graph::{cargo_graph, Compilation}, rows_from_dep_info, Cargo};
 use cjin_rows::{Row, WT};
 use serde_json::Value;
@@ -50,20 +50,20 @@ impl Producer {
         Ok(Some(rows))
     }
 
-    pub(super) fn rows(&self, runner: &Cargo, hash: &str) -> Result<Vec<Row>, String> {
+    pub(super) fn rows(&self, runner: &Cargo, hash: &str) -> Result<Vec<Row>, ProducerError> {
         let reads = self.stored(runner, hash)?;
         if reads.is_none() && runner.reads.is_some() {
-            return Err("no stored build reads for these artifact bytes".into());
+            return Err(ProducerError::Other("no stored build reads for these artifact bytes".into()));
         }
         if reads.is_none() && self.program.is_some() {
-            return Err("missing build store".into());
+            return Err(ProducerError::Other("missing build store".into()));
         }
         let mut rows = self.compiled(runner)?;
         rows.extend(reads.unwrap_or_default());
         Ok(rows)
     }
 
-    pub(super) fn compiled(&self, runner: &Cargo) -> Result<Vec<Row>, String> {
+    pub(super) fn compiled(&self, runner: &Cargo) -> Result<Vec<Row>, ProducerError> {
         let (mut rows, _) = cargo_graph(runner, &self.root, Compilation::Product { dev: self.dev }, self.links.as_ref())?;
         rows.extend(self.linked.iter().cloned());
         rows.extend(build_level_rows(&runner.ctx, &self.root));
@@ -72,14 +72,16 @@ impl Producer {
             rows.push(evaluator.now(WT, &path.to_string_lossy().replace('\\', "/")));
         }
         let meta = runner.workspace_meta(&self.root)?;
-        let target = Path::new(meta["target_directory"].as_str().ok_or("missing target directory")?);
+        let target = Path::new(meta["target_directory"].as_str().ok_or_else(|| "missing target directory".to_owned())?);
         for info in &self.info {
             if let Some(read) = rows_from_dep_info(info, &self.workspace, target, evaluator, runner.ctx.tracked)? {
                 rows.extend(read);
                 return Ok(rows);
             }
         }
-        Err(format!("{}: the dep-info Cargo wrote for it is gone, so what it was built from is unknown", self.info[0].display()))
+        Err(ProducerError::DepInfoGone(format!(
+            "{}: the dep-info Cargo wrote for it is gone, so what it was built from is unknown", self.info[0].display()
+        )))
     }
 }
 
@@ -92,6 +94,9 @@ impl Artifacts {
         let units = runner.reads.map(|_| super::compilation::Compilation::from_output(meta, out)).transpose()?.unwrap_or_default();
         for message in out.lines().filter_map(|line| serde_json::from_str::<Value>(line).ok()) {
             if message["reason"] != "compiler-artifact" {
+                continue;
+            }
+            if runner.reads.is_some() && message["executable"].is_string() && !units.iter().any(|u| u.message == message) {
                 continue;
             }
             let Some(manifest) = message["manifest_path"].as_str().map(Path::new) else { continue };

@@ -1,22 +1,9 @@
 use super::{artifacts::Artifacts, products::Producer, program_owner::program_owner, snapshot::stamp, Cargo, RunError};
 use std::collections::BTreeSet;
-use std::path::PathBuf;
 
 struct Gone<'a> {
     program: &'a str,
     owner: &'a str,
-    info: PathBuf,
-}
-
-fn fault(gone: &Gone<'_>) -> RunError {
-    let message = format!(
-        "{}: the dep-info Cargo wrote for {} is gone. Dep-info is still gone after Cargo built {} again, so what it was built from is unknown.",
-        gone.info.display(), gone.program, gone.owner
-    );
-    RunError::Pending {
-        message: message.clone(), fault: Some(message), tracer_fault: true, tree_changed: false, retry_on_change: None,
-        reads: Vec::new(),
-    }
 }
 
 fn current<'a>(outputs: &'a Artifacts, program: &str) -> Vec<(&'a str, &'a Producer)> {
@@ -44,7 +31,7 @@ impl Cargo<'_> {
             let owner = program_owner(program).ok_or("invalid cargo program")?;
             roots.insert(owner.to_owned());
             if !kept && !current.is_empty() {
-                gone.push(Gone { program, owner, info: current[0].1.info[0].clone() });
+                gone.push(Gone { program, owner });
             }
         }
         Ok((roots, gone))
@@ -60,14 +47,17 @@ impl Cargo<'_> {
         }
         let _exclusive = self.access.write().unwrap_or_else(|e| e.into_inner());
         let rebuilt = self.rebuilt.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(missing) = gone.iter().find(|g| rebuilt.contains(g.owner)) {
-            return Err(fault(missing));
+        roots.retain(|owner| !rebuilt.contains(owner));
+        if roots.is_empty() {
+            return Ok(());
+        }
+        if !rebuilt.contains(root) {
+            roots.insert(root.into());
         }
         drop(rebuilt);
         for missing in &gone {
-            self.rebuild_once(missing.owner, missing.program)?;
+            self.rebuild_once(missing.owner, missing.program, "build-timeout")?;
         }
-        roots.insert(root.into());
         self.rebuild_programs(roots, programs)?;
         let outputs = self.outputs.lock().unwrap_or_else(|e| e.into_inner());
         for program in programs {
@@ -75,8 +65,10 @@ impl Cargo<'_> {
                 return Err(format!("Cargo did not report {program}").into());
             }
         }
-        if let Some(missing) = gone.iter().find(|g| !kept(&current(&outputs, g.program))) {
-            return Err(fault(missing));
+        for missing in gone.iter().filter(|g| !kept(&current(&outputs, g.program))) {
+            self.notes.lock().unwrap_or_else(|e| e.into_inner()).insert(format!(
+                "could not prepare {}: dep-info is still gone after Cargo built {} again.", missing.program, missing.owner
+            ));
         }
         Ok(())
     }
@@ -87,7 +79,7 @@ impl Cargo<'_> {
             builds.remove(r);
         }
         drop(builds);
-        self.prebuild_cargo(&roots.into_iter().collect::<Vec<_>>());
+        self.prebuild_roots(roots, "build-timeout");
         let builds = self.builds.lock().unwrap_or_else(|e| e.into_inner());
         for program in programs {
             if let Some(Err(e)) = builds.get(program_owner(program).ok_or("invalid cargo program")?) {
