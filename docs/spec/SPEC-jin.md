@@ -247,8 +247,7 @@ also stores the hashes of the declared `outside` files its tests carry (rule 8.3
 4.6 A receipt says what it stands for: every test of its node at that level (complete), or only the tests that have
 results (partial). A complete receipt means every listed test of the node at that level holds. A test that was left
 out makes the receipt partial, and the output says how many were left out: an undeclared test that has no level to
-run at (rule 3.5), a test that cannot be placed and whose level cannot be told (rule 7.5), and a test whose inputs a
-sparse folder does not hold (rule 4.9). [r34, r74, r81, creator, Bob]
+run at (rule 3.5), and a test whose inputs a sparse folder does not hold (rule 4.9). [r34, r74, r81, creator, Bob]
 
 4.7 Tests the change does not reach keep their stored results. A node's receipt is written when every one of its
 tests at that level that has a result holds, whether it ran now or earlier. The receipt is complete when every listed
@@ -575,8 +574,12 @@ it, and it is never the boundary of what a folder is responsible for. [design]
 7.5 When the test tool's listing gives no file for a test, Jin asks the declaration library where that test is
 declared (rule 7.1). A runner never reads source code to find it. A listed test Jin cannot place does not stop the
 listing. It belongs to its test target as a whole: it is selected when any file the target is built from changes. Its
-level is the level every declared test file of that target shares. When they differ, that one test is left out and
-named, and the receipt is partial (rule 4.6). Jin says once per run how many tests it could not place.
+level is the lowest level a declared test file of that target holds, so it runs in every call at that level or above
+(rule 6.1) and is never left out: when Jin cannot tell where a test is, it runs the test rather than skip it (section
+1, What makes a good test). A target that holds no declared test file gives it the level rule 3.5 gives an undeclared
+test file, so in the one case 3.5 names (in no zone, with no level above the zones) it has no level to run at and is
+named and left out, as there. Jin says once per run how many tests it could not place, and names them, so that a test
+Jin cannot trace to a file is seen and its design reviewed. [answer]
 
 Where a rule speaks of a test's own file (rules 4.10 and 6.4), such a test's own file is every file its target is
 built from. Its result covers them, and a change to any of them selects it, as above. A file it was seen to read that
@@ -1417,7 +1420,9 @@ A Cargo test target that names `required-features` its package does not turn on 
 the run, as `cargo test` with no feature options leaves it out. It is not listed, built or run, and it is never a
 fault. Jin uses no feature options of its own: the repository's defaults decide what its tests are. The output says
 once per call how many test targets were left out this way, and names them. As with ignored tests (rule 6.9), a
-test left out this way is never a test with no result, and no receipt counts it. [answer]
+test left out this way is never a test with no result, and no receipt counts it. A listing Jin kept before it
+recorded which targets need features does not say which to leave out, so it does not answer: the root is listed
+again before its tests are placed (rule 11.6). [answer]
 
 11.8 Under Cargo, a file that a step of the build reads in the build folder is attributed to the unit of the build
 that made it, and the reader takes in that unit's inputs (rule 4.13). That holds for the output folder of another
@@ -1829,9 +1834,9 @@ The feedback, by the rule that makes it:
 | A program the tracer could not see through a fault of its own: the reason, and the tests whose results stand | 11.5 |
 | A picked id no listing names now: dropped, and the tests picked in its place | 6.8 |
 | How many tests are marked ignored, and the option that runs them | 6.9 |
-| A partial receipt: how many tests were left out, by cause (an undeclared test with no level to run at, a test that cannot be placed, a test whose inputs a sparse folder does not hold) | 4.6 |
+| A partial receipt: how many tests were left out, by cause (an undeclared test with no level to run at, a test whose inputs a sparse folder does not hold) | 4.6 |
 | Each picked test whose inputs the sparse folder does not hold, left out, by name | 4.9 |
-| How many tests Jin could not place; each one left out, by name | 7.5 |
+| How many tests Jin could not place, each by name, run at the lowest level of their target | 7.5 |
 | Each path Jin may not read, once, with the tests that depend on it | 4.25 |
 | Why a test above a zone reruns where code goes around the interface | 7.3 |
 | A note from Ting, as Ting gave it | 7.7 |

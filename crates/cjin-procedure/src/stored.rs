@@ -13,6 +13,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 pub(crate) struct Stored {
     pub dropped: BTreeSet<String>,
+    pub unreadable: BTreeSet<String>,
     pub answered: Vec<(TestCase, Answer)>,
     pub spared: Vec<(TestCase, Answer)>,
     pub to_run: Vec<(TestCase, Vec<String>)>,
@@ -45,7 +46,7 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
         inside: &inside,
     };
     let mut out = Stored {
-        dropped: BTreeSet::new(),
+        dropped: BTreeSet::new(), unreadable: BTreeSet::new(),
         answered: Vec::new(), spared: Vec::new(), to_run: Vec::new(), estimates: Vec::new(), rows: Vec::new(),
         candidates: BTreeSet::new(), claims: BTreeMap::new(), foreign: Vec::new(), left_out: Vec::new(),
     };
@@ -104,7 +105,10 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
                 out.rows.push((case.id.clone(), held));
                 out.answered.push((case, answer));
             }
-            StoredResult::Missing(_) | StoredResult::Nothing => {
+            result @ (StoredResult::Missing(_) | StoredResult::Nothing) => {
+                if unusable || matches!(result, StoredResult::Missing(_)) {
+                    out.unreadable.insert(case.id.clone());
+                }
                 if pending.remove(&case.id).is_some() {
                     retired.push(case.id.clone());
                 }

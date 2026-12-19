@@ -1,4 +1,5 @@
-use super::{Answer, CheckDeadline, Ran, Report, TestCase};
+// codechi:test zut
+use super::{Answer, CheckDeadline, NotKept, NotKeptReason, Ran, Report, TestCase};
 use cjin_cases::TestKind;
 use serde_json::{json, Value};
 
@@ -34,6 +35,43 @@ fn reports_only_stored_result_ids() {
             let row = output["tests"].as_array().unwrap().iter().find(|r| r["test"] == test).unwrap();
             assert_eq!(row["result_id"], expected, "{test} with id {id:?}");
         }
+    }
+}
+
+#[test]
+fn json_reports_why_a_run_was_not_kept() {
+    for (name, pending, result_id, not_kept, expected_not_kept, expected_id, expected_outcome) in [
+        (
+            "untracked", false, "",
+            Some(NotKept { reason: NotKeptReason::Untracked, path: "crates/a/fixture.txt".into() }),
+            Some(json!({"reason": "untracked", "path": "crates/a/fixture.txt"})), Value::Null, json!("pass"),
+        ),
+        (
+            "changed", true, "",
+            Some(NotKept { reason: NotKeptReason::Changed, path: "src/lib.rs".into() }),
+            Some(json!({"reason": "changed", "path": "src/lib.rs"})), Value::Null, json!("unproven"),
+        ),
+        ("kept", false, "abc123", None, None, json!("abc123"), json!("pass")),
+    ] {
+        let case = TestCase { id: "py:fresh".into(), runner: "py".into(), kind: TestKind::Pytest { node: "fresh".into() } };
+        let mut report = Report::default();
+        if let Some(not_kept) = not_kept {
+            report.not_kept.insert(case.id.clone(), not_kept);
+        }
+        if pending {
+            report.pending.push((case, vec!["src/lib.rs".into()]));
+        } else {
+            report.ran.push(Ran {
+                case, outcome: "pass".into(), result_id: result_id.into(), output: String::new(),
+                why_error: String::new(), seconds: 0.0, rows: vec![], reads: vec![],
+                compiled: Default::default(), why: vec![], duration_ms: 0,
+            });
+        }
+        let json: Value = serde_json::from_str(&report.json()).unwrap();
+        let row = json["tests"].as_array().unwrap().iter().find(|row| row["test"] == "py:fresh").unwrap();
+        assert_eq!(row.get("not_kept"), expected_not_kept.as_ref(), "{name}");
+        assert_eq!(row["result_id"], expected_id, "{name}");
+        assert_eq!(row["outcome"], expected_outcome, "{name}");
     }
 }
 
