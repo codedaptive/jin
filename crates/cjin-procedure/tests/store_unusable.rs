@@ -327,7 +327,7 @@ fn prove_retention(case: &str) {
 
     let mut repo = Repo::new();
     repo.call = (case != "no_call").then_some(7);
-    if matches!(case, "headed" | "head_error" | "stop_keeps_open_commit" | "head_moves_keeps_open_commit") {
+    if matches!(case, "headed" | "head_error" | "stop_keeps_open_commit" | "head_moves_keeps_open_commit" | "within") {
         repo.head = Some("c0ffee1234567890".into());
     }
     if case == "head_error" {
@@ -339,6 +339,10 @@ fn prove_retention(case: &str) {
     }
     if case == "head_moves_keeps_open_commit" {
         repo.moved_head = Some(Ok(Some("beef123456789012".into())));
+    }
+    if case == "within" {
+        repo.moved_head = Some(Err(cjin_runner::told_to_stop("git rev-parse")));
+        repo.budget = Some(1);
     }
     if case == "live" {
         repo.live = Ok(Some(LiveSet {
@@ -371,7 +375,12 @@ fn prove_retention(case: &str) {
         result.unwrap();
         report
     };
-    assert_eq!(report.exit, if case == "stop_keeps_open_commit" { 5 } else { 0 }, "{}", report.text());
+    assert_eq!(report.exit, if matches!(case, "stop_keeps_open_commit" | "within") { 5 } else { 0 }, "{}", report.text());
+    if case == "within" {
+        assert_eq!(report.ran.len(), 1, "{}", report.text());
+        assert_eq!(report.remaining, 1, "{}", report.text());
+        assert!(!repo.listed.lock().unwrap().is_empty());
+    }
     assert!(!report.findings.iter().any(|finding| finding.contains("git gone")));
     let closed = repo.closed.lock().unwrap();
     let pruned = repo.pruned.lock().unwrap();
@@ -387,7 +396,7 @@ fn prove_retention(case: &str) {
         assert_eq!(closed[0].0, 7);
         let holder = closed[0].1.as_ref().unwrap();
         assert_eq!(holder.folder, repo.top());
-        assert_eq!(holder.commit.as_deref(), if matches!(case, "headed" | "stop_keeps_open_commit" | "head_moves_keeps_open_commit") { Some("c0ffee1234567890") } else { None }, "{case}");
+        assert_eq!(holder.commit.as_deref(), if matches!(case, "headed" | "stop_keeps_open_commit" | "head_moves_keeps_open_commit" | "within") { Some("c0ffee1234567890") } else { None }, "{case}");
         if case == "stop_keeps_open_commit" {
             assert!(!repo.listed.lock().unwrap().is_empty());
             return;
@@ -407,7 +416,9 @@ fn prove_retention(case: &str) {
                 .any(|line| line.contains(prefix) && (line.contains(" holds (") || line.contains(" written")));
             mentioned.then_some(receipt)
         }).collect();
-        assert!(!receipts.is_empty(), "{}", report.text());
+        if case != "within" {
+            assert!(!receipts.is_empty(), "{}", report.text());
+        }
         assert_eq!(holder.receipts.iter().cloned().collect::<BTreeSet<_>>(), receipts);
         assert_eq!(holder.receipts.len(), receipts.len());
     }
@@ -441,6 +452,7 @@ retention_rows! {
     retention_headed: "headed",
     retention_head_error: "head_error",
     retention_stop_keeps_open_commit: "stop_keeps_open_commit",
+    retention_within_keeps_open_commit: "within",
     retention_head_moves_keeps_open_commit: "head_moves_keeps_open_commit",
     retention_held: "held",
     retention_answered: "answered",

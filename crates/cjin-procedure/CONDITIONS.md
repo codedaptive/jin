@@ -7,7 +7,7 @@ are `rit`.
 | Public operation | Condition | Test |
 |---|---|---|
 | `prove` | A call closes with its folder and the confirmed or saved result and receipt ids; plan and proven do not close it. | `retention_saved`, `retention_held`, `retention_answered`, `retention_plan`, `retention_proven` |
-| `prove` | The close records the commit HEAD named when the call opened, even when HEAD moves or the call is stopped; no commit, or a head read that fails at open, records none and still closes (12.6). | `retention_saved`, `retention_headed`, `retention_head_error`, `retention_stop_keeps_open_commit`, `retention_head_moves_keeps_open_commit` |
+| `prove` | The close records the commit HEAD named when the call opened, even when HEAD moves or the call is stopped; no commit, or a head read that fails at open, records none and still closes (12.6). | `retention_saved`, `retention_headed`, `retention_head_error`, `retention_stop_keeps_open_commit`, `retention_within_keeps_open_commit`, `retention_head_moves_keeps_open_commit` |
 | `prove` | A saving call prunes once even without a call record; a call that saved nothing does not prune. | `retention_saved`, `retention_held`, `retention_no_call` |
 | `prove` | Pruning receives the live folders and commits, or none when git has no answer or fails without a finding. | `retention_live`, `retention_live_none`, `retention_live_error` |
 | `MissingStore` | Retention calls forward to the store, except writes skipped when unusable; starting a call still forwards. | `retention_forwarders_usable`, `retention_forwarders_unusable` |
