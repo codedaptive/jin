@@ -1,5 +1,5 @@
 use crate::prove::{Decision, Run};
-use crate::skip::skip;
+use cjin_rows::skip;
 use crate::spare::spare;
 use crate::select::Selection;
 use crate::stored::{outside_reads, stored, Stored};
