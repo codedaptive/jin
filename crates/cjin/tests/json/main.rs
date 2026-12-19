@@ -10,6 +10,16 @@ mod forget;
 mod read_only;
 mod unusable_store;
 
+fn fake_command(fixture: &Fixture) -> std::process::Command {
+    use std::os::unix::fs::PermissionsExt;
+    let fake = fixture.0.join("fake-ccting");
+    std::fs::write(&fake, "#!/bin/sh\nexit 2\n").unwrap();
+    std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let mut command = fixture.command();
+    command.env("CJIN_CCTING", fake).env("CCTING_STATE_DIR", fixture.0.join("ting"));
+    command
+}
+
 #[test]
 fn plain_config_error_is_json_exit_four_for_prove_and_proven() {
     let fixture = Fixture::new();
@@ -21,22 +31,28 @@ fn plain_config_error_is_json_exit_four_for_prove_and_proven() {
 }
 
 #[test]
-fn an_unlisted_level_is_refused_before_anything_runs() {
+fn an_unlisted_level_is_an_unknown_level_fault_before_anything_runs() {
     let fixture = Fixture::new();
     fixture.config("levels=['zut','zit']");
     for verb in ["prove", "proven"] {
-        let value = fixture.run(&[verb, "--level", "top"], 3);
-        assert!(value["refusal"].as_str().unwrap().contains("top is not one of the levels in jin.toml (levels: zut, zit)"), "{value}");
+        let out = fake_command(&fixture).args([verb, "--level", "top", "--json"]).output().unwrap();
+        assert_eq!(out.status.code(), Some(4), "{verb}: {out:?}");
+        let value: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+        let refusal = value["refusal"].as_str().unwrap();
+        assert!(refusal.contains("tool fault: unknown-level;") && refusal.contains("slower path:") && refusal.contains("top is not one of the levels in jin.toml (levels: zut, zit)"), "{value}");
         assert_eq!(value["ran"], 0);
     }
 }
 
 #[test]
-fn an_undeclared_zone_is_refused() {
+fn an_undeclared_zone_is_a_usage_fault() {
     let fixture = Fixture::new();
     fixture.config("levels=['zut']\n[[zone]]\nname='store'\npaths=['crates/cjin-store']");
     for verb in ["prove", "proven"] {
-        let value = fixture.run(&[verb, "--level", "zut", "--zone", "nowhere"], 3);
-        assert!(value["refusal"].as_str().unwrap().contains("jin.toml declares no zone nowhere"), "{value}");
+        let out = fake_command(&fixture).args([verb, "--level", "zut", "--zone", "nowhere", "--json"]).output().unwrap();
+        assert_eq!(out.status.code(), Some(4), "{verb}: {out:?}");
+        let value: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+        let refusal = value["refusal"].as_str().unwrap();
+        assert!(refusal.contains("tool fault: usage;") && refusal.contains("slower path:") && refusal.contains("jin.toml declares no zone nowhere"), "{value}");
     }
 }
