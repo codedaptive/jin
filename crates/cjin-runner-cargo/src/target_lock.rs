@@ -1,5 +1,4 @@
-//! Only the open file owns the lock. The neighbouring file names the holder to a second process, which refuses.
-use super::{artifacts::Artifacts, Cargo};
+use super::{artifacts::Artifacts, holds_checkout::holds_checkout, Cargo};
 use std::collections::btree_map::Entry;
 use std::fs::{self, File, TryLockError};
 use std::io::{self, Write};
@@ -12,8 +11,6 @@ pub(super) struct TargetLock {
 }
 
 impl TargetLock {
-    /// The lock of the build folder `dir`, for this process. Jin never waits for another `cjin` (ruling 50): when one
-    /// holds the folder, Err names it and the two ways out.
     fn acquire(dir: &Path, top: &Path) -> Result<Self, String> {
         let error = |e: io::Error| format!("cannot lock Cargo target {}: {e}", dir.display());
         let file = File::options().create(true).truncate(false).read(true).write(true).open(dir.join(".cjin-lock")).map_err(error)?;
@@ -23,13 +20,12 @@ impl TargetLock {
             Err(TryLockError::WouldBlock) => {
                 let other = read_holder(&holder);
                 return Err(format!(
-                    "3:the Cargo target {} is in use by {other}; Jin does not wait for another cjin. Run this proof again when \
+                    "{BUSY}{} is in use by {other}; Jin does not wait for another cjin. Run this proof again when \
                      that one has finished, or give each its own build folder (CARGO_TARGET_DIR).", dir.display()
                 ));
             }
             Err(TryLockError::Error(e)) => return Err(error(e)),
         }
-        // Replace even a killed owner's note without following an existing symlink.
         let note = || -> io::Result<()> {
             let mut note = tempfile::NamedTempFile::new_in(dir)?;
             writeln!(note, "cjin {} in {}", std::process::id(), top.display())?;
@@ -75,38 +71,42 @@ impl Artifacts {
     }
 }
 
-/// How a refusal of a build folder another cjin holds starts.
-const BUSY: &str = "3:the Cargo target ";
+const BUSY: &str = "4:the Cargo target ";
 
 impl Cargo<'_> {
-    /// The build folder this invocation builds in, as `CARGO_TARGET_DIR` for every Cargo command it runs: none (the
-    /// workspace's own) unless another cjin held that one.
     pub(super) fn target_env(&self) -> Vec<(String, String)> {
         self.slot.lock().unwrap_or_else(|e| e.into_inner()).iter().map(|dir| ("CARGO_TARGET_DIR".to_string(), dir.display().to_string())).collect()
     }
 
-    /// Holds the build folder `meta` names for this invocation, refusing one that holds the checkout. When another
-    /// cjin holds it, this invocation takes a build folder of its own under Jin's state, the first numbered one no
-    /// other holds, builds there from then on, and reads the metadata again: two invocations at once never wait for,
-    /// nor build into, each other's folder (ruling 50), so each records its own results and a dispute between them is
-    /// kept.
+    fn fallback_reason(&self, target: &Path, top: &Path) -> Result<Option<String>, String> {
+        let has_slot = || self.slot.lock().unwrap_or_else(|e| e.into_inner()).is_some();
+        if holds_checkout(target, top) {
+            if has_slot() {
+                return Err(format!("4:the Cargo build folder {} holds this checkout ({})", target.display(), top.display()));
+            }
+            return Ok(Some("holds this checkout, so Jin cannot tell what the build reads from what it writes;".into()));
+        }
+        match self.outputs.lock().unwrap_or_else(|e| e.into_inner()).reserve(target, top) {
+            Ok(()) => Ok(None),
+            Err(busy) if busy.starts_with(BUSY) && !has_slot() => {
+                let by = busy.split(" is in use by ").nth(1).and_then(|rest| rest.split(';').next()).unwrap_or("another cjin");
+                Ok(Some(format!("is in use by {by}; Jin does not wait for another cjin (ruling 50), so")))
+            }
+            Err(error) => Err(error),
+        }
+    }
+
     pub(super) fn hold_target(&self, root: &str, meta: std::sync::Arc<serde_json::Value>) -> Result<std::sync::Arc<serde_json::Value>, String> {
         let top = self.ctx.evaluator.top();
         let target = meta["target_directory"].as_str().ok_or("missing Cargo target directory")?;
-        super::rebuild::holds_checkout(Path::new(target), top)?;
-        let held = match self.outputs.lock().unwrap_or_else(|e| e.into_inner()).reserve(Path::new(target), top) {
-            Err(busy) if busy.starts_with(BUSY) && self.slot.lock().unwrap_or_else(|e| e.into_inner()).is_none() => busy,
-            other => return other.map(|()| meta),
-        };
+        let Some(reason) = self.fallback_reason(Path::new(target), top)? else { return Ok(meta) };
         let base = self.ctx.state.join("cargo-target");
         for n in 0.. {
             let dir = base.join(n.to_string());
             match self.outputs.lock().unwrap_or_else(|e| e.into_inner()).reserve(&dir, top) {
                 Ok(()) => {
-                    let by = held.split(" is in use by ").nth(1).and_then(|rest| rest.split(';').next()).unwrap_or("another cjin");
                     self.notes.lock().unwrap_or_else(|e| e.into_inner()).insert(format!(
-                        "cargo: the build folder {target} is in use by {by}; Jin does not wait for another cjin (ruling 50), so this \
-                         proof built in a folder of its own ({}), from the start.", dir.display()
+                        "cargo: the build folder {target} {reason} this proof built in a folder of its own ({}), from the start.", dir.display()
                     ));
                     *self.slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(dir);
                     self.metadata.lock().unwrap_or_else(|e| e.into_inner()).clear();
@@ -131,12 +131,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_second_holder_of_a_target_refuses_and_names_the_first() {
+    fn a_second_holder_of_a_target_is_told_who_holds_it() {
         let dir = tempfile::tempdir().unwrap();
         let (mut first, mut second) = (Artifacts::default(), Artifacts::default());
         first.reserve(dir.path(), Path::new("/first")).unwrap();
-        let refusal = second.reserve(dir.path(), Path::new("/second")).unwrap_err();
-        assert!(refusal.starts_with("3:") && refusal.contains(&format!("cjin {} in /first", std::process::id())), "{refusal}");
+        let error = second.reserve(dir.path(), Path::new("/second")).unwrap_err();
+        assert!(error.starts_with("4:") && error.contains(&format!("cjin {} in /first", std::process::id())), "{error}");
         drop(first);
         second.reserve(dir.path(), Path::new("/second")).unwrap();
     }

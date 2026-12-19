@@ -3,6 +3,7 @@ mod artifacts;
 mod forget_rebuilt;
 mod file;
 mod source;
+mod holds_checkout;
 mod target_lock;
 mod harness;
 mod missing_harness;

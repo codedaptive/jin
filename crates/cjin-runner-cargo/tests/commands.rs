@@ -24,7 +24,23 @@ mod build_inputs;
 mod rebuild;
 #[path = "commands/libraries.rs"]
 mod libraries;
-/// Give the command stand-ins their own process environment.
+#[path = "commands/target_holds_checkout.rs"]
+mod target_holds_checkout;
+#[path = "commands/build_deadline.rs"]
+mod build_deadline;
+
+fn traced_workspace(dir: &Path) -> (JinConfig, Evaluator, cjin_tracer::Traced) {
+    let top = dir.join("work");
+    let (commands, fresh) = artifacts::workspace(&top, "a", &top.join("a/target"));
+    script(&top.join("rustc"), "echo 'host: test-target'");
+    script(&top.join("cargo"), &format!("case \"$*\" in\n{commands}\n*) exit 1 ;; esac"));
+    let config = JinConfig {
+        runners: vec![RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["a".into()], program: None }],
+        ..Default::default()
+    };
+    (config, Evaluator::new(&top), fresh)
+}
+
 fn fixture() -> Option<std::path::PathBuf> {
     let Some(dir) = env::var_os("JIN_COMMANDS_FIXTURE") else {
         let tmp = tempfile::tempdir().unwrap();
@@ -33,6 +49,7 @@ fn fixture() -> Option<std::path::PathBuf> {
         let output = std::process::Command::new(env::current_exe().unwrap())
             .args(["--exact", std::thread::current().name().unwrap()])
             .env("JIN_COMMANDS_FIXTURE", dir)
+            .env_remove("CARGO_TARGET_DIR")
             .env("CARGO", top.join("cargo"))
             .env("PATH", top)
             .output().unwrap();
