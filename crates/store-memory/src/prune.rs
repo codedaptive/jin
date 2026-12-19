@@ -27,10 +27,10 @@ fn prune_test(
         }))
         .collect();
     let Ok((removed, unused)) = to_remove(&codes, &results, current, held, live, |id| {
-        Ok::<_, std::convert::Infallible>(selected(&state.runs, target)
+        Ok::<_, std::convert::Infallible>(Ok(selected(&state.runs, target)
             .flat_map(|(_, runs)| runs)
             .find(|(obs, ..)| obs.id == id)
-            .map(|(_, _, output, _)| output.clone()))
+            .map(|(_, _, output, _)| output.clone())))
     });
     for (_, runs) in state.runs.range_mut((test.clone(), String::new())..)
         .take_while(|((name, _), _)| name == test)

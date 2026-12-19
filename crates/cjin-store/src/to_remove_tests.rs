@@ -10,6 +10,8 @@ fn removes_only_expired_results_and_unused_codes() {
     let error = ("e", "a", "error", false, None);
     let skipped = ("s", "a", "error", false, None);
     let forgotten = ("x", "a", "error", true, None);
+    let unreadable_error = ("ue", "a", "error", false, None);
+    let unreadable_fail = ("uf", "a", "fail", false, None);
     let old = ("o", "f", "pass", false, Some(("cargo", 1)));
     let newest = ("n", "f", "pass", false, Some(("cargo", 2)));
     let absent = ("r", "f", "pass", false, Some(("pytest", 1)));
@@ -31,6 +33,8 @@ fn removes_only_expired_results_and_unused_codes() {
         ("kept dispute", normal, vec![pass, fail, forgotten], vec!["f"], vec![], vec![], vec![]),
         ("expired dispute", normal, vec![pass, fail], vec![], vec![], vec!["p", "f"], vec!["a"]),
         ("error dispute", normal, vec![pass, error], vec![], vec!["p"], vec![], vec![]),
+        ("unreadable error", normal, vec![pass, unreadable_error], vec!["p"], vec![], vec!["ue"], vec![]),
+        ("unreadable fail", normal, vec![pass, unreadable_fail], vec!["p"], vec![], vec!["uf"], vec![]),
         ("skip error", normal, vec![pass, skipped], vec!["p"], vec![], vec!["s"], vec![]),
         ("forgotten error", normal, vec![pass, forgotten], vec!["p"], vec![], vec!["x"], vec![]),
         ("newest tie", tied, vec![error], vec![], vec![], vec![], vec![]),
@@ -44,7 +48,11 @@ fn removes_only_expired_results_and_unused_codes() {
         }).collect();
         let answer = to_remove(&codes, &results, &current, &set(held), &set(live), |id| {
             assert_ne!(times, tied, "a newest tie must not read output");
-            Ok::<_, std::convert::Infallible>((id == "s").then(|| "the test was skipped when run".into()))
+            Ok::<_, std::convert::Infallible>(if id == "ue" || id == "uf" {
+                Err("unreadable".to_string())
+            } else {
+                Ok((id == "s").then(|| "the test was skipped when run".into()))
+            })
         });
         assert_eq!(answer.unwrap(), (set(ids), set(keys)), "{case}");
     }
