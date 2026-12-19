@@ -25,14 +25,17 @@ fn removes_only_expired_results_and_unused_codes() {
     let set = |ids: Vec<&str>| ids.into_iter().map(String::from).collect::<BTreeSet<_>>();
     for (case, times, rows, held, live, ids, keys) in [
         ("oldest", normal, vec![pass, newest], vec![], vec![], vec!["p"], vec!["a"]),
-        ("failure", normal, vec![fail], vec![], vec![], vec!["f"], vec!["a"]),
-        ("error", normal, vec![error], vec![], vec![], vec!["e"], vec!["a"]),
+        ("failure", normal, vec![fail, newest], vec![], vec![], vec!["f"], vec!["a"]),
+        ("error", normal, vec![error, newest], vec![], vec![], vec!["e"], vec!["a"]),
         ("older version", normal, vec![old], vec![], vec![], vec!["o"], vec!["f"]),
         ("newest failure, older version", normal, vec![newest_fail], vec![], vec![], vec![], vec![]),
         ("newest error, older version", normal, vec![newest_error], vec![], vec![], vec![], vec![]),
         ("newest dispute, older version", normal, vec![newest_pass, newest_fail], vec![], vec![], vec![], vec![]),
         ("newest unreadable failure, older version", normal, vec![newest_pass, newest_unreadable], vec![], vec![], vec![], vec![]),
         ("newest forgotten failure, older version", normal, vec![newest_forgotten], vec![], vec![], vec!["nfx"], vec!["f"]),
+        ("newer skip over older failure", normal, vec![fail, ("sk", "f", "skipped", false, None)], vec![], vec![], vec![], vec![]),
+        ("unreadable skip is not a result", normal, vec![("usk", "f", "skipped", false, Some(("cargo", 1)))], vec![], vec![], vec!["usk"], vec!["f"]),
+        ("forgotten newest over older failure", normal, vec![fail, newest_forgotten], vec![], vec![], vec!["nfx"], vec!["f"]),
         ("mixed versions", normal, vec![old, newest], vec![], vec![], vec!["o"], vec!["a"]),
         ("older only does not count", normal, vec![old, pass], vec![], vec![], vec!["o"], vec!["f"]),
         ("runner absent", normal, vec![absent], vec![], vec![], vec![], vec!["a"]),
@@ -41,10 +44,10 @@ fn removes_only_expired_results_and_unused_codes() {
         ("live", normal, vec![old], vec![], vec!["o"], vec![], vec![]),
         ("live forgotten", normal, vec![forgotten], vec![], vec!["x"], vec!["x"], vec!["a"]),
         ("kept dispute", normal, vec![pass, fail, forgotten], vec!["f"], vec![], vec![], vec![]),
-        ("expired dispute", normal, vec![pass, fail], vec![], vec![], vec!["p", "f"], vec!["a"]),
+        ("expired dispute", normal, vec![pass, fail, newest], vec![], vec![], vec!["p", "f"], vec!["a"]),
         ("error dispute", normal, vec![pass, error], vec![], vec!["p"], vec![], vec![]),
-        ("unreadable error", normal, vec![pass, unreadable_error], vec!["p"], vec![], vec!["ue"], vec![]),
-        ("unreadable fail", normal, vec![pass, unreadable_fail], vec!["p"], vec![], vec!["uf"], vec![]),
+        ("unreadable error", normal, vec![pass, unreadable_error, newest], vec!["p"], vec![], vec!["ue"], vec![]),
+        ("unreadable fail", normal, vec![pass, unreadable_fail, newest], vec!["p"], vec![], vec!["uf"], vec![]),
         ("skip error", normal, vec![pass, skipped], vec!["p"], vec![], vec!["s"], vec![]),
         ("forgotten error", normal, vec![pass, forgotten], vec!["p"], vec![], vec!["x"], vec![]),
         ("newest tie", tied, vec![error], vec![], vec![], vec![], vec![]),
@@ -58,7 +61,7 @@ fn removes_only_expired_results_and_unused_codes() {
         }).collect();
         let answer = to_remove(&codes, &results, &current, &set(held), &set(live), |id| {
             assert_ne!(times, tied, "a newest tie must not read output");
-            Ok::<_, std::convert::Infallible>(if id == "ue" || id == "uf" || id == "nuf" {
+            Ok::<_, std::convert::Infallible>(if id == "ue" || id == "uf" || id == "nuf" || id == "usk" {
                 Err("unreadable".to_string())
             } else {
                 Ok((id == "s").then(|| "the test was skipped when run".into()))
