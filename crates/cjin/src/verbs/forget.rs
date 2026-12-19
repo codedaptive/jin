@@ -14,7 +14,7 @@ pub(crate) fn forget(args: &[String]) -> i32 {
         eprintln!("cjin: forget needs <test> --because \"<reason>\".");
         return 3;
     };
-    let done = (|| -> Result<Result<usize, String>, String> {
+    let done = (|| -> Result<Option<usize>, String> {
         let ctx = open_context(true)?;
         let states = Git.file_states(&ctx.repo.top).map_err(|e| format!("4:{e}"))?;
         let call = StoreCall::new();
@@ -44,7 +44,12 @@ pub(crate) fn forget(args: &[String]) -> i32 {
                 }
                 let found = observations.get(&(test.clone(), key.clone())).into_iter().flatten();
                 let before = seen.len();
-                seen.extend(found);
+                for observation in found {
+                    if observation.outcome == "error" && cjin_rows::skip("error", &db.output_for(&observation.id)?.unwrap_or_default()) {
+                        continue;
+                    }
+                    seen.push(observation);
+                }
                 if seen.len() > before {
                     keys.push(key.clone());
                 }
@@ -53,15 +58,19 @@ pub(crate) fn forget(args: &[String]) -> i32 {
             match outcome.as_deref() {
                 Some("error" | "disputed") => {}
                 Some(held) => return Ok(Err(format!("{test} has a {held}. forget clears only an error or a dispute."))),
-                None => return Ok(Err(format!("{test} has no result on this tree. forget clears only an error or a dispute."))),
+                None => return Ok(Ok(None)),
             }
             let count = db.forget_test(test, &keys)?;
             call.or_missing(|| db.save_finding("forgotten", test, &[], because))?;
-            Ok(Ok(count))
+            Ok(Some(count))
         })
     })();
     match done {
-        Ok(Ok(n)) => {
+        Ok(None) => {
+            println!("{test} has no result on this tree; nothing to forget.");
+            0
+        }
+        Ok(Some(n)) => {
             println!("forgot {n} observations of {test}.");
             0
         }
