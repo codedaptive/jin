@@ -1,4 +1,22 @@
+mod hold_copy;
+pub use hold_copy::hold_copy;
+mod sweep_unplaced;
+pub use sweep_unplaced::sweep_unplaced;
 mod bounded;
+mod clone_folder;
+pub use clone_folder::clone_folder;
+mod cache_choice;
+pub use cache_choice::cache_choice;
+mod caches;
+pub use caches::caches;
+mod commit_of;
+pub use commit_of::commit_of;
+mod evicted;
+pub use evicted::evicted;
+mod is_ancestor;
+pub use is_ancestor::is_ancestor;
+mod origin_mark;
+pub use origin_mark::ORIGIN;
 mod drained;
 mod ended;
 #[cfg(test)]

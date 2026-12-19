@@ -1,5 +1,4 @@
 // codechi:test rit
-//! Simulate Linux's real process images and Cargo's symlinked output paths.
 use super::*;
 use cjin_runner::RunError;
 use cjin_store::BuildReads;
@@ -15,7 +14,7 @@ fn script_run_storing(read: &str, expected: Option<&str>, stored: &[cjin_rows::R
     let top = dir.join("work");
     let target = dir.join("real");
     fs::create_dir_all(&target).unwrap();
-    let alias = dir.join("alias");
+    let alias = work_folder(&dir, &top, "a");
     std::os::unix::fs::symlink(&target, &alias).unwrap();
     let (commands, fresh) = artifacts::workspace(&top, "a", &alias);
     script(&top.join("rustc"), "echo 'host: test-target'");
@@ -103,7 +102,7 @@ fn unreported_program_used_by_a_script_is_refused() {
 fn finishing_the_builds_releases_the_target_while_metadata_stays_cached() {
     let Some(dir) = fixture() else { return };
     let top = dir.join("work");
-    let output = top.join("a/target");
+    let output = work_folder(&dir, &top, "a");
     let (commands, fresh) = artifacts::workspace(&top, "a", &output);
     script(&top.join("rustc"), "echo 'host: test-target'");
     script(&top.join("cargo"), &format!("case \"$*\" in\n{commands}\n*) exit 1 ;; esac"));

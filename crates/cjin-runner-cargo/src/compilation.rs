@@ -11,13 +11,6 @@ pub(super) struct Compilation {
     pub fresh: bool,
 }
 
-/// The freshness flag describes the invocation, not the compilation.
-pub(super) fn key(message: &Value) -> String {
-    let mut stable = message.clone();
-    stable.as_object_mut().unwrap().remove("fresh");
-    format!("{}unit:{stable}", cjin_store::CARGO_EVIDENCE)
-}
-
 pub(super) fn product(message: &Value) -> Option<(&str, &str)> {
     let target = &message["target"];
     let kind = target["kind"][0].as_str()?;
