@@ -178,7 +178,13 @@ fn exercise(store: &(dyn Store + Sync), mode: &str) -> (Result<(), String>, Repo
                 });
             }
         }
-        Ok(unit.iter().map(|_| passed()).collect())
+        Ok(unit.iter().map(|case| {
+            let mut run = passed();
+            if mode == "save_findings" && case.id == "py:tests/test_a.py::test_a" {
+                run.leftovers = vec!["out.txt".into()];
+            }
+            run
+        }).collect())
     });
     (result, report)
 }
@@ -193,7 +199,8 @@ fn run_keeps_results_when_the_store_becomes_unusable() {
         ("save_runs fails", "save_runs", "save_runs", plain,
             vec!["store unusable for this call: save_runs: store unavailable"], &[a, b][..], &[][..]),
         ("save_findings fails", "save_findings", "save_findings", plain,
-            vec!["store unusable for this call: save_findings: store unavailable"], &[a, b], &[]),
+            vec!["py:tests/test_a.py::test_a left behind out.txt. Remove test outputs before returning.",
+                "store unusable for this call: save_findings: store unavailable"], &[a, b], &[]),
         ("learn_program fails", "learn_program", "learn_program", plain,
             vec!["store unusable for this call: learn_program: store unavailable"], &[a, b], &[]),
         ("learn_program fails and every run starts a new program", "learn_always", "learn_program", plain,
