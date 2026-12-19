@@ -1,4 +1,4 @@
-use super::build_files::combined;
+use super::combined::combined;
 use cjin_rows::{Row, WT};
 use std::collections::BTreeSet;
 

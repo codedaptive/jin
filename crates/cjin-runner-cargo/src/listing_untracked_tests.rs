@@ -13,6 +13,7 @@ impl RowSource for Source {
     fn private(&self, _: &Path) -> bool { unreachable!() }
     fn forget(&self) { unreachable!() }
     fn now(&self, kind: &str, name: &str) -> Row {
+        assert_ne!(name, "Package.resolved");
         Row::new(kind, name, if name == "gone" { ABSENT } else { "fixed" })
     }
     fn current(&self, _: &Row) -> String { unreachable!() }
@@ -36,6 +37,7 @@ fn listing_untracked_checks_all_rows_without_repeating_build_inputs() {
         ("build", lib.clone(), Some(&built), false, vec![lib, Row::new(WT, "local", "fixed")]),
         ("already listed", local.clone(), Some(&built), false, vec![local.clone()]),
         ("dep-info", local.clone(), None, false, vec![local]),
+        ("settled", Row::new(WT, "Package.resolved", "pin"), None, false, vec![Row::new(WT, "Package.resolved", "pin")]),
         ("absent", absent.clone(), None, true, vec![absent]),
     ] {
         let mut rows = vec![row];

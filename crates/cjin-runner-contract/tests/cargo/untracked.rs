@@ -131,7 +131,7 @@ fn a_held_prior_names_its_reader_without_a_rebuild() {
         cargo.prebuild_cargo(&["sample/other".into()]);
         let other = TestCase::parse("r:sample/other/unit/other::t", config).unwrap();
         let error = cargo.run(&other).unwrap_err();
-        assert!(format!("{error:?}").contains("dep reads"), "{error:?}");
+        assert!(format!("{error:?}").contains("dep reads sample/dep/local"), "{error:?}");
         assert_eq!(*builds.compiled_dep.lock().unwrap(), [true]);
 
         fs::remove_file(top.join("sample/Package.resolved")).unwrap();
