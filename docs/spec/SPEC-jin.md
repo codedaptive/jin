@@ -704,6 +704,9 @@ or a file whose comment form Jin does not know. When a runner's listing is incom
 runner lists its tests whole, or the declarations written by hand (rule 3.1). It never guesses from file names.
 [r64, Bob]
 
+A root whose build fails is not an incomplete listing. It is a stop, as it is for every verb (rules 11.6 and 13.1):
+`init` exits 1 with the build's errors and writes nothing. [answer]
+
 9.14 The level `init` proposes for a test file comes from what the test was measured to use. One source file of its
 own zone gives the lowest level; several source files of its own zone, the zone level; another zone, a level above
 the zones. A use of a shared zone does not count (rule 2.10), nor does a use Ting marks uncertain (rule 9.11). [r63,
