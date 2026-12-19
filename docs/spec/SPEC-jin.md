@@ -1020,6 +1020,10 @@ in that root does not hold. Why it cannot be listed decides the exit (rule 9.1).
   that ended in a tool fault (a tool that is not installed, a listing past its deadline), is used for its own call
   and never kept. What made it fail can lie outside every file Jin could compare, so no file being the same shows that
   it still holds: kept, it would go on answering after the tool was installed.
+  - **A Cargo build that fails is kept.** Jin traces Cargo's builds (rule 11.8), so it saw what the failed build read,
+    and the listing is kept with those reads. A compiler that changes later never makes it stale, as with any result
+    (rule 8.1).
+  - **A Swift build that fails is never kept.** SwiftPM builds untraced (rule 11.5), so Jin did not see its reads.
 - **A listing answers only where what it read is the same.** A listing Jin keeps, failed or not, answers in a folder
   only where every file it was seen to read is the same there, as a stored result does. Otherwise its root is listed
   afresh. A listing that read a file git does not track is used for its own call and never kept, and the file is
