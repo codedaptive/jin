@@ -10,6 +10,6 @@ mod registration_index;
 #[cfg(test)]
 mod missing_store_tests;
 
-pub(crate) use store::MissingStore;
+pub use store::MissingStore;
 
 impl cjin_store::Store for MissingStore<'_> {}
