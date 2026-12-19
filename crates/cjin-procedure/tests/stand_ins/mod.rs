@@ -67,6 +67,7 @@ pub struct Repo {
     pub store: Memory,
     pub asked: Mutex<Vec<String>>,
     pub holders: BTreeMap<String, String>,
+    pub blobs_fail: Option<String>,
 }
 
 impl Repo {
@@ -91,6 +92,7 @@ impl Repo {
             store: Memory::default(),
             asked: Mutex::default(),
             holders: BTreeMap::new(),
+            blobs_fail: None,
         }
     }
 
@@ -137,6 +139,7 @@ impl Repo {
                 FileStates(self.states.clone()), [("HEAD".to_string(), FileStates(self.base.clone()))].into(),
             ),
             sparse: self.sparse.iter().cloned().collect(),
+            blobs_fail: self.blobs_fail.clone(),
         };
         let files: BTreeMap<String, Row> = if self.listing_rows {
             self.outcomes.keys().map(|test| {
@@ -223,6 +226,7 @@ impl Repo {
 struct SparseRepo {
     inner: repo_fake::Fake,
     sparse: BTreeSet<String>,
+    blobs_fail: Option<String>,
 }
 
 impl Repository for SparseRepo {
@@ -238,8 +242,11 @@ impl Repository for SparseRepo {
         self.inner.file_states_at(top, rev)
     }
 
-    fn blobs(&self, top: &Path, ids: &[String]) -> BTreeMap<String, Vec<u8>> {
-        self.inner.blobs(top, ids)
+    fn blobs(&self, top: &Path, ids: &[String]) -> Result<BTreeMap<String, Vec<u8>>, String> {
+        match &self.blobs_fail {
+            Some(error) => Err(error.clone()),
+            None => self.inner.blobs(top, ids),
+        }
     }
 
     fn left_out_files(&self, _: &Path) -> Result<BTreeSet<String>, String> {
