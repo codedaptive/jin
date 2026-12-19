@@ -18,7 +18,7 @@ pub(super) fn digest_env(db: &Db) -> Result<(), DbError> {
         Some(VACUUM) => (),
         _ => return Ok(()),
     }
-    super::vacuum::vacuum(&db.path)?;
+    db.vacuum()?;
     db.write(|store| {
         store.delete(PENDING, &StoragePredicate::IsTrue).map_err(Db::kit)?;
         Ok(())
