@@ -38,6 +38,7 @@ mod mark_left;
 mod mark_left_tests;
 mod path_of;
 mod picked_input;
+mod plan_places;
 mod proved;
 mod prove;
 mod proven;

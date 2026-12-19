@@ -129,9 +129,12 @@ impl Run<'_> {
         nodes
     }
 
-    fn check_placement(&self) -> Result<(), String> {
+    fn check_placement(&self, report: &mut Report) -> Result<(), String> {
         if self.scope.wide.is_some() {
             return Ok(());
+        }
+        if self.ask.plan {
+            self.place_kept(report)?;
         }
         for runner in &self.world.config.runners {
             if let Some(error) = self.world.runners.runner(&runner.kind).ting_not_ready() {
@@ -168,7 +171,7 @@ impl Run<'_> {
         if self.ask.plan {
             report_ignored(self, report)?;
             self.report_plan(report)?;
-            return self.check_placement();
+            return self.check_placement(report);
         }
         let picks: Vec<(String, String, Selection)> = self.decided.iter()
             .filter_map(|((id, level), d)| match d { Decision::Picked(s) => Some((id.clone(), level.clone(), s.clone())), _ => None })
@@ -176,7 +179,7 @@ impl Run<'_> {
         let borrowed: Vec<(String, String, &Selection)> = picks.iter().map(|(i, l, s)| (i.clone(), l.clone(), s)).collect();
         self.list(&borrowed, report)?;
         report_ignored(self, report)?;
-        self.check_placement()?;
+        self.check_placement(report)?;
         if !self.ask.include_ignored {
             for (id, level, picked) in &picks {
                 let key = (id.clone(), level.clone());
