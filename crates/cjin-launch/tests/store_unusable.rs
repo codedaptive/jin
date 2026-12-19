@@ -182,19 +182,19 @@ fn run_keeps_results_when_the_store_becomes_unusable() {
     let plain = "store unavailable";
     let tagged = Unusable::new("save_runs: the store's reads passed their 60 s budget").to_string();
     let (a, b) = ("py:tests/test_a.py::test_a", "py:tests/test_b.py::test_b");
-    for (label, mode, method, text, line, ran, pending) in [
+    for (label, mode, method, text, findings, ran, pending) in [
         ("save_runs fails", "save_runs", "save_runs", plain,
-            "store unusable for this call: save_runs: store unavailable", &[a, b][..], &[][..]),
+            vec!["store unusable for this call: save_runs: store unavailable"], &[a, b][..], &[][..]),
         ("save_findings fails", "save_findings", "save_findings", plain,
-            "store unusable for this call: save_findings: store unavailable", &[a, b], &[]),
+            vec!["store unusable for this call: save_findings: store unavailable"], &[a, b], &[]),
         ("learn_program fails", "learn_program", "learn_program", plain,
-            "store unusable for this call: learn_program: store unavailable", &[a, b], &[]),
+            vec!["store unusable for this call: learn_program: store unavailable"], &[a, b], &[]),
         ("learn_program fails and every run starts a new program", "learn_always", "learn_program", plain,
-            "store unusable for this call: learn_program: store unavailable", &[b], &[a]),
+            vec!["store unusable for this call: learn_program: store unavailable"], &[b], &[a]),
         ("save_pending fails", "save_pending", "save_pending", plain,
-            "store unusable for this call: save_pending: store unavailable", &[b], &[a]),
+            vec!["edited", "store unusable for this call: save_pending: store unavailable"], &[b], &[a]),
         ("tagged save_runs fails", "save_runs", "save_runs", tagged.as_str(),
-            "store unusable for this call: save_runs: the store's reads passed their 60 s budget", &[a, b], &[]),
+            vec!["store unusable for this call: save_runs: the store's reads passed their 60 s budget"], &[a, b], &[]),
     ] {
         let outcome = std::panic::catch_unwind(|| {
             let store = FailingStore::new(method, text.into());
@@ -204,7 +204,7 @@ fn run_keeps_results_when_the_store_becomes_unusable() {
             let pending_ids: Vec<_> = report.pending.iter().map(|item| item.0.id.as_str()).collect();
             assert_eq!(ran_ids, ran, "{label}: ran");
             assert_eq!(pending_ids, pending, "{label}: pending");
-            assert_eq!(report.findings, [line], "{label}: findings");
+            assert_eq!(report.findings, findings, "{label}: findings");
             if mode == "learn_always" {
                 assert_eq!(report.refusal, None, "{label}: refusal");
             }
