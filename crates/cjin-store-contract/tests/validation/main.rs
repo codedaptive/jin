@@ -19,7 +19,7 @@ fn show_and_proven_read_a_b4bba42e_store_without_migration() {
     let rows = [Row::new(WT, "Cargo.toml", hash)];
     let mut saved = run("k", "pass", &rows);
     saved.test = "p:sample/t.py::one";
-    db.save_inventory("p:sample", "listing", &rows, &[saved.test.into()], &[]).unwrap();
+    db.save_inventory_needing("p:sample", "listing", &rows, &[saved.test.into()], &[], None).unwrap();
     db.save_run(&saved).unwrap();
     drop(db);
 

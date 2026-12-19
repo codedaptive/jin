@@ -19,13 +19,27 @@ fn relists_only_changed_roots() {
     let db = Memory::default();
     let configs = [RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["a".into(), "b".into()], program: None }];
     let runner = Fake { rows: vec![Row::new(WT, "b", "new")], ..Fake::default() };
-    db.save_inventory("r:a", "match", &[Row::new(WT, "a", "new")], &["r:a/unit/lib::one".into()], &[]).unwrap();
+    db.save_inventory_needing("r:a", "match", &[Row::new(WT, "a", "new")], &["r:a/unit/lib::one".into()], &[], Some(&[])).unwrap();
     let (tests, listed, _, _) = discover_all(&configs, &|_| &runner, &|roots| assert_eq!(roots, ["b"]), &|_| "new".into(), &db).unwrap();
     assert_eq!(tests[0].id, "r:a/unit/lib::one");
     assert_eq!(listed, ["r:b"]);
     let (_, listed, _, _) =
         discover_all(&configs, &|_| panic!("cached test listed"), &|roots| assert!(roots.is_empty()), &|_| "new".into(), &db).unwrap();
     assert!(listed.is_empty());
+}
+
+#[test]
+fn a_kept_listing_names_its_needs_features_and_an_old_row_is_relisted() {
+    let db = Memory::default();
+    let configs = [RunnerConfig { name: "r".into(), kind: "pytest".into(), roots: vec!["a".into(), "b".into()], program: None }];
+    db.save_inventory_needing("r:a", "kept", &[Row::new(WT, "a", "1")], &["r:a/t::one".into()], &[], Some(&["web::api".into()])).unwrap();
+    db.save_inventory("r:b", "old", &[Row::new(WT, "b", "1")], &["r:b/t::two".into()], &[]).unwrap();
+    let runner = Fake { rows: vec![Row::new(WT, "b", "1")], ..Fake::default() };
+    let (_, listed, _, refused) = discover_all(&configs, &|_| &runner, &|_| {}, &|_| "1".into(), &db).unwrap();
+    assert_eq!(listed, ["r:b"]);
+    assert_eq!(refused.needs_features, ["web::api"]);
+    let relisted = db.inventories_of("r:b").unwrap();
+    assert!(relisted.iter().any(|inventory| inventory.needs_features == Some(vec![])), "{:?}", relisted.iter().map(|i| &i.key).collect::<Vec<_>>());
 }
 
 #[test]
@@ -50,7 +64,7 @@ fn ignored_ids_survive_cached_discovery() {
     let db = Memory::default();
     let configs = [RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["a".into(), "b".into()], program: None }];
     let row = Row::new(WT, "file", "hash");
-    db.save_inventory("r:a", "k", &[row.clone()], &[], &["r:a/unit/lib::skip".into()]).unwrap();
+    db.save_inventory_needing("r:a", "k", &[row.clone()], &[], &["r:a/unit/lib::skip".into()], Some(&[])).unwrap();
     let runner = Fake { rows: vec![row], ignored: vec!["r:b/unit/lib::other".into()], ..Default::default() };
     for expected in [vec!["r:b"], vec![]] {
         let (tests, listed, ignored, _) = discover_all(&configs, &|_| &runner, &|_| {}, &|r| r.hash.clone(), &db).unwrap();
@@ -171,7 +185,7 @@ fn a_fault_leaves_prior_names_pending_and_does_not_block_another_source() {
     let db = Memory::default();
     let config = RunnerConfig { name: "r".into(), kind: "pytest".into(), roots: vec!["a".into(), "b".into()], program: None };
     db.save_inventory("r:a", "old", &[Row::new(WT, "a", "old")], &["r:stale".into()], &[]).unwrap();
-    db.save_inventory("r:b", "match", &[Row::new(WT, "b", "now")], &["r:current".into()], &[]).unwrap();
+    db.save_inventory_needing("r:b", "match", &[Row::new(WT, "b", "now")], &["r:current".into()], &[], Some(&[])).unwrap();
     let error = cjin_runner::ListingError::Pending { message: "trace lost".into(), tracer_fault: true, tests: vec![] };
     let runner = Fake { listing_error: Some(error), ..Default::default() };
     let (tests, listed, _, refused) = discover_all(&[config], &|_| &runner, &|_| {}, &|_| "now".into(), &db).unwrap();

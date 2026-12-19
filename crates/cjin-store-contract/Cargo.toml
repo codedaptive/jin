@@ -6,7 +6,7 @@ publish.workspace = true
 
 [dev-dependencies]
 cjin-receipt = { path = "../cjin-receipt" }
-ccsrv-db = { git = "https://github.com/codedaptive/ccsrvlib", tag = "v1.0.0" }
+ccsrv-db = { git = "https://github.com/codedaptive/ccsrvlib", tag = "v1.1.0" }
 cjin-repo-git = { path = "../cjin-repo-git" }
 rusqlite = "0.31"
 serde_json = "1"
