@@ -19,6 +19,13 @@ pub fn require_levels(config: &JinConfig, path: &Path) -> Result<(), String> {
     Ok(())
 }
 
+fn config_error(path: &Path, e: toml::de::Error) -> String {
+    if e.message().starts_with("[limits] ") {
+        return format!("{}: {}", path.display(), e.message());
+    }
+    format!("{}: {e}", path.display())
+}
+
 pub fn config_from_text(text: &str, path: &Path) -> Result<JinConfig, String> {
     if text.lines().any(|line| line.trim() == "[[check]]") {
         let cause = format!(
@@ -36,7 +43,7 @@ pub fn config_from_text(text: &str, path: &Path) -> Result<JinConfig, String> {
             "git mv jin.toml jin1.toml, then a jin.toml written as step 2 shows, then cjin init",
         ).error(&cause));
     }
-    let mut config: JinConfig = toml::from_str(text).map_err(|e| format!("{}: {e}", path.display()))?;
+    let mut config: JinConfig = toml::from_str(text).map_err(|e| config_error(path, e))?;
     for runner in &config.runners {
         if !["pytest", "cargo", "swift"].contains(&runner.kind.as_str()) {
             return Err(format!(
