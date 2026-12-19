@@ -1,5 +1,5 @@
 // codechi:test zut
-use super::{result, End, TestRun};
+use crate::{result::result, End, TestRun};
 
 #[test]
 fn skips_have_no_error_in_complete_or_stopped_runs() {

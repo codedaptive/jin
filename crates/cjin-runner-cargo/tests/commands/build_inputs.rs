@@ -6,10 +6,10 @@ use cjin_tracer::{Process, Traced};
 use store_memory::Memory;
 
 fn script_run(read: &str, expected: Option<&str>) {
-    script_run_storing(read, expected, &[]);
+    script_run_storing(read, expected, &[], &[], false);
 }
 
-fn script_run_storing(read: &str, expected: Option<&str>, stored: &[cjin_rows::Row]) {
+fn script_run_storing(read: &str, expected: Option<&str>, stored: &[cjin_rows::Row], tracked: &[&str], pending: bool) {
     let Some(dir) = fixture() else { return };
     let top = dir.join("work");
     let target = dir.join("real");
@@ -56,10 +56,16 @@ fn script_run_storing(read: &str, expected: Option<&str>, stored: &[cjin_rows::R
         vec![]
     });
     let tracer = tracer_fake::Fake::new([build, Traced::default()]);
+    let tracked = tracked.iter().map(|name| (*name).to_owned()).collect();
     let ctx = Execution { config: &config, evaluator: &evaluator, state: &dir, tracer: &tracer,
-        tracked: &Default::default(), events: None, tools: None };
+        tracked: &tracked, events: None, tools: None };
     let runner = Cargo::new(ctx, ctx.tracked).with_build_reads(&store);
     let result = runner.run(&TestCase::parse("r:a/test/suite::one", &config.runners[0]).unwrap());
+    if pending {
+        assert!(matches!(&result, Err(RunError::Pending { tree_changed: true, message, .. })
+            if message.contains("Cargo.lock")), "{result:?}");
+        return;
+    }
     match expected {
         Some(input) => {
             let run = result.unwrap();
@@ -80,7 +86,14 @@ fn build_script_launching_a_workspace_program_inherits_its_build_reads() {
 fn a_settled_row_never_makes_stored_build_reads_stale() {
     let lock = cjin_rows::Row::new(WT, "Cargo.lock", "an older lock");
     let toolchain = cjin_rows::Row::new(cjin_rows::DECL, "version:rustc -vV", "an older compiler");
-    script_run_storing("debug/the-program", Some("program-input"), &[lock, toolchain]);
+    script_run_storing("debug/the-program", Some("program-input"), &[lock, toolchain], &["Cargo.lock"], false);
+}
+
+#[test]
+fn an_untracked_missing_lock_makes_stored_build_reads_stale() {
+    let lock = cjin_rows::Row::new(WT, "Cargo.lock", "an older lock");
+    let toolchain = cjin_rows::Row::new(cjin_rows::DECL, "version:rustc -vV", "an older compiler");
+    script_run_storing("debug/the-program", Some("program-input"), &[lock, toolchain], &[], true);
 }
 
 #[test]

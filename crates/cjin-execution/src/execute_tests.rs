@@ -70,23 +70,30 @@ fn execute_refuses_a_run_whose_declared_outside_file_changed() {
     const MODEL: &str = "/outside/model.bin";
     const LIB: &str = "/elsewhere/lib.dylib";
     let mut mismatches = Vec::new();
-    for (label, reads, changed, unseen, pending) in [
-        ("edited", vec![Row::new(OUT, MODEL, "fixed")], Some(MODEL), vec![], true),
-        ("created", vec![Row::new(OUT, MODEL, ABSENT)], Some(MODEL), vec![], true),
-        ("unchanged", vec![Row::new(OUT, MODEL, "fixed")], None, vec![], false),
-        ("undeclared read", vec![Row::new(OUT, LIB, "fixed")], Some(LIB), vec![], false),
-        ("compiler", vec![], Some("/usr/bin/cc"), vec!["/usr/bin/cc (Protected)".into()], false),
-        ("utility", vec![], Some("/usr/bin/true"), vec!["/usr/bin/true (Protected)".into()], false),
+    const LOCK: &str = "Cargo.lock";
+    const DECLARED_LOCK: &str = "decl/Cargo.lock";
+    for (label, reads, changed, unseen, tracked, pending) in [
+        ("edited", vec![Row::new(OUT, MODEL, "fixed")], Some(MODEL), vec![], vec![], true),
+        ("created", vec![Row::new(OUT, MODEL, ABSENT)], Some(MODEL), vec![], vec![], true),
+        ("unchanged", vec![Row::new(OUT, MODEL, "fixed")], None, vec![], vec![], false),
+        ("undeclared read", vec![Row::new(OUT, LIB, "fixed")], Some(LIB), vec![], vec![], false),
+        ("compiler", vec![], Some("/usr/bin/cc"), vec!["/usr/bin/cc (Protected)".into()], vec![], false),
+        ("utility", vec![], Some("/usr/bin/true"), vec!["/usr/bin/true (Protected)".into()], vec![], false),
+        ("tracked lock gone", vec![Row::new(WT, LOCK, "older")], Some(LOCK), vec![], vec![LOCK], false),
+        ("untracked lock gone", vec![Row::new(WT, LOCK, "older")], Some(LOCK), vec![], vec![], true),
+        ("declared tracked lock gone", vec![Row::new(WT, DECLARED_LOCK, "older")], Some(DECLARED_LOCK), vec![],
+            vec![DECLARED_LOCK], true),
     ] {
         let source = Source {
-            top: "/repo".into(), declared: vec!["/outside".into()], reads,
+            top: "/repo".into(), declared: vec!["/outside".into(), "/repo/decl/Cargo.lock".into()], reads,
             changed: changed.into_iter().map(str::to_owned).collect(), ..Default::default()
         };
         let tracer = Fake::new([Traced {
             code: Some(0), output: "1 passed in 0.01s".into(), unseen, ..Default::default()
         }]);
+        let tracked: BTreeSet<String> = tracked.into_iter().map(str::to_owned).collect();
         let ctx = Execution {
-            config: &Default::default(), tracked: &BTreeSet::new(), evaluator: &source,
+            config: &Default::default(), tracked: &tracked, evaluator: &source,
             state: Path::new("/state"), tracer: &tracer, tools: None, events: None,
         };
         let case = TestCase {
