@@ -215,11 +215,19 @@ fn r8_stored_listing_file_of_error_is_a_fault() {
             repo.store.save_inventory(source, &inventory.key, &inventory.rows, &inventory.tests, &inventory.ignored).unwrap();
         }
     }
-    repo.file_of_error = Some("file_of fault for r8".into());
-    let (report, proved) = repo.prove("zut", Some("a"), false, false);
-    let error = proved.err().unwrap_or_else(|| panic!("{}", report.text()));
-    assert!(error.contains("file_of fault for r8"), "{error}");
-    assert!(error.ends_with("tool fault: internal; slower path: the tests run by their own tool, without Jin"), "{error}");
+    let internal = "file_of fault for r8\ntool fault: internal; slower path: the tests run by their own tool, without Jin";
+    let deadline = cjin_runner::stopped_text("cargo metadata", std::time::Duration::from_secs(360), false, "listing-timeout");
+    let bound = cjin_runner::stopped_text("cargo metadata", std::time::Duration::from_secs(360), true, "listing-timeout");
+    for (given, expected) in [
+        ("file_of fault for r8".to_string(), format!("4:{internal}")),
+        (deadline.clone(), deadline),
+        (bound.clone(), bound),
+    ] {
+        repo.file_of_error = Some(given.clone());
+        let (report, proved) = repo.prove("zut", Some("a"), false, false);
+        let error = proved.err().unwrap_or_else(|| panic!("{given}: {}", report.text()));
+        assert_eq!(error, expected, "{given}");
+    }
 }
 
 #[test]
