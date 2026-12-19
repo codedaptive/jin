@@ -12,7 +12,7 @@ pub fn execute(
     protected: &dyn Fn(&str),
     inputs_not_known: &dyn Fn(&str),
 ) -> Result<TestRun, Box<Refused>> {
-    let Command { program, cases, args, cwd, mut env, mut rows, mut graph, quiet, grace } = command;
+    let Command { program, cases, args, cwd, mut env, mut rows, mut graph, quiet, grace, .. } = command;
     rows.push(ctx.evaluator.now(DECL, "platform"));
     let keep = session::inherited(&ctx.config.caller_env, matches!(case.kind, TestKind::Pytest { .. }));
     for var in session::common(&ctx.config.caller_env) {
@@ -129,7 +129,7 @@ pub fn execute(
         return Err(Box::new(Refused { error: RunError::gone(&case.id), inputs }));
     }
     for note in notes { inputs_not_known(&note); }
-    Ok(TestRun { reason, input_gap: 0, leftovers, outcome, why, output: run.output, duration_ms: run.wall.as_millis() as i64, rows, group })
+    Ok(TestRun { reason, input_gap: 0, leftovers, outcome, why, output: run.output, duration_ms: run.wall.as_millis() as i64, rows, group, untracked: Vec::new() })
 }
 
 const IN_PLACE: &[&str] = &["cc", "c++", "clang", "clang++", "ld", "ld64", "xcrun", "ar"];

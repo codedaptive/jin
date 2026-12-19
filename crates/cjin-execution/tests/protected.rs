@@ -22,6 +22,7 @@ fn run(trace: Traced, protected: &dyn Fn(&str)) -> Result<TestRun, RunError> {
     let command = Command {
         program: "python".into(), cases: 1, args: vec![], cwd: top.into(), env: vec![], rows: vec![],
         graph: None, quiet: None, grace: std::time::Duration::ZERO,
+        untracked: Vec::new(),
     };
     execute(&ctx, &case, begin(&ctx), command, |_| Ok(()), protected, &|_inputs_not_known| {}).map_err(|refused| refused.error)
 }

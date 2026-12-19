@@ -84,6 +84,7 @@ impl Swift<'_> {
         let base = TestRun {
             leftovers: Vec::new(), reason: None, input_gap: 0, outcome: "error".into(), why: String::new(), output: String::new(),
             duration_ms: wall, rows, group: Some((name, group_row.hash, members)),
+            untracked: Vec::new(),
         };
         let mut ended = xctest(&output, &module);
         ended.extend(testing(&xml));

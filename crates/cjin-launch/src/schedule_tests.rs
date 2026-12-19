@@ -39,6 +39,7 @@ fn schedule_passes_over_units_that_do_not_fit() {
                     reason: None,
                     input_gap: 0, outcome: "pass".into(), why: String::new(), output: String::new(),
                     leftovers: vec![], duration_ms: 1, rows: vec![], group: None,
+                    untracked: Vec::new(),
                 }])
             },
             |_, _| {}, 0,

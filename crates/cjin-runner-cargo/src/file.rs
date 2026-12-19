@@ -52,7 +52,7 @@ impl Cargo<'_> {
         let quiet = (kind != "doc").then_some(cjin_runner::TEST_DEADLINE);
         let grace = std::time::Duration::ZERO;
         let LibtestRun { cases: range, args } = runs.into_iter().next().ok_or_else(|| "empty cargo selection".to_string())?;
-        let command = Command { program, cases: range.len(), args, cwd, env, rows, graph, quiet, grace };
+        let command = Command { program, cases: range.len(), args, cwd, env, rows, graph, quiet, grace, untracked: Vec::new() };
         let results = self.run_part(shared, &cases[range.clone()], started, command, known, &names[range.clone()])?;
         if range.end == cases.len() && !self.parallel.load(std::sync::atomic::Ordering::Relaxed) {
             self.outputs.lock().unwrap_or_else(|e| e.into_inner()).locks

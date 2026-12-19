@@ -54,6 +54,7 @@ fn execute_told_quiet_run_is_not_a_startup_fault() {
     let command = Command {
         program: "suite".into(), cases: 2, args: vec![], cwd: "/repo".into(), env: vec![],
         rows: vec![], graph: None, quiet: Some(Duration::from_secs(1)), grace: Duration::ZERO,
+        untracked: Vec::new(),
     };
     let why = match execute(&ctx, &case, SystemTime::UNIX_EPOCH, command, |_| Ok(()), &|_| {}, &|_| {}) {
         Ok(run) => run.why,
@@ -95,6 +96,7 @@ fn execute_refuses_a_run_whose_declared_outside_file_changed() {
         let command = Command {
             program: "python".into(), cases: 1, args: vec![], cwd: "/repo".into(), env: vec![],
             rows: vec![], graph: None, quiet: None, grace: Duration::ZERO,
+            untracked: Vec::new(),
         };
         match execute(&ctx, &case, SystemTime::UNIX_EPOCH, command, |_| Ok(()), &|_| {}, &|_| {}) {
             Err(refused) if pending => {
@@ -130,6 +132,7 @@ fn classify_run(
     let command = Command {
         program: "python".into(), cases, args: vec![], cwd: "/repo".into(), env: vec![],
         rows: vec![], graph: None, quiet: None, grace: Duration::ZERO,
+        untracked: Vec::new(),
     };
     let notes = std::cell::RefCell::new(Vec::new());
     let result = execute(&ctx, &case, SystemTime::UNIX_EPOCH, command, classify, &|_| {}, &|note| {

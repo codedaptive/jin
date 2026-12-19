@@ -35,7 +35,7 @@ fn run(
         tracked: &tracked.iter().map(|s| s.to_string()).collect(),
     };
     let case = TestCase { id: "p:test".into(), runner: "p".into(), kind: TestKind::Pytest { node: "test".into() } };
-    let mut command = Command { program: "python".into(), cases: 1, args: vec![], cwd: top.into(), env: vec![], rows: vec![], graph: None, quiet: None, grace: std::time::Duration::ZERO };
+    let mut command = Command { program: "python".into(), cases: 1, args: vec![], cwd: top.into(), env: vec![], rows: vec![], graph: None, quiet: None, grace: std::time::Duration::ZERO, untracked: Vec::new() };
     let started = begin(&ctx);
     prepare(&evaluator, &mut command);
     execute(&ctx, &case, started, command, |_| Ok(()), &|_| {}, &|_inputs_not_known| {}).map_err(|refused| refused.error)

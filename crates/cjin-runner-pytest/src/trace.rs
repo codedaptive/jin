@@ -51,6 +51,7 @@ impl Pytest<'_> {
             Command {
                 program: python, cases: cases.len(), args, cwd: ctx.evaluator.top().to_owned(), env: python_env(ctx), rows: Vec::new(),
                 graph: None, quiet: None, grace: if cases.len() > 1 { SELF_STOP_ALLOWANCE } else { std::time::Duration::ZERO },
+                untracked: Vec::new(),
             },
             |trace| {
                 code = trace.code;
