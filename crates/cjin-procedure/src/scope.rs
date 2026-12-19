@@ -3,8 +3,6 @@
 //! zones, the repository node; the files changed in each at each level; Ting's declarations
 //! inside them; Ting's reach from their changes. Nothing outside is read, checked or refused.
 use crate::declaration_edits::declaration_edits;
-use crate::no_ting::no_ting;
-use crate::ting_not_ready::ting_not_ready;
 use crate::{Ask, World};
 use cjin_nodes::{Node, Tree, ROOT};
 use cjin_repo::FileStates;
@@ -283,7 +281,7 @@ impl Scope {
 
     pub(crate) fn reach_of(&self, world: &World, file: &str) -> Result<std::cell::Ref<'_, BTreeSet<String>>, String> {
         if !self.per_file.borrow().contains_key(file) {
-            let reach = world.ting.reach(&[file.to_owned()]).map_err(no_ting)?;
+            let reach = world.ting.reach(&[file.to_owned()]).map_err(|e| format!("3:{e}"))?;
             crate::usable::usable(world.top, &reach, &self.left_out)?;
             self.per_file.borrow_mut().insert(file.to_owned(), reach.tests.into_keys().collect());
         }
@@ -307,7 +305,7 @@ impl Scope {
             return Ok(reached.clone());
         }
         let files = self.node(zone).files.clone();
-        let reach = world.ting.reach(&files).map_err(no_ting)?;
+        let reach = world.ting.reach(&files).map_err(|e| format!("3:{e}"))?;
         crate::usable::usable(world.top, &reach, &self.left_out)?;
         let reached: BTreeMap<String, bool> = reach.tests.into_keys().map(|test| {
             let sure = !reach.uncertain.contains(&test);
@@ -380,7 +378,7 @@ impl Scope {
         if let Some(files) = self.ting_files.borrow().as_ref() {
             return Ok(files.clone());
         }
-        let files = world.ting.test_files().map_err(no_ting)?;
+        let files = world.ting.test_files().map_err(|e| format!("3:{e}"))?;
         *self.ting_files.borrow_mut() = Some(files.clone());
         Ok(files)
     }
@@ -447,7 +445,7 @@ impl Scope {
         let sets: BTreeSet<Vec<String>> = self.changed.values().map(|c| c.files.clone()).filter(|f| !f.is_empty()).collect();
         let mut remarks = BTreeSet::new();
         for set in sets {
-            let reach = world.ting.reach(&set).map_err(no_ting)?;
+            let reach = world.ting.reach(&set).map_err(|e| format!("3:{e}"))?;
             crate::usable::usable(world.top, &reach, &self.left_out)?;
             remarks.extend(reach.remarks());
             self.reach.insert(set, reach);
@@ -468,9 +466,12 @@ pub(crate) fn within(paths: &[String], file: &str) -> bool {
     paths.iter().any(|p| cjin_cases::path_within(p, file))
 }
 
+/// Formats a `check_fresh` error from Ting (ruling 27), pointing stale/incomplete answers at `ccting sync`.
 fn fresh_error(top: &std::path::Path, error: cjin_ting::TingError) -> String {
     match error {
-        cjin_ting::TingError::Other(msg) if !msg.contains("was stopped at the bound") => ting_not_ready(top, &msg),
-        other => no_ting(other),
+        cjin_ting::TingError::Other(msg) if !msg.contains("was stopped at the bound") => {
+            format!("3:Ting's answer cannot be used ({msg}). Run ccting sync {}, then prove again.", top.display())
+        }
+        other => format!("3:{other}"),
     }
 }

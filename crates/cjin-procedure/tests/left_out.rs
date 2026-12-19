@@ -146,8 +146,7 @@ macro_rules! stale_cases {
             let (report, proved) = repo.prove("zut", Some("a"), false, false);
             if $refused {
                 let error = proved.err().unwrap_or_default();
-                assert!(error.starts_with("4:"), "{error} {}", report.text());
-                assert!(error.ends_with("tool fault: ting-not-ready; slower path: ccting sync /repo, then the same command"), "{error}");
+                assert!(error.starts_with("3:"), "{error} {}", report.text());
                 assert!(error.contains("ccting sync"), "{error} {}", report.text());
             } else {
                 assert!(proved.is_ok(), "{proved:?} {}", report.text());
