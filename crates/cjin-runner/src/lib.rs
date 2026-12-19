@@ -1,5 +1,16 @@
-//! Listing a source and executing an individual case.
 mod bounded;
+mod drained;
+mod ended;
+#[cfg(test)]
+mod ended_tests;
+mod held_open;
+#[cfg(test)]
+mod held_open_tests;
+mod pipes;
+#[cfg(test)]
+mod pipes_tests;
+mod run_bounded;
+mod take_held_open_line;
 mod family;
 pub use family::Family;
 mod limits;
@@ -8,7 +19,13 @@ mod arg_max;
 pub use arg_max::arg_max;
 mod names_per_list;
 pub use names_per_list::NAMES_PER_LIST;
-pub use bounded::{own_group, run_bounded, stop_tree, wait_bounded, wait_watched, Ended, Pipes, Waited, Watch};
+pub use bounded::{own_group, stop_tree, wait_bounded, wait_watched, Waited, Watch};
+pub use drained::Drained;
+pub use ended::Ended;
+pub use held_open::held_open;
+pub use pipes::Pipes;
+pub use run_bounded::run_bounded;
+pub use take_held_open_line::take_held_open_line;
 pub use merged::run_bounded_merged;
 pub use limits::{bound_invocation, build_limit, deadline, past_limit, stopped_at_bound, test_limit, BUILD_DEADLINE, TEST_DEADLINE};
 mod runner;
