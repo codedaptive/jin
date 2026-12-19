@@ -21,6 +21,10 @@ mod drained;
 mod ended;
 #[cfg(test)]
 mod ended_tests;
+mod wait_end;
+pub use wait_end::WaitEnd;
+mod wait_stoppable;
+pub use wait_stoppable::wait_stoppable;
 mod held_open;
 #[cfg(test)]
 mod held_open_tests;
