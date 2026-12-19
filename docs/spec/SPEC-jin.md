@@ -1655,7 +1655,10 @@ record it cannot read, a database it cannot open, a database a newer Jin wrote, 
     decided.
   - A damaged record is not such a failure. That record alone is missing, as above, and the store stays usable.
   - Which entry of a test decides its result never turns a failed store back into a usable one.
-- **Each call says it once,** naming what it could not use and why. It is never exit 4.
+- **Each call says it once,** naming what it could not use and why, and what that means for this call's answer: a
+  call that runs tests says the tests it would have answered for run fresh; a call that runs none says what it could
+  not answer. It is never exit 4, but for a call whose answer is a stored thing itself, which no slower path gives:
+  `show <result id>` ends as the tool fault `internal` (rule 9.28).
 
 [r41, Bob, creator]
 
