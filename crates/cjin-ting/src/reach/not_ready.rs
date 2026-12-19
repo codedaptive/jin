@@ -28,16 +28,15 @@ impl Reach {
             }
         }
         let mut kept = Vec::new();
-        if self.stale.is_empty() {
-            for note in self.notes.iter().filter(|note| note.kind == "stale") {
-                let Some(names) = stale_names(&note.detail) else {
-                    return Some(NotReady::Stale(note.detail.clone()));
-                };
-                kept.extend(names.filter(|path| !is_left_out(path, left_out)));
-            }
-        } else {
-            kept.extend(self.stale.iter().map(String::as_str).filter(|path| !is_left_out(path, left_out)));
+        for note in self.notes.iter().filter(|note| note.kind == "stale") {
+            let Some(names) = stale_names(&note.detail) else {
+                return Some(NotReady::Stale(note.detail.clone()));
+            };
+            kept.extend(names);
         }
+        kept.extend(self.stale.iter().map(String::as_str));
+        let mut seen = BTreeSet::new();
+        kept.retain(|&path| !is_left_out(path, left_out) && seen.insert(path));
         (!kept.is_empty()).then(|| NotReady::Stale(kept.join(", ")))
     }
 }
