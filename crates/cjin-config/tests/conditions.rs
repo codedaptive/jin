@@ -7,6 +7,55 @@ fn accepts_known_kinds_with_defaults() {
     assert_eq!(c.runners.len(), 2);
     assert!(c.feedback.recommendations);
 }
+macro_rules! caller_env_rows {
+    ($( $test:ident: $text:literal => $expected:expr ),+ $(,)?) => {
+        $(
+            #[test]
+            fn $test() {
+                let config = config_from_text($text, "jin.toml".as_ref()).unwrap();
+                assert_eq!(config.caller_env, $expected);
+            }
+        )+
+    };
+}
+
+caller_env_rows! {
+    caller_env_defaults_empty: "" => Vec::<String>::new(),
+    caller_env_keeps_listed_names: "caller_env=['FEATURE','SSH_AUTH_SOCK']" => ["FEATURE", "SSH_AUTH_SOCK"],
+    caller_env_keeps_build_only_names: "caller_env=['CARGO_TARGET_DIR','RUSTC_WRAPPER','RUSTFLAGS']" => ["CARGO_TARGET_DIR", "RUSTC_WRAPPER", "RUSTFLAGS"],
+}
+
+macro_rules! caller_env_refused_rows {
+    ($( $test:ident: $name:literal ),+ $(,)?) => {
+        $(
+            #[test]
+            fn $test() {
+                let text = format!("caller_env=['{}']", $name);
+                let result = config_from_text(&text, "jin.toml".as_ref());
+                assert!(result.is_err(), "{} was accepted", $name);
+                let error = result.unwrap_err();
+                assert!(error.starts_with("jin.toml: caller_env: "), "{error}");
+                assert!(error.contains($name), "{error}");
+            }
+        )+
+    };
+}
+
+caller_env_refused_rows! {
+    caller_env_refuses_tmpdir: "TMPDIR",
+    caller_env_refuses_lowercase_tmpdir: "tmpdir",
+    caller_env_refuses_home: "HOME",
+    caller_env_refuses_xdg_cache_home: "XDG_CACHE_HOME",
+    caller_env_refuses_lang: "LANG",
+    caller_env_refuses_tz: "TZ",
+    caller_env_refuses_jin_tools: "JIN_TOOLS",
+    caller_env_refuses_jin_system_tools: "JIN_SYSTEM_TOOLS",
+    caller_env_refuses_lc_all: "LC_ALL",
+    caller_env_refuses_pythondontwritebytecode: "PYTHONDONTWRITEBYTECODE",
+    caller_env_refuses_pythonpycacheprefix: "PYTHONPYCACHEPREFIX",
+    caller_env_refuses_userprofile: "USERPROFILE",
+}
+
 #[test]
 fn rejects_old_unknown_and_malformed_config() {
     for text in ["[[runner]]\nname='x'\nkind='shell'", "unknown=1", "["] {

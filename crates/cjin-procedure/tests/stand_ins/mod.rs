@@ -58,6 +58,8 @@ pub struct Repo {
     pub stopping: Vec<String>,
     pub file_of_error: Option<String>,
     pub outside: BTreeMap<String, String>,
+    pub caller_env: Vec<String>,
+    pub env: BTreeMap<String, String>,
     pub refuse: bool,
     pub unreadable: Option<String>,
     pub newest_unusable: Vec<String>,
@@ -121,7 +123,7 @@ impl Repo {
             base: states.clone(), states, undeclared: Vec::new(), declared: Vec::new(), reaches, notes: Vec::new(), stale: Vec::new(), outcomes,
             reasons: BTreeMap::new(), outputs: BTreeMap::new(), errors: BTreeMap::new(),
             reads: BTreeMap::new(), silent: Vec::new(), inline: BTreeMap::new(), uncertain: Vec::new(), failing: Vec::new(), broken: Vec::new(), faulting: Vec::new(), stopping: Vec::new(),
-            file_of_error: None, outside: BTreeMap::new(), refuse: false, unreadable: None, unreadable_output: None, unusable: None, unusable_at: None, save_fails: None, sparse: Vec::new(), zones: Vec::new(), listed: Mutex::default(),
+            file_of_error: None, outside: BTreeMap::new(), caller_env: Vec::new(), env: BTreeMap::new(), refuse: false, unreadable: None, unreadable_output: None, unusable: None, unusable_at: None, save_fails: None, sparse: Vec::new(), zones: Vec::new(), listed: Mutex::default(),
             roots: ["a", "b", "top"].map(String::from).to_vec(), cargo_roots: vec!["a".into()], swift_roots: Vec::new(), probes: BTreeMap::new(), compiled: BTreeMap::new(),
             budget: None, jobs: 1, said: Mutex::default(), kill: None, peak: Default::default(), listing_rows: false, prepared: Mutex::default(),
             lists: BTreeMap::new(),
@@ -266,7 +268,7 @@ impl Repo {
         };
         let mut disk = self.states.clone();
         disk.retain(|file, _| !self.sparse.contains(file));
-        let rows = States(disk, self.top.clone(), self.outside.clone(), self.clock_jump.clone());
+        let rows = States(disk, self.top.clone(), self.outside.clone(), self.clock_jump.clone(), self.env.clone());
         let refusing = refusing::Refusing(&self.store, self.refuse, &self.asked, &self.unreadable, &self.unusable, &self.unusable_at, &self.save_fails, Mutex::new(None), Mutex::new(false), &self.newest_unusable, &self.unreadable_output);
         let store: &(dyn cjin_store::Store + Sync) = &refusing;
         let ready = |_: std::time::Duration| self.budget.is_none_or(|budget| runners.started.load(std::sync::atomic::Ordering::SeqCst) < budget);
@@ -280,6 +282,7 @@ impl Repo {
     fn config(&self) -> JinConfig {
         let mut config = JinConfig {
             levels: ["zut", "zit", "rit"].map(String::from).to_vec(),
+            caller_env: self.caller_env.clone(),
             zones: ["a", "b"].iter().map(|z| ZoneConfig { name: z.to_string(), paths: vec![z.to_string()] }).collect(),
             ..JinConfig::default()
         };
@@ -304,6 +307,7 @@ impl Repo {
                 Some(state) => Row::new(OUT, f.as_str(), state.as_str()),
                 None => Row::new(WT, f.as_str(), if self.sparse.contains(f) { "-".to_string() } else { self.state(f) }),
             }).collect();
+            rows.extend(self.caller_env.iter().map(|name| Row::new(cjin_rows::ENV, name, self.env.get(name).map_or("unset", String::as_str))));
             let present = |f: &String| if self.states.contains_key(f) && !self.sparse.contains(f) { "f" } else { "-" };
             rows.extend(self.probes.get(test).into_iter().flatten().map(|f| Row::new(STAT, f.as_str(), present(f))));
             rows.extend(self.lists.get(test).into_iter().flatten().map(|folder| Row::new(LIST, folder, "-")));
@@ -589,7 +593,7 @@ impl Runner for Fakes<'_> {
     }
 }
 
-struct States(BTreeMap<String, String>, PathBuf, BTreeMap<String, String>, Option<(String, Arc<AtomicU64>)>);
+struct States(BTreeMap<String, String>, PathBuf, BTreeMap<String, String>, Option<(String, Arc<AtomicU64>)>, BTreeMap<String, String>);
 
 impl RowSource for States {
     fn top(&self) -> &Path {
@@ -605,6 +609,9 @@ impl RowSource for States {
     fn now(&self, kind: &str, name: &str) -> Row {
         if let Some((_, clock)) = self.3.as_ref().filter(|(file, _)| file == name) {
             clock.fetch_add(61, Ordering::SeqCst);
+        }
+        if kind == cjin_rows::ENV {
+            return Row::new(kind, name, self.4.get(name).map_or("unset", String::as_str));
         }
         if kind == STAT {
             return Row::new(kind, name, if self.0.contains_key(name) { "f" } else { "-" });

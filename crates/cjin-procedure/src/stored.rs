@@ -91,7 +91,9 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
             }
             let read: Vec<String> = rows.iter().filter(|r| r.kind == WT && !covered(r)).map(|r| r.name.clone()).collect();
             let rows = cjin_diff::expand_groups(rows, &groups);
-            if !claims.iter().all(|claim| recorded(&rows, claim)) || rows.iter().any(|r| stale(r) && !unbuilt(world, scope, changed, &case, r)) {
+            if crate::missing_env::missing_env(&world.config.caller_env, &rows, matches!(case.kind, TestKind::Pytest { .. })).is_some()
+                || !claims.iter().all(|claim| recorded(&rows, claim))
+                || rows.iter().any(|r| stale(r) && !unbuilt(world, scope, changed, &case, r)) {
                 continue;
             }
             foreign.extend(read);
