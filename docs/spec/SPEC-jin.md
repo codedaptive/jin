@@ -1248,6 +1248,12 @@ reason it gave and the tests whose results stand without those reads. [r59, answ
 and `--plan` say why and never print "no test" for it. They go on with the other roots, and a node whose tests are
 in that root does not hold. Why it cannot be listed decides the exit (rule 9.1). [r78, Bob]
 
+A node that does not hold for this reason still runs what it picked in the roots that were listed, and their results
+are kept as usual; `--plan` lists them too. Its tests in the root that cannot be listed are not known, so no other
+test can be told apart from them as built from that root or not, and none is left out on that guess: unknown is
+never absent.
+[answer]
+
 - **Its build fails.** That is a stop (exit 1), with the build's errors (bounded as rule 10.11 bounds a test's
   output).
 - **The tool is missing.** That is the tool fault `tool-missing`, naming the tool. The slower path is the tool
