@@ -43,10 +43,10 @@ impl Swift<'_> {
         command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
         self.note(UNTRACED);
         let started = Instant::now();
-        let mut child = cjin_runner::own_group(&mut command).spawn().map_err(|e| format!("4:{swift} test: {e}"))?;
+        let (mut child, mut family) = cjin_runner::held_spawn(&mut command).map_err(|e| format!("4:{swift} test: {e}"))?;
         let (pipes, watch) = cjin_runner::Pipes::watched(&mut child, test_ended);
         let (limit, by_bound) = cjin_runner::test_limit(cases.len());
-        let waited = wait_watched(&mut child, limit, (cases.len() > 1).then_some((&watch, TEST_DEADLINE)))?;
+        let waited = wait_watched(&mut child, &mut family, limit, (cases.len() > 1).then_some((&watch, TEST_DEADLINE)))?;
         let status = match waited {
             Waited::Exited(status) => Some(status),
             Waited::Limit | Waited::Quiet => None,

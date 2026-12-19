@@ -46,11 +46,11 @@ fn stopped_tree(case: StopCase) {
     };
     let mut command = Command::new("powershell");
     command.args(["-NoProfile", "-NonInteractive", "-Command", &script]).stdout(Stdio::null()).stderr(Stdio::null());
-    let mut child = cjin_runner::own_group(&mut command).spawn().unwrap();
+    let (mut child, mut family) = cjin_runner::held_spawn(&mut command).unwrap();
     let child_pid = child.id();
 
     if matches!(case, StopCase::Orphan) {
-        assert!(cjin_runner::wait_bounded(&mut child, Duration::from_secs(20)).unwrap().is_none(), "the child exited before its limit");
+        assert!(cjin_runner::wait_bounded(&mut child, &mut family, Duration::from_secs(20)).unwrap().is_none(), "the child exited before its limit");
         assert!(ready_file.exists(), "the intermediate did not exit before the stop");
     } else {
         let deadline = Instant::now() + Duration::from_secs(20);
@@ -60,7 +60,7 @@ fn stopped_tree(case: StopCase) {
         assert!(pid_file.exists(), "the grandchild pid file did not appear within 20 seconds");
         match case {
             StopCase::StopTree => cjin_runner::stop_tree(&mut child),
-            StopCase::AtLimit => assert!(cjin_runner::wait_bounded(&mut child, Duration::from_secs(8)).unwrap().is_none(), "the child exited before its limit"),
+            StopCase::AtLimit => assert!(cjin_runner::wait_bounded(&mut child, &mut family, Duration::from_secs(8)).unwrap().is_none(), "the child exited before its limit"),
             StopCase::Orphan => unreachable!(),
         }
     }
