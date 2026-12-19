@@ -1,4 +1,5 @@
 mod blobs;
+mod drain_git;
 mod file_states;
 mod git_lines;
 mod git_records;
