@@ -1,8 +1,16 @@
-pub fn skip(outcome: &str, output: &str) -> bool {
+pub fn skip<F, I, E>(outcome: &str, output: F) -> Result<bool, E>
+where
+    F: FnOnce() -> Result<I, E>,
+    I: IntoIterator,
+    I::Item: AsRef<str>,
+{
     match outcome {
-        "skipped" => true,
-        "error" => output.contains("the test was skipped when run") || pytest_skip(output),
-        _ => false,
+        "skipped" => Ok(true),
+        "error" => Ok(output()?.into_iter().any(|text| {
+            let text = text.as_ref();
+            text.contains("the test was skipped when run") || pytest_skip(text)
+        })),
+        _ => Ok(false),
     }
 }
 
