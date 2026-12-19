@@ -76,8 +76,9 @@ impl Left {
                     pending(report, why.to_vec());
                 }
                 self.tracer_fault |= tracer_fault;
-                self.refused += 1;
-                self.refusals.push(message);
+                if !report.findings.contains(&message) {
+                    report.findings.push(message);
+                }
                 if let Some(fault) = fault {
                     self.faults.insert(case.id.clone(), fault);
                 }

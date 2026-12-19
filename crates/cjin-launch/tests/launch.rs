@@ -90,55 +90,34 @@ fn fixture(errors: &[(&str, RunError)], expected: &[&str], calls: &[&str], exit:
     report
 }
 #[test]
-fn a_lost_record_or_unannounced_child_leaves_only_its_test_pending() {
-    for cause in ["ReadLost", "NotInjected"] {
-        let failure = pending(cause, true, false);
-        let report = fixture(&[("lost", failure)], &["first", "last"], &["first", "lost", "last"], 4);
-        assert_eq!(report.pending[0].0.id, "lost");
-        assert_eq!(report.refusal.as_deref(), Some(cause));
-    }
-}
-#[test]
-fn an_unseen_reader_refuses_only_its_test() {
-    let failure = pending("reader (NotInjected)", false, false);
-    let report = fixture(&[("unseen", failure)], &["first", "last"], &["first", "unseen", "last"], 3);
-    assert_eq!(report.pending[0].0.id, "unseen");
-}
-#[test]
-fn a_changed_input_keeps_the_prefix_and_runs_the_next_test() {
-    let failure = pending("target-t2/debug changed", false, true);
-    let report = fixture(&[("edit", failure)], &["first", "last"], &["first", "edit", "last"], 3);
-    assert_eq!(report.pending[0].0.id, "edit");
-    assert_eq!(report.refusal.as_deref(), Some("target-t2/debug changed"));
-}
-#[test]
-fn a_tracer_fault_wins_in_either_order_and_both_diagnoses_survive() {
-    let mut problems = [
-        ("a", pending("a lost", true, false)),
-        ("b", pending("b unseen", false, false)),
-    ];
-    for _ in 0..2 {
-        let report = fixture(
-            &problems,
-            &["first", "last"],
-            &["first", problems[0].0, problems[1].0, "last"],
-            4,
-        );
-        let message = report.refusal.unwrap();
-        assert!(message.contains("a lost") && message.contains("b unseen"));
-        problems.reverse();
+fn pending_tests_report_each_diagnosis_once_and_allow_later_launches() {
+    let lost = ("a", pending("a lost", true, false));
+    let unseen = ("b", pending("b unseen", false, false));
+    for (errors, findings, exit) in [
+        (vec![("lost", pending("ReadLost", true, false))], vec!["ReadLost"], 4),
+        (vec![("lost", pending("NotInjected", true, false))], vec!["NotInjected"], 4),
+        (vec![("unseen", pending("reader (NotInjected)", false, false))], vec!["reader (NotInjected)"], 5),
+        (vec![("edit", pending("target-t2/debug changed", false, true))], vec!["target-t2/debug changed"], 5),
+        (vec![("missing", RunError::unknown("missing"))], vec!["unknown test missing"], 5),
+        (vec![lost.clone(), unseen.clone()], vec!["a lost", "b unseen"], 4),
+        (vec![unseen, lost], vec!["b unseen", "a lost"], 4),
+        (vec![("one", pending("edited", false, true)), ("two", pending("edited", false, true))], vec!["edited"], 5),
+    ] {
+        let ids: Vec<_> = errors.iter().map(|(id, _)| *id).collect();
+        let calls = [&["first"][..], &ids, &["last"]].concat();
+        let report = fixture(&errors, &["first", "last"], &calls, exit);
+        assert_eq!(report.refusal, None);
+        assert_eq!(report.findings, findings);
+        assert_eq!(report.pending.iter().map(|(case, _)| case.id.as_str()).collect::<Vec<_>>(), ids);
+        for (_, why) in report.pending {
+            assert_eq!(why, ["new test"]);
+        }
     }
 }
 #[test]
 fn a_global_fault_stops_immediately() {
     let error = RunError::Fatal("4:startup failed".into());
     fixture(&[("start", error)], &["first"], &["first", "start"], 4);
-}
-#[test]
-fn unknown_test_does_not_stop_launches_or_count_as_a_trace_fault() {
-    let failure = RunError::unknown("missing");
-    let report = fixture(&[("missing", failure)], &["first", "last"], &["first", "missing", "last"], 3);
-    assert_eq!(report.refusal.as_deref(), Some("unknown test missing"));
 }
 
 #[test]
