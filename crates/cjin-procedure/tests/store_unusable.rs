@@ -327,6 +327,9 @@ fn prove_retention(case: &str) {
 
     let mut repo = Repo::new();
     repo.call = (case != "no_call").then_some(7);
+    if case == "headed" {
+        repo.head = Some("c0ffee1234567890".into());
+    }
     if case == "live" {
         repo.live = Ok(Some(LiveSet {
             folders: [PathBuf::from("x"), PathBuf::from("y")].into(),
@@ -367,7 +370,7 @@ fn prove_retention(case: &str) {
         assert_eq!(closed[0].0, 7);
         let holder = closed[0].1.as_ref().unwrap();
         assert_eq!(holder.folder, repo.top());
-        assert_eq!(holder.commit, "");
+        assert_eq!(holder.commit, if case == "headed" { "c0ffee1234567890" } else { "" }, "{case}");
         let results: BTreeSet<_> = report.ran.iter().map(|run| &run.result_id)
             .chain(report.answered.iter().map(|(_, answer)| &answer.result_id))
             .filter(|id| !id.is_empty()).cloned().collect();
@@ -409,6 +412,7 @@ macro_rules! retention_rows {
 
 retention_rows! {
     retention_saved: "saved",
+    retention_headed: "headed",
     retention_held: "held",
     retention_plan: "plan",
     retention_proven: "proven",
