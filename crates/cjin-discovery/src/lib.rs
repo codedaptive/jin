@@ -20,6 +20,7 @@ pub struct Refused {
     pub store: Option<String>,
     pub visited: Vec<String>,
     pub stopped: Option<(String, String)>,
+    pub bounded: Vec<String>,
 }
 
 pub fn discover_all<'a>(
@@ -68,7 +69,7 @@ pub fn discover_all<'a>(
                                 refused.faulted.push((source.clone(), message.to_owned()));
                                 continue;
                             }
-                            refused.messages.push(format!("{source}: {}", error.trim_start_matches("3:")));
+                            refused.messages.push(format!("{source}: {error}"));
                             let cause = gone_files(current, db, &db.inventories_of(&source)?, error);
                             refused.fatal.get_or_insert_with(|| listing_cause(cause));
                             continue;
@@ -81,7 +82,11 @@ pub fn discover_all<'a>(
                             break 'walk;
                         }
                         Err(ListingError::Pending { message, mut tests, .. }) => {
-                            refused.failed.push(source.clone());
+                            if cjin_runner::at_bound(&message) {
+                                refused.bounded.push(source.clone());
+                            } else {
+                                refused.failed.push(source.clone());
+                            }
                             let stored = db.inventories_of(&source)?;
                             let mut known = stored.clone();
                             for folder in enclosing(root) {
@@ -120,11 +125,10 @@ fn listing_cause(cause: String) -> String {
     if cause.starts_with("1:") {
         return cause;
     }
-    let text = cause.trim_start_matches("3:");
-    if cjin_cases::ToolFault::from_text(text).is_some() {
-        format!("4:{text}")
+    if cjin_cases::ToolFault::from_text(&cause).is_some() {
+        format!("4:{cause}")
     } else {
-        cjin_cases::ToolFault::internal().error(text)
+        cjin_cases::ToolFault::internal().error(&cause)
     }
 }
 
