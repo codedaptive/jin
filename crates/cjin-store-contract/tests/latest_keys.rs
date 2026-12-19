@@ -44,3 +44,15 @@ fn latest_keys_survives_missing_input_sets() {
     assert!(regs.by_test.is_empty());
     assert!(regs.latest_key.is_empty());
 }
+
+#[test]
+fn latest_keys_answers_a_repeated_test_name_with_its_newest_key() {
+    both(|db| {
+        db.save_run(&run("old", "pass", &[])).unwrap();
+        db.save_run(&run("new", "pass", &[])).unwrap();
+        let tests = ["a".into(), "a".into()];
+        let newest = HashMap::from([("a".into(), "new".into())]);
+        assert_eq!(db.latest_keys(&tests).unwrap(), newest);
+        assert_eq!(db.registrations_of(&tests).unwrap().latest_key, newest);
+    });
+}
