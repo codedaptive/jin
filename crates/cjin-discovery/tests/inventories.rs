@@ -176,7 +176,7 @@ fn discover_all_reports_a_failed_listing_without_saving_it() {
         ..Default::default()
     };
     let (_, _, _, refused) = discover_all(&configs, &|_| &runner, &|_| {}, &|_| "1".into(), &db).unwrap();
-    assert_eq!(refused.fatal.as_deref(), Some("3:collection failed"));
+    assert_eq!(refused.fatal.as_deref(), Some("1:collection failed"));
     assert_eq!(refused.failed, ["r:p"]);
     assert!(db.inventories_of("r:p").unwrap().is_empty());
 }
@@ -215,6 +215,7 @@ fn a_failed_listing_is_kept_only_with_tracked_reads() {
     let fixture = Row::new(WT, "tests/archive_fixture.py", "1");
     let lab = Row::new(WT, "lab/refuse_if_training.py", "1");
     let message = "3:tests/archive_fixture.py: collection failed";
+    let stop = "1:tests/archive_fixture.py: collection failed";
     let rows: [(&str, Vec<Row>, bool); 3] =
         [("traced reads", vec![fixture.clone()], true), ("no reads", vec![], false), ("an untracked read", vec![fixture.clone(), lab], false)];
     for (case, reads, kept) in rows {
@@ -225,7 +226,7 @@ fn a_failed_listing_is_kept_only_with_tracked_reads() {
         assert!(listed.is_empty(), "{case}");
         assert_eq!(refused.failed, [source], "{case}");
         assert_eq!(refused.messages, ["py:tests/archive_fixture.py: tests/archive_fixture.py: collection failed"], "{case}");
-        assert_eq!(refused.fatal.as_deref(), Some(message), "{case}");
+        assert_eq!(refused.fatal.as_deref(), Some(stop), "{case}");
         assert_eq!(db.inventories_of(source).unwrap().len(), usize::from(kept), "{case}");
         assert_eq!(refused.untracked.len(), usize::from(case == "an untracked read"), "{case}: {:?}", refused.untracked);
         assert!(matching_inventory(&db, source, &|_| "1".into(), &|_| true).unwrap().is_none(), "{case}");
@@ -238,7 +239,7 @@ fn a_failed_listing_is_kept_only_with_tracked_reads() {
         }
         .unwrap();
         assert_eq!(listed.is_empty(), kept, "{case}");
-        assert_eq!(refused.fatal.as_deref(), kept.then_some(message), "{case}");
+        assert_eq!(refused.fatal.as_deref(), kept.then_some(stop), "{case}");
         if kept {
             let (_, listed, _, refused) = discover_listed(&configs, &|_| &fixed, &|_| {}, &|_| "2".into(), &elsewhere, &db).unwrap();
             assert_eq!(listed, [source], "{case}: a changed read lists afresh");
@@ -256,12 +257,12 @@ fn adding_a_file_invalidates_a_failed_listing() {
         let runner = Fake { listing_error: Some(ListingError::Failed { message: message.into(), reads }), ..Default::default() };
         let current = |row: &Row| if row.kind == LIST { hash.into() } else { "1".into() };
         let (_, _, _, refused) = discover_listed(&configs, &|_| &runner, &|_| {}, &current, &|_| true, &db).unwrap();
-        assert_eq!(refused.fatal.as_deref(), Some(message), "{hash}");
+        assert_eq!(refused.fatal.as_deref(), Some(format!("1:{message}").as_str()), "{hash}");
         assert!(!db.inventories_of("rs:p").unwrap().is_empty());
     }
     let current = |row: &Row| if row.kind == LIST { "h2".into() } else { "1".into() };
     let (_, _, _, refused) = discover_listed(&configs, &|_| panic!("listed again"), &|_| {}, &current, &|_| true, &db).unwrap();
-    assert_eq!(refused.fatal.as_deref(), Some("second"));
+    assert_eq!(refused.fatal.as_deref(), Some("1:second"));
 }
 
 #[test]
