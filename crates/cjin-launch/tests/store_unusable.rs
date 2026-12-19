@@ -123,6 +123,12 @@ impl Inventories for FailingStore {
 }
 
 impl History for FailingStore {
+    fn start_call(&self, pid: u32, started_ms: i64) -> Result<i64, String> {
+        self.check("start_call", true)?; self.memory.start_call(pid, started_ms)
+    }
+    fn unclosed_calls(&self) -> Result<Vec<OpenCall>, String> {
+        self.check("unclosed_calls", false)?; self.memory.unclosed_calls()
+    }
     fn close_call(&self, id: i64, holder: Option<&Holder>) -> Result<(), String> {
         self.check("close_call", true)?; self.memory.close_call(id, holder)
     }
@@ -153,6 +159,27 @@ impl History for FailingStore {
 }
 
 #[test]
+fn failing_store_checks_and_forwards_start_call_and_unclosed_calls() {
+    let mut failed = Vec::new();
+    for (failure, start, open) in [
+        ("neither", Ok(1), Ok(vec![OpenCall { id: 1, pid: 42, started_ms: 123 }])),
+        ("start_call", Err("store unavailable"), Ok(vec![])),
+        ("unclosed_calls", Ok(1), Err("store unavailable")),
+    ] {
+        let store = FailingStore::new(failure, "store unavailable".into());
+        let started = store.start_call(42, 123);
+        let listed = store.unclosed_calls();
+        if started != start.map_err(String::from) || listed != open.map_err(String::from) {
+            failed.push((failure, started, listed));
+        } else if failure == "neither" {
+            assert_eq!(store.close_call(start.unwrap(), None), Ok(()));
+            assert_eq!(store.unclosed_calls(), Ok(vec![]));
+        }
+    }
+    assert!(failed.is_empty(), "failed rows: {failed:?}");
+}
+
+#[test]
 fn failing_store_checks_and_forwards_close_call_and_prune() {
     for (failure, close, prune, open, held, spare) in [
         ("close_call", Err("store unavailable"), Ok(()), 1, None, None),
@@ -167,7 +194,7 @@ fn failing_store_checks_and_forwards_close_call_and_prune() {
         });
         let ids = store.save_runs_made_with(&runs, "py", &[("python".into(), "3.11".into())]).unwrap();
         let holder = Holder {
-            folder: "repo".into(), commit: "tip".into(), results: vec![ids[0].clone()], receipts: vec![],
+            folder: "repo".into(), commit: Some("tip".into()), results: vec![ids[0].clone()], receipts: vec![],
         };
         let request = Prune {
             versions: vec![("py".into(), vec![("python".into(), "3.12".into())])],
