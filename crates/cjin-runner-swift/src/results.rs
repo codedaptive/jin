@@ -1,22 +1,16 @@
-//! A `swift test` run read back: XCTest's console lines and Swift Testing's xUnit file (its console lines: `console`).
 use std::collections::BTreeMap;
 
-/// How one test ended: `pass`, `fail`, `skipped`, or `error` (why says why), its seconds, and its own diagnostics
-/// (no other test's).
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct End {
+    pub reported: bool,
     pub outcome: String,
     pub seconds: f64,
     pub output: String,
     pub why: String,
 }
 
-/// Each test that ended, by the id `swift test list` gives it.
 pub type Ended = BTreeMap<String, End>;
 
-/// The XCTest tests of test target `module` in `output`: `Test Case '-[Module.Class test]' passed (0.001 seconds).`
-/// (Darwin) or `Test Case 'Class.test' ...` (Linux, which may leave the module out), each as `Module.Class/test`. A
-/// test's output is the lines from its start to its end, so its failures are its own.
 pub fn xctest(output: &str, module: &str) -> Ended {
     let mut out = Ended::new();
     let mut open: Option<(String, Vec<&str>)> = None;
@@ -45,12 +39,11 @@ pub fn xctest(output: &str, module: &str) -> Ended {
             _ => Vec::new(),
         };
         lines.push(line);
-        out.insert(id, End { outcome: outcome.to_string(), seconds, output: lines.join("\n"), why: String::new() });
+        out.insert(id, End { reported: true, outcome: outcome.to_string(), seconds, output: lines.join("\n"), why: String::new() });
     }
     out
 }
 
-/// `Module.Class/test` for XCTest's name of a test: `-[Module.Class test]`, `Module.Class.test` or `Class.test`.
 fn xctest_id(test: &str, module: &str) -> String {
     if let Some((class, method)) = test.strip_prefix("-[").and_then(|t| t.strip_suffix(']')).and_then(|t| t.split_once(' ')) {
         return format!("{class}/{method}");
@@ -60,12 +53,6 @@ fn xctest_id(test: &str, module: &str) -> String {
     format!("{module}.{class}/{method}")
 }
 
-/// The Swift Testing tests in `xml`, the xUnit file `swift test --xunit-output` writes for them: each
-/// `<testcase classname="Module" name="function()">` as `Module.function()`, one whose class names a suite
-/// (`Module.Suite`) as `Module.Suite/function()`; failed when it holds a `<failure` or `<error`, skipped when it holds
-/// a `<skipped`. A parameterised test may be written once per argument: its rows are one test, which fails when one
-/// of them failed, and whose seconds are theirs together. A test's output is its failure messages. A `<testcase` the
-/// file does not close (it was cut short) gives that test no end.
 pub fn testing(xml: &str) -> Ended {
     let mut out = Ended::new();
     let mut rest = xml;
@@ -94,7 +81,7 @@ pub fn testing(xml: &str) -> Ended {
             Some((module, suite)) => format!("{module}.{}/{name}", suite.replace('.', "/")),
             None => format!("{class}.{name}"),
         };
-        let end = out.entry(id).or_insert_with(|| End { outcome: "pass".into(), ..End::default() });
+        let end = out.entry(id).or_insert_with(|| End { reported: true, outcome: "pass".into(), ..End::default() });
         end.seconds += seconds;
         let rank = |o: &str| ["pass", "skipped", "fail"].iter().position(|r| *r == o).unwrap_or(0);
         if rank(outcome) > rank(&end.outcome) {
@@ -117,9 +104,6 @@ fn attribute(head: &str, name: &str) -> Option<String> {
     Some(head[start..end].replace("&quot;", "\"").replace("&apos;", "'").replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&"))
 }
 
-/// The `--filter` pattern that runs exactly the test `id`: its regular-expression characters escaped and anchored at
-/// the start; at the end too for an XCTest id, while a Swift Testing id, which ends with its parameter list, takes no
-/// `$` (Swift Testing does not match it).
 pub fn filter(id: &str) -> String {
     let escaped: String = id.chars().flat_map(|c| {
         let special = "\\.+*?()[]{}|^$".contains(c);

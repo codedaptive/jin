@@ -3,7 +3,7 @@ use super::*;
 
 fn run(output: &str) -> TestRun {
     TestRun {
-        leftovers: vec![], input_gap: 0, outcome: "pass".into(), why: String::new(),
+        leftovers: vec![], reason: None, input_gap: 0, outcome: "pass".into(), why: String::new(),
         output: output.into(), duration_ms: 1, rows: vec![], group: None,
     }
 }

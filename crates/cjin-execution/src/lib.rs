@@ -5,6 +5,7 @@ mod command;
 mod execute;
 mod refused;
 mod stop;
+mod verdict;
 pub mod homebrew;
 mod take_protected;
 #[cfg(test)]

@@ -38,7 +38,7 @@ fn record_drops_the_whole_file_run_only_for_left_out_reads() {
                     (vec![], Some(("build".into(), "hash".into(), vec![row])))
                 } else { (vec![row], None) };
                 Completed { case, why: &[], run: TestRun {
-                    input_gap: 0, outcome: outcome.into(), why: String::new(), output: String::new(),
+                    reason: None, input_gap: 0, outcome: outcome.into(), why: String::new(), output: String::new(),
                     leftovers: vec![], duration_ms: 1, rows, group,
                 } }
             }).collect();
