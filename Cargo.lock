@@ -388,6 +388,7 @@ dependencies = [
  "ccvcslib",
  "cjin-repo",
  "cjin-rows",
+ "cjin-runner",
  "cjin-tree",
  "tempfile",
 ]
