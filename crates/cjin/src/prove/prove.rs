@@ -55,7 +55,7 @@ fn prove_inner(args: &ProveArgs, bound: &Bound, report: &mut Report) -> Result<(
     };
     let config = package_roots(&repo.top, config)?;
     let ctx = open_context_with(!args.plan, Some(config))?;
-    let call = StoreCall::new();
+    let call = StoreCall::new(crate::store_call::CallKind::RunsTests);
     with_store(&ctx, if args.plan { OpenMode::ReadOnly } else { OpenMode::Write }, &call, &mut |store| {
         *report = Report::default();
         prove_with(args, bound, base.clone(), report, &ctx, store, &call)

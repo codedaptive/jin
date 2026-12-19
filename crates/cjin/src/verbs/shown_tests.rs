@@ -49,7 +49,7 @@ fn shown_names_the_stores_reason_when_the_store_cannot_be_used() {
         (Ok(late()), Some(id), Err("the stored output of result 18f2c3a0b1c2d3e4-f04a-0 cannot be read: Jin cannot use its store (output_for: the store's reads passed their 0 s budget; the tests it would have answered run fresh).".to_string()), 1),
     ] {
         let (send, lines) = mpsc::channel();
-        let call = StoreCall::saying(move |line| send.send(line.to_owned()).unwrap());
+        let call = StoreCall::saying(crate::store_call::CallKind::Show, move |line| send.send(line.to_owned()).unwrap());
         let result = run_with(opened, &call, &mut |db| shown(db, asked, call.unusable_reason()));
         assert_eq!(result, expected, "{asked:?}");
         assert_eq!(lines.try_iter().count(), notices, "{asked:?}");

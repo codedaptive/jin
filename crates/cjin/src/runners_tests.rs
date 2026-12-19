@@ -58,7 +58,7 @@ fn runner_listing_spends_the_stored_result_check_budget() {
             tools: None,
         };
         let store = store_memory::Memory::default();
-        let call = crate::store_call::StoreCall::new();
+        let call = crate::store_call::StoreCall::new(crate::store_call::CallKind::RunsTests);
         let reads = MissingReads::new(&store, &call);
         let events = |_| (Default::default(), false);
         let runners = Runners::new(&ctx, &bounded, &reads, &events, &NoTing, 1, true);

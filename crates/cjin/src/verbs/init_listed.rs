@@ -1,5 +1,5 @@
 use crate::context::open_context_with;
-use crate::store_call::StoreCall;
+use crate::store_call::{CallKind, StoreCall};
 use crate::with_store::with_store;
 use ccsrv_db::OpenMode;
 use cjin_cases::TestKind;
@@ -12,7 +12,7 @@ pub(crate) type Unplaced = std::collections::BTreeMap<String, Vec<(String, Optio
 pub(crate) fn listed_test_files(ting: &(dyn Ting + Sync), known: &BTreeSet<String>, config: &cjin_cases::JinConfig)
     -> Result<(BTreeSet<String>, Vec<String>, Unplaced), String> {
     let ctx = open_context_with(true, Some(config.clone()))?;
-    let call = StoreCall::new();
+    let call = StoreCall::new(CallKind::Init);
     let store = store_memory::Memory::default().with_deadline(call.deadline());
     let events = |_| (Default::default(), false);
     let runners = crate::runners::Runners::for_listing(&ctx, &events, ting);

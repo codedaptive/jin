@@ -10,7 +10,7 @@ pub(crate) fn show(args: &[String]) -> i32 {
     };
     let shown = (|| -> Result<String, String> {
         let ctx = open_context(false)?;
-        let call = StoreCall::new().kind(CallKind::Show);
+        let call = StoreCall::new(CallKind::Show);
         with_store(&ctx, OpenMode::ReadOnly, &call, &mut |db| super::shown::shown(db, result, call.unusable_reason()))
     })();
     match shown {

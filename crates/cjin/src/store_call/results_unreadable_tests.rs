@@ -14,7 +14,7 @@ fn results_unreadable() {
         ),
     ] {
         let (send, lines) = mpsc::channel();
-        let call = StoreCall::saying(move |line| send.send(line.to_owned()).unwrap());
+        let call = StoreCall::saying(crate::store_call::CallKind::RunsTests, move |line| send.send(line.to_owned()).unwrap());
         call.results_unreadable("p:gone", &ids);
         assert_eq!(lines.try_iter().collect::<Vec<_>>(), [expected], "{ids:?}");
     }
