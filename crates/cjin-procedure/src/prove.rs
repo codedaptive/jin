@@ -38,6 +38,7 @@ pub(crate) struct Run<'a> {
     pub uncovered: BTreeSet<String>,
     pub ignored: BTreeSet<String>,
     pub unsettled: BTreeSet<String>,
+    pub stored_failures: BTreeMap<String, cjin_report::Answer>,
     pub spared: BTreeMap<(String, String), Vec<(cjin_cases::TestCase, cjin_report::Answer)>>,
 }
 
@@ -95,7 +96,7 @@ fn open<'a>(
         missing,
         world, ask, scope, decided: BTreeMap::new(), order: Vec::new(), listed: BTreeMap::new(), unlisted: Vec::new(), prepared: BTreeMap::new(), product: BTreeSet::new(),
         proved: Proved::default(), wants: BTreeMap::new(), failed: BTreeSet::new(), uncovered: BTreeSet::new(), unsettled,
-        named: BTreeSet::new(),
+        named: BTreeSet::new(), stored_failures: BTreeMap::new(),
         spared: BTreeMap::new(), left: BTreeMap::new(),
     })
 }
@@ -166,7 +167,7 @@ impl Run<'_> {
         self.run_nodes(&nodes, report)
     }
 
-    fn decide(&self, id: &str, level: &str, report: &mut Report) -> Result<Decision, String> {
+    fn decide(&mut self, id: &str, level: &str, report: &mut Report) -> Result<Decision, String> {
         let world = self.world;
         let (code, now) = self.scope.code(id);
         let changed = self.scope.changed.get(&(id.to_string(), level.to_string())).cloned().unwrap_or_default();
@@ -182,9 +183,9 @@ impl Run<'_> {
                     ));
                 }
                 None if !failing.is_empty() => {
-                    let (test, outcome) = &failing[0];
+                    let (test, answer) = &failing[0];
                     let more = if failing.len() > 1 { format!(" and {} more", failing.len() - 1) } else { String::new() };
-                    report.findings.push(format!("{id} {level}: receipt {} is not trusted: {test}{more} has a stored {outcome} for the code now.", &receipt.id()[..12]));
+                    report.findings.push(format!("{id} {level}: receipt {} is not trusted: {test}{more} has a stored {} for the code now.", &receipt.id()[..12], answer.outcome));
                 }
                 None if !left.is_empty() => {
                     report.findings.push(format!(
@@ -211,8 +212,9 @@ impl Run<'_> {
         for test in unrun {
             Selection::add(&mut picked.ids, &test, "ignored, with no stored pass (--include-ignored)".into());
         }
-        for (test, outcome) in failing {
-            Selection::add(&mut picked.ids, &test, format!("{}{outcome} for the code now", crate::failing::STORED));
+        for (test, answer) in failing {
+            Selection::add(&mut picked.ids, &test, format!("{}{} for the code now", crate::failing::STORED, answer.outcome));
+            self.stored_failures.insert(test, answer);
         }
         Ok(Decision::Picked(picked))
     }

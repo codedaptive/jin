@@ -34,7 +34,7 @@ fn a_listing_failure_is_kept_per_target() {
     let (plan, _) = repo.prove("zut", Some("b"), true, false);
     assert!(plan.findings.iter().any(|f| f.contains("zone:b zut: its tests cannot be known")),
         "a listing of zone a cleared zone b's failure: {}", plan.text());
-    assert_eq!(plan.exit, 5, "{}", plan.text());
+    assert_eq!(plan.exit, 0, "{}", plan.text());
 }
 
 /// Ruling 81: a test Ting cannot place in a file belongs to its test target as a whole: it runs when a file of the

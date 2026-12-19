@@ -55,9 +55,9 @@ fn check_receipts(world: &World, level: &str, zone: Option<&str>, report: &mut R
             if why.is_none() {
                 let changed = scope.changed.get(&(id.clone(), word.clone())).cloned().unwrap_or_default();
                 let failed = failing(world, &scope, id, word, &changed, &unsettled)?;
-                if let Some((test, outcome)) = failed.first() {
+                if let Some((test, answer)) = failed.first() {
                     let more = if failed.len() > 1 { format!(" and {} more", failed.len() - 1) } else { String::new() };
-                    why = Some(format!(": {test}{more} has a stored {outcome} for the code now"));
+                    why = Some(format!(": {test}{more} has a stored {} for the code now", answer.outcome));
                 }
             }
             match (receipt, why) {
