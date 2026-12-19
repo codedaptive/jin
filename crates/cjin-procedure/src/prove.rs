@@ -33,7 +33,6 @@ pub(crate) struct Run<'a> {
     pub product: BTreeSet<String>,
     pub named: BTreeSet<String>,
     pub proved: Proved,
-    pub gone: bool,
     pub wants: BTreeMap<(String, String), BTreeSet<String>>,
     pub failed: BTreeSet<String>,
     pub refused: bool,
@@ -79,15 +78,21 @@ fn attempt(world: &World, missing: &MissingStore, ask: &Ask, wide: Option<String
         ignored,
         missing,
         world, ask, scope, decided: BTreeMap::new(), order: Vec::new(), listed: BTreeMap::new(), unlisted: Vec::new(), prepared: BTreeMap::new(), product: BTreeSet::new(),
-        proved: Proved::default(), gone: false, wants: BTreeMap::new(), failed: BTreeSet::new(), refused: false, unsettled,
+        proved: Proved::default(), wants: BTreeMap::new(), failed: BTreeSet::new(), refused: false, unsettled,
         named: BTreeSet::new(),
         spared: BTreeMap::new(), left: BTreeMap::new(),
     };
-    run.walk(report)?;
+    if let Err(error) = run.walk(report) {
+        if error.starts_with(TING) || !cjin_runner::ended_by_stop(&error) {
+            return Err(error);
+        }
+        report.findings.push(error);
+        report.total_unknown = true;
+    }
     report.remaining = report.pending.len();
     report.inventory = report.answered.len() + report.held + report.ran.len() + report.pending.len();
     report.total_unknown = report.total_unknown || !run.failed.is_empty() || !run.unlisted.is_empty();
-    report.exit = if run.gone { 1 } else { cjin_report::finish::exit_code(report) };
+    report.exit = cjin_report::finish::exit_code(report);
     if run.refused && report.exit == 0 {
         report.exit = 1;
     }
@@ -222,7 +227,7 @@ impl Run<'_> {
                 if let Some(why) = self.listing_failed(&source)? {
                     out.entry((id.clone(), level.clone())).or_insert(format!(
                         "its tests cannot be known: the last listing of {source} failed for the files it holds now ({why}). Fix \
-                         what stopped it; until then cjin prove refuses here too."
+                         what stopped it."
                     ));
                 }
             }

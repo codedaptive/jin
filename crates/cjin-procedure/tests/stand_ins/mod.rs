@@ -47,11 +47,13 @@ pub struct Repo {
     pub outputs: BTreeMap<String, String>,
     pub reads: BTreeMap<String, Vec<String>>,
     pub silent: Vec<String>,
+    pub errors: BTreeMap<String, RunError>,
     pub inline: BTreeMap<String, String>,
     pub uncertain: Vec<String>,
     pub failing: Vec<String>,
     pub broken: Vec<String>,
     pub faulting: Vec<String>,
+    pub file_of_error: Option<String>,
     pub outside: BTreeMap<String, String>,
     pub refuse: bool,
     pub unreadable: Option<String>,
@@ -78,7 +80,7 @@ pub struct Repo {
     pub requested_blobs: Mutex<Vec<String>>,
     pub asked: Mutex<Vec<String>>,
     pub holders: BTreeMap<String, String>,
-    pub blobs_fail: Option<String>,
+    pub git_fails: BTreeMap<&'static str, String>,
 }
 
 impl Repo {
@@ -107,9 +109,9 @@ impl Repo {
             ting_fails: None, blobs: BTreeMap::new(),
             ignored: Vec::new(), bounded: Vec::new(), include_ignored: false,
             base: states.clone(), states, undeclared: Vec::new(), declared: Vec::new(), reaches, notes: Vec::new(), stale: Vec::new(), outcomes,
-            reasons: BTreeMap::new(), outputs: BTreeMap::new(),
+            reasons: BTreeMap::new(), outputs: BTreeMap::new(), errors: BTreeMap::new(),
             reads: BTreeMap::new(), silent: Vec::new(), inline: BTreeMap::new(), uncertain: Vec::new(), failing: Vec::new(), broken: Vec::new(), faulting: Vec::new(),
-            outside: BTreeMap::new(), refuse: false, unreadable: None, unusable: None, unusable_at: None, save_fails: None, sparse: Vec::new(), zones: Vec::new(), listed: Mutex::default(),
+            file_of_error: None, outside: BTreeMap::new(), refuse: false, unreadable: None, unusable: None, unusable_at: None, save_fails: None, sparse: Vec::new(), zones: Vec::new(), listed: Mutex::default(),
             roots: ["a", "b", "top"].map(String::from).to_vec(), cargo_roots: vec!["a".into()], swift_roots: Vec::new(), probes: BTreeMap::new(), compiled: BTreeMap::new(),
             budget: None, jobs: 1, said: Mutex::default(), kill: None, peak: Default::default(), listing_rows: false, prepared: Mutex::default(),
             lists: BTreeMap::new(),
@@ -117,7 +119,7 @@ impl Repo {
             requested_blobs: Mutex::default(),
             asked: Mutex::default(),
             holders: BTreeMap::new(),
-            blobs_fail: None,
+            git_fails: BTreeMap::new(),
         };
         repo.declare_by_blob();
         repo
@@ -174,7 +176,7 @@ impl Repo {
                 FileStates(self.states.clone()), [("HEAD".to_string(), FileStates(self.base.clone()))].into(),
             ),
             sparse: self.sparse.iter().cloned().collect(),
-            blobs_fail: self.blobs_fail.clone(),
+            fails: self.git_fails.clone(),
         };
         let files: BTreeMap<String, Row> = if self.listing_rows {
             self.outcomes.keys().map(|test| {
@@ -187,7 +189,7 @@ impl Repo {
         let runners = Fakes {
             placement_error: self.placement_error.clone(),
             ignored: &self.ignored, bounded: &self.bounded,
-            results: self.results(), inline: self.inline.clone(), failing: self.failing.clone(), broken: self.broken.clone(), faulting: self.faulting.clone(), listed: &self.listed,
+            results: self.results(), inline: self.inline.clone(), failing: self.failing.clone(), broken: self.broken.clone(), faulting: self.faulting.clone(), file_of_error: self.file_of_error.clone(), listed: &self.listed,
             kill: self.kill.clone(), active: Default::default(), peak: &self.peak, started: Default::default(), files,
             parallel: self.jobs > 1, prepared: &self.prepared, holders: self.holders.clone(), sparse: self.sparse.iter().cloned().collect(),
         };
@@ -250,6 +252,9 @@ impl Repo {
         }).collect();
         for test in &self.silent {
             results.insert(test.clone(), Err(RunError::unknown(test)));
+        }
+        for (test, error) in &self.errors {
+            results.insert(test.clone(), Err(error.clone()));
         }
         results
     }
@@ -342,35 +347,41 @@ struct SparseRepo<'a> {
     blobs: BTreeMap<String, Vec<u8>>,
     inner: repo_fake::Fake,
     sparse: BTreeSet<String>,
-    blobs_fail: Option<String>,
+    fails: BTreeMap<&'static str, String>,
+}
+
+impl SparseRepo<'_> {
+    fn fail(&self, read: &str) -> Result<(), String> {
+        self.fails.get(read).map_or(Ok(()), |error| Err(error.clone()))
+    }
 }
 
 impl Repository for SparseRepo<'_> {
     fn files(&self, top: &Path) -> Result<Files, String> {
+        self.fail("files")?;
         self.inner.files(top)
     }
 
     fn file_states(&self, top: &Path) -> Result<FileStates, String> {
+        self.fail("file_states")?;
         self.inner.file_states(top)
     }
 
     fn file_states_at(&self, top: &Path, rev: &str) -> Result<FileStates, String> {
+        self.fail("file_states_at")?;
         self.inner.file_states_at(top, rev)
     }
 
     fn blobs(&self, top: &Path, ids: &[String]) -> Result<BTreeMap<String, Vec<u8>>, String> {
-        match &self.blobs_fail {
-            Some(error) => Err(error.clone()),
-            None => {
-                self.requested_blobs.lock().unwrap().extend_from_slice(ids);
-                let mut blobs = self.inner.blobs(top, ids)?;
-                blobs.extend(ids.iter().filter_map(|id| self.blobs.get(id).map(|bytes| (id.clone(), bytes.clone()))));
-                Ok(blobs)
-            }
-        }
+        self.fail("blobs")?;
+        self.requested_blobs.lock().unwrap().extend_from_slice(ids);
+        let mut blobs = self.inner.blobs(top, ids)?;
+        blobs.extend(ids.iter().filter_map(|id| self.blobs.get(id).map(|bytes| (id.clone(), bytes.clone()))));
+        Ok(blobs)
     }
 
     fn left_out_files(&self, _: &Path) -> Result<BTreeSet<String>, String> {
+        self.fail("left_out_files")?;
         Ok(self.sparse.clone())
     }
 }
@@ -390,6 +401,7 @@ struct Fakes<'a> {
     failing: Vec<String>,
     broken: Vec<String>,
     faulting: Vec<String>,
+    file_of_error: Option<String>,
     listed: &'a Mutex<Vec<String>>,
     kill: Option<String>,
     active: std::sync::atomic::AtomicUsize,
@@ -472,6 +484,9 @@ impl Runner for Fakes<'_> {
     }
 
     fn file_of(&self, case: &TestCase) -> Result<String, String> {
+        if let Some(error) = &self.file_of_error {
+            return Err(error.clone());
+        }
         Ok(self.inline.get(&case.id).cloned().unwrap_or_else(|| case.file()))
     }
 

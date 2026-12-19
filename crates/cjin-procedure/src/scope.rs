@@ -60,7 +60,7 @@ impl Scope {
             let listed = if levels.is_empty() { "none".to_string() } else { levels.join(", ") };
             format!("3:{} is not one of the levels in jin.toml (levels: {listed}).", ask.level)
         })?;
-        let states = world.repo.file_states(world.top).map_err(|e| format!("4:{e}"))?;
+        let states = world.repo.file_states(world.top).map_err(|e| crate::git_read_error::git_read_error("4", e))?;
         let files: Vec<String> = states.0.iter().filter(|(_, s)| s.as_str() != ABSENT).map(|(p, _)| p.clone()).collect();
         let tree = Tree::build(levels, &world.config.zones, &files);
         let top = tree.root().tier;
@@ -81,8 +81,8 @@ impl Scope {
             }
             None => tree.children(ROOT).iter().map(|zone| zone.id.clone()).collect(),
         };
-        let base = world.repo.file_states_at(world.top, &ask.base).map_err(|e| format!("3:{e}"))?;
-        let left_out = world.repo.left_out_files(world.top).map_err(|e| format!("4:{e}"))?;
+        let base = world.repo.file_states_at(world.top, &ask.base).map_err(|e| crate::git_read_error::git_read_error("3", e))?;
+        let left_out = world.repo.left_out_files(world.top).map_err(|e| crate::git_read_error::git_read_error("4", e))?;
         let tracked = crate::tracked_files::tracked_files(world.repo, world.top, &left_out)?;
         let mut scope = Scope {
             wide, left_out, tracked,

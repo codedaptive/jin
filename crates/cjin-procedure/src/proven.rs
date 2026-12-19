@@ -71,11 +71,11 @@ fn check_receipts(world: &World, level: &str, zone: Option<&str>, report: &mut R
             }
         }
     }
-    report.exit = i32::from(missing > 0);
-    if !unlistable.is_empty() {
-        unlistable.dedup();
-        report.refusal = Some(unlistable.join("\n"));
-        report.exit = 3;
+    report.exit = i32::from(missing > 0 || !unlistable.is_empty());
+    for line in unlistable {
+        if !report.findings.contains(&line) {
+            report.findings.push(line);
+        }
     }
     Ok(())
 }
