@@ -192,8 +192,7 @@ fn r67_stored_listing_finds_unplaced_test_built_from_other_target() {
     assert!(answered || ran(&report).iter().any(|id| id == lost), "{}", report.text());
 }
 
-#[test]
-fn r8_stored_listing_file_of_error_is_a_fault() {
+fn stored_listing_file_of_fault_is_root_local(plan: bool) {
     let mut repo = Repo::new();
     let lost = "py:a/pkg/sub/::lost";
     repo.roots = ["a/pkg", "a/gen", "b", "top"].map(String::from).to_vec();
@@ -215,19 +214,30 @@ fn r8_stored_listing_file_of_error_is_a_fault() {
             repo.store.save_inventory(source, &inventory.key, &inventory.rows, &inventory.tests, &inventory.ignored).unwrap();
         }
     }
-    let internal = "file_of fault for r8\ntool fault: internal; slower path: the tests run by their own tool, without Jin";
-    let deadline = cjin_runner::stopped_text("cargo metadata", std::time::Duration::from_secs(360), false, "listing-timeout");
-    let bound = cjin_runner::stopped_text("cargo metadata", std::time::Duration::from_secs(360), true, "listing-timeout");
-    for (given, expected) in [
-        ("file_of fault for r8".to_string(), format!("4:{internal}")),
-        (deadline.clone(), deadline),
-        (bound.clone(), bound),
-    ] {
-        repo.file_of_error = Some(given.clone());
-        let (report, proved) = repo.prove("zut", Some("a"), false, false);
-        let error = proved.err().unwrap_or_else(|| panic!("{given}: {}", report.text()));
-        assert_eq!(error, expected, "{given}");
+    repo.edit("b/src.py", "2");
+    repo.file_of_error_for = Some((lost.into(), cjin_runner::stopped_text(
+        "cargo metadata", std::time::Duration::from_secs(360), false, "listing-timeout")));
+    let (report, proved) = repo.prove("zut", None, plan, false);
+    assert!(proved.is_ok(), "plan={plan}: {proved:?}; {}", report.text());
+    assert_eq!(report.exit, 4, "{}", report.text());
+    assert!(report.faults.iter().any(|fault| fault.reason == "listing-timeout"), "{}", report.text());
+    assert!(!report.receipts.iter().any(|line| line.starts_with("zone:a zut:")), "{}", report.text());
+    if plan {
+        assert!(report.planned.iter().any(|line| line.starts_with("zone:b zut:") && line.contains("b/test_b.py")), "{}", report.text());
+    } else {
+        assert!(ran(&report).contains(&"py:b/test_b.py::test_b".to_string()), "{}", report.text());
     }
+}
+
+macro_rules! stored_listing_fault_rows {
+    ($($name:ident: $plan:literal),+ $(,)?) => {
+        $(#[test] fn $name() { stored_listing_file_of_fault_is_root_local($plan); })+
+    };
+}
+
+stored_listing_fault_rows! {
+    stored_listing_fault_other_root_runs: false,
+    stored_listing_fault_other_root_planned: true,
 }
 
 #[test]

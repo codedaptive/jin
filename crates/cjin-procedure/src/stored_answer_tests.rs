@@ -2,7 +2,6 @@
 use super::{stored_answer, Observation};
 use crate::stored_result::StoredResult;
 use cjin_report::Answer;
-use cjin_store::Unusable;
 
 fn stored_answer_case(
     observations: &[(&str, &str)],
@@ -43,9 +42,9 @@ stored_answer_rows! {
         Ok(StoredResult::Missing("real".into()))),
     unreadable_fail_message_is_missing: (&[("real", "fail")], Some("real"), "record cannot be read",
         Ok(StoredResult::Missing("real".into()))),
-    unusable_output_is_an_error: (&[("real", "error")], Some("real"), &Unusable::new("deadline").to_string(),
-        Err(Unusable::new("deadline").to_string())),
-    unusable_fail_message_is_an_error: (&[("real", "fail")], Some("real"), &Unusable::new("deadline").to_string(),
-        Err(Unusable::new("deadline").to_string())),
+    unusable_during_counted_is_missing: (&[("real", "error")], Some("real"), "store unusable for this call: deadline",
+        Ok(StoredResult::Missing("real".into()))),
+    unusable_fail_message_is_missing: (&[("real", "fail")], Some("real"), "store unusable for this call: deadline",
+        Ok(StoredResult::Missing("real".into()))),
     no_observations_is_nothing: (&[], None, "", Ok(StoredResult::Nothing)),
 }

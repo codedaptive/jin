@@ -96,10 +96,10 @@ fn a_git_read_that_fails_after_a_stop_gives_the_stop_error() {
         ("ccting reach", reach_note, "zut"),
     ];
     let mut wrong = Vec::new();
-    for (site, error, fault, exit) in [
-        ("walk stop", TOLD, false, Some(5)),
-        ("walk stop after listing fault", TOLD, true, Some(4)),
-        ("walk other error", "4:cannot determine the test file", false, None),
+    for (site, error, expected, fault, exit) in [
+        ("walk stop", TOLD, TOLD, false, Some(5)),
+        ("walk stop after listing fault", TOLD, TOLD, true, Some(4)),
+        ("walk other error", "cannot determine the test file", "4:cannot determine the test file\ntool fault: internal; slower path: the tests run by their own tool, without Jin", false, None),
     ] {
         let mut repo = Repo::new();
         repo.edit("a/src.py", "2");
@@ -118,7 +118,7 @@ fn a_git_read_that_fails_after_a_stop_gives_the_stop_error() {
                 } else {
                     report.refusal.is_none()
                 },
-            None => proved.as_ref().err().map(String::as_str) == Some(error),
+            None => proved.as_ref().err().map(String::as_str) == Some(expected),
         };
         if !matches {
             wrong.push(format!("{site}: {proved:?}; exit {}; refusal {:?}; findings {:?}", report.exit, report.refusal, report.findings));
