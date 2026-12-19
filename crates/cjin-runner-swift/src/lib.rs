@@ -7,6 +7,7 @@ mod commit_of;
 mod evicted;
 mod folder_key;
 mod is_ancestor;
+mod listed_now;
 mod package_name;
 mod record;
 mod record_of;
@@ -255,9 +256,7 @@ impl Runner for Swift<'_> {
         let ting = self.ting.ok_or_else(|| pending("the Swift runner needs Ting to place the tests SwiftPM lists (ruling 58).".into()))?;
         self.build(runner, &package)?;
         let swift = self.swift(Some(runner));
-        let cwd = self.ctx.evaluator.top().join(&package.root);
-        let scratch = self.scratch(&package.root).map_err(pending)?.to_string_lossy().into_owned();
-        let listed = command::run(&swift, &["test", "list", "--skip-build", "--scratch-path", &scratch], &cwd).map_err(pending)?;
+        let listed = self.listed_now(&swift, &self.scratch(&package.root).map_err(pending)?, &package.root).map_err(pending)?;
         let mut unplaced = Vec::new();
         let mut ours: Vec<(&str, &Target)> = Vec::new();
         for id in listed.lines().map(str::trim).filter(|l| !l.is_empty()) {

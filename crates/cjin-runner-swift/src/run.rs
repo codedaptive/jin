@@ -23,9 +23,8 @@ impl Swift<'_> {
         let package = self.package(runner, &file)?;
         let found = package.test_target_of(&file).ok_or_else(|| RunError::unknown(&case.id))?;
         let (target, module) = (found.name.clone(), found.module.clone());
-        let built = self.build(runner, &package).map_err(|e| {
-            if e.starts_with("4:") { e } else { format!("4:{e}") }
-        })?;
+        let tool_fault = |e: String| RunError::Fatal(if e.starts_with("4:") { e } else { format!("4:{e}") });
+        let built = self.build(runner, &package).map_err(tool_fault)?;
         let swift = self.swift(Some(runner));
         let scratch = self.scratch(&package.root)?;
         std::fs::create_dir_all(ctx.state).map_err(|e| format!("4:cannot prepare a swift run: {e}"))?;
@@ -126,6 +125,14 @@ impl Swift<'_> {
                 let id = &cases[missing].id;
                 if cases.len() > 1 {
                     return RunError::unknown(id);
+                }
+                let listed_now = |name: &str| -> Result<bool, String> {
+                    Ok(self.listed_now(&swift, &scratch, &package.root)?.lines().any(|line| line.trim() == name))
+                };
+                match listed_now(&ids[missing]) {
+                    Err(e) => return tool_fault(e),
+                    Ok(false) => return RunError::gone(id),
+                    Ok(true) => {}
                 }
                 #[cfg(unix)]
                 let signal = std::os::unix::process::ExitStatusExt::signal(&status);
