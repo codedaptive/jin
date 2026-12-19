@@ -432,7 +432,7 @@ fn dumped(top: &Path, root: &str, program: Option<&str>, scratch: &Path, read: &
         return Ok(found.clone());
     }
     let swift = program.map(String::from).unwrap_or_else(|| "swift".into());
-    let scratch = scratch.join(root.replace('/', "%")).to_string_lossy().into_owned();
+    let scratch = scratch.join(package_name::package_name(root)).to_string_lossy().into_owned();
     let dump = command::run(&swift, &["package", "--scratch-path", &scratch, "dump-package"], &top.join(root), "listing-timeout")?;
     let found = manifest::manifest(top, root, &dump)?;
     read.insert(root.to_string(), found.clone());
