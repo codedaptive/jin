@@ -139,15 +139,24 @@ fn rows_from_reads_preserves_declared_outside_probes() {
     std::fs::write(&present, "one").unwrap();
     let declared_absent = outside.path().join("declared-absent.bin");
     let undeclared_absent = outside.path().join("undeclared-absent.bin");
-    let eval = Evaluator::new(tmp.path()).with_outside(&[
+    std::fs::create_dir(outside.path().join("real")).unwrap();
+    let linked_absent = outside.path().join("link/linked-absent.bin");
+    let mut declared = vec![
         declared_absent.to_string_lossy().into_owned(),
         present.to_string_lossy().into_owned(),
-    ]);
-    let cases = [
+    ];
+    let mut cases = vec![
         (declared_absent, "declared-absent.bin", Some(false)),
         (undeclared_absent, "undeclared-absent.bin", None),
         (present, "present.bin", Some(true)),
     ];
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(outside.path().join("real"), outside.path().join("link")).unwrap();
+        declared.push(linked_absent.to_string_lossy().into_owned());
+        cases.push((linked_absent, "real/linked-absent.bin", Some(false)));
+    }
+    let eval = Evaluator::new(tmp.path()).with_outside(&declared);
     for (path, name, expected) in cases {
         let reads = [path].into_iter().collect();
         let rows = eval.rows_from_reads(&reads, &Default::default(), &Default::default(), &Default::default()).rows;
