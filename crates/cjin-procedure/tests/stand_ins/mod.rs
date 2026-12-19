@@ -57,6 +57,7 @@ pub struct Repo {
     pub broken: Vec<String>,
     pub faulting: Vec<String>,
     pub tracer_faulting: Vec<String>,
+    pub faulting_once: Vec<String>,
     pub stopping: Vec<String>,
     pub file_of_error: Option<String>,
     pub file_of_error_for: Option<(String, String)>,
@@ -124,7 +125,7 @@ impl Repo {
             ignored: Vec::new(), bounded: Vec::new(), include_ignored: false,
             base: states.clone(), states, undeclared: Vec::new(), declared: Vec::new(), reaches, notes: Vec::new(), stale: Vec::new(), outcomes,
             reasons: BTreeMap::new(), outputs: BTreeMap::new(), errors: BTreeMap::new(),
-            reads: BTreeMap::new(), silent: Vec::new(), inline: BTreeMap::new(), uncertain: Vec::new(), failing: Vec::new(), bound_listing: Vec::new(), broken: Vec::new(), faulting: Vec::new(), stopping: Vec::new(),
+            reads: BTreeMap::new(), silent: Vec::new(), inline: BTreeMap::new(), uncertain: Vec::new(), failing: Vec::new(), bound_listing: Vec::new(), broken: Vec::new(), faulting: Vec::new(), faulting_once: Vec::new(), stopping: Vec::new(),
             tracer_faulting: Vec::new(),
             file_of_error: None, file_of_error_for: None, outside: BTreeMap::new(), refuse: false, unreadable: None, unreadable_output: None, unusable: None, unusable_at: None, save_fails: None, sparse: Vec::new(), zones: Vec::new(), listed: Mutex::default(),
             roots: ["a", "b", "top"].map(String::from).to_vec(), cargo_roots: vec!["a".into()], swift_roots: Vec::new(), probes: BTreeMap::new(), compiled: BTreeMap::new(),
@@ -228,7 +229,7 @@ impl Repo {
         let runners = Fakes {
             placement_error: self.placement_error.clone(),
             ignored: &self.ignored, bounded: &self.bounded, tracer_faulting: &self.tracer_faulting,
-            results: self.results(), inline: self.inline.clone(), failing: self.failing.clone(), bound_listing: self.bound_listing.clone(), broken: self.broken.clone(), faulting: self.faulting.clone(), stopping: self.stopping.clone(), file_of_error: self.file_of_error.clone(), file_of_error_for: self.file_of_error_for.clone(), listed: &self.listed,
+            results: self.results(), inline: self.inline.clone(), failing: self.failing.clone(), bound_listing: self.bound_listing.clone(), broken: self.broken.clone(), faulting: self.faulting.clone(), faulting_once: self.faulting_once.clone(), stopping: self.stopping.clone(), file_of_error: self.file_of_error.clone(), file_of_error_for: self.file_of_error_for.clone(), listed: &self.listed,
             kill: self.kill.clone(), active: Default::default(), peak: &self.peak, started: Default::default(), files,
             parallel: self.jobs > 1, prepared: &self.prepared, holders: self.holders.clone(), sparse: self.sparse.iter().cloned().collect(),
             finish_count: &self.finish_count, runner_note: &self.runner_note,
@@ -451,6 +452,7 @@ struct Fakes<'a> {
     broken: Vec<String>,
     faulting: Vec<String>,
     tracer_faulting: &'a [String],
+    faulting_once: Vec<String>,
     stopping: Vec<String>,
     file_of_error: Option<String>,
     file_of_error_for: Option<(String, String)>,
@@ -494,7 +496,13 @@ impl Runner for Fakes<'_> {
     }
 
     fn list(&self, runner: &RunnerConfig, root: &str) -> Result<Discovery, ListingError> {
-        self.listed.lock().unwrap().push(format!("{}:{root}", runner.name));
+        let source = format!("{}:{root}", runner.name);
+        let first_listing = {
+            let mut listed = self.listed.lock().unwrap();
+            let first = !listed.contains(&source);
+            listed.push(source.clone());
+            first
+        };
         if self.failing.contains(&format!("{}:{root}", runner.name)) {
             return Err(ListingError::Pending { message: format!("{root} cannot be listed"), tracer_fault: false, tests: Vec::new() });
         }
@@ -508,7 +516,7 @@ impl Runner for Fakes<'_> {
         if self.broken.contains(&format!("{}:{root}", runner.name)) {
             return Err(ListingError::Fatal(format!("{root} does not compile")));
         }
-        if self.faulting.contains(&format!("{}:{root}", runner.name)) {
+        if self.faulting.contains(&source) || first_listing && self.faulting_once.contains(&source) {
             return Err(ListingError::Fatal(format!("4:{root} listing was stopped at the 360 s deadline, with every process it started.\n\
                 tool fault: listing-timeout; slower path: [limits] build = \"12m\" in jin.toml")));
         }
