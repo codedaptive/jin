@@ -204,7 +204,8 @@ impl Run<'_> {
             let case = unit[0];
             let runner = config.runner(&case.runner).ok_or_else(|| format!("no runner {}", case.runner))?;
             let claim = |run: &mut cjin_runner::TestRun, case: &TestCase| {
-                if skip(&run.outcome, &run.why) || skip(&run.outcome, &run.output) {
+                let Ok(skipped) = skip(&run.outcome, || Ok::<_, std::convert::Infallible>([&run.why, &run.output]));
+                if skipped {
                     run.outcome = "skipped".into();
                 } else if run.outcome == "fail" && ignored.contains(&case.id) {
                     run.outcome = "error".into();

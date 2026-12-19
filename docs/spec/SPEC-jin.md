@@ -1058,9 +1058,9 @@ This holds for every program Jin traces, the steps of a build included, and for 
 - **None of these is ever a tool fault that ends the call, or a refusal** (rule 14.6).
 
 The test runs as usual and its result is stored; only the reads the tracer did not see go unobserved. It is never
-held back, and never left without a result, for any of these reasons. A test that a stored result holds back for one
-of these reasons alone, saved by an earlier Jin, is held no longer: it runs at its next selection. A test held back
-for any other reason, alone or beside one of these, stays held. What such a test covers comes from what it is built
+held back, and never left without a result, for any of these reasons. No stored result holds a test back: a test an
+earlier Jin held back, for one of these reasons or any other, is held no longer and runs at its next selection, as a
+test left to run does (rule 12.2). What such a test covers comes from what it is built
 from, from Ting, and from the reads that were observed. Each call says it once, one line per cause, whichever
 runners met it: one line naming the test tools that ran untraced; one line naming each protected program and each
 tool's sandbox once; and one line naming each program the tracer could not see through a fault of its own, with the
