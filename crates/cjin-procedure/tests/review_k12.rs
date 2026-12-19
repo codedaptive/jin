@@ -20,8 +20,6 @@ fn a_stored_failure_is_checked_when_moving_the_base_leaves_no_difference_and_no_
     assert!(again.text().contains(&one), "{}", again.text());
 }
 
-/// k12 review, list one (cases.rs): a listing failure is kept per target, so listing another target of the same
-/// runner root does not clear it, and a plan for the failed target still refuses.
 #[test]
 fn a_listing_failure_is_kept_per_target() {
     let mut repo = Repo::new();
@@ -30,12 +28,13 @@ fn a_listing_failure_is_kept_per_target() {
     repo.edit("a/src.py", "2");
     repo.edit("b/src.py", "2");
     let (first, _) = repo.prove("zut", None, false, false);
-    assert!(first.refusal.as_deref().unwrap_or_default().contains("b cannot be listed"), "{}", first.text());
+    assert!(first.findings.iter().any(|f| f.contains("b cannot be listed")), "{}", first.text());
     repo.edit("a/src.py", "3");
     repo.prove("zut", Some("a"), false, false).1.unwrap();
     let (plan, _) = repo.prove("zut", Some("b"), true, false);
-    assert!(plan.refusal.as_deref().unwrap_or_default().contains("zone:b zut: its tests cannot be known"),
+    assert!(plan.findings.iter().any(|f| f.contains("zone:b zut: its tests cannot be known")),
         "a listing of zone a cleared zone b's failure: {}", plan.text());
+    assert_eq!(plan.exit, 5, "{}", plan.text());
 }
 
 /// Ruling 81: a test Ting cannot place in a file belongs to its test target as a whole: it runs when a file of the

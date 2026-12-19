@@ -6,13 +6,13 @@ use std::path::Path;
 fn key_normalizes_checkout_target_and_freshness() {
     let rows = [
         ("/x/top", "/x/top/target", "/x/top/src/lib.rs", "/x/top/target/debug/lib.rlib", "path+file:///x/top#sample@0.1.0", false,
-         "cargo-v3:unit:{\"filenames\":[\"$TARGET/debug/lib.rlib\"],\"manifest_path\":\"$TOP/src/lib.rs\",\"package_id\":\"path+file://$TOP#sample@0.1.0\"}"),
+         "cargo-v3:linked-unit:{\"filenames\":[\"$TARGET/debug/lib.rlib\"],\"manifest_path\":\"$TOP/src/lib.rs\",\"package_id\":\"path+file://$TOP#sample@0.1.0\"}"),
         ("/y/other", "/tmp/build", "/y/other/src/lib.rs", "/tmp/build/debug/lib.rlib", "path+file:///y/other#sample@0.1.0", true,
-         "cargo-v3:unit:{\"filenames\":[\"$TARGET/debug/lib.rlib\"],\"manifest_path\":\"$TOP/src/lib.rs\",\"package_id\":\"path+file://$TOP#sample@0.1.0\"}"),
+         "cargo-v3:linked-unit:{\"filenames\":[\"$TARGET/debug/lib.rlib\"],\"manifest_path\":\"$TOP/src/lib.rs\",\"package_id\":\"path+file://$TOP#sample@0.1.0\"}"),
         ("/x/top", "/x/top/target", "/x/top/src/other.rs", "/x/top/target/debug/lib.rlib", "path+file:///x/top#sample@0.1.0", false,
-         "cargo-v3:unit:{\"filenames\":[\"$TARGET/debug/lib.rlib\"],\"manifest_path\":\"$TOP/src/other.rs\",\"package_id\":\"path+file://$TOP#sample@0.1.0\"}"),
+         "cargo-v3:linked-unit:{\"filenames\":[\"$TARGET/debug/lib.rlib\"],\"manifest_path\":\"$TOP/src/other.rs\",\"package_id\":\"path+file://$TOP#sample@0.1.0\"}"),
         ("/x/top", "/x/top/target", "/x/top2/src/lib.rs", "/x/top/target/debug/lib.rlib", "path+file:///x/top2#sample@0.1.0", false,
-         "cargo-v3:unit:{\"filenames\":[\"$TARGET/debug/lib.rlib\"],\"manifest_path\":\"/x/top2/src/lib.rs\",\"package_id\":\"path+file:///x/top2#sample@0.1.0\"}"),
+         "cargo-v3:linked-unit:{\"filenames\":[\"$TARGET/debug/lib.rlib\"],\"manifest_path\":\"/x/top2/src/lib.rs\",\"package_id\":\"path+file:///x/top2#sample@0.1.0\"}"),
     ];
     for (top, target, source, image, package, fresh, expected) in rows {
         let message = json!({"manifest_path": source, "filenames": [image], "package_id": package, "fresh": fresh});

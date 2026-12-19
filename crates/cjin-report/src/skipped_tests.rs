@@ -18,7 +18,7 @@ fn skips_are_named_once_and_not_failures() {
                 compiled: Default::default(), why: vec![],
             });
         }
-        report.exit = exit_code(&report, false);
+        report.exit = exit_code(&report);
         assert_eq!(report.exit, exit);
         let json: serde_json::Value = serde_json::from_str(&report.json()).unwrap();
         assert_eq!(json["skipped"], serde_json::json!(ids));
