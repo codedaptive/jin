@@ -21,6 +21,14 @@ fn pytest_lists_and_runs_one_node() {
         let platform = ctx.evaluator.now(cjin_rows::DECL, "platform");
         let result = check(&Pytest::new(ctx), config, ID, &[], &[], &platform);
         assert!(result.output.contains("1 passed"));
+    });
+}
+
+#[test]
+fn pytest_keeps_results_and_reports_tracer_faults() {
+    fixture("pytest", &["sample/test_a.py"], |ctx| {
+        let top = ctx.evaluator.top();
+        let config = &ctx.config.runners[0];
         let listing = Traced {
             code: Some(0),
             output: "warning::not_a_node\nCJIN_NODE sample/test_a.py::test_one\nCJIN_COUNT 1\n".into(),
@@ -31,8 +39,10 @@ fn pytest_lists_and_runs_one_node() {
         let runner = Pytest::new(Execution { tracer: &tracer, ..ctx });
         assert_eq!(runner.list(config, "sample").unwrap().tests, [ID]);
         assert_eq!(runner.protected(), ["/usr/bin/ssh-keygen"]);
-        check_fault(&runner, config, ID, UNSEEN);
-        check_fault(&runner, config, ID, LOST);
+        for cause in [UNSEEN, LOST] {
+            check_fault(&runner, config, ID, cause);
+            assert_fault_note(&runner.notes(), ID, cause);
+        }
         check_fault(&runner, config, ID, START);
         let calls = tracer.calls.lock().unwrap();
         assert_eq!(calls.len(), 4);
@@ -84,15 +94,17 @@ fn incomplete_collection_never_replaces_an_inventory() {
 }
 
 #[test]
-fn listing_keeps_inventory_when_child_is_left() {
+fn listing_keeps_inventory_and_reports_tracer_fault() {
     fixture("pytest", &[], |ctx| {
         let tracer = Fake::new([Traced {
             code: Some(0), output: "CJIN_NODE sample/test_a.py::test_one\nCJIN_COUNT 1\n".into(),
-            leftovers: vec![12], ..Default::default()
+            unseen: vec![LOST.into()], ..Default::default()
         }]);
         let runner = Pytest::new(Execution { tracer: &tracer, ..ctx });
-        let result = runner.list(&ctx.config.runners[0], "sample");
-        assert!(matches!(&result, Ok(listing) if listing.tests == [ID]), "listing with left child was not kept");
+        assert_eq!(runner.list(&ctx.config.runners[0], "sample").unwrap().tests, [ID]);
+        let notes = runner.notes();
+        assert_eq!(notes.len(), 1);
+        assert_fault_note(&notes, "sample", LOST);
     });
 }
 

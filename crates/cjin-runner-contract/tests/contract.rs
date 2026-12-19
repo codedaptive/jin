@@ -49,6 +49,10 @@ fn unseen(cause: &str) -> Traced {
     Traced { unseen: vec![cause.into()], ..Default::default() }
 }
 
+fn assert_fault_note(notes: &[String], id: &str, cause: &str) {
+    assert!(notes.iter().any(|note| note.contains(id) && note.contains(cause)), "{notes:?}");
+}
+
 fn check_fault(runner: &dyn Runner, config: &RunnerConfig, id: &str, cause: &str) {
     let result = runner.run(&TestCase::parse(id, config).unwrap());
     match (cause, result) {

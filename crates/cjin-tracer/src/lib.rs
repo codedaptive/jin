@@ -46,7 +46,6 @@ pub struct Traced {
     pub reads: BTreeSet<PathBuf>,
     pub kinds: std::collections::BTreeMap<PathBuf, &'static str>,
     pub programs: std::collections::BTreeMap<PathBuf, String>,
-    pub leftovers: Vec<u32>,
     pub unseen: Vec<String>,
 }
 
