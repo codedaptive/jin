@@ -835,6 +835,9 @@ from what is known before anything is built, so `--plan` meets it as `prove` doe
 
 9.6 A run answered by a receipt says so in its last line: the tests the receipt holds are counted as answered. [r85]
 
+In the text report, a test answered from a stored result reads `answered <outcome> <test> (result <id>)`, and a test
+whose run saved a result names that result's id the same way, so the id can be given to `show` (rule 9.28). [answer]
+
 In `--json`, `tests` holds one row for each test the call answered from a stored result, ran, or left to run. A test
 that a receipt holds has no row: it is counted in `answered`. Other tools read this answer, so its counts keep these
 rules.
@@ -1068,6 +1071,13 @@ cjin show
 
 9.28 `show` prints the findings Jin has stored and the calls with no recorded end (rule 12.6). It takes no options.
 [help, answer, Bob]
+
+`cjin show <result id>` prints the output Jin stored with that result, whole, as the test printed it. The id is the
+one a report gives a row answered from or saved by a stored result (rule 9.6; `result_id` in `--json`), so a stored
+failure can always be read without running the test again. It is the evidence asked for by name, not a report, so
+rule 10.11 does not cut it. An id the store does not hold is the tool fault `usage`, naming the id. A result whose
+stored output Jin cannot read is the tool fault `internal`, naming the result; its slower path is the test run by
+its own tool. [answer]
 
 ## 10. Bounds and jobs
 
@@ -1808,7 +1818,7 @@ The tool faults, by their reason word:
 | `unknown-level` | A verb given a level (`--level`, or `new-test`'s level) that `levels` does not list. A test file that declares such a level is not this: it runs at every level and is named (rule 3.6) | A listed level, or the word added to `levels` | 9.23, 3.6 |
 | `no-zone` | `new-test` with a zone level on a path in no zone | A path inside a zone, or the path added to a zone | 9.23 |
 | `not-forgettable` | `forget` on a pass or a plain failure | `prove` after the change | 9.27 |
-| `usage` | A verb or an option Jin does not know, one given without the option it needs, or a `--zone` naming a zone `jin.toml` does not declare | The usage `--help` prints, or the same command with a zone `jin.toml` declares | 9 |
+| `usage` | A verb or an option Jin does not know, an operand a verb does not take, one given without the option it needs, a `--zone` naming a zone `jin.toml` does not declare, or a result id the store does not hold (rule 9.28) | The usage `--help` prints, or the same command with a zone `jin.toml` declares | 9 |
 | `internal` | Anything else Jin could not go around | The tests run by their own tool, without Jin | 13.1 |
 
 The feedback, by the rule that makes it:
