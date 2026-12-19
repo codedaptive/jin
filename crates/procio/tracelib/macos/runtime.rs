@@ -4,7 +4,7 @@ use crate::env_var::env_var;
 use crate::signature::{signature, Signature};
 use crate::under_protected_folder::under_protected_folder;
 use crate::signed_copy::signed_copy;
-use crate::substitute::{copy_of, Substitute};
+use crate::substitute::Substitute;
 use crate::tool_image::HARDENED;
 use std::ffi::{CString, OsStr};
 use std::fs::{self, File};
@@ -39,11 +39,6 @@ pub(super) fn runtime(config: &crate::config::Config, asked: &[u8]) -> Option<Su
         && config.unseen.as_ref().is_some_and(|names| std::env::split_paths(names).any(|n| n.as_os_str() == name))
     {
         return if alias { redirect(&original, None, false) } else { None };
-    }
-    if under_protected_folder(asked) {
-        if let Some(path) = copy_of(tools, asked.as_os_str().as_bytes()) {
-            return Some(Substitute { original: None, failure: None, untraced: false, path, argv: None });
-        }
     }
     let Some((file, cause)) = candidate(&original) else {
         return if alias { redirect(&original, None, false) } else { None };
