@@ -1,6 +1,14 @@
+mod held_lock;
+#[cfg(test)]
+mod held_lock_tests;
+pub use held_lock::HeldLock;
 mod hold_copy;
+#[cfg(test)]
+mod hold_copy_tests;
 pub use hold_copy::hold_copy;
 mod sweep_unplaced;
+#[cfg(test)]
+mod sweep_unplaced_tests;
 pub use sweep_unplaced::sweep_unplaced;
 mod at_bound;
 pub use at_bound::at_bound;
