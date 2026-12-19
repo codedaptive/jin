@@ -69,11 +69,8 @@ fn item_1_init_undeclared_states_a_ceiling_of_ting_calls_and_keeps_to_it() {
     assert!(stderr.contains("1 filter to a question"), "{stderr}");
 }
 
-/// Item 2 (ruling 77): in a Rust package, a test module in a file of its own (`*_tests.rs` by `#[path]`, `tests.rs` by
-/// `mod tests;`) that declares no level is a test file. A change that reaches it is refused with the exact line to
-/// add, and it never runs as tests inside product code.
 #[test]
-fn item_2_an_undeclared_test_module_file_is_refused_with_its_line_not_run_as_product_code() {
+fn item_2_an_undeclared_test_module_file_is_named_and_runs_as_a_test_file() {
     let repo = Repo::cargo(&["crates/a"], "");
     raw(&repo, "crates/a/src/lib.rs", "pub mod ws;\npub fn one() -> i32 {\n    1\n}\n\n#[cfg(test)]\nmod tests;\n");
     raw(&repo, "crates/a/src/tests.rs", "use super::*;\n\n#[test]\nfn one_is_one() {\n    assert_eq!(one(), 1);\n}\n");
@@ -84,10 +81,13 @@ fn item_2_an_undeclared_test_module_file_is_refused_with_its_line_not_run_as_pro
     raw(&repo, "crates/a/src/ws.rs", "pub fn space(c: char) -> bool {\n    c == ' ' || c == '\\t'\n}\n\n#[cfg(test)]\n#[path = \"ws_tests.rs\"]\nmod ws_tests;\n");
     raw(&repo, "crates/a/src/tests.rs", "use super::*;\n\n#[test]\nfn one_is_one() {\n    assert_eq!(one(), 1, \"one\");\n}\n");
     let out = repo.cjin(&["prove", "--level", "zut", "--base", "HEAD"]).output().unwrap();
-    let text = checked(out, 3);
+    let text = checked(out, 0);
     assert!(text.contains("crates/a/src/ws_tests.rs declares no level. Add this line on its first lines, before any code (an attribute such as #![cfg(unix)] is code): // codechi:test <level>"), "{text}");
     assert!(text.contains("crates/a/src/tests.rs declares no level. Add this line on its first lines, before any code (an attribute such as #![cfg(unix)] is code): // codechi:test <level>"), "{text}");
     assert!(!text.contains("inside product code"), "{text}");
+    for name in ["a_space_is_space", "one_is_one"] {
+        assert!(text.lines().any(|l| l.starts_with("ran") && l.contains(name)), "{name}: {text}");
+    }
 }
 
 /// Item 3 (ruling 75): committing the declaration lines `init --undeclared` gives selects nothing: the next plan with
