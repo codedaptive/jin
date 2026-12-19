@@ -1,7 +1,7 @@
 use super::*;
 use cjin_cases::TestKind;
 use cjin_rows::{session, DECL, ENV};
-use cjin_runner::{past_limit, run_reason, wait_watched, Reason, Waited, TEST_DEADLINE};
+use cjin_runner::{past_limit, run_reason, wait_watched, Reason, Waited};
 use std::process::{Command, Stdio};
 use std::time::Instant;
 
@@ -50,7 +50,7 @@ impl Swift<'_> {
         let mut child = cjin_runner::own_group(&mut command).spawn().map_err(|e| format!("4:{swift} test: {e}"))?;
         let (pipes, watch) = cjin_runner::Pipes::watched(&mut child, test_ended);
         let (limit, by_bound) = cjin_runner::test_limit(cases.len());
-        let waited = wait_watched(&mut child, limit, (cases.len() > 1).then_some((&watch, TEST_DEADLINE)))?;
+        let waited = wait_watched(&mut child, limit, (cases.len() > 1).then_some((&watch, cjin_runner::test_deadline())))?;
         let status = match waited {
             Waited::Exited(status) => Some(status),
             Waited::Limit | Waited::Quiet | Waited::Told => None,
@@ -114,8 +114,7 @@ impl Swift<'_> {
             if cases.len() > 1 {
                 return Err(RunError::unknown(&case.id));
             }
-            let why = format!("it ran past the {} s limit on one test and was stopped: the test is slow. Make it faster, or split it.",
-                TEST_DEADLINE.as_secs());
+            let why = cjin_runner::slow_test(None);
             return Ok(vec![TestRun { reason: Some(Reason::Limit), why, output, ..base }]);
         };
         if let Some(stray) = ended.keys().find(|id| !ids.contains(id)) {
