@@ -31,7 +31,7 @@ fn holder(world: &World, report: &Report, kept: &Kept) -> Holder {
         .collect();
     Holder {
         folder: world.top.to_path_buf(),
-        commit: world.repo.head(world.top).ok().flatten().unwrap_or_default(),
+        commit: world.repo.head(world.top).ok().flatten(),
         results,
         receipts: kept.held.union(&kept.written).filter(|id| !id.is_empty()).cloned().collect(),
     }

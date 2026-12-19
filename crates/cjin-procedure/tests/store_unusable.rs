@@ -373,7 +373,7 @@ fn prove_retention(case: &str) {
         assert_eq!(closed[0].0, 7);
         let holder = closed[0].1.as_ref().unwrap();
         assert_eq!(holder.folder, repo.top());
-        assert_eq!(holder.commit, if case == "headed" { "c0ffee1234567890" } else { "" }, "{case}");
+        assert_eq!(holder.commit.as_deref(), if case == "headed" { Some("c0ffee1234567890") } else { None }, "{case}");
         let results: BTreeSet<_> = report.ran.iter().map(|run| &run.result_id)
             .chain(report.answered.iter().map(|(_, answer)| &answer.result_id))
             .filter(|id| !id.is_empty()).cloned().collect();
