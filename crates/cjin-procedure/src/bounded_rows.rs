@@ -59,7 +59,7 @@ impl<'a> BoundedRows<'a> {
         let (node, level, seconds_in) = self.fired.lock().unwrap_or_else(PoisonError::into_inner).clone()?;
         let rows_checked = self.checked();
         Some(CheckDeadline {
-            store_size: rows_checked + self.unchecked(),
+            rows_to_check: rows_checked + self.unchecked(),
             rows_checked,
             node,
             level,
@@ -69,16 +69,20 @@ impl<'a> BoundedRows<'a> {
 
     pub(super) fn check(&self, row: &Row, read: impl FnOnce() -> String) -> String {
         if !self.armed.load(Relaxed) {
+            if self.missed.lock().unwrap_or_else(PoisonError::into_inner).contains(row) {
+                return UNCHECKED.into();
+            }
             return read();
         }
-        if Duration::from_nanos(self.spent.load(Relaxed)) >= self.budget {
+        let spent = Duration::from_nanos(self.spent.load(Relaxed));
+        if spent >= self.budget {
             if let Some(answer) = self.memo.lock().unwrap_or_else(PoisonError::into_inner).get(row) {
                 return answer.clone();
             }
             self.missed.lock().unwrap_or_else(PoisonError::into_inner).insert(row.clone());
             self.fired.lock().unwrap_or_else(PoisonError::into_inner).get_or_insert_with(|| {
                 let (node, level) = self.position.lock().unwrap_or_else(PoisonError::into_inner).clone();
-                (node, level, (self.clock)().as_secs_f64())
+                (node, level, spent.as_secs_f64())
             });
             return UNCHECKED.into();
         }

@@ -96,12 +96,14 @@ fn current_stops_checking_once_the_budget_is_spent() {
         assert_eq!(bounded.unchecked(), unchecked, "{name}: distinct unchecked");
         assert_eq!(bounded.checked(), checked, "{name}: distinct checked");
         if repeat {
-            assert_eq!(bounded.deadline(), Some(cjin_report::CheckDeadline {
-                store_size: 10, rows_checked: 6, node: "zone:a".into(), level: "zut".into(), seconds_in: 120.0,
-            }), "{name}: deadline");
             bounded.disarm();
-            assert_eq!(bounded.current(&inputs[6]), "h7", "{name}: disarmed");
-            assert_eq!(rows.calls.load(Ordering::SeqCst), 7, "{name}: disarmed calls");
+            assert_eq!(bounded.current(&inputs[6]), UNCHECKED, "{name}: refused row after disarm");
+            assert_eq!(rows.calls.load(Ordering::SeqCst), 6, "{name}: refused row made no inner call");
+            assert_eq!(bounded.current(&Row::new("wt", "src/f11.rs", "h11")), "h11", "{name}: new row after disarm");
+            assert_eq!(rows.calls.load(Ordering::SeqCst), 7, "{name}: new row delegated");
+            assert_eq!(bounded.deadline(), Some(cjin_report::CheckDeadline {
+                rows_to_check: 10, rows_checked: 6, node: "zone:a".into(), level: "zut".into(), seconds_in: 60.0,
+            }), "{name}: deadline");
         } else {
             assert_eq!(bounded.deadline(), None, "{name}: deadline");
         }

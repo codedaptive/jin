@@ -2,7 +2,7 @@
 mod stand_ins;
 
 use cjin_report::CheckDeadline;
-use cjin_rows::{Row, CLAIM, WT};
+use cjin_rows::{group_row, Row, CLAIM, LIST, WT};
 use cjin_store::{Inventories, Observations, Receipts, SavedRun};
 use stand_ins::{id, ran, Repo};
 use std::sync::{Arc, atomic::AtomicU64};
@@ -49,7 +49,7 @@ fn the_deadline_keeps_what_it_checked_and_runs_only_the_unchecked() {
         ["py:a/test_one.py::test_one"], "{}", report.text());
     assert_eq!(ran(&report), ["py:a/test_three.py::test_three"], "{}", report.text());
     assert_eq!(report.check_deadline, Some(CheckDeadline {
-        store_size: 3, rows_checked: 2, node: "zone:a".into(), level: "zut".into(), seconds_in: 61.0,
+        rows_to_check: 3, rows_checked: 2, node: "zone:a".into(), level: "zut".into(), seconds_in: 61.0,
     }));
     assert!(!report.check_deadline.as_ref().unwrap().line().contains("run fresh"));
     assert!(!bounded.listed.lock().unwrap().contains(&"py:a".to_string()));
@@ -79,7 +79,7 @@ fn the_deadline_reaches_a_stored_result_s_claim() {
     assert_eq!(ran(&report), ["py:a/test_one.py::test_one"], "{}", report.text());
     assert!(report.answered.is_empty(), "{}", report.text());
     assert_eq!(report.check_deadline, Some(CheckDeadline {
-        store_size: 3, rows_checked: 2, node: "zone:a".into(), level: "zut".into(), seconds_in: 61.0,
+        rows_to_check: 3, rows_checked: 2, node: "zone:a".into(), level: "zut".into(), seconds_in: 61.0,
     }));
 }
 
@@ -137,6 +137,34 @@ fn proven_keeps_the_receipts_it_checked() {
     assert!(!deadline.line().contains("run fresh"));
     assert!(report.faults.is_empty(), "{}", report.text());
     assert_eq!(report.exit, missing.exit, "{}", report.text());
+}
+
+#[test]
+fn a_listing_walk_past_the_deadline_is_made_afresh() {
+    for jump in [false, true] {
+        let mut repo = Repo::new();
+        let test = id("a/test_one.py");
+        repo.outcomes.retain(|id, _| id == &test);
+        repo.reaches.clear();
+        let members = [Row::new(LIST, "a/z", "-")];
+        let group = group_row("build:listing", &members);
+        repo.store.save_run(&SavedRun {
+            test: &test, key: "stored", rows: std::slice::from_ref(&group), duration_ms: 1,
+            platform: "test", outcome: "pass", output: "", caller: "prove",
+            group: Some((&group.name, &group.hash, &members)),
+        }).unwrap();
+        repo.store.save_inventory("py:a", "listing", &[Row::new(WT, "a/src.py", "1")], &[test.clone()], &[]).unwrap();
+        repo.edit("a/b/new.py", "1");
+        repo.edit("a/z/new.py", "1");
+        let clock = Arc::new(AtomicU64::new(0));
+        if jump {
+            repo.clock_jump = Some(("a/b".into(), clock.clone()));
+        }
+        let (report, result) = repo.prove_picked_on_clock(&clock);
+        result.unwrap();
+        assert_eq!(ran(&report).contains(&test), jump, "jump={jump}: {}", report.text());
+        assert_eq!(report.check_deadline.is_some(), jump, "jump={jump}: {}", report.text());
+    }
 }
 
 #[test]
