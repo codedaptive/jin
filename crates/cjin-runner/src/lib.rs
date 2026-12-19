@@ -72,6 +72,10 @@ mod merged;
 mod arg_max;
 pub use arg_max::arg_max;
 mod names_per_list;
+mod split_cut_short;
+#[cfg(test)]
+mod split_cut_short_tests;
+pub use split_cut_short::split_cut_short;
 mod stopped_text;
 pub use stopped_text::stopped_text;
 mod told_to_stop;
