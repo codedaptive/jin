@@ -13,7 +13,7 @@ use std::fs;
 use std::time::{Duration, Instant};
 
 #[test]
-fn a_swift_build_past_its_time_limit_is_the_listing_timeout_tool_fault() {
+fn a_swift_build_stopped_at_the_bound_leaves_the_listing_pending() {
     let tmp = tempfile::tempdir().unwrap();
     let top = tmp.path().canonicalize().unwrap();
     let visible = tree(&top, &[
@@ -39,8 +39,12 @@ fn a_swift_build_past_its_time_limit_is_the_listing_timeout_tool_fault() {
     let runner = Swift::new(ctx, &visible, Some(&ting), 1);
     cjin_runner::bound_invocation(Instant::now() + Duration::from_secs(10));
     match runner.list(&config, "app") {
-        Err(ListingError::Fatal(message)) => assert!(message.starts_with("4:"), "{message}"),
-        Err(other) => panic!("expected a listing timeout, got {other:?}"),
+        Err(ListingError::Pending { message, .. }) => {
+            assert!(!message.starts_with("4:"), "{message}");
+            assert!(message.contains("was stopped at the bound"), "{message}");
+            assert!(!message.contains("the Swift build of the tests"), "{message}");
+        }
+        Err(other) => panic!("expected a pending listing, got {other:?}"),
         Ok(_) => panic!("listing succeeded after the build timed out"),
     }
     let calls = fs::read_to_string(log).unwrap();

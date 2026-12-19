@@ -1,7 +1,5 @@
 // codechi:test zit
-//! `cjin init`'s build units of a Swift package (k11 review): a product of a local package named without its package
-//! (`.byName`), and one named with a package whose identity is written in another case, both resolve to the local
-//! package's targets.
+#![cfg(unix)]
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 

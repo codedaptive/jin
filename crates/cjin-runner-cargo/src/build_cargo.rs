@@ -38,7 +38,7 @@ impl Cargo<'_> {
         let mut meta = self.workspace_meta(&wanted[0])?;
         meta = self.hold_target(&wanted[0], meta)?;
         if self.reads.is_some() {
-            self.fill_target(workspace, Path::new(meta["target_directory"].as_str().ok_or("missing target directory")?));
+            self.fill_target(workspace, Path::new(meta["target_directory"].as_str().ok_or("missing target directory")?))?;
         }
         let mut packages = Vec::new();
         let mut ids = Vec::new();
@@ -55,12 +55,12 @@ impl Cargo<'_> {
         let out = self.compile(workspace, &meta, &ids)?;
         let target = PathBuf::from(meta["target_directory"].as_str().ok_or("missing target directory")?);
         if self.reads.is_some() {
-            self.place_cache(workspace, &target);
+            self.place_cache(workspace, &target)?;
         }
         let compiled = super::compiled_inputs::compiled_inputs(&out, workspace, &target, &meta, self.ctx.evaluator, self.ctx.tracked)?;
         self.compiled.lock().unwrap_or_else(|e| e.into_inner()).extend(compiled);
         self.outputs.lock().unwrap_or_else(|e| e.into_inner()).collect(self, workspace, &meta, &out, wanted)?;
-        let mut docs = if self.listing_only { None } else { super::list_doctests::list_doctests(workspace, &packages, &meta, self.ctx.evaluator.top()) };
+        let mut docs = if self.listing_only { None } else { super::list_doctests::list_doctests(workspace, &packages, &meta, self.ctx.evaluator.top())? };
         for root in wanted {
             let mut build = build_of(self, root, &out)?;
             build.doctests = docs.as_mut().and_then(|docs| docs.remove(root));

@@ -1,9 +1,17 @@
-use crate::{Swift, TestBuilds, commit_of::commit_of};
+use crate::{Swift, TestBuilds};
 
 impl Swift<'_> {
     pub fn with_base(mut self, base: Option<String>) -> Self {
         let top = self.ctx.evaluator.top();
-        let commit = if self.planning { None } else { base.and_then(|rev| commit_of(top, &rev)) };
+        let resolved = if self.planning { None } else { base.map(|rev| cjin_runner::commit_of(top, &rev)) };
+        let commit = match resolved {
+            Some(Ok(commit)) => Some(commit),
+            Some(Err(fault)) => {
+                self.base_fault = Some(fault);
+                None
+            }
+            None => None,
+        };
         self.builds = TestBuilds::new(self.ctx.state, top, commit);
         self
     }
