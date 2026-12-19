@@ -8,7 +8,6 @@ use std::collections::{BTreeMap, BTreeSet};
 struct Size {
     tests: usize,
     answered: usize,
-    held: usize,
     ms: i64,
     without: usize,
     unknown: BTreeSet<String>,
@@ -25,7 +24,6 @@ impl Run<'_> {
         }
         for ((id, level), stored) in &self.prepared {
             size.answered += stored.answered.len() + stored.spared.len();
-            size.held += stored.held.len();
             let files = self.files_of();
             for ((case, why), ms) in stored.to_run.iter().zip(&stored.estimates) {
                 size.tests += 1;
@@ -39,7 +37,7 @@ impl Run<'_> {
                 }
             }
         }
-        Ok(size.line(false))
+        Ok(self.size_line(size, false))
     }
 
     pub(crate) fn plan_size(&self) -> Result<String, String> {
@@ -103,7 +101,15 @@ impl Run<'_> {
                 }
             }
         }
-        Ok(size.line(true))
+        Ok(self.size_line(size, true))
+    }
+
+    fn size_line(&self, size: Size, plan: bool) -> String {
+        let mut line = size.line(plan);
+        if let Some(reason) = &self.scope.wide {
+            line.push_str(&format!(" full set, Ting not used: {reason}."));
+        }
+        line
     }
 
     fn current_tests(&self, id: &str, level: &str, picked: &crate::select::Selection) -> Result<Option<BTreeSet<String>>, String> {
@@ -130,6 +136,9 @@ impl Run<'_> {
     }
 
     fn selecting(&self, id: &str, level: &str, file: &str, why: &[String]) -> Result<BTreeSet<String>, String> {
+        if self.scope.wide.is_some() || why.iter().any(|reason| reason.starts_with("full set, Ting not used")) {
+            return Ok(BTreeSet::new());
+        }
         let changed = self.scope.changed.get(&(id.to_string(), level.to_string())).cloned().unwrap_or_default();
         let mut out = BTreeSet::new();
         for reason in why {
@@ -154,7 +163,7 @@ impl Size {
         let verb = if plan { "would run" } else { "runs" };
         let count = |n: usize| if n == 1 { "1 test".to_string() } else { format!("{n} tests") };
         if self.tests == 0 && self.unknown.is_empty() {
-            return match self.answered + self.held {
+            return match self.answered {
                 0 => format!("size: this proof {verb} no test."),
                 all => format!("size: this proof counts {}{}; it runs none.", count(all), self.others()),
             };
@@ -176,12 +185,12 @@ impl Size {
                 format!("the tests of {} listings are not counted ({}{more})", self.unknown.len(), names.join(", "))
             };
             let counted = if self.tests == 0 { String::new() } else { format!("; the listings name {tests} more, {time}") };
-            let others = if self.answered + self.held == 0 { String::new() } else { format!("; besides, {}{}", count(self.answered + self.held), self.others()) };
+            let others = if self.answered == 0 { String::new() } else { format!("; besides, {}{}", count(self.answered), self.others()) };
             format!("size: how many tests this proof {verb} is not yet known: {why}{counted}{others}")
-        } else if self.answered + self.held == 0 {
+        } else if self.answered == 0 {
             format!("size: this proof {verb} {tests}, {time}")
         } else {
-            format!("size: this proof counts {}{}, and {tests} to run, {time}", count(self.tests + self.answered + self.held), self.others())
+            format!("size: this proof counts {}{}, and {tests} to run, {time}", count(self.tests + self.answered), self.others())
         };
         let mut by_file: Vec<(&String, &usize)> = self.by_file.iter().collect();
         by_file.sort_by(|a, b| b.1.cmp(a.1).then(a.0.cmp(b.0)));
@@ -194,11 +203,7 @@ impl Size {
     }
 
     fn others(&self) -> String {
-        let mut said = format!(": {} answered (by stored results, receipts, or left alone)", self.answered);
-        if self.held > 0 {
-            said.push_str(&format!(", {} held back by a refusal", self.held));
-        }
-        said
+        format!(": {} answered (by stored results, receipts, or left alone)", self.answered)
     }
 }
 

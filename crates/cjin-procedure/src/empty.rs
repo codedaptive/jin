@@ -1,20 +1,13 @@
-//! A declared test file in which the runner lists no test (rulings 45 and 67).
 use crate::prove::{Decision, Run};
 use crate::scope::within;
 use cjin_rows::ABSENT;
 use std::collections::BTreeSet;
 
 impl Run<'_> {
-    /// One line per new or changed test file that belongs to a node at a level this proof picked tests for, declaring
-    /// that level, that a listing made for that node and level holds, and in which no listing names a test: the
-    /// file, its level, the listings, and the usual causes. Empty when there is none. A file of another node or of
-    /// another level is not judged here, nor one no listing for its node and level holds, nor one such a listing
-    /// failed for, nor one that may hold a listed test of its test target that Ting could not place in a file (ruling
-    /// 81): its runner says so (`Runner::may_hold`, ruling 89), or cannot say. Any other file of that target is judged.
     pub(crate) fn empty_declared(&self) -> Vec<String> {
         let listed: BTreeSet<&str> = self.listed.values().flatten().map(|l| l.file.as_str()).collect();
         let unplaced: Vec<&crate::cases::Listed> = self.listed.values().flatten().filter(|l| l.file.ends_with('/')).collect();
-        let held = |file: &str| unplaced.iter().filter(|l| within(&[l.file.trim_end_matches('/').to_string()], file)).any(|l| {
+        let held = |file: &str| unplaced.iter().filter(|l| self.target_contains(&l.case, &[l.file.trim_end_matches('/').to_string()], file)).any(|l| {
             let kind = self.world.config.runner(&l.case.runner).map_or("", |r| r.kind.as_str());
             self.world.runners.runner(kind).may_hold(&l.case, file).unwrap_or(true)
         });

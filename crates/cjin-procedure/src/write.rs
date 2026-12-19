@@ -1,3 +1,4 @@
+use crate::add_folders::add_folders;
 use crate::scope::{Changed, Scope};
 use crate::World;
 use cjin_cases::TestCase;
@@ -34,6 +35,9 @@ pub(crate) fn write(world: &World, scope: &Scope, id: &str, level: &str, changed
                 None => file_of(world, &test.test)?,
             };
             let owner = if file.as_deref().is_some_and(|f| f.ends_with('/')) {
+                if renewed_input(world, &test.test, &renewed) {
+                    continue;
+                }
                 owner_file(world, scope, &test.test)?
             } else {
                 file.clone()
@@ -76,6 +80,7 @@ pub(crate) fn write(world: &World, scope: &Scope, id: &str, level: &str, changed
     for row in rows.filter(|r| r.kind == OUT && world.rows.declared_outside(Path::new(&r.name))) {
         outside.insert(row.name.clone(), String::new());
     }
+    add_folders(&mut outside, world.rows.declared_outside_rows());
     for (path, hash) in &mut outside {
         *hash = world.rows.now(OUT, path).hash;
     }
@@ -91,6 +96,11 @@ pub(crate) fn write(world: &World, scope: &Scope, id: &str, level: &str, changed
         Err(why) if why.starts_with(REFUSED_RECEIPT) => Ok(Err(why[REFUSED_RECEIPT.len()..].to_string())),
         Err(why) => Err(format!("4:{why}")),
     }
+}
+
+fn renewed_input(world: &World, test: &str, renewed: &BTreeSet<&str>) -> bool {
+    let Some((runner, case)) = world.config.runners.iter().find_map(|r| Some((r, TestCase::parse(test, r)?))) else { return false };
+    renewed.iter().any(|file| world.runners.runner(&runner.kind).builds_from(&case, file) == Some(true))
 }
 
 fn kept_children(world: &World, scope: &Scope) -> Result<Vec<String>, String> {

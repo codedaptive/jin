@@ -1,16 +1,21 @@
-//! A folder's member names as one hash.
-use super::{has_tracked::has_tracked, Evaluator};
+use super::{has_tracked::has_tracked, unreadable::unreadable, Evaluator};
 use cjin_rows::{Row, RowSource, ABSENT, LIST, STAT};
 use std::collections::BTreeSet;
 use std::path::Path;
 
-/// Use the same sorted member names for ordinary listings and listings with outputs.
-fn members(dir: &Path) -> Option<BTreeSet<String>> {
-    Some(std::fs::read_dir(dir).ok()?.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect())
+fn members(dir: &Path) -> std::io::Result<BTreeSet<String>> {
+    std::fs::read_dir(dir)?.map(|entry| entry.map(|e| e.file_name().to_string_lossy().into_owned())).collect()
+}
+
+fn listing_error(error: std::io::Error) -> String {
+    match error.kind() {
+        std::io::ErrorKind::PermissionDenied => unreadable(),
+        _ => ABSENT.to_owned(),
+    }
 }
 
 pub(super) fn list_state(dir: &Path) -> String {
-    members(dir).map_or_else(|| ABSENT.to_owned(), |names| cjin_tree::listing_hash(names.iter()))
+    members(dir).map_or_else(listing_error, |names| cjin_tree::listing_hash(names.iter()))
 }
 
 impl Evaluator {
@@ -31,16 +36,17 @@ impl Evaluator {
         }
     }
 
-    /// Every commit member is tracked. In a worktree, adding a former output
-    /// to the index makes it count again, even if its bytes have not changed.
     pub(super) fn filtered_listing(&self, dir: &str, excluded: &str) -> String {
         let key = if dir == "." { "" } else { dir.trim_end_matches('/') };
         let disk;
         let names = if let Some(tree) = self.commit.as_ref().or(self.visible.as_ref()) {
             tree.members.get(key)
         } else {
-            disk = members(&self.top.join(dir));
-            disk.as_ref()
+            disk = match members(&self.top.join(dir)) {
+                Ok(names) => names,
+                Err(e) => return format!("{}/{excluded}", listing_error(e)),
+            };
+            Some(&disk)
         };
         let omit: BTreeSet<_> = excluded.split('/').filter(|name| {
             let path = if key.is_empty() { name.to_string() } else { format!("{key}/{name}") };

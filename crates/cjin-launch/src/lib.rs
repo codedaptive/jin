@@ -2,6 +2,8 @@ mod files;
 mod least_need;
 mod left_out_path;
 mod outcome;
+#[cfg(test)]
+mod outcome_tests;
 mod record;
 mod refused;
 #[cfg(test)]
@@ -30,7 +32,6 @@ pub struct Launch {
     pub left_out: BTreeSet<String>,
     pub left_out_folders: BTreeSet<String>,
     pub read_left_out: Vec<(TestCase, String)>,
-    pub refused: usize,
     pub faults: Faults,
     pub tracer_fault: bool,
     pub launched: usize,
@@ -66,7 +67,7 @@ impl Launch {
         run: impl Fn(&[&TestCase]) -> Result<Vec<TestRun>, RunError> + Sync,
     ) -> Result<(), String> {
         let (starts, units): (Vec<_>, Vec<_>) = self.units(cases).into_iter().unzip();
-        let mut left = outcome::Left { refusals: report.refusal.take().into_iter().collect(), ..outcome::Left::default() };
+        let mut left = outcome::Left::default();
         let mut handled = vec![false; cases.len()];
         let mut read_left_out = Vec::new();
         let this = &*self;
@@ -104,12 +105,8 @@ impl Launch {
         left.launched = started;
         report.pending.extend(cases.iter().zip(&handled).filter(|(_, done)| !**done).map(|(case, _)| case.clone()));
         report.remaining = report.pending.len();
-        if !left.refusals.is_empty() {
-            report.refusal = Some(left.refusals.join("\n"));
-        }
         self.read_left_out.extend(read_left_out);
         self.read_left_out.extend(left.read_left_out);
-        self.refused += left.refused;
         self.faults.extend(left.faults);
         self.tracer_fault |= left.tracer_fault;
         self.launched += left.launched;

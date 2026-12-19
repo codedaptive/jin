@@ -34,7 +34,7 @@ case "$1" in
 esac
 "#).unwrap();
                 fs::set_permissions(&ting, fs::Permissions::from_mode(0o700)).unwrap();
-                let out = fixture.command().env("CJIN_CCTING", &ting).args($args).output().unwrap();
+                let out = fixture.command().env("CJIN_CCTING", &ting).env("CCTING_STATE_DIR", fixture.0.join("ting")).args($args).output().unwrap();
                 let stderr = String::from_utf8_lossy(&out.stderr);
                 assert_eq!(out.status.code(), Some($exit), "{out:?}");
                 let diagnostics: Vec<_> = stderr.lines().filter(|line| line.contains(&*path.to_string_lossy())).collect();
@@ -52,5 +52,5 @@ unusable_store_cases! {
     tests_for: (["tests-for", "crates/cjin/Cargo.toml"].as_slice(), 0, ZONELESS),
     proven: (["proven", "--level", "zut"].as_slice(), 1, ZONELESS),
     prove_plan: (["prove", "--level", "zut", "--plan", "--full", "--because", "x", "--zone", "store"].as_slice(), 0, STORE_ZONE),
-    forget: (["forget", "p:missing", "--because", "x"].as_slice(), 3, ZONELESS),
+    forget: (["forget", "p:missing", "--because", "x"].as_slice(), 0, ZONELESS),
 }

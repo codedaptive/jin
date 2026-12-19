@@ -1,7 +1,8 @@
 //! A row's hash now.
 
 use super::list_state::list_state;
-use super::{path_state::path_state, platform};
+use super::{path_state::path_state, unreadable::unreadable};
+use super::platform;
 use cjin_rows::{session, Row, DECL, ENV, LIST, OUT, STAT, WT};
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
@@ -20,15 +21,16 @@ pub struct Evaluator {
     pub(super) commit: Option<cjin_tree::CommitTree>,
     /// The worktree's folders' member names as git sees them (tracked and untracked, not ignored).
     pub(super) visible: Option<cjin_tree::CommitTree>,
-    /// `jin.toml`'s `outside` entries, resolved (`stored::resolve`).
     pub(super) outside: Vec<PathBuf>,
+    pub(super) left_out: BTreeSet<String>,
+    pub(super) real: super::real_paths::RealPaths,
 }
 
 impl Evaluator {
-    /// Evaluates the worktree with filesystem listings.
     pub fn new(top: &Path) -> Evaluator {
         Evaluator { separate: BTreeSet::new(), private: None, top: top.to_path_buf(), cache: Mutex::new(HashMap::new()),
-            tracked: BTreeSet::new(), commit: None, visible: None, outside: Vec::new() }
+            tracked: BTreeSet::new(), commit: None, visible: None, outside: Vec::new(),
+            left_out: BTreeSet::new(), real: super::real_paths::RealPaths::on_disk() }
     }
 
     /// An evaluator of the worktree whose listings are taken from `visible` (git's view of its files).
@@ -51,6 +53,11 @@ impl Evaluator {
     /// outside the worktree does.
     pub fn with_outside(mut self, entries: &[String]) -> Self {
         self.outside = super::stored::resolve(&self.top, entries);
+        self
+    }
+
+    pub fn with_left_out(mut self, left_out: &BTreeSet<String>) -> Self {
+        self.left_out = left_out.clone();
         self
     }
 
@@ -91,11 +98,10 @@ impl Evaluator {
         hash
     }
 
-    /// The hash of `row` in the worktree and on this machine.
-    fn machine(&self, row: &Row) -> String {
+    pub(super) fn machine(&self, row: &Row) -> String {
         match row.kind.as_str() {
             WT => path_state(&self.top.join(&row.name)),
-            OUT => path_state(Path::new(&row.name)),
+            OUT => super::out_state::out_state(Path::new(&row.name)),
             LIST => list_state(&self.top.join(&row.name)),
             STAT => exists_as(&self.top.join(&row.name)),
             session::READ => std::env::var_os(&row.name).map_or_else(|| cjin_rows::ABSENT.into(),
@@ -108,11 +114,11 @@ impl Evaluator {
     }
 }
 
-/// `f` for a file, `d` for a folder, `-` when absent.
 fn exists_as(path: &Path) -> String {
     match std::fs::metadata(path) {
         Ok(m) if m.is_dir() => "d".into(),
         Ok(_) => "f".into(),
+        Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => unreadable(),
         Err(_) => "-".into(),
     }
 }

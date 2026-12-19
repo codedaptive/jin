@@ -1,14 +1,13 @@
-//! What a path holds now.
-
-use cjin_rows::blob_id;
+use super::unreadable::unreadable;
+use cjin_rows::{blob_id, ABSENT, DIRECTORY};
+use std::io::ErrorKind;
 use std::path::Path;
 
-use cjin_rows::{ABSENT, DIRECTORY};
-/// The state of `path`: `-` when absent, `d` for a directory, the git blob id of a file's bytes followed by `+x`
-/// when it is executable. Inside the worktree and outside it alike, a file is compared by its bytes.
 pub(super) fn path_state(path: &Path) -> String {
-    let Ok(meta) = std::fs::metadata(path) else {
-        return ABSENT.to_string();
+    let meta = match std::fs::metadata(path) {
+        Ok(meta) => meta,
+        Err(e) if e.kind() == ErrorKind::PermissionDenied => return unreadable(),
+        Err(_) => return ABSENT.to_string(),
     };
     if meta.is_dir() {
         return DIRECTORY.to_string();
@@ -16,12 +15,12 @@ pub(super) fn path_state(path: &Path) -> String {
     file_state(path, &meta, blob_id)
 }
 
-/// Include execute permission in both worktree and installed program states.
-pub(super) fn file_state(path: &Path, meta: &std::fs::Metadata, hash: fn(&[u8]) -> String) -> String {
-    let Ok(bytes) = std::fs::read(path) else {
-        return ABSENT.to_string();
+fn file_state(path: &Path, meta: &std::fs::Metadata, hash: fn(&[u8]) -> String) -> String {
+    let mut state = match std::fs::read(path) {
+        Ok(bytes) => hash(&bytes),
+        Err(e) if e.kind() == ErrorKind::NotFound => return ABSENT.to_string(),
+        Err(_) => return unreadable(),
     };
-    let mut state = hash(&bytes);
     if is_executable(meta) {
         state.push_str("+x");
     }
