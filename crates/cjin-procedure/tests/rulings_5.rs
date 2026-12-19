@@ -28,6 +28,9 @@ fn r45_a_new_declared_file_with_no_test_is_named() {
     ] {
         assert!(line.contains(cause), "{line}");
     }
+    for fix in ["Fix one of four ways", "turn the feature on by default for Jin to prove them"] {
+        assert!(line.contains(fix), "{line}");
+    }
     assert!(ran(&report).is_empty(), "{}", report.text());
     assert!(repo.store.latest_receipt("zone:a", "zut").unwrap().is_some());
 }
