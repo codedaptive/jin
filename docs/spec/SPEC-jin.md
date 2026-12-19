@@ -1414,7 +1414,9 @@ A Cargo test target that names `required-features` its package does not turn on 
 the run, as `cargo test` with no feature options leaves it out. It is not listed, built or run, and it is never a
 fault. Jin uses no feature options of its own: the repository's defaults decide what its tests are. The output says
 once per call how many test targets were left out this way, and names them. As with ignored tests (rule 6.9), a
-test left out this way is never a test with no result, and no receipt counts it. [answer]
+test left out this way is never a test with no result, and no receipt counts it. A listing Jin kept before it
+recorded which targets need features does not say which to leave out, so it does not answer: the root is listed
+again before its tests are placed (rule 11.6). [answer]
 
 11.8 Under Cargo, a file that a step of the build reads in the build folder is attributed to the unit of the build
 that made it, and the reader takes in that unit's inputs (rule 4.13). That holds for the output folder of another
