@@ -1,6 +1,14 @@
+mod held_lock;
+#[cfg(test)]
+mod held_lock_tests;
+pub use held_lock::HeldLock;
 mod hold_copy;
+#[cfg(test)]
+mod hold_copy_tests;
 pub use hold_copy::hold_copy;
 mod sweep_unplaced;
+#[cfg(test)]
+mod sweep_unplaced_tests;
 pub use sweep_unplaced::sweep_unplaced;
 mod bounded;
 mod clone_folder;
@@ -114,11 +122,15 @@ impl TestRun {
 mod run_error;
 pub use run_error::RunError;
 
-/// A refused source may name tests for diagnostics, never for proof.
+mod listing_error_reads;
+#[cfg(test)]
+mod listing_error_reads_tests;
+
 #[derive(Debug, Clone)]
 pub enum ListingError {
     Fatal(String),
     Pending { message: String, tracer_fault: bool, tests: Vec<String> },
+    Failed { message: String, reads: Vec<Row> },
 }
 
 impl From<String> for ListingError {
