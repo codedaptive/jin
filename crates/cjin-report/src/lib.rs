@@ -1,6 +1,7 @@
 mod bound_message;
 use bound_message::bound_message;
 mod json;
+mod skipped;
 pub mod finish;
 use cjin_cases::TestCase;
 use serde_json::json;
@@ -82,7 +83,8 @@ pub struct Report {
 impl Report {
     pub fn text(&self) -> String {
         let mut lines: Vec<String> = self.size.iter().cloned().collect();
-        for r in &self.ran {
+        let skipped = self.skipped();
+        for r in self.ran.iter().filter(|r| r.outcome != "skipped") {
             lines.push(format!(
                 "ran {:<5} {:.2}s {}{}",
                 r.outcome,
@@ -93,6 +95,9 @@ impl Report {
             if r.outcome != "pass" {
                 lines.extend(bound_message(r.output.trim()).lines().map(|l| format!("    {l}")));
             }
+        }
+        if !skipped.is_empty() {
+            lines.push(format!("skipped {}: {}", skipped.len(), skipped.join(", ")));
         }
         lines.extend(self.receipts.iter().map(|line| format!("held {line}")));
         for (c, a) in &self.answered {
@@ -116,11 +121,11 @@ impl Report {
         }
         lines.extend(self.findings.iter().map(|f| format!("finding: {f}")));
         lines.extend(self.feedback.iter().map(|f| f.text()));
-        lines.push(self.summary());
+        lines.push(self.summary(skipped.len()));
         lines.join("\n")
     }
 
-    fn summary(&self) -> String {
+    fn summary(&self, skipped: usize) -> String {
         if self.plan {
             let size = if self.size.is_some() { "how many tests would run is the size line's to say" } else { "nothing would run" };
             return format!("plan: nothing was listed, run or written; {size}. exit {}", self.exit);
@@ -131,7 +136,9 @@ impl Report {
             0 => String::new(),
             n => format!(", {n} left out"),
         };
-        format!("{total}: {} answered{by_receipt}, {} ran, {} remaining{omitted}. exit {}",
-            self.answered.len() + self.held, self.ran.len(), self.remaining, self.exit)
+        let ran = self.ran.len() - skipped;
+        let skips = if skipped == 0 { String::new() } else { format!(", {skipped} skipped") };
+        format!("{total}: {} answered{by_receipt}, {ran} ran{skips}, {} remaining{omitted}. exit {}",
+            self.answered.len() + self.held, self.remaining, self.exit)
     }
 }

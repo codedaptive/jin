@@ -1,4 +1,5 @@
 use crate::prove::{Decision, Run};
+use crate::skip::skip;
 use crate::spare::spare;
 use crate::select::Selection;
 use crate::stored::{outside_reads, stored, Stored};
@@ -53,8 +54,10 @@ impl Run<'_> {
                 report.findings.extend(outside_reads(&self.scope, level, &ran.case.id, &read));
             }
         }
-        let failed = stored.answered.iter().map(|(c, a)| (&c.id, &a.outcome)).chain(report.ran[ran..].iter().map(|r| (&r.case.id, &r.outcome)))
-            .filter(|(_, outcome)| *outcome != "pass").count();
+        let mut results: Vec<HeldTest> = stored.answered.iter()
+            .map(|(c, a)| HeldTest { test: c.id.clone(), result: a.result_id.clone(), outcome: a.outcome.clone() }).collect();
+        results.extend(report.ran[ran..].iter().map(|r| HeldTest { test: r.case.id.clone(), result: r.result_id.clone(), outcome: r.outcome.clone() }));
+        let failed = results.iter().filter(|t| !matches!(t.outcome.as_str(), "pass" | "skipped")).count();
         let left = report.pending.len() - pending;
         let unknown = |refusal: &Option<String>| refusal.iter().flat_map(|r| r.lines()).filter(|l| l.starts_with("unknown test ")).count();
         let silent = unknown(&report.refusal).saturating_sub(unknown(&refusal));
@@ -68,10 +71,10 @@ impl Run<'_> {
             if report.refusal != refusal { why.push("a test was refused".to_string()); }
             return Ok(Step::Blocked(format!("{level} did not hold in {id} ({})", why.join(", "))));
         }
-        let mut results: Vec<HeldTest> = stored.answered.iter()
-            .map(|(c, a)| HeldTest { test: c.id.clone(), result: a.result_id.clone(), outcome: a.outcome.clone() }).collect();
-        results.extend(report.ran[ran..].iter().map(|r| HeldTest { test: r.case.id.clone(), result: r.result_id.clone(), outcome: r.outcome.clone() }));
-        results.retain(|t| !self.ignored.contains(&t.test));
+        let mut dropped = stored.dropped;
+        let skipped = results.iter().filter(|t| t.outcome == "skipped").count();
+        dropped.extend(results.iter().filter(|t| t.outcome == "skipped").map(|t| t.test.clone()));
+        results.retain(|t| t.outcome == "pass" && !self.ignored.contains(&t.test));
         let mut rows: Vec<Row> = stored.rows.into_iter().flat_map(|(_, rows)| rows).collect();
         rows.extend(report.ran[ran..].iter().flat_map(|r| r.rows.iter().cloned()));
         let whole = picked.files.keys().cloned().collect();
@@ -79,7 +82,8 @@ impl Run<'_> {
         let mut left = self.left.remove(&key).unwrap_or_default();
         left.extend(stored.left_out.iter().map(|(case, _)| files.get(&case.id).cloned().unwrap_or_else(|| case.file())));
         left.extend(taken);
-        let held = Held { ignored: self.ignored.clone(), left, results, dropped: stored.dropped, whole, rows, children, full: picked.all.is_some() && left_out == 0, left_out };
+        let held = Held { ignored: self.ignored.clone(), left, results, dropped, whole, rows, children,
+            full: picked.all.is_some() && left_out + skipped == 0, left_out: left_out + skipped };
         match write(world, &self.scope, id, level, &changed, held, &files)? {
             Ok(rid) => {
                 let receipt = world.store.receipt(&rid).map_err(|e| format!("4:{e}"))?;
@@ -171,7 +175,9 @@ impl Run<'_> {
             let case = unit[0];
             let runner = config.runner(&case.runner).ok_or_else(|| format!("no runner {}", case.runner))?;
             let claim = |run: &mut cjin_runner::TestRun, case: &TestCase| {
-                if run.outcome == "fail" && ignored.contains(&case.id) {
+                if skip(&run.outcome, &run.why) || skip(&run.outcome, &run.output) {
+                    run.outcome = "skipped".into();
+                } else if run.outcome == "fail" && ignored.contains(&case.id) {
                     run.outcome = "error".into();
                     run.why = "an ignored test failed; Jin cannot tell a failing live service from failing code".into();
                 }
