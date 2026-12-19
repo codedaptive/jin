@@ -2,6 +2,8 @@
 #![cfg(target_os = "macos")]
 
 mod common;
+#[path = "common/stop_trace.rs"]
+mod stop_trace;
 mod nested_macos;
 mod startup;
 
