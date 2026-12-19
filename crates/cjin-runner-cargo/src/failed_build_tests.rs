@@ -9,7 +9,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-struct Source;
+struct Source {
+    changed: Option<String>,
+}
 
 impl RowSource for Source {
     fn top(&self) -> &Path { Path::new("/nonexistent-listing") }
@@ -26,37 +28,52 @@ impl RowSource for Source {
         let untracked = rows.iter().filter(|row| !visible.contains(&row.name)).map(|row| row.name.clone()).collect();
         ReadRows { rows, untracked, outputs: BTreeSet::new() }
     }
-    fn changed_since(&self, _: &[Row], _: SystemTime) -> Option<String> { None }
+    fn changed_since(&self, _: &[Row], _: SystemTime) -> Option<String> { self.changed.clone() }
 }
 
 #[test]
 fn failed_build_reads() {
     let rows = vec![Row::new("wt", "a/Cargo.toml", "fixed"), Row::new("wt", "a/src/lib.rs", "fixed")];
-    let tracked = BTreeSet::from(["a/Cargo.toml".to_string(), "a/src/lib.rs".to_string()]);
-    for (case, visible, through_cargo, over_limit, expected) in [
-        ("a failed build gives its reads", tracked.clone(), false, false, rows.clone()),
-        ("an untracked read keeps none", BTreeSet::from(["a/Cargo.toml".into()]), false, false, vec![]),
-        ("a build stopped at its deadline keeps none", tracked.clone(), false, true, vec![]),
-        ("a failed Cargo listing comes back with its reads", tracked, true, false, rows),
+    let both = BTreeSet::from(["a/Cargo.toml".to_string(), "a/src/lib.rs".to_string()]);
+    let manifest = BTreeSet::from(["a/Cargo.toml".to_string()]);
+    let untracked = "a/src/lib.rs, which git does not track";
+    let started = SystemTime::UNIX_EPOCH;
+    for (case, tracked, visible, changed, fatal) in [
+        ("a failed build gives its reads", &both, None, None, None),
+        ("an untracked read stops recording", &manifest, None, None, Some(untracked)),
+        ("an edited read stops recording", &both, None, Some("a/src/lib.rs"), Some("a/src/lib.rs changed during the Cargo build")),
+        ("Cargo keeps tracked reads outside visible", &both, Some(&manifest), None, None),
+        ("Cargo rejects visible but untracked reads", &manifest, Some(&both), None, Some(untracked)),
     ] {
+        let source = Source { changed: changed.map(String::from) };
         let traced = Traced {
-            code: if over_limit { None } else { Some(101) }, over_limit,
+            code: Some(101),
             reads: ["a/src/lib.rs".into(), "a/Cargo.toml".into()].into(),
             output: "error: missing type".into(), ..Traced::default()
         };
-        let error = if through_cargo {
+        let error = if let Some(visible) = visible {
             let tracer = tracer_fake::Fake::new([traced]);
             let config = JinConfig::default();
             let ctx = Execution {
-                config: &config, tracked: &visible, evaluator: &Source, state: Path::new("/nonexistent-listing/state"),
+                config: &config, tracked, evaluator: &source, state: Path::new("/nonexistent-listing/state"),
                 tracer: &tracer, tools: None, events: None,
             };
-            Cargo::new(ctx, &visible).trace_build(Path::new("/nonexistent-listing/a"), &[]).err().expect(case)
+            Cargo::new(ctx, visible).trace_build(Path::new("/nonexistent-listing/a"), &[], started).err().expect(case)
         } else {
-            failed_build(&Source, &visible, &traced)
+            failed_build(&source, tracked, &traced, started)
         };
-        let ListingError::Failed { message, reads } = error else { panic!("{case}: {error:?}") };
-        assert_eq!(reads, expected, "{case}");
+        let message = match (error, fatal) {
+            (ListingError::Failed { message, reads }, None) => {
+                assert_eq!(reads, rows, "{case}");
+                message
+            }
+            (ListingError::Fatal(message), Some(reason)) => {
+                assert_eq!(message.matches(reason).count(), 1, "{case}: {message}");
+                assert_eq!(message.matches("a/src/lib.rs").count(), 1, "{case}: {message}");
+                message
+            }
+            (error, _) => panic!("{case}: {error:?}"),
+        };
         assert!(message.starts_with("Cargo build failed") && message.contains("error: missing type"), "{case}: {message}");
     }
 }
