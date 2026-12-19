@@ -500,6 +500,7 @@ fn an_unchecked_test_file_past_the_deadline_is_neither_dropped_nor_answered() {
     assert!(report.check_deadline.is_some(), "{text}");
     assert!(!report.findings.iter().any(|line| line.starts_with(late) && line.contains("dropped")), "{text}");
     assert!(!report.answered.iter().any(|(case, _)| case.id == late), "{text}");
+    assert_eq!(report.findings.iter().filter(|line| line.starts_with(checked) && line.contains("its file a/test_x.py is not in this tree")).count(), 1, "{text}");
 }
 
 #[test]
