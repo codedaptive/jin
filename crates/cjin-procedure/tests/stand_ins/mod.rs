@@ -38,6 +38,7 @@ pub struct Repo {
     pub outputs: BTreeMap<String, String>,
     pub reads: BTreeMap<String, Vec<String>>,
     pub silent: Vec<String>,
+    pub errors: BTreeMap<String, RunError>,
     pub inline: BTreeMap<String, String>,
     pub uncertain: Vec<String>,
     pub failing: Vec<String>,
@@ -85,7 +86,7 @@ impl Repo {
         Repo {
             ignored: Vec::new(), bounded: Vec::new(), include_ignored: false,
             base: states.clone(), states, undeclared: Vec::new(), declared: Vec::new(), reaches, notes: Vec::new(), stale: Vec::new(), outcomes,
-            reasons: BTreeMap::new(), outputs: BTreeMap::new(),
+            reasons: BTreeMap::new(), outputs: BTreeMap::new(), errors: BTreeMap::new(),
             reads: BTreeMap::new(), silent: Vec::new(), inline: BTreeMap::new(), uncertain: Vec::new(), failing: Vec::new(), broken: Vec::new(), faulting: Vec::new(),
             file_of_error: None, outside: BTreeMap::new(), refuse: false, unreadable: None, unusable: None, unusable_at: None, save_fails: None, sparse: Vec::new(), zones: Vec::new(), listed: Mutex::default(),
             roots: ["a", "b", "top"].map(String::from).to_vec(), cargo_roots: vec!["a".into()], swift_roots: Vec::new(), probes: BTreeMap::new(), compiled: BTreeMap::new(),
@@ -216,6 +217,9 @@ impl Repo {
         }).collect();
         for test in &self.silent {
             results.insert(test.clone(), Err(RunError::unknown(test)));
+        }
+        for (test, error) in &self.errors {
+            results.insert(test.clone(), Err(error.clone()));
         }
         results
     }
