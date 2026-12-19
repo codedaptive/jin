@@ -22,6 +22,7 @@ mod disputed;
 mod history;
 mod inputs;
 mod inventories;
+mod latest_keys;
 mod links;
 mod next_position;
 mod record;
