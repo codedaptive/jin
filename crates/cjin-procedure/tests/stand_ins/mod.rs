@@ -312,9 +312,13 @@ struct TestTing<'a> {
 }
 
 impl TestTing<'_> {
-    fn later(&self) {
+    fn later(&self) -> Result<(), cjin_ting::TingError> {
         assert!(!self.forbidden, "Ting was asked");
         self.later_calls.fetch_add(1, Relaxed);
+        match self.fails {
+            Some((Question::Every, error)) => Err(error.clone()),
+            _ => Ok(()),
+        }
     }
 }
 
@@ -323,19 +327,19 @@ impl cjin_ting::Ting for TestTing<'_> {
         assert!(!self.forbidden, "Ting was asked");
         self.ready_calls.fetch_add(1, Relaxed);
         match self.fails {
-            Some((Question::Fresh, cjin_ting::TingError::NotReady(reason))) => Err(reason.clone()),
-            Some((Question::Fresh, error)) => Err(cjin_ting::NotReady::Failed(error.to_string())),
+            Some((Question::Fresh | Question::Every, cjin_ting::TingError::NotReady(reason))) => Err(reason.clone()),
+            Some((Question::Fresh | Question::Every, error)) => Err(cjin_ting::NotReady::Failed(error.to_string())),
             _ => self.inner.ready(),
         }
     }
 
     fn check_fresh(&self) -> Result<(), cjin_ting::TingError> {
-        self.later();
+        self.later()?;
         self.inner.check_fresh()
     }
 
     fn test_files(&self) -> Result<Vec<TestFile>, cjin_ting::TingError> {
-        self.later();
+        self.later()?;
         if let Some((Question::Files, error)) = self.fails {
             return Err(error.clone());
         }
@@ -343,7 +347,7 @@ impl cjin_ting::Ting for TestTing<'_> {
     }
 
     fn reach(&self, files: &[String]) -> Result<Reach, cjin_ting::TingError> {
-        self.later();
+        self.later()?;
         if let Some((Question::Reach(file), error)) = self.fails {
             if files.iter().any(|f| f == file) {
                 return Err(error.clone());
@@ -353,7 +357,7 @@ impl cjin_ting::Ting for TestTing<'_> {
     }
 
     fn passage(&self, test: &str, paths: &[String]) -> Result<cjin_ting::Passage, cjin_ting::TingError> {
-        self.later();
+        self.later()?;
         if let Some((Question::Passage, error)) = self.fails {
             return Err(error.clone());
         }
@@ -361,22 +365,22 @@ impl cjin_ting::Ting for TestTing<'_> {
     }
 
     fn dependents(&self, files: &[String], among: &[String]) -> Result<Reach, cjin_ting::TingError> {
-        self.later();
+        self.later()?;
         self.inner.dependents(files, among)
     }
 
     fn declared(&self, name: &str) -> Result<Vec<cjin_ting::Declaration>, cjin_ting::TingError> {
-        self.later();
+        self.later()?;
         self.inner.declared(name)
     }
 
     fn declared_all(&self, names: &[String], under: &str) -> Result<BTreeMap<String, Vec<cjin_ting::Declaration>>, cjin_ting::TingError> {
-        self.later();
+        self.later()?;
         self.inner.declared_all(names, under)
     }
 
     fn mentioned_all(&self, names: &[String], under: &str) -> Result<BTreeMap<String, Vec<String>>, cjin_ting::TingError> {
-        self.later();
+        self.later()?;
         self.inner.mentioned_all(names, under)
     }
 }
