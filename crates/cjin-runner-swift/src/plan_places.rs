@@ -1,11 +1,10 @@
-use crate::{place_listed, Swift, Target};
-use cjin_cases::{path_within, RunnerConfig, TestCase, TestKind};
+use crate::{module_of, place_listed, Swift, Target};
+use cjin_cases::{RunnerConfig, TestCase, TestKind};
 
 impl Swift<'_> {
     pub(crate) fn plan_placed(&self, runner: &RunnerConfig, root: &str, ids: &[String]) -> Vec<String> {
         let Ok(package) = self.package(runner, root) else { return ids.to_vec() };
-        let targets: Vec<Target> = package.targets.into_iter()
-            .filter(|t| t.test && (path_within(root, &t.folder) || path_within(&t.folder, root))).collect();
+        let targets = package.tests_in(root);
         let cases: Vec<_> = ids.iter().map(|id| TestCase::parse(id, runner)).collect();
         let mut ours = Vec::new();
         let mut unknown = Vec::new();
@@ -26,6 +25,6 @@ impl Swift<'_> {
 fn listed_target<'a>(case: &'a TestCase, targets: &'a [Target]) -> Option<(&'a str, &'a Target)> {
     let TestKind::Swift { node } = &case.kind else { return None };
     let (_, listed) = node.split_once("::")?;
-    let module = listed.split(['.', '/']).next()?;
+    let module = module_of::module_of(listed);
     Some((listed, targets.iter().find(|t| t.module == module)?))
 }
