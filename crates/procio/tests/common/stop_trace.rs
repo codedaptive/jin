@@ -62,4 +62,15 @@ fn helper() {
             std::thread::sleep(Duration::from_millis(20));
         }
     }
+
+    #[cfg(unix)]
+    let args = ["-c", "touch started"];
+    #[cfg(windows)]
+    let args = ["/d", "/c", "type nul > started"];
+    spec.cmd.args = args.into_iter().map(Into::into).collect();
+    let before_late = procio::runs_ended();
+    let late = run_traced(&spec, &CleanRun::default());
+    assert_eq!(late.report.outcome, Outcome::Told);
+    assert!(!dir.path("started").exists());
+    assert_eq!(procio::runs_ended(), before_late);
 }

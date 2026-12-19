@@ -28,9 +28,11 @@ pub(crate) fn watch_job(
     let mut copied = 0u64;
     let mut copied_err = 0u64;
     let mut alive_at = Duration::ZERO;
+    let ended_after_stop;
     let (status, stopped) = loop {
         on_tick();
         if let Some(status) = child.try_wait().transpose() {
+            ended_after_stop = crate::stop_requested();
             leftovers.extend(job.processes().into_iter().filter(|&pid| pid != child.id()));
             job.terminate();
             break (status, None);
@@ -45,6 +47,7 @@ pub(crate) fn watch_job(
             copied_err = spec.stderr_log.as_deref().map_or(0, |path| copy_log_to_stderr(path, copied_err));
         }
         if let Some(cause) = StopCause::now(spec, &mut watch, read_from..elapsed, output_len, tree_cpu, crate::stop_due()) {
+            ended_after_stop = crate::stop_requested();
             job.terminate();
             break (child.wait(), Some(cause));
         }
@@ -64,6 +67,8 @@ pub(crate) fn watch_job(
         Ok(status) => exit_outcome(status.code(), None, stopped),
         Err(error) => Outcome::CouldNotStart { reason: format!("could not wait for {program}: {error}") },
     };
-    crate::note_run_end();
+    if ended_after_stop {
+        crate::note_run_end();
+    }
     (outcome, job.cpu().or(last_cpu))
 }

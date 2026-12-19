@@ -40,6 +40,7 @@ pub(crate) fn watch_traced(spec: &RunSpec, tracer: &mut Tracer, start: Instant, 
             thread::sleep(IDLE);
         }
     };
+    let ended_after_stop = crate::stop_requested();
     if tracer.root_end.is_some() && !tracer.tracees.is_empty() {
         if let Some(rows) = read_process_table() {
             leftovers.extend(rows.iter().filter(|r| !r.zombie && tracer.tracees.contains_key(&(r.pid as i32))).map(|r| r.pid));
@@ -56,6 +57,8 @@ pub(crate) fn watch_traced(spec: &RunSpec, tracer: &mut Tracer, start: Instant, 
         Some(WaitEvent::Killed { signal }) => exit_outcome(None, Some(signal), stopped),
         _ => Outcome::CouldNotStart { reason: format!("could not wait for {program}") },
     };
-    crate::note_run_end();
+    if ended_after_stop {
+        crate::note_run_end();
+    }
     (outcome, cpu)
 }
