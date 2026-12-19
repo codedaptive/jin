@@ -338,9 +338,6 @@ impl Scope {
         Ok(reached)
     }
 
-    /// Whether a file of node `id` differs from the state its newest receipt at one of `levels` stored, or a declared
-    /// outside file it carries has other bytes now (ruling 20): the change is taken against a node's receipt, so a
-    /// commit made without proving still touches it. Only the states are compared; nothing else of the receipt is read.
     fn moved_since_receipt(&self, world: &World, id: &str, levels: &[String]) -> Result<bool, String> {
         let (_, now) = self.code(id);
         for level in levels {
@@ -348,6 +345,14 @@ impl Scope {
                 let edited = now.iter().any(|(path, state)| stored.files.get(path) != Some(state));
                 let gone = stored.files.keys().any(|path| !now.contains_key(path));
                 if edited || gone || stored.outside.iter().any(|(path, hash)| outside_moved(world, path, hash)) {
+                    return Ok(true);
+                }
+            }
+            if world.config.caller_env.is_empty() {
+                continue;
+            }
+            if let Some(receipt) = world.store.latest_receipt(id, level).map_err(|e| format!("4:{e}"))? {
+                if crate::caller_env_moved::caller_env_moved(world, &receipt)?.is_some() {
                     return Ok(true);
                 }
             }
