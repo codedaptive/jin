@@ -137,7 +137,7 @@ impl Run<'_> {
     }
 
     fn selecting(&self, id: &str, level: &str, file: &str, why: &[String]) -> Result<BTreeSet<String>, String> {
-        if self.scope.wide.is_some() || why.iter().any(|reason| reason.starts_with("full set, Ting not used")) {
+        if self.scope.wide.is_some() {
             return Ok(BTreeSet::new());
         }
         let changed = self.scope.changed.get(&(id.to_string(), level.to_string())).cloned().unwrap_or_default();
