@@ -6,7 +6,6 @@ impl NotReady {
         match error {
             TingError::NotFound => NotReady::Missing,
             TingError::NoIndex(_) => NotReady::NoIndex,
-            TingError::NothingIndexedUnder(_) => NotReady::Failed(error.to_string()),
             TingError::TooOld(version) => NotReady::TooOld(version),
             TingError::NotYet { why: NotYetWhy::Silent(_), .. } => NotReady::Silent(bound.as_secs()),
             TingError::NotYet { why, .. } => NotReady::NotYet(why),

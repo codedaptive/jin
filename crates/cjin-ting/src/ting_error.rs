@@ -6,7 +6,6 @@ use std::path::PathBuf;
 pub enum TingError {
     NotFound,
     NoIndex(PathBuf),
-    NothingIndexedUnder(String),
     TooOld(String),
     NotYet { folder: PathBuf, why: NotYetWhy },
     NotReady(NotReady),
@@ -18,7 +17,6 @@ impl fmt::Display for TingError {
         match self {
             Self::NotFound => f.write_str("Ting not found. Put ccting on PATH or set CJIN_CCTING to its path."),
             Self::NoIndex(top) => write!(f, "Ting has no index of {0}. Run ccting init {0}.", top.display()),
-            Self::NothingIndexedUnder(folder) => write!(f, "Ting has nothing indexed under {0}.", folder),
             Self::TooOld(v) => write!(f, "Ting {v} cannot list test files and levels; ccting tests needs Ting 1.0.1 or later. Install Ting 1.0.1 or later, or set CJIN_CCTING to its path."),
             Self::NotYet { folder, why } => match why {
                 NotYetWhy::Building => write!(f, "Ting is still building its index of {}: cannot run yet. Run the same command again once Ting is done.", folder.display()),

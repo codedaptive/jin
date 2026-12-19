@@ -8,7 +8,6 @@ mod later;
 mod must_end;
 mod named;
 mod new;
-mod nothing_indexed;
 mod parse_grep;
 mod parse_not_yet;
 mod parse_query;
@@ -29,9 +28,6 @@ mod watch_sync;
 
 #[cfg(test)]
 mod new_tests;
-
-#[cfg(test)]
-mod nothing_indexed_tests;
 
 #[cfg(test)]
 mod parse_not_yet_tests;
