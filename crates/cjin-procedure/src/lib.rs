@@ -92,6 +92,7 @@ mod bounded_rows_tests;
 
 pub use answer_of::answer_of;
 pub use ask::Ask;
+pub use bounded_rows::{BoundedRows, CHECK_BUDGET};
 pub use claimed::{claimed_now, file_now, recorded, row_now};
 pub use declaration::{comment_marker, declaration_line, PLACE};
 pub use declared::Declared;
@@ -100,7 +101,7 @@ pub use known::Known;
 pub use listed_as::listed_as;
 pub use listing::{remember_listing, LISTING};
 pub use proved::Proved;
-pub use prove::{prove, prove_on_clock};
+pub use prove::{prove, prove_on_clock, prove_within};
 pub use proven::{proven, proven_on_clock};
 pub use undeclared_test_file::undeclared_test_file;
 pub use world::{Runners, World};
