@@ -53,12 +53,12 @@ fn prove_inner(args: &ProveArgs, started: Instant, report: &mut Report) -> Resul
     let call = StoreCall::new();
     with_store(&ctx, if args.plan { OpenMode::ReadOnly } else { OpenMode::Write }, &call, &mut |store| {
         *report = Report::default();
-        prove_with(args, started, base.clone(), default.clone(), report, &ctx, store, &call)
+        prove_with(args, started, (base.clone(), default.clone()), report, &ctx, store, &call)
     })
 }
 
 fn prove_with(
-    args: &ProveArgs, started: Instant, base: String, default: Option<DefaultBase>, report: &mut Report, ctx: &Context,
+    args: &ProveArgs, started: Instant, (base, default): (String, Option<DefaultBase>), report: &mut Report, ctx: &Context,
     db: &(dyn Store + Sync), call: &StoreCall,
 ) -> Result<(), String> {
     let changes = cjin_evaluator::watch::Changes::new(&ctx.repo.top)?;
