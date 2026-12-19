@@ -668,8 +668,9 @@ without them"). Undeclared variables never count, as with undeclared outside fil
 
 - **What a result carries.** A result or receipt carries the value each named variable had when its run started. Jin
   cannot see a program read a variable, so a run carries every named variable, as an untraced run carries every
-  declared `outside` file (rule 8.5). A runner that sees which named variables a test looked up, as pytest's does,
-  carries those it looked up, as a traced run carries the files it read.
+  declared `outside` file (rule 8.5). This holds for every runner. No runner narrows it to the names a test was seen
+  to look up: a program the test starts, or code below the language, reads the environment unseen, and seeing more
+  would mean holding values back from the test, which must run with the caller's values.
 - **How it is compared.** An unset variable is compared as unset, never as empty: its being set is a change, as its
   being unset or given another value is. Jin keeps only a digest of each value, never the value, and prints neither:
   the feedback names the variable alone.
