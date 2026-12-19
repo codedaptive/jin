@@ -34,9 +34,8 @@ impl RowSource for Evaluator {
         Row::new(kind, name, hash)
     }
 
-    /// A kept row (`stored::kept`) and a session variable keep their stored hash; every other row is read again.
     fn current(&self, row: &Row) -> String {
-        if super::stored::kept(row, &self.outside, &self.top) {
+        if super::stored::kept(row, self) {
             return row.hash.clone();
         }
         self.fresh(row)

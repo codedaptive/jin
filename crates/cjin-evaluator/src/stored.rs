@@ -1,22 +1,23 @@
-//! The rows a result keeps as they were stored.
+use super::Evaluator;
 use cjin_rows::{settled, Row, OUT, STAT, WT};
 use std::path::{Component, Path, PathBuf};
 
-/// True for a row that keeps its stored hash: a settled row (`cjin_rows::settled`), or a file outside the worktree,
-/// unless an entry of `outside` holds its file. A declaration wins over settling, lock and toolchain files included.
-pub(super) fn kept(row: &Row, outside: &[PathBuf], top: &Path) -> bool {
-    let file = match row.kind.as_str() {
-        OUT => PathBuf::from(&row.name),
-        WT | STAT => top.join(&row.name),
-        _ => return settled(row),
-    };
-    !declared(outside, &file) && (settled(row) || row.kind == OUT)
+#[cfg(test)]
+#[path = "stored_tests.rs"]
+mod tests;
+
+pub(super) fn kept(row: &Row, eval: &Evaluator) -> bool {
+    match row.kind.as_str() {
+        OUT => !declared(&eval.outside, Path::new(&row.name)),
+        WT | STAT => settled(row) && eval.tracked.contains(&row.name)
+            && !declared(&eval.outside, &eval.top.join(&row.name)),
+        _ => settled(row),
+    }
 }
 
-/// Whether one of `outside` is `path` or a folder holding it.
 pub(super) fn declared(outside: &[PathBuf], path: &Path) -> bool {
-    let canonical = path.canonicalize().ok();
-    outside.iter().any(|entry| path.starts_with(entry) || canonical.as_ref().is_some_and(|c| c.starts_with(entry)))
+    outside.iter().any(|entry| path.starts_with(entry))
+        || !outside.is_empty() && path.canonicalize().is_ok_and(|real| outside.iter().any(|entry| real.starts_with(entry)))
 }
 
 pub(super) fn resolve(top: &Path, entries: &[String]) -> Vec<PathBuf> {

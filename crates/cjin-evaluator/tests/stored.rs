@@ -13,7 +13,8 @@ fn rows_outside_the_code_keep_their_stored_hash() {
     let file = outside.path().join("lib.py");
     std::fs::write(&file, "one").unwrap();
     std::fs::write(tmp.path().join("Cargo.lock"), "one").unwrap();
-    let eval = Evaluator::new(tmp.path());
+    let tracked = std::collections::BTreeSet::from(["Cargo.lock".to_string()]);
+    let eval = Evaluator::with_visible(tmp.path(), cjin_tree::CommitTree::from_paths(tracked.iter()), &tracked);
     let out = eval.now(OUT, &file.to_string_lossy());
     let lock = eval.now(WT, "Cargo.lock");
     assert_ne!(out.hash, "-");
@@ -265,15 +266,20 @@ fn a_declared_file_the_command_created_is_still_a_row() {
     assert!(read.outputs.is_empty());
 }
 
-/// The k9 review: `Package.resolved` pins outside packages and never makes a result stale, unless `jin.toml` declares
-/// it under `outside`, when it is compared again.
 #[test]
-fn package_resolved_keeps_its_stored_hash_unless_declared_outside() {
+fn package_resolved_keeps_its_stored_hash_only_while_tracked_and_not_declared_outside() {
     let tmp = tempfile::tempdir().unwrap();
     std::fs::create_dir(tmp.path().join("pkg")).unwrap();
     std::fs::write(tmp.path().join("pkg/Package.resolved"), "one").unwrap();
     let row = Row::new(WT, "pkg/Package.resolved", "an older pin");
-    assert_eq!(Evaluator::new(tmp.path()).current(&row), row.hash);
-    let declared = Evaluator::new(tmp.path()).with_outside(&["pkg/Package.resolved".to_string()]);
-    assert_ne!(declared.current(&row), row.hash, "a declared Package.resolved was not compared");
+    let tracked = std::collections::BTreeSet::from([row.name.clone()]);
+    let visible = || cjin_tree::CommitTree::from_paths(tracked.iter());
+    let eval = || Evaluator::with_visible(tmp.path(), visible(), &tracked);
+    for (case, evaluator, kept) in [
+        ("tracked", eval(), true),
+        ("untracked", Evaluator::with_visible(tmp.path(), visible(), &Default::default()), false),
+        ("tracked outside", eval().with_outside(std::slice::from_ref(&row.name)), false),
+    ] {
+        assert_eq!(evaluator.current(&row) == row.hash, kept, "{case}");
+    }
 }
