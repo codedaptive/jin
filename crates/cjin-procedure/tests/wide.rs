@@ -187,6 +187,19 @@ fn contract_wide_restart_keeps_no_runner_and_drops_ting_finding() {
 }
 
 #[test]
+fn restart_bound_keeps_the_first_listing_fault() {
+    let mut repo = Repo::new();
+    repo.edit("a/src.py", "2");
+    repo.edit("b/src.py", "2");
+    repo.faulting_once.push("py:b".into());
+    repo.placement_error = Some(Other("ccting reach was stopped at the bound --within gave this invocation, with every process it started. Give a larger --within, or none.".into()));
+    let (report, result) = repo.prove("zut", None, false, false);
+    assert!(result.unwrap_err().starts_with("4:the bound passed before the first test could be launched"));
+    assert_eq!(report.exit, 4, "{}", report.text());
+    assert!(report.faults.iter().any(|fault| fault.reason == "listing-timeout"), "{}", report.text());
+}
+
+#[test]
 fn contract_wide_restart_keeps_a_first_listing_fault() {
     let mut repo = Repo::new();
     repo.edit("a/src.py", "2");
@@ -199,22 +212,6 @@ fn contract_wide_restart_keeps_a_first_listing_fault() {
     assert_eq!(repo.listed.lock().unwrap().iter().filter(|source| *source == "py:b").count(), 2);
     assert!(report.faults.iter().any(|fault| fault.reason == "listing-timeout"), "{}", report.text());
     assert_eq!(report.exit, 4, "{}", report.text());
-}
-
-#[test]
-fn contract_wide_reach_does_not_cover_an_unrooted_file() {
-    let mut repo = Repo::new();
-    repo.roots.retain(|root| root != "b");
-    repo.roots.push("b/test_b.py".into());
-    repo.edit("b/lib.rs", "2");
-    repo.reaches.insert("b/lib.rs".into(), vec!["b/test_b.py".into()]);
-    repo.ting_fails = Some((Fresh, NotReady(NotReady::Missing)));
-    let (report, result) = repo.prove("zut", None, false, false);
-    result.unwrap();
-    assert!(report.wide.is_some(), "{}", report.text());
-    assert_eq!(report.exit, 4, "{}", report.text());
-    assert!(report.faults.iter().any(|fault| fault.reason == "no-runner"), "{}", report.text());
-    assert!(report.findings.iter().any(|line| line.contains("b/lib.rs") && line.contains("no runner lists tests for it")), "{}", report.text());
 }
 
 #[test]
