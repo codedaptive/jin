@@ -26,6 +26,7 @@ pub(crate) fn write(world: &World, scope: &Scope, id: &str, level: &str, changed
     let mut tests: BTreeMap<String, HeldTest> = BTreeMap::new();
     let mut outside: BTreeMap<String, String> = BTreeMap::new();
     let mut complete = held.full;
+    let mut unheld = false;
     if let Some(receipt) = &changed.receipt {
         let renewed: BTreeSet<&str> = changed.files.iter().chain(&held.whole).chain(&held.left).map(String::as_str).collect();
         for test in receipt.tests.iter().filter(|test| !held.dropped.contains(&test.test) && !held.ignored.contains(&test.test)) {
@@ -33,15 +34,17 @@ pub(crate) fn write(world: &World, scope: &Scope, id: &str, level: &str, changed
                 Some(file) => Some(file.clone()),
                 None => file_of(world, &test.test)?,
             };
+            let listed = files.values().any(|f| Some(f) == file.as_ref());
             let owner = if file.as_deref().is_some_and(|f| f.ends_with('/')) {
                 if renewed_input(world, &test.test, &renewed) {
+                    unheld |= !listed;
                     continue;
                 }
                 owner_file(world, scope, &test.test)?
             } else {
                 file.clone()
             };
-            let listed_without = files.values().any(|f| Some(f) == file.as_ref()) && !files.contains_key(&test.test);
+            let listed_without = listed && !files.contains_key(&test.test);
             let elsewhere = owner.as_deref().is_some_and(|f| scope.declared.get(f).is_some_and(|l| l != level));
             if file.as_deref().is_some_and(|f| !renewed.contains(f))
                 && owner.as_deref().is_none_or(|f| !renewed.contains(f))
@@ -55,7 +58,6 @@ pub(crate) fn write(world: &World, scope: &Scope, id: &str, level: &str, changed
         complete |= receipt.complete && held.left_out == 0;
     }
     tests.extend(held.results.into_iter().filter(|t| !held.ignored.contains(&t.test)).map(|t| (t.test.clone(), t)));
-    let mut unheld = false;
     for (test, file) in files {
         if !held.ignored.contains(test) && !tests.contains_key(test) {
             let owner = if file.ends_with('/') {

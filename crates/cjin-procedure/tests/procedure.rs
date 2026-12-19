@@ -7,7 +7,7 @@ use stand_ins::{id, ran, Repo};
 #[test]
 fn scope_errors_are_tool_faults() {
     for (name, level, zone, base, reason, slower_path) in [
-        ("unknown level", "bad", None, "HEAD", "usage", "cjin prove --level <zut|zit|rit>"),
+        ("unknown level", "bad", None, "HEAD", "unknown-level", "a listed level (zut, zit, rit), or the word added to levels in jin.toml"),
         ("unknown zone", "zut", Some("bad"), "HEAD", "usage", "cjin prove --level zut --zone <a|b>"),
         ("unknown base", "zut", None, "missing", "git", "the same command once git answers for missing, or --base <a revision git knows>"),
     ] {
@@ -24,6 +24,39 @@ fn scope_errors_are_tool_faults() {
         assert_eq!(fault.reason, reason, "{name}");
         assert_eq!(fault.slower_path, slower_path, "{name}");
     }
+}
+
+#[test]
+fn include_ignored_in_unchanged_named_zone() {
+    let mut repo = Repo::new();
+    repo.ignored.push(id("a/test_one.py"));
+    repo.include_ignored = true;
+    let (report, proved) = repo.prove("zut", Some("a"), false, false);
+    proved.unwrap();
+    assert!(ran(&report).contains(&id("a/test_one.py")), "{}", report.text());
+}
+
+#[test]
+fn receipt_is_partial_after_dropping_an_unplaced_carried_test() {
+    let mut repo = Repo::new();
+    for file in ["a/sub/unit.py", "a/gen/shared.py"] {
+        repo.states.insert(file.into(), "1".into());
+    }
+    repo.base = repo.states.clone();
+    let lost = "py:a/sub/::lost";
+    repo.outcomes.insert(lost.into(), "pass".into());
+    repo.holders.insert(lost.into(), "a/test_one.py".into());
+    let (first, proved) = repo.prove("zut", Some("a"), false, true);
+    proved.unwrap();
+    assert!(ran(&first).iter().any(|id| id == lost), "{}", first.text());
+    repo.outcomes.remove(lost);
+    repo.compiled.insert(lost.into(), vec!["a/gen/shared.py".into()]);
+    repo.edit("a/gen/shared.py", "2");
+    let (report, proved) = repo.prove("zut", Some("a"), false, false);
+    proved.unwrap();
+    let receipt = repo.store.latest_receipt("zone:a", "zut").unwrap().unwrap();
+    assert!(!receipt.tests.iter().any(|test| test.test == lost), "{}", report.text());
+    assert!(!receipt.complete, "{}", report.text());
 }
 
 #[test]
@@ -184,9 +217,10 @@ fn a_stored_pending_never_holds_its_test() {
     use cjin_store::History;
     let test = id("a/test_one.py");
     let fault = format!("{test}: the tracer could not see /bin/sync (ReadLost). Its reads are unknown. Repeat the same command. If it recurs, report this tracer fault to Jin's creator.");
-    let protected = format!("{test}: the tracer could not see /usr/bin/time (Protected). Its reads are unknown. Use a traceable copy of the program.");
-    let mixed = format!("{protected} {test} left child processes running [12]. Stop and wait for every child before the test ends.");
-    for message in [protected.as_str(), fault.as_str(), mixed.as_str(), "a/data changed while it ran"] {
+    let unannounced = format!("{test}: the tracer could not see /usr/bin/time (NotInjected). Its reads are unknown. \
+        A child did not announce its start. It may have been killed before the tracer loaded.");
+    let mixed = format!("{unannounced} {test} left child processes running [12]. Stop and wait for every child before the test ends.");
+    for message in [unannounced.as_str(), fault.as_str(), mixed.as_str(), "a/data changed while it ran"] {
         let mut repo = Repo::new();
         repo.edit("a/src.py", "2");
         repo.edit("a/data", "1");

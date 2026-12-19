@@ -61,9 +61,11 @@ impl Scope {
             let (listed, path) = if levels.is_empty() {
                 ("none".into(), "the levels line added to jin.toml: levels = [\"zut\", \"zit\", \"rit\"]".into())
             } else {
-                (levels.join(", "), format!("cjin prove --level <{}>", levels.join("|")))
+                let listed = levels.join(", ");
+                let path = format!("a listed level ({listed}), or the word added to levels in jin.toml");
+                (listed, path)
             };
-            ToolFault::new("usage", path).error(&format!("{} is not one of the levels in jin.toml (levels: {listed}).", ask.level))
+            ToolFault::new("unknown-level", path).error(&format!("{} is not one of the levels in jin.toml (levels: {listed}).", ask.level))
         })?;
         let states = world.repo.file_states(world.top).map_err(|e| crate::git_read_error::git_read_error("4", e))?;
         let files: Vec<String> = states.0.iter().filter(|(_, s)| s.as_str() != ABSENT).map(|(p, _)| p.clone()).collect();
@@ -117,7 +119,8 @@ impl Scope {
         for id in &candidates {
             let paths = scope.node(id).paths.clone();
             let levels = scope.zone_levels.clone();
-            if ask.full || scope.moved.iter().any(|file| within(&paths, file)) || scope.moved_since_receipt(world, id, &levels)? {
+            if ask.full || (ask.include_ignored && ask.zone.is_some())
+                || scope.moved.iter().any(|file| within(&paths, file)) || scope.moved_since_receipt(world, id, &levels)? {
                 scope.zones.push(id.clone());
             } else {
                 quiet.push(id.clone());

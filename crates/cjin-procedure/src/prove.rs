@@ -125,6 +125,11 @@ impl Run<'_> {
 
     fn walk(&mut self, report: &mut Report) -> Result<(), String> {
         let nodes = self.nodes();
+        if self.ask.include_ignored && self.ask.zone.is_some() && !self.ask.plan {
+            let inventory = Selection { all: Some("list ignored tests in the named zone".into()), ..Selection::default() };
+            let requests: Vec<_> = self.scope.changed.keys().map(|(id, level)| (id.clone(), level.clone(), &inventory)).collect();
+            self.list(&requests, report)?;
+        }
         let mut reaches = BTreeMap::new();
         if self.scope.wide.is_none() && !self.scope.zones.is_empty() {
             report.findings.push("Ting cannot yet tell whether the change reaches a zone's public interface.".into());
