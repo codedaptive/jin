@@ -1,14 +1,14 @@
 use super::place_names::is_method;
-use cjin_ting::Ting;
-use std::cell::Cell;
+use cjin_ting::{Ting, TingError};
 use std::collections::BTreeMap;
+use std::sync::OnceLock;
 
 pub(super) fn ask_ting(
-    ting: &dyn Ting, names: &[String], declares: bool, unders: &[String], root: &str, ours: impl Fn(&str) -> bool, failed: &Cell<bool>,
+    ting: &dyn Ting, names: &[String], declares: bool, unders: &[String], root: &str, ours: impl Fn(&str) -> bool, failed: &OnceLock<TingError>,
 ) -> Option<BTreeMap<String, Vec<String>>> {
     let mut out: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for under in unders {
-        if failed.get() {
+        if failed.get().is_some() {
             return None;
         }
         let answer = if declares {
@@ -23,8 +23,11 @@ pub(super) fn ask_ting(
                 out.entry(name).or_default().extend(paths.into_iter().filter(|p| ours(p)));
             },
             Err(e) if under != root && e.to_string().contains("nothing indexed under") => {}
-            Err(_) => failed.set(true),
+            Err(e) => {
+                let _ = failed.set(e);
+                return None;
+            }
         }
     }
-    (!failed.get()).then_some(out)
+    Some(out)
 }

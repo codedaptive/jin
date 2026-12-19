@@ -27,7 +27,7 @@ pub(crate) fn tests_for(args: &[String]) -> i32 {
         };
         let ting = cjin_ting_cli::CliTing::from_env(&ctx.repo.top);
         let declared: BTreeMap<String, Option<String>> = match &levels {
-            Some(_) => ting.test_files().map_err(crate::ting_refusal::ting_refusal)?.into_iter().map(|f| (f.path, f.level)).collect(),
+            Some(_) => ting.test_files().map_err(|e| format!("4:{e}"))?.into_iter().map(|f| (f.path, f.level)).collect(),
             None => Default::default(),
         };
         let call = StoreCall::new();

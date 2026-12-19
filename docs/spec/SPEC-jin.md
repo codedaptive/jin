@@ -566,8 +566,14 @@ call whose size grows with the repository (rule 10.9). [r70, r86]
 8.1 A file outside the repository makes a result stale only when `jin.toml` declares it under `outside`. Tools,
 packages, compilers and other repositories' source never do: their own tests answer for them. [r10]
 
+The same holds while a run runs: a change to an undeclared file outside the repository is never a change to the
+run's inputs (rule 12.2), whether a test read it, the compiler is it, or it is a utility a test started. [answer]
+
 8.2 A declared `outside` file is compared by its bytes. A declaration wins over every exclusion, lock and toolchain
 files included: the repository asked for it. [r25]
+
+A declared `outside` file that is absent is compared as absent. Its being created is a change, as its being removed
+is, both between runs and while a run runs (rule 12.2). [answer]
 
 8.3 A changed declared `outside` file makes the receipt that carries it stale, even when the zone's code hash
 matches. [r23]
@@ -911,6 +917,10 @@ Windows on Ctrl-C, Ctrl-Break or the closing of its console. [Bob, answer]
 - **What it ended is not a fault.** A run it ended (a call to Ting or git included) is counted among the runs it
   ended, never as a tool fault or a stop. A stop or a tool fault the call met before the signal still outranks exit 5
   (rule 9.1).
+- **What ends after the signal counts as ended.** A call to Ting or git that ends after the signal was received,
+  however it ends (a signal, an exit code, or an answer read within rule 10.12's grace), is counted among the runs Jin
+  ended. It is never a tool fault, and Jin acts on no answer it gave. A test run that ends in the grace keeps what
+  finished, as above.
 - **The grace** is 2 seconds from the first signal. A program started after the signal was received is stopped as any
   other.
 - **A second signal** while it ends them cuts the grace short: what still runs is killed at once, and then it exits.
@@ -936,6 +946,13 @@ the program has exited, Jin reads its output for at most 2 seconds more, and und
 - **What came later.** Whatever is written to that output after Jin stops reading is not read and not kept.
 - **The process left running.** Jin does not stop it for holding the output. Rule 10.10 ends processes for a test
   Jin stops.
+- **A process left running never changes the answer.** Whether or not it held the output, a test's outcome, a
+  listing and a build are judged only by what was read and the exit status. A process left behind never makes a test
+  pending, a listing pending or a build failed.
+- **Jin removes what it started.** When a test run, a listing or a build that Jin traces ends on its own, Jin ends
+  every process it left running, once its output has been read, as rule 10.10 ends them for a test Jin stops. This is
+  not said: only a process that held the output is named, on the line below. A git or Ting call is not traced, and
+  what it leaves running is left.
 - **What is said.** Each call says it in one line. The line names, once each, the programs whose output was held open
   after they exited and the processes that held it, by program and process id where the system tells which process.
   It says that what came later was not read.
@@ -968,6 +985,11 @@ when it started. A Jin that finds such a mark checks that process. When it is go
 that started later, the mark is stale: Jin clears it, removes what that process left half made (a cache copy never
 moved into place), and goes on as if the mark were not there. Jin never waits on a stale mark, and goes around a
 live one by the path its rule names. [Bob]
+
+A lock the system holds for a process, such as a file lock, is a mark that checks itself: the system drops it when
+the process ends, so taking it is the check, and it needs no process id or start time beside it. Such a lock is the
+mark only when nothing reads the lock file's presence or contents as work in progress. A Jin that takes a lock a dead
+process held still removes what that process left half made. [answer]
 
 ## 11. Runners and languages
 
@@ -1026,12 +1048,19 @@ This holds for every program Jin traces, the steps of a build included, and for 
   The run goes on untraced, as a tool Jin cannot trace does, and Jin names the fault.
 - **A tracer the system does not let trace** is the system's protection, not a fault in the tracer. The run goes on
   untraced, as above, and is not named as a fault.
+- **A program whose inputs nothing tells** is one that a test started, that the repository builds and that Jin had
+  not seen before, when neither its compiler's trace nor its dependency file (`.d`) is there to say what it is built
+  from. Cargo removing the dependency file is one cause. The test's result is kept, failure or pass. Jin takes it to
+  cover every file the repository tracks, so any change to the repository makes it stale, and Jin never keeps it
+  against inputs it does not know. Jin names the program, with `inputs not known` as the reason. A later build that
+  Jin sees, traced or with its dependency file, tells what the program is built from, and from then on the test's
+  result covers what it covers as usual.
 - **None of these is ever a tool fault that ends the call, or a refusal** (rule 14.6).
 
 The test runs as usual and its result is stored; only the reads the tracer did not see go unobserved. It is never
-held back, and never left without a result, for any of these reasons. A test that a stored result holds back for one
-of these reasons alone, saved by an earlier Jin, is held no longer: it runs at its next selection. A test held back
-for any other reason, alone or beside one of these, stays held. What such a test covers comes from what it is built
+held back, and never left without a result, for any of these reasons. No stored result holds a test back: a test an
+earlier Jin held back, for one of these reasons or any other, is held no longer and runs at its next selection, as a
+test left to run does (rule 12.2). What such a test covers comes from what it is built
 from, from Ting, and from the reads that were observed. Each call says it once, one line per cause, whichever
 runners met it: one line naming the test tools that ran untraced; one line naming each protected program and each
 tool's sandbox once; and one line naming each program the tracer could not see through a fault of its own, with the
@@ -1212,7 +1241,9 @@ tell which store is its own. A call that needs neither, such as `new-test`, goes
 next part of a Cargo file split under rule 10.9.
 
 Where Jin must run a test again to establish what a newly discovered program was built from, the first run supplies
-no pass. A failure it reported is kept (rule 4.21).
+no pass. A failure it reported is kept (rule 4.21). Where no run would tell, because nothing says what the program
+is built from, Jin does not run the test again. The result is kept and taken to cover every file the repository
+tracks (rule 11.5).
 
 A run during which a file it read or is built from changed is not kept: it may have read the file in one state and be
 stored against another. Its tests are left to run, and the next call runs them again, since what they read has
@@ -1368,6 +1399,7 @@ The feedback, by the rule that makes it:
 | A file the tool cannot collect, with what it printed; a listing that read a file git does not track | 11.6 |
 | `Ting cannot yet say whether <test> reaches <zone> through its interface` | 4.12 |
 | What the store could not use, and why; its tests run fresh | 12.3 |
+| A run not kept because a file it read or is built from changed while it ran: the file, and the tests left to run | 12.2 |
 | A change that reaches a zone's public interface | 5.3 |
 | A level with no tests holds | 5.8 |
 | A program the tracer could not see through a fault of its own: the reason, and the tests whose results stand | 11.5 |
@@ -1388,6 +1420,7 @@ The feedback, by the rule that makes it:
 | `code slop warning: test too deep`, printed first | 13.4 |
 | A fault log Jin could not write, once per call | 13.5 |
 | Reads not observed: test tools run untraced, and programs the system protects from tracing | 11.5 |
+| A program whose inputs nothing tells: the program, `inputs not known`, and the tests whose results cover the repository | 11.5 |
 | Which commit's test build cache a run started from, or that it had none | 11.10 |
 | A Cargo test binary whose listing Jin could not read: the binary, the listing and the line | 11.11 |
 | A test file run still going, on standard error at 30 seconds and at each doubling | 13.6 |
