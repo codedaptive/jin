@@ -166,9 +166,9 @@ impl Repo {
 
     pub fn with_world<R>(&self, act: impl FnOnce(&World) -> R) -> R {
         let config = self.config();
-        let mut files: Vec<TestFile> = TESTS.iter().map(|(f, l)| TestFile { path: f.to_string(), level: Some(l.to_string()) }).collect();
-        files.extend(self.undeclared.iter().map(|f| TestFile { path: f.clone(), level: None }));
-        files.extend(self.declared.iter().map(|(f, l)| TestFile { path: f.clone(), level: Some(l.clone()) }));
+        let mut files: Vec<TestFile> = TESTS.iter().map(|(f, _)| TestFile::new(*f)).collect();
+        files.extend(self.undeclared.iter().map(TestFile::new));
+        files.extend(self.declared.iter().map(|(f, _)| TestFile::new(f)));
         let mut levels: BTreeMap<String, Option<String>> = BTreeMap::new();
         for (path, level) in TESTS {
             levels.entry(path.into()).or_insert(Some(level.into()));
