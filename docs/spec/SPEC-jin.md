@@ -566,8 +566,14 @@ call whose size grows with the repository (rule 10.9). [r70, r86]
 8.1 A file outside the repository makes a result stale only when `jin.toml` declares it under `outside`. Tools,
 packages, compilers and other repositories' source never do: their own tests answer for them. [r10]
 
+The same holds while a run runs: a change to an undeclared file outside the repository is never a change to the
+run's inputs (rule 12.2), whether a test read it, the compiler is it, or it is a utility a test started. [answer]
+
 8.2 A declared `outside` file is compared by its bytes. A declaration wins over every exclusion, lock and toolchain
 files included: the repository asked for it. [r25]
+
+A declared `outside` file that is absent is compared as absent. Its being created is a change, as its being removed
+is, both between runs and while a run runs (rule 12.2). [answer]
 
 8.3 A changed declared `outside` file makes the receipt that carries it stale, even when the zone's code hash
 matches. [r23]
