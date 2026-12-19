@@ -63,9 +63,9 @@ impl BuildFiles {
         Ok(Self { target, outputs, generated, directories, search })
     }
 
-    fn generated_by(&self, file: &Path, package: &Value, kind: &str) -> Result<&[usize], String> {
+    fn generated_by(&self, file: &Path, kind: &str) -> Result<&[usize], String> {
         let mut matches = self.generated.iter().filter(|(_, dir, _)| file.starts_with(dir));
-        if matches.clone().any(|(id, _, _)| id == package || kind == cjin_rows::STAT) {
+        if kind == cjin_rows::STAT && matches.clone().next().is_some() {
             return Ok(&[]);
         }
         match matches.next() {
@@ -116,7 +116,7 @@ impl BuildFiles {
             {
                 return false;
             } else {
-                self.generated_by(&file, &unit.message["package_id"], kind)
+                self.generated_by(&file, kind)
             };
             match owners {
                 _ if *kind != cjin_rows::LIST && absent(&file) => {}
