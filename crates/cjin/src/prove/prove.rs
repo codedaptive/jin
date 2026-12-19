@@ -31,6 +31,7 @@ pub(crate) fn prove(args: &ProveArgs) -> i32 {
             Err(message) => return crate::verbs::problem(report, &message, args.json, true),
         }
     }
+    crate::named_fault::named_fault(&mut report);
     crate::answer::answer(&format!("{}\n", if args.json { report.json() } else { report.text() }), report.exit)
 }
 

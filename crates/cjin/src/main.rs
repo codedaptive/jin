@@ -11,6 +11,9 @@ mod git_fault;
 mod git_fault_tests;
 mod internal_path;
 mod missing_reads;
+mod named_fault;
+#[cfg(test)]
+mod named_fault_tests;
 mod output_deadline;
 mod protected_note;
 #[cfg(test)]
