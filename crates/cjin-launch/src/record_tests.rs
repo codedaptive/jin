@@ -41,6 +41,7 @@ fn record_drops_the_whole_file_run_only_for_left_out_reads() {
                 Completed { case, why: &[], run: TestRun {
                     reason: None, input_gap: 0, outcome: if case == &a || outcome != "skipped" { outcome } else { "pass" }.into(), why: String::new(), output: String::new(),
                     leftovers: vec![], duration_ms: 1, rows, group,
+                    untracked: Vec::new(),
                 } }
             }).collect();
         record(&launch, &db, "host", &mut report, runs, &mut omitted, &OnceLock::new());

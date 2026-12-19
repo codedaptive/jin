@@ -27,6 +27,7 @@ fn response(case: &TestCase) -> Result<TestRun, RunError> {
         output: case.id.clone(), why: String::new(), duration_ms: 1,
         leftovers: vec![format!("{}.tmp", case.id)],
         rows: vec![Row::new(WT, &case.id, "hash")], group: None,
+        untracked: Vec::new(),
     })
 }
 
