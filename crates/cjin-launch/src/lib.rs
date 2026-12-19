@@ -1,7 +1,13 @@
+mod bounded_attempts;
 mod files;
 mod outcome;
+#[cfg(test)]
+mod outcome_tests;
 mod record;
+mod retry_alone;
 mod schedule;
+#[cfg(test)]
+mod schedule_tests;
 
 use cjin_cases::TestCase;
 use cjin_report::Report;
@@ -10,6 +16,12 @@ use cjin_store::*;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
 use std::time::Duration;
+
+type Attempt = Result<TestRun, RunError>;
+
+fn stops(error: &RunError) -> bool {
+    matches!(error, RunError::Fatal(_))
+}
 
 #[derive(Default)]
 pub struct Launch {
@@ -72,7 +84,8 @@ impl Launch {
                 learn_programs(db, case, programs, &unusable);
             }
         };
-        let started = schedule::schedule(&units, jobs, &this.exclusive, |unit| this.need(unit), ready, run, learn, LEARNING, |unit, attempts| {
+        let started = schedule::schedule(&units, jobs, &this.exclusive, |unit| this.need(unit), ready,
+            cjin_runner::stop_requested, run, learn, LEARNING, |unit, attempts| {
             let start = starts[unit];
             let mut completed = Vec::new();
             let mut go_on = true;

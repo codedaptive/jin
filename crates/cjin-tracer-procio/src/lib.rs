@@ -1,10 +1,8 @@
-//! Execute a traced process in a scratch home.
 use std::collections::BTreeSet;
 use cjin_tracer::{Traced, Tracer};
 use procio::{CleanRun, Cmd, Outcome, ReadKind, RunSpec};
 use std::path::Path;
 use std::time::Duration;
-/// Runs commands with procio and translates its trace into input kinds.
 pub struct Procio;
 impl Tracer for Procio {
     fn trace(
@@ -39,8 +37,6 @@ impl Tracer for Procio {
         }
         cmd.env.extend(env.iter().map(|(k, v)| (k.into(), v.into())));
         if let Some(tools) = tools {
-            // A nested Jin inherits the outer runner's PATH. Only this run's copies
-            // should take precedence over the installed programs.
             let inherited = std::env::var_os("PATH").unwrap_or_default();
             let outer = std::env::var_os("JIN_TOOLS").map(std::path::PathBuf::from);
             let dirs = std::env::split_paths(&inherited).filter(|dir| Some(dir) != outer.as_ref());
@@ -53,11 +49,8 @@ impl Tracer for Procio {
         }
         static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-        // A short temporary folder of the test's own: Unix socket paths are limited to about 100 bytes, and the
-        // scratch home's folder is long.
         let tmp = std::path::PathBuf::from(format!("/tmp/cj-{}-{n}", std::process::id()));
         let _ = std::fs::create_dir_all(&tmp);
-        // Capture both spellings before the test can remove the folder or replace it.
         let real_tmp = tmp.canonicalize().ok();
         cmd.env.push(("TMPDIR".into(), tmp.clone().into_os_string()));
         let log = std::env::temp_dir().join(format!("cjin-run-{}-{n}.log", std::process::id()));
@@ -83,15 +76,7 @@ impl Tracer for Procio {
         created.extend(real_tmp);
         let _ = std::fs::remove_dir_all(&tmp);
         created.insert(tmp);
-        let (code, why) = match &run.report.outcome {
-            Outcome::Exited { code } => (Some(*code), String::new()),
-            Outcome::Hung if quiet.is_some() => (None, format!("it wrote nothing for {} s", quiet.unwrap_or_default().as_secs())),
-            Outcome::Hung => (None, "it stopped answering".to_string()),
-            Outcome::OverLimit => (None, format!("it passed its {} s deadline", limit.as_secs())),
-            Outcome::KilledByOther { signal } => (None, format!("signal {signal}")),
-            Outcome::NotInstalled => (None, format!("{program} is not installed")),
-            Outcome::CouldNotStart { reason } => (None, format!("{program} could not start: {reason}")),
-        };
+        let (code, why) = describe(&run.report.outcome, program, limit, quiet);
         let unseen = run.unseen.iter().map(|u| {
             #[cfg(target_os = "macos")]
             if let Some(copy) = run.tool_copies.get(&u.program)
@@ -132,6 +117,19 @@ impl Tracer for Procio {
             leftovers: run.leftovers,
             unseen,
         }
+    }
+}
+
+fn describe(outcome: &Outcome, program: &str, limit: Duration, quiet: Option<Duration>) -> (Option<i32>, String) {
+    match outcome {
+        Outcome::Exited { code } => (Some(*code), String::new()),
+        Outcome::Hung if quiet.is_some() => (None, format!("it wrote nothing for {} s", quiet.unwrap_or_default().as_secs())),
+        Outcome::Hung => (None, "it stopped answering".to_string()),
+        Outcome::OverLimit if procio::stop_requested() => (None, "Jin was told to stop".to_string()),
+        Outcome::OverLimit => (None, format!("it passed its {} s deadline", limit.as_secs())),
+        Outcome::KilledByOther { signal } => (None, format!("signal {signal}")),
+        Outcome::NotInstalled => (None, format!("{program} is not installed")),
+        Outcome::CouldNotStart { reason } => (None, format!("{program} could not start: {reason}")),
     }
 }
 

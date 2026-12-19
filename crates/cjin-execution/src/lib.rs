@@ -2,6 +2,7 @@ mod begin;
 mod check;
 mod changes;
 mod command;
+mod compiler_tool;
 mod execute;
 mod refused;
 mod stop;

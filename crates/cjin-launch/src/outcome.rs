@@ -1,13 +1,11 @@
-//! What one test's attempt leaves: a run to save, a test left pending, or a stop.
 use cjin_cases::TestCase;
 use cjin_report::Report;
 use cjin_runner::{RunError, TestRun};
 use cjin_store::*;
 use std::sync::OnceLock;
 
-/// What the launches gathered besides the runs: the refusal messages, how many were refused, the faults, whether the
-/// tracer failed, how many file runs were started, and the first infrastructure failure.
 pub(crate) struct Left {
+    pub told: fn() -> bool,
     pub refusals: Vec<String>,
     pub refused: usize,
     pub faults: Faults,
@@ -19,7 +17,10 @@ pub(crate) struct Left {
 
 impl Default for Left {
     fn default() -> Self {
-        Left { refusals: Vec::new(), refused: 0, faults: Faults::new(), tracer_fault: false, launched: 0, stopped: 0, result: Ok(()) }
+        Left {
+            told: cjin_runner::stop_requested, refusals: Vec::new(), refused: 0, faults: Faults::new(),
+            tracer_fault: false, launched: 0, stopped: 0, result: Ok(()),
+        }
     }
 }
 
@@ -50,11 +51,11 @@ impl Left {
                 Ok(None)
             }
             Err(RunError::Bounded { message, .. }) => {
-                pending(report, why.to_vec());
-                if !report.findings.contains(&message) {
-                    report.findings.push(message);
-                }
-                self.stopped += 1;
+                self.ended(case, why, message, report);
+                Ok(None)
+            }
+            Err(RunError::Fatal(message)) if (self.told)() && cjin_runner::ended_by_stop(&message) => {
+                self.ended(case, why, message, report);
                 Ok(None)
             }
             Err(RunError::Fatal(error)) => {
@@ -82,6 +83,14 @@ impl Left {
                 Ok(None)
             }
         }
+    }
+
+    fn ended(&mut self, case: &TestCase, why: &[String], message: String, report: &mut Report) {
+        report.pending.push((case.clone(), why.to_vec()));
+        if !report.findings.contains(&message) {
+            report.findings.push(message);
+        }
+        self.stopped += 1;
     }
 
     fn refuse_learned(&mut self, case: &TestCase, programs: &[String], report: &mut Report) {

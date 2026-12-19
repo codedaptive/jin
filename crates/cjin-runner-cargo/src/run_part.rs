@@ -35,7 +35,7 @@ fn unfinished(run: &TestRun, stop: Option<cjin_execution::Stop>, cases: &[&TestC
     let mut kept: Vec<Option<TestRun>> = ended.into_iter()
         .map(|ended| ended.map(|(outcome, output)| TestRun { duration_ms: each, outcome, output, why: String::new(), ..run.clone() }))
         .collect();
-    if stop == Some(cjin_execution::Stop::Bound) {
+    if matches!(stop, Some(cjin_execution::Stop::Bound | cjin_execution::Stop::Signal)) {
         return RunError::Bounded { message: run.why.clone(), kept };
     }
     if let (true, Some(at)) = (quiet, running) {

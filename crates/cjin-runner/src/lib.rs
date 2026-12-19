@@ -1,5 +1,13 @@
-//! Listing a source and executing an individual case.
 mod bounded;
+mod ended;
+mod ended_output;
+#[cfg(test)]
+mod ended_output_tests;
+mod run_bounded;
+mod stop_family;
+mod too_late;
+mod wait_watched;
+mod waited;
 mod family;
 pub use family::Family;
 mod limits;
@@ -7,10 +15,6 @@ mod merged;
 mod arg_max;
 pub use arg_max::arg_max;
 mod names_per_list;
-pub use names_per_list::NAMES_PER_LIST;
-pub use bounded::{own_group, run_bounded, stop_tree, wait_bounded, wait_watched, Ended, Pipes, Waited, Watch};
-pub use merged::run_bounded_merged;
-pub use limits::{bound_invocation, build_limit, deadline, past_limit, request_stop, stop_requested, stopped_at_bound, test_limit, BUILD_DEADLINE, TEST_DEADLINE};
 mod told_to_stop;
 #[cfg(test)]
 mod told_to_stop_tests;
@@ -19,6 +23,14 @@ mod ended_by_stop;
 #[cfg(test)]
 mod ended_by_stop_tests;
 pub use ended_by_stop::ended_by_stop;
+pub use names_per_list::NAMES_PER_LIST;
+pub use bounded::{own_group, stop_tree, Pipes, Watch};
+pub use ended::Ended;
+pub use run_bounded::run_bounded;
+pub use wait_watched::wait_watched;
+pub use waited::Waited;
+pub use merged::run_bounded_merged;
+pub use limits::{bound_invocation, build_limit, deadline, past_limit, request_stop, stop_requested, stopped_at_bound, test_limit, BUILD_DEADLINE, TEST_DEADLINE};
 mod runner;
 mod uncollected;
 pub use runner::Runner;
