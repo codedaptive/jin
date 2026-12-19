@@ -1,4 +1,5 @@
 mod declaration;
+mod from_error;
 mod not_ready;
 mod not_yet_why;
 mod passage;
@@ -18,6 +19,8 @@ pub use note::Note;
 pub use ting::Ting;
 pub use ting_error::TingError;
 
+#[cfg(test)]
+mod from_error_tests;
 #[cfg(test)]
 mod not_ready_tests;
 #[cfg(test)]
