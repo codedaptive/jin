@@ -109,6 +109,7 @@ impl Left {
             outcome: "error".into(), reason: Some(reason),
             why: "the runner gave no result for it, so it is an error and never a pass".into(),
             output: String::new(), duration_ms: 0, rows: vec![], group: None, leftovers: vec![], input_gap: 0,
+            untracked: Vec::new(),
         }
     }
 

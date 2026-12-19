@@ -100,6 +100,7 @@ fn fake_lists_and_runs_one_case() {
         duration_ms: 10,
         rows: vec![row.clone()],
         group: None,
+        untracked: Vec::new(),
     };
     let id = python::ID;
     let mut runner = runner_fake::Fake { rows: vec![row.clone()], results: [(id.into(), Ok(result))].into(), ..Default::default() };

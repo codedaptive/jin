@@ -44,15 +44,18 @@ fn take_distinguishes_missing_ambiguous_and_gone_results() {
     let kept = |output: &str| Some(TestRun {
         reason: Some(Reason::Reported), outcome: "fail".into(), output: output.into(), duration_ms: 1,
         why: "assertion failed".into(), rows: vec![], group: None, leftovers: vec![], input_gap: 0,
+        untracked: Vec::new(),
     });
     let pass = || Some(TestRun {
         reason: Some(Reason::Reported), outcome: "pass".into(), output: String::new(), duration_ms: 1,
         why: String::new(), rows: vec![], group: None, leftovers: vec![], input_gap: 0,
+        untracked: Vec::new(),
     });
     let unknown = |reason| Some(TestRun {
         reason: Some(reason), outcome: "error".into(), output: String::new(), duration_ms: 0,
         why: "the runner gave no result for it, so it is an error and never a pass".into(),
         rows: vec![], group: None, leftovers: vec![], input_gap: 0,
+        untracked: Vec::new(),
     });
     let gone = "dropped p:t: the run of its file collected no test by that id, so it is gone and nothing is stored for it";
     for (error, expected, findings) in [
