@@ -19,6 +19,8 @@ use command_fixture::{fixture, fixture_top, script, work_folder};
 mod artifacts;
 #[path = "commands/build_inputs.rs"]
 mod build_inputs;
+#[path = "commands/build_output_missing.rs"]
+mod build_output_missing;
 #[path = "commands/dep_info_gone.rs"]
 mod dep_info_gone;
 #[path = "commands/program_dep_info_gone.rs"]
