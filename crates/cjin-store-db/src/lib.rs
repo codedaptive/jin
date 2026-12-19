@@ -7,6 +7,7 @@ mod unclosed_call_records;
 mod check;
 mod continuing_proof;
 mod decode_states;
+mod digest_env;
 mod failure;
 mod read;
 mod read_receipt;
@@ -55,7 +56,8 @@ pub use open_store::open_store;
 pub use store_path::store_path;
 
 pub struct Database(Db, i32, Deadline, std::sync::OnceLock<cjin_store::Unusable>);
-const VERSION: i32 = 10;
+const VERSION: i32 = 11;
+const ENV_DIGEST: i32 = 11;
 const CALLER_ENV: i32 = 10;
 const RETENTION: i32 = 9;
 const CALLS: i32 = 8;
