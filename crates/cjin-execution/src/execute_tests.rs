@@ -69,7 +69,7 @@ fn execute_refuses_a_run_whose_declared_outside_file_changed() {
             program: "python".into(), cases: 1, args: vec![], cwd: "/repo".into(), env: vec![],
             rows: vec![], graph: None, quiet: None, grace: Duration::ZERO,
         };
-        match execute(&ctx, &case, SystemTime::UNIX_EPOCH, command, |_| Ok(()), &|_| {}) {
+        match execute(&ctx, &case, SystemTime::UNIX_EPOCH, command, |_| Ok(()), &|_| {}, &|_| {}) {
             Err(refused) if pending => {
                 assert!(matches!(refused.error, RunError::Pending { tree_changed: true, retry_on_change: Some(ref rows), .. }
                     if rows.iter().any(|r| r.kind == OUT && r.name == MODEL)), "{label}: {:?}", refused.error);
@@ -99,7 +99,7 @@ fn execute_keeps_results_without_a_trace() {
             ..Default::default()
         }]);
         let ctx = Execution {
-            config: &Default::default(), tracked: &BTreeSet::new(), evaluator: &Source { untracked },
+            config: &Default::default(), tracked: &BTreeSet::new(), evaluator: &Source { untracked, ..Default::default() },
             state: Path::new("/state"), tracer: &tracer, tools: None, events: None,
         };
         let case = TestCase {

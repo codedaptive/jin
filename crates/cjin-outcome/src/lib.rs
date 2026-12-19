@@ -21,8 +21,7 @@ pub fn cargo_outcome(code: Option<i32>, output: &str, name: &str) -> (String, St
         let summary = own.lines().rev().find(|l| l.trim_start().starts_with("test result:")).unwrap_or_default();
         let count = |word: &str| count_before(summary, word);
         let result = verdict(code, count("passed"), count("failed"), count("ignored"), 0, summary);
-        let beside_a_skip = count("ignored") > 0 && count("passed") + count("failed") > 0;
-        if result.0 != "error" || beside_a_skip {
+        if result.0 != "error" {
             return result;
         }
     }
@@ -57,7 +56,12 @@ pub fn cargo_file(code: Option<i32>, output: &str, names: &[&str]) -> Option<Vec
             if summary.replace(result).is_some() { return None; }
             active = None;
         } else if let Some((name, status)) = line.strip_prefix("test ").and_then(|s| s.rsplit_once(" ... ")) {
-            let outcome = match status { "ok" => "pass", "FAILED" => "fail", _ => return None };
+            let outcome = match status {
+                "ok" => "pass",
+                "FAILED" => "fail",
+                s if s == "ignored" || s.starts_with("ignored, ") => "skipped",
+                _ => return None,
+            };
             if verdicts.insert(name, outcome).is_some() { return None; }
         } else if let Some(name) = line.strip_prefix("---- ").and_then(|l| l.strip_suffix(" stdout ----")) {
             if failures.insert(name, String::new()).is_some() { return None; }
@@ -71,10 +75,11 @@ pub fn cargo_file(code: Option<i32>, output: &str, names: &[&str]) -> Option<Vec
         }
     }
     let failed = verdicts.values().filter(|&&v| v == "fail").count();
+    let skipped = verdicts.values().filter(|&&v| v == "skipped").count();
     let summary = summary?;
     if verdicts.len() != names.len() || code != Some(if failed == 0 { 0 } else { 101 })
-        || count_before(summary, "passed") as usize != names.len() - failed
-        || count_before(summary, "failed") as usize != failed || count_before(summary, "ignored") != 0
+        || count_before(summary, "passed") as usize != names.len() - failed - skipped
+        || count_before(summary, "failed") as usize != failed || count_before(summary, "ignored") as usize != skipped
         || !summary.starts_with(if failed == 0 { "ok." } else { "FAILED." })
         || failures.keys().any(|name| verdicts.get(name) != Some(&"fail")) {
         return None;

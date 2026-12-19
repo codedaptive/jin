@@ -132,10 +132,24 @@ fn cargo_requires_exact_name_count_and_exit() {
     let ignored = "\nrunning 1 test\ntest one ... ignored\n\n\
                    test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n";
     assert_eq!(cargo_outcome(Some(0), ignored, "one"), ("skipped".into(), String::new()));
-    let both = "test one ... ok\ntest result: ok. 1 passed; 0 failed; 1 ignored";
-    let (outcome, why) = cargo_outcome(Some(0), both, "one");
-    assert_eq!(outcome, "error");
-    assert!(why.contains("did not run exactly one test"), "{why}");
+    for (code, output, outcome) in [
+        (0, "test one ... ok\ntest result: ok. 1 passed; 0 failed; 1 ignored", "pass"),
+        (0, "test other ... ignored\ntest one ... ok\ntest result: ok. 1 passed; 0 failed; 1 ignored", "pass"),
+        (101, "test one ... FAILED\ntest other ... ok\ntest result: FAILED. 1 passed; 1 failed; 0 ignored", "fail"),
+        (0, "test one ... ignored\ntest other ... ok\ntest result: ok. 1 passed; 0 failed; 1 ignored", "skipped"),
+    ] {
+        let (actual, why) = cargo_outcome(Some(code), output, "one");
+        assert_eq!(actual, outcome, "{output}");
+        assert!(!why.contains("did not run exactly"), "{output}: {why}");
+    }
+    let file = "running 3 tests\ntest a ... ok\ntest b ... ignored\ntest c ... ignored, needs input\n\n\
+                test result: ok. 1 passed; 0 failed; 2 ignored\n";
+    assert_eq!(cargo_file(Some(0), file, &["a", "b", "c"]), Some(vec![
+        ("pass".into(), "test a ... pass".into()),
+        ("skipped".into(), "test b ... skipped".into()),
+        ("skipped".into(), "test c ... skipped".into()),
+    ]));
+    assert_eq!(cargo_file(Some(0), "test a ... ok\ntest b ... ignored\n\ntest result: ok. 2 passed; 0 failed; 0 ignored\n", &["a", "b"]), None);
     let doctest = "src/lib.rs - parse (line 5)";
     for (name, mode, code, status, summary, expected) in [
         ("one", " - should panic", 0, "ok", "ok. 1 passed; 0 failed", "pass"),
