@@ -57,7 +57,7 @@ mod ended_by_stop;
 mod ended_by_stop_tests;
 pub use ended_by_stop::ended_by_stop;
 pub use names_per_list::NAMES_PER_LIST;
-pub use bounded::{own_group, stop_tree, wait_bounded, wait_watched, Waited, Watch};
+pub use bounded::{own_group, stop_tree, wait_watched, Waited, Watch};
 pub use drained::Drained;
 pub use ended::Ended;
 pub use held_open::held_open;

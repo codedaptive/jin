@@ -67,7 +67,7 @@ impl Runner for Pytest<'_> {
             ctx.tools,
         );
         if cjin_runner::stop_requested() {
-            return Err(ListingError::Fatal(cjin_runner::told_to_stop(&format!("Listing {root}"))));
+            return Err(cjin_runner::told_to_stop(&format!("Listing {root}")).into());
         }
         let (nodes, reports) = match collection(&run.output, run.code) {
             Ok(found) => (found.nodes, Ok(found.uncollected)),

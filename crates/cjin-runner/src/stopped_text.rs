@@ -5,9 +5,14 @@ pub fn stopped_text(what: &str, limit: Duration, bounded: bool, reason: &str) ->
         return format!("{what} was stopped at the bound --within gave this invocation, with every process it started. Give a larger --within, or none.");
     }
     let s = limit.as_secs();
-    let m = limit.as_nanos().div_ceil(Duration::from_secs(30).as_nanos()).max(1);
+    let slower = if reason == "git" {
+        "the same command once git answers".to_owned()
+    } else {
+        let m = limit.as_nanos().div_ceil(Duration::from_secs(30).as_nanos()).max(1);
+        format!("[limits] build = \"{m}m\" in jin.toml")
+    };
     format!("4:{what} was stopped at the {s} s deadline, with every process it started.\n\
-             tool fault: {reason}; slower path: [limits] build = \"{m}m\" in jin.toml")
+             tool fault: {reason}; slower path: {slower}")
 }
 
 #[cfg(test)]
