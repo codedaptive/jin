@@ -8,7 +8,7 @@ where
         "skipped" => Ok(true),
         "error" => Ok(output()?.into_iter().any(|text| {
             let text = text.as_ref();
-            text.contains("the test was skipped when run") || pytest_skip(text) || cargo_ignored(text)
+            text.contains("the test was skipped when run") || pytest_skip(text)
         })),
         _ => Ok(false),
     }
@@ -34,17 +34,6 @@ fn pytest_skip(text: &str) -> bool {
         }
     }
     skipped
-}
-
-fn cargo_ignored(text: &str) -> bool {
-    let tokens: Vec<_> = text.lines()
-        .map(|line| line.strip_prefix(NOT_ONE).unwrap_or(line).trim_start())
-        .filter(|line| line.starts_with("test result:"))
-        .flat_map(|line| line.split(|c: char| c.is_whitespace() || matches!(c, ',' | ';')).filter(|word| !word.is_empty()))
-        .collect();
-    let count = |word: &str| tokens.windows(2).filter(|pair| pair[1] == word)
-        .filter_map(|pair| pair[0].parse::<u32>().ok()).sum::<u32>();
-    count("ignored") > 0 && count("passed") == 0 && count("failed") == 0
 }
 
 #[cfg(test)]
