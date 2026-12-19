@@ -92,7 +92,8 @@ fn an_edit_keeps_in_flight_results_and_later_launches() {
     let observations = db.observations_of(&ids).unwrap();
     assert_eq!(observations.len(), 5);
     let index = db.registrations_of(&ids).unwrap().latest_key;
-    assert_eq!(observations[&("p:2".into(), index["p:2"].clone())][0].outcome, "error");
+    let cjin_store::Newest::Usable(key) = &index["p:2"] else { panic!("p:2: newest unusable") };
+    assert_eq!(observations[&("p:2".into(), key.clone())][0].outcome, "error");
     assert_eq!(db.pending_of(&ids).unwrap()["p:1"], ("edited".into(), vec![Row::new(WT, "file", "after")]));
     assert_eq!(report.findings.len(), 6);
     assert!(report.findings.iter().any(|f| f == "edited") && report.findings.iter().any(|f| f == "unknown test p:2"));

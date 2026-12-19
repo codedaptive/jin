@@ -69,7 +69,7 @@ pub fn discover_all<'a>(
                             }
                             refused.messages.push(format!("{source}: {}", error.trim_start_matches("3:")));
                             let cause = gone_files(current, db, &db.inventories_of(&source)?, error);
-                            refused.fatal.get_or_insert(cause);
+                            refused.fatal.get_or_insert_with(|| listing_cause(cause));
                             continue;
                         }
                         Err(ListingError::Pending { message, mut tests, .. }) => {
@@ -106,6 +106,18 @@ pub fn discover_all<'a>(
     }
     refused.store = missing.said();
     Ok((tests, relisted, ignored.into_iter().collect(), refused))
+}
+
+fn listing_cause(cause: String) -> String {
+    if cause.starts_with("1:") {
+        return cause;
+    }
+    let text = cause.trim_start_matches("3:");
+    if cjin_cases::ToolFault::from_text(text).is_some() {
+        format!("4:{text}")
+    } else {
+        cjin_cases::ToolFault::internal().error(text)
+    }
 }
 
 fn enclosing(root: &str) -> Vec<String> {

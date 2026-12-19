@@ -11,6 +11,8 @@ mod hold;
 mod prune;
 #[path = "place.rs"]
 mod place;
+#[path = "cached_build.rs"]
+mod cached_build;
 #[path = "fill.rs"]
 mod fill;
 

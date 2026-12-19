@@ -4,19 +4,6 @@ use crate::traced_run::TracedRun;
 use crate::RunSpec;
 
 pub fn run_traced_measured(spec: &RunSpec, clean: &CleanRun) -> Measured<TracedRun> {
-    if crate::stop_requested() {
-        let run = TracedRun {
-            report: crate::not_launched::NOT_LAUNCHED,
-            processes: Default::default(),
-            read: Default::default(),
-            kinds: Default::default(),
-            unseen: vec![],
-            #[cfg(target_os = "macos")]
-            tool_copies: Default::default(),
-            leftovers: vec![],
-        };
-        return Measured { run, other_load: None };
-    }
     #[cfg(target_os = "macos")]
     return crate::trace::macos::run_traced_macos::run_traced_macos(spec, clean);
     #[cfg(target_os = "linux")]

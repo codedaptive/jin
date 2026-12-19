@@ -50,7 +50,7 @@ impl Pytest<'_> {
             started,
             Command {
                 program: python, cases: cases.len(), args, cwd: ctx.evaluator.top().to_owned(), env: python_env(ctx), rows: Vec::new(),
-                graph: None, quiet: None, grace: if cases.len() > 1 { SELF_STOP_ALLOWANCE } else { std::time::Duration::ZERO },
+                graph: None, quiet: None, grace: if cases.len() > 1 { STOP_GRACE } else { std::time::Duration::ZERO },
             },
             |trace| {
                 code = trace.code;
@@ -66,6 +66,7 @@ impl Pytest<'_> {
             &|program| {
                 self.protected.lock().unwrap_or_else(|e| e.into_inner()).insert(program.to_owned());
             },
+            &|_inputs_not_known| {},
         );
         let _ = std::fs::remove_file(&selected);
         let early = results::read_failed(&failed);
@@ -85,7 +86,8 @@ impl Pytest<'_> {
     }
 }
 
-const SELF_STOP_ALLOWANCE: std::time::Duration = std::time::Duration::from_secs(5);
+/// How long after the bound, or a test's own limit, a run of several tests that ends itself there is given to end.
+const STOP_GRACE: std::time::Duration = std::time::Duration::from_secs(5);
 
 /// The limits a run of `cases` tests ends itself at (`stop.py`): the invocation's bound, in seconds since the epoch,
 /// and the limit on one test; neither for a run of one test, which Jin stops itself.

@@ -36,10 +36,8 @@ fn place_listed_keeps_first_ting_error_and_lists_unanswered_targets_whole() {
     let ours = [("A.check()", &targets[0]), ("B.check()", &targets[1])];
     let whole = ["r:Tests/A/::A.check()", "r:Tests/B/::B.check()"];
     let placed = ["r:Tests/A/Test.swift::A.check()", "r:Tests/B/Test.swift::B.check()"];
-    let holders = BTreeMap::from([
-        (whole[0].to_string(), vec!["Tests/A/Test.swift".to_string(), "Tests/A/Extra.swift".to_string()]),
-        (whole[1].to_string(), vec!["Tests/B/Test.swift".to_string(), "Tests/B/Extra.swift".to_string()]),
-    ]);
+    let built_from = |name: &str| ["Test.swift", "Extra.swift", "Asset.swift", "Helper.c"].map(|f| format!("Tests/{name}/{f}")).to_vec();
+    let holders = BTreeMap::from([(whole[0].to_string(), built_from("A")), (whole[1].to_string(), built_from("B"))]);
     for error in [
         TingError::NotReady(NotReady::NoIndex), TingError::NotReady(NotReady::NotYet(NotYetWhy::Building)),
         TingError::NotReady(NotReady::Stale("Test.swift".into())), TingError::NotFound,

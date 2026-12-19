@@ -53,6 +53,9 @@ impl Run<'_> {
         let (mut tests, _, ignored, refused) = cjin_discovery::discover_all(
             &configs, &|kind| runners.runner(kind), &|roots| runners.prebuild(roots), &current, world.store,
         )?;
+        for (_, message) in &refused.faulted {
+            report.add_fault(cjin_cases::ToolFault::from_text(message).unwrap_or_else(cjin_cases::ToolFault::internal));
+        }
         if !refused.faulted.is_empty() {
             let lines = refused.faulted.iter().map(|(source, message)| format!("{source}: {message}"));
             report.refusal = Some(report.refusal.take().into_iter().chain(lines).collect::<Vec<_>>().join("\n"));
@@ -66,7 +69,6 @@ impl Run<'_> {
                 report.findings.push(message);
             }
         }
-        self.gone |= !refused.findings.is_empty();
         self.failed.extend(refused.failed.iter().cloned());
         report.findings.extend(refused.findings);
         self.unlisted.extend(refused.pending.iter().map(|(case, _)| case.clone()));

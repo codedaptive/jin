@@ -1,3 +1,4 @@
+//! Stop the process tree while its root still owns the group id.
 use std::io;
 use std::num::NonZeroU32;
 use std::process::{Child, ExitStatus};
@@ -12,6 +13,8 @@ use crate::signal::Signal;
 use crate::signal_cmd::signal_cmd;
 use crate::tree_of::tree_of;
 
+/// Stop live children first. Recheck ownership before escalating, including
+/// traced children that changed groups and were adopted by init.
 pub(crate) fn stop_tree(
     child: &mut Child,
     spec: &crate::RunSpec,
@@ -27,6 +30,7 @@ pub(crate) fn stop_tree(
             known.extend(crate::macos::processes::group(root));
         }
         let mut rows = rows.to_vec();
+        // Each adopted child seeds the walk for its own descendants.
         for row in rows.iter_mut().filter(|r| known.contains(&r.pid)) {
             row.pgid = root;
         }
@@ -46,7 +50,7 @@ pub(crate) fn stop_tree(
         tree.push(root);
         signal_each(&tree, Signal::Term);
         let deadline = Instant::now() + spec.kill_grace;
-        while !crate::kill_requested() && Instant::now() < deadline && any_alive(&tree) {
+        while Instant::now() < deadline && any_alive(&tree) {
             thread::sleep(spec.tick);
         }
         let mut kill = snapshot();
@@ -62,12 +66,14 @@ pub(crate) fn stop_tree(
     child.wait()
 }
 
+/// Sends `signal` to each pid in order. Every result is dropped: a process may have ended since the snapshot.
 fn signal_each(pids: &[u32], signal: Signal) {
     for pid in pids.iter().copied().filter_map(NonZeroU32::new) {
         let _ = run(&signal_cmd(pid, signal));
     }
 }
 
+/// Whether any of `pids` is alive in a fresh table; true when the table cannot be read.
 fn any_alive(pids: &[u32]) -> bool {
     if let Some(rows) = read_process_table() {
         return pids.iter().any(|&pid| is_alive(&rows, pid));
@@ -78,6 +84,7 @@ fn any_alive(pids: &[u32]) -> bool {
     true
 }
 
+/// Alive: listed and not a zombie (a zombie has ended and only waits to be reaped).
 fn is_alive(rows: &[ProcessRow], pid: u32) -> bool {
     rows.iter().any(|row| row.pid == pid && !row.zombie)
 }

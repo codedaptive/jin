@@ -1,3 +1,11 @@
+//! `watch_job`: watch a started run in its job object until it ends or Jin stops it, then end what it left running
+//! by terminating the job.
+//!
+//! No sibling unit tests: it runs and stops a real process tree, which a unit test may not. Its decisions
+//! (`HangWatch`, `StopCause::now`, `exit_outcome`, `alive_line`, `job_cpu_time`) have their own; it is proved on
+//! Windows through `watch_run` by the integration tests in `tests/run_logged.rs`, `tests/run_clean_*.rs` and
+//! `tests/run_logged_windows.rs`, and through the traced run by `tests/trace_windows.rs`.
+
 use std::io::{self, Write};
 use std::process::Child;
 use std::thread;
@@ -13,6 +21,20 @@ use crate::run_spec::RunSpec;
 use crate::stop_cause::StopCause;
 use crate::windows::job::Job;
 
+/// Watches `child`, already running in `job`, every `spec.tick`: first calls `on_tick` once; when `try_wait` finds
+/// the child ended, terminates the job (its leftovers) and ends; while it runs, reads the job's CPU and the output's
+/// length (the bytes in the log and the stderr log together, see `output_len`), stops the run when the hang watch
+/// calls it hung or the run passes `spec.limit` (hung is checked first) by terminating the job, and prints the alive
+/// line to stderr every `spec.alive_every`. With `spec.pass_through`, each tick that finds the child not ended copies
+/// what the log gained since the last copy to stderr, then what the stderr log gained, before the stop check, and
+/// once the loop ends one last copy drains the rest; with a stderr log, the order between the two streams within a
+/// tick is not kept.
+///
+/// The outcome is the program's own exit code; a leftover stop never makes it `Hung` or `OverLimit`. Windows has no
+/// signals, so `KilledByOther` is never reported here: a crash is `Exited` with its negative NTSTATUS code. A failed
+/// wait is `CouldNotStart` naming the error, and the job is still terminated. The CPU returned is one more read of
+/// the job after the run, whose totals then include everything the tree used, falling back to the last read during
+/// the run; `None` when the job's accounting was never read.
 pub(crate) fn watch_job(
     spec: &RunSpec,
     child: &mut Child,
@@ -28,11 +50,9 @@ pub(crate) fn watch_job(
     let mut copied = 0u64;
     let mut copied_err = 0u64;
     let mut alive_at = Duration::ZERO;
-    let ended_after_stop;
     let (status, stopped) = loop {
         on_tick();
         if let Some(status) = child.try_wait().transpose() {
-            ended_after_stop = crate::stop_requested();
             leftovers.extend(job.processes().into_iter().filter(|&pid| pid != child.id()));
             job.terminate();
             break (status, None);
@@ -46,17 +66,21 @@ pub(crate) fn watch_job(
             copied = copy_log_to_stderr(&spec.log, copied);
             copied_err = spec.stderr_log.as_deref().map_or(0, |path| copy_log_to_stderr(path, copied_err));
         }
-        if let Some(cause) = StopCause::now(spec, &mut watch, read_from..elapsed, output_len, tree_cpu, crate::stop_due()) {
-            ended_after_stop = crate::stop_requested();
+        if let Some(cause) = StopCause::now(spec, &mut watch, read_from..elapsed, output_len, tree_cpu) {
             job.terminate();
             break (child.wait(), Some(cause));
         }
         if spec.alive_every.is_some_and(|every| elapsed - alive_at >= every) {
+            // Not `eprintln!`: it panics when stderr is closed (`ccjin ... 2>&1 | head` after head exits), and the
+            // panic would leave the running tree unwatched until the job's handle closes. A lost alive line costs
+            // nothing.
             let _ = writeln!(io::stderr(), "{}", alive_line(&program, elapsed, output_len));
             alive_at = elapsed;
         }
         thread::sleep(spec.tick);
     };
+    // The last copying tick misses what the program wrote after it; this copy takes the log, then the stderr log,
+    // to its last byte.
     if spec.pass_through {
         copy_log_to_stderr(&spec.log, copied);
         if let Some(path) = spec.stderr_log.as_deref() {
@@ -67,8 +91,5 @@ pub(crate) fn watch_job(
         Ok(status) => exit_outcome(status.code(), None, stopped),
         Err(error) => Outcome::CouldNotStart { reason: format!("could not wait for {program}: {error}") },
     };
-    if ended_after_stop {
-        crate::note_run_end();
-    }
     (outcome, job.cpu().or(last_cpu))
 }

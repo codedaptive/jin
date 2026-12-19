@@ -29,13 +29,3 @@ original's SHA-256. A PATH link, a direct launch and a script interpreter retain
 record. An unsuccessful copy, a missing start or a changed original prevents proof. The tests in
 `tests/runtime/` cover Mach-O slices, launch records, conflicting copies and the per-run hash cache.
 The cjin JSON tests exercise the complete launch and registration.
-
-# Stopping watched runs
-
-Every watched run checks for a stop from `request_stop`. A program that exits during `STOP_GRACE`
-(2 seconds from the first request) keeps its exit. After that grace, or immediately on a second request,
-Jin ends each remaining run and every process it started and returns `Outcome::Told`. `note_run_end`
-counts each watched run ending after the first request once in `runs_ended`. A run requested after a stop
-returns `Outcome::Told` without launching anything or increasing the count. The tests are
-`stop_requested_logged_tree`, `stop_requested_logged_finished`, `stop_requested_logged_second`,
-`stop_requested_logged_late`, `stop_trace::traced_run_obeys_stop` and `stop_due_at_tests`.

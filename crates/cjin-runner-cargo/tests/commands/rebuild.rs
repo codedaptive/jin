@@ -4,19 +4,7 @@ use cjin_store::BuildReads;
 use cjin_tracer::Traced;
 use store_memory::Memory;
 
-pub(super) fn cached(store: &Memory, first: &Traced, second: &Traced, runs: impl FnOnce(&str) -> Vec<Traced>) -> Vec<Traced> {
-    let mut key = String::new();
-    for line in first.output.lines().chain(second.output.lines()) {
-        let message: serde_json::Value = serde_json::from_str(line).unwrap();
-        let top = Path::new(message["manifest_path"].as_str().unwrap()).ancestors().nth(2).unwrap();
-        let target = Path::new(message["executable"].as_str().unwrap()).ancestors().nth(2).unwrap();
-        let normalized = line.replace(target.to_str().unwrap(), "$TARGET").replace(top.to_str().unwrap(), "$TOP");
-        key = format!("{}unit:{normalized}", cjin_store::CARGO_EVIDENCE);
-        let rows = [cjin_rows::Row::new(WT, "missing", cjin_rows::ABSENT)];
-        store.save_build_reads(&key, &cjin_rows::blob_id(b"built"), &rows).unwrap();
-    }
-    runs(&key)
-}
+pub(super) use super::command_fixture::cached;
 
 #[test]
 fn a_fresh_unverified_program_requires_a_complete_traced_rebuild() {
@@ -40,13 +28,9 @@ esac"#));
     };
     let evaluator = Evaluator::new(&top);
     let case = TestCase::parse("r:a/test/suite::one", &config.runners[0]).unwrap();
-    for (lost, told) in [(true, false), (false, false), (true, true)] {
+    for lost in [true, false] {
         let store = Memory::default();
-        let mut rebuilt = if told {
-            Traced { told: true, code: None, ..Default::default() }
-        } else {
-            recompiled(&fresh)
-        };
+        let mut rebuilt = recompiled(&fresh);
         if lost { rebuilt.unseen.push("compiler (ReadLost)".into()); }
         rebuilt.unseen.extend([
             "/usr/bin/codesign (cannot prepare traced copy: code signature has entitlements) (Protected)".into(),
@@ -61,11 +45,7 @@ esac"#));
         };
         let runner = Cargo::new(ctx, ctx.tracked).with_build_reads(&store);
         let result = runner.run(&case);
-        if told {
-            let Err(cjin_runner::RunError::Bounded { message, .. }) = result else { panic!("{result:?}") };
-            assert!(cjin_runner::ended_by_stop(&message));
-            assert!(!message.starts_with("4:"));
-        } else if lost {
+        if lost {
             assert!(matches!(result, Err(cjin_runner::RunError::Fatal(e)) if e.contains("ReadLost")));
             assert!(store.programs(&case.id).unwrap().is_empty());
         } else {
@@ -84,6 +64,62 @@ esac"#));
         assert_eq!(calls[0].env, calls[1].env);
         assert!(calls[0].keep.contains(&"CARGO_TARGET_DIR".to_owned()));
     }
+}
+
+#[test]
+fn a_failed_cargo_build_is_a_stop_and_a_build_without_an_exit_code_a_fault() {
+    let Some(dir) = fixture() else { return };
+    let top = dir.join("work");
+    let output = work_folder(&dir, &top, "a");
+    let (commands, _) = artifacts::workspace(&top, "a", &output);
+    script(&top.join("rustc"), "echo 'host: test-target'");
+    script(&top.join("cargo"), &format!(r#"
+case "$1 $2" in
+  "build --profile") echo 'error[E0308]: mismatched types' >&2; exit 101 ;;
+esac
+case "$*" in
+{commands}
+*) exit 1 ;;
+esac"#));
+    let config = JinConfig {
+        runners: vec![RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["a".into()], program: None }],
+        ..Default::default()
+    };
+    let evaluator = Evaluator::new(&top);
+    let case = TestCase::parse("r:a/test/suite::one", &config.runners[0]).unwrap();
+    let mut failures = Vec::new();
+    for (name, traced, listing, result, prefix) in [
+        ("traced exit 101", true, false, Traced { code: Some(101), output: "error[E0308]: mismatched types".into(), ..Default::default() }, "1:"),
+        ("traced deadline", true, false, Traced { code: None, over_limit: true, why: "it passed its 360 s deadline".into(), ..Default::default() }, "4:"),
+        ("untraced exit 101", false, false, Traced::default(), "1:"),
+        ("listing traced exit 101", true, true, Traced { code: Some(101), output: "error[E0308]: mismatched types".into(), ..Default::default() }, "1:"),
+    ] {
+        let store = Memory::default();
+        let tracer = tracer_fake::Fake::new([result]);
+        let ctx = Execution {
+            config: &config, evaluator: &evaluator, state: &dir, tracer: &tracer,
+            tracked: &["hidden".to_owned()].into(), events: None, tools: None,
+        };
+        let runner = Cargo::new(ctx, ctx.tracked);
+        let runner = if traced { runner.with_build_reads(&store) } else { runner };
+        if listing {
+            match runner.list(&config.runners[0], "a") {
+                Err(cjin_runner::ListingError::Fatal(message)) => {
+                    if !message.starts_with(prefix) { failures.push(format!("{name}: expected {prefix:?}, got {message:?}")); }
+                }
+                Err(other) => panic!("{name}: expected a fatal listing error, got {other:?}"),
+                Ok(_) => panic!("{name}: listing succeeded after a failed build"),
+            }
+        } else {
+            match runner.run(&case) {
+                Err(cjin_runner::RunError::Fatal(message)) => {
+                    if !message.starts_with(prefix) { failures.push(format!("{name}: expected {prefix:?}, got {message:?}")); }
+                }
+                other => panic!("{name}: expected a fatal build error, got {other:?}"),
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
 pub(super) fn recompiled(fresh: &Traced) -> Traced {

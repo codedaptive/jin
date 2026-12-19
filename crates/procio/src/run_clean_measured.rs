@@ -6,9 +6,6 @@ use crate::watch_run::watch_run;
 use crate::RunSpec;
 
 pub fn run_clean_measured(spec: &RunSpec, clean: &CleanRun) -> Measured<RunReport> {
-    if crate::stop_requested() {
-        return Measured { run: crate::not_launched::NOT_LAUNCHED, other_load: None };
-    }
     #[cfg(unix)]
     let watch_run = |spec: &RunSpec, child: &mut std::process::Child, start| {
         watch_run(spec, child, start, &|| vec![], &mut Vec::new())

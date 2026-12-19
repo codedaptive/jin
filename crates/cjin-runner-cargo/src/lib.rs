@@ -1,4 +1,6 @@
 mod cache_dir;
+mod reserved;
+mod reserved_names;
 mod fill_empty;
 mod hold_target;
 mod origin_read;
@@ -34,6 +36,7 @@ mod build_files;
 mod build_output;
 mod snapshot;
 mod candidates;
+mod producer_error;
 mod products;
 mod rebuild;
 mod provenance;
