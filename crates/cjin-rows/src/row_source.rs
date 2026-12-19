@@ -35,7 +35,7 @@ pub trait RowSource {
         self.now(kind, name).hash
     }
     fn current(&self, row: &Row) -> String;
-    fn list_rows(&self, root: &str) -> Vec<Row>;
+    fn list_rows(&self, root: &str, limit: std::time::Duration) -> Result<Vec<Row>, String>;
     fn rows_from_reads(
         &self, reads: &BTreeSet<PathBuf>, kinds: &BTreeMap<PathBuf, &'static str>,
         tracked: &BTreeSet<String>, created: &BTreeSet<PathBuf>,

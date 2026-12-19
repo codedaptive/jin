@@ -54,7 +54,7 @@ fn prove_within_shares_one_bound_with_the_runners() {
         let ticks = AtomicU64::new(0);
         let clock = || Duration::from_secs(ticks.fetch_add(61, Ordering::SeqCst));
         let bound = BoundedRows::new(world.rows, &clock, CHECK_BUDGET);
-        bound.list_rows("a");
+        bound.list_rows("a", std::time::Duration::from_secs(3600)).unwrap();
         let ask = Ask {
             level: "zut".into(), zone: Some("a".into()), base: "HEAD".into(),
             include_ignored: false, plan: false, full: true, because: "asked".into(), jobs: 1,
@@ -169,6 +169,8 @@ fn a_root_whose_kept_listing_does_not_answer_is_listed_afresh(jump: bool) {
     let (report, result) = repo.prove_picked_on_clock(&clock);
     result.unwrap();
     assert!(report.faults.is_empty(), "{}", report.text());
+    assert_eq!(report.exit, 0, "{}", report.text());
+    assert!(report.refusal.is_none(), "{}", report.text());
     assert_eq!(report.check_deadline.is_some(), jump, "{}", report.text());
     assert!(repo.listed.lock().unwrap().contains(&"rs:a/pkg".to_string()), "{}", report.text());
     assert_eq!(ran(&report), [test], "{}", report.text());

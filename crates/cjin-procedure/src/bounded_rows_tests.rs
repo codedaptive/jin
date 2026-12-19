@@ -37,10 +37,10 @@ impl RowSource for Rows {
         row.hash.clone()
     }
 
-    fn list_rows(&self, root: &str) -> Vec<Row> {
+    fn list_rows(&self, root: &str, _: Duration) -> Result<Vec<Row>, String> {
         self.list_calls.fetch_add(1, Ordering::SeqCst);
         self.ticks.fetch_add(61, Ordering::SeqCst);
-        vec![Row::new("list", root, "h-root"), Row::new("list", format!("{root}/a"), "h-a")]
+        Ok(vec![Row::new("list", root, "h-root"), Row::new("list", format!("{root}/a"), "h-a")])
     }
 
     fn rows_from_reads(
@@ -73,7 +73,7 @@ fn list_rows_walk_counts_against_the_budget() {
         if !armed {
             bounded.disarm();
         }
-        assert_eq!(bounded.list_rows("root"), vec![
+        assert_eq!(bounded.list_rows("root", Duration::from_secs(3600)).unwrap(), vec![
             Row::new("list", "root", "h-root"), Row::new("list", "root/a", "h-a"),
         ], "armed={armed}");
         assert_eq!(bounded.current(&Row::new("wt", "new", "h-new")), answer, "armed={armed}");
@@ -90,7 +90,7 @@ fn a_fresh_listing_walk_runs_past_the_deadline() {
     let bounded = BoundedRows::new(&rows, &clock, CHECK_BUDGET);
     assert_eq!(bounded.current(&Row::new("wt", "first", "h-first")), "h-first");
     assert_eq!(bounded.current(&Row::new("wt", "second", "h-second")), UNCHECKED);
-    let listed = bounded.list_rows("root");
+    let listed = bounded.list_rows("root", Duration::from_secs(3600)).unwrap();
     assert_eq!(listed, vec![Row::new("list", "root", "h-root"), Row::new("list", "root/a", "h-a")]);
     assert_eq!(rows.list_calls.load(Ordering::SeqCst), 1);
     assert!(listed.iter().all(|row| row.hash != UNCHECKED));

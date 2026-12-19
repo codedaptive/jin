@@ -8,7 +8,11 @@ use super::{
 use cjin_rows::{is_build_output, left_out_read, ReadRows, Row, RowSource, ABSENT, LIST, OUT, STAT, WT};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
-use std::time::SystemTime;
+use std::time::{Duration, Instant, SystemTime};
+
+#[path = "walk_timeout.rs"]
+mod walk_timeout;
+
 impl RowSource for Evaluator {
     fn top(&self) -> &Path {
         &self.top
@@ -55,10 +59,14 @@ impl RowSource for Evaluator {
             .map(|r| r.name.clone())
     }
 
-    fn list_rows(&self, root: &str) -> Vec<Row> {
+    fn list_rows(&self, root: &str, limit: Duration) -> Result<Vec<Row>, String> {
+        let began = Instant::now();
         let mut rows = Vec::new();
         let mut pending = vec![root.trim_end_matches('/').to_string()];
         while let Some(rel) = pending.pop() {
+            if began.elapsed() >= limit {
+                return Err(walk_timeout::walk_timeout(root, limit));
+            }
             if self.private(&self.top.join(&rel)) {
                 continue;
             }
@@ -80,7 +88,7 @@ impl RowSource for Evaluator {
             }
         }
 
-        rows
+        Ok(rows)
     }
 
     fn rows_from_reads(

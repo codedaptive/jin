@@ -2,6 +2,7 @@
 use cjin_evaluator::{platform, watch::Changes, Evaluator};
 use cjin_rows::{blob_id, Row, RowSource, DECL, LIST, STAT, WT};
 use cjin_tree::CommitTree;
+use std::time::Duration;
 
 #[test]
 fn worktree_cache_refreshes_and_preserves_kinds() {
@@ -37,9 +38,34 @@ fn listing_skips_hidden_cache_and_target() {
     for d in ["src", "target", ".git", "__pycache__"] {
         std::fs::create_dir_all(tmp.path().join("root").join(d)).unwrap();
     }
-    let rows = Evaluator::new(tmp.path()).list_rows("root");
+    let rows = Evaluator::new(tmp.path()).list_rows("root", Duration::from_secs(3600)).unwrap();
     assert_eq!(rows.iter().map(|r| r.name.as_str()).collect::<Vec<_>>(), ["root", "root/src"]);
 }
+fn a_folder_walk_past_its_limit_is_a_listing_timeout(limit: Duration, timed_out: bool) {
+    let tmp = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(tmp.path().join("root/a")).unwrap();
+    let result = Evaluator::new(tmp.path()).list_rows("root", limit);
+    if timed_out {
+        let error = result.unwrap_err();
+        assert!(error.starts_with("4:the folder walk of root was stopped at the 0 s deadline"), "{error}");
+        assert!(error.contains("tool fault: listing-timeout; slower path: [limits] build = \"1m\" in jin.toml"), "{error}");
+    } else {
+        let rows = result.unwrap();
+        assert_eq!(rows.iter().map(|row| row.name.as_str()).collect::<Vec<_>>(), ["root", "root/a"]);
+    }
+}
+
+macro_rules! folder_walk_cases {
+    ($($name:ident: $limit:expr, $timed_out:expr);* $(;)?) => {
+        $(#[test] fn $name() { a_folder_walk_past_its_limit_is_a_listing_timeout($limit, $timed_out); })*
+    };
+}
+
+folder_walk_cases! {
+    folder_walk_limit_zero: Duration::ZERO, true;
+    folder_walk_limit_sufficient: Duration::from_secs(3600), false;
+}
+
 #[test]
 fn skips_scratch_and_registers_missing_probes() {
     let cwd = std::env::current_dir().unwrap().canonicalize().unwrap();
@@ -89,7 +115,7 @@ fn excludes_private_state_and_tools_but_not_neighbors() {
     let result = eval.rows_from_reads(&reads, &Default::default(), &Default::default(), &Default::default());
     assert_eq!(result.rows, [Row::new(WT, "state-other", "-")]);
     assert_eq!(result.untracked, ["neighbor"]);
-    assert_eq!(eval.list_rows(".").iter().map(|r| r.name.as_str()).collect::<Vec<_>>(), ["."]);
+    assert_eq!(eval.list_rows(".", Duration::from_secs(3600)).unwrap().iter().map(|r| r.name.as_str()).collect::<Vec<_>>(), ["."]);
 }
 
 #[test]

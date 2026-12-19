@@ -625,8 +625,8 @@ impl RowSource for States<'_> {
         }
         self.now(&row.kind, &row.name).hash
     }
-    fn list_rows(&self, _: &str) -> Vec<Row> {
-        Vec::new()
+    fn list_rows(&self, _: &str, _: std::time::Duration) -> Result<Vec<Row>, String> {
+        Ok(Vec::new())
     }
     fn rows_from_reads(&self, _: &BTreeSet<PathBuf>, _: &BTreeMap<PathBuf, &'static str>, _: &BTreeSet<String>, _: &BTreeSet<PathBuf>)
         -> ReadRows {

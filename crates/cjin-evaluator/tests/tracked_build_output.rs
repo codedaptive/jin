@@ -4,6 +4,7 @@ use cjin_rows::{RowSource, LIST, WT};
 use cjin_tree::CommitTree;
 use notify::{event::{Event, EventKind}, EventHandler};
 use std::collections::BTreeSet;
+use std::time::Duration;
 
 #[test]
 fn tracked_build_output_is_a_worktree_row_but_untracked_build_output_is_ignored() {
@@ -76,7 +77,7 @@ fn listing_walks_build_output_only_when_it_contains_tracked_files() {
         std::fs::write(top.join("root/.cache/fixture.txt"), "data").unwrap();
         let tracked: BTreeSet<String> = tracked_paths.iter().map(|s| (*s).to_string()).collect();
         let eval = Evaluator::with_visible(&top, CommitTree::from_paths(tracked.iter()), &tracked);
-        let rows = eval.list_rows("root");
+        let rows = eval.list_rows("root", Duration::from_secs(3600)).unwrap();
         assert!(rows.iter().all(|row| row.kind == LIST));
         let names: BTreeSet<_> = rows.iter().map(|row| row.name.as_str()).collect();
         assert!(!names.contains("root/target/debug"), "tracked: {tracked:?}");
