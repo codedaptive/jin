@@ -65,6 +65,7 @@ impl Runner for Cargo<'_> {
                     .extend(files.iter().filter(|f| f.ends_with(".rs") && !normal.contains(*f)).cloned());
             }
             compiled.insert(target.clone(), files);
+            self.keep_built_from(root, target, &read);
             rows.extend(read);
         }
         if build.has_lib && !self.listing_only {
@@ -90,5 +91,9 @@ impl Runner for Cargo<'_> {
         }).collect::<Result<Vec<_>, _>>()?;
         if kind == "doc" && names.len() != 1 { return Err("rustdoc requires an isolated example".to_string().into()); }
         self.trace(cases, &names)
+    }
+
+    fn builds_from(&self, case: &TestCase, file: &str) -> Option<bool> {
+        self.built_from(case, file)
     }
 }

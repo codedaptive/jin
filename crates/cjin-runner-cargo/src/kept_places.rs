@@ -36,6 +36,10 @@ impl Cargo<'_> {
         Ok(())
     }
 
+    pub(super) fn rows_current<'r>(&self, rows: impl IntoIterator<Item = &'r Row>) -> bool {
+        rows.into_iter().all(|r| self.ctx.evaluator.current(r) == r.hash)
+    }
+
     pub(super) fn kept_place(&self, root: &str, id: &str) -> Result<Option<String>, String> {
         let Some(store) = self.reads else { return Ok(None) };
         let mut loaded = self.places_loaded.lock().unwrap_or_else(|e| e.into_inner());
@@ -43,8 +47,7 @@ impl Cargo<'_> {
             let unit = Self::placements_unit(root);
             for key in self.store.build_reads(store, &unit, KEY).unwrap_or_default().into_iter().filter(|r| r.kind == KEY) {
                 let rows = self.store.build_reads(store, &unit, &key.name).unwrap_or_default();
-                let made_from = rows.iter().filter(|r| r.kind != PLACE && r.kind != MODULE);
-                if !made_from.into_iter().all(|r| self.ctx.evaluator.current(r) == r.hash) {
+                if !self.rows_current(rows.iter().filter(|r| r.kind != PLACE && r.kind != MODULE)) {
                     continue;
                 }
                 let visible = |file: &str| self.visible.contains(file);

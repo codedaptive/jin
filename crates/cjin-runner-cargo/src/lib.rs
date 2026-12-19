@@ -49,6 +49,7 @@ mod choose;
 mod ask_ting;
 mod place_names;
 mod kept_places;
+mod builds_from;
 mod build_cargo;
 mod build_with_dep_info;
 mod clean_packages;
