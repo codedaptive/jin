@@ -554,6 +554,8 @@ catch up (`ccting sync`) and never waits for Ting to build. Ting is not ready fo
 
 - it is not installed, is too old, or does not answer within the 10 seconds;
 - it says its index of this folder is missing, incomplete, stale, still building or queued;
+- its answer leaves out a part Jin reads to judge readiness, such as which files need reindexing, or says it did not
+  read that part in time, or gives a state or form Jin does not know. A part Jin does not read is never a reason;
 - a later question of the run fails, is cut short, says one of those things, answers in plain text where Jin asked for
   JSON, or gets no answer within 60 seconds.
 
