@@ -1,10 +1,7 @@
 use crate::KEPT_CODES;
 use std::collections::BTreeSet;
 
-pub fn receipts_to_remove(
-    receipts: &[(String, String, i64)],
-    relied_on: &BTreeSet<String>,
-) -> BTreeSet<String> {
+pub fn receipts_to_remove(receipts: &[(String, String, i64)]) -> BTreeSet<String> {
     let mut newest: Vec<_> = receipts.iter().collect();
     newest.sort_unstable_by_key(|receipt| std::cmp::Reverse(receipt.2));
     let mut kept = BTreeSet::new();
@@ -15,7 +12,7 @@ pub fn receipts_to_remove(
         }
     }
     receipts.iter()
-        .filter(|(id, code, _)| !kept.contains(code) && !relied_on.contains(id))
+        .filter(|(_, code, _)| !kept.contains(code))
         .map(|(id, _, _)| id.clone())
         .collect()
 }

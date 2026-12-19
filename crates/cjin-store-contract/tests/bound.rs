@@ -178,6 +178,26 @@ fn removing_a_receipt_removes_the_old_result_only_it_held() {
 }
 
 #[test]
+fn releasing_a_pass_leaves_an_unrelated_forgotten_error() {
+    both(|db| {
+        let error = db.save_run(&run("k1", "error", &[Row::new(WT, "k1", "k1")])).unwrap();
+        let pass = db.save_run(&run("k2", "pass", &[Row::new(WT, "k2", "k2")])).unwrap();
+        let held = HeldTest { test: "a".into(), result: pass.clone(), outcome: "pass".into() };
+        let old = db.save_receipt(&receipt("n", "c1", vec![held], &[])).unwrap();
+        for key in ["k3", "k4", "k5", "k6", "k7"] {
+            db.save_run(&run(key, "pass", &[Row::new(WT, key, key)])).unwrap();
+        }
+        db.forget_test("a", &["k1".into()]).unwrap();
+        for code in ["c2", "c3", "c4", "c5", "c6"] {
+            db.save_receipt(&receipt("n", code, vec![], &[])).unwrap();
+        }
+        assert_eq!(db.receipt(&old).unwrap(), None);
+        assert_eq!(db.output_for(&pass).unwrap(), None);
+        assert_eq!(db.output_for(&error).unwrap().as_deref(), Some("log"));
+    });
+}
+
+#[test]
 fn group_lives_only_while_a_kept_set_reaches_it() {
     for keep_other in [true, false] {
         both(|db| {

@@ -37,11 +37,11 @@ pub(super) fn prune_receipts(state: &mut State, node: &str, level: &str) {
         }
     }
     released.retain(|_, results| !results.is_empty());
-    prune(state, &Vec::from_iter(released.into_keys()), vec![]);
+    prune(state, &Vec::from_iter(released.keys().cloned()), vec![], Some(&released));
 }
 
 fn unpinned(state: &State, receipts: &[(String, String, i64)]) -> BTreeSet<String> {
-    let mut removed = receipts_to_remove(receipts, &BTreeSet::new());
+    let mut removed = receipts_to_remove(receipts);
     for (id, receipt) in state.receipts.iter().rev() {
         if removed.is_empty() {
             break;
