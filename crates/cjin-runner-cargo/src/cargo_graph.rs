@@ -1,7 +1,5 @@
-//! A package's local compilation graph.
-
-use super::Cargo;
-use cjin_rows::{Row, OUT, WT};
+use super::{outside_files::outside_files, Cargo};
+use cjin_rows::{Row, WT};
 use serde_json::Value;
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -12,18 +10,6 @@ pub(super) enum Compilation {
     Product { dev: bool },
 }
 
-/// The rows of every local (path or workspace) package the package at `root` links or builds with, its own library
-/// included: what the compiler read for it in this invocation's build and its manifest (ruling 79: a README or an
-/// unrelated file never makes a result stale), or, for a package this invocation did not build or whose build script
-/// cargo reruns for any of its files, each of its sources as git sees them (tracked, or new and not ignored) (its
-/// `tests/`, `benches/` and `examples/` left out, and nested packages) and manifest. A package outside the worktree has rows only when
-/// `jin.toml` declares its folder under `outside`: other repositories' source never makes a result stale. Tests and examples include the root’s dev-dependencies; for other packages, normal and build dependencies (procedural macros
-/// and build scripts among them). Also whether the root has a library.
-///
-/// With `links` (the packages, by cargo's id, whose library a unit's compiler read: what it really links, from its
-/// traced build reads; `Cargo::linked`), only those packages, and the root's build script, which runs for each of its
-/// targets: no other dependency of the package and not the root's own library unless the unit links it (the k13
-/// review). Without (an untraced build), every package the package reaches.
 pub(super) fn cargo_graph(runner: &Cargo, root: &str, unit: Compilation, links: Option<&BTreeSet<String>>)
     -> Result<(Vec<Row>, bool), String> {
     let dev = !matches!(unit, Compilation::Product { dev: false });
@@ -43,6 +29,7 @@ pub(super) fn cargo_graph(runner: &Cargo, root: &str, unit: Compilation, links: 
     let reached = dependencies(&meta, root_pkg, dev);
     let local_dirs: Vec<String> = local.iter().filter_map(|p| dir_of(p)).filter_map(|d| rel(runner, &d)).collect();
     let mut rows = Vec::new();
+    let mut outside = None;
     for pkg in local.iter().filter(|p| reached.contains(p["id"].as_str().unwrap_or(""))) {
         let id = pkg["id"].as_str().unwrap_or("");
         let is_root = pkg["id"] == root_pkg["id"];
@@ -66,7 +53,10 @@ pub(super) fn cargo_graph(runner: &Cargo, root: &str, unit: Compilation, links: 
             }
             (Some(dir), None) => rows.extend(package_rows(runner, &dir, &local_dirs)),
             (None, Some(read)) if runner.ctx.evaluator.declared_outside(&abs) => rows.extend(read),
-            (None, None) if runner.ctx.evaluator.declared_outside(&abs) => rows.extend(outside_rows(runner, &abs)),
+            (None, None) if runner.ctx.evaluator.declared_outside(&abs) => {
+                let snapshot = outside.get_or_insert_with(|| runner.ctx.evaluator.declared_outside_rows());
+                rows.extend(outside_files(snapshot, &abs));
+            }
             (None, _) => {}
         }
     }
@@ -91,31 +81,6 @@ fn package_rows(runner: &Cargo, dir: &str, local_dirs: &[String]) -> Vec<Row> {
         .filter(|f| !skipped.iter().any(|s| f.starts_with(s.as_str())) && !nested.iter().any(|n| f.starts_with(n.as_str())))
         .map(|f| runner.ctx.evaluator.now(WT, f))
         .collect()
-}
-
-/// The files of a package outside the worktree that build it, as outside rows: everything under its folder but its
-/// `target/`, `.git/`, `tests/`, `benches/` and `examples/`.
-fn outside_rows(runner: &Cargo, dir: &Path) -> Vec<Row> {
-    let skipped = ["target", ".git", "tests", "benches", "examples"];
-    let mut rows = Vec::new();
-    let mut pending = vec![dir.to_path_buf()];
-    while let Some(folder) = pending.pop() {
-        let Ok(entries) = std::fs::read_dir(&folder) else { continue };
-        for entry in entries.flatten() {
-            let path = entry.path();
-            let top_level = folder == dir;
-            if top_level && skipped.iter().any(|s| entry.file_name() == *s) {
-                continue;
-            }
-            match entry.file_type() {
-                Ok(t) if t.is_dir() => pending.push(path),
-                Ok(t) if t.is_file() => rows.push(runner.ctx.evaluator.now(OUT, &path.to_string_lossy())),
-                _ => {}
-            }
-        }
-    }
-    rows.sort();
-    rows
 }
 
 /// The host's target triple (`rustc -vV`), so the graph holds only this platform's dependencies.

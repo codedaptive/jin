@@ -63,6 +63,7 @@ mod clean_packages;
 mod dep_info_gone;
 mod cargo_build;
 mod cargo_graph;
+mod outside_files;
 mod bounded_text;
 #[cfg(test)]
 mod bounded_text_tests;

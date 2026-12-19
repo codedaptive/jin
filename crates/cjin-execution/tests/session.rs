@@ -23,7 +23,18 @@ fn run(
     events: (BTreeSet<String>, bool),
     prepare: impl FnOnce(&Evaluator, &mut Command),
 ) -> Result<TestRun, RunError> {
-    let evaluator = Evaluator::new(top);
+    run_with_outside(top, trace, tracked, events, &[], prepare)
+}
+
+fn run_with_outside(
+    top: &Path,
+    trace: Traced,
+    tracked: &[&str],
+    events: (BTreeSet<String>, bool),
+    outside: &[String],
+    prepare: impl FnOnce(&Evaluator, &mut Command),
+) -> Result<TestRun, RunError> {
+    let evaluator = Evaluator::new(top).with_outside(outside);
     let tracer = Fake::new([trace]);
     let ctx = Execution {
         config: &Default::default(),
@@ -36,9 +47,9 @@ fn run(
     };
     let case = TestCase { id: "p:test".into(), runner: "p".into(), kind: TestKind::Pytest { node: "test".into() } };
     let mut command = Command { program: "python".into(), cases: 1, args: vec![], cwd: top.into(), env: vec![], rows: vec![], graph: None, quiet: None, grace: std::time::Duration::ZERO };
-    let started = begin(&ctx);
+    let begun = begin(&ctx);
     prepare(&evaluator, &mut command);
-    execute(&ctx, &case, started, command, |_| Ok(()), &|_| {}, &|_inputs_not_known| {}).map_err(|refused| refused.error)
+    execute(&ctx, &case, &begun, command, |_| Ok(()), &|_| {}, &|_inputs_not_known| {}).map_err(|refused| refused.error)
 }
 
 fn pending(result: Result<TestRun, RunError>, fault: bool, changed: bool) -> String {
@@ -49,6 +60,78 @@ fn pending(result: Result<TestRun, RunError>, fault: bool, changed: bool) -> Str
     assert_eq!(repeat.is_some(), fault || message.contains("(NotInjected)"), "{message}");
     assert_eq!((tracer_fault, tree_changed), (fault, changed), "{message}");
     message
+}
+
+#[test]
+fn declared_outside_changes_only_count_when_read() {
+    let mut failed = Vec::new();
+    for (row, declaration, read, change, changed) in [
+        ("declared file removed", "file", "file", "remove file", true),
+        ("declared file rewritten at same mtime", "file", "file", "rewrite", true),
+        ("read folder gains a nested file", "folder", "folder", "add nested", true),
+        ("read folder loses an unread file", "folder", "folder", "remove other", true),
+        ("unread folder changes", "folder", "none", "add nested", false),
+        ("undeclared file removed", "none", "file", "remove file", false),
+        ("declared file unchanged", "file", "file", "none", false),
+    ] {
+        let result = std::panic::catch_unwind(|| {
+            let tmp = tempfile::tempdir().unwrap();
+            let top = tmp.path().join("top");
+            let outside = tmp.path().join("outside");
+            std::fs::create_dir(&top).unwrap();
+            std::fs::create_dir(&outside).unwrap();
+            let top = top.canonicalize().unwrap();
+            let outside = outside.canonicalize().unwrap();
+            let file = outside.join("read.bin");
+            let folder = outside.join("data");
+            let nested = folder.join("nested");
+            std::fs::create_dir_all(&nested).unwrap();
+            let read_file = folder.join("read.bin");
+            let other = nested.join("other.bin");
+            for path in [&file, &read_file, &other] {
+                std::fs::write(path, "one").unwrap();
+                std::fs::File::options().write(true).open(path).unwrap()
+                    .set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_600_000_000)).unwrap();
+            }
+            let file_time = std::fs::metadata(&file).unwrap().modified().unwrap();
+            let folder_time = std::fs::metadata(&folder).unwrap().modified().unwrap();
+            let nested_time = std::fs::metadata(&nested).unwrap().modified().unwrap();
+            let declared = match declaration {
+                "file" => vec![file.to_string_lossy().into_owned()],
+                "folder" => vec![folder.to_string_lossy().into_owned()],
+                _ => vec![],
+            };
+            let mut trace = report();
+            match read {
+                "file" => { trace.reads.insert(file.clone()); }
+                "folder" => { trace.reads.insert(read_file); }
+                _ => {}
+            }
+            let result = run_with_outside(&top, trace, &[], Default::default(), &declared, |_, _| {
+                match change {
+                    "remove file" => std::fs::remove_file(&file).unwrap(),
+                    "rewrite" => {
+                        std::fs::write(&file, "two").unwrap();
+                        std::fs::File::options().write(true).open(&file).unwrap().set_modified(file_time).unwrap();
+                    }
+                    "add nested" => std::fs::write(nested.join("new.bin"), "new").unwrap(),
+                    "remove other" => std::fs::remove_file(&other).unwrap(),
+                    _ => {}
+                }
+                std::fs::File::open(&nested).unwrap().set_modified(nested_time).unwrap();
+                std::fs::File::open(&folder).unwrap().set_modified(folder_time).unwrap();
+            });
+            if changed {
+                pending(result, false, true);
+            } else {
+                assert_eq!(result.unwrap().outcome, "pass", "{row}");
+            }
+        });
+        if result.is_err() {
+            failed.push(row);
+        }
+    }
+    assert!(failed.is_empty(), "failed rows: {failed:?}");
 }
 
 #[test]

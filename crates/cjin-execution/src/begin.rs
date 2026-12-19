@@ -1,7 +1,7 @@
-use super::Execution;
+use super::{Begun, Execution};
 
-pub fn begin(ctx: &Execution<'_>) -> std::time::SystemTime {
+pub fn begin(ctx: &Execution<'_>) -> Begun {
     let started = std::time::SystemTime::now();
     ctx.evaluator.forget();
-    started
+    Begun { started, outside: ctx.evaluator.declared_outside_rows() }
 }

@@ -4,9 +4,9 @@ use cjin_runner::Reason;
 impl Cargo<'_> {
     pub(super) fn run_part(
         &self, shared: std::sync::RwLockReadGuard<'_, ()>, cases: &[&TestCase],
-        started: std::time::SystemTime, command: Command, known: BTreeSet<String>, names: &[&str],
+        begun: &cjin_execution::Begun, command: Command, known: BTreeSet<String>, names: &[&str],
     ) -> Result<Vec<TestRun>, RunError> {
-        let (run, code, stop) = self.run_prepared(shared, cases, started, command, known, names)?;
+        let (run, code, stop) = self.run_prepared(shared, cases, begun, command, known, names)?;
         let verdicts = cjin_outcome::cargo_file(code, &run.output, names);
         if cases.len() == 1 {
             return Ok(vec![run]);

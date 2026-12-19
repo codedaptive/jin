@@ -13,7 +13,9 @@ pub(crate) struct Source {
     declared: Vec<PathBuf>,
     untracked: Vec<String>,
     reads: Vec<Row>,
+    pub(crate) listed: Vec<Row>,
     changed: BTreeSet<String>,
+    now_hash: BTreeMap<String, String>,
 }
 
 impl RowSource for Source {
@@ -23,7 +25,7 @@ impl RowSource for Source {
     fn forget(&self) {}
     fn now(&self, kind: &str, name: &str) -> Row { Row::new(kind, name, "fixed") }
     fn current(&self, row: &Row) -> String { row.hash.clone() }
-    fn list_rows(&self, _: &str) -> Vec<Row> { vec![] }
+    fn list_rows(&self, _: &str) -> Vec<Row> { self.listed.clone() }
     fn rows_from_reads(
         &self, _: &BTreeSet<PathBuf>, _: &BTreeMap<PathBuf, &'static str>, _: &BTreeSet<String>, _: &BTreeSet<PathBuf>,
     ) -> ReadRows {
@@ -34,7 +36,8 @@ impl RowSource for Source {
         }
     }
     fn changed_since(&self, rows: &[Row], _: SystemTime) -> Option<String> {
-        rows.iter().find(|row| self.changed.contains(&row.name)).map(|row| row.name.clone())
+        rows.iter().find(|row| self.changed.contains(&row.name)
+            || self.now_hash.get(&row.name).is_some_and(|hash| *hash != row.hash)).map(|row| row.name.clone())
     }
 }
 
@@ -55,7 +58,7 @@ fn execute_told_quiet_run_is_not_a_startup_fault() {
         program: "suite".into(), cases: 2, args: vec![], cwd: "/repo".into(), env: vec![],
         rows: vec![], graph: None, quiet: Some(Duration::from_secs(1)), grace: Duration::ZERO,
     };
-    let why = match execute(&ctx, &case, SystemTime::UNIX_EPOCH, command, |_| Ok(()), &|_| {}, &|_| {}) {
+    let why = match execute(&ctx, &case, &crate::Begun { started: SystemTime::UNIX_EPOCH, outside: vec![] }, command, |_| Ok(()), &|_| {}, &|_| {}) {
         Ok(run) => run.why,
         Err(refused) => match refused.error {
             RunError::Bounded { message, .. } => message,
@@ -70,17 +73,33 @@ fn execute_refuses_a_run_whose_declared_outside_file_changed() {
     const MODEL: &str = "/outside/model.bin";
     const LIB: &str = "/elsewhere/lib.dylib";
     let mut mismatches = Vec::new();
-    for (label, reads, changed, unseen, pending) in [
+    for (label, reads, changed, unseen, pending, outside, now) in [
         ("edited", vec![Row::new(OUT, MODEL, "fixed")], Some(MODEL), vec![], true),
         ("created", vec![Row::new(OUT, MODEL, ABSENT)], Some(MODEL), vec![], true),
         ("unchanged", vec![Row::new(OUT, MODEL, "fixed")], None, vec![], false),
         ("undeclared read", vec![Row::new(OUT, LIB, "fixed")], Some(LIB), vec![], false),
         ("compiler", vec![], Some("/usr/bin/cc"), vec!["/usr/bin/cc (Protected)".into()], false),
         ("utility", vec![], Some("/usr/bin/true"), vec!["/usr/bin/true (Protected)".into()], false),
-    ] {
+    ].into_iter().map(|(label, reads, changed, unseen, pending)| {
+        (label, reads, changed, unseen, pending, vec![], vec![])
+    }).chain([
+        ("removed mid-run", vec![Row::new(OUT, MODEL, ABSENT)], None, vec![], true,
+            vec![Row::new(OUT, MODEL, "before")], vec![(MODEL, ABSENT)]),
+        ("same-mtime rewrite", vec![Row::new(OUT, MODEL, "after")], None, vec![], true,
+            vec![Row::new(OUT, MODEL, "before")], vec![(MODEL, "after")]),
+        ("file added under read folder", vec![Row::new(OUT, MODEL, "m")], None, vec![], true,
+            vec![Row::new(OUT, "/outside", "n1"), Row::new(OUT, MODEL, "m")],
+            vec![("/outside", "n2"), (MODEL, "m")]),
+        ("unread folder changed", vec![Row::new(OUT, MODEL, "m")], None, vec![], false,
+            vec![Row::new(OUT, "/other", "n1")], vec![("/other", "n2")]),
+        ("unchanged snapshot", vec![Row::new(OUT, MODEL, "m")], None, vec![], false,
+            vec![Row::new(OUT, MODEL, "m")], vec![(MODEL, "m")]),
+    ]) {
         let source = Source {
-            top: "/repo".into(), declared: vec!["/outside".into()], reads,
-            changed: changed.into_iter().map(str::to_owned).collect(), ..Default::default()
+            top: "/repo".into(), declared: vec!["/outside".into(), "/other".into()], reads,
+            changed: changed.into_iter().map(str::to_owned).collect(),
+            now_hash: now.into_iter().map(|(name, hash)| (name.into(), hash.into())).collect(),
+            ..Default::default()
         };
         let tracer = Fake::new([Traced {
             code: Some(0), output: "1 passed in 0.01s".into(), unseen, ..Default::default()
@@ -96,10 +115,11 @@ fn execute_refuses_a_run_whose_declared_outside_file_changed() {
             program: "python".into(), cases: 1, args: vec![], cwd: "/repo".into(), env: vec![],
             rows: vec![], graph: None, quiet: None, grace: Duration::ZERO,
         };
-        match execute(&ctx, &case, SystemTime::UNIX_EPOCH, command, |_| Ok(()), &|_| {}, &|_| {}) {
+        match execute(&ctx, &case, &crate::Begun { started: SystemTime::UNIX_EPOCH, outside }, command, |_| Ok(()), &|_| {}, &|_| {}) {
             Err(refused) if pending => {
-                assert!(matches!(refused.error, RunError::Pending { tree_changed: true, retry_on_change: None, .. }),
-                    "{label}: {:?}", refused.error);
+                if !matches!(refused.error, RunError::Pending { tree_changed: true, retry_on_change: None, .. }) {
+                    mismatches.push(format!("{label}: {:?}", refused.error));
+                }
             }
             Ok(_) if !pending => {}
             Err(refused) => mismatches.push(format!("{label}: {:?}", refused.error)),
@@ -120,6 +140,8 @@ fn classify_run(
     let ctx = Execution {
         config: &Default::default(), tracked: &["src/a.rs".into(), "docs/b.md".into()].into(), evaluator: &Source {
             top: "/repo".into(), untracked, reads: vec![Row::new(WT, "bin/codeteam-land", "absent")],
+            listed: vec![Row::new(cjin_rows::LIST, "", "fixed"), Row::new(cjin_rows::LIST, "src", "fixed"),
+                Row::new(cjin_rows::LIST, "docs", "fixed")],
             ..Default::default()
         },
         state: Path::new("/state"), tracer: &tracer, tools: None, events: None,
@@ -132,7 +154,9 @@ fn classify_run(
         rows: vec![], graph: None, quiet: None, grace: Duration::ZERO,
     };
     let notes = std::cell::RefCell::new(Vec::new());
-    let result = execute(&ctx, &case, SystemTime::UNIX_EPOCH, command, classify, &|_| {}, &|note| {
+    let result = execute(&ctx, &case, &crate::Begun {
+        started: SystemTime::UNIX_EPOCH, outside: vec![Row::new(OUT, "/outside/model.bin", "fixed")],
+    }, command, classify, &|_| {}, &|note| {
         notes.borrow_mut().push(note.to_owned());
     });
     (result, notes.into_inner())
@@ -158,6 +182,7 @@ fn unknown_inputs_keep_the_result_and_cover_every_tracked_file() {
         let run = result.map_err(|r| r.error).unwrap();
         for (kind, file) in [
             (WT, "src/a.rs"), (WT, "docs/b.md"), (cjin_rows::LIST, ""), (cjin_rows::LIST, "src"), (cjin_rows::LIST, "docs"),
+            (OUT, "/outside/model.bin"),
         ] {
             let row = Row::new(kind, file, "fixed");
             assert_eq!(run.group.iter().any(|(_, _, rows)| rows.contains(&row)), unknown, "{file}: {output}");

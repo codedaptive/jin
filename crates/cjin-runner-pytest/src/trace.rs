@@ -4,7 +4,7 @@ impl Pytest<'_> {
     pub(super) fn trace(&self, runner: &RunnerConfig, cases: &[&TestCase], nodes: Vec<String>) -> Result<Vec<TestRun>, RunError> {
         let ctx = &self.ctx;
         let case = cases[0];
-        let started = begin(ctx);
+        let begun = begin(ctx);
         let python = runner.program.clone().unwrap_or_else(|| "python3".into());
         std::fs::create_dir_all(ctx.state).map_err(|e| format!("4:cannot prepare pytest trace: {e}"))?;
         static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -47,7 +47,7 @@ impl Pytest<'_> {
         let result = execute(
             ctx,
             case,
-            started,
+            &begun,
             Command {
                 program: python, cases: cases.len(), args, cwd: ctx.evaluator.top().to_owned(), env: python_env(ctx), rows: Vec::new(),
                 graph: None, quiet: None, grace: if cases.len() > 1 { SELF_STOP_ALLOWANCE } else { std::time::Duration::ZERO },

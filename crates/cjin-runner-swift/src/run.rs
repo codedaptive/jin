@@ -26,6 +26,7 @@ impl Swift<'_> {
         let tool_fault = |e: String| RunError::from(
             if e.starts_with("1:") || e.starts_with("4:") || cjin_runner::at_bound(&e) || cjin_runner::ended_by_stop(&e) { e } else { format!("4:{e}") },
         );
+        let begun = cjin_execution::begin(ctx);
         let built = self.build(runner, &package, "build-timeout").map_err(tool_fault)?;
         let swift = self.swift(Some(runner));
         let scratch = self.scratch(&package.root)?;
@@ -68,6 +69,7 @@ impl Swift<'_> {
         ctx.evaluator.forget();
         let mut members = self.covered(&swift, &package, &target)?;
         let moved = members.iter().find(|row| built.get(&row.name) != Some(&row.hash)).map(|row| row.name.clone());
+        let outside = ctx.evaluator.changed_since(&begun.outside, begun.started);
         if moved.is_some() {
             for row in &mut members {
                 if let Some(hash) = built.get(&row.name) {
@@ -80,6 +82,7 @@ impl Swift<'_> {
         let name = cjin_rows::build_group(&format!("swift:{}", package.closure(&target).iter().map(|t| t.name.as_str()).collect::<Vec<_>>().join("+")));
         let group_row = cjin_rows::group_row(&name, &members);
         rows.push(group_row.clone());
+        rows.extend(begun.outside.iter().cloned());
         rows.sort();
         let base = TestRun {
             leftovers: Vec::new(), reason: None, input_gap: 0, outcome: "error".into(), why: String::new(), output: String::new(),
@@ -91,8 +94,9 @@ impl Swift<'_> {
         if status.is_none() {
             said_passed(&mut ended, &ids, &module, &output);
         }
-        if let Some(moved) = moved {
-            let message = format!("{}: {moved} changed after the Swift build; its tests run again on the next build.", case.id);
+        let change = moved.map(|file| format!("{}: {file} changed after the Swift build; its tests run again on the next build.", case.id))
+            .or_else(|| outside.map(|file| cjin_rows::changed_while(&file, &case.id)));
+        if let Some(message) = change {
             return Err(reported(&ids, &ended, &base).unwrap_or(RunError::Pending {
                 message, fault: None, tracer_fault: false, tree_changed: true, retry_on_change: None,
                 reads: Vec::new(),

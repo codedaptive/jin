@@ -3,7 +3,6 @@ use cjin_tracer::Traced;
 use serde_json::Value;
 use std::collections::BTreeSet;
 use std::path::Path;
-use std::time::SystemTime;
 
 /// The compiler variables the build and rustdoc pass through: `cjin_rows::COMPILER_ENV` and the declared Cargo
 /// profile overrides. They steer the build; they are never rows.
@@ -34,12 +33,12 @@ impl Cargo<'_> {
         }
         let mut cleaned = BTreeSet::new();
         loop {
-            let started = SystemTime::now();
+            let begun = cjin_execution::begin(&self.ctx);
             let mut trace = self.trace_build(workspace, &args, reason)?;
             trace.output = super::library::archives(&trace.output, Some(&trace))?;
             self.ctx.evaluator.forget();
             let units = Compilation::from_output(meta, &trace.output)?;
-            let missing = self.verify(&units, &trace, started, meta)?;
+            let missing = self.verify(&units, &trace, &begun, meta)?;
             if missing.is_empty() {
                 return Ok(trace.output);
             }

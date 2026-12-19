@@ -5,7 +5,7 @@ impl Cargo<'_> {
     pub(super) fn trace(&self, cases: &[&TestCase], names: &[&str]) -> Result<Vec<TestRun>, RunError> {
         let case = cases[0];
         let ctx = &self.ctx;
-        let started = begin(ctx);
+        let begun = begin(ctx);
         let TestKind::Cargo { root, kind, target, name } = &case.kind else {
             return Err(format!("{} is not a cargo test", case.id).into());
         };
@@ -32,7 +32,7 @@ impl Cargo<'_> {
             args.extend(doctest::selector(&build.doc_names(ctx.evaluator.top(), root)?, name)?);
             (cargo(), vec![LibtestRun { cases: 0..1, args }], ctx.evaluator.top().to_owned(), doctest::environment(&build))
         } else {
-            let copy = self.outputs.lock().unwrap_or_else(|e| e.into_inner()).launch(self, &build, case, &mut rows, &mut members)?;
+            let copy = self.outputs.lock().unwrap_or_else(|e| e.into_inner()).launch(self, &build, case, &mut rows, &mut members, &begun)?;
             let dir = ctx.evaluator.top().join(root);
             let mut env = vec![("CARGO_MANIFEST_DIR".to_string(), dir.to_string_lossy().into_owned())];
             if cases.len() > 1 { env.push(("JIN_NAMED_READS".into(), "1".into())); }
@@ -50,7 +50,7 @@ impl Cargo<'_> {
         let grace = std::time::Duration::ZERO;
         let LibtestRun { cases: range, args } = runs.into_iter().next().ok_or_else(|| "empty cargo selection".to_string())?;
         let command = Command { program, cases: range.len(), args, cwd, env, rows, graph, quiet, grace };
-        let results = self.run_part(shared, &cases[range.clone()], started, command, known, &names[range.clone()])?;
+        let results = self.run_part(shared, &cases[range.clone()], &begun, command, known, &names[range.clone()])?;
         if range.end == cases.len() && !self.parallel.load(std::sync::atomic::Ordering::Relaxed) {
             self.outputs.lock().unwrap_or_else(|e| e.into_inner()).locks
                 .retain(|_, guard| guard.last_use.as_ref() != Some(&cases[cases.len() - 1].id));

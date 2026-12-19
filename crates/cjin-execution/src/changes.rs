@@ -1,7 +1,7 @@
 use super::Execution;
 use cjin_rows::{Row, LIST, OUT, STAT, WT};
 use std::collections::BTreeSet;
-use std::time::SystemTime;
+use super::Begun;
 
 pub(super) const LOST: &str = "the worktree (a file event was lost)";
 
@@ -10,9 +10,9 @@ pub(super) fn edited(
     inputs: &[Row],
     outputs: &BTreeSet<String>,
     run: &cjin_tracer::Traced,
-    started: SystemTime,
+    begun: &Begun,
 ) -> Option<String> {
-    let (mut events, lost) = ctx.events.map(|since| since(started)).unwrap_or_default();
+    let (mut events, lost) = ctx.events.map(|since| since(begun.started)).unwrap_or_default();
     if lost {
         return Some(LOST.into());
     }
@@ -47,8 +47,8 @@ pub(super) fn edited(
             }
             _ => return None,
         }
-        ctx.evaluator.changed_since(std::slice::from_ref(row), started).map(|_| row.name.clone())
-    })
+        ctx.evaluator.changed_since(std::slice::from_ref(row), begun.started).map(|_| row.name.clone())
+    }).or_else(|| ctx.evaluator.changed_since(&crate::carried(&begun.outside, inputs), begun.started))
 }
 
 /// Match a whole path component so that similar package names still count.

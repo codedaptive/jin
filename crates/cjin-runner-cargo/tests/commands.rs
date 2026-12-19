@@ -31,6 +31,57 @@ mod rebuild;
 mod libraries;
 
 #[test]
+fn declared_outside_harness_input_removed_during_build_is_pending() {
+    let Some(dir) = fixture() else { return };
+    let top = dir.join("work");
+    fs::create_dir_all(top.join("a/src")).unwrap();
+    fs::create_dir_all(top.join("target")).unwrap();
+    fs::write(top.join("Cargo.toml"), "[workspace]\n").unwrap();
+    fs::write(top.join("a/src/lib.rs"), "library").unwrap();
+    let outside = dir.join("outside.rs");
+    fs::write(&outside, "outside").unwrap();
+    let outside = outside.canonicalize().unwrap();
+    let binary = top.join("suite");
+    let manifest = top.join("a/Cargo.toml");
+    let target = json!({"name":"sample","kind":["lib"]});
+    let metadata = json!({"target_directory":top.join("target"),"packages":[
+        {"id":"a","name":"alpha","manifest_path":manifest,"targets":[target]}
+    ],"resolve":{"nodes":[{"id":"a","deps":[]}]}});
+    let library = json!({"reason":"compiler-artifact","profile":{"test":false},
+        "manifest_path":manifest,"target":target,"filenames":[top.join("libsample-abc.rlib")]});
+    let artifact = json!({"reason":"compiler-artifact","profile":{"test":true},
+        "manifest_path":manifest,"target":target,"executable":binary});
+    fs::write(top.join("sample-abc.d"), "libsample-abc.rlib: a/src/lib.rs\n").unwrap();
+    fs::write(binary.with_extension("d"), format!("suite: a/src/lib.rs {}\n", outside.display())).unwrap();
+    script(&top.join("rustc"), "[[ \"$*\" == '-vV' ]]\necho 'host: test-target'");
+    script(&binary, "echo 'test one ... ok'");
+    let config = JinConfig {
+        runners: vec![RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["a".into()], program: None }],
+        ..Default::default()
+    };
+    for (remove, state) in [(false, "unchanged"), (true, "removed")] {
+        script(&top.join("cargo"), &format!(
+            "case \"$1 $2\" in\n  \"metadata --format-version\") echo '{metadata}' ;;\n  \"build --profile\") {}; echo '{library}'; echo '{artifact}' ;;\n  *) exit 1 ;;\nesac",
+            if remove { format!("/bin/rm -f '{}'", outside.display()) } else { ":".into() },
+        ));
+        let evaluator = Evaluator::new(&top).with_outside(&[outside.to_string_lossy().into_owned()]);
+        let tracer = cjin_tracer_procio::Procio;
+        let tracked = ["a/src/lib.rs".into()].into();
+        let state = dir.join(state);
+        fs::create_dir_all(&state).unwrap();
+        let ctx = Execution { config: &config, evaluator: &evaluator, state: &state, tracer: &tracer, tracked: &tracked, events: None, tools: None };
+        let runner = Cargo::new(ctx, ctx.tracked);
+        let case = TestCase::parse("r:a/unit/sample::one", &config.runners[0]).unwrap();
+        let result = runner.run(&case);
+        if remove {
+            assert!(matches!(result, Err(cjin_runner::RunError::Pending { tree_changed: true, .. })), "{result:?}");
+        } else {
+            assert!(result.is_ok(), "{result:?}");
+        }
+    }
+}
+
+#[test]
 fn each_root_selection_builds_its_own_packages_and_never_the_workspace() {
     let Some(dir) = fixture() else { return };
     let top = dir.join("work");

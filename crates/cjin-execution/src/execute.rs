@@ -6,7 +6,7 @@ use cjin_runner::{RunError, TestRun};
 pub fn execute(
     ctx: &Execution<'_>,
     case: &TestCase,
-    started: std::time::SystemTime,
+    begun: &super::Begun,
     command: Command,
     classify: impl FnOnce(super::TraceInputs<'_>) -> Result<(), String>,
     protected: &dyn Fn(&str),
@@ -69,14 +69,14 @@ pub fn execute(
         inputs_not_known: &mut notes,
     });
     if !notes.is_empty() {
-        built.extend(super::widest_cover::widest_cover(ctx));
+        built.extend(super::widest_cover::widest_cover(ctx, &begun.outside));
     }
     let mut read = ctx.read_rows(&run);
     read.rows.extend(derived);
     let compiled = graph.iter().flat_map(|(_, rows)| rows);
     let mut inputs: Vec<Row> = rows.iter().chain(compiled).chain(&built).chain(&read.rows).cloned().collect();
     inputs.extend(read.untracked.iter().map(|file| ctx.evaluator.now(cjin_rows::WT, file)));
-    let edited = changed.or_else(|| super::changes::edited(ctx, &inputs, &read.outputs, &run, started));
+    let edited = changed.or_else(|| super::changes::edited(ctx, &inputs, &read.outputs, &run, begun));
     let refusal = refusal.or_else(|| read.untracked.first().map(|file| super::untracked_read(&case.id, file)));
     let scan_error = scans.err().map(|error| {
         if run.code.is_none() && !run.why.is_empty() {

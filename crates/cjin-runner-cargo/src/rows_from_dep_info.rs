@@ -24,7 +24,7 @@ pub(super) fn rows_from_dep_info(dep_info: &Path, base: &Path, target_dir: &Path
             }
             if let Ok(rel) = path.strip_prefix(evaluator.top()) {
                 rows.push(evaluator.now(WT, &rel.to_string_lossy().replace('\\', "/")));
-            } else if declared && path.is_file() {
+            } else if declared && (path.is_file() || !path.exists()) {
                 rows.push(evaluator.now(cjin_rows::OUT, &path.to_string_lossy()));
             }
         }

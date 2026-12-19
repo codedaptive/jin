@@ -1,13 +1,12 @@
-//! Keep rustc and its children with the unit that wrote the dep-info. Cargo's own reads never enter a unit.
 use super::{compilation::Compilation, key::key, Cargo};
 use super::{snapshot::resolved, build_files::{BuildFiles, combined}};
 use cjin_rows::WT;
 use cjin_tracer::{Process, Traced};
 use serde_json::Value;
-use std::{collections::{BTreeMap, BTreeSet}, time::SystemTime};
+use std::collections::{BTreeMap, BTreeSet};
 
 impl Cargo<'_> {
-    pub(super) fn verify(&self, units: &[Compilation], trace: &Traced, started: SystemTime, meta: &Value)
+    pub(super) fn verify(&self, units: &[Compilation], trace: &Traced, begun: &cjin_execution::Begun, meta: &Value)
         -> Result<BTreeSet<String>, String> {
         let store = self.reads.ok_or("no build store")?;
         let mut missing = BTreeSet::new();
@@ -82,7 +81,9 @@ impl Cargo<'_> {
                 return Err(cjin_execution::untracked_read(&unit.package, path));
             }
             let mut rows = inputs.rows;
-            if let Some(file) = evaluator.changed_since(&rows, started) {
+            let mut checked = rows.clone();
+            checked.extend(cjin_execution::carried(&begun.outside, &rows));
+            if let Some(file) = evaluator.changed_since(&checked, begun.started) {
                 return Err(format!("{file} changed during the Cargo build"));
             }
             if script && unit.fresh {

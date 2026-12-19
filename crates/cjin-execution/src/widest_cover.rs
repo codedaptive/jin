@@ -1,15 +1,10 @@
 use crate::Execution;
-use cjin_rows::{Row, LIST, WT};
-use std::collections::BTreeSet;
+use cjin_rows::{Row, WT};
 
-pub(crate) fn widest_cover(ctx: &Execution<'_>) -> Vec<Row> {
-    let mut dirs = BTreeSet::from([""]);
-    let mut rows = Vec::new();
-    for file in ctx.tracked {
-        rows.push(ctx.evaluator.now(WT, file));
-        dirs.extend(file.match_indices('/').map(|(end, _)| &file[..end]));
-    }
-    rows.extend(dirs.into_iter().map(|dir| ctx.evaluator.now(LIST, dir)));
+pub(crate) fn widest_cover(ctx: &Execution<'_>, outside: &[Row]) -> Vec<Row> {
+    let mut rows: Vec<_> = ctx.tracked.iter().map(|file| ctx.evaluator.now(WT, file)).collect();
+    rows.extend(ctx.evaluator.list_rows(""));
+    rows.extend_from_slice(outside);
     rows
 }
 

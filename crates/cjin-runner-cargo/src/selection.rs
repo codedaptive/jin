@@ -1,8 +1,7 @@
 use super::{program_owner::program_owner, execute, Cargo, Command, RunError, TestCase, TestKind, TestRun};
-use cjin_execution::{Refused, Stop};
+use cjin_execution::{Begun, Refused, Stop};
 use std::collections::BTreeSet;
 use std::path::PathBuf;
-use std::time::SystemTime;
 
 impl Cargo<'_> {
     pub fn prebuild_selected(&self, cases: &[(TestCase, Vec<String>)], jobs: usize) -> Result<BTreeSet<String>, String> {
@@ -22,7 +21,7 @@ impl Cargo<'_> {
         self.outputs.lock().unwrap_or_else(|e| e.into_inner()).stage_private(self, cases)
     }
 
-    pub(super) fn run_prepared(&self, shared: std::sync::RwLockReadGuard<'_, ()>, cases: &[&TestCase], started: SystemTime, command: Command,
+    pub(super) fn run_prepared(&self, shared: std::sync::RwLockReadGuard<'_, ()>, cases: &[&TestCase], begun: &Begun, command: Command,
         known: BTreeSet<String>, names: &[&str]) -> Result<(TestRun, Option<i32>, Option<Stop>), RunError> {
         let case = cases[0];
         let mut code = None;
@@ -31,7 +30,7 @@ impl Cargo<'_> {
         let launched = PathBuf::from(&command.program);
         let mut named = Vec::new();
         let inputs_not_known = std::cell::Cell::new(false);
-        let mut run = execute(&self.ctx, case, started, command, |trace| {
+        let mut run = execute(&self.ctx, case, begun, command, |trace| {
             code = trace.code;
             stop = trace.stop;
             if names.len() > 1 {
