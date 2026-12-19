@@ -33,7 +33,26 @@ impl ScratchTing {
     pub fn cjin(&self) -> Command {
         let mut command = Command::new(env!("CARGO_BIN_EXE_cjin"));
         command.env("CJIN_CCTING", self.wrapper()).env("CJIN_STATE_DIR", self.dir.path().join("jin")).env_remove("CJIN_CONFIG");
+        keep_toolchains(&mut command);
+        command.env("HOME", self.dir.path().join("home"));
         command
+    }
+}
+
+fn keep_toolchains(command: &mut Command) {
+    let home = std::env::var_os("HOME").map(PathBuf::from);
+    for (var, built, under_home) in [
+        ("RUSTUP_HOME", option_env!("RUSTUP_HOME"), Some(".rustup")),
+        ("CARGO_HOME", option_env!("CARGO_HOME"), Some(".cargo")),
+        ("RUSTUP_TOOLCHAIN", option_env!("RUSTUP_TOOLCHAIN"), None),
+    ] {
+        if std::env::var_os(var).is_some() {
+            continue;
+        }
+        let value = built.map(PathBuf::from).or_else(|| Some(home.as_ref()?.join(under_home?)));
+        if let Some(value) = value {
+            command.env(var, value);
+        }
     }
 }
 
