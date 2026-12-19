@@ -90,14 +90,16 @@ impl Scope {
             }
             None => tree.children(ROOT).iter().map(|zone| zone.id.clone()).collect(),
         };
-        let base = world.repo.file_states_at(world.top, &ask.base).map_err(|e| {
+        let git_fault = |e: String, path: &str| {
             if cjin_runner::ended_by_stop(&e) {
                 return e;
             }
-            ToolFault::new("git", format!("the same command once git answers for {}, or --base <a revision git knows>", ask.base))
-                .error(e.strip_prefix("3:").or_else(|| e.strip_prefix("4:")).unwrap_or(&e))
+            ToolFault::new("git", path).error(e.strip_prefix("3:").or_else(|| e.strip_prefix("4:")).unwrap_or(&e))
+        };
+        let base = world.repo.file_states_at(world.top, &ask.base).map_err(|e| {
+            git_fault(e, &format!("the same command once git answers for {}, or --base <a revision git knows>", ask.base))
         })?;
-        let left_out = world.repo.left_out_files(world.top).map_err(|e| crate::git_read_error::git_read_error("4", e))?;
+        let left_out = world.repo.left_out_files(world.top).map_err(|e| git_fault(e, "the same command once git answers"))?;
         let tracked = crate::tracked_files::tracked_files(world.repo, world.top, &left_out)?;
         let left_out_folders = crate::left_out_folders::left_out_folders(&left_out, &tracked);
         let mut scope = Scope {
