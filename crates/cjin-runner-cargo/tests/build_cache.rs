@@ -44,6 +44,15 @@ fn fixture(root: &Path) -> (PathBuf, PathBuf, PathBuf, String) {
     (a, b, state, sha)
 }
 
+fn rerun_with_cargo(test: &str) -> bool {
+    if std::env::var_os("CARGO").is_some_and(|cargo| cargo == env!("CARGO")) { return false; }
+    let out = Command::new(std::env::current_exe().unwrap()).args(["--exact", test])
+        .env("CARGO", env!("CARGO")).output().unwrap();
+    assert!(out.status.success(), "{out:?}");
+    assert!(String::from_utf8_lossy(&out.stdout).contains("1 passed"), "{out:?}");
+    true
+}
+
 fn build(top: &Path, state: &Path, sha: Option<&str>, store: Option<&Memory>) -> (Vec<String>, Vec<cjin_rows::Row>) {
     let config = JinConfig { runners: vec![RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["one".into(), "two".into()], program: None }], ..Default::default() };
     let evaluator = Evaluator::new(top);
@@ -86,6 +95,7 @@ fn build_note(notes: &[String], expected: &str) {
 
 #[test]
 fn build_cache_reuses_and_verifies_ancestor_builds() {
+    if rerun_with_cargo("build_cache_reuses_and_verifies_ancestor_builds") { return; }
     for (case, old_input) in [("changed", false), ("older_input", true)] {
         let dir = tempfile::tempdir().unwrap();
         let (a, b, state, c1) = fixture(dir.path());
@@ -117,6 +127,7 @@ fn build_cache_reuses_and_verifies_ancestor_builds() {
 
 #[test]
 fn build_cache_continues_an_existing_build_folder() {
+    if rerun_with_cargo("build_cache_continues_an_existing_build_folder") { return; }
     let dir = tempfile::tempdir().unwrap();
     let (a, _, state, c1) = fixture(dir.path());
     let store = Memory::default();
@@ -148,6 +159,7 @@ fn build_cache_continues_an_existing_build_folder() {
 
 #[test]
 fn listing_without_cache_configuration_never_writes_checkout_target() {
+    if rerun_with_cargo("listing_without_cache_configuration_never_writes_checkout_target") { return; }
     let dir = tempfile::tempdir().unwrap();
     let (a, _, state, _) = fixture(dir.path());
     build(&a, &state, None, None);
@@ -166,6 +178,7 @@ fn listing_without_cache_configuration_never_writes_checkout_target() {
 
 #[test]
 fn build_removes_the_working_folder_of_a_removed_checkout() {
+    if rerun_with_cargo("build_removes_the_working_folder_of_a_removed_checkout") { return; }
     let dir = tempfile::tempdir().unwrap();
     let (a, b, state, sha) = fixture(dir.path());
     let store = Memory::default();
@@ -208,6 +221,7 @@ fn tree(root: &Path) -> std::collections::BTreeMap<PathBuf, Vec<u8>> {
 
 #[test]
 fn build_cache_new_keeps_three_newest_commits() {
+    if rerun_with_cargo("build_cache_new_keeps_three_newest_commits") { return; }
     let dir = tempfile::tempdir().unwrap();
     let (a, _, state, c1) = fixture(dir.path());
     let store = Memory::default();
@@ -230,6 +244,7 @@ fn build_cache_new_keeps_three_newest_commits() {
 
 #[test]
 fn build_cache_new_removes_unlocked_abandoned_copy() {
+    if rerun_with_cargo("build_cache_new_removes_unlocked_abandoned_copy") { return; }
     let dir = tempfile::tempdir().unwrap();
     let (a, _, state, c1) = fixture(dir.path());
     let store = Memory::default();
@@ -249,6 +264,7 @@ fn build_cache_new_removes_unlocked_abandoned_copy() {
 
 #[test]
 fn simultaneous_builds_place_one_whole_cache() {
+    if rerun_with_cargo("simultaneous_builds_place_one_whole_cache") { return; }
     let dir = tempfile::tempdir().unwrap();
     let (a, _, state, sha) = fixture(dir.path());
     let store = Memory::default();
