@@ -34,7 +34,7 @@ pub(crate) fn measure(
         if let Some(why) = reach.not_ready(left_out) {
             return Err(format!("3:Ting's answer cannot be used ({why}). Run ccting sync {}, then cjin init again.", top.display()));
         }
-        kinds.extend(reach.notes.iter().map(|note| note.kind.clone()));
+        kinds.extend(reach.notes.iter().filter(|note| note.kind != "stale").map(|note| note.kind.clone()));
         let counts = |f: &String| !inside(f) && (loose.contains(f) || zoned(&survey.zones, f));
         let (sure, name_only) = super::split_uses::split_uses(reach);
         used.entry(name.clone()).or_default().extend(sure.into_iter().filter(counts));
