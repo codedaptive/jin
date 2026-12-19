@@ -70,6 +70,7 @@ pub struct Report {
     pub pending: Vec<(TestCase, Vec<String>)>,
     pub left_out: Vec<(String, String)>,
     pub size: Option<String>,
+    pub wide: Option<String>,
     pub refusal: Option<String>,
     pub findings: Vec<String>,
     pub feedback: Vec<Feedback>,
@@ -134,9 +135,10 @@ impl Report {
     }
 
     fn summary(&self) -> String {
+        let wide = self.wide.as_ref().map_or_else(String::new, |reason| format!("full set, Ting not used: {reason}. "));
         if self.plan {
             let size = if self.size.is_some() { "how many tests would run is the size line's to say" } else { "nothing would run" };
-            return format!("plan: nothing was listed, run or written; {size}. exit {}", self.exit);
+            return format!("plan: nothing was listed, run or written; {size}. {wide}exit {}", self.exit);
         }
         let total = if self.total_unknown { "how many tests there are is not yet known".to_string() } else { format!("{} tests", self.inventory) };
         let by_receipt = if self.held > 0 { format!(" ({} by receipt)", self.held) } else { String::new() };
@@ -144,7 +146,7 @@ impl Report {
             0 => String::new(),
             n => format!(", {n} left out"),
         };
-        format!("{total}: {} answered{by_receipt}, {} ran, {} remaining{omitted}. exit {}",
+        format!("{total}: {} answered{by_receipt}, {} ran, {} remaining{omitted}. {wide}exit {}",
             self.answered.len() + self.held, self.ran.len(), self.remaining, self.exit)
     }
 }
