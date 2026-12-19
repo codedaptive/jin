@@ -5,6 +5,28 @@ use cjin_store::Receipts;
 use stand_ins::{id, ran, Repo};
 
 #[test]
+fn scope_errors_are_tool_faults() {
+    for (name, level, zone, base, reason, slower_path) in [
+        ("unknown level", "bad", None, "HEAD", "usage", "cjin prove --level <zut|zit|rit>"),
+        ("unknown zone", "zut", Some("bad"), "HEAD", "usage", "cjin prove --level zut --zone <a|b>"),
+        ("unknown base", "zut", None, "missing", "git", "the same command once git answers for missing, or --base <a revision git knows>"),
+    ] {
+        let repo = Repo::new();
+        let error = repo.with_world(|world| {
+            let ask = cjin_procedure::Ask { level: level.into(), zone: zone.map(str::to_owned), base: base.into(), ..Default::default() };
+            cjin_procedure::prove(world, &ask, &mut cjin_report::Report::default()).err().unwrap()
+        });
+        assert!(error.starts_with("4:"), "{name}: {error}");
+        if name == "unknown base" {
+            assert!(error.starts_with("4:missing is not a revision here.\n"), "{error}");
+        }
+        let fault = cjin_report::ToolFault::from_text(&error).unwrap_or_else(|| panic!("{name}: {error}"));
+        assert_eq!(fault.reason, reason, "{name}");
+        assert_eq!(fault.slower_path, slower_path, "{name}");
+    }
+}
+
+#[test]
 fn run_and_write() {
     let mut repo = Repo::new();
     repo.edit("a/src.py", "2");
@@ -211,6 +233,24 @@ fn a_run_whose_input_changed_is_one_finding_and_runs_at_the_next_call() {
     proved.unwrap();
     assert!(report.ran.is_empty(), "{}", report.text());
     assert_eq!(report.exit, 0);
+}
+
+#[test]
+fn uncovered_file_and_listing_deadline_end_on_the_uncovered_file() {
+    let mut repo = Repo::new();
+    repo.roots.retain(|root| root != "b");
+    repo.faulting = vec!["py:a".into()];
+    repo.edit("b/lib.rs", "2");
+    repo.edit("a/src.py", "2");
+    let (report, proved) = repo.prove("zut", None, false, false);
+    proved.unwrap();
+    let text = report.text();
+    assert_eq!(report.exit, 4, "{text}");
+    let reasons: Vec<_> = report.faults.iter().map(|fault| fault.reason.as_str()).collect();
+    assert_eq!(reasons, ["no-runner", "listing-timeout"], "{text}");
+    let tail: Vec<_> = text.lines().rev().take(2).collect();
+    assert_eq!(tail[1], "tool fault: listing-timeout; slower path: a longer [limits] build", "{text}");
+    assert!(text.lines().next_back().unwrap().starts_with("tool fault: no-runner; slower path: "), "{text}");
 }
 
 #[test]
