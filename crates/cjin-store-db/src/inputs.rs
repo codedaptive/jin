@@ -92,11 +92,9 @@ impl Inputs {
 }
 
 impl Database {
-    /// Publishes the links `prepare` makes, and what `save` writes, in one transaction. The positions of the rows
-    /// already stored are read by their names; a concurrent writer that added rows first makes this one prepare again.
-    /// No test runs under a transaction and a failed publication leaves no partial links.
     pub(super) fn publish<T>(
         &self,
+        call: &str,
         rows_of: impl Fn() -> Vec<Row>,
         prepare: impl Fn(&mut Inputs) -> Result<T, String>,
         save: impl Fn(&dyn RowStore, T) -> Result<(), DbError>,
@@ -104,16 +102,17 @@ impl Database {
         if self.1 < super::INDEXED {
             return Err("cannot publish to a legacy reader".into());
         }
+        let since = std::time::Instant::now();
         let wanted = rows_of();
         let wanted: Vec<&Row> = wanted.iter().collect();
         loop {
-            let (start, positions) = self.read("publish", |store| {
+            let (start, positions) = self.read_for_save(call, |store| {
                 Ok((store.count("input_rows", None).map_err(Db::kit)?, positions_of(store, &wanted)?))
             }).map_err(|e| e.to_string())?;
             let mut inputs = Inputs { start, positions, added: vec![], sets: HashMap::new(), links: vec![], groups: HashSet::new() };
             let prepared = prepare(&mut inputs)?;
             let Inputs { added, sets, links, .. } = inputs;
-            let committed = self.write("publish", |store| {
+            let committed = self.write(call, |store| {
                 if !added.is_empty() && store.count("input_rows", None).map_err(Db::kit)? != start {
                     return Ok(false);
                 }
@@ -139,6 +138,7 @@ impl Database {
                 Ok(true)
             }).map_err(|e| e.to_string())?;
             if committed {
+                self.saved(call, since);
                 return Ok(());
             }
         }
