@@ -103,6 +103,12 @@ fn a_git_read_that_fails_after_a_stop_gives_the_stop_error() {
             repo.edit("b/src.py", "2");
             repo.faulting.push("py:b".into());
         }
+        if exit.is_none() {
+            repo.edit("b/src.py", "2");
+            repo.failing.push("py:b".into());
+            let rows = [cjin_rows::Row::new(cjin_rows::WT, "b/test_old.py", "1")];
+            cjin_store::Inventories::save_inventory(&repo.store, "py:b", "old", &rows, &[stand_ins::id("b/test_old.py")], &[]).unwrap();
+        }
         repo.file_of_error = Some(error.into());
         let (report, proved) = repo.prove("zut", None, false, false);
         let matches = match exit {
@@ -111,10 +117,11 @@ fn a_git_read_that_fails_after_a_stop_gives_the_stop_error() {
                 && report.refusal.is_none()
                 && (!fault || report.findings.iter().any(|line| line == "py:b: b listing was stopped at the 360 s deadline, with every process it started."))
                 && (!fault || report.faults.iter().filter(|item| item.reason == "listing-timeout").count() == 1),
-            None => proved.as_ref().err().map(String::as_str) == Some(error) && report.total_unknown,
+            None => proved.as_ref().err().map(String::as_str) == Some(error) && report.total_unknown && report.remaining == 1
+                && report.pending.iter().map(|(case, _)| case.id.as_str()).eq([stand_ins::id("b/test_old.py").as_str()]),
         };
         if !matches {
-            wrong.push(format!("{site}: {proved:?}; exit {}; total unknown {}; findings {:?}", report.exit, report.total_unknown, report.findings));
+            wrong.push(format!("{site}: {proved:?}; exit {}; total unknown {}; remaining {}; findings {:?}", report.exit, report.total_unknown, report.remaining, report.findings));
         }
     }
     cjin_runner::request_stop();

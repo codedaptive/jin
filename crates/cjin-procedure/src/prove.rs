@@ -83,16 +83,16 @@ fn attempt(world: &World, missing: &MissingStore, ask: &Ask, wide: Option<String
         named: BTreeSet::new(), bounded: BTreeSet::new(),
         spared: BTreeMap::new(), left: BTreeMap::new(),
     };
-    if let Err(error) = run.walk(report) {
-        report.total_unknown = true;
+    let walked = run.walk(report);
+    report.remaining = report.pending.len();
+    report.inventory = report.answered.len() + report.held + report.ran.len() + report.pending.len();
+    report.total_unknown |= walked.is_err() || !run.failed.is_empty() || !run.bounded.is_empty() || !run.unlisted.is_empty();
+    if let Err(error) = walked {
         if !cjin_runner::ended_by_stop(&error) {
             return Err(error);
         }
         report.findings.push(error.strip_prefix(TING).unwrap_or(&error).to_owned());
     }
-    report.remaining = report.pending.len();
-    report.inventory = report.answered.len() + report.held + report.ran.len() + report.pending.len();
-    report.total_unknown |= !run.failed.is_empty() || !run.bounded.is_empty() || !run.unlisted.is_empty();
     report.exit = cjin_report::finish::exit_code(report);
     Ok(run.proved)
 }
