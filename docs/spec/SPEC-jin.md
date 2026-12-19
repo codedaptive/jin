@@ -72,6 +72,7 @@ to the repository node, and may live outside every zone. [r4, r44]
 | `levels` | The level words, lowest first (rule 2.6). |
 | `[[zone]]` | One table per zone: `name`, one word, and `paths`, the folders or files it holds, relative to the root. A path belongs to one zone. Optional `shared = true` declares a shared zone (rule 2.10); the default is `false`. |
 | `outside` | Files and folders outside the repository whose bytes count (section 8). |
+| `env` | Optional. The names of environment variables whose values count, such as `["TAO_TEST_ADVISORY_DB"]` (rule 8.6). |
 | `[[runner]]` | One table per test tool: `name`; `kind`, one of `cargo`, `pytest` and `swift`; `roots`, the folders the runner lists tests in. |
 | `[limits]` | Optional. `build`, the deadline for one build or one listing, such as `"20m"`; the default is 6 minutes (rule 10.6). `test`, the limit for one test, such as `"5m"`; the default is 30 seconds (rule 10.6). Each is a time written as `--within` writes one (`"150s"`, `"10m"`, `"1h30m"`), above zero. Each team sets its own deadlines: a repository with long builds or slow tests sets a longer one. |
 | `[feedback]` | Optional. `per_case`, the test files whose tests each run in a process of their own (rule 10.4); `recommendations`, whether feedback carries Jin's recommendation (default `true`); `programs` and `interfaces`, globs over Cargo package names and Swift target names: the programs whose tests are end-to-end, and the interface packages or targets (rule 13.4). |
@@ -640,6 +641,15 @@ is unreadable (rule 4.25). [answer]
 build is made from. A run Jin does not trace (rule 11.5) carries every declared `outside` file: Jin cannot see which
 ones it read, and a declaration says the bytes count. So a change to any of them makes such a result stale, and a
 change to any of them while such a run runs is a change under rule 12.2. [answer]
+
+8.6 An environment variable counts only when `jin.toml` names it under `env`. Jin cannot see which variables a test
+reads, so every result and receipt carries the value each named variable had when its run started, and every
+variable counts for every test. An unset variable is compared as unset, never as empty: its being set is a change, as
+its being unset or given another value is. A result whose variables differ from the call's does not hold, and its test
+runs at its next selection. A result recorded before a name was added to `env` carries no value for it, so it does not
+hold either. Jin keeps only a digest of each value and never prints a value: the feedback names the variable alone.
+A call's environment is fixed when it starts, so a variable never changes while a run runs. Undeclared variables
+never count, as with undeclared outside files (rule 8.1). [answer]
 
 ## 9. The verbs
 
