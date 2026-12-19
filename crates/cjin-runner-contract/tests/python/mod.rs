@@ -12,6 +12,21 @@ use tracer_fake::Fake;
 pub(super) const PYTHON: &str = crate::fixture::PYTHON;
 pub(super) const ID: &str = "r:sample/test_a.py::test_one";
 
+struct WithScans(Fake);
+
+impl cjin_tracer::Tracer for WithScans {
+    fn trace(&self, program: &str, args: &[String], cwd: &std::path::Path, keep: &[String], env: &[(String, String)],
+        limit: std::time::Duration, tools: Option<&std::path::Path>) -> Traced {
+        let mut trace = self.0.trace(program, args, cwd, keep, env, limit, tools);
+        if args[2] != "--collect-only" && !trace.unseen.iter().any(|cause| cause == START) {
+            std::fs::write(&args[2], b"P{\"sample/test_a.py::test_one\":[\"pass\",\"\",1,[]]}\0done\0").unwrap();
+            trace.code = Some(0);
+            trace.output = "1 passed in 0.01s".into();
+        }
+        trace
+    }
+}
+
 #[test]
 fn pytest_lists_and_runs_one_node() {
     fixture("pytest", &["sample/test_a.py"], |ctx| {
@@ -27,15 +42,17 @@ fn pytest_lists_and_runs_one_node() {
             unseen: vec!["/usr/bin/ssh-keygen (cannot prepare traced copy: code signature has entitlements) (Protected)".into()],
             ..Default::default()
         };
-        let tracer = Fake::new([listing, unseen(UNSEEN), unseen(LOST), unseen(START)]);
+        let tracer = WithScans(Fake::new([listing, unseen(UNSEEN), unseen(LOST), unseen(START)]));
         let runner = Pytest::new(Execution { tracer: &tracer, ..ctx });
         assert_eq!(runner.list(config, "sample").unwrap().tests, [ID]);
         assert_eq!(runner.protected(), ["/usr/bin/ssh-keygen"]);
-        let error = runner.run(&TestCase::parse(ID, config).unwrap()).err().unwrap();
-        assert!(matches!(error, RunError::Pending { message, tracer_fault: true, .. } if message.contains(UNSEEN)));
-        check_fault(&runner, config, ID, LOST);
+        let case = TestCase::parse(ID, config).unwrap();
+        for _ in [UNSEEN, LOST] {
+            assert_passed(&runner.run(&case).unwrap());
+        }
         check_fault(&runner, config, ID, START);
-        let calls = tracer.calls.lock().unwrap();
+        assert_eq!(runner.tracer_faults(), [(LOST.into(), vec![ID.into()]), (UNSEEN.into(), vec![ID.into()])]);
+        let calls = tracer.0.calls.lock().unwrap();
         assert_eq!(calls.len(), 4);
         for call in calls.iter() {
             assert_eq!(call.program, PYTHON);

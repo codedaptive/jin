@@ -1,4 +1,3 @@
-//! One test file's selected tests run together, untraced (ruling 59), and read back test by test.
 use super::*;
 use cjin_cases::TestKind;
 use cjin_rows::{session, DECL, ENV};
@@ -7,15 +6,6 @@ use std::process::{Command, Stdio};
 use std::time::Instant;
 
 impl Swift<'_> {
-    /// Runs `cases`, all of one file, with one `swift test --skip-build` and one exact `--filter` per test, as SwiftPM is
-    /// normally run (no switch turns its sandbox off), given 30 s for each test and stopped if no test ends for 30 s;
-    /// reads each test's end from XCTest's lines and Swift Testing's xUnit file, and, when the run was stopped before
-    /// the xUnit file was written, the failures (`said_failed`) and unambiguous passes (`said_passed`) its console lines
-    /// say. A result covers what its test target is built from (its group), as the build saw it: a file of it changed
-    /// since the build leaves the tests to run again, but keeps each failure the run reported, as the failure of the
-    /// code that was built (ruling 73). A test with no end in the output is unknown (the run is retried test by test);
-    /// a result for a test not asked for refuses the run; a skipped test is an error, never a pass; a test that passed
-    /// though its own time passed 30 s is its error.
     pub(crate) fn run_untraced(&self, cases: &[&TestCase]) -> Result<Vec<TestRun>, RunError> {
         let ctx = &self.ctx;
         let case = *cases.first().ok_or_else(|| "empty swift selection".to_string())?;
@@ -138,20 +128,20 @@ impl Swift<'_> {
         }
         let own: f64 = found.iter().flatten().map(|end| end.seconds).sum();
         let overhead = (wall - (own * 1000.0) as i64).max(0) / cases.len() as i64;
-        Ok(found.into_iter().flatten().map(|end| {
-            let (outcome, why) = match end.outcome.as_str() {
-                "skipped" => ("error".to_string(), "the test was skipped when run, so it proves nothing".to_string()),
-                other => (other.to_string(), end.why.clone()),
-            };
-            let own_ms = (end.seconds * 1000.0) as i64;
-            let mut run = TestRun { outcome, why, output: end.output.clone(), duration_ms: overhead + own_ms, ..base.clone() };
-            past_limit(&mut run, own_ms);
-            run
-        }).collect())
+        Ok(found.into_iter().flatten().map(|end| test_run(end, &base, overhead)).collect())
     }
 }
 
-/// Whether `line` from `swift test` reports a test finishing (XCTest or Swift Testing).
+fn test_run(end: &End, base: &TestRun, overhead: i64) -> TestRun {
+    let own_ms = (end.seconds * 1000.0) as i64;
+    let mut run = TestRun {
+        outcome: end.outcome.clone(), why: if end.outcome == "skipped" { String::new() } else { end.why.clone() },
+        output: end.output.clone(), duration_ms: overhead + own_ms, ..base.clone()
+    };
+    past_limit(&mut run, own_ms);
+    run
+}
+
 fn test_ended(line: &str) -> bool {
     let line = line.trim();
     if line.starts_with("Test Case '") {
@@ -160,24 +150,10 @@ fn test_ended(line: &str) -> bool {
     line.contains("Test ") && [" passed after ", " failed after ", " skipped"].iter().any(|said| line.contains(said))
 }
 
-/// Every test of `ids` whose end is known in `ended`, each in its place, for a stopped run (`Waited::Quiet` or
-/// `by_bound`) so tests that already finished are saved and only the rest are retried or left for the next call.
 fn finished(ids: &[String], ended: &std::collections::BTreeMap<String, End>, base: &TestRun) -> Vec<Option<TestRun>> {
-    ids.iter().map(|id| {
-        let end = ended.get(id)?;
-        let (outcome, why) = match end.outcome.as_str() {
-            "skipped" => ("error".to_string(), "the test was skipped when run, so it proves nothing".to_string()),
-            other => (other.to_string(), end.why.clone()),
-        };
-        let own_ms = (end.seconds * 1000.0) as i64;
-        let mut run = TestRun { outcome, why, output: end.output.clone(), duration_ms: own_ms, ..base.clone() };
-        past_limit(&mut run, own_ms);
-        Some(run)
-    }).collect()
+    ids.iter().map(|id| ended.get(id).map(|end| test_run(end, base, 0))).collect()
 }
 
-/// The failures the run reported for `ids` (an end other than a pass or a skip), each in its place, as a partial result
-/// whose other tests run again alone (ruling 73); None when it reported none.
 fn reported(ids: &[String], ended: &std::collections::BTreeMap<String, End>, base: &TestRun) -> Option<RunError> {
     let kept: Vec<Option<TestRun>> = ids.iter().map(|id| {
         let end = ended.get(id).filter(|end| end.outcome != "pass" && end.outcome != "skipped")?;
@@ -187,3 +163,7 @@ fn reported(ids: &[String], ended: &std::collections::BTreeMap<String, End>, bas
     }).collect();
     kept.iter().any(Option::is_some).then_some(RunError::Partial(kept))
 }
+
+#[cfg(test)]
+#[path = "run_tests.rs"]
+mod tests;

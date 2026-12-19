@@ -147,17 +147,21 @@ fn reported_failures_survive_an_unfinished_group(ctx: Execution) {
     }
 }
 
-/// Use the same compiled crate to check refusals and the exact commands the tracer receives.
 fn validated_copy_and_doctest_commands(ctx: Execution) {
     let top = ctx.evaluator.top();
     let config = &ctx.config.runners[0];
     let visible = Default::default();
-    let tracer = Fake::new([unseen(UNSEEN), unseen(UNSEEN), unseen(LOST), unseen(START)]);
+    let passed = |cause, name: &str| Traced {
+        code: Some(0), output: format!("running 1 test\ntest {name} ... ok\n\ntest result: ok. 1 passed; 0 failed; 0 ignored\n"),
+        ..unseen(cause)
+    };
+    let tracer = Fake::new([passed(UNSEEN, "one"), passed(UNSEEN, "src/lib.rs - answer (line 1)"), passed(LOST, "one"), unseen(START)]);
     let runner = Cargo::new(Execution { tracer: &tracer, ..ctx }, &visible);
-    check_refusal(&runner, config, ID);
-    check_refusal(&runner, config, DOC);
-    check_fault(&runner, config, ID, LOST);
+    for id in [ID, DOC, ID] {
+        assert_passed(&runner.run(&TestCase::parse(id, config).unwrap()).unwrap());
+    }
     check_fault(&runner, config, ID, START);
+    assert_eq!(runner.tracer_faults(), [(LOST.into(), vec![ID.into()]), (UNSEEN.into(), vec![DOC.into(), ID.into()])]);
     let calls = tracer.calls.lock().unwrap();
     assert_eq!(calls.len(), 4);
     for call in calls.iter() {
