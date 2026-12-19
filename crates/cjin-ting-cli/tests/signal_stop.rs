@@ -8,8 +8,33 @@ fn alive(pid: &str) -> bool {
     std::process::Command::new("kill").args(["-0", pid]).status().is_ok_and(|s| s.success())
 }
 
+fn gone(pid: &str) -> bool {
+    (0..100).any(|_| {
+        let ended = !alive(pid);
+        if !ended {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        ended
+    })
+}
+
+fn background_sync(dir: &std::path::Path) -> String {
+    let script = dir.join("ccting");
+    std::fs::write(&script, format!(
+        "#!/bin/sh\nDIR={dir:?}\nif [ \"$1\" = sync ]; then\n    mkdir \"$DIR/sync-lock\" 2>/dev/null || exit 0\n    echo $$ > \"$DIR/syncpid\"\n    exec sleep 30\nfi\n[ \"$1 $2\" = \"checkpoint --json\" ] || exit 9\necho '{{\"pending\":1,\"fresh\":false}}'\nexit 3\n"
+    )).unwrap();
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let answer = CliTing::new(&script, dir).with_catch_up(Duration::from_secs(1)).check_fresh();
+    assert!(matches!(answer, Err(TingError::Other(ref why)) if why.contains("1 file pending")), "{answer:?}");
+    let pid = std::fs::read_to_string(dir.join("syncpid")).unwrap().trim().to_string();
+    assert!(alive(&pid), "the background sync {pid} was not running before the stop");
+    pid
+}
+
 #[test]
-fn stop_ends_the_in_flight_call_and_prevents_another() {
+fn stop_ends_the_in_flight_call_and_the_background_sync_and_prevents_another() {
+    let sync_dir = tempfile::tempdir().unwrap();
+    let sync_pid = background_sync(sync_dir.path());
     let dir = tempfile::tempdir().unwrap();
     let script = dir.path().join("ccting");
     let pid_file = dir.path().join("pid");
@@ -41,15 +66,8 @@ fn stop_ends_the_in_flight_call_and_prevents_another() {
     assert!(!error.to_string().contains("was stopped at the bound"), "{error}");
 
     let pid = std::fs::read_to_string(&pid_file).unwrap();
-    let mut gone = false;
-    for _ in 0..100 {
-        if !alive(pid.trim()) {
-            gone = true;
-            break;
-        }
-        std::thread::sleep(Duration::from_millis(20));
-    }
-    assert!(gone, "process {} outlived the stopped call", pid.trim());
+    assert!(gone(pid.trim()), "process {} outlived the stopped call", pid.trim());
+    assert!(gone(&sync_pid), "the background sync {sync_pid} outlived the stop");
 
     let absent = CliTing::new(dir.path().join("absent-ccting"), dir.path());
     let error = absent.reach(&["a.rs".into()]).expect_err("a call must not start after a stop");

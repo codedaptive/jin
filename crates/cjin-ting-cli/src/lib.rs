@@ -5,6 +5,7 @@ mod ensure_sync;
 mod from_env;
 mod grep_names;
 mod later;
+mod must_end;
 mod named;
 mod new;
 mod parse_grep;
@@ -16,12 +17,14 @@ mod parse_tests;
 mod path_globs;
 mod poll_checkpoint;
 mod preview;
+mod refuse_after_stop;
 mod run;
 mod start_sync;
 mod status;
 mod told_to_stop;
 mod too_old;
 mod wait_for_call;
+mod watch_sync;
 
 #[cfg(test)]
 mod new_tests;
