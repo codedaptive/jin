@@ -1,4 +1,5 @@
 use super::{cargo, compilation::Compilation, toolchain_env, Cargo};
+use cjin_runner::ListingError;
 use cjin_tracer::Traced;
 use serde_json::Value;
 use std::collections::BTreeSet;
@@ -14,7 +15,7 @@ pub(super) fn flags(ctx: &cjin_execution::Execution<'_>) -> Vec<String> {
 }
 
 impl Cargo<'_> {
-    pub(super) fn compile(&self, workspace: &Path, meta: &Value, packages: &[String], reason: &str) -> Result<String, String> {
+    pub(super) fn compile(&self, workspace: &Path, meta: &Value, packages: &[String], reason: &str) -> Result<String, ListingError> {
         let manifest = workspace.join("Cargo.toml").display().to_string();
         let mut args = ["build", "--profile", "test", "--tests", "--bins", "--examples", "--keep-going",
             "--message-format=json", "--manifest-path", &manifest].map(String::from).to_vec();
@@ -30,7 +31,7 @@ impl Cargo<'_> {
         if self.reads.is_none() {
             let args: Vec<_> = args.iter().map(String::as_str).collect();
             let output = super::run_command::run_command_in(&cargo(), &args, self.ctx.evaluator.top(), &self.target_env(workspace), reason)?;
-            return super::library::archives(&output, None);
+            return super::library::archives(&output, None).map_err(ListingError::Fatal);
         }
         let mut cleaned = BTreeSet::new();
         loop {
@@ -46,14 +47,14 @@ impl Cargo<'_> {
             let missing: Vec<_> = missing.into_iter().collect();
             for package in &missing {
                 if !cleaned.insert(package.clone()) {
-                    return Err(format!("no matching traced build reads after rebuilding {package}"));
+                    return Err(format!("no matching traced build reads after rebuilding {package}").into());
                 }
             }
             self.clean_packages(workspace, &manifest, &missing, reason)?;
         }
     }
 
-    fn trace_build(&self, workspace: &Path, args: &[String], reason: &str) -> Result<Traced, String> {
+    pub(super) fn trace_build(&self, workspace: &Path, args: &[String], reason: &str) -> Result<Traced, ListingError> {
         let mut keep = flags(&self.ctx);
         keep.retain(|key| !WRAPPERS.contains(&key.as_str()));
         keep.extend(["CARGO_TARGET_DIR", "CARGO_BUILD_TARGET_DIR", "CARGO_NET_OFFLINE", "CARGO_BUILD_TARGET",
@@ -63,19 +64,18 @@ impl Cargo<'_> {
         let (limit, bounded) = cjin_runner::build_limit();
         let trace = self.ctx.tracer.trace(&cargo(), args, self.ctx.evaluator.top(), &keep, &env, limit, self.ctx.tools);
         if cjin_runner::stop_requested() {
-            return Err(cjin_runner::told_to_stop("the Cargo build"));
+            return Err(cjin_runner::told_to_stop("the Cargo build").into());
         }
         if trace.over_limit {
-            return Err(cjin_runner::stopped_text("the Cargo build", limit, bounded, reason));
+            return Err(cjin_runner::stopped_text("the Cargo build", limit, bounded, reason).into());
         }
         let mut missed: Vec<_> = trace.unseen.iter().filter(|entry| cjin_tracer::accepted_unseen(entry).is_none()).cloned().collect();
         self.protected.lock().unwrap_or_else(|e| e.into_inner()).extend(cjin_execution::take_protected(&mut missed));
         if !missed.is_empty() || !trace.leftovers.is_empty() {
-            return Err(format!("incomplete Cargo build trace: {missed:?}, live children {:?} {}", trace.leftovers, trace.why));
+            return Err(format!("incomplete Cargo build trace: {missed:?}, live children {:?} {}", trace.leftovers, trace.why).into());
         }
         if trace.code != Some(0) {
-            let tail: Vec<_> = trace.output.lines().filter(|l| !l.starts_with("{\"reason\":\"compiler-artifact\"")).rev().take(10).collect();
-            return Err(format!("Cargo build failed {}: {}", trace.why, tail.join("\n")));
+            return Err(super::failed_build::failed_build(self.ctx.evaluator, self.ctx.tracked, &trace));
         }
         Ok(trace)
     }
