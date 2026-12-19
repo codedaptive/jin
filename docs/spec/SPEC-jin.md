@@ -1111,13 +1111,15 @@ documented option, Jin lets it build what it needs and says so once, as a cost. 
 11.5 Jin never switches off another tool's protection in order to trace. Where a test tool cannot be traced as it
 normally runs (SwiftPM starts its own sandbox), Jin runs it untraced, as the tool is normally run. The same holds for
 a program a test starts that the system protects from tracing. On macOS that is a program whose signature keeps the
-tracer out, so that it could be traced only by taking away that protection. Jin meets it in three forms:
+tracer out, so that it could be traced only by taking away that protection. Jin meets it in four forms:
 
 - **Entitlements the system guards,** as with `/usr/bin/ssh-keygen`, `codesign` and `dart`.
 - **A signed copy that did not load the tracer.** Jin runs some installed programs through a copy it signs, to see
   their reads. When that copy does not load the tracer either, the program is protected (`xcrun`).
 - **The hardened runtime.** A program signed with it, which the tracer could not be injected into, such as the
   `xcodebuild` of an Xcode beta.
+- **Library validation.** A program whose signature asks the system to load only libraries signed by the same team
+  or by Apple, which the tracer could not be injected into, such as an `xcodebuild` signed with that flag alone.
 
 A process that a protected program starts, directly or through processes it started, belongs to that program's run.
 When the tracer does not see such a process, whatever reason it gives, the process's reads are that program's
