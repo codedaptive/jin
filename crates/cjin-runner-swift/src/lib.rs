@@ -380,6 +380,10 @@ impl Runner for Swift<'_> {
         self.run_untraced(cases)
     }
 
+    fn stored_file_of(&self, _case: &TestCase) -> Result<Option<String>, String> {
+        Ok(None)
+    }
+
     /// Whether the test target of `case`, as SwiftPM resolves it now, is built from `file`: one of the sources or
     /// resources it covers (`covered`), its dependencies' and its local products' included. A file SwiftPM does not
     /// build (no source it compiles, no resource it copies, or one its manifest excludes) is not. None when the
