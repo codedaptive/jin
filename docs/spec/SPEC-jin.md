@@ -1329,6 +1329,16 @@ package's build script (its `OUT_DIR`), which a dependent's build script learns 
 Neither is ever an unattributed read, and neither is refused. For example, a SQLCipher package's build script reads
 the headers that the registry package `openssl-sys` installed under its own output folder. That read is dropped.
 
+A file under the build folder that no unit of the build made is not one the build used. Cargo reports every unit of
+the build, those it found already built included, so what no unit made is something an earlier build left there. The
+compiler reads such files as it searches for a crate and passes over those that do not match, as with a proc-macro
+library an earlier build left in the dependencies folder.
+- **A build step's read of such a file** is no input. It is never attributed, never named and never refused, and
+  the build, its results and its listing are kept as usual.
+- **A test's own read of such a file while it runs** is different: the test used it. The result is kept, never
+  refused, and the file is named once. Jin cannot tell what the file was built from, so the result covers what the
+  result of a program whose inputs nothing tells covers (rule 11.5).
+
 A read under the build folder of a path that is not on disk and that git does not track is no input. It is never
 attributed and never refused. A program looked up on the `PATH` makes such reads: with `target/debug` on its `PATH`,
 a test that runs `git` probes `target/debug/git` first. A file git tracks that a sparse folder leaves out is not this
