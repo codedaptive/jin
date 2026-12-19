@@ -11,11 +11,11 @@ impl Cargo<'_> {
         -> Result<BTreeSet<String>, String> {
         let store = self.reads.ok_or("no build store")?;
         let mut missing = BTreeSet::new();
+        let mut gaps = BTreeSet::new();
         let files = BuildFiles::new(meta, &trace.output, units)?;
         let mut inputs_by_unit = vec![Vec::new(); units.len()];
         let mut edges = vec![BTreeSet::new(); units.len()];
         let mut save = Vec::new();
-        let mut errors = BTreeSet::new();
         let evaluator = self.ctx.evaluator;
         let mut owners = BTreeMap::new();
         for (&pid, process) in &trace.processes {
@@ -64,11 +64,14 @@ impl Cargo<'_> {
                 return Err(format!("no compiler trace for {}", unit.image.display()));
             }
             kinds.retain(|p, _| !evaluator.private(p) || evaluator.declared_outside(p) || resolved(p).starts_with(&work));
-            if let Err(reason) = files.classify(index, unit, &mut kinds, &mut edges[index],
+            let unknown = files.classify(index, unit, &mut kinds, &mut edges[index],
                 &|p| evaluator.declared_outside(p),
-                &|p| super::absent_untracked::absent_untracked(evaluator, self.ctx.tracked, p)) {
-                errors.insert(reason);
-                continue;
+                &|p| super::absent_untracked::absent_untracked(evaluator, self.ctx.tracked, p));
+            if !unknown.is_empty() {
+                gaps.insert(format!(
+                    "{} reads target files Cargo did not attribute: {}",
+                    unit.image.display(), unknown.into_iter().collect::<Vec<_>>().join(", ")
+                ));
             }
             for &other in &edges[index] {
                 let producer = &units[other];
@@ -95,10 +98,8 @@ impl Cargo<'_> {
             inputs_by_unit[index] = rows;
             save.push((identity, &unit.hash, index));
         }
-        if !errors.is_empty() {
-            return Err(errors.into_iter().take(12).collect::<Vec<_>>().join("\n"));
-        }
         if missing.is_empty() {
+            self.notes.lock().unwrap_or_else(|e| e.into_inner()).extend(gaps);
             for (unit, hash, index) in save {
                 let rows = combined(index, &edges, &inputs_by_unit);
                 self.store.save_build_reads(store, &unit, hash, &rows);

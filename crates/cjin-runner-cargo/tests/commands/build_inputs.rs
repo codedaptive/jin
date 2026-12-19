@@ -73,7 +73,11 @@ fn script_run_storing(read: &str, expected: Option<&str>, stored: &[cjin_rows::R
             assert!(built.contains(&evaluator.now(WT, input)), "a compiler input is not among what the test is built from: {built:?}");
             assert!(!run.rows.contains(&evaluator.now(WT, input)), "a compiler input was taken for a read (ruling 69)");
         }
-        None => assert!(matches!(&result, Err(RunError::Fatal(e)) if e.contains(read)), "{result:?}"),
+        None => {
+            assert!(result.is_ok(), "{result:?}");
+            let gaps: Vec<_> = runner.notes().into_iter().filter(|n| n.contains("did not attribute")).collect();
+            assert!(matches!(gaps.as_slice(), [line] if line.contains(read)), "{gaps:?}");
+        }
     }
 }
 
@@ -102,12 +106,12 @@ fn real_script_image_matches_symlinked_target_and_its_own_out_dir() {
 }
 
 #[test]
-fn an_out_dir_of_a_package_cargo_metadata_does_not_list_is_refused() {
+fn an_out_dir_of_a_package_cargo_metadata_does_not_list_is_named_and_the_build_stands() {
     script_run("debug/build/b/abc/out/the-program", None);
 }
 
 #[test]
-fn unreported_program_used_by_a_script_is_refused() {
+fn unreported_program_used_by_a_script_is_named_and_the_build_stands() {
     script_run("release/the-program", None);
 }
 
@@ -141,7 +145,7 @@ fn finishing_the_builds_releases_the_target_while_metadata_stays_cached() {
 }
 
 #[test]
-fn a_stale_data_file_in_deps_is_not_an_input_of_this_unit() {
+fn a_stale_data_file_in_deps_is_named_and_not_an_input_of_this_unit() {
     script_run("debug/deps/stale.data", None);
 }
 
