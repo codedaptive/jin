@@ -94,7 +94,7 @@ fn a_git_read_that_fails_after_a_stop_gives_the_stop_error() {
     for (site, error, fault, exit) in [
         ("walk stop", TOLD, false, Some(5)),
         ("walk stop after listing fault", TOLD, true, Some(4)),
-        ("walk bound", "a git read was stopped at the bound --within gave this invocation, with every process it started. Give a larger --within, or none.", false, Some(5)),
+        ("walk bound", "a git read was stopped at the bound --within gave this invocation, with every process it started. Give a larger --within, or none.", false, None),
         ("walk other error", "4:cannot determine the test file", false, None),
     ] {
         let mut repo = Repo::new();
@@ -109,13 +109,12 @@ fn a_git_read_that_fails_after_a_stop_gives_the_stop_error() {
             Some(exit) => proved.is_ok() && report.exit == exit
                 && report.findings.iter().any(|line| line == error)
                 && report.refusal.is_none()
-                && (site != "walk bound" || report.total_unknown)
                 && (!fault || report.findings.iter().any(|line| line == "py:b: b listing was stopped at the 360 s deadline, with every process it started."))
                 && (!fault || report.faults.iter().filter(|item| item.reason == "listing-timeout").count() == 1),
-            None => proved.as_ref().err().map(String::as_str) == Some(error),
+            None => proved.as_ref().err().map(String::as_str) == Some(error) && report.total_unknown,
         };
         if !matches {
-            wrong.push(format!("{site}: {proved:?}; exit {}; refusal {:?}; findings {:?}", report.exit, report.refusal, report.findings));
+            wrong.push(format!("{site}: {proved:?}; exit {}; total unknown {}; findings {:?}", report.exit, report.total_unknown, report.findings));
         }
     }
     cjin_runner::request_stop();

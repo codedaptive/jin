@@ -84,11 +84,11 @@ fn attempt(world: &World, missing: &MissingStore, ask: &Ask, wide: Option<String
         spared: BTreeMap::new(), left: BTreeMap::new(),
     };
     if let Err(error) = run.walk(report) {
-        if !cjin_runner::ended_by_stop(&error) && !cjin_runner::at_bound(&error) {
+        report.total_unknown = true;
+        if !cjin_runner::ended_by_stop(&error) {
             return Err(error);
         }
         report.findings.push(error.strip_prefix(TING).unwrap_or(&error).to_owned());
-        report.total_unknown = true;
     }
     report.remaining = report.pending.len();
     report.inventory = report.answered.len() + report.held + report.ran.len() + report.pending.len();
