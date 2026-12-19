@@ -226,6 +226,7 @@ impl Repo {
             kill: self.kill.clone(), active: Default::default(), peak: &self.peak, started: Default::default(), files,
             parallel: self.jobs > 1, prepared: &self.prepared, holders: self.holders.clone(), sparse: self.sparse.iter().cloned().collect(),
             finish_count: &self.finish_count, runner_note: &self.runner_note,
+            compiled: self.compiled.clone(),
         };
         let mut disk = self.states.clone();
         disk.retain(|file, _| !self.sparse.contains(file));
@@ -454,6 +455,7 @@ struct Fakes<'a> {
     sparse: BTreeSet<String>,
     finish_count: &'a std::sync::atomic::AtomicUsize,
     runner_note: &'a Option<String>,
+    compiled: BTreeMap<String, Vec<String>>,
 }
 
 impl Runners for Fakes<'_> {
@@ -544,6 +546,10 @@ impl Runner for Fakes<'_> {
 
     fn holder_of(&self, case: &TestCase) -> Option<String> {
         self.holders.get(&case.id).cloned()
+    }
+
+    fn builds_from(&self, case: &TestCase, file: &str) -> Option<bool> {
+        self.compiled.get(&case.id).map(|files| files.iter().any(|f| f == file))
     }
 }
 

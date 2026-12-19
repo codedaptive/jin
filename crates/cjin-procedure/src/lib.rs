@@ -35,6 +35,7 @@ mod mark_left;
 #[cfg(test)]
 mod mark_left_tests;
 mod path_of;
+mod picked_input;
 mod proved;
 mod prove;
 mod proven;
@@ -62,6 +63,7 @@ mod stop_finding;
 #[cfg(test)]
 mod stop_finding_tests;
 mod stored;
+mod target_contains;
 mod ting_error;
 mod tracked_files;
 #[cfg(test)]
