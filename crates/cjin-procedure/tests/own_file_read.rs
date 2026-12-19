@@ -21,6 +21,5 @@ fn uncertain_reach_spares_only_a_pass_with_unrelated_reads() {
         let (next, result) = repo.prove("zut", Some("a"), false, false);
         result.unwrap();
         assert_eq!(ran(&next).contains(&LIVE.into()), rerun, "{name}: {}", next.text());
-        println!("{name}: passed");
     }
 }

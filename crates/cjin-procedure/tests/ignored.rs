@@ -114,7 +114,6 @@ fn uncertain_ignored_reach_spares_only_a_pass_with_unrelated_reads() {
         repo.include_ignored = true;
         let asked = prove(&repo, false);
         assert_eq!(ran(&asked).contains(&LIVE.into()), rerun, "{name}: {}", asked.text());
-        println!("{name}: passed");
     }
 }
 

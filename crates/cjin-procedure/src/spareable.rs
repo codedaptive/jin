@@ -13,16 +13,16 @@ impl World<'_> {
         let observations = self.store.observations_of(ids)?;
         let mut spared = BTreeMap::new();
         for test in ids {
-            let own_file = crate::write::file_of(self, test)?;
-            let read = regs.by_test.get(test).into_iter().flatten()
-                .any(|(_, rows)| cjin_diff::observed(rows, &groups).iter().any(|r| {
-                    matches!(r.kind.as_str(), WT | STAT | LIST) && own_file.as_ref() != Some(&r.name)
-                }));
             let newest_rows = regs.latest_key.get(test).and_then(|key| regs.by_test.get(test)?.get(key));
             let built = newest_rows.is_some_and(|rows| cjin_diff::built(rows, &groups).iter().any(|r| changed.contains(&r.name)));
             let newest = regs.latest_key.get(test).and_then(|key| observations.get(&(test.clone(), key.clone())));
             let Some(passed) = newest.and_then(|found| answer_of(&found.iter().collect::<Vec<_>>()))
                 .filter(|answer| answer.outcome == "pass") else { continue };
+            let own_file = crate::write::file_of(self, test)?;
+            let read = regs.by_test.get(test).into_iter().flatten()
+                .any(|(_, rows)| cjin_diff::observed(rows, &groups).iter().any(|r| {
+                    matches!(r.kind.as_str(), WT | STAT | LIST) && own_file.as_ref() != Some(&r.name)
+                }));
             if read && !built {
                 spared.insert(test.clone(), passed);
             }
