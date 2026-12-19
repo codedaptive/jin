@@ -21,6 +21,9 @@ mod declared_levels;
 mod dropped;
 mod empty;
 mod failing;
+mod faults_met;
+#[cfg(test)]
+mod faults_met_tests;
 mod file_present;
 mod forget_reached;
 mod git_read_error;

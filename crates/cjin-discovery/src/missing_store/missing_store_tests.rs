@@ -1,6 +1,20 @@
 use super::MissingStore;
 use cjin_store::Unusable;
 use store_memory::Memory;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+#[test]
+fn with_notice_notifies_once_when_store_becomes_unusable() {
+    let memory = Memory::default();
+    let calls = AtomicUsize::new(0);
+    let notice = || { calls.fetch_add(1, Ordering::SeqCst); };
+    let store = MissingStore::with_notice(&memory, &notice);
+    let failure = format!("lookup: {}", Unusable::new("deadline"));
+    assert_eq!(store.read::<i32>(|_| Err(failure.clone())), 0);
+    assert_eq!(store.read::<i32>(|_| Err(failure)), 0);
+    assert!(store.unusable());
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+}
 
 #[test]
 fn read_write_and_report_by_store_state() {

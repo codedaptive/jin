@@ -54,7 +54,7 @@ impl Run<'_> {
             &configs, &|kind| runners.runner(kind), &|roots| runners.prebuild(roots), &current, world.store,
         )?;
         for (_, message) in &refused.faulted {
-            report.add_fault(cjin_cases::ToolFault::from_text(message).unwrap_or_else(cjin_cases::ToolFault::internal));
+            self.met.add(report, cjin_cases::ToolFault::from_text(message).unwrap_or_else(cjin_cases::ToolFault::internal));
         }
         if !refused.faulted.is_empty() {
             let lines = refused.faulted.iter().map(|(source, message)| format!("{source}: {message}"));
@@ -73,7 +73,7 @@ impl Run<'_> {
                 gone = Some(fatal);
             } else {
                 let fault = fatal.trim_start_matches("4:");
-                report.add_fault(cjin_cases::ToolFault::from_text(fault).unwrap_or_else(cjin_cases::ToolFault::internal));
+                self.met.add(report, cjin_cases::ToolFault::from_text(fault).unwrap_or_else(cjin_cases::ToolFault::internal));
                 report.refusal = Some(report.refusal.take().into_iter().chain([fault.to_owned()]).collect::<Vec<_>>().join("\n"));
             }
         }
