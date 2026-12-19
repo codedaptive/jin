@@ -34,6 +34,9 @@ pub(crate) fn write(world: &World, scope: &Scope, id: &str, level: &str, changed
                 None => file_of(world, &test.test)?,
             };
             let owner = if file.as_deref().is_some_and(|f| f.ends_with('/')) {
+                if renewed_input(world, &test.test, &renewed) {
+                    continue;
+                }
                 owner_file(world, scope, &test.test)?
             } else {
                 file.clone()
@@ -86,11 +89,16 @@ pub(crate) fn write(world: &World, scope: &Scope, id: &str, level: &str, changed
     let children = below.into_iter().map(|child| (child, "pass".to_string())).collect();
     let mut receipt = Receipt::new(id.into(), level.into(), code, node_files, outside, tests.into_values().collect(), children)?;
     receipt.complete = complete && held.left.is_empty();
-    match world.store.save_receipt(&receipt) {
+    match world.store.save_receipt_with_caller_env(&receipt, &crate::caller_env_now::caller_env_now(world)) {
         Ok(saved) => Ok(Ok(saved)),
         Err(why) if why.starts_with(REFUSED_RECEIPT) => Ok(Err(why[REFUSED_RECEIPT.len()..].to_string())),
         Err(why) => Err(format!("4:{why}")),
     }
+}
+
+fn renewed_input(world: &World, test: &str, renewed: &BTreeSet<&str>) -> bool {
+    let Some((runner, case)) = world.config.runners.iter().find_map(|r| Some((r, TestCase::parse(test, r)?))) else { return false };
+    renewed.iter().any(|file| world.runners.runner(&runner.kind).builds_from(&case, file) == Some(true))
 }
 
 fn kept_children(world: &World, scope: &Scope) -> Result<Vec<String>, String> {

@@ -9,7 +9,7 @@ impl Cargo<'_> {
         let TestKind::Cargo { root, kind, name, .. } = &case.kind else { return Ok(case.file()) };
         if kind == "doc" {
             let path = name.split(" - ").next().unwrap_or_default().replace('\\', "/");
-            let named = [cjin_cases::path_join(root, &path), path].into_iter().find(|file| self.visible.contains(file));
+            let named = [cjin_cases::path_join(root, &path), path].into_iter().find(|file| self.ctx.tracked.contains(file));
             return Ok(named.unwrap_or_else(|| case.file()));
         }
         if let Some(file) = self.placement(root, &case.id)? {
@@ -83,9 +83,6 @@ impl Cargo<'_> {
             .and_then(|p| p["targets"].as_array()).cloned().unwrap_or_default())
     }
 
-    /// The file `case`'s module path leads to from its target's root, through the conventional module files that
-    /// exist; an inline module stays in its parent. None when a step leads to two files (`m.rs` and `m/mod.rs`): the
-    /// path is ambiguous, and no guess is made.
     pub(super) fn guess(&self, case: &TestCase) -> Result<Option<String>, String> {
         let TestKind::Cargo { name, .. } = &case.kind else { return Ok(Some(case.file())) };
         let Some(source) = self.target_source(case)? else { return Ok(Some(case.file())) };
@@ -96,7 +93,7 @@ impl Cargo<'_> {
             if parts.peek().is_none() { break; }
             dir.push(part);
             let found: Vec<String> = [dir.with_extension("rs"), dir.join("mod.rs")].iter()
-                .map(|path| path.to_string_lossy().replace('\\', "/")).filter(|path| self.visible.contains(path)).collect();
+                .map(|path| path.to_string_lossy().replace('\\', "/")).filter(|path| self.ctx.tracked.contains(path)).collect();
             match found.as_slice() {
                 [] => {}
                 [one] => file = one.clone(),

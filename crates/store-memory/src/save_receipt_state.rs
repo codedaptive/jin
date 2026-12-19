@@ -1,0 +1,25 @@
+use super::{selected, State};
+use cjin_store::{Receipt, REFUSED_RECEIPT};
+
+pub(super) fn save_receipt_state(state: &mut State, receipt: &Receipt) -> Result<String, String> {
+    let id = receipt.id();
+    for held in &receipt.tests {
+        let key = selected(&state.runs, Some(std::slice::from_ref(&held.test)))
+            .find(|(_, runs)| runs.iter().any(|(o, ..)| o.id == held.result)).map(|(k, _)| k.clone());
+        let Some(key) = key else { continue };
+        if state.runs[&key].iter().any(|(obs, forgotten, output, _)| {
+            let Ok(skipped) = cjin_rows::skip(&obs.outcome, || Ok::<_, std::convert::Infallible>([output]));
+            !forgotten && obs.outcome != "pass" && !skipped
+        }) {
+            return Err(format!("{REFUSED_RECEIPT}{} is disputed: a run of the same code did not pass.", held.test));
+        }
+    }
+    if let Some(child) = receipt.children.iter().find(|child| !state.receipts.iter().any(|(key, _)| key == *child)) {
+        return Err(format!("{REFUSED_RECEIPT}the receipt below it, {}, no longer holds.", &child[..child.len().min(12)]));
+    }
+    if !state.receipts.iter().any(|(key, _)| *key == id) {
+        state.receipt_envs.remove(&id);
+        state.receipts.push((id.clone(), receipt.clone()));
+    }
+    Ok(id)
+}

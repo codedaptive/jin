@@ -16,6 +16,7 @@ fn unfinished_reasons() {
         let run = TestRun {
             reason: Some(reason), output: output.into(), outcome: "error".into(), duration_ms: 30000,
             why: String::new(), leftovers: vec![], input_gap: 0, rows: vec![], group: None,
+            untracked: Vec::new(),
         };
         let kept = match (stop, unfinished(&run, stop, &[&cases[0], &cases[1]], &["a", "b"])) {
             (Some(Stop::Bound), RunError::Bounded { kept, .. }) => kept,

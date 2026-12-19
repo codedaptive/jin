@@ -13,6 +13,7 @@ struct ScriptedChild {
     answers: VecDeque<io::Result<Option<ExitStatus>>>,
     stops: usize,
     looks: usize,
+    terms: usize,
 }
 
 impl Waitable for ScriptedChild {
@@ -27,73 +28,35 @@ impl Waitable for ScriptedChild {
     fn stop_tree(&mut self) {
         self.stops += 1;
     }
+
+    fn term(&mut self) {
+        self.terms += 1;
+    }
 }
 
 #[test]
 fn wait_on_reports_exit_stop_deadline_and_error() {
     let zero = ExitStatus::from_raw(0);
     let three = ExitStatus::from_raw(3 << 8);
+    let past = Some(Instant::now() - Duration::from_secs(1));
     let cases = [
-        (
-            "exits normally",
-            vec![Ok(None), Ok(Some(zero))],
-            false,
-            None,
-            Ok(WaitEnd::Exited(zero)),
-            0,
-            1,
-        ),
-        (
-            "stop requested",
-            vec![Ok(None)],
-            true,
-            None,
-            Ok(WaitEnd::Stopped),
-            1,
-            0,
-        ),
-        (
-            "deadline passed",
-            vec![Ok(None)],
-            false,
-            Some(Instant::now() - Duration::from_secs(1)),
-            Ok(WaitEnd::Deadline),
-            1,
-            0,
-        ),
-        (
-            "exit precedes deadline",
-            vec![Ok(Some(three))],
-            false,
-            Some(Instant::now() - Duration::from_secs(1)),
-            Ok(WaitEnd::Exited(three)),
-            0,
-            0,
-        ),
-        (
-            "try_wait error",
-            vec![Err(io::Error::other("scripted wait failure"))],
-            false,
-            None,
-            Err("scripted wait failure"),
-            1,
-            0,
-        ),
+        ("exits normally", vec![Ok(None), Ok(Some(zero))], (false, false), None, Ok(WaitEnd::Exited(zero)), 0, 1, 0),
+        ("a second stop kills at once", vec![Ok(None)], (true, true), None, Ok(WaitEnd::Stopped), 1, 0, 1),
+        ("ends after the stop's TERM", vec![Ok(None), Ok(Some(zero))], (true, false), None, Ok(WaitEnd::Stopped), 0, 1, 1),
+        ("the deadline holds inside the grace", vec![Ok(None), Ok(None)], (true, false), past, Ok(WaitEnd::Deadline), 1, 0, 1),
+        ("deadline passed", vec![Ok(None)], (false, false), past, Ok(WaitEnd::Deadline), 1, 0, 0),
+        ("exit precedes deadline", vec![Ok(Some(three))], (false, false), past, Ok(WaitEnd::Exited(three)), 0, 0, 0),
+        ("try_wait error", vec![Err(io::Error::other("scripted wait failure"))], (false, false), None, Err("scripted wait failure"), 1, 0, 0),
     ];
 
-    for (name, answers, stopped, until, expected, stops, looks) in cases {
-        let mut child = ScriptedChild {
-            answers: answers.into(),
-            stops: 0,
-            looks: 0,
-        };
-        let actual = wait_on(&mut child, until, || stopped);
+    for (name, answers, signals, until, expected, stops, looks, terms) in cases {
+        let mut child = ScriptedChild { answers: answers.into(), stops: 0, looks: 0, terms: 0 };
+        let actual = wait_on(&mut child, until, || signals);
         match (actual, expected) {
             (Ok(actual), Ok(expected)) => assert_eq!(actual, expected, "{name}"),
             (Err(actual), Err(expected)) => assert!(actual.contains(expected), "{name}: {actual}"),
             (actual, expected) => panic!("{name}: got {actual:?}, expected {expected:?}"),
         }
-        assert_eq!(child.stops, stops, "{name}");
-        assert_eq!(child.looks, looks, "{name}");
+        assert_eq!((child.stops, child.looks, child.terms), (stops, looks, terms), "{name}");
     }
 }
