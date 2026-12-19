@@ -1,18 +1,26 @@
 use cjin_rows::skip;
 use crate::Observation;
 
-pub fn counted<'a, E>(
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Counted<'a> {
+    Kept(Vec<&'a Observation>),
+    Missing(String),
+}
+
+pub fn counted<'a, E: std::fmt::Display>(
     seen: impl IntoIterator<Item = &'a Observation>,
     output: impl Fn(&str) -> Result<Option<String>, E>,
-) -> Result<Vec<&'a Observation>, E> {
+) -> Result<Counted<'a>, E> {
     let mut results = Vec::new();
     for observation in seen {
-        if skip(&observation.outcome, || output(&observation.id))? {
-            continue;
+        match skip(&observation.outcome, || output(&observation.id)) {
+            Ok(true) => continue,
+            Ok(false) => results.push(observation),
+            Err(e) if crate::Unusable::of(&e.to_string()).is_some() => return Err(e),
+            Err(_) => return Ok(Counted::Missing(observation.id.clone())),
         }
-        results.push(observation);
     }
-    Ok(results)
+    Ok(Counted::Kept(results))
 }
 
 #[cfg(test)]
