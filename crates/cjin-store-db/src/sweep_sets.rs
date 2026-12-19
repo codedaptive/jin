@@ -13,10 +13,7 @@ pub(super) fn sweep_sets(store: &dyn RowStore, mut digests: BTreeSet<String>) ->
             continue;
         }
         let which = eq("input_sets", "digest", &digest);
-        if store.count("input_sets", Some(&which)).map_err(Db::kit)? == 0 {
-            continue;
-        }
-        let rows = cache.rows(store, &digest)?;
+        let rows = cache.rows(store, &digest)?.unwrap_or_default();
         store.delete("input_sets", &which).map_err(Db::kit)?;
         store.delete("input_members", &eq("input_members", "digest", &digest)).map_err(Db::kit)?;
         for row in rows.iter().filter(|r| r.kind == GROUP) {

@@ -1,10 +1,19 @@
 use super::{group_keys, selected, Key, State};
 use cjin_rows::{Row, GROUP};
 use cjin_store::to_remove;
+use std::collections::{BTreeSet, HashMap};
 
 pub(super) fn prune(state: &mut State, tests: &[String], mut groups: Vec<Key>) {
-    for test in tests {
-        prune_test(state, test, &mut groups);
+    let mut pins: HashMap<_, _> = tests.iter().map(|test| (test, BTreeSet::new())).collect();
+    if !pins.is_empty() {
+        for held in state.receipts.iter().flat_map(|(_, receipt)| &receipt.tests) {
+            if let Some(results) = pins.get_mut(&held.test) {
+                results.insert(held.result.clone());
+            }
+        }
+    }
+    for (test, held) in pins {
+        prune_test(state, test, &held, &mut groups);
     }
     while let Some(group) = groups.pop() {
         if live(state, &group) {
@@ -16,7 +25,7 @@ pub(super) fn prune(state: &mut State, tests: &[String], mut groups: Vec<Key>) {
     }
 }
 
-fn prune_test(state: &mut State, test: &String, groups: &mut Vec<Key>) {
+fn prune_test(state: &mut State, test: &String, held: &BTreeSet<String>, groups: &mut Vec<Key>) {
     let target = Some(std::slice::from_ref(test));
     let codes: Vec<_> = selected(&state.index, target)
         .map(|((_, key), (_, time))| (key.clone(), *time))
@@ -26,11 +35,7 @@ fn prune_test(state: &mut State, test: &String, groups: &mut Vec<Key>) {
             (obs.id.clone(), key.clone(), obs.outcome.clone(), *forgotten)
         }))
         .collect();
-    let held = state.receipts.iter().flat_map(|(_, receipt)| &receipt.tests)
-        .filter(|held| held.test == *test)
-        .map(|held| held.result.clone())
-        .collect();
-    let (removed, unused) = to_remove(&codes, &results, &held);
+    let (removed, unused) = to_remove(&codes, &results, held);
     for (_, runs) in state.runs.range_mut((test.clone(), String::new())..)
         .take_while(|((name, _), _)| name == test)
     {

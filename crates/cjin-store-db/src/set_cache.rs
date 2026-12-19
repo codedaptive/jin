@@ -7,29 +7,31 @@ use std::collections::{BTreeSet, HashMap};
 
 #[derive(Default)]
 pub(super) struct SetCache {
-    sets: HashMap<String, Vec<Row>>,
+    sets: HashMap<String, Option<Vec<Row>>>,
     rows: HashMap<usize, Row>,
 }
 
 impl SetCache {
-    pub(super) fn rows(&mut self, store: &dyn RowStore, digest: &str) -> Result<Vec<Row>, DbError> {
+    pub(super) fn rows(&mut self, store: &dyn RowStore, digest: &str) -> Result<Option<Vec<Row>>, DbError> {
         if let Some(rows) = self.sets.get(digest) {
             return Ok(rows.clone());
         }
-        let found = store.query_projected("input_sets", &["members"], Some(&eq("input_sets", "digest", digest)), &[], Some(1), None)
-            .map_err(Db::kit)?;
-        let Some(set) = found.first() else { return Err(DbError::Backend(format!("missing input set {digest}"))) };
-        let data = text_of(set, "members");
-        if program_hash(data.as_bytes()) != digest {
-            return Err(DbError::Backend(format!("invalid input set {digest}")));
-        }
-        let positions: Vec<usize> = serde_json::from_str(&data).map_err(|e| DbError::Backend(e.to_string()))?;
-        self.learn(store, &positions)?;
-        let rows = positions.iter()
-            .map(|p| self.rows.get(p).cloned().ok_or_else(|| DbError::Backend(format!("missing input row {p}"))))
-            .collect::<Result<Vec<_>, _>>()?;
+        let rows = self.load(store, digest)?;
         self.sets.insert(digest.to_string(), rows.clone());
         Ok(rows)
+    }
+
+    fn load(&mut self, store: &dyn RowStore, digest: &str) -> Result<Option<Vec<Row>>, DbError> {
+        let found = store.query_projected("input_sets", &["members"], Some(&eq("input_sets", "digest", digest)), &[], Some(1), None)
+            .map_err(Db::kit)?;
+        let Some(set) = found.first() else { return Ok(None) };
+        let data = text_of(set, "members");
+        if program_hash(data.as_bytes()) != digest {
+            return Ok(None);
+        }
+        let Ok(positions) = serde_json::from_str::<Vec<usize>>(&data) else { return Ok(None) };
+        self.learn(store, &positions)?;
+        Ok(positions.iter().map(|p| self.rows.get(p).cloned()).collect())
     }
 
     fn learn(&mut self, store: &dyn RowStore, positions: &[usize]) -> Result<(), DbError> {
