@@ -6,6 +6,7 @@ mod declaration;
 mod declaration_edits;
 mod declared_level;
 mod declared_levels;
+mod declared_on_disk;
 mod dropped;
 mod empty;
 mod failing;
@@ -53,7 +54,11 @@ mod stored_answer;
 mod spare;
 mod spareable;
 mod split;
+mod stop_ending;
+#[cfg(test)]
+mod stop_ending_tests;
 mod stored;
+mod ting_error;
 mod tracked_files;
 #[cfg(test)]
 mod tracked_files_tests;
@@ -66,9 +71,9 @@ mod unsettled_among;
 mod unzoned_level;
 #[cfg(test)]
 mod unzoned_level_tests;
-mod usable;
+mod wide_reason;
 #[cfg(test)]
-mod usable_tests;
+mod wide_reason_tests;
 mod world;
 mod write;
 
