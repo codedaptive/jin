@@ -1,20 +1,22 @@
 // codechi:test zut
 use super::*;
+use std::collections::BTreeMap;
 
 #[test]
 fn root_untracked_follows_only_the_roots_inputs() {
-    let own = BTreeSet::from([String::from("app/local")]);
-    let sibling = BTreeSet::from([String::from("dep/input")]);
-    let both = BTreeSet::from([String::from("app/z"), String::from("app/a")]);
+    let own = BTreeMap::from([("app/local".into(), "app".into())]);
+    let sibling = BTreeMap::from([("dep/input".into(), "dep".into())]);
+    let both = BTreeMap::from([("app/z".into(), "app".into()), ("app/a".into(), "app".into())]);
     for (case, files, edges, expected) in [
-        ("own", own.clone(), BTreeSet::new(), Some(("app reads app/local", own))),
-        ("sibling", BTreeSet::new(), BTreeSet::new(), None),
-        ("dependency", BTreeSet::new(), [0].into(), Some(("dep reads dep/input", sibling.clone()))),
-        ("two files", both.clone(), BTreeSet::new(), Some(("app reads app/a", both))),
+        ("own", own.clone(), BTreeSet::new(), Some(("app reads app/local", ["app/local".into()].into()))),
+        ("own first", own, [0].into(), Some(("app reads app/local", ["app/local".into(), "dep/input".into()].into()))),
+        ("sibling", BTreeMap::new(), BTreeSet::new(), None),
+        ("dependency", BTreeMap::new(), [0].into(), Some(("dep reads dep/input", ["dep/input".into()].into()))),
+        ("held", sibling.clone(), BTreeSet::new(), Some(("dep reads dep/input", ["dep/input".into()].into()))),
+        ("two files", both, BTreeSet::new(), Some(("app reads app/a", ["app/a".into(), "app/z".into()].into()))),
     ] {
         let units = UnitsUntracked {
             manifests: vec!["/dep/Cargo.toml".into(), "/app/Cargo.toml".into()],
-            packages: vec!["dep".into(), "app".into()],
             edges: vec![BTreeSet::new(), edges],
             files: vec![sibling.clone(), files],
         };

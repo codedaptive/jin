@@ -10,7 +10,7 @@ pub(super) fn listing_untracked(
             rows.push(evaluator.now(WT, file));
         }
     }
-    untracked_rows(rows, tracked, evaluator).is_empty()
+    built.is_none_or(BTreeSet::is_empty) && untracked_rows(rows, tracked, evaluator).is_empty()
 }
 
 #[cfg(test)]

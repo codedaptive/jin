@@ -1,22 +1,17 @@
-use super::{units_untracked::UnitsUntracked, untracked::Untracked};
-use std::collections::{BTreeSet, VecDeque};
+use super::{units_untracked::UnitsUntracked, root_untracked_reachable::root_untracked_reachable};
+use std::collections::BTreeSet;
 use std::path::Path;
 
 impl UnitsUntracked {
-    pub(super) fn for_root(&self, manifest: &Path) -> Option<Untracked> {
-        let mut pending: VecDeque<_> = self.manifests.iter().enumerate()
-            .filter_map(|(i, path)| (path == manifest).then_some(i)).collect();
-        let mut reached = BTreeSet::new();
+    pub(super) fn for_root(&self, manifest: &Path) -> Option<(String, BTreeSet<String>)> {
+        let roots = self.manifests.iter().enumerate()
+            .filter_map(|(i, path)| (path == manifest).then_some(i));
         let mut files = BTreeSet::new();
         let mut message = None;
-        while let Some(i) = pending.pop_front() {
-            if !reached.insert(i) {
-                continue;
-            }
-            pending.extend(&self.edges[i]);
-            if let Some(file) = self.files[i].first() {
-                message.get_or_insert_with(|| cjin_execution::untracked_read(&self.packages[i], file));
-                files.extend(self.files[i].iter().cloned());
+        for i in root_untracked_reachable(roots, &self.edges) {
+            if let Some((file, reader)) = self.files[i].first_key_value() {
+                message.get_or_insert_with(|| cjin_execution::untracked_read(reader, file));
+                files.extend(self.files[i].keys().cloned());
             }
         }
         message.map(|reason| (reason, files))
