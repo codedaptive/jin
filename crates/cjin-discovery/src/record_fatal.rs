@@ -18,7 +18,8 @@ impl Refused {
             self.faulted.push((source, message.to_owned()));
             return Ok(());
         }
-        self.messages.push(format!("{source}: {error}"));
+        let message = error.strip_prefix("1:").unwrap_or(&error);
+        self.messages.push(format!("{source}: {message}"));
         let lines = gone_files(current, db, &db.inventories_of(&source)?);
         self.fatal.get_or_insert_with(|| listing_cause(diagnosis(lines, error)));
         Ok(())

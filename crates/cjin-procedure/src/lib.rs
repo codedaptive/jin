@@ -1,6 +1,25 @@
 mod answer_of;
 mod ask;
 mod cases;
+mod failed_for;
+mod file_kind;
+mod files_of;
+mod id_path;
+mod list;
+mod listed;
+mod listing_configs;
+mod listing_fault;
+mod place_cases;
+mod record_refused;
+mod remember_listings;
+mod run_listing_failed;
+mod target_reached;
+mod targets;
+mod unlisted;
+mod unlisted_in;
+#[cfg(test)]
+mod unlisted_tests;
+mod untold_test;
 mod cause;
 mod claimed;
 mod current_declared;

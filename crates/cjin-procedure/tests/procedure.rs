@@ -5,6 +5,26 @@ use cjin_store::Receipts;
 use stand_ins::{id, ran, Repo};
 
 #[test]
+fn a_swift_target_runs_for_a_changed_non_swift_build_input() {
+    let mut repo = Repo::new();
+    let file = "a/Tests/ShopTests/CartTests.swift";
+    let input = "a/Sources/Cart.c";
+    let test = "sw:a/Tests/ShopTests/::ShopTests.CartTests/testTotal".to_string();
+    repo.swift_roots = vec!["a".into()];
+    repo.base.insert(file.into(), "1".into());
+    repo.edit(file, "1");
+    repo.declared.push((file.into(), "zut".into()));
+    repo.outcomes.insert(test.clone(), "pass".into());
+    repo.inline.insert(test.clone(), "a/Tests/ShopTests/".into());
+    repo.compiled.insert(test.clone(), vec![input.into()]);
+    repo.base.insert(input.into(), "1".into());
+    repo.edit(input, "2");
+    let (report, proved) = repo.prove("zut", Some("a"), false, false);
+    proved.unwrap();
+    assert!(ran(&report).contains(&test), "{}", report.text());
+}
+
+#[test]
 fn scope_errors_are_tool_faults() {
     for (name, level, zone, base, reason, slower_path) in [
         ("unknown level", "bad", None, "HEAD", "unknown-level", "a listed level (zut, zit, rit), or the word added to levels in jin.toml"),

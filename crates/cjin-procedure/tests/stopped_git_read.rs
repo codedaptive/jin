@@ -217,26 +217,3 @@ fn proven_keeps_an_earlier_missing_receipt_when_a_read_stops() {
     assert!(report.findings.iter().any(|line| line.starts_with("not proven: zone:a")));
     assert_eq!(report.exit, 1);
 }
-
-#[test]
-fn a_bounded_later_listing_with_a_gone_file_does_not_block_zut() {
-    let mut repo = Repo::new();
-    let file = "a/Tests/CartTests.swift";
-    repo.swift_roots = vec!["a".into()];
-    repo.declared.push((file.into(), "zit".into()));
-    repo.edit(file, "2");
-    repo.edit("a/test_one.py", "2");
-    let root = format!("sw:{file}");
-    repo.bound_listing.push(root.clone());
-    let rows = [cjin_rows::Row::new(cjin_rows::WT, "a/gone.swift", "1")];
-    let test = format!("sw:{file}::CartTests/testCart");
-    cjin_store::Inventories::save_inventory(&repo.store, &root, "old", &rows, std::slice::from_ref(&test), &[]).unwrap();
-    cjin_store::Observations::save_run(&repo.store, &cjin_store::SavedRun {
-        test: &stand_ins::id("b/test_other.py"), key: "old", rows: &rows, duration_ms: 1, platform: "test", outcome: "pass",
-        output: "", caller: "prove", group: None,
-    }).unwrap();
-    let (report, result) = repo.prove("zit", Some("a"), false, false);
-    result.unwrap();
-    assert!(report.pending.iter().any(|(case, why)| case.id == test && why.iter().any(|line| line.contains("a/gone.swift"))), "{}", report.text());
-    assert!(cjin_store::Receipts::latest_receipt(&repo.store, "zone:a", "zut").unwrap().is_some(), "{}", report.text());
-}

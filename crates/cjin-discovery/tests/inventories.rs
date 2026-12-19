@@ -92,7 +92,7 @@ fn failed_listing_keeps_its_error_after_the_test_of_a_deleted_file() {
         ("named fault", "cargo is not installed\ntool fault: tool-missing; slower path: cargo installed, then the same command",
          "4:cargo is not installed\ntool fault: tool-missing; slower path: cargo installed, then the same command",
          "r:p: cargo is not installed\ntool fault: tool-missing; slower path: cargo installed, then the same command"),
-        ("build stop", "1:build failed: error[E0425]", "1:build failed: error[E0425]", "r:p: 1:build failed: error[E0425]"),
+        ("build stop", "1:build failed: error[E0425]", "1:build failed: error[E0425]", "r:p: build failed: error[E0425]"),
     ] {
         let db = Memory::default();
         let runner = Fake { listing_error: Some(cjin_runner::ListingError::Fatal(listed.into())), ..Default::default() };
