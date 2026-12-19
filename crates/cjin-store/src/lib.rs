@@ -17,14 +17,13 @@ pub use receipts::{Receipts, States, REFUSED_RECEIPT};
 pub use receipts_to_remove::receipts_to_remove;
 pub use to_remove::to_remove;
 mod counted;
-pub use counted::counted;
+pub use counted::{counted, Counted};
 pub const KEPT_CODES: usize = 5;
 pub const SKIPPED: &str = "skipped";
 use cjin_rows::Row;
 pub const CARGO_EVIDENCE: &str = "cargo-v3:";
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-/// One run's outcome and its id.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Observation {
     pub id: String,
     pub outcome: String,
