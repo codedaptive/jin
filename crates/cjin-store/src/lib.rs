@@ -22,6 +22,8 @@ pub use prune::Prune;
 pub use stored_result::StoredResult;
 mod newest;
 pub use newest::Newest;
+mod observations;
+pub use observations::Observations;
 mod open_call;
 mod receipts;
 mod shared_rows;
@@ -61,6 +63,7 @@ pub struct StoredInventory {
     pub rows: Vec<Row>,
     pub tests: Vec<String>,
     pub ignored: Vec<String>,
+    pub needs_features: Option<Vec<String>>,
 }
 pub struct Invocation<'a> {
     pub caller: &'a str,
@@ -83,19 +86,6 @@ pub struct SavedRun<'a> {
     pub caller: &'a str,
     pub group: Option<(&'a str, &'a str, &'a [Row])>,
 }
-pub trait Observations {
-    fn observations_of(&self, tests: &[String]) -> Result<HashMap<(String, String), Vec<Observation>>, String>;
-    fn unsettled_among(&self, prefixes: &[String]) -> Result<BTreeSet<String>, String>;
-    fn output_for(&self, id: &str) -> Result<Option<String>, String>;
-    fn save_runs(&self, runs: &[SavedRun]) -> Result<Vec<String>, String>;
-    fn save_runs_made_with(&self, runs: &[SavedRun], _runner: &str, _tools: &[(String, String)]) -> Result<Vec<String>, String> {
-        self.save_runs(runs)
-    }
-    fn save_run(&self, run: &SavedRun) -> Result<String, String> {
-        self.save_runs(std::slice::from_ref(run))?.pop().ok_or_else(|| "missing result id".into())
-    }
-    fn forget_test(&self, test: &str, keys: &[String]) -> Result<usize, String>;
-}
 pub trait RegistrationIndex {
     fn registrations_of(&self, tests: &[String]) -> Result<Registrations, String>;
     fn latest_keys(&self, tests: &[String]) -> Result<HashMap<String, Newest>, String> {
@@ -113,7 +103,14 @@ pub trait Paths {
 }
 pub trait Inventories {
     fn inventories_of(&self, source: &str) -> Result<Vec<StoredInventory>, String>;
-    fn save_inventory(&self, source: &str, key: &str, rows: &[Row], tests: &[String], ignored: &[String]) -> Result<(), String>;
+    fn save_inventory_needing(
+        &self, _source: &str, _key: &str, _rows: &[Row], _tests: &[String], _ignored: &[String], _needs_features: Option<&[String]>,
+    ) -> Result<(), String> {
+        Err("save_inventory_needing is not forwarded by this store".into())
+    }
+    fn save_inventory(&self, source: &str, key: &str, rows: &[Row], tests: &[String], ignored: &[String]) -> Result<(), String> {
+        self.save_inventory_needing(source, key, rows, tests, ignored, None)
+    }
 }
 pub const REPEATED_FAULT: &str = "repeated fault";
 pub const KEPT_CALLS: usize = 20;

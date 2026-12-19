@@ -4,6 +4,37 @@ use cjin_repo::FileStates;
 use cjin_store::{Receipts, Unusable};
 use stand_ins::{id, ran, Repo};
 
+fn slower_path_store_case(proven: bool) {
+    let mut repo = Repo::new();
+    repo.unusable = Some("store unavailable".into());
+    let clock = std::sync::atomic::AtomicU64::new(17);
+    let report = if proven {
+        let (report, result) = repo.proven_on_clock("zut", Some("a"), &clock);
+        result.unwrap();
+        report
+    } else {
+        let (report, result) = repo.prove_on_clock(&clock);
+        result.unwrap();
+        report
+    };
+    assert!(report.faults.is_empty());
+    assert_ne!(report.exit, 4);
+    assert_eq!(report.slower_paths, [cjin_report::SlowerPath {
+        reason: cjin_report::SlowerReason::StoreUnusable, met: std::time::Duration::from_secs(17),
+    }], "store unusable proven={proven}");
+}
+
+macro_rules! slower_path_store_rows {
+    ($($name:ident: $proven:literal),+ $(,)?) => {
+        $(#[test] fn $name() { slower_path_store_case($proven); })+
+    };
+}
+
+slower_path_store_rows! {
+    slower_path_store_prove: false,
+    slower_path_store_proven: true,
+}
+
 #[test]
 fn unreadable_stored_results_run_fresh() {
     let error = "record 7 cannot be read";
@@ -12,18 +43,18 @@ fn unreadable_stored_results_run_fresh() {
         let mut repo = Repo::new();
         repo.states.insert("a/other.py".into(), "1".into());
         repo.base.insert("a/other.py".into(), "1".into());
-        let (first, proved) = repo.prove("zit", Some("a"), false, true);
-        assert!(proved.is_ok(), "first proof: {proved:?}");
-        for test in &tests {
-            assert!(ran(&first).contains(test), "first proof: {}", first.text());
+        repo.edit("a/src.py", "2");
+        for (test, file) in tests.iter().zip(["a/test_one.py", "a/test_two.py"]) {
+            let rows = [cjin_rows::Row::new(cjin_rows::WT, file, &repo.states[file]), cjin_rows::Row::new(cjin_rows::CLAIM, "a/src.py", "2")];
+            cjin_store::Observations::save_run(&repo.store, &cjin_store::SavedRun {
+                test, key: "stored", rows: &rows, duration_ms: 1, platform: "test", outcome: "pass",
+                output: "", caller: "prove", group: None,
+            }).unwrap();
         }
-        assert_eq!(first.exit, 0, "{}", first.text());
-
-        repo.edit("a/other.py", "2");
         if unreadable {
             repo.unreadable = Some(error.into());
         }
-        let (report, proved) = repo.prove("zit", Some("a"), false, true);
+        let (report, proved) = repo.prove("zit", Some("a"), false, false);
         assert!(proved.is_ok(), "unreadable={unreadable}: {proved:?}; {}", report.text());
         assert_eq!(report.exit, 0, "unreadable={unreadable}: {}", report.text());
         for test in &tests {
@@ -50,7 +81,7 @@ fn stored_non_pass_output_case(outcome: &str, error: Option<&str>) {
 
     repo.edit("a/other.py", "2");
     repo.unreadable_output = error.map(String::from);
-    let (report, proved) = repo.prove("zit", Some("a"), false, true);
+    let (report, proved) = repo.prove("zit", Some("a"), false, false);
     assert!(proved.is_ok(), "{error:?}: {proved:?}; {}", report.text());
     assert_eq!(report.exit, 1, "{error:?}: {}", report.text());
     assert!(!report.text().contains("tool fault"), "{error:?}: {}", report.text());
@@ -91,45 +122,44 @@ fn unusable_store_runs_fresh_without_saving() {
     let mut repo = Repo::new();
     repo.states.insert("a/other.py".into(), "1".into());
     repo.base.insert("a/other.py".into(), "1".into());
+    let stored_fail = &tests[1];
+    repo.outcomes.insert(stored_fail.clone(), "fail".into());
     let (first, proved) = repo.prove("zit", Some("a"), false, true);
     assert!(proved.is_ok(), "first proof: {proved:?}; {}", first.text());
-    assert_eq!(first.exit, 0, "{}", first.text());
+    assert_eq!(first.exit, 1, "{}", first.text());
     for test in &tests {
         assert!(ran(&first).contains(test), "first proof: {}", first.text());
     }
 
     repo.edit("a/other.py", "2");
-    let (control, proved) = repo.prove("zit", Some("a"), false, true);
+    let (control, proved) = repo.prove("zit", Some("a"), false, false);
     assert!(proved.is_ok(), "control: {proved:?}; {}", control.text());
-    assert_eq!(control.exit, 0, "{}", control.text());
-    for test in &tests {
-        assert!(control.answered.iter().any(|(case, _)| &case.id == test), "control: {}", control.text());
-    }
-    let receipt = repo.store.latest_receipt("zone:a", "zit").unwrap().unwrap().id();
+    assert_eq!(control.exit, 1, "{}", control.text());
+    assert!(control.answered.iter().any(|(case, answer)| &case.id == stored_fail && answer.outcome == "fail"), "control: {}", control.text());
+    assert!(repo.store.latest_receipt("zone:a", "zit").unwrap().is_none());
 
     repo.edit("a/other.py", "3");
     repo.unusable = Some(reason.into());
-    let (report, proved) = repo.prove("zit", Some("a"), false, true);
+    repo.outcomes.insert(stored_fail.clone(), "pass".into());
+    let (report, proved) = repo.prove("zit", Some("a"), false, false);
     assert!(proved.is_ok(), "unusable store: {proved:?}; {}", report.text());
     assert_eq!(report.exit, 0, "{}", report.text());
     for test in &tests {
         assert!(ran(&report).contains(test), "unusable store: {}", report.text());
     }
     let said = repo.said.lock().unwrap();
-    let lines: Vec<_> = said.iter().filter(|line| line.contains(reason)).collect();
+    let lines: Vec<_> = said.iter().filter(|line| Unusable::of(line).is_some_and(|e| e.reason == reason)).collect();
     assert_eq!(lines.len(), 1, "{}", report.text());
     assert_eq!(Unusable::of(lines[0]).unwrap().reason, reason);
     assert!(!report.findings.iter().any(|finding| finding.contains(reason)), "{}", report.text());
     drop(said);
 
     repo.unusable = None;
-    assert_eq!(repo.store.latest_receipt("zone:a", "zit").unwrap().unwrap().id(), receipt);
-    let (after, proved) = repo.prove("zit", Some("a"), false, true);
+    assert!(repo.store.latest_receipt("zone:a", "zit").unwrap().is_none());
+    let (after, proved) = repo.prove("zit", Some("a"), false, false);
     assert!(proved.is_ok(), "after: {proved:?}; {}", after.text());
-    assert_eq!(after.exit, 0, "{}", after.text());
-    for test in &tests {
-        assert!(after.answered.iter().any(|(case, _)| &case.id == test), "after: {}", after.text());
-    }
+    assert_eq!(after.exit, 1, "{}", after.text());
+    assert!(after.answered.iter().any(|(case, answer)| &case.id == stored_fail && answer.outcome == "fail"), "after: {}", after.text());
 }
 
 fn newest_stored_result(unusable: bool) {
@@ -141,13 +171,13 @@ fn newest_stored_result(unusable: bool) {
     result.unwrap();
     assert!(ran(&first).contains(&test), "{}", first.text());
     repo.edit("a/src.py", "2");
-    let (second, result) = repo.prove("zit", Some("a"), false, true);
+    let (second, result) = repo.prove("zit", Some("a"), false, false);
     result.unwrap();
     assert!(ran(&second).contains(&test), "{}", second.text());
     repo.edit("a/src.py", "1");
     repo.edit("a/other.py", "2");
     if unusable { repo.newest_unusable.push(test.clone()); }
-    let (report, result) = repo.prove("zit", Some("a"), false, true);
+    let (report, result) = repo.prove("zit", Some("a"), false, false);
     result.unwrap();
     assert_eq!(ran(&report).contains(&test), unusable, "{}", report.text());
     assert_eq!(report.answered.iter().any(|(case, _)| case.id == test), !unusable, "{}", report.text());
@@ -265,7 +295,8 @@ fn failure_during_proof(method: &str) {
     let (report, proved) = repo.prove(level, zone, false, false);
     assert!(proved.is_ok(), "{method}: {proved:?}; {}", report.text());
     assert_eq!(report.exit, 0, "{method}: {}", report.text());
-    assert_eq!(repo.said.lock().unwrap().iter().filter(|line| line.contains(&reason)).count(), 1, "{method}: {}", report.text());
+    assert_eq!(repo.said.lock().unwrap().iter().filter(|line| Unusable::of(line).is_some_and(|e| e.reason.contains(&reason))).count(),
+        1, "{method}: {}", report.text());
     if method == "receipt" {
         assert!(!report.findings.iter().any(|finding| finding.contains("receipt  written")), "{}", report.text());
     } else {

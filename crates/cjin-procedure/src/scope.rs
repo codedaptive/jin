@@ -23,7 +23,10 @@ pub(crate) struct Changed {
 }
 
 pub(crate) struct Scope {
+    pub full: bool,
     pub wide: Option<String>,
+    pub wide_store: bool,
+    pub wide_ting: Option<String>,
     pub tree: Tree,
     pub states: FileStates,
     pub left_out: BTreeSet<String>,
@@ -47,16 +50,23 @@ pub(crate) struct Scope {
 }
 
 impl Scope {
-    pub(crate) fn open(world: &World, ask: &Ask, wide: Option<String>, findings: &mut Vec<String>) -> Result<Scope, String> {
+    pub(crate) fn open(
+        world: &World, ask: &Ask, wide: Option<String>, store: bool, ting: Option<String>, findings: &mut Vec<String>,
+    ) -> Result<Scope, String> {
         let query_ting = wide.is_none();
-        Self::build(world, ask, wide, query_ting, findings)
+        let mut scope = Self::build(world, ask, wide, store, ting, query_ting, findings)?;
+        scope.full = ask.full;
+        Ok(scope)
     }
 
     pub(crate) fn for_receipts(world: &World, ask: &Ask) -> Result<Scope, String> {
-        Self::build(world, ask, None, false, &mut Vec::new())
+        Self::build(world, ask, None, false, None, false, &mut Vec::new())
     }
 
-    fn build(world: &World, ask: &Ask, wide: Option<String>, query_ting: bool, findings: &mut Vec<String>) -> Result<Scope, String> {
+    fn build(
+        world: &World, ask: &Ask, wide: Option<String>, wide_store: bool, wide_ting: Option<String>,
+        query_ting: bool, findings: &mut Vec<String>,
+    ) -> Result<Scope, String> {
         let levels = &world.config.levels;
         let at = levels.iter().position(|word| *word == ask.level).ok_or_else(|| {
             let (listed, path) = if levels.is_empty() {
@@ -103,7 +113,7 @@ impl Scope {
             .filter(|file| world.config.runners.iter().any(|runner| runner.lists(file))).collect());
         let left_out_folders = crate::left_out_folders::left_out_folders(&left_out, &tracked);
         let mut scope = Scope {
-            wide, left_out, tracked, left_out_folders,
+            full: false, wide, wide_store, wide_ting, left_out, tracked, left_out_folders,
             tree, states, zone_levels, repo_levels, zones: Vec::new(), root: false, changed: BTreeMap::new(),
             unread: BTreeMap::new(), undeclared: BTreeSet::new(),
             declared: BTreeMap::new(), guessed: BTreeSet::new(), reach: BTreeMap::new(), moved: BTreeSet::new(),
@@ -240,26 +250,17 @@ impl Scope {
         self.overlaps(id, &crate::cases::id_path(case))
     }
 
-    /// Whether `file` is a test file declaring `level` that belongs to node `id` at that level.
-    /// A test Ting could not place in a file (`file` is its test target's folder with a trailing `/`) belongs to node
-    /// `id` at the level its target's declared test files share (ruling 81).
     pub(crate) fn owns(&self, id: &str, level: &str, file: &str) -> bool {
         if file.ends_with('/') {
-            return self.target_level(file).is_ok_and(|l| l == level) && self.target_owner(file, level).is_some_and(|owner| owner == id);
+            return self.target_level(file).as_deref() == Some(level) && self.target_owner(file, level).is_some_and(|owner| owner == id);
         }
         self.declared.get(file).is_some_and(|l| l == level) && self.tree.owner(file, level).is_ok_and(|owner| owner.id == id)
     }
 
-    /// The level of a test Ting could not place in a file, which belongs to its test target as a whole (`file`, the
-    /// target's folder with a trailing `/`, ruling 81): the level every declared test file inside the folder shares.
-    /// Err with the levels they declare when they differ, or with none when no file there declares one.
-    pub(crate) fn target_level(&self, file: &str) -> Result<String, Vec<String>> {
+    pub(crate) fn target_level(&self, file: &str) -> Option<String> {
         let folder = [file.trim_end_matches('/').to_string()];
         let levels: BTreeSet<&String> = self.declared.iter().filter(|(f, _)| within(&folder, f)).map(|(_, l)| l).collect();
-        match levels.iter().collect::<Vec<_>>().as_slice() {
-            [one] => Ok((**one).clone()),
-            _ => Err(levels.into_iter().cloned().collect()),
-        }
+        self.tree.levels().iter().find(|level| levels.contains(level)).cloned()
     }
 
     /// The node holding the test target whose folder is `file` (with its trailing `/`) at `level`, by id: the node
@@ -270,12 +271,10 @@ impl Scope {
         self.tree.owner(inside, level).ok().map(|owner| owner.id.clone())
     }
 
-    /// Whether `file` belongs to node `id` at `level` as a file of product code holding tests: they are tests of
-    /// the lowest level, of their own file, and belong to the node holding it at that level (ruling 19).
     pub(crate) fn owns_product(&self, id: &str, level: &str, file: &str) -> bool {
         let lowest = self.tree.levels().first().is_some_and(|l| l == level);
         if file.ends_with('/') {
-            return lowest && self.target_level(file).is_err_and(|levels| levels.is_empty()) && self.target_owner(file, level).is_some_and(|owner| owner == id);
+            return lowest && self.target_level(file).is_none() && self.target_owner(file, level).is_some_and(|owner| owner == id);
         }
         lowest && !self.declared.contains_key(file) && self.tree.owner(file, level).is_ok_and(|owner| owner.id == id)
     }
@@ -440,7 +439,7 @@ impl Scope {
             remarks.extend(reach.remarks());
             self.reach.insert(set, reach);
         }
-        findings.extend(remarks.into_iter().map(|remark| format!("Ting: {remark}")));
+        findings.extend(remarks.into_iter().map(|remark| format!("{}{remark}", ting_text!(prefix))));
         Ok(())
     }
 

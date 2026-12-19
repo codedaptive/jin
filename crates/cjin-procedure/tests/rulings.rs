@@ -79,13 +79,13 @@ fn r34_a_receipt_says_what_it_stands_for_and_a_missing_result_is_never_a_pass() 
     let partial = repo.store.latest_receipt("zone:a", "zut").unwrap().unwrap();
     assert!(!partial.complete);
     let (full, _) = repo.prove("zut", Some("a"), false, true);
-    assert!(full.findings.iter().any(|f| f.contains("a full run does not trust it")), "{:?}", full.findings);
+    assert!(full.findings.iter().any(|f| f.contains("does not answer a full run")), "{:?}", full.findings);
     let mut every = ran(&full);
-    every.extend(full.answered.iter().map(|(c, _)| c.id.clone()));
     every.sort();
-    assert_eq!(every, [id("a/test_one.py"), id("a/test_three.py")]);
+    assert_eq!(every, [id("a/test_one.py"), id("a/test_three.py")], "{}", full.text());
+    assert!(full.answered.is_empty(), "{}", full.text());
     assert!(repo.store.latest_receipt("zone:a", "zut").unwrap().unwrap().complete);
-    let (trusted, _) = repo.prove("zut", Some("a"), false, true);
+    let (trusted, _) = repo.prove("zut", Some("a"), false, false);
     assert!(trusted.receipts[0].contains("(every test, 2 tests)"), "{:?}", trusted.receipts);
 
     repo.edit("b/src.py", "2");
