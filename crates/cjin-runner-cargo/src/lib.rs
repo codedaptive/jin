@@ -18,6 +18,10 @@ mod forget_rebuilt;
 mod call_store;
 mod file;
 mod source;
+mod stored_file;
+#[cfg(test)]
+#[path = "stored_file_tests.rs"]
+mod stored_file_tests;
 mod sweep_work;
 mod target_lock;
 mod work_folder;
