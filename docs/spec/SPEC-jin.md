@@ -73,8 +73,15 @@ to the repository node, and may live outside every zone. [r4, r44]
 | `[[zone]]` | One table per zone: `name`, one word, and `paths`, the folders or files it holds, relative to the root. A path belongs to one zone. Optional `shared = true` declares a shared zone (rule 2.10); the default is `false`. |
 | `outside` | Files and folders outside the repository whose bytes count (section 8). |
 | `[[runner]]` | One table per test tool: `name`; `kind`, one of `cargo`, `pytest` and `swift`; `roots`, the folders the runner lists tests in. |
-| `[limits]` | Optional. `build`, the deadline for one build or one listing, such as `"20m"`; the default is 6 minutes (rule 10.6). `test`, the limit for one test, such as `"5m"`; the default is 30 seconds (rule 10.6). Each team sets its own deadlines: a repository with long builds or slow tests sets a longer one. |
+| `[limits]` | Optional. `build`, the deadline for one build or one listing, such as `"20m"`; the default is 6 minutes (rule 10.6). `test`, the limit for one test, such as `"5m"`; the default is 30 seconds (rule 10.6). Each is a time written as `--within` writes one (`"150s"`, `"10m"`, `"1h30m"`), above zero. Each team sets its own deadlines: a repository with long builds or slow tests sets a longer one. |
 | `[feedback]` | Optional. `per_case`, the test files whose tests each run in a process of their own (rule 10.4); `recommendations`, whether feedback carries Jin's recommendation (default `true`); `programs` and `interfaces`, globs over Cargo package names and Swift target names: the programs whose tests are end-to-end, and the interface packages or targets (rule 13.4). |
+
+A `jin.toml` Jin cannot accept is the tool fault `bad-config` (rule 13.1), exit 4, for every verb that reads it. That
+covers text that is not TOML, a table or key this table does not name (inside `[limits]` included), and a value of the
+wrong form (a `[limits]` time Jin cannot read, or one of zero). Jin never puts a default in place of a value it cannot
+read. The output says which line to fix in one line: the file, the table and key, and what is wrong, such as
+`jin.toml: [limits] test: "5 min" is not a time such as "5m"`. Its slower path is that line fixed, then the same
+command. A Jin 1 `jin.toml` is not this case: it is `old-config` (rule 2.9).
 
 ```toml
 levels = ["zut", "zit", "rit"]
@@ -1565,6 +1572,7 @@ The tool faults, by their reason word:
 | Reason | What Jin met | Slower path | Rule |
 | --- | --- | --- | --- |
 | `old-config` | A `jin.toml` in Jin 1's form | The steps to move it to this form, which Jin prints | 2.9 |
+| `bad-config` | A `jin.toml` Jin cannot accept: not TOML, a table or key rule 2.8 does not name, or a value of the wrong form; the output names the file, the table and key, and what is wrong | That line fixed, then the same command | 2.8 |
 | `tool-missing` | A runner's test tool that is not installed | The tool installed, then the same command | 11.6 |
 | `no-package` | A Cargo or Swift root with no `Cargo.toml` or `Package.swift` at it | The package's manifest added at the root, or the root taken out of the runner's `roots` in `jin.toml` | 11.7 |
 | `tool-failed` | A runner's tool that is installed but cannot be started, or cannot answer a question Jin asks it before any build or test (such as `rustc -vV` for the host, or the tool's environment); a build or listing that starts and fails is not this (rule 11.6); the output names the tool and the command | That command run by hand until it answers, then the same command | 11.1 |
