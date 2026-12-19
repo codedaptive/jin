@@ -1,5 +1,3 @@
-//! Listing and running Swift package tests, XCTest and Swift Testing both, through `swift test`, as SwiftPM is
-//! normally run: untraced, since SwiftPM starts its own sandbox and Jin never switches it off (ruling 59).
 mod command;
 mod console;
 mod filter_args;
@@ -9,6 +7,9 @@ mod names;
 mod package;
 mod results;
 mod run;
+mod stored_file;
+#[cfg(test)]
+mod stored_file_tests;
 
 pub use names::{owner_and_name, place, place_among};
 pub use manifest::Place;
@@ -140,21 +141,12 @@ impl<'a> Swift<'a> {
         roots.into_iter().flat_map(|root| self.ctx.evaluator.list_rows(root)).filter(|row| !target.excludes(&row.name)).collect()
     }
 
-    /// Hash of `Package.swift` under `root` (empty when unreadable).
-    fn manifest_hash(&self, root: &str) -> String {
-        std::fs::read(self.ctx.evaluator.top().join(root).join("Package.swift"))
-            .map(|bytes| cjin_rows::program_hash(&bytes))
-            .unwrap_or_default()
-    }
-
-    /// The package whose `Package.swift` is in `root` (relative to the top, or absolute outside it), described by
-    /// SwiftPM once per invocation.
     fn package_at(&self, swift: &str, root: &str) -> Result<Package, String> {
         if let Some(found) = self.packages.lock().unwrap_or_else(|e| e.into_inner()).get(root) {
             return Ok(found.clone());
         }
         let top = self.ctx.evaluator.top();
-        let manifest_hash = self.manifest_hash(root);
+        let manifest_hash = manifest_hash(top, root);
         let kept = self.ctx.state.join("swift").join("described").join(format!("{}.json", if root.is_empty() { "_top".to_string() } else { root.replace('/', "%") }));
         let (described, dump) = if self.planning {
             let text = std::fs::read_to_string(&kept).map_err(|_| format!("no description of {} is kept from a proof", shown(root)))?;
@@ -363,7 +355,7 @@ impl Runner for Swift<'_> {
         }
         if !self.planning {
             let folders: Vec<String> = targets.iter().map(|t| t.folder.clone()).collect();
-            holders::save(self.ctx.state, &package.root, &self.manifest_hash(&package.root), &folders, &new_holders);
+            holders::save(self.ctx.state, &package.root, &manifest_hash(self.ctx.evaluator.top(), &package.root), &folders, &new_holders);
         }
         for target in &targets {
             rows.extend(self.covered(&swift, &package, &target.name).map_err(pending)?);
@@ -379,8 +371,8 @@ impl Runner for Swift<'_> {
         self.run_untraced(cases)
     }
 
-    fn stored_file_of(&self, _case: &TestCase) -> Result<Option<String>, String> {
-        Ok(None)
+    fn stored_file_of(&self, case: &TestCase) -> Result<Option<String>, String> {
+        Ok(stored_file::stored_file(self.ctx.config, self.ctx.evaluator.top(), self.ctx.state, case))
     }
 
     /// Whether the test target of `case`, as SwiftPM resolves it now, is built from `file`: one of the sources or
@@ -445,7 +437,7 @@ impl Swift<'_> {
         let package = self.package(runner, folder).ok()?;
         let target = package.targets.iter().find(|t| t.test && t.folder == folder)?;
         let sources: Vec<String> = target.files.iter().filter(|f| target.declares(f) && f.ends_with(".swift")).cloned().collect();
-        let saved = holders::load(self.ctx.state, &package.root, &self.manifest_hash(&package.root));
+        let saved = holders::load(self.ctx.state, &package.root, &manifest_hash(self.ctx.evaluator.top(), &package.root));
         if let Some(found) = saved.get(&case.id) {
             let top = self.ctx.evaluator.top();
             let kept: Vec<String> = found.iter().filter(|f| sources.contains(*f) && top.join(f).is_file()).cloned().collect();
@@ -520,6 +512,12 @@ fn dumped(top: &Path, root: &str, program: Option<&str>, scratch: &Path, read: &
 pub fn package_root(runner: &RunnerConfig, path: &str) -> Option<String> {
     let path = path.trim_end_matches('/');
     runner.roots.iter().map(|root| root.path.as_str()).filter(|root| path_within(root, path)).max_by_key(|root| root.len()).map(String::from)
+}
+
+fn manifest_hash(top: &Path, root: &str) -> String {
+    std::fs::read(top.join(root).join("Package.swift"))
+        .map(|bytes| cjin_rows::program_hash(&bytes))
+        .unwrap_or_default()
 }
 
 /// `path` (absolute) relative to `top`, when inside it.

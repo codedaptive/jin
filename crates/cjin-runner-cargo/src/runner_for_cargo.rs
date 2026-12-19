@@ -9,8 +9,8 @@ impl Runner for Cargo<'_> {
         self.test_file(case)
     }
 
-    fn stored_file_of(&self, _case: &TestCase) -> Result<Option<String>, String> {
-        Ok(None)
+    fn stored_file_of(&self, case: &TestCase) -> Result<Option<String>, String> {
+        self.stored_file(case)
     }
 
     fn is_test_module(&self, file: &str) -> bool {
