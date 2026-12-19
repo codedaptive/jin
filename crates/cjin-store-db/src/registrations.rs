@@ -9,7 +9,7 @@ use cjin_rows::Row;
 use cjin_store::*;
 use std::collections::{HashMap, HashSet};
 impl RegistrationIndex for Database {
-    fn latest_keys(&self, tests: &[String]) -> Result<HashMap<String, String>, String> {
+    fn latest_keys(&self, tests: &[String]) -> Result<HashMap<String, Newest>, String> {
         self.latest_keys_among(tests)
     }
     fn registrations_of(&self, tests: &[String]) -> Result<Registrations, String> {
@@ -55,31 +55,31 @@ impl Database {
             out.by_test.entry(owner).or_default().insert(key, rows.into());
         }
         let gone = self.apply_links(store, test, sets, &mut out)?;
-        let mut latest: HashMap<String, (i64, usize)> = HashMap::new();
+        let mut latest: HashMap<String, (i64, usize, Newest, i64)> = HashMap::new();
         for row in store.query("registrations", Some(&which("registrations")), &[], None, None).map_err(Db::kit)? {
             let pair = (text_of(&row, "test"), text_of(&row, "key"));
-            if gone.contains(&pair) {
-                continue;
-            }
+            let missing = gone.contains(&pair);
             let (test, key) = pair;
+            let newest = if missing {
+                Newest::Unusable
+            } else {
+                out.by_test.entry(test.clone()).or_default().entry(key.clone()).or_default();
+                Newest::Usable(key)
+            };
             let time = int_of(&row, "time");
-            out.by_test.entry(test.clone()).or_default().entry(key.clone()).or_default();
-            match latest.get(&test) {
-                Some((t, ties)) if time == *t => {
-                    latest.insert(test.clone(), (time, ties + 1));
-                }
-                Some((t, _)) if time < *t => {}
-                _ => {
-                    latest.insert(test.clone(), (time, 1));
-                    out.latest_key.insert(test.clone(), key);
-                    out.duration_ms.insert(test, int_of(&row, "duration_ms"));
-                }
+            match latest.get_mut(&test) {
+                Some((t, ties, ..)) if time == *t => *ties += 1,
+                Some((t, ..)) if time < *t => {}
+                _ => { latest.insert(test, (time, 1, newest, int_of(&row, "duration_ms"))); }
             }
         }
-        for (test, _) in latest.into_iter().filter(|(_, (_, ties))| *ties > 1) {
-            out.by_test.remove(&test);
-            out.latest_key.remove(&test);
-            out.duration_ms.remove(&test);
+        for (test, (_, ties, newest, duration)) in latest {
+            if ties > 1 {
+                out.by_test.remove(&test);
+                continue;
+            }
+            out.latest_key.insert(test.clone(), newest);
+            out.duration_ms.insert(test, duration);
         }
         Ok(out)
     }
