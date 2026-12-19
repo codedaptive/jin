@@ -67,7 +67,7 @@ both!(deleted_source_names_the_stranded_test, |lang| {
     let repo = lang.sample();
     repo.record(1);
     repo.git(&["rm", lang.source()]);
-    let out = repo.text(&["prove"], 5);
+    let out = repo.text(&["prove"], 1);
     let expected = format!("{} tests {}, which no longer exists", lang.id("one"), lang.source());
     assert!(out.contains(&expected), "{out}");
     let report = repo.json(&["prove"], 1);
