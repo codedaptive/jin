@@ -7,8 +7,12 @@ pub(crate) fn refuse_failed(refused: &mut Refused, current: &dyn Fn(&Row) -> Str
     refused.failed.push(source.to_string());
     refused.messages.push(format!("{source}: {}", message.trim_start_matches("3:")));
     let cause = gone_files(current, db, &db.inventories_of(source)?, message);
-    refused.fatal.get_or_insert_with(|| if fatal { listing_cause(cause) } else { cause });
+    refused.fatal.get_or_insert_with(|| if fatal { listing_cause(cause) } else { build_stop(cause) });
     Ok(())
+}
+
+fn build_stop(cause: String) -> String {
+    if cause.starts_with("1:") { cause } else { format!("1:{cause}") }
 }
 
 fn listing_cause(cause: String) -> String {
