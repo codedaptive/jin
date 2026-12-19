@@ -85,8 +85,11 @@ fn item_2_a_listing_that_fails_for_good_is_recorded() {
     let error = proved.err().unwrap_or_default();
     assert!(error.contains("a does not compile"), "{error} {}", report.text());
     let (plan, _) = repo.prove("zut", Some("a"), true, false);
-    let refusal = plan.refusal.clone().unwrap_or_default();
-    assert!(refusal.contains("the last listing of py:a failed") && refusal.contains("a does not compile"), "{}", plan.text());
+    assert!(plan.refusal.is_none(), "{}", plan.text());
+    assert_eq!(plan.findings.iter().filter(|f| {
+        f.contains("zone:a zut: its tests cannot be known: the last listing of py:a failed") && f.contains("a does not compile")
+    }).count(), 1, "{}", plan.text());
+    assert_eq!(plan.exit, 5, "{}", plan.text());
     let (proven, _) = repo.proven("zut", Some("a"));
     assert_eq!(proven.exit, 1, "{}", proven.text());
     assert!(proven.refusal.is_none(), "{}", proven.text());
