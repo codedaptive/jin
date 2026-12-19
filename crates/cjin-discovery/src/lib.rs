@@ -113,10 +113,10 @@ fn listing_cause(cause: String) -> String {
         return cause;
     }
     let text = cause.trim_start_matches("3:");
-    if cjin_report::ToolFault::from_text(text).is_some() {
+    if cjin_cases::ToolFault::from_text(text).is_some() {
         format!("4:{text}")
     } else {
-        cjin_report::ToolFault::internal().error(text)
+        cjin_cases::ToolFault::internal().error(text)
     }
 }
 

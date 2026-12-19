@@ -67,6 +67,7 @@ pub(crate) fn open_context_with(write: bool, config: Option<JinConfig>) -> Resul
         None => package_roots(&repo.top, load_config(&repo.top)?)?,
     };
     let cjin_repo::Files { tracked, mut visible } = Git.files(&repo.top).map_err(crate::git_fault::git_fault)?;
+    let left_out = Git.left_out_files(&repo.top).map_err(crate::git_fault::git_fault)?;
     let state_folder = state_folder()?;
     let state = state_folder.join(&repo.id);
     if write {
@@ -74,7 +75,9 @@ pub(crate) fn open_context_with(write: bool, config: Option<JinConfig>) -> Resul
     }
     let private = state_folder.canonicalize().unwrap_or_else(|_| state_folder.clone());
     visible.retain(|p| !repo.top.join(p).starts_with(&private));
-    let evaluator = Evaluator::with_visible(&repo.top, CommitTree::from_paths(visible.iter()), &tracked).excluding(private);
+    let evaluator = Evaluator::with_visible(&repo.top, CommitTree::from_paths(visible.iter()), &tracked)
+        .excluding(private)
+        .with_left_out(&left_out);
     let tools = if write { tool_copies::tool_copies(&state) } else { None };
     let evaluator = environments(&config, evaluator);
     Ok(Context { repo, config, tracked, visible, evaluator, state_folder, state, tools })

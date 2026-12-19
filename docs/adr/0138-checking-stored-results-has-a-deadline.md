@@ -27,3 +27,16 @@
 
 On a very large store with a slow file system, a call past the deadline runs tests that a full check would have
 spared. It says so.
+
+## Amended 2026-12-19, Bob (creator #12681, REQUIRED)
+
+- **The check is never thrown away.** At the deadline, every result, receipt and listing already confirmed stands and
+  is used. Only what is not yet checked is missing and runs fresh.
+- **Each firing is a fault-log line.** Its reason is `check-deadline` (13.5), so the same reason twice in an hour
+  comes back as a fast fix. The call's output says how many results the store holds, how many were checked, and which
+  node and level the check reached. The fault-log line keeps the shared format's keys, and the detail is in the
+  output. The exit code does not change.
+- **An acceptance case.** A store of 100,000 results whose check ends without reaching the deadline. The case proves
+  an outcome, that the deadline was not reached, never a duration, since tests never measure speed (global rule 11).
+- **"Never a tool fault"** is replaced: the firing is a slower path the fault log records, as a wide run is. It is
+  still never exit 4.
