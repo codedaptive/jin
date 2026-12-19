@@ -78,9 +78,7 @@ pub fn prove_within(world: &World, ask: &Ask, report: &mut Report, bound: &Bound
             Err(error) if error.starts_with(TING) => {
                 let met = std::mem::take(report);
                 let result = fallback(error[TING.len()..].to_string(), report);
-                if report.wide.is_some() {
-                    crate::restart::keep_met(met, report);
-                }
+                crate::restart::keep_met(met, report);
                 result
             }
             result => result,
