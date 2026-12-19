@@ -171,7 +171,7 @@ fn a_learned_program_is_rebuilt_and_its_test_run_again_in_the_same_invocation() 
 #[test]
 fn a_test_that_starts_a_new_program_every_run_is_left_pending_with_a_finding() {
     let failure = RunError::Learned(vec!["tool".into()]);
-    let report = fixture(&[("new", failure)], &["first", "last"], &["first", "new", "new", "new", "new", "new", "last"], 4);
+    let report = fixture(&[("new", failure)], &["first", "last"], &["first", "new", "new", "new", "new", "new", "last"], 5);
     let message = "new: each of its runs started a program Jin had not seen (tool), even after rebuilding it under the tracer and running the test again; its reads cannot be told. Make the test start the programs it builds the same way on every run.";
     assert_eq!(report.refusal, None);
     assert_eq!(report.findings, [message]);
