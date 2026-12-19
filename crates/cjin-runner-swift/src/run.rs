@@ -60,8 +60,11 @@ impl Swift<'_> {
             Waited::Limit | Waited::Quiet => None,
         };
         let wall = started.elapsed().as_millis() as i64;
-        let (out, err) = pipes.finish();
-        let output = format!("{}{}", String::from_utf8_lossy(&out), String::from_utf8_lossy(&err));
+        let drained = pipes.drain();
+        if drained.held && status.is_some() {
+            cjin_runner::held_open(&swift);
+        }
+        let output = format!("{}{}", String::from_utf8_lossy(&drained.stdout), String::from_utf8_lossy(&drained.stderr));
         let xml = std::fs::read_to_string(&testing_xml).unwrap_or_default();
         for path in [&xunit, &testing_xml] {
             let _ = std::fs::remove_file(path);

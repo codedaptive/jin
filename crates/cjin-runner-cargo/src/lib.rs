@@ -101,7 +101,9 @@ impl<'a> Cargo<'a> {
         self.protected.lock().unwrap_or_else(|e| e.into_inner()).iter().cloned().collect()
     }
     pub fn notes(&self) -> Vec<String> {
-        self.notes.lock().unwrap_or_else(|e| e.into_inner()).iter().cloned().collect()
+        let mut notes: Vec<_> = self.notes.lock().unwrap_or_else(|e| e.into_inner()).iter().cloned().collect();
+        notes.extend(cjin_runner::take_held_open_line());
+        notes
     }
     /// Asks `ting` where each listed test is declared (ruling 58), many tests to a question (ruling 70).
     pub fn with_ting(mut self, ting: &'a (dyn cjin_ting::Ting + Sync)) -> Self {
