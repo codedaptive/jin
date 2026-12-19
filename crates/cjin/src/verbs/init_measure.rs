@@ -1,5 +1,6 @@
 use super::init_progress::Progress;
 use super::init_zoned::zoned;
+use super::zone_code::zone_code;
 use cjin_ting::Ting;
 use cjin_zonemap::Survey;
 use std::collections::{BTreeMap, BTreeSet};
@@ -20,7 +21,7 @@ pub(crate) fn measure(
     for (name, among) in questions {
         let Some(zone) = survey.zones.iter().find(|z| &z.name == name) else { continue };
         let inside = |file: &String| zone.paths.iter().any(|p| cjin_cases::path_within(p, file));
-        let own: Vec<String> = survey.files.iter().filter(|f| inside(f)).cloned().collect();
+        let own = zone_code(&zone.paths, &survey.files, tests);
         if own.is_empty() || among.is_empty() {
             continue;
         }
