@@ -1,5 +1,6 @@
 // codechi:test rit
 mod build_fails;
+mod build_folders;
 mod fake;
 mod k12;
 mod k13;

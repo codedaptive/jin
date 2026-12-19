@@ -28,6 +28,7 @@ fn run_names_every_test_of_a_refused_unit_that_read_left_out() {
             vec![(a.clone(), "left".into()), (b.clone(), "left".into())], vec![], 1, 0),
         ("partial failure", vec![a.clone(), b.clone()], BTreeSet::new(),
             RunError::Partial(vec![Some(TestRun {
+                reason: None,
                 leftovers: vec![], input_gap: 0, outcome: "fail".into(), why: String::new(),
                 output: "failed".into(), duration_ms: 1, rows: vec![Row::new(WT, "left/out.rs", "hash")], group: None,
             }), None]),

@@ -1,4 +1,5 @@
 use super::*;
+use cjin_runner::Reason;
 
 impl Cargo<'_> {
     pub(super) fn run_part(
@@ -12,6 +13,7 @@ impl Cargo<'_> {
         }
         if let Some(verdicts) = verdicts {
             Ok(verdicts.into_iter().map(|(outcome, output)| TestRun {
+                reason: Some(Reason::Reported),
                 duration_ms: run.duration_ms / cases.len() as i64, outcome, output, why: String::new(), ..run.clone()
             }).collect())
         } else {
@@ -33,7 +35,9 @@ fn unfinished(run: &TestRun, stop: Option<cjin_execution::Stop>, cases: &[&TestC
     };
     let each = spent.max(0) / share.max(1) as i64;
     let mut kept: Vec<Option<TestRun>> = ended.into_iter()
-        .map(|ended| ended.map(|(outcome, output)| TestRun { duration_ms: each, outcome, output, why: String::new(), ..run.clone() }))
+        .map(|ended| ended.map(|(outcome, output)| TestRun {
+            reason: Some(Reason::Reported), duration_ms: each, outcome, output, why: String::new(), ..run.clone()
+        }))
         .collect();
     if stop == Some(cjin_execution::Stop::Bound) {
         return RunError::Bounded { message: run.why.clone(), kept };
@@ -41,10 +45,16 @@ fn unfinished(run: &TestRun, stop: Option<cjin_execution::Stop>, cases: &[&TestC
     if let (true, Some(at)) = (quiet, running) {
         let why = format!("it ran past the {} s limit on one test and was stopped: the test is slow. Make it faster, or split it.", limit.as_secs());
         let output = format!("{}\n{why}", run.output.trim_end());
-        kept[at] = Some(TestRun { outcome: "error".into(), duration_ms: limit.as_millis() as i64, why, output, ..run.clone() });
+        kept[at] = Some(TestRun {
+            reason: Some(Reason::Limit), outcome: "error".into(), duration_ms: limit.as_millis() as i64, why, output, ..run.clone()
+        });
     }
     if kept.iter().all(Option::is_none) {
         return RunError::unknown(&cases[0].id);
     }
     RunError::Partial(kept)
 }
+
+#[cfg(test)]
+#[path = "run_part_tests.rs"]
+mod tests;

@@ -1,5 +1,5 @@
 // codechi:test rit
-//! The same selection and refusal rules for real programs and stand-ins.
+mod stored_file;
 mod grouped;
 mod cargo;
 mod python;
@@ -67,11 +67,32 @@ fn check_refusal(runner: &dyn Runner, config: &RunnerConfig, id: &str) {
 }
 
 #[test]
+fn stored_file_of_starts_no_program() {
+    use std::{env, fs, os::unix::fs::PermissionsExt, path::Path, process::Command};
+
+    if let Some(driver) = env::var_os("JIN_STORED_FILE_DRIVER") {
+        return stored_file::check(Path::new(&driver));
+    }
+    let tmp = tempfile::tempdir().unwrap();
+    let driver = tmp.path().canonicalize().unwrap().join("driver");
+    fs::write(&driver, "#!/bin/sh\n: > \"$0.started\"\n").unwrap();
+    fs::set_permissions(&driver, fs::Permissions::from_mode(0o700)).unwrap();
+    let output = Command::new(env::current_exe().unwrap())
+        .args(["--exact", "stored_file_of_starts_no_program"])
+        .env("CARGO", &driver)
+        .env("JIN_STORED_FILE_DRIVER", &driver)
+        .output().unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert!(String::from_utf8_lossy(&output.stdout).contains("1 passed"), "{output:?}");
+    assert!(!driver.with_extension("started").exists());
+}
+
+#[test]
 fn fake_lists_and_runs_one_case() {
     let config = config("pytest");
     let row = Row::new(DECL, "platform", cjin_evaluator::platform());
     let result = TestRun {
-        input_gap: 0,
+        reason: None, input_gap: 0,
         leftovers: vec![],
         outcome: "pass".into(),
         why: String::new(),

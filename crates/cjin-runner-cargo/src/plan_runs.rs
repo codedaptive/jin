@@ -43,10 +43,16 @@ impl Cargo<'_> {
         let (mut runs, line) = libtest_runs(&file, names, listed, fixed, cjin_runner::arg_max());
         if let Some(line) = line {
             let mut notes = self.notes.lock().unwrap_or_else(|e| e.into_inner());
-            notes.insert(line);
+            record_split(&mut notes, &file, line);
         }
         for run in &mut runs { run.args.push(THREADS.into()); }
         runs
+    }
+}
+
+fn record_split(notes: &mut std::collections::BTreeSet<String>, file: &str, line: String) {
+    if !notes.iter().any(|note| note.rsplit_once(": ").is_some_and(|(path, _)| path == file)) {
+        notes.insert(line);
     }
 }
 

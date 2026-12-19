@@ -1,7 +1,7 @@
-pub(crate) fn skip(outcome: &str, text: &str) -> bool {
+pub fn skip(outcome: &str, output: &str) -> bool {
     match outcome {
         "skipped" => true,
-        "error" => text.contains("the test was skipped when run") || pytest_skip(text),
+        "error" => output.contains("the test was skipped when run") || pytest_skip(output),
         _ => false,
     }
 }

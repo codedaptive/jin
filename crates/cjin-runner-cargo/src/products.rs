@@ -14,7 +14,7 @@ pub(super) struct Producer {
     pub(super) root: String,
     pub(super) workspace: PathBuf,
     source: Option<PathBuf>,
-    info: Vec<PathBuf>,
+    pub(super) info: Vec<PathBuf>,
     dev: bool,
 }
 

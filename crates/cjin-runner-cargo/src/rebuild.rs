@@ -1,4 +1,3 @@
-//! Run the test-profile build once, then clean only packages with unverifiable cached outputs.
 use super::{cargo, compilation::Compilation, toolchain_env, Cargo};
 use cjin_tracer::Traced;
 use serde_json::Value;
@@ -44,16 +43,13 @@ impl Cargo<'_> {
             if missing.is_empty() {
                 return Ok(trace.output);
             }
-            let mut clean = std::process::Command::new(cargo());
-            clean.envs(self.target_env(workspace));
-            clean.current_dir(self.ctx.evaluator.top()).args(["clean", "--profile", "test", "--manifest-path", &manifest]);
-            for package in missing {
+            let missing: Vec<_> = missing.into_iter().collect();
+            for package in &missing {
                 if !cleaned.insert(package.clone()) {
                     return Err(format!("no matching traced build reads after rebuilding {package}"));
                 }
-                clean.args(["-p", &package]);
             }
-            cjin_runner::run_bounded(&mut clean)?.output("cargo clean")?;
+            self.clean_packages(workspace, &manifest, &missing)?;
         }
     }
 
