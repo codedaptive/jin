@@ -106,3 +106,7 @@ fn next_scope(store: &dyn RowStore, after: Option<(&String, &String)>) -> Result
     }
     seek(Some(&StoragePredicate::Gt(node, TypedValue::Text(name.clone()))))
 }
+
+#[cfg(test)]
+#[path = "prune_walk_tests.rs"]
+mod tests;
