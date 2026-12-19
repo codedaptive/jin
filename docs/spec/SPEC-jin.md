@@ -1231,14 +1231,19 @@ fixture repository in its language. [r54]
 11.4 Only documented options of a test tool are used. Where a tool cannot build less than all its test targets by a
 documented option, Jin lets it build what it needs and says so once, as a cost. [r60]
 
-11.5 Jin never switches off another tool's protection in order to trace. Where a test tool cannot be traced as it
-normally runs (SwiftPM starts its own sandbox), Jin runs it untraced, as the tool is normally run. The same holds for
-a program a test starts that the system protects from tracing. On macOS that is a program whose signature keeps the
-tracer out, so that it could be traced only by taking away that protection. Jin meets it in four forms:
+11.5 Jin never switches off another tool's protection in order to trace, and never runs a substitute for a program
+in order to trace it. Where a test tool cannot be traced as it normally runs (SwiftPM starts its own sandbox), Jin
+runs it untraced, as the tool is normally run.
+
+A program a test starts that the repository does not build, such as `cp`, `mkdir`, `rm`, `clang-stat-cache` or any
+other system tool, is watched by its arguments only, never by tracing what it does inside (Bob, 12-19). Every
+existing repository file its arguments name counts as an input of that test. What else it reads, and what any process
+it starts reads, goes unobserved: no fault in the tracer, never named as one, and never a reason to hold its test.
+
+The same holds for a program the system protects from tracing. On macOS that is a program whose signature keeps the
+tracer out, so that it could be traced only by taking away that protection. Jin meets it in three forms:
 
 - **Entitlements the system guards,** as with `/usr/bin/ssh-keygen`, `codesign` and `dart`.
-- **A signed copy that did not load the tracer.** Jin runs some installed programs through a copy it signs, to see
-  their reads. When that copy does not load the tracer either, the program is protected (`xcrun`).
 - **The hardened runtime.** A program signed with it, which the tracer could not be injected into, such as the
   `xcodebuild` of an Xcode beta.
 - **Library validation.** A program whose signature asks the system to load only libraries signed by the same team
