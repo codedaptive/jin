@@ -170,10 +170,12 @@ fn plan_runs_and_writes_nothing() {
     let (report, proved) = repo.prove("zit", Some("a"), true, false);
     proved.unwrap();
     assert!(report.ran.is_empty());
-    assert_eq!(report.planned.len(), 3);
+    assert_eq!(report.planned.len(), 5, "{}", report.text());
     assert!(report.planned[0].contains("zone:a zut: the tests in a/test_one.py"));
     assert!(report.planned[1].contains("not yet known") && report.planned[1].contains("a/src.py"));
     assert!(report.planned[2].contains("zone:a zit: the tests in a/test_two.py"));
+    assert_eq!(report.planned[3], "py:a: its tests are not yet known: no listing of it is kept. prove lists it first, then decides whether the run goes wide.");
+    assert_eq!(report.planned[4], "rs:a: its tests are not yet known: no listing of it is kept. prove lists it first, then decides whether the run goes wide.");
     assert_eq!(repo.store.latest_receipt("zone:a", "zut").unwrap(), None);
 }
 
