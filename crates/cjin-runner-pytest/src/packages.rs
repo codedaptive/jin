@@ -1,17 +1,8 @@
-//! The Python packages of a repository.
 use std::collections::BTreeSet;
 
-/// Every top-level Python package among `files` (the repository's files, relative to its top with `/` separators),
-/// as (name, folder), sorted by folder, wherever the tests are (a `src/` layout, a package beside a `tests/` folder):
-/// a regular package, a folder holding `__init__.py` whose parent holds none; and a namespace package, a folder with no
-/// `__init__.py` that holds Python code, either directly in a `src/` folder (or at the top of one) or at the
-/// repository's top holding modules that lie in no regular package, at any depth (`acme/billing/core.py` with no
-/// `__init__.py` on the way is namespace package `acme`). The regular packages inside a namespace package are its parts, not
-/// packages of their own. A test folder (`tests`, `test`) is no build unit, nor anything inside it; hidden folders,
-/// `__pycache__`, `node_modules`, virtual environments, `site-packages`, `target`, `docs` and `scripts` are passed over.
 pub fn packages(files: &[String]) -> Vec<(String, String)> {
     let skipped = |folder: &str| folder.split('/').any(|part| {
-        part.starts_with('.') || ["__pycache__", "node_modules", "target", "venv", "site-packages", "tests", "test", "docs", "scripts"].contains(&part)
+        part.starts_with('.') || ["__pycache__", "node_modules", "venv", "site-packages", "tests", "test", "docs", "scripts"].contains(&part)
     });
     let python: Vec<&str> = files.iter().map(String::as_str).filter(|f| f.ends_with(".py") && !skipped(f.rsplit_once('/').map_or("", |(d, _)| d))).collect();
     let marked: BTreeSet<&str> = python.iter().filter_map(|f| f.strip_suffix("/__init__.py")).collect();

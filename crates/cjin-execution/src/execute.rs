@@ -11,7 +11,7 @@ pub fn execute(
     command: Command,
     classify: impl FnOnce(super::TraceInputs<'_>) -> Result<(), String>,
     protected: &dyn Fn(&str),
-) -> Result<TestRun, Refused> {
+) -> Result<TestRun, Box<Refused>> {
     let Command { program, cases, args, cwd, mut env, mut rows, mut graph, quiet, grace } = command;
     rows.push(ctx.evaluator.now(DECL, "platform"));
     let keep = session::inherited(&ctx.config.caller_env, matches!(case.kind, TestKind::Pytest { .. }));
@@ -27,7 +27,7 @@ pub fn execute(
     let stopped = run.over_limit && run.code.is_none();
     let bounded = || RunError::Bounded { message: cjin_runner::stopped_at_bound(&case.id, limit), kept: vec![None; cases.max(1)] };
     if stopped && by_bound && quiet.is_none() {
-        return Err(Refused { error: bounded(), inputs: ctx.read_rows(&run).rows });
+        return Err(Box::new(Refused { error: bounded(), inputs: ctx.read_rows(&run).rows }));
     }
     let stop = match () {
         _ if stopped && by_bound => Some(Stop::Bound),
@@ -47,7 +47,7 @@ pub fn execute(
     causes.sort_unstable();
     causes.dedup();
     if let Some(error) = super::startup_error(&case.id, &run.unseen) {
-        return Err(Refused { error: RunError::Fatal(error), inputs: Vec::new() });
+        return Err(Box::new(Refused { error: RunError::Fatal(error), inputs: Vec::new() }));
     }
     let (outcome, why) = match (&case.kind, run.code) {
         _ if stop == Some(Stop::Bound) => ("error".to_string(), cjin_runner::stopped_at_bound(&case.id, limit)),
@@ -88,10 +88,10 @@ pub fn execute(
         let checked = super::check::observations(&case.id, &causes, scan_error, &run.leftovers, edited.as_deref(), refusal,
             || super::changes::snapshot(ctx, &inputs, edited.as_deref()));
         if checked.is_err() && stop == Some(Stop::Bound) {
-            return Err(Refused { error: bounded(), inputs });
+            return Err(Box::new(Refused { error: bounded(), inputs }));
         }
         if let Err(error) = checked {
-            return Err(Refused { error, inputs });
+            return Err(Box::new(Refused { error, inputs }));
         }
         for program in super::take_protected(&mut causes.into_iter().map(String::from).collect()) {
             protected(&program);
@@ -134,7 +134,7 @@ pub fn execute(
             }
         };
         if missing {
-            return Err(Refused { error: RunError::unknown(&case.id), inputs });
+            return Err(Box::new(Refused { error: RunError::unknown(&case.id), inputs }));
         }
     }
     Ok(TestRun { input_gap: 0, leftovers, outcome, why, output: run.output, duration_ms: run.wall.as_millis() as i64, rows, group })

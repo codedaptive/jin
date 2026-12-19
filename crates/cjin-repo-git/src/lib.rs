@@ -2,6 +2,8 @@
 mod blobs;
 mod file_states;
 mod left_out;
+mod worktree_top;
+pub use worktree_top::worktree_top;
 use ccvcslib::{GitVcs, Vcs};
 use cjin_repo::{FileStates, Files, Repo, Repository};
 use cjin_tree::CommitTree;
@@ -34,13 +36,13 @@ impl Repository for Git {
         blobs::blobs(top, ids)
     }
 }
-/// Finds the repository root. Only a shallow clone is a policy refusal.
 pub fn open_repo(dir: &Path) -> Result<Repo, String> {
-    let top =
-        GitVcs::default().working_copy_root(dir).map_err(|e| format!("{} is not in a git worktree ({e}).", dir.display()))?;
+    let top = worktree_top(dir)?;
     let shallow = git_lines(&top, &["rev-parse", "--is-shallow-repository"])?;
     if shallow.first().map(String::as_str) == Some("true") {
-        return Err("3:Shallow clone: run git fetch --unshallow, then prove.".to_string());
+        return Err("4:This is a shallow clone: it hides the repository's first commit, which is the repository's id.\n\
+            tool fault: shallow-clone; slower path: git fetch --unshallow, then the same command"
+            .to_string());
     }
     let roots =
         git_lines(&top, &["rev-list", "--max-parents=0", "HEAD"]).map_err(|e| format!("{e}. Commit once before proving."))?;

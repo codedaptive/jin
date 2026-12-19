@@ -1,10 +1,9 @@
 // codechi:test zut
-use crate::not_ready::not_ready;
-use cjin_ting::{NotReady, NotYetWhy, TingError};
+use crate::{NotReady, NotYetWhy, TingError};
 use std::time::Duration;
 
 #[test]
-fn errors_to_readiness_reasons() {
+fn from_error() {
     for (error, expected) in [
         (TingError::NotFound, NotReady::Missing),
         (TingError::NoIndex("/r".into()), NotReady::NoIndex),
@@ -14,6 +13,6 @@ fn errors_to_readiness_reasons() {
         (TingError::NotReady(NotReady::Stale("a.rs".into())), NotReady::Stale("a.rs".into())),
         (TingError::Other("busy".into()), NotReady::Failed("busy".into())),
     ] {
-        assert_eq!(not_ready(error, Duration::from_secs(7)), expected);
+        assert_eq!(NotReady::from_error(error, Duration::from_secs(7)), expected);
     }
 }

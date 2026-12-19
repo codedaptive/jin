@@ -1,6 +1,6 @@
 //! A test's first observation of a program schedules a retry, never an observation.
 use super::{snapshot::stamp, execute, Cargo, Command, RunError, TestCase, TestKind, TestRun};
-use cjin_execution::Stop;
+use cjin_execution::{Refused, Stop};
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::time::SystemTime;
@@ -102,7 +102,7 @@ impl Cargo<'_> {
             Ok(())
         }, &|program| {
             self.protected.lock().unwrap_or_else(|e| e.into_inner()).insert(program.to_owned());
-        }).map_err(|refused| refused.error)?;
+        }).map_err(|refused| Refused::into_error(*refused))?;
         drop(shared);
         let new: BTreeSet<_> = used.difference(&known).cloned().collect();
         if new.is_empty() {

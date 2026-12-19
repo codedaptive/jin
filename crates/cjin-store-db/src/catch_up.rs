@@ -70,7 +70,8 @@ fn advance_test(store: &dyn RowStore, after: Option<(&str, bool)>) -> Result<Opt
     let rows = store.query("registrations", which.as_ref(), &order, Some(1), None).map_err(Db::kit)?;
     let Some(row) = rows.first() else { return Ok(None) };
     let name = text_of(row, "test");
-    let deferred = prune(store, &[&name], &[], Some(CODES_PER_STEP))?;
+    let held = super::held_results::held_results(store, &[&name])?;
+    let deferred = prune(store, &held, &[], Some(CODES_PER_STEP), None)?;
     let phase = if deferred { "tests-again" } else { "tests" };
     Ok(Some(vec![phase.into(), name]))
 }

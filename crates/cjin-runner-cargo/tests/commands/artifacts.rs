@@ -1,5 +1,4 @@
 // codechi:test rit
-//! Cargo names a package's binary but never the stale example, release build or out copy.
 use super::*;
 use cjin_runner::RunError;
 use cjin_tracer::Traced;
@@ -14,7 +13,6 @@ pub(super) fn local(result: Result<cjin_runner::TestRun, RunError>, reason: &str
         if message.contains(reason)), "{result:?}");
 }
 
-/// Each package has its own workspace. The second target is outside the tree, behind a symlink.
 pub(super) fn workspace(top: &Path, name: &str, target: &Path) -> (String, Traced) {
     let root = top.join(name);
     let manifest = root.join("Cargo.toml");
@@ -29,7 +27,7 @@ pub(super) fn workspace(top: &Path, name: &str, target: &Path) -> (String, Trace
     fs::write(root.join("main.rs"), "source").unwrap();
     fs::write(root.join("examples/demo.rs"), "example").unwrap();
     for file in [&suite, &bin, &debug.join("examples/demo"), &debug.join("build/b/abc/out/the-program"),
-        &target.join("release/the-program"), &target.join("tmp/scratch")] {
+        &debug.join("deps/stale.data"), &target.join("release/the-program"), &target.join("tmp/scratch")] {
         fs::create_dir_all(file.parent().unwrap()).unwrap();
         fs::write(file, "built").unwrap();
     }
@@ -50,10 +48,10 @@ pub(super) fn workspace(top: &Path, name: &str, target: &Path) -> (String, Trace
 pub(super) fn run_fixture(check: impl FnOnce(&mut Cargo, &TestCase, &Path, &Path), reports: impl FnOnce(&Path, &Path, &Memory, &str, [&Traced; 2]) -> Vec<Traced>) {
     let Some(dir) = fixture() else { return };
     let top = dir.join("work");
-    let first = top.join("a/target");
+    let first = work_folder(&dir, &top, "a");
     let outside = dir.join("outside");
     fs::create_dir_all(&outside).unwrap();
-    let alias = dir.join("alias");
+    let alias = work_folder(&dir, &top, "b");
     std::os::unix::fs::symlink(&outside, &alias).unwrap();
     let (a, first_build) = workspace(&top, "a", &first);
     let (b, second_build) = workspace(&top, "b", &alias);

@@ -1,7 +1,7 @@
 // codechi:test zut
 use super::*;
 use cjin_cases::TestKind;
-use cjin_rows::{Row, CLAIM};
+use cjin_rows::{Row, CLAIM, LIST, STAT, WT};
 use store_memory::Memory;
 
 #[test]

@@ -2,7 +2,7 @@
 mod support;
 use ccsrv_db::OpenMode::{ReadOnly, Write};
 use cjin_receipt::{HeldTest, Receipt};
-use cjin_store::{Observations, Receipts, SavedRun};
+use cjin_store::{BuildReads, History, Observations, Receipts, SavedRun};
 use cjin_store_db::{open_store, store_path};
 use rusqlite::Connection;
 use support::{both, run};
@@ -118,6 +118,48 @@ fn history_is_scoped_to_named_tests() {
         assert!(db.observations_of(&[]).unwrap().is_empty());
         assert!(db.registrations_of(&[]).unwrap().by_test.is_empty());
     });
+}
+
+#[test]
+fn an_unreadable_record_is_skipped_and_replaced_on_the_same_handle() {
+    for (table, column) in [
+        ("receipts", "tests"), ("receipts", "children"),
+        ("receipt_states", "files"), ("receipt_states", "outside"),
+        ("findings", "files"), ("crate_builds", "reads"),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let db = open_store(dir.path(), "proof", Write).unwrap();
+        let rows = vec![cjin_rows::Row::new("wt", "file", "hash")];
+        let receipt = proof("one", "hash");
+        let save = || match table {
+            "findings" => db.save_pending("a", "changed", &rows),
+            "crate_builds" => db.save_build_reads("unit", "artifact", &rows),
+            _ => db.save_receipt(&receipt).map(|_| ()),
+        };
+        save().unwrap();
+        let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+        assert_eq!(sql.execute(&format!("UPDATE {table} SET {column}='['"), []).unwrap(), 1);
+        for restored in [false, true] {
+            if restored {
+                assert!(db.observations_of(&["a".into()]).is_ok());
+                save().unwrap();
+            }
+            match table {
+                "findings" => assert_eq!(db.pending_of(&["a".into()]).unwrap().remove("a"),
+                    restored.then(|| ("changed".into(), rows.clone()))),
+                "crate_builds" => assert_eq!(db.build_reads("unit", "artifact"), Ok(restored.then(|| rows.clone()))),
+                _ => {
+                    let expected = Ok(restored.then(|| receipt.clone()));
+                    assert_eq!(db.receipt(&receipt.id()), expected, "{table}.{column}");
+                    assert_eq!(db.receipt_for("repo", "zut", "hash"), expected, "{table}.{column}");
+                    if table == "receipt_states" {
+                        assert_eq!(db.latest_states("repo", "zut").unwrap().map(|s| (s.files, s.outside)),
+                            restored.then(|| (receipt.files.clone(), receipt.outside.clone())));
+                    }
+                }
+            }
+        }
+    }
 }
 
 #[test]

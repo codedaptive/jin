@@ -1,13 +1,11 @@
-//! What one test's attempt leaves: a run to save, a test left pending, or a stop.
 use cjin_cases::TestCase;
 use cjin_report::Report;
 use cjin_runner::{RunError, TestRun};
 use cjin_store::*;
 use std::sync::OnceLock;
 
-/// What the launches gathered besides the runs: the refusal messages, how many were refused, the faults, whether the
-/// tracer failed, how many file runs were started, and the first infrastructure failure.
 pub(crate) struct Left {
+    pub read_left_out: Vec<(TestCase, String)>,
     pub refusals: Vec<String>,
     pub refused: usize,
     pub faults: Faults,
@@ -19,7 +17,7 @@ pub(crate) struct Left {
 
 impl Default for Left {
     fn default() -> Self {
-        Left { refusals: Vec::new(), refused: 0, faults: Faults::new(), tracer_fault: false, launched: 0, stopped: 0, result: Ok(()) }
+        Left { read_left_out: Vec::new(), refusals: Vec::new(), refused: 0, faults: Faults::new(), tracer_fault: false, launched: 0, stopped: 0, result: Ok(()) }
     }
 }
 
@@ -33,6 +31,10 @@ impl Left {
         };
         match attempt {
             Ok(run) => Ok(Some(run)),
+            Err(RunError::LeftOut(path)) => {
+                self.read_left_out.push((case.clone(), path));
+                Ok(None)
+            }
             Err(RunError::Learned(programs)) => {
                 super::learn_programs(db, case, &programs, unusable);
                 if unusable.get().is_some() {

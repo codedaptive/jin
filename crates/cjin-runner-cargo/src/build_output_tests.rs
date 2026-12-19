@@ -1,21 +1,30 @@
 // codechi:test zut
 use super::build_output;
+use std::collections::BTreeSet;
 use std::path::Path;
 
 #[test]
 fn classifies_build_output_paths() {
     let target = Path::new("/nonexistent-linked-walk/slot/3");
-    for (case, top, path, expected) in [
-        ("slot", "/nonexistent-linked-walk/top", "/nonexistent-linked-walk/slot/3/debug/x.d", true),
-        ("top target", "/nonexistent-linked-walk/top", "/nonexistent-linked-walk/top/target/debug/x.d", true),
-        ("nested target", "/nonexistent-linked-walk/top", "/nonexistent-linked-walk/top/crates/a/target/debug/x", true),
-        ("source", "/nonexistent-linked-walk/top", "/nonexistent-linked-walk/top/src/lib.rs", false),
-        ("targets filename", "/nonexistent-linked-walk/top", "/nonexistent-linked-walk/top/src/targets.rs", false),
-        ("target filename", "/nonexistent-linked-walk/top", "/nonexistent-linked-walk/top/src/target.rs", false),
-        ("old target", "/nonexistent-linked-walk/top", "/nonexistent-linked-walk/old/target/debug/deps/libx.rlib", true),
-        ("toolchain", "/nonexistent-linked-walk/top", "/home/u/.rustup/toolchains/x/lib/rustlib/aarch64-apple-darwin/lib/libstd.rlib", false),
-        ("target above top", "/nonexistent-linked-walk/target/top", "/nonexistent-linked-walk/target/top/src/lib.rs", false),
+    let top = Path::new("/nonexistent-linked-walk/top");
+    let empty = BTreeSet::new();
+    let tracked = BTreeSet::from(["src/target/mod.rs".to_string(), "fixtures/target/x.json".to_string()]);
+    let nested = Path::new("/nonexistent-linked-walk/target/top");
+    for (case, root, path, files, expected) in [
+        ("slot", top, target.join("debug/x.d"), &empty, true),
+        ("top target", top, top.join("target/debug/x.d"), &tracked, true),
+        ("nested target", top, top.join("crates/a/target/debug/x"), &empty, true),
+        ("tracked source", top, top.join("src/target/mod.rs"), &tracked, false),
+        ("tracked fixture", top, top.join("fixtures/target/x.json"), &tracked, false),
+        ("untracked sibling", top, top.join("src/target/x.rs"), &tracked, true),
+        ("swift build", top, top.join(".build/x"), &tracked, true),
+        ("source", top, top.join("src/lib.rs"), &empty, false),
+        ("targets filename", top, top.join("src/targets.rs"), &empty, false),
+        ("target filename", top, top.join("src/target.rs"), &empty, false),
+        ("old target", top, "/nonexistent-linked-walk/old/target/debug/deps/libx.rlib".into(), &empty, true),
+        ("toolchain", top, "/home/u/.rustup/toolchains/x/lib/rustlib/aarch64-apple-darwin/lib/libstd.rlib".into(), &empty, false),
+        ("target above top", nested, nested.join("src/lib.rs"), &empty, false),
     ] {
-        assert_eq!(build_output(Path::new(path), Path::new(top), target), expected, "{case}");
+        assert_eq!(build_output(&path, root, target, files), expected, "{case}");
     }
 }

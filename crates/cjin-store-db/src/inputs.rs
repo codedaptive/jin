@@ -34,20 +34,6 @@ pub(super) fn positions_of(store: &dyn RowStore, rows: &[&Row]) -> Result<HashMa
     Ok(found)
 }
 
-/// The rows at `positions`, in the order given. Err when one is not in the dictionary.
-pub(super) fn rows_at(store: &dyn RowStore, positions: &[usize]) -> Result<Vec<Row>, DbError> {
-    let distinct: BTreeSet<i64> = positions.iter().map(|&p| p as i64).collect();
-    let distinct: Vec<i64> = distinct.into_iter().collect();
-    let mut by_position = HashMap::new();
-    for chunk in distinct.chunks(CHUNK) {
-        for row in store.query("input_rows", Some(&among_ints("input_rows", "position", chunk)), &[], None, None).map_err(Db::kit)? {
-            let input = Row::new(&text_of(&row, "kind"), text_of(&row, "name"), text_of(&row, "hash"));
-            by_position.insert(int_of(&row, "position") as usize, input);
-        }
-    }
-    positions.iter().map(|p| by_position.get(p).cloned().ok_or_else(|| DbError::Backend(format!("missing input row {p}")))).collect()
-}
-
 pub(super) struct Inputs {
     pub(super) start: usize,
     pub(super) positions: HashMap<Row, usize>,

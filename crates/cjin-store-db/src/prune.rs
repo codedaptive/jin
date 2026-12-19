@@ -1,4 +1,3 @@
-use super::held_results::held_results;
 use super::inputs::{among, CHUNK};
 use super::predicates::{all_eq, eq};
 use super::sweep_sets::sweep_sets;
@@ -6,10 +5,16 @@ use ccsrv_db::persistence_kit::RowStore;
 use ccsrv_db::{int_of, text_of, Db, DbError};
 use std::collections::{BTreeSet, HashMap};
 
-pub(super) fn prune(store: &dyn RowStore, tests: &[&str], replaced: &[String], limit: Option<usize>) -> Result<bool, DbError> {
+pub(super) fn prune(
+    store: &dyn RowStore,
+    held: &HashMap<String, BTreeSet<String>>,
+    replaced: &[String],
+    limit: Option<usize>,
+    only: Option<&HashMap<String, BTreeSet<String>>>,
+) -> Result<bool, DbError> {
     let mut deferred = false;
     let mut digests: BTreeSet<_> = replaced.iter().cloned().collect();
-    for test in tests.iter().copied().collect::<BTreeSet<_>>() {
+    for (test, pinned) in held {
         let which = eq("registrations", "test", test);
         let codes: Vec<_> = store.query("registrations", Some(&which), &[], None, None).map_err(Db::kit)?
             .iter().map(|row| (text_of(row, "key"), int_of(row, "time"))).collect();
@@ -17,7 +22,15 @@ pub(super) fn prune(store: &dyn RowStore, tests: &[&str], replaced: &[String], l
         let results: Vec<_> = store.query("observations", Some(&which), &[], None, None).map_err(Db::kit)?
             .iter().map(|row| (text_of(row, "id"), text_of(row, "key"), text_of(row, "outcome"), int_of(row, "forgotten") != 0))
             .collect();
-        let (mut removed, mut unused) = cjin_store::to_remove(&codes, &results, &held_results(store, test)?);
+        let (mut removed, mut unused) = cjin_store::to_remove(&codes, &results, pinned);
+        if let Some(only) = only {
+            let released = only.get(test.as_str()).cloned().unwrap_or_default();
+            removed.retain(|id| released.contains(id));
+            unused.retain(|key| {
+                let mut on = results.iter().filter(|(_, at, _, _)| at == key).peekable();
+                on.peek().is_some() && on.all(|(id, _, _, _)| removed.contains(id))
+            });
+        }
         if let Some(cap) = limit.filter(|&cap| unused.len() > cap) {
             let times: HashMap<_, _> = codes.into_iter().collect();
             let mut oldest: Vec<_> = unused.iter().collect();

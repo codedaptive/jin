@@ -144,8 +144,12 @@ JSON"#,
     ];
     for (name, body, reason, question) in rows {
         let dir = tempfile::tempdir().unwrap();
-        let cli = if question == "missing" { CliTing::new(dir.path().join("absent"), dir.path()) } else { script(dir.path(), body) }
-            .with_ready_bound(Duration::from_secs(1)).with_question_bound(Duration::from_secs(1));
+        let cli = if question == "missing" { CliTing::new(dir.path().join("absent"), dir.path()) } else { script(dir.path(), body) };
+        let cli = if matches!(reason, NotReady::Silent(_)) {
+            cli.with_ready_bound(Duration::from_secs(1)).with_question_bound(Duration::from_secs(1))
+        } else {
+            cli
+        };
         let fake = Unready { reason: reason.clone() };
         assert_eq!(fake.ready(), Err(reason.clone()), "{name}");
         match question {

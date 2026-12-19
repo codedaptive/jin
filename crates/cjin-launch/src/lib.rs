@@ -1,6 +1,11 @@
 mod files;
+mod least_need;
+mod left_out_path;
 mod outcome;
 mod record;
+mod refused;
+#[cfg(test)]
+mod refused_tests;
 mod run_watched;
 mod schedule;
 mod slow_line;
@@ -59,12 +64,7 @@ impl Launch {
         ready: impl Fn(Duration) -> bool + Sync,
         run: impl Fn(&[&TestCase]) -> Result<Vec<TestRun>, RunError> + Sync,
     ) -> Result<(), String> {
-        let units = self.units(cases);
-        let starts: Vec<usize> = units.iter().scan(0, |at, unit| {
-            let start = *at;
-            *at += unit.len();
-            Some(start)
-        }).collect();
+        let (starts, units): (Vec<_>, Vec<_>) = self.units(cases).into_iter().unzip();
         let mut left = outcome::Left { refusals: report.refusal.take().into_iter().collect(), ..outcome::Left::default() };
         let mut handled = vec![false; cases.len()];
         let mut read_left_out = Vec::new();
@@ -76,7 +76,7 @@ impl Launch {
             }
         };
         let started = schedule::schedule(&units, jobs, &this.exclusive, |unit| this.need(unit), ready,
-            |unit: &[&TestCase]| run_watched::run_watched(&this.file(unit[0]), || run(unit)),
+            |unit: &[&TestCase]| refused::refused(this, run_watched::run_watched(&this.file(unit[0]), || run(unit))),
             learn, LEARNING, |unit, attempts| {
             let start = starts[unit];
             let mut completed = Vec::new();
@@ -107,6 +107,7 @@ impl Launch {
             report.refusal = Some(left.refusals.join("\n"));
         }
         self.read_left_out.extend(read_left_out);
+        self.read_left_out.extend(left.read_left_out);
         self.refused += left.refused;
         self.faults.extend(left.faults);
         self.tracer_fault |= left.tracer_fault;

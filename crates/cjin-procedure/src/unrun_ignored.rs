@@ -14,11 +14,15 @@ impl Run<'_> {
         }
         let latest = world.store.registrations_of(&tests).map_err(|e| format!("4:{e}"))?.latest_key;
         let observations = world.store.observations_of(&tests).map_err(|e| format!("4:{e}"))?;
-        tests.retain(|test| {
+        let mut unrun = Vec::new();
+        for test in &tests {
             let newest = latest.get(test).and_then(|key| observations.get(&(test.clone(), key.clone())));
-            newest.and_then(|found| crate::answer_of(&found.iter().collect::<Vec<_>>()))
-                .is_none_or(|answer| answer.outcome != "pass")
-        });
-        Ok(tests)
+            let answer = crate::stored_answer::stored_answer(newest.into_iter().flatten(), |id| world.store.output_for(id))
+                .map_err(|e| format!("4:{e}"))?;
+            if answer.is_none_or(|a| a.outcome != "pass") {
+                unrun.push(test.clone());
+            }
+        }
+        Ok(unrun)
     }
 }

@@ -5,6 +5,7 @@ use std::process::{Child, Command, Stdio};
 
 impl CliTing {
     pub(crate) fn start_sync(&self) -> Result<Child, TingError> {
+        crate::refuse_after_stop::refuse_after_stop(&["sync"])?;
         let mut command = Command::new(&self.program);
         command.arg("sync").arg(&self.top)
             .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());

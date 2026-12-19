@@ -256,7 +256,9 @@ stays no input.
   leaves out, the run says nothing about this code. No result from it is stored for any test it ran, failure or pass,
   so no failure stands against this code (rule 4.18). Each of those tests is left out in the same way: named, with the
   path it read, and counted as a test with no result. A folder that holds the path runs it fresh. A run Jin does not
-  trace (rule 11.5) is not covered: Jin sees none of its reads.
+  trace (rule 11.5) is not covered: Jin sees none of its reads. What Jin learned from such a run about what its tests
+  are built from, such as a program a test started that the repository builds, is not a result and is kept. It only
+  adds inputs, and more inputs can only make a result stale sooner (rule 11.8).
 - **A receipt never answers for a test it left out this way.** It answers for the tests it holds. Wherever the same
   code is proved again, a test it left out is picked again, though the receipt's hash matches (rule 4.8), and a
   folder that holds its inputs runs it.
@@ -487,8 +489,11 @@ it, and it is never the boundary of what a folder is responsible for. [design]
 declared (rule 7.1). A runner never reads source code to find it. A listed test Jin cannot place does not stop the
 listing. It belongs to its test target as a whole: it is selected when any file the target is built from changes. Its
 level is the level every declared test file of that target shares. When they differ, that one test is left out and
-named, and the receipt is partial (rule 4.6). Jin says once per run how many tests it could not place. [r58, r81,
-Bob]
+named, and the receipt is partial (rule 4.6). Jin says once per run how many tests it could not place.
+
+Where a rule speaks of a test's own file (rules 4.10 and 6.4), such a test's own file is every file its target is
+built from. Its result covers them, and a change to any of them selects it, as above. A file it was seen to read that
+its target is not built from, such as a fixture, stays a recorded read. [r58, r81, Bob, answer]
 
 7.6 When the build tells which one file such a test is built from, the test belongs to that file: it takes that
 file's node and its declared level, and is listed, selected and run as a test of that file. This holds for Swift
@@ -510,7 +515,8 @@ these bounds.
 
 - **A file a sparse folder leaves out** never makes Ting not ready: Ting naming it stale or pending is passed over
   (rule 4.9). A count of pending files that names no file does make Ting not ready, because Jin cannot tell whether
-  the folder holds them.
+  the folder holds them. This holds for `init` as for `prove`: `init` neither asks Ting to catch up for a left-out
+  file nor waits on one.
 - **Any other note from Ting** is printed as Ting gave it, and the run goes on. A test Ting marks uncertain runs
   unless rule 6.6 spares it.
 - **Other verbs.** `proven`, `tests-for`, `new-test`, `forget` and `show` ask Ting nothing. `init` is not a proof: it
@@ -1178,6 +1184,11 @@ repository's database sits in a folder of its own inside the state folder. The s
 branches have parted, may keep a store of its own this way. Two stores share nothing: a result recorded in one never
 answers in the other. [design, answer, config, creator]
 
+A shallow clone does not hold the repository's first commit, so Jin cannot tell which folder of the state folder is
+the repository's: the one that holds its database and its test build folders (rule 11.7). A call that needs that
+folder ends as a tool fault, `shallow-clone` (rule 13.1). This is not a store Jin cannot use (rule 12.3): Jin cannot
+tell which store is its own. A call that needs neither, such as `new-test`, goes on. [answer]
+
 12.2 Results are saved as each run of a test file ends, before a retry of any of its tests (rule 5.10) and before the
 next part of a Cargo file split under rule 10.9.
 
@@ -1304,6 +1315,7 @@ The tool faults, by their reason word:
 | `listing-timeout` | A listing past its deadline | A longer `[limits] build` | 10.13, 11.6 |
 | `no-runner` | A changed Rust, Python or Swift file that no runner covers | A runner whose roots hold the file, or its folder added to a runner's `roots` | 11.9 |
 | `git` | A call to git that failed or passed its deadline | The same command once git answers | 10.13 |
+| `shallow-clone` | A shallow clone, on a call that needs the repository's folder of the state folder | `git fetch --unshallow`, then the same command | 12.1 |
 | `no-progress` | `prove --within` that made no progress | A longer `--within`, or none | 10.5 |
 | `ting-not-ready` | `init` with Ting not ready | The same command once Ting is ready, or a `jin.toml` written by hand | 7.7 |
 | `no-ting` | `init` with Ting unable to answer at all | The command that makes Ting answer, or a `jin.toml` written by hand | 7.7 |

@@ -4,6 +4,7 @@ use ccsrv_db::text_of;
 use ccsrv_db::Db;
 use cjin_rows::Row;
 use cjin_store::*;
+use super::set_cache::SetCache;
 use std::collections::BTreeMap;
 impl Inventories for Database {
     fn inventories_of(&self, source: &str) -> Result<Vec<StoredInventory>, String> {
@@ -22,9 +23,14 @@ impl Inventories for Database {
                         inventory.rows.push(Row::new(&text_of(&row, "kind"), text_of(&row, "name"), text_of(&row, "hash")));
                     }
                 }
+                let mut sets = SetCache::default();
                 for (_, key, digest) in self.links_of(store, "inventory", source, None)? {
                     if let Some(inv) = by_key.get_mut(&key) {
-                        inv.rows = self.set_rows(store, &digest)?;
+                        if let Some(rows) = sets.rows(store, &digest)? {
+                            inv.rows = rows;
+                        } else {
+                            by_key.remove(&key);
+                        }
                     }
                 }
                 Ok(by_key.into_values().collect())
@@ -39,8 +45,9 @@ impl Inventories for Database {
         self.publish(|| rows.to_vec(), |inputs| {
             inputs.link("inventory", source, key, rows)?;
             Ok(values(&[("source", source), ("key", key), ("tests", &listed)], &[("time", now_ms())]))
-        }, |store, inventory, _| {
-            store.upsert("inventory", inventory, &identity).map(|_| ()).map_err(Db::kit)
+        }, |store, inventory, replaced| {
+            store.upsert("inventory", inventory, &identity).map_err(Db::kit)?;
+            super::sweep_sets::sweep_sets(store, replaced.iter().cloned().collect())
         }).map_err(|e| self.failure("save_inventory", e))
     }
 }

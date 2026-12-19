@@ -14,7 +14,7 @@ impl Run<'_> {
         }
         let ids: Vec<_> = candidates.keys().cloned().collect();
         for ((test, _), seen) in self.world.store.observations_of(&ids)? {
-            if !seen.is_empty() {
+            if crate::stored_answer::stored_answer(&seen, |id| self.world.store.output_for(id))?.is_some() {
                 candidates.remove(&test);
             }
         }
