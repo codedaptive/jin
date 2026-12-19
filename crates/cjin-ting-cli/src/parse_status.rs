@@ -23,38 +23,79 @@ pub(crate) fn parse_status(code: Option<i32>, stdout: &str, stderr: &str) -> Res
     if let Some(version) = status["version"].as_str().filter(|v| too_old(v) == Some(true)) {
         return Err(NotReady::TooOld(version.into()));
     }
-    let unknown = || NotReady::Failed(format!("unrecognised status: {}", preview(stdout)));
-    if status["initialized"] != true {
-        return Err(unknown());
-    }
-    index_state(&status, unknown)?;
-    let [Some(a), Some(m), Some(r)] = ["added", "modified", "removed"]
-        .map(|key| status["pendingChanges"][key].as_u64()) else {
-        return Err(unknown());
+    readiness(&status, stdout)
+}
+
+fn readiness(status: &Value, stdout: &str) -> Result<(), NotReady> {
+    let unknown = || NotReady::Incomplete(format!("ccting status gave a state Jin does not know: {}", preview(stdout)));
+    let delayed = match status.get("notReadInTime") {
+        None => &[][..],
+        Some(Value::Array(names)) if names.iter().all(Value::is_string) => names.as_slice(),
+        _ => return Err(unknown()),
     };
-    if [a, m, r] != [0, 0, 0] {
-        return Err(NotReady::Stale(format!("pending changes: {a} added, {m} modified, {r} removed")));
-    }
-    if status["index"]["reindexRecommended"] == true {
-        return Err(NotReady::Stale("reindex recommended".into()));
-    }
-    if status["rebuildInProgress"] != false {
+    if !status.is_object() || !matches!(status["initialized"], Value::Null | Value::Bool(true)) {
         return Err(unknown());
     }
-    Ok(())
+    index_state(status, unknown)?;
+    let counts = ["added", "modified", "removed"].map(|key| status["pendingChanges"][key].as_u64());
+    if let [Some(a), Some(m), Some(r)] = counts {
+        if [a, m, r] != [0, 0, 0] {
+            return Err(NotReady::Stale(format!("pending changes: {a} added, {m} modified, {r} removed")));
+        }
+    }
+    required_fields(status, delayed, counts.contains(&None))?;
+    match (status["rebuildInProgress"].as_bool(), status["index"]["reindexRecommended"].as_bool()) {
+        (Some(_), Some(true)) => Err(NotReady::Stale("reindex recommended".into())),
+        (Some(_), Some(false)) => Ok(()),
+        _ => Err(unknown()),
+    }
+}
+
+fn required_fields(status: &Value, delayed: &[Value], pending_missing: bool) -> Result<(), NotReady> {
+    let mut late = Vec::new();
+    let mut missing = Vec::new();
+    for (name, absent) in [
+        ("initialized", status["initialized"].is_null()),
+        ("version", status["version"].is_null()),
+        ("rebuildInProgress", status["rebuildInProgress"].is_null()),
+        ("state", status["index"]["state"].is_null()),
+        ("pendingChanges", pending_missing),
+        ("reindexRecommended", status["index"]["reindexRecommended"].is_null()),
+        ("completeness", false),
+    ] {
+        if delayed.iter().any(|field| field == name) {
+            late.push(name);
+        } else if absent {
+            missing.push(name);
+        }
+    }
+    let mut parts = Vec::new();
+    if !late.is_empty() {
+        parts.push(format!("did not read in time: {}", late.join(", ")));
+    }
+    if !missing.is_empty() {
+        parts.push(format!("left out: {}", missing.join(", ")));
+    }
+    if parts.is_empty() {
+        return Ok(());
+    }
+    Err(NotReady::Incomplete(format!("ccting status {}", parts.join("; "))))
 }
 
 fn index_state(status: &Value, unknown: impl FnOnce() -> NotReady) -> Result<(), NotReady> {
+    let state = &status["index"]["state"];
+    let result = match state.as_str() {
+        Some("indexing") => Err(NotReady::NotYet(NotYetWhy::Building)),
+        Some("partial") => Err(NotReady::Incomplete(reasons(status).unwrap_or_else(|| "index state partial".into()))),
+        Some("failed") => Err(NotReady::Failed(reasons(status).unwrap_or_else(|| "index state failed".into()))),
+        Some("complete") => Ok(()),
+        _ if state.is_null() => Ok(()),
+        _ => return Err(unknown()),
+    };
     if status["rebuildInProgress"] == true {
         return Err(NotReady::NotYet(NotYetWhy::Building));
     }
-    match status["index"]["state"].as_str() {
-        Some("indexing") => return Err(NotReady::NotYet(NotYetWhy::Building)),
-        Some("partial") => return Err(NotReady::Incomplete(reasons(status).unwrap_or_else(|| "index state partial".into()))),
-        Some("failed") => return Err(NotReady::Failed(reasons(status).unwrap_or_else(|| "index state failed".into()))),
-        Some("complete") => {}
-        _ => return Err(unknown()),
-    }
+    result?;
     if let Some(value) = status.get("completeness") {
         return Err(NotReady::Incomplete(reasons(status).unwrap_or_else(|| format!("completeness: {value}"))));
     }
