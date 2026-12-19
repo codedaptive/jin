@@ -12,6 +12,7 @@ mod dropped;
 mod gone_at_run;
 mod empty;
 mod failing;
+mod file_of_fault;
 mod forget_reached;
 mod git_read_error;
 #[cfg(test)]
@@ -35,6 +36,7 @@ mod listing_failed;
 mod mark_left;
 #[cfg(test)]
 mod mark_left_tests;
+mod needed;
 mod path_of;
 mod picked_input;
 mod proved;

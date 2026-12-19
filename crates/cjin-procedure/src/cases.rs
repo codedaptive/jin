@@ -30,7 +30,13 @@ impl Run<'_> {
         let mut wanted: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
         let mut wants: BTreeMap<(String, String), BTreeSet<String>> = BTreeMap::new();
         for (id, level, picked) in selections {
-            for (runner, _, target) in self.needed(id, picked)? {
+            let (roots, faulted) = self.needed(id, picked)?;
+            for (source, message) in faulted {
+                listing_fault(report, &source, &message);
+                wants.entry((id.clone(), level.clone())).or_default().insert(source.clone());
+                self.failed.insert(source);
+            }
+            for (runner, target) in roots {
                 wants.entry((id.clone(), level.clone())).or_default().insert(format!("{runner}:{target}"));
                 wanted.entry(runner).or_default().insert(target);
             }
@@ -40,7 +46,10 @@ impl Run<'_> {
         }
         let configs: Vec<RunnerConfig> = self.world.config.runners.iter().filter_map(|runner| {
             let roots: Vec<TestRoot> = wanted.get(&runner.name).into_iter().flatten()
-                .filter(|root| !self.listed.contains_key(&format!("{}:{root}", runner.name)))
+                .filter(|root| {
+                    let source = format!("{}:{root}", runner.name);
+                    !self.listed.contains_key(&source) && !self.failed.contains(&source)
+                })
                 .map(|root| TestRoot::from(root.as_str())).collect();
             (!roots.is_empty()).then(|| RunnerConfig { roots, ..runner.clone() })
         }).collect();
@@ -63,17 +72,7 @@ impl Run<'_> {
             &configs, &|kind| runners.runner(kind), &|roots| runners.prebuild(roots), &current, world.store, &picked,
         )?;
         for (source, message) in &refused.faulted {
-            let fault = cjin_cases::ToolFault::from_text(message);
-            let cause = if fault.is_some() {
-                message.trim_end().rsplit_once('\n').map_or("", |(cause, _)| cause.trim())
-            } else {
-                message.trim()
-            };
-            report.add_fault(fault.unwrap_or_else(cjin_cases::ToolFault::internal));
-            let finding = format!("{source}: {cause}");
-            if !report.findings.contains(&finding) {
-                report.findings.push(finding);
-            }
+            listing_fault(report, source, message);
         }
         let stopped = refused.stopped.clone();
         if stopped.is_none() {
@@ -121,7 +120,7 @@ impl Run<'_> {
         let mut untold = Vec::new();
         for case in tests {
             let Some(config) = world.config.runner(&case.runner).cloned() else { continue };
-            let file = runners.runner(&config.kind).file_of(&case)?;
+            let file = runners.runner(&config.kind).file_of(&case).map_err(crate::file_of_fault::file_of_fault)?;
             let unit = matches!(&case.kind, TestKind::Cargo { kind, .. } if kind == "unit" || kind == "bin");
             let mut holder = None;
             let kind = if file.ends_with('/') {
@@ -179,26 +178,6 @@ impl Run<'_> {
         }
         report.findings.extend(self.empty_declared());
         Ok(())
-    }
-
-    pub(crate) fn needed(&self, id: &str, picked: &Selection) -> Result<Vec<(String, String, String)>, String> {
-        let touched = self.scope.touched_undeclared();
-        let mut out = Vec::new();
-        for runner in &self.world.config.runners {
-            for root in &runner.roots {
-                for target in targets(&self.scope, id, runner, &root.path, picked) {
-                    let inside = |path: &str| within(std::slice::from_ref(&target), path);
-                    let named_file = picked.files.keys().chain(picked.uncertain.keys()).any(|file| inside(file))
-                        || self.picked_input(runner, &target, picked)?;
-                    let named_id = picked.ids.keys().filter_map(|test| TestCase::parse(test, runner)).any(|case| inside(&id_path(&case)));
-                    let undeclared = touched.iter().any(|file| inside(file) && self.scope.overlaps(id, file));
-                    if picked.all.is_some() || named_file || named_id || undeclared {
-                        out.push((runner.name.clone(), root.path.clone(), target));
-                    }
-                }
-            }
-        }
-        Ok(out)
     }
 
     fn remember_listings(&self, configs: &[RunnerConfig], refused: &cjin_discovery::Refused) -> Result<(), String> {
@@ -327,6 +306,21 @@ pub(crate) fn id_path(case: &TestCase) -> String {
     match &case.kind {
         TestKind::Pytest { node } | TestKind::Swift { node } => node.split("::").next().unwrap_or(node).to_string(),
         TestKind::Cargo { root, .. } => root.clone(),
+    }
+}
+
+pub(crate) fn listing_fault(report: &mut Report, source: &str, message: &str) {
+    let fault = cjin_cases::ToolFault::from_text(message);
+    let message = message.strip_prefix("4:").unwrap_or(message).trim();
+    let cause = if fault.is_some() {
+        message.rsplit_once('\n').map_or("", |(cause, _)| cause.trim())
+    } else {
+        message
+    };
+    report.add_fault(fault.unwrap_or_else(cjin_cases::ToolFault::internal));
+    let finding = format!("{source}: {cause}");
+    if !report.findings.contains(&finding) {
+        report.findings.push(finding);
     }
 }
 
