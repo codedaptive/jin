@@ -1,5 +1,5 @@
 use crate::prove::Run;
-use crate::scope::{within, Changed};
+use crate::scope::Changed;
 use crate::select::Selection;
 use cjin_cases::TestCase;
 use std::collections::{BTreeMap, BTreeSet};
@@ -55,9 +55,8 @@ impl Run<'_> {
         let mut dropped = Dropped::default();
         let mut chosen = BTreeMap::new();
         let mut absent: BTreeMap<String, Missing<'_>> = BTreeMap::new();
-        for (test, why) in &picked.absent {
-            let file = crate::write::file_of(self.world, test)?.unwrap_or_default();
-            absent.entry(file).or_default().push((test, why));
+        for (test, (file, why)) in &picked.absent {
+            absent.entry(file.clone()).or_default().push((test, why));
         }
         for (file, missing) in absent {
             dropped.record(&file, true, missing, BTreeMap::new(), &mut chosen);
@@ -92,7 +91,8 @@ impl Run<'_> {
         if let Some(folder) = file.strip_suffix('/') {
             let Some(case) = self.world.config.runners.iter().find_map(|r| TestCase::parse(test, r)) else { return false };
             let folder = [folder.to_string()];
-            let present = self.scope.states.0.iter().any(|(f, s)| s != cjin_rows::ABSENT && within(&folder, f));
+            let on_disk = |path: &str| self.world.rows.checked_now(cjin_rows::STAT, path) != cjin_rows::ABSENT;
+            let present = crate::file_present::file_present(&self.scope.states, &on_disk, file);
             let moved = changed.files.iter().chain(picked.files.keys()).any(|f| self.target_contains(&case, &folder, f));
             return present && !moved;
         }

@@ -1,5 +1,6 @@
 // codechi:test zit
 mod stand_ins;
+use cjin_rows::{Row, WT};
 use cjin_store::{Inventories, Receipts};
 use stand_ins::{ran, Repo};
 
@@ -367,4 +368,113 @@ fn only_another_folder_holds(outcome: &str) {
     }
     let receipt = here.store.latest_receipt(cjin_nodes::ROOT, "rit").unwrap().unwrap();
     assert!(!receipt.tests.iter().any(|t| gone.iter().any(|(test, _)| t.test == *test)), "{text}");
+}
+
+#[test]
+fn deleted_source_still_names_the_stranded_test() {
+    let test = "rs:a/test/one::test_one";
+    let mut repo = Repo::new();
+    repo.states.insert("a/tests/one.rs".into(), "1".into());
+    repo.states.insert("a/src/value.rs".into(), "1".into());
+    repo.base = repo.states.clone();
+    repo.declared.push(("a/tests/one.rs".into(), "zut".into()));
+    repo.outcomes.insert(test.into(), "pass".into());
+    repo.compiled.insert(test.into(), vec!["a/tests/one.rs".into(), "a/src/value.rs".into()]);
+    repo.prove("zut", Some("a"), false, true).1.unwrap();
+    let rows = [Row::new(WT, "a/tests/one.rs", "1"), Row::new(WT, "a/src/value.rs", "1")];
+    repo.store.save_inventory("rs:a", "listing", &rows, &[test.into()], &[]).unwrap();
+    repo.states.remove("a/src/value.rs");
+    repo.broken.push("1:rs:a".into());
+    let (report, proved) = repo.prove("zut", Some("a"), false, false);
+    let error = proved.err().unwrap_or_else(|| panic!("{}", report.text()));
+    assert!(error.starts_with(&format!("1:{test} tests a/src/value.rs, which no longer exists.")), "{error} {}", report.text());
+}
+
+#[test]
+fn a_deleted_test_file_with_a_stored_failure_is_dropped() {
+    for (zone, node, level, folder) in [(Some("a"), "zone:a", "zut", "a"), (None, cjin_nodes::ROOT, "rit", "top")] {
+        let file = format!("{folder}/test_x.py");
+        let test = format!("py:{file}::test_x");
+        let data = format!("{folder}/data.json");
+        let mut repo = Repo::new();
+        repo.states.insert(file.clone(), "1".into());
+        repo.states.insert(data.clone(), "1".into());
+        repo.base = repo.states.clone();
+        repo.declared.push((file.clone(), level.into()));
+        repo.outcomes.insert(test.clone(), "fail".into());
+        repo.reads.insert(test.clone(), vec![data.clone()]);
+        let (first, proved) = repo.prove(level, zone, false, true);
+        proved.unwrap();
+        assert!(ran(&first).contains(&test), "{node}: {}", first.text());
+        repo.states.remove(&file);
+        repo.outcomes.remove(&test);
+        repo.failing.push(format!("py:{file}"));
+        repo.edit(&data, "2");
+        let (report, proved) = repo.prove(level, zone, false, false);
+        let text = report.text();
+        proved.unwrap_or_else(|e| panic!("{node}: {e} {text}"));
+        let listed = repo.listed.lock().unwrap().clone();
+        assert!(!listed.contains(&format!("py:{file}")), "{node}: {listed:?} {text}");
+        assert_eq!(report.exit, 0, "{node}: {text}");
+        assert!(report.pending.is_empty() && report.refusal.is_none(), "{node}: {text}");
+        assert!(!report.answered.iter().any(|(case, _)| case.id == test) && !ran(&report).contains(&test), "{node}: {text}");
+        let named: Vec<&String> = report.findings.iter().filter(|line| line.starts_with(&test)).collect();
+        assert!(named.len() <= 1, "{node}: {text}");
+        assert!(named.iter().all(|line| line.contains(&format!("its file {file} is not in this tree"))
+            && line.ends_with("nothing runs in its place.")), "{node}: {text}");
+        let receipt = repo.store.latest_receipt(node, level).unwrap();
+        assert!(!receipt.is_some_and(|r| r.tests.iter().any(|t| t.test == test)), "{node}: {text}");
+    }
+}
+
+#[test]
+fn an_undeclared_absent_file_in_a_zone_is_named_once_at_each_level() {
+    let gone = "py:a/test_gone.py::test_gone";
+    let mut other = Repo::new();
+    other.states.insert("a/test_gone.py".into(), "1".into());
+    other.states.insert("a/data.json".into(), "1".into());
+    other.base = other.states.clone();
+    other.outcomes.insert(gone.into(), "pass".into());
+    other.reads.insert(gone.into(), vec!["a/data.json".into()]);
+    for level in ["zut", "rit"] {
+        other.prove(level, None, false, true).1.unwrap();
+    }
+    let mut here = Repo::new();
+    here.states.insert("a/data.json".into(), "1".into());
+    here.base = here.states.clone();
+    here.failing.push("py:a/test_gone.py".into());
+    here.store = std::mem::take(&mut other.store);
+    here.edit("a/data.json", "2");
+    let mut named = 0;
+    for level in ["zut", "rit"] {
+        let (report, proved) = here.prove(level, None, false, false);
+        let text = report.text();
+        proved.unwrap_or_else(|e| panic!("{level}: {e} {text}"));
+        assert_eq!(report.exit, 0, "{level}: {text}");
+        let lines = report.findings.iter().filter(|line| line.starts_with(gone)).count();
+        assert!(lines <= 1, "{level}: {text}");
+        named += lines;
+    }
+    assert!(named >= 1, "never named");
+    assert!(!here.listed.lock().unwrap().contains(&"py:a/test_gone.py".to_string()));
+}
+
+#[test]
+fn an_ignored_test_file_on_disk_is_not_dropped() {
+    let test = "py:a/test_ign.py::test_ign";
+    let mut repo = Repo::new();
+    repo.states.insert("a/test_ign.py".into(), "1".into());
+    repo.states.insert("a/data.json".into(), "1".into());
+    repo.base = repo.states.clone();
+    repo.outcomes.insert(test.into(), "pass".into());
+    repo.reads.insert(test.into(), vec!["a/data.json".into()]);
+    repo.prove("zut", Some("a"), false, true).1.unwrap();
+    repo.ignored_files.push("a/test_ign.py".into());
+    repo.base.remove("a/test_ign.py");
+    repo.edit("a/data.json", "2");
+    let (report, proved) = repo.prove("zut", Some("a"), false, false);
+    let text = report.text();
+    proved.unwrap_or_else(|e| panic!("{e} {text}"));
+    assert!(!report.findings.iter().any(|line| line.starts_with(test) && line.contains("dropped")), "{text}");
+    assert_eq!(ran(&report), vec![test.to_string()], "{text}");
 }

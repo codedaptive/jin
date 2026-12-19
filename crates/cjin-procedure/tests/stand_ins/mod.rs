@@ -66,6 +66,7 @@ pub struct Repo {
     pub unusable_at: Option<(&'static str, String)>,
     pub save_fails: Option<String>,
     pub sparse: Vec<String>,
+    pub ignored_files: Vec<String>,
     pub zones: Vec<(String, Vec<String>)>,
     pub roots: Vec<String>,
     pub cargo_roots: Vec<String>,
@@ -124,7 +125,7 @@ impl Repo {
             base: states.clone(), states, undeclared: Vec::new(), declared: Vec::new(), reaches, notes: Vec::new(), stale: Vec::new(), outcomes,
             reasons: BTreeMap::new(), outputs: BTreeMap::new(), errors: BTreeMap::new(),
             reads: BTreeMap::new(), silent: Vec::new(), inline: BTreeMap::new(), uncertain: Vec::new(), failing: Vec::new(), broken: Vec::new(), faulting: Vec::new(), stopping: Vec::new(),
-            file_of_error: None, outside: BTreeMap::new(), refuse: None, unreadable: None, unreadable_output: None, unusable: None, unusable_at: None, save_fails: None, sparse: Vec::new(), zones: Vec::new(), listed: Mutex::default(),
+            file_of_error: None, outside: BTreeMap::new(), refuse: None, unreadable: None, unreadable_output: None, unusable: None, unusable_at: None, save_fails: None, sparse: Vec::new(), ignored_files: Vec::new(), zones: Vec::new(), listed: Mutex::default(),
             roots: ["a", "b", "top"].map(String::from).to_vec(), cargo_roots: vec!["a".into()], swift_roots: Vec::new(), probes: BTreeMap::new(), compiled: BTreeMap::new(),
             budget: None, limits: None, jobs: 1, said: Mutex::default(), kill: None, peak: Default::default(), listing_rows: false, prepared: Mutex::default(),
             lists: BTreeMap::new(), built_lists: BTreeMap::new(),
@@ -242,11 +243,13 @@ impl Repo {
             later_calls: &self.later_calls,
             fails: self.ting_fails.as_ref(),
         };
+        let mut seen = self.states.clone();
+        seen.retain(|file, _| !self.ignored_files.contains(file));
         let repo = SparseRepo {
             requested_blobs: &self.requested_blobs,
             inner: repo_fake::Fake(
-                Files { tracked: self.states.keys().cloned().collect(), ..Files::default() },
-                FileStates(self.states.clone()), [("HEAD".to_string(), FileStates(self.base.clone()))].into(),
+                Files { tracked: seen.keys().cloned().collect(), ..Files::default() },
+                FileStates(seen), [("HEAD".to_string(), FileStates(self.base.clone()))].into(),
             ),
             sparse: self.sparse.iter().cloned().collect(),
             blobs: self.blobs.clone(),
