@@ -26,7 +26,7 @@ fn nested_builds_run_alone_between_two_parallel_groups() {
     assert_eq!(completed.load(SeqCst), 6);
     let mut ran: Vec<&str> = report.ran.iter().map(|r| r.case.id.as_str()).collect();
     ran.sort();
-    assert_eq!(ran, ["p:0", "p:1", "p:3", "p:4", "p:5"]);
+    assert_eq!(ran, ["p:0", "p:1", "p:2", "p:3", "p:4", "p:5"]);
 }
 
 #[test]

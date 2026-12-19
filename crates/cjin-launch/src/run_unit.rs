@@ -122,7 +122,7 @@ fn retry_alone(
                 save(vec![(at, Some(result))]);
                 return false;
             }
-            Ok(_) | Err(RunError::Partial(_)) => Err(unknown()),
+            Ok(_) => Err(unknown()),
             Err(error) => Err(error),
         };
         let fatal = result.as_ref().is_err_and(stops);

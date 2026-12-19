@@ -58,13 +58,11 @@ fn time_running_out_during_a_retry_keeps_a_later_completed_file_with_its_own_id(
 }
 
 #[test]
-fn an_edit_in_a_file_holds_only_its_reader_and_the_launches_go_on() {
-    use cjin_rows::{Row, WT};
+fn an_edit_in_a_file_leaves_only_its_reader_to_run_and_the_launches_go_on() {
     use cjin_store::{History, Observations};
 
     let cases = [case("pair.py", 1), case("pair.py", 2), case("later.py", 1)];
     let reader = &cases[0].0;
-    let inputs = vec![Row::new(WT, "input", "after")];
     let db = Memory::default();
     let mut report = Report::default();
     let mut launch = Launch::default();
@@ -74,7 +72,7 @@ fn an_edit_in_a_file_holds_only_its_reader_and_the_launches_go_on() {
         if unit.contains(&reader) {
             return Err(RunError::Pending {
                 message: "edited".into(), fault: None, tracer_fault: false, tree_changed: true,
-                retry_on_change: Some(inputs.clone()),
+                retry_on_change: None,
                 reads: Vec::new(),
             });
         }
@@ -82,9 +80,9 @@ fn an_edit_in_a_file_holds_only_its_reader_and_the_launches_go_on() {
     }).unwrap();
 
     assert_eq!(calls.into_inner().unwrap(), [2, 1, 1, 1]);
-    assert_eq!(launch.refused, 1);
-    assert_eq!(report.pending, [(reader.clone(), vec!["edited".into()])]);
-    assert_eq!(db.pending_of(std::slice::from_ref(&reader.id)).unwrap()[&reader.id], ("edited".into(), inputs));
+    assert!(report.findings.iter().any(|line| line == "edited"));
+    assert_eq!(report.pending, [(reader.clone(), Vec::<String>::new())]);
+    assert!(db.pending_of(std::slice::from_ref(&reader.id)).unwrap().is_empty());
     assert_eq!(report.ran.iter().map(|r| &r.case.id).collect::<Vec<_>>(), [&cases[1].0.id, &cases[2].0.id]);
     let ids: Vec<String> = cases.iter().map(|(case, _)| case.id.clone()).collect();
     assert_eq!(db.observations_of(&ids).unwrap().len(), 2);

@@ -1,74 +1,38 @@
 use super::{artifacts::Artifacts, Cargo};
+use cjin_runner::HeldLock;
 use std::collections::btree_map::Entry;
 use std::fs::{self, File, TryLockError};
-use std::io::{self, Write};
-use std::path::{Path, PathBuf};
+use std::io;
+use std::path::Path;
 
 pub(super) struct TargetLock {
-    _file: File,
-    holder: PathBuf,
+    _file: HeldLock,
     pub(super) last_use: Option<String>,
 }
 
 impl TargetLock {
-    fn acquire(dir: &Path, top: &Path) -> Result<Self, String> {
+    fn acquire(dir: &Path) -> Result<Option<Self>, String> {
         let error = |e: io::Error| format!("cannot lock Cargo target {}: {e}", dir.display());
         let file = File::options().create(true).truncate(false).read(true).write(true).open(dir.join(".cjin-lock")).map_err(error)?;
-        let holder = dir.join(".cjin-holder");
-        match file.try_lock() {
-            Ok(()) => {}
-            Err(TryLockError::WouldBlock) => {
-                let other = read_holder(&holder);
-                return Err(format!(
-                    "3:the Cargo target {} is in use by {other}; Jin does not wait for another cjin. Run this proof again when \
-                     that one has finished, or give each its own build folder (CARGO_TARGET_DIR).", dir.display()
-                ));
-            }
-            Err(TryLockError::Error(e)) => return Err(error(e)),
+        match HeldLock::try_hold(file) {
+            Ok(held) => Ok(Some(Self { _file: held, last_use: None })),
+            Err(TryLockError::WouldBlock) => Ok(None),
+            Err(TryLockError::Error(e)) => Err(error(e)),
         }
-        let note = || -> io::Result<()> {
-            let mut note = tempfile::NamedTempFile::new_in(dir)?;
-            writeln!(note, "cjin {} in {}", std::process::id(), top.display())?;
-            note.persist(&holder).map_err(|e| e.error)?;
-            Ok(())
-        };
-        note().map_err(error)?;
-        Ok(Self { _file: file, holder, last_use: None })
     }
-}
-
-impl Drop for TargetLock {
-    fn drop(&mut self) {
-        let _ = fs::remove_file(&self.holder);
-    }
-}
-
-fn read_holder(path: &Path) -> String {
-    for _ in 0..5 {
-        if let Ok(text) = fs::read_to_string(path) {
-            if let Some(line) = text.lines().next().filter(|s| s.starts_with("cjin ")) {
-                return line.to_owned();
-            }
-        }
-        std::thread::sleep(std::time::Duration::from_millis(2));
-    }
-    "another cjin".into()
 }
 
 impl Artifacts {
-    pub(super) fn reserve(&mut self, target: &Path, top: &Path) -> Result<(), String> {
+    pub(super) fn reserve(&mut self, target: &Path) -> Result<bool, String> {
         fs::create_dir_all(target).map_err(|e| e.to_string())?;
         let dir = target.canonicalize().map_err(|e| e.to_string())?;
         if let Entry::Vacant(entry) = self.locks.entry(dir) {
-            let dir = entry.key();
-            let lock = TargetLock::acquire(dir, top)?;
+            let Some(lock) = TargetLock::acquire(entry.key())? else { return Ok(false) };
             entry.insert(lock);
         }
-        Ok(())
+        Ok(true)
     }
 }
-
-pub(super) const BUSY: &str = "3:the Cargo target ";
 
 impl Cargo<'_> {
     pub fn finish_builds(&self) {
@@ -82,13 +46,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_second_holder_of_a_target_refuses_and_names_the_first() {
+    fn a_second_holder_can_reserve_a_target_only_after_the_first_drops() {
         let dir = tempfile::tempdir().unwrap();
         let (mut first, mut second) = (Artifacts::default(), Artifacts::default());
-        first.reserve(dir.path(), Path::new("/first")).unwrap();
-        let refusal = second.reserve(dir.path(), Path::new("/second")).unwrap_err();
-        assert!(refusal.starts_with("3:") && refusal.contains(&format!("cjin {} in /first", std::process::id())), "{refusal}");
+        assert_eq!(first.reserve(dir.path()), Ok(true));
+        assert_eq!(second.reserve(dir.path()), Ok(false));
         drop(first);
-        second.reserve(dir.path(), Path::new("/second")).unwrap();
+        assert_eq!(second.reserve(dir.path()), Ok(true));
     }
 }

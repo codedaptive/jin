@@ -5,6 +5,8 @@ use cjin_runner::{Discovery, ListingError, Runner, Uncollected};
 use std::collections::{BTreeMap, BTreeSet};
 
 impl Runner for Cargo<'_> {
+    fn ting_not_ready(&self) -> Option<cjin_ting::TingError> { self.ting_failed.get().cloned() }
+
     fn file_of(&self, case: &TestCase) -> Result<String, String> {
         self.test_file(case)
     }
@@ -32,7 +34,19 @@ impl Runner for Cargo<'_> {
         &self, runner: &RunnerConfig, root: &str,
     ) -> Result<(Discovery, Vec<Uncollected>), ListingError> {
         let ctx = &self.ctx;
-        let build = self.build_with_dep_info(root)?;
+        use cjin_runner::RootManifest;
+        match cjin_runner::find_root_manifest(ctx.evaluator.top(), root, "Cargo.toml") {
+            RootManifest::Present => {}
+            RootManifest::Missing(text) => return Err(ListingError::from(text)),
+            RootManifest::LeftOut(path) => return Err(cjin_runner::left_out_listing(root, &path)),
+        }
+        let build = self.build_with_dep_info(root, "listing-timeout").map_err(|error| match ListingError::from(error) {
+            ListingError::Failed { message, mut reads } => {
+                reads.extend(ctx.evaluator.list_rows(root));
+                ListingError::Failed { message, reads }
+            }
+            other => other,
+        })?;
         let mut listed = BinaryListings::default();
         let pending = |message, tests| ListingError::Pending { message, tracer_fault: true, tests };
         if let Some(why) = &build.unknown {

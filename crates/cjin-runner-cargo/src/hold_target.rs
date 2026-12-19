@@ -1,4 +1,4 @@
-use super::{target_lock::BUSY, Cargo};
+use super::Cargo;
 use std::io::Write;
 
 impl Cargo<'_> {
@@ -14,9 +14,9 @@ impl Cargo<'_> {
         let base = super::work_folder::work_folder(self.ctx.state, top, &workspace);
         let mut dir = base.clone();
         for n in 1.. {
-            match outputs.reserve(&dir, top) {
-                Ok(()) => break,
-                Err(busy) if busy.starts_with(BUSY) => {
+            match outputs.reserve(&dir) {
+                Ok(true) => break,
+                Ok(false) => {
                     dir = base.clone();
                     dir.as_mut_os_string().push(format!("-{n}"));
                 }

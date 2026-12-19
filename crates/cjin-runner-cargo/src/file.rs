@@ -10,13 +10,18 @@ impl Cargo<'_> {
             return Err(format!("{} is not a cargo test", case.id).into());
         };
         ctx.config.runner(&case.runner).ok_or_else(|| format!("no runner {}", case.runner))?;
-        let mut rows = Vec::new();
+        use cjin_runner::RootManifest;
+        match cjin_runner::find_root_manifest(ctx.evaluator.top(), root, "Cargo.toml") {
+            RootManifest::Present => {}
+            RootManifest::Missing(text) => return Err(RunError::from(text)),
+            RootManifest::LeftOut(path) => return Err(RunError::LeftOut(path)),
+        }
         let mut known = BTreeSet::new();
         if let Some(store) = self.reads {
             for item in cases { known.extend(self.store.programs(store, &item.id)); }
         }
         self.prepare(root, &known)?;
-        let build = self.build_with_dep_info(root)?;
+        let build = self.build_with_dep_info(root, "build-timeout")?;
         let shared = self.access.read().unwrap_or_else(|e| e.into_inner());
         if let Some(why) = &build.unknown {
             return Err(RunError::Pending {
@@ -32,7 +37,7 @@ impl Cargo<'_> {
             args.extend(doctest::selector(&build.doc_names(ctx.evaluator.top(), root)?, name)?);
             (cargo(), vec![LibtestRun { cases: 0..1, args }], ctx.evaluator.top().to_owned(), doctest::environment(&build))
         } else {
-            let copy = self.outputs.lock().unwrap_or_else(|e| e.into_inner()).launch(self, &build, case, &mut rows, &mut members)?;
+            let copy = self.outputs.lock().unwrap_or_else(|e| e.into_inner()).launch(self, &build, case, &mut members)?;
             let dir = ctx.evaluator.top().join(root);
             let mut env = vec![("CARGO_MANIFEST_DIR".to_string(), dir.to_string_lossy().into_owned())];
             if cases.len() > 1 { env.push(("JIN_NAMED_READS".into(), "1".into())); }
@@ -49,7 +54,7 @@ impl Cargo<'_> {
         let quiet = (kind != "doc").then_some(cjin_runner::TEST_DEADLINE);
         let grace = std::time::Duration::ZERO;
         let LibtestRun { cases: range, args } = runs.into_iter().next().ok_or_else(|| "empty cargo selection".to_string())?;
-        let command = Command { program, cases: range.len(), args, cwd, env, rows, graph, quiet, grace };
+        let command = Command { program, cases: range.len(), args, cwd, env, rows: Vec::new(), graph, quiet, grace };
         let results = self.run_part(shared, &cases[range.clone()], started, command, known, &names[range.clone()])?;
         if range.end == cases.len() && !self.parallel.load(std::sync::atomic::Ordering::Relaxed) {
             self.outputs.lock().unwrap_or_else(|e| e.into_inner()).locks

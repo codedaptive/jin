@@ -4,19 +4,7 @@ use cjin_store::BuildReads;
 use cjin_tracer::Traced;
 use store_memory::Memory;
 
-pub(super) fn cached(store: &Memory, first: &Traced, second: &Traced, runs: impl FnOnce(&str) -> Vec<Traced>) -> Vec<Traced> {
-    let mut key = String::new();
-    for line in first.output.lines().chain(second.output.lines()) {
-        let message: serde_json::Value = serde_json::from_str(line).unwrap();
-        let top = Path::new(message["manifest_path"].as_str().unwrap()).ancestors().nth(2).unwrap();
-        let target = Path::new(message["executable"].as_str().unwrap()).ancestors().nth(2).unwrap();
-        let normalized = line.replace(target.to_str().unwrap(), "$TARGET").replace(top.to_str().unwrap(), "$TOP");
-        key = format!("{}unit:{normalized}", cjin_store::CARGO_EVIDENCE);
-        let rows = [cjin_rows::Row::new(WT, "missing", cjin_rows::ABSENT)];
-        store.save_build_reads(&key, &cjin_rows::blob_id(b"built"), &rows).unwrap();
-    }
-    runs(&key)
-}
+pub(super) use super::command_fixture::cached;
 
 #[test]
 fn a_fresh_unverified_program_requires_a_complete_traced_rebuild() {
@@ -76,6 +64,51 @@ esac"#));
         assert_eq!(calls[0].env, calls[1].env);
         assert!(calls[0].keep.contains(&"CARGO_TARGET_DIR".to_owned()));
     }
+}
+
+fn changed_build(check: impl FnOnce(&Cargo, &RunnerConfig)) {
+    use std::time::{Duration, SystemTime};
+    let Some(dir) = fixture() else { return };
+    let top = dir.join("work");
+    let output = work_folder(&dir, &top, "a");
+    let (commands, fresh) = artifacts::workspace(&top, "a", &output);
+    script(&top.join("rustc"), "echo 'host: test-target'");
+    script(&top.join("cargo"), &format!("case \"$*\" in\n{commands}\n*) exit 1 ;;\nesac"));
+    let config = JinConfig {
+        runners: vec![RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["a".into()], program: None }],
+        ..Default::default()
+    };
+    let evaluator = Evaluator::new(&top);
+    let store = Memory::default();
+    let tracer = tracer_fake::Fake::new([recompiled(&fresh)]);
+    let ctx = Execution {
+        config: &config, evaluator: &evaluator, state: &dir, tracer: &tracer,
+        tracked: &["hidden".to_owned()].into(), events: None, tools: None,
+    };
+    let runner = Cargo::new(ctx, ctx.tracked).with_build_reads(&store);
+    fs::File::create(top.join("hidden")).unwrap()
+        .set_modified(SystemTime::now() + Duration::from_secs(3600)).unwrap();
+    check(&runner, &config.runners[0]);
+}
+
+#[test]
+fn a_file_changed_during_the_build_leaves_the_test_to_run() {
+    changed_build(|runner, config| {
+        let case = TestCase::parse("r:a/test/suite::one", config).unwrap();
+        let result = runner.run(&case);
+        assert!(matches!(&result, Err(cjin_runner::RunError::Pending {
+            tree_changed: true, retry_on_change: None, fault: None, message, ..
+        }) if message.contains("changed during the Cargo build")), "{result:?}");
+    });
+}
+
+#[test]
+fn a_file_changed_during_the_listing_build_leaves_the_root_to_list() {
+    changed_build(|runner, config| {
+        let result = runner.list(config, "a");
+        assert!(matches!(&result, Err(cjin_runner::ListingError::Pending { tracer_fault: false, message, .. })
+            if message.contains("changed during the Cargo build")), "{:?}", result.err());
+    });
 }
 
 pub(super) fn recompiled(fresh: &Traced) -> Traced {

@@ -1,3 +1,9 @@
+mod new_cargo;
+mod with_build_reads;
+mod protected;
+mod notes;
+mod with_ting;
+mod listing_only;
 mod cache_dir;
 mod fill_empty;
 mod hold_target;
@@ -34,9 +40,14 @@ mod build_files;
 mod build_output;
 mod snapshot;
 mod candidates;
+mod producer_error;
 mod products;
 mod rebuild;
+#[cfg(test)]
+mod rebuild_tests;
 mod provenance;
+#[cfg(test)]
+mod provenance_tests;
 mod compilation;
 mod compiled_inputs;
 mod selection;
@@ -50,9 +61,18 @@ mod ask_ting;
 mod place_names;
 mod kept_places;
 mod build_cargo;
+mod build_error;
+#[cfg(test)]
+mod build_error_tests;
 mod build_with_dep_info;
 mod clean_packages;
 mod dep_info_gone;
+mod build_message;
+#[cfg(test)]
+mod build_message_tests;
+mod failed_build;
+#[cfg(test)]
+mod failed_build_tests;
 mod cargo_build;
 mod cargo_graph;
 mod bounded_text;
@@ -83,11 +103,14 @@ mod pinned_elsewhere;
 mod rows_from_dep_info;
 mod run_command;
 mod runner_for_cargo;
+#[cfg(test)]
+mod runner_for_cargo_tests;
 mod validated_copy;
 mod workspace_meta;
 mod package_of;
 mod packages;
 mod roots;
+mod build_level_rows;
 pub use packages::packages;
 pub use roots::package_roots;
 use build_cargo::{build_cargo, cargo};
@@ -95,11 +118,11 @@ use cargo_build::CargoBuild;
 use cjin_cases::{TestCase, TestKind};
 use cjin_execution::{begin, execute, Command, Execution};
 use cjin_rows::{Row, WT};
+use build_error::BuildError;
 use cjin_runner::{RunError, TestRun};
 use rows_from_dep_info::rows_from_dep_info;
-use std::collections::{BTreeSet, HashMap};
-use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use build_level_rows::build_level_rows;
+use std::{collections::{BTreeSet, HashMap}, path::PathBuf, sync::{Arc, Mutex}};
 use validated_copy::{toolchain_env, validated_copy};
 pub struct Cargo<'a> {
     ctx: Execution<'a>,
@@ -110,10 +133,11 @@ pub struct Cargo<'a> {
     parallel: std::sync::atomic::AtomicBool,
     access: std::sync::RwLock<()>,
     rebuilt: Mutex<BTreeSet<String>>,
-    builds: Mutex<HashMap<String, Result<CargoBuild, String>>>,
+    builds: Mutex<HashMap<String, Result<CargoBuild, BuildError>>>,
     metadata: Mutex<HashMap<PathBuf, Arc<serde_json::Value>>>,
     listing_only: bool,
     ting: Option<&'a (dyn cjin_ting::Ting + Sync)>,
+    ting_failed: std::sync::OnceLock<cjin_ting::TingError>,
     placed: Mutex<HashMap<String, String>>,
     modules: Mutex<BTreeSet<String>>,
     slot: Mutex<HashMap<PathBuf, PathBuf>>,
@@ -123,44 +147,4 @@ pub struct Cargo<'a> {
     protected: Mutex<BTreeSet<String>>,
     compiled: Mutex<HashMap<String, compiled_inputs::Compiled>>,
     places_loaded: Mutex<BTreeSet<String>>,
-}
-impl<'a> Cargo<'a> {
-    pub fn new(ctx: Execution<'a>, visible: &'a BTreeSet<String>) -> Self {
-        Self { ctx, visible, base: None, started: Mutex::new(false), parallel: Default::default(), access: Default::default(), reads: None, store: Default::default(), outputs: Mutex::default(), builds: Mutex::default(), rebuilt: Mutex::default(), metadata: Mutex::default(), listing_only: false, ting: None, placed: Mutex::default(), modules: Mutex::default(), slot: Mutex::default(), notes: Mutex::default(), protected: Mutex::default(), compiled: Mutex::default(), places_loaded: Mutex::default() }
-    }
-    /// Use the repository's compilation evidence for harnesses and products alike.
-    pub fn with_build_reads(mut self, reads: &'a (dyn cjin_store::BuildReads + Sync)) -> Self {
-        self.reads = Some(reads);
-        self
-    }
-    pub fn protected(&self) -> Vec<String> {
-        self.protected.lock().unwrap_or_else(|e| e.into_inner()).iter().cloned().collect()
-    }
-    pub fn notes(&self) -> Vec<String> {
-        let mut notes: Vec<_> = self.notes.lock().unwrap_or_else(|e| e.into_inner()).iter().cloned().collect();
-        notes.extend(cjin_runner::take_held_open_line());
-        notes
-    }
-    /// Asks `ting` where each listed test is declared (ruling 58), many tests to a question (ruling 70).
-    pub fn with_ting(mut self, ting: &'a (dyn cjin_ting::Ting + Sync)) -> Self {
-        self.ting = Some(ting);
-        self
-    }
-    /// Builds only what listing the tests needs (ruling 70): the test targets, and the library and programs on their
-    /// own, which tell a test module of any name (ruling 77), untraced, with no example and no doctest; a doctest is
-    /// never listed. For `cjin init`, which runs nothing.
-    pub fn listing_only(mut self) -> Self {
-        self.listing_only = true;
-        self.reads = None;
-        self
-    }
-}
-/// The rows every cargo test of `root` shares: its manifest, the workspace manifest and cargo's configuration. The
-/// lock file, the toolchain pin, rustc's version, the compiler variables and the platform are not among them: a new
-/// compiler or package makes no result stale.
-fn build_level_rows(ctx: &Execution<'_>, root: &str) -> Vec<Row> {
-    [cjin_cases::path_join(root, "Cargo.toml"), "Cargo.toml".into(), ".cargo/config.toml".into(), ".cargo/config".into()]
-        .iter()
-        .map(|f| ctx.evaluator.now(WT, f))
-        .collect()
 }
