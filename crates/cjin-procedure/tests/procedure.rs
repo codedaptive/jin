@@ -182,9 +182,9 @@ fn a_stored_pending_never_holds_its_test() {
     use cjin_store::History;
     let test = id("a/test_one.py");
     let fault = format!("{test}: the tracer could not see /bin/sync (ReadLost). Its reads are unknown. Repeat the same command. If it recurs, report this tracer fault to Jin's creator.");
-    let protected = format!("{test}: the tracer could not see /usr/bin/time (Protected). Its reads are unknown. Use a traceable copy of the program.");
-    let mixed = format!("{protected} {test} left child processes running [12]. Stop and wait for every child before the test ends.");
-    for message in [protected.as_str(), fault.as_str(), mixed.as_str(), "a/data changed while it ran"] {
+    let unseen = format!("{test}: the tracer could not see /usr/bin/time. Its reads are unknown.");
+    let mixed = format!("{unseen} {test} left child processes running [12]. Stop and wait for every child before the test ends.");
+    for message in [unseen.as_str(), fault.as_str(), mixed.as_str(), "a/data changed while it ran"] {
         let mut repo = Repo::new();
         repo.edit("a/src.py", "2");
         repo.edit("a/data", "1");
