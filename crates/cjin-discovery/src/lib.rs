@@ -57,7 +57,7 @@ pub fn discover_all<'a>(
                 None => {
                     let found = match select(&runner.kind).list(runner, root) {
                         Ok(found) => found,
-                        Err(ListingError::Fatal(error)) => {
+                        Err(ListingError::Fatal(error) | ListingError::Failed { message: error, .. }) => {
                             if error.starts_with("4:") { return Err(error); }
                             refused.failed.push(source.clone());
                             refused.messages.push(format!("{source}: {}", error.trim_start_matches("3:")));
