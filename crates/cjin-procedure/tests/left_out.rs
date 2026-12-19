@@ -134,6 +134,24 @@ fn whole_tree_repicks_test_left_out_by_matching_receipt() {
     assert_eq!(report.exit, 0, "{}", report.text());
 }
 
+#[test]
+fn stale_names_under_a_left_out_folder() {
+    for (detail, expected) in [
+        ("1 file differs on disk from the index: b/test_b.py", None),
+        ("3 files differ on disk from the index: b/test_b.py, +2 more",
+            Some("Ting's index is stale: 3 files differ on disk from the index: b/test_b.py, +2 more")),
+    ] {
+        let mut repo = Repo::new();
+        repo.sparse = vec!["b".into()];
+        repo.notes.push(cjin_ting::Note { kind: "stale".into(), detail: detail.into() });
+        repo.edit("a/src.py", "2");
+        let (report, proved) = repo.prove("zut", Some("a"), false, false);
+        proved.unwrap();
+        assert_eq!(report.exit, 0, "{}", report.text());
+        assert_eq!(report.wide.as_deref(), expected, "{detail}");
+    }
+}
+
 macro_rules! stale_cases {
     ($($name:ident: ($stale:expr, $wide:expr)),+ $(,)?) => {
         $(#[test]

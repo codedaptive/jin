@@ -33,6 +33,7 @@ pub struct Repo {
     pub reaches: BTreeMap<String, Vec<String>>,
     pub notes: Vec<Note>,
     pub ting_forbidden: bool,
+    pub placement_error: Option<cjin_ting::TingError>,
     pub ready_calls: AtomicUsize,
     pub later_calls: AtomicUsize,
     pub ting_fails: Option<(Question, cjin_ting::TingError)>,
@@ -102,6 +103,7 @@ impl Repo {
         let outcomes = TESTS.iter().map(|(f, _)| (id(f), "pass".to_string())).collect();
         let mut repo = Repo {
             ting_forbidden: false,
+            placement_error: None,
             ready_calls: AtomicUsize::new(0),
             later_calls: AtomicUsize::new(0),
             ting_fails: None, blobs: BTreeMap::new(),
@@ -185,6 +187,7 @@ impl Repo {
             BTreeMap::new()
         };
         let runners = Fakes {
+            placement_error: self.placement_error.clone(),
             ignored: &self.ignored, bounded: &self.bounded,
             results: self.results(), inline: self.inline.clone(), failing: self.failing.clone(), broken: self.broken.clone(), faulting: self.faulting.clone(), file_of_error: self.file_of_error.clone(), listed: &self.listed,
             kill: self.kill.clone(), active: Default::default(), peak: &self.peak, started: Default::default(), files,
@@ -389,6 +392,7 @@ pub fn ran(report: &Report) -> Vec<String> {
 }
 
 struct Fakes<'a> {
+    placement_error: Option<cjin_ting::TingError>,
     ignored: &'a [String],
     bounded: &'a [String],
     parallel: bool,
@@ -421,6 +425,11 @@ impl Runners for Fakes<'_> {
 }
 
 impl Runner for Fakes<'_> {
+    fn ting_not_ready(&self) -> Option<cjin_ting::TingError> {
+        assert_eq!(self.started.load(std::sync::atomic::Ordering::SeqCst), 0);
+        self.placement_error.clone()
+    }
+
     fn list(&self, runner: &RunnerConfig, root: &str) -> Result<Discovery, ListingError> {
         self.listed.lock().unwrap().push(format!("{}:{root}", runner.name));
         if self.failing.contains(&format!("{}:{root}", runner.name)) {
