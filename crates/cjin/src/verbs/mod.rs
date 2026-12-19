@@ -18,6 +18,8 @@ mod init_added_tests;
 #[cfg(test)]
 mod init_ceiling_tests;
 #[cfg(test)]
+mod init_measure_left_out_tests;
+#[cfg(test)]
 mod init_measure_tests;
 #[cfg(test)]
 mod init_questions_tests;

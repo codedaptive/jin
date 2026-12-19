@@ -53,7 +53,7 @@ fn wider_placement_keeps_the_use_outside_the_original_folder() -> Result<(), Str
     assert_eq!(more, vec![("web".into(), vec!["lib".into()])]);
     survey.zones[0].paths.push("lib".into());
     let again: Vec<_> = questions.into_iter().chain(more).collect();
-    Progress::around(|progress| measure(&WebUse, Path::new("."), &mut survey, &tests, &again, progress))?;
+    Progress::around(|progress| measure(&WebUse, Path::new("."), &BTreeSet::new(), &mut survey, &tests, &again, progress))?;
     assert!(survey.used["web"].contains("lib/test_top.py"));
     Ok(())
 }

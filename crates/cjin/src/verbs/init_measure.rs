@@ -9,6 +9,7 @@ use std::path::Path;
 pub(crate) fn measure(
     ting: &dyn Ting,
     top: &Path,
+    left_out: &BTreeSet<String>,
     survey: &mut Survey,
     tests: &BTreeSet<String>,
     questions: &[(String, Vec<String>)],
@@ -30,9 +31,8 @@ pub(crate) fn measure(
         progress.allow(calls)?;
         let reach = ting.dependents(&own, among).map_err(crate::ting_refusal::ting_refusal)?;
         progress.asked(calls);
-        let stops = reach.stops();
-        if !stops.is_empty() {
-            return Err(format!("3:Ting's answer cannot be used ({}). Run ccting sync {}, then cjin init again.", stops.join("; "), top.display()));
+        if let Some(why) = reach.not_ready(left_out) {
+            return Err(format!("3:Ting's answer cannot be used ({why}). Run ccting sync {}, then cjin init again.", top.display()));
         }
         kinds.extend(reach.notes.iter().map(|note| note.kind.clone()));
         let counts = |f: &String| !inside(f) && (loose.contains(f) || zoned(&survey.zones, f));

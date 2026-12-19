@@ -66,7 +66,7 @@ fn bits(widest: usize) -> usize {
 }
 
 pub(crate) fn own_uses(ting: &CliTing, homes: &BTreeMap<String, String>, sources: &BTreeMap<String, Vec<String>>, asking: &Asking,
-    progress: &Progress) -> Result<BTreeMap<String, usize>, String> {
+    left_out: &BTreeSet<String>, progress: &Progress) -> Result<BTreeMap<String, usize>, String> {
     progress.limit(asking.calls(sources));
     let mut out = BTreeMap::new();
     for class in &asking.classes {
@@ -77,7 +77,7 @@ pub(crate) fn own_uses(ting: &CliTing, homes: &BTreeMap<String, String>, sources
                 let files: Vec<String> = class.iter().filter_map(|zone| sources.get(zone)).flat_map(|own| {
                     own.iter().enumerate().filter(|(n, _)| (n >> bit) & 1 == side).map(|(_, f)| f.clone())
                 }).collect();
-                let users = users(ting, &files, &asking.filters, progress)?;
+                let users = users(ting, &files, &asking.filters, left_out, progress)?;
                 for user in users.into_iter().filter(|f| homes.get(f).is_some_and(|z| class.contains(z))) {
                     sides.entry(user).or_insert_with(|| vec![[false; 2]; width])[bit][side] = true;
                 }
@@ -88,16 +88,15 @@ pub(crate) fn own_uses(ting: &CliTing, homes: &BTreeMap<String, String>, sources
     Ok(out)
 }
 
-fn users(ting: &CliTing, files: &[String], filters: &[String], progress: &Progress) -> Result<Vec<String>, String> {
+fn users(ting: &CliTing, files: &[String], filters: &[String], left_out: &BTreeSet<String>, progress: &Progress) -> Result<Vec<String>, String> {
     if files.is_empty() {
         return Ok(Vec::new());
     }
     progress.allow(filters.len())?;
     let (reach, calls) = ting.dependents_named(files, filters).map_err(crate::ting_refusal::ting_refusal)?;
     progress.asked(calls);
-    let stops = reach.stops();
-    if !stops.is_empty() {
-        return Err(format!("3:Ting's answer cannot be used ({}). Run ccting sync, then cjin init again.", stops.join("; ")));
+    if let Some(why) = reach.not_ready(left_out) {
+        return Err(format!("3:Ting's answer cannot be used ({why}). Run ccting sync, then cjin init again."));
     }
     let (sure, _) = super::split_uses::split_uses(reach);
     Ok(sure.into_iter().collect())

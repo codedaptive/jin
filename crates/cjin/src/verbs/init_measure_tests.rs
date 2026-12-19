@@ -8,7 +8,7 @@ use cjin_cases::{path_within, ZoneConfig};
 use cjin_ting::{Passage, Reach, TestFile, Ting, TingError};
 use cjin_zonemap::{placements, Survey};
 use std::cell::Cell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 #[derive(Default)]
@@ -66,7 +66,7 @@ fn placing_individual_pytest_files_keeps_both_passes_within_the_stated_budget() 
     assert_eq!(ceiling(&questions), 12);
     let top = Path::new(".");
     let result = Progress::around(|progress| -> Result<_, String> {
-        measure(&stub, top, &mut survey, &tests, &questions, progress)?;
+        measure(&stub, top, &BTreeSet::new(), &mut survey, &tests, &questions, progress)?;
         assert_eq!(progress.calls(), 12);
         let (placed, _) = placements(&survey, &tests);
         let count = placed.len();
@@ -79,7 +79,7 @@ fn placing_individual_pytest_files_keeps_both_passes_within_the_stated_budget() 
         let again: Vec<_> = questions.iter().chain(&more).cloned().collect();
         assert!(more.is_empty());
         assert_eq!(ceiling(&again), 12);
-        measure(&stub, top, &mut survey, &tests, &again, progress)?;
+        measure(&stub, top, &BTreeSet::new(), &mut survey, &tests, &again, progress)?;
         Ok((count, progress.calls()))
     });
     assert_eq!(result, Ok((1320, 24)));
@@ -117,7 +117,7 @@ fn swift_target_dependencies_place_tests_but_name_only_uses_do_not() -> Result<(
             survey.zones[1].paths.push("Tests/ShopTests".into());
         }
         let asks = questions(&survey, &tests);
-        Progress::around(|progress| measure(&stub, Path::new("."), &mut survey, &tests, &asks, progress))?;
+        Progress::around(|progress| measure(&stub, Path::new("."), &BTreeSet::new(), &mut survey, &tests, &asks, progress))?;
         let (placed, outside) = placements(&survey, &tests);
         if !targets {
             assert!(placed.is_empty());

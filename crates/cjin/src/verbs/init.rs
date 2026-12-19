@@ -169,6 +169,7 @@ fn run(args: &[String], progress: &Progress) -> Result<String, String> {
     let zone_levels: Vec<String> = config.levels.iter().filter(|l| tree.tier_of(l).is_some_and(|t| t < top)).cloned().collect();
     survey.above = config.levels.iter().filter(|l| tree.tier_of(l) == Some(top)).cloned().collect();
     let ting = CliTing::from_env(&repo.top);
+    let left_out = Git.left_out_files(&repo.top).map_err(|e| format!("4:{e}"))?;
     let mut declared = BTreeMap::new();
     let mut known = BTreeSet::new();
     for file in ting.test_files().map_err(crate::ting_refusal::ting_refusal)? {
@@ -199,7 +200,7 @@ fn run(args: &[String], progress: &Progress) -> Result<String, String> {
     progress.stage(&format!("measuring {} test files against {} zones ({sources} other files) through Ting, one question per zone: \
         Ting is asked at most {} times in this pass. A second pass follows only when init places test files in zones it drafts now, \
         and says its own most.", tests.len(), survey.zones.len(), ceiling(&questions)));
-    let notes = measure(&ting, &repo.top, &mut survey, &tests, &questions, progress)?;
+    let notes = measure(&ting, &repo.top, &left_out, &mut survey, &tests, &questions, progress)?;
     let (placed, outside) = placements(&survey, &tests);
     let lowest = zone_levels.first().or(config.levels.first()).cloned().unwrap_or_default();
     let zone_level = zone_levels.last().cloned().unwrap_or_else(|| lowest.clone());
@@ -234,7 +235,7 @@ fn run(args: &[String], progress: &Progress) -> Result<String, String> {
                 by their package's dependencies), as the zones need more classes than {}: such a use may count as their own, \
                 proposing the zone level for a test of one file.", asking.mixed, asking.classes.len());
         }
-        survey.own = super::init_own::own_uses(&ting, &counted, &sources, &asking, progress)?;
+        survey.own = super::init_own::own_uses(&ting, &counted, &sources, &asking, &left_out, progress)?;
         let mut lines = String::new();
         let mut unknown = Vec::new();
         let mut gaps = Vec::new();
@@ -302,7 +303,7 @@ fn run(args: &[String], progress: &Progress) -> Result<String, String> {
                 progress.stage(&format!("measuring again with the test files placed in the zones drafted now: the first pass's {} \
                     questions and {} more for the folders placement added. Ting is asked at most {} times in this pass.",
                     questions.len(), more.len(), ceiling(&again)));
-                measure(&ting, &repo.top, &mut survey, &tests, &again, progress)?;
+                measure(&ting, &repo.top, &left_out, &mut survey, &tests, &again, progress)?;
             }
             None => {
                 for (zone, file) in &placed {
