@@ -84,20 +84,6 @@ fn failed_listing_keeps_its_error_after_the_test_of_a_deleted_file() {
     assert_eq!(refused.fatal.as_deref(), Some("1:r:t tests p/a.py, which no longer exists. Delete the test or point it at the new file.\nbuild failed: missing feature"));
     assert_eq!(refused.failed, ["r:p"]);
     assert_eq!(refused.messages, ["r:p: build failed: missing feature"]);
-    for (name, listed, fatal, message) in [
-        ("untagged refusal", "3:listing unavailable",
-         "4:listing unavailable\ntool fault: internal; slower path: the tests run by their own tool, without Jin", "r:p: listing unavailable"),
-        ("named fault", "3:cargo is not installed\ntool fault: tool-missing; slower path: cargo installed, then the same command",
-         "4:cargo is not installed\ntool fault: tool-missing; slower path: cargo installed, then the same command",
-         "r:p: cargo is not installed\ntool fault: tool-missing; slower path: cargo installed, then the same command"),
-        ("build stop", "1:build failed: error[E0425]", "1:build failed: error[E0425]", "r:p: 1:build failed: error[E0425]"),
-    ] {
-        let db = Memory::default();
-        let runner = Fake { listing_error: Some(cjin_runner::ListingError::Fatal(listed.into())), ..Default::default() };
-        let (_, _, _, refused) = discover_all(&configs, &|_| &runner, &|_| {}, &|_| "present".into(), &db).unwrap();
-        assert_eq!(refused.fatal.as_deref(), Some(fatal), "{name}");
-        assert_eq!(refused.messages, [message], "{name}");
-    }
 }
 
 #[test]

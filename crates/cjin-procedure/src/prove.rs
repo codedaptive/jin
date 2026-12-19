@@ -34,7 +34,7 @@ pub(crate) struct Run<'a> {
     pub proved: Proved,
     pub wants: BTreeMap<(String, String), BTreeSet<String>>,
     pub failed: BTreeSet<String>,
-    pub uncovered: BTreeSet<String>,
+    pub refused: bool,
     pub ignored: BTreeSet<String>,
     pub unsettled: BTreeSet<String>,
     pub spared: BTreeMap<(String, String), Vec<(cjin_cases::TestCase, cjin_report::Answer)>>,
@@ -53,7 +53,7 @@ pub fn prove(world: &World, ask: &Ask, report: &mut Report) -> Result<Proved, St
         ignored,
         missing: &missing,
         world, ask, scope, decided: BTreeMap::new(), order: Vec::new(), listed: BTreeMap::new(), unlisted: Vec::new(), prepared: BTreeMap::new(), product: BTreeSet::new(),
-        proved: Proved::default(), wants: BTreeMap::new(), failed: BTreeSet::new(), uncovered: BTreeSet::new(), unsettled,
+        proved: Proved::default(), wants: BTreeMap::new(), failed: BTreeSet::new(), refused: false, unsettled,
         named: BTreeSet::new(),
         spared: BTreeMap::new(), left: BTreeMap::new(),
     };
@@ -74,8 +74,8 @@ pub fn prove(world: &World, ask: &Ask, report: &mut Report) -> Result<Proved, St
     report.inventory = report.answered.len() + report.held + report.ran.len() + report.pending.len();
     report.total_unknown = report.total_unknown || !run.failed.is_empty() || !run.unlisted.is_empty();
     report.exit = cjin_report::finish::exit_code(report);
-    if report.refusal.is_some() && report.faults.is_empty() {
-        report.add_fault(cjin_report::ToolFault::internal());
+    if run.refused && report.exit == 0 {
+        report.exit = 1;
     }
     Ok(run.proved)
 }
@@ -111,10 +111,10 @@ impl Run<'_> {
                 self.order.push((id.clone(), level.clone()));
             }
         }
-        self.uncovered = crate::refuse_uncovered::refuse_uncovered(self.world, &self.scope, report)?;
-        if self.ask.plan {
+        let refused = crate::refuse_uncovered::refuse_uncovered(self.world, &self.scope, self.ask.plan, report)?;
+        if refused || self.ask.plan {
             report_ignored(self, report)?;
-            return self.report_plan(report);
+            return if refused { Ok(()) } else { self.report_plan(report) };
         }
         let picks: Vec<(String, String, Selection)> = self.decided.iter()
             .filter_map(|((id, level), d)| match d { Decision::Picked(s) => Some((id.clone(), level.clone(), s.clone())), _ => None })

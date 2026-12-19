@@ -22,7 +22,6 @@ impl Report {
         let report = json!({
             "exit": self.exit, "inventory": (!self.plan && !self.total_unknown).then_some(self.inventory), "answered": self.answered.len() + self.held,
             "ran": self.ran.len() - skipped.len(), "skipped": skipped, "remaining": self.remaining, "tests": tests, "refusal": self.refusal,
-            "fault": self.faults.first().map(super::ToolFault::json),
             "left_out": self.left_out.iter().map(|(test, path)| json!({"test": test, "path": path})).collect::<Vec<_>>(),
             "findings": self.findings, "feedback": self.feedback.iter().map(|f| f.json()).collect::<Vec<_>>(),
             "receipts": self.receipts, "not_run": self.not_run, "planned": self.planned, "size": self.size, "wide": self.wide

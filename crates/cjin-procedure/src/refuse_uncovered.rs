@@ -1,29 +1,21 @@
 use crate::{scope::Scope, World};
 use cjin_cases::path_within;
-use cjin_nodes::ROOT;
 use cjin_report::Report;
 use cjin_rows::{ABSENT, WT};
 use std::collections::BTreeSet;
 
-pub(crate) fn refuse_uncovered(world: &World, scope: &Scope, report: &mut Report) -> Result<BTreeSet<String>, String> {
-    let found = uncovered(world, scope)?;
-    if found.is_empty() {
-        return Ok(BTreeSet::new());
+pub(crate) fn refuse_uncovered(world: &World, scope: &Scope, plan: bool, report: &mut Report) -> Result<bool, String> {
+    let lines = uncovered(world, scope)?;
+    if lines.is_empty() {
+        return Ok(false);
     }
+    report.plan = plan;
     report.total_unknown = true;
-    report.add_fault(cjin_report::ToolFault::new(
-        "no-runner",
-        "a runner of the file's kind whose roots hold it (for Swift, a root at its package), or the file's folder added to a runner's roots",
-    ));
-    let mut nodes = BTreeSet::new();
-    for (file, line) in found {
-        nodes.insert(scope.zone_of(&file).unwrap_or_else(|| ROOT.to_string()));
-        report.findings.push(line);
-    }
-    Ok(nodes)
+    report.refusal = Some(report.refusal.take().into_iter().chain(lines).collect::<Vec<_>>().join("\n"));
+    Ok(true)
 }
 
-fn uncovered(world: &World, scope: &Scope) -> Result<Vec<(String, String)>, String> {
+fn uncovered(world: &World, scope: &Scope) -> Result<Vec<String>, String> {
     let files: BTreeSet<_> = scope.changed.values().flat_map(|change| &change.files)
         .chain(&scope.moved)
         .filter(|file| matches!(file.rsplit_once('.'), Some((_, "rs" | "py" | "swift"))))
@@ -39,7 +31,7 @@ fn uncovered(world: &World, scope: &Scope) -> Result<Vec<(String, String)>, Stri
         } else {
             "a runner of its kind whose roots hold it"
         };
-        lines.push((file.clone(), format!("{file}: no runner lists tests for it. Fix: declare {runner}, or add its folder to a runner's roots in jin.toml.")));
+        lines.push(format!("{file}: no runner lists tests for it. Fix: declare {runner}, or add its folder to a runner's roots in jin.toml."));
     }
     Ok(lines)
 }

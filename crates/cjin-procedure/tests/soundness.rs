@@ -69,15 +69,13 @@ fn a_changed_declared_outside_file_puts_its_tests_in_scope() {
 }
 
 #[test]
-fn a_receipt_the_store_refuses_is_a_tool_fault() {
+fn a_receipt_the_store_refuses_makes_the_exit_non_zero() {
     let mut repo = Repo::new();
     repo.refuse = true;
     repo.edit("a/src.py", "2");
     let (report, _) = repo.prove("zut", Some("a"), false, false);
     assert_eq!(ran(&report), [id("a/test_one.py")]);
-    assert_eq!(report.exit, 4, "{}", report.text());
-    assert!(!report.faults.is_empty(), "{}", report.text());
-    assert!(report.text().lines().last().unwrap_or_default().starts_with("tool fault: "), "{}", report.text());
+    assert_ne!(report.exit, 0, "{}", report.text());
     assert!(report.findings.iter().any(|f| f.starts_with("zone:a zut: the store refused its receipt")), "{:?}", report.findings);
 }
 
