@@ -85,6 +85,41 @@ fn a_large_repeated_set_is_stored_once_across_batches_and_discovery() {
 }
 
 #[test]
+fn damaged_output_is_missing_without_marking_the_store() {
+    for damage in [
+        "DELETE FROM outputs WHERE id=?1",
+        "UPDATE outputs SET text=X'00ff' WHERE id=?1",
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let db = open_store(dir.path(), "proof", Write).unwrap();
+        let mut older = run("k", "error", &[]);
+        older.output = "older failure";
+        let older_id = db.save_run(&older).unwrap();
+        let mut newest = run("k", "error", &[]);
+        newest.output = "newest failure";
+        let damaged_id = db.save_run(&newest).unwrap();
+        let mut unrelated = run("other", "error", &[]);
+        unrelated.output = "unrelated failure";
+        let unrelated_id = db.save_run(&unrelated).unwrap();
+        let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+        sql.execute("UPDATE observations SET time=1 WHERE id=?1", [&older_id]).unwrap();
+        sql.execute("UPDATE observations SET time=2 WHERE id=?1", [&damaged_id]).unwrap();
+        assert_eq!(sql.execute(damage, [&damaged_id]).unwrap(), 1, "{damage}");
+        let result = db.output_for(&damaged_id);
+        assert!(result.is_err(), "{damage}: {result:?}");
+        assert!(Unusable::of(&result.unwrap_err()).is_none(), "{damage}");
+        let observations = db.observations_of(&["a".into()]).unwrap();
+        assert_eq!(
+            counted(observations[&("a".into(), "k".into())].iter(), |id| db.output_for(id)),
+            Ok(Counted::Missing(damaged_id)),
+            "{damage}",
+        );
+        assert_eq!(db.output_for(&unrelated_id), Ok(Some("unrelated failure".into())), "{damage}");
+        assert_eq!(db.output_for("unknown"), Ok(None), "{damage}");
+    }
+}
+
+#[test]
 fn a_late_output_error_rolls_back_the_entire_batch() {
     let dir = tempfile::tempdir().unwrap();
     let db = open_store(dir.path(), "proof", Write).unwrap();
