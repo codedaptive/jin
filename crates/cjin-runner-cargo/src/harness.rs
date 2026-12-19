@@ -94,12 +94,14 @@ impl Artifacts {
                 binary.with_extension("d").display(), case.id, build.target_dir.display());
             return Err(RunError::Pending {
                 fault: Some(why.clone()), message: why, tracer_fault: false, tree_changed: false, retry_on_change: None,
+                reads: Vec::new(),
             });
         };
         let Some(inputs) = self.harness(runner, binary)? else {
             let why = Self::missing_harness(binary);
             return Err(RunError::Pending {
                 fault: Some(why.clone()), message: why, tracer_fault: true, tree_changed: false, retry_on_change: None,
+                reads: Vec::new(),
             });
         };
         built.extend(inputs);
@@ -109,6 +111,7 @@ impl Artifacts {
             let inputs = rows.iter().chain(built.iter()).map(|r| runner.ctx.evaluator.now(&r.kind, &r.name)).collect();
             return Err(RunError::Pending {
                 message: why, fault: None, tracer_fault: false, tree_changed: true, retry_on_change: Some(inputs),
+                reads: Vec::new(),
             });
         }
         let copy = staged.copy.clone();

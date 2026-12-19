@@ -73,6 +73,7 @@ pub(super) fn schedule(
                             stop();
                             bounded(unit, message, kept)
                         }
+                        Some(Err(e @ RunError::LeftOut(_))) => vec![Some(Err(e)); unit.len()],
                         Some(Err(e)) if unit.len() == 1 || stops(&e) => vec![Some(Err(e))],
                         _ if unit.len() == 1 => vec![Some(Err(RunError::unknown(&unit[0].id)))],
                         _ => {
@@ -102,8 +103,6 @@ pub(super) fn schedule(
     started.load(Ordering::Relaxed)
 }
 
-/// The attempts of `unit` when the invocation's bound stopped its run: what the run reported, in its place, and for
-/// every other test the stop itself, so it is left to run on the next call (ruling 88).
 fn bounded(unit: &[&TestCase], message: String, kept: Vec<Option<TestRun>>) -> Vec<Option<Attempt>> {
     let stopped = || Some(Err(RunError::Bounded { message: message.clone(), kept: Vec::new() }));
     (0..unit.len()).map(|at| match kept.get(at).cloned().flatten() {
@@ -112,9 +111,6 @@ fn bounded(unit: &[&TestCase], message: String, kept: Vec<Option<TestRun>>) -> V
     }).collect()
 }
 
-/// Runs alone, in order, each test of `unit` that has no result in `results` yet, each launch asked of `permit`; the
-/// first one turned down stops every worker, and one that stops the invocation ends the retries. A single-test run that
-/// reports its test's failure as partial is that failure.
 fn retry_alone(unit: &[&TestCase], results: &mut [Option<Attempt>], permit: &(dyn Fn(&[&TestCase]) -> bool + Sync), stop: &(dyn Fn() + Sync),
     attempt: &(dyn Fn(&[&TestCase]) -> Option<Result<Vec<TestRun>, RunError>> + Sync)) {
     for (at, case) in unit.iter().enumerate() {

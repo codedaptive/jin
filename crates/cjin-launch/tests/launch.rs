@@ -14,6 +14,7 @@ fn pending(message: &str, tracer_fault: bool, tree_changed: bool) -> RunError {
         fault: (!tree_changed).then(|| message.into()),
         tracer_fault,
         tree_changed, retry_on_change: None,
+        reads: Vec::new(),
     }
 }
 

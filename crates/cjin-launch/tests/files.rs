@@ -75,6 +75,7 @@ fn an_edit_in_a_file_holds_only_its_reader_and_the_launches_go_on() {
             return Err(RunError::Pending {
                 message: "edited".into(), fault: None, tracer_fault: false, tree_changed: true,
                 retry_on_change: Some(inputs.clone()),
+                reads: Vec::new(),
             });
         }
         Ok(vec![passed()])
