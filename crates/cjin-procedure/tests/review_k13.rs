@@ -3,6 +3,8 @@
 //! on the k13 code.
 mod stand_ins;
 use stand_ins::{id, ran, Repo};
+use cjin_rows::{Row, WT};
+use cjin_store::Inventories;
 
 /// Adds `file` to the repository, committed at state 1.
 fn add(repo: &mut Repo, file: &str) {
@@ -74,6 +76,43 @@ fn item_1_a_file_without_listed_tests_is_not_planned_to_run() {
     let text = plan.text();
     assert!(!plan.planned.iter().any(|l| l.contains("not yet known") || l.contains("in a/src.py") || l.contains("reaches a/src.py")), "{text}");
     assert!(plan.planned.iter().any(|l| l.contains("the tests in a/test_one.py")), "{text}");
+}
+
+#[test]
+fn plan_places_kept_ids_on_plan_only() {
+    let mut failed = Vec::new();
+    for (name, plan, stale) in [("plan", true, false), ("normal path", false, false), ("stale listing", true, true)] {
+        let result = std::panic::catch_unwind(|| {
+            let mut repo = Repo::new();
+            repo.edit("a/src.py", "2");
+            repo.store.save_inventory(
+                "py:a", "k",
+                &[Row::new(WT, "a/test_one.py", if stale { "stale" } else { &repo.states["a/test_one.py"] })],
+                &[id("a/test_one.py")], &[],
+            ).unwrap();
+            repo.unplaced = vec![id("a/test_one.py")];
+            let (report, proved) = repo.prove("zut", Some("a"), plan, false);
+            proved.unwrap_or_else(|error| panic!("{name}: {error} {}", report.text()));
+            assert!(report.wide.is_none(), "{name}: {}", report.text());
+            let placing = repo.placing.lock().unwrap();
+            if plan && !stale {
+                assert!(placing.contains(&"py:a".to_string()), "{name}: missing py:a plan_places call; got {placing:?}");
+                assert!(report.planned.iter().any(|line| line.contains("not yet known") && line.contains("py:a/test_one.py::test_one")), "{name}: {}", report.text());
+            } else if stale {
+                assert!(!placing.contains(&"py:a".to_string()), "{name}: unexpected py:a plan_places call");
+                assert!(!report.planned.iter().any(|line| line.contains("py:a/test_one.py::test_one")), "{name}: {}", report.text());
+            } else {
+                assert!(placing.is_empty(), "{name}: unexpected plan_places calls {placing:?}");
+            }
+        });
+        if result.is_err() {
+            eprintln!("row {name}: FAILED");
+            failed.push(name);
+        } else {
+            eprintln!("row {name}: passed");
+        }
+    }
+    assert!(failed.is_empty(), "failed rows: {failed:?}");
 }
 
 #[test]

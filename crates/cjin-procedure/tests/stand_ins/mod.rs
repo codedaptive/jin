@@ -79,6 +79,8 @@ pub struct Repo {
     pub probes: BTreeMap<String, Vec<String>>,
     pub compiled: BTreeMap<String, Vec<String>>,
     pub listed: Mutex<Vec<String>>,
+    pub unplaced: Vec<String>,
+    pub placing: Mutex<Vec<String>>,
     pub listing_rows: bool,
     pub prepared: Mutex<Vec<usize>>,
     pub store: Memory,
@@ -125,6 +127,7 @@ impl Repo {
             roots: ["a", "b", "top"].map(String::from).to_vec(), cargo_roots: vec!["a".into()], swift_roots: Vec::new(), probes: BTreeMap::new(), compiled: BTreeMap::new(),
             budget: None, jobs: 1, said: Mutex::default(), kill: None, peak: Default::default(), listing_rows: false, prepared: Mutex::default(),
             lists: BTreeMap::new(),
+            unplaced: Vec::new(), placing: Mutex::default(),
             newest_unusable: Vec::new(),
             store: Memory::default(),
             requested_blobs: Mutex::default(),
@@ -248,7 +251,7 @@ impl Repo {
             results: self.results(), inline: self.inline.clone(), failing: self.failing.clone(), broken: self.broken.clone(), faulting: self.faulting.clone(), stopping: self.stopping.clone(), file_of_error: self.file_of_error.clone(), listed: &self.listed,
             kill: self.kill.clone(), active: Default::default(), peak: &self.peak, started: Default::default(), files,
             parallel: self.jobs > 1, prepared: &self.prepared, holders: self.holders.clone(), sparse: self.sparse.iter().cloned().collect(),
-            compiled: self.compiled.clone(),
+            compiled: self.compiled.clone(), unplaced: &self.unplaced, placing: &self.placing,
         };
         let mut disk = self.states.clone();
         disk.retain(|file, _| !self.sparse.contains(file));
@@ -472,6 +475,8 @@ struct Fakes<'a> {
     stopping: Vec<String>,
     file_of_error: Option<String>,
     listed: &'a Mutex<Vec<String>>,
+    unplaced: &'a [String],
+    placing: &'a Mutex<Vec<String>>,
     kill: Option<String>,
     active: std::sync::atomic::AtomicUsize,
     peak: &'a std::sync::atomic::AtomicUsize,
@@ -495,6 +500,11 @@ impl Runners for Fakes<'_> {
 }
 
 impl Runner for Fakes<'_> {
+    fn plan_places(&self, runner: &RunnerConfig, root: &str, ids: &[String]) -> Vec<String> {
+        self.placing.lock().unwrap().push(format!("{}:{root}", runner.name));
+        ids.iter().filter(|id| self.unplaced.contains(id)).cloned().collect()
+    }
+
     fn ting_not_ready(&self) -> Option<cjin_ting::TingError> {
         assert_eq!(self.started.load(std::sync::atomic::Ordering::SeqCst), 0);
         self.placement_error.clone()
