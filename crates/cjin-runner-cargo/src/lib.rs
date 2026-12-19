@@ -93,6 +93,11 @@ mod target_src_tests;
 mod listing_names;
 #[cfg(test)]
 mod listing_names_tests;
+mod build_traced;
+mod doc_build;
+mod doc_env;
+#[cfg(test)]
+mod doc_env_tests;
 mod doctest;
 mod library;
 mod libtest_args;
@@ -132,7 +137,9 @@ use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use validated_copy::{toolchain_env, validated_copy};
+type DocBuilds = HashMap<String, Result<Vec<(String, String)>, String>>;
 pub struct Cargo<'a> {
+    doc_builds: Mutex<DocBuilds>,
     ctx: Execution<'a>,
     reads: Option<&'a (dyn cjin_store::BuildReads + Sync)>,
     store: call_store::CallStore,
@@ -157,7 +164,7 @@ pub struct Cargo<'a> {
 }
 impl<'a> Cargo<'a> {
     pub fn new(ctx: Execution<'a>) -> Self {
-        Self { ctx, base: None, started: Mutex::new(false), parallel: Default::default(), access: Default::default(), reads: None, store: Default::default(), outputs: Mutex::default(), builds: Mutex::default(), rebuilt: Mutex::default(), metadata: Mutex::default(), listing_only: false, ting: None, ting_failed: Default::default(), placed: Mutex::default(), modules: Mutex::default(), slot: Mutex::default(), notes: Mutex::default(), protected: Mutex::default(), compiled: Mutex::default(), places_loaded: Mutex::default() }
+        Self { ctx, doc_builds: Mutex::default(), base: None, started: Mutex::new(false), parallel: Default::default(), access: Default::default(), reads: None, store: Default::default(), outputs: Mutex::default(), builds: Mutex::default(), rebuilt: Mutex::default(), metadata: Mutex::default(), listing_only: false, ting: None, ting_failed: Default::default(), placed: Mutex::default(), modules: Mutex::default(), slot: Mutex::default(), notes: Mutex::default(), protected: Mutex::default(), compiled: Mutex::default(), places_loaded: Mutex::default() }
     }
     /// Use the repository's compilation evidence for harnesses and products alike.
     pub fn with_build_reads(mut self, reads: &'a (dyn cjin_store::BuildReads + Sync)) -> Self {

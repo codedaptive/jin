@@ -42,13 +42,6 @@ pub(super) fn selector(names: &[String], name: &str) -> Result<Vec<String>, Stri
     Err(format!("rustdoc cannot select {name} alone"))
 }
 
-/// Use the same target and toolchain as the traced compilation under the scratch home.
-pub(super) fn environment(build: &CargoBuild) -> Vec<(String, String)> {
-    let mut env = super::rebuild::build_env();
-    env.push(("CARGO_TARGET_DIR".into(), build.target_dir.display().to_string()));
-    env
-}
-
 /// Only Cargo itself may handle its bookkeeping. A doctest reading the same file still refuses.
 pub(super) fn bookkeeping(outputs: &super::artifacts::Artifacts, trace: &cjin_execution::TraceInputs, launched: &Path, target: &Path, path: &Path, file: &Path) -> bool {
     if launched != super::snapshot::resolved(Path::new(&cargo())) {
