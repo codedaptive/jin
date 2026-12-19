@@ -1,6 +1,8 @@
+mod declared_outside_rows;
 mod evaluator;
 mod has_tracked;
 mod list_state;
+mod outside_walk;
 mod path_state;
 mod rows_from_reads;
 mod set_aside;

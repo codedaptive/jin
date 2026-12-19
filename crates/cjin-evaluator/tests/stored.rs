@@ -7,6 +7,144 @@ fn outside_folder() -> tempfile::TempDir {
 }
 
 #[test]
+fn declared_outside_rows_lists_every_declared_file_and_walks_folders() {
+    let top = tempfile::tempdir().unwrap();
+    let outside = outside_folder();
+    let root = outside.path().canonicalize().unwrap();
+    let folder = root.join("data");
+    std::fs::create_dir_all(folder.join("nested/deeper")).unwrap();
+    for file in [root.join("present.bin"), folder.join("a.bin"), folder.join("nested/deeper/b.bin")] {
+        std::fs::write(file, "one").unwrap();
+    }
+    let paths = [root.join("present.bin"), root.join("missing.bin"), folder.clone()];
+    let declared: Vec<_> = paths.iter().map(|p| p.to_string_lossy().into_owned()).collect();
+    assert!(Evaluator::new(top.path()).declared_outside_rows().is_empty());
+    let eval = Evaluator::new(top.path()).with_outside(&declared);
+    let rows = eval.declared_outside_rows();
+    let mut expected: Vec<_> = [
+        root.join("present.bin"), root.join("missing.bin"), folder.clone(),
+        folder.join("a.bin"), folder.join("nested/deeper/b.bin"),
+    ].iter().map(|p| p.to_string_lossy().into_owned()).collect();
+    expected.sort();
+    assert_eq!(rows.iter().map(|r| r.name.clone()).collect::<Vec<_>>(), expected);
+    assert!(rows.iter().all(|r| r.kind == OUT));
+    let missing = root.join("missing.bin").to_string_lossy().into_owned();
+    assert_eq!(rows.iter().find(|r| r.name == missing).unwrap().hash, ABSENT);
+    let present = root.join("present.bin").to_string_lossy().into_owned();
+    let hash = &rows.iter().find(|r| r.name == present).unwrap().hash;
+    assert_ne!(hash, ABSENT);
+    assert!(!cjin_rows::is_unreadable(hash));
+    let names = rows.iter().find(|r| r.name == folder.to_string_lossy()).unwrap();
+    assert_eq!(eval.now(OUT, &names.name).hash, names.hash);
+    assert_eq!(eval.current(names), names.hash);
+}
+
+#[test]
+fn a_file_covered_twice_is_one_row() {
+    let top = tempfile::tempdir().unwrap();
+    let outside = outside_folder();
+    let root = outside.path().canonicalize().unwrap();
+    let outer = root.join("outer");
+    let inner = outer.join("inner");
+    std::fs::create_dir_all(&inner).unwrap();
+    let file = inner.join("f.bin");
+    std::fs::write(&file, "one").unwrap();
+    let mut declared: Vec<_> = [&outer, &inner, &file].iter().map(|p| p.to_string_lossy().into_owned()).collect();
+    #[cfg(unix)]
+    {
+        let link = root.join("outer-link");
+        std::os::unix::fs::symlink(&outer, &link).unwrap();
+        declared.push(link.to_string_lossy().into_owned());
+    }
+    let rows = Evaluator::new(top.path()).with_outside(&declared).declared_outside_rows();
+    let expected: Vec<_> = [&outer, &inner, &file].iter().map(|p| p.to_string_lossy().into_owned()).collect();
+    assert_eq!(rows.iter().map(|r| r.name.clone()).collect::<Vec<_>>(), expected);
+    assert!(rows.iter().all(|r| r.kind == OUT));
+}
+
+#[cfg(unix)]
+#[test]
+fn an_unreadable_path_under_a_declared_folder_is_unreadable() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let top = tempfile::tempdir().unwrap();
+    let outside = outside_folder();
+    let folder = outside.path().canonicalize().unwrap().join("data");
+    let locked = folder.join("locked");
+    let secret = folder.join("secret.bin");
+    std::fs::create_dir_all(&locked).unwrap();
+    std::fs::write(locked.join("x.bin"), "one").unwrap();
+    std::fs::write(&secret, "one").unwrap();
+    let permissions: Vec<_> = [&locked, &secret].iter().map(|p| std::fs::metadata(p).unwrap().permissions()).collect();
+    for path in [&locked, &secret] {
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o000)).unwrap();
+    }
+    let can_read = std::fs::read_dir(&locked).is_ok() || std::fs::read(&secret).is_ok();
+    let rows = if can_read { Vec::new() } else {
+        Evaluator::new(top.path()).with_outside(&[folder.to_string_lossy().into_owned()]).declared_outside_rows()
+    };
+    for (path, mode) in [&locked, &secret].iter().zip(permissions) {
+        std::fs::set_permissions(path, mode).unwrap();
+    }
+    if can_read { return; }
+    for path in [&locked, &secret] {
+        let row = rows.iter().find(|r| r.name == path.to_string_lossy()).unwrap();
+        assert!(cjin_rows::is_unreadable(&row.hash), "{row:?}");
+    }
+    assert!(rows.iter().all(|r| r.hash != ABSENT));
+    assert!(!rows.iter().any(|r| r.name == locked.join("x.bin").to_string_lossy()));
+}
+
+#[test]
+fn the_snapshot_sees_every_change_against_it() {
+    use std::time::{Duration, SystemTime};
+
+    for case in ["removed declaration", "same mtime edit", "deep addition", "nested removal", "unchanged"] {
+        let top = tempfile::tempdir().unwrap();
+        let outside = outside_folder();
+        let root = outside.path().canonicalize().unwrap();
+        let folder = root.join("data");
+        let deeper = folder.join("nested/deeper");
+        std::fs::create_dir_all(&deeper).unwrap();
+        let file = if case == "removed declaration" || case == "same mtime edit" {
+            root.join("declared.bin")
+        } else {
+            deeper.join("existing.bin")
+        };
+        std::fs::write(&file, "one").unwrap();
+        let declared = if case == "removed declaration" || case == "same mtime edit" { &file } else { &folder };
+        let eval = Evaluator::new(top.path()).with_outside(&[declared.to_string_lossy().into_owned()]);
+        let snapshot = eval.declared_outside_rows();
+        assert!(!snapshot.is_empty(), "{case}");
+        let file_time = std::fs::metadata(&file).unwrap().modified().unwrap();
+        let folder_time = std::fs::metadata(&folder).unwrap().modified().unwrap();
+        let deeper_time = std::fs::metadata(&deeper).unwrap().modified().unwrap();
+        match case {
+            "removed declaration" | "nested removal" => std::fs::remove_file(&file).unwrap(),
+            "same mtime edit" => {
+                std::fs::write(&file, "two").unwrap();
+                std::fs::File::options().write(true).open(&file).unwrap().set_modified(file_time).unwrap();
+            }
+            "deep addition" => std::fs::write(deeper.join("new.bin"), "new").unwrap(),
+            "unchanged" => {}
+            _ => unreachable!(),
+        }
+        std::fs::File::open(&deeper).unwrap().set_modified(deeper_time).unwrap();
+        std::fs::File::open(&folder).unwrap().set_modified(folder_time).unwrap();
+        let after = SystemTime::now() + Duration::from_secs(3600);
+        let changed = eval.changed_since(&snapshot, after);
+        eval.forget();
+        let different = snapshot.iter().any(|r| eval.current(r) != r.hash);
+        assert_eq!(changed.is_some(), case != "unchanged", "{case}: {changed:?}");
+        assert_eq!(different, case != "unchanged", "{case}");
+        if case == "deep addition" || case == "nested removal" {
+            let names = snapshot.iter().find(|r| r.name == folder.to_string_lossy()).unwrap();
+            assert_ne!(eval.current(names), names.hash, "{case}");
+        }
+    }
+}
+
+#[test]
 fn rows_outside_the_code_keep_their_stored_hash() {
     let tmp = tempfile::tempdir().unwrap();
     let outside = tempfile::tempdir().unwrap();
@@ -61,6 +199,7 @@ fn changed_since_names_every_traced_read_modified_after_the_start() {
     std::fs::write(&created, "made").unwrap();
     let before = std::time::SystemTime::UNIX_EPOCH;
     let after = std::time::SystemTime::now() + std::time::Duration::from_secs(3600);
+    let outside_hash = eval.now(OUT, &out).hash;
     let cases = [
         (WT, "src/a.rs", "", before, Some("src/a.rs")),
         (STAT, "src/a.rs", "", before, Some("src/a.rs")),
@@ -72,7 +211,7 @@ fn changed_since_names_every_traced_read_modified_after_the_start() {
         (WT, "src/a.rs", "", after, None),
         (STAT, "src/a.rs", "", after, None),
         (LIST, "src", "", after, None),
-        (OUT, out.as_str(), "", after, None),
+        (OUT, out.as_str(), outside_hash.as_str(), after, None),
         (WT, "removed-wt", "blob-id", after, Some("removed-wt")),
         (STAT, "removed-stat", "f", after, Some("removed-stat")),
         (LIST, "removed-list", "entry", after, Some("removed-list")),
