@@ -67,6 +67,22 @@ pub fn prove(world: &World, ask: &Ask, report: &mut Report) -> Result<Proved, St
 }
 
 fn attempt(world: &World, missing: &MissingStore, ask: &Ask, wide: Option<String>, report: &mut Report) -> Result<Proved, String> {
+    let mut run = None;
+    let walked = open(world, missing, ask, wide, report).and_then(|r| run.insert(r).walk(report));
+    let ended = crate::stop_finding::stop_finding(walked, report)?;
+    report.remaining = report.pending.len();
+    report.inventory = report.answered.len() + report.held + report.ran.len() + report.pending.len();
+    report.total_unknown |= run.as_ref().is_some_and(|r| !r.failed.is_empty() || !r.unlisted.is_empty());
+    report.exit = cjin_report::finish::exit_code(report);
+    if report.refusal.is_some() && report.faults.is_empty() {
+        report.add_fault(cjin_cases::ToolFault::internal());
+    }
+    Ok(run.map_or(Proved { stopped: ended, ..Proved::default() }, |r| r.proved))
+}
+
+fn open<'a>(
+    world: &'a World<'a>, missing: &'a MissingStore<'a>, ask: &'a Ask, wide: Option<String>, report: &mut Report,
+) -> Result<Run<'a>, String> {
     let scope = Scope::open(world, ask, wide, &mut report.findings)?;
     report.wide = scope.wide.clone();
     let ignored = crate::ignored::stored_ignored(world)?;
@@ -74,29 +90,14 @@ fn attempt(world: &World, missing: &MissingStore, ask: &Ask, wide: Option<String
     if !ask.include_ignored {
         unsettled.retain(|test| !ignored.contains(test));
     }
-    let mut run = Run {
+    Ok(Run {
         ignored,
         missing,
         world, ask, scope, decided: BTreeMap::new(), order: Vec::new(), listed: BTreeMap::new(), unlisted: Vec::new(), prepared: BTreeMap::new(), product: BTreeSet::new(),
         proved: Proved::default(), wants: BTreeMap::new(), failed: BTreeSet::new(), uncovered: BTreeSet::new(), unsettled,
         named: BTreeSet::new(),
         spared: BTreeMap::new(), left: BTreeMap::new(),
-    };
-    if let Err(error) = run.walk(report) {
-        if !cjin_runner::ended_by_stop(&error) {
-            return Err(error);
-        }
-        report.findings.push(error.strip_prefix(TING).unwrap_or(&error).to_owned());
-        report.total_unknown = true;
-    }
-    report.remaining = report.pending.len();
-    report.inventory = report.answered.len() + report.held + report.ran.len() + report.pending.len();
-    report.total_unknown = report.total_unknown || !run.failed.is_empty() || !run.unlisted.is_empty();
-    report.exit = cjin_report::finish::exit_code(report);
-    if report.refusal.is_some() && report.faults.is_empty() {
-        report.add_fault(cjin_cases::ToolFault::internal());
-    }
-    Ok(run.proved)
+    })
 }
 
 impl Run<'_> {
