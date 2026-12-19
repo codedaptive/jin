@@ -28,7 +28,6 @@ impl Cargo<'_> {
         self.outputs.lock().unwrap_or_else(|e| e.into_inner()).stage_private(self, cases)
     }
 
-    /// A changed or missing product must go through the same build as its consumer again.
     pub(super) fn prepare(&self, root: &str, programs: &BTreeSet<String>) -> Result<(), String> {
         if programs.is_empty() {
             return Ok(());
@@ -60,7 +59,7 @@ impl Cargo<'_> {
         let builds = self.builds.lock().unwrap_or_else(|e| e.into_inner());
         for program in programs {
             if let Some(Err(e)) = builds.get(owner(program).unwrap()) {
-                return Err(e.clone());
+                return Err(super::build_message::build_message(e));
             }
         }
         drop(builds);

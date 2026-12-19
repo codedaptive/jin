@@ -102,11 +102,15 @@ impl From<String> for RunError {
     }
 }
 
-/// A refused source may name tests for diagnostics, never for proof.
+mod listing_error_reads;
+#[cfg(test)]
+mod listing_error_reads_tests;
+
 #[derive(Debug, Clone)]
 pub enum ListingError {
     Fatal(String),
     Pending { message: String, tracer_fault: bool, tests: Vec<String> },
+    Failed { message: String, reads: Vec<Row> },
 }
 
 impl From<String> for ListingError {
