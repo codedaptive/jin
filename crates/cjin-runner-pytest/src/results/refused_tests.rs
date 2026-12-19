@@ -23,6 +23,7 @@ fn refused_selects_fatal_early_or_pending() {
         }),
         ("fatal wins", early.clone(), RunError::Fatal("fatal".into()), RunError::Fatal("fatal".into())),
         ("early failure", early, pending(), RunError::Partial(vec![Some(TestRun {
+            reason: None,
             leftovers: vec![], input_gap: 0, outcome: "fail".into(), why: String::new(),
             output: "failed".into(), duration_ms: 5, rows: vec![Row::new(WT, "left/out.rs", "hash")], group: None,
         }), None])),
