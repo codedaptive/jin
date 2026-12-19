@@ -1,8 +1,8 @@
 mod errors;
 pub use errors::{Deadline, OpenError, Unusable};
-mod failing;
-pub use failing::failing;
 mod groups_for;
+mod newest;
+pub use newest::Newest;
 mod open_call;
 mod receipts;
 mod shared_rows;
@@ -18,13 +18,14 @@ pub use cjin_receipt::{HeldTest, Receipt};
 pub use receipts::{Receipts, States, REFUSED_RECEIPT};
 pub use receipts_to_remove::receipts_to_remove;
 pub use to_remove::to_remove;
+mod counted;
+pub use counted::{counted, Counted};
 pub const KEPT_CODES: usize = 5;
 pub const SKIPPED: &str = "skipped";
 use cjin_rows::Row;
 pub const CARGO_EVIDENCE: &str = "cargo-v3:";
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-/// One run's outcome and its id.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Observation {
     pub id: String,
     pub outcome: String,
@@ -32,7 +33,7 @@ pub struct Observation {
 #[derive(Default)]
 pub struct Registrations {
     pub by_test: HashMap<String, BTreeMap<String, SharedRows>>,
-    pub latest_key: HashMap<String, String>,
+    pub latest_key: HashMap<String, Newest>,
     pub duration_ms: HashMap<String, i64>,
 }
 /// One stored discovery: its registration rows and the tests it listed.
@@ -79,27 +80,16 @@ pub trait Observations {
     fn forget_test(&self, test: &str, keys: &[String]) -> Result<usize, String>;
 }
 pub trait RegistrationIndex {
-    /// Only the named tests, including their latest keys and durations.
     fn registrations_of(&self, tests: &[String]) -> Result<Registrations, String>;
-    fn latest_keys(&self, tests: &[String]) -> Result<HashMap<String, String>, String> {
+    fn latest_keys(&self, tests: &[String]) -> Result<HashMap<String, Newest>, String> {
         Ok(self.registrations_of(tests)?.latest_key)
     }
-    /// The rows of one registration.
     fn rows_of(&self, test: &str, key: &str) -> Result<Vec<Row>, String>;
 }
 pub trait Paths {
-    /// The members of each group of `wanted` (name, hash) that is stored, by (name, hash); no other group is read.
     fn groups_of(&self, wanted: &[(String, String)]) -> Result<HashMap<(String, String), Vec<Row>>, String>;
-    /// Find direct and grouped readers of a path, optionally at one hash.
     fn tests_for_paths(&self, name: &str, hash: Option<&str>) -> Result<BTreeSet<(String, String)>, String>;
-    /// The (test, key) of every registration holding a row of `kind` named `name`, at any hash, directly or through a
-    /// group that is not one of what the test is built from: the tests an earlier run saw open, probe, list or read it
-    /// (ruling 69). For a declared outside file (`OUT`), also through what a test is built from: a changed outside
-    /// build input picks the tests built from it, whatever was observed.
     fn readers(&self, kind: &str, name: &str) -> Result<BTreeSet<(String, String)>, String>;
-    /// The (test, key) of every registration holding a row of `kind` named `name` (at `hash`; any when None), directly
-    /// or through any group, what it is built from included: a folder's list of names, for the tests built from the
-    /// files SwiftPM takes from it.
     fn built_from(&self, _kind: &str, _name: &str, _hash: Option<&str>) -> Result<BTreeSet<(String, String)>, String> {
         Ok(BTreeSet::new())
     }

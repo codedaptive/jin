@@ -151,14 +151,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "ccvcslib"
-version = "1.0.5"
-source = "git+https://github.com/codedaptive/ccvcslib?tag=v1.0.5#11839747fc668b014f9f2e8274320ca82aed3873"
-dependencies = [
- "libc",
-]
-
-[[package]]
 name = "cfg-if"
 version = "1.0.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -228,11 +220,13 @@ dependencies = [
  "cjin-tracer-procio",
  "cjin-tree",
  "cjin-zonemap",
+ "libc",
  "notify",
  "rusqlite",
  "serde_json",
  "store-memory",
  "tempfile",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -248,6 +242,7 @@ name = "cjin-cases"
 version = "2.0.15"
 dependencies = [
  "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -377,6 +372,7 @@ dependencies = [
  "cjin-repo",
  "cjin-repo-git",
  "cjin-rows",
+ "cjin-runner",
  "repo-fake",
  "tempfile",
 ]
@@ -385,7 +381,6 @@ dependencies = [
 name = "cjin-repo-git"
 version = "2.0.15"
 dependencies = [
- "ccvcslib",
  "cjin-repo",
  "cjin-rows",
  "cjin-runner",
@@ -416,6 +411,7 @@ version = "2.0.15"
 dependencies = [
  "cjin-cases",
  "cjin-rows",
+ "cjin-ting",
  "libc",
  "procio",
  "tempfile",
@@ -1448,6 +1444,7 @@ name = "repo-fake"
 version = "2.0.15"
 dependencies = [
  "cjin-repo",
+ "cjin-runner",
 ]
 
 [[package]]

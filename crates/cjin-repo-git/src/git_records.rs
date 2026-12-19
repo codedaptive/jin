@@ -1,11 +1,9 @@
-use crate::run_git::run_git;
+use crate::git_bytes::git_bytes;
 use std::path::Path;
 
 pub fn git_records(dir: &Path, args: &[&str]) -> Result<Vec<String>, String> {
-    let output = run_git(dir, args, None)?;
-    if !output.status.success() {
-        return Err(format!("git {}: {}", args.join(" "), String::from_utf8_lossy(&output.stderr).trim()));
-    }
-    let text = String::from_utf8(output.stdout).map_err(|e| format!("git {}: a path is not UTF-8 ({e})", args.join(" ")))?;
+    let what = crate::masked_urls::masked_urls(&format!("git {}", args.join(" ")));
+    let output = git_bytes(dir, args, &what)?;
+    let text = String::from_utf8(output).map_err(|e| format!("{what}: a path is not UTF-8 ({e})"))?;
     Ok(text.split('\0').filter(|record| !record.is_empty()).map(str::to_string).collect())
 }

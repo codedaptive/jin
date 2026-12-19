@@ -1,14 +1,17 @@
 mod catch_up;
 mod checkpoint;
 mod cli_ting;
-mod end_watched_syncs;
+mod drop;
+mod end_runs_on_stop;
 mod ensure_sync;
 mod from_env;
 mod grep_names;
+mod join_syncs;
 mod later;
 mod must_end;
 mod named;
 mod new;
+mod nothing_indexed;
 mod parse_grep;
 mod parse_not_yet;
 mod parse_query;
@@ -22,7 +25,8 @@ mod refuse_after_stop;
 mod run;
 mod start_sync;
 mod status;
-mod stop_all;
+mod stop_sync;
+mod stopped_call;
 mod told_to_stop;
 mod too_old;
 mod wait_for_call;
@@ -32,6 +36,9 @@ mod watched_syncs;
 
 #[cfg(test)]
 mod new_tests;
+
+#[cfg(test)]
+mod nothing_indexed_tests;
 
 #[cfg(test)]
 mod parse_not_yet_tests;
@@ -56,7 +63,7 @@ mod too_old_tests;
 
 pub use catch_up::CATCH_UP;
 pub use cli_ting::CliTing;
-pub use end_watched_syncs::end_watched_syncs;
+pub use end_runs_on_stop::end_runs_on_stop;
 pub use later::QUESTION_BOUND;
 pub use named::named_filters;
 pub use parse_reach::parse_reach;
