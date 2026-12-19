@@ -1002,6 +1002,9 @@ Windows on Ctrl-C, Ctrl-Break or the closing of its console. [Bob, answer]
   however it ends (a signal, an exit code, or an answer read within rule 10.12's grace), is counted among the runs Jin
   ended. It is never a tool fault, and Jin acts on no answer it gave. A test run that ends in the grace keeps what
   finished, as above.
+- **Listings and builds.** A listing or build that finished before the signal is kept by the usual rules (rule 11.6).
+  One that ends after the signal is counted among the runs Jin ended and is not kept, however it ends. Its answer is
+  a whole one or none, so only a test run's finished tests outlive the signal.
 - **The grace** is 2 seconds from the first signal. A program started after the signal was received is stopped as any
   other.
 - **A second signal** while it ends them cuts the grace short: what still runs is killed at once, and then it exits.
