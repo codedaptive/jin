@@ -243,7 +243,28 @@ fn a_protected_program_never_runs_another_file_of_its_name_from_the_tools_folder
 }
 
 #[test]
-fn a_protected_interpreter_runs_as_itself_and_is_named() {
+fn a_system_tool_runs_as_itself_untraced_and_no_copy_is_made() {
+    let files = TempDir::new();
+    let dir = fs::canonicalize(&files.0).unwrap();
+    let tools = dir.join("tools");
+    fs::create_dir(&tools).unwrap();
+    fs::write(dir.join("from"), "cloned").unwrap();
+    let mut cmd = helper_cmd("cp");
+    cmd.env.push(("JIN_TOOLS".into(), tools.clone().into()));
+    cmd.env.push(("JIN_UNSEEN".into(), "".into()));
+    cmd.env.push(("JIN_CP_FROM".into(), dir.join("from").into()));
+    cmd.env.push(("JIN_CP_TO".into(), dir.join("to").into()));
+    let result = run_traced(&spec(cmd, &files), &CleanRun::default());
+    let log = fs::read_to_string(files.path("output.log")).unwrap();
+    assert_eq!(result.report.outcome, Outcome::Exited { code: 0 }, "{log}");
+    assert_eq!(fs::read_dir(&tools).unwrap().count(), 0);
+    assert!(!result.read.contains(&dir.join("from")), "{:?}", result.read);
+    let cp = PathBuf::from("/bin/cp");
+    assert!(result.unseen.iter().filter(|u| u.program == cp).all(|u| u.why == UnseenWhy::Protected), "{:?}", result.unseen);
+}
+
+#[test]
+fn a_substituted_interpreter_does_not_hide_the_requested_script() {
     with_tools("script");
 }
 

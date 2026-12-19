@@ -146,5 +146,5 @@ pub(super) fn script_run() {
     let clean = CleanRun { keep_env: Some(vec![]), scratch_home: false };
     let result = run_traced(&spec(cmd, &files), &clean);
     assert_eq!(result.report.outcome, Outcome::Exited { code: 0 });
-    assert_eq!(result.unseen, [Unseen { program: PathBuf::from("/usr/bin/true"), why: UnseenWhy::Protected }]);
+    assert_eq!(result.unseen, [Unseen { program: script, why: UnseenWhy::Protected }]);
 }
