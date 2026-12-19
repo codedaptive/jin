@@ -62,18 +62,19 @@ fn r78_a_plan_reaching_an_undeclared_test_file_is_not_yet_known() {
     assert!(report.planned.iter().any(|l| l.starts_with("repo rit: not yet known") && l.contains("top/test_loose.py")), "{text}");
 }
 
-/// and say why, never planning its tests as if they were known.
 #[test]
-fn r78_a_plan_refuses_a_root_whose_last_listing_failed() {
+fn r78_a_plan_names_a_root_whose_last_listing_failed() {
     let mut repo = Repo::new();
     repo.failing = vec!["py:a".into()];
     repo.edit("a/src.py", "2");
     let (proved, _) = repo.prove("zut", Some("a"), false, false);
     assert!(proved.findings.iter().any(|f| f.contains("a cannot be listed")), "{}", proved.text());
     let (plan, _) = repo.prove("zut", Some("a"), true, false);
-    let refusal = plan.refusal.clone().unwrap_or_default();
-    assert!(refusal.contains("zone:a zut: its tests cannot be known: the last listing of py:a failed") && refusal.contains("a cannot be listed"),
-        "{}", plan.text());
+    assert!(plan.refusal.is_none(), "{}", plan.text());
+    assert_eq!(plan.findings.iter().filter(|f| {
+        f.contains("zone:a zut: its tests cannot be known: the last listing of py:a failed") && f.contains("a cannot be listed")
+    }).count(), 1, "{}", plan.text());
+    assert_eq!(plan.exit, 5, "{}", plan.text());
     assert!(!plan.planned.iter().any(|l| l.contains("the tests in a/test_one.py")), "{}", plan.text());
     let (proven, _) = repo.proven("zut", Some("a"));
     assert_eq!(proven.exit, 1, "{}", proven.text());

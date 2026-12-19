@@ -192,7 +192,7 @@ impl Run<'_> {
                 if let Some(why) = self.listing_failed(&source)? {
                     out.entry((id.clone(), level.clone())).or_insert(format!(
                         "its tests cannot be known: the last listing of {source} failed for the files it holds now ({why}). Fix \
-                         what stopped it; until then cjin prove refuses here too."
+                         what stopped it."
                     ));
                 }
             }
