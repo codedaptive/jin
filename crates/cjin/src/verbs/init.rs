@@ -5,8 +5,9 @@ use cjin_repo::Repository;
 use cjin_repo_git::Git;
 use cjin_ting::Ting;
 use cjin_ting_cli::CliTing;
-use cjin_zonemap::{add_paths, draft, placements, proposed_level, report, zone_code, zone_tables, zones_used, Survey};
+use cjin_zonemap::{add_paths, draft, placements, proposed_level, report, zone_tables, zones_used, Survey};
 use super::init_progress::Progress;
+use super::zone_code::zone_code;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// With `--undeclared`, prints only the test files that declare no level, one per line as `<path>\t<line>`, the line
