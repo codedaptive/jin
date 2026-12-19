@@ -45,7 +45,6 @@ mod run_nodes;
 mod scope;
 mod select;
 mod size;
-mod skip;
 mod stored_answer;
 mod spare;
 mod spareable;
