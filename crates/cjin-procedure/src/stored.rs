@@ -13,6 +13,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 pub(crate) struct Stored {
     pub dropped: BTreeSet<String>,
+    pub not_shown: Vec<(String, String)>,
     pub answered: Vec<(TestCase, Answer)>,
     pub spared: Vec<(TestCase, Answer)>,
     pub to_run: Vec<(TestCase, Vec<String>)>,
@@ -38,14 +39,11 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
     let inside = |path: &str| id == ROOT || within(&node.paths, path);
     let checked = |file: &str| crate::claimed::file_checked(&scope.states, world.rows, file);
     let judge = Judge {
-        caller_env: &world.config.caller_env,
-        states: &scope.states,
-        rows: world.rows,
-        zone: &|z| scope.code(z).0,
-        inside: &inside,
+        caller_env: &world.config.caller_env, states: &scope.states, rows: world.rows,
+        zone: &|z| scope.code(z).0, inside: &inside,
     };
     let mut out = Stored {
-        dropped: BTreeSet::new(),
+        dropped: BTreeSet::new(), not_shown: Vec::new(),
         answered: Vec::new(), spared: Vec::new(), to_run: Vec::new(), estimates: Vec::new(), rows: Vec::new(),
         candidates: BTreeSet::new(), claims: BTreeMap::new(), foreign: Vec::new(), left_out: Vec::new(),
     };
@@ -57,7 +55,9 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
             Some(_) => scope.reaching(world, &changed.files, file)?,
             None => Vec::new(),
         };
-        let newest = regs.latest_key.get(&case.id).and_then(|n| n.usable()).and_then(|key| regs.by_test.get(&case.id)?.get(key));
+        let latest = regs.latest_key.get(&case.id).and_then(|n| n.usable());
+        let newest = latest.and_then(|key| regs.by_test.get(&case.id)?.get(key));
+        let mut latest_holds = false;
         let newest_rows = newest.map(|rows| cjin_diff::expand_groups(rows, &groups)).unwrap_or_default();
         let mut claimed: BTreeSet<String> = reaching.into_iter().collect();
         claimed.extend(newest_rows.iter().filter(|r| r.kind == CLAIM).map(|r| r.name.clone()));
@@ -80,8 +80,7 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
         zones.extend(newest_rows.iter().filter(|r| r.kind == NODE && scope.tree.node(&r.name).is_some()).map(|r| r.name.clone()));
         claims.extend(zones.iter().map(|z| Row::new(NODE, z.as_str(), scope.code(z).0)));
         let cargo = matches!(case.kind, TestKind::Cargo { .. });
-        let mut seen = Vec::new();
-        let mut held = Vec::new();
+        let (mut seen, mut held) = (Vec::new(), Vec::new());
         let mut foreign = BTreeSet::new();
         let unusable = matches!(regs.latest_key.get(&case.id), Some(Newest::Unusable));
         for (key, rows) in regs.by_test.get(&case.id).filter(|_| !unchecked && !unusable).into_iter().flatten() {
@@ -91,6 +90,7 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
             if !judge.holds(rows, &groups, &claims, &|r, observed| unbuilt(world, scope, changed, &case, r, observed)) {
                 continue;
             }
+            latest_holds |= latest == Some(key);
             foreign.extend(rows.iter().filter(|r| r.kind == WT && !inside(&r.name)).map(|r| r.name.clone()));
             let found: Vec<_> = observations.get(&(case.id.clone(), key.clone())).into_iter().flatten().collect();
             if !found.is_empty() {
@@ -98,13 +98,24 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
             }
             seen.extend(found);
         }
+        if let Some(outcome) = crate::not_shown::not_shown(latest_holds, || {
+            let Some(key) = latest else { return Ok(StoredResult::Nothing) };
+            let recent = observations.get(&(case.id.clone(), key.to_owned())).into_iter().flatten();
+            stored_answer(recent, |id| store.output_for(id))
+        })? {
+            out.not_shown.push((case.id.clone(), outcome));
+            seen.clear();
+        }
         match stored_answer(seen, |id| store.output_for(id))? {
             StoredResult::Answer(answer) => {
                 out.foreign.extend(outside_reads(scope, level, &case.id, &foreign));
                 out.rows.push((case.id.clone(), held));
                 out.answered.push((case, answer));
             }
-            StoredResult::Missing(_) | StoredResult::Nothing => {
+            result @ (StoredResult::Missing(_) | StoredResult::Nothing) => {
+                if unusable || matches!(result, StoredResult::Missing(_)) {
+                    out.not_shown.push((case.id.clone(), "unreadable".to_owned()));
+                }
                 if pending.remove(&case.id).is_some() {
                     retired.push(case.id.clone());
                 }
@@ -125,9 +136,6 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
     Ok(out)
 }
 
-/// The line saying `test`, of a zone at `level`, read `paths` in other zones (ruling 5), or None when it read none. A
-/// file in no zone is no other zone's (ruling 40). `paths` are files the test opened while it ran: what it was built
-/// from is never among them (ruling 57).
 pub(crate) fn outside_reads(scope: &Scope, level: &str, test: &str, paths: &BTreeSet<String>) -> Option<String> {
     let zoned: Vec<(&String, String)> = paths.iter()
         .filter_map(|p| scope.tree.path_to(p).into_iter().find(|n| n.id.starts_with("zone:")).map(|n| (p, n.id.clone())))
