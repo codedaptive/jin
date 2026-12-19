@@ -12,14 +12,17 @@ pub fn counted<'a, E: std::fmt::Display>(
     output: impl Fn(&str) -> Result<Option<String>, E>,
 ) -> Result<Counted<'a>, E> {
     let mut results = Vec::new();
-    for observation in seen {
+    let mut pending: Vec<_> = seen.into_iter().collect();
+    while let Some(observation) = pending.pop() {
         match skip(&observation.outcome, || output(&observation.id)) {
             Ok(true) => continue,
             Ok(false) => results.push(observation),
             Err(e) if crate::Unusable::of(&e.to_string()).is_some() => return Err(e),
-            Err(_) => return Ok(Counted::Missing(observation.id.clone())),
+            Err(_) if results.is_empty() => return Ok(Counted::Missing(observation.id.clone())),
+            Err(_) => continue,
         }
     }
+    results.reverse();
     Ok(Counted::Kept(results))
 }
 
