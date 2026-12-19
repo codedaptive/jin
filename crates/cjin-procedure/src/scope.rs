@@ -1,16 +1,13 @@
-//! What one proof looks at, worked out before anything runs (ruling 30): the zones the change touches (a file differs
-//! from the base revision or from the state the zone's newest receipt stored) and, when the level asked is above the
-//! zones, the repository node; the files changed in each at each level; Ting's declarations
-//! inside them; Ting's reach from their changes. Nothing outside is read, checked or refused.
 use crate::current_declared::current_declared;
 use crate::declaration_edits::declaration_edits;
+use crate::listed_test_files::ListedTestFiles;
 use crate::{Ask, Declared, World};
 use cjin_nodes::{Node, Tree, ROOT};
 use cjin_repo::FileStates;
 use cjin_report::ToolFault;
 use cjin_rows::{Row, ABSENT, OUT};
 use cjin_store::Receipt;
-use cjin_ting::{Reach, TestFile};
+use cjin_ting::Reach;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -44,7 +41,7 @@ pub(crate) struct Scope {
     declared_only: BTreeMap<String, bool>,
     per_file: RefCell<BTreeMap<String, BTreeSet<String>>>,
     whole_zone: RefCell<BTreeMap<String, BTreeMap<String, bool>>>,
-    ting_files: RefCell<Option<Vec<TestFile>>>,
+    declarations_read: BTreeSet<String>,
 }
 
 impl Scope {
@@ -97,7 +94,7 @@ impl Scope {
             tree, states, zone_levels, repo_levels, zones: Vec::new(), root: false, changed: BTreeMap::new(),
             unread: BTreeMap::new(), undeclared: BTreeSet::new(),
             declared: BTreeMap::new(), guessed: BTreeSet::new(), reach: BTreeMap::new(), moved: BTreeSet::new(),
-            declared_only: BTreeMap::new(), per_file: RefCell::default(), whole_zone: RefCell::default(), ting_files: RefCell::default(),
+            declared_only: BTreeMap::new(), per_file: RefCell::default(), whole_zone: RefCell::default(), declarations_read: BTreeSet::new(),
         };
         let edited: Vec<(String, String, String)> = scope.states.0.iter().filter(|(f, s)| base.0.get(*f).is_some_and(|b| b != *s))
             .map(|(f, s)| (f.clone(), base.file(f).to_string(), s.clone())).collect();
@@ -360,8 +357,8 @@ impl Scope {
             }
         }
         if !since.is_empty() {
-            let tests: BTreeSet<String> = self.test_files(world)?.into_iter().map(|f| f.path).collect();
-            since.retain(|file, _| tests.contains(file));
+            let listed = ListedTestFiles::lookup(world, &since.keys().cloned().collect())?;
+            since.retain(|file, _| listed.possible(file));
         }
         if !since.is_empty() {
             let states = since.keys().map(|file| (file.clone(), self.states.file(file).to_string())).collect();
@@ -373,16 +370,6 @@ impl Scope {
         Ok(Changed { files: files.into_iter().collect(), outside: Vec::new(), receipt: None })
     }
 
-    /// Ting's test files, each with the level it declares, asked of Ting once.
-    fn test_files(&self, world: &World) -> Result<Vec<TestFile>, String> {
-        if let Some(files) = self.ting_files.borrow().as_ref() {
-            return Ok(files.clone());
-        }
-        let files = world.ting.test_files().map_err(|e| format!("3:{e}"))?;
-        *self.ting_files.borrow_mut() = Some(files.clone());
-        Ok(files)
-    }
-
     fn declaration_only(&self, world: &World, edited: Vec<(String, String, String)>, relevel: bool) -> Result<BTreeSet<String>, String> {
         Ok(self.declaration_edits(world, edited)?.into_iter().filter(|(_, moved)| relevel || !moved).map(|(file, _)| file).collect())
     }
@@ -391,8 +378,8 @@ impl Scope {
         if edited.is_empty() {
             return Ok(BTreeMap::new());
         }
-        let paths: BTreeSet<String> = self.test_files(world)?.into_iter().map(|f| f.path).collect();
-        let tests: Vec<(String, String, String)> = edited.into_iter().filter(|(f, _, _)| paths.contains(f)).collect();
+        let listed = ListedTestFiles::lookup(world, &edited.iter().map(|(f, _, _)| f.clone()).collect())?;
+        let tests: Vec<(String, String, String)> = edited.into_iter().filter(|(f, _, _)| listed.possible(f)).collect();
         declaration_edits(world, &tests)
     }
 
@@ -411,12 +398,41 @@ impl Scope {
             return Ok(());
         }
         world.ting.check_fresh().map_err(|e| fresh_error(world.top, e))?;
+        let sets: BTreeSet<Vec<String>> = self.changed.values().map(|c| c.files.clone()).filter(|f| !f.is_empty()).collect();
+        let mut remarks = BTreeSet::new();
+        for set in sets {
+            let reach = world.ting.reach(&set).map_err(|e| format!("3:{e}"))?;
+            crate::usable::usable(world.top, &reach, &self.left_out)?;
+            remarks.extend(reach.remarks());
+            self.reach.insert(set, reach);
+        }
+        findings.extend(remarks.into_iter().map(|remark| format!("Ting: {remark}")));
+        let above = self.above(world);
+        let mut files: BTreeSet<String> = self.tree.root().files.iter().filter(|f| self.admits(f, above)).cloned().collect();
+        let listed = ListedTestFiles::lookup(world, &files)?;
+        files.retain(|f| listed.members.contains(f) || !listed.answered.contains(f) && self.touches(f));
+        self.read_declarations(world, &files, &listed.members)?;
+        if self.changed.is_empty() {
+            self.declared.clear();
+            self.guessed.clear();
+            self.unread.clear();
+        }
+        Ok(())
+    }
+
+    fn above<'a>(&self, world: &'a World) -> Option<&'a str> {
         let levels = &world.config.levels;
         let top = self.tree.root().tier;
-        let above = levels.iter().find(|l| self.tree.tier_of(l) == Some(top)).map(String::as_str);
-        let states = self.test_files(world)?.into_iter().filter(|f| self.admits(&f.path, above))
-            .map(|f| (f.path.clone(), self.states.file(&f.path).to_string())).collect();
+        levels.iter().find(|l| self.tree.tier_of(l) == Some(top)).map(String::as_str)
+    }
+
+    pub(crate) fn read_declarations(&mut self, world: &World, files: &BTreeSet<String>, members: &BTreeSet<String>) -> Result<(), String> {
+        let levels = &world.config.levels;
+        let above = self.above(world);
+        let states = files.difference(&self.declarations_read).filter(|f| self.admits(f, above))
+            .map(|f| (f.clone(), self.states.file(f).to_string())).collect();
         for (path, declared) in current_declared(world, &states)? {
+            self.declarations_read.insert(path.clone());
             let level = match &declared {
                 Declared::Listed(word) => Some(word.as_str()),
                 _ => None,
@@ -426,7 +442,8 @@ impl Scope {
             }
             let runs = cjin_nodes::effective_levels(&self.tree, level, self.zone_of(&path).as_deref());
             match declared {
-                Declared::Undeclared => { self.guessed.insert(path); }
+                Declared::Undeclared if members.contains(&path) => { self.guessed.insert(path); }
+                Declared::Undeclared => {}
                 Declared::Unlisted(word) => {
                     let line = crate::unknown_level::unknown_level(&path, &word, levels);
                     self.unread.insert(path, line);
@@ -438,20 +455,6 @@ impl Scope {
                 }
             }
         }
-        if self.changed.is_empty() {
-            self.declared.clear();
-            self.guessed.clear();
-            self.unread.clear();
-        }
-        let sets: BTreeSet<Vec<String>> = self.changed.values().map(|c| c.files.clone()).filter(|f| !f.is_empty()).collect();
-        let mut remarks = BTreeSet::new();
-        for set in sets {
-            let reach = world.ting.reach(&set).map_err(|e| format!("3:{e}"))?;
-            crate::usable::usable(world.top, &reach, &self.left_out)?;
-            remarks.extend(reach.remarks());
-            self.reach.insert(set, reach);
-        }
-        findings.extend(remarks.into_iter().map(|remark| format!("Ting: {remark}")));
         Ok(())
     }
 }

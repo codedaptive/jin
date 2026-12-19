@@ -7,6 +7,8 @@ mod declaration;
 mod declaration_edits;
 mod declared;
 mod declared_level;
+#[cfg(test)]
+mod declared_level_tests;
 mod declared_levels;
 mod dropped;
 mod empty;
@@ -29,6 +31,7 @@ mod left_by_tests;
 mod left_out_picks;
 mod level;
 mod listed_as;
+mod listed_test_files;
 mod listing;
 mod listing_failed;
 mod mark_left;
