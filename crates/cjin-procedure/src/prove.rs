@@ -64,11 +64,17 @@ pub fn prove(world: &World, ask: &Ask, report: &mut Report) -> Result<Proved, St
     if let Some(line) = missing.said() {
         (world.say)(&line);
     }
-    result?;
+    if let Err(error) = result {
+        if !cjin_runner::ended_by_stop(&error) {
+            return Err(error);
+        }
+        report.findings.push(error);
+        report.total_unknown = true;
+    }
     report.remaining = report.pending.len();
     report.inventory = report.answered.len() + report.held + report.ran.len() + report.pending.len();
     report.total_unknown = report.total_unknown || !run.failed.is_empty() || !run.unlisted.is_empty();
-    report.exit = if run.gone && report.refusal.is_none() { 1 } else { cjin_report::finish::exit_code(report, run.proved.tracer_fault) };
+    report.exit = if run.gone { 1 } else { cjin_report::finish::exit_code(report) };
     if run.refused && report.exit == 0 {
         report.exit = 1;
     }
