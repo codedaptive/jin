@@ -14,7 +14,7 @@ pub fn proven(world: &World, level: &str, zone: Option<&str>, report: &mut Repor
         (world.say)(&line);
     }
     if result.is_err() {
-        crate::stop_finding::stop_finding(result, report)?;
+        report.stopped = crate::stop_finding::stop_finding(result, report)?;
         report.exit = cjin_report::finish::exit_code(report);
     }
     Ok(())

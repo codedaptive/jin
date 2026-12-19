@@ -93,4 +93,5 @@ fn proven_finishes_a_pre_walk_stop() {
     assert!(result.is_ok(), "{result:?}");
     assert_eq!(report.exit, 5);
     assert!(report.findings.contains(&stopped), "{:?}", report.findings);
+    assert_eq!(report.stopped, 1);
 }
