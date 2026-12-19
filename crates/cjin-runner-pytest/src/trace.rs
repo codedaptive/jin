@@ -44,6 +44,7 @@ impl Pytest<'_> {
         let mut reports = results::Reports::new();
         let mut code = None;
         let mut unscanned = None;
+        let mut unread = false;
         let result = execute(
             ctx,
             case,
@@ -54,13 +55,13 @@ impl Pytest<'_> {
             },
             |trace| {
                 code = trace.code;
-                scans::read(&scans, trace, &mut reports, ctx).or_else(|error| {
-                    if results::early(cases, &results::read_failed(&failed)).is_none() {
-                        return Err(error);
+                scans::read(&scans, trace, &mut reports, ctx).inspect_err(|error| {
+                    if results::early(cases, &results::read_failed(&failed)).is_some() {
+                        reports.clear();
+                        unscanned = Some(error.clone());
+                    } else {
+                        unread = true;
                     }
-                    reports.clear();
-                    unscanned = Some(error);
-                    Ok(())
                 })
             },
             &|program| {
@@ -79,7 +80,7 @@ impl Pytest<'_> {
                 for (node, report) in early {
                     reports.entry(node).or_insert(report);
                 }
-                results::split(cases, reports, code, run, stopped.as_deref())
+                results::split(cases, reports, code, run, stopped.as_deref(), unread)
             }
             (Err(refused), _) => Err(results::refused(cases, &early, *refused)),
         }

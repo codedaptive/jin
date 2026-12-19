@@ -51,14 +51,10 @@ pub fn execute(
     }
     causes.sort_unstable();
     causes.dedup();
-    if let Some(error) = super::startup_error(&case.id, &run.unseen) {
-        return Err(Box::new(Refused { error: RunError::Fatal(error), inputs: Vec::new() }));
-    }
     let (outcome, why, reason) = super::verdict::verdict(case, &run, stopped, stop, limit);
     ctx.evaluator.forget();
     let mut shared = std::collections::BTreeSet::new();
-    let mut derived = Vec::new();
-    let mut built = Vec::new();
+    let (mut derived, mut built) = (Vec::new(), Vec::new());
     let (mut changed, mut refusal) = (None, None);
     let scans = classify(super::TraceInputs {
         code: run.code, stop, named: &run.named, processes: &run.processes, created: &run.created,
@@ -72,15 +68,15 @@ pub fn execute(
     inputs.extend(read.untracked.iter().map(|file| ctx.evaluator.now(cjin_rows::WT, file)));
     let edited = changed.or_else(|| super::changes::edited(ctx, &inputs, &read.outputs, &run, started));
     let refusal = refusal.or_else(|| read.untracked.first().map(|file| super::untracked_read(&case.id, file)));
-    let scan_error = scans.err().map(|error| {
-        if run.code.is_none() && !run.why.is_empty() {
-            format!("{} before pytest could finish recording: {error}", run.why)
-        } else {
-            error
-        }
-    });
+    let met = super::take_protected(&mut causes);
+    for entry in causes {
+        untraced(&entry);
+    }
+    if let Err(error) = scans {
+        untraced(&super::scan_fault(&program, &run, &error));
+    }
     if !stopped || stop.is_some() {
-        let checked = super::check::observations(&case.id, scan_error, &run.leftovers, edited.as_deref(), refusal,
+        let checked = super::check::observations(&case.id, &run.leftovers, edited.as_deref(), refusal,
             || super::changes::snapshot(ctx, &inputs, edited.as_deref()));
         if checked.is_err() && interrupted {
             return Err(Box::new(Refused { error: bounded(), inputs }));
@@ -88,11 +84,8 @@ pub fn execute(
         if let Err(error) = checked {
             return Err(Box::new(Refused { error, inputs }));
         }
-        for program in super::take_protected(&mut causes) {
+        for program in met {
             protected(&program);
-        }
-        for entry in causes {
-            untraced(&entry);
         }
     }
     let leftovers = read.outputs.into_iter()

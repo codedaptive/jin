@@ -11,6 +11,8 @@ mod protected_program {
             ("/bin/ls (the program changed during the run) (Protected)", Some("/bin/ls")),
             ("/bin/ls (the installed program changed during the run) (Protected)", Some("/bin/ls")),
             ("/My Tools/tool (v2) (the program changed during the run) (Protected)", Some("/My Tools/tool (v2)")),
+            ("/bin/sh (TraceForbidden)", Some("/bin/sh")),
+            ("/bin/sh (TracerCannotStart)", None),
             ("/bin/sh (NotInjected)", None),
             ("/bin/ls (ReadLost)", None),
         ] {

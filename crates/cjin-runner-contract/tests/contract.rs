@@ -49,17 +49,6 @@ fn unseen(cause: &str) -> Traced {
     Traced { unseen: vec![cause.into()], ..Default::default() }
 }
 
-fn check_fault(runner: &dyn Runner, config: &RunnerConfig, id: &str, cause: &str) {
-    let error = runner.run(&TestCase::parse(id, config).unwrap()).unwrap_err();
-    match (cause, error) {
-        (START, RunError::Fatal(reason)) => assert!(reason.contains(START)),
-        (LOST, RunError::Pending { message, tracer_fault: true, tree_changed: false, .. }) => {
-            assert!(message.contains(id) && message.contains(LOST), "{message}");
-        }
-        (_, other) => panic!("{id} reported {other:?} for {cause}"),
-    }
-}
-
 fn check_refusal(runner: &dyn Runner, config: &RunnerConfig, id: &str) {
     let error = runner.run(&TestCase::parse(id, config).unwrap()).unwrap_err();
     assert!(matches!(error, RunError::Pending { message, tracer_fault: false, tree_changed: false, .. } if message.contains(UNSEEN)));
@@ -108,9 +97,4 @@ fn fake_lists_and_runs_one_case() {
         reads: Vec::new(),
     }));
     check_refusal(&runner, &config.runners[0], id);
-    let lost = RunError::Pending { reads: Vec::new(), message: format!("{id}: {LOST}"), fault: Some(LOST.into()), tracer_fault: true, tree_changed: false, retry_on_change: None };
-    for (cause, error) in [(LOST, lost), (START, RunError::Fatal(START.into()))] {
-        runner.results.insert(id.into(), Err(error));
-        check_fault(&runner, &config.runners[0], id, cause);
-    }
 }
