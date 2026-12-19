@@ -1,8 +1,8 @@
-use super::FIRST_STOP_NS;
+use crate::stop_requests::FIRST_STOP_NS;
 use std::sync::atomic::Ordering::SeqCst;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-pub(crate) fn stop_grace_left() -> Option<Duration> {
+pub fn stop_grace_left() -> Option<Duration> {
     if !crate::stop_requested() {
         return None;
     }

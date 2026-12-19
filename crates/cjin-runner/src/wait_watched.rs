@@ -11,6 +11,8 @@ pub fn wait_watched(child: &mut Child, limit: Duration, quiet: Option<(&Watch, D
             return Ok(Waited::Exited(status));
         }
         if crate::stop_requested() {
+            #[cfg(unix)]
+            crate::give_grace::give_grace(child, &mut family);
             stop_family(child, &mut family);
             return Ok(Waited::Stopped);
         }

@@ -133,6 +133,7 @@ mod spawn_reader;
 mod spawn_writer;
 mod stop_cause;
 mod stop_cause_now;
+mod stop_grace_left;
 mod stop_requested;
 mod stop_requests;
 #[cfg(unix)]
@@ -200,6 +201,7 @@ pub use run_spec::RunSpec;
 pub use run_traced::run_traced;
 #[cfg(any(unix, windows))]
 pub use run_traced_measured::run_traced_measured;
+pub use stop_grace_left::stop_grace_left;
 pub use stop_requested::stop_requested;
 pub use traced_run::TracedRun;
 pub use under_protected_folder::under_protected_folder;

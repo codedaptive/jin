@@ -41,6 +41,8 @@ mod too_late;
 mod wait_watched;
 mod waited;
 mod family;
+#[cfg(unix)]
+mod give_grace;
 pub use family::Family;
 mod reason;
 mod run_reason;
