@@ -64,7 +64,7 @@ fn classify_cross_package_build_outputs() {
         ("missing read", WT, git.into(), true, Some(BTreeSet::new())),
         ("tracked or present stat", STAT, git.into(), false, None),
         ("tracked or present read", WT, git.into(), false, None),
-        ("missing list", cjin_rows::LIST, git.into(), true, None),
+        ("missing list", cjin_rows::LIST, git.into(), true, Some(BTreeSet::new())),
         ("missing read under a produced out", WT, build.join("a-x/out/f"), true, Some(BTreeSet::new())),
     ] {
         let mut kinds = BTreeMap::from([(path.clone(), kind)]);
