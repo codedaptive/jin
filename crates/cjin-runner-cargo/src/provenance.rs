@@ -1,4 +1,4 @@
-//! Keep rustc and its children with the unit that wrote the dep-info. Cargo's own reads never enter a unit.
+use super::{kept_build_reads::kept_build_reads, untracked::Untracked, untracked_rows::untracked_rows};
 use super::{compilation::Compilation, key::key, Cargo};
 use super::{snapshot::resolved, build_files::{BuildFiles, combined}};
 use cjin_rows::WT;
@@ -8,9 +8,11 @@ use std::{collections::{BTreeMap, BTreeSet}, time::SystemTime};
 
 impl Cargo<'_> {
     pub(super) fn verify(&self, units: &[Compilation], trace: &Traced, started: SystemTime, meta: &Value)
-        -> Result<BTreeSet<String>, String> {
+        -> Result<(BTreeSet<String>, Option<Untracked>), String> {
         let store = self.reads.ok_or("no build store")?;
         let mut missing = BTreeSet::new();
+        let mut untracked = BTreeSet::new();
+        let mut refusal = None;
         let files = BuildFiles::new(meta, &trace.output, units)?;
         let mut inputs_by_unit = vec![Vec::new(); units.len()];
         let mut edges = vec![BTreeSet::new(); units.len()];
@@ -48,14 +50,20 @@ impl Cargo<'_> {
         for (index, (unit, mut kinds)) in units.iter().zip(paths).enumerate() {
             let identity = key(&unit.message, evaluator.top(), target);
             let prior = self.store.build_reads(store, &identity, &unit.hash);
-            let valid = prior.as_ref().is_some_and(|rows| !rows.is_empty()
+            let prior = prior.filter(|rows| !rows.is_empty()
                 && rows.iter().all(|r| evaluator.current(r) == r.hash));
+            if let Some(rows) = prior.as_ref().filter(|_| unit.fresh) {
+                for name in untracked_rows(rows, self.visible, evaluator) {
+                    refusal.get_or_insert_with(|| cjin_execution::untracked_read(&unit.package, name));
+                    untracked.insert(name.to_owned());
+                }
+            }
             let script = unit.message["target"]["kind"][0] == "custom-build";
             if unit.fresh && (!script || kinds.is_empty()) {
-                if !valid {
-                    missing.insert(unit.package.clone());
+                if let Some(rows) = prior {
+                    inputs_by_unit[index] = rows;
                 } else {
-                    inputs_by_unit[index] = prior.unwrap();
+                    missing.insert(unit.package.clone());
                 }
                 continue;
             }
@@ -77,19 +85,21 @@ impl Cargo<'_> {
             }
             let reads = kinds.keys().cloned().collect();
             let inputs = evaluator.rows_from_reads(&reads, &kinds, self.visible, &BTreeSet::new());
-            if let Some(path) = inputs.untracked.first() {
-                return Err(cjin_execution::untracked_read(&unit.package, path));
-            }
             let mut rows = inputs.rows;
+            for path in inputs.untracked {
+                refusal.get_or_insert_with(|| cjin_execution::untracked_read(&unit.package, &path));
+                rows.push(evaluator.now(WT, &path));
+                untracked.insert(path);
+            }
             if let Some(file) = evaluator.changed_since(&rows, started) {
                 return Err(format!("{file} changed during the Cargo build"));
             }
             if script && unit.fresh {
-                if !valid {
+                let Some(prior) = prior else {
                     missing.insert(unit.package.clone());
                     continue;
-                }
-                rows.extend(prior.unwrap());
+                };
+                rows.extend(prior);
             }
             inputs_by_unit[index] = rows;
             save.push((identity, &unit.hash, index));
@@ -99,13 +109,16 @@ impl Cargo<'_> {
         }
         if missing.is_empty() {
             for (unit, hash, index) in save {
-                let rows = combined(index, &edges, &inputs_by_unit);
-                self.store.save_build_reads(store, &unit, hash, &rows);
+                if let Some(rows) = kept_build_reads(index, &edges, &inputs_by_unit, &untracked) {
+                    self.store.save_build_reads(store, &unit, hash, &rows);
+                } else {
+                    self.store.hold_build_reads(&unit, hash, &combined(index, &edges, &inputs_by_unit));
+                }
             }
         } else {
             missing.extend(units.iter().filter(|u| !u.fresh).map(|u| u.package.clone()));
         }
-        Ok(missing)
+        Ok((missing, refusal.map(|message| (message, untracked))))
     }
 }
 

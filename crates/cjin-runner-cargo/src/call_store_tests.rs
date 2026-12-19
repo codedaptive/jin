@@ -94,6 +94,16 @@ fn stored_reads_survive_failure() {
 }
 
 #[test]
+fn hold_build_reads() {
+    let call = CallStore::default();
+    let store = Store::new(Reply::Data);
+    call.hold_build_reads("unit", "artifact", &[Row::new("wt", "local.rs", "local-hash")]);
+    assert_eq!(call.build_reads(&store, "unit", "artifact"),
+        Some(vec![Row::new("wt", "local.rs", "local-hash")]));
+    assert_eq!(store.calls.get(), 0);
+}
+
+#[test]
 fn save_build_reads() {
     for (case, reply) in [("saved", Reply::Data), ("refused", Reply::Plain)] {
         let call = CallStore::default();

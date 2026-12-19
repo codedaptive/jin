@@ -14,7 +14,8 @@ pub(super) fn flags(ctx: &cjin_execution::Execution<'_>) -> Vec<String> {
 }
 
 impl Cargo<'_> {
-    pub(super) fn compile(&self, workspace: &Path, meta: &Value, packages: &[String]) -> Result<String, String> {
+    pub(super) fn compile(&self, workspace: &Path, meta: &Value, packages: &[String])
+        -> Result<(String, Option<super::untracked::Untracked>), String> {
         let manifest = workspace.join("Cargo.toml").display().to_string();
         let mut args = ["build", "--profile", "test", "--tests", "--bins", "--examples", "--keep-going",
             "--message-format=json", "--manifest-path", &manifest].map(String::from).to_vec();
@@ -30,7 +31,7 @@ impl Cargo<'_> {
         if self.reads.is_none() {
             let args: Vec<_> = args.iter().map(String::as_str).collect();
             let output = super::run_command::run_command_in(&cargo(), &args, self.ctx.evaluator.top(), &self.target_env(workspace))?;
-            return super::library::archives(&output, None);
+            return Ok((super::library::archives(&output, None)?, None));
         }
         let mut cleaned = BTreeSet::new();
         loop {
@@ -39,9 +40,9 @@ impl Cargo<'_> {
             trace.output = super::library::archives(&trace.output, Some(&trace))?;
             self.ctx.evaluator.forget();
             let units = Compilation::from_output(meta, &trace.output)?;
-            let missing = self.verify(&units, &trace, started, meta)?;
+            let (missing, untracked) = self.verify(&units, &trace, started, meta)?;
             if missing.is_empty() {
-                return Ok(trace.output);
+                return Ok((trace.output, untracked));
             }
             let missing: Vec<_> = missing.into_iter().collect();
             for package in &missing {
