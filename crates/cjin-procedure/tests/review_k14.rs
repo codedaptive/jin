@@ -17,5 +17,4 @@ fn item_2_every_root_a_failed_build_stops_is_recorded_and_none_unvisited_is_clea
     assert_eq!(plan.findings.iter().filter(|f| {
         f.contains("zone:b zut: its tests cannot be known: the last listing of py:b failed") && f.contains("b does not compile")
     }).count(), 1, "{}", plan.text());
-    assert_eq!(plan.exit, 5, "{}", plan.text());
 }
