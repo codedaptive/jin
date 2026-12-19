@@ -10,6 +10,7 @@ mod scan_fault;
 use scan_fault::scan_fault;
 #[cfg(test)]
 mod scan_fault_tests;
+mod snapshot;
 mod stop;
 mod verdict;
 pub mod homebrew;

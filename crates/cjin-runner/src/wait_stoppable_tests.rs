@@ -13,6 +13,7 @@ struct ScriptedChild {
     answers: VecDeque<io::Result<Option<ExitStatus>>>,
     stops: usize,
     looks: usize,
+    graces: usize,
 }
 
 impl Waitable for ScriptedChild {
@@ -26,6 +27,10 @@ impl Waitable for ScriptedChild {
 
     fn stop_tree(&mut self) {
         self.stops += 1;
+    }
+
+    fn grace(&mut self) {
+        self.graces += 1;
     }
 }
 
@@ -86,6 +91,7 @@ fn wait_on_reports_exit_stop_deadline_and_error() {
             answers: answers.into(),
             stops: 0,
             looks: 0,
+            graces: 0,
         };
         let actual = wait_on(&mut child, until, || stopped);
         match (actual, expected) {
@@ -95,5 +101,6 @@ fn wait_on_reports_exit_stop_deadline_and_error() {
         }
         assert_eq!(child.stops, stops, "{name}");
         assert_eq!(child.looks, looks, "{name}");
+        assert_eq!(child.graces, usize::from(name == "stop requested"), "{name}");
     }
 }

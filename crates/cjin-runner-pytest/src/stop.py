@@ -1,3 +1,4 @@
+"""End the run cleanly at the invocation's bound, when Jin is told to stop, or once one test passes its own limit, keeping what finished."""
 import signal
 import threading
 import time

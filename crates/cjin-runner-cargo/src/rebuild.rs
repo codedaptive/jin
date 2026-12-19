@@ -14,7 +14,7 @@ pub(super) fn flags(ctx: &cjin_execution::Execution<'_>) -> Vec<String> {
 }
 
 impl Cargo<'_> {
-    pub(super) fn compile(&self, workspace: &Path, meta: &Value, packages: &[String], roots: &[String])
+    pub(super) fn compile(&self, workspace: &Path, meta: &Value, packages: &[String], roots: &[String], reason: &str)
         -> Result<(String, BTreeSet<String>), String> {
         let manifest = workspace.join("Cargo.toml").display().to_string();
         let mut args = ["build", "--profile", "test", "--tests", "--bins", "--examples", "--keep-going",
@@ -30,13 +30,13 @@ impl Cargo<'_> {
         }
         if self.reads.is_none() {
             let args: Vec<_> = args.iter().map(String::as_str).collect();
-            let output = super::run_command::run_command_in(&cargo(), &args, self.ctx.evaluator.top(), &self.target_env(workspace))?;
+            let output = super::run_command::run_command_in(&cargo(), &args, self.ctx.evaluator.top(), &self.target_env(workspace), reason)?;
             return Ok((super::library::archives(&output, None)?, BTreeSet::new()));
         }
         let mut cleaned = BTreeSet::new();
         loop {
             let started = SystemTime::now();
-            let (mut trace, unseen) = self.trace_build(workspace, &args, roots)?;
+            let (mut trace, unseen) = self.trace_build(workspace, &args, roots, reason)?;
             trace.output = super::library::archives(&trace.output, Some(&trace))?;
             self.ctx.evaluator.forget();
             let units = Compilation::from_output(meta, &trace.output)?;
@@ -50,11 +50,11 @@ impl Cargo<'_> {
                     return Err(format!("no matching traced build reads after rebuilding {package}"));
                 }
             }
-            self.clean_packages(workspace, &manifest, &missing)?;
+            self.clean_packages(workspace, &manifest, &missing, reason)?;
         }
     }
 
-    fn trace_build(&self, workspace: &Path, args: &[String], roots: &[String]) -> Result<(Traced, bool), String> {
+    fn trace_build(&self, workspace: &Path, args: &[String], roots: &[String], reason: &str) -> Result<(Traced, bool), String> {
         let mut keep = flags(&self.ctx);
         keep.retain(|key| !WRAPPERS.contains(&key.as_str()));
         keep.extend(["CARGO_TARGET_DIR", "CARGO_BUILD_TARGET_DIR", "CARGO_NET_OFFLINE", "CARGO_BUILD_TARGET",
@@ -63,25 +63,17 @@ impl Cargo<'_> {
         env.extend(self.target_env(workspace));
         let (limit, bounded) = cjin_runner::build_limit();
         let mut trace = self.ctx.tracer.trace(&cargo(), args, self.ctx.evaluator.top(), &keep, &env, limit, self.ctx.tools);
-        if trace.over_limit && trace.code.is_none() && cjin_runner::stop_requested() {
+        if cjin_runner::stop_requested() {
             return Err(cjin_runner::told_to_stop("the Cargo build"));
         }
-        if bounded && trace.over_limit {
-            return Err("the Cargo build was stopped at the bound --within gave this invocation, with every process it \
-                started; nothing it built was used. Give a larger --within, or none.".into());
-        }
         if trace.over_limit {
-            let reason = if self.listing_only { "listing-timeout" } else { "build-timeout" };
-            return Err(format!("4:the Cargo build passed its deadline and was stopped with every process it started; \
-                nothing it built was used ({reason}). Slower path: a longer [limits] build."));
+            return Err(cjin_runner::stopped_text("the Cargo build", limit, bounded, reason));
         }
         let unseen = !trace.unseen.is_empty();
         trace.unseen.retain(|entry| cjin_tracer::accepted_unseen(entry).is_none());
         self.protected.lock().unwrap_or_else(|e| e.into_inner()).extend(cjin_execution::take_protected(&mut trace.unseen));
         for entry in &trace.unseen {
-            if !entry.ends_with(" (TraceForbidden)") {
-                self.faults.record(entry, roots);
-            }
+            self.faults.record(entry, roots);
         }
         if !trace.leftovers.is_empty() {
             return Err(format!("incomplete Cargo build trace: live children {:?}", trace.leftovers));

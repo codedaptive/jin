@@ -71,8 +71,8 @@ fn execute_refuses_a_run_whose_declared_outside_file_changed() {
         };
         match execute(&ctx, &case, SystemTime::UNIX_EPOCH, command, |_| Ok(()), &|_| {}, &|_| {}) {
             Err(refused) if pending => {
-                assert!(matches!(refused.error, RunError::Pending { tree_changed: true, retry_on_change: Some(ref rows), .. }
-                    if rows.iter().any(|r| r.kind == OUT && r.name == MODEL)), "{label}: {:?}", refused.error);
+                assert!(matches!(refused.error, RunError::Pending { tree_changed: true, retry_on_change: None, .. }),
+                    "{label}: {:?}", refused.error);
             }
             Ok(_) if !pending => {}
             Err(refused) => mismatches.push(format!("{label}: {:?}", refused.error)),

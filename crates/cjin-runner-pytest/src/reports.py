@@ -1,5 +1,6 @@
 """Keep case diagnostics separate from the complete process trace."""
 reports = {}
+skipped_collectors = {}
 subtests_failed = {}
 active = None
 case_reads = {}
@@ -17,6 +18,14 @@ def case_input(event, args):
 
 
 class CaseReports:
+    def pytest_collectreport(self, report):
+        if report.skipped:
+            skipped_collectors[report.nodeid] = report.longreprtext
+
+    def pytest_sessionfinish(self, session, exitstatus):
+        if exitstatus == pytest.ExitCode.NO_TESTS_COLLECTED and selected_nodes and collection_skips().keys() == selected_nodes:
+            session.exitstatus = pytest.ExitCode.OK
+
     def pytest_runtest_logstart(self, nodeid, location):
         global active
         active = nodeid
@@ -52,10 +61,19 @@ class CaseReports:
                 stream.write(json.dumps([report.nodeid, outcome, text, round(report.duration * 1000)]) + "\n")
 
 
+def collection_skips():
+    rows = {}
+    for collector, text in skipped_collectors.items():
+        for node in selected_nodes.difference(reports):
+            if node.startswith((collector + "::", collector + "/")):
+                rows[node] = ("skipped", text, 0, [])
+    return rows
+
+
 def results():
     """Invalid or repeated phase sequences force an isolated retry; the test a stop cut short has no result. A failed
-    call stays a failure whatever its teardown."""
-    rows = {}
+    call stays a failure whatever its teardown. Phase and collection skips produce rows."""
+    rows = collection_skips()
     for node, phases in reports.items():
         names, statuses, texts, times = zip(*phases)
         if stopping is not None and names in (("setup",), ("setup", "call")):

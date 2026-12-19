@@ -71,11 +71,13 @@ fn single(
     case: &TestCase, own: Option<(String, String, i64, BTreeSet<String>)>, code: Option<i32>, run: TestRun, unread: bool,
 ) -> Result<TestRun, RunError> {
     let Some((outcome, output, _, _)) = own else {
-        return if unread || run.outcome == "error" {
-            Ok(run)
-        } else {
-            Err(RunError::no_result(&case.id, run_reason(false, code, None, false)))
+        let reason = match run.reason {
+            _ if unread => return Ok(run),
+            Some(Reason::Limit) => return Ok(run),
+            Some(reason @ (Reason::Signal(_) | Reason::Exit(_))) => reason,
+            _ => run_reason(false, code, None, false),
         };
+        return Err(RunError::no_result(&case.id, reason));
     };
     Ok(match (outcome.as_str(), run.outcome.as_str()) {
         (said, ran) if said == ran => TestRun { reason: Some(Reason::Reported), ..run },

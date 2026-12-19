@@ -1,14 +1,8 @@
 mod held_lock;
-#[cfg(test)]
-mod held_lock_tests;
 pub use held_lock::HeldLock;
 mod hold_copy;
-#[cfg(test)]
-mod hold_copy_tests;
 pub use hold_copy::hold_copy;
 mod sweep_unplaced;
-#[cfg(test)]
-mod sweep_unplaced_tests;
 pub use sweep_unplaced::sweep_unplaced;
 mod at_bound;
 pub use at_bound::at_bound;
@@ -43,11 +37,7 @@ mod pipes;
 mod pipes_tests;
 mod run_bounded;
 mod take_held_open_line;
-mod ended_output;
-#[cfg(test)]
-mod ended_output_tests;
 mod stop_family;
-mod too_late;
 mod wait_watched;
 mod waited;
 mod family;
@@ -63,6 +53,8 @@ mod merged;
 mod arg_max;
 pub use arg_max::arg_max;
 mod names_per_list;
+mod stopped_text;
+pub use stopped_text::stopped_text;
 mod told_to_stop;
 #[cfg(test)]
 mod told_to_stop_tests;

@@ -23,10 +23,10 @@ impl Swift<'_> {
         let package = self.package(runner, &file)?;
         let found = package.test_target_of(&file).ok_or_else(|| RunError::unknown(&case.id))?;
         let (target, module) = (found.name.clone(), found.module.clone());
-        let built = self.build(runner, &package).map_err(|e| {
-            let stopped = cjin_runner::stop_requested() && cjin_runner::ended_by_stop(&e);
-            if stopped || e.starts_with("4:") || cjin_runner::at_bound(&e) { e } else { format!("4:{e}") }
-        })?;
+        let tool_fault = |e: String| RunError::from(
+            if e.starts_with("4:") || cjin_runner::at_bound(&e) || cjin_runner::ended_by_stop(&e) { e } else { format!("4:{e}") },
+        );
+        let built = self.build(runner, &package, "build-timeout").map_err(tool_fault)?;
         let swift = self.swift(Some(runner));
         let scratch = self.scratch(&package.root)?;
         std::fs::create_dir_all(ctx.state).map_err(|e| format!("4:cannot prepare a swift run: {e}"))?;
@@ -134,6 +134,14 @@ impl Swift<'_> {
                 if cases.len() > 1 {
                     return RunError::unknown(id);
                 }
+                let listed_now = |name: &str| -> Result<bool, String> {
+                    Ok(self.listed_now(&swift, &scratch, &package.root)?.lines().any(|line| line.trim() == name))
+                };
+                match listed_now(&ids[missing]) {
+                    Err(e) => return tool_fault(e),
+                    Ok(false) => return RunError::gone(id),
+                    Ok(true) => {}
+                }
                 #[cfg(unix)]
                 let signal = std::os::unix::process::ExitStatusExt::signal(&status);
                 #[cfg(not(unix))]
@@ -141,12 +149,13 @@ impl Swift<'_> {
                 RunError::no_result(id, run_reason(false, status.code(), signal, false))
             }));
         }
-        let failed = found.iter().flatten().any(|end| end.outcome != "pass");
+        let failed = found.iter().flatten().any(|end| matches!(end.outcome.as_str(), "fail" | "error"));
         if !status.success() && !failed {
             if cases.len() > 1 {
                 return Err(RunError::unknown(&case.id));
             }
-            let why = format!("swift test exited with {status} though the test passed");
+            let said = if found.iter().flatten().any(|end| end.outcome == "skipped") { "was skipped" } else { "passed" };
+            let why = format!("swift test exited with {status} though the test {said}");
             return Ok(vec![TestRun { reason: Some(Reason::Unclear), why, output, ..base }]);
         }
         let own: f64 = found.iter().flatten().map(|end| end.seconds).sum();

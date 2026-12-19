@@ -6,6 +6,7 @@ trait Waitable {
     fn try_wait(&mut self) -> std::io::Result<Option<ExitStatus>>;
     fn look(&mut self);
     fn stop_tree(&mut self);
+    fn grace(&mut self) {}
 }
 
 struct Watched<'a> {
@@ -27,6 +28,11 @@ impl Waitable for Watched<'_> {
         self.family.end(self.child.id());
         crate::stop_tree(self.child);
     }
+
+    fn grace(&mut self) {
+        #[cfg(unix)]
+        crate::give_grace::give_grace(self.child, &mut self.family);
+    }
 }
 
 fn wait_on(
@@ -37,6 +43,7 @@ fn wait_on(
     let mut next_look = Instant::now();
     loop {
         if stopped() {
+            child.grace();
             child.stop_tree();
             return Ok(WaitEnd::Stopped);
         }

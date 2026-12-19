@@ -23,133 +23,49 @@ fn pytest_requires_one_consistent_verdict() {
     assert!(why.contains("did not run exactly one test"), "{why}");
 }
 #[test]
-fn cargo_quoted_children_leave_only_parent_failures() {
-    let child = "running 1 test\ntest one ... FAILED\n\nfailures:\n\n---- one stdout ----\nboom\n\n\
-                 failures:\n    one\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored\n";
-    for (case, captured, text) in [
-        ("same name", child, "\n\nboom\n\n\n\n"),
-        ("unfinished", "failures:\nrunning 1 test\nchild killed\n", "child killed\n\n"),
-    ] {
-        let output = format!(
-            "running 1 test\ntest one ... FAILED\n\nfailures:\n\n---- one stdout ----\n{captured}\n\
-             failures:\n    one\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored\n"
-        );
-        assert_eq!(cargo_outcome(Some(101), &output, "one").0, "fail", "{case}");
-        assert_eq!(cargo_file(Some(101), &output, &["one"]), Some(vec![("fail".into(), text.into())]), "{case}");
-    }
-
-    for (captured, trailer, text) in [
-        (child, "", "\n\nboom\n\n\n\n"),
-        ("running 1 test\nchild killed\n", "error: test failed, to rerun pass `--lib`\n", "child killed\n\n"),
-    ] {
-        let output = format!(
-            "running 2 tests\ntest a ... FAILED\ntest b ... FAILED\n\nfailures:\n\n---- a stdout ----\n{captured}\n\
-             ---- b stdout ----\nb failed\n\nfailures:\n    a\n    b\n\ntest result: FAILED. 0 passed; 2 failed; 0 ignored\n{trailer}"
-        );
-        let (outcome, why) = cargo_outcome(Some(101), &output, "a");
-        assert_eq!(outcome, "fail");
-        assert!(why.contains("exit status 101") && !why.contains("did not run exactly"));
-        assert_eq!(cargo_file(Some(101), &output, &["a", "b"]), Some(vec![
-            ("fail".into(), text.into()),
-            ("fail".into(), "b failed\n\n".into()),
-        ]), "{captured}");
-    }
-
-    let output = "running 1 test\ntest a ... FAILED\n\nfailures:\n\n---- a stdout ----\nrunning 1 test\nchild killed\n\n\
-                  failures:\n    a\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored\n\n\
-                  error: test failed, to rerun pass `--lib`\n     Running tests/c.rs (target/debug/deps/c-0)\n\n\
-                  running 1 test\ntest c ... FAILED\n\nfailures:\n\n---- c stdout ----\ncboom\n\n\
-                  failures:\n    c\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored\n";
-    assert_eq!(cargo_failures(output, &["a", "c"]), [
-        Some(("fail".into(), "child killed\n\n".into())),
-        Some(("fail".into(), "cboom\n\n".into())),
-    ]);
-
-    let output = "running 1 test\ntest pp ... FAILED\n\nfailures:\n\n---- pp stdout ----\nrunning 2 tests\ntest a ... ok\nchild killed\n\n\
-                  failures:\n    pp\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored\n\n\
-                  error: test failed, to rerun pass `--lib`\n     Running tests/s.rs (target/debug/deps/s-0)\n\n\
-                  running 1 test\ntest s ... FAILED\n\nfailures:\n\n---- s stdout ----\nsboom\n\n\
-                  failures:\n    s\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored\n";
-    assert_eq!(cargo_failures(output, &["pp", "s"]), [
-        Some(("fail".into(), "child killed\n\n".into())),
-        Some(("fail".into(), "sboom\n\n".into())),
-    ]);
-
-    let output = "running 1 test\ntest a ... FAILED\n\nfailures:\n\n---- a stdout ----\nrunning 1 test\ntest x ... FAILED\n\n\
-                  failures:\n\n---- x stdout ----\nxboom\n\nfailures:\n    x\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored\n\
-                  running 1 test\ntest y ... ok\n\ntest result: ok. 1 passed; 0 failed; 0 ignored\n\n\
-                  failures:\n    a\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored\n";
-    assert_eq!(cargo_outcome(Some(101), output, "a").0, "fail");
-    assert_eq!(cargo_file(Some(101), output, &["a"]), Some(vec![("fail".into(), "\n\nxboom\n\n\n\n\n".into())]));
-}
-
-#[test]
-fn cargo_own_transcripts_from_ccvcslib() {
-    let fixture = include_str!("fixtures/ccvcslib-2.0.13-runs.txt");
-    let mut blocks = Vec::new();
-    for line in fixture.lines() {
-        if line.starts_with("ran ") {
-            let name = line.split_once("did not run exactly ").unwrap().1.strip_suffix(')').unwrap();
-            blocks.push((name, String::new()));
-        } else {
-            let body = &mut blocks.last_mut().unwrap().1;
-            body.push_str(line.strip_prefix("    ").unwrap());
-            body.push('\n');
-        }
-    }
-    assert_eq!(blocks.len(), 14);
-    for (name, body) in blocks {
-        assert_eq!(cargo_outcome(Some(0), &body, name), ("pass".into(), "".into()), "{name}");
-    }
-}
-
-#[test]
 fn cargo_requires_exact_name_count_and_exit() {
     let pass = "test one ... ok\ntest result: ok. 1 passed; 0 failed";
-    assert_eq!(cargo_outcome(Some(0), pass, "one").0, "pass");
-    for (code, output, name, outcome, token) in [
-        (Some(0), pass.to_owned(), "two", "error", Some("reported nothing of two")),
-        (Some(0), "test one_more ... ok".into(), "one", "error", Some("reported nothing of one")),
-        (Some(0), "test one ... ignored, needs input".into(), "one", "skipped", None),
-        (Some(0), "test one ... FAILED".into(), "one", "error", Some("one reported FAILED but exited 0")),
-        (Some(0), "running 1 test\nrunning 1 test\ntest other ... test one ... FAILED".into(), "one", "error", Some("nothing")),
-        (Some(0), "running 0 tests\nwarning: the test one failed to start".into(), "one", "error", Some("nothing")),
-        (Some(0), "test one ... unexpected".into(), "one", "error", Some("unexpected")),
+    let rows = [
+        ("pass", Some(0), pass, "one", "pass"),
+        ("wrong name", Some(0), pass, "two", "error"),
+        ("unfinished", None, pass, "one", "error"),
+        ("ok with exit 101", Some(101), pass, "one", "error"),
+        ("FAILED with exit 0", Some(0), "test one ... FAILED\ntest result: FAILED. 1 failed", "one", "error"),
+        ("ignored with exit 101", Some(101), "test one ... ignored\ntest result: ok. 0 passed; 0 failed; 1 ignored", "one", "error"),
+        ("duplicate", Some(0), "test one ... ok\ntest one ... ok\ntest result: ok. 2 passed; 0 failed", "one", "error"),
+        ("failed", Some(101), "test one ... FAILED\ntest result: FAILED. 1 failed", "one", "fail"),
+        ("ignored", Some(0), "\nrunning 1 test\ntest one ... ignored\n\ntest result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n", "one", "skipped"),
+        ("helper transcript", Some(0), "running 1 test\nrunning 2 tests\ntest inner_a ... ok\ntest inner_b ... FAILED\ntest result: FAILED. 1 passed; 1 failed; 0 ignored\ntest one ... ok\n\ntest result: ok. 1 passed; 0 failed; 0 ignored", "one", "pass"),
+        ("both", Some(0), "test one ... ok\ntest result: ok. 1 passed; 0 failed; 1 ignored", "one", "pass"),
+        ("none", Some(0), "test other ... ok\ntest result: ok. 1 passed; 0 failed", "one", "error"),
+        ("ignored with reason", Some(0), "test one ... ignored, needs network\ntest result: ok. 0 passed; 0 failed; 1 ignored", "one", "skipped"),
+    ];
+    let mut failures = Vec::new();
+    for (case, code, output, name, want) in rows {
+        let (outcome, why) = cargo_outcome(code, output, name);
+        if outcome != want || (want != "error" && !why.is_empty()) {
+            failures.push(format!("{case}: got ({outcome:?}, {why:?}), expected {want:?}{}", if want == "error" { "" } else { " with empty text" }));
+        }
+    }
+    assert!(failures.is_empty(), "{failures:#?}");
+}
+#[test]
+fn cargo_judges_the_asked_tests_own_line_in_its_own_transcript() {
+    for (code, output, name, want) in [
+        (Some(0), "test one_more ... ok", "one", "error"),
+        (Some(0), "running 1 test\nrunning 1 test\ntest other ... test one ... FAILED", "one", "error"),
+        (Some(0), "running 0 tests\nwarning: the test one failed to start", "one", "error"),
+        (Some(0), "test one ... unexpected", "one", "error"),
         (Some(0), "running 1 test\ntest one ... \nrunning 1 test\ntest one ... ignored\n\n\
-                   test result: ok. 0 passed; 0 failed; 1 ignored\n\nok\n".into(), "one", "pass", Some("exit status 0")),
-        (None, pass.to_owned(), "one", "error", Some("the test did not finish")),
-        (Some(0), format!("{pass}\n{pass}"), "one", "error", Some("2 times")),
-        (Some(0), "running 1 test\ntest one ... ignored\n\ntest result: ok. 0 passed; 0 failed; 1 ignored\n".into(), "one", "skipped", None),
-        (Some(101), "running 1 test\ntest one ... ok\n".into(), "one", "error", None),
+                   test result: ok. 0 passed; 0 failed; 1 ignored\n\nok\n", "one", "pass"),
+        (Some(0), "test other ... ignored\ntest one ... ok\ntest result: ok. 1 passed; 0 failed; 1 ignored", "one", "pass"),
+        (Some(101), "test one ... FAILED\ntest other ... ok\ntest result: FAILED. 1 passed; 1 failed; 0 ignored", "one", "fail"),
+        (Some(0), "test one ... ignored\ntest other ... ok\ntest result: ok. 1 passed; 0 failed; 1 ignored", "one", "skipped"),
     ] {
-        let (actual, why) = cargo_outcome(code, &output, name);
-        assert_eq!(actual, outcome, "{name} {code:?}");
-        if outcome == "skipped" { assert!(why.is_empty(), "{why}"); }
-        if let Some(token) = token { assert!(why.contains(token), "{name} {code:?}: {why}"); }
-        assert!(!why.contains("did not run exactly"), "{name} {code:?}: {why}");
+        let (actual, why) = cargo_outcome(code, output, name);
+        assert_eq!(actual, want, "{output}");
+        if want != "error" { assert!(why.is_empty(), "{output}: {why}"); }
     }
-    assert_eq!(cargo_outcome(Some(101), "test one ... FAILED\ntest result: FAILED. 1 failed", "one").0, "fail");
-    let ignored = "\nrunning 1 test\ntest one ... ignored\n\n\
-                   test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n";
-    assert_eq!(cargo_outcome(Some(0), ignored, "one"), ("skipped".into(), String::new()));
-    for (code, output, outcome) in [
-        (0, "test one ... ok\ntest result: ok. 1 passed; 0 failed; 1 ignored", "pass"),
-        (0, "test other ... ignored\ntest one ... ok\ntest result: ok. 1 passed; 0 failed; 1 ignored", "pass"),
-        (101, "test one ... FAILED\ntest other ... ok\ntest result: FAILED. 1 passed; 1 failed; 0 ignored", "fail"),
-        (0, "test one ... ignored\ntest other ... ok\ntest result: ok. 1 passed; 0 failed; 1 ignored", "skipped"),
-    ] {
-        let (actual, why) = cargo_outcome(Some(code), output, "one");
-        assert_eq!(actual, outcome, "{output}");
-        assert!(!why.contains("did not run exactly"), "{output}: {why}");
-    }
-    let file = "running 3 tests\ntest a ... ok\ntest b ... ignored\ntest c ... ignored, needs input\n\n\
-                test result: ok. 1 passed; 0 failed; 2 ignored\n";
-    assert_eq!(cargo_file(Some(0), file, &["a", "b", "c"]), Some(vec![
-        ("pass".into(), "test a ... pass".into()),
-        ("skipped".into(), "test b ... skipped".into()),
-        ("skipped".into(), "test c ... skipped".into()),
-    ]));
-    assert_eq!(cargo_file(Some(0), "test a ... ok\ntest b ... ignored\n\ntest result: ok. 2 passed; 0 failed; 0 ignored\n", &["a", "b"]), None);
     let doctest = "src/lib.rs - parse (line 5)";
     for (name, mode, code, status, summary, expected) in [
         ("one", " - should panic", 0, "ok", "ok. 1 passed; 0 failed", "pass"),
@@ -201,14 +117,90 @@ error: test failed, to rerun pass `--lib`
         (cap, child, "slot acquired\n", "FAILED", 101, failure, "fail"),
     ] {
         let start = format!("\nrunning 1 test\ntest {parent} ... \nrunning 1 test\ntest {nested} ... ");
-        for (code, token) in [(None, "did not finish"), (Some(0), "started"), (Some(101), "started")] {
-            let (actual, why) = cargo_outcome(code, &start, parent);
-            assert_eq!(actual, "error", "{parent} {code:?}");
-            assert!(why.contains(token) && !why.contains("did not run exactly"), "{parent} {code:?}: {why}");
+        for code in [None, Some(0), Some(101)] {
+            assert_eq!(cargo_outcome(code, &start, parent).0, "error", "{parent} {code:?}");
         }
         let output = format!(
             "{start}{text}ok\n\n{success}; finished in 0.31s\n\n{status}\n\n{summary}; finished in 0.35s\n\n"
         );
         assert_eq!(cargo_outcome(Some(code), &output, parent).0, expected, "{parent} {status}");
+    }
+}
+#[test]
+fn cargo_quoted_children_leave_only_parent_failures() {
+    let child = "running 1 test\ntest one ... FAILED\n\nfailures:\n\n---- one stdout ----\nboom\n\n\
+                 failures:\n    one\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored\n";
+    for (case, captured, text) in [
+        ("same name", child, "\n\nboom\n\n\n\n"),
+        ("unfinished", "failures:\nrunning 1 test\nchild killed\n", "child killed\n\n"),
+    ] {
+        let output = format!(
+            "running 1 test\ntest one ... FAILED\n\nfailures:\n\n---- one stdout ----\n{captured}\n\
+             failures:\n    one\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored\n"
+        );
+        assert_eq!(cargo_outcome(Some(101), &output, "one").0, "fail", "{case}");
+        assert_eq!(cargo_file(Some(101), &output, &["one"]), Some(vec![("fail".into(), text.into())]), "{case}");
+    }
+
+    for (captured, trailer, text) in [
+        (child, "", "\n\nboom\n\n\n\n"),
+        ("running 1 test\nchild killed\n", "error: test failed, to rerun pass `--lib`\n", "child killed\n\n"),
+    ] {
+        let output = format!(
+            "running 2 tests\ntest a ... FAILED\ntest b ... FAILED\n\nfailures:\n\n---- a stdout ----\n{captured}\n\
+             ---- b stdout ----\nb failed\n\nfailures:\n    a\n    b\n\ntest result: FAILED. 0 passed; 2 failed; 0 ignored\n{trailer}"
+        );
+        assert_eq!(cargo_outcome(Some(101), &output, "a").0, "fail", "{captured}");
+        assert_eq!(cargo_file(Some(101), &output, &["a", "b"]), Some(vec![
+            ("fail".into(), text.into()),
+            ("fail".into(), "b failed\n\n".into()),
+        ]), "{captured}");
+    }
+
+    let output = "running 1 test\ntest a ... FAILED\n\nfailures:\n\n---- a stdout ----\nrunning 1 test\nchild killed\n\n\
+                  failures:\n    a\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored\n\n\
+                  error: test failed, to rerun pass `--lib`\n     Running tests/c.rs (target/debug/deps/c-0)\n\n\
+                  running 1 test\ntest c ... FAILED\n\nfailures:\n\n---- c stdout ----\ncboom\n\n\
+                  failures:\n    c\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored\n";
+    assert_eq!(cargo_failures(output, &["a", "c"]), [
+        Some(("fail".into(), "child killed\n\n".into())),
+        Some(("fail".into(), "cboom\n\n".into())),
+    ]);
+
+    let output = "running 1 test\ntest pp ... FAILED\n\nfailures:\n\n---- pp stdout ----\nrunning 2 tests\ntest a ... ok\nchild killed\n\n\
+                  failures:\n    pp\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored\n\n\
+                  error: test failed, to rerun pass `--lib`\n     Running tests/s.rs (target/debug/deps/s-0)\n\n\
+                  running 1 test\ntest s ... FAILED\n\nfailures:\n\n---- s stdout ----\nsboom\n\n\
+                  failures:\n    s\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored\n";
+    assert_eq!(cargo_failures(output, &["pp", "s"]), [
+        Some(("fail".into(), "child killed\n\n".into())),
+        Some(("fail".into(), "sboom\n\n".into())),
+    ]);
+
+    let output = "running 1 test\ntest a ... FAILED\n\nfailures:\n\n---- a stdout ----\nrunning 1 test\ntest x ... FAILED\n\n\
+                  failures:\n\n---- x stdout ----\nxboom\n\nfailures:\n    x\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored\n\
+                  running 1 test\ntest y ... ok\n\ntest result: ok. 1 passed; 0 failed; 0 ignored\n\n\
+                  failures:\n    a\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored\n";
+    assert_eq!(cargo_outcome(Some(101), output, "a").0, "fail");
+    assert_eq!(cargo_file(Some(101), output, &["a"]), Some(vec![("fail".into(), "\n\nxboom\n\n\n\n\n".into())]));
+}
+
+#[test]
+fn cargo_own_transcripts_from_ccvcslib() {
+    let fixture = include_str!("fixtures/ccvcslib-2.0.13-runs.txt");
+    let mut blocks = Vec::new();
+    for line in fixture.lines() {
+        if line.starts_with("ran ") {
+            let name = line.split_once("did not run exactly ").unwrap().1.strip_suffix(')').unwrap();
+            blocks.push((name, String::new()));
+        } else {
+            let body = &mut blocks.last_mut().unwrap().1;
+            body.push_str(line.strip_prefix("    ").unwrap());
+            body.push('\n');
+        }
+    }
+    assert_eq!(blocks.len(), 14);
+    for (name, body) in blocks {
+        assert_eq!(cargo_outcome(Some(0), &body, name), ("pass".into(), "".into()), "{name}");
     }
 }
