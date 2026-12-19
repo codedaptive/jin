@@ -997,6 +997,16 @@ tracer could not be injected into whose signature does not keep the tracer out, 
 and no tool's sandbox holds it. A fault in the tracer never holds its test back either (house rule 3): the result is
 kept, and the program is named with the reason the tracer gave, such as `ReadLost`.
 
+This holds for every program Jin traces, the steps of a build included, and for a trace that fails as a whole.
+
+- **A build whose trace lost reads** is used. Its tests run, and their results are kept. Jin names the program with
+  the reason the tracer gave. What the tests are built from is what the trace did see.
+- **A tracer that cannot start, or a trace Jin cannot read,** is a fault in the tracer for every program of that run.
+  The run goes on untraced, as a tool Jin cannot trace does, and Jin names the fault.
+- **A tracer the system does not let trace** is the system's protection, not a fault in the tracer. The run goes on
+  untraced, as above, and is not named as a fault.
+- **None of these is ever a tool fault that ends the call, or a refusal** (rule 14.6).
+
 The test runs as usual and its result is stored; only the reads the tracer did not see go unobserved. It is never
 held back, and never left without a result, for any of these reasons. A test that a stored result holds back for one
 of these reasons alone, saved by an earlier Jin, is held no longer: it runs at its next selection. A test held back
