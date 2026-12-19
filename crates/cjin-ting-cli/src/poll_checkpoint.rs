@@ -27,8 +27,8 @@ impl CliTing {
             }
             if matches!(state, TingError::Other(_)) {
                 if self.deadline == Some(end) && now + PAUSE >= end {
-                    if let Some((mut child, mut family)) = sync.take() {
-                        family.stop(&mut child);
+                    if let Some((child, family)) = sync.take() {
+                        crate::stop_sync::stop_sync(child, family);
                     }
                     return Err(state);
                 }

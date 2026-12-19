@@ -60,14 +60,14 @@ impl CliTing {
             cjin_runner::held_open_by(&self.program.to_string_lossy(), &holders);
         }
         if cjin_runner::stop_requested() {
-            return Err(crate::told_to_stop::told_to_stop(args));
+            return Err(crate::stopped_call::stopped_call(args));
         }
         let stderr = String::from_utf8_lossy(&stderr).into_owned();
         if !status.success() {
             return Ok((status, String::from_utf8_lossy(&stdout).into_owned(), stderr));
         }
         let grace = cjin_runner::deadline().map_or(Instant::now() + procio::PIPE_GRACE, |bound| bound.min(Instant::now() + procio::PIPE_GRACE));
-        while writer.as_ref().is_some_and(|w| !w.is_finished()) && Instant::now() < grace {
+        while writer.as_ref().is_some_and(|w| !w.is_finished()) && Instant::now() < grace && !cjin_runner::stop_requested() {
             std::thread::sleep(Duration::from_millis(5));
         }
         let sent = match writer {
@@ -76,7 +76,7 @@ impl CliTing {
             None => Ok(()),
         };
         if cjin_runner::stop_requested() {
-            return Err(crate::told_to_stop::told_to_stop(args));
+            return Err(crate::stopped_call::stopped_call(args));
         }
         sent.map_err(|e| TingError::Other(e.to_string()))?;
         Ok((status, String::from_utf8(stdout).map_err(|e| TingError::Other(e.to_string()))?, stderr))

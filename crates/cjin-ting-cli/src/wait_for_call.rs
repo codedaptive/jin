@@ -20,7 +20,7 @@ impl CliTing {
         let started = Instant::now();
         match family.wait(child, end) {
             Ok(WaitEnd::Exited(status)) => Ok(status),
-            Ok(WaitEnd::Stopped) => Err(crate::told_to_stop::told_to_stop(args)),
+            Ok(WaitEnd::Stopped) => Err(crate::stopped_call::stopped_call(args)),
             Ok(WaitEnd::Deadline) if self.past_deadline() => Err(stopped(args)),
             Ok(WaitEnd::Deadline) => {
                 let waited = end.map_or(Default::default(), |end| end.saturating_duration_since(started));

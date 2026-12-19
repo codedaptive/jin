@@ -48,11 +48,17 @@ fn a_ting_answer_read_after_the_stop_is_not_used() {
         cjin_runner::request_stop();
         std::fs::read_to_string(pid_file).unwrap().trim().to_string()
     });
-    let answer = CliTing::new(program, dir.path()).reach(&["a.rs".to_string()]);
+    let answer = CliTing::new(program.clone(), dir.path()).reach(&["a.rs".to_string()]);
     let pid = stopper.join().unwrap();
     let holder = Holder(pid.clone());
     let error = answer.expect_err("a stopped call must discard its answer");
     assert!(error.to_string().contains("because Jin was told to stop"), "{error}");
+    assert!(alive(&pid), "the stop ended a holder left by an exited call");
+    assert_eq!(cjin_runner::take_held_open_line(), Some(format!(
+        "{} exited with its output held open by a process it left (sleep, pid {}); what came later was not read",
+        program.display(), pid
+    )));
+    assert_eq!(cjin_runner::take_held_open_line(), None);
+    assert_eq!(cjin_ting_cli::end_runs_on_stop(), 1, "the call that ended after the stop was not counted among the runs it ended");
     drop(holder);
-    assert!(!alive(&pid), "the holder outlived the test");
 }
