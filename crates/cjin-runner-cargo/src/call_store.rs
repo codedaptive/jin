@@ -34,9 +34,13 @@ impl CallStore {
         Some(self.reads.lock().unwrap_or_else(|e| e.into_inner()).entry(key).or_insert(rows).clone())
     }
 
-    pub(super) fn save_build_reads(&self, store: &dyn BuildReads, unit: &str, artifact: &str, rows: &[Row]) {
+    pub(super) fn hold_build_reads(&self, unit: &str, artifact: &str, rows: &[Row]) {
         self.reads.lock().unwrap_or_else(|e| e.into_inner())
             .insert((unit.into(), artifact.into()), rows.to_vec());
+    }
+
+    pub(super) fn save_build_reads(&self, store: &dyn BuildReads, unit: &str, artifact: &str, rows: &[Row]) {
+        self.hold_build_reads(unit, artifact, rows);
         if !self.unusable.load(Ordering::Acquire) {
             self.missing(store.save_build_reads(unit, artifact, rows));
         }

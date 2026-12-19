@@ -1,4 +1,5 @@
 mod collected;
+mod listing_reads;
 mod failed;
 mod nodes;
 mod notes;
@@ -92,11 +93,7 @@ impl Runner for Pytest<'_> {
             pending(message)
         })?;
         let read = ctx.read_rows(&run);
-        if let Some(file) = read.untracked.first() {
-            let message = cjin_execution::untracked_read(&format!("Listing {root}"), file);
-            return Err(pending(message));
-        }
-        rows.extend(read.rows);
+        rows.extend(listing_reads::listing_reads(read, &|file| ctx.evaluator.now(cjin_rows::WT, file)));
         rows.extend(ctx.evaluator.list_rows(root));
         for data in run.output.lines().filter_map(|line| line.strip_prefix("CJIN_ENV ")) {
             session_rows(ctx, data, &mut rows).map_err(|message| pending(message))?;
