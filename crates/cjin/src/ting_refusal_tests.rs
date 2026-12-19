@@ -17,7 +17,7 @@ fn ting_refusal_classifies_ting_errors() {
         ),
         (
             "silent",
-            TingError::NotYet { folder: "/r".into(), why: NotYetWhy::Silent },
+            TingError::NotYet { folder: "/r".into(), why: NotYetWhy::Silent(30) },
             "4:Ting did not answer within 30 s about /r: cannot run yet. Run the same command again once Ting answers.",
         ),
         (
