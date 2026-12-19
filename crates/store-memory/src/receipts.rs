@@ -1,4 +1,4 @@
-use super::Memory;
+use super::{selected, Memory};
 use cjin_store::{Receipt, Receipts, REFUSED_RECEIPT};
 use std::collections::BTreeSet;
 
@@ -7,8 +7,9 @@ impl Receipts for Memory {
         self.access("save_receipt", false, |state| {
             let id = receipt.id();
             for held in &receipt.tests {
-                let key = state.runs.iter().find(|(_, runs)| runs.iter().any(|(o, ..)| o.id == held.result)).map(|(k, _)| k.clone());
-                let Some(key) = key.filter(|k| k.0 == held.test) else { continue };
+                let key = selected(&state.runs, Some(std::slice::from_ref(&held.test)))
+                    .find(|(_, runs)| runs.iter().any(|(o, ..)| o.id == held.result)).map(|(k, _)| k.clone());
+                let Some(key) = key else { continue };
                 if state.runs[&key].iter().any(|(obs, forgotten, output, _)| {
                     let Ok(skipped) = cjin_rows::skip(&obs.outcome, || Ok::<_, std::convert::Infallible>([output]));
                     !forgotten && obs.outcome != "pass" && !skipped
