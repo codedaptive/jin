@@ -5,9 +5,9 @@ use std::sync::Mutex;
 type Probe<T> = Box<dyn Fn(&Path) -> Option<T> + Send + Sync>;
 
 pub(super) struct RealPaths {
-    resolve: Probe<PathBuf>,
-    link: Probe<bool>,
-    cache: Mutex<HashMap<PathBuf, Option<PathBuf>>>,
+    pub(super) resolve: Probe<PathBuf>,
+    pub(super) link: Probe<bool>,
+    pub(super) cache: Mutex<HashMap<PathBuf, Option<PathBuf>>>,
 }
 
 impl RealPaths {
@@ -23,25 +23,5 @@ impl RealPaths {
             |p| p.canonicalize().ok(),
             |p| std::fs::symlink_metadata(p).ok().map(|m| m.file_type().is_symlink()),
         )
-    }
-
-    pub(super) fn get(&self, path: &Path) -> Option<PathBuf> {
-        if (self.link)(path)? {
-            return self.cached(path);
-        }
-        match (path.parent(), path.file_name()) {
-            (Some(parent), Some(name)) => Some(self.cached(parent)?.join(name)),
-            _ => self.cached(path),
-        }
-    }
-
-    fn cached(&self, path: &Path) -> Option<PathBuf> {
-        let mut cache = self.cache.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(result) = cache.get(path) {
-            return result.clone();
-        }
-        let result = (self.resolve)(path);
-        cache.insert(path.to_path_buf(), result.clone());
-        result
     }
 }

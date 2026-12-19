@@ -22,8 +22,8 @@ impl RowSource for Evaluator {
         super::stored::declared(&self.outside, path, &self.real)
     }
 
-    /// The next evaluation on this worker reads the tree again after a test may have written.
     fn forget(&self) {
+        self.real.clear();
         self.cache.lock().unwrap_or_else(|e| e.into_inner()).remove(&std::thread::current().id());
     }
 

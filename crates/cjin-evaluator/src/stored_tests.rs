@@ -3,6 +3,26 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
+#[test]
+fn declared_resolves_a_redirected_parent_after_clear() {
+    let resolves = Arc::new(AtomicUsize::new(0));
+    let count = Arc::clone(&resolves);
+    let real = RealPaths::new(
+        move |path| match count.fetch_add(1, Ordering::SeqCst) {
+            0 => Some(path.to_path_buf()),
+            _ => Some(PathBuf::from("ext/src")),
+        },
+        |_| Some(false),
+    );
+    let outside = [PathBuf::from("ext")];
+    let path = Path::new("top/src/file.rs");
+    assert!(!super::declared(&outside, path, &real));
+    assert_eq!(resolves.load(Ordering::SeqCst), 1);
+    real.clear();
+    assert!(super::declared(&outside, path, &real));
+    assert_eq!(resolves.load(Ordering::SeqCst), 2);
+}
+
 #[cfg(unix)]
 #[test]
 fn declared_checks_a_large_stored_set_without_a_realpath_per_row() {
