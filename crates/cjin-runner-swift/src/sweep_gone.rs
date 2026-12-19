@@ -1,3 +1,4 @@
+use cjin_runner::HeldLock;
 use std::{fs, io, path::Path};
 
 pub(crate) fn sweep_gone(work: &Path) {
@@ -12,7 +13,7 @@ pub(crate) fn sweep_gone(work: &Path) {
     }
 }
 
-fn lock_slots(key: &Path) -> io::Result<Vec<fs::File>> {
+fn lock_slots(key: &Path) -> io::Result<Vec<HeldLock>> {
     let mut locks = Vec::new();
     for package in fs::read_dir(key)? {
         let package = package?;
@@ -23,8 +24,7 @@ fn lock_slots(key: &Path) -> io::Result<Vec<fs::File>> {
             let path = slot.path().join(".cjin-lock");
             if path.try_exists()? {
                 let lock = fs::File::options().read(true).write(true).open(path)?;
-                lock.try_lock().map_err(io::Error::from)?;
-                locks.push(lock);
+                locks.push(HeldLock::try_hold(lock)?);
             }
         }
     }

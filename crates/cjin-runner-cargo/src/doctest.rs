@@ -4,7 +4,6 @@ use super::{cargo, run_command::run_command_in, CargoBuild};
 use std::path::Path;
 
 impl CargoBuild {
-    /// Uses the workspace listing when available, otherwise asks this package alone.
     pub(super) fn doc_names(&self, top: &Path, root: &str) -> Result<Vec<String>, String> {
         if let Some(names) = &self.doctests {
             return Ok(names.clone());
@@ -15,6 +14,7 @@ impl CargoBuild {
             &["test", "--doc", "--manifest-path", &manifest.to_string_lossy(), "--", "--list", "--format", "terse"],
             top,
             &[("CARGO_TARGET_DIR".into(), self.target_dir.display().to_string())],
+            "listing-timeout",
         )?;
         Ok(out.lines().filter_map(|l| l.strip_suffix(": test")).map(String::from).collect())
     }

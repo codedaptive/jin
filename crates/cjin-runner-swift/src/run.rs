@@ -23,9 +23,10 @@ impl Swift<'_> {
         let package = self.package(runner, &file)?;
         let found = package.test_target_of(&file).ok_or_else(|| RunError::unknown(&case.id))?;
         let (target, module) = (found.name.clone(), found.module.clone());
-        let built = self.build(runner, &package).map_err(|e| {
-            if e.starts_with("4:") { e } else { format!("4:{e}") }
-        })?;
+        let tool_fault = |e: String| RunError::from(
+            if e.starts_with("1:") || e.starts_with("4:") || cjin_runner::at_bound(&e) || cjin_runner::ended_by_stop(&e) { e } else { format!("4:{e}") },
+        );
+        let built = self.build(runner, &package, "build-timeout").map_err(tool_fault)?;
         let swift = self.swift(Some(runner));
         let scratch = self.scratch(&package.root)?;
         std::fs::create_dir_all(ctx.state).map_err(|e| format!("4:cannot prepare a swift run: {e}"))?;
@@ -43,13 +44,16 @@ impl Swift<'_> {
         command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
         self.note(UNTRACED);
         let started = Instant::now();
+        if cjin_runner::stop_requested() {
+            return Err(RunError::Bounded { message: cjin_runner::told_to_stop(&case.id), kept: vec![None; cases.len()] });
+        }
         let mut child = cjin_runner::own_group(&mut command).spawn().map_err(|e| format!("4:{swift} test: {e}"))?;
         let (pipes, watch) = cjin_runner::Pipes::watched(&mut child, test_ended);
         let (limit, by_bound) = cjin_runner::test_limit(cases.len());
         let waited = wait_watched(&mut child, limit, (cases.len() > 1).then_some((&watch, TEST_DEADLINE)))?;
         let status = match waited {
             Waited::Exited(status) => Some(status),
-            Waited::Limit | Waited::Quiet => None,
+            Waited::Limit | Waited::Quiet | Waited::Told => None,
         };
         let wall = started.elapsed().as_millis() as i64;
         let drained = pipes.drain();
@@ -98,6 +102,9 @@ impl Swift<'_> {
             if waited == Waited::Quiet {
                 return Err(RunError::Partial(finished(&ids, &ended, &base)));
             }
+            if waited == Waited::Told {
+                return Err(RunError::Bounded { message: cjin_runner::told_to_stop(&case.id), kept: finished(&ids, &ended, &base) });
+            }
             if by_bound {
                 return Err(RunError::Bounded { message: cjin_runner::stopped_at_bound(&case.id, limit), kept: finished(&ids, &ended, &base) });
             }
@@ -122,14 +129,33 @@ impl Swift<'_> {
         }
         let found: Vec<Option<&End>> = ids.iter().map(|id| ended.get(id)).collect();
         if let Some(missing) = found.iter().position(Option::is_none) {
-            return Err(reported(&ids, &ended, &base).unwrap_or_else(|| RunError::unknown(&cases[missing].id)));
+            return Err(reported(&ids, &ended, &base).unwrap_or_else(|| {
+                let id = &cases[missing].id;
+                if cases.len() > 1 {
+                    return RunError::unknown(id);
+                }
+                let listed_now = |name: &str| -> Result<bool, String> {
+                    Ok(self.listed_now(&swift, &scratch, &package.root)?.lines().any(|line| line.trim() == name))
+                };
+                match listed_now(&ids[missing]) {
+                    Err(e) => return tool_fault(e),
+                    Ok(false) => return RunError::gone(id),
+                    Ok(true) => {}
+                }
+                #[cfg(unix)]
+                let signal = std::os::unix::process::ExitStatusExt::signal(&status);
+                #[cfg(not(unix))]
+                let signal = None;
+                RunError::no_result(id, run_reason(false, status.code(), signal, false))
+            }));
         }
-        let failed = found.iter().flatten().any(|end| end.outcome != "pass");
+        let failed = found.iter().flatten().any(|end| matches!(end.outcome.as_str(), "fail" | "error"));
         if !status.success() && !failed {
             if cases.len() > 1 {
                 return Err(RunError::unknown(&case.id));
             }
-            let why = format!("swift test exited with {status} though the test passed");
+            let said = if found.iter().flatten().any(|end| end.outcome == "skipped") { "was skipped" } else { "passed" };
+            let why = format!("swift test exited with {status} though the test {said}");
             return Ok(vec![TestRun { reason: Some(Reason::Unclear), why, output, ..base }]);
         }
         let own: f64 = found.iter().flatten().map(|end| end.seconds).sum();
@@ -151,14 +177,11 @@ fn finished(ids: &[String], ended: &std::collections::BTreeMap<String, End>, bas
 }
 
 fn result(end: &End, base: &TestRun, overhead: i64) -> TestRun {
-    let (outcome, why) = match end.outcome.as_str() {
-        "skipped" => ("error".to_string(), "the test was skipped when run, so it proves nothing".to_string()),
-        other => (other.to_string(), end.why.clone()),
-    };
+    let why = if end.outcome == "skipped" { String::new() } else { end.why.clone() };
     let own_ms = (end.seconds * 1000.0) as i64;
     let mut run = TestRun {
         reason: Some(run_reason(end.reported, None, None, false)),
-        outcome, why, output: end.output.clone(), duration_ms: overhead + own_ms, ..base.clone()
+        outcome: end.outcome.clone(), why, output: end.output.clone(), duration_ms: overhead + own_ms, ..base.clone()
     };
     past_limit(&mut run, own_ms);
     run
@@ -171,3 +194,7 @@ fn reported(ids: &[String], ended: &std::collections::BTreeMap<String, End>, bas
     }).collect();
     kept.iter().any(Option::is_some).then_some(RunError::Partial(kept))
 }
+
+#[cfg(test)]
+#[path = "run_tests.rs"]
+mod tests;

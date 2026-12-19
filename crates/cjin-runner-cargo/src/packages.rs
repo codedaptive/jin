@@ -1,13 +1,8 @@
-//! The packages of the cargo workspaces a runner's roots lie in, as cargo lists them.
 use super::build_cargo::cargo;
 use super::run_command::run_command;
 use std::collections::BTreeMap;
 use std::path::Path;
 
-/// Every package of the cargo workspace holding each of `roots`, from `cargo metadata --no-deps`, read once per
-/// workspace: its name, its folder relative to `top` with `/` separators (empty at the top), and the folders of the
-/// packages inside `top` it depends on (normal, dev and build dependencies given by path). A package outside `top`
-/// is left out. Sorted by folder.
 pub fn packages(top: &Path, roots: &[String]) -> Result<Vec<(String, String, Vec<String>)>, String> {
     let canonical = top.canonicalize().unwrap_or_else(|_| top.to_path_buf());
     let relative = |folder: &Path| -> Option<String> {
@@ -26,7 +21,7 @@ pub fn packages(top: &Path, roots: &[String]) -> Result<Vec<(String, String, Vec
         if !manifest.is_file() {
             continue;
         }
-        let text = run_command(&cargo(), &["metadata", "--no-deps", "--format-version", "1", "--manifest-path", &manifest.to_string_lossy()], top)?;
+        let text = run_command(&cargo(), &["metadata", "--no-deps", "--format-version", "1", "--manifest-path", &manifest.to_string_lossy()], top, "listing-timeout")?;
         let meta: serde_json::Value = serde_json::from_str(&text).map_err(|e| format!("cargo metadata: {e}"))?;
         let workspace = meta["workspace_root"].as_str().unwrap_or_default().to_string();
         if workspaces.contains(&workspace) {
