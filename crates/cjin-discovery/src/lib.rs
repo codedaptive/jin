@@ -1,3 +1,4 @@
+mod gone_tests;
 mod missing_store;
 pub use missing_store::MissingStore;
 
@@ -69,7 +70,13 @@ pub fn discover_all<'a>(
                                 continue;
                             }
                             refused.messages.push(format!("{source}: {}", error.trim_start_matches("3:")));
-                            let cause = gone_files(current, db, &db.inventories_of(&source)?, error);
+                            let cause = match error.strip_prefix("1:") {
+                                Some(build) => match gone_files(current, db, &db.inventories_of(&source)?, build.to_owned()) {
+                                    cause if cause.starts_with("1:") => cause,
+                                    cause => format!("1:{cause}"),
+                                },
+                                None => error,
+                            };
                             refused.fatal.get_or_insert_with(|| listing_cause(cause));
                             continue;
                         }
@@ -96,7 +103,8 @@ pub fn discover_all<'a>(
                                 refused.messages.push(reason.clone());
                                 reason
                             };
-                            tests.extend(stored.into_iter().flat_map(|inv| inv.tests));
+                            let gone = gone_tests::gone_tests(select(&runner.kind), runner, &stored, current)?;
+                            tests.extend(stored.into_iter().flat_map(|inv| inv.tests).filter(|id| !gone.contains(id)));
                             let mut seen = std::collections::BTreeSet::new();
                             refused.pending.extend(tests.iter().filter(|id| seen.insert(*id))
                                 .filter_map(|id| TestCase::parse(id, runner)).map(|case| (case, vec![reason.clone()])));
