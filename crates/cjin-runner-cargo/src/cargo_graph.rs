@@ -12,18 +12,6 @@ pub(super) enum Compilation {
     Product { dev: bool },
 }
 
-/// The rows of every local (path or workspace) package the package at `root` links or builds with, its own library
-/// included: what the compiler read for it in this invocation's build and its manifest (ruling 79: a README or an
-/// unrelated file never makes a result stale), or, for a package this invocation did not build or whose build script
-/// cargo reruns for any of its files, each of its sources as git sees them (tracked, or new and not ignored) (its
-/// `tests/`, `benches/` and `examples/` left out, and nested packages) and manifest. A package outside the worktree has rows only when
-/// `jin.toml` declares its folder under `outside`: other repositories' source never makes a result stale. Tests and examples include the root’s dev-dependencies; for other packages, normal and build dependencies (procedural macros
-/// and build scripts among them). Also whether the root has a library.
-///
-/// With `links` (the packages, by cargo's id, whose library a unit's compiler read: what it really links, from its
-/// traced build reads; `Cargo::linked`), only those packages, and the root's build script, which runs for each of its
-/// targets: no other dependency of the package and not the root's own library unless the unit links it (the k13
-/// review). Without (an untraced build), every package the package reaches.
 pub(super) fn cargo_graph(runner: &Cargo, root: &str, unit: Compilation, links: Option<&BTreeSet<String>>)
     -> Result<(Vec<Row>, bool), String> {
     let dev = !matches!(unit, Compilation::Product { dev: false });
@@ -77,15 +65,13 @@ fn rel(runner: &Cargo, dir: &Path) -> Option<String> {
     dir.strip_prefix(runner.ctx.evaluator.top()).ok().map(|r| r.to_string_lossy().replace('\\', "/"))
 }
 
-/// The files (tracked, or new and not ignored) of the package in `dir` that build it: everything but its `tests/`, `benches/` and `examples/`
-/// and the packages nested in it.
 fn package_rows(runner: &Cargo, dir: &str, local_dirs: &[String]) -> Vec<Row> {
     let prefix = if dir.is_empty() { String::new() } else { format!("{dir}/") };
     let nested: Vec<String> =
         local_dirs.iter().filter(|d| d.as_str() != dir && d.starts_with(&prefix)).map(|d| format!("{d}/")).collect();
     let skipped = ["tests/", "benches/", "examples/"].map(|s| format!("{prefix}{s}"));
-    runner
-        .visible
+    runner.ctx
+        .tracked
         .iter()
         .filter(|f| f.starts_with(&prefix))
         .filter(|f| !skipped.iter().any(|s| f.starts_with(s.as_str())) && !nested.iter().any(|n| f.starts_with(n.as_str())))

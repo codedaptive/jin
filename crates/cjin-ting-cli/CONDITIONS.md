@@ -12,8 +12,9 @@ The shared suite is in `cjin-ting-contract`.
 | `test_files`, `reach` | An absent index names the initialization command | `uninitialized_repository_names_the_init_command` |
 | `reach`, `passage` | Empty changes and passage need no executable | `missing_program_only_affects_remote_queries` |
 | `parse_tests` | Preserves declared words and absent levels | `listing_preserves_words_and_nulls` |
-| `parse_reach` | Accepts omitted test levels and uncertainty | `optional_reach_fields_can_be_absent` |
-| `parse_reach` | Keeps Ting's completeness reasons and stale files as Ting gave them; an unsettled read has no tests and its `cut-short` reason | `reasons_and_stale_files_are_kept_as_ting_gave_them` |
+| `parse_reach` | Keeps test levels (including absent levels), uncertainty, completeness reasons and stale files as Ting gave them | `reach_answers` |
+| `parse_reach` | An answer missing `affectedTests` or `completeness.complete`, or naming a field Jin reads in `notReadInTime`, is not ready. Jin reports Ting's `cut-short`, `not-run` or `incomplete-index` reason when present, otherwise the affected fields | `reach_answers` |
+| `parse_reach` | A `notReadInTime` value other than an array of strings, or a read field of the wrong type, is a state Jin does not know; an answer that is not JSON is plain text | `reach_answers` |
 | `Note::stops, Reach::stops, remarks` | Only an incomplete index, a stale file, a cut-short answer or an unrun query stops; other notes are remarks | `only_an_incomplete_stale_cut_short_or_unrun_answer_stops` |
 | `declared` | Answers from `ccting query --json`, keeping only functions and methods of exactly that name | `both_answer_the_same_questions` |
 | `run` | A call still running at the invocation's deadline (`with_deadline`, `prove --within`) is stopped and says so | `cjin: the_bound_holds_through_a_ting_call_that_never_ends` |

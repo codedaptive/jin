@@ -1,0 +1,13 @@
+use cjin_cases::ToolFault;
+use cjin_report::Report;
+
+pub(crate) fn named_fault(report: &mut Report) {
+    if report.exit != 4 || !report.faults.is_empty() {
+        return;
+    }
+    report.add_fault(
+        report.refusal.as_deref()
+            .and_then(|refusal| refusal.lines().rev().find_map(ToolFault::from_text))
+            .unwrap_or_else(ToolFault::internal),
+    );
+}

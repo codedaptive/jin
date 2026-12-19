@@ -13,7 +13,7 @@ use store_memory::Memory;
 struct Source;
 
 impl RowSource for Source {
-    fn top(&self) -> &Path { Path::new("/nonexistent-amk-placement") }
+    fn top(&self) -> &Path { Path::new(env!("CARGO_MANIFEST_DIR")) }
     fn private(&self, _: &Path) -> bool { false }
     fn declared_outside(&self, _: &Path) -> bool { false }
     fn forget(&self) {}
@@ -32,8 +32,8 @@ impl RowSource for Source {
 fn stored_file_of_uses_only_known_files() {
     let config = JinConfig::default();
     let tracer = tracer_fake::Fake::new([]);
-    let visible = BTreeSet::from(["a/src/m.rs".into()]);
-    let ctx = Execution { config: &config, tracked: &visible, evaluator: &Source, state: Path::new("/nonexistent-amk-placement/state"),
+    let tracked = BTreeSet::from(["a/src/m.rs".into(), "src/lib.rs".into()]);
+    let ctx = Execution { config: &config, tracked: &tracked, evaluator: &Source, state: Path::new("/nonexistent-amk-placement/state"),
         tracer: &tracer, tools: None, events: None };
     let store = Memory::default();
     store.save_build_reads("placed:a", "key", &[Row::new("key", "listing", "")]).unwrap();
@@ -41,9 +41,10 @@ fn stored_file_of_uses_only_known_files() {
         Row::new("place", "r:a/unit/a::known", "a/src/m.rs"),
         Row::new("place", "r:a/unit/a::folder", "a/src/"),
     ]).unwrap();
-    let runner = Cargo::new(ctx, &visible).with_build_reads(&store);
+    let runner = Cargo::new(ctx).with_build_reads(&store);
     runner.placed.lock().unwrap().insert("r:a/unit/a::target".into(), "a/src/".into());
-    let cargo = RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["a".into()], program: None };
+    let cargo = RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["a".into(), "src".into()], program: None };
+    assert!(Source.top().join("src/source.rs").is_file());
     for (id, expected) in [
         ("r:a/unit/a::known", Some("a/src/m.rs")),
         ("r:a/unit/a::folder", None),
@@ -52,6 +53,8 @@ fn stored_file_of_uses_only_known_files() {
         ("r:a/doc/lib::src\\m.rs - example (line 3)", Some("a/src/m.rs")),
         ("r:a/doc/lib::a/src/m.rs - example (line 4)", Some("a/src/m.rs")),
         ("r:a/doc/lib::src/gone.rs - example (line 5)", None),
+        ("r:src/doc/lib::lib.rs - example (line 6)", Some("src/lib.rs")),
+        ("r:src/doc/lib::source.rs - example (line 7)", None),
     ] {
         let case = TestCase::parse(id, &cargo).unwrap();
         assert_eq!(runner.stored_file_of(&case).unwrap().as_deref(), expected, "{id}");

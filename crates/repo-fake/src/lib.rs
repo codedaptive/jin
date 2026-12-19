@@ -1,16 +1,47 @@
-//! A repository with a fixed view of one worktree and its revisions.
-use cjin_repo::{FileStates, Files, Repository};
-use std::collections::BTreeMap;
-/// Supplies the given inventory, file states and the file states of each named revision, without consulting Git.
+mod before_read;
+mod headed;
+pub use headed::Headed;
+
+use before_read::before_read;
+use cjin_repo::{FileStates, Files, LiveSet, Repository};
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
+
 pub struct Fake(pub Files, pub FileStates, pub BTreeMap<String, FileStates>);
+
 impl Repository for Fake {
-    fn files(&self, _: &std::path::Path) -> Result<Files, String> {
+    fn head(&self, _: &Path) -> Result<Option<String>, String> {
+        before_read()?;
+        Ok(None)
+    }
+
+    fn live_set(&self, _: &Path) -> Result<Option<LiveSet>, String> {
+        before_read()?;
+        Ok(None)
+    }
+
+    fn files(&self, _: &Path) -> Result<Files, String> {
+        before_read()?;
         Ok(self.0.clone())
     }
-    fn file_states(&self, _: &std::path::Path) -> Result<FileStates, String> {
+
+    fn left_out_files(&self, _: &Path) -> Result<BTreeSet<String>, String> {
+        before_read()?;
+        Ok(BTreeSet::new())
+    }
+
+    fn file_states(&self, _: &Path) -> Result<FileStates, String> {
+        before_read()?;
         Ok(self.1.clone())
     }
-    fn file_states_at(&self, _: &std::path::Path, rev: &str) -> Result<FileStates, String> {
+
+    fn file_states_at(&self, _: &Path, rev: &str) -> Result<FileStates, String> {
+        before_read()?;
         self.2.get(rev).cloned().ok_or_else(|| format!("{rev} is not a revision here."))
+    }
+
+    fn blobs(&self, _: &Path, _: &[String]) -> Result<BTreeMap<String, Vec<u8>>, String> {
+        before_read()?;
+        Ok(BTreeMap::new())
     }
 }

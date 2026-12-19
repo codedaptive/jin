@@ -21,7 +21,7 @@ impl TargetLock {
             Err(TryLockError::WouldBlock) => {
                 let other = read_holder(&holder);
                 return Err(format!(
-                    "3:the Cargo target {} is in use by {other}; Jin does not wait for another cjin. Run this proof again when \
+                    "{BUSY}{} is in use by {other}; Jin does not wait for another cjin. Run this proof again when \
                      that one has finished, or give each its own build folder (CARGO_TARGET_DIR).", dir.display()
                 ));
             }
@@ -69,7 +69,7 @@ impl Artifacts {
     }
 }
 
-pub(super) const BUSY: &str = "3:the Cargo target ";
+pub(super) const BUSY: &str = "4:the Cargo target ";
 
 impl Cargo<'_> {
     pub fn finish_builds(&self) {
@@ -83,12 +83,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_second_holder_of_a_target_refuses_and_names_the_first() {
+    fn a_second_holder_of_a_target_is_told_who_holds_it() {
         let dir = tempfile::tempdir().unwrap();
         let (mut first, mut second) = (Artifacts::default(), Artifacts::default());
         first.reserve(dir.path(), Path::new("/first")).unwrap();
-        let refusal = second.reserve(dir.path(), Path::new("/second")).unwrap_err();
-        assert!(refusal.starts_with("3:") && refusal.contains(&format!("cjin {} in /first", std::process::id())), "{refusal}");
+        let error = second.reserve(dir.path(), Path::new("/second")).unwrap_err();
+        assert!(error.starts_with("4:") && error.contains(&format!("cjin {} in /first", std::process::id())), "{error}");
         drop(first);
         second.reserve(dir.path(), Path::new("/second")).unwrap();
     }

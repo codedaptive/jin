@@ -1,0 +1,55 @@
+// codechi:test rit
+#[path = "swift/fake.rs"]
+mod fake;
+
+use cjin_cases::{JinConfig, RunnerConfig, TestCase};
+use cjin_evaluator::Evaluator;
+use cjin_execution::Execution;
+use cjin_runner::{RunError, Runner};
+use cjin_runner_swift::Swift;
+use cjin_tracer_procio::Procio;
+use fake::{config, driver, tree, Answer};
+use std::fs;
+
+#[test]
+fn a_stopped_swift_run_launches_no_more_tests() {
+    let tmp = tempfile::tempdir().unwrap();
+    let top = tmp.path().canonicalize().unwrap();
+    let visible = tree(&top, &[
+        ("app/Package.swift", "import PackageDescription\n"),
+        ("app/Sources/A/A.swift", "let value = 1\n"),
+        ("app/Tests/ATests/T.swift", "import A\n"),
+    ]);
+    let described = r#"{"dependencies": [], "products": [], "targets": [
+        {"c99name": "ATests", "name": "ATests", "path": "Tests/ATests", "sources": ["T.swift"], "target_dependencies": ["A"], "type": "test"},
+        {"c99name": "A", "name": "A", "path": "Sources/A", "sources": ["A.swift"], "type": "library"}]}"#;
+    let dumped = r#"{"dependencies": [], "products": [], "targets": [
+        {"name": "ATests", "type": "test", "path": null, "exclude": [], "dependencies": [{"byName": ["A", null]}]},
+        {"name": "A", "type": "regular", "path": null, "exclude": [], "dependencies": []}]}"#;
+    let (program, log) = driver(&top, &[Answer {
+        root: "app", described: Some(described.into()), dumped: Some(dumped.into()),
+    }], "", "echo \"Test Case '-[ATests.ATests testA]' passed (0.001 seconds).\"\n");
+    let (config, jin) = config(&["app"], &program);
+    let state = top.join("state");
+    let evaluator = Evaluator::new(&top).excluding(state.clone());
+    let ctx = Execution { config: &jin, tracked: &visible, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None };
+    let runner = Swift::new(ctx, None, 1);
+    let case = TestCase::parse("r:app/Tests/ATests/T.swift::ATests.ATests/testA", &config).unwrap();
+    let first = runner.run(&case).unwrap();
+    assert_eq!(first.outcome, "pass", "{first:?}");
+    let before = fs::read_to_string(&log).unwrap();
+    assert_eq!(before.lines().filter(|line| line.contains(" test --skip-build ")).count(), 1, "{before}");
+    cjin_runner::request_stop();
+    let stopped = runner.run_file(&[&case]);
+    let after = fs::read_to_string(&log).unwrap();
+    assert_eq!(after, before, "a program was launched after the stop");
+    match stopped {
+        Err(RunError::Bounded { message, kept }) => {
+            assert_eq!(message, cjin_runner::told_to_stop(&case.id));
+            assert!(cjin_runner::ended_by_stop(&message), "{message}");
+            assert_eq!(kept.len(), 1);
+            assert!(kept.iter().all(Option::is_none), "{kept:?}");
+        }
+        other => panic!("expected a told stop, got {other:?}"),
+    }
+}

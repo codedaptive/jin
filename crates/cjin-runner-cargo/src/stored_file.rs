@@ -6,7 +6,7 @@ impl Cargo<'_> {
         if kind == "doc" {
             let path = name.split(" - ").next().unwrap_or_default().replace('\\', "/");
             return Ok([cjin_cases::path_join(root, &path), path].into_iter()
-                .find(|file| self.visible.contains(file)));
+                .find(|file| self.ctx.tracked.contains(file)));
         }
         Ok(self.placement(root, &case.id)?.filter(|file| !file.ends_with('/')))
     }

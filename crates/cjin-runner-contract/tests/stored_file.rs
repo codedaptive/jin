@@ -31,8 +31,8 @@ pub fn check(driver: &Path) {
         tracer: &tracer, tools: None, events: None,
     };
     let store = store_memory::Memory::default();
-    let cargo = Cargo::new(ctx, &tracked).with_build_reads(&store);
-    let swift = Swift::new(ctx, &tracked, None, 1);
+    let cargo = Cargo::new(ctx).with_build_reads(&store);
+    let swift = Swift::new(ctx, None, 1);
     let python = Pytest::new(ctx);
     let fake = runner_fake::Fake::default();
     let check = |runner: &dyn Runner, name, id, expected| {

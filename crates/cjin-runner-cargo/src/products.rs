@@ -1,4 +1,4 @@
-//! Match Cargo outputs to the package and compilation that produced them.
+use super::producer_error::ProducerError;
 use super::{artifacts::Artifacts, build_level_rows, cargo_graph::{cargo_graph, Compilation}, rows_from_dep_info, Cargo};
 use cjin_rows::{Row, WT};
 use serde_json::Value;
@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 #[derive(Clone)]
 pub(super) struct Producer {
     unit: String,
+    unobserved: bool,
     primary: Option<String>,
     pub(super) program: Option<String>,
     pub(super) linked: Vec<Row>,
@@ -28,6 +29,7 @@ impl Producer {
         }
         Self {
             unit: super::key::key(message, top, target_dir),
+            unobserved: false,
             primary: None,
             program: super::compilation::product(message).map(|(kind, name)| format!("{root}/{kind}/{name}")),
             linked: Vec::new(),
@@ -40,8 +42,13 @@ impl Producer {
 
     pub(super) fn stored(&self, runner: &Cargo, hash: &str) -> Result<Option<Vec<Row>>, String> {
         let Some(store) = runner.reads else { return Ok(None) };
-        let Some(rows) = runner.store.build_reads(store, &self.unit, self.primary.as_deref().unwrap_or(hash))
-            .filter(|r| !r.is_empty()) else { return Ok(None) };
+        let rows = if self.unobserved {
+            Vec::new()
+        } else {
+            let Some(rows) = runner.store.build_reads(store, &self.unit, self.primary.as_deref().unwrap_or(hash))
+                .filter(|r| !r.is_empty()) else { return Ok(None) };
+            rows
+        };
         for row in rows.iter().chain(&self.linked) {
             if runner.ctx.evaluator.current(row) != row.hash {
                 return Err(format!("stored build reads changed at {}", row.name));
@@ -50,20 +57,20 @@ impl Producer {
         Ok(Some(rows))
     }
 
-    pub(super) fn rows(&self, runner: &Cargo, hash: &str) -> Result<Vec<Row>, String> {
+    pub(super) fn rows(&self, runner: &Cargo, hash: &str) -> Result<Vec<Row>, ProducerError> {
         let reads = self.stored(runner, hash)?;
         if reads.is_none() && runner.reads.is_some() {
-            return Err("no stored build reads for these artifact bytes".into());
+            return Err(ProducerError::Other("no stored build reads for these artifact bytes".into()));
         }
         if reads.is_none() && self.program.is_some() {
-            return Err("missing build store".into());
+            return Err(ProducerError::Other("missing build store".into()));
         }
         let mut rows = self.compiled(runner)?;
         rows.extend(reads.unwrap_or_default());
         Ok(rows)
     }
 
-    pub(super) fn compiled(&self, runner: &Cargo) -> Result<Vec<Row>, String> {
+    pub(super) fn compiled(&self, runner: &Cargo) -> Result<Vec<Row>, ProducerError> {
         let (mut rows, _) = cargo_graph(runner, &self.root, Compilation::Product { dev: self.dev }, self.links.as_ref())?;
         rows.extend(self.linked.iter().cloned());
         rows.extend(build_level_rows(&runner.ctx, &self.root));
@@ -72,19 +79,22 @@ impl Producer {
             rows.push(evaluator.now(WT, &path.to_string_lossy().replace('\\', "/")));
         }
         let meta = runner.workspace_meta(&self.root)?;
-        let target = Path::new(meta["target_directory"].as_str().ok_or("missing target directory")?);
+        let target = Path::new(meta["target_directory"].as_str().ok_or_else(|| "missing target directory".to_owned())?);
         for info in &self.info {
             if let Some(read) = rows_from_dep_info(info, &self.workspace, target, evaluator, runner.ctx.tracked)? {
                 rows.extend(read);
                 return Ok(rows);
             }
         }
-        Err(format!("{}: the dep-info Cargo wrote for it is gone, so what it was built from is unknown", self.info[0].display()))
+        Err(ProducerError::DepInfoGone(format!(
+            "{}: the dep-info Cargo wrote for it is gone, so what it was built from is unknown", self.info[0].display()
+        )))
     }
 }
 
 impl Artifacts {
-    pub(super) fn collect(&mut self, runner: &Cargo, workspace: &Path, meta: &Value, out: &str, wanted: &[String]) -> Result<(), String> {
+    pub(super) fn collect(&mut self, runner: &Cargo, workspace: &Path, meta: &Value, out: &str, wanted: &[String],
+        unobserved: &std::collections::BTreeSet<String>) -> Result<(), String> {
         let target = meta["target_directory"].as_str().ok_or("cargo metadata omitted target_directory")?;
         self.candidates(runner, meta, Path::new(target));
         self.forget_rebuilt(workspace, wanted);
@@ -94,17 +104,21 @@ impl Artifacts {
             if message["reason"] != "compiler-artifact" {
                 continue;
             }
+            if runner.reads.is_some() && message["executable"].is_string() && !units.iter().any(|u| u.message == message) {
+                continue;
+            }
             let Some(manifest) = message["manifest_path"].as_str().map(Path::new) else { continue };
             let Some(root) = manifest.parent().and_then(|p| p.strip_prefix(runner.ctx.evaluator.top()).ok()) else { continue };
             let root = root.to_string_lossy().replace('\\', "/");
             let files = message["filenames"].as_array().into_iter().flatten().filter_map(Value::as_str);
             for path in files.chain(message["executable"].as_str()).map(Path::new).collect::<std::collections::BTreeSet<_>>() {
                 let mut producer = Producer::new(&root, workspace, &message, path, runner.ctx.evaluator.top(), Path::new(target));
+                producer.unobserved = unobserved.contains(&producer.unit);
                 if path.extension().is_some_and(|ext| ext == "rmeta") {
                     producer.primary = units.iter().find(|u| u.message == message).map(|u| u.hash.clone());
                 }
                 if message["executable"].is_string() {
-                    (producer.linked, producer.links) = runner.linked(meta, &message, &units, producer.dev)?;
+                    (producer.linked, producer.links) = runner.linked(meta, &message, &units, producer.dev, unobserved)?;
                 }
                 self.add(path, producer);
             }
