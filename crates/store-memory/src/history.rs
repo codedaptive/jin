@@ -10,9 +10,33 @@ impl History for Memory {
             Ok(state.seq)
         })
     }
-    fn close_call(&self, id: i64) -> Result<(), String> {
+    fn close_call(&self, id: i64, holder: Option<&Holder>) -> Result<(), String> {
         self.access("close_call", false, |state| {
             state.calls.retain(|call| call.0 != id);
+            if let Some(holder) = holder {
+                let record = Arc::new(holder.clone());
+                state.folders.insert(holder.folder.clone(), record.clone());
+                if let Some(commit) = &holder.commit {
+                    state.commits.insert(commit.clone(), record);
+                }
+            }
+            Ok(())
+        })
+    }
+    fn prune(&self, request: &Prune) -> Result<(), String> {
+        let Some(live) = &request.live else { return Ok(()) };
+        self.access("prune", false, |state| {
+            let current = request.versions.iter().filter_map(|(runner, tools)| state.version(runner, tools)).collect();
+            let mut results = BTreeSet::new();
+            let mut receipts = BTreeSet::new();
+            for holder in live.folders.iter().filter_map(|path| state.folders.get(path))
+                .chain(live.commits.iter().filter_map(|commit| state.commits.get(commit)))
+            {
+                results.extend(holder.results.iter().cloned());
+                receipts.extend(holder.receipts.iter().cloned());
+            }
+            prune_receipts::prune_receipts(state, &receipts);
+            prune::prune(state, &current, &results);
             Ok(())
         })
     }

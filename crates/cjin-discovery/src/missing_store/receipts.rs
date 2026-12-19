@@ -1,5 +1,5 @@
 use super::MissingStore;
-use cjin_store::{Receipt, Receipts, States};
+use cjin_store::{CallerEnv, Receipt, Receipts, States};
 
 impl Receipts for MissingStore<'_> {
     fn save_receipt(&self, receipt: &Receipt) -> Result<String, String> {
@@ -20,5 +20,13 @@ impl Receipts for MissingStore<'_> {
 
     fn latest_states(&self, node: &str, level: &str) -> Result<Option<States>, String> {
         Ok(self.read(|s| s.latest_states(node, level)))
+    }
+
+    fn save_receipt_with_caller_env(&self, receipt: &Receipt, env: &CallerEnv) -> Result<String, String> {
+        self.write(String::new(), |s| s.save_receipt_with_caller_env(receipt, env))
+    }
+
+    fn caller_env_of_receipt(&self, id: &str) -> Result<Option<CallerEnv>, String> {
+        Ok(self.read(|s| s.caller_env_of_receipt(id)))
     }
 }

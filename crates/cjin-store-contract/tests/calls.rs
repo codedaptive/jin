@@ -2,7 +2,8 @@
 #[allow(dead_code)]
 mod support;
 use ccsrv_db::OpenMode::{ReadOnly, Write};
-use cjin_store::{History, OpenCall};
+use cjin_receipt::{HeldTest, Receipt};
+use cjin_store::{History, Observations, OpenCall, Receipts};
 use cjin_store_db::{open_store, store_path};
 use rusqlite::Connection;
 use support::both;
@@ -14,8 +15,8 @@ fn only_the_newest_twenty_unclosed_calls_remain() {
         let second = store.start_call(102, 1002).unwrap();
         let third = store.start_call(103, 1003).unwrap();
         assert!(first < second && second < third);
-        store.close_call(second).unwrap();
-        store.close_call(second).unwrap();
+        store.close_call(second, None).unwrap();
+        store.close_call(second, None).unwrap();
         let open = store.unclosed_calls().unwrap();
         assert_eq!(open.iter().map(|c| (c.pid, c.started_ms)).collect::<Vec<_>>(), [(103, 1003), (101, 1001)]);
         assert!(open[0].id > open[1].id);
@@ -36,12 +37,12 @@ fn closing_a_pruned_call_cannot_delete_a_later_call() {
         let newer: Vec<_> = (3..=22).map(|pid| store.start_call(pid, i64::from(pid)).unwrap()).collect();
         assert!(store.unclosed_calls().unwrap().iter().all(|call| call.id != a));
         for id in newer {
-            store.close_call(id).unwrap();
+            store.close_call(id, None).unwrap();
         }
         let b = store.start_call(2, 2).unwrap();
         assert_ne!(b, a);
         assert!(b > a);
-        store.close_call(a).unwrap();
+        store.close_call(a, None).unwrap();
         assert_eq!(store.unclosed_calls().unwrap(), [OpenCall { id: b, pid: 2, started_ms: 2 }]);
     });
 }
@@ -59,7 +60,62 @@ fn version_seven_gains_call_records_only_on_a_writing_open() {
     assert_eq!(version(), 7);
     drop(reader);
     let db = open_store(dir.path(), "proof", Write).unwrap();
-    assert_eq!(version(), 8);
+    assert_eq!(version(), 10);
     assert_eq!(db.start_call(101, 1001).unwrap(), 1);
     assert_eq!(db.unclosed_calls().unwrap(), [OpenCall { id: 1, pid: 101, started_ms: 1001 }]);
+}
+
+#[test]
+fn version_nine_upgrade_preserves_results_and_receipts_without_caller_env() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = open_store(dir.path(), "proof", Write).unwrap();
+    let id = db.save_run(&support::run("k", "pass", &[])).unwrap();
+    let receipt = Receipt::new("n".into(), "zut".into(), "c".into(), Default::default(), Default::default(),
+        vec![HeldTest { test: "a".into(), result: id.clone(), outcome: "pass".into() }], Default::default()).unwrap();
+    db.save_receipt(&receipt).unwrap();
+    drop(db);
+    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+    sql.execute_batch("DROP TABLE IF EXISTS receipt_caller_env;
+        UPDATE _storagekit_migrations SET version=9 WHERE kit_id='ccjin';").unwrap();
+    let version = || sql.query_row::<i64, _, _>("SELECT version FROM _storagekit_migrations WHERE kit_id='ccjin'",
+        [], |row| row.get(0)).unwrap();
+    let reader = open_store(dir.path(), "proof", ReadOnly).unwrap();
+    assert_eq!(reader.receipt(&receipt.id()).unwrap(), Some(receipt.clone()));
+    assert_eq!(reader.caller_env_of_receipt(&receipt.id()).unwrap(), Some(Default::default()));
+    assert_eq!(version(), 9);
+    drop(reader);
+    let db = open_store(dir.path(), "proof", Write).unwrap();
+    assert_eq!(version(), 10);
+    assert_eq!(db.output_for(&id).unwrap().as_deref(), Some("log"));
+    assert_eq!(db.receipt(&receipt.id()).unwrap(), Some(receipt.clone()));
+    assert_eq!(db.caller_env_of_receipt(&receipt.id()).unwrap(), Some(Default::default()));
+    let env = [("A".into(), cjin_store::CallerEnvValue::Digest("d1".into()))].into();
+    assert_eq!(db.save_receipt_with_caller_env(&receipt, &env).unwrap(), receipt.id());
+    assert_eq!(db.caller_env_of_receipt(&receipt.id()).unwrap(), Some(env));
+}
+
+#[test]
+fn version_eight_upgrade_preserves_results_and_receipts_as_current() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = open_store(dir.path(), "proof", Write).unwrap();
+    let id = db.save_run(&support::run("k1", "pass", &[])).unwrap();
+    let unheld = db.save_run(&support::run("k0", "pass", &[])).unwrap();
+    let receipt = Receipt::new("n".into(), "zut".into(), "c1".into(), Default::default(), Default::default(),
+        vec![HeldTest { test: "a".into(), result: id.clone(), outcome: "pass".into() }], Default::default()).unwrap();
+    db.save_receipt(&receipt).unwrap();
+    drop(db);
+    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+    sql.execute_batch("UPDATE _storagekit_migrations SET version=8 WHERE kit_id='ccjin';
+        DROP TABLE version_sets; DROP TABLE holds; DROP TABLE prune_cursor;
+        ALTER TABLE observations DROP COLUMN versions;").unwrap();
+    let db = open_store(dir.path(), "proof", Write).unwrap();
+    let version: i64 = sql.query_row("SELECT version FROM _storagekit_migrations WHERE kit_id='ccjin'", [], |row| row.get(0)).unwrap();
+    assert_eq!(version, 10);
+    assert_eq!(db.output_for(&id).unwrap().as_deref(), Some("log"));
+    assert_eq!(db.receipt(&receipt.id()).unwrap(), Some(receipt));
+    let versions = [("rustc".into(), "2".into())];
+    db.save_runs_made_with(&[support::run("k2", "pass", &[])], "cargo", &versions).unwrap();
+    db.prune(&cjin_store::Prune { versions: vec![("cargo".into(), versions.to_vec())], ..support::prune() }).unwrap();
+    assert_eq!(db.output_for(&id).unwrap().as_deref(), Some("log"));
+    assert_eq!(db.output_for(&unheld).unwrap().as_deref(), Some("log"));
 }

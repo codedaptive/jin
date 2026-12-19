@@ -58,19 +58,20 @@ def test_login(tmp_path):
 
 #[cfg(target_os = "macos")]
 #[test]
-fn temporary_copy_of_system_program_still_traces_its_inputs() {
+fn system_program_a_test_starts_runs_untraced_and_is_named_once() {
     let repo = Python.repo();
     repo.write("input", "before");
-    repo.write("suite/test_copy.py", r#"import shutil, subprocess
+    repo.write("suite/test_cat.py", r#"import subprocess
 
-def test_copy(tmp_path):
-    stub = tmp_path / 'claude'
-    shutil.copyfile('/bin/cat', stub)
-    stub.chmod(0o700)
-    assert subprocess.check_output([stub, 'input']) in (b'before', b'after')
+def test_cat():
+    assert subprocess.check_output(['/bin/cat', 'input']) == b'before'
 "#);
-    repo.record(1);
+    let out = repo.record(1);
+    assert!(out["refusal"].is_null(), "{out}");
+    let line = out["findings"].as_array().unwrap().iter()
+        .filter_map(|f| f.as_str())
+        .find(|f| f.contains("not observed"))
+        .unwrap_or_else(|| panic!("no not-observed line: {out}"));
+    assert_eq!(line.matches("/bin/cat").count(), 1, "{out}");
     repo.prove(&[]);
-    repo.write("input", "after");
-    repo.prove(&[&Python.id("copy")]);
 }

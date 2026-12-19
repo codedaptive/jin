@@ -47,16 +47,14 @@ fn real_process_reports_ownership_of_the_read() {
 
 #[cfg(unix)]
 #[test]
-fn reports_a_live_child_separately_from_the_exit_code() {
+fn a_live_child_does_not_change_the_exit_code() {
     let tmp = tempfile::tempdir().unwrap();
-    let fake = tracer_fake::Fake::new([Traced { code: Some(0), output: "123".into(), leftovers: vec![123], ..Default::default() }]);
+    let fake = tracer_fake::Fake::new([Traced { code: Some(0), ..Default::default() }]);
     for tracer in [&fake as &dyn Tracer, &Procio] {
-        let args = ["-c".into(), "sleep 20 & echo $!".into()];
+        let args = ["-c".into(), "sleep 20 &".into()];
         let tools = cfg!(target_os = "macos").then(|| Path::new("/opt/homebrew/bin"));
         let run = tracer.trace("bash", &args, tmp.path(), &[], &[], Duration::from_secs(5), tools);
         assert_eq!(run.code, Some(0));
-        assert_eq!(run.leftovers.len(), 1);
-        assert_eq!(run.leftovers[0], run.output.trim().parse::<u32>().unwrap());
     }
 }
 

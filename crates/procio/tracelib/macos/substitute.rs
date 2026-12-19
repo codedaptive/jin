@@ -1,14 +1,6 @@
-//! `substitute`: Jin's own copy of a program macOS will not let the tracer into.
-//!
-//! macOS's own programs (`/bin/sh`, `/bin/cp`, `/usr/bin/env` and the like) are protected: dyld loads no inserted
-//! library into them, so what they read is never seen. With `JIN_TOOLS` naming a folder of traceable copies
-//! (Homebrew builds), an exec of a protected program whose name has a copy there runs the copy instead, and so does a
-//! script whose `#!` line names such a program. Other system executables and hardened tools get a signed copy on demand.
-
 use std::ffi::{c_char, CStr, CString};
 use std::io::Read;
 use std::os::unix::ffi::OsStrExt;
-use std::path::Path;
 use std::ptr;
 
 use crate::config::Config;
@@ -48,8 +40,7 @@ pub(crate) fn substitute(config: &Config, path: *const c_char, argv: *const *con
         sub.path = CString::new(asked).ok()?;
         return Some(sub);
     }
-    let first = if sub.original.is_some() { CString::new(interpreter).ok()? } else { sub.path.clone() };
-    let mut new_argv = vec![first];
+    let mut new_argv = vec![CString::new(interpreter).ok()?];
     if let Some(arg) = arg {
         new_argv.push(CString::new(arg).ok()?);
     }
@@ -57,16 +48,6 @@ pub(crate) fn substitute(config: &Config, path: *const c_char, argv: *const *con
     new_argv.extend(caller_args(argv).into_iter().skip(1));
     sub.argv = Some(new_argv);
     Some(sub)
-}
-
-/// `<tools>/<file name of program>`, when it exists.
-pub(super) fn copy_of(tools: &Path, program: &[u8]) -> Option<CString> {
-    let name = program.rsplit(|b| *b == b'/').next().filter(|n| !n.is_empty())?;
-    let copy = tools.join(std::ffi::OsStr::from_bytes(name));
-    if !copy.is_file() || crate::runtime::is_link(tools, &copy) {
-        return None;
-    }
-    CString::new(copy.as_os_str().as_bytes()).ok()
 }
 
 /// The interpreter of the script at `path` and its one optional argument, as macOS reads a `#!` line: the rest of
@@ -95,8 +76,7 @@ fn trim(bytes: &[u8]) -> &[u8] {
     bytes.get(start..end).unwrap_or(&[])
 }
 
-/// The caller's arguments, copied.
-fn caller_args(argv: *const *const c_char) -> Vec<CString> {
+pub(crate) fn caller_args(argv: *const *const c_char) -> Vec<CString> {
     let mut out = Vec::new();
     let mut at = argv;
     while !at.is_null() {

@@ -26,6 +26,20 @@ fn trial5_check_fresh_reports_stale_passes_when_fresh_or_unsupported_and_surface
     let stale0 = ting(dir.path(), "stale0", r#"echo '{"pending":0,"fresh":false}'; exit 3"#).with_catch_up(Duration::from_secs(2));
     assert!(matches!(stale0.check_fresh(), Err(TingError::Other(ref why)) if why.starts_with("stale:") && why.contains("not caught up")),
         "{:?}", stale0.check_fresh());
+    let unnamed = ting(dir.path(), "unnamed", r#"echo '{}'; exit 3"#).with_catch_up(Duration::from_secs(2));
+    let answer = unnamed.check_fresh();
+    assert!(matches!(answer, Err(TingError::Other(ref why)) if why.starts_with("stale:") && why.contains("not caught up")), "{answer:?}");
+    assert_eq!(
+        ting(dir.path(), "late_pending", r#"echo '{"head":"x","dirtyHash":null,"fresh":true,"waitedMs":0,"timedOut":false,"notReadInTime":["pending"]}'"#).check_fresh(),
+        Err(TingError::NotReady(NotReady::Incomplete("ccting checkpoint did not read in time: pending".into())))
+    );
+    assert!(!dir.path().join("late_pending.synced").exists());
+    assert_eq!(
+        ting(dir.path(), "invalid_not_read", r#"echo '{"pending":0,"fresh":true,"notReadInTime":"x"}'"#).check_fresh(),
+        Err(TingError::NotReady(NotReady::Incomplete(r#"ccting checkpoint gave a state Jin does not know: {"pending":0,"fresh":true,"notReadInTime":"x"}"#.into())))
+    );
+    assert!(!dir.path().join("invalid_not_read.synced").exists());
+    assert!(ting(dir.path(), "late_other", r#"echo '{"pending":0,"fresh":true,"notReadInTime":["headCount"]}'"#).check_fresh().is_ok());
     assert!(ting(dir.path(), "fresh", r#"echo '{"pending":0,"fresh":true}'"#).check_fresh().is_ok());
     assert!(ting(dir.path(), "old", "exit 2").check_fresh().is_ok());
     assert!(ting(dir.path(), "other", r#"echo '{"affectedTests":[]}'"#).check_fresh().is_ok());
@@ -216,15 +230,15 @@ exit 75
 }
 
 #[test]
-fn plain_text_checkpoint_is_a_ting_fault() {
-    let dir = tempfile::tempdir().unwrap();
-    let ting = scripted_ting(dir.path(), r#"
-[ "$1 $2" = "checkpoint --json" ] || exit 9
-echo 'all good'
-exit 0
-"#);
-    let answer = ting.check_fresh();
-    assert!(matches!(answer, Err(TingError::Other(ref why)) if why.contains("plain text") && why.contains("all good")), "{answer:?}");
+fn plain_text_checkpoint_is_not_ready() {
+    for (name, body, expected) in [
+        ("plain", "echo 'all good'", "all good"),
+        ("empty", "exit 0", ""),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let ting = ting(dir.path(), name, body);
+        assert_eq!(ting.check_fresh(), Err(TingError::NotReady(NotReady::PlainText(expected.into()))), "{name}");
+    }
 }
 
 #[test]

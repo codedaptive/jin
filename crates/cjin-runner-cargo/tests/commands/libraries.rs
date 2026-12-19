@@ -41,7 +41,7 @@ fn host_macro(bytes: &str, traced: bool, refusal: Option<&str>) {
     let tracer = tracer_fake::Fake::new([build, Traced::default()]);
     let ctx = Execution { config: &config, evaluator: &evaluator, state: &dir, tracer: &tracer,
         tracked: &["macro-input".into()].into(), events: None, tools: None };
-    let runner = Cargo::new(ctx, ctx.tracked).with_build_reads(&store);
+    let runner = Cargo::new(ctx).with_build_reads(&store);
     let case = TestCase::parse("r:a/test/suite::one", &config.runners[0]).unwrap();
     let result = runner.run(&case);
     match refusal {

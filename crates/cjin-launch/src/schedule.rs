@@ -20,6 +20,7 @@ pub(super) fn schedule(
     exclusive: &BTreeSet<String>,
     need: impl Fn(&[&TestCase]) -> Duration + Sync,
     ready: impl Fn(Duration) -> bool + Sync,
+    stopped: impl Fn() -> bool + Sync,
     run: impl Fn(&[&TestCase]) -> Result<Vec<TestRun>, RunError> + Sync,
     learn: impl Fn(&[&TestCase], &[String]) + Sync,
     rounds: usize,
@@ -35,9 +36,9 @@ pub(super) fn schedule(
     for group in units.chunk_by(|a, b| alone(a) == alone(b)) {
         let width = if alone(&group[0]) { 1 } else { jobs.min(group.len()) };
         let queue = Mutex::new(group.iter().enumerate());
-        let stopped = AtomicBool::new(false);
-        let stop = || stopped.store(true, Ordering::Release);
-        let permit = |unit: &[&TestCase]| !stopped.load(Ordering::Acquire) && ready(need(unit));
+        let halted = AtomicBool::new(false);
+        let stop = || halted.store(true, Ordering::Release);
+        let permit = |unit: &[&TestCase]| !halted.load(Ordering::Acquire) && !stopped() && ready(need(unit));
         let attempt = |unit: &[&TestCase]| -> Option<Result<Vec<TestRun>, RunError>> {
             let mut outcome = run(unit);
             for _ in 0..rounds {
@@ -75,7 +76,7 @@ pub(super) fn schedule(
                 }
                 let _ = reply.send(proceed);
             }
-            !failed && !stopped.load(Ordering::Acquire)
+            !failed && !halted.load(Ordering::Acquire)
         });
         if !complete { break; }
         offset += group.len();

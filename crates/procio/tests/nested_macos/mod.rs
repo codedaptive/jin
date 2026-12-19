@@ -94,7 +94,7 @@ pub(super) fn exec_child() {
 /// A damaged tail or missing marker must not discard the complete launches before it.
 #[test]
 fn substitution_reports_keep_the_readable_prefix_and_flag_loss() {
-    super::with_tools("substitutions");
+    super::with_tools("substitutions", &[]);
 }
 
 pub(super) fn substitutions() {
@@ -142,9 +142,10 @@ pub(super) fn script_run() {
     fs::write(&script, "#!/usr/bin/true\n").unwrap();
     fs::set_permissions(&script, fs::Permissions::from_mode(0o700)).unwrap();
     let mut cmd = helper_cmd("tools");
-    cmd.env.push(("SCRIPT".into(), script.clone().into()));
+    cmd.env.push(("SCRIPT".into(), script.into()));
+    cmd.env.push(("JIN_SYSTEM_TOOLS".into(), "*".into()));
     let clean = CleanRun { keep_env: Some(vec![]), scratch_home: false };
     let result = run_traced(&spec(cmd, &files), &clean);
     assert_eq!(result.report.outcome, Outcome::Exited { code: 0 });
-    assert_eq!(result.unseen, [Unseen { program: script, why: UnseenWhy::Protected }]);
+    assert_eq!(result.unseen, [Unseen { program: PathBuf::from("/usr/bin/true"), why: UnseenWhy::Protected }]);
 }
