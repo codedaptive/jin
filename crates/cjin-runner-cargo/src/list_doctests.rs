@@ -8,14 +8,14 @@ pub(super) fn list_doctests(
     workspace: &Path,
     packages: &[(String, String)],
     meta: &Value,
-    top: &Path,
+    runner: &super::Cargo,
 ) -> Result<Option<BTreeMap<String, Vec<String>>>, String> {
     let Some((lib_to_root, selected)) = libraries(packages, meta) else { return Ok(None) };
     if lib_to_root.is_empty() {
         return Ok(Some(BTreeMap::new()));
     }
     let mut command = Command::new(cargo());
-    command.envs(super::rebuild::build_env("listing-timeout")?);
+    command.envs(super::rebuild::build_env(runner, "listing-timeout")?);
     if let Some(target) = meta["target_directory"].as_str() {
         command.env("CARGO_TARGET_DIR", target);
     }
@@ -23,7 +23,7 @@ pub(super) fn list_doctests(
     for name in selected {
         command.args(["-p", name]);
     }
-    command.args(["--", "--list", "--format", "terse"]).current_dir(top);
+    command.args(["--", "--list", "--format", "terse"]).current_dir(runner.ctx.evaluator.top());
     let ended = cjin_runner::run_bounded_merged(&mut command).map_err(cjin_runner::tool_fault)?;
     if !ended.status.is_some_and(|status| status.success()) {
         return Ok(None);

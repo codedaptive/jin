@@ -76,7 +76,7 @@ impl Runner for Cargo<'_> {
             self.keep_built_from(root, target, &record);
         }
         if build.has_lib && !self.listing_only {
-            let names = build.doc_names(top, root).map_err(|e| pending(e, listed.tests.clone()))?;
+            let names = build.doc_names(self, root).map_err(|e| pending(e, listed.tests.clone()))?;
             listed.tests.extend(names.iter().map(|name| format!("{}:{root}/doc/lib::{name}", runner.name)));
         }
         self.place(runner, &listed.tests, &compiled).map_err(|e| pending(e, Vec::new()))?;
