@@ -275,11 +275,17 @@ fn package_resolved_keeps_its_stored_hash_only_while_tracked_and_not_declared_ou
     let tracked = std::collections::BTreeSet::from([row.name.clone()]);
     let visible = || cjin_tree::CommitTree::from_paths(tracked.iter());
     let eval = || Evaluator::with_visible(tmp.path(), visible(), &tracked);
-    for (case, evaluator, kept) in [
-        ("tracked", eval(), true),
-        ("untracked", Evaluator::with_visible(tmp.path(), visible(), &Default::default()), false),
-        ("tracked outside", eval().with_outside(std::slice::from_ref(&row.name)), false),
+    for (case, evaluator, kind, kept) in [
+        ("tracked", eval(), WT, true),
+        ("untracked", Evaluator::with_visible(tmp.path(), visible(), &Default::default()), WT, false),
+        ("tracked outside", eval().with_outside(std::slice::from_ref(&row.name)), WT, false),
+        ("untracked stat", Evaluator::with_visible(tmp.path(), visible(), &Default::default()), STAT, false),
     ] {
-        assert_eq!(evaluator.current(&row) == row.hash, kept, "{case}");
+        let row = Row::new(kind, &row.name, &row.hash);
+        let current = evaluator.current(&row);
+        assert_eq!(current == row.hash, kept, "{case}");
+        if kind == STAT {
+            assert_eq!(current, "f", "{case}");
+        }
     }
 }
