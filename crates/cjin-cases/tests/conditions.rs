@@ -45,3 +45,13 @@ fn runner_lists_test() {
         assert_eq!(runner.lists(test), expected, "{kind} {root} {test}");
     }
 }
+
+#[test]
+fn jin_config_default_limits() {
+    let expected = cjin_cases::Limits {
+        test: std::time::Duration::from_secs(30),
+        build: std::time::Duration::from_secs(360),
+    };
+    assert_eq!(cjin_cases::JinConfig::default().limits, expected);
+    assert_eq!(serde_json::from_str::<cjin_cases::JinConfig>("{}").unwrap().limits, expected);
+}
