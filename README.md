@@ -10,6 +10,10 @@
 
 macOS | Linux | Windows
 
+[![release](https://img.shields.io/github/v/release/codedaptive/jin?label=release&color=success)](https://github.com/codedaptive/jin/releases)
+![platforms](https://img.shields.io/badge/platforms-macOS%20%7C%20Linux%20%7C%20Windows-blue)
+![license](https://img.shields.io/badge/license-MIT-success)
+
 </div>
 
 Code Chi Jin (`cjin`) is a command you run in place of running tests, as you would run lint. Given a change and a
