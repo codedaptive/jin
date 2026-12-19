@@ -1,5 +1,6 @@
-//! Reading a runner's report of one test.
+mod cargo_status;
 mod finished;
+use cargo_status::cargo_status;
 pub use finished::cargo_finished;
 
 pub fn pytest_outcome(code: Option<i32>, output: &str) -> (String, String) {
@@ -22,16 +23,6 @@ pub fn cargo_outcome(code: Option<i32>, output: &str, name: &str) -> (String, St
         (Some(c), Some("fail")) if c != 0 => ("fail".into(), String::new()),
         (None, _) => ("error".into(), "the test did not finish".into()),
         (Some(c), _) => ("error".into(), format!("status {status:?} with exit code {c}")),
-    }
-}
-
-fn cargo_status(status: &str) -> Option<&'static str> {
-    match status {
-        "ok" => Some("pass"),
-        "FAILED" => Some("fail"),
-        "ignored" => Some("skipped"),
-        _ if status.starts_with("ignored, ") => Some("skipped"),
-        _ => None,
     }
 }
 

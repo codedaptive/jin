@@ -2,7 +2,7 @@
 use cjin_outcome::cargo_file;
 
 #[test]
-fn incomplete_duplicate_and_crashed_harnesses_cannot_answer() {
+fn cargo_file_answers_only_for_the_asked_tests_and_reads_asked_skips() {
     let output = "test a ... ok\ntest b ... ok\ntest result: ok. 2 passed; 0 failed; 0 ignored;";
     assert!(cargo_file(Some(0), output, &["a", "b"]).is_some());
     assert!(cargo_file(None, output, &["a", "b"]).is_none());
