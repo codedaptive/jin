@@ -167,10 +167,10 @@ fn an_unchanged_pending_runs_again_only_for_untraced_programs_alone() {
     let fault = format!("{test}: the tracer could not see /bin/sync (ReadLost). Its reads are unknown. Repeat the same command. If it recurs, report this tracer fault to Jin's creator.");
     let protected = format!("{test}: the tracer could not see /usr/bin/time (Protected). Its reads are unknown. Use a traceable copy of the program.");
     let mixed = format!("{protected} {test} left child processes running [12]. Stop and wait for every child before the test ends.");
-    for (message, expected, exit, refusal) in [
-        (protected.as_str(), vec![id("a/test_one.py")], 0, None),
-        (fault.as_str(), vec![id("a/test_one.py")], 0, None),
-        (mixed.as_str(), vec![], 3, Some(mixed.as_str())),
+    for (message, expected, exit, held) in [
+        (protected.as_str(), vec![id("a/test_one.py")], 0, false),
+        (fault.as_str(), vec![id("a/test_one.py")], 0, false),
+        (mixed.as_str(), vec![], 5, true),
     ] {
         let mut repo = Repo::new();
         repo.edit("a/src.py", "2");
@@ -181,12 +181,13 @@ fn an_unchanged_pending_runs_again_only_for_untraced_programs_alone() {
         proved.unwrap();
         assert_eq!(ran(&report), expected, "{message}");
         assert_eq!(report.exit, exit, "{message}");
-        assert_eq!(report.refusal.as_deref(), refusal, "{message}");
+        assert_eq!(report.refusal, None, "{message}");
+        assert_eq!(report.findings.iter().filter(|f| *f == message).count(), usize::from(held), "{message}");
     }
 }
 
 #[test]
-fn a_refusal_holds_its_test_until_its_inputs_change() {
+fn a_held_pending_is_one_finding_and_holds_its_test_until_its_inputs_change() {
     use cjin_store::History;
     let mut repo = Repo::new();
     repo.edit("a/src.py", "2");
@@ -196,13 +197,27 @@ fn a_refusal_holds_its_test_until_its_inputs_change() {
     let (report, proved) = repo.prove("zut", None, false, false);
     proved.unwrap();
     assert!(report.ran.is_empty(), "{}", report.text());
-    assert_eq!(report.exit, 3);
-    assert_eq!(report.refusal.as_deref(), Some("a/data changed while it ran"));
+    assert_eq!(report.exit, 5);
+    assert_eq!(report.refusal, None);
+    assert_eq!(report.findings.iter().filter(|f| *f == "a/data changed while it ran").count(), 1, "{}", report.text());
     repo.edit("a/data", "2");
     let (report, proved) = repo.prove("zut", None, false, false);
     proved.unwrap();
     assert_eq!(ran(&report), [id("a/test_one.py")]);
     assert_eq!(report.exit, 0);
+}
+
+#[test]
+fn a_pending_listing_is_one_finding_and_the_call_exits_5() {
+    let mut repo = Repo::new();
+    repo.failing = vec!["py:a".into()];
+    repo.edit("a/src.py", "2");
+    let (report, proved) = repo.prove("zut", Some("a"), false, false);
+    proved.unwrap();
+    assert_eq!(report.refusal, None, "{}", report.text());
+    assert_eq!(report.findings.iter().filter(|f| *f == "py:a: a cannot be listed").count(), 1, "{}", report.text());
+    assert_eq!(report.exit, 5, "{}", report.text());
+    assert_eq!(repo.store.latest_receipt("zone:a", "zut").unwrap(), None, "{}", report.text());
 }
 
 #[test]
