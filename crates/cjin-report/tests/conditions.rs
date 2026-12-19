@@ -134,28 +134,26 @@ fn bounds_the_display_suffix_by_lines_and_bytes() {
 }
 
 #[test]
-fn a_stop_then_a_fault_then_work_left_then_success_and_a_tracer_fault_changes_nothing() {
+fn a_failure_then_a_fault_then_work_left_then_success() {
     use cjin_report::finish::exit_code;
-    for (name, failure, refusal, fault, tracer, remaining, unknown, expected) in [
-        ("success", false, false, false, false, 0, false, 0),
-        ("work left", false, false, false, false, 1, false, 5),
-        ("tests not yet known", false, false, false, false, 0, true, 5),
-        ("failure", true, false, false, false, 0, false, 1),
-        ("failure outranks work left", true, false, false, false, 1, true, 1),
-        ("failure outranks a refusal", true, true, false, true, 1, false, 1),
-        ("failure outranks a fault", true, false, true, false, 0, false, 1),
-        ("ran failure and tracer", true, false, false, true, 0, false, 1),
-        ("refusal", false, true, false, false, 0, false, 4),
-        ("fault", false, false, true, false, 0, false, 4),
-        ("fault outranks work left", false, false, true, false, 1, true, 4),
-        ("refusal outranks work left", false, true, false, false, 1, true, 4),
-        ("tracer alone", false, false, false, true, 0, false, 0),
-        ("tracer and work left", false, false, false, true, 1, false, 5),
+    for (name, failure, refusal, fault, remaining, unknown, expected) in [
+        ("success", false, false, false, 0, false, 0),
+        ("work left", false, false, false, 1, false, 5),
+        ("tests not yet known", false, false, false, 0, true, 5),
+        ("failure", true, false, false, 0, false, 1),
+        ("failure outranks work left", true, false, false, 1, true, 1),
+        ("failure outranks a refusal", true, true, false, 1, false, 1),
+        ("failure outranks a fault", true, false, true, 0, false, 1),
+        ("ran failure", true, false, false, 0, false, 1),
+        ("refusal", false, true, false, 0, false, 4),
+        ("fault", false, false, true, 0, false, 4),
+        ("fault outranks work left", false, false, true, 1, true, 4),
+        ("refusal outranks work left", false, true, false, 1, true, 4),
     ] {
         let mut report = Report { remaining, total_unknown: unknown, ..Default::default() };
         if failure {
             let case = TestCase { id: "p:x".into(), runner: "p".into(), kind: TestKind::Pytest { node: "x".into() } };
-            if name == "ran failure and tracer" {
+            if name == "ran failure" {
                 report.ran.push(Ran { case, outcome: "fail".into(), why_error: String::new(), seconds: 0., result_id: "r".into(),
                     output: String::new(), rows: vec![], reads: vec![], compiled: Default::default(), why: vec![], duration_ms: 0 });
             } else {
@@ -166,7 +164,7 @@ fn a_stop_then_a_fault_then_work_left_then_success_and_a_tracer_fault_changes_no
         if fault {
             report.add_fault(cjin_report::ToolFault::new("git", "run git"));
         }
-        assert_eq!(exit_code(&report, tracer), expected, "{name}");
+        assert_eq!(exit_code(&report), expected, "{name}");
     }
 }
 
@@ -249,7 +247,7 @@ fn sparse_picks_are_named_in_order_without_results_or_an_error() {
         let value: serde_json::Value = serde_json::from_str(&report.json()).unwrap();
         assert_eq!(value["left_out"], array, "{summary}");
         assert_eq!(value["tests"], json!([]), "{summary}");
-        assert_eq!(cjin_report::finish::exit_code(&report, false), 0, "{summary}");
+        assert_eq!(cjin_report::finish::exit_code(&report), 0, "{summary}");
     }
 }
 

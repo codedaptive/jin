@@ -37,12 +37,11 @@ fn pytest_skip(text: &str) -> bool {
 }
 
 fn cargo_ignored(text: &str) -> bool {
-    let summary = text.lines().rev()
+    let tokens: Vec<_> = text.lines()
         .map(|line| line.strip_prefix(NOT_ONE).unwrap_or(line).trim_start())
-        .find(|line| line.starts_with("test result:"));
-    let Some(line) = summary else { return false };
-    let tokens: Vec<_> = line.split(|c: char| c.is_whitespace() || matches!(c, ',' | ';'))
-        .filter(|word| !word.is_empty()).collect();
+        .filter(|line| line.starts_with("test result:"))
+        .flat_map(|line| line.split(|c: char| c.is_whitespace() || matches!(c, ',' | ';')).filter(|word| !word.is_empty()))
+        .collect();
     let count = |word: &str| tokens.windows(2).filter(|pair| pair[1] == word)
         .filter_map(|pair| pair[0].parse::<u32>().ok()).sum::<u32>();
     count("ignored") > 0 && count("passed") == 0 && count("failed") == 0
