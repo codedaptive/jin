@@ -1,6 +1,45 @@
 use super::MissingStore;
 use cjin_store::Unusable;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
 use store_memory::Memory;
+
+#[test]
+fn unusable_at_keeps_the_first_read_failure() {
+    let memory = Memory::default();
+    let seconds = AtomicU64::new(0);
+    let clock = || Duration::from_secs(seconds.load(Ordering::Relaxed));
+    let store = MissingStore::on_clock(&memory, &clock);
+    store.read(|_| Ok(()));
+    assert_eq!(store.unusable_at(), None);
+    store.read::<()>(|_| {
+        seconds.store(7, Ordering::Relaxed);
+        store.read::<()>(|_| Err(Unusable::new("deadline").into()));
+        assert_eq!(store.unusable_at(), Some(Duration::from_secs(7)));
+        seconds.store(9, Ordering::Relaxed);
+        Err(Unusable::new("offline").into())
+    });
+    assert_eq!(store.unusable_at(), Some(Duration::from_secs(7)));
+    assert_eq!(store.unusable_reason().as_deref(), Some("deadline"));
+}
+
+#[test]
+fn unusable_without_a_clock_has_no_moment() {
+    let memory = Memory::default();
+    let store = MissingStore::new(&memory);
+    store.read::<()>(|_| Err(Unusable::new("deadline").into()));
+    assert!(store.unusable());
+    assert_eq!(store.unusable_at(), None);
+}
+
+#[test]
+fn unusable_reason_latches_on_read() {
+    let memory = Memory::default();
+    let store = MissingStore::new(&memory);
+    assert_eq!(store.unusable_reason(), None);
+    store.read::<()>(|_| Err(format!("lookup: {}", Unusable::new("deadline"))));
+    assert_eq!(store.unusable_reason().as_deref(), Some("deadline"));
+}
 
 #[test]
 fn read_write_and_report_by_store_state() {

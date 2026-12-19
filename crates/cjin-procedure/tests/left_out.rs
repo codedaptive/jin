@@ -1,7 +1,8 @@
 // codechi:test zit
 mod stand_ins;
 
-use cjin_store::Receipts;
+use cjin_rows::{Row, WT};
+use cjin_store::{Observations, Receipts, SavedRun};
 use stand_ins::{id, ran, Repo};
 
 macro_rules! held_cases {
@@ -114,6 +115,79 @@ macro_rules! read_cases {
 read_cases! {
     stored_result_read_left_out_path: true,
     new_run_read_left_out_path: false,
+}
+
+#[test]
+fn held_failure_reading_a_left_out_path_answers() {
+    let mut repo = Repo::new();
+    let test = id("a/test_one.py");
+    repo.outcomes.retain(|id, _| id == &test);
+    repo.reaches.clear();
+    repo.states.insert("a/data.py".into(), "1".into());
+    repo.base.insert("a/data.py".into(), "1".into());
+    repo.sparse = vec!["a/data.py".into()];
+    repo.store.save_run(&SavedRun {
+        test: &test, key: "stored", rows: &[Row::new(WT, "a/data.py", "1"),
+            Row::new(WT, "a/test_one.py", &repo.states["a/test_one.py"])],
+        duration_ms: 1, platform: "test", outcome: "fail", output: "failed", caller: "prove", group: None,
+    }).unwrap();
+    repo.edit("a/src.py", "2");
+    let (report, result) = repo.prove("zut", Some("a"), false, false);
+    result.unwrap();
+    assert_eq!(report.exit, 1, "{}", report.text());
+    assert!(report.answered.iter().any(|(case, answer)| case.id == test && answer.outcome == "fail"), "{}", report.text());
+    assert!(!report.ran.iter().any(|r| r.case.id == test), "{}", report.text());
+    assert!(!report.left_out.iter().any(|(id, _)| id == &test), "{}", report.text());
+    assert!(repo.store.latest_receipt("zone:a", "zut").unwrap().is_none(), "{}", report.text());
+}
+
+#[test]
+fn held_failure_whose_own_file_is_left_out_answers() {
+    let mut repo = Repo::new();
+    let test = id("a/test_one.py");
+    repo.outcomes.retain(|id, _| id == &test);
+    repo.outcomes.insert(test.clone(), "fail".into());
+    repo.reaches.clear();
+    repo.sparse = vec!["a/test_one.py".into()];
+    repo.store.save_run(&SavedRun {
+        test: &test, key: "stored", rows: &[Row::new(WT, "a/test_one.py", &repo.states["a/test_one.py"])],
+        duration_ms: 1, platform: "test", outcome: "fail", output: "failed", caller: "prove", group: None,
+    }).unwrap();
+    repo.edit("a/src.py", "2");
+    let (report, result) = repo.prove("zut", Some("a"), false, false);
+    result.unwrap();
+    assert!(report.answered.iter().any(|(case, answer)| case.id == test && answer.outcome == "fail"), "{}", report.text());
+    assert!(!report.ran.iter().any(|r| r.case.id == test), "{}", report.text());
+    assert!(!report.left_out.iter().any(|(id, _)| id == &test), "{}", report.text());
+    assert_eq!(report.exit, 1, "{}", report.text());
+    assert!(repo.store.latest_receipt("zone:a", "zut").unwrap().is_none(), "{}", report.text());
+}
+
+#[test]
+fn stale_failure_reading_a_left_out_path_is_left_out_with_no_receipt() {
+    let mut repo = Repo::new();
+    let test = id("a/test_one.py");
+    repo.outcomes.retain(|id, _| id == &test);
+    repo.reaches.clear();
+    for file in ["a/data.py", "a/other.py"] {
+        repo.states.insert(file.into(), "1".into());
+        repo.base.insert(file.into(), "1".into());
+    }
+    repo.sparse = vec!["a/data.py".into()];
+    repo.store.save_run(&SavedRun {
+        test: &test, key: "stored", rows: &[Row::new(WT, "a/data.py", "1"), Row::new(WT, "a/other.py", "0")],
+        duration_ms: 1, platform: "test", outcome: "fail", output: "failed", caller: "prove", group: None,
+    }).unwrap();
+    repo.edit("a/src.py", "2");
+    let (report, result) = repo.prove("zut", Some("a"), false, false);
+    result.unwrap();
+    assert!(report.left_out.iter().any(|(id, path)| id == &test && path == "a/data.py"), "{}", report.text());
+    assert!(!report.ran.iter().any(|r| r.case.id == test), "{}", report.text());
+    assert_eq!(report.exit, 0, "{}", report.text());
+    assert!(repo.store.latest_receipt("zone:a", "zut").unwrap().is_none(), "{}", report.text());
+    let text = report.text();
+    let line = text.lines().find(|line| line.starts_with(&format!("left out {test}:"))).unwrap_or("");
+    assert!(line.ends_with("; last result: fail"), "{text}");
 }
 
 #[test]
