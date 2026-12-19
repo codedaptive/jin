@@ -23,9 +23,10 @@ pub(super) fn plan(repo: &Repo) -> String {
     checked(repo.cjin(&["prove", "--level", "zut", "--plan"]).output().unwrap(), 0)
 }
 
-/// Item 2 (k12 review, list one; ruling 79): what a test is built from follows what its harness links. An edit to an
-/// example, or to a program of the package the test never starts, picks no test of `tests/`; an edit to the library
-/// it links does.
+pub(super) fn would_run(text: &str, file: &str) -> bool {
+    text.lines().any(|l| l.starts_with("would run") && l.contains(file))
+}
+
 #[test]
 fn item_2_an_example_or_a_program_the_harness_does_not_link_picks_no_test() {
     let repo = Repo::cargo(&["crates/a"], "");
@@ -38,13 +39,13 @@ fn item_2_an_example_or_a_program_the_harness_does_not_link_picks_no_test() {
     repo.text(&["prove", "--level", "zut", "--full", "--because", "first"], 0);
     raw(&repo, "crates/a/examples/demo.rs", "fn main() {\n    println!(\"{}\", a::one() + 0);\n}\n");
     let text = plan(&repo);
-    assert!(!text.contains("one_is_one"), "an example the harness does not link picked its test: {text}");
+    assert!(!would_run(&text, "crates/a/tests/one.rs") && !text.contains("one_is_one"), "an example the harness does not link picked its test: {text}");
     raw(&repo, "crates/a/src/bin/tool.rs", "fn main() {\n    println!(\"{}\", a::one() + 0);\n}\n");
     let text = plan(&repo);
-    assert!(!text.contains("one_is_one"), "a program the test never starts picked it: {text}");
+    assert!(!would_run(&text, "crates/a/tests/one.rs") && !text.contains("one_is_one"), "a program the test never starts picked it: {text}");
     raw(&repo, "crates/a/src/lib.rs", "pub fn one() -> i32 {\n    2 - 1\n}\n");
     let text = plan(&repo);
-    assert!(text.contains("one_is_one"), "an edit to the library the harness links picked nothing: {text}");
+    assert!(would_run(&text, "crates/a/tests/one.rs"), "an edit to the library the harness links picked nothing: {text}");
 }
 
 /// Item 3 (k12 review, list two; ruling 73): a failure libtest reported is kept though the program the test started

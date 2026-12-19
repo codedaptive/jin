@@ -33,7 +33,7 @@ pub(crate) fn declaration(top: &std::path::Path, file: &str, levels: &[String]) 
     let text = std::fs::read(top.join(file)).map(|bytes| String::from_utf8_lossy(&bytes).into_owned()).unwrap_or_default();
     if let Some(at) = text.lines().position(|l| l.contains("codechi:test")) {
         line.push_str(&format!(
-            " It holds codechi:test on line {}, which Ting did not record as its declaration: the declaration must come before \
+            " It holds codechi:test on line {}, which is not read as its declaration: the declaration must come before \
              any code, so move that line to the top.", at + 1
         ));
     }
