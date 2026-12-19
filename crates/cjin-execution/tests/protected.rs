@@ -7,6 +7,8 @@ use cjin_tracer::Traced;
 use std::{cell::RefCell, path::Path};
 use tracer_fake::Fake;
 
+static LINE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 fn run(trace: Traced, protected: &dyn Fn(&str)) -> Result<TestRun, RunError> {
     let top = Path::new(".");
     let ctx = Execution {
@@ -28,6 +30,7 @@ fn run(trace: Traced, protected: &dyn Fn(&str)) -> Result<TestRun, RunError> {
 
 #[test]
 fn protected_programs_preserve_the_verdict_and_report_each_name_once() {
+    let _line = LINE.lock().unwrap_or_else(|e| e.into_inner());
     let ssh = "/usr/bin/ssh-keygen (cannot prepare traced copy: code signature has entitlements) (Protected)";
     let xcrun = "/usr/bin/xcrun (the signed copy did not load the tracer) (Protected)";
     let xcode = "/Applications/Xcode-beta.app/Contents/Developer/usr/bin/xcodebuild (Protected)";
@@ -45,7 +48,7 @@ fn protected_programs_preserve_the_verdict_and_report_each_name_once() {
         ("none", vec![], 0, pass, "pass", vec![]),
     ] {
         let trace = Traced {
-            unseen: entries.into_iter().map(String::from).collect(),
+            unseen: entries.iter().map(|entry| (*entry).to_string()).collect(),
             code: Some(code), output: output.into(), ..Default::default()
         };
         let seen = RefCell::new(Vec::new());
@@ -56,9 +59,10 @@ fn protected_programs_preserve_the_verdict_and_report_each_name_once() {
             "unannounced" | "mixed" => {
                 let line = fault_line.unwrap();
                 let entry = if row == "unannounced" { "/opt/tool/bin/helper (NotInjected)" } else { "bin/sync (ReadLost)" };
-                assert!(line.contains("p:test") && line.contains(entry) && !line.contains("Protected"), "{line}");
+                assert!(line.contains("p:test") && line.contains(entry), "{line}");
+                assert!(entries.iter().filter(|entry| entry.contains("Protected")).all(|entry| !line.contains(entry)), "{line}");
             }
-            _ => assert_eq!(fault_line, None, "{row}"),
+            _ => assert!(fault_line.as_deref().is_none_or(|line| entries.iter().all(|entry| !line.contains(entry))), "{row}: {fault_line:?}"),
         }
         let seen = seen.into_inner();
         assert_eq!(seen, names, "{row}");

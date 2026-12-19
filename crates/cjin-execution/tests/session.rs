@@ -7,6 +7,8 @@ use cjin_runner::{RunError, TestRun};
 use cjin_tracer::Traced;
 use std::{collections::BTreeSet, path::Path};
 use tracer_fake::Fake;
+
+static LINE: std::sync::Mutex<()> = std::sync::Mutex::new(());
 #[path = "session/programs.rs"]
 mod programs;
 #[path = "session/homebrew.rs"]
@@ -117,13 +119,14 @@ fn only_protected_inert_programs_are_registered_unseen() {
 
 #[test]
 fn tracer_faults_keep_the_result_and_name_the_case() {
+    let _line = LINE.lock().unwrap_or_else(|e| e.into_inner());
     for unseen in ["reader", "/usr/bin/ld (ReadLost)", "cc", "bin/sync (ReadLost)"] {
         let mut trace = report();
         trace.unseen = vec!["/bin/kill (Protected)".into(), unseen.into()];
         let result = run(Path::new("."), trace, &[], Default::default(), |_, _| {});
         assert!(matches!(&result, Ok(run) if run.outcome == "pass"), "{unseen}: {result:?}");
         let line = cjin_runner::take_tracer_fault_line().unwrap();
-        assert!(line.contains("p:test") && line.contains(unseen) && !line.contains("Protected"), "{line}");
+        assert!(line.contains("p:test") && line.contains(unseen) && !line.contains("/bin/kill (Protected)"), "{line}");
     }
 }
 

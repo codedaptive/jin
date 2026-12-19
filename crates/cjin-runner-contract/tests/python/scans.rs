@@ -2,6 +2,7 @@
 use super::*;
 
 fn interrupted(body: &str) -> String {
+    let _line = LINE.lock().unwrap_or_else(|e| e.into_inner());
     let mut line = None;
     fixture("pytest", &["sample/test_a.py"], |ctx| {
         let test = format!("import os, sys\ndef test_one():\n    {body}\n    os._exit(0)");
@@ -32,6 +33,7 @@ fn truncated_scans_are_a_tracer_fault() {
 
 #[test]
 fn successive_traces_receive_distinct_scan_arguments_outside_the_environment() {
+    let _line = LINE.lock().unwrap_or_else(|e| e.into_inner());
     fixture("pytest", &[], |ctx| {
         let tracer = Fake::new([Traced::default(), Traced::default()]);
         let runner = Pytest::new(Execution { tracer: &tracer, ..ctx });
@@ -75,6 +77,7 @@ def test_one():
 
 #[test]
 fn interrupted_pytest_names_the_stop_and_keeps_the_trace_unproven() {
+    let _line = LINE.lock().unwrap_or_else(|e| e.into_inner());
     fixture("pytest", &[], |ctx| {
         let why = "it passed its 30 s deadline";
         let tracer = Fake::new([Traced { why: why.into(), ..Default::default() }]);

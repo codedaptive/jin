@@ -97,7 +97,10 @@ fn swift_lists_and_runs_xctest_and_swift_testing_untraced_by_exact_id() {
         assert_passed(&scales);
         let listing = runner.list(&config, "sample/Tests/CoreTests/RoundTests.swift").unwrap();
         assert_eq!(listing.tests, [TESTING, SCALES], "a listing of one file names only its tests");
-        assert!(runner.notes().iter().any(|n| n == cjin_runner_swift::UNTRACED), "{:?}", runner.notes());
+        {
+            let _line = LINE.lock().unwrap_or_else(|e| e.into_inner());
+            assert!(runner.notes().iter().any(|n| n == cjin_runner_swift::UNTRACED), "{:?}", runner.notes());
+        }
         assert!(tracer.calls.lock().unwrap().is_empty(), "a Swift run was traced");
         assert!(!top.join("sample/.build").exists(), "SwiftPM built into the checkout");
         let calls = fs::read_to_string(&log).unwrap();

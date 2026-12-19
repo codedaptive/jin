@@ -15,6 +15,7 @@ fn registration_uses_the_verified_program_hash_even_after_replacement() {
 
 #[test]
 fn an_unannounced_child_keeps_its_test_result() {
+    let _line = LINE.lock().unwrap_or_else(|e| e.into_inner());
     let mut trace = report();
     trace.unseen.push("/opt/tool/bin/helper (NotInjected)".into());
     let result = run(Path::new("."), trace, &[], Default::default(), |eval, cmd| {

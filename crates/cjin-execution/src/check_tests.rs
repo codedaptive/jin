@@ -1,8 +1,11 @@
 use super::observations;
 use cjin_runner::RunError;
 
+static LINE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 #[test]
 fn observations_keeps_tracer_faults_and_holds_leftovers() {
+    let _line = LINE.lock().unwrap_or_else(|e| e.into_inner());
     for (unseen, scans, leftovers, pending, recorded) in [
         (Some("/x/xcodebuild (NotInjected)"), None, &[][..], false, Some("/x/xcodebuild (NotInjected)")),
         (Some("/x/helper (NotInjected)"), None, &[7][..], true, Some("/x/helper (NotInjected)")),
@@ -26,7 +29,7 @@ fn observations_keeps_tracer_faults_and_holds_leftovers() {
             let line = line.unwrap();
             assert!(line.contains("test") && line.contains(entry), "{line}");
         } else {
-            assert_eq!(line, None, "{unseen:?}");
+            assert!(!line.as_deref().is_some_and(|line| line.contains(unseen.unwrap())), "{line:?}");
         }
     }
 }

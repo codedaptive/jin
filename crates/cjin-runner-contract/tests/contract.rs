@@ -15,6 +15,8 @@ use cjin_tracer::Traced;
 use cjin_tracer_procio::Procio;
 use fixture::{config, fixture};
 
+static LINE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 /// Keep the process diagnosis and duration even if the framework printed a passing summary.
 fn assert_passed(result: &TestRun) {
     assert_eq!(result.outcome, "pass", "{} ({} ms)\n{}", result.why, result.duration_ms, result.output);
@@ -50,6 +52,7 @@ fn unseen(cause: &str) -> Traced {
 }
 
 fn check_fault(runner: &dyn Runner, config: &RunnerConfig, id: &str, cause: &str) {
+    let _line = LINE.lock().unwrap_or_else(|e| e.into_inner());
     let result = runner.run(&TestCase::parse(id, config).unwrap());
     if cause == START {
         assert!(matches!(result, Err(RunError::Fatal(reason)) if reason.contains(START)));

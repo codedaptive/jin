@@ -6,7 +6,7 @@ pub fn take_tracer_fault_line() -> Option<String> {
         return None;
     }
     Some(format!(
-        "the tracer could not see {}; the results are kept and what was read there is unknown. \
+        "the tracer could not see {}; what was read there is unknown, and this alone holds no test. \
          If it recurs, report this tracer fault to Jin's creator.",
         entries.into_iter().collect::<Vec<_>>().join("; ")
     ))
