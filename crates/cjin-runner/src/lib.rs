@@ -51,10 +51,8 @@ pub use run_build::run_build;
 mod wait_end;
 pub use wait_end::WaitEnd;
 mod wait_on;
-mod held_open;
+mod held;
 mod held_open_by;
-#[cfg(test)]
-mod held_open_tests;
 mod pipes;
 #[cfg(test)]
 mod pipes_tests;
@@ -72,6 +70,8 @@ mod tool_fault_lines;
 mod tool_fault_lines_tests;
 pub use tool_fault_lines::tool_fault_lines;
 mod take_held_open_line;
+#[cfg(test)]
+mod take_held_open_line_tests;
 mod family;
 mod family_end;
 mod family_stop;

@@ -1,4 +1,4 @@
-use crate::held_open::HELD;
+use crate::held::HELD;
 
 pub fn held_open_by(program: &str, holders: &[procio::Holder]) {
     let mut held = HELD.lock().unwrap_or_else(|e| e.into_inner());
