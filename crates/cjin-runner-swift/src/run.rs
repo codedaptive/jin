@@ -1,7 +1,8 @@
 use super::*;
-use cjin_cases::TestKind;
+use crate::run_end::{exit_signal, finished, reported, result, test_ended, tool_fault};
+use crate::selected_ids::selected_ids;
 use cjin_rows::{session, DECL, ENV};
-use cjin_runner::{past_limit, run_reason, wait_watched, Reason, Waited, TEST_DEADLINE};
+use cjin_runner::{run_reason, wait_watched, Reason, Waited, TEST_DEADLINE};
 use std::process::{Command, Stdio};
 use std::time::Instant;
 
@@ -11,21 +12,10 @@ impl Swift<'_> {
         let case = *cases.first().ok_or_else(|| "empty swift selection".to_string())?;
         let runner = ctx.config.runner(&case.runner).ok_or_else(|| format!("no runner {}", case.runner))?;
         let file = case.file();
-        let mut ids = Vec::new();
-        for c in cases {
-            match &c.kind {
-                TestKind::Swift { node } if c.runner == case.runner && c.file() == file => {
-                    ids.push(node.split_once("::").map_or(node.as_str(), |(_, id)| id).to_string());
-                }
-                _ => return Err(format!("{} is outside the selected swift file", c.id).into()),
-            }
-        }
+        let ids = selected_ids(cases, case, &file)?;
         let package = self.package(runner, &file)?;
         let found = package.test_target_of(&file).ok_or_else(|| RunError::unknown(&case.id))?;
         let (target, module) = (found.name.clone(), found.module.clone());
-        let tool_fault = |e: String| RunError::from(
-            if e.starts_with("1:") || e.starts_with("4:") || cjin_runner::at_bound(&e) || cjin_runner::ended_by_stop(&e) { e } else { format!("4:{e}") },
-        );
         let built = self.build(runner, &package, "build-timeout").map_err(tool_fault)?;
         let swift = self.swift(Some(runner));
         let scratch = self.scratch(&package.root)?;
@@ -136,11 +126,7 @@ impl Swift<'_> {
                     Ok(false) => return RunError::gone(id),
                     Ok(true) => {}
                 }
-                #[cfg(unix)]
-                let signal = std::os::unix::process::ExitStatusExt::signal(&status);
-                #[cfg(not(unix))]
-                let signal = None;
-                RunError::no_result(id, run_reason(false, status.code(), signal, false))
+                RunError::no_result(id, run_reason(false, status.code(), exit_signal(&status), false))
             }));
         }
         let failed = found.iter().flatten().any(|end| matches!(end.outcome.as_str(), "fail" | "error"));
@@ -156,37 +142,6 @@ impl Swift<'_> {
         let overhead = (wall - (own * 1000.0) as i64).max(0) / cases.len() as i64;
         Ok(found.into_iter().flatten().map(|end| result(end, &base, overhead)).collect())
     }
-}
-
-fn test_ended(line: &str) -> bool {
-    let line = line.trim();
-    if line.starts_with("Test Case '") {
-        return [" passed (", " failed (", " skipped"].iter().any(|said| line.contains(said));
-    }
-    line.contains("Test ") && [" passed after ", " failed after ", " skipped"].iter().any(|said| line.contains(said))
-}
-
-fn finished(ids: &[String], ended: &std::collections::BTreeMap<String, End>, base: &TestRun) -> Vec<Option<TestRun>> {
-    ids.iter().map(|id| ended.get(id).map(|end| result(end, base, 0))).collect()
-}
-
-fn result(end: &End, base: &TestRun, overhead: i64) -> TestRun {
-    let why = if end.outcome == "skipped" { String::new() } else { end.why.clone() };
-    let own_ms = (end.seconds * 1000.0) as i64;
-    let mut run = TestRun {
-        reason: Some(run_reason(end.reported, None, None, false)),
-        outcome: end.outcome.clone(), why, output: end.output.clone(), duration_ms: overhead + own_ms, ..base.clone()
-    };
-    past_limit(&mut run, own_ms);
-    run
-}
-
-fn reported(ids: &[String], ended: &std::collections::BTreeMap<String, End>, base: &TestRun) -> Option<RunError> {
-    let kept: Vec<Option<TestRun>> = ids.iter().map(|id| {
-        let end = ended.get(id).filter(|end| end.outcome != "pass" && end.outcome != "skipped")?;
-        Some(result(end, base, 0))
-    }).collect();
-    kept.iter().any(Option::is_some).then_some(RunError::Partial(kept))
 }
 
 #[cfg(test)]
