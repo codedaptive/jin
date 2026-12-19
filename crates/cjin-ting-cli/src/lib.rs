@@ -19,6 +19,7 @@ mod path_globs;
 mod poll_checkpoint;
 mod preview;
 mod refuse_after_stop;
+mod required_fields;
 mod run;
 mod start_sync;
 mod status;
@@ -37,6 +38,9 @@ mod not_read_in_time_tests;
 mod parse_not_yet_tests;
 
 #[cfg(test)]
+mod parse_reach_tests;
+
+#[cfg(test)]
 mod parse_status_tests;
 
 #[cfg(test)]
@@ -47,6 +51,9 @@ mod path_globs_tests;
 
 #[cfg(test)]
 mod preview_tests;
+
+#[cfg(test)]
+mod required_fields_tests;
 
 #[cfg(test)]
 mod told_to_stop_tests;
