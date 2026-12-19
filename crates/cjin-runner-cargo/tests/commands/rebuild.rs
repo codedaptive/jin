@@ -29,13 +29,15 @@ esac"#));
     let evaluator = Evaluator::new(&top);
     let case = TestCase::parse("r:a/test/suite::one", &config.runners[0]).unwrap();
     let lost = "compiler (ReadLost)";
-    for (unseen, compiler_seen, told, named) in [
-        (None, true, false, false),
-        (Some(lost), true, false, true),
-        (Some(lost), false, false, true),
-        (Some("/x/tool (TraceForbidden)"), true, false, false),
-        (None, false, false, false),
-        (Some(lost), true, true, false),
+    let protected = ["/opt/homebrew/bin/dart", "/usr/bin/codesign"];
+    let forbidden = ["/opt/homebrew/bin/dart", "/usr/bin/codesign", "/x/tool"];
+    for (unseen, compiler_seen, told, named, protected) in [
+        (None, true, false, false, &protected[..]),
+        (Some(lost), true, false, true, &protected[..]),
+        (Some(lost), false, false, true, &protected[..]),
+        (Some("/x/tool (TraceForbidden)"), true, false, false, &forbidden[..]),
+        (None, false, false, false, &protected[..]),
+        (Some(lost), true, true, false, &protected[..]),
     ] {
         let store = Memory::default();
         let mut rebuilt = if told {
@@ -65,7 +67,7 @@ esac"#));
             assert!(runner.notes().is_empty(), "{:?}", runner.notes());
         } else {
             let Err(cjin_runner::RunError::Learned(keys)) = result else { panic!("{unseen:?} {compiler_seen}: {result:?}") };
-            assert_eq!(runner.protected(), ["/opt/homebrew/bin/dart", "/usr/bin/codesign"]);
+            assert_eq!(runner.protected(), protected, "{unseen:?} {compiler_seen}");
             assert_eq!(keys, ["a/bin/the-program"]);
             assert!(store.programs(&case.id).unwrap().is_empty());
             store.learn_program(&case.id, &keys[0]).unwrap();
