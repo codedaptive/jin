@@ -333,9 +333,6 @@ impl cjin_ting::Ting for TestTing<'_> {
 
     fn test_files(&self) -> Result<Vec<TestFile>, cjin_ting::TingError> {
         self.later();
-        if let Some((Question::Files, error)) = self.fails {
-            return Err(error.clone());
-        }
         self.inner.test_files()
     }
 

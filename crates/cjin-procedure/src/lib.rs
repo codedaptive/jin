@@ -3,6 +3,8 @@ mod ask;
 mod cases;
 mod claimed;
 mod current_declared;
+#[cfg(test)]
+mod current_declared_tests;
 mod declaration;
 mod declaration_edits;
 mod declared;
