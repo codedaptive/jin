@@ -10,7 +10,5 @@ pub(crate) fn stored_file(config: &JinConfig, top: &Path, state: &Path, case: &T
     }
     let root = package_root(config.runner(&case.runner)?, &file)?;
     let saved = holders::load(state, &root, &manifest_hash(top, &root));
-    let mut existing = saved.get(&case.id)?.iter().filter(|path| top.join(path).is_file());
-    let one = existing.next()?;
-    existing.next().is_none().then(|| one.clone())
+    saved.get(&case.id)?.file.as_ref().filter(|path| top.join(path).is_file()).cloned()
 }

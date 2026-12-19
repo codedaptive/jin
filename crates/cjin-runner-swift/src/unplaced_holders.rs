@@ -1,8 +1,12 @@
-use crate::Target;
+use crate::{Kept, Target};
 
-pub(crate) fn unplaced_holders(saved: Option<&[String]>, target: &Target, present: impl Fn(&str) -> bool) -> Vec<String> {
-    let kept: Vec<String> = saved.into_iter().flatten().filter(|f| target.holds(f) && present(f)).cloned().collect();
-    if kept.is_empty() { target.files.clone() } else { kept }
+pub(crate) fn unplaced_holders(saved: Option<&Kept>, target: &Target, present: impl Fn(&str) -> bool) -> Kept {
+    let holders: Vec<String> = saved.into_iter().flat_map(|s| &s.holders)
+        .filter(|f| target.holds(f) && present(f)).cloned().collect();
+    Kept {
+        holders: if holders.is_empty() { target.files.clone() } else { holders },
+        file: saved.and_then(|s| s.file.as_ref()).filter(|f| target.declares(f) && present(f)).cloned(),
+    }
 }
 
 #[cfg(test)]

@@ -24,6 +24,7 @@ mod command;
 mod console;
 mod filter_args;
 mod holders;
+mod kept;
 mod manifest;
 mod names;
 mod package;
@@ -44,6 +45,7 @@ pub use console::{said_failed, said_passed, testing_failed};
 pub use results::{filter, testing, xctest, End, Ended};
 use cjin_cases::{path_within, RunnerConfig, TestCase};
 use cjin_execution::Execution;
+use kept::Kept;
 use cjin_rows::{Row, WT};
 use cjin_runner::{Discovery, ListingError, RunError, Runner, TestRun};
 use cjin_ting::{Ting, TingError};
@@ -63,7 +65,7 @@ pub struct Swift<'a> {
     builds: TestBuilds,
     notes: Mutex<BTreeSet<String>>,
     driver: OnceLock<String>,
-    unplaced_holders: Mutex<BTreeMap<String, Vec<String>>>,
+    unplaced_holders: Mutex<BTreeMap<String, Kept>>,
     planning: bool,
 }
 
@@ -309,12 +311,13 @@ impl Runner for Swift<'_> {
     }
 
     fn may_hold(&self, case: &TestCase, file: &str) -> Option<bool> {
-        Some(held_by::held_by(&self.holders(case)?, file))
+        Some(held_by::held_by(&self.holders(case)?.holders, file))
     }
 
     fn holder_of(&self, case: &TestCase) -> Option<String> {
-        let holders = self.holders(case)?;
-        sole_source::sole_source(&holders, &self.unplaced_target(case)?.1)
+        let kept = self.holders(case)?;
+        let target = self.unplaced_target(case)?.1;
+        kept.file.or_else(|| sole_source::sole_source(None, &target))
     }
 
     fn builds_from(&self, case: &TestCase, file: &str) -> Option<bool> {
@@ -354,14 +357,14 @@ impl Swift<'_> {
         Some(self.ting?)
     }
 
-    fn holders(&self, case: &TestCase) -> Option<Vec<String>> {
+    fn holders(&self, case: &TestCase) -> Option<Kept> {
         if let Some(cached) = self.unplaced_holders.lock().unwrap_or_else(|e| e.into_inner()).get(&case.id) {
             return Some(cached.clone());
         }
         let (root, target) = self.unplaced_target(case)?;
         let top = self.ctx.evaluator.top();
         let saved = holders::load(self.ctx.state, &root, &manifest_hash(top, &root));
-        let found = unplaced_holders::unplaced_holders(saved.get(&case.id).map(Vec::as_slice), &target, |f| top.join(f).exists());
+        let found = unplaced_holders::unplaced_holders(saved.get(&case.id), &target, |f| top.join(f).exists());
         self.unplaced_holders.lock().unwrap_or_else(|e| e.into_inner()).insert(case.id.clone(), found.clone());
         Some(found)
     }

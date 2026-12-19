@@ -1,6 +1,6 @@
 // codechi:test zut
 use super::unplaced_holders;
-use crate::Target;
+use crate::{Kept, Target};
 
 #[test]
 fn unplaced_holders_answers_from_saved_holders_or_every_file_the_target_is_built_from() {
@@ -22,7 +22,16 @@ fn unplaced_holders_answers_from_saved_holders_or_every_file_the_target_is_built
         (Some(vec!["Tests/A/Gone.swift", "Other/X.swift"]), built_from.clone()),
     ];
     for (saved, expected) in rows {
-        let saved: Option<Vec<String>> = saved.map(|s| s.into_iter().map(String::from).collect());
-        assert_eq!(unplaced_holders(saved.as_deref(), &target, present), expected, "{saved:?}");
+        let saved = saved.map(|s| Kept { holders: s.into_iter().map(String::from).collect(), file: None });
+        assert_eq!(unplaced_holders(saved.as_ref(), &target, present), Kept { holders: expected, file: None }, "{saved:?}");
+    }
+    for (file, exists, expected) in [
+        ("Tests/A/Test.swift", true, Some("Tests/A/Test.swift")),
+        ("Tests/A/Test.swift", false, None),
+        ("Tests/A/Fixtures/data.json", true, None),
+    ] {
+        let saved = Kept { holders: vec!["Tests/A/Extra.swift".into()], file: Some(file.into()) };
+        let found = unplaced_holders(Some(&saved), &target, |path| path != file || exists);
+        assert_eq!(found.file.as_deref(), expected, "{file} present={exists}");
     }
 }

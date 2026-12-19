@@ -1,6 +1,6 @@
 // codechi:test zut
 use super::place_listed;
-use crate::Target;
+use crate::{Kept, Target};
 use cjin_ting::{Declaration, NotReady, NotYetWhy, Passage, Reach, TestFile, Ting, TingError};
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -37,7 +37,10 @@ fn place_listed_keeps_first_ting_error_and_lists_unanswered_targets_whole() {
     let whole = ["r:Tests/A/::A.check()", "r:Tests/B/::B.check()"];
     let placed = ["r:Tests/A/Test.swift::A.check()", "r:Tests/B/Test.swift::B.check()"];
     let built_from = |name: &str| ["Test.swift", "Extra.swift", "Asset.swift", "Helper.c"].map(|f| format!("Tests/{name}/{f}")).to_vec();
-    let holders = BTreeMap::from([(whole[0].to_string(), built_from("A")), (whole[1].to_string(), built_from("B"))]);
+    let holders = BTreeMap::from([
+        (whole[0].to_string(), Kept { holders: built_from("A"), file: None }),
+        (whole[1].to_string(), Kept { holders: built_from("B"), file: None }),
+    ]);
     for error in [
         TingError::NotReady(NotReady::NoIndex), TingError::NotReady(NotReady::NotYet(NotYetWhy::Building)),
         TingError::NotReady(NotReady::Stale("Test.swift".into())), TingError::NotFound,
@@ -53,12 +56,16 @@ fn place_listed_keeps_first_ting_error_and_lists_unanswered_targets_whole() {
     assert_eq!(tests, whole);
     assert_eq!(found, holders);
     assert_eq!(failed, None);
-    for (error, expected, expected_holders) in [
-        (Some(TingError::NotFound), [placed[0], whole[1]], BTreeMap::from([(whole[1].to_string(), holders[whole[1]].clone())])),
-        (None, placed, BTreeMap::new()),
+    let suite = "r:Tests/A/::A.Suite/check()";
+    for (cases, error, expected, expected_holders) in [
+        (ours, Some(TingError::NotFound), [placed[0], whole[1]], BTreeMap::from([(whole[1].to_string(), holders[whole[1]].clone())])),
+        (ours, None, placed, BTreeMap::new()),
+        ([("A.Suite/check()", &targets[0]), ours[1]], None, [suite, placed[1]], BTreeMap::from([
+            (suite.to_string(), Kept { holders: built_from("A"), file: Some("Tests/A/Test.swift".into()) }),
+        ])),
     ] {
         let ting = Recording { failure: error.clone().map(|e| ("Tests/B", e)), asked: RefCell::default() };
-        let (tests, found, failed) = place_listed(Some(&ting), "r", "Tests", &targets, &ours);
+        let (tests, found, failed) = place_listed(Some(&ting), "r", "Tests", &targets, &cases);
         assert_eq!(tests, expected, "{error:?}");
         assert_eq!(found, expected_holders, "{error:?}");
         assert_eq!(failed, error);

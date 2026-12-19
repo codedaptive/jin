@@ -1,10 +1,10 @@
 // codechi:test zut
-use crate::{holders, stored_file::stored_file};
+use crate::{holders, stored_file::stored_file, Kept};
 use cjin_cases::{JinConfig, RunnerConfig, TestCase};
 use std::fs;
 
 #[test]
-fn stored_file_uses_only_the_id_or_a_current_unique_holder() {
+fn stored_file_gives_the_id_or_the_kept_declared_file() {
     let config = JinConfig {
         runners: vec![RunnerConfig {
             name: "s".into(), kind: "swift".into(), roots: vec!["pkg".into()], program: None,
@@ -22,22 +22,27 @@ fn stored_file_uses_only_the_id_or_a_current_unique_holder() {
     }
     let manifest = top.join("pkg/Package.swift");
     let mut failures = Vec::new();
-    for (row, path, files, expected) in [
-        ("placed", a, vec![], Some(a)),
-        ("one", folder, vec![a], Some(a)),
-        ("two", folder, vec![a, b], None),
-        ("unsaved", folder, vec![], None),
-        ("changed", folder, vec![a], None),
+    for (row, path, file, expected) in [
+        ("placed", a, None, Some(a)),
+        ("kept", folder, Some(a), Some(a)),
+        ("no file", folder, None, None),
+        ("unsaved", folder, None, None),
+        ("changed", folder, Some(a), None),
+        ("gone", folder, Some(a), None),
     ] {
         let state = top.join(row);
         let case = TestCase::parse(&format!("s:{path}::Suite.test()"), &config.runners[0]).unwrap();
         fs::write(&manifest, "original").unwrap();
-        if !files.is_empty() {
-            let entries = [(case.id.clone(), files.into_iter().map(String::from).collect())].into();
+        if row != "unsaved" && path == folder {
+            let kept = Kept { holders: vec![a.into(), b.into()], file: file.map(String::from) };
+            let entries = [(case.id.clone(), kept)].into();
             holders::save(&state, "pkg", &cjin_rows::program_hash(b"original"), &[], &entries);
         }
         if row == "changed" {
             fs::write(&manifest, "changed").unwrap();
+        }
+        if row == "gone" {
+            fs::remove_file(top.join(a)).unwrap();
         }
         let actual = stored_file(&config, &top, &state, &case);
         if actual.as_deref() != expected {

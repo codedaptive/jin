@@ -1,5 +1,4 @@
-//! Persist the candidate source files of unplaced Swift tests per package root, keyed by `Package.swift`'s hash,
-//! so `--plan` and runs reusing stored inventories still know which declared file holds each unplaced test.
+use crate::Kept;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -9,31 +8,33 @@ fn path(state: &Path, root: &str) -> PathBuf {
     state.join("swift").join("holders").join(format!("{name}.json"))
 }
 
-/// Loads saved unplaced-test holders for `root` when `Package.swift`'s hash still matches `manifest`.
-pub(crate) fn load(state: &Path, root: &str, manifest: &str) -> BTreeMap<String, Vec<String>> {
+pub(crate) fn load(state: &Path, root: &str, manifest: &str) -> BTreeMap<String, Kept> {
     let Ok(text) = std::fs::read_to_string(path(state, root)) else { return BTreeMap::new() };
     let Ok(saved) = serde_json::from_str::<Value>(&text) else { return BTreeMap::new() };
     if saved["manifest"].as_str() != Some(manifest) {
         return BTreeMap::new();
     }
     let Some(map) = saved["holders"].as_object() else { return BTreeMap::new() };
-    map.iter().map(|(id, list)| {
-        let files = list.as_array().into_iter().flatten().filter_map(|v| v.as_str().map(String::from)).collect();
-        (id.clone(), files)
+    map.iter().filter_map(|(id, entry)| {
+        let holders = serde_json::from_value(entry.get("holders")?.clone()).ok()?;
+        let file = serde_json::from_value(entry.get("file")?.clone()).ok()?;
+        Some((id.clone(), Kept { holders, file }))
     }).collect()
 }
 
-/// Updates saved unplaced-test holders for `root`, replacing entries under `folders` with `entries`.
 pub(crate) fn save(
     state: &Path,
     root: &str,
     manifest: &str,
     folders: &[String],
-    entries: &BTreeMap<String, Vec<String>>,
+    entries: &BTreeMap<String, Kept>,
 ) {
     let mut holders = load(state, root, manifest);
     holders.retain(|id, _| !folders.iter().any(|folder| id.contains(&format!(":{folder}/::"))));
     holders.extend(entries.iter().map(|(k, v)| (k.clone(), v.clone())));
+    let holders: BTreeMap<_, _> = holders.into_iter().map(|(id, kept)| {
+        (id, json!({ "holders": kept.holders, "file": kept.file }))
+    }).collect();
     let file = path(state, root);
     let saved = json!({ "manifest": manifest, "holders": holders });
     if let Some(parent) = file.parent() {
