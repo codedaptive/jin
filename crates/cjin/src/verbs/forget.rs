@@ -26,20 +26,27 @@ pub(crate) fn forget(args: &[String]) -> i32 {
         let call = StoreCall::new();
         with_store(&ctx, OpenMode::Write, &call, &mut |db| {
             let named = std::slice::from_ref(test);
-            let regs = db.registrations_of(named)?;
+            let mut regs = db.registrations_of(named)?;
+            if regs.latest_key.get(test) == Some(&cjin_store::Newest::Unusable) {
+                call.newest_missing(test, "its inputs cannot be read");
+                regs.by_test.remove(test);
+            }
             let groups = groups_for(db, regs.by_test.get(test).into_iter().flatten().flat_map(|(_, rows)| rows))?;
             let observations = db.observations_of(named)?;
             let mut keys = Vec::new();
             let mut seen = Vec::new();
             let claimed = |row: &Row| cjin_procedure::claimed_now(&states, &ctx.evaluator, &ctx.config.zones, row);
             let now = |row: &Row| cjin_procedure::row_now(&states, &ctx.evaluator, row);
-            let newest = regs.latest_key.get(test).and_then(|key| regs.by_test.get(test)?.get(key));
+            let newest = match regs.latest_key.get(test) { Some(cjin_store::Newest::Usable(key)) => regs.by_test.get(test).and_then(|rows| rows.get(key)), _ => None };
             let accumulated: Vec<Row> = newest.map(|rows| cjin_diff::expand_groups(rows, &groups)).unwrap_or_default().into_iter()
                 .filter(is_claim).filter_map(|row| Some(Row::new(&row.kind, &row.name, claimed(&row)?))).collect();
             for (key, rows) in regs.by_test.get(test).into_iter().flatten() {
                 if key_holds(cjin_diff::expand_groups(rows, &groups), &accumulated, &claimed, &now) {
                     let found = observations.get(&(test.clone(), key.clone())).into_iter().flatten();
-                    collect_key(db, key, found, &mut seen, &mut keys)?;
+                    if let Some(id) = collect_key(db, key, found, &mut seen, &mut keys)? {
+                        call.newest_missing(test, &format!("the output of its result {id} cannot be read"));
+                        return Ok(None);
+                    }
                 }
             }
             let outcome = cjin_procedure::answer_of(&seen).map(|answer| answer.outcome);
@@ -95,16 +102,15 @@ fn collect_key<'a>(
     found: impl Iterator<Item = &'a Observation>,
     seen: &mut Vec<&'a Observation>,
     keys: &mut Vec<String>,
-) -> Result<(), String> {
-    let before = seen.len();
-    for observation in found {
-        if cjin_rows::skip(&observation.outcome, || db.output_for(&observation.id))? {
-            continue;
+) -> Result<Option<String>, String> {
+    match cjin_store::counted(found, |id| db.output_for(id))? {
+        cjin_store::Counted::Kept(kept) => {
+            if !kept.is_empty() {
+                keys.push(key.to_owned());
+            }
+            seen.extend(kept);
+            Ok(None)
         }
-        seen.push(observation);
+        cjin_store::Counted::Missing(id) => Ok(Some(id)),
     }
-    if seen.len() > before {
-        keys.push(key.to_owned());
-    }
-    Ok(())
 }

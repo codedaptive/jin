@@ -54,7 +54,7 @@ impl Run<'_> {
             &configs, &|kind| runners.runner(kind), &|roots| runners.prebuild(roots), &current, world.store,
         )?;
         for (_, message) in &refused.faulted {
-            report.add_fault(cjin_report::ToolFault::from_text(message).unwrap_or_else(cjin_report::ToolFault::internal));
+            report.add_fault(cjin_cases::ToolFault::from_text(message).unwrap_or_else(cjin_cases::ToolFault::internal));
         }
         if !refused.faulted.is_empty() {
             let lines = refused.faulted.iter().map(|(source, message)| format!("{source}: {message}"));
