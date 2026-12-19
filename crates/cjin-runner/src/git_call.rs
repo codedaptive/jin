@@ -35,9 +35,9 @@ fn clear_git_overrides(command: &mut Command) {
 }
 
 pub fn git_call(top: &Path, args: &[&str], input: Option<Vec<u8>>) -> Result<GitRun, String> {
-    let told = || crate::told_to_stop(&format!("git {}", crate::git_args::git_args(args)));
+    let what = || format!("git {}", crate::git_args::git_args(args));
     if crate::stop_requested() {
-        return Err(told());
+        return Err(crate::refused_by_stop(&what()));
     }
     let (until, by_bound) = git_until(Instant::now(), GIT_DEADLINE, crate::deadline());
     if by_bound && until <= Instant::now() {
@@ -75,7 +75,7 @@ pub fn git_call(top: &Path, args: &[&str], input: Option<Vec<u8>>) -> Result<Git
         crate::held_open_by("git", &drained.holders);
     }
     if crate::stop_requested() {
-        return Err(told());
+        return Err(crate::told_to_stop(&what()));
     }
     Ok(GitRun { status, stdout: drained.stdout, stderr: drained.stderr })
 }

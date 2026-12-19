@@ -42,7 +42,7 @@ impl Swift<'_> {
         self.note(UNTRACED);
         let started = Instant::now();
         if cjin_runner::stop_requested() {
-            return Err(RunError::Bounded { message: cjin_runner::told_to_stop(&case.id), kept: vec![None; cases.len()] });
+            return Err(RunError::Bounded { message: cjin_runner::refused_by_stop(&case.id), kept: vec![None; cases.len()] });
         }
         let (mut child, mut family) = cjin_runner::held_spawn(&mut command).map_err(|e| cjin_runner::start_fault(&command, e))?;
         let (pipes, watch) = cjin_runner::Pipes::watched(&mut child, test_ended);

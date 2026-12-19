@@ -20,7 +20,7 @@ fn output_reports_exit_or_stop() {
             stderr: String::new(),
             limit: Duration::from_secs(5),
             bounded,
-            held: false, stopped,
+            held: false, stop: stopped.then_some(crate::StopKind::Ended),
         };
         let result = ended.output("x", "build-timeout");
         match expected {
@@ -41,4 +41,18 @@ fn output_reports_exit_or_stop() {
             _ => unreachable!(),
         }
     }
+}
+
+#[test]
+fn output_distinguishes_a_refusal_from_a_stopped_wait() {
+    use crate::{Drained, Ended, WaitEnd};
+    use std::time::Duration;
+
+    let limit = Duration::from_secs(5);
+    let refused = Ended::too_late(limit, false, true).unwrap();
+    assert_eq!(refused.output("x", "build-timeout"), Err(crate::refused_by_stop("x")));
+    let drained = Drained { stdout: vec![], stderr: vec![], held: false, holders: vec![] };
+    let ended = Ended::from_drained("x", WaitEnd::Stopped, drained, limit, false);
+    assert_eq!(ended.output("x", "build-timeout"), Err(crate::told_to_stop("x")));
+    assert_eq!(Ended::too_late(Duration::ZERO, true, false).unwrap().stop, None);
 }

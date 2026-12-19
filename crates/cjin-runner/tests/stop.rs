@@ -53,7 +53,9 @@ fn stop_helper() {
         assert!(cjin_runner::ended_by_stop(&error), "{error}");
         let skipped = cjin_runner::run_bounded(Command::new("sh").current_dir(dir.path()).args(["-c", "touch started"])).unwrap();
         assert!(skipped.status.is_none());
-        assert!(skipped.stopped);
+        assert_eq!(skipped.stop, Some(cjin_runner::StopKind::Refused));
+        let error = cjin_runner::git_call(dir.path(), &["status"], None).unwrap_err();
+        assert_eq!(error, cjin_runner::refused_by_stop("git status"));
         assert!(!dir.path().join("started").exists());
     }
     signal.join().unwrap();

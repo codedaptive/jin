@@ -28,10 +28,11 @@ esac"#));
     };
     let evaluator = Evaluator::new(&top);
     let case = TestCase::parse("r:a/test/suite::one", &config.runners[0]).unwrap();
-    for (lost, told) in [(true, false), (false, false), (true, true)] {
+    use cjin_runner::StopKind;
+    for (lost, stop) in [(true, None), (false, None), (true, Some(StopKind::Ended)), (true, Some(StopKind::Refused))] {
         let store = Memory::default();
-        let mut rebuilt = if told {
-            Traced { told: true, code: None, ..Default::default() }
+        let mut rebuilt = if let Some(kind) = stop {
+            Traced { told: true, refused: kind == StopKind::Refused, code: None, ..Default::default() }
         } else {
             recompiled(&fresh)
         };
@@ -49,9 +50,9 @@ esac"#));
         };
         let runner = Cargo::new(ctx, ctx.tracked).with_build_reads(&store);
         let result = runner.run(&case);
-        if told {
+        if stop.is_some() {
             let Err(cjin_runner::RunError::Bounded { message, .. }) = result else { panic!("{result:?}") };
-            assert!(cjin_runner::ended_by_stop(&message));
+            assert_eq!(cjin_runner::stop_kind(&message), stop);
             assert!(!message.starts_with("4:"));
         } else if lost {
             assert!(matches!(result, Err(cjin_runner::RunError::Fatal(e)) if e.contains("ReadLost")));

@@ -90,6 +90,14 @@ pub use arg_max::arg_max;
 mod names_per_list;
 mod stopped_text;
 pub use stopped_text::stopped_text;
+mod refused_by_stop;
+#[cfg(test)]
+mod refused_by_stop_tests;
+pub use refused_by_stop::refused_by_stop;
+mod stop_kind;
+#[cfg(test)]
+mod stop_kind_tests;
+pub use stop_kind::{stop_kind, StopKind};
 mod told_to_stop;
 #[cfg(test)]
 mod told_to_stop_tests;

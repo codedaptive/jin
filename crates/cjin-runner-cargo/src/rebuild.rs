@@ -62,6 +62,9 @@ impl Cargo<'_> {
         env.extend(self.target_env(workspace));
         let (limit, bounded) = cjin_runner::build_limit();
         let trace = self.ctx.tracer.trace(&cargo(), args, self.ctx.evaluator.top(), &keep, &env, limit, self.ctx.tools);
+        if trace.refused {
+            return Err(cjin_runner::refused_by_stop("the Cargo build"));
+        }
         if trace.told || cjin_runner::stop_requested() {
             return Err(cjin_runner::told_to_stop("the Cargo build"));
         }
