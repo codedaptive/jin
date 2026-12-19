@@ -36,11 +36,11 @@ impl Cargo<'_> {
         let mut cleaned = BTreeSet::new();
         loop {
             let started = SystemTime::now();
-            let mut trace = self.trace_build(workspace, &args, reason)?;
+            let (mut trace, unseen) = self.trace_build(workspace, &args, reason)?;
             trace.output = super::library::archives(&trace.output, Some(&trace))?;
             self.ctx.evaluator.forget();
             let units = Compilation::from_output(meta, &trace.output)?;
-            let (missing, unobserved) = self.verify(&units, &trace, started, meta)?;
+            let (missing, unobserved) = self.verify(&units, &trace, unseen, started, meta)?;
             if missing.is_empty() {
                 return Ok((trace.output, unobserved));
             }
@@ -54,7 +54,7 @@ impl Cargo<'_> {
         }
     }
 
-    fn trace_build(&self, workspace: &Path, args: &[String], reason: &str) -> Result<Traced, String> {
+    fn trace_build(&self, workspace: &Path, args: &[String], reason: &str) -> Result<(Traced, bool), String> {
         let mut keep = flags(&self.ctx);
         keep.retain(|key| !WRAPPERS.contains(&key.as_str()));
         keep.extend(["CARGO_TARGET_DIR", "CARGO_BUILD_TARGET_DIR", "CARGO_NET_OFFLINE", "CARGO_BUILD_TARGET",
@@ -69,6 +69,7 @@ impl Cargo<'_> {
         if trace.over_limit {
             return Err(cjin_runner::stopped_text("the Cargo build", limit, bounded, reason));
         }
+        let unseen = !trace.unseen.is_empty();
         trace.unseen.retain(|entry| cjin_tracer::accepted_unseen(entry).is_none());
         self.protected.lock().unwrap_or_else(|e| e.into_inner()).extend(cjin_execution::take_protected(&mut trace.unseen));
         if !trace.unseen.is_empty() {
@@ -81,7 +82,7 @@ impl Cargo<'_> {
             let prefix = cjin_runner::build_prefix(trace.code);
             return Err(format!("{prefix}Cargo build failed {}: {}", trace.why, tail.join("\n")));
         }
-        Ok(trace)
+        Ok((trace, unseen))
     }
 }
 

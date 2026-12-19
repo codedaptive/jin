@@ -34,6 +34,7 @@ esac"#));
         (Some(lost), true, false, true),
         (Some(lost), false, false, true),
         (Some("/x/tool (TraceForbidden)"), true, false, false),
+        (None, false, false, false),
         (Some(lost), true, true, false),
     ] {
         let store = Memory::default();

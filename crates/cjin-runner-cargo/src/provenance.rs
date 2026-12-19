@@ -7,7 +7,7 @@ use serde_json::Value;
 use std::{collections::{BTreeMap, BTreeSet}, time::SystemTime};
 
 impl Cargo<'_> {
-    pub(super) fn verify(&self, units: &[Compilation], trace: &Traced, started: SystemTime, meta: &Value)
+    pub(super) fn verify(&self, units: &[Compilation], trace: &Traced, unseen: bool, started: SystemTime, meta: &Value)
         -> Result<(BTreeSet<String>, BTreeSet<String>), String> {
         let store = self.reads.ok_or("no build store")?;
         let mut unobserved = BTreeSet::new();
@@ -62,7 +62,7 @@ impl Cargo<'_> {
                 continue;
             }
             if kinds.is_empty() {
-                if trace.unseen.is_empty() {
+                if !unseen {
                     return Err(format!("no compiler trace for {}", unit.image.display()));
                 }
                 unobserved.insert(identity);
