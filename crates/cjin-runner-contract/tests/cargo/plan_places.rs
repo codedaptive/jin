@@ -23,7 +23,7 @@ fn plan_places_uses_compiled_sources_kept_by_listing() {
         let found = Cargo::new(ctx, &visible).with_build_reads(&store).with_ting(&ting)
             .list(config, "crates/a").unwrap();
         assert!(found.tests.iter().any(|id| id.ends_with("::m::t")), "{:?}", found.tests);
-        write(top, "crates/a/Cargo.toml", "this is not a Cargo manifest");
+        write(Path::new(&std::env::var_os("CARGO_HOME").unwrap()), "config.toml", "this is not valid TOML = [");
         let error = TingError::Other("placement failed".into());
         let failing = crate::plan_places::Answer(Some(error.clone()));
         let runner = Cargo::new(ctx, &visible).with_build_reads(&store).with_ting(&failing);

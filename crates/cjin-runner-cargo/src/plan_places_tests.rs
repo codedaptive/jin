@@ -11,14 +11,16 @@ use std::sync::Mutex;
 use std::time::SystemTime;
 use store_memory::Memory;
 
-struct Source;
+struct Source(Option<&'static str>);
 impl RowSource for Source {
     fn top(&self) -> &Path { Path::new("/nonexistent-plan-places") }
     fn private(&self, _: &Path) -> bool { false }
     fn declared_outside(&self, _: &Path) -> bool { false }
     fn forget(&self) {}
     fn now(&self, kind: &str, name: &str) -> Row { Row::new(kind, name, "fixed") }
-    fn current(&self, row: &Row) -> String { row.hash.clone() }
+    fn current(&self, row: &Row) -> String {
+        if self.0 == Some(row.name.as_str()) { "changed".into() } else { row.hash.clone() }
+    }
     fn list_rows(&self, _: &str) -> Vec<Row> { vec![] }
     fn rows_from_reads(&self, _: &BTreeSet<PathBuf>, _: &BTreeMap<PathBuf, &'static str>, _: &BTreeSet<String>, _: &BTreeSet<PathBuf>) -> ReadRows {
         ReadRows { rows: vec![], untracked: vec![], outputs: BTreeSet::new() }
@@ -47,41 +49,46 @@ impl Ting for Answers {
     }
 }
 
-#[test]
-fn plan_places_from_kept_harnesses() {
-    let mut failures = Vec::new();
-    for (name, store_enabled, kept, id, error, expected_unknown, expected_file, asked) in [
-        ("placed", true, true, "r:a/unit/a::m::t", None, false, Some("a/lib/m.rs"), true),
-        ("ting_failed", true, true, "r:a/unit/a::m::t", Some(TingError::Other("placement failed".into())), false, Some("a/lib/"), true),
-        ("missing_harness", true, false, "r:a/unit/a::m::t", None, true, None, false),
-        ("doc", true, false, "r:a/doc/a::src/lib.rs - example (line 1)", None, false, None, false),
-        ("no_store", false, true, "r:a/unit/a::m::t", None, true, None, false),
-    ] {
-        let result = std::panic::catch_unwind(|| {
-            let runner_config = RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["a".into()], program: None };
-            let config = JinConfig { runners: vec![runner_config.clone()], ..Default::default() };
-            let visible: BTreeSet<String> = ["a/lib/root.rs".into(), "a/lib/m.rs".into()].into();
-            let tracer = tracer_fake::Fake::new([]);
-            let store = Memory::default();
-            let ting = Answers { error: error.clone(), calls: Mutex::new(vec![]) };
-            let ctx = Execution { config: &config, tracked: &visible, evaluator: &Source, state: Path::new("/nonexistent-plan-places/state"), tracer: &tracer, tools: None, events: None };
-            let runner = Cargo::new(ctx, &visible).with_ting(&ting);
-            let runner = if store_enabled { runner.with_build_reads(&store) } else { runner };
-            if kept { runner.keep_compiled("a", "unit/a", &visible, Some("a/lib/root.rs")); }
-            let runner = Cargo::new(ctx, &visible).with_ting(&ting);
-            let runner = if store_enabled { runner.with_build_reads(&store) } else { runner };
-            let ids = vec![id.to_string()];
-            let expected = if expected_unknown { ids.clone() } else { vec![] };
-            assert_eq!(runner.plan_places(&runner_config, "a", &ids), expected, "{name}");
-            assert_eq!(runner.ting_not_ready(), error, "{name}");
-            assert_eq!(!ting.calls.lock().unwrap().is_empty(), asked, "{name}");
-            assert!(tracer.calls.lock().unwrap().is_empty(), "{name}");
-            if let Some(file) = expected_file {
-                let case = TestCase::parse(id, &runner_config).unwrap();
-                assert_eq!(runner.file_of(&case).unwrap(), file, "{name}");
-            }
-        });
-        if result.is_err() { failures.push(name); }
+fn plan_places_from_kept_harnesses(
+    store_enabled: bool, kept: bool, changed: Option<&'static str>, id: &str,
+    error: Option<TingError>, expected_unknown: bool, expected_file: Option<&str>, asked: bool,
+) {
+    let runner_config = RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["a".into()], program: None };
+    let config = JinConfig { runners: vec![runner_config.clone()], ..Default::default() };
+    let visible: BTreeSet<String> = ["a/lib/root.rs".into(), "a/lib/m.rs".into()].into();
+    let tracer = tracer_fake::Fake::new([]);
+    let store = Memory::default();
+    let ting = Answers { error: error.clone(), calls: Mutex::new(vec![]) };
+    let source = Source(changed);
+    let ctx = Execution { config: &config, tracked: &visible, evaluator: &source, state: Path::new("/nonexistent-plan-places/state"), tracer: &tracer, tools: None, events: None };
+    let runner = Cargo::new(ctx, &visible).with_ting(&ting);
+    let runner = if store_enabled { runner.with_build_reads(&store) } else { runner };
+    if kept { runner.keep_compiled("a", "unit/a", &visible, Some("a/lib/root.rs")); }
+    let runner = Cargo::new(ctx, &visible).with_ting(&ting);
+    let runner = if store_enabled { runner.with_build_reads(&store) } else { runner };
+    let ids = vec![id.to_string()];
+    let expected = if expected_unknown { ids.clone() } else { vec![] };
+    assert_eq!(runner.plan_places(&runner_config, "a", &ids), expected);
+    assert_eq!(runner.ting_not_ready(), error);
+    assert_eq!(!ting.calls.lock().unwrap().is_empty(), asked);
+    assert!(tracer.calls.lock().unwrap().is_empty());
+    if let Some(file) = expected_file {
+        let case = TestCase::parse(id, &runner_config).unwrap();
+        assert_eq!(runner.file_of(&case).unwrap(), file);
     }
-    assert!(failures.is_empty(), "failed rows: {failures:?}");
+}
+
+macro_rules! rows {
+    ($( $name:ident: ($store:expr, $kept:expr, $changed:expr, $id:expr, $error:expr, $unknown:expr, $file:expr, $asked:expr) ),+ $(,)?) => {
+        $(#[test] fn $name() { plan_places_from_kept_harnesses($store, $kept, $changed, $id, $error, $unknown, $file, $asked); })+
+    };
+}
+
+rows! {
+    placed: (true, true, None, "r:a/unit/a::m::t", None, false, Some("a/lib/m.rs"), true),
+    ting_failed: (true, true, None, "r:a/unit/a::m::t", Some(TingError::Other("placement failed".into())), false, Some("a/lib/"), true),
+    missing_harness: (true, false, None, "r:a/unit/a::m::t", None, true, None, false),
+    doc: (true, false, None, "r:a/doc/a::src/lib.rs - example (line 1)", None, false, None, false),
+    no_store: (false, true, None, "r:a/unit/a::m::t", None, true, None, false),
+    edited_source: (true, true, Some("a/lib/m.rs"), "r:a/unit/a::m::t", None, true, None, false),
 }
