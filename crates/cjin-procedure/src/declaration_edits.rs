@@ -23,7 +23,7 @@ pub(crate) fn declaration_edits(world: &World, edits: &[(String, String, String)
             Err(_) => ids.push(new_id.to_string()),
         }
     }
-    let blobs = world.repo.blobs(world.top, &ids).map_err(|e| format!("4:{e}"))?;
+    let blobs = world.repo.blobs(world.top, &ids).map_err(|e| crate::git_read_error::git_read_error("4", e))?;
     Ok(edits.into_iter().filter_map(|(file, old_id, new_id)| {
         let new = on_disk.get(file).or_else(|| blobs.get(new_id))?;
         let old = blobs.get(old_id)?;

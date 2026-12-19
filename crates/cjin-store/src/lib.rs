@@ -1,7 +1,5 @@
 mod errors;
 pub use errors::{Deadline, OpenError, Unusable};
-mod failing;
-pub use failing::failing;
 mod groups_for;
 mod open_call;
 mod receipts;

@@ -63,7 +63,13 @@ pub fn prove(world: &World, ask: &Ask, report: &mut Report) -> Result<Proved, St
     if let Some(line) = missing.said() {
         (world.say)(&line);
     }
-    result?;
+    if let Err(error) = result {
+        if !cjin_runner::ended_by_stop(&error) {
+            return Err(error);
+        }
+        report.findings.push(error);
+        report.total_unknown = true;
+    }
     report.remaining = report.pending.len();
     report.inventory = report.answered.len() + report.held + report.ran.len() + report.pending.len();
     report.total_unknown = report.total_unknown || !run.failed.is_empty() || !run.unlisted.is_empty();
