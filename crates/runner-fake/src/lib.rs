@@ -18,6 +18,9 @@ impl Runner for Fake {
         }
         Ok(Discovery { ignored: self.ignored.clone(), rows: self.rows.clone(), tests: self.results.keys().cloned().collect() })
     }
+    fn stored_file_of(&self, _case: &TestCase) -> Result<Option<String>, String> {
+        Ok(None)
+    }
     fn run_file(&self, cases: &[&TestCase]) -> Result<Vec<TestRun>, RunError> {
         let mut results = cases.iter().map(|case| {
             self.results.get(&case.id).cloned().unwrap_or_else(|| Err(RunError::unknown(&case.id)))
