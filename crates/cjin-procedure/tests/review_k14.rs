@@ -18,6 +18,7 @@ fn item_2_every_root_is_visited_but_build_failures_do_not_answer_a_plan() {
     let (plan, result) = repo.prove("zut", Some("b"), true, false);
     result.unwrap();
     assert!(plan.refusal.is_none(), "{}", plan.text());
+    assert_eq!(plan.exit, 0, "{}", plan.text());
     assert!(!plan.text().contains("b does not compile"));
     assert_eq!(plan.findings.iter().filter(|line| line.contains("py:b") && line.contains("no listing is kept for this code")).count(), 1, "{}", plan.text());
 }

@@ -32,7 +32,7 @@ pub(crate) fn list_roots<'a>(
             let (ids, excluded) = match matching {
                 Some(inventory) => match failure_of(&inventory) {
                     Some(message) => {
-                        refuse_failed(&mut refused, current, db, &source, message.to_string())?;
+                        refuse_failed(&mut refused, current, db, &source, message.to_string(), false)?;
                         continue;
                     }
                     None => (inventory.tests, inventory.ignored),
@@ -132,7 +132,7 @@ fn keep(
 
 fn fatal(refused: &mut Refused, current: &dyn Fn(&Row) -> String, db: &dyn Store, source: &str, error: String) -> Result<(), String> {
     let Some(message) = error.strip_prefix("4:") else {
-        return refuse_failed(refused, current, db, source, error);
+        return refuse_failed(refused, current, db, source, error, true);
     };
     if cjin_runner::stop_requested() || cjin_runner::deadline().is_some_and(|end| std::time::Instant::now() >= end) {
         return Err(error);

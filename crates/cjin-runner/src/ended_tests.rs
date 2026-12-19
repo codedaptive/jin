@@ -18,9 +18,9 @@ fn output_reports_exit_or_stop() {
             stderr: String::new(),
             limit: Duration::from_secs(5),
             bounded,
-            held: false,
+            held: false, stopped: false,
         };
-        let result = ended.output("x");
+        let result = ended.output("x", "build-timeout");
         match expected {
             Ok(text) => assert_eq!(result.as_deref(), Ok(text)),
             Err("exit") => {
@@ -30,10 +30,10 @@ fn output_reports_exit_or_stop() {
             }
             Err("bound") => {
                 let error = result.unwrap_err();
-                assert!(error.starts_with("4:x was stopped at the bound"), "{error}");
+                assert!(error.starts_with("x was stopped at the bound"), "{error}");
             }
             Err("limit") => {
-                assert_eq!(result.unwrap_err(), "4:x was stopped at the 5 s deadline, with every process it started.")
+                assert_eq!(result.unwrap_err(), "4:x was stopped at the 5 s deadline, with every process it started.\ntool fault: build-timeout; slower path: [limits] build = \"1m\" in jin.toml")
             }
             _ => unreachable!(),
         }

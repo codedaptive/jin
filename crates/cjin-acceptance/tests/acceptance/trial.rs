@@ -36,9 +36,6 @@ fn apply(repo: &Repo, lines: &str) {
     }
 }
 
-/// Item 1 (ruling 64), Rust: `init --undeclared` lists the files the runner lists tests in (an integration test and a
-/// unit-test file of its own) and never a fixture (`.json`, `.nix`) or a helper module with no test; applied as given,
-/// nothing is refused. A helper declared by hand and then edited is refused with the fix that removes its line.
 #[test]
 fn item_1_undeclared_lists_only_test_files_and_a_declared_helper_is_told_to_drop_its_line() {
     let repo = Repo::cargo(&["crates/a"], "");
@@ -64,9 +61,9 @@ fn item_1_undeclared_lists_only_test_files_and_a_declared_helper_is_told_to_drop
     assert_eq!(proved["ran"], 2, "{proved}");
     raw(&repo, "crates/a/tests/common/mod.rs", "// codechi:test zut\npub fn helper() -> i32 {\n    2 - 1\n}\n");
     repo.index();
-    let refused = checked(repo.cjin(&["prove", "--level", "zut"]).output().unwrap(), 3);
-    assert!(refused.contains("crates/a/tests/common/mod.rs declares level zut, but the runner lists no test in it"), "{refused}");
-    assert!(refused.contains("remove the declaration line (codechi:test zut) if this file is a helper"), "{refused}");
+    let warned = checked(repo.cjin(&["prove", "--level", "zut"]).output().unwrap(), 0);
+    assert!(warned.contains("crates/a/tests/common/mod.rs declares level zut, but the runner lists no test in it"), "{warned}");
+    assert!(warned.contains("remove the declaration line (codechi:test zut) if this file is a helper"), "{warned}");
 }
 
 /// Item 1 (ruling 64), Python: a `conftest.py`, a fake and an `__init__.py` are never listed; the test file is.
@@ -88,8 +85,6 @@ fn item_1_undeclared_never_lists_a_conftest_a_fake_or_an_init_file() {
     assert_eq!(files, ["tests/test_cart.py"], "init --undeclared listed: {lines}");
 }
 
-/// Ruling 64 (and the review's item 8): when a runner's listing fails, `init` refuses and says which listing; it never
-/// falls back to guessing test files from their names.
 #[test]
 fn item_1_an_incomplete_listing_is_refused_not_guessed() {
     let repo = Repo::cargo(&["crates/a"], "");
@@ -100,7 +95,8 @@ fn item_1_an_incomplete_listing_is_refused_not_guessed() {
     repo.index();
     for args in [&["init"][..], &["init", "--undeclared"]] {
         let out = repo.cjin(args).output().unwrap();
-        let said = checked(out, 3);
+        let said = checked(out, 4);
+        assert!(said.contains("tool fault: listing-incomplete;"), "{args:?}: {said}");
         assert!(said.contains("listing failed") && said.contains("never guesses them from file names"), "{args:?}: {said}");
     }
 }
@@ -138,9 +134,8 @@ fn item_4_a_folder_of_packages_is_a_root_init_and_prove_both_accept() {
     assert_eq!(proved["ran"], 1, "{proved}");
 }
 
-/// Item 5 (ruling 67): a Cargo build folder that holds the checkout is refused at once with the fix.
 #[test]
-fn item_5_a_build_folder_holding_the_checkout_is_refused_with_its_fix() {
+fn item_5_a_build_folder_holding_the_checkout_is_left_alone_and_the_tests_run() {
     let repo = Repo::cargo(&["suite"], "");
     repo.write("suite/src/lib.rs", "pub fn one() -> i32 {\n    1\n}\n");
     repo.write("suite/tests/t.rs", "#[test]\nfn one() {\n    assert_eq!(suite::one(), 1);\n}\n");
@@ -148,8 +143,9 @@ fn item_5_a_build_folder_holding_the_checkout_is_refused_with_its_fix() {
     repo.index();
     let holding = repo.root.parent().unwrap().to_path_buf();
     let out = repo.cjin(&["prove", "--level", "zut", "--full", "--because", "the trial"]).env("CARGO_TARGET_DIR", &holding).output().unwrap();
-    let said = checked(out, 3);
-    assert!(said.contains("holds this checkout") && said.contains("Fix: point CARGO_TARGET_DIR"), "{said}");
+    let said = checked(out, 0);
+    assert!(said.contains("1 ran"), "{said}");
+    assert!(!holding.join("debug").exists(), "Jin built into CARGO_TARGET_DIR: {said}");
 }
 
 /// Items 3 and 8 (rulings 62 and 68): packages a and b use each other only through their tests (a dev-dependency
@@ -180,8 +176,6 @@ fn items_3_and_8_tests_across_zones_are_named_not_merged_and_what_a_test_is_buil
     assert!(!proved.contains("but reads"), "what a test is built from was reported as a read: {proved}");
 }
 
-/// Items 6 and 7 (rulings 63 and 65): with no `levels`, `init` writes the line; on an existing map, every rerun
-/// changes nothing and prints the paths to add, one per line.
 #[test]
 fn items_6_and_7_init_writes_the_levels_and_never_changes_a_map_that_exists() {
     let repo = Repo::new("");
@@ -194,8 +188,8 @@ fn items_6_and_7_init_writes_the_levels_and_never_changes_a_map_that_exists() {
     raw(&repo, "tests/test_cart.py", "# codechi:test zut\nfrom shop.cart import total\n\n\ndef test_total():\n    assert total([1, 2]) == 3\n");
     repo.commit();
     repo.index();
-    let refused = checked(repo.cjin(&["prove", "--level", "zut", "--plan"]).output().unwrap(), 3);
-    assert!(refused.contains("lists no levels") && refused.contains("levels = [\"zut\", \"zit\", \"rit\"]"), "{refused}");
+    let plan = checked(repo.cjin(&["prove", "--level", "zut", "--plan"]).output().unwrap(), 0);
+    assert!(plan.contains("lists no levels") && plan.contains("levels = [\"zut\", \"zit\", \"rit\"]"), "{plan}");
     let first = repo.text(&["init"], 0);
     let written = fs::read_to_string(repo.root.join("jin.toml")).unwrap();
     assert_eq!(written, format!("levels = [\"zut\", \"zit\", \"rit\"]\n{config}"), "{first}");

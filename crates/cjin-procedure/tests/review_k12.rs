@@ -23,6 +23,23 @@ fn a_stored_failure_is_checked_when_moving_the_base_leaves_no_difference_and_no_
 }
 
 #[test]
+fn a_listing_failure_is_kept_per_target() {
+    let mut repo = Repo::new();
+    repo.roots = vec![String::new()];
+    repo.failed_reads.insert("py:b".into(), vec!["b/src.py".into()]);
+    repo.edit("a/src.py", "2");
+    repo.edit("b/src.py", "2");
+    let (_, first) = repo.prove("zut", None, false, false);
+    assert!(first.err().unwrap().contains("b does not compile"));
+    repo.edit("a/src.py", "3");
+    repo.prove("zut", Some("a"), false, false).1.unwrap();
+    let (plan, _) = repo.prove("zut", Some("b"), true, false);
+    assert!(plan.findings.iter().any(|f| f.contains("zone:b: the tests of py:b cannot be known: its listing failed: b does not compile")),
+        "a listing of zone a cleared zone b's failure: {}", plan.text());
+    assert_eq!(plan.exit, 0, "{}", plan.text());
+}
+
+#[test]
 fn r81_a_test_ting_cannot_place_runs_with_its_target_at_the_level_its_files_share() {
     let mut repo = Repo::new();
     let lost = "py:b/::lost".to_string();

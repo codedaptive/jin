@@ -12,7 +12,7 @@ pub(crate) fn failed_listing(
     tracked: &dyn Fn(&str) -> bool,
     keep_failed: bool,
 ) -> Result<(), String> {
-    refuse_failed(refused, current, db, source, message.clone())?;
+    refuse_failed(refused, current, db, source, message.clone(), false)?;
     let files: BTreeSet<_> = untracked(&reads, tracked).collect();
     if !files.is_empty() {
         refused.untracked.push(untracked_line(source, files));

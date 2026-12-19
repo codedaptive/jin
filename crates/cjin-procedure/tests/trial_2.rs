@@ -103,6 +103,12 @@ fn r78_a_failed_listing_is_only_used_for_its_own_call() {
         assert!(plan.refusal.is_none(), "{}", plan.text());
         assert!(!plan.text().contains("a cannot be listed"));
         assert_eq!(plan.findings.iter().filter(|line| line.contains("py:a") && line.contains("no listing is kept for this code")).count(), 1, "{}", plan.text());
+        assert_eq!(plan.exit, 0, "{}", plan.text());
+        let (proven, result) = repo.proven("zut", Some("a"));
+        result.unwrap();
+        assert_eq!(proven.exit, 1, "{}", proven.text());
+        assert!(proven.refusal.is_none(), "{}", proven.text());
+        assert_eq!(proven.findings.iter().filter(|f| f.contains("the tests of py:a are not known: no listing is kept for this code")).count(), 1, "{}", proven.text());
         let listings = || repo.listed.lock().unwrap().iter().filter(|source| *source == "py:a").count();
         assert_eq!(listings(), 1);
         let (second, result) = repo.prove("zut", Some("a"), false, false);
@@ -146,6 +152,7 @@ fn failed_listing_reads_decide_what_proven_and_plan_can_report() {
             assert!(report.refusal.is_none());
         }
         assert_eq!(plan.exit, 0);
+        assert!(!plan.planned.iter().any(|l| l.contains("the tests in a/test_one.py")), "{}", plan.text());
         assert_eq!(proven.exit, 1);
         assert!(proven.findings.iter().any(|line| line.starts_with("not proven: zone:a zut") && line.contains("listing of py:a failed")));
     }

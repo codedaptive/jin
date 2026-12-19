@@ -2,14 +2,19 @@ mod answer_of;
 mod ask;
 mod cases;
 mod claimed;
+mod current_declared;
 mod declaration;
 mod declaration_edits;
+mod declared;
 mod declared_level;
 mod declared_levels;
 mod dropped;
 mod empty;
 mod failing;
 mod forget_reached;
+mod git_read_error;
+#[cfg(test)]
+mod git_read_error_tests;
 mod header_declaration;
 mod holds;
 mod ignored;
@@ -52,12 +57,16 @@ mod stored;
 mod tracked_files;
 #[cfg(test)]
 mod tracked_files_tests;
+mod left_out_folders;
+#[cfg(test)]
+mod left_out_folders_tests;
 mod undeclared_test_file;
 mod unknown_level;
 #[cfg(test)]
 mod unknown_level_tests;
 mod unknown_root;
 mod unrun_ignored;
+mod unsettled_among;
 mod unzoned_level;
 #[cfg(test)]
 mod unzoned_level_tests;
@@ -71,6 +80,7 @@ pub use answer_of::answer_of;
 pub use ask::Ask;
 pub use claimed::{claimed_now, file_now, recorded, row_now};
 pub use declaration::{comment_marker, declaration_line, PLACE};
+pub use declared::Declared;
 pub use declared_level::declared_level;
 pub use known::Known;
 pub use listed_as::listed_as;

@@ -32,10 +32,9 @@ pub(crate) struct Run<'a> {
     pub product: BTreeSet<String>,
     pub named: BTreeSet<String>,
     pub proved: Proved,
-    pub gone: bool,
     pub wants: BTreeMap<(String, String), BTreeSet<String>>,
     pub failed: BTreeSet<String>,
-    pub refused: bool,
+    pub uncovered: BTreeSet<String>,
     pub ignored: BTreeSet<String>,
     pub unsettled: BTreeSet<String>,
     pub spared: BTreeMap<(String, String), Vec<(cjin_cases::TestCase, cjin_report::Answer)>>,
@@ -54,7 +53,7 @@ pub fn prove(world: &World, ask: &Ask, report: &mut Report) -> Result<Proved, St
         ignored,
         missing: &missing,
         world, ask, scope, decided: BTreeMap::new(), order: Vec::new(), listed: BTreeMap::new(), unlisted: Vec::new(), prepared: BTreeMap::new(), product: BTreeSet::new(),
-        proved: Proved::default(), gone: false, wants: BTreeMap::new(), failed: BTreeSet::new(), refused: false, unsettled,
+        proved: Proved::default(), wants: BTreeMap::new(), failed: BTreeSet::new(), uncovered: BTreeSet::new(), unsettled,
         named: BTreeSet::new(),
         spared: BTreeMap::new(), left: BTreeMap::new(),
     };
@@ -64,13 +63,19 @@ pub fn prove(world: &World, ask: &Ask, report: &mut Report) -> Result<Proved, St
     if let Some(line) = missing.said() {
         (world.say)(&line);
     }
-    result?;
+    if let Err(error) = result {
+        if !cjin_runner::ended_by_stop(&error) {
+            return Err(error);
+        }
+        report.findings.push(error);
+        report.total_unknown = true;
+    }
     report.remaining = report.pending.len();
     report.inventory = report.answered.len() + report.held + report.ran.len() + report.pending.len();
     report.total_unknown = report.total_unknown || !run.failed.is_empty() || !run.unlisted.is_empty();
-    report.exit = if run.gone { 1 } else { cjin_report::finish::exit_code(report, false) };
-    if run.refused && report.exit == 0 {
-        report.exit = 1;
+    report.exit = cjin_report::finish::exit_code(report);
+    if report.refusal.is_some() && report.faults.is_empty() {
+        report.add_fault(cjin_report::ToolFault::internal());
     }
     Ok(run.proved)
 }
@@ -106,10 +111,10 @@ impl Run<'_> {
                 self.order.push((id.clone(), level.clone()));
             }
         }
-        let refused = crate::refuse_uncovered::refuse_uncovered(self.world, &self.scope, self.ask.plan, report)?;
-        if refused || self.ask.plan {
+        self.uncovered = crate::refuse_uncovered::refuse_uncovered(self.world, &self.scope, report)?;
+        if self.ask.plan {
             report_ignored(self, report)?;
-            return if refused { Ok(()) } else { self.report_plan(report) };
+            return self.report_plan(report);
         }
         let picks: Vec<(String, String, Selection)> = self.decided.iter()
             .filter_map(|((id, level), d)| match d { Decision::Picked(s) => Some((id.clone(), level.clone(), s.clone())), _ => None })
@@ -177,13 +182,16 @@ impl Run<'_> {
         Ok(Decision::Picked(picked))
     }
 
-    pub(crate) fn plan(&self, report: &mut Report, known: &BTreeMap<String, Known>) {
+    pub(crate) fn plan(&self, report: &mut Report, known: &BTreeMap<String, Known>, blocked: &BTreeSet<(String, String)>) {
         let mut named = BTreeSet::new();
         let reached = |file: &String| self.scope.guessed.contains(file) || self.scope.reach.values().any(|r| r.tests.contains_key(file));
         let touched: BTreeSet<String> = self.scope.touched_undeclared().into_iter().filter(reached)
             .filter(|f| !known.contains_key(f) && !self.undeclared(f, known)).collect();
         for (id, level) in &self.order {
             let Some(Decision::Picked(picked)) = self.decided.get(&(id.clone(), level.clone())) else { continue };
+            if blocked.contains(&(id.clone(), level.clone())) {
+                continue;
+            }
             let before = report.planned.len();
             if let Some(all) = &picked.all {
                 report.planned.push(format!("{id} {level}: every test ({all})"));

@@ -40,7 +40,7 @@ fn trace_build_errors() {
             config: &config, tracked, evaluator: &source, state: Path::new("/nonexistent-listing/state"),
             tracer: &tracer, tools: None, events: None,
         };
-        let error = Cargo::new(ctx, visible).trace_build(Path::new("/nonexistent-listing/a"), &[], SystemTime::UNIX_EPOCH)
+        let error = Cargo::new(ctx, visible).trace_build(Path::new("/nonexistent-listing/a"), &[], SystemTime::UNIX_EPOCH, "listing-timeout")
             .err().expect(case);
         match expected {
             Build(reason) => assert_failure(case, error, reason),
