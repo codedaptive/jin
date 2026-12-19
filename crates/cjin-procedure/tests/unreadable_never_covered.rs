@@ -124,6 +124,59 @@ fn bound_after_unusable_receipt_does_not_restart_wide() {
 }
 
 #[test]
+fn ting_not_ready_and_whole_store_unusable_report_both_reasons() {
+    let (mut repo, test) = failing_repo();
+    repo.ting_fails = Some((stand_ins::Question::Fresh, cjin_ting::TingError::NotReady(cjin_ting::NotReady::Silent(10))));
+    repo.unusable = Some("the database was written by a newer Jin".into());
+    let (report, proved) = repo.prove("zit", Some("a"), false, false);
+    let text = report.text();
+    assert!(proved.is_ok(), "{proved:?}; {text}");
+    assert!(report.ran.iter().any(|run| run.case.id == test && run.outcome == "fail"), "{text}");
+    assert_eq!(report.exit, 1, "{text}");
+    let both = "full set, Ting not used: Ting did not answer within 10 s. full set, store not used: the database was written by a newer Jin";
+    assert!(text.lines().last().is_some_and(|line| line.contains(both)), "{text}");
+    let size = report.size.as_deref().expect("size line");
+    assert!(size.contains(both), "{size}");
+}
+
+#[test]
+fn failed_build_survives_a_failing_store_wide_restart() {
+    let mut repo = Repo::new();
+    repo.blobs.clear();
+    repo.states.insert("a/test_unseen.py".into(), "unseen".into());
+    repo.base.insert("a/test_unseen.py".into(), "unseen".into());
+    repo.edit("a/src.py", "2");
+    repo.unusable_at = Some(("receipt_for", "store read deadline passed".into()));
+    repo.broken.push("1:py:a".into());
+    repo.git_fails.insert("blobs", "restart cannot read blobs".into());
+    let (report, proved) = repo.prove("zut", Some("a"), false, false);
+    assert!(repo.said.lock().unwrap().iter().any(|line| line.contains("store read deadline passed")));
+    assert!(repo.listed.lock().unwrap().iter().any(|source| source == "py:a"));
+    assert!(proved.is_err(), "{proved:?}; {}", report.text());
+    let error = proved.unwrap_err();
+    assert!(error.starts_with("1:"), "{error}");
+    assert!(error.contains("a does not compile"), "{error}");
+    assert!(report.text().contains("restart cannot read blobs"), "{}", report.text());
+    assert_eq!(report.faults.len(), 1, "{}", report.text());
+}
+
+#[test]
+fn failed_build_met_again_by_the_store_wide_restart_is_no_fault() {
+    let mut repo = Repo::new();
+    repo.blobs.clear();
+    repo.states.insert("a/test_unseen.py".into(), "unseen".into());
+    repo.base.insert("a/test_unseen.py".into(), "unseen".into());
+    repo.edit("a/src.py", "2");
+    repo.unusable_at = Some(("receipt_for", "store read deadline passed".into()));
+    repo.broken.push("1:py:a".into());
+    let (report, proved) = repo.prove("zut", Some("a"), false, false);
+    let error = proved.expect_err("a failed build ends the call");
+    assert!(error.starts_with("1:"), "{error}");
+    assert!(error.contains("a does not compile"), "{error}");
+    assert!(report.faults.is_empty(), "{:?}; {}", report.faults, report.text());
+}
+
+#[test]
 fn w1_whole_store_unusable() {
     unusable_store_goes_wide(false);
 }

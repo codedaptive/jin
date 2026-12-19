@@ -31,7 +31,7 @@ pub(crate) fn select(world: &World, scope: &Scope, id: &str, level: &str, change
     ignored: &BTreeSet<String>, include: bool, findings: &mut Vec<String>) -> Result<Selection, String> {
     let mut picked = Selection { all: full.map(|because| format!("full run: {because}")), ..Selection::default() };
     if let Some(reason) = &scope.wide {
-        picked.all = Some(cjin_report::full_set(reason, scope.wide_store));
+        picked.all = Some(cjin_report::full_set(reason, scope.wide_store, scope.wide_ting.as_deref()));
     } else if let Some(reach) = scope.reach.get(&changed.files) {
         for test in reach.tests.keys().filter(|f| scope.owns(id, level, f) || scope.owns_product(id, level, f)
             || scope.runs_undeclared(id, level, f)) {
