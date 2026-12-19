@@ -7,7 +7,7 @@ publish.workspace = true
 [dependencies]
 cjin-launch = { path = "../cjin-launch" }
 cjin-evaluator = { path = "../cjin-evaluator" }
-ccsrv-db = { git = "https://github.com/codedaptive/ccsrvlib", tag = "v1.0.0" }
+ccsrv-db = { git = "https://github.com/codedaptive/ccsrvlib", tag = "v1.1.0" }
 cjin-cases = { path = "../cjin-cases" }
 cjin-config = { path = "../cjin-config" }
 cjin-diff = { path = "../cjin-diff" }
