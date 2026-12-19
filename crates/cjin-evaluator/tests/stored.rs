@@ -71,6 +71,24 @@ fn a_symlink_inside_a_declared_folder_is_one_leaf() {
         cjin_rows::DIRECTORY);
 }
 
+#[cfg(unix)]
+#[test]
+fn snapshots_follow_a_repointed_declaration() {
+    let top = tempfile::tempdir().unwrap();
+    let outside = outside_folder();
+    let root = outside.path().canonicalize().unwrap();
+    let link = root.join("current");
+    let eval = Evaluator::new(top.path()).with_outside(&[link.to_string_lossy().into_owned()]);
+    for target in [root.join("first"), root.join("second")] {
+        std::fs::write(&target, "data").unwrap();
+        std::os::unix::fs::symlink(&target, &link).unwrap();
+        let rows = eval.declared_outside_rows();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].name, target.to_string_lossy());
+        std::fs::remove_file(&link).unwrap();
+    }
+}
+
 #[test]
 fn declared_outside_rows_reads_the_tree_now() {
     let top = tempfile::tempdir().unwrap();
@@ -136,7 +154,9 @@ fn an_unreadable_path_under_a_declared_folder_is_unreadable() {
     for (path, mode) in [&locked, &secret].iter().zip(permissions) {
         std::fs::set_permissions(path, mode).unwrap();
     }
-    if can_read { return; }
+    if can_read {
+        return eprintln!("skipped: running as root");
+    }
     for path in [&locked, &secret] {
         let row = rows.iter().find(|r| r.name == path.to_string_lossy()).unwrap();
         assert!(cjin_rows::is_unreadable(&row.hash), "{row:?}");
@@ -317,7 +337,7 @@ fn an_unreadable_file_is_never_equal_between_calls_and_unchanged_within_a_run() 
         for ((_, _, file), meta) in files.iter().zip(&metadata) {
             std::fs::set_permissions(file, meta.permissions()).unwrap();
         }
-        return;
+        return eprintln!("skipped: running as root");
     }
     let after = SystemTime::now() + Duration::from_secs(3600);
     let mut observations = Vec::new();
@@ -368,7 +388,7 @@ fn a_path_that_becomes_unreadable_during_a_run_has_changed() {
     std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o000)).unwrap();
     if std::fs::read(&file).is_ok() {
         std::fs::set_permissions(&file, meta.permissions()).unwrap();
-        return;
+        return eprintln!("skipped: running as root");
     }
     handle.set_modified(meta.modified().unwrap()).unwrap();
     let after = SystemTime::now() + Duration::from_secs(3600);
@@ -398,7 +418,7 @@ fn a_path_that_becomes_unreadable_during_a_run_has_changed() {
             let can_read = if kind == LIST { std::fs::read_dir(&path).is_ok() } else { std::fs::read(&path).is_ok() };
             if can_read {
                 std::fs::set_permissions(&path, meta.permissions()).unwrap();
-                return;
+                return eprintln!("skipped: running as root");
             }
             if std::fs::metadata(&path).unwrap().modified().unwrap() != meta.modified().unwrap() {
                 handle.set_modified(meta.modified().unwrap()).unwrap();
@@ -444,7 +464,7 @@ fn a_path_in_a_folder_jin_may_not_search_is_unreadable() {
         for (folder, mode) in [&locked, &outside_locked].iter().zip(&permissions) {
             std::fs::set_permissions(folder, mode.clone()).unwrap();
         }
-        return;
+        return eprintln!("skipped: running as root");
     }
     let after = SystemTime::now() + Duration::from_secs(3600);
     let mut observations = Vec::new();

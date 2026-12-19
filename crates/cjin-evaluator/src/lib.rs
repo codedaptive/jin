@@ -1,5 +1,6 @@
 mod became_unreadable;
 mod evaluator;
+mod folder_state;
 mod has_tracked;
 mod list_state;
 mod out_state;
@@ -16,6 +17,8 @@ mod source;
 mod stored;
 mod unreadable;
 mod walk;
+#[cfg(test)]
+mod walk_tests;
 pub mod watch;
 pub use evaluator::Evaluator;
 
