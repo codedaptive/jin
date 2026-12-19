@@ -108,7 +108,7 @@ fn swift_lists_each_root_independently() {
         described: Some(r#"{"dependencies":[],"products":[],"targets":[{"type":"test","name":"T","c99name":"T","path":"Tests/T","sources":["T.swift"]}]}"#.into()),
         dumped: Some(r#"{"dependencies":[],"products":[],"targets":[{"name":"T","type":"test","path":"Tests/T","dependencies":[],"exclude":[]}]}"#.into()),
     };
-    let (program, log) = fake::driver(&top, &[answer], "T.T/testOne\n", "");
+    let (program, log) = fake::driver(&top, &[answer], "T.T/testOne\n", "echo \"Test Case '-[T.T testOne]' passed (0.001 seconds).\"\n");
     let (config, jin) = fake::config(&ROOTS, &program);
     let state = top.join("state");
     let evaluator = Evaluator::new(&top).excluding(state.clone());
@@ -117,14 +117,50 @@ fn swift_lists_each_root_independently() {
     let at = cjin_ting::Declaration { path: "sample/Tests/T/T.swift".into(), qualified: "T::testOne".into() };
     let ting = ting_fake::Fake { declarations: [("testOne".into(), vec![at])].into(), ..Default::default() };
     let runner = cjin_runner_swift::Swift::new(ctx, &visible, Some(&ting), 1);
-    let cases = ["empty", "sparse", "sample"].map(|root| {
+    let cases = ["empty", "deleted", "sparse", "sample"].map(|root| {
         (TestCase::parse(&format!("r:{root}/Tests/T/T.swift::T.T/testOne"), &config).unwrap(), Vec::new())
     });
-    runner.prepare(&cases, 1).unwrap();
+    let error = runner.prepare(&cases, 1).expect_err("missing packages must be reported");
+    assert!(error.starts_with("4:"), "{error}");
+    assert!(error.lines().any(|line| line.contains("deleted") && line.contains("Package.swift")), "{error}");
+    assert!(error.lines().any(|line| line.contains("tool fault: no-package") && line.contains("deleted")), "{error}");
+    assert_eq!(error.lines().last(), Some("tool fault: no-package; slower path: the Package.swift added at empty, or empty taken out of the runner's roots in jin.toml"));
     let log = fs::read_to_string(log).unwrap();
     assert!(log.contains("/sample build --build-tests"), "{log}");
     assert!(["empty", "sparse", "deleted", "unlisted"].iter().all(|root| !log.contains(&format!("/{root} build"))), "{log}");
+    assert!(runner.run_file(&[&cases[3].0]).is_ok());
     listings(&runner, &config, "Package.swift", "r:sample/Tests/T/T.swift::T.T/testOne");
+}
+
+#[cfg(unix)]
+#[test]
+fn swift_prepare_builds_other_packages_when_git_fails() {
+    let tmp = tempfile::tempdir().unwrap();
+    let top = tmp.path().canonicalize().unwrap();
+    fs::write(top.join(".git"), "garbage").unwrap();
+    fs::create_dir(top.join("empty")).unwrap();
+    let visible = fake::tree(&top, &[("sample/Package.swift", "import PackageDescription\n"), ("sample/Tests/T/T.swift", "import XCTest\n")]);
+    let answer = fake::Answer {
+        root: "sample",
+        described: Some(r#"{"dependencies":[],"products":[],"targets":[{"type":"test","name":"T","c99name":"T","path":"Tests/T","sources":["T.swift"]}]}"#.into()),
+        dumped: Some(r#"{"dependencies":[],"products":[],"targets":[{"name":"T","type":"test","path":"Tests/T","dependencies":[],"exclude":[]}]}"#.into()),
+    };
+    let (program, log) = fake::driver(&top, &[answer], "T.T/testOne\n", "");
+    let (config, jin) = fake::config(&["empty", "sample"], &program);
+    let state = top.join("state");
+    let evaluator = Evaluator::new(&top).excluding(state.clone());
+    let tracer = tracer_fake::Fake::new([]);
+    let ctx = Execution { config: &jin, tracked: &visible, evaluator: &evaluator, state: &state, tracer: &tracer, tools: None, events: None };
+    let runner = cjin_runner_swift::Swift::new(ctx, &visible, None, 1);
+    let cases = ["empty", "sample"].map(|root| {
+        (TestCase::parse(&format!("r:{root}/Tests/T/T.swift::T.T/testOne"), &config).unwrap(), Vec::new())
+    });
+    let error = runner.prepare(&cases, 1).expect_err("git failure must be reported");
+    assert!(error.starts_with("4:"), "{error}");
+    assert_eq!(error.lines().last(), Some("tool fault: git; slower path: the same command once git answers"));
+    let log = fs::read_to_string(log).unwrap();
+    assert!(log.contains("/sample build --build-tests"), "{log}");
+    assert!(!log.contains("/empty build"), "{log}");
 }
 
 #[test]

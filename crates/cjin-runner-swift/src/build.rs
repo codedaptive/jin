@@ -1,12 +1,13 @@
 use crate::{Package, Swift, command, shown};
 use cjin_cases::RunnerConfig;
-use std::{collections::BTreeMap, sync::atomic::Ordering};
+use std::{collections::BTreeMap, sync::atomic::Ordering, time::SystemTime};
 
 impl Swift<'_> {
     pub(crate) fn build(&self, runner: &RunnerConfig, package: &Package, reason: &str) -> Result<BTreeMap<String, String>, String> {
-        if let Some(done) = self.built.lock().unwrap_or_else(|e| e.into_inner()).get(&package.root) {
+        if let Some((_, done)) = self.built.lock().unwrap_or_else(|e| e.into_inner()).get(&package.root) {
             return done.clone();
         }
+        let started = SystemTime::now();
         let swift = self.swift(Some(runner));
         let now = self.record_of(&swift, package)?;
         let mut before = BTreeMap::new();
@@ -38,7 +39,7 @@ impl Swift<'_> {
                  build of {} built all {tests} of them (ruling 60): a cost of the run, whatever was selected.", shown(&package.root)
             ));
         }
-        self.built.lock().unwrap_or_else(|e| e.into_inner()).insert(package.root.clone(), done.clone());
+        self.built.lock().unwrap_or_else(|e| e.into_inner()).insert(package.root.clone(), (started, done.clone()));
         done
     }
 }
