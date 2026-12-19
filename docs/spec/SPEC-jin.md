@@ -961,6 +961,11 @@ that started later, the mark is stale: Jin clears it, removes what that process 
 moved into place), and goes on as if the mark were not there. Jin never waits on a stale mark, and goes around a
 live one by the path its rule names. [Bob]
 
+A lock the system holds for a process, such as a file lock, is a mark that checks itself: the system drops it when
+the process ends, so taking it is the check, and it needs no process id or start time beside it. Such a lock is the
+mark only when nothing reads the lock file's presence or contents as work in progress. A Jin that takes a lock a dead
+process held still removes what that process left half made. [answer]
+
 ## 11. Runners and languages
 
 11.1 A runner lists the tests of its tool and runs the ones Jin selects. Jin runs Cargo, pytest and Swift. The
@@ -1345,6 +1350,7 @@ The feedback, by the rule that makes it:
 | A file the tool cannot collect, with what it printed; a listing that read a file git does not track | 11.6 |
 | `Ting cannot yet say whether <test> reaches <zone> through its interface` | 4.12 |
 | What the store could not use, and why; its tests run fresh | 12.3 |
+| A run not kept because a file it read or is built from changed while it ran: the file, and the tests left to run | 12.2 |
 | A change that reaches a zone's public interface | 5.3 |
 | A level with no tests holds | 5.8 |
 | A program the tracer could not see through a fault of its own: the reason, and the tests whose results stand | 11.5 |
