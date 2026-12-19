@@ -24,15 +24,15 @@ impl<'a> Runners<'a> {
         plan: bool,
     ) -> Self {
         let execution = execution(ctx, rows, events);
-        let swift = Swift::new(execution, &ctx.visible, Some(ting), jobs);
+        let swift = Swift::new(execution, Some(ting), jobs);
         let swift = if plan { swift.planning() } else { swift };
-        Self { cargo: Cargo::new(execution, &ctx.visible).with_build_reads(reads).with_ting(ting), python: Pytest(execution), swift }
+        Self { cargo: Cargo::new(execution).with_build_reads(reads).with_ting(ting), python: Pytest(execution), swift }
     }
 
     pub(crate) fn for_listing(ctx: &'a Context, events: &'a (dyn Fn(std::time::SystemTime) -> (BTreeSet<String>, bool) + Sync),
         ting: &'a (dyn cjin_ting::Ting + Sync)) -> Self {
         let execution = execution(ctx, &ctx.evaluator, events);
-        Self { cargo: Cargo::new(execution, &ctx.visible).listing_only().with_ting(ting), python: Pytest(execution), swift: Swift::new(execution, &ctx.visible, Some(ting), 1) }
+        Self { cargo: Cargo::new(execution).listing_only().with_ting(ting), python: Pytest(execution), swift: Swift::new(execution, Some(ting), 1) }
     }
 }
 
