@@ -70,7 +70,7 @@ pub fn prove(world: &World, ask: &Ask, report: &mut Report) -> Result<Proved, St
     report.remaining = report.pending.len();
     report.inventory = report.answered.len() + report.held + report.ran.len() + report.pending.len();
     report.total_unknown = report.total_unknown || !run.failed.is_empty() || !run.unlisted.is_empty();
-    report.exit = if run.gone && report.refusal.is_none() { 1 } else { cjin_report::finish::exit_code(report, run.proved.tracer_fault || run.faulted) };
+    report.exit = if run.gone { 1 } else { cjin_report::finish::exit_code(report, false) };
     if run.refused && report.exit == 0 {
         report.exit = 1;
     }

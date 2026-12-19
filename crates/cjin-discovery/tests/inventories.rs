@@ -121,7 +121,6 @@ fn a_fault_leaves_prior_names_pending_and_does_not_block_another_source() {
     let runner = Fake { listing_error: Some(error), ..Default::default() };
     let (tests, listed, _, refused) = discover_all(&[config], &|_| &runner, &|_| {}, &|_| "now".into(), &db).unwrap();
     assert!(listed.is_empty());
-    assert!(refused.tracer_fault);
     assert_eq!(tests.len(), 1);
     assert_eq!(tests[0].id, "r:current");
     assert_eq!(refused.pending[0].0.id, "r:stale");

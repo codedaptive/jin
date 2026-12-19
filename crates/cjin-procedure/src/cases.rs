@@ -61,10 +61,10 @@ impl Run<'_> {
         if let Some(fatal) = refused.fatal {
             return Err(fatal);
         }
-        if !refused.messages.is_empty() {
-            self.proved.tracer_fault |= refused.tracer_fault;
-            let joined = report.refusal.take().into_iter().chain(refused.messages).collect::<Vec<_>>().join("\n");
-            report.refusal = Some(joined);
+        for message in refused.messages {
+            if !report.findings.contains(&message) {
+                report.findings.push(message);
+            }
         }
         self.gone |= !refused.findings.is_empty();
         self.failed.extend(refused.failed.iter().cloned());
