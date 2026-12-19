@@ -4,6 +4,7 @@ Interface. The shared suite in `cjin-repo-contract/tests/` covers `cjin-repo-git
 
 | Public operation | Condition | Test |
 |---|---|---|
+| `Repository::head` | Git answers the commit HEAD names, a linked worktree its own; `Ok(None)` with no commit yet or outside a repository. | `head_is_the_commit_head_names`, `head_without_a_commit_is_none` |
 | `Repository::live_set` | Git lists worktrees still on disk and local branch tips, or answers `Ok(None)` outside a repository. | `live_set_contains_existing_worktrees_and_local_branch_tips`, `live_set_outside_a_repository_is_none` |
 | `Repository::files` | Both sets include indexed paths. Only the visible set includes nonignored new files. Ignored files are absent. | `visible_adds_only_unignored_files` |
 | `Repository::left_out_files` | Only the tracked files a sparse checkout leaves out (skip-worktree) are listed, with forward slashes; a tracked file deleted from the worktree is not. Checked against `cjin-repo-git` only; the trait's default, which `repo-fake` keeps, is empty. | `a_sparse_folders_left_out_files_are_the_skip_worktree_entries_only` |
