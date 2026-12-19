@@ -1,6 +1,5 @@
 // codechi:test zit
 use super::{artifacts::run_fixture_with_tracer, *};
-use cjin_runner::RunError;
 use cjin_store::BuildReads;
 
 fn program_dep_info_gone(restored: bool) {
@@ -28,14 +27,23 @@ fn program_dep_info_gone(restored: bool) {
             assert!(result.is_ok(), "{result:?}");
             assert!(runner.notes().iter().any(|line| line.contains("built b again")));
         } else {
-            assert!(matches!(&result, Err(RunError::Pending { tracer_fault: true, .. })), "{result:?}");
-            let result = runner.run(case);
-            assert!(matches!(&result, Err(RunError::Pending { tracer_fault: true, .. })), "{result:?}");
+            for result in [result, runner.run(case)] {
+                assert!(result.is_ok(), "{result:?}");
+                let run = result.unwrap();
+                assert_eq!(run.outcome, "pass");
+                for file in ["hidden", "sdk/include/header.h", "sdk/clang.cfg"] {
+                    assert!(run.group.as_ref().unwrap().2.iter().any(|row| row.kind == WT && row.name == file), "{run:?}");
+                }
+            }
+            let notes = runner.notes();
+            let program = outside.join("debug/the-program");
+            assert!(notes.iter().any(|line| line.contains("(inputs not known)") && line.contains(program.to_str().unwrap())
+                && line.contains("r:a/test/suite::one")), "{notes:?}");
         }
         let calls = fs::read_to_string(log).unwrap_or_default();
         assert_eq!(calls.lines().count(), 1, "{calls}");
         let traced = tracer.calls.lock().unwrap();
-        assert_eq!(traced.len(), if restored { 5 } else { 4 }, "{traced:?}");
+        assert_eq!(traced.len(), if restored { 5 } else { 6 }, "{traced:?}");
         assert!(traced[2].args.iter().any(|arg| arg == "build"), "{traced:?}");
         assert!(traced[3].args.iter().any(|arg| arg == "build"), "{traced:?}");
     }, |_, outside, store, _, [a, b]| {
@@ -43,6 +51,11 @@ fn program_dep_info_gone(restored: bool) {
         let mut replies = vec![a.clone(), b.clone()];
         if restored {
             replies.push(artifacts::report(&outside.join("debug/the-program")));
+        } else {
+            let mut run = artifacts::report(&outside.join("debug/the-program"));
+            run.code = Some(0);
+            run.output = "test one ... ok\ntest result: ok. 1 passed; 0 failed".into();
+            replies.extend([run.clone(), run]);
         }
         replies
     });
