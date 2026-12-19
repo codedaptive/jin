@@ -96,13 +96,16 @@ macro_rules! stored_legacy_cargo_error {
             }).unwrap();
             let (report, proved) = repo.prove("zit", Some("a"), false, false);
             assert!(proved.is_ok(), "{proved:?} {}", report.text());
-            assert_eq!(report.exit, 0, "{}", report.text());
-            assert_eq!(stand_ins::ran(&report), [test], "{}", report.text());
+            assert_eq!(report.exit, 1, "{}", report.text());
+            assert_eq!(report.answered.iter().map(|(case, answer)| (case.id.as_str(), answer.outcome.as_str())).collect::<Vec<_>>(),
+                [(test.as_str(), "error")], "{}", report.text());
+            assert!(report.ran.is_empty(), "{}", report.text());
+            assert!(!report.text().contains("nothing to prove"), "{}", report.text());
         })+
     };
 }
 
 stored_legacy_cargo_error! {
-    stored_legacy_cargo_error_summary_runs_again: "the runner did not run exactly one test: test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s",
-    stored_legacy_cargo_error_output_runs_again: "\nrunning 1 test\ntest m::t ... ignored\n\ntest result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n",
+    stored_legacy_cargo_error_summary_answers_error: "the runner did not run exactly one test: test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+    stored_legacy_cargo_error_output_answers_error: "\nrunning 1 test\ntest m::t ... ignored\n\ntest result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n",
 }
