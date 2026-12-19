@@ -47,7 +47,9 @@ impl Left {
                 Self::finding(report, message);
                 Ok(None)
             }
-            Err(RunError::Partial(_)) => Ok(Some(Self::unknown(case, Reason::Unclear, report))),
+            Err(RunError::Partial(kept)) => Ok(Some(kept.into_iter().next().flatten()
+                .filter(|run| run.outcome == "fail")
+                .unwrap_or_else(|| Self::unknown(case, Reason::Unclear, report)))),
             Err(RunError::Bounded { message, .. }) => {
                 pending(report, why.to_vec());
                 Self::finding(report, message);
