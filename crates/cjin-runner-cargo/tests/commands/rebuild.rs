@@ -4,19 +4,7 @@ use cjin_store::BuildReads;
 use cjin_tracer::Traced;
 use store_memory::Memory;
 
-pub(super) fn cached(store: &Memory, first: &Traced, second: &Traced, runs: impl FnOnce(&str) -> Vec<Traced>) -> Vec<Traced> {
-    let mut key = String::new();
-    for line in first.output.lines().chain(second.output.lines()) {
-        let message: serde_json::Value = serde_json::from_str(line).unwrap();
-        let top = Path::new(message["manifest_path"].as_str().unwrap()).ancestors().nth(2).unwrap();
-        let target = Path::new(message["executable"].as_str().unwrap()).ancestors().nth(2).unwrap();
-        let normalized = line.replace(target.to_str().unwrap(), "$TARGET").replace(top.to_str().unwrap(), "$TOP");
-        key = format!("{}unit:{normalized}", cjin_store::CARGO_EVIDENCE);
-        let rows = [cjin_rows::Row::new(WT, "missing", cjin_rows::ABSENT)];
-        store.save_build_reads(&key, &cjin_rows::blob_id(b"built"), &rows).unwrap();
-    }
-    runs(&key)
-}
+pub(super) use super::command_fixture::cached;
 
 #[test]
 fn a_fresh_unverified_program_requires_a_complete_traced_rebuild() {

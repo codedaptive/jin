@@ -30,6 +30,7 @@ impl Cargo<'_> {
         let mut used = BTreeSet::new();
         let launched = PathBuf::from(&command.program);
         let mut named = Vec::new();
+        let inputs_not_known = std::cell::Cell::new(false);
         let mut run = execute(&self.ctx, case, started, command, |trace| {
             code = trace.code;
             stop = trace.stop;
@@ -48,23 +49,36 @@ impl Cargo<'_> {
                     named.push(paths);
                 }
             }
-            self.outputs.lock().unwrap_or_else(|e| e.into_inner()).register(self, &case.id, &launched, trace, &mut used);
+            self.outputs.lock().unwrap_or_else(|e| e.into_inner()).register(self, cases, &launched, trace, &known, &mut used);
             Ok(())
         }, &|program| {
             self.protected.lock().unwrap_or_else(|e| e.into_inner()).insert(program.to_owned());
+        }, &|note| {
+            self.notes.lock().unwrap_or_else(|e| e.into_inner()).insert(note.to_owned());
+            inputs_not_known.set(true);
         }).map_err(|refused| Refused::into_error(*refused))?;
         drop(shared);
         let new: BTreeSet<_> = used.difference(&known).cloned().collect();
-        if new.is_empty() {
-            run.input_gap = run.gap(&mut named);
-            return Ok((run, code, stop));
-        }
         let TestKind::Cargo { root, .. } = &case.kind else { unreachable!() };
-        for item in cases { self.store.remember(&item.id, &new); }
-        if let Some(kept) = self.keep_failures(&run, cases, names, root, &new) {
-            return Err(kept);
+        if inputs_not_known.get() {
+            if let Err(error) = self.learn_inputs(&mut run, cases, root, &new) {
+                let RunError::Bounded { message, .. } = error else { return Err(error) };
+                let kept = if cases.len() == 1 {
+                    vec![Some(run)]
+                } else {
+                    Self::reported(&run, cjin_outcome::cargo_finished(&run.output, names).0)
+                };
+                return Err(RunError::Bounded { message, kept });
+            }
+        } else if !new.is_empty() {
+            for item in cases { self.store.remember(&item.id, &new); }
+            if let Some(kept) = self.keep_failures(&run, cases, names, root, &new) {
+                return Err(kept);
+            }
+            self.prepare(root, &new)?;
+            return Err(RunError::Learned(new.into_iter().collect()));
         }
-        self.prepare(root, &new)?;
-        Err(RunError::Learned(new.into_iter().collect()))
+        run.input_gap = run.gap(&mut named);
+        Ok((run, code, stop))
     }
 }

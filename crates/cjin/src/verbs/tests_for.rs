@@ -36,7 +36,7 @@ pub(crate) fn tests_for(args: &[String]) -> i32 {
             }
             0
         }
-        Err(e) => super::problem(Default::default(), &e, false, true),
+        Err(e) => super::problem(Default::default(), &e, json_out, true),
     }
 }
 

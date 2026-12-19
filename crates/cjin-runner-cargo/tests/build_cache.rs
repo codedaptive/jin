@@ -132,6 +132,17 @@ fn build_cache_continues_an_existing_build_folder() {
     assert_eq!(fs::read_to_string(marker).unwrap(), "untouched");
     assert_eq!(fs::metadata(artifact(&folders[0], "one")).unwrap().modified().unwrap(), one_mtime);
     assert!(!a.join("target").exists());
+
+    let target = &folders[0];
+    fs::remove_dir_all(target).unwrap();
+    fs::create_dir(target).unwrap();
+    for name in [".cjin-lock", cjin_runner::FILLING, "stray"] {
+        fs::write(target.join(name), "").unwrap();
+    }
+    let (notes, _) = build(&a, &state, Some(&c1), Some(&store));
+    build_note(&notes, &format!("cargo: this build started from the Cargo build cache of commit {c1} (base {c1})."));
+    assert!(!target.join("stray").exists());
+    assert!(!target.join(cjin_runner::FILLING).exists());
 }
 
 #[test]
@@ -140,6 +151,16 @@ fn listing_without_cache_configuration_never_writes_checkout_target() {
     let (a, _, state, _) = fixture(dir.path());
     build(&a, &state, None, None);
     assert!(!a.join("target").exists());
+
+    let folders = work_folders(&state, &a);
+    assert_eq!(folders.len(), 1);
+    let target = &folders[0];
+    assert!(target.join(".cjin-lock").is_file());
+    fs::write(target.join(cjin_runner::FILLING), []).unwrap();
+    fs::write(target.join("stray"), []).unwrap();
+    build(&a, &state, None, None);
+    assert!(!target.join("stray").exists());
+    assert!(!target.join(cjin_runner::FILLING).exists());
 }
 
 #[test]
@@ -150,11 +171,18 @@ fn build_removes_the_working_folder_of_a_removed_checkout() {
     let (notes, _) = build(&b, &state, Some(&sha), Some(&store));
     build_note(&notes, &format!("cargo: this build started from no Cargo build cache (base {sha})."));
     assert!(!b.join("target").exists());
-    assert_eq!(work_folders(&state, &b).len(), 1);
+    let folders = work_folders(&state, &b);
+    assert_eq!(folders.len(), 1);
+    let file = fs::File::options().read(true).write(true).open(folders[0].join(".cjin-lock")).unwrap();
+    let lock = cjin_runner::HeldLock::try_hold(file).unwrap();
     git(&a, &["worktree", "remove", "--force", b.to_str().unwrap()]);
     let (notes, _) = build(&a, &state, Some(&sha), Some(&store));
     build_note(&notes, &format!("cargo: this build started from the Cargo build cache of commit {sha} (base {sha})."));
     assert!(!a.join("target").exists());
+    assert!(folders[0].is_dir());
+    drop(lock);
+    build(&a, &state, Some(&sha), Some(&store));
+    assert!(!folders[0].exists());
     assert!(work_folders(&state, &b).is_empty());
 }
 

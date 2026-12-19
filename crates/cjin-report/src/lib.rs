@@ -2,15 +2,11 @@ mod add_fault;
 mod bound_message;
 use bound_message::bound_message;
 mod json;
-mod tool_fault;
-#[cfg(test)]
-mod tool_fault_tests;
-pub use tool_fault::ToolFault;
 mod skipped;
 #[cfg(test)]
 mod json_tests;
 pub mod finish;
-use cjin_cases::TestCase;
+use cjin_cases::{TestCase, ToolFault};
 use serde_json::json;
 
 /// What the observations of a test's matching registrations say: `pass`, `fail`, `error` or `disputed`, and the

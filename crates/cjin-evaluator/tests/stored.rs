@@ -48,7 +48,16 @@ fn changed_since_names_every_traced_read_modified_after_the_start() {
     let undeclared = undeclared.to_string_lossy().into_owned();
     let created = outside.path().join("created.bin").to_string_lossy().into_owned();
     let missing = outside.path().join("missing.bin").to_string_lossy().into_owned();
-    let eval = Evaluator::new(tmp.path()).with_outside(&[out.clone(), created.clone(), missing.clone()]);
+    let removed = outside.path().join("removed.bin").to_string_lossy().into_owned();
+    for name in ["removed-wt", "removed-stat"] {
+        std::fs::write(tmp.path().join(name), "one").unwrap();
+        std::fs::remove_file(tmp.path().join(name)).unwrap();
+    }
+    std::fs::create_dir(tmp.path().join("removed-list")).unwrap();
+    std::fs::remove_dir(tmp.path().join("removed-list")).unwrap();
+    std::fs::write(&removed, "one").unwrap();
+    std::fs::remove_file(&removed).unwrap();
+    let eval = Evaluator::new(tmp.path()).with_outside(&[out.clone(), created.clone(), missing.clone(), removed.clone()]);
     std::fs::write(&created, "made").unwrap();
     let before = std::time::SystemTime::UNIX_EPOCH;
     let after = std::time::SystemTime::now() + std::time::Duration::from_secs(3600);
@@ -64,10 +73,106 @@ fn changed_since_names_every_traced_read_modified_after_the_start() {
         (STAT, "src/a.rs", "", after, None),
         (LIST, "src", "", after, None),
         (OUT, out.as_str(), "", after, None),
+        (WT, "removed-wt", "blob-id", after, Some("removed-wt")),
+        (STAT, "removed-stat", "f", after, Some("removed-stat")),
+        (LIST, "removed-list", "entry", after, Some("removed-list")),
+        (OUT, removed.as_str(), "blob-id", after, Some(removed.as_str())),
+        (WT, "still-missing", ABSENT, before, None),
     ];
     for (kind, name, hash, started, expected) in cases {
         let rows = [Row::new(kind, name, hash)];
         assert_eq!(eval.changed_since(&rows, started).as_deref(), expected, "{kind} {name}");
+    }
+}
+
+#[test]
+fn changed_since_keeps_a_path_the_sparse_folder_leaves_out() {
+    let tmp = tempfile::tempdir().unwrap();
+    std::fs::create_dir(tmp.path().join("sparse")).unwrap();
+    std::fs::write(tmp.path().join("sparse/a.rs"), "one").unwrap();
+    std::fs::remove_file(tmp.path().join("sparse/a.rs")).unwrap();
+    std::fs::remove_dir(tmp.path().join("sparse")).unwrap();
+    let left_out: std::collections::BTreeSet<String> = ["sparse/a.rs".to_string()].into_iter().collect();
+    let visible = cjin_tree::CommitTree::from_paths(left_out.iter());
+    let sparse = Evaluator::with_visible(tmp.path(), visible, &left_out).with_left_out(&left_out);
+    let plain = Evaluator::new(tmp.path());
+    let after = std::time::SystemTime::now() + std::time::Duration::from_secs(3600);
+    for (kind, name, hash) in [(WT, "sparse/a.rs", "blob-id"), (STAT, "sparse/a.rs", "f"), (LIST, "sparse", "entry")] {
+        let rows = [Row::new(kind, name, hash)];
+        assert_eq!(sparse.changed_since(&rows, after), None, "{kind} left out");
+        assert_eq!(plain.changed_since(&rows, after).as_deref(), Some(name), "{kind} removed");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn an_unreadable_declared_outside_file_remains_present() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let tmp = tempfile::tempdir().unwrap();
+    let outside = outside_folder();
+    let file = outside.path().join("unreadable.bin");
+    std::fs::write(&file, "one").unwrap();
+    let permissions = std::fs::metadata(&file).unwrap().permissions();
+    let eval = Evaluator::new(tmp.path()).with_outside(&[file.to_string_lossy().into_owned()]);
+    std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o000)).unwrap();
+    let unreadable = std::fs::read(&file).is_err();
+    let after = std::time::SystemTime::now() + std::time::Duration::from_secs(3600);
+    let row = eval.now(OUT, &file.to_string_lossy());
+    eval.forget();
+    let first = eval.current(&row);
+    eval.forget();
+    let second = eval.current(&row);
+    let changed = eval.changed_since(std::slice::from_ref(&row), after);
+    std::fs::set_permissions(&file, permissions).unwrap();
+    assert!(unreadable, "file must be unreadable");
+    assert_ne!(row.hash, ABSENT);
+    assert_eq!(first, row.hash);
+    assert_eq!(second, row.hash);
+    assert_eq!(changed, None);
+}
+
+#[test]
+fn rows_from_reads_preserves_declared_outside_probes() {
+    let tmp = tempfile::tempdir().unwrap();
+    let outside = outside_folder();
+    let canonical = outside.path().canonicalize().unwrap();
+    let present = outside.path().join("present.bin");
+    std::fs::write(&present, "one").unwrap();
+    let declared_absent = outside.path().join("declared-absent.bin");
+    let undeclared_absent = outside.path().join("undeclared-absent.bin");
+    std::fs::create_dir(outside.path().join("real")).unwrap();
+    let linked_absent = outside.path().join("link/linked-absent.bin");
+    let mut declared = vec![
+        declared_absent.to_string_lossy().into_owned(),
+        present.to_string_lossy().into_owned(),
+    ];
+    let mut cases = vec![
+        (declared_absent, "declared-absent.bin", Some(false)),
+        (undeclared_absent, "undeclared-absent.bin", None),
+        (present, "present.bin", Some(true)),
+    ];
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(outside.path().join("real"), outside.path().join("link")).unwrap();
+        declared.push(linked_absent.to_string_lossy().into_owned());
+        cases.push((linked_absent, "real/linked-absent.bin", Some(false)));
+    }
+    let eval = Evaluator::new(tmp.path()).with_outside(&declared);
+    for (path, name, expected) in cases {
+        let reads = [path].into_iter().collect();
+        let rows = eval.rows_from_reads(&reads, &Default::default(), &Default::default(), &Default::default()).rows;
+        let canonical_name = canonical.join(name).to_string_lossy().into_owned();
+        match expected {
+            None => assert!(rows.is_empty(), "{name}: {rows:?}"),
+            Some(false) => assert_eq!(rows, [Row::new(OUT, canonical_name, ABSENT)], "{name}"),
+            Some(true) => {
+                assert_eq!(rows.len(), 1, "{name}: {rows:?}");
+                assert_eq!(rows[0].kind, OUT, "{name}");
+                assert_eq!(rows[0].name, canonical_name, "{name}");
+                assert_ne!(rows[0].hash, ABSENT, "{name}");
+            }
+        }
     }
 }
 
