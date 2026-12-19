@@ -715,10 +715,12 @@ name, and Jin never reads `Package.swift` itself (rule 7.1). They count wherever
 
 - **Placement.** A test file whose target depends on one zone's target goes in that zone. One whose target depends on
   several zones' targets is left outside the zones and proposed at a level above them.
-- **Level.** A target dependency names a zone, not its files. A Swift test file whose only sure use of its own zone is
-  its target's dependency is proposed at the zone level, which covers every file of the zone.
+- **Level.** A target dependency names a zone, not its files. Where Ting is sure of files of the test file's own zone,
+  those files decide its level (rule 9.14). Where Ting is sure of none, so that its only sure use of its own zone is
+  its target's dependency, it is proposed at the zone level, which covers every file of the zone.
 - **Names still count for nothing.** A use Ting binds by name only, such as an `@testable import`, stays uncertain
-  (rule 9.11).
+  (rule 9.11). Where the target's dependency makes the same use sure (the same test file, and a file of a zone its
+  target depends on), the pair lines show it once, as sure, and not apart.
 
 9.16 `init` writes a folder, not its files. When every file of a folder goes to the same zone, the path added is the
 folder: the widest such folder that holds no zone's path. [r90]
@@ -1138,6 +1140,9 @@ with `--ignored`.
 - Jin names the binary once, with the listing and the offending line, bounded as rule 10.11 says. The rest of the root
   is listed and runs. Rule 11.6 applies to that binary as to one file pytest cannot collect, including the partial
   receipt and the exit when the call would pick it.
+- The binary stands for its test target, as a test Jin cannot place does (rule 7.5). It is shown by the target's
+  source file, and the call would pick it when any file the target is built from changes, as well as where rules 6.4
+  and 7.8 would pick that source file.
 
 Rustdoc's separate listing keeps its own format. [Bob]
 
