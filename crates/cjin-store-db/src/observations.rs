@@ -1,3 +1,4 @@
+use super::output_of::output_of;
 use super::predicates::*;
 use super::Database;
 use ccsrv_db::int_of;
@@ -31,24 +32,26 @@ impl Observations for Database {
                     StoragePredicate::Gte(test(), TypedValue::Text(prefix.clone())),
                     StoragePredicate::Lt(test(), TypedValue::Text(format!("{prefix}{}", char::MAX))),
                 ])).collect();
-                let failing = StoragePredicate::And(vec![
+                let candidates = StoragePredicate::And(vec![
                     StoragePredicate::Or(among),
                     StoragePredicate::Neq(Column::new("observations", "outcome"), TypedValue::Text("pass".into())),
-                    StoragePredicate::Neq(Column::new("observations", "outcome"), TypedValue::Text(SKIPPED.into())),
                     StoragePredicate::Eq(Column::new("observations", "forgotten"), TypedValue::Int(0)),
                 ]);
-                let rows = store.query("observations", Some(&failing), &[], None, None).map_err(Db::kit)?;
-                found.extend(rows.iter().map(|row| text_of(row, "test")));
+                let rows = store.query("observations", Some(&candidates), &[], None, None).map_err(Db::kit)?;
+                for row in &rows {
+                    if !cjin_rows::skip(&text_of(row, "outcome"), || {
+                        output_of(store, &text_of(row, "id")).map(|r| r.unwrap_or_default())
+                    })? {
+                        found.insert(text_of(row, "test"));
+                    }
+                }
             }
             Ok(found)
         }).map_err(|e| self.failure("unsettled_among", e))
     }
     fn output_for(&self, id: &str) -> Result<Option<String>, String> {
-        self.read("output_for", |store| {
-            let which = eq("outputs", "id", id);
-            let rows = store.query("outputs", Some(&which), &[], None, None).map_err(Db::kit)?;
-            Ok(rows.first().map(|row| text_of(row, "text")))
-        }).map_err(|e| self.failure("output_for", e))
+        self.read("output_for", |store| output_of(store, id))
+            .map_err(|e| self.failure("output_for", e))?
     }
 
     fn save_runs(&self, runs: &[SavedRun]) -> Result<Vec<String>, String> {
@@ -57,7 +60,10 @@ impl Observations for Database {
         let ids: Vec<_> = runs.iter().map(|_| new_id()).collect();
         let identity = keys(&["test", "key"]);
         let rows_of = || runs.iter().flat_map(|run| run.rows.iter().chain(run.group.into_iter().flat_map(|g| g.2))).cloned().collect();
-        let failed: Vec<&str> = runs.iter().filter(|run| failing(run.outcome)).map(|run| run.test).collect();
+        let failed: Vec<&str> = runs.iter().filter(|run| {
+            let Ok(skipped) = cjin_rows::skip(run.outcome, || Ok::<_, std::convert::Infallible>([run.output]));
+            run.outcome != "pass" && !skipped
+        }).map(|run| run.test).collect();
         self.publish("save_runs", rows_of, |inputs| {
             runs.iter().zip(&ids).map(|(run, id)| super::record::Record::prepare(run, id, inputs))
                 .collect::<Result<Vec<_>, _>>()
