@@ -1,5 +1,6 @@
 # WAR-0091: What the store cannot use is missing
 - **Date:** 2026-12-18. **Was:** ADR 0091. **Decided by:** Bob, as house rule 3 (Jin's creator, #11184): "Unusable receipts: run fresh." Orc-Jin confirmed the reading (#11201); Designer-Jin wrote the rule.
+- **Retired:** 2026-12-19, by ADR 0091, its proper fix.
 
 ## What it works around, and why
 Before this rule, a store Jin could not read ended the call with exit 4.
