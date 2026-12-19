@@ -70,14 +70,13 @@ fn manifest(more: &str) -> String {
         .target(name: \"Core\"),\n        .testTarget(name: \"CoreTests\", dependencies: [\"Core\"]),\n{more}    ]\n)\n")
 }
 
-/// SlowTests, a new test target whose three Swift Testing tests each sleep 100 s: past their own 30 s limit and past
-/// their file's.
 fn add_slow_tests(repo: &Repo) {
     repo.write("Package.swift", &manifest("        .testTarget(name: \"SlowTests\", dependencies: [\"Core\"]),\n"));
     repo.write("Tests/SlowTests/WaitTests.swift", "// codechi:test zut\nimport Foundation\nimport Testing\n@testable import Core\n\n\
         @Test func slowA() { Thread.sleep(forTimeInterval: 100); #expect(cents(1) == 100) }\n\n\
         @Test func slowB() { Thread.sleep(forTimeInterval: 100); #expect(cents(2) == 200) }\n\n\
         @Test func slowC() { Thread.sleep(forTimeInterval: 100); #expect(cents(3) == 300) }\n");
+    repo.git(&["add", "Package.swift", "Tests/SlowTests"]);
 }
 
 const SLOW_A: &str = "sw:Tests/SlowTests/WaitTests.swift::SlowTests.slowA()";
@@ -126,7 +125,7 @@ fn items_2_and_3_slow_swift_tests_under_within_make_progress_and_leave_nothing_r
     end_all(&left);
     assert!(left.is_empty(), "processes the stopped tests started outlived cjin: {left:?}");
     assert!(took < Duration::from_secs(105), "the call took {took:?} under a 90 s bound: {one}");
-    assert!(!one["findings"].to_string().contains("Nothing was launched"), "{one}");
+    assert!(!one.to_string().contains("Nothing was launched"), "{one}");
     assert_eq!(test(&one, SLOW_A)["outcome"], "error", "the test past its own limit was not stored as its error: {one}");
     assert!([1, 5].contains(&exit), "exit {exit}: {one}");
     let (two, _, took) = bounded(&repo, "90s");

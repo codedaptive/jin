@@ -3,6 +3,7 @@
 //! the Cargo placements met on the way while proving ting (trial 2, item 1).
 
 use super::fixture::{checked, Repo};
+use super::review_k12_cargo::would_run;
 use std::fs;
 
 /// Writes `text` to `file` as it is, with no declaration line added.
@@ -12,8 +13,6 @@ fn raw(repo: &Repo, file: &str, text: &str) {
     fs::write(path, text).unwrap();
 }
 
-/// Ruling 79 (k11 review): what a Cargo test is built from is what the compiler read: editing the package's README
-/// picks no test.
 #[test]
 fn r79_a_package_readme_never_picks_its_tests() {
     let repo = Repo::cargo(&["crates/a"], "");
@@ -25,10 +24,10 @@ fn r79_a_package_readme_never_picks_its_tests() {
     repo.text(&["prove", "--level", "zut", "--full", "--because", "first"], 0);
     raw(&repo, "crates/a/README.md", "# a\n\nOne function.\n");
     let plan = checked(repo.cjin(&["prove", "--level", "zut", "--plan"]).output().unwrap(), 0);
-    assert!(!plan.contains("one_is_one"), "the README picked a test: {plan}");
+    assert!(!would_run(&plan, "crates/a/tests/one.rs") && !plan.contains("one_is_one"), "the README picked a test: {plan}");
     raw(&repo, "crates/a/src/lib.rs", "pub fn one() -> i32 {\n    2 - 1\n}\n");
     let plan = checked(repo.cjin(&["prove", "--level", "zut", "--plan"]).output().unwrap(), 0);
-    assert!(plan.contains("one_is_one"), "an edit the compiler reads picked nothing: {plan}");
+    assert!(would_run(&plan, "crates/a/tests/one.rs"), "an edit the compiler reads picked nothing: {plan}");
 }
 
 /// k11 review, Cargo: a program the test starts (the package's binary) is recorded as what the test is built from,

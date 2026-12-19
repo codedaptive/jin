@@ -34,10 +34,10 @@ const FILE: &str = "a/src/x_tests.rs";
 fn with_runner(store: &Memory, body: impl FnOnce(&Cargo)) {
     let config = JinConfig::default();
     let tracer = tracer_fake::Fake::new([]);
-    let visible: BTreeSet<String> = [FILE.to_string()].into();
-    let ctx = Execution { config: &config, tracked: &visible, evaluator: &Source, state: Path::new("/nonexistent-amk-placement/state"),
+    let tracked: BTreeSet<String> = [FILE.to_string()].into();
+    let ctx = Execution { config: &config, tracked: &tracked, evaluator: &Source, state: Path::new("/nonexistent-amk-placement/state"),
         tracer: &tracer, tools: None, events: None };
-    body(&Cargo::new(ctx, &visible).with_build_reads(store));
+    body(&Cargo::new(ctx).with_build_reads(store));
 }
 
 fn listed(store: &Memory, placed: Option<&str>) {

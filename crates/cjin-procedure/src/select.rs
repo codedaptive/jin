@@ -14,6 +14,7 @@ pub(crate) struct Selection {
     pub uncertain: BTreeMap<String, Vec<String>>,
     pub ignored: BTreeSet<String>,
     pub ids: BTreeMap<String, Vec<String>>,
+    pub absent: BTreeMap<String, (String, Vec<String>)>,
 }
 
 impl Selection {
@@ -28,7 +29,9 @@ impl Selection {
 pub(crate) fn select(world: &World, scope: &Scope, id: &str, level: &str, changed: &Changed, full: Option<&str>,
     ignored: &BTreeSet<String>, include: bool, findings: &mut Vec<String>) -> Result<Selection, String> {
     let mut picked = Selection { all: full.map(|because| format!("full run: {because}")), ..Selection::default() };
-    if let Some(reach) = scope.reach.get(&changed.files) {
+    if let Some(reason) = &scope.wide {
+        picked.all = Some(format!("full set, Ting not used: {reason}"));
+    } else if let Some(reach) = scope.reach.get(&changed.files) {
         for test in reach.tests.keys().filter(|f| scope.owns(id, level, f) || scope.owns_product(id, level, f)
             || scope.runs_undeclared(id, level, f)) {
             if reach.uncertain.contains(test) {
@@ -45,7 +48,7 @@ pub(crate) fn select(world: &World, scope: &Scope, id: &str, level: &str, change
     for file in changed.files.iter().filter(|f| !scope.declared.contains_key(*f) && scope.owns_product(id, level, f)) {
         Selection::add(&mut picked.files, file, "changed".to_string());
     }
-    if id == ROOT {
+    if id == ROOT && scope.wide.is_none() {
         let mut zones = scope.zones_of(&changed.files);
         if full.is_some() {
             zones.extend(scope.zones.iter().filter(|z| !zones.contains(z)).cloned().collect::<Vec<_>>());
@@ -53,7 +56,7 @@ pub(crate) fn select(world: &World, scope: &Scope, id: &str, level: &str, change
         for zone in &zones {
             for (test, sure) in scope.zone_reach(world, zone)?.iter()
                 .filter(|(f, _)| scope.owns(id, level, f) || scope.runs_undeclared(id, level, f)) {
-                let why = match world.ting.passage(test, &scope.node(zone).paths).map_err(|e| format!("3:{e}"))? {
+                let why = match world.ting.passage(test, &scope.node(zone).paths).map_err(crate::ting_error::ting_error)? {
                     Passage::Through => continue,
                     Passage::Around => format!("{test} reaches {zone} around its interface; the zone's receipt is not trusted for it."),
                     Passage::CannotSay => format!("Ting cannot yet say whether {test} reaches {zone} through its interface."),
@@ -114,7 +117,7 @@ pub(crate) fn select(world: &World, scope: &Scope, id: &str, level: &str, change
     if !built.is_empty() {
         let tests: Vec<String> = built.iter().map(|(t, _, _)| t.clone()).collect::<std::collections::BTreeSet<_>>().into_iter().collect();
         let latest = world.store.latest_keys(&tests).map_err(|e| format!("4:{e}"))?;
-        found.extend(built.into_iter().filter(|(test, key, _)| latest.get(test).is_none_or(|k| k == key)).map(|(t, _, why)| (t, why)));
+        found.extend(built.into_iter().filter(|(test, key, _)| latest.get(test).and_then(|n| n.usable()).is_none_or(|k| k == key)).map(|(t, _, why)| (t, why)));
     }
     for (test, why) in found {
         if !belongs.contains_key(&test) {
@@ -145,7 +148,7 @@ fn members(world: &World, built: Vec<(String, String, String)>, files: &[&String
 }
 
 fn changed_listing(world: &World, folder: &str, read: &BTreeSet<(String, String)>, why: &str) -> Result<Vec<(String, String, String)>, String> {
-    let now = world.rows.now(LIST, folder).hash;
+    let now = world.rows.checked_now(LIST, folder);
     let current = world.store.built_from(LIST, folder, Some(&now)).map_err(|e| format!("4:{e}"))?;
     Ok(world.store.built_from(LIST, folder, None).map_err(|e| format!("4:{e}"))?.into_iter()
         .filter(|(test, key)| !current.contains(&(test.clone(), key.clone())) && !read.iter().any(|(t, _)| t == test))
