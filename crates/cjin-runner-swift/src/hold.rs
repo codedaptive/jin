@@ -1,6 +1,7 @@
 use super::{Slot, TestBuilds};
 use crate::package_name::package_name;
 use crate::{folder_key::folder_key, shown, started_line::started_line, sweep_gone::sweep_gone};
+use cjin_runner::HeldLock;
 use std::{fs, io, path::{Path, PathBuf}};
 
 impl TestBuilds {
@@ -22,13 +23,13 @@ impl TestBuilds {
     }
 }
 
-fn acquire(package: &Path) -> io::Result<(PathBuf, fs::File)> {
+fn acquire(package: &Path) -> io::Result<(PathBuf, HeldLock)> {
     for n in 0.. {
         let path = package.join(n.to_string());
         fs::create_dir_all(&path)?;
         let file = fs::File::options().create(true).truncate(false).read(true).write(true).open(path.join(".cjin-lock"))?;
-        match file.try_lock() {
-            Ok(()) => return Ok((path, file)),
+        match HeldLock::try_hold(file) {
+            Ok(lock) => return Ok((path, lock)),
             Err(fs::TryLockError::WouldBlock) => continue,
             Err(fs::TryLockError::Error(e)) => return Err(e),
         }
