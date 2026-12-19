@@ -36,7 +36,7 @@ impl Cargo<'_> {
         let mut cleaned = BTreeSet::new();
         loop {
             let started = SystemTime::now();
-            let mut trace = self.trace_build(workspace, &args)?;
+            let mut trace = self.trace_build(workspace, &args, started)?;
             trace.output = super::library::archives(&trace.output, Some(&trace))?;
             self.ctx.evaluator.forget();
             let units = Compilation::from_output(meta, &trace.output)?;
@@ -54,7 +54,7 @@ impl Cargo<'_> {
         }
     }
 
-    pub(super) fn trace_build(&self, workspace: &Path, args: &[String]) -> Result<Traced, ListingError> {
+    pub(super) fn trace_build(&self, workspace: &Path, args: &[String], started: SystemTime) -> Result<Traced, ListingError> {
         let mut keep = flags(&self.ctx);
         keep.retain(|key| !WRAPPERS.contains(&key.as_str()));
         keep.extend(["CARGO_TARGET_DIR", "CARGO_BUILD_TARGET_DIR", "CARGO_NET_OFFLINE", "CARGO_BUILD_TARGET",
@@ -73,7 +73,7 @@ impl Cargo<'_> {
             return Err(format!("incomplete Cargo build trace: {missed:?}, live children {:?} {}", trace.leftovers, trace.why).into());
         }
         if trace.code != Some(0) {
-            return Err(super::failed_build::failed_build(self.ctx.evaluator, self.ctx.tracked, &trace));
+            return Err(super::failed_build::failed_build(self.ctx.evaluator, self.ctx.tracked, &trace, started));
         }
         Ok(trace)
     }
