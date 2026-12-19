@@ -57,13 +57,17 @@ fn registration_and_reverse_index() {
 fn inventories_are_scoped_by_source() {
     both(|db| {
         let rows = [Row::new(WT, "file", "v")];
-        db.save_inventory("src", "key", &rows, &["a".into()], &["skip".into()]).unwrap();
+        db.save_inventory_needing("src", "key", &rows, &["a".into()], &["skip".into()], &["needs_x".into(), "needs_y".into()]).unwrap();
         assert!(db.inventories_of("other").unwrap().is_empty());
         let inv = db.inventories_of("src").unwrap().pop().unwrap();
         assert_eq!(inv.key, "key");
         assert_eq!(inv.rows, rows);
         assert_eq!(inv.tests, ["a"]);
         assert_eq!(inv.ignored, ["skip"]);
+        assert_eq!(inv.needs_features, ["needs_x", "needs_y"]);
+        db.save_inventory("other", "plain", &rows, &["b".into()], &[]).unwrap();
+        let plain = db.inventories_of("other").unwrap().pop().unwrap();
+        assert!(plain.needs_features.is_empty());
     })
 }
 #[test]
