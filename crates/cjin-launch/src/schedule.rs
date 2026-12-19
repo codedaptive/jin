@@ -1,4 +1,7 @@
-//! Workers own their traces. Only the calling thread saves results, file run by file run, as each finishes.
+#[cfg(test)]
+#[path = "schedule_tests.rs"]
+mod tests;
+
 use cjin_cases::TestCase;
 use cjin_runner::{RunError, TestRun};
 use std::collections::BTreeSet;
@@ -9,7 +12,6 @@ use std::time::Duration;
 type Attempt = Result<TestRun, RunError>;
 type Job<'a> = Vec<&'a TestCase>;
 
-/// An input change is local to its reader, even during an isolated retry.
 fn stops(error: &RunError) -> bool {
     matches!(error, RunError::Fatal(_))
 }
@@ -39,8 +41,6 @@ pub(super) fn schedule(
         let stopped = AtomicBool::new(false);
         let stop = || stopped.store(true, Ordering::Release);
         let permit = |unit: &[&TestCase]| !stopped.load(Ordering::Acquire) && ready(need(unit));
-        // The run of `unit`, learned and run again while it starts programs not seen before; None when no time was
-        // left to run it again.
         let attempt = |unit: &[&TestCase]| -> Option<Result<Vec<TestRun>, RunError>> {
             let mut outcome = run(unit);
             for _ in 0..rounds {
@@ -59,16 +59,12 @@ pub(super) fn schedule(
             for _ in 0..width {
                 let (send, queue, attempt, permit, stop) = (send.clone(), &queue, &attempt, &permit, &stop);
                 scope.spawn(move || loop {
-                    let Some((index, unit)) = ({
-                        let mut next = queue.lock().unwrap();
-                        next.next().filter(|(_, unit)| if permit(unit) { true } else { stop(); false })
-                    }) else { return };
+                    let next = queue.lock().unwrap().find(|(_, unit)| permit(unit));
+                    let Some((index, unit)) = next else { return };
                     let results: Vec<Option<Attempt>> = match attempt(unit) {
                         None => Vec::new(),
                         Some(Ok(runs)) if runs.len() == unit.len() => runs.into_iter().map(|run| Some(Ok(run))).collect(),
                         Some(Err(RunError::Partial(kept))) if kept.len() == unit.len() => {
-                            // Every failure the run reported is kept in its place before any retry is asked for, so a
-                            // retry the bound turns down, or one that stops, loses none (ruling 73).
                             let mut results: Vec<Option<Attempt>> = kept.into_iter().map(|run| run.map(Ok)).collect();
                             retry_alone(unit, &mut results, &permit, &stop, &attempt);
                             results
@@ -79,7 +75,6 @@ pub(super) fn schedule(
                         }
                         Some(Err(e)) if unit.len() == 1 || stops(&e) => vec![Some(Err(e))],
                         _ if unit.len() == 1 => vec![Some(Err(RunError::unknown(&unit[0].id)))],
-                        // A crash, a local refusal or an incomplete report cannot certify any sibling.
                         _ => {
                             let mut results: Vec<Option<Attempt>> = vec![None; unit.len()];
                             retry_alone(unit, &mut results, &permit, &stop, &attempt);
@@ -91,17 +86,15 @@ pub(super) fn schedule(
                 });
             }
             drop(send);
-            let mut published = 0;
             let mut failed = false;
             for (index, mut attempts) in receive {
                 attempts.resize_with(group[index].len(), || None);
-                published += 1;
                 if !publish(offset + index, attempts) {
                     stop();
                     failed = true;
                 }
             }
-            !failed && published == group.len() && !stopped.load(Ordering::Acquire)
+            !failed && !stopped.load(Ordering::Acquire)
         });
         if !complete { break; }
         offset += group.len();
