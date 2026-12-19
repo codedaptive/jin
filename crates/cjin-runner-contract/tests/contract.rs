@@ -85,9 +85,10 @@ fn fake_lists_and_runs_one_case() {
     check(&runner, &config.runners[0], id, &[], &[], &row);
     runner.results.insert(id.into(), Err(RunError::Pending {
         message: format!("{id}: the tracer could not see {UNSEEN}"), fault: Some(UNSEEN.into()), tracer_fault: false, tree_changed: false, retry_on_change: None,
+        reads: Vec::new(),
     }));
     check_refusal(&runner, &config.runners[0], id);
-    let lost = RunError::Pending { message: format!("{id}: {LOST}"), fault: Some(LOST.into()), tracer_fault: true, tree_changed: false, retry_on_change: None };
+    let lost = RunError::Pending { reads: Vec::new(), message: format!("{id}: {LOST}"), fault: Some(LOST.into()), tracer_fault: true, tree_changed: false, retry_on_change: None };
     for (cause, error) in [(LOST, lost), (START, RunError::Fatal(START.into()))] {
         runner.results.insert(id.into(), Err(error));
         check_fault(&runner, &config.runners[0], id, cause);

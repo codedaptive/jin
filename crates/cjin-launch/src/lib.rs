@@ -1,6 +1,10 @@
 mod files;
+mod left_out_path;
 mod outcome;
 mod record;
+mod refused;
+#[cfg(test)]
+mod refused_tests;
 mod schedule;
 
 use cjin_cases::TestCase;
@@ -72,7 +76,8 @@ impl Launch {
                 learn_programs(db, case, programs, &unusable);
             }
         };
-        let started = schedule::schedule(&units, jobs, &this.exclusive, |unit| this.need(unit), ready, run, learn, LEARNING, |unit, attempts| {
+        let started = schedule::schedule(&units, jobs, &this.exclusive, |unit| this.need(unit), ready,
+            |unit| refused::refused(this, run(unit)), learn, LEARNING, |unit, attempts| {
             let start = starts[unit];
             let mut completed = Vec::new();
             let mut go_on = true;
@@ -102,6 +107,7 @@ impl Launch {
             report.refusal = Some(left.refusals.join("\n"));
         }
         self.read_left_out.extend(read_left_out);
+        self.read_left_out.extend(left.read_left_out);
         self.refused += left.refused;
         self.faults.extend(left.faults);
         self.tracer_fault |= left.tracer_fault;

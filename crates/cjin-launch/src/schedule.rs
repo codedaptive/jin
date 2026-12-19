@@ -1,4 +1,3 @@
-//! Workers own their traces. Only the calling thread saves results, file run by file run, as each finishes.
 use cjin_cases::TestCase;
 use cjin_runner::{RunError, TestRun};
 use std::collections::BTreeSet;
@@ -9,7 +8,6 @@ use std::time::Duration;
 type Attempt = Result<TestRun, RunError>;
 type Job<'a> = Vec<&'a TestCase>;
 
-/// An input change is local to its reader, even during an isolated retry.
 fn stops(error: &RunError) -> bool {
     matches!(error, RunError::Fatal(_))
 }
@@ -39,8 +37,6 @@ pub(super) fn schedule(
         let stopped = AtomicBool::new(false);
         let stop = || stopped.store(true, Ordering::Release);
         let permit = |unit: &[&TestCase]| !stopped.load(Ordering::Acquire) && ready(need(unit));
-        // The run of `unit`, learned and run again while it starts programs not seen before; None when no time was
-        // left to run it again.
         let attempt = |unit: &[&TestCase]| -> Option<Result<Vec<TestRun>, RunError>> {
             let mut outcome = run(unit);
             for _ in 0..rounds {
@@ -67,8 +63,6 @@ pub(super) fn schedule(
                         None => Vec::new(),
                         Some(Ok(runs)) if runs.len() == unit.len() => runs.into_iter().map(|run| Some(Ok(run))).collect(),
                         Some(Err(RunError::Partial(kept))) if kept.len() == unit.len() => {
-                            // Every failure the run reported is kept in its place before any retry is asked for, so a
-                            // retry the bound turns down, or one that stops, loses none (ruling 73).
                             let mut results: Vec<Option<Attempt>> = kept.into_iter().map(|run| run.map(Ok)).collect();
                             retry_alone(unit, &mut results, &permit, &stop, &attempt);
                             results
@@ -77,9 +71,9 @@ pub(super) fn schedule(
                             stop();
                             bounded(unit, message, kept)
                         }
+                        Some(Err(e @ RunError::LeftOut(_))) => vec![Some(Err(e)); unit.len()],
                         Some(Err(e)) if unit.len() == 1 || stops(&e) => vec![Some(Err(e))],
                         _ if unit.len() == 1 => vec![Some(Err(RunError::unknown(&unit[0].id)))],
-                        // A crash, a local refusal or an incomplete report cannot certify any sibling.
                         _ => {
                             let mut results: Vec<Option<Attempt>> = vec![None; unit.len()];
                             retry_alone(unit, &mut results, &permit, &stop, &attempt);
@@ -109,8 +103,6 @@ pub(super) fn schedule(
     started.load(Ordering::Relaxed)
 }
 
-/// The attempts of `unit` when the invocation's bound stopped its run: what the run reported, in its place, and for
-/// every other test the stop itself, so it is left to run on the next call (ruling 88).
 fn bounded(unit: &[&TestCase], message: String, kept: Vec<Option<TestRun>>) -> Vec<Option<Attempt>> {
     let stopped = || Some(Err(RunError::Bounded { message: message.clone(), kept: Vec::new() }));
     (0..unit.len()).map(|at| match kept.get(at).cloned().flatten() {
@@ -119,9 +111,6 @@ fn bounded(unit: &[&TestCase], message: String, kept: Vec<Option<TestRun>>) -> V
     }).collect()
 }
 
-/// Runs alone, in order, each test of `unit` that has no result in `results` yet, each launch asked of `permit`; the
-/// first one turned down stops every worker, and one that stops the invocation ends the retries. A single-test run that
-/// reports its test's failure as partial is that failure.
 fn retry_alone(unit: &[&TestCase], results: &mut [Option<Attempt>], permit: &(dyn Fn(&[&TestCase]) -> bool + Sync), stop: &(dyn Fn() + Sync),
     attempt: &(dyn Fn(&[&TestCase]) -> Option<Result<Vec<TestRun>, RunError>> + Sync)) {
     for (at, case) in unit.iter().enumerate() {
