@@ -8,7 +8,7 @@ use super::RECEIPTS;
 
 impl Receipts for Database {
     fn save_receipt(&self, receipt: &Receipt) -> Result<String, String> {
-        self.check("save_receipt", std::time::Instant::now())?;
+        self.marked()?;
         let id = receipt.id();
         let text = |json: serde_json::Result<String>| json.map_err(|e| self.failure("save_receipt", e));
         let tests = text(serde_json::to_string(&receipt.tests))?;
