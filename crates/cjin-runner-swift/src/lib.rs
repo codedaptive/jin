@@ -150,8 +150,8 @@ impl<'a> Swift<'a> {
             (saved["describe"].as_str().unwrap_or_default().to_string(), saved["dump"].as_str().unwrap_or_default().to_string())
         } else {
             let scratch = self.scratch(root)?.to_string_lossy().into_owned();
-            let described = command::run(swift, &["package", "--scratch-path", &scratch, "describe", "--type", "json"], &top.join(root))?;
-            let dump = command::run(swift, &["package", "--scratch-path", &scratch, "dump-package"], &top.join(root))?;
+            let described = command::run(swift, &["package", "--scratch-path", &scratch, "describe", "--type", "json"], &top.join(root), "listing-timeout")?;
+            let dump = command::run(swift, &["package", "--scratch-path", &scratch, "dump-package"], &top.join(root), "listing-timeout")?;
             let saved = serde_json::json!({"manifest": manifest_hash, "describe": described, "dump": dump});
             if let Some(folder) = kept.parent() {
                 let _ = std::fs::create_dir_all(folder).and_then(|_| std::fs::write(&kept, saved.to_string()));
@@ -163,7 +163,6 @@ impl<'a> Swift<'a> {
         Ok(package)
     }
 
-    /// Builds the packages the selected `cases` need, with `jobs` build jobs, before any runs.
     pub fn prepare(&self, cases: &[(TestCase, Vec<String>)], jobs: usize) -> Result<(), String> {
         self.jobs.store(jobs.max(1), Ordering::Relaxed);
         let mut wanted = BTreeMap::new();
@@ -173,7 +172,7 @@ impl<'a> Swift<'a> {
             wanted.insert(package.root.clone(), (runner.clone(), package));
         }
         for (runner, package) in wanted.values() {
-            self.build(runner, package)?;
+            self.build(runner, package, "build-timeout")?;
         }
         Ok(())
     }
@@ -260,7 +259,7 @@ impl Runner for Swift<'_> {
         if targets.is_empty() {
             return Ok(Discovery { rows, tests: Vec::new(), ignored: Vec::new() });
         }
-        self.build(runner, &package)?;
+        self.build(runner, &package, "listing-timeout")?;
         let swift = self.swift(Some(runner));
         let listed = self.listed_now(&swift, &self.scratch(&package.root).map_err(pending)?, &package.root)
             .map_err(|e| if e.starts_with("4:") { ListingError::Fatal(e) } else { pending(e) })?;
@@ -410,7 +409,6 @@ pub fn places(top: &Path, root: &str, program: Option<&str>, scratch: &Path) -> 
     Ok(dumped(top, root, program, scratch, &mut BTreeMap::new())?.places)
 }
 
-/// The manifest of the package at `root`, read once (`swift package dump-package`).
 fn dumped(top: &Path, root: &str, program: Option<&str>, scratch: &Path, read: &mut BTreeMap<String, manifest::Manifest>)
     -> Result<manifest::Manifest, String> {
     if let Some(found) = read.get(root) {
@@ -418,7 +416,7 @@ fn dumped(top: &Path, root: &str, program: Option<&str>, scratch: &Path, read: &
     }
     let swift = program.map(String::from).unwrap_or_else(|| "swift".into());
     let scratch = scratch.join(root.replace('/', "%")).to_string_lossy().into_owned();
-    let dump = command::run(&swift, &["package", "--scratch-path", &scratch, "dump-package"], &top.join(root))?;
+    let dump = command::run(&swift, &["package", "--scratch-path", &scratch, "dump-package"], &top.join(root), "listing-timeout")?;
     let found = manifest::manifest(top, root, &dump)?;
     read.insert(root.to_string(), found.clone());
     Ok(found)
