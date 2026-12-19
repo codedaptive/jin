@@ -82,12 +82,17 @@ fn an_edit_keeps_in_flight_results_and_later_launches() {
         }
         response(case).map(|run| vec![run])
     }).unwrap();
-    assert_eq!(report.remaining, 2); // The editor and the unknown test.
+    assert_eq!(report.remaining, 1);
+    assert_eq!(report.pending.iter().map(|p| p.0.id.as_str()).collect::<Vec<_>>(), ["p:1"]);
     let mut ran: Vec<&str> = report.ran.iter().map(|r| r.case.id.as_str()).collect();
     ran.sort();
-    assert_eq!(ran, ["p:0", "p:3", "p:4", "p:5"]);
+    assert_eq!(ran, ["p:0", "p:2", "p:3", "p:4", "p:5"]);
+    assert_eq!(report.ran.iter().find(|r| r.case.id == "p:2").unwrap().outcome, "error");
     let ids: Vec<String> = cases().iter().map(|(case, _)| case.id.clone()).collect();
-    assert_eq!(db.observations_of(&ids).unwrap().len(), 4);
+    let observations = db.observations_of(&ids).unwrap();
+    assert_eq!(observations.len(), 5);
+    let index = db.registrations_of(&ids).unwrap().latest_key;
+    assert_eq!(observations[&("p:2".into(), index["p:2"].clone())][0].outcome, "error");
     assert_eq!(db.pending_of(&ids).unwrap()["p:1"], ("edited".into(), vec![Row::new(WT, "file", "after")]));
     assert_eq!(report.findings.len(), 6);
     assert!(report.findings.iter().any(|f| f == "edited") && report.findings.iter().any(|f| f == "unknown test p:2"));
