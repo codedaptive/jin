@@ -76,9 +76,6 @@ pub enum RunError {
         /// Post-run inputs for a recurring refusal. Transient faults must always retry.
         retry_on_change: Option<Vec<Row>>,
     },
-    /// A run of several tests that cannot certify them all, with what it can keep, test by test in request order: a
-    /// failure it reported (Some, kept), or nothing (None: that test is run again alone). A failure is never lost to a
-    /// retry that passes.
     Partial(Vec<Option<TestRun>>),
     /// The invocation's bound stopped the run before its tests ended (ruling 88): what the run reported is kept as in
     /// `Partial`, and the rest are left to run on the next call, neither refused nor an error.
@@ -123,7 +120,6 @@ pub trait Runner {
         if runs.len() != 1 { return Err(RunError::unknown(&case.id)); }
         Ok(runs.remove(0))
     }
-    /// Run these selected cases from one file, returning one result per case in request order.
     fn run_file(&self, cases: &[&TestCase]) -> Result<Vec<TestRun>, RunError>;
     /// The repository-relative file the case is written in.
     fn file_of(&self, case: &TestCase) -> Result<String, String> {

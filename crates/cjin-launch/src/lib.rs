@@ -1,6 +1,7 @@
 mod files;
 mod outcome;
 mod record;
+mod run_unit;
 mod schedule;
 
 use cjin_cases::TestCase;
@@ -59,11 +60,11 @@ impl Launch {
             }
             Ok(())
         };
-        let started = schedule::schedule(&units, jobs, &this.exclusive, |unit| this.need(unit), ready, run, learn, LEARNING, |unit, attempts| {
+        let started = schedule::schedule(&units, jobs, &this.exclusive, |unit| this.need(unit), ready, run, learn, LEARNING, |unit, batch| {
             let start = starts[unit];
             let mut completed = Vec::new();
             let mut go_on = true;
-            for (offset, attempt) in attempts.into_iter().enumerate() {
+            for (offset, attempt) in batch {
                 let (case, why) = &cases[start + offset];
                 if !go_on {
                     if let Some(Ok(run)) = attempt {
