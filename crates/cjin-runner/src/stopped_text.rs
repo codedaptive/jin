@@ -8,7 +8,7 @@ pub fn stopped_text(what: &str, limit: Duration, bounded: bool, reason: &str) ->
     let slower = if reason == "git" {
         "the same command once git answers".to_owned()
     } else {
-        let m = limit.as_nanos().div_ceil(Duration::from_secs(30).as_nanos()).max(1);
+        let m = crate::longer_minutes::longer_minutes(limit);
         format!("[limits] build = \"{m}m\" in jin.toml")
     };
     format!("4:{what} was stopped at the {s} s deadline, with every process it started.\n\
