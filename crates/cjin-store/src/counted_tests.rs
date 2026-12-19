@@ -1,24 +1,32 @@
 // codechi:test zut
-use super::{counted, Observation};
+use super::{counted, Counted, Observation};
+use crate::Unusable;
 
 #[test]
-fn keeps_non_skips_in_order_and_propagates_output_errors() {
+fn keeps_non_skips_in_order_and_reports_unreadable_output() {
     let row = |id: &str, outcome: &str| Observation { id: id.into(), outcome: outcome.into() };
+    let rows = [row("skip", "skipped"), row("pytest", "error"), row("legacy", "error"),
+        row("real", "error"), row("z", "pass"), row("a", "fail"),
+        row("missing", "error"), row("unusable", "error")];
+    let [skip, pytest, legacy, real, z, a, missing, unusable] = &rows;
     for (seen, expected) in [
-        (vec![row("skip", "skipped")], Ok(vec![])),
-        (vec![row("pytest", "error")], Ok(vec![])),
-        (vec![row("legacy", "error")], Ok(vec![])),
-        (vec![row("real", "error")], Ok(vec!["real"])),
-        (vec![row("z", "pass"), row("pytest", "error"), row("real", "error"), row("a", "fail")],
-            Ok(vec!["z", "real", "a"])),
-        (vec![row("missing", "error")], Err("unreadable")),
+        (vec![], Ok(Counted::Kept(vec![]))),
+        (vec![skip], Ok(Counted::Kept(vec![]))),
+        (vec![pytest], Ok(Counted::Kept(vec![]))),
+        (vec![legacy], Ok(Counted::Kept(vec![]))),
+        (vec![real], Ok(Counted::Kept(vec![real]))),
+        (vec![z, pytest, real, a], Ok(Counted::Kept(vec![z, real, a]))),
+        (vec![missing, z], Ok(Counted::Missing("missing".into()))),
+        (vec![z, missing, a], Ok(Counted::Missing("missing".into()))),
+        (vec![unusable, z], Err(Unusable::new("deadline").to_string())),
     ] {
-        let kept = counted(&seen, |id| match id {
+        let result = counted(seen.iter().copied(), |id| match id {
             "pytest" => Ok(Some("1 skipped in 1s".into())),
             "legacy" => Ok(Some("the test was skipped when run".into())),
             "real" => Ok(Some("assertion failed".into())),
-            _ => Err("unreadable"),
+            "unusable" => Err(Unusable::new("deadline").to_string()),
+            _ => Err("unreadable".to_string()),
         });
-        assert_eq!(kept.map(|rows| rows.into_iter().map(|r| r.id.as_str()).collect::<Vec<_>>()), expected, "{seen:?}");
+        assert_eq!(result, expected, "{seen:?}");
     }
 }
