@@ -1,59 +1,41 @@
-use super::{group_keys, selected, Key, State};
-use cjin_rows::{Row, GROUP};
-use cjin_store::to_remove;
-use std::collections::{BTreeSet, HashMap};
+use super::{group_keys::group_keys, selected, sweep, Key, State};
+use cjin_store::{StoredResult, to_remove};
+use std::collections::{BTreeMap, BTreeSet};
 
-pub(super) fn prune(
-    state: &mut State, tests: &[String], mut groups: Vec<Key>,
-    only: Option<&HashMap<String, BTreeSet<String>>>,
-) {
-    let mut pins: HashMap<_, _> = tests.iter().map(|test| (test, BTreeSet::new())).collect();
-    if !pins.is_empty() {
-        for held in state.receipts.iter().flat_map(|(_, receipt)| &receipt.tests) {
-            if let Some(results) = pins.get_mut(&held.test) {
-                results.insert(held.result.clone());
-            }
-        }
+pub(super) fn prune(state: &mut State, current: &BTreeMap<String, i64>, live: &BTreeSet<String>) {
+    let held = state.receipts.iter().flat_map(|(_, receipt)| &receipt.tests)
+        .map(|test| test.result.clone()).collect();
+    let tests: BTreeSet<_> = state.index.keys().map(|(test, _)| test.clone()).collect();
+    let mut groups = Vec::new();
+    for test in tests {
+        prune_test(state, &test, current, &held, live, &mut groups);
     }
-    for (test, held) in pins {
-        prune_test(state, test, &held, &mut groups, only.map(|released| &released[test]));
-    }
-    while let Some(group) = groups.pop() {
-        if live(state, &group) {
-            continue;
-        }
-        if let Some(members) = state.groups.remove(&group) {
-            groups.extend(group_keys(&members));
-        }
-    }
+    sweep::sweep(state, groups);
 }
 
 fn prune_test(
-    state: &mut State, test: &String, held: &BTreeSet<String>, groups: &mut Vec<Key>,
-    only: Option<&BTreeSet<String>>,
+    state: &mut State, test: &String, current: &BTreeMap<String, i64>,
+    held: &BTreeSet<String>, live: &BTreeSet<String>, groups: &mut Vec<Key>,
 ) {
     let target = Some(std::slice::from_ref(test));
     let codes: Vec<_> = selected(&state.index, target)
         .map(|((_, key), (_, time))| (key.clone(), *time))
         .collect();
     let results: Vec<_> = selected(&state.runs, target)
-        .flat_map(|((_, key), runs)| runs.iter().map(move |(obs, forgotten, _)| {
-            (obs.id.clone(), key.clone(), obs.outcome.clone(), *forgotten)
+        .flat_map(|((_, key), runs)| runs.iter().map(move |(obs, forgotten, _, made)| StoredResult {
+            id: obs.id.clone(), key: key.clone(), outcome: obs.outcome.clone(), forgotten: *forgotten, made: made.clone(),
         }))
         .collect();
-    let (mut removed, mut unused) = to_remove(&codes, &results, held);
-    if let Some(released) = only {
-        removed.retain(|id| released.contains(id));
-        unused.retain(|code| {
-            state.runs.get(&(test.clone(), code.clone())).is_some_and(|runs| {
-                !runs.is_empty() && runs.iter().all(|(obs, _, _)| removed.contains(&obs.id))
-            })
-        });
-    }
+    let Ok((removed, unused)) = to_remove(&codes, &results, current, held, live, |id| {
+        Ok::<_, std::convert::Infallible>(selected(&state.runs, target)
+            .flat_map(|(_, runs)| runs)
+            .find(|(obs, ..)| obs.id == id)
+            .map(|(_, _, output, _)| output.clone()))
+    });
     for (_, runs) in state.runs.range_mut((test.clone(), String::new())..)
         .take_while(|((name, _), _)| name == test)
     {
-        runs.retain(|(obs, _, _)| !removed.contains(&obs.id));
+        runs.retain(|(obs, ..)| !removed.contains(&obs.id));
     }
     for code in unused {
         let key = (test.clone(), code);
@@ -63,11 +45,4 @@ fn prune_test(
             groups.extend(group_keys(&rows));
         }
     }
-}
-
-fn live(state: &State, group: &Key) -> bool {
-    let reference = Row::new(GROUP, &group.0, &group.1);
-    state.rows.values().any(|rows| rows.contains(&reference))
-        || state.inventories.values().any(|inv| inv.rows.contains(&reference))
-        || state.groups.iter().any(|(other, rows)| other != group && rows.contains(&reference))
 }

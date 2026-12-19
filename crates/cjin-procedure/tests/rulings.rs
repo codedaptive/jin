@@ -97,7 +97,7 @@ fn r34_a_receipt_says_what_it_stands_for_and_a_missing_result_is_never_a_pass() 
     let (silent, _) = repo.prove("zut", Some("a"), false, false);
     assert_ne!(silent.exit, 0);
     assert!(silent.not_run.iter().chain(&silent.findings).all(|l| !l.contains("zone:a zut holds")));
-    assert_eq!(repo.store.latest_receipt("zone:a", "zut").unwrap().unwrap().files["a/src.py"], "2", "a receipt was written without a result");
+    assert!(repo.store.latest_receipt("zone:a", "zut").unwrap().is_none(), "the receipt that stood on the silent test was not removed");
 }
 
 #[test]

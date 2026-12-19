@@ -22,13 +22,15 @@ pub struct Evaluator {
     pub(super) visible: Option<cjin_tree::CommitTree>,
     /// `jin.toml`'s `outside` entries, resolved (`stored::resolve`).
     pub(super) outside: Vec<PathBuf>,
+    pub(super) left_out: BTreeSet<String>,
 }
 
 impl Evaluator {
     /// Evaluates the worktree with filesystem listings.
     pub fn new(top: &Path) -> Evaluator {
         Evaluator { separate: BTreeSet::new(), private: None, top: top.to_path_buf(), cache: Mutex::new(HashMap::new()),
-            tracked: BTreeSet::new(), commit: None, visible: None, outside: Vec::new() }
+            tracked: BTreeSet::new(), commit: None, visible: None, outside: Vec::new(),
+            left_out: BTreeSet::new() }
     }
 
     /// An evaluator of the worktree whose listings are taken from `visible` (git's view of its files).
@@ -51,6 +53,11 @@ impl Evaluator {
     /// outside the worktree does.
     pub fn with_outside(mut self, entries: &[String]) -> Self {
         self.outside = super::stored::resolve(&self.top, entries);
+        self
+    }
+
+    pub fn with_left_out(mut self, left_out: &BTreeSet<String>) -> Self {
+        self.left_out = left_out.clone();
         self
     }
 
@@ -100,7 +107,7 @@ impl Evaluator {
             STAT => exists_as(&self.top.join(&row.name)),
             session::READ => std::env::var_os(&row.name).map_or_else(|| cjin_rows::ABSENT.into(),
                 |value| cjin_rows::program_hash(value.as_encoded_bytes())),
-            ENV => std::env::var(&row.name).unwrap_or_else(|_| "-".to_string()),
+            ENV => cjin_rows::env_digest(std::env::var_os(&row.name).as_ref().map(|value| value.as_encoded_bytes())),
             DECL if row.isolation_file().is_some() => Row::isolation(row.isolation_file().unwrap(), &self.separate, false).hash,
             DECL if row.name == "platform" => platform(),
             _ => "?".to_string(),

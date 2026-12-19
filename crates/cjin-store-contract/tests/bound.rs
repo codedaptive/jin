@@ -2,14 +2,64 @@
 mod support;
 use cjin_receipt::{HeldTest, Receipt};
 use cjin_rows::{Row, GROUP, WT};
-use cjin_store::SavedRun;
-use support::{both, run};
+use ccsrv_db::OpenMode;
+use cjin_store::{Deadline, History, Holder, Live, Prune, SavedRun, Store};
+use cjin_store_db::open_store;
+use std::time::Duration;
+use store_memory::Memory;
+use support::{both, prune, run};
 
 fn receipt(node: &str, code: &str, tests: Vec<HeldTest>, children: &[&str]) -> Receipt {
     Receipt::new(
         node.into(), "zut".into(), code.into(), Default::default(), Default::default(), tests,
         children.iter().map(|id| (id.to_string(), "pass".into())).collect(),
     ).unwrap()
+}
+
+fn budget_case(db: &dyn Store, budgeted_prune: impl FnOnce() -> Result<(), String>) {
+    for i in 0..60 {
+        db.save_receipt(&receipt(&format!("n{i:02}"), "c1", vec![], &[])).unwrap();
+    }
+    let ids: Vec<_> = (1..=7).map(|i| db.save_run(&run(&format!("k{i}"), "pass", &[])).unwrap()).collect();
+    assert_eq!(budgeted_prune(), Ok(()));
+    for id in &ids[2..] {
+        assert_eq!(db.output_for(id).unwrap().as_deref(), Some("log"));
+    }
+    db.prune(&prune()).unwrap();
+    for id in &ids[..2] {
+        assert_eq!(db.output_for(id).unwrap(), None);
+    }
+    for id in &ids[2..] {
+        assert_eq!(db.output_for(id).unwrap().as_deref(), Some("log"));
+    }
+}
+
+#[test]
+fn a_prune_past_its_budget_stops_returns_ok_and_a_later_prune_finishes() {
+    let mem = Memory::default();
+    budget_case(&mem, || mem.clone().with_deadline(Deadline::new(Duration::ZERO)).prune(&prune()));
+    let dir = tempfile::tempdir().unwrap();
+    let db = open_store(dir.path(), "proof", OpenMode::Write).unwrap();
+    budget_case(&db, || {
+        open_store(dir.path(), "proof", OpenMode::Write).unwrap()
+            .with_deadline(Deadline::new(Duration::ZERO)).prune(&prune())
+    });
+}
+
+#[test]
+fn a_forgotten_result_goes_while_its_old_receipt_stays() {
+    both(|db| {
+        let id = db.save_run(&run("k1", "pass", &[])).unwrap();
+        let held = HeldTest { test: "a".into(), result: id.clone(), outcome: "pass".into() };
+        let receipt_id = db.save_receipt(&receipt("n", "c1", vec![held], &[])).unwrap();
+        db.forget_test("a", &["k1".into()]).unwrap();
+        for i in 2..=7 {
+            db.save_run(&run(&format!("k{i}"), "pass", &[])).unwrap();
+        }
+        db.prune(&prune()).unwrap();
+        assert_eq!(db.output_for(&id).unwrap(), None);
+        assert!(db.receipt(&receipt_id).unwrap().is_some());
+    });
 }
 
 #[test]
@@ -20,6 +70,7 @@ fn sixth_code_removes_the_oldest_passing_result() {
             ids.push(db.save_run(&run(key, "pass", &[Row::new(WT, key, key)])).unwrap());
         }
         let second = db.save_run(&run("k6", "pass", &[Row::new(WT, "k6", "k6")])).unwrap();
+        db.prune(&prune()).unwrap();
         assert_eq!(db.output_for(&ids[5]).unwrap().as_deref(), Some("log"));
         assert_eq!(db.output_for(&second).unwrap().as_deref(), Some("log"));
         assert_eq!(db.rows_of("a", "k1").unwrap(), []);
@@ -34,8 +85,8 @@ fn sixth_code_removes_the_oldest_passing_result() {
 }
 
 #[test]
-fn plain_failure_leaves_only_after_a_newer_pass() {
-    for (outcome, remains) in [("pass", false), ("fail", true)] {
+fn failures_age_out_regardless_of_newer_outcomes() {
+    for (outcome, remains) in [("pass", false), ("fail", false)] {
         both(|db| {
             let rows = [Row::new(WT, "old", "old")];
             let id = db.save_run(&run("k1", "fail", &rows)).unwrap();
@@ -45,6 +96,7 @@ fn plain_failure_leaves_only_after_a_newer_pass() {
             for key in ["k3", "k4", "k5", "k6", "k7"] {
                 db.save_run(&run(key, outcome, &[Row::new(WT, key, key)])).unwrap();
             }
+            db.prune(&prune()).unwrap();
             assert_eq!(db.output_for(&id).unwrap().is_some(), remains, "newer outcome={outcome}");
             assert_eq!(!db.rows_of("a", "k1").unwrap().is_empty(), remains, "newer outcome={outcome}");
         });
@@ -52,7 +104,7 @@ fn plain_failure_leaves_only_after_a_newer_pass() {
 }
 
 #[test]
-fn errors_and_disputes_stay_until_forgotten() {
+fn errors_and_disputes_age_out_whole() {
     for (key, outcomes) in [("error", &["error"][..]), ("dispute", &["pass", "fail"][..])] {
         both(|db| {
             let rows = [Row::new(WT, key, "old")];
@@ -60,14 +112,7 @@ fn errors_and_disputes_stay_until_forgotten() {
             for newer in ["k1", "k2", "k3", "k4", "k5"] {
                 db.save_run(&run(newer, "pass", &[Row::new(WT, newer, newer)])).unwrap();
             }
-            assert_eq!(db.rows_of("a", key).unwrap(), rows, "{key}");
-            let observations = db.observations_of(&["a".into()]).unwrap();
-            for id in &ids {
-                assert!(observations[&("a".into(), key.into())].iter().any(|o| &o.id == id), "{key}");
-                assert_eq!(db.output_for(id).unwrap().as_deref(), Some("log"), "{key}");
-            }
-            db.forget_test("a", &[key.into()]).unwrap();
-            db.save_run(&run("k6", "pass", &[Row::new(WT, "k6", "k6")])).unwrap();
+            db.prune(&prune()).unwrap();
             assert_eq!(db.rows_of("a", key).unwrap(), [], "{key}");
             assert!(!db.observations_of(&["a".into()]).unwrap().contains_key(&("a".into(), key.into())), "{key}");
             for id in &ids {
@@ -75,6 +120,26 @@ fn errors_and_disputes_stay_until_forgotten() {
             }
         });
     }
+}
+
+#[test]
+fn skipped_and_real_errors_age_out() {
+    both(|db| {
+        let skipped = db.save_run(&SavedRun {
+            output: "the test was skipped when run",
+            ..run("skip", "error", &[Row::new(WT, "skip", "skip")])
+        }).unwrap();
+        let error = db.save_run(&SavedRun {
+            output: "boom",
+            ..run("error", "error", &[Row::new(WT, "error", "error")])
+        }).unwrap();
+        for key in ["k1", "k2", "k3", "k4", "k5", "k6"] {
+            db.save_run(&run(key, "pass", &[Row::new(WT, key, key)])).unwrap();
+        }
+        db.prune(&prune()).unwrap();
+        assert_eq!(db.output_for(&skipped).unwrap(), None);
+        assert_eq!(db.output_for(&error).unwrap(), None);
+    });
 }
 
 #[test]
@@ -93,6 +158,7 @@ fn receipt_holds_its_exact_result_beyond_five_newer_codes() {
             let saved = db.save_run(&run(key, "pass", &[Row::new(WT, key, key)])).unwrap();
             if key == "k2" { unheld = saved; }
         }
+        db.prune(&prune()).unwrap();
         assert_eq!(db.output_for(&id).unwrap().as_deref(), Some("log"));
         assert_eq!(db.rows_of("a", "k1").unwrap(), [Row::new(WT, "k1", "k1")]);
         assert!(db.observations_of(&["a".into()]).unwrap().contains_key(&("a".into(), "k1".into())));
@@ -107,6 +173,7 @@ fn sixth_receipt_code_removes_the_oldest_receipt() {
         for code in ["c1", "c2", "c3", "c4", "c5", "c6"] {
             ids.push(db.save_receipt(&receipt("n", code, vec![], &[])).unwrap());
         }
+        db.prune(&prune()).unwrap();
         assert_eq!(db.receipt_for("n", "zut", "c1").unwrap(), None);
         assert_eq!(db.receipt(&ids[0]).unwrap(), None);
         for (code, id) in ["c2", "c3", "c4", "c5", "c6"].iter().zip(&ids[1..]) {
@@ -126,6 +193,7 @@ fn kept_parent_pins_an_old_child_receipt() {
             let id = db.save_receipt(&receipt("child", code, vec![], &[])).unwrap();
             if code == "c2" { unheld = id; }
         }
+        db.prune(&prune()).unwrap();
         assert!(db.receipt(&parent).unwrap().is_some());
         assert!(db.receipt(&child).unwrap().is_some());
         assert!(db.receipt_for("child", "zut", "c1").unwrap().is_some());
@@ -148,9 +216,11 @@ fn removing_a_parent_releases_only_children_without_a_kept_parent() {
         for code in ["1", "2", "3", "4"] {
             db.save_receipt(&receipt("parent", code, vec![], &[])).unwrap();
         }
+        db.prune(&prune()).unwrap();
         assert!(db.receipt(&released).unwrap().is_some());
         assert!(db.output_for(&id).unwrap().is_some());
         db.save_receipt(&receipt("parent", "5", vec![], &[&pinned])).unwrap();
+        db.prune(&prune()).unwrap();
         assert_eq!(db.receipt(&parent).unwrap(), None);
         assert_eq!(db.receipt(&released).unwrap(), None);
         assert_eq!(db.output_for(&id).unwrap(), None);
@@ -167,10 +237,12 @@ fn removing_a_receipt_removes_the_old_result_only_it_held() {
         for key in ["k2", "k3", "k4", "k5", "k6"] {
             db.save_run(&run(key, "pass", &[Row::new(WT, key, key)])).unwrap();
         }
+        db.prune(&prune()).unwrap();
         assert_eq!(db.output_for(&id).unwrap().as_deref(), Some("log"));
         for code in ["c2", "c3", "c4", "c5", "c6"] {
             db.save_receipt(&receipt("n", code, vec![], &[])).unwrap();
         }
+        db.prune(&prune()).unwrap();
         assert_eq!(db.output_for(&id).unwrap(), None);
         assert_eq!(db.rows_of("a", "k1").unwrap(), []);
         assert_eq!(db.receipt(&old).unwrap(), None);
@@ -178,7 +250,7 @@ fn removing_a_receipt_removes_the_old_result_only_it_held() {
 }
 
 #[test]
-fn releasing_a_pass_leaves_an_unrelated_forgotten_error() {
+fn releasing_a_pass_also_removes_an_unheld_forgotten_error() {
     both(|db| {
         let error = db.save_run(&run("k1", "error", &[Row::new(WT, "k1", "k1")])).unwrap();
         let pass = db.save_run(&run("k2", "pass", &[Row::new(WT, "k2", "k2")])).unwrap();
@@ -191,9 +263,10 @@ fn releasing_a_pass_leaves_an_unrelated_forgotten_error() {
         for code in ["c2", "c3", "c4", "c5", "c6"] {
             db.save_receipt(&receipt("n", code, vec![], &[])).unwrap();
         }
+        db.prune(&prune()).unwrap();
         assert_eq!(db.receipt(&old).unwrap(), None);
         assert_eq!(db.output_for(&pass).unwrap(), None);
-        assert_eq!(db.output_for(&error).unwrap().as_deref(), Some("log"));
+        assert_eq!(db.output_for(&error).unwrap(), None);
     });
 }
 
@@ -210,6 +283,7 @@ fn group_lives_only_while_a_kept_set_reaches_it() {
             for key in ["k2", "k3", "k4", "k5", "k6"] {
                 db.save_run(&run(key, "pass", &[Row::new(WT, key, key)])).unwrap();
             }
+            db.prune(&prune()).unwrap();
             let groups = db.groups_of(&[("g".into(), "v".into())]).unwrap();
             if keep_other {
                 assert_eq!(groups.get(&("g".into(), "v".into())), Some(&members.to_vec()));
@@ -217,6 +291,130 @@ fn group_lives_only_while_a_kept_set_reaches_it() {
                 assert!(groups.is_empty());
             }
             assert_eq!(db.output_for(&old).unwrap(), None, "keep_other={keep_other}");
+        });
+    }
+}
+
+#[test]
+fn prune_versions_are_scoped_to_runner_and_unknown_is_current() {
+    for (reported, unknown, expected) in [("cargo", false, false), ("pytest", false, true), ("cargo", true, true)] {
+        both(|db| {
+            let v1 = [("compiler".into(), "1".into())];
+            let v2 = [("compiler".into(), "2".into())];
+            let old = if unknown { db.save_run(&run("k1", "pass", &[])).unwrap() } else {
+                db.save_runs_made_with(&[run("k1", "pass", &[])], "cargo", &v1).unwrap()[0].clone()
+            };
+            db.save_runs_made_with(&[run("k2", "pass", &[])], "cargo", &v2).unwrap();
+            let versions = if reported == "cargo" { v2.to_vec() } else { vec![("pytest".into(), "x".into())] };
+            db.prune(&Prune { versions: vec![(reported.into(), versions)], ..prune() }).unwrap();
+            assert_eq!(db.output_for(&old).unwrap().is_some(), expected, "{reported} {unknown}");
+        });
+    }
+}
+
+#[test]
+fn older_versions_do_not_use_current_code_slots() {
+    both(|db| {
+        let old = [("rustc".into(), "1".into())];
+        let current = [("rustc".into(), "2".into())];
+        let older = db.save_runs_made_with(&[run("k2", "pass", &[])], "cargo", &old).unwrap()[0].clone();
+        let first = db.save_runs_made_with(&[run("k1", "pass", &[])], "cargo", &current).unwrap()[0].clone();
+        for key in ["k3", "k4", "k5", "k6", "k8"] {
+            db.save_runs_made_with(&[run(key, "pass", &[])], "cargo", &old).unwrap();
+        }
+        db.save_runs_made_with(&[run("k7", "pass", &[])], "cargo", &current).unwrap();
+        db.prune(&Prune { versions: vec![("cargo".into(), current.to_vec())], ..prune() }).unwrap();
+        assert!(db.output_for(&first).unwrap().is_some());
+        assert_eq!(db.output_for(&older).unwrap(), None);
+        assert!(db.observations_of(&["a".into()]).unwrap().contains_key(&("a".into(), "k7".into())));
+    });
+}
+
+#[test]
+fn live_holder_and_newest_call_determine_retention() {
+    for (kind, live, replaced) in [("folder", true, false), ("commit", true, false), ("folder", true, true), ("commit", true, true), ("folder", false, false)] {
+        both(|db| {
+            let id = db.save_run(&run("k1", "pass", &[])).unwrap();
+            let holder = Holder { folder: "/work/one".into(), commit: Some("head".into()), results: vec![id.clone()], receipts: vec![] };
+            let call = db.start_call(1, 1).unwrap();
+            db.close_call(call, Some(&holder)).unwrap();
+            if replaced {
+                let next = Holder { folder: if kind == "folder" { holder.folder.clone() } else { "/work/two".into() },
+                    commit: if kind == "commit" { holder.commit.clone() } else { Some("other".into()) }, results: vec![], receipts: vec![] };
+                let call = db.start_call(2, 2).unwrap();
+                db.close_call(call, Some(&next)).unwrap();
+            }
+            for key in ["k2", "k3", "k4", "k5", "k6"] { db.save_run(&run(key, "pass", &[])).unwrap(); }
+            let set = Live { folders: if live && kind == "folder" { vec![holder.folder] } else { vec![] },
+                commits: if live && kind == "commit" { vec![holder.commit.unwrap()] } else { vec![] } };
+            db.prune(&Prune { live: Some(set), ..prune() }).unwrap();
+            assert_eq!(db.output_for(&id).unwrap().is_some(), live && !replaced, "{kind} {live} {replaced}");
+        });
+    }
+}
+
+#[test]
+fn a_holder_with_no_commit_records_the_folder_only() {
+    for (folders, commits, kept) in [
+        (vec!["/work".into()], vec![], true),
+        (vec![], vec!["".into()], false),
+    ] {
+        both(|db| {
+            let id = db.save_run(&run("k1", "pass", &[])).unwrap();
+            let holder = Holder { folder: "/work".into(), commit: None, results: vec![id.clone()], receipts: vec![] };
+            let call = db.start_call(1, 1).unwrap();
+            db.close_call(call, Some(&holder)).unwrap();
+            for i in 2..=7 {
+                db.save_run(&run(&format!("k{i}"), "pass", &[])).unwrap();
+            }
+            db.prune(&Prune { live: Some(Live { folders: folders.clone(), commits: commits.clone() }), ..prune() }).unwrap();
+            assert_eq!(db.output_for(&id).unwrap().is_some(), kept, "folders={folders:?} commits={commits:?}");
+        });
+    }
+}
+
+#[test]
+fn no_live_set_prunes_nothing() {
+    both(|db| {
+        let old = [("rustc".into(), "1".into())];
+        let current = [("rustc".into(), "2".into())];
+        let first = db.save_runs_made_with(&[run("k1", "pass", &[])], "cargo", &old).unwrap()[0].clone();
+        let first_receipt = db.save_receipt(&receipt("n", "c1", vec![], &[])).unwrap();
+        for i in 2..=7 {
+            let key = format!("k{i}");
+            db.save_runs_made_with(&[run(&key, "pass", &[])], "cargo", &current).unwrap();
+            db.save_receipt(&receipt("n", &format!("c{i}"), vec![], &[])).unwrap();
+        }
+        db.prune(&Prune { versions: vec![("cargo".into(), current.to_vec())], live: None }).unwrap();
+        assert_eq!(db.output_for(&first).unwrap().as_deref(), Some("log"));
+        assert!(db.receipt(&first_receipt).unwrap().is_some());
+        for i in 1..=7 {
+            assert!(db.receipt_for("n", "zut", &format!("c{i}")).unwrap().is_some());
+        }
+        assert_eq!(db.observations_of(&["a".into()]).unwrap().len(), 7);
+    });
+}
+
+#[test]
+fn live_holder_keeps_receipt_and_dispute_but_not_forgotten_result() {
+    for kind in ["receipt", "dispute", "forgotten"] {
+        both(|db| {
+            let pass = db.save_run(&run("k1", if kind == "forgotten" { "error" } else { "pass" }, &[])).unwrap();
+            let fail = if kind == "dispute" { Some(db.save_run(&run("k1", "fail", &[])).unwrap()) } else { None };
+            let old_receipt = if kind == "receipt" { Some(db.save_receipt(&receipt("n", "c1", vec![], &[])).unwrap()) } else { None };
+            if kind == "forgotten" { db.forget_test("a", &["k1".into()]).unwrap(); }
+            let holder = Holder { folder: "/work".into(), commit: Some("head".into()),
+                results: vec![fail.clone().unwrap_or_else(|| pass.clone())], receipts: old_receipt.iter().cloned().collect() };
+            let call = db.start_call(1, 1).unwrap();
+            db.close_call(call, Some(&holder)).unwrap();
+            for i in 2..=7 {
+                db.save_run(&run(&format!("k{i}"), "pass", &[])).unwrap();
+                if kind == "receipt" { db.save_receipt(&receipt("n", &format!("c{i}"), vec![], &[])).unwrap(); }
+            }
+            db.prune(&Prune { live: Some(Live { folders: vec![holder.folder], commits: vec![] }), ..prune() }).unwrap();
+            assert_eq!(db.output_for(&pass).unwrap().is_some(), kind != "forgotten", "{kind}");
+            if let Some(id) = fail { assert!(db.output_for(&id).unwrap().is_some()); }
+            if let Some(id) = old_receipt { assert!(db.receipt(&id).unwrap().is_some()); }
         });
     }
 }
