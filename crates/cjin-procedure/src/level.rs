@@ -40,8 +40,9 @@ impl Run<'_> {
         report.left_out.extend(stored.left_out.iter().map(|(case, path)| (case.id.clone(), path.clone())));
         report.answered.extend(stored.answered.iter().chain(&stored.spared).cloned());
         let mut read = self.run_files(&stored.to_run, &stored.estimates, stored.candidates.clone(), &stored.claims, report)?;
-        let (gone, more_read) = self.gone_at_run(id, level, &stored.to_run, ran, pending, &read, &files, &changed, report)?;
+        let (gone, more_read, answers) = self.gone_at_run(id, level, &stored.to_run, ran, pending, &read, &files, &changed, report)?;
         read.extend(more_read);
+        report.answered.extend(answers.iter().cloned());
         let taken = crate::ran_left_out::ran_left_out(report, &read, &files);
         if id != ROOT {
             for ran in &report.ran[ran..] {
@@ -54,7 +55,7 @@ impl Run<'_> {
                 report.findings.extend(outside_reads(&self.scope, level, &ran.case.id, &read));
             }
         }
-        let mut results: Vec<HeldTest> = stored.answered.iter()
+        let mut results: Vec<HeldTest> = stored.answered.iter().chain(&answers)
             .map(|(c, a)| HeldTest { test: c.id.clone(), result: a.result_id.clone(), outcome: a.outcome.clone() }).collect();
         results.extend(report.ran[ran..].iter().map(|r| HeldTest { test: r.case.id.clone(), result: r.result_id.clone(), outcome: r.outcome.clone() }));
         let failed = results.iter().filter(|t| !matches!(t.outcome.as_str(), "pass" | "skipped")).count();

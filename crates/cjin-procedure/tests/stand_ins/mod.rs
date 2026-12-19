@@ -44,6 +44,7 @@ pub struct Repo {
     pub failing: Vec<String>,
     pub broken: Vec<String>,
     pub faulting: Vec<String>,
+    pub tracer_faulting: Vec<String>,
     pub file_of_error: Option<String>,
     pub outside: BTreeMap<String, String>,
     pub refuse: bool,
@@ -88,6 +89,7 @@ impl Repo {
             base: states.clone(), states, undeclared: Vec::new(), declared: Vec::new(), reaches, notes: Vec::new(), stale: Vec::new(), outcomes,
             reasons: BTreeMap::new(), outputs: BTreeMap::new(), errors: BTreeMap::new(),
             reads: BTreeMap::new(), silent: Vec::new(), inline: BTreeMap::new(), uncertain: Vec::new(), failing: Vec::new(), broken: Vec::new(), faulting: Vec::new(),
+            tracer_faulting: Vec::new(),
             file_of_error: None, outside: BTreeMap::new(), refuse: false, unreadable: None, unusable: None, unusable_at: None, save_fails: None, sparse: Vec::new(), zones: Vec::new(), listed: Mutex::default(),
             roots: ["a", "b", "top"].map(String::from).to_vec(), cargo_roots: vec!["a".into()], swift_roots: Vec::new(), probes: BTreeMap::new(), compiled: BTreeMap::new(),
             budget: None, jobs: 1, said: Mutex::default(), kill: None, peak: Default::default(), listing_rows: false, prepared: Mutex::default(),
@@ -153,7 +155,7 @@ impl Repo {
             BTreeMap::new()
         };
         let runners = Fakes {
-            ignored: &self.ignored, bounded: &self.bounded,
+            ignored: &self.ignored, bounded: &self.bounded, tracer_faulting: &self.tracer_faulting,
             results: self.results(), inline: self.inline.clone(), failing: self.failing.clone(), broken: self.broken.clone(), faulting: self.faulting.clone(), file_of_error: self.file_of_error.clone(), listed: &self.listed,
             kill: self.kill.clone(), active: Default::default(), peak: &self.peak, started: Default::default(), files,
             parallel: self.jobs > 1, prepared: &self.prepared, holders: self.holders.clone(), sparse: self.sparse.iter().cloned().collect(),
@@ -282,6 +284,7 @@ struct Fakes<'a> {
     failing: Vec<String>,
     broken: Vec<String>,
     faulting: Vec<String>,
+    tracer_faulting: &'a [String],
     file_of_error: Option<String>,
     listed: &'a Mutex<Vec<String>>,
     kill: Option<String>,
@@ -331,6 +334,9 @@ impl Runner for Fakes<'_> {
         rows.sort();
         rows.dedup();
         let (ignored, tests) = tests.into_iter().partition(|id| self.ignored.contains(id));
+        if self.tracer_faulting.contains(&format!("{}:{root}", runner.name)) {
+            return Err(ListingError::Pending { message: format!("{root} trace lost"), tracer_fault: true, tests });
+        }
         Ok(Discovery { ignored, rows, tests })
     }
 

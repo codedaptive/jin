@@ -132,6 +132,26 @@ fn one_replacement_explains_both_dropped_ids() {
 }
 
 #[test]
+fn a_test_picked_for_its_stored_failure_and_gone_at_run_is_judged_by_it() {
+    use cjin_store::{Observations, SavedRun};
+    let mut repo = Repo::new();
+    let gone = stand_ins::id("top/test_all.py");
+    repo.store.save_run(&SavedRun {
+        test: &gone, key: "failed", rows: &[], duration_ms: 1, platform: "test", outcome: "fail",
+        output: "failure", caller: "prove", group: None,
+    }).unwrap();
+    repo.errors.insert(gone.clone(), cjin_runner::RunError::gone(&gone));
+    let (report, proved) = repo.prove("rit", None, false, true);
+    proved.unwrap();
+    let text = report.text();
+    assert!(report.findings.iter().any(|line| line.contains(&gone) && line.contains("collected no test")), "{text}");
+    assert_eq!(report.exit, 1, "{text}");
+    assert!(report.answered.iter().any(|(case, answer)| case.id == gone && answer.outcome == "fail"), "{text}");
+    assert!(!report.findings.iter().any(|line| line.contains("dropped from the picks") || line.contains("picked in its place")), "{text}");
+    assert!(repo.store.latest_receipt("repo", "rit").unwrap().is_none());
+}
+
+#[test]
 fn unlisted_stored_failure_still_blocks_proof() {
     let mut repo = Repo::new();
     let old = "py:a/test_three.py::test_missing";

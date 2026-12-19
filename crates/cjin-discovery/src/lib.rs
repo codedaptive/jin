@@ -12,6 +12,7 @@ use cjin_store::Store;
 #[derive(Default, Debug)]
 pub struct Refused {
     pub failed: Vec<String>,
+    pub tracer_faulted: Vec<String>,
     pub faulted: Vec<(String, String)>,
     pub pending: Vec<(TestCase, Vec<String>)>,
     pub messages: Vec<String>,
@@ -63,6 +64,7 @@ pub fn discover_all<'a>(
                         }
                         Err(ListingError::Pending { message, tracer_fault: true, tests }) => {
                             let line = format!("{source}: {message}");
+                            refused.tracer_faulted.push(source);
                             if !refused.messages.contains(&line) {
                                 refused.messages.push(line);
                             }

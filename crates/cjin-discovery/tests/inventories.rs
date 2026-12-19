@@ -2,7 +2,7 @@
 use cjin_cases::RunnerConfig;
 use cjin_discovery::{discover_all, matching_inventory};
 use cjin_rows::{Row, WT};
-use cjin_store::{Deadline, Inventories, Unusable};
+use cjin_store::{Deadline, History, Inventories, Unusable};
 use runner_fake::Fake;
 use store_memory::Memory;
 
@@ -130,6 +130,8 @@ fn a_tracer_fault_listing_is_used_for_its_call_and_never_kept() {
     assert!(refused.pending.is_empty());
     assert!(refused.failed.is_empty());
     assert_eq!(refused.messages, ["r:a: trace lost"]);
+    assert_eq!(refused.tracer_faulted, ["r:a"]);
+    assert!(!db.findings().unwrap().iter().any(|(kind, note)| kind == "listing" && note.starts_with("r:a\t")));
     let inventories = db.inventories_of("r:a").unwrap();
     assert_eq!(inventories.len(), 1);
     assert_eq!(inventories[0].key, "old");
