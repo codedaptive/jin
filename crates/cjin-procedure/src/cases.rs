@@ -30,7 +30,7 @@ impl Run<'_> {
         let mut wanted: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
         let mut wants: BTreeMap<(String, String), BTreeSet<String>> = BTreeMap::new();
         for (id, level, picked) in selections {
-            for (runner, _, target) in self.needed(id, picked) {
+            for (runner, _, target) in self.needed(id, picked)? {
                 wants.entry((id.clone(), level.clone())).or_default().insert(format!("{runner}:{target}"));
                 wanted.entry(runner).or_default().insert(target);
             }
@@ -147,7 +147,7 @@ impl Run<'_> {
         Ok(())
     }
 
-    pub(crate) fn needed(&self, id: &str, picked: &Selection) -> Vec<(String, String, String)> {
+    pub(crate) fn needed(&self, id: &str, picked: &Selection) -> Result<Vec<(String, String, String)>, String> {
         let touched = self.scope.touched_undeclared();
         let mut out = Vec::new();
         for runner in &self.world.config.runners {
@@ -155,7 +155,7 @@ impl Run<'_> {
                 for target in targets(&self.scope, id, runner, &root.path, picked) {
                     let inside = |path: &str| within(std::slice::from_ref(&target), path);
                     let named_file = picked.files.keys().chain(picked.uncertain.keys()).any(|file| inside(file))
-                        || self.picked_input(runner, &target, picked);
+                        || self.picked_input(runner, &target, picked)?;
                     let named_id = picked.ids.keys().filter_map(|test| TestCase::parse(test, runner)).any(|case| inside(&id_path(&case)));
                     let undeclared = touched.iter().any(|file| inside(file) && self.scope.overlaps(id, file));
                     if picked.all.is_some() || named_file || named_id || undeclared {
@@ -164,16 +164,7 @@ impl Run<'_> {
                 }
             }
         }
-        out
-    }
-
-    fn picked_input(&self, runner: &RunnerConfig, target: &str, picked: &Selection) -> bool {
-        let Some(listed) = self.listed.get(&format!("{}:{target}", runner.name)) else { return false };
-        listed.iter().filter(|l| l.file.ends_with('/')).any(|l| {
-            picked.files.keys().chain(picked.uncertain.keys()).any(|file| {
-                self.world.runners.runner(&runner.kind).builds_from(&l.case, file) == Some(true)
-            })
-        })
+        Ok(out)
     }
 
     fn remember_listings(&self, configs: &[RunnerConfig], refused: &cjin_discovery::Refused) -> Result<(), String> {
@@ -267,11 +258,6 @@ impl Run<'_> {
         let changed = self.scope.changed.get(&(id.to_string(), level.to_string()));
         let mut files = picked.files.keys().chain(picked.uncertain.keys()).chain(changed.into_iter().flat_map(|c| c.files.iter()));
         files.any(|f| self.target_contains(case, &folder, f)).then(|| format!("a file of its test target {} changed or was reached; Ting could not place it in a file", folder[0]))
-    }
-
-    pub(crate) fn target_contains(&self, case: &TestCase, folder: &[String], file: &str) -> bool {
-        let kind = self.world.config.runner(&case.runner).map_or("", |r| r.kind.as_str());
-        self.world.runners.runner(kind).builds_from(case, file).unwrap_or_else(|| within(folder, file))
     }
 
     pub(crate) fn files_of(&self) -> BTreeMap<&str, &str> {
