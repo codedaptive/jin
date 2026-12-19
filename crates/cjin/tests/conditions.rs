@@ -9,12 +9,20 @@ use scratch_ting::ScratchTing;
 use std::process::Command;
 
 fn cjin(ting: &ScratchTing) -> Command {
-    cjin_under_test(&ting.cjin())
+    let mut command = cjin_under_test(&ting.cjin());
+    command.env("CCTING_STATE_DIR", ting.wrapper().parent().unwrap().parent().unwrap().join("ting"));
+    command
+}
+
+fn fake_ting() -> ScratchTing {
+    let ting = ScratchTing::new();
+    std::fs::write(ting.wrapper(), "#!/bin/sh\ncase \"$1\" in\n --version) echo '1.0.1 (fixture)' ;;\n tests) echo '{\"tests\":[]}' ;;\n affected) cat >/dev/null; echo '{\"affectedTests\":[],\"testLevels\":{},\"uncertainTests\":[],\"completeness\":{\"complete\":true,\"reasons\":[]},\"staleFiles\":[]}' ;;\n *) exit 2 ;;\nesac\n").unwrap();
+    ting
 }
 
 #[test]
 fn version_and_help_identify_the_cargo_release() {
-    let ting = ScratchTing::new();
+    let ting = fake_ting();
     for flag in ["--version", "--help"] {
         let output = cjin(&ting).arg(flag).output().unwrap();
         assert!(output.status.success(), "{flag}: {output:?}");
@@ -32,26 +40,30 @@ fn version_and_help_identify_the_cargo_release() {
 }
 
 #[test]
-fn level_without_a_word_is_refused() {
-    let ting = ScratchTing::new();
+fn level_without_a_word_is_a_usage_fault() {
+    let ting = fake_ting();
     let bad = cjin(&ting).args(["prove", "--level"]).output().unwrap();
-    assert_eq!(bad.status.code(), Some(3));
-    assert!(String::from_utf8_lossy(&bad.stderr).contains("--level needs a level"));
+    assert_eq!(bad.status.code(), Some(4), "{bad:?}");
+    let stderr = String::from_utf8_lossy(&bad.stderr);
+    let last = stderr.lines().last().unwrap();
+    assert!(last.contains("tool fault: usage;") && stderr.contains("--level needs a level") && last.contains("slower path:"), "{stderr}");
 }
 
 #[test]
-fn base_without_a_revision_is_refused_and_runs_nothing() {
-    let ting = ScratchTing::new();
+fn base_without_a_revision_is_a_usage_fault_and_runs_nothing() {
+    let ting = fake_ting();
     for args in [&["prove", "--base"][..], &["prove", "--base", "--plan"]] {
         let bad = cjin(&ting).args(args).output().unwrap();
-        assert_eq!(bad.status.code(), Some(3), "{args:?}");
-        assert!(String::from_utf8_lossy(&bad.stderr).contains("--base needs a revision"), "{args:?}");
+        assert_eq!(bad.status.code(), Some(4), "{args:?}: {bad:?}");
+        let stderr = String::from_utf8_lossy(&bad.stderr);
+        let last = stderr.lines().last().unwrap();
+        assert!(last.contains("tool fault: usage;") && stderr.contains("--base needs a revision") && last.contains("slower path:"), "{args:?}: {stderr}");
     }
 }
 
 #[test]
 fn prove_needs_a_level_and_full_needs_a_reason() {
-    let ting = ScratchTing::new();
+    let ting = fake_ting();
     for (args, needle) in [
         (&["prove"][..], "prove needs --level <word>"),
         (&["prove", "--plan"], "prove needs --level <word>"),
@@ -60,39 +72,44 @@ fn prove_needs_a_level_and_full_needs_a_reason() {
         (&["prove", "--level", "zut", "--zone"], "--zone needs a zone"),
     ] {
         let bad = cjin(&ting).args(args).output().unwrap();
-        assert_eq!(bad.status.code(), Some(3), "{args:?}");
-        assert!(String::from_utf8_lossy(&bad.stderr).contains(needle), "{args:?}: {bad:?}");
+        assert_eq!(bad.status.code(), Some(4), "{args:?}: {bad:?}");
+        let stderr = String::from_utf8_lossy(&bad.stderr);
+        let last = stderr.lines().last().unwrap();
+        assert!(last.contains("tool fault: usage;") && stderr.contains(needle) && last.contains("slower path:"), "{args:?}: {stderr}");
     }
 }
 
 #[test]
 fn proven_needs_a_level_and_show_takes_no_flag() {
-    let ting = ScratchTing::new();
-    let proven = cjin(&ting).args(["proven"]).output().unwrap();
-    assert_eq!(proven.status.code(), Some(3));
-    assert!(String::from_utf8_lossy(&proven.stderr).contains("proven needs --level <word>"), "{proven:?}");
-    let show = cjin(&ting).args(["show", "--gaps"]).output().unwrap();
-    assert_eq!(show.status.code(), Some(3));
-    assert!(String::from_utf8_lossy(&show.stderr).contains("show does not take --gaps"), "{show:?}");
+    let ting = fake_ting();
+    for (args, needle) in [(&["proven"][..], "proven needs --level <word>"), (&["show", "--gaps"], "show does not take --gaps")] {
+        let out = cjin(&ting).args(args).output().unwrap();
+        assert_eq!(out.status.code(), Some(4), "{args:?}: {out:?}");
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        let last = stderr.lines().last().unwrap();
+        assert!(last.contains("tool fault: usage;") && stderr.contains(needle) && last.contains("slower path:"), "{args:?}: {stderr}");
+    }
 }
 
 #[test]
 fn within_and_jobs_need_a_value_they_can_use() {
-    let ting = ScratchTing::new();
+    let ting = fake_ting();
     for (args, needle) in [
         (&["prove", "--level", "zut", "--within"][..], "--within needs a time"),
         (&["prove", "--level", "zut", "--within", "soon"], "--within takes a time such as 150s"),
         (&["prove", "--level", "zut", "--jobs", "0"], "--jobs takes a whole number from 1 up"),
     ] {
         let bad = cjin(&ting).args(args).output().unwrap();
-        assert_eq!(bad.status.code(), Some(3), "{args:?}");
-        assert!(String::from_utf8_lossy(&bad.stderr).contains(needle), "{args:?}: {bad:?}");
+        assert_eq!(bad.status.code(), Some(4), "{args:?}: {bad:?}");
+        let stderr = String::from_utf8_lossy(&bad.stderr);
+        let last = stderr.lines().last().unwrap();
+        assert!(last.contains("tool fault: usage;") && stderr.contains(needle) && last.contains("slower path:"), "{args:?}: {stderr}");
     }
 }
 
 #[test]
 fn r67_every_verb_explains_itself() {
-    let ting = ScratchTing::new();
+    let ting = fake_ting();
     let all = cjin(&ting).arg("--help").output().unwrap();
     let text = String::from_utf8_lossy(&all.stdout);
     for part in ["--within <time>", "--jobs <n>", "--include-ignored", "--undeclared", "new-test", "tests-for", "forget", "proven", "show"] {
@@ -108,8 +125,8 @@ fn r67_every_verb_explains_itself() {
 }
 
 #[test]
-fn r67_a_jin_1_file_is_refused_with_the_steps_and_r63_no_levels_with_the_line() {
-    let ting = ScratchTing::new();
+fn old_config_needs_migration_but_missing_levels_default_with_a_warning() {
+    let ting = fake_ting();
     let dir = tempfile::tempdir().unwrap();
     let top = dir.path();
     for args in [&["init", "-q"][..], &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "--allow-empty", "-qm", "one"]] {
@@ -118,22 +135,30 @@ fn r67_a_jin_1_file_is_refused_with_the_steps_and_r63_no_levels_with_the_line() 
     std::fs::write(top.join("jin.toml"), "[[check]]\nid = \"all\"\nkind = \"command\"\nrun = \"make test\"\n").unwrap();
     let out = cjin(&ting).current_dir(top).args(["prove", "--level", "zut", "--plan"]).output().unwrap();
     let said = String::from_utf8_lossy(&out.stderr);
-    assert_eq!(out.status.code(), Some(3), "{out:?}");
+    assert_eq!(out.status.code(), Some(4), "{out:?}");
+    assert!(said.lines().last().unwrap().contains("tool fault: old-config;"), "{said}");
     for part in ["git mv jin.toml jin1.toml", "[[runner]]\nname = \"rs\"\nkind = \"cargo\"", "Run cjin init", "cjin init --undeclared"] {
         assert!(said.contains(part), "{part}: {said}");
     }
     std::fs::write(top.join("jin.toml"), "[[runner]]\nname = \"py\"\nkind = \"pytest\"\nroots = [\"tests\"]\n").unwrap();
-    for args in [&["prove", "--level", "zut", "--plan"][..], &["proven", "--level", "zut"], &["new-test", "tests/test_a.py", "--level", "zut"]] {
+    for args in [&["prove", "--level", "zut", "--plan", "--zone", "missing"][..], &["proven", "--level", "zit", "--zone", "missing"], &["new-test", "tests/test_a.py", "--level", "rit", "--print"]] {
         let out = cjin(&ting).current_dir(top).args(args).output().unwrap();
         let said = String::from_utf8_lossy(&out.stderr);
-        assert_eq!(out.status.code(), Some(3), "{args:?}: {out:?}");
+        if args[0] == "new-test" {
+            assert_eq!(out.status.code(), Some(0), "{args:?}: {out:?}");
+            assert!(String::from_utf8_lossy(&out.stdout).contains("# codechi:test rit"), "{out:?}");
+        } else {
+            assert_eq!(out.status.code(), Some(4), "{args:?}: {out:?}");
+            assert!(said.lines().last().unwrap().contains("tool fault: usage;"), "{said}");
+            assert!(said.contains("missing"), "{said}");
+        }
         assert!(said.contains("lists no levels") && said.contains("levels = [\"zut\", \"zit\", \"rit\"]"), "{args:?}: {said}");
     }
 }
 
 #[test]
 fn tests_for_respects_the_levels() {
-    let ting = ScratchTing::new();
+    let ting = fake_ting();
     let dir = tempfile::tempdir().unwrap();
     let top = dir.path();
     std::fs::write(top.join("jin.toml"), "[[runner]]\nname = \"py\"\nkind = \"pytest\"\nroots = [\"z\"]\n").unwrap();

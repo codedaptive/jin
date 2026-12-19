@@ -1,3 +1,4 @@
+mod command_error;
 mod dispatch;
 mod forget;
 mod held_open_said;
@@ -26,6 +27,9 @@ mod init_questions_tests;
 mod init_zoned_tests;
 mod linked_away;
 mod new_test;
+mod problem;
+#[cfg(test)]
+mod problem_tests;
 mod proven;
 mod remaining;
 mod show;
@@ -38,27 +42,5 @@ mod zone_code;
 mod zone_code_tests;
 pub(crate) use dispatch::dispatch;
 
-use cjin_report::Report;
-
-pub(crate) fn problem(mut report: Report, error: &str, json: bool, allow_refusal: bool) -> i32 {
-    if let Some(finding) = error.strip_prefix("1:").filter(|_| allow_refusal) {
-        report.exit = 1;
-        report.findings.push(finding.to_owned());
-        println!("{}", if json { report.json() } else { report.text() });
-        return report.exit;
-    }
-    let refusal = error.strip_prefix("3:");
-    report.exit = if allow_refusal && refusal.is_some() { 3 } else { 4 };
-    let message = refusal.or_else(|| error.strip_prefix("4:")).unwrap_or(error);
-    let message = match report.refusal.take() {
-        Some(local) => format!("{local}\n{message}"),
-        None => message.to_owned(),
-    };
-    if json {
-        report.refusal = Some(message);
-        println!("{}", report.json());
-    } else {
-        eprintln!("cjin: {message}");
-    }
-    report.exit
-}
+use command_error::command_error;
+pub(crate) use problem::problem;

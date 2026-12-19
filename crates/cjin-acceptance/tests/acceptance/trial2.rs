@@ -115,10 +115,6 @@ fn item_3_committing_the_declarations_selects_nothing() {
     assert!(!plan.contains("tests/test_cart.py") && !plan.contains("tests/test_more.py"), "{plan}");
 }
 
-/// Items 4, 5 and 7 (rulings 71 and 76): a Swift package with no `jin.toml`. A verb that needs it shows a table that
-/// fits (a swift runner), never a Cargo root the repository does not have. While its build fails, `cjin init` refuses,
-/// says it built Swift, and writes nothing: no `jin.toml`, no runner table, no zone. Once the build is fixed, `init`
-/// writes the swift runner and drafts the zones.
 #[test]
 fn items_4_5_a_swift_package_with_no_jin_toml_and_a_failed_build() {
     let repo = super::swift::package("");
@@ -129,7 +125,8 @@ fn items_4_5_a_swift_package_with_no_jin_toml_and_a_failed_build() {
     let text = format!("{}{}", String::from_utf8_lossy(&plan.stdout), String::from_utf8_lossy(&plan.stderr));
     assert!(text.contains("kind = \"swift\"") && !text.contains("roots = [\"crates\"]"), "{text}");
     repo.index();
-    let refused = checked(repo.cjin(&["init"]).output().unwrap(), 3);
+    let refused = checked(repo.cjin(&["init"]).output().unwrap(), 4);
+    assert!(refused.contains("tool fault: listing-incomplete;"), "{refused}");
     assert!(refused.contains("the Swift build of the tests"), "{refused}");
     assert!(refused.contains("a Swift package's tests are built") && !refused.contains("a Cargo package's test targets"), "{refused}");
     assert!(!repo.root.join("jin.toml").exists(), "a refused init wrote jin.toml: {refused}");
@@ -141,9 +138,6 @@ fn items_4_5_a_swift_package_with_no_jin_toml_and_a_failed_build() {
     assert!(written.contains("kind = \"swift\"") && written.contains("[[zone]]"), "{written}\n{done}");
 }
 
-/// Item 6 (ruling 78): a change that reaches only a test file in no zone that declares no level is never planned as
-/// "no test" at the repository level. And once the package's build fails, a plan refuses for the swift root and says
-/// why, as `prove` does, never planning its tests as known.
 #[test]
 fn item_6_the_repository_level_is_never_no_test_for_tests_that_cannot_be_known() {
     let repo = super::swift::package(super::swift::ZONES);
@@ -158,7 +152,8 @@ fn item_6_the_repository_level_is_never_no_test_for_tests_that_cannot_be_known()
     assert!(!plan.contains("repo rit: no test"), "{plan}");
     assert!(plan.contains("repo rit: not yet known") && plan.contains("Tests/StoreTests/StateTests.swift"), "{plan}");
     raw(&repo, "Sources/Core/State.swift", "public func state() -> Int {\n    return \"seven\"\n}\n");
-    let proved = checked(repo.cjin(&["prove", "--level", "rit", "--base", "HEAD"]).output().unwrap(), 3);
+    let proved = checked(repo.cjin(&["prove", "--level", "rit", "--base", "HEAD"]).output().unwrap(), 4);
+    assert!(proved.contains("tool fault: internal;"), "{proved}");
     assert!(proved.contains("the Swift build of the tests"), "{proved}");
     let refused = checked(repo.cjin(&["prove", "--level", "rit", "--plan", "--base", "HEAD"]).output().unwrap(), 3);
     assert!(refused.contains("its tests cannot be known: the last listing of sw:"), "{refused}");

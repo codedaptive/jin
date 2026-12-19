@@ -16,7 +16,7 @@ pub(crate) fn forget(args: &[String]) -> i32 {
     };
     let done = (|| -> Result<Result<usize, String>, String> {
         let ctx = open_context(true)?;
-        let states = Git.file_states(&ctx.repo.top).map_err(|e| format!("4:{e}"))?;
+        let states = Git.file_states(&ctx.repo.top).map_err(crate::git_fault::git_fault)?;
         let call = StoreCall::new();
         with_store(&ctx, OpenMode::Write, &call, &mut |db| {
             let named = std::slice::from_ref(test);
