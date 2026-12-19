@@ -26,6 +26,6 @@ fn still_running(pid: u32) -> bool {
     if matches!(watched.children[at].try_wait(), Ok(None)) {
         return true;
     }
-    watched.children.swap_remove(at);
+    let _ = watched.children.swap_remove(at).wait();
     false
 }
