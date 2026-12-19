@@ -81,6 +81,8 @@ pub struct Report {
     pub findings: Vec<String>,
     pub feedback: Vec<Feedback>,
     pub receipts: Vec<String>,
+    pub disputed_receipt: bool,
+    pub unkept_receipt: bool,
     pub held: usize,
     pub not_run: Vec<String>,
     pub planned: Vec<String>,
