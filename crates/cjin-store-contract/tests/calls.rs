@@ -30,11 +30,28 @@ fn only_the_newest_twenty_unclosed_calls_remain() {
 }
 
 #[test]
+fn closing_a_pruned_call_cannot_delete_a_later_call() {
+    both(|store| {
+        let a = store.start_call(1, 1).unwrap();
+        let newer: Vec<_> = (3..=22).map(|pid| store.start_call(pid, i64::from(pid)).unwrap()).collect();
+        assert!(store.unclosed_calls().unwrap().iter().all(|call| call.id != a));
+        for id in newer {
+            store.close_call(id).unwrap();
+        }
+        let b = store.start_call(2, 2).unwrap();
+        assert_ne!(b, a);
+        assert!(b > a);
+        store.close_call(a).unwrap();
+        assert_eq!(store.unclosed_calls().unwrap(), [OpenCall { id: b, pid: 2, started_ms: 2 }]);
+    });
+}
+
+#[test]
 fn version_seven_gains_call_records_only_on_a_writing_open() {
     let dir = tempfile::tempdir().unwrap();
     drop(open_store(dir.path(), "proof", Write).unwrap());
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
-    sql.execute_batch("UPDATE _storagekit_migrations SET version=7 WHERE kit_id='ccjin'; DROP TABLE calls;").unwrap();
+    sql.execute_batch("UPDATE _storagekit_migrations SET version=7 WHERE kit_id='ccjin'; DROP TABLE calls; DROP TABLE call_ids;").unwrap();
     let version = || sql.query_row::<i64, _, _>("SELECT version FROM _storagekit_migrations WHERE kit_id='ccjin'",
         [], |row| row.get(0)).unwrap();
     let reader = open_store(dir.path(), "proof", ReadOnly).unwrap();
