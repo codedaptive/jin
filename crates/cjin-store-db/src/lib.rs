@@ -37,6 +37,7 @@ mod remove_standing_on;
 mod schema;
 mod set_cache;
 mod upgrade;
+mod members_of;
 mod usable_sets;
 mod deadline;
 mod with_deadline;
