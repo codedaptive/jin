@@ -55,7 +55,7 @@ pub(crate) fn listed_test_files(ting: &(dyn Ting + Sync), known: &BTreeSet<Strin
 
 fn remember(ctx: &crate::context::Context, refused: &cjin_discovery::Refused, call: &StoreCall) -> Result<(), String> {
     use cjin_repo::Repository as _;
-    let states = cjin_repo_git::Git.file_states(&ctx.repo.top).map_err(|e| format!("4:{e}"))?;
+    let states = cjin_repo_git::Git.file_states(&ctx.repo.top).map_err(crate::git_fault::git_fault)?;
     with_store(ctx, OpenMode::Write, call, &mut |db| {
         for runner in &ctx.config.runners {
             for root in &runner.roots {
