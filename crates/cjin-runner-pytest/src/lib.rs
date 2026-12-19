@@ -108,6 +108,10 @@ impl Runner for Pytest<'_> {
         Ok((Discovery { rows, tests, ignored: vec![] }, uncollected))
     }
 
+    fn stored_file_of(&self, _case: &TestCase) -> Result<Option<String>, String> {
+        Ok(None)
+    }
+
     fn run_file(&self, cases: &[&TestCase]) -> Result<Vec<TestRun>, RunError> {
         let case = cases.first().ok_or_else(|| "empty pytest selection".to_string())?;
         let runner = self.ctx.config.runner(&case.runner).ok_or_else(|| format!("no runner {}", case.runner))?;
