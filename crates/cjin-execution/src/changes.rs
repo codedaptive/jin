@@ -65,7 +65,7 @@ pub(super) fn snapshot(ctx: &Execution<'_>, inputs: &[Row], edited: Option<&str>
     let mut rows: Vec<_> = inputs.iter().map(|r| {
         if r.kind == LIST { r.clone() } else { ctx.evaluator.now(&r.kind, &r.name) }
     }).collect();
-    if let Some(file) = edited.filter(|file| !rows.iter().any(|row| row.name == *file)) {
+    if let Some(file) = edited {
         rows.push(ctx.evaluator.now(WT, file));
     }
     rows.sort();
