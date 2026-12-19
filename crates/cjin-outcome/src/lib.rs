@@ -12,14 +12,27 @@ pub fn pytest_outcome(code: Option<i32>, output: &str) -> (String, String) {
 }
 
 pub fn cargo_outcome(code: Option<i32>, output: &str, name: &str) -> (String, String) {
-    let named = output.lines().filter(|l| l.starts_with("test ") && l.contains(" ... ")).collect::<Vec<_>>();
-    if named.len() != 1 || !named[0].starts_with(&format!("test {name} ... ")) {
-        return ("error".into(), format!("the runner did not run exactly {name}"));
+    let prefix = format!("test {name} ... ");
+    let mut results = output.lines().filter_map(|line| line.strip_prefix(&prefix));
+    let (Some(status), None) = (results.next(), results.next()) else {
+        return ("error".into(), format!("the run did not report exactly one result for {name}"));
+    };
+    match (code, cargo_status(status)) {
+        (Some(0), Some(outcome @ ("pass" | "skipped"))) => (outcome.into(), String::new()),
+        (Some(c), Some("fail")) if c != 0 => ("fail".into(), String::new()),
+        (None, _) => ("error".into(), "the test did not finish".into()),
+        (Some(c), _) => ("error".into(), format!("status {status:?} with exit code {c}")),
     }
-    let summary = output.lines().rev().find(|l| l.trim_start().starts_with("test result:"));
-    let count = |word: &str| summary.map_or(0, |line| count_before(line, word));
-    let (passed, failed) = (count("passed"), count("failed"));
-    verdict(code, passed, failed, count("ignored"), 0, summary.unwrap_or("no test result line"))
+}
+
+fn cargo_status(status: &str) -> Option<&'static str> {
+    match status {
+        "ok" => Some("pass"),
+        "FAILED" => Some("fail"),
+        "ignored" => Some("skipped"),
+        _ if status.starts_with("ignored, ") => Some("skipped"),
+        _ => None,
+    }
 }
 
 fn verdict(code: Option<i32>, passed: u32, failed: u32, skipped: u32, other: u32, summary: &str) -> (String, String) {
@@ -39,8 +52,13 @@ fn count_before(line: &str, word: &str) -> u32 {
     tokens.windows(2).filter(|w| w[1] == word).filter_map(|w| w[0].parse::<u32>().ok()).sum()
 }
 
-/// Validate the complete libtest summary and match named results in request order.
-/// A partial or ambiguous transcript needs isolated retries.
+fn cargo_summary_matches(code: Option<i32>, summary: &str, passed: usize, failed: usize) -> bool {
+    code == Some(if failed == 0 { 0 } else { 101 })
+        && count_before(summary, "passed") as usize == passed
+        && count_before(summary, "failed") as usize == failed
+        && summary.starts_with(if failed == 0 { "ok." } else { "FAILED." })
+}
+
 pub fn cargo_file(code: Option<i32>, output: &str, names: &[&str]) -> Option<Vec<(String, String)>> {
     let mut verdicts = std::collections::BTreeMap::new();
     let mut failures = std::collections::BTreeMap::new();
@@ -50,9 +68,8 @@ pub fn cargo_file(code: Option<i32>, output: &str, names: &[&str]) -> Option<Vec
         if let Some(result) = line.strip_prefix("test result: ") {
             if summary.replace(result).is_some() { return None; }
             active = None;
-        } else if let Some((name, status)) = line.strip_prefix("test ").and_then(|s| s.rsplit_once(" ... ")) {
-            let outcome = match status { "ok" => "pass", "FAILED" => "fail", _ => return None };
-            if verdicts.insert(name, outcome).is_some() { return None; }
+        } else if let Some((name, status)) = line.strip_prefix("test ").and_then(|s| s.split_once(" ... ")) {
+            if verdicts.insert(name, cargo_status(status)?).is_some() { return None; }
         } else if let Some(name) = line.strip_prefix("---- ").and_then(|l| l.strip_suffix(" stdout ----")) {
             if failures.insert(name, String::new()).is_some() { return None; }
             active = Some(name);
@@ -64,18 +81,19 @@ pub fn cargo_file(code: Option<i32>, output: &str, names: &[&str]) -> Option<Vec
             text.push('\n');
         }
     }
+    verdicts.retain(|name, outcome| *outcome != "skipped" || names.contains(name));
+    let passed = verdicts.values().filter(|&&v| v == "pass").count();
     let failed = verdicts.values().filter(|&&v| v == "fail").count();
-    let summary = summary?;
-    if verdicts.len() != names.len() || code != Some(if failed == 0 { 0 } else { 101 })
-        || count_before(summary, "passed") as usize != names.len() - failed
-        || count_before(summary, "failed") as usize != failed || count_before(summary, "ignored") != 0
-        || !summary.starts_with(if failed == 0 { "ok." } else { "FAILED." })
+    if verdicts.len() != names.len() || !cargo_summary_matches(code, summary?, passed, failed)
         || failures.keys().any(|name| verdicts.get(name) != Some(&"fail")) {
         return None;
     }
     names.iter().map(|&name| {
         let outcome = verdicts.remove(name)?;
-        let text = failures.remove(name).unwrap_or_else(|| format!("test {name} ... {outcome}"));
+        let text = failures.remove(name).unwrap_or_else(|| {
+            let status = if outcome == "skipped" { "ignored" } else { outcome };
+            format!("test {name} ... {status}")
+        });
         Some((outcome.to_owned(), text))
     }).collect()
 }
