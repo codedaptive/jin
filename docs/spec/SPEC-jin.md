@@ -72,7 +72,7 @@ to the repository node, and may live outside every zone. [r4, r44]
 | `levels` | The level words, lowest first (rule 2.6). |
 | `[[zone]]` | One table per zone: `name`, one word, and `paths`, the folders or files it holds, relative to the root. A path belongs to one zone. Optional `shared = true` declares a shared zone (rule 2.10); the default is `false`. |
 | `outside` | Files and folders outside the repository whose bytes count (section 8). |
-| `env` | Optional. The names of environment variables whose values count, such as `["TAO_TEST_ADVISORY_DB"]` (rule 8.6). |
+| `caller_env` | Optional. The names of the caller's environment variables whose values count, such as `["TAO_TEST_ADVISORY_DB"]` (rule 8.6). |
 | `[[runner]]` | One table per test tool: `name`; `kind`, one of `cargo`, `pytest` and `swift`; `roots`, the folders the runner lists tests in. |
 | `[limits]` | Optional. `build`, the deadline for one build or one listing, such as `"20m"`; the default is 6 minutes (rule 10.6). `test`, the limit for one test, such as `"5m"`; the default is 30 seconds (rule 10.6). Each is a time written as `--within` writes one (`"150s"`, `"10m"`, `"1h30m"`), above zero. Each team sets its own deadlines: a repository with long builds or slow tests sets a longer one. |
 | `[feedback]` | Optional. `per_case`, the test files whose tests each run in a process of their own (rule 10.4); `recommendations`, whether feedback carries Jin's recommendation (default `true`); `programs` and `interfaces`, globs over Cargo package names and Swift target names: the programs whose tests are end-to-end, and the interface packages or targets (rule 13.4). |
@@ -642,14 +642,27 @@ build is made from. A run Jin does not trace (rule 11.5) carries every declared 
 ones it read, and a declaration says the bytes count. So a change to any of them makes such a result stale, and a
 change to any of them while such a run runs is a change under rule 12.2. [answer]
 
-8.6 An environment variable counts only when `jin.toml` names it under `env`. Jin cannot see which variables a test
-reads, so every result and receipt carries the value each named variable had when its run started, and every
-variable counts for every test. An unset variable is compared as unset, never as empty: its being set is a change, as
-its being unset or given another value is. A result whose variables differ from the call's does not hold, and its test
-runs at its next selection. A result recorded before a name was added to `env` carries no value for it, so it does not
-hold either. Jin keeps only a digest of each value and never prints a value: the feedback names the variable alone.
-A call's environment is fixed when it starts, so a variable never changes while a run runs. Undeclared variables
-never count, as with undeclared outside files (rule 8.1). [answer]
+8.6 An environment variable of the caller counts only when `jin.toml` names it under `caller_env` (Bob: "a check
+must be able to name environment variables that key its receipt, so a run with different values never reuses one made
+without them"). Undeclared variables never count, as with undeclared outside files (rule 8.1).
+
+- **What a result carries.** A result or receipt carries the value each named variable had when its run started. Jin
+  cannot see a program read a variable, so a run carries every named variable, as an untraced run carries every
+  declared `outside` file (rule 8.5). A runner that sees which named variables a test looked up, as pytest's does,
+  carries those it looked up, as a traced run carries the files it read.
+- **How it is compared.** An unset variable is compared as unset, never as empty: its being set is a change, as its
+  being unset or given another value is. Jin keeps only a digest of each value, never the value, and prints neither:
+  the feedback names the variable alone.
+- **What a change does.** A named variable whose value differs from the one a stored result or receipt carries makes it
+  stale, as a changed declared `outside` file does (rule 8.3), and selects that result's test (rule 6.4), whether or
+  not any file changed. A result recorded before a name was added carries no value for it, so the name's being added
+  selects it too.
+- **Which names.** Every name listed counts, a name that describes the caller's session included: the repository
+  asked for it. A name Jin sets itself for the run, such as `TMPDIR`, is refused as `bad-config` (rule 2.8), since the
+  caller's value is not what the run sees.
+- **While a run runs.** A call's environment is fixed when it starts, so a variable never changes while a run runs.
+
+[Bob, answer]
 
 ## 9. The verbs
 
