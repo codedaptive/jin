@@ -71,6 +71,35 @@ fn checked_now_respects_the_budget_and_keeps_confirmed_answers() {
 }
 
 #[test]
+fn deadline_counts_a_listing_once_across_both_reads() {
+    let rows = Rows { calls: AtomicUsize::new(0) };
+    let ticks = AtomicU64::new(0);
+    let clock = || Duration::from_secs(ticks.fetch_add(20, Ordering::SeqCst));
+    let bounded = BoundedRows::new(&rows, &clock, CHECK_BUDGET);
+    let first = Row::new("list", "src", "first");
+    let second = Row::new("list", "src", "second");
+    assert_eq!(bounded.checked_now("list", "src"), "hash");
+    assert_eq!(bounded.current(&first), "first");
+    assert_eq!(bounded.current(&second), "second");
+    assert_eq!(bounded.checked_now("list", "tests"), UNCHECKED);
+    assert_eq!(bounded.current(&first), "first");
+    assert_eq!(bounded.current(&second), "second");
+    assert_eq!(bounded.checked_now("list", "src"), "hash");
+    let deadline = bounded.deadline().unwrap();
+    assert_eq!((deadline.rows_to_check, deadline.rows_checked), (2, 1));
+}
+
+#[test]
+fn missed_listing_stays_unchecked_after_disarm() {
+    let rows = Rows { calls: AtomicUsize::new(0) };
+    let bounded = BoundedRows::new(&rows, &|| Duration::ZERO, Duration::ZERO);
+    assert_eq!(bounded.checked_now("list", "src"), UNCHECKED);
+    bounded.disarm();
+    assert_eq!(bounded.current(&Row::new("list", "src", "stored")), UNCHECKED);
+    assert_eq!(rows.calls.load(Ordering::SeqCst), 0);
+}
+
+#[test]
 fn current_stops_checking_once_the_budget_is_spent() {
     assert_eq!(CHECK_BUDGET, Duration::from_secs(60));
     assert_ne!(UNCHECKED, cjin_rows::ABSENT);

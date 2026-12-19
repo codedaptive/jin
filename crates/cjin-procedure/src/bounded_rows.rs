@@ -1,23 +1,25 @@
-use cjin_report::CheckDeadline;
-use cjin_rows::{Row, RowSource};
+use cjin_rows::RowSource;
 use std::collections::{HashMap, HashSet};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
-use std::sync::{Mutex, PoisonError};
+use std::sync::atomic::{AtomicBool, AtomicU64};
+use std::sync::Mutex;
 use std::time::Duration;
 
 pub(crate) const CHECK_BUDGET: Duration = Duration::from_secs(60);
 pub(crate) const UNCHECKED: &str = "unchecked";
 
+type PathKey = (String, String);
+type AnswerKey = (PathKey, Option<String>);
+
 pub(crate) struct BoundedRows<'a> {
     pub(super) rows: &'a (dyn RowSource + Sync),
-    clock: &'a (dyn Fn() -> Duration + Sync),
-    budget: Duration,
-    spent: AtomicU64,
-    armed: AtomicBool,
-    memo: Mutex<HashMap<Row, String>>,
-    missed: Mutex<HashSet<Row>>,
-    position: Mutex<(String, String)>,
-    fired: Mutex<Option<(String, String, f64)>>,
+    pub(super) clock: &'a (dyn Fn() -> Duration + Sync),
+    pub(super) budget: Duration,
+    pub(super) spent: AtomicU64,
+    pub(super) armed: AtomicBool,
+    pub(super) memo: Mutex<HashMap<AnswerKey, String>>,
+    pub(super) missed: Mutex<HashSet<PathKey>>,
+    pub(super) position: Mutex<(String, String)>,
+    pub(super) fired: Mutex<Option<(String, String, f64)>>,
 }
 
 impl<'a> BoundedRows<'a> {
@@ -37,61 +39,5 @@ impl<'a> BoundedRows<'a> {
             position: Mutex::default(),
             fired: Mutex::default(),
         }
-    }
-
-    pub(crate) fn disarm(&self) {
-        self.armed.store(false, Relaxed);
-    }
-
-    pub(crate) fn at(&self, node: &str, level: &str) {
-        *self.position.lock().unwrap_or_else(PoisonError::into_inner) = (node.into(), level.into());
-    }
-
-    pub(crate) fn checked(&self) -> usize {
-        self.memo.lock().unwrap_or_else(PoisonError::into_inner).len()
-    }
-
-    pub(crate) fn unchecked(&self) -> usize {
-        self.missed.lock().unwrap_or_else(PoisonError::into_inner).len()
-    }
-
-    pub(crate) fn deadline(&self) -> Option<CheckDeadline> {
-        let (node, level, seconds_in) = self.fired.lock().unwrap_or_else(PoisonError::into_inner).clone()?;
-        let rows_checked = self.checked();
-        Some(CheckDeadline {
-            rows_to_check: rows_checked + self.unchecked(),
-            rows_checked,
-            node,
-            level,
-            seconds_in,
-        })
-    }
-
-    pub(super) fn check(&self, row: &Row, read: impl FnOnce() -> String) -> String {
-        if !self.armed.load(Relaxed) {
-            if self.missed.lock().unwrap_or_else(PoisonError::into_inner).contains(row) {
-                return UNCHECKED.into();
-            }
-            return read();
-        }
-        let spent = Duration::from_nanos(self.spent.load(Relaxed));
-        if spent >= self.budget {
-            if let Some(answer) = self.memo.lock().unwrap_or_else(PoisonError::into_inner).get(row) {
-                return answer.clone();
-            }
-            self.missed.lock().unwrap_or_else(PoisonError::into_inner).insert(row.clone());
-            self.fired.lock().unwrap_or_else(PoisonError::into_inner).get_or_insert_with(|| {
-                let (node, level) = self.position.lock().unwrap_or_else(PoisonError::into_inner).clone();
-                (node, level, spent.as_secs_f64())
-            });
-            return UNCHECKED.into();
-        }
-        let start = (self.clock)();
-        let answer = read();
-        let elapsed = (self.clock)().saturating_sub(start);
-        let nanos = u64::try_from(elapsed.as_nanos()).unwrap_or(u64::MAX);
-        self.memo.lock().unwrap_or_else(PoisonError::into_inner).insert(row.clone(), answer.clone());
-        self.spent.update(Relaxed, Relaxed, |spent| spent.saturating_add(nanos));
-        answer
     }
 }
