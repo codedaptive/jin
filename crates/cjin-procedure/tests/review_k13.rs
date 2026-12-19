@@ -33,7 +33,7 @@ fn item_1_a_plan_reaching_an_undeclared_python_test_file_refuses() {
     let text = plan.text();
     assert!(plan.refusal.as_deref().unwrap_or_default().contains("a/test_loose.py declares no level. Add this line"), "{text}");
     assert!(!would_run(&text, "a/test_loose.py"), "{text}");
-    assert_eq!(plan.exit, 3, "{text}");
+    assert_eq!(plan.exit, 4, "{text}");
 }
 
 /// Item 1: the same for a Rust integration test file (`tests/`) that declares no level.
@@ -92,8 +92,9 @@ fn item_2_a_listing_that_fails_for_good_is_recorded() {
     let refusal = plan.refusal.clone().unwrap_or_default();
     assert!(refusal.contains("the last listing of py:a failed") && refusal.contains("a does not compile"), "{}", plan.text());
     let (proven, _) = repo.proven("zut", Some("a"));
-    assert_eq!(proven.exit, 3, "{}", proven.text());
-    assert!(proven.refusal.as_deref().unwrap_or_default().contains("the last listing of py:a failed"), "{}", proven.text());
+    assert_eq!(proven.exit, 1, "{}", proven.text());
+    assert!(proven.refusal.is_none(), "{}", proven.text());
+    assert!(proven.findings.iter().any(|f| f.contains("its tests cannot be known") && f.contains("the last listing of py:a failed")), "{}", proven.text());
 }
 
 /// A Swift package in zone `a` (runner `sw`, root `a`) whose test target `a/Tests/ShopTests/` holds the declared test

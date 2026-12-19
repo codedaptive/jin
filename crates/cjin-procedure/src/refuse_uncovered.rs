@@ -11,6 +11,10 @@ pub(crate) fn refuse_uncovered(world: &World, scope: &Scope, plan: bool, report:
     }
     report.plan = plan;
     report.total_unknown = true;
+    report.fault.get_or_insert_with(|| cjin_report::ToolFault::new(
+        "no-runner",
+        "a runner of the file's kind whose roots hold it (for Swift, a root at its package), or the file's folder added to a runner's roots",
+    ));
     report.refusal = Some(report.refusal.take().into_iter().chain(lines).collect::<Vec<_>>().join("\n"));
     Ok(true)
 }

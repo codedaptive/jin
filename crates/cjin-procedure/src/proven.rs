@@ -1,4 +1,3 @@
-//! Step 1 of the procedure alone (ruling 11).
 use crate::failing::failing;
 use crate::holds::broken;
 use crate::scope::Scope;
@@ -18,8 +17,8 @@ pub fn proven(world: &World, level: &str, zone: Option<&str>, report: &mut Repor
         nodes.push((ROOT.to_string(), &scope.repo_levels));
     }
     let mut missing = 0;
-    let mut unlistable = Vec::new();
     for (id, asked) in &nodes {
+        let mut unlistable = Vec::new();
         let (code, now) = scope.code(id);
         for runner in &world.config.runners {
             for root in runner.roots.iter().filter(|root| scope.overlaps(id, &root.path)) {
@@ -29,6 +28,12 @@ pub fn proven(world: &World, level: &str, zone: Option<&str>, report: &mut Repor
                         holds now ({why}). Fix what stopped it, then prove."));
                 }
             }
+        }
+        if !unlistable.is_empty() {
+            unlistable.dedup();
+            missing += unlistable.len();
+            report.findings.extend(unlistable);
+            continue;
         }
         for word in asked.iter() {
             let receipt = world.store.receipt_for(id, word, &code).map_err(|e| format!("4:{e}"))?;
@@ -63,10 +68,5 @@ pub fn proven(world: &World, level: &str, zone: Option<&str>, report: &mut Repor
         }
     }
     report.exit = i32::from(missing > 0);
-    if !unlistable.is_empty() {
-        unlistable.dedup();
-        report.refusal = Some(unlistable.join("\n"));
-        report.exit = 3;
-    }
     Ok(())
 }

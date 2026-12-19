@@ -5,6 +5,28 @@ use cjin_store::Receipts;
 use stand_ins::{id, ran, Repo};
 
 #[test]
+fn scope_errors_are_tool_faults() {
+    for (name, level, zone, base, reason, slower_path) in [
+        ("unknown level", "bad", None, "HEAD", "usage", "cjin prove --level <zut|zit|rit>"),
+        ("unknown zone", "zut", Some("bad"), "HEAD", "usage", "cjin prove --level zut --zone <a|b>"),
+        ("unknown base", "zut", None, "missing", "git", "the same command once git answers for missing, or --base <a revision git knows>"),
+    ] {
+        let repo = Repo::new();
+        let error = repo.with_world(|world| {
+            let ask = cjin_procedure::Ask { level: level.into(), zone: zone.map(str::to_owned), base: base.into(), ..Default::default() };
+            cjin_procedure::prove(world, &ask, &mut cjin_report::Report::default()).err().unwrap()
+        });
+        assert!(error.starts_with("4:"), "{name}: {error}");
+        if name == "unknown base" {
+            assert!(error.starts_with("4:missing is not a revision here.\n"), "{error}");
+        }
+        let fault = cjin_report::ToolFault::from_text(&error).unwrap_or_else(|| panic!("{name}: {error}"));
+        assert_eq!(fault.reason, reason, "{name}");
+        assert_eq!(fault.slower_path, slower_path, "{name}");
+    }
+}
+
+#[test]
 fn run_and_write() {
     let mut repo = Repo::new();
     repo.edit("a/src.py", "2");
@@ -159,7 +181,7 @@ fn an_unchanged_pending_runs_again_only_for_protected_programs_alone() {
     let mixed = format!("{protected} {test} left child processes running [12]. Stop and wait for every child before the test ends.");
     for (message, expected, exit, refusal) in [
         (protected.as_str(), vec![id("a/test_one.py")], 0, None),
-        (mixed.as_str(), vec![], 3, Some(mixed.as_str())),
+        (mixed.as_str(), vec![], 4, Some(mixed.as_str())),
     ] {
         let mut repo = Repo::new();
         repo.edit("a/src.py", "2");
@@ -185,7 +207,7 @@ fn a_refusal_holds_its_test_until_its_inputs_change() {
     let (report, proved) = repo.prove("zut", None, false, false);
     proved.unwrap();
     assert!(report.ran.is_empty(), "{}", report.text());
-    assert_eq!(report.exit, 3);
+    assert_eq!(report.exit, 4);
     assert_eq!(report.refusal.as_deref(), Some("a/data changed while it ran"));
     repo.edit("a/data", "2");
     let (report, proved) = repo.prove("zut", None, false, false);

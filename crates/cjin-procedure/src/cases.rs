@@ -58,8 +58,9 @@ impl Run<'_> {
         if let Some(fatal) = refused.fatal {
             return Err(fatal);
         }
-        if !refused.messages.is_empty() {
+        if let Some(first) = refused.messages.first() {
             self.proved.tracer_fault |= refused.tracer_fault;
+            report.fault.get_or_insert_with(|| cjin_report::ToolFault::from_text(first).unwrap_or_else(cjin_report::ToolFault::internal));
             let joined = report.refusal.take().into_iter().chain(refused.messages).collect::<Vec<_>>().join("\n");
             report.refusal = Some(joined);
         }

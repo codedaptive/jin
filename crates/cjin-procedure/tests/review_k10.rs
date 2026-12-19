@@ -76,6 +76,6 @@ fn a_total_that_is_not_known_is_not_printed() {
     repo.edit("a/src.py", "2");
     let (report, _) = repo.prove("zut", Some("a"), false, false);
     let text = report.text();
-    let last = text.lines().last().unwrap_or_default();
-    assert!(last.starts_with("how many tests there are is not yet known:"), "{text}");
+    let summary = text.lines().rfind(|line| !line.starts_with("tool fault: ")).unwrap_or_default();
+    assert!(summary.starts_with("how many tests there are is not yet known:"), "{text}");
 }

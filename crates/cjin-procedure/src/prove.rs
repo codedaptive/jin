@@ -58,7 +58,11 @@ pub fn prove(world: &World, ask: &Ask, report: &mut Report) -> Result<Proved, St
     report.remaining = report.pending.len();
     report.inventory = report.answered.len() + report.held + report.ran.len() + report.pending.len();
     report.total_unknown = report.total_unknown || !run.failed.is_empty() || !run.unlisted.is_empty();
-    report.exit = if run.gone && report.refusal.is_none() { 1 } else { cjin_report::finish::exit_code(report, run.proved.tracer_fault) };
+    if run.gone {
+        report.exit = 1;
+    } else {
+        cjin_report::finish::settle(report, run.proved.tracer_fault);
+    }
     if run.refused && report.exit == 0 {
         report.exit = 1;
     }
@@ -175,8 +179,7 @@ impl Run<'_> {
             for source in roots {
                 if let Some(why) = self.listing_failed(&source)? {
                     out.entry((id.clone(), level.clone())).or_insert(format!(
-                        "its tests cannot be known: the last listing of {source} failed for the files it holds now ({why}). Fix \
-                         what stopped it; until then cjin prove refuses here too."
+                        "its tests cannot be known: the last listing of {source} failed for the files it holds now ({why})."
                     ));
                 }
             }
