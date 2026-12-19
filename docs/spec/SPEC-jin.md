@@ -73,7 +73,7 @@ to the repository node, and may live outside every zone. [r4, r44]
 | `[[zone]]` | One table per zone: `name`, one word, and `paths`, the folders or files it holds, relative to the root. A path belongs to one zone. Optional `shared = true` declares a shared zone (rule 2.10); the default is `false`. |
 | `outside` | Files and folders outside the repository whose bytes count (section 8). |
 | `[[runner]]` | One table per test tool: `name`; `kind`, one of `cargo`, `pytest` and `swift`; `roots`, the folders the runner lists tests in. |
-| `[limits]` | Optional. `build`, the deadline for one build or one listing, such as `"20m"`; the default is 6 minutes (rule 10.6). Each team sets its own deadlines: a repository with long builds sets a longer one. |
+| `[limits]` | Optional. `build`, the deadline for one build or one listing, such as `"20m"`; the default is 6 minutes (rule 10.6). `test`, the limit for one test, such as `"5m"`; the default is 30 seconds (rule 10.6). Each team sets its own deadlines: a repository with long builds or slow tests sets a longer one. |
 | `[feedback]` | Optional. `per_case`, the test files whose tests each run in a process of their own (rule 10.4); `recommendations`, whether feedback carries Jin's recommendation (default `true`); `programs` and `interfaces`, globs over Cargo package names and Swift target names: the programs whose tests are end-to-end, and the interface packages or targets (rule 13.4). |
 
 ```toml
@@ -946,7 +946,8 @@ started before any test ended, `prove` says so, names how many runs started, and
 `no-progress` instead of asking to be repeated. Its slower path is a longer `--within`, or none. It never says
 nothing was launched when something was. [r49, r88, Bob]
 
-10.6 One test has a limit of 30 seconds; a file run of several tests has that limit for each. A test that passes its
+10.6 One test has a limit of 30 seconds, or the `[limits] test` that `jin.toml` sets (rule 2.8); a file run of
+several tests has that limit for each. A test that passes its
 own limit is stored as its error, with feedback that it is slow, so the next call does not launch it again. A file run
 of several tests whose tool lets it end itself at a test's limit or at the bound, as pytest's does, is given 5
 seconds more to end and keep what finished. Past that, Jin stops it (rule 10.10). A build,
@@ -1045,7 +1046,7 @@ test). Output read after a program exits is the one exception (rule 10.12): that
 
 | What waits | Deadline | Past it |
 | --- | --- | --- |
-| A test, or each test of a file run | 30 seconds (rule 10.6) | The test is stored as its error. |
+| A test, or each test of a file run | 30 seconds, or `[limits] test` (rules 2.8, 10.6) | The test is stored as its error, and the feedback names the limit and the `[limits] test` line that would give it more. |
 | A file run that ended itself at a test's limit or at the bound | 5 seconds (rule 10.6) | Jin stops it, with every process it started (rule 10.10). |
 | A build, or a listing | 6 minutes, or `[limits] build` (rules 2.8, 10.6) | That root is the tool fault `build-timeout`, or `listing-timeout` for a listing; the other roots go on. The slower path is a longer `[limits] build`. |
 | Ting's first answer, and each later question | 10 seconds, and 60 seconds (rule 7.7) | The run is wide (rule 7.8). `init`, which has nothing wider, ends as the tool fault `ting-not-ready` (rule 7.7). |
