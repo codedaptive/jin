@@ -1,4 +1,4 @@
-//! Checks the format and runner declarations of a configuration.
+mod check_caller_env;
 mod check_levels;
 mod check_zones;
 mod detected;
@@ -55,6 +55,7 @@ pub fn config_from_text(text: &str, path: &Path) -> Result<JinConfig, String> {
         }
     }
     check_levels::check_levels(&config).map_err(|e| format!("{}: {e}", path.display()))?;
+    check_caller_env::check_caller_env(&config.caller_env, path)?;
     check_zones::check_written(&config).map_err(|e| format!("{}: {e}", path.display()))?;
     for zone in &mut config.zones {
         zone.paths = zone.paths.iter().map(|p| cjin_cases::normal_path(p)).collect();
