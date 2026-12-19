@@ -139,6 +139,52 @@ fn a_kept_listing_past_the_deadline_is_listed_afresh() {
     }
 }
 
+fn a_root_whose_kept_listing_does_not_answer_is_listed_afresh(jump: bool) {
+    let mut repo = Repo::new();
+    let test = "rs:a/pkg/test/target::case";
+    repo.roots.clear();
+    repo.cargo_roots = vec!["a/pkg".into()];
+    repo.outcomes.clear();
+    repo.outcomes.insert(test.into(), "pass".into());
+    repo.inline.insert(test.into(), "a/pkg/sub/".into());
+    repo.holders.insert(test.into(), "a/test_one.py".into());
+    repo.compiled.insert(test.into(), vec!["a/gen/shared.py".into()]);
+    repo.states.insert("a/gen/shared.py".into(), "1".into());
+    repo.states.insert("a/pkg/listing.rs".into(), if jump { "1" } else { "2" }.into());
+    repo.base = repo.states.clone();
+    repo.outside.insert("/external/one".into(), "1".into());
+    let listing_row = Row::new(WT, "a/pkg/listing.rs", "1");
+    repo.store.save_inventory("rs:a/pkg", "listing", std::slice::from_ref(&listing_row), &[test.into()], &[]).unwrap();
+    repo.store.save_receipt(&Receipt {
+        node: "zone:a".into(), level: "zut".into(), code: "stored".into(),
+        files: repo.states.iter().filter(|(path, _)| path.starts_with("a/")).map(|(path, hash)| (path.clone(), hash.clone())).collect(),
+        outside: [("/external/one".into(), "1".into())].into(),
+        tests: Vec::new(), children: Vec::new(), complete: true,
+    }).unwrap();
+    repo.edit("a/gen/shared.py", "2");
+    let clock = Arc::new(AtomicU64::new(0));
+    if jump {
+        repo.clock_jump = Some(("/external/one".into(), clock.clone()));
+    }
+    let (report, result) = repo.prove_picked_on_clock(&clock);
+    result.unwrap();
+    assert!(report.faults.is_empty(), "{}", report.text());
+    assert_eq!(report.check_deadline.is_some(), jump, "{}", report.text());
+    assert!(repo.listed.lock().unwrap().contains(&"rs:a/pkg".to_string()), "{}", report.text());
+    assert_eq!(ran(&report), [test], "{}", report.text());
+}
+
+macro_rules! root_listing_cases {
+    ($($name:ident: $jump:expr),* $(,)?) => {
+        $(#[test] fn $name() { a_root_whose_kept_listing_does_not_answer_is_listed_afresh($jump); })*
+    };
+}
+
+root_listing_cases! {
+    unanswered_root_listing_stale: false,
+    unanswered_root_listing_past_deadline: true,
+}
+
 #[test]
 fn the_deadline_reaches_a_stored_result_s_claim() {
     let mut repo = Repo::new();

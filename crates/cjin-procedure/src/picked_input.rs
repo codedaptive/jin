@@ -17,7 +17,7 @@ impl Run<'_> {
         }
         let now = |row: &cjin_rows::Row| self.world.rows.current(row);
         let Some(inventory) = cjin_discovery::matching_inventory(self.world.store, &source, &now)? else {
-            return Ok(false);
+            return Ok(true);
         };
         for case in inventory.tests.iter().filter_map(|test| TestCase::parse(test, runner)) {
             let file = adapter.file_of(&case).map_err(|e| {
