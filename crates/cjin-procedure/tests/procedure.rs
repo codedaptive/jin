@@ -98,6 +98,7 @@ fn undeclared_runs_at_both_tiers_and_is_named_once() {
         repo.states.insert(file.into(), "1".into());
         repo.outcomes.insert(id(file), "pass".into());
     }
+    repo.base.insert("b/test_old.py".into(), "1".into());
     let (report, proved) = repo.prove("rit", None, false, false);
     proved.unwrap();
     assert!(report.refusal.is_none(), "{}", report.text());
