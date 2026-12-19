@@ -2,8 +2,10 @@ use cjin_execution::Execution;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Mutex;
 
+type VersionsByRunner = BTreeMap<String, Option<Vec<(String, String)>>>;
+
 pub struct Pytest<'a> {
-    pub(crate) versions: Mutex<BTreeMap<String, Vec<(String, String)>>>,
+    pub(crate) versions: Mutex<VersionsByRunner>,
     pub ctx: Execution<'a>,
     pub(crate) protected: Mutex<BTreeSet<String>>,
 }

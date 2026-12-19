@@ -12,6 +12,9 @@ use failed::Failed;
 use holding_root::holding_root;
 use cjin_cases::{RunnerConfig, TestCase, TestKind};
 use cjin_execution::{begin, execute, Command, Execution};
+mod merge_versions;
+#[cfg(test)]
+mod merge_versions_tests;
 mod node_selection;
 mod scans;
 mod stored_file;
@@ -33,7 +36,7 @@ pub const SCAN_WRITER: &str = include_str!("writer.py");
 
 impl Runner for Pytest<'_> {
     fn tool_versions(&self, runner: &RunnerConfig) -> Option<Vec<(String, String)>> {
-        self.versions.lock().unwrap_or_else(|e| e.into_inner()).get(&runner.name).cloned()
+        self.versions.lock().unwrap_or_else(|e| e.into_inner()).get(&runner.name).cloned().flatten()
     }
 
     fn list(&self, runner: &RunnerConfig, root: &str) -> Result<Discovery, ListingError> {

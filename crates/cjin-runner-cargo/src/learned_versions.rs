@@ -1,4 +1,4 @@
-use super::{cargo_versions::cargo_versions, rustc_answer::RUSTC_ANSWER, Cargo};
+use super::{ask_cargo::Answer, cargo_versions::cargo_versions, Cargo};
 use cjin_cases::RunnerConfig;
 
 impl Cargo<'_> {
@@ -7,16 +7,19 @@ impl Cargo<'_> {
             return None;
         }
         let asked = self.asked.lock().unwrap_or_else(|e| e.into_inner());
-        common_versions(RUSTC_ANSWER.get().map(String::as_str), runner, &asked)
+        common_versions(runner, &asked)
     }
 }
 
 fn common_versions(
-    rustc: Option<&str>, runner: &RunnerConfig,
-    asked: &std::collections::HashMap<String, Result<String, String>>,
+    runner: &RunnerConfig,
+    asked: &std::collections::HashMap<String, Answer>,
 ) -> Option<Vec<(String, String)>> {
     let mut versions = runner.roots.iter().filter_map(|root| asked.get(&root.path))
-        .map(|answer| cargo_versions(rustc, Some(answer.as_deref().ok()?)));
+        .map(|answer| {
+            let (rustc, cargo) = answer.as_ref().ok()?;
+            cargo_versions(Some(rustc), Some(cargo))
+        });
     let first = versions.next()??;
     versions.all(|v| v.as_ref() == Some(&first)).then_some(first)
 }

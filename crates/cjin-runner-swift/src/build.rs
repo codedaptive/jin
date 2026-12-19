@@ -4,6 +4,17 @@ use cjin_runner::{run_bounded, version_question};
 use std::{collections::BTreeMap, process::Command, sync::atomic::Ordering};
 
 impl Swift<'_> {
+    fn build_version(&self, key: &(String, String), swift: &str, cwd: &std::path::Path) -> Result<String, String> {
+        if let Some(answer) = self.versions.lock().unwrap_or_else(|e| e.into_inner()).get(key) {
+            return answer.clone();
+        }
+        let answer = version_question(
+            run_bounded(Command::new(swift).arg("--version").current_dir(cwd)),
+            "swift", "swift --version", &key.1,
+        );
+        self.versions.lock().unwrap_or_else(|e| e.into_inner()).entry(key.clone()).or_insert(answer).clone()
+    }
+
     pub(crate) fn build(&self, runner: &RunnerConfig, package: &Package, reason: &str) -> Result<BTreeMap<String, String>, String> {
         let key = (runner.name.clone(), package.root.clone());
         if let Some(done) = self.built.lock().unwrap_or_else(|e| e.into_inner()).get(&key) {
@@ -12,14 +23,9 @@ impl Swift<'_> {
         let swift = self.swift(Some(runner));
         let cwd = self.ctx.evaluator.top().join(&package.root);
         if !self.planning {
-            let mut versions = self.versions.lock().unwrap_or_else(|e| e.into_inner());
-            let answer = versions.entry(key.clone()).or_insert_with(|| version_question(
-                run_bounded(Command::new(&swift).arg("--version").current_dir(&cwd)),
-                "swift", "swift --version", &package.root,
-            ));
-            if let Err(fault) = answer {
+            if let Err(fault) = self.build_version(&key, &swift, &cwd) {
                 self.built.lock().unwrap_or_else(|e| e.into_inner()).insert(key, Err(fault.clone()));
-                return Err(fault.clone());
+                return Err(fault);
             }
         }
         let now = self.record_of(&swift, package)?;

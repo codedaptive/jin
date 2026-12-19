@@ -71,7 +71,9 @@ impl Pytest<'_> {
         );
         let _ = std::fs::remove_file(&selected);
         if let Some(pair) = versions {
-            self.versions.lock().unwrap_or_else(|e| e.into_inner()).entry(runner.name.clone()).or_insert(pair);
+            let mut learned = self.versions.lock().unwrap_or_else(|e| e.into_inner());
+            let merged = merge_versions::merge_versions(learned.get(&runner.name), pair);
+            learned.insert(runner.name.clone(), merged);
         }
         let early = results::read_failed(&failed);
         let _ = std::fs::remove_file(&failed);

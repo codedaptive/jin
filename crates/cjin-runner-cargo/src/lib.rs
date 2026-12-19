@@ -63,8 +63,6 @@ mod clean_packages;
 mod dep_info_gone;
 mod cargo_build;
 mod cargo_graph;
-mod rustc_answer;
-mod rustc_vv;
 mod ask_cargo;
 mod learned_versions;
 mod cargo_versions;
@@ -120,7 +118,7 @@ pub struct Cargo<'a> {
     ctx: Execution<'a>,
     visible: &'a BTreeSet<String>,
     ran: Mutex<BTreeSet<String>>,
-    asked: Mutex<HashMap<String, Result<String, String>>>,
+    asked: Mutex<HashMap<String, ask_cargo::Answer>>,
     reads: Option<&'a (dyn cjin_store::BuildReads + Sync)>,
     store: call_store::CallStore,
     outputs: Mutex<artifacts::Artifacts>,
