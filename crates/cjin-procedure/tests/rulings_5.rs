@@ -28,9 +28,14 @@ fn r45_a_new_declared_file_with_no_test_is_named() {
     ] {
         assert!(line.contains(cause), "{line}");
     }
-    for fix in ["Fix one of four ways", "turn the feature on by default for Jin to prove them"] {
-        assert!(line.contains(fix), "{line}");
-    }
+    let (causes, fixes) = line.split_once("Fix one of three ways:").unwrap();
+    assert!(
+        causes.contains(
+            "its test target needs features its package does not turn on by default (turn the feature on by default for Jin to prove them)"
+        ),
+        "{line}"
+    );
+    assert!(!fixes.contains("turn the feature on"), "{line}");
     assert!(ran(&report).is_empty(), "{}", report.text());
     assert!(repo.store.latest_receipt("zone:a", "zut").unwrap().is_some());
 }
