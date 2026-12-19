@@ -324,7 +324,7 @@ impl Repo {
             });
             let run = TestRun { leftovers: vec![], input_gap: 0, outcome: outcome.clone(),
                 why: self.reasons.get(test).cloned().unwrap_or_default(), output: self.outputs.get(test).cloned().unwrap_or_default(),
-                duration_ms: 5, rows, group, reason: None };
+                duration_ms: 5, rows, group, reason: None, untracked: vec![] };
             (test.clone(), Ok(run))
         }).collect();
         for test in &self.silent {
