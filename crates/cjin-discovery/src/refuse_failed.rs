@@ -12,7 +12,7 @@ pub(crate) fn refuse_failed(refused: &mut Refused, current: &dyn Fn(&Row) -> Str
 }
 
 fn build_stop(cause: String) -> String {
-    if cause.starts_with("1:") { cause } else { format!("1:{cause}") }
+    if cause.starts_with("1:") { cause } else { format!("1:{}", cause.trim_start_matches("3:")) }
 }
 
 fn listing_cause(cause: String) -> String {
