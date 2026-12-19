@@ -137,18 +137,13 @@ impl Scope {
         Ok(scope)
     }
 
-    /// The tests holding a stored result that is not a pass, told from their ids alone, that may belong to one of the
-    /// zones `quiet` or, with `top`, to any node. Asked only when no file changed against the base or any receipt (the
-    /// base moved past every edit), so that a stored failure that still answers for the code is checked before nothing
-    /// is said to need proving (ruling 43); otherwise only the zones the change touches are looked at (ruling 30). The
-    /// store is asked once, only for the ids those nodes' tests can start with.
     fn unsettled_in(&self, world: &World, quiet: &[String], top: bool) -> Result<Vec<cjin_cases::TestCase>, String> {
         if quiet.is_empty() && !top {
             return Ok(Vec::new());
         }
         let paths: Vec<&String> = quiet.iter().flat_map(|zone| self.node(zone).paths.iter()).collect();
         let prefixes = crate::failing::prefixes_of(world, &paths, top);
-        let found = world.store.unsettled_among(&prefixes).map_err(|e| format!("4:{e}"))?;
+        let found = crate::unsettled_among::unsettled_among(world, &prefixes)?;
         Ok(found.iter().filter_map(|test| world.config.runners.iter().find_map(|runner| cjin_cases::TestCase::parse(test, runner))).collect())
     }
 
