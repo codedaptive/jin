@@ -14,6 +14,30 @@ fn failing(read: &'static str, error: &str) -> Repo {
 }
 
 #[test]
+fn a_told_stop_during_a_listing_ends_prove_as_the_stop() {
+    let told = "b listing was stopped, with every process it started, because Jin was told to stop; it runs again on the next call.";
+    for (name, fault, exit, refusal, listed) in [
+        ("stop alone", false, 5, None, vec!["py:b"]),
+        ("fault before stop", true, 4, Some("py:a: a listing was stopped at the 360 s deadline, with every process it started.\n\
+            tool fault: listing-timeout; slower path: a longer [limits] build"), vec!["py:a", "py:b"]),
+    ] {
+        let mut repo = Repo::new();
+        repo.edit("b/src.py", "2");
+        repo.stopping.push("py:b".into());
+        if fault {
+            repo.edit("a/src.py", "2");
+            repo.faulting.push("py:a".into());
+        }
+        let (report, proved) = repo.prove("zut", None, false, false);
+        assert_eq!(*repo.listed.lock().unwrap(), listed, "{name}");
+        assert!(proved.is_ok(), "{name}: {proved:?}");
+        assert_eq!(report.exit, exit, "{name}");
+        assert_eq!(report.refusal.as_deref(), refusal, "{name}");
+        assert_eq!(report.findings.iter().filter(|line| line.as_str() == told).count(), 1, "{name}: {:?}", report.findings);
+    }
+}
+
+#[test]
 fn a_git_read_that_fails_after_a_stop_gives_the_stop_error() {
     let mut level_move = Repo::new();
     level_move.edit("a/src.py", "2");

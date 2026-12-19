@@ -19,6 +19,7 @@ pub struct Refused {
     pub fatal: Option<String>,
     pub store: Option<String>,
     pub visited: Vec<String>,
+    pub stopped: Option<String>,
 }
 
 pub fn discover_all<'a>(
@@ -47,7 +48,7 @@ pub fn discover_all<'a>(
         }
     }
     prebuild(&to_build);
-    for runner in configs {
+    'walk: for runner in configs {
         for root in runner.roots.iter().map(|r| &r.path) {
             let source = format!("{}:{root}", runner.name);
             refused.visited.push(source.clone());
@@ -74,7 +75,10 @@ pub fn discover_all<'a>(
                         }
                         Err(stop @ ListingError::Pending { .. }) if stop.stopped() => {
                             let (ListingError::Pending { message, .. } | ListingError::Fatal(message)) = stop;
-                            return Err(message);
+                            refused.failed.push(source.clone());
+                            refused.messages.push(format!("{source}: {message}"));
+                            refused.stopped = Some(message);
+                            break 'walk;
                         }
                         Err(ListingError::Pending { message, mut tests, .. }) => {
                             refused.failed.push(source.clone());

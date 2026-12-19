@@ -60,6 +60,9 @@ impl Run<'_> {
             let lines = refused.faulted.iter().map(|(source, message)| format!("{source}: {message}"));
             report.refusal = Some(report.refusal.take().into_iter().chain(lines).collect::<Vec<_>>().join("\n"));
         }
+        if let Some(stop) = &refused.stopped {
+            return Err(stop.clone());
+        }
         self.remember_listings(&configs, &refused)?;
         if let Some(fatal) = refused.fatal {
             return Err(fatal);
