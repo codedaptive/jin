@@ -2,8 +2,6 @@
 mod stand_ins;
 use stand_ins::Repo;
 
-const STOPPED: &str =
-    "a git read was stopped, with every process it started, because Jin was told to stop; it runs again on the next call.";
 const TOLD: &str =
     "git cat-file --batch was stopped, with every process it started, because Jin was told to stop; it runs again on the next call.";
 
@@ -77,18 +75,26 @@ fn a_git_read_that_fails_after_a_stop_gives_the_stop_error() {
     level_move.edit("a/src.py", "2");
     level_move.prove("zut", None, false, false).1.unwrap();
     level_move.edit("a/test_two.py", "2+x");
-    level_move.git_fails.insert("blobs", STOPPED.into());
-    let mut edited = failing("blobs", STOPPED);
+    level_move.git_fails.insert("blobs", cjin_runner::told_to_stop("declared_levels"));
+    let mut edited = failing("blobs", &cjin_runner::told_to_stop("declaration_edits"));
     edited.edit("a/test_one.py", "2");
-    let mut tracked = failing("files", STOPPED);
+    let mut tracked = failing("files", &cjin_runner::told_to_stop("tracked_files"));
     tracked.sparse = vec!["b/src.py".into()];
+    let mut placement = Repo::new();
+    placement.edit("a/src.py", "2");
+    placement.placement_error = Some(cjin_ting::TingError::Other(cjin_runner::told_to_stop("Ting placement")));
+    let mut reach_note = Repo::new();
+    reach_note.edit("a/src.py", "2");
+    reach_note.notes.push(cjin_ting::Note { kind: "not-run".into(), detail: cjin_runner::told_to_stop("ccting reach") });
     let rows = [
-        ("scope file_states", failing("file_states", STOPPED), "zut", STOPPED),
-        ("scope file_states_at", failing("file_states_at", STOPPED), "zut", STOPPED),
-        ("scope left_out_files", failing("left_out_files", STOPPED), "zut", STOPPED),
-        ("tracked_files", tracked, "zut", STOPPED),
-        ("declaration_edits", edited, "zut", STOPPED),
-        ("declared_levels", level_move, "zit", STOPPED),
+        ("file_states", failing("file_states", &cjin_runner::told_to_stop("file_states")), "zut"),
+        ("file_states_at", failing("file_states_at", &cjin_runner::told_to_stop("file_states_at")), "zut"),
+        ("left_out_files", failing("left_out_files", &cjin_runner::told_to_stop("left_out_files")), "zut"),
+        ("tracked_files", tracked, "zut"),
+        ("declaration_edits", edited, "zut"),
+        ("declared_levels", level_move, "zit"),
+        ("Ting placement", placement, "zut"),
+        ("ccting reach", reach_note, "zut"),
     ];
     let mut wrong = Vec::new();
     for (site, error, fault, exit) in [
@@ -124,13 +130,31 @@ fn a_git_read_that_fails_after_a_stop_gives_the_stop_error() {
             wrong.push(format!("{site}: {proved:?}; exit {}; total unknown {}; remaining {}; findings {:?}", report.exit, report.total_unknown, report.remaining, report.findings));
         }
     }
-    cjin_runner::request_stop();
-    for (site, repo, level, expected) in rows {
+    for (site, mut repo, level) in rows {
+        repo.finish_count.store(0, std::sync::atomic::Ordering::SeqCst);
+        repo.runner_note = Some("runner note".into());
         let (report, proved) = repo.prove(level, None, false, false);
-        let error = proved.err();
-        if error.as_deref() != Some(expected) {
-            wrong.push(format!("{site}: {error:?}; {}", report.text()));
+        let expected = cjin_runner::told_to_stop(site);
+        let stopped = report.findings.iter().any(|line| line == &expected || site == "ccting reach" && line.contains(&expected));
+        let ended = if site == "Ting placement" { 0 } else { 1 };
+        if proved.as_ref().map_or(true, |proved| proved.stopped != ended) || report.exit != 5 || !report.total_unknown || report.refusal.is_some()
+            || !stopped || report.findings.iter().any(|line| line.starts_with("ting:"))
+            || site == "ccting reach" && report.wide.is_some()
+            || !report.findings.iter().any(|line| line == "runner note")
+            || repo.finish_count.load(std::sync::atomic::Ordering::SeqCst) != 1
+        {
+            wrong.push(format!("{site}: {proved:?}; exit {}; unknown {}; refusal {:?}; wide {:?}; findings {:?}; finishes {}", report.exit, report.total_unknown, report.refusal, report.wide, report.findings, repo.finish_count.load(std::sync::atomic::Ordering::SeqCst)));
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+#[test]
+fn proven_finishes_a_pre_walk_stop() {
+    let stopped = cjin_runner::told_to_stop("proven file_states");
+    let (report, result) = failing("file_states", &stopped).proven("zut", None);
+    assert!(result.is_ok(), "{result:?}");
+    assert_eq!(report.exit, 5);
+    assert!(report.findings.contains(&stopped), "{:?}", report.findings);
+    assert_eq!(report.stopped, 1);
 }

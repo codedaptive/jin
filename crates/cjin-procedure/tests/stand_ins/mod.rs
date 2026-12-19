@@ -95,6 +95,8 @@ pub struct Repo {
     pub git_fails: BTreeMap<&'static str, String>,
     pub clock_jump: Option<(String, Arc<AtomicU64>)>,
     pub current_rows: Mutex<Vec<Row>>,
+    pub finish_count: std::sync::atomic::AtomicUsize,
+    pub runner_note: Option<String>,
 }
 
 impl Repo {
@@ -142,6 +144,7 @@ impl Repo {
             git_fails: BTreeMap::new(),
             clock_jump: None,
             current_rows: Mutex::default(),
+            finish_count: Default::default(), runner_note: None,
         };
         repo.declare_by_blob();
         repo
@@ -274,6 +277,7 @@ impl Repo {
             results: self.results(), inline: self.inline.clone(), failing: self.failing.clone(), bound_listing: self.bound_listing.clone(), broken: self.broken.clone(), faulting: self.faulting.clone(), stopping: self.stopping.clone(), file_of_error: self.file_of_error.clone(), listed: &self.listed,
             kill: self.kill.clone(), active: Default::default(), peak: &self.peak, started: Default::default(), files,
             parallel: self.jobs > 1, prepared: &self.prepared, holders: self.holders.clone(), sparse: self.sparse.iter().cloned().collect(),
+            finish_count: &self.finish_count, runner_note: &self.runner_note,
             compiled: self.compiled.clone(),
         };
         let mut disk = self.states.clone();
@@ -512,6 +516,8 @@ struct Fakes<'a> {
     prepared: &'a Mutex<Vec<usize>>,
     holders: BTreeMap<String, String>,
     sparse: BTreeSet<String>,
+    finish_count: &'a std::sync::atomic::AtomicUsize,
+    runner_note: &'a Option<String>,
     compiled: BTreeMap<String, Vec<String>>,
 }
 
@@ -523,6 +529,14 @@ impl Runners for Fakes<'_> {
     fn prepare(&self, _: &[(TestCase, Vec<String>)], jobs: usize) -> Result<BTreeSet<String>, String> {
         self.prepared.lock().unwrap().push(jobs);
         Ok(BTreeSet::new())
+    }
+
+    fn finish(&self) {
+        self.finish_count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    fn notes(&self) -> Vec<String> {
+        self.runner_note.iter().cloned().collect()
     }
 }
 
