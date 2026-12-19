@@ -1,21 +1,27 @@
-use std::io::ErrorKind;
+use std::io::{self, ErrorKind};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-pub(crate) fn test_tmp() -> (u64, PathBuf) {
+pub(crate) fn test_tmp() -> io::Result<(u64, PathBuf, PathBuf)> {
     static NEXT: AtomicU64 = AtomicU64::new(0);
     loop {
         let n = NEXT.fetch_add(1, Ordering::SeqCst);
         let tmp = PathBuf::from(format!("/tmp/cj-{}-{n}", std::process::id()));
-        match std::fs::create_dir(&tmp) {
-            Err(error) if error.kind() == ErrorKind::AlreadyExists => continue,
-            Err(_) => return (n, tmp),
-            Ok(()) => {
-                #[cfg(unix)]
-                return (n, tmp.canonicalize().unwrap_or(tmp));
-                #[cfg(not(unix))]
-                return (n, tmp);
-            }
+        if !claimed(std::fs::create_dir(&tmp))? {
+            continue;
         }
+        #[cfg(unix)]
+        let real = tmp.canonicalize().unwrap_or_else(|_| tmp.clone());
+        #[cfg(not(unix))]
+        let real = tmp.clone();
+        return Ok((n, tmp, real));
+    }
+}
+
+pub(crate) fn claimed(created: io::Result<()>) -> io::Result<bool> {
+    match created {
+        Ok(()) => Ok(true),
+        Err(error) if error.kind() == ErrorKind::AlreadyExists => Ok(false),
+        Err(error) => Err(error),
     }
 }

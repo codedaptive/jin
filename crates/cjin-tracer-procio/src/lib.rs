@@ -1,4 +1,6 @@
 mod test_tmp;
+#[cfg(test)]
+mod test_tmp_tests;
 
 use std::collections::BTreeSet;
 use cjin_tracer::{Traced, Tracer};
@@ -49,7 +51,13 @@ impl Tracer for Procio {
             cmd.env.push(("JIN_UNSEEN".into(), cjin_tracer::ACCEPTED_UNSEEN.join(":").into()));
             cmd.env.push(("JIN_TOOLS".into(), tools.as_os_str().to_owned()));
         }
-        let (n, tmp) = test_tmp::test_tmp();
+        let (n, linked, tmp) = match test_tmp::test_tmp() {
+            Ok(claimed) => claimed,
+            Err(error) => return Traced {
+                why: format!("{program} could not start: could not make the scratch TMPDIR: {error}"),
+                ..Default::default()
+            },
+        };
         cmd.env.push(("TMPDIR".into(), tmp.clone().into_os_string()));
         let log = std::env::temp_dir().join(format!("cjin-run-{}-{n}.log", std::process::id()));
         let spec = RunSpec {
@@ -73,6 +81,7 @@ impl Tracer for Procio {
             .filter(|(_, k)| **k == ReadKind::Create).map(|(p, _)| p.clone()).collect();
         let _ = std::fs::remove_dir_all(&tmp);
         created.insert(tmp);
+        created.insert(linked);
         let (code, why) = match &run.report.outcome {
             Outcome::Exited { code } => (Some(*code), String::new()),
             Outcome::Told => (None, "Jin was told to stop".to_string()),
