@@ -97,13 +97,15 @@ fn a_file_covered_twice_is_one_row() {
     std::fs::create_dir_all(&inner).unwrap();
     let file = inner.join("f.bin");
     std::fs::write(&file, "one").unwrap();
-    let mut declared: Vec<_> = [&outer, &inner, &file].iter().map(|p| p.to_string_lossy().into_owned()).collect();
+    let declared: Vec<_> = [&outer, &inner, &file].iter().map(|p| p.to_string_lossy().into_owned()).collect();
     #[cfg(unix)]
-    {
+    let declared = {
+        let mut declared = declared;
         let link = root.join("outer-link");
         std::os::unix::fs::symlink(&outer, &link).unwrap();
         declared.push(link.to_string_lossy().into_owned());
-    }
+        declared
+    };
     let rows = Evaluator::new(top.path()).with_outside(&declared).declared_outside_rows();
     let expected: Vec<_> = [&outer, &inner, &file].iter().map(|p| p.to_string_lossy().into_owned()).collect();
     assert_eq!(rows.iter().map(|r| r.name.clone()).collect::<Vec<_>>(), expected);
@@ -474,22 +476,24 @@ fn rows_from_reads_preserves_declared_outside_probes() {
     let declared_absent = outside.path().join("declared-absent.bin");
     let undeclared_absent = outside.path().join("undeclared-absent.bin");
     std::fs::create_dir(outside.path().join("real")).unwrap();
-    let linked_absent = outside.path().join("link/linked-absent.bin");
-    let mut declared = vec![
+    let declared = vec![
         declared_absent.to_string_lossy().into_owned(),
         present.to_string_lossy().into_owned(),
     ];
-    let mut cases = vec![
+    let cases = vec![
         (declared_absent, "declared-absent.bin", Some(false)),
         (undeclared_absent, "undeclared-absent.bin", None),
         (present, "present.bin", Some(true)),
     ];
     #[cfg(unix)]
-    {
+    let (declared, cases) = {
+        let (mut declared, mut cases) = (declared, cases);
+        let linked_absent = outside.path().join("link/linked-absent.bin");
         std::os::unix::fs::symlink(outside.path().join("real"), outside.path().join("link")).unwrap();
         declared.push(linked_absent.to_string_lossy().into_owned());
         cases.push((linked_absent, "real/linked-absent.bin", Some(false)));
-    }
+        (declared, cases)
+    };
     let eval = Evaluator::new(tmp.path()).with_outside(&declared);
     for (path, name, expected) in cases {
         let reads = [path].into_iter().collect();

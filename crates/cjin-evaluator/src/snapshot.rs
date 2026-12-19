@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 impl Evaluator {
     pub(super) fn snapshot(&self) -> Vec<Row> {
         let entries: BTreeSet<_> = self.outside.iter()
-            .map(|entry| entry.canonicalize().unwrap_or_else(|_| canonical(entry)))
+            .map(|entry| self.real.get(entry).unwrap_or_else(|| canonical(entry)))
             .collect();
         let mut paths = BTreeSet::new();
         for entry in entries {

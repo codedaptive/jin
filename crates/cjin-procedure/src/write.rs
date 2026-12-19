@@ -1,3 +1,4 @@
+use crate::add_folders::add_folders;
 use crate::scope::{Changed, Scope};
 use crate::World;
 use cjin_cases::TestCase;
@@ -101,18 +102,6 @@ fn renewed_input(world: &World, test: &str, renewed: &BTreeSet<&str>) -> bool {
     let Some((runner, case)) = world.config.runners.iter().find_map(|r| Some((r, TestCase::parse(test, r)?))) else { return false };
     renewed.iter().any(|file| world.runners.runner(&runner.kind).builds_from(&case, file) == Some(true))
 }
-
-fn add_folders(outside: &mut BTreeMap<String, String>, declared: Vec<Row>) {
-    let folders: Vec<_> = declared.into_iter()
-        .filter(|row| outside.keys().any(|p| *p != row.name && Path::new(p).starts_with(&row.name)))
-        .map(|row| row.name)
-        .collect();
-    outside.extend(folders.into_iter().map(|name| (name, String::new())));
-}
-
-#[cfg(test)]
-#[path = "write_tests.rs"]
-mod write_tests;
 
 fn kept_children(world: &World, scope: &Scope) -> Result<Vec<String>, String> {
     let error = |e: String| format!("4:{e}");
