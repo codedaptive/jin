@@ -9,7 +9,8 @@
 
 - **Rule 9.28:** `cjin show <result id>` prints the output stored with that result, whole. An id the store does not
   hold is the tool fault `usage`; a result whose stored output cannot be read is the tool fault `internal`, whose
-  slower path is the test run by its own tool.
+  slower path is the test run by its own tool. A store Jin cannot use (rule 12.3) is `internal` too, naming the
+  store's reason: Jin cannot tell whether the store holds the id.
 - **Rule 9.6:** the text report gives each row's result id as `answered <outcome> <test> (result <id>)`, and the same
   for a result a run saved.
 - **Rule 13.1:** the `usage` row names an operand a verb does not take and a result id the store does not hold.

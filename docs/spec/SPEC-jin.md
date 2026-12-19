@@ -1077,7 +1077,8 @@ one a report gives a row answered from or saved by a stored result (rule 9.6; `r
 failure can always be read without running the test again. It is the evidence asked for by name, not a report, so
 rule 10.11 does not cut it. An id the store does not hold is the tool fault `usage`, naming the id. A result whose
 stored output Jin cannot read is the tool fault `internal`, naming the result; its slower path is the test run by
-its own tool. [answer]
+its own tool. A store Jin cannot use (rule 12.3) is that same fault, naming the store's reason: Jin cannot read the
+output, and cannot tell whether the store holds the id. [answer]
 
 ## 10. Bounds and jobs
 
