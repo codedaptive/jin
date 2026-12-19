@@ -1,6 +1,10 @@
 mod answer;
+mod answered;
+#[cfg(test)]
+mod answered_tests;
 mod context;
 mod missing_reads;
+mod output_deadline;
 mod store_call;
 mod with_store;
 mod prove;
@@ -11,7 +15,11 @@ mod runners;
 mod ting_refusal;
 #[cfg(test)]
 mod ting_refusal_tests;
+mod unwritten;
 mod verbs;
+mod wait_written;
+#[cfg(test)]
+mod wait_written_tests;
 mod write_whole;
 #[cfg(test)]
 mod write_whole_tests;
