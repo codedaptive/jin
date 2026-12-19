@@ -38,6 +38,7 @@ impl Run<'_> {
         let changed = self.scope.changed.get(&key).cloned().unwrap_or_default();
         let files: BTreeMap<String, String> = self.files_of().into_iter().map(|(t, f)| (t.to_string(), f.to_string())).collect();
         let (ran, pending, refusal) = (report.ran.len(), report.pending.len(), report.refusal.clone());
+        let findings = report.findings.len();
         report.findings.extend(stored.foreign.iter().cloned());
         report.left_out.extend(stored.left_out.iter().map(|(case, path)| (case.id.clone(), path.clone())));
         report.answered.extend(stored.answered.iter().chain(&stored.spared).cloned());
@@ -59,15 +60,14 @@ impl Run<'_> {
         results.extend(report.ran[ran..].iter().map(|r| HeldTest { test: r.case.id.clone(), result: r.result_id.clone(), outcome: r.outcome.clone() }));
         let failed = results.iter().filter(|t| !matches!(t.outcome.as_str(), "pass" | "skipped")).count();
         let left = report.pending.len() - pending;
-        let unknown = |refusal: &Option<String>| refusal.iter().flat_map(|r| r.lines()).filter(|l| l.starts_with("unknown test ")).count();
-        let silent = unknown(&report.refusal).saturating_sub(unknown(&refusal));
+        let silent = report.findings[findings..].iter().filter(|line| line.starts_with("unknown test ")).count();
         let unlisted = self.unlisted_in(id);
         if failed > 0 || left > 0 || unlisted > 0 || report.refusal != refusal {
             let mut why = Vec::new();
             if unlisted > 0 { why.push(format!("{unlisted} could not be listed")); }
-            if failed > 0 { why.push(format!("{failed} did not pass")); }
+            if failed > silent { why.push(format!("{} did not pass", failed - silent)); }
             if silent > 0 { why.push(format!("{silent} got no result from the runner, an error and never a pass")); }
-            if left > silent { why.push(format!("{} left to run; prove again", left - silent)); }
+            if left > 0 { why.push(format!("{left} left to run; prove again")); }
             if report.refusal != refusal { why.push("a test was refused".to_string()); }
             return Ok(Step::Blocked(format!("{level} did not hold in {id} ({})", why.join(", "))));
         }
