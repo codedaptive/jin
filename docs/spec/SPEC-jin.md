@@ -929,6 +929,13 @@ the program has exited, Jin reads its output for at most 2 seconds more, and und
 - **What came later.** Whatever is written to that output after Jin stops reading is not read and not kept.
 - **The process left running.** Jin does not stop it for holding the output. Rule 10.10 ends processes for a test
   Jin stops.
+- **A process left running never changes the answer.** Whether or not it held the output, a test's outcome, a
+  listing and a build are judged only by what was read and the exit status. A process left behind never makes a test
+  pending, a listing pending or a build failed.
+- **Jin removes what it started.** When a test run, a listing or a build that Jin traces ends on its own, Jin ends
+  every process it left running, once its output has been read, as rule 10.10 ends them for a test Jin stops. This is
+  not said: only a process that held the output is named, on the line below. A git or Ting call is not traced, and
+  what it leaves running is left.
 - **What is said.** Each call says it in one line. The line names, once each, the programs whose output was held open
   after they exited and the processes that held it, by program and process id where the system tells which process.
   It says that what came later was not read.
