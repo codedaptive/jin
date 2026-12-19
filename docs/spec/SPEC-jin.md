@@ -1183,9 +1183,10 @@ This holds for every program Jin traces, the steps of a build included, and for 
   The run goes on untraced, as a tool Jin cannot trace does, and Jin names the fault.
 - **A tracer the system does not let trace** is the system's protection, not a fault in the tracer. The run goes on
   untraced, as above, and is not named as a fault.
-- **A program whose inputs nothing tells** is one that a test started, that the repository builds and that Jin had
-  not seen before, when neither its compiler's trace nor its dependency file (`.d`) is there to say what it is built
-  from. Cargo removing the dependency file is one cause. The test's result is kept, failure or pass. Jin takes it to
+- **A program whose inputs nothing tells** is one that the repository builds and that a test is, or that a test
+  started, when neither its compiler's trace nor its dependency file (`.d`) is there to say what this build of it is
+  built from. Cargo removing the dependency file is one cause. A program Jin had seen before is no exception: what an
+  earlier build of it was built from says nothing about this one. The test's result is kept, failure or pass. Jin takes it to
   cover every file the repository tracks, so any change to the repository makes it stale, and Jin never keeps it
   against inputs it does not know. Jin names the program, with `inputs not known` as the reason. A later build that
   Jin sees, traced or with its dependency file, tells what the program is built from, and from then on the test's
@@ -1603,6 +1604,7 @@ The tool faults, by their reason word:
 | `tool-failed` | A runner's tool that is installed but cannot be started, or cannot answer a question Jin asks it before any build or test (such as `rustc -vV` for the host, or the tool's environment); a build or listing that starts and fails is not this (rule 11.6); the output names the tool and the command | That command run by hand until it answers, then the same command | 11.1 |
 | `build-timeout` | A build past its deadline | A longer `[limits] build` | 10.13 |
 | `listing-timeout` | A listing past its deadline | A longer `[limits] build` | 10.13, 11.6 |
+| `build-output-missing` | A build that ended well but left no test program where its tool said it built one, so that root's tests cannot run; the output names the program and the build folder; the other roots go on | The same command, which builds it again | 11.10 |
 | `no-runner` | A changed Rust, Python or Swift file that no runner covers | A runner whose roots hold the file, or its folder added to a runner's `roots` | 11.9 |
 | `git` | A call to git that failed or passed its deadline | The same command once git answers | 10.13 |
 | `output-blocked` | An answer that its reader did not take within the deadline: the reader keeps its end open and reads nothing | The same command, with its standard output read as it comes or sent to a file; the saved results answer it without running the tests again | 10.13 |
