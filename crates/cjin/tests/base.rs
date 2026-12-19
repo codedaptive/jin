@@ -13,6 +13,23 @@ fn git(top: &Path, args: &[&str]) {
 }
 
 #[test]
+fn a_detached_head_is_no_upstream() {
+    let dir = tempfile::tempdir().unwrap();
+    let top = dir.path();
+    let ting = ScratchTing::new();
+    std::fs::write(top.join("jin.toml"), "levels = [\"zut\", \"zit\", \"rit\"]\n\n[[runner]]\nname = \"py\"\nkind = \"pytest\"\nroots = [\"z\"]\n").unwrap();
+    git(top, &["init", "-q", "-b", "main"]);
+    git(top, &["add", "-A"]);
+    git(top, &["commit", "-qm", "one"]);
+    git(top, &["checkout", "-q", "--detach"]);
+    let out = ting.cjin().current_dir(top).args(["prove", "--level", "zut", "--plan"]).output().unwrap();
+    let said = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    assert_eq!(out.status.code(), Some(0), "{said}");
+    assert!(!said.contains("tool fault: git"), "{said}");
+    assert!(said.contains("nothing changed against HEAD"), "{said}");
+}
+
+#[test]
 fn a_failed_merge_base_with_an_upstream_is_a_git_fault() {
     let dir = tempfile::tempdir().unwrap();
     let top = dir.path();
