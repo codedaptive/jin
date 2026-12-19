@@ -69,7 +69,8 @@ fn single(
 ) -> Result<TestRun, RunError> {
     let Some((outcome, output, _, _)) = own else {
         let reason = match run.reason {
-            Some(reason @ (Reason::Limit | Reason::Signal(_) | Reason::Exit(_))) => reason,
+            Some(Reason::Limit) => return Ok(run),
+            Some(reason @ (Reason::Signal(_) | Reason::Exit(_))) => reason,
             _ => run_reason(false, code, None, false),
         };
         return Err(RunError::no_result(&case.id, reason));
