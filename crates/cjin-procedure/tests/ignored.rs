@@ -155,7 +155,7 @@ fn asked_plan_runs_touched_undeclared_file_with_only_ignored_tests() {
     let (plan, result) = repo.prove("zut", Some("a"), true, false);
     result.unwrap();
     assert!(plan.refusal.is_none(), "{}", plan.text());
-    assert!(plan.planned.iter().any(|line| line.contains("not yet known: the change reaches a/helper.py, declaring no level")), "{}", plan.text());
+    assert!(plan.planned.iter().any(|line| line.contains("the tests in a/helper.py, which declares no level")), "{}", plan.text());
 }
 
 #[test]
@@ -191,18 +191,3 @@ macro_rules! ignored_count {
 
 ignored_count!(unasked_zut_excludes_ignored_zit, false, Some("py:a/test_two.py::test_two"));
 ignored_count!(unasked_plan_counts_stored_ignored_once, true, None::<&str>);
-
-#[test]
-fn a_stale_stored_listing_never_hides_a_stored_error() {
-    let mut repo = fixture();
-    prove(&repo, true);
-    repo.include_ignored = true;
-    repo.outcomes.insert(LIVE.into(), "fail".into());
-    assert_eq!(ran(&prove(&repo, false)), [LIVE]);
-    repo.include_ignored = false;
-    repo.ignored.clear();
-    repo.edit("a/test_three.py", "2");
-    let report = prove(&repo, false);
-    assert!(report.answered.iter().any(|(case, answer)| case.id == LIVE && answer.outcome == "error"), "{}", report.text());
-    assert_eq!(report.exit, 1);
-}

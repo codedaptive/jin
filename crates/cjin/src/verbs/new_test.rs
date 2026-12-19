@@ -8,10 +8,7 @@ use std::path::{Component, Path, PathBuf};
 
 pub(crate) fn new_test(args: &[String]) -> i32 {
     match run(args) {
-        Ok(text) => {
-            print!("{text}");
-            0
-        }
+        Ok(text) => crate::answer::answer(&text, 0),
         Err(e) => super::command_error(&e),
     }
 }
@@ -44,7 +41,7 @@ fn run(args: &[String]) -> Result<String, String> {
     }
     let (owner, placement) = place(&config, &file, &level)?;
     super::linked_away::linked_away(&repo.top, &file, &config)?;
-    let mut out = format!("{file}\n  line:      {line} (it stays {}: Ting does not record one written after code)\n  placement: {placement}\n", cjin_procedure::PLACE);
+    let mut out = format!("{file}\n  line:      {line} (it stays {}: a line written after code is not read as a declaration)\n  placement: {placement}\n", cjin_procedure::PLACE);
     if print {
         out.push_str("--print: nothing was created.\n");
     } else {

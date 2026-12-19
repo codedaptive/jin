@@ -66,6 +66,62 @@ esac"#));
     }
 }
 
+#[test]
+fn a_failed_cargo_build_is_a_stop_and_a_build_without_an_exit_code_a_fault() {
+    let Some(dir) = fixture() else { return };
+    let top = dir.join("work");
+    let output = work_folder(&dir, &top, "a");
+    let (commands, _) = artifacts::workspace(&top, "a", &output);
+    script(&top.join("rustc"), "echo 'host: test-target'");
+    script(&top.join("cargo"), &format!(r#"
+case "$1 $2" in
+  "build --profile") echo 'error[E0308]: mismatched types' >&2; exit 101 ;;
+esac
+case "$*" in
+{commands}
+*) exit 1 ;;
+esac"#));
+    let config = JinConfig {
+        runners: vec![RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["a".into()], program: None }],
+        ..Default::default()
+    };
+    let evaluator = Evaluator::new(&top);
+    let case = TestCase::parse("r:a/test/suite::one", &config.runners[0]).unwrap();
+    let mut failures = Vec::new();
+    for (name, traced, listing, result, prefix) in [
+        ("traced exit 101", true, false, Traced { code: Some(101), output: "error[E0308]: mismatched types".into(), ..Default::default() }, "1:"),
+        ("traced deadline", true, false, Traced { code: None, over_limit: true, why: "it passed its 360 s deadline".into(), ..Default::default() }, "4:"),
+        ("untraced exit 101", false, false, Traced::default(), "1:"),
+        ("listing traced exit 101", true, true, Traced { code: Some(101), output: "error[E0308]: mismatched types".into(), ..Default::default() }, "1:"),
+    ] {
+        let store = Memory::default();
+        let tracer = tracer_fake::Fake::new([result]);
+        let ctx = Execution {
+            config: &config, evaluator: &evaluator, state: &dir, tracer: &tracer,
+            tracked: &["hidden".to_owned()].into(), events: None, tools: None,
+        };
+        let runner = Cargo::new(ctx, ctx.tracked);
+        let runner = if traced { runner.with_build_reads(&store) } else { runner };
+        if listing {
+            match runner.list(&config.runners[0], "a") {
+                Err(cjin_runner::ListingError::Fatal(message)) => {
+                    if !message.starts_with(prefix) { failures.push(format!("{name}: expected {prefix:?}, got {message:?}")); }
+                }
+                Err(other) => panic!("{name}: expected a fatal listing error, got {other:?}"),
+                Ok(_) => panic!("{name}: listing succeeded after a failed build"),
+            }
+        } else {
+            match runner.run(&case) {
+                Err(cjin_runner::RunError::Fatal(message)) => {
+                    if !message.starts_with(prefix) { failures.push(format!("{name}: expected {prefix:?}, got {message:?}")); }
+                }
+                other => panic!("{name}: expected a fatal build error, got {other:?}"),
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
 pub(super) fn recompiled(fresh: &Traced) -> Traced {
     let top = fixture_top();
     Traced {

@@ -91,7 +91,7 @@ impl Cargo<'_> {
         let builds = self.builds.lock().unwrap_or_else(|e| e.into_inner());
         for program in programs {
             if let Some(Err(e)) = builds.get(program_owner(program).ok_or("invalid cargo program")?) {
-                return Err(super::build_message::build_message(e));
+                return Err(e.clone());
             }
         }
         Ok(())

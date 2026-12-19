@@ -5,8 +5,8 @@ use crate::store_call::StoreCall;
 use crate::with_store::with_store;
 use ccsrv_db::OpenMode;
 use cjin_nodes::Tree;
+use cjin_procedure::Declared;
 use cjin_rows::{RowSource, WT};
-use cjin_ting::Ting;
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -22,19 +22,19 @@ pub(crate) fn tests_for(args: &[String]) -> i32 {
                 1 => eprintln!("1 test left out: its file is not known until a prove stores it."),
                 n => eprintln!("{n} tests left out: their files are not known until a prove stores them."),
             }
-            if json_out {
-                println!("{}", json!({"version": 1, "tests": tests}));
+            let text = if json_out {
+                format!("{}\n", json!({"version": 1, "tests": tests}))
             } else {
-                for t in &tests {
-                    println!(
-                        "{} {} {}",
+                tests.iter().map(|t| {
+                    format!(
+                        "{} {} {}\n",
                         t["file"].as_str().unwrap_or(""),
                         t["outcome"].as_str().unwrap_or(""),
                         t["test"].as_str().unwrap_or("")
-                    );
-                }
-            }
-            0
+                    )
+                }).collect::<String>()
+            };
+            crate::answer::answer(&text, 0)
         }
         Err(e) => super::problem(Default::default(), &e, json_out, true),
     }
@@ -73,9 +73,16 @@ fn lookup(files: &[&String], level: Option<&str>) -> Result<(Vec<Value>, usize),
         if known.is_empty() {
             return Ok((Vec::new(), count));
         }
-        let declared: BTreeMap<_, _> = ting.test_files().map_err(|e| format!("4:{e}"))?
-            .into_iter().filter_map(|f| Some((f.path, f.level.filter(|word| config.levels.contains(word))?))).collect();
-        let paths: Vec<_> = known.values().map(|(file, _)| file.clone()).collect();
+        let paths: BTreeSet<_> = known.values().map(|(file, _)| file.clone()).collect();
+        let mut declared = BTreeMap::new();
+        for (path, declaration) in super::declared_now::declared_now(&ctx.repo.top, &paths, &config.levels)? {
+            match declaration {
+                Declared::Listed(level) => { declared.insert(path, level); }
+                Declared::Unlisted(word) => eprintln!("{}", super::unlisted_line::unlisted_line(&path, &word, &config.levels)),
+                Declared::Undeclared => {}
+            }
+        }
+        let paths: Vec<_> = paths.into_iter().collect();
         let tree = Tree::build(&config.levels, &config.zones, &paths);
         let mut tests = Vec::new();
         for (file, test, key) in stored {

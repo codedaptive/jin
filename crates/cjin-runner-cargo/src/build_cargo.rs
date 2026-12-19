@@ -4,13 +4,12 @@ use super::cargo_graph::{cargo_graph, Compilation};
 use super::rows_from_dep_info::rows_from_dep_info;
 use super::{package_of::package_of, Cargo, CargoBuild};
 use cjin_rows::WT;
-use cjin_runner::ListingError;
 use std::path::{Path, PathBuf};
 
-pub(super) fn build_cargo(runner: &Cargo, root: &str, reason: &str) -> Result<CargoBuild, ListingError> {
+pub(super) fn build_cargo(runner: &Cargo, root: &str, reason: &str) -> Result<CargoBuild, String> {
     runner.prebuild_roots([root.to_owned()].into(), reason);
     runner.builds.lock().unwrap_or_else(|e| e.into_inner()).get(root).cloned()
-        .unwrap_or_else(|| Err(format!("{root}: cargo built no test target").into()))
+        .unwrap_or_else(|| Err(format!("{root}: cargo built no test target")))
 }
 
 impl Cargo<'_> {
@@ -36,11 +35,11 @@ impl Cargo<'_> {
         }
     }
 
-    pub(super) fn build_workspace(&self, workspace: &std::path::Path, wanted: &[String], reason: &str) -> Result<(), ListingError> {
+    pub(super) fn build_workspace(&self, workspace: &std::path::Path, wanted: &[String], reason: &str) -> Result<(), String> {
         let mut meta = self.workspace_meta(&wanted[0])?;
         meta = self.hold_target(&wanted[0], meta)?;
         if self.reads.is_some() {
-            self.fill_target(workspace, Path::new(meta["target_directory"].as_str().ok_or_else(|| String::from("missing target directory"))?));
+            self.fill_target(workspace, Path::new(meta["target_directory"].as_str().ok_or("missing target directory")?))?;
         }
         let mut packages = Vec::new();
         let mut ids = Vec::new();
@@ -52,10 +51,10 @@ impl Cargo<'_> {
             }
         }
         if ids.is_empty() {
-            return Err(format!("{}: no package of the workspace has its manifest there", wanted.join(", ")).into());
+            return Err(format!("{}: no package of the workspace has its manifest there", wanted.join(", ")));
         }
         let out = self.compile(workspace, &meta, &ids, reason)?;
-        let target = PathBuf::from(meta["target_directory"].as_str().ok_or_else(|| String::from("missing target directory"))?);
+        let target = PathBuf::from(meta["target_directory"].as_str().ok_or("missing target directory")?);
         if self.reads.is_some() {
             self.place_cache(workspace, &target);
         }

@@ -8,7 +8,7 @@ fn plan_places_uses_compiled_sources_kept_by_listing() {
     if !isolated("cargo::plan_places::plan_places_uses_compiled_sources_kept_by_listing") {
         return;
     }
-    fixture("cargo", &["Cargo.toml", "crates/a/Cargo.toml", "crates/a/src/lib.rs", "crates/a/src/m.rs"], |ctx| {
+    fixture("cargo", &[], |ctx| {
         let top = ctx.evaluator.top();
         prepare(top);
         write(top, "Cargo.toml", "[workspace]\nmembers = ['crates/a']\nresolver = '2'\n");

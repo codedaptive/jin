@@ -3,7 +3,7 @@ use super::ListingError;
 impl ListingError {
     pub fn stopped(&self) -> bool {
         match self {
-            Self::Fatal(message) | Self::Pending { message, .. } | Self::Failed { message, .. } => crate::ended_by_stop(message),
+            Self::Fatal(message) | Self::Pending { message, .. } => crate::ended_by_stop(message),
         }
     }
 }

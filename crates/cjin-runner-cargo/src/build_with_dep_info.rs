@@ -1,9 +1,8 @@
 use super::{build_cargo, dep_info_gone::dep_info_gone, Cargo, CargoBuild};
-use cjin_runner::ListingError;
 use std::path::Path;
 
 impl Cargo<'_> {
-    pub(super) fn build_with_dep_info(&self, root: &str, reason: &str) -> Result<CargoBuild, ListingError> {
+    pub(super) fn build_with_dep_info(&self, root: &str, reason: &str) -> Result<CargoBuild, String> {
         {
             let _shared = self.access.read().unwrap_or_else(|e| e.into_inner());
             let build = build_cargo(self, root, reason)?;

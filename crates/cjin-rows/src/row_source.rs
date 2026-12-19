@@ -5,9 +5,6 @@ use std::time::SystemTime;
 
 pub trait RowSource {
     fn top(&self) -> &Path;
-    fn tracked(&self, _name: &str) -> bool {
-        true
-    }
     fn private(&self, path: &Path) -> bool;
     fn is_output(&self, path: &Path, created: &BTreeSet<PathBuf>, tracked: &BTreeSet<String>) -> bool {
         if created.is_empty() || !path.ancestors().any(|p| created.contains(p)) {

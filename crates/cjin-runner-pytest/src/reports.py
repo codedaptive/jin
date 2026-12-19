@@ -46,9 +46,7 @@ class CaseReports:
                     with open(destination + ".failed", "a") as stream:
                         stream.write(json.dumps([report.nodeid, "fail", report.longreprtext, round(report.duration * 1000)]) + "\n")
             return
-        status = report.outcome
-        if hasattr(report, "wasxfail") or (report.failed and report.when != "call"):
-            status = "error"
+        status = phase_status(report)
         text = report.longreprtext
         if hasattr(report, "wasxfail"):
             text += "\n" + str(report.wasxfail)
@@ -59,6 +57,12 @@ class CaseReports:
             with open(destination + ".failed", "a") as stream:
                 outcome = "fail" if status == "failed" else "error"
                 stream.write(json.dumps([report.nodeid, outcome, text, round(report.duration * 1000)]) + "\n")
+
+
+def phase_status(report):
+    if hasattr(report, "wasxfail"):
+        return "skipped" if report.when == "setup" else "passed"
+    return "error" if report.failed and report.when != "call" else report.outcome
 
 
 def collection_skips():

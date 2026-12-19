@@ -25,21 +25,3 @@ fn only_the_owners_listing_ignores_its_untracked_leftover() {
     assert_ne!(after(2, [files[1].clone()].into()).current(row), row.hash);
     assert_eq!(Evaluator::at_commit(&top, CommitTree::from_paths(files[..1].iter())).current(row), row.hash);
 }
-
-#[test]
-fn tracked_uses_the_selected_git_view() {
-    let top = std::path::Path::new(".");
-    let paths = ["dir/file".into(), "dir/local".into()];
-    let live = Evaluator::with_visible(top, CommitTree::from_paths(paths.iter()), &["dir/file".into()].into());
-    let mut tree = CommitTree::from_paths(paths[..1].iter());
-    tree.states.insert("dir/file".into(), "abc".into());
-    let commit = Evaluator::at_commit(top, tree);
-    for (view, evaluator, path, expected) in [
-        ("visible", &live, "dir/file", true),
-        ("visible", &live, "dir/local", false),
-        ("commit", &commit, "dir/file", true),
-        ("commit", &commit, "dir/local", false),
-    ] {
-        assert_eq!(evaluator.tracked(path), expected, "{view}: {path}");
-    }
-}

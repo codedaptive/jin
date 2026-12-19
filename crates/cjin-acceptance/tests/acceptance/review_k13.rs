@@ -158,6 +158,34 @@ fn tests_for_puts_an_undeclared_test_file_at_the_levels_its_place_allows() {
 }
 
 #[test]
+fn tests_for_reads_declared_levels_from_the_file() {
+    for (word, level, levels, warning) in [
+        ("zut", "zut", serde_json::json!(["zut"]), None),
+        ("unit", "zut", serde_json::json!(["zut", "rit"]), Some("crates/a/src/one_tests.rs declares level unit, which jin.toml does not list (levels: zut, zit, rit), so it is read as no declaration and runs at every level its place allows. Declare one of: zut, zit, rit.")),
+    ] {
+        let repo = crate_a();
+        raw(&repo, "crates/a/src/lib.rs", "pub fn one() -> i32 {\n    1\n}\n\n#[cfg(test)]\nmod one_tests;\n");
+        let test = "use super::*;\n\n#[test]\nfn one_is_still_one() {\n    assert_eq!(one(), 1);\n}\n";
+        raw(&repo, "crates/a/src/one_tests.rs", &format!("// codechi:test zit\n{test}"));
+        repo.commit();
+        repo.text(&["prove", "--level", "zit", "--full", "--because", "first"], 0);
+        raw(&repo, "crates/a/src/one_tests.rs", &format!("// codechi:test {word}\n{test}"));
+        let out = repo.cjin_as_is(&["tests-for", "crates/a/src/lib.rs", "--level", "zut", "--json"]).output().unwrap();
+        assert_eq!(out.status.code(), Some(0), "{word}: {out:?}");
+        let json = String::from_utf8_lossy(&out.stdout);
+        let parsed: serde_json::Value = serde_json::from_str(json.trim()).unwrap();
+        let found = parsed["tests"].as_array().unwrap().iter().find(|t| t["test"].as_str().unwrap_or("").ends_with("one_is_still_one"))
+            .unwrap_or_else(|| panic!("{word}: {json}"));
+        assert_eq!(found["level"], level, "{word}: {json}");
+        assert_eq!(found["levels"], levels, "{word}: {json}");
+        if let Some(line) = warning {
+            let stderr = String::from_utf8_lossy(&out.stderr);
+            assert_eq!(stderr.lines().filter(|actual| *actual == line).count(), 1, "{word}: {stderr}");
+        }
+    }
+}
+
+#[test]
 fn tests_for_leaves_out_and_counts_tests_whose_file_is_not_stored() {
     let repo = crate_a();
     raw(&repo, "crates/a/src/lib.rs", "mod value;\npub use value::one;\n#[cfg(test)]\ninclude!(\"cases.inc\");\n");

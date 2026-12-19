@@ -50,7 +50,7 @@ impl Ting for Answers {
 }
 
 fn plan_places_from_kept_harnesses(
-    store_enabled: bool, kept: bool, changed: Option<&'static str>, id: &str,
+    store_enabled: bool, kept: bool, built_from: bool, changed: Option<&'static str>, id: &str,
     error: Option<TingError>, expected_unknown: bool, expected_file: Option<&str>, asked: bool,
 ) {
     let runner_config = RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["a".into()], program: None };
@@ -64,6 +64,12 @@ fn plan_places_from_kept_harnesses(
     let runner = Cargo::new(ctx, &visible).with_ting(&ting);
     let runner = if store_enabled { runner.with_build_reads(&store) } else { runner };
     if kept { runner.keep_compiled("a", "unit/a", &visible, Some("a/lib/root.rs")); }
+    if built_from {
+        runner.keep_built_from("a", "unit/a", &[
+            Row::new("wt", "a/lib/root.rs", "fixed"),
+            Row::new("wt", "a/lib/m.rs", "fixed"),
+        ]);
+    }
     let runner = Cargo::new(ctx, &visible).with_ting(&ting);
     let runner = if store_enabled { runner.with_build_reads(&store) } else { runner };
     let ids = vec![id.to_string()];
@@ -79,16 +85,17 @@ fn plan_places_from_kept_harnesses(
 }
 
 macro_rules! rows {
-    ($( $name:ident: ($store:expr, $kept:expr, $changed:expr, $id:expr, $error:expr, $unknown:expr, $file:expr, $asked:expr) ),+ $(,)?) => {
-        $(#[test] fn $name() { plan_places_from_kept_harnesses($store, $kept, $changed, $id, $error, $unknown, $file, $asked); })+
+    ($( $name:ident: ($store:expr, $kept:expr, $built:expr, $changed:expr, $id:expr, $error:expr, $unknown:expr, $file:expr, $asked:expr) ),+ $(,)?) => {
+        $(#[test] fn $name() { plan_places_from_kept_harnesses($store, $kept, $built, $changed, $id, $error, $unknown, $file, $asked); })+
     };
 }
 
 rows! {
-    placed: (true, true, None, "r:a/unit/a::m::t", None, false, Some("a/lib/m.rs"), true),
-    ting_failed: (true, true, None, "r:a/unit/a::m::t", Some(TingError::Other("placement failed".into())), false, Some("a/lib/"), true),
-    missing_harness: (true, false, None, "r:a/unit/a::m::t", None, true, None, false),
-    doc: (true, false, None, "r:a/doc/a::src/lib.rs - example (line 1)", None, false, None, false),
-    no_store: (false, true, None, "r:a/unit/a::m::t", None, true, None, false),
-    edited_source: (true, true, Some("a/lib/m.rs"), "r:a/unit/a::m::t", None, true, None, false),
+    placed: (true, true, true, None, "r:a/unit/a::m::t", None, false, Some("a/lib/m.rs"), true),
+    ting_failed: (true, true, true, None, "r:a/unit/a::m::t", Some(TingError::Other("placement failed".into())), false, Some("a/lib/"), true),
+    missing_harness: (true, false, false, None, "r:a/unit/a::m::t", None, true, None, false),
+    doc: (true, false, false, None, "r:a/doc/a::src/lib.rs - example (line 1)", None, false, None, false),
+    no_store: (false, true, true, None, "r:a/unit/a::m::t", None, true, None, false),
+    edited_source: (true, true, true, Some("a/lib/m.rs"), "r:a/unit/a::m::t", None, true, None, false),
+    no_built_from: (true, true, false, None, "r:a/unit/a::m::t", None, true, None, false),
 }

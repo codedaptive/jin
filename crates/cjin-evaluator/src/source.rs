@@ -1,3 +1,4 @@
+//! Evaluate the files observed before and during a command.
 use super::{
     has_tracked::has_tracked,
     rows_from_reads::{canonical, is_noise},
@@ -12,13 +13,7 @@ impl RowSource for Evaluator {
     fn top(&self) -> &Path {
         &self.top
     }
-    fn tracked(&self, name: &str) -> bool {
-        if let Some(tree) = &self.commit {
-            return tree.state(name) != ABSENT;
-        }
-        self.visible.is_none() || self.tracked.contains(name)
-    }
-
+    /// Returns true for a path inside Jin’s own state folder.
     fn private(&self, path: &Path) -> bool {
         self.private.as_ref().is_some_and(|dir| path.starts_with(dir))
     }
@@ -27,16 +22,19 @@ impl RowSource for Evaluator {
         super::stored::declared(&self.outside, path)
     }
 
+    /// The next evaluation on this worker reads the tree again after a test may have written.
     fn forget(&self) {
         self.cache.lock().unwrap_or_else(|e| e.into_inner()).remove(&std::thread::current().id());
     }
 
+    /// `row` with its hash now.
     fn now(&self, kind: &str, name: &str) -> Row {
         let probe = Row::new(kind, name, "");
         let hash = self.fresh(&probe);
         Row::new(kind, name, hash)
     }
 
+    /// A kept row (`stored::kept`) and a session variable keep their stored hash; every other row is read again.
     fn current(&self, row: &Row) -> String {
         if super::stored::kept(row, &self.outside, &self.top) {
             return row.hash.clone();
