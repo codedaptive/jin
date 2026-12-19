@@ -18,7 +18,7 @@ impl Cargo<'_> {
         }
         self.prepare(root, &known)?;
         let shared = self.access.read().unwrap_or_else(|e| e.into_inner());
-        let build = build_cargo(self, root)?;
+        let build = build_cargo(self, root).map_err(|error| super::build_message::build_message(&error))?;
         if let Some(why) = &build.unknown {
             return Err(RunError::Pending {
                 message: why.clone(), fault: Some(why.clone()), tracer_fault: false, tree_changed: false, retry_on_change: None,

@@ -24,6 +24,12 @@ mod ask_ting;
 mod place_names;
 mod kept_places;
 mod build_cargo;
+mod build_message;
+#[cfg(test)]
+mod build_message_tests;
+mod failed_build;
+#[cfg(test)]
+mod failed_build_tests;
 mod cargo_build;
 mod cargo_graph;
 mod bounded_text;
@@ -60,7 +66,7 @@ use cargo_build::CargoBuild;
 use cjin_cases::{TestCase, TestKind};
 use cjin_execution::{begin, execute, Command, Execution};
 use cjin_rows::{Row, WT};
-use cjin_runner::{RunError, TestRun};
+use cjin_runner::{ListingError, RunError, TestRun};
 use rows_from_dep_info::rows_from_dep_info;
 use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
@@ -74,7 +80,7 @@ pub struct Cargo<'a> {
     outputs: Mutex<artifacts::Artifacts>,
     parallel: std::sync::atomic::AtomicBool,
     access: std::sync::RwLock<()>,
-    builds: Mutex<HashMap<String, Result<CargoBuild, String>>>,
+    builds: Mutex<HashMap<String, Result<CargoBuild, ListingError>>>,
     metadata: Mutex<HashMap<PathBuf, Arc<serde_json::Value>>>,
     listing_only: bool,
     ting: Option<&'a (dyn cjin_ting::Ting + Sync)>,

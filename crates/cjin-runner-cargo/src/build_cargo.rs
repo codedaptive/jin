@@ -5,18 +5,16 @@ use super::cargo_graph::{cargo_graph, Compilation};
 use super::rows_from_dep_info::rows_from_dep_info;
 use super::{Cargo, CargoBuild};
 use cjin_rows::WT;
+use cjin_runner::ListingError;
 use std::path::{Path, PathBuf};
 
-/// Build the package once per invocation and keep each test binary by kind and target,
-/// and the package's local compilation graph. A failed build is an error.
-pub(super) fn build_cargo(runner: &Cargo, root: &str) -> Result<CargoBuild, String> {
+pub(super) fn build_cargo(runner: &Cargo, root: &str) -> Result<CargoBuild, ListingError> {
     runner.prebuild_cargo(&[root.to_owned()]);
     runner.builds.lock().unwrap_or_else(|e| e.into_inner()).get(root).cloned()
-        .unwrap_or_else(|| Err(format!("{root}: cargo built no test target")))
+        .unwrap_or_else(|| Err(format!("{root}: cargo built no test target").into()))
 }
 
 impl Cargo<'_> {
-    /// Builds the packages of `roots` together, one cargo build per workspace, and nothing else (ruling 42).
     pub fn prebuild_cargo(&self, roots: &[String]) {
         let todo: Vec<String> =
             roots.iter().filter(|r| !self.builds.lock().unwrap_or_else(|e| e.into_inner()).contains_key(*r)).cloned().collect();
@@ -34,7 +32,7 @@ impl Cargo<'_> {
         }
     }
 
-    pub(super) fn build_workspace(&self, workspace: &std::path::Path, wanted: &[String]) -> Result<(), String> {
+    pub(super) fn build_workspace(&self, workspace: &std::path::Path, wanted: &[String]) -> Result<(), ListingError> {
         let mut meta = self.workspace_meta(&wanted[0])?;
         if self.reads.is_some() {
             meta = self.hold_target(&wanted[0], meta)?;
@@ -54,10 +52,10 @@ impl Cargo<'_> {
             }
         }
         if ids.is_empty() {
-            return Err(format!("{}: no package of the workspace has its manifest there", wanted.join(", ")));
+            return Err(format!("{}: no package of the workspace has its manifest there", wanted.join(", ")).into());
         }
         let out = self.compile(workspace, &meta, &ids)?;
-        let target = PathBuf::from(meta["target_directory"].as_str().ok_or("missing target directory")?);
+        let target = PathBuf::from(meta["target_directory"].as_str().ok_or_else(|| String::from("missing target directory"))?);
         let compiled = super::compiled_inputs::compiled_inputs(&out, workspace, &target, &meta, self.ctx.evaluator)?;
         self.compiled.lock().unwrap_or_else(|e| e.into_inner()).extend(compiled);
         self.outputs.lock().unwrap_or_else(|e| e.into_inner()).collect(self, workspace, &meta, &out, wanted)?;
