@@ -204,3 +204,13 @@ fn a_refusal_holds_its_test_until_its_inputs_change() {
     assert_eq!(ran(&report), [id("a/test_one.py")]);
     assert_eq!(report.exit, 0);
 }
+
+#[test]
+fn unreadable_blobs_fail_the_call() {
+    let mut repo = Repo::new();
+    repo.edit("a/test_one.py", "2");
+    repo.blobs_fail = Some("git cat-file --batch: its answer ended early".into());
+    let (report, proved) = repo.prove("zut", None, false, false);
+    assert_eq!(proved.unwrap_err(), "4:git cat-file --batch: its answer ended early");
+    assert!(report.ran.is_empty(), "{}", report.text());
+}
