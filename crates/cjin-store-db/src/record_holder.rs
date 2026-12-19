@@ -6,7 +6,9 @@ use cjin_store::Holder;
 pub(super) fn record_holder(store: &dyn RowStore, holder: &Holder) -> Result<(), DbError> {
     let folder = holder.folder.to_string_lossy();
     let key = keys(&["holder", "name", "what", "id"]);
-    for (kind, name) in [("folder", folder.as_ref()), ("commit", holder.commit.as_str())] {
+    for (kind, name) in std::iter::once(("folder", folder.as_ref()))
+        .chain(holder.commit.as_deref().map(|commit| ("commit", commit)))
+    {
         let owner = [("holder", kind), ("name", name)];
         store.delete("holds", &all_eq("holds", &owner)).map_err(Db::kit)?;
         for (what, ids) in [("result", &holder.results), ("receipt", &holder.receipts)] {
