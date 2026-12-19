@@ -38,7 +38,7 @@ pub struct TraceInputs<'a> {
     pub programs: &'a mut std::collections::BTreeMap<std::path::PathBuf, String>,
     pub changed: &'a mut Option<String>,
     pub refusal: &'a mut Option<String>,
-    pub fault: &'a mut Option<String>,
+    pub inputs_not_known: &'a mut Option<String>,
     pub shared: &'a mut BTreeSet<std::path::PathBuf>,
 }
 

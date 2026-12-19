@@ -32,7 +32,7 @@ impl RowSource for Source {
 }
 
 fn classify_run(
-    code: i32, output: &str, untracked: Vec<String>,
+    cases: usize, code: i32, output: &str, untracked: Vec<String>,
     classify: impl FnOnce(crate::TraceInputs<'_>) -> Result<(), String>,
 ) -> (Result<super::TestRun, Box<super::Refused>>, Vec<String>) {
     let tracer = Fake::new([Traced {
@@ -40,40 +40,46 @@ fn classify_run(
         ..Default::default()
     }]);
     let ctx = Execution {
-        config: &Default::default(), tracked: &BTreeSet::new(), evaluator: &Source { untracked },
+        config: &Default::default(), tracked: &["src/a.rs".into(), "docs/b.md".into()].into(), evaluator: &Source { untracked },
         state: Path::new("/state"), tracer: &tracer, tools: None, events: None,
     };
     let case = TestCase {
         id: "p:test".into(), runner: "p".into(), kind: TestKind::Pytest { node: "test.py::test".into() },
     };
     let command = Command {
-        program: "python".into(), cases: 1, args: vec![], cwd: "/repo".into(), env: vec![],
+        program: "python".into(), cases, args: vec![], cwd: "/repo".into(), env: vec![],
         rows: vec![], graph: None, quiet: None, grace: Duration::ZERO,
     };
-    let faults = std::cell::RefCell::new(Vec::new());
-    let result = execute(&ctx, &case, SystemTime::UNIX_EPOCH, command, classify, &|_| {}, &|fault| {
-        faults.borrow_mut().push(fault.to_owned());
+    let notes = std::cell::RefCell::new(Vec::new());
+    let result = execute(&ctx, &case, SystemTime::UNIX_EPOCH, command, classify, &|_| {}, &|note| {
+        notes.borrow_mut().push(note.to_owned());
     });
-    (result, faults.into_inner())
+    (result, notes.into_inner())
 }
 
 #[test]
-fn a_classify_fault_ends_only_a_pass_or_no_result() {
-    let fault = "p:test started /repo/prog, whose dep-info is gone";
-    let fatal = RunError::Fatal(format!("4:{fault}"));
-    for (code, output, expected, notes) in [
-        (0, "1 passed in 0.01s", Err(&fatal), vec![]),
-        (1, "1 failed in 0.01s", Ok("fail"), vec![fault]),
-        (1, "1 error in 0.01s", Ok("error"), vec![fault]),
-        (4, "ERROR: not found: test.py::test", Err(&fatal), vec![]),
+fn unknown_inputs_keep_the_result_and_cover_every_tracked_file() {
+    let note = "/repo/prog (inputs not known): p:test";
+    for (cases, code, output, unknown, expected, notes) in [
+        (1, 0, "1 passed in 0.01s", true, "pass", vec![note]),
+        (1, 1, "1 failed in 0.01s", true, "fail", vec![note]),
+        (1, 1, "1 error in 0.01s", true, "error", vec![note]),
+        (2, 0, "1 passed in 0.01s", true, "pass", vec![note]),
+        (1, 0, "1 passed in 0.01s", false, "pass", vec![]),
     ] {
-        let (result, faults) = classify_run(code, output, vec![], |trace| {
-            *trace.fault = Some(fault.into());
+        let (result, named) = classify_run(cases, code, output, vec![], |trace| {
+            *trace.inputs_not_known = unknown.then(|| note.into());
             Ok(())
         });
         let actual = result.as_ref().map(|run| run.outcome.as_str()).map_err(|r| &r.error);
-        assert_eq!(actual, expected, "{output}");
-        assert_eq!(faults, notes, "{output}");
+        assert_eq!(actual, Ok(expected), "{cases}: {output}");
+        assert_eq!(named, notes, "{cases}: {output}");
+        let run = result.map_err(|r| r.error).unwrap();
+        for file in ["src/a.rs", "docs/b.md"] {
+            let row = Row::new(WT, file, "fixed");
+            assert_eq!(run.group.iter().any(|(_, _, rows)| rows.contains(&row)), unknown, "{file}: {output}");
+            assert!(!run.rows.contains(&row));
+        }
     }
 }
 
@@ -84,7 +90,7 @@ fn execute_keeps_worktree_reads_on_refusal() {
         ("missing test", 4, "ERROR: not found: test.py::test", vec![]),
         ("deselected test", 5, "1 deselected in 0.00s", vec![]),
     ] {
-        let refused = classify_run(code, output, untracked, |_| Ok(())).0.unwrap_err();
+        let refused = classify_run(1, code, output, untracked, |_| Ok(())).0.unwrap_err();
         assert!(matches!(refused.error, RunError::Pending { .. }), "{reason}: {:?}", refused.error);
         assert!(refused.inputs.iter().any(|row| row.kind == WT && row.name == "bin/codeteam-land"), "{reason}");
     }

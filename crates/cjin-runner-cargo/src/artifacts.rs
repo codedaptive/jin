@@ -61,7 +61,9 @@ impl Artifacts {
         Ok(())
     }
 
-    pub(super) fn register(&self, runner: &Cargo, id: &str, launched: &Path, trace: TraceInputs<'_>, learned: &mut BTreeSet<String>) {
+    pub(super) fn register(&self, runner: &Cargo, cases: &[&super::TestCase], launched: &Path, trace: TraceInputs<'_>,
+        known: &BTreeSet<String>, learned: &mut BTreeSet<String>) {
+        let id = &cases[0].id;
         runner.ctx.evaluator.forget();
         let launched = resolved(launched);
         let copies = resolved(&runner.ctx.state.join("bin"));
@@ -121,8 +123,10 @@ impl Artifacts {
                         let path = resolved(&runner.ctx.evaluator.top().join(&row.name));
                         !self.targets.iter().any(|target| path.starts_with(target))
                     })),
-                    Err(ProducerError::DepInfoGone(error)) if producer.program.is_some() =>
-                        append(trace.fault, format!("{id} started {}, and Jin cannot build it again while tests run: {error}", path.display())),
+                    Err(ProducerError::DepInfoGone(_)) if producer.program.as_ref().is_some_and(|p| !known.contains(p)) => {
+                        let ids = cases.iter().map(|case| case.id.as_str()).collect::<Vec<_>>().join(", ");
+                        append(trace.inputs_not_known, format!("{} (inputs not known): results cover every tracked file for {ids}", path.display()));
+                    }
                     Err(error) => *trace.refusal = Some(format!("{id} cannot register {}: {error}", path.display())),
                 }
             }

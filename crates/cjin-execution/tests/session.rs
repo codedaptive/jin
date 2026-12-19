@@ -38,7 +38,7 @@ fn run(
     let mut command = Command { program: "python".into(), cases: 1, args: vec![], cwd: top.into(), env: vec![], rows: vec![], graph: None, quiet: None, grace: std::time::Duration::ZERO };
     let started = begin(&ctx);
     prepare(&evaluator, &mut command);
-    execute(&ctx, &case, started, command, |_| Ok(()), &|_| {}, &|_| {}).map_err(|refused| refused.error)
+    execute(&ctx, &case, started, command, |_| Ok(()), &|_| {}, &|_inputs_not_known| {}).map_err(|refused| refused.error)
 }
 
 fn pending(result: Result<TestRun, RunError>, fault: bool, changed: bool) -> String {

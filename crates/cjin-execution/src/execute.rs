@@ -10,7 +10,7 @@ pub fn execute(
     command: Command,
     classify: impl FnOnce(super::TraceInputs<'_>) -> Result<(), String>,
     protected: &dyn Fn(&str),
-    faulted: &dyn Fn(&str),
+    inputs_not_known: &dyn Fn(&str),
 ) -> Result<TestRun, Box<Refused>> {
     let Command { program, cases, args, cwd, mut env, mut rows, mut graph, quiet, grace } = command;
     rows.push(ctx.evaluator.now(DECL, "platform"));
@@ -49,24 +49,22 @@ pub fn execute(
     if let Some(error) = super::startup_error(&case.id, &run.unseen) {
         return Err(Box::new(Refused { error: RunError::Fatal(error), inputs: Vec::new() }));
     }
-    let (outcome, why, reason) = super::verdict::verdict(case, &run, stopped, stop, limit);
+    let (outcome, why, reason) =super::verdict::verdict(case, &run, stopped, stop, limit);
     let missing = super::missing_test::missing_test(case, &run, &outcome);
     ctx.evaluator.forget();
     let mut shared = std::collections::BTreeSet::new();
     let mut derived = Vec::new();
     let mut built = Vec::new();
-    let (mut changed, mut refusal, mut fault) = (None, None, None);
+    let (mut changed, mut refusal, mut note) = (None, None, None);
     let scans = classify(super::TraceInputs {
         code: run.code, stop, named: &run.named, processes: &run.processes, created: &run.created,
         writes: &run.writes, reads: &mut run.reads, kinds: &mut run.kinds, shared: &mut shared,
         programs: &mut run.programs, rows: &mut derived, built: &mut built, changed: &mut changed, refusal: &mut refusal,
-        fault: &mut fault,
+        inputs_not_known: &mut note,
     });
-    if let Some(fault) = fault {
-        if outcome == "pass" || missing {
-            return Err(Box::new(Refused { error: RunError::Fatal(format!("4:{fault}")), inputs: Vec::new() }));
-        }
-        faulted(&fault);
+    if let Some(text) = &note {
+        built.extend(ctx.tracked.iter().map(|file| ctx.evaluator.now(cjin_rows::WT, file)));
+        inputs_not_known(text);
     }
     let mut read = ctx.read_rows(&run);
     read.rows.extend(derived);
