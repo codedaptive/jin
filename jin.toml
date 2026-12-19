@@ -32,6 +32,7 @@ roots = [
     "crates/cjin-runner-contract",
     "crates/cjin-runner-pytest",
     "crates/cjin-runner-swift",
+    "crates/cjin-store",
     "crates/cjin-store-contract",
     "crates/cjin-store-db",
     "crates/cjin-ting",

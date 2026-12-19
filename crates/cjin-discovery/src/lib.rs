@@ -21,6 +21,7 @@ pub struct Refused {
     pub store: Option<String>,
     pub visited: Vec<String>,
     pub stopped: Option<(String, String)>,
+    pub needs_features: Vec<String>,
 }
 
 pub fn discover_all<'a>(
@@ -41,7 +42,7 @@ pub fn discover_all<'a>(
     for runner in configs {
         for root in runner.roots.iter().map(|r| &r.path) {
             let source = format!("{}:{root}", runner.name);
-            let matching = matching_inventory(db, &source, current)?;
+            let matching = matching_inventory(db, &source, current)?.filter(|inventory| inventory.needs_features.is_some());
             if matching.is_none() && runner.kind == "cargo" {
                 to_build.push(root.clone());
             }
@@ -55,7 +56,10 @@ pub fn discover_all<'a>(
             refused.visited.push(source.clone());
             let matching = found_stored.remove(&source).flatten();
             let (ids, excluded) = match matching {
-                Some(inventory) => (inventory.tests, inventory.ignored),
+                Some(inventory) => {
+                    refused.needs_features.extend(inventory.needs_features.unwrap_or_default());
+                    (inventory.tests, inventory.ignored)
+                }
                 None => {
                     let found = match select(&runner.kind).list(runner, root) {
                         Ok(found) => found,
@@ -111,7 +115,10 @@ pub fn discover_all<'a>(
                             continue;
                         }
                     };
-                    db.save_inventory(&source, &registration_key(&found.rows), &found.rows, &found.tests, &found.ignored)?;
+                    db.save_inventory_needing(
+                        &source, &registration_key(&found.rows), &found.rows, &found.tests, &found.ignored, Some(&found.needs_features),
+                    )?;
+                    refused.needs_features.extend(found.needs_features);
                     relisted.push(source);
                     (found.tests, found.ignored)
                 }
