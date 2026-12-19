@@ -1,7 +1,10 @@
-//! Listing a source and executing an individual case.
 mod bounded;
 mod family;
 pub use family::Family;
+mod reason;
+mod run_reason;
+pub use reason::Reason;
+pub use run_reason::run_reason;
 mod limits;
 mod merged;
 mod arg_max;
@@ -27,20 +30,16 @@ pub struct Discovery {
     pub ignored: Vec<String>,
 }
 
-/// A test's outcome (`pass`, `fail`, `error`), why when it is an error, its output, its duration, and its
-/// registration rows. Only complete runs can supply an outcome.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TestRun {
-    /// Untracked files or directories this test left in the worktree.
     pub leftovers: Vec<String>,
-    /// Largest number of distinct runtime inputs missing from any case in the file.
     pub input_gap: usize,
     pub outcome: String,
+    pub reason: Option<Reason>,
     pub why: String,
     pub output: String,
     pub duration_ms: i64,
     pub rows: Vec<Row>,
-    /// The package's compilation graph, registered through the one group row in `rows`: (name, hash, members).
     pub group: Option<(String, String, Vec<Row>)>,
 }
 

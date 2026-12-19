@@ -39,8 +39,6 @@ impl Tracer for Procio {
         }
         cmd.env.extend(env.iter().map(|(k, v)| (k.into(), v.into())));
         if let Some(tools) = tools {
-            // A nested Jin inherits the outer runner's PATH. Only this run's copies
-            // should take precedence over the installed programs.
             let inherited = std::env::var_os("PATH").unwrap_or_default();
             let outer = std::env::var_os("JIN_TOOLS").map(std::path::PathBuf::from);
             let dirs = std::env::split_paths(&inherited).filter(|dir| Some(dir) != outer.as_ref());
@@ -53,11 +51,8 @@ impl Tracer for Procio {
         }
         static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-        // A short temporary folder of the test's own: Unix socket paths are limited to about 100 bytes, and the
-        // scratch home's folder is long.
         let tmp = std::path::PathBuf::from(format!("/tmp/cj-{}-{n}", std::process::id()));
         let _ = std::fs::create_dir_all(&tmp);
-        // Capture both spellings before the test can remove the folder or replace it.
         let real_tmp = tmp.canonicalize().ok();
         cmd.env.push(("TMPDIR".into(), tmp.clone().into_os_string()));
         let log = std::env::temp_dir().join(format!("cjin-run-{}-{n}.log", std::process::id()));
@@ -117,6 +112,10 @@ impl Tracer for Procio {
         Traced {
             named, programs,
             code,
+            signal: match run.report.outcome {
+                Outcome::KilledByOther { signal } => Some(signal),
+                _ => None,
+            },
             over_limit: matches!(run.report.outcome, Outcome::OverLimit),
             quiet: quiet.is_some() && matches!(run.report.outcome, Outcome::Hung),
             why,

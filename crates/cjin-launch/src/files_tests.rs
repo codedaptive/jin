@@ -27,7 +27,7 @@ fn file_runs_are_not_split_at_the_argument_limit() {
         launch.run(&Memory::default(), "test", &cases, &mut Report::default(), 1, |_| true, |group| {
             calls.lock().unwrap().push(group.len());
             Ok(group.iter().map(|_| TestRun {
-                input_gap: 0, outcome: "pass".into(), why: String::new(), output: String::new(),
+                reason: None, input_gap: 0, outcome: "pass".into(), why: String::new(), output: String::new(),
                 leftovers: vec![], duration_ms: 1, rows: vec![], group: None,
             }).collect())
         }).unwrap();

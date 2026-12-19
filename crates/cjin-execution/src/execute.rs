@@ -1,8 +1,7 @@
 use super::{Command, Execution, Refused, Stop};
 use cjin_cases::{TestCase, TestKind};
-use cjin_outcome::{cargo_outcome, pytest_outcome};
 use cjin_rows::{session, Row, DECL, ENV};
-use cjin_runner::{RunError, TestRun, TEST_DEADLINE};
+use cjin_runner::{RunError, TestRun};
 
 pub fn execute(
     ctx: &Execution<'_>,
@@ -49,17 +48,7 @@ pub fn execute(
     if let Some(error) = super::startup_error(&case.id, &run.unseen) {
         return Err(Refused { error: RunError::Fatal(error), inputs: Vec::new() });
     }
-    let (outcome, why) = match (&case.kind, run.code) {
-        _ if stop == Some(Stop::Bound) => ("error".to_string(), cjin_runner::stopped_at_bound(&case.id, limit)),
-        _ if stopped => ("error".to_string(), format!(
-            "it ran past the {} s limit on one test and was stopped: the test is slow. Make it faster, or split it.",
-            TEST_DEADLINE.as_secs()
-        )),
-        (_, None) => ("error".to_string(), run.why.clone()),
-        (TestKind::Pytest { .. }, code) => pytest_outcome(code, &run.output),
-        (TestKind::Cargo { name, .. }, code) => cargo_outcome(code, &run.output, name),
-        (TestKind::Swift { .. }, code) => (if code == Some(0) { "pass" } else { "fail" }.to_string(), String::new()),
-    };
+    let (outcome, why, reason) = super::verdict::verdict(case, &run, stopped, stop, limit);
     ctx.evaluator.forget();
     let mut shared = std::collections::BTreeSet::new();
     let mut derived = Vec::new();
@@ -137,7 +126,7 @@ pub fn execute(
             return Err(Refused { error: RunError::unknown(&case.id), inputs });
         }
     }
-    Ok(TestRun { input_gap: 0, leftovers, outcome, why, output: run.output, duration_ms: run.wall.as_millis() as i64, rows, group })
+    Ok(TestRun { reason, input_gap: 0, leftovers, outcome, why, output: run.output, duration_ms: run.wall.as_millis() as i64, rows, group })
 }
 
 const IN_PLACE: &[&str] = &["cc", "c++", "clang", "clang++", "ld", "ld64", "xcrun", "ar"];
