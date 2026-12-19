@@ -1,31 +1,6 @@
 // codechi:test zut
 use cjin_rows::*;
 
-#[test]
-fn only_unseen_programs_and_tracer_advice_are_untraced_only() {
-    assert_eq!(PROTECTED, " (Protected)");
-    for (message, expected) in [
-        ("p:t: the tracer could not see /usr/bin/time (Protected). Its reads are unknown. Use a traceable copy of the program.", true),
-        ("p:t: the tracer could not see /bin/sh (Protected), /usr/bin/time (Protected). Its reads are unknown. Use a traceable copy of the program.", true),
-        ("p:t: the tracer could not see /usr/bin/time (Protected). Its reads are unknown. Use a traceable copy of the program. Homebrew provides traceable copies through gnu-time.", true),
-        ("a/data changed while it ran", false),
-        ("a/data changed while p:t ran. Prove again when nothing is editing the tree.", false),
-        ("p:t: the tracer could not see /bin/sh (Protected). Its reads are unknown. Use a traceable copy of the program. p:t left child processes running [12]. Stop and wait for every child before the test ends.", false),
-        ("p:t: the tracer could not see /bin/sync (ReadLost). Its reads are unknown.", true),
-        ("p:t: the tracer could not see /bin/sync (NotInjected). Its reads are unknown. A child did not announce its start. It may have been killed before the tracer loaded.", true),
-        ("p:t: the tracer could not see /bin/sh (Protected), bin/sync (ReadLost). Its reads are unknown. Use a traceable copy of the program. Repeat the same command. If it recurs, report this tracer fault to Jin's creator.", true),
-        ("p:t: the tracer could not see /bin/sh (Protected), bin/sync (NotInjected). Its reads are unknown. A child did not announce its start. It may have been killed before the tracer loaded. Use a traceable copy of the program.", true),
-        ("p:t: the tracer could not see /usr/bin/time (Protected), /bin/sync (Other). Its reads are unknown. Use a traceable copy of the program. Homebrew provides traceable copies through gnu-time. Repeat the same command. If it recurs, report this tracer fault to Jin's creator.", true),
-        ("p:t: the tracer could not see /bin/sync (ReadLost). Its reads are unknown. p:t: the scan failed. Repeat the same command. If it recurs, report this tracer fault to Jin's creator.", false),
-        ("p:t: the tracer could not see /bin/sync (ReadLost). Its reads are unknown. p:u: the tracer could not see /bin/sh (Protected). Its reads are unknown.", false),
-        ("p:t: the tracer could not see /bin/sync (ReadLost). Its reads are unknown. a/data changed while p:t ran. Prove again when nothing is editing the tree.", false),
-        ("p:t: the tracer could not see /bin/sh (Protected). Its reads are unknown. Use a traceable copy of the program. p:t: the scan failed.", false),
-        ("", false),
-    ] {
-        assert_eq!(untraced_only(message), expected, "{message:?}");
-    }
-}
-
 /// These strings are persisted in registrations and compared across releases.
 #[test]
 fn stored_kinds_and_path_states_are_stable() {

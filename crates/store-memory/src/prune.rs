@@ -41,7 +41,12 @@ fn prune_test(
             (obs.id.clone(), key.clone(), obs.outcome.clone(), *forgotten)
         }))
         .collect();
-    let (mut removed, mut unused) = to_remove(&codes, &results, held);
+    let Ok((mut removed, mut unused)) = to_remove(&codes, &results, held, |id| {
+        Ok::<_, std::convert::Infallible>(selected(&state.runs, target)
+            .flat_map(|(_, runs)| runs)
+            .find(|(obs, _, _)| obs.id == id)
+            .map(|(_, _, output)| output.clone()))
+    });
     if let Some(released) = only {
         removed.retain(|id| released.contains(id));
         unused.retain(|code| {
