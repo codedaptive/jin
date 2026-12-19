@@ -1509,6 +1509,9 @@ record it cannot read, a database it cannot open, a database a newer Jin wrote, 
   or saved it;
 - every result that a receipt still in the store rests on.
 
+A result `forget` cleared is kept by none of these, a receipt resting on it and a live branch or folder included
+(rule 9.27): `forget` says the next `prove` decides afresh, and a kept result would answer instead.
+
 A dispute is kept whole while any of its results is kept: every result on its code, the pass included.
 
 For each node and level it keeps the receipts on the 5 newest codes they were written on, the receipts a live branch
