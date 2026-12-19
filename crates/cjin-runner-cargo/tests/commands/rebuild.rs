@@ -47,6 +47,7 @@ esac"#));
         (Some(lost), true, faults.clone()),
         (Some(lost), false, faults),
         (Some("/x/tool (TraceForbidden)"), true, vec![]),
+        (None, false, vec![]),
     ] {
         let store = Memory::default();
         let mut rebuilt = recompiled(&fresh);

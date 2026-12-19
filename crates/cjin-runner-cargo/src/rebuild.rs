@@ -36,11 +36,11 @@ impl Cargo<'_> {
         let mut cleaned = BTreeSet::new();
         loop {
             let started = SystemTime::now();
-            let mut trace = self.trace_build(workspace, &args, roots)?;
+            let (mut trace, unseen) = self.trace_build(workspace, &args, roots)?;
             trace.output = super::library::archives(&trace.output, Some(&trace))?;
             self.ctx.evaluator.forget();
             let units = Compilation::from_output(meta, &trace.output)?;
-            let (missing, unobserved) = self.verify(&units, &trace, started, meta)?;
+            let (missing, unobserved) = self.verify(&units, &trace, unseen, started, meta)?;
             if missing.is_empty() {
                 return Ok((trace.output, unobserved));
             }
@@ -54,7 +54,7 @@ impl Cargo<'_> {
         }
     }
 
-    fn trace_build(&self, workspace: &Path, args: &[String], roots: &[String]) -> Result<Traced, String> {
+    fn trace_build(&self, workspace: &Path, args: &[String], roots: &[String]) -> Result<(Traced, bool), String> {
         let mut keep = flags(&self.ctx);
         keep.retain(|key| !WRAPPERS.contains(&key.as_str()));
         keep.extend(["CARGO_TARGET_DIR", "CARGO_BUILD_TARGET_DIR", "CARGO_NET_OFFLINE", "CARGO_BUILD_TARGET",
@@ -75,6 +75,7 @@ impl Cargo<'_> {
             return Err(format!("4:the Cargo build passed its deadline and was stopped with every process it started; \
                 nothing it built was used ({reason}). Slower path: a longer [limits] build."));
         }
+        let unseen = !trace.unseen.is_empty();
         trace.unseen.retain(|entry| cjin_tracer::accepted_unseen(entry).is_none());
         self.protected.lock().unwrap_or_else(|e| e.into_inner()).extend(cjin_execution::take_protected(&mut trace.unseen));
         for entry in &trace.unseen {
@@ -89,7 +90,7 @@ impl Cargo<'_> {
             let tail: Vec<_> = trace.output.lines().filter(|l| !l.starts_with("{\"reason\":\"compiler-artifact\"")).rev().take(10).collect();
             return Err(format!("Cargo build failed {}: {}", trace.why, tail.join("\n")));
         }
-        Ok(trace)
+        Ok((trace, unseen))
     }
 }
 
