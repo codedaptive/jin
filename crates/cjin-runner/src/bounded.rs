@@ -25,30 +25,40 @@ pub enum Waited {
     Exited(ExitStatus),
     Limit,
     Quiet,
+    Told,
 }
 
 pub fn wait_watched(child: &mut Child, limit: Duration, quiet: Option<(&Watch, Duration)>) -> Result<Waited, String> {
     let end = Instant::now() + limit;
     let mut family = crate::Family::default();
     let mut next_look = Instant::now();
-    loop {
+    let waited = loop {
         if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
-            return Ok(Waited::Exited(status));
+            break Waited::Exited(status);
+        }
+        if crate::stop_due() {
+            break Waited::Told;
         }
         if Instant::now() >= end {
-            stop_family(child, &mut family);
-            return Ok(Waited::Limit);
+            break Waited::Limit;
         }
         if quiet.is_some_and(|(watch, most)| watch.quiet() >= most) {
-            stop_family(child, &mut family);
-            return Ok(Waited::Quiet);
+            break Waited::Quiet;
         }
         if Instant::now() >= next_look {
             family.look(child.id());
             next_look = Instant::now() + Duration::from_millis(250);
         }
         std::thread::sleep(Duration::from_millis(10));
+    };
+    let ended_after_stop = crate::stop_requested();
+    if !matches!(waited, Waited::Exited(_)) {
+        stop_family(child, &mut family);
     }
+    if ended_after_stop {
+        crate::note_run_end();
+    }
+    Ok(waited)
 }
 
 pub fn own_group(command: &mut Command) -> &mut Command {

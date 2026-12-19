@@ -17,8 +17,7 @@ fn run_verb(args: &[String]) -> i32 {
     };
     if asks(rest) {
         if let Some(text) = help(verb) {
-            println!("{text}");
-            return 0;
+            return crate::answer::answer(&format!("{text}\n"), 0);
         }
     }
     match verb {
@@ -39,13 +38,13 @@ fn run_verb(args: &[String]) -> i32 {
     }
 }
 
-/// Print Cargo's version and the release build ID, followed by usage for help requests.
 fn version(with_usage: bool) -> i32 {
-    println!("cjin {} ({})", env!("CARGO_PKG_VERSION"), option_env!("CJIN_BUILD").unwrap_or("dev"));
+    let mut text = format!("cjin {} ({})\n", env!("CARGO_PKG_VERSION"), option_env!("CJIN_BUILD").unwrap_or("dev"));
     if with_usage {
-        println!("{USAGE}");
+        text.push_str(USAGE);
+        text.push('\n');
     }
-    0
+    crate::answer::answer(&text, 0)
 }
 
 fn usage(why: &str, help: &str) -> i32 {
