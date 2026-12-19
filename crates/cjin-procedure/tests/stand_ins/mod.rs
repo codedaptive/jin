@@ -172,6 +172,20 @@ impl Repo {
     }
 
     #[allow(dead_code)]
+    pub fn prove_picked_on_clock(&self, clock: &AtomicU64) -> (Report, Result<Proved, String>) {
+        self.with_world(|world| {
+            let ask = Ask {
+                include_ignored: self.include_ignored,
+                level: "zut".into(), zone: Some("a".into()), base: "HEAD".into(),
+                plan: false, full: false, because: "asked".into(), jobs: self.jobs,
+            };
+            let mut report = Report::default();
+            let result = cjin_procedure::prove_on_clock(world, &ask, &mut report, &|| Duration::from_secs(clock.load(Ordering::SeqCst)));
+            (report, result)
+        })
+    }
+
+    #[allow(dead_code)]
     pub fn proven(&self, level: &str, zone: Option<&str>) -> (Report, Result<(), String>) {
         self.with_world(|world| {
             let mut report = Report::default();
