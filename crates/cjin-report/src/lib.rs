@@ -1,6 +1,11 @@
 mod bound_message;
 use bound_message::bound_message;
 mod json;
+mod tool_fault;
+#[cfg(test)]
+mod tool_fault_tests;
+pub use tool_fault::ToolFault;
+mod settle;
 pub mod finish;
 use cjin_cases::TestCase;
 use serde_json::json;
@@ -68,6 +73,7 @@ pub struct Report {
     pub pending: Vec<(TestCase, Vec<String>)>,
     pub left_out: Vec<(String, String)>,
     pub size: Option<String>,
+    pub fault: Option<ToolFault>,
     pub refusal: Option<String>,
     pub findings: Vec<String>,
     pub feedback: Vec<Feedback>,
@@ -117,6 +123,7 @@ impl Report {
         lines.extend(self.findings.iter().map(|f| format!("finding: {f}")));
         lines.extend(self.feedback.iter().map(|f| f.text()));
         lines.push(self.summary());
+        lines.extend(self.fault.iter().map(ToolFault::line));
         lines.join("\n")
     }
 

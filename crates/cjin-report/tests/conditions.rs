@@ -136,26 +136,65 @@ fn bounds_the_display_suffix_by_lines_and_bytes() {
 #[test]
 fn tracer_faults_then_refusals_then_failures_then_work_left_then_success() {
     use cjin_report::finish::exit_code;
-    let mut report = Report::default();
-    assert_eq!(exit_code(&report, false), 0);
-    report.remaining = 1;
-    assert_eq!(exit_code(&report, false), 5);
-    report.remaining = 0;
-    let case = TestCase {
-        id: "p:x".into(),
-        runner: "p".into(),
-        kind: TestKind::Pytest { node: "x".into() },
-    };
-    report.answered.push((case, Answer { outcome: "fail".into(), result_id: "r".into(), message: String::new() }));
-    assert_eq!(exit_code(&report, false), 1);
-    report.remaining = 1;
-    assert_eq!(exit_code(&report, false), 1, "a failure outranks work left to run (ruling 49)");
-    report.refusal = Some("unseen".into());
-    assert_eq!(exit_code(&report, false), 3);
-    assert_eq!(exit_code(&report, true), 4);
-    report.answered.clear();
-    assert_eq!(exit_code(&report, false), 3);
-    assert_eq!(exit_code(&report, true), 4);
+    for (name, failure, refusal, fault, tracer, remaining, expected) in [
+        ("success", false, false, false, false, 0, 0),
+        ("remaining", false, false, false, false, 1, 5),
+        ("failure and remaining", true, false, false, false, 1, 1),
+        ("failure and refusal", true, true, false, false, 1, 1),
+        ("failure and tracer", true, false, false, true, 0, 1),
+        ("ran failure and tracer", true, false, false, true, 0, 1),
+        ("failure and fault", true, false, true, false, 0, 1),
+        ("refusal", false, true, false, false, 0, 4),
+        ("tracer", false, false, false, true, 0, 4),
+        ("fault", false, false, true, false, 0, 4),
+    ] {
+        let mut report = Report { remaining, ..Default::default() };
+        if failure {
+            let case = TestCase { id: "p:x".into(), runner: "p".into(), kind: TestKind::Pytest { node: "x".into() } };
+            if name == "ran failure and tracer" {
+                report.ran.push(Ran { case, outcome: "fail".into(), why_error: String::new(), seconds: 0., result_id: "r".into(),
+                    output: String::new(), rows: vec![], reads: vec![], compiled: Default::default(), why: vec![], duration_ms: 0 });
+            } else {
+                report.answered.push((case, Answer { outcome: "fail".into(), result_id: "r".into(), message: String::new() }));
+            }
+        }
+        report.refusal = refusal.then(|| "unseen".into());
+        report.fault = fault.then(|| cjin_report::ToolFault::new("git", "run git"));
+        assert_eq!(exit_code(&report, tracer), expected, "{name}");
+    }
+}
+
+#[test]
+fn settle_records_the_first_fault_and_the_exit() {
+    for (name, refusal, tracer, initial, expected_reason, expected_exit) in [
+        ("refusal", true, false, None, Some("internal"), 4),
+        ("tracer", false, true, None, Some("internal"), 4),
+        ("first fault", true, true, Some("git"), Some("git"), 4),
+        ("no fault", false, false, None, None, 0),
+    ] {
+        let mut report = Report { refusal: refusal.then(|| "unseen".into()),
+            fault: initial.map(|reason| cjin_report::ToolFault::new(reason, "run git")), ..Default::default() };
+        assert_eq!(cjin_report::finish::settle(&mut report, tracer), expected_exit, "{name}");
+        assert_eq!(report.exit, expected_exit, "{name}");
+        assert_eq!(report.fault.as_ref().map(|f| f.reason.as_str()), expected_reason, "{name}");
+        if initial.is_none() && expected_reason.is_some() {
+            assert_eq!(report.fault.as_ref().unwrap().slower_path, "the tests run by their own tool, without Jin", "{name}");
+        }
+    }
+}
+
+#[test]
+fn report_fault_is_last_in_text_and_structured_in_json() {
+    for (name, fault, expected_line, expected_json) in [
+        ("fault", Some(cjin_report::ToolFault::new("git", "run git")),
+         "tool fault: git; slower path: run git", serde_json::json!({"reason": "git", "slower_path": "run git"})),
+        ("none", None, "0 tests: 0 answered, 0 ran, 0 remaining. exit 0", serde_json::Value::Null),
+    ] {
+        let report = Report { fault, ..Default::default() };
+        assert_eq!(report.text().lines().last(), Some(expected_line), "{name}");
+        let value: serde_json::Value = serde_json::from_str(&report.json()).unwrap();
+        assert_eq!(value.get("fault"), Some(&expected_json), "{name}");
+    }
 }
 
 #[test]
@@ -166,7 +205,7 @@ fn refusal_keeps_counts_findings_and_tests_without_a_result() {
         kind: TestKind::Pytest { node: "t".into() },
     };
     let report = Report {
-        exit: 3,
+        exit: 4,
         inventory: 1,
         remaining: 1,
         pending: vec![(case, vec!["new test".into()])],
@@ -178,10 +217,10 @@ fn refusal_keeps_counts_findings_and_tests_without_a_result() {
     assert_eq!(
         value,
         serde_json::json!({
-            "exit": 3, "inventory": 1, "answered": 0, "ran": 0, "remaining": 1,
+            "exit": 4, "inventory": 1, "answered": 0, "ran": 0, "remaining": 1,
             "tests": [{"test": "p:t", "outcome": "unproven", "result_id": null, "answered": false,
                        "disputed": false, "seconds": 0.0, "why": ["new test"]}],
-            "refusal": "cannot proceed", "findings": ["one finding"], "feedback": [],
+            "refusal": "cannot proceed", "fault": null, "findings": ["one finding"], "feedback": [],
             "receipts": [], "not_run": [], "left_out": [], "planned": [], "size": null
         })
     );
