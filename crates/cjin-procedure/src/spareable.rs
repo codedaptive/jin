@@ -1,4 +1,4 @@
-use crate::{answer_of, World};
+use crate::{stored_answer::stored_answer, World};
 use cjin_report::Answer;
 use cjin_rows::{LIST, STAT, WT};
 use std::collections::BTreeMap;
@@ -16,7 +16,7 @@ impl World<'_> {
             let newest_rows = regs.latest_key.get(test).and_then(|key| regs.by_test.get(test)?.get(key));
             let built = newest_rows.is_some_and(|rows| cjin_diff::built(rows, &groups).iter().any(|r| changed.contains(&r.name)));
             let newest = regs.latest_key.get(test).and_then(|key| observations.get(&(test.clone(), key.clone())));
-            let Some(passed) = newest.and_then(|found| answer_of(&found.iter().collect::<Vec<_>>()))
+            let Some(passed) = stored_answer(newest.into_iter().flatten(), |id| self.store.output_for(id))?
                 .filter(|answer| answer.outcome == "pass") else { continue };
             let own_file = crate::write::file_of(self, test)?;
             let read = regs.by_test.get(test).into_iter().flatten()

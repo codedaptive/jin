@@ -14,3 +14,4 @@ Data. Reports describe executed tests separately from cached answers.
 | `Report::text, json` | A total that is not known (a listing failed) is never printed | `cjin-procedure: a_total_that_is_not_known_is_not_printed` |
 | `Report::text` | Ruling 85: a run answered by a receipt counts the receipt's tests as answered in its last line, and says how many were by receipt | `cjin-acceptance: trial3::r85_a_run_held_by_a_receipt_counts_its_tests_as_answered` |
 | `Report::text` | Trial 3, item 6: a plan with no size line ends saying nothing would run, never pointing at a size line; a plan line that runs nothing (no test, not yet known, cannot be known) starts `plan`, not `would run` | `cjin-acceptance: trial3::item_6_a_plan_with_no_size_line_does_not_point_at_one` |
+| `Report::text, json`, `finish::exit_code` | 4.23: skipped tests are named together and counted separately from runs, never as failures. | `skips_are_named_once_and_not_failures` |
