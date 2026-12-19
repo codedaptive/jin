@@ -395,7 +395,8 @@ it as one.
 
 - **It is never the same between calls.** Jin cannot show that what it cannot read is unchanged, so an unreadable
   state never compares the same, not even to an earlier unreadable state. A result, a receipt or a listing that
-  depends on such a path does not hold at the next call. Its tests run fresh where they are picked (rule 12.3).
+  depends on such a path does not hold at the next call. Its tests run fresh where they are picked (rule 12.3), and a
+  test whose failure, error or dispute depends on it is picked (rule 6.7).
 - **While a run runs, it is no change.** A path that stays unreadable from the start of a run to its end is not a file
   that changed while the run ran (rule 12.2), so the run is kept: a failure stands (rule 4.21), and a pass is saved but
   holds at no later call, as above. A path that becomes readable or unreadable during the run has changed.
@@ -486,10 +487,17 @@ selected. A reach Ting is sure of always selects. [r39, r43]
 the code shipped under the earlier tests, and that state is trusted. The full run is the one exception (rule 5.5).
 [r21, r28]
 
-A test whose newest stored result Jin has but cannot read or use (rule 12.3) is not a test with no stored result:
-that result may be a failure. It is picked wherever its node is in scope (rule 6.1), whether or not the change reaches
-it, and its run replaces the record. Until it has a result Jin can read, no receipt is written for its node (rule
-4.7), so a failure Jin cannot read is never covered by a pass. [answer]
+This spares only a test with no stored result Jin knows of. It never spares a test whose newest stored result is,
+or may be, a failure, error or dispute that Jin cannot show answers now:
+
+- a newest record Jin cannot read or use (rule 12.3);
+- a newest failure, error or dispute that does not hold now, whatever stopped it holding: its code or tool versions
+  changed, a path it depends on is unreadable (rule 4.25), or the check of stored results reached its deadline before
+  it (rule 10.13).
+
+Such a test is picked wherever its node is in scope (rule 6.1), whether or not the change reaches it, and its run
+replaces what was stored. Until it has a result Jin can read and that holds, no receipt is written for its node (rule
+4.7). So a failure stops answering only when a run of its test replaces it, or `forget` clears it (rule 9.27). [answer]
 
 6.8 A test picked by its own id (rules 6.5 and 6.6) may be gone: no listing names it now, though its file is there,
 changed or not. Its id was made when the tests were collected (a generated parameter), or the test was removed. A run
@@ -1208,7 +1216,7 @@ test). Output read after a program exits is the one exception (rule 10.12): that
 | A call to git | 60 seconds | The tool fault `git`, naming the git command. The slower path is the same command once git answers. |
 | Reading the store | 60 seconds altogether in a call (rule 12.3) | The store is unusable for the rest of the call (rule 12.3). |
 | One write to the store | 60 seconds | The same (rule 12.3). |
-| Checking stored results, receipts and listings against the folder before the first launch, a listing's walk of the folders under its root included (rule 11.6) | 60 seconds of checking altogether in a call | Every result, receipt and listing already confirmed stands, and is used as if the check had finished: the check is never thrown away. Only what is not yet checked is missing, for the rest of the call: its tests run fresh where they are picked, no receipt answers from it (rule 12.3), and a listing not checked is made afresh. Nothing checks it later in the call; the next call checks it afresh. The run goes on. The output says once how many stored results the call had to check, how many were checked, the seconds of checking this deadline counted, and which node and level the check had reached. Each time this deadline is reached it is written to the fault log as `check-deadline` (rule 13.5), and the exit code does not change. The acceptance suite holds a case with a store of 100,000 results whose check ends without reaching this deadline. Two readings are not part of this check and are never cut short by it: the declared `outside` files read as they are now (rule 8.2), since every check and every new result is compared against them, and a failed listing's look for gone files (rule 11.6), since it runs only after a listing failed and what it finds can decide the exit. |
+| Checking stored results, receipts and listings against the folder before the first launch, a listing's walk of the folders under its root included (rule 11.6) | 60 seconds of checking altogether in a call | Every result, receipt and listing already confirmed stands, and is used as if the check had finished: the check is never thrown away. Only what is not yet checked is missing, for the rest of the call: its tests run fresh where they are picked, a test whose unchecked newest result is or may be a failure, error or dispute is picked (rule 6.7), no receipt answers from it (rule 12.3), and a listing not checked is made afresh. Nothing checks it later in the call; the next call checks it afresh. The run goes on. The output says once how many stored results the call had to check, how many were checked, the seconds of checking this deadline counted, and which node and level the check had reached. Each time this deadline is reached it is written to the fault log as `check-deadline` (rule 13.5), and the exit code does not change. The acceptance suite holds a case with a store of 100,000 results whose check ends without reaching this deadline. Two readings are not part of this check and are never cut short by it: the declared `outside` files read as they are now (rule 8.2), since every check and every new result is compared against them, and a failed listing's look for gone files (rule 11.6), since it runs only after a listing failed and what it finds can decide the exit. |
 | Writing the answer to standard output | 60 seconds altogether in a call, whatever `--within` says, since the work it bounds is done | The tool fault `output-blocked`, unless a stop outranks it (rule 9.1). Jin stops writing, and says so once on standard error and in the fault log (rule 13.5). Results are saved as each run ends (rule 12.2), so the same command answers from them without running the tests again. A reader that closes its end is not this: Jin stops writing and exits as the call would have, with no fault, as when the answer is cut short by `head`. A stop signal while writing is rule 10.10's stop. |
 | The whole call | Only `--within` (rules 10.1 to 10.3) | Exit 5, or the tool fault `no-progress` (rule 10.5). |
 
@@ -1643,7 +1651,9 @@ record it cannot read, a database it cannot open, a database a newer Jin wrote, 
   needs the results the newest call in it confirmed or saved; a live branch needs those the newest call at its tip
   commit confirmed or saved. Jin keeps, with each result, the folders and commits of the newest calls that confirmed
   or saved it;
-- every result that a receipt still in the store rests on.
+- every result that a receipt still in the store rests on;
+- each test's newest result when it is a failure, error or dispute, whatever code or versions made it: rule 6.7 picks
+  the test by it, so removing it would let the failure go unseen.
 
 A result `forget` cleared is kept by none of these, a receipt resting on it and a live branch or folder included
 (rule 9.27): `forget` says the next `prove` decides afresh, and a kept result would answer instead.
