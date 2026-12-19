@@ -13,8 +13,6 @@ mod prune;
 mod place;
 #[path = "cached_build.rs"]
 mod cached_build;
-#[path = "clear.rs"]
-mod clear;
 #[path = "fill.rs"]
 mod fill;
 

@@ -1,5 +1,8 @@
 use std::fs::DirEntry;
 
+pub(super) const RESERVED: &[&str] = &[".cjin-lock", ".cjin-holder", ".cjin-folder"];
+
 pub(super) fn reserved(entry: &DirEntry) -> bool {
-    matches!(entry.file_name().to_str(), Some(".cjin-lock" | ".cjin-holder" | ".cjin-folder" | cjin_runner::FILLING))
+    let name = entry.file_name();
+    name == cjin_runner::FILLING || RESERVED.iter().any(|&kept| name == kept)
 }

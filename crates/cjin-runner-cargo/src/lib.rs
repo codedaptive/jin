@@ -1,5 +1,4 @@
 mod cache_dir;
-mod clear_target;
 mod reserved;
 mod fill_empty;
 mod hold_target;

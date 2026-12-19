@@ -16,7 +16,7 @@ impl TestBuilds {
         fs::write(key.join(".cjin-folder"), self.top.to_string_lossy().as_bytes()).map_err(error)?;
         let (path, lock) = acquire(&key.join(package_name(root))).map_err(error)?;
         if path.join(FILLING).try_exists().map_err(error)? {
-            super::clear::clear(&path).map_err(error)?;
+            cjin_runner::clear_except(&path, &[".cjin-lock"]).map_err(error)?;
         }
         let empty = fs::read_dir(&path).map_err(error)?.all(|e| e.is_ok_and(|f| f.file_name() == ".cjin-lock"));
         let origin = if empty { self.fill(root, &path).map_err(error)? } else { None };
