@@ -2,7 +2,7 @@ use cjin_store::{Store, Unusable};
 use std::sync::{Mutex, PoisonError};
 
 pub struct MissingStore<'a> {
-    inner: &'a (dyn Store + Sync),
+    pub(super) inner: &'a (dyn Store + Sync),
     unusable: Mutex<Option<String>>,
     unread: Mutex<Option<String>>,
 }

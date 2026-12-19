@@ -82,6 +82,10 @@ pub struct Repo {
     pub listing_rows: bool,
     pub prepared: Mutex<Vec<usize>>,
     pub store: Memory,
+    pub call: Option<i64>,
+    pub closed: Mutex<Vec<(i64, Option<cjin_store::Holder>)>>,
+    pub pruned: Mutex<Vec<cjin_store::Prune>>,
+    pub live: Result<Option<cjin_repo::LiveSet>, String>,
     pub requested_blobs: Mutex<Vec<String>>,
     pub asked: Mutex<Vec<String>>,
     pub holders: BTreeMap<String, String>,
@@ -126,6 +130,7 @@ impl Repo {
             lists: BTreeMap::new(),
             newest_unusable: Vec::new(),
             store: Memory::default(),
+            call: None, closed: Mutex::default(), pruned: Mutex::default(), live: Ok(None),
             requested_blobs: Mutex::default(),
             asked: Mutex::default(),
             holders: BTreeMap::new(),
@@ -209,6 +214,7 @@ impl Repo {
             sparse: self.sparse.iter().cloned().collect(),
             blobs: self.blobs.clone(),
             fails: self.git_fails.clone(),
+            live: &self.live,
         };
         let files: BTreeMap<String, Row> = if self.listing_rows {
             self.outcomes.keys().map(|test| {
@@ -229,11 +235,11 @@ impl Repo {
         let mut disk = self.states.clone();
         disk.retain(|file, _| !self.sparse.contains(file));
         let rows = States(disk, self.top.clone(), self.outside.clone());
-        let refusing = refusing::Refusing(&self.store, self.refuse, &self.asked, &self.unreadable, &self.unusable, &self.unusable_at, &self.save_fails, Mutex::new(None), Mutex::new(false), &self.newest_unusable, &self.unreadable_output);
+        let refusing = refusing::Refusing(&self.store, self.refuse, &self.asked, &self.unreadable, &self.unusable, &self.unusable_at, &self.save_fails, Mutex::new(None), Mutex::new(false), &self.newest_unusable, &self.unreadable_output, &self.closed, &self.pruned);
         let store: &(dyn cjin_store::Store + Sync) = &refusing;
         let ready = |_: std::time::Duration| self.budget.is_none_or(|budget| runners.started.load(std::sync::atomic::Ordering::SeqCst) < budget);
         let world = World {
-            top: &self.top, config: &config, store, ting: &ting, repo: &repo, runners: &runners,
+            top: &self.top, call: self.call, config: &config, store, ting: &ting, repo: &repo, runners: &runners,
             rows: &rows, platform: "test", ready: &ready, fits: &ready, say: &|line: &str| self.said.lock().unwrap().push(line.to_string()),
         };
         act(&world)
@@ -387,6 +393,7 @@ struct SparseRepo<'a> {
     sparse: BTreeSet<String>,
     blobs: BTreeMap<String, String>,
     fails: BTreeMap<&'static str, String>,
+    live: &'a Result<Option<cjin_repo::LiveSet>, String>,
 }
 
 impl SparseRepo<'_> {
@@ -396,6 +403,9 @@ impl SparseRepo<'_> {
 }
 
 impl Repository for SparseRepo<'_> {
+    fn live_set(&self, _: &Path) -> Result<Option<cjin_repo::LiveSet>, String> {
+        self.live.clone()
+    }
     fn files(&self, top: &Path) -> Result<Files, String> {
         self.fail("files")?;
         self.inner.files(top)

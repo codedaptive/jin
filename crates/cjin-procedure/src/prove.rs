@@ -4,6 +4,7 @@ use crate::wide_reason::TING;
 use crate::failing::failing;
 use crate::spare::spare_unlisted;
 use crate::holds::broken;
+use crate::kept::Kept;
 use crate::known::Known;
 use crate::level::Step;
 use crate::scope::Scope;
@@ -12,6 +13,7 @@ use crate::{Ask, Proved, World};
 use cjin_nodes::ROOT;
 use cjin_report::Report;
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Mutex;
 
 #[derive(Clone)]
 pub(crate) enum Decision {
@@ -23,6 +25,7 @@ pub(crate) struct Run<'a> {
     pub missing: &'a MissingStore<'a>,
     pub world: &'a World<'a>,
     pub ask: &'a Ask,
+    pub kept: &'a Mutex<Kept>,
     pub scope: Scope,
     pub left: BTreeMap<(String, String), BTreeSet<String>>,
     pub decided: BTreeMap<(String, String), Decision>,
@@ -42,15 +45,16 @@ pub(crate) struct Run<'a> {
 }
 
 pub fn prove(world: &World, ask: &Ask, report: &mut Report) -> Result<Proved, String> {
+    let kept = Mutex::new(Kept::default());
     let missing = MissingStore::new(world.store);
     let world = &World { store: &missing, ..*world };
     let fallback = |reason: String, report: &mut Report| {
         crate::stop_ending::stop_ending(&reason, report)
-            .unwrap_or_else(|| attempt(world, &missing, ask, Some(reason), report))
+            .unwrap_or_else(|| attempt(world, &missing, &kept, ask, Some(reason), report))
     };
     let result = match world.ting.ready() {
         Err(reason) => fallback(reason.to_string(), report),
-        Ok(()) => match attempt(world, &missing, ask, None, report) {
+        Ok(()) => match attempt(world, &missing, &kept, ask, None, report) {
             Err(error) if error.starts_with(TING) => {
                 *report = Report::default();
                 fallback(error[TING.len()..].to_string(), report)
@@ -60,13 +64,23 @@ pub fn prove(world: &World, ask: &Ask, report: &mut Report) -> Result<Proved, St
     };
     world.runners.finish();
     report.findings.extend(world.runners.notes());
+    if !ask.plan {
+        crate::retain::retain(world, report, &kept.into_inner().unwrap_or_else(|e| e.into_inner()));
+    }
     if let Some(line) = missing.said() {
         (world.say)(&line);
     }
     result
 }
 
-fn attempt(world: &World, missing: &MissingStore, ask: &Ask, wide: Option<String>, report: &mut Report) -> Result<Proved, String> {
+fn attempt(
+    world: &World,
+    missing: &MissingStore,
+    kept: &Mutex<Kept>,
+    ask: &Ask,
+    wide: Option<String>,
+    report: &mut Report,
+) -> Result<Proved, String> {
     let scope = Scope::open(world, ask, wide, &mut report.findings)?;
     report.wide = scope.wide.clone();
     let ignored = crate::ignored::stored_ignored(world)?;
@@ -75,6 +89,7 @@ fn attempt(world: &World, missing: &MissingStore, ask: &Ask, wide: Option<String
         unsettled.retain(|test| !ignored.contains(test));
     }
     let mut run = Run {
+        kept,
         ignored,
         missing,
         world, ask, scope, decided: BTreeMap::new(), order: Vec::new(), listed: BTreeMap::new(), unlisted: Vec::new(), prepared: BTreeMap::new(), product: BTreeSet::new(),

@@ -1,8 +1,24 @@
 use super::MissingStore;
 use cjin_rows::Row;
-use cjin_store::{Faults, Finding, History, Invocation, PendingTests};
+use cjin_store::{Faults, Finding, History, Holder, Invocation, OpenCall, PendingTests, Prune};
 
 impl History for MissingStore<'_> {
+    fn start_call(&self, pid: u32, started_ms: i64) -> Result<i64, String> {
+        self.inner.start_call(pid, started_ms)
+    }
+
+    fn unclosed_calls(&self) -> Result<Vec<OpenCall>, String> {
+        Ok(self.read(|s| s.unclosed_calls()))
+    }
+
+    fn close_call(&self, id: i64, holder: Option<&Holder>) -> Result<(), String> {
+        self.write((), |s| s.close_call(id, holder))
+    }
+
+    fn prune(&self, prune: &Prune) -> Result<(), String> {
+        self.write((), |s| s.prune(prune))
+    }
+
     fn pending_of(&self, tests: &[String]) -> Result<PendingTests, String> {
         Ok(self.read(|s| s.pending_of(tests)))
     }
