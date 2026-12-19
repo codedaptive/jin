@@ -36,7 +36,11 @@ mod snapshot;
 mod candidates;
 mod products;
 mod rebuild;
+#[cfg(test)]
+mod rebuild_tests;
 mod provenance;
+#[cfg(test)]
+mod provenance_tests;
 mod compilation;
 mod compiled_inputs;
 mod selection;
