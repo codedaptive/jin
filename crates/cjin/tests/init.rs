@@ -181,7 +181,7 @@ fn init_drafts_a_zone_per_swift_library_target_places_each_test_target_and_lists
     assert!(text.contains("Tests/CoreTests sits beside the code and was measured to use only zone Core's code"), "{text}");
     assert!(text.contains("Tests/StoreTests/CheckoutTests.swift lies in no zone and uses zones Core, Shop: it is left outside the zones, a test above them (codechi:test rit)"), "{text}");
     assert!(text.contains("2 test files declare no level; cjin init --undeclared"), "{text}");
-    assert_eq!(lines, "Tests/ShopTests/CartTests.swift\t// codechi:test zut\nTests/StoreTests/CheckoutTests.swift\t// codechi:test rit\n");
+    assert_eq!(lines, "Tests/ShopTests/CartTests.swift\t// codechi:test zit\nTests/StoreTests/CheckoutTests.swift\t// codechi:test rit\n");
 }
 
 /// `cjin init --undeclared` in `top`: its standard output, after checking it exits 0.

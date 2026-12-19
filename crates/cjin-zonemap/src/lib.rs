@@ -6,15 +6,23 @@ mod beside;
 mod draft;
 mod examples;
 mod is_test;
+mod proposed_level;
+#[cfg(test)]
+mod proposed_level_tests;
 mod reach;
 mod report;
 mod survey;
 mod tables;
+mod target_zones;
+#[cfg(test)]
+mod target_zones_tests;
 
 pub use advice::{advice, Advice};
-pub use beside::{add_paths, placements, proposed_level, zones_used};
+pub use beside::{add_paths, placements, zones_used};
 pub use draft::draft;
+pub use proposed_level::proposed_level;
 pub use reach::{reaches, Reach};
 pub use report::report;
 pub use survey::Survey;
 pub use tables::zone_tables;
+pub use target_zones::target_zones;

@@ -40,8 +40,29 @@ pub(crate) fn measure(
         used.entry(name.clone()).or_default().extend(sure.into_iter().filter(counts));
         uncertain.entry(name.clone()).or_default().extend(name_only.into_iter().filter(counts));
     }
+    add_target_uses(survey, tests, &mut used, &mut uncertain);
     survey.used = used;
     survey.uncertain = uncertain;
     Ok((!kinds.is_empty()).then(|| format!("Ting marks its answers incomplete ({}), so a use it could not bind is missing and \
         one it bound by name only is shown apart and counts toward no advice", kinds.into_iter().collect::<Vec<_>>().join(", "))).into_iter().collect())
+}
+
+fn add_target_uses(
+    survey: &Survey,
+    tests: &BTreeSet<String>,
+    used: &mut BTreeMap<String, BTreeSet<String>>,
+    uncertain: &mut BTreeMap<String, BTreeSet<String>>,
+) {
+    for file in tests {
+        for name in cjin_zonemap::target_zones(survey, file) {
+            if survey.zones.iter().filter(|z| z.name == name)
+                .any(|z| z.paths.iter().any(|path| cjin_cases::path_within(path, file))) {
+                continue;
+            }
+            if let Some(users) = uncertain.get_mut(&name) {
+                users.remove(file);
+            }
+            used.entry(name).or_default().insert(file.clone());
+        }
+    }
 }
