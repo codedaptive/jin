@@ -1,3 +1,4 @@
+use crate::fault_tag::fault_tag;
 use crate::internal_path::INTERNAL_PATH;
 use crate::tool_fault::tool_fault;
 use cjin_config::{config_from_text, template_for, LEVELS_LINE};
@@ -74,7 +75,6 @@ fn run(args: &[String], progress: &Progress) -> Result<String, String> {
     }).collect();
     progress.stage(&format!("reading the build units and listing the tests of {roots} runner roots ({}; nothing else is \
         built).", builds.join("; ")));
-    let tagged = |e: String| if e.starts_with("4:") { e } else { format!("4:{e}") };
     let states = Git.file_states(&repo.top).map_err(crate::git_fault::git_fault)?;
     let files: Vec<String> = states.0.iter().filter(|(_, s)| s.as_str() != "-").map(|(f, _)| f.clone()).collect();
     let mut survey = Survey { files, done, ..Survey::default() };
@@ -84,14 +84,14 @@ fn run(args: &[String], progress: &Progress) -> Result<String, String> {
         let roots: Vec<String> = runner.roots.iter().map(|r| r.path.clone()).collect();
         match runner.kind.as_str() {
             "cargo" => {
-                for (name, folder, deps) in cjin_runner_cargo::packages(&repo.top, &roots).map_err(tagged)? {
+                for (name, folder, deps) in cjin_runner_cargo::packages(&repo.top, &roots).map_err(fault_tag)? {
                     survey.units.push((folder.clone(), Some(deps)));
                     units.push((name, folder));
                 }
             }
             "swift" => {
                 let scratch = crate::context::state_folder()?.join(&repo.id).join("swift-init");
-                for (name, folder, deps, test) in cjin_runner_swift::units(&repo.top, &roots, runner.program.as_deref(), &scratch).map_err(tagged)? {
+                for (name, folder, deps, test) in cjin_runner_swift::units(&repo.top, &roots, runner.program.as_deref(), &scratch).map_err(fault_tag)? {
                     survey.units.push((folder.clone(), Some(deps.clone())));
                     if !test {
                         units.push((name, folder));

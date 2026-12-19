@@ -18,7 +18,7 @@ mod utc_text_tests;
 pub(crate) use enable::enable;
 use fault_line::fault_line;
 pub(crate) use fault_reason::fault_reason;
-use fault_tool::fault_tool;
+pub(crate) use fault_tool::fault_tool;
 pub(crate) use log_fault::log_fault;
 pub(crate) use log_report::log_report;
 use utc_text::utc_text;

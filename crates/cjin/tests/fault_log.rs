@@ -4,39 +4,12 @@ mod cjin_under_test;
 #[path = "support/scratch_ting.rs"]
 mod scratch_ting;
 
-use cjin_under_test::cjin_under_test;
-use scratch_ting::ScratchTing;
+#[path = "support/fixture.rs"]
+mod fixture;
+
+use fixture::Fixture;
 use serde_json::Value;
-use std::{fs, path::{Path, PathBuf}, process::Command};
-use tempfile::TempDir;
-
-struct Fixture {
-    repo: TempDir,
-    home: TempDir,
-    xdg: TempDir,
-    ting: ScratchTing,
-}
-
-impl Fixture {
-    fn new() -> Self {
-        let repo = tempfile::tempdir().unwrap();
-        for args in [&["init", "-q"][..], &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "--allow-empty", "-qm", "one"]] {
-            assert!(Command::new("git").current_dir(repo.path()).args(args).status().unwrap().success());
-        }
-        Self { repo, home: tempfile::tempdir().unwrap(), xdg: tempfile::tempdir().unwrap(), ting: ScratchTing::new() }
-    }
-
-    fn command(&self) -> Command {
-        let mut cmd = cjin_under_test(&self.ting.cjin());
-        cmd.current_dir(self.repo.path()).env("HOME", self.home.path()).env("XDG_STATE_HOME", self.xdg.path())
-            .env("CCTING_STATE_DIR", self.xdg.path().join("ting-state"));
-        cmd
-    }
-
-    fn log(&self) -> PathBuf {
-        self.home.path().join(".local/state/code-chi/tool-faults.log")
-    }
-}
+use std::{fs, path::Path};
 
 fn one_line(path: &Path) -> (String, Value) {
     assert!(path.is_file(), "fault log {} does not exist", path.display());
@@ -108,11 +81,10 @@ fn unwritable_fault_log_is_said_once_without_changing_exit() {
 #[test]
 fn unready_ting_makes_a_wide_run_and_is_logged_once() {
     let fixture = Fixture::new();
-    fs::write(fixture.repo.path().join("jin.toml"), "levels=['zut']\n").unwrap();
-    fs::write(fixture.ting.wrapper(), "#!/bin/sh\ncase \"$1\" in\n status) echo '{\"initialized\":false}' ;;\n checkpoint) echo '{\"fresh\":true,\"pending\":0}' ;;\n --version) echo '1.0.1 (fixture)' ;;\n tests) echo '{\"tests\":[]}' ;;\n *) echo 'Ting not initialized in fixture' >&2; exit 1 ;;\nesac\n").unwrap();
+    fixture.unready_ting();
     let out = fixture.command().args(["prove", "--level", "zut", "--json"]).output().unwrap();
     let report: Value = serde_json::from_slice(&out.stdout).unwrap_or_else(|e| panic!("{e}: {out:?}"));
-    assert_eq!(report["wide"], "full set, Ting not used: Ting has no index of this folder: run ccting init", "{report}");
+    assert_eq!(report["wide"], "Ting has no index of this folder: run ccting init", "{report}");
     let (_, value) = one_line(&fixture.log());
     assert_eq!(value["tool"], "ccting");
     assert_eq!(value["reason"], "ting-not-ready");

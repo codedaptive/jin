@@ -27,7 +27,9 @@ impl ScratchTing {
     }
 
     pub fn ting(&self) -> Command {
-        Command::new(self.wrapper())
+        let mut command = Command::new(self.wrapper());
+        command.env("HOME", self.dir.path().join("home"));
+        command
     }
 
     pub fn cjin(&self) -> Command {

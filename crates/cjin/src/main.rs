@@ -3,6 +3,9 @@ mod error_exit;
 #[cfg(test)]
 mod error_exit_tests;
 mod fault_log;
+mod fault_tag;
+#[cfg(test)]
+mod fault_tag_tests;
 mod git_fault;
 #[cfg(test)]
 mod git_fault_tests;
