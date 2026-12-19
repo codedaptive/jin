@@ -36,6 +36,6 @@ pub(crate) fn run_git(dir: &Path, args: &[&str], input: Option<Vec<u8>>) -> Resu
     if let Some(writer) = writer {
         let _ = writer.join();
     }
-    let (stdout, stderr) = pipes.finish();
+    let (stdout, stderr) = crate::drain_git::drain_git(pipes);
     Ok(GitRun { status, stdout, stderr })
 }
