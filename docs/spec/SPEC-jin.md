@@ -930,7 +930,7 @@ test). Output read after a program exits is the one exception (rule 10.12): that
 | --- | --- | --- |
 | A test, or each test of a file run | 30 seconds (rule 10.6) | The test is stored as its error. |
 | A build, or a listing | 6 minutes, or `[limits] build` (rules 2.8, 10.6) | That root is the tool fault `build-timeout`, or `listing-timeout` for a listing; the other roots go on. The slower path is a longer `[limits] build`. |
-| Ting's first answer, and each later question | 10 seconds, and 60 seconds (rule 7.7) | The run is wide (rule 7.8). |
+| Ting's first answer, and each later question | 10 seconds, and 60 seconds (rule 7.7) | The run is wide (rule 7.8). `init`, which has nothing wider, ends as the tool fault `ting-not-ready` (rule 7.7). |
 | `init`'s wait for Ting to catch up | 30 seconds (rule 7.7) | The tool fault `ting-not-ready`. |
 | A program's output after it has exited | 2 seconds (rule 10.12) | What was read is its whole output. |
 | A call to git | 60 seconds | The tool fault `git`, naming the git command. The slower path is the same command once git answers. |
@@ -1185,7 +1185,8 @@ record it cannot read, a database it cannot open, a database a newer Jin wrote, 
 
 - its results on the 5 newest codes it ran on, every run on each of those codes included;
 - a plain failure on an older code, until the test passes on a newer code;
-- every error and dispute, until `forget` clears it (rule 9.27);
+- every error and dispute, until `forget` clears it (rule 9.27). A dispute is kept whole: every result on its code,
+  the pass included;
 - every result that a receipt still in the store rests on.
 
 For each node and level it keeps the receipts on the 5 newest codes they were written on, and every receipt that a
