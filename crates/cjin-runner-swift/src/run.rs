@@ -24,7 +24,7 @@ impl Swift<'_> {
         let found = package.test_target_of(&file).ok_or_else(|| RunError::unknown(&case.id))?;
         let (target, module) = (found.name.clone(), found.module.clone());
         let built = self.build(runner, &package).map_err(|e| {
-            if e.starts_with("4:") { e } else { format!("4:{e}") }
+            if e.starts_with("4:") || cjin_runner::at_bound(&e) { e } else { format!("4:{e}") }
         })?;
         let swift = self.swift(Some(runner));
         let scratch = self.scratch(&package.root)?;
@@ -122,7 +122,17 @@ impl Swift<'_> {
         }
         let found: Vec<Option<&End>> = ids.iter().map(|id| ended.get(id)).collect();
         if let Some(missing) = found.iter().position(Option::is_none) {
-            return Err(reported(&ids, &ended, &base).unwrap_or_else(|| RunError::unknown(&cases[missing].id)));
+            return Err(reported(&ids, &ended, &base).unwrap_or_else(|| {
+                let id = &cases[missing].id;
+                if cases.len() > 1 {
+                    return RunError::unknown(id);
+                }
+                #[cfg(unix)]
+                let signal = std::os::unix::process::ExitStatusExt::signal(&status);
+                #[cfg(not(unix))]
+                let signal = None;
+                RunError::no_result(id, run_reason(false, status.code(), signal, false))
+            }));
         }
         let failed = found.iter().flatten().any(|end| end.outcome != "pass");
         if !status.success() && !failed {

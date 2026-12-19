@@ -63,7 +63,7 @@ impl Cargo<'_> {
         let (limit, bounded) = cjin_runner::build_limit();
         let trace = self.ctx.tracer.trace(&cargo(), args, self.ctx.evaluator.top(), &keep, &env, limit, self.ctx.tools);
         if bounded && trace.over_limit {
-            return Err("4:the Cargo build was stopped at the bound --within gave this invocation, with every process it \
+            return Err("the Cargo build was stopped at the bound --within gave this invocation, with every process it \
                 started; nothing it built was used. Give a larger --within, or none.".into());
         }
         let mut missed: Vec<_> = trace.unseen.iter().filter(|entry| cjin_tracer::accepted_unseen(entry).is_none()).cloned().collect();

@@ -1,6 +1,6 @@
-// codechi:test zut
+// codechi:test zit
 use cjin_evaluator::Evaluator;
-use cjin_rows::{Row, RowSource, DECL, ENV, OUT, PROGRAM, WT};
+use cjin_rows::{Row, RowSource, ABSENT, DECL, ENV, LIST, OUT, PROGRAM, STAT, WT};
 
 fn outside_folder() -> tempfile::TempDir {
     tempfile::Builder::new().prefix(".stored-outside-").tempdir_in(env!("CARGO_MANIFEST_DIR")).unwrap()
@@ -31,6 +31,43 @@ fn rows_outside_the_code_keep_their_stored_hash() {
         Row::new(ENV, "RUSTFLAGS", "an older flag"),
     ] {
         assert_eq!(eval.current(&row), row.hash, "{row:?}");
+    }
+}
+
+#[test]
+fn changed_since_names_every_traced_read_modified_after_the_start() {
+    let tmp = tempfile::tempdir().unwrap();
+    std::fs::create_dir(tmp.path().join("src")).unwrap();
+    std::fs::write(tmp.path().join("src/a.rs"), "one").unwrap();
+    let outside = outside_folder();
+    let file = outside.path().join("model.bin");
+    std::fs::write(&file, "one").unwrap();
+    let out = file.to_string_lossy().into_owned();
+    let undeclared = outside.path().join("other.bin");
+    std::fs::write(&undeclared, "one").unwrap();
+    let undeclared = undeclared.to_string_lossy().into_owned();
+    let created = outside.path().join("created.bin").to_string_lossy().into_owned();
+    let missing = outside.path().join("missing.bin").to_string_lossy().into_owned();
+    let eval = Evaluator::new(tmp.path()).with_outside(&[out.clone(), created.clone(), missing.clone()]);
+    std::fs::write(&created, "made").unwrap();
+    let before = std::time::SystemTime::UNIX_EPOCH;
+    let after = std::time::SystemTime::now() + std::time::Duration::from_secs(3600);
+    let cases = [
+        (WT, "src/a.rs", "", before, Some("src/a.rs")),
+        (STAT, "src/a.rs", "", before, Some("src/a.rs")),
+        (LIST, "src", "", before, Some("src")),
+        (OUT, out.as_str(), "", before, Some(out.as_str())),
+        (OUT, undeclared.as_str(), "", before, None),
+        (OUT, created.as_str(), ABSENT, after, Some(created.as_str())),
+        (OUT, missing.as_str(), ABSENT, before, None),
+        (WT, "src/a.rs", "", after, None),
+        (STAT, "src/a.rs", "", after, None),
+        (LIST, "src", "", after, None),
+        (OUT, out.as_str(), "", after, None),
+    ];
+    for (kind, name, hash, started, expected) in cases {
+        let rows = [Row::new(kind, name, hash)];
+        assert_eq!(eval.changed_since(&rows, started).as_deref(), expected, "{kind} {name}");
     }
 }
 

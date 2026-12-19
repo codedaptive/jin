@@ -24,7 +24,7 @@ pub(crate) fn verdict(
         (_, code) => pytest_outcome(code, &run.output),
     };
     let reason = match outcome.as_str() {
-        "pass" | "fail" => Reason::Reported,
+        "pass" | "fail" | "skipped" => Reason::Reported,
         _ if said(&case.kind, &run.output) => Reason::Unclear,
         _ => run_reason(false, run.code, None, false),
     };
