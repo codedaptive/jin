@@ -44,6 +44,56 @@ fn a_reported_pytest_failure_is_kept_beside_a_result_for_an_id_not_asked_for() {
     });
 }
 
+fn check_xfail(mark: &str, body: &str, ini: bool, expected: &str) {
+    let tracked: &[&str] = if ini { &["sample/test_a.py", "pytest.ini"] } else { &["sample/test_a.py"] };
+    fixture("pytest", tracked, |ctx| {
+        if ini {
+            std::fs::write(ctx.evaluator.top().join("pytest.ini"), "[pytest]\nxfail_strict = true\n").unwrap();
+        }
+        std::fs::write(ctx.evaluator.top().join("sample/test_a.py"),
+            format!("import pytest\n{mark}\ndef test_marked(): {body}\ndef test_pass(): pass\n")).unwrap();
+        let config = &ctx.config.runners[0];
+        let marked = TestCase::parse("r:sample/test_a.py::test_marked", config).unwrap();
+        let pass = TestCase::parse("r:sample/test_a.py::test_pass", config).unwrap();
+        let runner = Pytest::new(ctx);
+        let lone = runner.run(&marked).unwrap();
+        let file = runner.run_file(&[&marked, &pass]).unwrap();
+        assert_eq!(lone.outcome, expected, "{lone:?}");
+        assert_eq!(file.iter().map(|r| r.outcome.as_str()).collect::<Vec<_>>(), [expected, "pass"]);
+        for run in std::iter::once(&lone).chain(file.iter()) {
+            assert_eq!(run.reason, Some(cjin_runner::Reason::Reported), "{run:?}");
+            if run.outcome == "pass" || run.outcome == "skipped" {
+                assert!(run.why.is_empty(), "{run:?}");
+            }
+        }
+    });
+}
+
+#[test]
+fn pytest_xfail_is_a_pass() {
+    check_xfail("@pytest.mark.xfail", "assert False", false, "pass");
+}
+
+#[test]
+fn pytest_xpass_is_a_pass() {
+    check_xfail("@pytest.mark.xfail", "pass", false, "pass");
+}
+
+#[test]
+fn pytest_strict_xpass_ini_is_a_fail() {
+    check_xfail("@pytest.mark.xfail", "pass", true, "fail");
+}
+
+#[test]
+fn pytest_strict_xpass_marker_is_a_fail() {
+    check_xfail("@pytest.mark.xfail(strict=True)", "pass", false, "fail");
+}
+
+#[test]
+fn pytest_notrun_is_a_skip() {
+    check_xfail("@pytest.mark.xfail(run=False)", "assert False", false, "skipped");
+}
+
 #[test]
 fn pytest_reports_skips_in_body_setup_and_collection() {
     let module = "import pytest\npytest.skip('off', allow_module_level=True)\ndef test_one(): pass\ndef test_two(): pass\n";
