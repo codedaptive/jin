@@ -15,3 +15,7 @@ cjin-store = { path = "../cjin-store" }
 cjin-store-db = { path = "../cjin-store-db" }
 store-memory = { path = "../store-memory" }
 tempfile = "3"
+
+[[test]]
+name = "validation"
+path = "tests/validation/main.rs"

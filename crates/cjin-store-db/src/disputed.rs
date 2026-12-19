@@ -1,7 +1,7 @@
 use super::predicates::{all_eq, eq};
 use ccsrv_db::persistence_kit::RowStore;
 use ccsrv_db::{int_of, text_of, Db, DbError};
-use cjin_store::{Receipt, REFUSED_RECEIPT};
+use cjin_store::{failing, Receipt, REFUSED_RECEIPT};
 
 pub(super) fn disputed(store: &dyn RowStore, receipt: &Receipt) -> Result<Option<String>, DbError> {
     for held in &receipt.tests {
@@ -9,7 +9,7 @@ pub(super) fn disputed(store: &dyn RowStore, receipt: &Receipt) -> Result<Option
         let Some(result) = found.first() else { continue };
         let same = all_eq("observations", &[("test", &held.test), ("key", &text_of(result, "key"))]);
         let beside = store.query("observations", Some(&same), &[], None, None).map_err(Db::kit)?;
-        if beside.iter().any(|o| int_of(o, "forgotten") == 0 && text_of(o, "outcome") != "pass") {
+        if beside.iter().any(|o| int_of(o, "forgotten") == 0 && failing(&text_of(o, "outcome"))) {
             return Ok(Some(format!("{REFUSED_RECEIPT}{} is disputed: a run of the same code did not pass.", held.test)));
         }
     }
