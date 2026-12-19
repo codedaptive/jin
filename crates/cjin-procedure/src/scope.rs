@@ -440,6 +440,7 @@ impl Scope {
         let mut files: BTreeSet<String> = self.tree.root().files.iter().filter(|f| self.admits(f, above)).cloned().collect();
         let listed = ListedTestFiles::lookup(world, &files)?;
         files.retain(|f| listed.candidates.contains(f) || !listed.answered.contains(f) && self.touches(f));
+        files.extend(listed.holders.into_values());
         self.read_declarations(world, &files, &listed.members)?;
         self.target_only = listed.candidates.difference(&listed.members)
             .filter(|f| !listed.products.contains(*f)).cloned().collect();
