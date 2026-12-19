@@ -79,7 +79,7 @@ fn stored_legacy_skip_is_not_a_reason_to_run() {
 }
 
 macro_rules! stored_legacy_cargo_error {
-    ($($name:ident: $output:expr),+ $(,)?) => {
+    ($($name:ident: ($output:expr, $skipped:expr)),+ $(,)?) => {
         $(#[test]
         fn $name() {
             use cjin_store::{Observations, SavedRun};
@@ -96,16 +96,26 @@ macro_rules! stored_legacy_cargo_error {
             }).unwrap();
             let (report, proved) = repo.prove("zit", Some("a"), false, false);
             assert!(proved.is_ok(), "{proved:?} {}", report.text());
-            assert_eq!(report.exit, 1, "{}", report.text());
-            assert_eq!(report.answered.iter().map(|(case, answer)| (case.id.as_str(), answer.outcome.as_str())).collect::<Vec<_>>(),
-                [(test.as_str(), "error")], "{}", report.text());
-            assert!(report.ran.is_empty(), "{}", report.text());
-            assert!(!report.text().contains("nothing to prove"), "{}", report.text());
+            let text = report.text();
+            assert!(report.ran.is_empty(), "{text}");
+            if $skipped {
+                assert_eq!(report.exit, 0, "{text}");
+                assert!(report.answered.is_empty(), "{text}");
+                assert!(!text.contains("has a stored"), "{text}");
+                assert!(text.contains("nothing to prove"), "{text}");
+            } else {
+                assert_eq!(report.exit, 1, "{text}");
+                assert_eq!(report.answered.iter().map(|(case, answer)| (case.id.as_str(), answer.outcome.as_str())).collect::<Vec<_>>(),
+                    [(test.as_str(), "error")], "{text}");
+                assert!(!text.contains("nothing to prove"), "{text}");
+            }
         })+
     };
 }
 
 stored_legacy_cargo_error! {
-    stored_legacy_cargo_error_summary_answers_error: "the runner did not run exactly one test: test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s",
-    stored_legacy_cargo_error_output_answers_error: "\nrunning 1 test\ntest m::t ... ignored\n\ntest result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n",
+    stored_legacy_cargo_summary_is_not_a_result: ("the runner did not run exactly one test: test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s", true),
+    stored_legacy_cargo_output_is_not_a_result: ("\nrunning 1 test\ntest m::t ... ignored\n\ntest result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n", true),
+    stored_legacy_cargo_own_ignored_is_not_a_result: ("test a::legacy ... ignored", true),
+    stored_legacy_cargo_sibling_ignore_answers_error: ("running 2 tests\ntest m::other ... ignored\n\ntest result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s", false),
 }
