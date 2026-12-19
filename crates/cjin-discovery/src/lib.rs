@@ -72,6 +72,13 @@ pub fn discover_all<'a>(
                             refused.fatal.get_or_insert_with(|| listing_cause(cause));
                             continue;
                         }
+                        Err(ListingError::Failed { message, .. }) => {
+                            refused.failed.push(source.clone());
+                            refused.messages.push(format!("{source}: {message}"));
+                            let cause = gone_files(current, db, &db.inventories_of(&source)?, message);
+                            refused.fatal.get_or_insert_with(|| if cause.starts_with("1:") { cause } else { format!("1:{cause}") });
+                            continue;
+                        }
                         Err(ListingError::Pending { message, mut tests, .. }) => {
                             refused.failed.push(source.clone());
                             let stored = db.inventories_of(&source)?;
