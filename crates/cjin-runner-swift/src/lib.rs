@@ -30,6 +30,7 @@ mod place_listed;
 mod results;
 mod run;
 mod stored_file;
+mod unplaced_holders;
 #[cfg(test)]
 mod stored_file_tests;
 
@@ -42,7 +43,7 @@ use cjin_cases::{path_within, RunnerConfig, TestCase};
 use cjin_execution::Execution;
 use cjin_rows::{Row, WT};
 use cjin_runner::{Discovery, ListingError, RunError, Runner, TestRun};
-use cjin_ting::{Declaration, Ting, TingError};
+use cjin_ting::{Ting, TingError};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -362,49 +363,18 @@ impl Swift<'_> {
         if let Some(cached) = self.unplaced_holders.lock().unwrap_or_else(|e| e.into_inner()).get(&case.id) {
             return Some(cached.clone());
         }
-        let cjin_cases::TestKind::Swift { node } = &case.kind else { return None };
+        if !matches!(&case.kind, cjin_cases::TestKind::Swift { .. }) { return None; }
         let runner = self.ctx.config.runner(&case.runner)?;
         let folder = case.file();
         let folder = folder.trim_end_matches('/');
         let package = self.package(runner, folder).ok()?;
         let target = package.targets.iter().find(|t| t.test && t.folder == folder)?;
-        let sources = swift_sources(target);
         let saved = holders::load(self.ctx.state, &package.root, &manifest_hash(self.ctx.evaluator.top(), &package.root));
-        if let Some(found) = saved.get(&case.id) {
-            let top = self.ctx.evaluator.top();
-            let kept: Vec<String> = found.iter().filter(|f| sources.contains(*f) && top.join(f).is_file()).cloned().collect();
-            if !kept.is_empty() {
-                self.unplaced_holders.lock().unwrap_or_else(|e| e.into_inner()).insert(case.id.clone(), kept.clone());
-                return Some(kept);
-            }
-        }
-        if self.planning {
-            return None;
-        }
-        let id = node.split_once("::").map_or(node.as_str(), |(_, id)| id);
-        let name = owner_and_name(&target.module, id).map(|(_, name)| name)?;
-        let declared = self.available_ting().and_then(|ting| {
-            match ting.declared_all(std::slice::from_ref(&name), &target.folder) {
-                Ok(mut found) => found.remove(&name),
-                Err(error) => {
-                    let _ = self.ting_failed.set(error);
-                    None
-                }
-            }
-        });
-        let candidates = candidates(sources, declared.as_deref().unwrap_or_default());
-        self.unplaced_holders.lock().unwrap_or_else(|e| e.into_inner()).insert(case.id.clone(), candidates.clone());
-        Some(candidates)
+        let top = self.ctx.evaluator.top();
+        let found = unplaced_holders::unplaced_holders(saved.get(&case.id).map(Vec::as_slice), target, |f| top.join(f).exists());
+        self.unplaced_holders.lock().unwrap_or_else(|e| e.into_inner()).insert(case.id.clone(), found.clone());
+        Some(found)
     }
-}
-
-fn swift_sources(target: &Target) -> Vec<String> {
-    target.files.iter().filter(|f| target.declares(f) && f.ends_with(".swift")).cloned().collect()
-}
-
-fn candidates(sources: Vec<String>, declared: &[Declaration]) -> Vec<String> {
-    let named: Vec<String> = sources.iter().filter(|f| declared.iter().any(|d| &d.path == *f)).cloned().collect();
-    if named.is_empty() { sources } else { named }
 }
 
 pub fn units(top: &Path, roots: &[String], program: Option<&str>, scratch: &Path)
