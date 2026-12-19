@@ -314,3 +314,57 @@ fn ids_only_in_another_folders_results_are_dropped() {
     assert!(receipt.tests.iter().any(|t| t.test == kept), "{text}");
     assert!(!receipt.tests.iter().any(|t| elsewhere.contains(&t.test)), "{text}");
 }
+
+#[test]
+fn picks_whose_file_only_another_folder_holds_are_dropped_and_never_listed() {
+    for outcome in ["pass", "fail"] {
+        only_another_folder_holds(outcome);
+    }
+}
+
+fn only_another_folder_holds(outcome: &str) {
+    let own = stand_ins::id("top/test_mine.py");
+    let gone = [("py:top/test_gone.py::test_gone", "top/test_gone.py"), ("rs:top/test/gone::works", "top/tests/gone.rs")];
+    let folder = || {
+        let mut repo = Repo::new();
+        repo.cargo_roots.push("top".into());
+        repo.states.insert("top/data.json".into(), "1".into());
+        repo.states.insert("top/test_mine.py".into(), "1".into());
+        repo.outcomes.insert(own.clone(), "pass".into());
+        repo.reads.insert(own.clone(), vec!["top/data.json".into()]);
+        repo.declared.push(("top/test_mine.py".into(), "rit".into()));
+        repo
+    };
+    let mut other = folder();
+    for (test, file) in gone {
+        other.states.insert(file.into(), "1".into());
+        other.outcomes.insert(test.into(), outcome.into());
+        other.reads.insert(test.into(), vec!["top/data.json".into()]);
+        other.declared.push((file.into(), "rit".into()));
+    }
+    other.base = other.states.clone();
+    other.edit("top/data.json", "2");
+    let (first, proved) = other.prove("rit", None, false, true);
+    proved.unwrap();
+    assert!(gone.iter().all(|(test, _)| ran(&first).iter().any(|id| id == test)), "{}", first.text());
+    let mut here = folder();
+    here.base = here.states.clone();
+    here.failing.push("py:top/test_gone.py".into());
+    here.store = std::mem::take(&mut other.store);
+    here.edit("top/data.json", "3");
+    let (report, proved) = here.prove("rit", None, false, false);
+    let text = report.text();
+    proved.unwrap_or_else(|e| panic!("{outcome}: {e} {text}"));
+    let listed = here.listed.lock().unwrap().clone();
+    assert!(!listed.iter().any(|root| gone.iter().any(|(_, file)| root.ends_with(file))), "{outcome}: {listed:?} {text}");
+    assert_eq!(report.exit, 0, "{outcome}: {text}");
+    assert!(report.pending.is_empty() && report.refusal.is_none(), "{outcome}: {text}");
+    assert_eq!(ran(&report), vec![own.clone()], "{outcome}: {text}");
+    for (test, file) in gone {
+        let named: Vec<&String> = report.findings.iter().filter(|line| line.starts_with(test)).collect();
+        assert_eq!(named.len(), 1, "{outcome} {test}: {text}");
+        assert!(named[0].contains(file) && named[0].contains("dropped") && named[0].ends_with("nothing runs in its place."), "{outcome} {test}: {text}");
+    }
+    let receipt = here.store.latest_receipt(cjin_nodes::ROOT, "rit").unwrap().unwrap();
+    assert!(!receipt.tests.iter().any(|t| gone.iter().any(|(test, _)| t.test == *test)), "{text}");
+}

@@ -239,6 +239,7 @@ impl Run<'_> {
         for (test, outcome) in failing {
             Selection::add(&mut picked.ids, &test, format!("{}{outcome} for the code now", crate::failing::STORED));
         }
+        crate::absent_picks::absent_picks(world, &self.scope, &mut picked);
         Ok(Decision::Picked(picked))
     }
 
