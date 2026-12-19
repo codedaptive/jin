@@ -575,6 +575,11 @@ added to it or removed from it is a change, both between runs and while a run ru
 declared folders, or declared both on its own and under a folder, counts once. A path under it that Jin may not read
 is unreadable (rule 4.25). [answer]
 
+8.5 Which declared `outside` files a result carries. A traced run carries those it was seen to read, and those its
+build is made from. A run Jin does not trace (rule 11.5) carries every declared `outside` file: Jin cannot see which
+ones it read, and a declaration says the bytes count. So a change to any of them makes such a result stale, and a
+change to any of them while such a run runs is a change under rule 12.2. [answer]
+
 ## 9. The verbs
 
 Jin has seven verbs: `prove`, `proven`, `init`, `new-test`, `tests-for`, `forget` and `show`. Each answers `--help`
