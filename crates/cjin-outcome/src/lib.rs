@@ -6,9 +6,9 @@ pub fn pytest_outcome(code: Option<i32>, output: &str) -> (String, String) {
     let summary =
         output.lines().rev().find(|l| l.contains(" in ") && l.chars().next().is_some_and(|c| c.is_ascii_digit() || c == '='));
     let count = |word: &str| summary.map_or(0, |line| count_before(line, word));
-    let (passed, failed, skipped) = (count("passed"), count("failed"), count("skipped"));
-    let other = count("error") + count("errors") + count("xfailed") + count("xpassed");
-    verdict(code, passed, failed, skipped, other, summary.unwrap_or("no summary"))
+    let passed = count("passed") + count("xfailed") + count("xpassed");
+    let other = count("error") + count("errors");
+    verdict(code, passed, count("failed"), count("skipped"), other, summary.unwrap_or("no summary"))
 }
 
 pub fn cargo_outcome(code: Option<i32>, output: &str, name: &str) -> (String, String) {
