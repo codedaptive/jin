@@ -14,5 +14,5 @@ impl Deadline {
 }
 
 #[cfg(test)]
-#[path = "check_save_tests.rs"]
+#[path = "deadline_check_save_tests.rs"]
 mod tests;

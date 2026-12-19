@@ -30,7 +30,7 @@ impl RegistrationIndex for Database {
     fn rows_of(&self, test: &str, key: &str) -> Result<Vec<Row>, String> {
         self.read("rows_of", |store| {
                 if let Some((_, _, digest)) = self.links_of(store, "test", test, Some(key))?.first() {
-                    return Ok(SetCache::default().rows(store, digest)?.unwrap_or_default());
+                    return Ok(SetCache::default().rows(store, digest)?.map(|rows| rows.to_vec()).unwrap_or_default());
                 }
                 let which = all_eq("registration_rows", &[("test", test), ("key", key)]);
                 let rows = store.query("registration_rows", Some(&which), &[], None, None).map_err(Db::kit)?;
@@ -41,12 +41,18 @@ impl RegistrationIndex for Database {
 }
 
 impl Database {
-    fn registrations_where(&self, store: &dyn RowStore, test: &str, sets: &mut SetCache) -> Result<Registrations, DbError> {
+    fn registrations_where(
+        &self, store: &dyn RowStore, test: &str, sets: &mut SetCache,
+    ) -> Result<Registrations, DbError> {
         let mut out = Registrations::default();
         let which = |table| eq(table, "test", test);
+        let mut direct: HashMap<(String, String), Vec<Row>> = HashMap::new();
         for row in store.query("registration_rows", Some(&which("registration_rows")), &[], None, None).map_err(Db::kit)? {
             let r = Row::new(&text_of(&row, "kind"), text_of(&row, "name"), text_of(&row, "hash"));
-            out.by_test.entry(text_of(&row, "test")).or_default().entry(text_of(&row, "key")).or_default().push(r);
+            direct.entry((text_of(&row, "test"), text_of(&row, "key"))).or_default().push(r);
+        }
+        for ((owner, key), rows) in direct {
+            out.by_test.entry(owner).or_default().insert(key, rows.into());
         }
         let mut latest: HashMap<String, (i64, usize)> = HashMap::new();
         for row in store.query("registrations", Some(&which("registrations")), &[], None, None).map_err(Db::kit)? {
@@ -73,7 +79,10 @@ impl Database {
         Ok(out)
     }
 
-    fn apply_links(&self, store: &dyn RowStore, test: &str, sets: &mut SetCache, out: &mut Registrations) -> Result<(), DbError> {
+    fn apply_links(
+        &self, store: &dyn RowStore, test: &str, sets: &mut SetCache,
+        out: &mut Registrations,
+    ) -> Result<(), DbError> {
         for (owner, key, digest) in self.links_of(store, "test", test, None)? {
             if let Some(inputs) = sets.rows(store, &digest)? {
                 out.by_test.entry(owner).or_default().insert(key, inputs);
