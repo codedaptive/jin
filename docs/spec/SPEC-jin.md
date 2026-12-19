@@ -1012,8 +1012,10 @@ cjin forget <test> --because "<reason>"
 plain failure: asked to, it changes nothing and ends as the tool fault `not-forgettable`. Its slower path is `prove`
 after the change, since a stored pass or failure answers only for the code it was recorded on. [r12, Bob]
 
-When no pass or plain failure of the test holds on this code, `forget` clears every error and dispute stored for the
-test, on whatever code it was recorded, so the next `prove` decides afresh wherever it runs. Clearing one `prove`
+What `forget` refuses is judged by the test's own answer on this code, as `prove` would give it, never by one stored
+result alone: a pass and a failure, or a pass and an error, that disagree are a dispute (rule 4.1), and a dispute is
+cleared, its pass included. When the test's answer is not a pass or a plain failure, `forget` clears every error and
+dispute stored for the test, on whatever code it was recorded, so the next `prove` decides afresh wherever it runs. Clearing one `prove`
 would not have used costs only a rerun. When none is stored, there is nothing to clear: `forget` says so, changes
 nothing and exits 0, so it is safe to repeat. That holds whether no result was stored or the one stored is missing
 because Jin cannot read or use it (rule 12.3, which the call says once). [answer]
