@@ -161,17 +161,13 @@ fn plan_runs_and_writes_nothing() {
 }
 
 #[test]
-fn an_unchanged_pending_runs_again_only_for_untraced_programs_alone() {
+fn a_stored_pending_never_holds_its_test() {
     use cjin_store::History;
     let test = id("a/test_one.py");
     let fault = format!("{test}: the tracer could not see /bin/sync (ReadLost). Its reads are unknown. Repeat the same command. If it recurs, report this tracer fault to Jin's creator.");
     let protected = format!("{test}: the tracer could not see /usr/bin/time (Protected). Its reads are unknown. Use a traceable copy of the program.");
     let mixed = format!("{protected} {test} left child processes running [12]. Stop and wait for every child before the test ends.");
-    for (message, expected, exit, held) in [
-        (protected.as_str(), vec![id("a/test_one.py")], 0, false),
-        (fault.as_str(), vec![id("a/test_one.py")], 0, false),
-        (mixed.as_str(), vec![], 5, true),
-    ] {
+    for message in [protected.as_str(), fault.as_str(), mixed.as_str(), "a/data changed while it ran"] {
         let mut repo = Repo::new();
         repo.edit("a/src.py", "2");
         repo.edit("a/data", "1");
@@ -179,31 +175,41 @@ fn an_unchanged_pending_runs_again_only_for_untraced_programs_alone() {
         repo.store.save_pending(&test, message, &inputs).unwrap();
         let (report, proved) = repo.prove("zut", None, false, false);
         proved.unwrap();
-        assert_eq!(ran(&report), expected, "{message}");
-        assert_eq!(report.exit, exit, "{message}");
+        assert_eq!(ran(&report), [id("a/test_one.py")], "{message}");
+        assert_eq!(report.exit, 0, "{message}");
         assert_eq!(report.refusal, None, "{message}");
-        assert_eq!(report.findings.iter().filter(|f| *f == message).count(), usize::from(held), "{message}");
+        assert_eq!(report.findings.iter().filter(|f| *f == message).count(), 0, "{message}");
+        assert!(repo.store.pending_of(std::slice::from_ref(&test)).unwrap().is_empty(), "{message}");
     }
 }
 
 #[test]
-fn a_held_pending_is_one_finding_and_holds_its_test_until_its_inputs_change() {
-    use cjin_store::History;
+fn a_run_whose_input_changed_is_one_finding_and_runs_at_the_next_call() {
+    use cjin_runner::RunError;
     let mut repo = Repo::new();
     repo.edit("a/src.py", "2");
-    let inputs = [cjin_rows::Row::new(cjin_rows::WT, "a/data", "1")];
     repo.edit("a/data", "1");
-    repo.store.save_pending(&id("a/test_one.py"), "a/data changed while it ran", &inputs).unwrap();
+    let test = id("a/test_one.py");
+    let message = "a/data changed while it ran";
+    repo.errors.insert(test.clone(), RunError::Pending {
+        message: message.into(), fault: None, tracer_fault: false, tree_changed: false,
+        retry_on_change: Some(vec![cjin_rows::Row::new(cjin_rows::WT, "a/data", "1")]), reads: vec![],
+    });
     let (report, proved) = repo.prove("zut", None, false, false);
     proved.unwrap();
     assert!(report.ran.is_empty(), "{}", report.text());
     assert_eq!(report.exit, 5);
     assert_eq!(report.refusal, None);
-    assert_eq!(report.findings.iter().filter(|f| *f == "a/data changed while it ran").count(), 1, "{}", report.text());
-    repo.edit("a/data", "2");
+    assert_eq!(report.findings.iter().filter(|f| *f == message).count(), 1, "{}", report.text());
+    assert!(report.pending.iter().any(|(case, _)| case.id == test), "{}", report.text());
+    repo.errors.clear();
     let (report, proved) = repo.prove("zut", None, false, false);
     proved.unwrap();
-    assert_eq!(ran(&report), [id("a/test_one.py")]);
+    assert_eq!(ran(&report), [test]);
+    assert_eq!(report.exit, 0);
+    let (report, proved) = repo.prove("zut", None, false, false);
+    proved.unwrap();
+    assert!(report.ran.is_empty(), "{}", report.text());
     assert_eq!(report.exit, 0);
 }
 

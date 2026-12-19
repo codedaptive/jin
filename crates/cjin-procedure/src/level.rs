@@ -39,12 +39,6 @@ impl Run<'_> {
         report.findings.extend(stored.foreign.iter().cloned());
         report.left_out.extend(stored.left_out.iter().map(|(case, path)| (case.id.clone(), path.clone())));
         report.answered.extend(stored.answered.iter().chain(&stored.spared).cloned());
-        for reason in stored.held.iter().flat_map(|(_, why)| why) {
-            if !report.findings.contains(reason) {
-                report.findings.push(reason.clone());
-            }
-        }
-        report.pending.extend(stored.held.iter().cloned());
         let read = self.run_files(&stored.to_run, &stored.estimates, stored.candidates.clone(), &stored.claims, report)?;
         let taken = crate::ran_left_out::ran_left_out(report, &read, &files);
         if id != ROOT {
@@ -158,7 +152,6 @@ impl Run<'_> {
         if !wide.is_empty() {
             let wide = crate::stored::stored(self.world, &self.scope, ROOT, level, &changed, wide, &files, true)?;
             stored.answered.extend(wide.answered);
-            stored.held.extend(wide.held);
             stored.to_run.extend(wide.to_run);
             stored.estimates.extend(wide.estimates);
             stored.rows.extend(wide.rows);
