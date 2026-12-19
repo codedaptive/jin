@@ -60,15 +60,3 @@ fn cache_parent(name: &str) -> Option<&str> {
 fn parent(name: &str) -> &str {
     name.rsplit_once('/').map_or(".", |(dir, _)| dir)
 }
-
-pub(super) fn snapshot(ctx: &Execution<'_>, inputs: &[Row], edited: Option<&str>) -> Vec<Row> {
-    let mut rows: Vec<_> = inputs.iter().map(|r| {
-        if r.kind == LIST { r.clone() } else { ctx.evaluator.now(&r.kind, &r.name) }
-    }).collect();
-    if let Some(file) = edited {
-        rows.push(ctx.evaluator.now(WT, file));
-    }
-    rows.sort();
-    rows.dedup();
-    rows
-}

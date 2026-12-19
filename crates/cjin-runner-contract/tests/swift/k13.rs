@@ -124,3 +124,38 @@ fn a_parameterised_failure_said_without_its_full_name_is_kept() {
     }
     assert!(kept[1].as_ref().is_some_and(|r| r.output.contains("only_pair")), "{kept:?}");
 }
+
+#[test]
+fn swift_skip_does_not_explain_a_nonzero_exit() {
+    for ending in ["", "exit 1\n"] {
+        let tmp = tempfile::tempdir().unwrap();
+        let top = tmp.path().canonicalize().unwrap();
+        let run = format!(r#"echo "Test Case '-[ATests.ATests testA]' started."
+echo "Test Case '-[ATests.ATests testA]' passed (0.001 seconds)."
+echo "Test Case '-[ATests.ATests testS]' started."
+echo "Test Case '-[ATests.ATests testS]' skipped (0.001 seconds)."
+{ending}"#);
+        package(&top, false, &run, |runner, config| {
+            let result = runner.run_file(&[&case("ATests/testA", config), &case("ATests/testS", config)]);
+            if ending.is_empty() {
+                let runs = result.unwrap();
+                assert_eq!(runs.iter().map(|r| r.outcome.as_str()).collect::<Vec<_>>(), ["pass", "skipped"]);
+                assert!(runs[1].why.is_empty(), "{:?}", runs[1]);
+                assert_eq!(runs[1].reason, Some(cjin_runner::Reason::Reported));
+            } else {
+                let error = result.unwrap_err();
+                assert!(format!("{error:?}").contains("unknown test"), "{error:?}");
+            }
+        });
+    }
+    let tmp = tempfile::tempdir().unwrap();
+    let top = tmp.path().canonicalize().unwrap();
+    let run = r#"echo "Test Case '-[ATests.ATests testS]' started."
+echo "Test Case '-[ATests.ATests testS]' skipped (0.001 seconds)."
+exit 1
+"#;
+    package(&top, false, run, |runner, config| {
+        let alone = runner.run(&case("ATests/testS", config)).unwrap_or_else(|e| panic!("{e:?}"));
+        assert_eq!((alone.outcome.as_str(), &alone.reason), ("error", &Some(cjin_runner::Reason::Unclear)), "{alone:?}");
+    });
+}
