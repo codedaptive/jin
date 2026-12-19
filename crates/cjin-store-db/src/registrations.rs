@@ -9,6 +9,9 @@ use cjin_rows::Row;
 use cjin_store::*;
 use std::collections::HashMap;
 impl RegistrationIndex for Database {
+    fn latest_keys(&self, tests: &[String]) -> Result<HashMap<String, String>, String> {
+        self.latest_keys_among(tests)
+    }
     fn registrations_of(&self, tests: &[String]) -> Result<Registrations, String> {
         self.check("registrations_of", std::time::Instant::now())?;
         self.read("registrations_of", |store| {
