@@ -36,35 +36,33 @@ fn unreadable_stored_results_run_fresh() {
     }
 }
 
-fn stored_non_pass_output_case(error: Option<&str>) {
+fn stored_non_pass_output_case(outcome: &str, error: Option<&str>) {
     let unreadable = error.is_some();
     let test = id("a/test_two.py");
     let mut repo = Repo::new();
     repo.states.insert("a/other.py".into(), "1".into());
     repo.base.insert("a/other.py".into(), "1".into());
-    repo.outcomes.insert(test.clone(), "fail".into());
+    repo.outcomes.insert(test.clone(), outcome.into());
     repo.outputs.insert(test.clone(), "assertion failed".into());
     let (first, proved) = repo.prove("zit", Some("a"), false, true);
     assert!(proved.is_ok(), "first proof: {proved:?}; {}", first.text());
-    assert!(first.ran.iter().any(|run| run.case.id == test && run.outcome == "fail"), "{}", first.text());
+    assert!(first.ran.iter().any(|run| run.case.id == test && run.outcome == outcome), "{}", first.text());
 
     repo.edit("a/other.py", "2");
-    repo.outcomes.insert(test.clone(), "pass".into());
     repo.unreadable_output = error.map(String::from);
     let (report, proved) = repo.prove("zit", Some("a"), false, true);
     assert!(proved.is_ok(), "{error:?}: {proved:?}; {}", report.text());
+    assert_eq!(report.exit, 1, "{error:?}: {}", report.text());
+    assert!(!report.text().contains("tool fault"), "{error:?}: {}", report.text());
     assert_eq!(report.answered.iter().any(|(case, _)| case.id == test), !unreadable, "{}", report.text());
     assert_eq!(ran(&report).contains(&test), unreadable, "{}", report.text());
     let said = repo.said.lock().unwrap().clone();
     let could_not_read: Vec<&String> = said.iter().filter(|line| line.starts_with("The store could not read a record")).collect();
     match error {
-        Some(error) => {
-            assert_eq!(report.exit, 0, "{error}: {}", report.text());
-            assert_eq!(could_not_read, [&format!(
-                "The store could not read a record ({error}): the tests it would have answered ran fresh.")], "{said:?}");
-        }
+        Some(error) => assert_eq!(could_not_read, [&format!(
+            "The store could not read a record ({error}): the tests it would have answered ran fresh.")], "{said:?}"),
         None => {
-            assert!(report.answered.iter().any(|(case, answer)| case.id == test && answer.outcome == "fail" && answer.message == "assertion failed"), "{}", report.text());
+            assert!(report.answered.iter().any(|(case, answer)| case.id == test && answer.outcome == outcome && answer.message == "assertion failed"), "{}", report.text());
             assert!(could_not_read.is_empty(), "{said:?}");
         }
     }
@@ -72,16 +70,18 @@ fn stored_non_pass_output_case(error: Option<&str>) {
 }
 
 macro_rules! stored_non_pass_output_rows {
-    ($($name:ident: $error:expr),+ $(,)?) => {
-        $(#[test] fn $name() { stored_non_pass_output_case($error); })+
+    ($($name:ident: ($outcome:expr, $error:expr)),+ $(,)?) => {
+        $(#[test] fn $name() { stored_non_pass_output_case($outcome, $error); })+
     };
 }
 
 stored_non_pass_output_rows! {
-    unreadable_non_pass_output_runs_fresh: Some("record 7 cannot be read"),
-    damaged_row_without_output_runs_fresh: Some("output_for: the observation has no output row"),
-    damaged_row_not_text_runs_fresh: Some("output_for: the stored output is not text"),
-    readable_non_pass_output_is_answered: None,
+    unreadable_fail_message_runs_fresh: ("fail", Some("record 7 cannot be read")),
+    unreadable_error_output_runs_fresh: ("error", Some("record 7 cannot be read")),
+    damaged_row_without_output_runs_fresh: ("error", Some("output_for: the observation has no output row")),
+    damaged_row_not_text_runs_fresh: ("fail", Some("output_for: the stored output is not text")),
+    readable_fail_is_answered: ("fail", None),
+    readable_error_is_answered: ("error", None),
 }
 
 #[test]
