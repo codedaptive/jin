@@ -47,8 +47,8 @@ fn stand_in_git_for_cat_file(bin: &Path, top: &Path, log: &Path) {
     let real = std::process::Command::new("which").arg("git").output().unwrap();
     let real = String::from_utf8(real.stdout).unwrap().trim().to_string();
     let script = format!(
-        "#!/bin/sh\necho launch >> '{}'\nfor arg in \"$@\"; do\n  case \"$arg\" in\n    cat-file)\n      read id\n      if [ \"$id\" = '{HELD_ID}' ]; then\n        echo $$ > '{}/held-blob-pid'\n        sleep 60 & echo $! > '{}/held-blob-holder'\n        printf '%s blob 6\\nanswer\\n' \"$id\"\n        exit 0\n      fi\n      echo $$ > '{}/blob-pid'; exec sleep 60;;\n    ls-tree) tree=1;;\n    'HEAD^{{tree}}') head=1;;\n  esac\ndone\nif [ \"$tree\" = 1 ] && [ \"$head\" = 1 ]; then echo $$ > '{}/tree-pid'; exec sleep 60; fi\nexec '{real}' \"$@\"\n",
-        log.display(), top.display(), top.display(), top.display(), top.display()
+        "#!/bin/sh\necho launch >> '{log}'\nfor arg in \"$@\"; do\n  case \"$arg\" in\n    cat-file)\n      read id\n      if [ \"$id\" = '{HELD_ID}' ]; then\n        echo $$ > '{top}/held-blob-pid'\n        sleep 60 & echo $! > '{top}/held-blob-holder'\n        printf '%s blob 6\\nanswer\\n' \"$id\"\n        exit 0\n      fi\n      echo $$ > '{top}/blob-pid'; exec sleep 60;;\n    ls-tree) tree=1;;\n    'HEAD^{{tree}}') head=1;;\n    ls-files) files=1;;\n    --cached) cached=1;;\n  esac\ndone\nif [ \"$tree\" = 1 ] && [ \"$head\" = 1 ]; then echo $$ > '{top}/tree-pid'; exec sleep 60; fi\nif [ \"$files\" = 1 ] && [ \"$cached\" = 1 ] && [ -f '{top}/arm-ls' ]; then echo $$ > '{top}/ls-pids/'$$; exec sleep 60; fi\nexec '{real}' \"$@\"\n",
+        log = log.display(), top = top.display()
     );
     std::fs::create_dir_all(bin).unwrap();
     std::fs::write(bin.join("git"), script).unwrap();
@@ -68,6 +68,23 @@ fn row_a_stop_ends_git_calls_in_flight_and_their_processes(top: &Path) {
     let lines_pid = started(&top.join("pid"));
     let blobs_pid = started(&top.join("blob-pid"));
     let tree_pid = started(&top.join("tree-pid"));
+    let pid_dir = top.join("ls-pids");
+    std::fs::create_dir(&pid_dir).unwrap();
+    std::fs::write(top.join("arm-ls"), "").unwrap();
+    let (send, receive) = std::sync::mpsc::channel();
+    let reads: [(&str, fn(&Path) -> Result<(), String>); 2] = [
+        ("files", |top| Git.files(top).map(|_| ())),
+        ("left_out_files", |top| Git.left_out_files(top).map(|_| ())),
+    ];
+    let threads: Vec<_> = reads.into_iter().map(|(name, read)| {
+        let at = top.to_path_buf();
+        let send = send.clone();
+        std::thread::spawn(move || { send.send((name, read(&at))).unwrap(); })
+    }).collect();
+    until("both tracked reads never started", || std::fs::read_dir(&pid_dir).unwrap().count() == 2);
+    let ls_holders: Vec<_> = std::fs::read_dir(&pid_dir).unwrap()
+        .map(|entry| Holder(entry.unwrap().path())).collect();
+    let ls_pids: Vec<_> = ls_holders.iter().map(|holder| started(&holder.0)).collect();
     let holders: Vec<_> = ["held-lines-holder", "held-records-holder", "held-blob-holder"]
         .iter().map(|name| Holder(top.join(name))).collect();
     let at = top.to_path_buf();
@@ -89,6 +106,11 @@ fn row_a_stop_ends_git_calls_in_flight_and_their_processes(top: &Path) {
         })
     });
     cjin_runner::request_stop();
+    let ls_results: Vec<_> = (0..2).map(|_| receive.recv_timeout(Duration::from_secs(5))).collect();
+    let ls_alive: Vec<_> = ls_pids.iter().filter(|pid| alive(pid)).cloned().collect();
+    drop(ls_holders);
+    for thread in threads { thread.join().unwrap(); }
+    std::fs::remove_file(top.join("arm-ls")).unwrap();
     let held_lines = held_lines.join().unwrap();
     let held_records = held_records.join().unwrap();
     let held_blobs = held_blobs.join().unwrap();
@@ -103,6 +125,11 @@ fn row_a_stop_ends_git_calls_in_flight_and_their_processes(top: &Path) {
     until("row in flight: git_lines' process outlived the stop", || !alive(&lines_pid));
     until("row in flight: blobs' process outlived the stop", || !alive(&blobs_pid));
     until("row in flight: ls-tree's process outlived the stop", || !alive(&tree_pid));
+    for result in ls_results {
+        let (name, result) = result.expect("tracked read did not finish after the stop");
+        assert!(result.as_ref().is_err_and(|e| e.contains(TOLD)), "row in flight, {name}: {result:?}");
+    }
+    assert!(ls_alive.is_empty(), "tracked git processes outlived the stop: {ls_alive:?}");
     assert!(lines.as_ref().is_err_and(|e| e.contains(TOLD)), "row in flight, git_lines: {lines:?}");
     assert!(blobs.as_ref().is_err_and(|e| e.contains(TOLD)), "row in flight, blobs: {blobs:?}");
     let error = tree.unwrap_err();

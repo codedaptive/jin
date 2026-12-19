@@ -1,26 +1,38 @@
 mod blobs;
+mod dirty_files;
 mod file_states;
+mod git_bytes;
 mod git_failure;
 #[cfg(test)]
 mod git_failure_tests;
 mod git_lines;
 mod git_records;
 mod left_out;
+mod parse_status;
+#[cfg(test)]
+mod parse_status_tests;
+mod parse_tracked;
+#[cfg(test)]
+mod parse_tracked_tests;
 mod passes_through;
 #[cfg(test)]
 mod passes_through_tests;
+mod place;
 mod roots_error;
 #[cfg(test)]
 mod roots_error_tests;
-mod vcs_read;
+mod state_of_mode;
 #[cfg(test)]
-mod vcs_read_tests;
+mod state_of_mode_tests;
+mod tracked;
+mod tracked_files;
+mod untracked_files;
 mod worktree_top;
 pub use git_lines::git_lines;
 pub use git_records::git_records;
 pub use worktree_top::worktree_top;
-use vcs_read::vcs_read;
-use ccvcslib::Vcs;
+use tracked_files::tracked_files;
+use untracked_files::untracked_files;
 use cjin_repo::{FileStates, Files, Repo, Repository};
 use cjin_tree::CommitTree;
 use std::collections::{BTreeMap, BTreeSet};
@@ -29,13 +41,9 @@ use std::path::Path;
 pub struct Git;
 impl Repository for Git {
     fn files(&self, top: &Path) -> Result<Files, String> {
-        let entries = vcs_read("git ls-files", |vcs| vcs.tracked_entries(top), |e| format!("tracked files: {e}"))?;
-        let tracked: std::collections::BTreeSet<String> =
-            entries.into_iter().map(|e| e.path.to_string_lossy().replace('\\', "/")).collect();
-        let untracked = vcs_read("git ls-files --others", |vcs| vcs.untracked_entries(top), |e| format!("untracked files: {e}"))?;
-        let untracked: Vec<String> = untracked.iter().map(|p| p.to_string_lossy().replace('\\', "/")).collect();
-        let visible: std::collections::BTreeSet<String> =
-            tracked.iter().cloned().chain(untracked.into_iter().filter(|p| !p.ends_with('/'))).collect();
+        let tracked: BTreeSet<_> = tracked_files(top)?.into_iter().map(|entry| entry.path).collect();
+        let mut visible = tracked.clone();
+        visible.extend(untracked_files(top)?.into_iter().filter(|path| !path.ends_with('/')));
         Ok(Files { tracked, visible })
     }
     fn left_out_files(&self, top: &Path) -> Result<BTreeSet<String>, String> {
