@@ -4,6 +4,29 @@ use cjin_rows::{Row, STAT, WT};
 use serde_json::json;
 
 #[test]
+fn classify_own_package_build_outputs() {
+    let target = Path::new("/nonexistent-req173/target");
+    let build = target.join("debug/build");
+    let meta = json!({"target_directory":target, "packages":[{"id":"a", "source":null}]});
+    let output = json!({"reason":"build-script-executed", "package_id":"a", "out_dir":build.join("a-x/out")});
+    let units = [
+        ("custom-build", build.join("a-h/build_script_build")),
+        ("lib", target.join("debug/deps/liba-h.rlib")),
+    ].map(|(kind, image)| Compilation {
+        message: json!({"package_id":"a", "target":{"kind":[kind]}}),
+        image, package: "a".into(), hash: String::new(), fresh: false,
+    });
+    let files = BuildFiles::new(&meta, &output.to_string(), &units).unwrap();
+    for (kind, expected) in [(WT, BTreeSet::from([0])), (STAT, BTreeSet::new())] {
+        let mut kinds = BTreeMap::from([(build.join("a-x/out/f"), kind)]);
+        let mut edges = BTreeSet::new();
+        assert_eq!(files.classify(1, &units[1], &mut kinds, &mut edges, &|_| false, &|_| false), BTreeSet::new(), "{kind}");
+        assert!(kinds.is_empty(), "{kind}");
+        assert_eq!(edges, expected, "{kind}");
+    }
+}
+
+#[test]
 fn classify_cross_package_build_outputs() {
     let build = Path::new("/nonexistent-req173/target/debug/build");
     let meta = json!({"target_directory": "/nonexistent-req173/target", "packages": [

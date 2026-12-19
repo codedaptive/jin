@@ -146,7 +146,9 @@ fn a_kept_placement_answers_only_for_the_listing_it_was_made_for() {
     if !isolated("cargo::review_k12::a_kept_placement_answers_only_for_the_listing_it_was_made_for") {
         return;
     }
-    fixture("cargo", &[], |ctx| {
+    let tracked = [".cargo/config.toml", "sample/Cargo.toml", "sample/Cargo.lock", "sample/input",
+        "sample/src/lib.rs", "sample/src/first_tests.rs", "sample/src/second_tests.rs"];
+    fixture("cargo", &tracked, |ctx| {
         let top = ctx.evaluator.top();
         prepare(top);
         let test = "use super::*;\n\n#[test]\nfn checks() {\n    assert_eq!(answer(), 42);\n}\n";
