@@ -1,5 +1,7 @@
 mod budgeted;
+mod calls;
 mod check;
+mod continuing_proof;
 mod decode_states;
 mod failure;
 mod read;
@@ -38,13 +40,9 @@ pub use open_store::open_store;
 pub use store_path::store_path;
 
 pub struct Database(Db, i32, Deadline, std::sync::OnceLock<cjin_store::Unusable>);
-/// The schema version this build writes.
-const VERSION: i32 = 7;
-/// The schema version from which receipts are read: an older database's receipts answer for nothing, and its first
-/// writing open drops them and keeps its results (ruling 41), in the same transaction as the step to this version.
+const VERSION: i32 = 8;
+const CALLS: i32 = 8;
 const RECEIPTS: i32 = 7;
-/// The schema version from which inputs are indexed by row and by set member; a reader of an older database sees only
-/// the old per-row tables.
 const INDEXED: i32 = 5;
 impl cjin_store::Store for Database {}
 use ccsrv_db::{text_of, Db, DbError};
