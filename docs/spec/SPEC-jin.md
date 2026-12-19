@@ -466,6 +466,11 @@ selected. A reach Ting is sure of always selects. [r39, r43]
 the code shipped under the earlier tests, and that state is trusted. The full run is the one exception (rule 5.5).
 [r21, r28]
 
+A test whose newest stored result Jin has but cannot read or use (rule 12.3) is not a test with no stored result:
+that result may be a failure. It is picked wherever its node is in scope (rule 6.1), whether or not the change reaches
+it, and its run replaces the record. Until it has a result Jin can read, no receipt is written for its node (rule
+4.7), so a failure Jin cannot read is never covered by a pass. [answer]
+
 6.8 A test picked by its own id (rules 6.5 and 6.6) may be gone: no listing names it now, though its file is there,
 changed or not. Its id was made when the tests were collected (a generated parameter), or the test was removed. A run
 of its file in which the tool collects no test for it, with nothing skipped (pytest's `no tests ran`), says the same
@@ -1575,7 +1580,8 @@ record it cannot read, a database it cannot open, a database a newer Jin wrote, 
 
 - **The tests it would have answered for run fresh,** as tests with no stored result do where they are picked. A
   receipt that is missing never answers, and a result that is missing never holds (rule 4.7).
-- **A record it cannot read** is passed over, and what this run saves replaces it.
+- **A record it cannot read** is passed over, and what this run saves replaces it. Its test is picked even where the
+  change does not reach it (rule 6.7).
 - **An older result never stands in for one Jin cannot read.** When the newest result of a test is one Jin cannot
   read or use (its inputs cannot be read, say), the test's result is missing, even where an older result of the same
   test can be read. The older one neither holds, nor spares the test (rule 6.6), nor answers for it as an ignored
