@@ -70,6 +70,20 @@ fn a_receipt_on_a_disputed_result_or_a_missing_receipt_below_is_refused() {
 }
 
 #[test]
+fn an_error_with_unreadable_output_takes_no_part_in_a_dispute() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = open_store(dir.path(), "proof", Write).unwrap();
+    let error = db.save_run(&run("k", "error", &[])).unwrap();
+    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+    assert_eq!(sql.execute("UPDATE outputs SET text=X'00ff' WHERE id=?1", [&error]).unwrap(), 1);
+    let pass = db.save_run(&run("k", "pass", &[])).unwrap();
+    let receipt = proof(&pass, "h");
+    let id = db.save_receipt(&receipt).unwrap();
+    assert_eq!(db.receipt(&id).unwrap(), Some(receipt.clone()));
+    assert_eq!(db.receipt_for("repo", "zut", "h").unwrap(), Some(receipt));
+}
+
+#[test]
 fn a_receipt_keeps_what_it_stands_for() {
     both(|db| {
         let mut whole = proof("one", "hash");
