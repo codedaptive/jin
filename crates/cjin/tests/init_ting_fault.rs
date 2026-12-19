@@ -1,0 +1,51 @@
+// codechi:test zit
+use std::os::unix::fs::PermissionsExt;
+use std::path::Path;
+use std::process::Command;
+
+fn write(top: &Path, file: &str, text: &str) {
+    let path = top.join(file);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, text).unwrap();
+}
+
+#[test]
+fn init_reports_unavailable_ting_as_a_tool_fault_without_changing_config() {
+    let mut failed = Vec::new();
+    for case in ["not installed", "no index"] {
+        let result = std::panic::catch_unwind(|| {
+            let dir = tempfile::tempdir().unwrap();
+            let top = dir.path();
+            write(top, "Cargo.toml", "[workspace]\nmembers = [\"crates/a\"]\nresolver = \"2\"\n");
+            write(top, "crates/a/Cargo.toml", "[package]\nname = \"a\"\nversion = \"0.1.0\"\nedition = \"2021\"\n");
+            write(top, "crates/a/src/lib.rs", "pub fn one() -> u32 { 1 }\n");
+            write(top, "jin.toml", "levels = [\"zut\", \"zit\", \"rit\"]\n\n[[runner]]\nname = \"rs\"\nkind = \"cargo\"\nroots = [\"crates/a\"]\n\n[[zone]]\nname = \"a\"\npaths = [\"crates/a\"]\n");
+            for args in [&["init", "-q", "-b", "main"][..], &["add", "-A"], &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "one"]] {
+                assert!(Command::new("git").current_dir(top).args(args).status().unwrap().success(), "{case}: git {args:?}");
+            }
+            let ting = top.join("no-such-ccting");
+            if case == "no index" {
+                std::fs::write(&ting, "#!/bin/sh\necho \"Ting not initialized in $*\" >&2\nexit 1\n").unwrap();
+                std::fs::set_permissions(&ting, std::fs::Permissions::from_mode(0o755)).unwrap();
+            }
+            let before = std::fs::read(top.join("jin.toml")).unwrap();
+            let mut command = Command::new(env!("CARGO_BIN_EXE_cjin"));
+            for (var, value) in [("RUSTUP_HOME", option_env!("RUSTUP_HOME")), ("RUSTUP_TOOLCHAIN", option_env!("RUSTUP_TOOLCHAIN"))] {
+                if let Some(value) = value {
+                    command.env(var, value);
+                }
+            }
+            let out = command.current_dir(top).env_remove("CJIN_CONFIG").env("CARGO_TARGET_DIR", top.join("target"))
+                .env("CJIN_CCTING", &ting).arg("init").output().unwrap();
+            let stderr = String::from_utf8_lossy(&out.stderr);
+            let tail = stderr.lines().rfind(|line| !line.trim().is_empty()).unwrap_or("");
+            assert_eq!(out.status.code(), Some(4), "{case}: stderr tail: {tail}");
+            assert!(tail.starts_with("tool fault: no-ting; slower path: "), "{case}: stderr tail: {tail}");
+            assert_eq!(std::fs::read(top.join("jin.toml")).unwrap(), before, "{case}: jin.toml changed");
+        });
+        if result.is_err() {
+            failed.push(case);
+        }
+    }
+    assert!(failed.is_empty(), "failed cases: {failed:?}");
+}

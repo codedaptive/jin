@@ -7,7 +7,7 @@ use cjin_procedure::World;
 use cjin_report::Report;
 use cjin_repo_git::Git;
 use cjin_store::Unusable;
-use cjin_ting_cli::CliTing;
+use super::never_asked::NeverAsked;
 
 pub(crate) fn proven(args: &[String]) -> i32 {
     let json = args.iter().any(|a| a == "--json");
@@ -41,7 +41,7 @@ fn proven_inner(args: &[String], report: &mut Report) -> Result<(), String> {
         *report = Report::default();
         let reads = MissingReads::new(store, &call);
         let events = |_| (Default::default(), false);
-        let ting = CliTing::from_env(&ctx.repo.top);
+        let ting = NeverAsked;
         let runners = crate::runners::Runners::new(&ctx, &reads, &events, &ting, 1, true);
         let platform = cjin_evaluator::platform();
         let say = |line: &str| {
