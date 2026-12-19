@@ -2,6 +2,63 @@
 mod stand_ins;
 use cjin_ting::{NotReady, NotYetWhy::*, Note, TingError::*};
 use stand_ins::{ran, Question::*, Repo};
+use std::sync::atomic::Ordering::Relaxed;
+
+#[test]
+fn prove_asks_ting_once_at_the_start() {
+    for (plan, ready) in [(false, true), (false, false), (true, true), (true, false)] {
+        let mut repo = Repo::new();
+        repo.edit("a/src.py", "2");
+        if !ready {
+            repo.ting_fails = Some((Fresh, NotReady(NotReady::Missing)));
+        }
+        let (report, result) = repo.prove("zut", None, plan, false);
+        result.unwrap();
+        assert_eq!(report.exit, 0, "{}", report.text());
+        assert_eq!(repo.ready_calls.load(Relaxed), 1, "plan={plan}, ready={ready}");
+        assert_eq!(report.wide.is_some(), !ready, "plan={plan}, ready={ready}");
+        if !ready {
+            assert_eq!(repo.later_calls.load(Relaxed), 0, "plan={plan}");
+        }
+    }
+}
+
+#[test]
+fn proven_never_asks_ting() {
+    let mut repo = Repo::new();
+    repo.edit("a/src.py", "2");
+    repo.prove("zut", None, false, false).1.unwrap();
+    repo.ting_forbidden = true;
+    for level in ["zut", "rit"] {
+        repo.proven(level, None).1.unwrap();
+    }
+}
+
+#[test]
+fn stops_do_not_start_a_wide_proof() {
+    let bound = "ccting status was stopped at the bound --within gave this invocation, with every process it started. Give a larger --within, or none.";
+    let signal = "ccting status was ended because Jin was told to stop, with every process it started; nothing it printed was kept.";
+    let mut failures = Vec::new();
+    for (question, error, expected) in [
+        (Fresh, NotReady(NotReady::Failed(bound.into())), Err("4:the bound passed before the first test could be launched")),
+        (Fresh, NotReady(NotReady::Failed(signal.into())), Ok(5)),
+        (Reach("a/src.py"), Other("ccting reach was ended because Jin was told to stop, ...".into()), Ok(5)),
+    ] {
+        let mut repo = Repo::new();
+        repo.edit("a/src.py", "2");
+        repo.ting_fails = Some((question, error));
+        let (report, result) = repo.prove("zut", None, false, false);
+        let ended = match (&result, expected) {
+            (Err(message), Err(prefix)) => message.starts_with(prefix),
+            (Ok(proved), Ok(exit)) => report.exit == exit && proved.launched == 0,
+            _ => false,
+        };
+        if !ended || !report.ran.is_empty() || report.wide.is_some() {
+            failures.push(format!("{expected:?}: {result:?} {}", report.text()));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
 
 #[test]
 fn not_ready_selects_the_whole_touched_zone() {
@@ -14,6 +71,9 @@ fn not_ready_selects_the_whole_touched_zone() {
         (Some((Fresh, NotReady(NotReady::Failed("ccting status failed: invalid JSON".into())))), "Ting failed: ccting status failed: invalid JSON"),
         (Some((Files, Other("invalid file list".into()))), "invalid file list"),
         (Some((Reach("a/src.py"), NotReady(NotReady::Silent(60)))), "Ting did not answer within 60 s"),
+        (Some((Fresh, NotReady(NotReady::Incomplete("3 files unparsed".into())))), "Ting's index is incomplete: 3 files unparsed"),
+        (Some((Files, NotReady(NotReady::CutShort("grep limit".into())))), "Ting cut its answer short: grep limit"),
+        (Some((Reach("a/src.py"), NotReady(NotReady::Incomplete("partial".into())))), "Ting's index is incomplete: partial"),
         (None, "Ting cut its answer short: every try saw a write"),
     ] {
         let mut repo = Repo::new();

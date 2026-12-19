@@ -45,13 +45,19 @@ pub(crate) struct Run<'a> {
 pub fn prove(world: &World, ask: &Ask, report: &mut Report) -> Result<Proved, String> {
     let missing = MissingStore::new(world.store);
     let world = &World { store: &missing, ..*world };
-    let wide = world.ting.ready().err().map(|reason| reason.to_string());
-    let result = match attempt(world, &missing, ask, wide.clone(), report) {
-        Err(error) if wide.is_none() && error.starts_with(TING) => {
-            *report = Report::default();
-            attempt(world, &missing, ask, Some(error[TING.len()..].to_string()), report)
-        }
-        result => result,
+    let fallback = |reason: String, report: &mut Report| {
+        crate::stop_ending::stop_ending(&reason, report)
+            .unwrap_or_else(|| attempt(world, &missing, ask, Some(reason), report))
+    };
+    let result = match world.ting.ready() {
+        Err(reason) => fallback(reason.to_string(), report),
+        Ok(()) => match attempt(world, &missing, ask, None, report) {
+            Err(error) if error.starts_with(TING) => {
+                *report = Report::default();
+                fallback(error[TING.len()..].to_string(), report)
+            }
+            result => result,
+        },
     };
     world.runners.finish();
     report.findings.extend(world.runners.notes());
