@@ -35,7 +35,7 @@ fn clear_git_overrides(command: &mut Command) {
 }
 
 pub fn git_call(top: &Path, args: &[&str], input: Option<Vec<u8>>) -> Result<GitRun, String> {
-    let told = || crate::told_to_stop(&format!("git {}", args.join(" ")));
+    let told = || crate::told_to_stop(&format!("git {}", crate::git_args::git_args(args)));
     if crate::stop_requested() {
         return Err(told());
     }
@@ -46,6 +46,7 @@ pub fn git_call(top: &Path, args: &[&str], input: Option<Vec<u8>>) -> Result<Git
     }
     let mut command = Command::new("git");
     clear_git_overrides(&mut command);
+    command.env("LC_ALL", "C").env("GIT_TERMINAL_PROMPT", "0").env("GIT_NO_LAZY_FETCH", "1");
     let stdin = if input.is_some() { Stdio::piped() } else { Stdio::null() };
     command.arg("-C").arg(top).args(args).stdin(stdin).stdout(Stdio::piped()).stderr(Stdio::piped());
     let (mut child, mut family) = crate::held_spawn(&mut command).map_err(|e| git_fault(args, &format!("could not start: {e}")))?;

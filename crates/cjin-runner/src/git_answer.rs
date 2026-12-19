@@ -5,7 +5,7 @@ use std::time::Duration;
 pub(crate) fn git_answer(
     args: &[&str], end: Result<WaitEnd, String>, limit: Duration, by_bound: bool, stopped: bool,
 ) -> Result<ExitStatus, String> {
-    let what = format!("git {}", args.join(" "));
+    let what = format!("git {}", crate::git_args::git_args(args));
     let end = if stopped { Ok(WaitEnd::Stopped) } else { end };
     match end {
         Ok(WaitEnd::Exited(status)) => Ok(status),

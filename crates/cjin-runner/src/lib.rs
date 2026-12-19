@@ -14,6 +14,7 @@ mod caches;
 mod remove_folder;
 pub use self::{cache_choice::cache_choice, caches::caches, remove_folder::remove_folder};
 mod git_answer;
+mod git_args;
 mod git_call;
 pub use git_call::git_call;
 mod git_fault;
