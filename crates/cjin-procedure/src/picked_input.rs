@@ -20,7 +20,13 @@ impl Run<'_> {
             return Ok(false);
         };
         for case in inventory.tests.iter().filter_map(|test| TestCase::parse(test, runner)) {
-            if adapter.file_of(&case)?.ends_with('/') && built_from_pick(&case) {
+            let file = adapter.file_of(&case).map_err(|e| {
+                if cjin_runner::ended_by_stop(&e) {
+                    return e;
+                }
+                cjin_report::ToolFault::internal().error(e.strip_prefix("4:").or_else(|| e.strip_prefix("3:")).unwrap_or(&e))
+            })?;
+            if file.ends_with('/') && built_from_pick(&case) {
                 return Ok(true);
             }
         }
