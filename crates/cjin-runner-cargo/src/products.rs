@@ -96,6 +96,9 @@ impl Artifacts {
             if message["reason"] != "compiler-artifact" {
                 continue;
             }
+            if runner.reads.is_some() && message["executable"].is_string() && !units.iter().any(|u| u.message == message) {
+                continue;
+            }
             let Some(manifest) = message["manifest_path"].as_str().map(Path::new) else { continue };
             let Some(root) = manifest.parent().and_then(|p| p.strip_prefix(runner.ctx.evaluator.top()).ok()) else { continue };
             let root = root.to_string_lossy().replace('\\', "/");

@@ -56,6 +56,7 @@ pub fn prove_on_clock(
 }
 
 pub fn prove_within(world: &World, ask: &Ask, report: &mut Report, bound: &BoundedRows) -> Result<Proved, String> {
+    cjin_runner::set_limits(world.config.limits.test, world.config.limits.build);
     let missing = MissingStore::new(world.store);
     let node = ask.zone.as_ref().map_or_else(|| ROOT.to_string(), |z| format!("zone:{z}"));
     bound.at(&node, &ask.level);

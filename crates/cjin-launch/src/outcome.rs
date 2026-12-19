@@ -75,6 +75,9 @@ impl Left {
                 self.tracer_fault |= tracer_fault;
                 Self::finding(report, message);
                 if let Some(fault) = fault {
+                    if let Some(tool_fault) = cjin_cases::ToolFault::from_text(&fault) {
+                        report.add_fault(tool_fault);
+                    }
                     self.faults.insert(case.id.clone(), fault);
                 }
                 Ok(None)
