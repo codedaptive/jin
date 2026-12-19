@@ -9,6 +9,7 @@ fn run_unit_saves_each_run_before_the_next_launch() {
         id: id.into(), runner: "p".into(), kind: TestKind::Pytest { node: id.into() },
     });
     let run = |outcome: &str| TestRun {
+        reason: None,
         input_gap: 0, outcome: outcome.into(), why: String::new(), output: String::new(),
         leftovers: vec![], duration_ms: 1, rows: vec![], group: None,
     };
