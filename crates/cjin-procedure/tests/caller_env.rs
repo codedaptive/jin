@@ -89,6 +89,29 @@ fn missing_env_release_receipt_and_selection() {
 }
 
 #[test]
+fn missing_env_release_session_name_receipt_and_selection() {
+    let mut repo = Repo::new();
+    let (first, proved) = repo.prove("zut", Some("a"), false, true);
+    proved.unwrap();
+    assert_eq!(ran(&first), [id("a/test_one.py"), id("a/test_three.py")], "{}", first.text());
+    repo.caller_env.push("SSH_AUTH_SOCK".into());
+    repo.env.insert("SSH_AUTH_SOCK".into(), "/private/agent.sock".into());
+    let (report, proven) = repo.proven("zut", Some("a"));
+    proven.unwrap();
+    let text = report.text();
+    assert_eq!(report.exit, 1, "{text}");
+    assert!(text.contains("its receipt no longer holds (caller_env SSH_AUTH_SOCK was added)"), "{text}");
+    assert!(!text.contains("/private/agent.sock"), "{text}");
+    let (report, proved) = repo.prove("zut", Some("a"), false, false);
+    proved.unwrap();
+    assert_eq!(ran(&report), [id("a/test_one.py"), id("a/test_three.py")], "{}", report.text());
+    for test in &report.ran {
+        assert!(test.why.iter().any(|why| why.contains("caller_env SSH_AUTH_SOCK was added")), "{:?}", test.why);
+        assert!(test.why.iter().all(|why| !why.contains("/private/agent.sock")), "{:?}", test.why);
+    }
+}
+
+#[test]
 fn missing_env_release_plan_names_selected_test_without_running() {
     let mut repo = Repo::new();
     repo.prove("zut", Some("a"), false, true).1.unwrap();
