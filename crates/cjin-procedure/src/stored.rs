@@ -64,7 +64,7 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
         let mut claimed: BTreeSet<String> = reaching.into_iter().collect();
         claimed.extend(newest_rows.iter().filter(|r| r.kind == CLAIM).map(|r| r.name.clone()));
         let mut claims: Vec<Row> = claimed.iter().map(|f| Row::new(CLAIM, f.as_str(), checked(f))).collect();
-        let unchecked = claims.iter().any(|row| row.hash == crate::bounded_rows::UNCHECKED);
+        let unchecked = claims.iter().any(|row| row.hash == cjin_rows::UNCHECKED);
         if unchecked {
             for claim in &mut claims {
                 claim.hash = scope.file_now(world, &claim.name);

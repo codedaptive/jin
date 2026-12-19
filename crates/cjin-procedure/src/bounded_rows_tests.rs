@@ -1,4 +1,5 @@
-use crate::bounded_rows::{BoundedRows, CHECK_BUDGET, UNCHECKED};
+use crate::bounded_rows::{BoundedRows, CHECK_BUDGET};
+use cjin_rows::UNCHECKED;
 use cjin_rows::{ReadRows, Row, RowSource};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};

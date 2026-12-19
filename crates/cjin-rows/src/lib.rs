@@ -69,6 +69,7 @@ impl Row {
 
 /// Path states for missing entries and directories.
 pub const ABSENT: &str = "-";
+pub const UNCHECKED: &str = "unchecked";
 pub const DIRECTORY: &str = "d";
 
 /// The git blob id of `bytes`: the SHA-1 of `blob <length>\0` and the bytes, in hex, as `git hash-object` gives.
