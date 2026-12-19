@@ -1,11 +1,13 @@
 // codechi:test zit
 mod stand_ins;
 
-use cjin_report::CheckDeadline;
-use cjin_rows::{group_row, Row, CLAIM, LIST, WT};
+use cjin_procedure::{Ask, BoundedRows, CHECK_BUDGET};
+use cjin_report::{CheckDeadline, Report};
+use cjin_rows::{group_row, Row, RowSource, CLAIM, LIST, WT};
 use cjin_store::{Inventories, Observations, Receipts, SavedRun};
 use stand_ins::{id, ran, Repo};
-use std::sync::{Arc, atomic::AtomicU64};
+use std::sync::{Arc, atomic::{AtomicU64, Ordering}};
+use std::time::Duration;
 
 fn save_pass(repo: &Repo, test: &str, rows: &[Row]) {
     repo.store.save_run(&SavedRun {
@@ -25,6 +27,27 @@ fn two_stored_tests() -> Repo {
     repo.store.save_inventory("py:a", "listing", &[Row::new(WT, "a/src.py", "1")],
         &[id("a/test_one.py"), id("a/test_three.py")], &[]).unwrap();
     repo
+}
+
+#[test]
+fn prove_within_shares_one_bound_with_the_runners() {
+    let repo = two_stored_tests();
+    repo.with_world(|world| {
+        let ticks = AtomicU64::new(0);
+        let clock = || Duration::from_secs(ticks.fetch_add(61, Ordering::SeqCst));
+        let bound = BoundedRows::new(world.rows, &clock, CHECK_BUDGET);
+        bound.list_rows("a");
+        let ask = Ask {
+            level: "zut".into(), zone: Some("a".into()), base: "HEAD".into(),
+            include_ignored: false, plan: false, full: true, because: "asked".into(), jobs: 1,
+        };
+        let mut report = Report::default();
+        cjin_procedure::prove_within(world, &ask, &mut report, &bound).unwrap();
+        assert_eq!(ran(&report), ["py:a/test_one.py::test_one", "py:a/test_three.py::test_three"], "{}", report.text());
+        assert!(report.answered.is_empty(), "{}", report.text());
+        assert!(report.check_deadline.is_some(), "{}", report.text());
+        assert!(report.faults.is_empty(), "{}", report.text());
+    });
 }
 
 #[test]
