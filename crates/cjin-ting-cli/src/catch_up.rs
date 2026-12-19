@@ -10,11 +10,11 @@ impl CliTing {
         let until = start + self.catch_up;
         let mut sync = None;
         let answer = self.poll_checkpoint(until, &mut sync);
-        if let Some(mut child) = sync {
+        if let Some(mut held) = sync {
             if self.must_end() {
-                cjin_runner::stop_tree(&mut child);
+                held.stop();
             } else {
-                crate::watch_sync::watch_sync(child);
+                crate::watch_sync::watch_sync(held);
             }
         }
         answer

@@ -1,12 +1,11 @@
-use crate::{checkpoint::checkpoint, CliTing};
+use crate::{checkpoint::checkpoint, held::Held, CliTing};
 use cjin_ting::{NotYetWhy, TingError};
-use std::process::Child;
 use std::time::{Duration, Instant};
 
 pub const PAUSE: Duration = Duration::from_millis(250);
 
 impl CliTing {
-    pub(crate) fn poll_checkpoint(&self, until: Instant, sync: &mut Option<Child>) -> Result<(), TingError> {
+    pub(crate) fn poll_checkpoint(&self, until: Instant, sync: &mut Option<Held>) -> Result<(), TingError> {
         let window = (Instant::now() < until).then_some(until);
         let end = self.deadline.unwrap_or(until).min(until);
         let mut last = None;
@@ -23,8 +22,8 @@ impl CliTing {
             }
             if matches!(state, TingError::Other(_)) {
                 if self.deadline == Some(end) && now + PAUSE >= end {
-                    if let Some(mut child) = sync.take() {
-                        cjin_runner::stop_tree(&mut child);
+                    if let Some(mut held) = sync.take() {
+                        held.stop();
                     }
                     return Err(state);
                 }

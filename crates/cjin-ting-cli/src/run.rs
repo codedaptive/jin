@@ -1,4 +1,4 @@
-use crate::{parse_not_yet::parse_not_yet, preview::preview, CliTing};
+use crate::{held::Held, parse_not_yet::parse_not_yet, preview::preview, CliTing};
 use cjin_ting::{NotReady, TingError};
 use std::io::{ErrorKind, Write};
 use std::process::{Command, ExitStatus, Stdio};
@@ -42,16 +42,16 @@ impl CliTing {
         } else {
             command.stdin(Stdio::null());
         }
-        let mut child = cjin_runner::own_group(&mut command).spawn().map_err(|error| match error.kind() {
+        let mut held = Held::spawn(&mut command).map_err(|error| match error.kind() {
             ErrorKind::NotFound => TingError::NotFound,
             _ => TingError::Other(error.to_string()),
         })?;
         let input: Vec<String> = changed.map(<[String]>::to_vec).unwrap_or_default();
-        let writer = child.stdin.take().map(|mut pipe| std::thread::spawn(move || {
+        let writer = held.child.stdin.take().map(|mut pipe| std::thread::spawn(move || {
             input.iter().try_for_each(|file| writeln!(pipe, "{file}"))
         }));
-        let pipes = cjin_runner::Pipes::take(&mut child);
-        let status = self.wait_for_call(&mut child, args, until)?;
+        let pipes = cjin_runner::Pipes::take(&mut held.child);
+        let status = self.wait_for_call(&mut held, args, until)?;
         let cjin_runner::Drained { stdout, stderr, held } = pipes.drain();
         if held {
             cjin_runner::held_open(&self.program.to_string_lossy());

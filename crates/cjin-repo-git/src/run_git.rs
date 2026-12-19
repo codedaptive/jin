@@ -13,6 +13,8 @@ pub(crate) fn run_git(dir: &Path, args: &[&str], input: Option<Vec<u8>>) -> Resu
     let stdin = if input.is_some() { Stdio::piped() } else { Stdio::null() };
     command.arg("-C").arg(dir).args(args).stdin(stdin).stdout(Stdio::piped()).stderr(Stdio::piped());
     let mut child = cjin_runner::own_group(&mut command).spawn().map_err(|e| format!("git {}: {e}", args.join(" ")))?;
+    let mut family = cjin_runner::Family::default();
+    family.hold(&child);
     let pipes = cjin_runner::Pipes::take(&mut child);
     let writer = child.stdin.take().zip(input).map(|(mut stdin, bytes)| {
         std::thread::spawn(move || {
@@ -21,6 +23,8 @@ pub(crate) fn run_git(dir: &Path, args: &[&str], input: Option<Vec<u8>>) -> Resu
     });
     let status = loop {
         if cjin_runner::stop_requested() {
+            #[cfg(windows)]
+            family.end(child.id());
             cjin_runner::stop_tree(&mut child);
             return Err(told());
         }
@@ -28,6 +32,8 @@ pub(crate) fn run_git(dir: &Path, args: &[&str], input: Option<Vec<u8>>) -> Resu
             Ok(Some(status)) => break status,
             Ok(None) => std::thread::sleep(Duration::from_millis(10)),
             Err(e) => {
+                #[cfg(windows)]
+                family.end(child.id());
                 cjin_runner::stop_tree(&mut child);
                 return Err(format!("git {}: {e}", args.join(" ")));
             }
