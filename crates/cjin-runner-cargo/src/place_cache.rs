@@ -32,7 +32,7 @@ impl Cargo<'_> {
             return Ok(());
         }
         for name in evicted(&caches(&dir), 3) {
-            cjin_runner::remove_cache(&dir, &name);
+            cjin_runner::remove_folder(&dir, &name);
         }
         Ok(())
     }
