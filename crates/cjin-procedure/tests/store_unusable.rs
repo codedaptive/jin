@@ -85,6 +85,28 @@ stored_non_pass_output_rows! {
 }
 
 #[test]
+fn unusable_fail_message_runs_fresh() {
+    let test = id("a/test_two.py");
+    let mut repo = Repo::new();
+    repo.states.insert("a/other.py".into(), "1".into());
+    repo.base.insert("a/other.py".into(), "1".into());
+    repo.outcomes.insert(test.clone(), "fail".into());
+    repo.outputs.insert(test.clone(), "assertion failed".into());
+    let (first, proved) = repo.prove("zit", Some("a"), false, true);
+    assert!(proved.is_ok(), "{proved:?}");
+    assert!(first.ran.iter().any(|run| run.case.id == test && run.outcome == "fail"));
+
+    repo.edit("a/other.py", "2");
+    repo.unusable_at = Some(("output_for", "deadline".into()));
+    let (report, proved) = repo.prove("zit", Some("a"), false, true);
+    assert!(proved.is_ok(), "{proved:?}");
+    assert!(ran(&report).contains(&test), "{}", report.text());
+    assert!(!report.answered.iter().any(|(case, _)| case.id == test), "{}", report.text());
+    assert_eq!(report.exit, 1, "{}", report.text());
+    assert_eq!(repo.said.lock().unwrap().iter().filter(|line| line.contains("deadline")).count(), 1);
+}
+
+#[test]
 fn unusable_store_runs_fresh_without_saving() {
     let reason = "the database was written by a newer Jin";
     let tests = [id("a/test_one.py"), id("a/test_two.py")];

@@ -13,20 +13,20 @@ impl<'a> MissingStore<'a> {
     }
 
     pub(super) fn read<T: Default>(&self, read: impl FnOnce(&(dyn Store + Sync)) -> Result<T, String>) -> T {
-        if self.unusable() {
-            return T::default();
+        self.try_read(read).unwrap_or_default()
+    }
+
+    pub(super) fn try_read<T>(&self, read: impl FnOnce(&(dyn Store + Sync)) -> Result<T, String>) -> Result<T, String> {
+        if let Some(reason) = self.unusable.lock().unwrap_or_else(PoisonError::into_inner).as_ref() {
+            return Err(Unusable::new(reason).to_string());
         }
-        match read(self.inner) {
-            Ok(value) => value,
-            Err(error) => {
-                if let Some(problem) = Unusable::of(&error) {
-                    self.mark_unusable(problem);
-                } else {
-                    self.unread.lock().unwrap_or_else(PoisonError::into_inner).get_or_insert(error);
-                }
-                T::default()
+        read(self.inner).inspect_err(|error| {
+            if let Some(problem) = Unusable::of(error) {
+                self.mark_unusable(problem);
+            } else {
+                self.unread.lock().unwrap_or_else(PoisonError::into_inner).get_or_insert_with(|| error.clone());
             }
-        }
+        })
     }
 
     pub(super) fn write<T>(&self, skipped: T, write: impl FnOnce(&(dyn Store + Sync)) -> Result<T, String>) -> Result<T, String> {

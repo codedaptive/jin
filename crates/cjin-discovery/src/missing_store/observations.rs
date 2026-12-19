@@ -1,5 +1,5 @@
 use super::MissingStore;
-use cjin_store::{Observation, Observations, SavedRun, Unusable};
+use cjin_store::{Observation, Observations, SavedRun};
 use std::collections::{BTreeSet, HashMap};
 
 impl Observations for MissingStore<'_> {
@@ -12,13 +12,7 @@ impl Observations for MissingStore<'_> {
     }
 
     fn output_for(&self, id: &str) -> Result<Option<String>, String> {
-        let mut unread = None;
-        let output = self.read(|s| s.output_for(id).inspect_err(|e| {
-            if Unusable::of(e).is_none() {
-                unread = Some(e.clone());
-            }
-        }));
-        unread.map_or(Ok(output), Err)
+        self.try_read(|s| s.output_for(id))
     }
 
     fn save_runs(&self, runs: &[SavedRun]) -> Result<Vec<String>, String> {

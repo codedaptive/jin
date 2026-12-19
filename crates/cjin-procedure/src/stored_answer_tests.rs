@@ -44,6 +44,8 @@ stored_answer_rows! {
         Ok(StoredResult::Missing("real".into()))),
     unusable_during_counted_is_missing: (&[("real", "error")], Some("real"), "store unusable for this call: deadline",
         Ok(StoredResult::Missing("real".into()))),
+    unusable_during_counted_names_the_failed_read: (&[("real", "pass"), ("broken", "error"), ("legacy", "error")],
+        Some("broken"), "store unusable for this call: deadline", Ok(StoredResult::Missing("broken".into()))),
     unusable_fail_message_is_missing: (&[("real", "fail")], Some("real"), "store unusable for this call: deadline",
         Ok(StoredResult::Missing("real".into()))),
     no_observations_is_nothing: (&[], None, "", Ok(StoredResult::Nothing)),
