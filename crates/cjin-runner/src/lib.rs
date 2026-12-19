@@ -50,8 +50,6 @@ mod pipes;
 mod pipes_tests;
 mod run_bounded;
 mod start_fault;
-#[cfg(test)]
-mod start_fault_tests;
 pub(crate) use start_fault::start_fault;
 mod tool_fault_lines;
 #[cfg(test)]

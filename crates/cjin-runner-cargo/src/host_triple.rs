@@ -2,9 +2,10 @@ use cjin_runner::{run_bounded, tool_fault_lines};
 use std::process::Command;
 
 pub(super) fn host_triple() -> Result<String, String> {
-    let ended = run_bounded(Command::new("rustc").arg("-vV"))?;
-    let Some(status) = ended.status else { return ended.output("rustc -vV") };
     let fault = |cause: &str| tool_fault_lines("rustc", "rustc -vV", cause, "tool-failed");
+    let ended = run_bounded(Command::new("rustc").arg("-vV"))
+        .map_err(|cause| if cause.starts_with("4:") { cause } else { fault(&cause) })?;
+    let Some(status) = ended.status else { return ended.output("rustc -vV") };
     if status.success() {
         return ended.stdout.lines().find_map(|line| line.strip_prefix("host: "))
             .map(str::to_owned).ok_or_else(|| fault("printed no host: line"));
