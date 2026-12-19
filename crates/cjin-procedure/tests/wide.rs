@@ -113,22 +113,25 @@ fn placement_stop_keeps_the_walk_report() {
 #[test]
 fn not_ready_selects_the_whole_touched_zone() {
     let pending = |why| Some((Fresh, NotReady(NotReady::NotYet(why))));
+    let error = NotReady(NotReady::Failed("unrecognised status: {}".into()));
     let mut failures = Vec::new();
-    for (failure, expected) in [
-        (pending(Building), "Ting is still building its index"),
-        (pending(Queued(3)), "Ting has the index queued at place 3"),
-        (pending(Silent(10)), "Ting did not answer within 10 s"),
-        (Some((Fresh, NotReady(NotReady::Failed("ccting status failed: invalid JSON".into())))), "Ting failed: ccting status failed: invalid JSON"),
-        (Some((Files, Other("invalid file list".into()))), "invalid file list"),
-        (Some((Reach("a/src.py"), NotReady(NotReady::Silent(60)))), "Ting did not answer within 60 s"),
-        (Some((Fresh, NotReady(NotReady::Incomplete("3 files unparsed".into())))), "Ting's index is incomplete: 3 files unparsed"),
-        (Some((Files, NotReady(NotReady::CutShort("grep limit".into())))), "Ting cut its answer short: grep limit"),
-        (Some((Reach("a/src.py"), NotReady(NotReady::Incomplete("partial".into())))), "Ting's index is incomplete: partial"),
-        (None, "Ting cut its answer short: every try saw a write"),
+    for (failure, placement, expected) in [
+        (pending(Building), None, "Ting is still building its index"),
+        (pending(Queued(3)), None, "Ting has the index queued at place 3"),
+        (pending(Silent(10)), None, "Ting did not answer within 10 s"),
+        (Some((Fresh, NotReady(NotReady::Failed("ccting status failed: invalid JSON".into())))), None, "Ting failed: ccting status failed: invalid JSON"),
+        (Some((Files, Other("invalid file list".into()))), None, "invalid file list"),
+        (Some((Reach("a/src.py"), NotReady(NotReady::Silent(60)))), None, "Ting did not answer within 60 s"),
+        (Some((Fresh, NotReady(NotReady::Incomplete("3 files unparsed".into())))), None, "Ting's index is incomplete: 3 files unparsed"),
+        (Some((Files, NotReady(NotReady::CutShort("grep limit".into())))), None, "Ting cut its answer short: grep limit"),
+        (Some((Reach("a/src.py"), NotReady(NotReady::Incomplete("partial".into())))), None, "Ting's index is incomplete: partial"),
+        (None, None, "Ting cut its answer short: every try saw a write"),
+        (Some((Every, error.clone())), Some(error), "Ting failed: unrecognised status: {}"),
     ] {
         let mut repo = Repo::new();
         repo.edit("a/src.py", "2");
         repo.ting_fails = failure;
+        repo.placement_error = placement;
         if repo.ting_fails.is_none() {
             repo.notes.push(Note { kind: "cut-short".into(), detail: "every try saw a write".into() });
         }
@@ -144,24 +147,6 @@ fn not_ready_selects_the_whole_touched_zone() {
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
-}
-
-#[test]
-fn unreadable_status_at_every_call_goes_wide() {
-    let reason = "Ting failed: unrecognised status: {}";
-    let mut repo = Repo::new();
-    repo.edit("a/src.py", "2");
-    let error = NotReady(NotReady::Failed("unrecognised status: {}".into()));
-    repo.ting_fails = Some((Every, error.clone()));
-    repo.placement_error = Some(error);
-    let (report, result) = repo.prove("zut", None, false, false);
-    let size = report.size.clone().unwrap_or_default();
-    assert!(result.is_ok(), "{result:?} {}", report.text());
-    assert_ne!(report.exit, 4, "{}", report.text());
-    assert_eq!(report.exit, 0, "{}", report.text());
-    assert_eq!(report.wide.as_deref(), Some(reason));
-    assert!(size.contains(&format!("full set, Ting not used: {reason}")), "{size}");
-    assert_eq!(ran(&report), ["py:a/test_one.py::test_one", "py:a/test_three.py::test_three"]);
 }
 
 #[test]
