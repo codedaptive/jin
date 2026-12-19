@@ -50,6 +50,9 @@ mod ask_ting;
 mod place_names;
 mod kept_places;
 mod build_cargo;
+mod build_error;
+#[cfg(test)]
+mod build_error_tests;
 mod build_with_dep_info;
 mod clean_packages;
 mod dep_info_gone;
@@ -91,6 +94,7 @@ mod roots;
 pub use packages::packages;
 pub use roots::package_roots;
 use build_cargo::{build_cargo, cargo};
+use build_error::BuildError;
 use cargo_build::CargoBuild;
 use cjin_cases::{TestCase, TestKind};
 use cjin_execution::{begin, execute, Command, Execution};
@@ -110,7 +114,7 @@ pub struct Cargo<'a> {
     parallel: std::sync::atomic::AtomicBool,
     access: std::sync::RwLock<()>,
     rebuilt: Mutex<BTreeSet<String>>,
-    builds: Mutex<HashMap<String, Result<CargoBuild, String>>>,
+    builds: Mutex<HashMap<String, Result<CargoBuild, BuildError>>>,
     metadata: Mutex<HashMap<PathBuf, Arc<serde_json::Value>>>,
     listing_only: bool,
     ting: Option<&'a (dyn cjin_ting::Ting + Sync)>,

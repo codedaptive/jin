@@ -1,5 +1,4 @@
-//! Keep rustc and its children with the unit that wrote the dep-info. Cargo's own reads never enter a unit.
-use super::{compilation::Compilation, key::key, Cargo};
+use super::{compilation::Compilation, key::key, BuildError, Cargo};
 use super::{snapshot::resolved, build_files::{BuildFiles, combined}};
 use cjin_rows::WT;
 use cjin_tracer::{Process, Traced};
@@ -8,7 +7,7 @@ use std::{collections::{BTreeMap, BTreeSet}, time::SystemTime};
 
 impl Cargo<'_> {
     pub(super) fn verify(&self, units: &[Compilation], trace: &Traced, started: SystemTime, meta: &Value)
-        -> Result<BTreeSet<String>, String> {
+        -> Result<BTreeSet<String>, BuildError> {
         let store = self.reads.ok_or("no build store")?;
         let mut missing = BTreeSet::new();
         let files = BuildFiles::new(meta, &trace.output, units)?;
@@ -60,7 +59,7 @@ impl Cargo<'_> {
                 continue;
             }
             if kinds.is_empty() {
-                return Err(format!("no compiler trace for {}", unit.image.display()));
+                return Err(format!("no compiler trace for {}", unit.image.display()).into());
             }
             kinds.retain(|p, _| !evaluator.private(p) || evaluator.declared_outside(p));
             if let Err(reason) = files.classify(index, unit, &mut kinds, &mut edges[index],
@@ -72,17 +71,17 @@ impl Cargo<'_> {
             for &other in &edges[index] {
                 let producer = &units[other];
                 if super::compilation::product(&producer.message).is_some() && !producer.fresh {
-                    return Err(format!("{} used {} during its replacement by Cargo", unit.package, producer.image.display()));
+                    return Err(format!("{} used {} during its replacement by Cargo", unit.package, producer.image.display()).into());
                 }
             }
             let reads = kinds.keys().cloned().collect();
             let inputs = evaluator.rows_from_reads(&reads, &kinds, self.visible, &BTreeSet::new());
             if let Some(path) = inputs.untracked.first() {
-                return Err(cjin_execution::untracked_read(&unit.package, path));
+                return Err(cjin_execution::untracked_read(&unit.package, path).into());
             }
             let mut rows = inputs.rows;
             if let Some(file) = evaluator.changed_since(&rows, started) {
-                return Err(format!("{file} changed during the Cargo build"));
+                return Err(BuildError::Changed(format!("{file} changed during the Cargo build")));
             }
             if script && unit.fresh {
                 if !valid {
@@ -95,7 +94,7 @@ impl Cargo<'_> {
             save.push((identity, &unit.hash, index));
         }
         if !errors.is_empty() {
-            return Err(errors.into_iter().take(12).collect::<Vec<_>>().join("\n"));
+            return Err(errors.into_iter().take(12).collect::<Vec<_>>().join("\n").into());
         }
         if missing.is_empty() {
             for (unit, hash, index) in save {

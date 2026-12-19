@@ -78,6 +78,36 @@ esac"#));
     }
 }
 
+#[test]
+fn a_file_changed_during_the_build_leaves_the_test_to_run() {
+    use std::time::{Duration, SystemTime};
+    let Some(dir) = fixture() else { return };
+    let top = dir.join("work");
+    let output = work_folder(&dir, &top, "a");
+    let (commands, fresh) = artifacts::workspace(&top, "a", &output);
+    script(&top.join("rustc"), "echo 'host: test-target'");
+    script(&top.join("cargo"), &format!("case \"$*\" in\n{commands}\n*) exit 1 ;;\nesac"));
+    let config = JinConfig {
+        runners: vec![RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["a".into()], program: None }],
+        ..Default::default()
+    };
+    let evaluator = Evaluator::new(&top);
+    let case = TestCase::parse("r:a/test/suite::one", &config.runners[0]).unwrap();
+    let store = Memory::default();
+    let tracer = tracer_fake::Fake::new([recompiled(&fresh)]);
+    let ctx = Execution {
+        config: &config, evaluator: &evaluator, state: &dir, tracer: &tracer,
+        tracked: &["hidden".to_owned()].into(), events: None, tools: None,
+    };
+    let runner = Cargo::new(ctx, ctx.tracked).with_build_reads(&store);
+    fs::File::create(top.join("hidden")).unwrap()
+        .set_modified(SystemTime::now() + Duration::from_secs(3600)).unwrap();
+    let result = runner.run(&case);
+    assert!(matches!(&result, Err(cjin_runner::RunError::Pending {
+        tree_changed: true, retry_on_change: None, fault: None, message, ..
+    }) if message.contains("changed during the Cargo build")), "{result:?}");
+}
+
 pub(super) fn recompiled(fresh: &Traced) -> Traced {
     let top = fixture_top();
     Traced {

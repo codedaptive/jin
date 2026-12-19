@@ -1,8 +1,8 @@
-use super::{build_cargo, dep_info_gone::dep_info_gone, Cargo, CargoBuild};
+use super::{build_cargo, dep_info_gone::dep_info_gone, BuildError, Cargo, CargoBuild};
 use std::path::Path;
 
 impl Cargo<'_> {
-    pub(super) fn build_with_dep_info(&self, root: &str) -> Result<CargoBuild, String> {
+    pub(super) fn build_with_dep_info(&self, root: &str) -> Result<CargoBuild, BuildError> {
         {
             let _shared = self.access.read().unwrap_or_else(|e| e.into_inner());
             let build = build_cargo(self, root)?;

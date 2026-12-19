@@ -1,4 +1,4 @@
-use super::{artifacts::Artifacts, products::Producer, program_owner::program_owner, snapshot::stamp, Cargo, RunError};
+use super::{artifacts::Artifacts, products::Producer, program_owner::program_owner, snapshot::stamp, BuildError, Cargo, RunError};
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
@@ -81,7 +81,7 @@ impl Cargo<'_> {
         Ok(())
     }
 
-    fn rebuild_programs(&self, roots: BTreeSet<String>, programs: &BTreeSet<String>) -> Result<(), String> {
+    fn rebuild_programs(&self, roots: BTreeSet<String>, programs: &BTreeSet<String>) -> Result<(), BuildError> {
         let mut builds = self.builds.lock().unwrap_or_else(|e| e.into_inner());
         for r in &roots {
             builds.remove(r);

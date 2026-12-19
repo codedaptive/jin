@@ -1,22 +1,17 @@
-//! Building one package's test binaries.
-
 use super::cargo_graph::{cargo_graph, Compilation};
 
 use super::rows_from_dep_info::rows_from_dep_info;
-use super::{package_of::package_of, Cargo, CargoBuild};
+use super::{package_of::package_of, BuildError, Cargo, CargoBuild};
 use cjin_rows::WT;
 use std::path::{Path, PathBuf};
 
-/// Build the package once per invocation and keep each test binary by kind and target,
-/// and the package's local compilation graph. A failed build is an error.
-pub(super) fn build_cargo(runner: &Cargo, root: &str) -> Result<CargoBuild, String> {
+pub(super) fn build_cargo(runner: &Cargo, root: &str) -> Result<CargoBuild, BuildError> {
     runner.prebuild_cargo(&[root.to_owned()]);
     runner.builds.lock().unwrap_or_else(|e| e.into_inner()).get(root).cloned()
-        .unwrap_or_else(|| Err(format!("{root}: cargo built no test target")))
+        .unwrap_or_else(|| Err(format!("{root}: cargo built no test target").into()))
 }
 
 impl Cargo<'_> {
-    /// Builds the packages of `roots` together, one cargo build per workspace, and nothing else (ruling 42).
     pub fn prebuild_cargo(&self, roots: &[String]) {
         let todo: Vec<String> =
             roots.iter().filter(|r| !self.builds.lock().unwrap_or_else(|e| e.into_inner()).contains_key(*r)).cloned().collect();
@@ -34,7 +29,7 @@ impl Cargo<'_> {
         }
     }
 
-    pub(super) fn build_workspace(&self, workspace: &std::path::Path, wanted: &[String]) -> Result<(), String> {
+    pub(super) fn build_workspace(&self, workspace: &std::path::Path, wanted: &[String]) -> Result<(), BuildError> {
         let mut meta = self.workspace_meta(&wanted[0])?;
         meta = self.hold_target(&wanted[0], meta)?;
         if self.reads.is_some() {
@@ -50,7 +45,7 @@ impl Cargo<'_> {
             }
         }
         if ids.is_empty() {
-            return Err(format!("{}: no package of the workspace has its manifest there", wanted.join(", ")));
+            return Err(format!("{}: no package of the workspace has its manifest there", wanted.join(", ")).into());
         }
         let out = self.compile(workspace, &meta, &ids)?;
         let target = PathBuf::from(meta["target_directory"].as_str().ok_or("missing target directory")?);

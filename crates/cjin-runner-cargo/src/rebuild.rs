@@ -1,4 +1,4 @@
-use super::{cargo, compilation::Compilation, toolchain_env, Cargo};
+use super::{cargo, compilation::Compilation, toolchain_env, BuildError, Cargo};
 use cjin_tracer::Traced;
 use serde_json::Value;
 use std::collections::BTreeSet;
@@ -14,7 +14,7 @@ pub(super) fn flags(ctx: &cjin_execution::Execution<'_>) -> Vec<String> {
 }
 
 impl Cargo<'_> {
-    pub(super) fn compile(&self, workspace: &Path, meta: &Value, packages: &[String]) -> Result<String, String> {
+    pub(super) fn compile(&self, workspace: &Path, meta: &Value, packages: &[String]) -> Result<String, BuildError> {
         let manifest = workspace.join("Cargo.toml").display().to_string();
         let mut args = ["build", "--profile", "test", "--tests", "--bins", "--examples", "--keep-going",
             "--message-format=json", "--manifest-path", &manifest].map(String::from).to_vec();
@@ -30,7 +30,7 @@ impl Cargo<'_> {
         if self.reads.is_none() {
             let args: Vec<_> = args.iter().map(String::as_str).collect();
             let output = super::run_command::run_command_in(&cargo(), &args, self.ctx.evaluator.top(), &self.target_env(workspace))?;
-            return super::library::archives(&output, None);
+            return super::library::archives(&output, None).map_err(Into::into);
         }
         let mut cleaned = BTreeSet::new();
         loop {
@@ -46,7 +46,7 @@ impl Cargo<'_> {
             let missing: Vec<_> = missing.into_iter().collect();
             for package in &missing {
                 if !cleaned.insert(package.clone()) {
-                    return Err(format!("no matching traced build reads after rebuilding {package}"));
+                    return Err(format!("no matching traced build reads after rebuilding {package}").into());
                 }
             }
             self.clean_packages(workspace, &manifest, &missing)?;
