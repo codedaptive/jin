@@ -20,7 +20,9 @@ pub(crate) enum Step {
 impl Run<'_> {
     pub(crate) fn level(&mut self, id: &str, level: &str, children: Vec<String>, report: &mut Report) -> Result<Step, String> {
         let key = (id.to_string(), level.to_string());
+        let uncovered = || Step::Blocked(format!("{level} did not hold in {id} (a changed file in it no runner covers)"));
         let picked = match self.decided.get(&key) {
+            Some(Decision::Holds(_)) if self.uncovered.contains(id) => return Ok(uncovered()),
             Some(Decision::Holds(receipt)) => return Ok(Step::Holds(receipt.clone())),
             Some(Decision::Picked(picked)) => picked.clone(),
             None => return Ok(Step::Blocked(format!("{level} was not decided in {id}"))),
@@ -74,6 +76,9 @@ impl Run<'_> {
             if report.refusal != refusal { why.push("a test was refused".to_string()); }
             return Ok(Step::Blocked(format!("{level} did not hold in {id} ({})", why.join(", "))));
         }
+        if self.uncovered.contains(id) {
+            return Ok(uncovered());
+        }
         if self.missing.unusable() {
             return Ok(Step::Holds(String::new()));
         }
@@ -109,7 +114,7 @@ impl Run<'_> {
                 Ok(Step::Holds(rid))
             }
             Err(why) => {
-                self.refused = true;
+                report.fault.get_or_insert_with(|| cjin_report::ToolFault::from_text(&why).unwrap_or_else(cjin_report::ToolFault::internal));
                 report.findings.push(format!("{id} {level}: the store refused its receipt: {why}"));
                 Ok(Step::Blocked(format!("{level} did not hold in {id} (its receipt was refused: {why})")))
             }
