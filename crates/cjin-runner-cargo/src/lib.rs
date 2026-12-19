@@ -34,6 +34,7 @@ mod build_files;
 mod build_output;
 mod snapshot;
 mod candidates;
+mod producer_error;
 mod products;
 mod rebuild;
 mod provenance;

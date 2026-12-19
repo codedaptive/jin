@@ -1,5 +1,4 @@
-//! Only Cargo's reported outputs and the harness copies validated by Jin have producers.
-use super::{products::Producer, Cargo};
+use super::{producer_error::ProducerError, products::Producer, Cargo};
 use cjin_execution::TraceInputs;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -11,6 +10,14 @@ pub(super) struct Artifacts {
     pub(super) candidates: BTreeMap<PathBuf, String>,
     pub(super) targets: BTreeSet<PathBuf>,
     pub(super) files: BTreeMap<PathBuf, (Stamp, Producer)>,
+}
+
+fn append(slot: &mut Option<String>, reason: String) {
+    if let Some(prior) = slot {
+        if prior.len() < 2500 { prior.push_str(&format!("\n{reason}")); }
+    } else {
+        *slot = Some(reason);
+    }
 }
 
 impl Artifacts {
@@ -95,13 +102,8 @@ impl Artifacts {
                 }
                 let users: BTreeSet<_> = trace.processes.values().filter(|p| p.paths.contains_key(&path))
                     .filter_map(|p| p.image.file_name()).collect();
-                let reason = format!("{id} reads {}, which Cargo did not attribute to a target. ({:?}, {users:?})",
-                    path.display(), trace.kinds.get(&path));
-                if let Some(prior) = trace.refusal.as_mut() {
-                    if prior.len() < 2500 { prior.push_str(&format!("\n{reason}")); }
-                } else {
-                    *trace.refusal = Some(reason);
-                }
+                append(trace.refusal, format!("{id} reads {}, which Cargo did not attribute to a target. ({:?}, {users:?})",
+                    path.display(), trace.kinds.get(&path)));
                 continue;
             };
             trace.reads.remove(&path);
@@ -119,6 +121,8 @@ impl Artifacts {
                         let path = resolved(&runner.ctx.evaluator.top().join(&row.name));
                         !self.targets.iter().any(|target| path.starts_with(target))
                     })),
+                    Err(ProducerError::DepInfoGone(error)) if producer.program.is_some() =>
+                        append(trace.fault, format!("{id} started {}, and Jin cannot build it again while tests run: {error}", path.display())),
                     Err(error) => *trace.refusal = Some(format!("{id} cannot register {}: {error}", path.display())),
                 }
             }
