@@ -24,22 +24,9 @@ impl Fixture {
         std::fs::write(&ting, r##"#!/bin/sh
 case "$1" in
   --version) echo '1.0.1 (fixture)' ;;
+  status) echo '{"initialized":true,"version":"1.0.1","rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0},"pendingChanges":{"added":0,"modified":0,"removed":0}}' ;;
   tests) echo '{"tests":[{"path":"z/test_slow.py","level":"zut"}]}' ;;
   affected) cat >/dev/null; echo '{"affectedTests":["z/test_slow.py"],"testLevels":{"z/test_slow.py":"zut"},"uncertainTests":[],"completeness":{"complete":true,"reasons":[]},"staleFiles":[]}' ;;
-  checkpoint)
-    [ "$2" = --json ] || exit 2
-    dir=$(dirname "$0")
-    if [ ! -e "$dir/checkpoint-seen" ]; then
-      touch "$dir/checkpoint-seen"
-      echo '{"pending":1,"fresh":false}'
-      exit 3
-    fi
-    echo '{"pending":0,"fresh":true}' ;;
-  sync)
-    dir=$(dirname "$0")
-    mkdir "$dir/sync-lock" 2>/dev/null || exit 0
-    echo $$ > "$dir/sync.pid"
-    exec sleep 600 ;;
   *) exit 2 ;;
 esac
 "##).unwrap();
@@ -82,9 +69,9 @@ esac
     fn start(&mut self) {
         self.child = Some(self.command().stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap());
         let start = Instant::now();
-        while self.pytest_pid().is_none() || self.sync_pid().is_none() {
+        while self.pytest_pid().is_none() {
             if self.child.as_mut().unwrap().try_wait().unwrap().is_some() || start.elapsed() > Duration::from_secs(120) {
-                let (out, _, _) = self.finish(Duration::from_secs(1));
+                let (out, _) = self.finish(Duration::from_secs(1));
                 panic!("pytest did not start: stdout={} stderr={}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
             }
             std::thread::sleep(Duration::from_millis(50));
@@ -96,15 +83,12 @@ esac
         let _ = Command::new("kill").args([signal, &pid]).output().unwrap();
     }
 
-    fn finish(&mut self, timeout: Duration) -> (Output, bool, bool) {
+    fn finish(&mut self, timeout: Duration) -> (Output, bool) {
         let started = Instant::now();
         while self.child.as_mut().unwrap().try_wait().unwrap().is_none() {
             if started.elapsed() > timeout {
                 self.child.as_mut().unwrap().kill().unwrap();
                 self.kill_pytest();
-                if let Some(pid) = self.sync_pid() {
-                    let _ = Command::new("kill").args(["-KILL", &pid]).output();
-                }
                 let out = self.child.take().unwrap().wait_with_output().unwrap();
                 panic!("cjin did not exit within {timeout:?}: {out:?}");
             }
@@ -112,13 +96,8 @@ esac
         }
         let running = self.pytest_running();
         if running { self.kill_pytest(); }
-        let sync_running = self.sync_pid().is_some_and(|pid| {
-            let alive = Command::new("kill").args(["-0", &pid]).output().unwrap().status.success();
-            if alive { let _ = Command::new("kill").args(["-KILL", &pid]).output(); }
-            alive
-        });
         let out = self.child.take().unwrap().wait_with_output().unwrap();
-        (out, running, sync_running)
+        (out, running)
     }
 
     fn pytest_running(&self) -> bool {
@@ -127,11 +106,6 @@ esac
 
     fn pytest_pid(&self) -> Option<String> {
         std::fs::read_to_string(&self.pid).ok().filter(|pid| !pid.is_empty())
-    }
-
-    fn sync_pid(&self) -> Option<String> {
-        std::fs::read_to_string(self.state.path().join("sync.pid")).ok()
-            .map(|pid| pid.trim().to_string()).filter(|pid| !pid.is_empty())
     }
 
     fn kill_pytest(&self) {
@@ -149,9 +123,6 @@ impl Drop for Fixture {
                 let _ = child.wait();
             }
             self.kill_pytest();
-        }
-        if let Some(pid) = self.sync_pid() {
-            let _ = Command::new("kill").args(["-KILL", &pid]).output();
         }
     }
 }
@@ -171,10 +142,9 @@ fn a_stop_signal_ends_the_run_and_exits_5() {
             let mut fixture = Fixture::new(false);
             fixture.start();
             fixture.signal(signal);
-            let (out, running, sync_running) = fixture.finish(Duration::from_secs(120));
+            let (out, running) = fixture.finish(Duration::from_secs(120));
             assert_eq!(out.status.code(), Some(5), "{name}: {out:?}");
             assert!(!running, "{name}: pytest was still alive after cjin exited: {out:?}");
-            assert!(!sync_running, "{name}: background sync outlived cjin: {out:?}");
             let message = format!("{}\n{}", String::from_utf8_lossy(&out.stderr), String::from_utf8_lossy(&out.stdout));
             assert_eq!(message.matches("cjin was told to stop: it ended").count(), 1, "{name}: {out:?}");
             let line = message.lines().find(|line| line.contains("cjin was told to stop: it ended")).unwrap();
@@ -194,7 +164,7 @@ fn a_second_signal_kills_what_runs_and_exits_5() {
     fixture.start();
     fixture.signal("-INT");
     fixture.signal("-INT");
-    let (out, running, _) = fixture.finish(Duration::from_secs(120));
+    let (out, running) = fixture.finish(Duration::from_secs(120));
     assert_eq!(out.status.code(), Some(5), "{out:?}");
     assert!(!running, "pytest was still alive after cjin exited: {out:?}");
 }
