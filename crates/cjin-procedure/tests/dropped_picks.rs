@@ -217,7 +217,9 @@ fn r8_stored_listing_file_of_error_is_a_fault() {
     }
     repo.file_of_error = Some("file_of fault for r8".into());
     let (report, proved) = repo.prove("zut", Some("a"), false, false);
-    assert!(proved.is_err_and(|error| error.contains("file_of fault for r8")), "{}", report.text());
+    let error = proved.err().unwrap_or_else(|| panic!("{}", report.text()));
+    assert!(error.contains("file_of fault for r8"), "{error}");
+    assert!(error.ends_with("tool fault: internal; slower path: the tests run by their own tool, without Jin"), "{error}");
 }
 
 #[test]
