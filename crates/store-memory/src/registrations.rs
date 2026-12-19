@@ -1,6 +1,23 @@
 use super::*;
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 impl RegistrationIndex for Memory {
+    fn latest_keys(&self, tests: &[String]) -> Result<HashMap<String, String>, String> {
+        self.access("latest_keys", true, |state| {
+            let wanted: HashSet<_> = tests.iter().collect();
+            let mut latest = HashMap::new();
+            for ((test, key), &(_, time)) in &state.index {
+                if !wanted.contains(test) {
+                    continue;
+                }
+                match latest.get_mut(test) {
+                    Some((t, best)) if time == *t => *best = None,
+                    Some((t, _)) if time < *t => {}
+                    _ => { latest.insert(test, (time, Some(key))); }
+                }
+            }
+            Ok(latest.into_iter().filter_map(|(test, (_, key))| key.map(|k| (test.clone(), k.clone()))).collect())
+        })
+    }
     fn registrations_of(&self, tests: &[String]) -> Result<Registrations, String> {
         self.access("registrations_of", true, |state| Self::registrations_where(state, Some(tests)))
     }
