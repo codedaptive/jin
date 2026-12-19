@@ -33,7 +33,7 @@ impl Run<'_> {
         }
         let stored = match self.prepared.remove(&key) {
             Some(stored) => stored,
-            None => self.prepare(id, level, &picked, report)?,
+            None => return Err(format!("4:{id} {level} was not prepared before the first launch")),
         };
         let changed = self.scope.changed.get(&key).cloned().unwrap_or_default();
         let files: BTreeMap<String, String> = self.files_of().into_iter().map(|(t, f)| (t.to_string(), f.to_string())).collect();
