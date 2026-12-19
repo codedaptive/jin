@@ -17,8 +17,9 @@ impl RegistrationIndex for Database {
         self.read("registrations_of", |store| {
                 let mut out = Registrations::default();
                 let mut sets = SetCache::default();
+                let mut shared = HashMap::new();
                 for name in tests {
-                    let selected = self.registrations_where(store, name, &mut sets)?;
+                    let selected = self.registrations_where(store, name, &mut sets, &mut shared)?;
                     out.by_test.extend(selected.by_test);
                     out.latest_key.extend(selected.latest_key);
                     out.duration_ms.extend(selected.duration_ms);
@@ -41,7 +42,9 @@ impl RegistrationIndex for Database {
 }
 
 impl Database {
-    fn registrations_where(&self, store: &dyn RowStore, test: &str, sets: &mut SetCache) -> Result<Registrations, DbError> {
+    fn registrations_where(
+        &self, store: &dyn RowStore, test: &str, sets: &mut SetCache, shared: &mut HashMap<String, SharedRows>,
+    ) -> Result<Registrations, DbError> {
         let mut out = Registrations::default();
         let which = |table| eq(table, "test", test);
         let mut direct: HashMap<(String, String), Vec<Row>> = HashMap::new();
@@ -68,7 +71,7 @@ impl Database {
                 }
             }
         }
-        self.apply_links(store, test, sets, &mut out)?;
+        self.apply_links(store, test, sets, shared, &mut out)?;
         for (test, _) in latest.into_iter().filter(|(_, (_, ties))| *ties > 1) {
             out.by_test.remove(&test);
             out.latest_key.remove(&test);
@@ -77,10 +80,19 @@ impl Database {
         Ok(out)
     }
 
-    fn apply_links(&self, store: &dyn RowStore, test: &str, sets: &mut SetCache, out: &mut Registrations) -> Result<(), DbError> {
+    fn apply_links(
+        &self, store: &dyn RowStore, test: &str, sets: &mut SetCache, shared: &mut HashMap<String, SharedRows>,
+        out: &mut Registrations,
+    ) -> Result<(), DbError> {
         for (owner, key, digest) in self.links_of(store, "test", test, None)? {
+            if let Some(inputs) = shared.get(&digest) {
+                out.by_test.entry(owner).or_default().insert(key, inputs.clone());
+                continue;
+            }
             if let Some(inputs) = sets.rows(store, &digest)? {
-                out.by_test.entry(owner).or_default().insert(key, inputs.into());
+                let inputs = SharedRows::from(inputs);
+                shared.insert(digest, inputs.clone());
+                out.by_test.entry(owner).or_default().insert(key, inputs);
                 continue;
             }
             if let Some(keys) = out.by_test.get_mut(&owner) {
