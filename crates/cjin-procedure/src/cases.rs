@@ -86,17 +86,17 @@ impl Run<'_> {
         let mut unplaced: BTreeSet<String> = BTreeSet::new();
         let mut untold = Vec::new();
         let mut placed = Vec::new();
-        let mut members = BTreeSet::new();
+        let mut listed = ListedTestFiles::default();
         for (index, case) in tests.into_iter().enumerate() {
             let Some(config) = world.config.runner(&case.runner) else { continue };
             let runner = runners.runner(&config.kind);
             let file = runner.file_of(&case)?;
-            let known = ListedTestFiles::place(&mut members, runner, &case, &file, self.scope.tree.root().files.iter());
+            let known = listed.place(runner, &case, &file, self.scope.tree.root().files.iter());
             if index < active || self.ask.include_ignored {
                 placed.push((case, config, file, known));
             }
         }
-        self.scope.read_declarations(world, &members, &members)?;
+        self.scope.read_declarations(world, &listed.candidates, &listed.members)?;
         for (case, config, file, known) in placed {
             let unit = matches!(&case.kind, TestKind::Cargo { kind, .. } if kind == "unit" || kind == "bin");
             let mut holder = None;
