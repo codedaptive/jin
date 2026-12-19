@@ -48,6 +48,8 @@ mod merged;
 mod arg_max;
 pub use arg_max::arg_max;
 mod names_per_list;
+mod stopped_text;
+pub use stopped_text::stopped_text;
 mod told_to_stop;
 #[cfg(test)]
 mod told_to_stop_tests;
