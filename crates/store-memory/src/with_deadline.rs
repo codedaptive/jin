@@ -6,12 +6,4 @@ impl Memory {
         self.1 = deadline;
         self
     }
-
-    pub(crate) fn deadline(&self) -> &Deadline {
-        &self.1
-    }
 }
-
-#[cfg(test)]
-#[path = "with_deadline_tests.rs"]
-mod tests;

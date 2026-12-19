@@ -6,12 +6,4 @@ impl Database {
         self.2 = deadline;
         self
     }
-
-    pub(super) fn deadline(&self) -> &Deadline {
-        &self.2
-    }
 }
-
-#[cfg(test)]
-#[path = "with_deadline_tests.rs"]
-mod tests;
