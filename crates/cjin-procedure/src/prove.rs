@@ -258,21 +258,31 @@ impl Run<'_> {
         Ok(out)
     }
 
-    pub(crate) fn plan(&self, report: &mut Report, unlistable: &BTreeMap<(String, String), String>, known: &BTreeMap<String, Known>) {
+    pub(crate) fn plan(
+        &self, report: &mut Report, unlistable: &BTreeMap<(String, String), String>, known: &BTreeMap<String, Known>,
+        unanswered: &BTreeMap<(String, String), Vec<String>>,
+    ) {
+        let mut written = BTreeSet::new();
         let mut named = BTreeSet::new();
         let reached = |file: &String| self.scope.guessed.contains(file) || self.scope.reach.values().any(|r| r.tests.contains_key(file));
         let touched: BTreeSet<String> = self.scope.touched_undeclared().into_iter().filter(reached)
             .filter(|f| !known.contains_key(f) && !self.undeclared(f, known)).collect();
-        for (id, level) in &self.order {
-            let Some(Decision::Picked(picked)) = self.decided.get(&(id.clone(), level.clone())) else { continue };
-            if let Some(why) = unlistable.get(&(id.clone(), level.clone())) {
+        for key @ (id, level) in &self.order {
+            let Some(Decision::Picked(picked)) = self.decided.get(key) else { continue };
+            if let Some(why) = unlistable.get(key) {
                 report.planned.push(format!("{id} {level}: {why}"));
                 continue;
             }
             let before = report.planned.len();
+            let roots = &unanswered[key];
+            let mine: Vec<&str> = touched.iter().filter(|file| match self.scope.zone_of(file) {
+                Some(zone) => zone == *id,
+                None => id == ROOT,
+            }).map(String::as_str).collect();
             if let Some(all) = &picked.all {
                 report.planned.push(format!("{id} {level}: every test ({all})"));
                 if self.scope.wide.is_some() {
+                    plan_roots(key, roots, &mine, &mut written, report);
                     continue;
                 }
             }
@@ -296,25 +306,22 @@ impl Run<'_> {
                     None => unknown.push(file.as_str()),
                 }
             }
-            if !unknown.is_empty() {
-                report.planned.push(not_yet_known(id, level, &unknown));
-            }
             for (file, why) in picked.uncertain.iter().filter(|(file, _)| declared(file)) {
                 report.planned.push(format!("{id} {level}: the tests in {file} no earlier run saw read the change ({})", why.join(", ")));
             }
             for (test, why) in &picked.ids {
                 report.planned.push(format!("{id} {level}: {test}, if it is a test of this level ({})", why.join(", ")));
             }
+            let fallback = report.planned.len() == before && unknown.is_empty();
+            let inside = |file: &str| roots.iter().any(|source| in_root(source, file));
+            unknown.extend(mine.into_iter().filter(|file| fallback || inside(file)));
+            plan_roots(key, roots, &unknown, &mut written, report);
+            unknown.retain(|file| !inside(file));
+            if !unknown.is_empty() {
+                report.planned.push(not_yet_known(id, level, &unknown));
+            }
             if report.planned.len() == before {
-                let mine: Vec<&str> = touched.iter().filter(|file| match self.scope.zone_of(file) {
-                    Some(zone) => zone == *id,
-                    None => id == ROOT,
-                }).map(String::as_str).collect();
-                if mine.is_empty() {
-                    report.planned.push(format!("{id} {level}: no test; the change reaches none at this level."));
-                } else {
-                    report.planned.push(not_yet_known(id, level, &mine));
-                }
+                report.planned.push(format!("{id} {level}: no test; the change reaches none at this level."));
             }
         }
         if !self.decided.is_empty() {
@@ -378,12 +385,38 @@ fn report_ignored(run: &Run, report: &mut Report) -> Result<(), String> {
     Ok(())
 }
 
+fn in_root(source: &str, file: &str) -> bool {
+    source.split_once(':').is_some_and(|(_, root)| cjin_cases::path_within(root, file))
+}
+
+fn plan_roots<'a>(
+    (id, level): &(String, String), roots: &'a [String], files: &[&str], written: &mut BTreeSet<&'a str>, report: &mut Report,
+) {
+    for source in roots {
+        if !written.insert(source) {
+            continue;
+        }
+        let mut reached: Vec<_> = files.iter().copied().filter(|file| in_root(source, file)).collect();
+        reached.sort_unstable();
+        reached.dedup();
+        let reach = if reached.is_empty() { String::new() } else { format!("; {}", file_reach(&reached, " there", " and")) };
+        report.planned.push(format!(
+            "{id} {level}: not yet known: no kept listing of {source} answers for this code{reach}; \
+             prove decides once it has listed them whether the run goes wide."
+        ));
+    }
+}
+
 fn not_yet_known(id: &str, level: &str, files: &[&str]) -> String {
-    let names: Vec<&str> = files.iter().take(3).copied().collect();
+    format!("{id} {level}: not yet known: {}.", file_reach(files, "", ";"))
+}
+
+fn file_reach(files: &[&str], location: &str, join: &str) -> String {
+    let names = files[..files.len().min(3)].join(", ");
     let more = if files.len() > 3 { format!(" and {} more", files.len() - 3) } else { String::new() };
+    let pronoun = if files.len() == 1 { "it" } else { "them" };
     format!(
-        "{id} {level}: not yet known: the change reaches {}{more}, declaring no level; a proof lists {} first and \
-         runs each one the runner lists tests in at every level its place allows, named with the line to add.",
-        names.join(", "), if files.len() == 1 { "it" } else { "them" }
+        "the change reaches {names}{more}{location}, declaring no level{join} a proof lists {pronoun} first and \
+         runs each one the runner lists tests in at every level its place allows, named with the line to add"
     )
 }
