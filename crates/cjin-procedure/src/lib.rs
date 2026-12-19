@@ -53,6 +53,7 @@ mod scope;
 mod select;
 mod size;
 mod stored_answer;
+mod stored_result;
 mod spare;
 mod spareable;
 mod split;
