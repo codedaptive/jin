@@ -38,6 +38,9 @@ mod listing_failed;
 mod mark_left;
 #[cfg(test)]
 mod mark_left_tests;
+mod needs_features_line;
+#[cfg(test)]
+mod needs_features_line_tests;
 mod path_of;
 mod picked_input;
 mod proved;
