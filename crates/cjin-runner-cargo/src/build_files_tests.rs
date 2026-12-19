@@ -1,5 +1,6 @@
 // codechi:test zut
 use super::*;
+use crate::combined::combined;
 use cjin_rows::{Row, STAT, WT};
 use serde_json::json;
 

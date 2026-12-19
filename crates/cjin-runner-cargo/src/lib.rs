@@ -31,6 +31,12 @@ mod workspace_key;
 mod harness;
 mod missing_harness;
 mod build_files;
+mod combined;
+#[cfg(test)]
+mod combined_tests;
+mod held_readers_of;
+#[cfg(test)]
+mod held_readers_of_tests;
 mod build_output;
 mod snapshot;
 mod candidates;
