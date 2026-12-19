@@ -6,7 +6,7 @@ use store_memory::Memory;
 
 pub struct Refusing<'a>(pub &'a Memory, pub bool, pub &'a std::sync::Mutex<Vec<String>>, pub &'a Option<String>, pub &'a Option<String>,
     pub &'a Option<(&'static str, String)>, pub &'a Option<String>, pub std::sync::Mutex<Option<String>>, pub std::sync::Mutex<bool>, pub &'a [String],
-    pub &'a Option<String>);
+    pub &'a Option<String>, pub &'a [String]);
 
 impl Refusing<'_> {
     fn check(&self, method: &str) -> Result<(), String> {
@@ -96,7 +96,12 @@ impl Observations for Refusing<'_> {
     }
     fn save_runs(&self, runs: &[SavedRun]) -> Result<Vec<String>, String> {
         check_unusable!(self);
-        self.0.save_runs(runs)
+        let kept: Vec<SavedRun<'_>> = runs.iter().filter(|run| !self.11.iter().any(|test| test == run.test))
+            .map(|run| SavedRun { ..*run }).collect();
+        let mut ids = self.0.save_runs(&kept)?.into_iter();
+        Ok(runs.iter().map(|run| {
+            if self.11.iter().any(|test| test == run.test) { String::new() } else { ids.next().unwrap() }
+        }).collect())
     }
     fn forget_test(&self, test: &str, keys: &[String]) -> Result<usize, String> {
         check_unusable!(self);

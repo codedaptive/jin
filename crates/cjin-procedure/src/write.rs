@@ -86,6 +86,9 @@ pub(crate) fn write(world: &World, scope: &Scope, id: &str, level: &str, changed
     if id == ROOT {
         below.extend(kept_children(world, scope)?);
     }
+    if below.contains("") || tests.values().any(|test| test.result.is_empty()) {
+        return Ok(Ok(String::new()));
+    }
     let children = below.into_iter().map(|child| (child, "pass".to_string())).collect();
     let mut receipt = Receipt::new(id.into(), level.into(), code, node_files, outside, tests.into_values().collect(), children)?;
     receipt.complete = complete && held.left.is_empty();

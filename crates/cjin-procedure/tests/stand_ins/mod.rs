@@ -61,6 +61,7 @@ pub struct Repo {
     pub refuse: bool,
     pub unreadable: Option<String>,
     pub newest_unusable: Vec<String>,
+    pub unkept: Vec<String>,
     pub unreadable_output: Option<String>,
     pub unusable: Option<String>,
     pub unusable_at: Option<(&'static str, String)>,
@@ -125,6 +126,7 @@ impl Repo {
             budget: None, jobs: 1, said: Mutex::default(), kill: None, peak: Default::default(), listing_rows: false, prepared: Mutex::default(),
             lists: BTreeMap::new(),
             newest_unusable: Vec::new(),
+            unkept: Vec::new(),
             store: Memory::default(),
             requested_blobs: Mutex::default(),
             asked: Mutex::default(),
@@ -229,7 +231,7 @@ impl Repo {
         let mut disk = self.states.clone();
         disk.retain(|file, _| !self.sparse.contains(file));
         let rows = States(disk, self.top.clone(), self.outside.clone());
-        let refusing = refusing::Refusing(&self.store, self.refuse, &self.asked, &self.unreadable, &self.unusable, &self.unusable_at, &self.save_fails, Mutex::new(None), Mutex::new(false), &self.newest_unusable, &self.unreadable_output);
+        let refusing = refusing::Refusing(&self.store, self.refuse, &self.asked, &self.unreadable, &self.unusable, &self.unusable_at, &self.save_fails, Mutex::new(None), Mutex::new(false), &self.newest_unusable, &self.unreadable_output, &self.unkept);
         let store: &(dyn cjin_store::Store + Sync) = &refusing;
         let ready = |_: std::time::Duration| self.budget.is_none_or(|budget| runners.started.load(std::sync::atomic::Ordering::SeqCst) < budget);
         let world = World {
