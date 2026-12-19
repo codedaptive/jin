@@ -50,7 +50,8 @@ fn a_git_read_that_fails_after_a_stop_gives_the_stop_error() {
             Some(exit) => proved.is_ok() && report.exit == exit
                 && report.findings.iter().any(|line| line == error)
                 && if fault {
-                    report.refusal.as_deref() == Some("py:b: b listing was stopped at the 360 s deadline, with every process it started.")
+                    report.refusal.as_deref() == Some("py:b: b listing was stopped at the 360 s deadline, with every process it started.\n\
+                        tool fault: listing-timeout; slower path: a longer [limits] build")
                 } else {
                     report.refusal.is_none()
                 },
