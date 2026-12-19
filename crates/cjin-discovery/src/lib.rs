@@ -58,6 +58,10 @@ pub fn discover_all<'a>(
                     let found = match select(&runner.kind).list(runner, root) {
                         Ok(found) => found,
                         Err(ListingError::Fatal(error)) => {
+                            if error.starts_with("4:") && (cjin_runner::stop_requested()
+                                || cjin_runner::deadline().is_some_and(|end| std::time::Instant::now() >= end)) {
+                                return Err(error);
+                            }
                             refused.failed.push(source.clone());
                             if let Some(message) = error.strip_prefix("4:") {
                                 refused.faulted.push((source.clone(), message.to_owned()));
