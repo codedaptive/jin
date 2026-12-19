@@ -58,12 +58,7 @@ impl Cargo<'_> {
         Ok(results)
     }
 
-    /// The local packages harness `<kind>/<target>` of `build` (package `root`) is built from besides its own compile:
-    /// those it really links and its package's build script, as its traced build reads tell (`cargo_graph` with its
-    /// links; the k13 review: no other dependency of the package, and the library only when the harness links it).
-    /// Without them (an untraced build, a doctest), every package the package reaches, and the library for any
-    /// harness but its own.
-    fn harness_graph(&self, build: &CargoBuild, root: &str, kind: &str, target: &str) -> Result<Vec<cjin_rows::Row>, String> {
+    pub(super) fn harness_graph(&self, build: &CargoBuild, root: &str, kind: &str, target: &str) -> Result<Vec<cjin_rows::Row>, String> {
         let links = build.binary(root, kind, target).ok()
             .and_then(|binary| self.outputs.lock().unwrap_or_else(|e| e.into_inner()).links(binary));
         if let Some(links) = links {
