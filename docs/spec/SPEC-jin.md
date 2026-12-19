@@ -1209,16 +1209,16 @@ no pass. A failure it reported is kept (rule 4.21). Where no run would tell, bec
 is built from, Jin does not run the test again. The result is kept and taken to cover every file the repository
 tracks (rule 11.5).
 
-A test that starts a newly discovered program on every run is such a case. Jin knows a program by what it is built
-from, not only by its path, so a program the repository builds again at a new path from the same files is not new.
-When the run Jin makes to learn a program again meets a program it has not seen, a second new one, no further run
-would tell. The result of that run is kept and taken to cover every file the repository tracks, as above. Jin keeps
-that the test does this, and at later calls it runs it once and keeps its result the same way, without the run to
-learn. The output names the test once, saying that it starts a new program on every run. This is never exit 5 and
-never an error. [answer]
-
 A result kept from a killed or stopped run is saved exactly as one from a run that ended. No receipt is written from
 a run Jin stopped (rule 10.10). A long run holds little in memory. [r51, r88, Bob]
+
+A test that starts a newly discovered program on every run is a case where no run would tell what the program is
+built from. Jin knows a program by what it is built from, not only by its path, so a program the repository builds
+again at a new path from the same files is not new. When the run Jin makes to learn a program meets a program it has
+not seen, a second new one, the result of that run is kept and taken to cover every file the repository tracks (rule
+11.5). Jin keeps that the test does this, and at later calls it runs it once and keeps its result the same way,
+without the run to learn. The output names the test once, saying that it starts a new program on every run. This is
+never exit 5 and never an error. [answer]
 
 12.3 Opening an older database drops its receipts and keeps its results. Receipts are rebuilt as work happens.
 
