@@ -52,6 +52,7 @@ pub fn prove(world: &World, ask: &Ask, report: &mut Report) -> Result<Proved, St
 pub fn prove_on_clock(
     world: &World, ask: &Ask, report: &mut Report, clock: &(dyn Fn() -> Duration + Sync),
 ) -> Result<Proved, String> {
+    cjin_runner::set_limits(world.config.limits.test, world.config.limits.build);
     let missing = MissingStore::new(world.store);
     let bounded = BoundedRows::new(world.rows, clock, CHECK_BUDGET);
     let node = ask.zone.as_ref().map_or_else(|| ROOT.to_string(), |z| format!("zone:{z}"));

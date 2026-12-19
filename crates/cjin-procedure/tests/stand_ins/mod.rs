@@ -71,6 +71,7 @@ pub struct Repo {
     pub cargo_roots: Vec<String>,
     pub swift_roots: Vec<String>,
     pub budget: Option<usize>,
+    pub limits: Option<cjin_cases::Limits>,
     pub jobs: usize,
     pub kill: Option<String>,
     pub peak: std::sync::atomic::AtomicUsize,
@@ -123,7 +124,7 @@ impl Repo {
             reads: BTreeMap::new(), silent: Vec::new(), inline: BTreeMap::new(), uncertain: Vec::new(), failing: Vec::new(), broken: Vec::new(), faulting: Vec::new(), stopping: Vec::new(),
             file_of_error: None, outside: BTreeMap::new(), refuse: false, unreadable: None, unreadable_output: None, unusable: None, unusable_at: None, save_fails: None, sparse: Vec::new(), zones: Vec::new(), listed: Mutex::default(),
             roots: ["a", "b", "top"].map(String::from).to_vec(), cargo_roots: vec!["a".into()], swift_roots: Vec::new(), probes: BTreeMap::new(), compiled: BTreeMap::new(),
-            budget: None, jobs: 1, said: Mutex::default(), kill: None, peak: Default::default(), listing_rows: false, prepared: Mutex::default(),
+            budget: None, limits: None, jobs: 1, said: Mutex::default(), kill: None, peak: Default::default(), listing_rows: false, prepared: Mutex::default(),
             lists: BTreeMap::new(),
             newest_unusable: Vec::new(),
             store: Memory::default(),
@@ -267,6 +268,7 @@ impl Repo {
         let mut config = JinConfig {
             levels: ["zut", "zit", "rit"].map(String::from).to_vec(),
             zones: ["a", "b"].iter().map(|z| ZoneConfig { name: z.to_string(), paths: vec![z.to_string()] }).collect(),
+            limits: self.limits.unwrap_or_default(),
             ..JinConfig::default()
         };
         config.zones.extend(self.zones.iter().map(|(name, paths)| ZoneConfig { name: name.clone(), paths: paths.clone() }));
