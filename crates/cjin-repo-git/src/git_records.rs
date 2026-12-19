@@ -1,8 +1,7 @@
-use crate::run_git::run_git;
 use std::path::Path;
 
 pub fn git_records(dir: &Path, args: &[&str]) -> Result<Vec<String>, String> {
-    let output = run_git(dir, args, None)?;
+    let output = cjin_runner::git_call(dir, args, None)?;
     if !output.status.success() {
         return Err(format!("git {}: {}", args.join(" "), String::from_utf8_lossy(&output.stderr).trim()));
     }

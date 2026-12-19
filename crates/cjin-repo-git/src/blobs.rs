@@ -1,4 +1,3 @@
-use crate::run_git::run_git;
 use std::collections::BTreeMap;
 use std::path::Path;
 
@@ -13,7 +12,7 @@ pub(crate) fn blobs(top: &Path, ids: &[String]) -> Result<BTreeMap<String, Vec<u
         return Ok(BTreeMap::new());
     }
     let asked: String = wanted.iter().map(|id| format!("{id}\n")).collect();
-    let output = run_git(top, &["cat-file", "--batch"], Some(asked.into_bytes()))?;
+    let output = cjin_runner::git_call(top, &["cat-file", "--batch"], Some(asked.into_bytes()))?;
     if !output.status.success() {
         return Err(format!("git cat-file --batch: {}", String::from_utf8_lossy(&output.stderr).trim()));
     }
