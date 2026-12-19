@@ -1256,8 +1256,13 @@ in that root does not hold. Why it cannot be listed decides the exit (rule 9.1).
 the runner's root. A nested `Package.swift` is a package of its own only when `jin.toml` lists its folder as a root.
 [r82]
 
-A Cargo or Swift root that holds no package is the tool fault `no-package` for that root. "No package" means no
-`Cargo.toml` or no `Package.swift` at the root. The fault names the root and the file it lacks, and the other roots
+A Cargo root is the folder of one package, or a folder that holds packages its workspace lists, a folder that holds
+only a workspace `Cargo.toml` included: it stands for each package in it, as `init` writes it and `prove` reads it
+(rule 9.17). A Swift root stays one package, as above.
+
+A Cargo or Swift root that holds no package is the tool fault `no-package` for that root. "No package" means, for
+Swift, no `Package.swift` at the root, and for Cargo, no package at the root or in a folder below it that its
+workspace lists. The fault names the root and the file it lacks, and the other roots
 go on, as with a build that passes its deadline (rule 10.13). A root that a sparse folder leaves out is not this case:
 it is left out (rule 4.9). [answer]
 
