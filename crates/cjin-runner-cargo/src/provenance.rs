@@ -47,14 +47,15 @@ impl Cargo<'_> {
             }
         }
         let target = std::path::Path::new(meta["target_directory"].as_str().ok_or("missing target directory")?);
-        let work = resolved(target);
         for (index, (unit, mut kinds)) in units.iter().zip(paths).enumerate() {
             let identity = key(&unit.message, evaluator.top(), target);
             let prior = self.store.build_reads(store, &identity, &unit.hash);
             let prior = prior.filter(|rows| !rows.is_empty()
                 && rows.iter().all(|r| evaluator.current(r) == r.hash));
             if let Some(rows) = prior.as_ref().filter(|_| unit.fresh) {
-                untracked[index].extend(untracked_rows(rows, self.ctx.tracked, evaluator).into_iter().map(str::to_owned));
+                untracked[index].extend(untracked_rows(rows, self.ctx.tracked, evaluator).into_iter()
+                    .filter(|name| ![cjin_rows::ABSENT, cjin_rows::DIRECTORY].contains(&evaluator.now(WT, name).hash.as_str()))
+                    .map(str::to_owned));
             }
             let script = unit.message["target"]["kind"][0] == "custom-build";
             if unit.fresh && (!script || kinds.is_empty()) {
@@ -72,7 +73,6 @@ impl Cargo<'_> {
                 unobserved.insert(identity);
                 continue;
             }
-            kinds.retain(|p, _| !evaluator.private(p) || evaluator.declared_outside(p) || resolved(p).starts_with(&work));
             let unknown = files.classify(index, unit, &mut kinds, &mut edges[index],
                 &|p| evaluator.declared_outside(p),
                 &|p| super::absent_untracked::absent_untracked(evaluator, self.ctx.tracked, p));
@@ -82,6 +82,7 @@ impl Cargo<'_> {
                     unit.image.display(), unknown.into_iter().collect::<Vec<_>>().join(", ")
                 ));
             }
+            kinds.retain(|p, _| !evaluator.private(p) || evaluator.declared_outside(p));
             for &other in &edges[index] {
                 let producer = &units[other];
                 if super::compilation::product(&producer.message).is_some() && !producer.fresh {
