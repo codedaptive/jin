@@ -159,6 +159,32 @@ fn failures_age_out_regardless_of_newer_outcomes() {
 }
 
 #[test]
+fn newest_failure_error_or_dispute_survives_a_toolchain_change() {
+    for (case, outcomes) in [("failure", &["fail"][..]), ("error", &["error"][..]), ("dispute", &["pass", "fail"][..])] {
+        both(|db| {
+            let v1 = [("compiler".into(), "1".into())];
+            let v2 = [("compiler".into(), "2".into())];
+            let mut first = String::new();
+            for key in ["k1", "k2", "k3", "k4", "k5"] {
+                let id = db.save_runs_made_with(&[run(key, "pass", &[Row::new(WT, key, key)])], "cargo", &v1).unwrap().remove(0);
+                if key == "k1" { first = id; }
+            }
+            let rows = [Row::new(WT, "k6", "k6")];
+            let ids: Vec<_> = outcomes.iter().map(|outcome| {
+                db.save_runs_made_with(&[run("k6", outcome, &rows)], "cargo", &v1).unwrap().remove(0)
+            }).collect();
+            db.prune(&Prune { versions: vec![("cargo".into(), v2.to_vec())], ..prune() }).unwrap();
+            for id in &ids {
+                assert_eq!(db.output_for(id).unwrap().as_deref(), Some("log"), "{case}");
+            }
+            assert_eq!(db.rows_of("a", "k6").unwrap(), rows, "{case}");
+            assert!(db.observations_of(&["a".into()]).unwrap().contains_key(&("a".into(), "k6".into())), "{case}");
+            assert_eq!(db.output_for(&first).unwrap(), None, "{case}");
+        });
+    }
+}
+
+#[test]
 fn errors_and_disputes_age_out_whole() {
     for (key, outcomes) in [("error", &["error"][..]), ("dispute", &["pass", "fail"][..])] {
         both(|db| {

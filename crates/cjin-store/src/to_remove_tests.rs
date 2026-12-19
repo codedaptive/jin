@@ -13,6 +13,11 @@ fn removes_only_expired_results_and_unused_codes() {
     let unreadable_error = ("ue", "a", "error", false, None);
     let unreadable_fail = ("uf", "a", "fail", false, None);
     let old = ("o", "f", "pass", false, Some(("cargo", 1)));
+    let newest_pass = ("np", "f", "pass", false, Some(("cargo", 1)));
+    let newest_fail = ("nf", "f", "fail", false, Some(("cargo", 1)));
+    let newest_error = ("ne", "f", "error", false, Some(("cargo", 1)));
+    let newest_unreadable = ("nuf", "f", "fail", false, Some(("cargo", 1)));
+    let newest_forgotten = ("nfx", "f", "fail", true, Some(("cargo", 1)));
     let newest = ("n", "f", "pass", false, Some(("cargo", 2)));
     let absent = ("r", "f", "pass", false, Some(("pytest", 1)));
     let unknown = ("u", "f", "pass", false, None);
@@ -23,6 +28,11 @@ fn removes_only_expired_results_and_unused_codes() {
         ("failure", normal, vec![fail], vec![], vec![], vec!["f"], vec!["a"]),
         ("error", normal, vec![error], vec![], vec![], vec!["e"], vec!["a"]),
         ("older version", normal, vec![old], vec![], vec![], vec!["o"], vec!["f"]),
+        ("newest failure, older version", normal, vec![newest_fail], vec![], vec![], vec![], vec![]),
+        ("newest error, older version", normal, vec![newest_error], vec![], vec![], vec![], vec![]),
+        ("newest dispute, older version", normal, vec![newest_pass, newest_fail], vec![], vec![], vec![], vec![]),
+        ("newest unreadable failure, older version", normal, vec![newest_pass, newest_unreadable], vec![], vec![], vec![], vec![]),
+        ("newest forgotten failure, older version", normal, vec![newest_forgotten], vec![], vec![], vec!["nfx"], vec!["f"]),
         ("mixed versions", normal, vec![old, newest], vec![], vec![], vec!["o"], vec!["a"]),
         ("older only does not count", normal, vec![old, pass], vec![], vec![], vec!["o"], vec!["f"]),
         ("runner absent", normal, vec![absent], vec![], vec![], vec![], vec!["a"]),
@@ -48,7 +58,7 @@ fn removes_only_expired_results_and_unused_codes() {
         }).collect();
         let answer = to_remove(&codes, &results, &current, &set(held), &set(live), |id| {
             assert_ne!(times, tied, "a newest tie must not read output");
-            Ok::<_, std::convert::Infallible>(if id == "ue" || id == "uf" {
+            Ok::<_, std::convert::Infallible>(if id == "ue" || id == "uf" || id == "nuf" {
                 Err("unreadable".to_string())
             } else {
                 Ok((id == "s").then(|| "the test was skipped when run".into()))
