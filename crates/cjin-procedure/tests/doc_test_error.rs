@@ -41,6 +41,40 @@ fn stored_doc_test_error_does_not_answer_after_a_build_input_changes() {
 }
 
 #[test]
+fn clearable_keys_includes_a_stored_error_on_holding_and_other_code() {
+    let mut repo = repo_with_doc_test();
+    repo.edit("a/src/governor.rs", "2");
+    let (first, proved) = repo.prove("zut", Some("a"), false, false);
+    assert!(proved.is_ok(), "first prove failed: {:?}", proved.err());
+    assert!(first.ran.iter().any(|run| run.case.id == TEST && run.outcome == "error"));
+
+    let mut original = Vec::new();
+    for (label, edit) in [("holding code", false), ("other code", true)] {
+        if edit {
+            repo.edit("b/src.py", "2");
+        }
+        let (mut holding, clearable) = repo.with_world(|world| {
+            let states = world.repo.file_states(world.top).unwrap();
+            let registrations = world.store.registrations_of(&[TEST.into()]).unwrap();
+            let groups = cjin_store::groups_for(world.store,
+                registrations.by_test.values().flatten().flat_map(|(_, rows)| rows.iter())).unwrap();
+            let observations = world.store.observations_of(&[TEST.into()]).unwrap();
+            (cjin_procedure::holding_keys(world.config, &states, world.rows, TEST, &registrations, &groups),
+                cjin_procedure::clearable_keys(TEST, &observations, &|id| world.store.output_for(id)).unwrap())
+        });
+        holding.sort();
+        if !edit {
+            assert!(!holding.is_empty(), "{label}");
+            original = holding.clone();
+        } else {
+            assert!(holding.is_empty(), "{label}: {holding:?}");
+        }
+        assert_eq!(clearable, original, "{label}");
+        println!("{label}: passed");
+    }
+}
+
+#[test]
 fn holding_keys_and_prove_agree_on_a_stored_doc_test_error() {
     for (label, reads, holds) in [
         ("read outside the zone", true, true),
