@@ -64,8 +64,7 @@ fn swift_lists_and_runs_xctest_and_swift_testing_untraced_by_exact_id() {
         let ctx = Execution { config: &jin, tracer: &tracer, ..ctx };
         let ting = ting();
         fs::write(top.join("sample/Sources/Core/Extra.swift"), "public func extra() -> Int { 1 }\n").unwrap();
-        let visible: std::collections::BTreeSet<String> = tracked.iter().map(|f| f.to_string()).chain(["sample/Sources/Core/Extra.swift".to_string()]).collect();
-        let runner = Swift::new(ctx, &visible, Some(&ting), 3);
+        let runner = Swift::new(ctx, Some(&ting), 3);
         let case = |id: &str| TestCase::parse(id, &config).unwrap();
         let found = runner.list(&config, "sample").unwrap();
         runner.prepare(&[(case(ID), Vec::new())], 3).unwrap();
@@ -83,7 +82,7 @@ fn swift_lists_and_runs_xctest_and_swift_testing_untraced_by_exact_id() {
         let source = ctx.evaluator.now(cjin_rows::WT, "sample/Sources/Core/Price.swift");
         assert!(members.contains(&source), "{members:?}");
         let new = ctx.evaluator.now(cjin_rows::WT, "sample/Sources/Core/Extra.swift");
-        assert!(members.contains(&new), "a new source git can see is not among what the target is built from: {members:?}");
+        assert!(!members.contains(&new), "untracked source in the target: {members:?}");
         assert!(!members.iter().any(|r| r.name.ends_with("Package.resolved") || r.name == "swift.log"), "{members:?}");
         assert!(!result.rows.iter().any(|r| r.kind == cjin_rows::WT), "an untraced run claims reads: {:?}", result.rows);
         match runner.run(&case(&format!("{ID}_missing"))) {
@@ -108,7 +107,7 @@ fn swift_lists_and_runs_xctest_and_swift_testing_untraced_by_exact_id() {
         fs::write(top.join(FILES[4].0), FILES[4].1.replace("n * 100)", "(n == 2 ? 0 : n * 100))")).unwrap();
         let edited = runner.run(&case(SCALES)).unwrap_err();
         assert!(matches!(&edited, RunError::Pending { message, tree_changed: true, .. } if message.contains("changed after the Swift build")), "{edited:?}");
-        let rebuilt = Swift::new(ctx, &visible, Some(&ting), 1);
+        let rebuilt = Swift::new(ctx, Some(&ting), 1);
         let failing = rebuilt.run(&case(SCALES)).unwrap();
         assert_eq!(failing.outcome, "fail", "one argument failed: {}", failing.output);
         assert!(failing.output.contains("Expectation failed"), "{}", failing.output);
@@ -119,10 +118,6 @@ fn swift_lists_and_runs_xctest_and_swift_testing_untraced_by_exact_id() {
     });
 }
 
-/// Ruling 81: a test Ting cannot place does not stop the listing. It belongs to its test target as a whole: its file
-/// is the target's folder with a trailing `/`, and it runs by its Swift id. A declaration Ting gives in one of the
-/// target's resources is no placement (the k12 review): a test Ting places in a source and in a resource is the
-/// source's, and one it places only in a resource is unplaced.
 #[test]
 fn r81_a_test_ting_cannot_place_is_listed_as_its_targets_and_runs() {
     let tracked: Vec<&str> = FILES.iter().map(|(f, _)| *f).collect();
@@ -137,8 +132,7 @@ fn r81_a_test_ting_cannot_place_is_listed_as_its_targets_and_runs() {
         let resource = Declaration { path: "sample/Tests/CoreTests/input".into(), qualified: "PriceTests::testBad".into() };
         ting.declarations.insert("testBad".into(), vec![resource.clone()]);
         ting.declarations.get_mut("testCents").unwrap().push(Declaration { qualified: "PriceTests::testCents".into(), ..resource });
-        let visible = tracked.iter().map(|f| f.to_string()).collect();
-        let runner = Swift::new(ctx, &visible, Some(&ting), 1);
+        let runner = Swift::new(ctx, Some(&ting), 1);
         let config = &ctx.config.runners[0];
         let found = runner.list(config, "sample").unwrap_or_else(|e| panic!("the listing was refused: {e:?}"));
         let unplaced = |name: &str| format!("r:sample/Tests/CoreTests/::CoreTests.PriceTests/{name}");
@@ -159,7 +153,6 @@ fn r81_a_test_ting_cannot_place_is_listed_as_its_targets_and_runs() {
     });
 }
 
-/// The k9 review: a listed id whose module is no test target's of the package is refused, never passed over.
 #[test]
 fn a_listed_id_no_test_target_explains_refuses_the_listing() {
     let tracked: Vec<&str> = FILES.iter().map(|(f, _)| *f).collect();
@@ -177,16 +170,12 @@ fn a_listed_id_no_test_target_explains_refuses_the_listing() {
         let jin = JinConfig { runners: vec![config.clone()], ..Default::default() };
         let ctx = Execution { config: &jin, ..ctx };
         let ting = ting();
-        let visible = tracked.iter().map(|f| f.to_string()).collect();
-        let runner = Swift::new(ctx, &visible, Some(&ting), 1);
+        let runner = Swift::new(ctx, Some(&ting), 1);
         let Err(ListingError::Pending { message, .. }) = runner.list(&config, "sample") else { panic!("an unexplained id was passed over") };
         assert!(message.contains("Ghost.GhostTests/testNothing") && message.contains("no test target"), "{message}");
     });
 }
 
-/// Item 6 (the k10 review): what a Swift test target is built from follows SwiftPM. A resource folder covers every
-/// file in it; a product is taken from the package its dependency names (package `b`'s `Util`, never package `c`'s
-/// product of the same name); a `Package.resolved` that `jin.toml` declares `outside` is covered too.
 #[test]
 fn what_a_swift_target_is_built_from_follows_swiftpm() {
     let tmp = tempfile::tempdir().unwrap();
@@ -224,7 +213,7 @@ fn what_a_swift_target_is_built_from_follows_swiftpm() {
     let ctx = Execution { config: &config, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None };
     let at = vec![Declaration { path: "app/Tests/ATests/ATests.swift".into(), qualified: "ATests::testA".into() }];
     let ting = ting_fake::Fake { declarations: [("testA".to_string(), at)].into(), ..Default::default() };
-    let runner = Swift::new(ctx, &tracked, Some(&ting), 2);
+    let runner = Swift::new(ctx, Some(&ting), 2);
     let case = TestCase::parse("r:app/Tests/ATests/ATests.swift::ATests.ATests/testA", &runner_config).unwrap();
     let result = runner.run(&case).unwrap();
     assert_passed(&result);
@@ -247,8 +236,6 @@ fn what_a_swift_target_is_built_from_follows_swiftpm() {
     assert!(wrong.is_empty(), "{wrong:?}: {names:?}");
 }
 
-/// Ruling 73: a Swift run that ends before every asked test ends (a test exits the process) keeps the failure XCTest
-/// reported, in its place; the test with no end runs again alone.
 #[test]
 fn swift_keeps_a_reported_failure_when_the_run_ends_early() {
     let tmp = tempfile::tempdir().unwrap();
@@ -271,7 +258,7 @@ fn swift_keeps_a_reported_failure_when_the_run_ends_early() {
     let config = JinConfig { runners: vec![runner_config.clone()], ..Default::default() };
     let ctx = Execution { config: &config, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None };
     let ting = ting_fake::Fake::default();
-    let runner = Swift::new(ctx, &tracked, Some(&ting), 2);
+    let runner = Swift::new(ctx, Some(&ting), 2);
     let case = |name: &str| TestCase::parse(&format!("r:app/Tests/ATests/ATests.swift::ATests.ATests/{name}"), &runner_config).unwrap();
     let (a, b) = (case("testA"), case("testB"));
     match runner.run_file(&[&a, &b]) {

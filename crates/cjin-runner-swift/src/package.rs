@@ -171,22 +171,17 @@ impl Package {
         crate::manifest::locals_for(&self.locals, product, identity)
     }
 
-    /// The files of this package `target` is built from: what each target of its closure is built from, as SwiftPM
-    /// resolves it (a resource folder as every file in it), and the package's `Package.swift`. A file inside the
-    /// repository counts when git can see it (`visible`: tracked, or new and not ignored); a file of a package outside
-    /// it always does. `Package.resolved`
-    /// pins versions of packages from outside, which no file here holds: it is not among them.
-    pub fn sources(&self, target: &str, visible: &BTreeSet<String>) -> Vec<String> {
+    pub fn sources(&self, target: &str, tracked: &BTreeSet<String>) -> Vec<String> {
         let mut files: BTreeSet<String> = self.closure(target).iter().flat_map(|t| t.files.iter().cloned()).collect();
         files.insert(path_join(&self.root, "Package.swift"));
         let mut out = BTreeSet::new();
         for file in files {
             if Path::new(&file).is_absolute() {
                 within_on_disk(Path::new(&file), &mut out);
-            } else if visible.contains(&file) {
+            } else if tracked.contains(&file) {
                 out.insert(file);
             } else {
-                out.extend(visible.iter().filter(|f| path_within(&file, f)).cloned());
+                out.extend(tracked.iter().filter(|f| path_within(&file, f)).cloned());
             }
         }
         out.into_iter().collect()

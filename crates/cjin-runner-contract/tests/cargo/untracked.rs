@@ -31,7 +31,7 @@ fn check_dependency(extra: &[&str], input: &str, rounds: usize, sources: impl Fn
         let id = "r:sample/app/unit/app::t";
         let case = TestCase::parse(id, config).unwrap();
         for round in 1..=rounds {
-            let cargo = Cargo::new(ctx, ctx.tracked).with_build_reads(&store);
+            let cargo = Cargo::new(ctx).with_build_reads(&store);
             cargo.prebuild_cargo(&["sample/app".into()]);
             let found = cargo.list(config, "sample/app").unwrap_or_else(|e| panic!("round {round}: {e:?}"));
             assert!(found.tests.iter().any(|test| test == id), "round {round}: {:?}", found.tests);
@@ -127,7 +127,7 @@ fn a_held_prior_names_its_reader_without_a_rebuild() {
         let ctx = Execution { config: &cfg, tracer: &builds, ..ctx };
         let config = &cfg.runners[0];
         let store = store_memory::Memory::default();
-        let cargo = Cargo::new(ctx, ctx.tracked).with_build_reads(&store);
+        let cargo = Cargo::new(ctx).with_build_reads(&store);
         cargo.prebuild_cargo(&["sample/other".into()]);
         let other = TestCase::parse("r:sample/other/unit/other::t", config).unwrap();
         let error = cargo.run(&other).unwrap_err();
@@ -172,7 +172,7 @@ fn untracked_build_reads_are_scoped_to_the_package() {
         let ctx = Execution { config: &cfg, ..ctx };
         let config = &cfg.runners[0];
         let store = store_memory::Memory::default();
-        let cargo = Cargo::new(ctx, ctx.tracked).with_build_reads(&store);
+        let cargo = Cargo::new(ctx).with_build_reads(&store);
         cargo.prebuild_cargo(&config.roots.iter().map(|r| r.path.clone()).collect::<Vec<_>>());
         for (root, id, has_local) in [
             ("sample/a", "r:sample/a/unit/a::t", false),

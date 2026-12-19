@@ -4,9 +4,6 @@
 use cjin_runner_swift::{owner_and_name, place, testing, xctest};
 use cjin_ting::Declaration;
 
-/// The k9 review: SwiftPM's description gives each target its real module (`My_CoreTests` for `My-CoreTests`) and
-/// the files it is built from as SwiftPM resolves them: a new source git can see counts, one git ignores does not,
-/// resources count, and so do `Package.swift` and the targets it depends on; `Package.resolved` never does.
 #[test]
 fn a_package_description_gives_each_target_its_module_and_what_it_is_built_from() {
     let described = r#"{"dependencies": [{"identity": "money", "path": "/elsewhere/Money", "type": "fileSystem"}],
@@ -21,10 +18,10 @@ fn a_package_description_gives_each_target_its_module_and_what_it_is_built_from(
     let modules: Vec<(&str, &str, bool)> = package.targets.iter().map(|t| (t.name.as_str(), t.module.as_str(), t.test)).collect();
     assert_eq!(modules, [("My-CoreTests", "My_CoreTests", true), ("My-Core", "My_Core", false)], "a plugin builds no test");
     assert_eq!(package.test_module("My_CoreTests").map(|t| t.name.as_str()), Some("My-CoreTests"));
-    let visible = ["pkg/Package.swift", "pkg/Package.resolved", "pkg/Sources/My-Core/a.swift", "pkg/Sources/My-Core/new.swift",
+    let tracked = ["pkg/Package.swift", "pkg/Package.resolved", "pkg/Sources/My-Core/a.swift",
         "pkg/Sources/My-Core/data.json", "pkg/Tests/My-CoreTests/t.swift", "README.md"].map(String::from).into();
-    assert_eq!(package.sources("My-CoreTests", &visible), ["pkg/Package.swift", "pkg/Sources/My-Core/a.swift", "pkg/Sources/My-Core/data.json",
-        "pkg/Sources/My-Core/new.swift", "pkg/Tests/My-CoreTests/t.swift"]);
+    assert_eq!(package.sources("My-CoreTests", &tracked), ["pkg/Package.swift", "pkg/Sources/My-Core/a.swift", "pkg/Sources/My-Core/data.json",
+        "pkg/Tests/My-CoreTests/t.swift"]);
     assert_eq!(package.products_of("My-CoreTests"), ["Money"]);
     assert_eq!(package.locals, [("money".to_string(), "/elsewhere/Money".to_string())]);
     assert_eq!(package.product("Lib"), Some(&vec!["My-Core".to_string()]));

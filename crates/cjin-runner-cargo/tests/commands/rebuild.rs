@@ -58,7 +58,7 @@ esac"#));
             config: &config, evaluator: &evaluator, state: &dir, tracer: &tracer,
             tracked: &["hidden".to_owned()].into(), events: None, tools: None,
         };
-        let runner = Cargo::new(ctx, ctx.tracked).with_build_reads(&store);
+        let runner = Cargo::new(ctx).with_build_reads(&store);
         let result = runner.run(&case);
         if told {
             let Err(cjin_runner::RunError::Bounded { message, .. }) = result else { panic!("{result:?}") };
@@ -128,7 +128,7 @@ esac"#));
             config: &config, evaluator: &evaluator, state: &dir, tracer: &tracer,
             tracked: &["hidden".to_owned()].into(), events: None, tools: None,
         };
-        let runner = Cargo::new(ctx, ctx.tracked);
+        let runner = Cargo::new(ctx);
         let runner = if traced { runner.with_build_reads(&store) } else { runner };
         if listing {
             match runner.list(&config.runners[0], "a") {

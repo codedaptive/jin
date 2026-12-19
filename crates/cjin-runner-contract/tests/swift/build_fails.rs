@@ -11,7 +11,7 @@ fn a_failed_swift_build_stops_the_listing_with_the_builds_errors() {
     ] {
         let tmp = tempfile::tempdir().unwrap();
         let top = tmp.path().canonicalize().unwrap();
-        let visible = tree(&top, &[
+        let tracked = tree(&top, &[
             ("app/Package.swift", "import PackageDescription\n"),
             ("app/Sources/A/A.swift", "let value: Int = \"bad\"\n"),
             ("app/Tests/ATests/T.swift", "import A\n"),
@@ -29,9 +29,9 @@ fn a_failed_swift_build_stops_the_listing_with_the_builds_errors() {
         let (config, jin) = config(&["app"], &program);
         let state = top.join("state");
         let evaluator = Evaluator::new(&top).excluding(state.clone());
-        let ctx = Execution { config: &jin, tracked: &visible, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None };
+        let ctx = Execution { config: &jin, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None };
         let ting = ting_fake::Fake::default();
-        let runner = Swift::new(ctx, &visible, Some(&ting), 1);
+        let runner = Swift::new(ctx, Some(&ting), 1);
         match runner.list(&config, "app") {
             Err(ListingError::Fatal(message)) => {
                 if let Some(detail) = detail { assert!(message.contains(detail), "{message}"); }
@@ -40,7 +40,7 @@ fn a_failed_swift_build_stops_the_listing_with_the_builds_errors() {
             Err(other) => panic!("expected a fatal build error, got {other:?}"),
             Ok(_) => panic!("listing succeeded after a failed build"),
         }
-        let runner = Swift::new(ctx, &visible, Some(&ting), 1);
+        let runner = Swift::new(ctx, Some(&ting), 1);
         let case = TestCase::parse("r:app/Tests/ATests/T.swift::ATests.ATests/testA", &config).unwrap();
         match runner.run(&case) {
             Err(RunError::Fatal(message)) => {

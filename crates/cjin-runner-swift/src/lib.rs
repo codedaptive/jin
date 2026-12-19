@@ -61,7 +61,6 @@ use std::sync::{Mutex, OnceLock};
 
 pub struct Swift<'a> {
     pub ctx: Execution<'a>,
-    visible: &'a BTreeSet<String>,
     ting: Option<&'a (dyn Ting + Sync)>,
     ting_failed: OnceLock<TingError>,
     packages: Mutex<BTreeMap<String, Package>>,
@@ -80,10 +79,10 @@ pub const UNTRACED: &str = "swift: SwiftPM starts its own sandbox, which Jin doe
     built from.";
 
 impl<'a> Swift<'a> {
-    pub fn new(ctx: Execution<'a>, visible: &'a BTreeSet<String>, ting: Option<&'a (dyn Ting + Sync)>, jobs: usize) -> Self {
+    pub fn new(ctx: Execution<'a>, ting: Option<&'a (dyn Ting + Sync)>, jobs: usize) -> Self {
         Swift {
             builds: TestBuilds::new(ctx.state, ctx.evaluator.top(), None),
-            ctx, visible, ting, ting_failed: OnceLock::new(), packages: Mutex::default(),
+            ctx, ting, ting_failed: OnceLock::new(), packages: Mutex::default(),
             built: Mutex::default(), jobs: AtomicUsize::new(jobs.max(1)),
             notes: Mutex::default(), driver: OnceLock::new(),
             unplaced_holders: Mutex::default(), planning: false,
@@ -184,19 +183,11 @@ impl<'a> Swift<'a> {
         Ok(())
     }
 
-    /// What a test target covers: each file it is built from, as SwiftPM resolves it, at its state now: its own
-    /// package's (a new file git can see included, a resource folder as the files in it), and those of the local
-    /// packages whose products it uses, each found by the identity of the package its manifest names for the product,
-    /// as each resolves them; and each such package's `Package.resolved` where `jin.toml` declares it. A file of a local
-    /// package outside the repository counts only where `jin.toml` declares it `outside` (ruling 10), the package's
-    /// folder or the file itself, as an outside row; a package that does not have the product adds nothing. And the
-    /// names in the folders of the repository each of those targets takes its sources and resources from (`listed`),
-    /// so a source or resource added or removed changes it, and a file added where SwiftPM takes none does not.
     pub(crate) fn covered(&self, swift: &str, package: &Package, target: &str) -> Result<Vec<Row>, String> {
         let top = self.ctx.evaluator.top();
         let declared = |file: &String| self.ctx.evaluator.declared_outside(&top.join(file));
         let pins = |root: &str| Some(cjin_cases::path_join(root, "Package.resolved")).filter(declared);
-        let mut files: BTreeSet<String> = package.sources(target, self.visible).into_iter().collect();
+        let mut files: BTreeSet<String> = package.sources(target, self.ctx.tracked).into_iter().collect();
         files.extend(pins(&package.root));
         let mut folders: Vec<Target> = package.closure(target).into_iter().cloned().collect();
         let mut todo: Vec<(Package, Vec<(String, Option<String>)>)> = vec![(package.clone(), package.product_deps(target))];
@@ -216,7 +207,7 @@ impl<'a> Swift<'a> {
                     let Some(targets) = local.product(&product).cloned() else { continue };
                     for name in targets {
                         if seen.insert((root.clone(), name.clone())) {
-                            let mut got = local.sources(&name, self.visible);
+                            let mut got = local.sources(&name, self.ctx.tracked);
                             if outside {
                                 got.retain(|f| declared(f));
                             } else {

@@ -37,13 +37,12 @@ impl RowSource for Source {
 
 #[test]
 fn unit_reads_name_files_outside_the_tracked_set() {
-    let visible = BTreeSet::from(["lib.rs".into(), "new.rs".into()]);
     let ctx = Execution {
         config: &JinConfig::default(), tracked: &BTreeSet::from(["lib.rs".into()]),
         evaluator: &Source, state: Path::new("/repo/state"),
         tracer: &tracer_fake::Fake::new([]), tools: None, events: None,
     };
-    let runner = Cargo::new(ctx, &visible);
+    let runner = Cargo::new(ctx);
     for (path, expected) in [("/repo/new.rs", vec!["new.rs"]), ("/repo/lib.rs", vec![])] {
         let inputs = runner.unit_reads(&BTreeSet::from([path.into()]), &BTreeMap::from([(path.into(), WT)]));
         assert_eq!(inputs.untracked, expected, "{path}");

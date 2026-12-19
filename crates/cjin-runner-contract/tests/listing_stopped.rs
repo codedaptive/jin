@@ -18,7 +18,7 @@ use std::time::{Duration, Instant};
 fn a_requested_stop_interrupts_swift_and_marks_the_next_pytest_listing() {
     let tmp = tempfile::tempdir().unwrap();
     let top = tmp.path().canonicalize().unwrap();
-    let visible = tree(&top, &[
+    let tracked = tree(&top, &[
         ("app/Package.swift", "import PackageDescription\n"),
         ("app/Sources/A/A.swift", "let value = 1\n"),
         ("app/Tests/ATests/T.swift", "import A\n"),
@@ -36,9 +36,9 @@ fn a_requested_stop_interrupts_swift_and_marks_the_next_pytest_listing() {
     let (config, jin) = config(&["app"], &program);
     let state = top.join("state");
     let evaluator = Evaluator::new(&top).excluding(state.clone());
-    let ctx = Execution { config: &jin, tracked: &visible, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None };
+    let ctx = Execution { config: &jin, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None };
     let ting = ting_fake::Fake::default();
-    let runner = Swift::new(ctx, &visible, Some(&ting), 1);
+    let runner = Swift::new(ctx, Some(&ting), 1);
     let start = Instant::now();
     let stop = std::thread::spawn(|| {
         std::thread::sleep(Duration::from_millis(300));
