@@ -159,7 +159,8 @@ macro_rules! stale_cases {
             let mut repo = Repo::new();
             repo.sparse = vec!["b/test_b.py".into()];
             repo.stale = $stale.iter().map(|s| s.to_string()).collect();
-            repo.notes = vec![cjin_ting::Note { kind: "stale".into(), detail: "files differ".into() }];
+            let detail = if repo.stale.is_empty() { "files differ".to_string() } else { format!("pending: {}", repo.stale.join(", ")) };
+            repo.notes = vec![cjin_ting::Note { kind: "stale".into(), detail }];
             repo.edit("a/src.py", "2");
             let (report, proved) = repo.prove("zut", Some("a"), false, false);
             assert!(proved.is_ok(), "{proved:?} {}", report.text());
