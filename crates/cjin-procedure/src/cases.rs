@@ -61,6 +61,15 @@ impl Run<'_> {
             report.refusal = Some(report.refusal.take().into_iter().chain(lines).collect::<Vec<_>>().join("\n"));
         }
         if let Some(stop) = &refused.stopped {
+            match refused.fatal.as_deref() {
+                Some(fatal) if fatal.starts_with("1:") => report.findings.extend(fatal["1:".len()..].lines().map(str::to_owned)),
+                Some(fatal) => {
+                    let fault = fatal.strip_prefix("4:").unwrap_or(fatal);
+                    report.add_fault(cjin_report::ToolFault::from_text(fault).unwrap_or_else(cjin_report::ToolFault::internal));
+                    report.refusal = Some(report.refusal.take().into_iter().chain([fault.to_owned()]).collect::<Vec<_>>().join("\n"));
+                }
+                None => {}
+            }
             return Err(stop.clone());
         }
         self.remember_listings(&configs, &refused)?;
