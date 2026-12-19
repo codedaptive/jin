@@ -143,6 +143,25 @@ fn unasked_matching_receipt_still_reports_ignored_count_once() {
 }
 
 #[test]
+fn ignored_test_in_an_undeclared_cargo_file_is_reported_once() {
+    let mut repo = Repo::new();
+    let file = "a/tests/skip.rs";
+    let test = "rs:a/test/skip::test_skip";
+    repo.undeclared.push(file.into());
+    repo.texts.insert(file.into(), "#[test]\n#[ignore]\nfn test_skip() {}\n".into());
+    repo.states.insert(file.into(), "1".into());
+    repo.base.insert(file.into(), "1".into());
+    repo.inline.insert(test.into(), file.into());
+    repo.outcomes.insert(test.into(), "pass".into());
+    repo.ignored.push(test.into());
+    let (report, result) = repo.prove("zut", Some("a"), false, true);
+    result.unwrap();
+    assert_eq!(report.exit, 0, "{}", report.text());
+    let lines: Vec<_> = report.findings.iter().filter(|line| line.contains("ignored")).map(String::as_str).collect();
+    assert_eq!(lines, ["1 ignored test not run; --include-ignored to run them"], "{}", report.text());
+}
+
+#[test]
 fn asked_plan_runs_touched_undeclared_file_with_only_ignored_tests() {
     let mut repo = fixture();
     repo.undeclared.push("a/helper.py".into());

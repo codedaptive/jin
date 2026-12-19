@@ -52,6 +52,27 @@ fn prove_does_not_pick_a_non_test_file_as_a_new_level_declaration() {
 }
 
 #[test]
+fn by_path_guess_without_a_listed_test_is_not_a_test_file() {
+    let mut repo = Repo::new();
+    let file = "a/checks_case.py";
+    repo.undeclared.push(file.into());
+    repo.texts.insert(file.into(), "value = 1\n".into());
+    repo.states.insert(file.into(), "1".into());
+    repo.base.insert(file.into(), "1".into());
+    repo.prove("zut", Some("a"), false, true).1.unwrap();
+    repo.edit(file, "2");
+    let (plan, proved) = repo.prove("zut", Some("a"), true, false);
+    proved.unwrap();
+    assert!(!plan.findings.iter().any(|line| line.contains("a/checks_case.py declares no level")), "{}", plan.text());
+    assert!(!plan.planned.iter().any(|line| line.contains(file)), "{}", plan.text());
+    let (report, proved) = repo.prove("zut", Some("a"), false, false);
+    proved.unwrap();
+    assert!(!report.findings.iter().any(|line| line.contains("a/checks_case.py declares no level")), "{}", report.text());
+    assert!(report.refusal.is_none(), "{}", report.text());
+    assert_eq!(report.exit, 0, "{}", report.text());
+}
+
+#[test]
 fn prove_reads_a_missing_listed_file_from_its_blob() {
     let mut repo = Repo::new();
     let file = "a/test_sparse.py";

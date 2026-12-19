@@ -456,7 +456,7 @@ fn deleted_source_still_names_the_stranded_test() {
 
 #[test]
 fn a_deleted_test_file_with_a_stored_failure_is_dropped() {
-    for (zone, node, level, folder, count) in [(Some("a"), "zone:a", "zut", "a", 0), (None, cjin_nodes::ROOT, "rit", "top", 0)] {
+    for (zone, node, level, folder, count) in [(Some("a"), "zone:a", "zut", "a", 1), (None, cjin_nodes::ROOT, "rit", "top", 1)] {
         let file = format!("{folder}/test_x.py");
         let test = format!("py:{file}::test_x");
         let data = format!("{folder}/data.json");

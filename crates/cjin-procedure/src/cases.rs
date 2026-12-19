@@ -108,9 +108,8 @@ impl Run<'_> {
             return Err(gone.unwrap_or(stop));
         }
         self.ignored.extend(ignored.iter().cloned());
-        if self.ask.include_ignored {
-            tests.extend(ignored.iter().filter_map(|test| configs.iter().find_map(|runner| TestCase::parse(test, runner))));
-        }
+        let active = tests.len();
+        tests.extend(ignored.iter().filter_map(|test| configs.iter().find_map(|runner| TestCase::parse(test, runner))));
         for runner in &configs {
             for root in &runner.roots {
                 self.listed.entry(format!("{}:{}", runner.name, root.path)).or_default();
@@ -119,9 +118,22 @@ impl Run<'_> {
         let mut undeclared: BTreeSet<String> = BTreeSet::new();
         let mut unplaced: BTreeSet<String> = BTreeSet::new();
         let mut untold = Vec::new();
-        for case in tests {
-            let Some(config) = world.config.runner(&case.runner).cloned() else { continue };
-            let file = runners.runner(&config.kind).file_of(&case)?;
+        let mut placed = Vec::new();
+        let mut members = BTreeSet::new();
+        for (index, case) in tests.into_iter().enumerate() {
+            let Some(config) = world.config.runner(&case.runner) else { continue };
+            let runner = runners.runner(&config.kind);
+            let file = runner.file_of(&case)?;
+            let known = if file.ends_with('/') { crate::Known::NoTest } else { listed_as(&case, &file, runner) };
+            if known == crate::Known::Test {
+                members.insert(file.clone());
+            }
+            if index < active || self.ask.include_ignored {
+                placed.push((case, config, file, known));
+            }
+        }
+        self.scope.read_declarations(world, &members, &members)?;
+        for (case, config, file, known) in placed {
             let unit = matches!(&case.kind, TestKind::Cargo { kind, .. } if kind == "unit" || kind == "bin");
             let mut holder = None;
             let kind = if file.ends_with('/') {
@@ -138,11 +150,7 @@ impl Run<'_> {
                         FileKind::Untold
                     }
                 }
-            } else if undeclared_test_file(
-                &file,
-                &self.scope.declared,
-                listed_as(&case, &file, runners.runner(&config.kind)),
-            ) {
+            } else if undeclared_test_file(&file, &self.scope.declared, known) {
                 undeclared.insert(file.clone());
                 FileKind::Undeclared
             } else if self.scope.declared.contains_key(&file) {

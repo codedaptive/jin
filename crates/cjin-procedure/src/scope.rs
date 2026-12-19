@@ -1,6 +1,7 @@
 use crate::current_declared::current_declared;
 use crate::ting_error::ting_error;
 use crate::declaration_edits::declaration_edits;
+use crate::listed_test_files::ListedTestFiles;
 use crate::{Ask, Declared, World};
 use cjin_nodes::{Node, Tree, ROOT};
 use cjin_repo::FileStates;
@@ -42,7 +43,7 @@ pub(crate) struct Scope {
     declared_only: BTreeMap<String, bool>,
     per_file: RefCell<BTreeMap<String, BTreeSet<String>>>,
     whole_zone: RefCell<BTreeMap<String, BTreeMap<String, bool>>>,
-    test_paths: RefCell<Option<BTreeSet<String>>>,
+    declarations_read: BTreeSet<String>,
 }
 
 impl Scope {
@@ -98,15 +99,13 @@ impl Scope {
         })?;
         let left_out = world.repo.left_out_files(world.top).map_err(|e| crate::git_read_error::git_read_error("4", e))?;
         let tracked = crate::tracked_files::tracked_files(world.repo, world.top, &left_out)?;
-        let test_paths = (!query_ting).then(|| files.into_iter()
-            .filter(|file| world.config.runners.iter().any(|runner| runner.lists(file))).collect());
         let left_out_folders = crate::left_out_folders::left_out_folders(&left_out, &tracked);
         let mut scope = Scope {
             wide, left_out, tracked, left_out_folders,
             tree, states, zone_levels, repo_levels, zones: Vec::new(), root: false, changed: BTreeMap::new(),
             unread: BTreeMap::new(), undeclared: BTreeSet::new(),
             declared: BTreeMap::new(), guessed: BTreeSet::new(), reach: BTreeMap::new(), moved: BTreeSet::new(),
-            declared_only: BTreeMap::new(), per_file: RefCell::default(), whole_zone: RefCell::default(), test_paths: RefCell::new(test_paths),
+            declared_only: BTreeMap::new(), per_file: RefCell::default(), whole_zone: RefCell::default(), declarations_read: BTreeSet::new(),
         };
         let edited: Vec<(String, String, String)> = scope.states.0.iter().filter(|(f, s)| base.0.get(*f).is_some_and(|b| b != *s))
             .map(|(f, s)| (f.clone(), base.file(f).to_string(), s.clone())).collect();
@@ -379,8 +378,8 @@ impl Scope {
             }
         }
         if !since.is_empty() {
-            let tests = self.test_files(world)?;
-            since.retain(|file, _| tests.contains(file));
+            let listed = ListedTestFiles::lookup(world, &since.keys().cloned().collect())?;
+            since.retain(|file, _| listed.possible(file));
         }
         if !since.is_empty() {
             let states = since.keys().map(|file| (file.clone(), self.states.file(file).to_string())).collect();
@@ -392,15 +391,6 @@ impl Scope {
         Ok(Changed { files: files.into_iter().collect(), outside: Vec::new(), receipt: None })
     }
 
-    fn test_files(&self, world: &World) -> Result<BTreeSet<String>, String> {
-        if let Some(paths) = self.test_paths.borrow().as_ref() {
-            return Ok(paths.clone());
-        }
-        let paths: BTreeSet<String> = world.ting.test_files().map_err(ting_error)?.into_iter().map(|file| file.path).collect();
-        *self.test_paths.borrow_mut() = Some(paths.clone());
-        Ok(paths)
-    }
-
     fn declaration_only(&self, world: &World, edited: Vec<(String, String, String)>, relevel: bool) -> Result<BTreeSet<String>, String> {
         Ok(self.declaration_edits(world, edited)?.into_iter().filter(|(_, moved)| relevel || !moved).map(|(file, _)| file).collect())
     }
@@ -409,8 +399,8 @@ impl Scope {
         if edited.is_empty() {
             return Ok(BTreeMap::new());
         }
-        let paths = self.test_files(world)?;
-        let tests: Vec<(String, String, String)> = edited.into_iter().filter(|(f, _, _)| paths.contains(f)).collect();
+        let listed = ListedTestFiles::lookup(world, &edited.iter().map(|(f, _, _)| f.clone()).collect())?;
+        let tests: Vec<(String, String, String)> = edited.into_iter().filter(|(f, _, _)| listed.possible(f)).collect();
         declaration_edits(world, &tests)
     }
 
@@ -440,12 +430,35 @@ impl Scope {
         if self.changed.is_empty() && self.moved.is_empty() {
             return Ok(());
         }
+        if query_ting {
+            self.collect_reach(world, findings)?;
+        }
+        let above = self.above(world);
+        let mut files: BTreeSet<String> = self.tree.root().files.iter().filter(|f| self.admits(f, above)).cloned().collect();
+        let listed = ListedTestFiles::lookup(world, &files)?;
+        files.retain(|f| listed.members.contains(f) || !listed.answered.contains(f) && self.touches(f));
+        self.read_declarations(world, &files, &listed.members)?;
+        if self.changed.is_empty() {
+            self.declared.clear();
+            self.guessed.clear();
+            self.unread.clear();
+        }
+        Ok(())
+    }
+
+    fn above<'a>(&self, world: &'a World) -> Option<&'a str> {
         let levels = &world.config.levels;
         let top = self.tree.root().tier;
-        let above = levels.iter().find(|l| self.tree.tier_of(l) == Some(top)).map(String::as_str);
-        let states = self.test_files(world)?.into_iter().filter(|f| self.admits(f, above))
-            .map(|f| (f.clone(), self.states.file(&f).to_string())).collect();
+        levels.iter().find(|l| self.tree.tier_of(l) == Some(top)).map(String::as_str)
+    }
+
+    pub(crate) fn read_declarations(&mut self, world: &World, files: &BTreeSet<String>, members: &BTreeSet<String>) -> Result<(), String> {
+        let levels = &world.config.levels;
+        let above = self.above(world);
+        let states = files.difference(&self.declarations_read).filter(|f| self.admits(f, above))
+            .map(|f| (f.clone(), self.states.file(f).to_string())).collect();
         for (path, declared) in current_declared(world, &states)? {
+            self.declarations_read.insert(path.clone());
             let level = match &declared {
                 Declared::Listed(word) => Some(word.as_str()),
                 _ => None,
@@ -455,7 +468,7 @@ impl Scope {
             }
             let runs = cjin_nodes::effective_levels(&self.tree, level, self.zone_of(&path).as_deref());
             match declared {
-                Declared::Undeclared if query_ting => { self.guessed.insert(path); }
+                Declared::Undeclared if members.contains(&path) => { self.guessed.insert(path); }
                 Declared::Undeclared => {}
                 Declared::Unlisted(word) => {
                     let line = crate::unknown_level::unknown_level(&path, &word, levels);
@@ -467,14 +480,6 @@ impl Scope {
                     self.unread.insert(path, line);
                 }
             }
-        }
-        if self.changed.is_empty() {
-            self.declared.clear();
-            self.guessed.clear();
-            self.unread.clear();
-        }
-        if query_ting {
-            self.collect_reach(world, findings)?;
         }
         Ok(())
     }

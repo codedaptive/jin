@@ -89,6 +89,18 @@ fn block() {
 }
 
 #[test]
+fn silent_test_is_counted_once_in_blocked_level() {
+    let mut repo = Repo::new();
+    repo.edit("a/src.py", "2");
+    repo.silent.push(id("a/test_one.py"));
+    let (report, proved) = repo.prove("zit", Some("a"), false, false);
+    proved.unwrap();
+    assert_eq!(report.not_run, [
+        "zone:a zit: not run; zut did not hold in zone:a (1 got no result from the runner, an error and never a pass).",
+    ], "{}", report.text());
+}
+
+#[test]
 fn untouched_zone_not_visited() {
     let mut repo = Repo::new();
     repo.edit("a/src.py", "2");
