@@ -146,8 +146,7 @@ fn run(args: &[String], progress: &Progress) -> Result<String, String> {
     let zone_levels: Vec<String> = config.levels.iter().filter(|l| tree.tier_of(l).is_some_and(|t| t < top)).cloned().collect();
     survey.above = config.levels.iter().filter(|l| tree.tier_of(l) == Some(top)).cloned().collect();
     let command = if undeclared { "cjin init --undeclared" } else { "cjin init" };
-    let left_out = Git.left_out_files(&repo.top)
-        .map_err(|e| format!("4:{e}\ntool fault: git; slower path: {command} once git answers"))?;
+    let left_out = Git.left_out_files(&repo.top).map_err(crate::git_fault::git_fault)?;
     let fault = TingFault { top: &repo.top, command, left_out: &left_out };
     let ting = CliTing::from_env(&repo.top);
     ting.check_fresh().map_err(|e| ting_refusal(&repo.top, command, e))?;

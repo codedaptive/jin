@@ -4,11 +4,14 @@ use cjin_report::Report;
 
 pub(crate) fn problem(mut report: Report, error: &str, json: bool, allow_finding: bool) -> i32 {
     let (exit, message, ended) = error_exit(error, allow_finding);
-    let earlier = report.refusal.take();
+    let (exit, message, earlier) = match (exit, report.refusal.take()) {
+        (5, Some(fault)) => (4, error_exit(&fault, false).1, Some(message)),
+        (exit, earlier) => (exit, message, earlier),
+    };
     report.exit = if cjin_report::finish::exit_code(&report) == 1 { 1 } else { exit };
     if exit == 4 {
         let mut lines = earlier.into_iter().collect::<Vec<_>>();
-        lines.extend(stop_said(0));
+        lines.extend(stop_said(usize::from(ended)));
         lines.push(message);
         let message = lines.join("\n");
         if report.exit == 4 && !json {

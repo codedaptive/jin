@@ -23,15 +23,19 @@ pub(crate) fn prove(args: &ProveArgs) -> i32 {
     if let Some(within) = args.within {
         cjin_runner::bound_invocation(started + within);
     }
-    if let Err(message) = prove_inner(args, started, &mut report) {
-        let message = super::bound_cut::bound_cut(message, cjin_runner::deadline().is_some_and(|end| Instant::now() >= end));
-        return crate::verbs::problem(report, &message, args.json, true);
+    let bound = Bound::new(args.within, started);
+    if let Err(message) = prove_inner(args, &bound, &mut report) {
+        let past = cjin_runner::deadline().is_some_and(|end| Instant::now() >= end);
+        match super::bound_cut::bound_cut(message, past, bound.first.get().is_some()) {
+            Ok(cause) => super::work_left::work_left(&mut report, cause, args),
+            Err(message) => return crate::verbs::problem(report, &message, args.json, true),
+        }
     }
     println!("{}", if args.json { report.json() } else { report.text() });
     report.exit
 }
 
-fn prove_inner(args: &ProveArgs, started: Instant, report: &mut Report) -> Result<(), String> {
+fn prove_inner(args: &ProveArgs, bound: &Bound, report: &mut Report) -> Result<(), String> {
     let cwd = std::env::current_dir().map_err(|e| format!("4:current folder: {e}"))?;
     let repo = open_repo(&cwd)?;
     let config = load_config(&repo.top)?;
@@ -54,12 +58,12 @@ fn prove_inner(args: &ProveArgs, started: Instant, report: &mut Report) -> Resul
     let call = StoreCall::new();
     with_store(&ctx, if args.plan { OpenMode::ReadOnly } else { OpenMode::Write }, &call, &mut |store| {
         *report = Report::default();
-        prove_with(args, started, base.clone(), report, &ctx, store, &call)
+        prove_with(args, bound, base.clone(), report, &ctx, store, &call)
     })
 }
 
 fn prove_with(
-    args: &ProveArgs, started: Instant, base: String, report: &mut Report, ctx: &Context,
+    args: &ProveArgs, bound: &Bound, base: String, report: &mut Report, ctx: &Context,
     db: &(dyn Store + Sync), call: &StoreCall,
 ) -> Result<(), String> {
     let changes = cjin_evaluator::watch::Changes::new(&ctx.repo.top)?;
@@ -69,11 +73,9 @@ fn prove_with(
         watch.watch(&ctx.repo.top, notify::RecursiveMode::Recursive).map_err(error)?;
     }
     let events = |started| changes.since(started);
-    let end = args.within.map(|within| started + within);
-    let ting = CliTing::from_env(&ctx.repo.top).with_deadline(end);
+    let ting = CliTing::from_env(&ctx.repo.top).with_deadline(args.within.map(|within| bound.started + within));
     let reads = MissingReads::new(db, call);
     let runners = crate::runners::Runners::new(ctx, &reads, &events, &ting, args.jobs, args.plan);
-    let bound = Bound::new(args.within, started);
     let ready = |need| bound.ready(need);
     let fits = |need| bound.fits(need);
     let say = |line: &str| {
@@ -105,7 +107,7 @@ fn prove_with(
     let tests: Vec<_> = report.answered.iter().map(|(case, _)| case.clone()).chain(report.ran.iter().map(|r| r.case.clone())).collect();
     report.feedback = call.or_missing(|| ran_feedback(ctx, db, &report.ran, &tests_per_package(&tests)))?;
     call.or_missing(|| super::finish::repeats(db, &proved.faults, report))?;
-    call.or_missing(|| super::finish::save_invocation(db, report, report.pending.len(), started))
+    call.or_missing(|| super::finish::save_invocation(db, report, report.pending.len(), bound.started))
 }
 
 fn default_base(top: &std::path::Path) -> Result<String, String> {
