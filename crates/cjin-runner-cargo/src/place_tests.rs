@@ -157,3 +157,68 @@ fn place_leaves_a_name_past_the_cap_unplaced_and_keeps_ting() {
     drop(placed);
     assert_eq!(cargo.ting_not_ready(), None);
 }
+
+struct PlacementQuestions;
+
+impl Ting for PlacementQuestions {
+    fn test_files(&self) -> Result<Vec<TestFile>, TingError> { unreachable!() }
+    fn reach(&self, _: &[String]) -> Result<Reach, TingError> { unreachable!() }
+    fn passage(&self, _: &str, _: &[String]) -> Result<Passage, TingError> { unreachable!() }
+
+    fn declared_all(&self, names: &[String], under: &str) -> Result<BTreeMap<String, Vec<Declaration>>, TingError> {
+        if under == "a" && names.iter().any(|n| matches!(n.as_str(), "capped" | "mounted")) {
+            return Err(TingError::NotReady(NotReady::CutShort("limit".into())));
+        }
+        Ok(names.iter().filter_map(|name| {
+            let path = match (under, name.as_str()) {
+                ("a", "module") => "a/src/module.rs",
+                ("outside", "mounted") => "outside/mounted.rs",
+                _ => return None,
+            };
+            Some((name.clone(), vec![Declaration { path: path.into(), qualified: name.clone() }]))
+        }).collect())
+    }
+
+    fn mentioned_all(&self, names: &[String], under: &str) -> Result<BTreeMap<String, Vec<String>>, TingError> {
+        names.iter().map(|name| {
+            let paths = match (under, name.as_str()) {
+                ("a", "written" | "holder_cut") | ("a/src", "doubt") => return Err(TingError::NotReady(NotReady::CutShort("limit".into()))),
+                ("a/src", "broken") => return Err(TingError::Other("guess failed".into())),
+                ("a", "holder") => vec!["a/tests/suite.rs".into()],
+                ("a", "clear") => vec!["a/src/module.rs".into()],
+                ("a", "doubt" | "broken" | "resolved") => vec!["a/src/module.rs".into(), "a/src/lib.rs".into()],
+                ("a/src", "resolved") => vec!["a/src".into()],
+                _ => vec![],
+            };
+            Ok((name.clone(), paths))
+        }).collect()
+    }
+}
+
+#[test]
+fn place_respects_cut_names_across_questions_and_folders() {
+    let tracked: BTreeSet<String> = ["a/src/lib.rs", "a/src/module.rs", "a/tests/suite.rs", "outside/mounted.rs"]
+        .into_iter().map(String::from).collect();
+    let config = JinConfig::default();
+    let tracer = tracer_fake::Fake::new([]);
+    let runner = RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["a".into()], program: None };
+    let rows = [
+        ("module answered", "unit/a", "module::capped", "a/src/", "module::other", "a/src/module.rs", None),
+        ("written cut before holder guess", "test/suite", "holder::written", "a/tests/", "clear", "a/src/module.rs", None),
+        ("written holder cut", "unit/a", "holder_cut::clear", "a/src/", "module::other", "a/src/module.rs", None),
+        ("doubtful split", "unit/a", "doubt", "a/src/", "resolved", "a/src", None),
+        ("doubtful error", "unit/a", "broken", "a/src/", "clear", "a/src/module.rs", Some(TingError::Other("guess failed".into()))),
+        ("mounted answer", "unit/a", "mounted", "a/src/", "clear", "a/src/module.rs", None),
+    ];
+    for (row, harness, first, first_file, second, second_file, error) in rows {
+        let ctx = Execution { config: &config, tracked: &tracked, evaluator: &Source,
+            state: Path::new("/nonexistent-place-ting-error/state"), tracer: &tracer, tools: None, events: None };
+        let cargo = Cargo::new(ctx).with_ting(&PlacementQuestions);
+        let ids = [first, second].map(|name| format!("r:a/{harness}::{name}"));
+        cargo.place(&runner, &ids, &[(harness.into(), tracked.clone())].into()).unwrap();
+        assert_eq!(cargo.ting_not_ready(), error, "{row}");
+        let placed = cargo.placed.lock().unwrap();
+        assert_eq!(placed[&ids[0]], first_file, "{row}: {first}");
+        assert_eq!(placed[&ids[1]], second_file, "{row}: {second}");
+    }
+}
