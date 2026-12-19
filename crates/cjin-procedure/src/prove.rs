@@ -87,7 +87,7 @@ fn attempt(world: &World, missing: &MissingStore, ask: &Ask, wide: Option<String
     report.remaining = report.pending.len();
     report.inventory = report.answered.len() + report.held + report.ran.len() + report.pending.len();
     report.total_unknown = report.total_unknown || !run.failed.is_empty() || !run.unlisted.is_empty();
-    report.exit = if run.gone { 1 } else { cjin_report::finish::exit_code(report, false) };
+    report.exit = if run.gone { 1 } else { cjin_report::finish::exit_code(report) };
     if run.refused && report.exit == 0 {
         report.exit = 1;
     }
