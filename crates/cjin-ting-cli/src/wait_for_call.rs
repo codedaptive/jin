@@ -11,11 +11,16 @@ impl CliTing {
             (Some(a), Some(b)) => Some(a.min(b)),
             (a, b) => a.or(b),
         };
+        let started = Instant::now();
         match cjin_runner::wait_stoppable(child, end) {
             Ok(WaitEnd::Exited(status)) => Ok(status),
             Ok(WaitEnd::Stopped) => Err(crate::told_to_stop::told_to_stop(args)),
             Ok(WaitEnd::Deadline) if self.past_deadline() => Err(stopped(args)),
-            Ok(WaitEnd::Deadline) => Err(TingError::NotYet { folder: self.top.clone(), why: NotYetWhy::Silent }),
+            Ok(WaitEnd::Deadline) => {
+                let waited = end.map_or(Default::default(), |end| end.saturating_duration_since(started));
+                let seconds = waited.as_secs() + u64::from(waited.subsec_nanos() > 0);
+                Err(TingError::NotYet { folder: self.top.clone(), why: NotYetWhy::Silent(seconds) })
+            }
             Err(e) => Err(TingError::Other(e)),
         }
     }
