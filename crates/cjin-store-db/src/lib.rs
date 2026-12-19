@@ -8,7 +8,6 @@ mod check;
 mod continuing_proof;
 mod decode_states;
 mod digest_env;
-mod vacuum;
 mod failure;
 mod read;
 mod read_receipt;
