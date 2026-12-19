@@ -63,7 +63,6 @@ mod scope;
 mod select;
 mod shared_reach;
 mod size;
-mod skip;
 mod stored_answer;
 mod spare;
 mod spareable;
