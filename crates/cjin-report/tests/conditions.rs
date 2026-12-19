@@ -163,20 +163,33 @@ fn a_stop_then_a_fault_then_work_left_then_success_and_a_tracer_fault_changes_no
             }
         }
         report.refusal = refusal.then(|| "unseen".into());
-        report.fault = fault.then(|| cjin_report::ToolFault::new("git", "run git"));
+        if fault {
+            report.add_fault(cjin_report::ToolFault::new("git", "run git"));
+        }
         assert_eq!(exit_code(&report, tracer), expected, "{name}");
     }
 }
 
 #[test]
 fn report_fault_is_last_in_text_and_structured_in_json() {
-    for (name, fault, expected_line, expected_json) in [
-        ("fault", Some(cjin_report::ToolFault::new("git", "run git")),
-         "tool fault: git; slower path: run git", serde_json::json!({"reason": "git", "slower_path": "run git"})),
-        ("none", None, "0 tests: 0 answered, 0 ran, 0 remaining. exit 0", serde_json::Value::Null),
+    let git = cjin_report::ToolFault::new("git", "run git");
+    let usage = cjin_report::ToolFault::new("usage", "cjin prove --level zut");
+    let git_line = "tool fault: git; slower path: run git";
+    let git_json = serde_json::json!({"reason": "git", "slower_path": "run git"});
+    for (name, faults, expected_lines, expected_json) in [
+        ("fault", vec![git.clone()], vec![git_line], git_json.clone()),
+        ("two", vec![git.clone(), usage], vec!["tool fault: usage; slower path: cjin prove --level zut", git_line], git_json.clone()),
+        ("duplicate", vec![git.clone(), git], vec![git_line], git_json),
+        ("none", vec![], vec![], serde_json::Value::Null),
     ] {
-        let report = Report { fault, ..Default::default() };
-        assert_eq!(report.text().lines().last(), Some(expected_line), "{name}");
+        let mut report = Report::default();
+        for fault in faults {
+            report.add_fault(fault);
+        }
+        let text = report.text();
+        let mut lines = text.lines();
+        assert_eq!(lines.next(), Some("0 tests: 0 answered, 0 ran, 0 remaining. exit 0"), "{name}");
+        assert_eq!(lines.collect::<Vec<_>>(), expected_lines, "{name}");
         let value: serde_json::Value = serde_json::from_str(&report.json()).unwrap();
         assert_eq!(value.get("fault"), Some(&expected_json), "{name}");
     }

@@ -76,7 +76,7 @@ fn a_receipt_the_store_refuses_is_a_tool_fault() {
     let (report, _) = repo.prove("zut", Some("a"), false, false);
     assert_eq!(ran(&report), [id("a/test_one.py")]);
     assert_eq!(report.exit, 4, "{}", report.text());
-    assert!(report.fault.is_some(), "{}", report.text());
+    assert!(!report.faults.is_empty(), "{}", report.text());
     assert!(report.text().lines().last().unwrap_or_default().starts_with("tool fault: "), "{}", report.text());
     assert!(report.findings.iter().any(|f| f.starts_with("zone:a zut: the store refused its receipt")), "{:?}", report.findings);
 }

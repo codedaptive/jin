@@ -1,3 +1,4 @@
+mod add_fault;
 mod bound_message;
 use bound_message::bound_message;
 mod json;
@@ -75,7 +76,7 @@ pub struct Report {
     pub pending: Vec<(TestCase, Vec<String>)>,
     pub left_out: Vec<(String, String)>,
     pub size: Option<String>,
-    pub fault: Option<ToolFault>,
+    pub faults: Vec<ToolFault>,
     pub wide: Option<String>,
     pub refusal: Option<String>,
     pub findings: Vec<String>,
@@ -141,7 +142,7 @@ impl Report {
         lines.extend(self.findings.iter().map(|f| format!("finding: {f}")));
         lines.extend(self.feedback.iter().map(|f| f.text()));
         lines.push(self.summary(skipped.len()));
-        lines.extend(self.fault.iter().map(ToolFault::line));
+        lines.extend(self.faults.iter().skip(1).chain(self.faults.first()).map(ToolFault::line));
         lines.join("\n")
     }
 

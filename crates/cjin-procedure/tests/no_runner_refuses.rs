@@ -63,14 +63,14 @@ fn no_runner_refuses() {
         match uncovered {
             Some((file, node)) => {
                 assert!(report.total_unknown, "{name}");
-                assert_eq!(report.fault.as_ref().map(|f| f.reason.as_str()), Some("no-runner"), "{name}");
+                assert_eq!(report.faults.first().map(|f| f.reason.as_str()), Some("no-runner"), "{name}");
                 assert!(report.findings.iter().any(|l| l.contains(file) && l.contains("no runner lists tests for it")), "{name}: {text}");
                 assert!(!report.receipts.iter().any(|l| l.starts_with(node)), "{name}: {text}");
                 if exit == 4 {
                     assert!(text.lines().last().unwrap_or_default().starts_with("tool fault: no-runner; slower path: "), "{name}: {text}");
                 }
             }
-            None => assert_eq!(report.fault, None, "{name}: {text}"),
+            None => assert!(report.faults.is_empty(), "{name}: {text}"),
         }
         if compare_plan {
             let (plan, result) = repo.prove("zut", zone, true, false);
@@ -78,7 +78,7 @@ fn no_runner_refuses() {
             assert!(plan.plan, "{name}");
             assert!(plan.total_unknown, "{name}");
             assert_eq!(plan.exit, 4, "{name}");
-            assert_eq!(plan.fault, report.fault, "{name}");
+            assert_eq!(plan.faults, report.faults, "{name}");
             let lines = |r: &cjin_report::Report| r.findings.iter().filter(|l| l.contains("no runner lists tests for it")).cloned().collect::<Vec<_>>();
             assert_eq!(lines(&plan), lines(&report), "{name}");
             assert!(!plan.planned.is_empty(), "{name}: the plan goes on: {}", plan.text());

@@ -230,6 +230,23 @@ fn a_held_pending_is_one_finding_and_holds_its_test_until_its_inputs_change() {
 }
 
 #[test]
+fn uncovered_file_and_listing_deadline_end_on_the_uncovered_file() {
+    let mut repo = Repo::new();
+    repo.roots.retain(|root| root != "b");
+    repo.faulting = vec!["py:a".into()];
+    repo.edit("b/lib.rs", "2");
+    repo.edit("a/src.py", "2");
+    let (report, proved) = repo.prove("zut", None, false, false);
+    proved.unwrap();
+    let text = report.text();
+    assert_eq!(report.exit, 4, "{text}");
+    let reasons: Vec<_> = text.lines().filter_map(|line| line.strip_prefix("tool fault: "))
+        .filter_map(|line| line.split_once("; slower path: ").map(|(reason, _)| reason)).collect();
+    assert_eq!(reasons, ["internal", "no-runner"], "{text}");
+    assert!(text.lines().next_back().unwrap().starts_with("tool fault: no-runner; slower path: "), "{text}");
+}
+
+#[test]
 fn listing_deadline_fault_does_not_stop_another_root_or_persist() {
     for (outcome, exit) in [("pass", 4), ("fail", 1)] {
         let mut repo = Repo::new();
