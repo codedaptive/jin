@@ -1,5 +1,7 @@
+use super::reserved_names::RESERVED_NAMES;
 use std::fs::DirEntry;
 
 pub(super) fn reserved(entry: &DirEntry) -> bool {
-    matches!(entry.file_name().to_str(), Some(".cjin-lock" | ".cjin-holder" | ".cjin-folder" | cjin_runner::FILLING))
+    let name = entry.file_name();
+    name == cjin_runner::FILLING || RESERVED_NAMES.iter().any(|&kept| name == kept)
 }

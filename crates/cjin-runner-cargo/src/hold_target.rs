@@ -1,4 +1,4 @@
-use super::{target_lock::BUSY, Cargo};
+use super::{reserved_names::RESERVED_NAMES, target_lock::BUSY, Cargo};
 use std::io::Write;
 
 impl Cargo<'_> {
@@ -22,7 +22,7 @@ impl Cargo<'_> {
         }
         let error = |e: std::io::Error| format!("4:{}: {e}", dir.display());
         if dir.join(cjin_runner::FILLING).try_exists().map_err(error)? {
-            super::clear_target::clear_target(&dir).map_err(error)?;
+            cjin_runner::clear_except(&dir, RESERVED_NAMES).map_err(error)?;
         }
         let mut marker = tempfile::NamedTempFile::new_in(&dir).map_err(|e| e.to_string())?;
         writeln!(marker, "{}", top.display()).map_err(|e| e.to_string())?;

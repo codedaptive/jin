@@ -1,10 +1,10 @@
-use super::clear_target::clear_target;
 use super::origin::Origin;
 use super::rebase_dep_info::rebase_dep_info;
 use super::reserved::reserved;
+use super::reserved_names::RESERVED_NAMES;
 use super::skip::SKIP;
 use super::Cargo;
-use cjin_runner::{cache_choice, caches, is_ancestor, FILLING};
+use cjin_runner::{cache_choice, caches, is_ancestor};
 use std::{fs, io, path::Path};
 
 impl Cargo<'_> {
@@ -25,19 +25,15 @@ impl Cargo<'_> {
         })() else {
             return Ok(None);
         };
-        let filling = target.join(FILLING);
-        if fs::write(&filling, []).is_err() {
-            return Ok(None);
+        if cjin_runner::fill_marked(target, RESERVED_NAMES, || {
+            cjin_runner::clone_folder(&source, target, SKIP).is_ok()
+                && matches!(has_build(target), Ok(true))
+                && matches!(rebase_dep_info(target, &origin.top, &origin.target, top, target), Ok(true))
+        }).map_err(|e| format!("4:{}: {e}", target.display()))? {
+            Ok(Some(chosen))
+        } else {
+            Ok(None)
         }
-        if cjin_runner::clone_folder(&source, target, SKIP).is_ok()
-            && matches!(has_build(target), Ok(true))
-            && matches!(rebase_dep_info(target, &origin.top, &origin.target, top, target), Ok(true))
-            && fs::remove_file(&filling).is_ok()
-        {
-            return Ok(Some(chosen));
-        }
-        clear_target(target).map_err(|e| format!("4:{}: {e}", target.display()))?;
-        Ok(None)
     }
 }
 
