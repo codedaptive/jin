@@ -1215,7 +1215,9 @@ record it cannot read, a database it cannot open, a database a newer Jin wrote, 
   read or use (its inputs cannot be read, say), the test's result is missing, even where an older result of the same
   test can be read. The older one neither holds, nor spares the test (rule 6.6), nor answers for it as an ignored
   test (rule 6.9): it describes code the test has run past. What can still be read of the newer record only adds to
-  selection: where its rows name a changed file, the test is picked, as by a recorded read (rule 6.4).
+  selection: where its rows name a changed file, the test is picked, as by a recorded read (rule 6.4). Having no
+  result Jin can read, such a test counts as one with no stored result where rule 6.8 picks tests in a gone test's
+  place, so it may be picked there.
 - **A database it cannot open, or one a newer Jin wrote,** is left as it is. Jin saves nothing to it, keeps this
   run's results for this run only, and says so.
 - **Reading the store has a deadline.** A call's reads of the store take at most 60 seconds altogether. Past that,
