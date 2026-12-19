@@ -49,7 +49,7 @@ pub fn prove(world: &World, ask: &Ask, report: &mut Report) -> Result<Proved, St
             .unwrap_or_else(|| attempt(world, &missing, ask, Some(reason), report))
     };
     let result = match world.ting.ready() {
-        Err(reason) => fallback(reason.to_string(), report),
+        Err(reason) => fallback(crate::wide_reason::not_ready_reason(&reason), report),
         Ok(()) => match attempt(world, &missing, ask, None, report) {
             Err(error) if error.starts_with(TING) => {
                 *report = Report::default();
