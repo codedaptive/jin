@@ -3,7 +3,7 @@
 use super::cargo_graph::{cargo_graph, Compilation};
 
 use super::rows_from_dep_info::rows_from_dep_info;
-use super::{Cargo, CargoBuild};
+use super::{package_of::package_of, Cargo, CargoBuild};
 use cjin_rows::WT;
 use std::path::{Path, PathBuf};
 
@@ -43,12 +43,7 @@ impl Cargo<'_> {
         let mut ids = Vec::new();
         for root in wanted {
             let manifest = self.ctx.evaluator.top().join(root).join("Cargo.toml");
-            let package = meta["packages"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .find(|p| p["manifest_path"].as_str().map(std::path::Path::new) == Some(manifest.as_path()));
-            if let Some((name, id)) = package.and_then(|p| Some((p["name"].as_str()?, p["id"].as_str()?))) {
+            if let Some((name, id)) = package_of(&meta, &manifest) {
                 packages.push((name.to_string(), root.to_string()));
                 ids.push(id.to_string());
             }

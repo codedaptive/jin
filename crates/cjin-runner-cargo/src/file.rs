@@ -17,11 +17,11 @@ impl Cargo<'_> {
             for item in cases { known.extend(store.programs(&item.id)?); }
         }
         self.prepare(root, &known)?;
+        let build = self.build_with_dep_info(root)?;
         let shared = self.access.read().unwrap_or_else(|e| e.into_inner());
-        let build = build_cargo(self, root)?;
         if let Some(why) = &build.unknown {
             return Err(RunError::Pending {
-                message: why.clone(), fault: Some(why.clone()), tracer_fault: false, tree_changed: false, retry_on_change: None,
+                message: why.clone(), fault: Some(why.clone()), tracer_fault: true, tree_changed: false, retry_on_change: None,
             });
         }
         let mut members = self.harness_graph(&build, root, kind, target)?;

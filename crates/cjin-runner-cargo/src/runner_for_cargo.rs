@@ -1,4 +1,4 @@
-use super::{artifacts, build_cargo, build_level_rows, cargo_list::cargo_list, rows_from_dep_info, Cargo, RunError, TestCase, TestKind, TestRun, WT};
+use super::{artifacts, build_level_rows, cargo_list::cargo_list, rows_from_dep_info, Cargo, RunError, TestCase, TestKind, TestRun, WT};
 use cjin_cases::RunnerConfig;
 use cjin_runner::{Discovery, ListingError, Runner};
 use std::collections::{BTreeMap, BTreeSet};
@@ -14,7 +14,7 @@ impl Runner for Cargo<'_> {
 
     fn list(&self, runner: &RunnerConfig, root: &str) -> Result<Discovery, ListingError> {
         let ctx = &self.ctx;
-        let build = build_cargo(self, root)?;
+        let build = self.build_with_dep_info(root)?;
         let mut tests = Vec::new();
         let pending = |message, tests| ListingError::Pending { message, tracer_fault: true, tests };
         if let Some(why) = &build.unknown {
