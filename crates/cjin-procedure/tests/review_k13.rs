@@ -19,6 +19,7 @@ fn would_run(text: &str, file: &str) -> bool {
 #[test]
 fn item_1_a_plan_names_an_undeclared_python_test_file() {
     let mut repo = Repo::new();
+    repo.listing_rows = true;
     add(&mut repo, "a/test_loose.py");
     repo.undeclared.push("a/test_loose.py".into());
     repo.outcomes.insert(id("a/test_loose.py"), "pass".into());
@@ -38,6 +39,7 @@ fn item_1_a_plan_names_an_undeclared_python_test_file() {
 #[test]
 fn item_1_a_plan_names_an_undeclared_integration_test_file() {
     let mut repo = Repo::new();
+    repo.listing_rows = true;
     let test = "rs:a/test/loose::works".to_string();
     add(&mut repo, "a/tests/loose.rs");
     repo.undeclared.push("a/tests/loose.rs".into());
@@ -76,10 +78,8 @@ fn item_1_a_file_without_listed_tests_is_not_planned_to_run() {
     assert!(plan.planned.iter().any(|l| l.contains("the tests in a/test_one.py")), "{text}");
 }
 
-/// Item 2: a listing that fails for good (a build that does not compile) is recorded before the proof returns, so the
-/// next plan and `proven` refuse for that root and say why.
 #[test]
-fn item_2_a_listing_that_fails_for_good_is_recorded() {
+fn item_2_a_build_failure_without_reads_is_not_replayed() {
     let mut repo = Repo::new();
     repo.broken = vec!["py:a".into()];
     repo.edit("a/src.py", "2");
@@ -87,11 +87,14 @@ fn item_2_a_listing_that_fails_for_good_is_recorded() {
     let error = proved.err().unwrap_or_default();
     assert!(error.contains("a does not compile"), "{error} {}", report.text());
     let (plan, _) = repo.prove("zut", Some("a"), true, false);
-    let refusal = plan.refusal.clone().unwrap_or_default();
-    assert!(refusal.contains("the last listing of py:a failed") && refusal.contains("a does not compile"), "{}", plan.text());
-    let (proven, _) = repo.proven("zut", Some("a"));
-    assert_eq!(proven.exit, 3, "{}", proven.text());
-    assert!(proven.refusal.as_deref().unwrap_or_default().contains("the last listing of py:a failed"), "{}", proven.text());
+    assert!(plan.refusal.is_none(), "{}", plan.text());
+    assert!(!plan.text().contains("a does not compile"));
+    let (proven, result) = repo.proven("zut", Some("a"));
+    result.unwrap();
+    assert_eq!(proven.exit, 1, "{}", proven.text());
+    assert!(proven.refusal.is_none());
+    assert!(!proven.text().contains("a does not compile"));
+    assert!(proven.findings.iter().any(|line| line.contains("py:a") && line.contains("no listing is kept")));
 }
 
 /// A Swift package in zone `a` (runner `sw`, root `a`) whose test target `a/Tests/ShopTests/` holds the declared test
