@@ -29,7 +29,19 @@ fn git_failures_are_tool_faults_and_the_bound_is_not() {
     }
     let missing = cjin_runner::commit_of(&repo, "no-such-rev").unwrap_err();
     assert!(missing.starts_with("4:git rev-parse") && missing.ends_with("; tool fault: git; slower path: the same command once git answers"), "{missing}");
-    let invalid = cjin_runner::is_ancestor(&repo, "0000000000000000000000000000000000000000", "HEAD").unwrap_err();
+    let head = Command::new("git").arg("-C").arg(&repo).args(["rev-parse", "HEAD"]).output().unwrap();
+    assert!(head.status.success());
+    let head = String::from_utf8(head.stdout).unwrap();
+    for (name, expected) in [(head.trim(), true), ("0000000000000000000000000000000000000000", false)] {
+        assert_eq!(cjin_runner::commit_exists(&repo, name), Ok(expected), "{name}");
+    }
+    let broken = dir.path().join("broken");
+    fs::create_dir(&broken).unwrap();
+    assert!(Command::new("git").arg("-C").arg(&broken).arg("init").status().unwrap().success());
+    fs::write(broken.join(".git/HEAD"), "garbage\n").unwrap();
+    let fault = cjin_runner::commit_exists(&broken, head.trim()).unwrap_err();
+    assert!(fault.starts_with("4:git cat-file -e") && fault.contains("tool fault: git"), "{fault}");
+    let invalid = cjin_runner::is_ancestor(&broken, head.trim(), "HEAD").unwrap_err();
     assert!(invalid.starts_with("4:git merge-base") && invalid.contains("tool fault: git"), "{invalid}");
     let hashed = cjin_runner::git_call(&repo, &["hash-object", "--stdin"], Some(b"hello\n".to_vec())).unwrap();
     assert_eq!((hashed.status.code(), hashed.stdout), (Some(0), b"ce013625030ba8dba906f756967f9e9ca394464a\n".to_vec()));
