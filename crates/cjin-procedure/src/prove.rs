@@ -263,6 +263,7 @@ impl Run<'_> {
         unanswered: &BTreeMap<(String, String), Vec<String>>,
     ) {
         let mut written = BTreeSet::new();
+        let mut told = BTreeSet::new();
         let mut named = BTreeSet::new();
         let reached = |file: &String| self.scope.guessed.contains(file) || self.scope.reach.values().any(|r| r.tests.contains_key(file));
         let touched: BTreeSet<String> = self.scope.touched_undeclared().into_iter().filter(reached)
@@ -282,7 +283,6 @@ impl Run<'_> {
             if let Some(all) = &picked.all {
                 report.planned.push(format!("{id} {level}: every test ({all})"));
                 if self.scope.wide.is_some() {
-                    plan_roots(key, roots, &mine, &mut written, report);
                     continue;
                 }
             }
@@ -315,7 +315,7 @@ impl Run<'_> {
             let fallback = report.planned.len() == before && unknown.is_empty();
             let inside = |file: &str| roots.iter().any(|source| in_root(source, file));
             unknown.extend(mine.into_iter().filter(|file| fallback || inside(file)));
-            plan_roots(key, roots, &unknown, &mut written, report);
+            plan_roots(key, roots, &unknown, &mut written, &mut told, report);
             unknown.retain(|file| !inside(file));
             if !unknown.is_empty() {
                 report.planned.push(not_yet_known(id, level, &unknown));
@@ -390,7 +390,8 @@ fn in_root(source: &str, file: &str) -> bool {
 }
 
 fn plan_roots<'a>(
-    (id, level): &(String, String), roots: &'a [String], files: &[&str], written: &mut BTreeSet<&'a str>, report: &mut Report,
+    (id, level): &(String, String), roots: &'a [String], files: &[&str], written: &mut BTreeSet<&'a str>,
+    told: &mut BTreeSet<String>, report: &mut Report,
 ) {
     for source in roots {
         if !written.insert(source) {
@@ -399,6 +400,7 @@ fn plan_roots<'a>(
         let mut reached: Vec<_> = files.iter().copied().filter(|file| in_root(source, file)).collect();
         reached.sort_unstable();
         reached.dedup();
+        reached.retain(|file| told.insert(file.to_string()));
         let reach = if reached.is_empty() { String::new() } else { format!("; {}", file_reach(&reached, " there", " and")) };
         report.planned.push(format!(
             "{id} {level}: not yet known: no kept listing of {source} answers for this code{reach}; \
