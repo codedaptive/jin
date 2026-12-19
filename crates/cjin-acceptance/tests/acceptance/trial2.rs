@@ -115,10 +115,6 @@ fn item_3_committing_the_declarations_selects_nothing() {
     assert!(!plan.contains("tests/test_cart.py") && !plan.contains("tests/test_more.py"), "{plan}");
 }
 
-/// Items 4, 5 and 7 (rulings 71 and 76): a Swift package with no `jin.toml`. A verb that needs it shows a table that
-/// fits (a swift runner), never a Cargo root the repository does not have. While its build fails, `cjin init` refuses,
-/// says it built Swift, and writes nothing: no `jin.toml`, no runner table, no zone. Once the build is fixed, `init`
-/// writes the swift runner and drafts the zones.
 #[test]
 fn items_4_5_a_swift_package_with_no_jin_toml_and_a_failed_build() {
     let repo = super::swift::package("");
@@ -129,7 +125,8 @@ fn items_4_5_a_swift_package_with_no_jin_toml_and_a_failed_build() {
     let text = format!("{}{}", String::from_utf8_lossy(&plan.stdout), String::from_utf8_lossy(&plan.stderr));
     assert!(text.contains("kind = \"swift\"") && !text.contains("roots = [\"crates\"]"), "{text}");
     repo.index();
-    let refused = checked(repo.cjin(&["init"]).output().unwrap(), 3);
+    let refused = checked(repo.cjin(&["init"]).output().unwrap(), 4);
+    assert!(refused.contains("tool fault: listing-incomplete;"), "{refused}");
     assert!(refused.contains("the Swift build of the tests"), "{refused}");
     assert!(refused.contains("a Swift package's tests are built") && !refused.contains("a Cargo package's test targets"), "{refused}");
     assert!(!repo.root.join("jin.toml").exists(), "a refused init wrote jin.toml: {refused}");

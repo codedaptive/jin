@@ -1,5 +1,9 @@
-//! `cjin prove`: the one procedure, wired to this repository.
 mod bound;
+mod bound_cut;
+#[cfg(test)]
+mod bound_tests;
+#[cfg(test)]
+mod bound_with_stop;
 mod feedback_of;
 mod finish;
 mod prove;
