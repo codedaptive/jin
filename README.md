@@ -26,12 +26,19 @@ code. When the code has not been edited, the receipt answers and nothing runs. W
 [Ting](https://github.com/codedaptive/ting) what the edit reaches and runs those tests, and no others. A new
 compiler or package does not make a receipt stale; only an edit to the code or the test does.
 
-Receipts and results live in one database per repository on each machine, under `~/.local/state/ccjin/`
-(`%LOCALAPPDATA%\ccjin\` on Windows). Nothing Jin records is written into the repository.
+Receipts and results live in one database per repository on each machine, shared by its clones and worktrees. The
+state folder is `ccjin` under `$XDG_STATE_HOME` when that is an absolute path, else `~/.local/state/ccjin/`
+(`%LOCALAPPDATA%\ccjin\` on Windows); set `CJIN_STATE_DIR` to use another. Jin's test builds live there too, apart
+from the repository's own `target/` or `.build/`. Nothing Jin records is written into the repository.
 
 ## Install
 
-Jin needs [Code Chi Ting](https://github.com/codedaptive/ting) 1.0.1 or later, with the repository indexed.
+The current release is 2.0.15. Jin runs on macOS and Linux (arm64 and x86_64) and on Windows.
+
+Jin uses [Code Chi Ting](https://github.com/codedaptive/ting) 1.0.1 or later, with the repository indexed, to choose
+the tests a change needs. `cjin init` cannot draft a zone map without it. When Ting is missing, too old or not
+ready, `prove` still runs: it runs every test of the zones the change touches whose stored result does not hold,
+and says `full set, Ting not used: <reason>`. Jin looks for `ccting` on the `PATH`, or where `CJIN_CCTING` points.
 
 On macOS or Linux:
 
@@ -40,10 +47,13 @@ curl -fsSL https://raw.githubusercontent.com/codedaptive/jin/main/install.sh | s
 cjin --version
 ```
 
-The script installs `cjin` into `~/.cjin/bin` and links it into `~/.local/bin`. Run it with `--uninstall` to remove
-it.
+`cjin --version` prints `cjin 2.0.15` and the commit it was built from. The script checks the download's checksum
+and signature, installs `cjin` into `~/.cjin/bin` and links it into `~/.local/bin` (`CJIN_INSTALL_DIR` and
+`CJIN_BIN_DIR` change them; `CJIN_VERSION` pins a release). Run it with `--uninstall` to remove it.
 
-On Windows, download `install.ps1` from the same place, read it, then run it. Do not pipe it into PowerShell.
+On Windows, download `install.ps1` from the same place, read it, then run it. Do not pipe it into PowerShell. It
+installs `cjin.exe` into `%LOCALAPPDATA%\cjin\bin` and adds that folder to your `Path`; `.\install.ps1 -Uninstall`
+removes it.
 
 ```powershell
 .\install.ps1
@@ -52,13 +62,14 @@ cjin --version
 
 ## Moving from Jin 1
 
-Jin refuses a `jin.toml` in Jin 1's form (`[[check]]` tables) and prints these steps:
+Jin does not read a `jin.toml` in Jin 1's form (`[[check]]` tables). It ends with the tool fault `old-config`
+(exit 4) and prints these steps:
 
 1. Keep the old file aside, where Jin never reads it: `git mv jin.toml jin1.toml`.
 2. Write a new `jin.toml` with the level words, lowest first, and one `[[runner]]` table per test tool: its `name`,
    its `kind` (`cargo`, `pytest` or `swift`) and its `roots`, the folders it lists tests in. A folder of Cargo
-   packages holds every package in it. The refusal prints a file to start from, with the runners it found at the
-   repository root.
+   packages holds every package in it. The message prints a file to start from; keep the runners the repository
+   uses.
 3. Run `cjin init`. It drafts the zones and says how to finish them.
 4. Run `cjin init --undeclared`. It prints the declaration line each test file needs.
 
@@ -114,9 +125,12 @@ package (`Package.swift`). A root is a folder the runner lists tests in; check e
 - **A project below the root**, such as a Swift package in `apple/`, is not found. Add its runner table by hand, with
   the project's folder as its root.
 
-If `init` refuses, it writes nothing: no zones, no runner tables, no levels line. Fix what it names and run it again.
-On a large repository `init` says at the start how many files it will measure and prints a progress line at least
-every 30 seconds.
+With no `jin.toml` and no such project at the root, `init` prints a file to start from and writes nothing. If `init`
+ends in a tool fault (exit 4), or a root's build fails (exit 1), it writes nothing: no zones, no runner tables, no
+levels line. Fix what it names and run it again. `init` needs Ting: when Ting has files pending, `init` asks it to
+catch up and waits up to 30 seconds; when Ting still is not ready, or cannot answer at all, `init` ends as the tool
+fault `ting-not-ready` or `no-ting`. On a large repository `init` says at the start how many files it will measure and
+the most calls it will make to Ting, and prints a progress line at least every 30 seconds.
 
 `init` then prints how much each zone uses the other, through which files, and what to do about each pair. Its
 advice is one of two kinds.
@@ -150,8 +164,9 @@ When `jin.toml` already has zones, `init` changes nothing. It prints the paths t
 Run the command it prints to check the result. If `init` shows how a zone could be split, its example keeps each
 folder of tests, with its fixtures and helpers, together with the code it tests.
 
-**3. Declare each test file's level.** Jin runs a test file only when the file says its level. List the files that
-do not:
+**3. Declare each test file's level.** A test file says its level in a line of its own. A file without one still
+runs, at every level its place allows (in a zone: that zone's lowest level and the lowest level above the zones),
+and each run that selects it names it with the line to add. List the files that need one:
 
 ```sh
 cjin init --undeclared
@@ -171,23 +186,26 @@ declaration goes above it:
 #![cfg(unix)]
 ```
 
-A line placed after code is not read: the file counts as undeclared, and when Jin refuses it, it names the line where
-the text sits and says to move it above the code.
+A line placed after code is not read: the file counts as undeclared, and Jin names the line where the text sits and
+says to move it above the code.
 
 The list holds only files in which a test tool lists tests: never a helper, a fixture or a `conftest.py`, so a script
 can apply it, as long as it puts each line at the top. The level proposed comes from what the test was measured to
 use: one source file of its own zone gives `zut`, several give `zit`, and another zone gives `rit`. Where you chose a
 stand-in in step 2, write the test's own level instead of `rit`.
 
-If a test tool's listing is incomplete, `init` refuses and names that listing rather than guess from file names.
-Fix the listing and run it again. If a declared file turns out to hold no test, `prove` refuses and names it; if
-the file is a helper, remove its declaration line.
+A file whose line names a word not in `levels` is not listed: it already has a line. Each run that selects it names
+the file, the word and the listed words, and runs it as an undeclared file; change the word, or add it to `levels`.
+
+If a test tool's listing is incomplete, `init` ends as the tool fault `listing-incomplete` and names that listing
+rather than guess from file names. Fix the listing and run it again. If a new or changed declared file turns out to
+hold no test, `prove` names it with the usual causes; if the file is a helper, remove its declaration line.
 
 A test Ting cannot place in a file does not stop the listing. When the build says which one file it is built from
 (for Swift, the one source of its target where Ting has the test's name, or the target's only source), it belongs to
 that file, and `init --undeclared` gives that file's line. Otherwise it is treated as part of its test target, and
 `init --undeclared` says the test is left out until Ting's index places it and names the `ccting grep` command that
-shows the gap. A file you declare by hand is never refused as empty when the test tool lists such tests under its
+shows the gap. A file you declare by hand is never named as empty when the test tool lists such tests under its
 target. Jin says once per run how many tests Ting could not place and that the cause is Ting's index, not your
 repository.
 
@@ -237,7 +255,8 @@ without running anything at all:
 cjin proven --level zut
 ```
 
-If `prove` exits 3, it has refused: the last lines name each file and the line or command that fixes it.
+If `prove` exits 4, it met a tool fault: something it could not go around that says nothing about your code. Its last
+line reads `tool fault: <reason>; slower path: <what to do instead>`.
 
 ## Adding a test
 
@@ -248,14 +267,16 @@ cjin new-test loans/tests/renewals.rs --level zut
 ```
 
 `new-test` writes the declaration line as the file's first line, in the language's comment form; keep it above any code
-you add. It prints what is left to do and the `prove` command to run once the test is written. It refuses if the file
-exists, if the level is not in `levels`, or if the level needs a zone and the path is in none. Add `--print` to see the
-line and the placement check without creating anything.
+you add. It prints what is left to do and the `prove` command to run once the test is written. It creates nothing and
+exits 4 if the file exists (`file-exists`), if the level is not in `levels` (`unknown-level`), or if the level needs a
+zone and the path is in none (`no-zone`). Add `--print` to see the line and the placement check without creating
+anything.
 
 A test written inside a product file still runs. Jin prints one line per such file with what it costs (an edit to
 the test makes every result that reaches the product file stale) and how to move it into its own test file. A test
 module that has a file of its own, such as a Rust `tests.rs` or `*_tests.rs` mounted with `mod`, is a test file: it
-needs its declaration line, and Jin does not run it until it has one.
+needs its declaration line, and until it has one it runs as any undeclared test file does, named with the line to
+add.
 
 ## Levels and zones
 
@@ -273,6 +294,11 @@ choose a zone.
 
 When a change reaches a zone's public interface, Jin says so and stops there. That is information: it never changes
 the exit code. Running the level above is the caller's choice.
+
+Ting's state never stops a proof. `prove` asks Ting once, at the start, whether its index of the folder is ready, and
+waits at most 10 seconds. When Ting is missing, too old, still building or behind, the run is wide: in each zone the
+change touches, every test up to the level asked whose stored result does not hold runs, and the size line and the
+last line say `full set, Ting not used: <reason>`. A wide run proves what any run proves, over more tests.
 
 ### A level above the zones
 
@@ -302,17 +328,34 @@ belongs; Jin does not enforce a layout.
 | `cjin prove --level <word> --plan` | Say what would run and why. Run and write nothing. |
 | `cjin prove --level <word> --zone <name>` | The same, in one zone. |
 | `cjin prove --level <word> --full --because "<reason>"` | Run everything at that level, for a person who asks. |
-| `cjin proven --level <word>` | Say whether the receipts hold. Run and write nothing. |
+| `cjin prove --level <word> --include-ignored` | Pick the tests the tool marks ignored (Cargo's `#[ignore]`) as well. |
+| `cjin proven --level <word>` | Say whether the receipts hold. Run, build and write nothing. |
 | `cjin init` | Draft the zone map and print the steps to finish it. Never changes a map that exists. |
 | `cjin init --undeclared` | List test files with no declaration, with the line each needs. |
 | `cjin new-test <path> --level <word>` | Create a test file holding its declaration. |
-| `cjin tests-for <file>...` | List the tests with results recorded on each file's current content, for other tools. |
+| `cjin tests-for <file>... [--level <word>]` | List the tests with results recorded on each file's current content, for other tools. |
 | `cjin forget <test> --because "<reason>"` | Clear an error or a dispute, so the next `prove` decides afresh. |
 | `cjin show` | Print the findings Jin has stored. |
 
-`cjin --help` lists every verb and option, and each verb answers `--help`. `--base <rev>` sets what a change is
-taken against where a zone has no receipt; the default is the merge-base with the upstream branch, or `HEAD` when
-there is none. The [specification](docs/spec/SPEC-jin.md) gives every option and rule.
+`cjin --help` lists every verb and option, and each verb answers `--help`. `prove`, `proven` and `tests-for` take
+`--json` for the report as JSON. `--base <rev>` sets what a change is taken against where a zone has no receipt; the
+default is the merge-base with the upstream branch, or `HEAD` when there is none. `--within <time>` and `--jobs <n>`
+bound a run ([Bounding a run](#bounding-a-run)). The [specification](docs/spec/SPEC-jin.md) gives every option and
+rule.
+
+## jin.toml
+
+`jin.toml` sits at the repository root. `cjin init` writes the first one.
+
+| Key | What it holds |
+| --- | --- |
+| `levels` | The level words, lowest first. With none, Jin reads `zut`, `zit` and `rit` and prints the line to add. |
+| `[[zone]]` | One table per zone: `name`, one word, and `paths`, the folders or files it holds. |
+| `[[runner]]` | One table per test tool: `name`, `kind` (`cargo`, `pytest` or `swift`) and `roots`, the folders it lists tests in. |
+| `outside` | Files and folders outside the repository whose bytes count toward a result. Nothing else outside does. |
+| `caller_env` | The names of the caller's environment variables whose values count toward a result. |
+| `[limits]` | `test`, the limit for one test (default 30 seconds), and `build`, the limit for one build or listing (default 6 minutes), each a time written as `--within` writes one, such as `"5m"` or `"20m"`. |
+| `[feedback]` | `per_case`, test files whose tests each run in a process of their own; `recommendations`, whether feedback carries Jin's advice (default `true`). |
 
 ## Reading the result
 
@@ -320,11 +363,14 @@ Read the last lines of the output and the exit code.
 
 | Exit | Meaning | What to do |
 | --- | --- | --- |
-| `0` | Everything asked for holds, from a run now or from a receipt. | Carry on. |
-| `1` | A test failed, ended in error or is disputed. | Fix the cause. Asking again on the same code gives the same answer. |
-| `3` | Refused. | Do what the last lines say: add a declaration, fix the zone map, or run the Ting command named. |
-| `4` | Jin could not run or could not read what it needs, or `--within` left no time to make progress. | Read the cause it prints. Under `--within`, give a larger bound, or none. |
-| `5` | `--within` ran out before the work was done. | Repeat the same command. |
+| `0` | Everything asked for holds, from a run now or from a receipt, or the verb did what it was asked. | Carry on. |
+| `1` | A stop: a test failed, ended in error or is disputed, a build failed, or (for `proven`) a node does not hold. | Fix the cause. Asking again on the same code gives the same answer. |
+| `4` | A tool fault: something Jin could not go around that says nothing about the code. | Take the slower path its last line names: `tool fault: <reason>; slower path: <what to do instead>`. |
+| `5` | The work stopped before it was done: `--within` ran out, Jin was told to stop (Ctrl-C, `SIGTERM`, `SIGHUP`), or a file a run read changed while it ran. | Repeat the same command. |
+
+Jin never exits 3. What earlier versions refused now warns and goes on (an undeclared test file, a declared level not
+in `levels`, a `jin.toml` with no `levels`), or is a tool fault. A stop outranks a tool fault, and both outrank exit
+5. `--plan` exits 0 when it has said its plan, and 4 only for a tool fault in its own work.
 
 A test whose stored result holds is never run again, pass or fail, and no option forces it. If the machine caused
 an error or a dispute, clear it with `cjin forget` and prove again. A plain failure stays until the code or the test
@@ -345,31 +391,63 @@ an error; the next call runs it again.
 
 A call under `--within` makes progress or says why not:
 
-- The first test file of a call is launched even when its recorded durations add up to more than the time left.
-  After that, such a file is held back for the next call.
-- A test with no recorded duration runs alone, and a file run the bound would stop runs its tests one at a time, so
-  each test ends, or meets its own limit and is stored as its error, and is not launched again. A Swift run keeps a
-  file's tests together: when no test of it ends for 30 seconds, Jin stops it, keeps the tests that finished, and
-  runs the rest one at a time.
+- A file whose recorded durations add up to more than the time left is passed over while another file that fits is
+  waiting. A test with no recorded duration adds nothing. When no file fits, the call's first launch is still made if
+  time remains.
 - Tests that finished are saved before the call ends, as each run finishes.
 - When work is left, Jin exits 5 with the same command to repeat. When the bound left no time to launch a test, or
-  stopped every run before any test ended, Jin says so, with how many runs started, and exits 4: repeating would stop
-  at the same place, so give a larger `--within`, or none.
+  stopped every run before any test ended, Jin says so, with how many runs started, and ends as the tool fault
+  `no-progress` (exit 4): repeating would stop at the same place, so give a larger `--within`, or none.
 
 When Jin stops a test, for its own limit or for `--within`, it ends every process that test started before it
-exits, whatever tool started it.
+exits, whatever tool started it. Told to stop itself (Ctrl-C, `SIGTERM` or `SIGHUP`; on Windows Ctrl-C, Ctrl-Break or
+closing its console), it ends every run it started within 2 seconds, keeps what finished, and exits 5.
 
 `--jobs` sets how many test files run at once; the default is 1. Jin does not look at the machine's load or wait
-for other `cjin` processes. One test has a limit of 30 seconds, and a build has a limit of 6 minutes. Jin sends long
-lists to its database in batches, so the size of a repository does not make a call fail. A file's tests run in one
-process. Jin hands their names to pytest in a file, to Swift in lists of 100, and to Cargo on one command line; only
-a Cargo command line too long for the platform splits the file into the fewest runs that fit.
+for other `cjin` processes.
+
+One test has a limit of 30 seconds, and a build or a listing has a limit of 6 minutes. A repository with slow tests
+or long builds sets its own in `jin.toml`:
+
+```toml
+[limits]
+test = "5m"
+build = "20m"
+```
+
+A test past its limit is stored as its error, with feedback that names the limit and the `[limits] test` line that
+would give it more. A build or listing past its limit is the tool fault `build-timeout` or `listing-timeout` for
+that root, and the other roots go on. A value Jin cannot read, or one of zero, is the tool fault `bad-config`, never
+replaced by a default.
+
+Jin sends long lists to its database in batches, so the size of a repository does not make a call fail. A file's
+tests run in one process; a test runs alone only when its file's run gave no clear result for it, or the file is
+listed under `[feedback] per_case`. Jin hands the names to pytest in a file, to Swift in lists of 100, and to Cargo
+on one command line; only a Cargo command line too long for the platform splits the file into the fewest runs that
+fit. When a file's run has gone 30 seconds without ending, Jin says so on standard error, and again at each doubling.
 
 ## Languages
 
 Jin runs Cargo, pytest and Swift tests. It builds only the packages of the selected tests. Where a tool must build
 all its test targets, or cannot be traced as it normally runs (SwiftPM's sandbox), Jin runs it the normal way and
 says so once. More languages are added one at a time, each as a complete runner.
+
+Jin builds tests in build folders of its own, never in a folder's `target/` or `.build/` or the build output the
+repository or the caller sets, so a product build and a test build never make each other build again. Under Cargo,
+Jin clears any rustc wrapper such as sccache for its test builds, so it sees every compile. A folder's first build
+starts from a cache kept per base commit, and says which commit's cache it started from.
+
+A test marked `#[ignore]` under Cargo never runs unless asked: a run says how many there are, and
+`cjin prove --level <word> --include-ignored` picks them as well. A test the tool reports as skipped did not run: Jin
+counts it, and a skip is never a pass, a failure or an error.
+
+## Platforms
+
+Jin runs on macOS, Linux and Windows. On macOS, a program whose signature keeps a tracer out (system tools such as
+`ssh-keygen` or `xcrun`, a hardened `xcodebuild`) runs untraced, as it normally runs, and so does SwiftPM inside its
+own sandbox; its test's result is kept, and Jin names the program once. A shallow clone has no first commit to tell
+the repository by, so a call that needs its store ends as the tool fault `shallow-clone`; `git fetch --unshallow`
+fixes it.
 
 ## Project information
 
