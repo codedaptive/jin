@@ -33,16 +33,16 @@ fn protected_programs_preserve_the_verdict_and_report_each_name_once() {
     let xcode = "/Applications/Xcode-beta.app/Contents/Developer/usr/bin/xcodebuild (Protected)";
     let pass = "1 passed in 0.01s";
     for (row, entries, code, output, expected, names) in [
-        ("copy", vec![ssh], 0, pass, Ok("pass"), vec!["/usr/bin/ssh-keygen"]),
-        ("copy failure verdict", vec![ssh], 1, "1 failed in 0.01s", Ok("fail"), vec!["/usr/bin/ssh-keygen"]),
-        ("signed", vec![xcrun], 0, pass, Ok("pass"), vec!["/usr/bin/xcrun"]),
-        ("hardened", vec![xcode], 0, pass, Ok("pass"), vec!["/Applications/Xcode-beta.app/Contents/Developer/usr/bin/xcodebuild"]),
+        ("copy", vec![ssh], 0, pass, "pass", vec!["/usr/bin/ssh-keygen"]),
+        ("copy failure verdict", vec![ssh], 1, "1 failed in 0.01s", "fail", vec!["/usr/bin/ssh-keygen"]),
+        ("signed", vec![xcrun], 0, pass, "pass", vec!["/usr/bin/xcrun"]),
+        ("hardened", vec![xcode], 0, pass, "pass", vec!["/Applications/Xcode-beta.app/Contents/Developer/usr/bin/xcodebuild"]),
         ("repeat", vec![ssh, "/usr/bin/ssh-keygen (the program changed during the run) (Protected)", "/usr/bin/codesign (Protected)", "/usr/bin/codesign (Protected)"], 0, pass,
-            Ok("pass"), vec!["/usr/bin/codesign", "/usr/bin/ssh-keygen"]),
-        ("process table", vec!["/usr/bin/pgrep (Protected)"], 0, pass, Ok("pass"), vec![]),
-        ("unannounced", vec!["/opt/tool/bin/helper (NotInjected)"], 0, pass, Err(false), vec![]),
-        ("mixed", vec!["/usr/bin/ssh-keygen (Protected)", "bin/sync (ReadLost)"], 0, pass, Err(true), vec![]),
-        ("none", vec![], 0, pass, Ok("pass"), vec![]),
+            "pass", vec!["/usr/bin/codesign", "/usr/bin/ssh-keygen"]),
+        ("process table", vec!["/usr/bin/pgrep (Protected)"], 0, pass, "pass", vec![]),
+        ("unannounced", vec!["/opt/tool/bin/helper (NotInjected)"], 0, pass, "pass", vec![]),
+        ("mixed", vec!["/usr/bin/ssh-keygen (Protected)", "bin/sync (ReadLost)"], 0, pass, "pass", vec!["/usr/bin/ssh-keygen"]),
+        ("none", vec![], 0, pass, "pass", vec![]),
     ] {
         let trace = Traced {
             unseen: entries.into_iter().map(String::from).collect(),
@@ -50,13 +50,15 @@ fn protected_programs_preserve_the_verdict_and_report_each_name_once() {
         };
         let seen = RefCell::new(Vec::new());
         let result = run(trace, &|name| seen.borrow_mut().push(name.to_owned()));
-        match (expected, result) {
-            (Ok(outcome), Ok(run)) => assert_eq!(run.outcome, outcome, "{row}"),
-            (Err(false), Err(RunError::Pending { tracer_fault: false, retry_on_change: Some(_), .. })) => {}
-            (Err(true), Err(RunError::Pending { message, tracer_fault: true, .. })) => {
-                assert!(message.contains("bin/sync (ReadLost)") && !message.contains("ssh-keygen"), "{row}: {message}");
+        assert!(matches!(&result, Ok(run) if run.outcome == expected), "{row}: {result:?}");
+        let fault_line = cjin_runner::take_tracer_fault_line();
+        match row {
+            "unannounced" | "mixed" => {
+                let line = fault_line.unwrap();
+                let entry = if row == "unannounced" { "/opt/tool/bin/helper (NotInjected)" } else { "bin/sync (ReadLost)" };
+                assert!(line.contains("p:test") && line.contains(entry) && !line.contains("Protected"), "{line}");
             }
-            (_, result) => panic!("{row}: {result:?}"),
+            _ => assert_eq!(fault_line, None, "{row}"),
         }
         let seen = seen.into_inner();
         assert_eq!(seen, names, "{row}");

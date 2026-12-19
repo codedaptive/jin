@@ -1,5 +1,9 @@
 use cjin_runner::RunError;
 
+#[cfg(test)]
+#[path = "check_tests.rs"]
+pub(crate) mod tests;
+
 pub(super) fn observations(
     id: &str,
     unseen: &[&str],
@@ -9,23 +13,13 @@ pub(super) fn observations(
     refusal: Option<String>,
     snapshot: impl FnOnce() -> Vec<cjin_rows::Row>,
 ) -> Result<(), RunError> {
-    let unseen: Vec<_> = unseen.iter().copied().filter(|entry| !entry.ends_with(" (Protected)")).collect();
-    let unannounced = |entry: &&str| entry.ends_with(" (NotInjected)");
-    let tracer_fault = scans.is_some() || unseen.iter().any(|e| !unannounced(e));
-    let mut reasons = Vec::new();
-    if !unseen.is_empty() {
-        reasons.push(format!("{id}: the tracer could not see {}. Its reads are unknown.", unseen.join(", ")));
-        if unseen.iter().any(unannounced) {
-            reasons.push("A child did not announce its start. It may have been killed before the tracer loaded.".into());
-        }
+    for entry in unseen.iter().filter(|entry| !entry.ends_with(" (Protected)")) {
+        cjin_runner::tracer_fault(&format!("{id}: {entry}"));
     }
     if let Some(error) = scans {
-        reasons.push(format!("{id}: {error}."));
+        cjin_runner::tracer_fault(&format!("{id}: {error}"));
     }
-    if tracer_fault {
-        reasons.push("Repeat the same command. If it recurs, report this tracer fault to Jin's creator.".into());
-    }
-    let fault = (!reasons.is_empty()).then(|| reasons.join(" "));
+    let mut reasons = Vec::new();
     if !leftovers.is_empty() {
         reasons.push(format!(
             "{id} left child processes running {leftovers:?}. Stop and wait for every child before the test ends."
@@ -39,7 +33,12 @@ pub(super) fn observations(
     if reasons.is_empty() {
         return Ok(());
     }
-    let recurring = edited.is_none() && ((!unseen.is_empty() && !tracer_fault) || !leftovers.is_empty());
-    let retry_on_change = recurring.then(snapshot);
-    Err(RunError::Pending { reads: Vec::new(), retry_on_change, message: reasons.join(" "), fault, tracer_fault, tree_changed: edited.is_some() })
+    Err(RunError::Pending {
+        reads: Vec::new(),
+        retry_on_change: (edited.is_none() && !leftovers.is_empty()).then(snapshot),
+        message: reasons.join(" "),
+        fault: None,
+        tracer_fault: false,
+        tree_changed: edited.is_some(),
+    })
 }

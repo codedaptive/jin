@@ -46,7 +46,7 @@ fn pending(result: Result<TestRun, RunError>, fault: bool, changed: bool) -> Str
     if changed {
         assert_eq!(retry_on_change, None, "{message}");
     }
-    assert_eq!(repeat.is_some(), fault || message.contains("(NotInjected)"), "{message}");
+    assert_eq!(repeat.is_some(), fault, "{message}");
     assert_eq!((tracer_fault, tree_changed), (fault, changed), "{message}");
     message
 }
@@ -116,25 +116,14 @@ fn only_protected_inert_programs_are_registered_unseen() {
 }
 
 #[test]
-fn lost_record_names_the_case_and_only_the_fault() {
-    let mut trace = report();
-    trace.unseen = [
-        "/bin/kill (Protected)", "tools/sleep (Protected)", "/usr/bin/vm_stat (Protected)",
-        "/bin/ps (Protected)", "bin/sync (ReadLost)",
-    ].map(String::from).into();
-    let error = pending(run(Path::new("."), trace, &[], Default::default(), |_, _| {}), true, false);
-    assert!(error.starts_with("p:test") && error.contains("bin/sync (ReadLost)"), "{error}");
-    assert!(!error.contains("Protected") && error.contains("Repeat the same command"), "{error}");
-}
-
-#[test]
-fn broken_traces_never_return_a_recordable_result() {
-    for unseen in ["reader", "/usr/bin/ld (ReadLost)", "true (NotInjected)", "cc"] {
+fn tracer_faults_keep_the_result_and_name_the_case() {
+    for unseen in ["reader", "/usr/bin/ld (ReadLost)", "cc", "bin/sync (ReadLost)"] {
         let mut trace = report();
-        trace.unseen.push(unseen.into());
-        let error = pending(run(Path::new("."), trace, &[], Default::default(), |_, _| {}), !unseen.ends_with("(NotInjected)"), false);
-        assert!(error.contains(unseen), "{error}");
-        assert!(!unseen.ends_with("(NotInjected)") || error.contains("killed before the tracer loaded"), "{error}");
+        trace.unseen = vec!["/bin/kill (Protected)".into(), unseen.into()];
+        let result = run(Path::new("."), trace, &[], Default::default(), |_, _| {});
+        assert!(matches!(&result, Ok(run) if run.outcome == "pass"), "{unseen}: {result:?}");
+        let line = cjin_runner::take_tracer_fault_line().unwrap();
+        assert!(line.contains("p:test") && line.contains(unseen) && !line.contains("Protected"), "{line}");
     }
 }
 

@@ -159,8 +159,8 @@ fn validated_copy_and_doctest_commands(ctx: Execution) {
     let visible = Default::default();
     let tracer = Fake::new([unseen(UNSEEN), unseen(UNSEEN), unseen(LOST), unseen(START)]);
     let runner = Cargo::new(Execution { tracer: &tracer, ..ctx }, &visible);
-    check_refusal(&runner, config, ID);
-    check_refusal(&runner, config, DOC);
+    check_fault(&runner, config, ID, UNSEEN);
+    check_fault(&runner, config, DOC, UNSEEN);
     check_fault(&runner, config, ID, LOST);
     check_fault(&runner, config, ID, START);
     let calls = tracer.calls.lock().unwrap();

@@ -49,15 +49,21 @@ fn unseen(cause: &str) -> Traced {
     Traced { unseen: vec![cause.into()], ..Default::default() }
 }
 
-/// Every runner keeps lost records local and stops on a tracer startup failure.
 fn check_fault(runner: &dyn Runner, config: &RunnerConfig, id: &str, cause: &str) {
-    let error = runner.run(&TestCase::parse(id, config).unwrap()).unwrap_err();
-    match (cause, error) {
-        (START, RunError::Fatal(reason)) => assert!(reason.contains(START)),
-        (LOST, RunError::Pending { message, tracer_fault: true, tree_changed: false, .. }) => {
-            assert!(message.contains(id) && message.contains(LOST), "{message}");
-        }
-        (_, other) => panic!("{id} reported {other:?} for {cause}"),
+    let result = runner.run(&TestCase::parse(id, config).unwrap());
+    if cause == START {
+        assert!(matches!(result, Err(RunError::Fatal(reason)) if reason.contains(START)));
+        return;
+    }
+    if config.kind == "pytest" {
+        assert!(matches!(&result, Err(RunError::Unknown { message, .. }) if message.contains(id)), "{result:?}");
+    } else {
+        assert!(matches!(&result, Ok(run) if run.outcome == "error"), "{result:?}");
+    }
+    let line = cjin_runner::take_tracer_fault_line().unwrap();
+    assert!(line.contains(id) && line.contains(cause), "{line}");
+    if config.kind == "pytest" {
+        assert!(line.contains("cannot read pytest scans"), "{line}");
     }
 }
 
@@ -112,6 +118,13 @@ fn fake_lists_and_runs_one_case() {
     let lost = RunError::Pending { reads: Vec::new(), message: format!("{id}: {LOST}"), fault: Some(LOST.into()), tracer_fault: true, tree_changed: false, retry_on_change: None };
     for (cause, error) in [(LOST, lost), (START, RunError::Fatal(START.into()))] {
         runner.results.insert(id.into(), Err(error));
-        check_fault(&runner, &config.runners[0], id, cause);
+        let error = runner.run(&TestCase::parse(id, &config.runners[0]).unwrap()).unwrap_err();
+        match (cause, error) {
+            (START, RunError::Fatal(reason)) => assert!(reason.contains(START)),
+            (LOST, RunError::Pending { message, tracer_fault: true, tree_changed: false, .. }) => {
+                assert!(message.contains(id) && message.contains(LOST), "{message}");
+            }
+            (_, other) => panic!("{id} reported {other:?} for {cause}"),
+        }
     }
 }

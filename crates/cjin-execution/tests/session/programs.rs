@@ -14,14 +14,13 @@ fn registration_uses_the_verified_program_hash_even_after_replacement() {
 }
 
 #[test]
-fn an_unannounced_child_holds_its_test_on_the_observed_inputs() {
+fn an_unannounced_child_keeps_its_test_result() {
     let mut trace = report();
     trace.unseen.push("/opt/tool/bin/helper (NotInjected)".into());
-    let error = run(Path::new("."), trace, &[], Default::default(), |eval, cmd| {
+    let result = run(Path::new("."), trace, &[], Default::default(), |eval, cmd| {
         cmd.rows.push(eval.now(WT, "Cargo.toml"));
-    }).unwrap_err();
-    let RunError::Pending { message, retry_on_change: Some(rows), tracer_fault: false, tree_changed: false, .. } = error
-        else { panic!("{error:?}") };
-    assert!(message.contains("helper (NotInjected)") && message.contains("did not announce"));
-    assert!(rows.iter().any(|r| r.name == "Cargo.toml" && r.kind == WT));
+    });
+    assert!(matches!(&result, Ok(run) if run.outcome == "pass"), "{result:?}");
+    let line = cjin_runner::take_tracer_fault_line().unwrap();
+    assert!(line.contains("p:test") && line.contains("/opt/tool/bin/helper (NotInjected)"), "{line}");
 }

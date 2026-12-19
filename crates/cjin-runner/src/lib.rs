@@ -52,6 +52,12 @@ mod pipes;
 mod pipes_tests;
 mod run_bounded;
 mod take_held_open_line;
+mod tracer_fault;
+pub use tracer_fault::tracer_fault;
+mod take_tracer_fault_line;
+pub use take_tracer_fault_line::take_tracer_fault_line;
+#[cfg(test)]
+mod take_tracer_fault_line_tests;
 mod family;
 pub use family::Family;
 mod reason;
