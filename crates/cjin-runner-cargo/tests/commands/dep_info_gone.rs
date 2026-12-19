@@ -1,6 +1,5 @@
 // codechi:test zit
 use super::{artifacts::run_fixture_with_tracer, *};
-use cjin_runner::RunError;
 use cjin_tracer::Traced;
 
 fn dep_info_gone(listing: bool, restored: bool) {
@@ -8,7 +7,7 @@ fn dep_info_gone(listing: bool, restored: bool) {
         let top = fixture_top();
         let cargo = top.join("cargo");
         let info = first.join("debug/suite-a.d");
-        let log = top.join("clean-calls");
+        let log = top.parent().unwrap().join("clean-calls");
         let original = fs::read_to_string(&cargo).unwrap();
         let restore = if restored {
             format!("printf '%s\\n' 'suite: check.rs' > '{}'", info.display())
@@ -32,9 +31,18 @@ fn dep_info_gone(listing: bool, restored: bool) {
             if restored {
                 assert!(result.is_ok(), "{result:?}");
             } else {
-                assert!(matches!(&result, Err(RunError::Pending { tracer_fault: true, .. })), "{result:?}");
-                let result = runner.run(case);
-                assert!(matches!(&result, Err(RunError::Pending { tracer_fault: true, .. })), "{result:?}");
+                for result in [result, runner.run(case)] {
+                    assert!(result.is_ok(), "{result:?}");
+                    let run = result.unwrap();
+                    assert_eq!(run.outcome, "pass");
+                    for file in ["hidden", "sdk/include/header.h", "sdk/clang.cfg"] {
+                        assert!(run.group.as_ref().unwrap().2.iter().any(|row| row.kind == WT && row.name == file), "{run:?}");
+                    }
+                }
+                let notes = runner.notes();
+                let harness = first.join("debug/suite-a");
+                assert!(notes.iter().any(|line| line.contains("(inputs not known)") && line.contains(harness.to_str().unwrap())
+                    && line.contains("r:a/test/suite::one")), "{notes:?}");
             }
         }
         if restored {
@@ -66,7 +74,8 @@ esac"#);
             let rows = [cjin_rows::Row::new(WT, "missing", cjin_rows::ABSENT)];
             store.save_build_reads(&key, &hash, &rows).unwrap();
         }
-        vec![build.clone(), Traced::default()]
+        let run = Traced { code: Some(0), output: "test one ... ok\ntest result: ok. 1 passed; 0 failed".into(), ..Default::default() };
+        vec![build.clone(), run.clone(), run]
     });
 }
 

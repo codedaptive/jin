@@ -18,11 +18,13 @@ impl Cargo<'_> {
         self.prepare(root, &known)?;
         let build = self.build_with_dep_info(root, "build-timeout")?;
         let shared = self.access.read().unwrap_or_else(|e| e.into_inner());
-        if let Some(why) = &build.unknown {
-            return Err(RunError::Pending {
-                message: why.clone(), fault: Some(why.clone()), tracer_fault: true, tree_changed: false, retry_on_change: None,
-                reads: Vec::new(),
-            });
+        if kind == "doc" {
+            let mut outputs = self.outputs.lock().unwrap_or_else(|e| e.into_inner());
+            if build.unknown.is_some() {
+                outputs.unknown.insert(case.id.clone(), format!("{root}/doc/{target}"));
+            } else {
+                outputs.unknown.remove(&case.id);
+            }
         }
         let mut members = self.harness_graph(&build, root, kind, target)?;
         members.extend(build_level_rows(ctx, root));
