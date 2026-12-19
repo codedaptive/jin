@@ -1037,6 +1037,7 @@ test). Output read after a program exits is the one exception (rule 10.12): that
 | Reading the store | 60 seconds altogether in a call (rule 12.3) | The store is unusable for the rest of the call (rule 12.3). |
 | One write to the store | 60 seconds | The same (rule 12.3). |
 | Checking stored results, receipts and listings against the folder before the first launch | 60 seconds altogether in a call | Every result, receipt and listing already confirmed stands, and is used as if the check had finished: the check is never thrown away. Only what is not yet checked is missing: its tests run fresh where they are picked, and no receipt answers from it (rule 12.3). The run goes on. The output says once how many results the store holds, how many were checked, and which node and level the check had reached. Each time this deadline is reached it is written to the fault log as `check-deadline` (rule 13.5), and the exit code does not change. The acceptance suite holds a case with a store of 100,000 results whose check ends without reaching this deadline. |
+| Writing the answer to standard output | 60 seconds altogether in a call, whatever `--within` says, since the work it bounds is done | The tool fault `output-blocked`, unless a stop outranks it (rule 9.1). Jin stops writing, and says so once on standard error and in the fault log (rule 13.5). Results are saved as each run ends (rule 12.2), so the same command answers from them without running the tests again. A reader that closes its end is not this: Jin stops writing and exits as the call would have, with no fault, as when the answer is cut short by `head`. A stop signal while writing is rule 10.10's stop. |
 | The whole call | Only `--within` (rules 10.1 to 10.3) | Exit 5, or the tool fault `no-progress` (rule 10.5). |
 
 [Bob]
@@ -1486,6 +1487,7 @@ The tool faults, by their reason word:
 | `listing-timeout` | A listing past its deadline | A longer `[limits] build` | 10.13, 11.6 |
 | `no-runner` | A changed Rust, Python or Swift file that no runner covers | A runner whose roots hold the file, or its folder added to a runner's `roots` | 11.9 |
 | `git` | A call to git that failed or passed its deadline | The same command once git answers | 10.13 |
+| `output-blocked` | An answer that its reader did not take within the deadline: the reader keeps its end open and reads nothing | The same command, with its standard output read as it comes or sent to a file; the saved results answer it without running the tests again | 10.13 |
 | `shallow-clone` | A shallow clone, on a call that needs the repository's folder of the state folder | `git fetch --unshallow`, then the same command | 12.1 |
 | `no-progress` | `prove --within` that made no progress | A longer `--within`, or none | 10.5 |
 | `ting-not-ready` | `init` with Ting not ready | The same command once Ting is ready, or a `jin.toml` written by hand | 7.7 |
