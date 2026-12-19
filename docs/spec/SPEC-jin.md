@@ -576,7 +576,9 @@ declared (rule 7.1). A runner never reads source code to find it. A listed test 
 listing. It belongs to its test target as a whole: it is selected when any file the target is built from changes. Its
 level is the lowest level a declared test file of that target holds, so it runs in every call at that level or above
 (rule 6.1) and is never left out: when Jin cannot tell where a test is, it runs the test rather than skip it (section
-1, What makes a good test). Jin says once per run how many tests it could not place, and names them, so that a test
+1, What makes a good test). A target that holds no declared test file gives it the level rule 3.5 gives an undeclared
+test file, so in the one case 3.5 names (in no zone, with no level above the zones) it has no level to run at and is
+named and left out, as there. Jin says once per run how many tests it could not place, and names them, so that a test
 Jin cannot trace to a file is seen and its design reviewed. [answer]
 
 Where a rule speaks of a test's own file (rules 4.10 and 6.4), such a test's own file is every file its target is
