@@ -24,6 +24,11 @@ impl RowSource for Files {
 }
 
 #[test]
+fn declared_outside_rows_defaults_to_empty() {
+    assert!(Files.declared_outside_rows().is_empty());
+}
+
+#[test]
 fn only_missing_untracked_paths_are_absent() {
     let tracked = BTreeSet::from([String::from("target/sparse")]);
     for (path, expected) in [

@@ -29,6 +29,9 @@ pub trait RowSource {
         self.now(STAT, &name).hash == ABSENT
     }
     fn declared_outside(&self, path: &Path) -> bool;
+    fn declared_outside_rows(&self) -> Vec<Row> {
+        Vec::new()
+    }
     fn forget(&self);
     fn now(&self, kind: &str, name: &str) -> Row;
     fn current(&self, row: &Row) -> String;

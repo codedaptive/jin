@@ -1,4 +1,3 @@
-//! Evaluate the files observed before and during a command.
 use super::{
     became_unreadable::became_unreadable,
     has_tracked::has_tracked,
@@ -23,7 +22,10 @@ impl RowSource for Evaluator {
         super::stored::declared(&self.outside, path)
     }
 
-    /// The next evaluation on this worker reads the tree again after a test may have written.
+    fn declared_outside_rows(&self) -> Vec<Row> {
+        self.snapshot()
+    }
+
     fn forget(&self) {
         self.cache.lock().unwrap_or_else(|e| e.into_inner()).remove(&std::thread::current().id());
     }
@@ -54,10 +56,9 @@ impl RowSource for Evaluator {
                 match std::fs::metadata(&path) {
                     Ok(_) if r.kind == OUT && r.hash == ABSENT => true,
                     Ok(meta) => {
-                        let was_unreadable = is_unreadable(&r.hash);
                         meta.modified().is_ok_and(|t| t >= started)
-                            || ((r.kind == OUT || was_unreadable) && is_unreadable(&self.machine(r)) != was_unreadable)
-                            || (!was_unreadable && r.hash != ABSENT && became_unreadable(&path, &meta))
+                            || ((r.kind == OUT || is_unreadable(&r.hash)) && self.machine(r) != r.hash)
+                            || (!is_unreadable(&r.hash) && r.hash != ABSENT && became_unreadable(&path, &meta))
                     }
                     Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => !is_unreadable(&r.hash),
                     Err(_) => r.hash != ABSENT && !left_out_read(r, &self.left_out, &self.tracked),
