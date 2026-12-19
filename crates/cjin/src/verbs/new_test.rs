@@ -12,7 +12,7 @@ pub(crate) fn new_test(args: &[String]) -> i32 {
             print!("{text}");
             0
         }
-        Err(e) => super::command_error(&e),
+        Err(e) => super::command_error(&e, false),
     }
 }
 

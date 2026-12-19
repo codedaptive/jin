@@ -58,15 +58,14 @@ impl Bound {
             self.check_progress(launched, stopped, report);
         }
         if report.exit == 5 {
-            if let Some(line) = super::repeat_line::repeat_line(args, report) {
-                report.findings.push(line);
-            }
+            report.findings.push(super::repeat_line::repeat_line(args, report));
         }
     }
 
     fn check_progress(&self, launched: usize, stopped: usize, report: &mut Report) {
         let Some(within) = self.within else { return };
-        let explanation = if launched == 0 && self.denied.lock().unwrap_or_else(|e| e.into_inner()).is_some() {
+        let denied = *self.denied.lock().unwrap_or_else(|e| e.into_inner());
+        let explanation = if launched == 0 && (denied.is_some() || self.started.elapsed() >= within) {
             format!(
                 "--within {} s left no time to launch a test: {:.1} s had gone on reading, listing and building, and the bound passed before the first test could be launched. \
                  Nothing was launched, so the same command could stop at the same place: give a larger --within, or none.",

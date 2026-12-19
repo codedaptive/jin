@@ -6,7 +6,7 @@ use ccsrv_db::OpenMode;
 
 pub(crate) fn show(args: &[String]) -> i32 {
     if let Some(other) = args.first() {
-        return super::command_error(&tool_fault("usage", "cjin show --help", &format!("show does not take {other}.")));
+        return super::command_error(&tool_fault("usage", "cjin show --help", &format!("show does not take {other}.")), false);
     }
     let shown = (|| -> Result<Vec<String>, String> {
         let ctx = open_context(false)?;
@@ -29,6 +29,6 @@ pub(crate) fn show(args: &[String]) -> i32 {
             }
             0
         }
-        Err(e) => super::command_error(&e),
+        Err(e) => super::command_error(&e, false),
     }
 }

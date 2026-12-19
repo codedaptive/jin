@@ -19,17 +19,21 @@ fn fits_and_ready() {
 #[test]
 fn close() {
     let args = ProveArgs::parse(&["--level", "zut", "--within", "1s"].map(String::from)).unwrap();
-    for (signal, launched, ended, initial, stop_text, total_unknown, expected, stop_token) in [
-        (STOPPED, 0, 0, 0, false, false, 5, Some("ended 0 runs")),
-        (STOPPED, 1, 1, 5, false, false, 5, Some("ended 1 run")),
-        (RUNNING, 0, 0, 5, false, false, 4, None),
-        (RUNNING, 1, 1, 5, false, false, 4, None),
-        (RUNNING, 0, 0, 5, true, false, 5, Some("ended 0 runs")),
-        (STOPPED, 0, 0, 5, false, true, 5, Some("ended 0 runs")),
+    for (signal, launched, ended, initial, call_fits, stop_text, remaining, total_unknown, expected, stop_token) in [
+        (STOPPED, 0, 0, 0, true, false, 1, false, 5, Some("ended 0 runs")),
+        (STOPPED, 1, 1, 5, true, false, 1, false, 5, Some("ended 1 run")),
+        (RUNNING, 0, 0, 5, true, false, 1, false, 4, None),
+        (RUNNING, 0, 0, 5, false, false, 1, false, 4, None),
+        (RUNNING, 1, 1, 5, true, false, 1, false, 4, None),
+        (RUNNING, 0, 0, 5, true, true, 1, false, 5, Some("ended 0 runs")),
+        (STOPPED, 0, 0, 5, true, false, 0, true, 5, Some("ended 0 runs")),
+        (STOPPED, 0, 0, 0, false, false, 0, false, 5, Some("ended 0 runs")),
     ] {
         let bound = Bound::new(args.within, Instant::now() - Duration::from_secs(2));
-        assert!(!bound.fits(Duration::ZERO));
-        let mut report = Report { exit: initial, remaining: usize::from(!total_unknown), total_unknown, ..Report::default() };
+        if call_fits {
+            assert!(!bound.fits(Duration::ZERO));
+        }
+        let mut report = Report { exit: initial, remaining, total_unknown, ..Report::default() };
         if stop_text {
             report.findings.push(cjin_runner::told_to_stop("git rev-parse"));
         }

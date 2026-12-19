@@ -26,8 +26,8 @@ pub(crate) fn prove(args: &ProveArgs) -> i32 {
     }
     let bound = Bound::new(args.within, started);
     if let Err(message) = prove_inner(args, &bound, &mut report) {
-        let past = cjin_runner::deadline().is_some_and(|end| Instant::now() >= end);
-        match super::bound_cut::bound_cut(message, past, bound.first.get().is_some()) {
+        let bound_caused = message.contains("was stopped at the bound");
+        match super::bound_cut::bound_cut(message, bound_caused, bound.first.get().is_some()) {
             Ok(cause) => super::work_left::work_left(&mut report, cause, args),
             Err(message) => return crate::verbs::problem(report, &message, args.json, true),
         }

@@ -5,13 +5,15 @@ use cjin_report::{Ran, Report};
 #[test]
 fn deadline_after_launch() {
     let args = ProveArgs::parse(&["--level", "zut"].map(String::from)).unwrap();
-    for (refusal, failed, remaining, expected) in [
-        (Some("refused"), true, 2, 4),
-        (None, true, 2, 1),
-        (None, false, 2, 5),
-        (None, false, 0, 5),
+    for (refusal, failed, remaining, exit, expected) in [
+        (Some("refused"), true, 2, 0, 1),
+        (Some("refused"), false, 2, 0, 4),
+        (None, false, 2, 4, 4),
+        (None, true, 2, 0, 1),
+        (None, false, 2, 0, 5),
+        (None, false, 0, 0, 5),
     ] {
-        let mut report = Report { refusal: refusal.map(str::to_owned), remaining, ..Report::default() };
+        let mut report = Report { exit, refusal: refusal.map(str::to_owned), remaining, ..Report::default() };
         if failed {
             report.ran.push(Ran {
                 case: TestCase {
@@ -23,12 +25,12 @@ fn deadline_after_launch() {
                 why: vec![], duration_ms: 0,
             });
         }
-        work_left(&mut report, "git failed".into(), &args);
+        work_left(&mut report, "listing stopped at bound".into(), &args);
         assert_eq!(report.exit, expected, "{refusal:?} failed={failed} remaining={remaining}");
-        if expected == 5 && remaining > 0 {
-            assert_eq!(report.findings, ["git failed", &format!("{remaining} tests are left to run; repeat: cjin prove --level zut")]);
-        } else {
-            assert_eq!(report.findings, ["git failed"]);
+        match (expected, remaining) {
+            (5, 0) => assert_eq!(report.findings, ["listing stopped at bound", "repeat: cjin prove --level zut"]),
+            (5, 2) => assert_eq!(report.findings, ["listing stopped at bound", "2 tests are left to run; repeat: cjin prove --level zut"]),
+            _ => assert_eq!(report.findings, ["listing stopped at bound"]),
         }
     }
 }

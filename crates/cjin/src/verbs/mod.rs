@@ -1,5 +1,11 @@
+mod build_stop;
+#[cfg(test)]
+mod build_stop_tests;
 mod command_error;
 mod dispatch;
+mod exit4_message;
+#[cfg(test)]
+mod exit4_message_tests;
 mod forget;
 mod held_open_said;
 #[cfg(test)]

@@ -1,3 +1,4 @@
+use super::exit4_message::exit4_message;
 use crate::error_exit::error_exit;
 use crate::stop_said::stop_said;
 use cjin_report::Report;
@@ -10,10 +11,7 @@ pub(crate) fn problem(mut report: Report, error: &str, json: bool, allow_finding
     };
     report.exit = if cjin_report::finish::exit_code(&report, false) == 1 { 1 } else { exit };
     if exit == 4 {
-        let mut lines = earlier.into_iter().collect::<Vec<_>>();
-        lines.extend(stop_said(usize::from(ended)));
-        lines.push(message);
-        let message = lines.join("\n");
+        let message = exit4_message(earlier, stop_said(usize::from(ended)), message);
         if report.exit == 4 && !json {
             eprintln!("cjin: {message}");
             return 4;

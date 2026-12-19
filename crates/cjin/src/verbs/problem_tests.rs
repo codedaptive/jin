@@ -12,6 +12,7 @@ fn errors_respect_findings_stops_and_failed_runs() {
         ("3:x", true, false, None, 4),
         (stopped.as_str(), false, false, None, 5),
         (stopped.as_str(), false, false, Some("refused"), 4),
+        (stopped.as_str(), false, true, Some("refused"), 1),
         ("4:fault", true, true, None, 1),
     ] {
         let mut report = Report { refusal: earlier.map(str::to_owned), ..Report::default() };
