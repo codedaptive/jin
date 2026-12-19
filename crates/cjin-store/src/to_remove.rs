@@ -1,4 +1,4 @@
-use crate::{KEPT_CODES, StoredResult};
+use crate::{KEPT_CODES, SKIPPED, StoredResult};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub fn to_remove<E>(
@@ -25,15 +25,26 @@ pub fn to_remove<E>(
     let recent = |key: &String| times.get(key).is_some_and(|time| *time >= boundary);
     let mut unused: BTreeSet<_> = codes.iter().map(|(key, _)| key).chain(groups.keys().copied())
         .filter(|key| !recent(key)).collect();
-    let mut removed = BTreeSet::new();
+    let mut classified = BTreeMap::new();
     for (key, rows) in groups {
+        classified.insert(key, (classify(&rows, &output)?, rows));
+    }
+    let with_results = codes.iter().filter(|(key, _)| {
+        classified.get(key).is_some_and(|(status, _)| status.has_result)
+    });
+    let latest = with_results.clone().map(|(_, time)| time).max();
+    let newest: BTreeSet<_> = with_results.filter(|(_, time)| Some(time) == latest)
+        .map(|(key, _)| key).collect();
+    let mut removed = BTreeSet::new();
+    for (key, (status, rows)) in classified {
+        let newest_failure = status.fails && newest.contains(key);
         let keep = |(r, older): &(&StoredResult, bool)| {
-            (!older && recent(key)) || (!r.forgotten && (held.contains(&r.id) || live.contains(&r.id)))
+            (!older && !r.forgotten && recent(key))
+                || (!r.forgotten && (newest_failure || held.contains(&r.id) || live.contains(&r.id)))
         };
-        let disputed = dispute(&rows, &output)?;
         if rows.iter().any(keep) {
             unused.remove(key);
-            if disputed {
+            if status.disputed {
                 continue;
             }
         }
@@ -42,26 +53,41 @@ pub fn to_remove<E>(
     Ok((removed, unused.into_iter().cloned().collect()))
 }
 
-fn dispute<E>(
+struct GroupStatus {
+    has_result: bool,
+    fails: bool,
+    disputed: bool,
+}
+
+fn classify<E>(
     rows: &[(&StoredResult, bool)],
     output: &impl Fn(&str) -> Result<Result<Option<String>, String>, E>,
-) -> Result<bool, E> {
+) -> Result<GroupStatus, E> {
     let mut pass = false;
     let mut other = false;
+    let mut unreadable = false;
     for (r, _) in rows {
-        if r.forgotten {
+        if r.forgotten || r.outcome == SKIPPED {
             continue;
         }
         if r.outcome == "pass" {
             pass = true;
             continue;
         }
-        let Ok(text) = output(&r.id)? else { continue };
+        let Ok(text) = output(&r.id)? else {
+            unreadable = true;
+            continue;
+        };
         if !cjin_rows::skip(&r.outcome, || Ok::<_, E>(text))? {
             other = true;
         }
     }
-    Ok(pass && other)
+    let fails = other || unreadable;
+    Ok(GroupStatus {
+        has_result: pass || fails,
+        fails,
+        disputed: pass && other,
+    })
 }
 
 fn retention_boundary(times: impl Iterator<Item = i64>) -> Option<i64> {
