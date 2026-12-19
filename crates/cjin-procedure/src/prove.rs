@@ -27,6 +27,7 @@ pub(crate) struct Run<'a> {
     pub world: &'a World<'a>,
     pub ask: &'a Ask,
     pub scope: Scope,
+    pub outside: BTreeMap<String, String>,
     pub left: BTreeMap<(String, String), BTreeSet<String>>,
     pub decided: BTreeMap<(String, String), Decision>,
     pub order: Vec<(String, String)>,
@@ -97,6 +98,7 @@ fn attempt(world: &World, missing: &MissingStore, bound: &BoundedRows, ask: &Ask
         unsettled.retain(|test| !ignored.contains(test));
     }
     let mut run = Run {
+        outside: world.rows.declared_outside_rows().into_iter().map(|row| (row.name, row.hash)).collect(),
         bound,
         ignored,
         missing,

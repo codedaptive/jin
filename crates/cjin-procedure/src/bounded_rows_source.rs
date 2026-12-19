@@ -25,6 +25,10 @@ impl RowSource for BoundedRows<'_> {
         self.rows.declared_outside(path)
     }
 
+    fn declared_outside_rows(&self) -> Vec<Row> {
+        self.rows.declared_outside_rows()
+    }
+
     fn forget(&self) {
         self.rows.forget()
     }

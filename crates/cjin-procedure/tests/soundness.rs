@@ -69,6 +69,39 @@ fn a_changed_declared_outside_file_puts_its_tests_in_scope() {
 }
 
 #[test]
+fn adding_a_file_to_a_declared_folder_invalidates_the_receipt() {
+    for during_run in [false, true] {
+        let mut repo = Repo::new();
+        repo.outside.insert("/outside/data".into(), "1".into());
+        repo.folders.get_mut().unwrap().insert("/outside".into(), "data".into());
+        repo.reads.insert(id("a/test_three.py"), vec!["/outside/data".into()]);
+        if during_run {
+            repo.change_folder = Some(("/outside".into(), "data,new".into()));
+        }
+        repo.prove("zut", Some("a"), false, true).1.unwrap();
+        if !during_run {
+            repo.folders.get_mut().unwrap().insert("/outside".into(), "data,new".into());
+        }
+        let (report, checked) = repo.proven("zut", Some("a"));
+        checked.unwrap();
+        assert_eq!(report.exit, 1, "during_run={during_run}: {}", report.text());
+        assert!(report.findings.iter().any(|line| line.contains("/outside")), "{}", report.text());
+    }
+}
+
+#[test]
+fn adding_a_file_between_calls_reruns_the_declared_folder_reader() {
+    let mut repo = Repo::new();
+    repo.folders.get_mut().unwrap().insert("/outside".into(), "data".into());
+    repo.reads.insert(id("a/test_three.py"), vec!["/outside".into()]);
+    repo.prove("zut", Some("a"), false, true).1.unwrap();
+    repo.folders.get_mut().unwrap().insert("/outside".into(), "data,new".into());
+    let (report, proved) = repo.prove("zut", None, false, false);
+    proved.unwrap();
+    assert_eq!(ran(&report), [id("a/test_three.py")], "{}", report.text());
+}
+
+#[test]
 fn a_receipt_the_store_refuses_is_a_tool_fault() {
     let mut repo = Repo::new();
     repo.refuse = true;

@@ -60,6 +60,8 @@ pub struct Repo {
     pub stopping: Vec<String>,
     pub file_of_error: Option<String>,
     pub outside: BTreeMap<String, String>,
+    pub folders: Mutex<BTreeMap<String, String>>,
+    pub change_folder: Option<(String, String)>,
     pub refuse: bool,
     pub unreadable: Option<String>,
     pub newest_unusable: Vec<String>,
@@ -124,6 +126,7 @@ impl Repo {
             reasons: BTreeMap::new(), outputs: BTreeMap::new(), errors: BTreeMap::new(),
             reads: BTreeMap::new(), silent: Vec::new(), inline: BTreeMap::new(), uncertain: Vec::new(), failing: Vec::new(), bound_listing: Vec::new(), broken: Vec::new(), faulting: Vec::new(), stopping: Vec::new(),
             tracer_faulting: Vec::new(),
+            folders: Mutex::default(), change_folder: None,
             file_of_error: None, outside: BTreeMap::new(), refuse: false, unreadable: None, unreadable_output: None, unusable: None, unusable_at: None, save_fails: None, sparse: Vec::new(), zones: Vec::new(), listed: Mutex::default(),
             roots: ["a", "b", "top"].map(String::from).to_vec(), cargo_roots: vec!["a".into()], swift_roots: Vec::new(), probes: BTreeMap::new(), compiled: BTreeMap::new(),
             budget: None, jobs: 1, said: Mutex::default(), kill: None, peak: Default::default(), listing_rows: false, prepared: Mutex::default(),
@@ -251,11 +254,11 @@ impl Repo {
             results: self.results(), inline: self.inline.clone(), failing: self.failing.clone(), bound_listing: self.bound_listing.clone(), broken: self.broken.clone(), faulting: self.faulting.clone(), stopping: self.stopping.clone(), file_of_error: self.file_of_error.clone(), listed: &self.listed,
             kill: self.kill.clone(), active: Default::default(), peak: &self.peak, started: Default::default(), files,
             parallel: self.jobs > 1, prepared: &self.prepared, holders: self.holders.clone(), sparse: self.sparse.iter().cloned().collect(),
-            compiled: self.compiled.clone(),
+            compiled: self.compiled.clone(), folders: &self.folders, change_folder: self.change_folder.as_ref(),
         };
         let mut disk = self.states.clone();
         disk.retain(|file, _| !self.sparse.contains(file));
-        let rows = States(disk, self.top.clone(), self.outside.clone(), self.clock_jump.clone());
+        let rows = States(disk, self.top.clone(), self.outside.clone(), self.clock_jump.clone(), &self.folders);
         let refusing = refusing::Refusing(&self.store, self.refuse, &self.asked, &self.unreadable, &self.unusable, &self.unusable_at, &self.save_fails, Mutex::new(None), Mutex::new(false), &self.newest_unusable, &self.unreadable_output);
         let store: &(dyn cjin_store::Store + Sync) = &refusing;
         let ready = |_: std::time::Duration| self.budget.is_none_or(|budget| runners.started.load(std::sync::atomic::Ordering::SeqCst) < budget);
@@ -289,7 +292,8 @@ impl Repo {
             let file = self.inline.get(test).cloned().unwrap_or_else(|| test.trim_start_matches("py:").split("::").next().unwrap().to_string());
             let zone_source = format!("{}/src.py", file.split('/').next().unwrap());
             let read = self.reads.get(test).cloned().unwrap_or_else(|| vec![zone_source]);
-            let mut rows: Vec<Row> = std::iter::once(&file).chain(&read).map(|f| match self.outside.get(f) {
+            let folders = self.folders.lock().unwrap();
+            let mut rows: Vec<Row> = std::iter::once(&file).chain(&read).map(|f| match self.outside.get(f).or_else(|| folders.get(f)) {
                 Some(state) => Row::new(OUT, f.as_str(), state.as_str()),
                 None => Row::new(WT, f.as_str(), if self.sparse.contains(f) { "-".to_string() } else { self.state(f) }),
             }).collect();
@@ -463,6 +467,8 @@ pub fn ran(report: &Report) -> Vec<String> {
 }
 
 struct Fakes<'a> {
+    folders: &'a Mutex<BTreeMap<String, String>>,
+    change_folder: Option<&'a (String, String)>,
     placement_error: Option<cjin_ting::TingError>,
     ignored: &'a [String],
     bounded: &'a [String],
@@ -555,6 +561,9 @@ impl Runner for Fakes<'_> {
             panic!("the proof was killed while {} ran", cases[0].id);
         }
         self.started.fetch_add(1, SeqCst);
+        if let Some((path, names)) = self.change_folder {
+            self.folders.lock().unwrap().insert(path.clone(), names.clone());
+        }
         let now = self.active.fetch_add(1, SeqCst) + 1;
         self.peak.fetch_max(now, SeqCst);
         if self.parallel {
@@ -590,9 +599,10 @@ impl Runner for Fakes<'_> {
     }
 }
 
-struct States(BTreeMap<String, String>, PathBuf, BTreeMap<String, String>, Option<(String, Arc<AtomicU64>)>);
+struct States<'a>(BTreeMap<String, String>, PathBuf, BTreeMap<String, String>, Option<(String, Arc<AtomicU64>)>,
+    &'a Mutex<BTreeMap<String, String>>);
 
-impl RowSource for States {
+impl RowSource for States<'_> {
     fn top(&self) -> &Path {
         &self.1
     }
@@ -600,7 +610,11 @@ impl RowSource for States {
         false
     }
     fn declared_outside(&self, path: &Path) -> bool {
-        self.2.contains_key(path.to_string_lossy().as_ref())
+        let name = path.to_string_lossy();
+        self.2.contains_key(name.as_ref()) || self.4.lock().unwrap().contains_key(name.as_ref())
+    }
+    fn declared_outside_rows(&self) -> Vec<Row> {
+        self.2.iter().chain(self.4.lock().unwrap().iter()).map(|(path, hash)| Row::new(OUT, path, hash)).collect()
     }
     fn forget(&self) {}
     fn now(&self, kind: &str, name: &str) -> Row {
@@ -610,7 +624,10 @@ impl RowSource for States {
         if kind == STAT {
             return Row::new(kind, name, if self.0.contains_key(name) { "f" } else { "-" });
         }
-        Row::new(kind, name, self.0.get(name).or_else(|| self.2.get(name)).cloned().unwrap_or_else(|| "-".into()))
+        if kind == OUT {
+            return Row::new(kind, name, self.2.get(name).cloned().or_else(|| self.4.lock().unwrap().get(name).cloned()).unwrap_or_else(|| "-".into()));
+        }
+        Row::new(kind, name, self.0.get(name).cloned().unwrap_or_else(|| "-".into()))
     }
     fn current(&self, row: &Row) -> String {
         if row.kind == cjin_rows::DECL || cjin_rows::settled(row) {

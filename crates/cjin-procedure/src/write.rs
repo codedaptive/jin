@@ -20,8 +20,10 @@ pub(crate) struct Held {
     pub left: BTreeSet<String>,
 }
 
-pub(crate) fn write(world: &World, scope: &Scope, id: &str, level: &str, changed: &Changed, held: Held,
+pub(crate) fn write(run: &crate::prove::Run<'_>, id: &str, level: &str, changed: &Changed, held: Held,
     files: &BTreeMap<String, String>) -> Result<Result<String, String>, String> {
+    let world = run.world;
+    let scope = &run.scope;
     let (code, mut node_files) = scope.code(id);
     crate::mark_left::mark_left(&mut node_files, &held.left);
     let mut tests: BTreeMap<String, HeldTest> = BTreeMap::new();
@@ -81,9 +83,9 @@ pub(crate) fn write(world: &World, scope: &Scope, id: &str, level: &str, changed
     for row in rows.filter(|r| r.kind == OUT && world.rows.declared_outside(Path::new(&r.name))) {
         outside.insert(row.name.clone(), String::new());
     }
-    add_folders(&mut outside, world.rows.declared_outside_rows());
+    add_folders(&mut outside, run.outside.keys().map(|path| Row::new(OUT, path, "")).collect());
     for (path, hash) in &mut outside {
-        *hash = world.rows.now(OUT, path).hash;
+        *hash = run.outside.get(path).cloned().unwrap_or_else(|| world.rows.now(OUT, path).hash);
     }
     let mut below: BTreeSet<String> = held.children.into_iter().collect();
     if id == ROOT {

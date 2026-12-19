@@ -91,7 +91,7 @@ impl Run<'_> {
         left.extend(taken);
         let held = Held { ignored: self.ignored.clone(), left, results, dropped, whole, rows, children,
             full: picked.all.is_some() && left_out + skipped == 0, left_out: left_out + skipped };
-        match write(world, &self.scope, id, level, &changed, held, &files)? {
+        match write(self, id, level, &changed, held, &files)? {
             Ok(rid) if rid.is_empty() => Ok(Step::Holds(rid)),
             Ok(rid) => {
                 let receipt = world.store.receipt(&rid).map_err(|e| format!("4:{e}"))?;
