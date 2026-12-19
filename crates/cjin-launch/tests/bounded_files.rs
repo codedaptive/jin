@@ -21,7 +21,7 @@ fn pytest(name: &str) -> (TestCase, Vec<String>) {
 
 fn passed() -> TestRun {
     TestRun {
-        input_gap: 0, outcome: "pass".into(), why: String::new(), output: String::new(),
+        reason: None, input_gap: 0, outcome: "pass".into(), why: String::new(), output: String::new(),
         leftovers: vec![], duration_ms: 1, rows: vec![], group: None,
     }
 }

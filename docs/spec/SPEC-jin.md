@@ -590,7 +590,7 @@ leaves two meanings besides success: a stop, and a tool fault with its reason. I
 | `1` | A stop, the only one: a test failed, ended in error or is disputed, a build failed, or (for `proven`) a node does not hold. |
 | `3` | Retired. Jin never gives it (rule 14.6). |
 | `4` | A tool fault: something Jin could not go around that says nothing about the code. The last line names the reason and the slower path (rule 13.1). Ting's state never makes a proof a tool fault (rule 7.7). |
-| `5` | The work stopped before it was done: `prove --within` reached its bound (rule 10.3), or Jin was told to stop (rule 10.10). Repeat the same command. |
+| `5` | The work stopped before it was done: `prove --within` reached its bound (rule 10.3), Jin was told to stop (rule 10.10), or a run was not kept because a file it read or is built from changed while it ran (rule 12.2). Repeat the same command. |
 
 9.1 A stop outranks a tool fault, and both outrank exit 5. A call that ends in a stop still names every tool fault it
 met. [r49, Bob]
@@ -867,7 +867,10 @@ of several tests whose tool lets it end itself at a test's limit or at the bound
 seconds more to end and keep what finished. Past that, Jin stops it (rule 10.10). A build,
 and a listing (which may build), has a limit of 6 minutes, or the `[limits] build` that `jin.toml` sets (rule 2.8),
 or the time the bound leaves when that is less. Past it, that root is a tool fault and the other roots go on (rule
-10.13). [r52, r61, r88, answer, Bob]
+10.13). One build or one listing has that one deadline for every call to its tool it makes, such as `cargo metadata`,
+`cargo clean`, `swift package describe` or `swift package dump-package`. A call that learns what a root holds (its
+packages, its targets and their graph) belongs to that root's listing, wherever Jin makes it. [r52, r61, r88, answer,
+Bob]
 
 10.7 `--jobs <n>` sets how many test files run at once in one call. The default is 1. [r50]
 
@@ -1064,8 +1067,14 @@ in that root does not hold. Why it cannot be listed decides the exit (rule 9.1).
   named once. `proven` lists nothing (rule 9.7). Where a kept failed listing answers, it says why, as above. Where no
   kept listing answers, it says the root's tests are not known because no listing is kept for this code, with no
   failure text, and nothing else changes: a node there holds only by a receipt that matches its code.
+- **A listing also depends on the folders under its root.** Beside what the tool was seen to read, Jin keeps the
+  names in each folder under the root, so a file or folder added anywhere there lists the root afresh. That walk
+  passes over Jin's own state folder, a path git does not track that rule 11.8 sets aside, Python's caches
+  (`__pycache__` and `.pytest_cache`), and a folder whose name starts with a dot and that holds no file git tracks,
+  such as `.venv` or `.mypy_cache`. The walk only adds to what the tool was seen to read: a folder the tool read is
+  among its reads whatever its name.
 
-[creator]
+[creator, answer]
 
 11.7 A Swift runner root is one Swift package. `init`, listing, building and `prove` all use the `Package.swift` at
 the runner's root. A nested `Package.swift` is a package of its own only when `jin.toml` lists its folder as a root.
@@ -1204,6 +1213,10 @@ next part of a Cargo file split under rule 10.9.
 
 Where Jin must run a test again to establish what a newly discovered program was built from, the first run supplies
 no pass. A failure it reported is kept (rule 4.21).
+
+A run during which a file it read or is built from changed is not kept: it may have read the file in one state and be
+stored against another. Its tests are left to run, and the next call runs them again, since what they read has
+changed. The call exits 5 (rule 9.1). A failure the run reported is still kept (rule 4.21).
 
 A result kept from a killed or stopped run is saved exactly as one from a run that ended. No receipt is written from
 a run Jin stopped (rule 10.10). A long run holds little in memory. [r51, r88, Bob]

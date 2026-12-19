@@ -61,29 +61,26 @@ fn watch_without_tracking_reports_swift_build_output() {
 
 #[test]
 fn listing_walks_build_output_only_when_it_contains_tracked_files() {
-    for (tracked_paths, expected, show_untracked) in [
-        (vec!["root/target/fixture.txt"], vec!["root", "root/src", "root/target"], false),
-        (vec!["root/target/fixture.txt"], vec!["root", "root/src", "root/target"], true),
-        (vec![], vec!["root", "root/src"], false),
-        (vec![], vec!["root", "root/src"], true),
+    for (tracked_paths, expected) in [
+        (vec!["root/target/fixture.txt", "root/.build/fixture.txt"], vec!["root", "root/src", "root/target", "root/.build"]),
+        (vec![], vec!["root", "root/src"]),
     ] {
         let tmp = tempfile::tempdir().unwrap();
         let top = tmp.path().canonicalize().unwrap();
-        for dir in ["root/src", "root/target/debug"] {
+        for dir in ["root/src", "root/target/debug", "root/.build", "root/.cache"] {
             std::fs::create_dir_all(top.join(dir)).unwrap();
         }
         std::fs::write(top.join("root/target/fixture.txt"), "data").unwrap();
         std::fs::write(top.join("root/target/debug/built.bin"), "data").unwrap();
-        let mut visible = vec!["root/target/fixture.txt".to_string()];
-        if show_untracked {
-            visible.push("root/target/debug/built.bin".to_string());
-        }
+        std::fs::write(top.join("root/.build/fixture.txt"), "data").unwrap();
+        std::fs::write(top.join("root/.cache/fixture.txt"), "data").unwrap();
         let tracked: BTreeSet<String> = tracked_paths.iter().map(|s| (*s).to_string()).collect();
-        let eval = Evaluator::with_visible(&top, CommitTree::from_paths(visible.iter()), &tracked);
+        let eval = Evaluator::with_visible(&top, CommitTree::from_paths(tracked.iter()), &tracked);
         let rows = eval.list_rows("root");
         assert!(rows.iter().all(|row| row.kind == LIST));
         let names: BTreeSet<_> = rows.iter().map(|row| row.name.as_str()).collect();
-        assert!(!names.contains("root/target/debug"), "tracked: {tracked:?}, show_untracked: {show_untracked}");
-        assert_eq!(names, expected.into_iter().collect(), "tracked: {tracked:?}, show_untracked: {show_untracked}");
+        assert!(!names.contains("root/target/debug"), "tracked: {tracked:?}");
+        assert!(!names.contains("root/.cache"), "tracked: {tracked:?}");
+        assert_eq!(names, expected.into_iter().collect(), "tracked: {tracked:?}");
     }
 }

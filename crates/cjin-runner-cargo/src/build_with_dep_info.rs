@@ -1,0 +1,21 @@
+use super::{build_cargo, dep_info_gone::dep_info_gone, Cargo, CargoBuild};
+use std::path::Path;
+
+impl Cargo<'_> {
+    pub(super) fn build_with_dep_info(&self, root: &str) -> Result<CargoBuild, String> {
+        {
+            let _shared = self.access.read().unwrap_or_else(|e| e.into_inner());
+            let build = build_cargo(self, root)?;
+            if dep_info_gone(&build, Path::is_file).is_none() {
+                return Ok(build);
+            }
+        }
+        let _exclusive = self.access.write().unwrap_or_else(|e| e.into_inner());
+        self.rebuild_once(root, &format!("{root}'s harness"))?;
+        let mut build = build_cargo(self, root)?;
+        if let Some(why) = dep_info_gone(&build, Path::is_file) {
+            build.unknown = Some(format!("{why}. Dep-info is still gone after Cargo built {root} again, so what it was built from is unknown."));
+        }
+        Ok(build)
+    }
+}

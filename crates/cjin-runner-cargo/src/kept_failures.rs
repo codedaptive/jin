@@ -1,4 +1,3 @@
-//! The failures a run reported are kept before anything that may fail after it (ruling 73).
 use super::{build_level_rows, cargo_graph::{cargo_graph, Compilation}, Cargo, RunError, TestCase, TestRun};
 use cjin_rows::Row;
 use std::collections::BTreeSet;
@@ -17,7 +16,7 @@ impl Cargo<'_> {
         }
         let each = run.duration_ms / cases.len().max(1) as i64;
         Some(RunError::Partial(failures.into_iter().map(|failed| failed.map(|(outcome, output)| TestRun {
-            duration_ms: each, outcome, output, why: String::new(), ..run.clone()
+            reason: Some(cjin_runner::Reason::Reported), duration_ms: each, outcome, output, why: String::new(), ..run.clone()
         })).collect()))
     }
 

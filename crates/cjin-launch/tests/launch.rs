@@ -50,7 +50,7 @@ fn fixture(errors: &[(&str, RunError)], expected: &[&str], calls: &[&str], exit:
                 return Err(error.clone());
             }
             Ok(vec![TestRun {
-                input_gap: 0,
+                reason: None, input_gap: 0,
                 outcome: "pass".into(),
                 why: String::new(),
                 output: String::new(),
@@ -133,7 +133,7 @@ fn a_learned_program_is_rebuilt_and_its_test_run_again_in_the_same_invocation() 
         if *calls == 1 {
             return Err(RunError::Learned(vec!["app/bin/tool".into()]));
         }
-        Ok(vec![TestRun { input_gap: 0, outcome: "pass".into(), why: String::new(), output: String::new(), duration_ms: 1,
+        Ok(vec![TestRun { reason: None, input_gap: 0, outcome: "pass".into(), why: String::new(), output: String::new(), duration_ms: 1,
             leftovers: vec![], rows: vec![Row::new(WT, "new", "h")], group: None }])
     }).unwrap();
     assert_eq!(*calls.lock().unwrap(), 2);
@@ -169,7 +169,7 @@ fn a_failure_for_good_starts_nothing_new_and_still_saves_the_runs_that_finished(
         }
         std::thread::sleep(std::time::Duration::from_millis(400));
         Ok(vec![TestRun {
-            input_gap: 0, outcome: "pass".into(), why: String::new(), output: String::new(), duration_ms: 400,
+            reason: None, input_gap: 0, outcome: "pass".into(), why: String::new(), output: String::new(), duration_ms: 400,
             leftovers: vec![], rows: vec![Row::new(WT, &id, "h")], group: None,
         }])
     });

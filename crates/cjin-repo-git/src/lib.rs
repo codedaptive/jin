@@ -1,7 +1,9 @@
 mod blobs;
+mod drain_git;
 mod file_states;
 mod git_lines;
 mod git_records;
+mod git_run;
 mod left_out;
 mod run_git;
 mod worktree_top;
@@ -35,7 +37,7 @@ impl Repository for Git {
     fn file_states_at(&self, top: &Path, rev: &str) -> Result<FileStates, String> {
         file_states::file_states_at(top, rev)
     }
-    fn blobs(&self, top: &Path, ids: &[String]) -> BTreeMap<String, Vec<u8>> {
+    fn blobs(&self, top: &Path, ids: &[String]) -> Result<BTreeMap<String, Vec<u8>>, String> {
         blobs::blobs(top, ids)
     }
 }
