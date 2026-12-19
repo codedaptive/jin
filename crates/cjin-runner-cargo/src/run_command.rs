@@ -1,22 +1,17 @@
-//! A build or listing command, untraced, ended by the invocation's one deadline.
 
 use std::path::Path;
 use std::process::Command;
 
-pub(super) fn run_command(program: &str, args: &[&str], cwd: &Path) -> Result<String, String> {
-    run_command_in(program, args, cwd, &[])
+pub(super) fn run_command(program: &str, args: &[&str], cwd: &Path, reason: &str) -> Result<String, String> {
+    run_command_in(program, args, cwd, &[], reason)
 }
 
-pub(super) fn run_command_in(program: &str, args: &[&str], cwd: &Path, env: &[(String, String)]) -> Result<String, String> {
+pub(super) fn run_command_in(program: &str, args: &[&str], cwd: &Path, env: &[(String, String)], reason: &str) -> Result<String, String> {
     let mut command = Command::new(program);
-    let build = args.starts_with(&["build", "--profile"]);
-    if build || args.starts_with(&["test", "--doc"]) {
+    if args.starts_with(&["build", "--profile"]) || args.starts_with(&["test", "--doc"]) {
         command.envs(super::rebuild::build_env());
     }
     command.envs(env.iter().map(|(k, v)| (k, v)));
     command.args(args).current_dir(cwd);
-    if build {
-        return cjin_runner::run_build(&mut command);
-    }
-    cjin_runner::run_bounded(&mut command)?.output(&format!("{program} {}", args.join(" ")))
+    cjin_runner::run_bounded(&mut command)?.output(&format!("{program} {}", args.join(" ")), reason)
 }

@@ -20,7 +20,9 @@ pub(crate) enum Step {
 impl Run<'_> {
     pub(crate) fn level(&mut self, id: &str, level: &str, children: Vec<String>, report: &mut Report) -> Result<Step, String> {
         let key = (id.to_string(), level.to_string());
+        let uncovered = || Step::Blocked(format!("{level} did not hold in {id} (a changed file in it no runner covers)"));
         let picked = match self.decided.get(&key) {
+            Some(Decision::Holds(_)) if self.uncovered.contains(id) => return Ok(uncovered()),
             Some(Decision::Holds(receipt)) => return Ok(Step::Holds(receipt.clone())),
             Some(Decision::Picked(picked)) => picked.clone(),
             None => return Ok(Step::Blocked(format!("{level} was not decided in {id}"))),
@@ -39,12 +41,6 @@ impl Run<'_> {
         report.findings.extend(stored.foreign.iter().cloned());
         report.left_out.extend(stored.left_out.iter().map(|(case, path)| (case.id.clone(), path.clone())));
         report.answered.extend(stored.answered.iter().chain(&stored.spared).cloned());
-        for reason in stored.held.iter().flat_map(|(_, why)| why) {
-            if !report.findings.contains(reason) {
-                report.findings.push(reason.clone());
-            }
-        }
-        report.pending.extend(stored.held.iter().cloned());
         let read = self.run_files(&stored.to_run, &stored.estimates, stored.candidates.clone(), &stored.claims, report)?;
         let taken = crate::ran_left_out::ran_left_out(report, &read, &files);
         if id != ROOT {
@@ -74,6 +70,9 @@ impl Run<'_> {
             if left > silent { why.push(format!("{} left to run; prove again", left - silent)); }
             if report.refusal != refusal { why.push("a test was refused".to_string()); }
             return Ok(Step::Blocked(format!("{level} did not hold in {id} ({})", why.join(", "))));
+        }
+        if self.uncovered.contains(id) {
+            return Ok(uncovered());
         }
         if self.missing.unusable() {
             return Ok(Step::Holds(String::new()));
@@ -110,7 +109,7 @@ impl Run<'_> {
                 Ok(Step::Holds(rid))
             }
             Err(why) => {
-                self.refused = true;
+                report.add_fault(cjin_report::ToolFault::from_text(&why).unwrap_or_else(cjin_report::ToolFault::internal));
                 report.findings.push(format!("{id} {level}: the store refused its receipt: {why}"));
                 Ok(Step::Blocked(format!("{level} did not hold in {id} (its receipt was refused: {why})")))
             }
@@ -158,7 +157,6 @@ impl Run<'_> {
         if !wide.is_empty() {
             let wide = crate::stored::stored(self.world, &self.scope, ROOT, level, &changed, wide, &files, true)?;
             stored.answered.extend(wide.answered);
-            stored.held.extend(wide.held);
             stored.to_run.extend(wide.to_run);
             stored.estimates.extend(wide.estimates);
             stored.rows.extend(wide.rows);
@@ -177,6 +175,7 @@ impl Run<'_> {
         let world = self.world;
         let mut launch = Launch {
             per_case: world.config.feedback.per_case.iter().cloned().collect(), candidates, left_out: self.scope.left_out.clone(),
+            left_out_folders: self.scope.left_out_folders.clone(),
             ..Launch::default()
         };
         launch.durations = to_run.iter().zip(durations).filter_map(|((case, _), ms)| Some((case.id.clone(), (*ms)?))).collect();

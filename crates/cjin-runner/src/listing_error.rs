@@ -1,4 +1,3 @@
-/// A refused source may name tests for diagnostics, never for proof.
 #[derive(Debug, Clone)]
 pub enum ListingError {
     Fatal(String),
@@ -6,3 +5,4 @@ pub enum ListingError {
 }
 
 mod from_string;
+mod stopped;
