@@ -43,3 +43,31 @@ fn a_reported_pytest_failure_is_kept_beside_a_result_for_an_id_not_asked_for() {
         }
     });
 }
+
+#[test]
+fn pytest_reports_skips_in_body_setup_and_collection() {
+    let module = "import pytest\npytest.skip('off', allow_module_level=True)\ndef test_one(): pass\ndef test_two(): pass\n";
+    for (source, names, expected) in [
+        ("import pytest\ndef test_skip(): pytest.skip('why')\ndef test_pass(): pass\n", vec!["skip", "pass"], vec!["skipped", "pass"]),
+        ("import pytest\n@pytest.mark.skip\ndef test_skip(): pass\ndef test_pass(): pass\n", vec!["skip", "pass"], vec!["skipped", "pass"]),
+        (module, vec!["one", "two"], vec!["skipped", "skipped"]),
+        (module, vec!["one"], vec!["skipped"]),
+    ] {
+        fixture("pytest", &["sample/test_a.py"], |ctx| {
+            std::fs::write(ctx.evaluator.top().join("sample/test_a.py"), source).unwrap();
+            let cases: Vec<_> = names.iter().map(|name| {
+                TestCase::parse(&format!("r:sample/test_a.py::test_{name}"), &ctx.config.runners[0]).unwrap()
+            }).collect();
+            let runner = Pytest::new(ctx);
+            let runs = match cases.as_slice() {
+                [one] => runner.run(one).map(|run| vec![run]),
+                _ => runner.run_file(&cases.iter().collect::<Vec<_>>()),
+            }.unwrap_or_else(|e| panic!("{source} {names:?}: {e:?}"));
+            assert_eq!(runs.iter().map(|r| r.outcome.as_str()).collect::<Vec<_>>(), expected, "{source} {names:?}");
+            for run in runs {
+                assert_eq!(run.reason, Some(cjin_runner::Reason::Reported), "{run:?}");
+                assert!(run.why.is_empty(), "{run:?}");
+            }
+        });
+    }
+}
