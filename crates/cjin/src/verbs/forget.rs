@@ -5,14 +5,19 @@ use ccsrv_db::OpenMode;
 use cjin_diff::diff_rows;
 use cjin_repo::Repository;
 use cjin_repo_git::Git;
-use cjin_store::groups_for;
+use cjin_store::{groups_for, Observation, Observations};
 
 pub(crate) fn forget(args: &[String]) -> i32 {
     let test = args.iter().find(|a| !a.starts_with("--"));
     let because = args.iter().position(|a| a == "--because").and_then(|i| args.get(i + 1));
     let (Some(test), Some(because)) = (test, because) else {
-        eprintln!("cjin: forget needs <test> --because \"<reason>\".");
-        return 3;
+        return super::problem(
+            Default::default(),
+            "4:forget needs <test> --because \"<reason>\".\n\
+             tool fault: usage; slower path: cjin forget --help",
+            false,
+            false,
+        );
     };
     let done = (|| -> Result<Option<usize>, String> {
         let ctx = open_context(true)?;
@@ -43,22 +48,16 @@ pub(crate) fn forget(args: &[String]) -> i32 {
                     continue;
                 }
                 let found = observations.get(&(test.clone(), key.clone())).into_iter().flatten();
-                let before = seen.len();
-                for observation in found {
-                    if observation.outcome == "error" && cjin_rows::skip("error", &db.output_for(&observation.id)?.unwrap_or_default()) {
-                        continue;
-                    }
-                    seen.push(observation);
-                }
-                if seen.len() > before {
-                    keys.push(key.clone());
-                }
+                collect_key(db, key, found, &mut seen, &mut keys)?;
             }
             let outcome = cjin_procedure::answer_of(&seen).map(|answer| answer.outcome);
             match outcome.as_deref() {
                 Some("error" | "disputed") => {}
-                Some(held) => return Ok(Err(format!("{test} has a {held}. forget clears only an error or a dispute."))),
-                None => return Ok(Ok(None)),
+                Some(held) => return Err(format!(
+                    "4:{test} has a {held}. forget clears only an error or a dispute.\n\
+                     tool fault: not-forgettable; slower path: prove after the change"
+                )),
+                None => return Ok(None),
             }
             let count = db.forget_test(test, &keys)?;
             call.or_missing(|| db.save_finding("forgotten", test, &[], because))?;
@@ -74,10 +73,26 @@ pub(crate) fn forget(args: &[String]) -> i32 {
             println!("forgot {n} observations of {test}.");
             0
         }
-        Ok(Err(refused)) => {
-            eprintln!("cjin: {refused}");
-            3
-        }
         Err(e) => super::problem(Default::default(), &e, false, false),
     }
+}
+
+fn collect_key<'a>(
+    db: &(impl Observations + ?Sized),
+    key: &str,
+    found: impl Iterator<Item = &'a Observation>,
+    seen: &mut Vec<&'a Observation>,
+    keys: &mut Vec<String>,
+) -> Result<(), String> {
+    let before = seen.len();
+    for observation in found {
+        if observation.outcome == "error" && cjin_rows::skip("error", &db.output_for(&observation.id)?.unwrap_or_default()) {
+            continue;
+        }
+        seen.push(observation);
+    }
+    if seen.len() > before {
+        keys.push(key.to_owned());
+    }
+    Ok(())
 }

@@ -28,13 +28,30 @@ fn forget_judges_every_matching_registration_together_and_clears_only_an_error_o
     ] {
         seed(&fixture, test, outcomes, "");
         let out = forget(&fixture, test);
-        assert_eq!(out.status.code(), Some(if cleared { 0 } else { 3 }), "{test}: {out:?}");
+        assert_eq!(out.status.code(), Some(if cleared { 0 } else { 4 }), "{test}: {out:?}");
         let left = fixture.store().observations_of(&[test.to_string()]).unwrap();
         assert_eq!(left.is_empty(), cleared, "{test}");
         if !cleared {
-            assert!(String::from_utf8_lossy(&out.stderr).contains("forget clears only an error or a dispute"), "{out:?}");
+            let stderr = String::from_utf8_lossy(&out.stderr);
+            assert!(stderr.contains("forget clears only an error or a dispute"), "{out:?}");
+            assert_eq!(
+                stderr.lines().rfind(|line| !line.is_empty()),
+                Some("tool fault: not-forgettable; slower path: prove after the change"),
+                "{test}"
+            );
         }
     }
+}
+
+#[test]
+fn forget_without_because_reports_usage() {
+    let fixture = Fixture::new();
+    let out = fixture.command().args(["forget", "p:x"]).output().unwrap();
+    assert_eq!(out.status.code(), Some(4), "{out:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&out.stderr).lines().rfind(|line| !line.is_empty()),
+        Some("tool fault: usage; slower path: cjin forget --help")
+    );
 }
 
 #[test]
@@ -66,7 +83,7 @@ fn forget_never_combines_results_recorded_for_different_code_into_a_dispute() {
     }
     drop(db);
     let out = forget(&fixture, test);
-    assert_eq!(out.status.code(), Some(3), "a pass of other code and a failure of this code made a dispute: {out:?}");
+    assert_eq!(out.status.code(), Some(4), "a pass of other code and a failure of this code made a dispute: {out:?}");
     assert!(String::from_utf8_lossy(&out.stderr).contains("has a fail"), "{out:?}");
     assert_eq!(fixture.store().observations_of(&[test.to_string()]).unwrap().len(), 2);
 }
@@ -85,7 +102,7 @@ fn forget_needs_every_claim_the_newest_result_carries_before_it_combines_results
     }
     drop(db);
     let out = forget(&fixture, test);
-    assert_eq!(out.status.code(), Some(3), "a pass that never saw a file disputed a failure that did: {out:?}");
+    assert_eq!(out.status.code(), Some(4), "a pass that never saw a file disputed a failure that did: {out:?}");
     assert!(String::from_utf8_lossy(&out.stderr).contains("has a fail"), "{out:?}");
     assert_eq!(fixture.store().observations_of(&[test.to_string()]).unwrap().len(), 2);
 }
