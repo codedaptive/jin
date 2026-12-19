@@ -43,7 +43,10 @@ pub(crate) fn forget(args: &[String]) -> i32 {
             for (key, rows) in regs.by_test.get(test).into_iter().flatten() {
                 if key_holds(cjin_diff::expand_groups(rows, &groups), &accumulated, &claimed, &now) {
                     let found = observations.get(&(test.clone(), key.clone())).into_iter().flatten();
-                    collect_key(db, key, found, &mut seen, &mut keys)?;
+                    if let Some(id) = collect_key(db, key, found, &mut seen, &mut keys)? {
+                        call.newest_missing(test, &format!("the output of its result {id} cannot be read"));
+                        return Ok(None);
+                    }
                 }
             }
             let outcome = cjin_procedure::answer_of(&seen).map(|answer| answer.outcome);
@@ -99,16 +102,15 @@ fn collect_key<'a>(
     found: impl Iterator<Item = &'a Observation>,
     seen: &mut Vec<&'a Observation>,
     keys: &mut Vec<String>,
-) -> Result<(), String> {
-    let before = seen.len();
-    for observation in found {
-        if cjin_rows::skip(&observation.outcome, || db.output_for(&observation.id))? {
-            continue;
+) -> Result<Option<String>, String> {
+    match cjin_store::counted(found, |id| db.output_for(id))? {
+        cjin_store::Counted::Kept(kept) => {
+            if !kept.is_empty() {
+                keys.push(key.to_owned());
+            }
+            seen.extend(kept);
+            Ok(None)
         }
-        seen.push(observation);
+        cjin_store::Counted::Missing(id) => Ok(Some(id)),
     }
-    if seen.len() > before {
-        keys.push(key.to_owned());
-    }
-    Ok(())
 }
