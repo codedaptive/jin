@@ -1,4 +1,3 @@
-//! Run the test-profile build once, then clean only packages with unverifiable cached outputs.
 use super::{cargo, compilation::Compilation, toolchain_env, Cargo};
 use cjin_tracer::Traced;
 use serde_json::Value;
@@ -15,10 +14,6 @@ pub(super) fn flags(ctx: &cjin_execution::Execution<'_>) -> Vec<String> {
 }
 
 impl Cargo<'_> {
-    /// Builds the packages `packages` (package ids) alone, never the workspace (ruling 42), keeping Cargo's package
-    /// selection, feature unification, profile and output location identical on retry. Listing alone builds no
-    /// example, but builds the library and the programs on their own: what tells a test module of any name from the
-    /// code it tests (ruling 77, the k13 review), when no `tests/` target has them built.
     pub(super) fn compile(&self, workspace: &Path, meta: &Value, packages: &[String]) -> Result<String, String> {
         let manifest = workspace.join("Cargo.toml").display().to_string();
         let mut args = ["build", "--profile", "test", "--tests", "--bins", "--examples", "--keep-going",
@@ -48,16 +43,13 @@ impl Cargo<'_> {
             if missing.is_empty() {
                 return Ok(trace.output);
             }
-            let mut clean = std::process::Command::new(cargo());
-            clean.envs(self.target_env());
-            clean.current_dir(self.ctx.evaluator.top()).args(["clean", "--profile", "test", "--manifest-path", &manifest]);
-            for package in missing {
+            let missing: Vec<_> = missing.into_iter().collect();
+            for package in &missing {
                 if !cleaned.insert(package.clone()) {
                     return Err(format!("no matching traced build reads after rebuilding {package}"));
                 }
-                clean.args(["-p", &package]);
             }
-            cjin_runner::run_bounded(&mut clean)?.output("cargo clean")?;
+            self.clean_packages(&manifest, &missing)?;
         }
     }
 

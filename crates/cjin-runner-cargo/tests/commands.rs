@@ -20,6 +20,8 @@ fn script(path: &Path, body: &str) {
 mod artifacts;
 #[path = "commands/build_inputs.rs"]
 mod build_inputs;
+#[path = "commands/dep_info_gone.rs"]
+mod dep_info_gone;
 #[path = "commands/rebuild.rs"]
 mod rebuild;
 #[path = "commands/libraries.rs"]
