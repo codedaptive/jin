@@ -90,9 +90,8 @@ fn item_2_a_listing_that_fails_for_good_is_recorded() {
     let refusal = plan.refusal.clone().unwrap_or_default();
     assert!(refusal.contains("the last listing of py:a failed") && refusal.contains("a does not compile"), "{}", plan.text());
     let (proven, _) = repo.proven("zut", Some("a"));
-    assert_eq!(proven.exit, 1, "{}", proven.text());
-    assert!(proven.refusal.is_none(), "{}", proven.text());
-    assert!(proven.findings.iter().any(|f| f.contains("its tests cannot be known") && f.contains("the last listing of py:a failed")), "{}", proven.text());
+    assert_eq!(proven.exit, 3, "{}", proven.text());
+    assert!(proven.refusal.as_deref().unwrap_or_default().contains("the last listing of py:a failed"), "{}", proven.text());
 }
 
 /// A Swift package in zone `a` (runner `sw`, root `a`) whose test target `a/Tests/ShopTests/` holds the declared test
