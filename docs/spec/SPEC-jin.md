@@ -1249,6 +1249,22 @@ it sits. That covers a path under a folder named `target`, `.build` or `.swiftpm
 `.git`, `.jj` or `.jin` at the top of the repository (the state of version control, and of Jin 1). Such a path is
 never an input, and never counted as a read of a file git does not track.
 
+A file git tracks is one in git's index. That one set decides everywhere a runner asks: a package's files, a doc
+test's file, what a build or a test read.
+
+A file git does not track, outside the paths set aside above, that a test, a build or a listing read is work the
+repository has not recorded yet. Such a run is used for its own call, and its verdict counts: a failure stops as any
+failure does.
+- **Nothing that read it is kept.** That means no result, no build reads, no listing (rule 11.6), and no receipt rests
+  on it. It holds for the unit that read the file and for every unit built from that unit. The next call runs it
+  again until git tracks the file.
+- **The file is named once.**
+- **A check of whether such a path is there,** without reading it (a `stat`, such as a program looked up on the
+  `PATH`), is an input like any other. It never makes the run one that read an untracked file.
+- **A lock or toolchain file** (`Cargo.lock`, `Package.resolved`, `rust-toolchain`) is passed over as a pinned tool
+  version, as rule 4.16 has it, only while git tracks it, whether it is on disk or gone. One that git does not track
+  is read as any untracked file.
+
 [creator, Bob, answer]
 
 11.9 A changed file that no runner covers is never proven. It never holds with no tests. A runner covers:
