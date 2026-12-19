@@ -2,7 +2,7 @@
 mod support;
 use ccsrv_db::OpenMode::{ReadOnly, Write};
 use cjin_rows::{Row, WT};
-use cjin_store::{Observations, RegistrationIndex, SavedRun};
+use cjin_store::{Newest, Observations, RegistrationIndex, SavedRun};
 use cjin_store_db::{open_store, store_path};
 use rusqlite::Connection;
 use std::collections::HashMap;
@@ -21,32 +21,39 @@ fn latest_keys_returns_only_the_newest_keys_for_requested_tests() {
         let tests = ["a".into(), "b".into(), "absent".into()];
         let latest = db.latest_keys(&tests).unwrap();
         assert_eq!(latest, db.registrations_of(&tests).unwrap().latest_key);
-        assert_eq!(latest, HashMap::from([("a".into(), "new".into()), ("b".into(), "with-rows".into())]));
+        assert_eq!(latest, HashMap::from([
+            ("a".into(), Newest::Usable("new".into())),
+            ("b".into(), Newest::Usable("with-rows".into())),
+        ]));
         assert!(db.latest_keys(&[]).unwrap().is_empty());
     });
 }
 
 #[test]
-fn latest_keys_passes_over_keys_whose_input_sets_are_gone() {
-    let dir = tempfile::tempdir().unwrap();
-    let db = open_store(dir.path(), "proof", Write).unwrap();
-    db.save_run(&run("old", "pass", &[Row::new(WT, "module", "one")])).unwrap();
-    db.save_run(&run("new", "pass", &[Row::new(WT, "module", "two")])).unwrap();
-    let tests = ["a".into()];
-    let regs = db.registrations_of(&tests).unwrap();
-    assert!(regs.by_test["a"].contains_key("old"));
-    assert!(regs.by_test["a"].contains_key("new"));
-    drop(db);
-    for (delete, expected) in [
-        ("DELETE FROM input_sets WHERE digest = (SELECT digest FROM input_links WHERE scope='test' AND owner='a' AND key='new')", HashMap::from([("a".into(), "old".into())])),
-        ("DELETE FROM input_sets", HashMap::new()),
+fn latest_keys_never_falls_back_from_an_unusable_newest_key() {
+    let delete_new = "DELETE FROM input_sets WHERE digest = (SELECT digest FROM input_links WHERE scope='test' AND owner='a' AND key='new')";
+    for (case, statements, expected) in [
+        ("new set gone", vec![delete_new], Some(Newest::Unusable)),
+        ("old set gone", vec!["DELETE FROM input_sets WHERE digest = (SELECT digest FROM input_links WHERE scope='test' AND owner='a' AND key='old')"], Some(Newest::Usable("new".into()))),
+        ("new row gone", vec!["DELETE FROM input_rows WHERE name='two'"], Some(Newest::Unusable)),
+        ("all sets gone", vec!["DELETE FROM input_sets"], Some(Newest::Unusable)),
+        ("tied newest, one set gone", vec!["UPDATE registrations SET time = 1700000000000 WHERE test='a'", delete_new], None),
     ] {
+        let dir = tempfile::tempdir().unwrap();
+        let db = open_store(dir.path(), "proof", Write).unwrap();
+        db.save_run(&run("old", "pass", &[Row::new(WT, "one", "one")])).unwrap();
+        db.save_run(&run("new", "pass", &[Row::new(WT, "two", "two")])).unwrap();
+        drop(db);
         let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
-        assert_eq!(sql.execute(delete, []).unwrap(), 1);
+        for statement in statements {
+            assert!(sql.execute(statement, []).unwrap() > 0, "{case}: {statement}");
+        }
         drop(sql);
         let db = open_store(dir.path(), "proof", ReadOnly).unwrap();
-        assert_eq!(db.latest_keys(&tests).unwrap(), expected);
-        assert_eq!(db.registrations_of(&tests).unwrap().latest_key, expected);
+        let tests = ["a".into()];
+        let expected: HashMap<_, _> = expected.into_iter().map(|value| ("a".into(), value)).collect();
+        assert_eq!(db.latest_keys(&tests).unwrap(), expected, "{case}");
+        assert_eq!(db.registrations_of(&tests).unwrap().latest_key, expected, "{case}");
     }
 }
 
@@ -56,7 +63,7 @@ fn latest_keys_answers_a_repeated_test_name_with_its_newest_key() {
         db.save_run(&run("old", "pass", &[])).unwrap();
         db.save_run(&run("new", "pass", &[])).unwrap();
         let tests = ["a".into(), "a".into()];
-        let newest = HashMap::from([("a".into(), "new".into())]);
+        let newest = HashMap::from([("a".into(), Newest::Usable("new".into()))]);
         assert_eq!(db.latest_keys(&tests).unwrap(), newest);
         assert_eq!(db.registrations_of(&tests).unwrap().latest_key, newest);
     });
