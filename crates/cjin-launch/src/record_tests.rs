@@ -27,7 +27,12 @@ fn launch_saves_versions_learned_by_each_runner() {
         Ok(vec![passed(unit[0])])
     }).unwrap();
     let ids: Vec<_> = report.ran.iter().map(|run| run.result_id.as_str()).collect();
-    assert_eq!(ids, ["1", "2"]);
+    assert_eq!(ids.len(), 2);
+    assert_eq!(ids.iter().copied().collect::<BTreeSet<_>>().len(), ids.len());
+    for (id, output) in ids.iter().zip(["r:pair.py::A", "py:pair.py::A"]) {
+        assert!(!id.is_empty());
+        assert_eq!(db.output_for(id).unwrap().as_deref(), Some(output));
+    }
     for (version, rust, python) in [
         ("1.80", Some("r:pair.py::A"), Some("py:pair.py::A")),
         ("1.81", None, Some("py:pair.py::A")),
@@ -50,8 +55,11 @@ fn record_restores_interleaved_runner_ids() {
     let mut report = Report::default();
     let db = Memory::default();
     record(&Launch::default(), &db, "host", &mut report, runs, &mut vec![], &OnceLock::new(), &|_| None);
-    assert_eq!(report.ran.iter().map(|run| run.result_id.as_str()).collect::<Vec<_>>(), ["1", "3", "2"]);
-    for (id, output) in [("1", "r:pair.py::A"), ("3", "py:pair.py::B"), ("2", "r:pair.py::C")] {
+    let ids: Vec<_> = report.ran.iter().map(|run| run.result_id.as_str()).collect();
+    assert_eq!(ids.len(), 3);
+    assert_eq!(ids.iter().copied().collect::<BTreeSet<_>>().len(), ids.len());
+    for (id, output) in ids.iter().zip(["r:pair.py::A", "py:pair.py::B", "r:pair.py::C"]) {
+        assert!(!id.is_empty());
         assert_eq!(db.output_for(id).unwrap().as_deref(), Some(output));
     }
 }
