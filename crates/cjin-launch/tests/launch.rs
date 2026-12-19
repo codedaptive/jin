@@ -76,7 +76,7 @@ fn fixture(errors: &[(&str, RunError)], expected: &[&str], calls: &[&str], exit:
     let observations = store.observations_of(&ids).unwrap();
     assert_eq!((index.len(), observations.len()), (expected.len(), expected.len()));
     for id in expected {
-        let key = &index[*id];
+        let cjin_store::Newest::Usable(key) = &index[*id] else { panic!("{id}: newest unusable") };
         assert_eq!(observations[&(id.to_string(), key.clone())][0].outcome, "pass");
     }
     assert_eq!(report.ran.len(), expected.len());
@@ -136,7 +136,8 @@ fn a_run_during_which_a_file_changed_is_pending_and_the_next_call_keeps_its_resu
     assert_eq!(exit_code(&second, launch.tracer_fault), 0);
     assert!(second.pending.is_empty());
     let index = store.registrations_of(&ids).unwrap().latest_key;
-    assert_eq!(store.observations_of(&ids).unwrap()[&("edit".to_string(), index["edit"].clone())][0].outcome, "pass");
+    let cjin_store::Newest::Usable(key) = &index["edit"] else { panic!("edit: newest unusable") };
+    assert_eq!(store.observations_of(&ids).unwrap()[&("edit".to_string(), key.clone())][0].outcome, "pass");
 }
 
 #[test]
@@ -232,7 +233,8 @@ fn unreported_single_test_is_an_error() {
             let index = store.registrations_of(&ids).unwrap().latest_key;
             let observations = store.observations_of(&ids).unwrap();
             assert!(index.contains_key("new"), "{label}: registration");
-            let saved = observations.get(&("new".to_string(), index["new"].clone()));
+            let cjin_store::Newest::Usable(key) = &index["new"] else { panic!("{label}: newest unusable") };
+            let saved = observations.get(&("new".to_string(), key.clone()));
             assert!(saved.is_some(), "{label}: observation");
             assert_eq!(saved.unwrap()[0].outcome, "error", "{label}: stored outcome");
             if outputs.is_empty() {
