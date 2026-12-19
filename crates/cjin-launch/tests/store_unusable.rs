@@ -123,6 +123,11 @@ impl Inventories for FailingStore {
     fn save_inventory(&self, source: &str, key: &str, rows: &[Row], tests: &[String], ignored: &[String]) -> Result<(), String> {
         self.check("save_inventory", true)?; self.memory.save_inventory(source, key, rows, tests, ignored)
     }
+    fn save_inventory_needing(
+        &self, source: &str, key: &str, rows: &[Row], tests: &[String], ignored: &[String], needs_features: Option<&[String]>,
+    ) -> Result<(), String> {
+        self.check("save_inventory_needing", true)?; self.memory.save_inventory_needing(source, key, rows, tests, ignored, needs_features)
+    }
 }
 
 impl History for FailingStore {
