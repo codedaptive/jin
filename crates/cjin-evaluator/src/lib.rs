@@ -2,6 +2,7 @@ mod evaluator;
 mod has_tracked;
 mod list_state;
 mod path_state;
+mod real_paths;
 mod rows_from_reads;
 mod set_aside;
 mod source;
