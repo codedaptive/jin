@@ -16,13 +16,17 @@ impl Memory {
         if read {
             self.deadline().spend(since);
         }
-        result.map_err(|error| {
+        let result = result.map_err(|error| {
             if call == "save_receipt" && error.starts_with(cjin_store::REFUSED_RECEIPT) {
                 return error;
             }
             self.2.get_or_init(|| Unusable::new(format!(
                 "{call}: {error}; the tests it would have answered run fresh"
             ))).to_string()
-        })
+        });
+        if let (false, Err(overrun)) = (read, self.deadline().check_save(call, since)) {
+            self.2.get_or_init(|| overrun);
+        }
+        result
     }
 }

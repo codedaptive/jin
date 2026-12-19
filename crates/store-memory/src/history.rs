@@ -39,7 +39,7 @@ impl History for Memory {
         })
     }
     fn update_faults(&self, completed: &[&str], faults: &Faults) -> Result<Faults, String> {
-        self.access("update_faults", true, |state| {
+        self.access("update_faults", false, |state| {
             let previous = state.faults.clone();
             state.findings.retain(|(kind, _, tests)| {
                 let Some([test]) = tests.as_deref() else { return true };
