@@ -26,6 +26,7 @@ pub fn id(file: &str) -> String {
 pub struct Repo {
     top: PathBuf,
     pub texts: BTreeMap<String, String>,
+    pub blobs: BTreeMap<String, String>,
     pub states: BTreeMap<String, String>,
     pub base: BTreeMap<String, String>,
     pub undeclared: Vec<String>,
@@ -90,7 +91,7 @@ impl Repo {
         ].into();
         let outcomes = TESTS.iter().map(|(f, _)| (id(f), "pass".to_string())).collect();
         Repo {
-            top, texts: BTreeMap::new(),
+            top, texts: BTreeMap::new(), blobs: BTreeMap::new(),
             ignored: Vec::new(), bounded: Vec::new(), include_ignored: false,
             base: states.clone(), states, undeclared: Vec::new(), declared: Vec::new(), reaches, notes: Vec::new(), stale: Vec::new(), outcomes,
             reasons: BTreeMap::new(), outputs: BTreeMap::new(), errors: BTreeMap::new(),
@@ -141,7 +142,15 @@ impl Repo {
         let mut files: Vec<TestFile> = TESTS.iter().map(|(f, l)| TestFile { path: f.to_string(), level: Some(l.to_string()) }).collect();
         files.extend(self.undeclared.iter().map(|f| TestFile { path: f.clone(), level: None }));
         files.extend(self.declared.iter().map(|(f, l)| TestFile { path: f.clone(), level: Some(l.clone()) }));
+        for (name, text) in self.texts.iter().filter(|(name, _)| !files.iter().any(|file| file.path == **name)) {
+            let path = self.top.join(name);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        }
         for file in &files {
+            if self.blobs.contains_key(self.state(&file.path).as_str()) {
+                continue;
+            }
             let path = self.top.join(&file.path);
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
             let text = self.texts.get(&file.path).cloned().unwrap_or_else(|| match &file.level {
@@ -163,6 +172,7 @@ impl Repo {
                 FileStates(self.states.clone()), [("HEAD".to_string(), FileStates(self.base.clone()))].into(),
             ),
             sparse: self.sparse.iter().cloned().collect(),
+            blobs: self.blobs.clone(),
             fails: self.git_fails.clone(),
         };
         let files: BTreeMap<String, Row> = if self.listing_rows {
@@ -259,6 +269,7 @@ impl Drop for Repo {
 struct SparseRepo {
     inner: repo_fake::Fake,
     sparse: BTreeSet<String>,
+    blobs: BTreeMap<String, String>,
     fails: BTreeMap<&'static str, String>,
 }
 
@@ -286,7 +297,10 @@ impl Repository for SparseRepo {
 
     fn blobs(&self, top: &Path, ids: &[String]) -> Result<BTreeMap<String, Vec<u8>>, String> {
         self.fail("blobs")?;
-        self.inner.blobs(top, ids)
+        let missing: Vec<String> = ids.iter().filter(|id| !self.blobs.contains_key(*id)).cloned().collect();
+        let mut blobs = self.inner.blobs(top, &missing)?;
+        blobs.extend(ids.iter().filter_map(|id| self.blobs.get(id).map(|bytes| (id.clone(), bytes.as_bytes().to_vec()))));
+        Ok(blobs)
     }
 
     fn left_out_files(&self, _: &Path) -> Result<BTreeSet<String>, String> {
