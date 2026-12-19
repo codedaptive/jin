@@ -3,6 +3,7 @@
 use std::ffi::{c_char, CStr};
 
 use crate::config::Config;
+use crate::env_var::env_var;
 use crate::path_base::path_base;
 use crate::substitute::Substitute;
 use crate::sys::AT_FDCWD;
@@ -74,11 +75,9 @@ fn record_tool(config: &Config, kind: u8, fields: [&[u8]; 4], launched: bool) {
             && !p.components().any(|c| c == std::path::Component::ParentDir);
         local(original_path) && (!require_tools || config.tools.as_deref().is_some_and(local))
     };
-    // The inner runner cleans its test's TMPDIR before the enclosing trace can
-    // rehash a stub there. Its own tools can be in a separate state folder.
     let generated = !outer.is_empty() && (
         owner.folder.parent().and_then(Path::parent).is_some_and(|temp| local_copy(temp, true))
-        || std::env::var_os("TMPDIR").is_some_and(|tmp| local_copy(Path::new(&tmp), false))
+        || env_var(c"TMPDIR").is_some_and(|tmp| local_copy(Path::new(&tmp), false))
     );
     if !generated && launched {
         return write_record(config, kind, &fields);

@@ -62,13 +62,6 @@ impl Receipts for Database {
                     store.upsert("receipt_children", values(&[("child", child), ("receipt", &id)], &[]), &keys(&["child", "receipt"]))
                         .map_err(Db::kit)?;
                 }
-                let released = super::prune_receipts::prune_receipts(store, &receipt.node, &receipt.level)?;
-                let tests: Vec<_> = released.keys().map(String::as_str).collect();
-                let mut held = super::held_results::held_results(store, &tests)?;
-                held.retain(|test, results| !released[test].is_subset(results));
-                if !held.is_empty() {
-                    super::prune::prune(store, &held, &[], None, Some(&released))?;
-                }
             }
             Ok(Ok(id.clone()))
         }).map_err(|e| self.failure("save_receipt", e))?;

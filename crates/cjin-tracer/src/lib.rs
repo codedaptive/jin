@@ -36,6 +36,7 @@ pub struct Traced {
     pub code: Option<i32>,
     pub processes: std::collections::BTreeMap<u32, Process>,
     pub why: String,
+    pub told: bool,
     pub over_limit: bool,
     pub quiet: bool,
     pub output: String,
@@ -45,7 +46,6 @@ pub struct Traced {
     pub reads: BTreeSet<PathBuf>,
     pub kinds: std::collections::BTreeMap<PathBuf, &'static str>,
     pub programs: std::collections::BTreeMap<PathBuf, String>,
-    pub leftovers: Vec<u32>,
     pub unseen: Vec<String>,
 }
 

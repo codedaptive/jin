@@ -2,14 +2,12 @@ mod is_build_output;
 pub use is_build_output::is_build_output;
 mod left_out_read;
 pub use left_out_read::left_out_read;
-mod protected;
-mod untraced_only;
+mod skip;
+pub use skip::skip;
 mod row_source;
 pub use row_source::RowSource;
 pub mod session;
 mod settled;
-pub use protected::PROTECTED;
-pub use untraced_only::untraced_only;
 pub use settled::{settled, COMPILER_ENV};
 use sha1::{Digest, Sha1};
 use std::collections::BTreeSet;
@@ -71,6 +69,7 @@ impl Row {
 
 /// Path states for missing entries and directories.
 pub const ABSENT: &str = "-";
+pub const UNCHECKED: &str = "unchecked";
 pub const DIRECTORY: &str = "d";
 
 /// The git blob id of `bytes`: the SHA-1 of `blob <length>\0` and the bytes, in hex, as `git hash-object` gives.

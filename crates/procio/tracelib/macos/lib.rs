@@ -9,6 +9,7 @@
 
 mod await_start;
 mod config;
+mod env_var;
 mod executable_path;
 mod hook_access;
 mod hook_create;

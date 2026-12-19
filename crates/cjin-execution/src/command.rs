@@ -11,4 +11,5 @@ pub struct Command {
     pub graph: Option<(String, Vec<Row>)>,
     pub quiet: Option<std::time::Duration>,
     pub grace: std::time::Duration,
+    pub untracked: Vec<String>,
 }
