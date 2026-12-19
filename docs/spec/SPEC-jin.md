@@ -337,6 +337,19 @@ pass, never a failure and never an error.
 
 The reason changes no outcome. [Bob]
 
+4.25 A path Jin may not read is unreadable, never absent. A file whose bytes Jin may not read, or a path in a folder
+Jin may not search, has a state of its own: unreadable. A permission problem is never a removal, and Jin never reports
+it as one.
+
+- **It is never the same between calls.** Jin cannot show that what it cannot read is unchanged, so an unreadable
+  state never compares the same, not even to an earlier unreadable state. A result, a receipt or a listing that
+  depends on such a path does not hold at the next call. Its tests run fresh where they are picked (rule 12.3).
+- **While a run runs, it is no change.** A path that stays unreadable from the start of a run to its end is not a file
+  that changed while the run ran (rule 12.2), so the run is kept: a failure stands (rule 4.21), and a pass is saved but
+  holds at no later call, as above. A path that becomes readable or unreadable during the run has changed.
+- **It is never a fault, and is said once.** Each call names each unreadable path once, with the tests that depend on
+  it. [answer]
+
 ## 5. The procedure
 
 5.1 One procedure runs at every level:
@@ -1359,6 +1372,7 @@ The feedback, by the rule that makes it:
 | A partial receipt: how many tests were left out, by cause (an undeclared test with no level to run at, a test that cannot be placed, a test whose inputs a sparse folder does not hold) | 4.6 |
 | Each picked test whose inputs the sparse folder does not hold, left out, by name | 4.9 |
 | How many tests Jin could not place; each one left out, by name | 7.5 |
+| Each path Jin may not read, once, with the tests that depend on it | 4.25 |
 | Why a test above a zone reruns where code goes around the interface | 7.3 |
 | A note from Ting, as Ting gave it | 7.7 |
 | A wide run: `full set, Ting not used: <reason>`, before the run and in its last line | 7.8 |
