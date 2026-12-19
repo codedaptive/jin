@@ -86,8 +86,8 @@ fn swift_lists_and_runs_xctest_and_swift_testing_untraced_by_exact_id() {
         assert!(!members.iter().any(|r| r.name.ends_with("Package.resolved") || r.name == "swift.log"), "{members:?}");
         assert!(!result.rows.iter().any(|r| r.kind == cjin_rows::WT), "an untraced run claims reads: {:?}", result.rows);
         match runner.run(&case(&format!("{ID}_missing"))) {
-            Err(RunError::Unknown { message, .. }) => assert!(message.contains("testCents_missing"), "{message}"),
-            other => panic!("unknown test accepted: {other:?}"),
+            Err(RunError::Gone { message }) => assert!(message.contains("testCents_missing"), "{message}"),
+            other => panic!("expected a gone test: {other:?}"),
         }
         grouped::check_group(&runner, &config, ID, BAD);
         assert_passed(&runner.run(&case(MORE)).unwrap());

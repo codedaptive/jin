@@ -3,7 +3,7 @@ use cjin_cases::RunnerConfig;
 use std::{collections::BTreeMap, sync::atomic::Ordering};
 
 impl Swift<'_> {
-    pub(crate) fn build(&self, runner: &RunnerConfig, package: &Package) -> Result<BTreeMap<String, String>, String> {
+    pub(crate) fn build(&self, runner: &RunnerConfig, package: &Package, reason: &str) -> Result<BTreeMap<String, String>, String> {
         if let Some(done) = self.built.lock().unwrap_or_else(|e| e.into_inner()).get(&package.root) {
             return done.clone();
         }
@@ -21,9 +21,9 @@ impl Swift<'_> {
         self.builds.prune(&package.root, &now).map_err(|e| format!("4:{scratch}: {e}"))?;
         let jobs = self.jobs.load(Ordering::Relaxed).max(1).to_string();
         let cwd = self.ctx.evaluator.top().join(&package.root);
-        let done = command::run(&swift, &["build", "--build-tests", "--scratch-path", &scratch, "--jobs", &jobs], &cwd)
+        let done = command::run(&swift, &["build", "--build-tests", "--scratch-path", &scratch, "--jobs", &jobs], &cwd, reason)
             .map(|_| before).map_err(|e| {
-                if e.starts_with("4:") || cjin_runner::at_bound(&e) {
+                if e.starts_with("4:") || cjin_runner::at_bound(&e) || cjin_runner::ended_by_stop(&e) {
                     return e;
                 }
                 format!("the Swift build of the tests of {} failed: {e}", shown(&package.root))

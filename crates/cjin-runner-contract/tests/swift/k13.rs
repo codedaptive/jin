@@ -3,13 +3,12 @@
 //! covers is SwiftPM's membership, and the failures a run stopped early said on its console are all kept.
 use super::fake::{config, driver, tree, Answer};
 use super::*;
+use cjin_runner::Reason;
 use cjin_runner_swift::Swift;
 use std::fs;
 use std::path::Path;
 
-/// Package `app`: library A, and test target ATests, built from `Tests/ATests/Main/T.swift`, whose manifest lists its
-/// sources (`Main`) when `listed`. `run` runs its tests. `check` gets the runner of one invocation and its config.
-fn package(top: &Path, listed: bool, run: &str, check: impl FnOnce(&Swift, &RunnerConfig)) {
+fn package(top: &Path, listed: bool, list: &str, run: &str, check: impl FnOnce(&Swift, &RunnerConfig)) {
     let visible = tree(top, &[
         ("app/Package.swift", "// the package\n"),
         ("app/Sources/A/A.swift", "public func a() -> Int { 1 }\n"),
@@ -22,13 +21,46 @@ fn package(top: &Path, listed: bool, run: &str, check: impl FnOnce(&Swift, &Runn
     let dumped = format!(r#"{{"dependencies": [], "products": [], "targets": [
         {{"name": "ATests", "type": "test", "path": null, "exclude": []{sources}, "dependencies": [{{"byName": ["A", null]}}]}},
         {{"name": "A", "type": "regular", "path": null, "exclude": [], "dependencies": []}}]}}"#);
-    let (program, _) = driver(top, &[Answer { root: "app", described: Some(described.into()), dumped: Some(dumped) }], "", run);
+    let (program, _) = driver(top, &[Answer { root: "app", described: Some(described.into()), dumped: Some(dumped) }], list, run);
     let (runner_config, jin) = config(&["app"], &program);
     let state = top.join("state");
     let evaluator = Evaluator::new(top).excluding(state.clone());
     let ctx = Execution { config: &jin, tracked: &visible, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None };
     let ting = ting_fake::Fake::default();
     check(&Swift::new(ctx, &visible, Some(&ting), 1), &runner_config);
+}
+
+#[test]
+fn a_silent_single_run_is_gone_only_when_no_longer_listed() {
+    let id = "r:app/Tests/ATests/Main/T.swift::ATests.ATests/testT";
+    #[derive(Debug)]
+    enum Expected { Unknown, Gone, Fatal, Bounded }
+    let bound = "echo 'swift test list was stopped at the bound --within gave this invocation' >&2\nexit 1\n";
+    for (list, hook, expected) in [
+        ("ATests.ATests/testT\n", None, Expected::Unknown),
+        ("", None, Expected::Gone),
+        ("", Some("exit 1\n"), Expected::Fatal),
+        ("", Some(bound), Expected::Bounded),
+    ] {
+        let tmp = tempfile::tempdir().unwrap();
+        let top = tmp.path().canonicalize().unwrap();
+        package(&top, false, list, "exit 3\n", |runner, config| {
+            if let Some(hook) = hook {
+                fs::write(top.join("fake-swift/list.sh"), hook).unwrap();
+            }
+            match (expected, runner.run(&case("ATests/testT", config))) {
+                (Expected::Unknown, Err(RunError::Unknown { message, reason: Reason::Exit(3) })) => {
+                    assert_eq!(message, format!("unknown test {id}"));
+                }
+                (Expected::Gone, Err(RunError::Gone { message })) => assert!(message.contains(id), "{message}"),
+                (Expected::Fatal, Err(RunError::Fatal(message))) => assert!(message.starts_with("4:"), "{message}"),
+                (Expected::Bounded, Err(RunError::Bounded { message, kept })) => {
+                    assert!(cjin_runner::at_bound(&message) && !message.starts_with("4:") && kept.is_empty(), "{message}");
+                }
+                other => panic!("listing {list:?}: {other:?}"),
+            }
+        });
+    }
 }
 
 /// The test of ATests whose Swift id is `id`.
@@ -42,7 +74,7 @@ fn kept(run: &str, names: &[&str]) -> Vec<Option<TestRun>> {
     let tmp = tempfile::tempdir().unwrap();
     let top = tmp.path().canonicalize().unwrap();
     let mut out = None;
-    package(&top, false, &format!("{run}kill -9 $$\n"), |runner, config| {
+    package(&top, false, "", &format!("{run}kill -9 $$\n"), |runner, config| {
         let cases: Vec<TestCase> = names.iter().map(|name| case(name, config)).collect();
         out = Some(match runner.run_file(&cases.iter().collect::<Vec<_>>()) {
             Ok(runs) if runs.len() == names.len() => runs.into_iter().map(Some).collect(),
@@ -68,7 +100,7 @@ fn a_file_swiftpm_does_not_build_leaves_what_its_target_covers_as_it_was() {
     let run = "echo \"Test Case '-[ATests.ATests testT]' started.\"\necho \"Test Case '-[ATests.ATests testT]' passed (0.001 seconds).\"\n";
     let covered = || {
         let mut members = Vec::new();
-        package(&top, true, run, |runner, config| {
+        package(&top, true, "", run, |runner, config| {
             let result = runner.run(&case("ATests/testT", config)).unwrap_or_else(|e| panic!("{e:?}"));
             members = result.group.expect("what the test target is built from").2;
         });
@@ -135,7 +167,7 @@ echo "Test Case '-[ATests.ATests testA]' passed (0.001 seconds)."
 echo "Test Case '-[ATests.ATests testS]' started."
 echo "Test Case '-[ATests.ATests testS]' skipped (0.001 seconds)."
 {ending}"#);
-        package(&top, false, &run, |runner, config| {
+        package(&top, false, "", &run, |runner, config| {
             let result = runner.run_file(&[&case("ATests/testA", config), &case("ATests/testS", config)]);
             if ending.is_empty() {
                 let runs = result.unwrap();
@@ -154,7 +186,7 @@ echo "Test Case '-[ATests.ATests testS]' skipped (0.001 seconds)."
 echo "Test Case '-[ATests.ATests testS]' skipped (0.001 seconds)."
 exit 1
 "#;
-    package(&top, false, run, |runner, config| {
+    package(&top, false, "", run, |runner, config| {
         let alone = runner.run(&case("ATests/testS", config)).unwrap_or_else(|e| panic!("{e:?}"));
         assert_eq!((alone.outcome.as_str(), &alone.reason), ("error", &Some(cjin_runner::Reason::Unclear)), "{alone:?}");
     });
