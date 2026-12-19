@@ -41,6 +41,11 @@ pub fn run(cmd: &Cmd) -> Result<Output, ProcError> {
         stop(&mut child, &tree);
         return Err(spawn_failed(cmd, io::Error::other("a standard stream was not piped")));
     };
+    #[cfg(unix)]
+    let fds = {
+        use std::os::fd::AsRawFd;
+        [stdout.as_raw_fd(), stderr.as_raw_fd()]
+    };
     let writer = spawn_writer(stdin, cmd.stdin.clone());
     let (out, out_bytes) = spawn_reader(stdout);
     let (err, err_bytes) = spawn_reader(stderr);
@@ -50,6 +55,18 @@ pub fn run(cmd: &Cmd) -> Result<Output, ProcError> {
     };
     let grace = cmd.timeout.map_or(PIPE_GRACE, |after| PIPE_GRACE.min(after.saturating_sub(start.elapsed())));
     let drained = crate::drain_pipes(|| out.is_finished() && err.is_finished(), grace);
+    let held_open = if drained {
+        None
+    } else {
+        #[cfg(unix)]
+        let holders = {
+            let found = crate::read_holders(&fds);
+            if out.is_finished() && err.is_finished() { Vec::new() } else { found }
+        };
+        #[cfg(not(unix))]
+        let holders = Vec::new();
+        crate::held_open_line_by([cmd.program.to_string_lossy().as_ref()], &holders)
+    };
     for handle in [out, err, writer] {
         settled(handle).map_err(|io| spawn_failed(cmd, io))?;
     }
@@ -57,7 +74,6 @@ pub fn run(cmd: &Cmd) -> Result<Output, ProcError> {
     if let (false, Some(job)) = (drained, &tree) {
         job.release();
     }
-    let held_open = (!drained).then(|| crate::held_open_line([cmd.program.to_string_lossy().as_ref()])).flatten();
     Ok(Output { code: status.code(), stdout: taken(&out_bytes), stderr: taken(&err_bytes), held_open })
 }
 

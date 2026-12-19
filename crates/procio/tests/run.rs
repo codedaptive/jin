@@ -220,10 +220,11 @@ fn run_returns_while_a_grandchild_holds_both_pipes() {
         assert_eq!(out.code, Some(3));
         assert_eq!(out.stdout, b"out\n");
         assert_eq!(out.stderr, b"err\n");
-        assert_eq!(
-            out.held_open,
-            Some("sh exited with its output held open by a process it left; what came later was not read".to_string())
-        );
+        let line = out.held_open.unwrap();
+        assert!(line.starts_with("sh exited with its output held open by processes it left ("));
+        assert!(line.contains(&format!("sh, pid {pid}")));
+        assert!(line.contains("sleep, pid "));
+        assert!(line.ends_with("); what came later was not read"));
     }
 }
 
