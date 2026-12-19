@@ -3,6 +3,15 @@ use cjin_store::Unusable;
 use store_memory::Memory;
 
 #[test]
+fn unusable_reason_latches_on_read() {
+    let memory = Memory::default();
+    let store = MissingStore::new(&memory);
+    assert_eq!(store.unusable_reason(), None);
+    store.read::<()>(|_| Err(format!("lookup: {}", Unusable::new("deadline"))));
+    assert_eq!(store.unusable_reason().as_deref(), Some("deadline"));
+}
+
+#[test]
 fn read_write_and_report_by_store_state() {
     let tagged = || format!("lookup: {}", Unusable::new("deadline"));
     for (read, write, value, saved, reason, stopped) in [
