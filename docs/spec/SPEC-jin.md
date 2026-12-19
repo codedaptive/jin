@@ -1044,6 +1044,13 @@ the process ends, so taking it is the check, and it needs no process id or start
 mark only when nothing reads the lock file's presence or contents as work in progress. A Jin that takes a lock a dead
 process held still removes what that process left half made. [answer]
 
+A marker file written, read and removed only while its writer holds such a lock does not mark work in progress. An
+example is the `FILLING` file in a cache or build folder being filled. A Jin can only see the marker after it has
+taken the lock, and taking the lock proves the writer has gone. So the marker means only that something was left half
+made, and it needs no process id or start time. A Jin holding the lock that finds such a marker clears it and what was
+half made, then goes on. A marker written or read without the lock is a mark under this rule's first paragraph.
+[answer]
+
 ## 11. Runners and languages
 
 11.1 A runner lists the tests of its tool and runs the ones Jin selects. Jin runs Cargo, pytest and Swift. The
