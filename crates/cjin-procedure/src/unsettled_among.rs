@@ -1,4 +1,5 @@
 use crate::stored_answer::stored_answer;
+use crate::stored_result::StoredResult;
 use crate::World;
 use std::collections::BTreeSet;
 
@@ -14,7 +15,7 @@ pub(crate) fn unsettled_among(world: &World, prefixes: &[String]) -> Result<BTre
             continue;
         }
         let answer = stored_answer(seen, |id| world.store.output_for(id)).map_err(|e| format!("4:{e}"))?;
-        if answer.is_some_and(|answer| answer.outcome != "pass") {
+        if matches!(answer, StoredResult::Answer(answer) if answer.outcome != "pass") {
             unsettled.insert(test.clone());
         }
     }
