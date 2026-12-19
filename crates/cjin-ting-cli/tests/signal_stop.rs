@@ -35,7 +35,7 @@ fn background_sync(dir: &std::path::Path) -> String {
 fn stop_ends_the_in_flight_call_and_the_background_sync_and_prevents_another() {
     let early_dir = tempfile::tempdir().unwrap();
     let early_pid = background_sync(early_dir.path());
-    cjin_ting_cli::end_watched_syncs();
+    assert_eq!(cjin_ting_cli::end_watched_syncs(), 1, "end_watched_syncs did not count the one background sync it ended");
     assert!(!alive(&early_pid), "end_watched_syncs left the background sync {early_pid} running with no stop requested");
     let sync_dir = tempfile::tempdir().unwrap();
     let sync_pid = background_sync(sync_dir.path());
@@ -73,7 +73,7 @@ fn stop_ends_the_in_flight_call_and_the_background_sync_and_prevents_another() {
     assert!(gone(pid.trim()), "process {} outlived the stopped call", pid.trim());
     cjin_ting_cli::end_watched_syncs();
     assert!(!alive(&sync_pid), "the background sync {sync_pid} outlived end_watched_syncs");
-    cjin_ting_cli::end_watched_syncs();
+    assert_eq!(cjin_ting_cli::end_watched_syncs(), 0, "end_watched_syncs counted a sync already ended");
 
     let absent = CliTing::new(dir.path().join("absent-ccting"), dir.path());
     let error = absent.reach(&["a.rs".into()]).expect_err("a call must not start after a stop");
