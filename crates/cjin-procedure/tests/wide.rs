@@ -89,8 +89,8 @@ fn stops_do_not_start_a_wide_proof() {
 fn placement_stop_keeps_the_walk_report() {
     let stop = "ccting reach was ended because Jin was told to stop, with every process it started; nothing it printed was kept. The same command runs it again.";
     let mut failures = Vec::new();
-    for (file, fault, error, exit, refusal, stopped) in [
-        ("a/src.py", true, Other(stop.into()), 4, Some("py:b: b listing"), true),
+    for (file, fault, error, exit, finding, stopped) in [
+        ("a/src.py", true, Other(stop.into()), 4, Some("py:b: b listing was stopped at the 360 s deadline, with every process it started."), true),
         ("a/src.py", false, Other(stop.into()), 5, None, true),
     ] {
         let mut repo = Repo::new();
@@ -101,10 +101,7 @@ fn placement_stop_keeps_the_walk_report() {
         }
         repo.placement_error = Some(error);
         let (report, result) = repo.prove("zut", None, false, false);
-        let kept = match refusal {
-            Some(token) => report.refusal.as_deref().is_some_and(|line| line.contains(token)),
-            None => report.refusal.is_none(),
-        };
+        let kept = report.refusal.is_none() && finding.is_none_or(|line| report.findings.iter().any(|f| f == line));
         if result.is_err() || report.exit != exit || report.wide.is_some() || !kept
             || report.findings.iter().any(|line| line == stop) != stopped {
             failures.push(format!("{file} fault={fault}: expected exit {exit}, got {}; wide {:?}; {result:?} {}", report.exit, report.wide, report.text()));

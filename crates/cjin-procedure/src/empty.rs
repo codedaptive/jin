@@ -24,7 +24,7 @@ impl Run<'_> {
                 let holding: Vec<&String> = self.wants.get(&(id.clone(), level.clone())).into_iter().flatten()
                     .filter(|source| source.split_once(':').is_some_and(|(_, target)| within(&[target.to_string()], file)))
                     .collect();
-                if holding.is_empty() || holding.iter().any(|source| self.failed.contains(*source)) {
+                if holding.is_empty() || holding.iter().any(|source| self.failed.contains(*source) || self.bounded.contains(*source)) {
                     continue;
                 }
                 let sources: Vec<&str> = holding.iter().map(|s| s.as_str()).collect();
