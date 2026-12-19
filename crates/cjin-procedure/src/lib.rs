@@ -99,6 +99,7 @@ mod unknown_level;
 mod unknown_level_tests;
 mod unrun_ignored;
 mod unsettled_among;
+mod unsettled_declarations;
 mod unzoned_level;
 #[cfg(test)]
 mod unzoned_level_tests;

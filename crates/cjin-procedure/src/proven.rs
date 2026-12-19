@@ -36,7 +36,8 @@ fn check_receipts(
     world: &World, level: &str, zone: Option<&str>, report: &mut Report, bounded: &BoundedRows<'_>,
 ) -> Result<(), String> {
     let ask = Ask { level: level.to_string(), zone: zone.map(String::from), base: "HEAD".into(), full: true, ..Ask::default() };
-    let scope = Scope::for_receipts(world, &ask)?;
+    let mut scope = Scope::for_receipts(world, &ask)?;
+    crate::unsettled_declarations::read_unsettled_declarations(world, &mut scope)?;
     let ignored = crate::ignored::stored_ignored(world)?;
     let mut unsettled = crate::failing::unsettled(world, &scope)?;
     unsettled.retain(|test| !ignored.contains(test));

@@ -110,10 +110,15 @@ fn open<'a>(
     world: &'a World<'a>, missing: &'a MissingStore<'a>, bound: &'a BoundedRows<'a>, ask: &'a Ask, wide: Option<String>,
     report: &mut Report,
 ) -> Result<Run<'a>, String> {
-    let scope = Scope::open(world, ask, wide, &mut report.findings)?;
+    let mut scope = Scope::open(world, ask, wide, &mut report.findings)?;
     report.wide = scope.wide.clone();
+    let mut unsettled = if scope.changed.is_empty() {
+        BTreeSet::new()
+    } else {
+        crate::unsettled_declarations::read_unsettled_declarations(world, &mut scope)?;
+        crate::failing::unsettled(world, &scope)?
+    };
     let ignored = crate::ignored::stored_ignored(world)?;
-    let mut unsettled = if scope.changed.is_empty() { BTreeSet::new() } else { crate::failing::unsettled(world, &scope)? };
     if !ask.include_ignored {
         unsettled.retain(|test| !ignored.contains(test));
     }

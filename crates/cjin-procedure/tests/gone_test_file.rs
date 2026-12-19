@@ -1,6 +1,6 @@
 // codechi:test zit
 mod stand_ins;
-use cjin_store::Receipts;
+use cjin_store::{Observations, Receipts, SavedRun};
 use stand_ins::{id, ran, Repo};
 
 #[test]
@@ -51,4 +51,31 @@ fn a_test_whose_file_is_gone_is_neither_held_nor_answered_nor_refused() {
             assert!(proven.receipts.is_empty(), "{name}: {}", proven.text());
         }
     }
+}
+
+#[test]
+fn proven_reports_a_stored_failure_in_an_unlisted_unchanged_repo_test() {
+    let mut repo = Repo::new();
+    let test = id("top/test_all.py");
+    repo.outcomes.remove(&test);
+    repo.edit("a/src.py", "2");
+    let (first, result) = repo.prove("rit", None, false, true);
+    result.unwrap();
+    assert_eq!(first.exit, 0, "{}", first.text());
+    let original = std::mem::take(&mut repo.store);
+    for (node, level) in [("zone:a", "zut"), ("zone:b", "zut"), ("zone:a", "zit"), ("zone:b", "zit"), ("repo", "rit")] {
+        if let Some(receipt) = original.latest_receipt(node, level).unwrap() {
+            repo.store.save_receipt(&receipt).unwrap();
+        }
+    }
+    assert!(repo.store.latest_receipt("repo", "rit").unwrap().is_some());
+    repo.store.save_run(&SavedRun {
+        test: &test, key: "current", rows: &[], duration_ms: 1, platform: "test", outcome: "fail",
+        output: "failure", caller: "prove", group: None,
+    }).unwrap();
+    let (report, result) = repo.proven("rit", None);
+    result.unwrap();
+    let text = report.text();
+    assert!(report.findings.iter().any(|line| line.contains("not proven: repo rit")
+        && line.contains(&test) && line.contains("has a stored fail for the code now")), "{text}");
 }
