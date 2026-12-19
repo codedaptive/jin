@@ -106,7 +106,12 @@ mod root_reads;
 mod list_doctests;
 mod pinned_elsewhere;
 mod rows_from_dep_info;
+mod no_wrappers;
+#[cfg(test)]
+mod no_wrappers_tests;
+mod run_cargo;
 mod run_command;
+mod wrappers;
 mod runner_for_cargo;
 mod validated_copy;
 mod workspace_meta;

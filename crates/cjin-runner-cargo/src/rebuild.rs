@@ -30,7 +30,7 @@ impl Cargo<'_> {
         }
         if self.reads.is_none() {
             let args: Vec<_> = args.iter().map(String::as_str).collect();
-            let output = super::run_command::run_command_in(&cargo(), &args, self.ctx.evaluator.top(), &self.target_env(workspace), reason)?;
+            let output = super::run_cargo::run_cargo(&args, self.ctx.evaluator.top(), &self.target_env(workspace), reason)?;
             return Ok((super::library::archives(&output, None)?, BTreeSet::new(), Default::default()));
         }
         let mut cleaned = BTreeSet::new();
@@ -56,7 +56,7 @@ impl Cargo<'_> {
 
     fn trace_build(&self, workspace: &Path, args: &[String], reason: &str) -> Result<(Traced, bool), String> {
         let mut keep = flags(&self.ctx);
-        keep.retain(|key| !WRAPPERS.contains(&key.as_str()));
+        keep.retain(|key| !super::wrappers::WRAPPERS.contains(&key.as_str()));
         keep.extend(["CARGO_TARGET_DIR", "CARGO_BUILD_TARGET_DIR", "CARGO_NET_OFFLINE", "CARGO_BUILD_TARGET",
             "CARGO_INCREMENTAL", "SDKROOT", "MACOSX_DEPLOYMENT_TARGET"].map(String::from));
         let mut env = build_env();
@@ -88,15 +88,10 @@ impl Cargo<'_> {
 
 const BUILD_TOOLS: &[&str] = &["ld", "ld64", "xcrun", "ar", "ranlib", "libtool", "strip", "dsymutil", "codesign"];
 
-/// The variables that put a wrapper around rustc; the traced build clears each.
-const WRAPPERS: [&str; 3] = ["RUSTC_WRAPPER", "RUSTC_WORKSPACE_WRAPPER", "CARGO_BUILD_RUSTC_WRAPPER"];
-
 /// Cargo's doctest listing must use the same compiler and linker as the traced build.
 pub(super) fn build_env() -> Vec<(String, String)> {
     let mut env = toolchain_env();
-    // A compiler wrapper (sccache, a cache server) compiles outside the traced process tree, or not at all on a hit:
-    // the build would have no compiler trace. The traced build runs rustc itself.
-    env.extend(WRAPPERS.iter().map(|key| (key.to_string(), String::new())));
+    env.extend(super::no_wrappers::no_wrappers());
     // A prior incremental session has no Cargo artifact or recorded inputs.
     env.push(("CARGO_INCREMENTAL".into(), "0".into()));
     if cfg!(target_os = "macos") {
