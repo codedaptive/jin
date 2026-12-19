@@ -113,6 +113,9 @@ mod run_cargo;
 mod run_command;
 mod wrappers;
 mod runner_for_cargo;
+mod toolchain_env;
+#[cfg(test)]
+mod toolchain_env_tests;
 mod validated_copy;
 mod workspace_meta;
 mod off_by_default;
@@ -131,7 +134,8 @@ use rows_from_dep_info::rows_from_dep_info;
 use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
-use validated_copy::{toolchain_env, validated_copy};
+use toolchain_env::toolchain_env;
+use validated_copy::validated_copy;
 pub struct Cargo<'a> {
     ctx: Execution<'a>,
     reads: Option<&'a (dyn cjin_store::BuildReads + Sync)>,
