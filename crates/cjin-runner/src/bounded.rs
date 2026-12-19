@@ -37,6 +37,7 @@ pub enum Waited {
 pub fn wait_watched(child: &mut Child, limit: Duration, quiet: Option<(&Watch, Duration)>) -> Result<Waited, String> {
     let end = Instant::now() + limit;
     let mut family = crate::Family::default();
+    family.hold(child);
     let mut next_look = Instant::now();
     loop {
         if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
@@ -69,7 +70,6 @@ pub fn stop_tree(child: &mut Child) {
 }
 
 fn stop_family(child: &mut Child, family: &mut crate::Family) {
-    #[cfg(unix)]
     family.end(child.id());
     #[cfg(unix)]
     if let Ok(pid) = libc::pid_t::try_from(child.id()) {
