@@ -1,6 +1,6 @@
+use super::discard::discard;
 use std::fs;
 use std::path::Path;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 pub(super) fn sweep_work(state: &Path) {
     let work = state.join("cargo-work");
@@ -10,24 +10,36 @@ pub(super) fn sweep_work(state: &Path) {
             continue;
         }
         let dir = entry.path();
-        let Ok(marker) = fs::read_to_string(dir.join(".cjin-folder")) else { continue };
-        let Some(top) = marker.lines().next().filter(|s| !s.is_empty()) else { continue };
-        if !matches!(Path::new(top).try_exists(), Ok(false)) {
-            continue;
-        }
-        let Ok(_lock) = lock_work(&dir) else { continue };
-        let nanos = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();
-        let old = work.join(format!(".old-{}-{}-{nanos}", entry.file_name().to_string_lossy(), std::process::id()));
-        if fs::rename(&dir, &old).is_ok() {
-            let _ = fs::remove_dir_all(old);
-        }
+        let name = entry.file_name();
+        let Ok(_lock) = lock_work(&dir, name.as_encoded_bytes().starts_with(b".old-")) else { continue };
+        discard(&dir, &work, &name.to_string_lossy());
     }
 }
 
-fn lock_work(dir: &Path) -> std::io::Result<Option<cjin_runner::HeldLock>> {
-    match fs::File::options().read(true).write(true).open(dir.join(".cjin-lock")) {
-        Ok(file) => Ok(Some(cjin_runner::HeldLock::try_hold(file)?)),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(e) => Err(e),
+fn lock_work(dir: &Path, old: bool) -> std::io::Result<cjin_runner::HeldLock> {
+    let path = dir.join(".cjin-lock");
+    let mut options = fs::File::options();
+    options.read(true).write(true);
+    let file = match options.open(&path) {
+        Ok(file) => file,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            if !old {
+                let marker = fs::read_to_string(dir.join(".cjin-folder"))?;
+                let Some(top) = marker.lines().next().filter(|s| !s.is_empty()) else { return Err(e) };
+                if Path::new(top).try_exists()? {
+                    return Err(e);
+                }
+            }
+            options.create_new(true).open(&path)?
+        }
+        Err(e) => return Err(e),
+    };
+    #[cfg(unix)]
+    let opened = file.try_clone()?;
+    let held = cjin_runner::HeldLock::try_hold(file)?;
+    #[cfg(unix)]
+    if !super::still_locked::still_locked(&path, &opened) {
+        return Err(std::io::ErrorKind::NotFound.into());
     }
+    Ok(held)
 }

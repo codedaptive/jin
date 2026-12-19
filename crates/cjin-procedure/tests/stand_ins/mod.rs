@@ -42,6 +42,7 @@ pub struct Repo {
     pub ting_fails: Option<(Question, cjin_ting::TingError)>,
     pub stale: Vec<String>,
     pub ignored: Vec<String>,
+    pub needs_features: Vec<String>,
     pub bounded: Vec<String>,
     pub include_ignored: bool,
     pub outcomes: BTreeMap<String, String>,
@@ -123,7 +124,7 @@ impl Repo {
             ready_calls: AtomicUsize::new(0),
             later_calls: AtomicUsize::new(0),
             ting_fails: None, blobs: BTreeMap::new(),
-            ignored: Vec::new(), bounded: Vec::new(), include_ignored: false,
+            ignored: Vec::new(), needs_features: Vec::new(), bounded: Vec::new(), include_ignored: false,
             base: states.clone(), states, undeclared: Vec::new(), declared: Vec::new(), reaches, notes: Vec::new(), stale: Vec::new(), outcomes,
             reasons: BTreeMap::new(), outputs: BTreeMap::new(), errors: BTreeMap::new(),
             reads: BTreeMap::new(), silent: Vec::new(), inline: BTreeMap::new(), uncertain: Vec::new(), failing: Vec::new(), broken: Vec::new(), faulting: Vec::new(), stopping: Vec::new(),
@@ -267,7 +268,7 @@ impl Repo {
         };
         let runners = Fakes {
             placement_error: self.placement_error.clone(),
-            ignored: &self.ignored, bounded: &self.bounded,
+            ignored: &self.ignored, needs_features: &self.needs_features, bounded: &self.bounded,
             results: self.results(), inline: self.inline.clone(), failing: self.failing.clone(), broken: self.broken.clone(), faulting: self.faulting.clone(), stopping: self.stopping.clone(), file_of_error: self.file_of_error.clone(), listed: &self.listed,
             kill: self.kill.clone(), active: Default::default(), peak: &self.peak, started: Default::default(), files,
             parallel: self.jobs > 1, prepared: &self.prepared, holders: self.holders.clone(), sparse: self.sparse.iter().cloned().collect(),
@@ -489,6 +490,7 @@ pub fn ran(report: &Report) -> Vec<String> {
 struct Fakes<'a> {
     placement_error: Option<cjin_ting::TingError>,
     ignored: &'a [String],
+    needs_features: &'a [String],
     bounded: &'a [String],
     parallel: bool,
     results: BTreeMap<String, Result<TestRun, RunError>>,
@@ -561,7 +563,7 @@ impl Runner for Fakes<'_> {
         rows.sort();
         rows.dedup();
         let (ignored, tests) = tests.into_iter().partition(|id| self.ignored.contains(id));
-        Ok(Discovery { ignored, rows, tests })
+        Ok(Discovery { ignored, rows, tests, needs_features: self.needs_features.to_vec() })
     }
 
     fn run_file(&self, cases: &[&TestCase]) -> Result<Vec<TestRun>, RunError> {

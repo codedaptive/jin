@@ -80,8 +80,7 @@ pub(super) fn schema(mode: ccsrv_db::OpenMode, version: i32) -> SchemaDeclaratio
         indices.push(index("receipt_states_latest", "receipt_states", &["node", "level", "sequence"]));
     }
     let mut migrations = vec![Migration {
-        from_version: 2,
-        to_version: 3,
+        from_version: 2, to_version: 3,
         operations: ["claims", "recordings", "imports"].into_iter()
             .map(|name| SchemaOperation::DropTable { name: name.into() }).collect(),
     }];
@@ -113,8 +112,7 @@ pub(super) fn schema(mode: ccsrv_db::OpenMode, version: i32) -> SchemaDeclaratio
         indices.push(index("invocations_id", "invocations", &["id"]));
         let drop = ["receipts", "receipt_states", "receipt_tests", "receipt_children"].map(|table| format!("DELETE FROM \"{table}\";"));
         migrations.push(Migration {
-            from_version: 6,
-            to_version: 7,
+            from_version: 6, to_version: 7,
             operations: vec![SchemaOperation::Custom { sqlite: Some(drop.join("\n")), postgresql: None }],
         });
     }
@@ -139,6 +137,14 @@ pub(super) fn schema(mode: ccsrv_db::OpenMode, version: i32) -> SchemaDeclaratio
     if version >= super::CALLER_ENV {
         tables.push(t("receipt_caller_env", vec![C::text("receipt"), C::text("name"), C::text("value")], &["receipt", "name"]));
         migrations.push(Migration { from_version: 9, to_version: 10, operations: Vec::new() });
+    }
+    if version >= super::ENV_DIGEST {
+        tables.push(t("env_digest_pending", vec![C::int("slot")], &["slot"]));
+        migrations.push(Migration {
+            from_version: 10, to_version: 11,
+            operations: vec![SchemaOperation::Custom {
+                sqlite: Some("INSERT INTO \"env_digest_pending\" (\"slot\") VALUES (0);".into()), postgresql: None }],
+        });
     }
     SchemaDeclaration::new("ccjin", version, tables).with_indices(indices).with_migrations(migrations)
 }

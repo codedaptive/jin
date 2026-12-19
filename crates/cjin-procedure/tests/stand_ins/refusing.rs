@@ -163,9 +163,11 @@ impl Inventories for Refusing<'_> {
         check_unusable!(self);
         self.0.inventories_of(source)
     }
-    fn save_inventory(&self, source: &str, key: &str, rows: &[Row], tests: &[String], ignored: &[String]) -> Result<(), String> {
+    fn save_inventory_needing(
+        &self, source: &str, key: &str, rows: &[Row], tests: &[String], ignored: &[String], needs_features: Option<&[String]>,
+    ) -> Result<(), String> {
         check_unusable!(self);
-        self.0.save_inventory(source, key, rows, tests, ignored)
+        self.0.save_inventory_needing(source, key, rows, tests, ignored, needs_features)
     }
 }
 

@@ -13,7 +13,11 @@ mod record_of;
 mod scratch;
 mod stale_targets;
 mod started_line;
+mod discard;
+mod finish_builds;
+mod still_locked;
 mod sweep_gone;
+mod unique_id;
 mod test_builds;
 mod with_base;
 pub use record::Record;
@@ -270,7 +274,7 @@ impl Runner for Swift<'_> {
         let mut rows = vec![self.ctx.evaluator.now(WT, &cjin_cases::path_join(&package.root, "Package.swift"))];
         let pending = |message: String| ListingError::Pending { message, tracer_fault: false, tests: Vec::new() };
         if targets.is_empty() {
-            return Ok(Discovery { rows, tests: Vec::new(), ignored: Vec::new() });
+            return Ok(Discovery { rows, tests: Vec::new(), ignored: Vec::new(), needs_features: Vec::new() });
         }
         let (_, read) = self.build(runner, &package, "listing-timeout")?;
         let mut untracked: BTreeSet<String> = read.into_values().flatten().collect();
@@ -314,7 +318,7 @@ impl Runner for Swift<'_> {
         rows.push(self.ctx.evaluator.now(cjin_rows::DECL, "platform"));
         rows.sort();
         rows.dedup();
-        Ok(Discovery { rows, tests, ignored: Vec::new() })
+        Ok(Discovery { rows, tests, ignored: Vec::new(), needs_features: Vec::new() })
     }
 
     fn run_file(&self, cases: &[&TestCase]) -> Result<Vec<TestRun>, RunError> {
