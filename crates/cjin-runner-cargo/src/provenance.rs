@@ -55,7 +55,7 @@ impl Cargo<'_> {
             let prior = prior.filter(|rows| !rows.is_empty()
                 && rows.iter().all(|r| evaluator.current(r) == r.hash));
             if let Some(rows) = prior.as_ref().filter(|_| unit.fresh) {
-                for name in untracked_rows(rows, self.visible, evaluator) {
+                for name in untracked_rows(rows, self.ctx.tracked, evaluator) {
                     refusal.get_or_insert_with(|| cjin_execution::untracked_read(&unit.package, name));
                     untracked.insert(name.to_owned());
                 }
@@ -93,7 +93,7 @@ impl Cargo<'_> {
                 }
             }
             let reads = kinds.keys().cloned().collect();
-            let inputs = evaluator.rows_from_reads(&reads, &kinds, self.visible, &BTreeSet::new());
+            let inputs = self.unit_reads(&reads, &kinds);
             let mut rows = inputs.rows;
             for path in inputs.untracked {
                 refusal.get_or_insert_with(|| cjin_execution::untracked_read(&unit.package, &path));
