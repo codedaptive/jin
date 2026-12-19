@@ -91,14 +91,16 @@ fn changed_since_keeps_a_path_the_sparse_folder_leaves_out() {
     std::fs::create_dir(tmp.path().join("sparse")).unwrap();
     std::fs::write(tmp.path().join("sparse/a.rs"), "one").unwrap();
     std::fs::remove_file(tmp.path().join("sparse/a.rs")).unwrap();
-    let left_out = ["sparse/a.rs".to_string()].into_iter().collect();
-    let sparse = Evaluator::new(tmp.path()).with_left_out(&left_out);
+    std::fs::remove_dir(tmp.path().join("sparse")).unwrap();
+    let left_out: std::collections::BTreeSet<String> = ["sparse/a.rs".to_string()].into_iter().collect();
+    let visible = cjin_tree::CommitTree::from_paths(left_out.iter());
+    let sparse = Evaluator::with_visible(tmp.path(), visible, &left_out).with_left_out(&left_out);
     let plain = Evaluator::new(tmp.path());
     let after = std::time::SystemTime::now() + std::time::Duration::from_secs(3600);
-    for (kind, hash) in [(WT, "blob-id"), (STAT, "f")] {
-        let rows = [Row::new(kind, "sparse/a.rs", hash)];
+    for (kind, name, hash) in [(WT, "sparse/a.rs", "blob-id"), (STAT, "sparse/a.rs", "f"), (LIST, "sparse", "entry")] {
+        let rows = [Row::new(kind, name, hash)];
         assert_eq!(sparse.changed_since(&rows, after), None, "{kind} left out");
-        assert_eq!(plain.changed_since(&rows, after).as_deref(), Some("sparse/a.rs"), "{kind} removed");
+        assert_eq!(plain.changed_since(&rows, after).as_deref(), Some(name), "{kind} removed");
     }
 }
 
