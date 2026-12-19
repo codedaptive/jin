@@ -590,7 +590,7 @@ leaves two meanings besides success: a stop, and a tool fault with its reason. I
 | `1` | A stop, the only one: a test failed, ended in error or is disputed, a build failed, or (for `proven`) a node does not hold. |
 | `3` | Retired. Jin never gives it (rule 14.6). |
 | `4` | A tool fault: something Jin could not go around that says nothing about the code. The last line names the reason and the slower path (rule 13.1). Ting's state never makes a proof a tool fault (rule 7.7). |
-| `5` | The work stopped before it was done: `prove --within` reached its bound (rule 10.3), or Jin was told to stop (rule 10.10). Repeat the same command. |
+| `5` | The work stopped before it was done: `prove --within` reached its bound (rule 10.3), Jin was told to stop (rule 10.10), or a run was not kept because a file it read or is built from changed while it ran (rule 12.2). Repeat the same command. |
 
 9.1 A stop outranks a tool fault, and both outrank exit 5. A call that ends in a stop still names every tool fault it
 met. [r49, Bob]
@@ -1213,6 +1213,10 @@ next part of a Cargo file split under rule 10.9.
 
 Where Jin must run a test again to establish what a newly discovered program was built from, the first run supplies
 no pass. A failure it reported is kept (rule 4.21).
+
+A run during which a file it read or is built from changed is not kept: it may have read the file in one state and be
+stored against another. Its tests are left to run, and the next call runs them again, since what they read has
+changed. The call exits 5 (rule 9.1). A failure the run reported is still kept (rule 4.21).
 
 A result kept from a killed or stopped run is saved exactly as one from a run that ended. No receipt is written from
 a run Jin stopped (rule 10.10). A long run holds little in memory. [r51, r88, Bob]
