@@ -259,6 +259,11 @@ stays no input.
   inputs the folder holds run, and the exit follows their outcomes. A full run (rule 5.5) does the same. Such a test
   is never dropped as gone (rule 6.8): a folder that does not hold its file says nothing about whether the test is
   still there.
+- **A stored failure that holds still answers.** A picked test whose stored failure, error or dispute holds now
+  answers from it before any launch (rule 4.18), whether or not the folder holds its inputs: its own file left out
+  is its index entry, unchanged, so the failure holds. The call exits 1 and no receipt is written for its node (rule
+  6.7). One that does not hold now is left out as above, and its line adds its last result, as
+  `; last result: fail`. Its node gets no receipt (rule 6.7), and the exit follows the other tests.
 - **A run that read a path the folder does not hold gives no result.** When Jin saw a run read a path the folder
   leaves out, the run says nothing about this code. No result from it is stored for any test it ran, failure or pass,
   so no failure stands against this code (rule 4.18). Each of those tests is left out in the same way: named, with the
@@ -470,9 +475,9 @@ This spares only a test with no stored result Jin knows of. It never spares a te
 or may be, a failure, error or dispute that Jin cannot show answers now:
 
 - a newest record Jin cannot read or use (rule 12.3);
-- a newest failure, error or dispute that does not hold now, whatever stopped it holding: its code or tool versions
-  changed, a path it depends on is unreadable (rule 4.25), or the check of stored results reached its deadline before
-  it (rule 10.13).
+- a newest failure, error or dispute that does not hold now, whatever stopped it holding: its code changed, a path
+  it depends on is unreadable (rule 4.25), or the check of stored results reached its deadline before it (rule
+  10.13). A new compiler or test tool never stops it holding (rule 4.16): it answers as it stands.
 
 Such a test is picked wherever its node is in scope (rule 6.1), whether or not the change reaches it, and its run
 replaces what was stored. Until it has a result Jin can read and that holds, no receipt is written for its node (rule
