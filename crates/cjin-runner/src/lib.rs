@@ -1,3 +1,5 @@
+mod rows_current;
+pub use rows_current::rows_current;
 mod held_lock;
 pub use held_lock::HeldLock;
 mod hold_copy;

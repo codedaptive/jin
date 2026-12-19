@@ -59,7 +59,6 @@ mod kept_places;
 mod builds_from;
 mod built_from_unit;
 mod keep_built_from;
-mod rows_current;
 mod harness_graph;
 mod build_cargo;
 mod build_with_dep_info;

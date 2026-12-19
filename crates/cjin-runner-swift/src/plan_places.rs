@@ -3,6 +3,11 @@ use cjin_cases::{RunnerConfig, TestCase, TestKind};
 
 impl Swift<'_> {
     pub(crate) fn plan_placed(&self, runner: &RunnerConfig, root: &str, ids: &[String]) -> Vec<String> {
+        let Some(reads) = crate::kept_reads::kept_reads(self.ctx.state, root) else { return ids.to_vec() };
+        self.ctx.evaluator.forget();
+        if !cjin_runner::rows_current(self.ctx.evaluator, &reads) {
+            return ids.to_vec();
+        }
         let Ok(package) = self.package(runner, root) else { return ids.to_vec() };
         let targets = package.tests_in(root);
         let cases: Vec<_> = ids.iter().map(|id| TestCase::parse(id, runner)).collect();
