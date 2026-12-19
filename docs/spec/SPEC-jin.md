@@ -569,6 +569,18 @@ these bounds.
 the decision holds for the whole run: Ting's picks or the wide set, never some of each. Every question the run needs
 from Ting is asked before the first launch, as the size line already needs (rule 9.3).
 
+When one of those questions finds Ting not ready after Jin began with Ting's picks, Jin goes wide from there.
+- **What it drops.** Everything the picked attempt drew from Ting's answers: its picks, and any file it named under
+  rule 11.9 by Ting's reach. The wide run decides those afresh by its own rules.
+- **What stands.** Every other fault and finding the attempt met, such as a git fault or a listing that failed. A
+  restart never loses a fault Jin has met.
+
+`--plan` decides the same way from what it knows without building (rule 9.4).
+- It places tests from the listings Jin keeps, and asks Ting the same placement questions `prove` would ask of them.
+- Where a root has no kept listing, those questions cannot be asked yet. The plan says that root's tests are not yet
+  known, and that `prove` decides once it has listed them whether the run goes wide.
+- So where `--plan` says it is wide or picked, `prove` agrees.
+
 - **The zones.** The change touches each zone holding a changed file. When a shared zone holds one, the change
   touches every zone. `--zone` visits the zone named, and every zone when it names a shared one.
 - **What a result covers.** A test's result is taken to cover its whole zone with the shared zones; a result of a test
@@ -1235,7 +1247,12 @@ never an input, and never counted as a read of a file git does not track.
 - for pytest, every Python file of the repository as well, because pytest loads code from anywhere and its roots say
   only where tests are collected;
 - every file from which Ting reaches a test it lists, and every file that a stored result of such a test was built
-  from or read. In a wide run, the files a result of such a test covers (rule 7.8) stand for Ting's reach.
+  from or read. In a wide run Ting's reach is not known, and nothing stands in for it here. A file is covered by the
+  first two bullets, or by what a stored result was built from or read. The zone a wide result covers (rule 7.8)
+  decides what goes stale and what runs, never that a file is covered. So a wide run never passes over a file that a
+  picked run would name. It can name one that only Ting's reach would have covered: a file outside every runner's
+  roots that no stored result was built from or read. That is `no-runner` as usual. The fault lies in where the file
+  sits, its slower path needs no Ting, and so Ting's state is not what makes it a fault (rule 7.7).
 
 When a changed Rust, Python or Swift file (`.rs`, `.py`, `.swift`) inside the scope (rule 6.1) is covered by no runner
 that `jin.toml` declares, `prove` and `--plan` name each such file and say that no runner lists tests for it. The
@@ -1424,12 +1441,19 @@ every record of inputs that no kept result still uses.
 - **A newer compiler or test tool** sends the results an older one made out of the store first, except where a live
   branch or folder needs them (a release branch that pins an older compiler keeps its own). This is retention only.
   The versions are never an input of a result and never make one stale (rule 4.16). A result whose versions Jin
-  does not know counts as made with the current ones.
+  does not know in full counts as made with the current ones.
 - **The versions** are those the runner's tools report: Cargo's `rustc` and `cargo`, pytest's Python and `pytest`,
-  and Swift's `swift`. The runner learns them once per call, with the questions it already asks its tool before any
-  build (rule 11.1), and saves them with each result it saves. "Older" means first recorded in this store before the
-  current versions. Jin never compares version numbers. A call removes results made with older versions only for the
-  runners whose versions it learned, so a call that ran only pytest removes no Cargo result for this reason.
+  and Swift's `swift`.
+  - **When.** A runner learns them once per call, and only in a call where it saves a result. Where a question it
+    already asks, or the output of its run, gives them (`rustc -vV`, pytest's session header), it reads them there.
+    Otherwise it asks its tool once.
+  - **Saving.** They are saved with each result the runner saves.
+  - **No answer.** A version question that fails or gets no answer is never a fault: that call knows those versions
+    only in part.
+- **Which results go.** "Older" means first recorded in this store before the current versions. Jin never compares
+  version numbers. A call removes results made with older versions only for the runners whose versions it learned
+  in full. So a call that ran only pytest, or one that learned `rustc` but not `cargo`, removes no Cargo result for
+  this reason.
 - **Who needs what.** Each `prove` call records, in the write that ends the call (rule 12.6), its folder, the commit
   `HEAD` names, and the results and receipts it confirmed or saved.
   - The folder is the worktree's path; a detached `HEAD` or uncommitted edits count as that folder.
