@@ -1226,7 +1226,9 @@ This holds for every program Jin traces, the steps of a build included, and for 
   built from. Cargo removing the dependency file is one cause. A program Jin had seen before is no exception: what an
   earlier build of it was built from says nothing about this one. The test's result is kept, failure or pass. Jin takes it to
   cover every file the repository tracks, so any change to the repository makes it stale, and Jin never keeps it
-  against inputs it does not know. Jin names the program, with `inputs not known` as the reason. A later build that
+  against inputs it does not know. Jin names the program, with `inputs not known` as the reason. A doc test's
+  program is one rustdoc builds and throws away, so Jin names the doc test by its id instead of a path that is not
+  there. A later build that
   Jin sees, traced or with its dependency file, tells what the program is built from, and from then on the test's
   result covers what it covers as usual.
   - Such a result also carries every declared `outside` file, as an untraced run does (rule 8.5).
@@ -1283,9 +1285,11 @@ never absent.
 - **A listing answers only where what it read is the same.** A listing Jin keeps, failed or not, answers in a folder
   only where every file it was seen to read is the same there, as a stored result does. Otherwise its root is listed
   afresh. A listing that read a file git does not track is used for its own call and never kept, and the file is
-  named once. So is a listing whose trace lost reads or missed a program (rule 11.5). It did not fail, so it is never
-  a failed listing. But Jin cannot tell what else it read, so it never answers a later call: the program is named,
-  and the next call lists afresh. `proven` lists nothing (rule 9.7). Where a kept failed listing answers, it says why, as above. Where no
+  named once. So is a listing whose trace lost reads or missed a program, and one that started a program whose inputs
+  nothing tells (rule 11.5): its tests are known and run in this call, and it never holds the root back. It did not
+  fail, so it is never a failed listing. But Jin cannot tell what else it read, so it never answers a later call: the
+  program is named, and the next call lists afresh. A listing that finds no test program where the build said it
+  made one is the tool fault `build-output-missing` for that root, as a run is (rule 13.1). `proven` lists nothing (rule 9.7). Where a kept failed listing answers, it says why, as above. Where no
   kept listing answers, it says the root's tests are not known because no listing is kept for this code, with no
   failure text, and nothing else changes: a node there holds only by a receipt that matches its code.
 - **A listing also depends on the folders under its root.** Beside what the tool was seen to read, Jin keeps the
