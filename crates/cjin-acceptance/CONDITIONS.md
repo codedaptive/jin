@@ -21,7 +21,7 @@ declare their level; `record` is the first proof, a full run, after which each p
 | File lookup returns the reader and its result ID | `selection::tests_for_returns_only_the_matching_reader` |
 | Two processes produce conflicting outcomes on the same input; `prove` answers the dispute, `proven` holds nothing, `forget` clears it | `concurrency::conflicting_writers_leave_a_dispute` |
 | A file's cases share one registration; a new isolation runs nothing | `file_recording::the_file_union_reopens_both_cases_once_and_a_new_isolation_reruns_nothing` |
-| A refused editor is held until its input changes | `outputs::next_recording_skips_the_editor_until_its_input_changes`, `outputs::child_refusal_waits_for_changed_input` |
+| A run whose input changed while it ran exits 5 and runs again on the next call; a left child keeps the test's own outcome | `outputs::editor_runs_again_until_its_input_settles`, `outputs::left_child_keeps_the_tests_own_outcome` |
 
 | Condition | Language-specific case |
 | --- | --- |
