@@ -1,4 +1,4 @@
-use crate::{own_group, Ended, Pipes};
+use crate::{held_spawn, Ended, Pipes};
 use std::process::{Command, Stdio};
 
 pub fn run_bounded_merged(command: &mut Command) -> Result<Ended, String> {
@@ -9,9 +9,9 @@ pub fn run_bounded_merged(command: &mut Command) -> Result<Ended, String> {
     let program = command.get_program().to_string_lossy().into_owned();
     let (reader, writer) = std::io::pipe().map_err(|e| format!("{program}: {e}"))?;
     let error = writer.try_clone().map_err(|e| format!("{program}: {e}"))?;
-    let started = own_group(command).stdin(Stdio::null()).stdout(writer).stderr(error).spawn();
+    let started = held_spawn(command.stdin(Stdio::null()).stdout(writer).stderr(error));
     command.stdout(Stdio::null()).stderr(Stdio::null());
-    let mut child = started.map_err(|e| format!("{program}: {e}"))?;
+    let (mut child, mut family) = started.map_err(|e| format!("{program}: {e}"))?;
     #[cfg(unix)]
     let id = {
         use std::os::fd::AsRawFd;
@@ -20,6 +20,6 @@ pub fn run_bounded_merged(command: &mut Command) -> Result<Ended, String> {
     #[cfg(not(unix))]
     let id = None;
     let pipes = Pipes::merged(reader, id);
-    let end = crate::wait_stoppable(&mut child, Some(std::time::Instant::now() + limit))?;
+    let end = crate::wait_stoppable(&mut child, &mut family, Some(std::time::Instant::now() + limit))?;
     Ok(Ended::from_drained(&program, end, pipes.drain(), limit, bounded))
 }

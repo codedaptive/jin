@@ -36,7 +36,7 @@ mod hang_watch_observe;
 mod held_open_line_by;
 mod held_tree;
 mod held_tree_end;
-mod held_tree_hold;
+mod held_tree_spawn;
 mod holder;
 mod is_executable;
 #[cfg(any(unix, windows))]
