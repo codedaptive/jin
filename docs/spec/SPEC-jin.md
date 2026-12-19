@@ -487,8 +487,11 @@ it, and it is never the boundary of what a folder is responsible for. [design]
 declared (rule 7.1). A runner never reads source code to find it. A listed test Jin cannot place does not stop the
 listing. It belongs to its test target as a whole: it is selected when any file the target is built from changes. Its
 level is the level every declared test file of that target shares. When they differ, that one test is left out and
-named, and the receipt is partial (rule 4.6). Jin says once per run how many tests it could not place. [r58, r81,
-Bob]
+named, and the receipt is partial (rule 4.6). Jin says once per run how many tests it could not place.
+
+Where a rule speaks of a test's own file (rules 4.10 and 6.4), such a test's own file is every file its target is
+built from. Its result covers them, and a change to any of them selects it, as above. A file it was seen to read that
+its target is not built from, such as a fixture, stays a recorded read. [r58, r81, Bob, answer]
 
 7.6 When the build tells which one file such a test is built from, the test belongs to that file: it takes that
 file's node and its declared level, and is listed, selected and run as a test of that file. This holds for Swift
