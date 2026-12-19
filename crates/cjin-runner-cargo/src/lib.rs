@@ -23,7 +23,13 @@ mod kept_places;
 mod build_cargo;
 mod cargo_build;
 mod cargo_graph;
+mod bounded_text;
+#[cfg(test)]
+mod bounded_text_tests;
 mod cargo_list;
+mod listing_names;
+#[cfg(test)]
+mod listing_names_tests;
 mod doctest;
 mod library;
 mod libtest_args;
