@@ -18,11 +18,7 @@ fn take_held_open_line_sorts_deduplicates_and_empties() {
         ),
     ] {
         for (program, holders) in calls {
-            if holders.is_empty() {
-                crate::held_open(program);
-            } else {
-                crate::held_open_by(program, holders);
-            }
+            crate::held_open_by(program, holders);
         }
         assert_eq!(crate::take_held_open_line().as_deref(), Some(expected));
         assert_eq!(crate::take_held_open_line(), None);

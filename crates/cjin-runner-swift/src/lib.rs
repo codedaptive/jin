@@ -26,6 +26,9 @@ mod filter_args;
 mod holders;
 mod manifest;
 mod names;
+mod note_held;
+#[cfg(test)]
+mod note_held_tests;
 mod package;
 mod place_listed;
 mod results;
