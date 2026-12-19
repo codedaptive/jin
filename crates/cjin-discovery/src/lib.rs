@@ -1,14 +1,19 @@
+mod answering;
+mod failed_key;
+mod failure_of;
 mod missing_store;
 pub use missing_store::MissingStore;
 
 use cjin_cases::RunnerConfig;
 use cjin_cases::TestCase;
-use cjin_diff::diff_rows;
 use cjin_rows::registration_key;
 use cjin_rows::Row;
 use cjin_rows::{ABSENT, WT};
 use cjin_runner::{ListingError, Runner};
 use cjin_store::Store;
+
+const FAILED: &str = "failed\n";
+
 #[derive(Default, Debug)]
 pub struct Refused {
     pub failed: Vec<String>,
@@ -39,7 +44,7 @@ pub fn discover_all<'a>(
     for runner in configs {
         for root in runner.roots.iter().map(|r| &r.path) {
             let source = format!("{}:{root}", runner.name);
-            let matching = matching_inventory(db, &source, current)?;
+            let matching = answering::answering(db, &source, current, true)?;
             if matching.is_none() && runner.kind == "cargo" {
                 to_build.push(root.clone());
             }
@@ -53,7 +58,13 @@ pub fn discover_all<'a>(
             refused.visited.push(source.clone());
             let matching = found_stored.remove(&source).flatten();
             let (ids, excluded) = match matching {
-                Some(inventory) => (inventory.tests, inventory.ignored),
+                Some(inventory) => match failure_of::failure_of(&inventory) {
+                    Some(message) => {
+                        refuse_failed(&mut refused, current, db, &source, message.to_string())?;
+                        continue;
+                    }
+                    None => (inventory.tests, inventory.ignored),
+                },
                 None => {
                     let found = match select(&runner.kind).list(runner, root) {
                         Ok(found) => found,
@@ -70,6 +81,13 @@ pub fn discover_all<'a>(
                             refused.messages.push(format!("{source}: {}", error.trim_start_matches("3:")));
                             let cause = gone_files(current, db, &db.inventories_of(&source)?, error);
                             refused.fatal.get_or_insert(cause);
+                            continue;
+                        }
+                        Err(ListingError::Failed { message, reads }) => {
+                            refuse_failed(&mut refused, current, db, &source, message.clone())?;
+                            if !reads.is_empty() {
+                                db.save_inventory(&source, &failed_key::failed_key(&reads, &message), &reads, &[], &[])?;
+                            }
                             continue;
                         }
                         Err(ListingError::Pending { message, mut tests, .. }) => {
@@ -108,6 +126,14 @@ pub fn discover_all<'a>(
     Ok((tests, relisted, ignored.into_iter().collect(), refused))
 }
 
+fn refuse_failed(refused: &mut Refused, current: &dyn Fn(&Row) -> String, db: &dyn Store, source: &str, message: String) -> Result<(), String> {
+    refused.failed.push(source.to_string());
+    refused.messages.push(format!("{source}: {}", message.trim_start_matches("3:")));
+    let cause = gone_files(current, db, &db.inventories_of(source)?, message);
+    refused.fatal.get_or_insert(cause);
+    Ok(())
+}
+
 fn enclosing(root: &str) -> Vec<String> {
     let mut out = Vec::new();
     let mut at = root;
@@ -143,5 +169,5 @@ pub fn matching_inventory(
     source: &str,
     current: &dyn Fn(&Row) -> String,
 ) -> Result<Option<cjin_store::StoredInventory>, String> {
-    Ok(db.inventories_of(source)?.into_iter().find(|inv| !inv.rows.is_empty() && diff_rows(&inv.rows, current).is_empty()))
+    answering::answering(db, source, current, false)
 }

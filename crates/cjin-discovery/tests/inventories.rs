@@ -131,3 +131,35 @@ fn a_fault_leaves_prior_names_pending_and_does_not_block_another_source() {
     assert_eq!(refused.pending[0].1, ["r:a: trace lost"]);
     assert_eq!(db.inventories_of("r:a").unwrap()[0].key, "old");
 }
+
+#[test]
+fn a_failed_listing_is_kept_only_with_its_reads() {
+    let configs = [RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["a".into()], program: None }];
+    for (case, reads, kept) in [("traced reads", vec![Row::new(WT, "a/src/lib.rs", "1")], true), ("no reads", vec![], false)] {
+        let db = Memory::default();
+        let error = cjin_runner::ListingError::Failed { message: "3:error[E0308]: mismatched types".into(), reads };
+        let failing = Fake { listing_error: Some(error), ..Default::default() };
+        let (_, listed, _, refused) = discover_all(&configs, &|_| &failing, &|roots| assert_eq!(roots, ["a"]), &|_| "1".into(), &db).unwrap();
+        assert!(listed.is_empty(), "{case}");
+        assert_eq!(refused.failed, ["r:a"], "{case}");
+        assert_eq!(refused.messages, ["r:a: error[E0308]: mismatched types"], "{case}");
+        assert_eq!(refused.fatal.as_deref(), Some("3:error[E0308]: mismatched types"), "{case}");
+        assert_eq!(db.inventories_of("r:a").unwrap().len(), usize::from(kept), "{case}");
+        assert!(matching_inventory(&db, "r:a", &|_| "1".into()).unwrap().is_none(), "{case}");
+        let fixed = Fake { rows: vec![Row::new(WT, "a/src/lib.rs", "1")], ..Default::default() };
+        let (_, listed, _, refused) = if kept {
+            discover_all(&configs, &|_| panic!("{case}: a kept failure was listed again"), &|roots| assert!(roots.is_empty()), &|_| "1".into(), &db)
+        } else {
+            discover_all(&configs, &|_| &fixed, &|roots| assert_eq!(roots, ["a"]), &|_| "1".into(), &db)
+        }
+        .unwrap();
+        assert_eq!(listed.is_empty(), kept, "{case}");
+        assert_eq!(refused.messages.len(), usize::from(kept), "{case}");
+        if kept {
+            assert_eq!(refused.fatal.as_deref(), Some("3:error[E0308]: mismatched types"), "{case}");
+            let (_, listed, _, refused) = discover_all(&configs, &|_| &fixed, &|roots| assert_eq!(roots, ["a"]), &|_| "2".into(), &db).unwrap();
+            assert_eq!(listed, ["r:a"], "{case}: a changed read lists afresh");
+            assert!(refused.fatal.is_none(), "{case}");
+        }
+    }
+}
