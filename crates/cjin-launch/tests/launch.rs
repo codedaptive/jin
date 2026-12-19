@@ -141,6 +141,41 @@ fn a_run_during_which_a_file_changed_is_pending_and_the_next_call_runs_it_again_
 }
 
 #[test]
+fn each_launch_saves_caller_env_without_reporting_values_or_digests() {
+    use cjin_rows::{program_hash, ENV};
+    use cjin_store::{caller_env, CallerEnvValue, UNSET};
+
+    let store = Memory::default();
+    let ids = ["env".to_string()];
+    let case = TestCase { id: ids[0].clone(), runner: "p".into(), kind: TestKind::Pytest { node: "env".into() } };
+    let cases = [(case, vec!["new test".into()])];
+    let value = program_hash(b"value");
+    let changed = program_hash(b"changed");
+    let empty = program_hash(b"");
+    for set in [&value, &changed] {
+        let mut report = Report::default();
+        Launch::default().run(&store, "host", &cases, &mut report, 1, |_| true, |_| Ok(vec![TestRun {
+            reason: None, input_gap: 0, outcome: "pass".into(), why: String::new(), output: String::new(), duration_ms: 1,
+            leftovers: vec![], group: None,
+            rows: vec![Row::new(ENV, "SET", set), Row::new(ENV, "UNSET", UNSET), Row::new(ENV, "EMPTY", &empty)],
+        }])).unwrap();
+        let index = store.registrations_of(&ids).unwrap().latest_key;
+        let cjin_store::Newest::Usable(key) = &index["env"] else { panic!("env: newest unusable") };
+        let env = caller_env(&store.rows_of("env", key).unwrap());
+        assert_eq!(env["SET"], CallerEnvValue::Digest(set.clone()));
+        assert_eq!(env["UNSET"], CallerEnvValue::Unset);
+        assert_eq!(env["EMPTY"], CallerEnvValue::Digest(empty.clone()));
+        assert_ne!(env["UNSET"], env["EMPTY"]);
+        assert_eq!(report.ran.len(), 1);
+        for text in report.findings.iter().chain(&report.refusal).chain([&report.ran[0].output]) {
+            for secret in ["value", "changed", &value, &changed, &empty] {
+                assert!(!text.contains(secret), "caller environment leaked into report");
+            }
+        }
+    }
+}
+
+#[test]
 fn a_global_fault_stops_immediately() {
     let error = RunError::Fatal("4:startup failed".into());
     fixture(&[("start", error)], &["first"], &["first", "start"], 4);
