@@ -60,7 +60,7 @@ impl Cargo<'_> {
         let compiled = super::compiled_inputs::compiled_inputs(&out, workspace, &target, &meta, self.ctx.evaluator, self.ctx.tracked)?;
         self.compiled.lock().unwrap_or_else(|e| e.into_inner()).extend(compiled);
         self.outputs.lock().unwrap_or_else(|e| e.into_inner()).collect(self, workspace, &meta, &out, wanted)?;
-        let mut docs = if self.listing_only { None } else { super::list_doctests::list_doctests(workspace, &packages, &meta, self.ctx.evaluator.top()) };
+        let mut docs = if self.listing_only { None } else { super::list_doctests::list_doctests(workspace, &packages, &meta, self.ctx.evaluator.top())? };
         for root in wanted {
             let mut build = build_of(self, root, &out)?;
             build.doctests = docs.as_mut().and_then(|docs| docs.remove(root));

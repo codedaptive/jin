@@ -11,7 +11,9 @@ impl HeldTree {
             use windows_sys::Win32::System::Threading::CREATE_SUSPENDED;
 
             command.creation_flags(CREATE_SUSPENDED);
-            let mut child = command.spawn()?;
+            let spawned = command.spawn();
+            command.creation_flags(0);
+            let mut child = spawned?;
             let started = crate::windows::job::Job::assign(&child).and_then(|job| {
                 job.release()?;
                 crate::windows::resume_threads::resume_threads(child.id())?;

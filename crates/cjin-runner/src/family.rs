@@ -8,6 +8,7 @@ use procio::process_parents as table;
 #[derive(Default)]
 pub struct Family {
     pub(crate) seen: BTreeSet<u32>,
+    #[cfg(windows)]
     pub(crate) held: procio::HeldTree,
 }
 

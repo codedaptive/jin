@@ -82,6 +82,7 @@ mod list_doctests;
 mod pinned_elsewhere;
 mod rows_from_dep_info;
 mod run_command;
+mod tool_fault;
 mod runner_for_cargo;
 mod validated_copy;
 mod workspace_meta;

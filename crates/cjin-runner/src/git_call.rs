@@ -19,14 +19,14 @@ pub fn git_call(top: &Path, args: &[&str], input: Option<Vec<u8>>) -> Result<Git
     let mut command = Command::new("git");
     let stdin = if input.is_some() { Stdio::piped() } else { Stdio::null() };
     command.arg("-C").arg(top).args(args).stdin(stdin).stdout(Stdio::piped()).stderr(Stdio::piped());
-    let mut child = crate::own_group(&mut command).spawn().map_err(|e| git_fault(args, &format!("could not start: {e}")))?;
+    let (mut child, mut family) = crate::held_spawn(&mut command).map_err(|e| git_fault(args, &format!("could not start: {e}")))?;
     let pipes = Pipes::take(&mut child);
     let writer = child.stdin.take().zip(input).map(|(mut stdin, bytes)| {
         std::thread::spawn(move || {
             let _ = stdin.write_all(&bytes);
         })
     });
-    let end = crate::wait_stoppable(&mut child, Some(until));
+    let end = family.wait(&mut child, Some(until));
     let status = git_answer(args, end, GIT_DEADLINE, by_bound, crate::stop_requested())?;
     if let Some(writer) = writer {
         let mut grace = Instant::now() + procio::PIPE_GRACE;
