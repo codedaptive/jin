@@ -110,7 +110,8 @@ fn users(ting: &CliTing, files: &[String], filters: &[String], progress: &Progre
     if !stops.is_empty() {
         return Err(format!("3:Ting's answer cannot be used ({}). Run ccting sync, then cjin init again.", stops.join("; ")));
     }
-    Ok(reach.tests.into_keys().filter(|f| !reach.uncertain.contains(f)).collect())
+    let (sure, _) = super::split_uses::split_uses(reach);
+    Ok(sure.into_iter().collect())
 }
 
 /// The fewest paths that name every file of `wanted` and no file of `others`: each wanted file's highest folder holding
