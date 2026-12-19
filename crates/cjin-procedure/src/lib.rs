@@ -6,6 +6,7 @@ mod declaration;
 mod declaration_edits;
 mod declared_levels;
 mod dropped;
+mod gone_at_run;
 mod empty;
 mod failing;
 mod forget_reached;

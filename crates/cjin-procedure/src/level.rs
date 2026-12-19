@@ -39,7 +39,9 @@ impl Run<'_> {
         report.findings.extend(stored.foreign.iter().cloned());
         report.left_out.extend(stored.left_out.iter().map(|(case, path)| (case.id.clone(), path.clone())));
         report.answered.extend(stored.answered.iter().chain(&stored.spared).cloned());
-        let read = self.run_files(&stored.to_run, &stored.estimates, stored.candidates.clone(), &stored.claims, report)?;
+        let mut read = self.run_files(&stored.to_run, &stored.estimates, stored.candidates.clone(), &stored.claims, report)?;
+        let (gone, more_read) = self.gone_at_run(id, level, &stored.to_run, ran, pending, &read, &files, &changed, report)?;
+        read.extend(more_read);
         let taken = crate::ran_left_out::ran_left_out(report, &read, &files);
         if id != ROOT {
             for ran in &report.ran[ran..] {
@@ -73,6 +75,7 @@ impl Run<'_> {
             return Ok(Step::Holds(String::new()));
         }
         let mut dropped = stored.dropped;
+        dropped.extend(gone);
         let skipped = results.iter().filter(|t| t.outcome == "skipped").count();
         dropped.extend(results.iter().filter(|t| t.outcome == "skipped").map(|t| t.test.clone()));
         results.retain(|t| t.outcome == "pass" && !self.ignored.contains(&t.test));
@@ -165,7 +168,7 @@ impl Run<'_> {
         Ok(stored)
     }
 
-    fn run_files(&mut self, to_run: &[(TestCase, Vec<String>)], durations: &[Option<i64>], candidates: BTreeSet<String>,
+    pub(crate) fn run_files(&mut self, to_run: &[(TestCase, Vec<String>)], durations: &[Option<i64>], candidates: BTreeSet<String>,
         claims: &BTreeMap<String, Vec<Row>>, report: &mut Report) -> Result<Vec<(TestCase, String)>, String> {
         let world = self.world;
         let mut launch = Launch {

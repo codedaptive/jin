@@ -40,6 +40,27 @@ fn regenerated_parameter_or_sibling_only_test() {
 }
 
 #[test]
+fn a_test_gone_at_run_time_is_replaced_by_its_files_unrun_tests() {
+    let mut repo = Repo::new();
+    let gone = "py:a/test_three.py::test_three[1]";
+    let second = "py:a/test_three.py::test_three[2]";
+    repo.states.insert("a/data.json".into(), "1".into());
+    repo.base = repo.states.clone();
+    repo.outcomes.insert(gone.into(), "pass".into());
+    repo.reads.insert(gone.into(), vec!["a/data.json".into()]);
+    repo.prove("zut", Some("a"), false, true).1.unwrap();
+    repo.outcomes.insert(second.into(), "pass".into());
+    repo.errors.insert(gone.into(), cjin_runner::RunError::gone(gone));
+    repo.edit("a/data.json", "2");
+    let report = check(&repo, gone, Some(second));
+    assert!(!report.pending.iter().any(|(case, _)| case.id == gone), "{}", report.text());
+    let picked = format!("picked in its place: {second}");
+    assert_eq!(report.findings.iter().filter(|line| line.contains(gone) && line.contains(&picked)).count(), 1, "{}", report.text());
+    let receipt = repo.store.latest_receipt("zone:a", "zut").unwrap().unwrap();
+    assert!(!receipt.tests.iter().any(|t| t.test == gone));
+}
+
+#[test]
 fn sibling_module_or_renamed_swift_test_in_unchanged_target() {
     let target = "a/Tests/ShopTests/";
     let file = "a/Tests/ShopTests/CartTests.swift";

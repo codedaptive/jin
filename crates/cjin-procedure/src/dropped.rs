@@ -13,9 +13,18 @@ pub(crate) struct Dropped {
     pub ids: BTreeSet<String>,
 }
 
+pub(crate) enum Cause<'a> {
+    Listing(&'a str),
+    Run(&'a str),
+}
+
 impl Dropped {
-    fn record(&mut self, file: &str, missing: Missing<'_>, replacements: BTreeMap<String, &TestCase>,
+    pub(crate) fn record(&mut self, cause: Cause<'_>, missing: Missing<'_>, replacements: BTreeMap<String, &TestCase>,
         chosen: &mut BTreeMap<String, usize>) {
+        let (diagnosis, reason) = match cause {
+            Cause::Listing(file) => (format!("no listing names it now, though its file {file} is there and did not change"), "which no listing names now"),
+            Cause::Run(file) => (format!("the run of its file {file} collected no test by that id"), "which its run did not collect"),
+        };
         let names = replacements.keys().map(String::as_str).collect::<Vec<_>>().join(", ");
         let result = if names.is_empty() {
             "its file lists no test without a stored result, so nothing runs in its place".to_string()
@@ -26,10 +35,9 @@ impl Dropped {
         for (test, why) in missing {
             self.ids.insert(test.to_string());
             self.lines.push(format!(
-                "{test} was picked ({}), but no listing names it now, though its file {file} is there and did not change: \
-                 it is dropped from the picks; {result}.", why.join(", ")
+                "{test} was picked ({}), but {diagnosis}: it is dropped from the picks; {result}.", why.join(", ")
             ));
-            reasons.push(format!("in place of {test}, which no listing names now"));
+            reasons.push(format!("in place of {test}, {reason}"));
             reasons.extend_from_slice(why);
         }
         for (id, case) in replacements {
@@ -51,7 +59,7 @@ impl Run<'_> {
         }
         let mut chosen = BTreeMap::new();
         for (file, missing) in self.missing_by_file(picked, changed, have)? {
-            dropped.record(&file, missing, self.replacements(id, level, &file, have)?, &mut chosen);
+            dropped.record(Cause::Listing(&file), missing, self.replacements(id, level, &file, have)?, &mut chosen);
         }
         Ok(dropped)
     }
