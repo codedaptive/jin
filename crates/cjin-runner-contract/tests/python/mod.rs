@@ -51,7 +51,9 @@ fn pytest_lists_and_runs_one_node() {
         assert_eq!(&calls[0].args[2..], ["--collect-only", "--rootdir=.", "-q", "-p", "no:cacheprovider", "sample"]);
         assert_eq!(calls[1].args[0], "-c");
         assert!(calls[1].args[1].contains("pytest.main("));
-        assert_eq!(&calls[1].args[3..], ["-p", "no:cacheprovider", "--rootdir=.", "-q", "sample/test_a.py::test_one"]);
+        assert_eq!(calls[1].args[3], "none,none");
+        assert_eq!(calls[1].args[4], format!("{}.nodes", calls[1].args[2]));
+        assert_eq!(&calls[1].args[5..], ["-p", "no:cacheprovider", "--rootdir=.", "-q", "sample/test_a.py"]);
     });
 }
 

@@ -1,0 +1,62 @@
+// codechi:test zit
+use cjin_cases::{TestCase, TestKind};
+use cjin_launch::Launch;
+use cjin_report::Report;
+use cjin_rows::{Row, LIST, WT};
+use cjin_runner::{RunError, TestRun};
+use cjin_store::{History, Observations};
+use std::collections::BTreeSet;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use store_memory::Memory;
+
+#[test]
+fn run_names_every_test_of_a_refused_unit_that_read_left_out() {
+    let [a, b] = ["A", "B"].map(|name| TestCase {
+        id: format!("p:pair.py::{name}"), runner: "p".into(),
+        kind: TestKind::Pytest { node: format!("pair.py::{name}") },
+    });
+    let pending = |kind, path, retry_on_change| RunError::Pending {
+        message: "refused".into(), fault: None, tracer_fault: false, tree_changed: false,
+        retry_on_change, reads: vec![Row::new(kind, path, "hash")],
+    };
+    for (label, cases, folders, error, expected_left_out, expected_pending, expected_calls, expected_refused) in [
+        ("pending file", vec![a.clone(), b.clone()], BTreeSet::new(),
+            pending(WT, "left/out.rs", None),
+            vec![(a.clone(), "left/out.rs".into()), (b.clone(), "left/out.rs".into())], vec![], 1, 0),
+        ("pending folder listing", vec![a.clone(), b.clone()], BTreeSet::from(["left".into()]),
+            pending(LIST, "left", None),
+            vec![(a.clone(), "left".into()), (b.clone(), "left".into())], vec![], 1, 0),
+        ("partial failure", vec![a.clone(), b.clone()], BTreeSet::new(),
+            RunError::Partial(vec![Some(TestRun {
+                reason: None,
+                leftovers: vec![], input_gap: 0, outcome: "fail".into(), why: String::new(),
+                output: "failed".into(), duration_ms: 1, rows: vec![Row::new(WT, "left/out.rs", "hash")], group: None,
+            }), None]),
+            vec![(a.clone(), "left/out.rs".into()), (b.clone(), "left/out.rs".into())], vec![], 1, 0),
+        ("kept read", vec![a.clone(), b.clone()], BTreeSet::new(),
+            pending(WT, "kept.rs", None), vec![], vec![(a.clone(), vec![]), (b.clone(), vec![])], 3, 2),
+        ("retryable pending", vec![a.clone()], BTreeSet::new(),
+            pending(WT, "left/out.rs", Some(vec![Row::new(WT, "retry.rs", "hash")])),
+            vec![(a.clone(), "left/out.rs".into())], vec![], 1, 0),
+    ] {
+        let mut launch = Launch {
+            left_out: BTreeSet::from(["left/out.rs".into()]), left_out_folders: folders, ..Launch::default()
+        };
+        let db = Memory::default();
+        let mut report = Report::default();
+        let calls = AtomicUsize::new(0);
+        let ids: Vec<_> = cases.iter().map(|case| case.id.clone()).collect();
+        let units: Vec<_> = cases.into_iter().map(|case| (case, vec![])).collect();
+        launch.run(&db, "host", &units, &mut report, 1, |_| true, |_| {
+            calls.fetch_add(1, Ordering::SeqCst);
+            Err(error.clone())
+        }).unwrap();
+        assert_eq!(launch.read_left_out, expected_left_out, "{label}");
+        assert_eq!(report.pending, expected_pending, "{label}");
+        assert!(report.ran.is_empty(), "{label}");
+        assert!(db.observations_of(&ids).unwrap().is_empty(), "{label}");
+        assert!(db.pending_of(&ids).unwrap().is_empty(), "{label}");
+        assert_eq!(launch.refused, expected_refused, "{label}");
+        assert_eq!(calls.load(Ordering::SeqCst), expected_calls, "{label}");
+    }
+}

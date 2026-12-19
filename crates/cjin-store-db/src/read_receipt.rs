@@ -1,7 +1,7 @@
-use super::{predicates::eq, Database, RECEIPTS};
+use super::{decode_states::decode_states, predicates::eq, Database, RECEIPTS};
 use ccsrv_db::persistence_kit::{Column, OrderClause, StoragePredicate};
 use ccsrv_db::{int_of, text_of, Db};
-use cjin_store::Receipt;
+use cjin_store::{Receipt, States};
 
 impl Database {
     pub(super) fn read_receipt(&self, call: &str, which: StoragePredicate) -> Result<Option<Receipt>, String> {
@@ -19,15 +19,17 @@ impl Database {
             store.query("receipt_states", Some(&eq("receipt_states", "id", &id)), &[], Some(1), None).map_err(Db::kit)
         }).map_err(|e| self.failure(call, e))?;
         let Some(state) = states.first() else { return Ok(None) };
-        let error = |e: serde_json::Error| self.failure(call, e);
+        let Ok(tests) = serde_json::from_str(&text_of(row, "tests")) else { return Ok(None) };
+        let Ok(children) = serde_json::from_str(&text_of(row, "children")) else { return Ok(None) };
+        let Some(States { files, outside }) = decode_states(state) else { return Ok(None) };
         Ok(Some(Receipt {
             node: text_of(row, "node"),
             level: text_of(row, "level"),
             code: text_of(row, "code"),
-            tests: serde_json::from_str(&text_of(row, "tests")).map_err(error)?,
-            children: serde_json::from_str(&text_of(row, "children")).map_err(error)?,
-            files: serde_json::from_str(&text_of(state, "files")).map_err(error)?,
-            outside: serde_json::from_str(&text_of(state, "outside")).map_err(error)?,
+            tests,
+            children,
+            files,
+            outside,
             complete: self.1 >= super::INDEXED && int_of(state, "complete") == 1,
         }))
     }

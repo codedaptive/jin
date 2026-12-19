@@ -1,10 +1,33 @@
+mod cache_dir;
+mod fill_empty;
+mod hold_target;
+mod origin_read;
+mod origin_write;
+mod skip;
+mod target_env;
+mod fill_target;
+mod key;
+mod origin;
+mod place_cache;
+mod rebase_dep_info;
+mod started_line;
+mod with_base;
 mod absent_untracked;
 mod artifacts;
 mod forget_rebuilt;
 mod call_store;
 mod file;
 mod source;
+mod stored_file;
+#[cfg(test)]
+#[path = "stored_file_tests.rs"]
+mod stored_file_tests;
+mod sweep_work;
 mod target_lock;
+mod work_folder;
+#[cfg(test)]
+mod work_folder_tests;
+mod workspace_key;
 mod harness;
 mod missing_harness;
 mod build_files;
@@ -17,6 +40,9 @@ mod provenance;
 mod compilation;
 mod compiled_inputs;
 mod selection;
+mod prepare;
+mod program_owner;
+mod rebuild_once;
 mod kept_failures;
 mod place;
 mod choose;
@@ -24,12 +50,9 @@ mod ask_ting;
 mod place_names;
 mod kept_places;
 mod build_cargo;
-mod build_message;
-#[cfg(test)]
-mod build_message_tests;
-mod failed_build;
-#[cfg(test)]
-mod failed_build_tests;
+mod build_with_dep_info;
+mod clean_packages;
+mod dep_info_gone;
 mod cargo_build;
 mod cargo_graph;
 mod bounded_text;
@@ -51,7 +74,6 @@ mod libtest_args;
 mod libtest_run;
 mod libtest_runs;
 mod measured;
-mod merge_runs;
 mod plan_runs;
 mod run_part;
 mod links;
@@ -63,6 +85,7 @@ mod run_command;
 mod runner_for_cargo;
 mod validated_copy;
 mod workspace_meta;
+mod package_of;
 mod packages;
 mod roots;
 pub use packages::packages;
@@ -72,7 +95,7 @@ use cargo_build::CargoBuild;
 use cjin_cases::{TestCase, TestKind};
 use cjin_execution::{begin, execute, Command, Execution};
 use cjin_rows::{Row, WT};
-use cjin_runner::{ListingError, RunError, TestRun};
+use cjin_runner::{RunError, TestRun};
 use rows_from_dep_info::rows_from_dep_info;
 use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
@@ -86,29 +109,24 @@ pub struct Cargo<'a> {
     outputs: Mutex<artifacts::Artifacts>,
     parallel: std::sync::atomic::AtomicBool,
     access: std::sync::RwLock<()>,
-    builds: Mutex<HashMap<String, Result<CargoBuild, ListingError>>>,
+    rebuilt: Mutex<BTreeSet<String>>,
+    builds: Mutex<HashMap<String, Result<CargoBuild, String>>>,
     metadata: Mutex<HashMap<PathBuf, Arc<serde_json::Value>>>,
     listing_only: bool,
     ting: Option<&'a (dyn cjin_ting::Ting + Sync)>,
-    /// Where Ting placed each listed test, by id (ruling 58): a file, or the folder of the test target a test Ting
-    /// cannot place belongs to, ending in `/` (ruling 81).
     placed: Mutex<HashMap<String, String>>,
-    /// The files known by what compiled them to hold a test module alone: compiled into a test harness, not into the
-    /// library or program itself (ruling 77).
     modules: Mutex<BTreeSet<String>>,
-    /// The build folder of this invocation's own, when another cjin held the workspace's (`hold_target`).
-    slot: Mutex<Option<PathBuf>>,
+    slot: Mutex<HashMap<PathBuf, PathBuf>>,
+    base: Option<String>,
+    started: Mutex<bool>,
     notes: Mutex<BTreeSet<String>>,
     protected: Mutex<BTreeSet<String>>,
-    /// What the compiler read for each local package this invocation built, by cargo's id: for what is linked into its
-    /// users, its library and build script apart (ruling 79).
     compiled: Mutex<HashMap<String, compiled_inputs::Compiled>>,
-    /// The packages whose kept placements were read this invocation.
     places_loaded: Mutex<BTreeSet<String>>,
 }
 impl<'a> Cargo<'a> {
     pub fn new(ctx: Execution<'a>, visible: &'a BTreeSet<String>) -> Self {
-        Self { ctx, visible, parallel: Default::default(), access: Default::default(), reads: None, store: Default::default(), outputs: Mutex::default(), builds: Mutex::default(), metadata: Mutex::default(), listing_only: false, ting: None, placed: Mutex::default(), modules: Mutex::default(), slot: Mutex::default(), notes: Mutex::default(), protected: Mutex::default(), compiled: Mutex::default(), places_loaded: Mutex::default() }
+        Self { ctx, visible, base: None, started: Mutex::new(false), parallel: Default::default(), access: Default::default(), reads: None, store: Default::default(), outputs: Mutex::default(), builds: Mutex::default(), rebuilt: Mutex::default(), metadata: Mutex::default(), listing_only: false, ting: None, placed: Mutex::default(), modules: Mutex::default(), slot: Mutex::default(), notes: Mutex::default(), protected: Mutex::default(), compiled: Mutex::default(), places_loaded: Mutex::default() }
     }
     /// Use the repository's compilation evidence for harnesses and products alike.
     pub fn with_build_reads(mut self, reads: &'a (dyn cjin_store::BuildReads + Sync)) -> Self {

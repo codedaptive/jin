@@ -1,4 +1,4 @@
-use super::{artifacts, build_cargo, build_level_rows, cargo_list::cargo_list, rows_from_dep_info, Cargo, RunError, TestCase, TestKind, TestRun, WT};
+use super::{artifacts, build_level_rows, cargo_list::cargo_list, rows_from_dep_info, Cargo, RunError, TestCase, TestKind, TestRun, WT};
 use super::{binary_listings::BinaryListings, target_src::target_src};
 use cjin_cases::RunnerConfig;
 use cjin_runner::{Discovery, ListingError, Runner, Uncollected};
@@ -7,6 +7,10 @@ use std::collections::{BTreeMap, BTreeSet};
 impl Runner for Cargo<'_> {
     fn file_of(&self, case: &TestCase) -> Result<String, String> {
         self.test_file(case)
+    }
+
+    fn stored_file_of(&self, case: &TestCase) -> Result<Option<String>, String> {
+        self.stored_file(case)
     }
 
     fn is_test_module(&self, file: &str) -> bool {
@@ -28,7 +32,7 @@ impl Runner for Cargo<'_> {
         &self, runner: &RunnerConfig, root: &str,
     ) -> Result<(Discovery, Vec<Uncollected>), ListingError> {
         let ctx = &self.ctx;
-        let build = build_cargo(self, root)?;
+        let build = self.build_with_dep_info(root)?;
         let mut listed = BinaryListings::default();
         let pending = |message, tests| ListingError::Pending { message, tracer_fault: true, tests };
         if let Some(why) = &build.unknown {
@@ -49,7 +53,7 @@ impl Runner for Cargo<'_> {
             });
             listed.add(&format!("{}:{root}/{target}", runner.name), source, names);
             let info = binary.with_extension("d");
-            let Some(read) = rows_from_dep_info(&info, &build.workspace, &build.target_dir, ctx.evaluator)? else {
+            let Some(read) = rows_from_dep_info(&info, &build.workspace, &build.target_dir, ctx.evaluator, ctx.tracked)? else {
                 return Err(pending(format!("{}: the dep-info Cargo wrote for {root}/{target} is gone, so what it was built from is unknown. Prove again when no other cargo is building in {}.",
                     info.display(), build.target_dir.display()), listed.tests.clone()));
             };

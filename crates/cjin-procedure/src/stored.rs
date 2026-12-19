@@ -1,5 +1,4 @@
-//! Answering picked tests from their stored results, reading only their history (rulings 5, 6, 8 and 32).
-use crate::answer_of;
+use crate::stored_answer::stored_answer;
 use crate::claimed::recorded;
 use crate::scope::{within, Changed, Scope};
 use crate::World;
@@ -94,18 +93,15 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
             }
             seen.extend(found);
         }
-        match answer_of(&seen) {
-            Some(mut answer) => {
-                if answer.outcome != "pass" {
-                    answer.message = store.output_for(&answer.result_id)?.unwrap_or_default();
-                }
+        match stored_answer(seen, |id| store.output_for(id))? {
+            Some(answer) => {
                 out.foreign.extend(outside_reads(scope, level, &case.id, &foreign));
                 out.rows.push((case.id.clone(), held));
                 out.answered.push((case, answer));
             }
             None => {
                 if let Some((reason, inputs)) = pending.remove(&case.id) {
-                    if !cjin_rows::protected_only(&reason) && inputs.iter().all(|row| world.rows.current(row) == row.hash) {
+                    if !cjin_rows::untraced_only(&reason) && inputs.iter().all(|row| world.rows.current(row) == row.hash) {
                         out.held.push((case, vec![reason]));
                         continue;
                     }

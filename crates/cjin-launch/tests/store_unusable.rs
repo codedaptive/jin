@@ -145,6 +145,7 @@ impl History for FailingStore {
 
 fn passed() -> TestRun {
     TestRun {
+        reason: None,
         input_gap: 0, outcome: "pass".into(), why: String::new(), output: String::new(),
         leftovers: vec![], duration_ms: 1, rows: vec![], group: None,
     }
@@ -166,7 +167,7 @@ fn exercise(store: &(dyn Store + Sync), mode: &str) -> (Result<(), String>, Repo
             if mode == "save_pending" {
                 return Err(RunError::Pending {
                     retry_on_change: Some(vec![Row::new(WT, "file", "after")]),
-                    message: "edited".into(), tree_changed: true, tracer_fault: false, fault: None,
+                    message: "edited".into(), tree_changed: true, tracer_fault: false, fault: None, reads: Vec::new(),
                 });
             }
         }

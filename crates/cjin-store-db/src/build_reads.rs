@@ -26,11 +26,11 @@ impl BuildReads for Database {
             let rows = store.query("crate_builds", Some(&which), &[], Some(1), None).map_err(Db::kit)?;
             Ok(rows.first().map(|r| text_of(r, "reads")))
         }).map_err(|e| self.failure("build_reads", e))?;
-        raw.as_deref().map(super::decode_rows).transpose().map_err(|e| self.failure("build_reads", e))
+        Ok(raw.and_then(|reads| super::decode_rows(&reads).ok()))
     }
 
     fn save_build_reads(&self, unit: &str, artifact: &str, rows: &[Row]) -> Result<(), String> {
-        self.check("save_build_reads", std::time::Instant::now())?;
+        self.marked()?;
         let reads = super::encode_rows(rows).map_err(|e| self.failure("save_build_reads", e))?;
         self.write("save_build_reads", |store| {
             let row = values(&[("unit", unit), ("artifact", artifact), ("reads", &reads)], &[]);

@@ -30,7 +30,7 @@ fn configured_cases_and_incomplete_file_reports_use_individual_launches() {
 
 fn passed() -> TestRun {
     TestRun {
-        input_gap: 0, outcome: "pass".into(), why: String::new(), output: String::new(),
+        reason: None, input_gap: 0, outcome: "pass".into(), why: String::new(), output: String::new(),
         leftovers: vec![], duration_ms: 1, rows: vec![], group: None,
     }
 }
@@ -75,6 +75,7 @@ fn an_edit_in_a_file_holds_only_its_reader_and_the_launches_go_on() {
             return Err(RunError::Pending {
                 message: "edited".into(), fault: None, tracer_fault: false, tree_changed: true,
                 retry_on_change: Some(inputs.clone()),
+                reads: Vec::new(),
             });
         }
         Ok(vec![passed()])

@@ -18,7 +18,22 @@ fn pruning_removes_unlinked_sets_and_members_including_replaced_sets() {
     for key in ["k2", "k3", "k4", "k5", "k6", "k7"] {
         db.save_run(&run(key, "pass", &[Row::new(WT, key, key)])).unwrap();
     }
-    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+    assert_no_unlinked_sets(dir.path());
+}
+
+#[test]
+fn replacing_an_inventory_removes_its_unlinked_set_and_members() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = open_store(dir.path(), "proof", Write).unwrap();
+    db.save_inventory("py", "listing", &[Row::new(WT, "data", "old")], &[], &[]).unwrap();
+    let rows = [Row::new(WT, "data", "new")];
+    db.save_inventory("py", "listing", &rows, &[], &[]).unwrap();
+    assert_eq!(db.inventories_of("py").unwrap()[0].rows, rows);
+    assert_no_unlinked_sets(dir.path());
+}
+
+fn assert_no_unlinked_sets(dir: &std::path::Path) {
+    let sql = Connection::open(store_path(dir, "proof")).unwrap();
     let count = |query| sql.query_row::<i64, _, _>(query, [], |row| row.get(0)).unwrap();
     assert!(count("SELECT count(*) FROM input_sets") > 0);
     assert_eq!(count("SELECT count(*) FROM input_sets WHERE digest NOT IN (SELECT digest FROM input_links)"), 0);
@@ -122,14 +137,18 @@ fn a_recorded_version_one_store_keeps_results_and_reverse_lookups_after_upgrade(
 
 #[test]
 fn a_missing_or_invalid_input_set_cannot_supply_a_match() {
-    let dir = tempfile::tempdir().unwrap();
-    let db = open_store(dir.path(), "proof", Write).unwrap();
-    db.save_run(&run("k", "pass", &[Row::new(WT, "data", "old")])).unwrap();
-    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
-    for damage in ["UPDATE input_sets SET members='[]'", "DELETE FROM input_sets"] {
-        sql.execute_batch(damage).unwrap();
+    for damage in ["UPDATE input_sets SET members='[]'", "DELETE FROM input_sets", "DELETE FROM input_rows"] {
+        let dir = tempfile::tempdir().unwrap();
         let db = open_store(dir.path(), "proof", Write).unwrap();
-        assert!(Unusable::of(&db.rows_of("a", "k").unwrap_err()).is_some());
+        let rows = [Row::new(WT, "data", "old")];
+        db.save_run(&SavedRun { group: Some(("g", "v", &rows)), ..run("k", "pass", &rows) }).unwrap();
+        db.save_inventory("py", "listing", &rows, &[], &[]).unwrap();
+        let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+        sql.execute_batch(damage).unwrap();
+        assert!(db.rows_of("a", "k").unwrap().is_empty(), "{damage}");
+        assert!(db.registrations_of(&["a".into()]).unwrap().by_test.is_empty(), "{damage}");
+        assert!(db.groups_of(&[("g".into(), "v".into())]).unwrap().is_empty(), "{damage}");
+        assert!(db.inventories_of("py").unwrap().is_empty(), "{damage}");
     }
 }
 
@@ -192,4 +211,22 @@ fn an_oversized_store_from_before_the_bound_is_bounded_on_open() {
     }
     assert!(db.receipt_for("n", "zut", "c1").unwrap().is_none());
     assert!(db.receipt_for("n", "zut", "c6").unwrap().is_some());
+}
+
+#[test]
+fn registrations_of_tests_saved_apart_and_sharing_rows_keep_each_its_own_rows() {
+    both(|db| {
+        let first = [Row::new(WT, "base", "same"), Row::new(WT, "module", "one")];
+        let second = [Row::new(WT, "base", "same"), Row::new(WT, "module", "two"), Row::new(WT, "extra", "x")];
+        db.save_run(&run("k1", "pass", &first)).unwrap();
+        db.save_run(&SavedRun { test: "b", ..run("k2", "pass", &second) }).unwrap();
+        db.save_run(&SavedRun { test: "c", ..run("k3", "pass", &first) }).unwrap();
+        let regs = db.registrations_of(&["a".into(), "b".into(), "c".into()]).unwrap();
+        assert_eq!(*regs.by_test["a"]["k1"], first);
+        assert_eq!(*regs.by_test["b"]["k2"], second);
+        assert_eq!(*regs.by_test["c"]["k3"], first);
+        let readers: std::collections::BTreeSet<_> = [("b".to_string(), "k2".to_string())].into();
+        assert_eq!(db.tests_for_paths("extra", Some("x")).unwrap(), readers);
+        assert_eq!(db.tests_for_paths("base", None).unwrap().len(), 3);
+    });
 }

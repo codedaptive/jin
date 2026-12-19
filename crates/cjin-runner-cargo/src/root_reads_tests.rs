@@ -10,6 +10,7 @@ fn add_classifies_and_deduplicates_reads() {
     let top = Path::new("/nonexistent-linked-walk/top");
     let target = Path::new("/nonexistent-linked-walk/build-slot/7");
     let root = Path::new("/nonexistent-linked-walk/target/pkg/src/lib.rs");
+    let tracked = BTreeSet::new();
     let roots = BTreeSet::from([root.to_path_buf()]);
     let cases = [
         ("old target", "/nonexistent-linked-walk/old/target/debug/deps/libx.rlib", "/nonexistent-linked-walk/old/target/debug/deps/libx.rlib", 1, false, 1),
@@ -28,7 +29,7 @@ fn add_classifies_and_deduplicates_reads() {
                 path.to_path_buf()
             }
         };
-        let mut reads = RootReads::new(top, target, &roots, &resolve);
+        let mut reads = RootReads::new(top, target, &roots, &tracked, &resolve);
         for _ in 0..adds {
             reads.add(&[Row::new("wt", name, "hash")]);
         }
@@ -42,6 +43,7 @@ fn add_relative_root_under_aliased_top() {
     let top = Path::new("/nonexistent-linked-walk/alias/top");
     let target = Path::new("/nonexistent-linked-walk/slot/3");
     let root = Path::new("/nonexistent-linked-walk/real/top/services/target/lib/src/lib.rs");
+    let tracked = BTreeSet::new();
     let roots = BTreeSet::from([root.to_path_buf()]);
     let count = Cell::new(0);
     let resolve = |path: &Path| -> PathBuf {
@@ -52,7 +54,7 @@ fn add_relative_root_under_aliased_top() {
             path.to_path_buf()
         }
     };
-    let mut reads = RootReads::new(top, target, &roots, &resolve);
+    let mut reads = RootReads::new(top, target, &roots, &tracked, &resolve);
     reads.add(&[Row::new("wt", "services/target/lib/src/lib.rs", "hash")]);
     assert!(reads.contains(root));
     assert_eq!(count.get(), 1);

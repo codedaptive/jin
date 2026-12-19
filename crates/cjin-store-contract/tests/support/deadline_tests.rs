@@ -11,10 +11,19 @@ fn budgeted(limit: Duration, check: impl Fn(&dyn Store, Deadline)) {
     check(&db, deadline);
 }
 
+type Attempt = (&'static str, fn(&dyn Store) -> Option<String>);
+
+const SAVES: &[Attempt] = &[
+    ("start_call", |s| s.start_call(1, 1).err()),
+    ("close_call", |s| s.close_call(1).err()),
+    ("save_runs", |s| s.save_run(&run("k", "pass", &[])).err()),
+    ("update_faults", |s| s.update_faults(&[], &Default::default()).err()),
+];
+
 #[test]
-fn reads_and_saves_share_one_budget() {
-    type Case = (&'static str, fn(&dyn Store) -> Option<String>);
-    let cases: &[Case] = &[
+fn reads_share_one_budget() {
+    let cases: &[Attempt] = &[
+        ("unclosed_calls", |s| s.unclosed_calls().err()),
         ("registrations_of", |s| s.registrations_of(&["a".into()]).err()),
         ("rows_of", |s| s.rows_of("a", "k").err()),
         ("observations_of", |s| s.observations_of(&["a".into()]).err()),
@@ -24,7 +33,6 @@ fn reads_and_saves_share_one_budget() {
         ("receipt_for", |s| s.receipt_for("n", "l", "c").err()),
         ("inventories_of", |s| s.inventories_of("py").err()),
         ("pending_of", |s| s.pending_of(&["a".into()]).err()),
-        ("save_runs", |s| s.save_run(&run("k", "pass", &[])).err()),
     ];
     for &(call, attempt) in cases {
         budgeted(Duration::ZERO, |store, _| {
@@ -33,15 +41,13 @@ fn reads_and_saves_share_one_budget() {
             assert_eq!(error, store.rows_of("b", "other").unwrap_err());
         });
     }
-    let hour = Duration::from_secs(3600);
-    if let Some(start) = Instant::now().checked_sub(hour) {
-        budgeted(hour, |store, clone| {
-            clone.spend(start);
-            let error = store.rows_of("a", "k").unwrap_err();
-            assert!(Unusable::of(&error).is_some());
-            assert_eq!(error, store.save_run(&run("k", "pass", &[])).unwrap_err());
-        });
-    }
+    let start = Instant::now().checked_sub(Duration::from_secs(2)).expect("the clock reaches 2 s back");
+    budgeted(Duration::from_secs(1), |store, clone| {
+        clone.spend(start);
+        let error = store.rows_of("a", "k").unwrap_err();
+        assert!(Unusable::of(&error).is_some());
+        assert_eq!(error, store.save_run(&run("k", "pass", &[])).unwrap_err());
+    });
     both(|store| {
         store.save_run(&run("k", "pass", &[])).unwrap();
         assert_eq!(store.registrations_of(&["a".into()]).unwrap().latest_key["a"], "k");
@@ -49,18 +55,49 @@ fn reads_and_saves_share_one_budget() {
 }
 
 #[test]
-fn a_broken_set_disables_unrelated_reads_and_writes() {
+fn a_save_after_spent_reads_succeeds() {
+    let hour = Duration::from_secs(3600);
+    let Some(start) = Instant::now().checked_sub(hour) else { return };
+    for &(call, attempt) in SAVES {
+        budgeted(hour, |store, clone| {
+            clone.spend(start);
+            assert_eq!(attempt(store), None, "{call}");
+            assert!(Unusable::of(&store.rows_of("a", "k").unwrap_err()).is_some(), "{call}");
+        });
+    }
+}
+
+#[test]
+fn a_save_past_its_bound_marks_the_handle() {
+    for &(call, attempt) in SAVES {
+        budgeted(Duration::ZERO, |store, _| {
+            assert_eq!(attempt(store), None, "{call}");
+            let next = store.save_run(&run("k", "pass", &[])).unwrap_err();
+            let expected = format!("{call}: a save ran past its 0 s bound; the tests it would have answered run fresh");
+            assert_eq!(Unusable::of(&next).map(|u| u.reason), Some(expected));
+            assert_eq!(store.rows_of("a", "k").unwrap_err(), next, "{call}");
+        });
+    }
+}
+
+#[test]
+fn a_broken_set_is_passed_over_and_unrelated_reads_and_writes_go_on() {
     let dir = tempfile::tempdir().unwrap();
     let db = open_store(dir.path(), "proof", Write).unwrap();
-    db.save_run(&run("k", "pass", &[Row::new(WT, "data", "old")])).unwrap();
+    let rows = [Row::new(WT, "data", "old")];
+    db.save_run(&run("k", "pass", &rows)).unwrap();
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
-    sql.execute_batch("UPDATE input_sets SET members='['").unwrap();
-    let first = db.rows_of("a", "k").unwrap_err();
-    assert!(Unusable::of(&first).is_some());
-    assert!(first.starts_with("store unusable for this call: rows_of: "));
-    assert!(first.ends_with("; the tests it would have answered run fresh"));
-    assert_eq!(db.observations_of(&["other".into()]).unwrap_err(), first);
-    assert_eq!(db.save_run(&run("new", "pass", &[])).unwrap_err(), first);
+    sql.execute_batch("UPDATE input_sets SET members='['; DELETE FROM input_members").unwrap();
+    assert!(db.rows_of("a", "k").unwrap().is_empty());
+    let regs = db.registrations_of(&["a".into()]).unwrap();
+    assert!(regs.by_test.is_empty());
+    assert!(regs.latest_key.is_empty());
+    assert!(regs.duration_ms.is_empty());
+    assert!(db.observations_of(&["other".into()]).unwrap().is_empty());
+    db.save_run(&SavedRun { test: "other", ..run("new", "pass", &[]) }).unwrap();
+    db.save_run(&run("k", "pass", &rows)).unwrap();
+    assert_eq!(db.rows_of("a", "k").unwrap(), rows);
+    assert_eq!(db.tests_for_paths("data", None).unwrap(), [("a".into(), "k".into())].into());
 }
 
 #[test]

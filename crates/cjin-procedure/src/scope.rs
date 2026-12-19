@@ -1,6 +1,6 @@
 use crate::ting_error::ting_error;
 use crate::wide_reason::TING;
-use crate::declaration_only::declaration_edits;
+use crate::declaration_edits::declaration_edits;
 use crate::declared_on_disk::declared_on_disk;
 use crate::{Ask, World};
 use cjin_nodes::{Node, Tree, ROOT};
@@ -93,7 +93,7 @@ impl Scope {
         };
         let edited: Vec<(String, String, String)> = scope.states.0.iter().filter(|(f, s)| base.0.get(*f).is_some_and(|b| b != *s))
             .map(|(f, s)| (f.clone(), base.file(f).to_string(), s.clone())).collect();
-        scope.declared_only = scope.declaration_edits(world, edited);
+        scope.declared_only = scope.declaration_edits(world, edited)?;
         scope.moved = scope.states.0.iter().filter(|(f, s)| base.0.get(*f) != Some(*s) && scope.declared_only.get(*f) != Some(&false))
             .map(|(f, _)| f.clone()).chain(base.0.keys().filter(|f| !scope.states.0.contains_key(*f)).cloned()).collect();
         let reached = scope.shared_reach(world, query_ting)?;
@@ -346,7 +346,7 @@ impl Scope {
             let outside = receipt.outside.iter().filter(|(path, hash)| outside_moved(world, path, hash)).map(|(path, _)| path.clone()).collect();
             let changed = receipt.changed(&now);
             let edited = changed.iter().map(|f| (f.clone(), receipt.files.get(f).cloned().unwrap_or_else(|| "-".into()), self.states.file(f).to_string())).collect();
-            let only = self.declaration_edits(world, edited);
+            let only = self.declaration_edits(world, edited)?;
             let files = changed.into_iter().filter(|f| only.get(f) != Some(&false)).collect();
             return Ok(Changed { files, outside, receipt: Some(receipt) });
         }
@@ -366,27 +366,27 @@ impl Scope {
             }
         }
         if !since.is_empty() {
-            let here: BTreeSet<String> = self.declared_among(world, since.keys().collect()).into_iter()
+            let here: BTreeSet<String> = self.declared_among(world, since.keys().collect())?.into_iter()
                 .filter(|f| f.level.as_deref() == Some(level)).map(|f| f.path).collect();
             since.retain(|file, _| here.contains(file));
-            let then = crate::declaration_only::declared_levels(world, &since);
+            let then = crate::declared_levels::declared_levels(world, &since)?;
             files.extend(since.into_keys().filter(|file| then.get(file).is_none_or(|was| was.as_deref() != Some(level))));
         }
         Ok(Changed { files: files.into_iter().collect(), outside: Vec::new(), receipt: None })
     }
 
-    fn declared_among(&self, world: &World, files: BTreeSet<&String>) -> Vec<TestFile> {
+    fn declared_among(&self, world: &World, files: BTreeSet<&String>) -> Result<Vec<TestFile>, String> {
         let mut cache = self.disk_files.borrow_mut();
         let missing: Vec<String> = files.iter().copied()
             .filter(|file| !cache.contains_key(*file) && self.states.file(file) != ABSENT).cloned().collect();
-        let tests = declared_on_disk(world, &self.states, &missing);
+        let tests = declared_on_disk(world, &self.states, &missing)?;
         cache.extend(missing.into_iter().map(|file| (file, None)));
         cache.extend(tests.into_iter().map(|test| (test.path.clone(), Some(test))));
-        files.into_iter().filter_map(|file| cache.get(file)?.clone()).collect()
+        Ok(files.into_iter().filter_map(|file| cache.get(file)?.clone()).collect())
     }
 
-    fn declaration_edits(&self, world: &World, edited: Vec<(String, String, String)>) -> BTreeMap<String, bool> {
-        let declared: BTreeSet<String> = self.declared_among(world, edited.iter().map(|e| &e.0).collect()).into_iter()
+    fn declaration_edits(&self, world: &World, edited: Vec<(String, String, String)>) -> Result<BTreeMap<String, bool>, String> {
+        let declared: BTreeSet<String> = self.declared_among(world, edited.iter().map(|e| &e.0).collect())?.into_iter()
             .map(|f| f.path).collect();
         let tests: Vec<_> = edited.into_iter().filter(|(f, _, _)| declared.contains(f)).collect();
         declaration_edits(world, &tests)
@@ -406,7 +406,7 @@ impl Scope {
         runners.iter().any(|runner| runner.lists(file))
     }
 
-    fn scope_tests(&self, world: &World) -> Vec<TestFile> {
+    fn scope_tests(&self, world: &World) -> Result<Vec<TestFile>, String> {
         let files = if self.root {
             self.tree.root().files.iter().collect()
         } else {
@@ -434,7 +434,7 @@ impl Scope {
         let levels = &world.config.levels;
         let top = self.tree.root().tier;
         let above = levels.iter().find(|l| self.tree.tier_of(l) == Some(top)).map(String::as_str);
-        for TestFile { path, level, .. } in self.scope_tests(world) {
+        for TestFile { path, level, .. } in self.scope_tests(world)? {
             if !self.admits(&path, level.as_deref()) {
                 continue;
             }

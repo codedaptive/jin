@@ -156,13 +156,15 @@ fn plan_runs_and_writes_nothing() {
 }
 
 #[test]
-fn an_unchanged_pending_runs_again_only_for_protected_programs_alone() {
+fn an_unchanged_pending_runs_again_only_for_untraced_programs_alone() {
     use cjin_store::History;
     let test = id("a/test_one.py");
+    let fault = format!("{test}: the tracer could not see /bin/sync (ReadLost). Its reads are unknown. Repeat the same command. If it recurs, report this tracer fault to Jin's creator.");
     let protected = format!("{test}: the tracer could not see /usr/bin/time (Protected). Its reads are unknown. Use a traceable copy of the program.");
     let mixed = format!("{protected} {test} left child processes running [12]. Stop and wait for every child before the test ends.");
     for (message, expected, exit, refusal) in [
         (protected.as_str(), vec![id("a/test_one.py")], 0, None),
+        (fault.as_str(), vec![id("a/test_one.py")], 0, None),
         (mixed.as_str(), vec![], 3, Some(mixed.as_str())),
     ] {
         let mut repo = Repo::new();
@@ -196,4 +198,14 @@ fn a_refusal_holds_its_test_until_its_inputs_change() {
     proved.unwrap();
     assert_eq!(ran(&report), [id("a/test_one.py")]);
     assert_eq!(report.exit, 0);
+}
+
+#[test]
+fn unreadable_blobs_fail_the_call() {
+    let mut repo = Repo::new();
+    repo.edit("a/test_one.py", "2");
+    repo.blobs_fail = Some("git cat-file --batch: its answer ended early".into());
+    let (report, proved) = repo.prove("zut", None, false, false);
+    assert_eq!(proved.unwrap_err(), "4:git cat-file --batch: its answer ended early");
+    assert!(report.ran.is_empty(), "{}", report.text());
 }

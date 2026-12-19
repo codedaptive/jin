@@ -20,8 +20,9 @@ fn local_products_by_name_and_by_identity_in_any_case_resolve_to_their_targets()
         {{"name": "App", "type": "regular", "dependencies": [{{"byName": ["Kit", null]}}]}},
         {{"name": "Tool", "type": "regular", "dependencies": [{{"product": ["Kit", "KitPkg", null, null]}}]}}
     ]}}"#, kit.display());
-    let library = r#"{"name": "KitPkg", "products": [{"name": "Kit", "targets": ["KitCore"]}], "dependencies": [],
-        "targets": [{"name": "KitCore", "type": "regular", "dependencies": []}]}"#;
+    let library = r#"{"name": "KitPkg", "products": [{"name": "Kit", "targets": ["KitCore", "KitTool", "KitMacros"]}], "dependencies": [],
+        "targets": [{"name": "KitCore", "type": "regular", "dependencies": []},
+        {"name": "KitTool", "type": "executable", "dependencies": []}, {"name": "KitMacros", "type": "macro", "dependencies": []}]}"#;
     fs::write(top.join("top.json"), app).unwrap();
     fs::write(top.join("kit.json"), library).unwrap();
     let swift = top.join("swift");

@@ -3,8 +3,10 @@ mod check;
 mod changes;
 mod command;
 mod execute;
+mod into_error;
 mod refused;
 mod stop;
+mod verdict;
 pub mod homebrew;
 mod take_protected;
 #[cfg(test)]

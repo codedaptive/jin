@@ -14,8 +14,6 @@ pub(super) struct Answer<'a> {
     pub dumped: Option<String>,
 }
 
-/// The stand-in `swift` under `top`, answering `answers`, listing `list` for `swift test list`, and running `run` (a
-/// shell script, given the driver's arguments) for `swift test`; and the log of its calls (`<folder> <arguments>`).
 pub(super) fn driver(top: &Path, answers: &[Answer], list: &str, run: &str) -> (String, PathBuf) {
     let dir = top.join("fake-swift");
     fs::create_dir_all(&dir).unwrap();
@@ -41,7 +39,8 @@ pub(super) fn driver(top: &Path, answers: &[Answer], list: &str, run: &str) -> (
     fs::write(dir.join("run.sh"), run).unwrap();
     let script = format!(
         "#!/bin/sh\necho \"$PWD $*\" >> '{log}'\ncase \"$1 $2\" in\n  'test list') cat '{list}'; exit 0 ;;\n  'test '*) . '{run}' ;;\n  \
-         'build '*) exit 0 ;;\nesac\ncase \"$PWD\" in\n{cases}  *) echo \"error: no package at $PWD\" >&2; exit 1 ;;\nesac\n",
+         'build '*) [ -f '{build}' ] && . '{build}'; exit 0 ;;\nesac\ncase \"$PWD\" in\n{cases}  *) echo \"error: no package at $PWD\" >&2; exit 1 ;;\nesac\n",
+        build = dir.join("build.sh").display(),
         log = log.display(), list = dir.join("list").display(), run = dir.join("run.sh").display(),
     );
     let program = dir.join("swift");

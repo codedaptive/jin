@@ -80,8 +80,7 @@ impl Pytest<'_> {
                 }
                 results::split(cases, reports, code, run, stopped.as_deref())
             }
-            (Err(Refused { error: RunError::Fatal(e), .. }), _) => Err(RunError::Fatal(e)),
-            (Err(Refused { error, inputs }), _) => Err(results::early_with_rows(cases, &early, inputs).unwrap_or(error)),
+            (Err(refused), _) => Err(results::refused(cases, &early, *refused)),
         }
     }
 }

@@ -1,6 +1,4 @@
-//! Run the test-profile build once, then clean only packages with unverifiable cached outputs.
 use super::{cargo, compilation::Compilation, toolchain_env, Cargo};
-use cjin_runner::ListingError;
 use cjin_tracer::Traced;
 use serde_json::Value;
 use std::collections::BTreeSet;
@@ -16,7 +14,7 @@ pub(super) fn flags(ctx: &cjin_execution::Execution<'_>) -> Vec<String> {
 }
 
 impl Cargo<'_> {
-    pub(super) fn compile(&self, workspace: &Path, meta: &Value, packages: &[String]) -> Result<String, ListingError> {
+    pub(super) fn compile(&self, workspace: &Path, meta: &Value, packages: &[String]) -> Result<String, String> {
         let manifest = workspace.join("Cargo.toml").display().to_string();
         let mut args = ["build", "--profile", "test", "--tests", "--bins", "--examples", "--keep-going",
             "--message-format=json", "--manifest-path", &manifest].map(String::from).to_vec();
@@ -31,13 +29,13 @@ impl Cargo<'_> {
         }
         if self.reads.is_none() {
             let args: Vec<_> = args.iter().map(String::as_str).collect();
-            let output = super::run_command::run_command_in(&cargo(), &args, self.ctx.evaluator.top(), &self.target_env())?;
-            return super::library::archives(&output, None).map_err(ListingError::Fatal);
+            let output = super::run_command::run_command_in(&cargo(), &args, self.ctx.evaluator.top(), &self.target_env(workspace))?;
+            return super::library::archives(&output, None);
         }
         let mut cleaned = BTreeSet::new();
         loop {
             let started = SystemTime::now();
-            let mut trace = self.trace_build(&args)?;
+            let mut trace = self.trace_build(workspace, &args)?;
             trace.output = super::library::archives(&trace.output, Some(&trace))?;
             self.ctx.evaluator.forget();
             let units = Compilation::from_output(meta, &trace.output)?;
@@ -45,39 +43,37 @@ impl Cargo<'_> {
             if missing.is_empty() {
                 return Ok(trace.output);
             }
-            let mut clean = std::process::Command::new(cargo());
-            clean.envs(self.target_env());
-            clean.current_dir(self.ctx.evaluator.top()).args(["clean", "--profile", "test", "--manifest-path", &manifest]);
-            for package in missing {
+            let missing: Vec<_> = missing.into_iter().collect();
+            for package in &missing {
                 if !cleaned.insert(package.clone()) {
-                    return Err(format!("no matching traced build reads after rebuilding {package}").into());
+                    return Err(format!("no matching traced build reads after rebuilding {package}"));
                 }
-                clean.args(["-p", &package]);
             }
-            cjin_runner::run_bounded(&mut clean)?.output("cargo clean")?;
+            self.clean_packages(workspace, &manifest, &missing)?;
         }
     }
 
-    pub(super) fn trace_build(&self, args: &[String]) -> Result<Traced, ListingError> {
+    fn trace_build(&self, workspace: &Path, args: &[String]) -> Result<Traced, String> {
         let mut keep = flags(&self.ctx);
         keep.retain(|key| !WRAPPERS.contains(&key.as_str()));
         keep.extend(["CARGO_TARGET_DIR", "CARGO_BUILD_TARGET_DIR", "CARGO_NET_OFFLINE", "CARGO_BUILD_TARGET",
             "CARGO_INCREMENTAL", "SDKROOT", "MACOSX_DEPLOYMENT_TARGET"].map(String::from));
         let mut env = build_env();
-        env.extend(self.target_env());
+        env.extend(self.target_env(workspace));
         let (limit, bounded) = cjin_runner::build_limit();
         let trace = self.ctx.tracer.trace(&cargo(), args, self.ctx.evaluator.top(), &keep, &env, limit, self.ctx.tools);
         if bounded && trace.over_limit {
-            return Err(ListingError::Fatal("4:the Cargo build was stopped at the bound --within gave this invocation, with every process it \
-                started; nothing it built was used. Give a larger --within, or none.".into()));
+            return Err("4:the Cargo build was stopped at the bound --within gave this invocation, with every process it \
+                started; nothing it built was used. Give a larger --within, or none.".into());
         }
         let mut missed: Vec<_> = trace.unseen.iter().filter(|entry| cjin_tracer::accepted_unseen(entry).is_none()).cloned().collect();
         self.protected.lock().unwrap_or_else(|e| e.into_inner()).extend(cjin_execution::take_protected(&mut missed));
         if !missed.is_empty() || !trace.leftovers.is_empty() {
-            return Err(format!("incomplete Cargo build trace: {missed:?}, live children {:?} {}", trace.leftovers, trace.why).into());
+            return Err(format!("incomplete Cargo build trace: {missed:?}, live children {:?} {}", trace.leftovers, trace.why));
         }
         if trace.code != Some(0) {
-            return Err(super::failed_build::failed_build(self.ctx.evaluator, self.visible, &trace));
+            let tail: Vec<_> = trace.output.lines().filter(|l| !l.starts_with("{\"reason\":\"compiler-artifact\"")).rev().take(10).collect();
+            return Err(format!("Cargo build failed {}: {}", trace.why, tail.join("\n")));
         }
         Ok(trace)
     }
@@ -108,37 +104,4 @@ pub(super) fn build_env() -> Vec<(String, String)> {
         }
     }
     env
-}
-
-/// Err `3:` naming the fix when the Cargo build folder `target` holds the checkout at `top` (ruling 67): every read of
-/// the checkout would then be a read of the build's own output folder, which Cargo attributes to no target, and no
-/// build could be proven.
-pub(super) fn holds_checkout(target: &Path, top: &Path) -> Result<(), String> {
-    let plain = |path: &Path| path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
-    let (target, top) = (plain(target), plain(top));
-    if top.starts_with(&target) {
-        let sibling = target.parent().map(|p| p.join(format!("cargo-{}", top.file_name().map(|n| n.to_string_lossy()).unwrap_or_default())));
-        return Err(format!(
-            "3:the Cargo build folder {} holds this checkout ({}), so Jin cannot tell what the build reads from what it \
-             writes. Fix: point CARGO_TARGET_DIR (or build.target-dir) at a folder outside the checkout's folders{}.",
-            target.display(), top.display(),
-            sibling.map(|s| format!(", such as {}", s.display())).unwrap_or_default()
-        ));
-    }
-    Ok(())
-}
-
-#[cfg(test)]
-mod holds_checkout_tests {
-    use super::holds_checkout;
-    use std::path::Path;
-
-    /// Ruling 67: a build folder that holds the checkout is refused with the fix; one beside it is not.
-    #[test]
-    fn a_build_folder_holding_the_checkout_is_refused_with_its_fix() {
-        let refused = holds_checkout(Path::new("/trial/target-trial"), Path::new("/trial/target-trial/ting")).unwrap_err();
-        assert!(refused.starts_with("3:the Cargo build folder /trial/target-trial holds this checkout"), "{refused}");
-        assert!(refused.contains("such as /trial/cargo-ting"), "{refused}");
-        assert!(holds_checkout(Path::new("/trial/cargo-ting"), Path::new("/trial/target-trial/ting")).is_ok());
-    }
 }

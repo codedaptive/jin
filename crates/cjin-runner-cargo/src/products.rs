@@ -14,12 +14,12 @@ pub(super) struct Producer {
     pub(super) root: String,
     pub(super) workspace: PathBuf,
     source: Option<PathBuf>,
-    info: Vec<PathBuf>,
+    pub(super) info: Vec<PathBuf>,
     dev: bool,
 }
 
 impl Producer {
-    pub(super) fn new(root: &str, workspace: &Path, message: &Value, path: &Path) -> Self {
+    pub(super) fn new(root: &str, workspace: &Path, message: &Value, path: &Path, top: &Path, target_dir: &Path) -> Self {
         let target = &message["target"];
         let test = message["profile"]["test"] == true;
         let mut info = vec![path.with_extension("d")];
@@ -27,7 +27,7 @@ impl Producer {
             info.push(path.with_file_name(format!("{stem}.d")));
         }
         Self {
-            unit: super::compilation::key(message),
+            unit: super::key::key(message, top, target_dir),
             primary: None,
             program: super::compilation::product(message).map(|(kind, name)| format!("{root}/{kind}/{name}")),
             linked: Vec::new(),
@@ -74,7 +74,7 @@ impl Producer {
         let meta = runner.workspace_meta(&self.root)?;
         let target = Path::new(meta["target_directory"].as_str().ok_or("missing target directory")?);
         for info in &self.info {
-            if let Some(read) = rows_from_dep_info(info, &self.workspace, target, evaluator)? {
+            if let Some(read) = rows_from_dep_info(info, &self.workspace, target, evaluator, runner.ctx.tracked)? {
                 rows.extend(read);
                 return Ok(rows);
             }
@@ -99,7 +99,7 @@ impl Artifacts {
             let root = root.to_string_lossy().replace('\\', "/");
             let files = message["filenames"].as_array().into_iter().flatten().filter_map(Value::as_str);
             for path in files.chain(message["executable"].as_str()).map(Path::new).collect::<std::collections::BTreeSet<_>>() {
-                let mut producer = Producer::new(&root, workspace, &message, path);
+                let mut producer = Producer::new(&root, workspace, &message, path, runner.ctx.evaluator.top(), Path::new(target));
                 if path.extension().is_some_and(|ext| ext == "rmeta") {
                     producer.primary = units.iter().find(|u| u.message == message).map(|u| u.hash.clone());
                 }

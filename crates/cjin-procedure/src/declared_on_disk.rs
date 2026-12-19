@@ -1,11 +1,11 @@
-use crate::declaration_only::declared_levels;
+use crate::declared_levels::declared_levels;
 use crate::declared_level::declared_level;
 use crate::World;
 use cjin_repo::FileStates;
 use cjin_ting::TestFile;
 use std::collections::BTreeMap;
 
-pub fn declared_on_disk(world: &World, states: &FileStates, files: &[String]) -> Vec<TestFile> {
+pub fn declared_on_disk(world: &World, states: &FileStates, files: &[String]) -> Result<Vec<TestFile>, String> {
     let mut missing = BTreeMap::new();
     let mut tests = Vec::new();
     for file in files.iter().filter(|file| crate::scope::Scope::listable(&world.config.runners, file)) {
@@ -21,9 +21,9 @@ pub fn declared_on_disk(world: &World, states: &FileStates, files: &[String]) ->
         }
     }
     if !missing.is_empty() {
-        tests.extend(declared_levels(world, &missing).into_iter().filter_map(|(path, level)| {
+        tests.extend(declared_levels(world, &missing)?.into_iter().filter_map(|(path, level)| {
             level.map(|word| TestFile { path, level: Some(word) })
         }));
     }
-    tests
+    Ok(tests)
 }

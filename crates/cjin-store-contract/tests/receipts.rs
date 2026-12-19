@@ -2,7 +2,7 @@
 mod support;
 use ccsrv_db::OpenMode::{ReadOnly, Write};
 use cjin_receipt::{HeldTest, Receipt};
-use cjin_store::{Observations, Receipts, SavedRun};
+use cjin_store::{BuildReads, History, Observations, Receipts, SavedRun};
 use cjin_store_db::{open_store, store_path};
 use rusqlite::Connection;
 use support::{both, run};
@@ -35,6 +35,21 @@ fn a_result_that_did_not_pass_removes_every_receipt_that_stood_on_it_and_above()
         assert_eq!(db.receipt_for("zone:z", "zut", "h").unwrap(), None);
         assert!(db.receipt(&other).unwrap().is_some());
         assert_eq!(db.latest_receipt("zone:z", "zit").unwrap(), None);
+    });
+}
+
+#[test]
+fn a_skipped_result_is_never_a_failure() {
+    both(|db| {
+        let pass = db.save_run(&run("k", "pass", &[])).unwrap();
+        let id = db.save_receipt(&proof(&pass, "h")).unwrap();
+        db.save_runs(&[
+            run("k", cjin_store::SKIPPED, &[]),
+            SavedRun { test: "a_fail", ..run("k", "fail", &[]) },
+        ]).unwrap();
+        assert!(db.receipt(&id).unwrap().is_some());
+        assert_eq!(db.unsettled_among(&["a".into()]).unwrap(), ["a_fail".into()].into());
+        assert!(db.save_receipt(&proof(&pass, "other")).is_ok());
     });
 }
 
@@ -111,13 +126,55 @@ fn history_is_scoped_to_named_tests() {
         assert_eq!(observed[&("b".into(), "other".into())][0].outcome, "fail");
         let regs = db.registrations_of(&tests).unwrap();
         assert_eq!(regs.by_test.len(), 2);
-        assert_eq!(regs.by_test["a"]["key"], rows);
+        assert_eq!(*regs.by_test["a"]["key"], rows);
         assert!(regs.by_test["b"]["other"].is_empty());
         assert_eq!(regs.duration_ms, [("a".into(), 42), ("b".into(), 42)].into());
         assert_eq!(regs.latest_key, [("a".into(), "key".into()), ("b".into(), "other".into())].into());
         assert!(db.observations_of(&[]).unwrap().is_empty());
         assert!(db.registrations_of(&[]).unwrap().by_test.is_empty());
     });
+}
+
+#[test]
+fn an_unreadable_record_is_skipped_and_replaced_on_the_same_handle() {
+    for (table, column) in [
+        ("receipts", "tests"), ("receipts", "children"),
+        ("receipt_states", "files"), ("receipt_states", "outside"),
+        ("findings", "files"), ("crate_builds", "reads"),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let db = open_store(dir.path(), "proof", Write).unwrap();
+        let rows = vec![cjin_rows::Row::new("wt", "file", "hash")];
+        let receipt = proof("one", "hash");
+        let save = || match table {
+            "findings" => db.save_pending("a", "changed", &rows),
+            "crate_builds" => db.save_build_reads("unit", "artifact", &rows),
+            _ => db.save_receipt(&receipt).map(|_| ()),
+        };
+        save().unwrap();
+        let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+        assert_eq!(sql.execute(&format!("UPDATE {table} SET {column}='['"), []).unwrap(), 1);
+        for restored in [false, true] {
+            if restored {
+                assert!(db.observations_of(&["a".into()]).is_ok());
+                save().unwrap();
+            }
+            match table {
+                "findings" => assert_eq!(db.pending_of(&["a".into()]).unwrap().remove("a"),
+                    restored.then(|| ("changed".into(), rows.clone()))),
+                "crate_builds" => assert_eq!(db.build_reads("unit", "artifact"), Ok(restored.then(|| rows.clone()))),
+                _ => {
+                    let expected = Ok(restored.then(|| receipt.clone()));
+                    assert_eq!(db.receipt(&receipt.id()), expected, "{table}.{column}");
+                    assert_eq!(db.receipt_for("repo", "zut", "hash"), expected, "{table}.{column}");
+                    if table == "receipt_states" {
+                        assert_eq!(db.latest_states("repo", "zut").unwrap().map(|s| (s.files, s.outside)),
+                            restored.then(|| (receipt.files.clone(), receipt.outside.clone())));
+                    }
+                }
+            }
+        }
+    }
 }
 
 #[test]
@@ -146,7 +203,7 @@ fn version_two_changes_only_on_a_writing_open() {
             assert_eq!(count(obsolete), 3);
             assert_eq!(count("SELECT count(*) FROM sqlite_master WHERE name='receipts'"), 0);
         } else {
-            assert_eq!(count(version), 7);
+            assert_eq!(count(version), 8);
             assert_eq!(count(obsolete), 0);
             db.save_receipt(&receipt).unwrap();
             db.save_receipt(&receipt).unwrap();
@@ -203,7 +260,7 @@ fn r41_receipts_are_dropped_in_the_step_that_records_the_new_version() {
     drop(reader);
     sql.execute_batch("DROP TRIGGER interrupt;").unwrap();
     let db = open_store(dir.path(), "proof", Write).unwrap();
-    assert_eq!(count(version), 7);
+    assert_eq!(count(version), 8);
     assert_eq!(count("SELECT count(*) FROM receipts"), 0);
     assert_eq!(db.receipt(&receipt.id()).unwrap(), None);
     assert_eq!(db.observations_of(&["a".into()]).unwrap()[&("a".into(), "key".into())][0].id, result);

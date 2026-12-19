@@ -9,12 +9,13 @@ mod code_zones;
 #[cfg(test)]
 mod code_zones_tests;
 mod declaration;
-mod declaration_only;
+mod declaration_edits;
 mod default_base;
 mod default_base_line;
 #[cfg(test)]
 mod default_base_line_tests;
 mod declared_level;
+mod declared_levels;
 mod declared_on_disk;
 #[cfg(test)]
 mod declared_on_disk_tests;
@@ -22,6 +23,7 @@ mod dropped;
 mod empty;
 mod failing;
 mod forget_reached;
+mod header_declaration;
 mod holds;
 mod ignored;
 mod ignored_line;
@@ -61,8 +63,11 @@ mod scope;
 mod select;
 mod shared_reach;
 mod size;
+mod skip;
+mod stored_answer;
 mod spare;
 mod spareable;
+mod split;
 mod stop_ending;
 #[cfg(test)]
 mod stop_ending_tests;

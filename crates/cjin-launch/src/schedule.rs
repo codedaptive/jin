@@ -2,6 +2,7 @@
 #[path = "schedule_tests.rs"]
 mod tests;
 
+use crate::run_unit::run_unit;
 use cjin_cases::TestCase;
 use cjin_runner::{RunError, TestRun};
 use std::collections::BTreeSet;
@@ -11,10 +12,6 @@ use std::time::Duration;
 
 type Attempt = Result<TestRun, RunError>;
 type Job<'a> = Vec<&'a TestCase>;
-
-fn stops(error: &RunError) -> bool {
-    matches!(error, RunError::Fatal(_))
-}
 
 #[allow(clippy::too_many_arguments)]
 pub(super) fn schedule(
@@ -26,7 +23,7 @@ pub(super) fn schedule(
     run: impl Fn(&[&TestCase]) -> Result<Vec<TestRun>, RunError> + Sync,
     learn: impl Fn(&[&TestCase], &[String]) + Sync,
     rounds: usize,
-    mut publish: impl FnMut(usize, Vec<Option<Attempt>>) -> bool,
+    mut publish: impl FnMut(usize, Vec<(usize, Option<Attempt>)>) -> bool,
 ) -> usize {
     let started = std::sync::atomic::AtomicUsize::new(0);
     let run = |unit: &[&TestCase]| {
@@ -46,10 +43,7 @@ pub(super) fn schedule(
             for _ in 0..rounds {
                 let Err(RunError::Learned(programs)) = &outcome else { break };
                 learn(unit, programs);
-                if !permit(unit) {
-                    stop();
-                    return None;
-                }
+                if !permit(unit) { return None; }
                 outcome = run(unit);
             }
             Some(outcome)
@@ -59,40 +53,27 @@ pub(super) fn schedule(
             for _ in 0..width {
                 let (send, queue, attempt, permit, stop) = (send.clone(), &queue, &attempt, &permit, &stop);
                 scope.spawn(move || loop {
-                    let next = queue.lock().unwrap().find(|(_, unit)| permit(unit));
-                    let Some((index, unit)) = next else { return };
-                    let results: Vec<Option<Attempt>> = match attempt(unit) {
-                        None => Vec::new(),
-                        Some(Ok(runs)) if runs.len() == unit.len() => runs.into_iter().map(|run| Some(Ok(run))).collect(),
-                        Some(Err(RunError::Partial(kept))) if kept.len() == unit.len() => {
-                            let mut results: Vec<Option<Attempt>> = kept.into_iter().map(|run| run.map(Ok)).collect();
-                            retry_alone(unit, &mut results, &permit, &stop, &attempt);
-                            results
-                        }
-                        Some(Err(RunError::Bounded { message, kept })) => {
-                            stop();
-                            bounded(unit, message, kept)
-                        }
-                        Some(Err(e)) if unit.len() == 1 || stops(&e) => vec![Some(Err(e))],
-                        _ if unit.len() == 1 => vec![Some(Err(RunError::unknown(&unit[0].id)))],
-                        _ => {
-                            let mut results: Vec<Option<Attempt>> = vec![None; unit.len()];
-                            retry_alone(unit, &mut results, &permit, &stop, &attempt);
-                            results
-                        }
+                    let Some((index, unit)) = ({
+                        let Ok(mut next) = queue.lock() else { stop(); return };
+                        next.find(|(_, unit)| permit(unit))
+                    }) else { return };
+                    let submit = |batch| {
+                        let (reply, answer) = mpsc::channel();
+                        send.send((index, batch, reply)).is_ok() && answer.recv().unwrap_or(false)
                     };
-                    if results.iter().flatten().any(|r| r.as_ref().is_err_and(stops)) { stop(); }
-                    if send.send((index, results)).is_err() { return; }
+                    let pending = run_unit(unit, permit, stop, attempt, submit);
+                    if !submit(pending) { return; }
                 });
             }
             drop(send);
             let mut failed = false;
-            for (index, mut attempts) in receive {
-                attempts.resize_with(group[index].len(), || None);
-                if !publish(offset + index, attempts) {
+            for (index, batch, reply) in receive {
+                let proceed = batch.is_empty() || publish(offset + index, batch);
+                if !proceed {
                     stop();
                     failed = true;
                 }
+                let _ = reply.send(proceed);
             }
             !failed && !stopped.load(Ordering::Acquire)
         });
@@ -100,48 +81,4 @@ pub(super) fn schedule(
         offset += group.len();
     }
     started.load(Ordering::Relaxed)
-}
-
-/// The attempts of `unit` when the invocation's bound stopped its run: what the run reported, in its place, and for
-/// every other test the stop itself, so it is left to run on the next call (ruling 88).
-fn bounded(unit: &[&TestCase], message: String, kept: Vec<Option<TestRun>>) -> Vec<Option<Attempt>> {
-    let stopped = || Some(Err(RunError::Bounded { message: message.clone(), kept: Vec::new() }));
-    (0..unit.len()).map(|at| match kept.get(at).cloned().flatten() {
-        Some(run) => Some(Ok(run)),
-        None => stopped(),
-    }).collect()
-}
-
-/// Runs alone, in order, each test of `unit` that has no result in `results` yet, each launch asked of `permit`; the
-/// first one turned down stops every worker, and one that stops the invocation ends the retries. A single-test run that
-/// reports its test's failure as partial is that failure.
-fn retry_alone(unit: &[&TestCase], results: &mut [Option<Attempt>], permit: &(dyn Fn(&[&TestCase]) -> bool + Sync), stop: &(dyn Fn() + Sync),
-    attempt: &(dyn Fn(&[&TestCase]) -> Option<Result<Vec<TestRun>, RunError>> + Sync)) {
-    for (at, case) in unit.iter().enumerate() {
-        if results[at].is_some() {
-            continue;
-        }
-        if !permit(std::slice::from_ref(case)) {
-            stop();
-            return;
-        }
-        let Some(outcome) = attempt(std::slice::from_ref(case)) else { return };
-        let outcome = match outcome {
-            Ok(mut runs) if runs.len() == 1 => Ok(runs.remove(0)),
-            Err(RunError::Partial(mut kept)) if kept.len() == 1 => kept.remove(0).ok_or_else(|| RunError::unknown(&case.id)),
-            Err(RunError::Bounded { message, mut kept }) => {
-                let outcome = kept.pop().flatten().ok_or(RunError::Bounded { message, kept: Vec::new() });
-                results[at] = Some(outcome);
-                stop();
-                return;
-            }
-            Ok(_) | Err(RunError::Partial(_)) => Err(RunError::unknown(&case.id)),
-            Err(error) => Err(error),
-        };
-        let abort = outcome.as_ref().is_err_and(stops);
-        results[at] = Some(outcome);
-        if abort {
-            return;
-        }
-    }
 }

@@ -1,4 +1,4 @@
-use crate::declaration_only::header_declaration;
+use crate::header_declaration::header_declaration;
 
 pub fn declared_level(bytes: &[u8]) -> Option<String> {
     let (start, end) = header_declaration(bytes)?;

@@ -1,0 +1,69 @@
+// codechi:test rit
+mod stand_ins;
+
+use cjin_store::Receipts;
+use stand_ins::{id, Repo};
+
+macro_rules! prove_skipped {
+    ($($name:ident: ($outcome:expr, $why:expr, $output:expr, $exit:expr)),+ $(,)?) => {
+        $(#[test]
+        fn $name() {
+            let mut repo = Repo::new();
+            let skipped = ["a/test_skip_one.py", "a/test_skip_two.py"];
+            for file in skipped {
+                repo.declare(file, "zit", true);
+                repo.reaches.get_mut("a/src.py").unwrap().push(file.into());
+                repo.outcomes.insert(id(file), $outcome.into());
+                repo.reasons.insert(id(file), $why.into());
+                repo.outputs.insert(id(file), $output.into());
+            }
+            repo.edit("a/src.py", "2");
+            let (report, proved) = repo.prove("zit", Some("a"), false, false);
+            assert!(proved.is_ok(), "{proved:?} {}", report.text());
+            assert_eq!(report.exit, $exit, "{}", report.text());
+            if $exit == 0 {
+                let text = report.text();
+                assert!(!text.contains("did not pass"), "{text}");
+                assert!(report.refusal.is_none(), "{text}");
+                assert!(report.findings.iter().any(|f| f.starts_with("zone:a zit holds; receipt ")), "{text}");
+                let receipt = repo.store.latest_receipt("zone:a", "zit").unwrap().unwrap();
+                assert!(!receipt.complete, "{text}");
+                assert_eq!(receipt.tests.iter().map(|t| t.test.clone()).collect::<Vec<_>>(), [id("a/test_two.py")], "{text}");
+                let lines: Vec<_> = text.lines().filter(|line| line.contains("skipped") && skipped.iter().all(|file| line.contains(&id(file)))).collect();
+                assert_eq!(lines.len(), 1, "{text}");
+                assert!(lines[0].split_whitespace().any(|word| word.trim_matches(|c: char| !c.is_ascii_digit()) == "2"), "{text}");
+                let (again, proved) = repo.prove("zit", Some("a"), false, false);
+                assert!(proved.is_ok(), "{proved:?} {}", again.text());
+                assert_eq!(again.exit, 0, "{}", again.text());
+                assert!(again.ran.is_empty(), "{}", again.text());
+                assert!(again.refusal.is_none(), "{}", again.text());
+                assert!(!again.text().contains("has a stored"), "{}", again.text());
+                assert!(!again.text().contains("did not pass"), "{}", again.text());
+            }
+        })+
+    };
+}
+
+prove_skipped! {
+    skipped_outcome: ("skipped", "", "", 0),
+    legacy_skip_error: ("error", "the runner did not run exactly one test: 1 skipped in 0.01s", "============================== 1 skipped in 0.01s ==============================", 0),
+    genuine_error: ("error", "boom", "", 1),
+    mixed_error_and_skip: ("error", "the runner did not run exactly one test: 1 error, 1 skipped in 0.01s", "============================== 1 error, 1 skipped in 0.01s ==============================", 1),
+}
+
+#[test]
+fn stored_legacy_skip_is_not_a_reason_to_run() {
+    use cjin_store::{Observations, SavedRun};
+    let repo = Repo::new();
+    let test = id("a/test_two.py");
+    repo.store.save_run(&SavedRun {
+        test: &test, key: "current", rows: &[], duration_ms: 1, platform: "test", outcome: "error",
+        output: "=== 1 skipped in 0.01s ===", caller: "prove", group: None,
+    }).unwrap();
+    let (report, proved) = repo.prove("zit", Some("a"), false, false);
+    let text = report.text();
+    assert!(proved.is_ok(), "{proved:?} {text}");
+    assert_eq!(report.exit, 0, "{text}");
+    assert!(report.ran.is_empty() && report.answered.is_empty(), "{text}");
+    assert!(!text.contains("has a stored") && !text.contains("did not pass"), "{text}");
+}

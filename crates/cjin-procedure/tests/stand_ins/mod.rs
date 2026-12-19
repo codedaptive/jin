@@ -40,6 +40,8 @@ pub struct Repo {
     pub bounded: Vec<String>,
     pub include_ignored: bool,
     pub outcomes: BTreeMap<String, String>,
+    pub reasons: BTreeMap<String, String>,
+    pub outputs: BTreeMap<String, String>,
     pub reads: BTreeMap<String, Vec<String>>,
     pub silent: Vec<String>,
     pub inline: BTreeMap<String, String>,
@@ -74,6 +76,7 @@ pub struct Repo {
     pub requested_blobs: Mutex<Vec<String>>,
     pub asked: Mutex<Vec<String>>,
     pub holders: BTreeMap<String, String>,
+    pub blobs_fail: Option<String>,
 }
 
 impl Repo {
@@ -104,6 +107,7 @@ impl Repo {
             ting_forbidden: false,
             ting_fails: None, blobs: BTreeMap::new(),
             base: states.clone(), states, undeclared: Vec::new(), declared: BTreeMap::new(), reaches, notes: Vec::new(), stale: Vec::new(), outcomes,
+            reasons: BTreeMap::new(), outputs: BTreeMap::new(),
             reads: BTreeMap::new(), silent: Vec::new(), inline: BTreeMap::new(), uncertain: Vec::new(), failing: Vec::new(), broken: Vec::new(),
             outside: BTreeMap::new(), refuse: false, unreadable: None, unusable: None, unusable_at: None, save_fails: None, sparse: Vec::new(), zones: Vec::new(), shared: Vec::new(), listed: Mutex::default(),
             roots: ["a", "b", "top"].map(String::from).to_vec(), cargo_roots: vec!["a".into()], swift_roots: Vec::new(), probes: BTreeMap::new(), compiled: BTreeMap::new(),
@@ -113,6 +117,7 @@ impl Repo {
             requested_blobs: Mutex::default(),
             asked: Mutex::default(),
             holders: BTreeMap::new(),
+            blobs_fail: None,
         };
         for (file, level) in TESTS {
             repo.declare(file, level, true);
@@ -169,6 +174,7 @@ impl Repo {
                 FileStates(self.states.clone()), [("HEAD".to_string(), FileStates(self.base.clone()))].into(),
             ),
             sparse: self.sparse.iter().cloned().collect(),
+            blobs_fail: self.blobs_fail.clone(),
         };
         let files: BTreeMap<String, Row> = if self.listing_rows {
             self.outcomes.keys().map(|test| {
@@ -238,8 +244,9 @@ impl Repo {
                 rows.push(row.clone());
                 (format!("build:{test}"), row.hash, members)
             });
-            let run = TestRun { leftovers: vec![], input_gap: 0, outcome: outcome.clone(), why: String::new(), output: String::new(),
-                duration_ms: 5, rows, group };
+            let run = TestRun { leftovers: vec![], input_gap: 0, outcome: outcome.clone(),
+                why: self.reasons.get(test).cloned().unwrap_or_default(), output: self.outputs.get(test).cloned().unwrap_or_default(),
+                duration_ms: 5, rows, group, reason: None };
             (test.clone(), Ok(run))
         }).collect();
         for test in &self.silent {
@@ -326,6 +333,7 @@ struct SparseRepo<'a> {
     blobs: BTreeMap<String, Vec<u8>>,
     inner: repo_fake::Fake,
     sparse: BTreeSet<String>,
+    blobs_fail: Option<String>,
 }
 
 impl Repository for SparseRepo<'_> {
@@ -341,11 +349,14 @@ impl Repository for SparseRepo<'_> {
         self.inner.file_states_at(top, rev)
     }
 
-    fn blobs(&self, top: &Path, ids: &[String]) -> BTreeMap<String, Vec<u8>> {
+    fn blobs(&self, top: &Path, ids: &[String]) -> Result<BTreeMap<String, Vec<u8>>, String> {
         self.requested_blobs.lock().unwrap().extend_from_slice(ids);
-        let mut blobs = self.inner.blobs(top, ids);
+        if let Some(error) = &self.blobs_fail {
+            return Err(error.clone());
+        }
+        let mut blobs = self.inner.blobs(top, ids)?;
         blobs.extend(ids.iter().filter_map(|id| self.blobs.get(id).map(|bytes| (id.clone(), bytes.clone()))));
-        blobs
+        Ok(blobs)
     }
 
     fn left_out_files(&self, _: &Path) -> Result<BTreeSet<String>, String> {
@@ -438,6 +449,10 @@ impl Runner for Fakes<'_> {
             return Err(RunError::Bounded { message: "test bound stopped the run".into(), kept });
         }
         cases.iter().map(|case| self.results.get(&case.id).cloned().unwrap_or_else(|| Err(RunError::unknown(&case.id)))).collect()
+    }
+
+    fn stored_file_of(&self, _case: &TestCase) -> Result<Option<String>, String> {
+        Ok(None)
     }
 
     fn file_of(&self, case: &TestCase) -> Result<String, String> {

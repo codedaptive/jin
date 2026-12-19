@@ -14,6 +14,7 @@ the CLI's flags and refusals; the procedure's rules are tested in `cjin-procedur
 | `cjin prove, proven` | A level `jin.toml` does not list is refused (exit 3) before anything runs. | `an_unlisted_level_is_refused_before_anything_runs` |
 | `cjin prove, proven --zone` | A zone `jin.toml` does not declare is refused. | `an_undeclared_zone_is_refused` |
 | `cjin forget` | Judges every registration of the test that matches the tree together, reading only that test's history; clears an error or a dispute, keeps a pass or a plain failure and exits 3. | `forget::forget_judges_every_matching_registration_together_and_clears_only_an_error_or_a_dispute` |
+| every cjin verb | A program left holding its output open after it exited is said once, on standard error, after the verb (SPEC 10.12). | `held_open_said_says_the_held_line_once` |
 
 ## J4 crate map
 

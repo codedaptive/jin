@@ -8,7 +8,7 @@ use super::RECEIPTS;
 
 impl Receipts for Database {
     fn save_receipt(&self, receipt: &Receipt) -> Result<String, String> {
-        self.check("save_receipt", std::time::Instant::now())?;
+        self.marked()?;
         let id = receipt.id();
         let text = |json: serde_json::Result<String>| json.map_err(|e| self.failure("save_receipt", e));
         let tests = text(serde_json::to_string(&receipt.tests))?;
@@ -20,7 +20,18 @@ impl Receipts for Database {
             if let Some(why) = disputed(store, receipt)? {
                 return Ok(Err(why));
             }
-            if store.count("receipts", Some(&eq("receipts", "id", &id))).map_err(Db::kit)? != 0 {
+            let found = store.query("receipts", Some(&eq("receipts", "id", &id)), &[], Some(1), None).map_err(Db::kit)?;
+            if let Some(row) = found.first() {
+                let tests_held = decodes(&receipt.tests, serde_json::from_str(&text_of(row, "tests")));
+                if !tests_held || !decodes(&receipt.children, serde_json::from_str(&text_of(row, "children"))) {
+                    let held = values(&[("tests", &tests), ("children", &children)], &[]);
+                    store.update("receipts", held, &eq("receipts", "id", &id)).map_err(Db::kit)?;
+                }
+                let states = store.query("receipt_states", Some(&eq("receipt_states", "id", &id)), &[], Some(1), None).map_err(Db::kit)?;
+                if states.first().is_some_and(|state| super::decode_states::decode_states(state).is_none()) {
+                    let held = values(&[("files", &files), ("outside", &outside)], &[]);
+                    store.update("receipt_states", held, &eq("receipt_states", "id", &id)).map_err(Db::kit)?;
+                }
                 return Ok(Ok(id.clone()));
             }
             let scope = [("node", receipt.node.as_str()), ("level", &receipt.level), ("code", &receipt.code)];
@@ -52,7 +63,12 @@ impl Receipts for Database {
                         .map_err(Db::kit)?;
                 }
                 let released = super::prune_receipts::prune_receipts(store, &receipt.node, &receipt.level)?;
-                super::prune::prune(store, &released.iter().map(String::as_str).collect::<Vec<_>>(), &[], None)?;
+                let tests: Vec<_> = released.keys().map(String::as_str).collect();
+                let mut held = super::held_results::held_results(store, &tests)?;
+                held.retain(|test, results| !released[test].is_subset(results));
+                if !held.is_empty() {
+                    super::prune::prune(store, &held, &[], None, Some(&released))?;
+                }
             }
             Ok(Ok(id.clone()))
         }).map_err(|e| self.failure("save_receipt", e))?;
@@ -93,11 +109,10 @@ impl Receipts for Database {
         let rows = self.read("latest_states", |store| {
             store.query("receipt_states", Some(&which), &order, Some(1), None).map_err(Db::kit)
         }).map_err(|e| self.failure("latest_states", e))?;
-        let Some(row) = rows.first() else { return Ok(None) };
-        let error = |e: serde_json::Error| self.failure("latest_states", e);
-        Ok(Some(States {
-            files: serde_json::from_str(&text_of(row, "files")).map_err(error)?,
-            outside: serde_json::from_str(&text_of(row, "outside")).map_err(error)?,
-        }))
+        Ok(rows.first().and_then(super::decode_states::decode_states))
     }
+}
+
+fn decodes<T>(_: &T, decoded: serde_json::Result<T>) -> bool {
+    decoded.is_ok()
 }
