@@ -60,7 +60,6 @@ impl Cargo<'_> {
         drop(shared);
         let new: BTreeSet<_> = used.difference(&known).cloned().collect();
         let TestKind::Cargo { root, .. } = &case.kind else { unreachable!() };
-        run.input_gap = run.gap(&mut named);
         if inputs_not_known.get() {
             if let Err(error) = self.learn_inputs(&mut run, cases, root, &new) {
                 let RunError::Bounded { message, .. } = error else { return Err(error) };
@@ -79,6 +78,7 @@ impl Cargo<'_> {
             self.prepare(root, &new)?;
             return Err(RunError::Learned(new.into_iter().collect()));
         }
+        run.input_gap = run.gap(&mut named);
         Ok((run, code, stop))
     }
 }

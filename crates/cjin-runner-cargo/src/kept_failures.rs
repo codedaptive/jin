@@ -30,11 +30,8 @@ impl Cargo<'_> {
         built_from(run, root, self.program_inputs(new));
         if let Err(error) = self.prepare(root, new) {
             let reason = match error {
-                RunError::Bounded { .. } => return Err(error),
-                RunError::Pending { message, .. } | RunError::Fatal(message) | RunError::Gone { message }
-                | RunError::Unknown { message, .. } | RunError::LeftOut(message) => message,
-                RunError::Learned(_) => "new program inputs learned".into(),
-                RunError::Partial(_) => "only partial results available".into(),
+                RunError::Pending { message, .. } | RunError::Fatal(message) => message,
+                other => return Err(other),
             };
             let programs = new.iter().map(String::as_str).collect::<Vec<_>>().join(", ");
             self.notes.lock().unwrap_or_else(|e| e.into_inner()).insert(format!("could not prepare {programs}: {reason}"));
