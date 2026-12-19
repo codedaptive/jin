@@ -1,5 +1,5 @@
 pub(crate) fn roots_error(e: String) -> String {
-    if cjin_runner::ended_by_stop(&e) || cjin_runner::at_bound(&e) || e.starts_with("4:") {
+    if crate::passes_through::passes_through(&e) {
         e
     } else {
         format!("{e}. Commit once before proving.")

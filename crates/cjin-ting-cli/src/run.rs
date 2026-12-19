@@ -14,6 +14,9 @@ impl CliTing {
             if stderr.contains("Ting not initialized in ") {
                 return Err(TingError::NoIndex(self.top.clone()));
             }
+            if let Some(folder) = crate::nothing_indexed::nothing_indexed(&stderr) {
+                return Err(TingError::NothingIndexedUnder(folder));
+            }
             return Err(TingError::Other(format!("{status}: {}", stderr.trim())));
         }
         if args.contains(&"--json") && serde_json::from_str::<serde::de::IgnoredAny>(&stdout).is_err() {

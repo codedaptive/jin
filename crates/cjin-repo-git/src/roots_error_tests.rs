@@ -1,16 +1,7 @@
+// codechi:test zut
 #[test]
 fn roots_error() {
     for (row, error, expected) in [
-        (
-            "stop requested",
-            "git rev-list HEAD was stopped, with every process it started, because Jin was told to stop; it runs again on the next call.",
-            "git rev-list HEAD was stopped, with every process it started, because Jin was told to stop; it runs again on the next call.",
-        ),
-        (
-            "invocation bound",
-            "git rev-list HEAD was stopped at the bound --within gave this invocation, with every process it started. Give a larger --within, or none.",
-            "git rev-list HEAD was stopped at the bound --within gave this invocation, with every process it started. Give a larger --within, or none.",
-        ),
         (
             "git fault",
             "4:git rev-list HEAD: no answer within 60 s; it was stopped with every process it started; tool fault: git; slower path: the same command once git answers",

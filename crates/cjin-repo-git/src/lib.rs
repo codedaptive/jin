@@ -6,6 +6,9 @@ mod git_failure_tests;
 mod git_lines;
 mod git_records;
 mod left_out;
+mod passes_through;
+#[cfg(test)]
+mod passes_through_tests;
 mod roots_error;
 #[cfg(test)]
 mod roots_error_tests;
