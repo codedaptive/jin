@@ -8,6 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 pub(crate) struct Held {
+    pub untold: BTreeSet<String>,
     pub ignored: BTreeSet<String>,
     pub dropped: BTreeSet<String>,
     pub results: Vec<HeldTest>,
@@ -57,17 +58,22 @@ pub(crate) fn write(world: &World, scope: &Scope, id: &str, level: &str, changed
     tests.extend(held.results.into_iter().filter(|t| !held.ignored.contains(&t.test)).map(|t| (t.test.clone(), t)));
     let mut unheld = false;
     for (test, file) in files {
-        if !held.ignored.contains(test) && !tests.contains_key(test) {
+        if held.ignored.contains(test) || tests.contains_key(test) {
+            continue;
+        }
+        unheld = if held.untold.contains(test) {
+            scope.runs_undeclared(id, level, file)
+        } else {
             let owner = if file.ends_with('/') {
                 owner_file(world, scope, test)?.unwrap_or_else(|| file.clone())
             } else {
                 file.clone()
             };
-            if scope.owns(id, level, &owner) || scope.owns_product(id, level, file)
-                || scope.undeclared.contains(&owner) && scope.runs_undeclared(id, level, &owner) {
-                unheld = true;
-                break;
-            }
+            scope.owns(id, level, &owner) || scope.owns_product(id, level, file)
+                || scope.undeclared.contains(&owner) && scope.runs_undeclared(id, level, &owner)
+        };
+        if unheld {
+            break;
         }
     }
     if unheld && !held.full {

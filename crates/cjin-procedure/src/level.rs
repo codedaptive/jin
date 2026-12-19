@@ -1,3 +1,4 @@
+use crate::cases::FileKind;
 use crate::prove::{Decision, Run};
 use cjin_rows::skip;
 use crate::spare::spare;
@@ -99,6 +100,7 @@ impl Run<'_> {
         left.extend(stored.left_out.iter().map(|(case, _)| files.get(&case.id).cloned().unwrap_or_else(|| case.file())));
         left.extend(taken);
         let held = Held { ignored: self.ignored.clone(), left, results, dropped, whole, rows, children,
+            untold: self.listed.values().flatten().filter(|l| l.kind == FileKind::Untold).map(|l| l.case.id.clone()).collect(),
             full: picked.all.is_some() && left_out + skipped == 0, left_out: left_out + skipped };
         match write(world, &self.scope, id, level, &changed, held, &files)? {
             Ok(rid) if rid.is_empty() => Ok(Step::Holds(rid)),
@@ -126,7 +128,7 @@ impl Run<'_> {
         let mut tests = BTreeSet::new();
         let mut files = BTreeSet::new();
         for listed in self.listed.values().flatten().filter(|l| {
-            l.kind == crate::cases::FileKind::Undeclared
+            matches!(l.kind, FileKind::Undeclared | FileKind::Untold)
                 && cjin_nodes::undeclared_levels(&self.scope.tree, self.scope.zone_of(&l.file).as_deref()).is_empty()
         }) {
             if id == ROOT || crate::scope::within(&self.scope.node(id).paths, &listed.file) {

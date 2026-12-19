@@ -25,6 +25,17 @@ pub(crate) enum FileKind {
     Untold,
 }
 
+impl Listed {
+    pub(crate) fn belongs_to(&self, scope: &Scope, id: &str, level: &str) -> bool {
+        match self.kind {
+            FileKind::Declared => scope.owns(id, level, &self.file),
+            FileKind::Product => scope.owns_product(id, level, &self.file),
+            FileKind::Target => scope.owns(id, level, self.holder.as_deref().unwrap_or(&self.file)),
+            FileKind::Undeclared | FileKind::Untold => scope.runs_undeclared(id, level, &self.file),
+        }
+    }
+}
+
 impl Run<'_> {
     pub(crate) fn list(&mut self, selections: &[(String, String, &Selection)], report: &mut Report) -> Result<(), String> {
         let mut wanted: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
@@ -204,13 +215,7 @@ impl Run<'_> {
         let mut seen = BTreeSet::new();
         let mut doubtful = Vec::new();
         for listed in self.listed.values().flatten() {
-            let belongs = match listed.kind {
-                FileKind::Declared => self.scope.owns(id, level, &listed.file),
-                FileKind::Product | FileKind::Untold => self.scope.owns_product(id, level, &listed.file),
-                FileKind::Target => self.scope.owns(id, level, listed.holder.as_deref().unwrap_or(&listed.file)),
-                FileKind::Undeclared => self.scope.runs_undeclared(id, level, &listed.file),
-            };
-            if !belongs || !seen.insert(listed.case.id.clone()) {
+            if !listed.belongs_to(&self.scope, id, level) || !seen.insert(listed.case.id.clone()) {
                 continue;
             }
             let mut why: Vec<String> = picked.all.iter().cloned().collect();
