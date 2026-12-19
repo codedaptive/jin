@@ -23,7 +23,8 @@ fn not_ready() {
         (vec![("stale", "7 files differ on disk from the index: skip.rs, other/a.rs, other/b.rs, other/c.rs, other/d.rs, +2 more")], vec![],
             Some(NotReady::Stale("7 files differ on disk from the index: skip.rs, other/a.rs, other/b.rs, other/c.rs, other/d.rs, +2 more".into()))),
         (vec![("stale", "1 file differs on disk from the index: other/deep/x.rs")], vec![], None),
-        (vec![("stale", "pending: skip.rs")], vec![], Some(NotReady::Stale("pending: skip.rs".into()))),
+        (vec![("stale", "pending: skip.rs")], vec![], None),
+        (vec![("stale", "pending: skip.rs, a.rs")], vec![], Some(NotReady::Stale("a.rs".into()))),
         (vec![("name-only", "uncertain")], vec![], None),
     ] {
         let reach = Reach {

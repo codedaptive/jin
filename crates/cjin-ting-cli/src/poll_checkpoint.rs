@@ -14,7 +14,7 @@ impl CliTing {
             let state = match checkpoint(self, window) {
                 Ok(None) => return Ok(()),
                 Ok(Some(state)) => state,
-                Err(silent @ TingError::NotYet { why: NotYetWhy::Silent, .. }) => return Err(last.unwrap_or(silent)),
+                Err(silent @ TingError::NotYet { why: NotYetWhy::Silent(_), .. }) => return Err(last.unwrap_or(silent)),
                 Err(error) => return Err(error),
             };
             let now = Instant::now();

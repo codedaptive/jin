@@ -164,3 +164,58 @@ fn a_swift_failure_is_kept_for_the_code_built_when_a_source_changes_during_the_r
         other => panic!("the failure XCTest reported was lost: {other:?}"),
     }
 }
+
+#[test]
+fn an_untraced_swift_run_is_pending_when_a_declared_outside_file_it_is_built_from_changes() {
+    let mut wrong = Vec::new();
+    for (label, declared, file, change, pending) in [
+        ("declared source edited", "../ext", "Sources/KitCore/K.swift", "echo '// later' >>", true),
+        ("declared source removed", "../ext", "Sources/KitCore/K.swift", "rm", true),
+        ("declared Package.resolved edited", "../ext/Package.resolved", "Package.resolved", "echo '// later' >>", true),
+        ("declared source unchanged", "../ext", "Sources/KitCore/K.swift", "true", false),
+        ("undeclared source edited", "../elsewhere", "Sources/KitCore/K.swift", "echo '// later' >>", false),
+    ] {
+        let tmp = tempfile::tempdir().unwrap();
+        let base = tmp.path().canonicalize().unwrap();
+        let (top, ext) = (base.join("repo"), base.join("ext"));
+        let visible = tree(&top, &[
+            ("app/Package.swift", "// the package\n"),
+            ("app/Sources/A/A.swift", "import KitCore\n"),
+            ("app/Tests/ATests/ATests.swift", "// codechi:test zut\n"),
+        ]);
+        tree(&ext, &[
+            ("Package.swift", "// the kit\n"),
+            ("Package.resolved", "{\"pins\": [], \"version\": 2}\n"),
+            ("Sources/KitCore/K.swift", "public func k() -> Int { 1 }\n"),
+        ]);
+        let kit = ext.display().to_string();
+        let described = format!(r#"{{"dependencies": [{{"identity": "ext", "path": "{kit}", "type": "fileSystem"}}], "products": [], "targets": [
+            {{"c99name": "ATests", "name": "ATests", "path": "Tests/ATests", "sources": ["ATests.swift"], "target_dependencies": ["A"], "type": "test"}},
+            {{"c99name": "A", "name": "A", "path": "Sources/A", "sources": ["A.swift"], "product_dependencies": ["KitProduct"], "type": "library"}}]}}"#);
+        let dumped = format!(r#"{{"dependencies": [{{"fileSystem": [{{"identity": "ext", "path": "{kit}"}}]}}], "products": [], "targets": [
+            {{"name": "ATests", "type": "test", "path": null, "exclude": [], "dependencies": [{{"byName": ["A", null]}}]}},
+            {{"name": "A", "type": "regular", "path": null, "exclude": [], "dependencies": [{{"product": ["KitProduct", "ext", null, null]}}]}}]}}"#);
+        let kit_described = r#"{"dependencies": [], "products": [{"name": "KitProduct", "targets": ["KitCore"]}], "targets": [
+            {"c99name": "KitCore", "name": "KitCore", "path": "Sources/KitCore", "sources": ["K.swift"], "type": "library"}]}"#;
+        let kit_dumped = r#"{"dependencies": [], "products": [{"name": "KitProduct", "targets": ["KitCore"]}], "targets": [
+            {"name": "KitCore", "type": "regular", "path": null, "exclude": [], "dependencies": []}]}"#;
+        let run = format!("{change} '{}'\n{}exit 0\n", ext.join(file).display(), xctest("ATests.ATests", "testA", "passed"));
+        let (program, _) = driver(&top, &[
+            Answer { root: "app", described: Some(described), dumped: Some(dumped) },
+            Answer { root: &kit, described: Some(kit_described.into()), dumped: Some(kit_dumped.into()) },
+        ], "ATests.ATests/testA\n", &run);
+        let (runner_config, jin) = config(&["app"], &program);
+        let state = top.join("state");
+        let evaluator = Evaluator::new(&top).excluding(state.clone()).with_outside(&[declared.to_string()]);
+        let ctx = Execution { config: &jin, tracked: &visible, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None };
+        let ting = ting_fake::Fake::default();
+        let runner = Swift::new(ctx, &visible, Some(&ting), 1);
+        let case = TestCase::parse("r:app/Tests/ATests/ATests.swift::ATests.ATests/testA", &runner_config).unwrap();
+        match (pending, runner.run_file(&[&case])) {
+            (true, Err(RunError::Pending { tree_changed: true, retry_on_change: None, .. })) => {}
+            (false, Ok(runs)) if runs.len() == 1 && runs[0].outcome == "pass" => {}
+            (_, other) => wrong.push(format!("{label}: {other:?}")),
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
