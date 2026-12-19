@@ -2,7 +2,7 @@ use crate::tool_fault_lines;
 use procio::ProcError;
 use std::process::Command;
 
-pub(crate) fn start_fault(command: &Command, io: std::io::Error) -> String {
+pub fn start_fault(command: &Command, io: std::io::Error) -> String {
     let tool = command.get_program().to_string_lossy();
     let mut text = tool.to_string();
     for arg in command.get_args() {

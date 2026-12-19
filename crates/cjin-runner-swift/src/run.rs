@@ -23,10 +23,7 @@ impl Swift<'_> {
         let package = self.package(runner, &file)?;
         let found = package.test_target_of(&file).ok_or_else(|| RunError::unknown(&case.id))?;
         let (target, module) = (found.name.clone(), found.module.clone());
-        let tool_fault = |e: String| RunError::from(
-            if e.starts_with("1:") || e.starts_with("4:") || cjin_runner::at_bound(&e) || cjin_runner::ended_by_stop(&e) { e } else { format!("4:{e}") },
-        );
-        let built = self.build(runner, &package, "build-timeout").map_err(tool_fault)?;
+        let built = self.build(runner, &package, "build-timeout").map_err(cjin_runner::tool_fault)?;
         let swift = self.swift(Some(runner));
         let scratch = self.scratch(&package.root)?;
         std::fs::create_dir_all(ctx.state).map_err(|e| format!("4:cannot prepare a swift run: {e}"))?;
@@ -47,7 +44,7 @@ impl Swift<'_> {
         if cjin_runner::stop_requested() {
             return Err(RunError::Bounded { message: cjin_runner::told_to_stop(&case.id), kept: vec![None; cases.len()] });
         }
-        let (mut child, mut family) = cjin_runner::held_spawn(&mut command).map_err(|e| format!("4:{swift} test: {e}"))?;
+        let (mut child, mut family) = cjin_runner::held_spawn(&mut command).map_err(|e| cjin_runner::start_fault(&command, e))?;
         let (pipes, watch) = cjin_runner::Pipes::watched(&mut child, test_ended);
         let (limit, by_bound) = cjin_runner::test_limit(cases.len());
         let waited = wait_watched(&mut child, &mut family, limit, (cases.len() > 1).then_some((&watch, TEST_DEADLINE)))?;
@@ -136,7 +133,7 @@ impl Swift<'_> {
                     Ok(self.listed_now(&swift, &scratch, &package.root)?.lines().any(|line| line.trim() == name))
                 };
                 match listed_now(&ids[missing]) {
-                    Err(e) => return tool_fault(e),
+                    Err(e) => return cjin_runner::tool_fault(e).into(),
                     Ok(false) => return RunError::gone(id),
                     Ok(true) => {}
                 }

@@ -24,7 +24,7 @@ pub(super) fn list_doctests(
         command.args(["-p", name]);
     }
     command.args(["--", "--list", "--format", "terse"]).current_dir(top);
-    let ended = cjin_runner::run_bounded_merged(&mut command).map_err(super::tool_fault::tool_fault)?;
+    let ended = cjin_runner::run_bounded_merged(&mut command).map_err(cjin_runner::tool_fault)?;
     if !ended.status.is_some_and(|status| status.success()) {
         return Ok(None);
     }

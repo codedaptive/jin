@@ -60,7 +60,13 @@ mod pipes;
 mod pipes_tests;
 mod run_bounded;
 mod start_fault;
-pub(crate) use start_fault::start_fault;
+pub use start_fault::start_fault;
+mod shaped_fault;
+pub use shaped_fault::shaped_fault;
+mod tool_fault;
+pub use tool_fault::tool_fault;
+#[cfg(test)]
+mod tool_fault_tests;
 mod tool_fault_lines;
 #[cfg(test)]
 mod tool_fault_lines_tests;
