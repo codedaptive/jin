@@ -49,8 +49,10 @@ pub fn execute(
     }
     causes.sort_unstable();
     causes.dedup();
-    if let Some(error) = super::startup_error(&case.id, &run.unseen) {
-        return Err(Box::new(Refused { error: RunError::Fatal(error), inputs: Vec::new() }));
+    if !told {
+        if let Some(error) = super::startup_error(&case.id, &run.unseen) {
+            return Err(Box::new(Refused { error: RunError::Fatal(error), inputs: Vec::new() }));
+        }
     }
     let (outcome, why, reason) = super::verdict::verdict(case, &run, stopped, stop, limit);
     ctx.evaluator.forget();

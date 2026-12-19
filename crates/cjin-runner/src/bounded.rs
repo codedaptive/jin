@@ -51,10 +51,13 @@ pub fn wait_watched(child: &mut Child, limit: Duration, quiet: Option<(&Watch, D
         }
         std::thread::sleep(Duration::from_millis(10));
     };
+    let ended_after_stop = crate::stop_requested();
     if !matches!(waited, Waited::Exited(_)) {
         stop_family(child, &mut family);
     }
-    crate::note_run_end();
+    if ended_after_stop {
+        crate::note_run_end();
+    }
     Ok(waited)
 }
 
