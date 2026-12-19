@@ -51,7 +51,12 @@ impl Run<'_> {
         let runners = world.runners;
         let current = |row: &Row| world.rows.current(row);
         let scope = &self.scope;
+        let ignored = &self.ignored;
+        let include_ignored = self.ask.include_ignored;
         let picked = |test: &str| {
+            if !include_ignored && ignored.contains(test) {
+                return false;
+            }
             let file = world.config.runners.iter().find_map(|runner| TestCase::parse(test, runner)).map(|case| case.file());
             selections.iter().any(|(id, level, selection)| {
                 selection.ids.contains_key(test) || file.as_ref().is_some_and(|file| {
