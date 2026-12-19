@@ -657,9 +657,11 @@ without them"). Undeclared variables never count, as with undeclared outside fil
   stale, as a changed declared `outside` file does (rule 8.3), and selects that result's test (rule 6.4), whether or
   not any file changed. A result recorded before a name was added carries no value for it, so the name's being added
   selects it too.
-- **Which names.** Every name listed counts, a name that describes the caller's session included: the repository
-  asked for it. A name Jin sets itself for the run, such as `TMPDIR`, is refused as `bad-config` (rule 2.8), since the
-  caller's value is not what the run sees.
+- **Which names.** Every name listed counts, a name that describes the caller's session included, and a name a
+  runner also reads for its build, such as `RUSTFLAGS` or `CARGO_PROFILE_TEST_DEBUG`: the repository asked for it. A
+  name Jin sets itself for every test run, such as `TMPDIR`, is refused as `bad-config` (rule 2.8), since the caller's
+  value is not what the test sees. A name Jin sets or clears only for its builds (rule 11.10), such as
+  `CARGO_TARGET_DIR` or `RUSTC_WRAPPER`, is not refused: the test runs with the caller's value.
 - **While a run runs.** A call's environment is fixed when it starts, so a variable never changes while a run runs.
 
 [Bob, answer]
