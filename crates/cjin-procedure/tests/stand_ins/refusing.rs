@@ -28,19 +28,33 @@ macro_rules! check_unusable {
 
 impl Store for Refusing<'_> {}
 
-impl Receipts for Refusing<'_> {
-    fn save_receipt(&self, receipt: &Receipt) -> Result<String, String> {
+impl Refusing<'_> {
+    fn saving(&self, save: impl FnOnce(&Memory) -> Result<String, String>) -> Result<String, String> {
         check_unusable!(self, "save_receipt");
         if let Some(error) = self.6 {
             *self.7.lock().unwrap() = Some(error.clone());
             return Err(error.clone());
         }
         if !self.1 {
-            let saved = self.0.save_receipt(receipt);
+            let saved = save(self.0);
             if saved.is_ok() { *self.8.lock().unwrap() = true; }
             return saved;
         }
         Err(format!("{REFUSED_RECEIPT}a result it holds is disputed."))
+    }
+}
+
+impl Receipts for Refusing<'_> {
+    fn save_receipt(&self, receipt: &Receipt) -> Result<String, String> {
+        self.saving(|store| store.save_receipt(receipt))
+    }
+    fn save_receipt_with_caller_env(&self, receipt: &Receipt, env: &CallerEnv) -> Result<String, String> {
+        self.saving(|store| store.save_receipt_with_caller_env(receipt, env))
+    }
+    fn caller_env_of_receipt(&self, id: &str) -> Result<Option<CallerEnv>, String> {
+        let method = if *self.8.lock().unwrap() { "receipt" } else { "" };
+        check_unusable!(self, method);
+        self.0.caller_env_of_receipt(id)
     }
     fn receipt(&self, id: &str) -> Result<Option<Receipt>, String> {
         let method = if *self.8.lock().unwrap() { "receipt" } else { "" };
