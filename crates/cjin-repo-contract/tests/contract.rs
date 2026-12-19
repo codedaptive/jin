@@ -185,6 +185,29 @@ fn a_revisions_paths_are_read_as_git_stores_them() {
 }
 
 #[test]
+fn blobs_answer_ok_with_the_blobs_held_and_an_unreadable_repository_is_an_error() {
+    let dir = tempfile::tempdir().unwrap();
+    let top = dir.path();
+    git(top, &["init", "-q"]);
+    std::fs::write(top.join("a"), "one\ntwo\n").unwrap();
+    std::fs::write(top.join("b"), "no line end").unwrap();
+    let a = blob_id(b"one\ntwo\n");
+    let b = blob_id(b"no line end");
+    git(top, &["add", "a", "b"]);
+    let tree = Command::new("git").arg("write-tree").current_dir(top).output().unwrap();
+    let tree = String::from_utf8(tree.stdout).unwrap().trim().to_string();
+    let missing = "0123456789012345678901234567890123456789".to_string();
+    let ids = [a.clone(), tree, missing, b.clone(), "not-an-id".into()];
+    let held: std::collections::BTreeMap<String, Vec<u8>> =
+        [(a, b"one\ntwo\n".to_vec()), (b, b"no line end".to_vec())].into();
+    assert_eq!(Git.blobs(top, &ids).unwrap(), held);
+    let fake = repo_fake::Fake(Files::default(), FileStates::default(), Default::default());
+    assert_eq!(fake.blobs(top, &ids).unwrap(), std::collections::BTreeMap::new());
+    let elsewhere = tempfile::tempdir().unwrap();
+    assert!(Git.blobs(elsewhere.path(), &ids).is_err());
+}
+
+#[test]
 fn a_sparse_folders_left_out_files_are_the_skip_worktree_entries_only() {
     let dir = tempfile::tempdir().unwrap();
     let top = dir.path();

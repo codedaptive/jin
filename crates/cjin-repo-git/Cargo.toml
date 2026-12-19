@@ -7,8 +7,10 @@ publish.workspace = true
 [dependencies]
 ccvcslib.workspace = true
 cjin-repo = { path = "../cjin-repo" }
+cjin-runner = { path = "../cjin-runner" }
 cjin-rows = { path = "../cjin-rows" }
 cjin-tree = { path = "../cjin-tree" }
+procio = { path = "../procio" }
 
 [dev-dependencies]
 tempfile = "3"
