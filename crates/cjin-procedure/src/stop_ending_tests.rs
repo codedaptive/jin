@@ -6,7 +6,7 @@ use cjin_report::Report;
 fn stop_ending_distinguishes_stops_from_unreadiness() {
     let mut wrong = Vec::new();
     for (reason, expected) in [
-        ("status was stopped at the bound", Some(Err("4:the bound passed before the first test could be launched; 0 test runs started. status was stopped at the bound\ntool fault: no-progress; slower path: a longer --within, or none"))),
+        ("status was stopped at the bound", Some(Err("4:the bound passed before the first test could be launched; 0 test runs started. status was stopped at the bound"))),
         ("ended because Jin was told to stop", Some(Ok("Jin was told to stop; 1 run ended. Run the same command again to do the work. ended because Jin was told to stop"))),
         ("was stopped at the bound because Jin was told to stop", Some(Ok("Jin was told to stop; 1 run ended. Run the same command again to do the work. was stopped at the bound because Jin was told to stop"))),
         ("Ting is still building its index", None),

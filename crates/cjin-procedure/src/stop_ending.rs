@@ -10,7 +10,6 @@ pub(crate) fn stop_ending(reason: &str, report: &mut Report) -> Option<Result<Pr
         return Some(Ok(Proved { stopped: 1, ..Proved::default() }));
     }
     reason.contains("was stopped at the bound").then(|| {
-        Err(cjin_cases::ToolFault::new("no-progress", "a longer --within, or none")
-            .error(&format!("the bound passed before the first test could be launched; 0 test runs started. {reason}")))
+        Err(format!("4:the bound passed before the first test could be launched; 0 test runs started. {reason}"))
     })
 }

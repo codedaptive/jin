@@ -77,9 +77,7 @@ fn attempt(world: &World, missing: &MissingStore, ask: &Ask, wide: Option<String
     if report.refusal.is_some() && report.faults.is_empty() {
         report.add_fault(cjin_cases::ToolFault::internal());
     }
-    let mut proved = run.map(|r| r.proved).unwrap_or_default();
-    proved.stopped += ended;
-    Ok(proved)
+    Ok(run.map_or(Proved { stopped: ended, ..Proved::default() }, |r| r.proved))
 }
 
 fn open<'a>(
