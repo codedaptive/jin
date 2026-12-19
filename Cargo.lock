@@ -377,6 +377,7 @@ dependencies = [
  "cjin-repo",
  "cjin-repo-git",
  "cjin-rows",
+ "cjin-runner",
  "repo-fake",
  "tempfile",
 ]
@@ -388,6 +389,7 @@ dependencies = [
  "ccvcslib",
  "cjin-repo",
  "cjin-rows",
+ "cjin-runner",
  "cjin-tree",
  "tempfile",
 ]
@@ -1447,6 +1449,7 @@ name = "repo-fake"
 version = "2.0.15"
 dependencies = [
  "cjin-repo",
+ "cjin-runner",
 ]
 
 [[package]]

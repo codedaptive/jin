@@ -1,51 +1,46 @@
-//! Many blobs read with one git process (ruling 83).
+use crate::git_failure::git_failure;
+use crate::run_git::run_git;
 use std::collections::BTreeMap;
-use std::io::{BufRead, BufReader, Read, Write};
 use std::path::Path;
-use std::process::{Command, Stdio};
 
-/// The bytes of each blob of `ids` that the repository at `top` holds, read by one `git cat-file --batch`; an id that
-/// is not a blob id, or that git does not hold as a blob, is left out, and so is every id when git cannot be asked.
-/// Nothing is started when no id is a blob id.
-pub(crate) fn blobs(top: &Path, ids: &[String]) -> BTreeMap<String, Vec<u8>> {
+pub(crate) fn blobs(top: &Path, ids: &[String]) -> Result<BTreeMap<String, Vec<u8>>, String> {
+    if cjin_runner::stop_requested() {
+        return Err(cjin_runner::told_to_stop("git cat-file --batch"));
+    }
     let mut wanted: Vec<&String> = ids.iter().filter(|id| !id.is_empty() && id.chars().all(|c| c.is_ascii_hexdigit())).collect();
     wanted.sort();
     wanted.dedup();
     if wanted.is_empty() {
-        return BTreeMap::new();
+        return Ok(BTreeMap::new());
     }
-    let spawned = Command::new("git").arg("-C").arg(top).args(["cat-file", "--batch"])
-        .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn();
-    let Ok(mut child) = spawned else { return BTreeMap::new() };
     let asked: String = wanted.iter().map(|id| format!("{id}\n")).collect();
-    let mut stdin = child.stdin.take();
-    let writer = std::thread::spawn(move || {
-        if let Some(stdin) = stdin.as_mut() {
-            let _ = stdin.write_all(asked.as_bytes());
-        }
-    });
-    let mut out = BTreeMap::new();
-    if let Some(stdout) = child.stdout.take() {
-        let mut reader = BufReader::new(stdout);
-        for id in &wanted {
-            let mut header = String::new();
-            if reader.read_line(&mut header).unwrap_or(0) == 0 {
-                break;
-            }
-            let parts: Vec<&str> = header.split_whitespace().collect();
-            let [_, kind, size] = parts.as_slice() else { continue };
-            let Ok(size) = size.parse::<usize>() else { break };
-            let mut bytes = vec![0; size + 1];
-            if reader.read_exact(&mut bytes).is_err() {
-                break;
-            }
-            bytes.pop();
-            if *kind == "blob" {
-                out.insert((*id).clone(), bytes);
-            }
-        }
+    let output = run_git(top, &["cat-file", "--batch"], Some(asked.into_bytes()))?;
+    if !output.status.success() {
+        let what = "git cat-file --batch";
+        return Err(git_failure(
+            what,
+            output.status.code().is_none(),
+            cjin_runner::stop_requested(),
+            format!("{what}: {}", String::from_utf8_lossy(&output.stderr).trim()),
+        ));
     }
-    let _ = writer.join();
-    let _ = child.wait();
-    out
+    let short = || "git cat-file --batch: its answer ended early".to_string();
+    let mut out = BTreeMap::new();
+    let mut rest = output.stdout.as_slice();
+    for id in &wanted {
+        let end = rest.iter().position(|b| *b == b'\n').ok_or_else(short)?;
+        let header = String::from_utf8_lossy(&rest[..end]).into_owned();
+        rest = &rest[end + 1..];
+        let parts: Vec<&str> = header.split_whitespace().collect();
+        let [_, kind, size] = parts.as_slice() else { continue };
+        let size: usize = size.parse().map_err(|_| short())?;
+        if rest.len() < size + 1 {
+            return Err(short());
+        }
+        if *kind == "blob" {
+            out.insert((*id).clone(), rest[..size].to_vec());
+        }
+        rest = &rest[size + 1..];
+    }
+    Ok(out)
 }

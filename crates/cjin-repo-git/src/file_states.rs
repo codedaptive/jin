@@ -1,23 +1,18 @@
-//! The state of every file git sees in a worktree.
-use ccvcslib::{GitVcs, RevisionEntryKind, Vcs, WorkTreeState};
+use crate::vcs_read::vcs_read;
+use ccvcslib::{RevisionEntryKind, Vcs, WorkTreeState};
 use cjin_repo::FileStates;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-/// The worktree at `top` as `FileStates`: each index entry's id (its lowest stage for an unmerged path), replaced by
-/// the id of the worktree's bytes for a file git lists as changed; a file a sparse checkout leaves out keeps its
-/// index entry's id; a tracked file deleted from the worktree is `-`; a new file git does not ignore holds the id of
-/// its bytes. Err naming the file when one git lists cannot be read, or a checked-out link, changed or clean, whose
-/// target cannot be read or does not exist: such a file is never taken as absent.
 pub(super) fn file_states(top: &Path) -> Result<FileStates, String> {
-    let vcs = GitVcs::default();
     let mut index: BTreeMap<String, (RevisionEntryKind, String)> = BTreeMap::new();
-    for entry in vcs.index_entries(top).map_err(|e| format!("index entries: {e}"))? {
+    for entry in vcs_read("git ls-files --stage", |vcs| vcs.index_entries(top), |e| format!("index entries: {e}"))? {
         index.entry(slashed(&entry.path)).or_insert((entry.kind, entry.id.0));
     }
-    let dirty: BTreeSet<String> = vcs.dirty_paths(top).map_err(|e| format!("changed files: {e}"))?.into_iter().collect();
+    let dirty: BTreeSet<String> = vcs_read("git status", |vcs| vcs.dirty_paths(top), |e| format!("changed files: {e}"))?
+        .into_iter().collect();
     let mut states = BTreeMap::new();
-    for entry in vcs.tracked_entries(top).map_err(|e| format!("tracked files: {e}"))? {
+    for entry in vcs_read("git ls-files", |vcs| vcs.tracked_entries(top), |e| format!("tracked files: {e}"))? {
         let path = slashed(&entry.path);
         let Some((kind, id)) = index.get(&path) else { continue };
         let state = match entry.state {
@@ -28,7 +23,7 @@ pub(super) fn file_states(top: &Path) -> Result<FileStates, String> {
         };
         states.insert(path, state);
     }
-    for path in vcs.untracked_entries(top).map_err(|e| format!("untracked files: {e}"))? {
+    for path in vcs_read("git ls-files --others", |vcs| vcs.untracked_entries(top), |e| format!("untracked files: {e}"))? {
         let path = slashed(&path);
         if !path.ends_with('/') {
             let state = worktree(top, &path, &RevisionEntryKind::File, "")?;
@@ -38,12 +33,12 @@ pub(super) fn file_states(top: &Path) -> Result<FileStates, String> {
     Ok(FileStates(states))
 }
 
-/// The files of revision `rev` as `FileStates`: each blob's id with `+x` for an executable, `@` for a link and `/`
-/// for a nested repository, as `file_states` writes them. Err naming `rev` when it is not a revision of the
-/// repository at `top`.
 pub(super) fn file_states_at(top: &Path, rev: &str) -> Result<FileStates, String> {
     let lines = super::git_records(top, &["ls-tree", "-r", "-z", "--full-tree", &format!("{rev}^{{tree}}")])
-        .map_err(|e| format!("{rev} is not a revision here ({e})."))?;
+        .map_err(|e| match cjin_runner::ended_by_stop(&e) {
+            true => e,
+            false => format!("{rev} is not a revision here ({e})."),
+        })?;
     let mut states = BTreeMap::new();
     for line in lines {
         let Some((meta, path)) = line.split_once('\t') else { continue };
