@@ -15,9 +15,6 @@ mod ignored_line;
 mod ignored_line_tests;
 mod ignored_owner;
 mod known;
-mod least_need;
-#[cfg(test)]
-mod least_need_tests;
 mod left_by;
 #[cfg(test)]
 mod left_by_tests;
