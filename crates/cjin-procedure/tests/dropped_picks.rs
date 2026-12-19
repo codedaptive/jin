@@ -170,6 +170,41 @@ unplaced_selection_rows! {
 }
 
 #[test]
+fn r67_stored_listing_finds_unplaced_test_built_from_other_target() {
+    let mut repo = Repo::new();
+    let lost = "py:a/pkg/sub/::lost";
+    repo.roots = ["a/pkg", "a/gen", "b", "top"].map(String::from).to_vec();
+    repo.listing_rows = true;
+    for file in ["a/pkg/sub/unit.py", "a/gen/shared.py"] {
+        repo.states.insert(file.into(), "1".into());
+    }
+    repo.base = repo.states.clone();
+    repo.outcomes.insert(lost.into(), "pass".into());
+    repo.holders.insert(lost.into(), "a/test_one.py".into());
+    let (first, proved) = repo.prove("zut", Some("a"), false, true);
+    proved.unwrap();
+    assert!(ran(&first).iter().any(|id| id == lost), "{}", first.text());
+    repo.compiled.insert(lost.into(), vec!["a/gen/shared.py".into()]);
+    repo.edit("a/gen/shared.py", "2");
+    let (report, proved) = repo.prove("zut", Some("a"), false, false);
+    proved.unwrap();
+    let answered = report.answered.iter().any(|(case, _)| case.id == lost);
+    assert!(answered || ran(&report).iter().any(|id| id == lost), "{}", report.text());
+}
+
+#[test]
+fn r67_declared_built_file_outside_unplaced_folder_is_not_empty() {
+    let mut repo = unplaced_repo();
+    let file = "a/other/test_extra.py";
+    repo.states.insert(file.into(), "1".into());
+    repo.declared.push((file.into(), "zut".into()));
+    repo.compiled.insert("py:a/sub/::lost".into(), vec![file.into()]);
+    let (report, proved) = repo.prove("zut", Some("a"), false, false);
+    proved.unwrap();
+    assert!(!report.findings.iter().any(|line| line.starts_with("a/other/test_extra.py declares level")), "{}", report.text());
+}
+
+#[test]
 fn unplaced_built_file_invalidates_carried_result() {
     let mut repo = unplaced_repo();
     let lost = "py:a/sub/::lost";
