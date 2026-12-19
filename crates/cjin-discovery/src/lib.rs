@@ -32,6 +32,17 @@ pub fn discover_all<'a>(
     current: &dyn Fn(&Row) -> String,
     db: &(dyn Store + Sync),
 ) -> Result<(Vec<TestCase>, Vec<String>, Vec<String>, Refused), String> {
+    discover_picked(configs, select, prebuild, current, db, &|_| false)
+}
+
+pub fn discover_picked<'a>(
+    configs: &[RunnerConfig],
+    select: &dyn Fn(&str) -> &'a dyn Runner,
+    prebuild: &dyn Fn(&[String]),
+    current: &dyn Fn(&Row) -> String,
+    db: &(dyn Store + Sync),
+    picked: &dyn Fn(&str) -> bool,
+) -> Result<(Vec<TestCase>, Vec<String>, Vec<String>, Refused), String> {
     let missing = MissingStore::new(db);
     let db: &(dyn Store + Sync) = &missing;
     let mut refused = Refused::default();
@@ -77,7 +88,7 @@ pub fn discover_all<'a>(
                             }
                             refused.messages.push(format!("{source}: {error}"));
                             let cause = match error.strip_prefix("1:") {
-                                Some(build) => match gone_files(current, db, &db.inventories_of(&source)?, build.to_owned()) {
+                                Some(build) => match diagnosis(gone_files(current, db, &db.inventories_of(&source)?), build.to_owned()) {
                                     cause if cause.starts_with("1:") => cause,
                                     cause => format!("1:{cause}"),
                                 },
@@ -112,16 +123,9 @@ pub fn discover_all<'a>(
                             for folder in enclosing(root) {
                                 known.extend(db.inventories_of(&format!("{}:{folder}", runner.name))?);
                             }
-                            let diagnosis = gone_files(current, db, &known, message);
-                            let reason = if let Some(finding) = diagnosis.strip_prefix("1:") {
-                                refused.findings.push(finding.to_owned());
-                                finding.to_owned()
-                            } else {
-                                let reason = format!("{source}: {diagnosis}");
-                                refused.messages.push(reason.clone());
-                                reason
-                            };
                             let gone = gone_tests::gone_tests(select(&runner.kind), runner, &stored, current)?;
+                            let stranded = |test: &str| picked(test) && !gone.contains(test);
+                            let reason = refused.pending_reason(&source, message, gone_files(current, db, &known), &stranded);
                             tests.extend(stored.into_iter().flat_map(|inv| inv.tests).filter(|id| !gone.contains(id)));
                             let mut seen = std::collections::BTreeSet::new();
                             refused.pending.extend(tests.iter().filter(|id| seen.insert(*id))
@@ -160,7 +164,25 @@ fn enclosing(root: &str) -> Vec<String> {
     out
 }
 
-fn gone_files(current: &dyn Fn(&Row) -> String, db: &dyn Store, stored: &[cjin_store::StoredInventory], error: String) -> String {
+impl Refused {
+    fn pending_reason(&mut self, source: &str, message: String, lines: Vec<(String, String)>, picked: &dyn Fn(&str) -> bool) -> String {
+        let (selected, other): (Vec<_>, Vec<_>) = lines.into_iter().partition(|(test, _)| picked(test));
+        if !selected.is_empty() {
+            self.fatal.get_or_insert_with(|| diagnosis(selected, message.clone()));
+        }
+        let diagnosis = diagnosis(other, message);
+        if let Some(finding) = diagnosis.strip_prefix("1:") {
+            self.findings.push(finding.to_owned());
+            finding.to_owned()
+        } else {
+            let reason = format!("{source}: {diagnosis}");
+            self.messages.push(reason.clone());
+            reason
+        }
+    }
+}
+
+fn gone_files(current: &dyn Fn(&Row) -> String, db: &dyn Store, stored: &[cjin_store::StoredInventory]) -> Vec<(String, String)> {
     let mut lines = Vec::new();
     for row in stored.iter().flat_map(|i| &i.rows).filter(|r| r.kind == WT && r.hash != ABSENT) {
         if current(row) != ABSENT {
@@ -168,15 +190,19 @@ fn gone_files(current: &dyn Fn(&Row) -> String, db: &dyn Store, stored: &[cjin_s
         }
         for (test, _) in db.tests_for_paths(&row.name, None).unwrap_or_default() {
             let line = format!("{test} tests {}, which no longer exists. Delete the test or point it at the new file.", row.name);
-            if !lines.contains(&line) {
-                lines.push(line);
+            if !lines.iter().any(|(_, seen)| seen == &line) {
+                lines.push((test, line));
             }
         }
     }
+    lines
+}
+
+fn diagnosis(lines: Vec<(String, String)>, error: String) -> String {
     if lines.is_empty() {
         error
     } else {
-        format!("1:{}\n{error}", lines.join("\n"))
+        format!("1:{}\n{error}", lines.into_iter().map(|(_, line)| line).collect::<Vec<_>>().join("\n"))
     }
 }
 

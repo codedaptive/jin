@@ -1,6 +1,6 @@
 // codechi:test rit
 use cjin_cases::RunnerConfig;
-use cjin_discovery::{discover_all, matching_inventory};
+use cjin_discovery::{discover_all, discover_picked, matching_inventory};
 use cjin_rows::{Row, WT};
 use cjin_store::{Deadline, History, Inventories, Unusable};
 use runner_fake::Fake;
@@ -107,6 +107,43 @@ fn failed_listing_keeps_its_error_after_the_test_of_a_deleted_file() {
         assert_eq!(refused.fatal.as_deref(), Some(fatal), "{name}");
         assert_eq!(refused.messages, [message], "{name}");
     }
+}
+
+#[test]
+fn pending_listing_of_a_gone_file_stops_only_when_picked() {
+    use cjin_store::{Observations, SavedRun};
+    let mut failed = Vec::new();
+    for picked in [false, true] {
+        let result = std::panic::catch_unwind(|| {
+            let db = Memory::default();
+            let configs = [RunnerConfig { name: "r".into(), kind: "pytest".into(), roots: vec!["p".into()], program: None }];
+            let rows = [Row::new(WT, "p/a.py", "old")];
+            db.save_inventory("r:p", "k", &rows, &["r:t".into()], &[]).unwrap();
+            db.save_run(&SavedRun {
+                test: "r:t", key: "k", rows: &rows, duration_ms: 1, platform: "p", outcome: "pass",
+                output: "", caller: "test", group: None,
+            }).unwrap();
+            let runner = Fake {
+                listing_error: Some(cjin_runner::ListingError::Pending { message: "boom".into(), tracer_fault: false, tests: vec![] }),
+                ..Default::default()
+            };
+            let (_, _, _, refused) = discover_picked(
+                &configs, &|_| &runner, &|_| {}, &|_| cjin_rows::ABSENT.into(), &db, &|test| picked && test == "r:t",
+            ).unwrap();
+            assert_eq!(refused.failed, ["r:p"], "picked={picked}");
+            if picked {
+                assert_eq!(refused.fatal.as_deref(), Some("1:r:t tests p/a.py, which no longer exists. Delete the test or point it at the new file.\nboom"), "picked={picked}");
+                assert!(!refused.findings.iter().any(|line| line.contains("r:t tests p/a.py, which no longer exists")), "picked={picked}: {:?}", refused.findings);
+            } else {
+                assert_eq!(refused.fatal, None, "picked={picked}");
+                assert_eq!(refused.findings, ["r:t tests p/a.py, which no longer exists. Delete the test or point it at the new file.\nboom"], "picked={picked}");
+            }
+        });
+        if result.is_err() {
+            failed.push(picked);
+        }
+    }
+    assert!(failed.is_empty(), "failed rows, picked: {failed:?}");
 }
 
 #[test]
