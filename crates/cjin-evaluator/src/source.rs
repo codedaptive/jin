@@ -41,12 +41,20 @@ impl RowSource for Evaluator {
         }
         self.fresh(row)
     }
-    /// The first worktree input (of the build rows taken before the run, or of what the run read) modified since
-    /// `started`: its result is thrown away, since it may have read a file in one state and be registered on another.
     fn changed_since(&self, rows: &[Row], started: SystemTime) -> Option<String> {
         rows.iter()
-            .filter(|r| r.kind == WT || r.kind == LIST || r.kind == STAT)
-            .find(|r| std::fs::metadata(self.top.join(&r.name)).and_then(|m| m.modified()).is_ok_and(|t| t >= started))
+            .filter(|r| match r.kind.as_str() {
+                WT | LIST | STAT => true,
+                OUT => self.declared_outside(Path::new(&r.name)),
+                _ => false,
+            })
+            .find(|r| {
+                let meta = std::fs::metadata(self.top.join(&r.name));
+                if r.kind == OUT && r.hash == ABSENT {
+                    return meta.is_ok();
+                }
+                meta.and_then(|m| m.modified()).is_ok_and(|t| t >= started)
+            })
             .map(|r| r.name.clone())
     }
 
