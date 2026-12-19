@@ -2,7 +2,11 @@
 mod support;
 use cjin_receipt::{HeldTest, Receipt};
 use cjin_rows::{Row, GROUP, WT};
-use cjin_store::{Holder, Live, Prune, SavedRun};
+use ccsrv_db::OpenMode;
+use cjin_store::{Deadline, History, Holder, Live, Prune, SavedRun, Store};
+use cjin_store_db::open_store;
+use std::time::Duration;
+use store_memory::Memory;
 use support::{both, prune, run};
 
 fn receipt(node: &str, code: &str, tests: Vec<HeldTest>, children: &[&str]) -> Receipt {
@@ -10,6 +14,52 @@ fn receipt(node: &str, code: &str, tests: Vec<HeldTest>, children: &[&str]) -> R
         node.into(), "zut".into(), code.into(), Default::default(), Default::default(), tests,
         children.iter().map(|id| (id.to_string(), "pass".into())).collect(),
     ).unwrap()
+}
+
+fn budget_case(db: &dyn Store, budgeted_prune: impl FnOnce() -> Result<(), String>) {
+    for i in 0..60 {
+        db.save_receipt(&receipt(&format!("n{i:02}"), "c1", vec![], &[])).unwrap();
+    }
+    let ids: Vec<_> = (1..=7).map(|i| db.save_run(&run(&format!("k{i}"), "pass", &[])).unwrap()).collect();
+    assert_eq!(budgeted_prune(), Ok(()));
+    for id in &ids[2..] {
+        assert_eq!(db.output_for(id).unwrap().as_deref(), Some("log"));
+    }
+    db.prune(&prune()).unwrap();
+    for id in &ids[..2] {
+        assert_eq!(db.output_for(id).unwrap(), None);
+    }
+    for id in &ids[2..] {
+        assert_eq!(db.output_for(id).unwrap().as_deref(), Some("log"));
+    }
+}
+
+#[test]
+fn a_prune_past_its_budget_stops_returns_ok_and_a_later_prune_finishes() {
+    let mem = Memory::default();
+    budget_case(&mem, || mem.clone().with_deadline(Deadline::new(Duration::ZERO)).prune(&prune()));
+    let dir = tempfile::tempdir().unwrap();
+    let db = open_store(dir.path(), "proof", OpenMode::Write).unwrap();
+    budget_case(&db, || {
+        open_store(dir.path(), "proof", OpenMode::Write).unwrap()
+            .with_deadline(Deadline::new(Duration::ZERO)).prune(&prune())
+    });
+}
+
+#[test]
+fn a_forgotten_result_goes_while_its_old_receipt_stays() {
+    both(|db| {
+        let id = db.save_run(&run("k1", "pass", &[])).unwrap();
+        let held = HeldTest { test: "a".into(), result: id.clone(), outcome: "pass".into() };
+        let receipt_id = db.save_receipt(&receipt("n", "c1", vec![held], &[])).unwrap();
+        db.forget_test("a", &["k1".into()]).unwrap();
+        for i in 2..=7 {
+            db.save_run(&run(&format!("k{i}"), "pass", &[])).unwrap();
+        }
+        db.prune(&prune()).unwrap();
+        assert_eq!(db.output_for(&id).unwrap(), None);
+        assert!(db.receipt(&receipt_id).unwrap().is_some());
+    });
 }
 
 #[test]
