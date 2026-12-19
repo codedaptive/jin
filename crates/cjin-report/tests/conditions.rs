@@ -1,6 +1,6 @@
 // codechi:test zut
 use cjin_cases::{TestCase, TestKind};
-use cjin_report::{Answer, Feedback, Ran, Report};
+use cjin_report::{Answer, Fault, Feedback, Ran, Report};
 #[test]
 fn feedback_names_its_nature_and_an_optional_recommendation() {
     let mut f = Feedback {
@@ -285,4 +285,18 @@ fn wide_reason_in_text_and_json() {
     ] {
         assert!(output.contains(token), "{output}");
     }
+}
+
+#[test]
+fn fault_follows_the_default_base_and_has_structured_json() {
+    let report = Report {
+        exit: 4,
+        default_base: Some("base: HEAD".into()),
+        fault: Some(Fault { reason: "no-runner".into(), slower_path: "configure roots".into() }),
+        ..Report::default()
+    };
+    assert!(report.text().ends_with("base: HEAD\ntool fault: no-runner; slower path: configure roots"));
+    let value: serde_json::Value = serde_json::from_str(&report.json()).unwrap();
+    assert_eq!(value["fault"]["reason"], "no-runner");
+    assert_eq!(value["fault"]["slower_path"], "configure roots");
 }

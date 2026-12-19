@@ -3,22 +3,23 @@ use bound_message::bound_message;
 mod json;
 #[cfg(test)]
 mod json_tests;
+mod fault;
+pub use fault::Fault;
+#[cfg(test)]
+mod fault_tests;
 pub mod finish;
+#[cfg(test)]
+mod finish_tests;
 use cjin_cases::TestCase;
 use serde_json::json;
 
-/// What the observations of a test's matching registrations say: `pass`, `fail`, `error` or `disputed`, and the
-/// newest observation's id (the result id).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Answer {
     pub outcome: String,
     pub result_id: String,
-    /// Output from a matching failure, including any captured child traceback.
     pub message: String,
 }
 
-/// One kind of inefficiency: the tests, the nature (always given) and the recommendation (None when `jin.toml`
-/// turns recommendations off).
 pub struct Feedback {
     pub kind: String,
     pub tests: Vec<String>,
@@ -27,7 +28,6 @@ pub struct Feedback {
 }
 
 impl Feedback {
-    /// The two lines the model reads.
     pub fn text(&self) -> String {
         let head = format!("inefficient tests detected: {}", self.nature);
         match &self.recommendation {
@@ -36,13 +36,11 @@ impl Feedback {
         }
     }
 
-    /// Encodes the finding, including a null recommendation when disabled.
     pub fn json(&self) -> serde_json::Value {
         json!({"kind": self.kind, "tests": self.tests, "nature": self.nature, "recommendation": self.recommendation})
     }
 }
 
-/// One test that ran.
 pub struct Ran {
     pub case: TestCase,
     pub outcome: String,
@@ -50,11 +48,8 @@ pub struct Ran {
     pub seconds: f64,
     pub result_id: String,
     pub output: String,
-    /// What it read and what it was built from (its result's group).
     pub rows: Vec<cjin_rows::Row>,
-    /// What it was seen to read while it ran alone, a file also compiled into it included (ruling 69).
     pub reads: Vec<cjin_rows::Row>,
-    /// The files it was built from, apart from what it read (ruling 57: never a read outside its zone).
     pub compiled: std::collections::BTreeSet<String>,
     pub why: Vec<String>,
     pub duration_ms: i64,
@@ -72,6 +67,7 @@ pub struct Report {
     pub size: Option<String>,
     pub default_base: Option<String>,
     pub wide: Option<String>,
+    pub fault: Option<Fault>,
     pub refusal: Option<String>,
     pub findings: Vec<String>,
     pub feedback: Vec<Feedback>,
@@ -132,7 +128,7 @@ impl Report {
         lines.extend(self.findings.iter().map(|f| format!("finding: {f}")));
         lines.extend(self.feedback.iter().map(|f| f.text()));
         lines.push(self.summary());
-        lines.extend(self.default_base.iter().cloned());
+        lines.extend(self.default_base.iter().cloned().chain(self.fault.iter().map(ToString::to_string)));
         lines.join("\n")
     }
 
