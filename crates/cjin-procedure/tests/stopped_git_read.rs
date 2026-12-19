@@ -73,7 +73,7 @@ fn a_git_read_that_fails_after_a_stop_gives_the_stop_error() {
         let (report, proved) = repo.prove(level, None, false, false);
         let expected = cjin_runner::told_to_stop(site);
         let stopped = report.findings.iter().any(|line| line == &expected || site == "ccting reach" && line.contains(&expected));
-        if proved.is_err() || report.exit != 5 || !report.total_unknown || report.refusal.is_some()
+        if proved.as_ref().map_or(true, |proved| proved.stopped != 1) || report.exit != 5 || !report.total_unknown || report.refusal.is_some()
             || !stopped || report.findings.iter().any(|line| line.starts_with("ting:"))
             || site == "ccting reach" && report.wide.is_some()
             || !report.findings.iter().any(|line| line == "runner note")

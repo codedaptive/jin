@@ -69,7 +69,7 @@ pub fn prove(world: &World, ask: &Ask, report: &mut Report) -> Result<Proved, St
 fn attempt(world: &World, missing: &MissingStore, ask: &Ask, wide: Option<String>, report: &mut Report) -> Result<Proved, String> {
     let mut run = None;
     let walked = open(world, missing, ask, wide, report).and_then(|r| run.insert(r).walk(report));
-    crate::stop_finding::stop_finding(walked, report)?;
+    let ended = crate::stop_finding::stop_finding(walked, report)?;
     report.remaining = report.pending.len();
     report.inventory = report.answered.len() + report.held + report.ran.len() + report.pending.len();
     report.total_unknown |= run.as_ref().is_some_and(|r| !r.failed.is_empty() || !r.unlisted.is_empty());
@@ -77,7 +77,9 @@ fn attempt(world: &World, missing: &MissingStore, ask: &Ask, wide: Option<String
     if report.refusal.is_some() && report.faults.is_empty() {
         report.add_fault(cjin_cases::ToolFault::internal());
     }
-    Ok(run.map(|r| r.proved).unwrap_or_default())
+    let mut proved = run.map(|r| r.proved).unwrap_or_default();
+    proved.stopped += ended;
+    Ok(proved)
 }
 
 fn open<'a>(
