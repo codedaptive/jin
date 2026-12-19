@@ -15,29 +15,28 @@ fn proven_never_asks_ting() {
 }
 
 #[test]
-fn stops_do_not_start_a_wide_proof() {
+fn only_the_bound_starts_a_wide_proof_on_stop() {
     let bound = "ccting status was stopped at the bound --within gave this invocation, with every process it started. Give a larger --within, or none.";
     let signal = "ccting status was ended because Jin was told to stop, with every process it started; nothing it printed was kept.";
-    let mut failures = Vec::new();
-    for (question, error, expected) in [
-        (Fresh, NotReady(NotReady::Failed(bound.into())), Err("4:the bound passed before the first test could be launched")),
-        (Fresh, NotReady(NotReady::Failed(signal.into())), Ok(5)),
-        (Reach("a/src.py"), Other("ccting reach was ended because Jin was told to stop, ...".into()), Ok(5)),
+    let base = "no upstream and no develop: taken against HEAD; give --base <rev> to prove committed work";
+    for (question, error, wide) in [
+        (Fresh, NotReady(NotReady::Failed(bound.into())), Some(format!("Ting failed: {bound}"))),
+        (Fresh, NotReady(NotReady::Failed(signal.into())), None),
+        (Reach("a/src.py"), Other("ccting reach was ended because Jin was told to stop, ...".into()), None),
     ] {
         let mut repo = Repo::new();
         repo.edit("a/src.py", "2");
+        repo.default_base = Some(cjin_procedure::DefaultBase::Head);
+        repo.budget = wide.as_ref().map(|_| 0);
         repo.ting_fails = Some((question, error));
         let (report, result) = repo.prove("zut", None, false, false);
-        let ended = match (&result, expected) {
-            (Err(message), Err(prefix)) => message.starts_with(prefix),
-            (Ok(proved), Ok(exit)) => report.exit == exit && proved.launched == 0,
-            _ => false,
-        };
-        if !ended || !report.ran.is_empty() || report.wide.is_some() {
-            failures.push(format!("{expected:?}: {result:?} {}", report.text()));
-        }
+        assert_eq!(result.unwrap().launched, 0);
+        assert_eq!(report.exit, 5, "{}", report.text());
+        assert!(report.ran.is_empty());
+        assert_eq!(report.wide, wide);
+        assert_eq!(report.default_base.as_deref(), Some(base));
+        assert!(report.text().lines().any(|line| line == base));
     }
-    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
 #[test]

@@ -44,11 +44,12 @@ pub(crate) struct Run<'a> {
 }
 
 pub fn prove(world: &World, ask: &Ask, report: &mut Report) -> Result<Proved, String> {
+    report.default_base = ask.default_base.as_ref().map(crate::DefaultBase::line);
     let result = match world.ting.ready() {
         Err(reason) => fallback(world, ask, reason.to_string(), report),
         Ok(()) => match attempt(world, ask, None, report) {
             Err(error) if error.starts_with(TING) => {
-                *report = Report::default();
+                *report = Report { default_base: report.default_base.take(), ..Report::default() };
                 fallback(world, ask, error[TING.len()..].to_string(), report)
             }
             result => result,
@@ -64,11 +65,10 @@ pub fn prove(world: &World, ask: &Ask, report: &mut Report) -> Result<Proved, St
 
 fn fallback(world: &World, ask: &Ask, reason: String, report: &mut Report) -> Result<Proved, String> {
     crate::stop_ending::stop_ending(&reason, report)
-        .unwrap_or_else(|| attempt(world, ask, Some(reason), report))
+        .map_or_else(|| attempt(world, ask, Some(reason), report), Ok)
 }
 
 fn attempt(world: &World, ask: &Ask, wide: Option<String>, report: &mut Report) -> Result<Proved, String> {
-    report.default_base = ask.default_base.as_ref().map(crate::DefaultBase::line);
     let missing = MissingStore::new(world.store);
     let world = &World { store: &missing, ..*world };
     let scope = Scope::open(world, ask, wide, &mut report.findings)?;
