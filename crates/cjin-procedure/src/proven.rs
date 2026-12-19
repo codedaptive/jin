@@ -16,6 +16,7 @@ pub fn proven_on_clock(
     world: &World, level: &str, zone: Option<&str>, report: &mut Report,
     clock: &(dyn Fn() -> std::time::Duration + Sync),
 ) -> Result<(), String> {
+    cjin_runner::set_limits(world.config.limits.test, world.config.limits.build);
     let missing = MissingStore::new(world.store);
     let bounded = BoundedRows::new(world.rows, clock, CHECK_BUDGET);
     let world = &World { store: &missing, rows: &bounded, ..*world };
