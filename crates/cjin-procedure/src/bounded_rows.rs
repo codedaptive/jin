@@ -1,12 +1,11 @@
 use cjin_report::CheckDeadline;
-use cjin_rows::{Row, RowSource};
+use cjin_rows::{Row, RowSource, UNCHECKED};
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
 pub const CHECK_BUDGET: Duration = Duration::from_secs(60);
-pub(crate) const UNCHECKED: &str = "unchecked";
 
 pub struct BoundedRows<'a> {
     pub(super) rows: &'a (dyn RowSource + Sync),
