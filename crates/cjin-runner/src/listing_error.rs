@@ -7,5 +7,6 @@ pub enum ListingError {
     Failed { message: String, reads: Vec<Row> },
 }
 
+mod changed;
 mod from_string;
 mod stopped;

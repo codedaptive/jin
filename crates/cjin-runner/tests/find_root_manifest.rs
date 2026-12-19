@@ -56,6 +56,21 @@ fn manifest_at_the_declared_root() {
 }
 
 #[test]
+fn a_git_fault_is_a_missing_manifest_tool_fault() {
+    let tmp = tempfile::tempdir().unwrap();
+    let top = tmp.path();
+    fs::write(top.join(".git"), "garbage").unwrap();
+    fs::create_dir(top.join("a")).unwrap();
+    match find_root_manifest(top, "a", "Cargo.toml") {
+        Missing(text) => {
+            assert!(text.starts_with("4:"), "{text}");
+            assert_eq!(text.lines().last(), Some("tool fault: git; slower path: the same command once git answers"));
+        }
+        other => panic!("expected Missing, got {other:?}"),
+    }
+}
+
+#[test]
 fn a_top_with_no_manifest_tracked_is_left_out_only_when_every_tracked_file_is() {
     for (kept, expected) in [(None, LeftOut("Cargo.toml".into())), (Some("y/lib.rs"), no_package("."))] {
         let tmp = tempfile::tempdir().unwrap();

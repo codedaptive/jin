@@ -12,7 +12,7 @@ pub fn find_root_manifest(top: &Path, root: &str, manifest: &str) -> RootManifes
     git.current_dir(top).args(["--literal-pathspecs", "ls-files", "-t", "-z", "--", folder]);
     let listed = match crate::run_bounded(&mut git).and_then(|end| end.output("git ls-files", "git")) {
         Ok(listed) => listed,
-        Err(error) => return RootManifest::Missing(error),
+        Err(error) => return git_fault(error),
     };
     let lines: Vec<&str> = listed.split('\0').filter(|line| !line.is_empty()).collect();
     let tracked = lines.iter().find(|line| line.get(2..) == Some(path.as_str()));
@@ -27,5 +27,15 @@ pub fn find_root_manifest(top: &Path, root: &str, manifest: &str) -> RootManifes
     RootManifest::Missing(format!(
         "4:The root {root} holds no {manifest}.\n\
          tool fault: no-package; slower path: the {manifest} added at {root}, or {root} taken out of the runner's roots in jin.toml"
+    ))
+}
+
+fn git_fault(error: String) -> RootManifest {
+    if error.starts_with("4:") || crate::at_bound(&error) || crate::ended_by_stop(&error) {
+        return RootManifest::Missing(error);
+    }
+    RootManifest::Missing(format!(
+        "4:{error}\n\
+         tool fault: git; slower path: the same command once git answers"
     ))
 }
