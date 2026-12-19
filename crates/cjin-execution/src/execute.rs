@@ -30,7 +30,7 @@ pub fn execute(
     let interrupted = told || (stopped && by_bound);
     let message = || if told { cjin_runner::told_to_stop(&case.id) } else { cjin_runner::stopped_at_bound(&case.id, limit) };
     let bounded = || RunError::Bounded { message: message(), kept: vec![None; cases.max(1)] };
-    if interrupted && quiet.is_none() {
+    if interrupted && cases < 2 {
         return Err(Box::new(Refused { error: bounded(), inputs: ctx.read_rows(&run).rows }));
     }
     let stop = match () {

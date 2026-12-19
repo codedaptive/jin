@@ -48,6 +48,9 @@ fn stopped(cases: &[&TestCase], asked: &[&str], mut reports: Reports, run: &Test
         cjin_runner::past_limit(&mut test, duration);
         Some(test)
     }).collect();
+    if stop == "signal" {
+        return RunError::Bounded { message: cjin_runner::told_to_stop(&cases[0].id), kept };
+    }
     if stop == "bound" {
         let ran = std::time::Duration::from_millis(run.duration_ms.max(0) as u64);
         return RunError::Bounded { message: cjin_runner::stopped_at_bound(&cases[0].id, ran), kept };
