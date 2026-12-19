@@ -38,9 +38,10 @@ fn declared_outside_harness_input_removed_during_build_is_pending() {
     fs::create_dir_all(top.join("target")).unwrap();
     fs::write(top.join("Cargo.toml"), "[workspace]\n").unwrap();
     fs::write(top.join("a/src/lib.rs"), "library").unwrap();
-    let outside = dir.join("outside.rs");
-    fs::write(&outside, "outside").unwrap();
-    let outside = outside.canonicalize().unwrap();
+    fs::create_dir(dir.join("inputs")).unwrap();
+    std::os::unix::fs::symlink(dir.join("inputs"), dir.join("alias")).unwrap();
+    let outside = dir.join("inputs").canonicalize().unwrap().join("outside.rs");
+    let alias = dir.join("alias/outside.rs");
     let binary = top.join("suite");
     let manifest = top.join("a/Cargo.toml");
     let target = json!({"name":"sample","kind":["lib"]});
@@ -52,14 +53,15 @@ fn declared_outside_harness_input_removed_during_build_is_pending() {
     let artifact = json!({"reason":"compiler-artifact","profile":{"test":true},
         "manifest_path":manifest,"target":target,"executable":binary});
     fs::write(top.join("sample-abc.d"), "libsample-abc.rlib: a/src/lib.rs\n").unwrap();
-    fs::write(binary.with_extension("d"), format!("suite: a/src/lib.rs {}\n", outside.display())).unwrap();
     script(&top.join("rustc"), "[[ \"$*\" == '-vV' ]]\necho 'host: test-target'");
-    script(&binary, "echo 'test one ... ok'");
     let config = JinConfig {
         runners: vec![RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["a".into()], program: None }],
         ..Default::default()
     };
-    for (remove, state) in [(false, "unchanged"), (true, "removed")] {
+    for (dep, remove, state) in [(&outside, false, "unchanged"), (&outside, true, "removed"), (&alias, true, "alias-removed")] {
+        fs::write(&outside, "outside").unwrap();
+        script(&binary, "echo 'test one ... ok'");
+        fs::write(binary.with_extension("d"), format!("suite: a/src/lib.rs {}\n", dep.display())).unwrap();
         script(&top.join("cargo"), &format!(
             "case \"$1 $2\" in\n  \"metadata --format-version\") echo '{metadata}' ;;\n  \"build --profile\") {}; echo '{library}'; echo '{artifact}' ;;\n  *) exit 1 ;;\nesac",
             if remove { format!("/bin/rm -f '{}'", outside.display()) } else { ":".into() },
@@ -74,7 +76,7 @@ fn declared_outside_harness_input_removed_during_build_is_pending() {
         let case = TestCase::parse("r:a/unit/sample::one", &config.runners[0]).unwrap();
         let result = runner.run(&case);
         if remove {
-            assert!(matches!(result, Err(cjin_runner::RunError::Pending { tree_changed: true, .. })), "{result:?}");
+            assert!(matches!(result, Err(cjin_runner::RunError::Pending { tree_changed: true, .. })), "{dep:?}: {result:?}");
         } else {
             assert!(result.is_ok(), "{result:?}");
         }

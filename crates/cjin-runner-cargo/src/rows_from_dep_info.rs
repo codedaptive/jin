@@ -18,14 +18,15 @@ pub(super) fn rows_from_dep_info(dep_info: &Path, base: &Path, target_dir: &Path
         }
         for dep in split_escaped(deps) {
             let path = normalize(&base.join(&dep));
-            let declared = evaluator.declared_outside(&path);
+            let real = super::snapshot::resolved(&path);
+            let declared = evaluator.declared_outside(&path) || evaluator.declared_outside(&real);
             if !declared && (super::build_output::build_output(&path, evaluator.top(), target_dir, tracked) || evaluator.private(&path)) {
                 continue;
             }
             if let Ok(rel) = path.strip_prefix(evaluator.top()) {
                 rows.push(evaluator.now(WT, &rel.to_string_lossy().replace('\\', "/")));
-            } else if declared && (path.is_file() || !path.exists()) {
-                rows.push(evaluator.now(cjin_rows::OUT, &path.to_string_lossy()));
+            } else if declared && (real.is_file() || !real.exists()) {
+                rows.push(evaluator.now(cjin_rows::OUT, &real.to_string_lossy()));
             }
         }
     }

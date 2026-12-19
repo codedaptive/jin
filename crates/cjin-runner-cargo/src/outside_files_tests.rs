@@ -1,9 +1,16 @@
+// codechi:test zut
 use super::outside_files;
 use cjin_rows::{Row, OUT};
 use std::path::Path;
 
 #[test]
 fn selects_sorted_outside_package_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let empty = dir.path().join("empty");
+    std::fs::create_dir(&empty).unwrap();
+    let names = Row::new(OUT, empty.to_string_lossy().into_owned(), "hash");
+    assert!(outside_files(&[names], dir.path()).is_empty());
+
     let cases = [
         ("/d/pkg/src/z.rs", true),
         ("/d/pkg2/not-in-package.rs", false),

@@ -16,7 +16,10 @@ pub(crate) fn outside_files(outside: &[Row], dir: &Path) -> Vec<Row> {
         folders.extend(path.ancestors().skip(1).take_while(|parent| *parent != dir));
         files.push(row);
     }
-    files.retain(|row| !folders.contains(Path::new(&row.name)));
+    files.retain(|row| {
+        let path = Path::new(&row.name);
+        !folders.contains(path) && !std::fs::symlink_metadata(path).is_ok_and(|m| m.is_dir())
+    });
     files.sort_unstable();
     files.into_iter().cloned().collect()
 }

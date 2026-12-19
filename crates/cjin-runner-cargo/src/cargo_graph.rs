@@ -55,7 +55,7 @@ pub(super) fn cargo_graph(runner: &Cargo, root: &str, unit: Compilation, links: 
             (None, Some(read)) if runner.ctx.evaluator.declared_outside(&abs) => rows.extend(read),
             (None, None) if runner.ctx.evaluator.declared_outside(&abs) => {
                 let snapshot = outside.get_or_insert_with(|| runner.ctx.evaluator.declared_outside_rows());
-                rows.extend(outside_files(snapshot, &abs));
+                rows.extend(outside_files(snapshot, &super::snapshot::resolved(&abs)));
             }
             (None, _) => {}
         }
