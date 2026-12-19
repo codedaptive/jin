@@ -69,16 +69,31 @@ fn a_changed_declared_outside_file_puts_its_tests_in_scope() {
 }
 
 #[test]
-fn a_receipt_the_store_refuses_is_a_tool_fault() {
-    let mut repo = Repo::new();
-    repo.refuse = true;
-    repo.edit("a/src.py", "2");
-    let (report, _) = repo.prove("zut", Some("a"), false, false);
-    assert_eq!(ran(&report), [id("a/test_one.py")]);
-    assert_eq!(report.exit, 4, "{}", report.text());
-    assert!(!report.faults.is_empty(), "{}", report.text());
-    assert!(report.text().lines().last().unwrap_or_default().starts_with("tool fault: "), "{}", report.text());
-    assert!(report.findings.iter().any(|f| f.starts_with("zone:a zut: the store refused its receipt")), "{:?}", report.findings);
+fn a_receipt_the_store_refuses_ends_by_its_reason() {
+    let rows = [
+        ("exit table, 4.21: disputed", "py:a/test_one.py::test_one is disputed: a run of the same code did not pass.", 1, false),
+        ("exit table, 12.2: no longer holds", "the receipt below it, 0123456789ab, no longer holds.", 5, false),
+        ("exit table, 4.21: other refusal", "something the store would not keep.", 4, true),
+    ];
+    let mut failures = Vec::new();
+    for (row, text, exit, fault) in rows {
+        let result = std::panic::catch_unwind(|| {
+            let mut repo = Repo::new();
+            repo.refuse = Some(text.into());
+            repo.edit("a/src.py", "2");
+            let (report, _) = repo.prove("zut", Some("a"), false, false);
+            assert_eq!(ran(&report), [id("a/test_one.py")], "{row}");
+            assert_eq!(report.exit, exit, "{row}: {}", report.text());
+            assert_eq!(!report.faults.is_empty(), fault, "{row}: {}", report.text());
+            assert_eq!(report.text().lines().last().unwrap().starts_with("tool fault: "), fault, "{row}: {}", report.text());
+            assert!(report.findings.iter().any(|f| f.starts_with("zone:a zut: the store refused its receipt") && f.contains(text)),
+                "{row}: {:?}", report.findings);
+        });
+        if result.is_err() {
+            failures.push(row);
+        }
+    }
+    assert!(failures.is_empty(), "failed rows: {failures:?}");
 }
 
 #[test]
