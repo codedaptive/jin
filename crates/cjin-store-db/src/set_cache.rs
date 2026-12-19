@@ -2,7 +2,8 @@ use super::inputs::{among_ints, CHUNK};
 use super::predicates::eq;
 use ccsrv_db::persistence_kit::RowStore;
 use ccsrv_db::{int_of, text_of, Db, DbError};
-use cjin_rows::{program_hash, Row};
+use super::usable_sets::members_of;
+use cjin_rows::Row;
 use cjin_store::SharedRows;
 use std::collections::{BTreeSet, HashMap};
 
@@ -26,11 +27,7 @@ impl SetCache {
         let found = store.query_projected("input_sets", &["members"], Some(&eq("input_sets", "digest", digest)), &[], Some(1), None)
             .map_err(Db::kit)?;
         let Some(set) = found.first() else { return Ok(None) };
-        let data = text_of(set, "members");
-        if program_hash(data.as_bytes()) != digest {
-            return Ok(None);
-        }
-        let Ok(positions) = serde_json::from_str::<Vec<usize>>(&data) else { return Ok(None) };
+        let Some(positions) = members_of(digest, &text_of(set, "members")) else { return Ok(None) };
         self.learn(store, &positions)?;
         Ok(positions.iter().map(|p| self.rows.get(p).cloned()).collect::<Option<Vec<_>>>().map(SharedRows::from))
     }

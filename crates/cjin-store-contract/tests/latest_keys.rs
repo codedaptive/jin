@@ -27,22 +27,39 @@ fn latest_keys_returns_only_the_newest_keys_for_requested_tests() {
 }
 
 #[test]
-fn latest_keys_survives_missing_input_sets() {
+fn latest_keys_passes_over_keys_whose_input_sets_are_gone() {
     let dir = tempfile::tempdir().unwrap();
     let db = open_store(dir.path(), "proof", Write).unwrap();
-    let rows = [Row::new(WT, "module", "one")];
-    db.save_run(&run("old", "pass", &rows)).unwrap();
-    db.save_run(&run("new", "pass", &rows)).unwrap();
-    drop(db);
-    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
-    assert!(sql.execute("DELETE FROM input_sets", []).unwrap() > 0);
-    drop(sql);
-    let db = open_store(dir.path(), "proof", ReadOnly).unwrap();
+    db.save_run(&run("old", "pass", &[Row::new(WT, "module", "one")])).unwrap();
+    db.save_run(&run("new", "pass", &[Row::new(WT, "module", "two")])).unwrap();
     let tests = ["a".into()];
-    assert_eq!(db.latest_keys(&tests).unwrap(), HashMap::from([("a".into(), "new".into())]));
     let regs = db.registrations_of(&tests).unwrap();
-    assert!(regs.by_test.is_empty());
-    assert!(regs.latest_key.is_empty());
+    assert!(regs.by_test["a"].contains_key("old"));
+    assert!(regs.by_test["a"].contains_key("new"));
+    drop(db);
+    for (delete, expected) in [
+        ("DELETE FROM input_sets WHERE digest = (SELECT digest FROM input_links WHERE scope='test' AND owner='a' AND key='new')", HashMap::from([("a".into(), "old".into())])),
+        ("DELETE FROM input_sets", HashMap::new()),
+    ] {
+        let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+        assert_eq!(sql.execute(delete, []).unwrap(), 1);
+        drop(sql);
+        let db = open_store(dir.path(), "proof", ReadOnly).unwrap();
+        assert_eq!(db.latest_keys(&tests).unwrap(), expected);
+        assert_eq!(db.registrations_of(&tests).unwrap().latest_key, expected);
+    }
+}
+
+#[test]
+fn latest_keys_answers_a_repeated_test_name_with_its_newest_key() {
+    both(|db| {
+        db.save_run(&run("old", "pass", &[])).unwrap();
+        db.save_run(&run("new", "pass", &[])).unwrap();
+        let tests = ["a".into(), "a".into()];
+        let newest = HashMap::from([("a".into(), "new".into())]);
+        assert_eq!(db.latest_keys(&tests).unwrap(), newest);
+        assert_eq!(db.registrations_of(&tests).unwrap().latest_key, newest);
+    });
 }
 
 #[test]
