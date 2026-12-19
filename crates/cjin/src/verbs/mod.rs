@@ -35,6 +35,7 @@ mod show;
 mod split_uses;
 #[cfg(test)]
 mod split_uses_tests;
+mod stored_place;
 mod tests_for;
 mod zone_code;
 #[cfg(test)]

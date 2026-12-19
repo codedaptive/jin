@@ -135,9 +135,8 @@ fn item_4_a_folder_of_packages_is_a_root_init_and_prove_both_accept() {
     assert_eq!(proved["ran"], 1, "{proved}");
 }
 
-/// Item 5 (ruling 67): a Cargo build folder that holds the checkout is refused at once with the fix.
 #[test]
-fn item_5_a_build_folder_holding_the_checkout_is_refused_with_its_fix() {
+fn item_5_a_build_folder_holding_the_checkout_is_left_alone_and_the_tests_run() {
     let repo = Repo::cargo(&["suite"], "");
     repo.write("suite/src/lib.rs", "pub fn one() -> i32 {\n    1\n}\n");
     repo.write("suite/tests/t.rs", "#[test]\nfn one() {\n    assert_eq!(suite::one(), 1);\n}\n");
@@ -145,8 +144,9 @@ fn item_5_a_build_folder_holding_the_checkout_is_refused_with_its_fix() {
     repo.index();
     let holding = repo.root.parent().unwrap().to_path_buf();
     let out = repo.cjin(&["prove", "--level", "zut", "--full", "--because", "the trial"]).env("CARGO_TARGET_DIR", &holding).output().unwrap();
-    let said = checked(out, 3);
-    assert!(said.contains("holds this checkout") && said.contains("Fix: point CARGO_TARGET_DIR"), "{said}");
+    let said = checked(out, 0);
+    assert!(said.contains("1 ran"), "{said}");
+    assert!(!holding.join("debug").exists(), "Jin built into CARGO_TARGET_DIR: {said}");
 }
 
 /// Items 3 and 8 (rulings 62 and 68): packages a and b use each other only through their tests (a dev-dependency
