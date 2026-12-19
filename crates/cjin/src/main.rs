@@ -43,6 +43,8 @@ mod verbs;
 mod wait_written;
 #[cfg(test)]
 mod wait_written_tests;
+mod on_unusable;
+mod unusable_store;
 mod with_store;
 mod write_whole;
 #[cfg(test)]

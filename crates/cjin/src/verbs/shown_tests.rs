@@ -50,7 +50,7 @@ fn shown_names_the_stores_reason_when_the_store_cannot_be_used() {
     ] {
         let (send, lines) = mpsc::channel();
         let call = StoreCall::saying(crate::store_call::CallKind::Show, move |line| send.send(line.to_owned()).unwrap());
-        let result = run_with(opened, &call, &mut |db| shown(db, asked, call.unusable_reason()));
+        let result = run_with(opened, &call, crate::on_unusable::OnUnusable::Empty, &mut |db| shown(db, asked, call.unusable_reason()));
         assert_eq!(result, expected, "{asked:?}");
         assert_eq!(lines.try_iter().count(), notices, "{asked:?}");
     }
