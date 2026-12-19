@@ -26,8 +26,6 @@ mod command;
 mod console;
 mod filter_args;
 mod holders;
-mod keep_reads;
-mod kept_reads;
 mod manifest;
 mod names;
 mod package;
@@ -305,9 +303,6 @@ impl Runner for Swift<'_> {
         rows.push(self.ctx.evaluator.now(cjin_rows::DECL, "platform"));
         rows.sort();
         rows.dedup();
-        if !self.planning {
-            keep_reads::keep_reads(self.ctx.state, root, &rows);
-        }
         Ok(Discovery { rows, tests, ignored: Vec::new() })
     }
 

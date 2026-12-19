@@ -7,11 +7,10 @@ use std::fs;
 #[test]
 fn plan_places_uses_kept_description_and_holders() {
     let mut failures = Vec::new();
-    for (name, error, unknown, edited) in [
-        ("ting_fails", Some(TingError::Other("placement failed".into())), false, false),
-        ("ting_answers", None, false, false),
-        ("unknown_module", None, true, false),
-        ("edited_source", Some(TingError::Other("placement failed".into())), false, true),
+    for (name, error, unknown) in [
+        ("ting_fails", Some(TingError::Other("placement failed".into())), false),
+        ("ting_answers", None, false),
+        ("unknown_module", None, true),
     ] {
         let result = std::panic::catch_unwind(|| {
             let tmp = tempfile::tempdir().unwrap();
@@ -35,21 +34,16 @@ fn plan_places_uses_kept_description_and_holders() {
             let id = "r:app/Tests/ATests/::ATests.ATests/testA";
             assert_eq!(found.tests, [id], "{name}");
             let before = fs::read_to_string(&log).unwrap();
-            if edited {
-                fs::write(top.join("app/Tests/ATests/ATests.swift"), "changed test A\n").unwrap();
-            }
             let answer = crate::plan_places::Answer(error.clone());
             let runner = Swift::new(ctx, &visible, Some(&answer), 1).planning();
             let missing = "r:app/Tests/ATests/::Ghost.Tests/testA".to_string();
             let ids = if unknown { vec![missing.clone()] } else { found.tests };
-            let expected = if unknown { vec![missing] } else if edited { vec![id.to_string()] } else { vec![] };
+            let expected = if unknown { vec![missing] } else { vec![] };
             assert_eq!(runner.plan_places(&runner_config, "app", &ids), expected, "{name}");
-            assert_eq!(runner.ting_not_ready(), if edited { None } else { error }, "{name}");
+            assert_eq!(runner.ting_not_ready(), error, "{name}");
             assert_eq!(fs::read_to_string(&log).unwrap(), before, "{name}");
-            if !edited {
-                let case = TestCase::parse(id, &runner_config).unwrap();
-                assert_eq!(runner.holder_of(&case).as_deref(), Some("app/Tests/ATests/ATests.swift"), "{name}");
-            }
+            let case = TestCase::parse(id, &runner_config).unwrap();
+            assert_eq!(runner.holder_of(&case).as_deref(), Some("app/Tests/ATests/ATests.swift"), "{name}");
         });
         if result.is_err() { failures.push(name); }
     }
