@@ -875,6 +875,10 @@ progress at least every 30 seconds. On a repository of several thousand test fil
 
 9.19 An `init` that ends as a tool fault writes nothing: no zones, no runner tables, no `levels` line. [r76, Bob]
 
+"Writes nothing", here and in rule 9.13, means nothing in the repository: no `jin.toml` and no declaration line. It
+does not reach Jin's store. A listing `init` made is kept or not by rule 11.6, as any verb's is, a failed Cargo
+listing included, so the next call can say why the root's tests cannot be known without building again. [answer]
+
 9.20 `init --undeclared` says where the line goes: on the first lines of the file, before any code (rule 3.1). [r84]
 
 9.21 For a test Jin cannot place, `init --undeclared` gives the line for the file the test tool builds it from,
