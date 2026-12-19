@@ -1237,7 +1237,10 @@ runs it untraced, as the tool is normally run.
 
 A program a test starts that the repository does not build, such as `cp`, `mkdir`, `rm`, `clang-stat-cache` or any
 other system tool, is watched by its arguments only, never by tracing what it does inside (Bob, 12-19). Every
-existing repository file its arguments name counts as an input of that test. What else it reads, and what any process
+existing repository file its arguments name counts as an input of that test: an argument, or the part of one after its
+first `=`, names a file when, read as a path from the folder the program starts in, it is an existing file inside the
+repository. Each such file counts as a read the test made, under the rules for any read (build output and Jin's own
+state are passed over, rule 11.8). What else it reads, and what any process
 it starts reads, goes unobserved: no fault in the tracer, never named as one, and never a reason to hold its test.
 
 The same holds for a program the system protects from tracing. On macOS that is a program whose signature keeps the
