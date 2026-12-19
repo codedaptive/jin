@@ -42,8 +42,8 @@ fn check_deadline_is_structured_in_json_and_said_once_in_text() {
     for (name, deadline, expected) in [
         ("not fired", None, Value::Null),
         ("fired", Some(CheckDeadline {
-            store_size: 917, rows_checked: 631, node: "zone:search".into(), level: "zit".into(), seconds_in: 61.25,
-        }), json!({"store_size": 917, "rows_checked": 631, "node": "zone:search", "level": "zit", "seconds_in": 61.25})),
+            rows_to_check: 917, rows_checked: 631, node: "zone:search".into(), level: "zit".into(), seconds_in: 61.25,
+        }), json!({"rows_to_check": 917, "rows_checked": 631, "node": "zone:search", "level": "zit", "seconds_in": 61.25})),
     ] {
         let report = Report { check_deadline: deadline, ..Report::default() };
         let output: Value = serde_json::from_str(&report.json()).unwrap();
@@ -55,6 +55,7 @@ fn check_deadline_is_structured_in_json_and_said_once_in_text() {
         assert_eq!(crate::finish::exit_code(&report), 0, "{name}");
         if name == "fired" {
             let text = report.text();
+            assert!(report.check_deadline.as_ref().unwrap().line().contains("631 of 917 checked"), "{name}: {text}");
             let lines: Vec<_> = text.lines().filter(|line| line.contains("917") && line.contains("631")
                 && line.contains("zone:search") && line.contains("zit")).collect();
             assert_eq!(lines.len(), 1, "{name}: {text}");
