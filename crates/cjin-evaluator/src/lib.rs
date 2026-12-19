@@ -8,6 +8,7 @@ mod real_paths;
 mod real_paths_cached;
 mod real_paths_clear;
 mod real_paths_get;
+mod real_paths_linked;
 mod rows_from_reads;
 mod set_aside;
 mod snapshot;

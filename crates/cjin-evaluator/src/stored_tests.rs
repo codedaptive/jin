@@ -7,20 +7,25 @@ use std::sync::Arc;
 fn declared_resolves_a_redirected_parent_after_clear() {
     let resolves = Arc::new(AtomicUsize::new(0));
     let count = Arc::clone(&resolves);
+    let probes = AtomicUsize::new(0);
     let real = RealPaths::new(
         move |path| match count.fetch_add(1, Ordering::SeqCst) {
             0 => Some(path.to_path_buf()),
             _ => Some(PathBuf::from("ext/src")),
         },
-        |_| Some(false),
+        move |path| Some(path.ends_with("link.rs") && probes.fetch_add(1, Ordering::SeqCst) > 0),
     );
     let outside = [PathBuf::from("ext")];
     let path = Path::new("top/src/file.rs");
     assert!(!super::declared(&outside, path, &real));
     assert_eq!(resolves.load(Ordering::SeqCst), 1);
+    let link = Path::new("top/src/link.rs");
+    assert!(!super::declared(&outside, link, &real));
+    assert!(!super::declared(&outside, link, &real));
     real.clear();
     assert!(super::declared(&outside, path, &real));
     assert_eq!(resolves.load(Ordering::SeqCst), 2);
+    assert_eq!(real.get(link), Some(PathBuf::from("ext/src")));
 }
 
 #[cfg(unix)]

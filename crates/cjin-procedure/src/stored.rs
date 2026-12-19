@@ -32,9 +32,9 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
     let observations = store.observations_of(&ids)?;
     let groups = groups_for(store, regs.by_test.values().flatten().flat_map(|(_, rows)| rows))?;
     let mut pending = store.pending_of(&ids)?;
-    let current = |row: &Row| match row.kind.as_str() {
-        NODE => scope.code(&row.name).0,
-        _ => world.rows.current(row),
+    let codes = std::cell::RefCell::new(BTreeMap::new());
+    let code = |name: &str| {
+        codes.borrow_mut().entry(name.to_owned()).or_insert_with(|| scope.code(name).0).clone()
     };
     let reach = scope.reach.get(&changed.files);
     let node = scope.node(id);
@@ -43,7 +43,8 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
     let stale = |row: &Row| match row.kind.as_str() {
         CLAIM => checked(&row.name) != row.hash,
         WT | STAT => covered(row) && crate::claimed::row_now(&scope.states, world.rows, row) != row.hash,
-        _ => covered(row) && current(row) != row.hash,
+        NODE => code(&row.name) != row.hash,
+        _ => covered(row) && world.rows.current(row) != row.hash,
     };
     let mut out = Stored {
         dropped: BTreeSet::new(),
@@ -79,7 +80,7 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
             }
         }
         zones.extend(newest_rows.iter().filter(|r| r.kind == NODE && scope.tree.node(&r.name).is_some()).map(|r| r.name.clone()));
-        claims.extend(zones.iter().map(|z| Row::new(NODE, z.as_str(), scope.code(z).0)));
+        claims.extend(zones.iter().map(|z| Row::new(NODE, z.as_str(), code(z))));
         let cargo = matches!(case.kind, TestKind::Cargo { .. });
         let mut seen = Vec::new();
         let mut held = Vec::new();
@@ -128,9 +129,6 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
     Ok(out)
 }
 
-/// The line saying `test`, of a zone at `level`, read `paths` in other zones (ruling 5), or None when it read none. A
-/// file in no zone is no other zone's (ruling 40). `paths` are files the test opened while it ran: what it was built
-/// from is never among them (ruling 57).
 pub(crate) fn outside_reads(scope: &Scope, level: &str, test: &str, paths: &BTreeSet<String>) -> Option<String> {
     let zoned: Vec<(&String, String)> = paths.iter()
         .filter_map(|p| scope.tree.path_to(p).into_iter().find(|n| n.id.starts_with("zone:")).map(|n| (p, n.id.clone())))
@@ -140,11 +138,6 @@ pub(crate) fn outside_reads(scope: &Scope, level: &str, test: &str, paths: &BTre
     Some(format!("{test} is declared {level} but reads {first} in {zone}{more}; those reads never make it stale."))
 }
 
-/// Whether `row`, a folder's list of names that differs now, changed only by files `case`'s runner says its test is
-/// not built from as its build tool resolves them now (a note beside a Swift target's sources, a folder its manifest
-/// excludes): every changed file below the folder, against the base or the node's receipt, is one. Such a change
-/// leaves the test's stored result standing, as it picks no test (k14 review); one the runner cannot tell about does
-/// not.
 fn unbuilt(world: &World, scope: &Scope, changed: &Changed, case: &TestCase, row: &Row) -> bool {
     if row.kind != LIST {
         return false;

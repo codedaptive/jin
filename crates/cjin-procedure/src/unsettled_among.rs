@@ -5,12 +5,13 @@ use cjin_store::Newest;
 use std::collections::BTreeSet;
 
 pub(crate) fn unsettled_among(world: &World, prefixes: &[String]) -> Result<BTreeSet<String>, String> {
-    let found: Vec<String> = world.store.unsettled_among(prefixes).map_err(|e| format!("4:{e}"))?.into_iter().collect();
+    let found = world.store.unsettled_among(prefixes).map_err(|e| format!("4:{e}"))?;
     if found.is_empty() {
-        return Ok(BTreeSet::new());
+        return Ok(found);
     }
-    let latest = world.store.latest_keys(&found).map_err(|e| format!("4:{e}"))?;
-    let observations = world.store.observations_of(&found).map_err(|e| format!("4:{e}"))?;
+    let ids: Vec<_> = found.iter().cloned().collect();
+    let latest = world.store.latest_keys(&ids).map_err(|e| format!("4:{e}"))?;
+    let observations = world.store.observations_of(&ids).map_err(|e| format!("4:{e}"))?;
     let mut unsettled = BTreeSet::new();
     for ((test, _), seen) in &observations {
         if unsettled.contains(test) || !found.contains(test) || matches!(latest.get(test), Some(Newest::Unusable)) {

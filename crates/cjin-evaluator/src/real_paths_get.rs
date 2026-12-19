@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 
 impl RealPaths {
     pub(super) fn get(&self, path: &Path) -> Option<PathBuf> {
-        if (self.link)(path)? {
+        if self.linked(path)? {
             return self.cached(path);
         }
         match (path.parent(), path.file_name()) {

@@ -7,6 +7,7 @@ type Probe<T> = Box<dyn Fn(&Path) -> Option<T> + Send + Sync>;
 pub(super) struct RealPaths {
     pub(super) resolve: Probe<PathBuf>,
     pub(super) link: Probe<bool>,
+    pub(super) links: Mutex<HashMap<PathBuf, Option<bool>>>,
     pub(super) cache: Mutex<HashMap<PathBuf, Option<PathBuf>>>,
 }
 
@@ -15,7 +16,12 @@ impl RealPaths {
         resolve: impl Fn(&Path) -> Option<PathBuf> + Send + Sync + 'static,
         link: impl Fn(&Path) -> Option<bool> + Send + Sync + 'static,
     ) -> Self {
-        Self { resolve: Box::new(resolve), link: Box::new(link), cache: Mutex::new(HashMap::new()) }
+        Self {
+            resolve: Box::new(resolve),
+            link: Box::new(link),
+            links: Mutex::new(HashMap::new()),
+            cache: Mutex::new(HashMap::new()),
+        }
     }
 
     pub(super) fn on_disk() -> Self {

@@ -28,6 +28,7 @@ pub(crate) fn write(world: &World, scope: &Scope, id: &str, level: &str, changed
     let mut outside: BTreeMap<String, String> = BTreeMap::new();
     let mut complete = held.full;
     if let Some(receipt) = &changed.receipt {
+        let listed: BTreeSet<_> = files.values().collect();
         let renewed: BTreeSet<&str> = changed.files.iter().chain(&held.whole).chain(&held.left).map(String::as_str).collect();
         for test in receipt.tests.iter().filter(|test| !held.dropped.contains(&test.test) && !held.ignored.contains(&test.test)) {
             let file = match files.get(&test.test) {
@@ -42,7 +43,7 @@ pub(crate) fn write(world: &World, scope: &Scope, id: &str, level: &str, changed
             } else {
                 file.clone()
             };
-            let listed_without = files.values().any(|f| Some(f) == file.as_ref()) && !files.contains_key(&test.test);
+            let listed_without = file.as_ref().is_some_and(|f| listed.contains(f)) && !files.contains_key(&test.test);
             let elsewhere = owner.as_deref().is_some_and(|f| scope.declared.get(f).is_some_and(|l| l != level));
             if file.as_deref().is_some_and(|f| !renewed.contains(f))
                 && owner.as_deref().is_none_or(|f| !renewed.contains(f))
