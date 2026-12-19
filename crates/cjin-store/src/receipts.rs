@@ -1,4 +1,4 @@
-use crate::Receipt;
+use crate::{CallerEnv, Receipt};
 
 /// Evidence indexed by content and by the code it covers.
 /// The start of the message `save_receipt` refuses a receipt with: one of its results is disputed by a failure or an
@@ -20,6 +20,12 @@ pub trait Receipts {
     /// else of it: what deciding whether a node is touched reads.
     fn latest_states(&self, node: &str, level: &str) -> Result<Option<States>, String> {
         Ok(self.latest_receipt(node, level)?.map(|r| States { files: r.files, outside: r.outside }))
+    }
+    fn save_receipt_with_caller_env(&self, receipt: &Receipt, _env: &CallerEnv) -> Result<String, String> {
+        self.save_receipt(receipt)
+    }
+    fn caller_env_of_receipt(&self, id: &str) -> Result<Option<CallerEnv>, String> {
+        Ok(self.receipt(id)?.map(|_| CallerEnv::new()))
     }
 }
 
