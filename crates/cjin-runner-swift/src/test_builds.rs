@@ -1,5 +1,5 @@
 use crate::Record;
-use std::{collections::BTreeMap, fs::File, path::{Path, PathBuf}, sync::{Mutex, Once}};
+use std::{collections::BTreeMap, path::{Path, PathBuf}, sync::{Mutex, Once}};
 
 #[path = "cache.rs"]
 mod cache;
@@ -16,7 +16,7 @@ mod fill;
 
 struct Slot {
     path: PathBuf,
-    _lock: File,
+    _lock: cjin_runner::HeldLock,
     started: String,
     origin: Option<Record>,
 }

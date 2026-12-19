@@ -42,6 +42,7 @@ pub struct Repo {
     pub uncertain: Vec<String>,
     pub failing: Vec<String>,
     pub broken: Vec<String>,
+    pub faulting: Vec<String>,
     pub outside: BTreeMap<String, String>,
     pub refuse: bool,
     pub unreadable: Option<String>,
@@ -84,7 +85,7 @@ impl Repo {
             ignored: Vec::new(), bounded: Vec::new(), include_ignored: false,
             base: states.clone(), states, undeclared: Vec::new(), declared: Vec::new(), reaches, notes: Vec::new(), stale: Vec::new(), outcomes,
             reasons: BTreeMap::new(), outputs: BTreeMap::new(),
-            reads: BTreeMap::new(), silent: Vec::new(), inline: BTreeMap::new(), uncertain: Vec::new(), failing: Vec::new(), broken: Vec::new(),
+            reads: BTreeMap::new(), silent: Vec::new(), inline: BTreeMap::new(), uncertain: Vec::new(), failing: Vec::new(), broken: Vec::new(), faulting: Vec::new(),
             outside: BTreeMap::new(), refuse: false, unreadable: None, unusable: None, unusable_at: None, save_fails: None, sparse: Vec::new(), zones: Vec::new(), listed: Mutex::default(),
             roots: ["a", "b", "top"].map(String::from).to_vec(), cargo_roots: vec!["a".into()], swift_roots: Vec::new(), probes: BTreeMap::new(), compiled: BTreeMap::new(),
             budget: None, jobs: 1, said: Mutex::default(), kill: None, peak: Default::default(), listing_rows: false, prepared: Mutex::default(),
@@ -151,7 +152,7 @@ impl Repo {
         };
         let runners = Fakes {
             ignored: &self.ignored, bounded: &self.bounded,
-            results: self.results(), inline: self.inline.clone(), failing: self.failing.clone(), broken: self.broken.clone(), listed: &self.listed,
+            results: self.results(), inline: self.inline.clone(), failing: self.failing.clone(), broken: self.broken.clone(), faulting: self.faulting.clone(), listed: &self.listed,
             kill: self.kill.clone(), active: Default::default(), peak: &self.peak, started: Default::default(), files,
             parallel: self.jobs > 1, prepared: &self.prepared, holders: self.holders.clone(), sparse: self.sparse.iter().cloned().collect(),
         };
@@ -275,6 +276,7 @@ struct Fakes<'a> {
     inline: BTreeMap<String, String>,
     failing: Vec<String>,
     broken: Vec<String>,
+    faulting: Vec<String>,
     listed: &'a Mutex<Vec<String>>,
     kill: Option<String>,
     active: std::sync::atomic::AtomicUsize,
@@ -305,6 +307,9 @@ impl Runner for Fakes<'_> {
         }
         if self.broken.contains(&format!("{}:{root}", runner.name)) {
             return Err(ListingError::Fatal(format!("{root} does not compile")));
+        }
+        if self.faulting.contains(&format!("{}:{root}", runner.name)) {
+            return Err(ListingError::Fatal(format!("4:{root} listing was stopped at the 360 s deadline, with every process it started.")));
         }
         let tests: Vec<String> = self.results.keys().filter(|id| {
             let rest = id.strip_prefix(&format!("{}:", runner.name));
