@@ -19,3 +19,7 @@ impl fmt::Display for ProducerError {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "producer_error_tests.rs"]
+mod tests;

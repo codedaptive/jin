@@ -122,15 +122,17 @@ fn unknown_inputs_keep_the_result_and_cover_every_tracked_file() {
         (1, 0, "1 passed in 0.01s", false, "pass", vec![]),
     ] {
         let (result, named) = classify_run(cases, code, output, vec![], |trace| {
-            *trace.inputs_not_known = unknown.then(|| note.into());
+            if unknown { trace.inputs_not_known.push(note.into()); }
             Ok(())
         });
         let actual = result.as_ref().map(|run| run.outcome.as_str()).map_err(|r| &r.error);
         assert_eq!(actual, Ok(expected), "{cases}: {output}");
         assert_eq!(named, notes, "{cases}: {output}");
         let run = result.map_err(|r| r.error).unwrap();
-        for file in ["src/a.rs", "docs/b.md"] {
-            let row = Row::new(WT, file, "fixed");
+        for (kind, file) in [
+            (WT, "src/a.rs"), (WT, "docs/b.md"), (cjin_rows::LIST, ""), (cjin_rows::LIST, "src"), (cjin_rows::LIST, "docs"),
+        ] {
+            let row = Row::new(kind, file, "fixed");
             assert_eq!(run.group.iter().any(|(_, _, rows)| rows.contains(&row)), unknown, "{file}: {output}");
             assert!(!run.rows.contains(&row));
         }
@@ -140,12 +142,19 @@ fn unknown_inputs_keep_the_result_and_cover_every_tracked_file() {
 #[test]
 fn execute_keeps_worktree_reads_on_refusal() {
     use RunError::{Gone, Pending};
-    for (reason, code, output, untracked, expected) in [
-        ("untracked input", 0, "1 passed in 0.01s", vec!["other".into()], "pending"),
-        ("missing test", 4, "ERROR: not found: test.py::test", vec![], "gone"),
-        ("deselected test", 5, "1 deselected in 0.00s", vec![], "gone"),
+    for (reason, code, output, untracked, unknown, expected) in [
+        ("untracked input", 0, "1 passed in 0.01s", vec!["other".into()], false, "pending"),
+        ("unknown and untracked", 0, "1 passed in 0.01s", vec!["other".into()], true, "pending"),
+        ("missing test", 4, "ERROR: not found: test.py::test", vec![], false, "gone"),
+        ("unknown and missing", 4, "ERROR: not found: test.py::test", vec![], true, "gone"),
+        ("deselected test", 5, "1 deselected in 0.00s", vec![], false, "gone"),
     ] {
-        let refused = classify_run(1, code, output, untracked, |_| Ok(())).0.unwrap_err();
+        let (result, named) = classify_run(1, code, output, untracked, |trace| {
+            if unknown { trace.inputs_not_known.push("/repo/prog (inputs not known): p:test".into()); }
+            Ok(())
+        });
+        assert!(named.is_empty(), "{reason}: {named:?}");
+        let refused = result.unwrap_err();
         assert!(matches!((expected, &refused.error), ("pending", Pending { .. }) | ("gone", Gone { .. })),
             "{reason}: {:?}", refused.error);
         assert!(refused.inputs.iter().any(|row| row.kind == WT && row.name == "bin/codeteam-land"), "{reason}");

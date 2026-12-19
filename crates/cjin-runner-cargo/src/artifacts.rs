@@ -125,7 +125,7 @@ impl Artifacts {
                     })),
                     Err(ProducerError::DepInfoGone(_)) if producer.program.as_ref().is_some_and(|p| !known.contains(p)) => {
                         let ids = cases.iter().map(|case| case.id.as_str()).collect::<Vec<_>>().join(", ");
-                        append(trace.inputs_not_known, format!("{} (inputs not known): results cover every tracked file for {ids}", path.display()));
+                        trace.inputs_not_known.push(format!("{} (inputs not known): results cover every tracked file for {ids}", path.display()));
                     }
                     Err(error) => *trace.refusal = Some(format!("{id} cannot register {}: {error}", path.display())),
                 }

@@ -26,6 +26,7 @@ fn each_first_seen_program_whose_dep_info_is_gone_is_named() {
         for dir in [a, b] { std::fs::remove_file(dir.join("debug/the-program.d")).unwrap(); }
         assert_eq!(runner.run(case).unwrap().outcome, "error");
         let notes = runner.notes();
+        assert_eq!(notes.iter().filter(|n| n.contains("(inputs not known)")).count(), 2, "{notes:?}");
         for program in [a.join("debug/the-program"), b.join("debug/the-program")] {
             let named = format!("{} (inputs not known)", program.display());
             assert!(notes.iter().any(|message| message.contains(&named)), "{named}: {notes:?}");
@@ -70,6 +71,41 @@ fn single(code: i32, output: &str, expected: &str) {
 }
 
 #[test]
+fn a_new_file_invalidates_wide_cover_and_a_rebuild_restores_precise_inputs() {
+    use cjin_rows::{RowSource, LIST};
+    run_fixture(|runner, case, first, _| {
+        let top = super::fixture_top();
+        let info = first.join("debug/the-program.d");
+        std::fs::remove_file(&info).unwrap();
+        let clean = format!("if [[ $1 == clean ]]; then echo 'the-program: main.rs data' > '{}'; exit 0; fi", info.display());
+        let script = std::fs::read_to_string(top.join("cargo")).unwrap();
+        super::script(&top.join("cargo"), &format!("{clean}\n{script}"));
+        std::fs::create_dir_all(top.join("sdk/include")).unwrap();
+        let wide = runner.run(case).unwrap();
+        assert_eq!(wide.outcome, "pass");
+        covers_hidden(&wide);
+        let notes = runner.notes();
+        assert_eq!(notes.iter().filter(|n| n.contains("(inputs not known)")).count(), 1);
+        let listing = wide.group.as_ref().unwrap().2.iter().find(|r| r.kind == LIST && r.name == "sdk/include").unwrap();
+        let evaluator = super::Evaluator::new(&top);
+        assert_eq!(evaluator.current(listing), listing.hash);
+        std::fs::write(top.join("sdk/include/new.h"), "added").unwrap();
+        evaluator.forget();
+        assert_ne!(evaluator.current(listing), listing.hash);
+        let precise = runner.run(case).unwrap();
+        assert_eq!(precise.outcome, "pass");
+        assert!(info.is_file());
+        assert!(!precise.group.unwrap().2.iter().any(|r| r.kind == WT && r.name == "hidden"));
+        assert_eq!(runner.notes(), notes);
+    }, |a, _, _, _, [build, _]| {
+        let mut run = report(&a.join("debug/the-program"));
+        run.code = Some(0);
+        run.output = "test one ... ok\ntest result: ok. 1 passed; 0 failed".into();
+        vec![run.clone(), build.clone(), run]
+    });
+}
+
+#[test]
 fn first_seen_missing_dep_info_keeps_both_file_results() {
     run_fixture(|runner, case, first, _| {
         std::fs::write(super::fixture_top().join("hidden"), "unread").unwrap();
@@ -98,13 +134,11 @@ fn first_seen_missing_dep_info_keeps_both_file_results() {
 #[test]
 fn known_program_losing_dep_info_after_prepare_is_refused() {
     run_fixture(|runner, case, first, outside| {
-        let cargo = super::fixture_top().join("cargo");
-        let original = std::fs::read_to_string(&cargo).unwrap();
+        let original = std::fs::read_to_string(super::fixture_top().join("cargo")).unwrap();
         let harness = first.join("debug/suite-a.d");
-        let program = outside.join("debug/the-program.d");
         let arm = format!("case \"$*\" in\nclean\\ *) printf '%s\\n' 'suite: check.rs' > '{}'; /bin/rm '{}'; exit 0 ;;\n",
-            harness.display(), program.display());
-        std::fs::write(cargo, original.replacen("case \"$*\" in\n", &arm, 1)).unwrap();
+            harness.display(), outside.join("debug/the-program.d").display());
+        std::fs::write(super::fixture_top().join("cargo"), original.replacen("case \"$*\" in\n", &arm, 1)).unwrap();
         std::fs::remove_file(harness).unwrap();
         let result = runner.run(case);
         assert!(matches!(&result, Err(RunError::Pending { message, fault: None, .. })

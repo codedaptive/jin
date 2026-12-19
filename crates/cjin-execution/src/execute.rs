@@ -49,22 +49,26 @@ pub fn execute(
     if let Some(error) = super::startup_error(&case.id, &run.unseen) {
         return Err(Box::new(Refused { error: RunError::Fatal(error), inputs: Vec::new() }));
     }
-    let (outcome, why, reason) =super::verdict::verdict(case, &run, stopped, stop, limit);
+    let (outcome, why, reason) = super::verdict::verdict(case, &run, stopped, stop, limit);
     let missing = super::missing_test::missing_test(case, &run, &outcome);
     ctx.evaluator.forget();
     let mut shared = std::collections::BTreeSet::new();
     let mut derived = Vec::new();
     let mut built = Vec::new();
-    let (mut changed, mut refusal, mut note) = (None, None, None);
+    let (mut changed, mut refusal, mut notes) = (None, None, Vec::new());
     let scans = classify(super::TraceInputs {
         code: run.code, stop, named: &run.named, processes: &run.processes, created: &run.created,
         writes: &run.writes, reads: &mut run.reads, kinds: &mut run.kinds, shared: &mut shared,
         programs: &mut run.programs, rows: &mut derived, built: &mut built, changed: &mut changed, refusal: &mut refusal,
-        inputs_not_known: &mut note,
+        inputs_not_known: &mut notes,
     });
-    if let Some(text) = &note {
+    if !notes.is_empty() {
         built.extend(ctx.tracked.iter().map(|file| ctx.evaluator.now(cjin_rows::WT, file)));
-        inputs_not_known(text);
+        let mut dirs = std::collections::BTreeSet::from([""]);
+        for file in ctx.tracked {
+            dirs.extend(file.match_indices('/').map(|(end, _)| &file[..end]));
+        }
+        built.extend(dirs.into_iter().map(|dir| ctx.evaluator.now(cjin_rows::LIST, dir)));
     }
     let mut read = ctx.read_rows(&run);
     read.rows.extend(derived);
@@ -123,6 +127,7 @@ pub fn execute(
     if missing {
         return Err(Box::new(Refused { error: RunError::gone(&case.id), inputs }));
     }
+    for note in notes { inputs_not_known(&note); }
     Ok(TestRun { reason, input_gap: 0, leftovers, outcome, why, output: run.output, duration_ms: run.wall.as_millis() as i64, rows, group })
 }
 

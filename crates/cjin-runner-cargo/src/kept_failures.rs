@@ -19,7 +19,16 @@ impl Cargo<'_> {
 
     pub(super) fn learn_inputs(&self, run: &mut TestRun, cases: &[&TestCase], root: &str, new: &BTreeSet<String>) {
         built_from(run, root, self.program_inputs(new));
-        if let (Ok(()), Some(store)) = (self.prepare(root, new), self.reads) {
+        if let Err(error) = self.prepare(root, new) {
+            let reason = match error {
+                RunError::Pending { message, .. } | RunError::Fatal(message) => message,
+                other => format!("{other:?}"),
+            };
+            let programs = new.iter().map(String::as_str).collect::<Vec<_>>().join(", ");
+            self.notes.lock().unwrap_or_else(|e| e.into_inner()).insert(format!("could not prepare {programs}: {reason}"));
+            return;
+        }
+        if let Some(store) = self.reads {
             for item in cases { self.store.learn(store, &item.id, new); }
         }
     }
