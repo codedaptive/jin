@@ -1,6 +1,9 @@
 use cjin_store::Store;
 
-pub(super) fn shown(db: &(dyn Store + Sync), result: Option<&str>) -> Result<String, String> {
+pub(super) fn shown(db: &(dyn Store + Sync), result: Option<&str>, unusable: Option<&str>) -> Result<String, String> {
+    if let (Some(id), Some(reason)) = (result, unusable) {
+        return Err(format!("the stored output of result {id} cannot be read: Jin cannot use its store ({reason})."));
+    }
     let Some(id) = result else {
         return Ok(db.findings()?.into_iter().filter_map(|(kind, message)| {
             if kind != "listing" {

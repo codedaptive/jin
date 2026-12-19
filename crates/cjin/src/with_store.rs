@@ -20,7 +20,7 @@ pub(crate) fn with_store<T>(
     run_with(opened, call, body)
 }
 
-fn run_with<D: Store + Sync, T>(
+pub(crate) fn run_with<D: Store + Sync, T>(
     opened: Result<D, OpenError>,
     call: &StoreCall,
     body: &mut dyn FnMut(&(dyn Store + Sync)) -> Result<T, String>,
