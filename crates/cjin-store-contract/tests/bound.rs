@@ -134,6 +134,31 @@ fn kept_parent_pins_an_old_child_receipt() {
 }
 
 #[test]
+fn removing_a_parent_releases_only_children_without_a_kept_parent() {
+    both(|db| {
+        let id = db.save_run(&run("old", "pass", &[Row::new(WT, "old", "old")])).unwrap();
+        let held = HeldTest { test: "a".into(), result: id.clone(), outcome: "pass".into() };
+        let released = db.save_receipt(&receipt("child", "a", vec![held], &[])).unwrap();
+        let pinned = db.save_receipt(&receipt("child", "b", vec![], &[])).unwrap();
+        let parent = db.save_receipt(&receipt("parent", "old", vec![], &[&released, &pinned])).unwrap();
+        for code in ["1", "2", "3", "4", "5"] {
+            db.save_run(&run(code, "pass", &[Row::new(WT, code, code)])).unwrap();
+            db.save_receipt(&receipt("child", code, vec![], &[])).unwrap();
+        }
+        for code in ["1", "2", "3", "4"] {
+            db.save_receipt(&receipt("parent", code, vec![], &[])).unwrap();
+        }
+        assert!(db.receipt(&released).unwrap().is_some());
+        assert!(db.output_for(&id).unwrap().is_some());
+        db.save_receipt(&receipt("parent", "5", vec![], &[&pinned])).unwrap();
+        assert_eq!(db.receipt(&parent).unwrap(), None);
+        assert_eq!(db.receipt(&released).unwrap(), None);
+        assert_eq!(db.output_for(&id).unwrap(), None);
+        assert!(db.receipt(&pinned).unwrap().is_some());
+    });
+}
+
+#[test]
 fn removing_a_receipt_removes_the_old_result_only_it_held() {
     both(|db| {
         let id = db.save_run(&run("k1", "pass", &[Row::new(WT, "k1", "k1")])).unwrap();

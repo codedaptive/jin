@@ -18,7 +18,22 @@ fn pruning_removes_unlinked_sets_and_members_including_replaced_sets() {
     for key in ["k2", "k3", "k4", "k5", "k6", "k7"] {
         db.save_run(&run(key, "pass", &[Row::new(WT, key, key)])).unwrap();
     }
-    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+    assert_no_unlinked_sets(dir.path());
+}
+
+#[test]
+fn replacing_an_inventory_removes_its_unlinked_set_and_members() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = open_store(dir.path(), "proof", Write).unwrap();
+    db.save_inventory("py", "listing", &[Row::new(WT, "data", "old")], &[], &[]).unwrap();
+    let rows = [Row::new(WT, "data", "new")];
+    db.save_inventory("py", "listing", &rows, &[], &[]).unwrap();
+    assert_eq!(db.inventories_of("py").unwrap()[0].rows, rows);
+    assert_no_unlinked_sets(dir.path());
+}
+
+fn assert_no_unlinked_sets(dir: &std::path::Path) {
+    let sql = Connection::open(store_path(dir, "proof")).unwrap();
     let count = |query| sql.query_row::<i64, _, _>(query, [], |row| row.get(0)).unwrap();
     assert!(count("SELECT count(*) FROM input_sets") > 0);
     assert_eq!(count("SELECT count(*) FROM input_sets WHERE digest NOT IN (SELECT digest FROM input_links)"), 0);
@@ -122,14 +137,18 @@ fn a_recorded_version_one_store_keeps_results_and_reverse_lookups_after_upgrade(
 
 #[test]
 fn a_missing_or_invalid_input_set_cannot_supply_a_match() {
-    let dir = tempfile::tempdir().unwrap();
-    let db = open_store(dir.path(), "proof", Write).unwrap();
-    db.save_run(&run("k", "pass", &[Row::new(WT, "data", "old")])).unwrap();
-    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
-    for damage in ["UPDATE input_sets SET members='[]'", "DELETE FROM input_sets"] {
-        sql.execute_batch(damage).unwrap();
+    for damage in ["UPDATE input_sets SET members='[]'", "DELETE FROM input_sets", "DELETE FROM input_rows"] {
+        let dir = tempfile::tempdir().unwrap();
         let db = open_store(dir.path(), "proof", Write).unwrap();
-        assert!(Unusable::of(&db.rows_of("a", "k").unwrap_err()).is_some());
+        let rows = [Row::new(WT, "data", "old")];
+        db.save_run(&SavedRun { group: Some(("g", "v", &rows)), ..run("k", "pass", &rows) }).unwrap();
+        db.save_inventory("py", "listing", &rows, &[], &[]).unwrap();
+        let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+        sql.execute_batch(damage).unwrap();
+        assert!(db.rows_of("a", "k").unwrap().is_empty(), "{damage}");
+        assert!(db.registrations_of(&["a".into()]).unwrap().by_test.is_empty(), "{damage}");
+        assert!(db.groups_of(&[("g".into(), "v".into())]).unwrap().is_empty(), "{damage}");
+        assert!(db.inventories_of("py").unwrap().is_empty(), "{damage}");
     }
 }
 

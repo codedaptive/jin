@@ -20,7 +20,12 @@ impl Paths for Database {
                         out.entry((name.clone(), hash.clone())).or_default().push(member);
                     }
                     for (_, _, digest) in self.links_of(store, "group", name, Some(hash))? {
-                        out.insert((name.clone(), hash.clone()), sets.rows(store, &digest)?);
+                        let key = (name.clone(), hash.clone());
+                        if let Some(rows) = sets.rows(store, &digest)? {
+                            out.insert(key, rows);
+                        } else {
+                            out.remove(&key);
+                        }
                     }
                 }
                 Ok(out)
