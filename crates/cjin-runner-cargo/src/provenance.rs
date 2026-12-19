@@ -11,7 +11,7 @@ impl Cargo<'_> {
         -> Result<(BTreeSet<String>, UnitsUntracked), String> {
         let store = self.reads.ok_or("no build store")?;
         let mut missing = BTreeSet::new();
-        let mut untracked = vec![BTreeSet::new(); units.len()];
+        let mut untracked = vec![BTreeMap::new(); units.len()];
         let files = BuildFiles::new(meta, &trace.output, units)?;
         let mut inputs_by_unit = vec![Vec::new(); units.len()];
         let mut edges = vec![BTreeSet::new(); units.len()];
@@ -52,9 +52,10 @@ impl Cargo<'_> {
             let prior = prior.filter(|rows| !rows.is_empty()
                 && rows.iter().all(|r| evaluator.current(r) == r.hash));
             if let Some(rows) = prior.as_ref().filter(|_| unit.fresh) {
+                let readers = self.store.held_readers(&identity, &unit.hash).unwrap_or_default();
                 untracked[index].extend(untracked_rows(rows, self.ctx.tracked, evaluator).into_iter()
                     .filter(|name| ![cjin_rows::ABSENT, cjin_rows::DIRECTORY].contains(&evaluator.now(WT, name).hash.as_str()))
-                    .map(str::to_owned));
+                    .map(|name| (name.to_owned(), readers.get(name).unwrap_or(&unit.package).clone())));
             }
             let script = unit.message["target"]["kind"][0] == "custom-build";
             if unit.fresh && (!script || kinds.is_empty()) {
@@ -86,7 +87,7 @@ impl Cargo<'_> {
             let mut rows = inputs.rows;
             for path in inputs.untracked {
                 rows.push(evaluator.now(WT, &path));
-                untracked[index].insert(path);
+                untracked[index].insert(path, unit.package.clone());
             }
             if let Some(file) = evaluator.changed_since(&rows, started) {
                 return Err(format!("{file} changed during the Cargo build"));
@@ -105,12 +106,18 @@ impl Cargo<'_> {
             return Err(errors.into_iter().take(12).collect::<Vec<_>>().join("\n"));
         }
         if missing.is_empty() {
-            let all = untracked.iter().flatten().cloned().collect();
+            let all = untracked.iter().flat_map(BTreeMap::keys).cloned().collect();
             for (unit, hash, index) in save {
                 if let Some(rows) = kept_build_reads(index, &edges, &inputs_by_unit, &all) {
                     self.store.save_build_reads(store, &unit, hash, &rows);
                 } else {
-                    self.store.hold_build_reads(&unit, hash, &combined(index, &edges, &inputs_by_unit));
+                    let mut readers = BTreeMap::new();
+                    for i in super::root_untracked_reachable::root_untracked_reachable([index], &edges) {
+                        for (file, reader) in &untracked[i] {
+                            readers.entry(file.clone()).or_insert_with(|| reader.clone());
+                        }
+                    }
+                    self.store.hold_build_reads(&unit, hash, &combined(index, &edges, &inputs_by_unit), readers);
                 }
             }
         } else {
@@ -119,13 +126,11 @@ impl Cargo<'_> {
         Ok((missing, UnitsUntracked {
             manifests: units.iter().map(|u| u.message["manifest_path"].as_str().map(Into::into)
                 .ok_or("missing Cargo manifest")).collect::<Result<_, _>>()?,
-            packages: units.iter().map(|u| u.package.clone()).collect(),
             edges, files: untracked,
         }))
     }
 }
 
-/// A build script runs from the executable Cargo reported. A compiler owns its unique output.
 fn owner(units: &[Compilation], process: &Process) -> Option<usize> {
     let image = resolved(&process.image);
     if let Some(index) = units.iter().position(|u| u.message["target"]["kind"][0] == "custom-build" && u.image == image) {
@@ -140,6 +145,5 @@ fn owner(units: &[Compilation], process: &Process) -> Option<usize> {
     if matches.len() == 1 {
         return Some(matches[0].0);
     }
-    // A bin may share its name with a library. Prefer the unit beside the dep-info.
     matches.into_iter().find(|(_, u)| infos.iter().any(|p| p.parent() == u.image.parent() && u.owns(p))).map(|(i, _)| i)
 }

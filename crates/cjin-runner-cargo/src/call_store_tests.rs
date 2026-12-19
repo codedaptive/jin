@@ -97,7 +97,10 @@ fn stored_reads_survive_failure() {
 fn hold_build_reads() {
     let call = CallStore::default();
     let store = Store::new(Reply::Data);
-    call.hold_build_reads("unit", "artifact", &[Row::new("wt", "local.rs", "local-hash")]);
+    call.hold_build_reads("unit", "artifact", &[Row::new("wt", "local.rs", "local-hash")],
+        BTreeMap::from([("local.rs".into(), "dep".into())]));
+    assert_eq!(call.held_readers("unit", "artifact"), Some(BTreeMap::from([("local.rs".into(), "dep".into())])));
+    assert_eq!(call.held_readers("unit", "other"), None);
     assert_eq!(call.build_reads(&store, "unit", "artifact"),
         Some(vec![Row::new("wt", "local.rs", "local-hash")]));
     assert_eq!(store.calls.get(), 0);
@@ -108,9 +111,11 @@ fn save_build_reads() {
     for (case, reply) in [("saved", Reply::Data), ("refused", Reply::Plain)] {
         let call = CallStore::default();
         let store = Store::new(reply);
+        call.hold_build_reads("unit", "artifact", &[], BTreeMap::from([("local.rs".into(), "dep".into())]));
         call.save_build_reads(&store, "unit", "artifact", &[Row::new("wt", "new.rs", "new-hash")]);
         assert_eq!(call.build_reads(&store, "unit", "artifact"),
             Some(vec![Row::new("wt", "new.rs", "new-hash")]), "{case}");
+        assert_eq!(call.held_readers("unit", "artifact"), None, "{case}");
         assert_eq!(store.calls.get(), 1, "{case}: read from memory");
     }
 }
