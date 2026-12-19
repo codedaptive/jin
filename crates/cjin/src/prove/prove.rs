@@ -15,7 +15,7 @@ use cjin_repo_git::{open_repo, Git};
 use cjin_store::{Store, Unusable};
 use cjin_ting_cli::CliTing;
 use notify::Watcher;
-use std::time::Instant;
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 pub(crate) fn prove(args: &ProveArgs) -> i32 {
     let mut report = Report::default();
@@ -85,7 +85,17 @@ fn prove_with(
         }
     };
     let platform = platform();
+    let call_id = if args.plan {
+        None
+    } else {
+        let started_ms = SystemTime::now().checked_sub(bound.started.elapsed())
+            .and_then(|start| start.duration_since(UNIX_EPOCH).ok())
+            .and_then(|duration| i64::try_from(duration.as_millis()).ok())
+            .unwrap_or(0);
+        call.or_missing(|| db.start_call(std::process::id(), started_ms).map(Some))?
+    };
     let world = World {
+        call: call_id,
         top: &ctx.repo.top, config: &ctx.config, store: db, ting: &ting, repo: &Git, runners: &runners,
         rows: &ctx.evaluator, platform: &platform, ready: &ready, fits: &fits, say: &say,
     };

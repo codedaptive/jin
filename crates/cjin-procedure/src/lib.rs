@@ -2,14 +2,7 @@ mod answer_of;
 mod ask;
 mod bounded_rows;
 mod bounded_rows_source;
-mod caller_env_moved;
-mod caller_env_now;
 mod cases;
-mod env_changed;
-mod missing_env;
-#[cfg(test)]
-#[path = "missing_env_tests.rs"]
-mod missing_env_tests;
 mod claimed;
 mod current_declared;
 mod declaration;
@@ -31,6 +24,7 @@ mod ignored_line;
 #[cfg(test)]
 mod ignored_line_tests;
 mod ignored_owner;
+mod kept;
 mod known;
 mod left_by;
 #[cfg(test)]
@@ -57,6 +51,7 @@ mod read_left_out_tests;
 mod refuse_uncovered;
 mod replacements;
 mod report_plan;
+mod retain;
 mod run_nodes;
 mod scope;
 mod select;

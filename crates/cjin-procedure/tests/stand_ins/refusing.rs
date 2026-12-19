@@ -6,7 +6,7 @@ use store_memory::Memory;
 
 pub struct Refusing<'a>(pub &'a Memory, pub bool, pub &'a std::sync::Mutex<Vec<String>>, pub &'a Option<String>, pub &'a Option<String>,
     pub &'a Option<(&'static str, String)>, pub &'a Option<String>, pub std::sync::Mutex<Option<String>>, pub std::sync::Mutex<bool>, pub &'a [String],
-    pub &'a Option<String>);
+    pub &'a Option<String>, pub &'a std::sync::Mutex<Vec<(i64, Option<Holder>)>>, pub &'a std::sync::Mutex<Vec<Prune>>);
 
 impl Refusing<'_> {
     fn check(&self, method: &str) -> Result<(), String> {
@@ -30,8 +30,8 @@ macro_rules! check_unusable {
 impl Store for Refusing<'_> {}
 
 impl Refusing<'_> {
-    fn saving(&self, method: &str, save: impl FnOnce(&Memory) -> Result<String, String>) -> Result<String, String> {
-        check_unusable!(self, method);
+    fn saving(&self, save: impl FnOnce(&Memory) -> Result<String, String>) -> Result<String, String> {
+        check_unusable!(self, "save_receipt");
         if let Some(error) = self.6 {
             *self.7.lock().unwrap() = Some(error.clone());
             return Err(error.clone());
@@ -47,13 +47,13 @@ impl Refusing<'_> {
 
 impl Receipts for Refusing<'_> {
     fn save_receipt(&self, receipt: &Receipt) -> Result<String, String> {
-        self.saving("save_receipt", |store| store.save_receipt(receipt))
+        self.saving(|store| store.save_receipt(receipt))
     }
     fn save_receipt_with_caller_env(&self, receipt: &Receipt, env: &CallerEnv) -> Result<String, String> {
-        self.saving("save_receipt_with_caller_env", |store| store.save_receipt_with_caller_env(receipt, env))
+        self.saving(|store| store.save_receipt_with_caller_env(receipt, env))
     }
     fn caller_env_of_receipt(&self, id: &str) -> Result<Option<CallerEnv>, String> {
-        let method = if *self.8.lock().unwrap() { "caller_env_of_receipt" } else { "" };
+        let method = if *self.8.lock().unwrap() { "receipt" } else { "" };
         check_unusable!(self, method);
         self.0.caller_env_of_receipt(id)
     }
@@ -111,6 +111,10 @@ impl Observations for Refusing<'_> {
     fn save_runs(&self, runs: &[SavedRun]) -> Result<Vec<String>, String> {
         check_unusable!(self);
         self.0.save_runs(runs)
+    }
+    fn save_runs_made_with(&self, runs: &[SavedRun], runner: &str, tools: &[(String, String)]) -> Result<Vec<String>, String> {
+        check_unusable!(self);
+        self.0.save_runs_made_with(runs, runner, tools)
     }
     fn forget_test(&self, test: &str, keys: &[String]) -> Result<usize, String> {
         check_unusable!(self);
@@ -170,6 +174,24 @@ impl Inventories for Refusing<'_> {
 }
 
 impl History for Refusing<'_> {
+    fn start_call(&self, pid: u32, started_ms: i64) -> Result<i64, String> {
+        check_unusable!(self);
+        self.0.start_call(pid, started_ms)
+    }
+    fn unclosed_calls(&self) -> Result<Vec<OpenCall>, String> {
+        check_unusable!(self);
+        self.0.unclosed_calls()
+    }
+    fn close_call(&self, id: i64, holder: Option<&Holder>) -> Result<(), String> {
+        check_unusable!(self);
+        self.11.lock().unwrap().push((id, holder.cloned()));
+        self.0.close_call(id, holder)
+    }
+    fn prune(&self, prune: &Prune) -> Result<(), String> {
+        check_unusable!(self);
+        self.12.lock().unwrap().push(prune.clone());
+        self.0.prune(prune)
+    }
     fn pending_of(&self, tests: &[String]) -> Result<PendingTests, String> {
         check_unusable!(self);
         if let Some(error) = self.3 { return Err(error.clone()); }

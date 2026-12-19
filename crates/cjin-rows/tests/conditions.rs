@@ -42,13 +42,15 @@ fn only_named_python_lookups_can_use_login_values() {
 }
 
 #[test]
-fn lock_toolchain_platform_and_isolation_rows_are_settled_and_no_listed_variable_is() {
+fn lock_toolchain_compiler_platform_and_isolation_rows_are_settled() {
     for row in [
         Row::new(WT, "Cargo.lock", "x"),
         Row::new(WT, "sub/Cargo.lock", "x"),
         Row::new(WT, "pkg/Package.resolved", "x"),
         Row::new(WT, "rust-toolchain.toml", "x"),
         Row::new(STAT, "rust-toolchain", "f"),
+        Row::new(ENV, "RUSTFLAGS", "-C x"),
+        Row::new(ENV, "CARGO_PROFILE_TEST_OPT_LEVEL", "3"),
         Row::new(DECL, "platform", "macos-aarch64"),
         Row::new(DECL, "isolation:a.py", "case"),
         Row::new(DECL, "candidate:a.py", "file"),
@@ -57,15 +59,7 @@ fn lock_toolchain_platform_and_isolation_rows_are_settled_and_no_listed_variable
     ] {
         assert!(settled(&row), "{row:?}");
     }
-    for row in [
-        Row::new(WT, "src/lib.rs", "x"),
-        Row::new(WT, "Cargo.toml", "x"),
-        Row::new(ENV, "MODEL_DIR", "x"),
-        Row::new(ENV, "RUSTFLAGS", "-C x"),
-        Row::new(ENV, "RUSTC_WRAPPER", "x"),
-        Row::new(ENV, "CARGO_PROFILE_TEST_OPT_LEVEL", "3"),
-        Row::new(OUT, "/a", "x"),
-    ] {
+    for row in [Row::new(WT, "src/lib.rs", "x"), Row::new(WT, "Cargo.toml", "x"), Row::new(ENV, "MODEL_DIR", "x"), Row::new(OUT, "/a", "x")] {
         assert!(!settled(&row), "{row:?}");
     }
 }

@@ -136,5 +136,9 @@ pub(super) fn schema(mode: ccsrv_db::OpenMode, version: i32) -> SchemaDeclaratio
             operations: vec![SchemaOperation::AddColumn { table: "observations".into(), column: versions() }],
         });
     }
+    if version >= super::CALLER_ENV {
+        tables.push(t("receipt_caller_env", vec![C::text("receipt"), C::text("name"), C::text("value")], &["receipt", "name"]));
+        migrations.push(Migration { from_version: 9, to_version: 10, operations: Vec::new() });
+    }
     SchemaDeclaration::new("ccjin", version, tables).with_indices(indices).with_migrations(migrations)
 }

@@ -21,4 +21,5 @@ pub(super) fn prune_receipts(state: &mut State, live: &BTreeSet<String>) {
         }
     }
     state.receipts.retain(|(id, _)| !removed.contains(id));
+    state.receipt_envs.retain(|id, _| !removed.contains(id));
 }

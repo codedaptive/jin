@@ -2,7 +2,11 @@
 mod support;
 use cjin_receipt::{HeldTest, Receipt};
 use cjin_rows::{Row, GROUP, WT};
-use cjin_store::{Holder, Live, Prune, SavedRun};
+use ccsrv_db::OpenMode;
+use cjin_store::{Deadline, History, Holder, Live, Prune, SavedRun, Store};
+use cjin_store_db::open_store;
+use std::time::Duration;
+use store_memory::Memory;
 use support::{both, prune, run};
 
 fn receipt(node: &str, code: &str, tests: Vec<HeldTest>, children: &[&str]) -> Receipt {
@@ -10,6 +14,52 @@ fn receipt(node: &str, code: &str, tests: Vec<HeldTest>, children: &[&str]) -> R
         node.into(), "zut".into(), code.into(), Default::default(), Default::default(), tests,
         children.iter().map(|id| (id.to_string(), "pass".into())).collect(),
     ).unwrap()
+}
+
+fn budget_case(db: &dyn Store, budgeted_prune: impl FnOnce() -> Result<(), String>) {
+    for i in 0..60 {
+        db.save_receipt(&receipt(&format!("n{i:02}"), "c1", vec![], &[])).unwrap();
+    }
+    let ids: Vec<_> = (1..=7).map(|i| db.save_run(&run(&format!("k{i}"), "pass", &[])).unwrap()).collect();
+    assert_eq!(budgeted_prune(), Ok(()));
+    for id in &ids[2..] {
+        assert_eq!(db.output_for(id).unwrap().as_deref(), Some("log"));
+    }
+    db.prune(&prune()).unwrap();
+    for id in &ids[..2] {
+        assert_eq!(db.output_for(id).unwrap(), None);
+    }
+    for id in &ids[2..] {
+        assert_eq!(db.output_for(id).unwrap().as_deref(), Some("log"));
+    }
+}
+
+#[test]
+fn a_prune_past_its_budget_stops_returns_ok_and_a_later_prune_finishes() {
+    let mem = Memory::default();
+    budget_case(&mem, || mem.clone().with_deadline(Deadline::new(Duration::ZERO)).prune(&prune()));
+    let dir = tempfile::tempdir().unwrap();
+    let db = open_store(dir.path(), "proof", OpenMode::Write).unwrap();
+    budget_case(&db, || {
+        open_store(dir.path(), "proof", OpenMode::Write).unwrap()
+            .with_deadline(Deadline::new(Duration::ZERO)).prune(&prune())
+    });
+}
+
+#[test]
+fn a_forgotten_result_goes_while_its_old_receipt_stays() {
+    both(|db| {
+        let id = db.save_run(&run("k1", "pass", &[])).unwrap();
+        let held = HeldTest { test: "a".into(), result: id.clone(), outcome: "pass".into() };
+        let receipt_id = db.save_receipt(&receipt("n", "c1", vec![held], &[])).unwrap();
+        db.forget_test("a", &["k1".into()]).unwrap();
+        for i in 2..=7 {
+            db.save_run(&run(&format!("k{i}"), "pass", &[])).unwrap();
+        }
+        db.prune(&prune()).unwrap();
+        assert_eq!(db.output_for(&id).unwrap(), None);
+        assert!(db.receipt(&receipt_id).unwrap().is_some());
+    });
 }
 
 #[test]
@@ -285,20 +335,40 @@ fn live_holder_and_newest_call_determine_retention() {
     for (kind, live, replaced) in [("folder", true, false), ("commit", true, false), ("folder", true, true), ("commit", true, true), ("folder", false, false)] {
         both(|db| {
             let id = db.save_run(&run("k1", "pass", &[])).unwrap();
-            let holder = Holder { folder: "/work/one".into(), commit: "head".into(), results: vec![id.clone()], receipts: vec![] };
+            let holder = Holder { folder: "/work/one".into(), commit: Some("head".into()), results: vec![id.clone()], receipts: vec![] };
             let call = db.start_call(1, 1).unwrap();
             db.close_call(call, Some(&holder)).unwrap();
             if replaced {
                 let next = Holder { folder: if kind == "folder" { holder.folder.clone() } else { "/work/two".into() },
-                    commit: if kind == "commit" { holder.commit.clone() } else { "other".into() }, results: vec![], receipts: vec![] };
+                    commit: if kind == "commit" { holder.commit.clone() } else { Some("other".into()) }, results: vec![], receipts: vec![] };
                 let call = db.start_call(2, 2).unwrap();
                 db.close_call(call, Some(&next)).unwrap();
             }
             for key in ["k2", "k3", "k4", "k5", "k6"] { db.save_run(&run(key, "pass", &[])).unwrap(); }
             let set = Live { folders: if live && kind == "folder" { vec![holder.folder] } else { vec![] },
-                commits: if live && kind == "commit" { vec![holder.commit] } else { vec![] } };
+                commits: if live && kind == "commit" { vec![holder.commit.unwrap()] } else { vec![] } };
             db.prune(&Prune { live: Some(set), ..prune() }).unwrap();
             assert_eq!(db.output_for(&id).unwrap().is_some(), live && !replaced, "{kind} {live} {replaced}");
+        });
+    }
+}
+
+#[test]
+fn a_holder_with_no_commit_records_the_folder_only() {
+    for (folders, commits, kept) in [
+        (vec!["/work".into()], vec![], true),
+        (vec![], vec!["".into()], false),
+    ] {
+        both(|db| {
+            let id = db.save_run(&run("k1", "pass", &[])).unwrap();
+            let holder = Holder { folder: "/work".into(), commit: None, results: vec![id.clone()], receipts: vec![] };
+            let call = db.start_call(1, 1).unwrap();
+            db.close_call(call, Some(&holder)).unwrap();
+            for i in 2..=7 {
+                db.save_run(&run(&format!("k{i}"), "pass", &[])).unwrap();
+            }
+            db.prune(&Prune { live: Some(Live { folders: folders.clone(), commits: commits.clone() }), ..prune() }).unwrap();
+            assert_eq!(db.output_for(&id).unwrap().is_some(), kept, "folders={folders:?} commits={commits:?}");
         });
     }
 }
@@ -333,7 +403,7 @@ fn live_holder_keeps_receipt_and_dispute_but_not_forgotten_result() {
             let fail = if kind == "dispute" { Some(db.save_run(&run("k1", "fail", &[])).unwrap()) } else { None };
             let old_receipt = if kind == "receipt" { Some(db.save_receipt(&receipt("n", "c1", vec![], &[])).unwrap()) } else { None };
             if kind == "forgotten" { db.forget_test("a", &["k1".into()]).unwrap(); }
-            let holder = Holder { folder: "/work".into(), commit: "head".into(),
+            let holder = Holder { folder: "/work".into(), commit: Some("head".into()),
                 results: vec![fail.clone().unwrap_or_else(|| pass.clone())], receipts: old_receipt.iter().cloned().collect() };
             let call = db.start_call(1, 1).unwrap();
             db.close_call(call, Some(&holder)).unwrap();

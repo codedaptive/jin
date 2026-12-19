@@ -1,14 +1,13 @@
-use crate::caller_env_moved::caller_env_moved;
+//! Whether a receipt still holds (rulings 23 and 34).
 use crate::World;
 use cjin_rows::{Row, OUT};
 use cjin_store::Receipt;
 
+/// Why `receipt` no longer holds, or None when it does: each declared outside file it carries still has the bytes it
+/// stored, and every receipt below it that it relied on is still stored and holds in turn.
 pub(crate) fn broken(world: &World, receipt: &Receipt) -> Result<Option<String>, String> {
     if let Some((path, _)) = receipt.outside.iter().find(|(p, h)| world.rows.current(&Row::new(OUT, p.as_str(), h.as_str())) != **h) {
         return Ok(Some(format!("{path} changed")));
-    }
-    if let Some(why) = caller_env_moved(world, receipt)? {
-        return Ok(Some(why));
     }
     for child in &receipt.children {
         let below = world.store.receipt(child).map_err(|e| format!("4:{e}"))?;

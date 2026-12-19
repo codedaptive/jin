@@ -1,3 +1,4 @@
+// codechi:test zut
 use super::bounded_walk;
 use std::time::Duration;
 
