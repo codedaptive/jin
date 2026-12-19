@@ -40,7 +40,7 @@ fn proven_inner(args: &[String], report: &mut Report) -> Result<(), String> {
     if let Some(name) = zone.as_ref().filter(|name| !ctx.config.zones.iter().any(|z| z.name == **name)) {
         return Err(usage(&format!("jin.toml declares no zone {name}.")));
     }
-    let call = StoreCall::new().kind(CallKind::Proven);
+    let call = StoreCall::new(CallKind::Proven);
     with_store(&ctx, OpenMode::ReadOnly, &call, &mut |store| {
         *report = Report::default();
         let reads = MissingReads::new(store, &call);

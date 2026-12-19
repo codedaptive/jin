@@ -17,7 +17,7 @@ fn run_with() {
         (Ok(db), Some("plain".into()), Err("plain".into()), vec![true], 0),
     ] {
         let (send, lines) = mpsc::channel();
-        let call = StoreCall::saying(move |_| send.send(()).unwrap());
+        let call = StoreCall::saying(crate::store_call::CallKind::RunsTests, move |_| send.send(()).unwrap());
         let mut seen = Vec::new();
         let mut first_error = error;
         let result = super::run_with(opened, &call, &mut |store| {

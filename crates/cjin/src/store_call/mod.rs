@@ -1,8 +1,8 @@
 mod call_kind;
 mod deadline;
-mod kind;
+mod meaning;
 #[cfg(test)]
-mod kind_tests;
+mod meaning_tests;
 mod missing;
 mod new;
 mod newest_missing;

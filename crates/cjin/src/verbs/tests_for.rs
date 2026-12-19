@@ -44,7 +44,7 @@ fn lookup(files: &[&String], level: Option<&str>) -> Result<(Vec<Value>, usize),
     let ctx = crate::context::open_context(false)?;
     let config = &ctx.config;
     let keep = level_filter(&config.levels, level)?;
-    let call = StoreCall::new().kind(CallKind::TestsFor);
+    let call = StoreCall::new(CallKind::TestsFor);
     with_store(&ctx, OpenMode::ReadOnly, &call, &mut |db| {
         let mut stored = Vec::new();
         let mut seen = BTreeSet::new();
