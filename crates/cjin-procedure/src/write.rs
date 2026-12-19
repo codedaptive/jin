@@ -79,6 +79,7 @@ pub(crate) fn write(world: &World, scope: &Scope, id: &str, level: &str, changed
     for row in rows.filter(|r| r.kind == OUT && world.rows.declared_outside(Path::new(&r.name))) {
         outside.insert(row.name.clone(), String::new());
     }
+    add_folders(&mut outside, world.rows.declared_outside_rows());
     for (path, hash) in &mut outside {
         *hash = world.rows.now(OUT, path).hash;
     }
@@ -100,6 +101,18 @@ fn renewed_input(world: &World, test: &str, renewed: &BTreeSet<&str>) -> bool {
     let Some((runner, case)) = world.config.runners.iter().find_map(|r| Some((r, TestCase::parse(test, r)?))) else { return false };
     renewed.iter().any(|file| world.runners.runner(&runner.kind).builds_from(&case, file) == Some(true))
 }
+
+fn add_folders(outside: &mut BTreeMap<String, String>, declared: Vec<Row>) {
+    let folders: Vec<_> = declared.into_iter()
+        .filter(|row| outside.keys().any(|p| *p != row.name && Path::new(p).starts_with(&row.name)))
+        .map(|row| row.name)
+        .collect();
+    outside.extend(folders.into_iter().map(|name| (name, String::new())));
+}
+
+#[cfg(test)]
+#[path = "write_tests.rs"]
+mod write_tests;
 
 fn kept_children(world: &World, scope: &Scope) -> Result<Vec<String>, String> {
     let error = |e: String| format!("4:{e}");
