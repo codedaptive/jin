@@ -118,12 +118,6 @@ fn outside_rows(runner: &Cargo, dir: &Path) -> Vec<Row> {
     rows
 }
 
-pub(super) fn host_triple() -> Result<String, String> {
-    let ended = cjin_runner::run_bounded(std::process::Command::new("rustc").arg("-vV"))
-        .map_err(super::tool_fault::tool_fault)?;
-    Ok(ended.stdout.lines().find_map(|l| l.strip_prefix("host: ")).unwrap_or(env!("CJIN_HOST")).to_string())
-}
-
 /// Walk only normal and build edges below the root.
 pub(super) fn dependencies(meta: &Value, root: &Value, dev: bool) -> BTreeSet<String> {
     let nodes = meta["resolve"]["nodes"].as_array().cloned().unwrap_or_default();

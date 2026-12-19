@@ -9,7 +9,7 @@ pub(super) fn run_command_in(program: &str, args: &[&str], cwd: &Path, env: &[(S
     let mut command = Command::new(program);
     let build = args.starts_with(&["build", "--profile"]);
     if build || args.starts_with(&["test", "--doc"]) {
-        command.envs(super::rebuild::build_env()?);
+        command.envs(super::rebuild::build_env(reason)?);
     }
     command.envs(env.iter().map(|(k, v)| (k, v)));
     command.args(args).current_dir(cwd);

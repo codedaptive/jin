@@ -44,7 +44,7 @@ pub(super) fn selector(names: &[String], name: &str) -> Result<Vec<String>, Stri
 }
 
 pub(super) fn environment(build: &CargoBuild) -> Result<Vec<(String, String)>, String> {
-    let mut env = super::rebuild::build_env()?;
+    let mut env = super::rebuild::build_env("build-timeout")?;
     env.push(("CARGO_TARGET_DIR".into(), build.target_dir.display().to_string()));
     Ok(env)
 }

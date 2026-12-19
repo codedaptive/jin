@@ -31,7 +31,7 @@ impl Cargo<'_> {
             return Ok(meta.clone());
         }
         let manifest = workspace.join("Cargo.toml");
-        let host = super::cargo_graph::host_triple()?;
+        let host = super::host_triple::host_triple("listing-timeout")?;
         let text = super::run_command::run_command_in(
             &cargo(),
             &["metadata", "--format-version", "1", "--filter-platform", &host, "--manifest-path", &manifest.to_string_lossy()],

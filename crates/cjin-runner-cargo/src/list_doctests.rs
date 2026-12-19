@@ -15,7 +15,7 @@ pub(super) fn list_doctests(
         return Ok(Some(BTreeMap::new()));
     }
     let mut command = Command::new(cargo());
-    command.envs(super::rebuild::build_env()?);
+    command.envs(super::rebuild::build_env("listing-timeout")?);
     if let Some(target) = meta["target_directory"].as_str() {
         command.env("CARGO_TARGET_DIR", target);
     }

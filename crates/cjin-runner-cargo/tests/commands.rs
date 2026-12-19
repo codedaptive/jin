@@ -42,7 +42,30 @@ fn host_probe_start_fault() {
         tracer: &tracer_fake::Fake::new([]), tracked: &Default::default(), events: None, tools: None,
     };
     let result = Cargo::new(ctx, ctx.tracked).workspace_meta("a");
-    assert!(matches!(&result, Err(e) if e.starts_with("4:rustc:")), "{result:?}");
+    assert_eq!(result.unwrap_err(), "4:rustc: rustc -vV: not installed\ntool fault: tool-missing; slower path: rustc installed, then the same command");
+}
+
+#[test]
+fn host_probe_answer_fault() {
+    let Some(dir) = fixture() else { return };
+    let top = dir.join("work");
+    fs::create_dir_all(&top).unwrap();
+    script(&top.join("cargo"), "echo '{}'");
+    let evaluator = Evaluator::new(&top);
+    let ctx = Execution {
+        config: &JinConfig::default(), evaluator: &evaluator, state: &dir,
+        tracer: &tracer_fake::Fake::new([]), tracked: &Default::default(), events: None, tools: None,
+    };
+    for (body, expected) in [
+        ("echo 'error: broken' >&2; exit 3",
+         "4:rustc: rustc -vV: exited with 3: error: broken\ntool fault: tool-failed; slower path: rustc -vV run by hand until it answers, then the same command"),
+        ("echo 'release: 1.0'",
+         "4:rustc: rustc -vV: printed no host: line\ntool fault: tool-failed; slower path: rustc -vV run by hand until it answers, then the same command"),
+    ] {
+        script(&top.join("rustc"), body);
+        let result = Cargo::new(ctx, ctx.tracked).workspace_meta("a");
+        assert_eq!(result.unwrap_err(), expected, "{body}");
+    }
 }
 
 #[test]
@@ -71,8 +94,14 @@ fn doctest_listing_start_fault() {
     let runner = Cargo::new(ctx, ctx.tracked);
     runner.prebuild_cargo(&["a".into()]);
     let result = runner.list(&config, "a");
-    let prefix = format!("4:{}:", cargo.display());
-    assert!(matches!(&result, Err(cjin_runner::ListingError::Fatal(e)) if e.starts_with(&prefix)), "{:?}", result.err());
+    let Err(cjin_runner::ListingError::Fatal(message)) = result else { panic!("{:?}", result.err()) };
+    let cargo = cargo.display();
+    let lines: Vec<_> = message.lines().collect();
+    assert_eq!(lines.len(), 2, "{message}");
+    assert!(lines[0].starts_with(&format!("4:{cargo}: {cargo} test --doc")), "{message}");
+    assert!(lines[0].ends_with("Permission denied (os error 13)"), "{message}");
+    assert!(lines[1].starts_with(&format!("tool fault: tool-failed; slower path: {cargo} test --doc")), "{message}");
+    assert!(lines[1].ends_with(" run by hand until it answers, then the same command"), "{message}");
 }
 
 #[test]

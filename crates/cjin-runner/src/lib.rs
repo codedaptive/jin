@@ -59,6 +59,12 @@ mod pipes;
 #[cfg(test)]
 mod pipes_tests;
 mod run_bounded;
+mod start_fault;
+pub(crate) use start_fault::start_fault;
+mod tool_fault_lines;
+#[cfg(test)]
+mod tool_fault_lines_tests;
+pub use tool_fault_lines::tool_fault_lines;
 mod take_held_open_line;
 mod family;
 mod family_end;

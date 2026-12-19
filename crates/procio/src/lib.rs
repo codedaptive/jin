@@ -139,6 +139,8 @@ mod signal;
 #[cfg(unix)]
 mod signal_cmd;
 mod spawn_error;
+mod spawn_error_of;
+pub use spawn_error_of::spawn_error_of;
 mod spawn_error_outcome;
 #[cfg(any(unix, windows))]
 mod spawn_logged;
