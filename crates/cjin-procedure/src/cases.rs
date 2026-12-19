@@ -64,13 +64,18 @@ impl Run<'_> {
         if stopped.is_none() {
             self.remember_listings(&configs, &refused)?;
         }
+        let mut gone = None;
         if let Some(fatal) = refused.fatal {
-            if stopped.is_none() || fatal.starts_with("1:") {
+            if stopped.is_none() {
                 return Err(fatal);
             }
-            let fault = fatal.trim_start_matches("4:");
-            report.add_fault(cjin_cases::ToolFault::from_text(fault).unwrap_or_else(cjin_cases::ToolFault::internal));
-            report.refusal = Some(report.refusal.take().into_iter().chain([fault.to_owned()]).collect::<Vec<_>>().join("\n"));
+            if fatal.starts_with("1:") {
+                gone = Some(fatal);
+            } else {
+                let fault = fatal.trim_start_matches("4:");
+                report.add_fault(cjin_cases::ToolFault::from_text(fault).unwrap_or_else(cjin_cases::ToolFault::internal));
+                report.refusal = Some(report.refusal.take().into_iter().chain([fault.to_owned()]).collect::<Vec<_>>().join("\n"));
+            }
         }
         let stopped_root = stopped.as_ref().map(|(source, _)| format!("{source}:"));
         for message in refused.messages {
@@ -83,7 +88,7 @@ impl Run<'_> {
         self.unlisted.extend(refused.pending.iter().map(|(case, _)| case.clone()));
         report.pending.extend(refused.pending);
         if let Some((_, stop)) = stopped {
-            return Err(stop);
+            return Err(gone.unwrap_or(stop));
         }
         self.ignored.extend(ignored.iter().cloned());
         if self.ask.include_ignored {
