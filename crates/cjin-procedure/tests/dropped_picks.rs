@@ -335,7 +335,7 @@ fn unplaced_built_file_invalidates_carried_result() {
 }
 
 #[test]
-fn unlisted_unplaced_pick_with_built_file_changed_is_not_dropped() {
+fn gone_pick_in_changed_target_is_dropped() {
     let mut repo = unplaced_repo();
     let lost = "py:a/sub/::lost";
     repo.reads.insert(lost.into(), vec!["a/gen/shared.py".into()]);
@@ -347,7 +347,46 @@ fn unlisted_unplaced_pick_with_built_file_changed_is_not_dropped() {
     repo.edit("a/gen/shared.py", "2");
     let (report, proved) = repo.prove("zut", Some("a"), false, false);
     proved.unwrap();
-    assert!(!report.findings.iter().any(|line| line.contains(lost) && line.contains("dropped")), "{}", report.text());
+    assert!(report.findings.iter().any(|line| line.contains(lost) && line.contains("dropped")), "{}", report.text());
+}
+
+#[test]
+fn gone_pick_by_file_is_a_runner_error() {
+    let mut repo = Repo::new();
+    let gone = stand_ins::id("a/test_one.py");
+    repo.errors.insert(gone.clone(), cjin_runner::RunError::gone(&gone));
+    repo.edit("a/src.py", "2");
+    let (report, proved) = repo.prove("zut", Some("a"), false, false);
+    proved.unwrap();
+    assert_eq!(report.exit, 1, "{}", report.text());
+    assert!(report.ran.iter().any(|r| r.case.id == gone && r.outcome == "error"));
+    assert!(!report.findings.iter().any(|line| line.contains(&gone) && line.contains("dropped")));
+    assert!(repo.store.latest_receipt("zone:a", "zut").unwrap().is_none());
+}
+
+#[test]
+fn gone_pick_reports_replacement_with_sparse_input() {
+    use cjin_store::{Observations, SavedRun};
+    let mut repo = Repo::new();
+    let gone = stand_ins::id("a/test_three.py");
+    let replacement = "py:a/test_three.py::test_new";
+    let input = "a/hidden.json";
+    repo.states.insert(input.into(), "1".into());
+    repo.states.insert("a/data.json".into(), "1".into());
+    repo.base = repo.states.clone();
+    repo.reads.insert(gone.clone(), vec!["a/data.json".into()]);
+    repo.prove("zut", Some("a"), false, true).1.unwrap();
+    repo.store.save_run(&SavedRun {
+        test: replacement, key: "skip", rows: &[cjin_rows::Row::new(cjin_rows::WT, input, "1")],
+        duration_ms: 1, platform: "test", outcome: "skipped", output: "", caller: "prove", group: None,
+    }).unwrap();
+    repo.sparse.push(input.into());
+    repo.outcomes.insert(replacement.into(), "pass".into());
+    repo.errors.insert(gone.clone(), cjin_runner::RunError::gone(&gone));
+    repo.edit("a/data.json", "2");
+    let (report, proved) = repo.prove("zut", Some("a"), false, false);
+    proved.unwrap();
+    assert!(report.left_out.contains(&(replacement.into(), input.into())), "{}", report.text());
 }
 
 #[test]

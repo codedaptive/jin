@@ -1,5 +1,6 @@
+pub(crate) use crate::cause::Cause;
 use crate::prove::Run;
-use crate::scope::{within, Changed};
+use crate::scope::within;
 use crate::select::Selection;
 use cjin_cases::TestCase;
 use std::collections::{BTreeMap, BTreeSet};
@@ -13,16 +14,11 @@ pub(crate) struct Dropped {
     pub ids: BTreeSet<String>,
 }
 
-pub(crate) enum Cause<'a> {
-    Listing(&'a str),
-    Run(&'a str),
-}
-
 impl Dropped {
     pub(crate) fn record(&mut self, cause: Cause<'_>, missing: Missing<'_>, replacements: BTreeMap<String, &TestCase>,
         chosen: &mut BTreeMap<String, usize>) {
         let (diagnosis, reason) = match cause {
-            Cause::Listing(file) => (format!("no listing names it now, though its file {file} is there and did not change"), "which no listing names now"),
+            Cause::Listing(file) => (format!("no listing names it now, though its file {file} is there"), "which no listing names now"),
             Cause::Run(file) => (format!("the run of its file {file} collected no test by that id"), "which its run did not collect"),
         };
         let names = replacements.keys().map(String::as_str).collect::<Vec<_>>().join(", ");
@@ -51,20 +47,20 @@ impl Dropped {
 }
 
 impl Run<'_> {
-    pub(crate) fn dropped(&self, id: &str, level: &str, picked: &Selection, changed: &Changed, have: &BTreeSet<String>)
+    pub(crate) fn dropped(&self, id: &str, level: &str, picked: &Selection, have: &BTreeSet<String>)
         -> Result<Dropped, String> {
         let mut dropped = Dropped::default();
         if picked.all.is_some() || picked.ids.is_empty() {
             return Ok(dropped);
         }
         let mut chosen = BTreeMap::new();
-        for (file, missing) in self.missing_by_file(picked, changed, have)? {
+        for (file, missing) in self.missing_by_file(picked, have)? {
             dropped.record(Cause::Listing(&file), missing, self.replacements(id, level, &file, have)?, &mut chosen);
         }
         Ok(dropped)
     }
 
-    fn missing_by_file<'a>(&self, picked: &'a Selection, changed: &Changed, have: &BTreeSet<String>)
+    fn missing_by_file<'a>(&self, picked: &'a Selection, have: &BTreeSet<String>)
         -> Result<BTreeMap<String, Missing<'a>>, String> {
         let mut listed: BTreeSet<_> = have.iter().collect();
         listed.extend(self.listed.values().flatten().map(|l| &l.case.id));
@@ -74,21 +70,18 @@ impl Run<'_> {
                 continue;
             }
             let Some(file) = crate::write::file_of(self.world, test)? else { continue };
-            if self.unchanged(test, &file, changed, picked) {
+            if self.present(&file) {
                 files.entry(file).or_default().push((test, why));
             }
         }
         Ok(files)
     }
 
-    fn unchanged(&self, test: &str, file: &str, changed: &Changed, picked: &Selection) -> bool {
+    fn present(&self, file: &str) -> bool {
         if let Some(folder) = file.strip_suffix('/') {
-            let Some(case) = self.world.config.runners.iter().find_map(|r| TestCase::parse(test, r)) else { return false };
             let folder = [folder.to_string()];
-            let present = self.scope.states.0.iter().any(|(f, s)| s != cjin_rows::ABSENT && within(&folder, f));
-            let moved = changed.files.iter().chain(picked.files.keys()).any(|f| self.target_contains(&case, &folder, f));
-            return present && !moved;
+            return self.scope.states.0.iter().any(|(f, s)| s != cjin_rows::ABSENT && within(&folder, f));
         }
-        self.scope.states.file(file) != cjin_rows::ABSENT && !changed.files.iter().any(|f| f == file) && !picked.files.contains_key(file)
+        self.scope.states.file(file) != cjin_rows::ABSENT
     }
 }

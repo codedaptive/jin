@@ -39,10 +39,8 @@ impl Run<'_> {
         let changed = self.scope.changed.get(&key).cloned().unwrap_or_default();
         let files: BTreeMap<String, String> = self.files_of().into_iter().map(|(t, f)| (t.to_string(), f.to_string())).collect();
         let (ran, pending) = (report.ran.len(), report.pending.len());
-        report.findings.extend(stored.foreign.iter().cloned());
-        report.left_out.extend(stored.left_out.iter().map(|(case, path)| (case.id.clone(), path.clone())));
         report.answered.extend(stored.answered.iter().chain(&stored.spared).cloned());
-        let mut read = self.run_files(&stored.to_run, &stored.estimates, stored.candidates.clone(), &stored.claims, report)?;
+        let mut read = self.run_files(&stored, &picked.ids, report)?;
         let (gone, more_read, answers) = self.gone_at_run(id, level, &stored.to_run, ran, pending, &read, &files, &changed, report)?;
         read.extend(more_read);
         report.answered.extend(answers.iter().cloned());
@@ -145,7 +143,7 @@ impl Run<'_> {
                 cases.push((case, why.clone()));
             }
         }
-        let dropped = self.dropped(id, level, picked, &changed, &have)?;
+        let dropped = self.dropped(id, level, picked, &have)?;
         report.findings.extend(dropped.lines);
         cases.extend(dropped.cases);
         let doubtful_ids: BTreeSet<String> = doubtful.iter().map(|(case, _)| case.id.clone()).collect();
@@ -171,11 +169,14 @@ impl Run<'_> {
         Ok(stored)
     }
 
-    pub(crate) fn run_files(&mut self, to_run: &[(TestCase, Vec<String>)], durations: &[Option<i64>], candidates: BTreeSet<String>,
-        claims: &BTreeMap<String, Vec<Row>>, report: &mut Report) -> Result<Vec<(TestCase, String)>, String> {
+    pub(crate) fn run_files(&mut self, stored: &Stored, ids: &BTreeMap<String, Vec<String>>,
+        report: &mut Report) -> Result<Vec<(TestCase, String)>, String> {
+        report.findings.extend(stored.foreign.iter().cloned());
+        report.left_out.extend(stored.left_out.iter().map(|(case, path)| (case.id.clone(), path.clone())));
+        let Stored { to_run, estimates: durations, claims, .. } = stored;
         let world = self.world;
         let mut launch = Launch {
-            per_case: world.config.feedback.per_case.iter().cloned().collect(), candidates, left_out: self.scope.left_out.clone(),
+            per_case: world.config.feedback.per_case.iter().cloned().collect(), candidates: stored.candidates.clone(), left_out: self.scope.left_out.clone(),
             left_out_folders: self.scope.left_out_folders.clone(),
             ..Launch::default()
         };
@@ -214,6 +215,9 @@ impl Run<'_> {
                 Ok(mut runs) => {
                     runs.iter_mut().zip(unit).for_each(|(run, case)| claim(run, case));
                     Ok(runs)
+                }
+                Err(cjin_runner::RunError::Gone { .. }) if !ids.contains_key(&case.id) => {
+                    Err(cjin_runner::RunError::unknown(&case.id))
                 }
                 Err(mut error) => {
                     if let cjin_runner::RunError::Partial(kept) | cjin_runner::RunError::Bounded { kept, .. } = &mut error {

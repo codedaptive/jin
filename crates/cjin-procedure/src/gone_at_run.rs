@@ -51,9 +51,7 @@ impl Run<'_> {
             return Ok((dropped.ids, Vec::new(), answers));
         }
         let stored = crate::stored::stored(self.world, &self.scope, id, level, changed, dropped.cases, files, true)?;
-        let (ran, pending) = (report.ran.len(), report.pending.len());
-        let read = self.run_files(&stored.to_run, &stored.estimates, stored.candidates, &stored.claims, report)?;
-        dropped.ids.extend(missing(&stored.to_run, ran, pending, &read, report).into_iter().map(|(case, _)| case.id.clone()));
+        let read = self.run_files(&stored, &BTreeMap::new(), report)?;
         Ok((dropped.ids, read, answers))
     }
 }
