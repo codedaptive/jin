@@ -1,3 +1,7 @@
+mod answer;
+mod answered;
+#[cfg(test)]
+mod answered_tests;
 mod context;
 mod error_exit;
 #[cfg(test)]
@@ -7,6 +11,7 @@ mod git_fault;
 mod git_fault_tests;
 mod internal_path;
 mod missing_reads;
+mod output_deadline;
 mod protected_note;
 #[cfg(test)]
 mod protected_note_tests;
@@ -30,8 +35,15 @@ mod ting_refusal_tests;
 mod tool_fault;
 #[cfg(test)]
 mod tool_fault_tests;
+mod unwritten;
 mod verbs;
+mod wait_written;
+#[cfg(test)]
+mod wait_written_tests;
 mod with_store;
+mod write_whole;
+#[cfg(test)]
+mod write_whole_tests;
 
 use std::sync::atomic::AtomicBool;
 

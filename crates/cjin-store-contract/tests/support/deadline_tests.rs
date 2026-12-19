@@ -15,7 +15,8 @@ type Attempt = (&'static str, fn(&dyn Store) -> Option<String>);
 
 const SAVES: &[Attempt] = &[
     ("start_call", |s| s.start_call(1, 1).err()),
-    ("close_call", |s| s.close_call(1).err()),
+    ("close_call", |s| s.close_call(1, None).err()),
+    ("prune", |s| s.prune(&support::prune()).err()),
     ("save_runs", |s| s.save_run(&run("k", "pass", &[])).err()),
     ("update_faults", |s| s.update_faults(&[], &Default::default()).err()),
 ];

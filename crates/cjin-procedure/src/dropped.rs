@@ -74,18 +74,19 @@ impl Run<'_> {
                 continue;
             }
             let Some(file) = crate::write::file_of(self.world, test)? else { continue };
-            if self.unchanged(&file, changed, picked) {
+            if self.unchanged(test, &file, changed, picked) {
                 files.entry(file).or_default().push((test, why));
             }
         }
         Ok(files)
     }
 
-    fn unchanged(&self, file: &str, changed: &Changed, picked: &Selection) -> bool {
+    fn unchanged(&self, test: &str, file: &str, changed: &Changed, picked: &Selection) -> bool {
         if let Some(folder) = file.strip_suffix('/') {
+            let Some(case) = self.world.config.runners.iter().find_map(|r| TestCase::parse(test, r)) else { return false };
             let folder = [folder.to_string()];
             let present = self.scope.states.0.iter().any(|(f, s)| s != cjin_rows::ABSENT && within(&folder, f));
-            let moved = changed.files.iter().chain(picked.files.keys()).any(|f| within(&folder, f));
+            let moved = changed.files.iter().chain(picked.files.keys()).any(|f| self.target_contains(&case, &folder, f));
             return present && !moved;
         }
         self.scope.states.file(file) != cjin_rows::ABSENT && !changed.files.iter().any(|f| f == file) && !picked.files.contains_key(file)

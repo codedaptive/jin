@@ -133,6 +133,7 @@ fn item_5_a_new_test_file_of_a_target_with_unplaced_tests_is_not_empty() {
     let (mut repo, test) = package();
     repo.edit("a/Tests/ShopTests/NewTests.swift", "1");
     repo.declared.push(("a/Tests/ShopTests/NewTests.swift".into(), "zut".into()));
+    repo.compiled.get_mut(&test).unwrap().push("a/Tests/ShopTests/NewTests.swift".into());
     let (report, proved) = repo.prove("zut", Some("a"), false, false);
     proved.unwrap_or_else(|e| panic!("{e} {}", report.text()));
     let answered = report.answered.iter().any(|(case, _)| case.id == test);
