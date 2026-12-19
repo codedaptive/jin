@@ -79,11 +79,18 @@ fn failed_listing_keeps_its_error_after_the_test_of_a_deleted_file() {
         group: None,
     })
     .unwrap();
-    let runner = Fake { listing_error: Some(cjin_runner::ListingError::Fatal("build failed: missing feature".into())), ..Default::default() };
-    let (_, _, _, refused) = discover_all(&configs, &|_| &runner, &|_| {}, &|_| "-".into(), &db).unwrap();
-    assert_eq!(refused.fatal.as_deref(), Some("1:r:t tests p/a.py, which no longer exists. Delete the test or point it at the new file.\nbuild failed: missing feature"));
-    assert_eq!(refused.failed, ["r:p"]);
-    assert_eq!(refused.messages, ["r:p: build failed: missing feature"]);
+    for (name, listed, fatal) in [
+        ("build stop", "1:build failed: missing feature",
+         "1:r:t tests p/a.py, which no longer exists. Delete the test or point it at the new file.\nbuild failed: missing feature"),
+        ("not a build failure", "build failed: missing feature",
+         "4:build failed: missing feature\ntool fault: internal; slower path: the tests run by their own tool, without Jin"),
+    ] {
+        let runner = Fake { listing_error: Some(cjin_runner::ListingError::Fatal(listed.into())), ..Default::default() };
+        let (_, _, _, refused) = discover_all(&configs, &|_| &runner, &|_| {}, &|_| "-".into(), &db).unwrap();
+        assert_eq!(refused.fatal.as_deref(), Some(fatal), "{name}");
+        assert_eq!(refused.failed, ["r:p"], "{name}");
+        assert_eq!(refused.messages, [format!("r:p: {listed}")], "{name}");
+    }
     for (name, listed, fatal, message) in [
         ("untagged refusal", "3:listing unavailable",
          "4:listing unavailable\ntool fault: internal; slower path: the tests run by their own tool, without Jin", "r:p: listing unavailable"),
@@ -127,6 +134,36 @@ fn a_deadline_faults_its_root_and_the_bound_ends_the_call() {
     assert!(db.inventories_of("s:a").unwrap().is_empty());
     cjin_runner::bound_invocation(std::time::Instant::now());
     assert_eq!(discover().unwrap_err(), error);
+}
+
+#[test]
+fn a_told_stop_during_a_listing_ends_the_call_as_the_stop() {
+    let db = Memory::default();
+    let configs = [
+        RunnerConfig { name: "s".into(), kind: "swift".into(), roots: vec!["a".into()], program: None },
+        RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["b".into()], program: None },
+    ];
+    db.save_inventory("s:a", "old", &[Row::new(WT, "a", "old")], &["s:a/stale".into()], &[]).unwrap();
+    let stopped = Fake {
+        listing_error: Some(cjin_runner::ListingError::Pending {
+            message: cjin_runner::told_to_stop("swift package describe"),
+            tracer_fault: false,
+            tests: vec![],
+        }),
+        ..Default::default()
+    };
+    let runner = Fake { rows: vec![Row::new(WT, "b", "1")], ..Default::default() };
+    let (_, _, _, refused) = discover_all(
+        &configs, &|kind| if kind == "swift" { &stopped } else { &runner }, &|_| {}, &|_| "1".into(), &db,
+    ).unwrap();
+    assert_eq!(refused.stopped, Some(("s:a".to_string(), "swift package describe was stopped, with every process it started, because Jin was told to stop; it runs again on the next call.".to_string())));
+    assert_eq!(refused.failed, ["s:a"]);
+    assert_eq!(refused.messages, ["s:a: swift package describe was stopped, with every process it started, because Jin was told to stop; it runs again on the next call."]);
+    assert!(refused.faulted.is_empty());
+    assert!(refused.fatal.is_none());
+    assert!(refused.pending.is_empty());
+    assert!(db.inventories_of("r:b").unwrap().is_empty());
+    assert_eq!(db.inventories_of("s:a").unwrap().iter().map(|inventory| inventory.key.as_str()).collect::<Vec<_>>(), ["old"]);
 }
 
 #[test]

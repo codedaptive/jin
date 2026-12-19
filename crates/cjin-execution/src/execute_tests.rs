@@ -39,27 +39,61 @@ impl RowSource for Source {
 }
 
 #[test]
+fn execute_told_quiet_run_is_not_a_startup_fault() {
+    let tracer = Fake::new([Traced {
+        told: true, code: None, unseen: vec!["suite (TracerCannotStart)".into()], ..Default::default()
+    }]);
+    let ctx = Execution {
+        config: &Default::default(), tracked: &BTreeSet::new(), evaluator: &Source { top: "/repo".into(), ..Default::default() },
+        state: Path::new("/state"), tracer: &tracer, tools: None, events: None,
+    };
+    let case = TestCase {
+        id: "c:test".into(), runner: "c".into(),
+        kind: TestKind::Cargo { root: ".".into(), kind: "test".into(), target: "suite".into(), name: "test".into() },
+    };
+    let command = Command {
+        program: "suite".into(), cases: 2, args: vec![], cwd: "/repo".into(), env: vec![],
+        rows: vec![], graph: None, quiet: Some(Duration::from_secs(1)), grace: Duration::ZERO,
+    };
+    let why = match execute(&ctx, &case, SystemTime::UNIX_EPOCH, command, |_| Ok(()), &|_| {}, &|_| {}) {
+        Ok(run) => run.why,
+        Err(refused) => match refused.error {
+            RunError::Bounded { message, .. } => message,
+            error => panic!("unexpected refusal: {error:?}"),
+        },
+    };
+    assert!(cjin_runner::ended_by_stop(&why), "{why}");
+}
+
+#[test]
 fn execute_refuses_a_run_whose_declared_outside_file_changed() {
     const MODEL: &str = "/outside/model.bin";
     const LIB: &str = "/elsewhere/lib.dylib";
     let mut mismatches = Vec::new();
-    for (label, reads, changed, unseen, pending) in [
-        ("edited", vec![Row::new(OUT, MODEL, "fixed")], Some(MODEL), vec![], true),
-        ("created", vec![Row::new(OUT, MODEL, ABSENT)], Some(MODEL), vec![], true),
-        ("unchanged", vec![Row::new(OUT, MODEL, "fixed")], None, vec![], false),
-        ("undeclared read", vec![Row::new(OUT, LIB, "fixed")], Some(LIB), vec![], false),
-        ("compiler", vec![], Some("/usr/bin/cc"), vec!["/usr/bin/cc (Protected)".into()], false),
-        ("utility", vec![], Some("/usr/bin/true"), vec!["/usr/bin/true (Protected)".into()], false),
+    const LOCK: &str = "Cargo.lock";
+    const DECLARED_LOCK: &str = "decl/Cargo.lock";
+    for (label, reads, changed, unseen, tracked, pending) in [
+        ("edited", vec![Row::new(OUT, MODEL, "fixed")], Some(MODEL), vec![], vec![], true),
+        ("created", vec![Row::new(OUT, MODEL, ABSENT)], Some(MODEL), vec![], vec![], true),
+        ("unchanged", vec![Row::new(OUT, MODEL, "fixed")], None, vec![], vec![], false),
+        ("undeclared read", vec![Row::new(OUT, LIB, "fixed")], Some(LIB), vec![], vec![], false),
+        ("compiler", vec![], Some("/usr/bin/cc"), vec!["/usr/bin/cc (Protected)".into()], vec![], false),
+        ("utility", vec![], Some("/usr/bin/true"), vec!["/usr/bin/true (Protected)".into()], vec![], false),
+        ("tracked lock gone", vec![Row::new(WT, LOCK, "older")], Some(LOCK), vec![], vec![LOCK], false),
+        ("untracked lock gone", vec![Row::new(WT, LOCK, "older")], Some(LOCK), vec![], vec![], true),
+        ("declared tracked lock gone", vec![Row::new(WT, DECLARED_LOCK, "older")], Some(DECLARED_LOCK), vec![],
+            vec![DECLARED_LOCK], true),
     ] {
         let source = Source {
-            top: "/repo".into(), declared: vec!["/outside".into()], reads,
+            top: "/repo".into(), declared: vec!["/outside".into(), "/repo/decl/Cargo.lock".into()], reads,
             changed: changed.into_iter().map(str::to_owned).collect(), ..Default::default()
         };
         let tracer = Fake::new([Traced {
             code: Some(0), output: "1 passed in 0.01s".into(), unseen, ..Default::default()
         }]);
+        let tracked: BTreeSet<String> = tracked.into_iter().map(str::to_owned).collect();
         let ctx = Execution {
-            config: &Default::default(), tracked: &BTreeSet::new(), evaluator: &source,
+            config: &Default::default(), tracked: &tracked, evaluator: &source,
             state: Path::new("/state"), tracer: &tracer, tools: None, events: None,
         };
         let case = TestCase {
@@ -83,11 +117,11 @@ fn execute_refuses_a_run_whose_declared_outside_file_changed() {
 }
 
 fn classify_run(
-    cases: usize, code: i32, output: &str, untracked: Vec<String>,
+    cases: usize, code: Option<i32>, output: &str, untracked: Vec<String>,
     classify: impl FnOnce(crate::TraceInputs<'_>) -> Result<(), String>,
 ) -> (Result<super::TestRun, Box<super::Refused>>, Vec<String>) {
     let tracer = Fake::new([Traced {
-        code: Some(code), output: output.into(), reads: ["/repo/bin/codeteam-land".into()].into(),
+        code, told: code.is_none(), output: output.into(), reads: ["/repo/bin/codeteam-land".into()].into(),
         ..Default::default()
     }]);
     let ctx = Execution {
@@ -121,7 +155,7 @@ fn unknown_inputs_keep_the_result_and_cover_every_tracked_file() {
         (2, 0, "1 passed in 0.01s", true, "pass", vec![note]),
         (1, 0, "1 passed in 0.01s", false, "pass", vec![]),
     ] {
-        let (result, named) = classify_run(cases, code, output, vec![], |trace| {
+        let (result, named) = classify_run(cases, Some(code), output, vec![], |trace| {
             if unknown { trace.inputs_not_known.push(note.into()); }
             Ok(())
         });
@@ -143,11 +177,12 @@ fn unknown_inputs_keep_the_result_and_cover_every_tracked_file() {
 fn execute_keeps_worktree_reads_on_refusal() {
     use RunError::{Gone, Pending};
     for (reason, code, output, untracked, unknown, expected) in [
-        ("untracked input", 0, "1 passed in 0.01s", vec!["other".into()], false, "pending"),
-        ("unknown and untracked", 0, "1 passed in 0.01s", vec!["other".into()], true, "pending"),
-        ("missing test", 4, "ERROR: not found: test.py::test", vec![], false, "gone"),
-        ("unknown and missing", 4, "ERROR: not found: test.py::test", vec![], true, "gone"),
-        ("deselected test", 5, "1 deselected in 0.00s", vec![], false, "gone"),
+        ("untracked input", Some(0), "1 passed in 0.01s", vec!["other".into()], false, "pending"),
+        ("unknown and untracked", Some(0), "1 passed in 0.01s", vec!["other".into()], true, "pending"),
+        ("missing test", Some(4), "ERROR: not found: test.py::test", vec![], false, "gone"),
+        ("unknown and missing", Some(4), "ERROR: not found: test.py::test", vec![], true, "gone"),
+        ("deselected test", Some(5), "1 deselected in 0.00s", vec![], false, "gone"),
+        ("told to stop", None, "", vec![], false, "told"),
     ] {
         let (result, named) = classify_run(1, code, output, untracked, |trace| {
             if unknown { trace.inputs_not_known.push("/repo/prog (inputs not known): p:test".into()); }
@@ -155,8 +190,11 @@ fn execute_keeps_worktree_reads_on_refusal() {
         });
         assert!(named.is_empty(), "{reason}: {named:?}");
         let refused = result.unwrap_err();
-        assert!(matches!((expected, &refused.error), ("pending", Pending { .. }) | ("gone", Gone { .. })),
-            "{reason}: {:?}", refused.error);
+        assert!(match (expected, &refused.error) {
+            ("pending", Pending { .. }) | ("gone", Gone { .. }) => true,
+            ("told", RunError::Bounded { message, .. }) => cjin_runner::ended_by_stop(message),
+            _ => false,
+        }, "{reason}: {:?}", refused.error);
         assert!(refused.inputs.iter().any(|row| row.kind == WT && row.name == "bin/codeteam-land"), "{reason}");
     }
 }

@@ -27,7 +27,7 @@ fn unfinished(run: &TestRun, stop: Option<cjin_execution::Stop>, cases: &[&TestC
         Some(_) => cjin_outcome::cargo_finished(&run.output, names),
         None => (cjin_outcome::cargo_failures(&run.output, names), None),
     };
-    let limit = cjin_runner::test_deadline();
+    let limit = cjin_runner::TEST_DEADLINE;
     let quiet = stop == Some(cjin_execution::Stop::Quiet) && running.is_some();
     let (spent, share) = match quiet {
         true => (run.duration_ms - limit.as_millis() as i64, ended.iter().flatten().count()),
@@ -43,7 +43,7 @@ fn unfinished(run: &TestRun, stop: Option<cjin_execution::Stop>, cases: &[&TestC
         return RunError::Bounded { message: run.why.clone(), kept };
     }
     if let (true, Some(at)) = (quiet, running) {
-        let why = cjin_runner::slow_test(None);
+        let why = format!("it ran past the {} s limit on one test and was stopped: the test is slow. Make it faster, or split it.", limit.as_secs());
         let output = format!("{}\n{why}", run.output.trim_end());
         kept[at] = Some(TestRun {
             reason: Some(Reason::Limit), outcome: "error".into(), duration_ms: limit.as_millis() as i64, why, output, ..run.clone()

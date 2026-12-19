@@ -46,7 +46,7 @@ impl Cargo<'_> {
         members.sort();
         members.dedup();
         let graph = Some((cjin_rows::build_group(&format!("cargo:{root}")), members));
-        let quiet = (kind != "doc").then_some(cjin_runner::test_deadline());
+        let quiet = (kind != "doc").then_some(cjin_runner::TEST_DEADLINE);
         let grace = std::time::Duration::ZERO;
         let LibtestRun { cases: range, args } = runs.into_iter().next().ok_or_else(|| "empty cargo selection".to_string())?;
         let command = Command { program, cases: range.len(), args, cwd, env, rows, graph, quiet, grace };

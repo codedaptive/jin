@@ -19,11 +19,11 @@ impl RowSource for Evaluator {
     }
 
     fn declared_outside(&self, path: &Path) -> bool {
-        super::stored::declared(&self.outside, path)
+        super::stored::declared(&self.outside, path, &self.real)
     }
 
-    /// The next evaluation on this worker reads the tree again after a test may have written.
     fn forget(&self) {
+        self.real.clear();
         self.cache.lock().unwrap_or_else(|e| e.into_inner()).remove(&std::thread::current().id());
     }
 
@@ -34,9 +34,8 @@ impl RowSource for Evaluator {
         Row::new(kind, name, hash)
     }
 
-    /// A kept row (`stored::kept`) and a session variable keep their stored hash; every other row is read again.
     fn current(&self, row: &Row) -> String {
-        if super::stored::kept(row, &self.outside, &self.top) {
+        if super::stored::kept(row, &self.outside, &self.top, &self.real) {
             return row.hash.clone();
         }
         self.fresh(row)

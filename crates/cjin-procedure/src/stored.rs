@@ -2,6 +2,7 @@ use crate::stored_answer::stored_answer;
 use crate::stored_result::StoredResult;
 use crate::claimed::recorded;
 use crate::scope::{within, Changed, Scope};
+use crate::unbuilt::unbuilt;
 use crate::World;
 use cjin_cases::{TestCase, TestKind};
 use cjin_nodes::ROOT;
@@ -39,8 +40,9 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
     let reach = scope.reach.get(&changed.files);
     let node = scope.node(id);
     let covered = |row: &Row| id == ROOT || !matches!(row.kind.as_str(), WT | STAT | LIST) || within(&node.paths, &row.name);
+    let checked = |file: &str| crate::claimed::file_checked(&scope.states, world.rows, file);
     let stale = |row: &Row| match row.kind.as_str() {
-        CLAIM => scope.file_now(world, &row.name) != row.hash,
+        CLAIM => checked(&row.name) != row.hash,
         WT | STAT => covered(row) && crate::claimed::row_now(&scope.states, world.rows, row) != row.hash,
         _ => covered(row) && current(row) != row.hash,
     };
@@ -61,7 +63,13 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
         let newest_rows = newest.map(|rows| cjin_diff::expand_groups(rows, &groups)).unwrap_or_default();
         let mut claimed: BTreeSet<String> = reaching.into_iter().collect();
         claimed.extend(newest_rows.iter().filter(|r| r.kind == CLAIM).map(|r| r.name.clone()));
-        let mut claims: Vec<Row> = claimed.iter().map(|f| Row::new(CLAIM, f.as_str(), scope.file_now(world, f))).collect();
+        let mut claims: Vec<Row> = claimed.iter().map(|f| Row::new(CLAIM, f.as_str(), checked(f))).collect();
+        let unchecked = claims.iter().any(|row| row.hash == crate::bounded_rows::UNCHECKED);
+        if unchecked {
+            for claim in &mut claims {
+                claim.hash = scope.file_now(world, &claim.name);
+            }
+        }
         let mut zones: BTreeSet<String> = scope.tree.children(ROOT).into_iter()
             .filter(|z| why.iter().any(|w| w.starts_with(&format!("reaches {}, which changed", z.id)))).map(|z| z.id.clone()).collect();
         if scope.wide.is_some() {
@@ -78,13 +86,15 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
         let mut held = Vec::new();
         let mut foreign = BTreeSet::new();
         let unusable = matches!(regs.latest_key.get(&case.id), Some(Newest::Unusable));
-        for (key, rows) in regs.by_test.get(&case.id).filter(|_| !unusable).into_iter().flatten() {
+        for (key, rows) in regs.by_test.get(&case.id).filter(|_| !unchecked && !unusable).into_iter().flatten() {
             if cargo && !key.starts_with(CARGO_EVIDENCE) {
                 continue;
             }
             let read: Vec<String> = rows.iter().filter(|r| r.kind == WT && !covered(r)).map(|r| r.name.clone()).collect();
+            let observed = cjin_diff::observed(rows, &groups);
             let rows = cjin_diff::expand_groups(rows, &groups);
-            if !claims.iter().all(|claim| recorded(&rows, claim)) || rows.iter().any(|r| stale(r) && !unbuilt(world, scope, changed, &case, r)) {
+            if !claims.iter().all(|claim| recorded(&rows, claim))
+                || rows.iter().any(|r| stale(r) && !unbuilt(world, scope, changed, &case, r, &observed)) {
                 continue;
             }
             foreign.extend(read);
@@ -131,19 +141,4 @@ pub(crate) fn outside_reads(scope: &Scope, level: &str, test: &str, paths: &BTre
     let (first, zone) = zoned.first()?;
     let more = if zoned.len() > 1 { format!(" and {} more files outside its zone", zoned.len() - 1) } else { String::new() };
     Some(format!("{test} is declared {level} but reads {first} in {zone}{more}; those reads never make it stale."))
-}
-
-/// Whether `row`, a folder's list of names that differs now, changed only by files `case`'s runner says its test is
-/// not built from as its build tool resolves them now (a note beside a Swift target's sources, a folder its manifest
-/// excludes): every changed file below the folder, against the base or the node's receipt, is one. Such a change
-/// leaves the test's stored result standing, as it picks no test (k14 review); one the runner cannot tell about does
-/// not.
-fn unbuilt(world: &World, scope: &Scope, changed: &Changed, case: &TestCase, row: &Row) -> bool {
-    if row.kind != LIST {
-        return false;
-    }
-    let Some(runner) = world.config.runner(&case.runner) else { return false };
-    let below: BTreeSet<&String> = changed.files.iter().chain(&scope.moved)
-        .filter(|file| row.name == "." || within(std::slice::from_ref(&row.name), file)).collect();
-    !below.is_empty() && below.iter().all(|file| world.runners.runner(&runner.kind).builds_from(case, file) == Some(false))
 }

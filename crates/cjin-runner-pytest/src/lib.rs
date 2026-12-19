@@ -27,6 +27,7 @@ pub use pytest::Pytest;
 pub use pytest_bridge::Pytest;
 use cjin_rows::{session, DECL};
 use cjin_runner::{Discovery, ListingError, RunError, Runner, TestRun, Uncollected};
+use std::time::Duration;
 pub const SCAN_WRITER: &str = include_str!("writer.py");
 
 impl Runner for Pytest<'_> {
@@ -62,7 +63,7 @@ impl Runner for Pytest<'_> {
             ctx.evaluator.top(),
             &session::inherited(&ctx.config.caller_env, true),
             &env,
-            cjin_runner::build_limit().0,
+            cjin_runner::build_limit().0.min(Duration::from_secs(300)),
             ctx.tools,
         );
         if cjin_runner::stop_requested() {
