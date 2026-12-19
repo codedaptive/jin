@@ -16,10 +16,7 @@ impl Run<'_> {
         let observations = world.store.observations_of(&tests).map_err(|e| format!("4:{e}"))?;
         let mut unrun = Vec::new();
         for test in &tests {
-            let newest = match latest.get(test) {
-                Some(cjin_store::Newest::Usable(key)) => observations.get(&(test.clone(), key.clone())),
-                _ => None,
-            };
+            let newest = latest.get(test).and_then(|n| n.usable()).and_then(|key| observations.get(&(test.clone(), key.to_string())));
             let answer = crate::stored_answer::stored_answer(newest.into_iter().flatten(), |id| world.store.output_for(id))
                 .map_err(|e| format!("4:{e}"))?;
             if answer.is_none_or(|a| a.outcome != "pass") {

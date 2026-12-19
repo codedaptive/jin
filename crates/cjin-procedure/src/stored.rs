@@ -56,10 +56,7 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
             Some(_) => scope.reaching(world, &changed.files, file)?,
             None => Vec::new(),
         };
-        let newest = match regs.latest_key.get(&case.id) {
-            Some(Newest::Usable(key)) => regs.by_test.get(&case.id).and_then(|keys| keys.get(key)),
-            _ => None,
-        };
+        let newest = regs.latest_key.get(&case.id).and_then(|n| n.usable()).and_then(|key| regs.by_test.get(&case.id)?.get(key));
         let newest_rows = newest.map(|rows| cjin_diff::expand_groups(rows, &groups)).unwrap_or_default();
         let mut claimed: BTreeSet<String> = reaching.into_iter().collect();
         claimed.extend(newest_rows.iter().filter(|r| r.kind == CLAIM).map(|r| r.name.clone()));

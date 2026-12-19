@@ -4,7 +4,6 @@ use crate::World;
 use cjin_cases::TestCase;
 use cjin_nodes::ROOT;
 use cjin_rows::{LIST, OUT, STAT, WT};
-use cjin_store::Newest;
 use cjin_ting::Passage;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -115,8 +114,7 @@ pub(crate) fn select(world: &World, scope: &Scope, id: &str, level: &str, change
     if !built.is_empty() {
         let tests: Vec<String> = built.iter().map(|(t, _, _)| t.clone()).collect::<std::collections::BTreeSet<_>>().into_iter().collect();
         let latest = world.store.latest_keys(&tests).map_err(|e| format!("4:{e}"))?;
-        found.extend(built.into_iter().filter(|(test, key, _)| !matches!(latest.get(test), Some(Newest::Usable(k)) if k != key))
-            .map(|(t, _, why)| (t, why)));
+        found.extend(built.into_iter().filter(|(test, key, _)| latest.get(test).and_then(|n| n.usable()).is_none_or(|k| k == key)).map(|(t, _, why)| (t, why)));
     }
     for (test, why) in found {
         if !belongs.contains_key(&test) {
