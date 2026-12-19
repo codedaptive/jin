@@ -6,6 +6,34 @@ use std::time::{Duration, Instant};
 
 const GIT_DEADLINE: Duration = Duration::from_secs(60);
 
+fn clear_git_overrides(command: &mut Command) {
+    for name in [
+        "GIT_DIR",
+        "GIT_WORK_TREE",
+        "GIT_COMMON_DIR",
+        "GIT_INDEX_FILE",
+        "GIT_OBJECT_DIRECTORY",
+        "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+        "GIT_CEILING_DIRECTORIES",
+        "GIT_DISCOVERY_ACROSS_FILESYSTEM",
+        "GIT_NAMESPACE",
+        "GIT_PREFIX",
+        "GIT_LITERAL_PATHSPECS",
+        "GIT_GLOB_PATHSPECS",
+        "GIT_NOGLOB_PATHSPECS",
+        "GIT_ICASE_PATHSPECS",
+    ] {
+        command.env_remove(name);
+    }
+    for (name, _) in std::env::vars_os() {
+        #[cfg(windows)]
+        let name = name.to_ascii_uppercase();
+        if name.as_encoded_bytes().starts_with(b"GIT_CONFIG") {
+            command.env_remove(name);
+        }
+    }
+}
+
 pub fn git_call(top: &Path, args: &[&str], input: Option<Vec<u8>>) -> Result<GitRun, String> {
     let told = || crate::told_to_stop(&format!("git {}", args.join(" ")));
     if crate::stop_requested() {
@@ -17,6 +45,7 @@ pub fn git_call(top: &Path, args: &[&str], input: Option<Vec<u8>>) -> Result<Git
             .map(|status| GitRun { status, stdout: Vec::new(), stderr: Vec::new() });
     }
     let mut command = Command::new("git");
+    clear_git_overrides(&mut command);
     let stdin = if input.is_some() { Stdio::piped() } else { Stdio::null() };
     command.arg("-C").arg(top).args(args).stdin(stdin).stdout(Stdio::piped()).stderr(Stdio::piped());
     let (mut child, mut family) = crate::held_spawn(&mut command).map_err(|e| git_fault(args, &format!("could not start: {e}")))?;
