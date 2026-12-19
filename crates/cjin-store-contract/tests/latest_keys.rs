@@ -37,7 +37,7 @@ fn latest_keys_never_falls_back_from_an_unusable_newest_key() {
         ("old set gone", vec!["DELETE FROM input_sets WHERE digest = (SELECT digest FROM input_links WHERE scope='test' AND owner='a' AND key='old')"], Some(Newest::Usable("new".into()))),
         ("new row gone", vec!["DELETE FROM input_rows WHERE name='two'"], Some(Newest::Unusable)),
         ("all sets gone", vec!["DELETE FROM input_sets"], Some(Newest::Unusable)),
-        ("tied newest, one set gone", vec!["UPDATE registrations SET time = 1700000000000 WHERE test='a'", delete_new], None),
+        ("tied newest, one set gone", vec!["UPDATE registrations SET time = 1700000000000 WHERE test='a'", delete_new], Some(Newest::Unusable)),
     ] {
         let dir = tempfile::tempdir().unwrap();
         let db = open_store(dir.path(), "proof", Write).unwrap();
@@ -53,7 +53,12 @@ fn latest_keys_never_falls_back_from_an_unusable_newest_key() {
         let tests = ["a".into()];
         let expected: HashMap<_, _> = expected.into_iter().map(|value| ("a".into(), value)).collect();
         assert_eq!(db.latest_keys(&tests).unwrap(), expected, "{case}");
-        assert_eq!(db.registrations_of(&tests).unwrap().latest_key, expected, "{case}");
+        let registrations = db.registrations_of(&tests).unwrap();
+        assert_eq!(registrations.latest_key, expected, "{case}");
+        if case == "tied newest, one set gone" {
+            assert_eq!(registrations.by_test["a"].keys().map(String::as_str).collect::<Vec<_>>(), ["old"]);
+            assert!(!registrations.duration_ms.contains_key("a"));
+        }
     }
 }
 
