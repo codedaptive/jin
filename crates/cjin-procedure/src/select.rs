@@ -41,11 +41,11 @@ pub(crate) fn select(world: &World, scope: &Scope, id: &str, level: &str, change
             }
         }
     }
-    for file in changed.files.iter().filter(|f| scope.owns(id, level, f) || scope.runs_undeclared(id, level, f)
+    for file in changed.files.iter().filter(|f| scope.owns(id, level, f) || !scope.target_only.contains(*f) && scope.runs_undeclared(id, level, f)
         && (scope.guessed.contains(*f) || scope.unread.contains_key(*f) || cjin_cases::is_test_module_file(f))) {
         Selection::add(&mut picked.files, file, "new or changed test file".to_string());
     }
-    for file in changed.files.iter().filter(|f| !scope.declared.contains_key(*f) && scope.owns_product(id, level, f)) {
+    for file in changed.files.iter().filter(|f| !scope.target_only.contains(*f) && scope.owns_product(id, level, f)) {
         Selection::add(&mut picked.files, file, "changed".to_string());
     }
     if id == ROOT && scope.wide.is_none() {

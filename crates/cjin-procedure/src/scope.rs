@@ -36,6 +36,7 @@ pub(crate) struct Scope {
     pub changed: BTreeMap<(String, String), Changed>,
     pub declared: BTreeMap<String, String>,
     pub guessed: BTreeSet<String>,
+    pub target_only: BTreeSet<String>,
     pub unread: BTreeMap<String, String>,
     pub undeclared: BTreeSet<String>,
     pub reach: BTreeMap<Vec<String>, Reach>,
@@ -105,7 +106,7 @@ impl Scope {
         let mut scope = Scope {
             wide, left_out, tracked, left_out_folders,
             tree, states, zone_levels, repo_levels, zones: Vec::new(), root: false, changed: BTreeMap::new(),
-            unread: BTreeMap::new(), undeclared: BTreeSet::new(),
+            unread: BTreeMap::new(), undeclared: BTreeSet::new(), target_only: BTreeSet::new(),
             declared: BTreeMap::new(), guessed: BTreeSet::new(), reach: BTreeMap::new(), moved: BTreeSet::new(),
             declared_only: BTreeMap::new(), per_file: RefCell::default(), whole_zone: RefCell::default(), declarations_read: BTreeSet::new(),
         };
@@ -438,8 +439,10 @@ impl Scope {
         let above = self.above(world);
         let mut files: BTreeSet<String> = self.tree.root().files.iter().filter(|f| self.admits(f, above)).cloned().collect();
         let listed = ListedTestFiles::lookup(world, &files)?;
-        files.retain(|f| listed.members.contains(f) || !listed.answered.contains(f) && self.touches(f));
+        files.retain(|f| listed.candidates.contains(f) || !listed.answered.contains(f) && self.touches(f));
         self.read_declarations(world, &files, &listed.members)?;
+        self.target_only = listed.candidates.difference(&listed.members)
+            .filter(|f| !listed.products.contains(*f)).cloned().collect();
         if self.changed.is_empty() {
             self.declared.clear();
             self.guessed.clear();
