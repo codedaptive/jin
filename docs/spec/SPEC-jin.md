@@ -626,7 +626,8 @@ these bounds.
 
 [r15, r27, r39, r43, r66, r81, r92, Bob, creator, answer]
 
-7.8 A wide run is the proof Jin makes when Ting is not ready. Jin decides it once, before it launches any test, and
+7.8 A wide run is the proof Jin makes when Ting is not ready, and when its store cannot be used (rule 12.3). Jin
+decides it once, before it launches any test, and
 the decision holds for the whole run: Ting's picks or the wide set, never some of each. Every question the run needs
 from Ting is asked before the first launch, as the size line already needs (rule 9.3).
 
@@ -1598,8 +1599,13 @@ never exit 5 and never an error. [answer]
 What Jin cannot read or use in its store is missing (rule 4.20), and the slower path is to run fresh. That covers a
 record it cannot read, a database it cannot open, a database a newer Jin wrote, and a store too slow to read.
 
-- **The tests it would have answered for run fresh,** as tests with no stored result do where they are picked. A
-  receipt that is missing never answers, and a result that is missing never holds (rule 4.7).
+- **The tests it would have answered for run fresh.** A receipt that is missing never answers, and a result that is
+  missing never holds (rule 4.7).
+- **A store Jin cannot use as a whole** (a database it cannot open, one a newer Jin wrote, or reads past their
+  deadline) cannot tell Jin which tests have a stored failure, error or dispute, and rule 4.18 makes those answer
+  before any pick. So the call makes a wide run in the zones the change touches (rule 7.8, "What runs"), with no
+  stored result holding, and its size line and last line say `full set, store not used: <reason>`. When Jin meets it
+  after it began with its picks, it goes wide from there, as rule 7.8 does.
 - **A record it cannot read** is passed over, and what this run saves replaces it. Its test is picked even where the
   change does not reach it (rule 6.7).
 - **An older result never stands in for one Jin cannot read.** When the newest result of a test is one Jin cannot
