@@ -1280,6 +1280,11 @@ documented option, Jin lets it build what it needs and says so once, as a cost. 
 in order to trace it. Where a test tool cannot be traced as it normally runs (SwiftPM starts its own sandbox), Jin
 runs it untraced, as the tool is normally run.
 
+A Jin that runs inside another Jin's trace, as when a test runs Jin, leaves the enclosing trace in charge: in every
+process it starts, the enclosing tracer holds the hooks, and the inner Jin sees what that tracer records. The outer
+Jin's answers rest on its trace, so the inner one never takes it away. A test of Jin's tracer therefore proves the
+tracer that encloses it: it proves a tracer change only when the Jin running it is built from the same code.
+
 A program a test starts that the repository does not build, such as `cp`, `mkdir`, `rm`, `clang-stat-cache` or any
 other system tool, is watched by its arguments only, never by tracing what it does inside (Bob, 12-19). Every
 existing repository file its arguments name counts as an input of that test: an argument, or the part of one after its
