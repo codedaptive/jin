@@ -5,10 +5,10 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
-pub(crate) const CHECK_BUDGET: Duration = Duration::from_secs(60);
+pub const CHECK_BUDGET: Duration = Duration::from_secs(60);
 pub(crate) const UNCHECKED: &str = "unchecked";
 
-pub(crate) struct BoundedRows<'a> {
+pub struct BoundedRows<'a> {
     pub(super) rows: &'a (dyn RowSource + Sync),
     clock: &'a (dyn Fn() -> Duration + Sync),
     budget: Duration,
@@ -21,7 +21,7 @@ pub(crate) struct BoundedRows<'a> {
 }
 
 impl<'a> BoundedRows<'a> {
-    pub(crate) fn new(
+    pub fn new(
         rows: &'a (dyn RowSource + Sync),
         clock: &'a (dyn Fn() -> Duration + Sync),
         budget: Duration,
@@ -39,7 +39,7 @@ impl<'a> BoundedRows<'a> {
         }
     }
 
-    pub(crate) fn disarm(&self) {
+    pub fn disarm(&self) {
         self.armed.store(false, Relaxed);
     }
 
@@ -86,11 +86,19 @@ impl<'a> BoundedRows<'a> {
             });
             return UNCHECKED.into();
         }
+        let answer = self.timed(read);
+        self.memo.lock().unwrap_or_else(PoisonError::into_inner).insert(row.clone(), answer.clone());
+        answer
+    }
+
+    pub(super) fn timed<T>(&self, read: impl FnOnce() -> T) -> T {
+        if !self.armed.load(Relaxed) {
+            return read();
+        }
         let start = (self.clock)();
         let answer = read();
         let elapsed = (self.clock)().saturating_sub(start);
         let nanos = u64::try_from(elapsed.as_nanos()).unwrap_or(u64::MAX);
-        self.memo.lock().unwrap_or_else(PoisonError::into_inner).insert(row.clone(), answer.clone());
         self.spent.update(Relaxed, Relaxed, |spent| spent.saturating_add(nanos));
         answer
     }

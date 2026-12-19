@@ -101,7 +101,7 @@ fn a_new_file_invalidates_wide_cover_and_a_rebuild_restores_precise_inputs() {
 #[test]
 fn first_seen_missing_dep_info_keeps_both_file_results() { mixed(false); }
 #[test]
-fn known_program_losing_dep_info_keeps_its_result() {
+fn known_program_losing_dep_info_after_prepare_is_refused() {
     run_fixture(|runner, case, first, outside| {
         let original = std::fs::read_to_string(super::fixture_top().join("cargo")).unwrap();
         let harness = first.join("debug/suite-a.d");
@@ -110,21 +110,10 @@ fn known_program_losing_dep_info_keeps_its_result() {
         std::fs::write(super::fixture_top().join("cargo"), original.replacen("case \"$*\" in\n", &arm, 1)).unwrap();
         std::fs::remove_file(harness).unwrap();
         let result = runner.run(case);
-        assert!(result.is_ok(), "{result:?}");
-        let run = result.unwrap();
-        assert_eq!(run.outcome, "pass");
-        for file in ["hidden", "sdk/include/header.h", "sdk/clang.cfg"] {
-            assert!(run.group.as_ref().unwrap().2.iter().any(|row| row.kind == WT && row.name == file), "{run:?}");
-        }
-        let notes = runner.notes();
-        let program = outside.join("debug/the-program");
-        assert!(notes.iter().any(|line| line.contains(program.to_str().unwrap()) && line.contains("(inputs not known)")
-            && line.contains("r:a/test/suite::one")), "{notes:?}");
+        assert!(matches!(&result, Err(RunError::Pending { message, fault: None, .. })
+            if message.contains("cannot register") && message.contains("the-program") && message.contains("dep-info")), "{result:?}");
     }, |_, outside, store, _, [build, _]| {
         store.learn_program("r:a/test/suite::one", "b/bin/the-program").unwrap();
-        let mut run = report(&outside.join("debug/the-program"));
-        run.code = Some(0);
-        run.output = "test one ... ok\ntest result: ok. 1 passed; 0 failed".into();
-        vec![build.clone(), run]
+        vec![build.clone(), report(&outside.join("debug/the-program"))]
     });
 }

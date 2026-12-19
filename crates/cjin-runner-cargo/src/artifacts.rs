@@ -5,7 +5,6 @@ use std::path::{Path, PathBuf};
 use super::snapshot::{resolved, stamp, Stamp};
 #[derive(Default)]
 pub(super) struct Artifacts {
-    pub(super) unknown: BTreeMap<String, String>,
     pub(super) staged: BTreeMap<PathBuf, super::harness::Harness>,
     pub(super) locks: BTreeMap<PathBuf, super::target_lock::TargetLock>,
     pub(super) candidates: BTreeMap<PathBuf, String>,
@@ -63,15 +62,8 @@ impl Artifacts {
     }
 
     pub(super) fn register(&self, runner: &Cargo, cases: &[&super::TestCase], launched: &Path, trace: TraceInputs<'_>,
-        learned: &mut BTreeSet<String>) {
+        known: &BTreeSet<String>, learned: &mut BTreeSet<String>) {
         let id = &cases[0].id;
-        let unknown = |program: &str| {
-            let ids = cases.iter().map(|case| case.id.as_str()).collect::<Vec<_>>().join(", ");
-            format!("{program} (inputs not known): results cover every tracked file for {ids}")
-        };
-        if let Some(program) = self.unknown.get(id) {
-            trace.inputs_not_known.push(unknown(program));
-        }
         runner.ctx.evaluator.forget();
         let launched = resolved(launched);
         let copies = resolved(&runner.ctx.state.join("bin"));
@@ -131,8 +123,9 @@ impl Artifacts {
                         let path = resolved(&runner.ctx.evaluator.top().join(&row.name));
                         !self.targets.iter().any(|target| path.starts_with(target))
                     })),
-                    Err(ProducerError::DepInfoGone(_)) if producer.program.is_some() => {
-                        trace.inputs_not_known.push(unknown(&path.to_string_lossy()));
+                    Err(ProducerError::DepInfoGone(_)) if producer.program.as_ref().is_some_and(|p| !known.contains(p)) => {
+                        let ids = cases.iter().map(|case| case.id.as_str()).collect::<Vec<_>>().join(", ");
+                        trace.inputs_not_known.push(format!("{} (inputs not known): results cover every tracked file for {ids}", path.display()));
                     }
                     Err(error) => *trace.refusal = Some(format!("{id} cannot register {}: {error}", path.display())),
                 }

@@ -18,13 +18,11 @@ impl Cargo<'_> {
         self.prepare(root, &known)?;
         let build = self.build_with_dep_info(root, "build-timeout")?;
         let shared = self.access.read().unwrap_or_else(|e| e.into_inner());
-        if kind == "doc" {
-            let mut outputs = self.outputs.lock().unwrap_or_else(|e| e.into_inner());
-            if build.unknown.is_some() {
-                outputs.unknown.insert(case.id.clone(), format!("{root}/doc/{target}"));
-            } else {
-                outputs.unknown.remove(&case.id);
-            }
+        if let Some(why) = &build.unknown {
+            return Err(RunError::Pending {
+                message: why.clone(), fault: Some(why.clone()), tracer_fault: true, tree_changed: false, retry_on_change: None,
+                reads: Vec::new(),
+            });
         }
         let mut members = self.harness_graph(&build, root, kind, target)?;
         members.extend(build_level_rows(ctx, root));
@@ -48,7 +46,7 @@ impl Cargo<'_> {
         members.sort();
         members.dedup();
         let graph = Some((cjin_rows::build_group(&format!("cargo:{root}")), members));
-        let quiet = (kind != "doc").then_some(cjin_runner::TEST_DEADLINE);
+        let quiet = (kind != "doc").then_some(cjin_runner::test_deadline());
         let grace = std::time::Duration::ZERO;
         let LibtestRun { cases: range, args } = runs.into_iter().next().ok_or_else(|| "empty cargo selection".to_string())?;
         let command = Command { program, cases: range.len(), args, cwd, env, rows, graph, quiet, grace };
