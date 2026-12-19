@@ -22,6 +22,7 @@ mod ignored_line;
 #[cfg(test)]
 mod ignored_line_tests;
 mod ignored_owner;
+mod between;
 mod known;
 mod left_by;
 #[cfg(test)]
