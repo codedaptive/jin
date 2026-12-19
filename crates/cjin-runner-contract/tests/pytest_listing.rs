@@ -10,6 +10,18 @@ use fixture::fixture;
 use tracer_fake::Fake;
 
 #[test]
+fn list_returns_tests_and_untracked_import_row() {
+    fixture("pytest", &["sample/test_ok.py"], |ctx| {
+        let top = ctx.evaluator.top();
+        std::fs::write(top.join("sample/test_ok.py"), "import local_helper\ndef test_ok(): assert local_helper.X == 1\n").unwrap();
+        std::fs::write(top.join("sample/local_helper.py"), "X = 1\n").unwrap();
+        let found = Pytest::new(ctx).list(&ctx.config.runners[0], "sample").unwrap();
+        assert_eq!(found.tests, ["r:sample/test_ok.py::test_ok"]);
+        assert_eq!(found.rows.iter().filter(|row| row.kind == cjin_rows::WT && row.name == "sample/local_helper.py").count(), 1, "{:?}", found.rows);
+    });
+}
+
+#[test]
 fn list_obeys_pytest_collection_rules_for_root_and_picked_files() {
     let files = [
         ("sample/conftest.py", "collect_ignore = ['fixtures', 'test_skipme.py']\ncollect_ignore_glob = ['test_glob*.py']\n"),
