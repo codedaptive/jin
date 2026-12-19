@@ -1,8 +1,7 @@
-use crate::run_bounded;
-use std::{path::Path, process::Command};
+use crate::git_call::git_call;
+use std::path::Path;
 
-pub fn is_ancestor(top: &Path, a: &str, b: &str) -> bool {
-    let mut git = Command::new("git");
-    git.arg("-C").arg(top).args(["merge-base", "--is-ancestor", a, b]);
-    run_bounded(&mut git).ok().and_then(|end| end.status).is_some_and(|status| status.success())
+pub fn is_ancestor(top: &Path, a: &str, b: &str) -> Result<bool, String> {
+    let (code, _) = git_call(top, &["merge-base", "--is-ancestor", a, b], &[0, 1])?;
+    Ok(code == 0)
 }

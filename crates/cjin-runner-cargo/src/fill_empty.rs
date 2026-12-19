@@ -6,24 +6,24 @@ use cjin_runner::{cache_choice, caches, is_ancestor};
 use std::{fs, io, path::Path};
 
 impl Cargo<'_> {
-    pub(super) fn fill_empty(&self, workspace: &Path, target: &Path, sha: &str) -> Option<String> {
-        if has_build(target).ok()? {
-            return None;
+    pub(super) fn fill_empty(&self, workspace: &Path, target: &Path, sha: &str) -> Result<Option<String>, String> {
+        if !matches!(has_build(target), Ok(false)) {
+            return Ok(None);
         }
         let top = self.ctx.evaluator.top();
         let dir = self.cache_dir(workspace);
         let names: Vec<_> = caches(&dir).into_iter().map(|(name, _)| name).collect();
-        let chosen = cache_choice(sha, &names, &|a, b| is_ancestor(top, a, b))?;
+        let Some(chosen) = cache_choice(sha, &names, &|a, b| is_ancestor(top, a, b))? else { return Ok(None) };
         let source = dir.join(&chosen);
-        let origin = Origin::read(&source).filter(|origin| origin.commit == chosen)?;
+        let Some(origin) = Origin::read(&source).filter(|origin| origin.commit == chosen) else { return Ok(None) };
         if cjin_runner::clone_folder(&source, target, SKIP).is_ok()
             && matches!(has_build(target), Ok(true))
             && matches!(rebase_dep_info(target, &origin.top, &origin.target, top, target), Ok(true))
         {
-            return Some(chosen);
+            return Ok(Some(chosen));
         }
         clear(target);
-        None
+        Ok(None)
     }
 }
 
