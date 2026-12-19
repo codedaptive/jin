@@ -16,8 +16,10 @@ where
 
 fn pytest_skip(text: &str) -> bool {
     let summary = text.lines().rev()
-        .map(|line| line.strip_prefix("the runner did not run exactly one test: ").unwrap_or(line))
-        .find(|line| line.contains(" in ") && line.starts_with(|c: char| c.is_ascii_digit() || c == '='));
+        .find_map(|line| match line.strip_prefix("the runner did not run exactly one test: ") {
+            Some(rest) => Some(rest),
+            None => line.contains(" in ").then_some(line),
+        }.filter(|line| line.starts_with(|c: char| c.is_ascii_digit() || c == '=')));
     let Some(line) = summary else { return false };
     let tokens: Vec<_> = line.split(|c: char| c.is_whitespace() || matches!(c, ',' | ';' | '='))
         .filter(|word| !word.is_empty()).collect();
