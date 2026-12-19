@@ -39,7 +39,11 @@ fn a_swift_build_past_its_time_limit_is_the_listing_timeout_tool_fault() {
     let runner = Swift::new(ctx, &visible, Some(&ting), 1);
     cjin_runner::bound_invocation(Instant::now() + Duration::from_secs(10));
     match runner.list(&config, "app") {
-        Err(ListingError::Fatal(message)) => assert!(message.starts_with("4:"), "{message}"),
+        Err(ListingError::Fatal(message)) => {
+            assert!(message.starts_with("4:"), "{message}");
+            assert!(message.contains("was stopped at the bound"), "{message}");
+            assert!(!message.contains("the Swift build of the tests"), "{message}");
+        }
         Err(other) => panic!("expected a listing timeout, got {other:?}"),
         Ok(_) => panic!("listing succeeded after the build timed out"),
     }

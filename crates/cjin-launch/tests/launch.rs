@@ -98,7 +98,6 @@ fn pending_tests_report_each_diagnosis_once_and_allow_later_launches() {
         (vec![("lost", pending("NotInjected", true, false))], vec!["NotInjected"], 4),
         (vec![("unseen", pending("reader (NotInjected)", false, false))], vec!["reader (NotInjected)"], 5),
         (vec![("edit", pending("target-t2/debug changed", false, true))], vec!["target-t2/debug changed"], 5),
-        (vec![("missing", RunError::unknown("missing"))], vec!["unknown test missing"], 5),
         (vec![lost.clone(), unseen.clone()], vec!["a lost", "b unseen"], 4),
         (vec![unseen, lost], vec!["b unseen", "a lost"], 4),
         (vec![("one", pending("edited", false, true)), ("two", pending("edited", false, true))], vec!["edited"], 5),
@@ -114,6 +113,32 @@ fn pending_tests_report_each_diagnosis_once_and_allow_later_launches() {
         }
     }
 }
+#[test]
+fn a_run_during_which_a_file_changed_is_pending_and_the_next_call_keeps_its_result() {
+    let store = Memory::default();
+    let case = TestCase { id: "edit".into(), runner: "p".into(), kind: TestKind::Pytest { node: "edit".into() } };
+    let cases = [(case, vec!["new test".to_string()])];
+    let mut first = Report::default();
+    let mut launch = Launch::default();
+    launch.run(&store, "host", &cases, &mut first, 1, |_| true, |_| Err(pending("x changed while edit ran", false, true))).unwrap();
+    assert_eq!(exit_code(&first, launch.tracer_fault), 5);
+    assert_eq!(first.refusal, None);
+    assert_eq!(first.findings, ["x changed while edit ran"]);
+    assert_eq!(first.pending.len(), 1);
+    let ids = ["edit".to_string()];
+    assert!(store.registrations_of(&ids).unwrap().latest_key.is_empty());
+    let mut second = Report::default();
+    let mut launch = Launch::default();
+    launch.run(&store, "host", &cases, &mut second, 1, |_| true, |_| Ok(vec![TestRun {
+        reason: None, input_gap: 0, outcome: "pass".into(), why: String::new(), output: String::new(), duration_ms: 1,
+        leftovers: vec![], rows: vec![Row::new(WT, "x", "after")], group: None,
+    }])).unwrap();
+    assert_eq!(exit_code(&second, launch.tracer_fault), 0);
+    assert!(second.pending.is_empty());
+    let index = store.registrations_of(&ids).unwrap().latest_key;
+    assert_eq!(store.observations_of(&ids).unwrap()[&("edit".to_string(), index["edit"].clone())][0].outcome, "pass");
+}
+
 #[test]
 fn a_global_fault_stops_immediately() {
     let error = RunError::Fatal("4:startup failed".into());
@@ -144,11 +169,116 @@ fn a_learned_program_is_rebuilt_and_its_test_run_again_in_the_same_invocation() 
 }
 
 #[test]
-fn a_test_that_starts_a_new_program_every_run_is_refused_never_left_to_repeat() {
+fn a_test_that_starts_a_new_program_every_run_is_left_pending_with_a_finding() {
     let failure = RunError::Learned(vec!["tool".into()]);
-    let report = fixture(&[("new", failure)], &["first", "last"], &["first", "new", "new", "new", "new", "new", "last"], 3);
-    let refusal = report.refusal.unwrap();
-    assert!(refusal.contains("new: each of its runs started a program Jin had not seen (tool)"), "{refusal}");
+    let report = fixture(&[("new", failure)], &["first", "last"], &["first", "new", "new", "new", "new", "new", "last"], 5);
+    let message = "new: each of its runs started a program Jin had not seen (tool), even after rebuilding it under the tracer and running the test again; its reads cannot be told. Make the test start the programs it builds the same way on every run.";
+    assert_eq!(report.refusal, None);
+    assert_eq!(report.findings, [message]);
+    assert_eq!(report.pending.len(), 1);
+    assert_eq!(report.pending[0].0.id, "new");
+    assert_eq!(report.pending[0].1, [message]);
+}
+
+#[test]
+fn unreported_single_test_is_an_error() {
+    let boom = TestRun {
+        reason: None, input_gap: 0, outcome: "fail".into(), why: String::new(), output: "boom".into(), duration_ms: 1,
+        leftovers: vec![], rows: vec![Row::new(WT, "new", "h")], group: None,
+    };
+    let mut bang = boom.clone();
+    bang.output = "bang".into();
+    let rows = [
+        ("unknown", Err(RunError::unknown("new")), vec!["first", "new", "last"], vec![]),
+        ("partial_one_none", Err(RunError::Partial(vec![None])), vec!["first", "new", "new", "last"], vec![]),
+        ("empty_ok", Ok(vec![]), vec!["first", "new", "last"], vec![]),
+        ("partial_empty", Err(RunError::Partial(vec![])), vec!["first", "new", "last"], vec![]),
+        ("partial_two_none", Err(RunError::Partial(vec![None, None])), vec!["first", "new", "last"], vec![]),
+        ("partial_one_kept", Err(RunError::Partial(vec![Some(boom.clone()), None])), vec!["first", "new", "last"], vec!["boom"]),
+        ("partial_two_kept", Err(RunError::Partial(vec![Some(boom), Some(bang)])), vec!["first", "new", "last"], vec!["boom", "bang"]),
+    ];
+    let mut failed = Vec::new();
+    for (label, response, expected_calls, outputs) in rows {
+        let result = std::thread::spawn(move || {
+            let store = Memory::default();
+            let mut report = Report::default();
+            let mut launch = Launch::default();
+            let calls = std::sync::Mutex::new(Vec::new());
+            let cases: Vec<_> = ["first", "new", "last"].into_iter().map(|id| {
+                (TestCase { id: id.into(), runner: "p".into(), kind: TestKind::Pytest { node: id.into() } }, vec!["new test".into()])
+            }).collect();
+            let result = launch.run(&store, "host", &cases, &mut report, 1, |_| true, |unit| {
+                let id = &unit[0].id;
+                calls.lock().unwrap().push(id.clone());
+                if id == "new" {
+                    return response.clone();
+                }
+                Ok(vec![TestRun {
+                    reason: None, input_gap: 0, outcome: "pass".into(), why: String::new(), output: String::new(), duration_ms: 1,
+                    leftovers: vec![], rows: vec![Row::new(WT, id, "h")], group: None,
+                }])
+            });
+            assert_eq!(result, Ok(()), "{label}: launch result");
+            assert_eq!(calls.into_inner().unwrap(), expected_calls, "{label}: calls");
+            assert_eq!(exit_code(&report, launch.tracer_fault), 1, "{label}: exit code");
+            assert_eq!(report.refusal, None, "{label}: refusal");
+            let ran = report.ran.iter().find(|ran| ran.case.id == "new");
+            assert!(ran.is_some(), "{label}: new must be in report.ran");
+            let ran = ran.unwrap();
+            assert_eq!(ran.outcome, "error", "{label}: reported outcome");
+            assert!(!report.pending.iter().any(|(case, _)| case.id == "new"), "{label}: new must not be pending");
+            assert_eq!(report.remaining, 0, "{label}: remaining");
+            let ids = vec!["new".to_string()];
+            let index = store.registrations_of(&ids).unwrap().latest_key;
+            let observations = store.observations_of(&ids).unwrap();
+            assert!(index.contains_key("new"), "{label}: registration");
+            let saved = observations.get(&("new".to_string(), index["new"].clone()));
+            assert!(saved.is_some(), "{label}: observation");
+            assert_eq!(saved.unwrap()[0].outcome, "error", "{label}: stored outcome");
+            if outputs.is_empty() {
+                assert_eq!(report.findings, ["unknown test new"], "{label}: findings");
+                assert!(ran.output.is_empty(), "{label}: no kept output");
+            }
+            for output in outputs {
+                assert!(ran.output.contains(output), "{label}: missing output {output}");
+            }
+        }).join();
+        if result.is_err() {
+            failed.push(label);
+        }
+    }
+    assert!(failed.is_empty(), "failed rows: {failed:?}");
+}
+
+#[test]
+fn a_gone_test_is_dropped_without_storing_a_result() {
+    let store = Memory::default();
+    let mut report = Report::default();
+    let mut launch = Launch::default();
+    let calls = std::sync::Mutex::new(Vec::new());
+    let cases = ["first", "new", "last"].map(|id| {
+        (TestCase { id: id.into(), runner: "p".into(), kind: TestKind::Pytest { node: id.into() } }, vec!["new test".into()])
+    });
+    launch.run(&store, "host", &cases, &mut report, 1, |_| true, |unit| {
+        let id = &unit[0].id;
+        calls.lock().unwrap().push(id.clone());
+        if id == "new" {
+            return Err(RunError::gone("new"));
+        }
+        Ok(vec![TestRun {
+            reason: None, input_gap: 0, outcome: "pass".into(), why: String::new(), output: String::new(), duration_ms: 1,
+            leftovers: vec![], rows: vec![Row::new(WT, id, "h")], group: None,
+        }])
+    }).unwrap();
+    assert_eq!(calls.into_inner().unwrap(), ["first", "new", "last"]);
+    assert_eq!(exit_code(&report, launch.tracer_fault), 0);
+    assert_eq!(report.ran.iter().map(|r| r.case.id.as_str()).collect::<Vec<_>>(), ["first", "last"]);
+    assert!(report.pending.is_empty());
+    assert_eq!(report.remaining, 0);
+    let ids = ["new".to_string()];
+    assert!(store.registrations_of(&ids).unwrap().latest_key.is_empty());
+    assert!(store.observations_of(&ids).unwrap().is_empty());
+    assert_eq!(report.findings, ["dropped new: the run of its file collected no test by that id, so it is gone and nothing is stored for it"]);
 }
 
 #[test]
