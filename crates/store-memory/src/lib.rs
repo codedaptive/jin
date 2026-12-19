@@ -5,6 +5,7 @@ mod history;
 mod prune;
 mod prune_receipts;
 mod receipts;
+mod save_receipt_state;
 mod registrations;
 mod replaced;
 mod sweep;
@@ -22,6 +23,7 @@ struct State {
     seq: i64,
     calls: Vec<(i64, u32, i64)>,
     receipts: Vec<(String, Receipt)>,
+    receipt_envs: HashMap<String, CallerEnv>,
     runs: BTreeMap<Key, Vec<Run>>,
     versions: HashMap<(String, Vec<Key>), i64>,
     folders: HashMap<std::path::PathBuf, Arc<Holder>>,
@@ -77,7 +79,9 @@ impl Observations for Memory {
                 let Ok(skipped) = cjin_rows::skip(run.outcome, || Ok::<_, std::convert::Infallible>([run.output]));
                 run.outcome != "pass" && !skipped
             }).map(|run| run.test).collect();
-            receipts::remove_standing_on(&mut state.receipts, &failed);
+            for id in receipts::remove_standing_on(&mut state.receipts, &failed) {
+                state.receipt_envs.remove(&id);
+            }
             sweep::sweep(state, groups);
             Ok(ids)
         })
