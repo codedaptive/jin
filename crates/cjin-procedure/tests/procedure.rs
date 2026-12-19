@@ -247,6 +247,27 @@ fn a_pending_listing_is_one_finding_and_the_call_exits_5() {
 }
 
 #[test]
+fn a_pending_listing_naming_a_gone_test_changes_no_exit() {
+    use cjin_rows::{Row, WT};
+    use cjin_store::{Inventories, Observations, SavedRun};
+    let mut repo = Repo::new();
+    repo.failing = vec!["py:a".into()];
+    let test = id("a/test_old.py");
+    let rows = [Row::new(WT, "a/test_old.py", "1")];
+    repo.store.save_inventory("py:a", "old", &rows, std::slice::from_ref(&test), &[]).unwrap();
+    repo.store.save_run(&SavedRun {
+        test: &test, key: "old", rows: &rows, duration_ms: 1, platform: "test", outcome: "pass",
+        output: "", caller: "prove", group: None,
+    }).unwrap();
+    repo.edit("a/src.py", "2");
+    let (report, proved) = repo.prove("zut", Some("a"), false, false);
+    proved.unwrap();
+    assert_eq!(report.findings.iter().filter(|f| f.contains("which no longer exists")).count(), 1, "{}", report.text());
+    assert_eq!(report.exit, 5, "{}", report.text());
+    assert_eq!(report.refusal, None, "{}", report.text());
+}
+
+#[test]
 fn unreadable_blobs_fail_the_call() {
     let mut repo = Repo::new();
     repo.edit("a/test_one.py", "2");
