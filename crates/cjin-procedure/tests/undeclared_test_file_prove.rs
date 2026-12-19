@@ -38,6 +38,7 @@ fn prove_reads_the_declaration_from_the_file_not_from_ting() {
 #[test]
 fn prove_does_not_pick_a_non_test_file_as_a_new_level_declaration() {
     let mut repo = Repo::new();
+    repo.listing_rows = true;
     let file = "a/helper.py";
     repo.states.insert(file.into(), "1".into());
     repo.base.insert(file.into(), "1".into());
@@ -54,6 +55,7 @@ fn prove_does_not_pick_a_non_test_file_as_a_new_level_declaration() {
 #[test]
 fn by_path_guess_without_a_listed_test_is_not_a_test_file() {
     let mut repo = Repo::new();
+    repo.listing_rows = true;
     let file = "a/checks_case.py";
     repo.undeclared.push(file.into());
     repo.texts.insert(file.into(), "value = 1\n".into());

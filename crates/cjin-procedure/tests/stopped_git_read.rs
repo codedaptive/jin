@@ -14,6 +14,13 @@ fn failing(read: &'static str, error: &str) -> Repo {
 }
 
 #[test]
+fn left_out_files_git_failure_is_a_git_tool_fault() {
+    let repo = failing("left_out_files", "git ls-files failed");
+    let (_, proved) = repo.prove("zut", None, false, false);
+    assert_eq!(proved.unwrap_err(), "4:git ls-files failed\ntool fault: git; slower path: the same command once git answers");
+}
+
+#[test]
 fn a_git_read_that_fails_after_a_stop_gives_the_stop_error() {
     let mut level_move = Repo::new();
     level_move.edit("a/src.py", "2");
