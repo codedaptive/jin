@@ -34,6 +34,7 @@ impl Observations for Database {
                 let failing = StoragePredicate::And(vec![
                     StoragePredicate::Or(among),
                     StoragePredicate::Neq(Column::new("observations", "outcome"), TypedValue::Text("pass".into())),
+                    StoragePredicate::Neq(Column::new("observations", "outcome"), TypedValue::Text(SKIPPED.into())),
                     StoragePredicate::Eq(Column::new("observations", "forgotten"), TypedValue::Int(0)),
                 ]);
                 let rows = store.query("observations", Some(&failing), &[], None, None).map_err(Db::kit)?;
@@ -56,7 +57,7 @@ impl Observations for Database {
         let ids: Vec<_> = runs.iter().map(|_| new_id()).collect();
         let identity = keys(&["test", "key"]);
         let rows_of = || runs.iter().flat_map(|run| run.rows.iter().chain(run.group.into_iter().flat_map(|g| g.2))).cloned().collect();
-        let failed: Vec<&str> = runs.iter().filter(|run| run.outcome != "pass").map(|run| run.test).collect();
+        let failed: Vec<&str> = runs.iter().filter(|run| failing(run.outcome)).map(|run| run.test).collect();
         self.publish("save_runs", rows_of, |inputs| {
             runs.iter().zip(&ids).map(|(run, id)| super::record::Record::prepare(run, id, inputs))
                 .collect::<Result<Vec<_>, _>>()
