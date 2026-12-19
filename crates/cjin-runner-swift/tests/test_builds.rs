@@ -148,7 +148,14 @@ fn place_records_once_and_evicts_only_oldest_valid_caches() {
     let slot = first.hold("pkg").unwrap();
     file(&slot, "product");
     let original = record();
+    file(&cache, ".tmp-dead/.cjin-lock");
+    file(&cache, ".tmp-live/.cjin-lock");
+    let live = cache.join(".tmp-live/.cjin-lock");
+    let _held = cjin_runner::HeldLock::try_hold(fs::File::open(&live).unwrap()).unwrap();
     first.place("pkg", &original);
+    assert!(!cache.join(".tmp-dead").exists());
+    assert!(live.is_file());
+    assert!(cache.join(&first_commit).join(".cjin-lock").is_file());
     let marker = cache.join(&first_commit).join(".cjin-origin");
     let text = fs::read_to_string(&marker).unwrap();
     let mut expected = original.clone();
@@ -201,6 +208,59 @@ fn hold_refills_an_interrupted_slot() {
     assert!(!slot.join("stray").exists());
     assert!(!slot.join(FILLING).exists());
     assert!(slot.join("product").is_file());
+    assert!(next.started("pkg").unwrap().contains(&format!("started from the cache of commit {commit}")));
+}
+
+#[cfg(unix)]
+#[test]
+fn hold_refills_after_filler_is_killed() {
+    use std::{env, os::unix::process::ExitStatusExt, thread, time::Instant};
+
+    let commit = "a".repeat(40);
+    if let Some(root) = env::var_os("JIN_FILL_CHILD") {
+        let sandbox = Path::new(&root);
+        TestBuilds::new(sandbox, sandbox, Some(commit)).hold("pkg").unwrap();
+        return;
+    }
+
+    let dir = Sandbox::new();
+    let first = TestBuilds::new(&dir.0, &dir.0, Some(commit.clone()));
+    let slot = first.hold("pkg").unwrap();
+    file(&slot, "product");
+    first.place("pkg", &record());
+    drop(first);
+    fs::remove_file(slot.join("product")).unwrap();
+    let blocker = dir.0.join("swift/cache/pkg").join(&commit).join("blocker");
+    assert!(Command::new("mkfifo").arg(&blocker).status().unwrap().success());
+    let mut child = Command::new(env::current_exe().unwrap())
+        .args(["--exact", thread::current().name().unwrap()])
+        .env("JIN_FILL_CHILD", &dir.0)
+        .spawn().unwrap();
+    let deadline = Instant::now() + Duration::from_secs(30);
+    let filling = slot.join(FILLING);
+    let partial = slot.join("blocker");
+    while !filling.exists() || !partial.is_file() {
+        if let Some(status) = child.try_wait().unwrap() {
+            panic!("filler exited before blocking on the FIFO: {status}");
+        }
+        if Instant::now() >= deadline {
+            child.kill().unwrap();
+            child.wait().unwrap();
+            panic!("filler did not reach the FIFO in slot 0 within 30 seconds");
+        }
+        thread::yield_now();
+    }
+    child.kill().unwrap();
+    assert_eq!(child.wait().unwrap().signal(), Some(9));
+    assert!(filling.exists());
+    fs::remove_file(blocker).unwrap();
+
+    let next = TestBuilds::new(&dir.0, &dir.0, Some(commit.clone()));
+    assert_eq!(next.hold("pkg").unwrap(), slot);
+    assert!(slot.ends_with("pkg/0"));
+    assert!(!filling.exists());
+    assert!(!partial.exists());
+    assert_eq!(fs::read(slot.join("product")).unwrap(), b"built");
     assert!(next.started("pkg").unwrap().contains(&format!("started from the cache of commit {commit}")));
 }
 
