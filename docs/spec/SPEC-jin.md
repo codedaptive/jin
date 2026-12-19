@@ -1249,7 +1249,9 @@ reason it gave and the tests whose results stand without those reads. [r59, answ
 
 11.6 Tests that cannot be listed are unknown, never absent. When a root's tests cannot be listed, `prove`, `proven`
 and `--plan` say why and never print "no test" for it. They go on with the other roots, and a node whose tests are
-in that root does not hold. Why it cannot be listed decides the exit (rule 9.1). [r78, Bob]
+in that root does not hold. Why it cannot be listed decides what it adds to the exit, below. Rule 9.1 orders that
+with everything else the call met, so a test that failed in the same call makes it a stop (exit 1) even where the
+listing's reason is a tool fault, and the fault is still named. [r78, Bob]
 
 A node that does not hold for this reason still runs what it picked in the roots that were listed, and their results
 are kept as usual; `--plan` lists them too. Its tests in the root that cannot be listed are not known, so no other
