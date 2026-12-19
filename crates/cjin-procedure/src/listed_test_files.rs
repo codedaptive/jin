@@ -19,7 +19,7 @@ impl ListedTestFiles {
                 for path in paths {
                     if !sources.contains_key(path) {
                         let source = format!("{}:{path}", config.name);
-                        sources.insert(path, inventory_members(world, config, &source)?);
+                        sources.insert(path, inventory_members(world, config, &source, files)?);
                     }
                     let Some(members) = &sources[path] else { continue };
                     listed.answered.insert(file.clone());
@@ -32,6 +32,21 @@ impl ListedTestFiles {
         Ok(listed)
     }
 
+    pub fn place<'a>(
+        members: &mut BTreeSet<String>, runner: &dyn cjin_runner::Runner, case: &TestCase,
+        file: &str, files: impl Iterator<Item = &'a String>,
+    ) -> Known {
+        if let Some(folder) = file.strip_suffix('/') {
+            members.extend(files.filter(|f| path_within(folder, f) && runner.may_hold(case, f) != Some(false)).cloned());
+            return Known::NoTest;
+        }
+        let known = listed_as(case, file, runner);
+        if known == Known::Test {
+            members.insert(file.to_string());
+        }
+        known
+    }
+
     pub fn possible(&self, file: &str) -> bool {
         self.members.contains(file) || !self.answered.contains(file)
     }
@@ -42,7 +57,7 @@ fn ancestors<'a>(root: &'a str, file: &'a str) -> impl Iterator<Item = &'a str> 
         .chain(std::iter::once(file)).filter(|path| path.len() > root.len()))
 }
 
-fn inventory_members(world: &World, config: &RunnerConfig, source: &str) -> Result<Option<BTreeSet<String>>, String> {
+fn inventory_members(world: &World, config: &RunnerConfig, source: &str, files: &BTreeSet<String>) -> Result<Option<BTreeSet<String>>, String> {
     let Some(inventory) = cjin_discovery::matching_inventory(world.store, source, &|row| world.rows.current(row))? else {
         return Ok(None);
     };
@@ -51,9 +66,7 @@ fn inventory_members(world: &World, config: &RunnerConfig, source: &str) -> Resu
     for id in inventory.tests.iter().chain(&inventory.ignored) {
         let Some(case) = TestCase::parse(id, config) else { continue };
         let file = runner.file_of(&case)?;
-        if listed_as(&case, &file, runner) == Known::Test {
-            members.insert(file);
-        }
+        ListedTestFiles::place(&mut members, runner, &case, &file, files.iter());
     }
     Ok(Some(members))
 }
