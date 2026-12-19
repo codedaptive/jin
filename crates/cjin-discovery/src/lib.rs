@@ -1,3 +1,4 @@
+mod gone_tests;
 mod missing_store;
 pub use missing_store::MissingStore;
 
@@ -12,13 +13,14 @@ use cjin_store::Store;
 #[derive(Default, Debug)]
 pub struct Refused {
     pub failed: Vec<String>,
+    pub faulted: Vec<(String, String)>,
     pub pending: Vec<(TestCase, Vec<String>)>,
     pub messages: Vec<String>,
     pub findings: Vec<String>,
-    pub tracer_fault: bool,
     pub fatal: Option<String>,
     pub store: Option<String>,
     pub visited: Vec<String>,
+    pub stopped: Option<(String, String)>,
 }
 
 pub fn discover_all<'a>(
@@ -47,7 +49,7 @@ pub fn discover_all<'a>(
         }
     }
     prebuild(&to_build);
-    for runner in configs {
+    'walk: for runner in configs {
         for root in runner.roots.iter().map(|r| &r.path) {
             let source = format!("{}:{root}", runner.name);
             refused.visited.push(source.clone());
@@ -58,14 +60,34 @@ pub fn discover_all<'a>(
                     let found = match select(&runner.kind).list(runner, root) {
                         Ok(found) => found,
                         Err(ListingError::Fatal(error)) => {
-                            if error.starts_with("4:") { return Err(error); }
+                            if error.starts_with("4:") && (cjin_runner::stop_requested()
+                                || cjin_runner::deadline().is_some_and(|end| std::time::Instant::now() >= end)) {
+                                return Err(error);
+                            }
                             refused.failed.push(source.clone());
+                            if let Some(message) = error.strip_prefix("4:") {
+                                refused.faulted.push((source.clone(), message.to_owned()));
+                                continue;
+                            }
                             refused.messages.push(format!("{source}: {}", error.trim_start_matches("3:")));
-                            let cause = gone_files(current, db, &db.inventories_of(&source)?, error);
-                            refused.fatal.get_or_insert(cause);
+                            let cause = match error.strip_prefix("1:") {
+                                Some(build) => match gone_files(current, db, &db.inventories_of(&source)?, build.to_owned()) {
+                                    cause if cause.starts_with("1:") => cause,
+                                    cause => format!("1:{cause}"),
+                                },
+                                None => error,
+                            };
+                            refused.fatal.get_or_insert_with(|| listing_cause(cause));
                             continue;
                         }
-                        Err(ListingError::Pending { message, tracer_fault, mut tests }) => {
+                        Err(stop @ ListingError::Pending { .. }) if stop.stopped() => {
+                            let (ListingError::Pending { message, .. } | ListingError::Fatal(message)) = stop;
+                            refused.failed.push(source.clone());
+                            refused.messages.push(format!("{source}: {message}"));
+                            refused.stopped = Some((source.clone(), message));
+                            break 'walk;
+                        }
+                        Err(ListingError::Pending { message, mut tests, .. }) => {
                             refused.failed.push(source.clone());
                             let stored = db.inventories_of(&source)?;
                             let mut known = stored.clone();
@@ -79,10 +101,10 @@ pub fn discover_all<'a>(
                             } else {
                                 let reason = format!("{source}: {diagnosis}");
                                 refused.messages.push(reason.clone());
-                                refused.tracer_fault |= tracer_fault;
                                 reason
                             };
-                            tests.extend(stored.into_iter().flat_map(|inv| inv.tests));
+                            let gone = gone_tests::gone_tests(select(&runner.kind), runner, &stored, current)?;
+                            tests.extend(stored.into_iter().flat_map(|inv| inv.tests).filter(|id| !gone.contains(id)));
                             let mut seen = std::collections::BTreeSet::new();
                             refused.pending.extend(tests.iter().filter(|id| seen.insert(*id))
                                 .filter_map(|id| TestCase::parse(id, runner)).map(|case| (case, vec![reason.clone()])));
@@ -100,6 +122,18 @@ pub fn discover_all<'a>(
     }
     refused.store = missing.said();
     Ok((tests, relisted, ignored.into_iter().collect(), refused))
+}
+
+fn listing_cause(cause: String) -> String {
+    if cause.starts_with("1:") {
+        return cause;
+    }
+    let text = cause.trim_start_matches("3:");
+    if cjin_cases::ToolFault::from_text(text).is_some() {
+        format!("4:{text}")
+    } else {
+        cjin_cases::ToolFault::internal().error(text)
+    }
 }
 
 fn enclosing(root: &str) -> Vec<String> {
