@@ -47,6 +47,7 @@ mod producer_error;
 mod products;
 mod rebuild;
 mod provenance;
+mod owner;
 mod unit_reads;
 mod kept_build_reads;
 mod units_untracked;

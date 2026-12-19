@@ -272,8 +272,8 @@ impl Runner for Swift<'_> {
         if targets.is_empty() {
             return Ok(Discovery { rows, tests: Vec::new(), ignored: Vec::new() });
         }
-        let (_, built) = self.build(runner, &package, "listing-timeout")?;
-        let mut untracked: BTreeSet<String> = built.into_values().flatten().collect();
+        let (_, read) = self.build(runner, &package, "listing-timeout")?;
+        let mut untracked: BTreeSet<String> = read.into_values().flatten().collect();
         let swift = self.swift(Some(runner));
         let listed = self.listed_now(&swift, &self.scratch(&package.root).map_err(pending)?, &package.root)
             .map_err(|e| if e.starts_with("4:") { ListingError::Fatal(e) } else { pending(e) })?;
