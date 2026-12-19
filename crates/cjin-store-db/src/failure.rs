@@ -6,7 +6,7 @@ impl Database {
         self.3.get_or_init(|| {
             let why = error.to_string();
             Unusable::of(&why).unwrap_or_else(|| Unusable::new(format!(
-                "{call}: {why}; the tests it would have answered run fresh"
+                "{call}: {why}"
             )))
         }).to_string()
     }
