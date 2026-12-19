@@ -13,7 +13,7 @@ use std::fs;
 use std::time::{Duration, Instant};
 
 #[test]
-fn a_swift_listing_past_its_bound_is_a_listing_timeout_tool_fault() {
+fn a_swift_listing_stopped_at_the_bound_is_left_pending() {
     let tmp = tempfile::tempdir().unwrap();
     let top = tmp.path().canonicalize().unwrap();
     let visible = tree(&top, &[
@@ -45,9 +45,9 @@ fn a_swift_listing_past_its_bound_is_a_listing_timeout_tool_fault() {
     let calls = fs::read_to_string(log).unwrap();
     assert!(calls.contains("build --build-tests"), "{calls}");
     assert!(calls.contains("test list"), "{calls}");
-    assert!(matches!(&error, ListingError::Fatal(_)), "expected a fatal listing timeout, got {error:?}");
-    if let ListingError::Fatal(message) = error {
-        assert!(message.starts_with("4:"), "{message}");
-        assert!(message.contains("was stopped at the bound"), "{message}");
-    }
+    let ListingError::Pending { message, .. } = error else {
+        panic!("expected a pending listing, got {error:?}");
+    };
+    assert!(!message.starts_with("4:"), "{message}");
+    assert!(message.contains("was stopped at the bound"), "{message}");
 }

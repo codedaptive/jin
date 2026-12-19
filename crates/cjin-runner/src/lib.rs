@@ -10,6 +10,8 @@ mod sweep_unplaced;
 #[cfg(test)]
 mod sweep_unplaced_tests;
 pub use sweep_unplaced::sweep_unplaced;
+mod at_bound;
+pub use at_bound::at_bound;
 mod bounded;
 mod clone_folder;
 pub use clone_folder::clone_folder;
@@ -132,16 +134,5 @@ impl TestRun {
 mod run_error;
 pub use run_error::RunError;
 
-/// A refused source may name tests for diagnostics, never for proof.
-#[derive(Debug, Clone)]
-pub enum ListingError {
-    Fatal(String),
-    Pending { message: String, tracer_fault: bool, tests: Vec<String> },
-}
-
-impl From<String> for ListingError {
-    /// Build and infrastructure failures stop discovery.
-    fn from(error: String) -> Self {
-        Self::Fatal(error)
-    }
-}
+mod listing_error;
+pub use listing_error::ListingError;
