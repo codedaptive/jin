@@ -1,21 +1,27 @@
 use super::*;
-use std::collections::{BTreeSet, HashSet};
+use std::collections::BTreeSet;
+
+fn newest_keys<'a>(entries: impl Iterator<Item = (&'a Key, i64)>) -> impl Iterator<Item = &'a Key> {
+    let mut latest = HashMap::new();
+    for (id, time) in entries {
+        match latest.get_mut(&id.0) {
+            Some((t, best)) if time == *t => {
+                if *best != Some(id) {
+                    *best = None;
+                }
+            }
+            Some((t, _)) if time < *t => {}
+            _ => { latest.insert(&id.0, (time, Some(id))); }
+        }
+    }
+    latest.into_values().filter_map(|(_, key)| key)
+}
+
 impl RegistrationIndex for Memory {
     fn latest_keys(&self, tests: &[String]) -> Result<HashMap<String, String>, String> {
         self.access("latest_keys", true, |state| {
-            let wanted: HashSet<_> = tests.iter().collect();
-            let mut latest = HashMap::new();
-            for ((test, key), &(_, time)) in &state.index {
-                if !wanted.contains(test) {
-                    continue;
-                }
-                match latest.get_mut(test) {
-                    Some((t, best)) if time == *t => *best = None,
-                    Some((t, _)) if time < *t => {}
-                    _ => { latest.insert(test, (time, Some(key))); }
-                }
-            }
-            Ok(latest.into_iter().filter_map(|(test, (_, key))| key.map(|k| (test.clone(), k.clone()))).collect())
+            let entries = selected(&state.index, Some(tests)).map(|(id, &(_, time))| (id, time));
+            Ok(newest_keys(entries).cloned().collect())
         })
     }
     fn registrations_of(&self, tests: &[String]) -> Result<Registrations, String> {
@@ -55,17 +61,19 @@ impl Memory {
 impl Memory {
     fn registrations_where(state: &State, tests: Option<&[String]>) -> Result<Registrations, String> {
         let mut out = Registrations::default();
-        let mut latest = HashMap::new();
-        for ((test, key), rows) in selected(&state.rows, tests) {
+        let entries = selected(&state.rows, tests).map(|(id, rows)| {
+            let (test, key) = id;
             out.by_test.entry(test.clone()).or_default().insert(key.clone(), rows.clone());
-            let (duration, time) = state.index[&(test.clone(), key.clone())];
-            let prev = latest.entry(test).or_insert(0);
-            if time > *prev {
-                *prev = time;
-                out.latest_key.insert(test.clone(), key.clone());
-                out.duration_ms.insert(test.clone(), duration);
-            }
+            (id, state.index[id].1)
+        });
+        for id in newest_keys(entries) {
+            out.latest_key.insert(id.0.clone(), id.1.clone());
+            out.duration_ms.insert(id.0.clone(), state.index[id].0);
         }
         Ok(out)
     }
 }
+
+#[cfg(test)]
+#[path = "registrations_tests.rs"]
+mod tests;
