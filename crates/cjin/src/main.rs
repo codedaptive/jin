@@ -3,6 +3,9 @@
 //! 5 work remains.
 
 mod context;
+mod missing_reads;
+mod store_call;
+mod with_store;
 mod prove;
 mod protected_note;
 #[cfg(test)]
