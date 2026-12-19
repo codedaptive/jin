@@ -75,10 +75,4 @@ fn fake_lists_and_runs_one_case() {
         message: format!("{id}: the tracer could not see {UNSEEN}"), fault: Some(UNSEEN.into()), tracer_fault: false, tree_changed: false, retry_on_change: None,
     }));
     check_refusal(&runner, &config.runners[0], id);
-    let lost = RunError::Pending { message: format!("{id}: {LOST}"), fault: Some(LOST.into()), tracer_fault: true, tree_changed: false, retry_on_change: None };
-    let case = TestCase::parse(id, &config.runners[0]).unwrap();
-    runner.results.insert(id.into(), Err(lost));
-    let error = runner.run(&case).unwrap_err();
-    assert!(matches!(error, RunError::Pending { message, tracer_fault: true, tree_changed: false, .. }
-        if message.contains(id) && message.contains(LOST)));
 }

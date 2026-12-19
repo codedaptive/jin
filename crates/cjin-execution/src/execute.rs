@@ -60,8 +60,7 @@ pub fn execute(
     };
     ctx.evaluator.forget();
     let mut shared = std::collections::BTreeSet::new();
-    let mut derived = Vec::new();
-    let mut built = Vec::new();
+    let (mut derived, mut built) = (Vec::new(), Vec::new());
     let (mut changed, mut refusal) = (None, None);
     let scans = classify(super::TraceInputs {
         code: run.code, stop, named: &run.named, processes: &run.processes, created: &run.created,
@@ -75,6 +74,13 @@ pub fn execute(
     inputs.extend(read.untracked.iter().map(|file| ctx.evaluator.now(cjin_rows::WT, file)));
     let edited = changed.or_else(|| super::changes::edited(ctx, &inputs, &read.outputs, &run, started));
     let refusal = refusal.or_else(|| read.untracked.first().map(|file| super::untracked_read(&case.id, file)));
+    let met = super::take_protected(&mut causes);
+    for entry in causes {
+        untraced(&entry);
+    }
+    if let Err(error) = scans {
+        untraced(&super::scan_fault(&program, &run, &error));
+    }
     if !stopped || stop.is_some() {
         let checked = super::check::observations(&case.id, &run.leftovers, edited.as_deref(), refusal,
             || super::changes::snapshot(ctx, &inputs, edited.as_deref()));
@@ -84,14 +90,8 @@ pub fn execute(
         if let Err(error) = checked {
             return Err(Refused { error, inputs });
         }
-        for program in super::take_protected(&mut causes) {
+        for program in met {
             protected(&program);
-        }
-        for entry in causes {
-            untraced(&entry);
-        }
-        if let Err(error) = scans {
-            untraced(&super::scan_fault(&program, &run, &error));
         }
     }
     let leftovers = read.outputs.into_iter()
