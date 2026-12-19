@@ -36,7 +36,11 @@ impl Runner for Cargo<'_> {
         let ctx = &self.ctx;
         let build = self.build_with_dep_info(root, "listing-timeout")?;
         let mut listed = BinaryListings::default();
-        let pending = |message, tests| ListingError::Pending { message, tracer_fault: false, tests };
+        let pending = |message: String, tests| if message.starts_with("4:") {
+            ListingError::Fatal(message)
+        } else {
+            ListingError::Pending { message, tracer_fault: false, tests }
+        };
         let missing_dep_info = |message, tests| ListingError::Pending { message, tracer_fault: true, tests };
         if let Some(why) = &build.unknown {
             return Err(missing_dep_info(why.clone(), Vec::new()));
@@ -88,7 +92,7 @@ impl Runner for Cargo<'_> {
         if listing_untracked(&mut rows, &build.untracked, ctx.tracked, ctx.evaluator) {
             self.keep_places(root, &listed.tests, &rows).map_err(|e| pending(e, Vec::new()))?;
         }
-        Ok((Discovery { rows, tests: listed.tests, ignored: listed.ignored }, listed.uncollected))
+        Ok((Discovery { rows, tests: listed.tests, ignored: listed.ignored, needs_features: build.needs_features.clone() }, listed.uncollected))
     }
 
     fn run_file(&self, cases: &[&TestCase]) -> Result<Vec<TestRun>, RunError> {

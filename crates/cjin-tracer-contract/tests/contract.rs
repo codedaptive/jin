@@ -35,6 +35,21 @@ fn returns_exit_output_and_opened_path() {
 }
 
 #[test]
+fn trace_reports_whether_the_program_is_installed() {
+    let tmp = tempfile::tempdir().unwrap();
+    let missing = tmp.path().join("no-such-program");
+    let rows = [
+        (missing.to_str().unwrap(), true, None),
+        ("true", false, Some(0)),
+    ];
+    for (program, not_installed, code) in rows {
+        let run = Procio.trace(program, &[], tmp.path(), &[], &[], Duration::from_secs(5), None);
+        assert_eq!(run.not_installed, not_installed, "{program}: {}", run.why);
+        assert_eq!(run.code, code, "{program}: {}", run.why);
+    }
+}
+
+#[test]
 fn real_process_reports_ownership_of_the_read() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().parent().unwrap();
     check(&Procio, root, "LICENSE", "MIT License");

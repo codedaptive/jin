@@ -59,7 +59,7 @@ impl Tracer for Procio {
             },
         };
         cmd.env.push(("TMPDIR".into(), tmp.clone().into_os_string()));
-        let log = std::env::temp_dir().join(format!("cjin-run-{}-{n}.log", std::process::id()));
+        let log = procio::temp_folder().join(format!("cjin-run-{}-{n}.log", std::process::id()));
         let spec = RunSpec {
             cmd,
             log: log.clone(),
@@ -121,6 +121,7 @@ impl Tracer for Procio {
                 Outcome::KilledByOther { signal } => Some(signal),
                 _ => None,
             },
+            not_installed: matches!(run.report.outcome, Outcome::NotInstalled),
             told: matches!(run.report.outcome, Outcome::Told),
             over_limit: matches!(run.report.outcome, Outcome::OverLimit),
             quiet: quiet.is_some() && matches!(run.report.outcome, Outcome::Hung),

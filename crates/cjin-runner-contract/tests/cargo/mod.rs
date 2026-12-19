@@ -57,6 +57,34 @@ codegen-units = 1
 }
 
 #[test]
+fn cargo_listing_preserves_fatal_metadata_fault() {
+    use cjin_runner::ListingError;
+    use std::os::unix::fs::PermissionsExt;
+
+    if !review_k12::isolated("cargo::cargo_listing_preserves_fatal_metadata_fault") {
+        return;
+    }
+    fixture("cargo", &[], |ctx| {
+        let top = ctx.evaluator.top();
+        prepare(top);
+        let config = &ctx.config.runners[0];
+        let cargo = Cargo::new(ctx).listing_only();
+        cargo.prebuild_cargo(&["sample".into()]);
+        fs::write(top.join("Cargo.toml"), "[workspace]\nmembers=['sample']\n").unwrap();
+        let tool = top.join("cargo-fault");
+        fs::write(&tool, "#!/bin/sh\nprintf '!'\n").unwrap();
+        fs::set_permissions(&tool, fs::Permissions::from_mode(0o755)).unwrap();
+        env::set_var("CARGO", &tool);
+        let error = match cargo.list(config, "sample") {
+            Err(error) => error,
+            Ok(_) => panic!("listing unexpectedly succeeded"),
+        };
+        assert!(matches!(&error, ListingError::Fatal(message)
+            if message == "4:cargo metadata: expected value at line 1 column 1"), "{error:?}");
+    });
+}
+
+#[test]
 fn cargo_lists_and_runs_one_case() {
     if env::var_os("JIN_CARGO_FIXTURE").is_none() {
         let bin = Path::new(env!("CARGO")).parent().unwrap();
@@ -179,15 +207,18 @@ fn validated_copy_and_doctest_commands(ctx: Execution) {
     assert!(copy.metadata().unwrap().permissions().readonly());
     assert_eq!(calls[0].args, ["one", "--exact", "--include-ignored", "--test-threads=1"]);
     assert_eq!(calls[0].cwd, top.join("sample"));
-    assert_eq!(calls[0].env, [("CARGO_MANIFEST_DIR".into(), top.join("sample").display().to_string())]);
+    let homes: Vec<(String, String)> = [("CARGO_HOME", ".cargo"), ("RUSTUP_HOME", ".rustup")]
+        .map(|(key, default)| (key.into(), env::var(key).unwrap_or_else(|_| format!("{}/{default}", env::var("HOME").unwrap()))))
+        .into();
+    let manifest = ("CARGO_MANIFEST_DIR".to_string(), top.join("sample").display().to_string());
+    assert_eq!(calls[0].env, [vec![manifest], homes.clone()].concat());
     assert_eq!(calls[1].program, env!("CARGO"));
     assert_eq!(&calls[1].cwd, top);
     assert_eq!(calls[1].args, ["test", "--doc", "--manifest-path", top.join("sample/Cargo.toml").to_str().unwrap(), "--", "1)"]);
     assert!(calls[1].env.contains(&("CARGO_TARGET_DIR".into(), target.display().to_string())));
     assert!(calls[1].env.contains(&("CARGO_INCREMENTAL".into(), "0".into())));
-    for (key, default) in [("CARGO_HOME", ".cargo"), ("RUSTUP_HOME", ".rustup")] {
-        let expected = env::var(key).unwrap_or_else(|_| format!("{}/{default}", env::var("HOME").unwrap()));
-        assert!(calls[1].env.contains(&(key.into(), expected)));
+    for home in homes {
+        assert!(calls[1].env.contains(&home));
     }
 }
 

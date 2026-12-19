@@ -40,6 +40,7 @@ pub(crate) struct Run<'a> {
     pub failed: BTreeSet<String>,
     pub uncovered: BTreeSet<String>,
     pub ignored: BTreeSet<String>,
+    pub needs_features: BTreeSet<String>,
     pub unsettled: BTreeSet<String>,
     pub spared: BTreeMap<(String, String), Vec<(cjin_cases::TestCase, cjin_report::Answer)>>,
 }
@@ -104,7 +105,7 @@ fn attempt(world: &World, missing: &MissingStore, bound: &BoundedRows, ask: &Ask
         missing,
         world, ask, scope, decided: BTreeMap::new(), order: Vec::new(), listed: BTreeMap::new(), unlisted: Vec::new(), prepared: BTreeMap::new(), product: BTreeSet::new(),
         proved: Proved::default(), wants: BTreeMap::new(), failed: BTreeSet::new(), uncovered: BTreeSet::new(), unsettled,
-        named: BTreeSet::new(),
+        named: BTreeSet::new(), needs_features: BTreeSet::new(),
         spared: BTreeMap::new(), left: BTreeMap::new(),
     };
     if let Err(error) = run.walk(report) {
@@ -171,6 +172,7 @@ impl Run<'_> {
         self.uncovered = crate::refuse_uncovered::refuse_uncovered(self.world, &self.scope, report)?;
         if self.ask.plan {
             report_ignored(self, report)?;
+            report_needs_features(self, report);
             self.report_plan(report)?;
             return self.check_placement();
         }
@@ -180,6 +182,7 @@ impl Run<'_> {
         let borrowed: Vec<(String, String, &Selection)> = picks.iter().map(|(i, l, s)| (i.clone(), l.clone(), s)).collect();
         self.list(&borrowed, report)?;
         report_ignored(self, report)?;
+        report_needs_features(self, report);
         self.check_placement()?;
         if !self.ask.include_ignored {
             for (id, level, picked) in &picks {
@@ -378,6 +381,11 @@ fn report_ignored(run: &Run, report: &mut Report) -> Result<(), String> {
     }
     report.findings.extend(crate::ignored_line::ignored_line(count));
     Ok(())
+}
+
+fn report_needs_features(run: &Run, report: &mut Report) {
+    let names: Vec<String> = run.needs_features.iter().cloned().collect();
+    report.findings.extend(crate::needs_features_line::needs_features_line(&names));
 }
 
 fn not_yet_known(id: &str, level: &str, files: &[&str]) -> String {

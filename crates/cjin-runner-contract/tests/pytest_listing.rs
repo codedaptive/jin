@@ -61,6 +61,42 @@ fn list_obeys_pytest_collection_rules_for_root_and_picked_files() {
     });
 }
 
+#[cfg(unix)]
+#[test]
+fn list_reports_missing_tools() {
+    use std::os::unix::fs::PermissionsExt;
+
+    fixture("pytest", &[], |ctx| {
+        let script = ctx.evaluator.top().join("python-output");
+        let rows = [
+            ("./cjin-missing-python3", None, Some("4:./cjin-missing-python3 is not installed\ntool fault: tool-missing; slower path: ./cjin-missing-python3 installed, then the same command")),
+            ("./cjin-missing-custom", None, Some("4:./cjin-missing-custom is not installed\ntool fault: tool-missing; slower path: ./cjin-missing-custom installed, then the same command")),
+            ("./python-output", Some("CJIN_TOOL_MISSING pytest"), Some("4:pytest is not installed\ntool fault: tool-missing; slower path: pytest installed, then the same command")),
+            ("./python-output", Some("collection failed"), None),
+            ("./python-output", Some("prefix CJIN_TOOL_MISSING pytest suffix"), None),
+        ];
+        let mut failures = Vec::new();
+        for (program, output, expected) in rows {
+            if let Some(output) = output {
+                std::fs::write(&script, format!("#!/bin/sh\nprintf '%s\\n' '{output}'\nexit 1\n")).unwrap();
+                std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+            }
+            let mut config = ctx.config.runners[0].clone();
+            config.program = Some(program.into());
+            let result = Pytest::new(ctx).list(&config, "sample");
+            let matched = match (&result, expected) {
+                (Err(ListingError::Fatal(message)), Some(expected)) => message == expected,
+                (Err(ListingError::Pending { .. }), None) => true,
+                _ => false,
+            };
+            if !matched {
+                failures.push(format!("{program} {output:?}: expected {expected:?}, got {:?}", result.err()));
+            }
+        }
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
+    });
+}
+
 #[test]
 fn list_reports_listing_deadline_when_unbounded() {
     fixture("pytest", &[], |ctx| {

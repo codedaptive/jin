@@ -29,6 +29,8 @@ pub(crate) unsafe extern "C" fn hook_posix_spawn(
             if sub.as_ref().is_some_and(|s| s.failure.is_some() && !s.untraced) {
                 record_exec(config, std::process::id(), path, sub.as_ref());
             }
+            let folder = crate::start_folder::start_folder(actions);
+            crate::record_args::record_args(config, path, sub.as_ref(), argv, folder.as_deref());
         }
     });
     let untraced = sub.as_ref().is_some_and(|s| s.untraced);
@@ -56,8 +58,6 @@ pub(crate) unsafe extern "C" fn hook_posix_spawn(
         quietly(|| {
             if let Some(config) = current_config() {
                 record_exec(config, started as u32, path, sub.as_ref());
-                let folder = crate::start_folder::start_folder(actions);
-                crate::record_args::record_args(config, path, sub.as_ref(), argv, folder.as_deref());
                 if untraced {
                     return;
                 }
