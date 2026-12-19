@@ -1,5 +1,6 @@
 // codechi:test rit
 mod stored_file;
+mod plan_places;
 mod grouped;
 mod cargo;
 mod python;
@@ -64,6 +65,27 @@ fn check_fault(runner: &dyn Runner, config: &RunnerConfig, id: &str, cause: &str
 fn check_refusal(runner: &dyn Runner, config: &RunnerConfig, id: &str) {
     let error = runner.run(&TestCase::parse(id, config).unwrap()).unwrap_err();
     assert!(matches!(error, RunError::Pending { message, tracer_fault: false, tree_changed: false, .. } if message.contains(UNSEEN)));
+}
+
+#[test]
+fn plan_places_starts_no_program() {
+    use std::{env, fs, os::unix::fs::PermissionsExt, path::Path, process::Command};
+
+    if let Some(driver) = env::var_os("JIN_PLAN_PLACES_DRIVER") {
+        return plan_places::check(Path::new(&driver));
+    }
+    let tmp = tempfile::tempdir().unwrap();
+    let driver = tmp.path().canonicalize().unwrap().join("driver");
+    fs::write(&driver, "#!/bin/sh\n: > \"$0.started\"\n").unwrap();
+    fs::set_permissions(&driver, fs::Permissions::from_mode(0o700)).unwrap();
+    let output = Command::new(env::current_exe().unwrap())
+        .args(["--exact", "plan_places_starts_no_program"])
+        .env("CARGO", &driver)
+        .env("JIN_PLAN_PLACES_DRIVER", &driver)
+        .output().unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert!(String::from_utf8_lossy(&output.stdout).contains("1 passed"), "{output:?}");
+    assert!(!driver.with_extension("started").exists());
 }
 
 #[test]

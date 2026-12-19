@@ -7,6 +7,10 @@ use std::collections::{BTreeMap, BTreeSet};
 impl Runner for Cargo<'_> {
     fn ting_not_ready(&self) -> Option<cjin_ting::TingError> { self.ting_failed.get().cloned() }
 
+    fn plan_places(&self, runner: &RunnerConfig, root: &str, ids: &[String]) -> Vec<String> {
+        self.plan_placed(runner, root, ids)
+    }
+
     fn file_of(&self, case: &TestCase) -> Result<String, String> {
         self.test_file(case)
     }
@@ -56,7 +60,8 @@ impl Runner for Cargo<'_> {
                 .ok_or_else(|| pending(artifacts::Artifacts::missing_harness(binary), listed.tests.clone()))?);
             let names = cargo_list(binary, &top.join(root)).map_err(|e| pending(e, listed.tests.clone()))?;
             let (kind, name) = target.split_once('/').unwrap_or_default();
-            let source = target_src(&targets, top, kind, name).unwrap_or_else(|| {
+            let found = target_src(&targets, top, kind, name);
+            let source = found.clone().unwrap_or_else(|| {
                 cjin_cases::path_join(root, if kind == "test" { "tests" } else { "src" })
             });
             listed.add(&format!("{}:{root}/{target}", runner.name), source, names);
@@ -70,6 +75,7 @@ impl Runner for Cargo<'_> {
                 self.modules.lock().unwrap_or_else(|e| e.into_inner())
                     .extend(files.iter().filter(|f| f.ends_with(".rs") && !normal.contains(*f)).cloned());
             }
+            self.keep_compiled(root, target, &files, found.as_deref());
             compiled.insert(target.clone(), files);
             rows.extend(read);
         }

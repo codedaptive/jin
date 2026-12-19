@@ -2,6 +2,7 @@
 mod build_fails;
 mod build_folders;
 mod fake;
+mod plan_places;
 mod k12;
 mod k13;
 use super::*;
