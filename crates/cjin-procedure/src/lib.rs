@@ -1,15 +1,22 @@
 mod answer_of;
 mod ask;
+mod bounded_rows;
+mod bounded_rows_source;
 mod cases;
 mod claimed;
+mod current_declared;
 mod declaration;
 mod declaration_edits;
+mod declared;
 mod declared_level;
 mod declared_levels;
 mod dropped;
 mod empty;
 mod failing;
 mod forget_reached;
+mod git_read_error;
+#[cfg(test)]
+mod git_read_error_tests;
 mod header_declaration;
 mod holds;
 mod ignored;
@@ -30,6 +37,7 @@ mod mark_left;
 #[cfg(test)]
 mod mark_left_tests;
 mod path_of;
+mod picked_input;
 mod proved;
 mod prove;
 mod proven;
@@ -47,13 +55,23 @@ mod scope;
 mod select;
 mod size;
 mod stored_answer;
+mod stored_result;
 mod spare;
 mod spareable;
 mod split;
+mod stop_ending;
+#[cfg(test)]
+mod stop_ending_tests;
 mod stored;
+mod unbuilt;
+mod target_contains;
+mod ting_error;
 mod tracked_files;
 #[cfg(test)]
 mod tracked_files_tests;
+mod left_out_folders;
+#[cfg(test)]
+mod left_out_folders_tests;
 mod undeclared_test_file;
 mod unknown_level;
 #[cfg(test)]
@@ -63,22 +81,27 @@ mod unsettled_among;
 mod unzoned_level;
 #[cfg(test)]
 mod unzoned_level_tests;
-mod usable;
+mod wide_reason;
 #[cfg(test)]
-mod usable_tests;
+mod wide_reason_tests;
 mod world;
 mod write;
+#[cfg(test)]
+#[path = "bounded_rows_tests.rs"]
+mod bounded_rows_tests;
 
 pub use answer_of::answer_of;
 pub use ask::Ask;
+pub use bounded_rows::{BoundedRows, CHECK_BUDGET};
 pub use claimed::{claimed_now, file_now, recorded, row_now};
 pub use declaration::{comment_marker, declaration_line, PLACE};
+pub use declared::Declared;
 pub use declared_level::declared_level;
 pub use known::Known;
 pub use listed_as::listed_as;
 pub use listing::{remember_listing, LISTING};
 pub use proved::Proved;
-pub use prove::prove;
-pub use proven::proven;
+pub use prove::{prove, prove_on_clock, prove_within};
+pub use proven::{proven, proven_on_clock};
 pub use undeclared_test_file::undeclared_test_file;
 pub use world::{Runners, World};

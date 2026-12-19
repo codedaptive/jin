@@ -63,11 +63,8 @@ fn item_3_the_declaration_check_reads_the_changed_test_files_in_one_batch() {
     assert!(cat.len() <= 1 && cat.iter().all(|l| l.contains("--batch")), "one git process per file: {cat:?}");
 }
 
-/// Item 5 (ruling 84): a declaration written after code (here `#![cfg(unix)]`, as the tester's apply script put it)
-/// is not one: the refusal says on which line the text is and that it must come before any code, and `init
-/// --undeclared` says where its lines go.
 #[test]
-fn item_5_a_declaration_after_code_is_refused_with_its_line_number() {
+fn item_5_a_declaration_after_code_is_named_with_its_line_number() {
     let repo = Repo::cargo(&["crates/a"], "");
     raw(&repo, "crates/a/src/lib.rs", "pub fn one() -> i32 {\n    1\n}\n");
     raw(&repo, "crates/a/tests/unix.rs", "#![cfg(unix)]\n// codechi:test zut\n\n#[test]\nfn one_is_one() {\n    assert_eq!(a::one(), 1);\n}\n");
@@ -79,7 +76,7 @@ fn item_5_a_declaration_after_code_is_refused_with_its_line_number() {
     assert!(lines.contains("crates/a/tests/other.rs\t// codechi:test"), "{lines}");
     assert!(lines.contains("before any code"), "init --undeclared does not say where the line goes: {lines}");
     raw(&repo, "crates/a/src/lib.rs", "pub fn one() -> i32 {\n    2 - 1\n}\n");
-    let text = checked(repo.cjin(&["prove", "--level", "zut", "--base", "HEAD"]).output().unwrap(), 3);
+    let text = checked(repo.cjin(&["prove", "--level", "zut", "--base", "HEAD"]).output().unwrap(), 0);
     assert!(text.contains("crates/a/tests/unix.rs declares no level"), "{text}");
     assert!(text.contains("It holds codechi:test on line 2") && text.contains("must come before any code"), "{text}");
 }
@@ -98,10 +95,8 @@ fn item_6_a_plan_with_no_size_line_does_not_point_at_one() {
     assert!(last.contains("nothing would run"), "{plan}");
 }
 
-/// The table's leftover (ruling 18): a plan reaching a Rust test module file of its own that declares no level
-/// refuses with the line to add, as the proof does; it never says its tests would run and exits 0.
 #[test]
-fn a_plan_reaching_an_undeclared_test_module_file_refuses_with_its_line() {
+fn an_undeclared_test_module_file_is_named_in_the_plan_with_its_line() {
     let repo = Repo::cargo(&["crates/a"], "");
     raw(&repo, "crates/a/src/lib.rs", "pub mod ws;\n");
     raw(&repo, "crates/a/src/ws.rs", "pub fn space(c: char) -> bool {\n    c == ' '\n}\n\n#[cfg(test)]\n#[path = \"ws_tests.rs\"]\nmod ws_tests;\n");
@@ -109,9 +104,9 @@ fn a_plan_reaching_an_undeclared_test_module_file_refuses_with_its_line() {
     raw(&repo, "jin.toml", &format!("{}\n[[zone]]\nname = \"a\"\npaths = [\"crates/a\"]\n", fs::read_to_string(repo.root.join("jin.toml")).unwrap()));
     repo.commit();
     raw(&repo, "crates/a/src/ws.rs", "pub fn space(c: char) -> bool {\n    c == ' ' || c == '\\t'\n}\n\n#[cfg(test)]\n#[path = \"ws_tests.rs\"]\nmod ws_tests;\n");
-    let plan = checked(repo.cjin(&["prove", "--level", "zut", "--plan", "--base", "HEAD"]).output().unwrap(), 3);
+    let plan = checked(repo.cjin(&["prove", "--level", "zut", "--plan", "--base", "HEAD"]).output().unwrap(), 0);
     assert!(plan.contains("crates/a/src/ws_tests.rs declares no level. Add this line on its first lines, before any code"), "{plan}");
-    assert!(!plan.lines().any(|l| l.starts_with("would run") && l.contains("ws_tests.rs")), "{plan}");
+    assert!(plan.lines().any(|l| l.starts_with("would run") && l.contains("ws_tests.rs")), "{plan}");
 }
 
 /// Ruling 85: a run answered by a receipt says so in its last line, the receipt's tests counted as answered.

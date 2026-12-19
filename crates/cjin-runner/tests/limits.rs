@@ -10,15 +10,14 @@ fn ended(outcome: &str) -> TestRun {
 
 #[test]
 fn a_slow_test_that_failed_stays_failed_and_one_that_passed_is_its_error() {
-    let mut failed = ended("fail");
-    failed.reason = Some(Reason::Reported);
-    past_limit(&mut failed, 45_000);
-    assert_eq!(failed.reason, Some(Reason::Reported));
-    assert_eq!((failed.outcome.as_str(), failed.output.as_str()), ("fail", "only_bad"), "the limit took the reported failure: {failed:?}");
-    let mut passed = ended("pass");
-    passed.reason = Some(Reason::Reported);
-    past_limit(&mut passed, 45_000);
-    assert_eq!(passed.reason, Some(Reason::Limit));
-    assert_eq!(passed.outcome, "error");
-    assert!(passed.why.contains("30 s limit on one test"), "{}", passed.why);
+    for (outcome, own_ms, expected, reason, why) in [
+        ("fail", 45_000, "fail", Reason::Reported, ""),
+        ("pass", 45_000, "error", Reason::Limit, "it took 45.0 s, past the 30 s limit on one test, though its file's run finished: the test is slow. Make it faster, or split it; slower path: [limits] test = \"1m\" in jin.toml"),
+        ("pass", 35_000, "error", Reason::Limit, "it took 35.0 s, past the 30 s limit on one test, though its file's run finished: the test is slow. Make it faster, or split it; slower path: [limits] test = \"1m\" in jin.toml"),
+    ] {
+        let mut run = ended(outcome);
+        run.reason = Some(Reason::Reported);
+        past_limit(&mut run, own_ms);
+        assert_eq!((run.outcome.as_str(), run.reason, run.why.as_str(), run.output.as_str()), (expected, Some(reason), why, "only_bad"), "{outcome} {own_ms}");
+    }
 }

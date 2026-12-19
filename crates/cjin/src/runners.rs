@@ -16,13 +16,14 @@ pub(crate) struct Runners<'a> {
 impl<'a> Runners<'a> {
     pub(crate) fn new(
         ctx: &'a Context,
+        rows: &'a (dyn cjin_rows::RowSource + Sync),
         reads: &'a MissingReads<'a>,
         events: &'a (dyn Fn(std::time::SystemTime) -> (BTreeSet<String>, bool) + Sync),
         ting: &'a (dyn cjin_ting::Ting + Sync),
         jobs: usize,
         plan: bool,
     ) -> Self {
-        let execution = execution(ctx, events);
+        let execution = execution(ctx, rows, events);
         let swift = Swift::new(execution, &ctx.visible, Some(ting), jobs);
         let swift = if plan { swift.planning() } else { swift };
         Self { cargo: Cargo::new(execution, &ctx.visible).with_build_reads(reads).with_ting(ting), python: Pytest(execution), swift }
@@ -30,16 +31,20 @@ impl<'a> Runners<'a> {
 
     pub(crate) fn for_listing(ctx: &'a Context, events: &'a (dyn Fn(std::time::SystemTime) -> (BTreeSet<String>, bool) + Sync),
         ting: &'a (dyn cjin_ting::Ting + Sync)) -> Self {
-        let execution = execution(ctx, events);
+        let execution = execution(ctx, &ctx.evaluator, events);
         Self { cargo: Cargo::new(execution, &ctx.visible).listing_only().with_ting(ting), python: Pytest(execution), swift: Swift::new(execution, &ctx.visible, Some(ting), 1) }
     }
 }
 
-fn execution<'a>(ctx: &'a Context, events: &'a (dyn Fn(std::time::SystemTime) -> (BTreeSet<String>, bool) + Sync)) -> cjin_execution::Execution<'a> {
+fn execution<'a>(
+    ctx: &'a Context,
+    rows: &'a (dyn cjin_rows::RowSource + Sync),
+    events: &'a (dyn Fn(std::time::SystemTime) -> (BTreeSet<String>, bool) + Sync),
+) -> cjin_execution::Execution<'a> {
     cjin_execution::Execution {
         config: &ctx.config,
         tracked: &ctx.tracked,
-        evaluator: &ctx.evaluator,
+        evaluator: rows,
         state: &ctx.state,
         tools: ctx.tools.as_deref(),
         tracer: &cjin_tracer_procio::Procio,
@@ -76,3 +81,7 @@ impl cjin_procedure::Runners for Runners<'_> {
         notes
     }
 }
+
+#[cfg(test)]
+#[path = "runners_tests.rs"]
+mod runners_tests;

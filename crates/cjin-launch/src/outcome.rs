@@ -6,6 +6,7 @@ use std::sync::OnceLock;
 
 pub(crate) struct Left {
     pub read_left_out: Vec<(TestCase, String)>,
+    pub told: fn() -> bool,
     pub faults: Faults,
     pub tracer_fault: bool,
     pub launched: usize,
@@ -15,7 +16,10 @@ pub(crate) struct Left {
 
 impl Default for Left {
     fn default() -> Self {
-        Left { read_left_out: Vec::new(), faults: Faults::new(), tracer_fault: false, launched: 0, stopped: 0, result: Ok(()) }
+        Left {
+            read_left_out: Vec::new(), told: cjin_runner::stop_requested, faults: Faults::new(), tracer_fault: false,
+            launched: 0, stopped: 0, result: Ok(()),
+        }
     }
 }
 
@@ -47,11 +51,15 @@ impl Left {
                 Self::finding(report, message);
                 Ok(None)
             }
-            Err(RunError::Partial(kept)) => Ok(Some(Self::partial(case, kept, report))),
+            Err(RunError::Partial(kept)) => Ok(Some(kept.into_iter().next().flatten()
+                .filter(|run| run.outcome == "fail")
+                .unwrap_or_else(|| Self::unknown(case, Reason::Unclear, report)))),
             Err(RunError::Bounded { message, .. }) => {
-                pending(report, why.to_vec());
-                Self::finding(report, message);
-                self.stopped += 1;
+                self.ended(case, why, message, report);
+                Ok(None)
+            }
+            Err(RunError::Fatal(message)) if (self.told)() && cjin_runner::ended_by_stop(&message) => {
+                self.ended(case, why, message, report);
                 Ok(None)
             }
             Err(RunError::Fatal(error)) => {
@@ -73,11 +81,20 @@ impl Left {
                 self.tracer_fault |= tracer_fault;
                 Self::finding(report, message);
                 if let Some(fault) = fault {
+                    if let Some(tool_fault) = cjin_cases::ToolFault::from_text(&fault) {
+                        report.add_fault(tool_fault);
+                    }
                     self.faults.insert(case.id.clone(), fault);
                 }
                 Ok(None)
             }
         }
+    }
+
+    fn ended(&mut self, case: &TestCase, why: &[String], message: String, report: &mut Report) {
+        report.pending.push((case.clone(), why.to_vec()));
+        Self::finding(report, message);
+        self.stopped += 1;
     }
 
     fn finding(report: &mut Report, message: String) {
@@ -93,21 +110,6 @@ impl Left {
             why: "the runner gave no result for it, so it is an error and never a pass".into(),
             output: String::new(), duration_ms: 0, rows: vec![], group: None, leftovers: vec![], input_gap: 0,
         }
-    }
-
-    fn partial(case: &TestCase, kept: Vec<Option<TestRun>>, report: &mut Report) -> TestRun {
-        let mut runs = kept.into_iter().flatten();
-        let Some(mut first) = runs.next() else {
-            return Self::unknown(case, Reason::Unclear, report);
-        };
-        first.outcome = "error".into();
-        first.reason = Some(Reason::Unclear);
-        first.why = format!("{}: the runner gave no single result for it", case.id);
-        for run in runs {
-            first.output.push('\n');
-            first.output.push_str(&run.output);
-        }
-        first
     }
 
     fn unseen_every_run(case: &TestCase, programs: &[String], report: &mut Report) {

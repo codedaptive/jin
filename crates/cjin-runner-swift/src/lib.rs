@@ -3,10 +3,10 @@ mod built;
 mod built_for;
 mod cache_choice;
 mod caches;
-mod commit_of;
 mod evicted;
 mod folder_key;
 mod is_ancestor;
+mod listed_now;
 mod package_name;
 mod record;
 mod record_of;
@@ -26,9 +26,21 @@ mod holders;
 mod manifest;
 mod names;
 mod package;
+mod place_listed;
 mod results;
 mod run;
+mod exit_signal;
+mod finished;
+mod moved_since_build;
+mod reported;
+mod result;
+mod selected_ids;
+mod test_ended;
+mod tool_fault;
+mod held_by;
+mod sole_source;
 mod stored_file;
+mod unplaced_holders;
 #[cfg(test)]
 mod stored_file_tests;
 
@@ -41,7 +53,7 @@ use cjin_cases::{path_within, RunnerConfig, TestCase};
 use cjin_execution::Execution;
 use cjin_rows::{Row, WT};
 use cjin_runner::{Discovery, ListingError, RunError, Runner, TestRun};
-use cjin_ting::Ting;
+use cjin_ting::{Ting, TingError};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -51,6 +63,7 @@ pub struct Swift<'a> {
     pub ctx: Execution<'a>,
     visible: &'a BTreeSet<String>,
     ting: Option<&'a (dyn Ting + Sync)>,
+    ting_failed: OnceLock<TingError>,
     packages: Mutex<BTreeMap<String, Package>>,
     built: Mutex<BTreeMap<String, Result<BTreeMap<String, String>, String>>>,
     jobs: AtomicUsize,
@@ -70,7 +83,8 @@ impl<'a> Swift<'a> {
     pub fn new(ctx: Execution<'a>, visible: &'a BTreeSet<String>, ting: Option<&'a (dyn Ting + Sync)>, jobs: usize) -> Self {
         Swift {
             builds: TestBuilds::new(ctx.state, ctx.evaluator.top(), None),
-            ctx, visible, ting, packages: Mutex::default(), built: Mutex::default(), jobs: AtomicUsize::new(jobs.max(1)),
+            ctx, visible, ting, ting_failed: OnceLock::new(), packages: Mutex::default(),
+            built: Mutex::default(), jobs: AtomicUsize::new(jobs.max(1)),
             notes: Mutex::default(), driver: OnceLock::new(),
             unplaced_holders: Mutex::default(), planning: false,
         }
@@ -143,8 +157,8 @@ impl<'a> Swift<'a> {
             (saved["describe"].as_str().unwrap_or_default().to_string(), saved["dump"].as_str().unwrap_or_default().to_string())
         } else {
             let scratch = self.scratch(root)?.to_string_lossy().into_owned();
-            let described = command::run(swift, &["package", "--scratch-path", &scratch, "describe", "--type", "json"], &top.join(root))?;
-            let dump = command::run(swift, &["package", "--scratch-path", &scratch, "dump-package"], &top.join(root))?;
+            let described = command::run(swift, &["package", "--scratch-path", &scratch, "describe", "--type", "json"], &top.join(root), "listing-timeout")?;
+            let dump = command::run(swift, &["package", "--scratch-path", &scratch, "dump-package"], &top.join(root), "listing-timeout")?;
             let saved = serde_json::json!({"manifest": manifest_hash, "describe": described, "dump": dump});
             if let Some(folder) = kept.parent() {
                 let _ = std::fs::create_dir_all(folder).and_then(|_| std::fs::write(&kept, saved.to_string()));
@@ -156,7 +170,6 @@ impl<'a> Swift<'a> {
         Ok(package)
     }
 
-    /// Builds the packages the selected `cases` need, with `jobs` build jobs, before any runs.
     pub fn prepare(&self, cases: &[(TestCase, Vec<String>)], jobs: usize) -> Result<(), String> {
         self.jobs.store(jobs.max(1), Ordering::Relaxed);
         let mut wanted = BTreeMap::new();
@@ -166,7 +179,7 @@ impl<'a> Swift<'a> {
             wanted.insert(package.root.clone(), (runner.clone(), package));
         }
         for (runner, package) in wanted.values() {
-            self.build(runner, package)?;
+            self.build(runner, package, "build-timeout")?;
         }
         Ok(())
     }
@@ -241,23 +254,21 @@ fn shown(root: &str) -> &str {
 }
 
 impl Runner for Swift<'_> {
+    fn ting_not_ready(&self) -> Option<TingError> { self.ting_failed.get().cloned() }
+
     fn list(&self, runner: &RunnerConfig, root: &str) -> Result<Discovery, ListingError> {
         let package = self.package(runner, root)?;
         let all_tests: Vec<&Target> = package.targets.iter().filter(|t| t.test).collect();
         let targets: Vec<Target> = package.targets.iter()
             .filter(|t| t.test && (path_within(root, &t.folder) || path_within(&t.folder, root))).cloned().collect();
         let mut rows = vec![self.ctx.evaluator.now(WT, &cjin_cases::path_join(&package.root, "Package.swift"))];
-        let mut tests = Vec::new();
         let pending = |message: String| ListingError::Pending { message, tracer_fault: false, tests: Vec::new() };
         if targets.is_empty() {
-            return Ok(Discovery { rows, tests, ignored: Vec::new() });
+            return Ok(Discovery { rows, tests: Vec::new(), ignored: Vec::new() });
         }
-        let ting = self.ting.ok_or_else(|| pending("the Swift runner needs Ting to place the tests SwiftPM lists (ruling 58).".into()))?;
-        self.build(runner, &package)?;
+        self.build(runner, &package, "listing-timeout")?;
         let swift = self.swift(Some(runner));
-        let cwd = self.ctx.evaluator.top().join(&package.root);
-        let scratch = self.scratch(&package.root).map_err(pending)?.to_string_lossy().into_owned();
-        let listed = command::run(&swift, &["test", "list", "--skip-build", "--scratch-path", &scratch], &cwd)
+        let listed = self.listed_now(&swift, &self.scratch(&package.root).map_err(pending)?, &package.root)
             .map_err(|e| if e.starts_with("4:") { ListingError::Fatal(e) } else { pending(e) })?;
         let mut unplaced = Vec::new();
         let mut ours: Vec<(&str, &Target)> = Vec::new();
@@ -274,47 +285,18 @@ impl Runner for Swift<'_> {
                 ours.push((id, target));
             }
         }
-        let mut found: BTreeMap<&str, BTreeMap<String, Vec<cjin_ting::Declaration>>> = BTreeMap::new();
-        for target in &targets {
-            let names: BTreeSet<String> = ours.iter().filter(|(_, t)| t.name == target.name)
-                .filter_map(|(id, t)| owner_and_name(&t.module, id).map(|(_, name)| name)).collect();
-            if names.is_empty() {
-                continue;
-            }
-            let names: Vec<String> = names.into_iter().collect();
-            let answer = ting.declared_all(&names, &target.folder).map_err(|e| pending(format!(
-                "Ting cannot say where the tests of {} are declared ({e}), so its listing is incomplete. Run ccting sync, then \
-                 list again.", target.folder
-            )))?;
-            found.insert(target.name.as_str(), answer);
-        }
         if !unplaced.is_empty() {
             return Err(pending(unplaced.join("\n")));
         }
-        let mut new_holders = BTreeMap::new();
-        for (id, target) in ours {
-            let name = owner_and_name(&target.module, id).map(|(_, name)| name).unwrap_or_default();
-            let declared: Vec<cjin_ting::Declaration> = found.get(target.name.as_str()).and_then(|f| f.get(&name)).into_iter().flatten()
-                .filter(|d| target.declares(&d.path)).cloned().collect();
-            match names::place_among(&declared, &target.module, id, &target.folder) {
-                Ok(file) if path_within(root, &file) || path_within(&file, root) => tests.push(format!("{}:{file}::{id}", runner.name)),
-                Ok(_) => {}
-                Err(_) if path_within(root, &target.folder) || path_within(&target.folder, root) => {
-                    let test_id = format!("{}:{}/::{id}", runner.name, target.folder);
-                    let sources: Vec<String> = target.files.iter().filter(|f| target.declares(f) && f.ends_with(".swift")).cloned().collect();
-                    let named: Vec<String> = sources.iter().filter(|f| declared.iter().any(|d| &d.path == *f)).cloned().collect();
-                    let candidates = if named.is_empty() { sources } else { named };
-                    self.unplaced_holders.lock().unwrap_or_else(|e| e.into_inner()).insert(test_id.clone(), candidates.clone());
-                    new_holders.insert(test_id.clone(), candidates);
-                    tests.push(test_id);
-                }
-                Err(_) => {}
-            }
+        let (tests, new_holders, failed) = place_listed::place_listed(self.available_ting(), &runner.name, root, &targets, &ours);
+        if let Some(error) = failed {
+            let _ = self.ting_failed.set(error);
         }
         if !self.planning {
             let folders: Vec<String> = targets.iter().map(|t| t.folder.clone()).collect();
             holders::save(self.ctx.state, &package.root, &manifest_hash(self.ctx.evaluator.top(), &package.root), &folders, &new_holders);
         }
+        self.unplaced_holders.lock().unwrap_or_else(|e| e.into_inner()).extend(new_holders);
         for target in &targets {
             rows.extend(self.covered(&swift, &package, &target.name).map_err(pending)?);
             rows.extend(self.listed(target));
@@ -333,19 +315,13 @@ impl Runner for Swift<'_> {
         Ok(stored_file::stored_file(self.ctx.config, self.ctx.evaluator.top(), self.ctx.state, case))
     }
 
-    /// Whether the test target of `case`, as SwiftPM resolves it now, is built from `file`: one of the sources or
-    /// resources it covers (`covered`), its dependencies' and its local products' included. A file SwiftPM does not
-    /// build (no source it compiles, no resource it copies, or one its manifest excludes) is not. None when the
-    /// package cannot be described.
     fn may_hold(&self, case: &TestCase, file: &str) -> Option<bool> {
-        Some(self.holders(case)?.iter().any(|f| f == file))
+        Some(held_by::held_by(&self.holders(case)?, file))
     }
 
     fn holder_of(&self, case: &TestCase) -> Option<String> {
-        match self.holders(case)?.as_slice() {
-            [one] => Some(one.clone()),
-            _ => None,
-        }
+        let holders = self.holders(case)?;
+        sole_source::sole_source(&holders, &self.unplaced_target(case)?.1)
     }
 
     fn builds_from(&self, case: &TestCase, file: &str) -> Option<bool> {
@@ -380,40 +356,31 @@ impl Swift<'_> {
         package.targets.iter().any(|t| path_within(&t.folder, file)).then_some(false)
     }
 
-    /// The sources of the test target of `case` (a test listed under its target's folder) that may hold it: cached
-    /// from `list` or persisted holders (including during `--plan`); otherwise those in which Ting declares its
-    /// function or method name under any owner, or every source the target is compiled from. None when the package
-    /// cannot be described or Ting cannot answer.
+    fn available_ting(&self) -> Option<&dyn Ting> {
+        if self.ting_failed.get().is_some() { return None; }
+        Some(self.ting?)
+    }
+
     fn holders(&self, case: &TestCase) -> Option<Vec<String>> {
         if let Some(cached) = self.unplaced_holders.lock().unwrap_or_else(|e| e.into_inner()).get(&case.id) {
             return Some(cached.clone());
         }
-        let cjin_cases::TestKind::Swift { node } = &case.kind else { return None };
+        let (root, target) = self.unplaced_target(case)?;
+        let top = self.ctx.evaluator.top();
+        let saved = holders::load(self.ctx.state, &root, &manifest_hash(top, &root));
+        let found = unplaced_holders::unplaced_holders(saved.get(&case.id).map(Vec::as_slice), &target, |f| top.join(f).exists());
+        self.unplaced_holders.lock().unwrap_or_else(|e| e.into_inner()).insert(case.id.clone(), found.clone());
+        Some(found)
+    }
+
+    fn unplaced_target(&self, case: &TestCase) -> Option<(String, Target)> {
+        if !matches!(&case.kind, cjin_cases::TestKind::Swift { .. }) { return None; }
         let runner = self.ctx.config.runner(&case.runner)?;
         let folder = case.file();
         let folder = folder.trim_end_matches('/');
         let package = self.package(runner, folder).ok()?;
-        let target = package.targets.iter().find(|t| t.test && t.folder == folder)?;
-        let sources: Vec<String> = target.files.iter().filter(|f| target.declares(f) && f.ends_with(".swift")).cloned().collect();
-        let saved = holders::load(self.ctx.state, &package.root, &manifest_hash(self.ctx.evaluator.top(), &package.root));
-        if let Some(found) = saved.get(&case.id) {
-            let top = self.ctx.evaluator.top();
-            let kept: Vec<String> = found.iter().filter(|f| sources.contains(*f) && top.join(f).is_file()).cloned().collect();
-            if !kept.is_empty() {
-                self.unplaced_holders.lock().unwrap_or_else(|e| e.into_inner()).insert(case.id.clone(), kept.clone());
-                return Some(kept);
-            }
-        }
-        if self.planning {
-            return None;
-        }
-        let id = node.split_once("::").map_or(node.as_str(), |(_, id)| id);
-        let name = owner_and_name(&target.module, id).map(|(_, name)| name)?;
-        let found = self.ting?.declared_all(std::slice::from_ref(&name), &target.folder).ok()?;
-        let named: Vec<String> = sources.iter().filter(|f| found.get(&name).into_iter().flatten().any(|d| &d.path == *f)).cloned().collect();
-        let candidates = if named.is_empty() { sources } else { named };
-        self.unplaced_holders.lock().unwrap_or_else(|e| e.into_inner()).insert(case.id.clone(), candidates.clone());
-        Some(candidates)
+        let target = package.targets.iter().find(|t| t.test && t.folder == folder)?.clone();
+        Some((package.root, target))
     }
 }
 
@@ -449,7 +416,6 @@ pub fn places(top: &Path, root: &str, program: Option<&str>, scratch: &Path) -> 
     Ok(dumped(top, root, program, scratch, &mut BTreeMap::new())?.places)
 }
 
-/// The manifest of the package at `root`, read once (`swift package dump-package`).
 fn dumped(top: &Path, root: &str, program: Option<&str>, scratch: &Path, read: &mut BTreeMap<String, manifest::Manifest>)
     -> Result<manifest::Manifest, String> {
     if let Some(found) = read.get(root) {
@@ -457,7 +423,7 @@ fn dumped(top: &Path, root: &str, program: Option<&str>, scratch: &Path, read: &
     }
     let swift = program.map(String::from).unwrap_or_else(|| "swift".into());
     let scratch = scratch.join(root.replace('/', "%")).to_string_lossy().into_owned();
-    let dump = command::run(&swift, &["package", "--scratch-path", &scratch, "dump-package"], &top.join(root))?;
+    let dump = command::run(&swift, &["package", "--scratch-path", &scratch, "dump-package"], &top.join(root), "listing-timeout")?;
     let found = manifest::manifest(top, root, &dump)?;
     read.insert(root.to_string(), found.clone());
     Ok(found)

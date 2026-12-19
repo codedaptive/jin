@@ -1,16 +1,24 @@
-//! Only Cargo's reported outputs and the harness copies validated by Jin have producers.
-use super::{products::Producer, Cargo};
+use super::{producer_error::ProducerError, products::Producer, Cargo};
 use cjin_execution::TraceInputs;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use super::snapshot::{resolved, stamp, Stamp};
 #[derive(Default)]
 pub(super) struct Artifacts {
+    pub(super) unknown: BTreeMap<String, String>,
     pub(super) staged: BTreeMap<PathBuf, super::harness::Harness>,
     pub(super) locks: BTreeMap<PathBuf, super::target_lock::TargetLock>,
     pub(super) candidates: BTreeMap<PathBuf, String>,
     pub(super) targets: BTreeSet<PathBuf>,
     pub(super) files: BTreeMap<PathBuf, (Stamp, Producer)>,
+}
+
+fn append(slot: &mut Option<String>, reason: String) {
+    if let Some(prior) = slot {
+        if prior.len() < 2500 { prior.push_str(&format!("\n{reason}")); }
+    } else {
+        *slot = Some(reason);
+    }
 }
 
 impl Artifacts {
@@ -54,7 +62,16 @@ impl Artifacts {
         Ok(())
     }
 
-    pub(super) fn register(&self, runner: &Cargo, id: &str, launched: &Path, trace: TraceInputs<'_>, learned: &mut BTreeSet<String>) {
+    pub(super) fn register(&self, runner: &Cargo, cases: &[&super::TestCase], launched: &Path, trace: TraceInputs<'_>,
+        learned: &mut BTreeSet<String>) {
+        let id = &cases[0].id;
+        let unknown = |program: &str| {
+            let ids = cases.iter().map(|case| case.id.as_str()).collect::<Vec<_>>().join(", ");
+            format!("{program} (inputs not known): results cover every tracked file for {ids}")
+        };
+        if let Some(program) = self.unknown.get(id) {
+            trace.inputs_not_known.push(unknown(program));
+        }
         runner.ctx.evaluator.forget();
         let launched = resolved(launched);
         let copies = resolved(&runner.ctx.state.join("bin"));
@@ -95,13 +112,8 @@ impl Artifacts {
                 }
                 let users: BTreeSet<_> = trace.processes.values().filter(|p| p.paths.contains_key(&path))
                     .filter_map(|p| p.image.file_name()).collect();
-                let reason = format!("{id} reads {}, which Cargo did not attribute to a target. ({:?}, {users:?})",
-                    path.display(), trace.kinds.get(&path));
-                if let Some(prior) = trace.refusal.as_mut() {
-                    if prior.len() < 2500 { prior.push_str(&format!("\n{reason}")); }
-                } else {
-                    *trace.refusal = Some(reason);
-                }
+                append(trace.refusal, format!("{id} reads {}, which Cargo did not attribute to a target. ({:?}, {users:?})",
+                    path.display(), trace.kinds.get(&path)));
                 continue;
             };
             trace.reads.remove(&path);
@@ -119,6 +131,9 @@ impl Artifacts {
                         let path = resolved(&runner.ctx.evaluator.top().join(&row.name));
                         !self.targets.iter().any(|target| path.starts_with(target))
                     })),
+                    Err(ProducerError::DepInfoGone(_)) if producer.program.is_some() => {
+                        trace.inputs_not_known.push(unknown(&path.to_string_lossy()));
+                    }
                     Err(error) => *trace.refusal = Some(format!("{id} cannot register {}: {error}", path.display())),
                 }
             }
