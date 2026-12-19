@@ -83,10 +83,10 @@ fn attempt(world: &World, missing: &MissingStore, ask: &Ask, wide: Option<String
         spared: BTreeMap::new(), left: BTreeMap::new(),
     };
     if let Err(error) = run.walk(report) {
-        if error.starts_with(TING) || !cjin_runner::ended_by_stop(&error) {
+        if !cjin_runner::ended_by_stop(&error) {
             return Err(error);
         }
-        report.findings.push(error);
+        report.findings.push(error.strip_prefix(TING).unwrap_or(&error).to_owned());
         report.total_unknown = true;
     }
     report.remaining = report.pending.len();
@@ -145,9 +145,10 @@ impl Run<'_> {
         let refused = crate::refuse_uncovered::refuse_uncovered(self.world, &self.scope, self.ask.plan, report)?;
         if refused || self.ask.plan {
             report_ignored(self, report)?;
-            if !refused {
-                self.report_plan(report)?;
+            if refused {
+                return Ok(());
             }
+            self.report_plan(report)?;
             return self.check_placement();
         }
         let picks: Vec<(String, String, Selection)> = self.decided.iter()
