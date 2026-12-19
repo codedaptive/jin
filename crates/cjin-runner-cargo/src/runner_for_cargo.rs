@@ -34,7 +34,13 @@ impl Runner for Cargo<'_> {
         &self, runner: &RunnerConfig, root: &str,
     ) -> Result<(Discovery, Vec<Uncollected>), ListingError> {
         let ctx = &self.ctx;
-        let build = self.build_with_dep_info(root)?;
+        let build = self.build_with_dep_info(root).map_err(|error| match error {
+            ListingError::Failed { message, mut reads } => {
+                reads.extend(ctx.evaluator.list_rows(root));
+                ListingError::Failed { message, reads }
+            }
+            other => other,
+        })?;
         let mut listed = BinaryListings::default();
         let pending = |message, tests| ListingError::Pending { message, tracer_fault: true, tests };
         if let Some(why) = &build.unknown {
