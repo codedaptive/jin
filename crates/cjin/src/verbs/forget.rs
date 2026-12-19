@@ -2,11 +2,9 @@ use crate::context::open_context;
 use crate::store_call::StoreCall;
 use crate::with_store::with_store;
 use ccsrv_db::OpenMode;
-use cjin_diff::diff_rows;
 use cjin_repo::Repository;
 use cjin_repo_git::Git;
-use cjin_rows::Row;
-use cjin_store::{groups_for, Observation, Observations};
+use cjin_store::{groups_for, Counted};
 
 pub(crate) fn forget(args: &[String]) -> i32 {
     let test = args.iter().find(|a| !a.starts_with("--"));
@@ -33,30 +31,35 @@ pub(crate) fn forget(args: &[String]) -> i32 {
             }
             let groups = groups_for(db, regs.by_test.get(test).into_iter().flatten().flat_map(|(_, rows)| rows))?;
             let observations = db.observations_of(named)?;
-            let mut keys = Vec::new();
-            let mut seen = Vec::new();
-            let claimed = |row: &Row| cjin_procedure::claimed_now(&states, &ctx.evaluator, &ctx.config.zones, row);
-            let now = |row: &Row| cjin_procedure::row_now(&states, &ctx.evaluator, row);
-            let newest = match regs.latest_key.get(test) { Some(cjin_store::Newest::Usable(key)) => regs.by_test.get(test).and_then(|rows| rows.get(key)), _ => None };
-            let accumulated: Vec<Row> = newest.map(|rows| cjin_diff::expand_groups(rows, &groups)).unwrap_or_default().into_iter()
-                .filter(is_claim).filter_map(|row| Some(Row::new(&row.kind, &row.name, claimed(&row)?))).collect();
-            for (key, rows) in regs.by_test.get(test).into_iter().flatten() {
-                if key_holds(cjin_diff::expand_groups(rows, &groups), &accumulated, &claimed, &now) {
-                    let found = observations.get(&(test.clone(), key.clone())).into_iter().flatten();
-                    if let Some(id) = collect_key(db, key, found, &mut seen, &mut keys)? {
-                        call.newest_missing(test, &format!("the output of its result {id} cannot be read"));
-                        return Ok(None);
+            let mut kept = Vec::new();
+            let mut held = Vec::new();
+            let mut missing = Vec::new();
+            for key in cjin_procedure::holding_keys(&ctx.config, &states, &ctx.evaluator, test, &regs, &groups) {
+                match cjin_store::counted(
+                    observations.get(&(test.clone(), key.clone())).into_iter().flatten(),
+                    |id| db.output_for(id),
+                )? {
+                    Counted::Kept(results) if results.is_empty() => {}
+                    Counted::Kept(results) => {
+                        kept.extend(results);
+                        held.push(key);
                     }
+                    Counted::Missing(id) => missing.push(id),
                 }
             }
-            let outcome = cjin_procedure::answer_of(&seen).map(|answer| answer.outcome);
-            match outcome.as_deref() {
-                Some("error" | "disputed") => {}
-                Some(held) => return Err(format!(
+            if !missing.is_empty() {
+                call.results_unreadable(test, &missing);
+            }
+            if let Some(held @ ("pass" | "fail")) = cjin_procedure::answer_of(&kept).map(|a| a.outcome).as_deref() {
+                return Err(format!(
                     "4:{test} has a {held}. forget clears only an error or a dispute.\n\
                      tool fault: not-forgettable; slower path: prove after the change"
-                )),
-                None => return Ok(None),
+                ));
+            }
+            let mut keys = cjin_procedure::clearable_keys(test, &observations, &|id| db.output_for(id))?;
+            keys.extend(held.into_iter().filter(|key| !keys.contains(key)).collect::<Vec<_>>());
+            if keys.is_empty() {
+                return Ok(None);
             }
             let count = db.forget_test(test, &keys)?;
             call.or_missing(|| db.save_finding("forgotten", test, &[], because))?;
@@ -67,44 +70,5 @@ pub(crate) fn forget(args: &[String]) -> i32 {
         Ok(None) => crate::answer::answer(&format!("{test} has no result on this tree; nothing to forget.\n"), 0),
         Ok(Some(n)) => crate::answer::answer(&format!("forgot {n} observations of {test}.\n"), 0),
         Err(e) => super::problem(Default::default(), &e, false, false),
-    }
-}
-
-fn is_claim(row: &Row) -> bool {
-    row.kind == cjin_rows::NODE || row.kind == cjin_rows::CLAIM
-}
-
-fn key_holds(
-    rows: Vec<Row>,
-    accumulated: &[Row],
-    claimed: &dyn Fn(&Row) -> Option<String>,
-    now: &dyn Fn(&Row) -> String,
-) -> bool {
-    if !accumulated.iter().all(|claim| cjin_procedure::recorded(&rows, claim)) {
-        return false;
-    }
-    let (claims, rows): (Vec<_>, Vec<_>) = rows.into_iter().partition(is_claim);
-    if claims.iter().any(|row| claimed(row).as_deref() != Some(row.hash.as_str())) {
-        return false;
-    }
-    rows.is_empty() || diff_rows(&rows, now).is_empty()
-}
-
-fn collect_key<'a>(
-    db: &(impl Observations + ?Sized),
-    key: &str,
-    found: impl Iterator<Item = &'a Observation>,
-    seen: &mut Vec<&'a Observation>,
-    keys: &mut Vec<String>,
-) -> Result<Option<String>, String> {
-    match cjin_store::counted(found, |id| db.output_for(id))? {
-        cjin_store::Counted::Kept(kept) => {
-            if !kept.is_empty() {
-                keys.push(key.to_owned());
-            }
-            seen.extend(kept);
-            Ok(None)
-        }
-        cjin_store::Counted::Missing(id) => Ok(Some(id)),
     }
 }
