@@ -1,4 +1,4 @@
-use cjin_repo::{FileStates, Files, Repository};
+use cjin_repo::{FileStates, Files, LiveSet, Repository};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
@@ -12,6 +12,11 @@ fn before_read() -> Result<(), String> {
 }
 
 impl Repository for Fake {
+    fn live_set(&self, _: &Path) -> Result<Option<LiveSet>, String> {
+        before_read()?;
+        Ok(None)
+    }
+
     fn files(&self, _: &Path) -> Result<Files, String> {
         before_read()?;
         Ok(self.0.clone())

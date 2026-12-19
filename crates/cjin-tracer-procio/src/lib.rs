@@ -80,6 +80,7 @@ impl Tracer for Procio {
         created.insert(tmp);
         let (code, why) = match &run.report.outcome {
             Outcome::Exited { code } => (Some(*code), String::new()),
+            Outcome::Told => (None, "Jin was told to stop".to_string()),
             Outcome::Hung if quiet.is_some() => (None, format!("it wrote nothing for {} s", quiet.unwrap_or_default().as_secs())),
             Outcome::Hung => (None, "it stopped answering".to_string()),
             Outcome::OverLimit => (None, format!("it passed its {} s deadline", limit.as_secs())),
@@ -116,6 +117,7 @@ impl Tracer for Procio {
                 Outcome::KilledByOther { signal } => Some(signal),
                 _ => None,
             },
+            told: matches!(run.report.outcome, Outcome::Told),
             over_limit: matches!(run.report.outcome, Outcome::OverLimit),
             quiet: quiet.is_some() && matches!(run.report.outcome, Outcome::Hung),
             why,

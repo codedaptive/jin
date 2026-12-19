@@ -40,6 +40,7 @@ mod mark_left;
 #[cfg(test)]
 mod mark_left_tests;
 mod path_of;
+mod picked_input;
 mod proved;
 mod prove;
 mod proven;
@@ -57,6 +58,7 @@ mod scope;
 mod select;
 mod size;
 mod stored_answer;
+mod stored_result;
 mod spare;
 mod spareable;
 mod split;
@@ -64,6 +66,7 @@ mod stop_ending;
 #[cfg(test)]
 mod stop_ending_tests;
 mod stored;
+mod target_contains;
 mod ting_error;
 mod tracked_files;
 #[cfg(test)]

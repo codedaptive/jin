@@ -24,8 +24,12 @@ pub fn execute(
     let (limit, by_bound) = cjin_runner::test_limit(cases);
     let quiet = quiet.filter(|_| cases > 1);
     let mut run = ctx.tracer.trace_quiet(&program, &args, &cwd, &keep, &env, limit + grace, quiet, ctx.tools);
-    let stopped = run.over_limit && run.code.is_none();
-    let bounded = || RunError::Bounded { message: cjin_runner::stopped_at_bound(&case.id, limit), kept: vec![None; cases.max(1)] };
+    let told = run.told;
+    let stopped = (run.over_limit || told) && run.code.is_none();
+    let by_bound = by_bound || told;
+    let bounded = || RunError::Bounded {
+        message: super::verdict::bound_message(&case.id, limit, told), kept: vec![None; cases.max(1)],
+    };
     if stopped && by_bound && quiet.is_none() {
         return Err(Box::new(Refused { error: bounded(), inputs: ctx.read_rows(&run).rows }));
     }
@@ -46,8 +50,10 @@ pub fn execute(
     }
     causes.sort_unstable();
     causes.dedup();
-    if let Some(error) = super::startup_error(&case.id, &run.unseen) {
-        return Err(Box::new(Refused { error: RunError::Fatal(error), inputs: Vec::new() }));
+    if !told {
+        if let Some(error) = super::startup_error(&case.id, &run.unseen) {
+            return Err(Box::new(Refused { error: RunError::Fatal(error), inputs: Vec::new() }));
+        }
     }
     let (outcome, why, reason) = super::verdict::verdict(case, &run, stopped, stop, limit);
     let missing = super::missing_test::missing_test(case, &run, &outcome);
