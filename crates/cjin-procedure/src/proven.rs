@@ -13,7 +13,11 @@ pub fn proven(world: &World, level: &str, zone: Option<&str>, report: &mut Repor
     if let Some(line) = missing.said() {
         (world.say)(&line);
     }
-    result
+    if result.is_err() {
+        report.stopped = crate::stop_finding::stop_finding(result, report)?;
+        report.exit = cjin_report::finish::exit_code(report);
+    }
+    Ok(())
 }
 
 fn check_receipts(world: &World, level: &str, zone: Option<&str>, report: &mut Report) -> Result<(), String> {
