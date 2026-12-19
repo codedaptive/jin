@@ -135,6 +135,7 @@ esac"#,
             format!("metadata --format-version 1 --filter-platform test-target --manifest-path {path}"),
             format!("build --profile test --tests --bins --examples --keep-going --message-format=json --manifest-path {path} -p a"),
             format!("test --doc --no-fail-fast --manifest-path {path} -p alpha -- --list --format terse"),
+            format!("test --doc --message-format=json --manifest-path {} -- --list --format terse", manifest.display()),
             format!("build --profile test --tests --bins --examples --keep-going --message-format=json --manifest-path {path} -p b"),
         ]
     );
