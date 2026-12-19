@@ -22,8 +22,7 @@ impl Cargo<'_> {
         self.target_folder(case)
     }
 
-    /// Where Ting placed test `id` of package `root`: for this invocation's listing, or for a stored listing.
-    fn placement(&self, root: &str, id: &str) -> Result<Option<String>, String> {
+    pub(super) fn placement(&self, root: &str, id: &str) -> Result<Option<String>, String> {
         if let Some(file) = self.placed.lock().unwrap_or_else(|e| e.into_inner()).get(id) {
             return Ok(Some(file.clone()));
         }
@@ -68,18 +67,12 @@ impl Cargo<'_> {
         Ok(format!("{folder}/"))
     }
 
-    /// The source file Cargo names as the root of `case`'s target, relative to the top.
     pub(super) fn target_source(&self, case: &TestCase) -> Result<Option<String>, String> {
         let TestKind::Cargo { root, kind, target, .. } = &case.kind else { return Ok(None) };
-        let top = self.ctx.evaluator.top();
-        Ok(self.package_targets(root)?.iter()
-            .find(|t| t["name"] == *target && super::build_cargo::harness_kind(t) == Some(kind.as_str()))
-            .and_then(|t| t["src_path"].as_str()).and_then(|p| Path::new(p).strip_prefix(top).ok())
-            .map(|p| p.to_string_lossy().replace('\\', "/")))
+        Ok(super::target_src::target_src(&self.package_targets(root)?, self.ctx.evaluator.top(), kind, target))
     }
 
-    /// The targets Cargo names in package `root` (`cargo metadata`); none when it has no manifest.
-    fn package_targets(&self, root: &str) -> Result<Vec<serde_json::Value>, String> {
+    pub(super) fn package_targets(&self, root: &str) -> Result<Vec<serde_json::Value>, String> {
         let manifest = self.ctx.evaluator.top().join(root).join("Cargo.toml");
         if !manifest.is_file() {
             return Ok(Vec::new());

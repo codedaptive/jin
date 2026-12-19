@@ -86,15 +86,17 @@ fn r45_an_empty_file_of_another_level_does_not_refuse_the_level_asked_for() {
 }
 
 #[test]
-fn r45_an_empty_file_under_a_root_at_the_top_is_refused() {
+fn r45_an_empty_file_under_a_root_at_the_top_is_named() {
     let mut repo = Repo::new();
     repo.roots = vec![".".into()];
     repo.cargo_roots.clear();
     repo.states.insert("a/test_new.py".into(), "1".into());
     repo.declared = vec![("a/test_new.py".into(), "zut".into())];
     let (report, proved) = repo.prove("zut", Some("a"), false, false);
-    let refusal = proved.err().unwrap_or_default();
-    assert!(refusal.starts_with("3:a/test_new.py declares level zut, but the runner lists no test in it"), "{refusal} {}", report.text());
+    proved.unwrap();
+    assert!(report.refusal.is_none(), "{}", report.text());
+    assert_eq!(report.exit, 0, "{}", report.text());
+    assert!(report.findings.iter().any(|line| line.contains("a/test_new.py declares level zut, but the runner lists no test in it")), "{}", report.text());
 }
 
 #[test]

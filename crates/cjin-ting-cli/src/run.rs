@@ -28,6 +28,7 @@ impl CliTing {
         changed: Option<&[String]>,
         until: Option<Instant>,
     ) -> Result<(ExitStatus, String, String), TingError> {
+        crate::refuse_after_stop::refuse_after_stop(args)?;
         if self.past_deadline() {
             return Err(stopped(args));
         }
@@ -51,7 +52,10 @@ impl CliTing {
         }));
         let pipes = cjin_runner::Pipes::take(&mut child);
         let status = self.wait_for_call(&mut child, args, until)?;
-        let (stdout, stderr) = pipes.finish();
+        let cjin_runner::Drained { stdout, stderr, held } = pipes.drain();
+        if held {
+            cjin_runner::held_open(&self.program.to_string_lossy());
+        }
         let stderr = String::from_utf8_lossy(&stderr).into_owned();
         if !status.success() {
             return Ok((status, String::from_utf8_lossy(&stdout).into_owned(), stderr));

@@ -11,9 +11,12 @@ use collection::collection;
 use failed::Failed;
 use holding_root::holding_root;
 use cjin_cases::{RunnerConfig, TestCase, TestKind};
-use cjin_execution::{begin, execute, Command, Execution, Refused};
+use cjin_execution::{begin, execute, Command, Execution};
 mod node_selection;
 mod scans;
+mod stored_file;
+#[cfg(test)]
+mod stored_file_tests;
 mod results;
 mod trace;
 mod packages;
@@ -25,7 +28,6 @@ pub use pytest_bridge::Pytest;
 use cjin_rows::{session, DECL};
 use cjin_runner::{Discovery, ListingError, RunError, Runner, TestRun, Uncollected};
 use std::time::Duration;
-/// Python source for programs that produce the pytest runner's scan records.
 pub const SCAN_WRITER: &str = include_str!("writer.py");
 
 impl Runner for Pytest<'_> {
@@ -108,6 +110,10 @@ impl Runner for Pytest<'_> {
         Ok((Discovery { rows, tests, ignored: vec![] }, uncollected))
     }
 
+    fn stored_file_of(&self, case: &TestCase) -> Result<Option<String>, String> {
+        Ok(stored_file::stored_file(case))
+    }
+
     fn run_file(&self, cases: &[&TestCase]) -> Result<Vec<TestRun>, RunError> {
         let case = cases.first().ok_or_else(|| "empty pytest selection".to_string())?;
         let runner = self.ctx.config.runner(&case.runner).ok_or_else(|| format!("no runner {}", case.runner))?;
@@ -118,23 +124,18 @@ impl Runner for Pytest<'_> {
         self.trace(runner, cases, nodes)
     }
 }
-/// What Python runs with: no bytecode written in the worktree, Jin's own bytecode folder.
 fn python_env(ctx: &Execution<'_>) -> Vec<(String, String)> {
     vec![
         ("PYTHONDONTWRITEBYTECODE".into(), "1".into()),
         ("PYTHONPYCACHEPREFIX".into(), ctx.state.join("pycache").to_string_lossy().into_owned()),
     ]
 }
-
-/// Pass names only in the script. Values still require a caller_env declaration.
 fn bootstrap(ctx: &Execution<'_>) -> String {
     let names: Vec<_> = ctx.config.caller_env.iter()
         .filter(|name| session::lookup(name)).collect();
     let names = serde_json::to_string(&names).unwrap();
     format!("{}\nsession_reads = observe_session({names})", include_str!("environment.py"))
 }
-
-/// A lookup of an absent key is also evidence. TMPDIR always names the test's own scratch space.
 fn session_rows(ctx: &Execution<'_>, data: &str, rows: &mut Vec<cjin_rows::Row>) -> Result<(), String> {
     let names: Vec<String> = serde_json::from_str(data).map_err(|_| "invalid pytest environment reads")?;
     for name in names {

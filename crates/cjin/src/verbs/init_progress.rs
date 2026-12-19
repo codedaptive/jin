@@ -9,8 +9,7 @@ const EVERY: Duration = Duration::from_secs(20);
 /// The stage under way, when the last line was said, how many calls Ting has answered, and whether `init` is done.
 pub(crate) struct Progress {
     started: Instant,
-    /// The most calls Ting is asked, said before the first (ruling 70).
-    ceiling: Mutex<Option<usize>>,
+    ceiling: Mutex<Option<(usize, usize)>>,
     state: Mutex<(String, Instant, usize, bool)>,
     wake: Condvar,
 }
@@ -42,16 +41,14 @@ impl Progress {
         self.state.lock().unwrap_or_else(|e| e.into_inner()).2 += calls;
     }
 
-    /// Sets the most calls Ting is asked from here on, counting those already made.
     pub(crate) fn limit(&self, calls: usize) {
-        *self.ceiling.lock().unwrap_or_else(|e| e.into_inner()) = Some(self.calls() + calls);
+        *self.ceiling.lock().unwrap_or_else(|e| e.into_inner()) = Some((self.calls() + calls, calls));
     }
 
-    /// Ok when `calls` more calls keep within the ceiling; Err (`4:`) otherwise, before any is made.
     pub(crate) fn allow(&self, calls: usize) -> Result<(), String> {
         match *self.ceiling.lock().unwrap_or_else(|e| e.into_inner()) {
-            Some(most) if self.calls() + calls > most => Err(format!(
-                "4:cjin init would ask Ting more than the {most} calls it said it would; this is a fault in Jin. Nothing was written."
+            Some((most, said)) if self.calls() + calls > most => Err(format!(
+                "4:init would ask Ting more than the {said} calls it said this pass would make; this is a fault in Jin. Nothing was written."
             )),
             _ => Ok(()),
         }

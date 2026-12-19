@@ -1,10 +1,25 @@
 mod errors;
 pub use errors::{Deadline, OpenError, Unusable};
+mod failing;
+pub use failing::failing;
 mod groups_for;
+mod open_call;
 mod receipts;
+mod shared_rows;
+#[cfg(test)]
+#[path = "shared_rows_tests.rs"]
+mod shared_rows_tests;
+pub use shared_rows::SharedRows;
+mod receipts_to_remove;
+mod to_remove;
+pub use open_call::OpenCall;
 pub use groups_for::groups_for;
 pub use cjin_receipt::{HeldTest, Receipt};
 pub use receipts::{Receipts, States, REFUSED_RECEIPT};
+pub use receipts_to_remove::receipts_to_remove;
+pub use to_remove::to_remove;
+pub const KEPT_CODES: usize = 5;
+pub const SKIPPED: &str = "skipped";
 use cjin_rows::Row;
 pub const CARGO_EVIDENCE: &str = "cargo-v3:";
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -14,11 +29,9 @@ pub struct Observation {
     pub id: String,
     pub outcome: String,
 }
-/// Each test's registrations (key to rows) and its last duration in milliseconds.
 #[derive(Default)]
 pub struct Registrations {
-    pub by_test: HashMap<String, BTreeMap<String, Vec<Row>>>,
-    /// The registration used for each test’s most recent run.
+    pub by_test: HashMap<String, BTreeMap<String, SharedRows>>,
     pub latest_key: HashMap<String, String>,
     pub duration_ms: HashMap<String, i64>,
 }
@@ -56,28 +69,21 @@ pub struct SavedRun<'a> {
     pub group: Option<(&'a str, &'a str, &'a [Row])>,
 }
 pub trait Observations {
-    /// The observations of each (test, key) of `tests` only that are not forgotten, oldest first.
     fn observations_of(&self, tests: &[String]) -> Result<HashMap<(String, String), Vec<Observation>>, String>;
-    /// The tests whose id starts with one of `prefixes` that have a result, not forgotten, that is not a pass: those a
-    /// stored failure, error or dispute may still answer for (ruling 43). The prefixes limit the query itself: no
-    /// other test's observation is read. No prefix, no test.
     fn unsettled_among(&self, prefixes: &[String]) -> Result<BTreeSet<String>, String>;
-    /// Read the saved runner output by result id. Older results may have lost their logs.
     fn output_for(&self, id: &str) -> Result<Option<String>, String>;
-    /// Publish all registrations, observations and outputs atomically. Return ids in plan order. A result that is not a
-    /// pass removes, in the same transaction, every receipt that held a result of its test and every receipt that
-    /// relied on a removed one (ruling 35).
     fn save_runs(&self, runs: &[SavedRun]) -> Result<Vec<String>, String>;
-    /// Return the id of one newly appended observation.
     fn save_run(&self, run: &SavedRun) -> Result<String, String> {
         self.save_runs(std::slice::from_ref(run))?.pop().ok_or_else(|| "missing result id".into())
     }
-    /// Forget matching observations atomically and return the count.
     fn forget_test(&self, test: &str, keys: &[String]) -> Result<usize, String>;
 }
 pub trait RegistrationIndex {
     /// Only the named tests, including their latest keys and durations.
     fn registrations_of(&self, tests: &[String]) -> Result<Registrations, String>;
+    fn latest_keys(&self, tests: &[String]) -> Result<HashMap<String, String>, String> {
+        Ok(self.registrations_of(tests)?.latest_key)
+    }
     /// The rows of one registration.
     fn rows_of(&self, test: &str, key: &str) -> Result<Vec<Row>, String>;
 }
@@ -106,6 +112,7 @@ pub trait Inventories {
 }
 /// A finding keyed by the affected test, retired when its next attempt succeeds.
 pub const REPEATED_FAULT: &str = "repeated fault";
+pub const KEPT_CALLS: usize = 20;
 /// The latest trace problems by test. They never supply proof evidence.
 pub type Faults = BTreeMap<String, String>;
 /// A refusal with its post-run inputs, keyed by test. These rows never answer a proof.
@@ -137,6 +144,9 @@ pub trait History {
     fn save_invocation(&self, call: &Invocation) -> Result<(), String>;
     /// Returns the findings in time order with their kinds.
     fn findings(&self) -> Result<Vec<(String, String)>, String>;
+    fn start_call(&self, _pid: u32, _started_ms: i64) -> Result<i64, String> { Err("start_call: this store keeps no call record".into()) }
+    fn close_call(&self, _id: i64) -> Result<(), String> { Ok(()) }
+    fn unclosed_calls(&self) -> Result<Vec<OpenCall>, String> { Ok(Vec::new()) }
 }
 /// Traced compilation inputs for the exact unit and artifact bytes.
 pub trait BuildReads {

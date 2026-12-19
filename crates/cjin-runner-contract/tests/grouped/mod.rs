@@ -37,7 +37,7 @@ fn fake_keeps_group_results_in_request_order() {
     let good = python::ID;
     let bad = "r:sample/test_a.py::test_bad";
     let run = TestRun {
-        input_gap: 1, leftovers: vec![], outcome: "pass".into(),
+        reason: None, input_gap: 1, leftovers: vec![], outcome: "pass".into(),
         why: String::new(), output: String::new(), duration_ms: 1,
         rows: vec![Row::new(cjin_rows::WT, "input", "hi")], group: None,
     };

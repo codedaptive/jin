@@ -22,7 +22,7 @@ fn response(case: &TestCase) -> Result<TestRun, RunError> {
         return Err(RunError::unknown(&case.id));
     }
     Ok(TestRun {
-        input_gap: 0,
+        reason: None, input_gap: 0,
         outcome: if case.id == "p:4" { "fail" } else { "pass" }.into(),
         output: case.id.clone(), why: String::new(), duration_ms: 1,
         leftovers: vec![format!("{}.tmp", case.id)],
@@ -77,6 +77,7 @@ fn an_edit_keeps_in_flight_results_and_later_launches() {
             return Err(RunError::Pending {
                 retry_on_change: Some(vec![Row::new(WT, "file", "after")]),
                 message: "edited".into(), tree_changed: true, tracer_fault: false, fault: None,
+                reads: Vec::new(),
             });
         }
         response(case).map(|run| vec![run])
@@ -163,6 +164,7 @@ fn a_recurring_refusal_keeps_the_listing_diagnosis_and_allows_parallel_peers() {
             return Err(RunError::Pending {
                 message: "left child".into(), tree_changed: false, tracer_fault: false, fault: None,
                 retry_on_change: Some(inputs.clone()),
+                reads: Vec::new(),
             });
         }
         response(case).map(|run| vec![run])

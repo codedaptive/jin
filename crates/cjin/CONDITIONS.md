@@ -14,6 +14,7 @@ the CLI's flags and refusals; the procedure's rules are tested in `cjin-procedur
 | `cjin prove, proven` | A level `jin.toml` does not list is refused (exit 3) before anything runs. | `an_unlisted_level_is_refused_before_anything_runs` |
 | `cjin prove, proven --zone` | A zone `jin.toml` does not declare is refused. | `an_undeclared_zone_is_refused` |
 | `cjin forget` | Judges every registration of the test that matches the tree together, reading only that test's history; clears an error or a dispute, keeps a pass or a plain failure and exits 3. | `forget::forget_judges_every_matching_registration_together_and_clears_only_an_error_or_a_dispute` |
+| every cjin verb | A program left holding its output open after it exited is said once, on standard error, after the verb (SPEC 10.12). | `held_open_said_says_the_held_line_once` |
 
 ## J4 crate map
 
@@ -76,7 +77,7 @@ image, entitlements and both forms of location-dependent load commands.
 | `prove` | With an upstream git finds no merge-base with, the default base is refused with the fix | `a_failed_merge_base_with_an_upstream_is_refused` |
 | `tests-for` | Reads jin.toml as every verb does (no levels refused); `--level` keeps to that level and below | `tests_for_respects_the_levels` |
 | `init` | Ruling 76: a refused init writes nothing (no jin.toml, runner table, levels line or zone) | `cjin-acceptance: trial2::items_4_5_a_swift_package_with_no_jin_toml_and_a_failed_build` |
-| `init --undeclared` | Ruling 70 (trial 2): the Ting calls after listing have a ceiling said before the first; a question is one call, its filter file-name patterns; only the tests whose level depends on it are counted, the zones in at most 3 classes | `cjin-acceptance: trial2::item_1_init_undeclared_states_a_ceiling_of_ting_calls_and_keeps_to_it` |
+| `init --undeclared` | Ruling 70 (trial 2): each measuring pass has one ceiling of Ting calls, said before that pass's first measuring call, and keeps to it; a question is one call, its filter file-name patterns; only the tests whose level depends on it are counted, the zones in at most 8 classes | `cjin-acceptance: trial2::item_1_init_undeclared_states_a_ceiling_of_ting_calls_and_keeps_to_it` |
 | `init`, every verb | With no jin.toml, the template shown is the runner tables found at the top of the repository (a swift package gets a swift table), never a Cargo root that is not there | `cjin-acceptance: trial2::items_4_5_a_swift_package_with_no_jin_toml_and_a_failed_build` |
 | `init --undeclared`, `new-test` | Ruling 84: each says the declaration goes on the first lines of the file, before any code | `cjin-acceptance: trial3::item_5_a_declaration_after_code_is_refused_with_its_line_number` |
 | `init` | Ruling 78: init keeps each root's listing outcome in Jin's store, so a plan right after a failed listing refuses | `cjin-acceptance: review_k12::a_plan_right_after_init_failed_to_list_refuses` |

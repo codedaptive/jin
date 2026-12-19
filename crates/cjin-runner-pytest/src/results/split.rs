@@ -1,6 +1,6 @@
 use super::Reports;
 use cjin_cases::{TestCase, TestKind};
-use cjin_runner::{RunError, TestRun};
+use cjin_runner::{Reason, RunError, TestRun};
 use std::collections::BTreeSet;
 
 pub(crate) fn split(cases: &[&TestCase], mut reports: Reports, code: Option<i32>, run: TestRun, stop: Option<&str>)
@@ -17,6 +17,7 @@ pub(crate) fn split(cases: &[&TestCase], mut reports: Reports, code: Option<i32>
         let message = format!("{}: pytest also gave a result for {stray}, which was not asked for, so no result of the run is kept.", cases[0].id);
         return Err(reported(cases, &reports, &run).unwrap_or(RunError::Pending {
             message, fault: None, tracer_fault: false, tree_changed: false, retry_on_change: None,
+            reads: run.rows.clone(),
         }));
     }
     if cases.len() == 1 {
@@ -34,7 +35,7 @@ pub(crate) fn split(cases: &[&TestCase], mut reports: Reports, code: Option<i32>
     let overhead = (run.duration_ms - reports.values().map(|r| r.2).sum::<i64>()).max(0) / cases.len() as i64;
     Ok(asked.iter().filter_map(|node| reports.remove(*node)).map(|(outcome, output, duration, _)| {
         let why = if outcome == "error" { output.clone() } else { String::new() };
-        let mut test = TestRun { outcome, output, why, duration_ms: overhead + duration, input_gap, ..run.clone() };
+        let mut test = TestRun { reason: Some(Reason::Reported), outcome, output, why, duration_ms: overhead + duration, input_gap, ..run.clone() };
         cjin_runner::past_limit(&mut test, duration);
         test
     }).collect())
@@ -45,7 +46,7 @@ fn stopped(cases: &[&TestCase], asked: &[&str], mut reports: Reports, run: &Test
     let kept: Vec<Option<TestRun>> = asked.iter().map(|node| {
         let (outcome, output, duration, _) = reports.remove(*node)?;
         let why = if outcome == "error" { output.clone() } else { String::new() };
-        let mut test = TestRun { outcome, output, why, duration_ms: duration, input_gap, ..run.clone() };
+        let mut test = TestRun { reason: Some(Reason::Reported), outcome, output, why, duration_ms: duration, input_gap, ..run.clone() };
         cjin_runner::past_limit(&mut test, duration);
         Some(test)
     }).collect();
@@ -64,12 +65,12 @@ fn single(case: &TestCase, own: Option<(String, String, i64, BTreeSet<String>)>,
         return if run.outcome == "error" { Ok(run) } else { Err(RunError::unknown(&case.id)) };
     };
     Ok(match (outcome.as_str(), run.outcome.as_str()) {
-        (said, ran) if said == ran => run,
-        ("fail", _) => TestRun { outcome, output, why: String::new(), ..run },
-        ("error", _) => TestRun { outcome, why: output.clone(), output, ..run },
-        (_, "error") => run,
+        (said, ran) if said == ran => TestRun { reason: Some(Reason::Reported), ..run },
+        ("fail", _) => TestRun { reason: Some(Reason::Reported), outcome, output, why: String::new(), ..run },
+        ("error", _) => TestRun { reason: Some(Reason::Reported), outcome, why: output.clone(), output, ..run },
+        (_, "error") => TestRun { reason: Some(Reason::Unclear), ..run },
         (said, ran) => TestRun {
-            outcome: "error".into(),
+            reason: Some(Reason::Unclear), outcome: "error".into(),
             why: format!("pytest reported {said} for it, but its summary says {ran}, so the run proves nothing"),
             ..run
         },
@@ -81,7 +82,11 @@ fn reported(cases: &[&TestCase], reports: &Reports, run: &TestRun) -> Option<Run
         let TestKind::Pytest { node } = &case.kind else { return None };
         let (outcome, output, duration, _) = reports.get(node).filter(|r| matches!(r.0.as_str(), "fail" | "error"))?;
         let why = if outcome == "error" { output.clone() } else { String::new() };
-        Some(TestRun { outcome: outcome.clone(), output: output.clone(), why, duration_ms: *duration, input_gap: 0, ..run.clone() })
+        Some(TestRun { reason: Some(Reason::Reported), outcome: outcome.clone(), output: output.clone(), why, duration_ms: *duration, input_gap: 0, ..run.clone() })
     }).collect();
     kept.iter().any(Option::is_some).then_some(RunError::Partial(kept))
 }
+
+#[cfg(test)]
+#[path = "split_tests.rs"]
+mod tests;

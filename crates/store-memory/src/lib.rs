@@ -1,8 +1,11 @@
 mod build_reads;
 mod access;
 mod history;
+mod prune;
+mod prune_receipts;
 mod receipts;
 mod registrations;
+mod deadline;
 mod with_deadline;
 use cjin_rows::Row;
 use cjin_store::*;
@@ -12,10 +15,11 @@ type Key = (String, String);
 #[derive(Default)]
 struct State {
     seq: i64,
+    calls: Vec<(i64, u32, i64)>,
     receipts: Vec<(String, Receipt)>,
     runs: BTreeMap<Key, Vec<(Observation, bool, String)>>,
-    rows: BTreeMap<Key, Vec<Row>>,
-    index: HashMap<Key, (i64, i64)>,
+    rows: BTreeMap<Key, SharedRows>,
+    index: BTreeMap<Key, (i64, i64)>,
     programs: HashMap<String, BTreeSet<String>>,
     builds: HashMap<Key, Vec<Row>>,
     groups: HashMap<Key, Vec<Row>>,
@@ -34,27 +38,42 @@ impl Default for Memory {
     }
 }
 
+fn group_keys(rows: &[Row]) -> impl Iterator<Item = Key> + '_ {
+    rows.iter().filter(|r| r.kind == cjin_rows::GROUP).map(|r| (r.name.clone(), r.hash.clone()))
+}
+fn replaced(old: Option<&[Row]>, rows: &[Row], groups: &mut Vec<Key>) {
+    if let Some(previous) = old.filter(|v| *v != rows) {
+        groups.extend(group_keys(previous));
+    }
+}
 impl Store for Memory {}
 impl Observations for Memory {
     fn save_runs(&self, runs: &[SavedRun]) -> Result<Vec<String>, String> {
         self.access("save_runs", false, |state| {
             let mut ids = Vec::with_capacity(runs.len());
+            let mut tests = BTreeSet::new();
+            let mut groups = Vec::new();
             for run in runs {
+                tests.insert(run.test.to_owned());
                 state.seq += 1;
                 let time = state.seq;
                 let key = (run.test.into(), run.key.into());
                 state.index.insert(key.clone(), (run.duration_ms, time));
-                state.rows.insert(key.clone(), run.rows.to_vec());
+                replaced(state.rows.get(&key).map(|rows| &rows[..]), run.rows, &mut groups);
+                state.rows.insert(key.clone(), run.rows.to_vec().into());
                 if let Some((name, hash, members)) = run.group {
-                    state.groups.insert((name.into(), hash.into()), members.to_vec());
+                    let group = (name.into(), hash.into());
+                    replaced(state.groups.get(&group).map(Vec::as_slice), members, &mut groups);
+                    state.groups.insert(group, members.to_vec());
                 }
                 let id = time.to_string();
                 let obs = Observation { id: id.clone(), outcome: run.outcome.into() };
                 state.runs.entry(key).or_default().push((obs, false, run.output.into()));
                 ids.push(id);
             }
-            let failed: Vec<&str> = runs.iter().filter(|run| run.outcome != "pass").map(|run| run.test).collect();
+            let failed: Vec<&str> = runs.iter().filter(|run| failing(run.outcome)).map(|run| run.test).collect();
             receipts::remove_standing_on(&mut state.receipts, &failed);
+            prune::prune(state, &Vec::from_iter(tests), groups, None);
             Ok(ids)
         })
     }
@@ -66,9 +85,9 @@ impl Observations for Memory {
     }
     fn unsettled_among(&self, prefixes: &[String]) -> Result<BTreeSet<String>, String> {
         self.access("unsettled_among", true, |state| {
-            let failing = |records: &Vec<(Observation, bool, String)>| records.iter().any(|(obs, forgotten, _)| !forgotten && obs.outcome != "pass");
+            let has_failure = |records: &Vec<(Observation, bool, String)>| records.iter().any(|(obs, forgotten, _)| !forgotten && failing(&obs.outcome));
             let among = |test: &str| prefixes.iter().any(|prefix| test.starts_with(prefix.as_str()));
-            Ok(state.runs.iter().filter(|((test, _), records)| among(test) && failing(records)).map(|((test, _), _)| test.clone()).collect())
+            Ok(state.runs.iter().filter(|((test, _), records)| among(test) && has_failure(records)).map(|((test, _), _)| test.clone()).collect())
         })
     }
     fn forget_test(&self, test: &str, keys: &[String]) -> Result<usize, String> {

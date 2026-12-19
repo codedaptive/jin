@@ -29,29 +29,22 @@ pub struct Process {
     pub paths: std::collections::BTreeMap<PathBuf, &'static str>,
 }
 
-/// What a traced command did: its exit code (None when it did not exit by itself), its output, how long it took,
-/// what it read, and the programs the tracer could not see.
 #[derive(Default, Clone)]
 pub struct Traced {
-    /// Runtime reads by test thread, used only to identify divergent cases.
     pub named: std::collections::BTreeMap<String, BTreeSet<PathBuf>>,
+    pub signal: Option<i32>,
     pub code: Option<i32>,
     pub processes: std::collections::BTreeMap<u32, Process>,
     pub why: String,
-    /// The command ran past its limit and was stopped.
     pub over_limit: bool,
-    /// The command's output did not grow for the quiet window it was given, and it was stopped.
     pub quiet: bool,
     pub output: String,
     pub wall: Duration,
-    /// The private temp root and paths created by this process tree.
     pub created: BTreeSet<PathBuf>,
     pub writes: BTreeSet<PathBuf>,
     pub reads: BTreeSet<PathBuf>,
     pub kinds: std::collections::BTreeMap<PathBuf, &'static str>,
-    /// The installed programs whose bytes were verified against a traced copy.
     pub programs: std::collections::BTreeMap<PathBuf, String>,
-    /// Live children stopped after the test ended.
     pub leftovers: Vec<u32>,
     pub unseen: Vec<String>,
 }

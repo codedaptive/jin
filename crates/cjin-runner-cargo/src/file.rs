@@ -1,6 +1,5 @@
 use super::*;
 use super::libtest_run::LibtestRun;
-use super::merge_runs::merge_runs;
 
 impl Cargo<'_> {
     pub(super) fn trace(&self, cases: &[&TestCase], names: &[&str]) -> Result<Vec<TestRun>, RunError> {
@@ -14,14 +13,15 @@ impl Cargo<'_> {
         let mut rows = Vec::new();
         let mut known = BTreeSet::new();
         if let Some(store) = self.reads {
-            for item in cases { known.extend(store.programs(&item.id)?); }
+            for item in cases { known.extend(self.store.programs(store, &item.id)); }
         }
         self.prepare(root, &known)?;
+        let build = self.build_with_dep_info(root)?;
         let shared = self.access.read().unwrap_or_else(|e| e.into_inner());
-        let build = build_cargo(self, root)?;
         if let Some(why) = &build.unknown {
             return Err(RunError::Pending {
-                message: why.clone(), fault: Some(why.clone()), tracer_fault: false, tree_changed: false, retry_on_change: None,
+                message: why.clone(), fault: Some(why.clone()), tracer_fault: true, tree_changed: false, retry_on_change: None,
+                reads: Vec::new(),
             });
         }
         let mut members = self.harness_graph(&build, root, kind, target)?;
@@ -37,7 +37,7 @@ impl Cargo<'_> {
             let mut env = vec![("CARGO_MANIFEST_DIR".to_string(), dir.to_string_lossy().into_owned())];
             if cases.len() > 1 { env.push(("JIN_NAMED_READS".into(), "1".into())); }
             let listed = (names.len() > cjin_runner::NAMES_PER_LIST)
-                .then(|| super::cargo_list::cargo_list(&copy, &dir).ok())
+                .then(|| super::cargo_list::cargo_list(&copy, &dir).ok().and_then(Result::ok))
                 .flatten();
             let program = copy.to_string_lossy().into_owned();
             let runs = self.plan_runs(case, names, listed.as_deref(), &program, &env);
@@ -48,28 +48,10 @@ impl Cargo<'_> {
         let graph = Some((cjin_rows::build_group(&format!("cargo:{root}")), members));
         let quiet = (kind != "doc").then_some(cjin_runner::TEST_DEADLINE);
         let grace = std::time::Duration::ZERO;
-        let mut runs = runs.into_iter();
-        let results = if runs.len() == 1 {
-            let args = runs.next().ok_or_else(|| "empty cargo selection".to_string())?.args;
-            let command = Command { program, cases: cases.len(), args, cwd, env, rows, graph, quiet, grace };
-            self.run_part(shared, cases, started, command, known, names)?
-        } else {
-            let mut parts = Vec::new();
-            let mut first = Some(shared);
-            for LibtestRun { cases: range, args } in runs {
-                let guard = first.take().unwrap_or_else(|| self.access.read().unwrap_or_else(|e| e.into_inner()));
-                let command = Command {
-                    program: program.clone(), cases: range.len(), args, cwd: cwd.clone(), env: env.clone(),
-                    rows: rows.clone(), graph: graph.clone(), quiet, grace,
-                };
-                let result = self.run_part(guard, &cases[range.clone()], started, command, known.clone(), &names[range.clone()]);
-                let failed = result.is_err();
-                parts.push((range, result));
-                if failed { break; }
-            }
-            merge_runs(cases.len(), parts)?
-        };
-        if !self.parallel.load(std::sync::atomic::Ordering::Relaxed) {
+        let LibtestRun { cases: range, args } = runs.into_iter().next().ok_or_else(|| "empty cargo selection".to_string())?;
+        let command = Command { program, cases: range.len(), args, cwd, env, rows, graph, quiet, grace };
+        let results = self.run_part(shared, &cases[range.clone()], started, command, known, &names[range.clone()])?;
+        if range.end == cases.len() && !self.parallel.load(std::sync::atomic::Ordering::Relaxed) {
             self.outputs.lock().unwrap_or_else(|e| e.into_inner()).locks
                 .retain(|_, guard| guard.last_use.as_ref() != Some(&cases[cases.len() - 1].id));
         }

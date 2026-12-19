@@ -1,0 +1,24 @@
+use super::MissingStore;
+use cjin_store::{Receipt, Receipts, States};
+
+impl Receipts for MissingStore<'_> {
+    fn save_receipt(&self, receipt: &Receipt) -> Result<String, String> {
+        self.write(String::new(), |s| s.save_receipt(receipt))
+    }
+
+    fn receipt(&self, id: &str) -> Result<Option<Receipt>, String> {
+        Ok(self.read(|s| s.receipt(id)))
+    }
+
+    fn receipt_for(&self, node: &str, level: &str, code: &str) -> Result<Option<Receipt>, String> {
+        Ok(self.read(|s| s.receipt_for(node, level, code)))
+    }
+
+    fn latest_receipt(&self, node: &str, level: &str) -> Result<Option<Receipt>, String> {
+        Ok(self.read(|s| s.latest_receipt(node, level)))
+    }
+
+    fn latest_states(&self, node: &str, level: &str) -> Result<Option<States>, String> {
+        Ok(self.read(|s| s.latest_states(node, level)))
+    }
+}

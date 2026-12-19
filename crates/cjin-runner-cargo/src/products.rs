@@ -14,12 +14,12 @@ pub(super) struct Producer {
     pub(super) root: String,
     pub(super) workspace: PathBuf,
     source: Option<PathBuf>,
-    info: Vec<PathBuf>,
+    pub(super) info: Vec<PathBuf>,
     dev: bool,
 }
 
 impl Producer {
-    pub(super) fn new(root: &str, workspace: &Path, message: &Value, path: &Path) -> Self {
+    pub(super) fn new(root: &str, workspace: &Path, message: &Value, path: &Path, top: &Path, target_dir: &Path) -> Self {
         let target = &message["target"];
         let test = message["profile"]["test"] == true;
         let mut info = vec![path.with_extension("d")];
@@ -27,7 +27,7 @@ impl Producer {
             info.push(path.with_file_name(format!("{stem}.d")));
         }
         Self {
-            unit: super::compilation::key(message),
+            unit: super::key::key(message, top, target_dir),
             primary: None,
             program: super::compilation::product(message).map(|(kind, name)| format!("{root}/{kind}/{name}")),
             linked: Vec::new(),
@@ -38,12 +38,10 @@ impl Producer {
         }
     }
 
-    /// A Cargo freshness decision cannot certify an undeclared build input. A stored read is judged as every stored
-    /// row is (`RowSource::current`): a settled row never makes it stale.
     pub(super) fn stored(&self, runner: &Cargo, hash: &str) -> Result<Option<Vec<Row>>, String> {
         let Some(store) = runner.reads else { return Ok(None) };
-        let rows = store.build_reads(&self.unit, self.primary.as_deref().unwrap_or(hash))?.filter(|r| !r.is_empty())
-            .ok_or("no stored build reads for these artifact bytes")?;
+        let Some(rows) = runner.store.build_reads(store, &self.unit, self.primary.as_deref().unwrap_or(hash))
+            .filter(|r| !r.is_empty()) else { return Ok(None) };
         for row in rows.iter().chain(&self.linked) {
             if runner.ctx.evaluator.current(row) != row.hash {
                 return Err(format!("stored build reads changed at {}", row.name));
@@ -52,9 +50,11 @@ impl Producer {
         Ok(Some(rows))
     }
 
-    /// Include the target's own dep-info even for binary-only packages and examples outside src.
     pub(super) fn rows(&self, runner: &Cargo, hash: &str) -> Result<Vec<Row>, String> {
         let reads = self.stored(runner, hash)?;
+        if reads.is_none() && runner.reads.is_some() {
+            return Err("no stored build reads for these artifact bytes".into());
+        }
         if reads.is_none() && self.program.is_some() {
             return Err("missing build store".into());
         }
@@ -74,7 +74,7 @@ impl Producer {
         let meta = runner.workspace_meta(&self.root)?;
         let target = Path::new(meta["target_directory"].as_str().ok_or("missing target directory")?);
         for info in &self.info {
-            if let Some(read) = rows_from_dep_info(info, &self.workspace, target, evaluator)? {
+            if let Some(read) = rows_from_dep_info(info, &self.workspace, target, evaluator, runner.ctx.tracked)? {
                 rows.extend(read);
                 return Ok(rows);
             }
@@ -99,7 +99,7 @@ impl Artifacts {
             let root = root.to_string_lossy().replace('\\', "/");
             let files = message["filenames"].as_array().into_iter().flatten().filter_map(Value::as_str);
             for path in files.chain(message["executable"].as_str()).map(Path::new).collect::<std::collections::BTreeSet<_>>() {
-                let mut producer = Producer::new(&root, workspace, &message, path);
+                let mut producer = Producer::new(&root, workspace, &message, path, runner.ctx.evaluator.top(), Path::new(target));
                 if path.extension().is_some_and(|ext| ext == "rmeta") {
                     producer.primary = units.iter().find(|u| u.message == message).map(|u| u.hash.clone());
                 }
@@ -112,3 +112,7 @@ impl Artifacts {
         Ok(())
     }
 }
+
+#[cfg(test)]
+#[path = "products_tests.rs"]
+mod tests;

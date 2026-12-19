@@ -1,14 +1,8 @@
-//! The failures a run reported are kept before anything that may fail after it (ruling 73).
 use super::{build_level_rows, cargo_graph::{cargo_graph, Compilation}, Cargo, RunError, TestCase, TestRun};
 use cjin_rows::Row;
 use std::collections::BTreeSet;
 
 impl Cargo<'_> {
-    /// The failures libtest reported in `run` (the run of `cases`, by their names `names`, in package `root`), which
-    /// also started the programs `new` Jin had not seen it start, when it reported any: each kept with what the
-    /// programs were built from among what it is built from, taken before they are built again and learned. Building
-    /// them again or learning them may then fail: the failures are kept all the same, and the next run learns the
-    /// programs again. None when it reported no failure.
     pub(super) fn keep_failures(&self, run: &TestRun, cases: &[&TestCase], names: &[&str], root: &str, new: &BTreeSet<String>)
         -> Option<RunError> {
         let failures = cjin_outcome::cargo_failures(&run.output, names);
@@ -18,11 +12,11 @@ impl Cargo<'_> {
         let mut run = run.clone();
         built_from(&mut run, root, self.program_inputs(new));
         if let (Ok(()), Some(store)) = (self.prepare(root, new), self.reads) {
-            cases.iter().try_for_each(|item| new.iter().try_for_each(|program| store.learn_program(&item.id, program))).ok();
+            for item in cases { self.store.learn(store, &item.id, new); }
         }
         let each = run.duration_ms / cases.len().max(1) as i64;
         Some(RunError::Partial(failures.into_iter().map(|failed| failed.map(|(outcome, output)| TestRun {
-            duration_ms: each, outcome, output, why: String::new(), ..run.clone()
+            reason: Some(cjin_runner::Reason::Reported), duration_ms: each, outcome, output, why: String::new(), ..run.clone()
         })).collect()))
     }
 

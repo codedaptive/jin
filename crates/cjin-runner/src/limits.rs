@@ -7,13 +7,10 @@ use std::time::{Duration, Instant};
 /// error, with feedback that it is slow.
 pub const TEST_DEADLINE: Duration = Duration::from_secs(30);
 
-/// Makes `run` its test's error when the test passed but its own time, `own_ms`, passed the limit on one test (ruling
-/// 52), though the file run that held it finished within the limits of all its tests: the test is slow. A failure or
-/// an error the tool reported stays as it was (ruling 73). A runner that cannot tell one test's time from its file
-/// run's retries the run test by test instead.
 pub fn past_limit(run: &mut crate::TestRun, own_ms: i64) {
     if run.outcome == "pass" && own_ms > TEST_DEADLINE.as_millis() as i64 {
         run.outcome = "error".into();
+        run.reason = Some(crate::Reason::Limit);
         run.why = format!(
             "it took {:.1} s, past the {} s limit on one test, though its file's run finished: the test is slow. Make it \
              faster, or split it.", own_ms as f64 / 1000.0, TEST_DEADLINE.as_secs()
@@ -27,6 +24,8 @@ pub const BUILD_DEADLINE: Duration = Duration::from_secs(6 * 60);
 /// The one moment past which no build, listing or other command of this invocation runs: the caller's bound, with
 /// nothing added (ruling 61). A test run still running at it is stopped (`test_limit`).
 static INVOCATION_END: OnceLock<Instant> = OnceLock::new();
+
+pub use procio::{request_stop, stop_requested};
 
 /// This invocation stops at `end` (set once, by `prove --within`).
 pub fn bound_invocation(end: Instant) {

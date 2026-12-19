@@ -6,8 +6,10 @@
 ## What changed
 
 Rule 9.26 gains a paragraph.
-- **Nothing is asked or started.** `tests-for` asks Ting nothing and starts no program, the build tool included.
-- **Where a test's file comes from.** What Jin has stored. Its declaration is read as `prove` reads it.
+- **Nothing is asked or started.** `tests-for` asks Ting nothing. It starts no program but git, which it asks only
+  what every verb asks to read the folder, and never the build tool.
+- **Where a test's file comes from.** What Jin has stored: the file a stored id names, or else the placement its
+  runner keeps. Its declaration is read as `prove` reads it.
 - **A test whose file is not stored** is left out and counted once. One placed only by its test target is such a
   test.
 
@@ -23,6 +25,13 @@ Rule 9.26 gains a paragraph.
   (`cjin-runner-cargo/src/source.rs:93-98`). A target-wide placement is never kept, so a test placed only by its
   target has no stored file. Its level could only come from asking the build, so it is left out and counted. The
   JSON fields of 9.26 are then never empty or null.
+- **Git is how every verb reads the folder** (Coord-cli #11627): where its top is and which files git can see. It runs
+  none of the repository's code and builds nothing, and rule 10.13 bounds each call. Opening the folder some other
+  way would only copy what every verb already does.
+- **The files are already stored.** A pytest id names its file, and so does a placed Swift test's
+  (`cjin-cases/src/lib.rs:94-95`). The Cargo runner keeps the placement made for each test, never a target-wide one
+  (`cjin-runner-cargo/src/kept_places.rs`), and the Swift runner keeps the files that may hold each test its id does
+  not place (`cjin-runner-swift/src/holders.rs`). No new field in the store is needed.
 
 ## What it costs
 

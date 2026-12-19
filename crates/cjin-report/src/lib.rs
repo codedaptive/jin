@@ -6,6 +6,9 @@ mod tool_fault;
 mod tool_fault_tests;
 pub use tool_fault::ToolFault;
 mod settle;
+mod skipped;
+#[cfg(test)]
+mod json_tests;
 pub mod finish;
 use cjin_cases::TestCase;
 use serde_json::json;
@@ -74,6 +77,7 @@ pub struct Report {
     pub left_out: Vec<(String, String)>,
     pub size: Option<String>,
     pub fault: Option<ToolFault>,
+    pub wide: Option<String>,
     pub refusal: Option<String>,
     pub findings: Vec<String>,
     pub feedback: Vec<Feedback>,
@@ -85,10 +89,25 @@ pub struct Report {
     pub total_unknown: bool,
 }
 
+fn result_id(id: &str) -> Option<&str> {
+    (!id.is_empty()).then_some(id)
+}
+
+impl Answer {
+    fn append_text(&self, case: &TestCase, lines: &mut Vec<String>) {
+        let suffix = result_id(&self.result_id).map_or_else(String::new, |id| format!(" (result {id})"));
+        lines.push(format!("answered {} {}{suffix}", self.outcome, case.id));
+        if self.outcome != "pass" {
+            lines.extend(bound_message(self.message.trim()).lines().map(|l| format!("    {l}")));
+        }
+    }
+}
+
 impl Report {
     pub fn text(&self) -> String {
         let mut lines: Vec<String> = self.size.iter().cloned().collect();
-        for r in &self.ran {
+        let skipped = self.skipped();
+        for r in self.ran.iter().filter(|r| r.outcome != "skipped") {
             lines.push(format!(
                 "ran {:<5} {:.2}s {}{}",
                 r.outcome,
@@ -100,12 +119,12 @@ impl Report {
                 lines.extend(bound_message(r.output.trim()).lines().map(|l| format!("    {l}")));
             }
         }
+        if !skipped.is_empty() {
+            lines.push(format!("skipped {}: {}", skipped.len(), skipped.join(", ")));
+        }
         lines.extend(self.receipts.iter().map(|line| format!("held {line}")));
         for (c, a) in &self.answered {
-            lines.push(format!("answered {} {} (result {})", a.outcome, c.id, a.result_id));
-            if a.outcome != "pass" {
-                lines.extend(bound_message(a.message.trim()).lines().map(|l| format!("    {l}")));
-            }
+            a.append_text(c, &mut lines);
         }
         lines.extend(self.planned.iter().map(|line| {
             let said = line.split_once(": ").map_or("", |(_, said)| said);
@@ -122,15 +141,16 @@ impl Report {
         }
         lines.extend(self.findings.iter().map(|f| format!("finding: {f}")));
         lines.extend(self.feedback.iter().map(|f| f.text()));
-        lines.push(self.summary());
+        lines.push(self.summary(skipped.len()));
         lines.extend(self.fault.iter().map(ToolFault::line));
         lines.join("\n")
     }
 
-    fn summary(&self) -> String {
+    fn summary(&self, skipped: usize) -> String {
+        let wide = self.wide.as_ref().map_or_else(String::new, |reason| format!("full set, Ting not used: {reason}. "));
         if self.plan {
             let size = if self.size.is_some() { "how many tests would run is the size line's to say" } else { "nothing would run" };
-            return format!("plan: nothing was listed, run or written; {size}. exit {}", self.exit);
+            return format!("plan: nothing was listed, run or written; {size}. {wide}exit {}", self.exit);
         }
         let total = if self.total_unknown { "how many tests there are is not yet known".to_string() } else { format!("{} tests", self.inventory) };
         let by_receipt = if self.held > 0 { format!(" ({} by receipt)", self.held) } else { String::new() };
@@ -138,7 +158,7 @@ impl Report {
             0 => String::new(),
             n => format!(", {n} left out"),
         };
-        format!("{total}: {} answered{by_receipt}, {} ran, {} remaining{omitted}. exit {}",
-            self.answered.len() + self.held, self.ran.len(), self.remaining, self.exit)
+        format!("{total}: {} answered{by_receipt}, {} ran, {} remaining{omitted}. {wide}exit {}",
+            self.answered.len() + self.held, self.ran.len() - skipped, self.remaining, self.exit)
     }
 }

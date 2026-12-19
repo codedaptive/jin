@@ -25,7 +25,6 @@ pub(super) fn workspace_of(runner: &Cargo, root: &str) -> PathBuf {
 }
 
 impl Cargo<'_> {
-    /// `cargo metadata` for the host platform of the workspace holding `root`, once per workspace per invocation.
     pub fn workspace_meta(&self, root: &str) -> Result<Arc<Value>, String> {
         let workspace = workspace_of(self, root);
         if let Some(meta) = self.metadata.lock().unwrap_or_else(|e| e.into_inner()).get(&workspace) {
@@ -37,7 +36,7 @@ impl Cargo<'_> {
             &cargo(),
             &["metadata", "--format-version", "1", "--filter-platform", &host, "--manifest-path", &manifest.to_string_lossy()],
             self.ctx.evaluator.top(),
-            &self.target_env(),
+            &self.target_env(&workspace),
         )?;
         let meta: Arc<Value> = Arc::new(serde_json::from_str(&text).map_err(|e| format!("4:cargo metadata: {e}"))?);
         self.metadata.lock().unwrap_or_else(|e| e.into_inner()).insert(workspace, meta.clone());

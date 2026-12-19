@@ -1,5 +1,4 @@
 // codechi:test rit
-//! Register the inputs of a compiler, its host macros and its children.
 use super::*;
 use cjin_runner::RunError;
 use cjin_tracer::{Process, Traced};
@@ -8,7 +7,7 @@ use store_memory::Memory;
 fn host_macro(bytes: &str, traced: bool, refusal: Option<&str>) {
     let Some(dir) = fixture() else { return };
     let top = dir.join("work");
-    let target = dir.join("target");
+    let target = work_folder(&dir, &top, "a");
     let (commands, fresh) = artifacts::workspace(&top, "a", &target);
     script(&top.join("rustc"), "echo 'host: test-target'");
     script(&top.join("cargo"), &format!("case \"$*\" in\n{commands}\n*) exit 1 ;; esac"));
@@ -75,8 +74,8 @@ fn a_published_macro_without_a_compiler_trace_is_refused() {
 #[test]
 fn sdk_aliases_and_linker_process_order_preserve_rows_but_a_header_edit_changes_the_key() {
     use cjin_rows::registration_key;
-    artifacts::run_fixture(|runner, case, first, _| {
-        let top = first.parent().unwrap().parent().unwrap();
+    artifacts::run_fixture(|runner, case, _, _| {
+        let top = fixture_top();
         let build = || {
             runner.finish_builds();
             let run = runner.run(case).unwrap();
@@ -91,15 +90,14 @@ fn sdk_aliases_and_linker_process_order_preserve_rows_but_a_header_edit_changes_
         assert!(!direct.iter().any(|r| r.kind == OUT), "an undeclared file outside the worktree is no row");
         fs::write(top.join("sdk/include/header.h"), "second").unwrap();
         assert_ne!(registration_key(&direct), registration_key(&build()));
-    }, |first, _, _, _, [a, _]| {
-        let top = first.parent().unwrap().parent().unwrap();
+    }, |_, _, _, _, [a, _]| {
+        let top = fixture_top();
         let sdk = top.join("sdk");
         fs::create_dir_all(sdk.join("include")).unwrap();
         fs::write(sdk.join("include/header.h"), "first").unwrap();
         fs::write(sdk.join("clang.cfg"), "config").unwrap();
         let alias = top.join("current-sdk");
         std::os::unix::fs::symlink(&sdk, &alias).unwrap();
-        // Use a system executable as the external tool in both traces.
         std::os::unix::fs::symlink("/usr/bin", sdk.join("bin")).unwrap();
         [(3, &sdk), (9, &alias), (5, &sdk)].into_iter().flat_map(|(pid, root)| {
             let mut build = rebuild::recompiled(a);

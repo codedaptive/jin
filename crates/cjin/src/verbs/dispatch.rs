@@ -1,10 +1,15 @@
-//! Choosing the verb.
-
 use super::help::{asks, help, USAGE};
 use crate::prove::{prove, ProveArgs};
 
-/// Runs the verb in `args` and returns its exit code.
 pub(crate) fn dispatch(args: &[String]) -> i32 {
+    super::held_open_said::held_open_said(
+        || run_verb(args),
+        cjin_runner::take_held_open_line,
+        &mut |line: &str| eprintln!("cjin: {line}"),
+    )
+}
+
+fn run_verb(args: &[String]) -> i32 {
     let (verb, rest) = match args.split_first() {
         Some((verb, rest)) => (verb.as_str(), rest),
         None => {

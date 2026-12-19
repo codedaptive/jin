@@ -36,8 +36,6 @@ pub fn package_roots(top: &Path, roots: &[String]) -> Result<Vec<String>, String
     Ok(out)
 }
 
-/// The folders below `top`, at most four deep and at most five of them, holding a `Cargo.toml` with a `[package]`
-/// table; hidden folders and `target` are passed over.
 fn package_folders(top: &Path) -> Vec<String> {
     let mut found = Vec::new();
     let mut pending = vec![(top.to_path_buf(), 0)];
@@ -52,7 +50,8 @@ fn package_folders(top: &Path) -> Vec<String> {
         }
         let Ok(entries) = std::fs::read_dir(&folder) else { continue };
         let mut below: Vec<_> = entries.flatten().filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
-            .filter(|e| !e.file_name().to_string_lossy().starts_with('.') && e.file_name() != "target").map(|e| e.path()).collect();
+            .filter(|e| !e.file_name().to_string_lossy().starts_with('.')).map(|e| e.path())
+            .filter(|path| !path.join("CACHEDIR.TAG").is_file()).collect();
         below.sort();
         pending.extend(below.into_iter().rev().map(|p| (p, depth + 1)));
     }

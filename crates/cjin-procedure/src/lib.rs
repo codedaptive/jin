@@ -3,11 +3,13 @@ mod ask;
 mod cases;
 mod claimed;
 mod declaration;
-mod declaration_only;
+mod declaration_edits;
+mod declared_levels;
 mod dropped;
 mod empty;
 mod failing;
 mod forget_reached;
+mod header_declaration;
 mod holds;
 mod ignored;
 mod ignored_line;
@@ -22,9 +24,11 @@ mod left_out_picks;
 mod level;
 mod listed_as;
 mod listing;
+mod listing_failed;
 mod mark_left;
 #[cfg(test)]
 mod mark_left_tests;
+mod path_of;
 mod proved;
 mod prove;
 mod proven;
@@ -41,14 +45,23 @@ mod run_nodes;
 mod scope;
 mod select;
 mod size;
+mod skip;
+mod stored_answer;
 mod spare;
 mod spareable;
+mod split;
 mod stored;
 mod tracked_files;
 #[cfg(test)]
 mod tracked_files_tests;
 mod undeclared_test_file;
+mod unknown_level;
+#[cfg(test)]
+mod unknown_level_tests;
 mod unrun_ignored;
+mod unzoned_level;
+#[cfg(test)]
+mod unzoned_level_tests;
 mod usable;
 #[cfg(test)]
 mod usable_tests;

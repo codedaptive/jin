@@ -4,15 +4,12 @@ use cjin_cases::{path_join, path_within};
 use serde_json::Value;
 use std::path::Path;
 
-/// One target as its manifest declares it: its name, its folder, whether it is a test target, the paths its manifest
-/// excludes and, when the manifest lists them, the only paths its sources come from (relative to the repository);
-/// the targets of its own package it depends on, by name; and the products of other packages it depends on, each with
-/// the identity of the package named for it (none for a dependency by name alone).
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Place {
     pub name: String,
     pub folder: String,
     pub test: bool,
+    pub library: bool,
     pub exclude: Vec<String>,
     pub sources: Option<Vec<String>>,
     pub deps: Vec<String>,
@@ -37,11 +34,6 @@ pub struct Manifest {
     pub locals: Vec<(String, String)>,
 }
 
-/// The manifest of the package at `root` (relative to `top`) that `dump` gives. A target's folder is its `path` when
-/// the manifest gives one, else the first of SwiftPM's own places that exists (`Tests/<name>` for a test target;
-/// `Sources/<name>`, `Source/<name>`, `src/<name>` or `srcs/<name>` otherwise). Plugins, binary and system targets build
-/// no test and are left out. A product dependency that names its package by the name the manifest gives that package
-/// (`.package(name: "Fancy", path: ...)`) names it by its identity.
 pub fn manifest(top: &Path, root: &str, dump: &str) -> Result<Manifest, String> {
     let value: Value = serde_json::from_str(dump).map_err(|e| format!("{root}/Package.swift: cannot read its manifest: {e}"))?;
     let aliases: Vec<(String, String)> = value["dependencies"].as_array().into_iter().flatten()
@@ -78,12 +70,12 @@ pub fn manifest(top: &Path, root: &str, dump: &str) -> Result<Manifest, String> 
                 products.push((name.to_string(), dep["product"].get(1).and_then(Value::as_str).map(identity)));
             }
         }
-        places.push(Place { name: name.to_string(), folder, test, exclude, sources, deps, products });
+        places.push(Place { name: name.to_string(), folder, test, library: kind == "regular", exclude, sources, deps, products });
     }
-    let names: Vec<String> = places.iter().map(|p| p.name.clone()).collect();
+    let names: std::collections::BTreeMap<_, _> = places.iter().map(|p| (p.name.clone(), p.library)).collect();
     for place in &mut places {
-        let (own, products): (Vec<String>, Vec<String>) = place.deps.drain(..).partition(|d| names.contains(d));
-        place.deps = own;
+        let (own, products): (Vec<String>, Vec<String>) = place.deps.drain(..).partition(|d| names.contains_key(d));
+        place.deps = own.into_iter().filter(|d| names[d]).collect();
         place.products.extend(products.into_iter().map(|name| (name, None)));
     }
     let products = value["products"].as_array().into_iter().flatten().filter_map(|p| {
@@ -107,3 +99,7 @@ pub fn locals_for<'a>(locals: &'a [(String, String)], product: &str, identity: O
         }
     }
 }
+
+#[cfg(test)]
+#[path = "manifest_tests.rs"]
+mod tests;

@@ -26,7 +26,7 @@ impl CargoBuild {
 impl Artifacts {
     fn stage(&mut self, runner: &Cargo, build: &CargoBuild, binary: &Path) -> Result<(), String> {
         if !self.staged.contains_key(binary) {
-            let compiled = rows_from_dep_info(&binary.with_extension("d"), &build.workspace, &build.target_dir, runner.ctx.evaluator)?;
+            let compiled = rows_from_dep_info(&binary.with_extension("d"), &build.workspace, &build.target_dir, runner.ctx.evaluator, runner.ctx.tracked)?;
             let built = binary.metadata().and_then(|m| m.modified()).map_err(|e| format!("{}: {e}", binary.display()))?;
             let copy = validated_copy(&runner.ctx, binary)?;
             self.staged.insert(binary.to_owned(), Harness { copy, compiled, built });
@@ -93,13 +93,15 @@ impl Artifacts {
             let why = format!("{}: the dep-info Cargo wrote for {}'s harness is gone, so what it was built from is unknown. Prove again when no other cargo is building in {}.",
                 binary.with_extension("d").display(), case.id, build.target_dir.display());
             return Err(RunError::Pending {
-                fault: Some(why.clone()), message: why, tracer_fault: false, tree_changed: false, retry_on_change: None,
+                fault: Some(why.clone()), message: why, tracer_fault: true, tree_changed: false, retry_on_change: None,
+                reads: Vec::new(),
             });
         };
         let Some(inputs) = self.harness(runner, binary)? else {
             let why = Self::missing_harness(binary);
             return Err(RunError::Pending {
                 fault: Some(why.clone()), message: why, tracer_fault: true, tree_changed: false, retry_on_change: None,
+                reads: Vec::new(),
             });
         };
         built.extend(inputs);
@@ -109,6 +111,7 @@ impl Artifacts {
             let inputs = rows.iter().chain(built.iter()).map(|r| runner.ctx.evaluator.now(&r.kind, &r.name)).collect();
             return Err(RunError::Pending {
                 message: why, fault: None, tracer_fault: false, tree_changed: true, retry_on_change: Some(inputs),
+                reads: Vec::new(),
             });
         }
         let copy = staged.copy.clone();

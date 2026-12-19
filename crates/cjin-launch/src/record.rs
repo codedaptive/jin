@@ -1,6 +1,7 @@
 use super::*;
 use cjin_report::Ran;
-use cjin_rows::{registration_key, LIST, STAT, WT};
+use crate::left_out_path::left_out_path;
+use cjin_rows::registration_key;
 
 pub(super) struct Completed<'a> {
     pub case: &'a TestCase,
@@ -47,10 +48,7 @@ fn left_out_reads(runs: &[Completed], launch: &Launch) -> Vec<(TestCase, String)
     if launch.left_out.is_empty() && launch.left_out_folders.is_empty() { return Vec::new(); }
     let paths: Vec<_> = runs.iter().map(|done| {
         let members = done.run.group.iter().flat_map(|(_, _, members)| members);
-        done.run.rows.iter().chain(members).find_map(|row| match row.kind.as_str() {
-            WT | STAT | LIST => launch.left_out.get(&row.name).or_else(|| launch.left_out_folders.get(&row.name)),
-            _ => None,
-        })
+        left_out_path(launch, done.run.rows.iter().chain(members))
     }).collect();
     let Some(&first) = paths.iter().flatten().next() else { return Vec::new(); };
     runs.iter().zip(paths).map(|(done, path)| {
@@ -102,7 +100,7 @@ fn save_findings(launch: &Launch, db: &dyn Store, report: &mut Report, runs: &[C
     for Completed { case, run, .. } in runs {
         if run.input_gap > 0 && candidates.insert(launch.file(case)) {
             let file = launch.file(case);
-            let message = format!("{file} is a per-case candidate. At least one case used {} fewer inputs than the file union. Jin will retry cases separately on the next change. To require this on every machine, set [feedback] per_case = [{file:?}].", run.input_gap);
+            let message = format!("{file} is a per-case candidate. At least one case used {} fewer inputs than the file union. To require this on every machine, set [feedback] per_case = [{file:?}].", run.input_gap);
             findings.push(Finding::Feedback { kind: "per_case", tests: std::slice::from_ref(&case.id), message });
         }
         if run.outcome == "error" {

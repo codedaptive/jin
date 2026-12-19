@@ -1,3 +1,6 @@
+mod missing_store;
+pub use missing_store::MissingStore;
+
 use cjin_cases::RunnerConfig;
 use cjin_cases::TestCase;
 use cjin_diff::diff_rows;
@@ -14,6 +17,7 @@ pub struct Refused {
     pub findings: Vec<String>,
     pub tracer_fault: bool,
     pub fatal: Option<String>,
+    pub store: Option<String>,
     pub visited: Vec<String>,
 }
 
@@ -22,8 +26,10 @@ pub fn discover_all<'a>(
     select: &dyn Fn(&str) -> &'a dyn Runner,
     prebuild: &dyn Fn(&[String]),
     current: &dyn Fn(&Row) -> String,
-    db: &dyn Store,
+    db: &(dyn Store + Sync),
 ) -> Result<(Vec<TestCase>, Vec<String>, Vec<String>, Refused), String> {
+    let missing = MissingStore::new(db);
+    let db: &(dyn Store + Sync) = &missing;
     let mut refused = Refused::default();
     let mut tests = Vec::new();
     let mut ignored = std::collections::BTreeSet::new();
@@ -92,6 +98,7 @@ pub fn discover_all<'a>(
             tests.extend(ids.iter().filter_map(|id| TestCase::parse(id, runner)));
         }
     }
+    refused.store = missing.said();
     Ok((tests, relisted, ignored.into_iter().collect(), refused))
 }
 

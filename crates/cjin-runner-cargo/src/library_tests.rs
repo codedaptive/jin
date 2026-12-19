@@ -35,7 +35,7 @@ fn separate_profiles_marks_missing_harness_dep_info_unknown() {
             unknown: prior.map(str::to_owned),
             ..CargoBuild::default()
         };
-        assert_eq!(separate_profiles(&mut build, &Source), Ok(()), "{case}");
+        assert_eq!(separate_profiles(&mut build, &Source, &BTreeSet::new()), Ok(()), "{case}");
         let reason = build.unknown.as_deref().unwrap_or_else(|| panic!("{case}: no unknown reason"));
         if let Some(expected) = prior {
             assert_eq!(reason, expected, "{case}");

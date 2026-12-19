@@ -38,6 +38,30 @@ fn listing_or_reason_for_no_answer() {
             r#"{"completeness":{"complete":false,"reasons":[{"kind":"cut-short","detail":""},{"kind":"incomplete-index","detail":"3 files unparsed"}]}}"#,
             Err(TingError::NotReady(NotReady::CutShort("cut-short; incomplete-index: 3 files unparsed".into()))),
         ),
+        (
+            r#"{"tests":[{"path":"a.rs","level":"zut"}],"completeness":{"complete":false,"reasons":[{"kind":"incomplete-index","detail":"the index's last build or sync did not finish"}]}}"#,
+            Err(TingError::NotReady(NotReady::Incomplete("incomplete-index: the index's last build or sync did not finish".into()))),
+        ),
+        (
+            r#"{"tests":[{"path":"a.rs"}],"completeness":{"complete":false,"reasons":[{"kind":"incomplete-index"},{"kind":"cut-short","detail":"index changed"}]}}"#,
+            Err(TingError::NotReady(NotReady::CutShort("incomplete-index; cut-short: index changed".into()))),
+        ),
+        (
+            r#"{"tests":[{"path":"a.rs","level":"zut"}],"completeness":{"complete":true,"reasons":[]}}"#,
+            Ok(vec![TestFile { path: "a.rs".into(), level: Some("zut".into()) }]),
+        ),
+        (
+            r#"{"tests":[],"completeness":{"complete":true,"reasons":[{"kind":"cut-short"}]}}"#,
+            Ok(vec![]),
+        ),
+        (
+            r#"{"completeness":{"complete":false,"reasons":[]}}"#,
+            Err(TingError::NotReady(NotReady::Incomplete("complete: false".into()))),
+        ),
+        (
+            r#"{"completeness":{"reasons":[{"kind":"incomplete-index"}]}}"#,
+            Err(TingError::NotReady(NotReady::Incomplete("incomplete-index".into()))),
+        ),
         (r#"{"indexState":[]}"#, Err(TingError::Other("ccting tests answered without a tests list".into()))),
     ];
     for (text, expected) in rows {
