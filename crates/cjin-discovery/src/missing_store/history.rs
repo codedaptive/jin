@@ -23,6 +23,14 @@ impl History for MissingStore<'_> {
         self.write((), |s| s.save_findings(findings))
     }
 
+    fn save_feedback(&self, kind: &str, tests: &[String], message: &str) -> Result<(), String> {
+        self.write((), |s| s.save_feedback(kind, tests, message))
+    }
+
+    fn save_finding(&self, kind: &str, test: &str, files: &[String], message: &str) -> Result<(), String> {
+        self.write((), |s| s.save_finding(kind, test, files, message))
+    }
+
     fn save_invocation(&self, call: &Invocation) -> Result<(), String> {
         self.write((), |s| s.save_invocation(call))
     }
