@@ -35,11 +35,41 @@ fn a_git_read_that_fails_after_a_stop_gives_the_stop_error() {
         ("declared_levels", level_move, "zit", STOPPED),
         ("a stop error from git is passed on", passed_on, "zut", TOLD),
     ];
+    let mut wrong = Vec::new();
+    for (site, error, fault, exit) in [
+        ("walk stop", TOLD, false, Some(5)),
+        ("walk stop after listing fault", TOLD, true, Some(4)),
+        ("walk other error", "4:cannot determine the test file", false, None),
+    ] {
+        let mut repo = Repo::new();
+        repo.edit("a/src.py", "2");
+        if fault {
+            repo.edit("b/src.py", "2");
+            repo.faulting.push("py:b".into());
+        }
+        repo.file_of_error = Some(error.into());
+        let (report, proved) = repo.prove("zut", None, false, false);
+        let matches = match exit {
+            Some(exit) => proved.is_ok() && report.exit == exit
+                && report.findings.iter().any(|line| line == error)
+                && if fault {
+                    report.refusal.as_deref() == Some("py:b: b listing was stopped at the 360 s deadline, with every process it started.")
+                } else {
+                    report.refusal.is_none()
+                },
+            None => proved.as_ref().err().map(String::as_str) == Some(error),
+        };
+        if !matches {
+            wrong.push(format!("{site}: {proved:?}; exit {}; refusal {:?}; findings {:?}", report.exit, report.refusal, report.findings));
+        }
+    }
     cjin_runner::request_stop();
-    let wrong: Vec<String> = rows.into_iter().filter_map(|(site, repo, level, expected)| {
+    for (site, repo, level, expected) in rows {
         let (report, proved) = repo.prove(level, None, false, false);
         let error = proved.err();
-        (error.as_deref() != Some(expected)).then(|| format!("{site}: {error:?}; {}", report.text()))
-    }).collect();
+        if error.as_deref() != Some(expected) {
+            wrong.push(format!("{site}: {error:?}; {}", report.text()));
+        }
+    }
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
