@@ -19,8 +19,11 @@ impl Run<'_> {
         let Some(inventory) = cjin_discovery::matching_inventory(self.world.store, &source, &now)? else {
             return Ok(false);
         };
-        Ok(inventory.tests.iter().filter_map(|test| TestCase::parse(test, runner)).any(|case| {
-            adapter.file_of(&case).is_ok_and(|file| file.ends_with('/')) && built_from_pick(&case)
-        }))
+        for case in inventory.tests.iter().filter_map(|test| TestCase::parse(test, runner)) {
+            if adapter.file_of(&case)?.ends_with('/') && built_from_pick(&case) {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 }
