@@ -1,6 +1,8 @@
-//! Resolve a tools link back through the test's PATH on every launch. A stale
-//! link must never select yesterday's bytes or shadow a different installation.
+use crate::accepted_unseen::accepted_unseen;
 use crate::env_var::env_var;
+use crate::in_place::in_place;
+use crate::started_by_test::started_by_test;
+use crate::system_program::system_program;
 use crate::signature::{signature, Signature};
 use crate::under_protected_folder::under_protected_folder;
 use crate::signed_copy::signed_copy;
@@ -12,8 +14,6 @@ use std::os::fd::AsRawFd;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-
-const SYSTEM: [&str; 4] = ["/usr/bin", "/bin", "/usr/sbin", "/sbin"];
 
 pub(super) fn runtime(config: &crate::config::Config, asked: &[u8]) -> Option<Substitute> {
     let tools = config.tools.as_deref()?;
@@ -34,17 +34,13 @@ pub(super) fn runtime(config: &crate::config::Config, asked: &[u8]) -> Option<Su
             argv: None,
         })
     };
-    if original.parent().is_some_and(|dir| SYSTEM.iter().any(|root| dir == Path::new(root)))
-        && config.unseen.as_ref().is_some_and(|names| std::env::split_paths(names).any(|n| n.as_os_str() == name))
-    {
+    if accepted_unseen(config, &original) {
         return if alias { redirect(&original, None, false) } else { None };
     }
     let Some((file, cause)) = candidate(&original) else {
         return if alias { redirect(&original, None, false) } else { None };
     };
-    let started_by_test =
-        env_var(c"JIN_SYSTEM_TOOLS").is_some_and(|names| std::env::split_paths(&names).any(|n| n == Path::new("*")));
-    if cause.is_some() || started_by_test {
+    if cause.is_some() || started_by_test() {
         let cause = cause.unwrap_or("a program a test starts runs as itself");
         return redirect(&original, Some(format!("cannot prepare traced copy: {cause}")), true);
     }
@@ -63,10 +59,8 @@ fn candidate(path: &Path) -> Option<(File, Option<&'static str>)> {
     }
     let bytes = crate::path_base::descriptor_path(file.as_raw_fd())?;
     let real = Path::new(OsStr::from_bytes(&bytes));
-    let system = real == Path::new("/usr/libexec/path_helper") || SYSTEM.iter().any(|dir| real.starts_with(dir));
-    if system && under_protected_folder(path) && env_var(c"JIN_SYSTEM_TOOLS")
-        .is_some_and(|names| std::env::split_paths(&names).any(|n| Some(n.as_os_str()) == path.file_name()))
-    {
+    let system = system_program(real);
+    if in_place(path, real) {
         return None;
     }
     if !system && (under_protected_folder(path) || under_protected_folder(real)) {

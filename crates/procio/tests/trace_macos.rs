@@ -103,6 +103,18 @@ fn helper_reads_files() {
             assert!(Command::new("/bin/cp").arg("-c").arg(&from).arg(&to).status().unwrap().success());
             assert_eq!(fs::read(to).unwrap(), b"cloned");
         }
+        Ok("argv") => {
+            let argv = std::env::var("JIN_ARGV").unwrap();
+            let mut words = argv.split('\u{1f}');
+            let how = words.next().unwrap();
+            let mut command = Command::new(words.next().unwrap());
+            command.args(words);
+            match how {
+                "exec" => panic!("{}", std::os::unix::process::CommandExt::exec(&mut command)),
+                "inner" => drop(command.current_dir("inner").status().unwrap()),
+                _ => drop(command.status().unwrap()),
+            }
+        }
         _ => {}
     }
 }
@@ -258,10 +270,51 @@ fn a_protected_program_never_runs_another_file_of_its_name_from_the_tools_folder
 fn a_system_tool_runs_as_itself_untraced_and_no_copy_is_made() {
     let (_files, dir, result) = cp_under("cc:c++:clang:clang++:ld:ld64:xcrun:ar:*");
     assert_eq!(fs::read_dir(dir.join("tools")).unwrap().count(), 0);
-    assert!(!result.read.contains(&dir.join("from")), "{:?}", result.read);
+    assert!(result.read.contains(&dir.join("from")), "{:?}", result.read);
     let cp = PathBuf::from("/bin/cp");
     let named: Vec<_> = result.unseen.iter().filter(|u| u.program == cp).collect();
     assert_eq!(named, [&Unseen { program: cp.clone(), why: UnseenWhy::Protected }]);
+}
+
+#[test]
+fn an_untraced_program_a_test_starts_reads_the_files_its_arguments_name() {
+    type Names = &'static [&'static str];
+    const UNSEEN: &str = "true:false:echo:printf:sleep:ps:pgrep:kill:uname:date:hostname:id:whoami:vm_stat:sysctl:\
+                          sw_vers:getconf:launchctl:lsof";
+    let rows: [(&str, &str, Names, Names, Names); 8] = [
+        ("sandbox-exec -f", "", &["spawn", "/usr/bin/sandbox-exec", "-f", "profile.sb", "/usr/bin/true"], &["profile.sb"], &[]),
+        ("sed -n 1p", "", &["spawn", "/usr/bin/sed", "-n", "1p", "data.txt"], &["data.txt"], &[]),
+        ("--file=", "", &["spawn", "/usr/bin/true", "--file=joined.txt"], &["joined.txt"], &[]),
+        ("word and folder", "", &["spawn", "/usr/bin/true", "word", "folder", "--dir=folder"], &[], &["word", "folder"]),
+        ("accepted unseen", UNSEEN, &["spawn", "/bin/date", "-r", "data.txt"], &["data.txt"], &[]),
+        ("start folder", "", &["inner", "/usr/bin/sed", "-n", "1p", "inner.txt"], &["inner/inner.txt"], &["inner.txt"]),
+        ("exec", "", &["exec", "/usr/bin/sed", "-n", "1p", "data.txt"], &["data.txt"], &[]),
+        ("in place", "", &["spawn", "/usr/bin/ar", "t", "data.txt"], &["data.txt"], &[]),
+    ];
+    let mut wrong = Vec::new();
+    for (row, unseen, argv, read, not_read) in rows {
+        let files = TempDir::new();
+        let dir = fs::canonicalize(&files.0).unwrap();
+        let tools = dir.join("tools");
+        fs::create_dir(&tools).unwrap();
+        fs::create_dir(dir.join("folder")).unwrap();
+        fs::create_dir(dir.join("inner")).unwrap();
+        for name in ["profile.sb", "data.txt", "joined.txt", "inner.txt", "inner/inner.txt"] {
+            fs::write(dir.join(name), "(invalid profile)\n").unwrap();
+        }
+        let mut cmd = helper_cmd("argv");
+        cmd.cwd = Some(dir.clone());
+        cmd.env.push(("JIN_TOOLS".into(), tools.into()));
+        cmd.env.push(("JIN_UNSEEN".into(), unseen.into()));
+        cmd.env.push(("JIN_SYSTEM_TOOLS".into(), "cc:c++:clang:clang++:ld:ld64:xcrun:ar:*".into()));
+        cmd.env.push(("JIN_ARGV".into(), argv.join("\u{1f}").into()));
+        let result = run_traced(&spec(cmd, &files), &CleanRun::default());
+        let log = fs::read_to_string(files.path("output.log")).unwrap();
+        assert_eq!(result.report.outcome, Outcome::Exited { code: 0 }, "{row}: {log}");
+        wrong.extend(read.iter().filter(|n| !result.read.contains(&dir.join(n))).map(|n| format!("{row}: {n} unread")));
+        wrong.extend(not_read.iter().filter(|n| result.read.contains(&dir.join(n))).map(|n| format!("{row}: {n} read")));
+    }
+    assert_eq!(wrong, Vec::<String>::new());
 }
 
 #[test]

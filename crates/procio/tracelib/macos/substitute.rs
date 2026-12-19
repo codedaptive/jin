@@ -76,8 +76,7 @@ fn trim(bytes: &[u8]) -> &[u8] {
     bytes.get(start..end).unwrap_or(&[])
 }
 
-/// The caller's arguments, copied.
-fn caller_args(argv: *const *const c_char) -> Vec<CString> {
+pub(crate) fn caller_args(argv: *const *const c_char) -> Vec<CString> {
     let mut out = Vec::new();
     let mut at = argv;
     while !at.is_null() {

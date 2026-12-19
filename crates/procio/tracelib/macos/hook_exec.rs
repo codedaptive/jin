@@ -25,6 +25,7 @@ pub(crate) unsafe extern "C" fn hook_execve(
         if traced.is_some() {
             sub = substitute(config, path, argv);
             record_exec(config, process::id(), path, sub.as_ref());
+            crate::record_args::record_args(config, path, sub.as_ref(), argv, None);
         }
     });
     let untraced = sub.as_ref().is_some_and(|s| s.untraced);
