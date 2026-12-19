@@ -34,6 +34,7 @@ pub(crate) struct Run<'a> {
     pub proved: Proved,
     pub wants: BTreeMap<(String, String), BTreeSet<String>>,
     pub failed: BTreeSet<String>,
+    pub stopped: BTreeSet<String>,
     pub uncovered: BTreeSet<String>,
     pub ignored: BTreeSet<String>,
     pub unsettled: BTreeSet<String>,
@@ -54,7 +55,7 @@ pub fn prove(world: &World, ask: &Ask, report: &mut Report) -> Result<Proved, St
         missing: &missing,
         world, ask, scope, decided: BTreeMap::new(), order: Vec::new(), listed: BTreeMap::new(), unlisted: Vec::new(), prepared: BTreeMap::new(), product: BTreeSet::new(),
         proved: Proved::default(), wants: BTreeMap::new(), failed: BTreeSet::new(), uncovered: BTreeSet::new(), unsettled,
-        named: BTreeSet::new(),
+        named: BTreeSet::new(), stopped: BTreeSet::new(),
         spared: BTreeMap::new(), left: BTreeMap::new(),
     };
     let result = run.walk(report);
@@ -64,7 +65,7 @@ pub fn prove(world: &World, ask: &Ask, report: &mut Report) -> Result<Proved, St
         (world.say)(&line);
     }
     if let Err(error) = result {
-        if !cjin_runner::ended_by_stop(&error) {
+        if !cjin_runner::ended_by_stop(&error) && !cjin_runner::at_bound(&error) {
             return Err(error);
         }
         report.findings.push(error);
@@ -72,11 +73,8 @@ pub fn prove(world: &World, ask: &Ask, report: &mut Report) -> Result<Proved, St
     }
     report.remaining = report.pending.len();
     report.inventory = report.answered.len() + report.held + report.ran.len() + report.pending.len();
-    report.total_unknown = report.total_unknown || !run.failed.is_empty() || !run.unlisted.is_empty();
+    report.total_unknown |= !run.failed.is_empty() || !run.stopped.is_empty() || !run.unlisted.is_empty();
     report.exit = cjin_report::finish::exit_code(report);
-    if report.refusal.is_some() && report.faults.is_empty() {
-        report.add_fault(cjin_cases::ToolFault::internal());
-    }
     Ok(run.proved)
 }
 

@@ -53,12 +53,18 @@ impl Run<'_> {
         let (mut tests, _, ignored, refused) = cjin_discovery::discover_all(
             &configs, &|kind| runners.runner(kind), &|roots| runners.prebuild(roots), &current, world.store,
         )?;
-        for (_, message) in &refused.faulted {
-            report.add_fault(cjin_cases::ToolFault::from_text(message).unwrap_or_else(cjin_cases::ToolFault::internal));
-        }
-        if !refused.faulted.is_empty() {
-            let lines = refused.faulted.iter().map(|(source, message)| format!("{source}: {message}"));
-            report.refusal = Some(report.refusal.take().into_iter().chain(lines).collect::<Vec<_>>().join("\n"));
+        for (source, message) in &refused.faulted {
+            let fault = cjin_cases::ToolFault::from_text(message);
+            let cause = if fault.is_some() {
+                message.trim_end().rsplit_once('\n').map_or("", |(cause, _)| cause.trim())
+            } else {
+                message.trim()
+            };
+            report.add_fault(fault.unwrap_or_else(cjin_cases::ToolFault::internal));
+            let finding = format!("{source}: {cause}");
+            if !report.findings.contains(&finding) {
+                report.findings.push(finding);
+            }
         }
         self.remember_listings(&configs, &refused)?;
         if let Some(fatal) = refused.fatal {
@@ -70,8 +76,11 @@ impl Run<'_> {
             }
         }
         self.failed.extend(refused.failed.iter().cloned());
+        self.stopped.extend(refused.stopped.iter().cloned());
         report.findings.extend(refused.findings);
-        self.unlisted.extend(refused.pending.iter().map(|(case, _)| case.clone()));
+        self.unlisted.extend(refused.pending.iter()
+            .filter(|(_, reasons)| !reasons.iter().any(|reason| cjin_runner::at_bound(reason)))
+            .map(|(case, _)| case.clone()));
         report.pending.extend(refused.pending);
         self.ignored.extend(ignored.iter().cloned());
         if self.ask.include_ignored {
@@ -170,7 +179,8 @@ impl Run<'_> {
         for runner in configs {
             for target in &runner.roots {
                 let source = format!("{}:{}", runner.name, target.path);
-                if !refused.visited.contains(&source) || refused.faulted.iter().any(|(root, _)| root == &source) {
+                if !refused.visited.contains(&source) || refused.stopped.contains(&source)
+                    || refused.faulted.iter().any(|(root, _)| root == &source) {
                     continue;
                 }
                 let why = refused.failed.contains(&source).then(|| {
@@ -238,7 +248,8 @@ impl Run<'_> {
     }
 
     pub(crate) fn failed_for(&self, id: &str, level: &str) -> Option<&String> {
-        self.wants.get(&(id.to_string(), level.to_string()))?.iter().find(|source| self.failed.contains(*source))
+        self.wants.get(&(id.to_string(), level.to_string()))?.iter()
+            .find(|source| self.failed.contains(*source) || self.stopped.contains(*source))
     }
 
     pub(crate) fn unlisted_in(&self, id: &str) -> usize {

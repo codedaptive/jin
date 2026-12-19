@@ -249,7 +249,7 @@ fn uncovered_file_and_listing_deadline_end_on_the_uncovered_file() {
     let reasons: Vec<_> = report.faults.iter().map(|fault| fault.reason.as_str()).collect();
     assert_eq!(reasons, ["no-runner", "listing-timeout"], "{text}");
     let tail: Vec<_> = text.lines().rev().take(2).collect();
-    assert_eq!(tail[1], "tool fault: listing-timeout; slower path: a longer [limits] build", "{text}");
+    assert_eq!(tail[1], "tool fault: listing-timeout; slower path: [limits] build = \"12m\" in jin.toml", "{text}");
     assert!(text.lines().next_back().unwrap().starts_with("tool fault: no-runner; slower path: "), "{text}");
 }
 
@@ -264,13 +264,70 @@ fn listing_deadline_fault_does_not_stop_another_root_or_persist() {
         repo.edit("b/src.py", "2");
         let (report, proved) = repo.prove("zut", None, false, false);
         assert!(proved.is_ok(), "{proved:?} {}", report.text());
-        assert!(report.refusal.as_deref().is_some_and(|message| message.contains("py:a: a listing was stopped at the 360 s deadline")), "{}", report.text());
+        assert_eq!(report.refusal, None, "{}", report.text());
+        assert_eq!(report.findings.iter().filter(|line| *line == "py:a: a listing was stopped at the 360 s deadline, with every process it started.").count(), 1, "{}", report.text());
+        assert_eq!(report.faults.iter().filter(|fault| fault.reason == "listing-timeout").count(), 1, "{}", report.text());
         assert!(repo.listed.lock().unwrap().contains(&"py:b".to_string()));
         assert!(report.ran.iter().any(|run| run.case.id == "py:b/test_b.py::test_b" && run.outcome == outcome), "{}", report.text());
         assert_eq!(report.exit, exit, "{}", report.text());
         let (plan, _) = repo.prove("zut", None, true, false);
         assert!(!plan.text().contains("the last listing of py:a failed"), "{}", plan.text());
     }
+}
+
+#[test]
+fn a_bound_stopped_listing_stays_pending() {
+    let mut failed = Vec::new();
+    for scenario in ["stored inventory", "earlier failure", "nothing stored"] {
+        let result = std::panic::catch_unwind(|| {
+            let mut repo = Repo::new();
+            repo.listing_rows = true;
+            repo.edit("a/src.py", "2");
+            if scenario == "stored inventory" {
+                let (report, proved) = repo.prove("zut", Some("a"), false, false);
+                proved.unwrap();
+                assert_eq!(report.exit, 0, "{scenario}: {}", report.text());
+                repo.edit("a/test_one.py", "2");
+            } else if scenario == "earlier failure" {
+                repo.failing.push("py:a".into());
+                let (report, proved) = repo.prove("zut", Some("a"), false, false);
+                proved.unwrap();
+                assert_eq!(report.exit, 5, "{scenario}: {}", report.text());
+                repo.failing.clear();
+            }
+            let before = repo.store.latest_receipt("zone:a", "zut").unwrap().map(|receipt| receipt.id());
+            repo.bound_listing.push("py:a".into());
+            let (report, proved) = repo.prove("zut", Some("a"), false, false);
+            proved.unwrap();
+            assert_eq!(report.exit, 5, "{scenario}: {}", report.text());
+            assert!(report.faults.is_empty(), "{scenario}: {}", report.text());
+            assert_eq!(report.refusal, None, "{scenario}: {}", report.text());
+            assert_eq!(repo.store.latest_receipt("zone:a", "zut").unwrap().map(|receipt| receipt.id()), before, "{scenario}");
+            if scenario == "stored inventory" {
+                for file in ["a/test_one.py", "a/test_two.py", "a/test_three.py"] {
+                    assert!(report.pending.iter().any(|(case, reasons)| case.id == id(file)
+                        && reasons.iter().any(|reason| reason.contains("a listing was stopped at the bound --within gave this invocation"))),
+                        "{scenario} {file}: {}", report.text());
+                }
+                repo.bound_listing.clear();
+                let (next, proved) = repo.prove("zut", Some("a"), false, false);
+                proved.unwrap();
+                assert!(ran(&next).contains(&id("a/test_one.py")), "{scenario}: {}", next.text());
+            } else if scenario == "earlier failure" {
+                let (plan, proved) = repo.prove("zut", None, true, false);
+                proved.unwrap();
+                assert!(plan.text().contains("the last listing of py:a failed"), "{scenario}: {}", plan.text());
+            } else {
+                let (plan, proved) = repo.prove("zut", None, true, false);
+                proved.unwrap();
+                assert!(!plan.text().contains("the last listing of py:a failed"), "{scenario}: {}", plan.text());
+            }
+        });
+        if result.is_err() {
+            failed.push(scenario);
+        }
+    }
+    assert!(failed.is_empty(), "failed rows: {failed:?}");
 }
 
 #[test]
