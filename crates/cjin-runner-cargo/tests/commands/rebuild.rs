@@ -1,5 +1,4 @@
 // codechi:test rit
-//! Scripted Cargo traces distinguish a cached unit from another compilation with identical bytes.
 use super::*;
 use cjin_store::BuildReads;
 use cjin_tracer::Traced;
@@ -8,7 +7,11 @@ use store_memory::Memory;
 pub(super) fn cached(store: &Memory, first: &Traced, second: &Traced, runs: impl FnOnce(&str) -> Vec<Traced>) -> Vec<Traced> {
     let mut key = String::new();
     for line in first.output.lines().chain(second.output.lines()) {
-        key = format!("{}unit:{line}", cjin_store::CARGO_EVIDENCE);
+        let message: serde_json::Value = serde_json::from_str(line).unwrap();
+        let top = Path::new(message["manifest_path"].as_str().unwrap()).ancestors().nth(2).unwrap();
+        let target = Path::new(message["executable"].as_str().unwrap()).ancestors().nth(2).unwrap();
+        let normalized = line.replace(target.to_str().unwrap(), "$TARGET").replace(top.to_str().unwrap(), "$TOP");
+        key = format!("{}unit:{normalized}", cjin_store::CARGO_EVIDENCE);
         let rows = [cjin_rows::Row::new(WT, "missing", cjin_rows::ABSENT)];
         store.save_build_reads(&key, &cjin_rows::blob_id(b"built"), &rows).unwrap();
     }
@@ -19,7 +22,7 @@ pub(super) fn cached(store: &Memory, first: &Traced, second: &Traced, runs: impl
 fn a_fresh_unverified_program_requires_a_complete_traced_rebuild() {
     let Some(dir) = fixture() else { return };
     let top = dir.join("work");
-    let output = top.join("a/target");
+    let output = work_folder(&dir, &top, "a");
     let (commands, fresh) = artifacts::workspace(&top, "a", &output);
     script(&top.join("rustc"), "echo 'host: test-target'");
     script(&top.join("cargo"), &format!(r#"
@@ -75,9 +78,8 @@ esac"#));
     }
 }
 
-/// The second compilation reads a file outside the package in addition to the units' own sources.
 pub(super) fn recompiled(fresh: &Traced) -> Traced {
-    let top = std::env::var_os("JIN_COMMANDS_FIXTURE").map(std::path::PathBuf::from).unwrap().join("work");
+    let top = fixture_top();
     Traced {
         code: Some(0),
         output: fresh.output.lines().map(|line| {
@@ -100,13 +102,13 @@ pub(super) fn recompiled(fresh: &Traced) -> Traced {
 
 #[test]
 fn matching_product_registers_its_inputs_and_rechecks_undeclared_reads() {
-    artifacts::run_fixture(|runner, case, first, _| {
+    artifacts::run_fixture(|runner, case, _, _| {
         let run = runner.run(case).unwrap();
         let built = |run: &cjin_runner::TestRun| run.group.as_ref().map(|(_, _, members)| members.clone()).unwrap_or_default();
         for input in ["b/main.rs", "b/data", "b/Cargo.toml", "hidden"] {
             assert!(built(&run).iter().any(|row| row.name == input), "{input}: {:?}", run.group);
         }
-        fs::write(first.parent().unwrap().parent().unwrap().join("hidden"), "changed").unwrap();
+        fs::write(fixture_top().join("hidden"), "changed").unwrap();
         let again = runner.run(case).unwrap();
         assert!(built(&again).iter().any(|r| r.name == "hidden" && r.hash == cjin_rows::blob_id(b"changed")));
     }, |_, dir, store, unit, [a,b]| {
@@ -123,10 +125,10 @@ fn a_worktree_alias_into_target_never_becomes_a_source_row() {
     artifacts::run_fixture(|runner, case, _, _| {
         let run = runner.run(case).unwrap();
         assert!(!run.rows.iter().any(|r| r.name == "alias/tmp/scratch"));
-    }, |first, dir, store, unit, _| {
-        let top = first.parent().unwrap().parent().unwrap();
+    }, |_, dir, store, unit, _| {
+        let top = fixture_top();
         std::os::unix::fs::symlink(dir, top.join("alias")).unwrap();
-        let row = Evaluator::new(top).now(WT, "alias/tmp/scratch");
+        let row = Evaluator::new(&top).now(WT, "alias/tmp/scratch");
         store.save_build_reads(unit, &cjin_rows::blob_id(b"built"), &[row]).unwrap();
         store.learn_program("r:a/test/suite::one", "b/bin/the-program").unwrap();
         vec![artifacts::report(&dir.join("debug/the-program"))]

@@ -1,5 +1,5 @@
 //! What a compiled program or test harness really links: the local packages whose library its compiler read.
-use super::{build_cargo::harness_kind, cargo_graph::dependencies, compilation::{key, Compilation}, snapshot::resolved, Cargo};
+use super::{build_cargo::harness_kind, cargo_graph::dependencies, compilation::Compilation, key::key, snapshot::resolved, Cargo};
 use super::root_reads::RootReads;
 use cjin_rows::Row;
 use serde_json::Value;
@@ -21,7 +21,7 @@ impl Cargo<'_> {
         let paths: BTreeSet<PathBuf> = roots.values().cloned().collect();
         let mut reads = RootReads::new(top, target, &paths, &|p: &Path| resolved(p));
         let build_reads = |unit: &Compilation| -> Result<Vec<Row>, String> {
-            store.build_reads(&key(&unit.message), &unit.hash)?.ok_or_else(|| format!("missing build reads of {}", unit.image.display()))
+            store.build_reads(&key(&unit.message, top, target), &unit.hash)?.ok_or_else(|| format!("missing build reads of {}", unit.image.display()))
         };
         let unit = units.iter().find(|u| u.message == *message).ok_or("no Cargo compilation for this output")?;
         reads.add(&build_reads(unit)?);

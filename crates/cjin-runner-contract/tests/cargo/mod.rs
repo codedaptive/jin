@@ -80,7 +80,10 @@ fn cargo_lists_and_runs_one_case() {
         cargo.prebuild_cargo(&config.roots.iter().map(|r| r.path.clone()).collect::<Vec<_>>());
         let meta = cargo.workspace_meta("sample").unwrap();
         assert!(std::sync::Arc::ptr_eq(&meta, &cargo.workspace_meta("sample").unwrap()));
-        assert_eq!(meta["target_directory"], top.join("target").to_str().unwrap());
+        let target = Path::new(meta["target_directory"].as_str().unwrap());
+        assert_eq!(target.parent().unwrap(), ctx.state.join("cargo-work"));
+        assert!(target.is_dir());
+        assert!(!top.join("target").exists());
         let row = ctx.evaluator.now(WT, "sample/input");
         assert_eq!(row.hash, cjin_rows::blob_id(b"compiled"));
         let bad = "r:sample/unit/sample::two";
@@ -104,6 +107,7 @@ fn cargo_lists_and_runs_one_case() {
         ignored_cases(&cargo, config);
         validated_copy_and_doctest_commands(ctx);
         reported_failures_survive_an_unfinished_group(ctx);
+        assert!(!top.join("target").exists());
     });
 }
 
@@ -169,7 +173,10 @@ fn validated_copy_and_doctest_commands(ctx: Execution) {
     let bytes = fs::read(copy).unwrap();
     let suffix = format!("-{}", &cjin_rows::blob_id(&bytes)[..16]);
     let original = copy.file_name().unwrap().to_str().unwrap().strip_suffix(&suffix).unwrap();
-    let built = find_binary(&top.join("target"), original).expect("compiled test in fixture target");
+    let meta = runner.workspace_meta("sample").unwrap();
+    let target = Path::new(meta["target_directory"].as_str().unwrap());
+    assert_eq!(target.parent().unwrap(), ctx.state.join("cargo-work"));
+    let built = find_binary(target, original).expect("compiled test in fixture target");
     assert_eq!(bytes, fs::read(built).unwrap());
     assert!(copy.metadata().unwrap().permissions().readonly());
     assert_eq!(calls[0].args, ["one", "--exact", "--include-ignored", "--test-threads=1"]);
@@ -178,7 +185,7 @@ fn validated_copy_and_doctest_commands(ctx: Execution) {
     assert_eq!(calls[1].program, env!("CARGO"));
     assert_eq!(&calls[1].cwd, top);
     assert_eq!(calls[1].args, ["test", "--doc", "--manifest-path", top.join("sample/Cargo.toml").to_str().unwrap(), "--", "1)"]);
-    assert!(calls[1].env.contains(&("CARGO_TARGET_DIR".into(), top.join("target").display().to_string())));
+    assert!(calls[1].env.contains(&("CARGO_TARGET_DIR".into(), target.display().to_string())));
     assert!(calls[1].env.contains(&("CARGO_INCREMENTAL".into(), "0".into())));
     for (key, default) in [("CARGO_HOME", ".cargo"), ("RUSTUP_HOME", ".rustup")] {
         let expected = env::var(key).unwrap_or_else(|_| format!("{}/{default}", env::var("HOME").unwrap()));

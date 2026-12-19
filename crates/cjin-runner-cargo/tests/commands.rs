@@ -1,6 +1,5 @@
 // codechi:test rit
 #![cfg(unix)]
-//! Exercise the adapter through the same process interface Cargo and rustc provide.
 use cjin_cases::{JinConfig, RunnerConfig, TestCase};
 use cjin_evaluator::Evaluator;
 use cjin_execution::Execution;
@@ -24,7 +23,19 @@ mod build_inputs;
 mod rebuild;
 #[path = "commands/libraries.rs"]
 mod libraries;
-/// Give the command stand-ins their own process environment.
+
+fn work_folder(state: &Path, top: &Path, workspace: &str) -> std::path::PathBuf {
+    fs::create_dir_all(top).unwrap();
+    let key = format!("{}\n{workspace}", top.canonicalize().unwrap().display());
+    let parent = state.join("cargo-work");
+    fs::create_dir_all(&parent).unwrap();
+    parent.join(&cjin_rows::blob_id(key.as_bytes())[..16])
+}
+
+fn fixture_top() -> std::path::PathBuf {
+    std::path::PathBuf::from(env::var_os("JIN_COMMANDS_FIXTURE").unwrap()).join("work")
+}
+
 fn fixture() -> Option<std::path::PathBuf> {
     let Some(dir) = env::var_os("JIN_COMMANDS_FIXTURE") else {
         let tmp = tempfile::tempdir().unwrap();

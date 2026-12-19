@@ -1,5 +1,5 @@
 //! Keep rustc and its children with the unit that wrote the dep-info. Cargo's own reads never enter a unit.
-use super::{compilation::{key, Compilation}, Cargo};
+use super::{compilation::Compilation, key::key, Cargo};
 use super::{snapshot::resolved, build_files::{BuildFiles, combined}};
 use cjin_rows::WT;
 use cjin_tracer::{Process, Traced};
@@ -44,8 +44,9 @@ impl Cargo<'_> {
                 parent = p.parent;
             }
         }
+        let target = std::path::Path::new(meta["target_directory"].as_str().ok_or("missing target directory")?);
         for (index, (unit, mut kinds)) in units.iter().zip(paths).enumerate() {
-            let identity = key(&unit.message);
+            let identity = key(&unit.message, evaluator.top(), target);
             let prior = store.build_reads(&identity, &unit.hash)?;
             let valid = prior.as_ref().is_some_and(|rows| !rows.is_empty()
                 && rows.iter().all(|r| evaluator.current(r) == r.hash));
