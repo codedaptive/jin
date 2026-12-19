@@ -262,6 +262,7 @@ name = "cjin-config"
 version = "2.0.15"
 dependencies = [
  "cjin-cases",
+ "cjin-report",
  "toml",
 ]
 
@@ -278,6 +279,7 @@ version = "2.0.15"
 dependencies = [
  "cjin-cases",
  "cjin-diff",
+ "cjin-report",
  "cjin-rows",
  "cjin-runner",
  "cjin-store",

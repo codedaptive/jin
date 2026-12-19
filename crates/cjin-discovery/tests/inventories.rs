@@ -70,6 +70,14 @@ fn failed_listing_keeps_its_error_after_the_test_of_a_deleted_file() {
     assert_eq!(refused.fatal.as_deref(), Some("1:r:t tests p/a.py, which no longer exists. Delete the test or point it at the new file.\nbuild failed: missing feature"));
     assert_eq!(refused.failed, ["r:p"]);
     assert_eq!(refused.messages, ["r:p: build failed: missing feature"]);
+    let db = Memory::default();
+    let runner = Fake { listing_error: Some(cjin_runner::ListingError::Fatal("3:listing unavailable".into())), ..Default::default() };
+    let (_, _, _, refused) = discover_all(&configs, &|_| &runner, &|_| {}, &|_| "present".into(), &db).unwrap();
+    let error = refused.fatal.as_deref().unwrap();
+    assert!(error.starts_with("4:"), "{error}");
+    let fault = cjin_report::ToolFault::from_text(error).unwrap();
+    assert_eq!(fault.reason, "internal");
+    assert_eq!(refused.messages, ["r:p: listing unavailable"]);
 }
 
 #[test]
