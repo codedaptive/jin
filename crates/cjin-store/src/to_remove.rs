@@ -7,15 +7,15 @@ pub fn to_remove<E>(
     held: &BTreeSet<String>,
     output: impl Fn(&str) -> Result<Option<String>, E>,
 ) -> Result<(BTreeSet<String>, BTreeSet<String>), E> {
+    let times: BTreeMap<_, _> = codes.iter().map(|(key, time)| (key, *time)).collect();
+    let Some(boundary) = retention_boundary(times.values().copied()) else {
+        return Ok((BTreeSet::new(), BTreeSet::new()));
+    };
     let mut effective = Vec::with_capacity(results.len());
     for (id, key, outcome, forgotten) in results {
         let outcome = if cjin_rows::skip(outcome, || output(id))? { SKIPPED } else { outcome.as_str() };
         effective.push((id, key, outcome, *forgotten));
     }
-    let times: BTreeMap<_, _> = codes.iter().map(|(key, time)| (key, *time)).collect();
-    let Some(boundary) = retention_boundary(times.values().copied()) else {
-        return Ok((BTreeSet::new(), BTreeSet::new()));
-    };
     let mut kept: BTreeSet<_> = times.iter()
         .filter_map(|(&key, &time)| (time >= boundary).then_some(key))
         .collect();
