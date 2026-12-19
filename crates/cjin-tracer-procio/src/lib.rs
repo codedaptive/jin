@@ -1,4 +1,5 @@
-//! Execute a traced process in a scratch home.
+mod test_tmp;
+
 use std::collections::BTreeSet;
 use cjin_tracer::{Traced, Tracer};
 use procio::{CleanRun, Cmd, Outcome, ReadKind, RunSpec};
@@ -48,11 +49,7 @@ impl Tracer for Procio {
             cmd.env.push(("JIN_UNSEEN".into(), cjin_tracer::ACCEPTED_UNSEEN.join(":").into()));
             cmd.env.push(("JIN_TOOLS".into(), tools.as_os_str().to_owned()));
         }
-        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-        let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-        let tmp = std::path::PathBuf::from(format!("/tmp/cj-{}-{n}", std::process::id()));
-        let _ = std::fs::create_dir_all(&tmp);
-        let real_tmp = tmp.canonicalize().ok();
+        let (n, tmp) = test_tmp::test_tmp();
         cmd.env.push(("TMPDIR".into(), tmp.clone().into_os_string()));
         let log = std::env::temp_dir().join(format!("cjin-run-{}-{n}.log", std::process::id()));
         let spec = RunSpec {
@@ -74,7 +71,6 @@ impl Tracer for Procio {
         let _ = std::fs::remove_file(&log);
         let mut created: std::collections::BTreeSet<_> = run.kinds.iter()
             .filter(|(_, k)| **k == ReadKind::Create).map(|(p, _)| p.clone()).collect();
-        created.extend(real_tmp);
         let _ = std::fs::remove_dir_all(&tmp);
         created.insert(tmp);
         let (code, why) = match &run.report.outcome {
