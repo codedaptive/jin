@@ -16,8 +16,10 @@ fn stored_file_gives_the_id_or_the_kept_declared_file() {
     let folder = "pkg/Tests/";
     let a = "pkg/Tests/A.swift";
     let b = "pkg/Tests/B.swift";
+    let outside = "pkg/TestsOther/A.swift";
     fs::create_dir_all(top.join(folder)).unwrap();
-    for file in [a, b] {
+    fs::create_dir(top.join("pkg/TestsOther")).unwrap();
+    for file in [a, b, outside] {
         fs::write(top.join(file), "").unwrap();
     }
     let manifest = top.join("pkg/Package.swift");
@@ -25,6 +27,7 @@ fn stored_file_gives_the_id_or_the_kept_declared_file() {
     for (row, path, file, expected) in [
         ("placed", a, None, Some(a)),
         ("kept", folder, Some(a), Some(a)),
+        ("outside", folder, Some(outside), None),
         ("no file", folder, None, None),
         ("unsaved", folder, None, None),
         ("changed", folder, Some(a), None),

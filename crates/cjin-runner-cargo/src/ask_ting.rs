@@ -1,9 +1,7 @@
-use super::place_names::is_method;
+use super::{paths::Paths, place_names::is_method};
 use cjin_ting::{Ting, TingError};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::sync::OnceLock;
-
-pub(super) type Paths = BTreeMap<String, Vec<String>>;
 
 pub(super) fn ask_ting(
     ting: &dyn Ting, names: &[String], unders: &[String], roots: &BTreeSet<&str>, failed: &OnceLock<TingError>,

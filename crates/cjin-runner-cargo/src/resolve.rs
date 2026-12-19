@@ -1,4 +1,4 @@
-use super::{Cargo, ask_ting::Paths, place_names::segment};
+use super::{Cargo, paths::Paths, place_names::segment};
 use cjin_cases::TestCase;
 use std::collections::BTreeSet;
 

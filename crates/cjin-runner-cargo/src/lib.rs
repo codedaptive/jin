@@ -49,6 +49,7 @@ mod place;
 mod resolve;
 mod choose;
 mod ask_ting;
+mod paths;
 mod place_names;
 mod kept_places;
 mod build_cargo;

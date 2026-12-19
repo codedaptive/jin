@@ -1,6 +1,7 @@
-use super::ask_ting::{Paths, ask_ting};
-use super::place_names::{segment, shared_names};
-use super::Cargo;
+#[path = "place_harness.rs"]
+mod place_harness;
+
+use super::{Cargo, ask_ting::ask_ting, paths::Paths, place_names::segment};
 use cjin_cases::{path_within, RunnerConfig, TestCase, TestKind};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -8,19 +9,12 @@ impl Cargo<'_> {
     pub(super) fn place(&self, runner: &RunnerConfig, ids: &[String], harnesses: &BTreeMap<String, BTreeSet<String>>) -> Result<(), String> {
         let Some(ting) = self.ting else { return Ok(()) };
         let cases: Vec<TestCase> = ids.iter().filter_map(|id| TestCase::parse(id, runner)).collect();
-        let mut by_harness: BTreeMap<(&str, String), Vec<&TestCase>> = BTreeMap::new();
-        for case in &cases {
-            if let TestKind::Cargo { root, kind, target, .. } = &case.kind {
-                if kind == "doc" { continue; }
-                by_harness.entry((root.as_str(), format!("{kind}/{target}"))).or_default().push(case);
-            }
-        }
         let empty = BTreeSet::new();
         let mut pending = Vec::new();
         let mut names = BTreeSet::new();
         let mut roots = BTreeSet::new();
         let mut folders = BTreeSet::new();
-        for ((root, harness), cases) in by_harness {
+        for ((root, harness), cases) in by_harness(&cases) {
             let compiled = harnesses.get(&harness).unwrap_or(&empty);
             let sources: Vec<&String> = compiled.iter().filter(|f| f.ends_with(".rs")).collect();
             if let [only] = sources.as_slice() {
@@ -39,27 +33,9 @@ impl Cargo<'_> {
         }
         if pending.is_empty() { return Ok(()); }
         let names: Vec<_> = names.into_iter().collect();
-        let answer = ask_ting(ting, &names, &unders(folders), &roots, &self.ting_failed);
+        let answer = ask_ting(ting, &names, &unders(folders, &roots), &roots, &self.ting_failed);
         for (cases, compiled, local) in pending {
-            let Some((declared, raw)) = &answer else {
-                for case in cases {
-                    self.put(case, self.target_folder(case)?);
-                }
-                continue;
-            };
-            let ours = |paths: &Paths| -> Paths {
-                local.iter().filter_map(|name| {
-                    let files = paths.get(name)?.iter().filter(|p| p.ends_with(".rs") && compiled.contains(*p));
-                    Some((name.clone(), files.cloned().collect()))
-                }).collect()
-            };
-            let found = ours(declared);
-            let shared = shared_names(&cases, &found);
-            let written = ours(raw);
-            for case in cases {
-                let strict = segment(case, 1).is_some_and(|name| shared.contains(&name));
-                self.put(case, self.resolve(case, strict, &found, &written, raw)?);
-            }
+            self.place_harness(&cases, compiled, &local, answer.as_ref())?;
         }
         Ok(())
     }
@@ -69,10 +45,21 @@ impl Cargo<'_> {
     }
 }
 
-fn unders(folders: BTreeSet<String>) -> Vec<String> {
+fn by_harness(cases: &[TestCase]) -> BTreeMap<(&str, String), Vec<&TestCase>> {
+    let mut groups = BTreeMap::new();
+    for case in cases {
+        if let TestKind::Cargo { root, kind, target, .. } = &case.kind {
+            if kind == "doc" { continue; }
+            groups.entry((root.as_str(), format!("{kind}/{target}"))).or_insert_with(Vec::new).push(case);
+        }
+    }
+    groups
+}
+
+fn unders(folders: BTreeSet<String>, roots: &BTreeSet<&str>) -> Vec<String> {
     let mut unders: Vec<String> = Vec::new();
     for folder in folders {
-        if !unders.iter().any(|u| path_within(u, &folder)) {
+        if roots.contains(folder.as_str()) || !unders.iter().any(|u| path_within(u, &folder)) {
             unders.push(folder);
         }
     }

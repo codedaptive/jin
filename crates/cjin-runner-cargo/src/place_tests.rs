@@ -78,8 +78,7 @@ fn place_keeps_answers_stops_and_returns_first_ting_error() {
         ("not_ready", Some(TingError::NotReady(NotReady::Failed("question failed".into()))), 3),
         ("second_declared_failure", Some(TingError::NotFound), 2),
         ("later_declaration", Some(TingError::NotFound), 3),
-        ("two_targets", None, 4),
-        ("answered", None, 4),
+        ("ancestor_source", None, 4), ("two_targets", None, 4), ("answered", None, 4),
         ("no_ting", None, 0),
     ];
     let mut failures = Vec::new();
@@ -102,6 +101,9 @@ fn place_keeps_answers_stops_and_returns_first_ting_error() {
                 ids.push("r:a/test/a::late".into());
                 names.insert(0, "late");
             }
+            if name == "ancestor_source" {
+                harnesses.insert("test/a".into(), ["shared.rs".into(), "a/src/m.rs".into(), "a/src/n.rs".into()].into());
+            }
             if name == "two_targets" {
                 harnesses.insert("test/a".into(), ["a/src/m.rs".into(), "a/src/n.rs".into()].into());
                 harnesses.insert("test/b".into(), ["other/z.rs".into(), "a/src/n.rs".into()].into());
@@ -116,11 +118,10 @@ fn place_keeps_answers_stops_and_returns_first_ting_error() {
                 assert_eq!(cargo.placed.lock().unwrap()[&later], "a/src/", "{name}: later placement");
             }
             let names: Vec<String> = names.into_iter().map(String::from).collect();
+            let [first, second] = if name == "ancestor_source" { ["", "a"] } else { ["a", "other"] };
             let calls: [(String, Vec<String>, String); 4] = [
-                ("declared".into(), names.clone(), "a".into()),
-                ("declared".into(), names.clone(), "other".into()),
-                ("mentioned".into(), names.clone(), "a".into()),
-                ("mentioned".into(), names, "other".into()),
+                ("declared".into(), names.clone(), first.into()), ("declared".into(), names.clone(), second.into()),
+                ("mentioned".into(), names.clone(), first.into()), ("mentioned".into(), names, second.into()),
             ];
             assert_eq!(*fake.calls.lock().unwrap(), calls[..count], "{name}: placement questions");
             assert_eq!(cargo.ting_not_ready(), error, "{name}: first error retained");
@@ -143,9 +144,7 @@ fn place_keeps_answers_stops_and_returns_first_ting_error() {
                 assert_eq!(placed[id], file, "{name}: {id}");
             }
         });
-        if result.is_err() {
-            failures.push(name);
-        }
+        if result.is_err() { failures.push(name); }
     }
     assert!(failures.is_empty(), "failed rows: {failures:?}");
 }
