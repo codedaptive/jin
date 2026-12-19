@@ -70,15 +70,14 @@ impl Runner for Pytest<'_> {
         };
         let tests: Vec<_> = nodes.into_iter().map(|node| format!("{}:{node}", runner.name)).collect();
         let pending = |message, tracer_fault| ListingError::Pending { message, tracer_fault, tests: tests.clone() };
-        if let Some(error) = cjin_execution::startup_error(root, &run.unseen) {
-            return Err(error.into());
-        }
         let mut rows = Vec::new();
         ctx.register_utilities(&mut run, &mut rows);
         let met = cjin_execution::take_protected(&mut run.unseen);
         self.protected.lock().unwrap_or_else(|e| e.into_inner()).extend(met);
-        if !run.unseen.is_empty() {
-            return Err(pending(format!("the tracer could not see {} while listing {root}.", run.unseen.join(", ")), true));
+        if !tests.is_empty() {
+            for entry in &run.unseen {
+                self.faults.record(entry, tests.iter().map(String::as_str));
+            }
         }
         if !run.leftovers.is_empty() {
             return Err(pending(format!("Listing {root} left child processes running {:?}.", run.leftovers), false));

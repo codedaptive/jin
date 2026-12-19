@@ -2,17 +2,18 @@
 use super::*;
 
 fn interrupted(body: &str) -> String {
-    let mut error = None;
+    let mut faults = Vec::new();
     fixture("pytest", &["sample/test_a.py"], |ctx| {
         let test = format!("import os, sys\ndef test_one():\n    {body}\n    os._exit(0)");
         std::fs::write(ctx.evaluator.top().join("sample/test_a.py"), test).unwrap();
         let case = TestCase::parse(ID, &ctx.config.runners[0]).unwrap();
-        error = Pytest::new(ctx).run(&case).err();
+        let runner = Pytest::new(ctx);
+        assert_eq!(runner.run(&case).unwrap().outcome, "error");
+        faults = runner.tracer_faults();
     });
-    match error {
-        Some(RunError::Pending { message, tracer_fault: true, tree_changed: false, .. }) => message,
-        other => panic!("expected a local trace fault, got {other:?}"),
-    }
+    let [(message, ids)] = faults.as_slice() else { panic!("{faults:?}") };
+    assert_eq!(ids, &[ID]);
+    message.clone()
 }
 
 #[test]
@@ -36,7 +37,8 @@ fn successive_traces_receive_distinct_scan_arguments_outside_the_environment() {
         let runner = Pytest::new(Execution { tracer: &tracer, ..ctx });
         let case = TestCase::parse(ID, &ctx.config.runners[0]).unwrap();
         for _ in 0..2 {
-            assert!(matches!(runner.run(&case), Err(RunError::Pending { tracer_fault: true, .. })));
+            assert_eq!(runner.run(&case).unwrap().outcome, "error");
+            assert!(runner.tracer_faults().iter().any(|(fault, ids)| fault.contains("cannot read pytest scans") && ids == &[ID]));
         }
         let calls = tracer.calls.lock().unwrap();
         assert_ne!(calls[0].args[2], calls[1].args[2]);
@@ -70,13 +72,18 @@ def test_one():
 }
 
 #[test]
-fn interrupted_pytest_names_the_stop_and_keeps_the_trace_unproven() {
+fn interrupted_pytest_names_the_stop_and_keeps_the_error() {
     fixture("pytest", &[], |ctx| {
         let why = "it passed its 30 s deadline";
         let tracer = Fake::new([Traced { why: why.into(), ..Default::default() }]);
         let case = TestCase::parse(ID, &ctx.config.runners[0]).unwrap();
-        let error = Pytest::new(Execution { tracer: &tracer, ..ctx }).run(&case).unwrap_err();
-        let RunError::Pending { message, tracer_fault: true, .. } = error else { panic!("{error:?}") };
+        let runner = Pytest::new(Execution { tracer: &tracer, ..ctx });
+        let run = runner.run(&case).unwrap();
+        assert_eq!(run.outcome, "error");
+        assert_eq!(run.why, why);
+        let faults = runner.tracer_faults();
+        let [(message, ids)] = faults.as_slice() else { panic!("{faults:?}") };
+        assert_eq!(ids, &[ID]);
         assert!(message.contains(why) && message.contains("cannot read pytest scans"), "{message}");
     });
 }

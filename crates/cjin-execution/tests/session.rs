@@ -149,11 +149,14 @@ fn local_trace_faults_preserve_the_result() {
 }
 
 #[test]
-fn startup_failure_stops_even_with_a_local_fault() {
-    for unseen in ["test (TracerCannotStart)", "echo (TraceForbidden)"] {
+fn startup_faults_keep_results_and_exclude_system_protection() {
+    for (unseen, expected) in [
+        ("test (TracerCannotStart)", vec!["reader (ReadLost)", "test (TracerCannotStart)"]),
+        ("echo (TraceForbidden)", vec!["reader (ReadLost)"]),
+    ] {
         let mut trace = report();
         trace.unseen = vec!["reader (ReadLost)".into(), unseen.into()];
-        let error = run(Path::new("."), trace, &[], Default::default(), |_, _| {}).unwrap_err();
-        assert!(matches!(error, RunError::Fatal(e) if e.starts_with("4:") && e.contains(unseen)));
+        let result = run_with_faults(Path::new("."), trace, &[], Default::default(), |_, _| {}, &expected);
+        assert_eq!(result.unwrap().outcome, "pass", "{unseen}");
     }
 }

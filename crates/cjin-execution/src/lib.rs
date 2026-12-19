@@ -4,6 +4,10 @@ mod changes;
 mod command;
 mod execute;
 mod refused;
+mod scan_fault;
+use scan_fault::scan_fault;
+#[cfg(test)]
+mod scan_fault_tests;
 mod stop;
 pub mod homebrew;
 mod take_protected;
@@ -80,12 +84,6 @@ impl Execution<'_> {
         }
         read
     }
-}
-
-/// A tracer that cannot start makes every source unsafe to run.
-pub fn startup_error(unit: &str, unseen: &[String]) -> Option<String> {
-    unseen.iter().any(|e| e.ends_with(" (TracerCannotStart)") || e.ends_with(" (TraceForbidden)"))
-        .then(|| format!("4:{unit}: the tracer could not start for {}. Check tracing permissions.", unseen.join(", ")))
 }
 
 /// An untracked input prevents both discovery and test recording (detail §5.2).

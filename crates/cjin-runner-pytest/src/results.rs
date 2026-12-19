@@ -2,6 +2,8 @@ mod early;
 mod early_with_rows;
 mod read_failed;
 mod split;
+#[cfg(test)]
+mod split_tests;
 mod unscanned;
 
 pub(super) use early::early;

@@ -155,13 +155,12 @@ fn validated_copy_and_doctest_commands(ctx: Execution) {
         code: Some(0), output: format!("running 1 test\ntest {name} ... ok\n\ntest result: ok. 1 passed; 0 failed; 0 ignored\n"),
         ..unseen(cause)
     };
-    let tracer = Fake::new([passed(UNSEEN, "one"), passed(UNSEEN, "src/lib.rs - answer (line 1)"), passed(LOST, "one"), unseen(START)]);
+    let tracer = Fake::new([passed(UNSEEN, "one"), passed(UNSEEN, "src/lib.rs - answer (line 1)"), passed(LOST, "one"), passed(START, "one")]);
     let runner = Cargo::new(Execution { tracer: &tracer, ..ctx }, &visible);
-    for id in [ID, DOC, ID] {
+    for id in [ID, DOC, ID, ID] {
         assert_passed(&runner.run(&TestCase::parse(id, config).unwrap()).unwrap());
     }
-    check_fault(&runner, config, ID, START);
-    assert_eq!(runner.tracer_faults(), [(LOST.into(), vec![ID.into()]), (UNSEEN.into(), vec![DOC.into(), ID.into()])]);
+    assert_eq!(runner.tracer_faults(), [(LOST.into(), vec![ID.into()]), (UNSEEN.into(), vec![DOC.into(), ID.into()]), (START.into(), vec![ID.into()])]);
     let calls = tracer.calls.lock().unwrap();
     assert_eq!(calls.len(), 4);
     for call in calls.iter() {

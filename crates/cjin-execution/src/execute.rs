@@ -47,9 +47,6 @@ pub fn execute(
     }
     causes.sort_unstable();
     causes.dedup();
-    if let Some(error) = super::startup_error(&case.id, &run.unseen) {
-        return Err(Refused { error: RunError::Fatal(error), inputs: Vec::new() });
-    }
     let (outcome, why) = match (&case.kind, run.code) {
         _ if stop == Some(Stop::Bound) => ("error".to_string(), cjin_runner::stopped_at_bound(&case.id, limit)),
         _ if stopped => ("error".to_string(), format!(
@@ -78,15 +75,8 @@ pub fn execute(
     inputs.extend(read.untracked.iter().map(|file| ctx.evaluator.now(cjin_rows::WT, file)));
     let edited = changed.or_else(|| super::changes::edited(ctx, &inputs, &read.outputs, &run, started));
     let refusal = refusal.or_else(|| read.untracked.first().map(|file| super::untracked_read(&case.id, file)));
-    let scan_error = scans.err().map(|error| {
-        if run.code.is_none() && !run.why.is_empty() {
-            format!("{} before pytest could finish recording: {error}", run.why)
-        } else {
-            error
-        }
-    });
     if !stopped || stop.is_some() {
-        let checked = super::check::observations(&case.id, scan_error, &run.leftovers, edited.as_deref(), refusal,
+        let checked = super::check::observations(&case.id, &run.leftovers, edited.as_deref(), refusal,
             || super::changes::snapshot(ctx, &inputs, edited.as_deref()));
         if checked.is_err() && stop == Some(Stop::Bound) {
             return Err(Refused { error: bounded(), inputs });
@@ -99,6 +89,9 @@ pub fn execute(
         }
         for entry in causes {
             untraced(&entry);
+        }
+        if let Err(error) = scans {
+            untraced(&super::scan_fault(&program, &run, &error));
         }
     }
     let leftovers = read.outputs.into_iter()

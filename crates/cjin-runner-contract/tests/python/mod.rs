@@ -18,7 +18,7 @@ impl cjin_tracer::Tracer for WithScans {
     fn trace(&self, program: &str, args: &[String], cwd: &std::path::Path, keep: &[String], env: &[(String, String)],
         limit: std::time::Duration, tools: Option<&std::path::Path>) -> Traced {
         let mut trace = self.0.trace(program, args, cwd, keep, env, limit, tools);
-        if args[2] != "--collect-only" && !trace.unseen.iter().any(|cause| cause == START) {
+        if args[2] != "--collect-only" {
             std::fs::write(&args[2], b"P{\"sample/test_a.py::test_one\":[\"pass\",\"\",1,[]]}\0done\0").unwrap();
             trace.code = Some(0);
             trace.output = "1 passed in 0.01s".into();
@@ -47,11 +47,10 @@ fn pytest_lists_and_runs_one_node() {
         assert_eq!(runner.list(config, "sample").unwrap().tests, [ID]);
         assert_eq!(runner.protected(), ["/usr/bin/ssh-keygen"]);
         let case = TestCase::parse(ID, config).unwrap();
-        for _ in [UNSEEN, LOST] {
+        for _ in [UNSEEN, LOST, START] {
             assert_passed(&runner.run(&case).unwrap());
         }
-        check_fault(&runner, config, ID, START);
-        assert_eq!(runner.tracer_faults(), [(LOST.into(), vec![ID.into()]), (UNSEEN.into(), vec![ID.into()])]);
+        assert_eq!(runner.tracer_faults(), [(LOST.into(), vec![ID.into()]), (UNSEEN.into(), vec![ID.into()]), (START.into(), vec![ID.into()])]);
         let calls = tracer.0.calls.lock().unwrap();
         assert_eq!(calls.len(), 4);
         for call in calls.iter() {
