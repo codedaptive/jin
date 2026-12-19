@@ -257,7 +257,8 @@ impl Runner for Swift<'_> {
         let swift = self.swift(Some(runner));
         let cwd = self.ctx.evaluator.top().join(&package.root);
         let scratch = self.scratch(&package.root).map_err(pending)?.to_string_lossy().into_owned();
-        let listed = command::run(&swift, &["test", "list", "--skip-build", "--scratch-path", &scratch], &cwd).map_err(pending)?;
+        let listed = command::run(&swift, &["test", "list", "--skip-build", "--scratch-path", &scratch], &cwd)
+            .map_err(|e| if e.starts_with("4:") { ListingError::Fatal(e) } else { pending(e) })?;
         let mut unplaced = Vec::new();
         let mut ours: Vec<(&str, &Target)> = Vec::new();
         for id in listed.lines().map(str::trim).filter(|l| !l.is_empty()) {
