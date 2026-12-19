@@ -143,6 +143,7 @@ mod stop_due_at;
 mod stop_grace;
 mod stop_requested;
 mod stop_requests;
+mod told_stop;
 #[cfg(unix)]
 mod stop_tree;
 // The unix watch loops (`watch_run`, and Linux's `trace::linux::watch_traced`) share the tick.
@@ -213,6 +214,7 @@ pub use runs_ended::runs_ended;
 pub use stop_due::stop_due;
 pub use stop_grace::STOP_GRACE;
 pub use stop_requested::stop_requested;
+pub use told_stop::ToldStop;
 pub use traced_run::TracedRun;
 pub use under_protected_folder::under_protected_folder;
 pub use unseen::Unseen;

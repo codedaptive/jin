@@ -45,7 +45,7 @@ fn stop_helper() {
     if row == "watched" {
         let mut child = cjin_runner::own_group(&mut command).spawn().unwrap();
         assert_eq!(cjin_runner::wait_watched(&mut child, Duration::from_secs(45), None).unwrap(), cjin_runner::Waited::Told);
-        assert!(receiver.recv().unwrap().elapsed() >= cjin_runner::STOP_GRACE);
+        assert!(receiver.recv().unwrap().elapsed() < cjin_runner::STOP_GRACE);
         assert_eq!(cjin_runner::runs_ended() - before, 1);
     } else {
         let ended = cjin_runner::run_bounded(&mut command).unwrap();
