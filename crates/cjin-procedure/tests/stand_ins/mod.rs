@@ -168,6 +168,16 @@ impl Repo {
         let mut files: Vec<TestFile> = TESTS.iter().map(|(f, l)| TestFile { path: f.to_string(), level: Some(l.to_string()) }).collect();
         files.extend(self.undeclared.iter().map(|f| TestFile { path: f.clone(), level: None }));
         files.extend(self.declared.iter().map(|(f, l)| TestFile { path: f.clone(), level: Some(l.clone()) }));
+        let mut levels: BTreeMap<String, Option<String>> = BTreeMap::new();
+        for (path, level) in TESTS {
+            levels.entry(path.into()).or_insert(Some(level.into()));
+        }
+        for path in &self.undeclared {
+            levels.entry(path.clone()).or_insert(None);
+        }
+        for (path, level) in &self.declared {
+            levels.entry(path.clone()).or_insert(Some(level.clone()));
+        }
         for (name, text) in self.texts.iter().filter(|(name, _)| !files.iter().any(|file| file.path == **name)) {
             let path = self.top.join(name);
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -179,13 +189,13 @@ impl Repo {
             }
             let path = self.top.join(&file.path);
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-            let text = self.texts.get(&file.path).cloned().unwrap_or_else(|| match &file.level {
-                Some(level) => format!("{}\n", cjin_procedure::declaration_line(&file.path, level).unwrap()),
-                None => "plain body\n".into(),
+            let text = self.texts.get(&file.path).cloned().unwrap_or_else(|| match levels.get(&file.path) {
+                Some(Some(level)) => format!("{}\n", cjin_procedure::declaration_line(&file.path, level).unwrap()),
+                _ => "plain body\n".into(),
             });
             std::fs::write(path, text).unwrap();
         }
-        let level_of = |test: &String| files.iter().find(|f| f.path == *test).and_then(|f| f.level.clone());
+        let level_of = |test: &String| levels.get(test).cloned().flatten();
         let reaches = self.reaches.iter().map(|(file, tests)| {
             let tests: BTreeMap<String, Option<String>> = tests.iter().map(|t| (t.clone(), level_of(t))).collect();
             let uncertain = self.uncertain.iter().filter(|u| tests.contains_key(*u)).cloned().collect();
@@ -326,11 +336,6 @@ impl cjin_ting::Ting for TestTing<'_> {
         }
     }
 
-    fn check_fresh(&self) -> Result<(), cjin_ting::TingError> {
-        self.later();
-        self.inner.check_fresh()
-    }
-
     fn test_files(&self) -> Result<Vec<TestFile>, cjin_ting::TingError> {
         self.later();
         if let Some((Question::Files, error)) = self.fails {
@@ -355,26 +360,6 @@ impl cjin_ting::Ting for TestTing<'_> {
             return Err(error.clone());
         }
         self.inner.passage(test, paths)
-    }
-
-    fn dependents(&self, files: &[String], among: &[String]) -> Result<Reach, cjin_ting::TingError> {
-        self.later();
-        self.inner.dependents(files, among)
-    }
-
-    fn declared(&self, name: &str) -> Result<Vec<cjin_ting::Declaration>, cjin_ting::TingError> {
-        self.later();
-        self.inner.declared(name)
-    }
-
-    fn declared_all(&self, names: &[String], under: &str) -> Result<BTreeMap<String, Vec<cjin_ting::Declaration>>, cjin_ting::TingError> {
-        self.later();
-        self.inner.declared_all(names, under)
-    }
-
-    fn mentioned_all(&self, names: &[String], under: &str) -> Result<BTreeMap<String, Vec<String>>, cjin_ting::TingError> {
-        self.later();
-        self.inner.mentioned_all(names, under)
     }
 }
 
