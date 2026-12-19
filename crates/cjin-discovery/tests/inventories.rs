@@ -140,7 +140,7 @@ fn pending_listing_of_a_gone_file_stops_only_when_picked() {
 }
 
 #[test]
-fn a_deadline_faults_its_root_and_the_bound_ends_the_call() {
+fn a_listing_timeout_faults_only_its_root_even_after_the_invocation_deadline() {
     let db = Memory::default();
     let configs = [
         RunnerConfig { name: "s".into(), kind: "swift".into(), roots: vec!["a".into()], program: None },
@@ -165,7 +165,40 @@ fn a_deadline_faults_its_root_and_the_bound_ends_the_call() {
     assert_eq!(listed, ["r:b"]);
     assert!(db.inventories_of("s:a").unwrap().is_empty());
     cjin_runner::bound_invocation(std::time::Instant::now());
-    assert_eq!(discover().unwrap_err(), error);
+    let (tests, _, _, after) = discover().unwrap();
+    assert_eq!(after.faulted, refused.faulted);
+    assert!(after.bounded.is_empty());
+    assert_eq!(tests[0].id, "r:b/unit/lib::one");
+}
+
+#[test]
+fn fatal_stop_without_a_stop_request_ends_discovery() {
+    assert!(!cjin_runner::stop_requested());
+    let config = RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["a".into(), "b".into()], program: None };
+    let message = cjin_runner::told_to_stop("cargo test");
+    let runner = Fake { listing_error: Some(cjin_runner::ListingError::Fatal(format!("4:{message}"))), ..Default::default() };
+    let (_, _, _, refused) = discover_all(&[config], &|_| &runner, &|_| {}, &|_| "1".into(), &Memory::default()).unwrap();
+    assert_eq!(refused.stopped, Some(("r:a".into(), message)));
+    assert_eq!(refused.visited, ["r:a"]);
+    assert!(refused.faulted.is_empty());
+    assert!(refused.fatal.is_none());
+}
+
+#[test]
+fn fatal_stop_keeps_an_earlier_listing_fault() {
+    let configs = [
+        RunnerConfig { name: "s".into(), kind: "swift".into(), roots: vec!["a".into()], program: None },
+        RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["b".into()], program: None },
+    ];
+    let timeout = "swift build was stopped at the 360 s deadline, with every process it started.";
+    let fault = Fake { listing_error: Some(cjin_runner::ListingError::Fatal(format!("4:{timeout}"))), ..Default::default() };
+    let message = cjin_runner::told_to_stop("cargo test");
+    let stop = Fake { listing_error: Some(cjin_runner::ListingError::Fatal(format!("4:{message}"))), ..Default::default() };
+    let (_, _, _, refused) = discover_all(
+        &configs, &|kind| if kind == "swift" { &fault } else { &stop }, &|_| {}, &|_| "1".into(), &Memory::default(),
+    ).unwrap();
+    assert_eq!(refused.faulted, [("s:a".into(), timeout.into())]);
+    assert_eq!(refused.stopped, Some(("r:b".into(), message)));
 }
 
 #[test]
@@ -203,12 +236,21 @@ fn a_told_stop_during_a_listing_ends_the_call_as_the_stop() {
 
 #[test]
 fn a_bound_listing_leaves_stored_tests_pending() {
+    check_bound_listing(|message| cjin_runner::ListingError::Pending { message, tracer_fault: false, tests: vec![] });
+}
+
+#[test]
+fn a_fatal_bound_listing_leaves_stored_tests_pending() {
+    check_bound_listing(|message| cjin_runner::ListingError::Fatal(format!("4:{message}")));
+}
+
+fn check_bound_listing(error: impl FnOnce(String) -> cjin_runner::ListingError) {
     let db = Memory::default();
     let config = RunnerConfig { name: "r".into(), kind: "pytest".into(), roots: vec!["a".into()], program: None };
     db.save_inventory("r:a", "old", &[Row::new(WT, "a/test.py", "old")], &["r:a/test.py::test_one".into()], &[]).unwrap();
     let message = "a listing was stopped at the bound --within gave this invocation, with every process it started. Give a larger --within, or none.";
     let runner = Fake {
-        listing_error: Some(cjin_runner::ListingError::Pending { message: message.into(), tracer_fault: false, tests: vec![] }),
+        listing_error: Some(error(message.into())),
         ..Default::default()
     };
     let (_, _, _, refused) = discover_all(&[config], &|_| &runner, &|_| {}, &|_| "now".into(), &db).unwrap();
