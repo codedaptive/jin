@@ -3,8 +3,6 @@
 use std::path::Path;
 use std::process::Command;
 
-/// Runs `program args` in `cwd` and returns its stdout, or Err with its last lines; `4:` when the invocation's bound
-/// stopped it.
 pub(super) fn run_command(program: &str, args: &[&str], cwd: &Path) -> Result<String, String> {
     run_command_in(program, args, cwd, &[])
 }

@@ -1,10 +1,12 @@
+use crate::git_failure::git_failure;
 use crate::run_git::run_git;
 use std::collections::BTreeMap;
 use std::path::Path;
 
 pub(crate) fn blobs(top: &Path, ids: &[String]) -> Result<BTreeMap<String, Vec<u8>>, String> {
+    let what = "git cat-file --batch";
     if cjin_runner::stop_requested() {
-        return Err(cjin_runner::told_to_stop("git cat-file --batch"));
+        return Err(cjin_runner::told_to_stop(what));
     }
     let mut wanted: Vec<&String> = ids.iter().filter(|id| !id.is_empty() && id.chars().all(|c| c.is_ascii_hexdigit())).collect();
     wanted.sort();
@@ -14,8 +16,8 @@ pub(crate) fn blobs(top: &Path, ids: &[String]) -> Result<BTreeMap<String, Vec<u
     }
     let asked: String = wanted.iter().map(|id| format!("{id}\n")).collect();
     let output = run_git(top, &["cat-file", "--batch"], Some(asked.into_bytes()))?;
-    if !output.status.success() {
-        return Err(format!("git cat-file --batch: {}", String::from_utf8_lossy(&output.stderr).trim()));
+    if let Some(error) = git_failure(what, cjin_runner::stop_requested(), &output) {
+        return Err(error);
     }
     let short = || "git cat-file --batch: its answer ended early".to_string();
     let mut out = BTreeMap::new();
