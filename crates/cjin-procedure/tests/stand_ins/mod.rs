@@ -156,6 +156,7 @@ impl Repo {
             results: self.results(), inline: self.inline.clone(), failing: self.failing.clone(), broken: self.broken.clone(), faulting: self.faulting.clone(), file_of_error: self.file_of_error.clone(), listed: &self.listed,
             kill: self.kill.clone(), active: Default::default(), peak: &self.peak, started: Default::default(), files,
             parallel: self.jobs > 1, prepared: &self.prepared, holders: self.holders.clone(), sparse: self.sparse.iter().cloned().collect(),
+            compiled: self.compiled.clone(),
         };
         let mut disk = self.states.clone();
         disk.retain(|file, _| !self.sparse.contains(file));
@@ -288,6 +289,7 @@ struct Fakes<'a> {
     prepared: &'a Mutex<Vec<usize>>,
     holders: BTreeMap<String, String>,
     sparse: BTreeSet<String>,
+    compiled: BTreeMap<String, Vec<String>>,
 }
 
 impl Runners for Fakes<'_> {
@@ -364,6 +366,10 @@ impl Runner for Fakes<'_> {
 
     fn holder_of(&self, case: &TestCase) -> Option<String> {
         self.holders.get(&case.id).cloned()
+    }
+
+    fn builds_from(&self, case: &TestCase, file: &str) -> Option<bool> {
+        self.compiled.get(&case.id).map(|files| files.iter().any(|f| f == file))
     }
 }
 
