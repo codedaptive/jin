@@ -421,10 +421,12 @@ selected. A reach Ting is sure of always selects. [r39, r43]
 the code shipped under the earlier tests, and that state is trusted. The full run is the one exception (rule 5.5).
 [r21, r28]
 
-6.8 A test picked by its own id (rules 6.5 and 6.6) may be gone: no listing names it now, though its file is there and did
-not change. Its id was made when the tests were collected (a generated parameter), or the test was removed. Such an
-id is dropped from the picks, and it is never carried into a new receipt: a receipt says which tests passed on this
-code (rule 4.2), and this code has no such test. In its place Jin picks the tests of its file that the listing names
+6.8 A test picked by its own id (rules 6.5 and 6.6) may be gone: no listing names it now, though its file is there,
+changed or not. Its id was made when the tests were collected (a generated parameter), or the test was removed. A run
+of its file in which the tool collects no test for it, with nothing skipped (pytest's `no tests ran`), says the same
+as a listing that does not name it. Such an id is dropped from the picks, nothing is stored for it, and it is never
+carried into a new receipt: a receipt says which tests passed on this code (rule 4.2), and this code has no such
+test. In its place Jin picks the tests of its file that the listing names
 now and that have no stored result of any kind: they are what stands for it. A test with a stored result, even one
 that no longer answers, is not picked in its place. When there are none, nothing runs in its place. For a test Jin
 could not place, its file is its test target (rule 7.5). This is never a refusal and never asks for a full run. The
@@ -860,7 +862,9 @@ started before any test ended, `prove` says so, names how many runs started, and
 nothing was launched when something was. [r49, r88, Bob]
 
 10.6 One test has a limit of 30 seconds; a file run of several tests has that limit for each. A test that passes its
-own limit is stored as its error, with feedback that it is slow, so the next call does not launch it again. A build,
+own limit is stored as its error, with feedback that it is slow, so the next call does not launch it again. A file run
+of several tests whose tool lets it end itself at a test's limit or at the bound, as pytest's does, is given 5
+seconds more to end and keep what finished. Past that, Jin stops it (rule 10.10). A build,
 and a listing (which may build), has a limit of 6 minutes, or the `[limits] build` that `jin.toml` sets (rule 2.8),
 or the time the bound leaves when that is less. Past it, that root is a tool fault and the other roots go on (rule
 10.13). [r52, r61, r88, answer, Bob]
@@ -943,6 +947,7 @@ test). Output read after a program exits is the one exception (rule 10.12): that
 | What waits | Deadline | Past it |
 | --- | --- | --- |
 | A test, or each test of a file run | 30 seconds (rule 10.6) | The test is stored as its error. |
+| A file run that ended itself at a test's limit or at the bound | 5 seconds (rule 10.6) | Jin stops it, with every process it started (rule 10.10). |
 | A build, or a listing | 6 minutes, or `[limits] build` (rules 2.8, 10.6) | That root is the tool fault `build-timeout`, or `listing-timeout` for a listing; the other roots go on. The slower path is a longer `[limits] build`. |
 | Ting's first answer, and each later question | 10 seconds, and 60 seconds (rule 7.7) | The run is wide (rule 7.8). `init`, which has nothing wider, ends as the tool fault `ting-not-ready` (rule 7.7). |
 | `init`'s wait for Ting to catch up | 30 seconds (rule 7.7) | The tool fault `ting-not-ready`. |
