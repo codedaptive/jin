@@ -37,7 +37,7 @@ impl Cargo<'_> {
             let mut env = vec![("CARGO_MANIFEST_DIR".to_string(), dir.to_string_lossy().into_owned())];
             if cases.len() > 1 { env.push(("JIN_NAMED_READS".into(), "1".into())); }
             let listed = (names.len() > cjin_runner::NAMES_PER_LIST)
-                .then(|| super::cargo_list::cargo_list(&copy, &dir).ok())
+                .then(|| super::cargo_list::cargo_list(&copy, &dir).ok().and_then(Result::ok))
                 .flatten();
             let program = copy.to_string_lossy().into_owned();
             let runs = self.plan_runs(case, names, listed.as_deref(), &program, &env);

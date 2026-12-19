@@ -6,6 +6,7 @@ Implementation. The shared suite in `cjin-runner-contract/tests/` covers `cjin-r
 |---|---|---|
 | `Runner::list, run` | An offline library runs one validated binary and a doctest through Procio. Compiled inputs are registered, ignored names listed apart (a picked one runs: SPEC-jin 6.9) and unknown names rejected. | `cargo_lists_and_runs_one_case` |
 | `Runner::run` | Checks the validated copy, arguments, environment and working directory for a binary and a doctest. An unseen program refuses both. | `cargo_lists_and_runs_one_case` |
+| `Runner::list_collected` | SPEC-jin 11.11: a binary whose listing is unknown is one Uncollected, shown by its test target's source file, while the other binaries list; `list` still refuses that root | `binary_listings_tests::unknown_listing_only_loses_its_own_binary`, `target_src_tests::source_matches_target_name_and_harness_kind_under_top` |
 | `Runner::list, run` | Python collects and runs a real node. Checks commands, version, unknown node and unseen program. | `pytest_lists_and_runs_one_node` |
 | `Runner::list, run` | The stand-in lists and runs its case, rejects unknown ids and returns a refusal for an unseen reader. | `fake_lists_and_runs_one_case` |
 | `Cargo::prebuild_cargo, Runner::list` | The build and the doctest listing select only the requested packages (`-p`, never `--workspace`; ruling 42). Reads both lists; a local dependency outside the worktree is a row only when declared under `outside`. | `each_root_selection_builds_its_own_packages_and_never_the_workspace` |

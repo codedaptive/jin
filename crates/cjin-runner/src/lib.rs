@@ -18,6 +18,14 @@ mod merged;
 mod arg_max;
 pub use arg_max::arg_max;
 mod names_per_list;
+mod told_to_stop;
+#[cfg(test)]
+mod told_to_stop_tests;
+pub use told_to_stop::told_to_stop;
+mod ended_by_stop;
+#[cfg(test)]
+mod ended_by_stop_tests;
+pub use ended_by_stop::ended_by_stop;
 pub use names_per_list::NAMES_PER_LIST;
 pub use bounded::{own_group, stop_tree, wait_bounded, wait_watched, Waited, Watch};
 pub use drained::Drained;
@@ -27,7 +35,7 @@ pub use pipes::Pipes;
 pub use run_bounded::run_bounded;
 pub use take_held_open_line::take_held_open_line;
 pub use merged::run_bounded_merged;
-pub use limits::{bound_invocation, build_limit, deadline, past_limit, stopped_at_bound, test_limit, BUILD_DEADLINE, TEST_DEADLINE};
+pub use limits::{bound_invocation, build_limit, deadline, past_limit, request_stop, stop_requested, stopped_at_bound, test_limit, BUILD_DEADLINE, TEST_DEADLINE};
 mod runner;
 mod uncollected;
 pub use runner::Runner;
