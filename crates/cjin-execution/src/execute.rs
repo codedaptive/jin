@@ -20,7 +20,7 @@ pub fn execute(
         rows.push(ctx.evaluator.now(ENV, var));
     }
     if cfg!(target_os = "macos") && ctx.tools.is_some() && !env.iter().any(|(name, _)| name == "JIN_SYSTEM_TOOLS") {
-        env.push(("JIN_SYSTEM_TOOLS".into(), IN_PLACE.join(":")));
+        env.push(("JIN_SYSTEM_TOOLS".into(), [IN_PLACE, &["*"]].concat().join(":")));
     }
     let (limit, by_bound) = cjin_runner::test_limit(cases);
     let quiet = quiet.filter(|_| cases > 1);

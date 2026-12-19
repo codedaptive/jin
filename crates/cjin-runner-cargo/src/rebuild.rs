@@ -107,3 +107,7 @@ pub(super) fn build_env() -> Vec<(String, String)> {
     }
     env
 }
+
+#[cfg(test)]
+#[path = "rebuild_tests.rs"]
+mod tests;

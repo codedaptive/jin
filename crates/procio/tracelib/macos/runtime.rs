@@ -4,7 +4,7 @@ use crate::env_var::env_var;
 use crate::signature::{signature, Signature};
 use crate::under_protected_folder::under_protected_folder;
 use crate::signed_copy::signed_copy;
-use crate::substitute::{copy_of, Substitute};
+use crate::substitute::Substitute;
 use crate::tool_image::HARDENED;
 use std::ffi::{CString, OsStr};
 use std::fs::{self, File};
@@ -40,15 +40,13 @@ pub(super) fn runtime(config: &crate::config::Config, asked: &[u8]) -> Option<Su
     {
         return if alias { redirect(&original, None, false) } else { None };
     }
-    if under_protected_folder(asked) {
-        if let Some(path) = copy_of(tools, asked.as_os_str().as_bytes()) {
-            return Some(Substitute { original: None, failure: None, untraced: false, path, argv: None });
-        }
-    }
-    let Some((file, cause)) = candidate(&original) else {
+    let Some((file, cause, system)) = candidate(&original) else {
         return if alias { redirect(&original, None, false) } else { None };
     };
-    if let Some(cause) = cause {
+    let started_by_test = system
+        && env_var(c"JIN_SYSTEM_TOOLS").is_some_and(|names| std::env::split_paths(&names).any(|n| n == Path::new("*")));
+    if cause.is_some() || started_by_test {
+        let cause = cause.unwrap_or("a system tool runs as itself");
         return redirect(&original, Some(format!("cannot prepare traced copy: {cause}")), true);
     }
     let link = alias || on_path(tools, name).as_deref() == Some(&original);
@@ -58,7 +56,7 @@ pub(super) fn runtime(config: &crate::config::Config, asked: &[u8]) -> Option<Su
     }
 }
 
-fn candidate(path: &Path) -> Option<(File, Option<&'static str>)> {
+fn candidate(path: &Path) -> Option<(File, Option<&'static str>, bool)> {
     let file = File::open(path).ok()?;
     let meta = file.metadata().ok()?;
     if !meta.is_file() || meta.permissions().mode() & 0o111 == 0 {
@@ -76,8 +74,8 @@ fn candidate(path: &Path) -> Option<(File, Option<&'static str>)> {
         return None;
     }
     match signature(&file, system)? {
-        Signature::Hardened(cause) => Some((file, cause)),
-        Signature::Plain if system => Some((file, None)),
+        Signature::Hardened(cause) => Some((file, cause, system)),
+        Signature::Plain if system => Some((file, None, true)),
         _ => None,
     }
 }
