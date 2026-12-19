@@ -3,15 +3,15 @@ use super::consider;
 
 #[test]
 fn older_rows_cannot_break_a_tie_or_displace_a_newer_key() {
-    let mut best = (None, None);
+    let mut best = (None, Vec::new());
     for (time, key, expected) in [
-        (0, "first", Some("first")),
-        (0, "second", None),
-        (-1, "older", None),
-        (1, "third", Some("third")),
-        (0, "last", Some("third")),
+        (0, "first", vec!["first"]),
+        (0, "second", vec!["first", "second"]),
+        (-1, "older", vec!["first", "second"]),
+        (1, "third", vec!["third"]),
+        (0, "last", vec!["third"]),
     ] {
         consider(&mut best, time, || key.into());
-        assert_eq!(best.1.as_deref(), expected, "{key}");
+        assert_eq!(best.1, expected, "{key}");
     }
 }
