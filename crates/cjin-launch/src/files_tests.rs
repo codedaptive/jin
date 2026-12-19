@@ -37,7 +37,7 @@ fn file_runs_are_not_split_at_the_argument_limit() {
             cases.extend((0..count).map(|i| case(file, i)));
         }
         let calls = Mutex::new(Vec::new());
-        launch.run(&Memory::default(), "test", &cases, &mut Report::default(), 1, |_| true, |group| {
+        launch.run(&Memory::default(), "test", &cases, &mut Report::default(), 1, |_| true, |_| None, |group| {
             calls.lock().unwrap().push(group.len());
             Ok(group.iter().map(passed).collect())
         }).unwrap();
@@ -55,7 +55,7 @@ fn first_launch_prefers_a_file_that_fits_but_runs_even_when_none_fit() {
         let calls = Mutex::new(Vec::new());
         let mut report = Report::default();
         let ready = |need| calls.lock().unwrap().is_empty() || need <= Duration::from_secs(10);
-        launch.run(&Memory::default(), "test", &cases, &mut report, 1, ready, |group| {
+        launch.run(&Memory::default(), "test", &cases, &mut report, 1, ready, |_| None, |group| {
             calls.lock().unwrap().push(group[0].file());
             Ok(group.iter().map(passed).collect())
         }).unwrap();

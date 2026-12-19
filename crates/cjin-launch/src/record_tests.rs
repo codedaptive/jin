@@ -4,6 +4,66 @@ use cjin_cases::TestKind;
 use cjin_rows::{Row, CLAIM, LIST, STAT, WT};
 use store_memory::Memory;
 
+fn passed(case: &TestCase) -> TestRun {
+    TestRun {
+        reason: None, input_gap: 0, outcome: "pass".into(), why: String::new(), output: case.id.clone(),
+        leftovers: vec![], duration_ms: 1, rows: vec![], group: None,
+    }
+}
+
+#[test]
+fn launch_saves_versions_learned_by_each_runner() {
+    let cases = ["r", "py"].map(|runner| (TestCase {
+        id: format!("{runner}:pair.py::A"), runner: runner.into(), kind: TestKind::Pytest { node: "pair.py::A".into() },
+    }, vec![]));
+    let db = Memory::default();
+    let mut report = Report::default();
+    let learned = std::sync::Mutex::new(Vec::new());
+    Launch::default().run(&db, "host", &cases, &mut report, 1, |_| true, |runner| {
+        assert!(learned.lock().unwrap().iter().any(|name| name == runner));
+        (runner == "r").then(|| vec![("rustc".into(), "1.80".into()), ("cargo".into(), "1.80".into())])
+    }, |unit| {
+        learned.lock().unwrap().push(unit[0].runner.clone());
+        Ok(vec![passed(unit[0])])
+    }).unwrap();
+    let ids: Vec<_> = report.ran.iter().map(|run| run.result_id.as_str()).collect();
+    assert_eq!(ids.len(), 2);
+    assert_eq!(ids.iter().copied().collect::<BTreeSet<_>>().len(), ids.len());
+    for (id, output) in ids.iter().zip(["r:pair.py::A", "py:pair.py::A"]) {
+        assert!(!id.is_empty());
+        assert_eq!(db.output_for(id).unwrap().as_deref(), Some(output));
+    }
+    for (version, rust, python) in [
+        ("1.80", Some("r:pair.py::A"), Some("py:pair.py::A")),
+        ("1.81", None, Some("py:pair.py::A")),
+    ] {
+        db.prune(&Prune { live: Some(Live { folders: vec![], commits: vec![] }), versions: vec![
+            ("r".into(), vec![("rustc".into(), "1.80".into()), ("cargo".into(), version.into())]),
+            ("py".into(), vec![("pytest".into(), "8".into())]),
+        ] }).unwrap();
+        assert_eq!(db.output_for(ids[0]).unwrap().as_deref(), rust, "{version}");
+        assert_eq!(db.output_for(ids[1]).unwrap().as_deref(), python, "{version}");
+    }
+}
+
+#[test]
+fn record_restores_interleaved_runner_ids() {
+    let cases = [("r", "A"), ("py", "B"), ("r", "C")].map(|(runner, name)| TestCase {
+        id: format!("{runner}:pair.py::{name}"), runner: runner.into(), kind: TestKind::Pytest { node: format!("pair.py::{name}") },
+    });
+    let runs = cases.iter().map(|case| Completed { case, why: &[], run: passed(case) }).collect();
+    let mut report = Report::default();
+    let db = Memory::default();
+    record(&Launch::default(), &db, "host", &mut report, runs, &mut vec![], &OnceLock::new(), &|_| None);
+    let ids: Vec<_> = report.ran.iter().map(|run| run.result_id.as_str()).collect();
+    assert_eq!(ids.len(), 3);
+    assert_eq!(ids.iter().copied().collect::<BTreeSet<_>>().len(), ids.len());
+    for (id, output) in ids.iter().zip(["r:pair.py::A", "py:pair.py::B", "r:pair.py::C"]) {
+        assert!(!id.is_empty());
+        assert_eq!(db.output_for(id).unwrap().as_deref(), Some(output));
+    }
+}
+
 #[test]
 fn record_drops_the_whole_file_run_only_for_left_out_reads() {
     let [a, b] = ["A", "B"].map(|name| TestCase {
@@ -42,7 +102,7 @@ fn record_drops_the_whole_file_run_only_for_left_out_reads() {
                     leftovers: vec![], duration_ms: 1, rows, group,
                 } }
             }).collect();
-        record(&launch, &db, "host", &mut report, runs, &mut omitted, &OnceLock::new());
+        record(&launch, &db, "host", &mut report, runs, &mut omitted, &OnceLock::new(), &|_| None);
         assert_eq!(db.observations_of(&ids).unwrap().len(), saved, "{label}");
         assert_eq!(report.ran.len(), saved, "{label}");
         assert!(report.pending.is_empty(), "{label}");
