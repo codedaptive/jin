@@ -19,7 +19,7 @@ impl Cargo<'_> {
         let target = Path::new(meta["target_directory"].as_str().ok_or("cargo metadata omitted target_directory")?);
         let roots = library_roots(meta, &reached);
         let paths: BTreeSet<PathBuf> = roots.values().cloned().collect();
-        let mut reads = RootReads::new(top, target, &paths, &|p: &Path| resolved(p));
+        let mut reads = RootReads::new(top, target, &paths, self.ctx.tracked, &|p: &Path| resolved(p));
         let build_reads = |unit: &Compilation| self.store.build_reads(store, &key(&unit.message), &unit.hash);
         let unit = units.iter().find(|u| u.message == *message).ok_or("no Cargo compilation for this output")?;
         let Some(inputs) = build_reads(unit) else { return Ok((Vec::new(), None)) };

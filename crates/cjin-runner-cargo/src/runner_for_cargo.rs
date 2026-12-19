@@ -37,7 +37,7 @@ impl Runner for Cargo<'_> {
                 }
             }
             let info = binary.with_extension("d");
-            let Some(read) = rows_from_dep_info(&info, &build.workspace, &build.target_dir, ctx.evaluator)? else {
+            let Some(read) = rows_from_dep_info(&info, &build.workspace, &build.target_dir, ctx.evaluator, ctx.tracked)? else {
                 return Err(pending(format!("{}: the dep-info Cargo wrote for {root}/{target} is gone, so what it was built from is unknown. Prove again when no other cargo is building in {}.",
                     info.display(), build.target_dir.display()), tests.clone()));
             };

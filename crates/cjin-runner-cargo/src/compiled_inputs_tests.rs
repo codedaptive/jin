@@ -41,7 +41,7 @@ fn missing_dep_info_leaves_linked_inputs_unknown() {
         ("library then script", vec![library(false), script], Some((None, None))),
         ("test profile", vec![library(true)], None),
     ] {
-        let mut inputs = compiled_inputs(&messages.join("\n"), Source.top(), &Source.top().join("target"), &meta, &Source)
+        let mut inputs = compiled_inputs(&messages.join("\n"), Source.top(), &Source.top().join("target"), &meta, &Source, &BTreeSet::new())
             .unwrap_or_else(|e| panic!("{case}: {e}"));
         assert_eq!(inputs.remove("foo").map(|c| (c.library, c.script)), expected, "{case}");
         assert!(inputs.is_empty(), "{case}: unexpected entries {inputs:?}");
