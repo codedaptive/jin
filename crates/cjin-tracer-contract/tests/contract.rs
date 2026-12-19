@@ -129,6 +129,25 @@ fn only_successful_exclusive_creation_is_scratch() {
 
 #[cfg(unix)]
 #[test]
+fn the_tmpdir_a_run_sees_is_its_own_realpath() {
+    let tmp = tempfile::tempdir().unwrap();
+    let fake = tracer_fake::Fake::new([Traced {
+        code: Some(0), output: "/scratch/t\n/scratch/t\n".into(), ..Default::default()
+    }]);
+    for tracer in [&fake as &dyn Tracer, &Procio] {
+        let args = ["-c".into(), r#"printf '%s\n' "$TMPDIR" && cd "$TMPDIR" && pwd -P"#.into()];
+        let tools = cfg!(target_os = "macos").then(|| Path::new("/opt/homebrew/bin"));
+        let run = tracer.trace("bash", &args, tmp.path(), &[], &[], Duration::from_secs(5), tools);
+        assert_eq!(run.code, Some(0), "{}", run.output);
+        let lines: Vec<_> = run.output.lines().collect();
+        assert_eq!(lines.len(), 2, "{}", run.output);
+        assert!(!lines[0].is_empty(), "{}", run.output);
+        assert_eq!(lines[0], lines[1], "{}", run.output);
+    }
+}
+
+#[cfg(unix)]
+#[test]
 fn invalid_bytes_do_not_erase_a_child_error() {
     let tmp = tempfile::tempdir().unwrap();
     let output = "�child.py:3: RuntimeError";
