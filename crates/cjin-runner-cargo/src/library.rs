@@ -1,11 +1,13 @@
 use super::rows_from_dep_info::rows_from_dep_info;
 use cjin_rows::RowSource;
+use std::collections::BTreeSet;
 use std::path::Path;
 
 pub(super) fn library_rows(
     message: &serde_json::Value,
     build: &mut super::CargoBuild,
     evaluator: &dyn RowSource,
+    tracked: &BTreeSet<String>,
 ) -> Result<(), String> {
     if message["reason"] != "compiler-artifact" || message["profile"]["test"] != false {
         return Ok(());
@@ -18,7 +20,7 @@ pub(super) fn library_rows(
         if let Some(stem) = path.file_stem().and_then(|s| s.to_str()).and_then(|s| s.strip_prefix("lib")) {
             let info = path.with_file_name(format!("{stem}.d"));
             build.library_target = message["target"]["name"].as_str().map(String::from);
-            match rows_from_dep_info(&info, &build.workspace, &build.target_dir, evaluator)? {
+            match rows_from_dep_info(&info, &build.workspace, &build.target_dir, evaluator, tracked)? {
                 Some(rows) => build.library = rows,
                 None => {
                     let name = build.library_target.as_deref().unwrap_or(stem);
@@ -31,18 +33,9 @@ pub(super) fn library_rows(
     Ok(())
 }
 
-pub(super) fn separate_profiles(build: &mut super::CargoBuild, evaluator: &dyn RowSource) -> Result<(), String> {
-    let Some(name) = &build.library_target else { return Ok(()) };
-    let Some(binary) = build.binaries.get(&format!("unit/{name}")) else { return Ok(()) };
-    let info = binary.with_extension("d");
-    let Some(harness) = rows_from_dep_info(&info, &build.workspace, &build.target_dir, evaluator)? else {
-        build.unknown.get_or_insert_with(|| format!("{}: the dep-info Cargo wrote for {name}'s harness is gone, so what it was built from is unknown. Prove again when no other cargo is building in {}.", info.display(), build.target_dir.display()));
-        return Ok(());
-    };
-    let sources: std::collections::BTreeSet<_> = harness.iter().chain(&build.library).collect();
-    build.graph.retain(|row| !sources.contains(row));
-    Ok(())
-}
+#[path = "separate_profiles.rs"]
+mod separate_profiles;
+pub(super) use separate_profiles::separate_profiles;
 
 /// Whether a package of `packages` (package ids) has a library: a library-only package otherwise builds just the
 /// harness, and rustdoc needs the ordinary library too.

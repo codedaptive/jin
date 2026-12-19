@@ -4,6 +4,7 @@ Stored input kinds, states and the interface for reading inputs.
 
 | Public operation | Condition | Test |
 |---|---|---|
+| `is_build_output` | A path git tracks is never build output, wherever it sits. An untracked path is build output or version-control state when its first folder is `.git`, `.jj`, `.jin` or `target`, a folder below the top is `target`, or any folder is `.build` or `.swiftpm`; any other path is not. | `is_build_output_classifies_paths_with_tracked_precedence` |
 | `Row::new` | The stored kind labels, path, hash and absent and directory markers keep their wire values. | `stored_kinds_and_path_states_are_stable` |
 | `blob_id` | Empty and nonempty files have Git-compatible content hashes. | `hashes_the_git_blob_header_as_well_as_the_bytes` |
 | `settled` | Lock-file, toolchain, compiler-variable, platform, isolation, tool and program rows are settled; source, manifests, caller variables and outside files are not. | `lock_toolchain_compiler_platform_and_isolation_rows_are_settled` |

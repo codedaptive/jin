@@ -13,12 +13,6 @@ pub struct Advice {
     pub alone: Vec<Reach>,
 }
 
-/// The advice for `reaches` (worst first) in `survey`. A pair is merged only when each zone's code that is not a test
-/// uses the other's: they cannot be tested apart. Each merge says the size of the zone it makes, with a warning in the
-/// same line when that zone would hold more than a third of the repository's files. Use in one direction is
-/// ordinary layering and is left alone; where test files of one zone use another's code, those files are named with
-/// the two fixes: declare them at a level above the zones, or test through a stand-in. A test file that already
-/// declares a level above the zones is not named.
 pub fn advice(survey: &Survey, reaches: &[Reach]) -> Advice {
     let key = |a: &str, b: &str| if a < b { (a.to_string(), b.to_string()) } else { (b.to_string(), a.to_string()) };
     let product = |r: &Reach| r.files.iter().filter(|f| !r.tests.contains(f)).count();
@@ -49,7 +43,7 @@ pub fn advice(survey: &Survey, reaches: &[Reach]) -> Advice {
         let size = sizes.get(&pair.0).copied().unwrap_or(0) + sizes.get(&pair.1).copied().unwrap_or(0);
         let (ab, ba) = if reach.from == pair.0 { (product(reach), product(back)) } else { (product(back), product(reach)) };
         why.insert(pair.clone(), vec![format!(
-            "{a}'s code uses {b}'s ({ab} file{}) and {b}'s code uses {a}'s ({ba} file{}), not counting tests: they cannot be tested \
+            "{a}'s code uses {b}'s ({ab} file{}) and {b}'s code uses {a}'s ({ba} file{}), not counting tests or uses Ting bound by name only: they cannot be tested \
              apart. Merged they make one zone of {size} files{}",
             plural(ab), plural(ba), warning(size, total), a = pair.0, b = pair.1
         )]);

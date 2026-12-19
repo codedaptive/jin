@@ -59,7 +59,7 @@ fn item_2_a_declared_file_decides_the_level_of_its_tests_ting_cannot_place() {
     let out = repo.cjin(&["init", "--undeclared"]).output().unwrap();
     let lines = String::from_utf8_lossy(&out.stdout).to_string();
     let said = checked(out, 0);
-    assert!(lines.contains("Tests/ViewTests/PassageTests.swift\t// codechi:test zut"), "{said}");
+    assert!(lines.contains("Tests/ViewTests/PassageTests.swift\t// codechi:test zit"), "{said}");
     raw(&repo, "Tests/ViewTests/PassageTests.swift", &format!("// codechi:test zut\n{passages}"));
     repo.write("Sources/Shop/Cart.swift", "import Core\n\npublic func total(_ items: [Int]) -> Int {\n    items.map { cents($0) }.reduce(0, +)\n}\n");
     let plan = checked(repo.cjin(&["prove", "--level", "zut", "--plan", "--base", "HEAD"]).output().unwrap(), 0);

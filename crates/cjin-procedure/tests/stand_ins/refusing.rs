@@ -1,121 +1,186 @@
 // codechi:test rit
-//! A store over the memory store that refuses every receipt when asked to, and keeps the prefixes each stored-failure
-//! query was limited to.
 use cjin_rows::Row;
 use cjin_store::*;
 use std::collections::{BTreeSet, HashMap};
 use store_memory::Memory;
 
-/// The memory store behind it; whether its `save_receipt` is refused; the prefixes of every `unsettled_among`.
-pub struct Refusing<'a>(pub &'a Memory, pub bool, pub &'a std::sync::Mutex<Vec<String>>);
+pub struct Refusing<'a>(pub &'a Memory, pub bool, pub &'a std::sync::Mutex<Vec<String>>, pub &'a Option<String>, pub &'a Option<String>,
+    pub &'a Option<(&'static str, String)>, pub &'a Option<String>, pub std::sync::Mutex<Option<String>>, pub std::sync::Mutex<bool>);
+
+impl Refusing<'_> {
+    fn check(&self, method: &str) -> Result<(), String> {
+        let mut latched = self.7.lock().unwrap();
+        if let Some(reason) = latched.as_ref().or(self.4.as_ref()) {
+            return Err(Unusable::new(reason).to_string());
+        }
+        if let Some((_, reason)) = self.5.as_ref().filter(|(target, _)| *target == method) {
+            *latched = Some(reason.clone());
+            return Err(Unusable::new(reason).to_string());
+        }
+        Ok(())
+    }
+}
+
+macro_rules! check_unusable {
+    ($store:ident) => { $store.check("")?; };
+    ($store:ident, $method:expr) => { $store.check($method)?; };
+}
 
 impl Store for Refusing<'_> {}
 
 impl Receipts for Refusing<'_> {
     fn save_receipt(&self, receipt: &Receipt) -> Result<String, String> {
+        check_unusable!(self, "save_receipt");
+        if let Some(error) = self.6 {
+            *self.7.lock().unwrap() = Some(error.clone());
+            return Err(error.clone());
+        }
         if !self.1 {
-            return self.0.save_receipt(receipt);
+            let saved = self.0.save_receipt(receipt);
+            if saved.is_ok() { *self.8.lock().unwrap() = true; }
+            return saved;
         }
         Err(format!("{REFUSED_RECEIPT}a result it holds is disputed."))
     }
     fn receipt(&self, id: &str) -> Result<Option<Receipt>, String> {
+        let method = if *self.8.lock().unwrap() { "receipt" } else { "" };
+        check_unusable!(self, method);
         self.0.receipt(id)
     }
     fn receipt_for(&self, node: &str, level: &str, code: &str) -> Result<Option<Receipt>, String> {
+        let method = if node == "zone:b" && *self.8.lock().unwrap() { "kept_children" } else { "receipt_for" };
+        check_unusable!(self, method);
         self.0.receipt_for(node, level, code)
     }
     fn latest_receipt(&self, node: &str, level: &str) -> Result<Option<Receipt>, String> {
+        check_unusable!(self);
         self.0.latest_receipt(node, level)
     }
 }
 
 impl BuildReads for Refusing<'_> {
     fn programs(&self, test: &str) -> Result<BTreeSet<String>, String> {
+        check_unusable!(self);
         self.0.programs(test)
     }
     fn learn_program(&self, test: &str, program: &str) -> Result<(), String> {
+        check_unusable!(self);
         self.0.learn_program(test, program)
     }
     fn build_reads(&self, unit: &str, artifact: &str) -> Result<Option<Vec<Row>>, String> {
+        check_unusable!(self);
         self.0.build_reads(unit, artifact)
     }
     fn save_build_reads(&self, unit: &str, artifact: &str, rows: &[Row]) -> Result<(), String> {
+        check_unusable!(self);
         self.0.save_build_reads(unit, artifact, rows)
     }
 }
 
 impl Observations for Refusing<'_> {
     fn observations_of(&self, tests: &[String]) -> Result<HashMap<(String, String), Vec<Observation>>, String> {
+        check_unusable!(self);
+        if let Some(error) = self.3 { return Err(error.clone()); }
         self.0.observations_of(tests)
     }
     fn unsettled_among(&self, prefixes: &[String]) -> Result<BTreeSet<String>, String> {
+        check_unusable!(self);
         self.2.lock().unwrap().extend(prefixes.iter().cloned());
         self.0.unsettled_among(prefixes)
     }
     fn output_for(&self, id: &str) -> Result<Option<String>, String> {
+        check_unusable!(self);
+        if let Some(error) = self.3 { return Err(error.clone()); }
         self.0.output_for(id)
     }
     fn save_runs(&self, runs: &[SavedRun]) -> Result<Vec<String>, String> {
+        check_unusable!(self);
         self.0.save_runs(runs)
     }
     fn forget_test(&self, test: &str, keys: &[String]) -> Result<usize, String> {
+        check_unusable!(self);
         self.0.forget_test(test, keys)
     }
 }
 
 impl RegistrationIndex for Refusing<'_> {
     fn registrations_of(&self, tests: &[String]) -> Result<Registrations, String> {
+        check_unusable!(self);
+        if let Some(error) = self.3 { return Err(error.clone()); }
         self.0.registrations_of(tests)
     }
     fn rows_of(&self, test: &str, key: &str) -> Result<Vec<Row>, String> {
+        check_unusable!(self);
         self.0.rows_of(test, key)
     }
 }
 
 impl Paths for Refusing<'_> {
     fn groups_of(&self, wanted: &[(String, String)]) -> Result<HashMap<(String, String), Vec<Row>>, String> {
+        check_unusable!(self, "groups_of");
         self.0.groups_of(wanted)
     }
     fn tests_for_paths(&self, name: &str, hash: Option<&str>) -> Result<BTreeSet<(String, String)>, String> {
+        check_unusable!(self);
         self.0.tests_for_paths(name, hash)
     }
     fn readers(&self, kind: &str, name: &str) -> Result<BTreeSet<(String, String)>, String> {
+        check_unusable!(self);
         self.0.readers(kind, name)
     }
     fn built_from(&self, kind: &str, name: &str, hash: Option<&str>) -> Result<BTreeSet<(String, String)>, String> {
+        check_unusable!(self);
         self.0.built_from(kind, name, hash)
     }
 }
 
 impl Inventories for Refusing<'_> {
     fn inventories_of(&self, source: &str) -> Result<Vec<StoredInventory>, String> {
+        check_unusable!(self);
         self.0.inventories_of(source)
     }
     fn save_inventory(&self, source: &str, key: &str, rows: &[Row], tests: &[String], ignored: &[String]) -> Result<(), String> {
+        check_unusable!(self);
         self.0.save_inventory(source, key, rows, tests, ignored)
     }
 }
 
 impl History for Refusing<'_> {
     fn pending_of(&self, tests: &[String]) -> Result<PendingTests, String> {
+        check_unusable!(self);
+        if let Some(error) = self.3 { return Err(error.clone()); }
         self.0.pending_of(tests)
     }
     fn save_pending(&self, test: &str, reason: &str, inputs: &[Row]) -> Result<(), String> {
+        check_unusable!(self);
         self.0.save_pending(test, reason, inputs)
     }
     fn clear_pending(&self, tests: &[&str]) -> Result<(), String> {
+        check_unusable!(self);
         self.0.clear_pending(tests)
     }
     fn update_faults(&self, completed: &[&str], faults: &Faults) -> Result<Faults, String> {
+        check_unusable!(self);
         self.0.update_faults(completed, faults)
     }
     fn save_findings(&self, findings: &[Finding]) -> Result<(), String> {
+        check_unusable!(self);
         self.0.save_findings(findings)
     }
+    fn save_feedback(&self, kind: &str, tests: &[String], message: &str) -> Result<(), String> {
+        check_unusable!(self);
+        if let Some(error) = self.6 {
+            *self.7.lock().unwrap() = Some(error.clone());
+            return Err(error.clone());
+        }
+        self.0.save_feedback(kind, tests, message)
+    }
     fn save_invocation(&self, call: &Invocation) -> Result<(), String> {
+        check_unusable!(self);
         self.0.save_invocation(call)
     }
     fn findings(&self) -> Result<Vec<(String, String)>, String> {
+        check_unusable!(self);
         self.0.findings()
     }
 }

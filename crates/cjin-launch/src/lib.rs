@@ -1,7 +1,11 @@
 mod files;
+mod least_need;
 mod outcome;
 mod record;
+mod run_watched;
 mod schedule;
+mod slow_line;
+mod watch_slow;
 
 use cjin_cases::TestCase;
 use cjin_report::Report;
@@ -56,12 +60,7 @@ impl Launch {
         ready: impl Fn(Duration) -> bool + Sync,
         run: impl Fn(&[&TestCase]) -> Result<Vec<TestRun>, RunError> + Sync,
     ) -> Result<(), String> {
-        let units = self.units(cases);
-        let starts: Vec<usize> = units.iter().scan(0, |at, unit| {
-            let start = *at;
-            *at += unit.len();
-            Some(start)
-        }).collect();
+        let (starts, units): (Vec<_>, Vec<_>) = self.units(cases).into_iter().unzip();
         let mut left = outcome::Left { refusals: report.refusal.take().into_iter().collect(), ..outcome::Left::default() };
         let mut handled = vec![false; cases.len()];
         let mut read_left_out = Vec::new();
@@ -72,7 +71,9 @@ impl Launch {
                 learn_programs(db, case, programs, &unusable);
             }
         };
-        let started = schedule::schedule(&units, jobs, &this.exclusive, |unit| this.need(unit), ready, run, learn, LEARNING, |unit, attempts| {
+        let started = schedule::schedule(&units, jobs, &this.exclusive, |unit| this.need(unit), ready,
+            |unit: &[&TestCase]| run_watched::run_watched(&this.file(unit[0]), || run(unit)),
+            learn, LEARNING, |unit, attempts| {
             let start = starts[unit];
             let mut completed = Vec::new();
             let mut go_on = true;

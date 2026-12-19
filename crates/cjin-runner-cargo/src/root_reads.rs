@@ -7,6 +7,7 @@ pub(super) struct RootReads<'a> {
     real_top: PathBuf,
     target: &'a Path,
     roots: &'a BTreeSet<PathBuf>,
+    tracked: &'a BTreeSet<String>,
     resolve: &'a dyn Fn(&Path) -> PathBuf,
     seen: BTreeSet<PathBuf>,
     read: BTreeSet<PathBuf>,
@@ -17,9 +18,10 @@ impl<'a> RootReads<'a> {
         top: &'a Path,
         target: &'a Path,
         roots: &'a BTreeSet<PathBuf>,
+        tracked: &'a BTreeSet<String>,
         resolve: &'a dyn Fn(&Path) -> PathBuf,
     ) -> Self {
-        Self { top, real_top: resolve(top), target, roots, resolve, seen: BTreeSet::new(), read: BTreeSet::new() }
+        Self { top, real_top: resolve(top), target, roots, tracked, resolve, seen: BTreeSet::new(), read: BTreeSet::new() }
     }
 
     pub(super) fn add(&mut self, rows: &[Row]) {
@@ -40,7 +42,7 @@ impl<'a> RootReads<'a> {
                     continue;
                 }
             }
-            if !super::build_output::build_output(&path, self.top, self.target) {
+            if !super::build_output::build_output(&path, self.top, self.target, self.tracked) {
                 self.read.insert((self.resolve)(&path));
             }
         }

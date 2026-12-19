@@ -4,9 +4,6 @@ use crate::reach::{possible, zone_of};
 use crate::Survey;
 use std::collections::{BTreeMap, BTreeSet};
 
-/// The zones other than its own whose code `file` was measured to use: Ting's direct uses of that file alone
-/// (`survey.used`), less those its build unit rules out (it depends on no unit of the zone, `reach::possible`). What
-/// the unit holding the file depends on adds no use: one file of a test target that depends on two units may use one.
 pub fn zones_used(survey: &Survey, file: &str) -> BTreeSet<String> {
     let own = zone_of(survey, file);
     survey.used.iter().filter(|(zone, users)| users.contains(file) && possible(survey, file, zone) && Some(*zone) != own.as_ref())
@@ -105,18 +102,4 @@ pub fn add_paths(text: &str, adds: &[(String, String)]) -> Option<String> {
 fn name_of(line: &str) -> Option<&str> {
     let value = line.strip_prefix("name")?.trim_start().strip_prefix('=')?.trim();
     Some(value.trim_matches(|c| c == '"' || c == '\''))
-}
-
-/// The level `file` is proposed at, from what it was measured to use (ruling 63): `above`, the first level above the
-/// zones, when it lies in no zone (and is not `placed` in one) or uses another zone's code; else `zone`, the zone level,
-/// when it uses two or more source files of its own zone (`survey.own`); else `lowest`.
-pub fn proposed_level<'a>(survey: &Survey, file: &str, placed: bool, lowest: &'a str, zone: &'a str, above: &'a str) -> &'a str {
-    let zoned = placed || zone_of(survey, file).is_some();
-    if !zoned || zones_used(survey, file).len() > usize::from(placed) {
-        above
-    } else if survey.own.get(file).copied().unwrap_or(0) >= 2 {
-        zone
-    } else {
-        lowest
-    }
 }

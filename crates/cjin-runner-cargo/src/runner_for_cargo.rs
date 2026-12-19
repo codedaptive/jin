@@ -1,6 +1,7 @@
 use super::{artifacts, build_cargo, build_level_rows, cargo_list::cargo_list, rows_from_dep_info, Cargo, RunError, TestCase, TestKind, TestRun, WT};
+use super::{binary_listings::BinaryListings, target_src::target_src};
 use cjin_cases::RunnerConfig;
-use cjin_runner::{Discovery, ListingError, Runner};
+use cjin_runner::{Discovery, ListingError, Runner, Uncollected};
 use std::collections::{BTreeMap, BTreeSet};
 
 impl Runner for Cargo<'_> {
@@ -13,33 +14,44 @@ impl Runner for Cargo<'_> {
     }
 
     fn list(&self, runner: &RunnerConfig, root: &str) -> Result<Discovery, ListingError> {
+        let (discovery, uncollected) = self.list_collected(runner, root)?;
+        if uncollected.is_empty() {
+            return Ok(discovery);
+        }
+        let message = uncollected.into_iter().map(|u| {
+            format!("Listing {root}: cargo could not list {}:\n{}", u.path, u.output)
+        }).collect::<Vec<_>>().join("\n");
+        Err(ListingError::Pending { message, tracer_fault: false, tests: discovery.tests })
+    }
+
+    fn list_collected(
+        &self, runner: &RunnerConfig, root: &str,
+    ) -> Result<(Discovery, Vec<Uncollected>), ListingError> {
         let ctx = &self.ctx;
         let build = build_cargo(self, root)?;
-        let mut tests = Vec::new();
+        let mut listed = BinaryListings::default();
         let pending = |message, tests| ListingError::Pending { message, tracer_fault: true, tests };
         if let Some(why) = &build.unknown {
             return Err(pending(why.clone(), Vec::new()));
         }
-        let mut ignored = Vec::new();
+        let top = ctx.evaluator.top();
+        let targets = self.package_targets(root).map_err(|e| pending(e, Vec::new()))?;
         let mut rows = build.graph.clone();
         rows.extend(build.library.iter().cloned());
         let mut compiled: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
         for (target, binary) in &build.binaries {
             rows.extend(self.outputs.lock().unwrap_or_else(|e| e.into_inner()).harness(self, binary)?
-                .ok_or_else(|| pending(artifacts::Artifacts::missing_harness(binary), tests.clone()))?);
-            let names = cargo_list(binary, &ctx.evaluator.top().join(root)).map_err(|e| pending(e, tests.clone()))?;
-            for (name, skip) in names {
-                let id = format!("{}:{root}/{target}::{name}", runner.name);
-                if skip {
-                    ignored.push(id)
-                } else {
-                    tests.push(id)
-                }
-            }
+                .ok_or_else(|| pending(artifacts::Artifacts::missing_harness(binary), listed.tests.clone()))?);
+            let names = cargo_list(binary, &top.join(root)).map_err(|e| pending(e, listed.tests.clone()))?;
+            let (kind, name) = target.split_once('/').unwrap_or_default();
+            let source = target_src(&targets, top, kind, name).unwrap_or_else(|| {
+                cjin_cases::path_join(root, if kind == "test" { "tests" } else { "src" })
+            });
+            listed.add(&format!("{}:{root}/{target}", runner.name), source, names);
             let info = binary.with_extension("d");
-            let Some(read) = rows_from_dep_info(&info, &build.workspace, &build.target_dir, ctx.evaluator)? else {
+            let Some(read) = rows_from_dep_info(&info, &build.workspace, &build.target_dir, ctx.evaluator, ctx.tracked)? else {
                 return Err(pending(format!("{}: the dep-info Cargo wrote for {root}/{target} is gone, so what it was built from is unknown. Prove again when no other cargo is building in {}.",
-                    info.display(), build.target_dir.display()), tests.clone()));
+                    info.display(), build.target_dir.display()), listed.tests.clone()));
             };
             let files: BTreeSet<String> = read.iter().filter(|r| r.kind == WT).map(|r| r.name.clone()).collect();
             if let Some(normal) = build.normal.get(target) {
@@ -50,14 +62,14 @@ impl Runner for Cargo<'_> {
             rows.extend(read);
         }
         if build.has_lib && !self.listing_only {
-            let names = build.doc_names(ctx.evaluator.top(), root).map_err(|e| pending(e, tests.clone()))?;
-            tests.extend(names.iter().map(|name| format!("{}:{root}/doc/lib::{name}", runner.name)));
+            let names = build.doc_names(top, root).map_err(|e| pending(e, listed.tests.clone()))?;
+            listed.tests.extend(names.iter().map(|name| format!("{}:{root}/doc/lib::{name}", runner.name)));
         }
-        self.place(runner, &tests, &compiled).map_err(|e| pending(e, Vec::new()))?;
+        self.place(runner, &listed.tests, &compiled).map_err(|e| pending(e, Vec::new()))?;
         rows.extend(build_level_rows(ctx, root));
         rows.extend(ctx.evaluator.list_rows(root));
-        self.keep_places(root, &tests, &rows).map_err(|e| pending(e, Vec::new()))?;
-        Ok(Discovery { rows, tests, ignored })
+        self.keep_places(root, &listed.tests, &rows).map_err(|e| pending(e, Vec::new()))?;
+        Ok((Discovery { rows, tests: listed.tests, ignored: listed.ignored }, listed.uncollected))
     }
 
     fn run_file(&self, cases: &[&TestCase]) -> Result<Vec<TestRun>, RunError> {

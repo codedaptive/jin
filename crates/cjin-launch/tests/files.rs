@@ -102,7 +102,7 @@ fn r61_a_launch_needs_its_stored_durations_and_a_file_with_none_needs_no_time() 
         asked.lock().unwrap().push(need);
         true
     }, |group| Ok(group.iter().map(|_| passed()).collect())).unwrap();
-    assert_eq!(asked.into_inner().unwrap(), [std::time::Duration::from_millis(20), std::time::Duration::ZERO]);
+    assert_eq!(asked.into_inner().unwrap(), [std::time::Duration::ZERO, std::time::Duration::from_millis(20)]);
 }
 
 /// The k9 review (cargo, a slow group retried test by test): a failure the grouped run reported is kept, and only the

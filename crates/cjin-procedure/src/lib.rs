@@ -22,9 +22,11 @@ mod left_out_picks;
 mod level;
 mod listed_as;
 mod listing;
+mod listing_failed;
 mod mark_left;
 #[cfg(test)]
 mod mark_left_tests;
+mod path_of;
 mod proved;
 mod prove;
 mod proven;
@@ -48,7 +50,13 @@ mod tracked_files;
 #[cfg(test)]
 mod tracked_files_tests;
 mod undeclared_test_file;
+mod unknown_level;
+#[cfg(test)]
+mod unknown_level_tests;
 mod unrun_ignored;
+mod unzoned_level;
+#[cfg(test)]
+mod unzoned_level_tests;
 mod usable;
 #[cfg(test)]
 mod usable_tests;

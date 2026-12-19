@@ -1,8 +1,8 @@
+use super::disputed::disputed;
 use super::{predicates::*, Database};
-use ccsrv_db::persistence_kit::{Column, OrderClause, RowStore};
-use ccsrv_db::{int_of, text_of, Db, DbError};
-use cjin_store::{Receipt, Receipts, States, REFUSED_RECEIPT};
-use std::collections::BTreeSet;
+use ccsrv_db::persistence_kit::{Column, OrderClause};
+use ccsrv_db::{int_of, text_of, Db};
+use cjin_store::{Receipt, Receipts, States};
 
 use super::RECEIPTS;
 
@@ -51,6 +51,8 @@ impl Receipts for Database {
                     store.upsert("receipt_children", values(&[("child", child), ("receipt", &id)], &[]), &keys(&["child", "receipt"]))
                         .map_err(Db::kit)?;
                 }
+                let released = super::prune_receipts::prune_receipts(store, &receipt.node, &receipt.level)?;
+                super::prune::prune(store, &released.iter().map(String::as_str).collect::<Vec<_>>(), &[], None)?;
             }
             Ok(Ok(id.clone()))
         }).map_err(|e| self.failure("save_receipt", e))?;
@@ -98,47 +100,4 @@ impl Receipts for Database {
             outside: serde_json::from_str(&text_of(row, "outside")).map_err(error)?,
         }))
     }
-}
-
-fn disputed(store: &dyn RowStore, receipt: &Receipt) -> Result<Option<String>, DbError> {
-    for held in &receipt.tests {
-        let found = store.query("observations", Some(&eq("observations", "id", &held.result)), &[], Some(1), None).map_err(Db::kit)?;
-        let Some(result) = found.first() else { continue };
-        let same = all_eq("observations", &[("test", &held.test), ("key", &text_of(result, "key"))]);
-        let beside = store.query("observations", Some(&same), &[], None, None).map_err(Db::kit)?;
-        if beside.iter().any(|o| int_of(o, "forgotten") == 0 && text_of(o, "outcome") != "pass") {
-            return Ok(Some(format!("{REFUSED_RECEIPT}{} is disputed: a run of the same code did not pass.", held.test)));
-        }
-    }
-    for child in &receipt.children {
-        if store.count("receipts", Some(&eq("receipts", "id", child))).map_err(Db::kit)? == 0 {
-            return Ok(Some(format!("{REFUSED_RECEIPT}the receipt below it, {}, no longer holds.", &child[..child.len().min(12)])));
-        }
-    }
-    Ok(None)
-}
-
-pub(super) fn remove_standing_on(store: &dyn RowStore, tests: &[&str]) -> Result<(), DbError> {
-    let mut doomed = BTreeSet::new();
-    let mut next = Vec::new();
-    for test in tests {
-        for row in store.query("receipt_tests", Some(&eq("receipt_tests", "test", test)), &[], None, None).map_err(Db::kit)? {
-            next.push(text_of(&row, "receipt"));
-        }
-    }
-    while let Some(id) = next.pop() {
-        if !doomed.insert(id.clone()) {
-            continue;
-        }
-        for row in store.query("receipt_children", Some(&eq("receipt_children", "child", &id)), &[], None, None).map_err(Db::kit)? {
-            next.push(text_of(&row, "receipt"));
-        }
-    }
-    for id in &doomed {
-        store.delete("receipts", &eq("receipts", "id", id)).map_err(Db::kit)?;
-        store.delete("receipt_states", &eq("receipt_states", "id", id)).map_err(Db::kit)?;
-        store.delete("receipt_tests", &eq("receipt_tests", "receipt", id)).map_err(Db::kit)?;
-        store.delete("receipt_children", &eq("receipt_children", "receipt", id)).map_err(Db::kit)?;
-    }
-    Ok(())
 }

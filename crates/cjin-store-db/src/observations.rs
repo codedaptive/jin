@@ -60,11 +60,14 @@ impl Observations for Database {
         self.publish(rows_of, |inputs| {
             runs.iter().zip(&ids).map(|(run, id)| super::record::Record::prepare(run, id, inputs))
                 .collect::<Result<Vec<_>, _>>()
-        }, |store, records| {
+        }, |store, records, replaced| {
             for record in records {
                 record.write(store, &identity)?;
             }
-            super::receipts::remove_standing_on(store, &failed)
+            super::remove_standing_on::remove_standing_on(store, &failed)?;
+            let tests: Vec<_> = runs.iter().map(|run| run.test).collect();
+            super::prune::prune(store, &tests, replaced, None)?;
+            Ok(())
         }).map_err(|e| self.failure("save_runs", e))?;
         Ok(ids)
     }

@@ -33,14 +33,16 @@ fn nested_builds_run_alone_between_two_parallel_groups() {
 fn a_partial_parallel_group_cannot_start_the_following_exclusive_test() {
     let mut launch = Launch::default();
     launch.exclusive.insert("p:2".into());
-    let permits = std::sync::Mutex::new([true, false, true].into_iter());
+    let granted = std::sync::atomic::AtomicBool::new(false);
+    let launched = std::sync::Mutex::new(Vec::new());
     let mut report = Report::default();
-    launch.run(&Memory::default(), "host", &cases(), &mut report, 2,
-        |_| permits.lock().unwrap().next().unwrap_or(false), |unit| response(unit[0]).map(|run| vec![run])).unwrap();
-    let mut permits = permits.into_inner().unwrap();
+    launch.run(&Memory::default(), "host", &cases(), &mut report, 2, |_| !granted.swap(true, SeqCst), |unit| {
+        launched.lock().unwrap().push(unit[0].id.clone());
+        response(unit[0]).map(|run| vec![run])
+    }).unwrap();
+    assert_eq!(launched.into_inner().unwrap(), ["p:0"]);
     assert_eq!(report.ran.len(), 1);
     assert_eq!(report.remaining, 5);
-    assert_eq!(permits.next(), Some(true));
 }
 
 #[test]

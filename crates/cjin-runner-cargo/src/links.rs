@@ -19,14 +19,13 @@ impl Cargo<'_> {
         let target = Path::new(meta["target_directory"].as_str().ok_or("cargo metadata omitted target_directory")?);
         let roots = library_roots(meta, &reached);
         let paths: BTreeSet<PathBuf> = roots.values().cloned().collect();
-        let mut reads = RootReads::new(top, target, &paths, &|p: &Path| resolved(p));
-        let build_reads = |unit: &Compilation| -> Result<Vec<Row>, String> {
-            store.build_reads(&key(&unit.message), &unit.hash)?.ok_or_else(|| format!("missing build reads of {}", unit.image.display()))
-        };
+        let mut reads = RootReads::new(top, target, &paths, self.ctx.tracked, &|p: &Path| resolved(p));
+        let build_reads = |unit: &Compilation| self.store.build_reads(store, &key(&unit.message), &unit.hash);
         let unit = units.iter().find(|u| u.message == *message).ok_or("no Cargo compilation for this output")?;
-        reads.add(&build_reads(unit)?);
+        let Some(inputs) = build_reads(unit) else { return Ok((Vec::new(), None)) };
+        reads.add(&inputs);
         let mut rows = Vec::new();
-        let mut take = |package: &str, scripts: bool, reads: &mut RootReads<'_>| -> Result<(), String> {
+        let mut take = |package: &str, scripts: bool, reads: &mut RootReads<'_>| -> Option<()> {
             let script = |u: &Compilation| u.message["target"]["kind"].as_array().into_iter().flatten().any(|k| k == "custom-build");
             for other in units.iter().filter(|u| u.message["package_id"] == package && !u.message["executable"].is_string()) {
                 if !scripts || script(other) {
@@ -35,9 +34,9 @@ impl Cargo<'_> {
                     rows.extend(found);
                 }
             }
-            Ok(())
+            Some(())
         };
-        take(own, true, &mut reads)?;
+        let Some(()) = take(own, true, &mut reads) else { return Ok((Vec::new(), None)) };
         let own_library = harness_kind(&message["target"]) == Some("unit");
         let mut links = BTreeSet::new();
         loop {
@@ -48,7 +47,7 @@ impl Cargo<'_> {
                 break;
             }
             for id in found {
-                take(&id, false, &mut reads)?;
+                let Some(()) = take(&id, false, &mut reads) else { return Ok((Vec::new(), None)) };
                 links.insert(id);
             }
         }
@@ -71,3 +70,7 @@ fn library_roots(meta: &Value, reached: &BTreeSet<String>) -> BTreeMap<String, P
     }
     roots
 }
+
+#[cfg(test)]
+#[path = "links_tests.rs"]
+mod tests;

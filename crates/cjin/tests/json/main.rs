@@ -1,9 +1,14 @@
 // codechi:test rit
 //! Check the command's entire stdout, including anything printed before or after the object.
+#[path = "../support/scratch_ting.rs"]
+mod scratch_ting;
+#[path = "../support/cjin_under_test.rs"]
+mod cjin_under_test;
 mod fixture;
 use fixture::Fixture;
 mod forget;
 mod read_only;
+mod unusable_store;
 
 #[test]
 fn plain_config_error_is_json_exit_four_for_prove_and_proven() {
