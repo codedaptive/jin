@@ -6,7 +6,6 @@ use crate::declaration_edits::declaration_edits;
 use crate::{Ask, World};
 use cjin_nodes::{Node, Tree, ROOT};
 use cjin_repo::FileStates;
-use cjin_report::ToolFault;
 use cjin_rows::{Row, ABSENT, OUT};
 use cjin_store::Receipt;
 use cjin_ting::{Reach, TestFile};
@@ -49,12 +48,8 @@ impl Scope {
     pub(crate) fn open(world: &World, ask: &Ask, findings: &mut Vec<String>) -> Result<Scope, String> {
         let levels = &world.config.levels;
         let at = levels.iter().position(|word| *word == ask.level).ok_or_else(|| {
-            let (listed, path) = if levels.is_empty() {
-                ("none".into(), "the levels line added to jin.toml: levels = [\"zut\", \"zit\", \"rit\"]".into())
-            } else {
-                (levels.join(", "), format!("cjin prove --level <{}>", levels.join("|")))
-            };
-            ToolFault::new("usage", path).error(&format!("{} is not one of the levels in jin.toml (levels: {listed}).", ask.level))
+            let listed = if levels.is_empty() { "none".to_string() } else { levels.join(", ") };
+            format!("3:{} is not one of the levels in jin.toml (levels: {listed}).", ask.level)
         })?;
         let states = world.repo.file_states(world.top).map_err(|e| format!("4:{e}"))?;
         let files: Vec<String> = states.0.iter().filter(|(_, s)| s.as_str() != ABSENT).map(|(p, _)| p.clone()).collect();
@@ -71,19 +66,13 @@ impl Scope {
                 let id = format!("zone:{name}");
                 if tree.node(&id).is_none() {
                     let names: Vec<&str> = world.config.zones.iter().map(|z| z.name.as_str()).collect();
-                    let path = if names.is_empty() { "without --zone".into() } else {
-                        format!("cjin prove --level {} --zone <{}>", ask.level, names.join("|"))
-                    };
-                    return Err(ToolFault::new("usage", path).error(&format!("jin.toml declares no zone {name} (zones: {}).", names.join(", "))));
+                    return Err(format!("3:jin.toml declares no zone {name} (zones: {}).", names.join(", ")));
                 }
                 vec![id]
             }
             None => tree.children(ROOT).iter().map(|zone| zone.id.clone()).collect(),
         };
-        let base = world.repo.file_states_at(world.top, &ask.base).map_err(|e| {
-            ToolFault::new("git", format!("the same command once git answers for {}, or --base <a revision git knows>", ask.base))
-                .error(e.strip_prefix("3:").or_else(|| e.strip_prefix("4:")).unwrap_or(&e))
-        })?;
+        let base = world.repo.file_states_at(world.top, &ask.base).map_err(|e| format!("3:{e}"))?;
         let left_out = world.repo.left_out_files(world.top).map_err(|e| format!("4:{e}"))?;
         let tracked = crate::tracked_files::tracked_files(world.repo, world.top, &left_out)?;
         let mut scope = Scope {

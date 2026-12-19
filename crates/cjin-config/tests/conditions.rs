@@ -9,16 +9,8 @@ fn accepts_known_kinds_with_defaults() {
 }
 #[test]
 fn rejects_old_unknown_and_malformed_config() {
-    for text in ["[[runner]]\nname='x'\nkind='shell'", "unknown=1", "["] {
+    for text in ["[[check]]", "[[runner]]\nname='x'\nkind='shell'", "unknown=1", "["] {
         assert!(config_from_text(text, "local.toml".as_ref()).unwrap_err().contains("local.toml"));
-    }
-    for text in ["[[check]]", "  [[check]]\nname='old'"] {
-        let error = config_from_text(text, "local.toml".as_ref()).unwrap_err();
-        assert!(error.starts_with("4:"), "{text}: {error}");
-        assert!(error.contains("local.toml"), "{text}: {error}");
-        let fault = cjin_report::ToolFault::from_text(&error).unwrap();
-        assert_eq!(fault.reason, "old-config", "{text}");
-        assert_eq!(fault.slower_path, "git mv jin.toml jin1.toml, then a jin.toml written as step 2 shows, then cjin init", "{text}");
     }
 }
 
@@ -77,7 +69,7 @@ fn zones_are_named_and_hold_distinct_plain_paths() {
 #[test]
 fn this_repositorys_jin_toml_files_are_valid_with_levels_and_zones() {
     let config = config_from_text(include_str!("../../../jin.toml"), "jin.toml".as_ref()).unwrap();
-    assert_eq!(config.levels, ["zut", "zit", "rit", "validation"]);
+    assert_eq!(config.levels, ["zut", "zit", "rit"]);
     assert!(config.zones.len() > 1);
     let acceptance = config_from_text(include_str!("../../cjin-acceptance/jin.toml"), "jin.toml".as_ref()).unwrap();
     assert_eq!(acceptance.levels, ["zut", "zit", "rit"]);

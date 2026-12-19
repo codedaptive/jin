@@ -53,8 +53,7 @@ impl Run<'_> {
         let (mut tests, _, ignored, refused) = cjin_discovery::discover_all(
             &configs, &|kind| runners.runner(kind), &|roots| runners.prebuild(roots), &current, world.store,
         )?;
-        if let Some((_, first)) = refused.faulted.first() {
-            report.fault.get_or_insert_with(|| cjin_report::ToolFault::from_text(first).unwrap_or_else(cjin_report::ToolFault::internal));
+        if !refused.faulted.is_empty() {
             let lines = refused.faulted.iter().map(|(source, message)| format!("{source}: {message}"));
             report.refusal = Some(report.refusal.take().into_iter().chain(lines).collect::<Vec<_>>().join("\n"));
         }
