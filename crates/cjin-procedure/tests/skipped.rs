@@ -60,6 +60,7 @@ fn stored_legacy_skip_is_not_a_reason_to_run() {
     for output in [
         "=== 1 skipped in 0.01s ===",
         "the runner did not run exactly one test: 1 skipped",
+        "the runner did not run exactly one test: test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s",
         "\nrunning 1 test\ntest m::t ... ignored\n\ntest result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n",
     ] {
         let repo = Repo::new();
@@ -74,5 +75,7 @@ fn stored_legacy_skip_is_not_a_reason_to_run() {
         assert_eq!(report.exit, 0, "{output}: {text}");
         assert!(report.ran.is_empty() && report.answered.is_empty(), "{output}: {text}");
         assert!(!text.contains("has a stored") && !text.contains("did not pass"), "{output}: {text}");
+        assert!(!text.contains("not a pass"), "{output}: {text}");
+        assert!(text.contains("nothing to prove"), "{output}: {text}");
     }
 }
