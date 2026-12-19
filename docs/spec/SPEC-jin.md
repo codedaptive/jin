@@ -652,10 +652,13 @@ When one of those questions finds Ting not ready after Jin began with Ting's pic
   its report mean the same, and a receipt it writes answers later runs as any receipt does.
 - **What it says.** The size line before the run (rule 9.3) and the last line both say
   `full set, Ting not used: <reason>`. The reason is Ting's own, as Ting gave it, or what Jin saw (not installed, no
-  answer within 10 seconds) without guessing why (rule 13.3). The size line counts the wide set and names no changed
-  file as selecting tests, since none did. `--json` says the same. `--plan` decides the same way and says the same.
+  answer within 10 seconds) without guessing why (rule 13.3). A run wide because its store cannot be used says
+  `full set, store not used: <reason>` the same way (rule 12.3), and a run wide for both reasons says both, Ting's
+  first. The size line counts the wide set and names no changed file as selecting tests, since none did. `--json`
+  says the same. `--plan` decides the same way and says the same.
 - **It is counted.** Jin stores each wide run with its reason, and `show` prints how many there have been, by reason.
-  A `--plan` stores nothing (rule 9.5).
+  A `--plan` stores nothing (rule 9.5), and nor does a run whose store cannot be used (rule 12.3); the fault log
+  counts that one (rule 13.5).
 
 [Bob, creator, answer]
 
@@ -1825,7 +1828,7 @@ The feedback, by the rule that makes it:
 | Each path Jin may not read, once, with the tests that depend on it | 4.25 |
 | Why a test above a zone reruns where code goes around the interface | 7.3 |
 | A note from Ting, as Ting gave it | 7.7 |
-| A wide run: `full set, Ting not used: <reason>`, before the run and in its last line | 7.8 |
+| A wide run: `full set, Ting not used: <reason>` or `full set, store not used: <reason>`, or both, before the run and in its last line | 7.8, 12.3 |
 | The size of the run before it starts | 9.3 |
 | A change taken against a default base for want of an upstream (the fork point from `develop`, else `HEAD`), and the option that names a base | 9.3 |
 | A slow test | 10.6 |
