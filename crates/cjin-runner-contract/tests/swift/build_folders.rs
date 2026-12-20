@@ -47,7 +47,6 @@ fn swift_builds_in_separate_folders_and_reuses_the_base_cache() {
     }
     let id = "r:apps/sample/Tests/CoreTests/PriceTests.swift::CoreTests.PriceTests/testCents";
     let mut scratch_paths = Vec::new();
-    let mut cache_paths = Vec::new();
     for (index, top) in [&first, &second].into_iter().enumerate() {
         let log = home.join(format!("swift-{index}.log"));
         let wrapper = home.join(format!("swift-{index}"));
@@ -78,25 +77,6 @@ fn swift_builds_in_separate_folders_and_reuses_the_base_cache() {
                 "the second build did not start with the cached test target: {calls}");
             assert!(runner.notes().iter().any(|note| note.contains(&format!("started from the cache of commit {commit}"))), "{:?}", runner.notes());
         }
-        drop(runner);
-        let mut folder_cache = None;
-        for line in calls.lines().filter(|line| ["build ", "test ", "package "].iter().any(|prefix| line.starts_with(prefix))) {
-            let words: Vec<_> = line.split_whitespace().collect();
-            let position = words.iter().position(|word| *word == "--cache-path");
-            assert!(position.is_some_and(|i| i + 1 < words.len()), "missing --cache-path <path>: {calls}");
-            let cache = PathBuf::from(words[position.unwrap() + 1]);
-            assert!(cache.starts_with(&state) && !cache.starts_with(state.join("swift/work")), "cache path {cache:?}: {calls}");
-            assert!(cache.is_dir(), "cache path did not survive runner drop: {cache:?}: {calls}");
-            if let Some(previous) = &folder_cache {
-                assert_eq!(&cache, previous, "different cache paths in one folder: {calls}");
-            }
-            folder_cache = Some(cache);
-        }
-        let cache = folder_cache.unwrap();
-        if index == 1 {
-            assert_eq!(cache, cache_paths[0], "different cache paths across folders: {calls}");
-        }
-        cache_paths.push(cache);
         scratch_paths.push(scratch);
     }
 }
