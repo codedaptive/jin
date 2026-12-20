@@ -57,9 +57,17 @@ mod run_bounded;
 mod take_held_open_line;
 mod family;
 mod family_end;
+#[cfg(test)]
+mod family_end_tests;
 mod family_look;
+#[cfg(test)]
+mod family_look_tests;
 mod family_signal;
+#[cfg(test)]
+mod family_stand_in;
 mod family_term;
+#[cfg(test)]
+mod family_term_tests;
 mod process_table;
 mod system_processes;
 pub(crate) use family::Family;
