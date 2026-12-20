@@ -20,7 +20,10 @@ pub fn to_remove<E>(
         .filter(|(key, _)| groups.get(key).is_none_or(|rows| rows.iter().any(|(_, older)| !older)))
         .map(|(key, time)| (key, *time)).collect();
     let Some(boundary) = retention_boundary(times.values().copied()) else {
-        return Ok((BTreeSet::new(), BTreeSet::new()));
+        return Ok((
+            results.iter().filter(|r| r.forgotten).map(|r| r.id.clone()).collect(),
+            BTreeSet::new(),
+        ));
     };
     let recent = |key: &String| times.get(key).is_some_and(|time| *time >= boundary);
     let mut unused: BTreeSet<_> = codes.iter().map(|(key, _)| key).chain(groups.keys().copied())
@@ -45,6 +48,7 @@ pub fn to_remove<E>(
         if rows.iter().any(keep) {
             unused.remove(key);
             if status.disputed {
+                removed.extend(rows.iter().filter(|(r, _)| r.forgotten).map(|(r, _)| r.id.clone()));
                 continue;
             }
         }
