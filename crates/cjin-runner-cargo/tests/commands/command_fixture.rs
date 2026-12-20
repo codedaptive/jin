@@ -15,12 +15,9 @@ pub(super) fn script(path: &Path, body: &str) {
     fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
 }
 
-pub(super) fn work_folder(state: &Path, top: &Path, workspace: &str) -> std::path::PathBuf {
+pub(super) fn work_folder(state: &Path, top: &Path, _workspace: &str) -> std::path::PathBuf {
     fs::create_dir_all(top).unwrap();
-    let key = workspace;
-    let parent = state.join("cargo-work");
-    fs::create_dir_all(&parent).unwrap();
-    parent.join(&cjin_rows::blob_id(key.as_bytes())[..16])
+    state.join("cargo-work")
 }
 
 pub(super) fn fixture_top() -> std::path::PathBuf {
@@ -105,10 +102,9 @@ pub(super) fn run_fixture_with_tracer(check: impl FnOnce(&mut Cargo, &TestCase, 
     let first = work_folder(&dir, &top, "a");
     let outside = dir.join("outside");
     fs::create_dir_all(&outside).unwrap();
-    let alias = work_folder(&dir, &top, "b");
-    std::os::unix::fs::symlink(&outside, &alias).unwrap();
+    std::os::unix::fs::symlink(&outside, &first).unwrap();
     let (a, first_build) = workspace(&top, "a", &first);
-    let (b, second_build) = workspace(&top, "b", &alias);
+    let (b, second_build) = workspace(&top, "b", &first);
     script(&top.join("rustc"), "echo 'host: test-target'");
     script(&top.join("cargo"), &format!("case \"$*\" in\n{a}\n{b}\n*) exit 1 ;; esac"));
     let roots = vec!["a".into(), "b".into()];
