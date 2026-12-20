@@ -96,6 +96,11 @@ impl Observations for Memory {
     fn forget_test(&self, test: &str, keys: &[String]) -> Result<usize, String> {
         self.access("forget_test", false, |state| Ok(forget_in(state, test, keys, &Forgetting::all())))
     }
+    fn forget_passes(&self, tests: &[(String, Vec<String>)]) -> Result<usize, String> {
+        self.access("forget_passes", false, |state| {
+            Ok(tests.iter().map(|(test, keys)| forget_in(state, test, keys, &Forgetting::passes())).sum())
+        })
+    }
 }
 impl Memory {
     fn observations_where(state: &State, tests: Option<&[String]>) -> Result<HashMap<Key, Vec<Observation>>, String> {

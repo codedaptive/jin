@@ -175,6 +175,62 @@ fn failed_save_keeps_the_old() {
 }
 
 #[test]
+fn forget_passes_keeps_failures() {
+    both(|db| {
+        let ids = db.save_runs(&[
+            run("k", "pass", &[]), run("k", "fail", &[]), run("k", "error", &[]), run("j", "pass", &[]),
+        ]).unwrap();
+        assert_eq!(db.forget_passes(&[("a".into(), vec!["k".into()])]), Ok(1));
+        assert_eq!(db.forget_passes(&[("a".into(), vec!["k".into()])]), Ok(0));
+        let observations = db.observations_of(&["a".into()]).unwrap();
+        assert_eq!(observations.len(), 2);
+        let mut kept: Vec<_> = observations[&("a".into(), "k".into())].iter().map(|o| o.id.clone()).collect();
+        let mut expected = vec![ids[1].clone(), ids[2].clone()];
+        kept.sort();
+        expected.sort();
+        assert_eq!(kept, expected);
+        assert_eq!(observations[&("a".into(), "j".into())].iter().map(|o| &o.id).collect::<Vec<_>>(), vec![&ids[3]]);
+    });
+}
+
+#[test]
+fn forget_passes_other_tests_untouched() {
+    both(|db| {
+        let ids = db.save_runs(&[run("k", "pass", &[]), SavedRun { test: "b", ..run("k", "pass", &[]) }]).unwrap();
+        assert_eq!(db.forget_passes(&[("a".into(), vec!["k".into()])]), Ok(1));
+        let observations = db.observations_of(&["a".into(), "b".into()]).unwrap();
+        assert!(!observations.contains_key(&("a".into(), "k".into())));
+        assert_eq!(observations[&("b".into(), "k".into())].iter().map(|o| &o.id).collect::<Vec<_>>(), vec![&ids[1]]);
+    });
+}
+
+#[test]
+fn failed_forget_keeps_all() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = open_store(dir.path(), "proof", OpenMode::Write).unwrap();
+    let ids = db.save_runs(&[run("k", "pass", &[]), SavedRun { test: "b", ..run("k", "pass", &[]) }]).unwrap();
+    let sql = rusqlite::Connection::open(cjin_store_db::store_path(dir.path(), "proof")).unwrap();
+    sql.execute_batch("CREATE TRIGGER refuse BEFORE UPDATE ON observations WHEN OLD.test = 'b' BEGIN SELECT RAISE(ABORT, 'refused forget'); END;").unwrap();
+    let result = db.forget_passes(&[("a".into(), vec!["k".into()]), ("b".into(), vec!["k".into()])]);
+    assert!(result.as_ref().err().is_some_and(|error| error.contains("refused forget")), "{result:?}");
+    drop(db);
+    let db = open_store(dir.path(), "proof", OpenMode::Write).unwrap();
+    let observations = db.observations_of(&["a".into(), "b".into()]).unwrap();
+    for (test, id) in [("a", &ids[0]), ("b", &ids[1])] {
+        assert_eq!(observations[&(test.into(), "k".into())].iter().map(|o| &o.id).collect::<Vec<_>>(), vec![id]);
+    }
+
+    let mem = Memory::default().with_deadline(Deadline::new(std::time::Duration::ZERO));
+    mem.save_runs(&[run("k", "pass", &[])]).unwrap();
+    let mem = mem.with_deadline(Deadline::new(Deadline::DEFAULT));
+    let error = mem.forget_passes(&[("a".into(), vec!["k".into()])]).unwrap_err();
+    let unusable = Unusable::of(&error);
+    assert!(unusable.is_some(), "memory: {error}");
+    let following = mem.observations_of(&["a".into()]).unwrap_err();
+    assert_eq!(unusable, Unusable::of(&following));
+}
+
+#[test]
 fn only_a_new_attempt_changes_a_tests_fault_or_retires_its_finding() {
     both(|db| {
         let first: Faults = [("a".into(), "missing".into()), ("b".into(), "lost".into())].into();

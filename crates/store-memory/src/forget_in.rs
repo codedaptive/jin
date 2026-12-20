@@ -6,7 +6,7 @@ pub(super) fn forget_in(state: &mut State, test: &str, keys: &[String], forgetti
     for key in keys {
         let Some(records) = state.runs.get_mut(&(test.into(), key.clone())) else { continue };
         for r in records {
-            if forgetting.forgets(&r.0.id, &r.0.outcome) {
+            if !r.1 && forgetting.forgets(&r.0.id, &r.0.outcome) {
                 r.1 = true;
                 count += 1;
             }

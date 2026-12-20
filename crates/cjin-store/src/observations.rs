@@ -21,4 +21,7 @@ pub trait Observations {
     ) -> Result<Vec<String>, String> {
         Err("save_runs_replacing is not supported".into())
     }
+    fn forget_passes(&self, _tests: &[(String, Vec<String>)]) -> Result<usize, String> {
+        Err("forget_passes is not supported".into())
+    }
 }
