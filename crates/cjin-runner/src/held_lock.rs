@@ -5,6 +5,11 @@ pub struct HeldLock {
 }
 
 impl HeldLock {
+    pub fn hold(file: File) -> std::io::Result<Self> {
+        file.lock()?;
+        Ok(Self { file })
+    }
+
     pub fn try_hold(file: File) -> Result<Self, TryLockError> {
         file.try_lock()?;
         Ok(Self { file })
