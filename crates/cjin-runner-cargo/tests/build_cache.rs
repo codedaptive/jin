@@ -301,3 +301,49 @@ fn simultaneous_builds_place_one_whole_cache() {
     }));
     assert!(cache.join(&sha).join(".cjin-origin").is_file());
 }
+
+#[test]
+fn removed_cargo_targets_are_dropped() {
+    if rerun_with_cargo("removed_cargo_targets_are_dropped") { return; }
+    let mut failures = Vec::new();
+    for together in [true, false] {
+        let dir = tempfile::tempdir().unwrap();
+        let (top, _, state, _) = fixture(dir.path());
+        fs::write(top.join("Cargo.toml"), "[workspace]\nmembers=['one','two','kit']\nresolver='2'\n").unwrap();
+        fs::create_dir_all(top.join("kit/src")).unwrap();
+        fs::create_dir_all(top.join("kit/tests")).unwrap();
+        fs::write(top.join("kit/Cargo.toml"), "[package]\nname='kit'\nversion='0.1.0'\nedition='2021'\n").unwrap();
+        fs::write(top.join("kit/src/lib.rs"), "pub fn value() -> u32 { 1 }\n").unwrap();
+        fs::write(top.join("kit/tests/plain.rs"), "#[test] fn t() { assert_eq!(kit::value(), 1); }\n").unwrap();
+        fs::write(top.join("kit/tests/old.rs"), "#[test] fn t() { assert_eq!(kit::value(), 1); }\n").unwrap();
+        let config = JinConfig {
+            runners: vec![RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["kit".into(), "two".into()], program: None }],
+            ..Default::default()
+        };
+        let evaluator = Evaluator::new(&top);
+        let tracked: BTreeSet<String> = ["Cargo.toml", ".cargo/config.toml", "kit/Cargo.toml", "kit/src/lib.rs",
+            "kit/tests/old.rs", "kit/tests/plain.rs", "two/Cargo.toml", "two/src/lib.rs"].into_iter().map(str::to_owned).collect();
+        let tracer = cjin_tracer_procio::Procio;
+        let ctx = Execution { config: &config, evaluator: &evaluator, state: &state, tracer: &tracer, tracked: &tracked, events: None, tools: None };
+        let runner_config = &config.runners[0];
+        let original = Cargo::new(ctx).listing_only();
+        if together { original.prebuild_cargo(&["kit".into(), "two".into()]); }
+        let listed = original.list(runner_config, "kit").unwrap();
+        assert!(listed.tests.iter().any(|id| id == "r:kit/test/old::t"), "together={together}: {:?}", listed.tests);
+        drop(original);
+        fs::remove_file(top.join("kit/tests/old.rs")).unwrap();
+        let runner = Cargo::new(ctx);
+        if together { runner.prebuild_cargo(&["kit".into(), "two".into()]); }
+        let plain = cjin_cases::TestCase::parse("r:kit/test/plain::t", runner_config).unwrap();
+        let result = runner.run(&plain).unwrap();
+        assert_eq!(result.outcome, "pass", "together={together}: {result:?}");
+        for id in ["r:kit/test/old::t", "r:kit/unit/nolib::t"] {
+            let case = cjin_cases::TestCase::parse(id, runner_config).unwrap();
+            let result = runner.run(&case);
+            if !matches!(&result, Err(cjin_runner::RunError::Gone { message }) if message.contains(id)) {
+                failures.push(format!("together={together}, {id}: {result:?}"));
+            }
+        }
+    }
+    assert!(failures.is_empty(), "expected dropped tests: {failures:#?}");
+}
