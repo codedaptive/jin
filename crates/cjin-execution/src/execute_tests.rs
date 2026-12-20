@@ -329,6 +329,7 @@ fn execute_keeps_results_beside_a_tracer_fault_and_holds_only_on_edit() {
         ("fail", 1, "1 failed in 0.01s"),
         ("error", 1, "1 error in 0.01s"),
         ("edited", 0, "1 passed in 0.01s"),
+        ("edited fail", 1, "1 failed in 0.01s"),
         ("unseen pass", 0, "1 passed in 0.01s"),
         ("unseen fail", 1, "1 failed in 0.01s"),
         ("unseen error", 1, "1 error in 0.01s"),
@@ -339,18 +340,19 @@ fn execute_keeps_results_beside_a_tracer_fault_and_holds_only_on_edit() {
                 ..Default::default()
             };
             let (result, named, faults) = classify_run(1, Some(code), output, vec![], trace, |inputs| {
-                if label == "edited" { *inputs.changed = Some("src/x.py".into()); }
+                if label.starts_with("edited") { *inputs.changed = Some("src/x.py".into()); }
                 Ok(())
             });
             assert!(named.is_empty(), "{label}: {named:?}");
-            let result = result.as_ref().map_err(|refused| &refused.error);
-            if label == "edited" {
-                assert!(matches!(result, Err(RunError::Pending {
+            if label.starts_with("edited") {
+                let refused = result.as_ref().unwrap_err();
+                assert!(matches!(&refused.error, RunError::Pending {
                     tree_changed: true, tracer_fault: false, retry_on_change: None, message, ..
-                }) if message == &cjin_rows::changed_while("src/x.py", "p:test")), "{label}: {result:?}");
+                } if message == &cjin_rows::changed_while("src/x.py", "p:test")), "{label}: {:?}", refused.error);
+                assert_eq!(refused.output, output, "{label}");
                 return;
             }
-            let run = result.unwrap();
+            let run = result.as_ref().map_err(|refused| &refused.error).unwrap();
             if let Some(expected) = label.strip_prefix("unseen ") {
                 assert_eq!(run.outcome, expected, "{label}");
                 for (kind, file) in [
