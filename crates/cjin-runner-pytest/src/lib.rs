@@ -20,6 +20,7 @@ mod stored_file;
 #[cfg(test)]
 mod stored_file_tests;
 mod results;
+mod tool_missing;
 mod trace;
 mod packages;
 pub use packages::packages;
@@ -66,6 +67,9 @@ impl Runner for Pytest<'_> {
         }
         if run.over_limit && bounded {
             return Err(cjin_runner::stopped_text(&format!("Listing {root}"), limit, true, "listing-timeout").into());
+        }
+        if let Some(fault) = tool_missing::tool_missing(run.not_installed, &run.output, &python) {
+            return Err(ListingError::Fatal(fault));
         }
         let (nodes, reports) = match collection(&run.output, run.code) {
             Ok(found) => (found.nodes, Ok(found.uncollected)),
