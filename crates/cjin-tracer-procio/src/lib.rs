@@ -1,13 +1,20 @@
+mod ended;
+#[cfg(test)]
+mod ended_tests;
 mod test_tmp;
 #[cfg(test)]
 mod test_tmp_tests;
+mod untraced;
+#[cfg(test)]
+mod untraced_tests;
 
-use std::collections::BTreeSet;
+mod procio_in;
+pub use procio_in::ProcioIn;
+
 use cjin_tracer::{Traced, Tracer};
-use procio::{CleanRun, Cmd, Outcome, ReadKind, RunSpec};
 use std::path::Path;
 use std::time::Duration;
-/// Runs commands with procio and translates its trace into input kinds.
+
 pub struct Procio;
 impl Tracer for Procio {
     fn trace(
@@ -32,93 +39,7 @@ impl Tracer for Procio {
         limit: Duration,
         quiet: Option<Duration>,
     ) -> Traced {
-        let mut cmd = Cmd::new(program);
-        cmd.args = args.iter().map(Into::into).collect();
-        cmd.cwd = Some(cwd.to_path_buf());
-        for (k, v) in [("LANG", "C.UTF-8"), ("LC_ALL", "C.UTF-8"), ("TZ", "UTC")] {
-            cmd.env.push((k.into(), v.into()));
-        }
-        cmd.env.extend(env.iter().map(|(k, v)| (k.into(), v.into())));
-        #[cfg(target_os = "macos")]
-        cmd.env.push(("JIN_UNSEEN".into(), cjin_tracer::ACCEPTED_UNSEEN.join(":").into()));
-        let (n, linked, tmp) = match test_tmp::test_tmp() {
-            Ok(claimed) => claimed,
-            Err(error) => return Traced {
-                why: format!("{program} could not start: could not make the scratch TMPDIR: {error}"),
-                ..Default::default()
-            },
-        };
-        cmd.env.push(("TMPDIR".into(), tmp.clone().into_os_string()));
-        let log = std::env::temp_dir().join(format!("cjin-run-{}-{n}.log", std::process::id()));
-        let spec = RunSpec {
-            cmd,
-            log: log.clone(),
-            stderr_log: None,
-            limit: Some(limit),
-            hang_window: limit,
-            quiet,
-            kill_grace: Duration::from_secs(2),
-            tick: Duration::from_millis(50),
-            alive_every: None,
-            pass_through: false,
-        };
-        let mut kept: Vec<std::ffi::OsString> = vec!["PATH".into()];
-        kept.extend(keep.iter().map(Into::into));
-        let run = procio::run_traced(&spec, &CleanRun { keep_env: Some(kept), scratch_home: true });
-        let output = String::from_utf8_lossy(&std::fs::read(&log).unwrap_or_default()).into_owned();
-        let _ = std::fs::remove_file(&log);
-        let mut created: std::collections::BTreeSet<_> = run.kinds.iter()
-            .filter(|(_, k)| **k == ReadKind::Create).map(|(p, _)| p.clone()).collect();
-        let _ = std::fs::remove_dir_all(&tmp);
-        created.insert(tmp);
-        created.insert(linked);
-        let (code, why) = match &run.report.outcome {
-            Outcome::Exited { code } => (Some(*code), String::new()),
-            Outcome::Told => (None, "Jin was told to stop".to_string()),
-            Outcome::Hung if quiet.is_some() => (None, format!("it wrote nothing for {} s", quiet.unwrap_or_default().as_secs())),
-            Outcome::Hung => (None, "it stopped answering".to_string()),
-            Outcome::OverLimit => (None, format!("it passed its {} s deadline", limit.as_secs())),
-            Outcome::KilledByOther { signal } => (None, format!("signal {signal}")),
-            Outcome::NotInstalled => (None, format!("{program} is not installed")),
-            Outcome::CouldNotStart { reason } => (None, format!("{program} could not start: {reason}")),
-        };
-        let unseen = run.unseen.iter().map(|u| format!("{} ({:?})", u.program.display(), u.why)).collect();
-        let mut named = std::collections::BTreeMap::<_, BTreeSet<_>>::new();
-        for process in run.processes.values().filter(|p| p.parent == std::process::id()) {
-            for (name, paths) in &process.named {
-                named.entry(name.clone()).or_default().extend(paths.iter().cloned());
-            }
-        }
-        Traced {
-            named,
-            code,
-            signal: match run.report.outcome {
-                Outcome::KilledByOther { signal } => Some(signal),
-                _ => None,
-            },
-            told: matches!(run.report.outcome, Outcome::Told),
-            over_limit: matches!(run.report.outcome, Outcome::OverLimit),
-            quiet: quiet.is_some() && matches!(run.report.outcome, Outcome::Hung),
-            why,
-            output,
-            wall: run.report.wall,
-            reads: run.read,
-            created,
-            writes: run.kinds.iter().filter(|(_, kind)| **kind >= ReadKind::Write).map(|(path, _)| path.clone()).collect(),
-            kinds: kinds(run.kinds),
-            processes: run.processes.into_iter().map(|(pid, p)| (pid, cjin_tracer::Process {
-                parent: p.parent, image: p.image, paths: kinds(p.paths),
-            })).collect(),
-            unseen,
-        }
+        ProcioIn { scratch: "/tmp".into() }
+            .trace_quiet(program, args, cwd, keep, env, limit, quiet)
     }
-}
-
-fn kinds(paths: std::collections::BTreeMap<std::path::PathBuf, ReadKind>)
-    -> std::collections::BTreeMap<std::path::PathBuf, &'static str> {
-    paths.into_iter().map(|(path, kind)| (path, match kind {
-        ReadKind::Probe => cjin_rows::STAT,
-        ReadKind::List => cjin_rows::LIST,
-        ReadKind::Open | ReadKind::Write | ReadKind::Create => cjin_rows::WT,
-    })).collect()
 }

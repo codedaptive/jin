@@ -3,10 +3,18 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+mod cannot_start_entry;
+#[cfg(test)]
+mod cannot_start_entry_tests;
 mod protected_program;
 #[cfg(test)]
 mod protected_program_tests;
+mod tracer_cannot_start;
+#[cfg(test)]
+mod tracer_cannot_start_tests;
+pub use cannot_start_entry::cannot_start_entry;
 pub use protected_program::protected_program;
+pub use tracer_cannot_start::tracer_cannot_start;
 
 /// These system utilities can run in place. Even without a trace their paths are inputs.
 pub const ACCEPTED_UNSEEN: &[&str] = &[

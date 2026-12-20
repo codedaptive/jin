@@ -75,6 +75,7 @@ impl Runner for Pytest<'_> {
         let pending = |message| ListingError::Pending { message, tracer_fault: false, tests: tests.clone() };
         let mut rows = Vec::new();
         ctx.register_utilities(&mut run, &mut rows);
+        let untraced = cjin_execution::take_untraced(&mut run.unseen);
         let met = cjin_execution::take_protected(&mut run.unseen);
         self.protected.lock().unwrap_or_else(|e| e.into_inner()).extend(met);
         if !run.unseen.is_empty() {
@@ -100,6 +101,13 @@ impl Runner for Pytest<'_> {
         }
         rows.extend(carried);
         rows.push(ctx.evaluator.now(DECL, "platform"));
+        if let Some(reason) = untraced {
+            self.notes.lock().unwrap_or_else(|e| e.into_inner()).insert(format!(
+                "{}: tracer could not start: {reason}; listed untraced: {root}, made again on any change", runner.name
+            ));
+            rows.extend(cjin_execution::widest_cover(ctx));
+            rows.extend(ctx.evaluator.list_rows(""));
+        }
         Ok((Discovery { rows, tests, ignored: vec![], needs_features: Vec::new() }, uncollected))
     }
 

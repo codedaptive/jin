@@ -32,7 +32,7 @@ fn run(
         tracked: &tracked.iter().map(|s| s.to_string()).collect(),
     };
     let case = TestCase { id: "p:test".into(), runner: "p".into(), kind: TestKind::Pytest { node: "test".into() } };
-    let mut command = Command { program: "python".into(), cases: 1, args: vec![], cwd: top.into(), env: vec![], rows: vec![], graph: None, quiet: None, grace: std::time::Duration::ZERO, untracked: Vec::new() };
+    let mut command = Command { program: "python".into(), tests: vec!["p:test".into()], cases: 1, args: vec![], cwd: top.into(), env: vec![], rows: vec![], graph: None, quiet: None, grace: std::time::Duration::ZERO, untracked: Vec::new() };
     let started = begin(&ctx);
     prepare(&evaluator, &mut command);
     let faults = std::cell::RefCell::new(Vec::new());
@@ -147,13 +147,14 @@ fn broken_traces_keep_the_result_and_name_the_program() {
 
 #[test]
 fn startup_faults_keep_results_and_exclude_system_protection() {
-    for (unseen, named) in [("test (TracerCannotStart)", true), ("echo (TraceForbidden)", false)] {
+    for (unseen, reason) in [("test (TracerCannotStart)", "the tracer did not start"), ("echo (TraceForbidden)", "ptrace was refused")] {
         let mut trace = report();
         trace.unseen = vec!["reader (ReadLost)".into(), unseen.into()];
         let (result, faults) = run(Path::new("."), trace, &[], Default::default(), |_, _| {}).unwrap();
         assert_eq!(result.outcome, "pass", "{unseen}");
-        let [fault] = faults.as_slice() else { panic!("{unseen}: {faults:?}") };
-        assert!(fault.contains("reader (ReadLost)"), "{fault}");
-        assert_eq!(fault.contains(unseen), named, "{fault}");
+        assert_eq!(faults.len(), 2, "{unseen}: {faults:?}");
+        assert_eq!(faults.iter().filter(|fault| fault.contains("reader (ReadLost)")).count(), 1, "{faults:?}");
+        assert!(faults.iter().all(|fault| !fault.contains(unseen)), "{faults:?}");
+        assert!(faults.iter().any(|fault| fault == &format!("p: tracer could not start: {reason}; ran untraced, results cover every tracked file: p:test")), "{faults:?}");
     }
 }

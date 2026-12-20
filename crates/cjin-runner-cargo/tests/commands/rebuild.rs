@@ -30,12 +30,11 @@ esac"#));
     let case = TestCase::parse("r:a/test/suite::one", &config.runners[0]).unwrap();
     let lost = "compiler (ReadLost)";
     let protected = ["/opt/homebrew/bin/dart", "/usr/bin/codesign"];
-    let forbidden = ["/opt/homebrew/bin/dart", "/usr/bin/codesign", "/x/tool"];
     for (unseen, compiler_seen, told, named, protected) in [
         (None, true, false, false, &protected[..]),
         (Some(lost), true, false, true, &protected[..]),
         (Some(lost), false, false, true, &protected[..]),
-        (Some("/x/tool (TraceForbidden)"), true, false, false, &forbidden[..]),
+        (Some("/x/tool (TraceForbidden)"), false, false, false, &protected[..]),
         (None, false, false, false, &protected[..]),
         (Some(lost), true, true, false, &protected[..]),
     ] {
@@ -50,7 +49,7 @@ esac"#));
         rebuilt.unseen.extend([
             "/usr/bin/codesign (Protected)".into(),
             "/opt/homebrew/bin/dart (Protected)".into(),
-            "/usr/bin/codesign (the signed copy did not load the tracer) (Protected)".into(),
+            "/usr/bin/codesign (Protected)".into(),
         ]);
         let test = Traced { reads: [output.join("debug/the-program")].into(), ..Default::default() };
         let tracer = tracer_fake::Fake::new([fresh.clone(), rebuilt, test.clone(), test]);
@@ -74,7 +73,10 @@ esac"#));
             let run = runner.run(&case).unwrap();
             let notes = runner.notes();
             assert_eq!(notes.iter().any(|note| note.contains(lost)), named, "{unseen:?} {compiler_seen}: {notes:?}");
-            assert!(!notes.iter().any(|note| note.contains("TraceForbidden")), "{notes:?}");
+            if unseen == Some("/x/tool (TraceForbidden)") {
+                assert!(notes.iter().any(|note| note == "r: tracer could not start: ptrace was refused; built untraced: a, tests whose build nothing tells cover every tracked file"), "{notes:?}");
+                assert!(!notes.iter().any(|note| note.contains("could not see")), "{notes:?}");
+            }
             let built = run.group.as_ref().map(|(_, _, members)| members.clone()).unwrap_or_default();
             assert_eq!(built.contains(&evaluator.now(WT, "the-program")), compiler_seen, "{unseen:?}: {run:?}");
             assert!(!run.rows.contains(&evaluator.now(WT, "the-program")), "and never a read: {:?}", run.rows);

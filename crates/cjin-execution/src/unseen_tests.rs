@@ -1,0 +1,35 @@
+// codechi:test zut
+use super::unseen;
+use crate::execute::tests::Source;
+use crate::Execution;
+use cjin_rows::{Row, OUT};
+use std::collections::BTreeSet;
+use std::path::Path;
+use tracer_fake::Fake;
+
+#[test]
+fn unseen_separates_start_failures_compilers_and_other_causes() {
+    let tracer = Fake::new([]);
+    let source = Source::default();
+    let ctx = Execution {
+        config: &Default::default(), tracked: &BTreeSet::new(), evaluator: &source,
+        state: Path::new("/state"), tracer: &tracer, events: None,
+    };
+    let mut failed = Vec::new();
+    for (label, entries, expected_causes, expected_line, expected_rows) in [
+        ("first failure", vec!["a (TracerCannotStart: first)", "b (TracerCannotStart: second)"], vec![],
+            Some("runner: tracer could not start: first; ran untraced, results cover every tracked file: t1, t2"), vec![]),
+        ("compiler", vec!["/usr/bin/ld (Protected)"], vec![], None, vec![Row::new(OUT, "/usr/bin/ld", "fixed")]),
+        ("deduplicated", vec!["z (ReadLost)", "child (ReadLost)", "child (ReadLost)"],
+            vec!["child (ReadLost)", "z (ReadLost)"], None, vec![]),
+        ("empty", vec![], vec![], None, vec![]),
+    ] {
+        let entries: Vec<String> = entries.into_iter().map(String::from).collect();
+        let mut rows = Vec::new();
+        let (causes, line) = unseen(&ctx, &entries, &BTreeSet::new(), &mut rows, "runner", &["t1".into(), "t2".into()]);
+        if causes != expected_causes || line.as_deref() != expected_line || rows != expected_rows {
+            failed.push(format!("{label}: {causes:?}, {line:?}, {rows:?}"));
+        }
+    }
+    assert!(failed.is_empty(), "failed rows: {failed:?}");
+}

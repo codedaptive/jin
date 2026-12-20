@@ -5,7 +5,7 @@ mod protected_program {
         for (entry, expected) in [
             ("/usr/bin/xcrun (Protected)", Some("/usr/bin/xcrun")),
             ("/My Tools/tool (v2) (Protected)", Some("/My Tools/tool (v2)")),
-            ("/bin/sh (TraceForbidden)", Some("/bin/sh")),
+            ("/bin/sh (TraceForbidden)", None),
             ("/bin/sh (TracerCannotStart)", None),
             ("/bin/sh (NotInjected)", None),
             ("/bin/ls (ReadLost)", None),

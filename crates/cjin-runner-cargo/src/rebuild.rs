@@ -36,7 +36,7 @@ impl Cargo<'_> {
         let mut cleaned = BTreeSet::new();
         loop {
             let started = SystemTime::now();
-            let (mut trace, unseen) = self.trace_build(workspace, &args, reason)?;
+            let (mut trace, unseen) = self.trace_build(workspace, &args, packages, reason)?;
             trace.output = super::library::archives(&trace.output, Some(&trace))?;
             self.ctx.evaluator.forget();
             let units = Compilation::from_output(meta, &trace.output)?;
@@ -54,7 +54,8 @@ impl Cargo<'_> {
         }
     }
 
-    fn trace_build(&self, workspace: &Path, args: &[String], reason: &str) -> Result<(Traced, bool), String> {
+    fn trace_build(&self, workspace: &Path, args: &[String], packages: &[String], reason: &str)
+        -> Result<(Traced, bool), String> {
         let mut keep = flags(&self.ctx);
         keep.retain(|key| !super::wrappers::WRAPPERS.contains(&key.as_str()));
         keep.extend(["CARGO_TARGET_DIR", "CARGO_BUILD_TARGET_DIR", "CARGO_NET_OFFLINE", "CARGO_BUILD_TARGET",
@@ -70,6 +71,18 @@ impl Cargo<'_> {
             return Err(cjin_runner::stopped_text("the Cargo build", limit, bounded, reason));
         }
         let unseen = !trace.unseen.is_empty();
+        if let Some(reason) = cjin_execution::take_untraced(&mut trace.unseen) {
+            let runner = self.ctx.config.runners.iter().find(|r| r.kind == "cargo")
+                .map_or("cargo", |r| r.name.as_str());
+            let packages = if packages.is_empty() {
+                workspace.strip_prefix(self.ctx.evaluator.top()).unwrap_or(workspace).display().to_string()
+            } else {
+                packages.join(", ")
+            };
+            self.notes.lock().unwrap_or_else(|e| e.into_inner()).insert(format!(
+                "{runner}: tracer could not start: {reason}; built untraced: {packages}, tests whose build nothing tells cover every tracked file"
+            ));
+        }
         trace.unseen.retain(|entry| cjin_tracer::accepted_unseen(entry).is_none());
         self.protected.lock().unwrap_or_else(|e| e.into_inner()).extend(cjin_execution::take_protected(&mut trace.unseen));
         if !trace.unseen.is_empty() {

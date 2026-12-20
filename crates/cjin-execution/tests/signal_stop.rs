@@ -18,7 +18,7 @@ fn stopped_trace_is_returned_only_for_multiple_cases() {
     };
     let case = TestCase { id: "p:test".into(), runner: "p".into(), kind: TestKind::Pytest { node: "test".into() } };
     for cases in counts {
-        let command = Command { program: "python".into(), cases, args: vec![], cwd: top.into(),
+        let command = Command { program: "python".into(), tests: vec![], cases, args: vec![], cwd: top.into(),
             env: vec![], rows: vec![], graph: None, quiet: None, grace: std::time::Duration::ZERO,
             untracked: vec![] };
         match execute(&ctx, &case, begin(&ctx), command, |_| Ok(()), &|_| {}, &|_| {}, &|_| {}) {

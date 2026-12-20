@@ -50,7 +50,11 @@ fn unseen(cause: &str) -> Traced {
 }
 
 fn assert_fault_note(notes: &[String], id: &str, cause: &str) {
-    assert!(notes.iter().any(|note| note.contains(id) && note.contains(cause)), "{notes:?}");
+    if cause == START {
+        assert!(notes.iter().any(|note| note == &format!("r: tracer could not start: the tracer did not start; ran untraced, results cover every tracked file: {id}")), "{notes:?}");
+    } else {
+        assert!(notes.iter().any(|note| note.contains(id) && note.contains(cause)), "{notes:?}");
+    }
 }
 
 fn assert_unknown(result: Result<TestRun, RunError>, id: &str) {
