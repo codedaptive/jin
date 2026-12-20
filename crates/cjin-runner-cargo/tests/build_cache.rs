@@ -343,6 +343,46 @@ fn build_cache_new_removes_unlocked_abandoned_copy() {
 }
 
 #[test]
+fn two_folders_on_one_base_clone_the_same_cache_and_neither_changes_it() {
+    if rerun_with_cargo("two_folders_on_one_base_clone_the_same_cache_and_neither_changes_it") { return; }
+    let dir = tempfile::tempdir().unwrap();
+    let (a, b, state, c1) = fixture(dir.path());
+    let store = Memory::default();
+    let (notes, _) = build(&a, &state, Some(&c1), Some(&store));
+    build_note(&notes, &format!("cargo: this build started from no Cargo build cache (base {c1})."));
+    let cache = workspace_cache(&state);
+    let first = cache.join(&c1);
+    let held = |cache: &Path| (tree(cache), fs::read(cache.join(".cjin-origin")).unwrap());
+    let snapshot = held(&first);
+    let times: Vec<_> = ["one", "two"].into_iter().map(|name| fs::metadata(artifact(&first, name)).unwrap().modified().unwrap()).collect();
+    let c = a.parent().unwrap().join("c");
+    git(&a, &["worktree", "add", "--detach", c.to_str().unwrap(), &c1]);
+    for (folder, value) in [(&b, 5), (&c, 6)] {
+        fs::write(folder.join("two/src/lib.rs"), format!("pub fn value() -> u32 {{ {value} }}\n#[test] fn works() {{ assert_eq!(value(), {value}); }}\n")).unwrap();
+        let (notes, _) = build(folder, &state, Some(&c1), Some(&store));
+        build_note(&notes, &format!("cargo: this build started from the Cargo build cache of commit {c1} (base {c1})."));
+        assert!(held(&first) == snapshot, "{c1}: the cache changed");
+        for (name, time) in ["one", "two"].into_iter().zip(&times) {
+            assert_eq!(&fs::metadata(artifact(&first, name)).unwrap().modified().unwrap(), time);
+        }
+    }
+    let entries: BTreeSet<_> = fs::read_dir(&cache).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
+    assert_eq!(entries, BTreeSet::from([c1.clone()]));
+    fs::write(a.join("two/src/lib.rs"), "pub fn value() -> u32 { 7 }\n#[test] fn works() { assert_eq!(value(), 7); }\n").unwrap();
+    git(&a, &["add", "two/src/lib.rs"]);
+    git(&a, &["commit", "-qm", "change two"]);
+    let c2 = git(&a, &["rev-parse", "HEAD"]);
+    let d = a.parent().unwrap().join("d");
+    git(&a, &["worktree", "add", "--detach", d.to_str().unwrap(), &c2]);
+    let (notes, _) = build(&d, &state, Some(&c2), Some(&store));
+    build_note(&notes, &format!("cargo: this build started from the Cargo build cache of commit {c1} (base {c2})."));
+    let entries: BTreeSet<_> = fs::read_dir(&cache).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
+    assert_eq!(entries, BTreeSet::from([c1.clone(), c2.clone()]));
+    assert!(held(&first) == snapshot, "{c1}: the cache changed");
+    assert!(fs::read(artifact(&cache.join(c2), "two")).unwrap() != fs::read(artifact(&first, "two")).unwrap());
+}
+
+#[test]
 fn simultaneous_builds_place_one_whole_cache() {
     if rerun_with_cargo("simultaneous_builds_place_one_whole_cache") { return; }
     let dir = tempfile::tempdir().unwrap();
