@@ -100,7 +100,11 @@ both!(a_tracer_that_cannot_start_runs_the_test_untraced_and_names_the_fault, |la
     let output = cmd.output().unwrap();
     let text = format!("{}{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
     assert!(marker.exists(), "the test did not run untraced: {text}");
-    assert!(text.lines().any(|line| line.contains("tracer") && line.contains(&lang.id("marker"))), "{text}");
+    let id = lang.id("marker");
+    let cover = "; ran untraced, results cover every tracked file: ";
+    let named = text.lines().filter(|line| line.contains("tracer could not start: ")
+        && line.split_once(cover).is_some_and(|(_, tests)| tests.contains(&id))).count();
+    assert_eq!(named, 1, "{text}");
 });
 
 #[test]

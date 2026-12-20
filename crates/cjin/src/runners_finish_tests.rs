@@ -19,7 +19,6 @@ fn finish_removes_the_swift_working_folder() {
         tracked: BTreeSet::new(),
         state_folder: tmp.path().join("state"),
         state: tmp.path().join("state/test"),
-        tools: None,
     };
     let config = cjin_cases::RunnerConfig {
         name: "swift".into(),

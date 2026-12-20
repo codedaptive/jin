@@ -4,7 +4,6 @@ mod config_fault_tests;
 mod default_levels;
 #[cfg(test)]
 mod default_levels_tests;
-mod tool_copies;
 mod unknown_level;
 #[cfg(test)]
 mod unknown_level_tests;
@@ -29,7 +28,6 @@ pub(crate) struct Context {
     pub evaluator: Evaluator,
     pub state_folder: PathBuf,
     pub state: PathBuf,
-    pub tools: Option<PathBuf>,
 }
 pub(crate) fn load_config(top: &Path) -> Result<JinConfig, String> {
     let path = std::env::var_os("CJIN_CONFIG").map_or_else(|| top.join("jin.toml"), std::path::PathBuf::from);
@@ -78,9 +76,8 @@ pub(crate) fn open_context_with(write: bool, config: Option<JinConfig>) -> Resul
     let evaluator = Evaluator::with_visible(&repo.top, CommitTree::from_paths(visible.iter()), &tracked)
         .excluding(private)
         .with_left_out(&left_out);
-    let tools = if write { tool_copies::tool_copies(&state) } else { None };
     let evaluator = environments(&config, evaluator);
-    Ok(Context { repo, config, tracked, evaluator, state_folder, state, tools })
+    Ok(Context { repo, config, tracked, evaluator, state_folder, state })
 }
 
 pub(crate) fn state_folder() -> Result<PathBuf, String> {
