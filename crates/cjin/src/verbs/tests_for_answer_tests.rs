@@ -1,0 +1,98 @@
+// codechi:test zut
+use super::ask::Ask;
+use super::tests_for_answer::tests_for_answer as subject;
+use crate::store_call::StoreCall;
+use cjin_rows::Row;
+use cjin_store::{Deadline, Observation, Observations, Paths, SavedRun};
+use serde_json::{json, Value};
+use std::cell::Cell;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::time::{Duration, Instant};
+
+type Key = (String, String);
+
+struct StandIn {
+    entries: BTreeMap<String, BTreeSet<Key>>,
+    reads: Cell<usize>,
+    fail_at: Option<usize>,
+    observations: HashMap<Key, Vec<Observation>>,
+}
+
+impl Paths for StandIn {
+    fn groups_of(&self, _: &[Key]) -> Result<HashMap<Key, Vec<Row>>, String> { unreachable!() }
+    fn tests_for_paths(&self, name: &str, _: Option<&str>) -> Result<BTreeSet<Key>, String> {
+        let read = self.reads.get() + 1;
+        self.reads.set(read);
+        if self.fail_at == Some(read) {
+            return Err(Deadline::new(Duration::ZERO).check("tests_for_paths", Instant::now()).unwrap_err().to_string());
+        }
+        Ok(self.entries.get(name).cloned().unwrap_or_default())
+    }
+    fn readers(&self, _: &str, _: &str) -> Result<BTreeSet<Key>, String> { unreachable!() }
+}
+
+impl Observations for StandIn {
+    fn observations_of(&self, tests: &[String]) -> Result<HashMap<Key, Vec<Observation>>, String> {
+        Ok(self.observations.iter().filter(|((test, _), _)| tests.contains(test)).map(|(k, v)| (k.clone(), v.clone())).collect())
+    }
+    fn unsettled_among(&self, _: &[String]) -> Result<BTreeSet<String>, String> { unreachable!() }
+    fn output_for(&self, _: &str) -> Result<Option<String>, String> { unreachable!() }
+    fn save_runs(&self, _: &[SavedRun]) -> Result<Vec<String>, String> { unreachable!() }
+    fn forget_test(&self, _: &str, _: &[String]) -> Result<usize, String> { unreachable!() }
+}
+
+fn tests_for_answer(case: &str) {
+    let deadline = matches!(case, "deadline_json" | "deadline_text");
+    let tests: &[&str] = match case {
+        "precedence_unplaced" => &["unplaced", "no_level", "above"],
+        "precedence_no_level" => &["no_level", "above"],
+        "precedence_level" => &["above"],
+        "no_level" => &["no_level"],
+        _ => &["placed"],
+    };
+    let entries = [("a".into(), tests.iter().map(|t| (t.to_string(), "key".into())).collect())].into();
+    let observations = [(("placed".into(), "key".into()), vec![Observation { id: "r1".into(), outcome: "pass".into() }])].into();
+    let store = StandIn { entries, reads: Cell::new(0), fail_at: deadline.then_some(2), observations };
+    let rows: Vec<_> = if deadline { vec![("a", "ha"), ("b", "hb"), ("c", "hc")] } else { vec![("a", "ha")] }
+        .into_iter().map(|(f, h)| (f.into(), h.into())).collect();
+    let call = StoreCall::saying(|_| {}).with_deadline(Duration::ZERO);
+    let placements: BTreeMap<_, _> = [("placed", Some(("p.rs", false))), ("unplaced", None),
+        ("no_level", Some(("n.rs", false))), ("above", Some(("x.rs", false)))].into();
+    let levels: BTreeMap<String, Vec<String>> = [("placed".into(), vec!["zut".into()]),
+        ("no_level".into(), vec![]), ("above".into(), vec!["zit".into()])].into();
+    let has_level = case.starts_with("precedence_");
+    let ask = Ask { json: case != "deadline_text", level: has_level.then_some("zut"),
+        keep: &|levels: &[String]| !has_level || levels.iter().any(|l| l == "zut") };
+    let (text, lines) = subject(&store, &store, &rows, &call,
+        &mut |test| Ok(placements.get(test).copied().flatten().map(|(p, b)| (p.into(), b))),
+        &mut |known| Ok(known.keys().map(|test| (test.clone(), levels[test].clone())).collect()), &ask).unwrap();
+    let late = "2 files left out because they were not checked in time; the same command checks them again";
+    let (expected, stderr) = match case {
+        "deadline_json" | "deadline_text" => (json!({"version":1,"tests":[{"test":"placed","file":"a","level":"zut","levels":["zut"],"result_id":"r1","outcome":"pass","time":0}],"not_known":[{"path":"b","reason":"not-checked"},{"path":"c","reason":"not-checked"}]}), vec![late]),
+        "no_level" | "precedence_no_level" => (json!({"version":1,"tests":[],"not_known":[{"path":"a","reason":"no-level"}]}), vec!["a: its tests have no level to run at (rule 3.5)"]),
+        "precedence_unplaced" => (json!({"version":1,"tests":[],"not_known":[{"path":"a","reason":"unplaced"}]}), vec!["1 test left out: its file is not known until a prove stores it.", "a: its tests are not placed yet; prove lists them"]),
+        "precedence_level" => (json!({"version":1,"tests":[],"not_known":[{"path":"a","reason":"level"}]}), vec!["a: tested only above zut"]),
+        "no_level_argument" => (json!({"version":1,"tests":[{"test":"placed","file":"a","level":"zut","levels":["zut"],"result_id":"r1","outcome":"pass","time":0}],"not_known":[]}), vec![]),
+        _ => unreachable!(),
+    };
+    if case == "deadline_text" { assert_eq!(text, "a pass placed\n", "{case}"); }
+    else { assert_eq!(serde_json::from_str::<Value>(&text).unwrap(), expected, "{case}"); }
+    assert_eq!(lines, stderr, "{case}");
+}
+
+macro_rules! cases {
+    ($($name:ident: $case:literal),+ $(,)?) => {$ (
+        #[test]
+        fn $name() { tests_for_answer($case); }
+    )+};
+}
+
+cases! {
+    deadline_json: "deadline_json",
+    deadline_text: "deadline_text",
+    no_level: "no_level",
+    unplaced_precedes_other_causes: "precedence_unplaced",
+    no_level_precedes_level: "precedence_no_level",
+    level_only: "precedence_level",
+    no_level_argument_keeps_placed_test: "no_level_argument",
+}
