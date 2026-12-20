@@ -37,7 +37,7 @@ impl Database {
     fn unusable_winners(
         &self, store: &dyn RowStore, winners: &HashMap<String, Candidates>,
     ) -> Result<HashSet<String>, DbError> {
-        if self.1 < super::INDEXED || winners.is_empty() {
+        if self.1 < super::links::LINKED || winners.is_empty() {
             return Ok(HashSet::new());
         }
         let owners: Vec<_> = winners.keys().map(String::as_str).collect();
@@ -58,7 +58,7 @@ impl Database {
             keys.contains(&text_of(&link, "key")).then(|| (owner, text_of(&link, "digest")))
         }).collect();
         let digests: HashSet<_> = selected.iter().map(|(_, digest)| digest.as_str()).collect();
-        let usable = usable_sets(store, &digests.into_iter().collect::<Vec<_>>())?;
+        let usable = usable_sets(store, &digests.into_iter().collect::<Vec<_>>(), self.1 >= super::INDEXED)?;
         Ok(selected.into_iter().filter(|(_, digest)| !usable.contains(digest)).map(|(test, _)| test).collect())
     }
 }

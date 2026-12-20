@@ -11,9 +11,15 @@ use std::collections::{BTreeSet, HashMap};
 pub(super) struct SetCache {
     sets: HashMap<String, Option<SharedRows>>,
     rows: HashMap<usize, Row>,
+    legacy: bool,
+    blocks_loaded: bool,
 }
 
 impl SetCache {
+    pub(super) fn new(indexed: bool) -> Self {
+        Self { legacy: !indexed, ..Self::default() }
+    }
+
     pub(super) fn rows(&mut self, store: &dyn RowStore, digest: &str) -> Result<Option<SharedRows>, DbError> {
         if let Some(rows) = self.sets.get(digest) {
             return Ok(rows.clone());
@@ -33,6 +39,13 @@ impl SetCache {
     }
 
     fn learn(&mut self, store: &dyn RowStore, positions: &[usize]) -> Result<(), DbError> {
+        if self.legacy {
+            if !self.blocks_loaded {
+                self.rows.extend(super::legacy_rows::legacy_rows(store)?.into_iter().enumerate());
+                self.blocks_loaded = true;
+            }
+            return Ok(());
+        }
         let unknown: BTreeSet<i64> = positions.iter().filter(|p| !self.rows.contains_key(p)).map(|&p| p as i64).collect();
         let unknown: Vec<i64> = unknown.into_iter().collect();
         for chunk in unknown.chunks(CHUNK) {
