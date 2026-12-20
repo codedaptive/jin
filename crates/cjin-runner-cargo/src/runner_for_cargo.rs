@@ -20,6 +20,8 @@ impl Runner for Cargo<'_> {
         self.stored_file(case)
     }
 
+    fn stored_is_test_module(&self, file: &str) -> bool { self.stored_module(file) }
+
     fn is_test_module(&self, file: &str) -> bool {
         Cargo::is_test_module(self, file)
     }

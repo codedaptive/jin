@@ -23,7 +23,7 @@ impl Cargo<'_> {
         let mut files: BTreeSet<_> = kept.iter().map(|r| r.hash.clone()).collect();
         for row in rows.iter().filter(|r| r.kind == WT) {
             if !files.contains(&row.name) { continue; }
-            let Ok(bytes) = std::fs::read(self.ctx.evaluator.top().join(&row.name)) else { continue };
+            let Some(bytes) = self.bytes_of(&row.name) else { continue };
             if blob_id(&bytes) == row.hash {
                 kept.push(Row::new(BARE, &row.name, bare_blob(&bytes)));
                 files.remove(&row.name);
@@ -46,7 +46,7 @@ impl Cargo<'_> {
     fn level_line_only(&self, row: &Row, current: &str, rows: &[Row]) -> bool {
         if row.kind != WT { return false; }
         let Some(bare) = rows.iter().find(|r| r.kind == BARE && r.name == row.name) else { return false };
-        let Ok(bytes) = std::fs::read(self.ctx.evaluator.top().join(&row.name)) else { return false };
+        let Some(bytes) = self.bytes_of(&row.name) else { return false };
         blob_id(&bytes) == current && bare_blob(&bytes) == bare.hash
     }
 
@@ -61,6 +61,29 @@ impl Cargo<'_> {
         Some(unchanged)
     }
 
+    fn adopt_places(&self, rows: &[Row], current: bool) {
+        let places = rows.iter().filter(|r| r.kind == PLACE && self.ctx.tracked.contains(&r.hash));
+        let modules = rows.iter().filter(|r| r.kind == MODULE).map(|r| &r.name);
+        if current {
+            let mut placed = self.placed.lock().unwrap_or_else(|e| e.into_inner());
+            for row in places {
+                placed.entry(row.name.clone()).or_insert(row.hash.clone());
+            }
+            drop(placed);
+            self.modules.lock().unwrap_or_else(|e| e.into_inner()).extend(modules.cloned());
+            return;
+        }
+        let names: BTreeSet<_> = modules.collect();
+        let mut held = self.held.lock().unwrap_or_else(|e| e.into_inner());
+        let mut flags = self.held_modules.lock().unwrap_or_else(|e| e.into_inner());
+        for row in places {
+            held.entry(row.name.clone()).or_insert_with(|| {
+                flags.entry(row.hash.clone()).or_insert_with(|| names.contains(&row.hash));
+                row.hash.clone()
+            });
+        }
+    }
+
     pub(super) fn kept_place(&self, root: &str, id: &str) -> Result<Option<String>, String> {
         let Some(store) = self.reads else { return Ok(None) };
         let mut loaded = self.places_loaded.lock().unwrap_or_else(|e| e.into_inner());
@@ -71,16 +94,8 @@ impl Cargo<'_> {
                 let kept = self.store.build_reads(store, &unit, &key.name);
                 let rows = kept.as_ref().map(|rows| &rows[..]).unwrap_or_default();
                 let Some(current) = self.listing_current(rows) else { continue };
-                let destinations = if current { &self.placed } else { &self.held };
-                let mut placed = destinations.lock().unwrap_or_else(|e| e.into_inner());
-                for row in rows.iter().filter(|r| r.kind == PLACE && self.ctx.tracked.contains(&r.hash)) {
-                    placed.entry(row.name.clone()).or_insert(row.hash.clone());
-                }
-                drop(placed);
-                if !current { continue; }
-                let mut modules = self.modules.lock().unwrap_or_else(|e| e.into_inner());
-                modules.extend(rows.iter().filter(|r| r.kind == MODULE).map(|r| r.name.clone()));
-                break;
+                self.adopt_places(rows, current);
+                if current { break; }
             }
         }
         drop(loaded);

@@ -19,6 +19,7 @@ pub trait Runner {
     fn file_of(&self, case: &TestCase) -> Result<String, String> {
         Ok(case.file())
     }
+    fn stored_is_test_module(&self, file: &str) -> bool { self.is_test_module(file) }
     fn is_test_module(&self, file: &str) -> bool {
         cjin_cases::is_test_module_file(file)
     }
