@@ -45,7 +45,7 @@ fn ran_rows_carry_their_reason_word_or_null() {
         ("error", Some(cjin_rows::Reason::Exit(3)), json!("exit 3")),
         ("pass", Some(cjin_rows::Reason::Reported), json!("reported")),
         ("error", None, Value::Null),
-        ("skipped", Some(cjin_rows::Reason::Reported), json!("reported")),
+        ("skipped", Some(cjin_rows::Reason::Reported), Value::Null),
         ("skipped", None, Value::Null),
     ] {
         let report = Report {

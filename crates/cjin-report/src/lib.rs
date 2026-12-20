@@ -131,6 +131,9 @@ impl Report {
                 r.case.id,
                 r.reason.as_ref().map_or(String::new(), |reason| format!(" ({reason})"))
             ));
+            if !r.why_error.trim().is_empty() {
+                lines.push(format!("    {}", r.why_error.trim()));
+            }
             if r.outcome != "pass" {
                 lines.extend(bound_message(r.output.trim()).lines().map(|l| format!("    {l}")));
             }

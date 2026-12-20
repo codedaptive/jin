@@ -3,25 +3,37 @@ use crate::{Ran, Report, TestCase};
 use cjin_cases::TestKind;
 use cjin_rows::Reason;
 
+const IGNORED: &str = "an ignored test failed; Jin cannot tell a failing live service from failing code";
+const SWIFT: &str = "the run stopped before Swift Testing wrote its results, and its console says a test printed as \
+    total() failed; Jin cannot tell which of swift:A/total(), swift:B/total() it was, so none of them passes: run them again";
+
 #[test]
-fn ran_line_gives_the_reason_word() {
+fn ran_block_gives_the_reason_word_and_the_why() {
     let case = TestCase { id: "py:t".into(), runner: "py".into(), kind: TestKind::Pytest { node: "t".into() } };
-    for (reason, expected) in [
-        (Some(Reason::Signal("SIGKILL".into())), "ran error 0.00s py:t (signal SIGKILL)"),
-        (Some(Reason::Exit(3)), "ran error 0.00s py:t (exit 3)"),
-        (Some(Reason::Unclear), "ran error 0.00s py:t (unclear)"),
-        (None, "ran error 0.00s py:t"),
+    let ignored = format!("    {IGNORED}");
+    let swift = format!("    {SWIFT}");
+    for (outcome, reason, why_error, expected) in [
+        ("error", Some(Reason::Signal("SIGKILL".into())), "", vec!["ran error 0.00s py:t (signal SIGKILL)"]),
+        ("error", Some(Reason::Exit(3)), "", vec!["ran error 0.00s py:t (exit 3)"]),
+        ("error", None, "", vec!["ran error 0.00s py:t"]),
+        ("error", Some(Reason::Reported), IGNORED, vec!["ran error 0.00s py:t (reported)", ignored.as_str()]),
+        ("error", Some(Reason::Unclear), SWIFT, vec!["ran error 0.00s py:t (unclear)", swift.as_str()]),
+        ("skipped", Some(Reason::Reported), "", vec!["skipped 1: py:t"]),
     ] {
         let report = Report {
             ran: vec![Ran {
-                case: case.clone(), outcome: "error".into(), result_id: String::new(),
-                why_error: "the cause in prose".into(), reason: reason.clone(), seconds: 0.0, output: String::new(),
+                case: case.clone(), outcome: outcome.into(), result_id: String::new(),
+                why_error: why_error.into(), reason: reason.clone(), seconds: 0.0, output: String::new(),
                 rows: vec![], reads: vec![], compiled: Default::default(), why: vec![], duration_ms: 0,
             }],
             ..Report::default()
         };
         let text = report.text();
-        assert_eq!(text.lines().find(|line| line.starts_with("ran ")), Some(expected), "{reason:?}: {text}");
+        let block: Vec<&str> = text.lines()
+            .skip_while(|line| !line.starts_with("ran ") && !line.starts_with("skipped "))
+            .take_while(|line| line.starts_with("ran ") || line.starts_with("skipped ") || line.starts_with("    "))
+            .collect();
+        assert_eq!(block, expected, "{outcome} {reason:?}: {text}");
     }
 }
 
