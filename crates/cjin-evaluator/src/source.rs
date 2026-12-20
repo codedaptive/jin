@@ -112,7 +112,7 @@ impl RowSource for Evaluator {
                     continue;
                 }
                 let row = self.now(kind, &rel);
-                if row.kind == WT && row.hash != ABSENT && row.hash != cjin_rows::DIRECTORY && !declared && !tracked.contains(&rel) {
+                if row.kind == WT && row.hash != ABSENT && row.hash != cjin_rows::DIRECTORY && !declared && !tracked.contains(&rel) && !self.ignored.contains(&rel) {
                     out.untracked.push(rel);
                     continue;
                 }
