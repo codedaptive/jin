@@ -1,4 +1,6 @@
 mod budgeted;
+mod builds_of;
+mod with_build;
 mod newest_calls;
 mod remove_call;
 mod close_call_record;
@@ -36,6 +38,7 @@ mod next_position;
 mod record;
 mod receipts;
 mod observations;
+mod observed_of;
 mod output_of;
 mod paths;
 mod predicates;
@@ -55,7 +58,7 @@ mod store_path;
 pub use open_store::open_store;
 pub use store_path::store_path;
 
-pub struct Database(Db, i32, Deadline, std::sync::OnceLock<cjin_store::Unusable>);
+pub struct Database(Db, i32, Deadline, std::sync::OnceLock<cjin_store::Unusable>, Option<String>);
 const VERSION: i32 = 11;
 const ENV_DIGEST: i32 = 11;
 const CALLER_ENV: i32 = 10;

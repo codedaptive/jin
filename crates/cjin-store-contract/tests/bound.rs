@@ -8,7 +8,7 @@ use cjin_store_db::{open_store, store_path};
 use rusqlite::Connection;
 use std::time::Duration;
 use store_memory::Memory;
-use support::{both, prune, run};
+use support::{both, both_built, prune, read, run};
 
 fn receipt(node: &str, code: &str, tests: Vec<HeldTest>, children: &[&str]) -> Receipt {
     Receipt::new(
@@ -391,6 +391,58 @@ fn prune_versions_are_scoped_to_runner_and_unknown_is_current() {
             assert_eq!(db.output_for(&old).unwrap().is_some(), expected, "{reported} {unknown}");
         });
     }
+}
+
+#[test]
+fn a_saved_run_reads_back_the_jin_build_that_made_it() {
+    both_built(Some("cjin 2.0.15 (0123456789ab)"), |db| {
+        for (key, tools, expected) in [
+            ("k1", None, Some("cjin 2.0.15 (0123456789ab)")),
+            ("k2", Some(vec![]), None),
+            ("k3", Some(vec![("rustc".into(), "1".into())]), None),
+        ] {
+            if let Some(tools) = tools {
+                db.save_runs_made_with(&[run(key, "pass", &[])], "cargo", &tools).unwrap();
+            } else {
+                db.save_runs(&[run(key, "pass", &[])]).unwrap();
+            }
+            let observations = db.observations_of(&["a".into()]).unwrap();
+            let rows = read(&observations[&("a".into(), key.into())]);
+            assert_eq!(rows.len(), 1, "{key}");
+            assert_eq!(rows[0].cjin.as_deref(), expected, "{key}");
+        }
+    });
+}
+
+#[test]
+fn a_result_made_by_another_jin_build_is_not_aged_out_by_retention() {
+    both(|db| {
+        let id = db.save_runs_made_with(
+            &[run("k1", "pass", &[])], "", &[("cjin".into(), "cjin 0.0.0 (0123456789ab)".into())],
+        ).unwrap()[0].clone();
+        db.prune(&Prune {
+            versions: vec![("".into(), vec![("cjin".into(), "cjin 2.0.15 (exe-0123456789abcdef01234567)".into())])],
+            ..prune()
+        }).unwrap();
+        assert!(db.output_for(&id).unwrap().is_some());
+    });
+}
+
+#[test]
+fn a_run_saved_with_no_jin_build_reads_back_none_and_writes_no_build_set() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = open_store(dir.path(), "proof", OpenMode::Write).unwrap();
+    let memory = Memory::default();
+    for store in [&memory as &dyn cjin_store::Store, &db as &dyn cjin_store::Store] {
+        store.save_runs(&[run("k1", "pass", &[])]).unwrap();
+        let observations = store.observations_of(&["a".into()]).unwrap();
+        let rows = read(&observations[&("a".into(), "k1".into())]);
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].cjin, None);
+    }
+    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+    let count: i64 = sql.query_row("SELECT count(*) FROM version_sets WHERE runner=''", [], |row| row.get(0)).unwrap();
+    assert_eq!(count, 0);
 }
 
 #[test]

@@ -4,7 +4,7 @@ use crate::Unusable;
 
 #[test]
 fn keeps_non_skips_in_order_and_reports_unreadable_output() {
-    let row = |id: &str, outcome: &str| Observation { id: id.into(), outcome: outcome.into() };
+    let row = |id: &str, outcome: &str| Observation { id: id.into(), outcome: outcome.into(), cjin: None };
     let rows = [row("skip", "skipped"), row("pytest", "error"), row("legacy", "error"),
         row("real", "error"), row("z", "pass"), row("a", "fail"),
         row("missing", "error"), row("unusable", "error"), row("empty", "error")];

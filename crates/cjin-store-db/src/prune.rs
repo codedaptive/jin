@@ -60,7 +60,10 @@ fn observations(store: &dyn RowStore, test: &str) -> Result<Vec<StoredResult>, D
     for chunk in ids.into_iter().collect::<Vec<_>>().chunks(CHUNK) {
         let which = among_ints("version_sets", "id", chunk);
         for row in store.query("version_sets", Some(&which), &[], None, None).map_err(Db::kit)? {
-            runners.insert(int_of(&row, "id"), text_of(&row, "runner"));
+            let runner = text_of(&row, "runner");
+            if !runner.is_empty() {
+                runners.insert(int_of(&row, "id"), runner);
+            }
         }
     }
     Ok(rows.iter().map(|row| {

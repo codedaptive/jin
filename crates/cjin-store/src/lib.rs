@@ -44,11 +44,10 @@ pub const SKIPPED: &str = "skipped";
 use cjin_rows::Row;
 pub const CARGO_EVIDENCE: &str = "cargo-v3:";
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Observation {
-    pub id: String,
-    pub outcome: String,
-}
+mod observation;
+pub use observation::Observation;
+mod observed;
+pub use observed::Observed;
 #[derive(Default)]
 pub struct Registrations {
     pub by_test: HashMap<String, BTreeMap<String, SharedRows>>,
@@ -85,7 +84,7 @@ pub struct SavedRun<'a> {
     pub group: Option<(&'a str, &'a str, &'a [Row])>,
 }
 pub trait Observations {
-    fn observations_of(&self, tests: &[String]) -> Result<HashMap<(String, String), Vec<Observation>>, String>;
+    fn observations_of(&self, tests: &[String]) -> Result<HashMap<(String, String), Observed>, String>;
     fn unsettled_among(&self, prefixes: &[String]) -> Result<BTreeSet<String>, String>;
     fn output_for(&self, id: &str) -> Result<Option<String>, String>;
     fn save_runs(&self, runs: &[SavedRun]) -> Result<Vec<String>, String>;
