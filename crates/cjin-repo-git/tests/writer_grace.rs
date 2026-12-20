@@ -6,14 +6,14 @@ use std::os::unix::fs::PermissionsExt;
 use std::time::{Duration, Instant};
 
 fn alive(pid: &str) -> bool {
-    std::process::Command::new("kill").args(["-0", pid]).status().is_ok_and(|s| s.success())
+    std::process::Command::new("kill").args(["-0", pid]).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status().is_ok_and(|s| s.success())
 }
 
 struct Holder(String);
 
 impl Drop for Holder {
     fn drop(&mut self) {
-        let _ = std::process::Command::new("kill").arg(&self.0).status();
+        let _ = std::process::Command::new("kill").arg(&self.0).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status();
         let end = Instant::now() + Duration::from_secs(5);
         while alive(&self.0) && Instant::now() < end {
             std::thread::sleep(Duration::from_millis(20));
