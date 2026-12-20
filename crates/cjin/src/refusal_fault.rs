@@ -1,4 +1,4 @@
-use crate::internal_path::INTERNAL_PATH;
+use cjin_cases::ToolFault;
 
 pub(crate) fn refusal_fault(report: &mut cjin_report::Report) {
     if report.exit == 3 {
@@ -10,8 +10,10 @@ pub(crate) fn refusal_fault(report: &mut cjin_report::Report) {
     if message.lines().any(|line| line.starts_with("tool fault:")) {
         return;
     }
-    if !message.is_empty() && !message.ends_with('\n') {
-        message.push('\n');
-    }
-    message.push_str(&format!("tool fault: internal; slower path: {INTERNAL_PATH}"));
+    let fault = ToolFault::internal();
+    *message = if message.is_empty() {
+        fault.line()
+    } else {
+        fault.error(message.strip_suffix('\n').unwrap_or(message))["4:".len()..].to_owned()
+    };
 }
