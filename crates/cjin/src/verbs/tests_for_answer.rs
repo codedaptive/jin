@@ -4,7 +4,7 @@ use super::read_files::read_files;
 use super::tests_for_said::tests_for_said;
 use super::unkept::unkept;
 use crate::store_call::StoreCall;
-use cjin_store::{Observations, Paths};
+use cjin_store::{Observation, Observations, Paths};
 use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -18,6 +18,22 @@ fn included<'a>(levels: Option<&'a [String]>, ask: &Ask<'_>) -> Result<&'a [Stri
         Some(words) if ask.level.is_some() && !(ask.keep)(words) => Err(Reason::Level),
         Some(words) => Ok(words),
     }
+}
+
+fn collect_results(
+    observations: &dyn Observations,
+    fresh: &[String],
+    observed: &mut HashMap<(String, String), Observation>,
+) -> Result<(), String> {
+    for (pair, history) in observations.observations_of(fresh)? {
+        for row in history.into_iter().rev() {
+            if !cjin_rows::skip(&row.outcome, || observations.output_for(&row.id))? {
+                observed.insert(pair, row);
+                break;
+            }
+        }
+    }
+    Ok(())
 }
 
 pub(super) fn tests_for_answer(
@@ -45,7 +61,7 @@ pub(super) fn tests_for_answer(
             fresh.push(test.clone());
         }
         if !fresh.is_empty() {
-            observed.extend(observations.observations_of(&fresh)?);
+            collect_results(observations, &fresh, &mut observed)?;
         }
         Ok(())
     })?;
@@ -67,8 +83,8 @@ pub(super) fn tests_for_answer(
             }
         };
         kept.insert(pair);
-        let newest = observed.get(&(test.clone(), key.clone())).and_then(|o| o.last());
-        let (id, outcome) = newest.map_or(("", "none"), |o| (o.id.as_str(), o.outcome.as_str()));
+        let (id, outcome) = observed.get(&(test.clone(), key.clone()))
+            .map_or(("", "none"), |o| (o.id.as_str(), o.outcome.as_str()));
         tests.push(json!({"test": test, "file": file, "level": words[0], "levels": words,
             "result_id": id, "outcome": outcome, "time": 0}));
     }
