@@ -72,3 +72,42 @@ fn a_full_checkout_lists_and_runs_the_root_a_sparse_run_left_out() {
     assert!(ran.contains(&id(V)) && ran.contains(&id(W)), "{text}");
     assert!(report.left_out.is_empty(), "{text}");
 }
+
+#[test]
+fn a_complete_receipt_from_a_full_checkout_holds_in_a_sparse_folder_with_the_same_code() {
+    let mut repo = repo(&[], &[]);
+    let (first, proved) = repo.prove("zut", Some("a"), false, true);
+    assert_eq!(first.exit, 0, "{proved:?} {}", first.text());
+    assert!(repo.store.latest_receipt("zone:a", "zut").unwrap().unwrap().complete, "{}", first.text());
+    repo.sparse = vec![V.into(), W.into()];
+    let (report, proved) = repo.prove("zut", Some("a"), false, false);
+    let text = report.text();
+    assert_eq!(report.exit, 0, "{proved:?} {text}");
+    assert!(text.contains("zone:a zut: receipt") && text.contains("holds (every test, 4 tests)"), "{text}");
+    assert!(!text.contains("was not listed"), "{text}");
+    assert!(report.left_out.is_empty() && report.ran.is_empty(), "{text}");
+    assert!(repo.store.latest_receipt("zone:a", "zut").unwrap().unwrap().complete, "{text}");
+}
+
+#[test]
+fn a_failed_listing_of_a_left_out_root_does_not_make_the_present_root_holding_it_unlistable() {
+    let mut repo = repo(&[], &["py:a/v2"]);
+    let (first, _) = repo.prove("zut", Some("a"), false, true);
+    assert!(first.text().contains("a/v2 cannot be listed"), "{}", first.text());
+    repo.sparse = vec![V.into(), W.into()];
+    let (checked, _) = repo.proven("zut", Some("a"));
+    let text = checked.text();
+    assert!(!text.contains("cannot be known"), "{text}");
+}
+
+#[test]
+fn a_failed_listing_of_a_present_sub_target_still_makes_the_root_holding_it_unlistable() {
+    let mut repo = repo(&[], &["py:a/v2"]);
+    repo.roots.retain(|root| root != "a/v2");
+    repo.zones.push(("v".into(), vec!["a/v2".into()]));
+    let (first, _) = repo.prove("zut", Some("v"), false, true);
+    assert!(first.text().contains("a/v2 cannot be listed"), "{}", first.text());
+    let (checked, _) = repo.proven("zut", Some("a"));
+    let text = checked.text();
+    assert!(text.contains("the last listing of py:a failed"), "{text}");
+}

@@ -42,14 +42,13 @@ fn check_receipts(
     }
     let mut missing = 0;
     let mut unlistable = Vec::new();
+    let (present, _) = crate::split_roots::split_roots(&world.config.runners, &scope.left_out, &scope.left_out_folders);
     for (id, asked) in &nodes {
         let (code, now) = scope.code(id);
-        for runner in &world.config.runners {
-            for root in runner.roots.iter().filter(|root| {
-                scope.overlaps(id, &root.path) && !crate::left_out_root::left_out_root(&root.path, &scope.left_out, &scope.left_out_folders)
-            }) {
+        for runner in &present {
+            for root in runner.roots.iter().filter(|root| scope.overlaps(id, &root.path)) {
                 let source = format!("{}:{}", runner.name, root.path);
-                if let Some(why) = crate::listing_failed::listing_failed(world.store, &scope.states, &source)? {
+                if let Some(why) = crate::listing_failed::listing_failed(world.store, &scope, &source)? {
                     unlistable.push(format!("{id}: its tests cannot be known: the last listing of {source} failed for the files it \
                         holds now ({why}). Fix what stopped it, then prove."));
                 }

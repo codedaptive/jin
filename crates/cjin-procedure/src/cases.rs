@@ -226,7 +226,7 @@ impl Run<'_> {
     }
 
     pub(crate) fn listing_failed(&self, source: &str) -> Result<Option<String>, String> {
-        crate::listing_failed::listing_failed(self.world.store, &self.scope.states, source)
+        crate::listing_failed::listing_failed(self.world.store, &self.scope, source)
     }
 
     pub(crate) fn cases(&mut self, id: &str, level: &str, picked: &Selection, report: &mut Report)

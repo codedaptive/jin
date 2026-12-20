@@ -147,6 +147,11 @@ mod left_out_root;
 #[cfg(test)]
 mod left_out_root_tests;
 mod left_out_roots;
+mod present_roots;
+#[cfg(test)]
+mod present_roots_tests;
+mod sparse_paths;
+mod split_roots;
 mod undeclared_cases;
 mod undeclared_file;
 mod undeclared_test_file;
@@ -183,5 +188,6 @@ pub use listing::{remember_listing, LISTING};
 pub use proved::Proved;
 pub use prove::{prove, prove_on_clock, prove_within};
 pub use proven::{proven, proven_on_clock};
+pub use present_roots::present_roots;
 pub use undeclared_test_file::undeclared_test_file;
 pub use world::{Runners, World};
