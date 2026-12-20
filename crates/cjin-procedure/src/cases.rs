@@ -236,6 +236,7 @@ impl Run<'_> {
         let mut out = Vec::new();
         let mut seen = BTreeSet::new();
         let mut doubtful = Vec::new();
+        let mut additional = Vec::new();
         let changed = self.scope.changed.get(&(id.to_string(), level.to_string()));
         for listed in self.listed.values().flatten() {
             if !listed.belongs_to(&self.scope, id, level) || !seen.insert(listed.case.id.clone()) {
@@ -252,11 +253,15 @@ impl Run<'_> {
             }
             if !why.is_empty() {
                 why.dedup();
+                why.extend(picked.unanswered.iter().cloned());
                 out.push((listed.clone(), why));
+            } else if let Some(reason) = &picked.unanswered {
+                additional.push((listed.clone(), vec![reason.clone()]));
             } else if let Some(why) = picked.uncertain.get(&listed.file) {
                 doubtful.push((listed.clone(), why.clone()));
             }
         }
+        out.extend(additional);
         for (listed, _) in out.iter().chain(&doubtful) {
             if listed.kind == FileKind::Undeclared && self.named.insert(listed.file.clone()) {
                 report.findings.push(self.scope.level_line(self.world.top, &listed.file, &self.world.config.levels));

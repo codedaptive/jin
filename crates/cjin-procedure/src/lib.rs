@@ -56,6 +56,9 @@ mod left_by_tests;
 mod left_out_picks;
 mod level;
 mod listed_as;
+mod listed_in_full;
+#[cfg(test)]
+mod listed_in_full_tests;
 mod listing;
 mod listing_failed;
 mod mark_left;
@@ -67,6 +70,9 @@ mod merge_attempt_tests;
 mod needs_features_line;
 #[cfg(test)]
 mod needs_features_line_tests;
+mod partial_changed;
+#[cfg(test)]
+mod partial_changed_tests;
 mod path_of;
 mod picked_input;
 mod proved;

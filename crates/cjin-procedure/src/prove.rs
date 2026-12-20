@@ -256,7 +256,7 @@ impl Run<'_> {
         let full = self.ask.full.then_some(self.ask.because.as_str());
         let mut picked = select(world, &self.scope, id, level, &changed, full, &self.ignored, self.ask.include_ignored, &mut report.findings)?;
         if picked.all.is_none() {
-            picked.all = unanswered.map(|why| why.reason(id, level));
+            picked.unanswered = unanswered.map(|why| why.reason(id, level));
         }
         for test in unrun {
             Selection::add(&mut picked.ids, &test, "ignored, with no stored pass (--include-ignored)".into());
@@ -302,6 +302,9 @@ impl Run<'_> {
                 if self.scope.wide.is_some() {
                     continue;
                 }
+            }
+            if let Some(reason) = &picked.unanswered {
+                report.planned.push(format!("{id} {level}: every listed test with no holding result ({reason})"));
             }
             let declared = |file: &&String| self.scope.declared.contains_key(*file);
             for (file, why) in picked.files.iter().filter(|(file, _)| declared(file)) {

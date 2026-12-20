@@ -118,7 +118,14 @@ impl Run<'_> {
         left.extend(taken);
         let held = Held { ignored: self.ignored.clone(), left, left_tests, results, dropped, whole, rows, children,
             untold: self.listed.values().flatten().filter(|l| l.kind == FileKind::Untold).map(|l| l.case.id.clone()).collect(),
-            full: picked.all.is_some() && left_out + skipped == 0, left_out: left_out + skipped };
+            full: picked.all.is_some(), left_out: left_out + skipped,
+            listed_in_full: crate::listed_in_full::listed_in_full(
+                world.config.runners.iter().flat_map(|runner| runner.roots.iter()
+                    .map(move |root| (runner.name.as_str(), root.path.as_str()))),
+                |path| self.scope.overlaps(id, path),
+                |source| self.listed.contains_key(source),
+            ),
+        };
         match write(self, id, level, &changed, held, &files)? {
             Ok(rid) if rid.is_empty() => Ok(Step::Holds(rid)),
             Ok(rid) => {

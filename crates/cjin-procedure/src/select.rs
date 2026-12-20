@@ -10,6 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 #[derive(Debug, Default, Clone)]
 pub(crate) struct Selection {
     pub all: Option<String>,
+    pub unanswered: Option<String>,
     pub files: BTreeMap<String, Vec<String>>,
     pub uncertain: BTreeMap<String, Vec<String>>,
     pub ignored: BTreeSet<String>,

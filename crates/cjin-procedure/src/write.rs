@@ -19,6 +19,7 @@ pub(crate) struct Held {
     pub rows: Vec<Row>,
     pub children: Vec<String>,
     pub full: bool,
+    pub listed_in_full: bool,
     pub left_out: usize,
     pub left: BTreeSet<String>,
     pub left_tests: BTreeSet<String>,
@@ -31,7 +32,6 @@ pub(crate) fn write(run: &Run, id: &str, level: &str, changed: &Changed, held: H
     crate::mark_left::mark_left(&mut node_files, &held.left, &scope.left_out, &scope.left_out_folders);
     let mut tests: BTreeMap<String, HeldTest> = BTreeMap::new();
     let mut outside: BTreeMap<String, String> = BTreeMap::new();
-    let mut complete = held.full;
     if let Some(receipt) = &changed.receipt {
         let renewed: BTreeSet<&str> = changed.files.iter().chain(&held.whole).chain(&held.left).map(String::as_str).collect();
         for test in receipt.tests.iter().filter(|test|
@@ -59,7 +59,6 @@ pub(crate) fn write(run: &Run, id: &str, level: &str, changed: &Changed, held: H
             }
         }
         outside.extend(receipt.outside.keys().map(|path| (path.clone(), String::new())));
-        complete |= receipt.complete && held.left_out == 0;
     }
     tests.extend(held.results.into_iter().filter(|t| !held.ignored.contains(&t.test)).map(|t| (t.test.clone(), t)));
     let mut unheld = false;
@@ -82,9 +81,6 @@ pub(crate) fn write(run: &Run, id: &str, level: &str, changed: &Changed, held: H
             break;
         }
     }
-    if unheld && !held.full {
-        complete = false;
-    }
     let built: Vec<(String, String)> = held.rows.iter().filter(|r| cjin_rows::is_build_group(r)).map(|r| (r.name.clone(), r.hash.clone())).collect();
     let members = world.store.groups_of(&built).map_err(|e| format!("4:{e}"))?;
     let rows = held.rows.iter().chain(members.values().flatten());
@@ -100,7 +96,7 @@ pub(crate) fn write(run: &Run, id: &str, level: &str, changed: &Changed, held: H
     }
     let children = below.into_iter().map(|child| (child, "pass".to_string())).collect();
     let mut receipt = Receipt::new(id.into(), level.into(), code, node_files, outside, tests.into_values().collect(), children)?;
-    receipt.complete = complete && held.left.is_empty()
+    receipt.complete = (held.full || held.listed_in_full) && !unheld && held.left_out == 0 && held.left.is_empty()
         && crate::children_complete::children_complete(world.store, &receipt.children)?;
     match world.store.save_receipt_with_caller_env(&receipt, &crate::caller_env_now::caller_env_now(world)) {
         Ok(saved) => Ok(Ok(saved)),

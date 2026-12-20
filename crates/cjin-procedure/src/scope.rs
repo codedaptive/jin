@@ -12,9 +12,6 @@ use cjin_ting::Reach;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
-/// The files of one node at one level that changed: against its newest receipt at that level, the files whose state
-/// differs from the one it stored, and its declared outside files whose bytes differ; with no receipt, the files
-/// that differ from the base revision.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Changed {
     pub files: Vec<String>,
@@ -352,6 +349,12 @@ impl Scope {
 
     fn changed_at(&self, world: &World, id: &str, level: &str, base: &FileStates) -> Result<Changed, String> {
         let (_, now) = self.code(id);
+        let with_base = |files| {
+            let node = self.node(id);
+            crate::partial_changed::partial_changed(files, &now, base, &self.declared_only, |file| {
+                id == ROOT || within(&node.paths, file)
+            })
+        };
         let receipt = world.store.latest_receipt(id, level).map_err(|e| format!("4:{e}"))?;
         if let Some(receipt) = receipt {
             let outside = receipt.outside.iter().filter(|(path, hash)| outside_moved(world, path, hash)).map(|(path, _)| path.clone()).collect();
@@ -359,13 +362,10 @@ impl Scope {
             let edited = changed.iter().map(|f| (f.clone(), receipt.files.get(f).cloned().unwrap_or_else(|| "-".into()), self.states.file(f).to_string())).collect();
             let only = self.declaration_only(world, edited, false)?;
             let files = changed.into_iter().filter(|f| !only.contains(f)).collect();
+            let files = if receipt.complete { files } else { with_base(files).into_iter().collect() };
             return Ok(Changed { files, outside, receipt: Some(receipt) });
         }
-        let node = self.node(id);
-        let inside = |file: &str| id == ROOT || within(&node.paths, file);
-        let mut files: BTreeSet<String> = now.iter().filter(|(f, s)| base.0.get(*f) != Some(*s) && self.declared_only.get(*f) != Some(&false))
-            .map(|(f, _)| f.clone()).collect();
-        files.extend(base.0.keys().filter(|f| inside(f) && !now.contains_key(*f)).cloned());
+        let mut files = with_base(Vec::new());
         let levels: Vec<String> = world.config.levels.iter().filter(|l| *l != level).cloned().collect();
         let mut since: BTreeMap<String, String> = BTreeMap::new();
         for other in &levels {
