@@ -160,12 +160,69 @@ fn finish_builds_preserves_held_work_and_sweeps_free_leftovers() {
         fs::write(folder.join(".cjin-folder"), top.to_str().unwrap()).unwrap();
         fs::write(folder.join(".cjin-lock"), []).unwrap();
     }
+    let old_with_lock = work.join(".old-with-lock");
+    let old_without_lock = work.join(".old-without-lock");
+    fs::create_dir(&old_with_lock).unwrap();
+    fs::write(old_with_lock.join(".cjin-lock"), []).unwrap();
+    fs::create_dir(&old_without_lock).unwrap();
     let lock = fs::File::options().read(true).write(true).open(held.join(".cjin-lock")).unwrap();
     let _held = cjin_runner::HeldLock::try_hold(lock).unwrap();
     let store = Memory::default();
     build_before_finish(&top, &state, Some(&sha), Some(&store), |_| {});
     assert!(held.is_dir());
     assert!(!leftover.exists());
+    for path in [&old_with_lock, &old_without_lock] {
+        assert!(!path.exists(), "{}", path.display());
+    }
+}
+
+#[test]
+fn build_refills_an_interrupted_working_folder() {
+    if rerun_with_cargo("build_refills_an_interrupted_working_folder") { return; }
+    let dir = tempfile::tempdir().unwrap();
+    let (top, _, state, sha) = fixture(dir.path());
+    let store = Memory::default();
+    let mut target = PathBuf::new();
+    build_before_finish(&top, &state, Some(&sha), Some(&store), |work| target = work.to_path_buf());
+    fs::create_dir(&target).unwrap();
+    fs::write(target.join(".cjin-folder"), top.to_str().unwrap()).unwrap();
+    for name in [".cjin-lock", cjin_runner::FILLING, "stray"] {
+        fs::write(target.join(name), []).unwrap();
+    }
+    let (notes, _) = build_before_finish(&top, &state, Some(&sha), Some(&store), |work| {
+        assert!(!work.join("stray").exists());
+        assert!(!work.join(cjin_runner::FILLING).exists());
+        assert!(artifact(work, "one").is_file());
+    });
+    build_note(&notes, &format!("cargo: this build started from the Cargo build cache of commit {sha} (base {sha})."));
+    assert!(!target.exists());
+}
+
+#[test]
+fn build_removes_the_working_folder_of_a_removed_checkout() {
+    if rerun_with_cargo("build_removes_the_working_folder_of_a_removed_checkout") { return; }
+    let dir = tempfile::tempdir().unwrap();
+    let (top, removed, state, sha) = fixture(dir.path());
+    git(&top, &["worktree", "remove", "--force", removed.to_str().unwrap()]);
+    let work = state.join("cargo-work");
+    let held = work.join("gone-held");
+    let free = work.join("gone-free");
+    let absent = work.join("gone-absent");
+    for path in [&held, &free, &absent] {
+        fs::create_dir_all(path).unwrap();
+        fs::write(path.join(".cjin-folder"), removed.to_str().unwrap()).unwrap();
+    }
+    for path in [&held, &free] { fs::write(path.join(".cjin-lock"), []).unwrap(); }
+    let lock = fs::File::options().read(true).write(true).open(held.join(".cjin-lock")).unwrap();
+    let lock = cjin_runner::HeldLock::try_hold(lock).unwrap();
+    let store = Memory::default();
+    build(&top, &state, Some(&sha), Some(&store));
+    for (path, kept) in [(&held, true), (&free, false), (&absent, false)] {
+        assert_eq!(path.exists(), kept, "{}", path.display());
+    }
+    drop(lock);
+    build(&top, &state, Some(&sha), Some(&store));
+    assert!(!held.exists());
 }
 
 #[test]

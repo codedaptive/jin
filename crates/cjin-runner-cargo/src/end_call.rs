@@ -1,4 +1,4 @@
-use super::{origin::Origin, rebase_dep_info::rebase_dep_info, sweep_work::discard, Cargo};
+use super::{discard::discard, origin::Origin, rebase_dep_info::rebase_dep_info, Cargo};
 use cjin_runner::{caches, evicted};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};

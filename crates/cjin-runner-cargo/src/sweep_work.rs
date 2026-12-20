@@ -1,6 +1,6 @@
+use super::discard::discard;
 use std::fs;
 use std::path::Path;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 pub(super) fn sweep_work(state: &Path) {
     let work = state.join("cargo-work");
@@ -13,14 +13,6 @@ pub(super) fn sweep_work(state: &Path) {
         let name = entry.file_name();
         let Ok(_lock) = lock_work(&dir, name.as_encoded_bytes().starts_with(b".old-")) else { continue };
         discard(&dir, &work, &name.to_string_lossy());
-    }
-}
-
-pub(super) fn discard(dir: &Path, work: &Path, name: &str) {
-    let nanos = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();
-    let old = work.join(format!(".old-{name}-{}-{nanos}", std::process::id()));
-    if fs::rename(dir, &old).is_ok() {
-        let _ = fs::remove_dir_all(old);
     }
 }
 
@@ -43,15 +35,11 @@ fn lock_work(dir: &Path, old: bool) -> std::io::Result<cjin_runner::HeldLock> {
         Err(e) => return Err(e),
     };
     #[cfg(unix)]
-    let opened = file.metadata()?;
+    let opened = file.try_clone()?;
     let held = cjin_runner::HeldLock::try_hold(file)?;
     #[cfg(unix)]
-    {
-        use std::os::unix::fs::MetadataExt;
-        let current = fs::symlink_metadata(path)?;
-        if (opened.dev(), opened.ino()) != (current.dev(), current.ino()) {
-            return Err(std::io::ErrorKind::NotFound.into());
-        }
+    if !super::still_locked::still_locked(&path, &opened) {
+        return Err(std::io::ErrorKind::NotFound.into());
     }
     Ok(held)
 }

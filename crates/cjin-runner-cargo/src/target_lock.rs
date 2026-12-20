@@ -14,9 +14,16 @@ pub(super) struct TargetLock {
 impl TargetLock {
     fn acquire(dir: &Path, top: &Path) -> Result<Self, String> {
         let error = |e: io::Error| format!("cannot lock Cargo target {}: {e}", dir.display());
-        let file = File::options().create(true).truncate(false).read(true).write(true).open(dir.join(".cjin-lock")).map_err(error)?;
+        let path = dir.join(".cjin-lock");
+        let file = File::options().create(true).truncate(false).read(true).write(true).open(&path).map_err(error)?;
+        #[cfg(unix)]
+        let opened = file.try_clone().map_err(error)?;
         let holder = dir.join(".cjin-holder");
         let lock = match HeldLock::try_hold(file) {
+            #[cfg(unix)]
+            Ok(_) if !super::still_locked::still_locked(&path, &opened) => {
+                return Err(format!("{BUSY}{} changed while locking", dir.display()));
+            }
             Ok(held) => held,
             Err(TryLockError::WouldBlock) => {
                 let other = read_holder(&holder);

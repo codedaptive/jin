@@ -26,6 +26,9 @@ mod stored_file;
 #[cfg(test)]
 #[path = "stored_file_tests.rs"]
 mod stored_file_tests;
+mod discard;
+#[cfg(unix)]
+mod still_locked;
 mod sweep_work;
 mod target_lock;
 mod work_folder;
