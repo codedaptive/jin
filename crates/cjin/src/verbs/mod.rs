@@ -1,6 +1,9 @@
 mod command_error;
 mod declared_now;
 mod dispatch;
+mod fatal_listing_line;
+#[cfg(test)]
+mod fatal_listing_line_tests;
 mod forget;
 mod held_open_said;
 #[cfg(test)]

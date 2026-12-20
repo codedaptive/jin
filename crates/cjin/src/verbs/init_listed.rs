@@ -1,3 +1,4 @@
+use super::fatal_listing_line::fatal_listing_line;
 use crate::context::open_context_with;
 use crate::store_call::StoreCall;
 use crate::with_store::with_store;
@@ -25,8 +26,8 @@ pub(crate) fn listed_test_files(ting: &(dyn Ting + Sync), known: &BTreeSet<Strin
     runners.finish();
     let (tests, _, _, refused) = found?;
     remember(&ctx, &refused, &call)?;
-    if let Some((_, message)) = &refused.fatal {
-        return Ok((BTreeSet::new(), vec![format!("a runner's listing failed: {message}")], Unplaced::new()));
+    if let Some((source, message)) = &refused.fatal {
+        return Ok((BTreeSet::new(), vec![fatal_listing_line(source, message)], Unplaced::new()));
     }
     let mut files = BTreeSet::new();
     let mut unplaced = Unplaced::new();
