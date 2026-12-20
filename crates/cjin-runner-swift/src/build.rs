@@ -1,6 +1,6 @@
 use crate::{Package, Swift, shown};
 use cjin_cases::RunnerConfig;
-use std::{collections::{BTreeMap, BTreeSet}, sync::atomic::Ordering};
+use std::collections::{BTreeMap, BTreeSet};
 
 pub(super) type Untracked = BTreeMap<String, BTreeSet<String>>;
 pub(super) type Build = (BTreeMap<String, String>, Untracked);
@@ -22,11 +22,10 @@ impl Swift<'_> {
         }
         let scratch = self.scratch(&package.root)?.to_string_lossy().into_owned();
         self.builds.prune(&package.root, &now).map_err(|e| format!("4:{scratch}: {e}"))?;
-        let jobs = self.jobs.load(Ordering::Relaxed).max(1).to_string();
         let cwd = self.ctx.evaluator.top().join(&package.root);
         let mut command = std::process::Command::new(&swift);
         let cache = self.cache_path()?;
-        command.args(["build", "--build-tests", "--scratch-path", &scratch, "--cache-path", &cache, "--jobs", &jobs]).current_dir(&cwd);
+        command.args(["build", "--build-tests", "--scratch-path", &scratch, "--cache-path", &cache]).current_dir(&cwd);
         let done = cjin_runner::run_build(&mut command, reason)
             .map(|_| (before, untracked))
             .map_err(|e| match e.strip_prefix("1:") {

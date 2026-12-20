@@ -82,7 +82,6 @@ pub struct Swift<'a> {
     covers: Mutex<BTreeMap<(String, String), (Vec<Row>, BTreeSet<String>)>>,
     placed: Mutex<BTreeMap<String, BTreeMap<String, Vec<Declaration>>>>,
     built: Mutex<BTreeMap<String, Result<Build, String>>>,
-    jobs: AtomicUsize,
     builds: TestBuilds,
     notes: Mutex<BTreeSet<String>>,
     driver: OnceLock<String>,
@@ -96,12 +95,12 @@ pub const UNTRACED: &str = "swift: SwiftPM starts its own sandbox, which Jin doe
     built from.";
 
 impl<'a> Swift<'a> {
-    pub fn new(ctx: Execution<'a>, ting: Option<&'a (dyn Ting + Sync)>, jobs: usize) -> Self {
+    pub fn new(ctx: Execution<'a>, ting: Option<&'a (dyn Ting + Sync)>, _jobs: usize) -> Self {
         Swift {
             builds: TestBuilds::new(ctx.state, ctx.evaluator.top(), None),
             ctx, ting, ting_failed: OnceLock::new(), packages: Mutex::default(),
             listings: Mutex::default(), covers: Mutex::default(), placed: Mutex::default(),
-            built: Mutex::default(), jobs: AtomicUsize::new(jobs.max(1)),
+            built: Mutex::default(),
             notes: Mutex::default(), driver: OnceLock::new(),
             unplaced_holders: Mutex::default(), planning: false,
         }
@@ -193,8 +192,7 @@ impl<'a> Swift<'a> {
         Ok(package)
     }
 
-    pub fn prepare(&self, cases: &[(TestCase, Vec<String>)], jobs: usize) -> Result<(), String> {
-        self.jobs.store(jobs.max(1), Ordering::Relaxed);
+    pub fn prepare(&self, cases: &[(TestCase, Vec<String>)], _jobs: usize) -> Result<(), String> {
         let mut wanted = BTreeMap::new();
         for (case, _) in cases {
             let Some(runner) = self.ctx.config.runner(&case.runner).filter(|r| r.kind == "swift") else { continue };

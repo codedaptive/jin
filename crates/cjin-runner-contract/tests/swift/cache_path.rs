@@ -42,6 +42,10 @@ fn two_folders_pass_one_cache_path_under_the_state_that_outlives_the_run() {
         drop(runner);
 
         let calls = fs::read_to_string(&log).unwrap();
+        let builds: Vec<Vec<&str>> = calls.lines().map(|line| line.split_whitespace().collect::<Vec<_>>())
+            .filter(|words| words.get(1) == Some(&"build")).collect();
+        assert_eq!(builds.len(), 1, "{calls}");
+        assert!(!builds[0].iter().any(|word| word.starts_with("--jobs") || word.starts_with("-j")), "prove's --jobs 1 reached swift build: {calls}");
         let mut folder_cache = None;
         for line in calls.lines() {
             let words: Vec<_> = line.split_whitespace().collect();
