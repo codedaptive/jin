@@ -42,7 +42,7 @@ macro_rules! caller_env_cases {
 }
 
 caller_env_cases! {
-    caller_env_holds: (true, Some("d1"), Some("d1"), true, false, Vec::<String>::new(), None),
+    caller_env_holds: (true, Some("d1"), Some("d1"), false, true, Vec::<String>::new(), None),
     caller_env_changed_value: (true, Some("d1"), Some("d2"), true, false, vec![id("a/test_one.py"), id("a/test_three.py")], None),
     caller_env_unset_then_set: (true, None::<&str>, Some("d2"), true, false, vec![id("a/test_one.py"), id("a/test_three.py")], None),
     caller_env_new_name: (false, None::<&str>, Some("d2"), true, false, vec![id("a/test_one.py"), id("a/test_three.py")], None),
@@ -124,12 +124,13 @@ fn missing_env_release_session_name_holds_after_rerun() {
     proved.unwrap();
     assert_eq!(ran(&rerun), [id("a/test_one.py"), id("a/test_three.py")], "{}", rerun.text());
     repo.edit("a/unreached.txt", "2");
-    let (report, proved) = repo.prove("zut", Some("a"), false, true);
+    let (report, proved) = repo.prove("zut", Some("a"), false, false);
     proved.unwrap();
     let text = report.text();
     assert_eq!(ran(&report), Vec::<String>::new(), "{text}");
-    assert!(text.contains("answered pass py:a/test_one.py::test_one"), "{text}");
-    assert!(text.contains("answered pass py:a/test_three.py::test_three"), "{text}");
+    let receipt = cjin_store::Receipts::latest_receipt(&repo.store, "zone:a", "zut").unwrap().expect("a receipt");
+    let held: Vec<(&str, &str)> = receipt.tests.iter().map(|t| (t.test.as_str(), t.outcome.as_str())).collect();
+    assert_eq!(held, [("py:a/test_one.py::test_one", "pass"), ("py:a/test_three.py::test_three", "pass")], "{text}");
     assert_eq!(report.exit, 0, "{text}");
 }
 

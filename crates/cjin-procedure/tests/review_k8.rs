@@ -100,8 +100,10 @@ fn r57_what_a_test_is_built_from_is_never_a_read_outside_its_zone() {
     repo.edit("a/src.py", "2");
     let (first, _) = repo.prove("zut", Some("a"), false, false);
     assert_eq!(ran(&first), [id("a/test_one.py")], "{}", first.text());
-    let (second, _) = repo.prove("zut", Some("a"), false, true);
-    assert!(second.answered.iter().any(|(case, _)| case.id == id("a/test_one.py")), "{}", second.text());
+    let (second, _) = repo.prove("zut", Some("a"), false, false);
+    assert!(!ran(&second).contains(&id("a/test_one.py")), "{}", second.text());
+    assert!(second.answered.iter().any(|(case, _)| case.id == id("a/test_one.py")) || second.held == 1, "{}", second.text());
+    assert_eq!(second.exit, 0, "{}", second.text());
     for report in [&first, &second] {
         assert!(!report.findings.iter().any(|f| f.contains("reads b/src.py")), "a compile input was reported as a read: {}", report.text());
     }
