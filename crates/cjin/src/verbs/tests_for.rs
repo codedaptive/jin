@@ -1,6 +1,7 @@
 use super::level_filter::level_filter;
 use super::read_files::read_files;
 use super::stored_place::stored_place;
+use super::tests_for_said::tests_for_said;
 use crate::missing_reads::MissingReads;
 use crate::store_call::StoreCall;
 use crate::with_store::with_store;
@@ -8,9 +9,8 @@ use ccsrv_db::OpenMode;
 use cjin_nodes::Tree;
 use cjin_procedure::Declared;
 use cjin_rows::{RowSource, WT};
-use cjin_store::{Observations, Unusable};
-use serde_json::{json, Value};
-use std::collections::{BTreeMap, BTreeSet};
+use serde_json::json;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 pub(crate) fn tests_for(args: &[String]) -> i32 {
     let json_out = args.iter().any(|a| a == "--json");
@@ -38,22 +38,35 @@ fn lookup(files: &[&String], level: Option<&str>, json: bool) -> Result<(String,
             let row = ctx.evaluator.now(WT, file.trim_start_matches("./"));
             (row.name, row.hash)
         }).collect();
-        let files = read_files(db, &rows, &call)?;
-        if files.stored.is_empty() {
-            return Ok(tests_for_said(&[], &files.not_known, 0, json));
-        }
         let ting = cjin_ting_cli::CliTing::from_env(&ctx.repo.top);
         let reads = MissingReads::new(db, &call);
         let events = |_| (Default::default(), false);
         let runners = crate::runners::Runners::new(&ctx, &ctx.evaluator, &reads, &events, &ting, 1, true);
-        let mut known = BTreeMap::new();
-        let ids = files.stored.iter().map(|(_, test, _)| test).collect::<BTreeSet<_>>();
-        let count = ids.len();
-        for test in ids {
-            let Some((file, product)) = stored_place(&config.runners, &runners, test)? else { continue };
-            known.insert(test.clone(), (file, product));
-        }
-        let unplaced = count - known.len();
+        let mut places = BTreeMap::new();
+        let mut observations = HashMap::new();
+        let files = read_files(db, &rows, &call, &mut |entries| {
+            let mut fresh = Vec::new();
+            for (test, _) in entries {
+                if places.contains_key(test) {
+                    continue;
+                }
+                let place = stored_place(&config.runners, &runners, test)?;
+                if call.unusable() {
+                    return Ok(());
+                }
+                places.insert(test.clone(), place);
+                fresh.push(test.clone());
+            }
+            if !fresh.is_empty() {
+                observations.extend(db.observations_of(&fresh)?);
+            }
+            Ok(())
+        })?;
+        let ids: BTreeSet<_> = files.stored.iter().map(|(_, test, _)| test).collect();
+        let known: BTreeMap<_, _> = ids.iter().filter_map(|&test| {
+            places.remove(test).flatten().map(|place| (test.clone(), place))
+        }).collect();
+        let unplaced = ids.len() - known.len();
         if known.is_empty() {
             return Ok(tests_for_said(&[], &files.not_known, unplaced, json));
         }

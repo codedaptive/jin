@@ -37,6 +37,9 @@ mod not_known_all;
 #[cfg(test)]
 mod not_known_all_tests;
 mod not_known_reason;
+mod reason_word;
+#[cfg(test)]
+mod reason_word_tests;
 mod own_uses;
 mod problem;
 mod problem_report;
