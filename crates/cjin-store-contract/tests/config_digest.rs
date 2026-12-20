@@ -63,6 +63,29 @@ fn caller_env_unchanged() {
 }
 
 #[test]
+fn caller_env_name_with_equals_is_refused() {
+    for (name, with_config) in [("=config_digest", false), ("A=B", false), ("=config_digest", true), ("A=B", true)] {
+        both(|db| {
+            let receipt = proof(name);
+            let env: CallerEnv = [(name.into(), Digest("d1".into()))].into();
+            let result = if with_config {
+                db.save_receipt_with_config(&receipt, &env, "cfg1")
+            } else {
+                db.save_receipt_with_caller_env(&receipt, &env)
+            };
+            assert!(matches!(&result, Err(error) if error.starts_with(cjin_store::REFUSED_RECEIPT)),
+                "name={name:?}, with_config={with_config}: {result:?}");
+            assert_eq!(db.receipt(&receipt.id()), Ok(None));
+            assert_eq!(db.caller_env_of_receipt(&receipt.id()), Ok(None));
+            assert_eq!(db.config_digest_of_receipt(&receipt.id()), Ok(None));
+            let after = proof("after");
+            let plain: CallerEnv = [("A".into(), Digest("d1".into()))].into();
+            assert_eq!(db.save_receipt_with_caller_env(&after, &plain), Ok(after.id()));
+        });
+    }
+}
+
+#[test]
 fn delete() {
     both(|db| {
         let result = db.save_run(&run("k", "pass", &[])).unwrap();
