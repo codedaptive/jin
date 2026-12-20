@@ -56,6 +56,20 @@ impl Runner for ListingPending {
 }
 
 #[test]
+fn untraced_listing_kept_through_a_placement_restart() {
+    let mut repo = Repo::new();
+    repo.untraced_once.push("py:a".into());
+    repo.placement_error = Some(cjin_ting::TingError::TooOld("0.9".into()));
+    let (report, result) = repo.prove_on_clock(&AtomicU64::new(29));
+    result.unwrap();
+    assert!(report.wide.is_some());
+    assert!(report.slower_paths.contains(&SlowerPath {
+        reason: SlowerReason::Untraced, met: Duration::from_secs(29),
+    }));
+    assert!(report.slower_paths.iter().any(|path| path.reason == SlowerReason::TingNotReady));
+}
+
+#[test]
 fn slower_path_untraced_listing() {
     let repo = Repo::new();
     repo.with_world(|world| {
