@@ -4,6 +4,8 @@ mod config_fault_tests;
 mod default_levels;
 #[cfg(test)]
 mod default_levels_tests;
+#[cfg(test)]
+mod state_folder_tests;
 mod tool_copies;
 #[cfg(test)]
 mod tool_copies_tests;
@@ -21,6 +23,7 @@ use cjin_repo::Repository;
 use cjin_repo_git::{open_repo, Git};
 use cjin_tree::CommitTree;
 use std::collections::BTreeSet;
+use std::ffi::OsString;
 use std::path::Path;
 use std::path::PathBuf;
 
@@ -86,16 +89,30 @@ pub(crate) fn open_context_with(write: bool, config: Option<JinConfig>) -> Resul
 }
 
 pub(crate) fn state_folder() -> Result<PathBuf, String> {
-    if let Some(dir) = std::env::var_os("CJIN_STATE_DIR").filter(|d| !d.is_empty()) {
+    state_folder_from(
+        std::env::var_os("CJIN_STATE_DIR"),
+        std::env::var_os("XDG_STATE_HOME"),
+        std::env::var_os("HOME"),
+        std::env::var_os("LOCALAPPDATA"),
+    )
+}
+
+fn state_folder_from(
+    state_dir: Option<OsString>,
+    xdg_state: Option<OsString>,
+    home: Option<OsString>,
+    local_app_data: Option<OsString>,
+) -> Result<PathBuf, String> {
+    if let Some(dir) = state_dir.filter(|d| !d.is_empty()) {
         return Ok(PathBuf::from(dir));
     }
     let base = if cfg!(windows) {
-        std::env::var_os("LOCALAPPDATA").map(PathBuf::from)
+        local_app_data.map(PathBuf::from)
     } else {
-        std::env::var_os("XDG_STATE_HOME")
+        xdg_state
             .map(PathBuf::from)
             .filter(|p| p.is_absolute())
-            .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/state")))
+            .or_else(|| home.map(|h| PathBuf::from(h).join(".local/state")))
     };
     base.map(|b| b.join("ccjin")).ok_or_else(|| "4:No home folder for the database; set CJIN_STATE_DIR.".into())
 }
