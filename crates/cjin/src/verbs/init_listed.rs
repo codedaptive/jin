@@ -26,8 +26,8 @@ pub(crate) fn listed_test_files(ting: &(dyn Ting + Sync), known: &BTreeSet<Strin
     runners.finish();
     let (tests, _, _, refused) = found?;
     remember(&ctx, &refused, &call)?;
-    if let Some((source, message)) = &refused.fatal {
-        return Ok((BTreeSet::new(), vec![fatal_listing_line(source, message)], Unplaced::new()));
+    if let Some(fatal) = &refused.fatal {
+        return Ok((BTreeSet::new(), vec![fatal_listing_line(fatal)], Unplaced::new()));
     }
     let mut files = BTreeSet::new();
     let mut unplaced = Unplaced::new();

@@ -15,7 +15,8 @@ fn fatal_listing_line_prints_the_message_not_the_source() {
             "a runner's listing failed: 4:runner could not start",
         ),
     ] {
-        let actual = fatal_listing_line(source, message);
+        let pair = (source.to_owned(), message.to_owned());
+        let actual = fatal_listing_line(&pair);
         assert_eq!(actual, expected, "source: {source}");
         assert!(!actual.contains(source), "source: {source}, actual: {actual}");
     }
