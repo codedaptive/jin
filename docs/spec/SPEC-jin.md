@@ -1642,7 +1642,8 @@ record it cannot read, a database it cannot open, a database a newer Jin wrote, 
   - Such failures are a query, a lock, or a read or write of the store's files that fails.
   - This holds wherever the failure is met, including while reading a test's older entries after its newest one
     decided.
-  - A damaged record is not such a failure. That record alone is missing, as above, and the store stays usable.
+  - A damaged record is not such a failure. That record is missing, as above, and so is every record the damage
+    keeps Jin from reading, such as each one stored later in a damaged block; the store stays usable.
   - Which entry of a test decides its result never turns a failed store back into a usable one.
 - **Each call says it once,** naming what it could not use and why. It is never exit 4.
 
