@@ -116,6 +116,22 @@ fn item_3_committing_the_declarations_selects_nothing() {
 }
 
 #[test]
+fn item_3_no_upstream_takes_the_change_against_the_fork_point_from_develop() {
+    let repo = Repo::new("[[runner]]\nname='py'\nkind='pytest'\nprogram='/opt/homebrew/bin/python3'\nroots=['tests']\n\n[[zone]]\nname='shop'\npaths=['shop', 'tests']\n");
+    repo.write("pytest.ini", "[pytest]\naddopts = --disable-plugin-autoload --assert=plain\n");
+    raw(&repo, "shop/__init__.py", "");
+    raw(&repo, "shop/cart.py", "def total(prices):\n    return sum(prices)\n");
+    repo.write("tests/test_cart.py", "from shop.cart import total\n\n\ndef test_total():\n    assert total([1, 2]) == 3\n");
+    repo.commit();
+    repo.git(&["branch", "develop"]);
+    raw(&repo, "shop/cart.py", "def total(prices):\n    return sum(prices, 0)\n");
+    repo.commit();
+    let text = repo.text(&["prove", "--level", "zut"], 0);
+    assert!(text.contains("1 ran"), "{text}");
+    assert!(text.lines().any(|l| l.starts_with("ran") && l.contains("test_total")), "{text}");
+}
+
+#[test]
 fn items_4_5_a_swift_package_with_no_jin_toml_and_a_failed_build() {
     let repo = super::swift::package("");
     fs::remove_file(repo.root.join("jin.toml")).unwrap();
