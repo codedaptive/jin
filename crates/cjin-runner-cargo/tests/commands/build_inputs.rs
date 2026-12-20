@@ -1,7 +1,6 @@
 // codechi:test rit
 use super::*;
 use cjin_runner::RunError;
-use cjin_store::BuildReads;
 use cjin_tracer::{Process, Traced};
 use store_memory::Memory;
 
@@ -52,7 +51,7 @@ fn script_run_storing(read: &str, expected: Option<&str>, stored: &[cjin_rows::R
     rebuild::cached(&store, &fresh, &fresh, |unit| {
         let mut rows = vec![evaluator.now(WT, "program-input")];
         rows.extend(stored.iter().cloned());
-        store.save_build_reads(unit, &cjin_rows::blob_id(b"built"), &rows).unwrap();
+        super::command_fixture::record(&alias.join("debug/the-program"), unit, &cjin_rows::blob_id(b"built"), &rows);
         vec![]
     });
     let tracer = tracer_fake::Fake::new([build, Traced::default()]);

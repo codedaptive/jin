@@ -2,8 +2,8 @@
 use super::artifacts::{report, run_fixture};
 use cjin_rows::{blob_id, Row, WT};
 use cjin_runner::{RunError, Runner};
-use super::mixed::{covers_hidden, mixed};
 use cjin_store::BuildReads;
+use super::mixed::{covers_hidden, mixed};
 #[test]
 fn a_program_whose_stored_build_reads_changed_stays_a_refusal() {
     run_fixture(|runner, case, _, outside| {
@@ -14,8 +14,8 @@ fn a_program_whose_stored_build_reads_changed_stays_a_refusal() {
             assert!(matches!(&result, Err(RunError::Pending { fault: None, message, .. })
                 if message.contains("stored build reads changed")), "gone={gone}: {result:?}");
         }
-    }, |_, outside, store, unit, _| {
-        store.save_build_reads(unit, &blob_id(b"built"), &[Row::new(WT, "b/main.rs", blob_id(b"source"))]).unwrap();
+    }, |_, outside, _, unit, _| {
+        super::command_fixture::record(&outside.join("debug/the-program"), unit, &blob_id(b"built"), &[Row::new(WT, "b/main.rs", blob_id(b"source"))]);
         vec![report(&outside.join("debug/the-program")); 2]
     });
 }

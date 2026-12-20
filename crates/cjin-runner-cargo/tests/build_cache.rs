@@ -147,6 +147,22 @@ fn cold_build_lists_and_runs_every_harness() {
 }
 
 #[test]
+fn unchanged_path_unit_is_reused_with_a_new_store() {
+    if rerun_with_cargo("unchanged_path_unit_is_reused_with_a_new_store") { return; }
+    let dir = tempfile::tempdir().unwrap();
+    let (top, _, state, sha) = fixture(dir.path());
+    let first_store = Memory::default();
+    build(&top, &state, Some(&sha), Some(&first_store));
+    let second_store = Memory::default();
+    build_before_finish(&top, &state, Some(&sha), Some(&second_store), |work| {
+        assert_eq!(
+            fs::metadata(artifact(work, "two")).unwrap().modified().unwrap(),
+            fs::metadata(artifact(&workspace_cache(&state).join(&sha), "two")).unwrap().modified().unwrap(),
+        );
+    });
+}
+
+#[test]
 fn build_cache_reuses_and_verifies_ancestor_builds() {
     if rerun_with_cargo("build_cache_reuses_and_verifies_ancestor_builds") { return; }
     for (case, old_input) in [("changed", false), ("older_input", true)] {

@@ -1,3 +1,5 @@
+use super::{compiled_inputs::artifact_rows, unit_record::UnitRecord, unit_trace::Trace};
+use std::path::Path;
 use super::{kept_build_reads::kept_build_reads, units_untracked::UnitsUntracked, untracked_rows::untracked_rows};
 use super::{compilation::Compilation, key::key, owner::owner, Cargo};
 use super::{build_files::BuildFiles, combined::combined, held_readers_of::held_readers_of};
@@ -7,9 +9,9 @@ use serde_json::Value;
 use std::{collections::{BTreeMap, BTreeSet}, time::SystemTime};
 
 impl Cargo<'_> {
-    pub(super) fn verify(&self, units: &[Compilation], trace: &Traced, unseen: bool, started: SystemTime, meta: &Value)
+    pub(super) fn verify(&self, units: &[Compilation], trace: &Traced, unseen: bool, started: SystemTime, meta: &Value, workspace: &Path)
         -> Result<(BTreeSet<String>, BTreeSet<String>, UnitsUntracked), String> {
-        let store = self.reads.ok_or("no build store")?;
+        self.reads.ok_or("no build store")?;
         let mut unobserved = BTreeSet::new();
         let mut missing = BTreeSet::new();
         let mut gaps = BTreeSet::new();
@@ -50,11 +52,10 @@ impl Cargo<'_> {
         let target = std::path::Path::new(meta["target_directory"].as_str().ok_or("missing target directory")?);
         for (index, (unit, mut kinds)) in units.iter().zip(paths).enumerate() {
             let identity = key(&unit.message, evaluator.top(), target);
-            let prior = self.store.build_reads(store, &identity, &unit.hash);
-            let prior = prior.filter(|rows| !rows.is_empty()
+            let prior = self.store.recorded(&unit.image, &identity, &unit.hash);
+            let prior = prior.filter(|(rows, _)| !rows.is_empty()
                 && rows.iter().all(|r| evaluator.current(r) == r.hash));
-            if let Some(rows) = prior.as_ref().filter(|_| unit.fresh) {
-                let readers = self.store.held_readers(&identity, &unit.hash).unwrap_or_default();
+            if let Some((rows, readers)) = prior.as_ref().filter(|_| unit.fresh) {
                 seen[index].extend(untracked_rows(rows, self.ctx.tracked, evaluator).into_iter()
                     .map(|name| (name.to_owned(), readers.get(name).unwrap_or(&unit.package).clone())));
                 untracked[index].extend(seen[index].iter()
@@ -63,7 +64,7 @@ impl Cargo<'_> {
             }
             let script = unit.message["target"]["kind"][0] == "custom-build";
             if unit.fresh && (!script || kinds.is_empty()) {
-                if let Some(rows) = prior {
+                if let Some((rows, _)) = prior {
                     inputs_by_unit[index] = rows.to_vec();
                 } else {
                     missing.insert(unit.package.clone());
@@ -73,6 +74,12 @@ impl Cargo<'_> {
             if kinds.is_empty() {
                 if !unseen {
                     return Err(format!("no compiler trace for {}", unit.image.display()));
+                }
+                if let Some(rows) = artifact_rows(&unit.message, workspace, target, evaluator, self.ctx.tracked)? {
+                    self.store.record(&unit.image, UnitRecord {
+                        unit: identity.clone(), artifact: unit.hash.clone(), trace: Trace::Untraced,
+                        rows, readers: BTreeMap::new(),
+                    })?;
                 }
                 unobserved.insert(identity);
                 continue;
@@ -105,25 +112,26 @@ impl Cargo<'_> {
                 return Err(format!("{file} changed during the Cargo build"));
             }
             if script && unit.fresh {
-                let Some(prior) = prior else {
+                let Some((prior, _)) = prior else {
                     missing.insert(unit.package.clone());
                     continue;
                 };
                 rows.extend_from_slice(&prior);
             }
             inputs_by_unit[index] = rows;
-            save.push((identity, &unit.hash, index));
+            save.push((identity, index));
         }
         if missing.is_empty() {
             self.notes.lock().unwrap_or_else(|e| e.into_inner()).extend(gaps);
             let all = seen.iter().flat_map(BTreeMap::keys).cloned().collect();
-            for (unit, hash, index) in save {
-                if let Some(rows) = kept_build_reads(index, &edges, &inputs_by_unit, &all) {
-                    self.store.save_build_reads(store, &unit, hash, &rows);
-                } else {
-                    let readers = held_readers_of(index, &edges, &seen);
-                    self.store.hold_build_reads(&unit, hash, &combined(index, &edges, &inputs_by_unit), readers);
-                }
+            for (unit, index) in save {
+                let (rows, readers) = match kept_build_reads(index, &edges, &inputs_by_unit, &all) {
+                    Some(rows) => (rows, BTreeMap::new()),
+                    None => (combined(index, &edges, &inputs_by_unit), held_readers_of(index, &edges, &seen)),
+                };
+                self.store.record(&units[index].image, UnitRecord {
+                    unit, artifact: units[index].hash.clone(), trace: Trace::Traced, rows, readers,
+                })?;
             }
         } else {
             missing.extend(units.iter().filter(|u| !u.fresh).map(|u| u.package.clone()));

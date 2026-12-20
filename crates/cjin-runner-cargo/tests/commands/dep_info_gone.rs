@@ -58,21 +58,22 @@ fn dep_info_gone(listing: bool, restored: bool) {
         if !listing && restored {
             assert!(traced.len() >= 4, "expected the test to run after the rebuild: {traced:?}");
         }
-    }, |first, _, store, _, [build, _]| {
-        use cjin_store::BuildReads;
+    }, |first, _, _, _, [build, _]| {
         let harness = first.join("debug/suite-a");
         script(&harness, r#"case "$*" in
   "--list --format terse") echo 'one: test' ;;
   "--list --ignored --format terse") : ;;
   *) exit 1 ;;
 esac"#);
-        let hash = cjin_rows::blob_id(&fs::read(harness).unwrap());
         let top = fixture_top();
         for line in build.output.lines() {
+            let message: serde_json::Value = serde_json::from_str(line).unwrap();
+            let image = Path::new(message["executable"].as_str().unwrap());
+            let hash = cjin_rows::blob_id(&fs::read(image).unwrap());
             let normalized = line.replace(first.to_str().unwrap(), "$TARGET").replace(top.to_str().unwrap(), "$TOP");
             let key = format!("{}linked-unit:{normalized}", cjin_store::CARGO_EVIDENCE);
             let rows = [cjin_rows::Row::new(WT, "missing", cjin_rows::ABSENT)];
-            store.save_build_reads(&key, &hash, &rows).unwrap();
+            super::command_fixture::record(image, &key, &hash, &rows);
         }
         let run = Traced { code: Some(0), output: "test one ... ok\ntest result: ok. 1 passed; 0 failed".into(), ..Default::default() };
         vec![build.clone(), run.clone(), run]

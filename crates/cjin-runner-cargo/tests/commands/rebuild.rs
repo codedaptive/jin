@@ -188,10 +188,66 @@ fn matching_product_registers_its_inputs_and_rechecks_undeclared_reads() {
     }, |_, dir, store, unit, [a,b]| {
         let hash = cjin_rows::blob_id(b"built");
         store.learn_program("r:a/test/suite::one", "b/bin/the-program").unwrap();
-        store.save_build_reads(unit, &hash, &[cjin_rows::Row::new(WT, "hidden", cjin_rows::ABSENT)]).unwrap();
+        super::command_fixture::record(&dir.join("debug/the-program"), unit, &hash, &[cjin_rows::Row::new(WT, "hidden", cjin_rows::ABSENT)]);
         let run = artifacts::report(&dir.join("debug/the-program"));
         vec![run.clone(), a.clone(), recompiled(b), run]
     });
+}
+
+#[test]
+fn damaged_unit_record_forces_a_traced_rebuild_despite_matching_store_rows() {
+    let Some(dir) = fixture() else { return };
+    let top = dir.join("work");
+    let output = work_folder(&dir, &top, "a");
+    let (commands, fresh) = artifacts::workspace(&top, "a", &output);
+    script(&top.join("rustc"), "echo 'host: test-target'");
+    script(&top.join("cargo"), &format!("if [[ $1 == clean ]]; then exit 0; fi\ncase \"$*\" in\n{commands}\n*) exit 1 ;; esac"));
+    let store = Memory::default();
+    cached(&store, &fresh, &fresh, |_| vec![]);
+    for line in fresh.output.lines() {
+        let key = format!("{}linked-unit:{}", cjin_store::CARGO_EVIDENCE,
+            line.replace(output.to_str().unwrap(), "$TARGET").replace(top.to_str().unwrap(), "$TOP"));
+        store.save_build_reads(&key, &cjin_rows::blob_id(b"built"), &[cjin_rows::Row::new(WT, "missing", cjin_rows::ABSENT)]).unwrap();
+    }
+    fs::write(output.join("debug/the-program.cjin-unit"), "broken").unwrap();
+    let test = Traced { code: Some(0), output: "test one ... ok\ntest result: ok. 1 passed; 0 failed".into(), ..Default::default() };
+    let tracer = tracer_fake::Fake::new([fresh.clone(), recompiled(&fresh), test]);
+    let config = JinConfig { runners: vec![RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["a".into()], program: None }], ..Default::default() };
+    let evaluator = Evaluator::new(&top);
+    let ctx = Execution { config: &config, evaluator: &evaluator, state: &dir, tracer: &tracer, tracked: &Default::default(), events: None, tools: None };
+    let runner = Cargo::new(ctx).with_build_reads(&store);
+    let case = TestCase::parse("r:a/test/suite::one", &config.runners[0]).unwrap();
+    let result = runner.run(&case);
+    let calls = tracer.calls.lock().unwrap();
+    assert!(calls.len() >= 3 && calls[1].args.iter().any(|arg| arg == "build"), "{calls:?}");
+    assert_eq!(result.unwrap().outcome, "pass");
+}
+
+#[test]
+fn untraced_build_records_dep_info_inputs() {
+    let Some(dir) = fixture() else { return };
+    let top = dir.join("work");
+    let output = work_folder(&dir, &top, "a");
+    let (commands, fresh) = artifacts::workspace(&top, "a", &output);
+    script(&top.join("rustc"), "echo 'host: test-target'");
+    script(&top.join("cargo"), &format!("if [[ $1 == clean ]]; then exit 0; fi\ncase \"$*\" in\n{commands}\n*) exit 1 ;; esac"));
+    fs::write(output.join("debug/the-program.d"), format!("the-program: {}\n", top.join("a/main.rs").display())).unwrap();
+    let mut rebuilt = recompiled(&fresh);
+    rebuilt.processes.clear();
+    rebuilt.unseen.push("/x/tool (TraceForbidden)".into());
+    let tracer = tracer_fake::Fake::new([fresh, rebuilt, Traced::default()]);
+    let config = JinConfig { runners: vec![RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["a".into()], program: None }], ..Default::default() };
+    let evaluator = Evaluator::new(&top);
+    let store = Memory::default();
+    let ctx = Execution { config: &config, evaluator: &evaluator, state: &dir, tracer: &tracer, tracked: &["a/main.rs".to_owned()].into(), events: None, tools: None };
+    let runner = Cargo::new(ctx).with_build_reads(&store);
+    let case = TestCase::parse("r:a/test/suite::one", &config.runners[0]).unwrap();
+    let _ = runner.run(&case);
+    let record = fs::read(output.join("debug/the-program.cjin-unit"));
+    assert!(record.is_ok(), "{record:?}");
+    let record: serde_json::Value = serde_json::from_slice(&record.unwrap()).unwrap();
+    assert_eq!(record["trace"], "untraced");
+    assert!(record["rows"].as_array().unwrap().iter().any(|row| row[0] == WT && row[1] == "a/main.rs"), "{record}");
 }
 
 #[test]
@@ -203,7 +259,7 @@ fn a_worktree_alias_into_target_never_becomes_a_source_row() {
         let top = fixture_top();
         std::os::unix::fs::symlink(dir, top.join("alias")).unwrap();
         let row = Evaluator::new(&top).now(WT, "alias/tmp/scratch");
-        store.save_build_reads(unit, &cjin_rows::blob_id(b"built"), &[row]).unwrap();
+        super::command_fixture::record(&dir.join("debug/the-program"), unit, &cjin_rows::blob_id(b"built"), &[row]);
         store.learn_program("r:a/test/suite::one", "b/bin/the-program").unwrap();
         vec![artifacts::report(&dir.join("debug/the-program"))]
     });

@@ -17,7 +17,7 @@ impl Cargo<'_> {
         self.ctx.evaluator.forget();
         self.epoch.fetch_add(1, Ordering::SeqCst);
         let units = Compilation::from_output(meta, &trace.output)?;
-        let (missing, mut unobserved, untracked) = self.verify(&units, &trace, unseen, started, meta)?;
+        let (missing, mut unobserved, untracked) = self.verify(&units, &trace, unseen, started, meta, workspace)?;
         if !missing.is_empty() {
             let target = Path::new(meta["target_directory"].as_str().ok_or("missing target directory")?);
             unobserved.extend(units.iter().filter(|unit| missing.contains(&unit.package))

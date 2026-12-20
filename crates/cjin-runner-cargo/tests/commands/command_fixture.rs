@@ -3,7 +3,6 @@ use cjin_evaluator::Evaluator;
 use cjin_execution::Execution;
 use cjin_rows::WT;
 use cjin_runner_cargo::Cargo;
-use cjin_store::BuildReads;
 use cjin_tracer::Traced;
 use serde_json::json;
 use std::{env, fs, os::unix::fs::PermissionsExt, path::Path};
@@ -45,7 +44,14 @@ pub(super) fn fixture() -> Option<std::path::PathBuf> {
     Some(dir.into())
 }
 
-pub(super) fn cached(store: &Memory, first: &Traced, second: &Traced, runs: impl FnOnce(&str) -> Vec<Traced>) -> Vec<Traced> {
+pub(super) fn record(image: &Path, unit: &str, artifact: &str, rows: &[cjin_rows::Row]) {
+    let mut path = image.canonicalize().unwrap().into_os_string();
+    path.push(".cjin-unit");
+    let rows: Vec<_> = rows.iter().map(|row| json!([row.kind, row.name, row.hash])).collect();
+    fs::write(path, json!({"unit":unit,"artifact":artifact,"trace":"traced","rows":rows,"readers":{}}).to_string()).unwrap();
+}
+
+pub(super) fn cached(_store: &Memory, first: &Traced, second: &Traced, runs: impl FnOnce(&str) -> Vec<Traced>) -> Vec<Traced> {
     let mut key = String::new();
     for line in first.output.lines().chain(second.output.lines()) {
         let message: serde_json::Value = serde_json::from_str(line).unwrap();
@@ -54,7 +60,7 @@ pub(super) fn cached(store: &Memory, first: &Traced, second: &Traced, runs: impl
         let normalized = line.replace(target.to_str().unwrap(), "$TARGET").replace(top.to_str().unwrap(), "$TOP");
         key = format!("{}linked-unit:{normalized}", cjin_store::CARGO_EVIDENCE);
         let rows = [cjin_rows::Row::new(WT, "missing", cjin_rows::ABSENT)];
-        store.save_build_reads(&key, &cjin_rows::blob_id(b"built"), &rows).unwrap();
+        record(Path::new(message["executable"].as_str().unwrap()), &key, &cjin_rows::blob_id(b"built"), &rows);
     }
     runs(&key)
 }

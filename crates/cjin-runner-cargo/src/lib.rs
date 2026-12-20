@@ -75,6 +75,10 @@ mod trace_build;
 #[cfg(test)]
 mod trace_build_tests;
 mod provenance;
+mod unit_trace;
+mod unit_record;
+#[cfg(test)]
+mod unit_record_tests;
 mod owner;
 mod unit_reads;
 mod kept_build_reads;
