@@ -122,6 +122,11 @@ fn failed_save_keeps_the_old() {
         kept.sort();
         assert_eq!(kept, old, "{message}");
     }
+    let mem = Memory::default().with_deadline(Deadline::new(std::time::Duration::ZERO));
+    mem.save_runs(&[run("k", "fail", &[])]).unwrap();
+    let mem = mem.with_deadline(Deadline::new(Deadline::DEFAULT));
+    let result = mem.save_runs_replacing(&[run("k", "pass", &[])], &[("a".into(), vec!["k".into()])]);
+    assert!(result.as_ref().err().and_then(|error| Unusable::of(error)).is_some(), "memory: {result:?}");
 }
 
 #[test]
