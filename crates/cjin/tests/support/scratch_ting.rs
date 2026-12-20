@@ -22,6 +22,35 @@ impl ScratchTing {
         scratch
     }
 
+    #[allow(dead_code)]
+    pub fn marking() -> Self {
+        let scratch = Self { dir: tempfile::tempdir().unwrap() };
+        for folder in ["home", "ting", "jin", "bin"] {
+            fs::create_dir(scratch.dir.path().join(folder)).unwrap();
+        }
+        let root = scratch.dir.path().to_str().unwrap().replace('\'', "'\\''");
+        fs::write(scratch.wrapper(), format!(
+            "#!/bin/sh\nprintf '%s\\n' \"$@\" >> '{root}/marker'\nexit 2\n"
+        )).unwrap();
+        fs::set_permissions(scratch.wrapper(), fs::Permissions::from_mode(0o755)).unwrap();
+        scratch
+    }
+
+    #[allow(dead_code)]
+    pub fn marker(&self) -> Option<String> {
+        fs::read_to_string(self.dir.path().join("marker")).ok()
+    }
+
+    #[allow(dead_code)]
+    pub fn jin_state(&self) -> PathBuf {
+        self.dir.path().join("jin")
+    }
+
+    #[allow(dead_code)]
+    pub fn ting_state(&self) -> PathBuf {
+        self.dir.path().join("ting")
+    }
+
     pub fn wrapper(&self) -> PathBuf {
         self.dir.path().join("bin/ccting")
     }

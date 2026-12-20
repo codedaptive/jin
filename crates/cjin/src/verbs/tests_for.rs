@@ -37,10 +37,9 @@ fn lookup(files: &[&String], level: Option<&str>, json: bool) -> Result<(String,
             let row = ctx.evaluator.now(WT, file.trim_start_matches("./"));
             (row.name, row.hash)
         }).collect();
-        let ting = cjin_ting_cli::CliTing::from_env(&ctx.repo.top);
         let reads = MissingReads::new(db, &call);
         let events = |_| (Default::default(), false);
-        let runners = crate::runners::Runners::new(&ctx, &ctx.evaluator, &reads, &events, &ting, 1, true);
+        let runners = crate::runners::Runners::new(&ctx, &ctx.evaluator, &reads, &events, None, 1, true);
         tests_for_answer(
             db, db, &rows, &call,
             &mut |test| stored_place(&config.runners, &runners, test),
