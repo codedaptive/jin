@@ -1,13 +1,40 @@
 use super::{report_record::ReportRecord, resolve_read::resolve_read};
 use crate::{under_protected_folder, ReadKind, Unseen, UnseenWhy};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Component, Path, PathBuf};
 
 #[derive(Default)]
 struct Rustdoc {
     owners: BTreeSet<u32>,
-    children: BTreeSet<u32>,
+    parents: BTreeMap<u32, BTreeSet<u32>>,
+    traced: BTreeSet<u32>,
+    opaque: BTreeSet<u32>,
     created: BTreeSet<PathBuf>,
+}
+
+impl Rustdoc {
+    fn started_by_rustdoc(&self, owner: u32) -> bool {
+        let mut seen = BTreeSet::new();
+        let mut next: Vec<u32> = self.parents_of(owner).collect();
+        while let Some(pid) = next.pop() {
+            if self.owners.contains(&pid) {
+                return true;
+            }
+            let passes = self.traced.contains(&pid) && !self.opaque.contains(&pid);
+            if passes && seen.insert(pid) {
+                next.extend(self.parents_of(pid));
+            }
+        }
+        false
+    }
+
+    fn parents_of(&self, pid: u32) -> impl Iterator<Item = u32> + '_ {
+        self.parents.get(&pid).into_iter().flatten().copied()
+    }
+
+    fn parent_of(&mut self, child: u32, parent: u32) {
+        self.parents.entry(child).or_default().insert(parent);
+    }
 }
 
 fn origins(reports: &[(u32, Vec<ReportRecord>)]) -> Rustdoc {
@@ -16,15 +43,21 @@ fn origins(reports: &[(u32, Vec<ReportRecord>)]) -> Rustdoc {
         let mut rustdoc = false;
         for record in records {
             match record {
-                ReportRecord::Start { exe, .. } => {
+                ReportRecord::Start { exe, ppid } => {
+                    doc.parent_of(*owner, *ppid);
+                    doc.traced.insert(*owner);
+                    if under_protected_folder(exe) {
+                        doc.opaque.insert(*owner);
+                    }
                     rustdoc = exe.file_name().is_some_and(|name| name == "rustdoc");
                     if rustdoc {
                         doc.owners.insert(*owner);
                     }
                 }
-                ReportRecord::Exec { pid, .. } if rustdoc => {
-                    doc.children.insert(*pid);
+                ReportRecord::ArgumentsOnly => {
+                    doc.opaque.insert(*owner);
                 }
+                ReportRecord::Exec { pid, .. } => doc.parent_of(*pid, *owner),
                 ReportRecord::Read { base, path, kind: ReadKind::Create } if rustdoc => {
                     doc.created.insert(resolve_read(base, path));
                 }
@@ -46,13 +79,12 @@ pub(super) fn filter_arguments(reports: &mut [(u32, Vec<ReportRecord>)]) -> Vec<
     let mut unknown = BTreeSet::new();
     for (owner, records) in reports {
         let mut image = PathBuf::new();
-        let mut from_doc = false;
+        let from_doc = doc.started_by_rustdoc(*owner);
         let mut drop_reads = false;
         records.retain(|record| {
             match record {
-                ReportRecord::Start { exe, ppid } => {
+                ReportRecord::Start { exe, .. } => {
                     image.clone_from(exe);
-                    from_doc = doc.owners.contains(ppid) || doc.children.contains(owner);
                     drop_reads = false;
                 }
                 ReportRecord::ArgumentsOnly => {
