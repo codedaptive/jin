@@ -53,6 +53,12 @@ mod not_known_all;
 #[cfg(test)]
 mod not_known_all_tests;
 mod not_known_reason;
+mod observation_json;
+#[cfg(test)]
+mod observation_json_tests;
+mod observation_read;
+#[cfg(test)]
+mod observation_read_tests;
 mod own_uses;
 mod problem;
 mod problem_report;
@@ -96,6 +102,9 @@ mod unkept_tests;
 mod unlisted_line;
 #[cfg(test)]
 mod unlisted_line_tests;
+mod utc_millis;
+#[cfg(test)]
+mod utc_millis_tests;
 mod version_text;
 #[cfg(test)]
 mod version_text_tests;

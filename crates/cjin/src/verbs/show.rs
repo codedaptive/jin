@@ -5,14 +5,14 @@ use crate::with_store::with_store;
 use ccsrv_db::OpenMode;
 
 pub(crate) fn show(args: &[String]) -> i32 {
-    let result = match super::show_result::show_result(args) {
+    let (result, json) = match super::show_result::show_result(args) {
         Ok(result) => result,
         Err(refused) => return super::command_error(&refused),
     };
     let shown = (|| -> Result<String, String> {
         let ctx = open_context(false)?;
         let call = StoreCall::new(CallKind::Show);
-        with_store(&ctx, OpenMode::ReadOnly, &call, OnUnusable::Empty, &mut |db| super::shown::shown(db, result, call.unusable_reason()))
+        with_store(&ctx, OpenMode::ReadOnly, &call, OnUnusable::Empty, &mut |db| super::shown::shown(db, result, json, call.unusable_reason()))
     })();
     match shown {
         Ok(text) => crate::answer::answer(&text, 0),

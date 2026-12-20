@@ -32,6 +32,7 @@ fn every_method_reports_the_open_error() {
         ("build_reads", db.build_reads("unit", "artifact").err()),
         ("save_build_reads", db.save_build_reads("unit", "artifact", &[]).err()),
         ("observations_of", db.observations_of(&[]).err()),
+        ("observation_of", db.observation_of("id").err()),
         ("unsettled_among", db.unsettled_among(&[]).err()),
         ("output_for", db.output_for("id").err()),
         ("save_runs", db.save_runs(&[]).err()),
@@ -63,6 +64,6 @@ fn every_method_reports_the_open_error() {
         ("unclosed_calls", db.unclosed_calls().err()),
     ] {
         let err = error.expect(method);
-        assert_eq!(Unusable::of(&err).unwrap().reason, reason, "{method}");
+        assert_eq!(Unusable::of(&err).map(|problem| problem.reason), Some(reason.to_string()), "{method}");
     }
 }

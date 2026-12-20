@@ -1,5 +1,5 @@
 use super::UnusableStore;
-use cjin_store::{Observation, Observations, SavedRun, Unusable};
+use cjin_store::{Observation, Observations, SavedRun, StoredObservation, Unusable};
 use std::collections::{BTreeSet, HashMap};
 
 impl Observations for UnusableStore {
@@ -12,6 +12,10 @@ impl Observations for UnusableStore {
     }
 
     fn output_for(&self, _: &str) -> Result<Option<String>, String> {
+        Err(Unusable::new(self.0.clone()).to_string())
+    }
+
+    fn observation_of(&self, _: &str) -> Result<Option<StoredObservation>, String> {
         Err(Unusable::new(self.0.clone()).to_string())
     }
 
