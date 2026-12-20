@@ -1,6 +1,7 @@
 use crate::tool_fault::tool_fault;
 use crate::context::open_context;
 use crate::store_call::StoreCall;
+use crate::on_unusable::OnUnusable;
 use crate::with_store::with_store;
 use ccsrv_db::OpenMode;
 
@@ -11,7 +12,7 @@ pub(crate) fn show(args: &[String]) -> i32 {
     let shown = (|| -> Result<Vec<String>, String> {
         let ctx = open_context(false)?;
         let call = StoreCall::new();
-        with_store(&ctx, OpenMode::ReadOnly, &call, &mut |db| {
+        with_store(&ctx, OpenMode::ReadOnly, &call, OnUnusable::Empty, &mut |db| {
             Ok(db.findings()?.into_iter().filter_map(|(kind, message)| {
                 if kind != "listing" {
                     return Some(format!("{kind}: {message}"));
