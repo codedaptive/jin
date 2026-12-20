@@ -10,6 +10,7 @@ fn exit_ranking_cut_at_deadline() {
         (git, false, true, Err(git)),
         (stop.as_str(), true, true, Err("git rev-parse was stopped, with every process it started, because Jin was told to stop; it runs again on the next call.")),
         (git, true, true, Err(git)),
+        ("1:Cargo build failed: error[E0308]", true, true, Err("1:Cargo build failed: error[E0308]")),
         (bound.as_str(), true, true, Ok(bound.as_str())),
     ] {
         let result = bound_cut(error.into(), past, launched);

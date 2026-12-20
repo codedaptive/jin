@@ -6,13 +6,13 @@ use cjin_report::{Ran, Report};
 fn deadline_after_launch() {
     let args = ProveArgs::parse(&["--level", "zut"].map(String::from)).unwrap();
     let git = ToolFault::new("git", "the same command once git answers");
-    for (refusal, failed, remaining, faults, expected, expected_faults) in [
-        (Some("refused"), true, 2, vec![], 1, vec![]),
-        (Some("refused"), false, 2, vec![], 4, vec![ToolFault::internal()]),
-        (None, false, 2, vec![git.clone()], 4, vec![git]),
-        (None, true, 2, vec![], 1, vec![]),
-        (None, false, 2, vec![], 5, vec![]),
-        (None, false, 0, vec![], 5, vec![]),
+    for (refusal, failed, remaining, faults, expected, expected_faults, expected_findings) in [
+        (Some("refused"), true, 2, vec![], 1, vec![], vec!["git failed"]),
+        (Some("refused"), false, 2, vec![], 4, vec![ToolFault::internal()], vec!["git failed"]),
+        (None, false, 2, vec![git.clone()], 4, vec![git], vec!["git failed"]),
+        (None, true, 2, vec![], 1, vec![], vec!["git failed"]),
+        (None, false, 2, vec![], 5, vec![], vec!["git failed", "2 tests are left to run; repeat: cjin prove --level zut"]),
+        (None, false, 0, vec![], 5, vec![], vec!["git failed", "how many tests are left to run is not yet known; repeat: cjin prove --level zut"]),
     ] {
         let mut report = Report { refusal: refusal.map(str::to_owned), remaining, faults, ..Report::default() };
         if failed {
@@ -29,10 +29,6 @@ fn deadline_after_launch() {
         work_left(&mut report, "git failed".into(), &args);
         assert_eq!(report.exit, expected, "{refusal:?} failed={failed} remaining={remaining}");
         assert_eq!(report.faults, expected_faults, "{refusal:?} failed={failed} remaining={remaining}");
-        if expected == 5 && remaining > 0 {
-            assert_eq!(report.findings, ["git failed", &format!("{remaining} tests are left to run; repeat: cjin prove --level zut")]);
-        } else {
-            assert_eq!(report.findings, ["git failed"]);
-        }
+        assert_eq!(report.findings, expected_findings, "{refusal:?} failed={failed} remaining={remaining}");
     }
 }

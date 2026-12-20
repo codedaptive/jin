@@ -14,6 +14,9 @@ pub(super) fn work_left(report: &mut Report, cause: String, args: &ProveArgs) {
         }
         _ => {
             report.exit = 5;
+            if report.remaining == 0 {
+                report.total_unknown = true;
+            }
             if let Some(line) = repeat_line(args, report) {
                 report.findings.push(line);
             }

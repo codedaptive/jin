@@ -16,7 +16,7 @@ pub(super) fn base_from(first: &dyn Fn(&[&str]) -> Result<String, String>) -> Re
 }
 
 fn base_error(error: String, upstream: Option<&str>) -> Result<String, String> {
-    if cjin_runner::ended_by_stop(&error) {
+    if cjin_runner::ended_by_stop(&error) || cjin_runner::at_bound(&error) {
         return Err(error);
     }
     match upstream {

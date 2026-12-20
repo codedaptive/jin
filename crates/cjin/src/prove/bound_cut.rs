@@ -8,7 +8,7 @@ pub(super) fn bound_cut(error: String, past_bound: bool, launched: bool) -> Resu
     if !launched {
         return Err(crate::tool_fault::tool_fault("no-progress", "a longer --within, or none", detail));
     }
-    if detail.lines().any(|line| line.starts_with("tool fault:")) {
+    if error.starts_with("1:") || detail.lines().any(|line| line.starts_with("tool fault:")) {
         return Err(error);
     }
     Ok(detail.to_owned())
