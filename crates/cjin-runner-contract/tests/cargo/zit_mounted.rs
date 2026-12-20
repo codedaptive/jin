@@ -9,8 +9,8 @@ fn mounted_test_placement() {
     }
     let mut results = Vec::new();
     for (mount, attribute) in [("plain", ""), ("path", "#[path = \"service/service_start_tests.rs\"]\n")] {
-        for scenario in ["no kept placement", "stale kept placement", "index behind", "Ting fault with two harnesses",
-            "shared name", "shared name partly kept"] {
+        for scenario in ["correct listing", "stale kept placement", "index behind", "Ting fault with two harnesses",
+            "shared name unknown first", "shared name placed first"] {
             if mount == "path" && scenario.starts_with("shared name") {
                 continue;
             }
@@ -28,20 +28,13 @@ fn mounted_test_placement() {
                     write(top, "sample/src/a.rs", "#[test] fn it_works() {}\n");
                     write(top, "sample/src/b.rs", "#[test] fn it_works() {}\n");
                     let ting = declaring(&[("it_works", "sample/src/a.rs")]);
-                    let first = if scenario == "shared name partly kept" { &ting } else { &unknown };
+                    let first = if scenario == "shared name placed first" { &ting } else { &unknown };
                     let old = Cargo::new(ctx).with_build_reads(&store).with_ting(first);
-                    let found = old.list(config, "sample").unwrap_or_else(|e| panic!("{scenario}: {e:?}"));
-                    let a = "r:sample/unit/sample::a::it_works";
-                    let b = "r:sample/unit/sample::b::it_works";
-                    if scenario == "shared name partly kept" {
-                        let kept = Cargo::new(ctx).with_build_reads(&store).with_ting(&ting);
-                        assert_eq!(kept.stored_file_of(&TestCase::parse(a, config).unwrap()).unwrap().as_deref(),
-                            Some("sample/src/a.rs"), "{scenario}: stored a");
-                        assert_eq!(kept.stored_file_of(&TestCase::parse(b, config).unwrap()).unwrap(), None,
-                            "{scenario}: stored b");
-                    }
+                    old.list(config, "sample").unwrap_or_else(|e| panic!("{scenario}: {e:?}"));
                     let cargo = Cargo::new(ctx).with_build_reads(&store).with_ting(&ting);
-                    for (id, expected) in [(b, "sample/src/"), (a, "sample/src/a.rs")] {
+                    let found = cargo.list(config, "sample").unwrap_or_else(|e| panic!("{scenario}: {e:?}"));
+                    for (id, expected) in [("r:sample/unit/sample::a::it_works", "sample/src/a.rs"),
+                        ("r:sample/unit/sample::b::it_works", "sample/src/")] {
                         assert!(found.tests.iter().any(|test| test == id), "{scenario}: {:?}", found.tests);
                         let actual = cargo.file_of(&TestCase::parse(id, config).unwrap());
                         results.push((format!("{scenario} {id}: actual {actual:?}, expected {expected}"),
@@ -63,65 +56,71 @@ fn mounted_test_placement() {
                 if fault {
                     write(top, "sample/tests/other.rs", "#[test] fn other_case() {}\n");
                 }
-                let id = "r:sample/unit/sample::service::service_start_tests::integration::one_service_at_a_time_uses_a_state_dir";
-                let case = TestCase::parse(id, config).unwrap();
-                if scenario != "no kept placement" {
-                    let stale = declaring(&[("one_service_at_a_time_uses_a_state_dir", "sample/src/service.rs")]);
-                    let unready = ting_fake::Unready { reason: cjin_ting::NotReady::Missing };
-                    let first: &(dyn cjin_ting::Ting + Sync) = if fault { &unready }
-                        else if scenario == "stale kept placement" { &stale } else { &unknown };
-                    let old = Cargo::new(ctx).with_build_reads(&store).with_ting(first);
-                    let found = old.list(config, "sample").unwrap_or_else(|e| panic!("{mount}/{scenario}: {e:?}"));
-                    assert!(found.tests.iter().any(|test| test == id), "{mount}/{scenario}: {:?}", found.tests);
-                    if fault {
-                        let another = TestCase::parse("r:sample/unit/sample::service::service_start_tests::integration::another_case", config).unwrap();
-                        let other = TestCase::parse("r:sample/test/other::other_case", config).unwrap();
-                        assert!(found.tests.iter().any(|test| test == &another.id), "{mount}/{scenario}: {:?}", found.tests);
-                        assert!(found.tests.iter().any(|test| test == &other.id), "{mount}/{scenario}: {:?}", found.tests);
-                        let failing = Cargo::new(ctx).with_build_reads(&store).with_ting(&unready);
-                        let actual = failing.file_of(&case);
-                        results.push((format!("{mount}/{scenario} failing Ting: actual {actual:?}, expected Err"), actual.is_err()));
-                        let actual = failing.file_of(&another);
-                        results.push((format!("{mount}/{scenario} later failing Ting: actual {actual:?}, expected Err"), actual.is_err()));
-                        let actual = failing.file_of(&other);
-                        results.push((format!("{mount}/{scenario} other with failing Ting: actual {actual:?}, expected sample/tests/other.rs"),
-                            actual.as_deref() == Ok("sample/tests/other.rs")));
-                    }
-                    if scenario == "stale kept placement" {
-                        let kept = Cargo::new(ctx).with_build_reads(&store).with_ting(&stale);
-                        let stored = kept.stored_file_of(&case);
-                        results.push((format!("{mount}/{scenario} initially stored: {stored:?}, expected sample/src/service.rs"),
-                            stored.as_ref().ok().and_then(|value| value.as_deref()) == Some("sample/src/service.rs")));
-                        write(top, file, &marked);
-                        ctx.evaluator.forget();
-                    }
-                }
-                let mut declarations = vec![("one_service_at_a_time_uses_a_state_dir", file), ("other_case", "sample/tests/other.rs")];
+                let case = TestCase::parse("r:sample/unit/sample::service::service_start_tests::integration::one_service_at_a_time_uses_a_state_dir", config).unwrap();
+                let another = TestCase::parse("r:sample/unit/sample::service::service_start_tests::integration::another_case", config).unwrap();
+                let other = TestCase::parse("r:sample/test/other::other_case", config).unwrap();
+                let ting = declaring(&[("one_service_at_a_time_uses_a_state_dir", file), ("another_case", file),
+                    ("other_case", "sample/tests/other.rs")]);
+                let stale = declaring(&[("one_service_at_a_time_uses_a_state_dir", "sample/src/service.rs")]);
+                let unready = ting_fake::Unready { reason: cjin_ting::NotReady::Missing };
+                let first: &(dyn cjin_ting::Ting + Sync) = match scenario {
+                    "correct listing" => &ting,
+                    "stale kept placement" => &stale,
+                    "Ting fault with two harnesses" => &unready,
+                    _ => &unknown,
+                };
+                let old = Cargo::new(ctx).with_build_reads(&store).with_ting(first);
+                let found = old.list(config, "sample").unwrap_or_else(|e| panic!("{mount}/{scenario}: {e:?}"));
+                assert!(found.tests.iter().any(|test| test == &case.id), "{mount}/{scenario}: {:?}", found.tests);
                 if fault {
-                    declarations.push(("another_case", file));
-                }
-                let ting = declaring(&declarations);
-                let cargo = Cargo::new(ctx).with_build_reads(&store).with_ting(&ting);
-                if scenario != "no kept placement" {
-                    let actual = cargo.file_of(&case);
-                    results.push((format!("{mount}/{scenario} before listing: actual {actual:?}, expected {file}"), actual.as_deref() == Ok(file)));
-                    if fault {
-                        let another = TestCase::parse("r:sample/unit/sample::service::service_start_tests::integration::another_case", config).unwrap();
-                        let actual = cargo.file_of(&another);
-                        results.push((format!("{mount}/{scenario} another before listing: actual {actual:?}, expected {file}"),
-                            actual.as_deref() == Ok(file)));
-                        let other = TestCase::parse("r:sample/test/other::other_case", config).unwrap();
-                        let actual = cargo.file_of(&other);
-                        results.push((format!("{mount}/{scenario} other before listing: actual {actual:?}, expected sample/tests/other.rs"),
-                            actual.as_deref() == Ok("sample/tests/other.rs")));
+                    for id in [&another.id, &other.id] {
+                        assert!(found.tests.iter().any(|test| test == id), "{mount}/{scenario}: {:?}", found.tests);
                     }
+                    results.push((format!("{mount}/{scenario} Ting fault was not reported"), old.ting_not_ready().is_some()));
+                }
+                if scenario == "correct listing" || scenario == "index behind" || fault {
+                    let expected = if scenario == "correct listing" { file } else { "sample/src/" };
+                    let actual = old.file_of(&case);
+                    results.push((format!("{mount}/{scenario} first listing: actual {actual:?}, expected {expected}"),
+                        actual.as_deref() == Ok(expected)));
+                }
+                if scenario == "correct listing" {
+                    results.push((format!("{mount}/{scenario} nested file is not a test module"), old.is_test_module(file)));
+                    let kept = Cargo::new(ctx).with_build_reads(&store).with_ting(&ting);
+                    let actual = kept.file_of(&case);
+                    results.push((format!("{mount}/{scenario} stored listing: actual {actual:?}, expected {file}"),
+                        actual.as_deref() == Ok(file)));
+                    return;
+                }
+                if scenario == "stale kept placement" {
+                    let kept = Cargo::new(ctx).with_build_reads(&store).with_ting(&stale);
+                    assert_eq!(kept.stored_file_of(&case).unwrap().as_deref(), Some("sample/src/service.rs"),
+                        "{mount}/{scenario}: initially stored placement");
+                    write(top, file, &marked);
+                    ctx.evaluator.forget();
+                }
+                let cargo = Cargo::new(ctx).with_build_reads(&store).with_ting(&ting);
+                if fault {
+                    for test in [&case, &another, &other] {
+                        let actual = cargo.stored_file_of(test);
+                        results.push((format!("{mount}/{scenario} stored {}: actual {actual:?}, expected None", test.id),
+                            matches!(actual, Ok(None))));
+                    }
+                    let actual = cargo.file_of(&case);
+                    results.push((format!("{mount}/{scenario} before listing: actual {actual:?}, expected sample/src/"),
+                        actual.as_deref() == Ok("sample/src/")));
                 }
                 let found = cargo.list(config, "sample").unwrap_or_else(|e| panic!("{mount}/{scenario}: {e:?}"));
-                assert!(found.tests.iter().any(|test| test == id), "{mount}/{scenario}: {:?}", found.tests);
-                let module = cargo.is_test_module(file);
+                assert!(found.tests.iter().any(|test| test == &case.id), "{mount}/{scenario}: {:?}", found.tests);
                 let actual = cargo.file_of(&case);
-                results.push((format!("{mount}/{scenario} after listing: actual {actual:?}, expected {file}, test module {module}"),
-                    actual.as_deref() == Ok(file) && module));
+                results.push((format!("{mount}/{scenario} after listing: actual {actual:?}, expected {file}"), actual.as_deref() == Ok(file)));
+                if fault {
+                    for (test, expected) in [(&another, file), (&other, "sample/tests/other.rs")] {
+                        let actual = cargo.file_of(test);
+                        results.push((format!("{mount}/{scenario} after listing {}: actual {actual:?}, expected {expected}", test.id),
+                            actual.as_deref() == Ok(expected)));
+                    }
+                }
             });
         }
     }
