@@ -87,7 +87,8 @@ fn tracer_cannot_start(lang: Language, fails: bool) {
     let text = fixture::checked(output, exit);
     assert!(marker.exists(), "the test did not run untraced: {text}");
     let id = lang.id("marker");
-    assert!(text.lines().any(|line| line.contains("tracer could not start") && line.contains("results cover every tracked file") && line.contains(&id)), "{text}");
+    let said = text.lines().filter(|line| line.contains("tracer could not start") && line.contains("scratch TMPDIR") && line.contains("results cover every tracked file") && line.contains(&id)).count();
+    assert_eq!(said, 1, "{text}");
     let again = if fails {
         let again = repo.json(&["prove"], 1);
         super::report::counts(&again, 0);
