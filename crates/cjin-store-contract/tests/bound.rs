@@ -261,6 +261,25 @@ fn skip_retention_removes_old_skip_without_removing_results() {
 }
 
 #[test]
+fn skip_retention_keeps_five_results_before_a_legacy_skip_error() {
+    both(|db| {
+        let keys = ["k1", "k2", "k3", "k4", "k5"];
+        let ids: Vec<_> = keys.iter().map(|key| {
+            db.save_run(&run(key, "pass", &[Row::new(WT, *key, *key)])).unwrap()
+        }).collect();
+        db.save_run(&SavedRun {
+            output: "the test was skipped when run",
+            ..run("s1", "error", &[])
+        }).unwrap();
+        db.prune(&prune()).unwrap();
+        for (key, id) in keys.iter().zip(&ids) {
+            assert_eq!(db.output_for(id).unwrap().as_deref(), Some("log"), "{key}");
+            assert_eq!(db.rows_of("a", key).unwrap(), [Row::new(WT, *key, *key)], "{key}");
+        }
+    });
+}
+
+#[test]
 fn receipt_holds_its_exact_result_beyond_five_newer_codes() {
     both(|db| {
         let id = db.save_run(&run("k1", "pass", &[Row::new(WT, "k1", "k1")])).unwrap();
