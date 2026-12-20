@@ -5,6 +5,24 @@ use cjin_rows::{Row, CLAIM, LIST, STAT, WT};
 use store_memory::Memory;
 
 #[test]
+fn report_adds_a_failures_why_to_the_rows_why() {
+    let case = TestCase { id: "p:t".into(), runner: "p".into(), kind: TestKind::Pytest { node: "t".into() } };
+    for (outcome, why, expected) in [
+        ("fail", "x changed while p:t ran. Prove again when nothing is editing the tree.",
+            vec!["changed: x", "x changed while p:t ran. Prove again when nothing is editing the tree."]),
+        ("fail", "", vec!["changed: x"]),
+        ("error", "boom", vec!["changed: x"]),
+    ] {
+        let mut report = Report::default();
+        Completed { case: &case, why: &["changed: x".into()], run: TestRun {
+            reason: None, input_gap: 0, outcome: outcome.into(), why: why.into(), output: String::new(),
+            leftovers: vec![], duration_ms: 1, rows: vec![], group: None, untracked: vec![],
+        } }.report(&mut report, "result".into());
+        assert_eq!(report.ran[0].why, expected, "{outcome}: {why}");
+    }
+}
+
+#[test]
 fn record_drops_the_whole_file_run_only_for_left_out_reads() {
     let [a, b] = ["A", "B"].map(|name| TestCase {
         id: format!("p:pair.py::{name}"), runner: "p".into(),

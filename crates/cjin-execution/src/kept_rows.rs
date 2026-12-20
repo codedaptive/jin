@@ -14,6 +14,9 @@ impl Refused {
             }
         }
         if changed.contains(LOST) || matched.len() != changed.len() {
+            if rows.is_empty() {
+                return self.changed.iter().map(|name| Row::new(cjin_rows::WT, name, UNCHECKED)).collect();
+            }
             for row in &mut rows { row.hash = UNCHECKED.into(); }
         }
         rows
