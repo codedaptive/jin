@@ -56,6 +56,8 @@ mod products;
 mod build_script_runs;
 mod rebuild;
 mod trace_build;
+#[cfg(test)]
+mod trace_build_tests;
 mod provenance;
 mod owner;
 mod unit_reads;

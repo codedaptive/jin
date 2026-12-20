@@ -3,10 +3,18 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+mod cannot_start_entry;
+#[cfg(test)]
+mod cannot_start_entry_tests;
 mod protected_program;
 #[cfg(test)]
 mod protected_program_tests;
+mod tracer_cannot_start;
+#[cfg(test)]
+mod tracer_cannot_start_tests;
+pub use cannot_start_entry::cannot_start_entry;
 pub use protected_program::protected_program;
+pub use tracer_cannot_start::tracer_cannot_start;
 
 /// These system utilities can run in place. Even without a trace their paths are inputs.
 pub const ACCEPTED_UNSEEN: &[&str] = &[
@@ -14,7 +22,6 @@ pub const ACCEPTED_UNSEEN: &[&str] = &[
     "vm_stat", "sysctl", "sw_vers", "getconf", "launchctl", "lsof",
 ];
 
-/// A failed copy or a missing trace is never an ordinary protected launch.
 pub fn accepted_unseen(entry: &str) -> Option<&str> {
     let path = entry.strip_suffix(" (Protected)")?;
     let name = Path::new(path).file_name()?.to_str()?;
@@ -52,9 +59,6 @@ pub struct Traced {
 
 /// Executes commands with a fixed environment and a time limit.
 pub trait Tracer {
-    /// Runs `program args` in `cwd` traced, with a fresh scratch home, Jin's program copies (`tools`) first on `PATH`,
-    /// only `PATH` and `keep` inherited, a fixed
-    /// locale and time zone plus `env`, and a deadline of `limit`.
     fn trace(
         &self,
         program: &str,

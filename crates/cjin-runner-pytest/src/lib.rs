@@ -62,6 +62,12 @@ impl Runner for Pytest<'_> {
         let (limit, bounded) = cjin_runner::build_limit();
         let mut run = ctx.tracer.trace(&python, &args, ctx.evaluator.top(),
             &session::inherited(&ctx.config.caller_env, true), &env, limit, ctx.tools);
+        let untraced = cjin_execution::take_untraced(&mut run.unseen);
+        if let Some(reason) = &untraced {
+            self.notes.lock().unwrap_or_else(|e| e.into_inner()).insert(format!(
+                "{}: tracer could not start: {reason}; listed untraced: {root}, made again on any change", runner.name
+            ));
+        }
         if cjin_runner::stop_requested() {
             return Err(cjin_runner::told_to_stop(&format!("Listing {root}")).into());
         }
@@ -104,6 +110,10 @@ impl Runner for Pytest<'_> {
         }
         rows.extend(carried);
         rows.push(ctx.evaluator.now(DECL, "platform"));
+        if untraced.is_some() {
+            rows.extend(cjin_execution::widest_cover(ctx));
+            rows.extend(ctx.evaluator.list_rows(""));
+        }
         Ok((Discovery { rows, tests, ignored: vec![] }, uncollected))
     }
 

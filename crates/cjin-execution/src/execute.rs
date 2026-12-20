@@ -13,7 +13,7 @@ pub fn execute(
     inputs_not_known: &dyn Fn(&str),
     faulted: &dyn Fn(&str),
 ) -> Result<TestRun, Box<Refused>> {
-    let Command { program, cases, args, cwd, mut env, mut rows, mut graph, quiet, grace, mut untracked } = command;
+    let Command { program, tests, cases, args, cwd, mut env, mut rows, mut graph, quiet, grace, mut untracked } = command;
     rows.push(ctx.evaluator.now(DECL, "platform"));
     let keep = session::inherited(&ctx.config.caller_env, true);
     for var in &ctx.config.caller_env {
@@ -25,6 +25,11 @@ pub fn execute(
     let (limit, by_bound) = cjin_runner::test_limit(cases);
     let quiet = quiet.filter(|_| cases > 1);
     let mut run = ctx.tracer.trace_quiet(&program, &args, &cwd, &keep, &env, limit + grace, quiet, ctx.tools);
+    ctx.register_utilities(&mut run, &mut rows);
+    let (causes, untraced) = unseen::unseen(
+        ctx, &run.unseen, &run.created, &mut rows, &case.runner, &tests,
+    );
+    if let Some(line) = &untraced { faulted(line); }
     let told = run.told;
     let stopped = (run.over_limit || told) && run.code.is_none();
     let by_bound = by_bound || told;
@@ -39,18 +44,6 @@ pub fn execute(
         _ if run.quiet && run.code.is_none() => Some(Stop::Quiet),
         _ => None,
     };
-    ctx.register_utilities(&mut run, &mut rows);
-    let mut causes = Vec::new();
-    for entry in &run.unseen {
-        match compiler_tool(entry) {
-            Some(path) if ctx.evaluator.private(std::path::Path::new(path))
-                || ctx.evaluator.is_output(std::path::Path::new(path), &run.created, ctx.tracked) => {}
-            Some(path) => rows.push(ctx.evaluator.now(cjin_rows::OUT, path)),
-            None => causes.push(entry.as_str()),
-        }
-    }
-    causes.sort_unstable();
-    causes.dedup();
     let (outcome, why, reason) = super::verdict::verdict(case, &run, stopped, stop, limit);
     let missing = super::missing_test::missing_test(case, &run, &outcome);
     ctx.evaluator.forget();
@@ -64,7 +57,7 @@ pub fn execute(
         programs: &mut run.programs, rows: &mut derived, built: &mut built, changed: &mut changed, refusal: &mut refusal,
         inputs_not_known: &mut notes,
     });
-    if !notes.is_empty() {
+    if !notes.is_empty() || untraced.is_some() {
         built.extend(super::widest_cover::widest_cover(ctx));
     }
     let mut read = ctx.read_rows(&run);
@@ -136,11 +129,8 @@ pub fn execute(
 
 const IN_PLACE: &[&str] = &["cc", "c++", "clang", "clang++", "ld", "ld64", "xcrun", "ar"];
 
-fn compiler_tool(unseen: &str) -> Option<&str> {
-    let program = unseen.strip_suffix(" (Protected)")?;
-    let name = std::path::Path::new(program).file_name()?.to_str()?;
-    IN_PLACE.contains(&name).then_some(program)
-}
+#[path = "unseen.rs"]
+mod unseen;
 
 #[cfg(test)]
 #[path = "execute_tests.rs"]

@@ -42,16 +42,18 @@ impl Cargo<'_> {
             self.fill_target(workspace, Path::new(meta["target_directory"].as_str().ok_or("missing target directory")?))?;
         }
         let mut ids = Vec::new();
+        let mut packages = Vec::new();
         for root in wanted {
             let manifest = self.ctx.evaluator.top().join(root).join("Cargo.toml");
-            if let Some((_, id)) = package_of(&meta, &manifest) {
+            if let Some((name, id)) = package_of(&meta, &manifest) {
                 ids.push(id.to_string());
+                packages.push(name.to_string());
             }
         }
         if ids.is_empty() {
             return Err(format!("{}: no package of the workspace has its manifest there", wanted.join(", ")));
         }
-        let (out, unobserved, untracked) = self.compile(workspace, &meta, &ids, reason)?;
+        let (out, unobserved, untracked) = self.compile(workspace, &meta, &ids, &packages, reason)?;
         let target = PathBuf::from(meta["target_directory"].as_str().ok_or("missing target directory")?);
         if self.reads.is_some() {
             self.place_cache(workspace, &target);

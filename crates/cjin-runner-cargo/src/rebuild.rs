@@ -12,7 +12,7 @@ pub(super) fn flags(ctx: &cjin_execution::Execution<'_>) -> Vec<String> {
 }
 
 impl Cargo<'_> {
-    pub(super) fn compile(&self, workspace: &Path, meta: &Value, packages: &[String], reason: &str)
+    pub(super) fn compile(&self, workspace: &Path, meta: &Value, ids: &[String], packages: &[String], reason: &str)
         -> Result<(String, BTreeSet<String>, super::units_untracked::UnitsUntracked), String> {
         let manifest = workspace.join("Cargo.toml").display().to_string();
         let mut args = ["build", "--profile", "test", "--tests", "--bins", "--examples", "--keep-going",
@@ -20,15 +20,15 @@ impl Cargo<'_> {
         if self.listing_only {
             args.retain(|arg| arg != "--examples");
         }
-        for package in packages {
+        for package in ids {
             args.extend(["-p".to_string(), package.clone()]);
         }
-        if super::library::has_library(meta, packages) {
+        if super::library::has_library(meta, ids) {
             args.push("--lib".into());
         }
         let mut env = if self.reads.is_some() { build_env() } else { Vec::new() };
         env.extend(self.target_env(workspace));
-        self.build_traced(workspace, meta, &args, &self.build_keep(), &env, reason)
+        self.build_traced(workspace, meta, &args, packages, &self.build_keep(), &env, reason)
     }
 
     pub(super) fn build_keep(&self) -> Vec<String> {

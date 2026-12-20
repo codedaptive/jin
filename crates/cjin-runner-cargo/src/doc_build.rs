@@ -28,8 +28,9 @@ impl Cargo<'_> {
         let mut meta = self.workspace_meta(root)?;
         let workspace = &build.workspace;
         let manifest = self.ctx.evaluator.top().join(root).join("Cargo.toml");
-        let (_, package) = package_of(&meta, &manifest)
+        let (name, package) = package_of(&meta, &manifest)
             .ok_or_else(|| format!("{root}: no package of the workspace has its manifest there"))?;
+        let packages = [name.to_owned()];
         let package = package.to_owned();
         let args = ["test", "--doc", "--message-format=json", "--manifest-path", &manifest.to_string_lossy(), "-p", &package,
             "--", "--list", "--format", "terse"].map(String::from);
@@ -38,7 +39,7 @@ impl Cargo<'_> {
         env.push(("CARGO_TARGET_DIR".into(), build.target_dir.display().to_string()));
         let mut env = doc_env(env, &keep, |key| std::env::var(key).ok());
         keep.extend(self.ctx.config.caller_env.iter().cloned());
-        let mut result = self.build_once(workspace, &meta, &args, &keep, &env, reason)?;
+        let mut result = self.build_once(workspace, &meta, &args, &packages, &keep, &env, reason)?;
         let mut scratch = None;
         if !result.1.is_empty() {
             let dir = tempfile::Builder::new().prefix("cargo-doc-").tempdir_in(self.ctx.state)
@@ -48,7 +49,7 @@ impl Cargo<'_> {
             env.retain(|(name, _)| name != "CARGO_TARGET_DIR");
             env.push(("CARGO_TARGET_DIR".into(), path.clone()));
             env.push(("CARGO_BUILD_BUILD_DIR".into(), path));
-            result = self.build_once(workspace, &meta, &args, &keep, &env, reason)?;
+            result = self.build_once(workspace, &meta, &args, &packages, &keep, &env, reason)?;
             scratch = Some(Arc::new(dir));
         }
         let (out, missing, unobserved, _) = result;

@@ -98,6 +98,60 @@ fn list_reports_missing_tools() {
 }
 
 #[test]
+fn list_collected_keeps_untraced_listing_and_covers_the_repository() {
+    fixture("pytest", &["sample/test_a.py", "docs/b.md"], |ctx| {
+        let top = ctx.evaluator.top();
+        std::fs::create_dir(top.join("docs")).unwrap();
+        std::fs::create_dir(top.join("other")).unwrap();
+        std::fs::write(top.join("docs/b.md"), "tracked outside the root").unwrap();
+        std::fs::write(top.join("sample/test_a.py"), "def test_one(): pass\n").unwrap();
+        let fake = Fake::new([cjin_tracer::Traced {
+            code: Some(0), output: "CJIN_NODE sample/test_a.py::test_one\nCJIN_COUNT 1\n".into(),
+            unseen: vec!["/x/tool (TraceForbidden)".into(), "compiler (ReadLost)".into()],
+            ..Default::default()
+        }]);
+        let runner = Pytest::new(Execution { tracer: &fake, ..ctx });
+        let (found, uncollected) = runner.list_collected(&ctx.config.runners[0], "sample").unwrap();
+        assert_eq!(found.tests, ["r:sample/test_a.py::test_one"]);
+        assert!(uncollected.is_empty());
+        for (kind, name) in [(cjin_rows::WT, "sample/test_a.py"), (cjin_rows::WT, "docs/b.md"),
+            (cjin_rows::LIST, ""), (cjin_rows::LIST, "sample"), (cjin_rows::LIST, "docs"),
+            (cjin_rows::LIST, "other")] {
+            assert!(found.rows.iter().any(|row| row.kind == kind && row.name == name), "missing {kind} {name}: {:?}", found.rows);
+        }
+        assert_eq!(runner.notes(), [
+            "r: tracer could not start: ptrace was refused; listed untraced: sample, made again on any change",
+            "the tracer could not see compiler (ReadLost) while listing sample.",
+        ]);
+    });
+}
+
+#[test]
+fn list_collected_names_the_tracer_fault_on_listing_errors() {
+    fixture("pytest", &[], |ctx| {
+        let expected = "r: tracer could not start: ptrace was refused; listed untraced: sample, made again on any change";
+        let mut failed = Vec::new();
+        for (label, code, output, not_installed, fatal) in [
+            ("failed collection", Some(2), "collection failed\n", false, false),
+            ("not installed", None, "", true, true),
+        ] {
+            let fake = Fake::new([cjin_tracer::Traced {
+                code, output: output.into(), not_installed, unseen: vec!["/x/tool (TraceForbidden)".into()],
+                ..Default::default()
+            }]);
+            let runner = Pytest::new(Execution { tracer: &fake, ..ctx });
+            let error = runner.list_collected(&ctx.config.runners[0], "sample").err();
+            if !matches!((&error, fatal), (Some(ListingError::Pending { .. }), false) | (Some(ListingError::Fatal(_)), true)) {
+                failed.push(format!("{label}: unexpected listing error: {error:?}"));
+            }
+            let notes = runner.notes();
+            if notes != [expected] { failed.push(format!("{label}: notes {notes:?}, expected {expected}")); }
+        }
+        assert!(failed.is_empty(), "failed rows: {failed:?}");
+    });
+}
+
+#[test]
 fn list_reports_listing_deadline_when_unbounded() {
     fixture("pytest", &[], |ctx| {
         let fake = Fake::new([cjin_tracer::Traced {
