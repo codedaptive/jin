@@ -26,10 +26,15 @@ pub fn read_live_process(pid: u32) -> Option<LiveProcess> {
     use std::sync::OnceLock;
     use std::time::SystemTime;
 
-    static BOOT: OnceLock<Option<SystemTime>> = OnceLock::new();
-    let boot = (*BOOT.get_or_init(|| {
-        crate::linux::parse_boot_time(&std::fs::read_to_string("/proc/stat").ok()?)
-    }))?;
+    static BOOT: OnceLock<SystemTime> = OnceLock::new();
+    let boot = match BOOT.get() {
+        Some(t) => *t,
+        None => {
+            let t = crate::linux::parse_boot_time(&std::fs::read_to_string("/proc/stat").ok()?)?;
+            let _ = BOOT.set(t);
+            *BOOT.get()?
+        }
+    };
     let bytes = std::fs::read(format!("/proc/{pid}/stat")).ok()?;
     crate::linux::parse_proc_start(&String::from_utf8_lossy(&bytes), boot)
 }

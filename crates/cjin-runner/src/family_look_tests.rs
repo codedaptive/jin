@@ -1,4 +1,4 @@
-use crate::{family_stand_in::Processes, Family};
+use crate::{family_stand_in::Processes, Family, RootBirth};
 use procio::LiveProcess;
 use std::collections::BTreeMap;
 use std::time::{Duration, UNIX_EPOCH};
@@ -46,4 +46,23 @@ fn look_drops_exited_and_reused_processes() {
         failed |= result.is_err();
     }
     assert!(!failed, "one or more look cases failed");
+}
+
+#[test]
+fn look_admits_nobody_under_a_reaped_root() {
+    let mut family = Family {
+        procs: Processes {
+            rows: vec![(14, 10)],
+            lives: [
+                (10, LiveProcess { born: UNIX_EPOCH + Duration::from_secs(300), parent: 700 }),
+                (14, LiveProcess { born: UNIX_EPOCH + Duration::from_secs(310), parent: 10 }),
+            ].into(),
+            ..Default::default()
+        },
+        root: RootBirth::Gone,
+        ..Default::default()
+    };
+    family.look(10);
+    assert!(family.seen.is_empty());
+    assert_eq!(family.root, RootBirth::Gone);
 }

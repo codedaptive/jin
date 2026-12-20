@@ -35,6 +35,7 @@ pub fn wait_watched(child: &mut Child, limit: Duration, quiet: Option<(&Watch, D
     let mut told = procio::ToldStop::default();
     let waited = loop {
         if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
+            family.root = crate::RootBirth::Gone;
             break if told.sent() { Waited::Told } else { Waited::Exited(status) };
         }
         if told.due(|| term_family(child, &mut family)) {

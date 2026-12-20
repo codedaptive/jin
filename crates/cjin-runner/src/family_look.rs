@@ -1,11 +1,18 @@
-use crate::{Family, ProcessTable};
+use crate::{Family, ProcessTable, RootBirth};
 
 impl<P: ProcessTable> Family<P> {
     pub(crate) fn look(&mut self, root: u32) {
-        let root_matches = self
-            .procs
-            .live(root)
-            .is_some_and(|live| *self.root_born.get_or_insert(live.born) == live.born);
+        let root_matches = match self.root {
+            RootBirth::Unseen => match self.procs.live(root) {
+                Some(live) => {
+                    self.root = RootBirth::Born(live.born);
+                    true
+                }
+                None => false,
+            },
+            RootBirth::Born(born) => self.procs.live(root).is_some_and(|live| live.born == born),
+            RootBirth::Gone => false,
+        };
         self.seen.retain(|&pid, born| {
             self.procs.live(pid).is_some_and(|live| live.born == *born)
         });

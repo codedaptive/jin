@@ -55,6 +55,8 @@ mod held_open_tests;
 mod pipes;
 mod run_bounded;
 mod take_held_open_line;
+mod root_birth;
+pub(crate) use root_birth::RootBirth;
 mod family;
 mod family_end;
 #[cfg(test)]
