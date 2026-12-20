@@ -1,4 +1,5 @@
 use super::level_filter::level_filter;
+use super::read_files::read_files;
 use super::stored_place::stored_place;
 use crate::missing_reads::MissingReads;
 use crate::store_call::StoreCall;
@@ -7,6 +8,7 @@ use ccsrv_db::OpenMode;
 use cjin_nodes::Tree;
 use cjin_procedure::Declared;
 use cjin_rows::{RowSource, WT};
+use cjin_store::{Observations, Unusable};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -15,90 +17,76 @@ pub(crate) fn tests_for(args: &[String]) -> i32 {
     let level = args.iter().position(|a| a == "--level").map(|at| args.get(at + 1).cloned().unwrap_or_default());
     let files: Vec<_> = args.iter().enumerate()
         .filter(|(at, a)| !a.starts_with("--") && !(*at > 0 && args[at - 1] == "--level")).map(|(_, a)| a).collect();
-    match lookup(&files, level.as_deref()) {
-        Ok((tests, unknown)) => {
-            match unknown {
-                0 => {}
-                1 => eprintln!("1 test left out: its file is not known until a prove stores it."),
-                n => eprintln!("{n} tests left out: their files are not known until a prove stores them."),
+    match lookup(&files, level.as_deref(), json_out) {
+        Ok((text, lines)) => {
+            for line in lines {
+                eprintln!("{line}");
             }
-            let text = if json_out {
-                format!("{}\n", json!({"version": 1, "tests": tests}))
-            } else {
-                tests.iter().map(|t| {
-                    format!(
-                        "{} {} {}\n",
-                        t["file"].as_str().unwrap_or(""),
-                        t["outcome"].as_str().unwrap_or(""),
-                        t["test"].as_str().unwrap_or("")
-                    )
-                }).collect::<String>()
-            };
             crate::answer::answer(&text, 0)
         }
         Err(e) => super::problem(Default::default(), &e, json_out, true),
     }
 }
 
-fn lookup(files: &[&String], level: Option<&str>) -> Result<(Vec<Value>, usize), String> {
+fn lookup(files: &[&String], level: Option<&str>, json: bool) -> Result<(String, Vec<String>), String> {
     let ctx = crate::context::open_context(false)?;
     let config = &ctx.config;
     let keep = level_filter(&config.levels, level)?;
     let call = StoreCall::new();
     with_store(&ctx, OpenMode::ReadOnly, &call, &mut |db| {
-        let mut stored = Vec::new();
-        let mut seen = BTreeSet::new();
-        for file in files {
+        let rows: Vec<_> = files.iter().map(|file| {
             let row = ctx.evaluator.now(WT, file.trim_start_matches("./"));
-            for (test, key) in db.tests_for_paths(&row.name, Some(&row.hash))? {
-                if seen.insert((row.name.clone(), test.clone())) {
-                    stored.push((row.name.clone(), test, key));
-                }
-            }
-        }
-        if stored.is_empty() {
-            return Ok((Vec::new(), 0));
+            (row.name, row.hash)
+        }).collect();
+        let files = read_files(db, &rows, &call)?;
+        if files.stored.is_empty() {
+            return Ok(tests_for_said(&[], &files.not_known, 0, json));
         }
         let ting = cjin_ting_cli::CliTing::from_env(&ctx.repo.top);
         let reads = MissingReads::new(db, &call);
         let events = |_| (Default::default(), false);
         let runners = crate::runners::Runners::new(&ctx, &ctx.evaluator, &reads, &events, &ting, 1, true);
         let mut known = BTreeMap::new();
-        let ids = stored.iter().map(|(_, test, _)| test).collect::<BTreeSet<_>>();
+        let ids = files.stored.iter().map(|(_, test, _)| test).collect::<BTreeSet<_>>();
         let count = ids.len();
         for test in ids {
             let Some((file, product)) = stored_place(&config.runners, &runners, test)? else { continue };
             known.insert(test.clone(), (file, product));
         }
+        let unplaced = count - known.len();
         if known.is_empty() {
-            return Ok((Vec::new(), count));
+            return Ok(tests_for_said(&[], &files.not_known, unplaced, json));
         }
         let paths: BTreeSet<_> = known.values().map(|(file, _)| file.clone()).collect();
-        let mut declared = BTreeMap::new();
-        for (path, declaration) in super::declared_now::declared_now(&ctx.repo.top, &paths, &config.levels)? {
-            match declaration {
-                Declared::Listed(level) => { declared.insert(path, level); }
-                Declared::Unlisted(word) => eprintln!("{}", super::unlisted_line::unlisted_line(&path, &word, &config.levels)),
-                Declared::Undeclared => {}
-            }
-        }
+        let declared = declarations(&ctx.repo.top, &paths, &config.levels)?;
         let paths: Vec<_> = paths.into_iter().collect();
         let tree = Tree::build(&config.levels, &config.zones, &paths);
         let mut tests = Vec::new();
-        for (file, test, key) in stored {
+        for (file, test, key) in files.stored {
             let Some((path, product)) = known.get(&test) else { continue };
             let levels = file_levels(&tree, declared.get(path).map(String::as_str), path, *product, config.levels.first());
             if levels.is_empty() || !keep(&levels) {
                 continue;
             }
-            let observations = db.observations_of(std::slice::from_ref(&test))?;
-            let newest = observations.get(&(test.clone(), key)).and_then(|o| o.last().cloned());
-            let (id, outcome) = newest.map_or((String::new(), "none".to_string()), |o| (o.id, o.outcome));
+            let newest = observations.get(&(test.clone(), key)).and_then(|o| o.last());
+            let (id, outcome) = newest.map_or(("", "none"), |o| (o.id.as_str(), o.outcome.as_str()));
             tests.push(json!({"test": test, "file": file, "level": levels[0], "levels": levels,
                 "result_id": id, "outcome": outcome, "time": 0}));
         }
-        Ok((tests, count - known.len()))
+        Ok(tests_for_said(&tests, &files.not_known, unplaced, json))
     })
+}
+
+fn declarations(top: &std::path::Path, paths: &BTreeSet<String>, levels: &[String]) -> Result<BTreeMap<String, String>, String> {
+    let mut declared = BTreeMap::new();
+    for (path, declaration) in super::declared_now::declared_now(top, paths, levels)? {
+        match declaration {
+            Declared::Listed(level) => { declared.insert(path, level); }
+            Declared::Unlisted(word) => eprintln!("{}", super::unlisted_line::unlisted_line(&path, &word, levels)),
+            Declared::Undeclared => {}
+        }
+    }
+    Ok(declared)
 }
 
 fn file_levels(

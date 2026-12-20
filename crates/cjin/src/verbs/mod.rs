@@ -1,6 +1,7 @@
 mod command_error;
 mod declared_now;
 mod dispatch;
+mod file_reads;
 mod forget;
 mod held_open_said;
 #[cfg(test)]
@@ -31,12 +32,20 @@ mod level_filter;
 mod level_filter_tests;
 mod linked_away;
 mod new_test;
+mod not_known;
+mod not_known_all;
+#[cfg(test)]
+mod not_known_all_tests;
+mod not_known_reason;
 mod own_uses;
 mod problem;
 mod problem_report;
 #[cfg(test)]
 mod problem_report_tests;
 mod proven;
+mod read_files;
+#[cfg(test)]
+mod read_files_tests;
 mod remaining;
 mod show;
 mod split_uses;
@@ -44,6 +53,9 @@ mod split_uses;
 mod split_uses_tests;
 mod stored_place;
 mod tests_for;
+mod tests_for_said;
+#[cfg(test)]
+mod tests_for_said_tests;
 mod ting_fault;
 #[cfg(test)]
 mod ting_fault_tests;
