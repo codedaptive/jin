@@ -70,6 +70,7 @@ pub struct Repo {
     pub sparse: Vec<String>,
     pub ignored_files: Vec<String>,
     pub zones: Vec<(String, Vec<String>)>,
+    pub levels: Option<Vec<String>>,
     pub roots: Vec<String>,
     pub cargo_roots: Vec<String>,
     pub swift_roots: Vec<String>,
@@ -128,7 +129,7 @@ impl Repo {
             reasons: BTreeMap::new(), outputs: BTreeMap::new(), errors: BTreeMap::new(),
             reads: BTreeMap::new(), silent: Vec::new(), inline: BTreeMap::new(), uncertain: Vec::new(), failing: Vec::new(), broken: Vec::new(), faulting: Vec::new(), stopping: Vec::new(),
             file_of_error: None, outside: BTreeMap::new(), caller_env: Vec::new(), env: BTreeMap::new(), refuse: None, unreadable: None, unreadable_output: None, unusable: None, unusable_at: None, save_fails: None, sparse: Vec::new(), ignored_files: Vec::new(), zones: Vec::new(), listed: Mutex::default(),
-            roots: ["a", "b", "top"].map(String::from).to_vec(), cargo_roots: vec!["a".into()], swift_roots: Vec::new(), probes: BTreeMap::new(), compiled: BTreeMap::new(),
+            levels: None, roots: ["a", "b", "top"].map(String::from).to_vec(), cargo_roots: vec!["a".into()], swift_roots: Vec::new(), probes: BTreeMap::new(), compiled: BTreeMap::new(),
             budget: None, limits: None, jobs: 1, said: Mutex::default(), kill: None, peak: Default::default(), listing_rows: false, prepared: Mutex::default(),
             lists: BTreeMap::new(), built_lists: BTreeMap::new(),
             newest_unusable: Vec::new(),
@@ -288,7 +289,7 @@ impl Repo {
 
     fn config(&self) -> JinConfig {
         let mut config = JinConfig {
-            levels: ["zut", "zit", "rit"].map(String::from).to_vec(),
+            levels: self.levels.clone().unwrap_or_else(|| ["zut", "zit", "rit"].map(String::from).to_vec()),
             caller_env: self.caller_env.clone(),
             zones: ["a", "b"].iter().map(|z| ZoneConfig { name: z.to_string(), paths: vec![z.to_string()] }).collect(),
             limits: self.limits.unwrap_or_default(),
