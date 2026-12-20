@@ -76,6 +76,9 @@ mod reason_word;
 mod reason_word_tests;
 mod remaining;
 mod show;
+mod show_fault;
+#[cfg(test)]
+mod show_fault_tests;
 mod show_result;
 #[cfg(test)]
 mod show_result_tests;

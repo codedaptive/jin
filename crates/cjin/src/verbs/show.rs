@@ -5,9 +5,10 @@ use crate::with_store::with_store;
 use ccsrv_db::OpenMode;
 
 pub(crate) fn show(args: &[String]) -> i32 {
+    let asked = args.iter().any(|arg| arg == "--json");
     let (result, json) = match super::show_result::show_result(args) {
         Ok(result) => result,
-        Err(refused) => return super::command_error(&refused),
+        Err(refused) => return failed(asked, &refused),
     };
     let shown = (|| -> Result<(String, Option<String>), String> {
         let ctx = open_context(false)?;
@@ -20,6 +21,15 @@ pub(crate) fn show(args: &[String]) -> i32 {
             let exit = super::command_error(&fault);
             crate::answer::answer(&out, exit)
         }
-        Err(e) => super::command_error(&e),
+        Err(e) => failed(asked, &e),
+    }
+}
+
+fn failed(json: bool, error: &str) -> i32 {
+    let exit = super::command_error(error);
+    if json {
+        crate::answer::answer(&super::show_fault::show_fault(error), exit)
+    } else {
+        exit
     }
 }
