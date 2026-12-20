@@ -9,6 +9,48 @@ use stand_ins::{id, ran, Repo};
 use std::sync::{Arc, atomic::{AtomicU64, Ordering}};
 use std::time::Duration;
 
+#[test]
+fn slower_path_prove_check_deadline() {
+    let mut repo = two_stored_tests();
+    let clock = Arc::new(AtomicU64::new(0));
+    repo.clock_jump = Some(("a/test_one.py".into(), clock.clone()));
+    let (report, result) = repo.prove_on_clock(&clock);
+    result.unwrap();
+    assert!(report.check_deadline.is_some());
+    assert!(report.faults.is_empty());
+    assert_ne!(report.exit, 4);
+    assert_eq!(report.slower_paths, [cjin_report::SlowerPath {
+        reason: cjin_report::SlowerReason::CheckDeadline, met: Duration::from_secs(61),
+    }], "prove deadline");
+}
+
+#[test]
+fn slower_path_proven_check_deadline() {
+    let mut repo = Repo::new();
+    repo.prove("zut", Some("b"), false, true).1.unwrap();
+    let mut parent = repo.store.latest_receipt("zone:b", "zut").unwrap().unwrap();
+    let mut child = parent.clone();
+    child.node = "child:b".into();
+    child.code = "child".into();
+    child.files.clear();
+    child.tests.clear();
+    child.children.clear();
+    child.outside = [("/external/one".into(), "1".into()), ("/external/two".into(), "1".into())].into();
+    parent.children.push(repo.store.save_receipt(&child).unwrap());
+    repo.store.save_receipt(&parent).unwrap();
+    repo.outside = child.outside;
+    let clock = Arc::new(AtomicU64::new(0));
+    repo.clock_jump = Some(("/external/one".into(), clock.clone()));
+    let (report, result) = repo.proven_on_clock("zut", None, &clock);
+    result.unwrap();
+    assert!(report.check_deadline.is_some());
+    assert!(report.faults.is_empty());
+    assert_ne!(report.exit, 4);
+    assert_eq!(report.slower_paths, [cjin_report::SlowerPath {
+        reason: cjin_report::SlowerReason::CheckDeadline, met: Duration::from_secs(61),
+    }], "proven deadline");
+}
+
 fn save_pass(repo: &Repo, test: &str, rows: &[Row]) {
     repo.store.save_run(&SavedRun {
         test, key: "stored", rows, duration_ms: 1, platform: "test", outcome: "pass",

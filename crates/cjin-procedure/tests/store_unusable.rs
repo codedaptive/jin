@@ -4,6 +4,37 @@ use cjin_repo::FileStates;
 use cjin_store::{Receipts, Unusable};
 use stand_ins::{id, ran, Repo};
 
+fn slower_path_store_case(proven: bool) {
+    let mut repo = Repo::new();
+    repo.unusable = Some("store unavailable".into());
+    let clock = std::sync::atomic::AtomicU64::new(17);
+    let report = if proven {
+        let (report, result) = repo.proven_on_clock("zut", Some("a"), &clock);
+        result.unwrap();
+        report
+    } else {
+        let (report, result) = repo.prove_on_clock(&clock);
+        result.unwrap();
+        report
+    };
+    assert!(report.faults.is_empty());
+    assert_ne!(report.exit, 4);
+    assert_eq!(report.slower_paths, [cjin_report::SlowerPath {
+        reason: cjin_report::SlowerReason::StoreUnusable, met: std::time::Duration::from_secs(17),
+    }], "store unusable proven={proven}");
+}
+
+macro_rules! slower_path_store_rows {
+    ($($name:ident: $proven:literal),+ $(,)?) => {
+        $(#[test] fn $name() { slower_path_store_case($proven); })+
+    };
+}
+
+slower_path_store_rows! {
+    slower_path_store_prove: false,
+    slower_path_store_proven: true,
+}
+
 #[test]
 fn unreadable_stored_results_run_fresh() {
     let error = "record 7 cannot be read";
@@ -116,7 +147,7 @@ fn unusable_store_runs_fresh_without_saving() {
         assert!(ran(&report).contains(test), "unusable store: {}", report.text());
     }
     let said = repo.said.lock().unwrap();
-    let lines: Vec<_> = said.iter().filter(|line| line.contains(reason)).collect();
+    let lines: Vec<_> = said.iter().filter(|line| Unusable::of(line).is_some_and(|e| e.reason == reason)).collect();
     assert_eq!(lines.len(), 1, "{}", report.text());
     assert_eq!(Unusable::of(lines[0]).unwrap().reason, reason);
     assert!(!report.findings.iter().any(|finding| finding.contains(reason)), "{}", report.text());
@@ -265,7 +296,8 @@ fn failure_during_proof(method: &str) {
     let (report, proved) = repo.prove(level, zone, false, false);
     assert!(proved.is_ok(), "{method}: {proved:?}; {}", report.text());
     assert_eq!(report.exit, 0, "{method}: {}", report.text());
-    assert_eq!(repo.said.lock().unwrap().iter().filter(|line| line.contains(&reason)).count(), 1, "{method}: {}", report.text());
+    assert_eq!(repo.said.lock().unwrap().iter().filter(|line| Unusable::of(line).is_some_and(|e| e.reason.contains(&reason))).count(),
+        1, "{method}: {}", report.text());
     if method == "receipt" {
         assert!(!report.findings.iter().any(|finding| finding.contains("receipt  written")), "{}", report.text());
     } else {

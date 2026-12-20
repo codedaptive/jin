@@ -22,7 +22,7 @@ pub(crate) enum Decision {
 }
 
 pub(crate) struct Run<'a> {
-    bound: &'a BoundedRows<'a>,
+    pub(crate) bound: &'a BoundedRows<'a>,
     pub missing: &'a MissingStore<'a>,
     pub world: &'a World<'a>,
     pub ask: &'a Ask,
@@ -57,7 +57,8 @@ pub fn prove_on_clock(
 
 pub fn prove_within(world: &World, ask: &Ask, report: &mut Report, bound: &BoundedRows) -> Result<Proved, String> {
     cjin_runner::set_limits(world.config.limits.test, world.config.limits.build);
-    let missing = MissingStore::new(world.store);
+    let now = || bound.now();
+    let missing = MissingStore::on_clock(world.store, &now);
     let node = ask.zone.as_ref().map_or_else(|| ROOT.to_string(), |z| format!("zone:{z}"));
     bound.at(&node, &ask.level);
     let outer_ready = world.ready;
@@ -67,6 +68,9 @@ pub fn prove_within(world: &World, ask: &Ask, report: &mut Report, bound: &Bound
     };
     let world = &World { store: &missing, rows: bound, ready: &ready, ..*world };
     let fallback = |reason: String, store: bool, report: &mut Report| {
+        if !store {
+            report.add_slower_path(cjin_report::SlowerReason::TingNotReady, bound.now());
+        }
         crate::stop_ending::stop_ending(&reason, report)
             .unwrap_or_else(|| attempt(world, &missing, bound, ask, Some(reason), store, report))
     };
@@ -87,6 +91,12 @@ pub fn prove_within(world: &World, ask: &Ask, report: &mut Report, bound: &Bound
             result = fallback(reason, true, report);
             crate::merge_attempt::merge_attempt(met, error, result.is_ok(), report);
         }
+    }
+    if let Some(met) = missing.unusable_at() {
+        report.add_slower_path(cjin_report::SlowerReason::StoreUnusable, met);
+    }
+    if let Some(met) = bound.fired_at() {
+        report.add_slower_path(cjin_report::SlowerReason::CheckDeadline, met);
     }
     report.check_deadline = bound.deadline();
     world.runners.finish();

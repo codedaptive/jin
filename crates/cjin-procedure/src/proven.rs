@@ -17,10 +17,16 @@ pub fn proven_on_clock(
     clock: &(dyn Fn() -> std::time::Duration + Sync),
 ) -> Result<(), String> {
     cjin_runner::set_limits(world.config.limits.test, world.config.limits.build);
-    let missing = MissingStore::new(world.store);
+    let missing = MissingStore::on_clock(world.store, clock);
     let bounded = BoundedRows::new(world.rows, clock, CHECK_BUDGET);
     let world = &World { store: &missing, rows: &bounded, ..*world };
     let result = check_receipts(world, level, zone, report, &bounded);
+    if let Some(met) = missing.unusable_at() {
+        report.add_slower_path(cjin_report::SlowerReason::StoreUnusable, met);
+    }
+    if let Some(met) = bounded.fired_at() {
+        report.add_slower_path(cjin_report::SlowerReason::CheckDeadline, met);
+    }
     report.check_deadline = bounded.deadline();
     if let Some(line) = missing.said() {
         (world.say)(&line);

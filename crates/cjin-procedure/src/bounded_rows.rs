@@ -9,14 +9,14 @@ pub const CHECK_BUDGET: Duration = Duration::from_secs(60);
 
 pub struct BoundedRows<'a> {
     pub(super) rows: &'a (dyn RowSource + Sync),
-    clock: &'a (dyn Fn() -> Duration + Sync),
+    pub(super) clock: &'a (dyn Fn() -> Duration + Sync),
     budget: Duration,
     spent: AtomicU64,
     armed: AtomicBool,
     memo: Mutex<HashMap<Row, String>>,
     missed: Mutex<HashSet<Row>>,
     position: Mutex<(String, String)>,
-    fired: Mutex<Option<(String, String, f64)>>,
+    pub(super) fired: Mutex<Option<(String, String, f64, Duration)>>,
 }
 
 impl<'a> BoundedRows<'a> {
@@ -55,7 +55,7 @@ impl<'a> BoundedRows<'a> {
     }
 
     pub fn deadline(&self) -> Option<CheckDeadline> {
-        let (node, level, seconds_in) = self.fired.lock().unwrap_or_else(PoisonError::into_inner).clone()?;
+        let (node, level, seconds_in, _) = self.fired.lock().unwrap_or_else(PoisonError::into_inner).clone()?;
         let rows_checked = self.checked();
         Some(CheckDeadline {
             rows_to_check: rows_checked + self.unchecked(),
@@ -81,7 +81,7 @@ impl<'a> BoundedRows<'a> {
             self.missed.lock().unwrap_or_else(PoisonError::into_inner).insert(row.clone());
             self.fired.lock().unwrap_or_else(PoisonError::into_inner).get_or_insert_with(|| {
                 let (node, level) = self.position.lock().unwrap_or_else(PoisonError::into_inner).clone();
-                (node, level, spent.as_secs_f64())
+                (node, level, spent.as_secs_f64(), self.now())
             });
             return UNCHECKED.into();
         }

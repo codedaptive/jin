@@ -2,6 +2,10 @@ mod absent_picks;
 mod answer_of;
 mod ask;
 mod bounded_rows;
+mod bounded_rows_fired_at;
+#[cfg(test)]
+mod bounded_rows_fired_at_tests;
+mod bounded_rows_now;
 mod bounded_rows_source;
 mod caller_env_moved;
 mod caller_env_now;
