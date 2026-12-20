@@ -1,10 +1,12 @@
 mod build_reads;
 mod access;
+mod forget_keys;
 mod group_keys;
 mod history;
 mod prune;
 mod prune_receipts;
 mod receipts;
+mod save_into;
 mod save_receipt_state;
 mod registrations;
 mod replaced;
@@ -15,6 +17,8 @@ mod deadline;
 mod with_deadline;
 use cjin_rows::Row;
 use cjin_store::*;
+use forget_keys::forget_keys;
+use save_into::save_into;
 use selected::selected;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -56,36 +60,14 @@ impl Observations for Memory {
         self.save_runs_made_with(runs, "", &[])
     }
     fn save_runs_made_with(&self, runs: &[SavedRun], runner: &str, tools: &[Key]) -> Result<Vec<String>, String> {
-        self.access("save_runs", false, |state| {
-            let made = state.version(runner, tools);
-            let mut ids = Vec::with_capacity(runs.len());
-            let mut groups = Vec::new();
-            for run in runs {
-                state.seq += 1;
-                let time = state.seq;
-                let key = (run.test.into(), run.key.into());
-                state.index.insert(key.clone(), (run.duration_ms, time));
-                replaced::replaced(state.rows.get(&key).map(|rows| &rows[..]), run.rows, &mut groups);
-                state.rows.insert(key.clone(), run.rows.to_vec().into());
-                if let Some((name, hash, members)) = run.group {
-                    let group = (name.into(), hash.into());
-                    replaced::replaced(state.groups.get(&group).map(Vec::as_slice), members, &mut groups);
-                    state.groups.insert(group, members.to_vec());
-                }
-                let id = time.to_string();
-                let obs = Observation { id: id.clone(), outcome: run.outcome.into() };
-                state.runs.entry(key).or_default().push((obs, false, run.output.into(), made.clone()));
-                ids.push(id);
+        self.access("save_runs", false, |state| Ok(save_into(state, runs, runner, tools)))
+    }
+    fn save_runs_replacing(&self, runs: &[SavedRun], replaced: &[(String, Vec<String>)]) -> Result<Vec<String>, String> {
+        self.access("save_runs_replacing", false, |state| {
+            for (test, keys) in replaced {
+                forget_keys(state, test, keys);
             }
-            let failed: Vec<&str> = runs.iter().filter(|run| {
-                let Ok(skipped) = cjin_rows::skip(run.outcome, || Ok::<_, std::convert::Infallible>([run.output]));
-                run.outcome != "pass" && !skipped
-            }).map(|run| run.test).collect();
-            for id in receipts::remove_standing_on(&mut state.receipts, &failed) {
-                state.receipt_envs.remove(&id);
-            }
-            sweep::sweep(state, groups);
-            Ok(ids)
+            Ok(save_into(state, runs, "", &[]))
         })
     }
     fn output_for(&self, id: &str) -> Result<Option<String>, String> {
@@ -106,18 +88,7 @@ impl Observations for Memory {
         })
     }
     fn forget_test(&self, test: &str, keys: &[String]) -> Result<usize, String> {
-        self.access("forget_test", false, |state| {
-            let mut count = 0;
-            for key in keys {
-                if let Some(records) = state.runs.get_mut(&(test.into(), key.clone())) {
-                    for r in records {
-                        r.1 = true;
-                        count += 1;
-                    }
-                }
-            }
-            Ok(count)
-        })
+        self.access("forget_test", false, |state| Ok(forget_keys(state, test, keys)))
     }
 }
 impl Inventories for Memory {
