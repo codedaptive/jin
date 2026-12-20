@@ -178,6 +178,10 @@ impl Run<'_> {
         stored.dropped = dropped.ids;
         spare(self.world, &mut stored, &doubtful_ids, &changed.files)?;
         stored.spared.extend(self.spared.remove(&key).unwrap_or_default());
+        if self.scope.wide.is_some() {
+            let first = crate::changed_tests::changed_tests(&self.scope, &stored.to_run, &self.files_of());
+            crate::changed_tests_first::changed_tests_first(&mut stored.to_run, &mut stored.estimates, &first);
+        }
         Ok(stored)
     }
 
@@ -187,6 +191,7 @@ impl Run<'_> {
         let mut launch = Launch {
             per_case: world.config.feedback.per_case.iter().cloned().collect(), candidates, left_out: self.scope.left_out.clone(),
             left_out_folders: self.scope.left_out_folders.clone(),
+            first: if self.scope.wide.is_some() { crate::changed_tests::changed_tests(&self.scope, to_run, &self.files_of()) } else { BTreeSet::new() },
             ..Launch::default()
         };
         launch.durations = to_run.iter().zip(durations).filter_map(|((case, _), ms)| Some((case.id.clone(), (*ms)?))).collect();

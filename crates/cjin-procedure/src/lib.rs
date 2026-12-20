@@ -7,6 +7,12 @@ mod builds_from_once;
 mod caller_env_moved;
 mod caller_env_now;
 mod cases;
+mod changed_files;
+mod changed_first;
+mod changed_tests;
+mod changed_tests_first;
+#[cfg(test)]
+mod changed_tests_first_tests;
 mod cause_line;
 #[cfg(test)]
 mod cause_line_tests;

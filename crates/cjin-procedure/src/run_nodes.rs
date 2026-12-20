@@ -1,6 +1,7 @@
 use crate::prove::{Decision, Run};
 use cjin_nodes::ROOT;
 use cjin_report::Report;
+use std::collections::BTreeMap;
 
 impl Run<'_> {
     pub(crate) fn run_nodes(&mut self, nodes: &[(String, Vec<String>)], report: &mut Report) -> Result<(), String> {
@@ -16,10 +17,15 @@ impl Run<'_> {
         report.size = Some(size);
         let mut tops = Vec::new();
         let mut blocked = Vec::new();
-        for (id, levels) in nodes.iter().filter(|(id, _)| id != ROOT) {
-            match self.climb(id, levels, Vec::new(), report)? {
-                Ok(top) => tops.extend(top),
-                Err(why) => blocked.push(why),
+        let mut climbed = BTreeMap::new();
+        for (id, levels) in self.changed_first(nodes).iter().filter(|(id, _)| id != ROOT) {
+            climbed.insert(id.clone(), self.climb(id, levels, Vec::new(), report)?);
+        }
+        for (id, _) in nodes.iter().filter(|(id, _)| id != ROOT) {
+            match climbed.remove(id) {
+                Some(Ok(top)) => tops.extend(top),
+                Some(Err(why)) => blocked.push(why),
+                None => {}
             }
         }
         if let Some((_, levels)) = nodes.iter().find(|(id, _)| id == ROOT) {
