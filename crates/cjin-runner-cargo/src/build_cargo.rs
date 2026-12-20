@@ -82,6 +82,9 @@ fn build_of(runner: &Cargo, root: &str, out: &str) -> Result<CargoBuild, String>
     (build.off, build.needs_features) = meta["packages"].as_array().into_iter().flatten()
         .find(|p| p["manifest_path"].as_str().map(Path::new) == Some(wanted.as_path()))
         .map(super::off_by_default::off_by_default).unwrap_or_default();
+    build.targets = meta["packages"].as_array().into_iter().flatten()
+        .find(|p| p["manifest_path"].as_str().map(Path::new) == Some(wanted.as_path()))
+        .map(super::package_targets::package_targets).unwrap_or_default();
     for line in out.lines() {
         let Ok(m) = serde_json::from_str::<serde_json::Value>(line) else { continue };
         let ours = m["manifest_path"].as_str().map(PathBuf::from) == Some(wanted.clone());

@@ -5,6 +5,7 @@ use std::path::PathBuf;
 #[derive(Debug, Clone, Default)]
 pub struct CargoBuild {
     pub binaries: BTreeMap<String, PathBuf>,
+    pub targets: BTreeSet<String>,
     pub workspace: PathBuf,
     pub target_dir: PathBuf,
     pub has_lib: bool,
