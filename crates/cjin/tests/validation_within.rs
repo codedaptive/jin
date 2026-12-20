@@ -1,15 +1,15 @@
 // codechi:test validation
 #[path = "support/scratch_ting.rs"]
 mod scratch_ting;
-#[path = "support/within_steps.rs"]
-mod within_steps;
-#[path = "support/write_file.rs"]
-mod write_file;
+#[path = "support/prove.rs"]
+mod prove;
+#[path = "support/write.rs"]
+mod write;
 
+use prove::prove;
 use scratch_ting::ScratchTing;
 use std::process::Command;
-use within_steps::prove;
-use write_file::write;
+use write::write;
 
 #[test]
 fn r72_the_first_file_is_launched_whatever_it_needs_and_a_later_one_is_held_back() {

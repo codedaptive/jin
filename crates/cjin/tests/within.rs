@@ -1,15 +1,15 @@
 // codechi:test rit
 #[path = "support/scratch_ting.rs"]
 mod scratch_ting;
-#[path = "support/within_steps.rs"]
-mod within_steps;
-#[path = "support/write_file.rs"]
-mod write_file;
+#[path = "support/prove.rs"]
+mod prove;
+#[path = "support/write.rs"]
+mod write;
 
+use prove::prove;
 use scratch_ting::ScratchTing;
 use std::process::Command;
-use within_steps::prove;
-use write_file::write;
+use write::write;
 
 #[test]
 fn r61_a_first_bounded_proof_with_no_stored_durations_runs_its_tests() {

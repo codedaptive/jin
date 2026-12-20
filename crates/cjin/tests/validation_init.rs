@@ -1,17 +1,24 @@
 // codechi:test validation
 #[path = "support/scratch_ting.rs"]
 mod scratch_ting;
-#[allow(dead_code)]
-#[path = "support/init_steps.rs"]
-mod init_steps;
-#[path = "support/write_file.rs"]
-mod write_file;
+#[path = "support/commit_all.rs"]
+mod commit_all;
+#[path = "support/init.rs"]
+mod init;
+#[path = "support/init_command.rs"]
+mod init_command;
+#[path = "support/undeclared.rs"]
+mod undeclared;
+#[path = "support/write.rs"]
+mod write;
 
-use init_steps::{init, undeclared};
-use write_file::write;
+use commit_all::commit_all;
+use init::init;
 use scratch_ting::ScratchTing;
+use undeclared::undeclared;
+use write::write;
 use std::path::Path;
-use std::process::Command;
+use std::process::{Command, Output};
 
 fn swift_package(top: &Path) {
     write(top, "Package.swift", "// swift-tools-version:5.9\nimport PackageDescription\n\nlet package = Package(\n    name: \"Store\",\n    targets: [\n        \
@@ -49,4 +56,32 @@ fn init_drafts_a_zone_per_swift_library_target_places_each_test_target_and_lists
     assert!(text.contains("Tests/StoreTests/CheckoutTests.swift lies in no zone and uses zones Core, Shop: it is left outside the zones, a test above them (codechi:test rit)"), "{text}");
     assert!(text.contains("2 test files declare no level; cjin init --undeclared"), "{text}");
     assert_eq!(lines, "Tests/ShopTests/CartTests.swift\t// codechi:test zit\nTests/StoreTests/CheckoutTests.swift\t// codechi:test rit\n");
+}
+
+#[test]
+fn r71_init_writes_the_runner_tables_it_detects_and_never_changes_existing_ones() {
+    let dir = tempfile::tempdir().unwrap();
+    let top = dir.path();
+    let ting = ScratchTing::new();
+    write(top, "Cargo.toml", "[workspace]\nmembers = [\"crates/a\"]\nresolver = \"2\"\n");
+    write(top, "crates/a/Cargo.toml", "[package]\nname = \"a\"\nversion = \"0.1.0\"\nedition = \"2021\"\n");
+    write(top, "crates/a/src/lib.rs", "pub fn one() -> u32 {\n    1\n}\n");
+    write(top, "crates/a/tests/t.rs", "// codechi:test zut\n#[test]\nfn one() {\n    assert_eq!(a::one(), 1);\n}\n");
+    std::fs::write(top.join(".gitignore"), ".ccting/\ntarget/\n").unwrap();
+    commit_all(top);
+    let indexed = ting.ting().arg("init").arg(top).output().unwrap();
+    let first = init(top, &ting);
+    let written = std::fs::read_to_string(top.join("jin.toml")).unwrap_or_default();
+    let mine = "levels = [\"zut\", \"zit\", \"rit\"]\n\n[[runner]]\nname = \"mine\"\nkind = \"cargo\"\nroots = [\"crates/a\"]\n";
+    write(top, "jin.toml", mine);
+    let second = init(top, &ting);
+    let kept = std::fs::read_to_string(top.join("jin.toml")).unwrap();
+    assert!(indexed.status.success(), "{indexed:?}");
+    let text = |out: &Output| format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    assert_eq!(first.status.code(), Some(0), "{}", text(&first));
+    assert!(written.starts_with("levels = [\"zut\", \"zit\", \"rit\"]\n"), "{written}");
+    assert!(written.contains("[[runner]]\nname = \"rs\"\nkind = \"cargo\"\nroots = [\".\"]"), "no cargo runner table: {written}");
+    assert_eq!(second.status.code(), Some(0), "{}", text(&second));
+    assert!(kept.starts_with(mine), "init changed the runner tables that existed: {kept}");
+    assert!(!kept.contains("name = \"rs\""), "{kept}");
 }

@@ -1,13 +1,11 @@
 // codechi:test zit
-use std::os::unix::fs::PermissionsExt;
-use std::path::{Path, PathBuf};
-use std::process::Command;
+#[path = "support/write.rs"]
+mod write;
 
-fn write(top: &Path, file: &str, text: &str) {
-    let path = top.join(file);
-    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-    std::fs::write(path, text).unwrap();
-}
+use write::write;
+use std::os::unix::fs::PermissionsExt;
+use std::path::PathBuf;
+use std::process::Command;
 
 #[test]
 fn init_reports_unavailable_ting_as_a_tool_fault_without_changing_config() {

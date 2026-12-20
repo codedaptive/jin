@@ -1,15 +1,23 @@
 // codechi:test rit
 #[path = "support/scratch_ting.rs"]
 mod scratch_ting;
-#[path = "support/init_steps.rs"]
-mod init_steps;
-#[path = "support/write_file.rs"]
-mod write_file;
+#[path = "support/commit_all.rs"]
+mod commit_all;
+#[path = "support/init.rs"]
+mod init;
+#[path = "support/init_command.rs"]
+mod init_command;
+#[path = "support/undeclared.rs"]
+mod undeclared;
+#[path = "support/write.rs"]
+mod write;
 
-use init_steps::{init, init_command, undeclared};
-use write_file::write;
+use commit_all::commit_all;
+use init::init;
+use init_command::init_command;
 use scratch_ting::ScratchTing;
-use std::path::Path;
+use undeclared::undeclared;
+use write::write;
 use std::process::{Command, Output};
 
 #[test]
@@ -163,40 +171,6 @@ fn init_reads_declared_and_unlisted_levels_from_test_files() {
     assert_eq!(String::from_utf8_lossy(&out.stdout), "tests/test_more.py\t# codechi:test rit\n");
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(stderr.contains("cjin init: tests/test_odd.py declares level unit, which jin.toml does not list (levels: zut, zit, rit), so it is read as no declaration and runs at every level its place allows. Declare one of: zut, zit, rit."), "{stderr}");
-}
-
-fn commit_all(top: &Path) {
-    for args in [&["init", "-q", "-b", "main"][..], &["add", "-A"], &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "one"]] {
-        assert!(Command::new("git").current_dir(top).args(args).status().unwrap().success());
-    }
-}
-
-#[test]
-fn r71_init_writes_the_runner_tables_it_detects_and_never_changes_existing_ones() {
-    let dir = tempfile::tempdir().unwrap();
-    let top = dir.path();
-    let ting = ScratchTing::new();
-    write(top, "Cargo.toml", "[workspace]\nmembers = [\"crates/a\"]\nresolver = \"2\"\n");
-    write(top, "crates/a/Cargo.toml", "[package]\nname = \"a\"\nversion = \"0.1.0\"\nedition = \"2021\"\n");
-    write(top, "crates/a/src/lib.rs", "pub fn one() -> u32 {\n    1\n}\n");
-    write(top, "crates/a/tests/t.rs", "// codechi:test zut\n#[test]\nfn one() {\n    assert_eq!(a::one(), 1);\n}\n");
-    std::fs::write(top.join(".gitignore"), ".ccting/\ntarget/\n").unwrap();
-    commit_all(top);
-    let indexed = ting.ting().arg("init").arg(top).output().unwrap();
-    let first = init(top, &ting);
-    let written = std::fs::read_to_string(top.join("jin.toml")).unwrap_or_default();
-    let mine = "levels = [\"zut\", \"zit\", \"rit\"]\n\n[[runner]]\nname = \"mine\"\nkind = \"cargo\"\nroots = [\"crates/a\"]\n";
-    write(top, "jin.toml", mine);
-    let second = init(top, &ting);
-    let kept = std::fs::read_to_string(top.join("jin.toml")).unwrap();
-    assert!(indexed.status.success(), "{indexed:?}");
-    let text = |out: &Output| format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
-    assert_eq!(first.status.code(), Some(0), "{}", text(&first));
-    assert!(written.starts_with("levels = [\"zut\", \"zit\", \"rit\"]\n"), "{written}");
-    assert!(written.contains("[[runner]]\nname = \"rs\"\nkind = \"cargo\"\nroots = [\".\"]"), "no cargo runner table: {written}");
-    assert_eq!(second.status.code(), Some(0), "{}", text(&second));
-    assert!(kept.starts_with(mine), "init changed the runner tables that existed: {kept}");
-    assert!(!kept.contains("name = \"rs\""), "{kept}");
 }
 
 #[test]
