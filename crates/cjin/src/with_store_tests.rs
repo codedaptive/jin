@@ -29,16 +29,16 @@ fn run_with() {
     let newer = OpenError::Newer { path: "proof.db".into(), found: 8, ours: 7 };
     let reason = "the database proof.db has schema 8, newer than this program's 7; install the newer program";
     let late = Unusable::new("late").to_string();
-    for (on, opened, error, expected, visits, notices) in [
-        (Empty, Ok(db.clone()), None, Ok(true), vec![Ok(true)], 0),
-        (Empty, Err(missing.clone()), None, Ok(false), vec![Ok(false)], 0),
-        (Empty, Err(newer.clone()), None, Ok(false), vec![Ok(false)], 1),
-        (Empty, Ok(db.clone()), Some(late.clone()), Ok(false), vec![Ok(true), Ok(false)], 1),
-        (Empty, Ok(db.clone()), Some("plain".into()), Err("plain"), vec![Ok(true)], 0),
-        (Refuse, Ok(db.clone()), None, Ok(true), vec![Ok(true)], 0),
-        (Refuse, Err(missing), None, Ok(false), vec![Ok(false)], 0),
-        (Refuse, Err(newer), None, Err(reason), vec![Err(reason.into())], 1),
-        (Refuse, Ok(db), Some(late), Err("late"), vec![Ok(true), Err("late".into())], 1),
+    for (on, opened, error, expected, visits, notices, absent) in [
+        (Empty, Ok(db.clone()), None, Ok(true), vec![Ok(true)], 0, false),
+        (Empty, Err(missing.clone()), None, Ok(false), vec![Ok(false)], 0, true),
+        (Empty, Err(newer.clone()), None, Ok(false), vec![Ok(false)], 1, false),
+        (Empty, Ok(db.clone()), Some(late.clone()), Ok(false), vec![Ok(true), Ok(false)], 1, false),
+        (Empty, Ok(db.clone()), Some("plain".into()), Err("plain"), vec![Ok(true)], 0, false),
+        (Refuse, Ok(db.clone()), None, Ok(true), vec![Ok(true)], 0, false),
+        (Refuse, Err(missing), None, Ok(false), vec![Ok(false)], 0, true),
+        (Refuse, Err(newer), None, Err(reason), vec![Err(reason.into())], 1, false),
+        (Refuse, Ok(db), Some(late), Err("late"), vec![Ok(true), Err("late".into())], 1, false),
     ] {
         let (send, lines) = mpsc::channel();
         let call = StoreCall::saying(CallKind::RunsTests, move |_| send.send(()).unwrap());
@@ -60,5 +60,6 @@ fn run_with() {
         assert_eq!(result, expected.map_err(String::from));
         assert_eq!(lines.try_iter().count(), notices);
         assert_eq!(call.unusable(), notices != 0);
+        assert_eq!(call.store_absent(), absent);
     }
 }

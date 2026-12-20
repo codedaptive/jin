@@ -7,24 +7,31 @@ pub(super) fn tests_for_said(
     not_known: &[NotKnown],
     unplaced: usize,
     json: bool,
+    level: &str,
+    no_store: bool,
 ) -> (String, Vec<String>) {
     let mut lines = Vec::new();
+    if no_store {
+        lines.push("no store yet in this folder".into());
+    }
     match unplaced {
         0 => {}
         1 => lines.push("1 test left out: its file is not known until a prove stores it.".into()),
         n => lines.push(format!("{n} tests left out: their files are not known until a prove stores them.")),
     }
-    file_lines(not_known, &mut lines);
+    file_lines(not_known, level, &mut lines);
     (output(tests, not_known, json), lines)
 }
 
-fn file_lines(not_known: &[NotKnown], lines: &mut Vec<String>) {
+fn file_lines(not_known: &[NotKnown], level: &str, lines: &mut Vec<String>) {
     let mut unchecked = 0usize;
     let mut unusable = 0usize;
     for NotKnown { path, reason } in not_known {
         match reason {
             Reason::Never => lines.push(format!("{path}: no stored results; prove lists and runs its tests")),
             Reason::Changed => lines.push(format!("{path}: changed since its stored results; prove runs them again")),
+            Reason::Level => lines.push(format!("{path}: tested only above {level}")),
+            Reason::Unplaced => lines.push(format!("{path}: its tests are not placed yet; prove lists them")),
             Reason::NotChecked => unchecked += 1,
             Reason::StoreUnusable => unusable += 1,
         }

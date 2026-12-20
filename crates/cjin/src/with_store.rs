@@ -32,7 +32,9 @@ pub(crate) fn run_with<D: Store + Sync, T>(
     let result = match opened {
         Ok(db) => body(&db),
         Err(error) => {
-            if !matches!(error, OpenError::Missing(_)) {
+            if matches!(error, OpenError::Missing(_)) {
+                call.no_store();
+            } else {
                 let said = error.to_string();
                 call.missing(&said);
                 if on == OnUnusable::Refuse {
