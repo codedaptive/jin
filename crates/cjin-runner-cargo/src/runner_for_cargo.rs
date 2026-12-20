@@ -79,7 +79,7 @@ impl Runner for Cargo<'_> {
             }
         }
         if build.has_lib && !self.listing_only {
-            let (_, names) = self.doc_build(root, &build, "listing-timeout").map_err(|e| pending(e, listed.tests.clone()))?;
+            let (_, names, _) = self.doc_build(root, &build, "listing-timeout").map_err(|e| pending(e, listed.tests.clone()))?;
             listed.tests.extend(names.iter().map(|name| format!("{}:{root}/doc/lib::{name}", runner.name)));
         }
         self.place(runner, &listed.tests, &compiled).map_err(|e| pending(e, Vec::new()))?;
