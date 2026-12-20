@@ -98,6 +98,7 @@ mod target_src_tests;
 mod listing_names;
 #[cfg(test)]
 mod listing_names_tests;
+mod build_once;
 mod build_traced;
 mod doc_build;
 mod doc_env;
@@ -141,7 +142,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use validated_copy::{toolchain_env, validated_copy};
-type DocBuild = (Vec<(String, String)>, Vec<String>, String);
+type DocBuild = (Vec<String>, Result<(Vec<(String, String)>, String), String>);
 type DocBuilds = HashMap<String, (String, Result<DocBuild, String>)>;
 pub struct Cargo<'a> {
     doc_builds: Mutex<DocBuilds>,
