@@ -107,3 +107,24 @@ fn a_product_file_named_as_holder_keeps_the_product_path() {
     assert!(held_at(&repo, "zone:a", "zut", unit) && !held_at(&repo, ROOT, "rit", unit), "{text}");
     assert!(!report.findings.iter().any(|f| f.contains("a/src/lib.rs declares no level")), "{text}");
 }
+
+#[test]
+fn a_kept_rit_holder_missing_from_tings_list_runs_at_rit() {
+    let test = "rs:a/test/suite::works";
+    let holder = "a/tests/suite/main.rs";
+    let mut repo = Repo::new();
+    repo.states.insert(holder.into(), "1".into());
+    repo.base = repo.states.clone();
+    repo.texts.insert(holder.into(), "// codechi:test rit\n".into());
+    repo.outcomes.insert(test.into(), "pass".into());
+    repo.inline.insert(test.into(), "a/tests/suite/".into());
+    repo.holders.insert(test.into(), holder.into());
+    repo.edit(holder, "2");
+    let (report, proved) = repo.prove("rit", None, false, false);
+    let text = report.text();
+    proved.unwrap_or_else(|e| panic!("{e} {text}"));
+    assert_eq!(report.exit, 0, "{text}");
+    assert!(report.wide.is_none(), "{text}");
+    assert!(ran(&report).contains(&test.to_string()), "{text}");
+    assert!(held_at(&repo, ROOT, "rit", test) && !held_at(&repo, "zone:a", "zut", test), "{text}");
+}
