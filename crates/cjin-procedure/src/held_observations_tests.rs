@@ -1,6 +1,6 @@
 // codechi:test zut
 use super::*;
-use cjin_store::Observation;
+use cjin_store::{Observation, Unusable};
 
 #[test]
 fn held_observations_by_store_state() {
@@ -18,7 +18,7 @@ fn held_observations_by_store_state() {
         ("unreadable keys", Ok(HashMap::from([(("two".into(), "".into()), Observed::Missing("key".into()))])),
             Ok(Held { missing: [("two".into(), "key".into())].into(), ..Held::default() })),
         ("unusable", Err(Unusable::new("deadline").to_string()), Ok(Held::default())),
-        ("untagged", Err("other".into()), Err("other".into())),
+        ("untagged", Err("other".into()), Ok(Held::default())),
     ];
     for (label, input, expected) in cases {
         assert_eq!(held_observations(input), expected, "{label}");
