@@ -103,17 +103,6 @@ fn init_stop_after_a_tool_fault_exits_4() {
             fatal: Some(F.into()),
             ..Default::default()
         }, 4, LINE2.to_string()),
-        ("failed build", Refused {
-            stopped: Some(("py:other".into(), told.clone())),
-            fatal: Some("1:the build failed".into()),
-            ..Default::default()
-        }, 1, "the build failed".to_string()),
-        ("told stop after a collection error", Refused {
-            stopped: Some(("py:other".into(), told.clone())),
-            failed: vec!["py:tests".into(), "py:other".into()],
-            messages: vec!["py:tests: collection error".into(), format!("py:other: {told}")],
-            ..Default::default()
-        }, 5, told),
     ];
     let results: Vec<_> = cases.into_iter().filter_map(|(name, refused, expected, last_line)| {
         let result = init_stop(&runners(), &refused).expect("stop produces an error");

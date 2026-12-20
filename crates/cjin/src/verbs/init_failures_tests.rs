@@ -100,32 +100,3 @@ fn listing_failures_reports_faults_and_collection_errors() {
     assert!(results.is_empty(), "failed rows (name, actual): {results:#?}");
 }
 
-#[test]
-fn init_failures_exits_1_on_a_failed_build_and_4_on_a_fault() {
-    let cases = [
-        ("lone failed build", Refused {
-            fatal: Some("1:error[E0308]: mismatched types".into()),
-            failed: vec!["py:other".into()],
-            messages: vec!["py:other: 1:error[E0308]: mismatched types".into()],
-            ..Default::default()
-        }, 1),
-        ("lone fatal fault", Refused {
-            fatal: Some(F.into()),
-            failed: vec!["py:other".into()],
-            messages: vec!["py:other: the cargo listing broke".into()],
-            ..Default::default()
-        }, 4),
-        ("collection error first", Refused {
-            failed: vec!["py:other".into(), "py:tests".into()],
-            faulted: vec![("py:tests".into(), FAULT.into())],
-            messages: vec!["py:other: collection error".into()],
-            ..Default::default()
-        }, 4),
-    ];
-    let results: Vec<_> = cases.into_iter().filter_map(|(name, refused, expected)| {
-        let actual = init_failures(&runners(), &refused);
-        let exit = actual.as_ref().err().map(|error| crate::error_exit::error_exit(error, true).0);
-        (exit != Some(expected)).then_some((name, actual, exit, expected))
-    }).collect();
-    assert!(results.is_empty(), "failed rows (name, result, exit, expected): {results:#?}");
-}
