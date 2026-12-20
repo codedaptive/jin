@@ -24,25 +24,28 @@ mod merge_attempt {
         let fault = ToolFault::new("placement", "list tests");
         let first = ToolFault::new("listing", "run tests");
         let last = ToolFault::new("runner", "run manually");
+        let timeout = ToolFault::new("listing-timeout", "a longer [limits] build");
         let lines = |start| (start..=60).map(|n| format!("line {n}")).collect::<Vec<_>>().join("\n");
-        for (error, ok, earlier, wide, exit, faults, findings) in [
-            (placement, true, vec![], vec![], 4, vec![fault.clone()], vec!["cannot locate test file"]),
-            ("store unusable for this call: unreadable", true, vec![], vec![], 5, vec![], vec![]),
-            ("missing input", true, vec![], vec![], 4, vec![ToolFault::internal()], vec!["missing input"]),
-            ("1:build failed\nerror[E0425]: x", true, vec![], vec![], 1, vec![],
+        for (error, ok, earlier, met_findings, wide, exit, faults, findings) in [
+            (Some(placement), true, vec![], vec![], vec![], 4, vec![fault.clone()], vec!["cannot locate test file"]),
+            (Some("store unusable for this call: unreadable"), true, vec![], vec![], vec![], 5, vec![], vec![]),
+            (Some("missing input"), true, vec![], vec![], vec![], 4, vec![ToolFault::internal()], vec!["missing input"]),
+            (Some("1:build failed\nerror[E0425]: x"), true, vec![], vec![], vec![], 1, vec![],
                 vec!["build failed\nerror[E0425]: x"]),
-            (format!("1:{}", lines(1)).as_str(), true, vec![], vec![], 1, vec![],
+            (Some(format!("1:{}", lines(1)).as_str()), true, vec![], vec![], vec![], 1, vec![],
                 vec![format!("10 earlier lines (71 bytes) not shown\n{}", lines(11)).as_str()]),
-            (placement, true, vec![first.clone()], vec![last.clone(), first.clone(), fault.clone()],
+            (Some(placement), true, vec![first.clone()], vec![], vec![last.clone(), first.clone(), fault.clone()],
                 4, vec![first, fault, last], vec!["cannot locate test file"]),
-            ("missing input", false, vec![], vec![], 5, vec![ToolFault::internal()], vec!["missing input"]),
+            (Some("missing input"), false, vec![], vec![], vec![], 5, vec![ToolFault::internal()], vec!["missing input"]),
+            (None, true, vec![timeout.clone()], vec!["met finding".into()], vec![], 4, vec![timeout], vec!["met finding"]),
+            (None, true, vec![], vec![], vec![], 5, vec![], vec![]),
         ] {
-            let met = Report { faults: earlier, ..Report::default() };
+            let met = Report { faults: earlier, findings: met_findings, ..Report::default() };
             let mut report = Report { exit: 5, total_unknown: true, faults: wide, ..Report::default() };
-            merge_attempt(met, Some(error.into()), ok, &mut report);
-            assert_eq!(report.exit, exit, "{error}, ok={ok}");
-            assert_eq!(report.faults, faults, "{error}, ok={ok}");
-            assert_eq!(report.findings, findings, "{error}, ok={ok}");
+            merge_attempt(met, error.map(String::from), ok, &mut report);
+            assert_eq!(report.exit, exit, "{error:?}, ok={ok}");
+            assert_eq!(report.faults, faults, "{error:?}, ok={ok}");
+            assert_eq!(report.findings, findings, "{error:?}, ok={ok}");
         }
     }
 }

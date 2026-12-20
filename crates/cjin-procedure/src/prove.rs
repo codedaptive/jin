@@ -67,25 +67,32 @@ pub fn prove_within(world: &World, ask: &Ask, report: &mut Report, bound: &Bound
         outer_ready(need)
     };
     let world = &World { store: &missing, rows: bound, ready: &ready, ..*world };
+    let ended = std::cell::Cell::new(false);
     let fallback = |reason: String, store: bool, ting: Option<String>, report: &mut Report| {
         if !store {
             report.add_slower_path(cjin_report::SlowerReason::TingNotReady, bound.now());
         }
-        crate::stop_ending::stop_ending(&reason, report)
-            .unwrap_or_else(|| attempt(world, &missing, bound, ask, Some(reason), store, ting, report))
+        if crate::stop_ending::stop_ending(&reason, report) {
+            ended.set(true);
+            Ok(Proved::default())
+        } else {
+            attempt(world, &missing, bound, ask, Some(reason), store, ting, report)
+        }
     };
     let mut result = match world.ting.ready() {
         Err(reason) => fallback(reason.to_string(), false, None, report),
         Ok(()) => match attempt(world, &missing, bound, ask, None, false, None, report) {
             Err(error) if error.starts_with(TING) => {
-                *report = Report::default();
-                fallback(error[TING.len()..].to_string(), false, None, report)
+                let met = std::mem::take(report);
+                let result = fallback(error[TING.len()..].to_string(), false, None, report);
+                crate::merge_attempt::merge_attempt(met, None, result.is_ok(), report);
+                result
             }
             result => result,
         },
     };
     if let Some(reason) = missing.unusable_reason() {
-        if !matches!(&result, Err(error) if crate::stopped::stopped(error)) {
+        if !ended.get() && !matches!(&result, Err(error) if crate::stopped::stopped(error)) {
             let met = std::mem::take(report);
             let error = result.err();
             result = fallback(reason, true, met.wide.clone(), report);
