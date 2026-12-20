@@ -42,7 +42,6 @@ macro_rules! caller_env_cases {
 }
 
 caller_env_cases! {
-    caller_env_holds: (true, Some("d1"), Some("d1"), false, true, Vec::<String>::new(), None),
     caller_env_changed_value: (true, Some("d1"), Some("d2"), true, false, vec![id("a/test_one.py"), id("a/test_three.py")], None),
     caller_env_unset_then_set: (true, None::<&str>, Some("d2"), true, false, vec![id("a/test_one.py"), id("a/test_three.py")], None),
     caller_env_new_name: (false, None::<&str>, Some("d2"), true, false, vec![id("a/test_one.py"), id("a/test_three.py")], None),

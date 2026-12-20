@@ -63,9 +63,7 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
         let mut claims: Vec<Row> = claimed.iter().map(|f| Row::new(CLAIM, f.as_str(), checked(f))).collect();
         let unchecked = claims.iter().any(|row| row.hash == cjin_rows::UNCHECKED);
         if unchecked {
-            for claim in &mut claims {
-                claim.hash = scope.file_now(world, &claim.name);
-            }
+            for claim in &mut claims { claim.hash = scope.file_now(world, &claim.name); }
         }
         let mut zones: BTreeSet<String> = scope.tree.children(ROOT).into_iter()
             .filter(|z| why.iter().any(|w| w.starts_with(&format!("reaches {}, which changed", z.id)))).map(|z| z.id.clone()).collect();
@@ -82,10 +80,12 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
         let (mut seen, mut held, mut keys) = (Vec::new(), Vec::new(), Vec::new());
         let mut foreign = BTreeSet::new();
         let unusable = matches!(regs.latest_key.get(&case.id), Some(Newest::Unusable));
-        for (key, rows) in regs.by_test.get(&case.id).filter(|_| !unchecked && !unusable).into_iter().flatten() {
-            if cargo && !key.starts_with(CARGO_EVIDENCE) {
+        for (key, rows) in regs.by_test.get(&case.id).into_iter().flatten() {
+            if unchecked || unusable {
+                if scope.full { keys.push(key.clone()); }
                 continue;
             }
+            if cargo && !key.starts_with(CARGO_EVIDENCE) { continue; }
             if !judge.holds(rows, &groups, &claims, &|r, observed| unbuilt(world, scope, changed, &case, r, observed)) {
                 continue;
             }

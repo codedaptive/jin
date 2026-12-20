@@ -1,8 +1,40 @@
 // codechi:test rit
 mod stand_ins;
 
+use cjin_rows::{Row, CLAIM, WT};
 use cjin_store::Receipts;
 use stand_ins::{id, ran, Repo};
+use std::sync::{Arc, atomic::AtomicU64};
+
+#[test]
+fn stored_failure_past_the_check_deadline_is_replaced_under_full() {
+    let mut repo = Repo::new();
+    let test = id("a/test_one.py");
+    repo.outcomes.retain(|t, _| t == &test);
+    for file in ["a/claim_one.py", "a/claim_two.py"] {
+        repo.states.insert(file.into(), "1".into());
+        repo.base.insert(file.into(), "1".into());
+    }
+    cjin_store::Observations::save_run(&repo.store, &cjin_store::SavedRun {
+        test: &test, key: "stored", rows: &[
+            Row::new(CLAIM, "a/claim_one.py", "1"),
+            Row::new(CLAIM, "a/claim_two.py", "1"),
+        ], duration_ms: 1, platform: "test", outcome: "fail", output: "", caller: "prove", group: None,
+    }).unwrap();
+    cjin_store::Inventories::save_inventory(&repo.store, "py:a", "listing", &[Row::new(WT, "a/src.py", "1")], &[test.clone()], &[]).unwrap();
+    let clock = Arc::new(AtomicU64::new(0));
+    repo.clock_jump = Some(("a/claim_one.py".into(), clock.clone()));
+    let (full, result) = repo.prove_on_clock(&clock);
+    result.unwrap();
+    assert!(ran(&full).contains(&test), "{}", full.text());
+    assert_eq!(full.exit, 0, "{}", full.text());
+
+    repo.clock_jump = None;
+    let (after, result) = repo.prove("zut", Some("a"), false, false);
+    result.unwrap();
+    assert_eq!(after.exit, 0, "{}", after.text());
+    assert!(!after.answered.iter().any(|(case, answer)| case.id == test && answer.outcome != "pass"), "{}", after.text());
+}
 
 #[test]
 fn stored_failure_reruns_under_full() {

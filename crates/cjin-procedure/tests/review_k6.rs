@@ -112,7 +112,9 @@ fn a_file_a_sparse_checkout_leaves_out_still_exists() {
     repo.sparse = vec!["a/util.py".into()];
     let (again, _) = repo.prove("zut", Some("a"), false, false);
     assert!(!ran(&again).contains(&id("a/test_one.py")), "{}", again.text());
-    assert!(again.answered.iter().any(|(case, _)| case.id == id("a/test_one.py")) || again.held == 1, "{}", again.text());
+    assert!(again.answered.iter().any(|(case, answer)| case.id == id("a/test_one.py") && answer.outcome == "pass")
+        || repo.store.latest_receipt("zone:a", "zut").unwrap().is_some_and(|receipt|
+            receipt.tests.iter().any(|t| t.test == id("a/test_one.py") && t.outcome == "pass")), "{}", again.text());
     assert_eq!(again.exit, 0, "{}", again.text());
 }
 

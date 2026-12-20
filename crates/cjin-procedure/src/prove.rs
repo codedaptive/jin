@@ -22,6 +22,7 @@ pub(crate) enum Decision {
 }
 
 pub(crate) struct Run<'a> {
+    pub replaced: BTreeSet<(String, String)>,
     pub(crate) bound: &'a BoundedRows<'a>,
     pub missing: &'a MissingStore<'a>,
     pub world: &'a World<'a>,
@@ -130,6 +131,7 @@ fn attempt(
         unsettled.retain(|test| !ignored.contains(test));
     }
     let mut run = Run {
+        replaced: BTreeSet::new(),
         bound,
         ignored,
         missing,
