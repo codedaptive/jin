@@ -57,7 +57,7 @@ impl Observations for Database {
 
     fn observation_of(&self, id: &str) -> Result<Option<StoredObservation>, String> {
         self.read("observation_of", |store| observation_of(store, id))
-            .map_err(|e| self.failure("observation_of", e))?
+            .map_err(|e| self.failure("observation_of", e))
     }
 
     fn save_runs(&self, runs: &[SavedRun]) -> Result<Vec<String>, String> {
