@@ -40,6 +40,10 @@ mod without_pass;
 #[cfg(test)]
 mod git_read_error_tests;
 mod held_by;
+mod redeclare;
+mod changed_declared;
+#[cfg(test)]
+mod changed_declared_tests;
 mod held_holder;
 #[cfg(test)]
 mod held_holder_tests;

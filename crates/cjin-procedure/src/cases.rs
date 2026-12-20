@@ -182,6 +182,7 @@ impl Run<'_> {
                 unplaced.len(), unplaced.into_iter().collect::<Vec<_>>().join(", ")
             ));
         }
+        self.redeclare(&mut undeclared);
         report.findings.extend(crate::no_level_findings::no_level_findings(&self.scope, &undeclared, &held));
         self.scope.undeclared.extend(undeclared.into_iter().chain(held));
         report.findings.extend(self.empty_declared());
@@ -241,6 +242,8 @@ impl Run<'_> {
             let mut why: Vec<String> = picked.all.iter().cloned().collect();
             why.extend(picked.files.get(&listed.file).into_iter().chain(listed.holder.iter().filter_map(|h| picked.files.get(h))).flatten().cloned());
             why.extend(picked.ids.get(&listed.case.id).into_iter().flatten().cloned());
+            let changed = self.scope.changed.get(&(id.to_string(), level.to_string())).map_or(&[][..], |c| &c.files[..]);
+            why.extend(crate::changed_declared::changed_declared(listed.kind, &listed.file, changed, picked));
             if listed.file.ends_with('/') {
                 why.extend(self.target_reached(&once, id, level, &listed.case, &listed.file, picked));
             }

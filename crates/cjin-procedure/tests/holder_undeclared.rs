@@ -128,3 +128,35 @@ fn a_kept_rit_holder_missing_from_tings_list_runs_at_rit() {
     assert!(ran(&report).contains(&test.to_string()), "{text}");
     assert!(held_at(&repo, ROOT, "rit", test) && !held_at(&repo, "zone:a", "zut", test), "{text}");
 }
+
+#[test]
+fn a_kept_rit_holder_runs_its_placed_and_unplaced_tests_at_rit_in_either_listing_order() {
+    let holder = "a/tests/suite/main.rs";
+    let mut failures = Vec::new();
+    for (order, placed, sibling) in [
+        ("placed first", "rs:a/test/suite::a_placed", "rs:a/test/suite::b_sibling"),
+        ("sibling first", "rs:a/test/suite::b_placed", "rs:a/test/suite::a_sibling"),
+    ] {
+        let mut repo = Repo::new();
+        repo.states.insert(holder.into(), "1".into());
+        repo.base = repo.states.clone();
+        repo.texts.insert(holder.into(), "// codechi:test rit\n".into());
+        for test in [placed, sibling] {
+            repo.outcomes.insert(test.into(), "pass".into());
+        }
+        repo.inline.insert(placed.into(), holder.into());
+        repo.inline.insert(sibling.into(), "a/tests/suite/".into());
+        repo.holders.insert(sibling.into(), holder.into());
+        repo.edit(holder, "2");
+        let (report, proved) = repo.prove("rit", None, false, false);
+        let text = report.text();
+        let ran = ran(&report);
+        for test in [placed, sibling] {
+            if proved.is_err() || report.wide.is_some() || !ran.contains(&test.to_string())
+                || !held_at(&repo, ROOT, "rit", test) || held_at(&repo, "zone:a", "zut", test) {
+                failures.push(format!("{order}: {test}: ran {ran:?}; {proved:?}; {text}"));
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
