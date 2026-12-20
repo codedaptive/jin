@@ -3,6 +3,7 @@ use std::path::PathBuf;
 
 pub struct Command {
     pub program: String,
+    pub tests: Vec<String>,
     pub cases: usize,
     pub args: Vec<String>,
     pub cwd: PathBuf,

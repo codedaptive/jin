@@ -32,7 +32,7 @@ fn pytest_keeps_results_and_reports_tracer_faults() {
         let listing = Traced {
             code: Some(0),
             output: "warning::not_a_node\nCJIN_NODE sample/test_a.py::test_one\nCJIN_COUNT 1\n".into(),
-            unseen: vec!["/usr/bin/ssh-keygen (cannot prepare traced copy: code signature has entitlements) (Protected)".into()],
+            unseen: vec!["/usr/bin/ssh-keygen (Protected)".into()],
             ..Default::default()
         };
         let tracer = Fake::new([listing, unseen(UNSEEN), unseen(LOST), unseen(START)]);

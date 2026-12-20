@@ -57,6 +57,7 @@ impl Cargo<'_> {
         let grace = std::time::Duration::ZERO;
         let LibtestRun { cases: range, args } = runs.into_iter().next().ok_or_else(|| "empty cargo selection".to_string())?;
         let command = Command {
+            tests: cases[range.clone()].iter().map(|c| c.id.clone()).collect(),
             program, cases: range.len(), args, cwd, env, rows, graph, quiet, grace,
             untracked: build.untracked.into_iter().collect(),
         };
