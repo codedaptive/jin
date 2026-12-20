@@ -52,6 +52,19 @@ fn a_skip_is_counted_and_is_no_result() {
 }
 
 both!(a_tracer_that_cannot_start_runs_the_test_untraced_and_names_the_fault, |lang| {
+    tracer_cannot_start(lang, false);
+});
+
+both!(a_tracer_that_cannot_start_and_a_failing_test_exits_1_by_its_outcome, |lang| {
+    tracer_cannot_start(lang, true);
+});
+
+fn tracer_cannot_start(lang: Language, fails: bool) {
+    let (rust_tail, python_tail) = if fails {
+        (r#" panic!("fails after the marker");"#, "; assert False")
+    } else {
+        ("", "")
+    };
     let repo = lang.repo();
     let scratch = tempfile::tempdir().unwrap();
     let marker = scratch.path().join("ran");
@@ -59,9 +72,9 @@ both!(a_tracer_that_cannot_start_runs_the_test_untraced_and_names_the_fault, |la
         &repo,
         "marker",
         &format!(r#"if std::fs::read_to_string("../input").unwrap() == "trigger" {{
-            std::fs::File::create_new({marker:?}).unwrap();
+            std::fs::File::create_new({marker:?}).unwrap();{rust_tail}
         }}"#),
-        &format!("if open('input').read() == 'trigger': open({marker:?}, 'x').close()"),
+        &format!("if open('input').read() == 'trigger': open({marker:?}, 'x').close(){python_tail}"),
     );
     repo.write("not_a_directory", "no temporary trace files here");
     repo.write("input", "baseline");
@@ -70,15 +83,24 @@ both!(a_tracer_that_cannot_start_runs_the_test_untraced_and_names_the_fault, |la
     let mut cmd = repo.cjin(&["prove"]);
     cmd.env("TMPDIR", repo.root.join("not_a_directory"));
     let output = cmd.output().unwrap();
-    let text = fixture::checked(output, 0);
+    let (exit, outcome) = if fails { (1, "fail") } else { (0, "pass") };
+    let text = fixture::checked(output, exit);
     assert!(marker.exists(), "the test did not run untraced: {text}");
-    assert!(text.lines().any(|line| line.contains("tracer could not start") && line.contains("results cover every tracked file") && line.contains(&lang.id("marker"))), "{text}");
-    let again = repo.prove(&[]);
-    assert_eq!(test(&again, &lang.id("marker"))["answered"], true, "{again}");
+    let id = lang.id("marker");
+    assert!(text.lines().any(|line| line.contains("tracer could not start") && line.contains("results cover every tracked file") && line.contains(&id)), "{text}");
+    let again = if fails {
+        let again = repo.json(&["prove"], 1);
+        super::report::counts(&again, 0);
+        again
+    } else {
+        repo.prove(&[])
+    };
+    assert_eq!(test(&again, &id)["answered"], true, "{again}");
+    assert_eq!(test(&again, &id)["outcome"], outcome, "{again}");
     let faults: Vec<_> = repo.fault_log().into_iter().filter(|line| line["reason"] == "untraced").collect();
     assert_eq!(faults.len(), 1, "{faults:?}");
     assert_eq!(faults[0]["tool"], "ccjin", "{faults:?}");
-});
+}
 
 #[test]
 fn new_conftest_changes_an_existing_test() {
