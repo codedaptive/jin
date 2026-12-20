@@ -96,8 +96,8 @@ impl Observations for FailingStore {
     fn save_runs(&self, runs: &[SavedRun]) -> Result<Vec<String>, String> {
         self.check("save_runs", true)?; self.memory.save_runs(runs)
     }
-    fn save_runs_replacing(&self, runs: &[SavedRun], replaced: &[(String, Vec<String>)]) -> Result<Vec<String>, String> {
-        self.check("save_runs_replacing", true)?; self.memory.save_runs_replacing(runs, replaced)
+    fn save_runs_replacing(&self, runs: &[SavedRun], replaced: &[(String, Vec<String>)], kept: &[String]) -> Result<Vec<String>, String> {
+        self.check("save_runs_replacing", true)?; self.memory.save_runs_replacing(runs, replaced, kept)
     }
     fn forget_test(&self, test: &str, keys: &[String]) -> Result<usize, String> {
         self.check("forget_test", true)?; self.memory.forget_test(test, keys)
@@ -246,15 +246,27 @@ fn run_keeps_results_when_the_store_becomes_unusable() {
 #[test]
 fn replacing_launch_saves_over_the_older_result_on_its_key() {
     let mut failed = Vec::new();
-    for (label, replacing, failure, third, expected_k2) in [
-        ("replacing removes the older result on its key and keeps other keys", true, "", ["pass", "pass"],
+    for (label, failure, steps, expected_k2) in [
+        ("replacing removes the older result on its key and keeps other keys", "",
+            &[(false, false, ["fail", "fail"]), (true, false, ["pass", "pass"])][..],
             [&["pass"][..], &["pass"]]),
-        ("a failed replacing save keeps the old", true, "save_runs_replacing", ["pass", "pass"],
+        ("a failed replacing save keeps the old", "save_runs_replacing",
+            &[(false, false, ["fail", "fail"]), (true, false, ["pass", "pass"])],
             [&["fail"][..], &["fail"]]),
-        ("a non-replacing launch saves as today", false, "", ["pass", "pass"],
+        ("a non-replacing launch saves as today", "",
+            &[(false, false, ["fail", "fail"]), (false, false, ["pass", "pass"])],
             [&["fail", "pass"][..], &["fail", "pass"]]),
-        ("a replacing skip keeps the failure on its key; the pass beside it still replaces", true, "",
-            ["skipped", "pass"], [&["fail", "skipped"][..], &["pass"]]),
+        ("a replacing skip goes to store, which keeps the failure on its key; the pass beside it still replaces", "",
+            &[(false, false, ["fail", "fail"]), (true, false, ["skipped", "pass"])],
+            [&["fail", "skipped"][..], &["pass"]]),
+        ("a skip under --full drops the pre-call pass and keeps a failure", "",
+            &[(false, false, ["fail", "fail"]), (false, false, ["pass", "pass"]),
+                (true, false, ["skipped", "skipped"])],
+            [&["fail", "skipped"][..], &["fail", "skipped"]]),
+        ("a test at two levels in one full call keeps both results", "",
+            &[(false, false, ["fail", "fail"]), (true, false, ["pass", "pass"]),
+                (true, true, ["pass", "pass"])],
+            [&["pass", "pass"][..], &["pass", "pass"]]),
     ] {
         let outcome = std::panic::catch_unwind(|| {
             let store = FailingStore::new(failure, "store unavailable".into());
@@ -266,9 +278,9 @@ fn replacing_launch_saves_over_the_older_result_on_its_key() {
                         target: "check".into(), name: "case".into() } }, vec![]),
             ];
             let ids: Vec<_> = cases.iter().map(|(case, _)| case.id.clone()).collect();
-            let launch = |replacing, hash, results: [&str; 2]| {
+            let launch = |replacing, saved, hash, results: [&str; 2]| {
                 let mut report = Report::default();
-                Launch { replacing, ..Launch::default() }.run(&store, "test", &cases, &mut report, 1, |_| true, |unit| {
+                Launch { replacing, saved, ..Launch::default() }.run(&store, "test", &cases, &mut report, 1, |_| true, |unit| {
                     Ok(unit.iter().map(|case| {
                         let mut run = passed();
                         run.rows = vec![Row::new(WT, "src.rs", hash)];
@@ -278,20 +290,23 @@ fn replacing_launch_saves_over_the_older_result_on_its_key() {
                 }).unwrap();
                 report
             };
-            launch(false, "h1", ["fail", "fail"]);
+            launch(false, Vec::new(), "h1", ["fail", "fail"]);
             let first = store.observations_of(&ids).unwrap();
-            launch(false, "h2", ["fail", "fail"]);
-            let second = store.observations_of(&ids).unwrap();
-            let report = launch(replacing, "h2", third);
-            if !failure.is_empty() {
-                assert!(report.findings.contains(&"store unusable for this call: save_runs_replacing: store unavailable".into()),
-                    "{label}: findings: {:?}", report.findings);
-                assert_eq!(store.calls.load(SeqCst), 1, "{label}: save calls");
+            let mut saved = Vec::new();
+            for &(replacing, carry, results) in steps {
+                let report = launch(replacing, if carry { saved } else { Vec::new() }, "h2", results);
+                if !failure.is_empty() && replacing {
+                    assert!(report.findings.contains(&"store unusable for this call: save_runs_replacing: store unavailable".into()),
+                        "{label}: findings: {:?}", report.findings);
+                    assert_eq!(store.calls.load(SeqCst), 1, "{label}: save calls");
+                }
+                saved = report.ran.iter().filter(|item| !item.result_id.is_empty())
+                    .map(|item| item.result_id.clone()).collect();
             }
             let after = store.observations_of(&ids).unwrap();
             for (id, expected) in ids.iter().zip(expected_k2) {
                 let k1: Vec<_> = first.keys().filter(|(test, _)| test == id).collect();
-                let k2: Vec<_> = second.keys().filter(|key| key.0 == *id && !first.contains_key(*key)).collect();
+                let k2: Vec<_> = after.keys().filter(|key| key.0 == *id && !first.contains_key(*key)).collect();
                 assert_eq!(k1.len(), 1, "{label}: first key for {id}");
                 assert_eq!(k2.len(), 1, "{label}: second key for {id}");
                 let outcomes = |key| after.get(key).unwrap().iter().map(|obs| obs.outcome.as_str()).collect::<Vec<_>>();

@@ -38,6 +38,7 @@ pub struct Launch {
     pub launched: usize,
     pub stopped: usize,
     pub replacing: bool,
+    pub saved: Vec<String>,
 }
 
 const LEARNING: usize = 4;
