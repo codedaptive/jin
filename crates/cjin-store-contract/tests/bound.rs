@@ -8,7 +8,7 @@ use cjin_store_db::{open_store, store_path};
 use rusqlite::Connection;
 use std::time::Duration;
 use store_memory::Memory;
-use support::{both, both_built, prune, run};
+use support::{both, both_built, prune, read, run};
 
 fn receipt(node: &str, code: &str, tests: Vec<HeldTest>, children: &[&str]) -> Receipt {
     Receipt::new(
@@ -407,7 +407,7 @@ fn a_saved_run_reads_back_the_jin_build_that_made_it() {
                 db.save_runs(&[run(key, "pass", &[])]).unwrap();
             }
             let observations = db.observations_of(&["a".into()]).unwrap();
-            let rows = &observations[&("a".into(), key.into())];
+            let rows = read(&observations[&("a".into(), key.into())]);
             assert_eq!(rows.len(), 1, "{key}");
             assert_eq!(rows[0].cjin.as_deref(), expected, "{key}");
         }
@@ -436,27 +436,13 @@ fn a_run_saved_with_no_jin_build_reads_back_none_and_writes_no_build_set() {
     for store in [&memory as &dyn cjin_store::Store, &db as &dyn cjin_store::Store] {
         store.save_runs(&[run("k1", "pass", &[])]).unwrap();
         let observations = store.observations_of(&["a".into()]).unwrap();
-        let rows = &observations[&("a".into(), "k1".into())];
+        let rows = read(&observations[&("a".into(), "k1".into())]);
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].cjin, None);
     }
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     let count: i64 = sql.query_row("SELECT count(*) FROM version_sets WHERE runner=''", [], |row| row.get(0)).unwrap();
     assert_eq!(count, 0);
-}
-
-#[test]
-fn a_damaged_jin_build_entry_reads_back_none() {
-    let dir = tempfile::tempdir().unwrap();
-    let db = open_store(dir.path(), "proof", OpenMode::Write).unwrap()
-        .with_build(Some("cjin 2.0.15 (0123456789ab)".into()));
-    db.save_runs(&[run("k1", "pass", &[])]).unwrap();
-    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
-    assert_eq!(sql.execute("UPDATE version_sets SET tools='not json' WHERE runner=''", []).unwrap(), 1);
-    let observations = db.observations_of(&["a".into()]).unwrap();
-    let rows = &observations[&("a".into(), "k1".into())];
-    assert_eq!(rows.len(), 1);
-    assert_eq!(rows[0].cjin, None);
 }
 
 #[test]

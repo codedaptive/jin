@@ -7,7 +7,7 @@ use cjin_rows::{Row, WT};
 use cjin_store::*;
 use cjin_store_db::{open_store, store_path};
 use rusqlite::Connection;
-use support::{both, run};
+use support::{both, read, run};
 
 #[test]
 fn pruning_removes_unlinked_sets_and_members_including_replaced_sets() {
@@ -139,7 +139,7 @@ fn damaged_output_is_missing_without_marking_the_store() {
         assert!(Unusable::of(&result.unwrap_err()).is_none(), "{damage}");
         let observations = db.observations_of(&["a".into()]).unwrap();
         assert_eq!(
-            counted(observations[&("a".into(), "k".into())].iter(), |id| db.output_for(id)),
+            counted(read(&observations[&("a".into(), "k".into())]).iter(), |id| db.output_for(id)),
             Ok(Counted::Missing(damaged_id)),
             "{damage}",
         );
@@ -171,7 +171,6 @@ fn a_late_output_error_rolls_back_the_entire_batch() {
 fn a_recorded_version_one_store_keeps_results_and_reverse_lookups_after_upgrade() {
     let dir = tempfile::tempdir().unwrap();
     drop(open_store(dir.path(), "proof", Write).unwrap());
-    // Give the fixture the exact physical rows and schema ledger used by 2.0.5 and 2.0.6.
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     sql.execute_batch("DROP TABLE input_links; DROP TABLE input_sets; DROP TABLE input_blocks;
         UPDATE _storagekit_migrations SET version=1 WHERE kit_id='ccjin';
@@ -189,7 +188,7 @@ fn a_recorded_version_one_store_keeps_results_and_reverse_lookups_after_upgrade(
         let db = open_store(dir.path(), "proof", mode).unwrap();
         assert_eq!(db.inventories_of("py").unwrap()[0].rows, rows);
         assert_eq!(db.rows_of("a", "old").unwrap(), rows);
-        assert_eq!(db.observations_of(&["a".into()]).unwrap()[&("a".into(), "old".into())][0].id, "result");
+        assert_eq!(read(&db.observations_of(&["a".into()]).unwrap()[&("a".into(), "old".into())])[0].id, "result");
         assert_eq!(db.output_for("result").unwrap().unwrap(), "original");
         if mode == Write {
             db.save_run(&run("new", "pass", &[Row::new(WT, "module", "two")])).unwrap();

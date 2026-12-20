@@ -1,11 +1,17 @@
 // codechi:test zit
-//! The same operations on a fresh database and a shared memory store.
 use ccsrv_db::OpenMode;
 use cjin_rows::Row;
 use cjin_store::*;
 use cjin_store_db::open_store;
 use store_memory::Memory;
 
+#[allow(dead_code)]
+pub(super) fn read(observed: &Observed) -> &[Observation] {
+    match observed {
+        Observed::Read(rows) => rows,
+        Observed::Missing(reason) => panic!("missing observations: {reason}"),
+    }
+}
 #[allow(dead_code)]
 pub(super) fn both(check: impl Fn(&dyn Store)) {
     check(&Memory::default());
