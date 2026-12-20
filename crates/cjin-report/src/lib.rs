@@ -129,7 +129,7 @@ impl Report {
                 r.outcome,
                 r.seconds,
                 r.case.id,
-                if r.why_error.is_empty() { String::new() } else { format!(" ({})", r.why_error) }
+                r.reason.as_ref().map_or(String::new(), |reason| format!(" ({reason})"))
             ));
             if r.outcome != "pass" {
                 lines.extend(bound_message(r.output.trim()).lines().map(|l| format!("    {l}")));

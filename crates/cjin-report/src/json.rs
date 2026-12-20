@@ -13,9 +13,7 @@ impl Report {
                 .iter()
                 .map(|r| {
                     let mut row = entry(&r.case.id, result_id(&r.result_id), &r.outcome, r.seconds, false, &r.why, &r.output);
-                    if r.outcome != "skipped" {
-                        row["reason"] = r.reason.as_ref().map_or(Value::Null, |reason| Value::String(reason.to_string()));
-                    }
+                    row["reason"] = r.reason.as_ref().map_or(Value::Null, |reason| Value::String(reason.to_string()));
                     row
                 }),
         );

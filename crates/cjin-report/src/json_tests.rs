@@ -40,22 +40,24 @@ fn reports_only_stored_result_ids() {
 #[test]
 fn ran_rows_carry_their_reason_word_or_null() {
     let case = TestCase { id: "py:t".into(), runner: "py".into(), kind: TestKind::Pytest { node: "t".into() } };
-    for (reason, expected) in [
-        (Some(cjin_rows::Reason::Signal("SIGKILL".into())), json!("signal SIGKILL")),
-        (Some(cjin_rows::Reason::Exit(3)), json!("exit 3")),
-        (Some(cjin_rows::Reason::Reported), json!("reported")),
-        (None, Value::Null),
+    for (outcome, reason, expected) in [
+        ("error", Some(cjin_rows::Reason::Signal("SIGKILL".into())), json!("signal SIGKILL")),
+        ("error", Some(cjin_rows::Reason::Exit(3)), json!("exit 3")),
+        ("pass", Some(cjin_rows::Reason::Reported), json!("reported")),
+        ("error", None, Value::Null),
+        ("skipped", Some(cjin_rows::Reason::Reported), json!("reported")),
+        ("skipped", None, Value::Null),
     ] {
         let report = Report {
             ran: vec![Ran {
-                case: case.clone(), outcome: "error".into(), result_id: "1".into(),
+                case: case.clone(), outcome: outcome.into(), result_id: "1".into(),
                 why_error: String::new(), reason: reason.clone(), seconds: 0.0, output: String::new(),
                 rows: vec![], reads: vec![], compiled: Default::default(), why: vec![], duration_ms: 0,
             }],
             ..Report::default()
         };
         let output: Value = serde_json::from_str(&report.json()).unwrap();
-        assert_eq!(output["tests"][0].get("reason"), Some(&expected), "{reason:?}");
+        assert_eq!(output["tests"][0].get("reason"), Some(&expected), "{outcome} {reason:?}");
     }
 }
 
