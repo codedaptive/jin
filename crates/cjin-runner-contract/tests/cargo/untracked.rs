@@ -21,6 +21,7 @@ fn dependency_workspace(extra: &[&str], check: impl FnOnce(Execution<'_>)) {
 fn check_dependency(extra: &[&str], input: &str, rounds: usize, sources: impl FnOnce(&Path)) {
     dependency_workspace(extra, |ctx| {
         sources(ctx.evaluator.top());
+        generate_lock(ctx.evaluator.top());
         let cfg = JinConfig {
             runners: vec![RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["sample/app".into()], program: None }],
             ..Default::default()
@@ -119,6 +120,7 @@ fn a_held_prior_names_its_reader_without_a_rebuild() {
         for package in ["other", "app"] {
             write(top, &format!("sample/{package}/src/lib.rs"), r#"#[test] fn t() { assert_eq!((dep::G, dep::L), (1, "x")); }"#);
         }
+        generate_lock(top);
         let cfg = JinConfig {
             runners: vec![RunnerConfig {
                 name: "r".into(), kind: "cargo".into(), program: None,
@@ -169,6 +171,7 @@ fn untracked_build_reads_are_scoped_to_the_package() {
         write(top, "sample/a/src/lib.rs", "#[test] fn t() {}\n");
         write(top, "sample/b/src/lib.rs", "pub const L: &str = include_str!(\"../local\");\n#[test] fn t() { assert!(!L.is_empty()); }\n");
         write(top, "sample/b/local", "local\n");
+        generate_lock(top);
         let cfg = JinConfig {
             runners: vec![RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["sample/a".into(), "sample/b".into()], program: None }],
             ..Default::default()

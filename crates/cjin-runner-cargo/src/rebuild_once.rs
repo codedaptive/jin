@@ -1,4 +1,4 @@
-use super::{package_of::package_of, workspace_meta::workspace_of, Cargo};
+use super::{home::Home, package_of::package_of, workspace_meta::workspace_of, Cargo};
 
 impl Cargo<'_> {
     pub(super) fn rebuild_once(&self, root: &str, what: &str, reason: &str) -> Result<(), String> {
@@ -6,10 +6,13 @@ impl Cargo<'_> {
             return Ok(());
         }
         let manifest = self.ctx.evaluator.top().join(root).join("Cargo.toml");
-        let meta = self.workspace_meta(root)?;
+        let (meta, workspace) = match self.home_of(root)? {
+            Home::Root => (self.workspace_meta(root)?, workspace_of(self, root)),
+            Home::Built { root, workspace, .. } => (self.workspace_meta(&root)?, workspace),
+            Home::Unknown => return Ok(()),
+        };
         let (name, _) = package_of(&meta, &manifest)
             .ok_or_else(|| format!("{root}: no package of the workspace has its manifest there"))?;
-        let workspace = workspace_of(self, root);
         self.clean_packages(&workspace, &workspace.join("Cargo.toml").to_string_lossy(), &[name.to_owned()], reason)?;
         self.builds.lock().unwrap_or_else(|e| e.into_inner()).remove(root);
         self.doc_builds.lock().unwrap_or_else(|e| e.into_inner()).remove(root);

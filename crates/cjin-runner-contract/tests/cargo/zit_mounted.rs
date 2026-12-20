@@ -24,6 +24,7 @@ fn mounted(top: &Path, attribute: &str, marked: bool, fault: bool) {
     if fault {
         write(top, "sample/tests/other.rs", "#[test] fn other_case() {}\n");
     }
+    generate_lock(top);
 }
 
 #[test]
@@ -165,6 +166,7 @@ fn shared_names(known: bool) {
         write(top, "sample/src/lib.rs", "mod a; mod b;\n");
         write(top, "sample/src/a.rs", "#[test] fn it_works() {}\n");
         write(top, "sample/src/b.rs", "#[test] fn it_works() {}\n");
+        generate_lock(top);
         let config = &ctx.config.runners[0];
         let store = store_memory::Memory::default();
         let unknown = ting_fake::Fake::default();

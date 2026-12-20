@@ -58,8 +58,13 @@ impl Cargo<'_> {
         }, &|program| {
             self.protected.lock().unwrap_or_else(|e| e.into_inner()).insert(program.to_owned());
         }, &|note| {
-            self.notes.lock().unwrap_or_else(|e| e.into_inner()).insert(note.to_owned());
             inputs_not_known.set(true);
+            if let Some(owner) = note.split_once(" (inputs not known):").and_then(|(program, _)| program_owner(program)) {
+                if self.outside.lock().unwrap_or_else(|e| e.into_inner()).contains(owner) {
+                    return;
+                }
+            }
+            self.notes.lock().unwrap_or_else(|e| e.into_inner()).insert(note.to_owned());
         }, &note_fault).map_err(|refused| kept_edited(*refused, names, &note_fault))?;
         drop(shared);
         let new: BTreeSet<_> = used.difference(&known).cloned().collect();

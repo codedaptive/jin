@@ -8,6 +8,7 @@ use tracer_fake::Fake;
 mod builds_from;
 mod doc_build_once;
 mod holder_after_edit;
+mod lock_stale;
 mod required_features;
 mod review_k12;
 mod review_k13;
@@ -60,6 +61,15 @@ codegen-units = 1
     fs::write(top.join("sample/input"), "compiled").unwrap();
 }
 
+fn generate_lock(top: &Path) {
+    let output = std::process::Command::new(env!("CARGO"))
+        .args(["generate-lockfile", "--offline", "--manifest-path"])
+        .arg(top.join("sample/Cargo.toml"))
+        .current_dir(top)
+        .output().unwrap();
+    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+}
+
 #[test]
 fn cargo_listing_preserves_fatal_metadata_fault() {
     use cjin_runner::ListingError;
@@ -109,6 +119,7 @@ fn cargo_lists_and_runs_one_case() {
     fixture("cargo", &tracked, |ctx| {
         let top = ctx.evaluator.top();
         prepare(top);
+        generate_lock(top);
         let config = &ctx.config.runners[0];
         let cargo = Cargo::new(ctx);
         cargo.prebuild_cargo(&config.roots.iter().map(|r| r.path.clone()).collect::<Vec<_>>());
@@ -222,7 +233,7 @@ fn validated_copy_and_doctest_commands(ctx: Execution) {
     let manifest = top.join("sample/Cargo.toml");
     let package = meta["packages"].as_array().unwrap().iter()
         .find(|p| p["manifest_path"].as_str() == manifest.to_str()).unwrap()["id"].as_str().unwrap();
-    assert_eq!(calls[1].args, ["test", "--doc", "--manifest-path", manifest.to_str().unwrap(), "-p", package, "--", "1)"]);
+    assert_eq!(calls[1].args, ["test", "--doc", "--manifest-path", manifest.to_str().unwrap(), "-p", package, "--locked", "--", "1)"]);
     assert!(calls[1].env.contains(&("CARGO_TARGET_DIR".into(), target.display().to_string())));
     assert!(calls[1].env.contains(&("CARGO_INCREMENTAL".into(), "0".into())));
     for (key, default) in [("CARGO_HOME", ".cargo"), ("RUSTUP_HOME", ".rustup")] {

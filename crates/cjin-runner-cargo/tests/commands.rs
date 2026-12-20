@@ -13,6 +13,10 @@ use std::{fs, path::Path};
 mod command_fixture;
 #[path = "commands/mixed.rs"]
 mod mixed;
+#[path = "commands/lock_stale.rs"]
+mod lock_stale;
+#[path = "commands/prebuild_not_in_root.rs"]
+mod prebuild_not_in_root;
 use command_fixture::{fixture, fixture_top, script, work_folder};
 
 #[path = "commands/artifacts.rs"]

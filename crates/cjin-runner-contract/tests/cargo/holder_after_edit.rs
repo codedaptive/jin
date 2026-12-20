@@ -19,6 +19,7 @@ fn holder_after_edit(row: &str, before: &str, after: &str, held: bool) {
         prepare(top);
         write(top, "sample/src/lib.rs", "pub fn answer() -> i32 { 42 }\n#[cfg(test)]\n#[path = \"x_tests.rs\"]\nmod tests;\n");
         write(top, FILE, before);
+        generate_lock(top);
         let config = &ctx.config.runners[0];
         let case = TestCase::parse(CASE, config).unwrap();
         let store = store_memory::Memory::default();

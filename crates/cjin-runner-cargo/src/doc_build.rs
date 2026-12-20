@@ -1,3 +1,4 @@
+use super::lock_stale::lock_stale;
 use super::{compiled_inputs::compiled_inputs, doc_env::doc_env, package_of::package_of, rebuild::build_env, Cargo, CargoBuild};
 
 use std::sync::Arc;
@@ -32,14 +33,18 @@ impl Cargo<'_> {
             .ok_or_else(|| format!("{root}: no package of the workspace has its manifest there"))?;
         let packages = [name.to_owned()];
         let package = package.to_owned();
-        let args = ["test", "--doc", "--message-format=json", "--manifest-path", &manifest.to_string_lossy(), "-p", &package,
-            "--", "--list", "--format", "terse"].map(String::from);
+        let mut args = ["test", "--doc", "--message-format=json", "--manifest-path", &manifest.to_string_lossy(), "-p", &package]
+            .map(String::from).to_vec();
+        if self.locked(workspace) {
+            args.push("--locked".into());
+        }
+        args.extend(["--", "--list", "--format", "terse"].map(String::from));
         let mut keep = self.build_keep();
         let mut env = build_env();
         env.push(("CARGO_TARGET_DIR".into(), build.target_dir.display().to_string()));
         let mut env = doc_env(env, &keep, |key| std::env::var(key).ok());
         keep.extend(self.ctx.config.caller_env.iter().cloned());
-        let mut result = self.build_once(workspace, &meta, &args, &packages, &keep, &env, reason)?;
+        let mut result = self.build_once(workspace, &meta, &args, &packages, &keep, &env, reason).map_err(lock_stale)?;
         let mut scratch = None;
         if !result.1.is_empty() {
             let dir = tempfile::Builder::new().prefix("cargo-doc-").tempdir_in(self.ctx.state)
@@ -49,7 +54,7 @@ impl Cargo<'_> {
             env.retain(|(name, _)| name != "CARGO_TARGET_DIR");
             env.push(("CARGO_TARGET_DIR".into(), path.clone()));
             env.push(("CARGO_BUILD_BUILD_DIR".into(), path));
-            result = self.build_once(workspace, &meta, &args, &packages, &keep, &env, reason)?;
+            result = self.build_once(workspace, &meta, &args, &packages, &keep, &env, reason).map_err(lock_stale)?;
             scratch = Some(Arc::new(dir));
         }
         let (out, missing, unobserved, _) = result;

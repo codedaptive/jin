@@ -22,13 +22,17 @@ impl Cargo<'_> {
         let mut roots = BTreeSet::new();
         let mut gone = Vec::new();
         let outputs = self.outputs.lock().unwrap_or_else(|e| e.into_inner());
+        let outside = self.outside.lock().unwrap_or_else(|e| e.into_inner());
         for program in programs {
+            let owner = program_owner(program).ok_or("invalid cargo program")?;
+            if outside.contains(owner) {
+                continue;
+            }
             let current = current(&outputs, program);
             let kept = kept(&current);
             if kept && current.iter().any(|(hash, p)| p.stored(self, hash).is_ok_and(|r| r.is_some())) {
                 continue;
             }
-            let owner = program_owner(program).ok_or("invalid cargo program")?;
             roots.insert(owner.to_owned());
             if !kept && !current.is_empty() {
                 gone.push(Gone { program, owner });
@@ -59,13 +63,21 @@ impl Cargo<'_> {
             self.rebuild_once(missing.owner, missing.program, "build-timeout")?;
         }
         self.rebuild_programs(roots, programs)?;
+        self.check_programs(programs, &gone)
+    }
+
+    fn check_programs(&self, programs: &BTreeSet<String>, gone: &[Gone<'_>]) -> Result<(), RunError> {
         let outputs = self.outputs.lock().unwrap_or_else(|e| e.into_inner());
+        let outside = self.outside.lock().unwrap_or_else(|e| e.into_inner());
         for program in programs {
+            if program_owner(program).is_some_and(|owner| outside.contains(owner)) {
+                continue;
+            }
             if !outputs.files.values().any(|(_, p)| p.program.as_ref() == Some(program)) {
                 return Err(format!("Cargo did not report {program}").into());
             }
         }
-        for missing in gone.iter().filter(|g| !kept(&current(&outputs, g.program))) {
+        for missing in gone.iter().filter(|g| !outside.contains(g.owner) && !kept(&current(&outputs, g.program))) {
             self.notes.lock().unwrap_or_else(|e| e.into_inner()).insert(format!(
                 "could not prepare {}: dep-info is still gone after Cargo built {} again.", missing.program, missing.owner
             ));

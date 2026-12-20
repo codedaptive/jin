@@ -7,6 +7,9 @@ impl Cargo<'_> {
         clean.envs(super::no_wrappers::no_wrappers());
         clean.envs(self.target_env(workspace));
         clean.current_dir(self.ctx.evaluator.top()).args(["clean", "--profile", "test", "--manifest-path", manifest]);
+        if self.locked(workspace) {
+            clean.arg("--locked");
+        }
         for package in packages {
             clean.args(["-p", package]);
         }

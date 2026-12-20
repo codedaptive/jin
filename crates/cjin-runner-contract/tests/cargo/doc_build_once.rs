@@ -46,6 +46,7 @@ fn a_doc_test_dependency_slower_than_the_test_limit_builds_once_under_the_build_
     fs::write(&stamp, "first").unwrap();
     fixture("cargo", &TRACKED, |ctx| {
         workspace(ctx.evaluator.top(), MANIFEST, LIB, &stamp, &runs, 4);
+        generate_lock(ctx.evaluator.top());
         let config = &ctx.config.runners[0];
         let found = Cargo::new(ctx).list(config, "sample").unwrap();
         assert!(DOCS.iter().all(|id| found.tests.iter().any(|t| t == id)), "{:?}", found.tests);
@@ -90,6 +91,7 @@ fn recorded_workspace(manifest: &str, lib: &str, extra: &[(&str, &str)], check: 
         for (file, text) in extra {
             write(top, file, text);
         }
+        generate_lock(top);
         let tracer = Recorded { tracer: ctx.tracer, calls: Default::default() };
         check(Execution { tracer: &tracer, ..ctx }, &tracer);
     });

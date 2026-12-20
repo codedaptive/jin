@@ -160,6 +160,7 @@ fn a_kept_placement_answers_only_for_the_listing_it_was_made_for() {
             file_of(&cargo, config, id)
         };
         state("first_tests.rs", test, "// Spare.\n");
+        generate_lock(top);
         assert_eq!(placed("sample/src/first_tests.rs", true), "sample/src/first_tests.rs");
         state("second_tests.rs", "// Spare.\n", test);
         assert_eq!(placed("sample/src/second_tests.rs", true), "sample/src/second_tests.rs");

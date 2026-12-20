@@ -17,24 +17,6 @@ impl Cargo<'_> {
         self.prebuild_roots(roots.iter().cloned().collect(), "listing-timeout");
     }
 
-    pub(super) fn prebuild_roots(&self, roots: std::collections::BTreeSet<String>, reason: &str) {
-        let mut by_workspace: std::collections::BTreeMap<PathBuf, Vec<String>> = std::collections::BTreeMap::new();
-        for root in roots {
-            if self.builds.lock().unwrap_or_else(|e| e.into_inner()).contains_key(&root) {
-                continue;
-            }
-            by_workspace.entry(super::workspace_meta::workspace_of(self, &root)).or_default().push(root);
-        }
-        for (workspace, wanted) in by_workspace {
-            if let Err(error) = self.build_workspace(&workspace, &wanted, reason) {
-                let mut builds = self.builds.lock().unwrap_or_else(|e| e.into_inner());
-                for root in wanted {
-                    builds.insert(root, Err(error.clone()));
-                }
-            }
-        }
-    }
-
     pub(super) fn build_workspace(&self, workspace: &std::path::Path, wanted: &[String], reason: &str) -> Result<(), String> {
         let mut meta = self.workspace_meta(&wanted[0])?;
         meta = self.hold_target(&wanted[0], meta)?;

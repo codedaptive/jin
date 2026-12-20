@@ -12,7 +12,7 @@ pub(super) fn workspace_packages(top: &Path, root: &str) -> Result<Option<Worksp
         return Ok(None);
     };
     let text = run_cargo(
-        &["metadata", "--no-deps", "--format-version", "1", "--manifest-path", &manifest.to_string_lossy()],
+        &["metadata", "--no-deps", "--format-version", "1", "--manifest-path", &manifest.to_string_lossy(), "--locked"],
         top, &[], "listing-timeout",
     )?;
     let meta: serde_json::Value = serde_json::from_str(&text).map_err(|e| format!("cargo metadata: {e}"))?;

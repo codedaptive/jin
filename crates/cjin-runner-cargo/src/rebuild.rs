@@ -26,6 +26,9 @@ impl Cargo<'_> {
         if super::library::has_library(meta, ids) {
             args.push("--lib".into());
         }
+        if self.locked(workspace) {
+            args.push("--locked".into());
+        }
         let mut env = if self.reads.is_some() { build_env() } else { Vec::new() };
         env.extend(self.target_env(workspace));
         self.build_traced(workspace, meta, &args, packages, &self.build_keep(), &env, reason)
