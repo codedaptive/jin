@@ -6,6 +6,7 @@ use crate::{Ask, Declared, World};
 use cjin_nodes::{Node, Tree, ROOT};
 use cjin_repo::FileStates;
 use cjin_cases::ToolFault;
+use cjin_discovery::MissingStore;
 use cjin_rows::{Row, ABSENT, OUT};
 use cjin_store::Receipt;
 use cjin_ting::Reach;
@@ -51,20 +52,20 @@ pub(crate) struct Scope {
 
 impl Scope {
     pub(crate) fn open(
-        world: &World, ask: &Ask, wide: Option<String>, store: bool, ting: Option<String>, findings: &mut Vec<String>,
+        world: &World, missing: &MissingStore, ask: &Ask, wide: Option<String>, store: bool, ting: Option<String>, findings: &mut Vec<String>,
     ) -> Result<Scope, String> {
         let query_ting = wide.is_none();
-        let mut scope = Self::build(world, ask, wide, store, ting, query_ting, findings)?;
+        let mut scope = Self::build(world, missing, ask, wide, store, ting, query_ting, findings)?;
         scope.full = ask.full;
         Ok(scope)
     }
 
-    pub(crate) fn for_receipts(world: &World, ask: &Ask) -> Result<Scope, String> {
-        Self::build(world, ask, None, false, None, false, &mut Vec::new())
+    pub(crate) fn for_receipts(world: &World, missing: &MissingStore, ask: &Ask) -> Result<Scope, String> {
+        Self::build(world, missing, ask, None, false, None, false, &mut Vec::new())
     }
 
     fn build(
-        world: &World, ask: &Ask, wide: Option<String>, wide_store: bool, wide_ting: Option<String>,
+        world: &World, missing: &MissingStore, ask: &Ask, wide: Option<String>, wide_store: bool, wide_ting: Option<String>,
         query_ting: bool, findings: &mut Vec<String>,
     ) -> Result<Scope, String> {
         let levels = &world.config.levels;
@@ -138,7 +139,7 @@ impl Scope {
         scope.root = !levels.is_empty() && (ask.full || !scope.moved.is_empty() || scope.moved_since_receipt(world, ROOT, &levels)?);
         let nothing = scope.zones.is_empty() && !scope.root;
         let unsettled = if nothing { scope.unsettled_in(world, &quiet, !levels.is_empty())? } else { Vec::new() };
-        let untouched = crate::visit_quiet::visit_quiet(world, ask, &mut scope, candidates, &quiet, &unsettled, findings)?;
+        let untouched = crate::visit_quiet::visit_quiet(world, missing, ask, &mut scope, candidates, &quiet, &unsettled, findings)?;
         for id in scope.zones.clone() {
             for level in scope.zone_levels.clone() {
                 let changed = scope.changed_at(world, &id, &level, &base)?;
