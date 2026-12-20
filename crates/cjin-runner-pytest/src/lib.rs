@@ -1,4 +1,5 @@
 mod collected;
+mod kept_reads;
 mod listing_reads;
 mod failed;
 mod nodes;
@@ -33,18 +34,32 @@ pub const SCAN_WRITER: &str = include_str!("writer.py");
 
 impl Runner for Pytest<'_> {
     fn list(&self, runner: &RunnerConfig, root: &str) -> Result<Discovery, ListingError> {
-        let (discovery, uncollected) = self.list_collected(runner, root)?;
-        if uncollected.is_empty() {
-            return Ok(discovery);
-        }
-        let message = uncollected.into_iter().map(|file| {
-            format!("Listing {root}: pytest could not collect {}:\n{}", file.path, file.output)
-        }).collect::<Vec<_>>().join("\n");
-        Err(ListingError::Pending { message, tracer_fault: false, tests: discovery.tests })
+        self.list_traced(runner, root, false).map(|(discovery, _)| discovery)
     }
 
     fn list_collected(
         &self, runner: &RunnerConfig, root: &str,
+    ) -> Result<(Discovery, Vec<Uncollected>), ListingError> {
+        self.list_traced(runner, root, true)
+    }
+
+    fn stored_file_of(&self, case: &TestCase) -> Result<Option<String>, String> {
+        Ok(stored_file::stored_file(case))
+    }
+
+    fn run_file(&self, cases: &[&TestCase]) -> Result<Vec<TestRun>, RunError> {
+        let case = cases.first().ok_or_else(|| "empty pytest selection".to_string())?;
+        let runner = self.ctx.config.runner(&case.runner).ok_or_else(|| format!("no runner {}", case.runner))?;
+        let nodes = cases.iter().map(|c| match &c.kind {
+            TestKind::Pytest { node } if c.runner == case.runner && c.file() == case.file() => Ok(node.clone()),
+            _ => Err(format!("{} is outside the selected pytest file", c.id)),
+        }).collect::<Result<Vec<_>, _>>()?;
+        self.trace(runner, cases, nodes)
+    }
+}
+impl Pytest<'_> {
+    fn list_traced(
+        &self, runner: &RunnerConfig, root: &str, allow_uncollected: bool,
     ) -> Result<(Discovery, Vec<Uncollected>), ListingError> {
         let ctx = &self.ctx;
         let python = runner.program.clone().unwrap_or_else(|| "python3".to_string());
@@ -72,49 +87,41 @@ impl Runner for Pytest<'_> {
             Err(error) => (nodes::nodes(&run.output), Err(error)),
         };
         let tests: Vec<_> = nodes.into_iter().map(|node| format!("{}:{node}", runner.name)).collect();
-        let pending = |message| ListingError::Pending { message, tracer_fault: false, tests: tests.clone() };
         let mut rows = Vec::new();
         ctx.register_utilities(&mut run, &mut rows);
         let met = cjin_execution::take_protected(&mut run.unseen);
         self.protected.lock().unwrap_or_else(|e| e.into_inner()).extend(met);
-        if !run.unseen.is_empty() {
+        let unseen = !run.unseen.is_empty();
+        if unseen {
             self.notes.lock().unwrap_or_else(|e| e.into_inner()).insert(format!(
                 "the tracer could not see {} while listing {root}.", run.unseen.join(", ")
             ));
         }
-        let uncollected = reports.map_err(|error| {
-            let message = match error {
-                Failed::Exit => {
-                    let tail: Vec<_> = run.output.lines().rev().take(20).collect();
-                    format!("Listing {root} failed ({}):\n{}", run.why, tail.into_iter().rev().collect::<Vec<_>>().join("\n"))
-                }
-                Failed::Incomplete => format!("incomplete pytest listing for {root}."),
-            };
-            pending(message)
-        })?;
         let read = ctx.read_rows(&run);
+        let untracked = !read.untracked.is_empty();
         rows.extend(listing_reads::listing_reads(read, &|file| ctx.evaluator.now(cjin_rows::WT, file)));
         rows.extend(ctx.evaluator.list_rows(root));
-        for data in run.output.lines().filter_map(|line| line.strip_prefix("CJIN_ENV ")) {
-            session_rows(ctx, data, &mut rows).map_err(|message| pending(message))?;
-        }
+        let session = run.output.lines().filter_map(|line| line.strip_prefix("CJIN_ENV "))
+            .try_for_each(|data| session_rows(ctx, data, &mut rows));
         rows.extend(carried);
         rows.push(ctx.evaluator.now(DECL, "platform"));
-        Ok((Discovery { rows, tests, ignored: vec![], needs_features: Vec::new() }, uncollected))
-    }
-
-    fn stored_file_of(&self, case: &TestCase) -> Result<Option<String>, String> {
-        Ok(stored_file::stored_file(case))
-    }
-
-    fn run_file(&self, cases: &[&TestCase]) -> Result<Vec<TestRun>, RunError> {
-        let case = cases.first().ok_or_else(|| "empty pytest selection".to_string())?;
-        let runner = self.ctx.config.runner(&case.runner).ok_or_else(|| format!("no runner {}", case.runner))?;
-        let nodes = cases.iter().map(|c| match &c.kind {
-            TestKind::Pytest { node } if c.runner == case.runner && c.file() == case.file() => Ok(node.clone()),
-            _ => Err(format!("{} is outside the selected pytest file", c.id)),
-        }).collect::<Result<Vec<_>, _>>()?;
-        self.trace(runner, cases, nodes)
+        let message = match (reports, &session) {
+            (Err(Failed::Exit), _) => {
+                let tail: Vec<_> = run.output.lines().rev().take(20).collect();
+                format!("Listing {root} failed ({}):\n{}", run.why, tail.into_iter().rev().collect::<Vec<_>>().join("\n"))
+            }
+            (Err(Failed::Incomplete), _) => format!("incomplete pytest listing for {root}."),
+            (Ok(_), Err(message)) => message.clone(),
+            (Ok(files), Ok(())) if allow_uncollected || files.is_empty() => {
+                let discovery = Discovery { rows, tests, ignored: vec![], needs_features: Vec::new() };
+                return Ok((discovery, files));
+            }
+            (Ok(files), Ok(())) => files.into_iter().map(|file| {
+                format!("Listing {root}: pytest could not collect {}:\n{}", file.path, file.output)
+            }).collect::<Vec<_>>().join("\n"),
+        };
+        let reads = kept_reads::kept_reads(session.ok().map(|_| rows), run.code.is_some(), unseen, untracked);
+        Err(ListingError::Pending { message, tracer_fault: false, tests, reads })
     }
 }
 fn python_env(ctx: &Execution<'_>) -> Vec<(String, String)> {
