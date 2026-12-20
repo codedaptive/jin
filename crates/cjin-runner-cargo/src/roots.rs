@@ -7,10 +7,13 @@ mod tests;
 pub fn package_roots(top: &Path, roots: &[String]) -> Result<Vec<String>, String> {
     let mut out = Vec::new();
     for root in roots {
-        let manifest = top.join(root).join("Cargo.toml");
-        if std::fs::read_to_string(&manifest).is_ok_and(|text| text.lines().any(|line| line.trim() == "[package]")) {
+        let manifest = std::fs::read_to_string(top.join(root).join("Cargo.toml")).unwrap_or_default();
+        let has_package = manifest.lines().any(|line| line.trim() == "[package]");
+        if has_package {
             out.push(root.clone());
-            continue;
+            if !manifest.lines().any(|line| line.trim() == "[workspace]") {
+                continue;
+            }
         }
         let packages = super::packages(top, std::slice::from_ref(root)).map_err(|e| {
             if e.starts_with("4:") || cjin_runner::at_bound(&e) || cjin_runner::ended_by_stop(&e) {
@@ -21,7 +24,7 @@ pub fn package_roots(top: &Path, roots: &[String]) -> Result<Vec<String>, String
         })?;
         let inside: Vec<String> = packages.into_iter().map(|(_, folder, _)| folder)
             .filter(|folder| root.is_empty() || root == "." || cjin_cases::path_within(root, folder)).collect();
-        if inside.is_empty() {
+        if !has_package && inside.is_empty() {
             let found = package_folders(top);
             let example = match found.as_slice() {
                 [] => "no folder of this repository holds a Cargo.toml with a [package] table, so remove the cargo runner".to_string(),
@@ -36,8 +39,9 @@ pub fn package_roots(top: &Path, roots: &[String]) -> Result<Vec<String>, String
         }
         out.extend(inside);
     }
+    let mut seen = std::collections::HashSet::new();
+    out.retain(|folder| seen.insert(cjin_cases::normal_path(folder)));
     out.sort();
-    out.dedup();
     Ok(out)
 }
 
