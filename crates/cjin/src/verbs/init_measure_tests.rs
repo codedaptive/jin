@@ -66,6 +66,29 @@ fn incomplete_index_is_a_tool_fault() {
 }
 
 #[test]
+fn measure_ignores_a_stale_note_naming_only_left_out_files() {
+    for (row, path) in [("left-out file", "zone_b/left.rs"), ("under a left-out folder", "zone_b")] {
+        let stub = Counting {
+            notes: vec![Note {
+                kind: "stale".into(),
+                detail: "1 files differ on disk from the index: zone_b/left.rs".into(),
+            }],
+            ..Counting::default()
+        };
+        let mut survey = Survey::default();
+        survey.zones.push(ZoneConfig { name: "pkg".into(), paths: vec!["pkg".into()] });
+        survey.files.push("pkg/mod_a.py".into());
+        let left_out = [path.into()].into();
+        let fault = TingFault { top: Path::new("/r"), command: "cjin init", left_out: &left_out };
+        let result = Progress::around(|progress| {
+            measure(&stub, &fault, &mut survey, &Default::default(),
+                &[("pkg".into(), vec!["tests".into()])], progress)
+        });
+        assert_eq!(result, Ok(vec![]), "{row}");
+    }
+}
+
+#[test]
 fn placing_individual_pytest_files_keeps_both_passes_within_the_stated_budget() {
     let mut survey = Survey::default();
     let mut stub = Counting::default();

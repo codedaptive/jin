@@ -32,7 +32,7 @@ pub(crate) fn measure(
         let reach = ting.dependents(&own, among).map_err(|e| ting_refusal(fault.top, fault.command, e))?;
         progress.asked(calls);
         let reach = fault.usable(reach)?;
-        kinds.extend(reach.notes.iter().map(|note| note.kind.clone()));
+        kinds.extend(reach.notes.iter().filter(|note| note.kind != "stale").map(|note| note.kind.clone()));
         let counts = |f: &String| !inside(f) && (loose.contains(f) || zoned(&survey.zones, f));
         let (sure, name_only) = super::split_uses::split_uses(reach);
         used.entry(name.clone()).or_default().extend(sure.into_iter().filter(counts));
