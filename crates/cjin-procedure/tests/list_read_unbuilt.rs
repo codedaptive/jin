@@ -23,11 +23,13 @@ macro_rules! listing_cases {
 
             repo.edit("a/data", "2");
             repo.edit("a/data/y.py", "1");
-            let (report, proved) = repo.prove("zut", Some("a"), false, true);
+            let (report, proved) = repo.prove("zut", Some("a"), false, false);
             assert!(proved.is_ok(), "{proved:?} {}", report.text());
             assert_eq!(ran(&report).iter().any(|t| t == test), !$build, "{}", report.text());
             if $build {
-                assert!(report.answered.iter().any(|(case, _)| case.id == test), "{}", report.text());
+                let receipt = cjin_store::Receipts::latest_receipt(&repo.store, "zone:a", "zut").unwrap().expect("a receipt");
+                assert!(receipt.tests.iter().any(|t| t.test == test && t.outcome == "pass"), "{}", report.text());
+                assert_eq!(report.exit, 0, "{}", report.text());
             }
         })+
     };
