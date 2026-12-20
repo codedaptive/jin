@@ -25,6 +25,8 @@ fn every_method_reports_the_open_error() {
         ("latest_states", db.latest_states("node", "zut").err()),
         ("save_receipt_with_caller_env", db.save_receipt_with_caller_env(&receipt, &CallerEnv::new()).err()),
         ("caller_env_of_receipt", db.caller_env_of_receipt("id").err()),
+        ("save_receipt_with_config", db.save_receipt_with_config(&receipt, &CallerEnv::new(), "cfg").err()),
+        ("config_digest_of_receipt", db.config_digest_of_receipt("id").err()),
         ("programs", db.programs("test").err()),
         ("learn_program", db.learn_program("test", "program").err()),
         ("build_reads", db.build_reads("unit", "artifact").err()),
