@@ -101,6 +101,10 @@ pub use runner::Runner;
 pub use uncollected::Uncollected;
 use cjin_rows::Row;
 
+mod record_unseen;
+#[cfg(test)]
+mod record_unseen_tests;
+pub use record_unseen::record_unseen;
 mod unseen_program;
 #[cfg(test)]
 mod unseen_program_tests;

@@ -67,7 +67,7 @@ impl Pytest<'_> {
                     Ok(())
                 })
             },
-            &|program| self.record_unseen(program),
+            &|program| cjin_runner::record_unseen(&self.unseen, program),
             &record_note,
             &record_note,
         );

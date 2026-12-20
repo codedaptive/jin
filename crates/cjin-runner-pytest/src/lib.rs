@@ -76,7 +76,7 @@ impl Runner for Pytest<'_> {
         let mut rows = Vec::new();
         ctx.register_utilities(&mut run, &mut rows);
         for entry in &run.unseen {
-            self.record_unseen(UnseenProgram::new(entry, Met::Listing { root: root.to_string() }));
+            cjin_runner::record_unseen(&self.unseen, UnseenProgram::new(entry, Met::Listing { root: root.to_string() }));
         }
         let uncollected = reports.map_err(|error| {
             let message = match error {

@@ -51,7 +51,7 @@ impl Cargo<'_> {
             }
             self.outputs.lock().unwrap_or_else(|e| e.into_inner()).register(self, cases, &launched, trace, &mut used);
             Ok(())
-        }, &|program| self.record_unseen(program), &|note| {
+        }, &|program| cjin_runner::record_unseen(&self.unseen, program), &|note| {
             self.notes.lock().unwrap_or_else(|e| e.into_inner()).insert(note.to_owned());
             inputs_not_known.set(true);
         }, &|fault| {

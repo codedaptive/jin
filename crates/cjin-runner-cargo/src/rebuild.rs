@@ -72,7 +72,7 @@ impl Cargo<'_> {
         let unseen = !trace.unseen.is_empty();
         trace.unseen.retain(|entry| cjin_tracer::accepted_unseen(entry).is_none());
         for entry in &trace.unseen {
-            self.record_unseen(cjin_runner::UnseenProgram::new(entry, cjin_runner::Met::Building {
+            cjin_runner::record_unseen(&self.unseen, cjin_runner::UnseenProgram::new(entry, cjin_runner::Met::Building {
                 workspace: workspace.display().to_string(),
             }));
         }
