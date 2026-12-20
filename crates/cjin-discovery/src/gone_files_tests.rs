@@ -1,0 +1,66 @@
+// codechi:test zut
+use super::gone_files;
+use cjin_rows::{Row, ABSENT, LIST, UNCHECKED, WT};
+use cjin_store::{Observations, SavedRun, StoredInventory};
+use std::cell::{Cell, RefCell};
+use std::collections::BTreeMap;
+use store_memory::Memory;
+
+type Runs<'a> = &'a [(&'a str, &'a [&'a str])];
+type Case<'a> = (&'a str, Vec<Vec<Row>>, Runs<'a>, &'a dyn Fn(&str, usize) -> String, String, usize);
+
+const TAIL: &str = ", which no longer exists. Delete the test or point it at the new file.";
+
+fn answer(lists: Vec<Vec<Row>>, runs: Runs, now: &dyn Fn(&str, usize) -> String) -> (String, usize) {
+    let db = Memory::default();
+    for (test, files) in runs {
+        let rows: Vec<Row> = files.iter().map(|f| Row::new(WT, *f, "1")).collect();
+        let run = SavedRun { test, key: "k", rows: &rows, duration_ms: 1, platform: "p", outcome: "pass", output: "", caller: "test", group: None };
+        db.save_run(&run).unwrap();
+    }
+    let stored: Vec<StoredInventory> = lists.into_iter().enumerate()
+        .map(|(i, rows)| StoredInventory { key: format!("k{i}"), rows, tests: Vec::new(), ignored: Vec::new() }).collect();
+    let seen = RefCell::new(BTreeMap::<String, usize>::new());
+    let calls = Cell::new(0);
+    let current = |row: &Row| {
+        calls.set(calls.get() + 1);
+        let mut seen = seen.borrow_mut();
+        let n = seen.entry(row.name.clone()).or_default();
+        *n += 1;
+        now(&row.name, *n)
+    };
+    let out = gone_files(&current, &db, &stored, "build failed".into());
+    (out, calls.get())
+}
+
+#[test]
+fn gone_files_checks_each_deleted_name_once() {
+    let wt = |name: &str, hash: &str| Row::new(WT, name, hash);
+    let small = vec![
+        vec![wt("p/a.py", "1"), wt("p/b.py", "1"), wt("p/kept.py", "1"), wt("p/never.py", ABSENT), wt("p/u.py", "1"), Row::new(LIST, "p", "x")],
+        vec![wt("p/a.py", "2"), wt("p/b.py", "1")],
+        vec![wt("p/b.py", "1"), wt("p/c.py", "1"), wt("p/u.py", "2")],
+    ];
+    let small_now = |name: &str, n: usize| match (name, n) {
+        ("p/kept.py", _) => "1".to_string(),
+        ("p/u.py", 1) => UNCHECKED.to_string(),
+        _ => ABSENT.to_string(),
+    };
+    let small_runs: Runs = &[("r:t1", &["p/a.py", "p/b.py"]), ("r:t2", &["p/b.py"]), ("r:t3", &["p/kept.py"]), ("r:t4", &["p/u.py"])];
+    let small_expected = format!(
+        "1:r:t1 tests p/a.py{TAIL}\nr:t1 tests p/b.py{TAIL}\nr:t2 tests p/b.py{TAIL}\nr:t4 tests p/u.py{TAIL}\nbuild failed"
+    );
+    let size: Vec<Vec<Row>> = (0..50).map(|list| (0..2000).map(|f| wt(&format!("f/{f:04}.py"), &format!("{list}"))).collect()).collect();
+    let size_runs: Runs = &[("r:s0", &["f/0000.py"]), ("r:s1", &["f/1000.py"])];
+    let size_expected = format!("1:r:s0 tests f/0000.py{TAIL}\nr:s1 tests f/1000.py{TAIL}\nbuild failed");
+    let all_gone = |_: &str, _: usize| ABSENT.to_string();
+    let rows: [Case; 2] = [
+        ("three lists naming a, b and u again; u unchecked at first", small, small_runs, &small_now, small_expected, 6),
+        ("2000 deleted files in each of 50 lists", size, size_runs, &all_gone, size_expected, 2000),
+    ];
+    for (name, lists, runs, now, expected, lookups) in rows {
+        let (out, calls) = answer(lists, runs, now);
+        assert_eq!(out, expected, "{name}");
+        assert_eq!(calls, lookups, "{name}: lookups made");
+    }
+}

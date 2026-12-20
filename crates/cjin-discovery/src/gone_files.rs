@@ -1,15 +1,25 @@
-use cjin_rows::{Row, ABSENT, WT};
+use cjin_rows::{Row, ABSENT, UNCHECKED, WT};
 use cjin_store::Store;
+use std::collections::HashSet;
 
 pub(crate) fn gone_files(current: &dyn Fn(&Row) -> String, db: &dyn Store, stored: &[cjin_store::StoredInventory], error: String) -> String {
+    let mut checked = HashSet::new();
+    let mut seen = HashSet::new();
     let mut lines = Vec::new();
     for row in stored.iter().flat_map(|i| &i.rows).filter(|r| r.kind == WT && r.hash != ABSENT) {
-        if current(row) != ABSENT {
+        if checked.contains(row.name.as_str()) {
+            continue;
+        }
+        let now = current(row);
+        if now != UNCHECKED {
+            checked.insert(row.name.as_str());
+        }
+        if now != ABSENT {
             continue;
         }
         for (test, _) in db.tests_for_paths(&row.name, None).unwrap_or_default() {
             let line = format!("{test} tests {}, which no longer exists. Delete the test or point it at the new file.", row.name);
-            if !lines.contains(&line) {
+            if seen.insert(line.clone()) {
                 lines.push(line);
             }
         }
@@ -20,3 +30,7 @@ pub(crate) fn gone_files(current: &dyn Fn(&Row) -> String, db: &dyn Store, store
         format!("1:{}\n{error}", lines.join("\n"))
     }
 }
+
+#[cfg(test)]
+#[path = "gone_files_tests.rs"]
+mod tests;
