@@ -19,13 +19,18 @@ pub fn execute(
     for var in &ctx.config.caller_env {
         rows.push(ctx.evaluator.now(ENV, var));
     }
+    let mut folder_note = None;
     if cfg!(target_os = "macos") {
         env.retain(|(name, _)| name != "JIN_SYSTEM_TOOLS" && name != "JIN_BUILT");
         env.push(("JIN_SYSTEM_TOOLS".into(), "*".into()));
-        if let Some(folders) = super::built_folders::built_folders(
+        match super::built_folders::built_folders(
             ctx.evaluator.top(), ctx.state, &env, &|key| std::env::var_os(key),
         ) {
-            env.push(("JIN_BUILT".into(), folders));
+            Ok(folders) => env.push(("JIN_BUILT".into(), folders)),
+            Err(folder) => folder_note = Some(format!(
+                "{} (inputs not known: JIN_BUILT cannot hold this folder): results cover every tracked file for {}",
+                folder.display(), tests.join(", "),
+            )),
         }
     }
     let (limit, by_bound) = cjin_runner::test_limit(cases);
@@ -63,6 +68,7 @@ pub fn execute(
         rows: &mut derived, built: &mut built, changed: &mut changed, refusal: &mut refusal,
         inputs_not_known: &mut notes,
     });
+    notes.extend(folder_note);
     if !notes.is_empty() || untraced.is_some() {
         built.extend(super::widest_cover::widest_cover(ctx));
     }

@@ -106,6 +106,36 @@ fn execute_marks_a_test_run_so_the_system_tools_it_starts_run_as_themselves() {
 }
 
 #[test]
+#[cfg(target_os = "macos")]
+fn execute_names_an_unjoinable_built_folder_once_and_covers_every_tracked_file() {
+    let tracer = Fake::new([Traced { code: Some(0), output: "1 passed in 0.01s".into(), ..Default::default() }]);
+    let ctx = Execution {
+        config: &Default::default(), tracked: &BTreeSet::from(["a.py".into()]),
+        evaluator: &Source { top: "/re:po".into(), ..Default::default() },
+        state: Path::new("/state"), tracer: &tracer, events: None,
+    };
+    let case = TestCase { id: "r:test".into(), runner: "r".into(), kind: TestKind::Pytest { node: "test.py::test".into() } };
+    let command = Command {
+        program: "suite".into(), tests: vec!["r:test".into()], cases: 1, args: vec![], cwd: "/re:po".into(),
+        env: vec![("JIN_BUILT".into(), "/other".into())], rows: vec![], graph: None, quiet: None,
+        grace: Duration::ZERO, untracked: Vec::new(),
+    };
+    let notes = std::cell::RefCell::new(Vec::new());
+    let run = execute(
+        &ctx, &case, SystemTime::UNIX_EPOCH, command, |_| Ok(()), &|_| {},
+        &|note| notes.borrow_mut().push(note.to_owned()), &|_| {},
+    ).map_err(|r| r.error).unwrap();
+    let calls = tracer.calls.lock().unwrap();
+    let env = &calls[0].env;
+    assert!(env.iter().any(|(key, value)| key == "JIN_SYSTEM_TOOLS" && value == "*"));
+    assert!(!env.iter().any(|(key, _)| key == "JIN_BUILT"));
+    assert_eq!(notes.into_inner(), [
+        "/re:po (inputs not known: JIN_BUILT cannot hold this folder): results cover every tracked file for r:test",
+    ]);
+    assert!(run.group.unwrap().2.contains(&Row::new(WT, "a.py", "fixed")));
+}
+
+#[test]
 fn execute_carries_and_inherits_caller_env() {
     let mut failed = Vec::new();
     for (label, kind, expected) in [
