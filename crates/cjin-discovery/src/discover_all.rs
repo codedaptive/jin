@@ -1,4 +1,4 @@
-use crate::{gone_files::gone_files, gone_tests, listing_stop::listing_stop, matching_inventory};
+use crate::{gone_files::gone_files, gone_tests, keep_fatal::keep_fatal, listing_stop::listing_stop, matching_inventory};
 use crate::{unlisted_at_bound::unlisted_at_bound, unreached_roots::unreached_roots, MissingStore, Refused};
 use cjin_cases::{RunnerConfig, TestCase};
 use cjin_rows::{registration_key, Row};
@@ -32,6 +32,7 @@ pub fn discover_all<'a>(
     }
     prebuild(&to_build);
     let past_bound = || cjin_runner::deadline().is_some_and(|end| std::time::Instant::now() >= end);
+    let mut held = Vec::new();
     'walk: for runner in configs {
         for root in runner.roots.iter().map(|r| &r.path) {
             let source = format!("{}:{root}", runner.name);
@@ -64,7 +65,7 @@ pub fn discover_all<'a>(
                                 refused.faulted.push((source.clone(), message.to_owned()));
                                 continue;
                             }
-                            refused.messages.push(format!("{source}: {}", error.trim_start_matches("3:")));
+                            let message = format!("{source}: {}", error.trim_start_matches("3:"));
                             let cause = match error.strip_prefix("1:") {
                                 Some(build) => match gone_files(unbounded, db, &db.inventories_of(&source)?, build.to_owned()) {
                                     cause if cause.starts_with("1:") => cause,
@@ -72,7 +73,7 @@ pub fn discover_all<'a>(
                                 },
                                 None => error,
                             };
-                            refused.fatal.get_or_insert_with(|| listing_cause(cause));
+                            keep_fatal(&mut refused, &mut held, source, message, cause);
                             continue;
                         }
                         Err(ListingError::Pending { message, mut tests, tracer_fault }) => {
@@ -125,18 +126,6 @@ fn record_stop(refused: &mut Refused, source: String, message: String, root_mess
     refused.failed.push(source.clone());
     refused.messages.push(format!("{source}: {}", root_message.unwrap_or(&message)));
     refused.stopped = Some((source, message));
-}
-
-fn listing_cause(cause: String) -> String {
-    if cause.starts_with("1:") {
-        return cause;
-    }
-    let text = cause.trim_start_matches("3:");
-    if cjin_cases::ToolFault::from_text(text).is_some() {
-        format!("4:{text}")
-    } else {
-        cjin_cases::ToolFault::internal().error(text)
-    }
 }
 
 fn enclosing(root: &str) -> Vec<String> {
