@@ -25,7 +25,8 @@ impl Swift<'_> {
         let jobs = self.jobs.load(Ordering::Relaxed).max(1).to_string();
         let cwd = self.ctx.evaluator.top().join(&package.root);
         let mut command = std::process::Command::new(&swift);
-        command.args(["build", "--build-tests", "--scratch-path", &scratch, "--jobs", &jobs]).current_dir(&cwd);
+        let cache = self.cache_path()?;
+        command.args(["build", "--build-tests", "--scratch-path", &scratch, "--cache-path", &cache, "--jobs", &jobs]).current_dir(&cwd);
         let done = cjin_runner::run_build(&mut command, reason)
             .map(|_| (before, untracked))
             .map_err(|e| match e.strip_prefix("1:") {

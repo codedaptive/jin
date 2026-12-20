@@ -2,6 +2,7 @@ mod build;
 mod built;
 mod built_for;
 mod cache_choice;
+mod cache_path;
 mod caches;
 mod evicted;
 mod folder_key;
@@ -160,8 +161,9 @@ impl<'a> Swift<'a> {
             (saved["describe"].as_str().unwrap_or_default().to_string(), saved["dump"].as_str().unwrap_or_default().to_string())
         } else {
             let scratch = self.scratch(root)?.to_string_lossy().into_owned();
-            let described = command::run(swift, &["package", "--scratch-path", &scratch, "describe", "--type", "json"], &top.join(root), "listing-timeout")?;
-            let dump = command::run(swift, &["package", "--scratch-path", &scratch, "dump-package"], &top.join(root), "listing-timeout")?;
+            let cache = self.cache_path()?;
+            let described = command::run(swift, &["package", "--scratch-path", &scratch, "--cache-path", &cache, "describe", "--type", "json"], &top.join(root), "listing-timeout")?;
+            let dump = command::run(swift, &["package", "--scratch-path", &scratch, "--cache-path", &cache, "dump-package"], &top.join(root), "listing-timeout")?;
             (described, dump)
         };
         let package = Package::from_describe(top, root, &described)?.with_manifest(&manifest::manifest(top, root, &dump)?);
