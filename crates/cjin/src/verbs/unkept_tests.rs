@@ -9,6 +9,8 @@ fn unkept(case: &str) {
         .into_iter().map(|(f, t, k)| (f.into(), t.into(), k.into())).collect();
     let (one, three, four, kept, expected) = match case {
         "kept" => (Reason::Unplaced, Reason::NoLevel, Reason::Level, vec![("z", "four"), ("a", "two")], vec![]),
+        "unreadable" => (Reason::Unplaced, Reason::Unreadable, Reason::Level, vec![("a", "two")], vec![("z", Reason::Unreadable)]),
+        "changed" => (Reason::Changed, Reason::Unreadable, Reason::Unplaced, vec![("a", "two")], vec![("z", Reason::Changed)]),
         "unplaced" => (Reason::Level, Reason::NoLevel, Reason::Unplaced, vec![("a", "two")], vec![("z", Reason::Unplaced)]),
         "no_level" => (Reason::Level, Reason::NoLevel, Reason::Level, vec![("a", "two")], vec![("z", Reason::NoLevel)]),
         "level" => (Reason::Level, Reason::Level, Reason::Level, vec![("a", "two")], vec![("z", Reason::Level)]),
@@ -32,6 +34,8 @@ macro_rules! cases {
 cases! {
     kept_file_is_absent: "kept",
     unplaced_wins: "unplaced",
+    unreadable_wins_over_unplaced: "unreadable",
+    changed_wins_over_unreadable: "changed",
     no_level_wins_over_level: "no_level",
     level_only: "level",
     first_appearance_order: "order",

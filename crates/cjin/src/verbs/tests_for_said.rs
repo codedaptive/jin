@@ -30,6 +30,7 @@ fn file_lines(not_known: &[NotKnown], level: Option<&str>, lines: &mut Vec<Strin
         match reason {
             Reason::Never => lines.push(format!("{path}: no stored results; prove lists and runs its tests")),
             Reason::Changed => lines.push(format!("{path}: changed since its stored results; prove runs them again")),
+            Reason::Unreadable => lines.push(format!("{path}: its stored results cannot be read")),
             Reason::NoLevel => lines.push(format!("{path}: its tests have no level to run at (rule 3.5)")),
             Reason::Level => {
                 if let Some(level) = level {
