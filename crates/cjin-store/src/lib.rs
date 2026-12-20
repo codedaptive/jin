@@ -22,6 +22,8 @@ pub use prune::Prune;
 pub use stored_result::StoredResult;
 mod newest;
 pub use newest::Newest;
+mod forgetting;
+pub use forgetting::Forgetting;
 mod observations;
 pub use observations::Observations;
 mod open_call;
