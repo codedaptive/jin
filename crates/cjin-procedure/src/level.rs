@@ -49,7 +49,9 @@ impl Run<'_> {
         let changed = self.scope.changed.get(&key).cloned().unwrap_or_default();
         let files: BTreeMap<String, String> = self.files_of().into_iter().map(|(t, f)| (t.to_string(), f.to_string())).collect();
         let (ran, pending, refusal) = (report.ran.len(), report.pending.len(), report.refusal.clone());
-        report.findings.extend(stored.foreign.iter().cloned());
+        for line in stored.foreign.into_iter().chain(stored.said) {
+            if !report.findings.contains(&line) { report.findings.push(line); }
+        }
         report.left_out.extend(stored.left_out.iter().map(|(case, path)| (case.id.clone(), path.clone())));
         report.answered.extend(stored.answered.iter().chain(&stored.spared).cloned());
         let read = if stored.to_run.is_empty() {

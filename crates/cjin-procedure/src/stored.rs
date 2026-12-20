@@ -22,6 +22,7 @@ pub(crate) struct Stored {
     pub candidates: BTreeSet<String>,
     pub claims: BTreeMap<String, Vec<Row>>,
     pub foreign: Vec<String>,
+    pub said: Vec<String>,
     pub left_out: Vec<(TestCase, String)>,
 }
 
@@ -56,7 +57,10 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
         let newest = latest.and_then(|key| regs.by_test.get(&case.id)?.get(key));
         let mut latest_holds = false;
         let newest_rows = newest.map(|rows| cjin_diff::expand_groups(rows, &groups)).unwrap_or_default();
-        let (wider, interface) = crate::wider_cover::wider_cover(world, scope, id, level, &case.id, file)?;
+        let (wider, interface, said) = crate::wider_cover::wider_cover(world, scope, id, level, &case.id, file)?;
+        for line in said {
+            if !out.said.contains(&line) { out.said.push(line); }
+        }
         let mut claimed: BTreeSet<String> = reaching.into_iter().chain(interface).collect();
         claimed.extend(newest_rows.iter().filter(|r| r.kind == CLAIM).map(|r| r.name.clone()));
         let mut claims: Vec<Row> = claimed.iter().map(|f| Row::new(CLAIM, f.as_str(), checked(f))).collect();
