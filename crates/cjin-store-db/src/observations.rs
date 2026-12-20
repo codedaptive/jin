@@ -60,18 +60,28 @@ impl Observations for Database {
     }
 
     fn save_runs_made_with(&self, runs: &[SavedRun], runner: &str, tools: &[(String, String)]) -> Result<Vec<String>, String> {
-        self.save_runs_forgetting(runs, runner, tools, &[])
+        self.save_runs_forgetting(runs, runner, tools, &[], &[])
     }
 
     fn save_runs_replacing(
-        &self, runs: &[SavedRun], replaced: &[(String, Vec<String>)], _kept: &[String],
+        &self, runs: &[SavedRun], replaced: &[(String, Vec<String>)], kept: &[String],
     ) -> Result<Vec<String>, String> {
-        self.save_runs_forgetting(runs, "", &[], replaced)
+        self.save_runs_forgetting(runs, "", &[], replaced, kept)
     }
 
     fn forget_test(&self, test: &str, keys: &[String]) -> Result<usize, String> {
-        self.write("forget_test", |store| forget_keys(store, test, keys))
+        self.write("forget_test", |store| forget_keys(store, test, keys, &Forgetting::all()))
             .map_err(|e| self.failure("forget_test", e))
+    }
+
+    fn forget_passes(&self, tests: &[(String, Vec<String>)]) -> Result<usize, String> {
+        self.write("forget_passes", |store| {
+            let mut count = 0;
+            for (test, keys) in tests {
+                count += forget_keys(store, test, keys, &Forgetting::passes())?;
+            }
+            Ok(count)
+        }).map_err(|e| self.failure("forget_passes", e))
     }
 }
 

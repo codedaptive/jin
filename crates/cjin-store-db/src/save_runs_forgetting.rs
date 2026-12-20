@@ -3,7 +3,7 @@ use super::predicates::{keys, new_id};
 use super::Database;
 use ccsrv_db::persistence_kit::RowStore;
 use ccsrv_db::DbError;
-use cjin_store::SavedRun;
+use cjin_store::{Forgetting, SavedRun};
 
 impl Database {
     pub(super) fn save_runs_forgetting(
@@ -12,12 +12,13 @@ impl Database {
         runner: &str,
         tools: &[(String, String)],
         forgets: &[(String, Vec<String>)],
+        kept: &[String],
     ) -> Result<Vec<String>, String> {
         self.marked()?;
         let call = if forgets.is_empty() { "save_runs" } else { "save_runs_replacing" };
         let forget = |store: &dyn RowStore| -> Result<(), DbError> {
             for (test, keys) in forgets {
-                forget_keys(store, test, keys)?;
+                forget_keys(store, test, keys, &Forgetting::replacing(runs, test, kept))?;
             }
             Ok(())
         };
