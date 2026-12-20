@@ -67,8 +67,10 @@ mod needs_features_line_tests;
 mod not_shown;
 #[cfg(test)]
 mod not_shown_tests;
+mod outcome_change;
 mod path_of;
 mod picked_input;
+mod prior;
 mod proved;
 #[macro_use]
 mod ting_finding;
@@ -86,6 +88,7 @@ mod record_fault;
 #[cfg(test)]
 mod record_fault_tests;
 mod refuse_uncovered;
+mod replace_prior;
 mod replacements;
 mod report_plan;
 mod run_nodes;
