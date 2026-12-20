@@ -43,6 +43,7 @@ impl Pytest<'_> {
         let _ = std::fs::remove_file(&stop);
         let mut reports = results::Reports::new();
         let mut code = None;
+        let mut sent = false;
         let mut unscanned = None;
         let record_note = |note: &str| {
             self.notes.lock().unwrap_or_else(|e| e.into_inner()).insert(note.to_owned());
@@ -59,6 +60,7 @@ impl Pytest<'_> {
             },
             |trace| {
                 code = trace.code;
+                sent = trace.stop == Some(cjin_execution::Stop::Bound);
                 scans::read(&scans, trace, &mut reports, ctx).or_else(|error| {
                     if results::early(cases, &results::read_failed(&failed)).is_none() {
                         return Err(error);
@@ -85,7 +87,7 @@ impl Pytest<'_> {
                 for (node, report) in early {
                     reports.entry(node).or_insert(report);
                 }
-                results::split(cases, reports, code, run, stopped.as_deref())
+                results::split(cases, reports, code, run, stopped.as_deref().or(sent.then_some("sent")))
             }
             (Err(refused), _) => Err(results::refused(cases, &early, *refused)),
         }

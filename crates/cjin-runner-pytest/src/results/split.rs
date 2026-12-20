@@ -27,6 +27,12 @@ pub(crate) fn split(cases: &[&TestCase], mut reports: Reports, code: Option<i32>
     if let Some(stop) = stop {
         return Err(stopped(cases, &asked, reports, &run, stop));
     }
+    if code.is_none() && !matches!(run.reason, Some(Reason::Signal(_))) {
+        return Err(stopped(cases, &asked, reports, &run, "jin"));
+    }
+    if let Some(ended) = unexplained_end(&reports, code, &run) {
+        return Err(unexplained(cases, &asked, reports, &run, &ended));
+    }
     if reports.len() != cases.len() || !fits(&reports, code) {
         return Err(reported(cases, &reports, &run).unwrap_or_else(invalid));
     }
@@ -56,10 +62,36 @@ fn stopped(cases: &[&TestCase], asked: &[&str], mut reports: Reports, run: &Test
         let ran = std::time::Duration::from_millis(run.duration_ms.max(0) as u64);
         return RunError::Bounded { message: cjin_runner::stopped_at_bound(&cases[0].id, ran), kept };
     }
+    if stop == "sent" {
+        return RunError::Bounded { message: run.why.clone(), kept };
+    }
     if kept.iter().all(Option::is_none) {
         return RunError::unknown(&cases[0].id);
     }
     RunError::Partial(kept)
+}
+
+fn unexplained_end(reports: &Reports, code: Option<i32>, run: &TestRun) -> Option<String> {
+    let failed = reports.values().any(|r| matches!(r.0.as_str(), "fail" | "error"));
+    match (code, &run.reason) {
+        (Some(0), _) => None,
+        (Some(1), _) if failed => None,
+        (Some(code), _) => Some(format!("with exit {code},")),
+        (None, Some(Reason::Signal(name))) => Some(format!("by {name}, a signal Jin did not send,")),
+        (None, _) => None,
+    }
+}
+
+fn unexplained(cases: &[&TestCase], asked: &[&str], reports: Reports, run: &TestRun, ended: &str) -> RunError {
+    let mut error = stopped(cases, asked, reports, run, "unexplained");
+    if let RunError::Partial(kept) = &mut error {
+        for test in kept.iter_mut().flatten().filter(|test| test.outcome == "pass") {
+            test.outcome = "error".into();
+            test.reason = Some(Reason::Unclear);
+            test.why = format!("pytest reported a pass for it, but its file's run ended {ended} which no test's report explains, so the run proves nothing");
+        }
+    }
+    error
 }
 
 fn fits(reports: &Reports, code: Option<i32>) -> bool {
@@ -71,7 +103,7 @@ fn fits(reports: &Reports, code: Option<i32>) -> bool {
 fn single(
     case: &TestCase, own: Option<(String, String, i64, BTreeSet<String>)>, code: Option<i32>, run: TestRun,
 ) -> Result<TestRun, RunError> {
-    let Some((outcome, output, _, _)) = own else {
+    let Some((outcome, output, duration, _)) = own else {
         let reason = match run.reason {
             Some(Reason::Limit) => return Ok(run),
             Some(reason @ (Reason::Signal(_) | Reason::Exit(_))) => reason,
@@ -79,6 +111,13 @@ fn single(
         };
         return Err(RunError::no_result(&case.id, reason));
     };
+    if run.reason == Some(Reason::Limit) {
+        let why = if outcome == "error" { output.clone() } else { String::new() };
+        let output = if outcome == "pass" || outcome == "skipped" { run.output.clone() } else { output };
+        let mut test = TestRun { reason: Some(Reason::Reported), outcome, output, why, ..run };
+        cjin_runner::past_limit(&mut test, duration);
+        return Ok(test);
+    }
     Ok(match (outcome.as_str(), run.outcome.as_str()) {
         (said, ran) if said == ran => TestRun { reason: Some(Reason::Reported), ..run },
         ("skipped", "pass" | "error") => TestRun { reason: Some(Reason::Reported), outcome, why: String::new(), ..run },
