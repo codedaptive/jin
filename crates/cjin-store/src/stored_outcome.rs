@@ -2,4 +2,5 @@
 pub enum StoredOutcome {
     Result(String),
     Skip,
+    Damaged(String),
 }
