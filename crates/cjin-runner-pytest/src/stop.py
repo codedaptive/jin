@@ -19,7 +19,7 @@ def watch_limits(spec):
     end = None if bound is None else clock() + (bound - wall())
 
     def write_stop():
-        with open(destination + ".stop", "w") as stream:
+        with open(destination + ".stop", "w", encoding="utf-8", newline="\n") as stream:
             stream.write(stopping)
 
     def terminate(signum, frame):
@@ -41,7 +41,7 @@ def watch_limits(spec):
             if end is not None and now >= end:
                 stopping = "bound"
             elif limit is not None and node is not None and now - started_at.get(node, now) >= limit:
-                stopping = "slow"
+                stopping = f"slow\n{node}"
                 with open(destination + ".failed", "a") as stream:
                     why = f"it ran past the {limit:.0f} s limit on one test and was stopped: the test is slow. Make it faster, or split it."
                     stream.write(json.dumps([node, "error", why, round(limit * 1000)]) + "\n")
