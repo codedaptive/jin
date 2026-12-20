@@ -13,6 +13,12 @@ pub(super) fn both(check: impl Fn(&dyn Store)) {
     check(&open_store(dir.path(), "proof", OpenMode::Write).unwrap());
 }
 #[allow(dead_code)]
+pub(super) fn both_built(build: Option<&str>, check: impl Fn(&dyn Store)) {
+    check(&Memory::default().with_build(build.map(str::to_string)));
+    let dir = tempfile::tempdir().unwrap();
+    check(&open_store(dir.path(), "proof", OpenMode::Write).unwrap().with_build(build.map(str::to_string)));
+}
+#[allow(dead_code)]
 pub(super) fn prune() -> Prune {
     Prune { versions: vec![], live: Some(Live { folders: vec![], commits: vec![] }) }
 }
