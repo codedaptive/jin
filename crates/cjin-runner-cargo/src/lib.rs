@@ -118,6 +118,8 @@ mod toolchain_env;
 mod toolchain_env_tests;
 mod validated_copy;
 mod workspace_meta;
+mod workspace;
+mod workspace_packages;
 mod off_by_default;
 mod package_of;
 mod packages;
