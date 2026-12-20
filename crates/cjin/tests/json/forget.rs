@@ -61,12 +61,16 @@ fn forget_judges_every_matching_registration_together_and_clears_only_an_error_o
 fn forget_names_a_record_it_cannot_read_once() {
     let bogus = "UPDATE observations SET outcome = 'bogus' WHERE test = ?1 AND key = ?2";
     let nothing = "has no result on this tree; nothing to forget.";
-    for (name, test, keys, seed, bad, missing_key, why, message, findings) in [
-        ("missing only", "p:bad", &["k"][..], bogus, "k", "k", "unknown outcome", nothing, 0),
-        ("beside a readable error", "p:mixed", &["good", "bad"], bogus, "bad", "bad",
-            "unknown outcome", "forgot 1 observations", 1),
-        ("only an unreadable key", "p:keyless", &["k"],
-            "UPDATE observations SET key = X'00ff' WHERE test = ?1 AND key = ?2", "k", "", "unreadable key", nothing, 0),
+    let unreadable = "UPDATE observations SET key = X'00ff' WHERE test = ?1 AND key = ?2";
+    for (name, test, keys, seeds, before_len, missing, why, message, findings) in [
+        ("missing only", "p:bad", &["k"][..], &[(bogus, "k")][..],
+            1, &[("k", "unknown outcome")][..], "unknown outcome", nothing, 0),
+        ("beside a readable error", "p:mixed", &["good", "bad"], &[(bogus, "bad")],
+            2, &[("bad", "unknown outcome")], "unknown outcome", "forgot 1 observations", 1),
+        ("only an unreadable key", "p:keyless", &["k"], &[(unreadable, "k")],
+            1, &[("", "unreadable key")], "unreadable key", nothing, 0),
+        ("two unreadable records", "p:twice", &["a", "b", "c"], &[(bogus, "a"), (unreadable, "c")],
+            2, &[("a", "unknown outcome"), ("b", "unreadable key")], "unknown outcome", nothing, 0),
     ] {
         let (fixture, repo, id) = doc_test_repo();
         let open = || cjin_store_db::open_store(&fixture.0, &id, ccsrv_db::OpenMode::Write).unwrap();
@@ -78,15 +82,18 @@ fn forget_names_a_record_it_cannot_read_once() {
         }
         drop(db);
         let sql = rusqlite::Connection::open(cjin_store_db::store_path(&fixture.0, &id)).unwrap();
-        assert_eq!(sql.execute(seed, [test, bad]).unwrap(), 1, "{name}");
+        for &(seed, key) in seeds {
+            assert_eq!(sql.execute(seed, [test, key]).unwrap(), 1, "{name}: {key}");
+        }
         drop(sql);
         let named = [test.to_string()];
-        let before = open().observations_of(&named).unwrap();
-        let key = (test.to_string(), missing_key.to_string());
-        let missing = Observed::Missing(why.into());
-        assert_eq!(before.get(&key), Some(&missing), "{name}: {before:?}");
-        assert_eq!(before.len(), keys.len(), "{name}");
-        assert_eq!(before.values().filter(|v| matches!(v, Observed::Missing(_))).count(), 1, "{name}");
+        let expected_missing: std::collections::HashMap<_, _> = missing.iter().map(|&(key, reason)| {
+            ((test.to_string(), key.to_string()), Observed::Missing(reason.into()))
+        }).collect();
+        let mut before = open().observations_of(&named).unwrap();
+        assert_eq!(before.len(), before_len, "{name}: {before:?}");
+        before.retain(|_, value| matches!(value, Observed::Missing(_)));
+        assert_eq!(before, expected_missing, "{name}");
         let expected = format!("cjin: {test}: a stored record cannot be read ({why}); nothing forgotten for it, and the next prove runs it.");
         let out = fixture.command().current_dir(repo.path()).args(["forget", test, "--because", "flaky machine"]).output().unwrap();
         assert_eq!(out.status.code(), Some(0), "{name}: {out:?}");
@@ -94,15 +101,15 @@ fn forget_names_a_record_it_cannot_read_once() {
         assert!(stdout.contains(message), "{name}: {out:?}");
         let stderr = String::from_utf8_lossy(&out.stderr);
         assert_eq!(stderr.lines().filter(|line| line.contains(test)).collect::<Vec<_>>(), [expected.as_str()], "{name}: {stderr}");
-        if missing_key.is_empty() {
+        if missing.iter().any(|(key, _)| key.is_empty()) {
             for text in [stdout.as_ref(), &stderr.replace(&expected, "")] {
                 assert!(!text.split(|c: char| !c.is_alphanumeric()).any(|word| word == "key"), "{name}: {text}");
             }
         }
         let db = open();
         let left = db.observations_of(&named).unwrap();
-        assert_eq!(left.len(), 1, "{name}: {left:?}");
-        assert_eq!(left.get(&key), Some(&missing), "{name}");
+        assert_eq!(left.len(), missing.len(), "{name}: {left:?}");
+        assert_eq!(left, expected_missing, "{name}");
         assert_eq!(db.findings().unwrap().len(), findings, "{name}");
     }
 }
