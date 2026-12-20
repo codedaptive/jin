@@ -1,0 +1,81 @@
+use super::init_failures::init_failures;
+use cjin_cases::{RunnerConfig, TestRoot};
+use cjin_discovery::Refused;
+
+const FAULT: &str = "/nonexistent/python3 is not installed\ntool fault: tool-missing; slower path: /nonexistent/python3 installed, then the same command";
+
+fn runners() -> Vec<RunnerConfig> {
+    vec![RunnerConfig {
+        name: "py".into(),
+        kind: "pytest".into(),
+        roots: vec![TestRoot::from("tests"), TestRoot::from("other")],
+        program: None,
+    }]
+}
+
+#[test]
+fn listing_failures_reports_faults_and_collection_errors() {
+    let cases = [
+        ("tool fault", Refused {
+            failed: vec!["py:tests".into()],
+            faulted: vec![("py:tests".into(), FAULT.into())],
+            ..Default::default()
+        }),
+        ("collection error", Refused {
+            failed: vec!["py:other".into()],
+            messages: vec!["py:other: collection error".into()],
+            ..Default::default()
+        }),
+        ("internal fault", Refused {
+            failed: vec!["py:tests".into()],
+            faulted: vec![("py:tests".into(), "it broke".into())],
+            ..Default::default()
+        }),
+        ("fault first", Refused {
+            failed: vec!["py:tests".into(), "py:other".into()],
+            faulted: vec![("py:tests".into(), FAULT.into())],
+            messages: vec!["py:other: collection error".into()],
+            ..Default::default()
+        }),
+        ("collection error first", Refused {
+            failed: vec!["py:other".into(), "py:tests".into()],
+            faulted: vec![("py:tests".into(), FAULT.into())],
+            messages: vec!["py:other: collection error".into()],
+            ..Default::default()
+        }),
+        ("failed build outranks", Refused {
+            failed: vec!["py:tests".into(), "py:other".into()],
+            faulted: vec![("py:tests".into(), FAULT.into())],
+            messages: vec!["py:other: 1:the build failed".into()],
+            fatal: Some("1:the build failed".into()),
+            ..Default::default()
+        }),
+    ];
+    let results: Vec<_> = cases.into_iter().filter_map(|(name, refused)| {
+        let actual = init_failures(&runners(), &refused);
+        let correct = match (name, &actual) {
+            ("tool fault", Err(e)) => e.starts_with("4:")
+                && e.lines().last() == Some("tool fault: tool-missing; slower path: /nonexistent/python3 installed, then the same command")
+                && e.contains("the pytest runner's listing failed: py:tests: /nonexistent/python3 is not installed")
+                && e.matches("tool fault:").count() == 1,
+            ("collection error", Ok(lines)) => lines == &["the pytest runner's listing failed: py:other: collection error"],
+            ("internal fault", Err(e)) => e.lines().last() == Some("tool fault: internal; slower path: the tests run by their own tool, without Jin"),
+            ("fault first", Err(e)) => e.starts_with("4:")
+                && e.lines().last() == Some("tool fault: tool-missing; slower path: /nonexistent/python3 installed, then the same command")
+                && e.contains("the pytest runner's listing failed: py:tests: /nonexistent/python3 is not installed")
+                && e.contains("the pytest runner's listing failed: py:other: collection error")
+                && e.matches("tool fault:").count() == 1,
+            ("collection error first", Ok(lines)) => lines == &[
+                "the pytest runner's listing failed: py:other: collection error",
+                "the pytest runner's listing failed: py:tests: /nonexistent/python3 is not installed",
+            ],
+            ("failed build outranks", Ok(lines)) => lines == &[
+                "a runner's listing failed: 1:the build failed",
+                "the pytest runner's listing failed: py:tests: /nonexistent/python3 is not installed",
+            ],
+            _ => false,
+        };
+        (!correct).then_some((name, actual))
+    }).collect();
+    assert!(results.is_empty(), "failed rows (name, actual): {results:#?}");
+}
