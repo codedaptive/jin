@@ -6,7 +6,7 @@ use ccsrv_db::text_of;
 use ccsrv_db::persistence_kit::{Column, StoragePredicate, TypedValue};
 use ccsrv_db::Db;
 use cjin_store::*;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 const PREFIXES_AT_ONCE: usize = 100;
 
@@ -24,27 +24,35 @@ impl Observations for Database {
         if prefixes.is_empty() {
             return Ok(Default::default());
         }
-        let test = || Column::new("observations", "test");
         self.read("unsettled_among", |store| {
             let mut found = std::collections::BTreeSet::new();
+            let mut pending = HashSet::new();
             for batch in prefixes.chunks(PREFIXES_AT_ONCE) {
-                let among = batch.iter().map(|prefix| StoragePredicate::And(vec![
-                    StoragePredicate::Gte(test(), TypedValue::Text(prefix.clone())),
-                    StoragePredicate::Lt(test(), TypedValue::Text(format!("{prefix}{}", char::MAX))),
-                ])).collect();
-                let candidates = StoragePredicate::And(vec![
-                    StoragePredicate::Or(among),
-                    StoragePredicate::Neq(Column::new("observations", "outcome"), TypedValue::Text("pass".into())),
-                    StoragePredicate::Eq(Column::new("observations", "forgotten"), TypedValue::Int(0)),
-                ]);
+                let candidates = unforgotten(batch, StoragePredicate::Neq(
+                    Column::new("observations", "outcome"), TypedValue::Text("pass".into()),
+                ));
                 let rows = store.query("observations", Some(&candidates), &[], None, None).map_err(Db::kit)?;
                 for row in &rows {
                     if !cjin_rows::skip(&text_of(row, "outcome"), || {
                         output_of(store, &text_of(row, "id")).map(|r| r.unwrap_or_default())
                     })? {
                         found.insert(text_of(row, "test"));
+                    } else {
+                        pending.insert(text_of(row, "test"));
                     }
                 }
+            }
+            for batch in prefixes.chunks(PREFIXES_AT_ONCE) {
+                let passes = unforgotten(batch, eq("observations", "outcome", "pass"));
+                let rows = store.query_projected("observations", &["test"], Some(&passes), &[], None, None)
+                    .map_err(Db::kit)?;
+                pending.extend(rows.iter().map(|row| text_of(row, "test")));
+            }
+            let names: Vec<_> = pending.iter().filter(|name| !found.contains(*name)).map(String::as_str).collect();
+            for chunk in names.chunks(super::inputs::CHUNK) {
+                found.extend(self.latest_keys_chunk(store, chunk)?.into_iter().filter_map(|(test, newest)| {
+                    matches!(newest, Newest::Unusable).then_some(test)
+                }));
             }
             Ok(found)
         }).map_err(|e| self.failure("unsettled_among", e))
@@ -109,4 +117,17 @@ impl Database {
             })
             .map_err(|e| self.failure("observations_of", e))
     }
+}
+
+fn unforgotten(batch: &[String], outcome: StoragePredicate) -> StoragePredicate {
+    let test = || Column::new("observations", "test");
+    let among = batch.iter().map(|prefix| StoragePredicate::And(vec![
+        StoragePredicate::Gte(test(), TypedValue::Text(prefix.clone())),
+        StoragePredicate::Lt(test(), TypedValue::Text(format!("{prefix}{}", char::MAX))),
+    ])).collect();
+    StoragePredicate::And(vec![
+        StoragePredicate::Or(among),
+        outcome,
+        StoragePredicate::Eq(Column::new("observations", "forgotten"), TypedValue::Int(0)),
+    ])
 }

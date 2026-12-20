@@ -5,7 +5,7 @@ use cjin_rows::{Row, WT};
 use cjin_store::{Newest, Observations, RegistrationIndex, SavedRun};
 use cjin_store_db::{open_store, store_path};
 use rusqlite::Connection;
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use support::{both, run};
 
 #[test]
@@ -60,6 +60,51 @@ fn latest_keys_never_falls_back_from_an_unusable_newest_key() {
             assert!(!registrations.duration_ms.contains_key("a"));
         }
     }
+}
+
+#[test]
+fn unsettled_among_names_a_test_whose_newest_record_is_unusable_even_when_it_passed() {
+    both(|db| {
+        db.save_run(&run("old", "pass", &[Row::new(WT, "one", "one")])).unwrap();
+        db.save_run(&run("new", "pass", &[Row::new(WT, "two", "two")])).unwrap();
+        db.save_run(&SavedRun { test: "b", ..run("plain", "pass", &[]) }).unwrap();
+        assert_eq!(db.unsettled_among(&["".into()]).unwrap(), BTreeSet::new(), "usable newest");
+    });
+
+    let delete_new = "DELETE FROM input_sets WHERE digest = (SELECT digest FROM input_links WHERE scope='test' AND owner='a' AND key='new')";
+    let mut failed = Vec::new();
+    for (case, statements, forget, prefix, expected) in [
+        ("new set gone", vec![delete_new], false, "", BTreeSet::from(["a".to_string()])),
+        ("new row gone", vec!["DELETE FROM input_rows WHERE name='two'"], false, "", BTreeSet::from(["a".to_string()])),
+        ("tied newest, one set gone", vec!["UPDATE registrations SET time = 1700000000000 WHERE test='a'", delete_new], false, "", BTreeSet::from(["a".to_string()])),
+        ("old set gone", vec!["DELETE FROM input_sets WHERE digest = (SELECT digest FROM input_links WHERE scope='test' AND owner='a' AND key='old')"], false, "", BTreeSet::new()),
+        ("new set gone, all forgotten", vec![delete_new], true, "", BTreeSet::new()),
+        ("new set gone, b prefix", vec![delete_new], false, "b", BTreeSet::new()),
+    ] {
+        let result = std::panic::catch_unwind(|| {
+            let dir = tempfile::tempdir().unwrap();
+            let db = open_store(dir.path(), "proof", Write).unwrap();
+            db.save_run(&run("old", "pass", &[Row::new(WT, "one", "one")])).unwrap();
+            db.save_run(&run("new", "pass", &[Row::new(WT, "two", "two")])).unwrap();
+            db.save_run(&SavedRun { test: "b", ..run("plain", "pass", &[]) }).unwrap();
+            if forget {
+                assert_eq!(db.forget_test("a", &["old".into(), "new".into()]).unwrap(), 2, "{case}");
+            }
+            drop(db);
+            let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+            for statement in statements {
+                assert!(sql.execute(statement, []).unwrap() > 0, "{case}: {statement}");
+            }
+            drop(sql);
+            let db = open_store(dir.path(), "proof", ReadOnly).unwrap();
+            assert_eq!(db.unsettled_among(&["b".into()]).unwrap(), BTreeSet::new(), "{case}: b");
+            assert_eq!(db.unsettled_among(&[prefix.into()]).unwrap(), expected, "{case}");
+        });
+        if result.is_err() {
+            failed.push(case);
+        }
+    }
+    assert!(failed.is_empty(), "failed cases: {failed:?}");
 }
 
 #[test]
