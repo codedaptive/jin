@@ -27,10 +27,15 @@ fn version_and_help_identify_the_cargo_release() {
         let output = cjin(&ting).arg(flag).output().unwrap();
         assert!(output.status.success(), "{flag}: {output:?}");
         let text = String::from_utf8(output.stdout).unwrap();
-        let mut lines = text.lines();
-        let mut header = lines.next().unwrap().split_whitespace();
-        assert_eq!(header.next(), Some("cjin"));
-        assert_eq!(header.next(), Some(env!("CARGO_PKG_VERSION")));
+        let header = text.split_inclusive('\n').next().unwrap();
+        let build = header.strip_prefix(&format!("cjin {} (", env!("CARGO_PKG_VERSION"))).and_then(|rest| rest.strip_suffix(")\n"));
+        let build = build.unwrap_or_else(|| panic!("{flag}: {header}"));
+        let local = build.strip_prefix("exe-").is_some_and(|hex| hex.len() == 24 && hex.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)));
+        match option_env!("CJIN_BUILD") {
+            Some(built) => assert_eq!(build, built, "{flag}: {header}"),
+            None => assert!(local, "{flag}: {header}"),
+        }
+        let mut lines = text.lines().skip(1);
         if flag == "--help" {
             assert!(lines.any(|line| line.contains("tests-for")));
         } else {
