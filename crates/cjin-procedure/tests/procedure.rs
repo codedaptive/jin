@@ -243,14 +243,10 @@ fn uncovered_file_and_listing_deadline_end_on_the_uncovered_file() {
     assert_eq!(report.exit, 4, "{text}");
     let reasons: Vec<_> = report.faults.iter().map(|fault| fault.reason.as_str()).collect();
     assert_eq!(reasons, ["no-runner", "listing-timeout"], "{text}");
-    let faults: Vec<_> = text.lines().filter(|line| line.starts_with("tool fault: ")).collect();
-    assert_eq!(faults.len(), 2, "{text}");
-    assert_eq!(faults[0], "tool fault: listing-timeout; slower path: a longer [limits] build", "{text}");
-    assert!(faults[1].starts_with("tool fault: no-runner; slower path: "), "{text}");
-    assert_eq!(text.lines().next_back(), Some(faults[1]), "{text}");
-    for path in ["path: b/lib.rs", "path: a"] {
-        assert!(text.lines().any(|line| line == path), "{text}");
-    }
+    let mut tail: Vec<_> = text.lines().rev().take(4).collect();
+    tail.reverse();
+    assert_eq!(tail[..3], ["path: a", "tool fault: listing-timeout; slower path: a longer [limits] build", "path: b/lib.rs"], "{text}");
+    assert!(tail[3].starts_with("tool fault: no-runner; slower path: "), "{text}");
 }
 
 #[test]
