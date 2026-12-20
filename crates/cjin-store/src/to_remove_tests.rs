@@ -24,7 +24,7 @@ fn removes_only_expired_results_and_unused_codes() {
     let current = BTreeMap::from([("cargo".into(), 2)]);
     let set = |ids: Vec<&str>| ids.into_iter().map(String::from).collect::<BTreeSet<_>>();
     for (case, times, rows, held, live, ids, keys) in [
-        ("skip-only codes after five results", normal, vec![pass, ("b", "b", "pass", false, None), ("c", "c", "pass", false, None), ("d", "d", "pass", false, None), ("e", "e", "pass", false, None), ("skip", "f", "skipped", false, None)], vec![], vec![], vec![], vec![]),
+        ("legacy skip error after five results", normal, vec![pass, ("pb", "b", "pass", false, None), ("pc", "c", "pass", false, None), ("pd", "d", "pass", false, None), ("pe", "e", "pass", false, None), ("s", "f", "error", false, None)], vec![], vec![], vec![], vec![]),
         ("oldest", normal, vec![pass, newest], vec![], vec![], vec!["p"], vec!["a"]),
         ("failure", normal, vec![fail, newest], vec![], vec![], vec!["f"], vec!["a"]),
         ("error", normal, vec![error, newest], vec![], vec![], vec!["e"], vec!["a"]),
@@ -74,15 +74,18 @@ fn removes_only_expired_results_and_unused_codes() {
 }
 
 #[test]
-fn sixth_newest_skip_only_code_is_removed() {
-    let codes: Vec<_> = (1..=11).map(|i| (format!("k{i}"), i)).collect();
-    let results: Vec<_> = (1..=11).map(|i| StoredResult {
-        id: format!("r{i}"), key: format!("k{i}"),
-        outcome: if i <= 5 { "pass" } else { "skipped" }.into(),
-        forgotten: false, made: None,
+fn skip_retention_keeps_results_and_discards_the_oldest_skip() {
+    let codes: Vec<_> = ["a", "b", "c", "d", "e", "f", "g"].map(String::from)
+        .into_iter().zip(1..=7).collect();
+    let results: Vec<_> = [
+        ("s0", "a", "skipped"), ("r1", "b", "pass"), ("r2", "c", "pass"),
+        ("r3", "d", "pass"), ("r4", "e", "pass"), ("r5", "f", "pass"),
+        ("s1", "g", "skipped"),
+    ].into_iter().map(|(id, key, outcome)| StoredResult {
+        id: id.into(), key: key.into(), outcome: outcome.into(), forgotten: false, made: None,
     }).collect();
     let answer = to_remove(&codes, &results, &BTreeMap::new(), &BTreeSet::new(), &BTreeSet::new(), |_| {
         Ok::<_, std::convert::Infallible>(Ok(None))
     }).unwrap();
-    assert_eq!(answer, (BTreeSet::from(["r6".into()]), BTreeSet::from(["k6".into()])));
+    assert_eq!(answer, (BTreeSet::from(["s0".into()]), BTreeSet::from(["a".into()])));
 }
