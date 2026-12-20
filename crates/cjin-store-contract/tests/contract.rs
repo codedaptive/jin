@@ -68,7 +68,7 @@ fn a_record_whose_key_cannot_be_read_makes_older_keys_missing() {
             Some(k2)
         };
         let bad = db.save_run(&run("k3", "pass", &[])).unwrap();
-        assert_eq!(sql.execute("UPDATE observations SET time=?1, key=NULL WHERE id=?2", rusqlite::params![bad_time, bad]).unwrap(), 1, "{case}");
+        assert_eq!(sql.execute("UPDATE observations SET time=COALESCE(?1, X'00ff'), key=X'00ff' WHERE id=?2", rusqlite::params![bad_time, bad]).unwrap(), 1, "{case}");
         let observations = db.observations_of(&["a".into()]).unwrap();
         assert!(!observations.contains_key(&("a".into(), "".into())), "{case}");
         if let Some(k2) = k2 {
