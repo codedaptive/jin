@@ -74,6 +74,7 @@ fn r61_no_ting_call_is_started_once_the_bound_has_passed() {
     let ting = CliTing::new(dir.path().join("absent-ccting"), dir.path()).with_deadline(Some(Instant::now()));
     let answer = ting.reach(&["a.rs".to_string()]);
     assert!(answer.as_ref().is_err_and(|e| e.to_string().contains("was stopped at the bound")), "a call was started past the bound: {answer:?}");
+    assert!(answer.is_err_and(|e| e.to_string().ends_with("with every process it started.")));
 }
 
 #[test]
