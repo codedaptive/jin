@@ -58,7 +58,13 @@ pub fn discover_all<'a>(
             let (ids, excluded) = match matching {
                 Some(inventory) => (inventory.tests, inventory.ignored),
                 None => {
-                    let found = match select(&runner.kind).list(runner, root) {
+                    let listing = select(&runner.kind).list(runner, root).map_err(|error| match error {
+                        ListingError::Pending { message, .. } if message.starts_with("4:") && !cjin_runner::at_bound(&message) => {
+                            ListingError::Fatal(message)
+                        }
+                        other => other,
+                    });
+                    let found = match listing {
                         Ok(found) => found,
                         Err(ListingError::Fatal(error)) => {
                             if error.starts_with("4:") && (cjin_runner::stop_requested()

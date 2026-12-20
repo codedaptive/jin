@@ -29,5 +29,8 @@ mod merge_attempt {
             assert_eq!(report.faults, faults, "{error}, ok={ok}");
             assert_eq!(report.findings, findings, "{error}, ok={ok}");
         }
+        let mut report = Report::default();
+        merge_attempt(Report::default(), Some("1:a does not compile".into()), true, &mut report);
+        assert_eq!((report.build_failed, report.exit), (true, 1));
     }
 }

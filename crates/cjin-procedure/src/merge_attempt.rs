@@ -3,11 +3,10 @@ use crate::wide_reason::TING;
 use cjin_report::Report;
 
 pub(crate) fn merge_attempt(mut met: Report, error: Option<String>, ok: bool, report: &mut Report) {
-    let mut build_failed = false;
     if let Some(error) = error {
         match error.trim_start_matches(TING).strip_prefix("1:") {
             Some(build) if cjin_store::Unusable::of(build).is_none() => {
-                build_failed = true;
+                met.build_failed = true;
                 met.findings.push(cjin_report::bound_message(build.trim_start_matches(TING).trim()));
             }
             Some(_) => {}
@@ -25,6 +24,6 @@ pub(crate) fn merge_attempt(mut met: Report, error: Option<String>, ok: bool, re
         }
     }
     if ok {
-        report.exit = if build_failed { 1 } else { cjin_report::finish::exit_code(report) };
+        report.exit = cjin_report::finish::exit_code(report);
     }
 }
