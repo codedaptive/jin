@@ -235,6 +235,7 @@ fn hold_refills_after_filler_is_killed() {
     let mut child = Command::new(env::current_exe().unwrap())
         .args(["--exact", thread::current().name().unwrap()])
         .env("JIN_FILL_CHILD", &dir.0)
+        .stdout(std::process::Stdio::null())
         .spawn().unwrap();
     let deadline = Instant::now() + Duration::from_secs(30);
     let filling = slot.join(FILLING);
