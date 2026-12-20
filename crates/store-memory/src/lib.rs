@@ -23,7 +23,7 @@ use cjin_store::*;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::{Arc, Mutex, OnceLock};
 type Key = (String, String);
-type Run = (Observation, bool, String, Option<(String, i64)>);
+type Run = (Observation, bool, String, Option<(String, i64)>, i64);
 #[derive(Default)]
 struct State {
     seq: i64,
@@ -85,7 +85,7 @@ impl Observations for Memory {
         self.access("unsettled_among", true, |state| {
             let among = |test: &str| prefixes.iter().any(|prefix| test.starts_with(prefix.as_str()));
             Ok(state.runs.iter().filter(|((test, _), records)| {
-                among(test) && records.iter().any(|(obs, forgotten, output, _)| {
+                among(test) && records.iter().any(|(obs, forgotten, output, ..)| {
                     let Ok(skipped) = cjin_rows::skip(&obs.outcome, || Ok::<_, std::convert::Infallible>([output]));
                     !forgotten && obs.outcome != "pass" && !skipped
                 })

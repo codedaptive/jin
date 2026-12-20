@@ -84,8 +84,8 @@ mod stored_observation;
 pub use stored_observation::StoredObservation;
 mod stored_outcome;
 pub use stored_outcome::StoredOutcome;
-mod stored_outcome_of;
-pub use stored_outcome_of::stored_outcome_of;
+mod classify_outcome;
+pub use classify_outcome::classify_outcome;
 pub trait RegistrationIndex {
     fn registrations_of(&self, tests: &[String]) -> Result<Registrations, String>;
     fn latest_keys(&self, tests: &[String]) -> Result<HashMap<String, Newest>, String> {

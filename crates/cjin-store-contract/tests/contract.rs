@@ -53,27 +53,46 @@ fn failure_output_belongs_to_its_result_even_after_a_later_run() {
 
 #[test]
 fn observation_by_id() {
+    let mismatches = std::cell::RefCell::new(Vec::new());
     both(|db| {
-        for (key, outcome, output, expected) in [
-            ("pass", "pass", "log", StoredOutcome::Result("pass".into())),
-            ("fail", "fail", "log", StoredOutcome::Result("fail".into())),
-            ("skip", SKIPPED, "log", StoredOutcome::Skip),
-            ("old-skip", "error", "the test was skipped when run", StoredOutcome::Skip),
-            ("error", "error", "log", StoredOutcome::Result("error".into())),
+        let mut times = Vec::new();
+        for (name, key, outcome, output, forget, expected) in [
+            ("result pass", "pass", Some("pass"), "", false, Some(StoredOutcome::Result("pass".into()))),
+            ("result fail", "fail", Some("fail"), "log", false, Some(StoredOutcome::Result("fail".into()))),
+            ("skip", "skip", Some(SKIPPED), "log", false, Some(StoredOutcome::Skip)),
+            ("old-form skip", "old-skip", Some("error"), "the test was skipped when run", false, Some(StoredOutcome::Skip)),
+            ("ordinary error", "error", Some("error"), "log", false, Some(StoredOutcome::Result("error".into()))),
+            ("forgotten", "forgotten", Some("error"), "log", true, Some(StoredOutcome::Result("error".into()))),
+            ("unknown", "unknown", None, "", false, None),
         ] {
-            let id = db.save_run(&SavedRun { output, ..run(key, outcome, &[]) }).unwrap();
-            let observation = db.observation_of(&id).unwrap().unwrap();
-            assert_eq!(observation.id, id, "{key}");
-            assert_eq!(observation.test, "a", "{key}");
-            assert_eq!(observation.key, key, "{key}");
-            assert_eq!(observation.outcome, expected, "{key}");
+            let id = if let Some(outcome) = outcome {
+                let mut saved = run(key, outcome, &[]);
+                saved.output = output;
+                let id = db.save_run(&saved).unwrap();
+                if forget { db.forget_test("a", &[key.into()]).unwrap(); }
+                id
+            } else {
+                key.into()
+            };
+            let actual = db.observation_of(&id);
+            let time = actual.as_ref().ok().and_then(|observation| observation.as_ref()).map_or(0, |observation| observation.time);
+            if outcome.is_some() && matches!(&actual, Ok(Some(_))) { times.push((time, actual.clone())); }
+            let expected = Ok(expected.map(|outcome| StoredObservation {
+                id, test: "a".into(), key: key.into(), time, outcome,
+            }));
+            if actual != expected { mismatches.borrow_mut().push((name, actual)); }
         }
-        assert_eq!(db.observation_of("unknown"), Ok(None));
-        let earlier = db.save_run(&run("earlier", "pass", &[])).unwrap();
-        std::thread::sleep(std::time::Duration::from_millis(3));
-        let later = db.save_run(&run("later", "pass", &[])).unwrap();
-        assert!(db.observation_of(&later).unwrap().unwrap().time > db.observation_of(&earlier).unwrap().unwrap().time);
+        if let Some(pair) = times.windows(2).find(|pair| pair[0].0 >= pair[1].0) {
+            mismatches.borrow_mut().push(("time order", pair[1].1.clone()));
+        }
+        let batch: Vec<_> = ["b1", "b2", "b3", "b4"].map(|key| run(key, "pass", &[])).into();
+        let read: Vec<_> = db.save_runs(&batch).unwrap().iter().map(|id| db.observation_of(id)).collect();
+        let batch_times: Vec<_> = read.iter().map(|r| r.as_ref().ok().and_then(Option::as_ref).map_or(0, |o| o.time)).collect();
+        if batch_times.windows(2).any(|pair| pair[0] >= pair[1]) {
+            mismatches.borrow_mut().push(("batch time order", read[read.len() - 1].clone()));
+        }
     });
+    assert_eq!(mismatches.into_inner(), vec![]);
 }
 
 #[test]
