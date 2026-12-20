@@ -4,6 +4,38 @@ use cjin_ting::{NotReady, NotYetWhy::*, Note, TingError::*};
 use stand_ins::{ran, Question::*, Repo};
 use std::sync::atomic::Ordering::Relaxed;
 
+fn slower_path_ting_case(which: &str) {
+    let mut repo = Repo::new();
+    repo.edit("a/src.py", "2");
+    match which {
+        "ready check" => repo.ting_fails = Some((Fresh, NotReady(NotReady::Missing))),
+        "placement" => repo.placement_error = Some(TooOld("0.9".into())),
+        "ready" => {},
+        _ => unreachable!(),
+    }
+    let clock = std::sync::atomic::AtomicU64::new(13);
+    let (report, result) = repo.prove_picked_on_clock(&clock);
+    result.unwrap();
+    assert!(report.faults.is_empty(), "{which}");
+    assert_ne!(report.exit, 4, "{which}");
+    let expected = if which == "ready" { vec![] } else { vec![cjin_report::SlowerPath {
+        reason: cjin_report::SlowerReason::TingNotReady, met: std::time::Duration::from_secs(13),
+    }] };
+    assert_eq!(report.slower_paths, expected, "{which}");
+}
+
+macro_rules! slower_path_ting_rows {
+    ($($name:ident: $which:literal),+ $(,)?) => {
+        $(#[test] fn $name() { slower_path_ting_case($which); })+
+    };
+}
+
+slower_path_ting_rows! {
+    slower_path_ting_at_ready: "ready check",
+    slower_path_ting_at_placement: "placement",
+    slower_path_ting_ready: "ready",
+}
+
 #[test]
 fn prove_asks_ting_once_at_the_start() {
     for (plan, ready) in [(false, true), (false, false), (true, true), (true, false)] {

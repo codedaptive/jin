@@ -64,6 +64,9 @@ impl Run<'_> {
         let (mut tests, _, ignored, refused) = cjin_discovery::discover_all(
             &configs, &|kind| runners.runner(kind), &|roots| runners.prebuild(roots), &current, world.store,
         )?;
+        if refused.untraced {
+            report.add_slower_path(cjin_report::SlowerReason::Untraced, self.bound.now());
+        }
         for (_, message) in &refused.faulted {
             report.add_fault(cjin_cases::ToolFault::from_text(message).unwrap_or_else(cjin_cases::ToolFault::internal));
         }

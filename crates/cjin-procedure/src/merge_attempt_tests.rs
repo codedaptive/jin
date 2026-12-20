@@ -1,7 +1,22 @@
 mod merge_attempt {
     use crate::merge_attempt::merge_attempt;
     use cjin_cases::ToolFault;
-    use cjin_report::Report;
+    use cjin_report::{Report, SlowerPath, SlowerReason};
+    use std::time::Duration;
+
+    #[test]
+    fn slower_paths_keep_first_order_and_earliest_moments() {
+        use SlowerReason::{CheckDeadline, TingNotReady, Untraced};
+        let path = |reason, seconds| SlowerPath { reason, met: Duration::from_secs(seconds) };
+        let met = Report { slower_paths: vec![path(TingNotReady, 2), path(Untraced, 8)], ..Report::default() };
+        let mut report = Report {
+            slower_paths: vec![path(Untraced, 5), path(CheckDeadline, 70), path(TingNotReady, 9)],
+            ..Report::default()
+        };
+        merge_attempt(met, None, true, &mut report);
+        assert_eq!(report.slower_paths, vec![path(TingNotReady, 2), path(Untraced, 5), path(CheckDeadline, 70)]);
+        assert!(report.faults.is_empty());
+    }
 
     #[test]
     fn narrow_errors_and_wide_work_left() {

@@ -20,6 +20,10 @@ pub(crate) fn merge_attempt(mut met: Report, error: Option<String>, ok: bool, re
     for fault in std::mem::take(&mut report.faults) {
         met.add_fault(fault);
     }
+    for path in std::mem::take(&mut report.slower_paths) {
+        met.add_slower_path(path.reason, path.met);
+    }
+    report.slower_paths = met.slower_paths;
     report.faults = met.faults;
     for finding in met.findings {
         if !report.findings.contains(&finding) {
