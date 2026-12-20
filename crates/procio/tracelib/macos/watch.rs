@@ -2,5 +2,4 @@
 pub(crate) enum Watch {
     Traced,
     Arguments,
-    Outside,
 }

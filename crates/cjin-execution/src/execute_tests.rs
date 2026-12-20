@@ -136,6 +136,48 @@ fn execute_names_an_unjoinable_built_folder_once_and_covers_every_tracked_file()
 }
 
 #[test]
+fn execute_treats_only_uninjected_rustdoc_as_unknown_doc_test_inputs() {
+    for (label, unseen, expected_notes) in [
+        ("rustdoc not injected", vec!["/tc/bin/rustdoc (NotInjected)".into()], vec![
+            "/tc/bin/rustdoc (inputs not known): results cover every tracked file for r:doc",
+        ]),
+        ("another program not injected", vec!["/tc/bin/clang-tidy (NotInjected)".into()], vec![]),
+    ] {
+        let tracer = Fake::new([Traced {
+            code: Some(0), output: "1 passed in 0.01s".into(), unseen, ..Default::default()
+        }]);
+        let ctx = Execution {
+            config: &Default::default(), tracked: &BTreeSet::from(["a.rs".into()]),
+            evaluator: &Source { top: "/repo".into(), ..Default::default() },
+            state: Path::new("/state"), tracer: &tracer, events: None,
+        };
+        let case = TestCase {
+            id: "r:doc".into(), runner: "r".into(),
+            kind: TestKind::Cargo { root: ".".into(), kind: "doc".into(), target: "suite".into(), name: "doc".into() },
+        };
+        let command = Command {
+            program: "cargo".into(), tests: vec!["r:doc".into()], cases: 1, args: vec![], cwd: "/repo".into(), env: vec![],
+            rows: vec![], graph: None, quiet: None, grace: Duration::ZERO, untracked: Vec::new(),
+        };
+        let notes = std::cell::RefCell::new(Vec::new());
+        let faults = std::cell::RefCell::new(Vec::new());
+        let run = execute(
+            &ctx, &case, SystemTime::UNIX_EPOCH, command, |_| Ok(()), &|_| {},
+            &|note| notes.borrow_mut().push(note.to_owned()), &|fault| faults.borrow_mut().push(fault.to_owned()),
+        ).map_err(|r| r.error).expect(label);
+        let faults = faults.into_inner();
+        assert_eq!(notes.into_inner(), expected_notes, "{label}: {faults:?}");
+        if expected_notes.is_empty() {
+            assert!(matches!(faults.as_slice(), [line] if line.contains("/tc/bin/clang-tidy (NotInjected)")),
+                "{label}: {faults:?}");
+        } else {
+            assert!(faults.is_empty(), "{label}: {faults:?}");
+            assert!(run.group.expect(label).2.contains(&Row::new(WT, "a.rs", "fixed")), "{label}");
+        }
+    }
+}
+
+#[test]
 fn execute_carries_and_inherits_caller_env() {
     let mut failed = Vec::new();
     for (label, kind, expected) in [

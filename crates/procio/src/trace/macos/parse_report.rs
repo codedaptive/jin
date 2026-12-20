@@ -21,7 +21,7 @@ fn record(kind: u8, bytes: &[u8]) -> Option<(ReportRecord, &[u8])> {
     let count = match kind {
         b'S' | b'R' | b'C' | b'W' | b'T' | b'L' => 2,
         b'X' | b'B' => 3,
-        b'N' | b'A' => 1,
+        b'N' => 1,
         b'F' => 0,
         _ => return None,
     };
@@ -37,7 +37,6 @@ fn record(kind: u8, bytes: &[u8]) -> Option<(ReportRecord, &[u8])> {
         (b'B', [thread, base, read]) => ReportRecord::Named {
             thread: String::from_utf8_lossy(thread).into_owned(), base: path(base), path: path(read),
         },
-        (b'A', [child]) => ReportRecord::Watched(pid(child)?),
         (b'N', [child]) => ReportRecord::NoStart(pid(child)?),
         (b'S', [ppid, exe]) => ReportRecord::Start { ppid: pid(ppid)?, exe: path(exe) },
         (b'C', [base, read]) => ReportRecord::Read { base: path(base), path: path(read), kind: crate::ReadKind::Create },

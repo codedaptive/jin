@@ -1,5 +1,3 @@
-//! The constructor: reads the environment once at load and starts this process's reports.
-
 use std::env;
 use std::ffi::OsStr;
 use std::os::unix::ffi::OsStrExt;
@@ -10,7 +8,6 @@ use crate::env_var::env_var;
 use crate::quietly::quietly;
 use crate::report_fd::Report;
 
-/// dyld runs each pointer in `__DATA,__mod_init_func` once the image and its dependencies are loaded.
 #[used]
 #[link_section = "__DATA,__mod_init_func"]
 static INIT: extern "C" fn() = init;
@@ -28,6 +25,9 @@ extern "C" fn init() {
         let reports = env::split_paths(&reports).filter(|p| !p.as_os_str().is_empty()).map(Report::start).collect();
         let named_reads = env_var(c"JIN_NAMED_READS").is_some();
         let built = env_var(c"JIN_BUILT");
-        set_config(Config { built, named_reads, library: PathBuf::from(OsStr::from_bytes(library)), reports, unseen });
+        set_config(Config {
+            arguments_only: env_var(c"JIN_ARGUMENTS_ONLY").as_deref() == Some(OsStr::new("1")),
+            built, named_reads, library: PathBuf::from(OsStr::from_bytes(library)), reports, unseen,
+        });
     });
 }

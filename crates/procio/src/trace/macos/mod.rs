@@ -5,6 +5,8 @@ mod protect_hardened_tests;
 mod system_protects;
 #[cfg(all(test, target_os = "macos"))]
 mod system_protects_tests;
+#[cfg(all(test, target_os = "macos"))]
+mod entitlements_tests;
 #[cfg(target_os = "macos")]
 mod detached;
 #[cfg(target_os = "macos")]

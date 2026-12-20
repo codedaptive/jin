@@ -1,5 +1,3 @@
-//! `record_read`: the `R` record for a path a call read, listed or asked about.
-
 use std::ffi::{c_char, c_int, CStr};
 
 use crate::config::current_config;
@@ -10,7 +8,7 @@ use crate::write_record::write_record;
 pub(crate) fn record_access(kind: u8, dirfd: c_int, path: *const c_char) {
     quietly(|| {
         let Some(config) = current_config() else { return };
-        if path.is_null() {
+        if config.arguments_only || path.is_null() {
             return;
         }
         // SAFETY: a non-null path given to a path call is a NUL-terminated string, alive for the call.

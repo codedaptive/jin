@@ -10,6 +10,7 @@ pub(super) fn unseen<'a>(
     rows: &mut Vec<Row>,
     runner: &str,
     tests: &[String],
+    notes: &mut Vec<String>,
 ) -> (Vec<&'a str>, Option<String>) {
     let mut untraced = None;
     let mut causes = Vec::new();
@@ -19,6 +20,13 @@ pub(super) fn unseen<'a>(
                 "{runner}: tracer could not start: {reason}; ran untraced, results cover every tracked file: {}",
                 tests.join(", "),
             ));
+            continue;
+        }
+        if let Some(path) = entry.strip_suffix(" (NotInjected)")
+            .filter(|path| std::path::Path::new(path).file_name() == Some("rustdoc".as_ref()))
+        {
+            let note = format!("{path} (inputs not known): results cover every tracked file for {}", tests.join(", "));
+            if !notes.contains(&note) { notes.push(note); }
             continue;
         }
         match compiler_tool(entry) {

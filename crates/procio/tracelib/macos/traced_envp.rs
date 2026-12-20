@@ -1,6 +1,4 @@
-//! `traced_envp`: the environment a started process gets, with the library passed on to it.
-
-use std::ffi::{c_char, CStr, CString, OsStr};
+use std::ffi::{c_char, CStr, CString, OsStr, OsString};
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::path::Path;
 use std::ptr;
@@ -8,7 +6,9 @@ use std::ptr;
 use crate::config::Config;
 use crate::trace_env::{trace_env, LIBRARY, REPORTS};
 
-pub(crate) fn traced_envp(config: &Config, envp: *const *const c_char) -> Option<(Vec<CString>, Vec<*const c_char>)> {
+pub(crate) fn traced_envp(
+    config: &Config, envp: *const *const c_char, arguments_only: bool,
+) -> Option<(Vec<CString>, Vec<*const c_char>)> {
     let mut kept = Vec::new();
     let mut existing = None;
     let mut offered = None;
@@ -27,29 +27,17 @@ pub(crate) fn traced_envp(config: &Config, envp: *const *const c_char) -> Option
             existing = Some(OsStr::from_bytes(value));
         } else if let Some(value) = bytes.strip_prefix(b"JIN_TRACE_DIR=") {
             offered = Some(Path::new(OsStr::from_bytes(value)));
-        } else {
+        } else if !bytes.starts_with(b"JIN_ARGUMENTS_ONLY=") {
             has_unseen |= bytes.starts_with(b"JIN_UNSEEN=");
             kept.push(entry);
         }
         // SAFETY: `entry` was not the null terminator, so the next element is still in the array.
         at = unsafe { at.add(1) };
     }
-    let mut folders: Vec<_> = config.reports.iter().map(|report| report.folder.as_path()).collect();
-    if let (Some(folder), Some(insert)) = (offered, existing) {
-        let mut libraries = insert.as_bytes().splitn(2, |byte| *byte == b':');
-        if !folders.contains(&folder)
-            && folder.ends_with(REPORTS)
-            && libraries.next() == Some(folder.with_file_name(LIBRARY).as_os_str().as_bytes())
-        {
-            folders.push(folder);
-            existing = libraries.next().map(OsStr::from_bytes);
-        }
+    let mut pairs = report_env(config, offered, existing)?;
+    if arguments_only {
+        pairs.push(("JIN_ARGUMENTS_ONLY".into(), "1".into()));
     }
-    let Ok(reports) = std::env::join_paths(folders) else {
-        config.lost();
-        return None;
-    };
-    let mut pairs = trace_env(&config.library, Path::new(&reports), existing);
     if let Some(names) = config.unseen.as_ref().filter(|_| !has_unseen) {
         pairs.push(("JIN_UNSEEN".into(), names.clone()));
     }
@@ -66,4 +54,25 @@ pub(crate) fn traced_envp(config: &Config, envp: *const *const c_char) -> Option
     kept.extend(added.iter().map(|entry| entry.as_ptr()));
     kept.push(ptr::null());
     Some((added, kept))
+}
+
+fn report_env(
+    config: &Config, offered: Option<&Path>, mut existing: Option<&OsStr>,
+) -> Option<Vec<(OsString, OsString)>> {
+    let mut folders: Vec<_> = config.reports.iter().map(|report| report.folder.as_path()).collect();
+    if let (Some(folder), Some(insert)) = (offered, existing) {
+        let mut libraries = insert.as_bytes().splitn(2, |byte| *byte == b':');
+        if !folders.contains(&folder)
+            && folder.ends_with(REPORTS)
+            && libraries.next() == Some(folder.with_file_name(LIBRARY).as_os_str().as_bytes())
+        {
+            folders.push(folder);
+            existing = libraries.next().map(OsStr::from_bytes);
+        }
+    }
+    let Ok(reports) = std::env::join_paths(folders) else {
+        config.lost();
+        return None;
+    };
+    Some(trace_env(&config.library, Path::new(&reports), existing))
 }

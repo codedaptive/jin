@@ -54,10 +54,13 @@ fn traced_result_collects_reads_and_names_each_program_not_seen() {
             vec![],
         ),
         (
-            "spawn watched by arguments with no child report",
+            "a late child start after NoStart still contributes its reads",
             Some("/w/tool"),
-            vec![(200, vec![start(100), exec(201, "/opt/absent", ""), ReportRecord::Watched(201)])],
-            vec![],
+            vec![
+                (200, vec![start(100), exec(201, "/opt/absent", ""), ReportRecord::NoStart(201)]),
+                (201, vec![start(200), read("", "/f")]),
+            ],
+            vec!["/f"],
             vec![],
         ),
         (
@@ -68,11 +71,11 @@ fn traced_result_collects_reads_and_names_each_program_not_seen() {
             vec!["/opt/absent"],
         ),
         (
-            "execve watched by arguments with no following start",
+            "an argument read does not replace the execve start",
             Some("/w/tool"),
-            vec![(200, vec![start(100), exec(200, "/opt/hard", ""), ReportRecord::Watched(200)])],
-            vec![],
-            vec![],
+            vec![(200, vec![start(100), exec(200, "/opt/hard", ""), read("", "/arg")])],
+            vec!["/arg"],
+            vec!["/opt/hard"],
         ),
         ("a spawn with no file", Some("/w/tool"), vec![(200, vec![start(100), exec(201, "/opt/hard", "")])], vec![], vec!["/opt/hard"]),
         (
@@ -98,11 +101,14 @@ fn traced_result_collects_reads_and_names_each_program_not_seen() {
         ),
         ("an execve at the end of the file", Some("/w/tool"), vec![(200, vec![start(100), exec(200, "/opt/hard", "")])], vec![], vec!["/opt/hard"]),
         (
-            "a watched exec does not hide a missing start for the preceding image",
+            "a proxy and cargo exec in place before rustdoc reads",
             Some("/w/tool"),
-            vec![(200, vec![start(100), exec(200, "/opt/traced", ""), exec(200, "/opt/untraced", ""), ReportRecord::Watched(200)])],
+            vec![(200, vec![
+                start(100), exec(200, "/opt/cargo", ""), start(100),
+                exec(200, "/opt/rustdoc", ""), start(100), read("/w", "doc.rs"),
+            ])],
+            vec!["/w/doc.rs"],
             vec![],
-            vec!["/opt/traced"],
         ),
         (
             "an execve followed by another exec",

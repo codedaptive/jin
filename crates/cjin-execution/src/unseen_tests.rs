@@ -22,13 +22,20 @@ fn unseen_separates_start_failures_compilers_and_other_causes() {
         ("compiler", vec!["/usr/bin/ld (Protected)"], vec![], None, vec![Row::new(OUT, "/usr/bin/ld", "fixed")]),
         ("deduplicated", vec!["z (ReadLost)", "child (ReadLost)", "child (ReadLost)"],
             vec!["child (ReadLost)", "z (ReadLost)"], None, vec![]),
+        ("rustdoc", vec!["rustdoc (NotInjected)", "rustdoc (NotInjected)", "myrustdoc (NotInjected)", "rustdoc (ReadLost)"],
+            vec!["myrustdoc (NotInjected)", "rustdoc (ReadLost)"], None, vec![]),
         ("empty", vec![], vec![], None, vec![]),
     ] {
         let entries: Vec<String> = entries.into_iter().map(String::from).collect();
         let mut rows = Vec::new();
-        let (causes, line) = unseen(&ctx, &entries, &BTreeSet::new(), &mut rows, "runner", &["t1".into(), "t2".into()]);
-        if causes != expected_causes || line.as_deref() != expected_line || rows != expected_rows {
-            failed.push(format!("{label}: {causes:?}, {line:?}, {rows:?}"));
+        let mut notes = Vec::new();
+        let (causes, line) = unseen(&ctx, &entries, &BTreeSet::new(), &mut rows, "runner", &["t1".into(), "t2".into()], &mut notes);
+        let expected_notes = match label {
+            "rustdoc" => vec!["rustdoc (inputs not known): results cover every tracked file for t1, t2"],
+            _ => vec![],
+        };
+        if causes != expected_causes || line.as_deref() != expected_line || rows != expected_rows || notes != expected_notes {
+            failed.push(format!("{label}: {causes:?}, {line:?}, {rows:?}, {notes:?}"));
         }
     }
     assert!(failed.is_empty(), "failed rows: {failed:?}");

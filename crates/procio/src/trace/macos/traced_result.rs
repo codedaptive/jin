@@ -42,13 +42,10 @@ pub(crate) fn traced_result(
                     read.insert(resolved);
                 }
                 ReportRecord::Exec { pid, program, base } => {
-                    if watched(&records[index + 1..], *pid, *owner) {
-                        continue;
-                    }
                     let missed = if *pid == *owner {
                         match records[index + 1..].iter().find(|r| {
                             !matches!(r, ReportRecord::Read { .. } | ReportRecord::Named { .. }
-                                | ReportRecord::Watched(_) | ReportRecord::NoStart(_))
+                                | ReportRecord::NoStart(_))
                         }) {
                             Some(ReportRecord::ExecFailed) => {
                                 let path = resolve_read(base, program);
@@ -74,21 +71,9 @@ pub(crate) fn traced_result(
                     }
                 }
                 ReportRecord::Named { .. } | ReportRecord::Start { .. }
-                | ReportRecord::Watched(_) | ReportRecord::NoStart(_) | ReportRecord::ExecFailed => {}
+                | ReportRecord::NoStart(_) | ReportRecord::ExecFailed => {}
             }
         }
     }
     (read, kinds, unseen)
-}
-
-fn watched(later: &[ReportRecord], pid: u32, owner: u32) -> bool {
-    for record in later {
-        match record {
-            ReportRecord::Watched(p) if *p == pid => return true,
-            ReportRecord::Exec { pid: p, .. } | ReportRecord::NoStart(p) if *p == pid => return false,
-            ReportRecord::Start { .. } | ReportRecord::ExecFailed if pid == owner => return false,
-            _ => {}
-        }
-    }
-    false
 }

@@ -61,6 +61,15 @@ fn helper_reads_files() {
                 .unwrap()
                 .success());
         }
+        Ok("doc test") => assert!(doc_command("JIN_PROXY", "proxy").status().unwrap().success()),
+        Ok("proxy") => {
+            fs::read(std::env::var_os("JIN_TRACE_A").unwrap()).unwrap();
+            panic!("{}", std::os::unix::process::CommandExt::exec(&mut doc_command("JIN_REAL", "spawner")));
+        }
+        Ok("spawner") => {
+            fs::read(std::env::var_os("JIN_TRACE_B").unwrap()).unwrap();
+            assert!(doc_command("JIN_LEAF", "child").status().unwrap().success());
+        }
         Ok("outside") => {
             let mut command = Command::new(std::env::var_os("JIN_OUTSIDE").unwrap());
             command.args(HELPER_ARGS).args(["--skip", "data.txt"]).env("JIN_TRACE_HELPER_ROLE", "child");
@@ -293,29 +302,84 @@ fn a_program_the_repository_does_not_build_is_watched_by_its_arguments() {
     assert!(wrong.is_empty(), "{wrong:?}");
 }
 
+fn doc_command(key: &str, role: &str) -> Command {
+    let mut command = Command::new(std::env::var_os(key).unwrap());
+    command.args(HELPER_ARGS).env("JIN_TRACE_HELPER_ROLE", role);
+    command
+}
+
 #[test]
-fn a_hardened_compiler_is_watched_by_its_arguments_in_a_test_run_and_never_in_a_build() {
+fn a_doc_test_through_a_proxy_that_execs_the_real_cargo_records_rustdocs_reads() {
+    let mut wrong = Vec::new();
+    for (row, name, built, expected) in [
+        ("rustdoc outside", "rustdoc", false, true),
+        ("built by the repository", "tool", true, true),
+        ("python3 outside", "python3", false, false),
+    ] {
+        let repo = TempDir::new();
+        let other = TempDir::new();
+        let dir = fs::canonicalize(&repo.0).unwrap();
+        let outside = fs::canonicalize(&other.0).unwrap();
+        let leaf = if built { dir.join(name) } else { outside.join("leaf").join(name) };
+        let mut cmd = helper_cmd("doc test");
+        cmd.cwd = Some(dir.clone());
+        cmd.env.extend([
+            ("JIN_UNSEEN".into(), "".into()),
+            ("JIN_SYSTEM_TOOLS".into(), "*".into()),
+            ("JIN_BUILT".into(), std::env::join_paths([&dir]).unwrap()),
+        ]);
+        for (key, path) in [
+            ("JIN_PROXY", outside.join("proxy/cargo")),
+            ("JIN_REAL", outside.join("real/cargo")),
+            ("JIN_LEAF", leaf),
+        ] {
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::copy(std::env::current_exe().unwrap(), &path).unwrap();
+            cmd.env.push((key.into(), path.into_os_string()));
+        }
+        for (key, file) in [("JIN_TRACE_A", "a.txt"), ("JIN_TRACE_B", "b.txt"), ("JIN_TRACE_C", "c.txt")] {
+            fs::write(dir.join(file), file).unwrap();
+            cmd.env.push((key.into(), dir.join(file).into_os_string()));
+        }
+        let result = run_traced(&spec(cmd, &repo), &CleanRun::default());
+        let reads = ["a.txt", "b.txt", "c.txt"].map(|file| result.read.contains(&dir.join(file)));
+        if result.report.outcome != (Outcome::Exited { code: 0 }) || !result.unseen.is_empty() || reads != [false, false, expected] {
+            wrong.push(format!("{row}: {:?}, unseen {:?}, reads [a, b, c] {reads:?}", result.report.outcome, result.unseen));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:?}");
+}
+
+#[test]
+fn a_hardened_compiler_is_never_watched_by_its_arguments() {
     let files = TempDir::new();
     let dir = fs::canonicalize(&files.0).unwrap();
-    let program = dir.join("rustc");
-    fs::copy(std::env::current_exe().unwrap(), &program).unwrap();
-    assert!(Command::new("/usr/bin/codesign").args(["-f", "-s", "-", "-o", "runtime"]).arg(&program).status().unwrap().success());
     fs::write(dir.join("data.txt"), "input").unwrap();
-    for (row, test_run) in [("a build", false), ("a test run", true)] {
-        let mut cmd = helper_cmd("argv");
-        cmd.cwd = Some(dir.clone());
-        cmd.env.push(("JIN_UNSEEN".into(), "".into()));
-        cmd.env.push(("JIN_SYSTEM_TOOLS".into(), "*".into()));
-        if test_run {
-            cmd.env.push(("JIN_BUILT".into(), std::env::join_paths([&dir]).unwrap()));
+    let mut wrong = Vec::new();
+    for name in ["rustc", "rustdoc"] {
+        let program = dir.join(name);
+        fs::copy(std::env::current_exe().unwrap(), &program).unwrap();
+        assert!(Command::new("/usr/bin/codesign").args(["-f", "-s", "-", "-o", "runtime"]).arg(&program).status().unwrap().success());
+        for (row, test_run) in [("a build", false), ("a test run", true)] {
+            let mut cmd = helper_cmd("argv");
+            cmd.cwd = Some(dir.clone());
+            cmd.env.push(("JIN_UNSEEN".into(), "".into()));
+            cmd.env.push(("JIN_SYSTEM_TOOLS".into(), "*".into()));
+            if test_run {
+                cmd.env.push(("JIN_BUILT".into(), std::env::join_paths([&dir]).unwrap()));
+            }
+            let argv = ["spawn", program.to_str().unwrap(), "--exact", "no_such_test", "data.txt"];
+            cmd.env.push(("JIN_ARGV".into(), argv.join("\u{1f}").into()));
+            let result = run_traced(&spec(cmd, &files), &CleanRun::default());
+            let read = result.read.contains(&dir.join("data.txt"));
+            if result.report.outcome != (Outcome::Exited { code: 0 }) || read
+                || result.unseen != [Unseen { program: program.clone(), why: UnseenWhy::Protected }]
+            {
+                wrong.push(format!("{name} in {row}: {:?}, unseen {:?}, data.txt {read}", result.report.outcome, result.unseen));
+            }
         }
-        let argv = ["spawn", program.to_str().unwrap(), "--exact", "no_such_test", "data.txt"];
-        cmd.env.push(("JIN_ARGV".into(), argv.join("\u{1f}").into()));
-        let result = run_traced(&spec(cmd, &files), &CleanRun::default());
-        assert_eq!(result.report.outcome, Outcome::Exited { code: 0 }, "{row}");
-        assert_eq!(result.unseen, [Unseen { program: program.clone(), why: UnseenWhy::Protected }], "{row}");
-        assert_eq!(result.read.contains(&dir.join("data.txt")), test_run, "{row}");
     }
+    assert!(wrong.is_empty(), "{wrong:?}");
 }
 
 #[test]
@@ -337,7 +401,7 @@ fn a_build_step_runs_cp_as_protected_and_reads_its_file_arguments() {
 }
 
 #[test]
-fn an_entitlement_only_child_reads_its_file_argument() {
+fn an_entitlement_only_child_is_traced_not_protected() {
     let files = TempDir::new();
     let dir = fs::canonicalize(&files.0).unwrap();
     let program = dir.join("entitled-test");
@@ -357,7 +421,7 @@ fn an_entitlement_only_child_reads_its_file_argument() {
     let result = run_traced(&spec(cmd, &files), &CleanRun::default());
     let log = fs::read_to_string(files.path("output.log")).unwrap();
     assert_eq!(result.report.outcome, Outcome::Exited { code: 0 }, "{log}");
-    assert!(result.read.contains(&dir.join("data.txt")), "{log}");
+    assert!(!result.read.contains(&dir.join("data.txt")), "{log}");
     assert!(result.unseen.is_empty(), "{:?}", result.unseen);
 }
 
