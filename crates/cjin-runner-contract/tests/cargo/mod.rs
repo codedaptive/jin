@@ -60,6 +60,34 @@ codegen-units = 1
 }
 
 #[test]
+fn cargo_listing_preserves_fatal_metadata_fault() {
+    use cjin_runner::ListingError;
+    use std::os::unix::fs::PermissionsExt;
+
+    if !review_k12::isolated("cargo::cargo_listing_preserves_fatal_metadata_fault") {
+        return;
+    }
+    fixture("cargo", &[], |ctx| {
+        let top = ctx.evaluator.top();
+        prepare(top);
+        let config = &ctx.config.runners[0];
+        let cargo = Cargo::new(ctx).listing_only();
+        cargo.prebuild_cargo(&["sample".into()]);
+        fs::write(top.join("Cargo.toml"), "[workspace]\nmembers=['sample']\n").unwrap();
+        let tool = top.join("cargo-fault");
+        fs::write(&tool, "#!/bin/sh\nprintf '!'\n").unwrap();
+        fs::set_permissions(&tool, fs::Permissions::from_mode(0o755)).unwrap();
+        env::set_var("CARGO", &tool);
+        let error = match cargo.list(config, "sample") {
+            Err(error) => error,
+            Ok(_) => panic!("listing unexpectedly succeeded"),
+        };
+        assert!(matches!(&error, ListingError::Fatal(message)
+            if message == "4:cargo metadata: expected value at line 1 column 1"), "{error:?}");
+    });
+}
+
+#[test]
 fn cargo_lists_and_runs_one_case() {
     if env::var_os("JIN_CARGO_FIXTURE").is_none() {
         let bin = Path::new(env!("CARGO")).parent().unwrap();

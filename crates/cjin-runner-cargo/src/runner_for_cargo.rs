@@ -36,7 +36,11 @@ impl Runner for Cargo<'_> {
         let ctx = &self.ctx;
         let build = self.build_with_dep_info(root, "listing-timeout")?;
         let mut listed = BinaryListings::default();
-        let pending = |message, tests| ListingError::Pending { message, tracer_fault: false, tests };
+        let pending = |message: String, tests| if message.starts_with("4:") {
+            ListingError::Fatal(message)
+        } else {
+            ListingError::Pending { message, tracer_fault: false, tests }
+        };
         let missing_dep_info = |message, tests| ListingError::Pending { message, tracer_fault: true, tests };
         if let Some(why) = &build.unknown {
             return Err(missing_dep_info(why.clone(), Vec::new()));
