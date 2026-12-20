@@ -2,10 +2,10 @@
 mod support;
 use ccsrv_db::OpenMode::{ReadOnly, Write};
 use cjin_rows::{Row, WT};
-use cjin_store::{Newest, Observations, RegistrationIndex, SavedRun};
+use cjin_store::{Newest, Observations, Paths, RegistrationIndex, SavedRun};
 use cjin_store_db::{open_store, store_path};
 use rusqlite::Connection;
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use support::{both, run};
 
 #[test]
@@ -140,6 +140,63 @@ fn an_older_store_read_only_answers_unusable_when_the_newest_set_is_gone() {
             }
             if !errors.is_empty() {
                 failed.push(format!("version {version}, {case}: {}", errors.join("; ")));
+            }
+        }
+    }
+    assert!(failed.is_empty(), "failed cases:\n{}", failed.join("\n"));
+}
+
+#[test]
+fn an_older_store_read_only_finds_the_readers_of_a_row() {
+    let mut failed = Vec::new();
+    for version in [2, 3, 4] {
+        let dir = tempfile::tempdir().unwrap();
+        older_store(dir.path(), version, "nothing gone", &[]);
+        let db = open_store(dir.path(), "proof", ReadOnly).unwrap();
+        for (name, hash, key) in [("two", None, "new"), ("one", Some("one"), "old")] {
+            let expected = BTreeSet::from([("a".to_string(), key.to_string())]);
+            let actual = db.tests_for_paths(name, hash);
+            if actual.as_ref() != Ok(&expected) {
+                failed.push(format!("version {version}, {name}, {hash:?}: {actual:?}, expected {expected:?}"));
+            }
+        }
+    }
+    assert!(failed.is_empty(), "failed cases:\n{}", failed.join("\n"));
+}
+
+#[test]
+fn a_writing_open_of_an_older_store_with_damaged_inputs_keeps_the_store_usable() {
+    let mut failed = Vec::new();
+    for version in [2, 3, 4] {
+        for (case, statements, newest) in [
+            ("gap", vec!["UPDATE input_blocks SET id = 1"], Newest::Unusable),
+            ("damaged block", vec!["UPDATE input_blocks SET data = 'not json'"], Newest::Unusable),
+            ("damaged members", vec!["UPDATE input_sets SET members = 'not json' WHERE digest = (SELECT digest FROM input_links WHERE scope='test' AND owner='a' AND key='new')"], Newest::Unusable),
+            ("nothing gone", vec![], Newest::Usable("new".into())),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            older_store(dir.path(), version, case, &statements);
+            let db = match open_store(dir.path(), "proof", Write) {
+                Ok(db) => db,
+                Err(error) => {
+                    failed.push(format!("version {version}, {case}: writing open: {error:?}"));
+                    continue;
+                }
+            };
+            let tests = ["a".into()];
+            let expected = HashMap::from([("a".into(), newest)]);
+            let before = db.latest_keys(&tests);
+            if before.as_ref() != Ok(&expected) {
+                failed.push(format!("version {version}, {case}: before save: {before:?}, expected {expected:?}"));
+            }
+            if let Err(error) = db.save_run(&SavedRun {
+                test: "b", ..run("third", "pass", &[Row::new(WT, "three", "three"), Row::new(WT, "four", "four")])
+            }) {
+                failed.push(format!("version {version}, {case}: save b: {error}"));
+            }
+            let after = db.latest_keys(&tests);
+            if after.as_ref() != Ok(&expected) {
+                failed.push(format!("version {version}, {case}: after save: {after:?}, expected {expected:?}"));
             }
         }
     }

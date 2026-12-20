@@ -1,6 +1,6 @@
 // codechi:test zit
 use ccsrv_db::OpenMode::Write;
-use cjin_rows::{Row, ENV};
+use cjin_rows::{Row, ENV, WT};
 use cjin_store::{BuildReads, Inventories};
 use cjin_store_db::{open_store, store_path};
 use rusqlite::Connection;
@@ -41,6 +41,47 @@ fn version_ten_upgrade_leaves_no_raw_env_bytes_and_vacuums_once() {
 
     drop(open_store(dir.path(), "proof", Write).unwrap());
     assert!(std::fs::read(&path).unwrap().windows(canary.len()).any(|bytes| bytes == canary.as_bytes()), "second open must not vacuum away the canary");
+}
+
+#[test]
+fn a_version_ten_writing_open_drops_an_undecodable_block_and_its_raw_token() {
+    let mut failed = Vec::new();
+    for case in ["input_blocks.data", "crate_builds.reads"] {
+        let dir = tempfile::tempdir().unwrap();
+        let path = store_path(dir.path(), "proof");
+        let token = "hunter2-undecodable-block-token-";
+        let raw = format!("not json {}", token.repeat(400));
+        let db = open_store(dir.path(), "proof", Write).unwrap();
+        let rows = [Row::new(WT, "file", "hash")];
+        db.save_inventory_needing("source", "inventory", &rows, &["a".into()], &[], None).unwrap();
+        db.save_build_reads("unit", "artifact", &rows).unwrap();
+        drop(db);
+
+        let sql = Connection::open(&path).unwrap();
+        match case {
+            "input_blocks.data" => sql.execute("INSERT INTO input_blocks (id, data) VALUES (77, ?1)", [&raw]).unwrap(),
+            _ => sql.execute("UPDATE crate_builds SET reads=?1 WHERE unit='unit' AND artifact='artifact'", [&raw]).unwrap(),
+        };
+        sql.execute_batch("UPDATE _storagekit_migrations SET version=10 WHERE kit_id='ccjin'; DROP TABLE IF EXISTS env_digest_pending;").unwrap();
+        drop(sql);
+        assert!(std::fs::read(&path).unwrap().windows(token.len()).any(|bytes| bytes == token.as_bytes()), "{case}: raw token must be present before the upgrade");
+
+        let opened = open_store(dir.path(), "proof", Write);
+        if let Err(error) = &opened {
+            failed.push(format!("{case}: writing open must succeed: {error:?}"));
+        }
+        drop(opened);
+        if std::fs::read(&path).unwrap().windows(token.len()).any(|bytes| bytes == token.as_bytes()) {
+            failed.push(format!("{case}: raw token remains in the store file"));
+        }
+        let mut wal = path.as_os_str().to_os_string();
+        wal.push("-wal");
+        let wal = std::path::PathBuf::from(wal);
+        if wal.exists() && std::fs::read(&wal).unwrap().windows(token.len()).any(|bytes| bytes == token.as_bytes()) {
+            failed.push(format!("{case}: raw token remains in the WAL"));
+        }
+    }
+    assert!(failed.is_empty(), "failed cases:\n{}", failed.join("\n"));
 }
 
 #[test]

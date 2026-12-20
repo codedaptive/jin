@@ -1,5 +1,5 @@
 use super::predicates::{eq, keys, values};
-use ccsrv_db::persistence_kit::{RowStore, StoragePredicate, TypedValue};
+use ccsrv_db::persistence_kit::{Column, RowStore, StoragePredicate, TypedValue};
 use ccsrv_db::{int_of, text_of, Db, DbError};
 use cjin_rows::{env_digest, ENV};
 
@@ -69,7 +69,13 @@ fn rewrite_values(store: &dyn RowStore, table: &str, column: &str, key: &[&str])
 fn rewrite_blocks(store: &dyn RowStore, table: &str, column: &str, key: &[&str]) -> Result<(), DbError> {
     let columns = keys(key);
     for mut block in store.query(table, None, &[], None, None).map_err(Db::kit)? {
-        let mut rows = super::decode_rows(&text_of(&block, column)).map_err(DbError::Backend)?;
+        let Ok(mut rows) = super::decode_rows(&text_of(&block, column)) else {
+            let predicate = StoragePredicate::And(key.iter().map(|&name| {
+                StoragePredicate::Eq(Column::new(table, name), block.values[name].clone())
+            }).collect());
+            store.delete(table, &predicate).map_err(Db::kit)?;
+            continue;
+        };
         let mut changed = false;
         for row in rows.iter_mut().filter(|row| row.kind == ENV) {
             row.hash = digest(&row.hash);
