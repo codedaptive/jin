@@ -3,6 +3,20 @@ use super::*;
 use crate::call_store::fixture::with_reads;
 
 #[test]
+fn new() {
+    for (kind, name, path, expected) in [
+        ("custom-build", "build-script-build", "/t/debug/build/one-0123456789abcdef/build-script-build",
+            Some("/t/debug/build/one-0123456789abcdef/build_script_build-0123456789abcdef.d")),
+        ("lib", "one", "/t/debug/deps/libone-0123456789abcdef.rlib", None),
+    ] {
+        let message = serde_json::json!({"package_id":"one", "target":{"kind":[kind], "name":name}});
+        let producer = Producer::new("one", Path::new("/work"), &message, Path::new(path), Path::new("/work"), Path::new("/t"));
+        let script = producer.info.iter().find(|p| p.to_string_lossy().contains("build_script_build"));
+        assert_eq!(script.map(PathBuf::as_path), expected.map(Path::new), "{kind}");
+    }
+}
+
+#[test]
 fn stored() {
     let message = serde_json::json!({"package_id":"app", "target":{"kind":["bin"], "name":"tool"}});
     let producer = Producer::new("app", Path::new("/work"), &message, Path::new("target/tool"), Path::new("/work"), Path::new("/work/target"));

@@ -6,37 +6,33 @@ use std::path::{Path, PathBuf};
 
 #[derive(Clone)]
 pub(super) struct Producer {
-    unit: String,
-    unobserved: bool,
-    primary: Option<String>,
-    pub(super) program: Option<String>,
-    pub(super) linked: Vec<Row>,
+    unit: String, unobserved: bool, primary: Option<String>,
+    pub(super) program: Option<String>, pub(super) linked: Vec<Row>,
     pub(super) links: Option<std::collections::BTreeSet<String>>,
-    pub(super) root: String,
-    pub(super) workspace: PathBuf,
-    source: Option<PathBuf>,
-    pub(super) info: Vec<PathBuf>,
-    dev: bool,
+    pub(super) root: String, pub(super) workspace: PathBuf,
+    source: Option<PathBuf>, pub(super) info: Vec<PathBuf>, dev: bool,
+}
+
+fn script(target: &Value, path: &Path) -> Option<PathBuf> {
+    if target["kind"][0] != "custom-build" { return None; }
+    let (_, hash) = path.parent()?.file_name()?.to_str()?.rsplit_once('-')?;
+    Some(path.with_file_name(format!("{}-{hash}", target["name"].as_str()?.replace('-', "_"))))
 }
 
 impl Producer {
     pub(super) fn new(root: &str, workspace: &Path, message: &Value, path: &Path, top: &Path, target_dir: &Path) -> Self {
         let target = &message["target"];
-        let test = message["profile"]["test"] == true;
         let mut info = vec![path.with_extension("d")];
+        if let Some(binary) = script(target, path) { info.push(binary.with_extension("d")); }
         if let Some(stem) = path.file_stem().and_then(|s| s.to_str()).and_then(|s| s.strip_prefix("lib")) {
             info.push(path.with_file_name(format!("{stem}.d")));
         }
         Self {
-            unit: super::key::key(message, top, target_dir),
-            unobserved: false,
-            primary: None,
+            unit: super::key::key(message, top, target_dir), unobserved: false, primary: None,
             program: super::compilation::product(message).map(|(kind, name)| format!("{root}/{kind}/{name}")),
-            linked: Vec::new(),
-            links: None,
-            root: root.into(), workspace: workspace.into(), info,
+            linked: Vec::new(), links: None, root: root.into(), workspace: workspace.into(), info,
             source: target["src_path"].as_str().map(PathBuf::from),
-            dev: test || target["kind"][0] == "example",
+            dev: message["profile"]["test"] == true || target["kind"][0] == "example",
         }
     }
 
@@ -93,6 +89,15 @@ impl Producer {
 }
 
 impl Artifacts {
+    fn generated(&mut self, dir: &Path, producer: &Producer) {
+        let Ok(entries) = std::fs::read_dir(dir) else { return };
+        for entry in entries.flatten() {
+            let Ok(kind) = entry.file_type() else { continue };
+            if kind.is_dir() { self.generated(&entry.path(), producer); }
+            if kind.is_file() { self.add(&entry.path(), producer.clone()); }
+        }
+    }
+
     pub(super) fn collect(&mut self, runner: &Cargo, workspace: &Path, meta: &Value, out: &str, wanted: &[String],
         unobserved: &std::collections::BTreeSet<String>) -> Result<(), String> {
         let target = meta["target_directory"].as_str().ok_or("cargo metadata omitted target_directory")?;
@@ -100,13 +105,16 @@ impl Artifacts {
         self.forget_rebuilt(workspace, wanted);
         self.targets.insert(Path::new(target).canonicalize().map_err(|e| format!("{target}: {e}"))?);
         let units = runner.reads.map(|_| super::compilation::Compilation::from_output(meta, out)).transpose()?.unwrap_or_default();
+        let mut scripts = std::collections::BTreeMap::<String, Option<(Producer, Vec<PathBuf>)>>::new();
         for message in out.lines().filter_map(|line| serde_json::from_str::<Value>(line).ok()) {
-            if message["reason"] != "compiler-artifact" {
-                continue;
+            let package = message["package_id"].as_str();
+            if let (Some("build-script-executed"), Some(id)) = (message["reason"].as_str(), package) {
+                let Some(Some((_, runs))) = scripts.get_mut(id) else { continue };
+                runs.extend(message["out_dir"].as_str().map(PathBuf::from));
             }
-            if runner.reads.is_some() && message["executable"].is_string() && !units.iter().any(|u| u.message == message) {
-                continue;
-            }
+            if message["reason"] != "compiler-artifact" { continue; }
+            let unit = units.iter().find(|u| u.message == message);
+            if runner.reads.is_some() && message["executable"].is_string() && unit.is_none() { continue; }
             let Some(manifest) = message["manifest_path"].as_str().map(Path::new) else { continue };
             let Some(root) = manifest.parent().and_then(|p| p.strip_prefix(runner.ctx.evaluator.top()).ok()) else { continue };
             let root = root.to_string_lossy().replace('\\', "/");
@@ -114,13 +122,23 @@ impl Artifacts {
             for path in files.chain(message["executable"].as_str()).map(Path::new).collect::<std::collections::BTreeSet<_>>() {
                 let mut producer = Producer::new(&root, workspace, &message, path, runner.ctx.evaluator.top(), Path::new(target));
                 producer.unobserved = unobserved.contains(&producer.unit);
-                if path.extension().is_some_and(|ext| ext == "rmeta") {
-                    producer.primary = units.iter().find(|u| u.message == message).map(|u| u.hash.clone());
-                }
+                if path.extension().is_some_and(|ext| ext == "rmeta") { producer.primary = unit.map(|u| u.hash.clone()); }
                 if message["executable"].is_string() {
                     (producer.linked, producer.links) = runner.linked(meta, &message, &units, producer.dev, unobserved)?;
                 }
-                self.add(path, producer);
+                if let (Some(id), Some(binary)) = (package, script(&message["target"], path)) {
+                    self.add(path, producer.clone());
+                    self.add(&binary, producer.clone());
+                    producer.primary = unit.map(|u| u.hash.clone());
+                    scripts.entry(id.into()).and_modify(|p| *p = None).or_insert(Some((producer, Vec::new())));
+                } else { self.add(path, producer); }
+            }
+        }
+        for (producer, runs) in scripts.into_values().flatten() {
+            for dir in runs {
+                let Some(run) = dir.parent() else { continue };
+                self.generated(&dir, &producer);
+                for file in ["output", "root-output", "invoked.timestamp", "stderr"] { self.add(&run.join(file), producer.clone()); }
             }
         }
         Ok(())
