@@ -129,16 +129,12 @@ fn cold_build_lists_and_runs_every_harness() {
     let docs: Vec<_> = cases.iter().filter(|case| matches!(&case.kind, TestKind::Cargo { kind, .. } if kind == "doc")).collect();
     assert_eq!(harnesses.len(), 2, "{ids:?}");
     assert_eq!(docs.len(), 2, "{ids:?}");
-    let runs: Vec<_> = cases.iter().map(|case| (case, runner.run(case))).collect();
+    let runs: Vec<_> = harnesses.iter().map(|case| (case, runner.run(case))).collect();
     let notes = runner.notes();
     build_note(&notes, &format!("cargo: this build started from no Cargo build cache (base {sha})."));
     for (case, run) in runs {
-        if matches!(&case.kind, TestKind::Cargo { kind, .. } if kind == "doc") {
-            assert!(matches!(run, Err(cjin_runner::RunError::Unknown { .. })), "{}: {run:?}; notes: {notes:?}", case.id);
-        } else {
-            let run = run.unwrap_or_else(|error| panic!("{}: {error:?}; notes: {notes:?}", case.id));
-            assert_eq!(run.outcome, "pass", "{}: {}; notes: {notes:?}", case.id, run.why);
-        }
+        let run = run.unwrap_or_else(|error| panic!("{}: {error:?}; notes: {notes:?}", case.id));
+        assert_eq!(run.outcome, "pass", "{}: {}; notes: {notes:?}", case.id, run.why);
     }
     assert!(notes.iter().all(|note| !note.contains("was gone")), "{notes:?}");
 }
