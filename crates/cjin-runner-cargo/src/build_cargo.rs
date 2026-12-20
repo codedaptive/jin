@@ -38,9 +38,7 @@ impl Cargo<'_> {
     pub(super) fn build_workspace(&self, workspace: &std::path::Path, wanted: &[String], reason: &str) -> Result<(), String> {
         let mut meta = self.workspace_meta(&wanted[0])?;
         meta = self.hold_target(&wanted[0], meta)?;
-        if self.reads.is_some() {
-            self.fill_target(workspace, Path::new(meta["target_directory"].as_str().ok_or("missing target directory")?))?;
-        }
+        let kept = if self.reads.is_some() { self.fill_target(workspace, &meta, reason)? } else { Vec::new() };
         let mut ids = Vec::new();
         let mut packages = Vec::new();
         for root in wanted {
@@ -53,12 +51,14 @@ impl Cargo<'_> {
         if ids.is_empty() {
             return Err(format!("{}: no package of the workspace has its manifest there", wanted.join(", ")));
         }
-        let (out, unobserved, untracked) = self.compile(workspace, &meta, &ids, &packages, reason)?;
+        let (out, unobserved, untracked) = self.compile_filled(workspace, &meta, &ids, &packages, &kept, reason)?;
         let target = PathBuf::from(meta["target_directory"].as_str().ok_or("missing target directory")?);
-        if self.reads.is_some() {
-            self.place_cache(workspace, &target);
-        }
         let compiled = super::compiled_inputs::compiled_inputs(&out, workspace, &target, &meta, self.ctx.evaluator, self.ctx.tracked)?;
+        if self.reads.is_some() {
+            self.place_cache(workspace, &target, super::built_sources::built_sources(
+                &out, &compiled, workspace, &target, &meta, self.ctx.evaluator, self.ctx.tracked,
+            ));
+        }
         self.compiled.lock().unwrap_or_else(|e| e.into_inner()).extend(compiled);
         self.outputs.lock().unwrap_or_else(|e| e.into_inner()).collect(self, workspace, &meta, &out, wanted, &unobserved)?;
         for root in wanted {

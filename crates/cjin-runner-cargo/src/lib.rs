@@ -1,6 +1,11 @@
 mod cache_dir;
 mod reserved;
 mod reserved_names;
+mod built_sources;
+mod compile_filled;
+mod stale_sources;
+#[cfg(test)]
+mod sources_fixture;
 mod fill_empty;
 mod hold_target;
 mod origin_read;
@@ -10,6 +15,7 @@ mod target_env;
 mod fill_target;
 mod key;
 mod origin;
+mod sources;
 mod place_cache;
 mod end_call;
 mod rebase_dep_info;
@@ -150,6 +156,7 @@ mod is_gone;
 mod package_targets;
 mod cargo_test_runs;
 mod package_of;
+mod package_spec;
 mod packages;
 mod roots;
 pub use packages::packages;

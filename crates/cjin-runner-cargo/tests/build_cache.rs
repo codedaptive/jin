@@ -6,7 +6,7 @@ use cjin_execution::Execution;
 use cjin_rows::RowSource;
 use cjin_runner::Runner;
 use cjin_runner_cargo::Cargo;
-use std::{collections::BTreeSet, fs, path::{Path, PathBuf}, process::Command, time::{Duration, UNIX_EPOCH}};
+use std::{collections::BTreeSet, fs, path::{Path, PathBuf}, process::Command, time::{Duration, SystemTime, UNIX_EPOCH}};
 use store_memory::Memory;
 
 fn git(top: &Path, args: &[&str]) -> String {
@@ -382,6 +382,92 @@ fn two_folders_on_one_base_clone_the_same_cache_and_neither_changes_it() {
     assert!(fs::read(artifact(&cache.join(c2), "two")).unwrap() != fs::read(artifact(&first, "two")).unwrap());
 }
 
+fn differing_path_sources(a: &Path, b: &Path) {
+    for folder in [a, b] {
+        let manifest = folder.join("one/Cargo.toml");
+        let original = fs::read_to_string(&manifest).unwrap();
+        fs::write(manifest, format!("{original}\n[dependencies]\ntwo={{path='../two'}}\n")).unwrap();
+    }
+    let source = b.join("two/src/lib.rs");
+    let original = fs::read_to_string(&source).unwrap();
+    fs::write(&source, format!("{original}pub fn extra() {{}}\n")).unwrap();
+    fs::File::open(source).unwrap().set_modified(SystemTime::now() - Duration::from_secs(3600)).unwrap();
+}
+
+#[test]
+fn a_cloned_cache_never_stands_in_for_this_folders_path_crate() {
+    if rerun_with_cargo("a_cloned_cache_never_stands_in_for_this_folders_path_crate") { return; }
+    let dir = tempfile::tempdir().unwrap();
+    let (a, b, state, c1) = fixture(dir.path());
+    let store = Memory::default();
+    differing_path_sources(&a, &b);
+    build(&b, &state, None, Some(&store));
+    build(&a, &state, Some(&c1), Some(&store));
+    let source = b.join("one/src/lib.rs");
+    let original = fs::read_to_string(&source).unwrap();
+    fs::write(source, format!("{original}#[test] fn calls_extra() {{ two::extra(); }}\n")).unwrap();
+    build_before_finish(&b, &state, Some(&c1), Some(&store), |work| {
+        assert_ne!(fs::read(artifact(work, "two")).unwrap(), fs::read(artifact(&workspace_cache(&state).join(&c1), "two")).unwrap());
+    });
+}
+
+#[test]
+fn a_failed_build_from_a_kept_clone_cleans_it_and_retries_once() {
+    if rerun_with_cargo("a_failed_build_from_a_kept_clone_cleans_it_and_retries_once") { return; }
+    let dir = tempfile::tempdir().unwrap();
+    let (a, b, state, c1) = fixture(dir.path());
+    let store = Memory::default();
+    differing_path_sources(&a, &b);
+    build(&b, &state, None, Some(&store));
+    build(&a, &state, Some(&c1), Some(&store));
+    let source = b.join("one/src/lib.rs");
+    let original = fs::read_to_string(&source).unwrap();
+    fs::write(source, format!("{original}#[test] fn calls_extra() {{ two::extra(); }}\n")).unwrap();
+
+    let cache = workspace_cache(&state).join(&c1);
+    let origin = cache.join(".cjin-origin");
+    let mut lines: Vec<_> = fs::read_to_string(&origin).unwrap().lines().map(String::from).collect();
+    let mut sources: serde_json::Value = serde_json::from_str(&lines[3]).unwrap();
+    let row = sources["two@0.1.0"].as_array_mut().unwrap().iter_mut().find(|r| r[1] == "two/src/lib.rs").unwrap();
+    row[2] = Evaluator::new(&b).now(cjin_rows::WT, "two/src/lib.rs").hash.into();
+    lines[3] = sources.to_string();
+    fs::write(origin, format!("{}\n", lines.join("\n"))).unwrap();
+    build_before_finish(&b, &state, Some(&c1), Some(&store), |work| {
+        assert_ne!(fs::read(artifact(work, "two")).unwrap(), fs::read(artifact(&cache, "two")).unwrap());
+    });
+}
+
+#[test]
+fn a_cloned_cache_never_passes_for_this_folders_path_crate() {
+    if rerun_with_cargo("a_cloned_cache_never_passes_for_this_folders_path_crate") { return; }
+    let dir = tempfile::tempdir().unwrap();
+    let (a, b, state, c1) = fixture(dir.path());
+    let store = Memory::default();
+    differing_path_sources(&a, &b);
+    build(&b, &state, None, Some(&store));
+    build(&a, &state, Some(&c1), Some(&store));
+    build_before_finish(&b, &state, Some(&c1), Some(&store), |work| {
+        assert_ne!(fs::read(artifact(work, "two")).unwrap(), fs::read(artifact(&workspace_cache(&state).join(&c1), "two")).unwrap());
+    });
+}
+
+#[test]
+fn a_cache_without_a_record_rebuilds_its_path_crates() {
+    if rerun_with_cargo("a_cache_without_a_record_rebuilds_its_path_crates") { return; }
+    let dir = tempfile::tempdir().unwrap();
+    let (a, b, state, c1) = fixture(dir.path());
+    let store = Memory::default();
+    build(&a, &state, Some(&c1), Some(&store));
+    let cache = workspace_cache(&state).join(&c1);
+    let origin = cache.join(".cjin-origin");
+    let contents = fs::read_to_string(&origin).unwrap();
+    fs::write(origin, format!("{}\n", contents.lines().take(3).collect::<Vec<_>>().join("\n"))).unwrap();
+    let (notes, _) = build_before_finish(&b, &state, Some(&c1), Some(&store), |work| {
+        assert_ne!(fs::metadata(artifact(work, "two")).unwrap().modified().unwrap(), fs::metadata(artifact(&cache, "two")).unwrap().modified().unwrap());
+    });
+    build_note(&notes, &format!("cargo: this build started from the Cargo build cache of commit {c1} (base {c1})."));
+}
+
 #[test]
 fn a_kept_harness_never_runs_a_program_of_a_removed_working_build() {
     if rerun_with_cargo("a_kept_harness_never_runs_a_program_of_a_removed_working_build") { return; }
@@ -421,6 +507,46 @@ fn a_kept_harness_never_runs_a_program_of_a_removed_working_build() {
     let second = second.unwrap_or_else(|error| panic!("{error:?}; notes: {notes:?}"));
     assert_eq!(second.outcome, "pass", "{}; notes: {notes:?}", second.why);
     build_note(&notes, &format!("cargo: this build started from the Cargo build cache of commit {sha} (base {sha})."));
+}
+
+#[test]
+fn a_kept_harness_never_reads_another_folders_manifest_dir() {
+    if rerun_with_cargo("a_kept_harness_never_reads_another_folders_manifest_dir") { return; }
+    let dir = tempfile::tempdir().unwrap();
+    let (a, _, state, _) = fixture(dir.path());
+    fs::write(a.join("Cargo.toml"), "[workspace]\nmembers=['one','two','kit']\nresolver='2'\n").unwrap();
+    fs::create_dir_all(a.join("kit/src")).unwrap();
+    fs::create_dir_all(a.join("kit/tests")).unwrap();
+    fs::write(a.join("kit/Cargo.toml"), "[package]\nname='kit'\nversion='0.1.0'\nedition='2021'\n").unwrap();
+    fs::write(a.join("kit/src/lib.rs"), "pub fn v() {}\n").unwrap();
+    fs::write(a.join("kit/tests/reads.rs"), "#[test] fn reads() { assert_eq!(std::fs::read_to_string(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/data.txt\")).unwrap(), \"here\"); }\n").unwrap();
+    git(&a, &["add", "."]);
+    git(&a, &["commit", "-qm", "add manifest directory test"]);
+    let sha = git(&a, &["rev-parse", "HEAD"]);
+    let c = a.parent().unwrap().join("c");
+    git(&a, &["worktree", "add", "--detach", c.to_str().unwrap(), &sha]);
+    fs::write(a.join("kit/data.txt"), "there").unwrap();
+    fs::write(c.join("kit/data.txt"), "here").unwrap();
+    let store = Memory::default();
+    let run = |top: &Path| {
+        let config = JinConfig { runners: vec![RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["kit".into()], program: None }], ..Default::default() };
+        let evaluator = Evaluator::new(top);
+        let tracked: BTreeSet<String> = ["Cargo.toml", ".cargo/config.toml", "kit/Cargo.toml", "kit/src/lib.rs", "kit/tests/reads.rs", "kit/data.txt", "one/Cargo.toml", "one/src/lib.rs", "one/build.rs", "two/Cargo.toml", "two/src/lib.rs"].into_iter().map(str::to_owned).collect();
+        let tracer = cjin_tracer_procio::Procio;
+        let ctx = Execution { config: &config, evaluator: &evaluator, state: &state, tracer: &tracer, tracked: &tracked, events: None, tools: None };
+        let runner = Cargo::new(ctx).with_build_reads(&store).with_base(Some(sha.clone()));
+        runner.prebuild_cargo(&["kit".into()]);
+        let case = TestCase::parse("r:kit/test/reads::reads", &config.runners[0]).unwrap();
+        let mut result = runner.run(&case);
+        if matches!(result, Err(cjin_runner::RunError::Learned(_))) { result = runner.run(&case); }
+        runner.finish_builds();
+        (result, runner.notes())
+    };
+    let _ = run(&a);
+    let (second, notes) = run(&c);
+    build_note(&notes, &format!("cargo: this build started from the Cargo build cache of commit {sha} (base {sha})."));
+    let second = second.unwrap_or_else(|error| panic!("{error:?}; notes: {notes:?}"));
+    assert_eq!(second.outcome, "pass", "{}; notes: {notes:?}", second.why);
 }
 
 #[test]

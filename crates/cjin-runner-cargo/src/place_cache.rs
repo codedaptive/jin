@@ -1,8 +1,8 @@
-use super::{origin::Origin, Cargo};
+use super::{origin::Origin, sources::Sources, Cargo};
 use std::path::Path;
 
 impl Cargo<'_> {
-    pub(super) fn place_cache(&self, workspace: &Path, target: &Path) {
+    pub(super) fn place_cache(&self, workspace: &Path, target: &Path, sources: Sources) {
         let Some(base) = &self.base else { return };
         let top = self.ctx.evaluator.top();
         let Some(commit) = cjin_runner::commit_of(top, base) else { return };
@@ -13,7 +13,7 @@ impl Cargo<'_> {
         cjin_runner::sweep_unplaced(&dir);
         if !dir.join(&commit).exists() {
             self.pending.lock().unwrap_or_else(|e| e.into_inner()).insert(
-                workspace.into(), Origin { commit, top: top.into(), target: target.into() },
+                workspace.into(), Origin { commit, top: top.into(), target: target.into(), sources: Some(sources) },
             );
         }
     }

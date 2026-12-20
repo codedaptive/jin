@@ -54,7 +54,7 @@ fn linked(target: &Value) -> bool {
         .any(|k| matches!(k, "lib" | "rlib" | "dylib" | "cdylib" | "staticlib" | "proc-macro" | "custom-build"))
 }
 
-fn artifact_rows(message: &Value, base: &Path, target: &Path, evaluator: &dyn RowSource, tracked: &BTreeSet<String>) -> Result<Option<Vec<Row>>, String> {
+pub(super) fn artifact_rows(message: &Value, base: &Path, target: &Path, evaluator: &dyn RowSource, tracked: &BTreeSet<String>) -> Result<Option<Vec<Row>>, String> {
     let mut rows = None;
     for file in message["filenames"].as_array().into_iter().flatten().filter_map(Value::as_str) {
         for info in dep_info(Path::new(file)) {
@@ -67,7 +67,7 @@ fn artifact_rows(message: &Value, base: &Path, target: &Path, evaluator: &dyn Ro
     Ok(rows)
 }
 
-fn dep_info(artifact: &Path) -> Vec<PathBuf> {
+pub(super) fn dep_info(artifact: &Path) -> Vec<PathBuf> {
     let mut candidates = vec![artifact.with_extension("d")];
     if let Some(name) = artifact.file_stem().and_then(|s| s.to_str()).and_then(|s| s.strip_prefix("lib")) {
         candidates.push(artifact.with_file_name(format!("{name}.d")));

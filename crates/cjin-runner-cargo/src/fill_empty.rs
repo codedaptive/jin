@@ -4,12 +4,13 @@ use super::rebuild_bin_exe_users::rebuild_bin_exe_users;
 use super::reserved::reserved;
 use super::reserved_names::RESERVED_NAMES;
 use super::skip::SKIP;
+use super::sources::Sources;
 use super::Cargo;
 use cjin_runner::{cache_choice, caches, is_ancestor};
 use std::{fs, io, path::Path};
 
 impl Cargo<'_> {
-    pub(super) fn fill_empty(&self, workspace: &Path, target: &Path, sha: &str) -> Result<Option<String>, String> {
+    pub(super) fn fill_empty(&self, workspace: &Path, target: &Path, sha: &str) -> Result<Option<(String, Option<Sources>)>, String> {
         let outputs = self.outputs.lock().unwrap_or_else(|e| e.into_inner());
         let top = self.ctx.evaluator.top();
         let Some((chosen, source, origin)) = (|| {
@@ -32,7 +33,7 @@ impl Cargo<'_> {
                 && matches!(rebase_dep_info(target, &origin.top, &origin.target, top, target), Ok(true))
                 && rebuild_bin_exe_users(target).is_ok()
         }).map_err(|e| format!("4:{}: {e}", target.display()))? {
-            Ok(Some(chosen))
+            Ok(Some((chosen, origin.sources)))
         } else {
             Ok(None)
         }
