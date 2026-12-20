@@ -17,14 +17,16 @@ pub(crate) fn listed_test_files(ting: &(dyn Ting + Sync), known: &BTreeSet<Strin
     let events = |_| (Default::default(), false);
     let runners = crate::runners::Runners::for_listing(&ctx, &events, ting);
     let current = |row: &cjin_rows::Row| cjin_rows::RowSource::current(&ctx.evaluator, row);
+    let started = *crate::STARTED.get_or_init(std::time::Instant::now);
     let found = cjin_discovery::discover_all(
         &ctx.config.runners, &|kind| runners.runner(kind), &|roots| runners.prebuild(roots), &current, &store,
+        &move || started.elapsed(),
     );
     runners.finish();
     let (tests, _, _, refused) = found?;
     remember(&ctx, &refused, &call)?;
-    if let Some(fatal) = &refused.fatal {
-        return Ok((BTreeSet::new(), vec![format!("a runner's listing failed: {fatal}")], Unplaced::new()));
+    if let Some((_, message)) = &refused.fatal {
+        return Ok((BTreeSet::new(), vec![format!("a runner's listing failed: {message}")], Unplaced::new()));
     }
     let mut files = BTreeSet::new();
     let mut unplaced = Unplaced::new();
