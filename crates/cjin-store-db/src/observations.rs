@@ -1,7 +1,6 @@
 use super::output_of::output_of;
 use super::predicates::*;
 use super::Database;
-use ccsrv_db::int_of;
 use ccsrv_db::text_of;
 use ccsrv_db::persistence_kit::{Column, StoragePredicate, TypedValue};
 use ccsrv_db::Db;
@@ -11,11 +10,11 @@ use std::collections::{BTreeSet, HashMap};
 const PREFIXES_AT_ONCE: usize = 100;
 
 impl Observations for Database {
-    fn observations_of(&self, tests: &[String]) -> Result<HashMap<(String, String), Vec<Observation>>, String> {
+    fn observations_of(&self, tests: &[String]) -> Result<HashMap<(String, String), Observed>, String> {
         self.check("observations_of", std::time::Instant::now())?;
         let mut out = HashMap::new();
         for test in tests {
-            out.extend(self.observations_where(Some(&eq("observations", "test", test)))?);
+            out.extend(self.observations_where(test)?);
         }
         Ok(out)
     }
@@ -99,28 +98,21 @@ impl Observations for Database {
 }
 
 impl Database {
-    fn observations_where(&self, which: Option<&StoragePredicate>) -> Result<HashMap<(String, String), Vec<Observation>>, String> {
+    fn observations_where(&self, test: &str) -> Result<HashMap<(String, String), Observed>, String> {
         self.read("observations_of", |store| {
-                let mut out: HashMap<(String, String), Vec<Observation>> = HashMap::new();
-                let mut rows = store.query("observations", which, &[], None, None).map_err(Db::kit)?;
-                rows.retain(|row| int_of(row, "forgotten") == 0);
-                let ids: BTreeSet<_> = rows.iter().map(|row| int_of(row, "versions")).filter(|&id| id != 0).collect();
-                let builds = if self.1 >= super::RETENTION && !ids.is_empty() {
-                    super::builds_of::builds_of(store, &ids)?
-                } else {
-                    HashMap::new()
-                };
-                rows.sort_by_key(|r| int_of(r, "time"));
-                for row in rows {
-                    let observation = Observation {
-                        id: text_of(&row, "id"),
-                        outcome: text_of(&row, "outcome"),
-                        cjin: builds.get(&int_of(&row, "versions")).cloned(),
-                    };
-                    out.entry((text_of(&row, "test"), text_of(&row, "key"))).or_default().push(observation);
-                }
-                Ok(out)
-            })
-            .map_err(|e| self.failure("observations_of", e))
+            let which = eq("observations", "test", test);
+            let rows = store.query("observations", Some(&which), &[], None, None).map_err(Db::kit)?;
+            let retained = self.1 >= super::RETENTION;
+            let ids: BTreeSet<_> = rows.iter().filter_map(|row| match row.get("versions") {
+                Some(TypedValue::Int(id)) if *id != 0 => Some(*id),
+                _ => None,
+            }).collect();
+            let sets = if retained && !ids.is_empty() {
+                super::builds_of::builds_of(store, &ids)?
+            } else {
+                HashMap::new()
+            };
+            Ok(super::observed_of::observed_of(test, &rows, retained.then_some(&sets)))
+        }).map_err(|e| self.failure("observations_of", e))
     }
 }

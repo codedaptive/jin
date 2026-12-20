@@ -1,24 +1,35 @@
 use super::inputs::{among_ints, CHUNK};
-use super::predicates::eq;
-use ccsrv_db::persistence_kit::{RowStore, StoragePredicate};
-use ccsrv_db::{int_of, text_of, Db, DbError};
+use ccsrv_db::persistence_kit::{RowStore, StorageRow, TypedValue};
+use ccsrv_db::{Db, DbError};
 use std::collections::{BTreeSet, HashMap};
 
-pub(super) fn builds_of(store: &dyn RowStore, ids: &BTreeSet<i64>) -> Result<HashMap<i64, String>, DbError> {
+pub(super) fn builds_of(
+    store: &dyn RowStore,
+    ids: &BTreeSet<i64>,
+) -> Result<HashMap<i64, Result<Option<String>, String>>, DbError> {
     let mut builds = HashMap::new();
     for chunk in ids.iter().copied().collect::<Vec<_>>().chunks(CHUNK) {
-        let which = StoragePredicate::And(vec![
-            among_ints("version_sets", "id", chunk),
-            eq("version_sets", "runner", ""),
-        ]);
+        let which = among_ints("version_sets", "id", chunk);
         for row in store.query("version_sets", Some(&which), &[], None, None).map_err(Db::kit)? {
-            let Ok(tools) = serde_json::from_str::<Vec<(String, String)>>(&text_of(&row, "tools")) else {
-                continue;
-            };
-            if let Some((_, build)) = tools.into_iter().find(|(name, _)| name == "cjin") {
-                builds.insert(int_of(&row, "id"), build);
+            if let Some(TypedValue::Int(id)) = row.get("id") {
+                builds.insert(*id, build(*id, &row));
             }
         }
     }
     Ok(builds)
+}
+
+fn build(id: i64, row: &StorageRow) -> Result<Option<String>, String> {
+    let Some(TypedValue::Text(runner)) = row.get("runner") else {
+        return Err(format!("version set {id}: runner is not text"));
+    };
+    let Some(TypedValue::Text(tools)) = row.get("tools") else {
+        return Err(format!("version set {id}: tools is not text"));
+    };
+    let tools = serde_json::from_str::<Vec<(String, String)>>(tools)
+        .map_err(|e| format!("version set {id}: unreadable tools: {e}"))?;
+    if !runner.is_empty() {
+        return Ok(None);
+    }
+    Ok(tools.into_iter().find(|(name, _)| name == "cjin").map(|(_, build)| build))
 }
