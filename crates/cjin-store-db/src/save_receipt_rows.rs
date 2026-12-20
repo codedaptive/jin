@@ -1,12 +1,14 @@
 use super::disputed::disputed;
 use super::write_caller_env::write_caller_env;
-use super::{predicates::*, Database};
+use super::{predicates::*, Database, CONFIG_DIGEST};
 use ccsrv_db::persistence_kit::{Column, OrderClause};
 use ccsrv_db::{int_of, text_of, Db};
 use cjin_store::{CallerEnv, Receipt};
 
 impl Database {
-    pub(super) fn save_receipt_rows(&self, receipt: &Receipt, env: Option<&CallerEnv>) -> Result<String, String> {
+    pub(super) fn save_receipt_rows(
+        &self, receipt: &Receipt, env: Option<&CallerEnv>, digest: Option<&str>,
+    ) -> Result<String, String> {
         self.marked()?;
         let id = receipt.id();
         let text = |json: serde_json::Result<String>| json.map_err(|e| self.failure("save_receipt", e));
@@ -21,6 +23,12 @@ impl Database {
             }
             if let Some(env) = env {
                 write_caller_env(store, &id, env)?;
+            }
+            if let Some(digest) = digest {
+                store.upsert("receipt_caller_env",
+                    values(&[("receipt", &id), ("name", CONFIG_DIGEST), ("value", digest)], &[]),
+                    &keys(&["receipt", "name"]),
+                ).map_err(Db::kit)?;
             }
             let found = store.query("receipts", Some(&eq("receipts", "id", &id)), &[], Some(1), None).map_err(Db::kit)?;
             if let Some(row) = found.first() {

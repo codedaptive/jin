@@ -1,4 +1,4 @@
-use super::{predicates::eq, Database, CALLER_ENV};
+use super::{predicates::eq, Database, CALLER_ENV, CONFIG_DIGEST};
 use ccsrv_db::{text_of, Db};
 use cjin_rows::{Row, ENV};
 use cjin_store::{caller_env, CallerEnv, Receipts};
@@ -21,7 +21,7 @@ impl Database {
             kind: ENV.into(),
             name: text_of(row, "name"),
             hash: text_of(row, "value"),
-        }).collect();
+        }).filter(|row| row.name != CONFIG_DIGEST).collect();
         Ok(Some(caller_env(&rows)))
     }
 }

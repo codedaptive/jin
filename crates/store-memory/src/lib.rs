@@ -24,6 +24,7 @@ struct State {
     calls: Vec<(i64, u32, i64)>,
     receipts: Vec<(String, Receipt)>,
     receipt_envs: HashMap<String, CallerEnv>,
+    receipt_digests: HashMap<String, String>,
     runs: BTreeMap<Key, Vec<Run>>,
     versions: HashMap<(String, Vec<Key>), i64>,
     folders: HashMap<std::path::PathBuf, Arc<Holder>>,
@@ -82,6 +83,7 @@ impl Observations for Memory {
             }).map(|run| run.test).collect();
             for id in receipts::remove_standing_on(&mut state.receipts, &failed) {
                 state.receipt_envs.remove(&id);
+                state.receipt_digests.remove(&id);
             }
             sweep::sweep(state, groups);
             Ok(ids)

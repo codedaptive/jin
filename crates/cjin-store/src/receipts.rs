@@ -27,6 +27,12 @@ pub trait Receipts {
     fn caller_env_of_receipt(&self, id: &str) -> Result<Option<CallerEnv>, String> {
         Ok(self.receipt(id)?.map(|_| CallerEnv::new()))
     }
+    fn save_receipt_with_config(&self, _receipt: &Receipt, _env: &CallerEnv, _config_digest: &str) -> Result<String, String> {
+        Err("save_receipt_with_config: this store does not keep a config digest".into())
+    }
+    fn config_digest_of_receipt(&self, _id: &str) -> Result<Option<String>, String> {
+        Ok(None)
+    }
 }
 
 /// A receipt's file states (path to state) and declared outside hashes (path to hash).
