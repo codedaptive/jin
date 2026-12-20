@@ -86,7 +86,7 @@ fn one_target_is_checked_once_for_many_tests_and_files() {
     let tracer = tracer_fake::Fake::new([]);
     let store = Memory::default();
     let ctx = Execution { config: &jin, tracked: &tracked, evaluator: &source, state: Path::new("/nonexistent-builds-from/state"),
-        tracer: &tracer, tools: None, events: None };
+        tracer: &tracer, events: None };
     let runner = Cargo::new(ctx).with_build_reads(&store);
     let rows: Vec<_> = (0..2000).map(|i| Row::new("wt", format!("a/tests/f{i}.rs"), "fixed")).collect();
     runner.keep_built_from("a", "test/it", &rows);
@@ -115,7 +115,7 @@ fn an_epoch_bump_renews_the_answer() {
     let tracer = tracer_fake::Fake::new([]);
     let store = Memory::default();
     let ctx = Execution { config: &jin, tracked: &tracked, evaluator: &source, state: Path::new("/nonexistent-builds-from/state"),
-        tracer: &tracer, tools: None, events: None };
+        tracer: &tracer, events: None };
     let runner = Cargo::new(ctx).with_build_reads(&store);
     let case = TestCase::parse("r:a/test/it::t", &config).unwrap();
     runner.keep_built_from("a", "test/it", &[Row::new("wt", "a/tests/it.rs", "fixed")]);

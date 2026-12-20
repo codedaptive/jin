@@ -22,7 +22,6 @@ fn a_file_added_to_a_read_folder_during_the_run_leaves_the_result_not_kept() {
         tracer: &tracer,
         evaluator: &evaluator,
         state: &top,
-        tools: None,
         events: Some(&|_| (BTreeSet::new(), false)),
         tracked: &tracked,
     };
