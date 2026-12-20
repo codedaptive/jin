@@ -1,4 +1,4 @@
-use crate::header_declaration::header_declaration;
+use cjin_runner::header_declaration;
 use crate::split::split;
 use crate::World;
 use std::collections::BTreeMap;

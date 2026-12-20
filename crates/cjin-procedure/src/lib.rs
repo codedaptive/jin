@@ -39,7 +39,6 @@ mod visit_quiet;
 mod without_pass;
 #[cfg(test)]
 mod git_read_error_tests;
-mod header_declaration;
 mod held_by;
 mod clearable_keys;
 mod holding_keys;
