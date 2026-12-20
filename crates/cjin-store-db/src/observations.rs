@@ -55,7 +55,10 @@ impl Observations for Database {
     }
 
     fn save_runs(&self, runs: &[SavedRun]) -> Result<Vec<String>, String> {
-        self.save_runs_made_with(runs, "", &[])
+        match &self.4 {
+            Some(build) => self.save_runs_made_with(runs, "", &[("cjin".into(), build.clone())]),
+            None => self.save_runs_made_with(runs, "", &[]),
+        }
     }
 
     fn save_runs_made_with(&self, runs: &[SavedRun], runner: &str, tools: &[(String, String)]) -> Result<Vec<String>, String> {

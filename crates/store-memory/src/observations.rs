@@ -2,11 +2,14 @@ use super::*;
 
 impl Observations for Memory {
     fn save_runs(&self, runs: &[SavedRun]) -> Result<Vec<String>, String> {
-        self.save_runs_made_with(runs, "", &[])
+        match &self.3 {
+            Some(build) => self.save_runs_made_with(runs, "", &[("cjin".into(), build.clone())]),
+            None => self.save_runs_made_with(runs, "", &[]),
+        }
     }
     fn save_runs_made_with(&self, runs: &[SavedRun], runner: &str, tools: &[Key]) -> Result<Vec<String>, String> {
         self.access("save_runs", false, |state| {
-            let made = state.version(runner, tools);
+            let made = if runner.is_empty() { None } else { state.version(runner, tools) };
             let cjin = if runner.is_empty() {
                 tools.iter().find(|(name, _)| name == "cjin").map(|(_, build)| build)
             } else {
