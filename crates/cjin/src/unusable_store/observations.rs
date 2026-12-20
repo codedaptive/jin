@@ -22,4 +22,8 @@ impl Observations for UnusableStore {
     fn forget_test(&self, _: &str, _: &[String]) -> Result<usize, String> {
         Err(Unusable::new(self.0.clone()).to_string())
     }
+
+    fn save_runs_replacing(&self, _: &[SavedRun], _: &[(String, Vec<String>)]) -> Result<Vec<String>, String> {
+        Err(Unusable::new(self.0.clone()).to_string())
+    }
 }
