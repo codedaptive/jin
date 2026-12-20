@@ -41,12 +41,10 @@ impl Cargo<'_> {
         if self.reads.is_some() {
             self.fill_target(workspace, Path::new(meta["target_directory"].as_str().ok_or("missing target directory")?))?;
         }
-        let mut packages = Vec::new();
         let mut ids = Vec::new();
         for root in wanted {
             let manifest = self.ctx.evaluator.top().join(root).join("Cargo.toml");
-            if let Some((name, id)) = package_of(&meta, &manifest) {
-                packages.push((name.to_string(), root.to_string()));
+            if let Some((_, id)) = package_of(&meta, &manifest) {
                 ids.push(id.to_string());
             }
         }
@@ -61,11 +59,9 @@ impl Cargo<'_> {
         let compiled = super::compiled_inputs::compiled_inputs(&out, workspace, &target, &meta, self.ctx.evaluator, self.ctx.tracked)?;
         self.compiled.lock().unwrap_or_else(|e| e.into_inner()).extend(compiled);
         self.outputs.lock().unwrap_or_else(|e| e.into_inner()).collect(self, workspace, &meta, &out, wanted, &unobserved)?;
-        let mut docs = if self.listing_only { None } else { super::list_doctests::list_doctests(workspace, &packages, &meta, self.ctx.evaluator.top()) };
         for root in wanted {
             let mut build = build_of(self, root, &out)?;
             build.untracked = untracked.for_root(&self.ctx.evaluator.top().join(root).join("Cargo.toml"));
-            build.doctests = docs.as_mut().and_then(|docs| docs.remove(root));
             self.builds.lock().unwrap_or_else(|e| e.into_inner()).insert(root.clone(), Ok(build));
         }
         Ok(())

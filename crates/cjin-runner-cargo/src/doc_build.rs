@@ -1,7 +1,7 @@
 use super::{compiled_inputs::compiled_inputs, doc_env::doc_env, rebuild::build_env, Cargo, CargoBuild};
 
 impl Cargo<'_> {
-    pub(super) fn doc_build(&self, root: &str, build: &CargoBuild, reason: &str) -> Result<Vec<(String, String)>, String> {
+    pub(super) fn doc_build(&self, root: &str, build: &CargoBuild, reason: &str) -> Result<super::DocBuild, String> {
         let mut builds = self.doc_builds.lock().unwrap_or_else(|e| e.into_inner());
         builds.entry(root.to_owned()).or_insert_with(|| {
             let meta = self.workspace_meta(root)?;
@@ -19,7 +19,7 @@ impl Cargo<'_> {
             self.compiled.lock().unwrap_or_else(|e| e.into_inner()).extend(compiled);
             self.outputs.lock().unwrap_or_else(|e| e.into_inner())
                 .collect(self, workspace, &meta, &out, &[], &unobserved)?;
-            Ok(env)
+            Ok((env, out.lines().filter_map(|line| line.strip_suffix(": test")).map(String::from).collect()))
         }).clone()
     }
 }

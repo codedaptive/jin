@@ -111,7 +111,6 @@ mod plan_runs;
 mod run_part;
 mod links;
 mod root_reads;
-mod list_doctests;
 mod pinned_elsewhere;
 mod rows_from_dep_info;
 mod no_wrappers;
@@ -140,7 +139,8 @@ use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use validated_copy::{toolchain_env, validated_copy};
-type DocBuilds = HashMap<String, Result<Vec<(String, String)>, String>>;
+type DocBuild = (Vec<(String, String)>, Vec<String>);
+type DocBuilds = HashMap<String, Result<DocBuild, String>>;
 pub struct Cargo<'a> {
     doc_builds: Mutex<DocBuilds>,
     ctx: Execution<'a>,
