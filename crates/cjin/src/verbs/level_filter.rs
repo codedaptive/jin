@@ -1,3 +1,5 @@
+use crate::tool_fault::tool_fault;
+
 pub(crate) fn level_filter<'a>(
     levels: &'a [String],
     word: Option<&str>,
@@ -7,9 +9,10 @@ pub(crate) fn level_filter<'a>(
         Some(word) => {
             let Some(at) = levels.iter().position(|level| level == word) else {
                 let choices = levels.join(", ");
-                return Err(format!(
-                    "4:--level takes one of jin.toml's levels ({choices}), not {word:?}.\n\
-                     tool fault: usage; slower path: cjin tests-for <file>... --level <word>, <word> one of {choices}"
+                return Err(tool_fault(
+                    "usage",
+                    &format!("cjin tests-for <file>... --level <word>, <word> one of {choices}"),
+                    &format!("--level takes one of jin.toml's levels ({choices}), not {word:?}."),
                 ));
             };
             Some(&levels[..=at])

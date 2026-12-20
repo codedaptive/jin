@@ -1,5 +1,6 @@
 use crate::context::open_context;
 use crate::store_call::StoreCall;
+use crate::tool_fault::tool_fault;
 use crate::with_store::with_store;
 use ccsrv_db::OpenMode;
 use cjin_repo::Repository;
@@ -43,8 +44,7 @@ pub(crate) fn forget(args: &[String]) -> i32 {
     let (Some(test), Some(because)) = (test, because) else {
         return super::problem(
             Default::default(),
-            "4:forget needs <test> --because \"<reason>\".\n\
-             tool fault: usage; slower path: cjin forget --help",
+            &tool_fault("usage", "cjin forget --help", "forget needs <test> --because \"<reason>\"."),
             false,
             false,
         );
@@ -73,9 +73,10 @@ pub(crate) fn forget(args: &[String]) -> i32 {
                 call.results_unreadable(test, &missing);
             }
             if let Some(held @ ("pass" | "fail")) = cjin_procedure::answer_of(&kept).map(|a| a.outcome).as_deref() {
-                return Err(format!(
-                    "4:{test} has a {held}. forget clears only an error or a dispute.\n\
-                     tool fault: not-forgettable; slower path: prove after the change"
+                return Err(tool_fault(
+                    "not-forgettable",
+                    "prove after the change",
+                    &format!("{test} has a {held}. forget clears only an error or a dispute."),
                 ));
             }
             let mut keys = cjin_procedure::clearable_keys(test, &observations, &|id| db.output_for(id))?;
