@@ -127,7 +127,7 @@ fn external_edit_full_call_reruns_every_test() {
         repo.write("input", "after");
         running.join().unwrap()
     });
-    assert!(marker.is_file());
+    assert!(marker.is_file(), "{first}");
     let reader = Python.id("reader");
     report::left_to_run(&first, "input", &reader);
     assert_eq!(first["ran"], 2, "{first}");

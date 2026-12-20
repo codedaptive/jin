@@ -115,11 +115,16 @@ both!(child_exception_survives_the_first_proof, |lang| {
     );
     repo.commit();
     let first = repo.full(1);
+    let stored = repo.json(&["prove"], 1);
     let cached = repo.full(1);
     let id = lang.id("child");
     let failure = test(&first, &id);
+    let kept = test(&stored, &id);
     let answer = test(&cached, &id);
     assert_eq!(failure["outcome"], "fail", "{first}");
+    assert_eq!(kept["answered"], true, "{stored}");
+    assert_eq!(kept["result_id"], failure["result_id"], "{stored}");
+    assert_eq!(kept["message"], failure["message"], "{stored}");
     assert_eq!(answer["answered"], false, "{cached}");
     assert_ne!(failure["result_id"], answer["result_id"]);
     let location = match lang {

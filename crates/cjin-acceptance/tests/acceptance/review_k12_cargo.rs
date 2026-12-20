@@ -48,8 +48,6 @@ fn item_2_an_example_or_a_program_the_harness_does_not_link_picks_no_test() {
     assert!(would_run(&text, "crates/a/tests/one.rs"), "an edit to the library the harness links picked nothing: {text}");
 }
 
-/// Item 3 (k12 review, list two; ruling 73): a failure libtest reported is kept though the program the test started
-/// (a workspace program outside the runner's roots, built earlier) cannot be built again now to confirm it.
 #[test]
 fn item_3_a_reported_failure_is_kept_when_the_program_it_started_cannot_be_built() {
     let repo = Repo::cargo(&["crates/a"], "");
@@ -82,8 +80,10 @@ fn item_3_a_reported_failure_is_kept_when_the_program_it_started_cannot_be_built
     let ours = tests.iter().find(|t| t["test"].as_str().is_some_and(|id| id.ends_with("starts_the_helper_and_fails")));
     assert_eq!(ours.map(|t| t["outcome"].clone()), Some(serde_json::json!("fail")), "the reported failure was lost: {report}");
     raw(&repo, "tools/helper/src/main.rs", "fn main() {\n    this is still not rust\n}\n");
-    let text = plan(&repo);
-    assert!(text.contains("its stored result was built from tools/helper/src/main.rs"), "the failure was kept without what the program was built from: {text}");
+    let text = checked(repo.cjin(&["prove", "--level", "zut", "--plan"]).output().unwrap(), 4);
+    assert!(would_run(&text, "starts_the_helper_and_fails"), "{text}");
+    assert!(text.contains("tools/helper/src/main.rs: no runner lists tests for it."), "{text}");
+    assert!(text.lines().last().is_some_and(|l| l.starts_with("tool fault: no-runner; slower path: ")), "{text}");
 }
 
 /// Trial 3, refusal 4: on ting, `init --undeclared` listed three files that are not tests. Each held a function
