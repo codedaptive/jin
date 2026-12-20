@@ -52,16 +52,7 @@ impl Run<'_> {
         report.findings.extend(stored.foreign.iter().cloned());
         report.left_out.extend(stored.left_out.iter().map(|(case, path)| (case.id.clone(), path.clone())));
         report.answered.extend(stored.answered.iter().chain(&stored.spared).cloned());
-        let replace = if self.scope.full {
-            crate::replace_prior::replace_prior(&stored.prior, &stored.to_run)
-        } else { Vec::new() };
-        let read = self.run_files(&stored.to_run, &stored.estimates, stored.candidates.clone(), &stored.claims, &replace, report)?;
-        if self.scope.full {
-            report.findings.extend(report.ran[ran..].iter().filter_map(|r| {
-                let was = stored.prior.get(&r.case.id)?.outcome.as_deref()?;
-                crate::outcome_change::outcome_change(&r.case.id, was, &r.outcome, &self.ask.because)
-            }));
-        }
+        let read = self.run_files(&stored.to_run, &stored.estimates, stored.candidates.clone(), &stored.claims, report)?;
         let taken = crate::ran_left_out::ran_left_out(report, &read, &files);
         if id != ROOT {
             for ran in &report.ran[ran..] {
@@ -176,7 +167,6 @@ impl Run<'_> {
         let mut stored = stored(self.world, &self.scope, id, level, &changed, local, &files, true)?;
         if !wide.is_empty() {
             let wide = crate::stored::stored(self.world, &self.scope, ROOT, level, &changed, wide, &files, true)?;
-            stored.prior.extend(wide.prior);
             stored.answered.extend(wide.answered);
             stored.to_run.extend(wide.to_run);
             stored.estimates.extend(wide.estimates);
@@ -186,15 +176,13 @@ impl Run<'_> {
             stored.left_out.extend(wide.left_out);
         }
         stored.dropped = dropped.ids;
-        if !self.scope.full {
-            spare(self.world, &mut stored, &doubtful_ids, &changed.files)?;
-            stored.spared.extend(self.spared.remove(&key).unwrap_or_default());
-        }
+        spare(self.world, &mut stored, &doubtful_ids, &changed.files)?;
+        stored.spared.extend(self.spared.remove(&key).unwrap_or_default());
         Ok(stored)
     }
 
     fn run_files(&mut self, to_run: &[(TestCase, Vec<String>)], durations: &[Option<i64>], candidates: BTreeSet<String>,
-        claims: &BTreeMap<String, Vec<Row>>, replace: &[(String, Vec<String>)], report: &mut Report) -> Result<Vec<(TestCase, String)>, String> {
+        claims: &BTreeMap<String, Vec<Row>>, report: &mut Report) -> Result<Vec<(TestCase, String)>, String> {
         use std::sync::{Mutex, PoisonError};
         use std::time::Duration;
 
@@ -212,12 +200,6 @@ impl Run<'_> {
             report.pending.extend_from_slice(to_run);
             report.remaining = report.pending.len();
             return Ok(Vec::new());
-        }
-        for (test, keys) in replace {
-            let fresh: Vec<_> = keys.iter().filter(|key| !self.replaced.contains(&(test.clone(), (*key).clone()))).cloned().collect();
-            if fresh.is_empty() { continue; }
-            world.store.forget_test(test, &fresh).map_err(|e| format!("4:{e}"))?;
-            self.replaced.extend(fresh.into_iter().map(|key| (test.clone(), key)));
         }
         launch.exclusive = world.runners.prepare(to_run, self.ask.jobs.max(1))?;
         for (case, _) in to_run {

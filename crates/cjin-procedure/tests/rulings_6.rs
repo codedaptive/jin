@@ -38,14 +38,10 @@ fn r47_every_selected_test_runs_to_the_end() {
 #[test]
 fn r49_a_bound_stops_before_a_launch_and_the_same_command_resumes() {
     let mut repo = with_files(4);
-    repo.reaches.get_mut("a/src.py").unwrap().extend(
-        ["a/test_three.py", "a/test_f0.py", "a/test_f1.py", "a/test_f2.py", "a/test_f3.py"].map(String::from),
-    );
-    repo.edit("a/src.py", "2");
     repo.budget = Some(2);
     let mut answered = 0;
     for round in 0..3 {
-        let (report, proved) = repo.prove("zut", Some("a"), false, false);
+        let (report, proved) = repo.prove("zut", Some("a"), false, true);
         proved.unwrap();
         assert_eq!(report.ran.len(), 2, "round {round}: {}", report.text());
         assert_eq!(report.answered.len(), answered, "round {round}: {}", report.text());
@@ -86,18 +82,14 @@ fn r50_jobs_runs_that_many_test_files_at_once() {
 #[test]
 fn r51_a_killed_run_keeps_the_results_of_the_files_it_finished() {
     let mut repo = with_files(2);
-    repo.reaches.get_mut("a/src.py").unwrap().extend(
-        ["a/test_three.py", "a/test_f0.py", "a/test_f1.py"].map(String::from),
-    );
-    repo.edit("a/src.py", "2");
     repo.kill = Some(id("a/test_three.py"));
-    let killed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| repo.prove("zut", Some("a"), false, false)));
+    let killed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| repo.prove("zut", Some("a"), false, true)));
     assert!(killed.is_err(), "the run was not killed");
     for file in ["a/test_f0.py", "a/test_f1.py", "a/test_one.py"] {
         assert!(!repo.store.observations_of(&[id(file)]).unwrap().is_empty(), "{file}'s finished run was not saved");
     }
     repo.kill = None;
-    let (report, _) = repo.prove("zut", Some("a"), false, false);
+    let (report, _) = repo.prove("zut", Some("a"), false, true);
     assert_eq!(ran(&report), [id("a/test_three.py")], "{}", report.text());
     assert_eq!(report.answered.len(), 3, "{}", report.text());
 }

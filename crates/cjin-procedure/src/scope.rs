@@ -23,7 +23,6 @@ pub(crate) struct Changed {
 }
 
 pub(crate) struct Scope {
-    pub full: bool,
     pub wide: Option<String>,
     pub wide_store: bool,
     pub wide_ting: Option<String>,
@@ -54,9 +53,7 @@ impl Scope {
         world: &World, ask: &Ask, wide: Option<String>, store: bool, ting: Option<String>, findings: &mut Vec<String>,
     ) -> Result<Scope, String> {
         let query_ting = wide.is_none();
-        let mut scope = Self::build(world, ask, wide, store, ting, query_ting, findings)?;
-        scope.full = ask.full;
-        Ok(scope)
+        Self::build(world, ask, wide, store, ting, query_ting, findings)
     }
 
     pub(crate) fn for_receipts(world: &World, ask: &Ask) -> Result<Scope, String> {
@@ -113,7 +110,7 @@ impl Scope {
             .filter(|file| world.config.runners.iter().any(|runner| runner.lists(file))).collect());
         let left_out_folders = crate::left_out_folders::left_out_folders(&left_out, &tracked);
         let mut scope = Scope {
-            full: false, wide, wide_store, wide_ting, left_out, tracked, left_out_folders,
+            wide, wide_store, wide_ting, left_out, tracked, left_out_folders,
             tree, states, zone_levels, repo_levels, zones: Vec::new(), root: false, changed: BTreeMap::new(),
             unread: BTreeMap::new(), undeclared: BTreeSet::new(),
             declared: BTreeMap::new(), guessed: BTreeSet::new(), reach: BTreeMap::new(), moved: BTreeSet::new(),

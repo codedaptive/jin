@@ -110,25 +110,10 @@ fn prove_within_shares_one_bound_with_the_runners() {
     });
 }
 
-fn two_reached_stored_tests() -> Repo {
-    let mut repo = Repo::new();
-    repo.outcomes.clear();
-    repo.edit("a/src.py", "2");
-    repo.reaches.insert("a/src.py".into(), vec!["a/test_one.py".into(), "a/test_three.py".into()]);
-    for file in ["a/test_one.py", "a/test_three.py"] {
-        let test = id(file);
-        repo.outcomes.insert(test.clone(), "pass".into());
-        save_pass(&repo, &test, &[Row::new(WT, file, &repo.states[file]), Row::new(CLAIM, "a/src.py", "2")]);
-    }
-    repo.store.save_inventory("py:a", "listing", &[Row::new(WT, "a/src.py", "2")],
-        &[id("a/test_one.py"), id("a/test_three.py")], &[]).unwrap();
-    repo
-}
-
 #[test]
 fn the_deadline_keeps_what_it_checked_and_runs_only_the_unchecked() {
-    let plain = two_reached_stored_tests();
-    let (report, result) = plain.prove("zut", Some("a"), false, false);
+    let plain = two_stored_tests();
+    let (report, result) = plain.prove("zut", Some("a"), false, true);
     result.unwrap();
     assert!(report.ran.is_empty(), "{}", report.text());
     assert_eq!(report.answered.iter().map(|(case, _)| case.id.as_str()).collect::<Vec<_>>(),
@@ -138,16 +123,16 @@ fn the_deadline_keeps_what_it_checked_and_runs_only_the_unchecked() {
     let plain_exit = report.exit;
     assert!(!plain.listed.lock().unwrap().contains(&"py:a".to_string()));
 
-    let mut bounded = two_reached_stored_tests();
+    let mut bounded = two_stored_tests();
     let clock = Arc::new(AtomicU64::new(0));
     bounded.clock_jump = Some(("a/test_one.py".into(), clock.clone()));
-    let (report, result) = bounded.prove_picked_on_clock(&clock);
+    let (report, result) = bounded.prove_on_clock(&clock);
     result.unwrap();
     assert_eq!(report.answered.iter().map(|(case, _)| case.id.as_str()).collect::<Vec<_>>(),
         ["py:a/test_one.py::test_one"], "{}", report.text());
     assert_eq!(ran(&report), ["py:a/test_three.py::test_three"], "{}", report.text());
     assert_eq!(report.check_deadline, Some(CheckDeadline {
-        rows_to_check: 5, rows_checked: 4, node: "zone:a".into(), level: "zut".into(), seconds_in: 61.0,
+        rows_to_check: 3, rows_checked: 2, node: "zone:a".into(), level: "zut".into(), seconds_in: 61.0,
     }));
     assert!(!report.check_deadline.as_ref().unwrap().line().contains("run fresh"));
     assert!(!bounded.listed.lock().unwrap().contains(&"py:a".to_string()));

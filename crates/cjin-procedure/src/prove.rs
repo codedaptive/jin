@@ -22,7 +22,6 @@ pub(crate) enum Decision {
 }
 
 pub(crate) struct Run<'a> {
-    pub replaced: BTreeSet<(String, String)>,
     pub(crate) bound: &'a BoundedRows<'a>,
     pub missing: &'a MissingStore<'a>,
     pub world: &'a World<'a>,
@@ -131,7 +130,6 @@ fn attempt(
         unsettled.retain(|test| !ignored.contains(test));
     }
     let mut run = Run {
-        replaced: BTreeSet::new(),
         bound,
         ignored,
         missing,
@@ -194,9 +192,7 @@ impl Run<'_> {
                     report.left_out.extend(omitted);
                     let changed = self.scope.changed.get(&(id.clone(), level.clone())).map(|c| c.files.clone()).unwrap_or_default();
                     reaches.insert((id.clone(), level.clone()), picked.uncertain.keys().cloned().collect());
-                    let left = if self.scope.full { Vec::new() } else {
-                        spare_unlisted(self.world, &self.scope, id, picked, &self.unsettled, self.ask.include_ignored, &changed, &mut report.findings)?
-                    };
+                    let left = spare_unlisted(self.world, &self.scope, id, picked, &self.unsettled, self.ask.include_ignored, &changed, &mut report.findings)?;
                     self.spared.insert((id.clone(), level.clone()), left);
                 }
                 self.decided.insert((id.clone(), level.clone()), decision);
@@ -255,11 +251,9 @@ impl Run<'_> {
                         &receipt.id()[..12], left.join(", ")
                     ));
                 }
-                None if self.ask.full => {
-                    report.findings.push(format!("{id} {level}: receipt {} does not answer a full run; every test it holds runs again.", &receipt.id()[..12]));
-                }
-                None if self.scope.wide.is_some() && !receipt.complete => {
-                    report.findings.push(format!("{id} {level}: receipt {} stands only for the tests it holds; a full set does not trust it.", &receipt.id()[..12]));
+                None if (self.ask.full || self.scope.wide.is_some()) && !receipt.complete => {
+                    let run = if self.ask.full { "a full run" } else { "a full set" };
+                    report.findings.push(format!("{id} {level}: receipt {} stands only for the tests it holds; {run} does not trust it.", &receipt.id()[..12]));
                 }
                 None => {
                     let rid = receipt.id();
