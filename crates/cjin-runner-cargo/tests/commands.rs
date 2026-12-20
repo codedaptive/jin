@@ -23,6 +23,8 @@ mod build_inputs;
 mod build_output_missing;
 #[path = "commands/dep_info_gone.rs"]
 mod dep_info_gone;
+#[path = "commands/one_build_deadline.rs"]
+mod one_build_deadline;
 #[path = "commands/program_dep_info_gone.rs"]
 mod program_dep_info_gone;
 #[path = "commands/first_seen_dep_info_gone.rs"]
