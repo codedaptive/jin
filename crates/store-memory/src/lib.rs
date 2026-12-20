@@ -1,4 +1,5 @@
 mod build_reads;
+mod with_build;
 mod access;
 mod group_keys;
 mod history;
@@ -43,11 +44,11 @@ struct State {
     invocations: Vec<(String, String, String, i64, i64, i64, i64, i64)>,
 }
 #[derive(Clone)]
-pub struct Memory(Arc<Mutex<State>>, Deadline, Arc<OnceLock<Unusable>>);
+pub struct Memory(Arc<Mutex<State>>, Deadline, Arc<OnceLock<Unusable>>, Option<String>);
 
 impl Default for Memory {
     fn default() -> Self {
-        Self(Default::default(), Deadline::new(Deadline::DEFAULT), Default::default())
+        Self(Default::default(), Deadline::new(Deadline::DEFAULT), Default::default(), None)
     }
 }
 
