@@ -218,9 +218,39 @@ fn refusal_keeps_counts_findings_and_tests_without_a_result() {
                        "disputed": false, "seconds": 0.0, "why": ["new test"]}],
             "refusal": "cannot proceed", "fault": null, "findings": ["one finding"], "feedback": [],
             "receipts": [], "not_run": [], "left_out": [], "planned": [], "size": null, "wide": null,
-            "check_deadline": null
+            "check_deadline": null, "default_base": null
         })
     );
+}
+
+#[test]
+fn the_default_base_line_ends_the_report_and_sits_before_a_fault() {
+    for sentence in [
+        None,
+        Some("no upstream: taken against the fork point from develop (abc1234); give --base <rev> to take another"),
+        Some("no upstream and no develop: taken against HEAD; give --base <rev> to prove committed work"),
+    ] {
+        for fault in [false, true] {
+            let mut report = Report { default_base: sentence.map(str::to_owned), ..Default::default() };
+            if fault {
+                report.add_fault(cjin_cases::ToolFault::internal());
+            }
+            let text = report.text();
+            let lines: Vec<_> = text.lines().collect();
+            if let Some(expected) = sentence {
+                let position = lines.len() - 1 - usize::from(fault);
+                assert_eq!(lines[position], expected, "fault={fault}");
+                assert!(lines[position - 1].ends_with("exit 0"), "{text}");
+            } else {
+                assert!(!text.contains("no upstream"), "{text}");
+            }
+            if fault {
+                assert_eq!(lines.last().copied(), Some(cjin_cases::ToolFault::internal().line().as_str()));
+            }
+            let value: serde_json::Value = serde_json::from_str(&report.json()).unwrap();
+            assert_eq!(value.get("default_base"), Some(&serde_json::json!(sentence)), "fault={fault}");
+        }
+    }
 }
 
 #[test]

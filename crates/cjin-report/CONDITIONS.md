@@ -4,6 +4,7 @@ Data. Reports describe executed tests separately from cached answers.
 
 | Public operation | Condition | Test |
 |---|---|---|
+| `Report::text, json` (`Report.default_base`) | SPEC-jin 9.3, 13.1: the default-base sentence is the report's last line, or just before the tool fault's line when there is one; JSON `default_base` holds it or null. | `the_default_base_line_ends_the_report_and_sits_before_a_fault` |
 | `Feedback::json, text` | A finding states its nature. Disabled recommendations remain null in JSON. | `feedback_names_its_nature_and_an_optional_recommendation` |
 | `Report::json, text` | Output preserves the disputed flag, failure details, counts and exit code. | `report_distinguishes_ran_from_disputed_answers` |
 | `Report::json` | SPEC-jin 9.6, 11.8, 12.2: a row whose result was not kept carries `not_kept` with reason `untracked` (a ran row, its real outcome, result_id null) or `changed` (a pending row, unproven) and the path from the repository's top folder; a row with no entry has no `not_kept` key. | `json_reports_why_a_run_was_not_kept` |

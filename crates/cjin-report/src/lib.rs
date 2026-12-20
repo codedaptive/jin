@@ -60,6 +60,7 @@ pub struct Report {
     pub left_out: Vec<(String, String)>,
     pub last_results: std::collections::BTreeMap<String, String>,
     pub size: Option<String>,
+    pub default_base: Option<String>,
     pub check_deadline: Option<CheckDeadline>,
     pub faults: Vec<ToolFault>,
     pub slower_paths: Vec<SlowerPath>,
@@ -135,6 +136,7 @@ impl Report {
         lines.extend(self.feedback.iter().map(|f| f.text()));
         lines.extend(self.check_deadline.iter().map(CheckDeadline::line));
         lines.push(self.summary(skipped.len()));
+        lines.extend(self.default_base.iter().cloned());
         lines.extend(self.faults.iter().skip(1).chain(self.faults.first()).map(ToolFault::line));
         lines.join("\n")
     }

@@ -25,6 +25,7 @@ impl Report {
         let report = json!({
             "exit": self.exit, "inventory": (!self.plan && !self.total_unknown).then_some(self.inventory), "answered": self.answered.len() + self.held,
             "ran": self.ran.len() - skipped.len(), "skipped": skipped, "remaining": self.remaining, "tests": tests, "refusal": self.refusal,
+            "default_base": self.default_base,
             "fault": self.faults.first().map(cjin_cases::ToolFault::json),
             "check_deadline": self.check_deadline.as_ref().map(CheckDeadline::json),
             "left_out": self.left_out.iter().map(|(test, path)| json!({"test": test, "path": path})).collect::<Vec<_>>(),
