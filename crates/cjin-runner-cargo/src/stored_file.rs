@@ -8,6 +8,8 @@ impl Cargo<'_> {
             return Ok([cjin_cases::path_join(root, &path), path].into_iter()
                 .find(|file| self.ctx.tracked.contains(file)));
         }
-        Ok(self.placement(root, &case.id)?.filter(|file| !file.ends_with('/')))
+        Ok(self.placement(root, &case.id)?
+            .or_else(|| self.held.lock().unwrap_or_else(|e| e.into_inner()).get(&case.id).cloned())
+            .filter(|file| !file.ends_with('/')))
     }
 }
