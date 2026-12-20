@@ -353,18 +353,20 @@ fn full_run_forgets_each_units_passes_just_before_it_launches() {
     let stopped = told_to_stop(a);
     let mut failed = Vec::new();
     let unusable_save = "store unusable for this call: save_runs_replacing: store unavailable";
-    for (label, failure, mode, disputed, launched, pending, findings, expected) in [
+    for (label, failure, mode, failed_on, launched, pending, findings, expected) in [
         ("a failed replacing save leaves no pass on the held key and keeps the other key", "save_runs_replacing", "pass",
-            false, &[a][..], &[b][..], &[unusable_save][..], [&[][..], &["pass"]]),
+            "", &[a][..], &[b][..], &[unusable_save][..], [&[][..], &["pass"]]),
         ("a stop mid-unit leaves no pass in that unit and keeps the units it never launched", "", "stop",
-            false, &[a], &[a, b], &[stopped.as_str()], [&[][..], &["pass"]]),
+            "", &[a], &[a, b], &[stopped.as_str()], [&[][..], &["pass"]]),
         ("a unit the bound kept from launching keeps every stored result", "", "bound",
-            false, &[a], &[b], &[], [&["pass"][..], &["pass"]]),
+            "", &[a], &[b], &[], [&["pass"][..], &["pass"]]),
         ("a failed forget write launches nothing: store-unusable, left", "forget_passes", "pass",
-            false, &[], &[a, b], &["store unusable for this call: forget_passes: store unavailable"],
+            "", &[], &[a, b], &["store unusable for this call: forget_passes: store unavailable"],
             [&["pass"][..], &["pass"]]),
         ("a dispute on the held key stays whole when the replacing save fails", "save_runs_replacing", "pass",
-            true, &[a], &[b], &[unusable_save], [&["fail", "pass"][..], &["fail", "pass"]]),
+            "h1", &[a], &[b], &[unusable_save], [&["fail", "pass"][..], &["fail", "pass"]]),
+        ("a dispute across two held keys keeps the pass when the replacing save fails", "save_runs_replacing", "pass",
+            "h2", &[a], &[b], &[unusable_save], [&["fail", "pass"][..], &["fail", "pass"]]),
     ] {
         let outcome = std::panic::catch_unwind(|| {
             let store = FailingStore::new(failure, "store unavailable".into());
@@ -392,19 +394,26 @@ fn full_run_forgets_each_units_passes_just_before_it_launches() {
                 (started.into_inner().unwrap(), report)
             };
             let outcomes = |id: &String, keys: &BTreeSet<(String, String)>| -> Vec<String> {
-                store.observations_of(&ids).unwrap().into_iter().filter(|(key, _)| key.0 == *id && keys.contains(key))
-                    .flat_map(|(_, found)| found.into_iter().map(|obs| obs.outcome)).collect()
+                let mut found: Vec<String> = store.observations_of(&ids).unwrap().into_iter()
+                    .filter(|(key, _)| key.0 == *id && keys.contains(key))
+                    .flat_map(|(_, found)| found.into_iter().map(|obs| obs.outcome)).collect();
+                found.sort();
+                found
             };
             run(Launch::default(), "pass", "fail", "h0");
             run(Launch::default(), "pass", "pass", "h0");
             let older: BTreeSet<_> = store.observations_of(&ids).unwrap().into_keys().collect();
-            if disputed {
-                run(Launch::default(), "pass", "fail", "h1");
+            if !failed_on.is_empty() {
+                run(Launch::default(), "pass", "fail", failed_on);
             }
             run(Launch::default(), "pass", "pass", "h1");
             let held: BTreeSet<_> = store.observations_of(&ids).unwrap().into_keys().filter(|key| !older.contains(key)).collect();
-            assert_eq!((older.len(), held.len()), (2, 2), "{label}: one older and one held key per test");
-            let holding: BTreeMap<_, _> = held.iter().map(|(test, key)| (test.clone(), vec![key.clone()])).collect();
+            let per_test = if failed_on == "h2" { 2 } else { 1 };
+            assert_eq!((older.len(), held.len()), (2, 2 * per_test), "{label}: older and held keys per test");
+            let mut holding = BTreeMap::<String, Vec<String>>::new();
+            for (test, key) in &held {
+                holding.entry(test.clone()).or_default().push(key.clone());
+            }
             let durations = if mode == "bound" { [(a.into(), 1), (b.into(), 100_000)].into() } else { BTreeMap::new() };
             let (started, report) = run(Launch { replacing: true, holding, durations, ..Launch::default() }, mode, "pass", "h1");
             assert_eq!(started, launched, "{label}: launched");
