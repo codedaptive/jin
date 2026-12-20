@@ -156,7 +156,7 @@ impl Repo {
     }
 
     pub fn prove(&self, level: &str, zone: Option<&str>, plan: bool, full: bool) -> (Report, Result<Proved, String>) {
-        self.with_world(|world| {
+        self.with_replacement(full, |world| {
             let ask = Ask {
                 include_ignored: self.include_ignored,
                 level: level.into(), zone: zone.map(String::from), base: "HEAD".into(), plan, full, because: "asked".into(), jobs: self.jobs,
@@ -168,7 +168,7 @@ impl Repo {
     }
 
     pub fn prove_on_clock(&self, clock: &AtomicU64) -> (Report, Result<Proved, String>) {
-        self.with_world(|world| {
+        self.with_replacement(true, |world| {
             let ask = Ask {
                 include_ignored: self.include_ignored,
                 level: "zut".into(), zone: Some("a".into()), base: "HEAD".into(),
@@ -213,6 +213,10 @@ impl Repo {
     }
 
     pub fn with_world<R>(&self, act: impl FnOnce(&World) -> R) -> R {
+        self.with_replacement(false, act)
+    }
+
+    fn with_replacement<R>(&self, replacing: bool, act: impl FnOnce(&World) -> R) -> R {
         let config = self.config();
         let mut files: Vec<TestFile> = TESTS.iter().map(|(f, l)| TestFile { path: f.to_string(), level: Some(l.to_string()) }).collect();
         files.extend(self.undeclared.iter().map(|f| TestFile { path: f.clone(), level: None }));
@@ -278,7 +282,7 @@ impl Repo {
         let mut disk = self.states.clone();
         disk.retain(|file, _| !self.sparse.contains(file));
         let rows = States(disk, self.top.clone(), self.outside.clone(), self.clock_jump.clone(), &self.current_rows, self.env.clone());
-        let refusing = refusing::Refusing(&self.store, &self.refuse, &self.asked, &self.unreadable, &self.unusable, &self.unusable_at, &self.save_fails, Mutex::new(None), Mutex::new(false), &self.newest_unusable, &self.unreadable_output);
+        let refusing = refusing::Refusing(&self.store, &self.refuse, &self.asked, &self.unreadable, &self.unusable, &self.unusable_at, &self.save_fails, Mutex::new(None), Mutex::new(false), &self.newest_unusable, &self.unreadable_output, replacing);
         let store: &(dyn cjin_store::Store + Sync) = &refusing;
         let ready = |_: std::time::Duration| self.budget.is_none_or(|budget| runners.started.load(std::sync::atomic::Ordering::SeqCst) < budget);
         let world = World {
