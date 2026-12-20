@@ -22,10 +22,8 @@ pub(crate) fn listed_test_files(ting: &(dyn Ting + Sync), known: &BTreeSet<Strin
     );
     runners.finish();
     let (tests, _, _, refused) = found?;
-    if let Some(stop) = super::init_stop::init_stop(&ctx.config.runners, &refused) {
-        return Err(stop);
-    }
-    remember(&ctx, &refused, &call)?;
+    let kept = super::init_remembered::init_remembered(&ctx.config.runners, &refused)?;
+    remember(&ctx, &kept, &call)?;
     let failed = super::init_failures::init_failures(&ctx.config.runners, &refused)?;
     if refused.fatal.is_some() {
         return Ok((BTreeSet::new(), failed, Unplaced::new()));
@@ -51,12 +49,12 @@ pub(crate) fn listed_test_files(ting: &(dyn Ting + Sync), known: &BTreeSet<Strin
     Ok((files, failed, unplaced))
 }
 
-fn remember(ctx: &crate::context::Context, refused: &cjin_discovery::Refused, call: &StoreCall) -> Result<(), String> {
+fn remember(ctx: &crate::context::Context, kept: &[(String, Option<String>)], call: &StoreCall) -> Result<(), String> {
     use cjin_repo::Repository as _;
     let states = cjin_repo_git::Git.file_states(&ctx.repo.top).map_err(crate::git_fault::git_fault)?;
     with_store(ctx, OpenMode::Write, call, &mut |db| {
-        for (source, why) in super::init_remembered::init_remembered(&ctx.config.runners, refused) {
-            cjin_procedure::remember_listing(db, &states, &source, why.as_deref())?;
+        for (source, why) in kept {
+            cjin_procedure::remember_listing(db, &states, source, why.as_deref())?;
         }
         Ok(())
     })

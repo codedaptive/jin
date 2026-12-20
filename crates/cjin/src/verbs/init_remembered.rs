@@ -1,7 +1,10 @@
 pub(super) fn init_remembered(
     runners: &[cjin_cases::RunnerConfig],
     refused: &cjin_discovery::Refused,
-) -> Vec<(String, Option<String>)> {
+) -> Result<Vec<(String, Option<String>)>, String> {
+    if let Some(stop) = super::init_stop::init_stop(runners, refused) {
+        return Err(stop);
+    }
     let mut entries = Vec::new();
     for runner in runners {
         for root in &runner.roots {
@@ -17,5 +20,5 @@ pub(super) fn init_remembered(
             entries.push((source, why));
         }
     }
-    entries
+    Ok(entries)
 }

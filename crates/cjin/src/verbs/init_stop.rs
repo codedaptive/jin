@@ -7,17 +7,20 @@ pub(super) fn init_stop(
     let (_, stopped) = refused.stopped.as_ref()?;
     let stop = refused.fatal.as_ref().filter(|fatal| fatal.starts_with("1:")).unwrap_or(stopped);
     let mut lines = Vec::new();
+    let mut first_fault = None;
     for source in &refused.failed {
         if let Some((_, message)) = refused.faulted.iter().find(|(root, _)| root == source) {
-            lines.push(init_fault_line(runners, source, message).0);
+            let (line, fault) = init_fault_line(runners, source, message);
+            lines.push(line);
+            first_fault.get_or_insert(fault);
         }
     }
-    if lines.is_empty() {
-        return Some(stop.clone());
+    let Some(first_fault) = first_fault else { return Some(stop.clone()) };
+    if let Some(build) = stop.strip_prefix("1:") {
+        return Some(format!("1:{}\n{build}", lines.join("\n")));
     }
-    let faults = lines.join("\n");
-    Some(match stop.strip_prefix("1:") {
-        Some(build) => format!("1:{faults}\n{build}"),
-        None => format!("{faults}\n{stop}"),
-    })
+    if !cjin_runner::ended_by_stop(stop) {
+        lines.push(stop.clone());
+    }
+    Some(first_fault.error(&lines.join("\n")))
 }
