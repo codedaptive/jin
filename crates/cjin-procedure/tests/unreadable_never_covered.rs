@@ -120,7 +120,8 @@ fn bound_after_unusable_receipt_does_not_restart_wide() {
     let (report, proved) = repo.prove("zut", Some("a"), false, false);
     assert!(repo.said.lock().unwrap().iter().any(|line| line.contains("store read deadline passed")));
     assert!(!report.wide_store, "{}", report.text());
-    assert!(matches!(&proved, Err(error) if cjin_runner::at_bound(error)), "{proved:?}");
+    assert!(proved.is_ok(), "{proved:?}; {}", report.text());
+    assert_eq!(report.exit, 5, "{}", report.text());
 }
 
 #[test]
