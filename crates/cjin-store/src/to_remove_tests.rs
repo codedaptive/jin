@@ -44,7 +44,7 @@ fn removes_only_expired_results_and_unused_codes() {
         ("held", normal, vec![forgotten], vec!["x"], vec![], vec!["x"], vec!["a"]),
         ("live", normal, vec![old], vec![], vec!["o"], vec![], vec![]),
         ("live forgotten", normal, vec![forgotten], vec![], vec!["x"], vec!["x"], vec!["a"]),
-        ("kept dispute", normal, vec![pass, fail, forgotten], vec!["f"], vec![], vec![], vec![]),
+        ("kept dispute", normal, vec![pass, fail, forgotten], vec!["f"], vec![], vec!["x"], vec![]),
         ("expired dispute", normal, vec![pass, fail, newest], vec![], vec![], vec!["p", "f"], vec!["a"]),
         ("error dispute", normal, vec![pass, error], vec![], vec!["p"], vec![], vec![]),
         ("unreadable error", normal, vec![pass, unreadable_error, newest], vec!["p"], vec![], vec!["ue"], vec![]),
@@ -52,6 +52,7 @@ fn removes_only_expired_results_and_unused_codes() {
         ("skip error", normal, vec![pass, skipped], vec!["p"], vec![], vec!["s"], vec![]),
         ("forgotten error", normal, vec![pass, forgotten], vec!["p"], vec![], vec!["x"], vec![]),
         ("newest tie", tied, vec![error], vec![], vec![], vec![], vec![]),
+        ("newest tie, held forgotten", tied, vec![error, forgotten], vec!["x"], vec![], vec!["x"], vec![]),
         ("boundary tie", [2, 2, 3, 4, 5, 6], vec![pass], vec![], vec![], vec![], vec![]),
         ("no code", normal, vec![("z", "g", "pass", false, None)], vec![], vec![], vec!["z"], vec!["a", "g"]),
     ] {
