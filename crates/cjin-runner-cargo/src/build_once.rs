@@ -15,7 +15,12 @@ impl Cargo<'_> {
         trace.output = super::library::archives(&trace.output, Some(&trace))?;
         self.ctx.evaluator.forget();
         let units = Compilation::from_output(meta, &trace.output)?;
-        let (missing, unobserved, untracked) = self.verify(&units, &trace, unseen, started, meta)?;
+        let (missing, mut unobserved, untracked) = self.verify(&units, &trace, unseen, started, meta)?;
+        if !missing.is_empty() {
+            let target = Path::new(meta["target_directory"].as_str().ok_or("missing target directory")?);
+            unobserved.extend(units.iter().filter(|unit| missing.contains(&unit.package))
+                .map(|unit| super::key::key(&unit.message, self.ctx.evaluator.top(), target)));
+        }
         Ok((trace.output, missing, unobserved, untracked))
     }
 }

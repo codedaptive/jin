@@ -83,8 +83,13 @@ impl Runner for Cargo<'_> {
             }
         }
         if build.has_lib && !self.listing_only {
-            let (names, _) = self.doc_build(root, &build, "listing-timeout").map_err(|e| pending(e, listed.tests.clone()))?;
-            listed.tests.extend(names.iter().map(|name| format!("{}:{root}/doc/lib::{name}", runner.name)));
+            let doc = self.doc_build(root, &build, "listing-timeout").map_err(|e| pending(e, listed.tests.clone()))?;
+            let ids = doc.names.iter().map(|name| format!("{}:{root}/doc/lib::{name}", runner.name));
+            if doc.unknown {
+                self.notes.lock().unwrap_or_else(|e| e.into_inner())
+                    .extend(ids.clone().map(|id| format!("{id} (inputs not known)")));
+            }
+            listed.tests.extend(ids);
         }
         self.place(runner, &listed.tests, &compiled).map_err(|e| pending(e, Vec::new()))?;
         rows.extend(build_level_rows(ctx, root));

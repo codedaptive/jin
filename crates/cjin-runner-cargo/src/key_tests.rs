@@ -3,6 +3,17 @@ use serde_json::json;
 use std::path::Path;
 
 #[test]
+fn the_published_archive_is_not_a_different_compilation() {
+    let archive = "/target/debug/deps/libsample-0123456789abcdef.rlib";
+    let metadata = "/target/debug/deps/libsample-0123456789abcdef.rmeta";
+    let published = "/target/debug/libsample.rlib";
+    let expected = r#"cargo-v3:linked-unit:{"filenames":["$TARGET/debug/deps/libsample-0123456789abcdef.rlib","$TARGET/debug/deps/libsample-0123456789abcdef.rmeta"]}"#;
+    for files in [vec![archive, published, metadata], vec![archive, metadata]] {
+        assert_eq!(key(&json!({"filenames": files}), Path::new("/repo"), Path::new("/target")), expected);
+    }
+}
+
+#[test]
 fn key_normalizes_checkout_target_and_freshness() {
     let rows = [
         ("/x/top", "/x/top/target", "/x/top/src/lib.rs", "/x/top/target/debug/lib.rlib", "path+file:///x/top#sample@0.1.0", false,
