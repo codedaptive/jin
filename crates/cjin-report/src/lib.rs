@@ -6,6 +6,12 @@ pub use check_deadline::CheckDeadline;
 pub use full_set::full_set;
 pub use bound_message::bound_message;
 mod json;
+mod not_kept;
+mod not_kept_reason;
+mod ran;
+pub use not_kept::NotKept;
+pub use not_kept_reason::NotKeptReason;
+pub use ran::Ran;
 mod skipped;
 #[cfg(test)]
 mod full_set_tests;
@@ -48,24 +54,6 @@ impl Feedback {
     pub fn json(&self) -> serde_json::Value {
         json!({"kind": self.kind, "tests": self.tests, "nature": self.nature, "recommendation": self.recommendation})
     }
-}
-
-/// One test that ran.
-pub struct Ran {
-    pub case: TestCase,
-    pub outcome: String,
-    pub why_error: String,
-    pub seconds: f64,
-    pub result_id: String,
-    pub output: String,
-    /// What it read and what it was built from (its result's group).
-    pub rows: Vec<cjin_rows::Row>,
-    /// What it was seen to read while it ran alone, a file also compiled into it included (ruling 69).
-    pub reads: Vec<cjin_rows::Row>,
-    /// The files it was built from, apart from what it read (ruling 57: never a read outside its zone).
-    pub compiled: std::collections::BTreeSet<String>,
-    pub why: Vec<String>,
-    pub duration_ms: i64,
 }
 
 #[derive(Default)]

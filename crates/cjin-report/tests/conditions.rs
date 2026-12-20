@@ -34,6 +34,7 @@ fn report_distinguishes_ran_from_disputed_answers() {
         compiled: Default::default(),
         why: vec!["src/lib.rs".into()],
         duration_ms: 1000,
+        not_kept: None,
     };
     let r = Report {
         exit: 1,
@@ -85,7 +86,7 @@ fn reports_bound_only_failure_messages_in_both_formats() {
             "ran" => report.ran.push(Ran {
                 case: case(source), outcome: outcome.into(), output: output.clone(), result_id: "1".into(),
                 why_error: String::new(), seconds: 0., rows: vec![], reads: vec![], compiled: Default::default(),
-                why: vec![], duration_ms: 0,
+                why: vec![], duration_ms: 0, not_kept: None,
             }),
             "answered" => report.answered.push((case(source), Answer {
                 outcome: outcome.into(), result_id: "2".into(), message: output.clone(),
@@ -126,7 +127,7 @@ fn bounds_the_display_suffix_by_lines_and_bytes() {
         report.ran.push(Ran {
             case: TestCase { id: name.into(), runner: "p".into(), kind: TestKind::Pytest { node: name.into() } },
             outcome: "fail".into(), output: input, result_id: "1".into(), why_error: String::new(),
-            seconds: 0., rows: vec![], reads: vec![], compiled: Default::default(), why: vec![], duration_ms: 0,
+            seconds: 0., rows: vec![], reads: vec![], compiled: Default::default(), why: vec![], duration_ms: 0, not_kept: None,
         });
         let json: serde_json::Value = serde_json::from_str(&report.json()).unwrap();
         assert_eq!(json["tests"][0]["message"], format!("{notice}{shown}"), "{name}");
@@ -155,7 +156,7 @@ fn a_failure_then_a_fault_then_work_left_then_success() {
             let case = TestCase { id: "p:x".into(), runner: "p".into(), kind: TestKind::Pytest { node: "x".into() } };
             if name == "ran failure" {
                 report.ran.push(Ran { case, outcome: "fail".into(), why_error: String::new(), seconds: 0., result_id: "r".into(),
-                    output: String::new(), rows: vec![], reads: vec![], compiled: Default::default(), why: vec![], duration_ms: 0 });
+                    output: String::new(), rows: vec![], reads: vec![], compiled: Default::default(), why: vec![], duration_ms: 0, not_kept: None });
             } else {
                 report.answered.push((case, Answer { outcome: "fail".into(), result_id: "r".into(), message: String::new() }));
             }
@@ -265,7 +266,7 @@ fn text_says_what_ran_then_what_was_answered_then_what_did_not_run_then_what_was
     let case = |id: &str| TestCase { id: id.into(), runner: "p".into(), kind: TestKind::Pytest { node: id.into() } };
     let ran = cjin_report::Ran {
         case: case("p:ran"), outcome: "pass".into(), why_error: String::new(), seconds: 0.1, result_id: "1".into(),
-        output: String::new(), rows: vec![], reads: vec![], compiled: Default::default(), why: vec![], duration_ms: 100,
+        output: String::new(), rows: vec![], reads: vec![], compiled: Default::default(), why: vec![], duration_ms: 100, not_kept: None,
     };
     let answer = cjin_report::Answer { outcome: "pass".into(), result_id: "2".into(), message: String::new() };
     let report = Report {
