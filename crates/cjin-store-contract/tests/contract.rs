@@ -1,7 +1,8 @@
 // codechi:test zit
 use ccsrv_db::OpenMode;
 use cjin_store::*;
-use cjin_store_db::open_store;
+use cjin_store_db::{open_store, store_path};
+use rusqlite::Connection;
 use store_memory::Memory;
 mod support;
 use support::{both, run};
@@ -92,6 +93,35 @@ fn observation_by_id() {
             mismatches.borrow_mut().push(("batch time order", read[read.len() - 1].clone()));
         }
     });
+    let dir = tempfile::tempdir().unwrap();
+    let db = open_store(dir.path(), "proof", OpenMode::Write).unwrap();
+    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+    for (name, key, damage) in [
+        ("damaged outcome", "bad-outcome", "UPDATE observations SET outcome=X'00ff' WHERE id=?1"),
+        ("missing output", "no-output", "DELETE FROM outputs WHERE id=?1"),
+        ("output not text", "bad-output", "UPDATE outputs SET text=X'00ff' WHERE id=?1"),
+    ] {
+        let id = db.save_run(&run(key, "error", &[])).unwrap();
+        assert_eq!(sql.execute(damage, [&id]).unwrap(), 1);
+        let stored_time = sql.query_row("SELECT time FROM observations WHERE id=?1", [&id], |r| r.get::<_, i64>(0)).unwrap();
+        let actual = db.observation_of(&id);
+        if !matches!(&actual, Ok(Some(o)) if o.id == id && o.test == "a" && o.key == key && o.time == stored_time
+            && matches!(&o.outcome, StoredOutcome::Damaged(reason) if !reason.is_empty())) {
+            mismatches.borrow_mut().push((name, actual));
+        }
+    }
+    let id = db.save_run(&run("healthy", "pass", &[])).unwrap();
+    let actual = db.observation_of(&id);
+    if !matches!(&actual, Ok(Some(o)) if matches!(&o.outcome, StoredOutcome::Result(result) if result == "pass")) {
+        mismatches.borrow_mut().push(("still usable", actual));
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let db = open_store(dir.path(), "proof", OpenMode::Write).unwrap();
+    let id = db.save_run(&run("failed-query", "pass", &[])).unwrap();
+    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+    sql.execute("DROP TABLE observations", []).unwrap();
+    let actual = db.observation_of(&id);
+    if !actual.is_err() { mismatches.borrow_mut().push(("failed query", actual)); }
     assert_eq!(mismatches.into_inner(), vec![]);
 }
 
