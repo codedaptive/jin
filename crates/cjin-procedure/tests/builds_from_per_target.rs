@@ -16,6 +16,7 @@ fn prove_checks_build_inputs_once_per_target_and_file() {
         repo.states.insert(file.clone(), "1".into());
     }
     repo.states.insert("a/pkg/sub/unit.py".into(), "1".into());
+    repo.states.insert("a/gen/aaa_unbuilt.py".into(), "1".into());
     repo.base = repo.states.clone();
     let tests: Vec<String> = (0..300).map(|i| format!("py:a/pkg/sub/::test_{i:03}")).collect();
     let lost = "py:a/pkg/sub/::lost";
@@ -34,6 +35,7 @@ fn prove_checks_build_inputs_once_per_target_and_file() {
     for file in &files {
         repo.edit(file, "2");
     }
+    repo.edit("a/gen/aaa_unbuilt.py", "2");
     repo.build_rows = (0..2000).map(|i| Row::new(WT, format!("{BUILD_ROW}{i:04}"), "1")).collect();
     repo.builds_from_calls.store(0, Relaxed);
     repo.build_rows_checked.store(0, Relaxed);

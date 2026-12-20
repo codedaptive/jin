@@ -1,3 +1,4 @@
+use crate::builds_from_once::BuildsFromOnce;
 use crate::scope::{Changed, Scope};
 use crate::write::owner_file;
 use crate::World;
@@ -93,7 +94,7 @@ pub(crate) fn select(world: &World, scope: &Scope, id: &str, level: &str, change
     reads.extend(changed.outside.iter().map(|file| (OUT, file.as_str(), file)));
     let mut found = Vec::new();
     let mut built: Vec<(String, String, String)> = Vec::new();
-    let mut asked: BTreeMap<(String, String), bool> = BTreeMap::new();
+    let once = BuildsFromOnce::new(world);
     for (kind, name, file) in reads {
         let read = world.store.readers(kind, name).map_err(|e| format!("4:{e}"))?;
         for (test, _) in &read {
@@ -109,13 +110,13 @@ pub(crate) fn select(world: &World, scope: &Scope, id: &str, level: &str, change
         }
         if kind == LIST {
             let why = format!("it is built from the files of {name}, and {file} was added there or removed");
-            built.extend(members(world, changed_listing(world, name, &read, &why)?, &[file], &mut asked));
+            built.extend(members(world, changed_listing(world, name, &read, &why)?, &[file], &once));
         }
     }
     for (folder, files) in above.into_iter().filter(|(folder, _)| !own.contains(folder)) {
         let named: Vec<&str> = files.iter().map(|f| f.as_str()).collect();
         let why = format!("it is built from the files of {folder}, and {} was added below it or removed", named.join(", "));
-        built.extend(members(world, changed_listing(world, folder, &BTreeSet::new(), &why)?, &files, &mut asked));
+        built.extend(members(world, changed_listing(world, folder, &BTreeSet::new(), &why)?, &files, &once));
     }
     if !built.is_empty() {
         let tests: Vec<String> = built.iter().map(|(t, _, _)| t.clone()).collect::<std::collections::BTreeSet<_>>().into_iter().collect();
@@ -150,12 +151,11 @@ fn local_owner(world: &World, scope: &Scope, id: &str, level: &str, test: &str) 
         || scope.owns_product(id, level, f) || scope.runs_undeclared(id, level, f)))
 }
 
-fn members(world: &World, built: Vec<(String, String, String)>, files: &[&String], asked: &mut BTreeMap<(String, String), bool>)
+fn members(world: &World, built: Vec<(String, String, String)>, files: &[&String], once: &BuildsFromOnce)
     -> Vec<(String, String, String)> {
     built.into_iter().filter(|(test, _, _)| {
-        let Some((runner, case)) = world.config.runners.iter().find_map(|r| Some((r, TestCase::parse(test, r)?))) else { return true };
-        files.iter().any(|file| *asked.entry((format!("{}:{}", runner.name, case.file()), file.to_string()))
-            .or_insert_with(|| world.runners.runner(&runner.kind).builds_from(&case, file) != Some(false)))
+        let Some(case) = world.config.runners.iter().find_map(|r| TestCase::parse(test, r)) else { return true };
+        files.iter().any(|file| once.ask(&case, file) != Some(false))
     }).collect()
 }
 

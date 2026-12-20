@@ -629,7 +629,10 @@ impl Runner for Fakes<'_> {
         for row in self.build_rows {
             self.rows.current(row);
         }
-        self.compiled.get(&case.id).map(|files| files.iter().any(|f| f == file))
+        let target = case.id.split("::").next().unwrap_or(&case.id);
+        let mut matching = self.compiled.iter().filter(|(id, _)| id.split("::").next() == Some(target)).peekable();
+        matching.peek()?;
+        Some(matching.any(|(_, files)| files.iter().any(|f| f == file)))
     }
 }
 
