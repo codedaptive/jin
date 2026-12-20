@@ -439,3 +439,27 @@ fn a_listing_walk_past_the_deadline_is_made_afresh() {
         assert_eq!(report.check_deadline.is_some(), jump, "jump={jump}: {}", report.text());
     }
 }
+
+#[test]
+fn a_failed_listing_names_its_gone_file_after_the_check_budget_is_spent() {
+    let test = "rs:a/test/one::test_one";
+    let mut repo = Repo::new();
+    repo.states.insert("a/tests/one.rs".into(), "1".into());
+    repo.states.insert("a/src/value.rs".into(), "1".into());
+    repo.base = repo.states.clone();
+    repo.declared.push(("a/tests/one.rs".into(), "zut".into()));
+    repo.outcomes.insert(test.into(), "pass".into());
+    repo.compiled.insert(test.into(), vec!["a/tests/one.rs".into(), "a/src/value.rs".into()]);
+    repo.prove("zut", Some("a"), false, true).1.unwrap();
+    let rows = [Row::new(WT, "a/tests/one.rs", "1"), Row::new(WT, "a/src/value.rs", "1")];
+    repo.store.save_inventory("rs:a", "listing", &rows, &[test.into()], &[]).unwrap();
+    repo.states.remove("a/src/value.rs");
+    repo.broken.push("1:rs:a".into());
+    let clock = Arc::new(AtomicU64::new(0));
+    repo.clock_jump = Some(("a/tests/one.rs".into(), clock.clone()));
+    let (report, proved) = repo.prove_picked_on_clock(&clock);
+    let text = report.text();
+    let error = proved.err().unwrap_or_else(|| panic!("{text}"));
+    assert!(clock.load(Ordering::SeqCst) >= CHECK_BUDGET.as_secs(), "{text}");
+    assert!(error.starts_with(&format!("1:{test} tests a/src/value.rs, which no longer exists.")), "{error} {text}");
+}

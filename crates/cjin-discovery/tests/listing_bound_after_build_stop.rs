@@ -29,7 +29,7 @@ fn listing_build_stop_outranks_a_later_bound() {
     let db = Memory::default();
     let configs = [RunnerConfig { name: "s".into(), kind: "swift".into(), roots: vec!["a".into(), "b".into()], program: None }];
     let runner = Fake(AtomicUsize::new(0));
-    let result = discover_all(&configs, &|_| &runner, &|_| {}, &|_| "1".into(), &db);
+    let result = discover_all(&configs, &|_| &runner, &|_| {}, &|_| "1".into(), &|_| "1".into(), &db);
     assert!(result.is_ok(), "expected discovery to preserve the build stop, got {result:?}");
     assert_eq!(runner.0.load(Ordering::SeqCst), 1);
     let (_, _, _, refused) = result.unwrap();

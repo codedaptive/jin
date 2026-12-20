@@ -24,7 +24,7 @@ pub(crate) enum Decision {
 pub(crate) struct Run<'a> {
     pub saved: BTreeSet<String>,
     pub told: BTreeSet<String>,
-    bound: &'a BoundedRows<'a>,
+    pub bound: &'a BoundedRows<'a>,
     pub missing: &'a MissingStore<'a>,
     pub world: &'a World<'a>,
     pub ask: &'a Ask,

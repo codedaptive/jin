@@ -30,7 +30,7 @@ fn rework3_told_stop_takes_precedence_over_a_passed_bound() {
     let runner = Fake(AtomicUsize::new(0));
     cjin_runner::bound_invocation(Instant::now());
     cjin_runner::request_stop();
-    let result = discover_all(&configs, &|_| &runner, &|_| {}, &|_| "1".into(), &db);
+    let result = discover_all(&configs, &|_| &runner, &|_| {}, &|_| "1".into(), &|_| "1".into(), &db);
     assert!(result.is_ok(), "expected discovery to preserve the stop, got {result:?}");
     assert_eq!(runner.0.load(Ordering::SeqCst), 0);
     let (_, _, _, refused) = result.unwrap();

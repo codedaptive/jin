@@ -9,7 +9,7 @@ pub fn discover_all<'a>(
     configs: &[RunnerConfig],
     select: &dyn Fn(&str) -> &'a dyn Runner,
     prebuild: &dyn Fn(&[String]),
-    current: &dyn Fn(&Row) -> String,
+    current: &dyn Fn(&Row) -> String, unbounded: &dyn Fn(&Row) -> String,
     db: &(dyn Store + Sync),
 ) -> Result<(Vec<TestCase>, Vec<String>, Vec<String>, Refused), String> {
     let missing = MissingStore::new(db);
@@ -66,7 +66,7 @@ pub fn discover_all<'a>(
                             }
                             refused.messages.push(format!("{source}: {}", error.trim_start_matches("3:")));
                             let cause = match error.strip_prefix("1:") {
-                                Some(build) => match gone_files(current, db, &db.inventories_of(&source)?, build.to_owned()) {
+                                Some(build) => match gone_files(unbounded, db, &db.inventories_of(&source)?, build.to_owned()) {
                                     cause if cause.starts_with("1:") => cause,
                                     cause => format!("1:{cause}"),
                                 },
@@ -84,7 +84,7 @@ pub fn discover_all<'a>(
                             for folder in enclosing(root) {
                                 known.extend(db.inventories_of(&format!("{}:{folder}", runner.name))?);
                             }
-                            let diagnosis = gone_files(current, db, &known, fault.unwrap_or(&message).to_owned());
+                            let diagnosis = gone_files(unbounded, db, &known, fault.unwrap_or(&message).to_owned());
                             if let Some(detail) = fault {
                                 refused.faulted.push((source.clone(), detail.to_owned()));
                             } else if actionable {

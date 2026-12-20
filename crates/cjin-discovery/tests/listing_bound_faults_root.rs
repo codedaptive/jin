@@ -21,7 +21,7 @@ fn a_deadline_faults_its_root_and_the_bound_ends_the_call() {
         ..Default::default()
     };
     let discover = || discover_all(
-        &configs, &|kind| if kind == "swift" { &fault } else { &runner }, &|_| {}, &|_| "1".into(), &db,
+        &configs, &|kind| if kind == "swift" { &fault } else { &runner }, &|_| {}, &|_| "1".into(), &|_| "1".into(), &db,
     );
     let (tests, listed, _, refused) = discover().unwrap();
     assert_eq!(refused.failed, ["s:a"]);

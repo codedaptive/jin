@@ -13,9 +13,10 @@ const TAIL: &str = ", which no longer exists. Delete the test or point it at the
 
 fn answer(lists: Vec<Vec<Row>>, runs: Runs, now: &dyn Fn(&str, usize) -> String) -> (String, usize) {
     let db = Memory::default();
-    for (test, files) in runs {
+    for (i, (test, files)) in runs.iter().enumerate() {
         let rows: Vec<Row> = files.iter().map(|f| Row::new(WT, *f, "1")).collect();
-        let run = SavedRun { test, key: "k", rows: &rows, duration_ms: 1, platform: "p", outcome: "pass", output: "", caller: "test", group: None };
+        let key = format!("k{i}");
+        let run = SavedRun { test, key: &key, rows: &rows, duration_ms: 1, platform: "p", outcome: "pass", output: "", caller: "test", group: None };
         db.save_run(&run).unwrap();
     }
     let stored: Vec<StoredInventory> = lists.into_iter().enumerate()
@@ -46,7 +47,7 @@ fn gone_files_checks_each_deleted_name_once() {
         ("p/u.py", 1) => UNCHECKED.to_string(),
         _ => ABSENT.to_string(),
     };
-    let small_runs: Runs = &[("r:t1", &["p/a.py", "p/b.py"]), ("r:t2", &["p/b.py"]), ("r:t3", &["p/kept.py"]), ("r:t4", &["p/u.py"])];
+    let small_runs: Runs = &[("r:t1", &["p/a.py", "p/b.py"]), ("r:t2", &["p/b.py"]), ("r:t3", &["p/kept.py"]), ("r:t4", &["p/u.py"]), ("r:t1", &["p/a.py"])];
     let small_expected = format!(
         "1:r:t1 tests p/a.py{TAIL}\nr:t1 tests p/b.py{TAIL}\nr:t2 tests p/b.py{TAIL}\nr:t4 tests p/u.py{TAIL}\nbuild failed"
     );
@@ -55,7 +56,7 @@ fn gone_files_checks_each_deleted_name_once() {
     let size_expected = format!("1:r:s0 tests f/0000.py{TAIL}\nr:s1 tests f/1000.py{TAIL}\nbuild failed");
     let all_gone = |_: &str, _: usize| ABSENT.to_string();
     let rows: [Case; 2] = [
-        ("three lists naming a, b and u again; u unchecked at first", small, small_runs, &small_now, small_expected, 6),
+        ("three lists naming a, b and u again; u unchecked at first; r:t1 stored at two keys reading a", small, small_runs, &small_now, small_expected, 6),
         ("2000 deleted files in each of 50 lists", size, size_runs, &all_gone, size_expected, 2000),
     ];
     for (name, lists, runs, now, expected, lookups) in rows {

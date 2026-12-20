@@ -86,8 +86,10 @@ impl Run<'_> {
         let world = self.world;
         let runners = world.runners;
         let current = |row: &Row| world.rows.current(row);
+        let bound = self.bound;
+        let unbounded = |row: &Row| bound.rows.current(row);
         let (mut tests, _, ignored, mut refused) = cjin_discovery::discover_all(
-            &configs, &|kind| runners.runner(kind), &|roots| runners.prebuild(roots), &current, world.store,
+            &configs, &|kind| runners.runner(kind), &|roots| runners.prebuild(roots), &current, &unbounded, world.store,
         )?;
         for (_, message) in &refused.faulted {
             report.add_fault(cjin_cases::ToolFault::from_text(message).unwrap_or_else(cjin_cases::ToolFault::internal));

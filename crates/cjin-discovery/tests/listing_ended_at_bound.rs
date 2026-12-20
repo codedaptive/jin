@@ -35,7 +35,7 @@ fn last_listing_ended_at_bound_is_a_stop() {
     let db = Memory::default();
     let configs = [RunnerConfig { name: "s".into(), kind: "swift".into(), roots: vec!["a".into(), "b".into()], program: None }];
     let runner = Fake(AtomicUsize::new(0), false);
-    let result = discover_all(&configs, &|_| &runner, &|_| {}, &|_| "1".into(), &db);
+    let result = discover_all(&configs, &|_| &runner, &|_| {}, &|_| "1".into(), &|_| "1".into(), &db);
     assert!(result.is_ok(), "expected discovery to preserve the stop, got {result:?}");
     assert_eq!(runner.0.load(Ordering::SeqCst), 2);
     let (_, _, _, refused) = result.unwrap();
@@ -50,7 +50,7 @@ fn rework3_first_listing_ended_at_bound_names_the_cut_root() {
     let db = Memory::default();
     let configs = [RunnerConfig { name: "s".into(), kind: "swift".into(), roots: vec!["a".into(), "b".into()], program: None }];
     let runner = Fake(AtomicUsize::new(0), true);
-    let result = discover_all(&configs, &|_| &runner, &|_| {}, &|_| "1".into(), &db);
+    let result = discover_all(&configs, &|_| &runner, &|_| {}, &|_| "1".into(), &|_| "1".into(), &db);
     assert!(result.is_ok(), "expected discovery to preserve the stop, got {result:?}");
     assert_eq!(runner.0.load(Ordering::SeqCst), 1);
     let (_, _, _, refused) = result.unwrap();
