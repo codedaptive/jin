@@ -1,5 +1,6 @@
+use crate::{discard::discard, still_locked::still_locked};
 use cjin_runner::HeldLock;
-use std::{fs, io, path::Path, time::SystemTime};
+use std::{fs, io, path::Path};
 
 pub(crate) fn sweep_gone(work: &Path) {
     for key in fs::read_dir(work).into_iter().flatten().flatten() {
@@ -39,28 +40,9 @@ fn sweep_slots(key: &Path, mut remove_key: bool) -> io::Result<()> {
 
 fn lock_current(path: &Path) -> io::Result<HeldLock> {
     let file = fs::File::options().read(true).write(true).open(path)?;
-    #[cfg(unix)]
-    let opened = file.metadata()?;
-    let held = HeldLock::try_hold(file)?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::MetadataExt;
-        let current = fs::metadata(path)?;
-        if (opened.dev(), opened.ino()) != (current.dev(), current.ino()) {
-            return Err(io::ErrorKind::NotFound.into());
-        }
+    let held = HeldLock::try_hold(file.try_clone()?)?;
+    if !still_locked(path, &file) {
+        return Err(io::ErrorKind::NotFound.into());
     }
     Ok(held)
-}
-
-pub(crate) fn discard(path: &Path) {
-    let old = path.with_file_name(format!(".old-{}", unique_id()));
-    if fs::rename(path, &old).is_ok() {
-        let _ = fs::remove_dir_all(old);
-    }
-}
-
-pub(crate) fn unique_id() -> String {
-    let elapsed = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap_or_default();
-    format!("{}-{}", std::process::id(), elapsed.as_nanos())
 }

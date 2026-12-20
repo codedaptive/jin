@@ -1,4 +1,5 @@
 // codechi:test zit
+use cjin_runner::FILLING;
 use cjin_runner_swift::{Built, Record, TestBuilds};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::{fs, path::{Path, PathBuf}, process::Command, time::{Duration, SystemTime, UNIX_EPOCH}};
@@ -74,12 +75,21 @@ fn hold_preserves_live_slots_and_removes_free_leftovers() {
     let leftover = slot.parent().unwrap().join("99");
     fs::create_dir(&leftover).unwrap();
     fs::write(leftover.join(".cjin-lock"), []).unwrap();
+    let old_with_lock = slot.parent().unwrap().join(".old-with-lock");
+    let old_without_lock = slot.parent().unwrap().join(".old-without-lock");
+    fs::create_dir(&old_with_lock).unwrap();
+    fs::write(old_with_lock.join(".cjin-lock"), []).unwrap();
+    file(&old_with_lock, "partial");
+    file(&old_without_lock, "partial");
     let next = TestBuilds::new(&dir.0, &dir.0, None);
     let next_slot = next.hold("pkg").unwrap();
     drop(next);
     assert!(slot.is_dir());
     assert!(!next_slot.exists());
     assert!(!leftover.exists());
+    for path in [&old_with_lock, &old_without_lock] {
+        assert!(!path.exists(), "{}", path.display());
+    }
 }
 
 #[cfg(unix)]
@@ -211,6 +221,72 @@ fn place_records_once_and_evicts_only_oldest_valid_caches() {
     fourth.place("pkg", &original);
     drop(fourth);
     for (name, kept) in [(first_commit, false), (second_commit, true), (third_commit, true), (fourth_commit, true), ("F".repeat(40), true), ("c".repeat(40), true), (".tmp".into(), true)] { assert_eq!(cache.join(&name).exists(), kept, "{name}"); }
+}
+
+#[test]
+fn hold_refills_an_interrupted_slot() {
+    let dir = Sandbox::new();
+    let commit = "a".repeat(40);
+    let first = TestBuilds::new(&dir.0, &dir.0, Some(commit.clone()));
+    let slot = first.hold("pkg").unwrap();
+    file(&slot, "product");
+    first.place("pkg", &record());
+    drop(first);
+    fs::create_dir(&slot).unwrap();
+    file(&slot, ".cjin-lock");
+    file(&slot, FILLING);
+    file(&slot, "stray");
+
+    let next = TestBuilds::new(&dir.0, &dir.0, Some(commit.clone()));
+    let filled = next.hold("pkg").unwrap();
+    assert_eq!(fs::read(filled.join("product")).unwrap(), b"built");
+    assert!(!filled.join("stray").exists());
+    assert!(!filled.join(FILLING).exists());
+    assert!(next.started("pkg").unwrap().contains(&format!("started from the cache of commit {commit}")));
+}
+
+#[cfg(unix)]
+#[test]
+fn hold_refills_after_filler_is_killed() {
+    use std::{env, os::unix::process::ExitStatusExt, thread, time::Instant};
+    let commit = "a".repeat(40);
+    if let Some(root) = env::var_os("JIN_FILL_CHILD") {
+        let sandbox = Path::new(&root);
+        TestBuilds::new(sandbox, sandbox, Some(commit)).hold("pkg").unwrap();
+        return;
+    }
+    let dir = Sandbox::new();
+    let first = TestBuilds::new(&dir.0, &dir.0, Some(commit.clone()));
+    let slot = first.hold("pkg").unwrap();
+    file(&slot, "product");
+    first.place("pkg", &record());
+    drop(first);
+    let blocker = dir.0.join("swift/cache/pkg").join(&commit).join("blocker");
+    assert!(Command::new("mkfifo").arg(&blocker).status().unwrap().success());
+    let mut child = Command::new(env::current_exe().unwrap())
+        .args(["--exact", thread::current().name().unwrap()])
+        .env("JIN_FILL_CHILD", &dir.0).spawn().unwrap();
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while !slot.join(FILLING).exists() || !slot.join("blocker").is_file() {
+        if let Some(status) = child.try_wait().unwrap() { panic!("filler exited before blocking: {status}"); }
+        if Instant::now() >= deadline {
+            child.kill().unwrap();
+            child.wait().unwrap();
+            panic!("filler did not reach the FIFO");
+        }
+        thread::yield_now();
+    }
+    child.kill().unwrap();
+    assert_eq!(child.wait().unwrap().signal(), Some(9));
+    file(&slot, "stray");
+    fs::remove_file(blocker).unwrap();
+    let next = TestBuilds::new(&dir.0, &dir.0, Some(commit.clone()));
+    let filled = next.hold("pkg").unwrap();
+    assert_eq!(fs::read(filled.join("product")).unwrap(), b"built");
+    assert!(!filled.join("stray").exists());
+    assert!(!filled.join("blocker").exists());
+    assert!(!filled.join(FILLING).exists());
+    assert!(next.started("pkg").unwrap().contains(&format!("started from the cache of commit {commit}")));
 }
 
 #[test]

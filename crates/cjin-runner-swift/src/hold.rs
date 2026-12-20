@@ -30,9 +30,11 @@ fn acquire(package: &Path) -> io::Result<(PathBuf, HeldLock)> {
     for n in 0.. {
         let path = package.join(n.to_string());
         fs::create_dir_all(&path)?;
-        let file = fs::File::options().create(true).truncate(false).read(true).write(true).open(path.join(".cjin-lock"))?;
-        match HeldLock::try_hold(file) {
-            Ok(lock) => return Ok((path, lock)),
+        let lock_path = path.join(".cjin-lock");
+        let file = fs::File::options().create(true).truncate(false).read(true).write(true).open(&lock_path)?;
+        match HeldLock::try_hold(file.try_clone()?) {
+            Ok(lock) if crate::still_locked::still_locked(&lock_path, &file) => return Ok((path, lock)),
+            Ok(_) => continue,
             Err(fs::TryLockError::WouldBlock) => continue,
             Err(fs::TryLockError::Error(e)) => return Err(e),
         }
