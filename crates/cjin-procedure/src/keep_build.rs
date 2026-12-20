@@ -1,4 +1,4 @@
-use crate::cause_line::cause_line;
+use crate::note_stop::note_stop;
 use crate::record_fault::record_fault;
 use crate::stopped::stopped;
 use crate::wide_reason::TING;
@@ -31,11 +31,4 @@ fn move_stops(report: &mut Report, restart_findings: usize) -> bool {
         note_stop(&mut report.not_run, &finding);
     }
     report.findings.len() != before
-}
-
-fn note_stop(not_run: &mut Vec<String>, text: &str) {
-    let line = cause_line(text);
-    if !not_run.iter().any(|entry| entry == line) {
-        not_run.push(line.to_owned());
-    }
 }

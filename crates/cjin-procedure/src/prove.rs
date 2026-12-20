@@ -56,6 +56,8 @@ pub fn prove_on_clock(
 }
 
 pub fn prove_within(world: &World, ask: &Ask, report: &mut Report, bound: &BoundedRows) -> Result<Proved, String> {
+    use crate::stop::Stop;
+
     cjin_runner::set_limits(world.config.limits.test, world.config.limits.build);
     let missing = MissingStore::new(world.store);
     let node = ask.zone.as_ref().map_or_else(|| ROOT.to_string(), |z| format!("zone:{z}"));
@@ -66,16 +68,21 @@ pub fn prove_within(world: &World, ask: &Ask, report: &mut Report, bound: &Bound
         outer_ready(need)
     };
     let world = &World { store: &missing, rows: bound, ready: &ready, ..*world };
-    let fallback = |reason: String, store: bool, ting: Option<String>, report: &mut Report| {
-        crate::stop_ending::stop_ending(&reason, report)
-            .unwrap_or_else(|| attempt(world, &missing, bound, ask, Some(reason), store, ting, report))
+    let mut met_stop = None;
+    let mut fallback = |reason: String, report: &mut Report| {
+        let stop = Stop::of(&reason);
+        if let Some(ending) = crate::stop_ending::stop_ending(stop, &reason, report) {
+            met_stop = stop.map(|stop| (stop, reason));
+            return ending;
+        }
+        attempt(world, &missing, bound, ask, Some(reason), false, None, report)
     };
     let mut result = match world.ting.ready() {
-        Err(reason) => fallback(reason.to_string(), false, None, report),
+        Err(reason) => fallback(reason.to_string(), report),
         Ok(()) => match attempt(world, &missing, bound, ask, None, false, None, report) {
             Err(error) if error.starts_with(TING) => {
                 *report = Report::default();
-                fallback(error[TING.len()..].to_string(), false, None, report)
+                fallback(error[TING.len()..].to_string(), report)
             }
             result => result,
         },
@@ -84,9 +91,9 @@ pub fn prove_within(world: &World, ask: &Ask, report: &mut Report, bound: &Bound
         if !matches!(&result, Err(error) if crate::stopped::stopped(error)) {
             let met = std::mem::take(report);
             let error = result.err();
-            result = fallback(reason, true, met.wide.clone(), report);
+            result = attempt(world, &missing, bound, ask, Some(reason), true, met.wide.clone(), report);
             let restart_findings = report.findings.len();
-            crate::merge_attempt::merge_attempt(met, error.clone(), result.is_ok(), report);
+            crate::merge_attempt::merge_attempt(met, error.clone(), met_stop, result.is_ok(), report);
             crate::keep_build::keep_build(error, &mut result, report, restart_findings);
         }
     }

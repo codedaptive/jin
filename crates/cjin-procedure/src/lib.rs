@@ -12,7 +12,6 @@ mod cause_line_tests;
 mod env_changed;
 mod missing_env;
 #[cfg(test)]
-#[path = "missing_env_tests.rs"]
 mod missing_env_tests;
 mod claimed;
 mod current_declared;
@@ -63,11 +62,17 @@ mod merge_attempt_tests;
 mod not_shown;
 #[cfg(test)]
 mod not_shown_tests;
+mod note_stop;
+#[cfg(test)]
+mod note_stop_tests;
 mod path_of;
 mod picked_input;
 mod proved;
 mod prove;
 mod proven;
+mod push_once;
+#[cfg(test)]
+mod push_once_tests;
 mod ran_left_out;
 #[cfg(test)]
 mod ran_left_out_tests;
@@ -89,6 +94,10 @@ mod stored_result;
 mod spare;
 mod spareable;
 mod split;
+mod stop;
+mod stop_of;
+#[cfg(test)]
+mod stop_of_tests;
 mod stop_ending;
 #[cfg(test)]
 mod stop_ending_tests;
@@ -121,7 +130,6 @@ mod wide_reason_tests;
 mod world;
 mod write;
 #[cfg(test)]
-#[path = "bounded_rows_tests.rs"]
 mod bounded_rows_tests;
 
 pub use answer_of::answer_of;

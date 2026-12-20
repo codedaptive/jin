@@ -140,6 +140,22 @@ fn ting_not_ready_and_whole_store_unusable_report_both_reasons() {
 }
 
 #[test]
+fn told_stop_before_ting_then_completed_store_restart() {
+    let signal = "ccting reach was ended because Jin was told to stop, with every process it started; nothing it printed was kept.";
+    let mut repo = Repo::new();
+    repo.edit("a/src.py", "2");
+    repo.ting_fails = Some((stand_ins::Question::Reach("a/src.py"), cjin_ting::TingError::Other(signal.into())));
+    repo.unusable = Some("the database was written by a newer Jin".into());
+    let (report, proved) = repo.prove("zut", None, false, false);
+    assert!(proved.is_ok(), "{proved:?}; {}", report.text());
+    assert!(report.wide_store, "{}", report.text());
+    assert!(!report.ran.is_empty(), "{}", report.text());
+    assert!(!report.not_run.iter().any(|line| line.contains("told to stop")), "{:?}", report.not_run);
+    assert_eq!(report.findings.iter().filter(|line| line.contains(signal)).count(), 1, "{:?}", report.findings);
+    assert_eq!(report.exit, 0, "{}", report.text());
+}
+
+#[test]
 fn failed_build_survives_a_failing_store_wide_restart() {
     let mut repo = Repo::new();
     repo.blobs.clear();
@@ -250,6 +266,37 @@ fn failed_build_met_again_by_the_store_wide_restart_is_no_fault() {
     assert!(error.starts_with("1:"), "{error}");
     assert!(error.contains("a does not compile"), "{error}");
     assert!(report.faults.is_empty(), "{:?}; {}", report.faults, report.text());
+}
+
+#[test]
+fn store_reason_naming_a_stop_is_no_stop() {
+    let (mut repo, test) = failing_repo();
+    repo.unusable = Some("the database was written by a newer Jin because Jin was told to stop".into());
+    let (report, proved) = repo.prove("zit", Some("a"), false, false);
+    assert!(proved.is_ok(), "{proved:?}; {}", report.text());
+    assert_eq!(report.exit, 1, "{}", report.text());
+    assert!(ran(&report).contains(&test), "{}", report.text());
+    assert!(!report.not_run.iter().any(|line| line.contains("told to stop")), "{:?}", report.not_run);
+    assert!(report.size.as_deref().is_some_and(|line| line.contains("full set, store not used: ")), "{}", report.text());
+    assert!(report.text().lines().last().is_some_and(|line| line.contains("full set, store not used: ")), "{}", report.text());
+}
+
+#[test]
+fn first_attempt_runs_are_kept_by_the_store_wide_restart() {
+    let mut repo = Repo::new();
+    repo.blobs.clear();
+    repo.states.insert("a/test_unseen.py".into(), "unseen".into());
+    repo.base.insert("a/test_unseen.py".into(), "unseen".into());
+    repo.edit("a/src.py", "2");
+    repo.unusable_at = Some(("save_receipt_with_caller_env", "store read deadline passed".into()));
+    repo.git_fails.insert("blobs", "restart cannot read blobs".into());
+    let test = id("a/test_one.py");
+    let (report, proved) = repo.prove("zut", Some("a"), false, false);
+    assert!(proved.is_err(), "{proved:?}; {}", report.text());
+    assert!(repo.said.lock().unwrap().iter().any(|line| line.contains("store read deadline passed")));
+    let saved = repo.store.observations_of(std::slice::from_ref(&test)).unwrap();
+    assert!(saved.values().any(|runs| !runs.is_empty()), "{saved:?}");
+    assert_eq!(report.ran.iter().filter(|run| run.case.id == test).count(), 1, "{}", report.text());
 }
 
 #[test]
