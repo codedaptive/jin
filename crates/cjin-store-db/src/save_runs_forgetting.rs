@@ -1,11 +1,12 @@
 use super::forget_in::forget_in;
 use super::predicates::{keys, new_id};
 use super::Database;
-use cjin_store::SavedRun;
+use cjin_store::{Forgetting, SavedRun};
 
 impl Database {
     pub(super) fn save_runs_forgetting(
-        &self, runs: &[SavedRun], runner: &str, tools: &[(String, String)], replaced: &[(String, Vec<String>)],
+        &self, runs: &[SavedRun], runner: &str, tools: &[(String, String)],
+        replaced: &[(String, Vec<String>)], kept: &[String],
     ) -> Result<Vec<String>, String> {
         self.marked()?;
         if runs.is_empty() && replaced.is_empty() { return Ok(vec![]); }
@@ -21,7 +22,7 @@ impl Database {
                 .collect::<Result<Vec<_>, _>>()
         }, |store, records, replaced_sets| {
             for (test, keys) in replaced {
-                forget_in(store, test, keys)?;
+                forget_in(store, test, keys, &Forgetting::replacing(runs, test, kept))?;
             }
             if records.is_empty() { return Ok(()); }
             let versions = super::version_set::version_set(store, runner, tools)?;
