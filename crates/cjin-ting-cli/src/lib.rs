@@ -29,6 +29,9 @@ mod wait_for_call;
 mod watch_sync;
 
 #[cfg(test)]
+mod ensure_sync_tests;
+
+#[cfg(test)]
 mod new_tests;
 
 #[cfg(test)]
