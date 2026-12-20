@@ -1,5 +1,5 @@
 pub(super) fn bound_cut(error: String, past_bound: bool, launched: bool) -> Result<String, String> {
-    if !past_bound || cjin_runner::ended_by_stop(&error) {
+    if !past_bound || cjin_runner::ended_by_stop(&error) || error.starts_with("1:") {
         return Err(error);
     }
     let detail = error.split_once(':')
