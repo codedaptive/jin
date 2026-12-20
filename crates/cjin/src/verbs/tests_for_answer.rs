@@ -92,8 +92,11 @@ pub(super) fn tests_for_answer(
     let mut reasons: HashMap<_, _> = files.not_known.into_iter().chain(excluded)
         .map(|entry| (entry.path.clone(), entry)).collect();
     let not_known: Vec<_> = rows.iter().filter_map(|(name, _)| reasons.remove(name)).collect();
+    let mut unplaced = ids;
+    unplaced.retain(|test| !known.contains_key(*test));
+    let unreadable = unreadable_in_listed(&causes, &kept, &mut unplaced);
     Ok(tests_for_said(
-        &tests, &not_known, ids.len() - known.len(), unreadable_in_listed(&causes, &kept),
+        &tests, &not_known, unplaced.len(), unreadable,
         ask.json, ask.level, call.store_absent(),
     ))
 }
@@ -101,9 +104,15 @@ pub(super) fn tests_for_answer(
 fn unreadable_in_listed(
     causes: &BTreeMap<(String, String), Reason>,
     kept: &BTreeSet<(String, String)>,
+    unplaced: &mut BTreeSet<&String>,
 ) -> usize {
     let listed: BTreeSet<_> = kept.iter().map(|(file, _)| file).collect();
-    causes.iter().filter(|((file, _), reason)| {
-        **reason == Reason::Unreadable && listed.contains(file)
-    }).count()
+    let mut count = 0;
+    for (pair, reason) in causes {
+        if *reason == Reason::Unreadable && listed.contains(&pair.0) && !kept.contains(pair) {
+            unplaced.remove(&pair.1);
+            count += 1;
+        }
+    }
+    count
 }

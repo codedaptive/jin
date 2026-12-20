@@ -10,7 +10,7 @@ use std::{fs, process::Command};
 
 #[test]
 fn help_never_asks_ting_or_creates_state() {
-    for verb in ["prove", "proven", "tests-for", "forget", "new-test", "init", "show", "version"] {
+    for verb in ["prove", "proven", "tests-for", "forget", "new-test", "init", "show", "version", "help"] {
         for flag in ["--help", "-h"] {
             let repo = tempfile::tempdir().unwrap();
             assert!(Command::new("git").current_dir(repo.path()).args(["init", "-q"]).status().unwrap().success(), "{verb} {flag}");
@@ -22,7 +22,7 @@ fn help_never_asks_ting_or_creates_state() {
             let ting = ScratchTing::marking();
             let out = cjin_under_test(&ting.cjin()).current_dir(repo.path())
                 .env("CCTING_STATE_DIR", ting.ting_state()).args([verb, flag]).output().unwrap();
-            let expected = if verb == "version" { format!("cjin {}", env!("CARGO_PKG_VERSION")) } else { format!("cjin {verb}") };
+            let expected = if matches!(verb, "version" | "help") { format!("cjin {}", env!("CARGO_PKG_VERSION")) } else { format!("cjin {verb}") };
             let stdout = String::from_utf8_lossy(&out.stdout);
             assert_eq!(out.status.code(), Some(0), "{verb} {flag}: {out:?}");
             assert!(stdout.lines().next().is_some_and(|line| line.starts_with(&expected)), "{verb} {flag}: {out:?}");
