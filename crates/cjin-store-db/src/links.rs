@@ -1,4 +1,3 @@
-//! The input sets linked to tests, groups and inventories, read by owner or by the rows they hold, never all at once.
 use super::inputs::{among, among_ints, CHUNK};
 use super::predicates::*;
 use super::Database;
@@ -6,13 +5,12 @@ use ccsrv_db::persistence_kit::RowStore;
 use ccsrv_db::{int_of, text_of, Db, DbError};
 use std::collections::BTreeSet;
 
-/// One link: its owner (a test, a group's name, a source), its key and the digest of its set.
+pub(super) const LINKED: i32 = 2;
 pub(super) type Link = (String, String, String);
 
 impl Database {
-    /// The links of `scope` whose owner (and key, when given) match.
     pub(super) fn links_of(&self, store: &dyn RowStore, scope: &str, owner: &str, key: Option<&str>) -> Result<Vec<Link>, DbError> {
-        if self.1 < super::INDEXED {
+        if self.1 < LINKED {
             return Ok(Vec::new());
         }
         let mut pairs = vec![("scope", scope), ("owner", owner)];
