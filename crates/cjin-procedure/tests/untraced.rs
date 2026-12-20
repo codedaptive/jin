@@ -6,7 +6,7 @@ use cjin_procedure::{Ask, Runners, World};
 use cjin_report::{Report, SlowerPath, SlowerReason};
 use cjin_runner::{Discovery, ListingError, RunError, Runner, TestRun};
 use stand_ins::{id, Repo};
-use std::sync::atomic::AtomicU64;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
 
 fn slower_path_run_case(files: &[&str], tracer_fault: bool) {
@@ -41,7 +41,7 @@ slower_path_run_rows! {
     slower_path_untraced_false: (&["a/test_one.py"], false),
 }
 
-struct ListingPending;
+struct ListingPending { listed: AtomicBool }
 
 impl Runners for ListingPending {
     fn runner(&self, _: &str) -> &dyn Runner { self }
@@ -49,6 +49,7 @@ impl Runners for ListingPending {
 
 impl Runner for ListingPending {
     fn list(&self, _: &RunnerConfig, _: &str) -> Result<Discovery, ListingError> {
+        self.listed.store(true, Ordering::SeqCst);
         Err(ListingError::Pending { message: "listing pending".into(), tracer_fault: true, tests: vec![] })
     }
     fn run_file(&self, _: &[&TestCase]) -> Result<Vec<TestRun>, RunError> { unreachable!() }
@@ -59,11 +60,15 @@ impl Runner for ListingPending {
 fn slower_path_untraced_listing() {
     let repo = Repo::new();
     repo.with_world(|world| {
-        let world = World { runners: &ListingPending, ..*world };
+        let runner = ListingPending { listed: AtomicBool::new(false) };
+        let world = World { runners: &runner, ..*world };
         let ask = Ask { level: "zut".into(), zone: Some("a".into()), base: "HEAD".into(), full: true, jobs: 1, ..Default::default() };
         let mut report = Report::default();
-        let result = cjin_procedure::prove_on_clock(&world, &ask, &mut report, &|| Duration::from_secs(29));
-        result.unwrap();
+        let read = AtomicBool::new(false);
+        cjin_procedure::prove_on_clock(&world, &ask, &mut report, &|| {
+            let later = runner.listed.load(Ordering::SeqCst) && read.swap(true, Ordering::SeqCst);
+            Duration::from_secs(if later { 31 } else { 29 })
+        }).unwrap();
         assert!(report.faults.is_empty());
         assert_ne!(report.exit, 4);
         assert_eq!(report.slower_paths, [SlowerPath {

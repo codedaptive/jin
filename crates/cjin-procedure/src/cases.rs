@@ -2,7 +2,7 @@ use crate::{listed_as, undeclared_test_file};
 use crate::prove::Run;
 use crate::scope::{within, Scope};
 use crate::select::Selection;
-use cjin_cases::{RunnerConfig, TestCase, TestKind, TestRoot};
+use cjin_cases::{RunnerConfig, TestCase, TestKind, TestRoot, ToolFault};
 use cjin_nodes::{undeclared_levels, ROOT};
 use cjin_report::Report;
 use cjin_rows::Row;
@@ -36,6 +36,12 @@ impl Listed {
     }
 }
 
+fn listing_fault(source: &str, message: &str) -> ToolFault {
+    let mut fault = ToolFault::from_text(message).unwrap_or_else(ToolFault::internal);
+    fault.paths.push(source.split_once(':').map_or(source, |(_, root)| root).to_owned());
+    fault
+}
+
 impl Run<'_> {
     pub(crate) fn list(&mut self, selections: &[(String, String, &Selection)], report: &mut Report) -> Result<(), String> {
         let mut wanted: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
@@ -63,12 +69,13 @@ impl Run<'_> {
         let current = |row: &Row| world.rows.current(row);
         let (mut tests, _, ignored, refused) = cjin_discovery::discover_all(
             &configs, &|kind| runners.runner(kind), &|roots| runners.prebuild(roots), &current, world.store,
+            &|| self.bound.now(),
         )?;
-        if refused.untraced {
-            report.add_slower_path(cjin_report::SlowerReason::Untraced, self.bound.now());
+        if let Some(met) = refused.untraced {
+            report.add_slower_path(cjin_report::SlowerReason::Untraced, met);
         }
-        for (_, message) in &refused.faulted {
-            report.add_fault(cjin_cases::ToolFault::from_text(message).unwrap_or_else(cjin_cases::ToolFault::internal));
+        for (source, message) in &refused.faulted {
+            report.add_fault(listing_fault(source, message));
         }
         if !refused.faulted.is_empty() {
             let lines = refused.faulted.iter().map(|(source, message)| format!("{source}: {message}"));
@@ -79,15 +86,15 @@ impl Run<'_> {
             self.remember_listings(&configs, &refused)?;
         }
         let mut gone = None;
-        if let Some(fatal) = refused.fatal {
+        if let Some((source, message)) = refused.fatal {
             if stopped.is_none() {
-                return Err(fatal);
+                return Err(message);
             }
-            if fatal.starts_with("1:") {
-                gone = Some(fatal);
+            if message.starts_with("1:") {
+                gone = Some(message);
             } else {
-                let fault = fatal.trim_start_matches("4:");
-                report.add_fault(cjin_cases::ToolFault::from_text(fault).unwrap_or_else(cjin_cases::ToolFault::internal));
+                let fault = message.trim_start_matches("4:");
+                report.add_fault(listing_fault(&source, fault));
                 report.refusal = Some(report.refusal.take().into_iter().chain([fault.to_owned()]).collect::<Vec<_>>().join("\n"));
             }
         }

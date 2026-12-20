@@ -5,13 +5,13 @@ use stand_ins::Repo;
 #[test]
 fn a_told_stop_during_a_listing_ends_prove_as_the_stop() {
     let told = "b listing was stopped, with every process it started, because Jin was told to stop; it runs again on the next call.";
-    for (name, earlier, exit, refusal, listed) in [
-        ("stop alone", "", 5, None, vec!["py:b"]),
+    for (name, earlier, exit, refusal, listed, paths) in [
+        ("stop alone", "", 5, None, vec!["py:b"], vec![]),
         ("fault before stop", "faulting", 4, Some("py:a: a listing was stopped at the 360 s deadline, with every process it started.\n\
-            tool fault: listing-timeout; slower path: a longer [limits] build"), vec!["py:a", "py:b"]),
+            tool fault: listing-timeout; slower path: a longer [limits] build"), vec!["py:a", "py:b"], vec!["a"]),
         ("fatal before stop", "broken", 4, Some("a does not compile\n\
-            tool fault: internal; slower path: the tests run by their own tool, without Jin"), vec!["py:a", "py:b"]),
-        ("pending before stop", "failing", 5, None, vec!["py:a", "py:b"]),
+            tool fault: internal; slower path: the tests run by their own tool, without Jin"), vec!["py:a", "py:b"], vec!["a"]),
+        ("pending before stop", "failing", 5, None, vec!["py:a", "py:b"], vec![]),
     ] {
         let mut repo = Repo::new();
         repo.edit("b/src.py", "2");
@@ -33,6 +33,7 @@ fn a_told_stop_during_a_listing_ends_prove_as_the_stop() {
         assert_eq!(*repo.listed.lock().unwrap(), listed, "{name}");
         assert!(proved.is_ok(), "{name}: {proved:?}");
         assert_eq!(report.exit, exit, "{name}");
+        assert_eq!(report.faults.first().map_or(vec![], |f| f.paths.clone()), paths, "{name}");
         assert_eq!(report.refusal.as_deref(), refusal, "{name}");
         assert_eq!(report.findings.iter().filter(|line| line.as_str() == told).count(), 1, "{name}: {:?}", report.findings);
         assert!(report.findings.iter().all(|line| !line.starts_with("py:b:")), "{name}: {:?}", report.findings);
