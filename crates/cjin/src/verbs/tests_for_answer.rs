@@ -59,8 +59,7 @@ pub(super) fn tests_for_answer(
         Ok(())
     })?;
     let ids: BTreeSet<_> = stored.iter().map(|(_, test, _)| test).collect();
-    let count = ids.len();
-    let known: BTreeMap<_, _> = ids.into_iter().filter_map(|test| {
+    let known: BTreeMap<_, _> = ids.iter().filter_map(|&test| {
         placements.remove(test)?.map(|place| (test.clone(), place))
     }).collect();
     let by_test = levels(&known)?;
@@ -83,7 +82,31 @@ pub(super) fn tests_for_answer(
         None
     }).collect();
     let ordered = named_order(rows, not_known, unkept(&stored, &causes, &kept));
-    Ok(tests_for_said(&tests, &ordered, count - known.len(), ask.json, ask.level, call.store_absent()))
+    let mut unplaced = ids;
+    unplaced.retain(|test| !known.contains_key(*test));
+    let unreadable = unreadable_in_listed(&causes, &kept, &mut unplaced);
+    Ok(tests_for_said(
+        &tests, &ordered, unplaced.len(), unreadable,
+        ask.json, ask.level, call.store_absent(),
+    ))
+}
+
+fn unreadable_in_listed(
+    causes: &BTreeMap<(String, String), Reason>,
+    kept: &BTreeSet<(String, String)>,
+    unplaced: &mut BTreeSet<&String>,
+) -> usize {
+    let (listed, names): (BTreeSet<_>, BTreeSet<_>) = kept.iter().map(|(file, test)| (file, test)).unzip();
+    let mut unreadable = BTreeSet::new();
+    for ((file, test), reason) in causes {
+        if *reason == Reason::Unreadable && listed.contains(file) && !names.contains(test) {
+            unreadable.insert(test);
+        }
+    }
+    for test in &unreadable {
+        unplaced.remove(*test);
+    }
+    unreadable.len()
 }
 
 fn named_order(rows: &[(String, String)], unread: Vec<NotKnown>, excluded: Vec<NotKnown>) -> Vec<NotKnown> {

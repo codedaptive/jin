@@ -19,14 +19,16 @@ impl<'a> Runners<'a> {
         rows: &'a (dyn cjin_rows::RowSource + Sync),
         reads: &'a MissingReads<'a>,
         events: &'a (dyn Fn(std::time::SystemTime) -> (BTreeSet<String>, bool) + Sync),
-        ting: &'a (dyn cjin_ting::Ting + Sync),
+        ting: Option<&'a (dyn cjin_ting::Ting + Sync)>,
         jobs: usize,
         plan: bool,
     ) -> Self {
         let execution = execution(ctx, rows, events);
-        let swift = Swift::new(execution, Some(ting), jobs);
+        let swift = Swift::new(execution, ting, jobs);
         let swift = if plan { swift.planning() } else { swift };
-        Self { cargo: Cargo::new(execution).with_build_reads(reads).with_ting(ting), python: Pytest(execution), swift }
+        let cargo = Cargo::new(execution).with_build_reads(reads);
+        let cargo = if let Some(t) = ting { cargo.with_ting(t) } else { cargo };
+        Self { cargo, python: Pytest(execution), swift }
     }
 
     pub(crate) fn for_listing(ctx: &'a Context, events: &'a (dyn Fn(std::time::SystemTime) -> (BTreeSet<String>, bool) + Sync),

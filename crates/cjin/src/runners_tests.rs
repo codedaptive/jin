@@ -60,7 +60,7 @@ fn runner_listing_spends_the_stored_result_check_budget() {
         let call = crate::store_call::StoreCall::new(crate::store_call::CallKind::RunsTests);
         let reads = MissingReads::new(&store, &call);
         let events = |_| (Default::default(), false);
-        let runners = Runners::new(&ctx, &bounded, &reads, &events, &NoTing, 1, true);
+        let runners = Runners::new(&ctx, &bounded, &reads, &events, Some(&NoTing), 1, true);
         assert!(std::ptr::addr_eq(runners.swift.ctx.evaluator as *const (dyn RowSource + Sync), &bounded as *const _));
         assert!(std::ptr::addr_eq(runners.python.ctx.evaluator as *const (dyn RowSource + Sync), &bounded as *const _));
         runners.swift.ctx.evaluator.list_rows("a");

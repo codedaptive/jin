@@ -39,7 +39,7 @@ builds and writes nothing.",
         "tests-for" => "cjin tests-for <file>... [--level <word>] [--json]: the tests whose stored results were recorded with each
 file at its bytes now (they read it, or were built from it), with the newest outcome of each. Runs, builds and writes nothing.
 Jin reads each test file's declared level from the file itself, its codechi:test line before any code.
-It leaves out and counts tests whose files it has not stored.
+It leaves out and counts tests whose files it has not stored, and tests whose stored results cannot be read.
   --level <word>      only tests at or below that level, by the level each test file declares. A test written
                       in product code defaults to the lowest level. If a test file declares no level, a word not in
                       jin.toml's levels, or a zone level outside any zone, its tests take the levels its place

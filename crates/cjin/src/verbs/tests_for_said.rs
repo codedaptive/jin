@@ -6,6 +6,7 @@ pub(super) fn tests_for_said(
     tests: &[Value],
     not_known: &[NotKnown],
     unplaced: usize,
+    unreadable: usize,
     json: bool,
     level: Option<&str>,
     no_store: bool,
@@ -18,6 +19,11 @@ pub(super) fn tests_for_said(
         0 => {}
         1 => lines.push("1 test left out: its file is not known until a prove stores it.".into()),
         n => lines.push(format!("{n} tests left out: their files are not known until a prove stores them.")),
+    }
+    match unreadable {
+        0 => {}
+        1 => lines.push("1 test left out: its stored results cannot be read.".into()),
+        n => lines.push(format!("{n} tests left out: their stored results cannot be read.")),
     }
     file_lines(not_known, level, &mut lines);
     (output(tests, not_known, json), lines)
