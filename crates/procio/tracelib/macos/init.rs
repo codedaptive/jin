@@ -27,6 +27,7 @@ extern "C" fn init() {
         let unseen = env_var(c"JIN_UNSEEN");
         let reports = env::split_paths(&reports).filter(|p| !p.as_os_str().is_empty()).map(Report::start).collect();
         let named_reads = env_var(c"JIN_NAMED_READS").is_some();
-        set_config(Config { named_reads, library: PathBuf::from(OsStr::from_bytes(library)), reports, unseen });
+        let built = env_var(c"JIN_BUILT");
+        set_config(Config { built, named_reads, library: PathBuf::from(OsStr::from_bytes(library)), reports, unseen });
     });
 }

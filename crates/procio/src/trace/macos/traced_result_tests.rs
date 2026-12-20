@@ -24,6 +24,7 @@ fn expected(programs: &[&str]) -> Vec<Unseen> {
         program: PathBuf::from(program),
         why: match *program {
             "/bin/sh" | "/usr/bin/env" => UnseenWhy::Protected,
+            "/opt/absent" => UnseenWhy::NotInjected,
             _ => UnseenWhy::ReadLost,
         },
     }).collect()
@@ -52,6 +53,27 @@ fn traced_result_collects_reads_and_names_each_program_not_seen() {
             vec![],
             vec![],
         ),
+        (
+            "spawn watched by arguments with no child report",
+            Some("/w/tool"),
+            vec![(200, vec![start(100), exec(201, "/opt/absent", ""), ReportRecord::Watched(201)])],
+            vec![],
+            vec![],
+        ),
+        (
+            "spawn with a missing start and no child report",
+            Some("/w/tool"),
+            vec![(200, vec![start(100), exec(201, "/opt/absent", ""), ReportRecord::NoStart(201)])],
+            vec![],
+            vec!["/opt/absent"],
+        ),
+        (
+            "execve watched by arguments with no following start",
+            Some("/w/tool"),
+            vec![(200, vec![start(100), exec(200, "/opt/hard", ""), ReportRecord::Watched(200)])],
+            vec![],
+            vec![],
+        ),
         ("a spawn with no file", Some("/w/tool"), vec![(200, vec![start(100), exec(201, "/opt/hard", "")])], vec![], vec!["/opt/hard"]),
         (
             "a relative spawn named resolved",
@@ -75,6 +97,13 @@ fn traced_result_collects_reads_and_names_each_program_not_seen() {
             vec![],
         ),
         ("an execve at the end of the file", Some("/w/tool"), vec![(200, vec![start(100), exec(200, "/opt/hard", "")])], vec![], vec!["/opt/hard"]),
+        (
+            "a watched exec does not hide a missing start for the preceding image",
+            Some("/w/tool"),
+            vec![(200, vec![start(100), exec(200, "/opt/traced", ""), exec(200, "/opt/untraced", ""), ReportRecord::Watched(200)])],
+            vec![],
+            vec!["/opt/traced"],
+        ),
         (
             "an execve followed by another exec",
             Some("/w/tool"),

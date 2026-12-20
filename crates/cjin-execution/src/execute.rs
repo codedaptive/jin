@@ -20,8 +20,13 @@ pub fn execute(
         rows.push(ctx.evaluator.now(ENV, var));
     }
     if cfg!(target_os = "macos") {
-        env.retain(|(name, _)| name != "JIN_SYSTEM_TOOLS");
+        env.retain(|(name, _)| name != "JIN_SYSTEM_TOOLS" && name != "JIN_BUILT");
         env.push(("JIN_SYSTEM_TOOLS".into(), "*".into()));
+        if let Some(folders) = super::built_folders::built_folders(
+            ctx.evaluator.top(), ctx.state, &env, &|key| std::env::var_os(key),
+        ) {
+            env.push(("JIN_BUILT".into(), folders));
+        }
     }
     let (limit, by_bound) = cjin_runner::test_limit(cases);
     let quiet = quiet.filter(|_| cases > 1);

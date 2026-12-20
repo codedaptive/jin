@@ -16,7 +16,8 @@ const UNSEEN_BYTES: usize = {
     }
     bytes
 };
-const CHILD_ENV_HEADROOM: [usize; 14] = [
+const CHILD_ENV_HEADROOM: [usize; 15] = [
+    "JIN_BUILT=".len() + 3 * (PATH_MAX + ":".len()),
     "JIN_SYSTEM_TOOLS=*".len(),
     "PATH=".len() + PATH_MAX + ":".len(),
     "JIN_UNSEEN=".len() + UNSEEN_BYTES,

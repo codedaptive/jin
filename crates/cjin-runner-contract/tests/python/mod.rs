@@ -45,16 +45,17 @@ fn pytest_keeps_results_and_reports_tracer_faults() {
         }
         let calls = tracer.calls.lock().unwrap();
         assert_eq!(calls.len(), 4);
-        for call in calls.iter() {
+        let expected = [
+            ("PYTHONDONTWRITEBYTECODE".into(), "1".into()),
+            ("PYTHONPYCACHEPREFIX".into(), ctx.state.join("pycache").display().to_string()),
+        ];
+        assert_eq!(calls[0].env, expected);
+        for (index, call) in calls.iter().enumerate() {
             assert_eq!(call.program, PYTHON);
             assert_eq!(&call.cwd, top);
-            assert_eq!(
-                call.env,
-                [
-                    ("PYTHONDONTWRITEBYTECODE".into(), "1".into()),
-                    ("PYTHONPYCACHEPREFIX".into(), ctx.state.join("pycache").display().to_string()),
-                ]
-            );
+            if index > 0 {
+                cargo::assert_run_env(ctx, &call.env, &expected);
+            }
         }
         assert_eq!(&calls[0].args[2..], ["--collect-only", "--rootdir=.", "-q", "-p", "no:cacheprovider", "sample"]);
         assert_eq!(calls[1].args[0], "-c");

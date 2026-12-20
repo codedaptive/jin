@@ -3,27 +3,18 @@ use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
 
-use crate::accepted_unseen::accepted_unseen;
 use crate::caller_args::caller_args;
 use crate::config::Config;
 use crate::hook_open::open;
-use crate::protected::protected;
 use crate::path_base::{descriptor_path, path_base};
-use crate::started_by_test::started_by_test;
 use crate::sys::{AT_FDCWD, O_CLOEXEC, O_EVTONLY};
 use crate::write_record::write_record;
 
 pub(crate) fn record_args(
-    config: &Config, asked: *const c_char, argv: *const *const c_char,
+    config: &Config, argv: *const *const c_char,
     folder: Option<&CStr>,
 ) {
-    if asked.is_null() || argv.is_null() {
-        return;
-    }
-    // SAFETY: a non-null program path given to execve or posix_spawn is a NUL-terminated string, alive for the call.
-    let asked = unsafe { CStr::from_ptr(asked) };
-    let program = Path::new(OsStr::from_bytes(asked.to_bytes()));
-    if !(accepted_unseen(config, program) || (started_by_test() && protected(program))) {
+    if argv.is_null() {
         return;
     }
     let start = match folder {
