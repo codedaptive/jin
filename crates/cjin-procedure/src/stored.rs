@@ -62,9 +62,7 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
         claimed.extend(newest_rows.iter().filter(|r| r.kind == CLAIM).map(|r| r.name.clone()));
         let mut claims: Vec<Row> = claimed.iter().map(|f| Row::new(CLAIM, f.as_str(), checked(f))).collect();
         let unchecked = claims.iter().any(|row| row.hash == cjin_rows::UNCHECKED);
-        if unchecked {
-            for claim in &mut claims { claim.hash = scope.file_now(world, &claim.name); }
-        }
+        if unchecked { claims.iter_mut().for_each(|claim| claim.hash = scope.file_now(world, &claim.name)); }
         let mut zones: BTreeSet<String> = scope.tree.children(ROOT).into_iter()
             .filter(|z| why.iter().any(|w| w.starts_with(&format!("reaches {}, which changed", z.id)))).map(|z| z.id.clone()).collect();
         if scope.wide.is_some() {
