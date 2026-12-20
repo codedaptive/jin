@@ -31,6 +31,7 @@ mod history;
 mod inputs;
 mod inventories;
 mod latest_keys;
+mod latest_keys_chunk;
 mod links;
 mod next_position;
 mod record;
