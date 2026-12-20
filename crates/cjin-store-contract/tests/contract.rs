@@ -24,40 +24,39 @@ fn an_undecodable_row_makes_only_its_own_key_missing() {
         let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
         assert_eq!(sql.execute("UPDATE observations SET time=10 WHERE id=?1", [&first]).unwrap(), 1, "{case}");
         assert_eq!(sql.execute("UPDATE observations SET time=20 WHERE id=?1", [&second]).unwrap(), 1, "{case}");
-        let bad = match case {
+        match case {
             "outcome blob" => {
                 let id = db.save_run(&run("k3", "pass", &[])).unwrap();
                 assert_eq!(sql.execute("UPDATE observations SET outcome=X'00ff' WHERE id=?1", [&id]).unwrap(), 1, "{case}");
-                id
             }
-            "unknown word" => db.save_run(&run("k3", "bogus", &[])).unwrap(),
+            "unknown word" => { db.save_run(&run("k3", "bogus", &[])).unwrap(); }
             "tools not json" | "dangling set" => {
-                let id = db.save_runs_made_with(
+                db.save_runs_made_with(
                     &[run("k3", "pass", &[])], "", &[("cjin".into(), "cjin 2.0.15 (0123456789ab)".into())],
-                ).unwrap()[0].clone();
+                ).unwrap();
                 let damage = if case == "tools not json" {
                     "UPDATE version_sets SET tools='not json' WHERE runner=''"
                 } else {
                     "DELETE FROM version_sets"
                 };
                 assert_eq!(sql.execute(damage, []).unwrap(), 1, "{case}");
-                id
             }
             "runner set tools not json" => {
-                let id = db.save_runs_made_with(
+                db.save_runs_made_with(
                     &[run("k3", "pass", &[])], "cargo", &[("rustc".into(), "1".into())],
-                ).unwrap()[0].clone();
+                ).unwrap();
                 assert_eq!(sql.execute("UPDATE version_sets SET tools='not json' WHERE runner='cargo'", []).unwrap(), 1, "{case}");
-                id
             }
-            "runner '' set with no cjin pair" => db.save_runs_made_with(
-                &[run("k3", "pass", &[])], "", &[("rustc".into(), "1".into())],
-            ).unwrap()[0].clone(),
+            "runner '' set with no cjin pair" => {
+                db.save_runs_made_with(
+                    &[run("k3", "pass", &[])], "", &[("rustc".into(), "1".into())],
+                ).unwrap();
+            }
             _ => unreachable!(),
-        };
+        }
         let observations = db.observations_of(&["a".into()]).unwrap();
         assert_eq!(observations.len(), 3, "{case}");
-        assert!(matches!(&observations[&("a".into(), "k3".into())], Observed::Missing(text) if text.contains(&bad) && text.contains(reason)), "{case}");
+        assert_eq!(observations[&("a".into(), "k3".into())], Observed::Missing(reason.into()), "{case}");
         let k1 = read(&observations[&("a".into(), "k1".into())]);
         assert_eq!(k1.iter().map(|o| o.id.as_str()).collect::<Vec<_>>(), [first.as_str(), second.as_str()], "{case}");
         assert_eq!(k1.iter().map(|o| o.outcome.as_str()).collect::<Vec<_>>(), ["pass", "fail"], "{case}");
@@ -92,16 +91,16 @@ fn a_record_whose_key_cannot_be_read_makes_older_keys_missing() {
         if let Some(k2) = k2 {
             assert!(!observations.contains_key(&("a".into(), "".into())), "{case}");
             assert_eq!(observations.len(), 2, "{case}");
-            assert!(matches!(&observations[&("a".into(), "k1".into())], Observed::Missing(_)), "{case}");
+            assert_eq!(observations[&("a".into(), "k1".into())], Observed::Missing("unreadable key".into()), "{case}");
             let newer = &observations[&("a".into(), "k2".into())];
             if k2_missing {
-                assert!(matches!(newer, Observed::Missing(_)), "{case}");
+                assert_eq!(newer, &Observed::Missing("unreadable key".into()), "{case}");
             } else {
                 assert_eq!(read(newer).iter().map(|o| o.id.as_str()).collect::<Vec<_>>(), [k2.as_str()], "{case}");
             }
         } else {
             assert_eq!(observations.len(), 1, "{case}");
-            assert!(matches!(&observations[&("a".into(), "".into())], Observed::Missing(text) if text.contains("unreadable key") && text.contains(&bad)), "{case}");
+            assert_eq!(observations[&("a".into(), "".into())], Observed::Missing("unreadable key".into()), "{case}");
         }
     }
 }

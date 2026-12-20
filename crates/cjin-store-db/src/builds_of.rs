@@ -12,28 +12,28 @@ pub(super) fn builds_of(
         let which = among_ints("version_sets", "id", chunk);
         for row in store.query("version_sets", Some(&which), &[], None, None).map_err(Db::kit)? {
             if let Some(TypedValue::Int(id)) = row.get("id") {
-                builds.insert(*id, build(*id, &row));
+                builds.insert(*id, build(&row));
             }
         }
     }
     Ok(builds)
 }
 
-fn build(id: i64, row: &StorageRow) -> Result<Option<String>, String> {
+fn build(row: &StorageRow) -> Result<Option<String>, String> {
     let Some(TypedValue::Text(runner)) = row.get("runner") else {
-        return Err(format!("version set {id}: runner is not text"));
+        return Err("unreadable runner".into());
     };
     let Some(TypedValue::Text(tools)) = row.get("tools") else {
-        return Err(format!("version set {id}: tools is not text"));
+        return Err("unreadable tools".into());
     };
     let tools = serde_json::from_str::<Vec<(String, String)>>(tools)
-        .map_err(|e| format!("version set {id}: unreadable tools: {e}"))?;
+        .map_err(|_| "unreadable tools")?;
     if !runner.is_empty() {
         return Ok(None);
     }
     tools.into_iter().find(|(name, _)| name == "cjin")
         .map(|(_, build)| Some(build))
-        .ok_or_else(|| format!("version set {id}: no cjin pair"))
+        .ok_or_else(|| "no cjin pair".into())
 }
 
 #[cfg(test)]

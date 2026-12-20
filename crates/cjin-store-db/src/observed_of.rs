@@ -22,9 +22,7 @@ pub(super) fn observed_of(
                 Some(Int(time)) => *time,
                 _ => i64::MAX,
             };
-            if unknown.is_none_or(|(latest, _)| time > latest) {
-                unknown = Some((time, row));
-            }
+            unknown = unknown.max(Some(time));
         }
     }
     if groups.is_empty() && unknown.is_some() {
@@ -33,31 +31,25 @@ pub(super) fn observed_of(
     groups.into_iter().map(|(key, group)| {
         let result = match history(group, sets, unknown) {
             Ok(records) => Observed::Read(records),
-            Err((row, why)) => {
-                let id = match row.get("id") {
-                    Some(Text(id)) => id.as_str(),
-                    _ => "<unreadable id>",
-                };
-                Observed::Missing(format!("observation {id} for test {test}, key {key}: {why}"))
-            }
+            Err(why) => Observed::Missing(why),
         };
         ((test.into(), key.into()), result)
     }).collect()
 }
 
-fn history<'a>(
-    rows: Vec<&'a StorageRow>,
+fn history(
+    rows: Vec<&StorageRow>,
     sets: Option<&Sets>,
-    unknown: Option<(i64, &'a StorageRow)>,
-) -> Result<Vec<Observation>, (&'a StorageRow, String)> {
+    unknown: Option<i64>,
+) -> Result<Vec<Observation>, String> {
     let mut records = Vec::with_capacity(rows.len());
     for row in rows {
-        records.push(decode(row, sets).map_err(|why| (row, why))?);
+        records.push(decode(row, sets)?);
     }
     records.sort_by_key(|(time, _)| *time);
-    if let Some((cutoff, row)) = unknown {
+    if let Some(cutoff) = unknown {
         if records.last().is_none_or(|(time, _)| *time <= cutoff) {
-            return Err((row, "unreadable key".into()));
+            return Err("unreadable key".into());
         }
     }
     Ok(records.into_iter().map(|(_, record)| record).collect())
@@ -71,7 +63,7 @@ fn decode(row: &StorageRow, sets: Option<&Sets>) -> Result<(i64, Observation), S
     let Some(Int(time)) = row.get("time") else { return Err("unreadable time".into()) };
     let Some(Text(outcome)) = row.get("outcome") else { return Err("unreadable outcome".into()) };
     if !matches!(outcome.as_str(), "pass" | "fail" | "error" | "skipped") {
-        return Err(format!("unknown outcome {outcome}"));
+        return Err("unknown outcome".into());
     }
     Ok((*time, Observation { id: id.clone(), outcome: outcome.clone(), cjin: build_of(row, sets)? }))
 }
@@ -80,7 +72,7 @@ fn build_of(row: &StorageRow, sets: Option<&Sets>) -> Result<Option<String>, Str
     match (row.get("versions"), sets) {
         (Some(Int(0)), _) | (None | Some(Int(_)), None) => Ok(None),
         (Some(Int(version)), Some(sets)) => sets.get(version).cloned()
-            .unwrap_or_else(|| Err(format!("no version set {version}"))),
+            .unwrap_or_else(|| Err("no version set".into())),
         _ => Err("unreadable versions".into()),
     }
 }

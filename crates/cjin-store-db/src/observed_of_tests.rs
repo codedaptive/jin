@@ -12,61 +12,60 @@ fn records_by_key() {
             ("outcome".into(), outcome), ("forgotten".into(), forgotten), ("versions".into(), versions),
         ].into(),
     };
-    let a = || Text("alpha".into());
+    let a = || Text("kx1".into());
     let pass = || Text("pass".into());
-    let early = || row("first", a(), Int(10), pass(), Int(0), Int(0));
-    let late = || row("last", a(), Int(30), Text("fail".into()), Int(0), Int(0));
-    let other = || row("second", Text("beta".into()), Int(20), pass(), Int(0), Int(0));
-    let unknown = |time| row("lost", Null, time, pass(), Int(0), Int(0));
-    let version = |n| row("made", a(), Int(15), pass(), Int(0), Int(n));
-    let sets = HashMap::from([(1, Ok(Some("b".into()))), (2, Err("bad tools".into()))]);
-    let first = || Observation { id: "first".into(), outcome: "pass".into(), cjin: None };
-    let last = || Observation { id: "last".into(), outcome: "fail".into(), cjin: None };
-    let beta = || ("beta", Ok(vec![Observation { id: "second".into(), outcome: "pass".into(), cjin: None }]));
-    let lost = |key| (key, Err(["lost", "unreadable key"]));
+    let early = || row("idx1", a(), Int(10), pass(), Int(0), Int(0));
+    let late = || row("idx2", a(), Int(30), Text("fail".into()), Int(0), Int(0));
+    let other = || row("idx3", Text("kx2".into()), Int(20), pass(), Int(0), Int(0));
+    let unknown = |time| row("idx4", Null, time, pass(), Int(0), Int(0));
+    let version = |n| row("idx5", a(), Int(15), pass(), Int(0), Int(n));
+    let sets = HashMap::from([(1, Ok(Some("b".into()))), (2, Err("unreadable tools".into()))]);
+    let first = || Observation { id: "idx1".into(), outcome: "pass".into(), cjin: None };
+    let last = || Observation { id: "idx2".into(), outcome: "fail".into(), cjin: None };
+    let second = || ("kx2", Observed::Read(vec![Observation { id: "idx3".into(), outcome: "pass".into(), cjin: None }]));
+    let lost = |key| (key, Observed::Missing("unreadable key".into()));
     let without_versions = || {
         let mut row = early();
         row.values.remove("versions");
         row
     };
     for (label, rows, builds, expected) in [
-        ("ordered", vec![late(), other(), early()], Some(&sets), vec![("alpha", Ok(vec![first(), last()])), beta()]),
-        ("forgotten", vec![row("gone", Null, Null, Null, Int(2), Null), early()], Some(&sets),
-            vec![("alpha", Ok(vec![first()]))]),
-        ("bogus", vec![early(), row("bad", a(), Int(12), Text("bogus".into()), Int(0), Int(0)), late(), other()],
-            Some(&sets), vec![("alpha", Err(["bad", "outcome"])), beta()]),
-        ("blob", vec![row("binary", a(), Int(10), Blob(vec![255]), Int(0), Int(0))], Some(&sets),
-            vec![("alpha", Err(["binary", "outcome"]))]),
-        ("dangling", vec![version(3)], Some(&sets), vec![("alpha", Err(["made", "no version set"]))]),
-        ("set error", vec![version(2)], Some(&sets), vec![("alpha", Err(["made", "bad tools"]))]),
+        ("ordered", vec![late(), other(), early()], Some(&sets), vec![("kx1", Observed::Read(vec![first(), last()])), second()]),
+        ("forgotten", vec![row("idx6", Null, Null, Null, Int(2), Null), early()], Some(&sets),
+            vec![("kx1", Observed::Read(vec![first()]))]),
+        ("bogus", vec![early(), row("idx7", a(), Int(12), Text("bogus".into()), Int(0), Int(0)), late(), other()],
+            Some(&sets), vec![("kx1", Observed::Missing("unknown outcome".into())), second()]),
+        ("blob", vec![row("idx8", a(), Int(10), Blob(vec![255]), Int(0), Int(0))], Some(&sets),
+            vec![("kx1", Observed::Missing("unreadable outcome".into()))]),
+        ("dangling", vec![version(3)], Some(&sets), vec![("kx1", Observed::Missing("no version set".into()))]),
+        ("set error", vec![version(2)], Some(&sets), vec![("kx1", Observed::Missing("unreadable tools".into()))]),
         ("missing versions", vec![without_versions()], Some(&HashMap::new()),
-            vec![("alpha", Err(["first", "unreadable versions"]))]),
-        ("legacy row", vec![without_versions()], None, vec![("alpha", Ok(vec![first()]))]),
+            vec![("kx1", Observed::Missing("unreadable versions".into()))]),
+        ("legacy row", vec![without_versions()], None, vec![("kx1", Observed::Read(vec![first()]))]),
         ("before retention", vec![version(3)], None,
-            vec![("alpha", Ok(vec![Observation { id: "made".into(), outcome: "pass".into(), cjin: None }]))]),
-        ("build", vec![version(1)], Some(&sets), vec![("alpha", Ok(vec![Observation {
-            id: "made".into(), outcome: "pass".into(), cjin: Some("b".into()),
+            vec![("kx1", Observed::Read(vec![Observation { id: "idx5".into(), outcome: "pass".into(), cjin: None }]))]),
+        ("build", vec![version(1)], Some(&sets), vec![("kx1", Observed::Read(vec![Observation {
+            id: "idx5".into(), outcome: "pass".into(), cjin: Some("b".into()),
         }]))]),
-        ("between", vec![early(), unknown(Int(15)), other()], Some(&sets), vec![lost("alpha"), beta()]),
+        ("between", vec![early(), unknown(Int(15)), other()], Some(&sets), vec![lost("kx1"), second()]),
         ("older than newest", vec![early(), late(), unknown(Int(20))], Some(&sets),
-            vec![("alpha", Ok(vec![first(), last()]))]),
-        ("tie", vec![unknown(Int(30)), late()], Some(&sets), vec![lost("alpha")]),
-        ("unknown time", vec![late(), other(), unknown(Null)], Some(&sets), vec![lost("alpha"), lost("beta")]),
+            vec![("kx1", Observed::Read(vec![first(), last()]))]),
+        ("tie", vec![unknown(Int(30)), late()], Some(&sets), vec![lost("kx1")]),
+        ("unknown time", vec![late(), other(), unknown(Null)], Some(&sets), vec![lost("kx1"), lost("kx2")]),
         ("only unreadable key", vec![unknown(Int(30))], Some(&sets), vec![lost("")]),
-        ("only forgotten", vec![row("gone", Null, Null, Null, Int(2), Null)], Some(&sets), vec![]),
+        ("only forgotten", vec![row("idx6", Null, Null, Null, Int(2), Null)], Some(&sets), vec![]),
     ] {
-        let actual = observed_of("test-name", &rows, builds);
+        let actual = observed_of("testx", &rows, builds);
         assert_eq!(actual.len(), expected.len(), "{label}");
         for (key, result) in expected {
-            let found = actual.get(&("test-name".into(), key.into()));
-            match result {
-                Ok(records) => assert_eq!(found, Some(&Observed::Read(records)), "{label}: {key}"),
-                Err([id, field]) => {
-                    let Some(Observed::Missing(why)) = found else { panic!("{label}: {found:?}") };
-                    for token in ["test-name", key, id, field] {
-                        assert!(why.contains(token), "{label}: {token} absent from {why}");
-                    }
-                }
+            let found = actual.get(&("testx".into(), key.into()));
+            assert_eq!(found, Some(&result), "{label}: {key}");
+            if let Some(Observed::Missing(why)) = found {
+                let ids = rows.iter().filter_map(|row| match row.get("id") {
+                    Some(Text(id)) => Some(id.as_str()),
+                    _ => None,
+                });
+                assert!(ids.chain(["testx", key]).all(|token| token.is_empty() || !why.contains(token)), "{label}: {why}");
             }
         }
     }

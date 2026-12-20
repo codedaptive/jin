@@ -4,21 +4,18 @@ use ccsrv_db::persistence_kit::{StorageRow, TypedValue::{Int, Text}};
 
 #[test]
 fn build_from_version_set() {
-    let tools = r#"[["rustc","1"],["cjin","b"]]"#;
+    let tools = || Text(r#"[["rustc","1"],["cjin","b"]]"#.into());
     for (label, runner, pairs, expected) in [
-        ("build", Text("".into()), tools, Ok(Some("b"))),
-        ("missing pair", Text("".into()), r#"[["rustc","1"]]"#, Err("version set 7: no cjin pair")),
-        ("runner set", Text("cargo".into()), tools, Ok(None)),
-        ("invalid json", Text("".into()), "not json", Err("unreadable tools")),
-        ("invalid runner", Int(1), tools, Err("runner is not text")),
+        ("build", Text("".into()), tools(), Ok(Some("b".into()))),
+        ("missing pair", Text("".into()), Text(r#"[["rustc","1"]]"#.into()), Err("no cjin pair".into())),
+        ("runner set", Text("cargo".into()), tools(), Ok(None)),
+        ("invalid json", Text("".into()), Text("not json".into()), Err("unreadable tools".into())),
+        ("non-text tools", Text("".into()), Int(1), Err("unreadable tools".into())),
+        ("invalid runner", Int(1), tools(), Err("unreadable runner".into())),
     ] {
         let row = StorageRow {
-            values: [("runner".into(), runner), ("tools".into(), Text(pairs.into()))].into(),
+            values: [("runner".into(), runner), ("tools".into(), pairs)].into(),
         };
-        match (build(7, &row), expected) {
-            (Ok(actual), Ok(want)) => assert_eq!(actual.as_deref(), want, "{label}"),
-            (Err(why), Err(token)) => assert!(why.contains(token), "{label}: {why}"),
-            (actual, want) => panic!("{label}: got {actual:?}, expected {want:?}"),
-        }
+        assert_eq!(build(&row), expected, "{label}");
     }
 }
