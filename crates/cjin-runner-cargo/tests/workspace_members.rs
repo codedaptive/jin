@@ -49,6 +49,43 @@ fn package_roots_workspace_members() {
 }
 
 #[test]
+fn package_roots_nested_members() {
+    let dir = tempfile::tempdir().unwrap();
+    let top = dir.path();
+    fs::write(
+        top.join("Cargo.toml"),
+        "[workspace]\nmembers = ['crates/alpha', 'crates/alpha/sub']\n",
+    ).unwrap();
+    for (path, name) in [("crates/alpha", "alpha"), ("crates/alpha/sub", "sub"), ("crates/alpha/stray", "stray")] {
+        let package = top.join(path);
+        fs::create_dir_all(package.join("src")).unwrap();
+        fs::write(
+            package.join("Cargo.toml"),
+            format!("[package]\nname = '{name}'\nversion = '0.1.0'\nedition = '2021'\n"),
+        ).unwrap();
+        fs::write(package.join("src/lib.rs"), "").unwrap();
+    }
+
+    let rows: &[(&str, &[&str], &[&str])] = &[
+        ("nested member", &["crates/alpha"], &["crates/alpha", "crates/alpha/sub"]),
+        ("nested member also root", &["crates/alpha", "crates/alpha/sub"], &["crates/alpha", "crates/alpha/sub"]),
+    ];
+    let mut failed = Vec::new();
+    for (name, roots, expected) in rows {
+        let roots: Vec<String> = roots.iter().map(|root| (*root).to_string()).collect();
+        let actual = package_roots(top, &roots);
+        let expected: Vec<String> = expected.iter().map(|root| (*root).to_string()).collect();
+        if actual != Ok(expected.clone()) {
+            failed.push(*name);
+            eprintln!("FAIL {name}: expected {expected:?}, got {actual:?}");
+        } else {
+            eprintln!("PASS {name}");
+        }
+    }
+    assert_eq!(failed, Vec::<&str>::new());
+}
+
+#[test]
 fn workspace_members_listing() {
     let rows: &[(&str, &[&str])] = &[
         ("workspace root", &["."]),
