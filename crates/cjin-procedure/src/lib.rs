@@ -58,8 +58,10 @@ mod merge_attempt_tests;
 mod needs_features_line;
 #[cfg(test)]
 mod needs_features_line_tests;
+mod outcome_change;
 mod path_of;
 mod picked_input;
+mod prior;
 mod proved;
 mod prove;
 mod proven;
@@ -70,6 +72,7 @@ mod read_left_out;
 #[cfg(test)]
 mod read_left_out_tests;
 mod refuse_uncovered;
+mod replace_prior;
 mod replacements;
 mod report_plan;
 mod run_nodes;
