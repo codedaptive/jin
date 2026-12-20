@@ -1,3 +1,4 @@
+use super::observed_in::observed_in;
 use super::output_of::output_of;
 use super::predicates::*;
 use super::Database;
@@ -18,21 +19,21 @@ impl Observations for Database {
         }
         Ok(out)
     }
-    fn unsettled_among(&self, prefixes: &[String]) -> Result<std::collections::BTreeSet<String>, String> {
+    fn unsettled_among(&self, prefixes: &[String]) -> Result<BTreeSet<String>, String> {
         self.check("unsettled_among", std::time::Instant::now())?;
         if prefixes.is_empty() {
             return Ok(Default::default());
         }
         let test = || Column::new("observations", "test");
         self.read("unsettled_among", |store| {
-            let mut found = std::collections::BTreeSet::new();
+            let mut found = BTreeSet::new();
             for batch in prefixes.chunks(PREFIXES_AT_ONCE) {
-                let among = batch.iter().map(|prefix| StoragePredicate::And(vec![
+                let among = StoragePredicate::Or(batch.iter().map(|prefix| StoragePredicate::And(vec![
                     StoragePredicate::Gte(test(), TypedValue::Text(prefix.clone())),
                     StoragePredicate::Lt(test(), TypedValue::Text(format!("{prefix}{}", char::MAX))),
-                ])).collect();
+                ])).collect());
                 let candidates = StoragePredicate::And(vec![
-                    StoragePredicate::Or(among),
+                    among.clone(),
                     StoragePredicate::Neq(Column::new("observations", "outcome"), TypedValue::Text("pass".into())),
                     StoragePredicate::Eq(Column::new("observations", "forgotten"), TypedValue::Int(0)),
                 ]);
@@ -42,6 +43,12 @@ impl Observations for Database {
                         output_of(store, &text_of(row, "id")).map(|r| r.unwrap_or_default())
                     })? {
                         found.insert(text_of(row, "test"));
+                    }
+                }
+                let rows = store.query("observations", Some(&among), &[], None, None).map_err(Db::kit)?;
+                for ((test, _), result) in observed_in(store, &rows, self.1 >= super::RETENTION)? {
+                    if matches!(result, Observed::Missing(_)) {
+                        found.insert(test);
                     }
                 }
             }
@@ -102,17 +109,7 @@ impl Database {
         self.read("observations_of", |store| {
             let which = eq("observations", "test", test);
             let rows = store.query("observations", Some(&which), &[], None, None).map_err(Db::kit)?;
-            let retained = self.1 >= super::RETENTION;
-            let ids: BTreeSet<_> = rows.iter().filter_map(|row| match row.get("versions") {
-                Some(TypedValue::Int(id)) if *id != 0 => Some(*id),
-                _ => None,
-            }).collect();
-            let sets = if retained && !ids.is_empty() {
-                super::builds_of::builds_of(store, &ids)?
-            } else {
-                HashMap::new()
-            };
-            Ok(super::observed_of::observed_of(test, &rows, retained.then_some(&sets)))
+            observed_in(store, &rows, self.1 >= super::RETENTION)
         }).map_err(|e| self.failure("observations_of", e))
     }
 }
