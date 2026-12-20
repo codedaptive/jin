@@ -39,6 +39,7 @@ pub(crate) fn run_traced_macos(spec: &RunSpec, clean: &CleanRun) -> Measured<Tra
     let existing = value("DYLD_INSERT_LIBRARIES");
     traced.cmd.env.extend(trace_env(&folder.join(LIBRARY), &reports, existing.as_deref()));
     traced.cmd.env.push(("JIN_ROOT_PARENT".into(), std::process::id().to_string().into()));
+    traced.cmd.env_remove.push("JIN_BUILT".into());
     let mut leftovers = Vec::new();
     let since = SystemTime::now();
     let Measured { run: report, other_load } = run_clean_watched(&traced, clean, |spec, child, start| {
