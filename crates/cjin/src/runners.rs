@@ -72,6 +72,7 @@ impl cjin_procedure::Runners for Runners<'_> {
 
     fn finish(&self) {
         self.cargo.finish_builds();
+        self.swift.finish_builds();
     }
 
     fn notes(&self) -> Vec<String> {
@@ -96,3 +97,7 @@ mod with_base;
 #[cfg(test)]
 #[path = "runners_tests.rs"]
 mod runners_tests;
+
+#[cfg(test)]
+#[path = "runners_finish_tests.rs"]
+mod runners_finish_tests;

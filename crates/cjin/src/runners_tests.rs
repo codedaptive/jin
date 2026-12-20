@@ -31,7 +31,7 @@ impl RowSource for Walk {
     fn changed_since(&self, _: &[Row], _: SystemTime) -> Option<String> { None }
 }
 
-struct NoTing;
+pub(super) struct NoTing;
 
 impl Ting for NoTing {
     fn test_files(&self) -> Result<Vec<TestFile>, TingError> { Err(TingError::Other("offline".into())) }
