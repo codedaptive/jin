@@ -70,8 +70,17 @@ fn workspace_cache(state: &Path) -> PathBuf {
 }
 
 #[test]
-fn doc_gap_rebuild_keeps_results_and_preserves_the_base_cache() {
-    for persistent in [false, true] {
+fn a_doc_gap_closed_by_the_rebuild_leaves_the_cache_unchanged() {
+    doc_gap(false)
+}
+
+#[test]
+fn a_doc_gap_left_after_the_rebuild_keeps_the_result_for_every_tracked_file() {
+    doc_gap(true)
+}
+
+fn doc_gap(persistent: bool) {
+    {
         let dir = tempfile::tempdir().unwrap();
         let top = dir.path().canonicalize().unwrap().join("repo");
         let state = dir.path().join("state");
