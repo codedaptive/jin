@@ -51,11 +51,12 @@ impl Default for Memory {
 impl Store for Memory {}
 impl Observations for Memory {
     fn save_runs(&self, runs: &[SavedRun]) -> Result<Vec<String>, String> {
-        self.save_runs_made_with(runs, "", &[])
+        self.save_runs_made_with(runs, "", &[("cjin".into(), cjin_rows::jin_build().into())])
     }
     fn save_runs_made_with(&self, runs: &[SavedRun], runner: &str, tools: &[Key]) -> Result<Vec<String>, String> {
         self.access("save_runs", false, |state| {
-            let made = state.version(runner, tools);
+            let made = if runner.is_empty() { None } else { state.version(runner, tools) };
+            let cjin = tools.iter().find(|(name, _)| name == "cjin").map(|(_, build)| build.clone());
             let mut ids = Vec::with_capacity(runs.len());
             let mut groups = Vec::new();
             for run in runs {
@@ -71,7 +72,7 @@ impl Observations for Memory {
                     state.groups.insert(group, members.to_vec());
                 }
                 let id = time.to_string();
-                let obs = Observation { id: id.clone(), outcome: run.outcome.into() };
+                let obs = Observation { id: id.clone(), outcome: run.outcome.into(), cjin: cjin.clone() };
                 state.runs.entry(key).or_default().push((obs, false, run.output.into(), made.clone()));
                 ids.push(id);
             }

@@ -63,7 +63,7 @@ impl Observations for Database {
     }
 
     fn save_runs(&self, runs: &[SavedRun]) -> Result<Vec<String>, String> {
-        self.save_runs_made_with(runs, "", &[])
+        self.save_runs_made_with(runs, "", &[("cjin".into(), cjin_rows::jin_build().into())])
     }
 
     fn save_runs_made_with(&self, runs: &[SavedRun], runner: &str, tools: &[(String, String)]) -> Result<Vec<String>, String> {
@@ -108,9 +108,15 @@ impl Database {
         self.read("observations_of", |store| {
                 let mut out: HashMap<(String, String), Vec<Observation>> = HashMap::new();
                 let mut rows = store.query("observations", which, &[], None, None).map_err(Db::kit)?;
+                rows.retain(|row| int_of(row, "forgotten") == 0);
+                let ids = rows.iter().map(|row| int_of(row, "versions")).filter(|&id| id != 0).collect();
+                let builds = super::builds_of::builds_of(store, &ids)?;
                 rows.sort_by_key(|r| int_of(r, "time"));
-                for row in rows.into_iter().filter(|row| int_of(row, "forgotten") == 0) {
-                    let observation = Observation { id: text_of(&row, "id"), outcome: text_of(&row, "outcome") };
+                for row in rows {
+                    let observation = Observation {
+                        id: text_of(&row, "id"), outcome: text_of(&row, "outcome"),
+                        cjin: builds.get(&int_of(&row, "versions")).cloned(),
+                    };
                     out.entry((text_of(&row, "test"), text_of(&row, "key"))).or_default().push(observation);
                 }
                 Ok(out)
