@@ -301,3 +301,21 @@ fn simultaneous_builds_place_one_whole_cache() {
     }));
     assert!(cache.join(&sha).join(".cjin-origin").is_file());
 }
+
+#[test]
+fn build_removes_idle_working_folders() {
+    if rerun_with_cargo("build_removes_idle_working_folders") { return; }
+    let dir = tempfile::tempdir().unwrap();
+    let (a, _, state, sha) = fixture(dir.path());
+    let store = Memory::default();
+    let idle = state.join("cargo-work/idle");
+    fs::create_dir_all(&idle).unwrap();
+    fs::write(idle.join(".cjin-folder"), a.to_str().unwrap()).unwrap();
+    let lock = fs::File::create(idle.join(".cjin-lock")).unwrap();
+    let old = std::time::SystemTime::now() - Duration::from_secs(25 * 60 * 60);
+    lock.set_modified(old).unwrap();
+    drop(lock);
+    build(&a, &state, Some(&sha), Some(&store));
+    assert!(!idle.exists(), "idle working folder remains");
+    assert_eq!(work_folders(&state, &a).len(), 1);
+}
