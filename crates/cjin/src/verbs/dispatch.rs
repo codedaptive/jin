@@ -39,16 +39,7 @@ fn run_verb(args: &[String]) -> i32 {
 }
 
 fn version(with_usage: bool) -> i32 {
-    crate::answer::answer(&version_text(cjin_rows::jin_build(), with_usage), 0)
-}
-
-pub(super) fn version_text(build: &str, with_usage: bool) -> String {
-    let mut text = format!("{build}\n");
-    if with_usage {
-        text.push_str(USAGE);
-        text.push('\n');
-    }
-    text
+    crate::answer::answer(&super::version_text::version_text(cjin_rows::jin_build(), with_usage), 0)
 }
 
 fn usage(why: &str, help: &str) -> i32 {

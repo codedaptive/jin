@@ -1,8 +1,6 @@
 mod command_error;
 mod declared_now;
 mod dispatch;
-#[cfg(test)]
-mod dispatch_tests;
 mod forget;
 mod held_open_said;
 #[cfg(test)]
@@ -61,6 +59,9 @@ mod ting_fault_tests;
 mod unlisted_line;
 #[cfg(test)]
 mod unlisted_line_tests;
+mod version_text;
+#[cfg(test)]
+mod version_text_tests;
 mod zone_code;
 #[cfg(test)]
 mod zone_code_tests;

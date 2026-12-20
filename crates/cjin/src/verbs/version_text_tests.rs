@@ -1,5 +1,5 @@
 // codechi:test zut
-use super::dispatch::version_text;
+use super::version_text::version_text;
 use super::help::USAGE;
 
 #[test]
