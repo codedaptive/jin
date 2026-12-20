@@ -93,7 +93,7 @@ impl Artifacts {
                 let target = self.targets.iter().find(|dir| {
                     (file.starts_with(dir) && !evaluator.private(&file)) || (path.starts_with(dir) && !evaluator.private(&path))
                 });
-                if !private_bin && target.is_none() && !self.candidates.contains_key(&file) { continue; }
+                if !private_bin && target.is_none() && (!self.candidates.contains_key(&file) || writes.contains(&file)) { continue; }
                 trace.reads.remove(&path);
                 if target.is_some_and(|dir| super::doctest::bookkeeping(self, &trace, &launched, dir, &path, &file)) {
                     continue;

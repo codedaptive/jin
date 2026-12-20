@@ -1,5 +1,4 @@
-use super::{build_level_rows, cargo_graph::{cargo_graph, Compilation}, Cargo, RunError, TestCase, TestRun};
-use super::{home::Home, program_owner::program_owner};
+use super::{program_owner::program_owner, Cargo, RunError, TestCase, TestRun};
 use cjin_rows::Row;
 use std::collections::BTreeSet;
 
@@ -28,7 +27,7 @@ impl Cargo<'_> {
     }
 
     pub(super) fn learn_inputs(&self, run: &mut TestRun, cases: &[&TestCase], root: &str, new: &BTreeSet<String>) -> Result<(), RunError> {
-        built_from(run, root, self.program_inputs(new));
+        built_from(run, root, self.program_inputs(new, cases));
         if let Err(error) = self.prepare(root, new) {
             let reason = match error {
                 RunError::Pending { message, .. } | RunError::Fatal(message) => message,
@@ -44,7 +43,7 @@ impl Cargo<'_> {
         Ok(())
     }
 
-    fn program_inputs(&self, programs: &BTreeSet<String>) -> Vec<Row> {
+    fn program_inputs(&self, programs: &BTreeSet<String>, cases: &[&TestCase]) -> Vec<Row> {
         let mut rows = Vec::new();
         for program in programs {
             let outputs = self.outputs.lock().unwrap_or_else(|e| e.into_inner());
@@ -55,17 +54,13 @@ impl Cargo<'_> {
                     rows.extend(inputs);
                     continue;
                 }
+            } else if program_owner(program).is_some_and(|owner| !self.outside.lock().unwrap_or_else(|e| e.into_inner()).contains(owner)) {
+                let ids = cases.iter().map(|case| case.id.as_str()).collect::<Vec<_>>().join(", ");
+                self.notes.lock().unwrap_or_else(|e| e.into_inner()).insert(format!(
+                    "{program} (inputs not known): results cover every tracked file for {ids}"
+                ));
             }
-            let Some(owner) = program_owner(program) else { continue };
-            let meta = match self.home_of(owner) {
-                Ok(Home::Root) => self.workspace_meta(owner),
-                Ok(Home::Built { root, .. }) => self.workspace_meta(&root),
-                Ok(Home::Unknown) | Err(_) => continue,
-            };
-            rows.extend(meta
-                .and_then(|meta| cargo_graph(self, &meta, owner, Compilation::Product { dev: false }, None))
-                .map(|(graph, _)| graph).unwrap_or_default());
-            rows.extend(build_level_rows(&self.ctx, owner));
+            rows.extend(cjin_execution::widest_cover(&self.ctx));
         }
         rows
     }
