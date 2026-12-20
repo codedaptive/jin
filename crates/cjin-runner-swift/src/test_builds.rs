@@ -15,12 +15,15 @@ mod place;
 mod cached_build;
 #[path = "fill.rs"]
 mod fill;
+#[path = "end_call.rs"]
+mod end_call;
 
 struct Slot {
     path: PathBuf,
     _lock: cjin_runner::HeldLock,
     started: String,
     origin: Option<Record>,
+    pending: Option<Record>,
 }
 
 pub struct TestBuilds {

@@ -117,7 +117,7 @@ esac"#,
     assert!(staged.is_dir(), "another writer's staging path was disturbed");
     let doc = run(1);
     let traced = tracer.calls.lock().unwrap();
-    assert_eq!(&traced[1].args[5..], ["1)", "--skip=11)"]);
+    assert_eq!(&traced[1].args[4..], ["-p", "a", "--", "1)", "--skip=11)"]);
     let checks = evaluator.now(WT, "a/src/checks.rs");
     let guide = evaluator.now(WT, "a/guide.md");
     assert!(!unit.rows.contains(&checks) && !unit.rows.contains(&guide), "what the test is built from is among what it read (ruling 69)");
@@ -134,7 +134,7 @@ esac"#,
         [
             format!("metadata --format-version 1 --filter-platform test-target --manifest-path {path}"),
             format!("build --profile test --tests --bins --examples --keep-going --message-format=json --manifest-path {path} -p a"),
-            format!("test --doc --no-fail-fast --manifest-path {path} -p alpha -- --list --format terse"),
+            format!("test --doc --message-format=json --manifest-path {} -p a -- --list --format terse", manifest.display()),
             format!("build --profile test --tests --bins --examples --keep-going --message-format=json --manifest-path {path} -p b"),
         ]
     );

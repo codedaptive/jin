@@ -11,11 +11,15 @@ mod fill_target;
 mod key;
 mod origin;
 mod place_cache;
+mod end_call;
 mod rebase_dep_info;
 mod started_line;
 mod with_base;
 mod absent_untracked;
 mod artifacts;
+mod recopied_by_cargo;
+#[cfg(test)]
+mod recopied_by_cargo_tests;
 mod forget_rebuilt;
 mod call_store;
 mod file;
@@ -25,6 +29,9 @@ mod stored_file;
 #[cfg(test)]
 #[path = "stored_file_tests.rs"]
 mod stored_file_tests;
+mod discard;
+#[cfg(unix)]
+mod still_locked;
 mod sweep_work;
 mod target_lock;
 mod work_folder;
@@ -46,6 +53,7 @@ mod candidates;
 mod producer_error;
 mod products;
 mod rebuild;
+mod trace_build;
 mod provenance;
 mod owner;
 mod unit_reads;
@@ -63,6 +71,7 @@ mod selection;
 mod prepare;
 mod program_owner;
 mod rebuild_once;
+mod kept_edited;
 mod kept_failures;
 mod place;
 mod choose;
@@ -93,6 +102,12 @@ mod target_src_tests;
 mod listing_names;
 #[cfg(test)]
 mod listing_names_tests;
+mod build_once;
+mod build_traced;
+mod doc_build;
+mod doc_env;
+#[cfg(test)]
+mod doc_env_tests;
 mod doctest;
 mod library;
 mod libtest_args;
@@ -103,7 +118,6 @@ mod plan_runs;
 mod run_part;
 mod links;
 mod root_reads;
-mod list_doctests;
 mod pinned_elsewhere;
 mod rows_from_dep_info;
 mod no_wrappers;
@@ -113,12 +127,16 @@ mod run_cargo;
 mod run_command;
 mod wrappers;
 mod runner_for_cargo;
-mod toolchain_env;
-#[cfg(test)]
-mod toolchain_env_tests;
+mod run_bin;
+mod sweep_bin;
 mod validated_copy;
 mod workspace_meta;
+mod workspace;
+mod workspace_packages;
 mod off_by_default;
+mod is_gone;
+mod package_targets;
+mod cargo_test_runs;
 mod package_of;
 mod packages;
 mod roots;
@@ -134,13 +152,16 @@ use rows_from_dep_info::rows_from_dep_info;
 use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
-use toolchain_env::toolchain_env;
-use validated_copy::validated_copy;
+use validated_copy::{toolchain_env, validated_copy};
+type DocBuild = (Vec<String>, Result<(Vec<(String, String)>, String), String>);
+type DocBuilds = HashMap<String, (String, Result<DocBuild, String>)>;
 pub struct Cargo<'a> {
+    doc_builds: Mutex<DocBuilds>,
     ctx: Execution<'a>,
     reads: Option<&'a (dyn cjin_store::BuildReads + Sync)>,
     store: call_store::CallStore,
     outputs: Mutex<artifacts::Artifacts>,
+    run_bin: Mutex<Option<(PathBuf, cjin_runner::HeldLock)>>,
     parallel: std::sync::atomic::AtomicBool,
     access: std::sync::RwLock<()>,
     rebuilt: Mutex<BTreeSet<String>>,
@@ -152,6 +173,7 @@ pub struct Cargo<'a> {
     placed: Mutex<HashMap<String, String>>,
     modules: Mutex<BTreeSet<String>>,
     slot: Mutex<HashMap<PathBuf, PathBuf>>,
+    pending: Mutex<HashMap<PathBuf, origin::Origin>>,
     base: Option<String>,
     started: Mutex<bool>,
     notes: Mutex<BTreeSet<String>>,
@@ -161,7 +183,7 @@ pub struct Cargo<'a> {
 }
 impl<'a> Cargo<'a> {
     pub fn new(ctx: Execution<'a>) -> Self {
-        Self { ctx, base: None, started: Mutex::new(false), parallel: Default::default(), access: Default::default(), reads: None, store: Default::default(), outputs: Mutex::default(), builds: Mutex::default(), rebuilt: Mutex::default(), metadata: Mutex::default(), listing_only: false, ting: None, ting_failed: Default::default(), placed: Mutex::default(), modules: Mutex::default(), slot: Mutex::default(), notes: Mutex::default(), protected: Mutex::default(), compiled: Mutex::default(), places_loaded: Mutex::default() }
+        Self { ctx, doc_builds: Mutex::default(), base: None, started: Mutex::new(false), parallel: Default::default(), access: Default::default(), reads: None, store: Default::default(), outputs: Mutex::default(), run_bin: Mutex::default(), builds: Mutex::default(), rebuilt: Mutex::default(), metadata: Mutex::default(), listing_only: false, ting: None, ting_failed: Default::default(), placed: Mutex::default(), modules: Mutex::default(), slot: Mutex::default(), pending: Mutex::default(), notes: Mutex::default(), protected: Mutex::default(), compiled: Mutex::default(), places_loaded: Mutex::default() }
     }
     /// Use the repository's compilation evidence for harnesses and products alike.
     pub fn with_build_reads(mut self, reads: &'a (dyn cjin_store::BuildReads + Sync)) -> Self {

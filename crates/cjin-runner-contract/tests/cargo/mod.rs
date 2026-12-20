@@ -6,10 +6,12 @@ use std::{env, fs, path::Path};
 use tracer_fake::Fake;
 
 mod builds_from;
+mod doc_build_once;
 mod required_features;
 mod review_k12;
 mod review_k13;
 mod untracked;
+mod zit_mounted;
 
 const DOC: &str = "r:sample/doc/lib::src/lib.rs - answer (line 1)";
 const ID: &str = "r:sample/unit/sample::one";
@@ -19,6 +21,7 @@ const LIB: &str = r#"/// ```
 pub fn answer() -> i32 { 42 }
 #[test]
 fn one() {
+    std::io::Write::write_all(&mut std::io::stdout(), b"skip: needs git 2.46.0 first on PATH\n").unwrap();
     let dir = std::env::current_dir().unwrap();
     assert_eq!(dir, std::path::Path::new(&std::env::var_os("CARGO_MANIFEST_DIR").unwrap()));
     assert_eq!(std::env::current_exe().unwrap().parent().unwrap(), dir.parent().unwrap().join("state/bin"));
@@ -167,10 +170,16 @@ fn validated_copy_and_doctest_commands(ctx: Execution) {
         assert_eq!(call.tools.as_deref(), ctx.tools);
     }
     let copy = Path::new(&calls[0].program);
-    assert_eq!(copy.parent().unwrap(), ctx.state.join("bin"));
+    let run = copy.parent().unwrap();
+    assert_eq!(run.parent().unwrap(), ctx.state.join("bin"));
+    assert!(run.file_name().unwrap().as_encoded_bytes().starts_with(b"run-"));
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(copy.metadata().unwrap().permissions().mode() & 0o777, 0o555);
+    }
     let bytes = fs::read(copy).unwrap();
-    let suffix = format!("-{}", &cjin_rows::blob_id(&bytes)[..16]);
-    let original = copy.file_name().unwrap().to_str().unwrap().strip_suffix(&suffix).unwrap();
+    let original = copy.file_name().unwrap().to_str().unwrap();
     let meta = runner.workspace_meta("sample").unwrap();
     let target = Path::new(meta["target_directory"].as_str().unwrap());
     assert_eq!(target.parent().unwrap(), ctx.state.join("cargo-work"));
@@ -179,18 +188,18 @@ fn validated_copy_and_doctest_commands(ctx: Execution) {
     assert!(copy.metadata().unwrap().permissions().readonly());
     assert_eq!(calls[0].args, ["one", "--exact", "--include-ignored", "--test-threads=1"]);
     assert_eq!(calls[0].cwd, top.join("sample"));
-    let homes: Vec<(String, String)> = [("CARGO_HOME", ".cargo"), ("RUSTUP_HOME", ".rustup")]
-        .map(|(key, default)| (key.into(), env::var(key).unwrap_or_else(|_| format!("{}/{default}", env::var("HOME").unwrap()))))
-        .into();
-    let manifest = ("CARGO_MANIFEST_DIR".to_string(), top.join("sample").display().to_string());
-    assert_eq!(calls[0].env, [vec![manifest], homes.clone()].concat());
+    assert_eq!(calls[0].env, [("CARGO_MANIFEST_DIR".into(), top.join("sample").display().to_string())]);
     assert_eq!(calls[1].program, env!("CARGO"));
     assert_eq!(&calls[1].cwd, top);
-    assert_eq!(calls[1].args, ["test", "--doc", "--manifest-path", top.join("sample/Cargo.toml").to_str().unwrap(), "--", "1)"]);
+    let manifest = top.join("sample/Cargo.toml");
+    let package = meta["packages"].as_array().unwrap().iter()
+        .find(|p| p["manifest_path"].as_str() == manifest.to_str()).unwrap()["id"].as_str().unwrap();
+    assert_eq!(calls[1].args, ["test", "--doc", "--manifest-path", manifest.to_str().unwrap(), "-p", package, "--", "1)"]);
     assert!(calls[1].env.contains(&("CARGO_TARGET_DIR".into(), target.display().to_string())));
     assert!(calls[1].env.contains(&("CARGO_INCREMENTAL".into(), "0".into())));
-    for home in homes {
-        assert!(calls[1].env.contains(&home));
+    for (key, default) in [("CARGO_HOME", ".cargo"), ("RUSTUP_HOME", ".rustup")] {
+        let expected = env::var(key).unwrap_or_else(|_| format!("{}/{default}", env::var("HOME").unwrap()));
+        assert!(calls[1].env.contains(&(key.into(), expected)));
     }
 }
 

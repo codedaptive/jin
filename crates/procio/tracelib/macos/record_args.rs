@@ -11,7 +11,7 @@ use crate::path_base::{descriptor_path, path_base};
 use crate::started_by_test::started_by_test;
 use crate::substitute::{caller_args, Substitute};
 use crate::sys::{AT_FDCWD, O_CLOEXEC, O_EVTONLY};
-use crate::write_read::write_read;
+use crate::write_record::write_record;
 
 pub(crate) fn record_args(
     config: &Config, asked: *const c_char, sub: Option<&Substitute>, argv: *const *const c_char,
@@ -75,7 +75,7 @@ fn record_file(config: &Config, start: Option<&[u8]>, path: &[u8]) {
         _ => path_base(AT_FDCWD, &path),
     };
     match base {
-        Some(base) => write_read(config, b'R', &base, path.as_bytes()),
+        Some(base) => write_record(config, b'R', &[&base, path.as_bytes()]),
         None => config.lost(),
     }
 }
