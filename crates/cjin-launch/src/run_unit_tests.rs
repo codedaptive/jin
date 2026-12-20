@@ -18,13 +18,11 @@ fn run_unit_saves_each_run_before_the_next_launch() {
     let partial = || Err(RunError::Partial(vec![Some(run("fail")), None]));
     let retry_both = || Err(RunError::Partial(vec![None, None]));
     let pass = || Ok(vec![TestRun { reason: Some(Reason::Reported), ..run("pass") }]);
-    let killed = TestRun {
-        reason: Some(Reason::Signal("SIGKILL".into())), why: "signal 9".into(), ..run("error")
-    };
     for (label, count, script, expected) in [
         ("both retries pass", 2, vec![retry_both(), pass(), pass()],
             "run a,b; run a; save a:pass:reported; run b; save b:pass:reported"),
-        ("second retry killed", 2, vec![retry_both(), pass(), Ok(vec![killed])],
+        ("second retry killed", 2, vec![retry_both(), pass(),
+            Err(RunError::no_result(&cases[1].id, Reason::Signal("SIGKILL".into())))],
             "run a,b; run a; save a:pass:reported; run b; save b:error:signal SIGKILL"),
         ("partial", 2, vec![partial(), Ok(vec![run("pass")])],
             "run a,b; save a:fail; run b; save b:pass"),
@@ -50,6 +48,7 @@ fn run_unit_saves_each_run_before_the_next_launch() {
                     },
                     Some(Err(RunError::Fatal(_))) => "fatal".into(),
                     Some(Err(RunError::Bounded { kept, .. })) if kept.is_empty() => "bounded".into(),
+                    Some(Err(RunError::Unknown { reason, .. })) => format!("error:{reason}"),
                     Some(Err(_)) => panic!("{label}: unexpected error"),
                     None => "none".into(),
                 };
