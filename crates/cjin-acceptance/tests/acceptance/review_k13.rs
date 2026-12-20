@@ -187,6 +187,25 @@ fn tests_for_reads_declared_levels_from_the_file() {
 }
 
 #[test]
+fn tests_for_takes_the_product_flag_from_a_held_placement() {
+    let repo = crate_a();
+    raw(&repo, "crates/a/src/lib.rs", "pub fn one() -> i32 {\n    1\n}\n\n#[cfg(test)]\nmod check;\n");
+    let test = "use super::*;\n\n#[test]\nfn one_is_still_one() {\n    assert_eq!(one(), 1);\n}\n";
+    raw(&repo, "crates/a/src/check.rs", &format!("// codechi:test zit\n{test}"));
+    repo.commit();
+    repo.text(&["prove", "--level", "zit", "--full", "--because", "first"], 0);
+    raw(&repo, "crates/a/src/check.rs", test);
+    let out = repo.cjin_as_is(&["tests-for", "crates/a/src/lib.rs", "--level", "zut", "--json"]).output().unwrap();
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    let json = String::from_utf8_lossy(&out.stdout);
+    let parsed: serde_json::Value = serde_json::from_str(json.trim()).unwrap();
+    let found = parsed["tests"].as_array().unwrap().iter().find(|t| t["test"].as_str().unwrap_or("").ends_with("one_is_still_one"))
+        .unwrap_or_else(|| panic!("{json}{}", String::from_utf8_lossy(&out.stderr)));
+    assert_eq!(found["level"], "zut", "{json}");
+    assert_eq!(found["levels"], serde_json::json!(["zut", "rit"]), "{json}");
+}
+
+#[test]
 fn tests_for_leaves_out_and_counts_tests_whose_file_is_not_stored() {
     let repo = crate_a();
     raw(&repo, "crates/a/src/lib.rs", "mod value;\npub use value::one;\n#[cfg(test)]\ninclude!(\"cases.inc\");\n");

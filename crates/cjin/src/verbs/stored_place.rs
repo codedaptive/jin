@@ -16,7 +16,7 @@ pub(crate) fn stored_place(
     };
     let product = match &case.kind {
         TestKind::Cargo { kind: k, .. } if k == "doc" => true,
-        TestKind::Cargo { kind: k, .. } if k == "unit" || k == "bin" => !kind.is_test_module(&file),
+        TestKind::Cargo { kind: k, .. } if k == "unit" || k == "bin" => !kind.stored_is_test_module(&file),
         _ => false,
     };
     Ok(Some((file, product)))
