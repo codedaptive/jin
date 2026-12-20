@@ -298,6 +298,27 @@ fn wide_zut_skips_untouched_zone_declarations() {
 }
 
 #[test]
+fn wide_keeps_a_declared_level_above_the_asked_one() {
+    let mut failures = Vec::new();
+    for zone in [None, Some("a")] {
+        let mut repo = Repo::new();
+        repo.edit("a/src.py", "2");
+        repo.states.insert("a/test_high.py".into(), "1".into());
+        repo.base.insert("a/test_high.py".into(), "1".into());
+        repo.declared.push(("a/test_high.py".into(), "rit".into()));
+        repo.outcomes.insert("py:a/test_high.py::test_high".into(), "pass".into());
+        repo.ting_fails = Some((Fresh, NotReady(NotReady::Missing)));
+        let (report, result) = repo.prove("zit", zone, false, false);
+        let ran = ran(&report);
+        if result.is_err() || report.wide.is_none() || ran.contains(&"py:a/test_high.py::test_high".to_string())
+            || !ran.contains(&"py:a/test_two.py::test_two".to_string()) {
+            failures.push(format!("zone {zone:?}: ran {ran:?}; {result:?}; {}", report.text()));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
 fn wide_reports_an_unlisted_level_from_the_file() {
     let mut repo = Repo::new();
     repo.edit("a/test_one.py", "2");
