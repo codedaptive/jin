@@ -8,6 +8,7 @@ pub(crate) fn stop_ending(stop: Option<Stop>, reason: &str, report: &mut Report)
             *report = Report::default();
             report.exit = 5;
             report.total_unknown = true;
+            report.stopped = true;
             report.not_run.push(format!("Jin was told to stop; 0 runs ended. Run the same command again to do the work. {reason}"));
             Some(Ok(Proved::default()))
         }

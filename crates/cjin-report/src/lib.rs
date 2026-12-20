@@ -8,6 +8,8 @@ pub use bound_message::bound_message;
 mod json;
 mod skipped;
 #[cfg(test)]
+mod finish_tests;
+#[cfg(test)]
 mod full_set_tests;
 #[cfg(test)]
 mod json_tests;
@@ -97,6 +99,7 @@ pub struct Report {
     pub planned: Vec<String>,
     pub plan: bool,
     pub total_unknown: bool,
+    pub stopped: bool,
 }
 
 fn result_id(id: &str) -> Option<&str> {

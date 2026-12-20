@@ -134,6 +134,7 @@ fn attempt(
         }
         report.findings.push(error.strip_prefix(TING).unwrap_or(&error).to_owned());
         report.total_unknown = true;
+        report.stopped = true;
     }
     report.remaining = report.pending.len();
     report.inventory = report.answered.len() + report.held + report.ran.len() + report.pending.len();

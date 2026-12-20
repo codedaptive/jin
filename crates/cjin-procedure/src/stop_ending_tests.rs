@@ -21,6 +21,7 @@ fn stop_ending_distinguishes_stops_from_unreadiness() {
                 assert_eq!(proved.launched, 0);
                 assert_eq!(report.exit, 5);
                 assert!(report.total_unknown);
+                assert!(report.stopped);
                 assert_eq!(report.not_run, [message]);
             }
             (actual, expected) => panic!("{reason}: expected {expected:?}, got {actual:?}"),
