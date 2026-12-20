@@ -78,31 +78,73 @@ fn list_reports_listing_deadline_when_unbounded() {
 
 #[test]
 fn list_collected_keeps_good_tests_and_reports_broken_files() {
-    let files = ["sample/test_broken.py", "sample/test_ok.py"];
-    fixture("pytest", &files, |ctx| {
+    let files = [
+        ("sample/test_broken.py", "import no_such_module_xyz\n"),
+        ("sample/test_ok.py", "def test_ok(): pass\n"),
+        ("sample/test_letters.py", "from labx.letters import letters\ndef test_letters(): assert letters() == 1\n"),
+        ("sample/test_letters_untracked.py", "from laby.letters import letters\ndef test_letters(): assert letters() == 1\n"),
+        ("labx/__init__.py", ""),
+        ("labx/codes.py", "BASES = 1\n"),
+        ("labx/letters.py", "from .codes import BASES, FINDER_PREFIX\ndef letters(): return BASES\n"),
+    ];
+    fixture("pytest", &files.map(|(path, _)| path), |ctx| {
         let top = ctx.evaluator.top();
-        std::fs::write(top.join(files[0]), "import no_such_module_xyz\n").unwrap();
-        std::fs::write(top.join(files[1]), "def test_ok(): pass\n").unwrap();
+        std::fs::create_dir(top.join("labx")).unwrap();
+        std::fs::create_dir(top.join("laby")).unwrap();
+        for (path, text) in files {
+            std::fs::write(top.join(path), text).unwrap();
+        }
+        for (path, text) in [
+            ("laby/__init__.py", ""),
+            ("laby/codes.py", "BASES = 1\n"),
+            ("laby/letters.py", "from .codes import BASES, FINDER_PREFIX\ndef letters(): return BASES\n"),
+        ] {
+            std::fs::write(top.join(path), text).unwrap();
+        }
         let runner = Pytest::new(ctx);
         let config = &ctx.config.runners[0];
-        let rows: &[(&str, &[&str])] = &[
-            ("sample", &["r:sample/test_ok.py::test_ok"]),
-            ("sample/test_broken.py", &[]),
+        let rows: &[(&str, &[&str], usize)] = &[
+            ("sample", &["r:sample/test_ok.py::test_ok"], 3),
+            ("sample/test_broken.py", &[], 1),
         ];
-        for (root, expected) in rows {
+        for (root, expected, count) in rows {
             let (discovery, uncollected) = runner.list_collected(config, root).unwrap();
             assert_eq!(discovery.tests, *expected, "{root}");
-            assert_eq!(uncollected.len(), 1, "{root}");
-            assert_eq!(uncollected[0].path, "sample/test_broken.py", "{root}");
-            assert!(uncollected[0].output.contains("no_such_module_xyz"), "{root}: {}", uncollected[0].output);
+            assert_eq!(uncollected.len(), *count, "{root}");
+            let broken = uncollected.iter().find(|file| file.path == "sample/test_broken.py").unwrap();
+            assert!(broken.output.contains("no_such_module_xyz"), "{root}: {}", broken.output);
         }
         let case = TestCase::parse("r:sample/test_ok.py::test_ok", config).unwrap();
         let result = runner.run(&case).unwrap();
         assert_eq!(result.outcome, "pass", "{}\n{}", result.why, result.output);
-        match runner.list(config, "sample") {
-            Err(ListingError::Pending { message, .. }) => assert!(message.contains("sample/test_broken.py"), "{message}"),
-            Err(error) => panic!("expected Pending, got {error:?}"),
-            Ok(discovery) => panic!("expected Pending, got {:?}", discovery.tests),
+        let rows = [
+            ("sample", Some("sample/test_broken.py"), None),
+            ("sample/test_letters.py", None, Some(true)),
+            ("sample/test_letters_untracked.py", None, Some(false)),
+        ];
+        let mut failures = Vec::new();
+        for (root, named, keep_reads) in rows {
+            let problem = match runner.list(config, root) {
+                Err(ListingError::Pending { message, reads, .. }) => {
+                    if named.is_some_and(|path| !message.contains(path)) {
+                        Some(format!("{root}: Pending message did not name {}", named.unwrap()))
+                    } else {
+                        match (keep_reads, reads) {
+                            (None, _) | (Some(false), None) => None,
+                            (Some(true), Some(rows)) if ["labx/letters.py", "labx/codes.py"].iter().all(|path|
+                                rows.iter().any(|row| row.kind == cjin_rows::WT && row.name == *path)) => None,
+                            _ => Some(format!("{root}: Pending reads did not match the contract")),
+                        }
+                    }
+                }
+                Err(error) => Some(format!("{root}: expected Pending, got {error:?}")),
+                Ok(discovery) => Some(format!("{root}: expected Pending, got {:?}", discovery.tests)),
+            };
+            match problem {
+                Some(problem) => failures.push(problem),
+                None => eprintln!("{root}: passed"),
+            }
         }
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
     });
 }
