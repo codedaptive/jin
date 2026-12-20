@@ -2,6 +2,7 @@ use crate::{listed_as, undeclared_test_file};
 use crate::prove::Run;
 use crate::scope::{within, Scope};
 use crate::select::Selection;
+use crate::targets::targets;
 use cjin_cases::{RunnerConfig, TestCase, TestKind, TestRoot};
 use cjin_nodes::{undeclared_levels, ROOT};
 use cjin_report::Report;
@@ -278,28 +279,6 @@ impl Run<'_> {
     pub(crate) fn files_of(&self) -> BTreeMap<&str, &str> {
         self.listed.values().flatten().map(|l| (l.case.id.as_str(), l.file.as_str())).collect()
     }
-}
-
-pub(crate) fn targets(scope: &Scope, id: &str, runner: &RunnerConfig, root: &str, picked: &Selection) -> Vec<String> {
-    if !scope.overlaps(id, root) {
-        return Vec::new();
-    }
-    let inside = |path: &str| within(&[root.to_string()], path);
-    if picked.all.is_none() && (id == ROOT && runner.kind == "pytest" || runner.kind == "swift") {
-        let source = if runner.kind == "swift" { ".swift" } else { ".py" };
-        let mut named: BTreeSet<String> = picked.files.keys().chain(picked.uncertain.keys()).filter(|f| inside(f)).cloned().collect();
-        named.extend(picked.ids.keys().filter_map(|test| TestCase::parse(test, runner)).map(|case| id_path(&case)).filter(|p| inside(p)));
-        named.extend(scope.touched_undeclared().into_iter().filter(|f| inside(f) && scope.overlaps(id, f)));
-        return named.into_iter().filter_map(|f| match f.strip_suffix('/') {
-            Some(folder) => Some(folder.to_string()),
-            None => f.ends_with(source).then_some(f),
-        }).collect::<BTreeSet<_>>().into_iter().collect();
-    }
-    let paths = &scope.node(id).paths;
-    if id != ROOT && matches!(runner.kind.as_str(), "pytest" | "swift") && !within(paths, root) {
-        return paths.iter().filter(|path| inside(path)).cloned().collect();
-    }
-    vec![root.to_string()]
 }
 
 pub(crate) fn id_path(case: &TestCase) -> String {

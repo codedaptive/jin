@@ -55,6 +55,7 @@ pub struct Repo {
     pub failing: Vec<String>,
     pub broken: Vec<String>,
     pub faulting: Vec<String>,
+    pub bound_at: Option<String>,
     pub stopping: Vec<String>,
     pub file_of_error: Option<String>,
     pub outside: BTreeMap<String, String>,
@@ -127,7 +128,7 @@ impl Repo {
             base: states.clone(), states, undeclared: Vec::new(), declared: Vec::new(), reaches, notes: Vec::new(), stale: Vec::new(), outcomes,
             reasons: BTreeMap::new(), outputs: BTreeMap::new(), errors: BTreeMap::new(),
             reads: BTreeMap::new(), silent: Vec::new(), inline: BTreeMap::new(), uncertain: Vec::new(), failing: Vec::new(), broken: Vec::new(), faulting: Vec::new(), stopping: Vec::new(),
-            file_of_error: None, outside: BTreeMap::new(), caller_env: Vec::new(), env: BTreeMap::new(), refuse: None, unreadable: None, unreadable_output: None, unusable: None, unusable_at: None, save_fails: None, sparse: Vec::new(), ignored_files: Vec::new(), zones: Vec::new(), listed: Mutex::default(),
+            bound_at: None, file_of_error: None, outside: BTreeMap::new(), caller_env: Vec::new(), env: BTreeMap::new(), refuse: None, unreadable: None, unreadable_output: None, unusable: None, unusable_at: None, save_fails: None, sparse: Vec::new(), ignored_files: Vec::new(), zones: Vec::new(), listed: Mutex::default(),
             roots: ["a", "b", "top"].map(String::from).to_vec(), cargo_roots: vec!["a".into()], swift_roots: Vec::new(), probes: BTreeMap::new(), compiled: BTreeMap::new(),
             budget: None, limits: None, jobs: 1, said: Mutex::default(), kill: None, peak: Default::default(), listing_rows: false, prepared: Mutex::default(),
             lists: BTreeMap::new(), built_lists: BTreeMap::new(),
@@ -271,7 +272,7 @@ impl Repo {
             results: self.results(), inline: self.inline.clone(), failing: self.failing.clone(), broken: self.broken.clone(), faulting: self.faulting.clone(), stopping: self.stopping.clone(), file_of_error: self.file_of_error.clone(), listed: &self.listed,
             kill: self.kill.clone(), active: Default::default(), peak: &self.peak, started: Default::default(), files,
             parallel: self.jobs > 1, prepared: &self.prepared, holders: self.holders.clone(), sparse: self.sparse.iter().cloned().collect(),
-            compiled: self.compiled.clone(),
+            compiled: self.compiled.clone(), bound_at: self.bound_at.clone(),
         };
         let mut disk = self.states.clone();
         disk.retain(|file, _| !self.sparse.contains(file));
@@ -496,6 +497,7 @@ struct Fakes<'a> {
     failing: Vec<String>,
     broken: Vec<String>,
     faulting: Vec<String>,
+    bound_at: Option<String>,
     stopping: Vec<String>,
     file_of_error: Option<String>,
     listed: &'a Mutex<Vec<String>>,
@@ -528,6 +530,9 @@ impl Runner for Fakes<'_> {
     }
 
     fn list(&self, runner: &RunnerConfig, root: &str) -> Result<Discovery, ListingError> {
+        if self.bound_at.as_ref() == Some(&format!("{}:{root}", runner.name)) {
+            cjin_runner::bound_invocation(std::time::Instant::now());
+        }
         self.listed.lock().unwrap().push(format!("{}:{root}", runner.name));
         if self.failing.contains(&format!("{}:{root}", runner.name)) {
             return Err(ListingError::Pending { message: format!("{root} cannot be listed"), tracer_fault: false, tests: Vec::new() });

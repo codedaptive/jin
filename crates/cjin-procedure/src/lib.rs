@@ -107,7 +107,11 @@ mod stopped_tests;
 mod stored;
 mod this_build;
 mod unbuilt;
+mod swift_listing_root;
+#[cfg(test)]
+mod swift_listing_root_tests;
 mod target_contains;
+mod targets;
 mod ting_error;
 mod tracked_files;
 #[cfg(test)]
