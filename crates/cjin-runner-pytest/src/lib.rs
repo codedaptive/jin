@@ -19,6 +19,8 @@ mod scans;
 mod stored_file;
 #[cfg(test)]
 mod stored_file_tests;
+mod python_env;
+use python_env::python_env;
 mod results;
 mod tool_missing;
 mod trace;
@@ -130,12 +132,6 @@ impl Runner for Pytest<'_> {
         }).collect::<Result<Vec<_>, _>>()?;
         self.trace(runner, cases, nodes)
     }
-}
-fn python_env(ctx: &Execution<'_>) -> Vec<(String, String)> {
-    vec![
-        ("PYTHONDONTWRITEBYTECODE".into(), "1".into()),
-        ("PYTHONPYCACHEPREFIX".into(), ctx.state.join("pycache").to_string_lossy().into_owned()),
-    ]
 }
 fn bootstrap(ctx: &Execution<'_>) -> String {
     let names: Vec<_> = ctx.config.caller_env.iter()
