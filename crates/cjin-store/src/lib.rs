@@ -78,22 +78,8 @@ pub struct SavedRun<'a> {
     pub caller: &'a str,
     pub group: Option<(&'a str, &'a str, &'a [Row])>,
 }
-pub trait Observations {
-    fn observations_of(&self, tests: &[String]) -> Result<HashMap<(String, String), Vec<Observation>>, String>;
-    fn unsettled_among(&self, prefixes: &[String]) -> Result<BTreeSet<String>, String>;
-    fn output_for(&self, id: &str) -> Result<Option<String>, String>;
-    fn save_runs(&self, runs: &[SavedRun]) -> Result<Vec<String>, String>;
-    fn save_runs_made_with(&self, runs: &[SavedRun], _runner: &str, _tools: &[(String, String)]) -> Result<Vec<String>, String> {
-        self.save_runs(runs)
-    }
-    fn save_run(&self, run: &SavedRun) -> Result<String, String> {
-        self.save_runs(std::slice::from_ref(run))?.pop().ok_or_else(|| "missing result id".into())
-    }
-    fn forget_test(&self, test: &str, keys: &[String]) -> Result<usize, String>;
-    fn save_runs_replacing(&self, _runs: &[SavedRun], _replaced: &[(String, Vec<String>)]) -> Result<Vec<String>, String> {
-        Err("save_runs_replacing is not supported".into())
-    }
-}
+mod observations;
+pub use observations::Observations;
 pub trait RegistrationIndex {
     fn registrations_of(&self, tests: &[String]) -> Result<Registrations, String>;
     fn latest_keys(&self, tests: &[String]) -> Result<HashMap<String, Newest>, String> {

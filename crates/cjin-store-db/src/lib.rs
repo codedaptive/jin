@@ -40,6 +40,7 @@ mod receipts;
 mod forget_in;
 mod observations;
 mod save_runs_forgetting;
+mod outcome_of;
 mod output_of;
 mod paths;
 mod predicates;
