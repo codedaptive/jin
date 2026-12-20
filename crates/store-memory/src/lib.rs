@@ -63,11 +63,11 @@ impl Observations for Memory {
         self.access("save_runs", false, |state| Ok(save_into(state, runs, runner, tools)))
     }
     fn save_runs_replacing(
-        &self, runs: &[SavedRun], replaced: &[(String, Vec<String>)], _kept: &[String],
+        &self, runs: &[SavedRun], replaced: &[(String, Vec<String>)], kept: &[String],
     ) -> Result<Vec<String>, String> {
         self.access("save_runs_replacing", false, |state| {
             for (test, keys) in replaced {
-                forget_keys(state, test, keys);
+                forget_keys(state, test, keys, &Forgetting::replacing(runs, test, kept));
             }
             Ok(save_into(state, runs, "", &[]))
         })
@@ -90,7 +90,12 @@ impl Observations for Memory {
         })
     }
     fn forget_test(&self, test: &str, keys: &[String]) -> Result<usize, String> {
-        self.access("forget_test", false, |state| Ok(forget_keys(state, test, keys)))
+        self.access("forget_test", false, |state| Ok(forget_keys(state, test, keys, &Forgetting::all())))
+    }
+    fn forget_passes(&self, tests: &[(String, Vec<String>)]) -> Result<usize, String> {
+        self.access("forget_passes", false, |state| {
+            Ok(tests.iter().map(|(test, keys)| forget_keys(state, test, keys, &Forgetting::passes())).sum())
+        })
     }
 }
 impl Inventories for Memory {
