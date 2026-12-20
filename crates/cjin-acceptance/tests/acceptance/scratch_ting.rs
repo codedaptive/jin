@@ -23,9 +23,13 @@ impl ScratchTing {
         command
     }
 
+    pub fn home(&self) -> PathBuf {
+        self.dir.path().join("home")
+    }
+
     pub fn private(&self, command: &mut Command) {
         keep_toolchains(command);
-        command.env("HOME", self.dir.path().join("home")).env("CCTING_STATE_DIR", self.dir.path().join("ting"));
+        command.env("HOME", self.home()).env("CCTING_STATE_DIR", self.dir.path().join("ting"));
     }
 }
 

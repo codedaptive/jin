@@ -72,8 +72,12 @@ both!(a_tracer_that_cannot_start_runs_the_test_untraced_and_names_the_fault, |la
     let output = cmd.output().unwrap();
     let text = fixture::checked(output, 0);
     assert!(marker.exists(), "the test did not run untraced: {text}");
-    assert!(text.lines().any(|line| line.contains("tracer could not start") && line.contains(&lang.id("marker"))), "{text}");
-    repo.prove(&[]);
+    assert!(text.lines().any(|line| line.contains("tracer could not start") && line.contains("results cover every tracked file") && line.contains(&lang.id("marker"))), "{text}");
+    let again = repo.prove(&[]);
+    assert_eq!(test(&again, &lang.id("marker"))["answered"], true, "{again}");
+    let faults: Vec<_> = repo.fault_log().into_iter().filter(|line| line["reason"] == "untraced").collect();
+    assert_eq!(faults.len(), 1, "{faults:?}");
+    assert_eq!(faults[0]["tool"], "ccjin", "{faults:?}");
 });
 
 #[test]

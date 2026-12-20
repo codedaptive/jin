@@ -48,6 +48,15 @@ impl Repo {
         fs::write(path, text).unwrap();
     }
 
+    pub fn fault_log(&self) -> Vec<serde_json::Value> {
+        let path = self.ting.home().join(".local/state/code-chi/tool-faults.log");
+        match fs::read_to_string(path) {
+            Ok(log) => log.lines().filter(|line| !line.is_empty()).map(|line| serde_json::from_str(line).unwrap()).collect(),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+            Err(error) => panic!("{error}"),
+        }
+    }
+
     pub fn git(&self, args: &[&str]) {
         let mut git = Command::new("git");
         git.current_dir(&self.root).args(args);
