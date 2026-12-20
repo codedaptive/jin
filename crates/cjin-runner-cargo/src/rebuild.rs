@@ -71,11 +71,10 @@ impl Cargo<'_> {
         }
         let unseen = !trace.unseen.is_empty();
         trace.unseen.retain(|entry| cjin_tracer::accepted_unseen(entry).is_none());
-        self.protected.lock().unwrap_or_else(|e| e.into_inner()).extend(cjin_execution::take_protected(&mut trace.unseen));
-        if !trace.unseen.is_empty() {
-            self.notes.lock().unwrap_or_else(|e| e.into_inner()).insert(format!(
-                "the tracer could not see {} while building {}.", trace.unseen.join(", "), workspace.display()
-            ));
+        for entry in &trace.unseen {
+            self.record_unseen(cjin_runner::UnseenProgram::new(entry, cjin_runner::Met::Building {
+                workspace: workspace.display().to_string(),
+            }));
         }
         if trace.code != Some(0) {
             let tail: Vec<_> = trace.output.lines().filter(|l| !l.starts_with("{\"reason\":\"compiler-artifact\"")).rev().take(10).collect();
