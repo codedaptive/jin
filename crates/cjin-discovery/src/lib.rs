@@ -58,13 +58,7 @@ pub fn discover_all<'a>(
             let (ids, excluded) = match matching {
                 Some(inventory) => (inventory.tests, inventory.ignored),
                 None => {
-                    let listing = select(&runner.kind).list(runner, root).map_err(|error| match error {
-                        ListingError::Pending { message, .. } if message.starts_with("4:") && !cjin_runner::at_bound(&message) => {
-                            ListingError::Fatal(message)
-                        }
-                        other => other,
-                    });
-                    let found = match listing {
+                    let found = match select(&runner.kind).list(runner, root) {
                         Ok(found) => found,
                         Err(ListingError::Fatal(error)) => {
                             if error.starts_with("4:") && (cjin_runner::stop_requested()
@@ -95,15 +89,18 @@ pub fn discover_all<'a>(
                             break 'walk;
                         }
                         Err(ListingError::Pending { message, mut tests, tracer_fault }) => {
-                            let broken = !tracer_fault && !cjin_runner::at_bound(&message);
+                            let actionable = !tracer_fault && !cjin_runner::at_bound(&message);
+                            let fault = message.strip_prefix("4:").filter(|_| actionable && !cjin_runner::ended_by_stop(&message));
                             refused.failed.push(source.clone());
                             let stored = db.inventories_of(&source)?;
                             let mut known = stored.clone();
                             for folder in enclosing(root) {
                                 known.extend(db.inventories_of(&format!("{}:{folder}", runner.name))?);
                             }
-                            let diagnosis = gone_files(current, db, &known, message);
-                            if broken {
+                            let diagnosis = gone_files(current, db, &known, fault.unwrap_or(&message).to_owned());
+                            if let Some(detail) = fault {
+                                refused.faulted.push((source.clone(), detail.to_owned()));
+                            } else if actionable {
                                 refused.broken.push((source.clone(), diagnosis.clone()));
                             }
                             let reason = if let Some(finding) = diagnosis.strip_prefix("1:") {
@@ -111,7 +108,9 @@ pub fn discover_all<'a>(
                                 finding.to_owned()
                             } else {
                                 let reason = format!("{source}: {diagnosis}");
-                                refused.messages.push(reason.clone());
+                                if fault.is_none() {
+                                    refused.messages.push(reason.clone());
+                                }
                                 reason
                             };
                             let gone = gone_tests::gone_tests(select(&runner.kind), runner, &stored, current)?;
