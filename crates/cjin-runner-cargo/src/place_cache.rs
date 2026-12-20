@@ -1,4 +1,4 @@
-use super::{origin::Origin, sources::Sources, Cargo};
+use super::{origin::Origin, recorded::recorded, sources::Sources, Cargo};
 use std::path::Path;
 
 impl Cargo<'_> {
@@ -11,7 +11,7 @@ impl Cargo<'_> {
             return;
         }
         cjin_runner::sweep_unplaced(&dir);
-        if !dir.join(&commit).exists() {
+        if !recorded(&dir.join(&commit)) {
             self.pending.lock().unwrap_or_else(|e| e.into_inner()).insert(
                 workspace.into(), Origin { commit, top: top.into(), target: target.into(), sources: Some(sources) },
             );

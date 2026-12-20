@@ -16,6 +16,7 @@ mod fill_target;
 mod key;
 mod origin;
 mod sources;
+mod recorded;
 mod place_cache;
 mod end_call;
 mod rebase_dep_info;

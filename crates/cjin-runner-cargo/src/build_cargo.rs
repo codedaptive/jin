@@ -54,17 +54,18 @@ impl Cargo<'_> {
         let (out, unobserved, untracked) = self.compile_filled(workspace, &meta, &ids, &packages, &kept, reason)?;
         let target = PathBuf::from(meta["target_directory"].as_str().ok_or("missing target directory")?);
         let compiled = super::compiled_inputs::compiled_inputs(&out, workspace, &target, &meta, self.ctx.evaluator, self.ctx.tracked)?;
-        if self.reads.is_some() {
-            self.place_cache(workspace, &target, super::built_sources::built_sources(
-                &out, &compiled, workspace, &target, &meta, self.ctx.evaluator, self.ctx.tracked,
-            ));
-        }
+        let sources = self.reads.map(|_| super::built_sources::built_sources(
+            &out, &compiled, workspace, &target, &meta, self.ctx.evaluator, self.ctx.tracked,
+        ));
         self.compiled.lock().unwrap_or_else(|e| e.into_inner()).extend(compiled);
         self.outputs.lock().unwrap_or_else(|e| e.into_inner()).collect(self, workspace, &meta, &out, wanted, &unobserved)?;
         for root in wanted {
             let mut build = build_of(self, root, &out)?;
             build.untracked = untracked.for_root(&self.ctx.evaluator.top().join(root).join("Cargo.toml"));
             self.builds.lock().unwrap_or_else(|e| e.into_inner()).insert(root.clone(), Ok(build));
+        }
+        if let Some(sources) = sources {
+            self.place_cache(workspace, &target, sources);
         }
         Ok(())
     }

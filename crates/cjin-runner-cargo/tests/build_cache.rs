@@ -558,6 +558,26 @@ fn a_cache_without_a_record_rebuilds_its_path_crates() {
 }
 
 #[test]
+fn a_cache_without_a_record_is_replaced_after_one_clean_run() {
+    if rerun_with_cargo("a_cache_without_a_record_is_replaced_after_one_clean_run") { return; }
+    let dir = tempfile::tempdir().unwrap();
+    let (a, b, state, c1) = fixture(dir.path());
+    let store = Memory::default();
+    build(&a, &state, Some(&c1), Some(&store));
+    let cache = workspace_cache(&state);
+    let origin = cache.join(&c1).join(".cjin-origin");
+    let contents = fs::read_to_string(&origin).unwrap();
+    fs::write(&origin, format!("{}\n", contents.lines().take(3).collect::<Vec<_>>().join("\n"))).unwrap();
+    build(&b, &state, Some(&c1), Some(&store));
+    let contents = fs::read_to_string(&origin).unwrap();
+    let lines: Vec<_> = contents.lines().collect();
+    assert_eq!(lines.len(), 4);
+    assert_eq!(lines[1], b.canonicalize().unwrap().to_str().unwrap());
+    let entries: BTreeSet<_> = fs::read_dir(&cache).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
+    assert_eq!(entries, BTreeSet::from([c1]));
+}
+
+#[test]
 fn a_kept_harness_never_runs_a_program_of_a_removed_working_build() {
     if rerun_with_cargo("a_kept_harness_never_runs_a_program_of_a_removed_working_build") { return; }
     let dir = tempfile::tempdir().unwrap();

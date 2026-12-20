@@ -1,4 +1,4 @@
-use super::{discard::discard, origin::Origin, rebase_dep_info::rebase_dep_info, Cargo};
+use super::{discard::discard, origin::Origin, rebase_dep_info::rebase_dep_info, recorded::recorded, Cargo};
 use cjin_runner::{caches, evicted};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -21,7 +21,9 @@ impl Cargo<'_> {
             }
             let origin = pending.remove(&workspace).filter(|origin| origin.target == target);
             let old_name = target.file_name().unwrap_or_default().to_string_lossy().into_owned();
-            if !origin.is_some_and(|origin| publish(&self.cache_dir(&workspace), &origin, &mut target).is_ok()) {
+            let dir = self.cache_dir(&workspace);
+            let lock = self.ctx.state.join("cargo-place").join(dir.file_name().unwrap_or_default()).with_extension("lock");
+            if !origin.is_some_and(|origin| publish(&dir, &lock, &origin, &mut target).is_ok()) {
                 discard(&target, &self.ctx.state.join("cargo-work"), &old_name);
             }
             outputs.locks.remove(&key);
@@ -35,9 +37,9 @@ impl Drop for Cargo<'_> {
     }
 }
 
-fn publish(dir: &Path, origin: &Origin, current: &mut PathBuf) -> io::Result<()> {
+fn publish(dir: &Path, lock: &Path, origin: &Origin, current: &mut PathBuf) -> io::Result<()> {
     let dest = dir.join(&origin.commit);
-    if dest.try_exists()? {
+    if recorded(&dest) {
         return Err(io::ErrorKind::AlreadyExists.into());
     }
     fs::create_dir_all(dir)?;
@@ -52,7 +54,9 @@ fn publish(dir: &Path, origin: &Origin, current: &mut PathBuf) -> io::Result<()>
     origin.write(current)?;
     fs::remove_file(current.join(".cjin-holder"))?;
     fs::remove_file(current.join(".cjin-folder"))?;
-    fs::rename(current, dest)?;
+    let old = dir.join(format!(".old-{}-{suffix}", origin.commit));
+    place_locked(lock, current, &dest, &old)?;
+    let _ = fs::remove_dir_all(&old);
     for name in evicted(&caches(dir), 3) {
         let old = dir.join(format!(".old-{name}-{suffix}"));
         if fs::rename(dir.join(name), &old).is_ok() {
@@ -60,4 +64,20 @@ fn publish(dir: &Path, origin: &Origin, current: &mut PathBuf) -> io::Result<()>
         }
     }
     Ok(())
+}
+
+fn place_locked(lock: &Path, current: &Path, dest: &Path, old: &Path) -> io::Result<()> {
+    fs::create_dir_all(lock.parent().ok_or(io::ErrorKind::InvalidInput)?)?;
+    let file = fs::File::options().create(true).truncate(false).write(true).open(lock)?;
+    let _held = cjin_runner::HeldLock::try_hold(file).map_err(|_| io::ErrorKind::AlreadyExists)?;
+    if recorded(dest) {
+        return Err(io::ErrorKind::AlreadyExists.into());
+    }
+    if dest.try_exists()? {
+        if cjin_runner::stop_requested() {
+            return Err(io::ErrorKind::AlreadyExists.into());
+        }
+        fs::rename(dest, old)?;
+    }
+    fs::rename(current, dest)
 }
