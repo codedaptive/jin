@@ -101,10 +101,10 @@ pub use runner::Runner;
 pub use uncollected::Uncollected;
 use cjin_rows::Row;
 
-mod protected_untraced;
+mod unseen_program;
 #[cfg(test)]
-mod protected_untraced_tests;
-pub use protected_untraced::protected_untraced;
+mod unseen_program_tests;
+pub use unseen_program::{Met, UnseenProgram};
 
 pub struct Discovery {
     pub rows: Vec<Row>,
