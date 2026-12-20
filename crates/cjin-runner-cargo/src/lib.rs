@@ -11,6 +11,7 @@ mod fill_target;
 mod key;
 mod origin;
 mod place_cache;
+mod end_call;
 mod rebase_dep_info;
 mod started_line;
 mod with_base;
@@ -152,6 +153,7 @@ pub struct Cargo<'a> {
     placed: Mutex<HashMap<String, String>>,
     modules: Mutex<BTreeSet<String>>,
     slot: Mutex<HashMap<PathBuf, PathBuf>>,
+    pending: Mutex<HashMap<PathBuf, origin::Origin>>,
     base: Option<String>,
     started: Mutex<bool>,
     notes: Mutex<BTreeSet<String>>,
@@ -161,7 +163,7 @@ pub struct Cargo<'a> {
 }
 impl<'a> Cargo<'a> {
     pub fn new(ctx: Execution<'a>) -> Self {
-        Self { ctx, base: None, started: Mutex::new(false), parallel: Default::default(), access: Default::default(), reads: None, store: Default::default(), outputs: Mutex::default(), builds: Mutex::default(), rebuilt: Mutex::default(), metadata: Mutex::default(), listing_only: false, ting: None, ting_failed: Default::default(), placed: Mutex::default(), modules: Mutex::default(), slot: Mutex::default(), notes: Mutex::default(), protected: Mutex::default(), compiled: Mutex::default(), places_loaded: Mutex::default() }
+        Self { ctx, base: None, started: Mutex::new(false), parallel: Default::default(), access: Default::default(), reads: None, store: Default::default(), outputs: Mutex::default(), builds: Mutex::default(), rebuilt: Mutex::default(), metadata: Mutex::default(), listing_only: false, ting: None, ting_failed: Default::default(), placed: Mutex::default(), modules: Mutex::default(), slot: Mutex::default(), pending: Mutex::default(), notes: Mutex::default(), protected: Mutex::default(), compiled: Mutex::default(), places_loaded: Mutex::default() }
     }
     /// Use the repository's compilation evidence for harnesses and products alike.
     pub fn with_build_reads(mut self, reads: &'a (dyn cjin_store::BuildReads + Sync)) -> Self {

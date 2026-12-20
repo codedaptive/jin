@@ -54,6 +54,10 @@ fn rerun_with_cargo(test: &str) -> bool {
 }
 
 fn build(top: &Path, state: &Path, sha: Option<&str>, store: Option<&Memory>) -> (Vec<String>, Vec<cjin_rows::Row>) {
+    build_before_finish(top, state, sha, store, |_| {})
+}
+
+fn build_before_finish(top: &Path, state: &Path, sha: Option<&str>, store: Option<&Memory>, before_finish: impl FnOnce(&Path)) -> (Vec<String>, Vec<cjin_rows::Row>) {
     let config = JinConfig { runners: vec![RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["one".into(), "two".into()], program: None }], ..Default::default() };
     let evaluator = Evaluator::new(top);
     let tracked: BTreeSet<String> = ["one/src/lib.rs", "one/build.rs", "two/src/lib.rs", "one/Cargo.toml", "two/Cargo.toml", "Cargo.toml", ".cargo/config.toml"].into_iter().map(str::to_owned).collect();
@@ -65,6 +69,9 @@ fn build(top: &Path, state: &Path, sha: Option<&str>, store: Option<&Memory>) ->
     runner.prebuild_cargo(&["one".into(), "two".into()]);
     let mut rows = runner.list(&config.runners[0], "one").unwrap().rows;
     rows.extend(runner.list(&config.runners[0], "two").unwrap().rows);
+    let work = work_folders(state, top).into_iter().find(|path| path.join("debug/libone.rlib").is_file()).unwrap();
+    before_finish(&work);
+    runner.finish_builds();
     (runner.notes(), rows)
 }
 
@@ -115,89 +122,60 @@ fn build_cache_reuses_and_verifies_ancestor_builds() {
         build_note(&notes, &format!("cargo: this build started from the Cargo build cache of commit {c1} (base {c2})."));
         assert!(!b.join("target").exists(), "{case}");
         let cached = workspace_cache(&state).join(&c1);
-        let folders = work_folders(&state, &b);
-        assert_eq!(folders.len(), 1, "{case}");
-        let built = &folders[0];
-        assert_eq!(fs::metadata(artifact(built, "one")).unwrap().modified().unwrap(), fs::metadata(artifact(&cached, "one")).unwrap().modified().unwrap(), "{case}");
-        assert_ne!(fs::read(artifact(built, "two")).unwrap(), fs::read(artifact(&cached, "two")).unwrap(), "{case}");
+        let built = workspace_cache(&state).join(&c2);
+        assert_eq!(fs::metadata(artifact(&built, "one")).unwrap().modified().unwrap(), fs::metadata(artifact(&cached, "one")).unwrap().modified().unwrap(), "{case}");
+        assert_ne!(fs::read(artifact(&built, "two")).unwrap(), fs::read(artifact(&cached, "two")).unwrap(), "{case}");
         assert!(rows.contains(&evaluator_row(&b, "two/src/lib.rs")), "{case}: {rows:?}");
         assert!(rows.iter().all(|r| !r.name.starts_with(a.to_str().unwrap())), "{case}: {rows:?}");
     }
 }
 
 #[test]
-fn build_cache_continues_an_existing_build_folder() {
-    if rerun_with_cargo("build_cache_continues_an_existing_build_folder") { return; }
+fn finish_builds_moves_the_working_build_to_cache() {
+    use std::{cell::Cell, os::unix::fs::MetadataExt};
+    if rerun_with_cargo("finish_builds_moves_the_working_build_to_cache") { return; }
     let dir = tempfile::tempdir().unwrap();
-    let (a, _, state, c1) = fixture(dir.path());
+    let (top, _, state, sha) = fixture(dir.path());
     let store = Memory::default();
-    let (notes, _) = build(&a, &state, Some(&c1), Some(&store));
-    build_note(&notes, &format!("cargo: this build started from no Cargo build cache (base {c1})."));
-    assert!(!a.join("target").exists());
-    let folders = work_folders(&state, &a);
-    assert_eq!(folders.len(), 1);
-    let marker = folders[0].join("marker");
-    let one_mtime = fs::metadata(artifact(&folders[0], "one")).unwrap().modified().unwrap();
-    fs::write(&marker, "untouched").unwrap();
-    let (notes, _) = build(&a, &state, Some(&c1), Some(&store));
-    build_note(&notes, &format!("cargo: this build started from no Cargo build cache (base {c1})."));
-    assert_eq!(fs::read_to_string(marker).unwrap(), "untouched");
-    assert_eq!(fs::metadata(artifact(&folders[0], "one")).unwrap().modified().unwrap(), one_mtime);
-    assert!(!a.join("target").exists());
+    let inode = Cell::new(0);
+    build_before_finish(&top, &state, Some(&sha), Some(&store), |work| {
+        inode.set(fs::metadata(artifact(work, "one")).unwrap().ino());
+    });
+    let cache = workspace_cache(&state).join(&sha);
+    assert!(cache.is_dir());
+    assert_eq!(fs::metadata(artifact(&cache, "one")).unwrap().ino(), inode.get());
+    assert!(work_folders(&state, &top).is_empty());
+}
 
-    let target = &folders[0];
-    fs::remove_dir_all(target).unwrap();
-    fs::create_dir(target).unwrap();
-    for name in [".cjin-lock", cjin_runner::FILLING, "stray"] {
-        fs::write(target.join(name), "").unwrap();
+#[test]
+fn finish_builds_preserves_held_work_and_sweeps_free_leftovers() {
+    if rerun_with_cargo("finish_builds_preserves_held_work_and_sweeps_free_leftovers") { return; }
+    let dir = tempfile::tempdir().unwrap();
+    let (top, _, state, sha) = fixture(dir.path());
+    let work = state.join("cargo-work");
+    let held = work.join("held");
+    let leftover = work.join("leftover");
+    for folder in [&held, &leftover] {
+        fs::create_dir_all(folder).unwrap();
+        fs::write(folder.join(".cjin-folder"), top.to_str().unwrap()).unwrap();
+        fs::write(folder.join(".cjin-lock"), []).unwrap();
     }
-    let (notes, _) = build(&a, &state, Some(&c1), Some(&store));
-    build_note(&notes, &format!("cargo: this build started from the Cargo build cache of commit {c1} (base {c1})."));
-    assert!(!target.join("stray").exists());
-    assert!(!target.join(cjin_runner::FILLING).exists());
+    let lock = fs::File::options().read(true).write(true).open(held.join(".cjin-lock")).unwrap();
+    let _held = cjin_runner::HeldLock::try_hold(lock).unwrap();
+    let store = Memory::default();
+    build_before_finish(&top, &state, Some(&sha), Some(&store), |_| {});
+    assert!(held.is_dir());
+    assert!(!leftover.exists());
 }
 
 #[test]
 fn listing_without_cache_configuration_never_writes_checkout_target() {
     if rerun_with_cargo("listing_without_cache_configuration_never_writes_checkout_target") { return; }
     let dir = tempfile::tempdir().unwrap();
-    let (a, _, state, _) = fixture(dir.path());
-    build(&a, &state, None, None);
-    assert!(!a.join("target").exists());
-
-    let folders = work_folders(&state, &a);
-    assert_eq!(folders.len(), 1);
-    let target = &folders[0];
-    assert!(target.join(".cjin-lock").is_file());
-    fs::write(target.join(cjin_runner::FILLING), []).unwrap();
-    fs::write(target.join("stray"), []).unwrap();
-    build(&a, &state, None, None);
-    assert!(!target.join("stray").exists());
-    assert!(!target.join(cjin_runner::FILLING).exists());
-}
-
-#[test]
-fn build_removes_the_working_folder_of_a_removed_checkout() {
-    if rerun_with_cargo("build_removes_the_working_folder_of_a_removed_checkout") { return; }
-    let dir = tempfile::tempdir().unwrap();
-    let (a, b, state, sha) = fixture(dir.path());
-    let store = Memory::default();
-    let (notes, _) = build(&b, &state, Some(&sha), Some(&store));
-    build_note(&notes, &format!("cargo: this build started from no Cargo build cache (base {sha})."));
-    assert!(!b.join("target").exists());
-    let folders = work_folders(&state, &b);
-    assert_eq!(folders.len(), 1);
-    let file = fs::File::options().read(true).write(true).open(folders[0].join(".cjin-lock")).unwrap();
-    let lock = cjin_runner::HeldLock::try_hold(file).unwrap();
-    git(&a, &["worktree", "remove", "--force", b.to_str().unwrap()]);
-    let (notes, _) = build(&a, &state, Some(&sha), Some(&store));
-    build_note(&notes, &format!("cargo: this build started from the Cargo build cache of commit {sha} (base {sha})."));
-    assert!(!a.join("target").exists());
-    assert!(folders[0].is_dir());
-    drop(lock);
-    build(&a, &state, Some(&sha), Some(&store));
-    assert!(!folders[0].exists());
-    assert!(work_folders(&state, &b).is_empty());
+    let (top, _, state, _) = fixture(dir.path());
+    build(&top, &state, None, None);
+    assert!(!top.join("target").exists());
+    assert!(work_folders(&state, &top).is_empty());
 }
 
 fn evaluator_row(top: &Path, name: &str) -> cjin_rows::Row {
@@ -281,10 +259,7 @@ fn simultaneous_builds_place_one_whole_cache() {
             || found[0] == &format!("cargo: this build started from the Cargo build cache of commit {sha} (base {sha})."), "{notes:?}");
     }
     assert!(!a.join("target").exists());
-    let mut folders = work_folders(&state, &a);
-    folders.sort();
-    assert_eq!(folders.len(), 2);
-    assert_eq!(folders[1].file_name().unwrap().to_string_lossy(), format!("{}-1", folders[0].file_name().unwrap().to_string_lossy()));
+    assert!(work_folders(&state, &a).is_empty());
     let cache = workspace_cache(&state);
     let entries: Vec<_> = fs::read_dir(&cache).unwrap().map(|e| e.unwrap().file_name()).collect();
     assert_eq!(entries, [std::ffi::OsString::from(&sha)]);
@@ -293,11 +268,5 @@ fn simultaneous_builds_place_one_whole_cache() {
     for name in ["debug/libone.rlib", "debug/libtwo.rlib"] {
         assert!(cached.contains_key(Path::new(name)), "{name}");
     }
-    assert!(folders.iter().any(|folder| {
-        let built = tree(folder);
-        cached.keys().all(|name| built.contains_key(name))
-            && ["debug/libone.rlib", "debug/libtwo.rlib"].iter()
-                .all(|name| cached.get(Path::new(name)) == built.get(Path::new(name)))
-    }));
     assert!(cache.join(&sha).join(".cjin-origin").is_file());
 }

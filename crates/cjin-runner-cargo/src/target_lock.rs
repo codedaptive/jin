@@ -73,6 +73,7 @@ pub(super) const BUSY: &str = "4:the Cargo target ";
 
 impl Cargo<'_> {
     pub fn finish_builds(&self) {
+        self.end_call();
         self.builds.lock().unwrap_or_else(|e| e.into_inner()).clear();
         *self.outputs.lock().unwrap_or_else(|e| e.into_inner()) = Artifacts::default();
     }
