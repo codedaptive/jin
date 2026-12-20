@@ -66,7 +66,7 @@ fn forget_names_a_record_it_cannot_read_once() {
         ("beside a readable error", "p:mixed", &["good", "bad"], bogus, "bad", "bad",
             "unknown outcome", "forgot 1 observations", 1),
         ("only an unreadable key", "p:keyless", &["k"],
-            "UPDATE observations SET key = NULL WHERE test = ?1 AND key = ?2", "k", "", "unreadable key", nothing, 0),
+            "UPDATE observations SET key = X'00ff' WHERE test = ?1 AND key = ?2", "k", "", "unreadable key", nothing, 0),
     ] {
         let (fixture, repo, id) = doc_test_repo();
         let open = || cjin_store_db::open_store(&fixture.0, &id, ccsrv_db::OpenMode::Write).unwrap();
