@@ -1,10 +1,8 @@
-//! No sibling unit tests: this reads the live kernel, using proc_pidinfo on macOS.
-
 use crate::LiveProcess;
 
 #[cfg(target_os = "macos")]
 pub fn read_live_process(pid: u32) -> Option<LiveProcess> {
-    use std::time::Duration;
+    use std::time::{Duration, UNIX_EPOCH};
 
     let mut info = std::mem::MaybeUninit::<libc::proc_bsdinfo>::uninit();
     let size = size_of::<libc::proc_bsdinfo>() as i32;
@@ -16,15 +14,24 @@ pub fn read_live_process(pid: u32) -> Option<LiveProcess> {
     // SAFETY: proc_pidinfo initialized the complete proc_bsdinfo above.
     let info = unsafe { info.assume_init() };
     (info.pbi_status != libc::SZOMB).then_some(LiveProcess {
-        born: Duration::from_secs(info.pbi_start_tvsec) + Duration::from_micros(info.pbi_start_tvusec),
+        born: UNIX_EPOCH
+            + Duration::from_secs(info.pbi_start_tvsec)
+            + Duration::from_micros(info.pbi_start_tvusec),
         parent: info.pbi_ppid,
     })
 }
 
 #[cfg(target_os = "linux")]
 pub fn read_live_process(pid: u32) -> Option<LiveProcess> {
+    use std::sync::OnceLock;
+    use std::time::SystemTime;
+
+    static BOOT: OnceLock<Option<SystemTime>> = OnceLock::new();
+    let boot = (*BOOT.get_or_init(|| {
+        crate::linux::parse_boot_time(&std::fs::read_to_string("/proc/stat").ok()?)
+    }))?;
     let bytes = std::fs::read(format!("/proc/{pid}/stat")).ok()?;
-    crate::linux::parse_proc_start(&String::from_utf8_lossy(&bytes))
+    crate::linux::parse_proc_start(&String::from_utf8_lossy(&bytes), boot)
 }
 
 #[cfg(not(any(target_os = "macos", target_os = "linux")))]

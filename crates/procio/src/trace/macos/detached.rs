@@ -2,7 +2,7 @@ use super::report_record::ReportRecord;
 use crate::LiveProcess;
 use std::collections::HashMap;
 use std::path::Path;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::SystemTime;
 
 pub(super) fn detached(
     folder: &Path,
@@ -26,7 +26,6 @@ pub(super) fn detached(
             return None;
         }
         let LiveProcess { born, parent } = crate::read_live_process(pid)?;
-        ((parent == 1 || observed.contains_key(&parent))
-            && since <= UNIX_EPOCH + born && UNIX_EPOCH + born <= last).then_some(pid)
+        ((parent == 1 || observed.contains_key(&parent)) && since <= born && born <= last).then_some(pid)
     }).collect()
 }

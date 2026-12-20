@@ -1,9 +1,9 @@
 use crate::LiveProcess;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 const TICK_MS: u64 = 10;
 
-pub(crate) fn parse_proc_start(text: &str) -> Option<LiveProcess> {
+pub(crate) fn parse_proc_start(text: &str, boot: SystemTime) -> Option<LiveProcess> {
     let (pid, rest) = text.split_once(" (")?;
     pid.parse::<u32>().ok()?;
     let (_, fields) = rest.rsplit_once(')')?;
@@ -14,7 +14,7 @@ pub(crate) fn parse_proc_start(text: &str) -> Option<LiveProcess> {
     let parent = fields.next()?.parse().ok()?;
     let ticks = fields.nth(17)?.parse::<u64>().ok()?;
     Some(LiveProcess {
-        born: Duration::from_millis(ticks.checked_mul(TICK_MS)?),
+        born: boot.checked_add(Duration::from_millis(ticks.checked_mul(TICK_MS)?))?,
         parent,
     })
 }

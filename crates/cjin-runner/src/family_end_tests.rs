@@ -3,7 +3,7 @@
 use crate::{family_stand_in::Processes, Family};
 use procio::LiveProcess;
 use std::collections::BTreeMap;
-use std::time::Duration;
+use std::time::{Duration, UNIX_EPOCH};
 
 #[test]
 fn end_signals_only_the_live_family() {
@@ -36,7 +36,7 @@ fn end_signals_only_the_live_family() {
                 procs: Processes {
                     rows: initial_rows,
                     lives: initial_lives.into_iter().map(|(pid, parent, born)| {
-                        (pid, LiveProcess { born: Duration::from_secs(born), parent })
+                        (pid, LiveProcess { born: UNIX_EPOCH + Duration::from_secs(born), parent })
                     }).collect(),
                     ..Default::default()
                 },
@@ -45,7 +45,7 @@ fn end_signals_only_the_live_family() {
             family.look(10);
             family.procs.rows = rows;
             family.procs.lives = lives.into_iter().map(|(pid, parent, born)| {
-                (pid, LiveProcess { born: Duration::from_secs(born), parent })
+                (pid, LiveProcess { born: UNIX_EPOCH + Duration::from_secs(born), parent })
             }).collect();
             family.end(10);
             assert_eq!(*family.procs.sent.borrow(), expected, "{name}");

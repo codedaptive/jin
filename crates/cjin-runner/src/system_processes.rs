@@ -1,5 +1,3 @@
-//! No sibling unit test: runs ps and signals real processes; covered by ZITs in crates/cjin-runner/tests/{family,stop_kill}.rs.
-
 use crate::ProcessTable;
 use std::process::Command;
 
@@ -33,7 +31,4 @@ impl ProcessTable for SystemProcesses {
             libc::kill(pid, signal);
         }
     }
-
-    #[cfg(not(unix))]
-    fn signal(&self, _pid: u32, _signal: i32) {}
 }

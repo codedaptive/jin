@@ -1,4 +1,5 @@
 use crate::ProcessTable;
+#[cfg(unix)]
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 
@@ -6,6 +7,7 @@ use std::collections::BTreeMap;
 pub(crate) struct Processes {
     pub rows: Vec<(u32, u32)>,
     pub lives: BTreeMap<u32, procio::LiveProcess>,
+    #[cfg(unix)]
     pub sent: RefCell<Vec<(u32, i32)>>,
 }
 
@@ -18,6 +20,7 @@ impl ProcessTable for Processes {
         self.lives.get(&pid).copied()
     }
 
+    #[cfg(unix)]
     fn signal(&self, pid: u32, signal: i32) {
         self.sent.borrow_mut().push((pid, signal));
     }
