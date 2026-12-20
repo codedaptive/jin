@@ -29,6 +29,9 @@ impl Database {
                 store.upsert("receipt_caller_env", values(&[
                     ("receipt", &id), ("name", super::CONFIG_DIGEST), ("value", digest),
                 ], &[]), &keys(&["receipt", "name"])).map_err(Db::kit)?;
+            } else {
+                store.delete("receipt_caller_env", &all_eq("receipt_caller_env", &[("receipt", &id), ("name", super::CONFIG_DIGEST)]))
+                    .map_err(Db::kit)?;
             }
             let found = store.query("receipts", Some(&eq("receipts", "id", &id)), &[], Some(1), None).map_err(Db::kit)?;
             if let Some(row) = found.first() {

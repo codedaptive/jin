@@ -4,7 +4,11 @@ use std::collections::BTreeSet;
 
 impl Receipts for Memory {
     fn save_receipt(&self, receipt: &Receipt) -> Result<String, String> {
-        self.access("save_receipt", false, |state| save_receipt_state(state, receipt))
+        self.access("save_receipt", false, |state| {
+            let id = save_receipt_state(state, receipt)?;
+            state.receipt_configs.remove(&id);
+            Ok(id)
+        })
     }
 
     fn save_receipt_with_caller_env(&self, receipt: &Receipt, env: &CallerEnv) -> Result<String, String> {
@@ -14,6 +18,7 @@ impl Receipts for Memory {
             }
             let id = save_receipt_state(state, receipt)?;
             state.receipt_envs.insert(id.clone(), env.clone());
+            state.receipt_configs.remove(&id);
             Ok(id)
         })
     }
@@ -32,8 +37,7 @@ impl Receipts for Memory {
 
     fn config_digest_of_receipt(&self, id: &str) -> Result<Option<String>, String> {
         self.access("config_digest_of_receipt", true, |state| {
-            Ok(state.receipt_configs.get(id)
-                .filter(|_| state.receipts.iter().any(|(key, _)| key == id)).cloned())
+            Ok(state.receipt_configs.get(id).cloned())
         })
     }
 
