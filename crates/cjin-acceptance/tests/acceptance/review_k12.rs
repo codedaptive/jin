@@ -61,7 +61,7 @@ fn a_plan_right_after_init_failed_to_list_names_that_root() {
     repo.index();
     let init = repo.cjin(&["init"]).output().unwrap();
     let said = format!("{}{}", String::from_utf8_lossy(&init.stdout), String::from_utf8_lossy(&init.stderr));
-    assert!(said.contains("listing failed"), "{said}");
+    assert!(said.contains("listing failed") && said.contains("not installed"), "{said}");
     raw(&repo, "shop/cart.py", "def total(prices):\n    return sum(list(prices))\n");
     let plan = checked(repo.cjin(&["prove", "--level", "zut", "--plan", "--base", "HEAD"]).output().unwrap(), 0);
     assert!(plan.contains("not yet known") && !plan.contains("the last listing of py:"), "{plan}");

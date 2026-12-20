@@ -11,21 +11,36 @@ mod help;
 mod init;
 mod init_added;
 mod init_ceiling;
+mod init_failures;
+mod init_fault_cause;
+mod init_fault_line;
 mod init_filter;
 mod init_listed;
 mod init_measure;
 mod init_own;
 mod init_progress;
 mod init_questions;
+mod init_remembered;
+mod init_stop;
 mod init_zoned;
 #[cfg(test)]
 mod init_added_tests;
 #[cfg(test)]
 mod init_ceiling_tests;
 #[cfg(test)]
+mod init_failures_tests;
+#[cfg(test)]
+mod init_fault_cause_tests;
+#[cfg(test)]
+mod init_fault_line_tests;
+#[cfg(test)]
 mod init_measure_tests;
 #[cfg(test)]
 mod init_questions_tests;
+#[cfg(test)]
+mod init_remembered_tests;
+#[cfg(test)]
+mod init_stop_tests;
 #[cfg(test)]
 mod init_zoned_tests;
 mod level_filter;
