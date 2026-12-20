@@ -43,14 +43,13 @@ fn unreadable_stored_results_run_fresh() {
         let mut repo = Repo::new();
         repo.states.insert("a/other.py".into(), "1".into());
         repo.base.insert("a/other.py".into(), "1".into());
-        let stored_fail = &tests[1];
-        repo.outcomes.insert(stored_fail.clone(), "fail".into());
+        repo.edit("a/src.py", "2");
         let (first, proved) = repo.prove("zit", Some("a"), false, true);
         assert!(proved.is_ok(), "first proof: {proved:?}");
         for test in &tests {
             assert!(ran(&first).contains(test), "first proof: {}", first.text());
         }
-        assert_eq!(first.exit, 1, "{}", first.text());
+        assert_eq!(first.exit, 0, "{}", first.text());
 
         repo.edit("a/other.py", "2");
         if unreadable {
@@ -58,10 +57,12 @@ fn unreadable_stored_results_run_fresh() {
         }
         let (report, proved) = repo.prove("zit", Some("a"), false, false);
         assert!(proved.is_ok(), "unreadable={unreadable}: {proved:?}; {}", report.text());
-        assert_eq!(report.exit, 1, "unreadable={unreadable}: {}", report.text());
-        let answered = report.answered.iter().any(|(case, _)| &case.id == stored_fail);
-        assert_eq!(answered, !unreadable, "{stored_fail}: {}", report.text());
-        assert_eq!(ran(&report).contains(stored_fail), unreadable, "{stored_fail}: {}", report.text());
+        assert_eq!(report.exit, 0, "unreadable={unreadable}: {}", report.text());
+        for test in &tests {
+            let answered = report.answered.iter().any(|(case, _)| &case.id == test);
+            assert_eq!(answered, !unreadable, "{test}: {}", report.text());
+            assert_eq!(ran(&report).contains(test), unreadable, "{test}: {}", report.text());
+        }
         assert_eq!(repo.said.lock().unwrap().iter().filter(|line| line.contains(error)).count(), usize::from(unreadable), "{}", report.text());
         assert!(!report.findings.iter().any(|finding| finding.contains(error)), "{}", report.text());
     }
