@@ -31,6 +31,7 @@ pub struct Repo {
     pub blobs: BTreeMap<String, String>,
     pub states: BTreeMap<String, String>,
     pub base: BTreeMap<String, String>,
+    pub revision: String,
     pub source: cjin_procedure::BaseSource,
     pub undeclared: Vec<String>,
     pub declared: Vec<(String, String)>,
@@ -121,7 +122,7 @@ impl Repo {
         let outcomes = TESTS.iter().map(|(f, _)| (id(f), "pass".to_string())).collect();
         let mut repo = Repo {
             top, texts: BTreeMap::new(),
-            source: cjin_procedure::BaseSource::Given,
+            source: cjin_procedure::BaseSource::Given, revision: "HEAD".into(),
             ting_forbidden: false,
             placement_error: None,
             ready_calls: AtomicUsize::new(0),
@@ -160,8 +161,8 @@ impl Repo {
     pub fn prove(&self, level: &str, zone: Option<&str>, plan: bool, full: bool) -> (Report, Result<Proved, String>) {
         self.with_world(|world| {
             let ask = Ask {
-                include_ignored: self.include_ignored, source: self.source,
-                level: level.into(), zone: zone.map(String::from), base: "HEAD".into(), plan, full, because: "asked".into(), jobs: self.jobs,
+                include_ignored: self.include_ignored, source: self.source.clone(),
+                level: level.into(), zone: zone.map(String::from), base: self.revision.clone(), plan, full, because: "asked".into(), jobs: self.jobs,
             };
             let mut report = Report::default();
             let proved = prove(world, &ask, &mut report);
@@ -172,8 +173,8 @@ impl Repo {
     pub fn prove_on_clock(&self, clock: &AtomicU64) -> (Report, Result<Proved, String>) {
         self.with_world(|world| {
             let ask = Ask {
-                include_ignored: self.include_ignored, source: self.source,
-                level: "zut".into(), zone: Some("a".into()), base: "HEAD".into(),
+                include_ignored: self.include_ignored, source: self.source.clone(),
+                level: "zut".into(), zone: Some("a".into()), base: self.revision.clone(),
                 plan: false, full: true, because: "asked".into(), jobs: self.jobs,
             };
             let mut report = Report::default();
@@ -186,8 +187,8 @@ impl Repo {
     pub fn prove_picked_on_clock(&self, clock: &AtomicU64) -> (Report, Result<Proved, String>) {
         self.with_world(|world| {
             let ask = Ask {
-                include_ignored: self.include_ignored, source: self.source,
-                level: "zut".into(), zone: Some("a".into()), base: "HEAD".into(),
+                include_ignored: self.include_ignored, source: self.source.clone(),
+                level: "zut".into(), zone: Some("a".into()), base: self.revision.clone(),
                 plan: false, full: false, because: "asked".into(), jobs: self.jobs,
             };
             let mut report = Report::default();
@@ -255,7 +256,7 @@ impl Repo {
             requested_blobs: &self.requested_blobs,
             inner: repo_fake::Fake(
                 Files { tracked: seen.keys().cloned().collect(), ..Files::default() },
-                FileStates(seen), [("HEAD".to_string(), FileStates(self.base.clone()))].into(),
+                FileStates(seen), [(self.revision.clone(), FileStates(self.base.clone()))].into(),
             ),
             sparse: self.sparse.iter().cloned().collect(),
             blobs: self.blobs.clone(),

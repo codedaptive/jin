@@ -74,7 +74,10 @@ fn slower_path_untraced_listing() {
     let repo = Repo::new();
     repo.with_world(|world| {
         let world = World { runners: &ListingPending, ..*world };
-        let ask = Ask { level: "zut".into(), zone: Some("a".into()), base: "HEAD".into(), full: true, jobs: 1, ..Default::default() };
+        let ask = Ask {
+            level: "zut".into(), zone: Some("a".into()), base: "HEAD".into(), source: cjin_procedure::BaseSource::Given,
+            include_ignored: false, plan: false, full: true, because: String::new(), jobs: 1,
+        };
         let mut report = Report::default();
         let result = cjin_procedure::prove_on_clock(&world, &ask, &mut report, &|| Duration::from_secs(29));
         result.unwrap();

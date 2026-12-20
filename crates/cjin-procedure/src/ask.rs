@@ -1,6 +1,6 @@
 use crate::BaseSource;
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct Ask {
     pub level: String,
     pub zone: Option<String>,

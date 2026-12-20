@@ -113,7 +113,7 @@ pub fn prove_within(world: &World, ask: &Ask, report: &mut Report, bound: &Bound
     if let Some(line) = missing.said() {
         (world.say)(&line);
     }
-    report.default_base = ask.source.sentence(&ask.base);
+    report.default_base = ask.source.sentence();
     result
 }
 

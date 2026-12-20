@@ -37,7 +37,10 @@ pub fn proven_on_clock(
 fn check_receipts(
     world: &World, level: &str, zone: Option<&str>, report: &mut Report, bounded: &BoundedRows<'_>,
 ) -> Result<(), String> {
-    let ask = Ask { level: level.to_string(), zone: zone.map(String::from), base: "HEAD".into(), full: true, ..Ask::default() };
+    let ask = Ask {
+        level: level.to_string(), zone: zone.map(String::from), base: "HEAD".into(), source: crate::BaseSource::Given,
+        include_ignored: false, plan: false, full: true, because: String::new(), jobs: 0,
+    };
     let scope = Scope::for_receipts(world, &ask)?;
     let ignored = crate::ignored::stored_ignored(world)?;
     let mut unsettled = crate::failing::unsettled(world, &scope)?;

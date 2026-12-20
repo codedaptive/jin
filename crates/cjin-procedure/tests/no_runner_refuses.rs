@@ -10,7 +10,10 @@ fn slower_path_ting_beside_no_runner_fault() {
     repo.ting_fails = Some((stand_ins::Question::Fresh, cjin_ting::TingError::NotReady(cjin_ting::NotReady::Missing)));
     let clock = std::sync::atomic::AtomicU64::new(19);
     let (report, result) = repo.with_world(|world| {
-        let ask = cjin_procedure::Ask { level: "zut".into(), base: "HEAD".into(), jobs: 1, ..Default::default() };
+        let ask = cjin_procedure::Ask {
+            level: "zut".into(), zone: None, base: "HEAD".into(), source: cjin_procedure::BaseSource::Given,
+            include_ignored: false, plan: false, full: false, because: String::new(), jobs: 1,
+        };
         let mut report = cjin_report::Report::default();
         let result = cjin_procedure::prove_on_clock(world, &ask, &mut report,
             &|| std::time::Duration::from_secs(clock.load(std::sync::atomic::Ordering::SeqCst)));

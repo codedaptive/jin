@@ -6,15 +6,19 @@ use stand_ins::Repo;
 
 #[test]
 fn prove_reports_the_source_in_the_size_and_default_base() {
-    for (source, plan, expected) in [
-        (BaseSource::Given, false, None),
-        (BaseSource::Upstream, false, None),
-        (BaseSource::ForkPoint, false, Some("no upstream: taken against the fork point from develop (HEAD); give --base <rev> to take another")),
-        (BaseSource::Head, false, Some("no upstream and no develop: taken against HEAD; give --base <rev> to prove committed work")),
-        (BaseSource::Head, true, Some("no upstream and no develop: taken against HEAD; give --base <rev> to prove committed work")),
+    for (source, revision, plan, expected) in [
+        (BaseSource::Given, "HEAD", false, None),
+        (BaseSource::Upstream, "HEAD", false, None),
+        (
+            BaseSource::ForkPoint { commit: "abc1234".into() }, "abc1234", false,
+            Some("no upstream: taken against the fork point from develop (abc1234); give --base <rev> to take another"),
+        ),
+        (BaseSource::Head, "HEAD", false, Some("no upstream and no develop: taken against HEAD; give --base <rev> to prove committed work")),
+        (BaseSource::Head, "HEAD", true, Some("no upstream and no develop: taken against HEAD; give --base <rev> to prove committed work")),
     ] {
         let mut repo = Repo::new();
-        repo.source = source;
+        repo.source = source.clone();
+        repo.revision = revision.into();
         repo.edit("a/src.py", "2");
         let (report, result) = repo.prove("zut", Some("a"), plan, false);
         result.unwrap();

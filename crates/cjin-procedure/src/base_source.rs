@@ -1,8 +1,7 @@
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BaseSource {
-    #[default]
     Given,
     Upstream,
-    ForkPoint,
+    ForkPoint { commit: String },
     Head,
 }

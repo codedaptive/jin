@@ -8,7 +8,7 @@ fn sentence_names_the_base_only_for_the_fork_point() {
         ("upstream", BaseSource::Upstream, None),
         (
             "fork point",
-            BaseSource::ForkPoint,
+            BaseSource::ForkPoint { commit: "abc1234".into() },
             Some("no upstream: taken against the fork point from develop (abc1234); give --base <rev> to take another"),
         ),
         (
@@ -18,6 +18,6 @@ fn sentence_names_the_base_only_for_the_fork_point() {
         ),
     ];
     for (name, source, expected) in cases {
-        assert_eq!(source.sentence("abc1234").as_deref(), expected, "{name}");
+        assert_eq!(source.sentence().as_deref(), expected, "{name}");
     }
 }

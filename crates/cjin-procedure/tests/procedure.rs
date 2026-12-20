@@ -13,7 +13,10 @@ fn scope_errors_are_tool_faults() {
     ] {
         let repo = Repo::new();
         let error = repo.with_world(|world| {
-            let ask = cjin_procedure::Ask { level: level.into(), zone: zone.map(str::to_owned), base: base.into(), ..Default::default() };
+            let ask = cjin_procedure::Ask {
+                level: level.into(), zone: zone.map(str::to_owned), base: base.into(), source: cjin_procedure::BaseSource::Given,
+                include_ignored: false, plan: false, full: false, because: String::new(), jobs: 0,
+            };
             cjin_procedure::prove(world, &ask, &mut cjin_report::Report::default()).err().unwrap()
         });
         assert!(error.starts_with("4:"), "{name}: {error}");
