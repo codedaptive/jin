@@ -25,7 +25,7 @@ impl Cargo<'_> {
         let outside = self.outside.lock().unwrap_or_else(|e| e.into_inner());
         for program in programs {
             let owner = program_owner(program).ok_or("invalid cargo program")?;
-            if outside.contains(owner) {
+            if outside.contains_key(owner) {
                 continue;
             }
             let current = current(&outputs, program);
@@ -70,14 +70,18 @@ impl Cargo<'_> {
         let outputs = self.outputs.lock().unwrap_or_else(|e| e.into_inner());
         let outside = self.outside.lock().unwrap_or_else(|e| e.into_inner());
         for program in programs {
-            if program_owner(program).is_some_and(|owner| outside.contains(owner)) {
+            if program_owner(program).is_some_and(|owner| outside.contains_key(owner)) {
                 continue;
             }
             if !outputs.files.values().any(|(_, p)| p.program.as_ref() == Some(program)) {
                 return Err(format!("Cargo did not report {program}").into());
             }
         }
-        for missing in gone.iter().filter(|g| !outside.contains(g.owner) && !kept(&current(&outputs, g.program))) {
+        let missing = gone.iter().filter(|g| !outside.contains_key(g.owner) && !kept(&current(&outputs, g.program)))
+            .collect::<Vec<_>>();
+        drop(outside);
+        drop(outputs);
+        for missing in missing {
             self.notes.lock().unwrap_or_else(|e| e.into_inner()).insert(format!(
                 "could not prepare {}: dep-info is still gone after Cargo built {} again.", missing.program, missing.owner
             ));

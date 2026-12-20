@@ -59,10 +59,8 @@ impl Cargo<'_> {
             self.protected.lock().unwrap_or_else(|e| e.into_inner()).insert(program.to_owned());
         }, &|note| {
             inputs_not_known.set(true);
-            if let Some(owner) = note.split_once(" (inputs not known):").and_then(|(program, _)| program_owner(program)) {
-                if self.outside.lock().unwrap_or_else(|e| e.into_inner()).contains(owner) {
-                    return;
-                }
+            if note.split_once(" (inputs not known):").is_some_and(|(program, _)| self.record_outside(program, cases.iter().map(|case| case.id.as_str()))) {
+                return;
             }
             self.notes.lock().unwrap_or_else(|e| e.into_inner()).insert(note.to_owned());
         }, &note_fault).map_err(|refused| kept_edited(*refused, names, &note_fault))?;

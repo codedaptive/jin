@@ -13,10 +13,7 @@ impl Cargo<'_> {
                 Ok(Home::Root) => packages.entry(workspace_of(self, &owner)).or_default().push(owner),
                 Ok(Home::Built { root, workspace, id }) => programs.entry((root, workspace)).or_default().push((owner, id)),
                 Ok(Home::Unknown) => {
-                    self.notes.lock().unwrap_or_else(|e| e.into_inner()).insert(format!(
-                        "{owner}: inputs not known: no listed Cargo workspace holds it; tests that start its programs cover every tracked file (rule 11.5)."
-                    ));
-                    self.outside.lock().unwrap_or_else(|e| e.into_inner()).insert(owner);
+                    self.outside.lock().unwrap_or_else(|e| e.into_inner()).entry(owner).or_default();
                 }
                 Err(error) => {
                     self.builds.lock().unwrap_or_else(|e| e.into_inner()).insert(owner, Err(error));

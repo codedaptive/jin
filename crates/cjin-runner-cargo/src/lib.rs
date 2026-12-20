@@ -100,6 +100,9 @@ mod home_of;
 mod prebuild_roots;
 mod build_programs;
 mod mark_outside;
+mod inputs_not_known;
+mod owner_notes;
+mod record_outside;
 mod rebuild_once;
 mod kept_edited;
 mod kept_failures;
@@ -191,7 +194,7 @@ use cjin_execution::{begin, execute, Command, Execution};
 use cjin_rows::{Row, WT};
 use cjin_runner::{RunError, TestRun};
 use rows_from_dep_info::rows_from_dep_info;
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use validated_copy::{toolchain_env, validated_copy};
@@ -208,7 +211,7 @@ pub struct Cargo<'a> {
     parallel: std::sync::atomic::AtomicBool,
     access: std::sync::RwLock<()>,
     rebuilt: Mutex<BTreeSet<String>>,
-    outside: Mutex<BTreeSet<String>>,
+    outside: Mutex<BTreeMap<String, BTreeMap<String, BTreeSet<String>>>>,
     builds: Mutex<HashMap<String, Result<CargoBuild, String>>>,
     metadata: Mutex<HashMap<PathBuf, Arc<serde_json::Value>>>,
     listing_only: bool,
@@ -242,6 +245,7 @@ impl<'a> Cargo<'a> {
     }
     pub fn notes(&self) -> Vec<String> {
         let mut notes: Vec<_> = self.notes.lock().unwrap_or_else(|e| e.into_inner()).iter().cloned().collect();
+        notes.extend(self.owner_notes());
         notes.extend(cjin_runner::take_held_open_line());
         notes
     }

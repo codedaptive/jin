@@ -64,8 +64,7 @@ impl Artifacts {
         learned: &mut BTreeSet<String>) {
         let id = &cases[0].id;
         let unknown = |program: &str| {
-            let ids = cases.iter().map(|case| case.id.as_str()).collect::<Vec<_>>().join(", ");
-            format!("{program} (inputs not known): results cover every tracked file for {ids}")
+            super::inputs_not_known::inputs_not_known(program, &cases.iter().map(|case| case.id.as_str()).collect::<Vec<_>>())
         };
         if let Some(program) = self.unknown.get(id) {
             trace.inputs_not_known.push(unknown(program));

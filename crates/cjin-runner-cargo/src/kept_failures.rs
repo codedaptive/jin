@@ -54,11 +54,9 @@ impl Cargo<'_> {
                     rows.extend(inputs);
                     continue;
                 }
-            } else if program_owner(program).is_some_and(|owner| !self.outside.lock().unwrap_or_else(|e| e.into_inner()).contains(owner)) {
-                let ids = cases.iter().map(|case| case.id.as_str()).collect::<Vec<_>>().join(", ");
-                self.notes.lock().unwrap_or_else(|e| e.into_inner()).insert(format!(
-                    "{program} (inputs not known): results cover every tracked file for {ids}"
-                ));
+            } else if program_owner(program).is_some() && !self.record_outside(program, cases.iter().map(|case| case.id.as_str())) {
+                let note = super::inputs_not_known::inputs_not_known(program, &cases.iter().map(|case| case.id.as_str()).collect::<Vec<_>>());
+                self.notes.lock().unwrap_or_else(|e| e.into_inner()).insert(note);
             }
             rows.extend(cjin_execution::widest_cover(&self.ctx));
         }

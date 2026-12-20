@@ -81,8 +81,11 @@ esac"#, top.display(), top.display(), top.display()));
         let traced = tracer.calls.lock().unwrap();
         assert!(calls.lines().chain(traced.iter().filter(|call| call.program == top.join("cargo").to_string_lossy()).map(|call| call.args.join(" ")).collect::<Vec<_>>().iter().map(String::as_str))
             .all(|line| !line.contains(&forbidden) && !line.contains("tool-id")), "{calls}\n{traced:?}");
+        runner.finish_builds();
         let notes = runner.notes();
         assert_eq!(notes.iter().filter(|line| line.contains("tool") && line.contains("inputs not known")).count(), 1, "{notes:?}");
+        let owner = "tool/bin/toolbin (inputs not known): results cover every tracked file for r:a/test/suite::one; no listed Cargo workspace holds tool (rule 11.5).";
+        assert!(notes.iter().any(|line| line == owner), "the owner note names the test that starts its program: {notes:?}");
         for file in &tracked {
             assert!(run.rows.iter().chain(run.group.iter().flat_map(|group| group.2.iter())).any(|r| r.kind == WT && &r.name == file), "{file}: {run:?}");
         }
