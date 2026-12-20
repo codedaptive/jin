@@ -3,12 +3,10 @@
 use super::Cargo;
 use cjin_rows::Row;
 
-/// How many listings of one package keep their placements.
 const KEPT: usize = 8;
 const PLACE: &str = "place";
-/// A row naming a file that holds a test module alone, known by what compiled it.
+const UNPLACED: &str = "unplaced";
 const MODULE: &str = "module";
-/// A row of the index of a package's kept listings: the key of a listing's placements.
 const KEY: &str = "key";
 
 impl Cargo<'_> {
@@ -22,7 +20,10 @@ impl Cargo<'_> {
         let unit = Self::placements_unit(root);
         let key = cjin_rows::registration_key(rows);
         let placed = self.placed.lock().unwrap_or_else(|e| e.into_inner());
-        let mut kept: Vec<Row> = ids.iter().filter_map(|id| placed.get(id).filter(|file| !file.ends_with('/')).map(|file| Row::new(PLACE, id, file))).collect();
+        let mut kept: Vec<Row> = ids.iter().filter_map(|id| {
+            let file = placed.get(id)?;
+            Some(Row::new(if file.ends_with('/') { UNPLACED } else { PLACE }, id, file))
+        }).collect();
         drop(placed);
         let modules = self.modules.lock().unwrap_or_else(|e| e.into_inner());
         kept.extend(modules.iter().filter(|file| cjin_cases::path_within(root, file)).map(|file| Row::new(MODULE, file, "")));
@@ -43,9 +44,11 @@ impl Cargo<'_> {
             let unit = Self::placements_unit(root);
             for key in self.store.build_reads(store, &unit, KEY).unwrap_or_default().into_iter().filter(|r| r.kind == KEY) {
                 let rows = self.store.build_reads(store, &unit, &key.name).unwrap_or_default();
-                if !self.rows_current(rows.iter().filter(|r| r.kind != PLACE && r.kind != MODULE)) {
+                if !self.rows_current(rows.iter().filter(|r| !matches!(r.kind.as_str(), PLACE | MODULE | UNPLACED))) {
                     continue;
                 }
+                self.kept_ids.lock().unwrap_or_else(|e| e.into_inner()).insert(root.to_string(),
+                    rows.iter().filter(|r| matches!(r.kind.as_str(), PLACE | UNPLACED)).map(|r| r.name.clone()).collect());
                 let mut placed = self.placed.lock().unwrap_or_else(|e| e.into_inner());
                 for row in rows.iter().filter(|r| r.kind == PLACE && self.ctx.tracked.contains(&r.hash)) {
                     placed.entry(row.name.clone()).or_insert(row.hash.clone());
