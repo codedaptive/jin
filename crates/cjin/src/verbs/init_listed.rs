@@ -25,9 +25,6 @@ pub(crate) fn listed_test_files(ting: &(dyn Ting + Sync), known: &BTreeSet<Strin
     let kept = super::init_remembered::init_remembered(&ctx.config.runners, &refused)?;
     remember(&ctx, &kept, &call)?;
     let failed = super::init_failures::init_failures(&ctx.config.runners, &refused)?;
-    if refused.fatal.is_some() {
-        return Ok((BTreeSet::new(), failed, Unplaced::new()));
-    }
     let mut files = BTreeSet::new();
     let mut unplaced = Unplaced::new();
     for case in tests {

@@ -48,5 +48,5 @@ fn version(with_usage: bool) -> i32 {
 }
 
 fn usage(why: &str, help: &str) -> i32 {
-    super::command_error(&tool_fault("usage", help, &format!("{why}\n{USAGE}")))
+    super::command_error(&tool_fault("usage", help, &format!("{why}\n{USAGE}")), false)
 }

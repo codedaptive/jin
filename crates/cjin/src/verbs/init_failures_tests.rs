@@ -3,6 +3,12 @@ use cjin_cases::{RunnerConfig, TestRoot};
 use cjin_discovery::Refused;
 
 const FAULT: &str = "/nonexistent/python3 is not installed\ntool fault: tool-missing; slower path: /nonexistent/python3 installed, then the same command";
+const O: &str = "the pytest runner's listing failed: py:other: collection error";
+const T: &str = "the pytest runner's listing failed: py:tests: /nonexistent/python3 is not installed";
+const LINE: &str = "tool fault: tool-missing; slower path: /nonexistent/python3 installed, then the same command";
+const F: &str = "4:the cargo listing broke\ntool fault: tool-failed; slower path: cargo metadata run by hand until it answers, then the same command";
+const FL: &str = "a runner's listing failed: the cargo listing broke";
+const LINE2: &str = "tool fault: tool-failed; slower path: cargo metadata run by hand until it answers, then the same command";
 
 fn runners() -> Vec<RunnerConfig> {
     vec![RunnerConfig {
@@ -55,6 +61,18 @@ fn listing_failures_reports_faults_and_collection_errors() {
             fatal: Some("1:the build failed".into()),
             ..Default::default()
         }),
+        ("lone fatal fault", Refused {
+            fatal: Some(F.into()),
+            failed: vec!["py:other".into()],
+            messages: vec!["py:other: the cargo listing broke".into()],
+            ..Default::default()
+        }),
+        ("lone failed build", Refused {
+            fatal: Some("1:error[E0308]: mismatched types".into()),
+            failed: vec!["py:other".into()],
+            messages: vec!["py:other: 1:error[E0308]: mismatched types".into()],
+            ..Default::default()
+        }),
     ];
     let results: Vec<_> = cases.into_iter().filter_map(|(name, refused)| {
         let actual = init_failures(&runners(), &refused);
@@ -71,17 +89,43 @@ fn listing_failures_reports_faults_and_collection_errors() {
                 && e.contains("the pytest runner's listing failed: py:tests: /nonexistent/python3 is not installed")
                 && e.contains("the pytest runner's listing failed: py:other: collection error")
                 && e.matches("tool fault:").count() == 1,
-            ("collection error first", Ok(lines)) => lines == &[
-                "the pytest runner's listing failed: py:other: collection error",
-                "the pytest runner's listing failed: py:tests: /nonexistent/python3 is not installed",
-            ],
-            ("failed build outranks", Ok(lines)) => lines == &[
-                "a runner's listing failed: 1:the build failed",
-                "the pytest runner's listing failed: py:tests: /nonexistent/python3 is not installed",
-            ],
+            ("collection error first", Err(e)) => e == &format!("4:{O}\n{T}\n{LINE}"),
+            ("failed build outranks", Err(e)) => e == &format!("1:{T}\nthe build failed"),
+            ("lone fatal fault", Err(e)) => e == &format!("4:{FL}\n{LINE2}"),
+            ("lone failed build", Err(e)) => e == "1:error[E0308]: mismatched types",
             _ => false,
         };
         (!correct).then_some((name, actual))
     }).collect();
     assert!(results.is_empty(), "failed rows (name, actual): {results:#?}");
+}
+
+#[test]
+fn init_failures_exits_1_on_a_failed_build_and_4_on_a_fault() {
+    let cases = [
+        ("lone failed build", Refused {
+            fatal: Some("1:error[E0308]: mismatched types".into()),
+            failed: vec!["py:other".into()],
+            messages: vec!["py:other: 1:error[E0308]: mismatched types".into()],
+            ..Default::default()
+        }, 1),
+        ("lone fatal fault", Refused {
+            fatal: Some(F.into()),
+            failed: vec!["py:other".into()],
+            messages: vec!["py:other: the cargo listing broke".into()],
+            ..Default::default()
+        }, 4),
+        ("collection error first", Refused {
+            failed: vec!["py:other".into(), "py:tests".into()],
+            faulted: vec![("py:tests".into(), FAULT.into())],
+            messages: vec!["py:other: collection error".into()],
+            ..Default::default()
+        }, 4),
+    ];
+    let results: Vec<_> = cases.into_iter().filter_map(|(name, refused, expected)| {
+        let actual = init_failures(&runners(), &refused);
+        let exit = actual.as_ref().err().map(|error| crate::error_exit::error_exit(error, true).0);
+        (exit != Some(expected)).then_some((name, actual, exit, expected))
+    }).collect();
+    assert!(results.is_empty(), "failed rows (name, result, exit, expected): {results:#?}");
 }

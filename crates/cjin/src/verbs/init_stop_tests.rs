@@ -21,6 +21,7 @@ fn runners() -> Vec<RunnerConfig> {
 
 #[test]
 fn init_stop_returns_the_stop_and_a_failed_build_outranks_it() {
+    let told = cjin_runner::told_to_stop("py:other listing");
     let cases = [
         ("no stop", Refused::default(), None),
         ("stop", Refused {
@@ -61,6 +62,12 @@ fn init_stop_returns_the_stop_and_a_failed_build_outranks_it() {
             faulted: vec![("py:tests".into(), FAULT.into())],
             ..Default::default()
         }, Some(format!("4:{T}\n{B}\n{LINE}"))),
+        ("told stop after a collection error", Refused {
+            stopped: Some(("py:other".into(), told.clone())),
+            failed: vec!["py:tests".into(), "py:other".into()],
+            messages: vec!["py:tests: collection error".into(), format!("py:other: {told}")],
+            ..Default::default()
+        }, Some(format!("the pytest runner's listing failed: py:tests: collection error\n{told}"))),
         ("failed build after a tool fault", Refused {
             stopped: Some(("py:other".into(), "told to stop".into())),
             failed: vec!["py:tests".into(), "py:other".into()],
@@ -77,23 +84,42 @@ fn init_stop_returns_the_stop_and_a_failed_build_outranks_it() {
 
 #[test]
 fn init_stop_after_a_tool_fault_exits_4() {
+    let told = cjin_runner::told_to_stop("py:other listing");
     let cases = [
-        ("told", cjin_runner::told_to_stop("py:other listing"), None, true, LINE),
-        ("bound", B.to_string(), None, true, LINE),
-        ("told stop after a fatal fault", cjin_runner::told_to_stop("py:other listing"), Some(F), false, LINE2),
-    ];
-    let results: Vec<_> = cases.into_iter().filter_map(|(name, stop, fatal, faulted, last_line)| {
-        let refused = Refused {
-            stopped: Some(("py:other".into(), stop)),
-            failed: if faulted { vec!["py:tests".into(), "py:other".into()] } else { vec![] },
-            faulted: if faulted { vec![("py:tests".into(), FAULT.into())] } else { vec![] },
-            fatal: fatal.map(str::to_string),
+        ("told", Refused {
+            stopped: Some(("py:other".into(), told.clone())),
+            failed: vec!["py:tests".into(), "py:other".into()],
+            faulted: vec![("py:tests".into(), FAULT.into())],
             ..Default::default()
-        };
+        }, 4, LINE.to_string()),
+        ("bound", Refused {
+            stopped: Some(("py:other".into(), B.into())),
+            failed: vec!["py:tests".into(), "py:other".into()],
+            faulted: vec![("py:tests".into(), FAULT.into())],
+            ..Default::default()
+        }, 4, LINE.to_string()),
+        ("told stop after a fatal fault", Refused {
+            stopped: Some(("py:other".into(), told.clone())),
+            fatal: Some(F.into()),
+            ..Default::default()
+        }, 4, LINE2.to_string()),
+        ("failed build", Refused {
+            stopped: Some(("py:other".into(), told.clone())),
+            fatal: Some("1:the build failed".into()),
+            ..Default::default()
+        }, 1, "the build failed".to_string()),
+        ("told stop after a collection error", Refused {
+            stopped: Some(("py:other".into(), told.clone())),
+            failed: vec!["py:tests".into(), "py:other".into()],
+            messages: vec!["py:tests: collection error".into(), format!("py:other: {told}")],
+            ..Default::default()
+        }, 5, told),
+    ];
+    let results: Vec<_> = cases.into_iter().filter_map(|(name, refused, expected, last_line)| {
         let result = init_stop(&runners(), &refused).expect("stop produces an error");
-        let (exit, message, _) = crate::error_exit::error_exit(&result, false);
-        (exit != 4 || message.lines().last() != Some(last_line))
-            .then_some((name, exit, message))
+        let (exit, message, _) = crate::error_exit::error_exit(&result, true);
+        (exit != expected || message.lines().last() != Some(last_line.as_str()))
+            .then_some((name, exit, message, expected, last_line))
     }).collect();
-    assert!(results.is_empty(), "failed rows (name, exit, message): {results:#?}");
+    assert!(results.is_empty(), "failed rows (name, exit, message, expected, last line): {results:#?}");
 }

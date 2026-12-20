@@ -19,7 +19,7 @@ use std::collections::{BTreeMap, BTreeSet};
 pub(crate) fn init(args: &[String]) -> i32 {
     match super::init_progress::Progress::around(|progress| run(args, progress)) {
         Ok(text) => crate::answer::answer(&text, 0),
-        Err(e) => super::command_error(&e),
+        Err(e) => super::command_error(&e, true),
     }
 }
 
