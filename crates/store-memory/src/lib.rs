@@ -3,6 +3,7 @@ mod access;
 mod group_keys;
 mod history;
 mod inventories;
+mod observation_of;
 mod prune;
 mod prune_receipts;
 mod receipts;
@@ -72,10 +73,10 @@ impl Observations for Memory {
         self.access("save_runs", false, |state| Ok(save_into(state, runs, runner, tools)))
     }
     fn output_for(&self, id: &str) -> Result<Option<String>, String> {
-        self.access("output_for", true, |state| Ok(run_by_id(state, id).map(|r| r.2.clone())))
+        self.access("output_for", true, |state| Ok(run_by_id(state, id).map(|(_, run)| run.2.clone())))
     }
-    fn outcome_of(&self, id: &str) -> Result<Option<String>, String> {
-        self.access("outcome_of", true, |state| Ok(run_by_id(state, id).map(|r| r.0.outcome.clone())))
+    fn observation_of(&self, id: &str) -> Result<Option<StoredObservation>, String> {
+        self.access("observation_of", true, |state| observation_of::observation_of(state, id))
     }
     fn observations_of(&self, tests: &[String]) -> Result<HashMap<Key, Vec<Observation>>, String> {
         self.access("observations_of", true, |state| Self::observations_where(state, Some(tests)))
@@ -117,6 +118,8 @@ fn selected<'a, T>(
         })),
     }
 }
-fn run_by_id<'a>(state: &'a State, id: &str) -> Option<&'a Run> {
-    state.runs.values().flatten().find(|(obs, ..)| obs.id == id)
+fn run_by_id<'a>(state: &'a State, id: &str) -> Option<(&'a Key, &'a Run)> {
+    state.runs.iter().find_map(|(key, runs)| {
+        runs.iter().find(|(obs, ..)| obs.id == id).map(|run| (key, run))
+    })
 }

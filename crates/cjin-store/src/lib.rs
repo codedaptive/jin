@@ -80,6 +80,12 @@ pub struct SavedRun<'a> {
 }
 mod observations;
 pub use observations::Observations;
+mod stored_observation;
+pub use stored_observation::StoredObservation;
+mod stored_outcome;
+pub use stored_outcome::StoredOutcome;
+mod stored_outcome_of;
+pub use stored_outcome_of::stored_outcome_of;
 pub trait RegistrationIndex {
     fn registrations_of(&self, tests: &[String]) -> Result<Registrations, String>;
     fn latest_keys(&self, tests: &[String]) -> Result<HashMap<String, Newest>, String> {
