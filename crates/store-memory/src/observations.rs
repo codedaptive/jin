@@ -48,8 +48,11 @@ impl Observations for Memory {
     fn output_for(&self, id: &str) -> Result<Option<String>, String> {
         self.access("output_for", true, |state| Ok(state.runs.values().flatten().find(|(obs, ..)| obs.id == id).map(|r| r.2.clone())))
     }
-    fn observations_of(&self, tests: &[String]) -> Result<HashMap<Key, Vec<Observation>>, String> {
-        self.access("observations_of", true, |state| Self::observations_where(state, Some(tests)))
+    fn observations_of(&self, tests: &[String]) -> Result<HashMap<Key, Observed>, String> {
+        self.access("observations_of", true, |state| {
+            Ok(Self::observations_where(state, Some(tests))?.into_iter()
+                .map(|(key, rows)| (key, Observed::Read(rows))).collect())
+        })
     }
     fn unsettled_among(&self, prefixes: &[String]) -> Result<BTreeSet<String>, String> {
         self.access("unsettled_among", true, |state| {
