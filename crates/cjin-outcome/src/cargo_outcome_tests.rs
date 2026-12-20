@@ -19,6 +19,13 @@ fn own_output_before_the_status_keeps_libtests_word() {
             test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 7 filtered out; finished in 0.07s\n".into(), "pass"),
         ("helper killed after a finished test, then FAILED", Some(101),
             format!("running 1 test\ntest t ... \nrunning 2 tests\ntest c1 ... ok\ntest c2 ... \nFAILED{failed}"), "fail"),
+        ("helper killed after printing a plain line, then ok", Some(0), "running 1 test\ntest t ... \nrunning 1 test\nhello\nok\n\n\
+            test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 7 filtered out; finished in 0.07s\n".into(), "pass"),
+        ("helper killed after printing a plain line, then FAILED", Some(101),
+            format!("running 1 test\ntest t ... \nrunning 1 test\nhello\nFAILED{failed}"), "fail"),
+        ("finished helper with a plain line, then ok", Some(0),
+            format!("running 1 test\ntest t ... \nrunning 1 test\ntest c ... slot acquired\nFAILED\n\n\
+                test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out\nok{summary}"), "pass"),
         ("finished helper with its own line, then ok", Some(0),
             format!("running 1 test\ntest t ... \nrunning 1 test\ntest c ... \nFAILED\n\n\
                 test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out\nok{summary}"), "pass"),
