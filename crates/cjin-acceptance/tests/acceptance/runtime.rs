@@ -51,7 +51,7 @@ fn a_skip_is_counted_and_is_no_result() {
     assert_eq!(again["answered"], 0, "{again}");
 }
 
-both!(tracer_start_failure_refuses_before_test_execution, |lang| {
+both!(a_tracer_that_cannot_start_runs_the_test_untraced_and_names_the_fault, |lang| {
     let repo = lang.repo();
     let scratch = tempfile::tempdir().unwrap();
     let marker = scratch.path().join("ran");
@@ -70,12 +70,9 @@ both!(tracer_start_failure_refuses_before_test_execution, |lang| {
     let mut cmd = repo.cjin(&["prove"]);
     cmd.env("TMPDIR", repo.root.join("not_a_directory"));
     let output = cmd.output().unwrap();
-    let ran = marker.exists();
-    assert!(!ran, "test ran despite tracer failure: {output:?}");
-    let text = fixture::checked(output, 4);
-    assert!(text.to_lowercase().contains("trac"), "{text}");
-    repo.prove(&[&lang.id("marker")]);
-    assert!(marker.exists());
+    let text = fixture::checked(output, 0);
+    assert!(marker.exists(), "the test did not run untraced: {text}");
+    assert!(text.lines().any(|line| line.contains("tracer could not start") && line.contains(&lang.id("marker"))), "{text}");
 });
 
 #[test]
