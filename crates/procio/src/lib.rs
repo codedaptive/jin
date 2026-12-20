@@ -47,6 +47,7 @@ mod kill_requested;
 mod kill_timeout;
 #[cfg(any(target_os = "linux", test))]
 mod linux;
+mod live_process;
 #[cfg(any(unix, windows))]
 mod logged_command;
 #[cfg(any(unix, windows))]
@@ -83,6 +84,8 @@ mod proc_error_source;
 mod process_row;
 mod protected_folders;
 mod read_kind;
+#[cfg(unix)]
+mod read_live_process;
 #[cfg(all(unix, not(target_os = "linux")))]
 mod ps_cmd;
 #[cfg(any(unix, windows))]
@@ -187,6 +190,7 @@ pub use cmd::Cmd;
 pub use drain_pipes::drain_pipes;
 pub use held_open_line::held_open_line;
 pub use kill_requested::kill_requested;
+pub use live_process::LiveProcess;
 pub use measured::Measured;
 pub use outcome::Outcome;
 pub use output::Output;
@@ -194,6 +198,8 @@ pub use pipe_grace::PIPE_GRACE;
 pub use proc_error::ProcError;
 pub use protected_folders::PROTECTED_FOLDERS;
 pub use read_kind::ReadKind;
+#[cfg(unix)]
+pub use read_live_process::read_live_process;
 pub use request_stop::request_stop;
 pub use run::run;
 pub use run_report::RunReport;

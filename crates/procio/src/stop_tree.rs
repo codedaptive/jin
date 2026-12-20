@@ -73,7 +73,7 @@ fn any_alive(pids: &[u32]) -> bool {
         return pids.iter().any(|&pid| is_alive(&rows, pid));
     }
     #[cfg(target_os = "macos")]
-    return pids.iter().any(|&pid| crate::macos::processes::live(pid).is_some());
+    return pids.iter().any(|&pid| crate::read_live_process(pid).is_some());
     #[cfg(not(target_os = "macos"))]
     true
 }
