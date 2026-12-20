@@ -1126,8 +1126,10 @@ Bob]
 Under Cargo, the doc tests of a package have a build of their own: the one their listing makes
 (`cargo test --doc --message-format json -- --list`). It is a build like the main one: traced and recorded as rule
 11.8 says, in Jin's own build folder (rule 11.10), under the build limit above. The doc tests then run with the
-environment that build used, so they use what it built and traced. Only a package with a doc test this call
-selected gets that build (rule 11.3). [answer]
+environment that build used, so they use what it built and traced. Since a package's doc tests are known only from
+that build, a package gets it when the call lists its doc tests: a package with a library in a zone the call visits
+(rule 6.1), and none outside them, so nothing builds the whole workspace (rule 11.3). A kept listing that answers
+(rule 11.6) is not made again. [answer]
 
 10.7 `--jobs <n>` sets how many test files run at once in one call. The default is 1. [r50]
 
