@@ -147,7 +147,7 @@ fn the_deadline_keeps_what_it_checked_and_runs_only_the_unchecked() {
         ["py:a/test_one.py::test_one"], "{}", report.text());
     assert_eq!(ran(&report), ["py:a/test_three.py::test_three"], "{}", report.text());
     assert_eq!(report.check_deadline, Some(CheckDeadline {
-        rows_to_check: 3, rows_checked: 2, node: "zone:a".into(), level: "zut".into(), seconds_in: 61.0,
+        rows_to_check: 5, rows_checked: 4, node: "zone:a".into(), level: "zut".into(), seconds_in: 61.0,
     }));
     assert!(!report.check_deadline.as_ref().unwrap().line().contains("run fresh"));
     assert!(!bounded.listed.lock().unwrap().contains(&"py:a".to_string()));
