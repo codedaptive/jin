@@ -17,8 +17,9 @@ pub(crate) fn help(verb: &str) -> Option<&'static str> {
 it in jin.toml's levels, in each zone the change touches, and says which tests it did not run and why.
   --level <word>      the level to prove up to (one of jin.toml's levels); required.
   --zone <name>       only that zone of jin.toml.
-  --base <rev>        what the change is taken against where a zone has no receipt; the merge-base with the
-                      upstream branch, or HEAD when there is none.
+  --base <rev>        what the change is taken against where a zone has no receipt. The default is the merge-base
+                      with the upstream branch. With no upstream, use the fork point from develop, then
+                      origin/develop if needed, or HEAD if neither shares history with HEAD.
   --within <time>     the caller's bound on this call (150s, 10m, 1h30m), counted from its start, in force before
                       anything is read: listing, Ting and builds stop at it; no test file is launched after it, and
                       after the first launch none whose stored durations need more than is left; a file's run
