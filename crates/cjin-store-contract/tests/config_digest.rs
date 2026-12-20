@@ -49,7 +49,33 @@ fn resave() {
         assert_eq!(db.save_receipt_with_config(&receipt, &env, "cfg1"), Ok(receipt.id()));
         assert_eq!(db.config_digest_of_receipt(&receipt.id()), Ok(Some("cfg1".into())));
         assert_eq!(db.save_receipt(&receipt), Ok(receipt.id()));
+        assert_eq!(db.config_digest_of_receipt(&receipt.id()), Ok(None));
+    });
+}
+
+#[test]
+fn plain_resave_drops_the_digest() {
+    both(|db| {
+        let receipt = proof("one");
+        let env: CallerEnv = [("A".into(), Digest("d1".into()))].into();
+        assert_eq!(db.save_receipt_with_config(&receipt, &env, "cfg1"), Ok(receipt.id()));
         assert_eq!(db.config_digest_of_receipt(&receipt.id()), Ok(Some("cfg1".into())));
+        assert_eq!(db.save_receipt(&receipt), Ok(receipt.id()));
+        assert_eq!(db.config_digest_of_receipt(&receipt.id()), Ok(None));
+    });
+}
+
+#[test]
+fn caller_env_resave_drops_the_digest() {
+    both(|db| {
+        let receipt = proof("one");
+        let env: CallerEnv = [("A".into(), Digest("d1".into()))].into();
+        let refused: CallerEnv = [("A=B".into(), Digest("d1".into()))].into();
+        assert_eq!(db.save_receipt_with_config(&receipt, &env, "cfg1"), Ok(receipt.id()));
+        assert!(matches!(db.save_receipt_with_caller_env(&receipt, &refused), Err(e) if e.starts_with(cjin_store::REFUSED_RECEIPT)));
+        assert_eq!(db.config_digest_of_receipt(&receipt.id()), Ok(Some("cfg1".into())));
+        assert_eq!(db.save_receipt_with_caller_env(&receipt, &env), Ok(receipt.id()));
+        assert_eq!(db.config_digest_of_receipt(&receipt.id()), Ok(None));
     });
 }
 
@@ -63,7 +89,7 @@ fn caller_env_unchanged() {
         assert_eq!(db.caller_env_of_receipt(&receipt.id()), Ok(Some(env)));
         assert_eq!(db.save_receipt_with_caller_env(&receipt, &other_env), Ok(receipt.id()));
         assert_eq!(db.caller_env_of_receipt(&receipt.id()), Ok(Some(other_env)));
-        assert_eq!(db.config_digest_of_receipt(&receipt.id()), Ok(Some("cfg1".into())));
+        assert_eq!(db.config_digest_of_receipt(&receipt.id()), Ok(None));
     });
 }
 
@@ -74,6 +100,7 @@ fn delete() {
         let receipt = proof(&result);
         let env: CallerEnv = [("A".into(), Digest("d1".into()))].into();
         assert_eq!(db.save_receipt_with_config(&receipt, &env, "cfg1"), Ok(receipt.id()));
+        assert_eq!(db.config_digest_of_receipt(&receipt.id()), Ok(Some("cfg1".into())));
         db.save_runs(&[run("k", "fail", &[])]).unwrap();
         assert_eq!(db.config_digest_of_receipt(&receipt.id()), Ok(None));
         db.forget_test("a", &["k".into()]).unwrap();
@@ -125,7 +152,7 @@ fn reserved_name_is_in_no_caller_env_read() {
         check(&env, &["A", "B"]);
         assert_eq!(db.save_receipt_with_caller_env(&receipt, &other_env), Ok(receipt.id()));
         check(&other_env, &["C"]);
-        assert_eq!(db.config_digest_of_receipt(&receipt.id()), Ok(Some("cfg1".into())));
+        assert_eq!(db.config_digest_of_receipt(&receipt.id()), Ok(None));
     });
 }
 
