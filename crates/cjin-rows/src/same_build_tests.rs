@@ -10,6 +10,7 @@ fn same_build_only_when_both_are_present_and_equal() {
         ("no record", None, Some("cjin 2.0.15 (exe-0123)"), false),
         ("no running build", Some("cjin 2.0.15 (exe-0123)"), None, false),
         ("both absent", None, None, false),
+        ("stored unread line, no running build", Some("cjin 2.0.15 (unread)"), None, false),
     ] {
         assert_eq!(same_build(recorded, running), expected, "{what}");
     }
