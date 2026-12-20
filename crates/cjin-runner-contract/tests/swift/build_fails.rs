@@ -29,7 +29,7 @@ fn a_failed_swift_build_stops_the_listing_with_the_builds_errors() {
         let (config, jin) = config(&["app"], &program);
         let state = top.join("state");
         let evaluator = Evaluator::new(&top).excluding(state.clone());
-        let ctx = Execution { config: &jin, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None };
+        let ctx = Execution { config: &jin, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, events: None };
         let ting = ting_fake::Fake::default();
         let runner = Swift::new(ctx, Some(&ting), 1);
         match runner.list(&config, "app") {

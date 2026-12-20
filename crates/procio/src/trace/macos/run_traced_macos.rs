@@ -1,8 +1,3 @@
-//! `run_traced_macos`: a clean run with the tracer library loaded into every process it starts.
-//!
-//! No sibling unit tests: it starts a real program and makes and removes real folders. Its pure parts
-//! (`trace_env`, `parse_report`, `traced_result`) have their own; it is proved by the ZIT `tests/trace_macos.rs`.
-
 use std::ffi::{OsStr, OsString};
 use std::fs::{self, DirBuilder};
 use std::io::{self, Write};
@@ -42,14 +37,12 @@ pub(crate) fn run_traced_macos(spec: &RunSpec, clean: &CleanRun) -> Measured<Tra
     let kept = clean.keep_env.as_ref().map(|keep| kept_env(keep, std::env::vars_os(), false));
     let value = |name| seen(name, &spec.cmd, kept.as_deref(), &[], &|key| std::env::var_os(key), false);
     let existing = value("DYLD_INSERT_LIBRARIES");
-    let requested = std::env::var_os("JIN_TRACE_DIR").is_some()
-        && !value("JIN_TOOLS").is_some_and(|path| !path.is_empty());
     traced.cmd.env.extend(trace_env(&folder.join(LIBRARY), &reports, existing.as_deref()));
     let mut leftovers = Vec::new();
     let since = SystemTime::now();
     let Measured { run: report, other_load } = run_clean_watched(&traced, clean, |spec, child, start| {
         let detached = || {
-            let (records, _) = read_reports(&reports, false);
+            let (records, _) = read_reports(&reports);
             super::detached::detached(&reports, &records, since)
         };
         watch_run(spec, child, start, &detached, &mut leftovers)
@@ -58,7 +51,7 @@ pub(crate) fn run_traced_macos(spec: &RunSpec, clean: &CleanRun) -> Measured<Tra
         Outcome::NotInstalled | Outcome::CouldNotStart { .. } => None,
         _ => Some(root_program(spec, kept.as_deref())),
     };
-    let (records, complete) = read_reports(&reports, requested);
+    let (records, complete) = read_reports(&reports);
     let (mut read, mut kinds, unseen) = traced_result(&records, std::process::id(), root.as_deref());
     let mut unseen = protect_hardened(unseen, system_protects);
     for record in records.iter().flat_map(|(_, events)| events) {
@@ -70,19 +63,15 @@ pub(crate) fn run_traced_macos(spec: &RunSpec, clean: &CleanRun) -> Measured<Tra
         }
     }
     let processes = super::process_reads::processes(&records);
-    let tool_copies = super::report_record::copies(records, &mut unseen);
     if let Some(program) = root.filter(|_| !complete) {
         unseen.push(Unseen { program, why: UnseenWhy::ReadLost });
     }
     if let Err(error) = remove_scratch_home(&folder) {
         let _ = writeln!(io::stderr(), "could not remove the trace folder {}: {error}", folder.display());
     }
-    Measured { run: TracedRun { report, processes, read, kinds, unseen, tool_copies }, other_load }
+    Measured { run: TracedRun { report, processes, read, kinds, unseen }, other_load }
 }
 
-/// Makes `jin-trace-<pid>-<nanos>-<counter>` under the system temp folder, its `reports` folder (both mode 0700,
-/// made with `create` so an existing folder is never reused) and the library in it. On a failure what was made is
-/// removed.
 fn make_trace_folder() -> io::Result<PathBuf> {
     let nanos = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |since| since.as_nanos());
     let name = format!("jin-trace-{}-{nanos}-{}", std::process::id(), NEXT_TRACE.fetch_add(1, Ordering::Relaxed));
@@ -101,8 +90,6 @@ fn make_trace_folder() -> io::Result<PathBuf> {
     Ok(folder)
 }
 
-/// The run's own program as the spawn found it: a path joined to `cmd.cwd` (or the current folder) when relative,
-/// a bare name searched on the PATH the run sees. One not found is the name as given.
 fn root_program(spec: &RunSpec, kept: Option<&[(OsString, OsString)]>) -> PathBuf {
     match find_program(&spec.cmd, kept, &[], |name: &OsStr| std::env::var_os(name), is_executable, false)
     {
@@ -111,13 +98,9 @@ fn root_program(spec: &RunSpec, kept: Option<&[(OsString, OsString)]>) -> PathBu
     }
 }
 
-/// Keeps every readable record in pid order. An unreadable or damaged file or a missing
-/// success marker makes the trace incomplete even when the process wrote its start record.
-fn read_reports(reports: &Path, requested: bool) -> (Vec<(u32, Vec<ReportRecord>)>, bool) {
+fn read_reports(reports: &Path) -> (Vec<(u32, Vec<ReportRecord>)>, bool) {
     let Ok(entries) = fs::read_dir(reports) else { return (Vec::new(), false) };
     let mut found = Vec::new();
-    // A fork may have no parent launch record. Its abandoned, unlinked start
-    // still loses the trace. A kill after linking leaves two names for one file.
     use std::os::unix::fs::MetadataExt;
     let mut complete = reports.join(INTACT).is_file() && reports.parent().and_then(|dir| fs::read_dir(dir).ok())
         .is_some_and(|mut entries| entries.all(|entry| entry.is_ok_and(|e| {
@@ -136,7 +119,7 @@ fn read_reports(reports: &Path, requested: bool) -> (Vec<(u32, Vec<ReportRecord>
             complete = false;
             continue;
         };
-        let (records, whole) = parse_report(&bytes, requested);
+        let (records, whole) = parse_report(&bytes);
         complete &= whole && matches!(records.first(), Some(ReportRecord::Start { .. }));
         found.push((pid, records));
     }

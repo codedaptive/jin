@@ -72,9 +72,9 @@ struct Recorded<'a> {
 
 impl cjin_tracer::Tracer for Recorded<'_> {
     fn trace(&self, program: &str, args: &[String], cwd: &Path, keep: &[String], env: &[(String, String)],
-        limit: Duration, tools: Option<&Path>) -> cjin_tracer::Traced {
+        limit: Duration) -> cjin_tracer::Traced {
         self.calls.lock().unwrap().push((program.into(), args.to_vec(), limit));
-        self.tracer.trace(program, args, cwd, keep, env, limit, tools)
+        self.tracer.trace(program, args, cwd, keep, env, limit)
     }
 }
 

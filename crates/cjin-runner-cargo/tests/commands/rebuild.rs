@@ -55,7 +55,7 @@ esac"#));
         let tracer = tracer_fake::Fake::new([fresh.clone(), rebuilt, test.clone(), test]);
         let ctx = Execution {
             config: &config, evaluator: &evaluator, state: &dir, tracer: &tracer,
-            tracked: &["hidden".to_owned()].into(), events: None, tools: None,
+            tracked: &["hidden".to_owned()].into(), events: None,
         };
         let runner = Cargo::new(ctx).with_build_reads(&store);
         let result = runner.run(&case);
@@ -128,7 +128,7 @@ esac"#));
         let tracer = tracer_fake::Fake::new([result]);
         let ctx = Execution {
             config: &config, evaluator: &evaluator, state: &dir, tracer: &tracer,
-            tracked: &["hidden".to_owned()].into(), events: None, tools: None,
+            tracked: &["hidden".to_owned()].into(), events: None,
         };
         let runner = Cargo::new(ctx);
         let runner = if traced { runner.with_build_reads(&store) } else { runner };

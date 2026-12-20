@@ -11,7 +11,5 @@ pub(crate) fn untraced(spec: &RunSpec, clean: &crate::CleanRun) -> Measured<Trac
     let Measured { run: report, other_load } = crate::run_clean_measured::run_clean_measured(spec, clean);
     let unseen = vec![Unseen { program: PathBuf::from(&spec.cmd.program), why: UnseenWhy::TracerCannotStart }];
     Measured { run: TracedRun {
-        #[cfg(target_os = "macos")]
-        tool_copies: Default::default(),
         report, processes: Default::default(), read: BTreeSet::new(), kinds: Default::default(), unseen }, other_load }
 }

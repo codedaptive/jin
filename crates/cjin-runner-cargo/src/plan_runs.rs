@@ -16,10 +16,9 @@ const UNSEEN_BYTES: usize = {
     }
     bytes
 };
-const CHILD_ENV_HEADROOM: [usize; 15] = [
-    "JIN_SYSTEM_TOOLS=cc:c++:clang:clang++:ld:ld64:xcrun:ar:*".len(),
+const CHILD_ENV_HEADROOM: [usize; 14] = [
+    "JIN_SYSTEM_TOOLS=*".len(),
     "PATH=".len() + PATH_MAX + ":".len(),
-    "JIN_TOOLS=".len() + PATH_MAX,
     "JIN_UNSEEN=".len() + UNSEEN_BYTES,
     "TMPDIR=".len() + PATH_MAX,
     "LANG=C.UTF-8".len(),

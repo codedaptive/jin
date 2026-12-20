@@ -62,7 +62,7 @@ fn build_before_finish(top: &Path, state: &Path, sha: Option<&str>, store: Optio
     let evaluator = Evaluator::new(top);
     let tracked: BTreeSet<String> = ["one/src/lib.rs", "one/build.rs", "two/src/lib.rs", "one/Cargo.toml", "two/Cargo.toml", "Cargo.toml", ".cargo/config.toml"].into_iter().map(str::to_owned).collect();
     let tracer = cjin_tracer_procio::Procio;
-    let ctx = Execution { config: &config, evaluator: &evaluator, state, tracer: &tracer, tracked: &tracked, events: None, tools: None };
+    let ctx = Execution { config: &config, evaluator: &evaluator, state, tracer: &tracer, tracked: &tracked, events: None };
     let mut runner = Cargo::new(ctx);
     if let Some(store) = store { runner = runner.with_build_reads(store); }
     if let Some(sha) = sha { runner = runner.with_base(Some(sha.to_owned())); }
@@ -124,7 +124,7 @@ fn cold_build_lists_and_runs_every_harness() {
     let evaluator = Evaluator::new(&top);
     let tracked: BTreeSet<String> = ["one/src/lib.rs", "one/build.rs", "two/src/lib.rs", "one/Cargo.toml", "two/Cargo.toml", "derive_local/Cargo.toml", "derive_local/src/lib.rs", "Cargo.toml", ".cargo/config.toml"].into_iter().map(str::to_owned).collect();
     let tracer = cjin_tracer_procio::Procio;
-    let ctx = Execution { config: &config, evaluator: &evaluator, state: &state, tracer: &tracer, tracked: &tracked, events: None, tools: None };
+    let ctx = Execution { config: &config, evaluator: &evaluator, state: &state, tracer: &tracer, tracked: &tracked, events: None };
     let store = Memory::default();
     let runner = Cargo::new(ctx).with_build_reads(&store).with_base(Some(sha.clone()));
     runner.prebuild_cargo(&["one".into(), "two".into()]);
@@ -615,7 +615,7 @@ fn a_kept_harness_never_runs_a_program_of_a_removed_working_build() {
         let evaluator = Evaluator::new(top);
         let tracked: BTreeSet<String> = ["Cargo.toml", ".cargo/config.toml", "kit/Cargo.toml", "kit/src/main.rs", "kit/tests/calls.rs", "one/Cargo.toml", "one/src/lib.rs", "one/build.rs", "two/Cargo.toml", "two/src/lib.rs"].into_iter().map(str::to_owned).collect();
         let tracer = cjin_tracer_procio::Procio;
-        let ctx = Execution { config: &config, evaluator: &evaluator, state: &state, tracer: &tracer, tracked: &tracked, events: None, tools: None };
+        let ctx = Execution { config: &config, evaluator: &evaluator, state: &state, tracer: &tracer, tracked: &tracked, events: None };
         let runner = Cargo::new(ctx).with_build_reads(&store).with_base(Some(sha.clone()));
         runner.prebuild_cargo(&["kit".into()]);
         let case = TestCase::parse("r:kit/test/calls::runs", &config.runners[0]).unwrap();
@@ -728,7 +728,7 @@ fn removed_cargo_targets_are_dropped() {
         let tracked: BTreeSet<String> = ["Cargo.toml", ".cargo/config.toml", "kit/Cargo.toml", "kit/src/lib.rs",
             "kit/tests/old.rs", "kit/tests/plain.rs", "kit/tests/skip.rs", "two/Cargo.toml", "two/src/lib.rs"].into_iter().map(str::to_owned).collect();
         let tracer = cjin_tracer_procio::Procio;
-        let ctx = Execution { config: &config, evaluator: &evaluator, state: &state, tracer: &tracer, tracked: &tracked, events: None, tools: None };
+        let ctx = Execution { config: &config, evaluator: &evaluator, state: &state, tracer: &tracer, tracked: &tracked, events: None };
         let runner_config = &config.runners[0];
         let original = Cargo::new(ctx).listing_only();
         if together { original.prebuild_cargo(&["kit".into(), "two".into()]); }
@@ -771,7 +771,7 @@ fn listed_target_without_its_harness_file_is_a_tool_fault() {
     let tracked: BTreeSet<String> = ["Cargo.toml", ".cargo/config.toml", "kit/Cargo.toml", "kit/src/lib.rs", "kit/tests/plain.rs"]
         .into_iter().map(str::to_owned).collect();
     let tracer = cjin_tracer_procio::Procio;
-    let ctx = Execution { config: &config, evaluator: &evaluator, state: &state, tracer: &tracer, tracked: &tracked, events: None, tools: None };
+    let ctx = Execution { config: &config, evaluator: &evaluator, state: &state, tracer: &tracer, tracked: &tracked, events: None };
     let runner = Cargo::new(ctx).listing_only();
     let config = &config.runners[0];
     let id = "r:kit/test/plain::t";

@@ -15,7 +15,7 @@ pub(super) fn detached(
         for event in events {
             let pid = match event {
                 ReportRecord::Start { .. } => owner,
-                ReportRecord::Exec { pid, .. } | ReportRecord::Tool { pid, .. } => pid,
+                ReportRecord::Exec { pid, .. } => pid,
                 _ => continue,
             };
             observed.entry(*pid).and_modify(|t| *t = time.max(*t)).or_insert(time);

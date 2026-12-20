@@ -43,7 +43,7 @@ fn builds_from(id: &str, file: &str, changed: Option<&'static str>, with_store: 
     let tracer = tracer_fake::Fake::new([]);
     let store = Memory::default();
     let ctx = Execution { config: &jin, tracked: &tracked, evaluator: &source, state: Path::new("/nonexistent-builds-from/state"),
-        tracer: &tracer, tools: None, events: None };
+        tracer: &tracer, events: None };
     let runner = Cargo::new(ctx);
     let runner = if with_store { runner.with_build_reads(&store) } else { runner };
     runner.keep_built_from("a", "test/it", &[

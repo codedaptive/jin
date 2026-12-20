@@ -36,7 +36,7 @@ fn a_requested_stop_interrupts_swift_and_marks_the_next_pytest_listing() {
     let (config, jin) = config(&["app"], &program);
     let state = top.join("state");
     let evaluator = Evaluator::new(&top).excluding(state.clone());
-    let ctx = Execution { config: &jin, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None };
+    let ctx = Execution { config: &jin, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, events: None };
     let ting = ting_fake::Fake::default();
     let runner = Swift::new(ctx, Some(&ting), 1);
     let start = Instant::now();

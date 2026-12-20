@@ -207,7 +207,6 @@ fn validated_copy_and_doctest_commands(ctx: Execution) {
     assert_eq!(calls.len(), 4);
     for call in calls.iter() {
         assert_eq!(call.keep, ctx.config.caller_env);
-        assert_eq!(call.tools.as_deref(), ctx.tools);
     }
     let copy = Path::new(&calls[0].program);
     let run = copy.parent().unwrap();

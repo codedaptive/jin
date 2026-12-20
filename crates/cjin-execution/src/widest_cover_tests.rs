@@ -15,7 +15,7 @@ fn tracked_files_and_each_ancestor_once() {
         let ctx = Execution {
             config: &Default::default(), tracked: &files.into_iter().map(String::from).collect(),
             evaluator: &Source::default(), state: Path::new("/state"), tracer: &tracer_fake::Fake::new([]),
-            tools: None, events: None,
+            events: None,
         };
         assert_eq!(widest_cover(&ctx), expected);
     }

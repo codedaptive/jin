@@ -28,7 +28,7 @@ pub fn check(driver: &Path) {
     let evaluator = Evaluator::new(&top).excluding(state.clone());
     let ctx = Execution {
         config: &config, tracked: &tracked, evaluator: &evaluator, state: &state,
-        tracer: &tracer, tools: None, events: None,
+        tracer: &tracer, events: None,
     };
     let store = store_memory::Memory::default();
     let cargo = Cargo::new(ctx).with_build_reads(&store);

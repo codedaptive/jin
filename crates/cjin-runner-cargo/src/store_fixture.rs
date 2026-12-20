@@ -35,7 +35,7 @@ impl BuildReads for Store {
 pub(crate) fn with_reads<T>(check: impl FnOnce(&Cargo) -> T) -> T {
     let ctx = Execution {
         config: &JinConfig::default(), tracked: &BTreeSet::new(), evaluator: &Files,
-        state: Path::new("/tmp"), tracer: &tracer_fake::Fake::new([]), tools: None, events: None,
+        state: Path::new("/tmp"), tracer: &tracer_fake::Fake::new([]), events: None,
     };
     let runner = Cargo::new(ctx).with_build_reads(&Store);
     check(&runner)

@@ -16,8 +16,8 @@ struct Gap {
 
 impl Tracer for Gap {
     fn trace(&self, program: &str, args: &[String], cwd: &Path, keep: &[String], env: &[(String, String)],
-        limit: Duration, tools: Option<&Path>) -> Traced {
-        let mut result = cjin_tracer_procio::Procio.trace(program, args, cwd, keep, env, limit, tools);
+        limit: Duration) -> Traced {
+        let mut result = cjin_tracer_procio::Procio.trace(program, args, cwd, keep, env, limit);
         if !args.starts_with(&["test".into(), "--doc".into(), "--message-format=json".into()]) { return result; }
         let target = PathBuf::from(&env.iter().find(|(key, _)| key == "CARGO_TARGET_DIR").unwrap().1);
         let scratch = target.components().any(|part| part.as_os_str().to_string_lossy().starts_with("cargo-doc-"));
@@ -100,7 +100,7 @@ fn doc_gap(persistent: bool) {
         let evaluator = Evaluator::new(&top);
         let tracked: BTreeSet<String> = ["Cargo.toml", ".cargo/config.toml", "one/Cargo.toml", "one/src/lib.rs"].into_iter().map(str::to_owned).collect();
         let store = Memory::default();
-        let ctx = Execution { config: &config, evaluator: &evaluator, state: &state, tracer: &cjin_tracer_procio::Procio, tracked: &tracked, events: None, tools: None };
+        let ctx = Execution { config: &config, evaluator: &evaluator, state: &state, tracer: &cjin_tracer_procio::Procio, tracked: &tracked, events: None };
         let seed = Cargo::new(ctx).with_build_reads(&store).with_base(Some(sha.clone()));
         seed.prebuild_cargo(&["one".into()]);
         seed.finish_builds();

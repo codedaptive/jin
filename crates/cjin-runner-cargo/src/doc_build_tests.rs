@@ -31,7 +31,7 @@ fn a_cached_doc_build_fault_names_each_callers_reason() {
     let tracer = tracer_fake::Fake::new([cjin_tracer::Traced { over_limit: true, ..Default::default() }]);
     let ctx = Execution {
         config: &JinConfig::default(), tracked: &BTreeSet::new(), evaluator: &Source, state: Path::new("/repo/state"),
-        tracer: &tracer, tools: None, events: None,
+        tracer: &tracer, events: None,
     };
     let store = store_memory::Memory::default();
     let runner = Cargo::new(ctx).with_build_reads(&store);

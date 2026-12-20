@@ -107,7 +107,6 @@ esac"#,
         tracer: &tracer,
         tracked: &tracked,
         events: None,
-        tools: None,
     };
     let runner = Cargo::new(ctx);
     runner.prebuild_cargo(&["a".into()]);

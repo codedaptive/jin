@@ -53,7 +53,7 @@ fn one_swift_instance_lists_file_roots_of_one_target_once() {
     let (runner_config, jin) = config(&["app"], &program);
     let state = top.join("state");
     let evaluator = Evaluator::new(&top).excluding(state.clone());
-    let ctx = Execution { config: &jin, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None };
+    let ctx = Execution { config: &jin, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, events: None };
     let ting = CountingTing::default();
     let runner = Swift::new(ctx, Some(&ting), 1);
     let root_a = "app/Tests/ATests/A.swift";
@@ -110,7 +110,7 @@ fn a_changed_file_during_a_run_is_built_again_for_the_next_run() {
     let (runner_config, jin) = config(&["app"], &program);
     let state = top.join("state");
     let evaluator = Evaluator::new(&top).excluding(state.clone());
-    let ctx = Execution { config: &jin, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None };
+    let ctx = Execution { config: &jin, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, events: None };
     let ting = CountingTing::default();
     let runner = Swift::new(ctx, Some(&ting), 1);
     let id = "r:app/Tests/ATests/A.swift::ATests.ATests/testA";
@@ -144,7 +144,7 @@ fn one_swift_instance_lists_afresh_when_another_targets_file_changes() {
     let (runner_config, jin) = config(&["app"], &program);
     let state = top.join("state");
     let evaluator = Evaluator::new(&top).excluding(state.clone());
-    let ctx = Execution { config: &jin, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None };
+    let ctx = Execution { config: &jin, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, events: None };
     let ting = CountingTing::default();
     let runner = Swift::new(ctx, Some(&ting), 1);
     let calls = |command: &str| fs::read_to_string(&log).unwrap().lines().filter(|line| line.contains(command)).count();

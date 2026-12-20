@@ -14,7 +14,6 @@ fn scratch_failure_runs_the_command_untraced() {
         &[],
         &[],
         Duration::from_secs(30),
-        None,
     );
     assert_eq!(run.code, Some(0));
     assert!(run.output.contains("1 passed"), "{}", run.output);
