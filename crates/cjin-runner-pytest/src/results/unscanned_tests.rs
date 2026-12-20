@@ -1,5 +1,5 @@
 use super::*;
-use cjin_runner::Reason;
+use cjin_rows::Reason;
 
 #[test]
 fn unscanned_keeps_the_note_out_of_why() {

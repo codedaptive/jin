@@ -1,4 +1,5 @@
-use cjin_runner::{Reason, TestRun};
+use cjin_rows::Reason;
+use cjin_runner::TestRun;
 
 pub(super) fn slow_row(test: TestRun, node: &str, stop: Option<&str>) -> TestRun {
     if stop.and_then(|s| s.strip_prefix("slow\n")) != Some(node) {

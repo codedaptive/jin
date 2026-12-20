@@ -1,7 +1,7 @@
 // codechi:test zut
 use super::*;
 use cjin_cases::TestKind;
-use cjin_runner::Reason;
+use cjin_rows::Reason;
 use std::cell::RefCell;
 
 #[test]

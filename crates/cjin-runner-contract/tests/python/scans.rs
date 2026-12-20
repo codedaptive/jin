@@ -112,7 +112,7 @@ fn a_test_past_its_own_limit_is_its_error_though_its_files_run_finished() {
         let runs = Pytest::new(ctx).run_file(&[&one, &two]).unwrap();
         assert!(runs[0].duration_ms >= 45_000, "pytest's clock did not move: {} ms", runs[0].duration_ms);
         assert_eq!(runs[0].outcome, "error", "a test that took 45 s of a 60 s file run passed: {} ms", runs[0].duration_ms);
-        assert_eq!(runs[0].reason, Some(cjin_runner::Reason::Limit));
+        assert_eq!(runs[0].reason, Some(cjin_rows::Reason::Limit));
         assert!(runs[0].why.contains("30 s limit on one test") && runs[0].why.contains("slow"), "{}", runs[0].why);
         assert_passed(&runs[1]);
     });
