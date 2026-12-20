@@ -51,7 +51,8 @@ both!(failure_stays_failed_without_rerunning, |lang| {
     assert_eq!(first["ran"], 1);
     assert_eq!(next["ran"], 0);
     lang.value(&repo, 1);
-    repo.prove(&[]);
+    let fixed = repo.prove(&[&id]);
+    assert_eq!(test(&fixed, &id)["outcome"], "pass", "{fixed}");
 });
 
 both!(new_test_runs_once_and_registers, |lang| {
