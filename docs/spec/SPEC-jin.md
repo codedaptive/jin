@@ -94,7 +94,7 @@ to the repository node, and may live outside every zone. [r4, r44]
 | `outside` | Files and folders outside the repository whose bytes count (section 8). |
 | `caller_env` | Optional. The names of the caller's environment variables whose values count, such as `["TAO_TEST_ADVISORY_DB"]` (rule 8.6). |
 | `[[runner]]` | One table per test tool: `name`; `kind`, one of `cargo`, `pytest` and `swift`; `roots`, the folders the runner lists tests in. |
-| `[limits]` | Optional. `build`, the deadline for one build or one listing, such as `"20m"`; the default is 6 minutes (rule 10.6). `test`, the limit for one test, such as `"5m"`; the default is 30 seconds (rule 10.6). Each is a time written as `--within` writes one (`"150s"`, `"10m"`, `"1h30m"`), above zero. Each team sets its own deadlines: a repository with long builds or slow tests sets a longer one. |
+| `[limits]` | Optional. `build`, the deadline for one build or one listing, such as `"20m"`; the default is 6 minutes (rule 10.6). `test`, the limit for one test, such as `"5m"`; the default is 30 seconds (rule 10.6). Each is a time written as `--within` writes one (`"150s"`, `"10m"`, `"1h30m"`), above zero. Each team sets its own deadlines: a repository with long builds or slow tests sets a longer one. `working_folders`, how many test build working folders the repository keeps, a whole number above zero; the default is 8 (rule 11.10). |
 | `[feedback]` | Optional. `per_case`, the test files whose tests each run in a process of their own (rule 10.4); `recommendations`, whether feedback carries Jin's recommendation (default `true`); `programs` and `interfaces`, globs over Cargo package names and Swift target names: the programs whose tests are end-to-end, and the interface packages or targets (rule 13.4). |
 
 A `jin.toml` Jin cannot accept is the tool fault `bad-config` (rule 13.1), exit 4, for every verb that reads it. That
@@ -1524,6 +1524,12 @@ build starts from what an earlier build of the repository at the same base alrea
   of the state folder (rule 12.1). It is kept from one call to the next, so a call builds only what changed since the
   last. When another `cjin` holds it (rule 10.8), the run builds in a second one for that folder, filled the same way.
   A working folder whose folder no longer exists is removed by the next call that finds it.
+- **Working folders are bounded.** A working folder is a copy of the cache plus what its folder built since, so
+  removing one costs only that rebuild. Each call of the repository removes every working folder no call has used for
+  24 hours, and then, while the repository holds more than its limit of working folders, the least recently used
+  first. The limit is 8, or the `[limits] working_folders` that `jin.toml` sets (rule 2.8). A working folder another
+  `cjin` holds is never removed (rule 10.14), and neither is the one this call uses. A folder whose working folder
+  was removed fills a new one from the cache when it next runs, as below.
 - **The cache and its key.** Jin keeps one test build folder per base commit for each Cargo workspace and each Swift
   package, the cache, in the same place. The base commit is the commit `--base` resolves to (rule 9.2). A run whose
   base commit has no cache uses the cache of the newest commit that is an ancestor of its base. With none, it builds
