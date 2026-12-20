@@ -13,6 +13,7 @@ pub(crate) struct Selection {
     pub files: BTreeMap<String, Vec<String>>,
     pub uncertain: BTreeMap<String, Vec<String>>,
     pub ignored: BTreeSet<String>,
+    pub failure_holds: BTreeMap<String, bool>,
     pub ids: BTreeMap<String, Vec<String>>,
     pub absent: BTreeMap<String, (String, Vec<String>)>,
 }

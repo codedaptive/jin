@@ -248,8 +248,10 @@ impl Run<'_> {
         for test in unrun {
             Selection::add(&mut picked.ids, &test, "ignored, with no stored pass (--include-ignored)".into());
         }
-        for (test, outcome) in failing {
-            Selection::add(&mut picked.ids, &test, format!("{}{outcome} for the code now", crate::failing::STORED));
+        for (test, failure) in failing {
+            Selection::add(&mut picked.ids, &test, format!("{}{failure} for the code now", crate::failing::STORED));
+            picked.failure_holds.insert(test.clone(), failure.holds);
+            report.last_results.insert(test, failure.outcome);
         }
         crate::absent_picks::absent_picks(world, &self.scope, &mut picked)?;
         Ok(Decision::Picked(picked))

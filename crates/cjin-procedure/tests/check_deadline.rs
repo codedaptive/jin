@@ -3,7 +3,7 @@ mod stand_ins;
 
 use cjin_procedure::{Ask, BoundedRows, CHECK_BUDGET};
 use cjin_report::{CheckDeadline, Report};
-use cjin_rows::{group_row, Row, RowSource, CLAIM, LIST, WT};
+use cjin_rows::{group_row, Row, RowSource, CLAIM, LIST, PROGRAM, WT};
 use cjin_store::{Inventories, Observations, Receipt, Receipts, SavedRun};
 use stand_ins::{id, ran, Repo};
 use std::sync::{Arc, atomic::{AtomicU64, Ordering}};
@@ -208,6 +208,110 @@ fn the_deadline_reaches_a_stored_result_s_claim() {
     assert_eq!(report.check_deadline, Some(CheckDeadline {
         rows_to_check: 3, rows_checked: 2, node: "zone:a".into(), level: "zut".into(), seconds_in: 61.0,
     }));
+}
+
+#[test]
+fn unanswered_failure_deadline() {
+    let mut repo = Repo::new();
+    let test = id("a/test_one.py");
+    repo.outcomes.clear();
+    repo.outcomes.insert(test.clone(), "fail".into());
+    repo.reaches.clear();
+    for file in ["a/claim_one.py", "a/listing_only.py"] {
+        repo.states.insert(file.into(), "1".into());
+        repo.base.insert(file.into(), "1".into());
+    }
+    let clock = Arc::new(AtomicU64::new(0));
+    repo.clock_jump = Some(("a/claim_one.py".into(), clock.clone()));
+    repo.store.save_run(&SavedRun {
+        test: &test, key: "stored", rows: &[Row::new(CLAIM, "a/claim_one.py", "1"),
+            Row::new(WT, "a/test_one.py", &repo.states["a/test_one.py"])],
+        duration_ms: 1, platform: "test", outcome: "fail", output: "failed", caller: "prove", group: None,
+    }).unwrap();
+    repo.store.save_inventory("py:a", "listing", &[Row::new(WT, "a/listing_only.py", "1")], &[test.clone()], &[]).unwrap();
+    repo.edit("a/src.py", "2");
+    let (report, result) = repo.prove_picked_on_clock(&clock);
+    result.unwrap();
+    assert!(report.check_deadline.is_some(), "{}", report.text());
+    assert!(report.ran.iter().any(|r| r.case.id == test && r.why.iter().any(|w| w == "a stored fail not shown to hold for the code now")), "{}", report.text());
+    assert_eq!(report.exit, 1, "{}", report.text());
+    assert!(repo.store.latest_receipt("zone:a", "zut").unwrap().is_none(), "{}", report.text());
+}
+
+#[test]
+fn failure_under_old_tool_versions_still_answers() {
+    let mut repo = Repo::new();
+    let test = id("a/test_one.py");
+    repo.outcomes.clear();
+    repo.outcomes.insert(test.clone(), "fail".into());
+    repo.reaches.clear();
+    repo.outside.insert("/usr/bin/python3".into(), "2".into());
+    repo.store.save_run(&SavedRun {
+        test: &test, key: "stored", rows: &[Row::new(PROGRAM, "/usr/bin/python3", "1"),
+            Row::new(WT, "a/test_one.py", &repo.states["a/test_one.py"])],
+        duration_ms: 1, platform: "test", outcome: "fail", output: "failed", caller: "prove", group: None,
+    }).unwrap();
+    repo.edit("a/src.py", "2");
+    let (report, result) = repo.prove("zut", Some("a"), false, false);
+    result.unwrap();
+    assert!(report.answered.iter().any(|(case, answer)| case.id == test && answer.outcome == "fail")
+        && !report.ran.iter().any(|r| r.case.id == test), "{}", report.text());
+    assert_eq!(report.exit, 1, "{}", report.text());
+    assert!(repo.store.latest_receipt("zone:a", "zut").unwrap().is_none(), "{}", report.text());
+}
+
+#[test]
+fn newest_failure_not_holding_over_a_holding_pass_is_run() {
+    let mut repo = Repo::new();
+    let test = id("a/test_one.py");
+    repo.outcomes.clear();
+    repo.outcomes.insert(test.clone(), "fail".into());
+    repo.reaches.clear();
+    repo.states.insert("a/old_input.py".into(), "1".into());
+    repo.base.insert("a/old_input.py".into(), "1".into());
+    repo.store.save_run(&SavedRun {
+        test: &test, key: "old", rows: &[Row::new(WT, "a/old_input.py", "1")],
+        duration_ms: 1, platform: "test", outcome: "pass", output: "", caller: "prove", group: None,
+    }).unwrap();
+    repo.store.save_run(&SavedRun {
+        test: &test, key: "stored", rows: &[Row::new(WT, "a/test_one.py", &repo.states["a/test_one.py"])],
+        duration_ms: 1, platform: "test", outcome: "fail", output: "failed", caller: "prove", group: None,
+    }).unwrap();
+    repo.edit("a/src.py", "2");
+    let clock = Arc::new(AtomicU64::new(0));
+    repo.clock_jump = Some(("a/old_input.py".into(), clock.clone()));
+    let (report, result) = repo.prove_picked_on_clock(&clock);
+    result.unwrap();
+    assert!(report.check_deadline.is_some(), "{}", report.text());
+    assert!(report.ran.iter().any(|r| r.case.id == test && r.outcome == "fail"), "{}", report.text());
+    assert_eq!(report.exit, 1, "{}", report.text());
+    assert!(repo.store.latest_receipt("zone:a", "zut").unwrap().is_none(), "{}", report.text());
+}
+
+#[test]
+fn unreadable_output_of_a_non_holding_newest_failure_is_picked() {
+    let mut repo = Repo::new();
+    let test = id("a/test_one.py");
+    repo.outcomes.clear();
+    repo.outcomes.insert(test.clone(), "fail".into());
+    repo.reaches.clear();
+    repo.states.insert("a/claim_one.py".into(), "1".into());
+    repo.base.insert("a/claim_one.py".into(), "1".into());
+    repo.store.save_run(&SavedRun {
+        test: &test, key: "stored", rows: &[Row::new(CLAIM, "a/claim_one.py", "1"),
+            Row::new(WT, "a/test_one.py", &repo.states["a/test_one.py"])],
+        duration_ms: 1, platform: "test", outcome: "fail", output: "failed", caller: "prove", group: None,
+    }).unwrap();
+    repo.unreadable_output = Some("output unavailable".into());
+    repo.edit("a/src.py", "2");
+    let clock = Arc::new(AtomicU64::new(0));
+    repo.clock_jump = Some(("a/claim_one.py".into(), clock.clone()));
+    let (report, result) = repo.prove_picked_on_clock(&clock);
+    result.unwrap();
+    assert!(report.check_deadline.is_some(), "{}", report.text());
+    assert!(report.ran.iter().any(|r| r.case.id == test && r.why.iter().any(|w| w == "a stored result Jin cannot read for the code now")), "{}", report.text());
+    assert_eq!(report.exit, 1, "{}", report.text());
+    assert!(repo.store.latest_receipt("zone:a", "zut").unwrap().is_none(), "{}", report.text());
 }
 
 #[test]
