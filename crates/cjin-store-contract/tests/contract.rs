@@ -85,7 +85,7 @@ fn forget_only_selected_keys() {
 fn replaced_in_one_write() {
     both(|db| {
         db.save_runs(&[run("k", "fail", &[]), run("k", "pass", &[])]).unwrap();
-        let result = db.save_runs_replacing(&[run("k", "pass", &[])], &[("a".into(), vec!["k".into()])]);
+        let result = db.save_runs_replacing(&[run("k", "pass", &[])], &[("a".into(), vec!["k".into()])], &[]);
         assert!(result.is_ok(), "replacement failed: {result:?}");
         let ids = result.unwrap();
         assert_eq!(ids.len(), 1);
@@ -104,7 +104,7 @@ fn other_code_untouched() {
             run("other", "pass", &[]),
             SavedRun { test: "b", ..run("k", "fail", &[]) },
         ]).unwrap();
-        let result = db.save_runs_replacing(&[run("k", "pass", &[])], &[("a".into(), vec!["k".into()])]);
+        let result = db.save_runs_replacing(&[run("k", "pass", &[])], &[("a".into(), vec!["k".into()])], &[]);
         assert!(result.is_ok(), "replacement failed: {result:?}");
         let ids = result.unwrap();
         assert_eq!(ids.len(), 1);
@@ -114,6 +114,34 @@ fn other_code_untouched() {
             let kept = &observations[&(test.into(), key.into())];
             assert_eq!(kept.iter().map(|o| &o.id).collect::<Vec<_>>(), vec![id], "{test}/{key}");
         }
+    });
+}
+
+#[test]
+fn two_saves_in_one_call_both_stand() {
+    both(|db| {
+        let a = db.save_runs_replacing(&[run("k", "pass", &[])], &[("a".into(), vec!["k".into()])], &[]).unwrap();
+        let b = db.save_runs_replacing(&[run("k", "fail", &[])], &[("a".into(), vec!["k".into()])], &a).unwrap();
+        let observations = db.observations_of(&["a".into()]).unwrap();
+        let mut actual: Vec<_> = observations[&("a".into(), "k".into())].iter().map(|o| o.id.clone()).collect();
+        let mut expected = vec![a[0].clone(), b[0].clone()];
+        actual.sort();
+        expected.sort();
+        assert_eq!(actual, expected);
+    });
+}
+
+#[test]
+fn skip_forgets_older_pass_keeps_failure() {
+    both(|db| {
+        let old = db.save_runs(&[run("k", "pass", &[]), run("k", "fail", &[])]).unwrap();
+        let s = db.save_runs_replacing(&[run("k", SKIPPED, &[])], &[("a".into(), vec!["k".into()])], &[]).unwrap();
+        let observations = db.observations_of(&["a".into()]).unwrap();
+        let mut actual: Vec<_> = observations[&("a".into(), "k".into())].iter().map(|o| o.id.clone()).collect();
+        let mut expected = vec![old[1].clone(), s[0].clone()];
+        actual.sort();
+        expected.sort();
+        assert_eq!(actual, expected);
     });
 }
 
@@ -128,7 +156,7 @@ fn failed_save_keeps_the_old() {
         let mut old = db.save_runs(&[run("k", "fail", &[]), run("k", "pass", &[])]).unwrap();
         let sql = rusqlite::Connection::open(cjin_store_db::store_path(dir.path(), "proof")).unwrap();
         sql.execute_batch(trigger).unwrap();
-        let result = db.save_runs_replacing(&[run("k", "pass", &[])], &[("a".into(), vec!["k".into()])]);
+        let result = db.save_runs_replacing(&[run("k", "pass", &[])], &[("a".into(), vec!["k".into()])], &[]);
         assert!(result.as_ref().err().is_some_and(|error| error.contains(message)), "{message}: {result:?}");
         drop(db);
         let db = open_store(dir.path(), "proof", OpenMode::Write).unwrap();
@@ -142,7 +170,7 @@ fn failed_save_keeps_the_old() {
     let mem = Memory::default().with_deadline(Deadline::new(std::time::Duration::ZERO));
     mem.save_runs(&[run("k", "fail", &[])]).unwrap();
     let mem = mem.with_deadline(Deadline::new(Deadline::DEFAULT));
-    let result = mem.save_runs_replacing(&[run("k", "pass", &[])], &[("a".into(), vec!["k".into()])]);
+    let result = mem.save_runs_replacing(&[run("k", "pass", &[])], &[("a".into(), vec!["k".into()])], &[]);
     assert!(result.as_ref().err().and_then(|error| Unusable::of(error)).is_some(), "memory: {result:?}");
 }
 

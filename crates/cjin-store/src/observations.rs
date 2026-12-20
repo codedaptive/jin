@@ -16,7 +16,9 @@ pub trait Observations {
         self.save_runs(std::slice::from_ref(run))?.pop().ok_or_else(|| "missing result id".into())
     }
     fn forget_test(&self, test: &str, keys: &[String]) -> Result<usize, String>;
-    fn save_runs_replacing(&self, _runs: &[SavedRun], _replaced: &[(String, Vec<String>)]) -> Result<Vec<String>, String> {
+    fn save_runs_replacing(
+        &self, _runs: &[SavedRun], _replaced: &[(String, Vec<String>)], _kept: &[String],
+    ) -> Result<Vec<String>, String> {
         Err("save_runs_replacing is not supported".into())
     }
 }

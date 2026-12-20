@@ -1,10 +1,12 @@
 use super::State;
+use cjin_store::Forgetting;
 
-pub(super) fn forget_in(state: &mut State, test: &str, keys: &[String]) -> usize {
+pub(super) fn forget_in(state: &mut State, test: &str, keys: &[String], forgetting: &Forgetting) -> usize {
     let mut count = 0;
     for key in keys {
-        if let Some(records) = state.runs.get_mut(&(test.into(), key.clone())) {
-            for r in records {
+        let Some(records) = state.runs.get_mut(&(test.into(), key.clone())) else { continue };
+        for r in records {
+            if forgetting.forgets(&r.0.id, &r.0.outcome) {
                 r.1 = true;
                 count += 1;
             }

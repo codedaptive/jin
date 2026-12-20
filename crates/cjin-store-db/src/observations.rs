@@ -69,19 +69,21 @@ impl Observations for Database {
     }
 
     fn save_runs(&self, runs: &[SavedRun]) -> Result<Vec<String>, String> {
-        self.save_runs_replacing(runs, &[])
+        self.save_runs_replacing(runs, &[], &[])
     }
 
-    fn save_runs_replacing(&self, runs: &[SavedRun], replaced: &[(String, Vec<String>)]) -> Result<Vec<String>, String> {
-        self.save_runs_forgetting(runs, "", &[("cjin".into(), cjin_rows::jin_build().into())], replaced)
+    fn save_runs_replacing(
+        &self, runs: &[SavedRun], replaced: &[(String, Vec<String>)], kept: &[String],
+    ) -> Result<Vec<String>, String> {
+        self.save_runs_forgetting(runs, "", &[("cjin".into(), cjin_rows::jin_build().into())], replaced, kept)
     }
 
     fn save_runs_made_with(&self, runs: &[SavedRun], runner: &str, tools: &[(String, String)]) -> Result<Vec<String>, String> {
-        self.save_runs_forgetting(runs, runner, tools, &[])
+        self.save_runs_forgetting(runs, runner, tools, &[], &[])
     }
 
     fn forget_test(&self, test: &str, keys: &[String]) -> Result<usize, String> {
-        self.write("forget_test", |store| forget_in(store, test, keys))
+        self.write("forget_test", |store| forget_in(store, test, keys, &Forgetting::all()))
             .map_err(|e| self.failure("forget_test", e))
     }
 }

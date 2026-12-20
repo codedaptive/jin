@@ -57,13 +57,15 @@ impl Default for Memory {
 impl Store for Memory {}
 impl Observations for Memory {
     fn save_runs(&self, runs: &[SavedRun]) -> Result<Vec<String>, String> {
-        self.save_runs_replacing(runs, &[])
+        self.save_runs_replacing(runs, &[], &[])
     }
-    fn save_runs_replacing(&self, runs: &[SavedRun], replaced: &[(String, Vec<String>)]) -> Result<Vec<String>, String> {
+    fn save_runs_replacing(
+        &self, runs: &[SavedRun], replaced: &[(String, Vec<String>)], kept: &[String],
+    ) -> Result<Vec<String>, String> {
         let tools = [("cjin".into(), cjin_rows::jin_build().into())];
         self.access("save_runs", false, |state| {
             for (test, keys) in replaced {
-                forget_in(state, test, keys);
+                forget_in(state, test, keys, &Forgetting::replacing(runs, test, kept));
             }
             Ok(save_into(state, runs, "", &tools))
         })
@@ -92,7 +94,7 @@ impl Observations for Memory {
         })
     }
     fn forget_test(&self, test: &str, keys: &[String]) -> Result<usize, String> {
-        self.access("forget_test", false, |state| Ok(forget_in(state, test, keys)))
+        self.access("forget_test", false, |state| Ok(forget_in(state, test, keys, &Forgetting::all())))
     }
 }
 impl Memory {
