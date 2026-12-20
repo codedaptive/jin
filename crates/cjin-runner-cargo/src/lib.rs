@@ -52,6 +52,7 @@ mod snapshot;
 mod candidates;
 mod producer_error;
 mod products;
+mod build_script_runs;
 mod rebuild;
 mod trace_build;
 mod provenance;
