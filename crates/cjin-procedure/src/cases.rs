@@ -39,21 +39,16 @@ impl Listed {
 
 fn record_broken_listings(refused: &mut cjin_discovery::Refused, report: &mut Report) {
     for (source, diagnosis) in &refused.broken {
-        if refused.stopped.as_ref().is_some_and(|(root, _)| root == source) {
-            continue;
-        }
         report.build_failed = true;
-        if let Some(gone) = diagnosis.strip_prefix("1:") {
-            if let Some(finding) = refused.findings.iter_mut().find(|line| *line == gone) {
-                if let Some((test, output)) = gone.split_once('\n') {
-                    *finding = format!("{test}\n{}", cjin_report::bound_message(output));
-                }
-            }
+        let (lines, original, bounded) = if let Some(gone) = diagnosis.strip_prefix("1:") {
+            let Some((test, output)) = gone.split_once('\n') else { continue };
+            (&mut refused.findings, gone.to_owned(), format!("{test}\n{}", cjin_report::bound_message(output)))
         } else {
-            let original = format!("{source}: {diagnosis}");
-            if let Some(message) = refused.messages.iter_mut().find(|line| **line == original) {
-                *message = format!("{source}: {}", cjin_report::bound_message(diagnosis));
-            }
+            (&mut refused.messages, format!("{source}: {diagnosis}"), format!("{source}: {}", cjin_report::bound_message(diagnosis)))
+        };
+        let reasons = refused.pending.iter_mut().flat_map(|(_, reasons)| reasons);
+        for line in lines.iter_mut().chain(reasons).filter(|line| **line == original) {
+            line.clone_from(&bounded);
         }
     }
 }

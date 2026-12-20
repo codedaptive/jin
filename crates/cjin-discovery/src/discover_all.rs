@@ -56,6 +56,12 @@ pub fn discover_all<'a>(
                         record_stop(&mut refused, source, stop, bound);
                         break 'walk;
                     }
+                    let listing = listing.map_err(|error| match error {
+                        ListingError::Pending { message, .. } if message.starts_with("4:") && !cjin_runner::at_bound(&message) => {
+                            ListingError::Fatal(message)
+                        }
+                        other => other,
+                    });
                     let found = match listing {
                         Ok(found) => found,
                         Err(ListingError::Fatal(error)) => {

@@ -272,7 +272,9 @@ fn listing_deadline_fault_does_not_stop_another_root_or_persist() {
 fn a_listing_that_fails_for_no_named_reason_is_a_build_failure() {
     let long = (1..=60).map(|n| format!("line {n}")).collect::<Vec<_>>().join("\n");
     let bound = cjin_runner::stopped_text("a listing", std::time::Duration::from_secs(360), true, "listing-timeout");
+    let timeout = cjin_runner::stopped_text("a listing", std::time::Duration::from_secs(30), false, "listing-timeout");
     for (name, message, exit) in [
+        ("timeout", Some(timeout.as_str()), 4),
         ("pending", None, 1),
         ("long message", Some(long.as_str()), 1),
         ("bound cut", Some(bound.as_str()), 5),
@@ -286,8 +288,14 @@ fn a_listing_that_fails_for_no_named_reason_is_a_build_failure() {
         repo.edit("b/src.py", "2");
         let (report, proved) = repo.prove("zut", None, false, false);
         assert!(proved.is_ok(), "{name}: {proved:?} {}", report.text());
-        assert_eq!(report.refusal, None, "{name}: {}", report.text());
         assert_eq!(report.exit, exit, "{name}: {}", report.text());
+        if name == "timeout" {
+            assert_eq!(report.faults.len(), 1, "{}", report.text());
+            assert_eq!(report.faults[0].reason, "listing-timeout");
+            assert!(!report.build_failed);
+        } else {
+            assert_eq!(report.refusal, None, "{name}: {}", report.text());
+        }
         assert_eq!(repo.store.latest_receipt("zone:a", "zut").unwrap(), None, "{name}: {}", report.text());
         if name == "pending" {
             assert_eq!(report.findings.iter().filter(|f| f.contains("py:a: a cannot be listed")).count(), 1, "{}", report.text());
@@ -302,6 +310,27 @@ fn a_listing_that_fails_for_no_named_reason_is_a_build_failure() {
             assert!(plan.text().contains("the last listing of py:a failed"), "{name}: {}", plan.text());
         }
     }
+}
+
+#[test]
+fn a_failed_listing_bounds_every_not_run_line() {
+    let mut repo = Repo::new();
+    repo.listing_rows = true;
+    repo.edit("a/src.py", "2");
+    let (first, proved) = repo.prove("zut", Some("a"), false, false);
+    proved.unwrap();
+    assert_eq!(first.exit, 0, "{}", first.text());
+    assert!(ran(&first).contains(&id("a/test_one.py")));
+    repo.failing_with.insert("py:a".into(), (1..=60).map(|n| format!("line {n}")).collect::<Vec<_>>().join("\n"));
+    repo.edit("a/test_one.py", "changed");
+    let (report, proved) = repo.prove("zut", Some("a"), false, false);
+    proved.unwrap();
+    let text = report.text();
+    let (_, block) = text.split_once("not run py:a/test_one.py::test_one (").unwrap_or_else(|| panic!("{text}"));
+    let (reason, _) = block.split_once(")\n").unwrap_or_else(|| panic!("{text}"));
+    assert!(reason.contains("10 earlier lines"), "{reason}");
+    assert!(reason.contains("line 60"), "{reason}");
+    assert!(!reason.contains("line 1\n") && !reason.contains("line 5\n"), "{reason}");
 }
 
 #[test]

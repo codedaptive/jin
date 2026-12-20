@@ -23,7 +23,7 @@ pub(crate) fn merge_attempt(
             push_once(&mut report.not_run, line);
         }
     }
-    let build_failed = merge_error(&mut met, error);
+    merge_error(&mut met, error);
     for fault in std::mem::take(&mut report.faults) {
         met.add_fault(fault);
     }
@@ -37,21 +37,20 @@ pub(crate) fn merge_attempt(
         }
     }
     if ok {
-        report.exit = if build_failed { 1 } else { cjin_report::finish::exit_code(report) };
+        report.exit = cjin_report::finish::exit_code(report);
     }
 }
 
-fn merge_error(met: &mut Report, error: Option<String>) -> bool {
-    let Some(error) = error else { return false };
+fn merge_error(met: &mut Report, error: Option<String>) {
+    let Some(error) = error else { return };
     match error.trim_start_matches(TING).strip_prefix("1:") {
         Some(build) if cjin_store::Unusable::of(build).is_none() => {
+            met.build_failed = true;
             met.findings.push(cjin_report::bound_message(build.trim_start_matches(TING).trim()));
-            return true;
         }
         Some(_) => {}
         None => record_fault(met, &error),
     }
-    false
 }
 
 fn merge_work(met: &mut Report, report: &mut Report) {
