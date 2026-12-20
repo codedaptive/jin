@@ -313,6 +313,37 @@ fn a_listing_that_fails_for_no_named_reason_is_a_build_failure() {
 }
 
 #[test]
+fn a_named_listing_fault_keeps_its_tests_not_run() {
+    let mut repo = Repo::new();
+    repo.listing_rows = true;
+    repo.edit("a/src.py", "2");
+    let (first, proved) = repo.prove("zut", Some("a"), false, false);
+    proved.unwrap();
+    assert_eq!(first.exit, 0, "{}", first.text());
+    assert!(ran(&first).contains(&id("a/test_one.py")));
+    repo.failing_with.insert("py:a".into(), cjin_runner::stopped_text("a listing", std::time::Duration::from_secs(30), false, "listing-timeout"));
+    repo.edit("a/test_one.py", "changed");
+    let (report, proved) = repo.prove("zut", Some("a"), false, false);
+    proved.unwrap();
+    assert_eq!(report.exit, 4, "{}", report.text());
+    assert_eq!(report.faults.len(), 1);
+    assert_eq!(report.faults[0].reason, "listing-timeout");
+    assert!(!report.build_failed);
+    assert!(report.text().contains("not run py:a/test_one.py::test_one ("), "{}", report.text());
+}
+
+#[test]
+fn a_tracer_listing_failure_is_not_a_tool_fault() {
+    let mut repo = Repo::new();
+    repo.failing_traced.insert("py:a".into(), cjin_runner::stopped_text("a listing", std::time::Duration::from_secs(30), false, "listing-timeout"));
+    repo.edit("a/src.py", "2");
+    let (report, proved) = repo.prove("zut", Some("a"), false, false);
+    proved.unwrap();
+    assert_eq!(report.exit, 5, "{}", report.text());
+    assert!(report.faults.is_empty());
+}
+
+#[test]
 fn a_failed_listing_bounds_every_not_run_line() {
     let mut repo = Repo::new();
     repo.listing_rows = true;
