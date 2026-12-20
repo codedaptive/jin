@@ -17,6 +17,17 @@ fn only_exit_four_without_a_fault_takes_the_last_fault_line_or_internal() {
         (1, usage, vec![], vec![]),
         (0, usage, vec![], vec![]),
         (5, usage, vec![], vec![]),
+        (4, Some("command: git status\ntool fault: git; slower path: g"), vec![], vec![{
+            let mut fault = ToolFault::new("git", "g");
+            fault.commands = vec!["git status".into()];
+            fault
+        }]),
+        (4, Some("x\ncommand: git status\npath: jin.toml\ntool fault: git; slower path: g"), vec![], vec![{
+            let mut fault = ToolFault::new("git", "g");
+            fault.commands = vec!["git status".into()];
+            fault.paths = vec!["jin.toml".into()];
+            fault
+        }]),
     ] {
         let mut report = Report { exit, refusal: refusal.map(String::from), faults, ..Report::default() };
         named_fault(&mut report);
