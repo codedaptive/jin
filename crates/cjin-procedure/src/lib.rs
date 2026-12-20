@@ -40,6 +40,7 @@ mod without_pass;
 #[cfg(test)]
 mod git_read_error_tests;
 mod held_by;
+mod holder_renewed;
 mod clearable_keys;
 mod holding_keys;
 mod holds;
@@ -67,6 +68,7 @@ mod mark_left_tests;
 mod merge_attempt;
 #[cfg(test)]
 mod merge_attempt_tests;
+mod no_level_findings;
 mod not_shown;
 #[cfg(test)]
 mod not_shown_tests;
@@ -129,6 +131,7 @@ mod tracked_files_tests;
 mod left_out_folders;
 #[cfg(test)]
 mod left_out_folders_tests;
+mod undeclared_cases;
 mod undeclared_file;
 mod undeclared_test_file;
 mod unjudged_prior;

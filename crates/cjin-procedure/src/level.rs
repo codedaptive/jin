@@ -71,8 +71,9 @@ impl Run<'_> {
         }
         let taken = crate::ran_left_out::ran_left_out(report, &read, &files);
         if id != ROOT {
+            let wide = self.undeclared_cases();
             for ran in &report.ran[ran..] {
-                if files.get(&ran.case.id).is_some_and(|file| self.scope.undeclared.contains(file)) {
+                if wide.contains(&ran.case.id) {
                     continue;
                 }
                 let read: BTreeSet<String> = ran.reads.iter()
@@ -146,13 +147,14 @@ impl Run<'_> {
     fn left_out(&self, id: &str) -> (usize, usize) {
         let mut tests = BTreeSet::new();
         let mut files = BTreeSet::new();
-        for listed in self.listed.values().flatten().filter(|l| {
-            matches!(l.kind, FileKind::Undeclared | FileKind::Untold)
-                && cjin_nodes::undeclared_levels(&self.scope.tree, self.scope.zone_of(&l.file).as_deref()).is_empty()
-        }) {
-            if id == ROOT || crate::scope::within(&self.scope.node(id).paths, &listed.file) {
+        for listed in self.listed.values().flatten() {
+            let Some(file) = (if listed.kind == FileKind::Untold { Some(listed.file.as_str()) } else { listed.undeclared_file(&self.scope) }) else { continue };
+            if !cjin_nodes::undeclared_levels(&self.scope.tree, self.scope.zone_of(file).as_deref()).is_empty() {
+                continue;
+            }
+            if id == ROOT || crate::scope::within(&self.scope.node(id).paths, file) {
                 tests.insert(&listed.case.id);
-                files.insert(&listed.file);
+                files.insert(file);
             }
         }
         (tests.len(), files.len())
@@ -177,9 +179,8 @@ impl Run<'_> {
         let doubtful_ids: BTreeSet<String> = doubtful.iter().map(|(case, _)| case.id.clone()).collect();
         cases.extend(doubtful);
         let files: BTreeMap<String, String> = self.files_of().into_iter().map(|(t, f)| (t.to_string(), f.to_string())).collect();
-        let (wide, local): (Vec<_>, Vec<_>) = cases.into_iter().partition(|(case, _)| {
-            id != ROOT && files.get(&case.id).is_some_and(|file| self.scope.undeclared.contains(file))
-        });
+        let undeclared = self.undeclared_cases();
+        let (wide, local): (Vec<_>, Vec<_>) = cases.into_iter().partition(|(case, _)| id != ROOT && undeclared.contains(&case.id));
         let mut stored = stored(self.world, &self.scope, id, level, &changed, local, &files, true)?;
         if !wide.is_empty() {
             let wide = crate::stored::stored(self.world, &self.scope, ROOT, level, &changed, wide, &files, true)?;

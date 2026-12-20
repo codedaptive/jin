@@ -31,6 +31,7 @@ pub(crate) fn write(world: &World, scope: &Scope, id: &str, level: &str, changed
     if let Some(receipt) = &changed.receipt {
         let once = BuildsFromOnce::new(world);
         let renewed: BTreeSet<&str> = changed.files.iter().chain(&held.whole).chain(&held.left).map(String::as_str).collect();
+        let mut seen = BTreeMap::new();
         for test in receipt.tests.iter().filter(|test| !held.dropped.contains(&test.test) && !held.ignored.contains(&test.test)) {
             let file = match files.get(&test.test) {
                 Some(file) => Some(file.clone()),
@@ -47,7 +48,7 @@ pub(crate) fn write(world: &World, scope: &Scope, id: &str, level: &str, changed
             let listed_without = files.values().any(|f| Some(f) == file.as_ref()) && !files.contains_key(&test.test);
             let elsewhere = owner.as_deref().is_some_and(|f| scope.declared.get(f).is_some_and(|l| l != level));
             if file.as_deref().is_some_and(|f| !renewed.contains(f))
-                && owner.as_deref().is_none_or(|f| !renewed.contains(f) || !scope.declared.contains_key(f))
+                && !crate::holder_renewed::holder_renewed(world, scope, receipt, &renewed, owner.as_deref(), &mut seen)?
                 && !listed_without
                 && !elsewhere
             {

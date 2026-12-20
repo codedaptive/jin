@@ -36,7 +36,9 @@ pub(crate) fn declaration_edits(world: &World, edits: &[(String, String, String)
 }
 
 fn only_declaration(old: &[u8], new: &[u8], relevel: bool) -> bool {
-    let Some(at) = header_declaration(new) else { return false };
+    let Some(at) = header_declaration(new) else {
+        return relevel && header_declaration(old).is_some_and(|was| [&old[..was.0], &old[was.1..]].concat() == new);
+    };
     let stripped = [&new[..at.0], &new[at.1..]].concat();
     if old == stripped.as_slice() {
         return true;

@@ -5,7 +5,7 @@ use crate::scope::{within, Scope};
 use crate::select::Selection;
 use crate::targets::targets;
 use cjin_cases::{RunnerConfig, TestCase, TestKind, TestRoot};
-use cjin_nodes::{undeclared_levels, ROOT};
+use cjin_nodes::ROOT;
 use cjin_report::Report;
 use cjin_rows::Row;
 use std::collections::{BTreeMap, BTreeSet};
@@ -137,6 +137,7 @@ impl Run<'_> {
             }
         }
         let mut undeclared: BTreeSet<String> = BTreeSet::new();
+        let mut held: BTreeSet<String> = BTreeSet::new();
         let mut unplaced: BTreeSet<String> = BTreeSet::new();
         for case in tests {
             let Some(config) = world.config.runner(&case.runner).cloned() else { continue };
@@ -145,7 +146,8 @@ impl Run<'_> {
             let mut holder = None;
             let kind = if file.ends_with('/') {
                 unplaced.insert(case.id.clone());
-                holder = self.scope.held_by(runners.runner(&config.kind).holder_of(&case));
+                let runner = runners.runner(&config.kind);
+                holder = self.scope.held_by(runner.holder_of(&case), |h| listed_as(&case, h, runner), &mut held);
                 match holder.is_some() || self.scope.target_level(&file).is_some() {
                     true => FileKind::Target,
                     false if unit => FileKind::Product,
@@ -178,19 +180,8 @@ impl Run<'_> {
                 unplaced.len(), unplaced.into_iter().collect::<Vec<_>>().join(", ")
             ));
         }
-        let mut quiet = 0;
-        for file in undeclared.iter().filter(|f| self.scope.admits(f, None)) {
-            if undeclared_levels(&self.scope.tree, self.scope.zone_of(file).as_deref()).is_empty() {
-                report.findings.push(format!("{file} declares no level and lies in no zone, and jin.toml's levels have no level \
-                    above the zones, so it has no level to run at and is left out."));
-            } else if !self.scope.touches(file) {
-                quiet += 1;
-            }
-        }
-        self.scope.undeclared.extend(undeclared);
-        if quiet > 0 {
-            report.findings.push(format!("{quiet} test files declare no level; the change does not reach them."));
-        }
+        report.findings.extend(crate::no_level_findings::no_level_findings(&self.scope, &undeclared, &held));
+        self.scope.undeclared.extend(undeclared.into_iter().chain(held));
         report.findings.extend(self.empty_declared());
         Ok(())
     }

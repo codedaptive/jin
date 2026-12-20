@@ -25,9 +25,9 @@ fn holder_repo(sibling: Option<&str>) -> Repo {
     repo
 }
 
-fn held_at(repo: &Repo, node: &str, level: &str) -> bool {
+fn held_at(repo: &Repo, node: &str, level: &str, test: &str) -> bool {
     let receipt = repo.store.latest_receipt(node, level).unwrap();
-    receipt.is_some_and(|r| r.tests.iter().any(|t| t.test == LOST))
+    receipt.is_some_and(|r| r.tests.iter().any(|t| t.test == test))
 }
 
 #[test]
@@ -41,29 +41,51 @@ fn a_test_whose_holder_declares_no_level_runs_at_the_undeclared_levels() {
         assert_eq!(report.exit, 0, "{row}: {text}");
         assert!(ran(&report).contains(&LOST.to_string()), "{row}: {text}");
         for (node, level, held) in [("zone:a", "zut", true), ("zone:a", "zit", false), (ROOT, "rit", true)] {
-            assert_eq!(held_at(&repo, node, level), held, "{row} {node} {level}: {text}");
+            assert_eq!(held_at(&repo, node, level, LOST), held, "{row} {node} {level}: {text}");
         }
         assert_eq!(report.findings.iter().filter(|f| f.contains(NAMED)).count(), 1, "{row}: {text}");
     }
 }
 
 #[test]
-fn removing_the_holders_declaration_line_runs_nothing() {
-    let mut repo = holder_repo(None);
-    repo.undeclared.clear();
-    repo.declared.push((HOLDER.into(), "zut".into()));
-    let (first, proved) = repo.prove("rit", None, false, true);
-    proved.unwrap_or_else(|e| panic!("{e} {}", first.text()));
-    assert!(ran(&first).contains(&LOST.to_string()), "{}", first.text());
-    assert!(held_at(&repo, "zone:a", "zut"), "{}", first.text());
-    repo.declared.retain(|(file, _)| file != HOLDER);
-    repo.undeclared.push(HOLDER.into());
-    repo.edit(HOLDER, "2");
+fn removing_the_holders_declaration_line_renews_only_with_a_body_edit() {
+    for (row, now, carried) in [("only the line removed", "pass\n", true), ("the line removed and the body changed", "fail\n", false)] {
+        let mut repo = holder_repo(None);
+        repo.undeclared.clear();
+        repo.declared.push((HOLDER.into(), "zut".into()));
+        repo.blobs.insert("c0de01".into(), "# codechi:test zut\npass\n".into());
+        repo.states.insert(HOLDER.into(), "c0de01".into());
+        repo.base = repo.states.clone();
+        let (first, proved) = repo.prove("rit", None, false, true);
+        proved.unwrap_or_else(|e| panic!("{row}: {e} {}", first.text()));
+        assert!(held_at(&repo, "zone:a", "zut", LOST), "{row}: {}", first.text());
+        repo.declared.retain(|(file, _)| file != HOLDER);
+        repo.undeclared.push(HOLDER.into());
+        repo.texts.insert(HOLDER.into(), now.into());
+        repo.edit(HOLDER, "c0de02");
+        let (report, proved) = repo.prove("rit", None, false, false);
+        let text = report.text();
+        proved.unwrap_or_else(|e| panic!("{row}: {e} {text}"));
+        assert_eq!(report.exit, 0, "{row}: {text}");
+        assert!(!ran(&report).contains(&LOST.to_string()), "{row}: {text}");
+        assert_eq!(held_at(&repo, "zone:a", "zut", LOST), carried, "{row}: {text}");
+    }
+}
+
+#[test]
+fn a_product_file_named_as_holder_keeps_the_product_path() {
+    let unit = "rs:a/unit/a::inline::works";
+    let mut repo = Repo::new();
+    repo.states.insert("a/src/lib.rs".into(), "1".into());
+    repo.base = repo.states.clone();
+    repo.inline.insert(unit.into(), "a/src/".into());
+    repo.outcomes.insert(unit.into(), "pass".into());
+    repo.holders.insert(unit.into(), "a/src/lib.rs".into());
+    repo.edit("a/src/lib.rs", "2");
     let (report, proved) = repo.prove("rit", None, false, false);
     let text = report.text();
     proved.unwrap_or_else(|e| panic!("{e} {text}"));
-    assert_eq!(report.exit, 0, "{text}");
-    assert!(!ran(&report).contains(&LOST.to_string()), "{text}");
-    assert!(!report.findings.iter().any(|f| f.starts_with(LOST) && f.contains("dropped")), "{text}");
-    assert!(held_at(&repo, "zone:a", "zut"), "{text}");
+    assert!(ran(&report).contains(&unit.to_string()), "{text}");
+    assert!(held_at(&repo, "zone:a", "zut", unit) && !held_at(&repo, ROOT, "rit", unit), "{text}");
+    assert!(!report.findings.iter().any(|f| f.contains("a/src/lib.rs declares no level")), "{text}");
 }
