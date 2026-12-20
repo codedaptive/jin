@@ -5,8 +5,7 @@ use serde_json::{json, Value};
 pub(super) fn tests_for_said(
     tests: &[Value],
     not_known: &[NotKnown],
-    unplaced: usize,
-    unreadable: usize,
+    tests_not_known: &[(String, Reason)],
     json: bool,
     level: Option<&str>,
     no_store: bool,
@@ -15,6 +14,8 @@ pub(super) fn tests_for_said(
     if no_store {
         lines.push("no store yet in this folder".into());
     }
+    let counted = |word| tests_not_known.iter().filter(|(_, reason)| *reason == word).count();
+    let (unplaced, unreadable) = (counted(Reason::Unplaced), counted(Reason::Unreadable));
     match unplaced {
         0 => {}
         1 => lines.push("1 test left out: its file is not known until a prove stores it.".into()),
@@ -26,7 +27,7 @@ pub(super) fn tests_for_said(
         n => lines.push(format!("{n} tests left out: their stored results cannot be read.")),
     }
     file_lines(not_known, level, &mut lines);
-    (output(tests, not_known, json), lines)
+    (output(tests, not_known, tests_not_known, json), lines)
 }
 
 fn file_lines(not_known: &[NotKnown], level: Option<&str>, lines: &mut Vec<String>) {
@@ -60,12 +61,15 @@ fn file_lines(not_known: &[NotKnown], level: Option<&str>, lines: &mut Vec<Strin
     }
 }
 
-fn output(tests: &[Value], not_known: &[NotKnown], json: bool) -> String {
+fn output(tests: &[Value], not_known: &[NotKnown], tests_not_known: &[(String, Reason)], json: bool) -> String {
     if json {
         let entries: Vec<_> = not_known.iter().map(|entry| {
             json!({"path": entry.path, "reason": entry.reason.word()})
         }).collect();
-        return format!("{}\n", json!({"version": 1, "tests": tests, "not_known": entries}));
+        let left: Vec<_> = tests_not_known.iter().map(|(test, reason)| {
+            json!({"test": test, "reason": reason.word()})
+        }).collect();
+        return format!("{}\n", json!({"version": 1, "tests": tests, "not_known": entries, "tests_not_known": left}));
     }
     tests.iter().map(|t| {
         format!(
