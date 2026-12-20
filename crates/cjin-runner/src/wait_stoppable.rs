@@ -16,7 +16,11 @@ struct Watched<'a> {
 
 impl Waitable for Watched<'_> {
     fn try_wait(&mut self) -> std::io::Result<Option<ExitStatus>> {
-        self.child.try_wait()
+        let waited = self.child.try_wait();
+        if !matches!(waited, Ok(None)) {
+            self.family.root = crate::RootBirth::Gone;
+        }
+        waited
     }
 
     fn look(&mut self) {
