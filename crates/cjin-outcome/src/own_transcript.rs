@@ -111,7 +111,7 @@ fn quoted_marker(line: &str, children: usize) -> bool {
 fn skip_cut_off_child(lines: &mut std::str::Lines<'_>, depth: usize) -> bool {
     let mut after = lines.clone();
     while after.clone().next().is_some_and(|line| {
-        line.trim().is_empty() || matches!(test_parts(line), Some((_, " ... ")))
+        line.trim().is_empty() || test_parts(line).is_some()
     }) {
         after.next();
     }
