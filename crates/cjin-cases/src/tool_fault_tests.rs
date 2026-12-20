@@ -13,17 +13,23 @@ fn line() {
 
 #[test]
 fn error() {
-    for (cause, reason, path, expected) in [
-        ("git failed", "git", "run git", "4:git failed\ntool fault: git; slower path: run git"),
-        ("bad level", "usage", "cjin prove --level zut", "4:bad level\ntool fault: usage; slower path: cjin prove --level zut"),
+    let mut git = ToolFault::new("git", "the same command once git answers");
+    git.commands = vec!["git status --porcelain".into(), "git rev-parse HEAD".into()];
+    for (cause, fault, expected) in [
+        ("git failed", ToolFault::new("git", "run git"), "4:git failed\ntool fault: git; slower path: run git"),
+        ("bad level", ToolFault::new("usage", "cjin prove --level zut"), "4:bad level\ntool fault: usage; slower path: cjin prove --level zut"),
+        ("cause", git, "4:cause\ncommand: git status --porcelain\ncommand: git rev-parse HEAD\ntool fault: git; slower path: the same command once git answers"),
     ] {
-        assert_eq!(ToolFault::new(reason, path).error(cause), expected, "{cause}");
+        let text = fault.error(cause);
+        assert_eq!(text, expected, "{cause}");
+        assert_eq!(ToolFault::from_text(&text), Some(fault), "{cause}");
     }
 }
 
 #[test]
 fn from_text() {
     for (name, text, expected) in [
+        ("no adjacent commands", "command: ignored\ncause\ntool fault: git; slower path: run git", Some(("git", "run git"))),
         ("last line", "cause\ntool fault: git; slower path: run git", Some(("git", "run git"))),
         ("prefixed", "4:cause\ntool fault: usage; slower path: cjin prove --level zut", Some(("usage", "cjin prove --level zut"))),
         ("prefix on line", "4:tool fault: git; slower path: run git", Some(("git", "run git"))),
@@ -46,7 +52,11 @@ fn internal() {
 fn json() {
     let mut uncovered = ToolFault::new("no-runner", "add roots");
     uncovered.paths.push("a/x.rs".into());
+    let mut git = ToolFault::new("git", "the same command once git answers");
+    git.commands = vec!["git status --porcelain".into(), "git rev-parse HEAD".into()];
     for (fault, expected) in [
+        (git, serde_json::json!({"reason": "git", "slower_path": "the same command once git answers",
+                                "commands": ["git status --porcelain", "git rev-parse HEAD"]})),
         (ToolFault::new("git", "run git"), serde_json::json!({"reason": "git", "slower_path": "run git"})),
         (uncovered, serde_json::json!({"reason": "no-runner", "slower_path": "add roots", "paths": ["a/x.rs"]})),
     ] {
