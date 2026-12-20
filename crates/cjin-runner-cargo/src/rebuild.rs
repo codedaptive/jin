@@ -45,6 +45,7 @@ pub(super) fn build_env() -> Vec<(String, String)> {
     env.extend(super::no_wrappers::no_wrappers());
     env.push(("CARGO_INCREMENTAL".into(), "0".into()));
     if cfg!(target_os = "macos") {
+        env.push(("JIN_SYSTEM_TOOLS".into(), "*".into()));
         let clang = Path::new(cjin_execution::homebrew::PREFIX).join("opt/llvm/bin/clang");
         if clang.is_file() {
             env.push(("CC".into(), clang.display().to_string()));

@@ -77,10 +77,14 @@ fn execute_told_quiet_run_is_not_a_startup_fault() {
 #[test]
 #[cfg(target_os = "macos")]
 fn execute_marks_a_test_run_so_the_system_tools_it_starts_run_as_themselves() {
-    for (label, env) in [
+    for (label, mut env) in [
         ("no marker", vec![]),
-        ("a command's own value", vec![("JIN_SYSTEM_TOOLS".to_owned(), "cc:ld".to_owned())]),
+        ("a command's own value", vec![
+            ("JIN_SYSTEM_TOOLS".to_owned(), "cc:ld".to_owned()),
+            ("JIN_BUILT".to_owned(), "/other".to_owned()),
+        ]),
     ] {
+        env.push(("CARGO_TARGET_DIR".into(), "/repo".into()));
         let tracer = Fake::new([Traced { code: Some(0), output: "1 passed in 0.01s".into(), ..Default::default() }]);
         let ctx = Execution {
             config: &Default::default(), tracked: &BTreeSet::new(), evaluator: &Source { top: "/repo".into(), ..Default::default() },
@@ -92,9 +96,12 @@ fn execute_marks_a_test_run_so_the_system_tools_it_starts_run_as_themselves() {
             rows: vec![], graph: None, quiet: None, grace: Duration::ZERO, untracked: Vec::new(),
         };
         execute(&ctx, &case, SystemTime::UNIX_EPOCH, command, |_| Ok(()), &|_| {}, &|_| {}, &|_| {}).map_err(|r| r.error).unwrap();
-        let marker: Vec<_> = tracer.calls.lock().unwrap()[0].env.iter()
-            .filter(|(name, _)| name == "JIN_SYSTEM_TOOLS").map(|(_, value)| value.clone()).collect();
-        assert_eq!(marker, ["*"], "{label}");
+        let calls = tracer.calls.lock().unwrap();
+        for (key, expected) in [("JIN_SYSTEM_TOOLS", "*"), ("JIN_BUILT", "/repo:/state")] {
+            let values: Vec<_> = calls[0].env.iter().filter(|(name, _)| name == key)
+                .map(|(_, value)| value.as_str()).collect();
+            assert_eq!(values, [expected], "{label}: {key}");
+        }
     }
 }
 

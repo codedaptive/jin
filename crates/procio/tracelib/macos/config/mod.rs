@@ -10,6 +10,7 @@ use std::ptr::null_mut;
 use std::sync::atomic::AtomicPtr;
 
 pub(crate) struct Config {
+    pub(crate) built: Option<std::ffi::OsString>,
     pub(crate) named_reads: bool,
     pub(crate) library: PathBuf,
     pub(crate) reports: Vec<Report>,

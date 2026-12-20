@@ -35,6 +35,9 @@ mod system_protects;
 #[path = "../../src/trace/macos/trace_env.rs"]
 mod trace_env;
 mod traced_envp;
+mod untraced_envp;
+mod watch;
+mod watch_of;
 mod write_record;
 
 /// One entry of dyld's interpose table: calls to `original` from other images go to `replacement`.

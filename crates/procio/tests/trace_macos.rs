@@ -61,6 +61,15 @@ fn helper_reads_files() {
                 .unwrap()
                 .success());
         }
+        Ok("outside") => {
+            let mut command = Command::new(std::env::var_os("JIN_OUTSIDE").unwrap());
+            command.args(HELPER_ARGS).args(["--skip", "data.txt"]).env("JIN_TRACE_HELPER_ROLE", "child");
+            match std::env::var("JIN_HOW").unwrap().as_str() {
+                "exec" => panic!("{}", std::os::unix::process::CommandExt::exec(&mut command)),
+                "spawn" => assert!(command.status().unwrap().success()),
+                how => panic!("{how}"),
+            }
+        }
         Ok("child") => {
             fs::read(std::env::var_os("JIN_TRACE_C").unwrap()).unwrap();
         }
@@ -245,20 +254,85 @@ fn an_untraced_program_a_test_starts_reads_the_files_its_arguments_name() {
 }
 
 #[test]
-fn a_build_step_runs_cp_as_protected_without_reading_its_arguments() {
+fn a_program_the_repository_does_not_build_is_watched_by_its_arguments() {
+    let mut wrong = Vec::new();
+    for (row, how, built) in [
+        ("outside, spawn", "spawn", false),
+        ("outside, exec", "exec", false),
+        ("built by the repository", "spawn", true),
+    ] {
+        let repo = TempDir::new();
+        let other = TempDir::new();
+        let dir = fs::canonicalize(&repo.0).unwrap();
+        let program = if built { dir.join("tool") } else { fs::canonicalize(&other.0).unwrap().join("tool") };
+        fs::copy(std::env::current_exe().unwrap(), &program).unwrap();
+        let data = dir.join("data.txt");
+        let child = dir.join("c.txt");
+        fs::write(&data, "argument").unwrap();
+        fs::write(&child, "internal").unwrap();
+        let mut cmd = helper_cmd("outside");
+        cmd.cwd = Some(dir.clone());
+        cmd.env.extend([
+            ("JIN_OUTSIDE".into(), program.into_os_string()),
+            ("JIN_HOW".into(), how.into()),
+            ("JIN_UNSEEN".into(), "".into()),
+            ("JIN_SYSTEM_TOOLS".into(), "*".into()),
+            ("JIN_TRACE_C".into(), child.clone().into_os_string()),
+            ("JIN_BUILT".into(), std::env::join_paths([&dir]).unwrap()),
+        ]);
+        let result = run_traced(&spec(cmd, &repo), &CleanRun::default());
+        let argument_read = result.read.contains(&data);
+        let internal_read = result.read.contains(&child);
+        if result.report.outcome != (Outcome::Exited { code: 0 }) || !result.unseen.is_empty()
+            || internal_read != built || (!built && !argument_read)
+        {
+            wrong.push(format!("{row}: {:?}, unseen {:?}, data.txt {argument_read}, c.txt {internal_read}",
+                result.report.outcome, result.unseen));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:?}");
+}
+
+#[test]
+fn a_hardened_compiler_is_watched_by_its_arguments_in_a_test_run_and_never_in_a_build() {
+    let files = TempDir::new();
+    let dir = fs::canonicalize(&files.0).unwrap();
+    let program = dir.join("rustc");
+    fs::copy(std::env::current_exe().unwrap(), &program).unwrap();
+    assert!(Command::new("/usr/bin/codesign").args(["-f", "-s", "-", "-o", "runtime"]).arg(&program).status().unwrap().success());
+    fs::write(dir.join("data.txt"), "input").unwrap();
+    for (row, test_run) in [("a build", false), ("a test run", true)] {
+        let mut cmd = helper_cmd("argv");
+        cmd.cwd = Some(dir.clone());
+        cmd.env.push(("JIN_UNSEEN".into(), "".into()));
+        cmd.env.push(("JIN_SYSTEM_TOOLS".into(), "*".into()));
+        if test_run {
+            cmd.env.push(("JIN_BUILT".into(), std::env::join_paths([&dir]).unwrap()));
+        }
+        let argv = ["spawn", program.to_str().unwrap(), "--exact", "no_such_test", "data.txt"];
+        cmd.env.push(("JIN_ARGV".into(), argv.join("\u{1f}").into()));
+        let result = run_traced(&spec(cmd, &files), &CleanRun::default());
+        assert_eq!(result.report.outcome, Outcome::Exited { code: 0 }, "{row}");
+        assert_eq!(result.unseen, [Unseen { program: program.clone(), why: UnseenWhy::Protected }], "{row}");
+        assert_eq!(result.read.contains(&dir.join("data.txt")), test_run, "{row}");
+    }
+}
+
+#[test]
+fn a_build_step_runs_cp_as_protected_and_reads_its_file_arguments() {
     let files = TempDir::new();
     let dir = fs::canonicalize(&files.0).unwrap();
     fs::write(dir.join("from"), "cloned").unwrap();
     let mut cmd = helper_cmd("argv");
     cmd.cwd = Some(dir.clone());
     cmd.env.push(("JIN_UNSEEN".into(), "".into()));
-    cmd.env.push(("JIN_SYSTEM_TOOLS".into(), "ld:ld64:xcrun:ar:ranlib:libtool:strip:dsymutil:codesign".into()));
+    cmd.env.push(("JIN_SYSTEM_TOOLS".into(), "*".into()));
     cmd.env.push(("JIN_ARGV".into(), ["spawn", "/bin/cp", "from", "to"].join("\u{1f}").into()));
     let result = run_traced(&spec(cmd, &files), &CleanRun::default());
     assert_eq!(result.report.outcome, Outcome::Exited { code: 0 });
     assert_eq!(fs::read(dir.join("to")).unwrap(), b"cloned");
     assert_eq!(result.unseen, [Unseen { program: "/bin/cp".into(), why: UnseenWhy::Protected }]);
-    assert!(!result.read.contains(&dir.join("from")));
+    assert!(result.read.contains(&dir.join("from")));
     assert!(!result.read.contains(&dir.join("to")));
 }
 

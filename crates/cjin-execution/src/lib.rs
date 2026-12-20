@@ -1,4 +1,7 @@
 mod begin;
+mod built_folders;
+#[cfg(test)]
+mod built_folders_tests;
 mod check;
 mod changes;
 mod command;

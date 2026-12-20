@@ -19,7 +19,7 @@ fn record_split_keeps_the_first_note_per_file() {
 fn fixed_size_counts_environment_only_for_shared_limits() {
     let runner = &[("A".into(), "1".into())][..];
     let inherited = &[("HOME".into(), "/tmp".into())][..];
-    let headroom = if cfg!(target_os = "macos") { 9677 } else { 37325 };
+    let headroom = if cfg!(target_os = "macos") { 12771 } else { 49635 };
     for (name, env, parent, counts_env, expected) in [
         ("program only", &[][..], &[][..], true, 39 + headroom),
         ("runner environment", runner, &[][..], true, 51 + headroom),

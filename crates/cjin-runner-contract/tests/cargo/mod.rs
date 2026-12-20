@@ -215,7 +215,7 @@ fn validated_copy_and_doctest_commands(ctx: Execution) {
     assert!(copy.metadata().unwrap().permissions().readonly());
     assert_eq!(calls[0].args, ["one", "--exact", "--include-ignored", "--test-threads=1"]);
     assert_eq!(calls[0].cwd, top.join("sample"));
-    assert_eq!(calls[0].env, [("CARGO_MANIFEST_DIR".into(), top.join("sample").display().to_string())]);
+    assert_run_env(ctx, &calls[0].env, &[("CARGO_MANIFEST_DIR".into(), top.join("sample").display().to_string())]);
     assert_eq!(calls[1].program, env!("CARGO"));
     assert_eq!(&calls[1].cwd, top);
     let manifest = top.join("sample/Cargo.toml");
@@ -227,6 +227,22 @@ fn validated_copy_and_doctest_commands(ctx: Execution) {
     for (key, default) in [("CARGO_HOME", ".cargo"), ("RUSTUP_HOME", ".rustup")] {
         let expected = env::var(key).unwrap_or_else(|_| format!("{}/{default}", env::var("HOME").unwrap()));
         assert!(calls[1].env.contains(&(key.into(), expected)));
+    }
+}
+
+pub(super) fn assert_run_env(ctx: Execution, actual: &[(String, String)], expected: &[(String, String)]) {
+    if cfg!(target_os = "macos") {
+        let (command, trace) = actual.split_at(expected.len());
+        assert_eq!(command, expected);
+        assert_eq!(trace.len(), 2);
+        assert_eq!(trace[0], ("JIN_SYSTEM_TOOLS".into(), "*".into()));
+        assert_eq!(trace[1].0, "JIN_BUILT");
+        let mut folders = env::split_paths(&trace[1].1);
+        for folder in [ctx.evaluator.top(), ctx.state] {
+            assert_eq!(folders.next(), Some(folder.canonicalize().unwrap_or_else(|_| folder.to_owned())), "{trace:?}");
+        }
+    } else {
+        assert_eq!(actual, expected);
     }
 }
 
