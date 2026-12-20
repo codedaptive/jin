@@ -19,7 +19,9 @@ fn a_trace_jin_cannot_read_keeps_the_result_and_names_the_fault() {
     assert_eq!(named, 1, "{first}");
     let again = repo.json(&["prove"], 1);
     assert_eq!(again["ran"], 0, "{again}");
-    assert_eq!(again["answered"], 3, "{again}");
+    assert_eq!(again["answered"], 1, "{again}");
+    assert_eq!(report::test(&again, &id)["answered"], true, "{again}");
+    assert_eq!(report::test(&again, &id)["outcome"], "error", "{again}");
     Python.add(&repo, "b", "", "pass");
     let fixed = repo.json(&["prove"], 0);
     assert_eq!(fixed["ran"], 1, "{fixed}");
