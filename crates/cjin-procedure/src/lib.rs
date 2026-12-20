@@ -47,6 +47,7 @@ mod changed_declared_tests;
 mod held_holder;
 #[cfg(test)]
 mod held_holder_tests;
+mod held_observations;
 mod holder_renewed;
 mod clearable_keys;
 mod holding_keys;

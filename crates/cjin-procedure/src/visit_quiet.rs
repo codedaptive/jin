@@ -7,7 +7,7 @@ use cjin_nodes::ROOT;
 fn lost_result(world: &World, missing: &MissingStore, node: &str, levels: &[String]) -> Result<bool, String> {
     for level in levels {
         let receipt = world.store.latest_receipt(node, level).map_err(|e| format!("4:{e}"))?;
-        if receipt.is_some_and(|r| !crate::holds::unstored(missing, &r).is_empty()) {
+        if receipt.is_some_and(|r| !crate::holds::unstored(missing, &r).is_some_and(|gone| gone.is_empty())) {
             return Ok(true);
         }
     }

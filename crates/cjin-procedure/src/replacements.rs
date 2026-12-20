@@ -15,7 +15,7 @@ impl Run<'_> {
         }
         let ids: Vec<_> = candidates.keys().cloned().collect();
         let latest = self.world.store.latest_keys(&ids)?;
-        for ((test, _), seen) in self.world.store.observations_of(&ids)? {
+        for ((test, _), seen) in crate::held_observations::held_observations(self.world.store, &ids)? {
             if matches!(latest.get(&test), Some(Newest::Unusable)) {
                 continue;
             }

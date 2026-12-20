@@ -5,7 +5,7 @@ pub(crate) fn without_pass(world: &World, tests: Vec<String>) -> Result<Vec<Stri
         return Ok(tests);
     }
     let latest = world.store.registrations_of(&tests).map_err(|e| format!("4:{e}"))?.latest_key;
-    let observations = world.store.observations_of(&tests).map_err(|e| format!("4:{e}"))?;
+    let observations = crate::held_observations::held_observations(world.store, &tests).map_err(|e| format!("4:{e}"))?;
     let mut unrun = Vec::new();
     for test in tests {
         let newest = latest.get(&test).and_then(|n| n.usable()).and_then(|key| observations.get(&(test.clone(), key.to_string())));

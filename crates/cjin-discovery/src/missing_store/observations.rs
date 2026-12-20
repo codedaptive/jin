@@ -4,7 +4,11 @@ use std::collections::{BTreeSet, HashMap};
 
 impl Observations for MissingStore<'_> {
     fn observations_of(&self, tests: &[String]) -> Result<HashMap<(String, String), Vec<Observation>>, String> {
-        Ok(self.read(|s| s.observations_of(tests)))
+        let observations = self.read(|s| s.observations_of(tests));
+        match self.unusable_reason() {
+            Some(reason) => Err(Unusable::new(reason).to_string()),
+            None => Ok(observations),
+        }
     }
 
     fn unsettled_among(&self, prefixes: &[String]) -> Result<BTreeSet<String>, String> {

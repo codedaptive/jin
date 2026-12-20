@@ -10,7 +10,7 @@ impl World<'_> {
         }
         let regs = self.store.registrations_of(ids)?;
         let groups = cjin_store::groups_for(self.store, regs.by_test.values().flatten().flat_map(|(_, rows)| rows))?;
-        let observations = self.store.observations_of(ids)?;
+        let observations = crate::held_observations::held_observations(self.store, ids)?;
         let mut spared = BTreeMap::new();
         for test in ids {
             let key = regs.latest_key.get(test).and_then(|n| n.usable());

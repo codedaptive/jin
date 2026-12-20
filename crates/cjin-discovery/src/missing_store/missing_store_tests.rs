@@ -67,6 +67,18 @@ fn observations_checked_by_store_state() {
 }
 
 #[test]
+fn observations_of_a_failed_store_is_unusable_and_latches() {
+    let expired = Memory::default().with_deadline(cjin_store::Deadline::new(std::time::Duration::ZERO));
+    let store = MissingStore::new(&expired);
+    let tests = ["t".into()];
+    let first = store.observations_of(&tests).expect_err("a failed store read is not an empty answer");
+    let reason = Unusable::of(&first).expect("tagged unusable").reason;
+    assert!(reason.contains("observations_of"), "{first}");
+    assert_eq!(store.unusable_reason().as_deref(), Some(reason.as_str()));
+    assert_eq!(store.observations_of(&tests), Err(first));
+}
+
+#[test]
 fn unusable_reason_latches_on_read() {
     let memory = Memory::default();
     let store = MissingStore::new(&memory);

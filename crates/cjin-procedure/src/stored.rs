@@ -32,7 +32,7 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
     let store = world.store;
     let ids: Vec<String> = picked.iter().map(|(case, _)| case.id.clone()).collect();
     let regs = store.registrations_of(&ids)?;
-    let observations = store.observations_of(&ids)?;
+    let observations = crate::held_observations::held_observations(store, &ids)?;
     let groups = groups_for(store, regs.by_test.values().flatten().flat_map(|(_, rows)| rows))?;
     let mut pending = store.pending_of(&ids)?;
     let reach = scope.reach.get(&changed.files);

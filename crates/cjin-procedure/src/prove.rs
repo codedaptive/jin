@@ -253,7 +253,7 @@ impl Run<'_> {
                 }
                 Some(why) => report.findings.push(format!("{id} {level}: receipt {} no longer holds: {why}.", &receipt.id()[..12])),
             }
-            crate::holds::unstored(self.missing, &receipt)
+            crate::holds::unstored(self.missing, &receipt).unwrap_or_default()
         } else { Vec::new() };
         let full = self.ask.full.then_some(self.ask.because.as_str());
         let mut picked = select(world, &self.scope, id, level, &changed, full, &self.ignored, self.ask.include_ignored, &mut report.findings)?;

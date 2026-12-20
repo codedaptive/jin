@@ -6,22 +6,26 @@ use cjin_store::Receipt;
 use std::collections::HashSet;
 
 fn missing_result(missing: &MissingStore, receipt: &Receipt) -> Option<String> {
-    unstored(missing, receipt).first()
-        .map(|test| format!("the result it holds for {test} is no longer stored"))
+    let Some(unstored) = unstored(missing, receipt) else {
+        return Some("the store cannot be used, so the results it holds cannot be checked".into());
+    };
+    unstored.first().map(|test| format!("the result it holds for {test} is no longer stored"))
 }
 
-pub(crate) fn unstored(missing: &MissingStore, receipt: &Receipt) -> Vec<String> {
+pub(crate) fn unstored(missing: &MissingStore, receipt: &Receipt) -> Option<Vec<String>> {
     if receipt.tests.is_empty() {
-        return Vec::new();
+        return Some(Vec::new());
     }
     let tests: Vec<_> = receipt.tests.iter().map(|held| held.test.clone()).collect();
-    let Some(observations) = missing.observations_checked(&tests) else { return Vec::new() };
+    let Some(observations) = missing.observations_checked(&tests) else {
+        return (!missing.unusable()).then(Vec::new);
+    };
     let stored: HashSet<_> = observations.iter().flat_map(|((test, _), records)| {
         records.iter().map(move |record| (test, &record.id))
     }).collect();
-    receipt.tests.iter()
+    Some(receipt.tests.iter()
         .filter(|held| !held.result.is_empty() && !stored.contains(&(&held.test, &held.result)))
-        .map(|held| held.test.clone()).collect()
+        .map(|held| held.test.clone()).collect())
 }
 
 pub(crate) fn broken(world: &World, missing: &MissingStore, receipt: &Receipt) -> Result<Option<String>, String> {
@@ -45,3 +49,7 @@ pub(crate) fn broken(world: &World, missing: &MissingStore, receipt: &Receipt) -
     }
     Ok(None)
 }
+
+#[cfg(test)]
+#[path = "holds_tests.rs"]
+mod tests;

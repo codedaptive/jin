@@ -10,7 +10,7 @@ pub(crate) fn unsettled_among(world: &World, prefixes: &[String]) -> Result<BTre
         return Ok(BTreeSet::new());
     }
     let latest = world.store.latest_keys(&found).map_err(|e| format!("4:{e}"))?;
-    let observations = world.store.observations_of(&found).map_err(|e| format!("4:{e}"))?;
+    let observations = crate::held_observations::held_observations(world.store, &found).map_err(|e| format!("4:{e}"))?;
     let mut unsettled: BTreeSet<String> = found.iter()
         .filter(|test| matches!(latest.get(*test), Some(Newest::Unusable))).cloned().collect();
     for ((test, _), seen) in &observations {
