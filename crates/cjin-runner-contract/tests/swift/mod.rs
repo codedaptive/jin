@@ -1,6 +1,7 @@
 // codechi:test rit
 mod build_fails;
 mod build_folders;
+mod cache_path;
 mod fake;
 mod file_roots_list_once;
 mod holders_ask_ting_nothing;

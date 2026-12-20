@@ -29,7 +29,7 @@ impl Swift<'_> {
             let _ = std::fs::remove_file(path);
         }
         let mut command = Command::new(&swift);
-        command.args(["test", "--skip-build", "--scratch-path"]).arg(&scratch);
+        command.args(["test", "--skip-build", "--scratch-path"]).arg(&scratch).arg("--cache-path").arg(self.cache_path()?);
         command.args(crate::filter_args::filter_args(&ids));
         command.arg("--xunit-output").arg(&xunit).current_dir(ctx.evaluator.top().join(&package.root));
         command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
