@@ -43,6 +43,9 @@ mod ignored_line;
 #[cfg(test)]
 mod ignored_line_tests;
 mod ignored_owner;
+mod keep_build;
+#[cfg(test)]
+mod keep_build_tests;
 mod known;
 mod left_by;
 #[cfg(test)]
@@ -75,6 +78,9 @@ mod ran_left_out_tests;
 mod read_left_out;
 #[cfg(test)]
 mod read_left_out_tests;
+mod record_fault;
+#[cfg(test)]
+mod record_fault_tests;
 mod refuse_uncovered;
 mod replacements;
 mod report_plan;
@@ -90,6 +96,9 @@ mod split;
 mod stop_ending;
 #[cfg(test)]
 mod stop_ending_tests;
+mod stopped;
+#[cfg(test)]
+mod stopped_tests;
 mod stored;
 mod unbuilt;
 mod target_contains;
