@@ -1,7 +1,7 @@
 use super::{Command, Execution, Refused, Stop};
 use cjin_cases::TestCase;
 use cjin_rows::{session, Row, DECL, ENV};
-use cjin_runner::{RunError, TestRun};
+use cjin_runner::{Met, RunError, TestRun, UnseenProgram};
 
 pub fn execute(
     ctx: &Execution<'_>,
@@ -9,7 +9,7 @@ pub fn execute(
     started: std::time::SystemTime,
     command: Command,
     classify: impl FnOnce(super::TraceInputs<'_>) -> Result<(), String>,
-    protected: &dyn Fn(&str),
+    unseen: &dyn Fn(UnseenProgram),
     inputs_not_known: &dyn Fn(&str),
     faulted: &dyn Fn(&str),
 ) -> Result<TestRun, Box<Refused>> {
@@ -43,14 +43,13 @@ pub fn execute(
     let mut causes = Vec::new();
     for entry in &run.unseen {
         match compiler_tool(entry) {
-            Some(path) if ctx.evaluator.private(std::path::Path::new(path))
-                || ctx.evaluator.is_output(std::path::Path::new(path), &run.created, ctx.tracked) => {}
-            Some(path) => rows.push(ctx.evaluator.now(cjin_rows::OUT, path)),
-            None => causes.push(entry.as_str()),
+            Some(path) if ctx.evaluator.private(path)
+                || ctx.evaluator.is_output(path, &run.created, ctx.tracked) => {}
+            Some(path) => rows.push(ctx.evaluator.now(cjin_rows::OUT, &path.to_string_lossy())),
+            None if !causes.contains(&entry) => causes.push(entry),
+            None => {}
         }
     }
-    causes.sort_unstable();
-    causes.dedup();
     let (outcome, why, reason) = super::verdict::verdict(case, &run, stopped, stop, limit);
     let missing = super::missing_test::missing_test(case, &run, &outcome);
     ctx.evaluator.forget();
@@ -81,7 +80,7 @@ pub fn execute(
         }
     });
     if !stopped || stop.is_some() {
-        let checked = super::check::observations(&case.id, &causes, scan_error, edited.as_deref(), refusal);
+        let checked = super::check::observations(&case.id, scan_error, edited.as_deref(), refusal);
         if checked.is_err() && stop == Some(Stop::Bound) {
             return Err(Box::new(Refused { error: bounded(), inputs }));
         }
@@ -90,8 +89,8 @@ pub fn execute(
             Ok(None) => {}
             Err(error) => return Err(Box::new(Refused { error, inputs })),
         }
-        for program in super::take_protected(&mut causes.into_iter().map(String::from).collect()) {
-            protected(&program);
+        for cause in causes {
+            unseen(UnseenProgram::new(cause, Met::Running { test: case.id.clone() }));
         }
     }
     let leftovers = read.outputs.into_iter()
@@ -133,10 +132,12 @@ pub fn execute(
 
 const IN_PLACE: &[&str] = &["cc", "c++", "clang", "clang++", "ld", "ld64", "xcrun", "ar"];
 
-fn compiler_tool(unseen: &str) -> Option<&str> {
-    let program = unseen.strip_suffix(" (Protected)")?;
-    let name = std::path::Path::new(program).file_name()?.to_str()?;
-    IN_PLACE.contains(&name).then_some(program)
+fn compiler_tool(unseen: &procio::Unseen) -> Option<&std::path::Path> {
+    if unseen.why != procio::UnseenWhy::Protected {
+        return None;
+    }
+    let name = unseen.program.file_name()?.to_str()?;
+    IN_PLACE.contains(&name).then_some(&unseen.program)
 }
 
 #[cfg(test)]
