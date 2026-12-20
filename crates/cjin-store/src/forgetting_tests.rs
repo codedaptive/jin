@@ -11,6 +11,8 @@ fn forgets() {
     let skipped = Forgetting::replacing(&[run("a", "pass"), run("a", SKIPPED), run("b", "pass")], "a", &kept);
     let passed = Forgetting::replacing(&[run("a", SKIPPED), run("a", "pass")], "a", &kept);
     let other = Forgetting::replacing(&[run("b", SKIPPED)], "a", &[]);
+    let legacy = Forgetting::replacing(&[SavedRun { output: "the test was skipped when run", ..run("a", "error") }], "a", &[]);
+    let errored = Forgetting::replacing(&[SavedRun { output: "boom", ..run("a", "error") }], "a", &[]);
     for (policy, id, outcome, expected) in [
         (all, "old", "pass", true),
         (all, "old", "fail", true),
@@ -24,6 +26,9 @@ fn forgets() {
         (skipped, "old", SKIPPED, false),
         (other, "old", "fail", true),
         (passed, "old", "fail", true),
+        (legacy, "old", "pass", true),
+        (legacy, "old", "fail", false),
+        (errored, "old", "fail", true),
     ] {
         assert_eq!(policy.forgets(id, outcome), expected, "{policy:?} {id} {outcome}");
     }
