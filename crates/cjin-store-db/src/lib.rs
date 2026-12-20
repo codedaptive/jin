@@ -35,6 +35,7 @@ mod links;
 mod next_position;
 mod record;
 mod receipts;
+mod observation_of;
 mod observations;
 mod output_of;
 mod paths;

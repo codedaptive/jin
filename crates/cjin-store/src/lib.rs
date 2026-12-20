@@ -44,11 +44,14 @@ pub const SKIPPED: &str = "skipped";
 use cjin_rows::Row;
 pub const CARGO_EVIDENCE: &str = "cargo-v3:";
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Observation {
-    pub id: String,
-    pub outcome: String,
-}
+mod classify_outcome;
+pub use classify_outcome::classify_outcome;
+mod observation;
+mod observations;
+mod stored_observation;
+mod stored_outcome;
+pub use {observation::Observation, observations::Observations};
+pub use {stored_observation::StoredObservation, stored_outcome::StoredOutcome};
 #[derive(Default)]
 pub struct Registrations {
     pub by_test: HashMap<String, BTreeMap<String, SharedRows>>,
@@ -83,22 +86,6 @@ pub struct SavedRun<'a> {
     pub output: &'a str,
     pub caller: &'a str,
     pub group: Option<(&'a str, &'a str, &'a [Row])>,
-}
-pub trait Observations {
-    fn observations_of(&self, tests: &[String]) -> Result<HashMap<(String, String), Vec<Observation>>, String>;
-    fn unsettled_among(&self, prefixes: &[String]) -> Result<BTreeSet<String>, String>;
-    fn output_for(&self, id: &str) -> Result<Option<String>, String>;
-    fn outcome_of(&self, _id: &str) -> Result<Option<String>, String> {
-        Err("outcome_of is not forwarded by this store".into())
-    }
-    fn save_runs(&self, runs: &[SavedRun]) -> Result<Vec<String>, String>;
-    fn save_runs_made_with(&self, runs: &[SavedRun], _runner: &str, _tools: &[(String, String)]) -> Result<Vec<String>, String> {
-        self.save_runs(runs)
-    }
-    fn save_run(&self, run: &SavedRun) -> Result<String, String> {
-        self.save_runs(std::slice::from_ref(run))?.pop().ok_or_else(|| "missing result id".into())
-    }
-    fn forget_test(&self, test: &str, keys: &[String]) -> Result<usize, String>;
 }
 pub trait RegistrationIndex {
     fn registrations_of(&self, tests: &[String]) -> Result<Registrations, String>;

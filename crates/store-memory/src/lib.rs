@@ -2,6 +2,7 @@ mod build_reads;
 mod access;
 mod group_keys;
 mod history;
+mod observations_where;
 mod prune;
 mod prune_receipts;
 mod receipts;
@@ -19,7 +20,7 @@ use selected::selected;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::{Arc, Mutex, OnceLock};
 type Key = (String, String);
-type Run = (Observation, bool, String, Option<(String, i64)>);
+type Run = (Observation, bool, String, Option<(String, i64)>, i64);
 #[derive(Default)]
 struct State {
     seq: i64,
@@ -43,9 +44,13 @@ struct State {
 }
 #[derive(Clone)]
 pub struct Memory(Arc<Mutex<State>>, Deadline, Arc<OnceLock<Unusable>>);
+
 impl Default for Memory {
-    fn default() -> Self { Self(Default::default(), Deadline::new(Deadline::DEFAULT), Default::default()) }
+    fn default() -> Self {
+        Self(Default::default(), Deadline::new(Deadline::DEFAULT), Default::default())
+    }
 }
+
 impl Store for Memory {}
 impl Observations for Memory {
     fn save_runs(&self, runs: &[SavedRun]) -> Result<Vec<String>, String> {
@@ -70,7 +75,7 @@ impl Observations for Memory {
                 }
                 let id = time.to_string();
                 let obs = Observation { id: id.clone(), outcome: run.outcome.into() };
-                state.runs.entry(key).or_default().push((obs, false, run.output.into(), made.clone()));
+                state.runs.entry(key).or_default().push((obs, false, run.output.into(), made.clone(), time));
                 ids.push(id);
             }
             let failed: Vec<&str> = runs.iter().filter(|run| {
@@ -85,10 +90,14 @@ impl Observations for Memory {
         })
     }
     fn output_for(&self, id: &str) -> Result<Option<String>, String> {
-        self.access("output_for", true, |state| Ok(state.runs.values().flatten().find(|(obs, ..)| obs.id == id).map(|r| r.2.clone())))
+        self.access("output_for", true, |state| Ok(run_by_id(state, id).map(|(_, run)| run.2.clone())))
     }
-    fn outcome_of(&self, id: &str) -> Result<Option<String>, String> {
-        self.access("outcome_of", true, |state| Ok(state.runs.values().flatten().find(|(obs, ..)| obs.id == id).map(|(obs, ..)| obs.outcome.clone())))
+    fn observation_of(&self, id: &str) -> Result<Option<StoredObservation>, String> {
+        self.access("observation_of", true, |state| {
+            let Some(((test, key), (obs, _, output, _, time))) = run_by_id(state, id) else { return Ok(None) };
+            let Ok(outcome) = classify_outcome(obs.outcome.clone(), || Ok::<_, std::convert::Infallible>([output]));
+            Ok(Some(StoredObservation { id: obs.id.clone(), test: test.clone(), key: key.clone(), time: *time, outcome }))
+        })
     }
     fn observations_of(&self, tests: &[String]) -> Result<HashMap<Key, Vec<Observation>>, String> {
         self.access("observations_of", true, |state| Self::observations_where(state, Some(tests)))
@@ -97,7 +106,7 @@ impl Observations for Memory {
         self.access("unsettled_among", true, |state| {
             let among = |test: &str| prefixes.iter().any(|prefix| test.starts_with(prefix.as_str()));
             Ok(state.runs.iter().filter(|((test, _), records)| {
-                among(test) && records.iter().any(|(obs, forgotten, output, _)| {
+                among(test) && records.iter().any(|(obs, forgotten, output, ..)| {
                     let Ok(skipped) = cjin_rows::skip(&obs.outcome, || Ok::<_, std::convert::Infallible>([output]));
                     !forgotten && obs.outcome != "pass" && !skipped
                 })
@@ -136,15 +145,6 @@ impl Inventories for Memory {
         })
     }
 }
-impl Memory {
-    fn observations_where(state: &State, tests: Option<&[String]>) -> Result<HashMap<Key, Vec<Observation>>, String> {
-        let mut out = HashMap::new();
-        for (key, records) in selected(&state.runs, tests) {
-            let active: Vec<_> = records.iter().filter(|r| !r.1).map(|r| r.0.clone()).collect();
-            if !active.is_empty() {
-                out.insert(key.clone(), active);
-            }
-        }
-        Ok(out)
-    }
+fn run_by_id<'a>(state: &'a State, id: &str) -> Option<(&'a Key, &'a Run)> {
+    state.runs.iter().find_map(|(key, runs)| runs.iter().find(|(obs, ..)| obs.id == id).map(|run| (key, run)))
 }

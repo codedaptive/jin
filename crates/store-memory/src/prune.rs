@@ -22,7 +22,7 @@ fn prune_test(
         .map(|((_, key), (_, time))| (key.clone(), *time))
         .collect();
     let results: Vec<_> = selected(&state.runs, target)
-        .flat_map(|((_, key), runs)| runs.iter().map(move |(obs, forgotten, _, made)| StoredResult {
+        .flat_map(|((_, key), runs)| runs.iter().map(move |(obs, forgotten, _, made, _)| StoredResult {
             id: obs.id.clone(), key: key.clone(), outcome: obs.outcome.clone(), forgotten: *forgotten, made: made.clone(),
         }))
         .collect();
@@ -30,7 +30,7 @@ fn prune_test(
         Ok::<_, std::convert::Infallible>(Ok(selected(&state.runs, target)
             .flat_map(|(_, runs)| runs)
             .find(|(obs, ..)| obs.id == id)
-            .map(|(_, _, output, _)| output.clone())))
+            .map(|(_, _, output, ..)| output.clone())))
     });
     for (_, runs) in state.runs.range_mut((test.clone(), String::new())..)
         .take_while(|((name, _), _)| name == test)

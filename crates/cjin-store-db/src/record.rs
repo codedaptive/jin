@@ -45,6 +45,7 @@ impl Record {
         let last = store.query("registrations", Some(&which), &[], None, None).map_err(Db::kit)?
             .iter().map(|row| int_of(row, "time")).max();
         let time = last.map_or(self.time, |last| self.time.max(last + 1));
+        self.observation.insert("time".into(), ccsrv_db::persistence_kit::TypedValue::Int(time));
         let registration = values(
             &[("test", self.test.as_str()), ("key", self.key.as_str()), ("platform", self.platform.as_str())],
             &[("duration_ms", self.duration_ms), ("time", time)],

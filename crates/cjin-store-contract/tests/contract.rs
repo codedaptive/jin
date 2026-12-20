@@ -52,23 +52,47 @@ fn failure_output_belongs_to_its_result_even_after_a_later_run() {
 }
 
 #[test]
-fn outcome_by_id() {
+fn observation_by_id() {
+    let mismatches = std::cell::RefCell::new(Vec::new());
     both(|db| {
-        for (key, outcome, expected) in [
-            ("skip", SKIPPED, SKIPPED),
-            ("pass", "pass", "pass"),
-            ("fail", "fail", "fail"),
+        let mut times = Vec::new();
+        for (name, key, outcome, output, forget, expected) in [
+            ("result pass", "pass", Some("pass"), "", false, Some(StoredOutcome::Result("pass".into()))),
+            ("result fail", "fail", Some("fail"), "log", false, Some(StoredOutcome::Result("fail".into()))),
+            ("skip", "skip", Some(SKIPPED), "log", false, Some(StoredOutcome::Skip)),
+            ("old-form skip", "old-skip", Some("error"), "the test was skipped when run", false, Some(StoredOutcome::Skip)),
+            ("ordinary error", "error", Some("error"), "log", false, Some(StoredOutcome::Result("error".into()))),
+            ("forgotten", "forgotten", Some("error"), "log", true, Some(StoredOutcome::Result("error".into()))),
+            ("unknown", "unknown", None, "", false, None),
         ] {
-            let mut saved = run(key, outcome, &[]);
-            if key == "pass" { saved.output = ""; }
-            let id = db.save_run(&saved).unwrap();
-            assert_eq!(db.outcome_of(&id), Ok(Some(expected.into())));
+            let id = if let Some(outcome) = outcome {
+                let mut saved = run(key, outcome, &[]);
+                saved.output = output;
+                let id = db.save_run(&saved).unwrap();
+                if forget { db.forget_test("a", &[key.into()]).unwrap(); }
+                id
+            } else {
+                key.into()
+            };
+            let actual = db.observation_of(&id);
+            let time = actual.as_ref().ok().and_then(|observation| observation.as_ref()).map_or(0, |observation| observation.time);
+            if outcome.is_some() && matches!(&actual, Ok(Some(_))) { times.push((time, actual.clone())); }
+            let expected = Ok(expected.map(|outcome| StoredObservation {
+                id, test: "a".into(), key: key.into(), time, outcome,
+            }));
+            if actual != expected { mismatches.borrow_mut().push((name, actual)); }
         }
-        let id = db.save_run(&run("forgotten", "error", &[])).unwrap();
-        db.forget_test("a", &["forgotten".into()]).unwrap();
-        assert_eq!(db.outcome_of(&id), Ok(Some("error".into())));
-        assert_eq!(db.outcome_of("unknown"), Ok(None));
+        if let Some(pair) = times.windows(2).find(|pair| pair[0].0 >= pair[1].0) {
+            mismatches.borrow_mut().push(("time order", pair[1].1.clone()));
+        }
+        let batch: Vec<_> = ["b1", "b2", "b3", "b4"].map(|key| run(key, "pass", &[])).into();
+        let read: Vec<_> = db.save_runs(&batch).unwrap().iter().map(|id| db.observation_of(id)).collect();
+        let batch_times: Vec<_> = read.iter().map(|r| r.as_ref().ok().and_then(Option::as_ref).map_or(0, |o| o.time)).collect();
+        if batch_times.windows(2).any(|pair| pair[0] >= pair[1]) {
+            mismatches.borrow_mut().push(("batch time order", read[read.len() - 1].clone()));
+        }
     });
+    assert_eq!(mismatches.into_inner(), vec![]);
 }
 
 #[test]
