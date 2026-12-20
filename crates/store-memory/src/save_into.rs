@@ -20,7 +20,7 @@ pub(super) fn save_into(state: &mut State, runs: &[SavedRun], runner: &str, tool
         }
         let id = time.to_string();
         let obs = Observation { id: id.clone(), outcome: run.outcome.into(), cjin: cjin.clone() };
-        state.runs.entry(key).or_default().push((obs, false, run.output.into(), made.clone()));
+        state.runs.entry(key).or_default().push((obs, false, run.output.into(), made.clone(), time));
         ids.push(id);
     }
     let failed: Vec<&str> = runs.iter().filter(|run| {
