@@ -29,8 +29,17 @@ fn executable(flags: u32, platform: u8) -> Vec<u8> {
     bytes
 }
 
+fn entitled(kind: u32, magic: u32) -> Vec<u8> {
+    let mut bytes = executable(0, 0);
+    bytes[44..48].copy_from_slice(&80u32.to_le_bytes());
+    let index = [0xfade0cc0, 80, 2, 0, 28, kind, 72];
+    bytes.splice(48..68, index.into_iter().flat_map(u32::to_be_bytes));
+    bytes.extend([magic, 8].into_iter().flat_map(u32::to_be_bytes));
+    bytes
+}
+
 #[test]
-fn runtime_or_library_validation_proves_protection() {
+fn signature_proves_system_protection() {
     let path = std::env::temp_dir().join(format!("jin-runtime-{}", std::process::id()));
     for (name, bytes, expected) in [
         ("32-bit native slice offset", universal(false), true),
@@ -38,6 +47,8 @@ fn runtime_or_library_validation_proves_protection() {
         ("script", b"#!/bin/sh\nexit 0\n".to_vec(), false),
         ("unsigned", [0xfeedfacf, CPU, 0, 2, 0, 0, 0, 0].into_iter().flat_map(u32::to_le_bytes).collect(), false),
         ("runtime", executable(0x10000, 0), true),
+        ("XML entitlements only", entitled(5, 0xfade7171), true),
+        ("DER entitlements only", entitled(7, 0xfade7172), true),
         ("library validation", executable(0x2000, 0), true),
         ("plain", executable(0, 0), false),
         ("platform only", executable(0, 1), false),

@@ -77,20 +77,25 @@ fn execute_told_quiet_run_is_not_a_startup_fault() {
 #[test]
 #[cfg(target_os = "macos")]
 fn execute_marks_a_test_run_so_the_system_tools_it_starts_run_as_themselves() {
-    let tracer = Fake::new([Traced { code: Some(0), output: "1 passed in 0.01s".into(), ..Default::default() }]);
-    let ctx = Execution {
-        config: &Default::default(), tracked: &BTreeSet::new(), evaluator: &Source { top: "/repo".into(), ..Default::default() },
-        state: Path::new("/state"), tracer: &tracer, events: None,
-    };
-    let case = TestCase { id: "r:test".into(), runner: "r".into(), kind: TestKind::Pytest { node: "test.py::test".into() } };
-    let command = Command {
-        program: "suite".into(), cases: 1, args: vec![], cwd: "/repo".into(), env: vec![],
-        rows: vec![], graph: None, quiet: None, grace: Duration::ZERO, untracked: Vec::new(),
-    };
-    execute(&ctx, &case, SystemTime::UNIX_EPOCH, command, |_| Ok(()), &|_| {}, &|_| {}, &|_| {}).map_err(|r| r.error).unwrap();
-    let marker: Vec<_> = tracer.calls.lock().unwrap()[0].env.iter()
-        .filter(|(name, _)| name == "JIN_SYSTEM_TOOLS").map(|(_, value)| value.clone()).collect();
-    assert_eq!(marker, ["*"]);
+    for (label, env) in [
+        ("no marker", vec![]),
+        ("a command's own value", vec![("JIN_SYSTEM_TOOLS".to_owned(), "cc:ld".to_owned())]),
+    ] {
+        let tracer = Fake::new([Traced { code: Some(0), output: "1 passed in 0.01s".into(), ..Default::default() }]);
+        let ctx = Execution {
+            config: &Default::default(), tracked: &BTreeSet::new(), evaluator: &Source { top: "/repo".into(), ..Default::default() },
+            state: Path::new("/state"), tracer: &tracer, events: None,
+        };
+        let case = TestCase { id: "r:test".into(), runner: "r".into(), kind: TestKind::Pytest { node: "test.py::test".into() } };
+        let command = Command {
+            program: "suite".into(), cases: 1, args: vec![], cwd: "/repo".into(), env,
+            rows: vec![], graph: None, quiet: None, grace: Duration::ZERO, untracked: Vec::new(),
+        };
+        execute(&ctx, &case, SystemTime::UNIX_EPOCH, command, |_| Ok(()), &|_| {}, &|_| {}, &|_| {}).map_err(|r| r.error).unwrap();
+        let marker: Vec<_> = tracer.calls.lock().unwrap()[0].env.iter()
+            .filter(|(name, _)| name == "JIN_SYSTEM_TOOLS").map(|(_, value)| value.clone()).collect();
+        assert_eq!(marker, ["*"], "{label}");
+    }
 }
 
 #[test]

@@ -263,6 +263,31 @@ fn a_build_step_runs_cp_as_protected_without_reading_its_arguments() {
 }
 
 #[test]
+fn an_entitlement_only_child_reads_its_file_argument() {
+    let files = TempDir::new();
+    let dir = fs::canonicalize(&files.0).unwrap();
+    let program = dir.join("entitled-test");
+    fs::copy(std::env::current_exe().unwrap(), &program).unwrap();
+    let plist = dir.join("entitlements.plist");
+    fs::write(&plist, r#"<plist version="1.0"><dict><key>com.apple.security.get-task-allow</key><true/></dict></plist>"#).unwrap();
+    assert!(Command::new("/usr/bin/codesign")
+        .args(["-f", "-s", "-", "--entitlements"])
+        .arg(plist).arg(&program).status().unwrap().success());
+    fs::write(dir.join("data.txt"), "input").unwrap();
+    let mut cmd = helper_cmd("argv");
+    cmd.cwd = Some(dir.clone());
+    cmd.env.push(("JIN_UNSEEN".into(), "".into()));
+    cmd.env.push(("JIN_SYSTEM_TOOLS".into(), "*".into()));
+    let argv = ["spawn", program.to_str().unwrap(), "--exact", "no_such_test", "data.txt"];
+    cmd.env.push(("JIN_ARGV".into(), argv.join("\u{1f}").into()));
+    let result = run_traced(&spec(cmd, &files), &CleanRun::default());
+    let log = fs::read_to_string(files.path("output.log")).unwrap();
+    assert_eq!(result.report.outcome, Outcome::Exited { code: 0 }, "{log}");
+    assert!(result.read.contains(&dir.join("data.txt")), "{log}");
+    assert!(result.unseen.is_empty(), "{:?}", result.unseen);
+}
+
+#[test]
 fn a_hardened_program_a_test_starts_is_protected_and_reads_its_file_argument() {
     let files = TempDir::new();
     let dir = fs::canonicalize(&files.0).unwrap();

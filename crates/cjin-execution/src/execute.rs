@@ -19,7 +19,8 @@ pub fn execute(
     for var in &ctx.config.caller_env {
         rows.push(ctx.evaluator.now(ENV, var));
     }
-    if cfg!(target_os = "macos") && !env.iter().any(|(name, _)| name == "JIN_SYSTEM_TOOLS") {
+    if cfg!(target_os = "macos") {
+        env.retain(|(name, _)| name != "JIN_SYSTEM_TOOLS");
         env.push(("JIN_SYSTEM_TOOLS".into(), "*".into()));
     }
     let (limit, by_bound) = cjin_runner::test_limit(cases);
