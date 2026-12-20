@@ -10,6 +10,7 @@ the CLI's flags and tool faults (exit 4, ending with `tool fault: <reason>; slow
 | `cjin` | Help succeeds. | `version_and_help_identify_the_cargo_release` |
 | `cjin prove --level` | A missing level word exits 4 (`usage`) and explains the flag. | `level_without_a_word_is_a_usage_fault` |
 | `cjin prove --base` | A missing revision exits 4 (`usage`) and explains the flag; `--base --plan` runs nothing. | `base_without_a_revision_is_a_usage_fault_and_runs_nothing` |
+| `cjin prove --base` | prove gives the Cargo and Swift runners the commit `--base` resolves to (not under `--plan`), so a second folder at the same base starts from that commit's test build cache, and the run says which cache it started from (SPEC 11.10). | `prove_shares_test_builds_between_folders_at_the_resolved_base` |
 | `cjin prove, proven, show` | `prove` and `proven` need `--level`; `--full` needs `--because` and the reverse; `--zone` needs a name; `show` takes no flag. Violations exit 4 (`usage`). | `prove_needs_a_level_and_full_needs_a_reason`, `proven_needs_a_level_and_show_takes_no_flag` |
 | `cjin prove, proven` | A `jin.toml` that does not parse is exit 4 in JSON. | `plain_config_error_is_json_exit_four_for_prove_and_proven` |
 | `cjin prove, proven` | A level `jin.toml` does not list exits 4 (`unknown-level`) before anything runs. | `an_unlisted_level_is_an_unknown_level_fault_before_anything_runs` |

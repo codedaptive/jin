@@ -77,7 +77,8 @@ fn prove_with(
     let reads = MissingReads::new(db, call);
     let clock = move || bound.started.elapsed();
     let bounded = cjin_procedure::BoundedRows::new(&ctx.evaluator, &clock, cjin_procedure::CHECK_BUDGET);
-    let runners = crate::runners::Runners::new(ctx, &bounded, &reads, &events, &ting, args.jobs, args.plan);
+    let runners = crate::runners::Runners::new(ctx, &bounded, &reads, &events, &ting, args.jobs, args.plan)
+        .with_base(if args.plan { None } else { cjin_runner::commit_of(&ctx.repo.top, &base) });
     let ready = |need| bound.ready(need);
     let fits = |need| bound.fits(need);
     let say = |line: &str| {
