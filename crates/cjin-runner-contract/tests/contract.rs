@@ -67,7 +67,7 @@ fn assert_unknown(result: Result<TestRun, RunError>, id: &str) {
 
 fn check_fault(runner: &dyn Runner, config: &RunnerConfig, id: &str, cause: Cause) {
     let result = runner.run(&TestCase::parse(id, config).unwrap());
-    match (cause, result) {
+    match (cause.clone(), result) {
         (LOST | UNSEEN | START, result) if config.kind == "pytest" => assert_unknown(result, id),
         (LOST | UNSEEN | START, Ok(run)) => assert_eq!(run.outcome, "error", "{id}: {cause:?}"),
         (_, other) => panic!("{id} reported {other:?} for {cause:?}"),

@@ -10,6 +10,7 @@ mod accepted_unseen {
             ("/bin/ps", Protected, Some("/bin/ps")),
             ("/usr/bin/true", NotInjected, None),
             ("/usr/bin/true", ReadLost, None),
+            ("/usr/bin/true", CopyFailed("cannot prepare traced copy: code signature has entitlements".into()), None),
             ("/usr/bin/ssh-keygen", Protected, None),
             ("/usr/bin/true", TraceForbidden, None),
         ] {

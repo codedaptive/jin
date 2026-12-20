@@ -42,7 +42,7 @@ fn pytest_keeps_results_and_reports_tracer_faults() {
             met: Met::Listing { root: "sample".into() },
         }]);
         for cause in [UNSEEN, LOST, START] {
-            check_fault(&runner, config, ID, cause);
+            check_fault(&runner, config, ID, cause.clone());
             assert_running(&runner.unseen_programs(), ID, cause);
         }
         let calls = tracer.calls.lock().unwrap();

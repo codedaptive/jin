@@ -143,7 +143,7 @@ fn lost_record_names_the_case_and_only_the_fault() {
 fn broken_traces_keep_the_result_and_name_the_program() {
     for (program, why) in [("reader", ReadLost), ("/usr/bin/ld", ReadLost), ("true", NotInjected), ("cc", NotInjected)] {
         let mut trace = report();
-        trace.unseen.push(Unseen { program: program.into(), why });
+        trace.unseen.push(Unseen { program: program.into(), why: why.clone() });
         let (result, faults, unseen) = run(Path::new("."), trace, &[], Default::default(), |_, _| {}).unwrap();
         assert_eq!(result.outcome, "pass");
         assert!(faults.is_empty());
@@ -155,7 +155,7 @@ fn broken_traces_keep_the_result_and_name_the_program() {
 fn startup_faults_keep_results_and_report_both_programs() {
     for (program, why) in [("test", TracerCannotStart), ("echo", TraceForbidden)] {
         let mut trace = report();
-        trace.unseen = vec![Unseen { program: "reader".into(), why: ReadLost }, Unseen { program: program.into(), why }];
+        trace.unseen = vec![Unseen { program: "reader".into(), why: ReadLost }, Unseen { program: program.into(), why: why.clone() }];
         let (result, faults, unseen) = run(Path::new("."), trace, &[], Default::default(), |_, _| {}).unwrap();
         assert_eq!(result.outcome, "pass");
         assert!(faults.is_empty());

@@ -39,8 +39,8 @@ esac"#));
     let forbidden = [vec![building("/x/tool", TraceForbidden)], protected.to_vec()].concat();
     for (unseen, compiler_seen, told, expected) in [
         (None, true, false, &protected[..]),
-        (lost, true, false, &with_loss[..]),
-        (lost, false, false, &with_loss[..]),
+        (lost.clone(), true, false, &with_loss[..]),
+        (lost.clone(), false, false, &with_loss[..]),
         (Some(("/x/tool", TraceForbidden)), true, false, &forbidden[..]),
         (None, false, false, &protected[..]),
         (lost, true, true, &[]),
@@ -51,7 +51,7 @@ esac"#));
         } else {
             recompiled(&fresh)
         };
-        rebuilt.unseen.extend(unseen.map(|(program, why)| Unseen { program: program.into(), why }));
+        rebuilt.unseen.extend(unseen.clone().map(|(program, why)| Unseen { program: program.into(), why }));
         if !compiler_seen { rebuilt.processes.clear(); }
         rebuilt.unseen.extend(["/usr/bin/codesign", "/bin/echo", "/opt/homebrew/bin/dart", "/usr/bin/codesign"]
             .map(|program| Unseen { program: program.into(), why: Protected }));

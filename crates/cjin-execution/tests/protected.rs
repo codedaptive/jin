@@ -4,7 +4,7 @@ use cjin_evaluator::Evaluator;
 use cjin_execution::{begin, execute, Command, Execution};
 use cjin_runner::{Met, RunError, TestRun, UnseenProgram};
 use cjin_tracer::Traced;
-use procio::{Unseen, UnseenWhy::{NotInjected, Protected, ReadLost}};
+use procio::{Unseen, UnseenWhy::{CopyFailed, NotInjected, Protected, ReadLost}};
 use std::{cell::RefCell, path::Path};
 use tracer_fake::Fake;
 
@@ -41,7 +41,8 @@ fn each_unseen_program_is_reported_once_with_its_reason_and_test() {
     for (row, unseen, code, output, outcome, expected) in [
         ("copy", vec![entry(ssh, Protected)], 0, pass, "pass", vec![running(ssh, Protected)]),
         ("copy failure verdict", vec![entry(ssh, Protected)], 1, "1 failed in 0.01s", "fail", vec![running(ssh, Protected)]),
-        ("signed", vec![entry("/usr/bin/xcrun", Protected)], 0, pass, "pass", vec![]),
+        ("signed", vec![entry("/usr/bin/xcrun", CopyFailed("code signature has entitlements".into()))],
+            0, pass, "pass", vec![running("/usr/bin/xcrun", CopyFailed("code signature has entitlements".into()))]),
         ("hardened", vec![entry(xcode, Protected)], 0, pass, "pass", vec![running(xcode, Protected)]),
         ("repeat", vec![entry(ssh, Protected), entry(sign, Protected), entry(ssh, Protected), entry(sign, Protected)],
             0, pass, "pass", vec![running(ssh, Protected), running(sign, Protected)]),
