@@ -70,6 +70,7 @@ fn helper_reads_files() {
             fs::read(std::env::var_os("JIN_TRACE_B").unwrap()).unwrap();
             assert!(doc_command("JIN_LEAF", "child").status().unwrap().success());
         }
+        Ok("launcher") => launch_in_place(),
         Ok("outside") => {
             let mut command = Command::new(std::env::var_os("JIN_OUTSIDE").unwrap());
             command.args(HELPER_ARGS).args(["--skip", "data.txt"]).env("JIN_TRACE_HELPER_ROLE", "child");
@@ -280,6 +281,8 @@ fn a_program_the_repository_does_not_build_is_watched_by_its_arguments() {
         fs::write(&data, "argument").unwrap();
         fs::write(&child, "internal").unwrap();
         let mut cmd = helper_cmd("outside");
+        cmd.program = dir.join("test-binary").into_os_string();
+        fs::copy(std::env::current_exe().unwrap(), &cmd.program).unwrap();
         cmd.cwd = Some(dir.clone());
         cmd.env.extend([
             ("JIN_OUTSIDE".into(), program.into_os_string()),
@@ -297,6 +300,86 @@ fn a_program_the_repository_does_not_build_is_watched_by_its_arguments() {
         {
             wrong.push(format!("{row}: {:?}, unseen {:?}, data.txt {argument_read}, c.txt {internal_read}",
                 result.report.outcome, result.unseen));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:?}");
+}
+
+fn launch_in_place() {
+    use std::ffi::CString;
+    use std::os::unix::ffi::OsStrExt;
+    use std::ptr::{null, null_mut};
+
+    let image = CString::new(std::env::var_os("JIN_OUTSIDE").unwrap().as_bytes()).unwrap();
+    let args = HELPER_ARGS.map(|arg| CString::new(arg).unwrap());
+    let mut argv = vec![image.as_ptr().cast_mut()];
+    argv.extend(args.iter().map(|arg| arg.as_ptr().cast_mut()));
+    argv.push(null_mut());
+    let vars: Vec<_> = std::env::vars_os().map(|(mut key, value)| {
+        if key == "JIN_TRACE_HELPER_ROLE" {
+            return CString::new("JIN_TRACE_HELPER_ROLE=child").unwrap();
+        }
+        key.push("=");
+        key.push(value);
+        CString::new(key.as_bytes()).unwrap()
+    }).collect();
+    let mut envp: Vec<_> = vars.iter().map(|var| var.as_ptr().cast_mut()).collect();
+    envp.push(null_mut());
+    let mut attrs = null_mut();
+    let mut pid = 0;
+    let flags = libc::c_short::try_from(libc::POSIX_SPAWN_SETEXEC).unwrap();
+    // SAFETY: attrs is initialized before use; both terminated arrays and their C strings live through spawn.
+    unsafe {
+        assert_eq!(libc::posix_spawnattr_init(&mut attrs), 0);
+        assert_eq!(libc::posix_spawnattr_setflags(&mut attrs, flags), 0);
+        let error = libc::posix_spawn(&mut pid, image.as_ptr(), null(), &attrs, argv.as_ptr(), envp.as_ptr());
+        libc::posix_spawnattr_destroy(&mut attrs);
+        panic!("SETEXEC returned {error}");
+    }
+}
+
+#[test]
+fn the_runners_own_start_in_place_stays_traced() {
+    let mut wrong = Vec::new();
+    for (row, role) in [
+        ("a launcher spawns its interpreter in place", Some("launcher")),
+        ("a launcher execs in place", Some("outside")),
+        ("python3 reads a repo file", None),
+    ] {
+        let repo = TempDir::new();
+        let other = TempDir::new();
+        let dir = fs::canonicalize(&repo.0).unwrap();
+        let child = dir.join("c.txt");
+        fs::write(&child, "internal").unwrap();
+        let mut cmd = if let Some(role) = role {
+            let mut cmd = helper_cmd(role);
+            cmd.program = other.path("launcher").into_os_string();
+            let image = other.path("interpreter");
+            fs::copy(std::env::current_exe().unwrap(), &cmd.program).unwrap();
+            fs::copy(&cmd.program, &image).unwrap();
+            cmd.env.push(("JIN_OUTSIDE".into(), image.into_os_string()));
+            cmd.env.push(("JIN_HOW".into(), "exec".into()));
+            cmd
+        } else {
+            let mut cmd = Cmd::new("python3");
+            cmd.args = vec!["-c".into(), "open('c.txt').read()".into()];
+            cmd
+        };
+        cmd.cwd = Some(dir.clone());
+        cmd.env.extend([
+            ("JIN_UNSEEN".into(), "".into()),
+            ("JIN_SYSTEM_TOOLS".into(), "*".into()),
+            ("JIN_TRACE_C".into(), child.clone().into_os_string()),
+            ("JIN_BUILT".into(), std::env::join_paths([&dir]).unwrap()),
+        ]);
+        let result = run_traced(&spec(cmd, &repo), &CleanRun::default());
+        let read = result.read.contains(&child);
+        if result.report.outcome != (Outcome::Exited { code: 0 }) || !result.unseen.is_empty() || !read {
+            let stub = role.is_none() && std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
+                .find_map(|p| fs::canonicalize(p.join("python3")).ok())
+                .is_some_and(|p| p.starts_with("/usr/bin"));
+            let note = if stub { " (system-protected /usr/bin/python3 stub)" } else { "" };
+            wrong.push(format!("{row}{note}: {:?}, unseen {:?}, c.txt {read}", result.report.outcome, result.unseen));
         }
     }
     assert!(wrong.is_empty(), "{wrong:?}");

@@ -6,17 +6,27 @@ use std::path::Path;
 #[test]
 fn selects_watch_for_each_program() {
     let built = Some(OsStr::new("/target"));
-    for (program, unseen, protected, star, roots, expected) in [
-        ("/tools/rustdoc", true, true, true, built, Traced),
-        ("/tools/rustc", true, true, true, built, Traced),
-        ("/target/doc/test", false, false, true, built, Traced),
-        ("/tmp/doc/test", false, false, true, built, Arguments),
-        ("/tools/python3", false, false, true, built, Arguments),
-        ("/tmp/doc/test", true, false, true, built, Arguments),
-        ("/bin/tool", false, true, true, built, Arguments),
-        ("/tools/link", false, false, false, None, Traced),
-        ("/tools/swiftc", false, true, true, None, Traced),
-        ("/tools/swiftc", false, false, true, built, Arguments),
+    let launcher = Some(Path::new("/opt/py/bin/python3.15"));
+    let python = "/py/Python.app/Contents/MacOS/Python";
+    for (program, unseen, protected, star, roots, root, nested, expected) in [
+        ("/tools/rustdoc", true, true, true, built, None, false, Traced),
+        ("/tools/rustc", true, true, true, built, None, false, Traced),
+        ("/target/doc/test", false, false, true, built, None, false, Traced),
+        ("/tmp/doc/test", false, false, true, built, None, false, Arguments),
+        ("/tools/python3", false, false, true, built, None, false, Arguments),
+        ("/tmp/doc/test", true, false, true, built, None, false, Arguments),
+        ("/bin/tool", false, true, true, built, None, false, Arguments),
+        ("/tools/link", false, false, false, None, None, false, Traced),
+        ("/tools/swiftc", false, true, true, None, None, false, Traced),
+        ("/tools/swiftc", false, false, true, built, None, false, Arguments),
+        (python, false, false, true, built, launcher, false, Traced),
+        (python, false, false, true, built, None, false, Arguments),
+        ("/tmp/tool", false, false, true, built, Some(Path::new("/target/debug/deps/t-1")), false, Arguments),
+        ("/bin/tool", false, true, true, built, launcher, false, Arguments),
+        ("/tools/python3", false, false, true, None, launcher, false, Traced),
+        ("/tmp/runner/root", false, false, true, built, None, true, Traced),
+        ("/bin/tool", false, true, true, built, None, true, Arguments),
+        ("/tmp/runner/root", false, false, true, built, None, false, Arguments),
     ] {
         let path = Path::new(program);
         let actual = watch_decision(
@@ -26,7 +36,9 @@ fn selects_watch_for_each_program() {
             protected,
             star,
             roots,
+            root,
+            nested,
         );
-        assert!(actual == expected, "{program}, built={roots:?}, unseen={unseen}");
+        assert!(actual == expected, "{program}, built={roots:?}, root={root:?}, nested={nested}, unseen={unseen}");
     }
 }

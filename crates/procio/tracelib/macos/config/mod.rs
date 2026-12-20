@@ -11,6 +11,7 @@ use std::sync::atomic::AtomicPtr;
 
 pub(crate) struct Config {
     pub(crate) built: Option<std::ffi::OsString>,
+    pub(crate) root_parent: Option<u32>,
     pub(crate) named_reads: bool,
     pub(crate) library: PathBuf,
     pub(crate) reports: Vec<Report>,

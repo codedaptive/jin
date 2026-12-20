@@ -24,6 +24,7 @@ mod record_args;
 mod record_bytes;
 mod record_exec;
 mod record_read;
+mod replaced_root;
 mod report_fd;
 mod spawn_folders;
 mod start_folder;

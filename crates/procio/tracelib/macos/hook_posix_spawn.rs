@@ -1,4 +1,4 @@
-use std::ffi::{c_char, c_int, c_void};
+use std::ffi::{c_char, c_int, c_short, c_void};
 
 use std::ffi::{CStr, OsStr};
 use std::os::unix::ffi::OsStrExt;
@@ -13,10 +13,19 @@ use crate::watch_of::watch_of;
 use crate::without_marker::without_marker;
 
 extern "C" {
+    fn posix_spawnattr_getflags(attr: *const c_void, flags: *mut c_short) -> c_int;
     pub(crate) fn posix_spawn(
         pid: *mut c_int, path: *const c_char, actions: *const c_void, attrs: *const c_void,
         argv: *const *const c_char, envp: *const *const c_char,
     ) -> c_int;
+}
+
+fn in_place(attrs: *const c_void) -> bool {
+    const POSIX_SPAWN_SETEXEC: c_short = 0x0040;
+    let mut flags = 0;
+    // SAFETY: a non-null attrs points to the caller's live spawn attributes; flags is writable.
+    !attrs.is_null() && unsafe { posix_spawnattr_getflags(attrs, &mut flags) } == 0
+        && flags & POSIX_SPAWN_SETEXEC != 0
 }
 
 pub(crate) unsafe extern "C" fn hook_posix_spawn(
@@ -33,8 +42,10 @@ pub(crate) unsafe extern "C" fn hook_posix_spawn(
         }
         // SAFETY: the caller supplies a NUL-terminated program name live through the call.
         let image = unsafe { CStr::from_ptr(path) };
-        mode = watch_of(config, Path::new(OsStr::from_bytes(image.to_bytes())));
-        prepared = traced_envp(config, envp, mode == Watch::Arguments);
+        prepared = traced_envp(config, envp, |nested| {
+            mode = watch_of(config, Path::new(OsStr::from_bytes(image.to_bytes())), in_place(attrs), nested);
+            mode == Watch::Arguments
+        });
         if prepared.is_none() {
             // SAFETY: posix_spawn's caller keeps the terminated environment live through this call.
             fallback = Some(unsafe { without_marker(envp) });

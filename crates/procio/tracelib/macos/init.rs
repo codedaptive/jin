@@ -27,7 +27,9 @@ extern "C" fn init() {
             .map(|folder| Report::start(folder, arguments_only)).collect();
         let named_reads = env_var(c"JIN_NAMED_READS").is_some();
         let built = env_var(c"JIN_BUILT");
+        let root_parent = env_var(c"JIN_ROOT_PARENT").and_then(|pid| pid.to_str()?.parse().ok());
         set_config(Config {
+            root_parent,
             built, named_reads, library: PathBuf::from(OsStr::from_bytes(library)), reports, unseen,
         });
     });

@@ -7,7 +7,7 @@ use crate::config::Config;
 use crate::trace_env::{trace_env, LIBRARY, REPORTS};
 
 pub(crate) fn traced_envp(
-    config: &Config, envp: *const *const c_char, arguments_only: bool,
+    config: &Config, envp: *const *const c_char, arguments_only: impl FnOnce(bool) -> bool,
 ) -> Option<(Vec<CString>, Vec<*const c_char>)> {
     let mut kept = Vec::new();
     let mut existing = None;
@@ -34,8 +34,8 @@ pub(crate) fn traced_envp(
         // SAFETY: `entry` was not the null terminator, so the next element is still in the array.
         at = unsafe { at.add(1) };
     }
-    let mut pairs = report_env(config, offered, existing)?;
-    if arguments_only {
+    let (mut pairs, nested) = report_env(config, offered, existing)?;
+    if arguments_only(nested) {
         pairs.push(("JIN_ARGUMENTS_ONLY".into(), "1".into()));
     }
     if let Some(names) = config.unseen.as_ref().filter(|_| !has_unseen) {
@@ -58,7 +58,8 @@ pub(crate) fn traced_envp(
 
 fn report_env(
     config: &Config, offered: Option<&Path>, mut existing: Option<&OsStr>,
-) -> Option<Vec<(OsString, OsString)>> {
+) -> Option<(Vec<(OsString, OsString)>, bool)> {
+    let mut nested = false;
     let mut folders: Vec<_> = config.reports.iter().map(|report| report.folder.as_path()).collect();
     if let (Some(folder), Some(insert)) = (offered, existing) {
         let mut libraries = insert.as_bytes().splitn(2, |byte| *byte == b':');
@@ -67,6 +68,7 @@ fn report_env(
             && libraries.next() == Some(folder.with_file_name(LIBRARY).as_os_str().as_bytes())
         {
             folders.push(folder);
+            nested = true;
             existing = libraries.next().map(OsStr::from_bytes);
         }
     }
@@ -74,5 +76,5 @@ fn report_env(
         config.lost();
         return None;
     };
-    Some(trace_env(&config.library, Path::new(&reports), existing))
+    Some((trace_env(&config.library, Path::new(&reports), existing), nested))
 }

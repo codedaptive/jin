@@ -30,8 +30,11 @@ pub(crate) unsafe extern "C" fn hook_execve(
         }
         // SAFETY: the caller supplies a NUL-terminated program name live through the call.
         let image = unsafe { CStr::from_ptr(path) };
-        let mode = watch_of(config, Path::new(OsStr::from_bytes(image.to_bytes())));
-        prepared = traced_envp(config, envp, mode == Watch::Arguments);
+        let mut mode = Watch::Traced;
+        prepared = traced_envp(config, envp, |nested| {
+            mode = watch_of(config, Path::new(OsStr::from_bytes(image.to_bytes())), true, nested);
+            mode == Watch::Arguments
+        });
         if prepared.is_none() {
             // SAFETY: execve's caller keeps the terminated environment live through this call.
             fallback = Some(unsafe { without_marker(envp) });
