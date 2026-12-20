@@ -51,6 +51,12 @@ impl Receipts for FailingStore {
     fn caller_env_of_receipt(&self, id: &str) -> Result<Option<CallerEnv>, String> {
         self.check("caller_env_of_receipt", false)?; self.memory.caller_env_of_receipt(id)
     }
+    fn save_receipt_with_config(&self, receipt: &Receipt, env: &CallerEnv, config_digest: &str) -> Result<String, String> {
+        self.check("save_receipt_with_config", true)?; self.memory.save_receipt_with_config(receipt, env, config_digest)
+    }
+    fn config_digest_of_receipt(&self, id: &str) -> Result<Option<String>, String> {
+        self.check("config_digest_of_receipt", false)?; self.memory.config_digest_of_receipt(id)
+    }
     fn receipt(&self, id: &str) -> Result<Option<Receipt>, String> {
         self.check("receipt", false)?; self.memory.receipt(id)
     }
