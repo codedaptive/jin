@@ -19,7 +19,6 @@ fn reports_only_stored_result_ids() {
                 case: case("fresh"), outcome: "pass".into(), result_id: id.into(),
                 why_error: String::new(), seconds: 0.0, output: String::new(),
                 rows: vec![], reads: vec![], compiled: Default::default(), why: vec![], duration_ms: 0,
-                not_kept: None,
             }],
             ..Report::default()
         };
@@ -41,28 +40,33 @@ fn reports_only_stored_result_ids() {
 
 #[test]
 fn json_reports_why_a_run_was_not_kept() {
-    for (name, outcome, output, result_id, not_kept, expected_not_kept, expected_id, expected_outcome) in [
+    for (name, pending, result_id, not_kept, expected_not_kept, expected_id, expected_outcome) in [
         (
-            "untracked", "pass", "", "",
+            "untracked", false, "",
             Some(NotKept { reason: NotKeptReason::Untracked, path: "crates/a/fixture.txt".into() }),
             Some(json!({"reason": "untracked", "path": "crates/a/fixture.txt"})), Value::Null, json!("pass"),
         ),
         (
-            "changed", "fail", "failure output", "",
+            "changed", true, "",
             Some(NotKept { reason: NotKeptReason::Changed, path: "src/lib.rs".into() }),
-            Some(json!({"reason": "changed", "path": "src/lib.rs"})), Value::Null, json!("fail"),
+            Some(json!({"reason": "changed", "path": "src/lib.rs"})), Value::Null, json!("unproven"),
         ),
-        ("kept", "pass", "", "abc123", None, None, json!("abc123"), json!("pass")),
+        ("kept", false, "abc123", None, None, json!("abc123"), json!("pass")),
     ] {
-        let report = Report {
-            ran: vec![Ran {
-                case: TestCase { id: "py:fresh".into(), runner: "py".into(), kind: TestKind::Pytest { node: "fresh".into() } },
-                outcome: outcome.into(), result_id: result_id.into(), output: output.into(),
+        let case = TestCase { id: "py:fresh".into(), runner: "py".into(), kind: TestKind::Pytest { node: "fresh".into() } };
+        let mut report = Report::default();
+        if let Some(not_kept) = not_kept {
+            report.not_kept.insert(case.id.clone(), not_kept);
+        }
+        if pending {
+            report.pending.push((case, vec!["src/lib.rs".into()]));
+        } else {
+            report.ran.push(Ran {
+                case, outcome: "pass".into(), result_id: result_id.into(), output: String::new(),
                 why_error: String::new(), seconds: 0.0, rows: vec![], reads: vec![],
-                compiled: Default::default(), why: vec![], duration_ms: 0, not_kept,
-            }],
-            ..Report::default()
-        };
+                compiled: Default::default(), why: vec![], duration_ms: 0,
+            });
+        }
         let json: Value = serde_json::from_str(&report.json()).unwrap();
         let row = json["tests"].as_array().unwrap().iter().find(|row| row["test"] == "py:fresh").unwrap();
         assert_eq!(row.get("not_kept"), expected_not_kept.as_ref(), "{name}");

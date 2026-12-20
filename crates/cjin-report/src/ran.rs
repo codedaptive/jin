@@ -1,4 +1,3 @@
-use super::NotKept;
 use cjin_cases::TestCase;
 
 pub struct Ran {
@@ -13,5 +12,4 @@ pub struct Ran {
     pub compiled: std::collections::BTreeSet<String>,
     pub why: Vec<String>,
     pub duration_ms: i64,
-    pub not_kept: Option<NotKept>,
 }
