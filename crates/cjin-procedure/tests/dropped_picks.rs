@@ -391,6 +391,47 @@ fn deleted_source_still_names_the_stranded_test() {
 }
 
 #[test]
+fn a_deleted_declared_test_file_leaves_the_inventory() {
+    for (row, change_read, mentions) in [("only deleted", false, 0), ("deleted and a read changed", true, 1)] {
+        let mut repo = Repo::new();
+        let file = "a/test_x.py";
+        let test = "py:a/test_x.py::test_x";
+        repo.states.insert(file.into(), "x1".into());
+        repo.blobs.insert("x1".into(), "# codechi:test zut\npass\n".into());
+        repo.states.insert("a/data.json".into(), "1".into());
+        repo.base = repo.states.clone();
+        repo.declared.push((file.into(), "zut".into()));
+        repo.outcomes.insert(test.into(), "pass".into());
+        repo.reads.insert(test.into(), vec!["a/data.json".into()]);
+        std::fs::create_dir_all(repo.top().join("a")).unwrap();
+        std::fs::write(repo.top().join(file), "# codechi:test zut\npass\n").unwrap();
+        let (first, proved) = repo.prove("zut", Some("a"), false, true);
+        proved.unwrap();
+        assert!(ran(&first).contains(&test.to_string()), "{}", first.text());
+        repo.states.remove(file);
+        repo.declared.retain(|(path, _)| path != file);
+        repo.undeclared.retain(|path| path != file);
+        repo.outcomes.remove(test);
+        repo.texts.remove(file);
+        std::fs::remove_file(repo.top().join(file)).unwrap();
+        if change_read {
+            repo.edit("a/data.json", "2");
+        }
+        repo.listed.lock().unwrap().clear();
+        let (report, proved) = repo.prove("zut", Some("a"), false, false);
+        proved.unwrap();
+        assert_eq!(report.exit, 0, "{row}: {}", report.text());
+        let text = report.text();
+        assert_eq!(text.matches(test).count(), mentions, "{row}: {text}");
+        if change_read {
+            assert!(text.lines().any(|line| line.contains(test) && line.contains("is not in this tree")), "{row}: {text}");
+        }
+        assert!(!repo.listed.lock().unwrap().contains(&"py:a/test_x.py".to_string()), "{row}: {}", report.text());
+        assert!(!ran(&report).contains(&test.to_string()), "{row}: {}", report.text());
+    }
+}
+
+#[test]
 fn a_deleted_test_file_with_a_stored_failure_is_dropped() {
     for (zone, node, level, folder, count) in [(Some("a"), "zone:a", "zut", "a", 0), (None, cjin_nodes::ROOT, "rit", "top", 0)] {
         let file = format!("{folder}/test_x.py");

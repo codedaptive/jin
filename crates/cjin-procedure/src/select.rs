@@ -30,10 +30,13 @@ impl Selection {
 pub(crate) fn select(world: &World, scope: &Scope, id: &str, level: &str, changed: &Changed, full: Option<&str>,
     ignored: &BTreeSet<String>, include: bool, findings: &mut Vec<String>) -> Result<Selection, String> {
     let mut picked = Selection { all: full.map(|because| format!("full run: {because}")), ..Selection::default() };
+    let deleted: BTreeSet<&str> = changed.files.iter().map(String::as_str)
+        .filter(|file| crate::file_present::file_present(&scope.states, world.rows, file) == Some(false)).collect();
+    let current = |file: &str| !deleted.contains(file);
     if let Some(reason) = &scope.wide {
         picked.all = Some(cjin_report::full_set(reason, scope.wide_store, scope.wide_ting.as_deref()));
     } else if let Some(reach) = scope.reach.get(&changed.files) {
-        for test in reach.tests.keys().filter(|f| scope.owns(id, level, f) || scope.owns_product(id, level, f)
+        for test in reach.tests.keys().filter(|f| current(f)).filter(|f| scope.owns(id, level, f) || scope.owns_product(id, level, f)
             || scope.runs_undeclared(id, level, f)) {
             if reach.uncertain.contains(test) {
                 Selection::add(&mut picked.uncertain, test, "reached through uncertain edges".to_string());
@@ -42,7 +45,7 @@ pub(crate) fn select(world: &World, scope: &Scope, id: &str, level: &str, change
             }
         }
     }
-    for file in changed.files.iter().filter(|f| scope.owns(id, level, f) || scope.runs_undeclared(id, level, f)
+    for file in changed.files.iter().filter(|f| current(f)).filter(|f| scope.owns(id, level, f) || scope.runs_undeclared(id, level, f)
         && (scope.guessed.contains(*f) || scope.unread.contains_key(*f) || cjin_cases::is_test_module_file(f))) {
         Selection::add(&mut picked.files, file, "new or changed test file".to_string());
     }
@@ -55,7 +58,7 @@ pub(crate) fn select(world: &World, scope: &Scope, id: &str, level: &str, change
             zones.extend(scope.zones.iter().filter(|z| !zones.contains(z)).cloned().collect::<Vec<_>>());
         }
         for zone in &zones {
-            for (test, sure) in scope.zone_reach(world, zone)?.iter()
+            for (test, sure) in scope.zone_reach(world, zone)?.iter().filter(|(f, _)| current(f))
                 .filter(|(f, _)| scope.owns(id, level, f) || scope.runs_undeclared(id, level, f)) {
                 let why = match world.ting.passage(test, &scope.node(zone).paths).map_err(crate::ting_error::ting_error)? {
                     Passage::Through => continue,
@@ -88,15 +91,14 @@ pub(crate) fn select(world: &World, scope: &Scope, id: &str, level: &str, change
         }
     }
     reads.extend(changed.outside.iter().map(|file| (OUT, file.as_str(), file)));
-    let mut belongs: BTreeMap<String, bool> = BTreeMap::new();
-    let mut found: Vec<(String, String)> = Vec::new();
+    let mut found = Vec::new();
     let mut built: Vec<(String, String, String)> = Vec::new();
     let mut asked: BTreeMap<(String, String), bool> = BTreeMap::new();
     for (kind, name, file) in reads {
         let read = world.store.readers(kind, name).map_err(|e| format!("4:{e}"))?;
         for (test, _) in &read {
             let how = if kind == OUT { "was built from or read" } else { "read" };
-            found.push((test.clone(), format!("an earlier run {how} {file}")));
+            found.push((test.clone(), format!("an earlier run {how} {file}"), deleted.get(file.as_str()).copied()));
         }
         if kind == WT {
             for (test, key) in world.store.tests_for_paths(name, None).map_err(|e| format!("4:{e}"))? {
@@ -118,17 +120,16 @@ pub(crate) fn select(world: &World, scope: &Scope, id: &str, level: &str, change
     if !built.is_empty() {
         let tests: Vec<String> = built.iter().map(|(t, _, _)| t.clone()).collect::<std::collections::BTreeSet<_>>().into_iter().collect();
         let latest = world.store.latest_keys(&tests).map_err(|e| format!("4:{e}"))?;
-        found.extend(built.into_iter().filter(|(test, key, _)| latest.get(test).and_then(|n| n.usable()).is_none_or(|k| k == key)).map(|(t, _, why)| (t, why)));
+        found.extend(built.into_iter().filter(|(test, key, _)| latest.get(test).and_then(|n| n.usable()).is_none_or(|k| k == key)).map(|(t, _, why)| (t, why, None)));
     }
-    found.extend(crate::env_changed::env_changed(world, changed)?);
-    for (test, why) in found {
-        if !belongs.contains_key(&test) {
-            let near = world.config.runners.iter().find_map(|runner| TestCase::parse(&test, runner)).is_some_and(|case| scope.near(id, &case));
-            let ours = near && owner_file(world, scope, &test)?.is_some_and(|f| scope.owns(id, level, &f)
-                || scope.owns_product(id, level, &f) || scope.runs_undeclared(id, level, &f));
-            belongs.insert(test.clone(), ours);
+    found.extend(crate::env_changed::env_changed(world, changed)?.into_iter().map(|(test, why)| (test, why, None)));
+    let mut owners = BTreeMap::new();
+    for (test, why, deletion) in found {
+        if !owners.contains_key(&test) {
+            owners.insert(test.clone(), local_owner(world, scope, id, level, &test)?);
         }
-        if !belongs[&test] {
+        let Some(owner) = owners[&test].as_deref() else { continue };
+        if deletion == Some(owner) {
             continue;
         }
         if !include && ignored.contains(&test) {
@@ -138,6 +139,15 @@ pub(crate) fn select(world: &World, scope: &Scope, id: &str, level: &str, change
         }
     }
     Ok(picked)
+}
+
+fn local_owner(world: &World, scope: &Scope, id: &str, level: &str, test: &str) -> Result<Option<String>, String> {
+    let case = world.config.runners.iter().find_map(|runner| TestCase::parse(test, runner));
+    if !case.is_some_and(|case| scope.near(id, &case)) {
+        return Ok(None);
+    }
+    Ok(owner_file(world, scope, test)?.filter(|f| scope.owns(id, level, f)
+        || scope.owns_product(id, level, f) || scope.runs_undeclared(id, level, f)))
 }
 
 fn members(world: &World, built: Vec<(String, String, String)>, files: &[&String], asked: &mut BTreeMap<(String, String), bool>)
