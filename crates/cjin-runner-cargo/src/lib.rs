@@ -127,6 +127,7 @@ mod workspace_meta;
 mod off_by_default;
 mod is_gone;
 mod package_targets;
+mod cargo_test_runs;
 mod package_of;
 mod packages;
 mod roots;
