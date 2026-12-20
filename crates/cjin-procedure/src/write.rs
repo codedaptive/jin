@@ -21,19 +21,21 @@ pub(crate) struct Held {
     pub full: bool,
     pub left_out: usize,
     pub left: BTreeSet<String>,
+    pub left_tests: BTreeSet<String>,
 }
 
 pub(crate) fn write(run: &Run, id: &str, level: &str, changed: &Changed, held: Held,
     files: &BTreeMap<String, String>) -> Result<Result<String, String>, String> {
     let (world, scope) = (run.world, &run.scope);
     let (code, mut node_files) = scope.code(id);
-    crate::mark_left::mark_left(&mut node_files, &held.left);
+    crate::mark_left::mark_left(&mut node_files, &held.left, &scope.left_out, &scope.left_out_folders);
     let mut tests: BTreeMap<String, HeldTest> = BTreeMap::new();
     let mut outside: BTreeMap<String, String> = BTreeMap::new();
     let mut complete = held.full;
     if let Some(receipt) = &changed.receipt {
         let renewed: BTreeSet<&str> = changed.files.iter().chain(&held.whole).chain(&held.left).map(String::as_str).collect();
-        for test in receipt.tests.iter().filter(|test| !held.dropped.contains(&test.test) && !held.ignored.contains(&test.test)) {
+        for test in receipt.tests.iter().filter(|test|
+            !held.dropped.contains(&test.test) && !held.ignored.contains(&test.test) && !held.left_tests.contains(&test.test)) {
             let file = match files.get(&test.test) {
                 Some(file) => Some(file.clone()),
                 None => file_of(world, &test.test)?,
@@ -98,7 +100,8 @@ pub(crate) fn write(run: &Run, id: &str, level: &str, changed: &Changed, held: H
     }
     let children = below.into_iter().map(|child| (child, "pass".to_string())).collect();
     let mut receipt = Receipt::new(id.into(), level.into(), code, node_files, outside, tests.into_values().collect(), children)?;
-    receipt.complete = complete && held.left.is_empty();
+    receipt.complete = complete && held.left.is_empty()
+        && crate::children_complete::children_complete(world.store, &receipt.children)?;
     match world.store.save_receipt_with_caller_env(&receipt, &crate::caller_env_now::caller_env_now(world)) {
         Ok(saved) => Ok(Ok(saved)),
         Err(why) if why.starts_with(REFUSED_RECEIPT) => Ok(Err(why[REFUSED_RECEIPT.len()..].to_string())),
