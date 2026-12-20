@@ -36,6 +36,7 @@ pub struct Launch {
     pub tracer_fault: bool,
     pub launched: usize,
     pub stopped: usize,
+    pub replacing: bool,
 }
 
 const LEARNING: usize = 4;
