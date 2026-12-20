@@ -122,3 +122,47 @@ fn untracked_lock_written_once_is_noted_once_across_runs() {
     assert!(traced.iter().filter(|call| call.program == top.join("cargo").to_string_lossy())
         .all(|call| !call.args.iter().any(|arg| arg == "--locked")), "{traced:?}");
 }
+
+#[test]
+fn untracked_lock_on_disk_is_noted_once_across_runs() {
+    let Some(dir) = fixture() else { return };
+    let top = dir.join("work");
+    fs::create_dir_all(top.join("sample/src")).unwrap();
+    fs::create_dir_all(top.join("target")).unwrap();
+    let manifest = top.join("sample/Cargo.toml");
+    fs::write(&manifest, "[package]\nname='sample'\nversion='0.1.0'\n").unwrap();
+    let lock = top.join("sample/Cargo.lock");
+    fs::write(&lock, "kept lock\n").unwrap();
+    fs::write(top.join("sample/src/lib.rs"), "source").unwrap();
+    let binary = top.join("suite");
+    let target = json!({"name":"sample", "kind":["lib"]});
+    let meta = json!({"target_directory":top.join("target"), "workspace_members":["sample"], "packages":[
+        {"id":"sample", "name":"sample", "manifest_path":manifest, "targets":[target]}],
+        "resolve":{"nodes":[{"id":"sample", "deps":[]}]}});
+    let artifact = json!({"reason":"compiler-artifact", "profile":{"test":true},
+        "manifest_path":manifest, "target":target, "executable":binary});
+    script(&top.join("rustc"), "echo 'host: test-target'");
+    script(&top.join("cargo"), &format!("echo \"$*\" >> calls\ncase \"$1\" in\n  metadata) echo '{meta}' ;;\n  build) echo '{artifact}' ;;\nesac"));
+    script(&binary, ":");
+    fs::write(binary.with_extension("d"), "suite: sample/src/lib.rs\n").unwrap();
+    let config = JinConfig { runners: vec![RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["sample".into()], program: None }], ..Default::default() };
+    let evaluator = Evaluator::new(&top);
+    let passed = cjin_tracer::Traced { code: Some(0), output: "test one ... ok\ntest result: ok. 1 passed; 0 failed\n".into(), ..Default::default() };
+    let tracer = tracer_fake::Fake::new([passed.clone(), passed]);
+    let tracked = ["sample/src/lib.rs".into()].into();
+    let ctx = Execution { config: &config, evaluator: &evaluator, state: &dir, tracer: &tracer, tracked: &tracked, events: None, tools: None };
+    let runner = Cargo::new(ctx);
+    let case = TestCase::parse("r:sample/unit/sample::one", &config.runners[0]).unwrap();
+    for _ in 0..2 {
+        assert_eq!(runner.run(&case).unwrap().outcome, "pass");
+    }
+    let notes = runner.notes();
+    assert_eq!(notes.iter().filter(|note| note.contains("git does not track sample/Cargo.lock")).count(), 1, "{notes:?}");
+    assert!(!notes.iter().any(|note| note.contains("wrote")), "{notes:?}");
+    let calls = fs::read_to_string(top.join("calls")).unwrap();
+    assert!(calls.lines().all(|line| !line.split_whitespace().any(|arg| arg == "--locked")), "{calls}");
+    let traced = tracer.calls.lock().unwrap();
+    assert!(traced.iter().filter(|call| call.program == top.join("cargo").to_string_lossy())
+        .all(|call| !call.args.iter().any(|arg| arg == "--locked")), "{traced:?}");
+    assert_eq!(fs::read(&lock).unwrap(), b"kept lock\n");
+}

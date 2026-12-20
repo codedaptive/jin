@@ -16,11 +16,13 @@ impl Cargo<'_> {
         let result = super::run_cargo::run_cargo(
             &args.iter().map(String::as_str).collect::<Vec<_>>(), top, &self.target_env(workspace), "listing-timeout",
         );
-        if absent && lock.is_file() {
+        if !locked && lock.is_file() {
             let path = cjin_cases::normal_path(&lock.strip_prefix(top).unwrap_or(&lock).to_string_lossy());
-            self.notes.lock().unwrap_or_else(|e| e.into_inner()).insert(format!(
-                "cargo: Cargo wrote {path}, which git does not track; this run used the versions it chose."
-            ));
+            self.notes.lock().unwrap_or_else(|e| e.into_inner()).insert(if absent {
+                format!("cargo: Cargo wrote {path}, which git does not track; this run used the versions it chose.")
+            } else {
+                format!("cargo: git does not track {path}, so Cargo ran without --locked and may update it; this run used the versions it holds.")
+            });
         }
         let text = result?;
         let meta: Arc<Value> = Arc::new(serde_json::from_str(&text).map_err(|e| format!("4:cargo metadata: {e}"))?);

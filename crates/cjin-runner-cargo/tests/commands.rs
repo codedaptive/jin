@@ -17,6 +17,8 @@ mod mixed;
 mod lock_stale;
 #[path = "commands/prebuild_not_in_root.rs"]
 mod prebuild_not_in_root;
+#[path = "commands/unknown_program.rs"]
+mod unknown_program;
 use command_fixture::{fixture, fixture_top, script, work_folder};
 
 #[path = "commands/artifacts.rs"]

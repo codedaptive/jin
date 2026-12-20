@@ -1,9 +1,8 @@
-use std::sync::atomic::Ordering;
-use super::{producer_error::ProducerError, products::Producer, Cargo};
+#[path = "unknown_program.rs"]
+mod unknown_program;
+use super::{producer_error::ProducerError, products::Producer, snapshot::{resolved, stamp, Stamp}, Cargo};
 use cjin_execution::TraceInputs;
-use std::collections::{BTreeMap, BTreeSet};
-use std::path::{Path, PathBuf};
-use super::snapshot::{resolved, stamp, Stamp};
+use std::{collections::{BTreeMap, BTreeSet}, path::{Path, PathBuf}, sync::atomic::Ordering};
 #[derive(Default)]
 pub(super) struct Artifacts {
     pub(super) unknown: BTreeMap<String, String>,
@@ -23,7 +22,6 @@ fn append(slot: &mut Option<String>, reason: String) {
 }
 
 impl Artifacts {
-    /// Snapshot only the local files that this build reported.
     pub(super) fn add(&mut self, path: &Path, producer: Producer) {
         if let Ok(file) = path.canonicalize() {
             if let Some(before) = stamp(&file) {
@@ -45,12 +43,10 @@ impl Artifacts {
         Ok(Some(rows))
     }
 
-    /// The packages harness `binary` links, by cargo's id (`Cargo::linked`); None when nothing tells.
     pub(super) fn links(&self, binary: &Path) -> Option<BTreeSet<String>> {
         self.files.get(&resolved(binary)).and_then(|(_, producer)| producer.links.clone())
     }
 
-    /// A validated test copy has the same producer as its original.
     pub(super) fn copy(&mut self, binary: &Path, copy: &Path) -> Result<(), String> {
         let Some((original, producer)) = self.files.get(&resolved(binary)) else {
             return Err(format!("no Cargo output for {}", binary.display()));
@@ -73,26 +69,30 @@ impl Artifacts {
         if let Some(program) = self.unknown.get(id) {
             trace.inputs_not_known.push(unknown(program));
         }
-        runner.ctx.evaluator.forget();
+        let evaluator = runner.ctx.evaluator;
+        evaluator.forget();
         runner.epoch.fetch_add(1, Ordering::SeqCst);
         let launched = resolved(launched);
         let copies = resolved(&runner.ctx.state.join("bin"));
+        for image in unknown_program::unknown_program(
+            trace.processes.values().map(|p| &p.image), evaluator.top(), runner.ctx.tracked, resolved,
+            |file| evaluator.private(file) || file.starts_with(&copies),
+            |file, image| self.files.contains_key(file) || self.targets.iter().any(|dir| file.starts_with(dir) || image.starts_with(dir)),
+            Path::is_file,
+        ) {
+            trace.inputs_not_known.push(unknown(&image.to_string_lossy()));
+        }
         let writes: BTreeSet<_> = trace.writes.iter().map(|p| resolved(p)).collect();
         let paths: BTreeSet<_> = trace.reads.iter().chain(trace.programs.keys()).chain(trace.writes).cloned().collect();
         for path in paths {
-            if runner.ctx.evaluator.is_output(&path, trace.created, runner.ctx.tracked) {
-                continue;
-            }
+            if evaluator.is_output(&path, trace.created, runner.ctx.tracked) { continue; }
             let file = resolved(&path);
             let Some((before, producer)) = self.files.get(&file) else {
-                let evaluator = runner.ctx.evaluator;
                 let private_bin = file.starts_with(&copies) && file.is_file();
                 let target = self.targets.iter().find(|dir| {
                     (file.starts_with(dir) && !evaluator.private(&file)) || (path.starts_with(dir) && !evaluator.private(&path))
                 });
-                if !private_bin && target.is_none() {
-                    continue;
-                }
+                if !private_bin && target.is_none() { continue; }
                 trace.reads.remove(&path);
                 let program = trace.programs.remove(&path).is_some();
                 if !program && target.is_some_and(|dir| super::doctest::bookkeeping(self, &trace, &launched, dir, &path, &file)) {
@@ -135,7 +135,7 @@ impl Artifacts {
                 }
                 match producer.rows(runner, &before.hash) {
                     Ok(rows) => trace.built.extend(rows.into_iter().filter(|row| {
-                        let path = resolved(&runner.ctx.evaluator.top().join(&row.name));
+                        let path = resolved(&evaluator.top().join(&row.name));
                         !self.targets.iter().any(|target| path.starts_with(target))
                     })),
                     Err(ProducerError::DepInfoGone(_)) if producer.program.is_some() => {
