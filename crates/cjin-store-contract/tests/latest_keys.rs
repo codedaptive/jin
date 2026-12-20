@@ -73,19 +73,20 @@ fn unsettled_among_names_a_test_whose_newest_record_is_unusable_even_when_it_pas
 
     let delete_new = "DELETE FROM input_sets WHERE digest = (SELECT digest FROM input_links WHERE scope='test' AND owner='a' AND key='new')";
     let mut failed = Vec::new();
-    for (case, statements, forget, prefix, expected) in [
-        ("new set gone", vec![delete_new], false, "", BTreeSet::from(["a".to_string()])),
-        ("new row gone", vec!["DELETE FROM input_rows WHERE name='two'"], false, "", BTreeSet::from(["a".to_string()])),
-        ("tied newest, one set gone", vec!["UPDATE registrations SET time = 1700000000000 WHERE test='a'", delete_new], false, "", BTreeSet::from(["a".to_string()])),
-        ("old set gone", vec!["DELETE FROM input_sets WHERE digest = (SELECT digest FROM input_links WHERE scope='test' AND owner='a' AND key='old')"], false, "", BTreeSet::new()),
-        ("new set gone, all forgotten", vec![delete_new], true, "", BTreeSet::new()),
-        ("new set gone, b prefix", vec![delete_new], false, "b", BTreeSet::new()),
+    for (case, outcome, statements, forget, prefix, expected) in [
+        ("new set gone", "pass", vec![delete_new], false, "", BTreeSet::from(["a".to_string()])),
+        ("skipped newest, set gone", "skipped", vec![delete_new], false, "", BTreeSet::from(["a".to_string()])),
+        ("new row gone", "pass", vec!["DELETE FROM input_rows WHERE name='two'"], false, "", BTreeSet::from(["a".to_string()])),
+        ("tied newest, one set gone", "pass", vec!["UPDATE registrations SET time = 1700000000000 WHERE test='a'", delete_new], false, "", BTreeSet::from(["a".to_string()])),
+        ("old set gone", "pass", vec!["DELETE FROM input_sets WHERE digest = (SELECT digest FROM input_links WHERE scope='test' AND owner='a' AND key='old')"], false, "", BTreeSet::new()),
+        ("new set gone, all forgotten", "pass", vec![delete_new], true, "", BTreeSet::new()),
+        ("new set gone, b prefix", "pass", vec![delete_new], false, "b", BTreeSet::new()),
     ] {
         let result = std::panic::catch_unwind(|| {
             let dir = tempfile::tempdir().unwrap();
             let db = open_store(dir.path(), "proof", Write).unwrap();
-            db.save_run(&run("old", "pass", &[Row::new(WT, "one", "one")])).unwrap();
-            db.save_run(&run("new", "pass", &[Row::new(WT, "two", "two")])).unwrap();
+            db.save_run(&run("old", outcome, &[Row::new(WT, "one", "one")])).unwrap();
+            db.save_run(&run("new", outcome, &[Row::new(WT, "two", "two")])).unwrap();
             db.save_run(&SavedRun { test: "b", ..run("plain", "pass", &[]) }).unwrap();
             if forget {
                 assert_eq!(db.forget_test("a", &["old".into(), "new".into()]).unwrap(), 2, "{case}");
