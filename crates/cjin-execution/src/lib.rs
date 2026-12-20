@@ -39,6 +39,7 @@ pub struct TraceInputs<'a> {
     pub stop: Option<Stop>,
     pub named: &'a std::collections::BTreeMap<String, BTreeSet<std::path::PathBuf>>,
     pub processes: &'a std::collections::BTreeMap<u32, cjin_tracer::Process>,
+    pub unseen: &'a [String],
     pub created: &'a BTreeSet<std::path::PathBuf>,
     pub writes: &'a BTreeSet<std::path::PathBuf>,
     pub reads: &'a mut BTreeSet<std::path::PathBuf>,

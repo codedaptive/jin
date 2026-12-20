@@ -10,3 +10,9 @@ cjin-cases = { path = "../cjin-cases" }
 cjin-execution = { path = "../cjin-execution" }
 cjin-rows = { path = "../cjin-rows" }
 cjin-runner = { path = "../cjin-runner" }
+
+[dev-dependencies]
+cjin-evaluator = { path = "../cjin-evaluator" }
+cjin-tracer = { path = "../cjin-tracer" }
+tempfile = "3"
+tracer-fake = { path = "../tracer-fake" }

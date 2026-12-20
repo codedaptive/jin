@@ -64,7 +64,7 @@ pub fn execute(
     let mut built = Vec::new();
     let (mut changed, mut refusal, mut notes) = (None, None, Vec::new());
     let scans = classify(super::TraceInputs {
-        code: run.code, stop, named: &run.named, processes: &run.processes, created: &run.created,
+        code: run.code, stop, named: &run.named, processes: &run.processes, unseen: &run.unseen, created: &run.created,
         writes: &run.writes, reads: &mut run.reads, kinds: &mut run.kinds, shared: &mut shared,
         rows: &mut derived, built: &mut built, changed: &mut changed, refusal: &mut refusal,
         inputs_not_known: &mut notes,

@@ -6,6 +6,7 @@ impl Pytest<'_> {
         let case = cases[0];
         let started = begin(ctx);
         let python = runner.program.clone().unwrap_or_else(|| "python3".into());
+        let launcher = python.clone();
         std::fs::create_dir_all(ctx.state).map_err(|e| format!("4:cannot prepare pytest trace: {e}"))?;
         static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -74,7 +75,12 @@ impl Pytest<'_> {
                 let top = std::fs::canonicalize(top).unwrap_or_else(|_| top.to_owned());
                 let parents = trace.processes.values().map(|process| process.parent);
                 if let Some(line) = test_file_unread::test_file_unread(&top, &file, &ids, pid, parents, trace.reads) {
-                    trace.inputs_not_known.push(line);
+                    let images = trace.processes.values().filter(|process| process.parent == pid).map(|process| process.image.as_path());
+                    if root_lost(trace.unseen, images, &launcher, &top) {
+                        trace.built.extend(cjin_execution::widest_cover(ctx));
+                    } else {
+                        trace.inputs_not_known.push(line);
+                    }
                 }
                 Ok(())
             },
@@ -103,6 +109,17 @@ impl Pytest<'_> {
 }
 
 const SELF_STOP_ALLOWANCE: std::time::Duration = std::time::Duration::from_secs(5);
+
+fn root_lost<'a>(
+    unseen: &[String], images: impl Iterator<Item = &'a std::path::Path>, program: &str, top: &std::path::Path,
+) -> bool {
+    let images: Vec<_> = images.collect();
+    let launcher = std::path::Path::new(program);
+    let bare = launcher.components().count() == 1;
+    unseen.iter().filter_map(|entry| entry.strip_suffix(" (ReadLost)")).map(std::path::Path::new).any(|lost| {
+        images.contains(&lost) || if bare { lost.file_name() == Some(launcher.as_os_str()) } else { top.join(launcher) == lost }
+    })
+}
 
 fn limits(cases: usize) -> String {
     if cases < 2 {
