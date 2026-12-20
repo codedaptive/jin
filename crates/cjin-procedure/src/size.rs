@@ -118,7 +118,7 @@ impl Run<'_> {
         let mut known = BTreeSet::new();
         for runner in &world.config.runners {
             for root in runner.roots.iter().filter(|root| self.scope.overlaps(id, &root.path)) {
-                let sources: BTreeSet<String> = crate::targets::targets(&self.scope, id, runner, &root.path, picked).into_iter().collect();
+                let sources: BTreeSet<String> = crate::targets::targets(&self.scope, id, runner, &root.path, picked).0.into_iter().collect();
                 for source in sources {
                     let Some(inventory) = cjin_discovery::matching_inventory(world.store, &format!("{}:{source}", runner.name), &current)? else {
                         return Ok(None);

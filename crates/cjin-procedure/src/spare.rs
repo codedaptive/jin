@@ -64,7 +64,8 @@ pub(crate) fn listed_tests(world: &World, scope: &Scope, id: &str, file: &str, p
         runners += 1;
         let mut sources = BTreeSet::new();
         for root in roots {
-            let holding: Vec<String> = crate::targets::targets(scope, id, runner, root, picked).into_iter()
+            let (present, left_out) = crate::targets::targets(scope, id, runner, root, picked);
+            let holding: Vec<String> = present.into_iter().chain(left_out)
                 .filter(|source| within(std::slice::from_ref(source), file)).collect();
             if holding.is_empty() {
                 sources.insert(root.clone());

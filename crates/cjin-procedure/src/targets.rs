@@ -1,11 +1,16 @@
 use crate::cases::id_path;
+use crate::left_out_root::left_out_root;
 use crate::scope::{within, Scope};
 use crate::select::Selection;
 use cjin_cases::{RunnerConfig, TestCase};
 use cjin_nodes::ROOT;
 use std::collections::BTreeSet;
 
-pub(crate) fn targets(scope: &Scope, id: &str, runner: &RunnerConfig, root: &str, picked: &Selection) -> Vec<String> {
+pub(crate) fn targets(scope: &Scope, id: &str, runner: &RunnerConfig, root: &str, picked: &Selection) -> (Vec<String>, Vec<String>) {
+    reach(scope, id, runner, root, picked).into_iter().partition(|target| !left_out_root(target, &scope.left_out, &scope.left_out_folders))
+}
+
+fn reach(scope: &Scope, id: &str, runner: &RunnerConfig, root: &str, picked: &Selection) -> Vec<String> {
     if !scope.overlaps(id, root) {
         return Vec::new();
     }

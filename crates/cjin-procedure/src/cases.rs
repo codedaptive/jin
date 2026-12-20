@@ -194,7 +194,7 @@ impl Run<'_> {
         let mut out = Vec::new();
         for runner in &self.world.config.runners {
             for root in &runner.roots {
-                for target in targets(&self.scope, id, runner, &root.path, picked) {
+                for target in targets(&self.scope, id, runner, &root.path, picked).0 {
                     let inside = |path: &str| within(std::slice::from_ref(&target), path);
                     let named_file = picked.files.keys().chain(picked.uncertain.keys()).any(|file| inside(file))
                         || self.picked_input(runner, &target, picked)?;

@@ -45,7 +45,9 @@ fn check_receipts(
     for (id, asked) in &nodes {
         let (code, now) = scope.code(id);
         for runner in &world.config.runners {
-            for root in runner.roots.iter().filter(|root| scope.overlaps(id, &root.path)) {
+            for root in runner.roots.iter().filter(|root| {
+                scope.overlaps(id, &root.path) && !crate::left_out_root::left_out_root(&root.path, &scope.left_out, &scope.left_out_folders)
+            }) {
                 let source = format!("{}:{}", runner.name, root.path);
                 if let Some(why) = crate::listing_failed::listing_failed(world.store, &scope.states, &source)? {
                     unlistable.push(format!("{id}: its tests cannot be known: the last listing of {source} failed for the files it \

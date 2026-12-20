@@ -143,6 +143,10 @@ mod tracked_files_tests;
 mod left_out_folders;
 #[cfg(test)]
 mod left_out_folders_tests;
+mod left_out_root;
+#[cfg(test)]
+mod left_out_root_tests;
+mod left_out_roots;
 mod undeclared_cases;
 mod undeclared_file;
 mod undeclared_test_file;

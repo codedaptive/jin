@@ -183,6 +183,8 @@ impl Run<'_> {
                     let omitted = crate::left_out_picks::left_out_picks(self.world, &self.scope, id, level, picked)?;
                     self.left.entry((id.clone(), level.clone())).or_default().extend(omitted.iter().map(|(_, path)| path.clone()));
                     report.left_out.extend(omitted);
+                    let left = self.left.entry((id.clone(), level.clone())).or_default();
+                    crate::left_out_roots::left_out_roots(&self.scope, &self.world.config.runners, id, level, picked, left, &mut report.findings);
                     let changed = self.scope.changed.get(&(id.clone(), level.clone())).map(|c| c.files.clone()).unwrap_or_default();
                     let left = if self.scope.full { Vec::new() } else {
                         spare_unlisted(self.world, &self.scope, id, picked, &self.unsettled, self.ask.include_ignored, &changed, &mut report.findings)?
