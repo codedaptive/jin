@@ -12,6 +12,7 @@ fn exit_ranking_cut_at_deadline() {
         (stop.as_str(), true, true, Err("git rev-parse was stopped, with every process it started, because Jin was told to stop; it runs again on the next call.")),
         (git, true, true, Err(git)),
         ("1:Cargo build failed: error[E0308]", true, true, Err("1:Cargo build failed: error[E0308]")),
+        ("1:Cargo build failed: error[E0308]", true, false, Err("1:Cargo build failed: error[E0308]")),
         (bound.as_str(), true, true, Ok(bound.as_str())),
         (bound.as_str(), true, false, Err(no_progress.as_str())),
     ] {

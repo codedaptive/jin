@@ -1,5 +1,5 @@
 pub(super) fn bound_cut(error: String, past_bound: bool, launched: bool) -> Result<String, String> {
-    if !past_bound || cjin_runner::ended_by_stop(&error) {
+    if !past_bound || cjin_runner::ended_by_stop(&error) || error.starts_with("1:") {
         return Err(error);
     }
     let detail = error.split_once(':')
@@ -8,7 +8,7 @@ pub(super) fn bound_cut(error: String, past_bound: bool, launched: bool) -> Resu
     if !launched {
         return Err(crate::tool_fault::tool_fault("no-progress", "a longer --within, or none", detail));
     }
-    if error.starts_with("1:") || detail.lines().any(|line| line.starts_with("tool fault:")) {
+    if detail.lines().any(|line| line.starts_with("tool fault:")) {
         return Err(error);
     }
     Ok(detail.to_owned())
