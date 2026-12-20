@@ -29,7 +29,7 @@ fn version_and_help_identify_the_cargo_release() {
         let text = String::from_utf8(output.stdout).unwrap();
         let mut lines = text.lines();
         let header = lines.next().unwrap();
-        let build = header.strip_prefix("cjin 2.0.15 (").and_then(|rest| rest.strip_suffix(')'));
+        let build = header.strip_prefix(&format!("cjin {} (", env!("CARGO_PKG_VERSION"))).and_then(|rest| rest.strip_suffix(')'));
         let build = build.unwrap_or_else(|| panic!("{flag}: {header}"));
         let local = build.strip_prefix("exe-").is_some_and(|hex| hex.len() == 24 && hex.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)));
         assert!(Some(build) == option_env!("CJIN_BUILD") || local || build == "unread", "{flag}: {header}");
