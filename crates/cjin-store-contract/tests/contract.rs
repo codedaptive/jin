@@ -52,19 +52,27 @@ fn failure_output_belongs_to_its_result_even_after_a_later_run() {
 }
 
 #[test]
-fn outcome_by_id() {
+fn observation_by_id() {
     both(|db| {
-        let skip = db.save_run(&SavedRun { output: "", ..run("skip", SKIPPED, &[]) }).unwrap();
-        let pass = db.save_run(&SavedRun { output: "", ..run("pass", "pass", &[]) }).unwrap();
-        let fail = db.save_run(&run("fail", "fail", &[])).unwrap();
-        for (case, id, expected) in [
-            ("skip", skip.as_str(), Some(SKIPPED)),
-            ("pass with empty output", pass.as_str(), Some("pass")),
-            ("fail", fail.as_str(), Some("fail")),
-            ("unknown", "unknown", None),
+        for (key, outcome, output, expected) in [
+            ("pass", "pass", "log", StoredOutcome::Result("pass".into())),
+            ("fail", "fail", "log", StoredOutcome::Result("fail".into())),
+            ("skip", SKIPPED, "log", StoredOutcome::Skip),
+            ("old-skip", "error", "the test was skipped when run", StoredOutcome::Skip),
+            ("error", "error", "log", StoredOutcome::Result("error".into())),
         ] {
-            assert_eq!(db.outcome_of(id), Ok(expected.map(String::from)), "{case}");
+            let id = db.save_run(&SavedRun { output, ..run(key, outcome, &[]) }).unwrap();
+            let observation = db.observation_of(&id).unwrap().unwrap();
+            assert_eq!(observation.id, id, "{key}");
+            assert_eq!(observation.test, "a", "{key}");
+            assert_eq!(observation.key, key, "{key}");
+            assert_eq!(observation.outcome, expected, "{key}");
         }
+        assert_eq!(db.observation_of("unknown"), Ok(None));
+        let earlier = db.save_run(&run("earlier", "pass", &[])).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(3));
+        let later = db.save_run(&run("later", "pass", &[])).unwrap();
+        assert!(db.observation_of(&later).unwrap().unwrap().time > db.observation_of(&earlier).unwrap().unwrap().time);
     });
 }
 

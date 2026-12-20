@@ -1,12 +1,12 @@
-use crate::{Observation, SavedRun};
+use crate::{Observation, SavedRun, StoredObservation};
 use std::collections::{BTreeSet, HashMap};
 
 pub trait Observations {
     fn observations_of(&self, tests: &[String]) -> Result<HashMap<(String, String), Vec<Observation>>, String>;
     fn unsettled_among(&self, prefixes: &[String]) -> Result<BTreeSet<String>, String>;
     fn output_for(&self, id: &str) -> Result<Option<String>, String>;
-    fn outcome_of(&self, _id: &str) -> Result<Option<String>, String> {
-        Err("outcome_of is not forwarded by this store".into())
+    fn observation_of(&self, _id: &str) -> Result<Option<StoredObservation>, String> {
+        Err("observation_of is not forwarded by this store".into())
     }
     fn save_runs(&self, runs: &[SavedRun]) -> Result<Vec<String>, String>;
     fn save_runs_made_with(&self, runs: &[SavedRun], _runner: &str, _tools: &[(String, String)]) -> Result<Vec<String>, String> {

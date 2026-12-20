@@ -1,5 +1,5 @@
 use super::forget_in::forget_in;
-use super::outcome_of::outcome_of;
+use super::observation_of::observation_of;
 use super::output_of::output_of;
 use super::predicates::eq;
 use super::Database;
@@ -63,9 +63,10 @@ impl Observations for Database {
         self.read("output_for", |store| output_of(store, id))
             .map_err(|e| self.failure("output_for", e))?
     }
-    fn outcome_of(&self, id: &str) -> Result<Option<String>, String> {
-        self.read("outcome_of", |store| outcome_of(store, id))
-            .map_err(|e| self.failure("outcome_of", e))?
+
+    fn observation_of(&self, id: &str) -> Result<Option<StoredObservation>, String> {
+        self.read("observation_of", |store| observation_of(store, id))
+            .map_err(|e| self.failure("observation_of", e))?
     }
 
     fn save_runs(&self, runs: &[SavedRun]) -> Result<Vec<String>, String> {
