@@ -60,7 +60,7 @@ impl Tracer for Procio {
         if let Ok((_, tmp)) = &claimed {
             cmd.env.push(("TMPDIR".into(), tmp.clone().into_os_string()));
         }
-        let log = procio::temp_folder().join(format!("cjin-run-{}-{n}.log", std::process::id()));
+        let log = std::env::temp_dir().join(format!("cjin-run-{}-{n}.log", std::process::id()));
         let spec = RunSpec {
             cmd,
             log: log.clone(),
