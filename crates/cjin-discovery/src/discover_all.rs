@@ -100,7 +100,7 @@ pub fn discover_all<'a>(
                                 }
                                 reason
                             };
-                            let gone = gone_tests::gone_tests(select(&runner.kind), runner, &stored, current)?;
+                            let gone = gone_tests::gone_tests(select(&runner.kind), runner, &stored, unbounded)?;
                             tests.extend(stored.into_iter().flat_map(|inv| inv.tests).filter(|id| !gone.contains(id)));
                             let mut seen = std::collections::BTreeSet::new();
                             refused.pending.extend(tests.iter().filter(|id| seen.insert(*id))

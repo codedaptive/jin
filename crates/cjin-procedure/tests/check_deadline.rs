@@ -463,3 +463,25 @@ fn a_failed_listing_names_its_gone_file_after_the_check_budget_is_spent() {
     assert!(clock.load(Ordering::SeqCst) >= CHECK_BUDGET.as_secs(), "{text}");
     assert!(error.starts_with(&format!("1:{test} tests a/src/value.rs, which no longer exists.")), "{error} {text}");
 }
+
+#[test]
+fn a_pending_listing_names_a_test_whose_file_is_gone_after_the_check_budget_is_spent() {
+    let gone = id("a/test_three.py");
+    let mut repo = Repo::new();
+    repo.listing_rows = true;
+    repo.edit("a/test_three.py", "1");
+    repo.base.insert("a/test_three.py".into(), "1".into());
+    repo.edit("a/src.py", "2");
+    repo.reaches.get_mut("a/src.py").unwrap().push("a/test_three.py".into());
+    repo.prove("zut", Some("a"), false, false).1.unwrap();
+    repo.states.remove("a/test_three.py");
+    repo.outcomes.remove(&gone);
+    repo.failing = vec!["py:a".into()];
+    let clock = Arc::new(AtomicU64::new(0));
+    repo.clock_jump = Some(("a/test_one.py".into(), clock.clone()));
+    let (report, _) = repo.prove_picked_on_clock(&clock);
+    let text = report.text();
+    assert!(clock.load(Ordering::SeqCst) >= CHECK_BUDGET.as_secs(), "{text}");
+    assert!(report.findings.iter().any(|line| line.starts_with(&format!("{gone} tests a/test_three.py, which no longer exists."))), "{text}");
+    assert!(!report.pending.iter().any(|(case, _)| case.id == gone), "{text}");
+}

@@ -65,3 +65,15 @@ fn gone_files_checks_each_deleted_name_once() {
         assert_eq!(calls, lookups, "{name}: lookups made");
     }
 }
+
+#[test]
+fn a_store_that_cannot_answer_the_look_leaves_the_calls_store_unusable() {
+    let expired = Memory::default().with_deadline(cjin_store::Deadline::new(std::time::Duration::ZERO));
+    let call = crate::MissingStore::new(&expired);
+    let look = crate::MissingStore::new(&call);
+    let stored = [StoredInventory { key: "k".into(), rows: vec![Row::new(WT, "p/a.py", "1")], tests: Vec::new(), ignored: Vec::new() }];
+    let out = gone_files(&|_| ABSENT.to_string(), &look, &stored, "build failed".into());
+    assert_eq!(out, "build failed");
+    assert!(call.unusable());
+    assert!(call.said().unwrap().starts_with("store unusable for this call"), "{:?}", call.said());
+}
