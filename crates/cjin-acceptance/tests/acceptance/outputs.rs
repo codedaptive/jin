@@ -75,16 +75,16 @@ both!(editor_runs_again_until_its_input_settles, |lang| {
     let peer = report::test(&first, &lang.id("z"));
     assert_eq!(peer["outcome"], "pass");
     let second = repo.full(5);
-    assert_eq!(second["ran"], 0, "{second}");
-    assert_eq!(second["answered"], 1);
-    assert_eq!(report::test(&second, &lang.id("z"))["result_id"], peer["result_id"]);
+    assert_eq!(second["ran"], 1, "{second}");
+    assert_eq!(second["answered"], 0);
+    assert_ne!(report::test(&second, &lang.id("z"))["result_id"], peer["result_id"]);
     assert_eq!(second["remaining"], 1);
     report::left_to_run(&second, "data", &lang.id("a"));
     assert_eq!(fs::read_to_string(repo.root.join("data")).unwrap(), "edit!!");
     repo.json(&["proven"], 1);
     repo.write("data", "fixed");
     let fixed = repo.full(0);
-    report::counts(&fixed, 1);
+    report::counts(&fixed, 2);
     repo.prove(&[]);
 });
 

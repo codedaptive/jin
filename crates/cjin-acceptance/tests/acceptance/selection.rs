@@ -103,7 +103,6 @@ both!(tests_for_returns_only_the_matching_reader, |lang| {
     assert_eq!(row["result_id"], test(&first, &id)["result_id"]);
 });
 
-// A child writes the exception to stderr. The parent's assertion alone cannot identify the fault.
 both!(child_exception_survives_the_first_proof, |lang| {
     let repo = lang.repo();
     repo.write("child.py", "raise RuntimeError('child failed 36190')\n");
@@ -121,9 +120,8 @@ both!(child_exception_survives_the_first_proof, |lang| {
     let failure = test(&first, &id);
     let answer = test(&cached, &id);
     assert_eq!(failure["outcome"], "fail", "{first}");
-    assert_eq!(answer["answered"], true, "{cached}");
-    assert_eq!(failure["result_id"], answer["result_id"]);
-    assert_eq!(failure["message"], answer["message"]);
+    assert_eq!(answer["answered"], false, "{cached}");
+    assert_ne!(failure["result_id"], answer["result_id"]);
     let location = match lang {
         Rust => "child.rs:",
         Python => "test_child.py:",

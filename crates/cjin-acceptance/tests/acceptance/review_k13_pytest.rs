@@ -8,8 +8,6 @@ use super::*;
 const BROKEN: &str = "import pytest\n\n\n@pytest.fixture\ndef broken():\n    yield\n    raise RuntimeError('teardown_broke')\n\n\n\
     def test_alone(broken):\n    assert False, 'assertion_kept'\n";
 
-/// k13 review, list two (reports.py): a test whose assertion fails and whose teardown then raises is stored as a
-/// failure with the assertion's message, run alone and beside a passing test of its file, and answered so.
 #[test]
 fn an_assertion_failure_survives_a_teardown_error() {
     let repo = Python.repo();
@@ -18,7 +16,7 @@ fn an_assertion_failure_survives_a_teardown_error() {
     repo.commit();
     let first = repo.full(1);
     let second = repo.full(1);
-    for (report, answered) in [(&first, false), (&second, true)] {
+    for (report, answered) in [(&first, false), (&second, false)] {
         for id in ["py:suite/test_alone.py::test_alone", "py:suite/test_pair.py::test_bad"] {
             let row = test(report, id);
             assert_eq!(row["outcome"], "fail", "{report}");

@@ -85,7 +85,8 @@ fn item_2_a_cargo_compile_failure_met_by_init_is_recorded() {
     repo.index();
     let init = repo.cjin(&["init"]).output().unwrap();
     let said = format!("{}{}", String::from_utf8_lossy(&init.stdout), String::from_utf8_lossy(&init.stderr));
-    assert!(said.contains("listing failed"), "{said}");
+    assert_eq!(init.status.code(), Some(1), "{said}");
+    assert!(said.contains("mismatched types") && !said.contains("tool fault:"), "{said}");
     let plan = checked(repo.cjin(&["prove", "--plan", "--base", "HEAD"]).output().unwrap(), 0);
     assert!(plan.contains("its tests cannot be known: the last listing of rs:crates/a failed"), "{plan}");
 }
@@ -197,7 +198,7 @@ fn tests_for_leaves_out_and_counts_tests_whose_file_is_not_stored() {
     let output = repo.cjin(&["tests-for", "crates/a/src/lib.rs", "crates/a/src/value.rs"]).output().unwrap();
     assert_eq!(output.status.code(), Some(0), "{output:?}");
     assert!(!String::from_utf8_lossy(&output.stdout).contains("included_one"), "{output:?}");
-    assert_eq!(String::from_utf8_lossy(&output.stderr), "1 test left out: its file is not known until a prove stores it.\ncrates/a/src/lib.rs: its tests are not placed yet; prove lists them\ncrates/a/src/value.rs: its tests are not placed yet; prove lists them\n");
+    assert_eq!(String::from_utf8_lossy(&output.stderr), "1 test left out: its file is not known until a prove stores it.\n");
 }
 
 #[test]

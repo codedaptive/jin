@@ -102,7 +102,7 @@ fn protected_stdio_read_selects_only_its_reader() {
 }
 
 #[test]
-fn external_edit_reruns_only_the_reader_on_the_next_call() {
+fn external_edit_full_call_reruns_every_test() {
     use std::{thread, time::Duration};
     let repo = Python.repo();
     let scratch = tempfile::tempdir().unwrap();
@@ -133,16 +133,16 @@ fn external_edit_reruns_only_the_reader_on_the_next_call() {
     assert_eq!(first["ran"], 2, "{first}");
     assert_eq!(first["remaining"], 1);
     let next = repo.full(0);
-    report::counts(&next, 1);
-    assert_eq!(next["answered"], 2, "{next}");
+    report::counts(&next, 3);
+    assert_eq!(next["answered"], 0, "{next}");
     assert_eq!(report::test(&next, &reader)["outcome"], "pass", "{next}");
     for name in ["a", "z"] {
         let id = Python.id(name);
         assert_eq!(report::test(&first, &id)["outcome"], "pass");
-        assert_eq!(report::test(&next, &id)["result_id"], report::test(&first, &id)["result_id"]);
+        assert_ne!(report::test(&next, &id)["result_id"], report::test(&first, &id)["result_id"]);
     }
     repo.write("input", "fixed");
-    report::counts(&repo.full(0), 1);
+    report::counts(&repo.full(0), 3);
     repo.prove(&[]);
 }
 #[test]

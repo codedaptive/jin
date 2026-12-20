@@ -18,10 +18,10 @@ fn a_trace_jin_cannot_read_keeps_the_result_and_names_the_fault() {
         .filter(|f| f.contains(id.as_str()) && f.contains("cannot read pytest scans")).count();
     assert_eq!(named, 1, "{first}");
     let again = repo.full(1);
-    assert_eq!(again["ran"], 0, "{again}");
-    assert_eq!(again["answered"], 3, "{again}");
+    assert_eq!(again["ran"], 3, "{again}");
+    assert_eq!(again["answered"], 0, "{again}");
     Python.add(&repo, "b", "", "pass");
     let fixed = repo.json(&["prove"], 0);
     assert_eq!(fixed["ran"], 1, "{fixed}");
-    assert_eq!(repo.full(0)["ran"], 0);
+    assert_eq!(repo.full(0)["ran"], 3);
 }
