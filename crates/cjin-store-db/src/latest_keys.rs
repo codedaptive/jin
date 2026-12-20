@@ -15,23 +15,31 @@ impl Database {
             let names: HashSet<_> = tests.iter().map(String::as_str).collect();
             let mut latest = HashMap::new();
             for chunk in names.into_iter().collect::<Vec<_>>().chunks(CHUNK) {
-                let mut best = HashMap::new();
-                let which = among("registrations", "test", chunk);
-                for row in store.query("registrations", Some(&which), &[], None, None).map_err(Db::kit)? {
-                    consider(best.entry(text_of(&row, "test")).or_default(), int_of(&row, "time"), || text_of(&row, "key"));
-                }
-                let unusable = self.unusable_winners(store, &best)?;
-                for (test, (_, keys)) in best {
-                    if unusable.contains(&test) {
-                        latest.insert(test, Newest::Unusable);
-                    } else if let [key] = keys.as_slice() {
-                        latest.insert(test, Newest::Usable(key.clone()));
-                    }
-                }
+                latest.extend(self.latest_keys_chunk(store, chunk)?);
             }
             Ok(latest)
         })
         .map_err(|e| self.failure("latest_keys", e))
+    }
+
+    pub(super) fn latest_keys_chunk(
+        &self, store: &dyn RowStore, chunk: &[&str],
+    ) -> Result<HashMap<String, Newest>, DbError> {
+        let mut best = HashMap::new();
+        let which = among("registrations", "test", chunk);
+        for row in store.query("registrations", Some(&which), &[], None, None).map_err(Db::kit)? {
+            consider(best.entry(text_of(&row, "test")).or_default(), int_of(&row, "time"), || text_of(&row, "key"));
+        }
+        let mut latest = HashMap::new();
+        let unusable = self.unusable_winners(store, &best)?;
+        for (test, (_, keys)) in best {
+            if unusable.contains(&test) {
+                latest.insert(test, Newest::Unusable);
+            } else if let [key] = keys.as_slice() {
+                latest.insert(test, Newest::Usable(key.clone()));
+            }
+        }
+        Ok(latest)
     }
 
     fn unusable_winners(
