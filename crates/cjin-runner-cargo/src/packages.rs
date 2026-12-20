@@ -1,40 +1,17 @@
-use super::run_cargo::run_cargo;
-use std::collections::BTreeMap;
+use super::workspace_packages::workspace_packages;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 pub fn packages(top: &Path, roots: &[String]) -> Result<Vec<(String, String, Vec<String>)>, String> {
-    let canonical = top.canonicalize().unwrap_or_else(|_| top.to_path_buf());
-    let relative = |folder: &Path| -> Option<String> {
-        let rest = folder.strip_prefix(&canonical).or_else(|_| folder.strip_prefix(top)).ok()?;
-        Some(rest.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect::<Vec<_>>().join("/"))
-    };
-    let mut found: BTreeMap<String, (String, Vec<String>)> = BTreeMap::new();
-    let mut workspaces = Vec::new();
+    let mut found = BTreeMap::new();
+    let mut workspaces = BTreeSet::new();
     for root in roots {
-        let mut folder = top.join(root);
-        while !folder.join("Cargo.toml").is_file() && folder != top {
-            let Some(up) = folder.parent() else { break };
-            folder = up.to_path_buf();
-        }
-        let manifest = folder.join("Cargo.toml");
-        if !manifest.is_file() {
+        let Some(workspace) = workspace_packages(top, root)? else { continue };
+        if !workspaces.insert(workspace.root) {
             continue;
         }
-        let text = run_cargo(&["metadata", "--no-deps", "--format-version", "1", "--manifest-path", &manifest.to_string_lossy()], top, &[], "listing-timeout")?;
-        let meta: serde_json::Value = serde_json::from_str(&text).map_err(|e| format!("cargo metadata: {e}"))?;
-        let workspace = meta["workspace_root"].as_str().unwrap_or_default().to_string();
-        if workspaces.contains(&workspace) {
-            continue;
-        }
-        workspaces.push(workspace);
-        for package in meta["packages"].as_array().into_iter().flatten() {
-            let (Some(name), Some(manifest)) = (package["name"].as_str(), package["manifest_path"].as_str()) else { continue };
-            let Some(folder) = relative(Path::new(manifest).parent().unwrap_or(Path::new(""))) else { continue };
-            let mut deps: Vec<String> = package["dependencies"].as_array().into_iter().flatten()
-                .filter_map(|dep| dep["path"].as_str()).filter_map(|path| relative(Path::new(path))).collect();
-            deps.sort();
-            deps.dedup();
-            found.insert(folder, (name.to_string(), deps));
+        for (name, folder, deps) in workspace.packages {
+            found.insert(folder, (name, deps));
         }
     }
     Ok(found.into_iter().map(|(folder, (name, deps))| (name, folder, deps)).collect())
