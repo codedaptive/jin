@@ -45,7 +45,7 @@ impl Cargo<'_> {
         if row.kind != WT { return false; }
         let Some(bare) = rows.iter().find(|r| r.kind == BARE && r.name == row.name) else { return false };
         let Ok(bytes) = std::fs::read(self.ctx.evaluator.top().join(&row.name)) else { return false };
-        blob_id(&bytes) == current && cjin_runner::header_declaration(&bytes).is_some() && bare_blob(&bytes) == bare.hash
+        blob_id(&bytes) == current && bare_blob(&bytes) == bare.hash
     }
 
     fn listing_current(&self, rows: &[Row]) -> Option<bool> {
