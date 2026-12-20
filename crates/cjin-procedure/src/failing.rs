@@ -1,4 +1,4 @@
-//! Ruling 43 before anything is trusted or selected: a stored failure, error or dispute for the code now.
+use crate::failure::Failure;
 use crate::scope::{Changed, Scope};
 use crate::stored::stored;
 use crate::write::owner_file;
@@ -54,10 +54,9 @@ pub(crate) fn prefixes_of(world: &World, paths: &[&String], everything: bool) ->
 }
 
 pub(crate) const STORED: &str = "a stored ";
-pub(crate) const UNREADABLE: &str = "result Jin cannot read";
 
 pub(crate) fn failing(world: &World, scope: &Scope, id: &str, level: &str, changed: &Changed, unsettled: &BTreeSet<String>)
-    -> Result<Vec<(String, String)>, String> {
+    -> Result<Vec<(String, Failure)>, String> {
     let mut picked = Vec::new();
     let mut files = BTreeMap::new();
     for test in unsettled {
@@ -75,8 +74,8 @@ pub(crate) fn failing(world: &World, scope: &Scope, id: &str, level: &str, chang
         return Ok(Vec::new());
     }
     let judged = stored(world, scope, id, level, changed, picked, &files, false)?;
-    Ok(judged.answered.into_iter().filter(|(_, answer)| answer.outcome != "pass")
-        .map(|(case, answer)| (case.id, answer.outcome))
-        .chain(judged.unreadable.into_iter().map(|test| (test, UNREADABLE.to_owned())))
-        .collect())
+    let mut failed: Vec<_> = judged.answered.into_iter().filter(|(_, answer)| answer.outcome != "pass")
+        .map(|(case, answer)| (case.id, Failure { outcome: answer.outcome, holds: true })).collect();
+    failed.extend(judged.not_shown.into_iter().map(|(test, outcome)| (test, Failure { outcome, holds: false })));
+    Ok(failed)
 }

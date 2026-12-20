@@ -14,7 +14,7 @@ pub(crate) fn left_out_picks(
         return Ok(Vec::new());
     }
     let mut omitted = BTreeMap::new();
-    for test in picked.ids.keys() {
+    for test in picked.ids.keys().filter(|test| picked.failure_holds.get(*test) != Some(&true)) {
         if let Some(file) = crate::write::file_of(world, test)?.filter(|f| scope.left_out.contains(f)) {
             omitted.insert(test.clone(), file);
         }
