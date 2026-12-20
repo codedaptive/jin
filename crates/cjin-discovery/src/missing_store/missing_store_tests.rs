@@ -40,7 +40,7 @@ fn forget_passes_by_store_state() {
 
     assert_eq!(store.save_run(&run("pass")).unwrap(), "3");
     store.read::<()>(|_| Err(format!("lookup: {}", Unusable::new("deadline"))));
-    assert_eq!(store.forget_passes(&targets), Ok(0));
+    assert_eq!(store.forget_passes(&targets), Err(Unusable::new("deadline").to_string()));
     assert_eq!(ids(), ["2", "3"]);
 }
 
