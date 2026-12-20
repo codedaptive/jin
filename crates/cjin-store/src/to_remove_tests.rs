@@ -24,6 +24,7 @@ fn removes_only_expired_results_and_unused_codes() {
     let current = BTreeMap::from([("cargo".into(), 2)]);
     let set = |ids: Vec<&str>| ids.into_iter().map(String::from).collect::<BTreeSet<_>>();
     for (case, times, rows, held, live, ids, keys) in [
+        ("legacy skip error after five results", normal, vec![pass, ("pb", "b", "pass", false, None), ("pc", "c", "pass", false, None), ("pd", "d", "pass", false, None), ("pe", "e", "pass", false, None), ("s", "f", "error", false, None)], vec![], vec![], vec![], vec![]),
         ("oldest", normal, vec![pass, newest], vec![], vec![], vec!["p"], vec!["a"]),
         ("failure", normal, vec![fail, newest], vec![], vec![], vec!["f"], vec!["a"]),
         ("error", normal, vec![error, newest], vec![], vec![], vec!["e"], vec!["a"]),
