@@ -31,7 +31,12 @@ pub(super) fn unseen<'a>(
             unknown_inputs = true;
             continue;
         }
-        unknown_inputs |= doc_run && entry.ends_with(" (OriginUnknown)");
+        if entry.ends_with(" (OriginUnknown)") {
+            if !doc_run {
+                continue;
+            }
+            unknown_inputs = true;
+        }
         unknown_inputs |= doc_run && not_injected.or_else(|| entry.strip_suffix(" (ReadLost)"))
             .is_some_and(|path| std::path::Path::new(path).ancestors().any(|p| created.contains(p)));
         match compiler_tool(entry) {

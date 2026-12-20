@@ -28,7 +28,7 @@ fn unseen_separates_start_failures_compilers_and_other_causes() {
             vec!["child (ReadLost)", "tool (NotInjected)"], None, vec![]),
         ("doc origin", vec!["child (OriginUnknown)", "child (OriginUnknown)"],
             vec!["child (OriginUnknown)"], None, vec![]),
-        ("non-doc origin", vec!["child (OriginUnknown)"], vec!["child (OriginUnknown)"], None, vec![]),
+        ("non-doc origin", vec!["child (OriginUnknown)"], vec![], None, vec![]),
         ("empty", vec![], vec![], None, vec![]),
     ] {
         let entries: Vec<String> = entries.into_iter().map(String::from).collect();
