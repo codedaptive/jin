@@ -32,7 +32,7 @@ fn check_receipts(
     world: &World, store: &MissingStore, level: &str, zone: Option<&str>, report: &mut Report, bounded: &BoundedRows<'_>,
 ) -> Result<(), String> {
     let ask = Ask { level: level.to_string(), zone: zone.map(String::from), base: "HEAD".into(), full: true, ..Ask::default() };
-    let scope = Scope::for_receipts(world, &ask)?;
+    let scope = Scope::for_receipts(world, store, &ask)?;
     let ignored = crate::ignored::stored_ignored(world)?;
     let mut unsettled = crate::failing::unsettled(world, &scope)?;
     unsettled.retain(|test| !ignored.contains(test));

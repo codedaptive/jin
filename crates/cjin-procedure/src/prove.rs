@@ -111,7 +111,7 @@ fn attempt(
     world: &World, missing: &MissingStore, bound: &BoundedRows, ask: &Ask,
     wide: Option<String>, store: bool, ting: Option<String>, report: &mut Report,
 ) -> Result<Proved, String> {
-    let scope = Scope::open(world, ask, wide, store, ting, &mut report.findings)?;
+    let scope = Scope::open(world, missing, ask, wide, store, ting, &mut report.findings)?;
     report.wide = scope.wide.clone();
     report.wide_store = scope.wide_store;
     report.wide_ting = scope.wide_ting.clone();

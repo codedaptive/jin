@@ -70,6 +70,32 @@ fn stop_after_launch_keeps_the_stored_failure() {
 }
 
 #[test]
+fn a_quiet_zone_whose_receipt_rests_on_a_forgotten_pass_is_visited_and_runs_it() {
+    let mut repo = Repo::new();
+    let test = id("a/test_one.py");
+    repo.outcomes.retain(|name, _| name == &test);
+    let (first, result) = repo.prove("zut", None, false, true);
+    result.unwrap();
+    assert!(first.ran.iter().any(|run| run.case.id == test && run.outcome == "pass"), "{}", first.text());
+    let receipt = repo.store.latest_receipt("zone:a", "zut").unwrap().unwrap();
+    assert!(receipt.tests.iter().any(|held| held.test == test), "{}", first.text());
+
+    repo.bounded.push(test.clone());
+    let (stopped, result) = repo.prove("zut", None, false, true);
+    assert!(result.unwrap().launched > 0, "{}", stopped.text());
+    assert!(stopped.pending.iter().any(|(case, _)| case.id == test), "{}", stopped.text());
+    assert!(repo.store.observations_of(std::slice::from_ref(&test)).unwrap().is_empty(), "{}", stopped.text());
+
+    repo.bounded.clear();
+    let (after, result) = repo.prove("zut", None, false, false);
+    result.unwrap();
+    assert!(ran(&after).contains(&test), "quiet zone was not visited: {}", after.text());
+    assert!(!after.answered.iter().any(|(case, answer)| case.id == test && answer.outcome == "pass"), "{}", after.text());
+    assert!(!after.receipts.iter().any(|line| line.contains("zone:a zut") && line.contains("holds")) || ran(&after).contains(&test), "{}", after.text());
+    assert!(!after.findings.iter().any(|line| line.contains("zone:a") && line.contains("holds; receipt") && line.contains("written")) || ran(&after).contains(&test), "{}", after.text());
+}
+
+#[test]
 fn a_crash_after_launch_under_full_leaves_no_stored_pass_to_answer() {
     let mut repo = Repo::new();
     let test = id("a/test_one.py");
