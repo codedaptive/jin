@@ -22,10 +22,16 @@ fn help_never_asks_ting_or_creates_state() {
             let ting = ScratchTing::marking();
             let out = cjin_under_test(&ting.cjin()).current_dir(repo.path())
                 .env("CCTING_STATE_DIR", ting.ting_state()).args([verb, flag]).output().unwrap();
-            let expected = if matches!(verb, "version" | "help") { format!("cjin {}", env!("CARGO_PKG_VERSION")) } else { format!("cjin {verb}") };
             let stdout = String::from_utf8_lossy(&out.stdout);
             assert_eq!(out.status.code(), Some(0), "{verb} {flag}: {out:?}");
-            assert!(stdout.lines().next().is_some_and(|line| line.starts_with(&expected)), "{verb} {flag}: {out:?}");
+            let first = stdout.lines().next().unwrap_or_default();
+            if matches!(verb, "version" | "help") {
+                assert!(first.starts_with(&format!("cjin {}", env!("CARGO_PKG_VERSION"))), "{verb} {flag}: {out:?}");
+            } else {
+                let words: Vec<_> = first.split(|c: char| c.is_whitespace() || c == ':').filter(|word| !word.is_empty()).collect();
+                assert_eq!(words.first().copied(), Some("cjin"), "{verb} {flag}: {out:?}");
+                assert_eq!(words.get(1).copied(), Some(verb), "{verb} {flag}: {out:?}");
+            }
             assert_eq!(ting.marker(), None, "{verb} {flag}");
             assert!(fs::read_dir(ting.jin_state()).unwrap().next().is_none(), "{verb} {flag}: jin state is not empty");
             assert!(fs::read_dir(ting.ting_state()).unwrap().next().is_none(), "{verb} {flag}: ting state is not empty");

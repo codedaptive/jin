@@ -72,6 +72,10 @@ fn tests_for_answer(case: &str) {
         entries.insert("a".into(), [("t1".into(), "k1".into())].into());
         entries.insert("b".into(), [("t1".into(), "k2".into())].into());
     }
+    if case == "one_test_unreadable_in_two_listed_files" {
+        entries.insert("a".into(), [("ta".into(), "key".into()), ("t2".into(), "key".into())].into());
+        entries.insert("b".into(), [("tb".into(), "key".into()), ("t2".into(), "key".into())].into());
+    }
     let history: &[(&str, &str)] = match case {
         "pass_then_skipped" | "pass_then_skipped_text" => &[("p1", "pass"), ("s1", "skipped")],
         "pass_then_legacy_skip" | "pass_then_real_error" => &[("p1", "pass"), ("e1", "error")],
@@ -102,26 +106,34 @@ fn tests_for_answer(case: &str) {
             observations.insert(("t1".into(), "k2".into()), vec![pass]);
         }
     }
+    if case == "one_test_unreadable_in_two_listed_files" {
+        let pass = Observation { id: "p1".into(), outcome: "pass".into() };
+        let bad = Observation { id: "bad".into(), outcome: "error".into() };
+        observations.insert(("ta".into(), "key".into()), vec![pass.clone()]);
+        observations.insert(("tb".into(), "key".into()), vec![pass]);
+        observations.insert(("t2".into(), "key".into()), vec![bad]);
+    }
     let outputs = [("e1".into(), if case == "pass_then_legacy_skip" {
         "the test was skipped when run".into()
     } else { "a real failure".into() })].into();
-    let damaged = if matches!(case, "unreadable" | "precedence_unreadable" | "readable_newer" | "newer_unreadable_over_readable" | "readable_and_unreadable_tests_in_one_file" | "unplaced_unreadable_test_counted_once") {
+    let damaged = if matches!(case, "unreadable" | "precedence_unreadable" | "readable_newer" | "newer_unreadable_over_readable" | "readable_and_unreadable_tests_in_one_file" | "unplaced_unreadable_test_counted_once" | "one_test_unreadable_in_two_listed_files") {
         ["bad".into()].into()
     } else if case == "two_unreadable_tests_in_one_file" {
         ["bad".into(), "bad2".into()].into()
     } else { BTreeSet::new() };
     let changed = if case == "precedence_unreadable" { ["b".into()].into() } else { BTreeSet::new() };
     let store = StandIn { entries, reads: Cell::new(0), asked: RefCell::new(Vec::new()), fail_at: deadline.then_some(2), observations, outputs, damaged, changed };
-    let rows: Vec<_> = if deadline { vec![("a", "ha"), ("b", "hb"), ("c", "hc")] } else if matches!(case, "precedence_unreadable" | "one_read_per_test_name") { vec![("a", "ha"), ("b", "hb")] } else { vec![("a", "ha")] }
+    let rows: Vec<_> = if deadline { vec![("a", "ha"), ("b", "hb"), ("c", "hc")] } else if matches!(case, "precedence_unreadable" | "one_read_per_test_name" | "one_test_unreadable_in_two_listed_files") { vec![("a", "ha"), ("b", "hb")] } else { vec![("a", "ha")] }
         .into_iter().map(|(f, h)| (f.into(), h.into())).collect();
     let call = StoreCall::saying(|_| {}).with_deadline(Duration::ZERO);
     let placements: BTreeMap<_, _> = [("placed", Some(("p.rs", false))), ("unplaced", None),
         ("no_level", Some(("n.rs", false))), ("above", Some(("x.rs", false))),
         ("t1", Some(("t1.rs", false))), ("t2", if case == "unplaced_unreadable_test_counted_once" { None } else { Some(("t2.rs", false)) }),
-        ("t3", Some(("t3.rs", false)))].into();
+        ("t3", Some(("t3.rs", false))), ("ta", Some(("ta.rs", false))), ("tb", Some(("tb.rs", false)))].into();
     let levels: BTreeMap<String, Vec<String>> = [("placed".into(), vec!["zut".into()]),
         ("no_level".into(), vec![]), ("above".into(), vec!["zit".into()]),
-        ("t1".into(), vec!["zut".into()]), ("t2".into(), vec!["zut".into()]), ("t3".into(), vec!["zut".into()])].into();
+        ("t1".into(), vec!["zut".into()]), ("t2".into(), vec!["zut".into()]), ("t3".into(), vec!["zut".into()]),
+        ("ta".into(), vec!["zut".into()]), ("tb".into(), vec!["zut".into()])].into();
     let has_level = case.starts_with("precedence_");
     let ask = Ask { json: !matches!(case, "deadline_text" | "pass_then_skipped_text"), level: has_level.then_some("zut"),
         keep: &|levels: &[String]| !has_level || levels.iter().any(|l| l == "zut") };
@@ -140,6 +152,7 @@ fn tests_for_answer(case: &str) {
         "readable_and_unreadable_tests_in_one_file" | "unplaced_unreadable_test_counted_once" => (json!({"version":1,"tests":[{"test":"t1","file":"a","level":"zut","levels":["zut"],"result_id":"p1","outcome":"pass","time":0}],"not_known":[]}), vec!["1 test left out: its stored results cannot be read."]),
         "two_unreadable_tests_in_one_file" => (json!({"version":1,"tests":[{"test":"t1","file":"a","level":"zut","levels":["zut"],"result_id":"p1","outcome":"pass","time":0}],"not_known":[]}), vec!["2 tests left out: their stored results cannot be read."]),
         "one_read_per_test_name" => (json!({"version":1,"tests":[{"test":"t1","file":"a","level":"zut","levels":["zut"],"result_id":"p1","outcome":"pass","time":0},{"test":"t1","file":"b","level":"zut","levels":["zut"],"result_id":"p1","outcome":"pass","time":0}],"not_known":[]}), vec![]),
+        "one_test_unreadable_in_two_listed_files" => (json!({"version":1,"tests":[{"test":"ta","file":"a","level":"zut","levels":["zut"],"result_id":"p1","outcome":"pass","time":0},{"test":"tb","file":"b","level":"zut","levels":["zut"],"result_id":"p1","outcome":"pass","time":0}],"not_known":[]}), vec!["1 test left out: its stored results cannot be read."]),
         "unreadable" | "newer_unreadable_over_readable" => (json!({"version":1,"tests":[],"not_known":[{"path":"a","reason":"unreadable"}]}), vec!["a: its stored results cannot be read"]),
         "precedence_unreadable" => (json!({"version":1,"tests":[],"not_known":[{"path":"a","reason":"unreadable"},{"path":"b","reason":"changed"}]}), vec!["1 test left out: its file is not known until a prove stores it.", "a: its stored results cannot be read", "b: changed since its stored results; prove runs them again"]),
         "readable_newer" => (json!({"version":1,"tests":[{"test":"placed","file":"a","level":"zut","levels":["zut"],"result_id":"p2","outcome":"pass","time":0}],"not_known":[]}), vec![]),
@@ -182,4 +195,5 @@ cases! {
     two_unreadable_tests_in_one_file: "two_unreadable_tests_in_one_file",
     unplaced_unreadable_test_counted_once: "unplaced_unreadable_test_counted_once",
     one_read_per_test_name: "one_read_per_test_name",
+    one_test_unreadable_in_two_listed_files: "one_test_unreadable_in_two_listed_files",
 }

@@ -107,12 +107,14 @@ fn unreadable_in_listed(
     unplaced: &mut BTreeSet<&String>,
 ) -> usize {
     let listed: BTreeSet<_> = kept.iter().map(|(file, _)| file).collect();
-    let mut count = 0;
+    let mut unreadable = BTreeSet::new();
     for (pair, reason) in causes {
         if *reason == Reason::Unreadable && listed.contains(&pair.0) && !kept.contains(pair) {
-            unplaced.remove(&pair.1);
-            count += 1;
+            unreadable.insert(&pair.1);
         }
     }
-    count
+    for test in &unreadable {
+        unplaced.remove(*test);
+    }
+    unreadable.len()
 }
