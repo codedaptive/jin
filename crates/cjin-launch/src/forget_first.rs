@@ -4,6 +4,10 @@ use cjin_store::{Observation, Store};
 use std::collections::{BTreeSet, HashMap};
 use std::sync::{Mutex, OnceLock};
 
+#[cfg(test)]
+#[path = "forget_first_tests.rs"]
+mod tests;
+
 type Found = HashMap<(String, String), Vec<Observation>>;
 
 pub(super) fn forget_first(
