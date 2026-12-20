@@ -21,12 +21,22 @@ impl ToolFault {
 
     pub fn lines(&self) -> Vec<String> {
         let mut lines: Vec<_> = self.commands.iter().map(|command| format!("command: {command}")).collect();
+        lines.extend(self.paths.iter().map(|path| format!("path: {path}")));
         lines.push(self.line());
         lines
     }
 
     pub fn error(&self, cause: &str) -> String {
-        format!("4:{cause}\n{}", self.lines().join("\n"))
+        let mut text = String::from("4:");
+        for line in cause.split_inclusive('\n') {
+            if line.starts_with("command: ") || line.starts_with("path: ") {
+                text.push(' ');
+            }
+            text.push_str(line);
+        }
+        text.push('\n');
+        text.push_str(&self.lines().join("\n"));
+        text
     }
 
     pub fn from_text(text: &str) -> Option<Self> {
@@ -38,8 +48,17 @@ impl ToolFault {
             return None;
         }
         let mut fault = Self::new(reason, path);
-        fault.commands = lines.rev().map_while(|line| line.strip_prefix("command: ")).map(String::from).collect();
+        for line in lines.rev() {
+            if let Some(command) = line.strip_prefix("command: ") {
+                fault.commands.push(command.to_owned());
+            } else if let Some(path) = line.strip_prefix("path: ") {
+                fault.paths.push(path.to_owned());
+            } else {
+                break;
+            }
+        }
         fault.commands.reverse();
+        fault.paths.reverse();
         Some(fault)
     }
 
