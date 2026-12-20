@@ -17,16 +17,19 @@ struct StandIn {
     fail_at: Option<usize>,
     observations: HashMap<Key, Vec<Observation>>,
     outputs: HashMap<String, String>,
+    damaged: BTreeSet<String>,
+    changed: BTreeSet<String>,
 }
 
 impl Paths for StandIn {
     fn groups_of(&self, _: &[Key]) -> Result<HashMap<Key, Vec<Row>>, String> { unreachable!() }
-    fn tests_for_paths(&self, name: &str, _: Option<&str>) -> Result<BTreeSet<Key>, String> {
+    fn tests_for_paths(&self, name: &str, hash: Option<&str>) -> Result<BTreeSet<Key>, String> {
         let read = self.reads.get() + 1;
         self.reads.set(read);
         if self.fail_at == Some(read) {
             return Err(Deadline::new(Duration::ZERO).check("tests_for_paths", Instant::now()).unwrap_err().to_string());
         }
+        if hash.is_some() && self.changed.contains(name) { return Ok(BTreeSet::new()); }
         Ok(self.entries.get(name).cloned().unwrap_or_default())
     }
     fn readers(&self, _: &str, _: &str) -> Result<BTreeSet<Key>, String> { unreachable!() }
@@ -37,7 +40,10 @@ impl Observations for StandIn {
         Ok(self.observations.iter().filter(|((test, _), _)| tests.contains(test)).map(|(k, v)| (k.clone(), v.clone())).collect())
     }
     fn unsettled_among(&self, _: &[String]) -> Result<BTreeSet<String>, String> { unreachable!() }
-    fn output_for(&self, id: &str) -> Result<Option<String>, String> { Ok(self.outputs.get(id).cloned()) }
+    fn output_for(&self, id: &str) -> Result<Option<String>, String> {
+        if self.damaged.contains(id) { return Err("damaged".into()); }
+        Ok(self.outputs.get(id).cloned())
+    }
     fn save_runs(&self, _: &[SavedRun]) -> Result<Vec<String>, String> { unreachable!() }
     fn forget_test(&self, _: &str, _: &[String]) -> Result<usize, String> { unreachable!() }
 }
@@ -45,17 +51,21 @@ impl Observations for StandIn {
 fn tests_for_answer(case: &str) {
     let deadline = matches!(case, "deadline_json" | "deadline_text");
     let tests: &[&str] = match case {
+        "precedence_unreadable" => &["placed", "unplaced"],
         "precedence_unplaced" => &["unplaced", "no_level", "above"],
         "precedence_no_level" => &["no_level", "above"],
         "precedence_level" => &["above"],
         "no_level" => &["no_level"],
         _ => &["placed"],
     };
-    let entries = [("a".into(), tests.iter().map(|t| (t.to_string(), "key".into())).collect())].into();
+    let mut entries: BTreeMap<String, BTreeSet<Key>> = [("a".into(), tests.iter().map(|t| (t.to_string(), "key".into())).collect())].into();
+    if case == "precedence_unreadable" { entries.insert("b".into(), [("old".into(), "key".into())].into()); }
     let history: &[(&str, &str)] = match case {
         "pass_then_skipped" | "pass_then_skipped_text" => &[("p1", "pass"), ("s1", "skipped")],
         "pass_then_legacy_skip" | "pass_then_real_error" => &[("p1", "pass"), ("e1", "error")],
         "only_skip" => &[("s1", "skipped")],
+        "unreadable" | "precedence_unreadable" => &[("bad", "error")],
+        "readable_newer" => &[("bad", "error"), ("p2", "pass")],
         _ => &[("r1", "pass")],
     };
     let observations = [(("placed".into(), "key".into()), history.iter().map(|(id, outcome)|
@@ -63,8 +73,12 @@ fn tests_for_answer(case: &str) {
     let outputs = [("e1".into(), if case == "pass_then_legacy_skip" {
         "the test was skipped when run".into()
     } else { "a real failure".into() })].into();
-    let store = StandIn { entries, reads: Cell::new(0), fail_at: deadline.then_some(2), observations, outputs };
-    let rows: Vec<_> = if deadline { vec![("a", "ha"), ("b", "hb"), ("c", "hc")] } else { vec![("a", "ha")] }
+    let damaged = if matches!(case, "unreadable" | "precedence_unreadable" | "readable_newer") {
+        ["bad".into()].into()
+    } else { BTreeSet::new() };
+    let changed = if case == "precedence_unreadable" { ["b".into()].into() } else { BTreeSet::new() };
+    let store = StandIn { entries, reads: Cell::new(0), fail_at: deadline.then_some(2), observations, outputs, damaged, changed };
+    let rows: Vec<_> = if deadline { vec![("a", "ha"), ("b", "hb"), ("c", "hc")] } else if case == "precedence_unreadable" { vec![("a", "ha"), ("b", "hb")] } else { vec![("a", "ha")] }
         .into_iter().map(|(f, h)| (f.into(), h.into())).collect();
     let call = StoreCall::saying(|_| {}).with_deadline(Duration::ZERO);
     let placements: BTreeMap<_, _> = [("placed", Some(("p.rs", false))), ("unplaced", None),
@@ -86,6 +100,9 @@ fn tests_for_answer(case: &str) {
         "no_level_argument" => (json!({"version":1,"tests":[{"test":"placed","file":"a","level":"zut","levels":["zut"],"result_id":"r1","outcome":"pass","time":0}],"not_known":[]}), vec![]),
         "pass_then_skipped" | "pass_then_skipped_text" | "pass_then_legacy_skip" => (json!({"version":1,"tests":[{"test":"placed","file":"a","level":"zut","levels":["zut"],"result_id":"p1","outcome":"pass","time":0}],"not_known":[]}), vec![]),
         "pass_then_real_error" => (json!({"version":1,"tests":[{"test":"placed","file":"a","level":"zut","levels":["zut"],"result_id":"e1","outcome":"error","time":0}],"not_known":[]}), vec![]),
+        "unreadable" => (json!({"version":1,"tests":[],"not_known":[{"path":"a","reason":"unreadable"}]}), vec!["a: its stored results cannot be read"]),
+        "precedence_unreadable" => (json!({"version":1,"tests":[],"not_known":[{"path":"a","reason":"unreadable"},{"path":"b","reason":"changed"}]}), vec!["1 test left out: its file is not known until a prove stores it.", "a: its stored results cannot be read", "b: changed since its stored results; prove runs them again"]),
+        "readable_newer" => (json!({"version":1,"tests":[{"test":"placed","file":"a","level":"zut","levels":["zut"],"result_id":"p2","outcome":"pass","time":0}],"not_known":[]}), vec![]),
         "only_skip" => (json!({"version":1,"tests":[{"test":"placed","file":"a","level":"zut","levels":["zut"],"result_id":"","outcome":"none","time":0}],"not_known":[]}), vec![]),
         _ => unreachable!(),
     };
@@ -114,4 +131,7 @@ cases! {
     pass_then_legacy_skip: "pass_then_legacy_skip",
     pass_then_real_error: "pass_then_real_error",
     only_skip: "only_skip",
+    unreadable_only: "unreadable",
+    readable_newer_than_unreadable: "readable_newer",
+    unreadable_precedes_unplaced_and_changed_stays_changed: "precedence_unreadable",
 }

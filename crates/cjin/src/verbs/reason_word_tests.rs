@@ -6,6 +6,7 @@ fn word() {
     for (reason, expected) in [
         (Reason::Never, "never"),
         (Reason::Changed, "changed"),
+        (Reason::Unreadable, "unreadable"),
         (Reason::NotChecked, "not-checked"),
         (Reason::StoreUnusable, "store-unusable"),
         (Reason::NoLevel, "no-level"),

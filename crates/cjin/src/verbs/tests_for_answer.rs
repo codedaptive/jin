@@ -4,7 +4,7 @@ use super::read_files::read_files;
 use super::tests_for_said::tests_for_said;
 use super::unkept::unkept;
 use crate::store_call::StoreCall;
-use cjin_store::{Observation, Observations, Paths};
+use cjin_store::{counted, Counted, Observations, Paths};
 use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -18,22 +18,6 @@ fn included<'a>(levels: Option<&'a [String]>, ask: &Ask<'_>) -> Result<&'a [Stri
         Some(words) if ask.level.is_some() && !(ask.keep)(words) => Err(Reason::Level),
         Some(words) => Ok(words),
     }
-}
-
-fn collect_results(
-    observations: &dyn Observations,
-    fresh: &[String],
-    observed: &mut HashMap<(String, String), Observation>,
-) -> Result<(), String> {
-    for (pair, history) in observations.observations_of(fresh)? {
-        for row in history.into_iter().rev() {
-            if !cjin_rows::skip(&row.outcome, || observations.output_for(&row.id))? {
-                observed.insert(pair, row);
-                break;
-            }
-        }
-    }
-    Ok(())
 }
 
 pub(super) fn tests_for_answer(
@@ -60,8 +44,18 @@ pub(super) fn tests_for_answer(
             places.insert(test.clone(), placement);
             fresh.push(test.clone());
         }
-        if !fresh.is_empty() {
-            collect_results(observations, &fresh, &mut observed)?;
+        if fresh.is_empty() {
+            return Ok(());
+        }
+        for (pair, history) in observations.observations_of(&fresh)? {
+            let result = match counted(&history, |id| observations.output_for(id))? {
+                Counted::Kept(results) => {
+                    let Some(&row) = results.last() else { continue };
+                    Ok(row.clone())
+                }
+                Counted::Missing(_) => Err(Reason::Unreadable),
+            };
+            observed.insert(pair, result);
         }
         Ok(())
     })?;
@@ -75,6 +69,14 @@ pub(super) fn tests_for_answer(
     let mut tests = Vec::new();
     for (file, test, key) in &files.stored {
         let pair = (file.clone(), test.clone());
+        let (id, outcome) = match observed.get(&(test.clone(), key.clone())) {
+            Some(Err(reason)) => {
+                causes.insert(pair, *reason);
+                continue;
+            }
+            Some(Ok(row)) => (row.id.as_str(), row.outcome.as_str()),
+            None => ("", "none"),
+        };
         let words = match included(by_test.get(test).map(Vec::as_slice), ask) {
             Ok(words) => words,
             Err(cause) => {
@@ -83,8 +85,6 @@ pub(super) fn tests_for_answer(
             }
         };
         kept.insert(pair);
-        let (id, outcome) = observed.get(&(test.clone(), key.clone()))
-            .map_or(("", "none"), |o| (o.id.as_str(), o.outcome.as_str()));
         tests.push(json!({"test": test, "file": file, "level": words[0], "levels": words,
             "result_id": id, "outcome": outcome, "time": 0}));
     }

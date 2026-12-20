@@ -4,6 +4,7 @@ pub(super) enum Reason {
     NotChecked,
     Never,
     Changed,
+    Unreadable,
     Unplaced,
     NoLevel,
     Level,
