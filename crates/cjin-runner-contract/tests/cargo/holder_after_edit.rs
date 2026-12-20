@@ -62,6 +62,7 @@ fn a_holder_whose_line_is_removed_still_runs_its_tests() {
         prepare(top);
         write(top, "sample/src/lib.rs", "pub fn answer() -> i32 { 42 }\n#[cfg(test)]\n#[path = \"x_tests.rs\"]\nmod tests;\n");
         write(top, FILE, &format!("{LINE}{BODY}"));
+        generate_lock(top);
         let config = &ctx.config.runners[0];
         let case = TestCase::parse(CASE, config).unwrap();
         let store = store_memory::Memory::default();

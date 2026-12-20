@@ -7,7 +7,7 @@ impl Cargo<'_> {
         let meta = self.hold_target(root, self.workspace_meta(root)?)?;
         let target = Path::new(meta["target_directory"].as_str().ok_or("missing target directory")?);
         if self.reads.is_some() {
-            self.fill_target(workspace, target)?;
+            self.fill_target(workspace, &meta, reason)?;
         }
         let mut args = ["build", "--profile", "test", "--keep-going", "--message-format=json", "--manifest-path",
             &workspace.join("Cargo.toml").to_string_lossy()].map(String::from).to_vec();
