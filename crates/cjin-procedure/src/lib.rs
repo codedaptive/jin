@@ -99,6 +99,7 @@ mod report_plan;
 mod restart_report;
 #[cfg(test)]
 mod restart_report_tests;
+mod saved_ids;
 mod run_nodes;
 mod scope;
 mod select;
