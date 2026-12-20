@@ -321,7 +321,8 @@ fn a_named_listing_fault_keeps_its_tests_not_run() {
     proved.unwrap();
     assert_eq!(first.exit, 0, "{}", first.text());
     assert!(ran(&first).contains(&id("a/test_one.py")));
-    repo.failing_with.insert("py:a".into(), cjin_runner::stopped_text("a listing", std::time::Duration::from_secs(30), false, "listing-timeout"));
+    let lines = (1..=60).map(|n| format!("line {n}")).collect::<Vec<_>>().join("\n");
+    repo.failing_with.insert("py:a".into(), format!("4:{lines}\ntool fault: listing-timeout; slower path: [limits] build = \"1m\" in jin.toml"));
     repo.edit("a/test_one.py", "changed");
     let (report, proved) = repo.prove("zut", Some("a"), false, false);
     proved.unwrap();
@@ -329,7 +330,12 @@ fn a_named_listing_fault_keeps_its_tests_not_run() {
     assert_eq!(report.faults.len(), 1);
     assert_eq!(report.faults[0].reason, "listing-timeout");
     assert!(!report.build_failed);
-    assert!(report.text().contains("not run py:a/test_one.py::test_one ("), "{}", report.text());
+    let text = report.text();
+    let (_, block) = text.split_once("not run py:a/test_one.py::test_one (").unwrap_or_else(|| panic!("{text}"));
+    let (reason, _) = block.split_once(")\n").unwrap_or_else(|| panic!("{text}"));
+    assert!(reason.starts_with("py:a: 11 earlier lines"), "{reason}");
+    assert!(reason.contains("line 60\ntool fault: listing-timeout"), "{reason}");
+    assert!(!reason.contains("4:") && !reason.contains("line 10\n"), "{reason}");
 }
 
 #[test]

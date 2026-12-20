@@ -51,6 +51,13 @@ fn record_broken_listings(refused: &mut cjin_discovery::Refused, report: &mut Re
             line.clone_from(&bounded);
         }
     }
+    for (source, detail) in &refused.faulted {
+        let original = format!("{source}: {detail}");
+        let bounded = format!("{source}: {}", cjin_report::bound_message(detail));
+        for reason in refused.pending.iter_mut().flat_map(|(_, reasons)| reasons).filter(|reason| **reason == original) {
+            reason.clone_from(&bounded);
+        }
+    }
 }
 
 impl Run<'_> {
