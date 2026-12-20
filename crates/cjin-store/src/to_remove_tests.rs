@@ -24,6 +24,7 @@ fn removes_only_expired_results_and_unused_codes() {
     let current = BTreeMap::from([("cargo".into(), 2)]);
     let set = |ids: Vec<&str>| ids.into_iter().map(String::from).collect::<BTreeSet<_>>();
     for (case, times, rows, held, live, ids, keys) in [
+        ("skip-only codes after five results", normal, vec![pass, ("b", "b", "pass", false, None), ("c", "c", "pass", false, None), ("d", "d", "pass", false, None), ("e", "e", "pass", false, None), ("skip", "f", "skipped", false, None)], vec![], vec![], vec![], vec![]),
         ("oldest", normal, vec![pass, newest], vec![], vec![], vec!["p"], vec!["a"]),
         ("failure", normal, vec![fail, newest], vec![], vec![], vec!["f"], vec!["a"]),
         ("error", normal, vec![error, newest], vec![], vec![], vec!["e"], vec!["a"]),
@@ -70,4 +71,18 @@ fn removes_only_expired_results_and_unused_codes() {
         });
         assert_eq!(answer.unwrap(), (set(ids), set(keys)), "{case}");
     }
+}
+
+#[test]
+fn sixth_newest_skip_only_code_is_removed() {
+    let codes: Vec<_> = (1..=11).map(|i| (format!("k{i}"), i)).collect();
+    let results: Vec<_> = (1..=11).map(|i| StoredResult {
+        id: format!("r{i}"), key: format!("k{i}"),
+        outcome: if i <= 5 { "pass" } else { "skipped" }.into(),
+        forgotten: false, made: None,
+    }).collect();
+    let answer = to_remove(&codes, &results, &BTreeMap::new(), &BTreeSet::new(), &BTreeSet::new(), |_| {
+        Ok::<_, std::convert::Infallible>(Ok(None))
+    }).unwrap();
+    assert_eq!(answer, (BTreeSet::from(["r6".into()]), BTreeSet::from(["k6".into()])));
 }
