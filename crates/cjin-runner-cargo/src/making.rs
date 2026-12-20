@@ -5,9 +5,14 @@ use std::{fs, io};
 pub(super) struct Making {
     path: PathBuf,
     _held: HeldLock,
+    keep: bool,
 }
 
 impl Making {
+    pub(super) fn keep(mut self) {
+        self.keep = true;
+    }
+
     pub(super) fn hold(target: &Path, create: bool) -> io::Result<Option<Self>> {
         let mut path = target.to_path_buf();
         path.as_mut_os_string().push(".lock");
@@ -25,7 +30,7 @@ impl Making {
             #[cfg(not(unix))]
             let current = path.try_exists()?;
             if current {
-                return Ok(Some(Self { path, _held: held }));
+                return Ok(Some(Self { path, _held: held, keep: false }));
             }
             if !create {
                 return Ok(None);
@@ -36,6 +41,8 @@ impl Making {
 
 impl Drop for Making {
     fn drop(&mut self) {
-        let _ = fs::remove_file(&self.path);
+        if !self.keep {
+            let _ = fs::remove_file(&self.path);
+        }
     }
 }

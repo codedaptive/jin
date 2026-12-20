@@ -68,16 +68,20 @@ impl Artifacts {
         if let Some(parent) = target.parent() {
             fs::create_dir_all(parent).map_err(|e| e.to_string())?;
         }
-        let _making = super::making::Making::hold(target, true).map_err(|e| e.to_string())?
+        let making = super::making::Making::hold(target, true).map_err(|e| e.to_string())?
             .ok_or_else(|| format!("{BUSY}{} is being made by another cjin", target.display()))?;
         fs::create_dir_all(target).map_err(|e| e.to_string())?;
-        let dir = target.canonicalize().map_err(|e| e.to_string())?;
-        if let Entry::Vacant(entry) = self.locks.entry(dir) {
-            let dir = entry.key();
-            let lock = TargetLock::acquire(dir, top)?;
-            entry.insert(lock);
+        let result = target.canonicalize().map_err(|e| e.to_string()).and_then(|dir| {
+            if let Entry::Vacant(entry) = self.locks.entry(dir) {
+                let lock = TargetLock::acquire(entry.key(), top)?;
+                entry.insert(lock);
+            }
+            Ok(())
+        });
+        if result.as_ref().is_err_and(|error| !error.starts_with(BUSY)) {
+            making.keep();
         }
-        Ok(())
+        result
     }
 }
 

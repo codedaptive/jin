@@ -240,13 +240,14 @@ fn a_build_sweeps_what_a_killed_reserve_left_and_never_a_reserve_in_progress() {
     fs::write(&gone_lock, []).unwrap();
     fs::create_dir(&base).unwrap();
     fs::write(base.join("sentinel"), []).unwrap();
+    fs::write(base.join(".cjin-lock"), []).unwrap();
     let mut base_lock = base.clone();
     base_lock.as_mut_os_string().push(".lock");
     let file = fs::File::options().create(true).truncate(false).read(true).write(true).open(&base_lock).unwrap();
     let _held = cjin_runner::HeldLock::try_hold(file).unwrap();
     build(&top, &state, Some(&sha), Some(&store));
     for (path, expected) in [(&killed, false), (&killed_lock, false), (&gone_lock, false),
-        (&base.join("sentinel"), true), (&base.join(".cjin-lock"), false), (&base_lock, true)] {
+        (&base.join("sentinel"), true), (&base.join(".cjin-lock"), true), (&base_lock, true)] {
         assert_eq!(path.exists(), expected, "{}", path.display());
     }
     let locks: BTreeSet<_> = fs::read_dir(&work).unwrap().map(|entry| entry.unwrap().path())
@@ -273,9 +274,41 @@ fn a_hold_that_fails_after_reserving_discards_its_folder() {
     let ctx = Execution { config: &config, evaluator: &evaluator, state: &state, tracer: &tracer, tracked: &tracked, events: None, tools: None };
     let runner = Cargo::new(ctx).with_build_reads(&store).with_base(Some(sha));
     runner.prebuild_cargo(&["one".into(), "two".into()]);
-    runner.finish_builds();
     assert!(fs::symlink_metadata(&base).is_err(), "{}", base.display());
+    runner.finish_builds();
     assert!(elsewhere.join(".cjin-folder").is_dir());
+}
+
+#[test]
+fn a_reserve_that_cannot_lock_its_folder_leaves_it_for_the_next_build() {
+    use std::os::unix::fs::PermissionsExt;
+    if rerun_with_cargo("a_reserve_that_cannot_lock_its_folder_leaves_it_for_the_next_build") { return; }
+    let dir = tempfile::tempdir().unwrap();
+    let (top, _, state, sha) = fixture(dir.path());
+    let store = Memory::default();
+    let mut base = PathBuf::new();
+    build_before_finish(&top, &state, Some(&sha), Some(&store), |work| base = work.to_path_buf());
+    fs::create_dir(&base).unwrap();
+    fs::set_permissions(&base, fs::Permissions::from_mode(0o555)).unwrap();
+    let config = JinConfig { runners: vec![RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["one".into(), "two".into()], program: None }], ..Default::default() };
+    let evaluator = Evaluator::new(&top);
+    let tracked: BTreeSet<String> = ["one/src/lib.rs", "one/build.rs", "two/src/lib.rs", "one/Cargo.toml", "two/Cargo.toml", "Cargo.toml", ".cargo/config.toml"].into_iter().map(str::to_owned).collect();
+    let tracer = cjin_tracer_procio::Procio;
+    let mut listing = None;
+    for attempt in 0..2 {
+        let ctx = Execution { config: &config, evaluator: &evaluator, state: &state, tracer: &tracer, tracked: &tracked, events: None, tools: None };
+        let runner = Cargo::new(ctx).with_build_reads(&store).with_base(Some(sha.clone()));
+        runner.prebuild_cargo(&["one".into(), "two".into()]);
+        if attempt == 1 { listing = Some(runner.list(&config.runners[0], "one")); }
+        runner.finish_builds();
+    }
+    let remains = base.exists();
+    if remains { fs::set_permissions(&base, fs::Permissions::from_mode(0o755)).unwrap(); }
+    assert!(!remains, "{}", base.display());
+    let locks: Vec<_> = fs::read_dir(state.join("cargo-work")).unwrap().map(|entry| entry.unwrap().path())
+        .filter(|path| path.extension().is_some_and(|ext| ext == "lock")).collect();
+    assert!(locks.is_empty(), "{locks:?}");
+    assert!(listing.unwrap().is_ok());
 }
 
 #[test]
