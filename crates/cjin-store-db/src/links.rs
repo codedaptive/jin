@@ -22,20 +22,14 @@ impl Database {
     pub(super) fn holders(&self, store: &dyn RowStore, kind: &str, name: &str, hash: Option<&str>)
         -> Result<BTreeSet<(String, String, String)>, DbError> {
         let mut out = BTreeSet::new();
-        if self.1 < super::INDEXED {
+        if self.1 < LINKED {
             return Ok(out);
         }
-        let mut pairs = vec![("kind", kind), ("name", name)];
-        pairs.extend(hash.map(|h| ("hash", h)));
-        let rows = store.query_projected("input_rows", &["position"], Some(&all_eq("input_rows", &pairs)), &[], None, None).map_err(Db::kit)?;
-        let positions: Vec<i64> = rows.iter().map(|r| int_of(r, "position")).collect();
-        let mut digests = BTreeSet::new();
-        for chunk in positions.chunks(CHUNK) {
-            let which = among_ints("input_members", "position", chunk);
-            for member in store.query_projected("input_members", &["digest"], Some(&which), &[], None, None).map_err(Db::kit)? {
-                digests.insert(text_of(&member, "digest"));
-            }
-        }
+        let digests = if self.1 < super::INDEXED {
+            legacy_digests(store, kind, name, hash)?
+        } else {
+            indexed_digests(store, kind, name, hash)?
+        };
         let digests: Vec<&str> = digests.iter().map(String::as_str).collect();
         for chunk in digests.chunks(CHUNK) {
             let which = among("input_links", "digest", chunk);
@@ -45,4 +39,33 @@ impl Database {
         }
         Ok(out)
     }
+}
+
+fn legacy_digests(store: &dyn RowStore, kind: &str, name: &str, hash: Option<&str>) -> Result<BTreeSet<String>, DbError> {
+    let positions: BTreeSet<usize> = super::legacy_rows::legacy_rows(store)?.into_iter().enumerate()
+        .filter(|(_, row)| row.kind == kind && row.name == name && hash.is_none_or(|h| row.hash == h))
+        .map(|(i, _)| i).collect();
+    let mut digests = BTreeSet::new();
+    for set in store.query_projected("input_sets", &["digest", "members"], None, &[], None, None).map_err(Db::kit)? {
+        let Ok(members) = serde_json::from_str::<Vec<usize>>(&text_of(&set, "members")) else { continue };
+        if members.iter().any(|position| positions.contains(position)) {
+            digests.insert(text_of(&set, "digest"));
+        }
+    }
+    Ok(digests)
+}
+
+fn indexed_digests(store: &dyn RowStore, kind: &str, name: &str, hash: Option<&str>) -> Result<BTreeSet<String>, DbError> {
+    let mut pairs = vec![("kind", kind), ("name", name)];
+    pairs.extend(hash.map(|h| ("hash", h)));
+    let rows = store.query_projected("input_rows", &["position"], Some(&all_eq("input_rows", &pairs)), &[], None, None).map_err(Db::kit)?;
+    let positions: Vec<i64> = rows.iter().map(|r| int_of(r, "position")).collect();
+    let mut digests = BTreeSet::new();
+    for chunk in positions.chunks(CHUNK) {
+        let which = among_ints("input_members", "position", chunk);
+        for member in store.query_projected("input_members", &["digest"], Some(&which), &[], None, None).map_err(Db::kit)? {
+            digests.insert(text_of(&member, "digest"));
+        }
+    }
+    Ok(digests)
 }
