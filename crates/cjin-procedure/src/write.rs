@@ -1,3 +1,6 @@
+use crate::failing::{failing, prefixes_of};
+use crate::holds::broken;
+use crate::prove::Run;
 use crate::scope::{Changed, Scope};
 use crate::World;
 use cjin_cases::TestCase;
@@ -20,8 +23,9 @@ pub(crate) struct Held {
     pub left: BTreeSet<String>,
 }
 
-pub(crate) fn write(world: &World, scope: &Scope, id: &str, level: &str, changed: &Changed, held: Held,
+pub(crate) fn write(run: &Run, id: &str, level: &str, changed: &Changed, held: Held,
     files: &BTreeMap<String, String>) -> Result<Result<String, String>, String> {
+    let (world, scope) = (run.world, &run.scope);
     let (code, mut node_files) = scope.code(id);
     crate::mark_left::mark_left(&mut node_files, &held.left);
     let mut tests: BTreeMap<String, HeldTest> = BTreeMap::new();
@@ -90,7 +94,7 @@ pub(crate) fn write(world: &World, scope: &Scope, id: &str, level: &str, changed
     }
     let mut below: BTreeSet<String> = held.children.into_iter().collect();
     if id == ROOT {
-        below.extend(kept_children(world, scope)?);
+        below.extend(kept_children(world, scope, &run.ignored)?);
     }
     let children = below.into_iter().map(|child| (child, "pass".to_string())).collect();
     let mut receipt = Receipt::new(id.into(), level.into(), code, node_files, outside, tests.into_values().collect(), children)?;
@@ -107,14 +111,21 @@ fn renewed_input(world: &World, test: &str, renewed: &BTreeSet<&str>) -> bool {
     renewed.iter().any(|file| world.runners.runner(&runner.kind).builds_from(&case, file) == Some(true))
 }
 
-fn kept_children(world: &World, scope: &Scope) -> Result<Vec<String>, String> {
+fn kept_children(world: &World, scope: &Scope, ignored: &BTreeSet<String>) -> Result<Vec<String>, String> {
     let error = |e: String| format!("4:{e}");
     let Some(top) = scope.zone_levels.last() else { return Ok(Vec::new()) };
     let mut kept = Vec::new();
-    for zone in scope.tree.children(ROOT).into_iter().filter(|z| !scope.zones.contains(&z.id)) {
-        if let Some(receipt) = world.store.receipt_for(&zone.id, top, &scope.code(&zone.id).0).map_err(error)? {
-            kept.push(receipt.id());
+    'zones: for zone in scope.tree.children(ROOT).into_iter().filter(|z| !scope.zones.contains(&z.id)) {
+        let Some(receipt) = world.store.receipt_for(&zone.id, top, &scope.code(&zone.id).0).map_err(error)? else { continue };
+        if broken(world, &receipt)?.is_some() { continue; }
+        let prefixes = prefixes_of(world, &zone.paths.iter().collect::<Vec<_>>(), false);
+        let mut unsettled = crate::unsettled_among::unsettled_among(world, &prefixes)?;
+        unsettled.retain(|test| !ignored.contains(test));
+        for level in &scope.zone_levels {
+            let changed = scope.changed.get(&(zone.id.clone(), level.clone())).cloned().unwrap_or_default();
+            if !failing(world, scope, &zone.id, level, &changed, &unsettled)?.is_empty() { continue 'zones; }
         }
+        kept.push(receipt.id());
     }
     Ok(kept)
 }

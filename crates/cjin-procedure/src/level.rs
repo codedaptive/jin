@@ -102,7 +102,7 @@ impl Run<'_> {
         let held = Held { ignored: self.ignored.clone(), left, results, dropped, whole, rows, children,
             untold: self.listed.values().flatten().filter(|l| l.kind == FileKind::Untold).map(|l| l.case.id.clone()).collect(),
             full: picked.all.is_some() && left_out + skipped == 0, left_out: left_out + skipped };
-        match write(world, &self.scope, id, level, &changed, held, &files)? {
+        match write(self, id, level, &changed, held, &files)? {
             Ok(rid) if rid.is_empty() => Ok(Step::Holds(rid)),
             Ok(rid) => {
                 let receipt = world.store.receipt(&rid).map_err(|e| format!("4:{e}"))?;
@@ -180,6 +180,9 @@ impl Run<'_> {
 
     fn run_files(&mut self, to_run: &[(TestCase, Vec<String>)], durations: &[Option<i64>], candidates: BTreeSet<String>,
         claims: &BTreeMap<String, Vec<Row>>, report: &mut Report) -> Result<Vec<(TestCase, String)>, String> {
+        use std::sync::{Mutex, PoisonError};
+        use std::time::Duration;
+
         let world = self.world;
         let mut launch = Launch {
             per_case: world.config.feedback.per_case.iter().cloned().collect(), candidates, left_out: self.scope.left_out.clone(),
@@ -202,6 +205,8 @@ impl Run<'_> {
         }
         let (runners, config, ready) = (world.runners, world.config, world.ready);
         let ignored = self.ignored.clone();
+        let bound = self.bound;
+        let untraced = Mutex::new(None::<Duration>);
         let outcome = launch.run(world.store, world.platform, to_run, report, self.ask.jobs.max(1), ready, |unit| {
             let case = unit[0];
             let runner = config.runner(&case.runner).ok_or_else(|| format!("no runner {}", case.runner))?;
@@ -223,6 +228,11 @@ impl Run<'_> {
                     Ok(runs)
                 }
                 Err(mut error) => {
+                    if let cjin_runner::RunError::Pending { tracer_fault: true, .. } = &error {
+                        let met = bound.now();
+                        let mut first = untraced.lock().unwrap_or_else(PoisonError::into_inner);
+                        *first = Some(first.unwrap_or(met).min(met));
+                    }
                     if let cjin_runner::RunError::Partial(kept) | cjin_runner::RunError::Bounded { kept, .. } = &mut error {
                         kept.iter_mut().zip(unit).for_each(|(run, case)| if let Some(run) = run { claim(run, case) });
                     }
@@ -230,6 +240,9 @@ impl Run<'_> {
                 }
             }
         });
+        if let Some(met) = untraced.into_inner().unwrap_or_else(PoisonError::into_inner) {
+            report.add_slower_path(cjin_report::SlowerReason::Untraced, met);
+        }
         self.proved.launched += launch.launched;
         self.proved.stopped += launch.stopped;
         self.proved.faults.extend(launch.faults);
