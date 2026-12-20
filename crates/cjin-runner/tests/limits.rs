@@ -1,5 +1,6 @@
 // codechi:test zut
-use cjin_runner::{past_limit, Reason, TestRun};
+use cjin_rows::Reason;
+use cjin_runner::{past_limit, TestRun};
 
 fn ended(outcome: &str) -> TestRun {
     TestRun {

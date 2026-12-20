@@ -2,8 +2,8 @@ use super::*;
 use crate::finished::finished;
 use crate::reported::reported;
 use crate::result::result;
-use cjin_rows::{DECL, ENV};
-use cjin_runner::{run_reason, wait_watched, Reason, Waited};
+use cjin_rows::{Reason, DECL, ENV};
+use cjin_runner::{run_reason, wait_watched, Waited};
 use std::process::{Command, Stdio};
 use std::time::Instant;
 

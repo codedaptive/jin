@@ -1,6 +1,6 @@
 // codechi:test zut
 use super::*;
-use cjin_rows::{Row, UNCHECKED, WT};
+use cjin_rows::{Reason, Row, UNCHECKED, WT};
 use std::cell::RefCell;
 
 #[test]

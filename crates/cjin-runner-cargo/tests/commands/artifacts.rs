@@ -61,7 +61,7 @@ fn a_failure_reported_by_a_run_that_saw_an_edit_is_kept() {
         let Err(RunError::Partial(kept)) = result else { panic!("expected kept failure: {result:?}") };
         let [Some(run)] = kept.as_slice() else { panic!("expected one kept failure: {kept:?}") };
         assert_eq!(run.outcome, "fail");
-        assert_eq!(run.reason, Some(cjin_runner::Reason::Reported));
+        assert_eq!(run.reason, Some(cjin_rows::Reason::Reported));
         assert_eq!(run.output, "assertion failed\n");
         assert!(!run.rows.is_empty());
         assert!(run.rows.iter().all(|row| row.hash == cjin_rows::UNCHECKED));

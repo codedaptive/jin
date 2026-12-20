@@ -2,7 +2,8 @@
 use crate::outcome::Left;
 use cjin_cases::{TestCase, TestKind, ToolFault};
 use cjin_report::Report;
-use cjin_runner::{told_to_stop, Reason, RunError, TestRun};
+use cjin_rows::Reason;
+use cjin_runner::{told_to_stop, RunError, TestRun};
 use std::sync::OnceLock;
 use store_memory::Memory;
 

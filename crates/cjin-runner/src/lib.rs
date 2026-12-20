@@ -57,9 +57,7 @@ mod run_bounded;
 mod take_held_open_line;
 mod family;
 pub use family::Family;
-mod reason;
 mod run_reason;
-pub use reason::Reason;
 pub use run_reason::run_reason;
 mod in_force;
 mod limits;
@@ -99,7 +97,7 @@ mod runner;
 mod uncollected;
 pub use runner::Runner;
 pub use uncollected::Uncollected;
-use cjin_rows::Row;
+use cjin_rows::{Reason, Row};
 
 mod protected_untraced;
 #[cfg(test)]

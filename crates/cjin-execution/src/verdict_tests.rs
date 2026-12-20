@@ -1,4 +1,5 @@
 use super::*;
+use cjin_rows::Reason;
 
 #[test]
 fn verdict_reasons() {

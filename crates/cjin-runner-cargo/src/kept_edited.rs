@@ -1,5 +1,6 @@
 use cjin_execution::Refused;
-use cjin_runner::{Reason, RunError, TestRun};
+use cjin_rows::Reason;
+use cjin_runner::{RunError, TestRun};
 
 pub(super) fn kept_edited(refused: Refused, names: &[&str], note: &dyn Fn(&str)) -> RunError {
     let RunError::Pending { tree_changed: true, fault, message, .. } = &refused.error else {

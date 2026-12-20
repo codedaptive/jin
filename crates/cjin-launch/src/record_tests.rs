@@ -5,13 +5,14 @@ use cjin_rows::{registration_key, Row, CLAIM, DECL, LIST, STAT, WT};
 use store_memory::Memory;
 
 #[test]
-fn report_adds_a_failures_why_to_the_rows_why() {
+fn report_adds_a_fail_or_errors_why_to_the_rows_why() {
     let case = TestCase { id: "p:t".into(), runner: "p".into(), kind: TestKind::Pytest { node: "t".into() } };
     for (outcome, why, expected) in [
         ("fail", "x changed while p:t ran. Prove again when nothing is editing the tree.",
             vec!["changed: x", "x changed while p:t ran. Prove again when nothing is editing the tree."]),
         ("fail", "", vec!["changed: x"]),
-        ("error", "boom", vec!["changed: x"]),
+        ("error", "boom", vec!["changed: x", "boom"]),
+        ("error", "", vec!["changed: x"]),
     ] {
         let mut report = Report::default();
         Completed { case: &case, why: &["changed: x".into()], run: TestRun {
@@ -19,6 +20,26 @@ fn report_adds_a_failures_why_to_the_rows_why() {
             leftovers: vec![], duration_ms: 1, rows: vec![], group: None, untracked: vec![],
         } }.report(&mut report, "result".into());
         assert_eq!(report.ran[0].why, expected, "{outcome}: {why}");
+    }
+}
+
+#[test]
+fn report_carries_the_runs_reason() {
+    use cjin_rows::Reason;
+
+    let case = TestCase { id: "p:t".into(), runner: "p".into(), kind: TestKind::Pytest { node: "t".into() } };
+    for (label, outcome, reason, expected) in [
+        ("exit", "error", Some(Reason::Exit(3)), Some(Reason::Exit(3))),
+        ("signal", "error", Some(Reason::Signal("SIGKILL".into())), Some(Reason::Signal("SIGKILL".into()))),
+        ("reported", "pass", Some(Reason::Reported), Some(Reason::Reported)),
+        ("unknown", "pass", None, None),
+    ] {
+        let mut report = Report::default();
+        Completed { case: &case, why: &[], run: TestRun {
+            reason, input_gap: 0, outcome: outcome.into(), why: String::new(), output: String::new(),
+            leftovers: vec![], duration_ms: 1, rows: vec![], group: None, untracked: vec![],
+        } }.report(&mut report, "result".into());
+        assert_eq!(report.ran[0].reason, expected, "{label}");
     }
 }
 

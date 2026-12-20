@@ -1,5 +1,6 @@
 // codechi:test zut
-use cjin_runner::{build_limit, past_limit, set_limits, slow_test, stopped_at_bound, stopped_text, test_deadline, test_limit, Reason, TestRun};
+use cjin_rows::Reason;
+use cjin_runner::{build_limit, past_limit, set_limits, slow_test, stopped_at_bound, stopped_text, test_deadline, test_limit, TestRun};
 use std::time::Duration;
 
 #[test]

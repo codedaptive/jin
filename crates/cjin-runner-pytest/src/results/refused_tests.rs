@@ -3,8 +3,8 @@ use super::refused;
 use super::super::Reports;
 use cjin_cases::{TestCase, TestKind};
 use cjin_execution::Refused;
-use cjin_rows::{Row, WT};
-use cjin_runner::{Reason, RunError, TestRun};
+use cjin_rows::{Reason, Row, WT};
+use cjin_runner::{RunError, TestRun};
 
 #[test]
 fn refused_selects_fatal_early_or_pending() {

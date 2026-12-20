@@ -1,7 +1,8 @@
 use super::Stop;
 use cjin_cases::{TestCase, TestKind};
 use cjin_outcome::{cargo_outcome, pytest_outcome};
-use cjin_runner::{run_reason, stopped_at_bound, Reason};
+use cjin_rows::Reason;
+use cjin_runner::{run_reason, stopped_at_bound};
 use cjin_tracer::Traced;
 use std::time::Duration;
 

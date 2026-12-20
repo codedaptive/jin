@@ -1,5 +1,5 @@
 use super::*;
-use Reason::{Exit, Reported, Unclear};
+use cjin_rows::Reason::{self, Exit, Reported, Unclear};
 
 #[test]
 fn split_reasons() {

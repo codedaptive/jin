@@ -1,6 +1,7 @@
 use cjin_cases::TestCase;
 use cjin_report::Report;
-use cjin_runner::{Reason, RunError, TestRun};
+use cjin_rows::Reason;
+use cjin_runner::{RunError, TestRun};
 use cjin_store::*;
 use std::sync::OnceLock;
 

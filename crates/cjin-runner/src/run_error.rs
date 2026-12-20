@@ -1,4 +1,5 @@
-use crate::{Reason, TestRun};
+use crate::TestRun;
+use cjin_rows::Reason;
 use cjin_rows::Row;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
