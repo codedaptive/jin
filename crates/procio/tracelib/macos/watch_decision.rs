@@ -9,7 +9,7 @@ pub(crate) fn watch_decision<'a>(
     protected: bool,
     started_by_test: bool,
     built: Option<&OsStr>,
-    mut created: impl Iterator<Item = &'a Path>,
+    (mut created, overflowed): (impl Iterator<Item = &'a Path>, bool),
 ) -> Watch {
     if matches!(name, Some("rustc" | "rustdoc")) {
         return Watch::Traced;
@@ -23,7 +23,8 @@ pub(crate) fn watch_decision<'a>(
         return if arguments { Watch::Arguments } else { Watch::Traced };
     }
     let (Some(built), Some(real)) = (built, real) else { return Watch::Traced };
-    if std::env::split_paths(built).any(|folder| real.starts_with(folder))
+    if overflowed
+        || std::env::split_paths(built).any(|folder| real.starts_with(folder))
         || created.any(|folder| real.starts_with(folder))
     {
         Watch::Traced

@@ -68,6 +68,8 @@ fn folder_created(fd: c_int, path: *const c_char) {
         });
         if let Ok(i) = index {
             let _ = config.created[i].set(real);
+        } else {
+            config.folders_overflowed.store(true, Ordering::Release);
         }
     });
 }

@@ -29,6 +29,7 @@ extern "C" fn init() {
             arguments_only: env_var(c"JIN_ARGUMENTS_ONLY").as_deref() == Some(OsStr::new("1")),
             created: (0..1024).map(|_| std::sync::OnceLock::new()).collect(),
             next_folder: std::sync::atomic::AtomicUsize::new(0),
+            folders_overflowed: std::sync::atomic::AtomicBool::new(false),
             built, named_reads, library: PathBuf::from(OsStr::from_bytes(library)), reports, unseen,
         });
     });

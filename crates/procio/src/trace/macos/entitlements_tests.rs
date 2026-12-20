@@ -13,9 +13,9 @@ fn field(tag: u8, value: &[u8]) -> Vec<u8> {
     bytes
 }
 
-fn der(disable: u8) -> Vec<u8> {
+fn der(fields: &[(&str, [u8; 3])]) -> Vec<u8> {
     let mut entries = Vec::new();
-    for (key, value) in [(ALLOW, vec![1, 1, 255]), ("ignored", vec![2, 1, 1]), (DISABLE, vec![1, 1, disable])] {
+    for &(key, value) in fields {
         let mut pair = field(12, key.as_bytes());
         pair.extend(value);
         entries.extend(field(0x30, &pair));
@@ -30,7 +30,11 @@ fn entitlements_only_grant_top_level_boolean_keys() {
     let xml = |entries: &str| format!(r#"<?xml version="1.0"?>
         <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
         <plist version='1.0'><dict><!-- <key>{ALLOW}</key><true/> -->{entries}</dict></plist>"#).into_bytes();
-    let mut truncated = der(255);
+    let allow = (ALLOW, [1, 1, 255]);
+    let disable = (DISABLE, [1, 1, 255]);
+    let ignored = ("ignored", [2, 1, 1]);
+    let both = der(&[allow, ignored, disable]);
+    let mut truncated = both.clone();
     truncated.pop();
     let mut failures = Vec::new();
     for (name, kind, data, expected) in [
@@ -46,8 +50,15 @@ fn entitlements_only_grant_top_level_boolean_keys() {
         ("escaped suffix", 5, xml(&format!("<key>{ALLOW}&amp;</key><true/>")), Some((false, false))),
         ("numeric entity", 5, xml("<key>com&#x2e;apple.security.cs.disable-library-validation</key><true/>"), Some((false, true))),
         ("malformed", 5, xml(&format!("<key>{ALLOW}</key><true/><key>other</key><array></dict>")), None),
-        ("DER both", 7, der(255), Some((true, true))),
-        ("DER false", 7, der(0), Some((true, false))),
+        ("XML long true", 5, xml(&format!("<key>{ALLOW}</key><true></true><key>{DISABLE}</key><true></true>")), Some((true, true))),
+        ("XML long false", 5, xml(&format!("<key>{ALLOW}</key><false></false><key>{DISABLE}</key><true/>")), Some((false, true))),
+        ("XML unrelated long true", 5, xml("<key>other</key><true></true>"), Some((false, false))),
+        ("XML allow only", 5, xml(&format!("<key>{ALLOW}</key><true/>")), Some((true, false))),
+        ("XML disable only", 5, xml(&format!("<key>{DISABLE}</key><true/>")), Some((false, true))),
+        ("DER allow only", 7, der(&[allow]), Some((true, false))),
+        ("DER disable only", 7, der(&[disable]), Some((false, true))),
+        ("DER both", 7, both, Some((true, true))),
+        ("DER false", 7, der(&[allow, ignored, (DISABLE, [1, 1, 0])]), Some((true, false))),
         ("DER truncated", 7, truncated, None),
     ] {
         let actual = entitlements::entitlements(kind, &data);

@@ -23,6 +23,9 @@ pub(crate) fn watch_of(config: &Config, program: &Path) -> Watch {
         protected(program),
         started_by_test(),
         config.built.as_deref(),
-        config.created[..count].iter().filter_map(|slot| slot.get().map(|p| p.as_path())),
+        (
+            config.created[..count].iter().filter_map(|slot| slot.get().map(|p| p.as_path())),
+            config.folders_overflowed.load(std::sync::atomic::Ordering::Acquire),
+        ),
     )
 }

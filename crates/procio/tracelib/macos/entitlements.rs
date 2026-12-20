@@ -69,17 +69,25 @@ fn container(s: &mut &str, name: &str, depth: u8, grants: &mut Grants) -> Option
             if !item.1 { key = text(s, "key")?; }
             item = tag(s)?;
         }
-        match item {
-            ("true" | "false", true) => {}
-            (child @ ("dict" | "array"), false) => container(s, child, depth + 1, grants)?,
-            ("dict" | "array", true) => {}
-            (scalar @ ("string" | "integer" | "data" | "date" | "real"), empty) => {
-                if !empty { text(s, scalar)?; }
-            }
-            _ => return None,
-        }
+        value(s, item, depth, grants)?;
         if depth == 0 { record(grants, &key, item.0 == "true"); }
     }
+}
+
+fn value(s: &mut &str, item: (&str, bool), depth: u8, grants: &mut Grants) -> Option<()> {
+    match item {
+        ("true" | "false" | "dict" | "array", true) => {}
+        (boolean @ ("true" | "false"), false) => {
+            let (end, false) = raw_tag(s)? else { return None };
+            if end.strip_prefix('/')? != boolean { return None; }
+        }
+        (child @ ("dict" | "array"), false) => container(s, child, depth + 1, grants)?,
+        (scalar @ ("string" | "integer" | "data" | "date" | "real"), empty) => {
+            if !empty { text(s, scalar)?; }
+        }
+        _ => return None,
+    }
+    Some(())
 }
 
 fn text(s: &mut &str, name: &str) -> Option<String> {
@@ -118,7 +126,12 @@ fn trivia<'a>(s: &mut &'a str) -> Option<&'a str> {
 }
 
 fn tag<'a>(s: &mut &'a str) -> Option<(&'a str, bool)> {
-    let body = trivia(s)?.strip_prefix('<')?;
+    trivia(s)?;
+    raw_tag(s)
+}
+
+fn raw_tag<'a>(s: &mut &'a str) -> Option<(&'a str, bool)> {
+    let body = s.trim_start().strip_prefix('<')?;
     let name = body.get(..body.find(|c: char| c.is_ascii_whitespace() || c == '>')?)?;
     let name = name.strip_suffix('/').unwrap_or(name);
     let mut attrs = body.get(name.len()..)?;
