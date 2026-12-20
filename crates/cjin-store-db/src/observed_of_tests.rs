@@ -52,7 +52,8 @@ fn records_by_key() {
             vec![("alpha", Ok(vec![first(), last()]))]),
         ("tie", vec![unknown(Int(30)), late()], Some(&sets), vec![lost("alpha")]),
         ("unknown time", vec![late(), other(), unknown(Null)], Some(&sets), vec![lost("alpha"), lost("beta")]),
-        ("only unreadable key", vec![unknown(Int(30))], Some(&sets), vec![]),
+        ("only unreadable key", vec![unknown(Int(30))], Some(&sets), vec![lost("")]),
+        ("only forgotten", vec![row("gone", Null, Null, Null, Int(2), Null)], Some(&sets), vec![]),
     ] {
         let actual = observed_of("test-name", &rows, builds);
         assert_eq!(actual.len(), expected.len(), "{label}");

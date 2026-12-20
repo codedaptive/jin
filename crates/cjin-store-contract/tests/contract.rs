@@ -89,8 +89,8 @@ fn a_record_whose_key_cannot_be_read_makes_older_keys_missing() {
         let bad = db.save_run(&run("k3", "pass", &[])).unwrap();
         assert_eq!(sql.execute("UPDATE observations SET time=COALESCE(?1, X'00ff'), key=X'00ff' WHERE id=?2", rusqlite::params![bad_time, bad]).unwrap(), 1, "{case}");
         let observations = db.observations_of(&["a".into()]).unwrap();
-        assert!(!observations.contains_key(&("a".into(), "".into())), "{case}");
         if let Some(k2) = k2 {
+            assert!(!observations.contains_key(&("a".into(), "".into())), "{case}");
             assert_eq!(observations.len(), 2, "{case}");
             assert!(matches!(&observations[&("a".into(), "k1".into())], Observed::Missing(_)), "{case}");
             let newer = &observations[&("a".into(), "k2".into())];
@@ -100,7 +100,8 @@ fn a_record_whose_key_cannot_be_read_makes_older_keys_missing() {
                 assert_eq!(read(newer).iter().map(|o| o.id.as_str()).collect::<Vec<_>>(), [k2.as_str()], "{case}");
             }
         } else {
-            assert!(observations.is_empty(), "{case}");
+            assert_eq!(observations.len(), 1, "{case}");
+            assert!(matches!(&observations[&("a".into(), "".into())], Observed::Missing(text) if text.contains("unreadable key") && text.contains(&bad)), "{case}");
         }
     }
 }

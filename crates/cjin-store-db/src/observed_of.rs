@@ -27,6 +27,9 @@ pub(super) fn observed_of(
             }
         }
     }
+    if groups.is_empty() && unknown.is_some() {
+        groups.insert("", Vec::new());
+    }
     groups.into_iter().map(|(key, group)| {
         let result = match history(group, sets, unknown) {
             Ok(records) => Observed::Read(records),
@@ -53,7 +56,7 @@ fn history<'a>(
     }
     records.sort_by_key(|(time, _)| *time);
     if let Some((cutoff, row)) = unknown {
-        if records.last().is_some_and(|(time, _)| *time <= cutoff) {
+        if records.last().is_none_or(|(time, _)| *time <= cutoff) {
             return Err((row, "unreadable key".into()));
         }
     }
