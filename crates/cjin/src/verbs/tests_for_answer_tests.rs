@@ -3,7 +3,7 @@ use super::ask::Ask;
 use super::tests_for_answer::tests_for_answer as subject;
 use crate::store_call::{CallKind, StoreCall};
 use cjin_rows::Row;
-use cjin_store::{Deadline, Observation, Observations, Paths, SavedRun};
+use cjin_store::{Deadline, Observation, Observations, Paths, SavedRun, StoredObservation};
 use serde_json::{json, Value};
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -46,6 +46,7 @@ impl Observations for StandIn {
         if self.damaged.contains(id) { return Err("damaged".into()); }
         Ok(self.outputs.get(id).cloned())
     }
+    fn observation_of(&self, _: &str) -> Result<Option<StoredObservation>, String> { unreachable!() }
     fn save_runs(&self, _: &[SavedRun]) -> Result<Vec<String>, String> { unreachable!() }
     fn forget_test(&self, _: &str, _: &[String]) -> Result<usize, String> { unreachable!() }
 }
