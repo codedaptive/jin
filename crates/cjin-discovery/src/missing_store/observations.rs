@@ -38,6 +38,10 @@ impl Observations for MissingStore<'_> {
     }
 
     fn forget_passes(&self, tests: &[(String, Vec<String>)]) -> Result<usize, String> {
-        self.write(0, |s| s.forget_passes(tests))
+        let forgotten = self.write(0, |s| s.forget_passes(tests))?;
+        match self.unusable_reason() {
+            Some(reason) => Err(Unusable::new(&reason).to_string()),
+            None => Ok(forgotten),
+        }
     }
 }
