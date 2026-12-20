@@ -6,6 +6,7 @@ pub(super) fn tests_for_said(
     tests: &[Value],
     not_known: &[NotKnown],
     unplaced: usize,
+    unreadable: usize,
     json: bool,
     level: Option<&str>,
     no_store: bool,
@@ -25,19 +26,29 @@ pub(super) fn tests_for_said(
             )
         }).collect()
     };
-    (text, messages(not_known, unplaced, level, no_store))
-}
-
-fn messages(not_known: &[NotKnown], unplaced: usize, level: Option<&str>, no_store: bool) -> Vec<String> {
     let mut lines = Vec::new();
     if no_store {
         lines.push("no store yet in this folder".into());
     }
+    test_counts(&mut lines, unplaced, unreadable);
+    messages(&mut lines, not_known, level);
+    (text, lines)
+}
+
+fn test_counts(lines: &mut Vec<String>, unplaced: usize, unreadable: usize) {
     match unplaced {
         0 => {}
         1 => lines.push("1 test left out: its file is not known until a prove stores it.".into()),
         n => lines.push(format!("{n} tests left out: their files are not known until a prove stores them.")),
     }
+    match unreadable {
+        0 => {}
+        1 => lines.push("1 test left out: its stored results cannot be read.".into()),
+        n => lines.push(format!("{n} tests left out: their stored results cannot be read.")),
+    }
+}
+
+fn messages(lines: &mut Vec<String>, not_known: &[NotKnown], level: Option<&str>) {
     let mut late = 0;
     let mut unusable = 0;
     for NotKnown { path, reason } in not_known {
@@ -52,8 +63,7 @@ fn messages(not_known: &[NotKnown], unplaced: usize, level: Option<&str>, no_sto
             Reason::StoreUnusable => unusable += 1,
         }
     }
-    counts(&mut lines, late, unusable);
-    lines
+    counts(lines, late, unusable);
 }
 
 fn counts(lines: &mut Vec<String>, late: usize, unusable: usize) {

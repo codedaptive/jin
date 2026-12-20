@@ -92,5 +92,18 @@ pub(super) fn tests_for_answer(
     let mut reasons: HashMap<_, _> = files.not_known.into_iter().chain(excluded)
         .map(|entry| (entry.path.clone(), entry)).collect();
     let not_known: Vec<_> = rows.iter().filter_map(|(name, _)| reasons.remove(name)).collect();
-    Ok(tests_for_said(&tests, &not_known, ids.len() - known.len(), ask.json, ask.level, call.store_absent()))
+    Ok(tests_for_said(
+        &tests, &not_known, ids.len() - known.len(), unreadable_in_listed(&causes, &kept),
+        ask.json, ask.level, call.store_absent(),
+    ))
+}
+
+fn unreadable_in_listed(
+    causes: &BTreeMap<(String, String), Reason>,
+    kept: &BTreeSet<(String, String)>,
+) -> usize {
+    let listed: BTreeSet<_> = kept.iter().map(|(file, _)| file).collect();
+    causes.iter().filter(|((file, _), reason)| {
+        **reason == Reason::Unreadable && listed.contains(file)
+    }).count()
 }
