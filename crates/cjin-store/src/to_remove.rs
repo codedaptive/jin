@@ -76,6 +76,7 @@ fn classify<E>(
         match r.outcome.as_str() {
             SKIPPED => continue,
             "pass" => pass |= !r.forgotten,
+            _ if r.forgotten && *older => continue,
             _ => match output(&r.id)? {
                 Err(_) => unreadable |= !r.forgotten,
                 Ok(text) => {
