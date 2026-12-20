@@ -188,7 +188,6 @@ impl<'a> Swift<'a> {
     }
 
     pub fn prepare(&self, cases: &[(TestCase, Vec<String>)], jobs: usize) -> Result<(), String> {
-        self.forget_listings();
         self.jobs.store(jobs.max(1), Ordering::Relaxed);
         let mut wanted = BTreeMap::new();
         for (case, _) in cases {
@@ -273,8 +272,8 @@ impl Runner for Swift<'_> {
     fn ting_not_ready(&self) -> Option<TingError> { self.ting_failed.get().cloned() }
 
     fn list(&self, runner: &RunnerConfig, root: &str) -> Result<Discovery, ListingError> {
-        let package = self.package(runner, root)?;
-        self.drop_stale_listing(&package);
+        let swift = self.swift(Some(runner));
+        let package = self.drop_stale_listing(&swift, self.package(runner, root)?)?;
         let all_tests: Vec<&Target> = package.targets.iter().filter(|t| t.test).collect();
         let targets: Vec<Target> = package.targets.iter()
             .filter(|t| t.test && (path_within(root, &t.folder) || path_within(&t.folder, root))).cloned().collect();
@@ -285,7 +284,13 @@ impl Runner for Swift<'_> {
         }
         let (_, read) = self.build(runner, &package, "listing-timeout")?;
         let mut untracked: BTreeSet<String> = read.into_values().flatten().collect();
-        let swift = self.swift(Some(runner));
+        for target in &all_tests {
+            let (members, extra) = self.covers_of(&swift, &package, target).map_err(pending)?;
+            if targets.iter().any(|t| t.name == target.name) {
+                rows.extend(members);
+                untracked.extend(extra);
+            }
+        }
         let scratch = self.scratch(&package.root).map_err(pending)?;
         let listed = once(&self.listings, package.root.clone(), || self.listed_now(&swift, &scratch, &package.root))
             .map_err(|e| if e.starts_with("4:") { ListingError::Fatal(e) } else { pending(e) })?;
@@ -310,11 +315,6 @@ impl Runner for Swift<'_> {
         let (tests, new_holders, failed) = place_listed::place_listed(self.available_ting(), &runner.name, root, &targets, &ours, &self.placed);
         if let Some(error) = failed {
             let _ = self.ting_failed.set(error);
-        }
-        for target in &targets {
-            let (members, extra) = self.covers_of(&swift, &package, target).map_err(pending)?;
-            rows.extend(members);
-            untracked.extend(extra);
         }
         if !self.planning && untracked.is_empty() {
             let folders: Vec<String> = targets.iter().map(|t| t.folder.clone()).collect();
@@ -350,10 +350,10 @@ impl Runner for Swift<'_> {
             return self.would_build(case, file);
         }
         let runner = self.ctx.config.runner(&case.runner)?;
-        let package = self.package(runner, &case.file()).ok()?;
-        self.drop_stale_listing(&package);
+        let swift = self.swift(Some(runner));
+        let package = self.drop_stale_listing(&swift, self.package(runner, &case.file()).ok()?).ok()?;
         let target = package.test_target_of(&case.file())?;
-        let (rows, _) = self.covers_of(&self.swift(Some(runner)), &package, target).ok()?;
+        let (rows, _) = self.covers_of(&swift, &package, target).ok()?;
         Some(rows.iter().any(|row| row.kind == WT && row.name == file))
     }
 }

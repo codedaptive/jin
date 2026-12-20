@@ -9,7 +9,6 @@ use std::time::Instant;
 
 impl Swift<'_> {
     pub(crate) fn run_untraced(&self, cases: &[&TestCase]) -> Result<Vec<TestRun>, RunError> {
-        self.forget_listings();
         let ctx = &self.ctx;
         let case = *cases.first().ok_or_else(|| "empty swift selection".to_string())?;
         let runner = ctx.config.runner(&case.runner).ok_or_else(|| format!("no runner {}", case.runner))?;
@@ -79,6 +78,7 @@ impl Swift<'_> {
             said_passed(&mut ended, &ids, &module, &output);
         }
         if let Some(moved) = moved {
+            self.forget_listings();
             let message = format!("{}: {moved} changed after the Swift build; its tests run again on the next build.", case.id);
             return Err(reported(&ids, &ended, &base).unwrap_or(RunError::Pending {
                 message, fault: None, tracer_fault: false, tree_changed: true, retry_on_change: None,
