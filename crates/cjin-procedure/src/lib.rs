@@ -6,6 +6,9 @@ mod bounded_rows_source;
 mod caller_env_moved;
 mod caller_env_now;
 mod cases;
+mod cause_line;
+#[cfg(test)]
+mod cause_line_tests;
 mod env_changed;
 mod missing_env;
 #[cfg(test)]

@@ -85,8 +85,9 @@ pub fn prove_within(world: &World, ask: &Ask, report: &mut Report, bound: &Bound
             let met = std::mem::take(report);
             let error = result.err();
             result = fallback(reason, true, met.wide.clone(), report);
+            let restart_findings = report.findings.len();
             crate::merge_attempt::merge_attempt(met, error.clone(), result.is_ok(), report);
-            crate::keep_build::keep_build(error, &mut result, report);
+            crate::keep_build::keep_build(error, &mut result, report, restart_findings);
         }
     }
     report.check_deadline = bound.deadline();

@@ -160,6 +160,82 @@ fn failed_build_survives_a_failing_store_wide_restart() {
     assert_eq!(report.faults.len(), 1, "{}", report.text());
 }
 
+fn failed_build_wins_over_stopped_restart(reason: &str) {
+    let mut repo = Repo::new();
+    repo.blobs.clear();
+    repo.states.insert("a/test_unseen.py".into(), "unseen".into());
+    repo.base.insert("a/test_unseen.py".into(), "unseen".into());
+    repo.edit("a/src.py", "2");
+    repo.unusable_at = Some(("receipt_for", "store read deadline passed".into()));
+    repo.broken.push("1:py:a".into());
+    repo.git_fails.insert("blobs", reason.into());
+    let (report, proved) = repo.prove("zut", Some("a"), false, false);
+    assert!(repo.said.lock().unwrap().iter().any(|line| line.contains("store read deadline passed")));
+    assert!(repo.listed.lock().unwrap().iter().any(|source| source == "py:a"));
+    let error = proved.expect_err("a failed build ends the call");
+    assert!(error.starts_with("1:"), "{error}");
+    assert!(error.contains("a does not compile"), "{error}");
+    assert!(report.faults.is_empty(), "{:?}; {}", report.faults, report.text());
+    assert!(report.not_run.iter().any(|line| line == reason), "{:?}; {}", report.not_run, report.text());
+}
+
+#[test]
+fn narrow_ting_remark_does_not_stop_a_successful_restart() {
+    let mut repo = Repo::new();
+    let file = "a/Tests/ShopTests/CartTests.swift";
+    repo.swift_roots = vec!["a".into()];
+    repo.edit(file, "new");
+    repo.declared.push((file.into(), "zut".into()));
+    repo.reaches.insert(file.into(), vec![file.into()]);
+    repo.notes.push(cjin_ting::Note {
+        kind: "unresolved".into(),
+        detail: "lookup was stopped at the bound --within gave this invocation".into(),
+    });
+    repo.unusable_at = Some(("receipt_for", "store read deadline passed".into()));
+    repo.broken.push(format!("1:sw:{file}"));
+    let (report, proved) = repo.prove("zut", Some("a"), false, false);
+    assert!(proved.is_ok(), "{proved:?}; {}", report.text());
+    assert!(report.wide_store);
+    assert_eq!(report.exit, 1);
+    assert!(report.findings.iter().any(|line| line.contains("CartTests.swift does not compile")));
+    assert!(report.findings.iter().any(|line| line == "Ting: unresolved: lookup was stopped at the bound --within gave this invocation"));
+}
+
+#[test]
+fn failed_build_wins_over_a_stop_inside_the_restart_walk() {
+    let mut repo = Repo::new();
+    let file = "a/Tests/ShopTests/CartTests.swift";
+    repo.swift_roots = vec!["a".into()];
+    repo.edit(file, "new");
+    repo.declared.push((file.into(), "zut".into()));
+    repo.unusable_at = Some(("receipt_for", "store read deadline passed".into()));
+    repo.broken.push(format!("1:sw:{file}"));
+    repo.stopping.push("sw:a".into());
+    let (report, proved) = repo.prove("zut", Some("a"), false, false);
+    let error = proved.expect_err("a failed build ends the call");
+    assert!(error.starts_with("1:") && error.contains(file), "{error}");
+    assert!(report.wide_store, "{}", report.text());
+    assert!(report.total_unknown);
+    let stop = "a listing was stopped, with every process it started, because Jin was told to stop; it runs again on the next call.";
+    assert!(report.not_run.iter().any(|line| line == stop), "{:?}", report.not_run);
+    assert!(!report.findings.iter().any(|line| line.contains(stop)), "{:?}", report.findings);
+    assert!(report.faults.is_empty(), "{:?}", report.faults);
+}
+
+#[test]
+fn failed_build_wins_over_a_restart_told_to_stop() {
+    failed_build_wins_over_stopped_restart(
+        "a git read was stopped, with every process it started, because Jin was told to stop; it runs again on the next call.",
+    );
+}
+
+#[test]
+fn failed_build_wins_over_a_restart_at_the_bound() {
+    failed_build_wins_over_stopped_restart(
+        "the Cargo build was stopped at the bound --within gave this invocation, with every process it started. Give a larger --within, or none.",
+    );
+}
+
 #[test]
 fn failed_build_met_again_by_the_store_wide_restart_is_no_fault() {
     let mut repo = Repo::new();
