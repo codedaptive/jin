@@ -1,4 +1,4 @@
-use cjin_cases::ToolFault;
+use super::init_fault_line::init_fault_line;
 
 pub(super) fn init_failures(
     runners: &[cjin_cases::RunnerConfig],
@@ -10,21 +10,17 @@ pub(super) fn init_failures(
         lines.push(format!("a runner's listing failed: {fatal}"));
     }
     for source in &refused.failed {
-        let name = source.split(':').next().unwrap_or(source);
-        let kind = runners.iter().find(|r| r.name == name).map_or(name, |r| r.kind.as_str());
         if let Some((_, message)) = refused.faulted.iter().find(|(root, _)| root == source) {
-            let fault = ToolFault::from_text(message);
-            let cause = if fault.is_some() {
-                message.trim_end_matches(['\r', '\n']).rsplit_once('\n').map_or("", |(text, _)| text.trim_end_matches('\r'))
-            } else {
-                message.as_str()
-            };
+            let (line, fault) = init_fault_line(runners, source, message);
             if lines.is_empty() {
-                first_fault = Some(fault.unwrap_or_else(ToolFault::internal));
+                first_fault = Some(fault);
             }
-            lines.push(format!("the {kind} runner's listing failed: {source}: {cause}"));
+            lines.push(line);
         } else if refused.fatal.is_none() {
-            let why = refused.messages.iter().find(|m| m.starts_with(source.as_str())).unwrap_or(source);
+            let name = source.split(':').next().unwrap_or(source);
+            let kind = runners.iter().find(|r| r.name == name).map_or(name, |r| r.kind.as_str());
+            let prefix = format!("{source}:");
+            let why = refused.messages.iter().find(|m| m.starts_with(&prefix)).unwrap_or(source);
             lines.push(format!("the {kind} runner's listing failed: {why}"));
         }
     }

@@ -14,7 +14,7 @@ fn runners() -> Vec<RunnerConfig> {
 }
 
 #[test]
-fn remembered_excludes_faults_and_stops() {
+fn remembered_skips_tool_fault_roots_and_keeps_each_roots_own_message() {
     let cases = [
         (
             "faulted root",
@@ -26,6 +26,16 @@ fn remembered_excludes_faults_and_stops() {
                 ..Default::default()
             },
             vec![("py:other".to_string(), Some("py:other: collection error".to_string()))],
+        ),
+        (
+            "longer root's message",
+            Refused {
+                visited: vec!["py:tests".into()],
+                failed: vec!["py:tests".into()],
+                messages: vec!["py:tests_slow: not mine".into(), "py:tests: mine".into()],
+                ..Default::default()
+            },
+            vec![("py:tests".to_string(), Some("py:tests: mine".to_string()))],
         ),
     ];
     let results: Vec<_> = cases.into_iter().map(|(name, refused, expected)| {

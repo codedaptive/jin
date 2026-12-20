@@ -10,7 +10,8 @@ pub(super) fn init_remembered(
                 continue;
             }
             let why = refused.failed.contains(&source).then(|| {
-                refused.messages.iter().find(|m| m.starts_with(source.as_str())).cloned()
+                let prefix = format!("{source}:");
+                refused.messages.iter().find(|m| m.starts_with(&prefix)).cloned()
                     .unwrap_or_else(|| format!("{source}: its listing failed"))
             });
             entries.push((source, why));

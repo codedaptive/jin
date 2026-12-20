@@ -22,7 +22,7 @@ pub(crate) fn listed_test_files(ting: &(dyn Ting + Sync), known: &BTreeSet<Strin
     );
     runners.finish();
     let (tests, _, _, refused) = found?;
-    if let Some(stop) = super::init_stop::init_stop(&refused) {
+    if let Some(stop) = super::init_stop::init_stop(&ctx.config.runners, &refused) {
         return Err(stop);
     }
     remember(&ctx, &refused, &call)?;

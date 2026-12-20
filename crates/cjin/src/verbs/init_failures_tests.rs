@@ -26,6 +26,11 @@ fn listing_failures_reports_faults_and_collection_errors() {
             messages: vec!["py:other: collection error".into()],
             ..Default::default()
         }),
+        ("longer root's message", Refused {
+            failed: vec!["py:tests".into()],
+            messages: vec!["py:tests_slow: not mine".into(), "py:tests: mine".into()],
+            ..Default::default()
+        }),
         ("internal fault", Refused {
             failed: vec!["py:tests".into()],
             faulted: vec![("py:tests".into(), "it broke".into())],
@@ -59,6 +64,7 @@ fn listing_failures_reports_faults_and_collection_errors() {
                 && e.contains("the pytest runner's listing failed: py:tests: /nonexistent/python3 is not installed")
                 && e.matches("tool fault:").count() == 1,
             ("collection error", Ok(lines)) => lines == &["the pytest runner's listing failed: py:other: collection error"],
+            ("longer root's message", Ok(lines)) => lines == &["the pytest runner's listing failed: py:tests: mine"],
             ("internal fault", Err(e)) => e.lines().last() == Some("tool fault: internal; slower path: the tests run by their own tool, without Jin"),
             ("fault first", Err(e)) => e.starts_with("4:")
                 && e.lines().last() == Some("tool fault: tool-missing; slower path: /nonexistent/python3 installed, then the same command")
