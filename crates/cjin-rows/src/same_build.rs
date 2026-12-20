@@ -1,6 +1,5 @@
-pub fn same_build(recorded: Option<&str>, running: &str) -> bool {
-    let unread = running.strip_suffix(')').and_then(|rest| rest.rsplit_once(" (")).is_some_and(|(_, id)| id == crate::jin_build::UNREAD);
-    !unread && recorded == Some(running)
+pub fn same_build(recorded: Option<&str>, running: Option<&str>) -> bool {
+    recorded.is_some() && recorded == running
 }
 
 #[cfg(test)]

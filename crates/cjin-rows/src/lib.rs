@@ -1,7 +1,7 @@
 mod is_build_output;
 pub use is_build_output::is_build_output;
 mod exe_digest;
-use exe_digest::exe_digest;
+pub use exe_digest::exe_digest;
 mod jin_build;
 pub use jin_build::jin_build;
 mod same_build;

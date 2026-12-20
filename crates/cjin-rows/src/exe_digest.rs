@@ -1,7 +1,7 @@
 use sha2::{Digest, Sha256};
 use std::io::{self, Read};
 
-pub(crate) fn exe_digest(mut reader: impl Read) -> io::Result<String> {
+pub fn exe_digest(mut reader: impl Read) -> io::Result<String> {
     let mut hasher = Sha256::new();
     let mut buffer = vec![0u8; 1 << 16];
     loop {
