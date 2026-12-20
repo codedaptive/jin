@@ -149,7 +149,7 @@ impl Run<'_> {
             let kind = if file.ends_with('/') {
                 unplaced.insert(case.id.clone());
                 let runner = runners.runner(&config.kind);
-                holder = self.scope.held_by(runner.holder_of(&case), |h| listed_as(&case, h, runner), &mut held);
+                holder = self.scope.held_by(world, runner.holder_of(&case), |h| listed_as(&case, h, runner), &mut held)?;
                 match holder.is_some() || self.scope.target_level(&file).is_some() {
                     true => FileKind::Target,
                     false if unit => FileKind::Product,

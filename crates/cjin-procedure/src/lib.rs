@@ -40,6 +40,9 @@ mod without_pass;
 #[cfg(test)]
 mod git_read_error_tests;
 mod held_by;
+mod held_holder;
+#[cfg(test)]
+mod held_holder_tests;
 mod holder_renewed;
 mod clearable_keys;
 mod holding_keys;

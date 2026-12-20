@@ -245,3 +245,28 @@ fn repository_test_covers_even_the_untouched_zone() {
     assert_eq!(zones, ["zone:a", "zone:b"]);
     assert!(!report.text().contains("through its interface"));
 }
+
+#[test]
+fn wide_zit_skips_a_rit_declared_cargo_target() {
+    let test = "rs:a/test/suite::works";
+    let holder = "a/tests/suite/main.rs";
+    let mut failures = Vec::new();
+    for zone in [None, Some("a")] {
+        let mut repo = Repo::new();
+        repo.states.insert(holder.into(), "1".into());
+        repo.base.insert(holder.into(), "1".into());
+        repo.declared.push((holder.into(), "rit".into()));
+        repo.outcomes.insert(test.into(), "pass".into());
+        repo.inline.insert(test.into(), "a/tests/suite/".into());
+        repo.holders.insert(test.into(), holder.into());
+        repo.edit("a/src.py", "2");
+        repo.ting_fails = Some((Fresh, NotReady(NotReady::Missing)));
+        let (report, result) = repo.prove("zit", zone, false, false);
+        let ran = ran(&report);
+        if result.is_err() || report.wide.is_none() || ran.contains(&test.to_string())
+            || !ran.contains(&"py:a/test_two.py::test_two".to_string()) {
+            failures.push(format!("zone {zone:?}: ran {ran:?}; {result:?}; {}", report.text()));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
