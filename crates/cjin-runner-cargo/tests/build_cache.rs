@@ -185,8 +185,7 @@ fn build_refills_an_interrupted_working_folder() {
     let mut target = PathBuf::new();
     build_before_finish(&top, &state, Some(&sha), Some(&store), |work| target = work.to_path_buf());
     fs::create_dir(&target).unwrap();
-    fs::write(target.join(".cjin-folder"), top.to_str().unwrap()).unwrap();
-    for name in [".cjin-lock", cjin_runner::FILLING, "stray"] {
+    for name in [cjin_runner::FILLING, "stray"] {
         fs::write(target.join(name), []).unwrap();
     }
     let (notes, _) = build_before_finish(&top, &state, Some(&sha), Some(&store), |work| {

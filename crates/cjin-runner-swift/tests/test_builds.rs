@@ -83,6 +83,8 @@ fn hold_preserves_live_slots_and_removes_free_leftovers() {
     file(&old_without_lock, "partial");
     let next = TestBuilds::new(&dir.0, &dir.0, None);
     let next_slot = next.hold("pkg").unwrap();
+    assert!(!old_with_lock.exists());
+    assert!(!old_without_lock.exists());
     drop(next);
     assert!(slot.is_dir());
     assert!(!next_slot.exists());
@@ -108,6 +110,27 @@ fn place_moves_the_slot_into_the_cache_on_drop() {
     assert!(cache.is_dir());
     assert_eq!(fs::metadata(cache.join("product")).unwrap().ino(), inode);
     assert!(!slot.exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn end_call_moves_the_slot_once_and_leaves_the_cache_unchanged() {
+    use std::os::unix::fs::MetadataExt;
+    let dir = Sandbox::new();
+    let commit = "a".repeat(40);
+    let builds = TestBuilds::new(&dir.0, &dir.0, Some(commit.clone()));
+    let slot = builds.hold("pkg").unwrap();
+    file(&slot, "product");
+    let inode = fs::metadata(slot.join("product")).unwrap().ino();
+    builds.place("pkg", &record());
+    let cache = dir.0.join("swift/cache/pkg").join(commit);
+    for _ in 0..2 {
+        builds.end_call();
+        assert!(!slot.exists());
+        assert_eq!(fs::metadata(cache.join("product")).unwrap().ino(), inode);
+        assert_eq!(fs::read(cache.join("product")).unwrap(), b"built");
+    }
+    drop(builds);
 }
 
 #[test]
@@ -233,12 +256,12 @@ fn hold_refills_an_interrupted_slot() {
     first.place("pkg", &record());
     drop(first);
     fs::create_dir(&slot).unwrap();
-    file(&slot, ".cjin-lock");
     file(&slot, FILLING);
     file(&slot, "stray");
 
     let next = TestBuilds::new(&dir.0, &dir.0, Some(commit.clone()));
     let filled = next.hold("pkg").unwrap();
+    assert!(filled.join("product").is_file());
     assert_eq!(fs::read(filled.join("product")).unwrap(), b"built");
     assert!(!filled.join("stray").exists());
     assert!(!filled.join(FILLING).exists());
@@ -278,10 +301,12 @@ fn hold_refills_after_filler_is_killed() {
     }
     child.kill().unwrap();
     assert_eq!(child.wait().unwrap().signal(), Some(9));
+    fs::remove_file(slot.join(".cjin-lock")).unwrap();
     file(&slot, "stray");
     fs::remove_file(blocker).unwrap();
     let next = TestBuilds::new(&dir.0, &dir.0, Some(commit.clone()));
     let filled = next.hold("pkg").unwrap();
+    assert!(filled.join("product").is_file());
     assert_eq!(fs::read(filled.join("product")).unwrap(), b"built");
     assert!(!filled.join("stray").exists());
     assert!(!filled.join("blocker").exists());
