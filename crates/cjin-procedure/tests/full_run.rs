@@ -69,6 +69,30 @@ fn stop_after_launch_keeps_the_stored_failure() {
     assert!(after.answered.iter().any(|(case, answer)| case.id == test && answer.outcome == "fail"), "{}", after.text());
 }
 
+#[test]
+fn a_crash_after_launch_under_full_leaves_no_stored_pass_to_answer() {
+    let mut repo = Repo::new();
+    let test = id("a/test_one.py");
+    repo.outcomes.retain(|name, _| name == &test);
+    repo.edit("a/src.py", "2");
+    let (first, result) = repo.prove("zut", Some("a"), false, false);
+    result.unwrap();
+    assert!(first.ran.iter().any(|run| run.case.id == test && run.outcome == "pass" && !run.result_id.is_empty()), "{}", first.text());
+
+    repo.bounded.push(test.clone());
+    let (full, result) = repo.prove("zut", Some("a"), false, true);
+    assert!(result.unwrap().launched > 0, "{}", full.text());
+    assert!(full.pending.iter().any(|(case, _)| case.id == test), "{}", full.text());
+    let remaining = repo.store.observations_of(std::slice::from_ref(&test)).unwrap();
+
+    repo.bounded.clear();
+    let (after, result) = repo.prove("zut", Some("a"), false, false);
+    result.unwrap();
+    assert!(!after.receipts.iter().any(|line| line.contains("zone:a zut") && line.contains("holds")), "{}", after.text());
+    assert!(ran(&after).contains(&test) || after.answered.iter().any(|(case, answer)| case.id == test && answer.outcome != "pass"), "{}", after.text());
+    assert!(remaining.is_empty(), "{}", full.text());
+}
+
 fn results_on_other_code_stay(cannot_judge: bool) {
     let mut repo = Repo::new();
     let test = id("a/test_one.py");
@@ -138,6 +162,7 @@ fn receipt_resting_on_a_replaced_result_no_longer_answers() {
     result.unwrap();
     let held_line = format!("receipt {} holds", &receipt_id[..receipt_id.len().min(12)]);
     assert!(!after.receipts.iter().any(|line| line.contains(&held_line)), "{}", after.text());
+    assert!(!after.findings.iter().any(|line| line.contains(&receipt_id[..12]) && line.contains("written")), "{}", after.text());
     assert!(after.findings.iter().any(|line| line.contains(&receipt_id[..12]) && line.contains("no longer holds") && line.contains("is no longer stored")), "{}", after.text());
 }
 

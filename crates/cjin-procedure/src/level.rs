@@ -55,7 +55,7 @@ impl Run<'_> {
         let read = if stored.to_run.is_empty() {
             Vec::new()
         } else {
-            self.run_files(&stored.to_run, &stored.estimates, stored.candidates, &stored.claims, report)?
+            self.run_files(&stored.to_run, &stored.estimates, stored.candidates, &stored.claims, stored.holding, report)?
         };
         if self.scope.full {
             report.findings.extend(report.ran[ran..].iter().filter_map(|r| {
@@ -182,6 +182,7 @@ impl Run<'_> {
         if !wide.is_empty() {
             let wide = crate::stored::stored(self.world, &self.scope, ROOT, level, &changed, wide, &files, true)?;
             stored.prior.extend(wide.prior);
+            stored.holding.extend(wide.holding);
             stored.answered.extend(wide.answered);
             stored.to_run.extend(wide.to_run);
             stored.estimates.extend(wide.estimates);
@@ -203,9 +204,11 @@ impl Run<'_> {
     }
 
     fn run_files(&mut self, to_run: &[(TestCase, Vec<String>)], durations: &[Option<i64>], candidates: BTreeSet<String>,
-        claims: &BTreeMap<String, Vec<Row>>, report: &mut Report) -> Result<Vec<(TestCase, String)>, String> {
+        claims: &BTreeMap<String, Vec<Row>>, mut holding: BTreeMap<String, Vec<String>>, report: &mut Report,
+    ) -> Result<Vec<(TestCase, String)>, String> {
         let world = self.world;
         let mut launch = Launch {
+            holding: to_run.iter().filter_map(|(case, _)| holding.remove_entry(&case.id)).collect(),
             per_case: world.config.feedback.per_case.iter().cloned().collect(), candidates, left_out: self.scope.left_out.clone(),
             left_out_folders: self.scope.left_out_folders.clone(), replacing: self.scope.full,
             saved: report.ran.iter().map(|r| r.result_id.clone()).filter(|id| !id.is_empty()).collect(),
