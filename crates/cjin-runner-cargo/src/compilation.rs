@@ -55,7 +55,6 @@ impl Compilation {
         Ok(units)
     }
 
-    /// Rustc writes the .d beside the original, before Cargo publishes a bin or example.
     pub(super) fn owns(&self, path: &Path) -> bool {
         if path.extension().is_none_or(|ext| ext != "d") {
             return false;
@@ -64,6 +63,10 @@ impl Compilation {
             return true;
         }
         let Some(stem) = path.file_stem().and_then(|p| p.to_str()) else { return false };
+        if self.message["target"]["kind"][0] == "custom-build" {
+            let name = self.message["target"]["name"].as_str().unwrap_or("").replace('-', "_");
+            return path.parent() == self.image.parent() && (stem == name || suffix(stem, &name).is_some());
+        }
         if let Some((_, name)) = product(&self.message) {
             let name = name.replace('-', "_");
             return stem == name || suffix(stem, &name).is_some();
