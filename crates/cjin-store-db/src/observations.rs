@@ -54,6 +54,14 @@ impl Observations for Database {
             .map_err(|e| self.failure("output_for", e))?
     }
 
+    fn outcome_of(&self, id: &str) -> Result<Option<String>, String> {
+        self.read("outcome_of", |store| {
+            let which = eq("observations", "id", id);
+            let rows = store.query("observations", Some(&which), &[], None, None).map_err(Db::kit)?;
+            Ok(rows.first().map(|row| text_of(row, "outcome")))
+        }).map_err(|e| self.failure("outcome_of", e))
+    }
+
     fn save_runs(&self, runs: &[SavedRun]) -> Result<Vec<String>, String> {
         self.save_runs_made_with(runs, "", &[])
     }

@@ -52,6 +52,26 @@ fn failure_output_belongs_to_its_result_even_after_a_later_run() {
 }
 
 #[test]
+fn outcome_by_id() {
+    both(|db| {
+        for (key, outcome, expected) in [
+            ("skip", SKIPPED, SKIPPED),
+            ("pass", "pass", "pass"),
+            ("fail", "fail", "fail"),
+        ] {
+            let mut saved = run(key, outcome, &[]);
+            if key == "pass" { saved.output = ""; }
+            let id = db.save_run(&saved).unwrap();
+            assert_eq!(db.outcome_of(&id), Ok(Some(expected.into())));
+        }
+        let id = db.save_run(&run("forgotten", "error", &[])).unwrap();
+        db.forget_test("a", &["forgotten".into()]).unwrap();
+        assert_eq!(db.outcome_of(&id), Ok(Some("error".into())));
+        assert_eq!(db.outcome_of("unknown"), Ok(None));
+    });
+}
+
+#[test]
 fn forget_only_selected_keys() {
     both(|db| {
         for (key, outcome) in [("k", "pass"), ("k", "error"), ("other", "fail")] {
