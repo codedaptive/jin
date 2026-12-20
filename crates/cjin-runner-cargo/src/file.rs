@@ -18,16 +18,14 @@ impl Cargo<'_> {
         self.prepare(root, &known)?;
         let build = self.build_with_dep_info(root, "build-timeout")?;
         let doc = if kind == "doc" {
-            let (names, launch) = self.doc_build(root, &build, "build-timeout")?;
-            let (env, package) = launch.map_err(|gap| RunError::unknown(&format!("{}: {gap}", case.id)))?;
-            Some((env, names, package))
+            Some(self.doc_build(root, &build, "build-timeout")?)
         } else {
             None
         };
         let shared = self.access.read().unwrap_or_else(|e| e.into_inner());
-        if doc.is_some() {
+        if let Some(doc) = &doc {
             let mut outputs = self.outputs.lock().unwrap_or_else(|e| e.into_inner());
-            if build.unknown.is_some() {
+            if doc.unknown || build.unknown.is_some() {
                 outputs.unknown.insert(case.id.clone(), format!("{root}/doc/{target}"));
             } else {
                 outputs.unknown.remove(&case.id);
@@ -35,7 +33,7 @@ impl Cargo<'_> {
         }
         let mut members = self.harness_graph(&build, root, kind, target)?;
         members.extend(build_level_rows(ctx, root));
-        let (program, runs, cwd, env) = if let Some((env, doc_names, package)) = doc {
+        let (program, runs, cwd, env) = if let Some(DocBuild { env, names: doc_names, package, .. }) = doc {
             let manifest = ctx.evaluator.top().join(root).join("Cargo.toml").to_string_lossy().into_owned();
             let mut args = ["test", "--doc", "--manifest-path", &manifest, "-p", &package, "--"].map(String::from).to_vec();
             args.extend(doctest::selector(&doc_names, name)?);

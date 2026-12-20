@@ -5,6 +5,9 @@ pub(super) fn key(message: &Value, top: &Path, target: &Path) -> String {
     let mut stable = message.clone();
     if let Some(fields) = stable.as_object_mut() {
         fields.remove("fresh");
+        if let Some(files) = fields.get_mut("filenames").and_then(Value::as_array_mut) {
+            omit_published_archive(files);
+        }
     }
     let mut text = stable.to_string();
     for (folder, label) in [(target, "$TARGET"), (top, "$TOP")] {
@@ -18,6 +21,15 @@ pub(super) fn key(message: &Value, top: &Path, target: &Path) -> String {
         }
     }
     format!("{}linked-unit:{text}", cjin_store::CARGO_EVIDENCE)
+}
+
+fn omit_published_archive(files: &mut Vec<Value>) {
+    let [Value::String(original), Value::String(published), rest @ ..] = files.as_slice() else { return };
+    if published.ends_with(".rlib") && rest.iter().filter_map(Value::as_str).any(|p| {
+        p.ends_with(".rmeta") && Path::new(p).with_extension("rlib") == Path::new(original)
+    }) {
+        files.remove(1);
+    }
 }
 
 #[cfg(test)]
