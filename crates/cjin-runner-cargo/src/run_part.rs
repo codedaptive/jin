@@ -7,18 +7,25 @@ impl Cargo<'_> {
         started: std::time::SystemTime, command: Command, known: BTreeSet<String>, names: &[&str],
     ) -> Result<Vec<TestRun>, RunError> {
         let (run, code, stop) = self.run_prepared(shared, cases, started, command, known, names)?;
-        let verdicts = cjin_outcome::cargo_file(code, &run.output, names);
         if cases.len() == 1 {
             return Ok(vec![run]);
         }
-        if let Some(verdicts) = verdicts {
-            Ok(verdicts.into_iter().map(|(outcome, output)| TestRun {
-                reason: Some(Reason::Reported),
-                duration_ms: run.duration_ms / cases.len() as i64, outcome, output, why: String::new(), ..run.clone()
-            }).collect())
-        } else {
-            Err(unfinished(&run, stop, cases, names))
+        match cjin_outcome::cargo_file(code, &run.output, names) {
+            Some(verdicts) => Ok(completed(run, cases.len(), verdicts)),
+            None => Err(unfinished(&run, stop, cases, names)),
         }
+    }
+}
+
+fn completed(mut run: TestRun, count: usize, verdicts: Result<Vec<(String, String)>, String>) -> Vec<TestRun> {
+    run.duration_ms /= count as i64;
+    match verdicts {
+        Ok(rows) => rows.into_iter().map(|(outcome, output)| TestRun {
+            reason: Some(Reason::Reported), outcome, output, why: String::new(), ..run.clone()
+        }).collect(),
+        Err(why) => vec![TestRun {
+            reason: Some(Reason::Unclear), outcome: "error".into(), why, ..run
+        }; count],
     }
 }
 
