@@ -22,6 +22,12 @@ pub(crate) fn merge_attempt(mut met: Report, error: Option<String>, ok: bool, re
     }
     report.slower_paths = met.slower_paths;
     report.faults = met.faults;
+    if let Some(first) = met.refusal {
+        report.refusal = Some(match report.refusal.take() {
+            Some(second) if first != second => format!("{first}\n{second}"),
+            _ => first,
+        });
+    }
     for finding in met.findings {
         if !report.findings.contains(&finding) {
             report.findings.push(finding);

@@ -70,6 +70,10 @@ mod not_shown_tests;
 mod path_of;
 mod picked_input;
 mod proved;
+#[macro_use]
+mod ting_finding;
+#[cfg(test)]
+mod ting_finding_tests;
 mod prove;
 mod proven;
 mod ran_left_out;

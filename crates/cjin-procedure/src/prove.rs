@@ -83,7 +83,8 @@ pub fn prove_within(world: &World, ask: &Ask, report: &mut Report, bound: &Bound
         Err(reason) => fallback(reason.to_string(), false, None, report),
         Ok(()) => match attempt(world, &missing, bound, ask, None, false, None, report) {
             Err(error) if error.starts_with(TING) => {
-                let met = std::mem::take(report);
+                let mut met = std::mem::take(report);
+                met.findings.retain(|line| !crate::ting_finding::ting_finding(line));
                 let result = fallback(error[TING.len()..].to_string(), false, None, report);
                 crate::merge_attempt::merge_attempt(met, None, result.is_ok(), report);
                 result
@@ -179,7 +180,7 @@ impl Run<'_> {
         let nodes = self.nodes();
         let mut reaches = BTreeMap::new();
         if self.scope.wide.is_none() && !self.scope.zones.is_empty() {
-            report.findings.push("Ting cannot yet tell whether the change reaches a zone's public interface.".into());
+            report.findings.push(ting_text!(reach).into());
         }
         for (id, levels) in &nodes {
             for level in levels {

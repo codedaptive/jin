@@ -436,7 +436,7 @@ impl Scope {
             remarks.extend(reach.remarks());
             self.reach.insert(set, reach);
         }
-        findings.extend(remarks.into_iter().map(|remark| format!("Ting: {remark}")));
+        findings.extend(remarks.into_iter().map(|remark| format!("{}{remark}", ting_text!(prefix))));
         Ok(())
     }
 

@@ -4,8 +4,14 @@ use cjin_report::Report;
 
 #[test]
 fn stop_ending_distinguishes_stops_from_unreadiness() {
+    let mut bounded = Report { total_unknown: true, not_run: vec!["old".into()], ..Report::default() };
+    assert!(stop_ending("status was stopped at the bound", &mut bounded));
+    assert_eq!(bounded.exit, 4);
+    assert_eq!(bounded.faults, [cjin_cases::ToolFault::new("no-progress", "a longer --within, or none")]);
+    assert_eq!(bounded.refusal.as_deref(), Some("the bound passed before the first test could be launched; 0 test runs started. status was stopped at the bound\ntool fault: no-progress; slower path: a longer --within, or none"));
+    assert!(!bounded.total_unknown);
+    assert!(bounded.not_run.is_empty());
     for (reason, expected) in [
-        ("status was stopped at the bound", Some("the bound passed before the first test could be launched; 0 test runs started. status was stopped at the bound")),
         ("ended because Jin was told to stop", Some("Jin was told to stop; 0 runs ended. Run the same command again to do the work. ended because Jin was told to stop")),
         ("was stopped at the bound because Jin was told to stop", Some("Jin was told to stop; 0 runs ended. Run the same command again to do the work. was stopped at the bound because Jin was told to stop")),
         ("Ting is still building its index", None),

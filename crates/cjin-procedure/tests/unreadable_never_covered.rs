@@ -121,7 +121,8 @@ fn bound_after_unusable_receipt_does_not_restart_wide() {
     assert!(repo.said.lock().unwrap().iter().any(|line| line.contains("store read deadline passed")));
     assert!(!report.wide_store, "{}", report.text());
     assert!(proved.is_ok(), "{proved:?}; {}", report.text());
-    assert_eq!(report.exit, 5, "{}", report.text());
+    assert_eq!(report.exit, 4, "{}", report.text());
+    assert!(report.faults.iter().any(|fault| fault.reason == "no-progress"), "{}", report.text());
 }
 
 #[test]
