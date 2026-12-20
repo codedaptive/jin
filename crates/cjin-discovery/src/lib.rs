@@ -10,6 +10,8 @@ use cjin_rows::Row;
 use cjin_rows::{ABSENT, WT};
 use cjin_runner::{ListingError, Runner};
 use cjin_store::Store;
+use std::time::Duration;
+
 #[derive(Default, Debug)]
 pub struct Refused {
     pub failed: Vec<String>,
@@ -17,11 +19,11 @@ pub struct Refused {
     pub pending: Vec<(TestCase, Vec<String>)>,
     pub messages: Vec<String>,
     pub findings: Vec<String>,
-    pub fatal: Option<String>,
+    pub fatal: Option<(String, String)>,
     pub store: Option<String>,
     pub visited: Vec<String>,
     pub stopped: Option<(String, String)>,
-    pub untraced: bool,
+    pub untraced: Option<Duration>,
 }
 
 pub fn discover_all<'a>(
@@ -30,6 +32,7 @@ pub fn discover_all<'a>(
     prebuild: &dyn Fn(&[String]),
     current: &dyn Fn(&Row) -> String,
     db: &(dyn Store + Sync),
+    clock: &(dyn Fn() -> Duration + Sync),
 ) -> Result<(Vec<TestCase>, Vec<String>, Vec<String>, Refused), String> {
     let missing = MissingStore::new(db);
     let db: &(dyn Store + Sync) = &missing;
@@ -78,7 +81,7 @@ pub fn discover_all<'a>(
                                 },
                                 None => error,
                             };
-                            refused.fatal.get_or_insert_with(|| listing_cause(cause));
+                            refused.fatal.get_or_insert_with(|| (source.clone(), listing_cause(cause)));
                             continue;
                         }
                         Err(stop @ ListingError::Pending { .. }) if stop.stopped() => {
@@ -89,7 +92,9 @@ pub fn discover_all<'a>(
                             break 'walk;
                         }
                         Err(ListingError::Pending { message, mut tests, tracer_fault }) => {
-                            refused.untraced |= tracer_fault;
+                            if tracer_fault {
+                                refused.untraced.get_or_insert_with(clock);
+                            }
                             refused.failed.push(source.clone());
                             let stored = db.inventories_of(&source)?;
                             let mut known = stored.clone();
