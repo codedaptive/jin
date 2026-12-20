@@ -27,7 +27,7 @@ impl Cargo<'_> {
     }
 
     pub(super) fn learn_inputs(&self, run: &mut TestRun, cases: &[&TestCase], root: &str, new: &BTreeSet<String>) -> Result<(), RunError> {
-        built_from(run, root, self.program_inputs(new));
+        built_from(run, root, self.program_inputs(root, new));
         if let Err(error) = self.prepare(root, new) {
             let reason = match error {
                 RunError::Pending { message, .. } | RunError::Fatal(message) => message,
@@ -43,7 +43,7 @@ impl Cargo<'_> {
         Ok(())
     }
 
-    fn program_inputs(&self, programs: &BTreeSet<String>) -> Vec<Row> {
+    fn program_inputs(&self, root: &str, programs: &BTreeSet<String>) -> Vec<Row> {
         let mut rows = Vec::new();
         for program in programs {
             let outputs = self.outputs.lock().unwrap_or_else(|e| e.into_inner());
@@ -56,7 +56,9 @@ impl Cargo<'_> {
                 }
             }
             let Some(owner) = program.rsplitn(3, '/').nth(2) else { continue };
-            rows.extend(cargo_graph(self, owner, Compilation::Product { dev: false }, None).map(|(graph, _)| graph).unwrap_or_default());
+            rows.extend(self.workspace_meta(root)
+                .and_then(|meta| cargo_graph(self, &meta, owner, Compilation::Product { dev: false }, None))
+                .map(|(graph, _)| graph).unwrap_or_default());
             rows.extend(build_level_rows(&self.ctx, owner));
         }
         rows

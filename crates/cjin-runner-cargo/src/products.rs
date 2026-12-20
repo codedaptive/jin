@@ -81,14 +81,14 @@ impl Producer {
     }
 
     pub(super) fn compiled(&self, runner: &Cargo) -> Result<Vec<Row>, ProducerError> {
-        let (mut rows, _) = cargo_graph(runner, &self.root, Compilation::Product { dev: self.dev }, self.links.as_ref())?;
+        let meta = runner.metadata_of(&self.workspace)?;
+        let (mut rows, _) = cargo_graph(runner, &meta, &self.root, Compilation::Product { dev: self.dev }, self.links.as_ref())?;
         rows.extend(self.linked.iter().cloned());
         rows.extend(build_level_rows(&runner.ctx, &self.root));
         let evaluator = runner.ctx.evaluator;
         if let Some(path) = self.source.as_ref().and_then(|p| p.strip_prefix(evaluator.top()).ok()) {
             rows.push(evaluator.now(WT, &path.to_string_lossy().replace('\\', "/")));
         }
-        let meta = runner.workspace_meta(&self.root)?;
         let target = Path::new(meta["target_directory"].as_str().ok_or_else(|| "missing target directory".to_owned())?);
         for info in &self.info {
             if let Some(read) = rows_from_dep_info(info, &self.workspace, target, evaluator, runner.ctx.tracked)? {

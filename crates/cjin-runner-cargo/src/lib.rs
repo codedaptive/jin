@@ -138,6 +138,7 @@ mod run_bin;
 mod sweep_bin;
 mod validated_copy;
 mod workspace_meta;
+mod metadata_of;
 mod workspace;
 mod workspace_packages;
 mod off_by_default;

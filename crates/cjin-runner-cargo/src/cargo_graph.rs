@@ -12,10 +12,9 @@ pub(super) enum Compilation {
     Product { dev: bool },
 }
 
-pub(super) fn cargo_graph(runner: &Cargo, root: &str, unit: Compilation, links: Option<&BTreeSet<String>>)
+pub(super) fn cargo_graph(runner: &Cargo, meta: &Value, root: &str, unit: Compilation, links: Option<&BTreeSet<String>>)
     -> Result<(Vec<Row>, bool), String> {
     let dev = !matches!(unit, Compilation::Product { dev: false });
-    let meta = runner.workspace_meta(root)?;
     let packages = meta["packages"].as_array().cloned().unwrap_or_default();
     let local: Vec<&Value> = packages.iter().filter(|p| p["source"].is_null()).collect();
     let dir_of = |p: &Value| Path::new(p["manifest_path"].as_str().unwrap_or("")).parent().map(Path::to_path_buf);
@@ -28,7 +27,7 @@ pub(super) fn cargo_graph(runner: &Cargo, root: &str, unit: Compilation, links: 
         .into_iter()
         .flatten()
         .any(|t| t["kind"].as_array().is_some_and(|k| k.iter().any(|k| k == "lib" || k == "proc-macro")));
-    let reached = dependencies(&meta, root_pkg, dev);
+    let reached = dependencies(meta, root_pkg, dev);
     let local_dirs: Vec<String> = local.iter().filter_map(|p| dir_of(p)).filter_map(|d| rel(runner, &d)).collect();
     let mut rows = Vec::new();
     for pkg in local.iter().filter(|p| reached.contains(p["id"].as_str().unwrap_or(""))) {
