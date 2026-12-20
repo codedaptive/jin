@@ -50,6 +50,20 @@ fn receipt_never_counts_ignored_and_only_a_stored_pass_spares_it_when_asked() {
 }
 
 #[test]
+fn asked_ignored_without_a_pass_runs_though_nothing_changed() {
+    let mut repo = fixture();
+    repo.base = repo.states.clone();
+    let first = prove(&repo, true);
+    assert_eq!(first.exit, 0, "{}", first.text());
+    assert!(!ran(&first).contains(&LIVE.to_string()), "{}", first.text());
+    assert!(repo.store.latest_receipt("zone:a", "zut").unwrap().is_some());
+    repo.include_ignored = true;
+    let asked = prove(&repo, false);
+    assert_eq!(ran(&asked), [LIVE], "{}", asked.text());
+    assert!(asked.receipts.is_empty(), "{}", asked.text());
+}
+
+#[test]
 fn failure_is_stored_as_error_and_only_blocks_when_asked() {
     let mut repo = fixture();
     prove(&repo, true);

@@ -29,6 +29,8 @@ mod failure_tests;
 mod file_present;
 mod forget_reached;
 mod git_read_error;
+mod visit_quiet;
+mod without_pass;
 #[cfg(test)]
 mod git_read_error_tests;
 mod header_declaration;

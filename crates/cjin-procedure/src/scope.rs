@@ -135,16 +135,7 @@ impl Scope {
         scope.root = !levels.is_empty() && (ask.full || !scope.moved.is_empty() || scope.moved_since_receipt(world, ROOT, &levels)?);
         let nothing = scope.zones.is_empty() && !scope.root;
         let unsettled = if nothing { scope.unsettled_in(world, &quiet, !levels.is_empty())? } else { Vec::new() };
-        let failing: Vec<String> = quiet.iter().filter(|zone| unsettled.iter().any(|case| scope.near(zone, case))).cloned().collect();
-        if !failing.is_empty() {
-            findings.push(format!(
-                "{} zones with no changed file hold a stored result that is not a pass; they are visited, so a failure that still \
-                 answers for their code is checked.", failing.len()
-            ));
-        }
-        scope.zones = candidates.iter().filter(|id| scope.zones.contains(id) || failing.contains(id)).cloned().collect();
-        let untouched = quiet.len() - failing.len();
-        scope.root |= !levels.is_empty() && !unsettled.is_empty();
+        let untouched = crate::visit_quiet::visit_quiet(world, ask, &mut scope, candidates, &quiet, &unsettled, findings)?;
         for id in scope.zones.clone() {
             for level in scope.zone_levels.clone() {
                 let changed = scope.changed_at(world, &id, &level, &base)?;
