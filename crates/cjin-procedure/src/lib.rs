@@ -34,7 +34,6 @@ mod failure;
 #[cfg(test)]
 mod failure_tests;
 mod file_present;
-mod forget_reached;
 mod git_read_error;
 mod visit_quiet;
 mod without_pass;
@@ -74,6 +73,7 @@ mod not_shown_tests;
 mod note_stop;
 #[cfg(test)]
 mod note_stop_tests;
+mod outcome_change;
 mod path_of;
 mod picked_input;
 mod proved;
@@ -103,6 +103,7 @@ mod stored_result;
 mod spare;
 mod spareable;
 mod split;
+mod split_saved;
 mod stop;
 mod stop_of;
 #[cfg(test)]
@@ -129,6 +130,7 @@ mod left_out_folders;
 #[cfg(test)]
 mod left_out_folders_tests;
 mod undeclared_test_file;
+mod unjudged_prior;
 mod unknown_level;
 #[cfg(test)]
 mod unknown_level_tests;

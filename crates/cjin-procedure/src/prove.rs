@@ -22,6 +22,8 @@ pub(crate) enum Decision {
 }
 
 pub(crate) struct Run<'a> {
+    pub saved: BTreeSet<String>,
+    pub told: BTreeSet<String>,
     bound: &'a BoundedRows<'a>,
     pub missing: &'a MissingStore<'a>,
     pub world: &'a World<'a>,
@@ -120,6 +122,8 @@ fn attempt(
         unsettled.retain(|test| !ignored.contains(test));
     }
     let mut run = Run {
+        saved: BTreeSet::new(),
+        told: BTreeSet::new(),
         bound,
         ignored,
         missing,
@@ -169,7 +173,6 @@ impl Run<'_> {
 
     fn walk(&mut self, report: &mut Report) -> Result<(), String> {
         let nodes = self.nodes();
-        let mut reaches = BTreeMap::new();
         if self.scope.wide.is_none() && !self.scope.zones.is_empty() {
             report.findings.push("Ting cannot yet tell whether the change reaches a zone's public interface.".into());
         }
@@ -182,8 +185,9 @@ impl Run<'_> {
                     self.left.entry((id.clone(), level.clone())).or_default().extend(omitted.iter().map(|(_, path)| path.clone()));
                     report.left_out.extend(omitted);
                     let changed = self.scope.changed.get(&(id.clone(), level.clone())).map(|c| c.files.clone()).unwrap_or_default();
-                    reaches.insert((id.clone(), level.clone()), picked.uncertain.keys().cloned().collect());
-                    let left = spare_unlisted(self.world, &self.scope, id, picked, &self.unsettled, self.ask.include_ignored, &changed, &mut report.findings)?;
+                    let left = if self.scope.full { Vec::new() } else {
+                        spare_unlisted(self.world, &self.scope, id, picked, &self.unsettled, self.ask.include_ignored, &changed, &mut report.findings)?
+                    };
                     self.spared.insert((id.clone(), level.clone()), left);
                 }
                 self.decided.insert((id.clone(), level.clone()), decision);
@@ -203,13 +207,6 @@ impl Run<'_> {
         self.list(&borrowed, report)?;
         report_ignored(self, report)?;
         self.check_placement()?;
-        if !self.ask.include_ignored {
-            for (id, level, picked) in &picks {
-                let key = (id.clone(), level.clone());
-                let changed = self.scope.changed.get(&key).map(|c| c.files.as_slice()).unwrap_or_default();
-                self.forget_reached(picked, &reaches[&key], changed, id, level)?;
-            }
-        }
         if !self.scope.wide_store && self.missing.unusable() {
             return Ok(());
         }
@@ -224,7 +221,7 @@ impl Run<'_> {
         let failing = failing(world, &self.scope, id, level, &changed, &self.unsettled)?;
         if let Some(receipt) = world.store.receipt_for(id, level, &code).map_err(|e| format!("4:{e}"))? {
             let left = crate::left_by::left_by(&receipt, &now);
-            match broken(world, &receipt)? {
+            match broken(world, self.missing, &receipt)? {
                 None if !unrun.is_empty() => {
                     report.findings.push(format!(
                         "{id} {level}: receipt {} does not answer for {} ignored tests without a stored pass; they are picked.",
@@ -242,9 +239,11 @@ impl Run<'_> {
                         &receipt.id()[..12], left.join(", ")
                     ));
                 }
-                None if (self.ask.full || self.scope.wide.is_some()) && !receipt.complete => {
-                    let run = if self.ask.full { "a full run" } else { "a full set" };
-                    report.findings.push(format!("{id} {level}: receipt {} stands only for the tests it holds; {run} does not trust it.", &receipt.id()[..12]));
+                None if self.ask.full => {
+                    report.findings.push(format!("{id} {level}: receipt {} does not answer a full run; every test it holds runs again.", &receipt.id()[..12]));
+                }
+                None if self.scope.wide.is_some() && !receipt.complete => {
+                    report.findings.push(format!("{id} {level}: receipt {} stands only for the tests it holds; a full set does not trust it.", &receipt.id()[..12]));
                 }
                 None => {
                     let rid = receipt.id();

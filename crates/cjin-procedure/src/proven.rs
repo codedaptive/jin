@@ -20,7 +20,7 @@ pub fn proven_on_clock(
     let missing = MissingStore::new(world.store);
     let bounded = BoundedRows::new(world.rows, clock, CHECK_BUDGET);
     let world = &World { store: &missing, rows: &bounded, ..*world };
-    let result = check_receipts(world, level, zone, report, &bounded);
+    let result = check_receipts(world, &missing, level, zone, report, &bounded);
     report.check_deadline = bounded.deadline();
     if let Some(line) = missing.said() {
         (world.say)(&line);
@@ -29,7 +29,7 @@ pub fn proven_on_clock(
 }
 
 fn check_receipts(
-    world: &World, level: &str, zone: Option<&str>, report: &mut Report, bounded: &BoundedRows<'_>,
+    world: &World, store: &MissingStore, level: &str, zone: Option<&str>, report: &mut Report, bounded: &BoundedRows<'_>,
 ) -> Result<(), String> {
     let ask = Ask { level: level.to_string(), zone: zone.map(String::from), base: "HEAD".into(), full: true, ..Ask::default() };
     let scope = Scope::for_receipts(world, &ask)?;
@@ -57,7 +57,7 @@ fn check_receipts(
             bounded.at(id, word);
             let receipt = world.store.receipt_for(id, word, &code).map_err(|e| format!("4:{e}"))?;
             let mut why = match &receipt {
-                Some(receipt) => broken(world, receipt)?.or_else(|| {
+                Some(receipt) => broken(world, store, receipt)?.or_else(|| {
                     let left = crate::left_by::left_by(receipt, &now);
                     (!left.is_empty()).then(|| format!("left out tests in {}", left.join(", ")))
                 }).map(|why| format!(": its receipt no longer holds ({why})")),

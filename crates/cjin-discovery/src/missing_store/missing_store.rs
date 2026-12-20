@@ -1,4 +1,5 @@
-use cjin_store::{Store, Unusable};
+use cjin_store::{Observation, Store, Unusable};
+use std::collections::HashMap;
 use std::sync::{Mutex, PoisonError};
 
 pub struct MissingStore<'a> {
@@ -10,6 +11,10 @@ pub struct MissingStore<'a> {
 impl<'a> MissingStore<'a> {
     pub fn new(inner: &'a (dyn Store + Sync)) -> Self {
         Self { inner, unusable: Mutex::new(None), unread: Mutex::new(None) }
+    }
+
+    pub fn observations_checked(&self, tests: &[String]) -> Option<HashMap<(String, String), Vec<Observation>>> {
+        self.read(|store| store.observations_of(tests).map(Some))
     }
 
     pub(super) fn read<T: Default>(&self, read: impl FnOnce(&(dyn Store + Sync)) -> Result<T, String>) -> T {

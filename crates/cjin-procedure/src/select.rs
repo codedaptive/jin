@@ -13,7 +13,6 @@ pub(crate) struct Selection {
     pub all: Option<String>,
     pub files: BTreeMap<String, Vec<String>>,
     pub uncertain: BTreeMap<String, Vec<String>>,
-    pub ignored: BTreeSet<String>,
     pub failure_holds: BTreeMap<String, bool>,
     pub ids: BTreeMap<String, Vec<String>>,
     pub absent: BTreeMap<String, (String, Vec<String>)>,
@@ -133,9 +132,7 @@ pub(crate) fn select(world: &World, scope: &Scope, id: &str, level: &str, change
         if deletion == Some(owner) {
             continue;
         }
-        if !include && ignored.contains(&test) {
-            picked.ignored.insert(test);
-        } else {
+        if include || !ignored.contains(&test) {
             Selection::add(&mut picked.ids, &test, why);
         }
     }

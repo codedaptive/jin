@@ -1,6 +1,47 @@
 use super::MissingStore;
-use cjin_store::Unusable;
+use cjin_store::{Observations, SavedRun, Unusable};
 use store_memory::Memory;
+
+#[test]
+fn save_runs_replacing_by_store_state() {
+    let memory = Memory::default();
+    let store = MissingStore::new(&memory);
+    let run = |outcome| SavedRun {
+        test: "t", key: "k", rows: &[], duration_ms: 1, platform: "local",
+        outcome, output: "", caller: "", group: None,
+    };
+    let replaced = [("t".into(), vec!["k".into()])];
+    assert_eq!(store.save_run(&run("fail")).unwrap(), "1");
+    assert_eq!(store.save_runs_replacing(&[run("pass")], &replaced).unwrap(), ["2"]);
+    let observations = store.observations_of(&["t".into()]).unwrap();
+    let active = &observations[&("t".into(), "k".into())];
+    assert_eq!(active.iter().map(|obs| obs.id.as_str()).collect::<Vec<_>>(), ["2"]);
+
+    store.read::<()>(|_| Err(format!("lookup: {}", Unusable::new("deadline"))));
+    assert_eq!(store.save_runs_replacing(&[run("pass")], &replaced).unwrap(), [""]);
+}
+
+#[test]
+fn observations_checked_by_store_state() {
+    let memory = Memory::default();
+    let store = MissingStore::new(&memory);
+    let tests = ["t".into()];
+    store.save_run(&SavedRun {
+        test: "t", key: "k", rows: &[], duration_ms: 1, platform: "local",
+        outcome: "pass", output: "", caller: "", group: None,
+    }).unwrap();
+    let records = store.observations_checked(&tests).unwrap();
+    let found = &records[&("t".into(), "k".into())];
+    assert_eq!(found.iter().map(|r| (r.id.as_str(), r.outcome.as_str())).collect::<Vec<_>>(), [("1", "pass")]);
+    assert!(store.observations_checked(&["other".into()]).unwrap().is_empty());
+    store.read::<()>(|_| Err(Unusable::new("offline").to_string()));
+    assert!(store.observations_checked(&tests).is_none());
+
+    let expired = Memory::default().with_deadline(cjin_store::Deadline::new(std::time::Duration::ZERO));
+    let failed = MissingStore::new(&expired);
+    assert!(failed.observations_checked(&tests).is_none());
+    assert!(failed.said().unwrap().contains("observations_of"));
+}
 
 #[test]
 fn unusable_reason_latches_on_read() {

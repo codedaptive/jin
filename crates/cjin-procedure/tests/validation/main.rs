@@ -23,7 +23,8 @@ fn a_large_store_is_checked_within_the_deadline() {
         output: "", caller: "prove", group: None,
     }).collect();
     repo.store.save_runs(&runs).unwrap();
-    let (report, result) = repo.prove("zut", Some("a"), false, true);
+    repo.edit("a/test_one.py", "2");
+    let (report, result) = repo.prove("zut", Some("a"), false, false);
     result.unwrap();
     assert_eq!(report.answered.len(), 20_000, "{}", report.text());
     let answered: std::collections::BTreeSet<&str> = report.answered.iter().map(|(case, _)| case.id.as_str()).collect();

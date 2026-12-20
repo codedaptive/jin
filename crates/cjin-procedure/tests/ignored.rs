@@ -1,7 +1,7 @@
 // codechi:test rit
 mod stand_ins;
 use cjin_report::Report;
-use cjin_store::Receipts;
+use cjin_store::{Observations, Receipts};
 use stand_ins::{ran, Repo};
 
 const LIVE: &str = "py:a/test_one.py::test_one";
@@ -86,34 +86,34 @@ fn failure_is_stored_as_error_and_only_blocks_when_asked() {
     assert!(asked.answered.iter().any(|(case, answer)| case.id == LIVE && answer.outcome == "error"));
 }
 
-#[test]
-fn unasked_reach_forgets_the_pass_but_a_plan_does_not() {
-    let mut repo = fixture();
-    repo.reads.insert(LIVE.into(), Vec::new());
-    repo.include_ignored = true;
-    assert!(ran(&prove(&repo, true)).contains(&LIVE.into()));
-    repo.include_ignored = false;
-    repo.edit("a/src.py", "3");
-    repo.prove("zut", Some("a"), true, false).1.unwrap();
-    repo.edit("a/src.py", "2");
-    repo.include_ignored = true;
-    assert_eq!(prove(&repo, false).receipts.len(), 1);
-    repo.edit("a/src.py", "3");
-    repo.include_ignored = false;
-    let unasked = prove(&repo, false);
-    assert!(!ran(&unasked).contains(&LIVE.into()));
-    assert_eq!(unasked.exit, 0);
-    repo.include_ignored = true;
-    assert_eq!(ran(&prove(&repo, false)), [LIVE]);
-}
+mod an_unrun_ignored_test_keeps_its_results {
+    use super::*;
 
-#[test]
-fn uncertain_ignored_reach_spares_only_a_pass_with_unrelated_reads() {
-    for (name, reads, rerun) in [
-        ("unrelated", vec!["a/test_three.py".into()], false),
-        ("no reads", vec![], true),
-        ("own file", vec!["a/test_one.py".into()], true),
-    ] {
+    fn ignored_reached_keeps_result(full: bool) {
+        let mut repo = fixture();
+        repo.reads.insert(LIVE.into(), Vec::new());
+        repo.include_ignored = true;
+        let first = prove(&repo, true);
+        let result_id = first.ran.iter().find(|run| run.case.id == LIVE).unwrap().result_id.clone();
+        repo.include_ignored = false;
+        repo.edit("a/src.py", "3");
+        repo.prove("zut", Some("a"), true, false).1.unwrap();
+        let unasked = prove(&repo, full);
+        assert!(!ran(&unasked).contains(&LIVE.into()), "{}", unasked.text());
+        assert_eq!(unasked.exit, 0, "{}", unasked.text());
+        assert!(repo.store.observations_of(&[LIVE.into()]).unwrap().values().flatten()
+            .any(|observation| observation.id == result_id), "{}", unasked.text());
+        repo.include_ignored = true;
+        assert!(!ran(&prove(&repo, false)).contains(&LIVE.into()));
+    }
+
+    #[test]
+    fn ignored_reached_keeps_result_on_plain_prove() { ignored_reached_keeps_result(false); }
+
+    #[test]
+    fn ignored_reached_keeps_result_on_full_prove() { ignored_reached_keeps_result(true); }
+
+    fn uncertain_ignored_reach_keeps_stored_result(reads: Vec<String>) {
         let mut repo = fixture();
         repo.uncertain.push("a/test_one.py".into());
         if reads.is_empty() {
@@ -121,13 +121,42 @@ fn uncertain_ignored_reach_spares_only_a_pass_with_unrelated_reads() {
         }
         repo.reads.insert(LIVE.into(), reads);
         repo.include_ignored = true;
-        assert!(ran(&prove(&repo, true)).contains(&LIVE.into()));
+        let first = prove(&repo, true);
+        let result_id = first.ran.iter().find(|run| run.case.id == LIVE).unwrap().result_id.clone();
         repo.edit("a/src.py", "3");
         repo.include_ignored = false;
-        assert!(!ran(&prove(&repo, false)).contains(&LIVE.into()));
+        let unasked = prove(&repo, false);
+        assert!(!ran(&unasked).contains(&LIVE.into()), "{}", unasked.text());
+        assert!(repo.store.observations_of(&[LIVE.into()]).unwrap().values().flatten()
+            .any(|observation| observation.id == result_id), "{}", unasked.text());
+    }
+
+    macro_rules! uncertain_rows {
+        ($($name:ident: $reads:expr),+ $(,)?) => {
+            $(#[test] fn $name() { uncertain_ignored_reach_keeps_stored_result($reads); })+
+        };
+    }
+
+    uncertain_rows! {
+        uncertain_ignored_with_unrelated_reads: vec!["a/test_three.py".into()],
+        uncertain_ignored_with_no_reads: vec![],
+        uncertain_ignored_with_own_file_read: vec!["a/test_one.py".into()],
+    }
+
+    #[test]
+    fn unasked_read_alone_keeps_the_ignored_pass() {
+        let mut repo = fixture();
+        repo.reaches.clear();
         repo.include_ignored = true;
-        let asked = prove(&repo, false);
-        assert_eq!(ran(&asked).contains(&LIVE.into()), rerun, "{name}: {}", asked.text());
+        let first = prove(&repo, true);
+        let result_id = first.ran.iter().find(|run| run.case.id == LIVE).unwrap().result_id.clone();
+        repo.include_ignored = false;
+        repo.edit("a/src.py", "3");
+        let unasked = prove(&repo, false);
+        assert_eq!(unasked.exit, 0);
+        assert!(!ran(&unasked).contains(&LIVE.into()));
+        assert!(repo.store.observations_of(&[LIVE.into()]).unwrap().values().flatten()
+            .any(|observation| observation.id == result_id), "{}", unasked.text());
     }
 }
 
@@ -170,22 +199,6 @@ fn asked_plan_runs_touched_undeclared_file_with_only_ignored_tests() {
     result.unwrap();
     assert!(plan.refusal.is_none(), "{}", plan.text());
     assert!(plan.planned.iter().any(|line| line.contains("the tests in a/helper.py, which declares no level")), "{}", plan.text());
-}
-
-#[test]
-fn unasked_read_alone_forgets_the_ignored_pass() {
-    let mut repo = fixture();
-    repo.reaches.clear();
-    repo.include_ignored = true;
-    assert!(ran(&prove(&repo, true)).contains(&LIVE.into()));
-    repo.include_ignored = false;
-    repo.edit("a/src.py", "3");
-    let unasked = prove(&repo, false);
-    assert_eq!(unasked.exit, 0);
-    assert!(!ran(&unasked).contains(&LIVE.into()));
-    repo.include_ignored = true;
-    let asked = prove(&repo, false);
-    assert!(ran(&asked).contains(&LIVE.into()), "{}", asked.text());
 }
 
 macro_rules! ignored_count {

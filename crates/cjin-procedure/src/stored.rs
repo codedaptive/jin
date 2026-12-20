@@ -12,7 +12,9 @@ use cjin_rows::{Row, CLAIM, NODE, WT};
 use cjin_store::{groups_for, Newest, CARGO_EVIDENCE};
 use std::collections::{BTreeMap, BTreeSet};
 
+#[derive(Default)]
 pub(crate) struct Stored {
+    pub prior: BTreeMap<String, String>,
     pub dropped: BTreeSet<String>,
     pub not_shown: Vec<(String, String)>,
     pub other_build: Vec<(String, String)>,
@@ -44,11 +46,7 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
         caller_env: &world.config.caller_env, states: &scope.states, rows: world.rows,
         zone: &|z| scope.code(z).0, inside: &inside,
     };
-    let mut out = Stored {
-        dropped: BTreeSet::new(), not_shown: Vec::new(), other_build: Vec::new(),
-        answered: Vec::new(), spared: Vec::new(), to_run: Vec::new(), estimates: Vec::new(), rows: Vec::new(),
-        candidates: BTreeSet::new(), claims: BTreeMap::new(), foreign: Vec::new(), left_out: Vec::new(),
-    };
+    let mut out = Stored::default();
     let mut retired = Vec::new();
     let once = BuildsFromOnce::new(world);
     for (case, why) in picked {
@@ -66,11 +64,7 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
         claimed.extend(newest_rows.iter().filter(|r| r.kind == CLAIM).map(|r| r.name.clone()));
         let mut claims: Vec<Row> = claimed.iter().map(|f| Row::new(CLAIM, f.as_str(), checked(f))).collect();
         let unchecked = claims.iter().any(|row| row.hash == cjin_rows::UNCHECKED);
-        if unchecked {
-            for claim in &mut claims {
-                claim.hash = scope.file_now(world, &claim.name);
-            }
-        }
+        if unchecked { claims.iter_mut().for_each(|claim| claim.hash = scope.file_now(world, &claim.name)); }
         let mut zones: BTreeSet<String> = scope.tree.children(ROOT).into_iter()
             .filter(|z| why.iter().any(|w| w.starts_with(&format!("reaches {}, which changed", z.id)))).map(|z| z.id.clone()).collect();
         if scope.wide.is_some() {
@@ -87,16 +81,14 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
         let mut foreign = BTreeSet::new();
         let unusable = matches!(regs.latest_key.get(&case.id), Some(Newest::Unusable));
         for (key, rows) in regs.by_test.get(&case.id).filter(|_| !unchecked && !unusable).into_iter().flatten() {
-            if cargo && !key.starts_with(CARGO_EVIDENCE) {
-                continue;
-            }
-            if !judge.holds(rows, &groups, &claims, &|r, observed| unbuilt(world, &once, scope, changed, &case, r, observed)) {
+            if (cargo && !key.starts_with(CARGO_EVIDENCE))
+                || !judge.holds(rows, &groups, &claims, &|r, observed| unbuilt(world, &once, scope, changed, &case, r, observed)) {
                 continue;
             }
             latest_holds |= latest == Some(key);
             foreign.extend(rows.iter().filter(|r| r.kind == WT && !inside(&r.name)).map(|r| r.name.clone()));
             let found: Vec<_> = observations.get(&(case.id.clone(), key.clone())).into_iter().flatten().collect();
-            if !found.is_empty() {
+            if !scope.full && !found.is_empty() {
                 held.extend(cjin_diff::expand_groups(rows, &groups));
             }
             seen.extend(found);
@@ -109,7 +101,16 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
             out.not_shown.push((case.id.clone(), outcome));
             seen.clear();
         }
-        let result = match stored_answer(seen.iter().copied(), |id| store.output_for(id))? {
+        let result = stored_answer(seen.iter().copied(), |id| store.output_for(id))?;
+        if scope.full {
+            let prior = match &result {
+                StoredResult::Answer(a) => Some(a.outcome.clone()),
+                _ if unchecked || unusable => crate::unjudged_prior::unjudged_prior(&case.id, latest, unusable, &observations, |id| store.output_for(id))?,
+                _ => None,
+            };
+            out.prior.extend(prior.map(|outcome| (case.id.clone(), outcome)));
+        }
+        let result = match result {
             StoredResult::Answer(answer) if answer.outcome != "pass"
                 && !crate::this_build::this_build(&answer.result_id, &seen, cjin_rows::jin_build()) => {
                 out.other_build.push((case.id.clone(), answer.outcome));
@@ -118,12 +119,12 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
             result => result,
         };
         match result {
-            StoredResult::Answer(answer) => {
+            StoredResult::Answer(answer) if !scope.full => {
                 out.foreign.extend(outside_reads(scope, level, &case.id, &foreign));
                 out.rows.push((case.id.clone(), held));
                 out.answered.push((case, answer));
             }
-            result @ (StoredResult::Missing(_) | StoredResult::Nothing) => {
+            result => {
                 if unusable || matches!(result, StoredResult::Missing(_)) {
                     out.not_shown.push((case.id.clone(), "unreadable".to_owned()));
                 }
@@ -141,9 +142,7 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
             }
         }
     }
-    if retire && !retired.is_empty() {
-        store.clear_pending(&retired.iter().map(String::as_str).collect::<Vec<_>>())?;
-    }
+    if retire && !retired.is_empty() { store.clear_pending(&retired.iter().map(String::as_str).collect::<Vec<_>>())?; }
     Ok(out)
 }
 

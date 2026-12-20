@@ -112,6 +112,10 @@ impl Observations for Refusing<'_> {
         check_unusable!(self);
         self.0.save_runs(runs)
     }
+    fn save_runs_replacing(&self, runs: &[SavedRun], replaced: &[(String, Vec<String>)]) -> Result<Vec<String>, String> {
+        check_unusable!(self);
+        self.0.save_runs_replacing(runs, replaced)
+    }
     fn forget_test(&self, test: &str, keys: &[String]) -> Result<usize, String> {
         check_unusable!(self);
         self.0.forget_test(test, keys)

@@ -45,6 +45,8 @@ pub struct Repo {
     pub bounded: Vec<String>,
     pub include_ignored: bool,
     pub outcomes: BTreeMap<String, String>,
+    pub pass_first: Vec<String>,
+    pub runs_seen: Mutex<BTreeSet<String>>,
     pub reasons: BTreeMap<String, String>,
     pub outputs: BTreeMap<String, String>,
     pub reads: BTreeMap<String, Vec<String>>,
@@ -131,6 +133,7 @@ impl Repo {
             ting_fails: None, blobs: BTreeMap::new(),
             ignored: Vec::new(), bounded: Vec::new(), include_ignored: false,
             base: states.clone(), states, undeclared: Vec::new(), declared: Vec::new(), reaches, notes: Vec::new(), stale: Vec::new(), outcomes,
+            pass_first: Vec::new(), runs_seen: Mutex::default(),
             reasons: BTreeMap::new(), outputs: BTreeMap::new(), errors: BTreeMap::new(),
             reads: BTreeMap::new(), silent: Vec::new(), inline: BTreeMap::new(), uncertain: Vec::new(), failing: Vec::new(), failing_with: BTreeMap::new(), failing_traced: BTreeMap::new(), broken: Vec::new(), faulting: Vec::new(), stopping: Vec::new(),
             bound_at: None, file_of_error: None, outside: BTreeMap::new(), caller_env: Vec::new(), env: BTreeMap::new(), refuse: None, unreadable: None, unreadable_output: None, unusable: None, unusable_at: None, save_fails: None, sparse: Vec::new(), ignored_files: Vec::new(), zones: Vec::new(), listed: Mutex::default(),
@@ -281,6 +284,7 @@ impl Repo {
             builds_from_calls: &self.builds_from_calls, build_rows: &self.build_rows, rows: &rows,
             placement_error: self.placement_error.clone(),
             ignored: &self.ignored, bounded: &self.bounded,
+            pass_first: &self.pass_first, runs_seen: &self.runs_seen,
             results: self.results(), inline: self.inline.clone(), failing: self.failing.clone(), failing_with: self.failing_with.clone(), failing_traced: self.failing_traced.clone(), broken: self.broken.clone(), faulting: self.faulting.clone(), stopping: self.stopping.clone(), file_of_error: self.file_of_error.clone(), listed: &self.listed,
             kill: self.kill.clone(), active: Default::default(), peak: &self.peak, started: Default::default(), files,
             parallel: self.jobs > 1, prepared: &self.prepared, holders: self.holders.clone(), sparse: self.sparse.iter().cloned().collect(),
@@ -503,6 +507,8 @@ struct Fakes<'a> {
     placement_error: Option<cjin_ting::TingError>,
     ignored: &'a [String],
     bounded: &'a [String],
+    pass_first: &'a [String],
+    runs_seen: &'a Mutex<BTreeSet<String>>,
     parallel: bool,
     results: BTreeMap<String, Result<TestRun, RunError>>,
     inline: BTreeMap<String, String>,
@@ -606,7 +612,15 @@ impl Runner for Fakes<'_> {
             }).collect();
             return Err(RunError::Bounded { message: "test bound stopped the run".into(), kept });
         }
-        cases.iter().map(|case| self.results.get(&case.id).cloned().unwrap_or_else(|| Err(RunError::unknown(&case.id)))).collect()
+        cases.iter().map(|case| {
+            let mut result = self.results.get(&case.id).cloned().unwrap_or_else(|| Err(RunError::unknown(&case.id)));
+            if self.pass_first.contains(&case.id) && !self.runs_seen.lock().unwrap().insert(case.id.clone()) {
+                if let Ok(run) = &mut result {
+                    run.outcome = "fail".into();
+                }
+            }
+            result
+        }).collect()
     }
 
     fn stored_file_of(&self, _case: &TestCase) -> Result<Option<String>, String> {
