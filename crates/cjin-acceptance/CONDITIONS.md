@@ -10,7 +10,7 @@ declare their level; `record` is the first proof, a full run, after which each p
 | One changed source selects only its reader | `selection::one_file_selects_only_its_reader` |
 | An unchanged proof runs nothing | `selection::unchanged_proof_runs_nothing` |
 | Returning to either branch is answered by its receipt | `selection::returning_to_either_branch_is_answered_by_its_receipt` |
-| Failure is reused until its input changes | `selection::failure_stays_failed_without_rerunning` |
+| A failure is reused until its input changes; setting the code back reruns the test rather than answering from the older pass | `selection::failure_stays_failed_without_rerunning` |
 | Adding a test runs it once and registers it | `selection::new_test_runs_once_and_registers` |
 | Deleting production source names the stranded test and file | `selection::deleted_source_names_the_stranded_test` |
 | Removing a test drops its ID | `selection::removed_test_leaves_the_inventory` |
