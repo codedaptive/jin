@@ -18,6 +18,7 @@ pub(crate) fn merge_attempt(mut met: Report, error: Option<String>, ok: bool, re
         met.add_fault(fault);
     }
     report.faults = met.faults;
+    report.build_failed |= met.build_failed;
     for finding in met.findings {
         if !report.findings.contains(&finding) {
             report.findings.push(finding);

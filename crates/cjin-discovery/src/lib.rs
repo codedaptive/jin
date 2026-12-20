@@ -13,6 +13,7 @@ use cjin_store::Store;
 #[derive(Default, Debug)]
 pub struct Refused {
     pub failed: Vec<String>,
+    pub broken: Vec<(String, String)>,
     pub faulted: Vec<(String, String)>,
     pub pending: Vec<(TestCase, Vec<String>)>,
     pub messages: Vec<String>,
@@ -87,7 +88,8 @@ pub fn discover_all<'a>(
                             refused.stopped = Some((source.clone(), message));
                             break 'walk;
                         }
-                        Err(ListingError::Pending { message, mut tests, .. }) => {
+                        Err(ListingError::Pending { message, mut tests, tracer_fault }) => {
+                            let broken = !tracer_fault && !cjin_runner::at_bound(&message);
                             refused.failed.push(source.clone());
                             let stored = db.inventories_of(&source)?;
                             let mut known = stored.clone();
@@ -95,6 +97,9 @@ pub fn discover_all<'a>(
                                 known.extend(db.inventories_of(&format!("{}:{folder}", runner.name))?);
                             }
                             let diagnosis = gone_files(current, db, &known, message);
+                            if broken {
+                                refused.broken.push((source.clone(), diagnosis.clone()));
+                            }
                             let reason = if let Some(finding) = diagnosis.strip_prefix("1:") {
                                 refused.findings.push(finding.to_owned());
                                 finding.to_owned()

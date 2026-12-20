@@ -2,6 +2,7 @@ use super::Report;
 
 pub fn exit_code(report: &Report) -> i32 {
     if report.disputed_receipt
+        || report.build_failed
         || report.ran.iter().any(|r| !matches!(r.outcome.as_str(), "pass" | "skipped"))
         || report.answered.iter().any(|(_, a)| !matches!(a.outcome.as_str(), "pass" | "skipped"))
     {

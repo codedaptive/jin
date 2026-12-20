@@ -11,7 +11,7 @@ fn a_told_stop_during_a_listing_ends_prove_as_the_stop() {
             tool fault: listing-timeout; slower path: a longer [limits] build"), vec!["py:a", "py:b"]),
         ("fatal before stop", "broken", 4, Some("a does not compile\n\
             tool fault: internal; slower path: the tests run by their own tool, without Jin"), vec!["py:a", "py:b"]),
-        ("pending before stop", "failing", 5, None, vec!["py:a", "py:b"]),
+        ("pending before stop", "failing", 1, None, vec!["py:a", "py:b"]),
     ] {
         let mut repo = Repo::new();
         repo.edit("b/src.py", "2");

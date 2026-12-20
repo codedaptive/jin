@@ -269,20 +269,43 @@ fn listing_deadline_fault_does_not_stop_another_root_or_persist() {
 }
 
 #[test]
-fn a_pending_listing_is_one_finding_and_the_call_exits_5() {
-    let mut repo = Repo::new();
-    repo.failing = vec!["py:a".into()];
-    repo.edit("a/src.py", "2");
-    let (report, proved) = repo.prove("zut", Some("a"), false, false);
-    proved.unwrap();
-    assert_eq!(report.refusal, None, "{}", report.text());
-    assert_eq!(report.findings.iter().filter(|f| *f == "py:a: a cannot be listed").count(), 1, "{}", report.text());
-    assert_eq!(report.exit, 5, "{}", report.text());
-    assert_eq!(repo.store.latest_receipt("zone:a", "zut").unwrap(), None, "{}", report.text());
+fn a_listing_that_fails_for_no_named_reason_is_a_build_failure() {
+    let long = (1..=60).map(|n| format!("line {n}")).collect::<Vec<_>>().join("\n");
+    let bound = cjin_runner::stopped_text("a listing", std::time::Duration::from_secs(360), true, "listing-timeout");
+    for (name, message, exit) in [
+        ("pending", None, 1),
+        ("long message", Some(long.as_str()), 1),
+        ("bound cut", Some(bound.as_str()), 5),
+    ] {
+        let mut repo = Repo::new();
+        match message {
+            Some(message) => { repo.failing_with.insert("py:a".into(), message.into()); }
+            None => repo.failing.push("py:a".into()),
+        }
+        repo.edit("a/src.py", "2");
+        repo.edit("b/src.py", "2");
+        let (report, proved) = repo.prove("zut", None, false, false);
+        assert!(proved.is_ok(), "{name}: {proved:?} {}", report.text());
+        assert_eq!(report.refusal, None, "{name}: {}", report.text());
+        assert_eq!(report.exit, exit, "{name}: {}", report.text());
+        assert_eq!(repo.store.latest_receipt("zone:a", "zut").unwrap(), None, "{name}: {}", report.text());
+        if name == "pending" {
+            assert_eq!(report.findings.iter().filter(|f| f.contains("py:a: a cannot be listed")).count(), 1, "{}", report.text());
+        }
+        if name == "long message" {
+            assert!(report.findings.iter().any(|f| f.contains("10 earlier lines") && f.contains("line 60") && !f.contains("line 1\n")), "{}", report.text());
+        }
+        if exit == 1 {
+            assert!(ran(&report).contains(&id("b/test_b.py")), "{name}: {}", report.text());
+            let (plan, result) = repo.prove("zut", Some("a"), true, false);
+            assert!(result.is_ok(), "{name}: {result:?}");
+            assert!(plan.text().contains("the last listing of py:a failed"), "{name}: {}", plan.text());
+        }
+    }
 }
 
 #[test]
-fn a_pending_listing_naming_a_gone_test_changes_no_exit() {
+fn a_pending_listing_naming_a_gone_test_is_a_build_failure() {
     use cjin_rows::{Row, WT};
     use cjin_store::{Inventories, Observations, SavedRun};
     let mut repo = Repo::new();
@@ -298,8 +321,30 @@ fn a_pending_listing_naming_a_gone_test_changes_no_exit() {
     let (report, proved) = repo.prove("zut", Some("a"), false, false);
     proved.unwrap();
     assert_eq!(report.findings.iter().filter(|f| f.contains("which no longer exists")).count(), 1, "{}", report.text());
-    assert_eq!(report.exit, 5, "{}", report.text());
+    assert_eq!(report.exit, 1, "{}", report.text());
     assert_eq!(report.refusal, None, "{}", report.text());
+}
+
+#[test]
+fn a_stranded_test_whose_source_was_deleted_is_a_build_failure() {
+    use cjin_rows::{Row, WT};
+    use cjin_store::{Inventories, Observations, SavedRun};
+    let mut repo = Repo::new();
+    repo.failing.push("py:a".into());
+    repo.base.insert("a/value.py".into(), "1".into());
+    let test = id("a/test_one.py");
+    let rows = [Row::new(WT, "a/test_one.py", &repo.states["a/test_one.py"]), Row::new(WT, "a/value.py", "1")];
+    repo.store.save_inventory("py:a", "old", &rows, std::slice::from_ref(&test), &[]).unwrap();
+    repo.store.save_run(&SavedRun {
+        test: &test, key: "old", rows: &rows, duration_ms: 1, platform: "test", outcome: "pass",
+        output: "", caller: "prove", group: None,
+    }).unwrap();
+    repo.edit("a/src.py", "2");
+    let (report, proved) = repo.prove("zut", Some("a"), false, false);
+    assert!(proved.is_ok(), "{proved:?}: {}", report.text());
+    assert_eq!(report.exit, 1, "{}", report.text());
+    assert_eq!(report.refusal, None, "{}", report.text());
+    assert!(report.findings.iter().any(|f| f.contains("py:a/test_one.py::test_one tests a/value.py, which no longer exists")), "{}", report.text());
 }
 
 #[test]

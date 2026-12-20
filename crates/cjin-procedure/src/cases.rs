@@ -36,6 +36,27 @@ impl Listed {
     }
 }
 
+fn record_broken_listings(refused: &mut cjin_discovery::Refused, report: &mut Report) {
+    for (source, diagnosis) in &refused.broken {
+        if refused.stopped.as_ref().is_some_and(|(root, _)| root == source) {
+            continue;
+        }
+        report.build_failed = true;
+        if let Some(gone) = diagnosis.strip_prefix("1:") {
+            if let Some(finding) = refused.findings.iter_mut().find(|line| *line == gone) {
+                if let Some((test, output)) = gone.split_once('\n') {
+                    *finding = format!("{test}\n{}", cjin_report::bound_message(output));
+                }
+            }
+        } else {
+            let original = format!("{source}: {diagnosis}");
+            if let Some(message) = refused.messages.iter_mut().find(|line| **line == original) {
+                *message = format!("{source}: {}", cjin_report::bound_message(diagnosis));
+            }
+        }
+    }
+}
+
 impl Run<'_> {
     pub(crate) fn list(&mut self, selections: &[(String, String, &Selection)], report: &mut Report) -> Result<(), String> {
         let mut wanted: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
@@ -61,7 +82,7 @@ impl Run<'_> {
         let world = self.world;
         let runners = world.runners;
         let current = |row: &Row| world.rows.current(row);
-        let (mut tests, _, ignored, refused) = cjin_discovery::discover_all(
+        let (mut tests, _, ignored, mut refused) = cjin_discovery::discover_all(
             &configs, &|kind| runners.runner(kind), &|roots| runners.prebuild(roots), &current, world.store,
         )?;
         for (_, message) in &refused.faulted {
@@ -75,6 +96,7 @@ impl Run<'_> {
         if stopped.is_none() {
             self.remember_listings(&configs, &refused)?;
         }
+        record_broken_listings(&mut refused, report);
         let mut gone = None;
         if let Some(fatal) = refused.fatal {
             if stopped.is_none() {

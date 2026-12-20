@@ -100,6 +100,7 @@ pub struct Report {
     pub plan: bool,
     pub total_unknown: bool,
     pub stopped: bool,
+    pub build_failed: bool,
 }
 
 fn result_id(id: &str) -> Option<&str> {
