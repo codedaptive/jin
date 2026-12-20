@@ -11,7 +11,7 @@ fn stored_answer_case(
     expected: Result<StoredResult, String>,
 ) {
     let seen: Vec<Observation> = observations.iter().map(|(id, outcome)| Observation {
-        id: (*id).into(), outcome: (*outcome).into(),
+        id: (*id).into(), outcome: (*outcome).into(), cjin: None,
     }).collect();
     let result = stored_answer(&seen, |id| {
         if Some(id) == failed_id {

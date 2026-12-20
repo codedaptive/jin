@@ -261,6 +261,33 @@ fn failure_under_old_tool_versions_still_answers() {
 }
 
 #[test]
+fn a_failure_from_another_jin_build_is_run_and_a_pass_holds() {
+    let another = || vec![("cjin".to_string(), "cjin 0.0.1 (another)".to_string())];
+    for (what, outcome, tools, runs) in [
+        ("fail, another build", "fail", another(), true),
+        ("error, another build", "error", another(), true),
+        ("fail, no build", "fail", Vec::new(), true),
+        ("pass, another build", "pass", another(), false),
+    ] {
+        let mut repo = Repo::new();
+        let test = id("a/test_one.py");
+        repo.outcomes.clear();
+        repo.outcomes.insert(test.clone(), outcome.into());
+        repo.reaches.clear();
+        repo.store.save_runs_made_with(&[SavedRun {
+            test: &test, key: "stored", rows: &[Row::new(WT, "a/test_one.py", &repo.states["a/test_one.py"])],
+            duration_ms: 1, platform: "test", outcome, output: "failed", caller: "prove", group: None,
+        }], "", &tools).unwrap();
+        repo.edit("a/src.py", "2");
+        let (report, result) = repo.prove("zut", Some("a"), false, false);
+        result.unwrap();
+        let ran = report.ran.iter().any(|r| r.case.id == test);
+        let answered = report.answered.iter().any(|(case, _)| case.id == test);
+        assert_eq!((ran, answered && runs), (runs, false), "{what}: {}", report.text());
+    }
+}
+
+#[test]
 fn newest_failure_not_holding_over_a_holding_pass_is_run() {
     let mut repo = Repo::new();
     let test = id("a/test_one.py");

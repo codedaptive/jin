@@ -76,6 +76,6 @@ pub(crate) fn failing(world: &World, scope: &Scope, id: &str, level: &str, chang
     let judged = stored(world, scope, id, level, changed, picked, &files, false)?;
     let mut failed: Vec<_> = judged.answered.into_iter().filter(|(_, answer)| answer.outcome != "pass")
         .map(|(case, answer)| (case.id, Failure { outcome: answer.outcome, holds: true })).collect();
-    failed.extend(judged.not_shown.into_iter().map(|(test, outcome)| (test, Failure { outcome, holds: false })));
+    failed.extend(judged.not_shown.into_iter().chain(judged.other_build).map(|(test, outcome)| (test, Failure { outcome, holds: false })));
     Ok(failed)
 }

@@ -93,6 +93,7 @@ mod stopped;
 #[cfg(test)]
 mod stopped_tests;
 mod stored;
+mod this_build;
 mod unbuilt;
 mod target_contains;
 mod ting_error;

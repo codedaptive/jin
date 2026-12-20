@@ -14,6 +14,7 @@ use std::collections::{BTreeMap, BTreeSet};
 pub(crate) struct Stored {
     pub dropped: BTreeSet<String>,
     pub not_shown: Vec<(String, String)>,
+    pub other_build: Vec<(String, String)>,
     pub answered: Vec<(TestCase, Answer)>,
     pub spared: Vec<(TestCase, Answer)>,
     pub to_run: Vec<(TestCase, Vec<String>)>,
@@ -43,7 +44,7 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
         zone: &|z| scope.code(z).0, inside: &inside,
     };
     let mut out = Stored {
-        dropped: BTreeSet::new(), not_shown: Vec::new(),
+        dropped: BTreeSet::new(), not_shown: Vec::new(), other_build: Vec::new(),
         answered: Vec::new(), spared: Vec::new(), to_run: Vec::new(), estimates: Vec::new(), rows: Vec::new(),
         candidates: BTreeSet::new(), claims: BTreeMap::new(), foreign: Vec::new(), left_out: Vec::new(),
     };
@@ -106,7 +107,15 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
             out.not_shown.push((case.id.clone(), outcome));
             seen.clear();
         }
-        match stored_answer(seen, |id| store.output_for(id))? {
+        let result = match stored_answer(seen.iter().copied(), |id| store.output_for(id))? {
+            StoredResult::Answer(answer) if answer.outcome != "pass"
+                && !crate::this_build::this_build(&answer.result_id, &seen, cjin_rows::jin_build()) => {
+                out.other_build.push((case.id.clone(), answer.outcome));
+                StoredResult::Nothing
+            }
+            result => result,
+        };
+        match result {
             StoredResult::Answer(answer) => {
                 out.foreign.extend(outside_reads(scope, level, &case.id, &foreign));
                 out.rows.push((case.id.clone(), held));

@@ -18,7 +18,7 @@ fn clearable_keys_selects_errors_and_disputes_for_the_test() {
     for (label, entries, readable, expected) in cases {
         let observations: HashMap<_, _> = entries.into_iter().map(|(test, key, outcomes)| {
             let values = outcomes.into_iter().enumerate().map(|(i, outcome)| Observation {
-                id: format!("{test}-{key}-{i}"), outcome: outcome.into(),
+                id: format!("{test}-{key}-{i}"), outcome: outcome.into(), cjin: None,
             }).collect();
             ((test.to_string(), key.to_string()), values)
         }).collect();
