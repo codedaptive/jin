@@ -7,10 +7,15 @@ impl Report {
             self.faults.push(fault);
             return;
         };
-        for path in fault.paths {
-            if !prior.paths.contains(&path) {
-                prior.paths.push(path);
-            }
+        append_distinct(&mut prior.paths, fault.paths);
+        append_distinct(&mut prior.commands, fault.commands);
+    }
+}
+
+fn append_distinct(values: &mut Vec<String>, incoming: Vec<String>) {
+    for value in incoming {
+        if !values.contains(&value) {
+            values.push(value);
         }
     }
 }

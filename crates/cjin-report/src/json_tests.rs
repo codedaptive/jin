@@ -15,6 +15,7 @@ fn first_fault_paths() {
         let report = Report { faults: vec![fault, ToolFault::new("git", "run git")], ..Report::default() };
         let output: Value = serde_json::from_str(&report.json()).unwrap();
         assert_eq!(output["fault"], expected);
+        assert_eq!(output["faults"], json!([expected, {"reason": "git", "slower_path": "run git"}]));
     }
 }
 

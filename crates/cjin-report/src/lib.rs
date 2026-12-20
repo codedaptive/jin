@@ -37,13 +37,10 @@ mod json_tests;
 pub mod finish;
 use cjin_cases::{TestCase, ToolFault};
 
-/// What the observations of a test's matching registrations say: `pass`, `fail`, `error` or `disputed`, and the
-/// newest observation's id (the result id).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Answer {
     pub outcome: String,
     pub result_id: String,
-    /// Output from a matching failure, including any captured child traceback.
     pub message: String,
 }
 
@@ -130,7 +127,7 @@ impl Report {
         lines.extend(self.feedback.iter().map(|f| f.text()));
         lines.extend(self.check_deadline.iter().map(CheckDeadline::line));
         lines.push(self.summary(skipped.len()));
-        lines.extend(self.faults.iter().skip(1).chain(self.faults.first()).map(ToolFault::line));
+        lines.extend(self.faults.iter().skip(1).chain(self.faults.first()).flat_map(ToolFault::lines));
         lines.join("\n")
     }
 

@@ -32,4 +32,20 @@ fn add_fault() {
         let faults: Vec<_> = report.faults.iter().map(|f| (f.reason.as_str(), f.slower_path.as_str())).collect();
         assert_eq!(faults, expected, "{row}");
     }
+    let status = "git status --porcelain";
+    let head = "git rev-parse HEAD";
+    for (row, commands) in [
+        ("two git commands", vec![status, head]),
+        ("repeat first", vec![status, head, status]),
+    ] {
+        let mut report = Report::default();
+        for command in commands {
+            let mut fault = ToolFault::new("git", "the same command once git answers");
+            fault.commands.push(command.into());
+            report.add_fault(fault);
+        }
+        assert_eq!(report.faults.len(), 1, "{row}");
+        assert_eq!(report.faults[0].slower_path, "the same command once git answers", "{row}");
+        assert_eq!(report.faults[0].commands, [status, head], "{row}");
+    }
 }

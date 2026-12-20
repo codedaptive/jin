@@ -22,10 +22,11 @@ impl Report {
             )
         }));
         let skipped = self.skipped();
+        let faults: Vec<_> = self.faults.iter().map(cjin_cases::ToolFault::json).collect();
         let report = json!({
             "exit": self.exit, "inventory": (!self.plan && !self.total_unknown).then_some(self.inventory), "answered": self.answered.len() + self.held,
             "ran": self.ran.len() - skipped.len(), "skipped": skipped, "remaining": self.remaining, "tests": tests, "refusal": self.refusal,
-            "fault": self.faults.first().map(cjin_cases::ToolFault::json),
+            "fault": faults.first(), "faults": faults,
             "check_deadline": self.check_deadline.as_ref().map(CheckDeadline::json),
             "left_out": self.left_out.iter().map(|(test, path)| json!({"test": test, "path": path})).collect::<Vec<_>>(),
             "findings": self.findings, "feedback": self.feedback.iter().map(|f| f.json()).collect::<Vec<_>>(),
