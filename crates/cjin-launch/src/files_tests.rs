@@ -47,6 +47,29 @@ fn file_runs_are_not_split_at_the_argument_limit() {
 }
 
 #[test]
+fn cheapest_file_moves_up_only_within_its_group() {
+    let files = ["f1.py", "f2.py", "r1.py", "r2.py"];
+    for (first, expected) in [
+        (vec![], ["r2.py", "f1.py", "f2.py", "r1.py"]),
+        (vec!["f1.py", "f2.py"], ["f2.py", "f1.py", "r2.py", "r1.py"]),
+        (vec!["f1.py"], ["f1.py", "r2.py", "f2.py", "r1.py"]),
+    ] {
+        let cases: Vec<_> = files.iter().map(|file| case(file, 0)).collect();
+        let mut launch = Launch::default();
+        for ((case, _), ms) in cases.iter().zip([100_000, 5, 50_000, 1]) {
+            launch.durations.insert(case.id.clone(), ms);
+        }
+        launch.first = cases.iter().filter(|(case, _)| first.contains(&case.file().as_str())).map(|(case, _)| case.id.clone()).collect();
+        let calls = Mutex::new(Vec::new());
+        launch.run(&Memory::default(), "test", &cases, &mut Report::default(), 1, |_| true, |group| {
+            calls.lock().unwrap().push(group[0].file());
+            Ok(group.iter().map(passed).collect())
+        }).unwrap();
+        assert_eq!(calls.into_inner().unwrap(), expected, "first={first:?}");
+    }
+}
+
+#[test]
 fn first_launch_prefers_a_file_that_fits_but_runs_even_when_none_fit() {
     for (second, ms, expected) in [("small.py", 1, "small.py"), ("bigger.py", 200_000, "big.py")] {
         let cases = [case("big.py", 0), case(second, 0)];

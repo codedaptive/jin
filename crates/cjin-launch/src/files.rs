@@ -33,10 +33,18 @@ impl Launch {
             units.push((start, chunk.iter().map(|(case, _)| case).collect::<Vec<_>>()));
             start += chunk.len();
         }
-        if let Some((first, _)) = units.iter().enumerate().min_by_key(|(_, (_, unit))| self.need(unit)) {
-            units[..=first].rotate_right(1);
-        }
+        let (mut units, mut rest): (Vec<_>, Vec<_>) =
+            units.into_iter().partition(|(_, unit)| unit.iter().any(|case| self.first.contains(&case.id)));
+        self.cheapest_first(&mut units);
+        self.cheapest_first(&mut rest);
+        units.extend(rest);
         units
+    }
+
+    fn cheapest_first(&self, units: &mut [(usize, Vec<&TestCase>)]) {
+        if let Some((cheapest, _)) = units.iter().enumerate().min_by_key(|(_, (_, unit))| self.need(unit)) {
+            units[..=cheapest].rotate_right(1);
+        }
     }
 
     pub(super) fn need(&self, unit: &[&TestCase]) -> Duration {
