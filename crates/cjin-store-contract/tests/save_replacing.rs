@@ -2,7 +2,7 @@
 mod support;
 
 use ccsrv_db::OpenMode;
-use cjin_store::{Deadline, History, Observation, Observations, SavedRun, Unusable};
+use cjin_store::{Deadline, History, Observation, Observations, SavedRun, Unusable, SKIPPED};
 use cjin_store_db::{open_store, store_path};
 use rusqlite::Connection;
 use std::time::Duration;
@@ -48,6 +48,34 @@ fn other_code_untouched() {
                 id: id.clone(), outcome: outcome.into(),
             }]), "unexpected results for {test}/{key}");
         }
+    });
+}
+
+#[test]
+fn two_saves_in_one_call_both_stand() {
+    both(|db| {
+        let a = db.save_runs_replacing(&[run("k", "pass", &[])], &[("a".into(), vec!["k".into()])], &[]).unwrap();
+        let b = db.save_runs_replacing(&[run("k", "fail", &[])], &[("a".into(), vec!["k".into()])], &a).unwrap();
+        let observations = db.observations_of(&["a".into()]).unwrap();
+        let mut actual: Vec<_> = observations.get(&("a".into(), "k".into())).into_iter().flatten().map(|o| o.id.clone()).collect();
+        let mut expected = vec![a[0].clone(), b[0].clone()];
+        actual.sort();
+        expected.sort();
+        assert_eq!(actual, expected, "both results from the same call must stand");
+    });
+}
+
+#[test]
+fn skip_forgets_older_pass_keeps_failure() {
+    both(|db| {
+        let old = db.save_runs(&[run("k", "pass", &[]), run("k", "fail", &[])]).unwrap();
+        let s = db.save_runs_replacing(&[run("k", SKIPPED, &[])], &[("a".into(), vec!["k".into()])], &[]).unwrap();
+        let observations = db.observations_of(&["a".into()]).unwrap();
+        let mut actual: Vec<_> = observations.get(&("a".into(), "k".into())).into_iter().flatten().map(|o| o.id.clone()).collect();
+        let mut expected = vec![old[1].clone(), s[0].clone()];
+        actual.sort();
+        expected.sort();
+        assert_eq!(actual, expected, "the skip must replace the pass but retain the failure");
     });
 }
 
