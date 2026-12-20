@@ -49,6 +49,7 @@ mod candidates;
 mod producer_error;
 mod products;
 mod rebuild;
+mod trace_build;
 mod provenance;
 mod owner;
 mod unit_reads;
