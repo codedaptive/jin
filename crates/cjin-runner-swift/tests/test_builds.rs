@@ -214,7 +214,7 @@ fn hold_refills_an_interrupted_slot() {
 #[cfg(unix)]
 #[test]
 fn hold_refills_after_filler_is_killed() {
-    use std::{env, os::unix::process::ExitStatusExt, thread, time::Instant};
+    use std::{env, os::unix::process::ExitStatusExt, process::Stdio, thread, time::Instant};
 
     let commit = "a".repeat(40);
     if let Some(root) = env::var_os("JIN_FILL_CHILD") {
@@ -235,6 +235,7 @@ fn hold_refills_after_filler_is_killed() {
     let mut child = Command::new(env::current_exe().unwrap())
         .args(["--exact", thread::current().name().unwrap()])
         .env("JIN_FILL_CHILD", &dir.0)
+        .stdout(Stdio::null())
         .spawn().unwrap();
     let deadline = Instant::now() + Duration::from_secs(30);
     let filling = slot.join(FILLING);
