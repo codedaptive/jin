@@ -36,6 +36,35 @@ both!(editing_an_input_during_the_run_is_not_kept, |lang| {
     assert_eq!(result["tests"], serde_json::json!([]), "{result}");
 });
 
+both!(editing_an_input_and_then_failing_keeps_the_failure, |lang| {
+    let repo = lang.repo();
+    repo.write("data.txt", "before");
+    lang.add(
+        &repo,
+        "edit_fail",
+        r#"let path = "../data.txt"; let old = std::fs::read_to_string(path).unwrap();
+        std::fs::write(path, old + "!").unwrap(); panic!("fails after the edit");"#,
+        "old = open('data.txt').read()\n    open('data.txt', 'w').write(old + '!')\n    assert False",
+    );
+    repo.commit();
+    let id = lang.id("edit_fail");
+    let report = repo.full(1);
+    assert!(report["refusal"].is_null(), "{report}");
+    super::report::counts(&report, 1);
+    assert_eq!(test(&report, &id)["outcome"], "fail", "{report}");
+    assert_eq!(fs::read_to_string(repo.root.join("data.txt")).unwrap(), "before!");
+    let next = repo.full(1);
+    super::report::counts(&next, 1);
+    assert_eq!(test(&next, &id)["answered"], false, "{next}");
+    assert_eq!(test(&next, &id)["outcome"], "fail", "{next}");
+    assert_eq!(fs::read_to_string(repo.root.join("data.txt")).unwrap(), "before!!", "{next}");
+    repo.write("data.txt", "before");
+    let third = repo.full(1);
+    super::report::counts(&third, 1);
+    assert_eq!(test(&third, &id)["answered"], false, "{third}");
+    assert_eq!(test(&third, &id)["outcome"], "fail", "{third}");
+});
+
 #[test]
 fn a_skip_is_counted_and_is_no_result() {
     let repo = Python.repo();

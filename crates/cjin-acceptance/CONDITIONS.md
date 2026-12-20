@@ -18,6 +18,7 @@ declare their level; `record` is the first proof, a full run, after which each p
 | 61 new tests all run in one proof (no cap, ruling 47) | `no_cap::sixty_one_new_tests_run_in_one_proof` |
 | A tracer that cannot start runs the test untraced and names the fault | `runtime::a_tracer_that_cannot_start_runs_the_test_untraced_and_names_the_fault` |
 | An edit during a run is not kept, exits 5 and leaves the test to run | `runtime::editing_an_input_during_the_run_is_not_kept` |
+| A test that edits its input and fails exits 1. Jin keeps the failure as evidence only. The next call reruns the test, and so does a call after the original input is restored | `runtime::editing_an_input_and_then_failing_keeps_the_failure` |
 | File lookup returns the reader and its result ID | `selection::tests_for_returns_only_the_matching_reader` |
 | Two processes produce conflicting outcomes on the same input; `prove` answers the dispute, `proven` holds nothing, `forget` clears it | `concurrency::conflicting_writers_leave_a_dispute` |
 | A file's cases share one registration; a new isolation runs nothing | `file_recording::the_file_union_reopens_both_cases_once_and_a_new_isolation_reruns_nothing` |
