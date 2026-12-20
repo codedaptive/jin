@@ -7,6 +7,7 @@ use ccsrv_db::OpenMode;
 use cjin_nodes::Tree;
 use cjin_procedure::Declared;
 use cjin_rows::{RowSource, WT};
+use cjin_store::Observed;
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -92,7 +93,10 @@ fn lookup(files: &[&String], level: Option<&str>) -> Result<(Vec<Value>, usize),
                 continue;
             }
             let observations = db.observations_of(std::slice::from_ref(&test))?;
-            let newest = observations.get(&(test.clone(), key)).and_then(|o| o.last().cloned());
+            let newest = observations.get(&(test.clone(), key)).and_then(|o| match o {
+                Observed::Read(v) => v.last().cloned(),
+                Observed::Missing(_) => None,
+            });
             let (id, outcome) = newest.map_or((String::new(), "none".to_string()), |o| (o.id, o.outcome));
             tests.push(json!({"test": test, "file": file, "level": levels[0], "levels": levels,
                 "result_id": id, "outcome": outcome, "time": 0}));

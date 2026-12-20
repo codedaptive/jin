@@ -1,6 +1,13 @@
 // codechi:test rit
 use super::*;
-use cjin_store::{History, Observations, SavedRun};
+use cjin_store::{History, Observations, Observed, SavedRun};
+
+fn stored(observed: &Observed) -> usize {
+    match observed {
+        Observed::Read(rows) => rows.len(),
+        Observed::Missing(reason) => panic!("unexpected missing record: {reason}"),
+    }
+}
 
 fn seed(fixture: &Fixture, test: &str, outcomes: &[(&str, &str)], output: &str) {
     let db = fixture.store();
@@ -47,6 +54,45 @@ fn forget_judges_every_matching_registration_together_and_clears_only_an_error_o
                 "{test}"
             );
         }
+    }
+}
+
+#[test]
+fn forget_names_a_record_it_cannot_read_once() {
+    for (name, test, bad, keys, message, findings) in [
+        ("missing only", "p:bad", "k", &["k"][..], "has no result on this tree; nothing to forget.", 0),
+        ("beside a readable error", "p:mixed", "bad", &["good", "bad"], "forgot 1 observations", 1),
+    ] {
+        let (fixture, repo, id) = doc_test_repo();
+        let open = || cjin_store_db::open_store(&fixture.0, &id, ccsrv_db::OpenMode::Write).unwrap();
+        let db = open();
+        for key in keys {
+            db.save_run(&SavedRun {
+                test, key, rows: &[], duration_ms: 1, platform: "p", outcome: "error", output: "", caller: "test", group: None,
+            }).unwrap();
+        }
+        drop(db);
+        let sql = rusqlite::Connection::open(cjin_store_db::store_path(&fixture.0, &id)).unwrap();
+        assert_eq!(sql.execute(
+            "UPDATE observations SET outcome = 'bogus' WHERE test = ?1 AND key = ?2", [test, bad],
+        ).unwrap(), 1, "{name}");
+        drop(sql);
+        let named = [test.to_string()];
+        let before = open().observations_of(&named).unwrap();
+        let key = (test.to_string(), bad.to_string());
+        let Observed::Missing(reason) = &before[&key] else { panic!("{name}: {before:?}") };
+        assert_eq!(before.values().filter(|v| matches!(v, Observed::Missing(_))).count(), 1, "{name}");
+        let expected = format!("cjin: {test}: a stored record cannot be read ({reason}); nothing forgotten for it, and the next prove runs it.");
+        let out = fixture.command().current_dir(repo.path()).args(["forget", test, "--because", "flaky machine"]).output().unwrap();
+        assert_eq!(out.status.code(), Some(0), "{name}: {out:?}");
+        assert!(String::from_utf8_lossy(&out.stdout).contains(message), "{name}: {out:?}");
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(stderr.lines().filter(|line| line.contains(test)).collect::<Vec<_>>(), [expected], "{name}: {stderr}");
+        let db = open();
+        let left = db.observations_of(&named).unwrap();
+        assert_eq!(left.len(), 1, "{name}: {left:?}");
+        assert_eq!(left[&key], Observed::Missing(reason.clone()), "{name}");
+        assert_eq!(db.findings().unwrap().len(), findings, "{name}");
     }
 }
 
@@ -267,7 +313,7 @@ fn forget_refuses_while_a_pass_holds_beside_an_error_on_other_code() {
     assert_eq!(stderr.lines().rfind(|line| !line.is_empty()), Some("tool fault: not-forgettable; slower path: prove after the change"));
     let db = cjin_store_db::open_store(&fixture.0, &id, ccsrv_db::OpenMode::Write).unwrap();
     let left = db.observations_of(&[test.to_string()]).unwrap();
-    assert_eq!(left.values().map(Vec::len).sum::<usize>(), 2);
+    assert_eq!(left.values().map(stored).sum::<usize>(), 2);
     assert!(left.contains_key(&(test.to_string(), "cargo-v3:old".to_string())));
     assert!(left.contains_key(&(test.to_string(), "cargo-v3:now".to_string())));
 }
@@ -289,7 +335,8 @@ fn forget_says_once_which_results_it_cannot_read() {
     let db = cjin_store_db::open_store(&fixture.0, &id, ccsrv_db::OpenMode::Write).unwrap();
     let observations = db.observations_of(&[test.to_string()]).unwrap();
     for seen in observations.values() {
-        assert!(matches!(cjin_store::counted(seen, |id| db.output_for(id)).unwrap(), cjin_store::Counted::Missing(_)));
+        let Observed::Read(rows) = seen else { panic!("unexpected missing record: {seen:?}") };
+        assert!(matches!(cjin_store::counted(rows, |id| db.output_for(id)).unwrap(), cjin_store::Counted::Missing(_)));
     }
     drop(db);
     let out = fixture.command().current_dir(repo.path()).args(["forget", test, "--because", "flaky machine"]).output().unwrap();
@@ -301,7 +348,7 @@ fn forget_says_once_which_results_it_cannot_read() {
     assert!(lines[0].contains(test) && ids.iter().all(|id| lines[0].contains(id)), "{stderr}");
     assert!(!stderr.contains("newest"), "{stderr}");
     let db = cjin_store_db::open_store(&fixture.0, &id, ccsrv_db::OpenMode::Write).unwrap();
-    assert_eq!(db.observations_of(&[test.to_string()]).unwrap().values().map(Vec::len).sum::<usize>(), 2);
+    assert_eq!(db.observations_of(&[test.to_string()]).unwrap().values().map(stored).sum::<usize>(), 2);
 }
 
 #[test]
@@ -330,7 +377,7 @@ fn forget_names_an_unreadable_result_stored_on_other_code() {
     assert!(lines[0].contains(test) && lines[0].contains(&result), "{stderr}");
     assert!(!stderr.contains("newest"), "{stderr}");
     let db = cjin_store_db::open_store(&fixture.0, &id, ccsrv_db::OpenMode::Write).unwrap();
-    assert_eq!(db.observations_of(&[test.to_string()]).unwrap().values().map(Vec::len).sum::<usize>(), 1);
+    assert_eq!(db.observations_of(&[test.to_string()]).unwrap().values().map(stored).sum::<usize>(), 1);
 }
 
 #[test]

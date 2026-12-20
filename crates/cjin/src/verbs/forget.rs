@@ -4,7 +4,7 @@ use crate::with_store::with_store;
 use ccsrv_db::OpenMode;
 use cjin_repo::Repository;
 use cjin_repo_git::Git;
-use cjin_store::{groups_for, Counted, Observation};
+use cjin_store::{groups_for, Counted, Observation, Observed};
 use std::collections::{HashMap, HashSet};
 
 #[derive(Default)]
@@ -12,19 +12,27 @@ struct Judged<'a> {
     kept: Vec<&'a Observation>,
     held: Vec<String>,
     missing: Vec<String>,
+    unread: Vec<String>,
 }
 
 fn judged<'a>(
     test: &str,
-    observations: &'a HashMap<(String, String), Vec<Observation>>,
+    observations: &'a HashMap<(String, String), Observed>,
     holding: HashSet<String>,
     output: impl Fn(&str) -> Result<Option<String>, String>,
 ) -> Result<Judged<'a>, String> {
     let mut judged = Judged::default();
-    for ((t, key), rows) in observations {
+    for ((t, key), observed) in observations {
         if t != test {
             continue;
         }
+        let rows = match observed {
+            Observed::Read(rows) => rows,
+            Observed::Missing(reason) => {
+                judged.unread.push(reason.clone());
+                continue;
+            }
+        };
         match cjin_store::counted(rows, &output)? {
             Counted::Missing(id) => judged.missing.push(id),
             Counted::Kept(results) if !results.is_empty() && holding.contains(key) => {
@@ -62,7 +70,7 @@ pub(crate) fn forget(args: &[String]) -> i32 {
             }
             let groups = groups_for(db, regs.by_test.get(test).into_iter().flatten().flat_map(|(_, rows)| rows))?;
             let observations = db.observations_of(named)?;
-            let Judged { kept, held, missing } = judged(
+            let Judged { kept, held, missing, unread } = judged(
                 test,
                 &observations,
                 cjin_procedure::holding_keys(&ctx.config, &states, &ctx.evaluator, test, &regs, &groups)
@@ -71,6 +79,9 @@ pub(crate) fn forget(args: &[String]) -> i32 {
             )?;
             if !missing.is_empty() {
                 call.results_unreadable(test, &missing);
+            }
+            if let Some(reason) = unread.iter().min() {
+                call.record_unreadable(test, reason);
             }
             if let Some(held @ ("pass" | "fail")) = cjin_procedure::answer_of(&kept).map(|a| a.outcome).as_deref() {
                 return Err(format!(
@@ -94,3 +105,7 @@ pub(crate) fn forget(args: &[String]) -> i32 {
         Err(e) => super::problem(Default::default(), &e, false, false),
     }
 }
+
+#[cfg(test)]
+#[path = "forget_tests.rs"]
+mod tests;
