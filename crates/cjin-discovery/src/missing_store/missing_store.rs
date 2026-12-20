@@ -21,14 +21,14 @@ impl<'a> MissingStore<'a> {
         match read(self.inner) {
             Ok(value) => value,
             Err(error) => {
-                if let Some(problem) = Unusable::of(&error) {
-                    self.mark_unusable(problem);
-                } else {
-                    self.unread.lock().unwrap_or_else(PoisonError::into_inner).get_or_insert(error);
-                }
+                self.mark_unusable(Unusable::of(&error).unwrap_or_else(|| Unusable::new(error)));
                 T::default()
             }
         }
+    }
+
+    pub(super) fn note_unread(&self, error: String) {
+        self.unread.lock().unwrap_or_else(PoisonError::into_inner).get_or_insert(error);
     }
 
     pub(super) fn write<T>(&self, skipped: T, write: impl FnOnce(&(dyn Store + Sync)) -> Result<T, String>) -> Result<T, String> {

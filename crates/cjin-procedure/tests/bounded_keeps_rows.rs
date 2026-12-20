@@ -33,7 +33,10 @@ macro_rules! bounded_cases {
                 assert_eq!(report.ran[0].outcome, "error", "bounded kept ignored failure");
                 assert_eq!(report.ran[0].why_error, "an ignored test failed; Jin cannot tell a failing live service from failing code");
                 let observations = repo.store.observations_of(&[KEPT.into()]).unwrap();
-                assert_eq!(observations[&(KEPT.into(), key.clone())][0].outcome, "error");
+                let cjin_store::Observed::Read(rows) = &observations[&(KEPT.into(), key.clone())] else {
+                    panic!("kept run is unreadable");
+                };
+                assert_eq!(rows[0].outcome, "error");
             } else {
                 let claim = Row::new(CLAIM, "a/src.py", "2");
                 assert!(report.ran[0].rows.contains(&claim), "bounded kept run is missing claim row {claim:?}: {:?}", report.ran[0].rows);

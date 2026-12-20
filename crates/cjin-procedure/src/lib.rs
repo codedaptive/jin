@@ -13,7 +13,6 @@ mod cases;
 mod env_changed;
 mod missing_env;
 #[cfg(test)]
-#[path = "missing_env_tests.rs"]
 mod missing_env_tests;
 mod claimed;
 mod current_declared;
@@ -35,6 +34,8 @@ mod git_read_error;
 mod git_read_error_tests;
 mod header_declaration;
 mod clearable_keys;
+mod held;
+mod held_observations;
 mod holding_keys;
 mod holds;
 mod judge;
@@ -128,7 +129,6 @@ mod wide_reason_tests;
 mod world;
 mod write;
 #[cfg(test)]
-#[path = "bounded_rows_tests.rs"]
 mod bounded_rows_tests;
 
 pub use answer_of::answer_of;

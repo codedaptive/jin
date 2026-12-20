@@ -31,7 +31,7 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
     let store = world.store;
     let ids: Vec<String> = picked.iter().map(|(case, _)| case.id.clone()).collect();
     let regs = store.registrations_of(&ids)?;
-    let observations = store.observations_of(&ids)?;
+    let observations = crate::held_observations::held_observations(store.observations_of(&ids))?;
     let groups = groups_for(store, regs.by_test.values().flatten().flat_map(|(_, rows)| rows))?;
     let mut pending = store.pending_of(&ids)?;
     let reach = scope.reach.get(&changed.files);
@@ -82,7 +82,7 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
         let cargo = matches!(case.kind, TestKind::Cargo { .. });
         let (mut seen, mut held) = (Vec::new(), Vec::new());
         let mut foreign = BTreeSet::new();
-        let unusable = matches!(regs.latest_key.get(&case.id), Some(Newest::Unusable));
+        let unusable = observations.missing.contains_key(&case.id) || matches!(regs.latest_key.get(&case.id), Some(Newest::Unusable));
         for (key, rows) in regs.by_test.get(&case.id).filter(|_| !unchecked && !unusable).into_iter().flatten() {
             if cargo && !key.starts_with(CARGO_EVIDENCE) {
                 continue;
@@ -92,15 +92,15 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
             }
             latest_holds |= latest == Some(key);
             foreign.extend(rows.iter().filter(|r| r.kind == WT && !inside(&r.name)).map(|r| r.name.clone()));
-            let found: Vec<_> = observations.get(&(case.id.clone(), key.clone())).into_iter().flatten().collect();
+            let found: Vec<_> = observations.read.get(&(case.id.clone(), key.clone())).into_iter().flatten().collect();
             if !found.is_empty() {
                 held.extend(cjin_diff::expand_groups(rows, &groups));
             }
             seen.extend(found);
         }
         if let Some(outcome) = crate::not_shown::not_shown(latest_holds, || {
-            let Some(key) = latest else { return Ok(StoredResult::Nothing) };
-            let recent = observations.get(&(case.id.clone(), key.to_owned())).into_iter().flatten();
+            let Some(key) = latest.filter(|_| !unusable) else { return Ok(StoredResult::Nothing) };
+            let recent = observations.read.get(&(case.id.clone(), key.to_owned())).into_iter().flatten();
             stored_answer(recent, |id| store.output_for(id))
         })? {
             out.not_shown.push((case.id.clone(), outcome));

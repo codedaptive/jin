@@ -1,7 +1,7 @@
 // codechi:test zit
 mod stand_ins;
 
-use cjin_store::{Observations, Receipts};
+use cjin_store::{Observations, Observed, Receipts};
 use stand_ins::{id, ran, Repo};
 
 fn failing_repo() -> (Repo, String) {
@@ -20,14 +20,20 @@ fn failing_repo() -> (Repo, String) {
     (repo, test)
 }
 
-fn unreadable_failure_is_picked(newest_unusable: bool) {
+enum Damage { Newest, Output, Keys }
+
+fn unreadable_failure_is_picked(damage: Damage) {
     let (mut repo, test) = failing_repo();
-    let observations = || repo.store.observations_of(std::slice::from_ref(&test)).unwrap();
-    let before = observations().values().flatten().count();
-    if newest_unusable {
-        repo.newest_unusable.push(test.clone());
-    } else {
-        repo.unreadable_output = Some("result output cannot be read".into());
+    let observations = || repo.store.observations_of(std::slice::from_ref(&test)).unwrap().into_values()
+        .filter_map(|entry| match entry {
+            Observed::Read(rows) => Some(rows),
+            Observed::Missing(_) => None,
+        }).collect::<Vec<_>>();
+    let before = observations().iter().flatten().count();
+    match damage {
+        Damage::Newest => repo.newest_unusable.push(test.clone()),
+        Damage::Output => repo.unreadable_output = Some("result output cannot be read".into()),
+        Damage::Keys => repo.missing.push((test.clone(), true)),
     }
     let (report, proved) = repo.prove("zit", Some("a"), false, false);
     assert!(proved.is_ok(), "{proved:?}; {}", report.text());
@@ -36,8 +42,8 @@ fn unreadable_failure_is_picked(newest_unusable: bool) {
     let run = report.ran.iter().find(|run| run.case.id == test).unwrap();
     assert_eq!(run.outcome, "fail", "{}", report.text());
     let saved = observations();
-    assert_eq!(saved.values().flatten().count(), before + 1);
-    assert!(saved.values().any(|runs| runs.last().is_some_and(|obs| obs.id == run.result_id)));
+    assert_eq!(saved.iter().flatten().count(), before + 1);
+    assert!(saved.iter().any(|runs| runs.last().is_some_and(|obs| obs.id == run.result_id)));
     assert!(run.why.iter().any(|why| why.contains("Jin cannot read")), "{:?}", run.why);
     assert!(!run.why.iter().any(|why| why.starts_with("reached")), "{:?}", run.why);
     assert!(repo.store.latest_receipt("zone:a", "zit").unwrap().is_none(), "{}", report.text());
@@ -71,12 +77,17 @@ fn unusable_store_goes_wide(mid_call: bool) {
 
 #[test]
 fn p_a_newest_unusable() {
-    unreadable_failure_is_picked(true);
+    unreadable_failure_is_picked(Damage::Newest);
 }
 
 #[test]
 fn p_b_output_unreadable() {
-    unreadable_failure_is_picked(false);
+    unreadable_failure_is_picked(Damage::Output);
+}
+
+#[test]
+fn p_c_only_unreadable_keys() {
+    unreadable_failure_is_picked(Damage::Keys);
 }
 
 #[test]

@@ -39,7 +39,8 @@ slower_path_store_rows! {
 fn unreadable_stored_results_run_fresh() {
     let error = "record 7 cannot be read";
     let tests = [id("a/test_one.py"), id("a/test_two.py")];
-    for unreadable in [false, true] {
+    let damage = "record cannot be decoded";
+    for (label, fresh) in [("readable", [false, false]), ("one key missing", [false, true]), ("untagged error", [true, true])] {
         let mut repo = Repo::new();
         repo.states.insert("a/other.py".into(), "1".into());
         repo.base.insert("a/other.py".into(), "1".into());
@@ -51,19 +52,32 @@ fn unreadable_stored_results_run_fresh() {
         assert_eq!(first.exit, 0, "{}", first.text());
 
         repo.edit("a/other.py", "2");
-        if unreadable {
-            repo.unreadable = Some(error.into());
+        match label {
+            "one key missing" => repo.missing.push((tests[1].clone(), false)),
+            "untagged error" => repo.unreadable = Some(error.into()),
+            _ => {}
         }
         let (report, proved) = repo.prove("zit", Some("a"), false, true);
-        assert!(proved.is_ok(), "unreadable={unreadable}: {proved:?}; {}", report.text());
-        assert_eq!(report.exit, 0, "unreadable={unreadable}: {}", report.text());
-        for test in &tests {
+        assert!(proved.is_ok(), "{label}: {proved:?}; {}", report.text());
+        assert_eq!(report.exit, 0, "{label}: {}", report.text());
+        for (test, runs) in tests.iter().zip(fresh) {
             let answered = report.answered.iter().any(|(case, _)| &case.id == test);
-            assert_eq!(answered, !unreadable, "{test}: {}", report.text());
-            assert_eq!(ran(&report).contains(test), unreadable, "{test}: {}", report.text());
+            assert_eq!(answered, !runs, "{label} {test}: {}", report.text());
+            assert_eq!(ran(&report).contains(test), runs, "{label} {test}: {}", report.text());
         }
-        assert_eq!(repo.said.lock().unwrap().iter().filter(|line| line.contains(error)).count(), usize::from(unreadable), "{}", report.text());
-        assert!(!report.findings.iter().any(|finding| finding.contains(error)), "{}", report.text());
+        let said = repo.said.lock().unwrap();
+        let damaged: Vec<_> = said.iter().filter(|line| line.contains(damage)).collect();
+        assert_eq!(damaged.len(), usize::from(label == "one key missing"), "{label}: {said:?}");
+        if let Some(line) = damaged.first() {
+            assert!(line.starts_with("The store could not read a record"), "{line}");
+        }
+        let errors: Vec<_> = said.iter().filter(|line| line.contains(error)).collect();
+        assert_eq!(errors.len(), usize::from(label == "untagged error"), "{label}: {said:?}");
+        if let Some(line) = errors.first() {
+            assert_eq!(Unusable::of(line).unwrap().reason, error);
+            assert!(report.text().contains("full set, store not used: record 7 cannot be read"), "{}", report.text());
+        }
+        assert!(!report.findings.iter().any(|line| line.contains(error) || line.contains(damage)), "{}", report.text());
     }
 }
 
@@ -163,7 +177,20 @@ fn unusable_store_runs_fresh_without_saving() {
     }
 }
 
-fn newest_stored_result(unusable: bool) {
+enum Newest { Usable, Unusable, Missing }
+
+impl Newest {
+    fn apply(self, repo: &mut Repo, test: &str) -> bool {
+        match self {
+            Self::Usable => return false,
+            Self::Unusable => repo.newest_unusable.push(test.into()),
+            Self::Missing => repo.missing.push((test.into(), false)),
+        }
+        true
+    }
+}
+
+fn newest_stored_result(state: Newest) {
     let test = id("a/test_one.py");
     let mut repo = Repo::new();
     repo.states.insert("a/other.py".into(), "1".into());
@@ -177,7 +204,7 @@ fn newest_stored_result(unusable: bool) {
     assert!(ran(&second).contains(&test), "{}", second.text());
     repo.edit("a/src.py", "1");
     repo.edit("a/other.py", "2");
-    if unusable { repo.newest_unusable.push(test.clone()); }
+    let unusable = state.apply(&mut repo, &test);
     let (report, result) = repo.prove("zit", Some("a"), false, true);
     result.unwrap();
     assert_eq!(ran(&report).contains(&test), unusable, "{}", report.text());
@@ -207,7 +234,7 @@ fn newest_doubtful_result(unusable: bool) {
     assert_eq!(report.answered.iter().any(|(case, _)| case.id == test), !unusable, "{}", report.text());
 }
 
-fn newest_ignored_result(unusable: bool) {
+fn newest_ignored_result(state: Newest) {
     let test = id("a/test_one.py");
     let mut repo = Repo::new();
     repo.ignored.push(test.clone());
@@ -220,7 +247,7 @@ fn newest_ignored_result(unusable: bool) {
     let (second, result) = repo.prove("zut", Some("a"), false, true);
     result.unwrap();
     assert!(ran(&second).contains(&test), "{}", second.text());
-    if unusable { repo.newest_unusable.push(test.clone()); }
+    let unusable = state.apply(&mut repo, &test);
     let (report, result) = repo.prove("zut", Some("a"), false, false);
     result.unwrap();
     assert_eq!(ran(&report).contains(&test), unusable, "{}", report.text());
@@ -252,18 +279,20 @@ fn newest_built_from_result(unusable: bool) {
 }
 
 macro_rules! newest_rows {
-    ($($name:ident: $function:ident($unusable:literal)),+ $(,)?) => {
+    ($($name:ident: $function:ident($unusable:expr)),+ $(,)?) => {
         $(#[test] fn $name() { $function($unusable); })+
     };
 }
 
 newest_rows! {
-    newest_stored_usable: newest_stored_result(false),
-    newest_stored_unusable: newest_stored_result(true),
+    newest_stored_usable: newest_stored_result(Newest::Usable),
+    newest_stored_unusable: newest_stored_result(Newest::Unusable),
+    newest_stored_missing: newest_stored_result(Newest::Missing),
     newest_doubtful_usable: newest_doubtful_result(false),
     newest_doubtful_unusable: newest_doubtful_result(true),
-    newest_ignored_usable: newest_ignored_result(false),
-    newest_ignored_unusable: newest_ignored_result(true),
+    newest_ignored_usable: newest_ignored_result(Newest::Usable),
+    newest_ignored_unusable: newest_ignored_result(Newest::Unusable),
+    newest_ignored_missing: newest_ignored_result(Newest::Missing),
     newest_built_from_usable: newest_built_from_result(false),
     newest_built_from_unusable: newest_built_from_result(true),
 }
@@ -326,7 +355,7 @@ fn remember_listing_result(fails: bool) {
     let reason = "feedback save failed";
     let mut repo = Repo::new();
     repo.save_fails = fails.then(|| reason.to_string());
-    let refusing = stand_ins::refusing::Refusing(&repo.store, &repo.refuse, &repo.asked, &repo.unreadable, &repo.unusable, &repo.unusable_at, &repo.save_fails, Default::default(), Default::default(), &repo.newest_unusable, &repo.unreadable_output);
+    let refusing = stand_ins::refusing::Refusing(&repo.store, &repo.refuse, &repo.asked, &repo.unreadable, &repo.unusable, &repo.unusable_at, &repo.save_fails, Default::default(), Default::default(), &repo.newest_unusable, &repo.unreadable_output, &repo.missing);
     let states = FileStates(repo.states.clone());
     let result = cjin_procedure::remember_listing(&refusing, &states, "py:a", Some("why"));
     if fails {

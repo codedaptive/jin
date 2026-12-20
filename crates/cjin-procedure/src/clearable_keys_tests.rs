@@ -1,5 +1,5 @@
 // codechi:test zut
-use cjin_store::Observation;
+use cjin_store::{Observation, Observed};
 use std::collections::HashMap;
 
 #[test]
@@ -18,10 +18,11 @@ fn clearable_keys_selects_errors_and_disputes_for_the_test() {
     for (label, entries, readable, expected) in cases {
         let observations: HashMap<_, _> = entries.into_iter().map(|(test, key, outcomes)| {
             let values = outcomes.into_iter().enumerate().map(|(i, outcome)| Observation {
+                cjin: None,
                 id: format!("{test}-{key}-{i}"), outcome: outcome.into(),
             }).collect();
-            ((test.to_string(), key.to_string()), values)
-        }).collect();
+            ((test.to_string(), key.to_string()), Observed::Read(values))
+        }).chain([(("test".into(), "damaged".into()), Observed::Missing("bad record".into()))]).collect();
         let output = |_: &str| if readable { Ok(Some("plain text".into())) } else { Err("output file gone".to_string()) };
         assert_eq!(crate::clearable_keys("test", &observations, &output).unwrap(), expected, "{label}");
         println!("{label}: passed");
