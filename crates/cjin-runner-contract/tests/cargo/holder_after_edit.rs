@@ -54,6 +54,33 @@ fn a_removed_level_line_keeps_the_holder() {
 }
 
 #[test]
+fn a_holder_whose_line_is_removed_still_runs_its_tests() {
+    if !isolated("cargo::holder_after_edit::a_holder_whose_line_is_removed_still_runs_its_tests") { return; }
+    fixture("cargo", TRACKED, |ctx| {
+        let top = ctx.evaluator.top();
+        prepare(top);
+        write(top, "sample/src/lib.rs", "pub fn answer() -> i32 { 42 }\n#[cfg(test)]\n#[path = \"x_tests.rs\"]\nmod tests;\n");
+        write(top, FILE, &format!("{LINE}{BODY}"));
+        let config = &ctx.config.runners[0];
+        let case = TestCase::parse(CASE, config).unwrap();
+        let store = store_memory::Memory::default();
+        let ting = declaring(&[("it_works", FILE)]);
+        let listed = Cargo::new(ctx).with_build_reads(&store).with_ting(&ting);
+        let found = listed.list(config, "sample").unwrap();
+        assert!(found.tests.contains(&case.id), "{:?}", found.tests);
+        assert_eq!(listed.file_of(&case).unwrap(), FILE);
+        assert!(cjin_runner::header_declaration(&fs::read(top.join(FILE)).unwrap()).is_some());
+        assert_eq!(listed.run(&case).unwrap().outcome, "pass");
+        write(top, FILE, BODY);
+        ctx.evaluator.forget();
+        let kept = Cargo::new(ctx).with_build_reads(&store).with_ting(&ting);
+        assert_eq!(kept.holder_of(&case).as_deref(), Some(FILE));
+        assert!(cjin_runner::header_declaration(&fs::read(top.join(FILE)).unwrap()).is_none());
+        assert_eq!(kept.run(&case).unwrap().outcome, "pass");
+    });
+}
+
+#[test]
 fn a_changed_level_line_keeps_the_holder() {
     if !isolated("cargo::holder_after_edit::a_changed_level_line_keeps_the_holder") { return; }
     holder_after_edit("level line changed", &format!("{LINE}{BODY}"), &format!("// codechi:test zut\n{BODY}"), true);
