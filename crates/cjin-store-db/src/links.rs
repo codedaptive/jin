@@ -28,7 +28,8 @@ impl Database {
         let digests = if self.1 < super::INDEXED {
             legacy_digests(store, kind, name, hash)?
         } else {
-            indexed_digests(store, kind, name, hash)?
+            let repaired = self.1 >= super::CALLS && super::repaired::repaired(store)?;
+            indexed_digests(store, kind, name, hash, repaired)?
         };
         let digests: Vec<&str> = digests.iter().map(String::as_str).collect();
         for chunk in digests.chunks(CHUNK) {
@@ -48,18 +49,20 @@ fn legacy_digests(store: &dyn RowStore, kind: &str, name: &str, hash: Option<&st
         .map(|(i, _)| i).collect();
     let mut digests = BTreeSet::new();
     for set in store.query_projected("input_sets", &["digest", "members"], None, &[], None, None).map_err(Db::kit)? {
-        let held = match serde_json::from_str::<Vec<usize>>(&text_of(&set, "members")) {
-            Ok(members) => members.iter().any(|position| *position >= rows.len() || positions.contains(position)),
-            Err(_) => true,
+        let digest = text_of(&set, "digest");
+        let held = match super::members_of::members_of(&digest, &text_of(&set, "members")) {
+            Some(members) => members.iter().any(|position| *position >= rows.len() || positions.contains(position)),
+            None => true,
         };
         if held {
-            digests.insert(text_of(&set, "digest"));
+            digests.insert(digest);
         }
     }
     Ok(digests)
 }
 
-fn indexed_digests(store: &dyn RowStore, kind: &str, name: &str, hash: Option<&str>) -> Result<BTreeSet<String>, DbError> {
+fn indexed_digests(store: &dyn RowStore, kind: &str, name: &str, hash: Option<&str>, repaired: bool)
+    -> Result<BTreeSet<String>, DbError> {
     let mut pairs = vec![("kind", kind), ("name", name)];
     pairs.extend(hash.map(|h| ("hash", h)));
     let rows = store.query_projected("input_rows", &["position"], Some(&all_eq("input_rows", &pairs)), &[], None, None).map_err(Db::kit)?;
@@ -71,6 +74,9 @@ fn indexed_digests(store: &dyn RowStore, kind: &str, name: &str, hash: Option<&s
         for member in store.query_projected("input_members", &["digest"], Some(&which), &[], None, None).map_err(Db::kit)? {
             digests.insert(text_of(&member, "digest"));
         }
+    }
+    if !repaired {
+        digests.extend(super::unreadable_sets::unreadable_sets(store)?);
     }
     Ok(digests)
 }

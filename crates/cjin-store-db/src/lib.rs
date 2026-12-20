@@ -45,6 +45,8 @@ mod registrations;
 mod remove_standing_on;
 mod schema;
 mod set_cache;
+mod repaired;
+mod unreadable_sets;
 mod upgrade;
 mod members_of;
 mod usable_sets;

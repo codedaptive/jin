@@ -209,6 +209,7 @@ fn an_older_store_with_a_damaged_group_set_picks_the_group_owner_for_any_path() 
     for version in [2, 3, 4] {
         for (case, statement) in [
             ("damaged group members", "UPDATE input_sets SET members='not json' WHERE digest=(SELECT digest FROM input_links WHERE scope='group' AND owner='g' AND key='v')"),
+            ("digest mismatch", "UPDATE input_sets SET members=' ' || members WHERE digest=(SELECT digest FROM input_links WHERE scope='group' AND owner='g' AND key='v')"),
             ("gap", "UPDATE input_blocks SET id = 1"),
             ("damaged block", "UPDATE input_blocks SET data = 'not json'"),
             ("no blocks", "DELETE FROM input_blocks"),
@@ -242,3 +243,80 @@ fn an_older_store_with_a_damaged_group_set_picks_the_group_owner_for_any_path() 
     assert!(failed.is_empty(), "failed cases:\n{}", failed.join("\n"));
 }
 
+#[test]
+fn an_upgraded_store_without_the_marker_picks_the_damaged_set_owner_for_any_path() {
+    let mut failed = Vec::new();
+    for (case, statements) in [
+        ("damaged members", vec![
+            "UPDATE input_sets SET members='not json' WHERE digest=(SELECT digest FROM input_links WHERE scope='group' AND owner='g' AND key='v')",
+            "DELETE FROM input_members WHERE digest=(SELECT digest FROM input_links WHERE scope='group' AND owner='g' AND key='v')",
+        ]),
+        ("digest mismatch", vec![
+            "UPDATE input_sets SET members=' ' || members WHERE digest=(SELECT digest FROM input_links WHERE scope='group' AND owner='g' AND key='v')",
+        ]),
+        ("missing row", vec!["DELETE FROM input_rows WHERE name='member'"]),
+    ] {
+        for (label, mode, older) in [("ReadOnly", ReadOnly, ""), ("Write", Write, ""), (
+            "ReadOnly at version 7", ReadOnly,
+            "UPDATE _storagekit_migrations SET version=7 WHERE kit_id='ccjin'; DROP TABLE calls; DROP TABLE call_ids;",
+        )] {
+            let dir = tempfile::tempdir().unwrap();
+            let db = open_store(dir.path(), "proof", Write).unwrap();
+            db.save_run(&SavedRun {
+                group: Some(("g", "v", &[Row::new(WT, "member", "m")])),
+                ..run("k", "pass", &[Row::new(GROUP, "g", "v")])
+            }).unwrap();
+            drop(db);
+            let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+            sql.execute("DELETE FROM call_ids WHERE slot = 1", []).unwrap();
+            for statement in &statements {
+                assert!(sql.execute(statement, []).unwrap() > 0, "{case}: {statement}");
+            }
+            sql.execute_batch(older).unwrap();
+            drop(sql);
+            let db = open_store(dir.path(), "proof", mode).unwrap();
+            for path in ["member", "elsewhere"] {
+                let expected = BTreeSet::from([("a".to_string(), "k".to_string())]);
+                let actual = db.tests_for_paths(path, None);
+                if actual.as_ref() != Ok(&expected) {
+                    failed.push(format!("{case}, {label}, {path}: {actual:?}"));
+                }
+            }
+        }
+    }
+    assert!(failed.is_empty(), "failed cases:\n{}", failed.join("\n"));
+}
+
+#[test]
+fn the_repair_runs_only_on_the_first_writing_open() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = open_store(dir.path(), "proof", Write).unwrap();
+    db.save_run(&SavedRun {
+        group: Some(("g", "v", &[Row::new(WT, "member", "m")])),
+        ..run("k", "pass", &[Row::new(GROUP, "g", "v")])
+    }).unwrap();
+    db.save_run(&SavedRun {
+        test: "b", ..run("k2", "pass", &[Row::new(WT, "two", "two")])
+    }).unwrap();
+    drop(db);
+    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+    sql.execute("DELETE FROM call_ids WHERE slot = 1", []).unwrap();
+    for statement in [
+        "UPDATE input_sets SET members='not json' WHERE digest=(SELECT digest FROM input_links WHERE scope='group' AND owner='g' AND key='v')",
+        "DELETE FROM input_members WHERE digest=(SELECT digest FROM input_links WHERE scope='group' AND owner='g' AND key='v')",
+    ] {
+        assert!(sql.execute(statement, []).unwrap() > 0, "{statement}");
+    }
+    drop(sql);
+    drop(open_store(dir.path(), "proof", Write).unwrap());
+    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+    for statement in [
+        "UPDATE input_sets SET members='not json' WHERE digest=(SELECT digest FROM input_links WHERE scope='test' AND owner='b' AND key='k2')",
+        "DELETE FROM input_members WHERE digest=(SELECT digest FROM input_links WHERE scope='test' AND owner='b' AND key='k2')",
+    ] {
+        assert!(sql.execute(statement, []).unwrap() > 0, "{statement}");
+    }
+    drop(sql);
+    let db = open_store(dir.path(), "proof", Write).unwrap();
+    assert_eq!(db.tests_for_paths("elsewhere", None).unwrap(), BTreeSet::from([("a".to_string(), "k".to_string())]));
+}
