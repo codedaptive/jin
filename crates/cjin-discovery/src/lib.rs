@@ -21,6 +21,7 @@ pub struct Refused {
     pub store: Option<String>,
     pub visited: Vec<String>,
     pub stopped: Option<(String, String)>,
+    pub untraced: bool,
 }
 
 pub fn discover_all<'a>(
@@ -87,7 +88,8 @@ pub fn discover_all<'a>(
                             refused.stopped = Some((source.clone(), message));
                             break 'walk;
                         }
-                        Err(ListingError::Pending { message, mut tests, .. }) => {
+                        Err(ListingError::Pending { message, mut tests, tracer_fault }) => {
+                            refused.untraced |= tracer_fault;
                             refused.failed.push(source.clone());
                             let stored = db.inventories_of(&source)?;
                             let mut known = stored.clone();
