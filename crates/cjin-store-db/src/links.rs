@@ -42,13 +42,17 @@ impl Database {
 }
 
 fn legacy_digests(store: &dyn RowStore, kind: &str, name: &str, hash: Option<&str>) -> Result<BTreeSet<String>, DbError> {
-    let positions: BTreeSet<usize> = super::legacy_rows::legacy_rows(store)?.into_iter().enumerate()
+    let rows = super::legacy_rows::legacy_rows(store)?;
+    let positions: BTreeSet<usize> = rows.iter().enumerate()
         .filter(|(_, row)| row.kind == kind && row.name == name && hash.is_none_or(|h| row.hash == h))
         .map(|(i, _)| i).collect();
     let mut digests = BTreeSet::new();
     for set in store.query_projected("input_sets", &["digest", "members"], None, &[], None, None).map_err(Db::kit)? {
-        let Ok(members) = serde_json::from_str::<Vec<usize>>(&text_of(&set, "members")) else { continue };
-        if members.iter().any(|position| positions.contains(position)) {
+        let held = match serde_json::from_str::<Vec<usize>>(&text_of(&set, "members")) {
+            Ok(members) => members.iter().any(|position| *position >= rows.len() || positions.contains(position)),
+            Err(_) => true,
+        };
+        if held {
             digests.insert(text_of(&set, "digest"));
         }
     }
@@ -59,7 +63,8 @@ fn indexed_digests(store: &dyn RowStore, kind: &str, name: &str, hash: Option<&s
     let mut pairs = vec![("kind", kind), ("name", name)];
     pairs.extend(hash.map(|h| ("hash", h)));
     let rows = store.query_projected("input_rows", &["position"], Some(&all_eq("input_rows", &pairs)), &[], None, None).map_err(Db::kit)?;
-    let positions: Vec<i64> = rows.iter().map(|r| int_of(r, "position")).collect();
+    let mut positions: Vec<i64> = rows.iter().map(|r| int_of(r, "position")).collect();
+    positions.push(super::upgrade::UNREADABLE);
     let mut digests = BTreeSet::new();
     for chunk in positions.chunks(CHUNK) {
         let which = among_ints("input_members", "position", chunk);
