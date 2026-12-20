@@ -1,6 +1,6 @@
-use super::{compilation::Compilation, units_untracked::UnitsUntracked, Cargo};
+use super::{build_deadline::BuildDeadline, compilation::Compilation, units_untracked::UnitsUntracked, Cargo};
 use serde_json::Value;
-use std::{collections::BTreeSet, path::Path, time::SystemTime};
+use std::{collections::BTreeSet, path::Path, time::{Instant, SystemTime}};
 
 impl Cargo<'_> {
     pub(super) fn build_traced(&self, workspace: &Path, meta: &Value, args: &[String], keep: &[String],
@@ -10,11 +10,12 @@ impl Cargo<'_> {
             let output = super::run_cargo::run_cargo(&args, self.ctx.evaluator.top(), env, reason)?;
             return Ok((super::library::archives(&output, None)?, BTreeSet::new(), Default::default()));
         }
+        let deadline = BuildDeadline::new(Instant::now(), cjin_runner::build_limit());
         let manifest = workspace.join("Cargo.toml").display().to_string();
         let mut cleaned = BTreeSet::new();
         loop {
             let started = SystemTime::now();
-            let (mut trace, unseen) = self.trace_build(workspace, args, keep, env, reason)?;
+            let (mut trace, unseen) = self.trace_build(workspace, args, keep, env, reason, &deadline)?;
             trace.output = super::library::archives(&trace.output, Some(&trace))?;
             self.ctx.evaluator.forget();
             let units = Compilation::from_output(meta, &trace.output)?;
@@ -28,7 +29,7 @@ impl Cargo<'_> {
                     return Err(format!("no matching traced build reads after rebuilding {package}"));
                 }
             }
-            self.clean_packages(workspace, &manifest, &missing, reason)?;
+            self.clean_packages(workspace, &manifest, &missing, reason, deadline.left(Instant::now()))?;
         }
     }
 }

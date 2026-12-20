@@ -1,23 +1,23 @@
-use super::{cargo, Cargo};
+use super::{build_deadline::BuildDeadline, cargo, Cargo};
 use cjin_tracer::Traced;
 use std::path::Path;
 
 impl Cargo<'_> {
     pub(super) fn trace_build(&self, workspace: &Path, args: &[String], keep: &[String],
-        env: &[(String, String)], reason: &str) -> Result<(Traced, bool), String> {
-        let (limit, bounded) = cjin_runner::build_limit();
+        env: &[(String, String)], reason: &str, deadline: &BuildDeadline) -> Result<(Traced, bool), String> {
         if cjin_runner::stop_requested() {
             return Err(cjin_runner::told_to_stop("the Cargo build"));
         }
-        if bounded && limit.is_zero() {
-            return Err(cjin_runner::stopped_text("the Cargo build", limit, bounded, reason));
+        let (limit, _) = deadline.left(std::time::Instant::now());
+        if limit.is_zero() {
+            return Err(deadline.stopped_text(reason));
         }
         let mut trace = self.ctx.tracer.trace(&cargo(), args, self.ctx.evaluator.top(), keep, env, limit, self.ctx.tools);
         if trace.told || cjin_runner::stop_requested() {
             return Err(cjin_runner::told_to_stop("the Cargo build"));
         }
         if trace.over_limit {
-            return Err(cjin_runner::stopped_text("the Cargo build", limit, bounded, reason));
+            return Err(deadline.stopped_text(reason));
         }
         let unseen = !trace.unseen.is_empty();
         trace.unseen.retain(|entry| cjin_tracer::accepted_unseen(entry).is_none());

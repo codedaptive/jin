@@ -50,6 +50,8 @@ mod held_open;
 mod held_open_tests;
 mod pipes;
 mod run_bounded;
+mod run_bounded_within;
+pub use run_bounded_within::run_bounded_within;
 mod take_held_open_line;
 mod family;
 pub use family::Family;

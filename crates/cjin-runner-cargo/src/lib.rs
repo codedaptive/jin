@@ -97,6 +97,7 @@ mod target_src_tests;
 mod listing_names;
 #[cfg(test)]
 mod listing_names_tests;
+mod build_deadline;
 mod build_traced;
 mod doc_build;
 mod doc_env;
