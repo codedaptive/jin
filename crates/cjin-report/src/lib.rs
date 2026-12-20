@@ -1,4 +1,19 @@
 mod add_fault;
+mod add_slower_path;
+mod slower_path;
+mod slower_reason;
+mod slower_reason_tool;
+mod slower_reason_word;
+pub use slower_path::SlowerPath;
+pub use slower_reason::SlowerReason;
+#[cfg(test)]
+mod add_fault_tests;
+#[cfg(test)]
+mod add_slower_path_tests;
+#[cfg(test)]
+mod slower_reason_tool_tests;
+#[cfg(test)]
+mod slower_reason_word_tests;
 mod bound_message;
 mod check_deadline;
 mod feedback;
@@ -44,6 +59,7 @@ pub struct Report {
     pub size: Option<String>,
     pub check_deadline: Option<CheckDeadline>,
     pub faults: Vec<ToolFault>,
+    pub slower_paths: Vec<SlowerPath>,
     pub wide: Option<String>,
     pub wide_store: bool,
     pub refusal: Option<String>,
