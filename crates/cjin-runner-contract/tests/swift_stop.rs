@@ -32,7 +32,7 @@ fn a_stopped_swift_run_launches_no_more_tests() {
     let (config, jin) = config(&["app"], &program);
     let state = top.join("state");
     let evaluator = Evaluator::new(&top).excluding(state.clone());
-    let ctx = Execution { config: &jin, tracked: &visible, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None };
+    let ctx = Execution { config: &jin, tracked: &visible, evaluator: &evaluator, state: &state, tracer: &Procio, events: None };
     let runner = Swift::new(ctx, None, 1);
     let case = TestCase::parse("r:app/Tests/ATests/T.swift::ATests.ATests/testA", &config).unwrap();
     let first = runner.run(&case).unwrap();

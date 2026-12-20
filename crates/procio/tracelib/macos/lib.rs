@@ -1,14 +1,6 @@
-//! jintrace: the learning tracer's library on macOS (spec s8 "A learning run"). procio names it in
-//! `DYLD_INSERT_LIBRARIES`. Each process appends records to its own file in every folder
-//! listed in `JIN_TRACE_DIR`. Spawn and exec carry the library and the folders to the next
-//! program. Without `JIN_TRACE_DIR` the hooks pass calls through unchanged.
-//!
-//! Procio describes the record format in `src/trace/macos/report_record.rs`.
-//!
-//! Built by procio's `build.rs` with plain rustc: std only, no crates, `panic=abort`, so no code here may panic.
-
 mod accepted_unseen;
 mod await_start;
+mod caller_args;
 mod config;
 mod env_var;
 mod executable_path;
@@ -20,9 +12,9 @@ mod hook_open;
 mod hook_posix_spawn;
 mod hook_spawn_folder;
 mod hook_stat;
-mod in_place;
 mod init;
 mod path_base;
+mod protected;
 #[path = "../../src/protected_folders.rs"]
 mod protected_folders;
 #[path = "../../src/under_protected_folder.rs"]
@@ -33,20 +25,13 @@ mod record_bytes;
 mod record_exec;
 mod record_read;
 mod report_fd;
-mod runtime;
-mod signature;
-mod sign;
 mod spawn_folders;
 mod start_folder;
 mod started_by_test;
 mod system_folders;
-mod system_program;
-mod signed_copy;
-mod original_hash;
-mod substitute;
 mod sys;
-#[path = "../../src/trace/macos/tool_image.rs"]
-mod tool_image;
+#[path = "../../src/trace/macos/system_protects.rs"]
+mod system_protects;
 #[path = "../../src/trace/macos/trace_env.rs"]
 mod trace_env;
 mod traced_envp;

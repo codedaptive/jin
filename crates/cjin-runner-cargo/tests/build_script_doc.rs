@@ -54,7 +54,7 @@ fn a_doc_test_of_a_root_with_a_build_script_launches_and_passes() {
     let evaluator = Evaluator::new(&top);
     let tracked: BTreeSet<String> = [".cargo/config.toml", ".gitignore", "one/Cargo.toml", "one/build.rs", "one/src/lib.rs"].into_iter().map(str::to_owned).collect();
     let tracer = cjin_tracer_procio::Procio;
-    let ctx = Execution { config: &config, evaluator: &evaluator, state: &state, tracer: &tracer, tracked: &tracked, events: None, tools: None };
+    let ctx = Execution { config: &config, evaluator: &evaluator, state: &state, tracer: &tracer, tracked: &tracked, events: None };
     let store = Memory::default();
     let cargo = Cargo::new(ctx).with_build_reads(&store);
     let found = cargo.list(&config.runners[0], "one").unwrap();

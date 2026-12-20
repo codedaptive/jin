@@ -26,7 +26,7 @@ fn trace_build_names_the_tracer_fault_whatever_the_build_returns() {
         }]);
         let ctx = Execution {
             config: &config, tracked: &Default::default(), evaluator: &cjin_evaluator::Evaluator::new(top),
-            state: Path::new("/repo/state"), tracer: &tracer, tools: None, events: None,
+            state: Path::new("/repo/state"), tracer: &tracer, events: None,
         };
         let runner = Cargo::new(ctx);
         let result = runner.trace_build(top, &[], &["sample".into()], &[], &[], "build-timeout");

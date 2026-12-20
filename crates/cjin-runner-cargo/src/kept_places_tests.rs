@@ -36,7 +36,7 @@ fn with_runner(store: &Memory, body: impl FnOnce(&Cargo)) {
     let tracer = tracer_fake::Fake::new([]);
     let tracked: BTreeSet<String> = [FILE.to_string()].into();
     let ctx = Execution { config: &config, tracked: &tracked, evaluator: &Source, state: Path::new("/nonexistent-amk-placement/state"),
-        tracer: &tracer, tools: None, events: None };
+        tracer: &tracer, events: None };
     body(&Cargo::new(ctx).with_build_reads(store));
 }
 

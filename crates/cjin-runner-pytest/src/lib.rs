@@ -63,7 +63,7 @@ impl Runner for Pytest<'_> {
             .map(|key| ctx.evaluator.now(cjin_rows::ENV, key)).collect();
         let (limit, bounded) = cjin_runner::build_limit();
         let mut run = ctx.tracer.trace(&python, &args, ctx.evaluator.top(),
-            &session::inherited(&ctx.config.caller_env, true), &env, limit, ctx.tools);
+            &session::inherited(&ctx.config.caller_env, true), &env, limit);
         let untraced = cjin_execution::take_untraced(&mut run.unseen);
         if let Some(reason) = &untraced {
             self.notes.lock().unwrap_or_else(|e| e.into_inner()).insert(format!(

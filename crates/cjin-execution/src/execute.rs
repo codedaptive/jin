@@ -19,12 +19,13 @@ pub fn execute(
     for var in &ctx.config.caller_env {
         rows.push(ctx.evaluator.now(ENV, var));
     }
-    if cfg!(target_os = "macos") && ctx.tools.is_some() && !env.iter().any(|(name, _)| name == "JIN_SYSTEM_TOOLS") {
-        env.push(("JIN_SYSTEM_TOOLS".into(), [IN_PLACE, &["*"]].concat().join(":")));
+    if cfg!(target_os = "macos") {
+        env.retain(|(name, _)| name != "JIN_SYSTEM_TOOLS");
+        env.push(("JIN_SYSTEM_TOOLS".into(), "*".into()));
     }
     let (limit, by_bound) = cjin_runner::test_limit(cases);
     let quiet = quiet.filter(|_| cases > 1);
-    let mut run = ctx.tracer.trace_quiet(&program, &args, &cwd, &keep, &env, limit + grace, quiet, ctx.tools);
+    let mut run = ctx.tracer.trace_quiet(&program, &args, &cwd, &keep, &env, limit + grace, quiet);
     ctx.register_utilities(&mut run, &mut rows);
     let (causes, untraced) = unseen::unseen(
         ctx, &run.unseen, &run.created, &mut rows, &case.runner, &tests,
@@ -54,7 +55,7 @@ pub fn execute(
     let scans = classify(super::TraceInputs {
         code: run.code, stop, named: &run.named, processes: &run.processes, created: &run.created,
         writes: &run.writes, reads: &mut run.reads, kinds: &mut run.kinds, shared: &mut shared,
-        programs: &mut run.programs, rows: &mut derived, built: &mut built, changed: &mut changed, refusal: &mut refusal,
+        rows: &mut derived, built: &mut built, changed: &mut changed, refusal: &mut refusal,
         inputs_not_known: &mut notes,
     });
     if !notes.is_empty() || untraced.is_some() {

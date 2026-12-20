@@ -25,7 +25,7 @@ fn package(top: &Path, listed: bool, list: &str, run: &str, check: impl FnOnce(&
     let (runner_config, jin) = config(&["app"], &program);
     let state = top.join("state");
     let evaluator = Evaluator::new(top).excluding(state.clone());
-    let ctx = Execution { config: &jin, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None };
+    let ctx = Execution { config: &jin, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, events: None };
     let ting = ting_fake::Fake::default();
     check(&Swift::new(ctx, Some(&ting), 1), &runner_config);
 }

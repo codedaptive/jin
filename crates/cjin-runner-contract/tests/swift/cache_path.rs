@@ -29,7 +29,7 @@ fn two_folders_pass_one_cache_path_under_the_state_that_outlives_the_run() {
         ], "ATests.ATests/testA\n", run);
         let (runner_config, jin) = config(&["app"], &program);
         let evaluator = Evaluator::new(&top).excluding(state.clone());
-        let ctx = Execution { config: &jin, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None };
+        let ctx = Execution { config: &jin, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, events: None };
         let at = vec![Declaration { path: "app/Tests/ATests/ATests.swift".into(), qualified: "ATests::testA".into() }];
         let ting = ting_fake::Fake { declarations: [("testA".to_string(), at)].into(), ..Default::default() };
         let runner = Swift::new(ctx, Some(&ting), 1);

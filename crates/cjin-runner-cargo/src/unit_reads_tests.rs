@@ -40,7 +40,7 @@ fn unit_reads_name_files_outside_the_tracked_set() {
     let ctx = Execution {
         config: &JinConfig::default(), tracked: &BTreeSet::from(["lib.rs".into()]),
         evaluator: &Source, state: Path::new("/repo/state"),
-        tracer: &tracer_fake::Fake::new([]), tools: None, events: None,
+        tracer: &tracer_fake::Fake::new([]), events: None,
     };
     let runner = Cargo::new(ctx);
     for (path, expected) in [("/repo/new.rs", vec!["new.rs"]), ("/repo/lib.rs", vec![])] {

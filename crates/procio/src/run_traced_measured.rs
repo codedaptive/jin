@@ -11,8 +11,6 @@ pub fn run_traced_measured(spec: &RunSpec, clean: &CleanRun) -> Measured<TracedR
             read: Default::default(),
             kinds: Default::default(),
             unseen: vec![],
-            #[cfg(target_os = "macos")]
-            tool_copies: Default::default(),
         };
         return Measured { run, other_load: None };
     }

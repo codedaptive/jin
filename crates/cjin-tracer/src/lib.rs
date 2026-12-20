@@ -53,11 +53,9 @@ pub struct Traced {
     pub writes: BTreeSet<PathBuf>,
     pub reads: BTreeSet<PathBuf>,
     pub kinds: std::collections::BTreeMap<PathBuf, &'static str>,
-    pub programs: std::collections::BTreeMap<PathBuf, String>,
     pub unseen: Vec<String>,
 }
 
-/// Executes commands with a fixed environment and a time limit.
 pub trait Tracer {
     fn trace(
         &self,
@@ -67,10 +65,8 @@ pub trait Tracer {
         keep: &[String],
         env: &[(String, String)],
         limit: Duration,
-        tools: Option<&Path>,
     ) -> Traced;
 
-    /// `trace`, also stopping the command once its output has not grown for `quiet` (`Traced::quiet`).
     #[allow(clippy::too_many_arguments)]
     fn trace_quiet(
         &self,
@@ -81,9 +77,8 @@ pub trait Tracer {
         env: &[(String, String)],
         limit: Duration,
         quiet: Option<Duration>,
-        tools: Option<&Path>,
     ) -> Traced {
         let _ = quiet;
-        self.trace(program, args, cwd, keep, env, limit, tools)
+        self.trace(program, args, cwd, keep, env, limit)
     }
 }

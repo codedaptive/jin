@@ -83,8 +83,8 @@ struct Builds<'a> {
 
 impl cjin_tracer::Tracer for Builds<'_> {
     fn trace(&self, program: &str, args: &[String], cwd: &Path, keep: &[String], env: &[(String, String)],
-        limit: std::time::Duration, tools: Option<&Path>) -> cjin_tracer::Traced {
-        let trace = self.tracer.trace(program, args, cwd, keep, env, limit, tools);
+        limit: std::time::Duration) -> cjin_tracer::Traced {
+        let trace = self.tracer.trace(program, args, cwd, keep, env, limit);
         if args.first().is_some_and(|arg| arg == "build") {
             let compiled = trace.processes.values().any(|process| process.paths.iter().any(|(path, kind)| {
                 *kind == WT && (path.ends_with("sample/dep/local") || path.ends_with("sample/dep/build.rs"))

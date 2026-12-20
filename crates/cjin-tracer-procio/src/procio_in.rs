@@ -18,9 +18,8 @@ impl Tracer for ProcioIn {
         keep: &[String],
         env: &[(String, String)],
         limit: Duration,
-        tools: Option<&Path>,
     ) -> Traced {
-        self.trace_quiet(program, args, cwd, keep, env, limit, None, tools)
+        self.trace_quiet(program, args, cwd, keep, env, limit, None)
     }
 
     fn trace_quiet(
@@ -32,7 +31,6 @@ impl Tracer for ProcioIn {
         env: &[(String, String)],
         limit: Duration,
         quiet: Option<Duration>,
-        tools: Option<&Path>,
     ) -> Traced {
         let mut cmd = Cmd::new(program);
         cmd.args = args.iter().map(Into::into).collect();
@@ -41,15 +39,8 @@ impl Tracer for ProcioIn {
             cmd.env.push((k.into(), v.into()));
         }
         cmd.env.extend(env.iter().map(|(k, v)| (k.into(), v.into())));
-        if tools.is_some() {
-            let inherited = std::env::var_os("PATH").unwrap_or_default();
-            let outer = std::env::var_os("JIN_TOOLS").map(std::path::PathBuf::from);
-            let dirs = std::env::split_paths(&inherited).filter(|dir| Some(dir) != outer.as_ref());
-            let path = std::env::join_paths(dirs).unwrap_or(inherited);
-            cmd.env.push(("PATH".into(), path));
-            #[cfg(target_os = "macos")]
-            cmd.env.push(("JIN_UNSEEN".into(), cjin_tracer::ACCEPTED_UNSEEN.join(":").into()));
-        }
+        #[cfg(target_os = "macos")]
+        cmd.env.push(("JIN_UNSEEN".into(), cjin_tracer::ACCEPTED_UNSEEN.join(":").into()));
         let (n, claimed) = test_tmp::test_tmp(&self.scratch);
         if let Ok((_, tmp)) = &claimed {
             cmd.env.push(("TMPDIR".into(), tmp.clone().into_os_string()));
@@ -95,7 +86,7 @@ impl Tracer for ProcioIn {
             }
         }
         Traced {
-            named, programs: Default::default(),
+            named,
             output,
             wall: run.report.wall,
             reads: run.read,

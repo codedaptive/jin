@@ -12,7 +12,7 @@ fn a_successful_doc_listing_still_requires_verifiable_artifacts() {
     let top = Path::new("/repo");
     let ctx = Execution {
         config: &Default::default(), tracked: &Default::default(), evaluator: &cjin_evaluator::Evaluator::new(top),
-        state: Path::new("/repo/state"), tracer: &tracer, tools: None, events: None,
+        state: Path::new("/repo/state"), tracer: &tracer, events: None,
     };
     let store = store_memory::Memory::default();
     let runner = Cargo::new(ctx).with_build_reads(&store);

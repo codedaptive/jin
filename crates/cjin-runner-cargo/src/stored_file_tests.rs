@@ -34,7 +34,7 @@ fn stored_file_of_uses_only_known_files() {
     let tracer = tracer_fake::Fake::new([]);
     let tracked = BTreeSet::from(["a/src/m.rs".into(), "src/lib.rs".into()]);
     let ctx = Execution { config: &config, tracked: &tracked, evaluator: &Source, state: Path::new("/nonexistent-amk-placement/state"),
-        tracer: &tracer, tools: None, events: None };
+        tracer: &tracer, events: None };
     let store = Memory::default();
     store.save_build_reads("placed:a", "key", &[Row::new("key", "listing", "")]).unwrap();
     store.save_build_reads("placed:a", "listing", &[

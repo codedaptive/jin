@@ -1,11 +1,8 @@
-//! Match adopted processes to this trace, even when a protected child wrote no report.
 use super::report_record::ReportRecord;
 use std::collections::HashMap;
 use std::path::Path;
 use std::time::SystemTime;
 
-/// A bare pid can belong to a later process. Accept only live children born
-/// during this run and no later than the report that identified them.
 pub(super) fn detached(
     folder: &Path,
     records: &[(u32, Vec<ReportRecord>)],
@@ -17,7 +14,7 @@ pub(super) fn detached(
         for event in events {
             let pid = match event {
                 ReportRecord::Start { .. } => owner,
-                ReportRecord::Exec { pid, .. } | ReportRecord::Tool { pid, .. } => pid,
+                ReportRecord::Exec { pid, .. } => pid,
                 _ => continue,
             };
             observed.entry(*pid).and_modify(|t| *t = time.max(*t)).or_insert(time);

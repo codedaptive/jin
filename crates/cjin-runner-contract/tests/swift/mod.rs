@@ -227,7 +227,7 @@ fn what_a_swift_target_is_built_from_follows_swiftpm() {
     ]);
     let runner_config = RunnerConfig { name: "r".into(), kind: "swift".into(), roots: vec!["app".into()], program: None };
     let config = JinConfig { runners: vec![runner_config.clone()], ..Default::default() };
-    let ctx = Execution { config: &config, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None };
+    let ctx = Execution { config: &config, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, events: None };
     let at = vec![Declaration { path: "app/Tests/ATests/ATests.swift".into(), qualified: "ATests::testA".into() }];
     let ting = ting_fake::Fake { declarations: [("testA".to_string(), at)].into(), ..Default::default() };
     let runner = Swift::new(ctx, Some(&ting), 2);
@@ -277,7 +277,7 @@ fn swift_keeps_a_reported_failure_when_the_run_ends_early() {
     let evaluator = Evaluator::new(&top).excluding(state.clone());
     let runner_config = RunnerConfig { name: "r".into(), kind: "swift".into(), roots: vec!["app".into()], program: None };
     let config = JinConfig { runners: vec![runner_config.clone()], ..Default::default() };
-    let ctx = Execution { config: &config, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None };
+    let ctx = Execution { config: &config, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, events: None };
     let ting = ting_fake::Fake::default();
     let runner = Swift::new(ctx, Some(&ting), 2);
     let case = |name: &str| TestCase::parse(&format!("r:app/Tests/ATests/ATests.swift::ATests.ATests/{name}"), &runner_config).unwrap();

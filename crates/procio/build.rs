@@ -25,11 +25,9 @@ fn cross_type_check() -> bool {
     env::var("PROCIO_TYPE_CHECK").as_deref() == Ok("1") && env::var("HOST").ok() != env::var("TARGET").ok()
 }
 
-/// Compiles `tracelib/macos/lib.rs` as a dylib into `out`. The library includes procio's own
-/// `src/trace/macos/trace_env.rs`, so that file is watched too.
 fn build_macos(out: &Path) {
     println!("cargo:rerun-if-changed=src/trace/macos/trace_env.rs");
-    println!("cargo:rerun-if-changed=src/trace/macos/tool_image.rs");
+    println!("cargo:rerun-if-changed=src/trace/macos/system_protects.rs");
     println!("cargo:rerun-if-changed=src/protected_folders.rs");
     println!("cargo:rerun-if-changed=src/under_protected_folder.rs");
     let rustc = env::var_os("RUSTC").unwrap_or_else(|| "rustc".into());
@@ -37,7 +35,6 @@ fn build_macos(out: &Path) {
     let mut compiler = Command::new(rustc);
     let assembly = out.with_extension("s");
     if target == "aarch64-apple-darwin" {
-        // Include std in the assembly so both slices contain exactly the same hooks.
         compiler.args(["-C", "lto=fat", "-C", "codegen-units=1"])
             .arg(format!("--emit=link,asm={}", assembly.display()));
     }

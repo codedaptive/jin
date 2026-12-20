@@ -34,7 +34,7 @@ fn a_swift_build_stopped_at_the_bound_leaves_the_listing_pending() {
     let (config, jin) = config(&["app"], &program);
     let state = top.join("state");
     let evaluator = Evaluator::new(&top).excluding(state.clone());
-    let ctx = Execution { config: &jin, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None };
+    let ctx = Execution { config: &jin, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, events: None };
     let ting = ting_fake::Fake::default();
     let runner = Swift::new(ctx, Some(&ting), 1);
     cjin_runner::bound_invocation(Instant::now() + Duration::from_secs(10));

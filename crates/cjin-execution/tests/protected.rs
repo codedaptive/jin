@@ -14,7 +14,6 @@ fn run(trace: Traced, protected: &dyn Fn(&str), faulted: &dyn Fn(&str)) -> Resul
         tracer: &Fake::new([trace]),
         evaluator: &Evaluator::new(top),
         state: top,
-        tools: None,
         events: Some(&|_| Default::default()),
         tracked: &Default::default(),
     };
@@ -34,7 +33,7 @@ fn protected_programs_preserve_the_verdict_and_report_each_name_once() {
     let pass = "1 passed in 0.01s";
     for (row, entries, code, output, expected, fault, names) in [
         ("protected", vec![ssh], 0, pass, "pass", None, vec!["/usr/bin/ssh-keygen"]),
-        ("protected failure verdict", vec![ssh], 1, "1 failed in 0.01s", "fail", None, vec!["/usr/bin/ssh-keygen"]),
+        ("failure verdict", vec![ssh], 1, "1 failed in 0.01s", "fail", None, vec!["/usr/bin/ssh-keygen"]),
         ("hardened", vec![xcode], 0, pass, "pass", None, vec!["/Applications/Xcode-beta.app/Contents/Developer/usr/bin/xcodebuild"]),
         ("repeat", vec![ssh, ssh, "/usr/bin/codesign (Protected)", "/usr/bin/codesign (Protected)"], 0, pass,
             "pass", None, vec!["/usr/bin/codesign", "/usr/bin/ssh-keygen"]),

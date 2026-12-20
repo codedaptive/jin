@@ -25,9 +25,8 @@ impl Tracer for Procio {
         keep: &[String],
         env: &[(String, String)],
         limit: Duration,
-        tools: Option<&Path>,
     ) -> Traced {
-        self.trace_quiet(program, args, cwd, keep, env, limit, None, tools)
+        self.trace_quiet(program, args, cwd, keep, env, limit, None)
     }
 
     fn trace_quiet(
@@ -39,9 +38,8 @@ impl Tracer for Procio {
         env: &[(String, String)],
         limit: Duration,
         quiet: Option<Duration>,
-        tools: Option<&Path>,
     ) -> Traced {
         ProcioIn { scratch: "/tmp".into() }
-            .trace_quiet(program, args, cwd, keep, env, limit, quiet, tools)
+            .trace_quiet(program, args, cwd, keep, env, limit, quiet)
     }
 }

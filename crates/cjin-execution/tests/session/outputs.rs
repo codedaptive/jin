@@ -74,19 +74,12 @@ fn another_workers_first_bytecode_cache_does_not_invalidate_a_directory_probe() 
 }
 
 #[test]
-fn created_programs_and_temp_descendants_never_register_but_a_neighbor_does() {
-    let top = Path::new("/project");
+fn a_temp_descendant_is_not_registered_as_an_unseen_utility() {
     let mut trace = report();
-    let root = Path::new("/private/tmp/cj-123-4");
-    let child = root.join("pytest/test_case/tools/bash");
-    let outside = Path::new("/elsewhere/created");
-    let other = Path::new("/private/tmp/cj-123-40/bash");
-    trace.created.extend([root.to_owned(), outside.to_owned()]);
-    trace.programs = [child, outside.into(), other.into()].map(|p| (p, "hash".into())).into();
-    trace.unseen.push(format!("{}/bin/echo (Protected)", root.display()));
-    let (test, _) = run(top, trace, &[], Default::default(), |_, _| {}).unwrap();
-    let programs: Vec<_> = test.rows.iter().filter(|r| r.kind == cjin_rows::PROGRAM || r.kind == OUT).collect();
-    assert_eq!(programs, [&Row::new(cjin_rows::PROGRAM, other.to_string_lossy(), "hash+x")]);
+    trace.created.insert("/private/tmp/cj-123-4".into());
+    trace.unseen.push("/private/tmp/cj-123-4/bin/echo (Protected)".into());
+    let (test, _) = run(Path::new("/project"), trace, &[], Default::default(), |_, _| {}).unwrap();
+    assert!(!test.rows.iter().any(|r| r.kind == OUT));
 }
 
 #[test]

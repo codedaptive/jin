@@ -13,7 +13,7 @@ fn unseen_separates_start_failures_compilers_and_other_causes() {
     let source = Source::default();
     let ctx = Execution {
         config: &Default::default(), tracked: &BTreeSet::new(), evaluator: &source,
-        state: Path::new("/state"), tracer: &tracer, tools: None, events: None,
+        state: Path::new("/state"), tracer: &tracer, events: None,
     };
     let mut failed = Vec::new();
     for (label, entries, expected_causes, expected_line, expected_rows) in [

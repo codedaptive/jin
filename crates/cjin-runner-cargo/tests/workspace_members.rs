@@ -121,7 +121,7 @@ fn workspace_members_listing() {
         let tracked = BTreeSet::new();
         let cargo = Cargo::new(Execution {
             config: &config, tracked: &tracked, evaluator: &evaluator, state: &state,
-            tracer: &Procio, tools: None, events: None,
+            tracer: &Procio, events: None,
         }).listing_only();
         let mut actual = Vec::new();
         for root in package_roots(&top, &roots).unwrap() {
