@@ -7,6 +7,10 @@ use std::{fs, io};
 impl Cargo<'_> {
     pub(super) fn end_call(&self) {
         let mut outputs = self.outputs.lock().unwrap_or_else(|e| e.into_inner());
+        outputs.staged.clear();
+        if let Some((dir, _held)) = self.run_bin.lock().unwrap_or_else(|e| e.into_inner()).take() {
+            discard(&dir, &self.ctx.state.join("bin"), &dir.file_name().unwrap_or_default().to_string_lossy());
+        }
         let mut slots = self.slot.lock().unwrap_or_else(|e| e.into_inner());
         let mut pending = std::mem::take(&mut *self.pending.lock().unwrap_or_else(|e| e.into_inner()));
         for (workspace, mut target) in slots.drain() {
