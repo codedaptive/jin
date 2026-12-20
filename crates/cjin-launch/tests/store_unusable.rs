@@ -18,19 +18,28 @@ struct FailingStore {
     calls: AtomicUsize,
     failed: AtomicBool,
     writes_after_failure: AtomicUsize,
+    spared: AtomicUsize,
 }
 
 impl FailingStore {
     fn new(failure: &'static str, failure_text: String) -> Self {
         Self {
             memory: Memory::default(), failure, failure_text, calls: AtomicUsize::new(0),
-            failed: AtomicBool::new(false), writes_after_failure: AtomicUsize::new(0),
+            failed: AtomicBool::new(false), writes_after_failure: AtomicUsize::new(0), spared: AtomicUsize::new(0),
         }
+    }
+
+    fn sparing(self, calls: usize) -> Self {
+        self.spared.store(calls, SeqCst);
+        self
     }
 
     fn check(&self, method: &str, writes: bool) -> Result<(), String> {
         if writes && self.failed.load(SeqCst) {
             self.writes_after_failure.fetch_add(1, SeqCst);
+        }
+        if method == self.failure && self.spared.fetch_update(SeqCst, SeqCst, |n| n.checked_sub(1)).is_ok() {
+            return Ok(());
         }
         if method == self.failure {
             self.calls.fetch_add(1, SeqCst);
@@ -272,6 +281,10 @@ fn replacing_launch_saves_over_the_older_result_on_its_key() {
             &[(false, false, ["fail", "fail"]), (true, false, ["pass", "pass"]),
                 (true, true, ["pass", "pass"])],
             [&["pass", "pass"][..], &["pass", "pass"]]),
+        ("one full call launching a test twice on one key keeps its pass and its fail", "",
+            &[(false, false, ["fail", "fail"]), (true, false, ["pass", "pass"]),
+                (true, true, ["fail", "fail"])],
+            [&["pass", "fail"][..], &["pass", "fail"]]),
     ] {
         let outcome = std::panic::catch_unwind(|| {
             let store = FailingStore::new(failure, "store unavailable".into());
@@ -283,9 +296,15 @@ fn replacing_launch_saves_over_the_older_result_on_its_key() {
                         target: "check".into(), name: "case".into() } }, vec![]),
             ];
             let ids: Vec<_> = cases.iter().map(|(case, _)| case.id.clone()).collect();
-            let launch = |replacing, saved, hash, results: [&str; 2]| {
+            let launch = |replacing, saved, hash, results: [&str; 2], older: &HashMap<(String, String), Vec<Observation>>| {
                 let mut report = Report::default();
-                Launch { replacing, saved, ..Launch::default() }.run(&store, "test", &cases, &mut report, 1, |_| true, |unit| {
+                let mut holding = BTreeMap::<String, Vec<String>>::new();
+                for (test, key) in store.observations_of(&ids).unwrap().into_keys() {
+                    if !older.contains_key(&(test.clone(), key.clone())) {
+                        holding.entry(test).or_default().push(key);
+                    }
+                }
+                Launch { replacing, saved, holding, ..Launch::default() }.run(&store, "test", &cases, &mut report, 1, |_| true, |unit| {
                     Ok(unit.iter().map(|case| {
                         let mut run = passed();
                         run.rows = vec![Row::new(WT, "src.rs", hash)];
@@ -295,11 +314,11 @@ fn replacing_launch_saves_over_the_older_result_on_its_key() {
                 }).unwrap();
                 report
             };
-            launch(false, Vec::new(), "h1", ["fail", "fail"]);
+            launch(false, Vec::new(), "h1", ["fail", "fail"], &HashMap::new());
             let first = store.observations_of(&ids).unwrap();
             let mut saved = Vec::new();
             for &(replacing, carry, results) in steps {
-                let report = launch(replacing, if carry { saved } else { Vec::new() }, "h2", results);
+                let report = launch(replacing, if carry { saved } else { Vec::new() }, "h2", results, &first);
                 if !failure.is_empty() && replacing {
                     assert!(report.findings.contains(&"store unusable for this call: save_runs_replacing: store unavailable".into()),
                         "{label}: findings: {:?}", report.findings);
@@ -333,17 +352,19 @@ fn full_run_forgets_each_units_passes_just_before_it_launches() {
     let (a, b) = ("py:tests/test_a.py::test_a", "py:tests/test_b.py::test_b");
     let stopped = told_to_stop(a);
     let mut failed = Vec::new();
-    for (label, failure, mode, launched, pending, findings, expected) in [
-        ("a failed replacing save leaves no pass and keeps the pre-call failure", "save_runs_replacing", "pass",
-            &[a][..], &[b][..], &["store unusable for this call: save_runs_replacing: store unavailable"][..],
-            [&["fail"][..], &["fail", "pass"]]),
+    let unusable_save = "store unusable for this call: save_runs_replacing: store unavailable";
+    for (label, failure, mode, disputed, launched, pending, findings, expected) in [
+        ("a failed replacing save leaves no pass on the held key and keeps the other key", "save_runs_replacing", "pass",
+            false, &[a][..], &[b][..], &[unusable_save][..], [&[][..], &["pass"]]),
         ("a stop mid-unit leaves no pass in that unit and keeps the units it never launched", "", "stop",
-            &[a], &[a, b], &[stopped.as_str()], [&["fail"][..], &["fail", "pass"]]),
+            false, &[a], &[a, b], &[stopped.as_str()], [&[][..], &["pass"]]),
         ("a unit the bound kept from launching keeps every stored result", "", "bound",
-            &[a], &[b], &[], [&["pass"][..], &["fail", "pass"]]),
+            false, &[a], &[b], &[], [&["pass"][..], &["pass"]]),
         ("a failed forget write launches nothing: store-unusable, left", "forget_passes", "pass",
-            &[], &[a, b], &["store unusable for this call: forget_passes: store unavailable"],
-            [&["fail", "pass"][..], &["fail", "pass"]]),
+            false, &[], &[a, b], &["store unusable for this call: forget_passes: store unavailable"],
+            [&["pass"][..], &["pass"]]),
+        ("a dispute on the held key stays whole when the replacing save fails", "save_runs_replacing", "pass",
+            true, &[a], &[b], &[unusable_save], [&["fail", "pass"][..], &["fail", "pass"]]),
     ] {
         let outcome = std::panic::catch_unwind(|| {
             let store = FailingStore::new(failure, "store unavailable".into());
@@ -352,7 +373,7 @@ fn full_run_forgets_each_units_passes_just_before_it_launches() {
                 (TestCase { id: id.into(), runner: "py".into(), kind: TestKind::Pytest { node } }, vec![])
             }).collect();
             let ids: Vec<String> = [a, b].map(String::from).to_vec();
-            let run = |mut launch: Launch, mode: &str, result: &str| {
+            let run = |mut launch: Launch, mode: &str, result: &str, hash: &str| {
                 let started = Mutex::new(Vec::new());
                 let mut report = Report::default();
                 launch.run(&store, "test", &cases, &mut report, 1, |need| need < Duration::from_secs(1), |unit| {
@@ -363,26 +384,29 @@ fn full_run_forgets_each_units_passes_just_before_it_launches() {
                     }
                     Ok(unit.iter().map(|_| {
                         let mut run = passed();
-                        run.rows = vec![Row::new(WT, "src.rs", "h1")];
+                        run.rows = vec![Row::new(WT, "src.rs", hash)];
                         run.outcome = result.into();
                         run
                     }).collect())
                 }).unwrap();
                 (started.into_inner().unwrap(), report)
             };
-            let outcomes = |id: &String| -> Vec<String> {
-                store.observations_of(&ids).unwrap().into_iter().filter(|((test, _), _)| test == id)
+            let outcomes = |id: &String, keys: &BTreeSet<(String, String)>| -> Vec<String> {
+                store.observations_of(&ids).unwrap().into_iter().filter(|(key, _)| key.0 == *id && keys.contains(key))
                     .flat_map(|(_, found)| found.into_iter().map(|obs| obs.outcome)).collect()
             };
-            run(Launch::default(), "pass", "fail");
-            run(Launch::default(), "pass", "pass");
-            for id in &ids {
-                assert_eq!(outcomes(id), ["fail", "pass"], "{label}: stored before the full run for {id}");
+            run(Launch::default(), "pass", "fail", "h0");
+            run(Launch::default(), "pass", "pass", "h0");
+            let older: BTreeSet<_> = store.observations_of(&ids).unwrap().into_keys().collect();
+            if disputed {
+                run(Launch::default(), "pass", "fail", "h1");
             }
-            let holding: BTreeMap<_, _> = store.observations_of(&ids).unwrap().into_keys()
-                .map(|(test, key)| (test, vec![key])).collect();
+            run(Launch::default(), "pass", "pass", "h1");
+            let held: BTreeSet<_> = store.observations_of(&ids).unwrap().into_keys().filter(|key| !older.contains(key)).collect();
+            assert_eq!((older.len(), held.len()), (2, 2), "{label}: one older and one held key per test");
+            let holding: BTreeMap<_, _> = held.iter().map(|(test, key)| (test.clone(), vec![key.clone()])).collect();
             let durations = if mode == "bound" { [(a.into(), 1), (b.into(), 100_000)].into() } else { BTreeMap::new() };
-            let (started, report) = run(Launch { replacing: true, holding, durations, ..Launch::default() }, mode, "pass");
+            let (started, report) = run(Launch { replacing: true, holding, durations, ..Launch::default() }, mode, "pass", "h1");
             assert_eq!(started, launched, "{label}: launched");
             let pending_ids: Vec<_> = report.pending.iter().map(|item| item.0.id.as_str()).collect();
             assert_eq!(pending_ids, pending, "{label}: left");
@@ -391,7 +415,8 @@ fn full_run_forgets_each_units_passes_just_before_it_launches() {
                 assert_eq!(store.calls.load(SeqCst), 1, "{label}: {failure} calls");
             }
             for (id, expected) in ids.iter().zip(expected) {
-                assert_eq!(outcomes(id), expected, "{label}: stored after the full run for {id}");
+                assert_eq!(outcomes(id, &held), expected, "{label}: stored on the held key for {id}");
+                assert_eq!(outcomes(id, &older), ["fail", "pass"], "{label}: stored on the older key for {id}");
             }
         });
         if outcome.is_err() {
@@ -401,4 +426,35 @@ fn full_run_forgets_each_units_passes_just_before_it_launches() {
         }
     }
     assert!(failed.is_empty(), "failed rows: {failed:?}");
+}
+
+#[test]
+fn a_pass_saved_on_one_key_this_call_does_not_spare_another_keys_pass() {
+    let store = FailingStore::new("save_runs_replacing", "store unavailable".into()).sparing(1);
+    let id = "py:tests/test_a.py::test_a";
+    let ids = vec![id.to_string()];
+    let cases = vec![(TestCase { id: id.into(), runner: "py".into(),
+        kind: TestKind::Pytest { node: "tests/test_a.py::test_a".into() } }, vec![])];
+    let keys = || store.observations_of(&ids).unwrap();
+    let launch = |replacing, saved, hash, held: bool| {
+        let held: Vec<String> = if held { keys().into_keys().map(|(_, key)| key).collect() } else { Vec::new() };
+        let holding = [(id.to_string(), held)].into();
+        let mut report = Report::default();
+        Launch { replacing, saved, holding, ..Launch::default() }.run(&store, "test", &cases, &mut report, 1, |_| true, |unit| {
+            Ok(unit.iter().map(|_| TestRun { rows: vec![Row::new(WT, "src.rs", hash)], ..passed() }).collect())
+        }).unwrap();
+        report
+    };
+    launch(false, Vec::new(), "hb", false);
+    let b: BTreeSet<_> = keys().into_keys().collect();
+    let saved: Vec<_> = launch(true, Vec::new(), "ha", false).ran.into_iter().map(|ran| ran.result_id).collect();
+    assert!(saved.len() == 1 && !saved[0].is_empty(), "the pass on key A is saved this call: {saved:?}");
+    let report = launch(true, saved, "hb", true);
+    assert_eq!(report.findings, ["store unusable for this call: save_runs_replacing: store unavailable"]);
+    let after = keys();
+    let on = |a_side: bool| -> Vec<&str> {
+        after.iter().filter(|(key, _)| b.contains(*key) != a_side).flat_map(|(_, found)| found.iter().map(|obs| obs.outcome.as_str())).collect()
+    };
+    assert_eq!(on(true), ["pass"], "key A keeps the pass this call saved");
+    assert_eq!(on(false), Vec::<&str>::new(), "key B keeps no pre-call pass after its replacing save failed");
 }
