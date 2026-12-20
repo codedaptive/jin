@@ -268,7 +268,7 @@ impl Runner for Swift<'_> {
         let targets: Vec<Target> = package.targets.iter()
             .filter(|t| t.test && (path_within(root, &t.folder) || path_within(&t.folder, root))).cloned().collect();
         let mut rows = vec![self.ctx.evaluator.now(WT, &cjin_cases::path_join(&package.root, "Package.swift"))];
-        let pending = |message: String| ListingError::Pending { message, tracer_fault: false, tests: Vec::new() };
+        let pending = |message: String| ListingError::Pending { message, tracer_fault: false, tests: Vec::new(), reads: None };
         if targets.is_empty() {
             return Ok(Discovery { rows, tests: Vec::new(), ignored: Vec::new(), needs_features: Vec::new() });
         }

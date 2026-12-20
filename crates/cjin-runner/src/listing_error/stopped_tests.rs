@@ -6,7 +6,7 @@ use crate::told_to_stop;
 fn only_a_requested_stop_counts() {
     let rows = [
         (Fatal(told_to_stop("x")), true),
-        (Pending { message: told_to_stop("x"), tracer_fault: false, tests: Vec::new() }, true),
+        (Pending { message: told_to_stop("x"), tracer_fault: false, tests: Vec::new(), reads: None }, true),
         (Fatal("x was stopped at the bound --within gave this invocation, with every process it started. Give a larger --within, or none.".into()), false),
         (Fatal("4:x was stopped at the 5 s deadline, with every process it started.\ntool fault: listing-timeout; slower path: [limits] build = \"1m\" in jin.toml".into()), false),
         (Fatal("build failed".into()), false),

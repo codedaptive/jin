@@ -27,7 +27,7 @@ impl Runner for Cargo<'_> {
         let message = uncollected.into_iter().map(|u| {
             format!("Listing {root}: cargo could not list {}:\n{}", u.path, u.output)
         }).collect::<Vec<_>>().join("\n");
-        Err(ListingError::Pending { message, tracer_fault: false, tests: discovery.tests })
+        Err(ListingError::Pending { message, tracer_fault: false, tests: discovery.tests, reads: None })
     }
 
     fn list_collected(
@@ -36,8 +36,8 @@ impl Runner for Cargo<'_> {
         let ctx = &self.ctx;
         let build = self.build_with_dep_info(root, "listing-timeout")?;
         let mut listed = BinaryListings::default();
-        let pending = |message, tests| ListingError::Pending { message, tracer_fault: false, tests };
-        let missing_dep_info = |message, tests| ListingError::Pending { message, tracer_fault: true, tests };
+        let pending = |message, tests| ListingError::Pending { message, tracer_fault: false, tests, reads: None };
+        let missing_dep_info = |message, tests| ListingError::Pending { message, tracer_fault: true, tests, reads: None };
         if let Some(why) = &build.unknown {
             return Err(missing_dep_info(why.clone(), Vec::new()));
         }
