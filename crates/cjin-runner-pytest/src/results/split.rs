@@ -50,14 +50,10 @@ fn stopped(cases: &[&TestCase], asked: &[&str], mut reports: Reports, run: &Test
     let input_gap = run.gap(reports.values_mut().map(|r| &mut r.3));
     let kept: Vec<Option<TestRun>> = asked.iter().map(|node| {
         let (outcome, output, duration, _) = reports.remove(*node)?;
-        if stop.strip_prefix("slow\n") == Some(*node) {
-            let why = output.trim_end().lines().next_back().map(str::to_owned).unwrap_or_else(|| super::error_why(&output));
-            return Some(TestRun { reason: Some(Reason::Limit), outcome: "error".into(), output, why, duration_ms: duration, input_gap, ..run.clone() });
-        }
         let why = if outcome == "error" { super::error_why(&output) } else { String::new() };
         let mut test = TestRun { reason: Some(Reason::Reported), outcome, output, why, duration_ms: duration, input_gap, ..run.clone() };
         cjin_runner::past_limit(&mut test, duration);
-        Some(test)
+        Some(super::slow_row(test, node, Some(stop)))
     }).collect();
     if stop == "signal" {
         return RunError::Bounded { message: cjin_runner::told_to_stop(&cases[0].id), kept };
@@ -120,6 +116,7 @@ fn single(
         return Ok(test);
     }
     Ok(match (outcome.as_str(), run.outcome.as_str()) {
+        ("error", "error") => TestRun { reason: Some(Reason::Reported), why: super::error_why(&output), ..run },
         (said, ran) if said == ran => TestRun { reason: Some(Reason::Reported), ..run },
         ("skipped", "pass" | "error") => TestRun { reason: Some(Reason::Reported), outcome, why: String::new(), ..run },
         ("fail", _) => TestRun { reason: Some(Reason::Reported), outcome, output, why: String::new(), ..run },

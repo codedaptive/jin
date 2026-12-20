@@ -1,6 +1,7 @@
 // codechi:test zut
 use super::*;
 use cjin_cases::TestKind;
+use cjin_runner::Reason;
 use std::cell::RefCell;
 
 #[test]
@@ -15,7 +16,16 @@ fn run_unit_saves_each_run_before_the_next_launch() {
         untracked: Vec::new(),
     };
     let partial = || Err(RunError::Partial(vec![Some(run("fail")), None]));
+    let retry_both = || Err(RunError::Partial(vec![None, None]));
+    let pass = || Ok(vec![TestRun { reason: Some(Reason::Reported), ..run("pass") }]);
+    let killed = TestRun {
+        reason: Some(Reason::Signal("SIGKILL".into())), why: "signal 9".into(), ..run("error")
+    };
     for (label, count, script, expected) in [
+        ("both retries pass", 2, vec![retry_both(), pass(), pass()],
+            "run a,b; run a; save a:pass:reported; run b; save b:pass:reported"),
+        ("second retry killed", 2, vec![retry_both(), pass(), Ok(vec![killed])],
+            "run a,b; run a; save a:pass:reported; run b; save b:error:signal SIGKILL"),
         ("partial", 2, vec![partial(), Ok(vec![run("pass")])],
             "run a,b; save a:fail; run b; save b:pass"),
         ("split", 3, vec![Ok(vec![run("pass")]), Ok(vec![run("pass"), run("pass")])],
@@ -34,7 +44,10 @@ fn run_unit_saves_each_run_before_the_next_launch() {
         let log = |kind: &str, batch: Batch| {
             let entries = batch.into_iter().map(|(at, result)| {
                 let outcome = match result {
-                    Some(Ok(run)) => run.outcome,
+                    Some(Ok(run)) => match run.reason {
+                        Some(reason) => format!("{}:{reason}", run.outcome),
+                        None => run.outcome,
+                    },
                     Some(Err(RunError::Fatal(_))) => "fatal".into(),
                     Some(Err(RunError::Bounded { kept, .. })) if kept.is_empty() => "bounded".into(),
                     Some(Err(_)) => panic!("{label}: unexpected error"),

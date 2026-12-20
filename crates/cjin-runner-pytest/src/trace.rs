@@ -82,14 +82,14 @@ impl Pytest<'_> {
         let stopped = std::fs::read_to_string(&stop).ok();
         let _ = std::fs::remove_file(&stop);
         match (result, unscanned) {
-            (Ok(run), Some(error)) => Err(results::unscanned(cases, &early, &run, &error).unwrap_or_else(|| RunError::unknown(&case.id))),
+            (Ok(run), Some(error)) => Err(results::unscanned(cases, &early, &run, &error, stopped.as_deref()).unwrap_or_else(|| RunError::unknown(&case.id))),
             (Ok(run), None) => {
                 for (node, report) in early {
                     reports.entry(node).or_insert(report);
                 }
                 results::split(cases, reports, code, run, stopped.as_deref().or(sent.then_some("sent")))
             }
-            (Err(refused), _) => Err(results::refused(cases, &early, *refused)),
+            (Err(refused), _) => Err(results::refused(cases, &early, *refused, stopped.as_deref())),
         }
     }
 }

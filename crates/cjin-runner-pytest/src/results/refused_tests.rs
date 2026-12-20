@@ -39,7 +39,7 @@ fn refused_selects_fatal_early_or_pending() {
     ] {
         let actual = refused(&cases.each_ref(), &reports, Refused {
             error, changed, output: String::new(), inputs: vec![Row::new(WT, "left/out.rs", "hash")],
-        });
+        }, None);
         assert_eq!(actual, expected, "{label}");
     }
 }
