@@ -75,10 +75,10 @@ impl cjin_procedure::Runners for Runners<'_> {
     }
 
     fn notes(&self) -> Vec<String> {
-        let mut notes = self.cargo.notes();
-        notes.extend(self.swift.notes());
-        notes.extend(crate::protected_note::protected_note(self.cargo.protected(), self.python.protected()));
-        notes
+        crate::call_notes::call_notes(
+            [self.cargo.notes(), self.swift.notes(), self.python.notes()],
+            crate::protected_note::protected_note(self.cargo.protected(), self.python.protected()),
+        )
     }
 }
 
