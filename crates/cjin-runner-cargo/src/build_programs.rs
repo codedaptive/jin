@@ -6,9 +6,7 @@ impl Cargo<'_> {
         -> Result<(), String> {
         let meta = self.hold_target(root, self.workspace_meta(root)?)?;
         let target = Path::new(meta["target_directory"].as_str().ok_or("missing target directory")?);
-        if self.reads.is_some() {
-            self.fill_target(workspace, &meta, reason)?;
-        }
+        let kept = if self.reads.is_some() { self.fill_target(workspace, &meta, reason)? } else { Vec::new() };
         let mut args = ["build", "--profile", "test", "--keep-going", "--message-format=json", "--manifest-path",
             &workspace.join("Cargo.toml").to_string_lossy()].map(String::from).to_vec();
         let mut wanted = Vec::new();
@@ -26,7 +24,9 @@ impl Cargo<'_> {
         }
         let mut env = if self.reads.is_some() { build_env() } else { Vec::new() };
         env.extend(self.target_env(workspace));
-        let (out, unobserved, _) = self.build_traced(workspace, &meta, &args, &packages, &self.build_keep(), &env, reason)?;
+        let (out, unobserved, _) = self.compile_filled(workspace, &kept, reason, || {
+            self.build_traced(workspace, &meta, &args, &packages, &self.build_keep(), &env, reason)
+        })?;
         let compiled = compiled_inputs(&out, workspace, target, &meta, self.ctx.evaluator, self.ctx.tracked)?;
         self.compiled.lock().unwrap_or_else(|e| e.into_inner()).extend(compiled);
         self.outputs.lock().unwrap_or_else(|e| e.into_inner()).collect(self, workspace, &meta, &out, &wanted, &unobserved)

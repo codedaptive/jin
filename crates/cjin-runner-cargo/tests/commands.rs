@@ -19,6 +19,8 @@ mod lock_stale;
 mod prebuild_not_in_root;
 #[path = "commands/unknown_program.rs"]
 mod unknown_program;
+#[path = "commands/own_target.rs"]
+mod own_target;
 use command_fixture::{fixture, fixture_top, script, work_folder};
 
 #[path = "commands/artifacts.rs"]

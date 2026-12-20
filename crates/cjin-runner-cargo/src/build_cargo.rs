@@ -33,7 +33,9 @@ impl Cargo<'_> {
         if ids.is_empty() {
             return Err(format!("{}: no package of the workspace has its manifest there", wanted.join(", ")));
         }
-        let (out, unobserved, untracked) = self.compile_filled(workspace, &meta, &ids, &packages, &kept, reason)?;
+        let (out, unobserved, untracked) = self.compile_filled(workspace, &kept, reason, || {
+            self.compile(workspace, &meta, &ids, &packages, reason)
+        })?;
         let target = PathBuf::from(meta["target_directory"].as_str().ok_or("missing target directory")?);
         let compiled = super::compiled_inputs::compiled_inputs(&out, workspace, &target, &meta, self.ctx.evaluator, self.ctx.tracked)?;
         let sources = self.reads.map(|_| super::built_sources::built_sources(

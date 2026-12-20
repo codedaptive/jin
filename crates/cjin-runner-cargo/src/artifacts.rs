@@ -9,6 +9,7 @@ pub(super) struct Artifacts {
     pub(super) staged: BTreeMap<PathBuf, super::harness::Harness>,
     pub(super) locks: BTreeMap<PathBuf, super::target_lock::TargetLock>,
     pub(super) candidates: BTreeMap<PathBuf, String>,
+    pub(super) own_targets: BTreeMap<PathBuf, PathBuf>,
     pub(super) targets: BTreeSet<PathBuf>,
     pub(super) files: BTreeMap<PathBuf, (Stamp, Producer)>,
 }
@@ -83,7 +84,7 @@ impl Artifacts {
             trace.inputs_not_known.push(unknown(&image.to_string_lossy()));
         }
         let writes: BTreeSet<_> = trace.writes.iter().map(|p| resolved(p)).collect();
-        let paths: BTreeSet<_> = trace.reads.iter().chain(trace.programs.keys()).chain(trace.writes).cloned().collect();
+        let paths: BTreeSet<_> = trace.reads.iter().chain(trace.writes).cloned().collect();
         for path in paths {
             if evaluator.is_output(&path, trace.created, runner.ctx.tracked) { continue; }
             let file = resolved(&path);
@@ -92,17 +93,16 @@ impl Artifacts {
                 let target = self.targets.iter().find(|dir| {
                     (file.starts_with(dir) && !evaluator.private(&file)) || (path.starts_with(dir) && !evaluator.private(&path))
                 });
-                if !private_bin && target.is_none() { continue; }
+                if !private_bin && target.is_none() && !self.candidates.contains_key(&file) { continue; }
                 trace.reads.remove(&path);
-                let program = trace.programs.remove(&path).is_some();
-                if !program && target.is_some_and(|dir| super::doctest::bookkeeping(self, &trace, &launched, dir, &path, &file)) {
+                if target.is_some_and(|dir| super::doctest::bookkeeping(self, &trace, &launched, dir, &path, &file)) {
                     continue;
                 }
                 if let Some(candidate) = self.candidates.get(&file).filter(|_| !writes.contains(&file)) {
                     learned.insert(candidate.clone());
                     continue;
                 }
-                if !program && !writes.contains(&file) && trace.kinds.get(&path) != Some(&cjin_rows::LIST)
+                if !writes.contains(&file) && trace.kinds.get(&path) != Some(&cjin_rows::LIST)
                     && (self.targets.contains(&file) || self.bundle_probe(&file))
                 {
                     continue;
@@ -119,7 +119,6 @@ impl Artifacts {
                 continue;
             };
             trace.reads.remove(&path);
-            trace.programs.remove(&path);
             if writes.contains(&file) {
                 *trace.refusal = Some(format!("{id} opened Cargo output {} for writing.", path.display()));
             } else if !stamp(&file).is_some_and(|after| {

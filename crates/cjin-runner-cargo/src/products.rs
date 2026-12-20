@@ -107,6 +107,7 @@ impl Artifacts {
         unobserved: &std::collections::BTreeSet<String>) -> Result<(), String> {
         let target = meta["target_directory"].as_str().ok_or("cargo metadata omitted target_directory")?;
         self.candidates(runner, meta, Path::new(target));
+        if let Some(own) = self.own_targets.get(workspace).cloned() { self.candidates(runner, meta, &own); }
         self.forget_rebuilt(workspace, wanted);
         self.targets.insert(Path::new(target).canonicalize().map_err(|e| format!("{target}: {e}"))?);
         let units = runner.reads.map(|_| super::compilation::Compilation::from_output(meta, out)).transpose()?.unwrap_or_default();

@@ -43,6 +43,9 @@ impl Cargo<'_> {
             }
             return Err(error);
         }
+        if let Some(own) = meta["target_directory"].as_str() {
+            outputs.own_targets.entry(workspace.clone()).or_insert_with(|| own.into());
+        }
         let mut held = (*meta).clone();
         held["target_directory"] = serde_json::Value::from(dir.to_string_lossy().as_ref());
         let held = std::sync::Arc::new(held);
