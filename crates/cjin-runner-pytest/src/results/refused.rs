@@ -6,7 +6,7 @@ pub(crate) fn refused(cases: &[&TestCase], early: &Reports, refused: cjin_execut
     if matches!(refused.error, RunError::Fatal(_)) {
         return refused.error;
     }
-    early_with_rows(cases, early, refused.inputs.clone()).unwrap_or_else(|| refused.into_error())
+    early_with_rows(cases, early, refused.kept_rows()).unwrap_or_else(|| refused.into_error())
 }
 
 #[cfg(test)]
