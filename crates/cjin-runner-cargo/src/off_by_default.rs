@@ -29,7 +29,7 @@ pub(super) fn off_by_default(package: &Value) -> (BTreeSet<String>, Vec<String>)
     (keys, names.into_iter().collect())
 }
 
-fn cargo_test_runs(target: &Value) -> bool {
+pub(super) fn cargo_test_runs(target: &Value) -> bool {
     target["test"].as_bool() != Some(false)
 }
 
