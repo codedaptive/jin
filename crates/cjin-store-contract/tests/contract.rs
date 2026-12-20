@@ -65,6 +65,66 @@ fn forget_only_selected_keys() {
     })
 }
 #[test]
+fn replaced_in_one_write() {
+    both(|db| {
+        db.save_runs(&[run("k", "fail", &[]), run("k", "pass", &[])]).unwrap();
+        let result = db.save_runs_replacing(&[run("k", "pass", &[])], &[("a".into(), vec!["k".into()])]);
+        assert!(result.is_ok(), "replacement failed: {result:?}");
+        let ids = result.unwrap();
+        assert_eq!(ids.len(), 1);
+        let observations = db.observations_of(&["a".into()]).unwrap();
+        assert_eq!(observations.len(), 1);
+        let kept = &observations[&("a".into(), "k".into())];
+        assert_eq!(kept.iter().map(|o| &o.id).collect::<Vec<_>>(), vec![&ids[0]]);
+    });
+}
+
+#[test]
+fn other_code_untouched() {
+    both(|db| {
+        let old = db.save_runs(&[
+            run("k", "fail", &[]),
+            run("other", "pass", &[]),
+            SavedRun { test: "b", ..run("k", "fail", &[]) },
+        ]).unwrap();
+        let result = db.save_runs_replacing(&[run("k", "pass", &[])], &[("a".into(), vec!["k".into()])]);
+        assert!(result.is_ok(), "replacement failed: {result:?}");
+        let ids = result.unwrap();
+        assert_eq!(ids.len(), 1);
+        let observations = db.observations_of(&["a".into(), "b".into()]).unwrap();
+        assert_eq!(observations.len(), 3);
+        for (test, key, id) in [("a", "k", &ids[0]), ("a", "other", &old[1]), ("b", "k", &old[2])] {
+            let kept = &observations[&(test.into(), key.into())];
+            assert_eq!(kept.iter().map(|o| &o.id).collect::<Vec<_>>(), vec![id], "{test}/{key}");
+        }
+    });
+}
+
+#[test]
+fn failed_save_keeps_the_old() {
+    for (trigger, message) in [
+        ("CREATE TRIGGER refuse BEFORE INSERT ON outputs BEGIN SELECT RAISE(ABORT, 'refused output'); END;", "refused output"),
+        ("CREATE TRIGGER refuse BEFORE UPDATE ON observations BEGIN SELECT RAISE(ABORT, 'refused forget'); END;", "refused forget"),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let db = open_store(dir.path(), "proof", OpenMode::Write).unwrap();
+        let mut old = db.save_runs(&[run("k", "fail", &[]), run("k", "pass", &[])]).unwrap();
+        let sql = rusqlite::Connection::open(cjin_store_db::store_path(dir.path(), "proof")).unwrap();
+        sql.execute_batch(trigger).unwrap();
+        let result = db.save_runs_replacing(&[run("k", "pass", &[])], &[("a".into(), vec!["k".into()])]);
+        assert!(result.as_ref().err().is_some_and(|error| error.contains(message)), "{message}: {result:?}");
+        drop(db);
+        let db = open_store(dir.path(), "proof", OpenMode::Write).unwrap();
+        let observations = db.observations_of(&["a".into()]).unwrap();
+        assert_eq!(observations.len(), 1, "{message}");
+        let mut kept: Vec<_> = observations[&("a".into(), "k".into())].iter().map(|o| o.id.clone()).collect();
+        old.sort();
+        kept.sort();
+        assert_eq!(kept, old, "{message}");
+    }
+}
+
+#[test]
 fn only_a_new_attempt_changes_a_tests_fault_or_retires_its_finding() {
     both(|db| {
         let first: Faults = [("a".into(), "missing".into()), ("b".into(), "lost".into())].into();
