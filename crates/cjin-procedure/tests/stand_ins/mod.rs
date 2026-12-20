@@ -573,7 +573,7 @@ impl Runner for Fakes<'_> {
         rows.sort();
         rows.dedup();
         let (ignored, tests) = tests.into_iter().partition(|id| self.ignored.contains(id));
-        Ok(Discovery { ignored, rows, tests })
+        Ok(Discovery { ignored, rows, tests, needs_features: Vec::new() })
     }
 
     fn run_file(&self, cases: &[&TestCase]) -> Result<Vec<TestRun>, RunError> {
