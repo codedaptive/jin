@@ -39,7 +39,7 @@ slower_path_store_rows! {
 fn unreadable_stored_results_run_fresh() {
     let error = "record 7 cannot be read";
     let tests = [id("a/test_one.py"), id("a/test_two.py")];
-    let damage = "record cannot be decoded";
+    let damage = "unreadable outcome";
     for (label, fresh) in [("readable", [false, false]), ("one key missing", [false, true]), ("untagged error", [true, true])] {
         let mut repo = Repo::new();
         repo.states.insert("a/other.py".into(), "1".into());

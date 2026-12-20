@@ -108,7 +108,7 @@ impl Observations for Refusing<'_> {
             }
             for ((id, _), entry) in &mut observed {
                 if id == test {
-                    *entry = Observed::Missing("record cannot be decoded".into());
+                    *entry = Observed::Missing("unreadable outcome".into());
                 }
             }
         }
