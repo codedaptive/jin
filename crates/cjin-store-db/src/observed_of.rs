@@ -75,7 +75,7 @@ fn decode(row: &StorageRow, sets: Option<&Sets>) -> Result<(i64, Observation), S
 
 fn build_of(row: &StorageRow, sets: Option<&Sets>) -> Result<Option<String>, String> {
     match (row.get("versions"), sets) {
-        (None | Some(Int(0)), _) | (Some(Int(_)), None) => Ok(None),
+        (Some(Int(0)), _) | (None | Some(Int(_)), None) => Ok(None),
         (Some(Int(version)), Some(sets)) => sets.get(version).cloned()
             .unwrap_or_else(|| Err(format!("no version set {version}"))),
         _ => Err("unreadable versions".into()),

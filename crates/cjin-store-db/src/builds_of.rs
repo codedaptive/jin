@@ -31,5 +31,11 @@ fn build(id: i64, row: &StorageRow) -> Result<Option<String>, String> {
     if !runner.is_empty() {
         return Ok(None);
     }
-    Ok(tools.into_iter().find(|(name, _)| name == "cjin").map(|(_, build)| build))
+    tools.into_iter().find(|(name, _)| name == "cjin")
+        .map(|(_, build)| Some(build))
+        .ok_or_else(|| format!("version set {id}: no cjin pair"))
 }
+
+#[cfg(test)]
+#[path = "builds_of_tests.rs"]
+mod tests;

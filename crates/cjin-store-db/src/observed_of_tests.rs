@@ -23,7 +23,12 @@ fn records_by_key() {
     let first = || Observation { id: "first".into(), outcome: "pass".into(), cjin: None };
     let last = || Observation { id: "last".into(), outcome: "fail".into(), cjin: None };
     let beta = || ("beta", Ok(vec![Observation { id: "second".into(), outcome: "pass".into(), cjin: None }]));
-    let lost = || ("alpha", Err(["lost", "key"]));
+    let lost = |key| (key, Err(["lost", "unreadable key"]));
+    let without_versions = || {
+        let mut row = early();
+        row.values.remove("versions");
+        row
+    };
     for (label, rows, builds, expected) in [
         ("ordered", vec![late(), other(), early()], Some(&sets), vec![("alpha", Ok(vec![first(), last()])), beta()]),
         ("forgotten", vec![row("gone", Null, Null, Null, Int(2), Null), early()], Some(&sets),
@@ -34,16 +39,19 @@ fn records_by_key() {
             vec![("alpha", Err(["binary", "outcome"]))]),
         ("dangling", vec![version(3)], Some(&sets), vec![("alpha", Err(["made", "no version set"]))]),
         ("set error", vec![version(2)], Some(&sets), vec![("alpha", Err(["made", "bad tools"]))]),
+        ("missing versions", vec![without_versions()], Some(&HashMap::new()),
+            vec![("alpha", Err(["first", "unreadable versions"]))]),
+        ("legacy row", vec![without_versions()], None, vec![("alpha", Ok(vec![first()]))]),
         ("before retention", vec![version(3)], None,
             vec![("alpha", Ok(vec![Observation { id: "made".into(), outcome: "pass".into(), cjin: None }]))]),
         ("build", vec![version(1)], Some(&sets), vec![("alpha", Ok(vec![Observation {
             id: "made".into(), outcome: "pass".into(), cjin: Some("b".into()),
         }]))]),
-        ("between", vec![early(), unknown(Int(15)), other()], Some(&sets), vec![lost(), beta()]),
+        ("between", vec![early(), unknown(Int(15)), other()], Some(&sets), vec![lost("alpha"), beta()]),
         ("older than newest", vec![early(), late(), unknown(Int(20))], Some(&sets),
             vec![("alpha", Ok(vec![first(), last()]))]),
-        ("tie", vec![unknown(Int(30)), late()], Some(&sets), vec![lost()]),
-        ("unknown time", vec![late(), other(), unknown(Null)], Some(&sets), vec![lost(), ("beta", Err(["lost", "key"]))]),
+        ("tie", vec![unknown(Int(30)), late()], Some(&sets), vec![lost("alpha")]),
+        ("unknown time", vec![late(), other(), unknown(Null)], Some(&sets), vec![lost("alpha"), lost("beta")]),
         ("only unreadable key", vec![unknown(Int(30))], Some(&sets), vec![]),
     ] {
         let actual = observed_of("test-name", &rows, builds);
