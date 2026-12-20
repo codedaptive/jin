@@ -105,8 +105,8 @@ fn the_doc_build_is_traced_once_under_the_build_limit() {
         let store = store_memory::Memory::default();
         let cargo = Cargo::new(ctx).with_build_reads(&store);
         let found = cargo.list(config, "sample").unwrap();
+        let list_return = tracer.calls.lock().unwrap().len();
         assert!(DOCS.iter().all(|id| found.tests.iter().any(|t| t == id)), "{:?}", found.tests);
-        tracer.calls.lock().unwrap().clear();
         for id in DOCS {
             let run = cargo.run(&TestCase::parse(id, config).unwrap()).unwrap_or_else(|e| panic!("{id}: {e:?}"));
             assert_eq!(run.outcome, "pass", "{id}: {}\n{}", run.why, run.output);
@@ -116,6 +116,7 @@ fn the_doc_build_is_traced_once_under_the_build_limit() {
             args.starts_with(&["test".into(), "--doc".into(), "--message-format=json".into()])
         }).collect();
         assert_eq!(builds.len(), 1, "traced calls: {calls:?}");
+        assert!(builds[0].0 < list_return, "traced calls: {calls:?}; list returned after {list_return} calls");
         assert_eq!(builds[0].1.2, Duration::from_secs(300));
         let doc_runs: Vec<_> = calls.iter().enumerate().filter(|(_, (_, args, _))| {
             args.starts_with(&["test".into(), "--doc".into(), "--manifest-path".into()])
