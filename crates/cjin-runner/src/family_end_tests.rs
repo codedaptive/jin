@@ -2,7 +2,6 @@
 
 use crate::{family_stand_in::Processes, Family};
 use procio::LiveProcess;
-use std::collections::BTreeMap;
 use std::time::{Duration, UNIX_EPOCH};
 
 #[test]
@@ -11,22 +10,30 @@ fn end_signals_only_the_live_family() {
         (
             "a recycled pid is never signalled",
             vec![(11, 10)],
-            vec![(11, 10, 100)],
+            vec![(10, 1, 50), (11, 10, 100)],
             vec![(11, 500)],
-            vec![(11, 500, 200)],
+            vec![(10, 1, 50), (11, 500, 200)],
             vec![],
         ),
         (
             "a live descendant is still stopped",
             vec![(11, 10), (12, 11), (13, 11)],
-            vec![(11, 10, 100), (12, 11, 110), (13, 11, 120)],
+            vec![(10, 1, 50), (11, 10, 100), (12, 11, 110), (13, 11, 120)],
             vec![(11, 10), (12, 11), (13, 1)],
-            vec![(11, 10, 100), (12, 11, 110), (13, 1, 120)],
+            vec![(10, 1, 50), (11, 10, 100), (12, 11, 110), (13, 1, 120)],
             vec![
                 (11, libc::SIGSTOP), (12, libc::SIGSTOP), (13, libc::SIGSTOP),
                 (11, libc::SIGSTOP), (12, libc::SIGSTOP), (13, libc::SIGSTOP),
                 (11, libc::SIGKILL), (12, libc::SIGKILL), (13, libc::SIGKILL),
             ],
+        ),
+        (
+            "an orphan adopted by a subreaper is still stopped",
+            vec![(11, 10), (12, 11)],
+            vec![(10, 1, 50), (11, 10, 100), (12, 11, 110)],
+            vec![(12, 900)],
+            vec![(10, 1, 50), (12, 900, 110)],
+            vec![(12, libc::SIGSTOP), (12, libc::SIGSTOP), (12, libc::SIGKILL)],
         ),
     ];
     let mut failed = false;
@@ -40,7 +47,7 @@ fn end_signals_only_the_live_family() {
                     }).collect(),
                     ..Default::default()
                 },
-                seen: BTreeMap::new(),
+                ..Default::default()
             };
             family.look(10);
             family.procs.rows = rows;
