@@ -65,20 +65,24 @@ fn one_swift_instance_lists_file_roots_of_one_target_once() {
     ] {
         assert_eq!(runner.list(&runner_config, root).unwrap().tests, [expected]);
     }
-    let calls = fs::read_to_string(&log).unwrap();
-    assert_eq!((calls.lines().filter(|line| line.contains(" test list")).count(), ting.calls.load(Ordering::SeqCst)), (1, 1));
+    let calls = || (
+        fs::read_to_string(&log).unwrap().lines().filter(|line| line.contains(" test list")).count(),
+        ting.calls.load(Ordering::SeqCst),
+    );
+    assert_eq!(calls(), (1, 1));
 
     fs::write(top.join(root_a), "changed test A\n").unwrap();
     ctx.evaluator.forget();
-    assert_eq!(runner.list(&runner_config, root_a).unwrap().rows, first.rows);
-    let lists = || fs::read_to_string(&log).unwrap().lines().filter(|line| line.contains(" test list")).count();
-    assert_eq!(lists(), 1);
-
-    let case = TestCase::parse(id_a, &runner_config).unwrap();
-    assert!(matches!(runner.run_file(&[&case]), Err(RunError::Pending { tree_changed: true, .. })));
     let fresh = runner.list(&runner_config, root_a).unwrap();
     assert_ne!(fresh.rows, first.rows);
     assert_ne!(fresh.rows.iter().find(|row| row.name == root_a).unwrap().hash,
         first.rows.iter().find(|row| row.name == root_a).unwrap().hash);
-    assert_eq!((lists(), ting.calls.load(Ordering::SeqCst)), (2, 1));
+    assert_eq!(calls(), (2, 2));
+
+    let case = TestCase::parse(id_a, &runner_config).unwrap();
+    assert_eq!(runner.builds_from(&case, root_a), Some(true));
+    assert_eq!(calls(), (2, 2));
+    assert!(matches!(runner.run_file(&[&case]), Err(RunError::Pending { tree_changed: true, .. })));
+    assert_eq!(runner.list(&runner_config, root_a).unwrap().tests, [id_a]);
+    assert_eq!(calls(), (3, 3));
 }
