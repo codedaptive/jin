@@ -1,7 +1,7 @@
 // codechi:test zut
 use super::*;
 use cjin_cases::TestKind;
-use cjin_rows::{Row, CLAIM, LIST, STAT, WT};
+use cjin_rows::{registration_key, Row, CLAIM, DECL, LIST, STAT, WT};
 use store_memory::Memory;
 
 #[test]
@@ -72,36 +72,51 @@ fn record_drops_the_whole_file_run_only_for_left_out_reads() {
 
 #[test]
 fn record_stores_a_skip_current_while_its_reads_hold() {
-    let [skip, pass] = ["skip", "pass"].map(|name| TestCase {
-        id: format!("p:s.py::{name}"), runner: "p".into(), kind: TestKind::Pytest { node: format!("s.py::{name}") },
-    });
-    let ids = [skip.id.clone()];
-    let db = Memory::default();
-    let launch = Launch::default();
-    let mut keys = Vec::new();
-    for (label, hash) in [("first", "h1"), ("unchanged reads", "h1"), ("changed read", "h2")] {
-        let mut report = Report::default();
-        let runs = [(&skip, "skipped", "SKIPPED [1] s.py:3: no network"), (&pass, "pass", "")].map(|(case, outcome, output)| {
-            Completed { case, why: &[], run: TestRun {
-                reason: None, input_gap: 0, outcome: outcome.into(), why: String::new(), output: output.into(),
-                leftovers: vec![], duration_ms: 7, rows: vec![Row::new(WT, "x.py", hash)], group: None, untracked: vec![],
-            } }
-        });
-        record(&launch, &db, "host", &mut report, runs.into(), &mut Vec::new(), &OnceLock::new());
-        let index = db.registrations_of(&ids).unwrap().latest_key;
-        let key = index.get(&skip.id).and_then(|newest| newest.usable()).unwrap_or_else(|| panic!("{label}: the skip is not stored")).to_string();
-        let ran = report.ran.iter().find(|ran| ran.case == skip).expect(label);
-        assert_eq!(ran.outcome, "skipped", "{label}");
-        assert!(!ran.result_id.is_empty(), "{label}");
-        let stored = &db.observations_of(&ids).unwrap()[&(skip.id.clone(), key.clone())];
-        assert!(stored.iter().any(|o| o.id == ran.result_id), "{label}");
-        assert!(stored.iter().all(|o| o.outcome == "skipped"), "{label}");
-        assert_eq!(db.output_for(&ran.result_id).unwrap().as_deref(), Some(""), "{label}");
-        let rows = db.rows_of(&skip.id, &key).unwrap();
-        assert!(rows.iter().any(|r| (r.kind.as_str(), r.name.as_str(), r.hash.as_str()) == (WT, "x.py", hash)), "{label}: {rows:?}");
-        assert!(db.readers(WT, "x.py").unwrap().contains(&(skip.id.clone(), key.clone())), "{label}");
-        keys.push(key);
+    let pytest = |name: &str| TestCase { id: format!("p:s.py::{name}"), runner: "p".into(), kind: TestKind::Pytest { node: format!("s.py::{name}") } };
+    let cargo = |name: &str| TestCase {
+        id: format!("c:pkg/test/t::{name}"), runner: "c".into(),
+        kind: TestKind::Cargo { root: "pkg".into(), kind: "test".into(), target: "t".into(), name: name.into() },
+    };
+    for (runner, make, file, prefix) in [("pytest", &pytest as &dyn Fn(&str) -> TestCase, "s.py", ""), ("cargo", &cargo, "pkg/tests/t.rs", "cargo-v3:")] {
+        let [skip, pass] = ["skip", "pass"].map(make);
+        let db = Memory::default();
+        let launch = Launch::default();
+        let mut keys = Vec::new();
+        for (step, hash) in [("first", "h1"), ("unchanged reads", "h1"), ("changed read", "h2")] {
+            let label = format!("{runner}, {step}");
+            let mut report = Report::default();
+            let runs = [(&skip, "skipped", "SKIPPED [1] s.py:3: no network"), (&pass, "pass", "")].map(|(case, outcome, output)| {
+                Completed { case, why: &[], run: TestRun {
+                    reason: None, input_gap: 0, outcome: outcome.into(), why: String::new(), output: output.into(),
+                    leftovers: vec![], duration_ms: 7, rows: vec![Row::new(WT, "x.py", hash)], group: None, untracked: vec![],
+                } }
+            });
+            record(&launch, &db, "host", &mut report, runs.into(), &mut Vec::new(), &OnceLock::new());
+            let index = db.registrations_of(&[skip.id.clone(), pass.id.clone()]).unwrap().latest_key;
+            let expected_rows = [Row::new(WT, "x.py", hash), Row::new(DECL, format!("isolation:{file}"), "file")];
+            let expected_key = format!("{prefix}{}", registration_key(&expected_rows));
+            for (case, outcome) in [(&skip, "skipped"), (&pass, "pass")] {
+                let key = index.get(&case.id).and_then(|newest| newest.usable()).unwrap_or_else(|| panic!("{label}: {outcome} is not stored"));
+                assert_eq!(key, expected_key, "{label}: {outcome}");
+                let ran = report.ran.iter().find(|ran| &ran.case == case).expect(&label);
+                assert_eq!(ran.outcome, outcome, "{label}");
+                assert!(!ran.result_id.is_empty(), "{label}: {outcome}");
+                let stored = &db.observations_of(std::slice::from_ref(&case.id)).unwrap()[&(case.id.clone(), key.to_string())];
+                assert!(stored.iter().any(|o| o.id == ran.result_id), "{label}: {outcome}");
+                assert!(stored.iter().all(|o| o.outcome == outcome), "{label}: {outcome}");
+            }
+            let key = expected_key;
+            let ran = report.ran.iter().find(|ran| ran.case == skip).expect(&label);
+            assert_eq!(db.output_for(&ran.result_id).unwrap().as_deref(), Some(""), "{label}");
+            let mut rows: Vec<_> = db.rows_of(&skip.id, &key).unwrap().into_iter().map(|r| (r.kind, r.name, r.hash)).collect();
+            rows.sort();
+            let mut want: Vec<_> = expected_rows.into_iter().map(|r| (r.kind, r.name, r.hash)).collect();
+            want.sort();
+            assert_eq!(rows, want, "{label}");
+            assert!(db.readers(WT, "x.py").unwrap().contains(&(skip.id.clone(), key.clone())), "{label}");
+            keys.push(key);
+        }
+        assert_eq!(keys[0], keys[1], "{runner}: unchanged reads keep the stored skip's key");
+        assert_ne!(keys[1], keys[2], "{runner}: a changed read is a new key");
     }
-    assert_eq!(keys[0], keys[1], "unchanged reads keep the stored skip's key");
-    assert_ne!(keys[1], keys[2], "a changed read is a new key");
 }
