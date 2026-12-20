@@ -8,7 +8,6 @@ use cjin_runner::{RunError, TestRun};
 use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Mutex};
-use std::time::Duration;
 
 type Attempt = Result<TestRun, RunError>;
 type Job<'a> = Vec<&'a TestCase>;
@@ -18,8 +17,7 @@ pub(super) fn schedule(
     units: &[Job],
     jobs: usize,
     exclusive: &BTreeSet<String>,
-    need: impl Fn(&[&TestCase]) -> Duration + Sync,
-    ready: impl Fn(Duration) -> bool + Sync,
+    ready: impl Fn(&[&TestCase]) -> bool + Sync,
     stopped: impl Fn() -> bool + Sync,
     run: impl Fn(&[&TestCase]) -> Result<Vec<TestRun>, RunError> + Sync,
     learn: impl Fn(&[&TestCase], &[String]) + Sync,
@@ -38,7 +36,7 @@ pub(super) fn schedule(
         let queue = Mutex::new(group.iter().enumerate());
         let halted = AtomicBool::new(false);
         let stop = || halted.store(true, Ordering::Release);
-        let permit = |unit: &[&TestCase]| !halted.load(Ordering::Acquire) && !stopped() && ready(need(unit));
+        let permit = |unit: &[&TestCase]| !halted.load(Ordering::Acquire) && !stopped() && ready(unit);
         let attempt = |unit: &[&TestCase]| -> Option<Result<Vec<TestRun>, RunError>> {
             let mut outcome = run(unit);
             for _ in 0..rounds {

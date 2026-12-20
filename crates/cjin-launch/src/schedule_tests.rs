@@ -31,8 +31,7 @@ fn schedule_passes_over_units_that_do_not_fit() {
         let mut published = Vec::new();
         let started = schedule(
             &units, jobs, &exclusive,
-            |unit| needs[&unit[0].id].1,
-            |need| need <= left,
+            |unit| needs[&unit[0].id].1 <= left,
             || false,
             |unit| {
                 launched.lock().unwrap().push(needs[&unit[0].id].0);
@@ -69,7 +68,7 @@ fn schedule_stops_launching_and_publishes_the_finished_unit() {
     let stopped = AtomicBool::new(false);
     let launched = Mutex::new(Vec::new());
     let mut published = Vec::new();
-    let started = schedule(&units, 1, &BTreeSet::new(), |_| Duration::ZERO, |_| true,
+    let started = schedule(&units, 1, &BTreeSet::new(), |_| true,
         || stopped.load(SeqCst), |unit| {
             launched.lock().unwrap().push(unit[0].id.clone());
             stopped.store(true, SeqCst);

@@ -1,4 +1,5 @@
 mod files;
+mod forget_first;
 mod least_need;
 mod left_out_path;
 mod outcome;
@@ -39,6 +40,7 @@ pub struct Launch {
     pub stopped: usize,
     pub replacing: bool,
     pub saved: Vec<String>,
+    pub holding: BTreeMap<String, Vec<String>>,
 }
 
 const LEARNING: usize = 4;
@@ -75,12 +77,16 @@ impl Launch {
         let mut read_left_out = Vec::new();
         let this = &*self;
         let unusable = OnceLock::new();
-        let learn = |unit: &[&TestCase], programs: &[String]| {
+        let forgotten = std::sync::Mutex::new(BTreeSet::new());
+        let ready = |unit: &[&TestCase]| {
+            ready(this.need(unit)) && forget_first::forget_first(this, db, unit, &forgotten, &unusable)
+        };
+        let learn =|unit: &[&TestCase], programs: &[String]| {
             for case in unit {
                 learn_programs(db, case, programs, &unusable);
             }
         };
-        let started = schedule::schedule(&units, jobs, &this.exclusive, |unit| this.need(unit), ready,
+        let started = schedule::schedule(&units, jobs, &this.exclusive, ready,
             cjin_runner::stop_requested,
             |unit: &[&TestCase]| refused::refused(this, run_watched::run_watched(&this.file(unit[0]), || run(unit))),
             learn, LEARNING, |unit, batch| {
