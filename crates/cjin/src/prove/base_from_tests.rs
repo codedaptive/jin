@@ -19,10 +19,11 @@ fn base_from_takes_head_only_where_there_is_no_upstream() {
         (Ok("origin/main"), Ok("main"), Ok("abc123"), Want::Base("abc123")),
         (Err(detached), Err("git rev-parse --abbrev-ref HEAD: failed"), Err("unasked"), Want::Fault(detached, git)),
         (Err(detached), Err(stop.as_str()), Err("unasked"), Want::Stop),
-        (Err("git rev-parse: failed"), Ok("main"), Err("unasked"), Want::Fault("git rev-parse: failed", git)),
+        (Err("git rev-parse: failed"), Ok("main"), Err("unasked"), Want::Fault("git rev-parse: failed",
+            "command: git rev-parse --abbrev-ref --symbolic-full-name @{upstream}\ntool fault: git; slower path: the same command once git answers")),
         (Err(stop.as_str()), Ok("HEAD"), Err("unasked"), Want::Stop),
         (Ok("origin/main"), Ok("main"), Err(no_merge_base),
-            Want::Fault(no_merge_base, "tool fault: git; slower path: the same command with --base <revision>")),
+            Want::Fault(no_merge_base, "command: git merge-base HEAD @{upstream}\ntool fault: git; slower path: the same command with --base <revision>")),
     ];
     for (upstream, head, merge_base, want) in rows {
         let answer = base_from(&|args: &[&str]| {
