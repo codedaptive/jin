@@ -1,4 +1,7 @@
 mod command_error;
+mod command_said;
+#[cfg(test)]
+mod command_said_tests;
 mod declared_now;
 mod dispatch;
 mod forget;

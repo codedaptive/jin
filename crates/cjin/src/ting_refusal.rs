@@ -2,7 +2,11 @@ use cjin_ting::{NotReady, TingError};
 use std::path::Path;
 
 pub(crate) fn ting_refusal(top: &Path, command: &str, error: TingError) -> String {
-    let reason = NotReady::from_error(error, cjin_ting_cli::CATCH_UP);
+    let reason = match error {
+        TingError::Other(text) | TingError::NotReady(NotReady::Failed(text))
+            if cjin_runner::at_bound(&text) || cjin_runner::ended_by_stop(&text) => return text,
+        other => NotReady::from_error(other, cjin_ting_cli::CATCH_UP),
+    };
     let top = top.display();
     let fix = match reason {
         NotReady::Missing => "put ccting on PATH or set CJIN_CCTING to its path".to_string(),

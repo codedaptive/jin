@@ -4,7 +4,9 @@ use cjin_ting::{NotReady, NotYetWhy, TingError};
 use std::path::Path;
 
 #[test]
-fn ting_refusal_classifies_ting_errors() {
+fn exit_ranking_ting_refusal_classifies_ting_errors() {
+    let bound = cjin_runner::stopped_text("ccting checkpoint", std::time::Duration::ZERO, true, "ting");
+    let told = cjin_runner::told_to_stop("ccting checkpoint");
     let missing = "4:Ting cannot answer for /r: Ting is not installed: put ccting on PATH or set CJIN_CCTING to its path. Nothing was written.\n\
         tool fault: no-ting; slower path: put ccting on PATH or set CJIN_CCTING to its path, then cjin init; or a jin.toml written by hand";
     let no_index = "4:Ting cannot answer for /r: Ting has no index of this folder: run ccting init. Nothing was written.\n\
@@ -51,6 +53,9 @@ fn ting_refusal_classifies_ting_errors() {
         (TingError::NotReady(NotReady::Missing), missing),
         (TingError::NotReady(NotReady::NoIndex), no_index),
         (TingError::NotReady(NotReady::TooOld("0.9".into())), old),
+        (TingError::Other(bound.clone()), bound.as_str()),
+        (TingError::NotReady(NotReady::Failed(bound.clone())), bound.as_str()),
+        (TingError::Other(told.clone()), told.as_str()),
     ];
     for (index, (error, expected)) in cases.into_iter().enumerate() {
         assert_eq!(ting_refusal(Path::new("/r"), "cjin init", error), expected, "row {index}");

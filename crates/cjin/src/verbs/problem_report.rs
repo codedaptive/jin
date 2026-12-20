@@ -27,9 +27,10 @@ pub(crate) fn problem_report(
         report.refusal = earlier;
         report.findings.push(message);
         if exit == 5 {
-            if let Some(line) = stop_said(usize::from(ended)) {
-                report.findings.push(format!("{line} Repeat the same command."));
-            }
+            report.findings.push(match stop_said(usize::from(ended)) {
+                Some(line) => format!("{line} Repeat the same command."),
+                None => "Repeat the same command.".into(),
+            });
         }
     }
     crate::named_fault::named_fault(&mut report);
