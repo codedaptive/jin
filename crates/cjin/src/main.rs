@@ -2,6 +2,9 @@ mod answer;
 mod answered;
 #[cfg(test)]
 mod answered_tests;
+mod call_notes;
+#[cfg(test)]
+mod call_notes_tests;
 mod context;
 mod error_exit;
 #[cfg(test)]
@@ -15,9 +18,6 @@ mod named_fault;
 #[cfg(test)]
 mod named_fault_tests;
 mod output_deadline;
-mod protected_note;
-#[cfg(test)]
-mod protected_note_tests;
 mod prove;
 mod refusal_fault;
 #[cfg(test)]
