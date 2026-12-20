@@ -91,8 +91,10 @@ fn a_quiet_zone_whose_receipt_rests_on_a_forgotten_pass_is_visited_and_runs_it()
     result.unwrap();
     assert!(ran(&after).contains(&test), "quiet zone was not visited: {}", after.text());
     assert!(!after.answered.iter().any(|(case, answer)| case.id == test && answer.outcome == "pass"), "{}", after.text());
-    assert!(!after.receipts.iter().any(|line| line.contains("zone:a zut") && line.contains("holds")) || ran(&after).contains(&test), "{}", after.text());
-    assert!(!after.findings.iter().any(|line| line.contains("zone:a") && line.contains("holds; receipt") && line.contains("written")) || ran(&after).contains(&test), "{}", after.text());
+    let forgotten = first.ran.iter().find(|run| run.case.id == test).map(|run| run.result_id.clone()).unwrap();
+    assert!(!forgotten.is_empty(), "{}", first.text());
+    let latest = repo.store.latest_receipt("zone:a", "zut").unwrap().unwrap();
+    assert!(!latest.tests.iter().any(|held| held.result == forgotten), "{}", after.text());
 }
 
 #[test]
