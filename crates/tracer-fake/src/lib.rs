@@ -5,7 +5,6 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
 
-/// The complete request made to the tracer.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Call {
     pub program: String,
@@ -14,7 +13,6 @@ pub struct Call {
     pub keep: Vec<String>,
     pub env: Vec<(String, String)>,
     pub limit: Duration,
-    pub tools: Option<PathBuf>,
 }
 /// Each invocation consumes one report.
 pub struct Fake {
@@ -38,7 +36,6 @@ impl Tracer for Fake {
         keep: &[String],
         env: &[(String, String)],
         limit: Duration,
-        tools: Option<&Path>,
     ) -> Traced {
         self.calls.lock().unwrap().push(Call {
             program: program.into(),
@@ -47,7 +44,6 @@ impl Tracer for Fake {
             keep: keep.to_vec(),
             env: env.to_vec(),
             limit,
-            tools: tools.map(Path::to_owned),
         });
         self.replies.lock().unwrap().pop_front().expect("unexpected command")
     }

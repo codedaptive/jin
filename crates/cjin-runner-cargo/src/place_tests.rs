@@ -77,7 +77,7 @@ fn place_keeps_answers_stops_and_returns_first_ting_error() {
             let config = JinConfig::default();
             let tracer = tracer_fake::Fake::new([]);
             let ctx = Execution { config: &config, tracked: &tracked, evaluator: &Source,
-                state: Path::new("/nonexistent-place-ting-error/state"), tracer: &tracer, tools: None, events: None };
+                state: Path::new("/nonexistent-place-ting-error/state"), tracer: &tracer, events: None };
             let cargo = Cargo::new(ctx).with_ting(&fake);
             let runner = RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["a".into()], program: None };
             let ids = vec!["r:a/unit/a::m::t1".into(), "r:a/unit/a::n::t2".into()];

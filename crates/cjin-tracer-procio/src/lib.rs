@@ -18,9 +18,8 @@ impl Tracer for Procio {
         keep: &[String],
         env: &[(String, String)],
         limit: Duration,
-        tools: Option<&Path>,
     ) -> Traced {
-        self.trace_quiet(program, args, cwd, keep, env, limit, None, tools)
+        self.trace_quiet(program, args, cwd, keep, env, limit, None)
     }
 
     fn trace_quiet(
@@ -32,7 +31,6 @@ impl Tracer for Procio {
         env: &[(String, String)],
         limit: Duration,
         quiet: Option<Duration>,
-        tools: Option<&Path>,
     ) -> Traced {
         let mut cmd = Cmd::new(program);
         cmd.args = args.iter().map(Into::into).collect();
@@ -41,16 +39,8 @@ impl Tracer for Procio {
             cmd.env.push((k.into(), v.into()));
         }
         cmd.env.extend(env.iter().map(|(k, v)| (k.into(), v.into())));
-        if let Some(tools) = tools {
-            let inherited = std::env::var_os("PATH").unwrap_or_default();
-            let outer = std::env::var_os("JIN_TOOLS").map(std::path::PathBuf::from);
-            let dirs = std::env::split_paths(&inherited).filter(|dir| Some(dir) != outer.as_ref());
-            let path = std::env::join_paths(dirs).unwrap_or(inherited);
-            cmd.env.push(("PATH".into(), path));
-            #[cfg(target_os = "macos")]
-            cmd.env.push(("JIN_UNSEEN".into(), cjin_tracer::ACCEPTED_UNSEEN.join(":").into()));
-            cmd.env.push(("JIN_TOOLS".into(), tools.as_os_str().to_owned()));
-        }
+        #[cfg(target_os = "macos")]
+        cmd.env.push(("JIN_UNSEEN".into(), cjin_tracer::ACCEPTED_UNSEEN.join(":").into()));
         let (n, linked, tmp) = match test_tmp::test_tmp() {
             Ok(claimed) => claimed,
             Err(error) => return Traced {
@@ -92,22 +82,7 @@ impl Tracer for Procio {
             Outcome::NotInstalled => (None, format!("{program} is not installed")),
             Outcome::CouldNotStart { reason } => (None, format!("{program} could not start: {reason}")),
         };
-        let unseen = run.unseen.iter().map(|u| {
-            #[cfg(target_os = "macos")]
-            if let Some(copy) = run.tool_copies.get(&u.program)
-                .filter(|_| matches!(u.why, procio::UnseenWhy::Protected | procio::UnseenWhy::NotInjected))
-            {
-                let reason = copy.as_ref().err().map(String::as_str).unwrap_or("the signed copy did not load the tracer");
-                return format!("{} ({reason}) (Protected)", u.program.display());
-            }
-            format!("{} ({:?})", u.program.display(), u.why)
-        }).collect();
-        #[cfg(target_os = "macos")]
-        let programs = run.tool_copies.into_iter().filter_map(|(path, copy)| {
-            copy.ok().map(|hash| (path, hash))
-        }).collect();
-        #[cfg(not(target_os = "macos"))]
-        let programs = Default::default();
+        let unseen = run.unseen.iter().map(|u| format!("{} ({:?})", u.program.display(), u.why)).collect();
         let mut named = std::collections::BTreeMap::<_, BTreeSet<_>>::new();
         for process in run.processes.values().filter(|p| p.parent == std::process::id()) {
             for (name, paths) in &process.named {
@@ -115,7 +90,7 @@ impl Tracer for Procio {
             }
         }
         Traced {
-            named, programs,
+            named,
             code,
             signal: match run.report.outcome {
                 Outcome::KilledByOther { signal } => Some(signal),

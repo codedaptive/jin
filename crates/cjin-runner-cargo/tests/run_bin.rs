@@ -35,7 +35,7 @@ fn fixture(root: &Path, check: impl FnOnce(&Cargo<'_>, &Cargo<'_>, &TestCase, &P
     let evaluator = Evaluator::new(&top);
     let tracked: BTreeSet<String> = ["Cargo.toml", ".cargo/config.toml", "one/Cargo.toml", "one/tests/suite.rs"].into_iter().map(str::to_owned).collect();
     let tracer = cjin_tracer_procio::Procio;
-    let context = || Execution { config: &config, evaluator: &evaluator, state: &state, tracer: &tracer, tracked: &tracked, events: None, tools: None };
+    let context = || Execution { config: &config, evaluator: &evaluator, state: &state, tracer: &tracer, tracked: &tracked, events: None };
     let first = Cargo::new(context());
     let second = Cargo::new(context());
     let case = TestCase::parse("r:one/test/suite::works", &config.runners[0]).unwrap();

@@ -60,7 +60,7 @@ impl Runner for Pytest<'_> {
             .map(|key| ctx.evaluator.now(cjin_rows::ENV, key)).collect();
         let (limit, bounded) = cjin_runner::build_limit();
         let mut run = ctx.tracer.trace(&python, &args, ctx.evaluator.top(),
-            &session::inherited(&ctx.config.caller_env, true), &env, limit, ctx.tools);
+            &session::inherited(&ctx.config.caller_env, true), &env, limit);
         if cjin_runner::stop_requested() {
             return Err(cjin_runner::told_to_stop(&format!("Listing {root}")).into());
         }

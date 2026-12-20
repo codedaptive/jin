@@ -76,7 +76,7 @@ impl Artifacts {
         let launched = resolved(launched);
         let copies = resolved(&runner.ctx.state.join("bin"));
         let writes: BTreeSet<_> = trace.writes.iter().map(|p| resolved(p)).collect();
-        let paths: BTreeSet<_> = trace.reads.iter().chain(trace.programs.keys()).chain(trace.writes).cloned().collect();
+        let paths: BTreeSet<_> = trace.reads.iter().chain(trace.writes).cloned().collect();
         for path in paths {
             if runner.ctx.evaluator.is_output(&path, trace.created, runner.ctx.tracked) {
                 continue;
@@ -92,15 +92,14 @@ impl Artifacts {
                     continue;
                 }
                 trace.reads.remove(&path);
-                let program = trace.programs.remove(&path).is_some();
-                if !program && target.is_some_and(|dir| super::doctest::bookkeeping(self, &trace, &launched, dir, &path, &file)) {
+                if target.is_some_and(|dir| super::doctest::bookkeeping(self, &trace, &launched, dir, &path, &file)) {
                     continue;
                 }
                 if let Some(candidate) = self.candidates.get(&file).filter(|_| !writes.contains(&file)) {
                     learned.insert(candidate.clone());
                     continue;
                 }
-                if !program && !writes.contains(&file) && trace.kinds.get(&path) != Some(&cjin_rows::LIST)
+                if !writes.contains(&file) && trace.kinds.get(&path) != Some(&cjin_rows::LIST)
                     && (self.targets.contains(&file) || self.bundle_probe(&file))
                 {
                     continue;
@@ -117,7 +116,6 @@ impl Artifacts {
                 continue;
             };
             trace.reads.remove(&path);
-            trace.programs.remove(&path);
             if writes.contains(&file) {
                 *trace.refusal = Some(format!("{id} opened Cargo output {} for writing.", path.display()));
             } else if !stamp(&file).is_some_and(|after| {

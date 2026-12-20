@@ -14,7 +14,6 @@ pub const ACCEPTED_UNSEEN: &[&str] = &[
     "vm_stat", "sysctl", "sw_vers", "getconf", "launchctl", "lsof",
 ];
 
-/// A failed copy or a missing trace is never an ordinary protected launch.
 pub fn accepted_unseen(entry: &str) -> Option<&str> {
     let path = entry.strip_suffix(" (Protected)")?;
     let name = Path::new(path).file_name()?.to_str()?;
@@ -45,15 +44,10 @@ pub struct Traced {
     pub writes: BTreeSet<PathBuf>,
     pub reads: BTreeSet<PathBuf>,
     pub kinds: std::collections::BTreeMap<PathBuf, &'static str>,
-    pub programs: std::collections::BTreeMap<PathBuf, String>,
     pub unseen: Vec<String>,
 }
 
-/// Executes commands with a fixed environment and a time limit.
 pub trait Tracer {
-    /// Runs `program args` in `cwd` traced, with a fresh scratch home, Jin's program copies (`tools`) first on `PATH`,
-    /// only `PATH` and `keep` inherited, a fixed
-    /// locale and time zone plus `env`, and a deadline of `limit`.
     fn trace(
         &self,
         program: &str,
@@ -62,10 +56,8 @@ pub trait Tracer {
         keep: &[String],
         env: &[(String, String)],
         limit: Duration,
-        tools: Option<&Path>,
     ) -> Traced;
 
-    /// `trace`, also stopping the command once its output has not grown for `quiet` (`Traced::quiet`).
     #[allow(clippy::too_many_arguments)]
     fn trace_quiet(
         &self,
@@ -76,9 +68,8 @@ pub trait Tracer {
         env: &[(String, String)],
         limit: Duration,
         quiet: Option<Duration>,
-        tools: Option<&Path>,
     ) -> Traced {
         let _ = quiet;
-        self.trace(program, args, cwd, keep, env, limit, tools)
+        self.trace(program, args, cwd, keep, env, limit)
     }
 }

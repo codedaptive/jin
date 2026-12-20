@@ -12,7 +12,7 @@ impl Cargo<'_> {
         if bounded && limit.is_zero() {
             return Err(cjin_runner::stopped_text("the Cargo build", limit, bounded, reason));
         }
-        let mut trace = self.ctx.tracer.trace(&cargo(), args, self.ctx.evaluator.top(), keep, env, limit, self.ctx.tools);
+        let mut trace = self.ctx.tracer.trace(&cargo(), args, self.ctx.evaluator.top(), keep, env, limit);
         if trace.told || cjin_runner::stop_requested() {
             return Err(cjin_runner::told_to_stop("the Cargo build"));
         }

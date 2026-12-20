@@ -48,7 +48,7 @@ esac"#));
         rebuilt.unseen.extend(unseen.map(String::from));
         if !compiler_seen { rebuilt.processes.clear(); }
         rebuilt.unseen.extend([
-            "/usr/bin/codesign (cannot prepare traced copy: code signature has entitlements) (Protected)".into(),
+            "/usr/bin/codesign (Protected)".into(),
             "/opt/homebrew/bin/dart (Protected)".into(),
             "/usr/bin/codesign (the signed copy did not load the tracer) (Protected)".into(),
         ]);
@@ -56,7 +56,7 @@ esac"#));
         let tracer = tracer_fake::Fake::new([fresh.clone(), rebuilt, test.clone(), test]);
         let ctx = Execution {
             config: &config, evaluator: &evaluator, state: &dir, tracer: &tracer,
-            tracked: &["hidden".to_owned()].into(), events: None, tools: None,
+            tracked: &["hidden".to_owned()].into(), events: None,
         };
         let runner = Cargo::new(ctx).with_build_reads(&store);
         let result = runner.run(&case);
@@ -126,7 +126,7 @@ esac"#));
         let tracer = tracer_fake::Fake::new([result]);
         let ctx = Execution {
             config: &config, evaluator: &evaluator, state: &dir, tracer: &tracer,
-            tracked: &["hidden".to_owned()].into(), events: None, tools: None,
+            tracked: &["hidden".to_owned()].into(), events: None,
         };
         let runner = Cargo::new(ctx);
         let runner = if traced { runner.with_build_reads(&store) } else { runner };

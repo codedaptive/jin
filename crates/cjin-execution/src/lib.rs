@@ -37,14 +37,12 @@ pub struct TraceInputs<'a> {
     pub kinds: &'a mut std::collections::BTreeMap<std::path::PathBuf, &'static str>,
     pub rows: &'a mut Vec<cjin_rows::Row>,
     pub built: &'a mut Vec<cjin_rows::Row>,
-    pub programs: &'a mut std::collections::BTreeMap<std::path::PathBuf, String>,
     pub changed: &'a mut Option<String>,
     pub refusal: &'a mut Option<String>,
     pub inputs_not_known: &'a mut Vec<String>,
     pub shared: &'a mut BTreeSet<std::path::PathBuf>,
 }
 
-/// Resources borrowed by a runner during a proof. Events return the changed paths and whether any were lost.
 #[derive(Clone, Copy)]
 pub struct Execution<'a> {
     pub config: &'a JinConfig,
@@ -52,7 +50,6 @@ pub struct Execution<'a> {
     pub evaluator: &'a (dyn RowSource + Sync),
     pub state: &'a Path,
     pub tracer: &'a (dyn Tracer + Sync),
-    pub tools: Option<&'a Path>,
     pub events: Option<&'a (dyn Fn(std::time::SystemTime) -> (BTreeSet<String>, bool) + Sync)>,
 }
 
@@ -68,30 +65,7 @@ impl Execution<'_> {
         });
     }
 
-    /// A program row describes the original that supplied the image. Reopening its path
-    /// here could register a replacement instead. Keep the verified hash even for a probe.
     pub fn read_rows(&self, run: &cjin_tracer::Traced) -> cjin_rows::ReadRows {
-        let mut read = self.evaluator.rows_from_reads(&run.reads, &run.kinds, self.tracked, &run.created);
-        for (path, hash) in &run.programs {
-            if self.evaluator.is_output(path, &run.created, self.tracked) {
-                continue;
-            }
-            read.rows.push(cjin_rows::Row::new(cjin_rows::PROGRAM, path.to_string_lossy(), format!("{hash}+x")));
-        }
-        read
-    }
-}
-
-/// Whether a file can be launched as a program on this platform.
-pub fn executable(path: &Path) -> bool {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        path.metadata().is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
-    }
-    #[cfg(not(unix))]
-    {
-        path.is_file() && path.extension().and_then(|e| e.to_str())
-            .is_some_and(|ext| ["exe", "com", "cmd", "bat"].iter().any(|e| ext.eq_ignore_ascii_case(e)))
+        self.evaluator.rows_from_reads(&run.reads, &run.kinds, self.tracked, &run.created)
     }
 }
