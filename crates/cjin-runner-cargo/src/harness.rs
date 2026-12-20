@@ -37,7 +37,7 @@ impl Artifacts {
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
                 Err(e) => return Err(format!("{}: {e}", binary.display())),
             };
-            let copy = validated_copy(&runner.ctx, binary)?;
+            let copy = validated_copy(runner, binary)?;
             self.staged.insert(binary.to_owned(), Harness { copy, compiled, built });
         }
         Ok(())
