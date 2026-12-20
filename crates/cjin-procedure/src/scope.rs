@@ -241,26 +241,17 @@ impl Scope {
         self.overlaps(id, &crate::cases::id_path(case))
     }
 
-    /// Whether `file` is a test file declaring `level` that belongs to node `id` at that level.
-    /// A test Ting could not place in a file (`file` is its test target's folder with a trailing `/`) belongs to node
-    /// `id` at the level its target's declared test files share (ruling 81).
     pub(crate) fn owns(&self, id: &str, level: &str, file: &str) -> bool {
         if file.ends_with('/') {
-            return self.target_level(file).is_ok_and(|l| l == level) && self.target_owner(file, level).is_some_and(|owner| owner == id);
+            return self.target_level(file).as_deref() == Some(level) && self.target_owner(file, level).is_some_and(|owner| owner == id);
         }
         self.declared.get(file).is_some_and(|l| l == level) && self.tree.owner(file, level).is_ok_and(|owner| owner.id == id)
     }
 
-    /// The level of a test Ting could not place in a file, which belongs to its test target as a whole (`file`, the
-    /// target's folder with a trailing `/`, ruling 81): the level every declared test file inside the folder shares.
-    /// Err with the levels they declare when they differ, or with none when no file there declares one.
-    pub(crate) fn target_level(&self, file: &str) -> Result<String, Vec<String>> {
+    pub(crate) fn target_level(&self, file: &str) -> Option<String> {
         let folder = [file.trim_end_matches('/').to_string()];
         let levels: BTreeSet<&String> = self.declared.iter().filter(|(f, _)| within(&folder, f)).map(|(_, l)| l).collect();
-        match levels.iter().collect::<Vec<_>>().as_slice() {
-            [one] => Ok((**one).clone()),
-            _ => Err(levels.into_iter().cloned().collect()),
-        }
+        self.tree.levels().iter().find(|level| levels.contains(level)).cloned()
     }
 
     /// The node holding the test target whose folder is `file` (with its trailing `/`) at `level`, by id: the node
@@ -271,12 +262,10 @@ impl Scope {
         self.tree.owner(inside, level).ok().map(|owner| owner.id.clone())
     }
 
-    /// Whether `file` belongs to node `id` at `level` as a file of product code holding tests: they are tests of
-    /// the lowest level, of their own file, and belong to the node holding it at that level (ruling 19).
     pub(crate) fn owns_product(&self, id: &str, level: &str, file: &str) -> bool {
         let lowest = self.tree.levels().first().is_some_and(|l| l == level);
         if file.ends_with('/') {
-            return lowest && self.target_level(file).is_err_and(|levels| levels.is_empty()) && self.target_owner(file, level).is_some_and(|owner| owner == id);
+            return lowest && self.target_level(file).is_none() && self.target_owner(file, level).is_some_and(|owner| owner == id);
         }
         lowest && !self.declared.contains_key(file) && self.tree.owner(file, level).is_ok_and(|owner| owner.id == id)
     }

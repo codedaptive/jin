@@ -33,9 +33,9 @@ impl Run<'_> {
         }
         match listed.kind {
             FileKind::Declared => self.scope.owns(id, level, &listed.file),
-            FileKind::Product => self.scope.owns_product(id, level, &listed.file),
+            FileKind::Product | FileKind::Untold => self.scope.owns_product(id, level, &listed.file),
             FileKind::Target => self.scope.owns(id, level, listed.holder.as_deref().unwrap_or(&listed.file)),
-            FileKind::Undeclared | FileKind::Untold => false,
+            FileKind::Undeclared => false,
         }
     }
 }
