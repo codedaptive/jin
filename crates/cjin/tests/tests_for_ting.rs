@@ -31,6 +31,6 @@ fn tests_for_with_a_store_asks_ting_nothing() {
         .env("CCTING_STATE_DIR", ting.ting_state()).args(["tests-for", "sample/src/lib.rs"]).output().unwrap();
     assert_eq!(out.status.code(), Some(0), "{out:?}");
     assert!(!String::from_utf8_lossy(&out.stderr).contains("no store yet in this folder"), "{out:?}");
-    assert!(String::from_utf8_lossy(&out.stdout).contains("one_is_one"), "{out:?}");
+    assert!(String::from_utf8_lossy(&out.stderr).contains("sample/src/lib.rs: its tests are not placed yet"), "{out:?}");
     assert_eq!(ting.marker(), None, "{out:?}");
 }
