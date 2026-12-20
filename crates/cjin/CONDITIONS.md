@@ -61,13 +61,8 @@ A zero in an adapter or stand-in means the shared suite exercises it. Each crate
 | [ting-fake](../ting-fake/CONDITIONS.md) | Development stand-in | 2 | 0 |
 | [tracer-fake](../tracer-fake/CONDITIONS.md) | Development stand-in | 1 | 0 |
 
-## Hardened programs on macOS
-
-The build script signs the test programs before tracing begins. The JSON tests in `runtime_drive` launch them
-by name, full path and interpreter line. They check the recorded original, unchanged installed bytes, answer
-reuse and replacement at the same size and modification time. The refusal cases check the program name and
-cause, no registration and EPERM from the launch. They cover a blocked cache, a still-hardened or altered
-image, entitlements and both forms of location-dependent load commands.
+| Public operation | Condition | Test |
+|---|---|---|
 | `--help` | Ruling 67: every verb answers `--help`; `cjin --help` names every verb and option | `r67_every_verb_explains_itself` |
 | `load_config` | Jin 1’s form exits 4 (`old-config`) with migration steps. Missing levels warn on stderr with `lists no levels` and `levels = ["zut", "zit", "rit"]`; the verb continues with those defaults. | `old_config_needs_migration_but_missing_levels_default_with_a_warning` |
 | `prove --within` | Ruling 61: a first bounded proof with no stored durations runs its tests; the bound has nothing added | `r61_a_first_bounded_proof_with_no_stored_durations_runs_its_tests`, `the_bound_holds_through_a_ting_call_that_never_ends` |

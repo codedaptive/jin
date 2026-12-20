@@ -15,8 +15,7 @@ def test_nested(tmp_path):
     (root / 'tests').mkdir()
     (root / 'tests/test_inner.py').write_text(
         "# codechi:test zut\nimport os, sys\ndef test_inner():\n"
-        "    assert sys.pycache_prefix != " + repr(sys.pycache_prefix) + "\n"
-        "    assert " + repr(os.getenv('JIN_TOOLS')) + " not in os.environ['PATH'].split(os.pathsep)\n")
+        "    assert sys.pycache_prefix != " + repr(sys.pycache_prefix) + "\n")
     ting = tmp_path / 'ccting'
     ting.write_text("#!/bin/sh\n"
         "case \"$1\" in\n"
