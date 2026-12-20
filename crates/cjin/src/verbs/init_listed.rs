@@ -2,7 +2,7 @@ use crate::context::open_context_with;
 use crate::store_call::StoreCall;
 use crate::with_store::with_store;
 use ccsrv_db::OpenMode;
-use cjin_cases::TestKind;
+use cjin_cases::{TestKind, ToolFault};
 use cjin_procedure::Runners as _;
 use cjin_ting::Ting;
 use std::collections::BTreeSet;
@@ -22,6 +22,9 @@ pub(crate) fn listed_test_files(ting: &(dyn Ting + Sync), known: &BTreeSet<Strin
     );
     runners.finish();
     let (tests, _, _, refused) = found?;
+    if let Some(stop) = stop_of(&refused) {
+        return Err(stop);
+    }
     remember(&ctx, &refused, &call)?;
     if let Some(fatal) = &refused.fatal {
         return Ok((BTreeSet::new(), vec![format!("a runner's listing failed: {fatal}")], Unplaced::new()));
@@ -44,31 +47,75 @@ pub(crate) fn listed_test_files(ting: &(dyn Ting + Sync), known: &BTreeSet<Strin
         }
         files.insert(file);
     }
-    let failed = refused.failed.iter().map(|source| {
-        let name = source.split(':').next().unwrap_or(source);
-        let kind = ctx.config.runner(name).map_or(name, |r| r.kind.as_str()).to_string();
-        let why = refused.messages.iter().find(|m| m.starts_with(source.as_str())).cloned().unwrap_or_else(|| source.clone());
-        format!("the {kind} runner's listing failed: {why}")
-    }).collect();
+    let failed = listing_failures(&ctx.config.runners, &refused)?;
     Ok((files, failed, unplaced))
+}
+
+pub(super) fn stop_of(refused: &cjin_discovery::Refused) -> Option<String> {
+    let (_, stop) = refused.stopped.as_ref()?;
+    Some(refused.fatal.as_ref().filter(|fatal| fatal.starts_with("1:")).unwrap_or(stop).clone())
+}
+
+pub(super) fn listing_failures(
+    runners: &[cjin_cases::RunnerConfig],
+    refused: &cjin_discovery::Refused,
+) -> Result<Vec<String>, String> {
+    let mut first_fault = None;
+    let mut lines = Vec::new();
+    for source in &refused.failed {
+        let name = source.split(':').next().unwrap_or(source);
+        let kind = runners.iter().find(|r| r.name == name).map_or(name, |r| r.kind.as_str());
+        if let Some((_, message)) = refused.faulted.iter().find(|(root, _)| root == source) {
+            let fault = ToolFault::from_text(message);
+            let cause = if fault.is_some() {
+                message.trim_end_matches(['\r', '\n']).rsplit_once('\n').map_or("", |(text, _)| text.trim_end_matches('\r'))
+            } else {
+                message.as_str()
+            };
+            first_fault.get_or_insert_with(|| fault.unwrap_or_else(ToolFault::internal));
+            lines.push(format!("the {kind} runner's listing failed: {source}: {cause}"));
+        } else {
+            let why = refused.messages.iter().find(|m| m.starts_with(source.as_str())).unwrap_or(source);
+            lines.push(format!("the {kind} runner's listing failed: {why}"));
+        }
+    }
+    match first_fault {
+        Some(fault) => Err(fault.error(&lines.join("\n"))),
+        None => Ok(lines),
+    }
 }
 
 fn remember(ctx: &crate::context::Context, refused: &cjin_discovery::Refused, call: &StoreCall) -> Result<(), String> {
     use cjin_repo::Repository as _;
     let states = cjin_repo_git::Git.file_states(&ctx.repo.top).map_err(crate::git_fault::git_fault)?;
     with_store(ctx, OpenMode::Write, call, &mut |db| {
-        for runner in &ctx.config.runners {
-            for root in &runner.roots {
-                let source = format!("{}:{}", runner.name, root.path);
-                if !refused.visited.contains(&source) {
-                    continue;
-                }
-                let why = refused.failed.contains(&source).then(|| {
-                    refused.messages.iter().find(|m| m.starts_with(source.as_str())).cloned().unwrap_or_else(|| format!("{source}: its listing failed"))
-                });
-                cjin_procedure::remember_listing(db, &states, &source, why.as_deref())?;
-            }
+        for (source, why) in remembered(&ctx.config.runners, refused) {
+            cjin_procedure::remember_listing(db, &states, &source, why.as_deref())?;
         }
         Ok(())
     })
+}
+
+pub(super) fn remembered(
+    runners: &[cjin_cases::RunnerConfig],
+    refused: &cjin_discovery::Refused,
+) -> Vec<(String, Option<String>)> {
+    if refused.stopped.is_some() {
+        return Vec::new();
+    }
+    let mut entries = Vec::new();
+    for runner in runners {
+        for root in &runner.roots {
+            let source = format!("{}:{}", runner.name, root.path);
+            if !refused.visited.contains(&source) || refused.faulted.iter().any(|(root, _)| root == &source) {
+                continue;
+            }
+            let why = refused.failed.contains(&source).then(|| {
+                refused.messages.iter().find(|m| m.starts_with(source.as_str())).cloned()
+                    .unwrap_or_else(|| format!("{source}: its listing failed"))
+            });
+            entries.push((source, why));
+        }
+    }
+    entries
 }
