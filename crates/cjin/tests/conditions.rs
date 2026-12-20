@@ -167,7 +167,7 @@ fn tests_for_respects_the_levels() {
     }
     let run = |args: &[&str]| cjin(&ting).current_dir(top).args(args).output().unwrap();
     let out = run(&["tests-for", "z/a.py"]);
-    assert_eq!(out.status.code(), Some(3), "{out:?}");
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
     assert!(String::from_utf8_lossy(&out.stderr).contains("levels = [\"zut\", \"zit\", \"rit\"]"), "{out:?}");
     std::fs::write(top.join("jin.toml"), "levels = [\"zut\", \"zit\", \"rit\"]\n\n[[runner]]\nname = \"py\"\nkind = \"pytest\"\nroots = [\"z\"]\n").unwrap();
     let out = run(&["tests-for", "z/a.py", "--level", "top"]);
