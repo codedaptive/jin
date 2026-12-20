@@ -89,6 +89,9 @@ pub(crate) fn term_family(child: &Child, family: &mut crate::Family) {
 }
 
 fn stop_family(child: &mut Child, family: &mut crate::Family) {
+    if matches!(child.try_wait(), Ok(Some(_))) {
+        family.root = crate::RootBirth::Gone;
+    }
     #[cfg(unix)]
     family.end(child.id());
     #[cfg(unix)]
