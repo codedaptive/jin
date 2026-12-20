@@ -179,15 +179,18 @@ fn validated_copy_and_doctest_commands(ctx: Execution) {
     assert!(copy.metadata().unwrap().permissions().readonly());
     assert_eq!(calls[0].args, ["one", "--exact", "--include-ignored", "--test-threads=1"]);
     assert_eq!(calls[0].cwd, top.join("sample"));
-    assert_eq!(calls[0].env, [("CARGO_MANIFEST_DIR".into(), top.join("sample").display().to_string())]);
+    let homes: Vec<(String, String)> = [("CARGO_HOME", ".cargo"), ("RUSTUP_HOME", ".rustup")]
+        .map(|(key, default)| (key.into(), env::var(key).unwrap_or_else(|_| format!("{}/{default}", env::var("HOME").unwrap()))))
+        .into();
+    let manifest = ("CARGO_MANIFEST_DIR".to_string(), top.join("sample").display().to_string());
+    assert_eq!(calls[0].env, [vec![manifest], homes.clone()].concat());
     assert_eq!(calls[1].program, env!("CARGO"));
     assert_eq!(&calls[1].cwd, top);
     assert_eq!(calls[1].args, ["test", "--doc", "--manifest-path", top.join("sample/Cargo.toml").to_str().unwrap(), "--", "1)"]);
     assert!(calls[1].env.contains(&("CARGO_TARGET_DIR".into(), target.display().to_string())));
     assert!(calls[1].env.contains(&("CARGO_INCREMENTAL".into(), "0".into())));
-    for (key, default) in [("CARGO_HOME", ".cargo"), ("RUSTUP_HOME", ".rustup")] {
-        let expected = env::var(key).unwrap_or_else(|_| format!("{}/{default}", env::var("HOME").unwrap()));
-        assert!(calls[1].env.contains(&(key.into(), expected)));
+    for home in homes {
+        assert!(calls[1].env.contains(&home));
     }
 }
 
