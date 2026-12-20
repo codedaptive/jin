@@ -14,7 +14,7 @@ def test_nested(tmp_path):
     (root / 'jin.toml').write_text("levels=['zut']\n[[runner]]\nname='inner'\nkind='pytest'\nroots=['tests']\n")
     (root / 'tests').mkdir()
     (root / 'tests/test_inner.py').write_text(
-        "# codechi:test zut\nimport os, sys\ndef test_inner():\n"
+        "# codechi:test zut\nimport sys\ndef test_inner():\n"
         "    assert sys.pycache_prefix != " + repr(sys.pycache_prefix) + "\n")
     ting = tmp_path / 'ccting'
     ting.write_text("#!/bin/sh\n"
