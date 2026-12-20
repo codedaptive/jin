@@ -75,7 +75,8 @@ pub fn discover_all<'a>(
                             refused.fatal.get_or_insert_with(|| listing_cause(cause));
                             continue;
                         }
-                        Err(ListingError::Pending { message, mut tests, .. }) => {
+                        Err(ListingError::Pending { message, mut tests, tracer_fault }) => {
+                            let broken = !tracer_fault && !cjin_runner::at_bound(&message);
                             refused.failed.push(source.clone());
                             let stored = db.inventories_of(&source)?;
                             let mut known = stored.clone();
@@ -83,6 +84,9 @@ pub fn discover_all<'a>(
                                 known.extend(db.inventories_of(&format!("{}:{folder}", runner.name))?);
                             }
                             let diagnosis = gone_files(current, db, &known, message);
+                            if broken {
+                                refused.broken.push((source.clone(), diagnosis.clone()));
+                            }
                             let reason = if let Some(finding) = diagnosis.strip_prefix("1:") {
                                 refused.findings.push(finding.to_owned());
                                 finding.to_owned()
