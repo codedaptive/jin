@@ -44,14 +44,13 @@ fn unreadable_stored_results_run_fresh() {
         repo.states.insert("a/other.py".into(), "1".into());
         repo.base.insert("a/other.py".into(), "1".into());
         repo.edit("a/src.py", "2");
-        let (first, proved) = repo.prove("zit", Some("a"), false, true);
-        assert!(proved.is_ok(), "first proof: {proved:?}");
-        for test in &tests {
-            assert!(ran(&first).contains(test), "first proof: {}", first.text());
+        for (test, file) in tests.iter().zip(["a/test_one.py", "a/test_two.py"]) {
+            let rows = [cjin_rows::Row::new(cjin_rows::WT, file, &repo.states[file]), cjin_rows::Row::new(cjin_rows::CLAIM, "a/src.py", "2")];
+            cjin_store::Observations::save_run(&repo.store, &cjin_store::SavedRun {
+                test, key: "stored", rows: &rows, duration_ms: 1, platform: "test", outcome: "pass",
+                output: "", caller: "prove", group: None,
+            }).unwrap();
         }
-        assert_eq!(first.exit, 0, "{}", first.text());
-
-        repo.edit("a/other.py", "2");
         if unreadable {
             repo.unreadable = Some(error.into());
         }
