@@ -25,11 +25,11 @@ impl BuildReads for Failing {
 }
 
 fn cases() -> [(Failing, StoreCall, bool); 3] {
-    let already = StoreCall::saying(|_| {});
+    let already = StoreCall::saying(crate::store_call::CallKind::RunsTests, |_| {});
     already.missing("earlier");
     [
-        (Failing("plain".into()), StoreCall::saying(|_| {}), false),
-        (Failing(Unusable::new("late").into()), StoreCall::saying(|_| {}), true),
+        (Failing("plain".into()), StoreCall::saying(crate::store_call::CallKind::RunsTests, |_| {}), false),
+        (Failing(Unusable::new("late").into()), StoreCall::saying(crate::store_call::CallKind::RunsTests, |_| {}), true),
         (Failing("must not call".into()), already, true),
     ]
 }
@@ -38,7 +38,7 @@ fn cases() -> [(Failing, StoreCall, bool); 3] {
 fn programs() {
     let db = Memory::default();
     db.learn_program("test", "old").unwrap();
-    let call = StoreCall::saying(|_| {});
+    let call = StoreCall::saying(crate::store_call::CallKind::RunsTests, |_| {});
     let reads = MissingReads::new(&db, &call);
     assert_eq!(reads.programs("test").unwrap(), BTreeSet::from(["old".into()]));
     for (db, call, fresh) in cases() {
@@ -52,7 +52,7 @@ fn programs() {
 #[test]
 fn learn_program() {
     let db = Memory::default();
-    let call = StoreCall::saying(|_| {});
+    let call = StoreCall::saying(crate::store_call::CallKind::RunsTests, |_| {});
     MissingReads::new(&db, &call).learn_program("test", "old").unwrap();
     assert!(db.programs("test").unwrap().contains("old"));
     for (db, call, fresh) in cases() {
@@ -69,7 +69,7 @@ fn learn_program() {
 #[test]
 fn build_reads() {
     let db = Memory::default();
-    let call = StoreCall::saying(|_| {});
+    let call = StoreCall::saying(crate::store_call::CallKind::RunsTests, |_| {});
     assert_eq!(MissingReads::new(&db, &call).build_reads("unit", "hash"), Ok(None));
     for (db, call, fresh) in cases() {
         let reads = MissingReads::new(&db, &call);
@@ -83,7 +83,7 @@ fn build_reads() {
 fn save_build_reads() {
     let rows = vec![Row { kind: "FILE".into(), name: "a.rs".into(), hash: "abc".into() }];
     let db = Memory::default();
-    let call = StoreCall::saying(|_| {});
+    let call = StoreCall::saying(crate::store_call::CallKind::RunsTests, |_| {});
     MissingReads::new(&db, &call).save_build_reads("unit", "hash", &rows).unwrap();
     assert_eq!(db.build_reads("unit", "hash"), Ok(Some(rows.clone())));
     for (db, call, fresh) in cases() {

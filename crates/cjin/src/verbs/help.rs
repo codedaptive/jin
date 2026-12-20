@@ -7,7 +7,7 @@ pub(crate) const USAGE: &str = "usage: cjin <verb> [options]; cjin <verb> --help
        cjin forget <test> --because <reason>
        cjin new-test <path> --level <word> [--print]
        cjin init [--undeclared]
-       cjin show
+       cjin show [<result id>]
        cjin --version
        cjin --help";
 
@@ -67,7 +67,8 @@ Ting, and keeps to it. A line on standard error says each stage and, at least ev
                       <path>, a tab, and the line it needs; change nothing. Each line goes on the first lines of its
                       file, before any code (an attribute such as #![cfg(unix)] is code): a declaration written
                       after code is not read.",
-        "show" => "cjin show: the stored findings of this repository, oldest first.",
+        "show" => "cjin show [<result id>]: the stored findings of this repository, oldest first; given a result id that a
+report printed, the output stored for that result.",
         _ => return None,
     })
 }

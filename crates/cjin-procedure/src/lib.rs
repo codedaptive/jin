@@ -48,6 +48,9 @@ mod listing_failed;
 mod mark_left;
 #[cfg(test)]
 mod mark_left_tests;
+mod merge_attempt;
+#[cfg(test)]
+mod merge_attempt_tests;
 mod path_of;
 mod picked_input;
 mod proved;

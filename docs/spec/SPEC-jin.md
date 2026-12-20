@@ -247,8 +247,7 @@ also stores the hashes of the declared `outside` files its tests carry (rule 8.3
 4.6 A receipt says what it stands for: every test of its node at that level (complete), or only the tests that have
 results (partial). A complete receipt means every listed test of the node at that level holds. A test that was left
 out makes the receipt partial, and the output says how many were left out: an undeclared test that has no level to
-run at (rule 3.5), a test that cannot be placed and whose level cannot be told (rule 7.5), and a test whose inputs a
-sparse folder does not hold (rule 4.9). [r34, r74, r81, creator, Bob]
+run at (rule 3.5), and a test whose inputs a sparse folder does not hold (rule 4.9). [r34, r74, r81, creator, Bob]
 
 4.7 Tests the change does not reach keep their stored results. A node's receipt is written when every one of its
 tests at that level that has a result holds, whether it ran now or earlier. The receipt is complete when every listed
@@ -575,8 +574,12 @@ it, and it is never the boundary of what a folder is responsible for. [design]
 7.5 When the test tool's listing gives no file for a test, Jin asks the declaration library where that test is
 declared (rule 7.1). A runner never reads source code to find it. A listed test Jin cannot place does not stop the
 listing. It belongs to its test target as a whole: it is selected when any file the target is built from changes. Its
-level is the level every declared test file of that target shares. When they differ, that one test is left out and
-named, and the receipt is partial (rule 4.6). Jin says once per run how many tests it could not place.
+level is the lowest level a declared test file of that target holds, so it runs in every call at that level or above
+(rule 6.1) and is never left out: when Jin cannot tell where a test is, it runs the test rather than skip it (section
+1, What makes a good test). A target that holds no declared test file gives it the level rule 3.5 gives an undeclared
+test file, so in the one case 3.5 names (in no zone, with no level above the zones) it has no level to run at and is
+named and left out, as there. Jin says once per run how many tests it could not place, and names them, so that a test
+Jin cannot trace to a file is seen and its design reviewed. [answer]
 
 Where a rule speaks of a test's own file (rules 4.10 and 6.4), such a test's own file is every file its target is
 built from. Its result covers them, and a change to any of them selects it, as above. A file it was seen to read that
@@ -832,6 +835,9 @@ from what is known before anything is built, so `--plan` meets it as `prove` doe
 
 9.6 A run answered by a receipt says so in its last line: the tests the receipt holds are counted as answered. [r85]
 
+In the text report, a test answered from a stored result reads `answered <outcome> <test> (result <id>)`, and a test
+whose run saved a result names that result's id the same way, so the id can be given to `show` (rule 9.28). [answer]
+
 In `--json`, `tests` holds one row for each test the call answered from a stored result, ran, or left to run. A test
 that a receipt holds has no row: it is counted in `answered`. Other tools read this answer, so its counts keep these
 rules.
@@ -1065,6 +1071,13 @@ cjin show
 
 9.28 `show` prints the findings Jin has stored and the calls with no recorded end (rule 12.6). It takes no options.
 [help, answer, Bob]
+
+`cjin show <result id>` prints the output Jin stored with that result, whole, as the test printed it. The id is the
+one a report gives a row answered from or saved by a stored result (rule 9.6; `result_id` in `--json`), so a stored
+failure can always be read without running the test again. It is the evidence asked for by name, not a report, so
+rule 10.11 does not cut it. An id the store does not hold is the tool fault `usage`, naming the id. A result whose
+stored output Jin cannot read is the tool fault `internal`, naming the result; its slower path is the test run by
+its own tool. [answer]
 
 ## 10. Bounds and jobs
 
@@ -1803,7 +1816,7 @@ The tool faults, by their reason word:
 | `unknown-level` | A verb given a level (`--level`, or `new-test`'s level) that `levels` does not list. A test file that declares such a level is not this: it runs at every level and is named (rule 3.6) | A listed level, or the word added to `levels` | 9.23, 3.6 |
 | `no-zone` | `new-test` with a zone level on a path in no zone | A path inside a zone, or the path added to a zone | 9.23 |
 | `not-forgettable` | `forget` on a pass or a plain failure | `prove` after the change | 9.27 |
-| `usage` | A verb or an option Jin does not know, one given without the option it needs, or a `--zone` naming a zone `jin.toml` does not declare | The usage `--help` prints, or the same command with a zone `jin.toml` declares | 9 |
+| `usage` | A verb or an option Jin does not know, an operand a verb does not take, one given without the option it needs, a `--zone` naming a zone `jin.toml` does not declare, or a result id the store does not hold (rule 9.28) | The usage `--help` prints, or the same command with a zone `jin.toml` declares | 9 |
 | `internal` | Anything else Jin could not go around | The tests run by their own tool, without Jin | 13.1 |
 
 The feedback, by the rule that makes it:
@@ -1822,16 +1835,16 @@ The feedback, by the rule that makes it:
 | How many tests were skipped, and which | 4.23 |
 | A file the tool cannot collect, with what it printed; a listing that read a file git does not track | 11.6 |
 | `Ting cannot yet say whether <test> reaches <zone> through its interface` | 4.12 |
-| What the store could not use, and why; its tests run fresh | 12.3 |
+| What the store could not use, and why, and what that means for the call: in `prove`, its tests run fresh; in `init`, what it cannot keep; in a verb that runs no tests, what it could not answer | 12.3 |
 | A run not kept because a file it read or is built from changed while it ran: the file, and the tests left to run | 12.2 |
 | A change that reaches a zone's public interface | 5.3 |
 | A level with no tests holds | 5.8 |
 | A program the tracer could not see through a fault of its own: the reason, and the tests whose results stand | 11.5 |
 | A picked id no listing names now: dropped, and the tests picked in its place | 6.8 |
 | How many tests are marked ignored, and the option that runs them | 6.9 |
-| A partial receipt: how many tests were left out, by cause (an undeclared test with no level to run at, a test that cannot be placed, a test whose inputs a sparse folder does not hold) | 4.6 |
+| A partial receipt: how many tests were left out, by cause (an undeclared test with no level to run at, a test whose inputs a sparse folder does not hold) | 4.6 |
 | Each picked test whose inputs the sparse folder does not hold, left out, by name | 4.9 |
-| How many tests Jin could not place; each one left out, by name | 7.5 |
+| How many tests Jin could not place, each by name, run at the lowest level of their target | 7.5 |
 | Each path Jin may not read, once, with the tests that depend on it | 4.25 |
 | Why a test above a zone reruns where code goes around the interface | 7.3 |
 | A note from Ting, as Ting gave it | 7.7 |

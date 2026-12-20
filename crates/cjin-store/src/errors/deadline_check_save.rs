@@ -5,7 +5,7 @@ impl Deadline {
     pub fn check_save(&self, call: &str, since: Instant) -> Result<(), Unusable> {
         if since.elapsed() >= self.limit {
             return Err(Unusable::new(format!(
-                "{call}: a save ran past its {} s bound; the tests it would have answered run fresh",
+                "{call}: a save ran past its {} s bound",
                 self.limit.as_secs()
             )));
         }

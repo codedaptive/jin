@@ -74,7 +74,7 @@ fn a_save_past_its_bound_marks_the_handle() {
         budgeted(Duration::ZERO, |store, _| {
             assert_eq!(attempt(store), None, "{call}");
             let next = store.save_run(&run("k", "pass", &[])).unwrap_err();
-            let expected = format!("{call}: a save ran past its 0 s bound; the tests it would have answered run fresh");
+            let expected = format!("{call}: a save ran past its 0 s bound");
             assert_eq!(Unusable::of(&next).map(|u| u.reason), Some(expected));
             assert_eq!(store.rows_of("a", "k").unwrap_err(), next, "{call}");
         });

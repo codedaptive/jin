@@ -1,10 +1,14 @@
 mod add_fault;
 mod bound_message;
 mod check_deadline;
+mod full_set;
 pub use check_deadline::CheckDeadline;
-use bound_message::bound_message;
+pub use full_set::full_set;
+pub use bound_message::bound_message;
 mod json;
 mod skipped;
+#[cfg(test)]
+mod full_set_tests;
 #[cfg(test)]
 mod json_tests;
 pub mod finish;
@@ -77,6 +81,7 @@ pub struct Report {
     pub check_deadline: Option<CheckDeadline>,
     pub faults: Vec<ToolFault>,
     pub wide: Option<String>,
+    pub wide_store: bool,
     pub refusal: Option<String>,
     pub findings: Vec<String>,
     pub feedback: Vec<Feedback>,
@@ -149,7 +154,7 @@ impl Report {
     }
 
     fn summary(&self, skipped: usize) -> String {
-        let wide = self.wide.as_ref().map_or_else(String::new, |reason| format!("full set, Ting not used: {reason}. "));
+        let wide = self.wide.as_ref().map_or_else(String::new, |reason| format!("{}. ", full_set(reason, self.wide_store)));
         if self.plan {
             let size = if self.size.is_some() { "how many tests would run is the size line's to say" } else { "nothing would run" };
             return format!("plan: nothing was listed, run or written; {size}. {wide}exit {}", self.exit);

@@ -5,6 +5,7 @@ use crate::context::{load_config, open_context_with, package_roots, Context};
 use crate::missing_reads::MissingReads;
 use crate::store_call::StoreCall;
 use crate::tool_fault::tool_fault;
+use crate::on_unusable::OnUnusable;
 use crate::with_store::with_store;
 use ccsrv_db::OpenMode;
 use cjin_evaluator::platform;
@@ -55,8 +56,8 @@ fn prove_inner(args: &ProveArgs, bound: &Bound, report: &mut Report) -> Result<(
     };
     let config = package_roots(&repo.top, config)?;
     let ctx = open_context_with(!args.plan, Some(config))?;
-    let call = StoreCall::new();
-    with_store(&ctx, if args.plan { OpenMode::ReadOnly } else { OpenMode::Write }, &call, &mut |store| {
+    let call = StoreCall::new(crate::store_call::CallKind::RunsTests);
+    with_store(&ctx, if args.plan { OpenMode::ReadOnly } else { OpenMode::Write }, &call, OnUnusable::Refuse, &mut |store| {
         *report = Report::default();
         prove_with(args, bound, base.clone(), report, &ctx, store, &call)
     })
