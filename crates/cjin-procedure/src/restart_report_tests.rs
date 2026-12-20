@@ -14,7 +14,7 @@ macro_rules! restart_case {
                 saved: saved.iter().map(|id| (*id).into()).collect(),
                 ran: ids.iter().map(|id| Ran {
                     case: TestCase { id: (*id).into(), runner: "py".into(), kind: TestKind::Pytest { node: (*id).into() } },
-                    outcome: "pass".into(), why_error: String::new(), seconds: 0.0, result_id: (*id).into(),
+                    outcome: "pass".into(), why_error: String::new(), reason: None, seconds: 0.0, result_id: (*id).into(),
                     output: String::new(), rows: vec![], reads: vec![], compiled: Default::default(), why: vec![], duration_ms: 0,
                 }).collect(),
                 faults: vec![fault.clone()],

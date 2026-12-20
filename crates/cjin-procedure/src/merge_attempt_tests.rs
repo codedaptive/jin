@@ -25,7 +25,7 @@ mod merge_attempt {
     fn check_row(row: Row) {
         let runs = |values: &[(&str, &str)]| values.iter().map(|(id, result)| Ran {
             case: TestCase { id: (*id).into(), runner: "py".into(), kind: TestKind::Pytest { node: (*id).into() } },
-            outcome: "pass".into(), why_error: String::new(), seconds: 0.0, result_id: (*result).into(),
+            outcome: "pass".into(), why_error: String::new(), reason: None, seconds: 0.0, result_id: (*result).into(),
             output: String::new(), rows: vec![], reads: vec![], compiled: Default::default(), why: vec![], duration_ms: 0,
         }).collect();
         let strings = |values: &[&str]| values.iter().map(|value| (*value).to_string()).collect();

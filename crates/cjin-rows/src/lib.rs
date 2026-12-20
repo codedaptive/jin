@@ -12,6 +12,8 @@ mod skip;
 pub use skip::skip;
 mod row_source;
 pub use row_source::RowSource;
+mod reason;
+pub use reason::Reason;
 pub mod session;
 mod settled;
 pub use settled::{settled, COMPILER_ENV};
