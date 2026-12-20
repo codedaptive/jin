@@ -59,7 +59,7 @@ both!(leftover_names_its_owner_without_becoming_an_input, |lang| {
     assert_eq!(repo.json(&["tests-for", "kept"], 0)["tests"], serde_json::json!([]));
 });
 
-both!(next_recording_skips_the_editor_until_its_input_changes, |lang| {
+both!(editor_runs_again_until_its_input_settles, |lang| {
     let repo = lang.repo();
     repo.write("data", "edit");
     lang.add(&repo, "a", r#"let path = "../data";
@@ -68,18 +68,19 @@ both!(next_recording_skips_the_editor_until_its_input_changes, |lang| {
         "value = open('data').read()\n    if value != 'fixed': open('data', 'w').write(value + '!')");
     lang.add(&repo, "z", "", "pass");
     repo.commit();
-    let first = repo.full(3);
+    let first = repo.full(5);
     assert_eq!(first["ran"], 1, "{first}");
     assert_eq!(first["remaining"], 1);
+    report::left_to_run(&first, "data", &lang.id("a"));
     let peer = report::test(&first, &lang.id("z"));
     assert_eq!(peer["outcome"], "pass");
-    let second = repo.full(3);
+    let second = repo.full(5);
     assert_eq!(second["ran"], 0, "{second}");
     assert_eq!(second["answered"], 1);
     assert_eq!(report::test(&second, &lang.id("z"))["result_id"], peer["result_id"]);
     assert_eq!(second["remaining"], 1);
-    assert!(report::test(&second, &lang.id("a"))["why"].to_string().contains("data changed while"));
-    assert_eq!(fs::read_to_string(repo.root.join("data")).unwrap(), "edit!");
+    report::left_to_run(&second, "data", &lang.id("a"));
+    assert_eq!(fs::read_to_string(repo.root.join("data")).unwrap(), "edit!!");
     repo.json(&["proven"], 1);
     repo.write("data", "fixed");
     let fixed = repo.full(0);
@@ -87,7 +88,7 @@ both!(next_recording_skips_the_editor_until_its_input_changes, |lang| {
     repo.prove(&[]);
 });
 
-both!(child_refusal_waits_for_changed_input, |lang| {
+both!(left_child_keeps_the_tests_own_outcome, |lang| {
     let repo = lang.sample();
     repo.record(1);
     repo.write("switch", "on");
@@ -95,14 +96,12 @@ both!(child_refusal_waits_for_changed_input, |lang| {
         std::process::Command::new("sleep").arg("20").spawn().unwrap();
     }"#, "import subprocess\n    if open('switch').read() == 'on': subprocess.Popen(['sleep', '20'])");
     repo.git(&["add", "suite", "switch"]);
-    let first = repo.json(&["prove"], 3);
-    let why = first["refusal"].as_str().unwrap();
-    assert!(why.contains("left child"), "{first}");
+    let first = repo.prove(&[&lang.id("child")]);
+    assert!(first["refusal"].is_null(), "{first}");
+    assert_eq!(report::test(&first, &lang.id("child"))["outcome"], "pass", "{first}");
     lang.add(&repo, "other", "", "pass");
     repo.git(&["add", "suite"]);
-    let next = repo.json(&["prove"], 3);
-    assert_eq!(next["refusal"], why, "{next}");
-    assert_eq!(next["ran"], 1);
+    repo.prove(&[&lang.id("other")]);
     repo.write("switch", "off");
     repo.prove(&[&lang.id("child")]);
 });

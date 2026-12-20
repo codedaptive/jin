@@ -68,3 +68,15 @@ fn runner_listing_spends_the_stored_result_check_budget() {
         assert_eq!(bounded.checked_now("wt", "a/x.rs"), expected, "walk_secs={walk_secs}");
     }
 }
+
+#[test]
+fn joined_keeps_each_note_at_its_first_runner() {
+    for (lists, expected) in [
+        ([vec![], vec!["py fault"], vec![]], vec!["py fault"]),
+        ([vec!["c"], vec!["p"], vec!["s"]], vec!["c", "p", "s"]),
+        ([vec!["x", "c"], vec!["x", "p"], vec!["s", "x"]], vec!["x", "c", "p", "s"]),
+    ] {
+        let notes = lists.map(|list| list.into_iter().map(String::from).collect());
+        assert_eq!(super::joined(notes), expected);
+    }
+}

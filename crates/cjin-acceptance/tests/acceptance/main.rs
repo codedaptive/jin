@@ -101,9 +101,8 @@ fn protected_stdio_read_selects_only_its_reader() {
     repo.prove(&[&Python.id("sed")]);
 }
 
-/// The fixture changes a tracked file only after the reader has consumed its original bytes.
 #[test]
-fn external_edit_holds_only_the_reader_between_two_passing_tests() {
+fn external_edit_reruns_only_the_reader_on_the_next_call() {
     use std::{thread, time::Duration};
     let repo = Python.repo();
     let scratch = tempfile::tempdir().unwrap();
@@ -120,7 +119,7 @@ fn external_edit_holds_only_the_reader_between_two_passing_tests() {
     Python.add(&repo, "z", "", "pass");
     repo.commit();
     let first = thread::scope(|scope| {
-        let running = scope.spawn(|| repo.full(3));
+        let running = scope.spawn(|| repo.full(5));
         for _ in 0..1000 {
             if marker.is_file() || running.is_finished() { break; }
             thread::sleep(Duration::from_millis(10));
@@ -130,14 +129,13 @@ fn external_edit_holds_only_the_reader_between_two_passing_tests() {
     });
     assert!(marker.is_file());
     let reader = Python.id("reader");
-    let reason = &report::test(&first, &reader)["why"];
-    assert!(reason.to_string().contains("input changed while"), "{first}");
+    report::left_to_run(&first, "input", &reader);
     assert_eq!(first["ran"], 2, "{first}");
     assert_eq!(first["remaining"], 1);
-    let next = repo.full(3);
-    assert_eq!(next["ran"], 0, "{next}");
-    assert_eq!(next["answered"], 2);
-    assert_eq!(report::test(&next, &reader)["why"], *reason);
+    let next = repo.full(0);
+    report::counts(&next, 1);
+    assert_eq!(next["answered"], 2, "{next}");
+    assert_eq!(report::test(&next, &reader)["outcome"], "pass", "{next}");
     for name in ["a", "z"] {
         let id = Python.id(name);
         assert_eq!(report::test(&first, &id)["outcome"], "pass");

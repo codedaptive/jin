@@ -75,11 +75,19 @@ impl cjin_procedure::Runners for Runners<'_> {
     }
 
     fn notes(&self) -> Vec<String> {
-        let mut notes = self.cargo.notes();
-        notes.extend(self.swift.notes());
-        notes.extend(crate::protected_note::protected_note(self.cargo.protected(), self.python.protected()));
-        notes
+        joined([
+            self.cargo.notes(),
+            self.python.notes(),
+            self.swift.notes(),
+            crate::protected_note::protected_note(self.cargo.protected(), self.python.protected())
+                .into_iter().collect(),
+        ])
     }
+}
+
+fn joined(lists: impl IntoIterator<Item = Vec<String>>) -> Vec<String> {
+    let mut seen = BTreeSet::new();
+    lists.into_iter().flatten().filter(|line| seen.insert(line.clone())).collect()
 }
 
 #[cfg(test)]
