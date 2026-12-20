@@ -54,7 +54,7 @@ fn run_dirs(state: &Path) -> Vec<PathBuf> {
 
 fn binary(dir: &Path) -> PathBuf {
     let files: Vec<_> = fs::read_dir(dir).unwrap().map(|entry| entry.unwrap().path())
-        .filter(|path| path.is_file() && path.file_name().unwrap() != ".cjin-lock").collect();
+        .filter(|path| path.is_file()).collect();
     assert_eq!(files.len(), 1, "{files:?}");
     files[0].clone()
 }
@@ -71,7 +71,7 @@ fn concurrent_runs_keep_separate_runnable_copies() {
         let both = run_dirs(state);
         assert_eq!(both.len(), 2, "{both:?}");
         for folder in &both {
-            let lock = fs::File::options().read(true).write(true).open(folder.join(".cjin-lock")).unwrap();
+            let lock = fs::File::options().read(true).write(true).open(folder.with_extension("lock")).unwrap();
             assert!(matches!(HeldLock::try_hold(lock), Err(fs::TryLockError::WouldBlock)));
         }
         let other = both.iter().find(|path| !initial.contains(path)).unwrap();
@@ -83,6 +83,7 @@ fn concurrent_runs_keep_separate_runnable_copies() {
         assert!(String::from_utf8_lossy(&listed.stdout).contains("works: test"));
         first.finish_builds();
         assert!(!initial[0].exists());
+        assert!(!initial[0].with_extension("lock").exists());
         assert!(other_binary.is_file());
         let output = Command::new(other_binary).arg("--list").output().unwrap();
         assert!(output.status.success(), "{output:?}");
@@ -111,24 +112,34 @@ fn stopped_run_removes_its_staged_binaries() {
 fn staging_sweeps_ownerless_and_old_folders_but_keeps_locked_folders() {
     if isolated() { return; }
     let dir = tempfile::tempdir().unwrap();
-    fixture(dir.path(), |runner, _, case, state| {
+    fixture(dir.path(), |first, second, case, state| {
         let bin = state.join("bin");
-        let abandoned = bin.join("run-x");
         let live = bin.join("run-live");
-        let old = bin.join(".old-abandoned");
-        for path in [&abandoned, &live, &old] {
-            fs::create_dir_all(path).unwrap();
-            fs::write(path.join("payload"), b"kept until sweep").unwrap();
+        fs::create_dir_all(&live).unwrap();
+        fs::write(live.join("payload"), b"kept until sweep").unwrap();
+        let _held = HeldLock::try_hold(fs::File::create_new(bin.join("run-live.lock")).unwrap()).unwrap();
+        let _starting = HeldLock::try_hold(fs::File::create_new(bin.join("run-start.lock")).unwrap()).unwrap();
+        for (runner, staging, count) in [(first, false, 1), (second, true, 2)] {
+            for name in ["run-x", "run-lockless", ".old-abandoned"] {
+                fs::create_dir(bin.join(name)).unwrap();
+                fs::write(bin.join(name).join("payload"), b"abandoned").unwrap();
+            }
+            fs::write(bin.join("run-x.lock"), []).unwrap();
+            fs::write(bin.join("run-alone.lock"), []).unwrap();
+            if staging {
+                stage(runner, case);
+            } else {
+                runner.prebuild_cargo(&["one".into()]);
+            }
+            for name in ["run-x", "run-x.lock", "run-lockless", "run-alone.lock", ".old-abandoned"] {
+                assert!(!bin.join(name).exists(), "{name}, staging={staging}");
+            }
+            assert!(bin.join("run-live.lock").is_file());
+            assert!(bin.join("run-start.lock").is_file());
+            assert_eq!(fs::read(live.join("payload")).unwrap(), b"kept until sweep");
+            assert_eq!(run_dirs(state).len(), count);
+            runner.finish_builds();
+            assert!(live.is_dir());
         }
-        fs::write(abandoned.join(".cjin-lock"), []).unwrap();
-        let lock = fs::File::options().create_new(true).read(true).write(true).open(live.join(".cjin-lock")).unwrap();
-        let _held = HeldLock::try_hold(lock).unwrap();
-        stage(runner, case);
-        assert!(!abandoned.exists());
-        assert!(!old.exists());
-        assert_eq!(fs::read(live.join("payload")).unwrap(), b"kept until sweep");
-        assert_eq!(run_dirs(state).len(), 2);
-        runner.finish_builds();
-        assert!(live.is_dir());
     });
 }

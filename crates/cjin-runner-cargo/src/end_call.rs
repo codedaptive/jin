@@ -10,6 +10,7 @@ impl Cargo<'_> {
         outputs.staged.clear();
         if let Some((dir, _held)) = self.run_bin.lock().unwrap_or_else(|e| e.into_inner()).take() {
             discard(&dir, &self.ctx.state.join("bin"), &dir.file_name().unwrap_or_default().to_string_lossy());
+            let _ = fs::remove_file(dir.with_extension("lock"));
         }
         let mut slots = self.slot.lock().unwrap_or_else(|e| e.into_inner());
         let mut pending = std::mem::take(&mut *self.pending.lock().unwrap_or_else(|e| e.into_inner()));
