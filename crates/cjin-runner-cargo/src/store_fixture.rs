@@ -37,5 +37,6 @@ pub(crate) fn with_reads<T>(reply: Result<Option<Vec<Row>>, String>, check: impl
         config: &JinConfig::default(), tracked: &BTreeSet::new(), evaluator: &Files,
         state: Path::new("/tmp"), tracer: &tracer_fake::Fake::new([]), tools: None, events: None,
     };
-    check(&Cargo::new(ctx).with_build_reads(&Store(reply)))
+    let result = check(&Cargo::new(ctx).with_build_reads(&Store(reply)));
+    result
 }

@@ -75,9 +75,10 @@ fn build_of(runner: &Cargo, root: &str, out: &str) -> Result<CargoBuild, String>
     let target_dir = PathBuf::from(meta["target_directory"].as_str().ok_or("missing target directory")?);
     let mut build = CargoBuild { workspace, target_dir, has_lib, graph, ..CargoBuild::default() };
     let wanted = runner.ctx.evaluator.top().join(root).join("Cargo.toml");
-    build.off = meta["packages"].as_array().into_iter().flatten()
-        .find(|p| p["manifest_path"].as_str().map(Path::new) == Some(wanted.as_path()))
-        .map(super::off_by_default::off_by_default).unwrap_or_default();
+    let package = meta["packages"].as_array().into_iter().flatten()
+        .find(|p| p["manifest_path"].as_str().map(Path::new) == Some(wanted.as_path()));
+    build.off = package.map(super::off_by_default::off_by_default).unwrap_or_default();
+    build.targets = package.map(super::package_targets::package_targets);
     for line in out.lines() {
         let Ok(m) = serde_json::from_str::<serde_json::Value>(line) else { continue };
         let ours = m["manifest_path"].as_str().map(PathBuf::from) == Some(wanted.clone());

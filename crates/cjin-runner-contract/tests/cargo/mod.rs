@@ -169,10 +169,16 @@ fn validated_copy_and_doctest_commands(ctx: Execution) {
         assert_eq!(call.tools.as_deref(), ctx.tools);
     }
     let copy = Path::new(&calls[0].program);
-    assert_eq!(copy.parent().unwrap(), ctx.state.join("bin"));
+    let run = copy.parent().unwrap();
+    assert_eq!(run.parent().unwrap(), ctx.state.join("bin"));
+    assert!(run.file_name().unwrap().as_encoded_bytes().starts_with(b"run-"));
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(copy.metadata().unwrap().permissions().mode() & 0o777, 0o555);
+    }
     let bytes = fs::read(copy).unwrap();
-    let suffix = format!("-{}", &cjin_rows::blob_id(&bytes)[..16]);
-    let original = copy.file_name().unwrap().to_str().unwrap().strip_suffix(&suffix).unwrap();
+    let original = copy.file_name().unwrap().to_str().unwrap();
     let meta = runner.workspace_meta("sample").unwrap();
     let target = Path::new(meta["target_directory"].as_str().unwrap());
     assert_eq!(target.parent().unwrap(), ctx.state.join("cargo-work"));
