@@ -60,7 +60,8 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
         let newest = latest.and_then(|key| regs.by_test.get(&case.id)?.get(key));
         let mut latest_holds = false;
         let newest_rows = newest.map(|rows| cjin_diff::expand_groups(rows, &groups)).unwrap_or_default();
-        let mut claimed: BTreeSet<String> = reaching.into_iter().collect();
+        let (wider, interface) = crate::wider_cover::wider_cover(world, scope, id, level, &case.id, file)?;
+        let mut claimed: BTreeSet<String> = reaching.into_iter().chain(interface).collect();
         claimed.extend(newest_rows.iter().filter(|r| r.kind == CLAIM).map(|r| r.name.clone()));
         let mut claims: Vec<Row> = claimed.iter().map(|f| Row::new(CLAIM, f.as_str(), checked(f))).collect();
         let unchecked = claims.iter().any(|row| row.hash == cjin_rows::UNCHECKED);
@@ -75,6 +76,7 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
             }
         }
         zones.extend(newest_rows.iter().filter(|r| r.kind == NODE && scope.tree.node(&r.name).is_some()).map(|r| r.name.clone()));
+        zones.extend(wider);
         claims.extend(zones.iter().map(|z| Row::new(NODE, z.as_str(), scope.code(z).0)));
         let cargo = matches!(case.kind, TestKind::Cargo { .. });
         let (mut seen, mut held) = (Vec::new(), Vec::new());

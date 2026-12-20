@@ -34,6 +34,7 @@ pub struct Repo {
     pub undeclared: Vec<String>,
     pub declared: Vec<(String, String)>,
     pub reaches: BTreeMap<String, Vec<String>>,
+    pub passages: BTreeMap<(String, Vec<String>), cjin_ting::Passage>,
     pub notes: Vec<Note>,
     pub ting_forbidden: bool,
     pub placement_error: Option<cjin_ting::TingError>,
@@ -132,7 +133,7 @@ impl Repo {
             later_calls: AtomicUsize::new(0),
             ting_fails: None, blobs: BTreeMap::new(),
             ignored: Vec::new(), bounded: Vec::new(), include_ignored: false,
-            base: states.clone(), states, undeclared: Vec::new(), declared: Vec::new(), reaches, notes: Vec::new(), stale: Vec::new(), outcomes,
+            base: states.clone(), states, undeclared: Vec::new(), declared: Vec::new(), reaches, passages: BTreeMap::new(), notes: Vec::new(), stale: Vec::new(), outcomes,
             pass_first: Vec::new(), runs_seen: Mutex::default(),
             reasons: BTreeMap::new(), outputs: BTreeMap::new(), errors: BTreeMap::new(),
             reads: BTreeMap::new(), silent: Vec::new(), inline: BTreeMap::new(), uncertain: Vec::new(), failing: Vec::new(), failing_with: BTreeMap::new(), failing_traced: BTreeMap::new(), broken: Vec::new(), faulting: Vec::new(), stopping: Vec::new(),
@@ -251,7 +252,7 @@ impl Repo {
             (file.clone(), Reach { tests, uncertain, notes: self.notes.clone(), stale: self.stale.clone(), ..Reach::default() })
         }).collect();
         let ting = TestTing {
-            inner: ting_fake::Fake { files, reaches, passages: BTreeMap::new(), declarations: BTreeMap::new() },
+            inner: ting_fake::Fake { files, reaches, passages: self.passages.clone(), declarations: BTreeMap::new() },
             forbidden: self.ting_forbidden,
             ready_calls: &self.ready_calls,
             later_calls: &self.later_calls,

@@ -147,6 +147,7 @@ mod unzoned_level_tests;
 mod wide_reason;
 #[cfg(test)]
 mod wide_reason_tests;
+mod wider_cover;
 mod world;
 mod write;
 #[cfg(test)]
