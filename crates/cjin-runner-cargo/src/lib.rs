@@ -40,6 +40,7 @@ mod stored_file_tests;
 mod discard;
 #[cfg(unix)]
 mod still_locked;
+mod making;
 mod sweep_work;
 mod target_lock;
 mod work_folder;

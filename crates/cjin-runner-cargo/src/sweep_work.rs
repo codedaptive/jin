@@ -6,14 +6,30 @@ pub(super) fn sweep_work(state: &Path) {
     let work = state.join("cargo-work");
     let Ok(entries) = fs::read_dir(&work) else { return };
     for entry in entries.flatten() {
-        if !entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+        let Ok(kind) = entry.file_type() else { continue };
+        let name = entry.file_name();
+        if !kind.is_dir() {
+            if kind.is_file() && !name.as_encoded_bytes().starts_with(b".old-") && name.as_encoded_bytes().ends_with(b".lock") {
+                sweep_making(&work, &entry.path().with_extension(""));
+            }
             continue;
         }
         let dir = entry.path();
-        let name = entry.file_name();
         let Ok(_lock) = lock_work(&dir, name.as_encoded_bytes().starts_with(b".old-")) else { continue };
         discard(&dir, &work, &name.to_string_lossy());
     }
+}
+
+fn sweep_making(work: &Path, dir: &Path) {
+    let Some(name) = dir.file_name() else { return };
+    let Ok(Some(making)) = super::making::Making::hold(dir, false) else { return };
+    if !dir.symlink_metadata().is_ok_and(|meta| meta.is_dir()) {
+        return;
+    }
+    let Ok(file) = fs::File::create_new(dir.join(".cjin-lock")) else { return };
+    let Ok(_held) = cjin_runner::HeldLock::try_hold(file) else { return };
+    drop(making);
+    discard(dir, work, &name.to_string_lossy());
 }
 
 fn lock_work(dir: &Path, old: bool) -> std::io::Result<cjin_runner::HeldLock> {

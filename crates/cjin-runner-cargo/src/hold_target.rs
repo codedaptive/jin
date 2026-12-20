@@ -1,5 +1,17 @@
 use super::{reserved_names::RESERVED_NAMES, target_lock::BUSY, Cargo};
 use std::io::Write;
+use std::path::Path;
+
+fn mark_folder(dir: &Path, top: &Path) -> Result<(), String> {
+    let error = |e: std::io::Error| format!("4:{}: {e}", dir.display());
+    if dir.join(cjin_runner::FILLING).try_exists().map_err(error)? {
+        cjin_runner::clear_except(dir, RESERVED_NAMES).map_err(error)?;
+    }
+    let mut marker = tempfile::NamedTempFile::new_in(dir).map_err(|e| e.to_string())?;
+    writeln!(marker, "{}", top.display()).map_err(|e| e.to_string())?;
+    marker.persist(dir.join(".cjin-folder")).map_err(|e| e.to_string())?;
+    Ok(())
+}
 
 impl Cargo<'_> {
     pub(super) fn hold_target(&self, root: &str, meta: std::sync::Arc<serde_json::Value>) -> Result<std::sync::Arc<serde_json::Value>, String> {
@@ -21,13 +33,16 @@ impl Cargo<'_> {
                 Err(error) => return Err(error),
             }
         }
-        let error = |e: std::io::Error| format!("4:{}: {e}", dir.display());
-        if dir.join(cjin_runner::FILLING).try_exists().map_err(error)? {
-            cjin_runner::clear_except(&dir, RESERVED_NAMES).map_err(error)?;
+        if let Err(error) = mark_folder(&dir, top) {
+            if !slots.contains_key(&workspace) {
+                let key = dir.canonicalize().ok();
+                super::discard::discard(&dir, &self.ctx.state.join("cargo-work"), &dir.file_name().unwrap_or_default().to_string_lossy());
+                if let Some(key) = key {
+                    outputs.locks.remove(&key);
+                }
+            }
+            return Err(error);
         }
-        let mut marker = tempfile::NamedTempFile::new_in(&dir).map_err(|e| e.to_string())?;
-        writeln!(marker, "{}", top.display()).map_err(|e| e.to_string())?;
-        marker.persist(dir.join(".cjin-folder")).map_err(|e| e.to_string())?;
         let mut held = (*meta).clone();
         held["target_directory"] = serde_json::Value::from(dir.to_string_lossy().as_ref());
         let held = std::sync::Arc::new(held);

@@ -65,6 +65,11 @@ fn read_holder(path: &Path) -> String {
 
 impl Artifacts {
     pub(super) fn reserve(&mut self, target: &Path, top: &Path) -> Result<(), String> {
+        if let Some(parent) = target.parent() {
+            fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        }
+        let _making = super::making::Making::hold(target, true).map_err(|e| e.to_string())?
+            .ok_or_else(|| format!("{BUSY}{} is being made by another cjin", target.display()))?;
         fs::create_dir_all(target).map_err(|e| e.to_string())?;
         let dir = target.canonicalize().map_err(|e| e.to_string())?;
         if let Entry::Vacant(entry) = self.locks.entry(dir) {
