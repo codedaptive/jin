@@ -15,9 +15,7 @@ impl TestBuilds {
         fs::create_dir_all(&key).map_err(error)?;
         fs::write(key.join(".cjin-folder"), self.top.to_string_lossy().as_bytes()).map_err(error)?;
         let (path, lock) = acquire(&key.join(package_name(root))).map_err(error)?;
-        fs::File::options().write(true).open(path.join(".cjin-lock"))
-            .and_then(|file| file.set_modified(std::time::SystemTime::now())).map_err(error)?;
-        cjin_runner::bound_working(&self.state, &path);
+        cjin_runner::bound_working(&self.repo_state, &path);
         if path.join(FILLING).try_exists().map_err(error)? {
             cjin_runner::clear_except(&path, &[".cjin-lock"]).map_err(error)?;
         }

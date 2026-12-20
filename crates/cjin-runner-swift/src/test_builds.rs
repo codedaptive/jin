@@ -24,6 +24,7 @@ struct Slot {
 }
 
 pub struct TestBuilds {
+    repo_state: PathBuf,
     state: PathBuf,
     top: PathBuf,
     base: Option<String>,
@@ -34,7 +35,7 @@ pub struct TestBuilds {
 impl TestBuilds {
     pub fn new(state: &Path, top: &Path, base: Option<String>) -> Self {
         Self {
-            state: state.join("swift"), top: top.into(), base,
+            repo_state: state.into(), state: state.join("swift"), top: top.into(), base,
             slots: Mutex::default(), sweep: Once::new(),
         }
     }

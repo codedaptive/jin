@@ -11,6 +11,7 @@ fn configured_working_folder_limit_bounds_folders() {
     let folders: Vec<_> = (0..4).map(|i| {
         let path = dir.path().join(format!("cargo-work/{i}"));
         fs::create_dir_all(&path).unwrap();
+        File::create(path.join(".cjin-folder")).unwrap();
         File::create(path.join(".cjin-lock")).unwrap()
             .set_modified(now - Duration::from_secs((4 - i) * 60)).unwrap();
         path

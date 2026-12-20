@@ -27,8 +27,6 @@ impl Cargo<'_> {
         let mut marker = tempfile::NamedTempFile::new_in(&dir).map_err(|e| e.to_string())?;
         writeln!(marker, "{}", top.display()).map_err(|e| e.to_string())?;
         marker.persist(dir.join(".cjin-folder")).map_err(|e| e.to_string())?;
-        std::fs::File::options().write(true).open(dir.join(".cjin-lock"))
-            .and_then(|file| file.set_modified(std::time::SystemTime::now())).map_err(error)?;
         cjin_runner::bound_working(self.ctx.state, &dir);
         let mut held = (*meta).clone();
         held["target_directory"] = serde_json::Value::from(dir.to_string_lossy().as_ref());
