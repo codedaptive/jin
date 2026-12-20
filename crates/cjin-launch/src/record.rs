@@ -98,7 +98,8 @@ fn publish(launch: &Launch, db: &dyn Store, platform: &str, runs: &mut [&mut Com
     }).collect();
     let saved: Vec<_> = runs.iter().zip(&keys).map(|(done, key)| done.saved(platform, key)).collect();
     let (call, result) = if !launch.replacing { ("save_runs", db.save_runs(&saved)) } else {
-        let replaced: Vec<_> = runs.iter().zip(&keys).map(|(done, key)| (done.case.id.clone(), vec![key.clone()])).collect();
+        let replaced: Vec<_> = runs.iter().zip(&keys).filter(|(done, _)| done.run.outcome != SKIPPED)
+            .map(|(done, key)| (done.case.id.clone(), vec![key.clone()])).collect();
         ("save_runs_replacing", db.save_runs_replacing(&saved, &replaced))
     };
     result.unwrap_or_else(|error| { mark(unusable, call, error); Vec::new() })

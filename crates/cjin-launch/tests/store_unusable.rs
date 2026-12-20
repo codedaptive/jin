@@ -246,10 +246,15 @@ fn run_keeps_results_when_the_store_becomes_unusable() {
 #[test]
 fn replacing_launch_saves_over_the_older_result_on_its_key() {
     let mut failed = Vec::new();
-    for (label, replacing, failure, expected_k2) in [
-        ("replacing removes the older result on its key and keeps other keys", true, "", Some(vec!["pass"])),
-        ("a failed replacing save keeps the old", true, "save_runs_replacing", Some(vec!["fail"])),
-        ("a non-replacing launch saves as today", false, "", Some(vec!["fail", "pass"])),
+    for (label, replacing, failure, third, expected_k2) in [
+        ("replacing removes the older result on its key and keeps other keys", true, "", ["pass", "pass"],
+            [&["pass"][..], &["pass"]]),
+        ("a failed replacing save keeps the old", true, "save_runs_replacing", ["pass", "pass"],
+            [&["fail"][..], &["fail"]]),
+        ("a non-replacing launch saves as today", false, "", ["pass", "pass"],
+            [&["fail", "pass"][..], &["fail", "pass"]]),
+        ("a replacing skip keeps the failure on its key; the pass beside it still replaces", true, "",
+            ["skipped", "pass"], [&["fail", "skipped"][..], &["pass"]]),
     ] {
         let outcome = std::panic::catch_unwind(|| {
             let store = FailingStore::new(failure, "store unavailable".into());
@@ -261,39 +266,37 @@ fn replacing_launch_saves_over_the_older_result_on_its_key() {
                         target: "check".into(), name: "case".into() } }, vec![]),
             ];
             let ids: Vec<_> = cases.iter().map(|(case, _)| case.id.clone()).collect();
-            let launch = |replacing, hash, result: &str| {
+            let launch = |replacing, hash, results: [&str; 2]| {
                 let mut report = Report::default();
                 Launch { replacing, ..Launch::default() }.run(&store, "test", &cases, &mut report, 1, |_| true, |unit| {
-                    Ok(unit.iter().map(|_| {
+                    Ok(unit.iter().map(|case| {
                         let mut run = passed();
                         run.rows = vec![Row::new(WT, "src.rs", hash)];
-                        run.outcome = result.into();
+                        run.outcome = results[usize::from(case.id == ids[1])].into();
                         run
                     }).collect())
                 }).unwrap();
                 report
             };
-            launch(false, "h1", "fail");
+            launch(false, "h1", ["fail", "fail"]);
             let first = store.observations_of(&ids).unwrap();
-            launch(false, "h2", "fail");
+            launch(false, "h2", ["fail", "fail"]);
             let second = store.observations_of(&ids).unwrap();
-            let report = launch(replacing, "h2", "pass");
+            let report = launch(replacing, "h2", third);
             if !failure.is_empty() {
                 assert!(report.findings.contains(&"store unusable for this call: save_runs_replacing: store unavailable".into()),
                     "{label}: findings: {:?}", report.findings);
                 assert_eq!(store.calls.load(SeqCst), 1, "{label}: save calls");
             }
             let after = store.observations_of(&ids).unwrap();
-            for id in &ids {
+            for (id, expected) in ids.iter().zip(expected_k2) {
                 let k1: Vec<_> = first.keys().filter(|(test, _)| test == id).collect();
                 let k2: Vec<_> = second.keys().filter(|key| key.0 == *id && !first.contains_key(*key)).collect();
                 assert_eq!(k1.len(), 1, "{label}: first key for {id}");
                 assert_eq!(k2.len(), 1, "{label}: second key for {id}");
                 let outcomes = |key| after.get(key).unwrap().iter().map(|obs| obs.outcome.as_str()).collect::<Vec<_>>();
                 assert_eq!(outcomes(k1[0]), vec!["fail"], "{label}: first key for {id}");
-                if let Some(expected) = &expected_k2 {
-                    assert_eq!(&outcomes(k2[0]), expected, "{label}: second key for {id}");
-                }
+                assert_eq!(outcomes(k2[0]), expected, "{label}: second key for {id}");
             }
         });
         if outcome.is_err() {
