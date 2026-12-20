@@ -237,7 +237,7 @@ impl Run<'_> {
                 continue;
             }
             let mut why: Vec<String> = picked.all.iter().cloned().collect();
-            why.extend(picked.files.get(&listed.file).into_iter().flatten().cloned());
+            why.extend(picked.files.get(&listed.file).into_iter().chain(listed.holder.iter().filter_map(|h| picked.files.get(h))).flatten().cloned());
             why.extend(picked.ids.get(&listed.case.id).into_iter().flatten().cloned());
             if listed.file.ends_with('/') {
                 why.extend(self.target_reached(&once, id, level, &listed.case, &listed.file, picked));

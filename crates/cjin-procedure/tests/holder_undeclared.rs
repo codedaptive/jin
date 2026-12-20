@@ -47,29 +47,47 @@ fn a_test_whose_holder_declares_no_level_runs_at_the_undeclared_levels() {
     }
 }
 
+fn removed_line_repo() -> Repo {
+    let mut repo = holder_repo(None);
+    repo.undeclared.clear();
+    repo.declared.push((HOLDER.into(), "zut".into()));
+    repo.blobs.insert("c0de01".into(), "# codechi:test zut\npass\n".into());
+    repo.states.insert(HOLDER.into(), "c0de01".into());
+    repo.base = repo.states.clone();
+    repo.reads.insert(LOST.into(), vec![HOLDER.into(), "a/src.py".into()]);
+    let (first, proved) = repo.prove("rit", None, false, true);
+    proved.unwrap_or_else(|e| panic!("{e} {}", first.text()));
+    assert!(held_at(&repo, "zone:a", "zut", LOST) && !held_at(&repo, ROOT, "rit", LOST), "{}", first.text());
+    repo.declared.retain(|(file, _)| file != HOLDER);
+    repo.undeclared.push(HOLDER.into());
+    repo.texts.insert(HOLDER.into(), "pass\n".into());
+    repo.edit(HOLDER, "c0de02");
+    repo
+}
+
 #[test]
-fn removing_the_holders_declaration_line_renews_only_with_a_body_edit() {
-    for (row, now, carried) in [("only the line removed", "pass\n", true), ("the line removed and the body changed", "fail\n", false)] {
-        let mut repo = holder_repo(None);
-        repo.undeclared.clear();
-        repo.declared.push((HOLDER.into(), "zut".into()));
-        repo.blobs.insert("c0de01".into(), "# codechi:test zut\npass\n".into());
-        repo.states.insert(HOLDER.into(), "c0de01".into());
-        repo.base = repo.states.clone();
-        let (first, proved) = repo.prove("rit", None, false, true);
-        proved.unwrap_or_else(|e| panic!("{row}: {e} {}", first.text()));
-        assert!(held_at(&repo, "zone:a", "zut", LOST), "{row}: {}", first.text());
-        repo.declared.retain(|(file, _)| file != HOLDER);
-        repo.undeclared.push(HOLDER.into());
-        repo.texts.insert(HOLDER.into(), now.into());
-        repo.edit(HOLDER, "c0de02");
-        let (report, proved) = repo.prove("rit", None, false, false);
-        let text = report.text();
-        proved.unwrap_or_else(|e| panic!("{row}: {e} {text}"));
-        assert_eq!(report.exit, 0, "{row}: {text}");
-        assert!(!ran(&report).contains(&LOST.to_string()), "{row}: {text}");
-        assert_eq!(held_at(&repo, "zone:a", "zut", LOST), carried, "{row}: {text}");
-    }
+fn a_body_edit_of_an_undeclared_holder_runs_its_tests() {
+    let mut repo = holder_repo(None);
+    repo.edit(HOLDER, "2");
+    let (report, proved) = repo.prove("rit", None, false, false);
+    let text = report.text();
+    proved.unwrap_or_else(|e| panic!("{e} {text}"));
+    assert_eq!(report.exit, 0, "{text}");
+    assert!(ran(&report).contains(&LOST.to_string()), "{text}");
+    assert!(held_at(&repo, "zone:a", "zut", LOST) && held_at(&repo, ROOT, "rit", LOST), "{text}");
+}
+
+#[test]
+fn removing_only_the_holders_line_picks_its_tests_where_they_newly_belong() {
+    let repo = removed_line_repo();
+    let (report, proved) = repo.prove("rit", None, false, false);
+    let text = report.text();
+    proved.unwrap_or_else(|e| panic!("{e} {text}"));
+    assert_eq!(report.exit, 0, "{text}");
+    assert_eq!(ran(&report).iter().filter(|t| *t == LOST).count(), 1, "{text}");
+    assert!(held_at(&repo, "zone:a", "zut", LOST), "{text}");
+    let root = repo.store.latest_receipt(ROOT, "rit").unwrap().unwrap();
+    assert!(root.complete && root.tests.iter().any(|t| t.test == LOST), "{text}");
 }
 
 #[test]

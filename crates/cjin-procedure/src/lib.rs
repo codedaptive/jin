@@ -119,6 +119,7 @@ mod stopped_tests;
 mod stored;
 mod this_build;
 mod unbuilt;
+mod unmoved_here;
 mod swift_listing_root;
 #[cfg(test)]
 mod swift_listing_root_tests;

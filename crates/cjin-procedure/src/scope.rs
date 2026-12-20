@@ -357,7 +357,7 @@ impl Scope {
             let outside = receipt.outside.iter().filter(|(path, hash)| outside_moved(world, path, hash)).map(|(path, _)| path.clone()).collect();
             let changed = receipt.changed(&now);
             let edited = changed.iter().map(|f| (f.clone(), receipt.files.get(f).cloned().unwrap_or_else(|| "-".into()), self.states.file(f).to_string())).collect();
-            let only = self.declaration_only(world, edited, false)?;
+            let only = self.unmoved_here(world, id, level, edited)?;
             let files = changed.into_iter().filter(|f| !only.contains(f)).collect();
             return Ok(Changed { files, outside, receipt: Some(receipt) });
         }
@@ -399,11 +399,7 @@ impl Scope {
         Ok(paths)
     }
 
-    fn declaration_only(&self, world: &World, edited: Vec<(String, String, String)>, relevel: bool) -> Result<BTreeSet<String>, String> {
-        Ok(self.declaration_edits(world, edited)?.into_iter().filter(|(_, moved)| relevel || !moved).map(|(file, _)| file).collect())
-    }
-
-    fn declaration_edits(&self, world: &World, edited: Vec<(String, String, String)>) -> Result<BTreeMap<String, bool>, String> {
+    pub(crate) fn declaration_edits(&self, world: &World, edited: Vec<(String, String, String)>) -> Result<BTreeMap<String, bool>, String> {
         if edited.is_empty() {
             return Ok(BTreeMap::new());
         }
