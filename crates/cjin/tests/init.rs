@@ -3,8 +3,11 @@
 mod scratch_ting;
 #[path = "support/init_steps.rs"]
 mod init_steps;
+#[path = "support/write_file.rs"]
+mod write_file;
 
-use init_steps::{init, init_command, undeclared, write};
+use init_steps::{init, init_command, undeclared};
+use write_file::write;
 use scratch_ting::ScratchTing;
 use std::path::Path;
 use std::process::{Command, Output};

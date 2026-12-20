@@ -4,8 +4,11 @@ mod scratch_ting;
 #[allow(dead_code)]
 #[path = "support/init_steps.rs"]
 mod init_steps;
+#[path = "support/write_file.rs"]
+mod write_file;
 
-use init_steps::{init, undeclared, write};
+use init_steps::{init, undeclared};
+use write_file::write;
 use scratch_ting::ScratchTing;
 use std::path::Path;
 use std::process::Command;

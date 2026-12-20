@@ -3,10 +3,13 @@
 mod scratch_ting;
 #[path = "support/within_steps.rs"]
 mod within_steps;
+#[path = "support/write_file.rs"]
+mod write_file;
 
 use scratch_ting::ScratchTing;
 use std::process::Command;
-use within_steps::{prove, write};
+use within_steps::prove;
+use write_file::write;
 
 #[test]
 fn r72_the_first_file_is_launched_whatever_it_needs_and_a_later_one_is_held_back() {

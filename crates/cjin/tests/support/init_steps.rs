@@ -2,12 +2,6 @@ use super::scratch_ting::ScratchTing;
 use std::path::Path;
 use std::process::{Command, Output};
 
-pub(crate) fn write(top: &Path, file: &str, text: &str) {
-    let path = top.join(file);
-    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-    std::fs::write(path, text).unwrap();
-}
-
 pub(crate) fn init_command(top: &Path, ting: &ScratchTing) -> Command {
     let mut command = ting.cjin();
     for (var, value) in [("RUSTUP_HOME", option_env!("RUSTUP_HOME")), ("RUSTUP_TOOLCHAIN", option_env!("RUSTUP_TOOLCHAIN"))] {
