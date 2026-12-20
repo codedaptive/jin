@@ -75,5 +75,13 @@ fn a_store_that_cannot_answer_the_look_leaves_the_calls_store_unusable() {
     let out = gone_files(&|_| ABSENT.to_string(), &look, &stored, "build failed".into());
     assert_eq!(out, "build failed");
     assert!(call.unusable());
-    assert!(call.said().unwrap().starts_with("store unusable for this call"), "{:?}", call.said());
+    let said = call.said().unwrap();
+    assert!(said.starts_with("store unusable for this call"), "{said}");
+    assert!(said.ends_with("; the gone-files look was cut short: the tests that read the gone files it named could not all be named."), "{said}");
+
+    let elsewhere = Memory::default().with_deadline(cjin_store::Deadline::new(std::time::Duration::ZERO));
+    let outside = crate::MissingStore::new(&elsewhere);
+    assert!(cjin_store::Inventories::inventories_of(&outside, "r:p").unwrap().is_empty());
+    let said = outside.said().unwrap();
+    assert!(said.starts_with("store unusable for this call") && !said.contains("could not all be named"), "{said}");
 }

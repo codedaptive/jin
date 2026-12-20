@@ -17,7 +17,7 @@ pub(crate) fn gone_files(current: &dyn Fn(&Row) -> String, db: &dyn Store, store
         if now != ABSENT {
             continue;
         }
-        for (test, _) in db.tests_for_paths(&row.name, None).unwrap_or_default() {
+        for (test, _) in crate::missing_store::look::during_look(|| db.tests_for_paths(&row.name, None)).unwrap_or_default() {
             let line = format!("{test} tests {}, which no longer exists. Delete the test or point it at the new file.", row.name);
             if seen.insert(line.clone()) {
                 lines.push(line);
