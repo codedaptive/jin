@@ -262,7 +262,7 @@ fn execute_keeps_results_without_a_trace() {
     ] {
         let tracer = Fake::new([Traced {
             code: Some(1), output: "1 failed in 0.01s".into(),
-            unseen: vec![Unseen { program: program.into(), why: reason.clone() }], ..Default::default()
+            unseen: vec![Unseen { program: program.into(), why: reason }], ..Default::default()
         }]);
         let ctx = Execution {
             config: &Default::default(), tracked: &BTreeSet::new(), evaluator: &Source { untracked, ..Default::default() },

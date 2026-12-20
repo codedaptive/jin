@@ -156,7 +156,7 @@ fn validated_copy_and_doctest_commands(ctx: Execution) {
     let tracer = Fake::new([unseen(UNSEEN), unseen(UNSEEN), unseen(LOST), unseen(START)]);
     let runner = Cargo::new(Execution { tracer: &tracer, ..ctx });
     for (id, cause) in [(ID, UNSEEN), (DOC, UNSEEN), (ID, LOST), (ID, START)] {
-        check_fault(&runner, config, id, cause.clone());
+        check_fault(&runner, config, id, cause);
         assert_running(&runner.unseen_programs(), id, cause);
     }
     let calls = tracer.calls.lock().unwrap();

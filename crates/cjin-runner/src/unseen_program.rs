@@ -16,7 +16,7 @@ impl UnseenProgram {
     pub fn new(unseen: &procio::Unseen, met: Met) -> Self {
         Self {
             program: unseen.program.display().to_string(),
-            reason: unseen.why.clone(),
+            reason: unseen.why,
             met,
         }
     }
