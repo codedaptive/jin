@@ -5,6 +5,7 @@ mod cache_choice;
 mod caches;
 mod evicted;
 mod folder_key;
+mod forget_listings;
 mod is_ancestor;
 mod listed_now;
 mod package_name;
@@ -70,7 +71,7 @@ pub struct Swift<'a> {
     ting: Option<&'a (dyn Ting + Sync)>,
     ting_failed: OnceLock<TingError>,
     packages: Mutex<BTreeMap<String, Package>>,
-    listings: Mutex<BTreeMap<String, Result<String, String>>>,
+    listings: Mutex<BTreeMap<String, String>>,
     covers: Mutex<BTreeMap<(String, String), (Vec<Row>, BTreeSet<String>)>>,
     placed: Mutex<BTreeMap<String, BTreeMap<String, Vec<Declaration>>>>,
     built: Mutex<BTreeMap<String, Result<Build, String>>>,
@@ -185,6 +186,7 @@ impl<'a> Swift<'a> {
     }
 
     pub fn prepare(&self, cases: &[(TestCase, Vec<String>)], jobs: usize) -> Result<(), String> {
+        self.forget_listings();
         self.jobs.store(jobs.max(1), Ordering::Relaxed);
         let mut wanted = BTreeMap::new();
         for (case, _) in cases {
@@ -307,18 +309,11 @@ impl Runner for Swift<'_> {
             let _ = self.ting_failed.set(error);
         }
         for target in &targets {
-            let key = (package.root.clone(), target.name.clone());
-            let kept = self.covers.lock().unwrap_or_else(|e| e.into_inner()).get(&key).cloned();
-            let (members, extra) = match kept {
-                Some(answer) => answer,
-                None => {
-                    let (mut members, extra) = self.covered(&swift, &package, &target.name).map_err(pending)?;
-                    once(&self.covers, key, || {
-                        members.extend(self.listed(target));
-                        (members, extra)
-                    })
-                }
-            };
+            let (members, extra) = once(&self.covers, (package.root.clone(), target.name.clone()), || {
+                let (mut members, extra) = self.covered(&swift, &package, &target.name)?;
+                members.extend(self.listed(target));
+                Ok((members, extra))
+            }).map_err(pending)?;
             rows.extend(members);
             untracked.extend(extra);
         }
