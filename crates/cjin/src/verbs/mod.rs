@@ -17,6 +17,7 @@ mod init_fault_line;
 mod init_filter;
 mod init_listed;
 mod init_measure;
+mod init_met;
 mod init_own;
 mod init_progress;
 mod init_questions;
@@ -35,6 +36,8 @@ mod init_fault_cause_tests;
 mod init_fault_line_tests;
 #[cfg(test)]
 mod init_measure_tests;
+#[cfg(test)]
+mod init_met_tests;
 #[cfg(test)]
 mod init_questions_tests;
 #[cfg(test)]

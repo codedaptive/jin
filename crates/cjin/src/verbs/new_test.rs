@@ -9,7 +9,7 @@ use std::path::{Component, Path, PathBuf};
 pub(crate) fn new_test(args: &[String]) -> i32 {
     match run(args) {
         Ok(text) => crate::answer::answer(&text, 0),
-        Err(e) => super::command_error(&e),
+        Err(e) => super::command_error(&e, false),
     }
 }
 

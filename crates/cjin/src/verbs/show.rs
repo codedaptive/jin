@@ -18,7 +18,7 @@ pub(crate) fn show(args: &[String]) -> i32 {
     match shown {
         Ok((out, None)) => crate::answer::answer(&out, 0),
         Ok((out, Some(fault))) => {
-            let exit = super::command_error(&fault);
+            let exit = super::command_error(&fault, false);
             crate::answer::answer(&out, exit)
         }
         Err(e) => failed(asked, &e),
@@ -26,7 +26,7 @@ pub(crate) fn show(args: &[String]) -> i32 {
 }
 
 fn failed(json: bool, error: &str) -> i32 {
-    let exit = super::command_error(error);
+    let exit = super::command_error(error, false);
     if json {
         crate::answer::answer(&super::show_fault::show_fault(error), exit)
     } else {
