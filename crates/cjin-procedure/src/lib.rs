@@ -3,6 +3,8 @@ mod answer_of;
 mod ask;
 mod base_source;
 mod base_source_sentence;
+#[cfg(test)]
+mod base_source_sentence_tests;
 mod bounded_rows;
 mod bounded_rows_fired_at;
 #[cfg(test)]
