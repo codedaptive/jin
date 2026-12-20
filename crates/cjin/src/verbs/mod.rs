@@ -1,3 +1,4 @@
+mod ask;
 mod command_error;
 mod declared_now;
 mod dispatch;
@@ -65,6 +66,9 @@ mod stored_output_tests;
 mod split_uses_tests;
 mod stored_place;
 mod tests_for;
+mod tests_for_answer;
+#[cfg(test)]
+mod tests_for_answer_tests;
 mod tests_for_said;
 #[cfg(test)]
 mod tests_for_said_tests;

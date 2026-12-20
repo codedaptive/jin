@@ -1,9 +1,10 @@
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum Reason {
+    StoreUnusable,
+    NotChecked,
     Never,
     Changed,
-    Level,
     Unplaced,
-    NotChecked,
-    StoreUnusable,
+    NoLevel,
+    Level,
 }

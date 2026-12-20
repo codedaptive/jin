@@ -8,6 +8,7 @@ fn word() {
         (Reason::Changed, "changed"),
         (Reason::NotChecked, "not-checked"),
         (Reason::StoreUnusable, "store-unusable"),
+        (Reason::NoLevel, "no-level"),
         (Reason::Level, "level"),
         (Reason::Unplaced, "unplaced"),
     ] {

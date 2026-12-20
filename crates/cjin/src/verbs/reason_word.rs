@@ -5,6 +5,7 @@ impl Reason {
         match self {
             Self::Never => "never",
             Self::Changed => "changed",
+            Self::NoLevel => "no-level",
             Self::Level => "level",
             Self::Unplaced => "unplaced",
             Self::NotChecked => "not-checked",

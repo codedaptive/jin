@@ -1,10 +1,7 @@
-use super::file_reads::FileReads;
+use super::ask::Ask;
 use super::level_filter::level_filter;
-use super::not_known::NotKnown;
-use super::read_files::read_files;
 use super::stored_place::stored_place;
-use super::tests_for_said::tests_for_said;
-use super::unkept::unkept;
+use super::tests_for_answer::tests_for_answer;
 use crate::missing_reads::MissingReads;
 use crate::store_call::{CallKind, StoreCall};
 use crate::on_unusable::OnUnusable;
@@ -13,7 +10,6 @@ use ccsrv_db::OpenMode;
 use cjin_nodes::Tree;
 use cjin_procedure::Declared;
 use cjin_rows::{RowSource, WT};
-use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(crate) fn tests_for(args: &[String]) -> i32 {
@@ -46,68 +42,29 @@ fn lookup(files: &[&String], level: Option<&str>, json: bool) -> Result<(String,
         let reads = MissingReads::new(db, &call);
         let events = |_| (Default::default(), false);
         let runners = crate::runners::Runners::new(&ctx, &ctx.evaluator, &reads, &events, &ting, 1, true);
-        let mut placements = BTreeMap::new();
-        let mut observations = BTreeMap::new();
-        let FileReads { stored, not_known } = read_files(db, &rows, &call, &mut |entries| {
-            let mut fresh = Vec::new();
-            for (test, _) in entries {
-                if placements.contains_key(test) {
-                    continue;
+        tests_for_answer(
+            db, db, &rows, &call,
+            &mut |test| stored_place(&config.runners, &runners, test),
+            &mut |known| {
+                let paths: BTreeSet<_> = known.values().map(|(file, _)| file.clone()).collect();
+                let mut declared = BTreeMap::new();
+                for (path, declaration) in super::declared_now::declared_now(&ctx.repo.top, &paths, &config.levels)? {
+                    match declaration {
+                        Declared::Listed(level) => { declared.insert(path, level); }
+                        Declared::Unlisted(word) => eprintln!("{}", super::unlisted_line::unlisted_line(&path, &word, &config.levels)),
+                        Declared::Undeclared => {}
+                    }
                 }
-                let place = stored_place(&config.runners, &runners, test)?;
-                if call.unusable() {
-                    return Ok(());
-                }
-                fresh.push(test.clone());
-                placements.insert(test.clone(), place);
-            }
-            if !fresh.is_empty() {
-                observations.extend(db.observations_of(&fresh)?);
-            }
-            Ok(())
-        })?;
-        let ids: BTreeSet<_> = stored.iter().map(|(_, test, _)| test).collect();
-        let count = ids.len();
-        let known: BTreeMap<_, _> = ids.into_iter().filter_map(|test| {
-            placements.remove(test)?.map(|place| (test.clone(), place))
-        }).collect();
-        let paths: BTreeSet<_> = known.values().map(|(file, _)| file.clone()).collect();
-        let mut declared = BTreeMap::new();
-        for (path, declaration) in super::declared_now::declared_now(&ctx.repo.top, &paths, &config.levels)? {
-            match declaration {
-                Declared::Listed(level) => { declared.insert(path, level); }
-                Declared::Unlisted(word) => eprintln!("{}", super::unlisted_line::unlisted_line(&path, &word, &config.levels)),
-                Declared::Undeclared => {}
-            }
-        }
-        let paths: Vec<_> = paths.into_iter().collect();
-        let tree = Tree::build(&config.levels, &config.zones, &paths);
-        let mut kept = BTreeSet::new();
-        let tests: Vec<_> = stored.iter().filter_map(|(file, test, key)| {
-            let (path, product) = known.get(test)?;
-            let levels = file_levels(&tree, declared.get(path).map(String::as_str), path, *product, config.levels.first());
-            if levels.is_empty() || !keep(&levels) {
-                return None;
-            }
-            kept.insert((file.clone(), test.clone()));
-            let newest = observations.get(&(test.clone(), key.clone())).and_then(|o| o.last().cloned());
-            let (id, outcome) = newest.map_or((String::new(), "none".to_string()), |o| (o.id, o.outcome));
-            Some(json!({"test": test, "file": file, "level": levels[0], "levels": levels,
-                "result_id": id, "outcome": outcome, "time": 0}))
-        }).collect();
-        let placed: BTreeSet<_> = known.into_keys().collect();
-        let excluded = unkept(&stored, &placed, &kept);
-        let ordered = named_order(&rows, not_known, excluded);
-        let ceiling = level.or_else(|| config.levels.last().map(String::as_str)).unwrap_or_default();
-        Ok(tests_for_said(&tests, &ordered, count - placed.len(), json, ceiling, call.store_absent()))
+                let paths: Vec<_> = paths.into_iter().collect();
+                let tree = Tree::build(&config.levels, &config.zones, &paths);
+                Ok(known.iter().map(|(test, (path, product))| {
+                    let word = declared.get(path).map(String::as_str);
+                    (test.clone(), file_levels(&tree, word, path, *product, config.levels.first()))
+                }).collect())
+            },
+            &Ask { json, level, keep: &keep },
+        )
     })
-}
-
-fn named_order(rows: &[(String, String)], unread: Vec<NotKnown>, excluded: Vec<NotKnown>) -> Vec<NotKnown> {
-    let mut reasons: BTreeMap<_, _> = unread.into_iter().chain(excluded).map(|e| (e.path, e.reason)).collect();
-    rows.iter().filter_map(|(path, _)| {
-        reasons.remove(path).map(|reason| NotKnown { path: path.clone(), reason })
-    }).collect()
 }
 
 fn file_levels(
