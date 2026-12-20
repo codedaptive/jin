@@ -74,6 +74,7 @@ pub(super) fn record(
         } else {
             String::new()
         };
+        let id = if done.run.outcome == SKIPPED { String::new() } else { id };
         done.report(report, id);
     }
 }

@@ -100,14 +100,18 @@ fn record_stores_a_skip_current_while_its_reads_hold() {
                 assert_eq!(key, expected_key, "{label}: {outcome}");
                 let ran = report.ran.iter().find(|ran| &ran.case == case).expect(&label);
                 assert_eq!(ran.outcome, outcome, "{label}");
-                assert!(!ran.result_id.is_empty(), "{label}: {outcome}");
                 let stored = &db.observations_of(std::slice::from_ref(&case.id)).unwrap()[&(case.id.clone(), key.to_string())];
-                assert!(stored.iter().any(|o| o.id == ran.result_id), "{label}: {outcome}");
-                assert!(stored.iter().all(|o| o.outcome == outcome), "{label}: {outcome}");
+                assert!(!stored.is_empty() && stored.iter().all(|o| o.outcome == outcome), "{label}: {outcome}");
+                if outcome == "skipped" {
+                    assert_eq!(ran.result_id, "", "{label}: a skip's id is never a result id");
+                } else {
+                    assert!(stored.iter().any(|o| o.id == ran.result_id), "{label}: {outcome}");
+                }
             }
             let key = expected_key;
-            let ran = report.ran.iter().find(|ran| ran.case == skip).expect(&label);
-            assert_eq!(db.output_for(&ran.result_id).unwrap().as_deref(), Some(""), "{label}");
+            let skip_ids: Vec<_> = db.observations_of(std::slice::from_ref(&skip.id)).unwrap()[&(skip.id.clone(), key.clone())]
+                .iter().map(|o| o.id.clone()).collect();
+            assert!(skip_ids.iter().all(|id| db.output_for(id).unwrap().as_deref() == Some("")), "{label}");
             let mut rows: Vec<_> = db.rows_of(&skip.id, &key).unwrap().into_iter().map(|r| (r.kind, r.name, r.hash)).collect();
             rows.sort();
             let mut want: Vec<_> = expected_rows.into_iter().map(|r| (r.kind, r.name, r.hash)).collect();
