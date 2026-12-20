@@ -16,6 +16,9 @@ mod started_line;
 mod with_base;
 mod absent_untracked;
 mod artifacts;
+mod recopied_by_cargo;
+#[cfg(test)]
+mod recopied_by_cargo_tests;
 mod forget_rebuilt;
 mod call_store;
 mod file;

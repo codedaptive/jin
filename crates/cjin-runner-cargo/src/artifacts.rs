@@ -120,7 +120,12 @@ impl Artifacts {
             trace.programs.remove(&path);
             if writes.contains(&file) {
                 *trace.refusal = Some(format!("{id} opened Cargo output {} for writing.", path.display()));
-            } else if stamp(&file).as_ref() != Some(before) {
+            } else if !stamp(&file).is_some_and(|after| {
+                &after == before || super::recopied_by_cargo::recopied_by_cargo(
+                    &before.hash, &after.hash, launched == resolved(Path::new(&super::cargo())),
+                    &path, trace.processes.values(),
+                )
+            }) {
                 *trace.changed = Some(path.display().to_string());
             } else if file != launched {
                 if let Some(program) = &producer.program {
