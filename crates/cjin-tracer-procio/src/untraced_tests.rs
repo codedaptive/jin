@@ -13,7 +13,7 @@ fn untraced_keeps_exit_output_and_wall() {
             assert_eq!(run.code, Some(code));
             assert_eq!(run.output, output);
             assert_eq!(run.wall, Duration::from_millis(37));
-            assert_eq!(run.unseen, ["python (scratch unavailable) (TracerCannotStart)"]);
+            assert_eq!(run.unseen, ["python (TracerCannotStart: scratch unavailable)"]);
             assert!(run.reads.is_empty());
             assert!(run.created.is_empty());
         });

@@ -2,11 +2,11 @@ use std::io::{self, ErrorKind};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-pub(crate) fn test_tmp() -> (u64, io::Result<(PathBuf, PathBuf)>) {
+pub(crate) fn test_tmp(base: &std::path::Path) -> (u64, io::Result<(PathBuf, PathBuf)>) {
     static NEXT: AtomicU64 = AtomicU64::new(0);
     loop {
         let n = NEXT.fetch_add(1, Ordering::SeqCst);
-        let tmp = PathBuf::from(format!("/tmp/cj-{}-{n}", std::process::id()));
+        let tmp = base.join(format!("cj-{}-{n}", std::process::id()));
         match claimed(std::fs::create_dir(&tmp)) {
             Ok(false) => continue,
             Err(error) => return (n, Err(error)),
