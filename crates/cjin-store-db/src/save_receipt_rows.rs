@@ -3,11 +3,14 @@ use super::write_caller_env::write_caller_env;
 use super::{predicates::*, Database};
 use ccsrv_db::persistence_kit::{Column, OrderClause};
 use ccsrv_db::{int_of, text_of, Db};
-use cjin_store::{CallerEnv, Receipt};
+use cjin_store::{refused_caller_env, CallerEnv, Receipt};
 
 impl Database {
     pub(super) fn save_receipt_rows(&self, receipt: &Receipt, env: Option<&CallerEnv>, config: Option<&str>) -> Result<String, String> {
         self.marked()?;
+        if let Some(why) = env.and_then(refused_caller_env) {
+            return Err(why);
+        }
         let id = receipt.id();
         let text = |json: serde_json::Result<String>| json.map_err(|e| self.failure("save_receipt", e));
         let tests = text(serde_json::to_string(&receipt.tests))?;

@@ -50,7 +50,7 @@ fn digest(value: &str) -> String {
 
 fn rewrite_values(store: &dyn RowStore, table: &str, column: &str, key: &[&str]) -> Result<(), DbError> {
     let filter = match table {
-        "receipt_caller_env" => super::caller_env_name(),
+        "receipt_caller_env" => super::not_config_digest::not_config_digest(),
         _ => eq(table, "kind", ENV),
     };
     let rows = store.query(table, Some(&filter), &[], None, None).map_err(Db::kit)?;

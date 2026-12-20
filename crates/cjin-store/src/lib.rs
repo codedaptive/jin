@@ -3,10 +3,11 @@ pub use errors::{Deadline, OpenError, Unusable};
 mod caller_env;
 mod caller_env_map;
 mod caller_env_value;
+mod refused_caller_env;
+#[cfg(test)] mod refused_caller_env_tests;
+pub use refused_caller_env::refused_caller_env;
 mod unset;
-#[cfg(test)]
-#[path = "caller_env_tests.rs"]
-mod caller_env_tests;
+#[cfg(test)] mod caller_env_tests;
 pub use caller_env::caller_env;
 pub use caller_env_map::CallerEnv;
 pub use caller_env_value::CallerEnvValue;
@@ -25,9 +26,7 @@ pub use newest::Newest;
 mod open_call;
 mod receipts;
 mod shared_rows;
-#[cfg(test)]
-#[path = "shared_rows_tests.rs"]
-mod shared_rows_tests;
+#[cfg(test)] mod shared_rows_tests;
 pub use shared_rows::SharedRows;
 mod receipts_to_remove;
 mod to_remove;
@@ -63,16 +62,8 @@ pub struct StoredInventory {
     pub ignored: Vec<String>,
     pub needs_features: Option<Vec<String>>,
 }
-pub struct Invocation<'a> {
-    pub caller: &'a str,
-    pub kind: &'a str,
-    pub reason: &'a str,
-    pub picked: i64,
-    pub answered: i64,
-    pub ran: i64,
-    pub refused: i64,
-    pub seconds: i64,
-}
+mod invocation;
+pub use invocation::Invocation;
 pub struct SavedRun<'a> {
     pub test: &'a str,
     pub key: &'a str,

@@ -15,7 +15,7 @@ impl Database {
         }
         let stored = self.read(call, |store| {
             let which = StoragePredicate::And(vec![
-                eq("receipt_caller_env", "receipt", id), super::caller_env_name(),
+                eq("receipt_caller_env", "receipt", id), super::not_config_digest::not_config_digest(),
             ]);
             store.query("receipt_caller_env", Some(&which), &[], None, None).map_err(Db::kit)
         }).map_err(|e| self.failure(call, e))?;

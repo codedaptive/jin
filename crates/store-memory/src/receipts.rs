@@ -9,6 +9,9 @@ impl Receipts for Memory {
 
     fn save_receipt_with_caller_env(&self, receipt: &Receipt, env: &CallerEnv) -> Result<String, String> {
         self.access("save_receipt", false, |state| {
+            if let Some(why) = cjin_store::refused_caller_env(env) {
+                return Err(why);
+            }
             let id = save_receipt_state(state, receipt)?;
             state.receipt_envs.insert(id.clone(), env.clone());
             Ok(id)
@@ -17,6 +20,9 @@ impl Receipts for Memory {
 
     fn save_receipt_with_config(&self, receipt: &Receipt, env: &CallerEnv, config_digest: &str) -> Result<String, String> {
         self.access("save_receipt", false, |state| {
+            if let Some(why) = cjin_store::refused_caller_env(env) {
+                return Err(why);
+            }
             let id = save_receipt_state(state, receipt)?;
             state.receipt_envs.insert(id.clone(), env.clone());
             state.receipt_configs.insert(id.clone(), config_digest.into());
