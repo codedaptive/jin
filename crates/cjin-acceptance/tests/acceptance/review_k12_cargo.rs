@@ -55,6 +55,7 @@ fn item_3_a_reported_failure_is_kept_when_the_program_it_started_cannot_be_built
     repo.package("tools/helper", "");
     raw(&repo, "tools/helper/src/main.rs", "fn main() {\n    println!(\"helper\");\n}\n");
     raw(&repo, "crates/a/src/lib.rs", "pub fn one() -> i32 {\n    1\n}\n");
+    raw(&repo, "tools/notes.txt", "tracked beside the helper\n");
     let helper = repo.target.join("debug/helper");
     repo.write("crates/a/tests/starts.rs", &format!(
         "#[test]\nfn starts_the_helper_and_fails() {{\n    std::process::Command::new({helper:?}).output().unwrap();\n    \
@@ -73,15 +74,35 @@ fn item_3_a_reported_failure_is_kept_when_the_program_it_started_cannot_be_built
     assert!(helper.is_file(), "{}", helper.display());
     raw(&repo, "tools/helper/src/main.rs", "fn main() {\n    this is not rust\n}\n");
     repo.commit();
-    let out = repo.cjin(&["prove", "--level", "zut", "--full", "--because", "first", "--json"]).output().unwrap();
-    let report: serde_json::Value = serde_json::from_slice(&out.stdout)
-        .unwrap_or_else(|e| panic!("{e}: {}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr)));
-    let tests = report["tests"].as_array().cloned().unwrap_or_default();
-    let ours = tests.iter().find(|t| t["test"].as_str().is_some_and(|id| id.ends_with("starts_the_helper_and_fails")));
-    assert_eq!(ours.map(|t| t["outcome"].clone()), Some(serde_json::json!("fail")), "the reported failure was lost: {report}");
+    let proved = |args: &[&str]| -> serde_json::Value {
+        let out = repo.cjin(args).output().unwrap();
+        serde_json::from_slice(&out.stdout)
+            .unwrap_or_else(|e| panic!("{e}: {}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr)))
+    };
+    let ours = |report: &serde_json::Value| report["tests"].as_array().into_iter().flatten()
+        .find(|t| t["test"].as_str().is_some_and(|id| id.ends_with("starts_the_helper_and_fails"))).cloned();
+    let named = |report: &serde_json::Value, line: &str| report["findings"].as_array().into_iter().flatten().any(|f| f.as_str() == Some(line));
+    let report = proved(&["prove", "--level", "zut", "--full", "--because", "first", "--json"]);
+    let first = ours(&report).unwrap_or_else(|| panic!("the reported failure was lost: {report}"));
+    assert_eq!(first["outcome"], "fail", "the reported failure was lost: {report}");
+    let id = first["test"].as_str().unwrap();
+    let not_known = format!("tools/helper/bin/helper (inputs not known): results cover every tracked file for {id}");
+    assert!(named(&report, &not_known), "the program was not named with inputs not known: {report}");
+    raw(&repo, "tools/notes.txt", "edited beside the helper\n");
+    let text = plan(&repo);
+    assert!(text.contains("its stored result was built from tools/notes.txt"), "the kept failure does not cover every tracked file: {text}");
+    raw(&repo, "tools/notes.txt", "tracked beside the helper\n");
     raw(&repo, "tools/helper/src/main.rs", "fn main() {\n    this is still not rust\n}\n");
     let text = plan(&repo);
     assert!(text.contains("its stored result was built from tools/helper/src/main.rs"), "the failure was kept without what the program was built from: {text}");
+    assert!(!text.contains("no runner lists tests for it"), "a changed .rs a stored result was built from named no-runner: {text}");
+    let report = proved(&["prove", "--level", "zut", "--json"]);
+    assert!(report["fault"].is_null(), "{report}");
+    let again = ours(&report).unwrap_or_else(|| panic!("the stale failure did not run: {report}"));
+    assert_eq!(again["outcome"], "fail", "{report}");
+    assert_eq!(again["answered"], false, "the stale failure was answered from the store: {report}");
+    assert_ne!(again["result_id"], first["result_id"], "{report}");
+    assert!(named(&report, &not_known), "the rerun failure was not kept with inputs not known: {report}");
 }
 
 /// Trial 3, refusal 4: on ting, `init --undeclared` listed three files that are not tests. Each held a function
