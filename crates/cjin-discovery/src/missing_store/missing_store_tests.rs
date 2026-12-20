@@ -12,13 +12,13 @@ fn save_runs_replacing_by_store_state() {
     };
     let replaced = [("t".into(), vec!["k".into()])];
     assert_eq!(store.save_run(&run("fail")).unwrap(), "1");
-    assert_eq!(store.save_runs_replacing(&[run("pass")], &replaced).unwrap(), ["2"]);
+    assert_eq!(store.save_runs_replacing(&[run("pass")], &replaced, &[]).unwrap(), ["2"]);
     let observations = store.observations_of(&["t".into()]).unwrap();
     let active = &observations[&("t".into(), "k".into())];
     assert_eq!(active.iter().map(|obs| obs.id.as_str()).collect::<Vec<_>>(), ["2"]);
 
     store.read::<()>(|_| Err(format!("lookup: {}", Unusable::new("deadline"))));
-    assert_eq!(store.save_runs_replacing(&[run("pass")], &replaced).unwrap(), [""]);
+    assert_eq!(store.save_runs_replacing(&[run("pass")], &replaced, &[]).unwrap(), [""]);
 }
 
 #[test]

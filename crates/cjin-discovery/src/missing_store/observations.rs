@@ -25,8 +25,8 @@ impl Observations for MissingStore<'_> {
         self.write(vec![String::new(); runs.len()], |s| s.save_runs(runs))
     }
 
-    fn save_runs_replacing(&self, runs: &[SavedRun], replaced: &[(String, Vec<String>)]) -> Result<Vec<String>, String> {
-        self.write(vec![String::new(); runs.len()], |s| s.save_runs_replacing(runs, replaced))
+    fn save_runs_replacing(&self, runs: &[SavedRun], replaced: &[(String, Vec<String>)], kept: &[String]) -> Result<Vec<String>, String> {
+        self.write(vec![String::new(); runs.len()], |s| s.save_runs_replacing(runs, replaced, kept))
     }
 
     fn save_run(&self, run: &SavedRun) -> Result<String, String> {
