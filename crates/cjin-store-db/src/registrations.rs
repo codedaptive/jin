@@ -16,7 +16,7 @@ impl RegistrationIndex for Database {
         self.check("registrations_of", std::time::Instant::now())?;
         self.read("registrations_of", |store| {
                 let mut out = Registrations::default();
-                let mut sets = SetCache::default();
+                let mut sets = SetCache::new(self.1 >= super::INDEXED);
                 for name in tests {
                     let selected = self.registrations_where(store, name, &mut sets)?;
                     out.by_test.extend(selected.by_test);
@@ -30,7 +30,7 @@ impl RegistrationIndex for Database {
     fn rows_of(&self, test: &str, key: &str) -> Result<Vec<Row>, String> {
         self.read("rows_of", |store| {
                 if let Some((_, _, digest)) = self.links_of(store, "test", test, Some(key))?.first() {
-                    return Ok(SetCache::default().rows(store, digest)?.map(|rows| rows.to_vec()).unwrap_or_default());
+                    return Ok(SetCache::new(self.1 >= super::INDEXED).rows(store, digest)?.map(|rows| rows.to_vec()).unwrap_or_default());
                 }
                 let which = all_eq("registration_rows", &[("test", test), ("key", key)]);
                 let rows = store.query("registration_rows", Some(&which), &[], None, None).map_err(Db::kit)?;

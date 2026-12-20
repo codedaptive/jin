@@ -4,7 +4,7 @@ use ccsrv_db::persistence_kit::RowStore;
 use ccsrv_db::{int_of, text_of, Db, DbError};
 use std::collections::HashSet;
 
-pub(super) fn usable_sets(store: &dyn RowStore, digests: &[&str]) -> Result<HashSet<String>, DbError> {
+pub(super) fn usable_sets(store: &dyn RowStore, digests: &[&str], indexed: bool) -> Result<HashSet<String>, DbError> {
     let mut sets = Vec::new();
     let mut positions = HashSet::new();
     for chunk in digests.chunks(CHUNK) {
@@ -19,7 +19,15 @@ pub(super) fn usable_sets(store: &dyn RowStore, digests: &[&str]) -> Result<Hash
             }
         }
     }
-    let missing = missing_positions(store, positions)?;
+    if sets.is_empty() {
+        return Ok(HashSet::new());
+    }
+    let missing = if indexed {
+        missing_positions(store, positions)?
+    } else {
+        let len = super::legacy_rows::legacy_rows(store)?.len();
+        positions.into_iter().filter(|&p| p >= len).collect()
+    };
     Ok(sets.into_iter().filter(|(_, members)| members.iter().all(|p| !missing.contains(p)))
         .map(|(digest, _)| digest).collect())
 }
