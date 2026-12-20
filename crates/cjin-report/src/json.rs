@@ -1,4 +1,5 @@
 use super::{bound_message, result_id, CheckDeadline, Report};
+use super::{NotKeptReason, Ran};
 use serde_json::{json, Value};
 
 impl Report {
@@ -8,11 +9,7 @@ impl Report {
             .iter()
             .map(|(case, a)| entry(&case.id, result_id(&a.result_id), &a.outcome, 0.0, true, &[], &a.message))
             .collect();
-        tests.extend(
-            self.ran
-                .iter()
-                .map(|r| entry(&r.case.id, result_id(&r.result_id), &r.outcome, r.seconds, false, &r.why, &r.output)),
-        );
+        tests.extend(self.ran.iter().map(ran_entry));
         tests.extend(
             self.pending
                 .iter()
@@ -30,6 +27,18 @@ impl Report {
         });
         report.to_string()
     }
+}
+
+fn ran_entry(r: &Ran) -> Value {
+    let mut row = entry(&r.case.id, result_id(&r.result_id), &r.outcome, r.seconds, false, &r.why, &r.output);
+    if let Some(not_kept) = &r.not_kept {
+        let reason = match not_kept.reason {
+            NotKeptReason::Untracked => "untracked",
+            NotKeptReason::Changed => "changed",
+        };
+        row["not_kept"] = json!({"reason": reason, "path": not_kept.path});
+    }
+    row
 }
 
 fn entry(test: &str, id: Option<&str>, outcome: &str, seconds: f64, answered: bool, why: &[String], output: &str) -> Value {
