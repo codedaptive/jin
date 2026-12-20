@@ -17,7 +17,7 @@ pub(super) fn script(path: &Path, body: &str) {
 
 pub(super) fn work_folder(state: &Path, top: &Path, workspace: &str) -> std::path::PathBuf {
     fs::create_dir_all(top).unwrap();
-    let key = format!("{}\n{workspace}", top.canonicalize().unwrap().display());
+    let key = workspace;
     let parent = state.join("cargo-work");
     fs::create_dir_all(&parent).unwrap();
     parent.join(&cjin_rows::blob_id(key.as_bytes())[..16])
