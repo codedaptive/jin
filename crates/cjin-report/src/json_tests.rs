@@ -1,7 +1,22 @@
 // codechi:test zut
 use super::{Answer, CheckDeadline, NotKept, NotKeptReason, Ran, Report, TestCase};
-use cjin_cases::TestKind;
+use cjin_cases::{TestKind, ToolFault};
 use serde_json::{json, Value};
+
+#[test]
+fn first_fault_paths() {
+    let mut uncovered = ToolFault::new("no-runner", "add roots");
+    uncovered.paths = vec!["a/x.rs".into(), "b/y.rs".into()];
+    assert_eq!(uncovered.line(), "tool fault: no-runner; slower path: add roots");
+    for (fault, expected) in [
+        (uncovered, json!({"reason": "no-runner", "slower_path": "add roots", "paths": ["a/x.rs", "b/y.rs"]})),
+        (ToolFault::internal(), json!({"reason": "internal", "slower_path": "the tests run by their own tool, without Jin"})),
+    ] {
+        let report = Report { faults: vec![fault, ToolFault::new("git", "run git")], ..Report::default() };
+        let output: Value = serde_json::from_str(&report.json()).unwrap();
+        assert_eq!(output["fault"], expected);
+    }
+}
 
 #[test]
 fn reports_only_stored_result_ids() {
