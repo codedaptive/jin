@@ -16,6 +16,7 @@ struct StandIn {
     reads: Cell<usize>,
     fail_at: Option<usize>,
     observations: HashMap<Key, Vec<Observation>>,
+    outputs: HashMap<String, String>,
 }
 
 impl Paths for StandIn {
@@ -36,7 +37,7 @@ impl Observations for StandIn {
         Ok(self.observations.iter().filter(|((test, _), _)| tests.contains(test)).map(|(k, v)| (k.clone(), v.clone())).collect())
     }
     fn unsettled_among(&self, _: &[String]) -> Result<BTreeSet<String>, String> { unreachable!() }
-    fn output_for(&self, _: &str) -> Result<Option<String>, String> { unreachable!() }
+    fn output_for(&self, id: &str) -> Result<Option<String>, String> { Ok(self.outputs.get(id).cloned()) }
     fn save_runs(&self, _: &[SavedRun]) -> Result<Vec<String>, String> { unreachable!() }
     fn forget_test(&self, _: &str, _: &[String]) -> Result<usize, String> { unreachable!() }
 }
@@ -51,8 +52,18 @@ fn tests_for_answer(case: &str) {
         _ => &["placed"],
     };
     let entries = [("a".into(), tests.iter().map(|t| (t.to_string(), "key".into())).collect())].into();
-    let observations = [(("placed".into(), "key".into()), vec![Observation { id: "r1".into(), outcome: "pass".into(), cjin: None }])].into();
-    let store = StandIn { entries, reads: Cell::new(0), fail_at: deadline.then_some(2), observations };
+    let history: &[(&str, &str)] = match case {
+        "pass_then_skipped" | "pass_then_skipped_text" => &[("p1", "pass"), ("s1", "skipped")],
+        "pass_then_legacy_skip" | "pass_then_real_error" => &[("p1", "pass"), ("e1", "error")],
+        "only_skip" => &[("s1", "skipped")],
+        _ => &[("r1", "pass")],
+    };
+    let observations = [(("placed".into(), "key".into()), history.iter().map(|(id, outcome)|
+        Observation { id: (*id).into(), outcome: (*outcome).into(), cjin: None }).collect())].into();
+    let outputs = [("e1".into(), if case == "pass_then_legacy_skip" {
+        "the test was skipped when run".into()
+    } else { "a real failure".into() })].into();
+    let store = StandIn { entries, reads: Cell::new(0), fail_at: deadline.then_some(2), observations, outputs };
     let rows: Vec<_> = if deadline { vec![("a", "ha"), ("b", "hb"), ("c", "hc")] } else { vec![("a", "ha")] }
         .into_iter().map(|(f, h)| (f.into(), h.into())).collect();
     let call = StoreCall::saying(CallKind::TestsFor, |_| {}).with_deadline(Duration::ZERO);
@@ -61,7 +72,7 @@ fn tests_for_answer(case: &str) {
     let levels: BTreeMap<String, Vec<String>> = [("placed".into(), vec!["zut".into()]),
         ("no_level".into(), vec![]), ("above".into(), vec!["zit".into()])].into();
     let has_level = case.starts_with("precedence_");
-    let ask = Ask { json: case != "deadline_text", level: has_level.then_some("zut"),
+    let ask = Ask { json: !matches!(case, "deadline_text" | "pass_then_skipped_text"), level: has_level.then_some("zut"),
         keep: &|levels: &[String]| !has_level || levels.iter().any(|l| l == "zut") };
     let (text, lines) = subject(&store, &store, &rows, &call,
         &mut |test| Ok(placements.get(test).copied().flatten().map(|(p, b)| (p.into(), b))),
@@ -73,9 +84,12 @@ fn tests_for_answer(case: &str) {
         "precedence_unplaced" => (json!({"version":1,"tests":[],"not_known":[{"path":"a","reason":"unplaced"}]}), vec!["1 test left out: its file is not known until a prove stores it.", "a: its tests are not placed yet; prove lists them"]),
         "precedence_level" => (json!({"version":1,"tests":[],"not_known":[{"path":"a","reason":"level"}]}), vec!["a: tested only above zut"]),
         "no_level_argument" => (json!({"version":1,"tests":[{"test":"placed","file":"a","level":"zut","levels":["zut"],"result_id":"r1","outcome":"pass","time":0}],"not_known":[]}), vec![]),
+        "pass_then_skipped" | "pass_then_skipped_text" | "pass_then_legacy_skip" => (json!({"version":1,"tests":[{"test":"placed","file":"a","level":"zut","levels":["zut"],"result_id":"p1","outcome":"pass","time":0}],"not_known":[]}), vec![]),
+        "pass_then_real_error" => (json!({"version":1,"tests":[{"test":"placed","file":"a","level":"zut","levels":["zut"],"result_id":"e1","outcome":"error","time":0}],"not_known":[]}), vec![]),
+        "only_skip" => (json!({"version":1,"tests":[{"test":"placed","file":"a","level":"zut","levels":["zut"],"result_id":"","outcome":"none","time":0}],"not_known":[]}), vec![]),
         _ => unreachable!(),
     };
-    if case == "deadline_text" { assert_eq!(text, "a pass placed\n", "{case}"); }
+    if matches!(case, "deadline_text" | "pass_then_skipped_text") { assert_eq!(text, "a pass placed\n", "{case}"); }
     else { assert_eq!(serde_json::from_str::<Value>(&text).unwrap(), expected, "{case}"); }
     assert_eq!(lines, stderr, "{case}");
 }
@@ -95,4 +109,9 @@ cases! {
     no_level_precedes_level: "precedence_no_level",
     level_only: "precedence_level",
     no_level_argument_keeps_placed_test: "no_level_argument",
+    pass_then_skipped: "pass_then_skipped",
+    pass_then_skipped_text: "pass_then_skipped_text",
+    pass_then_legacy_skip: "pass_then_legacy_skip",
+    pass_then_real_error: "pass_then_real_error",
+    only_skip: "only_skip",
 }
