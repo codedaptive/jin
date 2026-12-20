@@ -208,12 +208,12 @@ fn narrow_ting_remark_does_not_stop_a_successful_restart() {
         detail: "lookup was stopped at the bound --within gave this invocation".into(),
     });
     repo.unusable_at = Some(("receipt_for", "store read deadline passed".into()));
-    repo.broken.push(format!("1:sw:{file}"));
+    repo.broken.push("1:sw:a/Tests/ShopTests".into());
     let (report, proved) = repo.prove("zut", Some("a"), false, false);
     assert!(proved.is_ok(), "{proved:?}; {}", report.text());
     assert!(report.wide_store);
     assert_eq!(report.exit, 1);
-    assert!(report.findings.iter().any(|line| line.contains("CartTests.swift does not compile")));
+    assert!(report.findings.iter().any(|line| line.contains("a/Tests/ShopTests does not compile")));
     assert!(report.findings.iter().any(|line| line == "Ting: unresolved: lookup was stopped at the bound --within gave this invocation"));
 }
 
@@ -225,11 +225,11 @@ fn failed_build_wins_over_a_stop_inside_the_restart_walk() {
     repo.edit(file, "new");
     repo.declared.push((file.into(), "zut".into()));
     repo.unusable_at = Some(("receipt_for", "store read deadline passed".into()));
-    repo.broken.push(format!("1:sw:{file}"));
+    repo.broken.push("1:sw:a/Tests/ShopTests".into());
     repo.stopping.push("sw:a".into());
     let (report, proved) = repo.prove("zut", Some("a"), false, false);
     let error = proved.expect_err("a failed build ends the call");
-    assert!(error.starts_with("1:") && error.contains(file), "{error}");
+    assert!(error.starts_with("1:") && error.contains("a/Tests/ShopTests does not compile"), "{error}");
     assert!(report.wide_store, "{}", report.text());
     assert!(report.total_unknown);
     let stop = "a listing was stopped, with every process it started, because Jin was told to stop; it runs again on the next call.";
