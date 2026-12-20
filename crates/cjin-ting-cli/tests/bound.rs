@@ -15,7 +15,7 @@ fn script(dir: &Path, body: &str) -> std::path::PathBuf {
 }
 
 fn alive(pid: &str) -> bool {
-    std::process::Command::new("kill").args(["-0", pid]).status().is_ok_and(|s| s.success())
+    std::process::Command::new("kill").args(["-0", pid]).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status().is_ok_and(|s| s.success())
 }
 
 #[test]
@@ -59,7 +59,7 @@ fn a_ting_call_that_leaves_its_output_open_does_not_hold_jin() {
     let held = started.elapsed();
     let pid = std::fs::read_to_string(&pid).unwrap();
     let still_open = alive(pid.trim());
-    let stopped = std::process::Command::new("kill").arg(pid.trim()).status().unwrap();
+    let stopped = std::process::Command::new("kill").arg(pid.trim()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status().unwrap();
     assert!(still_open, "process {} that held ccting's output had already ended", pid.trim());
     assert!(stopped.success(), "could not clean up process {}", pid.trim());
     assert!(held < Duration::from_secs(10), "the call held Jin {held:?} after ccting ended");
