@@ -63,3 +63,13 @@ pub(super) fn test<'a>(report: &'a Value, id: &str) -> &'a Value {
         .find(|row| row["test"] == id)
         .unwrap_or_else(|| panic!("missing {id} in {report}"))
 }
+
+pub(super) fn left_to_run(report: &Value, file: &str, id: &str) {
+    assert!(report["refusal"].is_null(), "{report}");
+    let row = test(report, id);
+    assert_eq!(row["outcome"], "unproven", "{report}");
+    assert!(row["result_id"].is_null(), "{report}");
+    let said = format!("{file} changed while {id} ran");
+    let findings = report["findings"].as_array().unwrap_or_else(|| panic!("{report}"));
+    assert_eq!(findings.iter().filter(|line| line.as_str().is_some_and(|line| line.contains(&said))).count(), 1, "{report}");
+}

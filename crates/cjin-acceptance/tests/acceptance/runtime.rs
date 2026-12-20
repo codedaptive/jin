@@ -18,7 +18,7 @@ both!(changed_data_reruns_only_its_reader, |lang| {
     repo.prove(&[&lang.id("data")]);
 });
 
-both!(editing_an_input_during_the_run_refuses_the_result, |lang| {
+both!(editing_an_input_during_the_run_is_not_kept, |lang| {
     let repo = lang.repo();
     repo.write("data.txt", "before");
     lang.add(
@@ -29,9 +29,8 @@ both!(editing_an_input_during_the_run_refuses_the_result, |lang| {
         "old = open('data.txt').read()\n    open('data.txt', 'w').write(old + '!')",
     );
     repo.commit();
-    let report = repo.full(3);
-    let why = report["refusal"].as_str().unwrap();
-    assert!(why.contains("data.txt") && why.contains("changed while"), "{report}");
+    let report = repo.full(5);
+    super::report::left_to_run(&report, "data.txt", &lang.id("edit"));
     assert_eq!(fs::read_to_string(repo.root.join("data.txt")).unwrap(), "before!");
     let result = repo.json(&["tests-for", "data.txt"], 0);
     assert_eq!(result["tests"], serde_json::json!([]), "{result}");
@@ -51,7 +50,7 @@ fn a_skip_is_counted_and_is_no_result() {
     assert_eq!(again["answered"], 0, "{again}");
 }
 
-both!(tracer_start_failure_refuses_before_test_execution, |lang| {
+both!(a_tracer_that_cannot_start_runs_the_test_untraced_and_names_the_fault, |lang| {
     let repo = lang.repo();
     let scratch = tempfile::tempdir().unwrap();
     let marker = scratch.path().join("ran");
@@ -70,12 +69,9 @@ both!(tracer_start_failure_refuses_before_test_execution, |lang| {
     let mut cmd = repo.cjin(&["prove"]);
     cmd.env("TMPDIR", repo.root.join("not_a_directory"));
     let output = cmd.output().unwrap();
-    let ran = marker.exists();
-    assert!(!ran, "test ran despite tracer failure: {output:?}");
-    let text = fixture::checked(output, 4);
-    assert!(text.to_lowercase().contains("trac"), "{text}");
-    repo.prove(&[&lang.id("marker")]);
-    assert!(marker.exists());
+    let text = format!("{}{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
+    assert!(marker.exists(), "the test did not run untraced: {text}");
+    assert!(text.lines().any(|line| line.contains("tracer") && line.contains(&lang.id("marker"))), "{text}");
 });
 
 #[test]

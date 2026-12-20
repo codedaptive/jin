@@ -175,7 +175,7 @@ fn tests_for_reads_declared_levels_from_the_file() {
         let json = String::from_utf8_lossy(&out.stdout);
         let parsed: serde_json::Value = serde_json::from_str(json.trim()).unwrap();
         let found = parsed["tests"].as_array().unwrap().iter().find(|t| t["test"].as_str().unwrap_or("").ends_with("one_is_still_one"))
-            .unwrap_or_else(|| panic!("{word}: {json}"));
+            .unwrap_or_else(|| panic!("{word}: {json}{}", String::from_utf8_lossy(&out.stderr)));
         assert_eq!(found["level"], level, "{word}: {json}");
         assert_eq!(found["levels"], levels, "{word}: {json}");
         if let Some(line) = warning {
