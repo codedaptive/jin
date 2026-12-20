@@ -30,4 +30,8 @@ impl Observations for UnusableStore {
     fn save_runs_replacing(&self, _: &[SavedRun], _: &[(String, Vec<String>)], _: &[String]) -> Result<Vec<String>, String> {
         Err(Unusable::new(self.0.clone()).to_string())
     }
+
+    fn forget_passes(&self, _: &[(String, Vec<String>)]) -> Result<usize, String> {
+        Err(Unusable::new(self.0.clone()).to_string())
+    }
 }

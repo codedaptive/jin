@@ -40,6 +40,7 @@ fn every_method_reports_the_open_error() {
         ("save_run", db.save_run(&run).err()),
         ("forget_test", db.forget_test("test", &[]).err()),
         ("save_runs_replacing", db.save_runs_replacing(&[], &[], &[]).err()),
+        ("forget_passes", db.forget_passes(&[]).err()),
         ("registrations_of", db.registrations_of(&[]).err()),
         ("latest_keys", db.latest_keys(&[]).err()),
         ("rows_of", db.rows_of("test", "key").err()),
