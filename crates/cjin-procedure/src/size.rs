@@ -124,7 +124,7 @@ impl Run<'_> {
                         return Ok(None);
                     };
                     for test in inventory.tests.into_iter().chain(inventory.ignored.into_iter().filter(|_| self.ask.include_ignored)) {
-                        let Some(file) = crate::write::owner_file(world, &self.scope, &test)? else { continue };
+                        let Some(file) = crate::write::owner_file(world, &test)? else { continue };
                         if self.scope.owns(id, level, &file) || self.scope.owns_product(id, level, &file) {
                             known.insert(test);
                         }

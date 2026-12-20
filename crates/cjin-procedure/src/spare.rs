@@ -79,7 +79,7 @@ pub(crate) fn listed_tests(world: &World, scope: &Scope, id: &str, file: &str, p
             for test in inventory.tests.into_iter().chain(inventory.ignored.into_iter().filter(|_| ignored)) {
                 let Some(case) = TestCase::parse(&test, runner) else { continue };
                 let path = id_path(&case);
-                if within(&[path.trim_end_matches('/').to_string()], file) && owner_file(world, scope, &test)?.as_deref() == Some(file) {
+                if within(&[path.trim_end_matches('/').to_string()], file) && owner_file(world, &test)?.as_deref() == Some(file) {
                     known.insert(test);
                 }
             }

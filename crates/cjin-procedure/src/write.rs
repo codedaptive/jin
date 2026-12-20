@@ -40,14 +40,14 @@ pub(crate) fn write(world: &World, scope: &Scope, id: &str, level: &str, changed
                 if renewed_input(world, &once, &test.test, &renewed) {
                     continue;
                 }
-                owner_file(world, scope, &test.test)?
+                owner_file(world, &test.test)?
             } else {
                 file.clone()
             };
             let listed_without = files.values().any(|f| Some(f) == file.as_ref()) && !files.contains_key(&test.test);
             let elsewhere = owner.as_deref().is_some_and(|f| scope.declared.get(f).is_some_and(|l| l != level));
             if file.as_deref().is_some_and(|f| !renewed.contains(f))
-                && owner.as_deref().is_none_or(|f| !renewed.contains(f))
+                && owner.as_deref().is_none_or(|f| !renewed.contains(f) || !scope.declared.contains_key(f))
                 && !listed_without
                 && !elsewhere
             {
@@ -67,7 +67,7 @@ pub(crate) fn write(world: &World, scope: &Scope, id: &str, level: &str, changed
             scope.runs_undeclared(id, level, file)
         } else {
             let owner = if file.ends_with('/') {
-                owner_file(world, scope, test)?.unwrap_or_else(|| file.clone())
+                owner_file(world, test)?.unwrap_or_else(|| file.clone())
             } else {
                 file.clone()
             };
@@ -130,13 +130,13 @@ pub(crate) fn file_of(world: &World, test: &str) -> Result<Option<String>, Strin
     Ok(None)
 }
 
-pub(crate) fn owner_file(world: &World, scope: &Scope, test: &str) -> Result<Option<String>, String> {
+pub(crate) fn owner_file(world: &World, test: &str) -> Result<Option<String>, String> {
     for runner in &world.config.runners {
         if let Some(case) = TestCase::parse(test, runner) {
             let kind = world.runners.runner(&runner.kind);
             let file = kind.file_of(&case)?;
             if file.ends_with('/') {
-                if let Some(holder) = kind.holder_of(&case).filter(|h| scope.declared.contains_key(h)) {
+                if let Some(holder) = kind.holder_of(&case) {
                     return Ok(Some(holder));
                 }
             }

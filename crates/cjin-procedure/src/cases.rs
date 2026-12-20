@@ -32,7 +32,7 @@ impl Listed {
         match self.kind {
             FileKind::Declared => scope.owns(id, level, &self.file),
             FileKind::Product => scope.owns_product(id, level, &self.file),
-            FileKind::Target => scope.owns(id, level, self.holder.as_deref().unwrap_or(&self.file)),
+            FileKind::Target => self.undeclared_file(scope).map_or_else(|| scope.owns(id, level, self.holder.as_deref().unwrap_or(&self.file)), |h| scope.runs_undeclared(id, level, h)),
             FileKind::Undeclared | FileKind::Untold => scope.runs_undeclared(id, level, &self.file),
         }
     }
@@ -145,7 +145,7 @@ impl Run<'_> {
             let mut holder = None;
             let kind = if file.ends_with('/') {
                 unplaced.insert(case.id.clone());
-                holder = runners.runner(&config.kind).holder_of(&case).filter(|h| self.scope.declared.contains_key(h));
+                holder = self.scope.held_by(runners.runner(&config.kind).holder_of(&case));
                 match holder.is_some() || self.scope.target_level(&file).is_some() {
                     true => FileKind::Target,
                     false if unit => FileKind::Product,
@@ -259,8 +259,8 @@ impl Run<'_> {
             }
         }
         for (listed, _) in out.iter().chain(&doubtful) {
-            if listed.kind == FileKind::Undeclared && self.named.insert(listed.file.clone()) {
-                report.findings.push(self.scope.level_line(self.world.top, &listed.file, &self.world.config.levels));
+            if let Some(file) = listed.undeclared_file(&self.scope).filter(|file| self.named.insert(file.to_string())) {
+                report.findings.push(self.scope.level_line(self.world.top, file, &self.world.config.levels));
             }
         }
         let lowest = self.world.config.levels.first().cloned().unwrap_or_default();

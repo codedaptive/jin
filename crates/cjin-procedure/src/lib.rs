@@ -40,6 +40,7 @@ mod without_pass;
 #[cfg(test)]
 mod git_read_error_tests;
 mod header_declaration;
+mod held_by;
 mod clearable_keys;
 mod holding_keys;
 mod holds;
@@ -129,6 +130,7 @@ mod tracked_files_tests;
 mod left_out_folders;
 #[cfg(test)]
 mod left_out_folders_tests;
+mod undeclared_file;
 mod undeclared_test_file;
 mod unjudged_prior;
 mod unknown_level;

@@ -144,7 +144,7 @@ fn local_owner(world: &World, scope: &Scope, id: &str, level: &str, test: &str) 
     if !case.is_some_and(|case| scope.near(id, &case)) {
         return Ok(None);
     }
-    Ok(owner_file(world, scope, test)?.filter(|f| scope.owns(id, level, f)
+    Ok(owner_file(world, test)?.filter(|f| scope.owns(id, level, f)
         || scope.owns_product(id, level, f) || scope.runs_undeclared(id, level, f)))
 }
 

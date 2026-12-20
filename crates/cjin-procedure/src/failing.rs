@@ -64,7 +64,7 @@ pub(crate) fn failing(world: &World, scope: &Scope, id: &str, level: &str, chang
         if !scope.near(id, &case) {
             continue;
         }
-        let Some(file) = owner_file(world, scope, test)? else { continue };
+        let Some(file) = owner_file(world, test)? else { continue };
         if scope.owns(id, level, &file) || scope.owns_product(id, level, &file) {
             files.insert(test.clone(), file);
             picked.push((case, Vec::new()));
