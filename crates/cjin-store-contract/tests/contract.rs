@@ -107,6 +107,36 @@ fn a_record_whose_key_cannot_be_read_makes_older_keys_missing() {
 }
 
 #[test]
+fn unsettled_among_offers_a_test_with_a_record_it_cannot_read() {
+    for (case, expected) in [
+        ("unreadable key", std::collections::BTreeSet::from(["a".to_string()])),
+        ("bad set", std::collections::BTreeSet::from(["a".to_string()])),
+        ("readable pass, good set", std::collections::BTreeSet::new()),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let db = open_store(dir.path(), "proof", OpenMode::Write).unwrap();
+        let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+        db.save_run(&SavedRun { test: "b", ..run("k", "pass", &[]) }).unwrap();
+        match case {
+            "unreadable key" => {
+                let id = db.save_run(&run("k1", "pass", &[])).unwrap();
+                assert_eq!(sql.execute("UPDATE observations SET key=X'00ff' WHERE id=?1", [&id]).unwrap(), 1, "{case}");
+            }
+            "bad set" | "readable pass, good set" => {
+                db.save_runs_made_with(
+                    &[run("k1", "pass", &[])], "", &[("cjin".into(), "cjin 2.0.15 (0123456789ab)".into())],
+                ).unwrap();
+                if case == "bad set" {
+                    assert_eq!(sql.execute("UPDATE version_sets SET tools='not json' WHERE runner=''", []).unwrap(), 1, "{case}");
+                }
+            }
+            _ => unreachable!(),
+        }
+        assert_eq!(db.unsettled_among(&["a".into(), "b".into()]).unwrap(), expected, "{case}");
+    }
+}
+
+#[test]
 fn a_failed_observations_query_is_unusable() {
     let dir = tempfile::tempdir().unwrap();
     let db = open_store(dir.path(), "proof", OpenMode::Write).unwrap();
