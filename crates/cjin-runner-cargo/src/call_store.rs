@@ -1,12 +1,13 @@
+use super::kept_reads::KeptReads;
 use cjin_rows::Row;
 use cjin_store::{BuildReads, Unusable};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 #[derive(Default)]
 pub(super) struct CallStore {
-    reads: Mutex<HashMap<(String, String), Vec<Row>>>,
+    reads: Mutex<HashMap<(String, String), Arc<KeptReads>>>,
     readers: Mutex<HashMap<(String, String), BTreeMap<String, String>>>,
     programs: Mutex<HashMap<String, BTreeSet<String>>>,
     unusable: AtomicBool,
@@ -25,14 +26,15 @@ impl CallStore {
         }
     }
 
-    pub(super) fn build_reads(&self, store: &dyn BuildReads, unit: &str, artifact: &str) -> Option<Vec<Row>> {
+    pub(super) fn build_reads(&self, store: &dyn BuildReads, unit: &str, artifact: &str) -> Option<Arc<KeptReads>> {
         let key = (unit.into(), artifact.into());
         let saved = self.reads.lock().unwrap_or_else(|e| e.into_inner()).get(&key).cloned();
         if saved.is_some() || self.unusable.load(Ordering::Acquire) {
             return saved;
         }
         let rows = self.missing(store.build_reads(unit, artifact))??;
-        Some(self.reads.lock().unwrap_or_else(|e| e.into_inner()).entry(key).or_insert(rows).clone())
+        let mut reads = self.reads.lock().unwrap_or_else(|e| e.into_inner());
+        Some(reads.entry(key).or_insert_with(|| Arc::new(KeptReads::new(rows))).clone())
     }
 
     pub(super) fn held_readers(&self, unit: &str, artifact: &str) -> Option<BTreeMap<String, String>> {
@@ -48,7 +50,7 @@ impl CallStore {
         } else {
             held.insert(key.clone(), readers);
         }
-        reads.insert(key, rows.to_vec());
+        reads.insert(key, Arc::new(KeptReads::new(rows.to_vec())));
     }
 
     pub(super) fn save_build_reads(&self, store: &dyn BuildReads, unit: &str, artifact: &str, rows: &[Row]) {

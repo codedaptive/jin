@@ -35,7 +35,9 @@ impl Cargo<'_> {
         kept.extend(rows.iter().cloned());
         self.store.save_build_reads(store, &unit, &key, &kept);
         let mut index = vec![Row::new(KEY, &key, "")];
-        index.extend(self.store.build_reads(store, &unit, KEY).unwrap_or_default().into_iter().filter(|r| r.kind == KEY && r.name != key));
+        if let Some(previous) = self.store.build_reads(store, &unit, KEY) {
+            index.extend(previous.iter().filter(|r| r.kind == KEY && r.name != key).cloned());
+        }
         index.truncate(KEPT);
         self.store.save_build_reads(store, &unit, KEY, &index);
         Ok(())
@@ -64,9 +66,11 @@ impl Cargo<'_> {
         let mut loaded = self.places_loaded.lock().unwrap_or_else(|e| e.into_inner());
         if loaded.insert(root.to_string()) {
             let unit = Self::placements_unit(root);
-            for key in self.store.build_reads(store, &unit, KEY).unwrap_or_default().into_iter().filter(|r| r.kind == KEY) {
-                let rows = self.store.build_reads(store, &unit, &key.name).unwrap_or_default();
-                let Some(current) = self.listing_current(&rows) else { continue };
+            let index = self.store.build_reads(store, &unit, KEY);
+            for key in index.iter().flat_map(|keys| keys.iter()).filter(|r| r.kind == KEY) {
+                let kept = self.store.build_reads(store, &unit, &key.name);
+                let rows = kept.as_ref().map(|rows| &rows[..]).unwrap_or_default();
+                let Some(current) = self.listing_current(rows) else { continue };
                 let destinations = if current { &self.placed } else { &self.held };
                 let mut placed = destinations.lock().unwrap_or_else(|e| e.into_inner());
                 for row in rows.iter().filter(|r| r.kind == PLACE && self.ctx.tracked.contains(&r.hash)) {
@@ -75,7 +79,7 @@ impl Cargo<'_> {
                 drop(placed);
                 if !current { continue; }
                 let mut modules = self.modules.lock().unwrap_or_else(|e| e.into_inner());
-                modules.extend(rows.into_iter().filter(|r| r.kind == MODULE).map(|r| r.name));
+                modules.extend(rows.iter().filter(|r| r.kind == MODULE).map(|r| r.name.clone()));
                 break;
             }
         }

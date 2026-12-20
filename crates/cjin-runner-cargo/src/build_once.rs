@@ -1,3 +1,4 @@
+use std::sync::atomic::Ordering;
 use super::{compilation::Compilation, units_untracked::UnitsUntracked, Cargo};
 use serde_json::Value;
 use std::{collections::BTreeSet, path::Path, time::SystemTime};
@@ -14,6 +15,7 @@ impl Cargo<'_> {
         let (mut trace, unseen) = self.trace_build(workspace, args, packages, keep, env, reason)?;
         trace.output = super::library::archives(&trace.output, Some(&trace))?;
         self.ctx.evaluator.forget();
+        self.epoch.fetch_add(1, Ordering::SeqCst);
         let units = Compilation::from_output(meta, &trace.output)?;
         let (missing, mut unobserved, untracked) = self.verify(&units, &trace, unseen, started, meta)?;
         if !missing.is_empty() {

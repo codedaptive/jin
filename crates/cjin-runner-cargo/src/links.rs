@@ -1,6 +1,8 @@
 //! What a compiled program or test harness really links: the local packages whose library its compiler read.
 use super::{build_cargo::harness_kind, cargo_graph::dependencies, compilation::Compilation, key::key, snapshot::resolved, Cargo};
+use super::kept_reads::KeptReads;
 use super::root_reads::RootReads;
+use std::sync::Arc;
 use cjin_rows::Row;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
@@ -21,10 +23,10 @@ impl Cargo<'_> {
         let roots = library_roots(meta, &reached);
         let paths: BTreeSet<PathBuf> = roots.values().cloned().collect();
         let mut reads = RootReads::new(top, target, &paths, self.ctx.tracked, &|p: &Path| resolved(p));
-        let build_reads = |unit: &Compilation| -> Option<Vec<Row>> {
+        let build_reads = |unit: &Compilation| -> Option<Arc<KeptReads>> {
             let identity = key(&unit.message, top, target);
             if unobserved.contains(&identity) {
-                return Some(Vec::new());
+                return Some(Arc::new(KeptReads::new(Vec::new())));
             }
             self.store.build_reads(store, &identity, &unit.hash)
         };
@@ -38,7 +40,7 @@ impl Cargo<'_> {
                 if !scripts || script(other) {
                     let found = build_reads(other)?;
                     reads.add(&found);
-                    rows.extend(found);
+                    rows.extend_from_slice(&found);
                 }
             }
             Some(())

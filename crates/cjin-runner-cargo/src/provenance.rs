@@ -64,7 +64,7 @@ impl Cargo<'_> {
             let script = unit.message["target"]["kind"][0] == "custom-build";
             if unit.fresh && (!script || kinds.is_empty()) {
                 if let Some(rows) = prior {
-                    inputs_by_unit[index] = rows;
+                    inputs_by_unit[index] = rows.to_vec();
                 } else {
                     missing.insert(unit.package.clone());
                 }
@@ -109,7 +109,7 @@ impl Cargo<'_> {
                     missing.insert(unit.package.clone());
                     continue;
                 };
-                rows.extend(prior);
+                rows.extend_from_slice(&prior);
             }
             inputs_by_unit[index] = rows;
             save.push((identity, &unit.hash, index));

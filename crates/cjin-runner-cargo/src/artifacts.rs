@@ -1,3 +1,4 @@
+use std::sync::atomic::Ordering;
 use super::{producer_error::ProducerError, products::Producer, Cargo};
 use cjin_execution::TraceInputs;
 use std::collections::{BTreeMap, BTreeSet};
@@ -73,6 +74,7 @@ impl Artifacts {
             trace.inputs_not_known.push(unknown(program));
         }
         runner.ctx.evaluator.forget();
+        runner.epoch.fetch_add(1, Ordering::SeqCst);
         let launched = resolved(launched);
         let copies = resolved(&runner.ctx.state.join("bin"));
         let writes: BTreeSet<_> = trace.writes.iter().map(|p| resolved(p)).collect();

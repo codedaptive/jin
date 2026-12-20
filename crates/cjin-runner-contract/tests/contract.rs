@@ -20,6 +20,35 @@ fn assert_passed(result: &TestRun) {
     assert_eq!(result.outcome, "pass", "{} ({} ms)\n{}", result.why, result.duration_ms, result.output);
 }
 
+fn same_answer_between_other_calls(runner: &dyn Runner, asked: (&TestCase, &str), between: &[(&TestCase, &str)]) -> Option<bool> {
+    let first = runner.builds_from(asked.0, asked.1);
+    for (case, file) in between {
+        runner.builds_from(case, file);
+    }
+    let again = runner.builds_from(asked.0, asked.1);
+    assert_eq!(first, again, "{}: {}", asked.0.id, asked.1);
+    first
+}
+
+#[test]
+fn fake_answers_one_target_and_file_the_same_between_other_calls() {
+    let config = config("pytest");
+    let built_from = [
+        (("sample/test_a.py".into(), "sample/a.py".into()), true),
+        (("sample/test_a.py".into(), "sample/b.py".into()), false),
+        (("sample/test_b.py".into(), "sample/a.py".into()), false),
+    ].into();
+    let runner = runner_fake::Fake { built_from, ..Default::default() };
+    let case = |id: &str| TestCase::parse(id, &config.runners[0]).unwrap();
+    let (first, other, same_file) = (case("r:sample/test_a.py::one"), case("r:sample/test_b.py::two"), case("r:sample/test_a.py::three"));
+    let answer = same_answer_between_other_calls(&runner, (&first, "sample/a.py"), &[
+        (&other, "sample/a.py"), (&first, "sample/b.py"), (&same_file, "sample/a.py"),
+    ]);
+    assert_eq!(answer, Some(true));
+    assert_eq!(runner.builds_from(&same_file, "sample/a.py"), Some(true));
+    assert_eq!(runner.builds_from(&other, "sample/a.py"), Some(false));
+}
+
 fn check(runner: &dyn Runner, config: &RunnerConfig, id: &str, extra: &[&str], ignored: &[&str], row: &Row) -> TestRun {
     let found = runner.list(config, "sample").unwrap();
     assert_eq!(found.tests, [id].into_iter().chain(extra.iter().copied()).collect::<Vec<_>>());

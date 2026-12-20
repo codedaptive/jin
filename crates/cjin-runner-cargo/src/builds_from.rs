@@ -1,5 +1,6 @@
-use super::{built_from_unit::built_from_unit, Cargo, TestCase, TestKind, WT};
+use super::{built_from_unit::built_from_unit, Cargo, TestCase, TestKind};
 use std::path::Path;
+use std::sync::atomic::Ordering;
 
 impl Cargo<'_> {
     pub(super) fn built_from(&self, case: &TestCase, file: &str) -> Option<bool> {
@@ -11,10 +12,8 @@ impl Cargo<'_> {
         let unit = built_from_unit(root);
         let reads = |kind: &str| self.store.build_reads(store, &unit, &format!("{kind}/{target}"));
         let rows = reads(kind).or_else(|| if kind == "unit" { reads("bin") } else { None })?;
-        if !self.rows_current(&rows) {
-            return None;
-        }
-        Some(rows.iter().any(|r| r.kind == WT && r.name == file))
+        let files = rows.built_files(self.epoch.load(Ordering::SeqCst), |rows| self.rows_current(rows))?;
+        Some(files.contains(file))
     }
 }
 

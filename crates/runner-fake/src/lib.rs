@@ -10,6 +10,7 @@ pub struct Fake {
     pub ignored: Vec<String>,
     pub rows: Vec<Row>,
     pub results: BTreeMap<String, Result<TestRun, RunError>>,
+    pub built_from: BTreeMap<(String, String), bool>,
 }
 impl Runner for Fake {
     fn list(&self, _runner: &RunnerConfig, _root: &str) -> Result<Discovery, ListingError> {
@@ -32,5 +33,8 @@ impl Runner for Fake {
             for run in &mut results { run.rows.clone_from(&rows); }
         }
         Ok(results)
+    }
+    fn builds_from(&self, case: &TestCase, file: &str) -> Option<bool> {
+        self.built_from.get(&(case.file(), file.to_owned())).copied()
     }
 }

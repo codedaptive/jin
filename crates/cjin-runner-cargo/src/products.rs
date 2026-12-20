@@ -54,7 +54,7 @@ impl Producer {
         } else {
             let Some(rows) = runner.store.build_reads(store, &self.unit, self.primary.as_deref().unwrap_or(hash))
                 .filter(|r| !r.is_empty()) else { return Ok(None) };
-            rows
+            rows.to_vec()
         };
         for row in rows.iter().chain(&self.linked) {
             if runner.ctx.evaluator.current(row) != row.hash {

@@ -3,6 +3,7 @@ use super::{binary_listings::BinaryListings, listing_untracked::listing_untracke
 use cjin_cases::RunnerConfig;
 use cjin_runner::{Discovery, ListingError, Runner, Uncollected};
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::atomic::Ordering;
 
 impl Runner for Cargo<'_> {
     fn ting_not_ready(&self) -> Option<cjin_ting::TingError> { self.ting_failed.get().cloned() }
@@ -105,6 +106,7 @@ impl Runner for Cargo<'_> {
     }
 
     fn run_file(&self, cases: &[&TestCase]) -> Result<Vec<TestRun>, RunError> {
+        self.epoch.fetch_add(1, Ordering::SeqCst);
         let case = cases.first().ok_or_else(|| "empty cargo selection".to_string())?;
         let TestKind::Cargo { root, kind, target, .. } = &case.kind else {
             return Err(format!("{} is not a cargo test", case.id).into());
@@ -115,7 +117,9 @@ impl Runner for Cargo<'_> {
             _ => Err(format!("{} is outside the selected cargo target", c.id)),
         }).collect::<Result<Vec<_>, _>>()?;
         if kind == "doc" && names.len() != 1 { return Err("rustdoc requires an isolated example".to_string().into()); }
-        self.trace(cases, &names)
+        let ran = self.trace(cases, &names);
+        self.epoch.fetch_add(1, Ordering::SeqCst);
+        ran
     }
 
     fn builds_from(&self, case: &TestCase, file: &str) -> Option<bool> {
