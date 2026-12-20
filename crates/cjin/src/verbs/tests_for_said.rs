@@ -5,8 +5,7 @@ use serde_json::{json, Value};
 pub(super) fn tests_for_said(
     tests: &[Value],
     not_known: &[NotKnown],
-    unplaced: usize,
-    unreadable: usize,
+    tests_not_known: &[(String, Reason)],
     json: bool,
     level: Option<&str>,
     no_store: bool,
@@ -15,7 +14,10 @@ pub(super) fn tests_for_said(
         let entries: Vec<_> = not_known.iter().map(|entry| {
             json!({"path": entry.path, "reason": entry.reason.word()})
         }).collect();
-        format!("{}\n", json!({"version": 1, "tests": tests, "not_known": entries}))
+        let left: Vec<_> = tests_not_known.iter().map(|(test, reason)| {
+            json!({"test": test, "reason": reason.word()})
+        }).collect();
+        format!("{}\n", json!({"version": 1, "tests": tests, "not_known": entries, "tests_not_known": left}))
     } else {
         tests.iter().map(|t| {
             format!(
@@ -30,12 +32,14 @@ pub(super) fn tests_for_said(
     if no_store {
         lines.push("no store yet in this folder".into());
     }
-    test_counts(&mut lines, unplaced, unreadable);
+    test_counts(&mut lines, tests_not_known);
     messages(&mut lines, not_known, level);
     (text, lines)
 }
 
-fn test_counts(lines: &mut Vec<String>, unplaced: usize, unreadable: usize) {
+fn test_counts(lines: &mut Vec<String>, tests_not_known: &[(String, Reason)]) {
+    let counted = |word| tests_not_known.iter().filter(|(_, reason)| *reason == word).count();
+    let (unplaced, unreadable) = (counted(Reason::Unplaced), counted(Reason::Unreadable));
     match unplaced {
         0 => {}
         1 => lines.push("1 test left out: its file is not known until a prove stores it.".into()),
