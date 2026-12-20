@@ -47,6 +47,9 @@ mod level_filter;
 #[cfg(test)]
 mod level_filter_tests;
 mod linked_away;
+mod missed;
+#[cfg(test)]
+mod missed_tests;
 mod new_test;
 mod not_known;
 mod not_known_all;
@@ -77,6 +80,9 @@ mod show_result;
 #[cfg(test)]
 mod show_result_tests;
 mod shown;
+mod shown_id;
+#[cfg(test)]
+mod shown_id_tests;
 #[cfg(test)]
 mod shown_tests;
 mod split_uses;

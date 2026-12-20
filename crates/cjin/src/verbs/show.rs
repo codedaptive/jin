@@ -9,13 +9,17 @@ pub(crate) fn show(args: &[String]) -> i32 {
         Ok(result) => result,
         Err(refused) => return super::command_error(&refused),
     };
-    let shown = (|| -> Result<String, String> {
+    let shown = (|| -> Result<(String, Option<String>), String> {
         let ctx = open_context(false)?;
         let call = StoreCall::new(CallKind::Show);
         with_store(&ctx, OpenMode::ReadOnly, &call, OnUnusable::Empty, &mut |db| super::shown::shown(db, result, json, call.unusable_reason()))
     })();
     match shown {
-        Ok(text) => crate::answer::answer(&text, 0),
+        Ok((out, None)) => crate::answer::answer(&out, 0),
+        Ok((out, Some(fault))) => {
+            let exit = super::command_error(&fault);
+            crate::answer::answer(&out, exit)
+        }
         Err(e) => super::command_error(&e),
     }
 }

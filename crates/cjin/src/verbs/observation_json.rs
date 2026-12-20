@@ -2,7 +2,7 @@ use super::utc_millis::utc_millis;
 use cjin_store::{StoredObservation, StoredOutcome};
 use serde_json::json;
 
-pub(super) fn observation_json(seen: &StoredObservation) -> String {
+pub(super) fn observation_json(seen: &StoredObservation) -> serde_json::Value {
     let mut object = json!({
         "id": seen.id,
         "test": seen.test,
@@ -15,6 +15,10 @@ pub(super) fn observation_json(seen: &StoredObservation) -> String {
             object["outcome"] = json!(text);
         }
         StoredOutcome::Skip => object["kind"] = json!("skip"),
+        StoredOutcome::Damaged(reason) => {
+            object["kind"] = json!("missing");
+            object["reason"] = json!(reason);
+        }
     }
-    format!("{object}\n")
+    object
 }
