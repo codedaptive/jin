@@ -2,9 +2,11 @@
 mod support;
 
 use ccsrv_db::OpenMode;
-use cjin_store::{Observation, Observations, SavedRun};
+use cjin_store::{Deadline, History, Observation, Observations, SavedRun, Unusable};
 use cjin_store_db::{open_store, store_path};
 use rusqlite::Connection;
+use std::time::Duration;
+use store_memory::Memory;
 use support::{both, run};
 
 #[test]
@@ -67,4 +69,13 @@ fn failed_save_keeps_the_old() {
     assert_eq!(observations.get(&("a".into(), "k".into())), Some(&vec![Observation {
         id: old_id, outcome: "fail".into(),
     }]), "the failed replacement must preserve the old fail and save nothing new");
+
+    let mem = Memory::default();
+    mem.save_run(&run("k", "fail", &[])).unwrap();
+    let mem = mem.with_deadline(Deadline::new(Duration::ZERO));
+    assert!(mem.start_call(1, 1).is_ok());
+    let mem = mem.with_deadline(Deadline::new(Deadline::DEFAULT));
+    let result = mem.save_runs_replacing(&[run("k", "pass", &[])], &[("a".into(), vec!["k".into()])]);
+    assert!(result.as_ref().err().and_then(|e| Unusable::of(e)).is_some(),
+        "a replacing save on an unusable memory store must refuse as unusable, got {result:?}");
 }
