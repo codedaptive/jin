@@ -105,7 +105,6 @@ mod stored_result;
 mod spare;
 mod spareable;
 mod split;
-mod split_saved;
 mod stop;
 mod stop_of;
 #[cfg(test)]

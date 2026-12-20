@@ -209,6 +209,53 @@ mod only_results_before_the_call_are_replaced {
     }
 
     #[test]
+    fn a_test_run_at_two_levels_under_full_leaves_no_pre_call_result_on_either_key() {
+        let mut probe = Repo::new();
+        let mut repo = Repo::new();
+        let test = id("a/test_odd.py");
+        for setup in [&mut probe, &mut repo] {
+            setup.outcomes.clear();
+            setup.outcomes.insert(test.clone(), "pass".into());
+            setup.undeclared.push("a/test_odd.py".into());
+            setup.base.insert("a/test_odd.py".into(), "1".into());
+            setup.edit("a/test_odd.py", "2");
+            setup.edit("a/src.py", "2");
+            setup.edit("b/src.py", "2");
+            setup.reaches.insert("a/src.py".into(), vec!["a/test_odd.py".into()]);
+            setup.reaches.insert("b/src.py".into(), vec!["a/test_odd.py".into()]);
+        }
+        let (earlier, result) = probe.prove("rit", None, false, true);
+        result.unwrap();
+        assert_eq!(ran(&earlier), ["py:a/test_odd.py::test_odd", "py:a/test_odd.py::test_odd"], "{}", earlier.text());
+        let keys: Vec<_> = earlier.ran.iter().map(|run| cjin_rows::registration_key(&run.rows)).collect();
+        assert_ne!(keys[0], keys[1], "{}", earlier.text());
+        let mut old_ids = Vec::new();
+        for i in [1, 0] {
+            old_ids.push(repo.store.save_run(&cjin_store::SavedRun {
+                test: &test, key: &keys[i], rows: &earlier.ran[i].rows,
+                duration_ms: 5, platform: "test", outcome: "fail", output: "", caller: "prove", group: None,
+            }).unwrap());
+        }
+        let before = repo.store.observations_of(std::slice::from_ref(&test)).unwrap();
+        assert_eq!(before.len(), 2);
+        assert_eq!(before.values().flatten().count(), 2);
+
+        let (full, result) = repo.prove("rit", None, false, true);
+        result.unwrap();
+        assert_eq!(ran(&full), ["py:a/test_odd.py::test_odd", "py:a/test_odd.py::test_odd"], "{}", full.text());
+        let after = repo.store.observations_of(std::slice::from_ref(&test)).unwrap();
+        assert_eq!(after.len(), 2, "{}", full.text());
+        assert_eq!(after.values().flatten().count(), 2, "{}", full.text());
+        for i in 0..2 {
+            let on_key = &after[&(test.clone(), keys[i].clone())];
+            assert_eq!(on_key.len(), 1, "{}", full.text());
+            assert_eq!(on_key[0].id, full.ran[i].result_id, "{}", full.text());
+            assert_eq!(on_key[0].outcome, "pass", "{}", full.text());
+            assert!(!old_ids.contains(&on_key[0].id), "{}", full.text());
+        }
+    }
+
+    #[test]
     fn a_full_call_cut_by_a_stop_keeps_the_unrun_tests_stored_result() {
         let mut repo = Repo::new();
         repo.edit("a/src.py", "2");
