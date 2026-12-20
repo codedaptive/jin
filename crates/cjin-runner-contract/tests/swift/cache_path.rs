@@ -49,7 +49,7 @@ fn two_folders_pass_one_cache_path_under_the_state_that_outlives_the_run() {
                 .and_then(|position| words.get(position + 1))
                 .unwrap_or_else(|| panic!("missing --cache-path <path>: {calls}"));
             let cache = std::path::PathBuf::from(cache);
-            assert!(cache.starts_with(&state), "cache path {cache:?}: {calls}");
+            assert_eq!(cache, state.join("swift").join("packages"), "{calls}");
             assert!(cache.is_dir(), "cache path did not survive runner drop: {cache:?}: {calls}");
             if let Some(previous) = &folder_cache {
                 assert_eq!(&cache, previous, "different cache paths in one folder: {calls}");
