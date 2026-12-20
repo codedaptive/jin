@@ -1,33 +1,13 @@
 // codechi:test rit
-//! `cjin init` (ruling 46) on a scratch cargo workspace indexed by Ting: package `a` depends on `b`, and a's zut test
-//! uses b's code.
 #[path = "support/scratch_ting.rs"]
 mod scratch_ting;
+#[path = "support/init_steps.rs"]
+mod init_steps;
 
+use init_steps::{init, init_command, undeclared, write};
 use scratch_ting::ScratchTing;
 use std::path::Path;
 use std::process::{Command, Output};
-
-fn write(top: &Path, file: &str, text: &str) {
-    let path = top.join(file);
-    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-    std::fs::write(path, text).unwrap();
-}
-
-fn init_command(top: &Path, ting: &ScratchTing) -> Command {
-    let mut command = ting.cjin();
-    for (var, value) in [("RUSTUP_HOME", option_env!("RUSTUP_HOME")), ("RUSTUP_TOOLCHAIN", option_env!("RUSTUP_TOOLCHAIN"))] {
-        if let Some(value) = value {
-            command.env(var, value);
-        }
-    }
-    command.current_dir(top).env("CARGO_TARGET_DIR", top.join("target")).arg("init");
-    command
-}
-
-fn init(top: &Path, ting: &ScratchTing) -> Output {
-    init_command(top, ting).output().unwrap()
-}
 
 #[test]
 fn r46_init_drafts_one_zone_per_package_and_says_which_to_merge_the_same_every_run() {
@@ -126,51 +106,6 @@ fn r46_init_finds_a_python_package_beside_its_tests_folder_and_shows_every_build
     assert!(written.contains("[[zone]]\nname = \"shop\"\npaths = [\"src/shop\", \"tests\"]"), "ruling 90: the folder of the tests beside the code was not placed whole: {written}");
     assert!(text.contains("    shop (src/shop): in zone shop"), "{text}");
     assert!(text.contains("To split a zone"), "{text}");
-}
-
-/// A Swift package: library targets Core and Shop (Shop depends on Core), a test target each, and StoreTests using both.
-pub(crate) fn swift_package(top: &Path) {
-    write(top, "Package.swift", "// swift-tools-version:5.9\nimport PackageDescription\n\nlet package = Package(\n    name: \"Store\",\n    targets: [\n        \
-        .target(name: \"Core\"),\n        .target(name: \"Shop\", dependencies: [\"Core\"]),\n        .testTarget(name: \"CoreTests\", dependencies: [\"Core\"]),\n        \
-        .testTarget(name: \"ShopTests\", dependencies: [\"Shop\"]),\n        .testTarget(name: \"StoreTests\", dependencies: [\"Core\", \"Shop\"]),\n    ]\n)\n");
-    write(top, "Sources/Core/Price.swift", "public func cents(_ dollars: Int) -> Int {\n    dollars * 100\n}\n");
-    write(top, "Sources/Shop/Cart.swift", "import Core\n\npublic func total(_ items: [Int]) -> Int {\n    items.map(cents).reduce(0, +)\n}\n");
-    write(top, "Tests/CoreTests/PriceTests.swift", "// codechi:test zut\nimport XCTest\n@testable import Core\n\nfinal class PriceTests: XCTestCase {\n    func testCents() { XCTAssertEqual(cents(2), 200) }\n}\n");
-    write(top, "Tests/ShopTests/CartTests.swift", "import Testing\n@testable import Shop\n\n@Test func totalAddsCents() { #expect(total([1, 2]) == 300) }\n");
-    write(top, "Tests/StoreTests/CheckoutTests.swift", "import XCTest\nimport Core\nimport Shop\n\nfinal class CheckoutTests: XCTestCase {\n    func testCheckout() { XCTAssertEqual(total([3]), cents(3)) }\n}\n");
-    write(top, "jin.toml", "levels = [\"zut\", \"zit\", \"rit\"]\n\n[[runner]]\nname = \"sw\"\nkind = \"swift\"\nroots = [\".\"]\n");
-    std::fs::write(top.join(".gitignore"), ".ccting/\n.build/\n.swiftpm/\n").unwrap();
-    for args in [&["init", "-q", "-b", "main"][..], &["add", "-A"], &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "one"]] {
-        assert!(Command::new("git").current_dir(top).args(args).status().unwrap().success());
-    }
-}
-
-#[test]
-fn init_drafts_a_zone_per_swift_library_target_places_each_test_target_and_lists_undeclared_files() {
-    let dir = tempfile::tempdir().unwrap();
-    let top = dir.path();
-    let ting = ScratchTing::new();
-    swift_package(top);
-    let indexed = ting.ting().arg("init").arg(top).output().unwrap();
-    let out = init(top, &ting);
-    let lines = undeclared(top, &ting);
-    assert!(indexed.status.success(), "{indexed:?}");
-    let text = String::from_utf8_lossy(&out.stdout);
-    assert_eq!(out.status.code(), Some(0), "{text}{}", String::from_utf8_lossy(&out.stderr));
-    let written = std::fs::read_to_string(top.join("jin.toml")).unwrap();
-    assert!(written.contains("name = \"Core\"\npaths = [\"Sources/Core\", \"Tests/CoreTests\"]"), "{written}");
-    assert!(written.contains("name = \"Shop\"\npaths = [\"Sources/Shop\", \"Tests/ShopTests\"]"), "{written}");
-    assert!(!written.contains("name = \"CoreTests\"") && !written.contains("Tests/StoreTests"), "{written}");
-    assert!(text.contains("Tests/CoreTests sits beside the code and was measured to use only zone Core's code"), "{text}");
-    assert!(text.contains("Tests/StoreTests/CheckoutTests.swift lies in no zone and uses zones Core, Shop: it is left outside the zones, a test above them (codechi:test rit)"), "{text}");
-    assert!(text.contains("2 test files declare no level; cjin init --undeclared"), "{text}");
-    assert_eq!(lines, "Tests/ShopTests/CartTests.swift\t// codechi:test zit\nTests/StoreTests/CheckoutTests.swift\t// codechi:test rit\n");
-}
-
-fn undeclared(top: &Path, ting: &ScratchTing) -> String {
-    let out = init_command(top, ting).arg("--undeclared").output().unwrap();
-    assert_eq!(out.status.code(), Some(0), "{out:?}");
-    String::from_utf8_lossy(&out.stdout).into_owned()
 }
 
 #[test]
