@@ -63,7 +63,9 @@ impl Observations for Database {
         self.save_runs_forgetting(runs, runner, tools, &[])
     }
 
-    fn save_runs_replacing(&self, runs: &[SavedRun], replaced: &[(String, Vec<String>)]) -> Result<Vec<String>, String> {
+    fn save_runs_replacing(
+        &self, runs: &[SavedRun], replaced: &[(String, Vec<String>)], _kept: &[String],
+    ) -> Result<Vec<String>, String> {
         self.save_runs_forgetting(runs, "", &[], replaced)
     }
 

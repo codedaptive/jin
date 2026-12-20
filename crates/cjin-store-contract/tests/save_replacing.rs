@@ -13,7 +13,7 @@ use support::{both, run};
 fn replaced_in_one_write() {
     both(|db| {
         db.save_runs(&[run("k", "fail", &[]), run("k", "error", &[])]).unwrap();
-        let result = db.save_runs_replacing(&[run("k", "pass", &[])], &[("a".into(), vec!["k".into()])]);
+        let result = db.save_runs_replacing(&[run("k", "pass", &[])], &[("a".into(), vec!["k".into()])], &[]);
         assert!(result.is_ok(), "replacement should succeed, got {result:?}");
         let ids = result.unwrap();
         assert_eq!(ids.len(), 1, "one id for the saved run");
@@ -33,7 +33,7 @@ fn other_code_untouched() {
             run("other", "fail", &[]),
             SavedRun { test: "b", ..run("k", "error", &[]) },
         ]).unwrap();
-        let result = db.save_runs_replacing(&[run("k", "pass", &[])], &[("a".into(), vec!["k".into()])]);
+        let result = db.save_runs_replacing(&[run("k", "pass", &[])], &[("a".into(), vec!["k".into()])], &[]);
         assert!(result.is_ok(), "replacement should succeed, got {result:?}");
         let saved = result.unwrap();
         assert_eq!(saved.len(), 1, "one id for the saved run");
@@ -58,7 +58,7 @@ fn failed_save_keeps_the_old() {
     let old_id = db.save_run(&run("k", "fail", &[])).unwrap();
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     sql.execute_batch("CREATE TRIGGER refuse_outputs BEFORE INSERT ON outputs BEGIN SELECT RAISE(ABORT, 'replacing refused'); END;").unwrap();
-    let result = db.save_runs_replacing(&[run("k", "pass", &[])], &[("a".into(), vec!["k".into()])]);
+    let result = db.save_runs_replacing(&[run("k", "pass", &[])], &[("a".into(), vec!["k".into()])], &[]);
     assert!(matches!(&result, Err(error) if error.contains("replacing refused")),
         "replacement must fail at the output write with replacing refused, got {result:?}");
     sql.execute_batch("DROP TRIGGER refuse_outputs;").unwrap();
@@ -75,7 +75,7 @@ fn failed_save_keeps_the_old() {
     let mem = mem.with_deadline(Deadline::new(Duration::ZERO));
     assert!(mem.start_call(1, 1).is_ok());
     let mem = mem.with_deadline(Deadline::new(Deadline::DEFAULT));
-    let result = mem.save_runs_replacing(&[run("k", "pass", &[])], &[("a".into(), vec!["k".into()])]);
+    let result = mem.save_runs_replacing(&[run("k", "pass", &[])], &[("a".into(), vec!["k".into()])], &[]);
     assert!(result.as_ref().err().and_then(|e| Unusable::of(e)).is_some(),
         "a replacing save on an unusable memory store must refuse as unusable, got {result:?}");
 }

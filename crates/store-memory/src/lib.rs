@@ -62,7 +62,9 @@ impl Observations for Memory {
     fn save_runs_made_with(&self, runs: &[SavedRun], runner: &str, tools: &[Key]) -> Result<Vec<String>, String> {
         self.access("save_runs", false, |state| Ok(save_into(state, runs, runner, tools)))
     }
-    fn save_runs_replacing(&self, runs: &[SavedRun], replaced: &[(String, Vec<String>)]) -> Result<Vec<String>, String> {
+    fn save_runs_replacing(
+        &self, runs: &[SavedRun], replaced: &[(String, Vec<String>)], _kept: &[String],
+    ) -> Result<Vec<String>, String> {
         self.access("save_runs_replacing", false, |state| {
             for (test, keys) in replaced {
                 forget_keys(state, test, keys);
