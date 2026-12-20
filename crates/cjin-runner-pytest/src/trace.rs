@@ -35,7 +35,7 @@ impl Pytest<'_> {
             "no:cacheprovider".into(),
             "--rootdir=.".into(),
             "-q".into(),
-            file,
+            file.clone(),
         ];
         let failed = std::path::PathBuf::from(format!("{}.failed", scans.display()));
         let stop = std::path::PathBuf::from(format!("{}.stop", scans.display()));
@@ -48,27 +48,35 @@ impl Pytest<'_> {
         let record_note = |note: &str| {
             self.notes.lock().unwrap_or_else(|e| e.into_inner()).insert(note.to_owned());
         };
+        let ids = cases.iter().map(|c| c.id.clone()).collect::<Vec<_>>();
         let result = execute(
             ctx,
             case,
             started,
             Command {
-                tests: cases.iter().map(|c| c.id.clone()).collect(),
+                tests: ids.clone(),
                 program: python, cases: cases.len(), args, cwd: ctx.evaluator.top().to_owned(), env: python_env(ctx), rows: Vec::new(),
                 graph: None, quiet: None, grace: if cases.len() > 1 { SELF_STOP_ALLOWANCE } else { std::time::Duration::ZERO },
                 untracked: Vec::new(),
             },
-            |trace| {
+            |mut trace| {
                 code = trace.code;
                 sent = trace.stop == Some(cjin_execution::Stop::Bound);
-                scans::read(&scans, trace, &mut reports, ctx).or_else(|error| {
+                if let Err(error) = scans::read(&scans, &mut trace, &mut reports, ctx) {
                     if results::early(cases, &results::read_failed(&failed)).is_none() {
                         return Err(error);
                     }
                     reports.clear();
                     unscanned = Some(error);
-                    Ok(())
-                })
+                    return Ok(());
+                }
+                let top = ctx.evaluator.top();
+                let top = std::fs::canonicalize(top).unwrap_or_else(|_| top.to_owned());
+                let parents = trace.processes.values().map(|process| process.parent);
+                if let Some(line) = test_file_unread::test_file_unread(&top, &file, &ids, pid, parents, trace.reads) {
+                    trace.inputs_not_known.push(line);
+                }
+                Ok(())
             },
             &|program| {
                 self.protected.lock().unwrap_or_else(|e| e.into_inner()).insert(program.to_owned());

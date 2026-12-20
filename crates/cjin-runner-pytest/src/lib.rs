@@ -22,6 +22,9 @@ mod stored_file_tests;
 mod python_env;
 use python_env::python_env;
 mod results;
+mod test_file_unread;
+#[cfg(test)]
+mod test_file_unread_tests;
 mod tool_missing;
 mod trace;
 mod packages;
