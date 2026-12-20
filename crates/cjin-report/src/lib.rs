@@ -1,7 +1,9 @@
 mod add_fault;
 mod bound_message;
 mod check_deadline;
+mod feedback;
 mod full_set;
+pub use feedback::Feedback;
 pub use check_deadline::CheckDeadline;
 pub use full_set::full_set;
 pub use bound_message::bound_message;
@@ -19,7 +21,6 @@ mod full_set_tests;
 mod json_tests;
 pub mod finish;
 use cjin_cases::{TestCase, ToolFault};
-use serde_json::json;
 
 /// What the observations of a test's matching registrations say: `pass`, `fail`, `error` or `disputed`, and the
 /// newest observation's id (the result id).
@@ -29,31 +30,6 @@ pub struct Answer {
     pub result_id: String,
     /// Output from a matching failure, including any captured child traceback.
     pub message: String,
-}
-
-/// One kind of inefficiency: the tests, the nature (always given) and the recommendation (None when `jin.toml`
-/// turns recommendations off).
-pub struct Feedback {
-    pub kind: String,
-    pub tests: Vec<String>,
-    pub nature: String,
-    pub recommendation: Option<String>,
-}
-
-impl Feedback {
-    /// The two lines the model reads.
-    pub fn text(&self) -> String {
-        let head = format!("inefficient tests detected: {}", self.nature);
-        match &self.recommendation {
-            Some(r) => format!("{head}\nrecommendation: {r}"),
-            None => head,
-        }
-    }
-
-    /// Encodes the finding, including a null recommendation when disabled.
-    pub fn json(&self) -> serde_json::Value {
-        json!({"kind": self.kind, "tests": self.tests, "nature": self.nature, "recommendation": self.recommendation})
-    }
 }
 
 #[derive(Default)]
@@ -81,6 +57,7 @@ pub struct Report {
     pub planned: Vec<String>,
     pub plan: bool,
     pub total_unknown: bool,
+    pub not_kept: std::collections::BTreeMap<String, NotKept>,
 }
 
 fn result_id(id: &str) -> Option<&str> {
