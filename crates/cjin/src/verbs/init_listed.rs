@@ -19,7 +19,8 @@ pub(crate) fn listed_test_files(ting: &(dyn Ting + Sync), known: &BTreeSet<Strin
     let runners = crate::runners::Runners::for_listing(&ctx, &events, ting);
     let current = |row: &cjin_rows::Row| cjin_rows::RowSource::current(&ctx.evaluator, row);
     let found = cjin_discovery::discover_all(
-        &ctx.config.runners, &|kind| runners.runner(kind), &|roots| runners.prebuild(roots), &current, &store,
+        &ctx.config.runners, &|kind| runners.runner(kind), &|roots| runners.prebuild(roots), &current,
+        &current, &store,
     );
     runners.finish();
     let (tests, _, _, refused) = found?;
