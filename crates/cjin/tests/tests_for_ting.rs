@@ -24,7 +24,7 @@ fn tests_for_with_a_store_asks_ting_nothing() {
         .status().unwrap().success());
     let ting = ScratchTing::marking();
     let proof = cjin_under_test(&ting.cjin()).current_dir(repo.path())
-        .env("CCTING_STATE_DIR", ting.ting_state()).args(["prove", "--level", "zut"]).output().unwrap();
+        .env("CCTING_STATE_DIR", ting.ting_state()).args(["prove", "--level", "zut", "--full", "--because", "seed the store"]).output().unwrap();
     assert_eq!(proof.status.code(), Some(0), "{proof:?}");
     fs::remove_file(ting.ting_state().parent().unwrap().join("marker")).unwrap();
     let out = cjin_under_test(&ting.cjin()).current_dir(repo.path())
