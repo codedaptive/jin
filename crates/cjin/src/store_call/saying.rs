@@ -7,6 +7,8 @@ impl StoreCall {
         Self {
             deadline: Deadline::new(Deadline::DEFAULT),
             said: AtomicBool::new(false),
+            absent: AtomicBool::new(false),
+            timed_out: AtomicBool::new(false),
             say: Box::new(say),
         }
     }

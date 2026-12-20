@@ -2,6 +2,8 @@
 pub(super) enum Reason {
     Never,
     Changed,
+    Level,
+    Unplaced,
     NotChecked,
     StoreUnusable,
 }

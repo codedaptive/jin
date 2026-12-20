@@ -197,7 +197,11 @@ fn tests_for_leaves_out_and_counts_tests_whose_file_is_not_stored() {
     let output = repo.cjin(&["tests-for", "crates/a/src/lib.rs", "crates/a/src/value.rs"]).output().unwrap();
     assert_eq!(output.status.code(), Some(0), "{output:?}");
     assert!(!String::from_utf8_lossy(&output.stdout).contains("included_one"), "{output:?}");
-    assert_eq!(String::from_utf8_lossy(&output.stderr), "1 test left out: its file is not known until a prove stores it.\n");
+    assert_eq!(String::from_utf8_lossy(&output.stderr), concat!(
+        "1 test left out: its file is not known until a prove stores it.\n",
+        "crates/a/src/lib.rs: its tests are not placed yet; prove lists them\n",
+        "crates/a/src/value.rs: its tests are not placed yet; prove lists them\n",
+    ));
 }
 
 #[test]

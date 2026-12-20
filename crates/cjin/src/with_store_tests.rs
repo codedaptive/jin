@@ -9,12 +9,12 @@ fn run_with() {
     db.learn_program("test", "saved").unwrap();
     let missing = OpenError::Missing("proof.db".into());
     let newer = OpenError::Newer { path: "proof.db".into(), found: 8, ours: 7 };
-    for (opened, error, expected, visits, notices) in [
-        (Ok(db.clone()), None, Ok(true), vec![true], 0),
-        (Err(missing), None, Ok(false), vec![false], 0),
-        (Err(newer), None, Ok(false), vec![false], 1),
-        (Ok(db.clone()), Some(Unusable::new("late").into()), Ok(false), vec![true, false], 1),
-        (Ok(db), Some("plain".into()), Err("plain".into()), vec![true], 0),
+    for (opened, error, expected, visits, notices, absent) in [
+        (Ok(db.clone()), None, Ok(true), vec![true], 0, false),
+        (Err(missing), None, Ok(false), vec![false], 0, true),
+        (Err(newer), None, Ok(false), vec![false], 1, false),
+        (Ok(db.clone()), Some(Unusable::new("late").into()), Ok(false), vec![true, false], 1, false),
+        (Ok(db), Some("plain".into()), Err("plain".into()), vec![true], 0, false),
     ] {
         let (send, lines) = mpsc::channel();
         let call = StoreCall::saying(move |_| send.send(()).unwrap());
@@ -32,5 +32,6 @@ fn run_with() {
         assert_eq!(result, expected);
         assert_eq!(lines.try_iter().count(), notices);
         assert_eq!(call.unusable(), notices != 0);
+        assert_eq!(call.store_absent(), absent);
     }
 }

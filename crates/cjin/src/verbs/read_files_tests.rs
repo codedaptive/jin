@@ -8,7 +8,7 @@ use cjin_rows::Row;
 use cjin_store::{Paths, Unusable};
 use std::cell::Cell;
 use std::collections::{BTreeSet, HashMap};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 type Key = (String, String);
 
@@ -41,9 +41,11 @@ fn read_files(case: &str) {
     store.answers.insert(("b".into(), None), [("test-b".into(), "old-key".into())].into());
     let mut files = vec![("a".into(), "ha".into()), ("b".into(), "hb".into()), ("c".into(), "hc".into())];
     let mut call = StoreCall::saying(|_| {});
+    let deadline = cjin_store::Deadline::new(Duration::ZERO).check("tests_for_paths", Instant::now()).unwrap_err().to_string();
     match case {
         "current" => files.truncate(1),
-        "deadline" => { call = call.with_deadline(Duration::ZERO); store.fail = Some((2, Unusable::new("deadline").to_string())); }
+        "deadline" => { call = call.with_deadline(Duration::ZERO); store.fail = Some((2, deadline.clone())); }
+        "locked_at_deadline" => { call = call.with_deadline(Duration::ZERO); store.fail = Some((2, Unusable::new("locked").to_string())); }
         "unusable" => store.fail = Some((2, Unusable::new("locked").to_string())),
         "open" => call.missing("4:locked"),
         "error" => store.fail = Some((2, "plain error".into())),
@@ -59,8 +61,9 @@ fn read_files(case: &str) {
         seen.push(entries.to_vec());
         if seen.len() == 2 {
             match case {
-                "then_deadline" | "then_unusable" => return Err(Unusable::new("failed").to_string()),
-                "then_swallowed" => call.missing("4:failed"),
+                "then_deadline" => return Err(deadline.clone()),
+                "then_unusable" => return Err(Unusable::new("failed").to_string()),
+                "then_swallowed" => call.missing(&deadline),
                 _ => {}
             }
         }
@@ -84,7 +87,7 @@ fn read_files(case: &str) {
             stored: vec![("a".into(), "test-a".into(), "key-a".into())],
             not_known: vec![NotKnown { path: "b".into(), reason: Reason::NotChecked }, NotKnown { path: "c".into(), reason: Reason::NotChecked }],
         },
-        "unusable" | "open" | "then_unusable" => FileReads {
+        "unusable" | "locked_at_deadline" | "open" | "then_unusable" => FileReads {
             stored: vec![],
             not_known: vec![NotKnown { path: "a".into(), reason: Reason::StoreUnusable }, NotKnown { path: "b".into(), reason: Reason::StoreUnusable }, NotKnown { path: "c".into(), reason: Reason::StoreUnusable }],
         },
@@ -101,8 +104,8 @@ fn read_files(case: &str) {
     assert_eq!(unknown.len(), actual.not_known.len(), "{case}");
     assert!(stored.is_disjoint(&unknown), "{case}");
     assert_eq!(stored.union(&unknown).copied().collect::<BTreeSet<_>>(), named, "{case}");
-    assert_eq!(call.unusable(), matches!(case, "deadline" | "unusable" | "open" | "then_deadline" | "then_swallowed" | "then_unusable"), "{case}");
-    assert_eq!(store.reads.get(), match case { "open" => 0, "current" => 1, "deadline" | "unusable" | "then_deadline" | "then_swallowed" | "then_unusable" => 2, _ => 5 }, "{case}");
+    assert_eq!(call.unusable(), matches!(case, "deadline" | "unusable" | "locked_at_deadline" | "open" | "then_deadline" | "then_swallowed" | "then_unusable"), "{case}");
+    assert_eq!(store.reads.get(), match case { "open" => 0, "current" => 1, "deadline" | "unusable" | "locked_at_deadline" | "then_deadline" | "then_swallowed" | "then_unusable" => 2, _ => 5 }, "{case}");
 }
 
 macro_rules! cases {
@@ -117,6 +120,7 @@ cases! {
     changed_and_never: "changed_never",
     deadline_on_second_read: "deadline",
     unusable_mid_read: "unusable",
+    locked_with_expired_budget: "locked_at_deadline",
     unusable_at_open: "open",
     plain_error: "error",
     duplicate_name: "duplicate",

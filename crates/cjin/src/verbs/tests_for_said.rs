@@ -7,6 +7,8 @@ pub(super) fn tests_for_said(
     not_known: &[NotKnown],
     unplaced: usize,
     json: bool,
+    level: &str,
+    no_store: bool,
 ) -> (String, Vec<String>) {
     let text = if json {
         let entries: Vec<_> = not_known.iter().map(|entry| {
@@ -23,7 +25,14 @@ pub(super) fn tests_for_said(
             )
         }).collect()
     };
+    (text, messages(not_known, unplaced, level, no_store))
+}
+
+fn messages(not_known: &[NotKnown], unplaced: usize, level: &str, no_store: bool) -> Vec<String> {
     let mut lines = Vec::new();
+    if no_store {
+        lines.push("no store yet in this folder".into());
+    }
     match unplaced {
         0 => {}
         1 => lines.push("1 test left out: its file is not known until a prove stores it.".into()),
@@ -35,12 +44,14 @@ pub(super) fn tests_for_said(
         match reason {
             Reason::Never => lines.push(format!("{path}: no stored results; prove lists and runs its tests")),
             Reason::Changed => lines.push(format!("{path}: changed since its stored results; prove runs them again")),
+            Reason::Level => lines.push(format!("{path}: tested only above {level}")),
+            Reason::Unplaced => lines.push(format!("{path}: its tests are not placed yet; prove lists them")),
             Reason::NotChecked => late += 1,
             Reason::StoreUnusable => unusable += 1,
         }
     }
     counts(&mut lines, late, unusable);
-    (text, lines)
+    lines
 }
 
 fn counts(lines: &mut Vec<String>, late: usize, unusable: usize) {

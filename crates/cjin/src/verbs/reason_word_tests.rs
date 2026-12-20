@@ -8,6 +8,8 @@ fn word() {
         (Reason::Changed, "changed"),
         (Reason::NotChecked, "not-checked"),
         (Reason::StoreUnusable, "store-unusable"),
+        (Reason::Level, "level"),
+        (Reason::Unplaced, "unplaced"),
     ] {
         assert_eq!(reason.word(), expected, "{reason:?}");
     }

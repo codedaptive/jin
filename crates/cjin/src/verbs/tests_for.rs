@@ -2,6 +2,7 @@ use super::level_filter::level_filter;
 use super::read_files::read_files;
 use super::stored_place::stored_place;
 use super::tests_for_said::tests_for_said;
+use super::unkept::unkept;
 use crate::missing_reads::MissingReads;
 use crate::store_call::StoreCall;
 use crate::with_store::with_store;
@@ -67,26 +68,30 @@ fn lookup(files: &[&String], level: Option<&str>, json: bool) -> Result<(String,
             places.remove(test).flatten().map(|place| (test.clone(), place))
         }).collect();
         let unplaced = ids.len() - known.len();
-        if known.is_empty() {
-            return Ok(tests_for_said(&[], &files.not_known, unplaced, json));
-        }
+        let mut kept = BTreeSet::new();
         let paths: BTreeSet<_> = known.values().map(|(file, _)| file.clone()).collect();
         let declared = declarations(&ctx.repo.top, &paths, &config.levels)?;
         let paths: Vec<_> = paths.into_iter().collect();
         let tree = Tree::build(&config.levels, &config.zones, &paths);
         let mut tests = Vec::new();
-        for (file, test, key) in files.stored {
-            let Some((path, product)) = known.get(&test) else { continue };
+        for (file, test, key) in &files.stored {
+            let Some((path, product)) = known.get(test) else { continue };
             let levels = file_levels(&tree, declared.get(path).map(String::as_str), path, *product, config.levels.first());
             if levels.is_empty() || !keep(&levels) {
                 continue;
             }
-            let newest = observations.get(&(test.clone(), key)).and_then(|o| o.last());
+            kept.insert((file.clone(), test.clone()));
+            let newest = observations.get(&(test.clone(), key.clone())).and_then(|o| o.last());
             let (id, outcome) = newest.map_or(("", "none"), |o| (o.id.as_str(), o.outcome.as_str()));
             tests.push(json!({"test": test, "file": file, "level": levels[0], "levels": levels,
                 "result_id": id, "outcome": outcome, "time": 0}));
         }
-        Ok(tests_for_said(&tests, &files.not_known, unplaced, json))
+        let excluded = unkept(&files.stored, &known.into_keys().collect(), &kept);
+        let mut reasons: HashMap<_, _> = files.not_known.into_iter().chain(excluded)
+            .map(|entry| (entry.path.clone(), entry)).collect();
+        let not_known: Vec<_> = rows.iter().filter_map(|(name, _)| reasons.remove(name)).collect();
+        let word = level.or_else(|| config.levels.last().map(String::as_str)).unwrap_or_default();
+        Ok(tests_for_said(&tests, &not_known, unplaced, json, word, call.store_absent()))
     })
 }
 

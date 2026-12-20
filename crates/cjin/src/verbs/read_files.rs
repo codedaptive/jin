@@ -30,7 +30,7 @@ pub(super) fn read_files(
             Err(e) if Unusable::of(&e).is_some() => call.missing(&e),
             Err(e) => return Err(e),
         }
-        if !call.deadline_passed() {
+        if !call.out_of_time() {
             return Ok(unavailable());
         }
         reads.not_known.extend(std::iter::once(row).chain(unique).map(|(path, _)| NotKnown {

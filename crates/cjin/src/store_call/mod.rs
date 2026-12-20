@@ -1,7 +1,9 @@
 mod deadline;
-mod deadline_passed;
+mod no_store;
+mod out_of_time;
 #[cfg(test)]
-mod deadline_passed_tests;
+mod out_of_time_tests;
+mod store_absent;
 #[cfg(test)]
 mod with_deadline;
 mod missing;
@@ -18,5 +20,7 @@ use std::sync::atomic::AtomicBool;
 pub(crate) struct StoreCall {
     deadline: Deadline,
     said: AtomicBool,
+    absent: AtomicBool,
+    timed_out: AtomicBool,
     say: Box<dyn Fn(&str) + Send + Sync>,
 }
