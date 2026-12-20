@@ -383,6 +383,47 @@ fn two_folders_on_one_base_clone_the_same_cache_and_neither_changes_it() {
 }
 
 #[test]
+fn a_kept_harness_never_runs_a_program_of_a_removed_working_build() {
+    if rerun_with_cargo("a_kept_harness_never_runs_a_program_of_a_removed_working_build") { return; }
+    let dir = tempfile::tempdir().unwrap();
+    let (a, _, state, _) = fixture(dir.path());
+    fs::write(a.join("Cargo.toml"), "[workspace]\nmembers=['one','two','kit']\nresolver='2'\n").unwrap();
+    fs::create_dir_all(a.join("kit/src")).unwrap();
+    fs::create_dir_all(a.join("kit/tests")).unwrap();
+    fs::write(a.join("kit/Cargo.toml"), "[package]\nname='kit'\nversion='0.1.0'\nedition='2021'\n\n[[bin]]\nname='x'\npath='src/main.rs'\n").unwrap();
+    fs::write(a.join("kit/src/main.rs"), "fn main() {}\n").unwrap();
+    fs::write(a.join("kit/tests/calls.rs"), "#[test] fn runs() { let status = std::process::Command::new(env!(\"CARGO_BIN_EXE_x\")).status().unwrap(); assert!(status.success()); }\n").unwrap();
+    git(&a, &["add", "."]);
+    git(&a, &["commit", "-qm", "add binary and integration test"]);
+    let sha = git(&a, &["rev-parse", "HEAD"]);
+    let c = a.parent().unwrap().join("c");
+    git(&a, &["worktree", "add", "--detach", c.to_str().unwrap(), &sha]);
+    let store = Memory::default();
+    let run = |top: &Path| {
+        let config = JinConfig { runners: vec![RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["kit".into()], program: None }], ..Default::default() };
+        let evaluator = Evaluator::new(top);
+        let tracked: BTreeSet<String> = ["Cargo.toml", ".cargo/config.toml", "kit/Cargo.toml", "kit/src/main.rs", "kit/tests/calls.rs", "one/Cargo.toml", "one/src/lib.rs", "one/build.rs", "two/Cargo.toml", "two/src/lib.rs"].into_iter().map(str::to_owned).collect();
+        let tracer = cjin_tracer_procio::Procio;
+        let ctx = Execution { config: &config, evaluator: &evaluator, state: &state, tracer: &tracer, tracked: &tracked, events: None, tools: None };
+        let runner = Cargo::new(ctx).with_build_reads(&store).with_base(Some(sha.clone()));
+        runner.prebuild_cargo(&["kit".into()]);
+        let case = TestCase::parse("r:kit/test/calls::runs", &config.runners[0]).unwrap();
+        let mut result = runner.run(&case);
+        if matches!(result, Err(cjin_runner::RunError::Learned(_))) { result = runner.run(&case); }
+        runner.finish_builds();
+        (result, runner.notes())
+    };
+    let (first, notes) = run(&a);
+    let first = first.unwrap_or_else(|error| panic!("{error:?}; notes: {notes:?}"));
+    assert_eq!(first.outcome, "pass", "{}; notes: {notes:?}", first.why);
+    assert!(work_folders(&state, &a).is_empty());
+    let (second, notes) = run(&c);
+    let second = second.unwrap_or_else(|error| panic!("{error:?}; notes: {notes:?}"));
+    assert_eq!(second.outcome, "pass", "{}; notes: {notes:?}", second.why);
+    build_note(&notes, &format!("cargo: this build started from the Cargo build cache of commit {sha} (base {sha})."));
+}
+
+#[test]
 fn simultaneous_builds_place_one_whole_cache() {
     if rerun_with_cargo("simultaneous_builds_place_one_whole_cache") { return; }
     let dir = tempfile::tempdir().unwrap();

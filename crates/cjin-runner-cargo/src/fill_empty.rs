@@ -1,5 +1,6 @@
 use super::origin::Origin;
 use super::rebase_dep_info::rebase_dep_info;
+use super::rebuild_bin_exe_users::rebuild_bin_exe_users;
 use super::reserved::reserved;
 use super::reserved_names::RESERVED_NAMES;
 use super::skip::SKIP;
@@ -29,6 +30,7 @@ impl Cargo<'_> {
             cjin_runner::clone_folder(&source, target, SKIP).is_ok()
                 && matches!(has_build(target), Ok(true))
                 && matches!(rebase_dep_info(target, &origin.top, &origin.target, top, target), Ok(true))
+                && rebuild_bin_exe_users(target).is_ok()
         }).map_err(|e| format!("4:{}: {e}", target.display()))? {
             Ok(Some(chosen))
         } else {

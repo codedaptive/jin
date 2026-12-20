@@ -13,6 +13,7 @@ mod origin;
 mod place_cache;
 mod end_call;
 mod rebase_dep_info;
+mod rebuild_bin_exe_users;
 mod started_line;
 mod with_base;
 mod absent_untracked;
