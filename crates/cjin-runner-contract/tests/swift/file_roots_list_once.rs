@@ -70,26 +70,60 @@ fn one_swift_instance_lists_file_roots_of_one_target_once() {
         fs::read_to_string(&log).unwrap().lines().filter(|line| line.contains(" test list")).count(),
         ting.calls.load(Ordering::SeqCst),
     );
+    let builds = || fs::read_to_string(&log).unwrap().lines().filter(|line| line.contains(" build --build-tests")).count();
     assert_eq!(calls(), (1, 1));
     runner.prepare(&[], 1).unwrap();
     let case = TestCase::parse(id_a, &runner_config).unwrap();
     assert!(runner.run_file(&[&case]).is_ok());
     assert_eq!(runner.list(&runner_config, root_a).unwrap().tests, [id_a]);
     assert_eq!(calls(), (1, 1));
+    assert_eq!(builds(), 1);
 
     fs::write(top.join(root_a), "changed test A\n").unwrap();
     ctx.evaluator.forget();
+    assert_eq!(runner.builds_from(&case, root_a), Some(true));
+    let runs = runner.run_file(&[&case]);
+    assert_eq!(builds(), 2);
+    assert_eq!(runs.unwrap()[0].outcome, "pass");
     let fresh = runner.list(&runner_config, root_a).unwrap();
+    assert_eq!(fresh.tests, [id_a]);
     assert_ne!(fresh.rows, first.rows);
     assert_ne!(fresh.rows.iter().find(|row| row.name == root_a).unwrap().hash,
         first.rows.iter().find(|row| row.name == root_a).unwrap().hash);
     assert_eq!(calls(), (2, 2));
+    assert_eq!(builds(), 2);
+}
 
-    assert_eq!(runner.builds_from(&case, root_a), Some(true));
-    assert_eq!(calls(), (2, 2));
+#[test]
+fn a_changed_file_during_a_run_is_built_again_for_the_next_run() {
+    let tmp = tempfile::tempdir().unwrap();
+    let top = tmp.path().canonicalize().unwrap();
+    let root = "app/Tests/ATests/A.swift";
+    let tracked = tree(&top, &[("app/Package.swift", "package\n"), (root, "test A\n")]);
+    let described = r#"{"dependencies": [], "products": [], "targets": [
+        {"c99name": "ATests", "name": "ATests", "path": "Tests/ATests", "sources": ["A.swift"], "type": "test"}]}"#;
+    let dumped = r#"{"dependencies": [], "products": [], "targets": [
+        {"name": "ATests", "type": "test", "path": "Tests/ATests", "exclude": [], "dependencies": []}]}"#;
+    let (program, log) = driver(&top, &[Answer { root: "app", described: Some(described.into()), dumped: Some(dumped.into()) }],
+        "ATests.ATests/testA\n",
+        "if [ ! -f ../fake-swift/changed ]; then echo changed > Tests/ATests/A.swift; touch ../fake-swift/changed; fi\necho \"Test Case '-[ATests.ATests testA]' passed (0.001 seconds).\"\nexit 0\n");
+    let (runner_config, jin) = config(&["app"], &program);
+    let state = top.join("state");
+    let evaluator = Evaluator::new(&top).excluding(state.clone());
+    let ctx = Execution { config: &jin, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None };
+    let ting = CountingTing::default();
+    let runner = Swift::new(ctx, Some(&ting), 1);
+    let id = "r:app/Tests/ATests/A.swift::ATests.ATests/testA";
+    assert_eq!(runner.list(&runner_config, root).unwrap().tests, [id]);
+    let case = TestCase::parse(id, &runner_config).unwrap();
+    let builds = || fs::read_to_string(&log).unwrap().lines().filter(|line| line.contains(" build --build-tests")).count();
     assert!(matches!(runner.run_file(&[&case]), Err(RunError::Pending { tree_changed: true, .. })));
-    assert_eq!(runner.list(&runner_config, root_a).unwrap().tests, [id_a]);
-    assert_eq!(calls(), (3, 3));
+    assert_eq!(builds(), 1);
+    let runs = runner.run_file(&[&case]);
+    assert_eq!(builds(), 2);
+    let runs = runs.unwrap();
+    assert_eq!(runs.len(), 1);
+    assert_eq!(runs[0].outcome, "pass");
 }
 
 #[test]

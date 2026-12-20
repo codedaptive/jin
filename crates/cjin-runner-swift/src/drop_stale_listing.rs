@@ -10,6 +10,7 @@ impl Swift<'_> {
         }
         self.packages.lock().unwrap_or_else(|e| e.into_inner()).remove(&package.root);
         self.listings.lock().unwrap_or_else(|e| e.into_inner()).remove(&package.root);
+        self.built.lock().unwrap_or_else(|e| e.into_inner()).remove(&package.root);
         self.covers.lock().unwrap_or_else(|e| e.into_inner()).retain(|(root, _), _| root != &package.root);
         let folders: std::collections::BTreeSet<_> = package.targets.iter().filter(|t| t.test)
             .map(|t| t.folder.as_str()).collect();
