@@ -11,7 +11,7 @@ mod holding_root;
 #[cfg(test)]
 mod holding_root_tests;
 use collection::collection;
-use failed::Failed;
+mod failure_message;
 use holding_root::holding_root;
 use cjin_cases::{RunnerConfig, TestCase, TestKind};
 use cjin_execution::{begin, execute, Command, Execution};
@@ -89,10 +89,10 @@ impl Pytest<'_> {
         let tests: Vec<_> = nodes.into_iter().map(|node| format!("{}:{node}", runner.name)).collect();
         let mut rows = Vec::new();
         ctx.register_utilities(&mut run, &mut rows);
+        let unseen = !run.unseen.is_empty();
         let met = cjin_execution::take_protected(&mut run.unseen);
         self.protected.lock().unwrap_or_else(|e| e.into_inner()).extend(met);
-        let unseen = !run.unseen.is_empty();
-        if unseen {
+        if !run.unseen.is_empty() {
             self.notes.lock().unwrap_or_else(|e| e.into_inner()).insert(format!(
                 "the tracer could not see {} while listing {root}.", run.unseen.join(", ")
             ));
@@ -101,26 +101,18 @@ impl Pytest<'_> {
         let untracked = !read.untracked.is_empty();
         rows.extend(listing_reads::listing_reads(read, &|file| ctx.evaluator.now(cjin_rows::WT, file)));
         rows.extend(ctx.evaluator.list_rows(root));
-        let session = run.output.lines().filter_map(|line| line.strip_prefix("CJIN_ENV "))
-            .try_for_each(|data| session_rows(ctx, data, &mut rows));
+        let mut environment = run.output.lines().filter_map(|line| line.strip_prefix("CJIN_ENV ")).peekable();
+        let exited = run.code.is_some() && environment.peek().is_some();
+        let session = environment.try_for_each(|data| session_rows(ctx, data, &mut rows));
         rows.extend(carried);
         rows.push(ctx.evaluator.now(DECL, "platform"));
-        let message = match (reports, &session) {
-            (Err(Failed::Exit), _) => {
-                let tail: Vec<_> = run.output.lines().rev().take(20).collect();
-                format!("Listing {root} failed ({}):\n{}", run.why, tail.into_iter().rev().collect::<Vec<_>>().join("\n"))
-            }
-            (Err(Failed::Incomplete), _) => format!("incomplete pytest listing for {root}."),
-            (Ok(_), Err(message)) => message.clone(),
-            (Ok(files), Ok(())) if allow_uncollected || files.is_empty() => {
-                let discovery = Discovery { rows, tests, ignored: vec![], needs_features: Vec::new() };
-                return Ok((discovery, files));
-            }
-            (Ok(files), Ok(())) => files.into_iter().map(|file| {
-                format!("Listing {root}: pytest could not collect {}:\n{}", file.path, file.output)
-            }).collect::<Vec<_>>().join("\n"),
+        let message = match failure_message::failure_message(
+            root, &run.why, &run.output, reports, &session, allow_uncollected,
+        ) {
+            Ok(files) => return Ok((Discovery { rows, tests, ignored: vec![], needs_features: Vec::new() }, files)),
+            Err(message) => message,
         };
-        let reads = kept_reads::kept_reads(session.ok().map(|_| rows), run.code.is_some(), unseen, untracked);
+        let reads = kept_reads::kept_reads(session.ok().map(|_| rows), exited, unseen, untracked);
         Err(ListingError::Pending { message, tracer_fault: false, tests, reads })
     }
 }
