@@ -43,6 +43,15 @@ esac
                 assert_eq!(diagnostics[0].contains("run fresh"), stringify!($name) == "prove_plan", "{stderr}");
                 assert!(!diagnostics[0].contains("runs fresh"), "{stderr}");
                 assert!(diagnostics[0].contains(&format!("): {}, and this call saves nothing to it.", $meaning)), "{stderr}");
+                if stringify!($name) == "tests_for" {
+                    assert!(out.stdout.is_empty(), "{out:?}");
+                    assert_eq!(stderr.lines().filter(|line| *line == "1 file left out because Jin could not use its store; the same command checks it again").count(), 1, "{stderr}");
+                }
+                if stringify!($name) == "tests_for_json" {
+                    let value: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+                    assert_eq!(value["tests"], serde_json::json!([]));
+                    assert_eq!(value["not_known"], serde_json::json!([{"path":"crates/cjin/Cargo.toml","reason":"store-unusable"}]));
+                }
                 assert_eq!(fs::read(&path).unwrap(), before);
             }
         )+
@@ -53,6 +62,7 @@ esac
 unusable_store_cases! {
     show: (["show"].as_slice(), 0, ZONELESS, "it cannot show the findings and results the store holds"),
     tests_for: (["tests-for", "crates/cjin/Cargo.toml"].as_slice(), 0, ZONELESS, "it cannot name the tests the store records for these files"),
+    tests_for_json: (["tests-for", "crates/cjin/Cargo.toml", "--json"].as_slice(), 0, ZONELESS, "it cannot name the tests the store records for these files"),
     proven: (["proven", "--level", "zut"].as_slice(), 1, ZONELESS, "it cannot answer from the receipts the store holds"),
     prove_plan: (["prove", "--level", "zut", "--plan", "--full", "--because", "x", "--zone", "store"].as_slice(), 0, STORE_ZONE, "the tests it would have answered for run fresh"),
     forget: (["forget", "p:missing", "--because", "x"].as_slice(), 0, ZONELESS, "it cannot clear the results the store holds"),

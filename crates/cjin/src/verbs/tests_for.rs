@@ -1,5 +1,9 @@
+use super::file_reads::FileReads;
 use super::level_filter::level_filter;
+use super::not_known::NotKnown;
+use super::read_files::read_files;
 use super::stored_place::stored_place;
+use super::tests_for_said::tests_for_said;
 use crate::missing_reads::MissingReads;
 use crate::store_call::{CallKind, StoreCall};
 use crate::on_unusable::OnUnusable;
@@ -17,62 +21,60 @@ pub(crate) fn tests_for(args: &[String]) -> i32 {
     let files: Vec<_> = args.iter().enumerate()
         .filter(|(at, a)| !a.starts_with("--") && !(*at > 0 && args[at - 1] == "--level")).map(|(_, a)| a).collect();
     match lookup(&files, level.as_deref()) {
-        Ok((tests, unknown)) => {
-            match unknown {
-                0 => {}
-                1 => eprintln!("1 test left out: its file is not known until a prove stores it."),
-                n => eprintln!("{n} tests left out: their files are not known until a prove stores them."),
+        Ok((tests, not_known, unplaced)) => {
+            let (text, lines) = tests_for_said(&tests, &not_known, unplaced, json_out);
+            for line in lines {
+                eprintln!("{line}");
             }
-            let text = if json_out {
-                format!("{}\n", json!({"version": 1, "tests": tests}))
-            } else {
-                tests.iter().map(|t| {
-                    format!(
-                        "{} {} {}\n",
-                        t["file"].as_str().unwrap_or(""),
-                        t["outcome"].as_str().unwrap_or(""),
-                        t["test"].as_str().unwrap_or("")
-                    )
-                }).collect::<String>()
-            };
             crate::answer::answer(&text, 0)
         }
         Err(e) => super::problem(Default::default(), &e, json_out, true),
     }
 }
 
-fn lookup(files: &[&String], level: Option<&str>) -> Result<(Vec<Value>, usize), String> {
+type Lookup = Result<(Vec<Value>, Vec<NotKnown>, usize), String>;
+
+fn lookup(files: &[&String], level: Option<&str>) -> Lookup {
     let ctx = crate::context::open_context(false)?;
     let config = &ctx.config;
     let keep = level_filter(&config.levels, level)?;
     let call = StoreCall::new(CallKind::TestsFor);
-    with_store(&ctx, OpenMode::ReadOnly, &call, OnUnusable::Empty, &mut |db| {
-        let mut stored = Vec::new();
-        let mut seen = BTreeSet::new();
-        for file in files {
+    with_store(&ctx, OpenMode::ReadOnly, &call, OnUnusable::Refuse, &mut |db| {
+        let rows: Vec<_> = files.iter().map(|file| {
             let row = ctx.evaluator.now(WT, file.trim_start_matches("./"));
-            for (test, key) in db.tests_for_paths(&row.name, Some(&row.hash))? {
-                if seen.insert((row.name.clone(), test.clone())) {
-                    stored.push((row.name.clone(), test, key));
-                }
-            }
-        }
-        if stored.is_empty() {
-            return Ok((Vec::new(), 0));
-        }
+            (row.name, row.hash)
+        }).collect();
         let ting = cjin_ting_cli::CliTing::from_env(&ctx.repo.top);
         let reads = MissingReads::new(db, &call);
         let events = |_| (Default::default(), false);
         let runners = crate::runners::Runners::new(&ctx, &ctx.evaluator, &reads, &events, &ting, 1, true);
-        let mut known = BTreeMap::new();
-        let ids = stored.iter().map(|(_, test, _)| test).collect::<BTreeSet<_>>();
+        let mut placements = BTreeMap::new();
+        let mut observations = BTreeMap::new();
+        let FileReads { stored, not_known } = read_files(db, &rows, &call, &mut |entries| {
+            let mut fresh = Vec::new();
+            for (test, _) in entries {
+                if placements.contains_key(test) {
+                    continue;
+                }
+                let place = stored_place(&config.runners, &runners, test)?;
+                if call.unusable() {
+                    return Ok(());
+                }
+                fresh.push(test.clone());
+                placements.insert(test.clone(), place);
+            }
+            if !fresh.is_empty() {
+                observations.extend(db.observations_of(&fresh)?);
+            }
+            Ok(())
+        })?;
+        let ids: BTreeSet<_> = stored.iter().map(|(_, test, _)| test).collect();
         let count = ids.len();
-        for test in ids {
-            let Some((file, product)) = stored_place(&config.runners, &runners, test)? else { continue };
-            known.insert(test.clone(), (file, product));
-        }
+        let known: BTreeMap<_, _> = ids.into_iter().filter_map(|test| {
+            placements.remove(test)?.map(|place| (test.clone(), place))
+        }).collect();
         if known.is_empty() {
-            return Ok((Vec::new(), count));
+            return Ok((Vec::new(), not_known, count));
         }
         let paths: BTreeSet<_> = known.values().map(|(file, _)| file.clone()).collect();
         let mut declared = BTreeMap::new();
@@ -85,20 +87,18 @@ fn lookup(files: &[&String], level: Option<&str>) -> Result<(Vec<Value>, usize),
         }
         let paths: Vec<_> = paths.into_iter().collect();
         let tree = Tree::build(&config.levels, &config.zones, &paths);
-        let mut tests = Vec::new();
-        for (file, test, key) in stored {
-            let Some((path, product)) = known.get(&test) else { continue };
+        let tests = stored.into_iter().filter_map(|(file, test, key)| {
+            let (path, product) = known.get(&test)?;
             let levels = file_levels(&tree, declared.get(path).map(String::as_str), path, *product, config.levels.first());
             if levels.is_empty() || !keep(&levels) {
-                continue;
+                return None;
             }
-            let observations = db.observations_of(std::slice::from_ref(&test))?;
             let newest = observations.get(&(test.clone(), key)).and_then(|o| o.last().cloned());
             let (id, outcome) = newest.map_or((String::new(), "none".to_string()), |o| (o.id, o.outcome));
-            tests.push(json!({"test": test, "file": file, "level": levels[0], "levels": levels,
-                "result_id": id, "outcome": outcome, "time": 0}));
-        }
-        Ok((tests, count - known.len()))
+            Some(json!({"test": test, "file": file, "level": levels[0], "levels": levels,
+                "result_id": id, "outcome": outcome, "time": 0}))
+        }).collect();
+        Ok((tests, not_known, count - known.len()))
     })
 }
 
