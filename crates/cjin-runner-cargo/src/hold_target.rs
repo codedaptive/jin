@@ -8,7 +8,6 @@ impl Cargo<'_> {
         let mut slots = self.slot.lock().unwrap_or_else(|e| e.into_inner());
         let top = self.ctx.evaluator.top();
         super::sweep_work::sweep_work(self.ctx.state);
-        super::sweep_bin::sweep_bin(&self.ctx.state.join("bin"));
         let base = super::work_folder::work_folder(self.ctx.state, top, &workspace);
         let mut dir = slots.get(&workspace).unwrap_or(&base).clone();
         for n in 1.. {

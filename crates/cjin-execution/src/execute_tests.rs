@@ -140,28 +140,25 @@ fn execute_carries_and_inherits_caller_env() {
 #[test]
 fn execute_refuses_a_run_whose_declared_outside_file_changed() {
     const MODEL: &str = "/outside/model.bin";
-    const DATA: &str = "/outside/data";
     const LIB: &str = "/elsewhere/lib.dylib";
     let mut mismatches = Vec::new();
     const LOCK: &str = "Cargo.lock";
     const DECLARED_LOCK: &str = "decl/Cargo.lock";
     for (label, reads, changed, unseen, tracked, pending) in [
-        ("edited", vec![Row::new(OUT, MODEL, "fixed")], &[MODEL][..], vec![], vec![], true),
-        ("both edited", vec![Row::new(OUT, MODEL, "fixed"), Row::new(OUT, DATA, "fixed")],
-            &[MODEL, DATA], vec![], vec![], true),
-        ("created", vec![Row::new(OUT, MODEL, ABSENT)], &[MODEL], vec![], vec![], true),
-        ("unchanged", vec![Row::new(OUT, MODEL, "fixed")], &[], vec![], vec![], false),
-        ("undeclared read", vec![Row::new(OUT, LIB, "fixed")], &[LIB], vec![], vec![], false),
-        ("compiler", vec![], &["/usr/bin/cc"], vec!["/usr/bin/cc (Protected)".into()], vec![], false),
-        ("utility", vec![], &["/usr/bin/true"], vec!["/usr/bin/true (Protected)".into()], vec![], false),
-        ("tracked lock gone", vec![Row::new(WT, LOCK, "older")], &[LOCK], vec![], vec![LOCK], false),
-        ("untracked lock gone", vec![Row::new(WT, LOCK, "older")], &[LOCK], vec![], vec![], true),
-        ("declared tracked lock gone", vec![Row::new(WT, DECLARED_LOCK, "older")], &[DECLARED_LOCK], vec![],
+        ("edited", vec![Row::new(OUT, MODEL, "fixed")], Some(MODEL), vec![], vec![], true),
+        ("created", vec![Row::new(OUT, MODEL, ABSENT)], Some(MODEL), vec![], vec![], true),
+        ("unchanged", vec![Row::new(OUT, MODEL, "fixed")], None, vec![], vec![], false),
+        ("undeclared read", vec![Row::new(OUT, LIB, "fixed")], Some(LIB), vec![], vec![], false),
+        ("compiler", vec![], Some("/usr/bin/cc"), vec!["/usr/bin/cc (Protected)".into()], vec![], false),
+        ("utility", vec![], Some("/usr/bin/true"), vec!["/usr/bin/true (Protected)".into()], vec![], false),
+        ("tracked lock gone", vec![Row::new(WT, LOCK, "older")], Some(LOCK), vec![], vec![LOCK], false),
+        ("untracked lock gone", vec![Row::new(WT, LOCK, "older")], Some(LOCK), vec![], vec![], true),
+        ("declared tracked lock gone", vec![Row::new(WT, DECLARED_LOCK, "older")], Some(DECLARED_LOCK), vec![],
             vec![DECLARED_LOCK], true),
     ] {
         let source = Source {
             top: "/repo".into(), declared: vec!["/outside".into(), "/repo/decl/Cargo.lock".into()], reads,
-            changed: changed.iter().copied().map(str::to_owned).collect(), ..Default::default()
+            changed: changed.into_iter().map(str::to_owned).collect(), ..Default::default()
         };
         let tracer = Fake::new([Traced {
             code: Some(0), output: "1 passed in 0.01s".into(), unseen, ..Default::default()
@@ -181,7 +178,6 @@ fn execute_refuses_a_run_whose_declared_outside_file_changed() {
         };
         match execute(&ctx, &case, SystemTime::UNIX_EPOCH, command, |_| Ok(()), &|_| {}, &|_| {}, &|_| {}) {
             Err(refused) if pending => {
-                assert_eq!(refused.changed, changed, "{label}");
                 assert!(matches!(refused.error, RunError::Pending { tree_changed: true, retry_on_change: None, .. }),
                     "{label}: {:?}", refused.error);
             }
@@ -338,7 +334,6 @@ fn execute_keeps_results_beside_a_tracer_fault_and_holds_only_on_edit() {
         ("fail", 1, "1 failed in 0.01s"),
         ("error", 1, "1 error in 0.01s"),
         ("edited", 0, "1 passed in 0.01s"),
-        ("edited fail", 1, "1 failed in 0.01s"),
         ("unseen pass", 0, "1 passed in 0.01s"),
         ("unseen fail", 1, "1 failed in 0.01s"),
         ("unseen error", 1, "1 error in 0.01s"),
@@ -349,20 +344,18 @@ fn execute_keeps_results_beside_a_tracer_fault_and_holds_only_on_edit() {
                 ..Default::default()
             };
             let (result, named, faults) = classify_run(1, Some(code), output, vec![], trace, |inputs| {
-                if label.starts_with("edited") { *inputs.changed = Some("src/x.py".into()); }
+                if label == "edited" { *inputs.changed = Some("src/x.py".into()); }
                 Ok(())
             });
             assert!(named.is_empty(), "{label}: {named:?}");
-            if label.starts_with("edited") {
-                let refused = result.as_ref().unwrap_err();
-                assert!(matches!(&refused.error, RunError::Pending {
+            let result = result.as_ref().map_err(|refused| &refused.error);
+            if label == "edited" {
+                assert!(matches!(result, Err(RunError::Pending {
                     tree_changed: true, tracer_fault: false, retry_on_change: None, message, ..
-                } if message == &cjin_rows::changed_while("src/x.py", "p:test")), "{label}: {:?}", refused.error);
-                assert_eq!(refused.output, output, "{label}");
-                assert_eq!(refused.changed, ["src/x.py"], "{label}");
+                }) if message == &cjin_rows::changed_while("src/x.py", "p:test")), "{label}: {result:?}");
                 return;
             }
-            let run = result.as_ref().map_err(|refused| &refused.error).unwrap();
+            let run = result.unwrap();
             if let Some(expected) = label.strip_prefix("unseen ") {
                 assert_eq!(run.outcome, expected, "{label}");
                 for (kind, file) in [

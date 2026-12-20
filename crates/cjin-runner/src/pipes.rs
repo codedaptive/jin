@@ -10,6 +10,10 @@ pub struct Pipes {
 }
 
 impl Pipes {
+    pub fn merged(pipe: impl Read + Send + 'static) -> Pipes {
+        Pipes { read: vec![reader(pipe)] }
+    }
+
     pub fn take(child: &mut Child) -> Pipes {
         let empty = || (std::sync::Arc::new(std::sync::Mutex::new(Vec::new())), std::thread::spawn(|| {}));
         let out = child.stdout.take().map_or_else(empty, reader);

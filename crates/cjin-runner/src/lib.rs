@@ -49,6 +49,8 @@ mod held_open;
 #[cfg(test)]
 mod held_open_tests;
 mod pipes;
+#[cfg(test)]
+mod pipes_tests;
 mod run_bounded;
 mod take_held_open_line;
 mod family;
@@ -66,6 +68,7 @@ mod slow_test;
 pub use slow_test::slow_test;
 mod test_deadline;
 pub use test_deadline::test_deadline;
+mod merged;
 mod arg_max;
 pub use arg_max::arg_max;
 mod names_per_list;
@@ -87,6 +90,7 @@ pub use held_open::held_open;
 pub use pipes::Pipes;
 pub use run_bounded::run_bounded;
 pub use take_held_open_line::take_held_open_line;
+pub use merged::run_bounded_merged;
 pub use limits::{
     bound_invocation, build_limit, deadline, note_run_end, past_limit, request_stop, runs_ended, stop_due,
     stop_requested, stopped_at_bound, test_limit, STOP_GRACE,

@@ -79,11 +79,6 @@ impl Cargo<'_> {
             builds.remove(r);
         }
         drop(builds);
-        let mut doc_builds = self.doc_builds.lock().unwrap_or_else(|e| e.into_inner());
-        for r in &roots {
-            doc_builds.remove(r);
-        }
-        drop(doc_builds);
         self.prebuild_roots(roots, "build-timeout");
         let builds = self.builds.lock().unwrap_or_else(|e| e.into_inner());
         for program in programs {

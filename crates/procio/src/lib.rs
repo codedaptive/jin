@@ -146,7 +146,6 @@ mod stop_requests;
 mod told_stop;
 #[cfg(unix)]
 mod stop_tree;
-mod temp_folder;
 // The unix watch loops (`watch_run`, and Linux's `trace::linux::watch_traced`) share the tick.
 #[cfg(unix)]
 mod tick;
@@ -215,7 +214,6 @@ pub use runs_ended::runs_ended;
 pub use stop_due::stop_due;
 pub use stop_grace::STOP_GRACE;
 pub use stop_requested::stop_requested;
-pub use temp_folder::temp_folder;
 pub use told_stop::ToldStop;
 pub use traced_run::TracedRun;
 pub use under_protected_folder::under_protected_folder;

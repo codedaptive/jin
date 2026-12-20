@@ -21,7 +21,7 @@ impl TestBuilds {
         let empty = fs::read_dir(&path).map_err(error)?.all(|e| e.is_ok_and(|f| f.file_name() == ".cjin-lock"));
         let origin = if empty { self.fill(root, &path).map_err(error)? } else { None };
         let started = started_line(shown(root), self.base.as_deref(), origin.as_ref().map(|r| r.commit.as_str()), empty);
-        slots.insert(root.into(), Slot { path: path.clone(), _lock: lock, started, origin, pending: None });
+        slots.insert(root.into(), Slot { path: path.clone(), _lock: lock, started, origin });
         Ok(path)
     }
 }
@@ -30,11 +30,9 @@ fn acquire(package: &Path) -> io::Result<(PathBuf, HeldLock)> {
     for n in 0.. {
         let path = package.join(n.to_string());
         fs::create_dir_all(&path)?;
-        let lock_path = path.join(".cjin-lock");
-        let file = fs::File::options().create(true).truncate(false).read(true).write(true).open(&lock_path)?;
-        match HeldLock::try_hold(file.try_clone()?) {
-            Ok(lock) if crate::still_locked::still_locked(&lock_path, &file) => return Ok((path, lock)),
-            Ok(_) => continue,
+        let file = fs::File::options().create(true).truncate(false).read(true).write(true).open(path.join(".cjin-lock"))?;
+        match HeldLock::try_hold(file) {
+            Ok(lock) => return Ok((path, lock)),
             Err(fs::TryLockError::WouldBlock) => continue,
             Err(fs::TryLockError::Error(e)) => return Err(e),
         }

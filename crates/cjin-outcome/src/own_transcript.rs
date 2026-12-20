@@ -8,7 +8,7 @@ pub(crate) fn own_transcript(output: &str) -> String {
     while let Some(raw) = lines.next() {
         for part in split_glued(raw) {
             let line = plain(part);
-            if !keep(&line, &mut depth, &mut lines) {
+            if !keep(&line, &mut depth) {
                 continue;
             }
             append(&mut own, &line, &mut pending);
@@ -108,32 +108,8 @@ fn quoted_marker(line: &str, children: usize) -> bool {
     (children > 0 && header(line)) || (line.starts_with("test ") && line.contains(" ..."))
 }
 
-fn skip_cut_off_child(lines: &mut std::str::Lines<'_>, depth: usize) -> bool {
-    let mut after = lines.clone();
-    while after.clone().next().is_some_and(|line| {
-        !status(line) && !line.starts_with("test result: ") && line != "failures:" && !header(line) && !running(line)
-    }) {
-        after.next();
-    }
-    if !after.clone().next().is_some_and(status) {
-        return false;
-    }
-    let mut summaries = after.clone().take_while(|line| {
-        let line = line.trim_start();
-        !line.starts_with("Running ") && !line.starts_with("Doc-tests ")
-    }).filter(|line| line.starts_with("test result: "));
-    if summaries.nth(depth).is_some() {
-        return false;
-    }
-    *lines = after;
-    true
-}
-
-fn keep(line: &str, depth: &mut usize, lines: &mut std::str::Lines<'_>) -> bool {
+fn keep(line: &str, depth: &mut usize) -> bool {
     if running(line) {
-        if *depth > 0 && skip_cut_off_child(lines, *depth) {
-            return false;
-        }
         *depth += 1;
     } else if line.starts_with("test result: ") && *depth > 0 {
         *depth -= 1;

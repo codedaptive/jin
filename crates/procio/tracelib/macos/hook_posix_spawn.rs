@@ -20,6 +20,10 @@ pub(crate) unsafe extern "C" fn hook_posix_spawn(
     quietly(|| {
         let Some(config) = current_config() else { return };
         traced = traced_envp(config, envp);
+        if traced.is_some() {
+            let folder = crate::start_folder::start_folder(actions);
+            crate::record_args::record_args(config, path, argv, folder.as_deref());
+        }
     });
     let env = traced.as_ref().map_or(envp, |(_, pointers)| pointers.as_ptr());
     let mut own = 0;
@@ -33,8 +37,6 @@ pub(crate) unsafe extern "C" fn hook_posix_spawn(
         quietly(|| {
             if let Some(config) = current_config() {
                 record_exec(config, started as u32, path);
-                let folder = crate::start_folder::start_folder(actions);
-                crate::record_args::record_args(config, path, argv, folder.as_deref());
                 // SAFETY: a successful spawn used this NUL-terminated path, still alive here.
                 let image = unsafe { std::ffi::CStr::from_ptr(path) };
                 crate::await_start::await_start(config, started as u32, image);

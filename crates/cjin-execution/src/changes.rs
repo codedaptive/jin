@@ -11,10 +11,10 @@ pub(super) fn edited(
     outputs: &BTreeSet<String>,
     run: &cjin_tracer::Traced,
     started: SystemTime,
-) -> Vec<String> {
+) -> Option<String> {
     let (mut events, lost) = ctx.events.map(|since| since(started)).unwrap_or_default();
     if lost {
-        return vec![LOST.into()];
+        return Some(LOST.into());
     }
     let mut parents: BTreeSet<_> = outputs.iter().map(|name| parent(name).to_owned()).collect();
     for path in run.created.iter().chain(&run.writes) {
@@ -34,8 +34,7 @@ pub(super) fn edited(
     let directory = |name: &str| parents.contains(name) && !ctx.tracked.contains(name)
         && ctx.evaluator.now(STAT, name).hash == cjin_rows::DIRECTORY;
     events.retain(|name| !outputs.contains(name) && !directory(name));
-    let mut seen = BTreeSet::new();
-    inputs.iter().filter_map(|row| {
+    inputs.iter().find_map(|row| {
         match row.kind.as_str() {
             OUT if ctx.evaluator.declared_outside(std::path::Path::new(&row.name)) => {}
             WT | STAT if cjin_rows::settled(row) && ctx.tracked.contains(&row.name)
@@ -53,7 +52,7 @@ pub(super) fn edited(
             _ => return None,
         }
         ctx.evaluator.changed_since(std::slice::from_ref(row), started).map(|_| row.name.clone())
-    }).filter(|name| seen.insert(name.clone())).collect()
+    })
 }
 
 /// Match a whole path component so that similar package names still count.

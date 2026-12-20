@@ -2,7 +2,6 @@ mod cargo_failures;
 mod cargo_file;
 mod cargo_outcome;
 mod cargo_status;
-mod cargo_summary_matches;
 mod count_before;
 mod finished;
 mod own_transcript;

@@ -12,7 +12,6 @@ impl Cargo<'_> {
         let workspace = workspace_of(self, root);
         self.clean_packages(&workspace, &workspace.join("Cargo.toml").to_string_lossy(), &[name.to_owned()], reason)?;
         self.builds.lock().unwrap_or_else(|e| e.into_inner()).remove(root);
-        self.doc_builds.lock().unwrap_or_else(|e| e.into_inner()).remove(root);
         self.notes.lock().unwrap_or_else(|e| e.into_inner()).insert(format!(
             "cargo: the dep-info Cargo wrote for {what} was gone, so Jin built {root} again{} (rule 11.10).",
             if self.reads.is_some() { ", traced" } else { "" }

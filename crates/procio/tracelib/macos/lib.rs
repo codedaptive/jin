@@ -5,12 +5,15 @@ mod config;
 mod env_var;
 mod executable_path;
 mod hook_access;
+mod hook_addchdir;
+mod hook_addfchdir;
 mod hook_create;
+mod hook_destroy;
 mod hook_exec;
 mod hook_getattrlist;
+mod hook_init;
 mod hook_open;
 mod hook_posix_spawn;
-mod hook_spawn_folder;
 mod hook_stat;
 mod init;
 mod path_base;
@@ -24,20 +27,22 @@ mod record_args;
 mod record_bytes;
 mod record_exec;
 mod record_read;
+mod remember;
 mod report_fd;
 mod spawn_folders;
 mod start_folder;
 mod started_by_test;
 mod system_folders;
+mod slot;
 mod sys;
 #[path = "../../src/trace/macos/system_protects.rs"]
 mod system_protects;
 #[path = "../../src/trace/macos/trace_env.rs"]
 mod trace_env;
 mod traced_envp;
+mod write_read;
 mod write_record;
 
-/// One entry of dyld's interpose table: calls to `original` from other images go to `replacement`.
 #[repr(C)]
 struct Interpose {
     replacement: *const (),
@@ -48,19 +53,24 @@ struct Interpose {
 // threads is sound.
 unsafe impl Sync for Interpose {}
 
-/// dyld reads `__DATA,__interpose` of an inserted image and binds every other image's calls to each `original`
-/// to its `replacement`. The names bound on arm64 are the plain ones (`_stat`, not `_stat$INODE64`); the hook
-/// files pick the x86_64 names.
 #[used]
 #[link_section = "__DATA,__interpose"]
-static INTERPOSE: [Interpose; 18] = [
+static INTERPOSE: [Interpose; 20] = [
     Interpose {
-        replacement: hook_spawn_folder::hook_addchdir as *const (),
-        original: hook_spawn_folder::posix_spawn_file_actions_addchdir_np as *const (),
+        replacement: hook_addchdir::hook_addchdir as *const (),
+        original: hook_addchdir::posix_spawn_file_actions_addchdir_np as *const (),
     },
     Interpose {
-        replacement: hook_spawn_folder::hook_destroy as *const (),
-        original: hook_spawn_folder::posix_spawn_file_actions_destroy as *const (),
+        replacement: hook_addfchdir::hook_addfchdir as *const (),
+        original: hook_addfchdir::posix_spawn_file_actions_addfchdir_np as *const (),
+    },
+    Interpose {
+        replacement: hook_destroy::hook_destroy as *const (),
+        original: hook_destroy::posix_spawn_file_actions_destroy as *const (),
+    },
+    Interpose {
+        replacement: hook_init::hook_init as *const (),
+        original: hook_init::posix_spawn_file_actions_init as *const (),
     },
     Interpose { replacement: hook_create::hook_mkdir as *const (), original: hook_create::mkdir as *const () },
     Interpose { replacement: hook_create::hook_mkdirat as *const (), original: hook_create::mkdirat as *const () },

@@ -37,7 +37,7 @@ impl Artifacts {
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
                 Err(e) => return Err(format!("{}: {e}", binary.display())),
             };
-            let copy = validated_copy(runner, binary)?;
+            let copy = validated_copy(&runner.ctx, binary)?;
             self.staged.insert(binary.to_owned(), Harness { copy, compiled, built });
         }
         Ok(())
@@ -63,7 +63,7 @@ impl Artifacts {
         for (case, _) in cases {
             let TestKind::Cargo { root, kind, target, .. } = &case.kind else { continue };
             let Some(Ok(build)) = builds.get(root) else { continue };
-            if build.is_off(kind, target) || build.is_gone(kind, target) {
+            if build.is_off(kind, target) {
                 continue;
             }
             if runner.parallel.load(std::sync::atomic::Ordering::Relaxed) && kind != "doc" {
@@ -101,9 +101,6 @@ impl Artifacts {
                 "dropped {}: the required features of {root}'s {kind} target {target} are off by default, so it is not a test target of the run; nothing runs or is stored for it",
                 case.id,
             ) });
-        }
-        if build.is_gone(kind, target) {
-            return Err(RunError::gone(&case.id));
         }
         let binary = build.binary(root, kind, target)?;
         let missing = || Self::build_output_missing(binary, &build.target_dir);

@@ -1,5 +1,5 @@
 use crate::cargo_status::cargo_status;
-use crate::cargo_summary_matches::cargo_summary_matches;
+use crate::count_before::count_before;
 
 pub fn cargo_file(code: Option<i32>, output: &str, names: &[&str]) -> Option<Vec<(String, String)>> {
     let output = crate::own_transcript::own_transcript(output);
@@ -7,13 +7,12 @@ pub fn cargo_file(code: Option<i32>, output: &str, names: &[&str]) -> Option<Vec
     let mut failures = std::collections::BTreeMap::new();
     let mut active = None;
     let mut summary = None;
-    let mut lines = output.lines();
-    while let Some(line) = lines.next() {
+    for line in output.lines() {
         if let Some(result) = line.strip_prefix("test result: ") {
             if summary.replace(result).is_some() { return None; }
             active = None;
         } else if let Some((name, status)) = line.strip_prefix("test ").and_then(|s| s.split_once(" ... ")) {
-            if verdicts.insert(name, cargo_status(status, lines.clone())?.0).is_some() { return None; }
+            if verdicts.insert(name, cargo_status(status)?).is_some() { return None; }
         } else if let Some(name) = line.strip_prefix("---- ").and_then(|l| l.strip_suffix(" stdout ----")) {
             if failures.insert(name, String::new()).is_some() { return None; }
             active = Some(name);
@@ -42,6 +41,9 @@ pub fn cargo_file(code: Option<i32>, output: &str, names: &[&str]) -> Option<Vec
     }).collect()
 }
 
-#[cfg(test)]
-#[path = "cargo_file_tests.rs"]
-mod tests;
+fn cargo_summary_matches(code: Option<i32>, summary: &str, passed: usize, failed: usize) -> bool {
+    code == Some(if failed == 0 { 0 } else { 101 })
+        && count_before(summary, "passed") as usize == passed
+        && count_before(summary, "failed") as usize == failed
+        && summary.starts_with(if failed == 0 { "ok." } else { "FAILED." })
+}

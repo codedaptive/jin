@@ -1,6 +1,5 @@
 use super::{program_owner::program_owner, execute, Cargo, Command, RunError, TestCase, TestKind, TestRun};
-use super::kept_edited::kept_edited;
-use cjin_execution::Stop;
+use cjin_execution::{Refused, Stop};
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::time::SystemTime;
@@ -32,9 +31,6 @@ impl Cargo<'_> {
         let launched = PathBuf::from(&command.program);
         let mut named = Vec::new();
         let inputs_not_known = std::cell::Cell::new(false);
-        let note_fault = |fault: &str| {
-            self.notes.lock().unwrap_or_else(|e| e.into_inner()).insert(fault.to_owned());
-        };
         let mut run = execute(&self.ctx, case, started, command, |trace| {
             code = trace.code;
             stop = trace.stop;
@@ -60,7 +56,9 @@ impl Cargo<'_> {
         }, &|note| {
             self.notes.lock().unwrap_or_else(|e| e.into_inner()).insert(note.to_owned());
             inputs_not_known.set(true);
-        }, &note_fault).map_err(|refused| kept_edited(*refused, names, &note_fault))?;
+        }, &|fault| {
+            self.notes.lock().unwrap_or_else(|e| e.into_inner()).insert(fault.to_owned());
+        }).map_err(|refused| Refused::into_error(*refused))?;
         drop(shared);
         let new: BTreeSet<_> = used.difference(&known).cloned().collect();
         let TestKind::Cargo { root, .. } = &case.kind else { unreachable!() };
