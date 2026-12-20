@@ -76,7 +76,7 @@ pub fn discover_all<'a>(
                             continue;
                         }
                         Err(ListingError::Pending { message, mut tests, tracer_fault }) => {
-                            let actionable = !tracer_fault && !cjin_runner::at_bound(&message);
+                            let actionable = !tracer_fault;
                             let fault = message.strip_prefix("4:").filter(|_| actionable);
                             refused.failed.push(source.clone());
                             let stored = db.inventories_of(&source)?;

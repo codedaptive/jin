@@ -287,6 +287,13 @@ fn a_listing_that_fails_for_no_named_reason_is_a_build_failure() {
         repo.edit("a/src.py", "2");
         repo.edit("b/src.py", "2");
         let (report, proved) = repo.prove("zut", None, false, false);
+        if name == "bound cut" {
+            let error = proved.expect_err("a bound cut ends the call as a stop");
+            assert!(error.starts_with("a listing was stopped at the bound"), "{error}");
+            assert!(!report.build_failed, "{}", report.text());
+            assert_eq!(repo.store.latest_receipt("zone:a", "zut").unwrap(), None, "{name}: {}", report.text());
+            continue;
+        }
         assert!(proved.is_ok(), "{name}: {proved:?} {}", report.text());
         assert_eq!(report.exit, exit, "{name}: {}", report.text());
         if name == "timeout" {
