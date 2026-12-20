@@ -303,8 +303,8 @@ fn simultaneous_builds_place_one_whole_cache() {
 }
 
 #[test]
-fn build_removes_idle_working_folders() {
-    if rerun_with_cargo("build_removes_idle_working_folders") { return; }
+fn build_removes_idle_working_folders_and_copies() {
+    if rerun_with_cargo("build_removes_idle_working_folders_and_copies") { return; }
     let dir = tempfile::tempdir().unwrap();
     let (a, _, state, sha) = fixture(dir.path());
     let store = Memory::default();
@@ -312,10 +312,15 @@ fn build_removes_idle_working_folders() {
     fs::create_dir_all(&idle).unwrap();
     fs::write(idle.join(".cjin-folder"), a.to_str().unwrap()).unwrap();
     let lock = fs::File::create(idle.join(".cjin-lock")).unwrap();
+    let stale = state.join("bin/stale-0123456789abcdef");
+    fs::create_dir_all(stale.parent().unwrap()).unwrap();
+    let copy = fs::File::create(&stale).unwrap();
     let old = std::time::SystemTime::now() - Duration::from_secs(25 * 60 * 60);
     lock.set_modified(old).unwrap();
-    drop(lock);
+    copy.set_modified(old).unwrap();
+    drop((lock, copy));
     build(&a, &state, Some(&sha), Some(&store));
     assert!(!idle.exists(), "idle working folder remains");
+    assert!(!stale.exists(), "stale copy remains");
     assert_eq!(work_folders(&state, &a).len(), 1);
 }

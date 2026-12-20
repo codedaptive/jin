@@ -28,6 +28,7 @@ impl Cargo<'_> {
         writeln!(marker, "{}", top.display()).map_err(|e| e.to_string())?;
         marker.persist(dir.join(".cjin-folder")).map_err(|e| e.to_string())?;
         cjin_runner::bound_working(self.ctx.state, &dir);
+        cjin_runner::sweep_copies(&self.ctx.state.join("bin"));
         let mut held = (*meta).clone();
         held["target_directory"] = serde_json::Value::from(dir.to_string_lossy().as_ref());
         let held = std::sync::Arc::new(held);

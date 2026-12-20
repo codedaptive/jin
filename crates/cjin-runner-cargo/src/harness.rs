@@ -1,4 +1,3 @@
-//! A private test harness can run after another build replaces the shared target.
 use super::{artifacts::Artifacts, rows_from_dep_info, validated_copy, Cargo, CargoBuild, Row, RunError, TestCase, TestKind};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -6,15 +5,12 @@ use std::time::SystemTime;
 
 pub(super) struct Harness {
     copy: PathBuf,
+    _hold: std::fs::File,
     compiled: Option<Vec<Row>>,
     built: SystemTime,
 }
 
 impl CargoBuild {
-    /// The test binary of `<kind>/<target>` of package `root`. Before k13 a program's own tests had a library's ids
-    /// (`unit/<program>`): a `unit` target this build has no library harness of, but a program harness of that name,
-    /// is that program's (the k13 review: a test stored under its old id is neither lost nor run in another harness;
-    /// a library of the name keeps it).
     pub(super) fn binary(&self, root: &str, kind: &str, target: &str) -> Result<&Path, String> {
         self.binaries.get(&format!("{kind}/{target}"))
             .or_else(|| (kind == "unit").then(|| self.binaries.get(&format!("bin/{target}"))).flatten())
@@ -37,14 +33,12 @@ impl Artifacts {
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
                 Err(e) => return Err(format!("{}: {e}", binary.display())),
             };
-            let copy = validated_copy(&runner.ctx, binary)?;
-            self.staged.insert(binary.to_owned(), Harness { copy, compiled, built });
+            let (copy, _hold) = validated_copy(&runner.ctx, binary)?;
+            self.staged.insert(binary.to_owned(), Harness { copy, _hold, compiled, built });
         }
         Ok(())
     }
 
-    /// Only rustdoc and tests that may launch a workspace product still need shared files.
-    /// A first launch can cross package boundaries before it has a recorded producer.
     pub(super) fn stage_private(&mut self, runner: &Cargo, cases: &[(TestCase, Vec<String>)]) -> Result<BTreeSet<String>, String> {
         let mut exclusive = BTreeSet::new();
         if self.locks.is_empty() {

@@ -65,6 +65,20 @@ fn target_tmp_scratch_and_the_launched_copy_are_not_product_reads() {
 }
 
 #[test]
+fn two_calls_share_one_validated_copy() {
+    run_fixture(|runner, case, _, outside| {
+        for _ in 0..2 {
+            runner.run(case).unwrap();
+        }
+        let bin = outside.parent().unwrap().join("bin");
+        let copies: Vec<_> = fs::read_dir(&bin).unwrap().map(|entry| entry.unwrap().path())
+            .filter(|path| path.extension().is_none_or(|ext| ext != "partial"))
+            .collect();
+        assert_eq!(copies, [bin.join(format!("suite-a-{}", &cjin_rows::blob_id(b"built")[..16]))]);
+    }, |_, _, _, _, _| vec![Traced::default(), Traced::default()]);
+}
+
+#[test]
 fn prior_scratch_and_nonexclusive_writes_are_refused() {
     run_fixture(|runner, case, _, _| {
         for _ in 0..2 { local(runner.run(case), "did not attribute"); }
