@@ -90,7 +90,7 @@ impl Runner for Cargo<'_> {
         self.place(runner, &listed.tests, &compiled).map_err(|e| pending(e, Vec::new()))?;
         rows.extend(build_level_rows(ctx, root));
         rows.extend(ctx.evaluator.list_rows(root));
-        if listing_untracked(&mut rows, &build.untracked, ctx.tracked, ctx.evaluator) {
+        if listing_untracked(&mut rows, &build.untracked, ctx.tracked, ctx.evaluator) && self.ting_failed.get().is_none() {
             self.keep_places(root, &listed.tests, &rows).map_err(|e| pending(e, Vec::new()))?;
         }
         Ok((Discovery { rows, tests: listed.tests, ignored: listed.ignored, needs_features: Vec::new() }, listed.uncollected))

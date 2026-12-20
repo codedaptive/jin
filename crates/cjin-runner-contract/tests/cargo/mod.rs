@@ -11,6 +11,7 @@ mod required_features;
 mod review_k12;
 mod review_k13;
 mod untracked;
+mod zit_mounted;
 
 const DOC: &str = "r:sample/doc/lib::src/lib.rs - answer (line 1)";
 const ID: &str = "r:sample/unit/sample::one";
