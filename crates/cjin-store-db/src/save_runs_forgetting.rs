@@ -1,0 +1,51 @@
+use super::forget_keys::forget_keys;
+use super::predicates::{keys, new_id};
+use super::Database;
+use ccsrv_db::persistence_kit::RowStore;
+use ccsrv_db::DbError;
+use cjin_store::SavedRun;
+
+impl Database {
+    pub(super) fn save_runs_forgetting(
+        &self,
+        runs: &[SavedRun],
+        runner: &str,
+        tools: &[(String, String)],
+        forgets: &[(String, Vec<String>)],
+    ) -> Result<Vec<String>, String> {
+        self.marked()?;
+        let call = if forgets.is_empty() { "save_runs" } else { "save_runs_replacing" };
+        let forget = |store: &dyn RowStore| -> Result<(), DbError> {
+            for (test, keys) in forgets {
+                forget_keys(store, test, keys)?;
+            }
+            Ok(())
+        };
+        if runs.is_empty() {
+            if !forgets.is_empty() {
+                self.write(call, forget).map_err(|e| self.failure(call, e))?;
+            }
+            return Ok(vec![]);
+        }
+        let ids: Vec<_> = runs.iter().map(|_| new_id()).collect();
+        let identity = keys(&["test", "key"]);
+        let rows_of = || runs.iter().flat_map(|run| run.rows.iter().chain(run.group.into_iter().flat_map(|g| g.2))).cloned().collect();
+        let failed: Vec<&str> = runs.iter().filter(|run| {
+            let Ok(skipped) = cjin_rows::skip(run.outcome, || Ok::<_, std::convert::Infallible>([run.output]));
+            run.outcome != "pass" && !skipped
+        }).map(|run| run.test).collect();
+        self.publish(call, rows_of, |inputs| {
+            runs.iter().zip(&ids).map(|(run, id)| super::record::Record::prepare(run, id, inputs))
+                .collect::<Result<Vec<_>, _>>()
+        }, |store, records, replaced| {
+            forget(store)?;
+            let versions = super::version_set::version_set(store, runner, tools)?;
+            for record in records {
+                record.write(store, &identity, versions)?;
+            }
+            super::remove_standing_on::remove_standing_on(store, &failed)?;
+            super::sweep_sets::sweep_sets(store, replaced.iter().cloned().collect())
+        }).map_err(|e| self.failure(call, e))?;
+        Ok(ids)
+    }
+}

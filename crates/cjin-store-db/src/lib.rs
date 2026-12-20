@@ -36,6 +36,8 @@ mod next_position;
 mod record;
 mod receipts;
 mod observations;
+mod forget_keys;
+mod save_runs_forgetting;
 mod output_of;
 mod paths;
 mod predicates;

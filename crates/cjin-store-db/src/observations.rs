@@ -1,5 +1,6 @@
+use super::forget_keys::forget_keys;
 use super::output_of::output_of;
-use super::predicates::*;
+use super::predicates::eq;
 use super::Database;
 use ccsrv_db::int_of;
 use ccsrv_db::text_of;
@@ -59,38 +60,15 @@ impl Observations for Database {
     }
 
     fn save_runs_made_with(&self, runs: &[SavedRun], runner: &str, tools: &[(String, String)]) -> Result<Vec<String>, String> {
-        self.marked()?;
-        if runs.is_empty() { return Ok(vec![]); }
-        let ids: Vec<_> = runs.iter().map(|_| new_id()).collect();
-        let identity = keys(&["test", "key"]);
-        let rows_of = || runs.iter().flat_map(|run| run.rows.iter().chain(run.group.into_iter().flat_map(|g| g.2))).cloned().collect();
-        let failed: Vec<&str> = runs.iter().filter(|run| {
-            let Ok(skipped) = cjin_rows::skip(run.outcome, || Ok::<_, std::convert::Infallible>([run.output]));
-            run.outcome != "pass" && !skipped
-        }).map(|run| run.test).collect();
-        self.publish("save_runs", rows_of, |inputs| {
-            runs.iter().zip(&ids).map(|(run, id)| super::record::Record::prepare(run, id, inputs))
-                .collect::<Result<Vec<_>, _>>()
-        }, |store, records, replaced| {
-            let versions = super::version_set::version_set(store, runner, tools)?;
-            for record in records {
-                record.write(store, &identity, versions)?;
-            }
-            super::remove_standing_on::remove_standing_on(store, &failed)?;
-            super::sweep_sets::sweep_sets(store, replaced.iter().cloned().collect())
-        }).map_err(|e| self.failure("save_runs", e))?;
-        Ok(ids)
+        self.save_runs_forgetting(runs, runner, tools, &[])
+    }
+
+    fn save_runs_replacing(&self, runs: &[SavedRun], replaced: &[(String, Vec<String>)]) -> Result<Vec<String>, String> {
+        self.save_runs_forgetting(runs, "", &[], replaced)
     }
 
     fn forget_test(&self, test: &str, keys: &[String]) -> Result<usize, String> {
-        self.write("forget_test", |store| {
-                let mut count = 0;
-                for key in keys {
-                    let which = all_eq("observations", &[("test", test), ("key", key)]);
-                    count += store.update("observations", values(&[], &[("forgotten", 1)]), &which).map_err(Db::kit)?;
-                }
-                Ok(count)
-            })
+        self.write("forget_test", |store| forget_keys(store, test, keys))
             .map_err(|e| self.failure("forget_test", e))
     }
 }
