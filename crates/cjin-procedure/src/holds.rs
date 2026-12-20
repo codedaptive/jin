@@ -6,17 +6,22 @@ use cjin_store::Receipt;
 use std::collections::HashSet;
 
 fn missing_result(missing: &MissingStore, receipt: &Receipt) -> Option<String> {
+    unstored(missing, receipt).first()
+        .map(|test| format!("the result it holds for {test} is no longer stored"))
+}
+
+pub(crate) fn unstored(missing: &MissingStore, receipt: &Receipt) -> Vec<String> {
     if receipt.tests.is_empty() {
-        return None;
+        return Vec::new();
     }
     let tests: Vec<_> = receipt.tests.iter().map(|held| held.test.clone()).collect();
-    let observations = missing.observations_checked(&tests)?;
+    let Some(observations) = missing.observations_checked(&tests) else { return Vec::new() };
     let stored: HashSet<_> = observations.iter().flat_map(|((test, _), records)| {
         records.iter().map(move |record| (test, &record.id))
     }).collect();
     receipt.tests.iter()
-        .find(|held| !held.result.is_empty() && !stored.contains(&(&held.test, &held.result)))
-        .map(|held| format!("the result it holds for {} is no longer stored", held.test))
+        .filter(|held| !held.result.is_empty() && !stored.contains(&(&held.test, &held.result)))
+        .map(|held| held.test.clone()).collect()
 }
 
 pub(crate) fn broken(world: &World, missing: &MissingStore, receipt: &Receipt) -> Result<Option<String>, String> {

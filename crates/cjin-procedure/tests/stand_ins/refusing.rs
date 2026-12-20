@@ -120,6 +120,10 @@ impl Observations for Refusing<'_> {
         check_unusable!(self);
         self.0.forget_test(test, keys)
     }
+    fn forget_passes(&self, tests: &[(String, Vec<String>)]) -> Result<usize, String> {
+        check_unusable!(self);
+        self.0.forget_passes(tests)
+    }
 }
 
 impl RegistrationIndex for Refusing<'_> {

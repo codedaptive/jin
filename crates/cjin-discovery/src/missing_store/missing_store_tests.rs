@@ -22,6 +22,29 @@ fn save_runs_replacing_by_store_state() {
 }
 
 #[test]
+fn forget_passes_by_store_state() {
+    let memory = Memory::default();
+    let store = MissingStore::new(&memory);
+    let run = |outcome| SavedRun {
+        test: "t", key: "k", rows: &[], duration_ms: 1, platform: "local",
+        outcome, output: "", caller: "", group: None,
+    };
+    let targets = [("t".into(), vec!["k".into()])];
+    let ids = || {
+        let observations = memory.observations_of(&["t".into()]).unwrap();
+        observations[&("t".into(), "k".into())].iter().map(|obs| obs.id.clone()).collect::<Vec<_>>()
+    };
+    assert_eq!(store.save_runs(&[run("pass"), run("fail")]).unwrap(), ["1", "2"]);
+    assert_eq!(store.forget_passes(&targets), Ok(1));
+    assert_eq!(ids(), ["2"]);
+
+    assert_eq!(store.save_run(&run("pass")).unwrap(), "3");
+    store.read::<()>(|_| Err(format!("lookup: {}", Unusable::new("deadline"))));
+    assert_eq!(store.forget_passes(&targets), Ok(0));
+    assert_eq!(ids(), ["2", "3"]);
+}
+
+#[test]
 fn observations_checked_by_store_state() {
     let memory = Memory::default();
     let store = MissingStore::new(&memory);

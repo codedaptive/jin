@@ -217,7 +217,7 @@ impl Run<'_> {
         let changed = self.scope.changed.get(&(id.to_string(), level.to_string())).cloned().unwrap_or_default();
         let unrun = if self.ask.include_ignored { self.unrun_ignored(id, level)? } else { Vec::new() };
         let failing = failing(world, &self.scope, id, level, &changed, &self.unsettled)?;
-        if let Some(receipt) = world.store.receipt_for(id, level, &code).map_err(|e| format!("4:{e}"))? {
+        let unstored = if let Some(receipt) = world.store.receipt_for(id, level, &code).map_err(|e| format!("4:{e}"))? {
             let left = crate::left_by::left_by(&receipt, &now);
             match broken(world, self.missing, &receipt)? {
                 None if !unrun.is_empty() => {
@@ -252,9 +252,13 @@ impl Run<'_> {
                 }
                 Some(why) => report.findings.push(format!("{id} {level}: receipt {} no longer holds: {why}.", &receipt.id()[..12])),
             }
-        }
+            crate::holds::unstored(self.missing, &receipt)
+        } else { Vec::new() };
         let full = self.ask.full.then_some(self.ask.because.as_str());
         let mut picked = select(world, &self.scope, id, level, &changed, full, &self.ignored, self.ask.include_ignored, &mut report.findings)?;
+        for test in unstored {
+            Selection::add(&mut picked.ids, &test, "the result its receipt held is no longer stored".into());
+        }
         for test in unrun {
             Selection::add(&mut picked.ids, &test, "ignored, with no stored pass (--include-ignored)".into());
         }

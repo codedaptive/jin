@@ -36,4 +36,8 @@ impl Observations for MissingStore<'_> {
     fn forget_test(&self, test: &str, keys: &[String]) -> Result<usize, String> {
         self.write(0, |s| s.forget_test(test, keys))
     }
+
+    fn forget_passes(&self, tests: &[(String, Vec<String>)]) -> Result<usize, String> {
+        self.write(0, |s| s.forget_passes(tests))
+    }
 }

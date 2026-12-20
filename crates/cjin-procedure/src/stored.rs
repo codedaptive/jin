@@ -1,10 +1,5 @@
-use crate::builds_from_once::BuildsFromOnce;
-use crate::stored_answer::stored_answer;
-use crate::stored_result::StoredResult;
-use crate::judge::Judge;
-use crate::scope::{within, Changed, Scope};
-use crate::unbuilt::unbuilt;
-use crate::World;
+use crate::{builds_from_once::BuildsFromOnce, judge::Judge, scope::{within, Changed, Scope},
+    stored_answer::stored_answer, stored_result::StoredResult, unbuilt::unbuilt, World};
 use cjin_cases::{TestCase, TestKind};
 use cjin_nodes::ROOT;
 use cjin_report::Answer;
@@ -15,6 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 #[derive(Default)]
 pub(crate) struct Stored {
     pub prior: BTreeMap<String, String>,
+    pub holding: BTreeMap<String, Vec<String>>,
     pub dropped: BTreeSet<String>,
     pub not_shown: Vec<(String, String)>,
     pub other_build: Vec<(String, String)>,
@@ -68,16 +64,13 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
         let mut zones: BTreeSet<String> = scope.tree.children(ROOT).into_iter()
             .filter(|z| why.iter().any(|w| w.starts_with(&format!("reaches {}, which changed", z.id)))).map(|z| z.id.clone()).collect();
         if scope.wide.is_some() {
-            if id == ROOT {
-                zones.extend(scope.tree.children(ROOT).into_iter().map(|zone| zone.id.clone()));
-            } else {
-                zones.insert(id.to_string());
-            }
+            if id == ROOT { zones.extend(scope.tree.children(ROOT).into_iter().map(|zone| zone.id.clone())); }
+            else { zones.insert(id.to_string()); }
         }
         zones.extend(newest_rows.iter().filter(|r| r.kind == NODE && scope.tree.node(&r.name).is_some()).map(|r| r.name.clone()));
         claims.extend(zones.iter().map(|z| Row::new(NODE, z.as_str(), scope.code(z).0)));
         let cargo = matches!(case.kind, TestKind::Cargo { .. });
-        let (mut seen, mut held) = (Vec::new(), Vec::new());
+        let (mut seen, mut held, mut keys) = (Vec::new(), Vec::new(), Vec::new());
         let mut foreign = BTreeSet::new();
         let unusable = matches!(regs.latest_key.get(&case.id), Some(Newest::Unusable));
         for (key, rows) in regs.by_test.get(&case.id).filter(|_| !unchecked && !unusable).into_iter().flatten() {
@@ -88,11 +81,14 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
             latest_holds |= latest == Some(key);
             foreign.extend(rows.iter().filter(|r| r.kind == WT && !inside(&r.name)).map(|r| r.name.clone()));
             let found: Vec<_> = observations.get(&(case.id.clone(), key.clone())).into_iter().flatten().collect();
-            if !scope.full && !found.is_empty() {
+            if scope.full {
+                keys.push(key.clone());
+            } else if !found.is_empty() {
                 held.extend(cjin_diff::expand_groups(rows, &groups));
             }
             seen.extend(found);
         }
+        if !keys.is_empty() { out.holding.insert(case.id.clone(), keys); }
         if let Some(outcome) = crate::not_shown::not_shown(latest_holds, || {
             let Some(key) = latest else { return Ok(StoredResult::Nothing) };
             let recent = observations.get(&(case.id.clone(), key.to_owned())).into_iter().flatten();
@@ -128,9 +124,7 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
                 if unusable || matches!(result, StoredResult::Missing(_)) {
                     out.not_shown.push((case.id.clone(), "unreadable".to_owned()));
                 }
-                if pending.remove(&case.id).is_some() {
-                    retired.push(case.id.clone());
-                }
+                if pending.remove(&case.id).is_some() { retired.push(case.id.clone()); }
                 if let Some(path) = crate::read_left_out::read_left_out(&newest_rows, &scope.left_out, &scope.tracked) {
                     out.left_out.push((case, path));
                     continue;
