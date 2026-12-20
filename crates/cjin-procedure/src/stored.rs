@@ -1,7 +1,6 @@
 use crate::stored_answer::stored_answer;
 use crate::stored_result::StoredResult;
 use crate::judge::Judge;
-use crate::prior::Prior;
 use crate::scope::{within, Changed, Scope};
 use crate::unbuilt::unbuilt;
 use crate::World;
@@ -14,7 +13,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Default)]
 pub(crate) struct Stored {
-    pub prior: BTreeMap<String, Prior>,
+    pub prior: BTreeMap<String, String>,
     pub dropped: BTreeSet<String>,
     pub not_shown: Vec<(String, String)>,
     pub answered: Vec<(TestCase, Answer)>,
@@ -75,14 +74,11 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
         zones.extend(newest_rows.iter().filter(|r| r.kind == NODE && scope.tree.node(&r.name).is_some()).map(|r| r.name.clone()));
         claims.extend(zones.iter().map(|z| Row::new(NODE, z.as_str(), scope.code(z).0)));
         let cargo = matches!(case.kind, TestKind::Cargo { .. });
-        let (mut seen, mut held, mut keys) = (Vec::new(), Vec::new(), Vec::new());
+        let (mut seen, mut held) = (Vec::new(), Vec::new());
         let mut foreign = BTreeSet::new();
         let unusable = matches!(regs.latest_key.get(&case.id), Some(Newest::Unusable));
         for (key, rows) in regs.by_test.get(&case.id).into_iter().flatten() {
-            if unchecked || unusable {
-                if scope.full { keys.push(key.clone()); }
-                continue;
-            }
+            if unchecked || unusable { continue; }
             if cargo && !key.starts_with(CARGO_EVIDENCE) { continue; }
             if !judge.holds(rows, &groups, &claims, &|r, observed| unbuilt(world, scope, changed, &case, r, observed)) {
                 continue;
@@ -90,9 +86,7 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
             latest_holds |= latest == Some(key);
             foreign.extend(rows.iter().filter(|r| r.kind == WT && !inside(&r.name)).map(|r| r.name.clone()));
             let found: Vec<_> = observations.get(&(case.id.clone(), key.clone())).into_iter().flatten().collect();
-            if scope.full && !found.is_empty() {
-                keys.push(key.clone());
-            } else if !found.is_empty() {
+            if !scope.full && !found.is_empty() {
                 held.extend(cjin_diff::expand_groups(rows, &groups));
             }
             seen.extend(found);
@@ -112,9 +106,14 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
                 out.answered.push((case, answer));
             }
             result => {
-                if !keys.is_empty() {
-                    let outcome = match &result { StoredResult::Answer(a) => Some(a.outcome.clone()), _ => None };
-                    out.prior.insert(case.id.clone(), Prior { outcome, keys });
+                if scope.full {
+                    let prior = match &result {
+                        StoredResult::Answer(a) => Some(a.outcome.clone()),
+                        _ if unchecked || unusable => crate::unjudged_prior::unjudged_prior(
+                            &case.id, latest, &observations, |id| store.output_for(id))?,
+                        _ => None,
+                    };
+                    if let Some(outcome) = prior { out.prior.insert(case.id.clone(), outcome); }
                 }
                 if unusable || matches!(result, StoredResult::Missing(_)) {
                     out.not_shown.push((case.id.clone(), "unreadable".to_owned()));

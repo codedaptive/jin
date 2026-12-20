@@ -70,7 +70,6 @@ mod not_shown_tests;
 mod outcome_change;
 mod path_of;
 mod picked_input;
-mod prior;
 mod proved;
 #[macro_use]
 mod ting_finding;
@@ -88,7 +87,6 @@ mod record_fault;
 #[cfg(test)]
 mod record_fault_tests;
 mod refuse_uncovered;
-mod replace_prior;
 mod replacements;
 mod report_plan;
 mod run_nodes;
@@ -117,6 +115,7 @@ mod left_out_folders;
 #[cfg(test)]
 mod left_out_folders_tests;
 mod undeclared_test_file;
+mod unjudged_prior;
 mod unknown_level;
 #[cfg(test)]
 mod unknown_level_tests;
