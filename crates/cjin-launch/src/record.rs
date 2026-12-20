@@ -14,8 +14,7 @@ impl Completed<'_> {
         let run = &self.run;
         SavedRun {
             test: &self.case.id,
-            key,
-            rows: &run.rows,
+            key, rows: &run.rows,
             duration_ms: run.duration_ms,
             platform,
             outcome: &run.outcome,
@@ -27,9 +26,9 @@ impl Completed<'_> {
 
     fn report(self, report: &mut Report, result_id: String) {
         let Self { case, why, mut run } = self;
-        if run.outcome == "pass" {
-            run.output = String::new();
-        }
+        if run.outcome == "pass" { run.output = String::new(); }
+        let mut why = why.to_vec();
+        if run.outcome == "fail" && !run.why.is_empty() { why.push(run.why.clone()); }
         let reads = run.rows.clone();
         let mut compiled = std::collections::BTreeSet::new();
         if let Some((_, _, members)) = run.group {
@@ -39,7 +38,7 @@ impl Completed<'_> {
         report.ran.push(Ran {
             case: case.clone(), outcome: run.outcome, why_error: run.why,
             seconds: run.duration_ms as f64 / 1000.0, result_id, output: run.output,
-            rows: run.rows, reads, compiled, why: why.to_vec(), duration_ms: run.duration_ms,
+            rows: run.rows, reads, compiled, why, duration_ms: run.duration_ms,
         });
     }
 }

@@ -7,12 +7,14 @@ use std::cell::RefCell;
 fn kept_edited_retains_only_reported_failures_and_forwards_the_fault() {
     let inputs = vec![Row::new(WT, "lib.rs", "hash")];
     let pending = |tree_changed, fault, reads| RunError::Pending {
-        message: "refused".into(), tree_changed, fault, reads, tracer_fault: false, retry_on_change: None,
+        message: "lib.rs changed while cargo:two ran. Prove again when nothing is editing the tree.".into(),
+        tree_changed, fault, reads, tracer_fault: false, retry_on_change: None,
     };
     let failed = "test one ... ok\ntest two ... FAILED\n---- two stdout ----\nassertion failed\nfailures:\n";
     let partial = || RunError::Partial(vec![None, Some(TestRun {
         reason: Some(Reason::Reported), outcome: "fail".into(), output: "assertion failed\n".into(),
-        why: String::new(), duration_ms: 0, rows: vec![Row::new(WT, "lib.rs", UNCHECKED)],
+        why: "lib.rs changed while cargo:two ran. Prove again when nothing is editing the tree.".into(),
+        duration_ms: 0, rows: vec![Row::new(WT, "lib.rs", UNCHECKED)],
         leftovers: vec![], input_gap: 0, group: None, untracked: vec![],
     }), None]);
     for (label, edited, output, fault, expected, notes) in [

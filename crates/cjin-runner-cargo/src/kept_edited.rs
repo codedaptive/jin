@@ -2,7 +2,7 @@ use cjin_execution::Refused;
 use cjin_runner::{Reason, RunError, TestRun};
 
 pub(super) fn kept_edited(refused: Refused, names: &[&str], note: &dyn Fn(&str)) -> RunError {
-    let RunError::Pending { tree_changed: true, fault, .. } = &refused.error else {
+    let RunError::Pending { tree_changed: true, fault, message, .. } = &refused.error else {
         return refused.into_error();
     };
     let failures = cjin_outcome::cargo_failures(&refused.output, names);
@@ -12,7 +12,7 @@ pub(super) fn kept_edited(refused: Refused, names: &[&str], note: &dyn Fn(&str))
     if let Some(fault) = fault { note(fault); }
     let rows = refused.kept_rows();
     RunError::Partial(failures.into_iter().map(|failure| failure.map(|(outcome, output)| TestRun {
-        reason: Some(Reason::Reported), outcome, output, why: String::new(), duration_ms: 0,
+        reason: Some(Reason::Reported), outcome, output, why: message.clone(), duration_ms: 0,
         rows: rows.clone(), leftovers: vec![], input_gap: 0, group: None, untracked: vec![],
     })).collect())
 }
