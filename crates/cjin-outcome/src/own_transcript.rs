@@ -111,7 +111,7 @@ fn quoted_marker(line: &str, children: usize) -> bool {
 fn skip_cut_off_child(lines: &mut std::str::Lines<'_>, depth: usize) -> bool {
     let mut after = lines.clone();
     while after.clone().next().is_some_and(|line| {
-        line.trim().is_empty() || test_parts(line).is_some()
+        !status(line) && !line.starts_with("test result: ") && line != "failures:" && !header(line) && !running(line)
     }) {
         after.next();
     }
@@ -129,9 +129,9 @@ fn skip_cut_off_child(lines: &mut std::str::Lines<'_>, depth: usize) -> bool {
     true
 }
 
-fn keep(line: &str, depth: &mut usize, after: &mut std::str::Lines<'_>) -> bool {
+fn keep(line: &str, depth: &mut usize, lines: &mut std::str::Lines<'_>) -> bool {
     if running(line) {
-        if *depth > 0 && skip_cut_off_child(after, *depth) {
+        if *depth > 0 && skip_cut_off_child(lines, *depth) {
             return false;
         }
         *depth += 1;
