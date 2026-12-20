@@ -157,8 +157,7 @@ fn validated_copy_and_doctest_commands(ctx: Execution) {
     let runner = Cargo::new(Execution { tracer: &tracer, ..ctx });
     for (id, cause) in [(ID, UNSEEN), (DOC, UNSEEN), (ID, LOST), (ID, START)] {
         check_fault(&runner, config, id, cause);
-        let notes = runner.notes();
-        assert!(notes.iter().any(|note| note.contains(id) && note.contains(cause)), "{notes:?}");
+        assert_running(&runner.unseen_programs(), id, cause);
     }
     let calls = tracer.calls.lock().unwrap();
     assert_eq!(calls.len(), 4);

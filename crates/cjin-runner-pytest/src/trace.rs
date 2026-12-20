@@ -67,9 +67,7 @@ impl Pytest<'_> {
                     Ok(())
                 })
             },
-            &|program| {
-                self.protected.lock().unwrap_or_else(|e| e.into_inner()).insert(program.to_owned());
-            },
+            &|program| self.record_unseen(program),
             &record_note,
             &record_note,
         );
