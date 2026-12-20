@@ -3,6 +3,8 @@ mod built;
 mod built_for;
 mod cache_choice;
 mod caches;
+mod covers_of;
+mod drop_stale_listing;
 mod evicted;
 mod folder_key;
 mod forget_listings;
@@ -272,6 +274,7 @@ impl Runner for Swift<'_> {
 
     fn list(&self, runner: &RunnerConfig, root: &str) -> Result<Discovery, ListingError> {
         let package = self.package(runner, root)?;
+        self.drop_stale_listing(&package);
         let all_tests: Vec<&Target> = package.targets.iter().filter(|t| t.test).collect();
         let targets: Vec<Target> = package.targets.iter()
             .filter(|t| t.test && (path_within(root, &t.folder) || path_within(&t.folder, root))).cloned().collect();
@@ -309,11 +312,7 @@ impl Runner for Swift<'_> {
             let _ = self.ting_failed.set(error);
         }
         for target in &targets {
-            let (members, extra) = once(&self.covers, (package.root.clone(), target.name.clone()), || {
-                let (mut members, extra) = self.covered(&swift, &package, &target.name)?;
-                members.extend(self.listed(target));
-                Ok((members, extra))
-            }).map_err(pending)?;
+            let (members, extra) = self.covers_of(&swift, &package, target).map_err(pending)?;
             rows.extend(members);
             untracked.extend(extra);
         }
@@ -352,8 +351,9 @@ impl Runner for Swift<'_> {
         }
         let runner = self.ctx.config.runner(&case.runner)?;
         let package = self.package(runner, &case.file()).ok()?;
-        let target = package.test_target_of(&case.file())?.name.clone();
-        let (rows, _) = self.covered(&self.swift(Some(runner)), &package, &target).ok()?;
+        self.drop_stale_listing(&package);
+        let target = package.test_target_of(&case.file())?;
+        let (rows, _) = self.covers_of(&self.swift(Some(runner)), &package, target).ok()?;
         Some(rows.iter().any(|row| row.kind == WT && row.name == file))
     }
 }
