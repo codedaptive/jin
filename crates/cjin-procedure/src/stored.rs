@@ -1,3 +1,4 @@
+use crate::builds_from_once::BuildsFromOnce;
 use crate::stored_answer::stored_answer;
 use crate::stored_result::StoredResult;
 use crate::judge::Judge;
@@ -49,6 +50,7 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
         candidates: BTreeSet::new(), claims: BTreeMap::new(), foreign: Vec::new(), left_out: Vec::new(),
     };
     let mut retired = Vec::new();
+    let once = BuildsFromOnce::new(world);
     for (case, why) in picked {
         let file = files.get(&case.id).map_or("", String::as_str);
         let reaching = match reach.filter(|r| r.tests.contains_key(file)) {
@@ -88,7 +90,7 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
             if cargo && !key.starts_with(CARGO_EVIDENCE) {
                 continue;
             }
-            if !judge.holds(rows, &groups, &claims, &|r, observed| unbuilt(world, scope, changed, &case, r, observed)) {
+            if !judge.holds(rows, &groups, &claims, &|r, observed| unbuilt(world, &once, scope, changed, &case, r, observed)) {
                 continue;
             }
             latest_holds |= latest == Some(key);

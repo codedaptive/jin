@@ -1,3 +1,4 @@
+use crate::builds_from_once::BuildsFromOnce;
 use crate::{listed_as, undeclared_test_file};
 use crate::prove::Run;
 use crate::scope::{within, Scope};
@@ -239,6 +240,7 @@ impl Run<'_> {
         let mut out = Vec::new();
         let mut seen = BTreeSet::new();
         let mut doubtful = Vec::new();
+        let once = BuildsFromOnce::new(self.world);
         for listed in self.listed.values().flatten() {
             if !listed.belongs_to(&self.scope, id, level) || !seen.insert(listed.case.id.clone()) {
                 continue;
@@ -247,7 +249,7 @@ impl Run<'_> {
             why.extend(picked.files.get(&listed.file).into_iter().flatten().cloned());
             why.extend(picked.ids.get(&listed.case.id).into_iter().flatten().cloned());
             if listed.file.ends_with('/') {
-                why.extend(self.target_reached(id, level, &listed.case, &listed.file, picked));
+                why.extend(self.target_reached(&once, id, level, &listed.case, &listed.file, picked));
             }
             if !why.is_empty() {
                 why.dedup();
@@ -293,11 +295,11 @@ impl Run<'_> {
         }).count()
     }
 
-    fn target_reached(&self, id: &str, level: &str, case: &TestCase, file: &str, picked: &Selection) -> Option<String> {
+    fn target_reached(&self, once: &BuildsFromOnce, id: &str, level: &str, case: &TestCase, file: &str, picked: &Selection) -> Option<String> {
         let folder = [file.trim_end_matches('/').to_string()];
         let changed = self.scope.changed.get(&(id.to_string(), level.to_string()));
         let mut files = picked.files.keys().chain(picked.uncertain.keys()).chain(changed.into_iter().flat_map(|c| c.files.iter()));
-        files.any(|f| self.target_contains(case, &folder, f)).then(|| format!("a file of its test target {} changed or was reached; Ting could not place it in a file", folder[0]))
+        files.any(|f| self.target_contains(once, case, &folder, f)).then(|| format!("a file of its test target {} changed or was reached; Ting could not place it in a file", folder[0]))
     }
 
     pub(crate) fn files_of(&self) -> BTreeMap<&str, &str> {

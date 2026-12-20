@@ -1,3 +1,4 @@
+use crate::builds_from_once::BuildsFromOnce;
 use crate::prove::{Decision, Run};
 use crate::scope::within;
 use cjin_rows::ABSENT;
@@ -7,7 +8,8 @@ impl Run<'_> {
     pub(crate) fn empty_declared(&self) -> Vec<String> {
         let listed: BTreeSet<&str> = self.listed.values().flatten().map(|l| l.file.as_str()).collect();
         let unplaced: Vec<&crate::cases::Listed> = self.listed.values().flatten().filter(|l| l.file.ends_with('/')).collect();
-        let held = |file: &str| unplaced.iter().filter(|l| self.target_contains(&l.case, &[l.file.trim_end_matches('/').to_string()], file)).any(|l| {
+        let once = BuildsFromOnce::new(self.world);
+        let held = |file: &str| unplaced.iter().filter(|l| self.target_contains(&once, &l.case, &[l.file.trim_end_matches('/').to_string()], file)).any(|l| {
             let kind = self.world.config.runner(&l.case.runner).map_or("", |r| r.kind.as_str());
             self.world.runners.runner(kind).may_hold(&l.case, file).unwrap_or(true)
         });

@@ -1,3 +1,4 @@
+use crate::builds_from_once::BuildsFromOnce;
 use crate::prove::Run;
 use crate::select::Selection;
 use cjin_cases::{RunnerConfig, TestCase, ToolFault};
@@ -7,10 +8,11 @@ impl Run<'_> {
         if picked.files.is_empty() && picked.uncertain.is_empty() {
             return Ok(false);
         }
+        let once = BuildsFromOnce::new(self.world);
         let source = format!("{}:{target}", runner.name);
         let adapter = self.world.runners.runner(&runner.kind);
         let built_from_pick = |case: &TestCase| {
-            picked.files.keys().chain(picked.uncertain.keys()).any(|file| adapter.builds_from(case, file) == Some(true))
+            picked.files.keys().chain(picked.uncertain.keys()).any(|file| once.ask(case, file) == Some(true))
         };
         if let Some(listed) = self.listed.get(&source) {
             return Ok(listed.iter().any(|l| l.file.ends_with('/') && built_from_pick(&l.case)));

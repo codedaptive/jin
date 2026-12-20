@@ -3,6 +3,7 @@ mod answer_of;
 mod ask;
 mod bounded_rows;
 mod bounded_rows_source;
+mod builds_from_once;
 mod caller_env_moved;
 mod caller_env_now;
 mod cases;

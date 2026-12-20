@@ -1,3 +1,4 @@
+use crate::builds_from_once::BuildsFromOnce;
 use crate::scope::{Changed, Scope};
 use crate::World;
 use cjin_cases::TestCase;
@@ -28,6 +29,7 @@ pub(crate) fn write(world: &World, scope: &Scope, id: &str, level: &str, changed
     let mut outside: BTreeMap<String, String> = BTreeMap::new();
     let mut complete = held.full;
     if let Some(receipt) = &changed.receipt {
+        let once = BuildsFromOnce::new(world);
         let renewed: BTreeSet<&str> = changed.files.iter().chain(&held.whole).chain(&held.left).map(String::as_str).collect();
         for test in receipt.tests.iter().filter(|test| !held.dropped.contains(&test.test) && !held.ignored.contains(&test.test)) {
             let file = match files.get(&test.test) {
@@ -35,7 +37,7 @@ pub(crate) fn write(world: &World, scope: &Scope, id: &str, level: &str, changed
                 None => file_of(world, &test.test)?,
             };
             let owner = if file.as_deref().is_some_and(|f| f.ends_with('/')) {
-                if renewed_input(world, &test.test, &renewed) {
+                if renewed_input(world, &once, &test.test, &renewed) {
                     continue;
                 }
                 owner_file(world, scope, &test.test)?
@@ -102,9 +104,9 @@ pub(crate) fn write(world: &World, scope: &Scope, id: &str, level: &str, changed
     }
 }
 
-fn renewed_input(world: &World, test: &str, renewed: &BTreeSet<&str>) -> bool {
-    let Some((runner, case)) = world.config.runners.iter().find_map(|r| Some((r, TestCase::parse(test, r)?))) else { return false };
-    renewed.iter().any(|file| world.runners.runner(&runner.kind).builds_from(&case, file) == Some(true))
+fn renewed_input(world: &World, once: &BuildsFromOnce, test: &str, renewed: &BTreeSet<&str>) -> bool {
+    let Some(case) = world.config.runners.iter().find_map(|r| TestCase::parse(test, r)) else { return false };
+    renewed.iter().any(|file| once.ask(&case, file) == Some(true))
 }
 
 fn kept_children(world: &World, scope: &Scope) -> Result<Vec<String>, String> {

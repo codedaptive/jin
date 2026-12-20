@@ -96,6 +96,9 @@ pub struct Repo {
     pub git_fails: BTreeMap<&'static str, String>,
     pub clock_jump: Option<(String, Arc<AtomicU64>)>,
     pub current_rows: Mutex<Vec<Row>>,
+    pub builds_from_calls: AtomicUsize,
+    pub build_rows: Vec<Row>,
+    pub build_rows_checked: AtomicUsize,
 }
 
 impl Repo {
@@ -142,6 +145,9 @@ impl Repo {
             git_fails: BTreeMap::new(),
             clock_jump: None,
             current_rows: Mutex::default(),
+            builds_from_calls: AtomicUsize::new(0),
+            build_rows: Vec::new(),
+            build_rows_checked: AtomicUsize::new(0),
         };
         repo.declare_by_blob();
         repo
@@ -268,7 +274,11 @@ impl Repo {
         } else {
             BTreeMap::new()
         };
+        let mut disk = self.states.clone();
+        disk.retain(|file, _| !self.sparse.contains(file));
+        let rows = States(disk, self.top.clone(), self.outside.clone(), self.clock_jump.clone(), &self.current_rows, self.env.clone(), &self.build_rows_checked);
         let runners = Fakes {
+            builds_from_calls: &self.builds_from_calls, build_rows: &self.build_rows, rows: &rows,
             placement_error: self.placement_error.clone(),
             ignored: &self.ignored, bounded: &self.bounded,
             results: self.results(), inline: self.inline.clone(), failing: self.failing.clone(), failing_with: self.failing_with.clone(), failing_traced: self.failing_traced.clone(), broken: self.broken.clone(), faulting: self.faulting.clone(), stopping: self.stopping.clone(), file_of_error: self.file_of_error.clone(), listed: &self.listed,
@@ -276,9 +286,6 @@ impl Repo {
             parallel: self.jobs > 1, prepared: &self.prepared, holders: self.holders.clone(), sparse: self.sparse.iter().cloned().collect(),
             compiled: self.compiled.clone(), bound_at: self.bound_at.clone(),
         };
-        let mut disk = self.states.clone();
-        disk.retain(|file, _| !self.sparse.contains(file));
-        let rows = States(disk, self.top.clone(), self.outside.clone(), self.clock_jump.clone(), &self.current_rows, self.env.clone());
         let refusing = refusing::Refusing(&self.store, &self.refuse, &self.asked, &self.unreadable, &self.unusable, &self.unusable_at, &self.save_fails, Mutex::new(None), Mutex::new(false), &self.newest_unusable, &self.unreadable_output);
         let store: &(dyn cjin_store::Store + Sync) = &refusing;
         let ready = |_: std::time::Duration| self.budget.is_none_or(|budget| runners.started.load(std::sync::atomic::Ordering::SeqCst) < budget);
@@ -490,6 +497,9 @@ pub fn ran(report: &Report) -> Vec<String> {
 }
 
 struct Fakes<'a> {
+    builds_from_calls: &'a AtomicUsize,
+    build_rows: &'a [Row],
+    rows: &'a States<'a>,
     placement_error: Option<cjin_ting::TingError>,
     ignored: &'a [String],
     bounded: &'a [String],
@@ -615,11 +625,18 @@ impl Runner for Fakes<'_> {
     }
 
     fn builds_from(&self, case: &TestCase, file: &str) -> Option<bool> {
+        self.builds_from_calls.fetch_add(1, Relaxed);
+        for row in self.build_rows {
+            self.rows.current(row);
+        }
         self.compiled.get(&case.id).map(|files| files.iter().any(|f| f == file))
     }
 }
 
-struct States<'a>(BTreeMap<String, String>, PathBuf, BTreeMap<String, String>, Option<(String, Arc<AtomicU64>)>, &'a Mutex<Vec<Row>>, BTreeMap<String, String>);
+struct States<'a>(BTreeMap<String, String>, PathBuf, BTreeMap<String, String>, Option<(String, Arc<AtomicU64>)>, &'a Mutex<Vec<Row>>, BTreeMap<String, String>, &'a AtomicUsize);
+
+#[allow(dead_code)]
+pub const BUILD_ROW: &str = "build-row/";
 
 impl RowSource for States<'_> {
     fn top(&self) -> &Path {
@@ -647,6 +664,10 @@ impl RowSource for States<'_> {
         Row::new(kind, name, self.0.get(name).or_else(|| self.2.get(name)).cloned().unwrap_or_else(|| "-".into()))
     }
     fn current(&self, row: &Row) -> String {
+        if row.name.starts_with(BUILD_ROW) {
+            self.6.fetch_add(1, Relaxed);
+            return row.hash.clone();
+        }
         self.4.lock().unwrap().push(row.clone());
         if row.kind == cjin_rows::DECL || cjin_rows::settled(row) {
             if let Some((_, clock)) = self.3.as_ref().filter(|(file, _)| file == &row.name) {
