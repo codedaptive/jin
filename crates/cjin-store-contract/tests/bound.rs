@@ -198,6 +198,43 @@ fn skipped_and_real_errors_age_out() {
 }
 
 #[test]
+fn skip_retention_keeps_five_results_before_later_skips() {
+    both(|db| {
+        let keys = ["k1", "k2", "k3", "k4", "k5"];
+        let ids: Vec<_> = keys.iter().map(|key| {
+            db.save_run(&run(key, "pass", &[Row::new(WT, *key, *key)])).unwrap()
+        }).collect();
+        for key in ["s1", "s2"] {
+            db.save_run(&run(key, "skipped", &[])).unwrap();
+        }
+        db.prune(&prune()).unwrap();
+        for (key, id) in keys.iter().zip(&ids) {
+            assert_eq!(db.output_for(id).unwrap().as_deref(), Some("log"), "{key}");
+            assert_eq!(db.rows_of("a", key).unwrap(), [Row::new(WT, *key, *key)], "{key}");
+        }
+    });
+}
+
+#[test]
+fn skip_retention_removes_old_skip_without_removing_results() {
+    both(|db| {
+        let old_skip = db.save_run(&run("s0", "skipped", &[])).unwrap();
+        let keys = ["r1", "r2", "r3", "r4", "r5"];
+        let ids: Vec<_> = keys.iter().map(|key| {
+            db.save_run(&run(key, "pass", &[Row::new(WT, *key, *key)])).unwrap()
+        }).collect();
+        let recent_skip = db.save_run(&run("s1", "skipped", &[])).unwrap();
+        db.prune(&prune()).unwrap();
+        assert_eq!(db.output_for(&old_skip).unwrap(), None);
+        assert_eq!(db.output_for(&recent_skip).unwrap().as_deref(), Some("log"));
+        for (key, id) in keys.iter().zip(&ids) {
+            assert_eq!(db.output_for(id).unwrap().as_deref(), Some("log"), "{key}");
+            assert_eq!(db.rows_of("a", key).unwrap(), [Row::new(WT, *key, *key)], "{key}");
+        }
+    });
+}
+
+#[test]
 fn receipt_holds_its_exact_result_beyond_five_newer_codes() {
     both(|db| {
         let id = db.save_run(&run("k1", "pass", &[Row::new(WT, "k1", "k1")])).unwrap();

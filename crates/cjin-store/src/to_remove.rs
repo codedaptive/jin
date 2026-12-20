@@ -16,15 +16,11 @@ pub fn to_remove<E>(
         });
         groups.entry(&result.key).or_insert_with(Vec::new).push((result, older));
     }
-    let times: BTreeMap<_, _> = codes.iter()
-        .filter(|(key, _)| groups.get(key).is_none_or(|rows| rows.iter().any(|(_, older)| !older)))
-        .map(|(key, time)| (key, *time)).collect();
-    let Some(boundary) = retention_boundary(times.values().copied()) else {
+    let Some(recent) = recent_codes(codes, &groups) else {
         return Ok((BTreeSet::new(), BTreeSet::new()));
     };
-    let recent = |key: &String| times.get(key).is_some_and(|time| *time >= boundary);
     let mut unused: BTreeSet<_> = codes.iter().map(|(key, _)| key).chain(groups.keys().copied())
-        .filter(|key| !recent(key)).collect();
+        .filter(|key| !recent.contains(key)).collect();
     let mut classified = BTreeMap::new();
     for (key, rows) in groups {
         classified.insert(key, (classify(&rows, &output)?, rows));
@@ -39,7 +35,7 @@ pub fn to_remove<E>(
     for (key, (status, rows)) in classified {
         let newest_failure = status.fails && newest.contains(key);
         let keep = |(r, older): &(&StoredResult, bool)| {
-            (!older && !r.forgotten && recent(key))
+            (!older && !r.forgotten && recent.contains(key))
                 || (!r.forgotten && (newest_failure || held.contains(&r.id) || live.contains(&r.id)))
         };
         if rows.iter().any(keep) {
@@ -88,6 +84,27 @@ fn classify<E>(
         fails,
         disputed: pass && other,
     })
+}
+
+fn recent_codes<'a>(
+    codes: &'a [(String, i64)],
+    groups: &BTreeMap<&String, Vec<(&StoredResult, bool)>>,
+) -> Option<BTreeSet<&'a String>> {
+    let mut times = BTreeMap::new();
+    for (key, time) in codes {
+        let counts_as_result = match groups.get(key) {
+            None => true,
+            Some(rows) if rows.iter().all(|(_, older)| *older) => continue,
+            Some(rows) => rows.iter().any(|(r, older)| !older && r.outcome != SKIPPED),
+        };
+        times.insert(key, (*time, counts_as_result));
+    }
+    let any_boundary = retention_boundary(times.values().map(|(time, _)| *time))?;
+    let result_boundary = retention_boundary(times.values().filter_map(|(time, result)| result.then_some(*time)))?;
+    Some(times.into_iter().filter_map(|(key, (time, result))| {
+        let boundary = if result { result_boundary } else { any_boundary };
+        (time >= boundary).then_some(key)
+    }).collect())
 }
 
 fn retention_boundary(times: impl Iterator<Item = i64>) -> Option<i64> {

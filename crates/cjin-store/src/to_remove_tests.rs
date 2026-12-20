@@ -71,3 +71,20 @@ fn removes_only_expired_results_and_unused_codes() {
         assert_eq!(answer.unwrap(), (set(ids), set(keys)), "{case}");
     }
 }
+
+#[test]
+fn skip_retention_keeps_results_and_discards_the_oldest_skip() {
+    let codes: Vec<_> = ["a", "b", "c", "d", "e", "f", "g"].map(String::from)
+        .into_iter().zip(1..=7).collect();
+    let results: Vec<_> = [
+        ("s0", "a", "skipped"), ("r1", "b", "pass"), ("r2", "c", "pass"),
+        ("r3", "d", "pass"), ("r4", "e", "pass"), ("r5", "f", "pass"),
+        ("s1", "g", "skipped"),
+    ].into_iter().map(|(id, key, outcome)| StoredResult {
+        id: id.into(), key: key.into(), outcome: outcome.into(), forgotten: false, made: None,
+    }).collect();
+    let answer = to_remove(&codes, &results, &BTreeMap::new(), &BTreeSet::new(), &BTreeSet::new(), |_| {
+        Ok::<_, std::convert::Infallible>(Ok(None))
+    }).unwrap();
+    assert_eq!(answer, (BTreeSet::from(["s0".into()]), BTreeSet::from(["a".into()])));
+}
