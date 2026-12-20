@@ -8,7 +8,7 @@ pub(crate) fn own_transcript(output: &str) -> String {
     while let Some(raw) = lines.next() {
         for part in split_glued(raw) {
             let line = plain(part);
-            if !keep(&line, &mut depth) {
+            if !keep(&line, &mut depth, lines.clone()) {
                 continue;
             }
             append(&mut own, &line, &mut pending);
@@ -108,8 +108,11 @@ fn quoted_marker(line: &str, children: usize) -> bool {
     (children > 0 && header(line)) || (line.starts_with("test ") && line.contains(" ..."))
 }
 
-fn keep(line: &str, depth: &mut usize) -> bool {
+fn keep(line: &str, depth: &mut usize, mut after: std::str::Lines<'_>) -> bool {
     if running(line) {
+        if *depth > 0 && after.find(|line| !line.is_empty()).is_some_and(status) {
+            return false;
+        }
         *depth += 1;
     } else if line.starts_with("test result: ") && *depth > 0 {
         *depth -= 1;
