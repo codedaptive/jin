@@ -87,6 +87,16 @@ impl Observations for Database {
         self.write("forget_test", |store| forget_in(store, test, keys, &Forgetting::all()))
             .map_err(|e| self.failure("forget_test", e))
     }
+
+    fn forget_passes(&self, tests: &[(String, Vec<String>)]) -> Result<usize, String> {
+        self.write("forget_passes", |store| {
+            let mut count = 0;
+            for (test, keys) in tests {
+                count += forget_in(store, test, keys, &Forgetting::passes())?;
+            }
+            Ok(count)
+        }).map_err(|e| self.failure("forget_passes", e))
+    }
 }
 
 impl Database {

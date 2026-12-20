@@ -1,5 +1,6 @@
 mod all;
 mod forgets;
+mod passes;
 mod replacing;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
