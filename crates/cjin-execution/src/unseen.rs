@@ -38,3 +38,7 @@ fn compiler_tool(unseen: &str) -> Option<&str> {
     let name = std::path::Path::new(program).file_name()?.to_str()?;
     IN_PLACE.contains(&name).then_some(program)
 }
+
+#[cfg(test)]
+#[path = "unseen_tests.rs"]
+mod tests;

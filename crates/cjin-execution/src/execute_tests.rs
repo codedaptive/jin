@@ -187,8 +187,8 @@ fn execute_refuses_a_run_whose_declared_outside_file_changed() {
 fn classify_run(
     cases: usize, code: Option<i32>, output: &str, untracked: Vec<String>, trace: Traced,
     classify: impl FnOnce(crate::TraceInputs<'_>) -> Result<(), String>,
-) -> (Result<super::TestRun, Box<super::Refused>>, Vec<String>, Vec<String>) {
-    let mut traced = Traced { code, told: code.is_none(), output: output.into(), ..trace };
+) -> (Result<super::TestRun, Box<super::Refused>>, Vec<String>, Vec<String>, Vec<String>) {
+    let mut traced = Traced { code, told: code.is_none() && !trace.over_limit, output: output.into(), ..trace };
     if traced.reads.is_empty() {
         traced.reads = ["/repo/bin/codeteam-land".into()].into();
     }
@@ -210,37 +210,43 @@ fn classify_run(
     };
     let notes = std::cell::RefCell::new(Vec::new());
     let faults = std::cell::RefCell::new(Vec::new());
+    let protected = std::cell::RefCell::new(Vec::new());
     let result = execute(
-        &ctx, &case, SystemTime::UNIX_EPOCH, command, classify, &|_| {},
+        &ctx, &case, SystemTime::UNIX_EPOCH, command, classify,
+        &|program| protected.borrow_mut().push(program.to_owned()),
         &|note| notes.borrow_mut().push(note.to_owned()),
         &|fault| faults.borrow_mut().push(fault.to_owned()),
     );
-    (result, notes.into_inner(), faults.into_inner())
+    (result, notes.into_inner(), faults.into_inner(), protected.into_inner())
 }
 
 #[test]
 fn unknown_inputs_keep_the_result_and_cover_every_tracked_file() {
     let note = "/repo/prog (inputs not known): p:test";
-    let entry = "python (could not make the scratch TMPDIR: No such file or directory (os error 2)) (TracerCannotStart)";
+    let entry = "python (TracerCannotStart: could not make the scratch TMPDIR: No such file or directory (os error 2))";
     let fault = "p: tracer could not start: could not make the scratch TMPDIR: No such file or directory (os error 2); ran untraced, results cover every tracked file: p:test";
     let mut failed = Vec::new();
     for (cases, code, output, unknown, unseen, expected, notes, expected_faults) in [
-        (1, 0, "1 passed in 0.01s", true, None, "pass", vec![note], vec![]),
-        (1, 1, "1 failed in 0.01s", true, None, "fail", vec![note], vec![]),
-        (1, 1, "1 error in 0.01s", true, None, "error", vec![note], vec![]),
-        (2, 0, "1 passed in 0.01s", true, None, "pass", vec![note], vec![]),
-        (1, 0, "1 passed in 0.01s", false, None, "pass", vec![], vec![]),
-        (1, 0, "1 passed in 0.01s", false, Some(entry), "pass", vec![], vec![fault]),
-        (1, 1, "1 failed in 0.01s", false, Some(entry), "fail", vec![], vec![fault]),
-        (1, 0, "1 passed in 0.01s", false, Some("python (TraceForbidden)"), "pass", vec![],
+        (1, Some(0), "1 passed in 0.01s", true, None, "pass", vec![note], vec![]),
+        (1, Some(1), "1 failed in 0.01s", true, None, "fail", vec![note], vec![]),
+        (1, Some(1), "1 error in 0.01s", true, None, "error", vec![note], vec![]),
+        (2, Some(0), "1 passed in 0.01s", true, None, "pass", vec![note], vec![]),
+        (1, Some(0), "1 passed in 0.01s", false, None, "pass", vec![], vec![]),
+        (1, Some(0), "1 passed in 0.01s", false, Some(entry), "pass", vec![], vec![fault]),
+        (1, Some(1), "1 failed in 0.01s", false, Some(entry), "fail", vec![], vec![fault]),
+        (1, None, "", false, Some(entry), "error", vec![], vec![fault]),
+        (1, Some(0), "1 passed in 0.01s", false, Some("python (TraceForbidden)"), "pass", vec![],
             vec!["p: tracer could not start: ptrace was refused; ran untraced, results cover every tracked file: p:test"]),
     ] {
-        let trace = Traced { unseen: unseen.into_iter().map(String::from).collect(), ..Default::default() };
-        let (result, named, faults) = classify_run(cases, Some(code), output, vec![], trace, |trace| {
+        let trace = Traced { over_limit: code.is_none(), unseen: unseen.into_iter().map(String::from).collect(), ..Default::default() };
+        let (result, named, faults, protected) = classify_run(cases, code, output, vec![], trace, |trace| {
             if unknown { trace.inputs_not_known.push(note.into()); }
             Ok(())
         });
         if faults != expected_faults { failed.push(format!("{output}, {unseen:?}: faults {faults:?}")); }
+        if unseen == Some("python (TraceForbidden)") && !protected.is_empty() {
+            failed.push(format!("{unseen:?}: protected {protected:?}"));
+        }
         if named != notes { failed.push(format!("{output}, {unseen:?}: notes {named:?}")); }
         let run = match result {
             Ok(run) => run,
@@ -263,43 +269,6 @@ fn unknown_inputs_keep_the_result_and_cover_every_tracked_file() {
 }
 
 #[test]
-fn execute_keeps_results_without_a_trace() {
-    use std::cell::RefCell;
-    for (untracked, unseen, expected, fault, programs) in [
-        (Vec::<String>::new(), "echo (TraceForbidden)", Ok::<_, &str>("fail"),
-            "p: tracer could not start: ptrace was refused; ran untraced, results cover every tracked file: p:test", Vec::<String>::new()),
-    ] {
-        let tracer = Fake::new([Traced {
-            code: Some(1), output: "1 failed in 0.01s".into(), unseen: vec![unseen.into()], ..Default::default()
-        }]);
-        let ctx = Execution {
-            config: &Default::default(), tracked: &BTreeSet::new(), evaluator: &Source { untracked, ..Default::default() },
-            state: Path::new("/state"), tracer: &tracer, tools: None, events: None,
-        };
-        let case = TestCase {
-            id: "p:test".into(), runner: "p".into(), kind: TestKind::Pytest { node: "test.py::test".into() },
-        };
-        let command = Command {
-            program: "python".into(), tests: vec!["p:test".into()], cases: 1, args: vec![], cwd: "/repo".into(), env: vec![],
-            rows: vec![], graph: None, quiet: None, grace: Duration::ZERO, untracked: Vec::new(),
-        };
-        let protected = RefCell::new(Vec::new());
-        let faulted = RefCell::new(Vec::new());
-        let result = execute(&ctx, &case, SystemTime::UNIX_EPOCH, command, |_| Ok(()),
-            &|program| protected.borrow_mut().push(program.to_owned()), &|_inputs_not_known| {},
-            &|fault| faulted.borrow_mut().push(fault.to_owned()));
-        let actual = result.as_ref().map(|run| run.outcome.as_str()).map_err(|e| match &e.error {
-            RunError::Pending { .. } => "Pending",
-            other => panic!("{other:?}"),
-        });
-        assert_eq!(actual, expected, "{unseen}");
-        let faulted = faulted.into_inner();
-        assert_eq!(faulted, [fault], "{unseen}");
-        assert_eq!(protected.into_inner(), programs, "{unseen}");
-    }
-}
-
-#[test]
 fn execute_preserves_worktree_reads_for_refused_and_untracked_runs() {
     for (reason, code, output, untracked, unknown, expected) in [
         ("untracked input", Some(0), "1 passed in 0.01s", vec!["other".into()], false, "pass"),
@@ -309,7 +278,7 @@ fn execute_preserves_worktree_reads_for_refused_and_untracked_runs() {
         ("deselected test", Some(5), "1 deselected in 0.00s", vec![], false, "gone"),
         ("told to stop", None, "", vec![], false, "told"),
     ] {
-        let (result, named, faults) = classify_run(1, code, output, untracked, Traced::default(), |trace| {
+        let (result, named, faults, _) = classify_run(1, code, output, untracked, Traced::default(), |trace| {
             if unknown { trace.inputs_not_known.push("/repo/prog (inputs not known): p:test".into()); }
             Ok(())
         });
@@ -351,7 +320,7 @@ fn execute_keeps_results_beside_a_tracer_fault_and_holds_only_on_edit() {
                 unseen: if label.starts_with("unseen") { vec![unseen.into()] } else { vec![] },
                 ..Default::default()
             };
-            let (result, named, faults) = classify_run(1, Some(code), output, vec![], trace, |inputs| {
+            let (result, named, faults, _) = classify_run(1, Some(code), output, vec![], trace, |inputs| {
                 if label == "edited" { *inputs.changed = Some("src/x.py".into()); }
                 Ok(())
             });

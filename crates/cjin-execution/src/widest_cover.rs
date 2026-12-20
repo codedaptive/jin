@@ -2,7 +2,7 @@ use crate::Execution;
 use cjin_rows::{Row, LIST, WT};
 use std::collections::BTreeSet;
 
-pub(crate) fn widest_cover(ctx: &Execution<'_>) -> Vec<Row> {
+pub fn widest_cover(ctx: &Execution<'_>) -> Vec<Row> {
     let mut dirs = BTreeSet::from([""]);
     let mut rows = Vec::new();
     for file in ctx.tracked {

@@ -72,8 +72,8 @@ pub fn execute(
             error
         }
     });
+    if let Some(line) = &untraced { faulted(line); }
     if !stopped || stop.is_some() {
-        if let Some(line) = &untraced { faulted(line); }
         let checked = super::check::observations(&case.id, &causes, scan_error, edited.as_deref(), refusal);
         if checked.is_err() && stop == Some(Stop::Bound) {
             return Err(Box::new(Refused { error: bounded(), inputs }));
