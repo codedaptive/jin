@@ -4,10 +4,11 @@ use cjin_outcome::cargo_file;
 #[test]
 fn cargo_file_answers_only_for_the_asked_tests_and_reads_asked_skips() {
     let output = "test a ... ok\ntest b ... ok\ntest result: ok. 2 passed; 0 failed; 0 ignored;";
-    assert!(cargo_file(Some(0), output, &["a", "b"]).is_some());
+    assert!(matches!(cargo_file(Some(0), output, &["a", "b"]), Some(Ok(_))));
     assert!(cargo_file(None, output, &["a", "b"]).is_none());
     assert!(cargo_file(Some(0), &output.replace("test b", "test a"), &["a", "b"]).is_none());
-    assert!(cargo_file(Some(0), &output.replace("2 passed", "1 passed"), &["a", "b"]).is_none());
+    let why = cargo_file(Some(0), &output.replace("2 passed", "1 passed"), &["a", "b"]).unwrap().unwrap_err();
+    assert!(why.contains("1 passed") && why.contains("2 passed"), "{why}");
     assert!(cargo_file(Some(0), output, &["a", "c"]).is_none());
 
     let rows: [(&str, &str, &[&str], &[&str], Option<&str>); 3] = [
@@ -19,13 +20,13 @@ fn cargo_file_answers_only_for_the_asked_tests_and_reads_asked_skips() {
     for (case, output, names, want, skipped_name) in rows {
         let result = cargo_file(Some(0), output, names);
         match result {
-            Some(entries) => {
+            Some(Ok(entries)) => {
                 let outcomes: Vec<_> = entries.iter().map(|(outcome, _)| outcome.as_str()).collect();
                 if outcomes != want || skipped_name.is_some_and(|name| !entries.get(1).is_some_and(|(_, text)| text.contains(name))) {
                     failures.push(format!("{case}: got {entries:?}, expected outcomes {want:?} and skipped text containing {skipped_name:?}"));
                 }
             }
-            None => failures.push(format!("{case}: got None, expected outcomes {want:?}")),
+            other => failures.push(format!("{case}: got {other:?}, expected outcomes {want:?}")),
         }
     }
     assert!(failures.is_empty(), "{failures:#?}");
@@ -49,7 +50,7 @@ const PANICS: &str = "\nrunning 2 tests\ntest a - should panic ... ok\ntest b - 
 
 #[test]
 fn a_file_run_reads_its_own_transcript() {
-    assert_eq!(cargo_file(Some(101), PANICS, &["a", "b"]).unwrap(), [
+    assert_eq!(cargo_file(Some(101), PANICS, &["a", "b"]).unwrap().unwrap(), [
         ("pass".into(), "test a ... pass".into()),
         ("fail".into(), "note: test did not panic as expected\n\n".into()),
     ]);
@@ -62,7 +63,7 @@ fn a_file_run_reads_its_own_transcript() {
             "\nrunning 2 tests\ntest {wait} ... {gap}{child}ok\ntest {commit} ... \n{child}ok\n\n\
              test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 400 filtered out; finished in 1.20s\n\n"
         );
-        assert_eq!(cargo_file(Some(0), &group, &[commit, wait]).unwrap(), [
+        assert_eq!(cargo_file(Some(0), &group, &[commit, wait]).unwrap().unwrap(), [
             ("pass".into(), format!("test {commit} ... pass")),
             ("pass".into(), format!("test {wait} ... pass")),
         ], "gap {gap:?}");

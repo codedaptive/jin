@@ -117,7 +117,7 @@ error: test failed, to rerun pass `--lib`
                 (387496358) panicked at crates/runners/src/run/versions_from_tests.rs:117:5:\n\
                 row: declared tool on a command check: versions {}, expected {\"docker\": \"24.0.6\"}\n\n\n";
     assert_eq!(cargo_outcome(Some(101), captured, name).0, "fail");
-    assert_eq!(cargo_file(Some(101), captured, &[name]), Some(vec![("fail".into(), text.into())]));
+    assert_eq!(cargo_file(Some(101), captured, &[name]), Some(Ok(vec![("fail".into(), text.into())])));
 
     let same = "take_git_slot_integration::a_stopped_call_frees_its_slot";
     let cap = "git_vcs_process_cap::the_cap_holds_at_n_across_processes";
@@ -152,7 +152,7 @@ fn cargo_quoted_children_leave_only_parent_failures() {
              failures:\n    one\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored\n"
         );
         assert_eq!(cargo_outcome(Some(101), &output, "one").0, "fail", "{case}");
-        assert_eq!(cargo_file(Some(101), &output, &["one"]), Some(vec![("fail".into(), text.into())]), "{case}");
+        assert_eq!(cargo_file(Some(101), &output, &["one"]), Some(Ok(vec![("fail".into(), text.into())])), "{case}");
     }
 
     for (captured, trailer, text) in [
@@ -164,10 +164,10 @@ fn cargo_quoted_children_leave_only_parent_failures() {
              ---- b stdout ----\nb failed\n\nfailures:\n    a\n    b\n\ntest result: FAILED. 0 passed; 2 failed; 0 ignored\n{trailer}"
         );
         assert_eq!(cargo_outcome(Some(101), &output, "a").0, "fail", "{captured}");
-        assert_eq!(cargo_file(Some(101), &output, &["a", "b"]), Some(vec![
+        assert_eq!(cargo_file(Some(101), &output, &["a", "b"]), Some(Ok(vec![
             ("fail".into(), text.into()),
             ("fail".into(), "b failed\n\n".into()),
-        ]), "{captured}");
+        ])), "{captured}");
     }
 
     let output = "running 1 test\ntest a ... FAILED\n\nfailures:\n\n---- a stdout ----\nrunning 1 test\nchild killed\n\n\
@@ -195,7 +195,7 @@ fn cargo_quoted_children_leave_only_parent_failures() {
                   running 1 test\ntest y ... ok\n\ntest result: ok. 1 passed; 0 failed; 0 ignored\n\n\
                   failures:\n    a\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored\n";
     assert_eq!(cargo_outcome(Some(101), output, "a").0, "fail");
-    assert_eq!(cargo_file(Some(101), output, &["a"]), Some(vec![("fail".into(), "\n\nxboom\n\n\n\n\n".into())]));
+    assert_eq!(cargo_file(Some(101), output, &["a"]), Some(Ok(vec![("fail".into(), "\n\nxboom\n\n\n\n\n".into())])));
 }
 
 #[test]

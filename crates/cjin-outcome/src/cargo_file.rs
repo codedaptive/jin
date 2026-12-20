@@ -1,7 +1,8 @@
 use crate::cargo_status::cargo_status;
 use crate::cargo_summary_matches::cargo_summary_matches;
 
-pub fn cargo_file(code: Option<i32>, output: &str, names: &[&str]) -> Option<Vec<(String, String)>> {
+pub fn cargo_file(code: Option<i32>, output: &str, names: &[&str]) -> Option<Result<Vec<(String, String)>, String>> {
+    code?;
     let output = crate::own_transcript::own_transcript(output);
     let mut verdicts = std::collections::BTreeMap::new();
     let mut failures = std::collections::BTreeMap::new();
@@ -28,18 +29,19 @@ pub fn cargo_file(code: Option<i32>, output: &str, names: &[&str]) -> Option<Vec
     verdicts.retain(|name, outcome| *outcome != "skipped" || names.contains(name));
     let passed = verdicts.values().filter(|&&v| v == "pass").count();
     let failed = verdicts.values().filter(|&&v| v == "fail").count();
-    if verdicts.len() != names.len() || !cargo_summary_matches(code, summary?, passed, failed)
+    if verdicts.len() != names.len()
         || failures.keys().any(|name| verdicts.get(name) != Some(&"fail")) {
         return None;
     }
-    names.iter().map(|&name| {
+    let rows = names.iter().map(|&name| {
         let outcome = verdicts.remove(name)?;
         let text = failures.remove(name).unwrap_or_else(|| {
             let status = if outcome == "skipped" { "ignored" } else { outcome };
             format!("test {name} ... {status}")
         });
         Some((outcome.to_owned(), text))
-    }).collect()
+    }).collect::<Option<Vec<_>>>()?;
+    Some(cargo_summary_matches(code, summary?, passed, failed).map(|()| rows))
 }
 
 #[cfg(test)]
