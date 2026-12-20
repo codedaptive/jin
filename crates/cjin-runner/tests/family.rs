@@ -8,7 +8,7 @@ fn alive(pid: &str) -> bool {
 #[test]
 fn r87_a_stopped_run_ends_a_process_that_left_its_group() {
     let Some(python) = procio::which("python3") else {
-        println!("skip: needs python3 on PATH");
+        std::io::Write::write_all(&mut std::io::stdout(), b"skip: needs python3 on PATH\n").unwrap();
         return;
     };
     let dir = tempfile::tempdir().unwrap();
