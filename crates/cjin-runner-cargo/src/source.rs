@@ -19,6 +19,9 @@ impl Cargo<'_> {
         if let Some(file) = self.placement(root, &case.id)? {
             return Ok(file);
         }
+        if let Some(file) = self.place_one(case)? {
+            return Ok(file);
+        }
         self.target_folder(case)
     }
 

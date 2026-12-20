@@ -65,6 +65,7 @@ mod program_owner;
 mod rebuild_once;
 mod kept_failures;
 mod place;
+mod place_one;
 mod choose;
 mod ask_ting;
 mod place_names;
