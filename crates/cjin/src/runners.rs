@@ -90,6 +90,9 @@ fn joined(lists: impl IntoIterator<Item = Vec<String>>) -> Vec<String> {
     lists.into_iter().flatten().filter(|line| seen.insert(line.clone())).collect()
 }
 
+#[path = "runners_with_base.rs"]
+mod with_base;
+
 #[cfg(test)]
 #[path = "runners_tests.rs"]
 mod runners_tests;
