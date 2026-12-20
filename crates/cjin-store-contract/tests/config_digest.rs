@@ -85,6 +85,41 @@ fn caller_env_name_with_equals_is_refused() {
     }
 }
 
+fn no_reserved_name(db: &dyn cjin_store::Store, id: &str, expected: &CallerEnv, digest: &str) {
+    let read = db.caller_env_of_receipt(id);
+    assert_eq!(read, Ok(Some(expected.clone())));
+    assert!(read.unwrap().unwrap().keys().all(|name| !name.contains('=')));
+    assert_eq!(db.config_digest_of_receipt(id), Ok(Some(digest.into())));
+}
+
+#[test]
+fn no_caller_env_read_shows_the_reserved_name() {
+    let first: CallerEnv = [("A".into(), Digest("d1".into())), ("B".into(), Unset)].into();
+    let second: CallerEnv = [("C".into(), Digest("d2".into()))].into();
+    let empty = CallerEnv::new();
+    let steps = |db: &dyn cjin_store::Store| {
+        let result = db.save_run(&run("k", "pass", &[])).unwrap();
+        let receipt = proof(&result);
+        let id = receipt.id();
+        assert_eq!(db.save_receipt_with_config(&receipt, &first, "cfg1"), Ok(id.clone()));
+        no_reserved_name(db, &id, &first, "cfg1");
+        assert_eq!(db.save_receipt_with_caller_env(&receipt, &second), Ok(id.clone()));
+        no_reserved_name(db, &id, &second, "cfg1");
+        assert_eq!(db.save_receipt(&receipt), Ok(id.clone()));
+        no_reserved_name(db, &id, &second, "cfg1");
+        assert_eq!(db.save_receipt_with_config(&receipt, &empty, "cfg2"), Ok(id.clone()));
+        no_reserved_name(db, &id, &empty, "cfg2");
+        db.prune(&support::prune()).unwrap();
+        no_reserved_name(db, &id, &empty, "cfg2");
+        id
+    };
+    steps(&store_memory::Memory::default());
+    let dir = tempfile::tempdir().unwrap();
+    let id = steps(&cjin_store_db::open_store(dir.path(), "proof", ccsrv_db::OpenMode::Write).unwrap());
+    let reopened = cjin_store_db::open_store(dir.path(), "proof", ccsrv_db::OpenMode::ReadOnly).unwrap();
+    no_reserved_name(&reopened, &id, &empty, "cfg2");
+}
+
 #[test]
 fn delete() {
     both(|db| {
