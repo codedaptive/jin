@@ -27,6 +27,8 @@ extern "C" fn init() {
         let built = env_var(c"JIN_BUILT");
         set_config(Config {
             arguments_only: env_var(c"JIN_ARGUMENTS_ONLY").as_deref() == Some(OsStr::new("1")),
+            created: (0..1024).map(|_| std::sync::OnceLock::new()).collect(),
+            next_folder: std::sync::atomic::AtomicUsize::new(0),
             built, named_reads, library: PathBuf::from(OsStr::from_bytes(library)), reports, unseen,
         });
     });

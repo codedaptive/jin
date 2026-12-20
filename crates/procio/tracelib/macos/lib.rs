@@ -36,7 +36,9 @@ mod system_protects;
 mod trace_env;
 mod traced_envp;
 mod watch;
+mod watch_decision;
 mod watch_of;
+mod without_marker;
 mod write_record;
 
 /// One entry of dyld's interpose table: calls to `original` from other images go to `replacement`.

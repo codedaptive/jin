@@ -1,11 +1,11 @@
 type Grants = (bool, bool);
 
-pub(super) fn entitlements(kind: u32, bytes: &[u8]) -> Grants {
+pub(super) fn entitlements(kind: u32, bytes: &[u8]) -> Option<Grants> {
     match kind {
         5 => std::str::from_utf8(bytes).ok().and_then(xml),
         7 => der(bytes),
         _ => None,
-    }.unwrap_or_default()
+    }
 }
 
 fn record(grants: &mut Grants, key: &str, value: bool) {

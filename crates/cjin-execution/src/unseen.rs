@@ -10,8 +10,10 @@ pub(super) fn unseen<'a>(
     rows: &mut Vec<Row>,
     runner: &str,
     tests: &[String],
+    doc_run: bool,
     notes: &mut Vec<String>,
 ) -> (Vec<&'a str>, Option<String>) {
+    let mut unknown_inputs = false;
     let mut untraced = None;
     let mut causes = Vec::new();
     for entry in entries {
@@ -22,19 +24,24 @@ pub(super) fn unseen<'a>(
             ));
             continue;
         }
-        if let Some(path) = entry.strip_suffix(" (NotInjected)")
-            .filter(|path| std::path::Path::new(path).file_name() == Some("rustdoc".as_ref()))
+        let not_injected = entry.strip_suffix(" (NotInjected)");
+        if not_injected.or_else(|| entry.strip_suffix(" (Protected)"))
+            .is_some_and(|path| std::path::Path::new(path).file_name() == Some("rustdoc".as_ref()))
         {
-            let note = format!("{path} (inputs not known): results cover every tracked file for {}", tests.join(", "));
-            if !notes.contains(&note) { notes.push(note); }
+            unknown_inputs = true;
             continue;
         }
+        unknown_inputs |= doc_run && not_injected.or_else(|| entry.strip_suffix(" (ReadLost)"))
+            .is_some_and(|path| std::path::Path::new(path).ancestors().any(|p| created.contains(p)));
         match compiler_tool(entry) {
             Some(path) if ctx.evaluator.private(std::path::Path::new(path))
                 || ctx.evaluator.is_output(std::path::Path::new(path), created, ctx.tracked) => {}
             Some(path) => rows.push(ctx.evaluator.now(cjin_rows::OUT, path)),
             None => causes.push(entry.as_str()),
         }
+    }
+    if unknown_inputs {
+        notes.push(format!("{} (inputs not known): results cover every tracked file", tests.join(", ")));
     }
     causes.sort_unstable();
     causes.dedup();

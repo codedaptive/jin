@@ -34,18 +34,21 @@ fn entitlements_only_grant_top_level_boolean_keys() {
     truncated.pop();
     let mut failures = Vec::new();
     for (name, kind, data, expected) in [
-        ("absent", 5, xml(""), (false, false)),
-        ("both", 5, xml(&format!("<key>{ALLOW}</key><true/><key>{DISABLE}</key><true />")), (true, true)),
-        ("false", 5, xml(&format!("<key>{ALLOW}</key><false/><key>{DISABLE}</key><true/>")), (false, true)),
+        ("absent", 5, xml(""), Some((false, false))),
+        ("garbage", 5, b"garbage".to_vec(), None),
+        ("DER garbage", 7, b"garbage".to_vec(), None),
+        ("DER empty", 7, vec![0x70, 5, 2, 1, 1, 0xb0, 0], Some((false, false))),
+        ("both", 5, xml(&format!("<key>{ALLOW}</key><true/><key>{DISABLE}</key><true />")), Some((true, true))),
+        ("false", 5, xml(&format!("<key>{ALLOW}</key><false/><key>{DISABLE}</key><true/>")), Some((false, true))),
         ("nested", 5, xml(&format!("<key>other</key><array><dict><key>{DISABLE}</key><true/></dict>
             <string>text</string><integer>1</integer><data/><real>1.5</real><date/></array>
-            <key>{ALLOW}</key><true/><key>{DISABLE}</key><string>true</string>")), (true, false)),
-        ("escaped suffix", 5, xml(&format!("<key>{ALLOW}&amp;</key><true/>")), (false, false)),
-        ("numeric entity", 5, xml("<key>com&#x2e;apple.security.cs.disable-library-validation</key><true/>"), (false, true)),
-        ("malformed", 5, xml(&format!("<key>{ALLOW}</key><true/><key>other</key><array></dict>")), (false, false)),
-        ("DER both", 7, der(255), (true, true)),
-        ("DER false", 7, der(0), (true, false)),
-        ("DER truncated", 7, truncated, (false, false)),
+            <key>{ALLOW}</key><true/><key>{DISABLE}</key><string>true</string>")), Some((true, false))),
+        ("escaped suffix", 5, xml(&format!("<key>{ALLOW}&amp;</key><true/>")), Some((false, false))),
+        ("numeric entity", 5, xml("<key>com&#x2e;apple.security.cs.disable-library-validation</key><true/>"), Some((false, true))),
+        ("malformed", 5, xml(&format!("<key>{ALLOW}</key><true/><key>other</key><array></dict>")), None),
+        ("DER both", 7, der(255), Some((true, true))),
+        ("DER false", 7, der(0), Some((true, false))),
+        ("DER truncated", 7, truncated, None),
     ] {
         let actual = entitlements::entitlements(kind, &data);
         if actual != expected { failures.push(format!("{name}: expected {expected:?}, got {actual:?}")); }

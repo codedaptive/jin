@@ -10,6 +10,7 @@ use crate::record_exec::record_exec;
 use crate::traced_envp::traced_envp;
 use crate::watch::Watch;
 use crate::watch_of::watch_of;
+use crate::without_marker::without_marker;
 
 extern "C" {
     pub(crate) fn posix_spawn(
@@ -23,6 +24,7 @@ pub(crate) unsafe extern "C" fn hook_posix_spawn(
     argv: *const *const c_char, envp: *const *const c_char,
 ) -> c_int {
     let mut prepared = None;
+    let mut fallback = None;
     let mut mode = Watch::Traced;
     quietly(|| {
         let Some(config) = current_config() else { return };
@@ -33,8 +35,12 @@ pub(crate) unsafe extern "C" fn hook_posix_spawn(
         let image = unsafe { CStr::from_ptr(path) };
         mode = watch_of(config, Path::new(OsStr::from_bytes(image.to_bytes())));
         prepared = traced_envp(config, envp, mode == Watch::Arguments);
+        if prepared.is_none() {
+            // SAFETY: posix_spawn's caller keeps the terminated environment live through this call.
+            fallback = Some(unsafe { without_marker(envp) });
+        }
     });
-    let env = prepared.as_ref().map_or(envp, |(_, pointers)| pointers.as_ptr());
+    let env = prepared.as_ref().map(|(_, pointers)| pointers).or(fallback.as_ref()).map_or(envp, Vec::as_ptr);
     let mut own = 0;
     let child = if pid.is_null() { &mut own as *mut c_int } else { pid };
     // SAFETY: the caller's arguments, with `child` a valid pid slot and `env` either its own envp or one whose

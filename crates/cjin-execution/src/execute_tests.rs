@@ -136,15 +136,22 @@ fn execute_names_an_unjoinable_built_folder_once_and_covers_every_tracked_file()
 }
 
 #[test]
-fn execute_treats_only_uninjected_rustdoc_as_unknown_doc_test_inputs() {
-    for (label, unseen, expected_notes) in [
-        ("rustdoc not injected", vec!["/tc/bin/rustdoc (NotInjected)".into()], vec![
-            "/tc/bin/rustdoc (inputs not known): results cover every tracked file for r:doc",
-        ]),
-        ("another program not injected", vec!["/tc/bin/clang-tidy (NotInjected)".into()], vec![]),
+fn execute_treats_an_unseen_rustdoc_as_unknown_doc_test_inputs() {
+    const NOTE: &str = "r:doc (inputs not known): results cover every tracked file";
+    const TEMP: &str = "/tmp/rustdoctestAB";
+    for (label, kind, entry, created, expected_notes, expected_protected, expect_fault) in [
+        ("rustdoc not injected", "doc", "/tc/bin/rustdoc (NotInjected)", vec![], vec![NOTE], vec![], false),
+        ("rustdoc protected", "doc", "/tc/bin/rustdoc (Protected)", vec![], vec![NOTE], vec![], false),
+        ("another program not injected", "doc", "/tc/bin/clang-tidy (NotInjected)", vec![], vec![], vec![], true),
+        ("clang protected", "doc", "/tc/bin/clang-tidy (Protected)", vec![], vec![], vec!["/tc/bin/clang-tidy"], false),
+        ("doctest binary not injected", "doc", "/tmp/rustdoctestAB/rust_out (NotInjected)", vec![TEMP], vec![NOTE], vec![], true),
+        ("doctest binary read lost", "doc", "/tmp/rustdoctestAB/rust_out (ReadLost)", vec![TEMP], vec![NOTE], vec![], true),
+        ("tool lost in a doc run", "doc", "/opt/bin/cargo (ReadLost)", vec![TEMP], vec![], vec![], true),
+        ("same binary outside a doc run", "test", "/tmp/x/rust_out (NotInjected)", vec!["/tmp/x"], vec![], vec![], true),
     ] {
         let tracer = Fake::new([Traced {
-            code: Some(0), output: "1 passed in 0.01s".into(), unseen, ..Default::default()
+            code: Some(0), output: "1 passed in 0.01s".into(), unseen: vec![entry.into()],
+            created: created.into_iter().map(Into::into).collect(), ..Default::default()
         }]);
         let ctx = Execution {
             config: &Default::default(), tracked: &BTreeSet::from(["a.rs".into()]),
@@ -152,26 +159,30 @@ fn execute_treats_only_uninjected_rustdoc_as_unknown_doc_test_inputs() {
             state: Path::new("/state"), tracer: &tracer, events: None,
         };
         let case = TestCase {
-            id: "r:doc".into(), runner: "r".into(),
-            kind: TestKind::Cargo { root: ".".into(), kind: "doc".into(), target: "suite".into(), name: "doc".into() },
+            id: format!("r:{kind}"), runner: "r".into(),
+            kind: TestKind::Cargo { root: ".".into(), kind: kind.into(), target: "suite".into(), name: kind.into() },
         };
         let command = Command {
-            program: "cargo".into(), tests: vec!["r:doc".into()], cases: 1, args: vec![], cwd: "/repo".into(), env: vec![],
+            program: "cargo".into(), tests: vec![case.id.clone()], cases: 1, args: vec![], cwd: "/repo".into(), env: vec![],
             rows: vec![], graph: None, quiet: None, grace: Duration::ZERO, untracked: Vec::new(),
         };
         let notes = std::cell::RefCell::new(Vec::new());
         let faults = std::cell::RefCell::new(Vec::new());
+        let protected = std::cell::RefCell::new(Vec::new());
         let run = execute(
-            &ctx, &case, SystemTime::UNIX_EPOCH, command, |_| Ok(()), &|_| {},
+            &ctx, &case, SystemTime::UNIX_EPOCH, command, |_| Ok(()),
+            &|program| protected.borrow_mut().push(program.to_owned()),
             &|note| notes.borrow_mut().push(note.to_owned()), &|fault| faults.borrow_mut().push(fault.to_owned()),
         ).map_err(|r| r.error).expect(label);
         let faults = faults.into_inner();
         assert_eq!(notes.into_inner(), expected_notes, "{label}: {faults:?}");
-        if expected_notes.is_empty() {
-            assert!(matches!(faults.as_slice(), [line] if line.contains("/tc/bin/clang-tidy (NotInjected)")),
-                "{label}: {faults:?}");
+        assert_eq!(protected.into_inner(), expected_protected, "{label}");
+        if expect_fault {
+            assert!(matches!(faults.as_slice(), [line] if line.contains(entry)), "{label}: {faults:?}");
         } else {
             assert!(faults.is_empty(), "{label}: {faults:?}");
+        }
+        if !expected_notes.is_empty() {
             assert!(run.group.expect(label).2.contains(&Row::new(WT, "a.rs", "fixed")), "{label}");
         }
     }

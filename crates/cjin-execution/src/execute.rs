@@ -38,7 +38,8 @@ pub fn execute(
     let mut run = ctx.tracer.trace_quiet(&program, &args, &cwd, &keep, &env, limit + grace, quiet);
     ctx.register_utilities(&mut run, &mut rows);
     let (causes, untraced) = unseen::unseen(
-        ctx, &run.unseen, &run.created, &mut rows, &case.runner, &tests, &mut early_notes,
+        ctx, &run.unseen, &run.created, &mut rows, &case.runner, &tests,
+        matches!(&case.kind, cjin_cases::TestKind::Cargo { kind, .. } if kind == "doc"), &mut early_notes,
     );
     if let Some(line) = &untraced { faulted(line); }
     let told = run.told;

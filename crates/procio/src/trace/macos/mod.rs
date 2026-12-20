@@ -29,3 +29,16 @@ mod resolve_read_tests;
 mod trace_env_tests;
 #[cfg(test)]
 mod traced_result_tests;
+#[cfg(test)]
+#[path = "../../../tracelib/macos/watch.rs"]
+mod watch;
+#[cfg(test)]
+#[path = "../../../tracelib/macos/watch_decision.rs"]
+mod watch_decision;
+#[cfg(test)]
+mod watch_decision_tests;
+#[cfg(test)]
+#[path = "../../../tracelib/macos/without_marker.rs"]
+mod without_marker;
+#[cfg(test)]
+mod without_marker_tests;

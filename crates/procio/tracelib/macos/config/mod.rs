@@ -7,11 +7,14 @@ pub(crate) use set_config::set_config;
 use crate::report_fd::Report;
 use std::path::PathBuf;
 use std::ptr::null_mut;
-use std::sync::atomic::AtomicPtr;
+use std::sync::atomic::{AtomicPtr, AtomicUsize};
+use std::sync::OnceLock;
 
 pub(crate) struct Config {
     pub(crate) arguments_only: bool,
     pub(crate) built: Option<std::ffi::OsString>,
+    pub(crate) created: Box<[OnceLock<PathBuf>]>,
+    pub(crate) next_folder: AtomicUsize,
     pub(crate) named_reads: bool,
     pub(crate) library: PathBuf,
     pub(crate) reports: Vec<Report>,

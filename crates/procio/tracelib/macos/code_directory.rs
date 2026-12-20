@@ -9,7 +9,7 @@ const LC_SEGMENT_64: u32 = 0x19;
 const CS_REQUIRE_LV: u32 = 0x2000;
 const CS_RUNTIME: u32 = 0x10000;
 
-type Signature = (bool, bool, bool, bool, (bool, bool));
+type Signature = (bool, bool, bool, bool, Option<(bool, bool)>);
 type Directory = (u32, Option<&'static str>, Option<Signature>, bool);
 
 pub(super) fn code_directory(file: &File) -> Option<Directory> {
@@ -108,9 +108,9 @@ fn signature_flags(file: &File, offset: u64, size: u32) -> Option<Signature> {
         if at.checked_add(39)? > len { return None; }
         file.read_exact_at(&mut platform, offset.checked_add(u64::from(at) + 38)?).ok()?;
     }
-    let grants = blob.and_then(|(kind, pos)| {
+    let grants = blob.map_or(Some((false, false)), |(kind, pos)| {
         read_grants(file, offset.checked_add(pos.into())?, len.checked_sub(pos)?, kind)
-    }).unwrap_or_default();
+    });
     Some((flags & CS_RUNTIME != 0, blob.is_some(), platform[0] != 0, flags & CS_REQUIRE_LV != 0, grants))
 }
 
@@ -123,7 +123,7 @@ fn read_grants(file: &File, offset: u64, available: u32, kind: u32) -> Option<(b
     if big(&head, 0)? != magic || size > available || size > 1024 * 1024 { return None; }
     let mut bytes = vec![0; usize::try_from(size.checked_sub(8)?).ok()?];
     file.read_exact_at(&mut bytes, offset.checked_add(8)?).ok()?;
-    Some(entitlements(kind, &bytes))
+    entitlements(kind, &bytes)
 }
 
 fn little(bytes: &[u8], at: usize) -> Option<u32> {

@@ -43,6 +43,20 @@ fn entitled(flags: u32, kind: u32, magic: u32, body: &[u8]) -> Vec<u8> {
     bytes
 }
 
+fn der_keys(keys: &[(&str, bool)]) -> Vec<u8> {
+    let mut body = vec![0x70, 0, 2, 1, 1, 0xb0, 0];
+    for &(key, value) in keys {
+        let len = u8::try_from(key.len()).unwrap();
+        body.extend([0x30, len + 5, 0x0c, len]);
+        body.extend_from_slice(key.as_bytes());
+        body.extend([1, 1, if value { 0xff } else { 0 }]);
+    }
+    assert!(body.len() - 2 < 128);
+    body[1] = u8::try_from(body.len() - 2).unwrap();
+    body[6] = u8::try_from(body.len() - 7).unwrap();
+    body
+}
+
 fn with_segment(name: &[u8]) -> Vec<u8> {
     let mut bytes = executable(0, 0);
     bytes[16..20].copy_from_slice(&2u32.to_le_bytes());
@@ -74,6 +88,11 @@ fn signature_proves_system_protection() {
         plist.push_str("</dict></plist>");
         Written(entitled(flags, 5, 0xfade7171, plist.as_bytes()), 0o755)
     };
+    let malformed_xml = |flags| Written(entitled(flags, 5, 0xfade7171, b"<plist><dict><key>x</key>"), 0o755);
+    let der = |flags, body: &[u8]| Written(entitled(flags, 7, 0xfade7172, body), 0o755);
+    let disable_only = der_keys(&[(disable, true)]);
+    let mut truncated = disable_only.clone();
+    truncated.pop();
     let mut failures = Vec::new();
     for (name, input, expected) in [
         ("32-bit native slice offset", Written(universal(false), 0o755), true),
@@ -84,11 +103,19 @@ fn signature_proves_system_protection() {
         ("runtime + both true", xml(0x10000, &[(allow, true), (disable, true)]), false),
         ("runtime + allow-dyld only", xml(0x10000, &[(allow, true)]), true),
         ("runtime + disable-lv only", xml(0x10000, &[(disable, true)]), true),
+        ("runtime + allow-dyld false", xml(0x10000, &[(allow, false), (disable, true)]), true),
         ("runtime + both false", xml(0x10000, &[(allow, false), (disable, false)]), true),
         ("library validation", Written(executable(0x2000, 0), 0o755), true),
         ("library validation + disable-lv", xml(0x2000, &[(disable, true)]), false),
         ("XML get-task-allow only", xml(0, &[("com.apple.security.get-task-allow", true)]), false),
-        ("DER entitlements only", Written(entitled(0, 7, 0xfade7172, &[]), 0o755), false),
+        ("runtime + malformed XML entitlements", malformed_xml(0x10000), false),
+        ("library validation + malformed XML entitlements", malformed_xml(0x2000), false),
+        ("runtime + malformed DER entitlements", der(0x10000, &truncated), false),
+        ("runtime + DER both keys true", der(0x10000, &der_keys(&[(allow, true), (disable, true)])), false),
+        ("runtime + DER disable-lv false", der(0x10000, &der_keys(&[(allow, true), (disable, false)])), true),
+        ("runtime + DER no grants", der(0x10000, &der_keys(&[("com.apple.security.get-task-allow", true)])), true),
+        ("library validation + DER disable-lv true", der(0x2000, &disable_only), false),
+        ("runtime + DER disable-lv true only", der(0x10000, &disable_only), true),
         ("setuid", Written(executable(0, 0), 0o4755), true),
         ("setgid", Written(executable(0, 0), 0o2755), true),
         ("__RESTRICT", Written(with_segment(b"__RESTRICT"), 0o755), true),
