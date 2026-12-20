@@ -34,7 +34,7 @@ esac"#));
         (None, true, false, false, &protected[..]),
         (Some(lost), true, false, true, &protected[..]),
         (Some(lost), false, false, true, &protected[..]),
-        (Some("/x/tool (TraceForbidden)"), true, false, false, &protected[..]),
+        (Some("/x/tool (TraceForbidden)"), false, false, false, &protected[..]),
         (None, false, false, false, &protected[..]),
         (Some(lost), true, true, false, &protected[..]),
     ] {
@@ -73,8 +73,10 @@ esac"#));
             let run = runner.run(&case).unwrap();
             let notes = runner.notes();
             assert_eq!(notes.iter().any(|note| note.contains(lost)), named, "{unseen:?} {compiler_seen}: {notes:?}");
-            assert_eq!(notes.iter().any(|note| note.contains("the tracer could not see /x/tool (TraceForbidden) while building")),
-                unseen == Some("/x/tool (TraceForbidden)"), "{notes:?}");
+            if unseen == Some("/x/tool (TraceForbidden)") {
+                assert!(notes.iter().any(|note| note == "r: tracer could not start: ptrace was refused; built untraced: a, tests whose build nothing tells cover every tracked file"), "{notes:?}");
+                assert!(!notes.iter().any(|note| note.contains("could not see")), "{notes:?}");
+            }
             let built = run.group.as_ref().map(|(_, _, members)| members.clone()).unwrap_or_default();
             assert_eq!(built.contains(&evaluator.now(WT, "the-program")), compiler_seen, "{unseen:?}: {run:?}");
             assert!(!run.rows.contains(&evaluator.now(WT, "the-program")), "and never a read: {:?}", run.rows);

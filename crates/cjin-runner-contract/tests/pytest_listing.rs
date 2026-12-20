@@ -62,6 +62,35 @@ fn list_obeys_pytest_collection_rules_for_root_and_picked_files() {
 }
 
 #[test]
+fn list_collected_keeps_untraced_listing_and_covers_the_repository() {
+    fixture("pytest", &["sample/test_a.py", "docs/b.md"], |ctx| {
+        let top = ctx.evaluator.top();
+        std::fs::create_dir(top.join("docs")).unwrap();
+        std::fs::create_dir(top.join("other")).unwrap();
+        std::fs::write(top.join("docs/b.md"), "tracked outside the root").unwrap();
+        std::fs::write(top.join("sample/test_a.py"), "def test_one(): pass\n").unwrap();
+        let fake = Fake::new([cjin_tracer::Traced {
+            code: Some(0), output: "CJIN_NODE sample/test_a.py::test_one\nCJIN_COUNT 1\n".into(),
+            unseen: vec!["/x/tool (TraceForbidden)".into(), "compiler (ReadLost)".into()],
+            ..Default::default()
+        }]);
+        let runner = Pytest::new(Execution { tracer: &fake, ..ctx });
+        let (found, uncollected) = runner.list_collected(&ctx.config.runners[0], "sample").unwrap();
+        assert_eq!(found.tests, ["r:sample/test_a.py::test_one"]);
+        assert!(uncollected.is_empty());
+        for (kind, name) in [(cjin_rows::WT, "sample/test_a.py"), (cjin_rows::WT, "docs/b.md"),
+            (cjin_rows::LIST, ""), (cjin_rows::LIST, "sample"), (cjin_rows::LIST, "docs"),
+            (cjin_rows::LIST, "other")] {
+            assert!(found.rows.iter().any(|row| row.kind == kind && row.name == name), "missing {kind} {name}: {:?}", found.rows);
+        }
+        assert_eq!(runner.notes(), [
+            "r: tracer could not start: ptrace was refused; listed untraced: sample, made again on any change",
+            "the tracer could not see compiler (ReadLost) while listing sample.",
+        ]);
+    });
+}
+
+#[test]
 fn list_reports_listing_deadline_when_unbounded() {
     fixture("pytest", &[], |ctx| {
         let fake = Fake::new([cjin_tracer::Traced {
