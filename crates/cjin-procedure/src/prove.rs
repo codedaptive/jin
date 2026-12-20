@@ -7,6 +7,7 @@ use crate::spare::spare_unlisted;
 use crate::holds::broken;
 use crate::known::Known;
 use crate::level::Step;
+use crate::restart_report::restart_report;
 use crate::scope::Scope;
 use crate::select::{select, Selection};
 use crate::{Ask, Proved, World};
@@ -82,7 +83,7 @@ pub fn prove_within(world: &World, ask: &Ask, report: &mut Report, bound: &Bound
         Err(reason) => fallback(reason.to_string(), report),
         Ok(()) => match attempt(world, &missing, bound, ask, None, false, None, report) {
             Err(error) if error.starts_with(TING) => {
-                *report = Report::default();
+                restart_report(report);
                 fallback(error[TING.len()..].to_string(), report)
             }
             result => result,
@@ -90,7 +91,7 @@ pub fn prove_within(world: &World, ask: &Ask, report: &mut Report, bound: &Bound
     };
     if let Some(reason) = missing.unusable_reason() {
         if !matches!(&result, Err(error) if crate::stopped::stopped(error)) {
-            let met = std::mem::take(report);
+            let met = restart_report(report);
             let error = result.err();
             result = attempt(world, &missing, bound, ask, Some(reason), true, met.wide.clone(), report);
             let restart_findings = report.findings.len();

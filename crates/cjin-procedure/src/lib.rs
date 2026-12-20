@@ -96,6 +96,9 @@ mod record_fault_tests;
 mod refuse_uncovered;
 mod replacements;
 mod report_plan;
+mod restart_report;
+#[cfg(test)]
+mod restart_report_tests;
 mod run_nodes;
 mod scope;
 mod select;

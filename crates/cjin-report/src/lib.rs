@@ -78,6 +78,7 @@ pub struct Report {
     pub inventory: usize,
     pub answered: Vec<(TestCase, Answer)>,
     pub ran: Vec<Ran>,
+    pub saved: Vec<String>,
     pub remaining: usize,
     pub pending: Vec<(TestCase, Vec<String>)>,
     pub left_out: Vec<(String, String)>,

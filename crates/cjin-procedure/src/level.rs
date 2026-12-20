@@ -211,7 +211,7 @@ impl Run<'_> {
             holding: to_run.iter().filter_map(|(case, _)| holding.remove_entry(&case.id)).collect(),
             per_case: world.config.feedback.per_case.iter().cloned().collect(), candidates, left_out: self.scope.left_out.clone(),
             left_out_folders: self.scope.left_out_folders.clone(), replacing: self.scope.full,
-            saved: report.ran.iter().map(|r| r.result_id.clone()).filter(|id| !id.is_empty()).collect(),
+            saved: crate::restart_report::saved_ids(report),
             first: if self.scope.wide.is_some() { crate::changed_tests::changed_tests(&self.scope, to_run, &self.files_of()) } else { BTreeSet::new() },
             ..Launch::default()
         };

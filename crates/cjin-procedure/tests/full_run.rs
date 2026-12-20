@@ -93,12 +93,34 @@ fn a_quiet_zone_whose_receipt_rests_on_a_forgotten_pass_is_visited_and_runs_it()
     assert!(!after.answered.iter().any(|(case, answer)| case.id == test && answer.outcome == "pass"), "{}", after.text());
     let forgotten = first.ran.iter().find(|run| run.case.id == test).map(|run| run.result_id.clone()).unwrap();
     assert!(!forgotten.is_empty(), "{}", first.text());
-    let latest = repo.store.latest_receipt("zone:a", "zut").unwrap().unwrap();
-    assert!(!latest.tests.iter().any(|held| held.result == forgotten), "{}", after.text());
+    assert!(!repo.store.latest_receipt("zone:a", "zut").unwrap().unwrap().tests.iter().any(|held| held.result == forgotten), "{}", after.text());
 }
 
 #[test]
 fn a_crash_after_launch_under_full_leaves_no_stored_pass_to_answer() {
+    let mut repo = Repo::new();
+    let test = id("a/test_one.py");
+    repo.outcomes.retain(|name, _| name == &test);
+    repo.edit("a/src.py", "2");
+    let (first, result) = repo.prove("zut", Some("a"), false, false);
+    result.unwrap();
+    assert!(first.ran.iter().any(|run| run.case.id == test && run.outcome == "pass" && !run.result_id.is_empty()), "{}", first.text());
+
+    repo.kill = Some(test.clone());
+    let crashed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| repo.prove("zut", Some("a"), false, true)));
+    assert!(crashed.is_err());
+    assert!(!repo.store.observations_of(std::slice::from_ref(&test)).unwrap().values().flatten()
+        .any(|observation| observation.outcome == "pass"));
+
+    repo.kill = None;
+    let (after, result) = repo.prove("zut", Some("a"), false, false);
+    result.unwrap();
+    assert!(ran(&after).contains(&test), "{}", after.text());
+    assert!(!after.answered.iter().any(|(case, answer)| case.id == test && answer.outcome == "pass"), "{}", after.text());
+}
+
+#[test]
+fn a_stop_after_launch_under_full_leaves_no_stored_pass_to_answer() {
     let mut repo = Repo::new();
     let test = id("a/test_one.py");
     repo.outcomes.retain(|name, _| name == &test);
