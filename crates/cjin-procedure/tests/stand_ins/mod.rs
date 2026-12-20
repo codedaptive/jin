@@ -31,6 +31,7 @@ pub struct Repo {
     pub blobs: BTreeMap<String, String>,
     pub states: BTreeMap<String, String>,
     pub base: BTreeMap<String, String>,
+    pub source: cjin_procedure::BaseSource,
     pub undeclared: Vec<String>,
     pub declared: Vec<(String, String)>,
     pub reaches: BTreeMap<String, Vec<String>>,
@@ -120,6 +121,7 @@ impl Repo {
         let outcomes = TESTS.iter().map(|(f, _)| (id(f), "pass".to_string())).collect();
         let mut repo = Repo {
             top, texts: BTreeMap::new(),
+            source: cjin_procedure::BaseSource::Given,
             ting_forbidden: false,
             placement_error: None,
             ready_calls: AtomicUsize::new(0),
@@ -158,7 +160,7 @@ impl Repo {
     pub fn prove(&self, level: &str, zone: Option<&str>, plan: bool, full: bool) -> (Report, Result<Proved, String>) {
         self.with_world(|world| {
             let ask = Ask {
-                include_ignored: self.include_ignored,
+                include_ignored: self.include_ignored, source: self.source,
                 level: level.into(), zone: zone.map(String::from), base: "HEAD".into(), plan, full, because: "asked".into(), jobs: self.jobs,
             };
             let mut report = Report::default();
@@ -170,7 +172,7 @@ impl Repo {
     pub fn prove_on_clock(&self, clock: &AtomicU64) -> (Report, Result<Proved, String>) {
         self.with_world(|world| {
             let ask = Ask {
-                include_ignored: self.include_ignored,
+                include_ignored: self.include_ignored, source: self.source,
                 level: "zut".into(), zone: Some("a".into()), base: "HEAD".into(),
                 plan: false, full: true, because: "asked".into(), jobs: self.jobs,
             };
@@ -184,7 +186,7 @@ impl Repo {
     pub fn prove_picked_on_clock(&self, clock: &AtomicU64) -> (Report, Result<Proved, String>) {
         self.with_world(|world| {
             let ask = Ask {
-                include_ignored: self.include_ignored,
+                include_ignored: self.include_ignored, source: self.source,
                 level: "zut".into(), zone: Some("a".into()), base: "HEAD".into(),
                 plan: false, full: false, because: "asked".into(), jobs: self.jobs,
             };

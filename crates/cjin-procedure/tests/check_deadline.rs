@@ -99,7 +99,7 @@ fn prove_within_shares_one_bound_with_the_runners() {
         bound.list_rows("a");
         let ask = Ask {
             level: "zut".into(), zone: Some("a".into()), base: "HEAD".into(),
-            include_ignored: false, plan: false, full: true, because: "asked".into(), jobs: 1,
+            include_ignored: false, source: cjin_procedure::BaseSource::Given, plan: false, full: true, because: "asked".into(), jobs: 1,
         };
         let mut report = Report::default();
         cjin_procedure::prove_within(world, &ask, &mut report, &bound).unwrap();

@@ -1,6 +1,8 @@
 mod absent_picks;
 mod answer_of;
 mod ask;
+mod base_source;
+mod base_source_sentence;
 mod bounded_rows;
 mod bounded_rows_fired_at;
 #[cfg(test)]
@@ -133,6 +135,7 @@ mod bounded_rows_tests;
 
 pub use answer_of::answer_of;
 pub use ask::Ask;
+pub use base_source::BaseSource;
 pub use bounded_rows::{BoundedRows, CHECK_BUDGET};
 pub use claimed::{claimed_now, file_now, recorded, row_now};
 pub use declaration::{comment_marker, declaration_line, PLACE};
