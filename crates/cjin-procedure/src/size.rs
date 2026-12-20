@@ -107,7 +107,7 @@ impl Run<'_> {
     fn size_line(&self, size: Size, plan: bool) -> String {
         let mut line = size.line(plan);
         if let Some(reason) = &self.scope.wide {
-            line.push_str(&format!(" {}.", cjin_report::full_set(reason, self.scope.wide_store)));
+            line.push_str(&format!(" {}.", cjin_report::full_set(reason, self.scope.wide_store, self.scope.wide_ting.as_deref())));
         }
         line
     }
