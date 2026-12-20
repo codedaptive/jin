@@ -20,14 +20,11 @@ pub fn package_roots(top: &Path, roots: &[String]) -> Result<Vec<String>, String
             }
         };
         let before = out.len();
-        let is_package = is_package(workspace);
-        if is_package {
+        if is_package(workspace) {
             out.push(r.clone());
         }
-        if !is_package || workspace.root == r {
-            out.extend(workspace.packages.iter().map(|(_, folder, _)| folder)
-                .filter(|folder| cjin_cases::path_within(&r, folder)).cloned());
-        }
+        out.extend(workspace.packages.iter().map(|(_, folder, _)| folder)
+            .filter(|folder| cjin_cases::path_within(&r, folder)).cloned());
         if out.len() == before {
             return Err(no_package(top, root));
         }
