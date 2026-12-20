@@ -15,6 +15,22 @@ impl Receipts for Memory {
         })
     }
 
+    fn save_receipt_with_config(&self, receipt: &Receipt, env: &CallerEnv, config_digest: &str) -> Result<String, String> {
+        self.access("save_receipt", false, |state| {
+            let id = save_receipt_state(state, receipt)?;
+            state.receipt_envs.insert(id.clone(), env.clone());
+            state.receipt_configs.insert(id.clone(), config_digest.into());
+            Ok(id)
+        })
+    }
+
+    fn config_digest_of_receipt(&self, id: &str) -> Result<Option<String>, String> {
+        self.access("config_digest_of_receipt", true, |state| {
+            Ok(state.receipt_configs.get(id)
+                .filter(|_| state.receipts.iter().any(|(key, _)| key == id)).cloned())
+        })
+    }
+
     fn caller_env_of_receipt(&self, id: &str) -> Result<Option<CallerEnv>, String> {
         self.access("caller_env_of_receipt", true, |state| {
             Ok(state.receipts.iter().any(|(key, _)| key == id)

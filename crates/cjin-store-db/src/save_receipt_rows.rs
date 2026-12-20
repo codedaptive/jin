@@ -6,7 +6,7 @@ use ccsrv_db::{int_of, text_of, Db};
 use cjin_store::{CallerEnv, Receipt};
 
 impl Database {
-    pub(super) fn save_receipt_rows(&self, receipt: &Receipt, env: Option<&CallerEnv>) -> Result<String, String> {
+    pub(super) fn save_receipt_rows(&self, receipt: &Receipt, env: Option<&CallerEnv>, config: Option<&str>) -> Result<String, String> {
         self.marked()?;
         let id = receipt.id();
         let text = |json: serde_json::Result<String>| json.map_err(|e| self.failure("save_receipt", e));
@@ -21,6 +21,11 @@ impl Database {
             }
             if let Some(env) = env {
                 write_caller_env(store, &id, env)?;
+            }
+            if let Some(digest) = config {
+                store.upsert("receipt_caller_env", values(&[
+                    ("receipt", &id), ("name", super::CONFIG_DIGEST), ("value", digest),
+                ], &[]), &keys(&["receipt", "name"])).map_err(Db::kit)?;
             }
             let found = store.query("receipts", Some(&eq("receipts", "id", &id)), &[], Some(1), None).map_err(Db::kit)?;
             if let Some(row) = found.first() {

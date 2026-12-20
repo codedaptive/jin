@@ -12,6 +12,7 @@ mod failure;
 mod read;
 mod read_receipt;
 mod read_caller_env;
+mod read_config_digest;
 mod save_receipt_rows;
 mod write_caller_env;
 mod write;
@@ -59,6 +60,7 @@ pub struct Database(Db, i32, Deadline, std::sync::OnceLock<cjin_store::Unusable>
 const VERSION: i32 = 11;
 const ENV_DIGEST: i32 = 11;
 const CALLER_ENV: i32 = 10;
+const CONFIG_DIGEST: &str = "jin=config_digest";
 const RETENTION: i32 = 9;
 const CALLS: i32 = 8;
 const RECEIPTS: i32 = 7;
@@ -67,6 +69,11 @@ impl cjin_store::Store for Database {}
 use ccsrv_db::{text_of, Db, DbError};
 use cjin_store::{Deadline, OpenError};
 use predicates::{keys, values};
+
+fn caller_env_name() -> ccsrv_db::persistence_kit::StoragePredicate {
+    use ccsrv_db::persistence_kit::{Column, StoragePredicate, TypedValue};
+    StoragePredicate::Neq(Column::new("receipt_caller_env", "name"), TypedValue::Text(CONFIG_DIGEST.into()))
+}
 
 fn open_error(error: DbError) -> OpenError {
     match error {
