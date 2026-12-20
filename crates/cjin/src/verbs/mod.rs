@@ -10,6 +10,7 @@ mod init;
 mod init_added;
 mod init_ceiling;
 mod init_failures;
+mod init_fault_cause;
 mod init_fault_line;
 mod init_filter;
 mod init_listed;
@@ -26,6 +27,8 @@ mod init_added_tests;
 mod init_ceiling_tests;
 #[cfg(test)]
 mod init_failures_tests;
+#[cfg(test)]
+mod init_fault_cause_tests;
 #[cfg(test)]
 mod init_fault_line_tests;
 #[cfg(test)]

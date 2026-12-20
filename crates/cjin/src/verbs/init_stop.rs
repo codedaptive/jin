@@ -1,5 +1,5 @@
+use super::init_fault_cause::init_fault_cause;
 use super::init_fault_line::init_fault_line;
-use cjin_cases::ToolFault;
 
 pub(super) fn init_stop(
     runners: &[cjin_cases::RunnerConfig],
@@ -11,16 +11,9 @@ pub(super) fn init_stop(
     let fatal = refused.fatal.as_deref();
     let build = fatal.and_then(|message| message.strip_prefix("1:"));
     if let (Some(message), None) = (fatal, build) {
-        let text = message.strip_prefix("4:").unwrap_or(message);
-        let fault = ToolFault::from_text(text);
-        let cause = if fault.is_some() {
-            text.trim_end_matches(['\r', '\n']).rsplit_once('\n')
-                .map_or("", |(cause, _)| cause.trim_end_matches('\r'))
-        } else {
-            text
-        };
+        let (cause, fault) = init_fault_cause(message.strip_prefix("4:").unwrap_or(message));
         lines.push(format!("a runner's listing failed: {cause}"));
-        first_fault = Some(fault.unwrap_or_else(ToolFault::internal));
+        first_fault = Some(fault);
     }
     for source in &refused.failed {
         if let Some((_, message)) = refused.faulted.iter().find(|(root, _)| root == source) {
