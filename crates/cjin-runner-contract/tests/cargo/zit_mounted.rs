@@ -106,6 +106,27 @@ fn index_behind() {
 
 #[test]
 fn ting_fault_keeps_nothing() {
+    use cjin_ting::{Declaration, Passage, Reach, TestFile, Ting, TingError};
+    use std::collections::BTreeMap;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    struct FaultAfterPlacement(AtomicUsize);
+    impl Ting for FaultAfterPlacement {
+        fn test_files(&self) -> Result<Vec<TestFile>, TingError> { Err(TingError::Other("unavailable".into())) }
+        fn reach(&self, _: &[String]) -> Result<Reach, TingError> { Err(TingError::Other("unavailable".into())) }
+        fn passage(&self, _: &str, _: &[String]) -> Result<Passage, TingError> { Err(TingError::Other("unavailable".into())) }
+        fn declared_all(&self, names: &[String], _: &str) -> Result<BTreeMap<String, Vec<Declaration>>, TingError> {
+            if self.0.fetch_add(1, Ordering::SeqCst) != 0 {
+                return Err(TingError::Other("unavailable".into()));
+            }
+            Ok(names.iter().filter(|name| matches!(name.as_str(), "one_service_at_a_time_uses_a_state_dir" | "another_case"))
+                .map(|name| (name.clone(), vec![Declaration { path: FILE.into(), qualified: name.clone() }])).collect())
+        }
+        fn mentioned_all(&self, _: &[String], _: &str) -> Result<BTreeMap<String, Vec<String>>, TingError> {
+            Err(TingError::Other("unavailable".into()))
+        }
+    }
+
     if !isolated("cargo::zit_mounted::ting_fault_keeps_nothing") { return; }
     fixture("cargo", TRACKED, |ctx| {
         mounted(ctx.evaluator.top(), "", true, true);
@@ -114,14 +135,14 @@ fn ting_fault_keeps_nothing() {
         let another = TestCase::parse(ANOTHER, config).unwrap();
         let other = TestCase::parse(OTHER, config).unwrap();
         let store = store_memory::Memory::default();
-        let unready = ting_fake::Unready { reason: cjin_ting::NotReady::Missing };
+        let unready = FaultAfterPlacement(AtomicUsize::new(0));
         let old = Cargo::new(ctx).with_build_reads(&store).with_ting(&unready);
         let found = old.list(config, "sample").unwrap_or_else(|e| panic!("{e:?}"));
         for test in [&case, &another, &other] {
             assert!(found.tests.contains(&test.id), "{}: {:?}", test.id, found.tests);
         }
         assert!(old.ting_not_ready().is_some());
-        assert_eq!(old.file_of(&case).unwrap(), "sample/src/");
+        assert!(unready.0.load(Ordering::SeqCst) >= 2);
         let ting = declaring(&[("one_service_at_a_time_uses_a_state_dir", FILE), ("another_case", FILE),
             ("other_case", "sample/tests/other.rs")]);
         let cargo = Cargo::new(ctx).with_build_reads(&store).with_ting(&ting);
