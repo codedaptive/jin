@@ -1,9 +1,7 @@
-use super::{cargo, compilation::Compilation, toolchain_env, Cargo};
-use cjin_tracer::Traced;
+use super::{toolchain_env, Cargo};
 use serde_json::Value;
 use std::collections::BTreeSet;
 use std::path::Path;
-use std::time::SystemTime;
 
 /// The compiler variables the build and rustdoc pass through: `cjin_rows::COMPILER_ENV` and the declared Cargo
 /// profile overrides. They steer the build; they are never rows.
@@ -28,71 +26,30 @@ impl Cargo<'_> {
         if super::library::has_library(meta, packages) {
             args.push("--lib".into());
         }
-        if self.reads.is_none() {
-            let args: Vec<_> = args.iter().map(String::as_str).collect();
-            let output = super::run_cargo::run_cargo(&args, self.ctx.evaluator.top(), &self.target_env(workspace), reason)?;
-            return Ok((super::library::archives(&output, None)?, BTreeSet::new(), Default::default()));
-        }
-        let mut cleaned = BTreeSet::new();
-        loop {
-            let started = SystemTime::now();
-            let (mut trace, unseen) = self.trace_build(workspace, &args, reason)?;
-            trace.output = super::library::archives(&trace.output, Some(&trace))?;
-            self.ctx.evaluator.forget();
-            let units = Compilation::from_output(meta, &trace.output)?;
-            let (missing, unobserved, untracked) = self.verify(&units, &trace, unseen, started, meta)?;
-            if missing.is_empty() {
-                return Ok((trace.output, unobserved, untracked));
-            }
-            let missing: Vec<_> = missing.into_iter().collect();
-            for package in &missing {
-                if !cleaned.insert(package.clone()) {
-                    return Err(format!("no matching traced build reads after rebuilding {package}"));
-                }
-            }
-            self.clean_packages(workspace, &manifest, &missing, reason)?;
-        }
+        let mut env = if self.reads.is_some() { build_env() } else { Vec::new() };
+        env.extend(self.target_env(workspace));
+        self.build_traced(workspace, meta, &args, &self.build_keep(), &env, reason)
     }
 
-    fn trace_build(&self, workspace: &Path, args: &[String], reason: &str) -> Result<(Traced, bool), String> {
+    pub(super) fn build_keep(&self) -> Vec<String> {
         let mut keep = flags(&self.ctx);
         keep.retain(|key| !super::wrappers::WRAPPERS.contains(&key.as_str()));
         keep.extend(["CARGO_TARGET_DIR", "CARGO_BUILD_TARGET_DIR", "CARGO_NET_OFFLINE", "CARGO_BUILD_TARGET",
             "CARGO_INCREMENTAL", "SDKROOT", "MACOSX_DEPLOYMENT_TARGET"].map(String::from));
-        let mut env = build_env();
-        env.extend(self.target_env(workspace));
-        let (limit, bounded) = cjin_runner::build_limit();
-        let mut trace = self.ctx.tracer.trace(&cargo(), args, self.ctx.evaluator.top(), &keep, &env, limit, self.ctx.tools);
-        if trace.told || cjin_runner::stop_requested() {
-            return Err(cjin_runner::told_to_stop("the Cargo build"));
-        }
-        if trace.over_limit {
-            return Err(cjin_runner::stopped_text("the Cargo build", limit, bounded, reason));
-        }
-        let unseen = !trace.unseen.is_empty();
-        trace.unseen.retain(|entry| cjin_tracer::accepted_unseen(entry).is_none());
-        self.protected.lock().unwrap_or_else(|e| e.into_inner()).extend(cjin_execution::take_protected(&mut trace.unseen));
-        if !trace.unseen.is_empty() {
-            self.notes.lock().unwrap_or_else(|e| e.into_inner()).insert(format!(
-                "the tracer could not see {} while building {}.", trace.unseen.join(", "), workspace.display()
-            ));
-        }
-        if trace.code != Some(0) {
-            let tail: Vec<_> = trace.output.lines().filter(|l| !l.starts_with("{\"reason\":\"compiler-artifact\"")).rev().take(10).collect();
-            let prefix = cjin_runner::build_prefix(trace.code);
-            return Err(format!("{prefix}Cargo build failed {}: {}", trace.why, tail.join("\n")));
-        }
-        Ok((trace, unseen))
+        keep
     }
 }
 
 const BUILD_TOOLS: &[&str] = &["ld", "ld64", "xcrun", "ar", "ranlib", "libtool", "strip", "dsymutil", "codesign"];
 
+/// Cargo's doctest listing must use the same compiler and linker as the traced build.
 pub(super) fn build_env() -> Vec<(String, String)> {
-    let mut env = toolchain_env(|key| std::env::var(key).ok()).to_vec();
+    let mut env = toolchain_env();
     env.extend(super::no_wrappers::no_wrappers());
+    // A prior incremental session has no Cargo artifact or recorded inputs.
     env.push(("CARGO_INCREMENTAL".into(), "0".into()));
     if cfg!(target_os = "macos") {
+        // The system dispatcher and signer must run in place. Still check every unseen launch.
         env.push(("JIN_SYSTEM_TOOLS".into(), BUILD_TOOLS.join(":")));
         let clang = Path::new(cjin_execution::homebrew::PREFIX).join("opt/llvm/bin/clang");
         if clang.is_file() {

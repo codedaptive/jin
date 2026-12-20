@@ -29,15 +29,15 @@ impl Cargo<'_> {
         let mut members = self.harness_graph(&build, root, kind, target)?;
         members.extend(build_level_rows(ctx, root));
         let (program, runs, cwd, env) = if kind == "doc" {
+            let (env, doc_names, package) = self.doc_build(root, &build, "build-timeout")?;
             let manifest = ctx.evaluator.top().join(root).join("Cargo.toml").to_string_lossy().into_owned();
-            let mut args = ["test", "--doc", "--manifest-path", &manifest, "--"].map(String::from).to_vec();
-            args.extend(doctest::selector(&build.doc_names(ctx.evaluator.top(), root)?, name)?);
-            (cargo(), vec![LibtestRun { cases: 0..1, args }], ctx.evaluator.top().to_owned(), doctest::environment(&build))
+            let mut args = ["test", "--doc", "--manifest-path", &manifest, "-p", &package, "--"].map(String::from).to_vec();
+            args.extend(doctest::selector(&doc_names, name)?);
+            (cargo(), vec![LibtestRun { cases: 0..1, args }], ctx.evaluator.top().to_owned(), env)
         } else {
             let copy = self.outputs.lock().unwrap_or_else(|e| e.into_inner()).launch(self, &build, case, &mut rows, &mut members)?;
             let dir = ctx.evaluator.top().join(root);
             let mut env = vec![("CARGO_MANIFEST_DIR".to_string(), dir.to_string_lossy().into_owned())];
-            env.extend(toolchain_env(|key| std::env::var(key).ok()));
             if cases.len() > 1 { env.push(("JIN_NAMED_READS".into(), "1".into())); }
             let listed = (names.len() > cjin_runner::NAMES_PER_LIST)
                 .then(|| super::cargo_list::cargo_list(&copy, &dir).ok().and_then(Result::ok))

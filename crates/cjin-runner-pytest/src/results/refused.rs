@@ -6,7 +6,17 @@ pub(crate) fn refused(cases: &[&TestCase], early: &Reports, refused: cjin_execut
     if matches!(refused.error, RunError::Fatal(_)) {
         return refused.error;
     }
-    early_with_rows(cases, early, refused.inputs.clone()).unwrap_or_else(|| refused.into_error())
+    let Some(mut result) = early_with_rows(cases, early, refused.kept_rows()) else {
+        return refused.into_error();
+    };
+    if let (RunError::Pending { tree_changed: true, message, .. }, RunError::Partial(kept)) =
+        (&refused.error, &mut result)
+    {
+        for run in kept.iter_mut().flatten().filter(|run| run.outcome == "fail") {
+            run.why.clone_from(message);
+        }
+    }
+    result
 }
 
 #[cfg(test)]

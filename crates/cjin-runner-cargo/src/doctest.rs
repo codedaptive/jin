@@ -1,23 +1,5 @@
-//! Select one listed rustdoc example before launching it.
-
-use super::{cargo, run_cargo::run_cargo, CargoBuild};
+use super::cargo;
 use std::path::Path;
-
-impl CargoBuild {
-    pub(super) fn doc_names(&self, top: &Path, root: &str) -> Result<Vec<String>, String> {
-        if let Some(names) = &self.doctests {
-            return Ok(names.clone());
-        }
-        let manifest = top.join(root).join("Cargo.toml");
-        let out = run_cargo(
-            &["test", "--doc", "--manifest-path", &manifest.to_string_lossy(), "--", "--list", "--format", "terse"],
-            top,
-            &[("CARGO_TARGET_DIR".into(), self.target_dir.display().to_string())],
-            "listing-timeout",
-        )?;
-        Ok(out.lines().filter_map(|l| l.strip_suffix(": test")).map(String::from).collect())
-    }
-}
 
 /// Rustdoc splits test arguments at whitespace. Use one filter and exclude each other
 /// match with a word absent from the requested name. The verdict still checks its full name.
@@ -40,13 +22,6 @@ pub(super) fn selector(names: &[String], name: &str) -> Result<Vec<String>, Stri
         return Ok(args);
     }
     Err(format!("rustdoc cannot select {name} alone"))
-}
-
-/// Use the same target and toolchain as the traced compilation under the scratch home.
-pub(super) fn environment(build: &CargoBuild) -> Vec<(String, String)> {
-    let mut env = super::rebuild::build_env();
-    env.push(("CARGO_TARGET_DIR".into(), build.target_dir.display().to_string()));
-    env
 }
 
 /// Only Cargo itself may handle its bookkeeping. A doctest reading the same file still refuses.

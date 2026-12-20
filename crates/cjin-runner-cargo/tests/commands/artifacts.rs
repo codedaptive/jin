@@ -50,6 +50,35 @@ fn a_write_and_an_external_replacement_refuse_only_the_reader() {
 }
 
 #[test]
+fn a_failure_reported_by_a_run_that_saw_an_edit_is_kept() {
+    run_fixture(|runner, case, _, dir| {
+        let bin = dir.join("debug/the-program");
+        let replacement = dir.join("replacement");
+        fs::write(&replacement, "built").unwrap();
+        fs::rename(replacement, bin).unwrap();
+        local(runner.run(case), "for writing");
+        let result = runner.run(case);
+        let Err(RunError::Partial(kept)) = result else { panic!("expected kept failure: {result:?}") };
+        let [Some(run)] = kept.as_slice() else { panic!("expected one kept failure: {kept:?}") };
+        assert_eq!(run.outcome, "fail");
+        assert_eq!(run.reason, Some(cjin_runner::Reason::Reported));
+        assert_eq!(run.output, "assertion failed\n");
+        assert!(!run.rows.is_empty());
+        assert!(run.rows.iter().all(|row| row.hash == cjin_rows::UNCHECKED));
+    }, |_, dir, _, _, _| {
+        let path = dir.join("debug/the-program");
+        vec![
+            Traced { writes: [path.clone()].into(), ..report(&path) },
+            Traced {
+                code: Some(1),
+                output: "running 1 test\ntest one ... FAILED\n\n---- one stdout ----\nassertion failed\nfailures:\n    one\ntest result: FAILED. 0 passed; 1 failed\n".into(),
+                ..report(&path)
+            },
+        ]
+    });
+}
+
+#[test]
 fn target_tmp_scratch_and_the_launched_copy_are_not_product_reads() {
     run_fixture(|runner, case, _, _| {
         let run = runner.run(case).unwrap();

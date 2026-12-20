@@ -79,7 +79,7 @@ impl Runner for Cargo<'_> {
             }
         }
         if build.has_lib && !self.listing_only {
-            let names = build.doc_names(top, root).map_err(|e| pending(e, listed.tests.clone()))?;
+            let (_, names, _) = self.doc_build(root, &build, "listing-timeout").map_err(|e| pending(e, listed.tests.clone()))?;
             listed.tests.extend(names.iter().map(|name| format!("{}:{root}/doc/lib::{name}", runner.name)));
         }
         self.place(runner, &listed.tests, &compiled).map_err(|e| pending(e, Vec::new()))?;
@@ -88,7 +88,7 @@ impl Runner for Cargo<'_> {
         if listing_untracked(&mut rows, &build.untracked, ctx.tracked, ctx.evaluator) {
             self.keep_places(root, &listed.tests, &rows).map_err(|e| pending(e, Vec::new()))?;
         }
-        Ok((Discovery { rows, tests: listed.tests, ignored: listed.ignored, needs_features: build.needs_features.clone() }, listed.uncollected))
+        Ok((Discovery { rows, tests: listed.tests, ignored: listed.ignored, needs_features: Vec::new() }, listed.uncollected))
     }
 
     fn run_file(&self, cases: &[&TestCase]) -> Result<Vec<TestRun>, RunError> {
