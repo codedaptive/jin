@@ -87,8 +87,15 @@ fn tracer_cannot_start(lang: Language, fails: bool) {
     let text = fixture::checked(output, exit);
     assert!(marker.exists(), "the test did not run untraced: {text}");
     let id = lang.id("marker");
-    let said = text.lines().filter(|line| line.contains("tracer could not start") && line.contains("scratch TMPDIR") && line.contains("results cover every tracked file") && line.contains(&id)).count();
-    assert_eq!(said, 1, "{text}");
+    let runner = match lang { Rust => "rs", Python => "py" };
+    let said: Vec<&str> = text.lines().filter(|line| line.contains("tracer could not start")).collect();
+    assert_eq!(said.len(), 1, "{text}");
+    let (reason, tests) = said[0]
+        .split_once(&format!("{runner}: tracer could not start: "))
+        .and_then(|(_, rest)| rest.split_once("; ran untraced, results cover every tracked file: "))
+        .unwrap_or_else(|| panic!("not the 11.5 line: {text}"));
+    assert!(!reason.trim().is_empty(), "{text}");
+    assert!(tests.contains(&id), "{text}");
     let again = if fails {
         let again = repo.json(&["prove"], 1);
         super::report::counts(&again, 0);
