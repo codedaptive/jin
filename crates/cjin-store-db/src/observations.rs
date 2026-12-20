@@ -43,13 +43,21 @@ impl Observations for Database {
                 }
             }
             for batch in prefixes.chunks(PREFIXES_AT_ONCE) {
-                let passes = unforgotten(batch, eq("observations", "outcome", "pass"));
-                let rows = store.query_projected("observations", &["test"], Some(&passes), &[], None, None)
-                    .map_err(Db::kit)?;
-                pending.extend(rows.iter().map(|row| text_of(row, "test")));
+                pending.extend(
+                    store.query_projected(
+                        "observations", &["test"],
+                        Some(&unforgotten(batch, eq("observations", "outcome", "pass"))),
+                        &[], None, None,
+                    ).map_err(Db::kit)?
+                    .iter().map(|row| text_of(row, "test")),
+                );
             }
-            let names: Vec<_> = pending.iter().filter(|name| !found.contains(*name)).map(String::as_str).collect();
-            for chunk in names.chunks(super::inputs::CHUNK) {
+            for chunk in pending.iter()
+                .filter(|name| !found.contains(*name))
+                .map(String::as_str)
+                .collect::<Vec<_>>()
+                .chunks(super::inputs::CHUNK)
+            {
                 found.extend(self.latest_keys_chunk(store, chunk)?.into_iter().filter_map(|(test, newest)| {
                     matches!(newest, Newest::Unusable).then_some(test)
                 }));
