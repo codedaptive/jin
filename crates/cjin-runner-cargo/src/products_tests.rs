@@ -11,8 +11,10 @@ fn new() {
     ] {
         let message = serde_json::json!({"package_id":"one", "target":{"kind":[kind], "name":name}});
         let producer = Producer::new("one", Path::new("/work"), &message, Path::new(path), Path::new("/work"), Path::new("/t"));
-        let script = producer.info.iter().find(|p| p.to_string_lossy().contains("build_script_build"));
-        assert_eq!(script.map(PathBuf::as_path), expected.map(Path::new), "{kind}");
+        match expected {
+            Some(path) => assert_eq!(producer.info[0], Path::new(path), "{kind}"),
+            None => assert!(!producer.info.iter().any(|p| p.to_string_lossy().contains("build_script_build")), "{kind}"),
+        }
     }
 }
 

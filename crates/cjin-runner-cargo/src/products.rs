@@ -2,15 +2,23 @@ use super::producer_error::ProducerError;
 use super::{artifacts::Artifacts, build_level_rows, cargo_graph::{cargo_graph, Compilation}, rows_from_dep_info, Cargo};
 use cjin_rows::{Row, WT};
 use serde_json::Value;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 #[derive(Clone)]
 pub(super) struct Producer {
-    unit: String, unobserved: bool, primary: Option<String>,
-    pub(super) program: Option<String>, pub(super) linked: Vec<Row>,
+    pub(super) unit: String,
+    unobserved: bool,
+    primary: Option<String>,
+    pub(super) also: Vec<Producer>,
+    pub(super) program: Option<String>,
+    pub(super) linked: Vec<Row>,
     pub(super) links: Option<std::collections::BTreeSet<String>>,
-    pub(super) root: String, pub(super) workspace: PathBuf,
-    source: Option<PathBuf>, pub(super) info: Vec<PathBuf>, dev: bool,
+    pub(super) root: String,
+    pub(super) workspace: PathBuf,
+    source: Option<PathBuf>,
+    pub(super) info: Vec<PathBuf>,
+    dev: bool,
 }
 
 fn script(target: &Value, path: &Path) -> Option<PathBuf> {
@@ -23,14 +31,17 @@ impl Producer {
     pub(super) fn new(root: &str, workspace: &Path, message: &Value, path: &Path, top: &Path, target_dir: &Path) -> Self {
         let target = &message["target"];
         let mut info = vec![path.with_extension("d")];
-        if let Some(binary) = script(target, path) { info.push(binary.with_extension("d")); }
+        if let Some(binary) = script(target, path) { info.insert(0, binary.with_extension("d")); }
         if let Some(stem) = path.file_stem().and_then(|s| s.to_str()).and_then(|s| s.strip_prefix("lib")) {
             info.push(path.with_file_name(format!("{stem}.d")));
         }
         Self {
-            unit: super::key::key(message, top, target_dir), unobserved: false, primary: None,
+            unit: super::key::key(message, top, target_dir),
+            unobserved: false, primary: None, also: Vec::new(),
             program: super::compilation::product(message).map(|(kind, name)| format!("{root}/{kind}/{name}")),
-            linked: Vec::new(), links: None, root: root.into(), workspace: workspace.into(), info,
+            linked: Vec::new(),
+            links: None,
+            root: root.into(), workspace: workspace.into(), info,
             source: target["src_path"].as_str().map(PathBuf::from),
             dev: message["profile"]["test"] == true || target["kind"][0] == "example",
         }
@@ -63,6 +74,9 @@ impl Producer {
         }
         let mut rows = self.compiled(runner)?;
         rows.extend(reads.unwrap_or_default());
+        for also in &self.also {
+            rows.extend(also.rows(runner, also.primary.as_deref().unwrap_or(hash))?);
+        }
         Ok(rows)
     }
 
@@ -89,15 +103,6 @@ impl Producer {
 }
 
 impl Artifacts {
-    fn generated(&mut self, dir: &Path, producer: &Producer) {
-        let Ok(entries) = std::fs::read_dir(dir) else { return };
-        for entry in entries.flatten() {
-            let Ok(kind) = entry.file_type() else { continue };
-            if kind.is_dir() { self.generated(&entry.path(), producer); }
-            if kind.is_file() { self.add(&entry.path(), producer.clone()); }
-        }
-    }
-
     pub(super) fn collect(&mut self, runner: &Cargo, workspace: &Path, meta: &Value, out: &str, wanted: &[String],
         unobserved: &std::collections::BTreeSet<String>) -> Result<(), String> {
         let target = meta["target_directory"].as_str().ok_or("cargo metadata omitted target_directory")?;
@@ -105,12 +110,12 @@ impl Artifacts {
         self.forget_rebuilt(workspace, wanted);
         self.targets.insert(Path::new(target).canonicalize().map_err(|e| format!("{target}: {e}"))?);
         let units = runner.reads.map(|_| super::compilation::Compilation::from_output(meta, out)).transpose()?.unwrap_or_default();
-        let mut scripts = std::collections::BTreeMap::<String, Option<(Producer, Vec<PathBuf>)>>::new();
+        let mut scripts = BTreeMap::<String, BTreeMap<String, Producer>>::new();
+        let mut runs = BTreeMap::<String, Vec<PathBuf>>::new();
         for message in out.lines().filter_map(|line| serde_json::from_str::<Value>(line).ok()) {
             let package = message["package_id"].as_str();
             if let (Some("build-script-executed"), Some(id)) = (message["reason"].as_str(), package) {
-                let Some(Some((_, runs))) = scripts.get_mut(id) else { continue };
-                runs.extend(message["out_dir"].as_str().map(PathBuf::from));
+                runs.entry(id.into()).or_default().extend(message["out_dir"].as_str().map(PathBuf::from));
             }
             if message["reason"] != "compiler-artifact" { continue; }
             let unit = units.iter().find(|u| u.message == message);
@@ -130,17 +135,11 @@ impl Artifacts {
                     self.add(path, producer.clone());
                     self.add(&binary, producer.clone());
                     producer.primary = unit.map(|u| u.hash.clone());
-                    scripts.entry(id.into()).and_modify(|p| *p = None).or_insert(Some((producer, Vec::new())));
+                    scripts.entry(id.into()).or_default().entry(producer.unit.clone()).or_insert(producer);
                 } else { self.add(path, producer); }
             }
         }
-        for (producer, runs) in scripts.into_values().flatten() {
-            for dir in runs {
-                let Some(run) = dir.parent() else { continue };
-                self.generated(&dir, &producer);
-                for file in ["output", "root-output", "invoked.timestamp", "stderr"] { self.add(&run.join(file), producer.clone()); }
-            }
-        }
+        self.build_script_runs(scripts, runs);
         Ok(())
     }
 }

@@ -61,4 +61,5 @@ fn a_doc_test_of_a_root_with_a_build_script_launches_and_passes() {
     assert!(found.tests.iter().any(|t| t == DOC), "{:?}", found.tests);
     let run = cargo.run(&TestCase::parse(DOC, &config.runners[0]).unwrap()).unwrap_or_else(|e| panic!("{DOC}: {e:?}"));
     assert_eq!(run.outcome, "pass", "{DOC}: {}", run.why);
+    assert!(run.rows.iter().chain(run.group.iter().flat_map(|(_, _, rows)| rows)).any(|row| row.name == "one/build.rs"));
 }
