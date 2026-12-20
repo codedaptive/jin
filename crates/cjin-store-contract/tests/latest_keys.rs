@@ -2,7 +2,7 @@
 mod support;
 use ccsrv_db::OpenMode::{ReadOnly, Write};
 use cjin_rows::{Row, WT};
-use cjin_store::{Newest, Observations, RegistrationIndex, SavedRun};
+use cjin_store::{Newest, Observations, Paths, RegistrationIndex, SavedRun};
 use cjin_store_db::{open_store, store_path};
 use rusqlite::Connection;
 use std::collections::{BTreeSet, HashMap};
@@ -62,6 +62,86 @@ fn latest_keys_never_falls_back_from_an_unusable_newest_key() {
     }
 }
 
+fn older_store(dir: &std::path::Path, version: i64, case: &str, statements: &[&str]) {
+    let db = open_store(dir, "proof", Write).unwrap();
+    db.save_run(&run("old", "pass", &[Row::new(WT, "one", "one")])).unwrap();
+    db.save_run(&run("new", "pass", &[Row::new(WT, "two", "two")])).unwrap();
+    drop(db);
+    let sql = Connection::open(store_path(dir, "proof")).unwrap();
+    let count: i64 = sql.query_row("SELECT count(*) FROM input_blocks", [], |row| row.get(0)).unwrap();
+    assert_eq!(count, 0, "version {version}, {case}");
+    sql.execute_batch(&format!("\
+        INSERT INTO input_blocks(id, data) SELECT 0, json_group_array(json_array(kind, name, hash)) \
+        FROM (SELECT kind, name, hash FROM input_rows ORDER BY position); \
+        DROP TABLE input_members; DROP TABLE input_rows; \
+        UPDATE _storagekit_migrations SET version={version} WHERE kit_id='ccjin';"
+    )).unwrap();
+    for statement in statements {
+        assert!(sql.execute(statement, []).unwrap() > 0, "version {version}, {case}: {statement}");
+    }
+    let actual_version: i64 = sql.query_row(
+        "SELECT version FROM _storagekit_migrations WHERE kit_id='ccjin'", [], |row| row.get(0)
+    ).unwrap();
+    assert_eq!(actual_version, version, "version {version}, {case}");
+}
+
+#[test]
+fn an_older_store_read_only_finds_the_readers_of_a_row() {
+    let mut failed = Vec::new();
+    for version in [2, 3, 4] {
+        let dir = tempfile::tempdir().unwrap();
+        older_store(dir.path(), version, "nothing gone", &[]);
+        let db = open_store(dir.path(), "proof", ReadOnly).unwrap();
+        for (name, hash, key) in [("two", None, "new"), ("one", Some("one"), "old")] {
+            let expected = BTreeSet::from([("a".to_string(), key.to_string())]);
+            let actual = db.tests_for_paths(name, hash);
+            if actual.as_ref() != Ok(&expected) {
+                failed.push(format!("version {version}, {name}, {hash:?}: {actual:?}, expected {expected:?}"));
+            }
+        }
+    }
+    assert!(failed.is_empty(), "failed cases:\n{}", failed.join("\n"));
+}
+
+#[test]
+fn a_writing_open_of_an_older_store_with_damaged_inputs_keeps_the_store_usable() {
+    let mut failed = Vec::new();
+    for version in [2, 3, 4] {
+        for (case, statements, newest) in [
+            ("gap", vec!["UPDATE input_blocks SET id = 1"], Newest::Unusable),
+            ("damaged block", vec!["UPDATE input_blocks SET data = 'not json'"], Newest::Unusable),
+            ("damaged members", vec!["UPDATE input_sets SET members = 'not json' WHERE digest = (SELECT digest FROM input_links WHERE scope='test' AND owner='a' AND key='new')"], Newest::Unusable),
+            ("nothing gone", vec![], Newest::Usable("new".into())),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            older_store(dir.path(), version, case, &statements);
+            let db = match open_store(dir.path(), "proof", Write) {
+                Ok(db) => db,
+                Err(error) => {
+                    failed.push(format!("version {version}, {case}: writing open: {error:?}"));
+                    continue;
+                }
+            };
+            let tests = ["a".into()];
+            let expected = HashMap::from([("a".into(), newest)]);
+            let before = db.latest_keys(&tests);
+            if before.as_ref() != Ok(&expected) {
+                failed.push(format!("version {version}, {case}: before save: {before:?}, expected {expected:?}"));
+            }
+            if let Err(error) = db.save_run(&SavedRun {
+                test: "b", ..run("third", "pass", &[Row::new(WT, "three", "three"), Row::new(WT, "four", "four")])
+            }) {
+                failed.push(format!("version {version}, {case}: save b: {error}"));
+            }
+            let after = db.latest_keys(&tests);
+            if after.as_ref() != Ok(&expected) {
+                failed.push(format!("version {version}, {case}: after save: {after:?}, expected {expected:?}"));
+            }
+        }
+    }
+    assert!(failed.is_empty(), "failed cases:\n{}", failed.join("\n"));
+}
+
 #[test]
 fn an_older_store_read_only_answers_unusable_when_the_newest_set_is_gone() {
     let mut failed = Vec::new();
@@ -74,27 +154,7 @@ fn an_older_store_read_only_answers_unusable_when_the_newest_set_is_gone() {
             ("nothing gone", vec![], Newest::Usable("new".into())),
         ] {
             let dir = tempfile::tempdir().unwrap();
-            let db = open_store(dir.path(), "proof", Write).unwrap();
-            db.save_run(&run("old", "pass", &[Row::new(WT, "one", "one")])).unwrap();
-            db.save_run(&run("new", "pass", &[Row::new(WT, "two", "two")])).unwrap();
-            drop(db);
-            let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
-            let count: i64 = sql.query_row("SELECT count(*) FROM input_blocks", [], |row| row.get(0)).unwrap();
-            assert_eq!(count, 0, "version {version}, {case}");
-            sql.execute_batch(&format!("\
-                INSERT INTO input_blocks(id, data) SELECT 0, json_group_array(json_array(kind, name, hash)) \
-                FROM (SELECT kind, name, hash FROM input_rows ORDER BY position); \
-                DROP TABLE input_members; DROP TABLE input_rows; \
-                UPDATE _storagekit_migrations SET version={version} WHERE kit_id='ccjin';"
-            )).unwrap();
-            for statement in statements {
-                assert!(sql.execute(statement, []).unwrap() > 0, "version {version}, {case}: {statement}");
-            }
-            let actual_version: i64 = sql.query_row(
-                "SELECT version FROM _storagekit_migrations WHERE kit_id='ccjin'", [], |row| row.get(0)
-            ).unwrap();
-            assert_eq!(actual_version, version, "version {version}, {case}");
-            drop(sql);
+            older_store(dir.path(), version, case, &statements);
 
             let db = open_store(dir.path(), "proof", ReadOnly).unwrap();
             let tests = ["a".into()];
