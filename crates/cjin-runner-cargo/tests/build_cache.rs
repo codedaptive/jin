@@ -287,7 +287,7 @@ fn a_hold_that_fails_after_reserving_discards_its_folder() {
     let evaluator = Evaluator::new(&top);
     let tracked: BTreeSet<String> = ["one/src/lib.rs", "one/build.rs", "two/src/lib.rs", "one/Cargo.toml", "two/Cargo.toml", "Cargo.toml", ".cargo/config.toml"].into_iter().map(str::to_owned).collect();
     let tracer = cjin_tracer_procio::Procio;
-    let ctx = Execution { config: &config, evaluator: &evaluator, state: &state, tracer: &tracer, tracked: &tracked, events: None, tools: None };
+    let ctx = Execution { config: &config, evaluator: &evaluator, state: &state, tracer: &tracer, tracked: &tracked, events: None };
     let runner = Cargo::new(ctx).with_build_reads(&store).with_base(Some(sha));
     runner.prebuild_cargo(&["one".into(), "two".into()]);
     assert!(fs::symlink_metadata(&base).is_err(), "{}", base.display());
@@ -312,7 +312,7 @@ fn a_reserve_that_cannot_lock_its_folder_leaves_it_for_the_next_build() {
     let tracer = cjin_tracer_procio::Procio;
     let mut listing = None;
     for attempt in 0..2 {
-        let ctx = Execution { config: &config, evaluator: &evaluator, state: &state, tracer: &tracer, tracked: &tracked, events: None, tools: None };
+        let ctx = Execution { config: &config, evaluator: &evaluator, state: &state, tracer: &tracer, tracked: &tracked, events: None };
         let runner = Cargo::new(ctx).with_build_reads(&store).with_base(Some(sha.clone()));
         runner.prebuild_cargo(&["one".into(), "two".into()]);
         if attempt == 1 { listing = Some(runner.list(&config.runners[0], "one")); }
@@ -658,7 +658,7 @@ fn a_kept_harness_never_reads_another_folders_manifest_dir() {
         let evaluator = Evaluator::new(top);
         let tracked: BTreeSet<String> = ["Cargo.toml", ".cargo/config.toml", "kit/Cargo.toml", "kit/src/lib.rs", "kit/tests/reads.rs", "kit/data.txt", "one/Cargo.toml", "one/src/lib.rs", "one/build.rs", "two/Cargo.toml", "two/src/lib.rs"].into_iter().map(str::to_owned).collect();
         let tracer = cjin_tracer_procio::Procio;
-        let ctx = Execution { config: &config, evaluator: &evaluator, state: &state, tracer: &tracer, tracked: &tracked, events: None, tools: None };
+        let ctx = Execution { config: &config, evaluator: &evaluator, state: &state, tracer: &tracer, tracked: &tracked, events: None };
         let runner = Cargo::new(ctx).with_build_reads(&store).with_base(Some(sha.clone()));
         runner.prebuild_cargo(&["kit".into()]);
         let case = TestCase::parse("r:kit/test/reads::reads", &config.runners[0]).unwrap();

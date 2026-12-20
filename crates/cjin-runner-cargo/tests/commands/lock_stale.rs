@@ -17,7 +17,7 @@ fn tracked_lock(message: &str) {
     let evaluator = Evaluator::new(&top);
     let tracer = tracer_fake::Fake::new([]);
     let tracked = ["sample/Cargo.lock".into()].into();
-    let ctx = Execution { config: &config, evaluator: &evaluator, state: &dir, tracer: &tracer, tracked: &tracked, events: None, tools: None };
+    let ctx = Execution { config: &config, evaluator: &evaluator, state: &dir, tracer: &tracer, tracked: &tracked, events: None };
     let result = Cargo::new(ctx).workspace_meta("sample");
     assert!(result.is_err(), "tracked stale lock was accepted: {result:?}");
     let text = result.unwrap_err();
@@ -66,7 +66,7 @@ fn tracked_lock_is_passed_to_each_cargo_call() {
         cjin_tracer::Traced { code: Some(0), output: "src/lib.rs - (line 1): test\n".into(), ..Default::default() },
     ]);
     let tracked = ["sample/Cargo.lock".into(), "sample/src/lib.rs".into()].into();
-    let ctx = Execution { config: &config, evaluator: &evaluator, state: &dir, tracer: &tracer, tracked: &tracked, events: None, tools: None };
+    let ctx = Execution { config: &config, evaluator: &evaluator, state: &dir, tracer: &tracer, tracked: &tracked, events: None };
     let runner = Cargo::new(ctx);
     runner.prebuild_cargo(&["sample".into()]);
     let result = runner.list(&config.runners[0], "sample");
@@ -107,7 +107,7 @@ fn untracked_lock_written_once_is_noted_once_across_runs() {
     let passed = cjin_tracer::Traced { code: Some(0), output: "test one ... ok\ntest result: ok. 1 passed; 0 failed\n".into(), ..Default::default() };
     let tracer = tracer_fake::Fake::new([passed.clone(), passed]);
     let tracked = ["sample/src/lib.rs".into()].into();
-    let ctx = Execution { config: &config, evaluator: &evaluator, state: &dir, tracer: &tracer, tracked: &tracked, events: None, tools: None };
+    let ctx = Execution { config: &config, evaluator: &evaluator, state: &dir, tracer: &tracer, tracked: &tracked, events: None };
     let runner = Cargo::new(ctx);
     let case = TestCase::parse("r:sample/unit/sample::one", &config.runners[0]).unwrap();
     for _ in 0..2 {
@@ -150,7 +150,7 @@ fn untracked_lock_on_disk_is_noted_once_across_runs() {
     let passed = cjin_tracer::Traced { code: Some(0), output: "test one ... ok\ntest result: ok. 1 passed; 0 failed\n".into(), ..Default::default() };
     let tracer = tracer_fake::Fake::new([passed.clone(), passed]);
     let tracked = ["sample/src/lib.rs".into()].into();
-    let ctx = Execution { config: &config, evaluator: &evaluator, state: &dir, tracer: &tracer, tracked: &tracked, events: None, tools: None };
+    let ctx = Execution { config: &config, evaluator: &evaluator, state: &dir, tracer: &tracer, tracked: &tracked, events: None };
     let runner = Cargo::new(ctx);
     let case = TestCase::parse("r:sample/unit/sample::one", &config.runners[0]).unwrap();
     for _ in 0..2 {

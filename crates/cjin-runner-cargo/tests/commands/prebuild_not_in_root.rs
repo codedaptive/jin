@@ -65,7 +65,7 @@ esac"#, top.display(), top.display(), top.display()));
     });
     let tracer = tracer_fake::Fake::new(replies);
     let tracked = ["a/Cargo.toml", "a/main.rs", "b/Cargo.toml", "b/main.rs", "tool/Cargo.toml", "tool/main.rs", "hidden"].map(String::from).into();
-    let ctx = Execution { config: &config, evaluator: &evaluator, state: &dir, tracer: &tracer, tracked: &tracked, events: None, tools: None };
+    let ctx = Execution { config: &config, evaluator: &evaluator, state: &dir, tracer: &tracer, tracked: &tracked, events: None };
     let runner = Cargo::new(ctx).with_build_reads(&store);
     let case = TestCase::parse("r:a/test/suite::one", &config.runners[0]).unwrap();
     runner.prebuild_selected(&[(case.clone(), Vec::new())], 1).unwrap();
