@@ -7,7 +7,7 @@ pub(super) fn base_from(first: &dyn Fn(&[&str]) -> Result<String, String>) -> Re
         Err(error) => {
             return match first(&["rev-parse", "--abbrev-ref", "HEAD"]) {
                 Ok(head) if head == "HEAD" => Ok("HEAD".into()),
-                Err(stopped) if cjin_runner::ended_by_stop(&stopped) => Err(stopped),
+                Err(stopped) if cjin_runner::ended_by_stop(&stopped) || cjin_runner::at_bound(&stopped) => Err(stopped),
                 _ => base_error(error, None),
             }
         }

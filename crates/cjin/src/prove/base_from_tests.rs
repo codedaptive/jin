@@ -15,9 +15,11 @@ fn base_from_takes_head_only_where_there_is_no_upstream() {
     let unset = "git rev-parse --abbrev-ref --symbolic-full-name @{upstream}: fatal: no upstream configured for branch 'main'";
     let git = "tool fault: git; slower path: the same command once git answers";
     let no_merge_base = "git merge-base HEAD @{upstream}: ";
-    let rows: [(Result<&str, &str>, Result<&str, &str>, Result<&str, &str>, Want<'_>); 10] = [
+    let rows: [(Result<&str, &str>, Result<&str, &str>, Result<&str, &str>, Want<'_>); 12] = [
         (Err(detached), Ok("HEAD"), Err("unasked"), Want::Base("HEAD")),
         (Err(unset), Ok("main"), Err("unasked"), Want::Base("HEAD")),
+        (Err(detached), Err(&bound), Err("unasked"), Want::Exact(&bound)),
+        (Err(unset), Err(&bound), Err("unasked"), Want::Exact(&bound)),
         (Ok("origin/main"), Ok("main"), Ok("abc123"), Want::Base("abc123")),
         (Err(detached), Err("git rev-parse --abbrev-ref HEAD: failed"), Err("unasked"), Want::Fault(detached, git)),
         (Err(detached), Err(stop.as_str()), Err("unasked"), Want::Stop),
