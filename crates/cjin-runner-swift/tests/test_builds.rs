@@ -1,5 +1,4 @@
 // codechi:test zit
-use cjin_runner::FILLING;
 use cjin_runner_swift::{Built, Record, TestBuilds};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::{fs, path::{Path, PathBuf}, process::Command, time::{Duration, SystemTime, UNIX_EPOCH}};
@@ -68,26 +67,50 @@ fn hold_slots_and_folder_keys() {
 }
 
 #[test]
-fn hold_sweeps_only_gone_unlocked_known_folders() {
+fn hold_preserves_live_slots_and_removes_free_leftovers() {
     let dir = Sandbox::new();
-    let live_top = dir.0.join("live");
-    let held_top = dir.0.join("held");
-    fs::create_dir(&live_top).unwrap();
-    fs::create_dir(&held_top).unwrap();
-    let live = TestBuilds::new(&dir.0, &live_top, None);
-    let live_key = live.hold("pkg").unwrap().parent().unwrap().parent().unwrap().to_path_buf();
-    let held = TestBuilds::new(&dir.0, &held_top, None);
-    let held_key = held.hold("pkg").unwrap().parent().unwrap().parent().unwrap().to_path_buf();
-    fs::remove_dir(&held_top).unwrap();
-    let work = dir.0.join("swift/work");
-    for key in ["gone", "unknown"] { fs::create_dir_all(work.join(key).join("pkg/0")).unwrap(); }
-    fs::write(work.join("gone/.cjin-folder"), dir.0.join("missing").to_str().unwrap()).unwrap();
-    let trigger_top = dir.0.join("trigger");
-    fs::create_dir(&trigger_top).unwrap();
-    let trigger = TestBuilds::new(&dir.0, &trigger_top, None);
-    trigger.hold("pkg").unwrap();
-    for (path, kept) in [(work.join("gone"), false), (work.join("unknown"), true), (held_key, true), (live_key, true)] {
-        assert_eq!(path.exists(), kept, "{}", path.display());
+    let live = TestBuilds::new(&dir.0, &dir.0, None);
+    let slot = live.hold("pkg").unwrap();
+    let leftover = slot.parent().unwrap().join("99");
+    fs::create_dir(&leftover).unwrap();
+    fs::write(leftover.join(".cjin-lock"), []).unwrap();
+    let next = TestBuilds::new(&dir.0, &dir.0, None);
+    let next_slot = next.hold("pkg").unwrap();
+    drop(next);
+    assert!(slot.is_dir());
+    assert!(!next_slot.exists());
+    assert!(!leftover.exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn place_moves_the_slot_into_the_cache_on_drop() {
+    use std::os::unix::fs::MetadataExt;
+    let dir = Sandbox::new();
+    let commit = "a".repeat(40);
+    let builds = TestBuilds::new(&dir.0, &dir.0, Some(commit.clone()));
+    let slot = builds.hold("pkg").unwrap();
+    file(&slot, "product");
+    let inode = fs::metadata(slot.join("product")).unwrap().ino();
+    builds.place("pkg", &record());
+    drop(builds);
+    let cache = dir.0.join("swift/cache/pkg").join(commit);
+    assert!(cache.is_dir());
+    assert_eq!(fs::metadata(cache.join("product")).unwrap().ino(), inode);
+    assert!(!slot.exists());
+}
+
+#[test]
+fn drop_discards_unplaced_slots_without_making_a_cache() {
+    for (base, place) in [(Some("a".repeat(40)), false), (None, true)] {
+        let dir = Sandbox::new();
+        let builds = TestBuilds::new(&dir.0, &dir.0, base);
+        let slot = builds.hold("pkg").unwrap();
+        file(&slot, "product");
+        if place { builds.place("pkg", &record()); }
+        drop(builds);
+        assert!(!slot.exists(), "place={place}");
+        assert!(!dir.0.join("swift/cache/pkg").exists(), "place={place}");
     }
 }
 
@@ -108,6 +131,7 @@ fn ancestor_fill_and_prune_changed_target() {
     for path in ["arm64-apple-macosx/debug/Lib.build/x.o", "arm64-apple-macosx/debug/Modules/Lib.swiftmodule", "out/Intermediates.noindex/Pkg.build/Debug/LibTests-p.build/y.o", "out/Products/Debug/LibTests.xctest"] { file(&slot, path); }
     let original = record();
     first.place("pkg", &original);
+    drop(first);
     let second = TestBuilds::new(&dir.0, &top_b, Some(d));
     let filled = second.hold("pkg").unwrap();
     assert_ne!(slot, filled);
@@ -130,6 +154,7 @@ fn prune_manifest_and_hyphenated_module_artifacts() {
     let slot = first.hold("pkg").unwrap();
     for path in ["arch/debug/A-B.build/x", "arch/debug/Modules/A_B.swiftmodule", "out/Intermediates.noindex/P.build/Debug/A-B-p.build/x", "out/Intermediates.noindex/P.build/Debug/A-B.build/x", "out/Intermediates.noindex/P.build/Debug/Other.build/x", "out/Products/Debug/A_B.swiftmodule/x", "out/Products/Debug/Other.swiftmodule/x", "Other.o", "arch/debug/Lib.build/x", "arch/debug/LibTests.build/x"] { file(&slot, path); }
     first.place("pkg", &original);
+    drop(first);
     let second = TestBuilds::new(&dir.0, &dir.0, Some(commit));
     let filled = second.hold("pkg").unwrap();
     let mut changed = original;
@@ -153,6 +178,8 @@ fn place_records_once_and_evicts_only_oldest_valid_caches() {
     let live = cache.join(".tmp-live/.cjin-lock");
     let _held = cjin_runner::HeldLock::try_hold(fs::File::open(&live).unwrap()).unwrap();
     first.place("pkg", &original);
+    first.place("pkg", &original);
+    drop(first);
     assert!(!cache.join(".tmp-dead").exists());
     assert!(live.is_file());
     assert!(cache.join(&first_commit).join(".cjin-lock").is_file());
@@ -161,17 +188,12 @@ fn place_records_once_and_evicts_only_oldest_valid_caches() {
     let mut expected = original.clone();
     expected.commit = first_commit.clone();
     assert_eq!(Record::from_json(&text), Some(expected));
-    file(&slot, "later");
-    let mut changed = original.clone();
-    changed.manifest = "changed".into();
-    first.place("pkg", &changed);
-    assert_eq!(fs::read_to_string(&marker).unwrap(), text);
-    assert!(!cache.join(&first_commit).join("later").exists());
     fs::File::open(&marker).unwrap().set_modified(UNIX_EPOCH + Duration::from_secs(1)).unwrap();
     let second_commit = "b".repeat(64);
     let second = TestBuilds::new(&dir.0, &dir.0, Some(second_commit.clone()));
     second.hold("pkg").unwrap();
     second.place("pkg", &original);
+    drop(second);
     fs::File::open(cache.join(&second_commit).join(".cjin-origin")).unwrap().set_modified(UNIX_EPOCH + Duration::from_secs(2)).unwrap();
     for (name, marker) in [("F".repeat(40), true), ("c".repeat(40), false), (".tmp".into(), true)] {
         fs::create_dir(cache.join(&name)).unwrap();
@@ -181,87 +203,14 @@ fn place_records_once_and_evicts_only_oldest_valid_caches() {
     let third = TestBuilds::new(&dir.0, &dir.0, Some(third_commit.clone()));
     third.hold("pkg").unwrap();
     third.place("pkg", &original);
+    drop(third);
     fs::File::open(cache.join(&third_commit).join(".cjin-origin")).unwrap().set_modified(UNIX_EPOCH + Duration::from_secs(3)).unwrap();
     let fourth_commit = "e".repeat(40);
     let fourth = TestBuilds::new(&dir.0, &dir.0, Some(fourth_commit.clone()));
     fourth.hold("pkg").unwrap();
     fourth.place("pkg", &original);
+    drop(fourth);
     for (name, kept) in [(first_commit, false), (second_commit, true), (third_commit, true), (fourth_commit, true), ("F".repeat(40), true), ("c".repeat(40), true), (".tmp".into(), true)] { assert_eq!(cache.join(&name).exists(), kept, "{name}"); }
-}
-
-#[test]
-fn hold_refills_an_interrupted_slot() {
-    let dir = Sandbox::new();
-    let commit = "a".repeat(40);
-    let first = TestBuilds::new(&dir.0, &dir.0, Some(commit.clone()));
-    let slot = first.hold("pkg").unwrap();
-    file(&slot, "product");
-    first.place("pkg", &record());
-    drop(first);
-    fs::remove_file(slot.join("product")).unwrap();
-    fs::write(slot.join(FILLING), []).unwrap();
-    file(&slot, "stray");
-
-    let next = TestBuilds::new(&dir.0, &dir.0, Some(commit.clone()));
-    assert_eq!(next.hold("pkg").unwrap(), slot);
-    assert!(slot.ends_with("pkg/0"));
-    assert!(!slot.join("stray").exists());
-    assert!(!slot.join(FILLING).exists());
-    assert!(slot.join("product").is_file());
-    assert!(next.started("pkg").unwrap().contains(&format!("started from the cache of commit {commit}")));
-}
-
-#[cfg(unix)]
-#[test]
-fn hold_refills_after_filler_is_killed() {
-    use std::{env, os::unix::process::ExitStatusExt, thread, time::Instant};
-
-    let commit = "a".repeat(40);
-    if let Some(root) = env::var_os("JIN_FILL_CHILD") {
-        let sandbox = Path::new(&root);
-        TestBuilds::new(sandbox, sandbox, Some(commit)).hold("pkg").unwrap();
-        return;
-    }
-
-    let dir = Sandbox::new();
-    let first = TestBuilds::new(&dir.0, &dir.0, Some(commit.clone()));
-    let slot = first.hold("pkg").unwrap();
-    file(&slot, "product");
-    first.place("pkg", &record());
-    drop(first);
-    fs::remove_file(slot.join("product")).unwrap();
-    let blocker = dir.0.join("swift/cache/pkg").join(&commit).join("blocker");
-    assert!(Command::new("mkfifo").arg(&blocker).status().unwrap().success());
-    let mut child = Command::new(env::current_exe().unwrap())
-        .args(["--exact", thread::current().name().unwrap()])
-        .env("JIN_FILL_CHILD", &dir.0)
-        .spawn().unwrap();
-    let deadline = Instant::now() + Duration::from_secs(30);
-    let filling = slot.join(FILLING);
-    let partial = slot.join("blocker");
-    while !filling.exists() || !partial.is_file() {
-        if let Some(status) = child.try_wait().unwrap() {
-            panic!("filler exited before blocking on the FIFO: {status}");
-        }
-        if Instant::now() >= deadline {
-            child.kill().unwrap();
-            child.wait().unwrap();
-            panic!("filler did not reach the FIFO in slot 0 within 30 seconds");
-        }
-        thread::yield_now();
-    }
-    child.kill().unwrap();
-    assert_eq!(child.wait().unwrap().signal(), Some(9));
-    assert!(filling.exists());
-    fs::remove_file(blocker).unwrap();
-
-    let next = TestBuilds::new(&dir.0, &dir.0, Some(commit.clone()));
-    assert_eq!(next.hold("pkg").unwrap(), slot);
-    assert!(slot.ends_with("pkg/0"));
-    assert!(!filling.exists());
-    assert!(!partial.exists());
-    assert_eq!(fs::read(slot.join("product")).unwrap(), b"built");
-    assert!(next.started("pkg").unwrap().contains(&format!("started from the cache of commit {commit}")));
 }
 
 #[test]
@@ -272,6 +221,7 @@ fn hold_without_base_does_not_fill_or_place() {
     let slot = first.hold("pkg").unwrap();
     file(&slot, "product");
     first.place("pkg", &record());
+    drop(first);
     let second = TestBuilds::new(&dir.0, &dir.0, None);
     let empty = second.hold("pkg").unwrap();
     assert_eq!(fs::read_dir(&empty).unwrap().count(), 1);

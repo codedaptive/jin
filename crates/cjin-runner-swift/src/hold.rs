@@ -21,7 +21,7 @@ impl TestBuilds {
         let empty = fs::read_dir(&path).map_err(error)?.all(|e| e.is_ok_and(|f| f.file_name() == ".cjin-lock"));
         let origin = if empty { self.fill(root, &path).map_err(error)? } else { None };
         let started = started_line(shown(root), self.base.as_deref(), origin.as_ref().map(|r| r.commit.as_str()), empty);
-        slots.insert(root.into(), Slot { path: path.clone(), _lock: lock, started, origin });
+        slots.insert(root.into(), Slot { path: path.clone(), _lock: lock, started, origin, pending: None });
         Ok(path)
     }
 }
