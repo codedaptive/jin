@@ -1,7 +1,7 @@
 // codechi:test zit
 mod support;
 use ccsrv_db::OpenMode::{ReadOnly, Write};
-use cjin_rows::{Row, WT};
+use cjin_rows::{Row, GROUP, WT};
 use cjin_store::{Newest, Observations, Paths, RegistrationIndex, SavedRun};
 use cjin_store_db::{open_store, store_path};
 use rusqlite::Connection;
@@ -197,6 +197,45 @@ fn a_writing_open_of_an_older_store_with_damaged_inputs_keeps_the_store_usable()
             let after = db.latest_keys(&tests);
             if after.as_ref() != Ok(&expected) {
                 failed.push(format!("version {version}, {case}: after save: {after:?}, expected {expected:?}"));
+            }
+        }
+    }
+    assert!(failed.is_empty(), "failed cases:\n{}", failed.join("\n"));
+}
+
+#[test]
+fn an_older_store_with_a_damaged_group_set_picks_the_group_owner_for_any_path() {
+    let mut failed = Vec::new();
+    for version in [2, 3, 4] {
+        for (case, statement) in [
+            ("damaged group members", "UPDATE input_sets SET members='not json' WHERE digest=(SELECT digest FROM input_links WHERE scope='group' AND owner='g' AND key='v')"),
+            ("gap", "UPDATE input_blocks SET id = 1"),
+            ("damaged block", "UPDATE input_blocks SET data = 'not json'"),
+            ("no blocks", "DELETE FROM input_blocks"),
+        ] {
+            for (label, mode) in [("ReadOnly", ReadOnly), ("Write", Write)] {
+                let dir = tempfile::tempdir().unwrap();
+                let db = open_store(dir.path(), "proof", Write).unwrap();
+                db.save_run(&SavedRun {
+                    group: Some(("g", "v", &[Row::new(WT, "member", "m")])),
+                    ..run("k", "pass", &[Row::new(GROUP, "g", "v")])
+                }).unwrap();
+                drop(db);
+                to_older(dir.path(), version, case, &[statement]);
+                let db = match open_store(dir.path(), "proof", mode) {
+                    Ok(db) => db,
+                    Err(error) => {
+                        failed.push(format!("version {version}, {case}, {label}: opening: {error:?}"));
+                        continue;
+                    }
+                };
+                for path in ["member", "elsewhere"] {
+                    let expected = BTreeSet::from([("a".to_string(), "k".to_string())]);
+                    let actual = db.tests_for_paths(path, None);
+                    if actual.as_ref() != Ok(&expected) {
+                        failed.push(format!("version {version}, {case}, {label}, {path}: {actual:?}"));
+                    }
+                }
             }
         }
     }
