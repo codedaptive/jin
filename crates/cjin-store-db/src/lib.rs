@@ -19,6 +19,7 @@ mod prune_walk;
 mod record_holder;
 mod live_held;
 mod version_set;
+mod builds_of;
 mod delete_receipt;
 mod held_results;
 mod prune;

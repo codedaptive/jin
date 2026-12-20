@@ -368,6 +368,34 @@ fn prune_versions_are_scoped_to_runner_and_unknown_is_current() {
 }
 
 #[test]
+fn a_saved_run_reads_back_the_jin_build_that_made_it() {
+    both(|db| {
+        for (key, saved, expected) in [
+            ("k1", db.save_runs(&[run("k1", "pass", &[])]), Some(cjin_rows::jin_build().to_string())),
+            ("k2", db.save_runs_made_with(&[run("k2", "pass", &[])], "cargo", &[]), None),
+            ("k3", db.save_runs_made_with(&[run("k3", "pass", &[])], "cargo", &[("rustc".into(), "1".into())]), None),
+        ] {
+            saved.unwrap();
+            let observations = db.observations_of(&["a".into()]).unwrap();
+            let observations = &observations[&("a".into(), key.into())];
+            assert_eq!(observations.len(), 1, "{key}");
+            assert_eq!(observations[0].cjin, expected, "{key}");
+        }
+    });
+}
+
+#[test]
+fn a_result_made_by_another_jin_build_is_not_aged_out_by_retention() {
+    both(|db| {
+        let id = db.save_runs_made_with(
+            &[run("k1", "pass", &[])], "", &[("cjin".into(), "cjin 0.0.0 (another)".into())],
+        ).unwrap()[0].clone();
+        db.prune(&Prune { versions: vec![("".into(), vec![("cjin".into(), cjin_rows::jin_build().into())])], ..prune() }).unwrap();
+        assert!(db.output_for(&id).unwrap().is_some());
+    });
+}
+
+#[test]
 fn older_versions_do_not_use_current_code_slots() {
     both(|db| {
         let old = [("rustc".into(), "1".into())];
