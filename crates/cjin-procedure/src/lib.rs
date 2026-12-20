@@ -10,6 +10,15 @@ mod bounded_rows_source;
 mod caller_env_moved;
 mod caller_env_now;
 mod cases;
+mod changed_undeclared;
+#[cfg(test)]
+mod changed_undeclared_tests;
+mod unanswered;
+#[cfg(test)]
+mod unanswered_tests;
+mod children_complete;
+#[cfg(test)]
+mod children_complete_tests;
 mod env_changed;
 mod missing_env;
 #[cfg(test)]

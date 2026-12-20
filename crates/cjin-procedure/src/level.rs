@@ -42,18 +42,32 @@ impl Run<'_> {
         if let Some(source) = self.failed_for(id, level) {
             return Ok(Step::Blocked(format!("{level} did not hold in {id} (the listing of {source} failed)")));
         }
-        let stored = match self.prepared.remove(&key) {
+        let mut stored = match self.prepared.remove(&key) {
             Some(stored) => stored,
             None => self.prepare(id, level, &picked, report)?,
         };
         let changed = self.scope.changed.get(&key).cloned().unwrap_or_default();
         let files: BTreeMap<String, String> = self.files_of().into_iter().map(|(t, f)| (t.to_string(), f.to_string())).collect();
+        if !report.ran.is_empty() && !stored.to_run.is_empty() {
+            let ran: BTreeSet<_> = report.ran.iter().map(|r| &r.case.id).collect();
+            if stored.to_run.iter().any(|(case, _)| ran.contains(&case.id)) {
+                let refreshed = crate::stored::stored(world, &self.scope, id, level, &changed, stored.to_run, &files, true)?;
+                stored.answered.extend(refreshed.answered);
+                stored.rows.extend(refreshed.rows);
+                stored.left_out.extend(refreshed.left_out);
+                stored.foreign.extend(refreshed.foreign);
+                stored.to_run = refreshed.to_run;
+                stored.estimates = refreshed.estimates;
+                stored.claims = refreshed.claims;
+                stored.candidates = refreshed.candidates;
+            }
+        }
         let (ran, pending, refusal) = (report.ran.len(), report.pending.len(), report.refusal.clone());
         report.findings.extend(stored.foreign.iter().cloned());
         report.left_out.extend(stored.left_out.iter().map(|(case, path)| (case.id.clone(), path.clone())));
         report.answered.extend(stored.answered.iter().chain(&stored.spared).cloned());
         let read = self.run_files(&stored.to_run, &stored.estimates, stored.candidates.clone(), &stored.claims, report)?;
-        let taken = crate::ran_left_out::ran_left_out(report, &read, &files);
+        let taken = crate::ran_left_out::ran_left_out(report, &read);
         if id != ROOT {
             for ran in &report.ran[ran..] {
                 if files.get(&ran.case.id).is_some_and(|file| self.scope.undeclared.contains(file)) {
@@ -97,9 +111,12 @@ impl Run<'_> {
         let whole = picked.files.keys().cloned().collect();
         let (left_out, left_files) = self.left_out(id);
         let mut left = self.left.remove(&key).unwrap_or_default();
-        left.extend(stored.left_out.iter().map(|(case, _)| files.get(&case.id).cloned().unwrap_or_else(|| case.file())));
+        let mut left_tests: BTreeSet<String> = report.left_out.iter().filter(|(_, path)| left.contains(path))
+            .map(|(test, _)| test.clone()).collect();
+        left_tests.extend(stored.left_out.iter().chain(&read).map(|(case, _)| case.id.clone()));
+        left.extend(stored.left_out.iter().map(|(_, path)| path.clone()));
         left.extend(taken);
-        let held = Held { ignored: self.ignored.clone(), left, results, dropped, whole, rows, children,
+        let held = Held { ignored: self.ignored.clone(), left, left_tests, results, dropped, whole, rows, children,
             untold: self.listed.values().flatten().filter(|l| l.kind == FileKind::Untold).map(|l| l.case.id.clone()).collect(),
             full: picked.all.is_some() && left_out + skipped == 0, left_out: left_out + skipped };
         match write(self, id, level, &changed, held, &files)? {

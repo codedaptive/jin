@@ -2,7 +2,7 @@
 mod stand_ins;
 
 use cjin_store::{Receipt, Receipts};
-use stand_ins::{ran, Repo};
+use stand_ins::{id, ran, Repo};
 
 #[test]
 fn a_zit_receipt_over_a_partial_child_is_never_every_test() {
@@ -95,6 +95,32 @@ fn an_undeclared_test_in_no_zone_with_no_level_above_the_zones_is_named_and_left
     assert!(proved.is_ok(), "{proved:?} {}", report.text());
     assert_eq!(report.findings.iter().filter(|line| line.contains("top/check_new.py") && line.contains("no level to run at")).count(), 1, "{}", report.text());
     assert!(!ran(&report).iter().any(|id| id == "py:top/check_new.py::check_new"), "{}", report.text());
-    assert_eq!(repo.store.latest_receipt("zone:a", "zit").unwrap().unwrap().complete, false, "{}", report.text());
-    assert!(report.findings.iter().any(|line| line.contains("zone:a zit") && line.contains("were left out")), "{}", report.text());
+    assert_eq!(repo.store.latest_receipt("zone:a", "zit").unwrap().unwrap().complete, true, "{}", report.text());
+    assert!(!report.findings.iter().any(|line| line.contains("zone:a") && line.contains("were left out")), "{}", report.text());
+}
+
+#[test]
+fn a_partial_newest_receipt_picks_only_its_listed_tests_with_no_holding_result() {
+    let mut repo = Repo::new();
+    repo.outcomes.insert(id("a/test_three.py"), "skipped".into());
+    repo.edit("a/src.py", "2");
+    let (report, proved) = repo.prove("zut", Some("a"), false, false);
+    assert!(proved.is_ok(), "{proved:?} {}", report.text());
+    assert_eq!(repo.store.latest_receipt("zone:a", "zut").unwrap().unwrap().complete, false, "{}", report.text());
+    repo.outcomes.insert(id("a/test_three.py"), "pass".into());
+    let (report, proved) = repo.prove("zut", Some("a"), false, false);
+    assert!(proved.is_ok(), "{proved:?} {}", report.text());
+    assert_eq!(ran(&report), ["py:a/test_three.py::test_three"], "{}", report.text());
+    assert!(report.answered.iter().any(|(case, _)| case.id == "py:a/test_one.py::test_one"), "{}", report.text());
+}
+
+#[test]
+fn a_node_with_no_receipt_picks_its_listed_tests_with_no_holding_result() {
+    let mut repo = Repo::new();
+    repo.edit("a/src.py", "2");
+    let (report, proved) = repo.prove("zut", Some("a"), false, false);
+    assert!(proved.is_ok(), "{proved:?} {}", report.text());
+    for test in ["py:a/test_one.py::test_one", "py:a/test_three.py::test_three"] {
+        assert!(ran(&report).iter().any(|id| id == test), "missing {test}: {}", report.text());
+    }
 }

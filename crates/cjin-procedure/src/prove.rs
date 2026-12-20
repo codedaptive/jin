@@ -217,6 +217,7 @@ impl Run<'_> {
         let world = self.world;
         let (code, now) = self.scope.code(id);
         let changed = self.scope.changed.get(&(id.to_string(), level.to_string())).cloned().unwrap_or_default();
+        let unanswered = crate::unanswered::unanswered(changed.receipt.as_ref());
         let unrun = if self.ask.include_ignored { self.unrun_ignored(id, level)? } else { Vec::new() };
         let failing = failing(world, &self.scope, id, level, &changed, &self.unsettled)?;
         if let Some(receipt) = world.store.receipt_for(id, level, &code).map_err(|e| format!("4:{e}"))? {
@@ -239,14 +240,13 @@ impl Run<'_> {
                         &receipt.id()[..12], left.join(", ")
                     ));
                 }
-                None if (self.ask.full || self.scope.wide.is_some()) && !receipt.complete => {
-                    let run = if self.ask.full { "a full run" } else { "a full set" };
-                    report.findings.push(format!("{id} {level}: receipt {} stands only for the tests it holds; {run} does not trust it.", &receipt.id()[..12]));
+                None if !receipt.complete => {
+                    report.findings.push(format!("{id} {level}: receipt {} stands only for the tests it holds.", &receipt.id()[..12]));
                 }
+                None if unanswered.is_some() => {}
                 None => {
                     let rid = receipt.id();
-                    let stands = if receipt.complete { "every test" } else { "the tests it holds" };
-                    report.receipts.push(format!("{id} {level}: receipt {} holds ({stands}, {} tests).", &rid[..12], receipt.tests.len()));
+                    report.receipts.push(format!("{id} {level}: receipt {} holds (every test, {} tests).", &rid[..12], receipt.tests.len()));
                     report.held += receipt.tests.len();
                     return Ok(Decision::Holds(rid));
                 }
@@ -255,6 +255,9 @@ impl Run<'_> {
         }
         let full = self.ask.full.then_some(self.ask.because.as_str());
         let mut picked = select(world, &self.scope, id, level, &changed, full, &self.ignored, self.ask.include_ignored, &mut report.findings)?;
+        if picked.all.is_none() {
+            picked.all = unanswered.map(|why| why.reason(id, level));
+        }
         for test in unrun {
             Selection::add(&mut picked.ids, &test, "ignored, with no stored pass (--include-ignored)".into());
         }

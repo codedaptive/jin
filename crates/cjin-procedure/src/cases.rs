@@ -46,6 +46,25 @@ impl Run<'_> {
                 wanted.entry(runner).or_default().insert(target);
             }
         }
+        let mut unzoned = BTreeSet::new();
+        if self.ask.zone.is_none() && undeclared_levels(&self.scope.tree, None).is_empty() {
+            for file in &self.scope.moved {
+                if self.scope.zone_of(file).is_some() || self.scope.declared.contains_key(file)
+                    || self.scope.states.file(file) == cjin_rows::ABSENT {
+                    continue;
+                }
+                unzoned.insert(file);
+                for runner in self.world.config.runners.iter().filter(|runner| runner.lists(file)) {
+                    let sources = wanted.entry(runner.name.clone()).or_default();
+                    if matches!(runner.kind.as_str(), "pytest" | "swift") {
+                        sources.insert(file.clone());
+                    } else {
+                        sources.extend(runner.roots.iter().filter(|root| within(std::slice::from_ref(&root.path), file))
+                            .map(|root| root.path.clone()));
+                    }
+                }
+            }
+        }
         for (key, sources) in wants {
             self.wants.entry(key).or_default().extend(sources);
         }
@@ -156,7 +175,7 @@ impl Run<'_> {
             ));
         }
         let mut quiet = 0;
-        for file in undeclared.iter().filter(|f| self.scope.admits(f, None)) {
+        for file in undeclared.iter().filter(|f| self.scope.admits(f, None) || unzoned.contains(*f)) {
             if undeclared_levels(&self.scope.tree, self.scope.zone_of(file).as_deref()).is_empty() {
                 report.findings.push(format!("{file} declares no level and lies in no zone, and jin.toml's levels have no level \
                     above the zones, so it has no level to run at and is left out."));
@@ -217,12 +236,16 @@ impl Run<'_> {
         let mut out = Vec::new();
         let mut seen = BTreeSet::new();
         let mut doubtful = Vec::new();
+        let changed = self.scope.changed.get(&(id.to_string(), level.to_string()));
         for listed in self.listed.values().flatten() {
             if !listed.belongs_to(&self.scope, id, level) || !seen.insert(listed.case.id.clone()) {
                 continue;
             }
             let mut why: Vec<String> = picked.all.iter().cloned().collect();
             why.extend(picked.files.get(&listed.file).into_iter().flatten().cloned());
+            if crate::changed_undeclared::changed_undeclared(listed.kind, &listed.file, changed) {
+                why.push("new or changed test file".into());
+            }
             why.extend(picked.ids.get(&listed.case.id).into_iter().flatten().cloned());
             if listed.file.ends_with('/') {
                 why.extend(self.target_reached(id, level, &listed.case, &listed.file, picked));

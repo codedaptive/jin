@@ -22,10 +22,15 @@ impl Run<'_> {
                 size.unknown.insert(format!("{source} (its listing failed)"));
             }
         }
+        let mut scheduled = BTreeSet::new();
         for ((id, level), stored) in &self.prepared {
             size.answered += stored.answered.len() + stored.spared.len();
             let files = self.files_of();
             for ((case, why), ms) in stored.to_run.iter().zip(&stored.estimates) {
+                if !scheduled.insert(&case.id) {
+                    size.answered += 1;
+                    continue;
+                }
                 size.tests += 1;
                 match ms {
                     Some(ms) => size.ms += ms,
