@@ -1,18 +1,14 @@
-//! Ting's placements kept with the listing they were made for, so a later invocation answered by that stored listing
-//! places its tests the same way, never by a guess and never by another listing's placements.
-use super::Cargo;
-use cjin_rows::Row;
+use super::{bare_blob::bare_blob, Cargo};
+use cjin_rows::{blob_id, Row, WT};
+use std::collections::BTreeSet;
 
-/// How many listings of one package keep their placements.
 const KEPT: usize = 8;
+const BARE: &str = "bare";
 const PLACE: &str = "place";
-/// A row naming a file that holds a test module alone, known by what compiled it.
 const MODULE: &str = "module";
-/// A row of the index of a package's kept listings: the key of a listing's placements.
 const KEY: &str = "key";
 
 impl Cargo<'_> {
-    /// The store's unit under which the placements of the tests of package `root` are kept.
     fn placements_unit(root: &str) -> String {
         format!("placed:{root}")
     }
@@ -24,6 +20,15 @@ impl Cargo<'_> {
         let placed = self.placed.lock().unwrap_or_else(|e| e.into_inner());
         let mut kept: Vec<Row> = ids.iter().filter_map(|id| placed.get(id).filter(|file| !file.ends_with('/')).map(|file| Row::new(PLACE, id, file))).collect();
         drop(placed);
+        let mut files: BTreeSet<_> = kept.iter().map(|r| r.hash.clone()).collect();
+        for row in rows.iter().filter(|r| r.kind == WT) {
+            if !files.contains(&row.name) { continue; }
+            let Ok(bytes) = std::fs::read(self.ctx.evaluator.top().join(&row.name)) else { continue };
+            if blob_id(&bytes) == row.hash {
+                kept.push(Row::new(BARE, &row.name, bare_blob(&bytes)));
+                files.remove(&row.name);
+            }
+        }
         let modules = self.modules.lock().unwrap_or_else(|e| e.into_inner());
         kept.extend(modules.iter().filter(|file| cjin_cases::path_within(root, file)).map(|file| Row::new(MODULE, file, "")));
         drop(modules);
@@ -36,6 +41,24 @@ impl Cargo<'_> {
         Ok(())
     }
 
+    fn level_line_only(&self, row: &Row, current: &str, rows: &[Row]) -> bool {
+        if row.kind != WT { return false; }
+        let Some(bare) = rows.iter().find(|r| r.kind == BARE && r.name == row.name) else { return false };
+        let Ok(bytes) = std::fs::read(self.ctx.evaluator.top().join(&row.name)) else { return false };
+        blob_id(&bytes) == current && cjin_runner::header_declaration(&bytes).is_some() && bare_blob(&bytes) == bare.hash
+    }
+
+    fn listing_current(&self, rows: &[Row]) -> Option<bool> {
+        let mut unchanged = true;
+        for row in rows.iter().filter(|r| !matches!(r.kind.as_str(), PLACE | MODULE | BARE)) {
+            let current = self.ctx.evaluator.current(row);
+            if current == row.hash { continue; }
+            if !self.level_line_only(row, &current, rows) { return None; }
+            unchanged = false;
+        }
+        Some(unchanged)
+    }
+
     pub(super) fn kept_place(&self, root: &str, id: &str) -> Result<Option<String>, String> {
         let Some(store) = self.reads else { return Ok(None) };
         let mut loaded = self.places_loaded.lock().unwrap_or_else(|e| e.into_inner());
@@ -43,14 +66,14 @@ impl Cargo<'_> {
             let unit = Self::placements_unit(root);
             for key in self.store.build_reads(store, &unit, KEY).unwrap_or_default().into_iter().filter(|r| r.kind == KEY) {
                 let rows = self.store.build_reads(store, &unit, &key.name).unwrap_or_default();
-                if !self.rows_current(rows.iter().filter(|r| r.kind != PLACE && r.kind != MODULE)) {
-                    continue;
-                }
-                let mut placed = self.placed.lock().unwrap_or_else(|e| e.into_inner());
+                let Some(current) = self.listing_current(&rows) else { continue };
+                let destinations = if current { &self.placed } else { &self.held };
+                let mut placed = destinations.lock().unwrap_or_else(|e| e.into_inner());
                 for row in rows.iter().filter(|r| r.kind == PLACE && self.ctx.tracked.contains(&r.hash)) {
                     placed.entry(row.name.clone()).or_insert(row.hash.clone());
                 }
                 drop(placed);
+                if !current { continue; }
                 let mut modules = self.modules.lock().unwrap_or_else(|e| e.into_inner());
                 modules.extend(rows.into_iter().filter(|r| r.kind == MODULE).map(|r| r.name));
                 break;

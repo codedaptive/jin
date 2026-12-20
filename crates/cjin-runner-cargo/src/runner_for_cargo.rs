@@ -11,6 +11,10 @@ impl Runner for Cargo<'_> {
         self.test_file(case)
     }
 
+    fn holder_of(&self, case: &TestCase) -> Option<String> {
+        self.holder(case)
+    }
+
     fn stored_file_of(&self, case: &TestCase) -> Result<Option<String>, String> {
         self.stored_file(case)
     }

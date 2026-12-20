@@ -78,6 +78,10 @@ mod place;
 mod choose;
 mod ask_ting;
 mod place_names;
+mod bare_blob;
+#[cfg(test)]
+mod bare_blob_tests;
+mod holder;
 mod kept_places;
 mod builds_from;
 mod built_from_unit;
@@ -174,6 +178,7 @@ pub struct Cargo<'a> {
     ting: Option<&'a (dyn cjin_ting::Ting + Sync)>,
     ting_failed: std::sync::OnceLock<cjin_ting::TingError>,
     placed: Mutex<HashMap<String, String>>,
+    held: Mutex<HashMap<String, String>>,
     modules: Mutex<BTreeSet<String>>,
     slot: Mutex<HashMap<PathBuf, PathBuf>>,
     pending: Mutex<HashMap<PathBuf, origin::Origin>>,
@@ -186,7 +191,7 @@ pub struct Cargo<'a> {
 }
 impl<'a> Cargo<'a> {
     pub fn new(ctx: Execution<'a>) -> Self {
-        Self { ctx, doc_builds: Mutex::default(), base: None, started: Mutex::new(false), parallel: Default::default(), access: Default::default(), reads: None, store: Default::default(), outputs: Mutex::default(), run_bin: Mutex::default(), builds: Mutex::default(), rebuilt: Mutex::default(), metadata: Mutex::default(), listing_only: false, ting: None, ting_failed: Default::default(), placed: Mutex::default(), modules: Mutex::default(), slot: Mutex::default(), pending: Mutex::default(), notes: Mutex::default(), protected: Mutex::default(), compiled: Mutex::default(), places_loaded: Mutex::default() }
+        Self { ctx, doc_builds: Mutex::default(), base: None, started: Mutex::new(false), parallel: Default::default(), access: Default::default(), reads: None, store: Default::default(), outputs: Mutex::default(), run_bin: Mutex::default(), builds: Mutex::default(), rebuilt: Mutex::default(), metadata: Mutex::default(), listing_only: false, ting: None, ting_failed: Default::default(), placed: Mutex::default(), held: Mutex::default(), modules: Mutex::default(), slot: Mutex::default(), pending: Mutex::default(), notes: Mutex::default(), protected: Mutex::default(), compiled: Mutex::default(), places_loaded: Mutex::default() }
     }
     /// Use the repository's compilation evidence for harnesses and products alike.
     pub fn with_build_reads(mut self, reads: &'a (dyn cjin_store::BuildReads + Sync)) -> Self {

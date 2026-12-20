@@ -1,3 +1,7 @@
+mod header_declaration;
+#[cfg(test)]
+mod header_declaration_tests;
+pub use header_declaration::header_declaration;
 mod held_lock;
 pub use held_lock::HeldLock;
 mod hold_copy;
