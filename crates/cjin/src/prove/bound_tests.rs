@@ -19,13 +19,13 @@ fn fits_and_ready() {
 #[test]
 fn close() {
     let args = ProveArgs::parse(&["--level", "zut", "--within", "1s"].map(String::from)).unwrap();
-    for (signal, launched, ended, initial, stop_text, total_unknown, expected, stop_token) in [
-        (STOPPED, 0, 0, 0, false, false, 5, Some("ended 0 runs")),
-        (STOPPED, 1, 1, 5, false, false, 5, Some("ended 1 run")),
-        (RUNNING, 0, 0, 5, false, false, 4, None),
-        (RUNNING, 1, 1, 5, false, false, 4, None),
-        (RUNNING, 0, 0, 5, true, false, 5, Some("ended 0 runs")),
-        (STOPPED, 0, 0, 5, false, true, 5, Some("ended 0 runs")),
+    for (signal, launched, ended, initial, stop_text, total_unknown, expected, stop_token, refusal_start) in [
+        (STOPPED, 0, 0, 0, false, false, 5, Some("ended 0 runs"), None),
+        (STOPPED, 1, 1, 5, false, false, 5, Some("ended 1 run"), None),
+        (RUNNING, 0, 0, 5, false, false, 4, None, Some("the bound passed before the first test could be launched; 0 test runs started. --within 1 s left no time to launch a test: ")),
+        (RUNNING, 1, 1, 5, false, false, 4, None, Some("--within 1 s: 1 test runs were started, but the bound stopped 1 tests")),
+        (RUNNING, 0, 0, 5, true, false, 5, Some("ended 0 runs"), None),
+        (STOPPED, 0, 0, 5, false, true, 5, Some("ended 0 runs"), None),
     ] {
         let bound = Bound::new(args.within, Instant::now() - Duration::from_secs(2));
         assert!(!bound.fits(Duration::ZERO));
@@ -40,6 +40,13 @@ fn close() {
             assert!(refusal.ends_with("tool fault: no-progress; slower path: a longer --within, or none"), "launched={launched}: {refusal}");
             assert!(!refusal.starts_with("4:"));
             assert!(report.findings.is_empty());
+        }
+        if let Some(start) = refusal_start {
+            let refusal = report.refusal.as_deref().unwrap_or_default();
+            assert!(refusal.starts_with(start), "{refusal}");
+        }
+        if expected == 4 {
+            assert!(!report.refusal.as_deref().unwrap_or_default().contains("Nothing was launched"));
         }
         let lines = report.findings.join("\n");
         if let Some(token) = stop_token {
