@@ -417,6 +417,11 @@ it as one.
 or the one zone named by `--zone` (with, for a shared zone, the zones its change touches, rule 2.10). The current
 folder never chooses a zone. It never looks above. [design, r66, creator]
 
+So a `--zone` call at a level that the repository node holds tests at, above the zones, does not reach those tests.
+It says so once: how many tests at the level asked sit above the zone, and that the same command without `--zone`
+reaches them. They are outside the call's scope, not left out: the receipt for the zone is whole (rule 4.6), and the
+exit code does not change. [answer]
+
 5.3 When a change reaches the zone's public interface, Jin says so and stops there. The level above acts on it.
 This is information and never changes the exit code. A change in a shared zone also reaches the tests of the zones
 that use it (rule 2.10). A wide run cannot tell where a change reaches, so it says nothing of the kind (rule 7.8).
@@ -1831,6 +1836,7 @@ The feedback, by the rule that makes it:
 | A run not kept because a file it read or is built from changed while it ran: the file, and the tests left to run | 12.2 |
 | A change that reaches a zone's public interface | 5.3 |
 | A level with no tests holds | 5.8 |
+| Under `--zone`, how many tests at the level asked sit above the zone, and that the command without `--zone` reaches them | 5.2 |
 | A program the tracer could not see through a fault of its own: the reason, and the tests whose results stand | 11.5 |
 | A picked id no listing names now: dropped, and the tests picked in its place | 6.8 |
 | How many tests are marked ignored, and the option that runs them | 6.9 |
