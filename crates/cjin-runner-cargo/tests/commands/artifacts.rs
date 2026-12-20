@@ -64,6 +64,7 @@ fn a_failure_reported_by_a_run_that_saw_an_edit_is_kept() {
         assert_eq!(run.reason, Some(cjin_runner::Reason::Reported));
         assert_eq!(run.output, "assertion failed\n");
         assert!(!run.rows.is_empty());
+        assert!(run.rows.iter().all(|row| row.hash == cjin_rows::UNCHECKED));
     }, |_, dir, _, _, _| {
         let path = dir.join("debug/the-program");
         vec![

@@ -32,7 +32,7 @@ pub fn execute(
         message: super::verdict::bound_message(&case.id, limit, told), kept: vec![None; cases.max(1)],
     };
     if stopped && by_bound && cases < 2 {
-        return Err(Box::new(Refused { error: bounded(), inputs: ctx.read_rows(&run).rows }));
+        return Err(Box::new(Refused { error: bounded(), inputs: ctx.read_rows(&run).rows, output: run.output, changed: Vec::new() }));
     }
     let stop = match () {
         _ if stopped && by_bound => Some(Stop::Bound),
@@ -72,7 +72,10 @@ pub fn execute(
     let compiled = graph.iter().flat_map(|(_, rows)| rows);
     let mut inputs: Vec<Row> = rows.iter().chain(compiled).chain(&built).chain(&read.rows).cloned().collect();
     inputs.extend(read.untracked.iter().map(|file| ctx.evaluator.now(cjin_rows::WT, file)));
-    let edited = changed.or_else(|| super::changes::edited(ctx, &inputs, &read.outputs, &run, started));
+    let mut changed: Vec<_> = changed.into_iter().collect();
+    for name in super::changes::edited(ctx, &inputs, &read.outputs, &run, started) {
+        if !changed.contains(&name) { changed.push(name); }
+    }
     let scan_error = scans.err().map(|error| {
         if run.code.is_none() && !run.why.is_empty() {
             format!("{} before pytest could finish recording: {error}", run.why)
@@ -81,14 +84,14 @@ pub fn execute(
         }
     });
     if !stopped || stop.is_some() {
-        let checked = super::check::observations(&case.id, &causes, scan_error, edited.as_deref(), refusal);
+        let checked = super::check::observations(&case.id, &causes, scan_error, changed.first().map(String::as_str), refusal);
         if checked.is_err() && stop == Some(Stop::Bound) {
-            return Err(Box::new(Refused { error: bounded(), inputs }));
+            return Err(Box::new(Refused { error: bounded(), inputs, changed, output: run.output }));
         }
         match checked {
             Ok(Some(fault)) => faulted(&fault),
             Ok(None) => {}
-            Err(error) => return Err(Box::new(Refused { error, inputs })),
+            Err(error) => return Err(Box::new(Refused { error, inputs, changed, output: run.output })),
         }
         for program in super::take_protected(&mut causes.into_iter().map(String::from).collect()) {
             protected(&program);
@@ -122,7 +125,7 @@ pub fn execute(
     rows.sort();
     rows.dedup_by(|a, b| a.kind == b.kind && a.name == b.name);
     if missing {
-        return Err(Box::new(Refused { error: RunError::gone(&case.id), inputs }));
+        return Err(Box::new(Refused { error: RunError::gone(&case.id), inputs, changed: Vec::new(), output: run.output }));
     }
     for note in notes { inputs_not_known(&note); }
     untracked.extend(read.untracked);

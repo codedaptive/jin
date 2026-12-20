@@ -63,6 +63,7 @@ mod selection;
 mod prepare;
 mod program_owner;
 mod rebuild_once;
+mod kept_edited;
 mod kept_failures;
 mod place;
 mod choose;
