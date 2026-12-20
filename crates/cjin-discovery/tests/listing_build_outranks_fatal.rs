@@ -33,7 +33,7 @@ fn listing_build_outranks_fatal() {
         ([swift.clone(), cargo.clone()], ["s:a", "r:b"]),
         ([cargo, swift], ["r:b", "s:a"]),
     ] {
-        let (_, _, _, refused) = discover_all(&configs, &|_| &Fake, &|_| {}, &|_| "fixed".into(), &Memory::default()).unwrap();
+        let (_, _, _, refused) = discover_all(&configs, &|_| &Fake, &|_| {}, &|_| "fixed".into(), &|_| "fixed".into(), &Memory::default()).unwrap();
         assert_eq!(refused.fatal.as_deref(), Some("1:b does not compile\nerror[E0425]: cannot find value `x`"), "{failed:?}");
         assert_eq!(refused.faulted, [(
             "s:a".into(),
