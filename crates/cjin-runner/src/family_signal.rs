@@ -1,9 +1,13 @@
+#[cfg(unix)]
 use crate::{Family, ProcessTable};
 
+#[cfg(unix)]
 impl<P: ProcessTable> Family<P> {
-    pub(crate) fn signal(&self, _root: u32, signal: i32) {
-        for &pid in self.seen.keys() {
-            self.procs.signal(pid, signal);
+    pub(crate) fn signal(&self, signal: i32) {
+        for (&pid, &born) in &self.seen {
+            if self.procs.live(pid).is_some_and(|live| live.born == born) {
+                self.procs.signal(pid, signal);
+            }
         }
     }
 }

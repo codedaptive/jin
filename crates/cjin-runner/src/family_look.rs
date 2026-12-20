@@ -1,24 +1,42 @@
 use crate::{Family, ProcessTable};
-use std::collections::BTreeSet;
-use std::time::Duration;
+use std::collections::BTreeMap;
 
 impl<P: ProcessTable> Family<P> {
     pub(crate) fn look(&mut self, root: u32) {
+        self.keep_live_members(root);
         let table = self.procs.table();
-        let mut parents: BTreeSet<u32> = self.seen.keys().copied().chain([root]).collect();
         loop {
-            let found: Vec<u32> = table.iter()
-                .filter(|(pid, ppid)| parents.contains(ppid) && !parents.contains(pid))
-                .map(|(pid, _)| *pid)
-                .collect();
-            if found.is_empty() {
+            let before = self.seen.len();
+            for &(pid, ppid) in &table {
+                let in_family = |id| id == root || self.seen.contains_key(&id);
+                if pid <= 1 || in_family(pid) || !in_family(ppid) {
+                    continue;
+                }
+                if let Some(live) = self.procs.live(pid).filter(|p| in_family(p.parent)) {
+                    self.seen.insert(pid, live.born);
+                }
+            }
+            if self.seen.len() == before {
                 break;
             }
-            parents.extend(found);
         }
-        parents.remove(&root);
-        for pid in parents.into_iter().filter(|pid| *pid > 1) {
-            self.seen.entry(pid).or_insert_with(|| self.procs.live(pid).map_or(Duration::ZERO, |p| p.born));
+    }
+
+    fn keep_live_members(&mut self, root: u32) {
+        let mut parents = BTreeMap::new();
+        for (&pid, &born) in &self.seen {
+            if let Some(live) = self.procs.live(pid).filter(|p| p.born == born) {
+                parents.insert(pid, live.parent);
+            }
+        }
+        loop {
+            self.seen.retain(|pid, _| parents.contains_key(pid));
+            parents.retain(|_, parent| {
+                *parent == root || *parent == 1 || self.seen.contains_key(parent)
+            });
+            if parents.len() == self.seen.len() {
+                break;
+            }
         }
     }
 }

@@ -5,6 +5,6 @@ use crate::{Family, ProcessTable};
 impl<P: ProcessTable> Family<P> {
     pub(crate) fn term(&mut self, root: u32) {
         self.look(root);
-        self.signal(root, libc::SIGTERM);
+        self.signal(libc::SIGTERM);
     }
 }
