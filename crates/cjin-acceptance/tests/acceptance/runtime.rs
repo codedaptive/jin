@@ -73,6 +73,7 @@ both!(a_tracer_that_cannot_start_runs_the_test_untraced_and_names_the_fault, |la
     let text = fixture::checked(output, 0);
     assert!(marker.exists(), "the test did not run untraced: {text}");
     assert!(text.lines().any(|line| line.contains("tracer could not start") && line.contains(&lang.id("marker"))), "{text}");
+    repo.prove(&[]);
 });
 
 #[test]
