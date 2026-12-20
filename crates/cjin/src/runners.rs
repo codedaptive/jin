@@ -46,7 +46,6 @@ fn execution<'a>(
         tracked: &ctx.tracked,
         evaluator: rows,
         state: &ctx.state,
-        tools: None,
         tracer: &cjin_tracer_procio::Procio,
         events: Some(events),
     }
