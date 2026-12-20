@@ -93,11 +93,11 @@ fn proven_never_asks_ting() {
 
 #[test]
 fn stops_do_not_start_a_wide_proof() {
-    let bound = "ccting status was stopped at the bound --within gave this invocation, with every process it started. Give a larger --within, or none.";
+    let bound = "ccting status was stopped at the bound --within gave this invocation";
     let signal = "ccting status was ended because Jin was told to stop, with every process it started; nothing it printed was kept.";
     let mut failures = Vec::new();
     for (question, error, expected) in [
-        (Fresh, NotReady(NotReady::Failed(bound.into())), 5),
+        (Fresh, NotReady(NotReady::Failed(bound.into())), 4),
         (Fresh, NotReady(NotReady::Failed(signal.into())), 5),
         (Reach("a/src.py"), Other("ccting reach was ended because Jin was told to stop, ...".into()), 5),
     ] {
@@ -106,7 +106,13 @@ fn stops_do_not_start_a_wide_proof() {
         repo.ting_fails = Some((question, error));
         let (report, result) = repo.prove("zut", None, false, false);
         let ended = result.as_ref().is_ok_and(|proved| report.exit == expected && proved.launched == 0);
-        if !ended || !report.ran.is_empty() || report.wide.is_some() {
+        let bound_fault = report.faults.iter().any(|fault| fault.reason == "no-progress");
+        let bound_refusal = report.refusal.as_deref().is_some_and(|line| {
+            line.contains("the bound passed before the first test could be launched; 0 test runs started")
+                && line.contains(bound)
+        });
+        if !ended || !report.ran.is_empty() || report.wide.is_some()
+            || (expected == 4 && (!bound_fault || !bound_refusal)) {
             failures.push(format!("{expected:?}: {result:?} {}", report.text()));
         }
     }
@@ -143,9 +149,9 @@ fn placement_stop_keeps_the_walk_report() {
 
 #[test]
 fn placement_bound_keeps_the_attempt_fault() {
-    let bound = "ccting placement was stopped at the bound --within gave this invocation, with every process it started. Give a larger --within, or none.";
+    let bound = "ccting placement was stopped at the bound --within gave this invocation";
     let mut failures = Vec::new();
-    for (fault, exit) in [(true, 4), (false, 5)] {
+    for fault in [true, false] {
         let mut repo = Repo::new();
         repo.edit("a/src.py", "2");
         if fault {
@@ -155,11 +161,14 @@ fn placement_bound_keeps_the_attempt_fault() {
         repo.placement_error = Some(Other(bound.into()));
         let (report, result) = repo.prove("zut", None, false, false);
         let kept = report.faults.iter().any(|item| item.reason == "listing-timeout");
+        let no_progress = report.faults.iter().any(|item| item.reason == "no-progress");
         let ended = result.as_ref().is_ok_and(|proved| proved.launched == 0);
-        let not_run = report.not_run.iter().any(|line| line.contains("the bound passed before the first test could be launched"));
-        if !ended || report.exit != exit || report.wide.is_some() || !report.ran.is_empty()
-            || kept != fault || (!fault && !report.faults.is_empty()) || !not_run {
-            failures.push(format!("fault={fault}: expected exit {exit}, got {}; {result:?}; faults {:?}; not_run {:?}; {}", report.exit, report.faults, report.not_run, report.text()));
+        let refusal = report.refusal.as_deref().is_some_and(|line| {
+            line.contains("the bound passed before the first test could be launched; 0 test runs started")
+        });
+        if !ended || report.exit != 4 || report.wide.is_some() || !report.ran.is_empty()
+            || kept != fault || !no_progress || report.faults.len() != if fault { 2 } else { 1 } || !refusal {
+            failures.push(format!("fault={fault}: expected exit 4, got {}; {result:?}; faults {:?}; refusal {:?}; {}", report.exit, report.faults, report.refusal, report.text()));
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
@@ -172,15 +181,29 @@ fn ting_restart_keeps_what_the_attempt_met() {
         let mut repo = Repo::new();
         repo.edit("a/src.py", "2");
         repo.edit("b/src.py", "2");
+        repo.base.insert("c/src.rs".into(), "1".into());
+        repo.edit("c/src.rs", "2");
+        repo.states.insert("c/test_c.py".into(), "1".into());
+        repo.base.insert("c/test_c.py".into(), "1".into());
+        repo.declared.push(("c/test_c.py".into(), "zut".into()));
+        repo.outcomes.insert("py:c/test_c.py::test_c".into(), "pass".into());
+        repo.roots.push("c/test_c.py".into());
+        repo.zones.push(("c".into(), vec!["c".into()]));
         repo.faulting_once.push("py:b".into());
+        repo.notes.push(Note { kind: "unresolved".into(), detail: "a name".into() });
         repo.placement_error = Some(TooOld("0.9".into()));
         if failing {
             repo.outcomes.insert("py:a/test_one.py::test_one".into(), "fail".into());
         }
         let (report, result) = repo.prove("zut", None, false, false);
         let kept = report.faults.iter().any(|fault| fault.reason == "listing-timeout");
-        if result.is_err() || report.wide.is_none() || !kept || report.exit != exit {
-            failures.push(format!("{name}: expected exit {exit}, got {}; fault kept={kept}; wide {:?}; {result:?}; {}", report.exit, report.wide, report.text()));
+        let refusal = report.refusal.as_deref().is_some_and(|line| line.contains("py:b: b listing"));
+        let uncovered = report.findings.iter().any(|line| line.contains("c/src.rs: no runner lists tests for it"));
+        let ting_finding = report.findings.iter().any(|line| {
+            line == "Ting cannot yet tell whether the change reaches a zone's public interface." || line.starts_with("Ting: ")
+        });
+        if result.is_err() || report.wide.is_none() || !kept || !refusal || !uncovered || ting_finding || report.exit != exit {
+            failures.push(format!("{name}: expected exit {exit}, got {}; fault kept={kept}; refusal {:?}; wide {:?}; findings {:?}; {result:?}; {}", report.exit, report.refusal, report.wide, report.findings, report.text()));
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));

@@ -20,6 +20,13 @@ mod merge_attempt {
 
     #[test]
     fn narrow_errors_and_wide_work_left() {
+        for (wide, expected) in [(None, "first"), (Some("second"), "first\nsecond"), (Some("first"), "first")] {
+            let met = Report { refusal: Some("first".into()), ..Report::default() };
+            let mut report = Report { refusal: wide.map(String::from), ..Report::default() };
+            merge_attempt(met, None, true, &mut report);
+            assert_eq!(report.refusal.as_deref(), Some(expected), "{wide:?}");
+            assert_eq!(report.exit, 4, "{wide:?}");
+        }
         let placement = "ting:4:cannot locate test file\ntool fault: placement; slower path: list tests";
         let fault = ToolFault::new("placement", "list tests");
         let first = ToolFault::new("listing", "run tests");
