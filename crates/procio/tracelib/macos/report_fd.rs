@@ -17,8 +17,8 @@ use crate::record_bytes::record_bytes;
 use crate::sys::unlink;
 use crate::trace_env::INTACT;
 
-/// The pid changes after a fork. The device and inode tell a reused descriptor from ours.
 pub(crate) struct Report {
+    arguments_only: bool,
     pub(crate) folder: PathBuf,
     marker: CString,
     fd: AtomicI32,
@@ -28,10 +28,9 @@ pub(crate) struct Report {
 }
 
 impl Report {
-    /// Opens this layer's report as soon as the library loads, even if the program reads nothing.
-    pub(crate) fn start(folder: PathBuf) -> Self {
+    pub(crate) fn start(folder: PathBuf, arguments_only: bool) -> Self {
         let report = Self {
-            // The folder came from the environment, so it cannot contain a NUL.
+            arguments_only,
             marker: CString::new(folder.join(INTACT).as_os_str().as_bytes()).unwrap_or_default(),
             folder,
             fd: AtomicI32::new(-1),
@@ -81,7 +80,6 @@ impl Report {
             .then_some((file, meta.nlink() != 0))
     }
 
-    /// Reopens after a fork or a close. Each opening writes a complete start record first.
     fn file(&self) -> io::Result<ManuallyDrop<File>> {
         let pid = process::id();
         if self.pid.load(Relaxed) == pid {
@@ -91,7 +89,10 @@ impl Report {
                 None => {}
             }
         }
-        let start = record_bytes(b'S', &[parent_id().to_string().as_bytes(), &executable_path().unwrap_or_default()]);
+        let mut start = record_bytes(b'S', &[parent_id().to_string().as_bytes(), &executable_path().unwrap_or_default()]);
+        if self.arguments_only {
+            start.push(b'O');
+        }
         let file = self.started_file(pid, &start)?;
         let meta = file.metadata()?;
         self.dev.store(meta.dev(), Relaxed);

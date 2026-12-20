@@ -8,7 +8,7 @@ use crate::write_record::write_record;
 pub(crate) fn record_access(kind: u8, dirfd: c_int, path: *const c_char) {
     quietly(|| {
         let Some(config) = current_config() else { return };
-        if config.arguments_only || path.is_null() {
+        if path.is_null() {
             return;
         }
         // SAFETY: a non-null path given to a path call is a NUL-terminated string, alive for the call.

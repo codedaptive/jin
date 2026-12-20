@@ -71,7 +71,7 @@ pub(crate) fn traced_result(
                     }
                 }
                 ReportRecord::Named { .. } | ReportRecord::Start { .. }
-                | ReportRecord::NoStart(_) | ReportRecord::ExecFailed => {}
+                | ReportRecord::ArgumentsOnly | ReportRecord::NoStart(_) | ReportRecord::ExecFailed => {}
             }
         }
     }

@@ -146,6 +146,8 @@ fn execute_treats_an_unseen_rustdoc_as_unknown_doc_test_inputs() {
         ("clang protected", "doc", "/tc/bin/clang-tidy (Protected)", vec![], vec![], vec!["/tc/bin/clang-tidy"], false),
         ("doctest binary not injected", "doc", "/tmp/rustdoctestAB/rust_out (NotInjected)", vec![TEMP], vec![NOTE], vec![], true),
         ("doctest binary read lost", "doc", "/tmp/rustdoctestAB/rust_out (ReadLost)", vec![TEMP], vec![NOTE], vec![], true),
+        ("origin unknown outside a doc run", "test", "/tmp/rustdoctestAB/rust_out (OriginUnknown)", vec![], vec![], vec![], true),
+        ("unresolvable created folder", "doc", "/tmp/rustdoctestAB/rust_out (OriginUnknown)", vec![], vec![NOTE], vec![], true),
         ("tool lost in a doc run", "doc", "/opt/bin/cargo (ReadLost)", vec![TEMP], vec![], vec![], true),
         ("same binary outside a doc run", "test", "/tmp/x/rust_out (NotInjected)", vec!["/tmp/x"], vec![], vec![], true),
     ] {

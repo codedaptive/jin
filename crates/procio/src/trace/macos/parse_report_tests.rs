@@ -25,6 +25,7 @@ fn parse_report_reads_each_kind_and_stops_at_a_bad_record() {
         ("absolute read", b"R\0/etc/hosts\0", vec![read("", "/etc/hosts")]),
         ("exec", b"X42\0tool\0/w\0", vec![exec(42, "tool", "/w")]),
         ("missing start", b"N42\0", vec![ReportRecord::NoStart(42)]),
+        ("arguments only", b"O", vec![ReportRecord::ArgumentsOnly]),
         ("exec failed", b"F", vec![ReportRecord::ExecFailed]),
         (
             "a process that execs appends a second start",

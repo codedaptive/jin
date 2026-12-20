@@ -51,9 +51,11 @@ pub(crate) fn run_traced_macos(spec: &RunSpec, clean: &CleanRun) -> Measured<Tra
         Outcome::NotInstalled | Outcome::CouldNotStart { .. } => None,
         _ => Some(root_program(spec, kept.as_deref())),
     };
-    let (records, complete) = read_reports(&reports);
+    let (mut records, complete) = read_reports(&reports);
+    let unknown = super::filter_arguments::filter_arguments(&mut records);
     let (mut read, mut kinds, unseen) = traced_result(&records, std::process::id(), root.as_deref());
     let mut unseen = protect_hardened(unseen, system_protects);
+    unseen.extend(unknown);
     for record in records.iter().flat_map(|(_, events)| events) {
         if let ReportRecord::Start { exe, ppid } = record {
             if *ppid != std::process::id() && exe.is_absolute() {

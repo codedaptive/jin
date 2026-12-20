@@ -11,6 +11,10 @@ mod entitlements_tests;
 mod detached;
 #[cfg(target_os = "macos")]
 mod process_reads;
+#[cfg(any(test, target_os = "macos"))]
+mod filter_arguments;
+#[cfg(test)]
+mod filter_arguments_tests;
 pub(crate) mod parse_report;
 pub(crate) mod report_record;
 pub(crate) mod resolve_read;
