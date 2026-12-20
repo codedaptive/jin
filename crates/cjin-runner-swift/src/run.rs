@@ -78,6 +78,7 @@ impl Swift<'_> {
             said_passed(&mut ended, &ids, &module, &output);
         }
         if let Some(moved) = moved {
+            self.forget_listings();
             let message = format!("{}: {moved} changed after the Swift build; its tests run again on the next build.", case.id);
             return Err(reported(&ids, &ended, &base).unwrap_or(RunError::Pending {
                 message, fault: None, tracer_fault: false, tree_changed: true, retry_on_change: None,
