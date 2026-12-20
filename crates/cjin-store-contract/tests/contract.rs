@@ -8,7 +8,14 @@ mod support;
 use support::{both, read, run};
 #[test]
 fn an_undecodable_row_makes_only_its_own_key_missing() {
-    for case in ["outcome blob", "unknown word", "tools not json", "dangling set"] {
+    for (case, reason) in [
+        ("outcome blob", "unreadable outcome"),
+        ("unknown word", "unknown outcome"),
+        ("tools not json", "unreadable tools"),
+        ("dangling set", "no version set"),
+        ("runner set tools not json", "unreadable tools"),
+        ("runner '' set with no cjin pair", "no cjin pair"),
+    ] {
         let dir = tempfile::tempdir().unwrap();
         let db = open_store(dir.path(), "proof", OpenMode::Write).unwrap();
         let first = db.save_run(&run("k1", "pass", &[])).unwrap();
@@ -17,28 +24,40 @@ fn an_undecodable_row_makes_only_its_own_key_missing() {
         let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
         assert_eq!(sql.execute("UPDATE observations SET time=10 WHERE id=?1", [&first]).unwrap(), 1, "{case}");
         assert_eq!(sql.execute("UPDATE observations SET time=20 WHERE id=?1", [&second]).unwrap(), 1, "{case}");
-        match case {
+        let bad = match case {
             "outcome blob" => {
                 let id = db.save_run(&run("k3", "pass", &[])).unwrap();
                 assert_eq!(sql.execute("UPDATE observations SET outcome=X'00ff' WHERE id=?1", [&id]).unwrap(), 1, "{case}");
+                id
             }
-            "unknown word" => { db.save_run(&run("k3", "bogus", &[])).unwrap(); }
+            "unknown word" => db.save_run(&run("k3", "bogus", &[])).unwrap(),
             "tools not json" | "dangling set" => {
-                db.save_runs_made_with(
+                let id = db.save_runs_made_with(
                     &[run("k3", "pass", &[])], "", &[("cjin".into(), "cjin 2.0.15 (0123456789ab)".into())],
-                ).unwrap();
+                ).unwrap()[0].clone();
                 let damage = if case == "tools not json" {
                     "UPDATE version_sets SET tools='not json' WHERE runner=''"
                 } else {
                     "DELETE FROM version_sets"
                 };
                 assert_eq!(sql.execute(damage, []).unwrap(), 1, "{case}");
+                id
             }
+            "runner set tools not json" => {
+                let id = db.save_runs_made_with(
+                    &[run("k3", "pass", &[])], "cargo", &[("rustc".into(), "1".into())],
+                ).unwrap()[0].clone();
+                assert_eq!(sql.execute("UPDATE version_sets SET tools='not json' WHERE runner='cargo'", []).unwrap(), 1, "{case}");
+                id
+            }
+            "runner '' set with no cjin pair" => db.save_runs_made_with(
+                &[run("k3", "pass", &[])], "", &[("rustc".into(), "1".into())],
+            ).unwrap()[0].clone(),
             _ => unreachable!(),
-        }
+        };
         let observations = db.observations_of(&["a".into()]).unwrap();
         assert_eq!(observations.len(), 3, "{case}");
-        assert!(matches!(&observations[&("a".into(), "k3".into())], Observed::Missing(text) if !text.is_empty()), "{case}");
+        assert!(matches!(&observations[&("a".into(), "k3".into())], Observed::Missing(text) if text.contains(&bad) && text.contains(reason)), "{case}");
         let k1 = read(&observations[&("a".into(), "k1".into())]);
         assert_eq!(k1.iter().map(|o| o.id.as_str()).collect::<Vec<_>>(), [first.as_str(), second.as_str()], "{case}");
         assert_eq!(k1.iter().map(|o| o.outcome.as_str()).collect::<Vec<_>>(), ["pass", "fail"], "{case}");
