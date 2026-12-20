@@ -29,9 +29,9 @@ impl Cargo<'_> {
         let mut members = self.harness_graph(&build, root, kind, target)?;
         members.extend(build_level_rows(ctx, root));
         let (program, runs, cwd, env) = if kind == "doc" {
-            let (env, doc_names) = self.doc_build(root, &build, "build-timeout")?;
+            let (env, doc_names, package) = self.doc_build(root, &build, "build-timeout")?;
             let manifest = ctx.evaluator.top().join(root).join("Cargo.toml").to_string_lossy().into_owned();
-            let mut args = ["test", "--doc", "--manifest-path", &manifest, "--"].map(String::from).to_vec();
+            let mut args = ["test", "--doc", "--manifest-path", &manifest, "-p", &package, "--"].map(String::from).to_vec();
             args.extend(doctest::selector(&doc_names, name)?);
             (cargo(), vec![LibtestRun { cases: 0..1, args }], ctx.evaluator.top().to_owned(), env)
         } else {

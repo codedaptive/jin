@@ -49,6 +49,7 @@ mod candidates;
 mod producer_error;
 mod products;
 mod rebuild;
+mod trace_build;
 mod provenance;
 mod owner;
 mod unit_reads;
@@ -139,8 +140,8 @@ use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use validated_copy::{toolchain_env, validated_copy};
-type DocBuild = (Vec<(String, String)>, Vec<String>);
-type DocBuilds = HashMap<String, Result<DocBuild, String>>;
+type DocBuild = (Vec<(String, String)>, Vec<String>, String);
+type DocBuilds = HashMap<String, (String, Result<DocBuild, String>)>;
 pub struct Cargo<'a> {
     doc_builds: Mutex<DocBuilds>,
     ctx: Execution<'a>,
