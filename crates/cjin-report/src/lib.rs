@@ -34,6 +34,8 @@ mod skipped;
 mod full_set_tests;
 #[cfg(test)]
 mod json_tests;
+#[cfg(test)]
+mod text_tests;
 pub mod finish;
 use cjin_cases::{TestCase, ToolFault};
 
@@ -56,6 +58,7 @@ pub struct Report {
     pub remaining: usize,
     pub pending: Vec<(TestCase, Vec<String>)>,
     pub left_out: Vec<(String, String)>,
+    pub last_results: std::collections::BTreeMap<String, String>,
     pub size: Option<String>,
     pub check_deadline: Option<CheckDeadline>,
     pub faults: Vec<ToolFault>,
@@ -120,7 +123,8 @@ impl Report {
         }));
         lines.extend(self.pending.iter().map(|(case, why)| format!("not run {} ({})", case.id, why.join(", "))));
         for (name, path) in &self.left_out {
-            lines.push(format!("left out {name}: this folder does not hold {path}"));
+            let last = self.last_results.get(name).map_or_else(String::new, |result| format!("; last result: {result}"));
+            lines.push(format!("left out {name}: this folder does not hold {path}{last}"));
         }
         lines.extend(self.not_run.iter().map(|line| format!("not run: {line}")));
         if let Some(refusal) = &self.refusal {

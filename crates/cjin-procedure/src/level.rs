@@ -82,6 +82,9 @@ impl Run<'_> {
             if report.refusal != refusal { why.push("a test was refused".to_string()); }
             return Ok(Step::Blocked(format!("{level} did not hold in {id} ({})", why.join(", "))));
         }
+        if let Some((test, _)) = report.left_out.iter().find(|(test, _)| picked.failure_holds.contains_key(test)) {
+            return Ok(Step::Blocked(format!("{level} did not hold in {id} ({test} was left out)")));
+        }
         if self.uncovered.contains(id) {
             return Ok(uncovered());
         }
