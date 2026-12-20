@@ -52,14 +52,11 @@ impl Run<'_> {
         report.findings.extend(stored.foreign.iter().cloned());
         report.left_out.extend(stored.left_out.iter().map(|(case, path)| (case.id.clone(), path.clone())));
         report.answered.extend(stored.answered.iter().chain(&stored.spared).cloned());
-        let mut read = Vec::new();
-        let [first, repeat] = crate::split_saved::split_saved(stored.to_run, stored.estimates, &self.saved);
-        for ((cases, estimates), replacing) in [(first, self.scope.full), (repeat, false)] {
-            if cases.is_empty() { continue; }
-            let start = report.ran.len();
-            read.extend(self.run_files(&cases, &estimates, stored.candidates.clone(), &stored.claims, replacing, report)?);
-            self.saved.extend(report.ran[start..].iter().filter(|r| !r.result_id.is_empty()).map(|r| r.case.id.clone()));
-        }
+        let read = if stored.to_run.is_empty() {
+            Vec::new()
+        } else {
+            self.run_files(&stored.to_run, &stored.estimates, stored.candidates, &stored.claims, report)?
+        };
         if self.scope.full {
             report.findings.extend(report.ran[ran..].iter().filter_map(|r| {
                 if self.told.contains(&r.case.id) { return None; }
@@ -206,11 +203,12 @@ impl Run<'_> {
     }
 
     fn run_files(&mut self, to_run: &[(TestCase, Vec<String>)], durations: &[Option<i64>], candidates: BTreeSet<String>,
-        claims: &BTreeMap<String, Vec<Row>>, replacing: bool, report: &mut Report) -> Result<Vec<(TestCase, String)>, String> {
+        claims: &BTreeMap<String, Vec<Row>>, report: &mut Report) -> Result<Vec<(TestCase, String)>, String> {
         let world = self.world;
         let mut launch = Launch {
             per_case: world.config.feedback.per_case.iter().cloned().collect(), candidates, left_out: self.scope.left_out.clone(),
-            left_out_folders: self.scope.left_out_folders.clone(), replacing,
+            left_out_folders: self.scope.left_out_folders.clone(), replacing: self.scope.full,
+            saved: report.ran.iter().map(|r| r.result_id.clone()).filter(|id| !id.is_empty()).collect(),
             first: if self.scope.wide.is_some() { crate::changed_tests::changed_tests(&self.scope, to_run, &self.files_of()) } else { BTreeSet::new() },
             ..Launch::default()
         };
