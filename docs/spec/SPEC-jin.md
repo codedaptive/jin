@@ -94,7 +94,7 @@ to the repository node, and may live outside every zone. [r4, r44]
 | `outside` | Files and folders outside the repository whose bytes count (section 8). |
 | `caller_env` | Optional. The names of the caller's environment variables whose values count, such as `["TAO_TEST_ADVISORY_DB"]` (rule 8.6). |
 | `[[runner]]` | One table per test tool: `name`; `kind`, one of `cargo`, `pytest` and `swift`; `roots`, the folders the runner lists tests in. |
-| `[limits]` | Optional. `build`, the deadline for one build or one listing, such as `"20m"`; the default is 6 minutes (rule 10.6). `test`, the limit for one test, such as `"5m"`; the default is 30 seconds (rule 10.6). Each is a time written as `--within` writes one (`"150s"`, `"10m"`, `"1h30m"`), above zero. Each team sets its own deadlines: a repository with long builds or slow tests sets a longer one. `working_folders`, how many test build working folders the repository keeps, a whole number above zero; the default is 8 (rule 11.10). |
+| `[limits]` | Optional. `build`, the deadline for one build or one listing, such as `"20m"`; the default is 6 minutes (rule 10.6). `test`, the limit for one test, such as `"5m"`; the default is 30 seconds (rule 10.6). Each is a time written as `--within` writes one (`"150s"`, `"10m"`, `"1h30m"`), above zero. Each team sets its own deadlines: a repository with long builds or slow tests sets a longer one. |
 | `[feedback]` | Optional. `per_case`, the test files whose tests each run in a process of their own (rule 10.4); `recommendations`, whether feedback carries Jin's recommendation (default `true`); `programs` and `interfaces`, globs over Cargo package names and Swift target names: the programs whose tests are end-to-end, and the interface packages or targets (rule 13.4). |
 
 A `jin.toml` Jin cannot accept is the tool fault `bad-config` (rule 13.1), exit 4, for every verb that reads it. That
@@ -1516,20 +1516,24 @@ build starts from what an earlier build of the repository at the same base alrea
   the repository or the caller puts Cargo's or SwiftPM's build output (`CARGO_TARGET_DIR`, `build.target-dir`,
   `--scratch-path`). Jin gives the tool a build folder of its own instead. So a product build and a test build never
   share a build folder, and neither ever makes the other build again.
-- **No shared compiler cache.** A test build runs the compiler itself. Jin clears every rustc wrapper
-  (`RUSTC_WRAPPER`, `RUSTC_WORKSPACE_WRAPPER`, `CARGO_BUILD_RUSTC_WRAPPER`), so no test build reads from or writes to
-  a compiler cache the machine shares, such as sccache, and every compile is seen (rule 4.13).
-- **A working folder for each folder.** Each folder of the repository (a clone, a worktree, a request folder) has a
-  test build folder of its own for each Cargo workspace and each Swift package (rule 11.7), in the repository's folder
-  of the state folder (rule 12.1). It is kept from one call to the next, so a call builds only what changed since the
-  last. When another `cjin` holds it (rule 10.8), the run builds in a second one for that folder, filled the same way.
-  A working folder whose folder no longer exists is removed by the next call that finds it.
-- **Working folders are bounded.** A working folder is a copy of the cache plus what its folder built since, so
-  removing one costs only that rebuild. Each call of the repository removes every working folder no call has used for
-  24 hours, and then, while the repository holds more than its limit of working folders, the least recently used
-  first. The limit is 8, or the `[limits] working_folders` that `jin.toml` sets (rule 2.8). A working folder another
-  `cjin` holds is never removed (rule 10.14), and neither is the one this call uses. A folder whose working folder
-  was removed fills a new one from the cache when it next runs, as below.
+- **The repository's own code is compiled where Jin sees it.** Every package whose source is in the repository is
+  compiled by the compiler itself, under trace, with no rustc wrapper, so every compile of it is seen (rule 4.13). A
+  package from a registry or a git source, which Jin never traces (rule 11.8), is compiled through the rustc wrapper
+  the caller set (`RUSTC_WRAPPER` or `CARGO_BUILD_RUSTC_WRAPPER`), such as sccache, when the caller set one. A
+  compiler cache answers a compile without running the compiler, so the repository's own packages never go through
+  one: a compile that does not run reads nothing Jin could see.
+- **A working folder for each run.** Each run builds each Cargo workspace and each Swift package (rule 11.7) in a test
+  build folder of its own, its working folder, in the repository's folder of the state folder (rule 12.1). No two
+  runs share one, so no run waits for another's build. Jin fills it from the cache below, cloned where the file
+  system can clone and copied where it cannot, or leaves it empty when there is no cache.
+- **A working folder lasts one run.** When the run ends, however it ends (its tests done, a failed build, a fault or a
+  stop), Jin removes its working folder, unless it becomes the cache, below. A working folder whose run is no longer
+  alive (the process crashed or was killed) is removed by the next call of the repository that finds it.
+- **Staged test programs.** The test programs a run stages in order to start them are kept in a folder of that run's
+  own in the repository's folder of the state folder, beside the caches and never inside one, and are removed when
+  the run ends, as its working folder is.
+- **One SwiftPM package cache.** The folders of a repository share one SwiftPM package cache (`--cache-path`) in the
+  repository's folder of the state folder, so a package dependency is fetched once, not once for each run.
 - **The cache and its key.** Jin keeps one test build folder per base commit for each Cargo workspace and each Swift
   package, the cache, in the same place. The base commit is the commit `--base` resolves to (rule 9.2). A run whose
   base commit has no cache uses the cache of the newest commit that is an ancestor of its base. With none, it builds
@@ -1538,14 +1542,12 @@ build starts from what an earlier build of the repository at the same base alrea
   remove it, since another folder sharing the state folder may still hold that commit; the cache leaves as the three
   most recent are kept, below. Jin learns that the commit is not here by asking git whether it exists, never from a
   failed ancestry check, so any other failure of git stays the fault `git` names.
-- **Filling a working folder.** When a working folder is missing or empty, Jin first fills it with a copy of the
-  cache, cloned where the file system can clone. A working folder that already holds a build is used as it is.
-- **What a run may write.** A run never builds in a cache and never changes one. When its build ends without error
-  and its base commit has no cache, Jin copies its working folder as that commit's cache. The copy is made in a new
-  folder and moved into place, so a cache is whole or absent. When two runs do this at once, the first to move its
-  copy into place wins, and the other drops its copy. Jin keeps the three caches made most recently for each
-  workspace and package, and removes an older one when it places a new one. A run whose cache is removed while it
-  copies it builds what its copy lacks.
+- **What a run may write.** A run never builds in a cache and never changes one. When its build ended without error,
+  the run was not stopped, and its base commit has no cache, Jin moves its working folder into place as that
+  commit's cache when the run ends, in place of removing it, so a cache is whole or absent. When two runs do this at
+  once, the first to move its folder into place wins, and the other removes its own. Jin keeps the three caches made
+  most recently for each workspace and package, and removes an older one when it places a new one. A run whose cache
+  is removed while it clones it builds what its clone lacks.
 - **Why a receipt stays true.** Jin never takes the build tool's word that what was built elsewhere is up to date:
   Cargo and SwiftPM judge by file times, and a copied build folder holds what another folder compiled.
   - **Under Cargo,** a unit that Cargo did not compile in this run is used only when the store holds what it was built
@@ -1554,7 +1556,10 @@ build starts from what an earlier build of the repository at the same base alrea
     the repository (rule 12.1). It keeps what a unit was built from as repository paths and their content, never as
     the paths of the folder that built it. So a unit from the cache counts exactly as one built here, and a receipt
     names only inputs whose content Jin checked in this folder. A read in the build folder is attributed as rule 11.8
-    says, to the unit that made the file, wherever that unit was compiled.
+    says, to the unit that made the file, wherever that unit was compiled. The same holds for the doc build: where it
+    finds a unit the store does not hold the inputs of, Jin has rustdoc build the doc tests again, traced, in the
+    run's working folder, and removes nothing the run's main build made. A doc test whose inputs that build still
+    does not tell is a program whose inputs nothing tells (rule 11.5).
   - **Under SwiftPM,** which Jin does not trace (rule 11.5), a copy of the cache keeps what was built for a target
     only when the package's `Package.swift` and `Package.resolved`, and every file of that target and of each target
     it depends on, by the target graph SwiftPM gives (rule 13.4), are the same in this folder as at the cache's
