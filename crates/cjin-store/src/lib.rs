@@ -78,6 +78,11 @@ pub struct SavedRun<'a> {
     pub caller: &'a str,
     pub group: Option<(&'a str, &'a str, &'a [Row])>,
 }
+mod forgetting;
+pub use forgetting::Forgetting;
+#[cfg(test)]
+#[path = "forgetting_tests.rs"]
+mod forgetting_tests;
 mod observations;
 pub use observations::Observations;
 mod stored_observation;
