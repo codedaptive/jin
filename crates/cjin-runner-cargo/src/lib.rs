@@ -125,6 +125,8 @@ mod runner_for_cargo;
 mod validated_copy;
 mod workspace_meta;
 mod off_by_default;
+mod is_gone;
+mod package_targets;
 mod package_of;
 mod packages;
 mod roots;
