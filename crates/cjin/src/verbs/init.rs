@@ -64,6 +64,11 @@ fn run(args: &[String], progress: &Progress) -> Result<String, String> {
         done.push(format!("jin.toml listed no levels; cjin init wrote {LEVELS_LINE} at its top (ruling 63)."));
     }
     cjin_runner::set_limits(config.limits.test, config.limits.build);
+    let (present, left_out_roots) = cjin_procedure::present_roots(&Git, &repo.top, &config.runners).map_err(crate::git_fault::git_fault)?;
+    config.runners = present;
+    for root in &left_out_roots {
+        eprintln!("cjin init: {root} was not listed: this folder leaves it out; run init in a checkout that holds it to list it");
+    }
     let mut config = crate::context::package_roots(&repo.top, config)?;
     let roots: usize = config.runners.iter().map(|r| r.roots.len()).sum();
     let kinds: BTreeSet<&str> = config.runners.iter().map(|r| r.kind.as_str()).collect();

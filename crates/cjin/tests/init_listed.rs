@@ -1,8 +1,11 @@
 // codechi:test zit
 #[path = "support/scratch_ting.rs"]
 mod scratch_ting;
+#[path = "support/sparse_repo.rs"]
+mod sparse_repo;
 
 use scratch_ting::ScratchTing;
+use sparse_repo::sparse_repo;
 use std::path::Path;
 use std::process::{Command, Output};
 
@@ -74,4 +77,36 @@ fn a_missing_test_tool_ends_init_on_tool_missing_and_keeps_no_listing() {
     assert_eq!(std::fs::read(top.join("jin.toml")).unwrap(), config.as_bytes(), "{report}");
     let shown = text(&cjin(top, &ting, "show"));
     assert!(!shown.lines().any(|line| line.contains("listing: the tests of py:tests")), "{shown}");
+}
+
+#[test]
+fn a_sparse_init_names_a_left_out_root_once_and_keeps_it_in_jin_toml() {
+    let dir = tempfile::tempdir().unwrap();
+    let sparse = dir.path().join("sparse");
+    let full = dir.path().join("full");
+    std::fs::create_dir(&sparse).unwrap();
+    sparse_repo(&sparse, &["crates/a", "crates/b"]);
+    assert!(!sparse.join("crates/b").exists());
+    assert!(Command::new("git").arg("clone").arg("-q").arg(&sparse).arg(&full).status().unwrap().success());
+    assert!(full.join("crates/b/Cargo.toml").is_file());
+    let ting = ScratchTing::new();
+    let named = "rs:crates/b was not listed: this folder leaves it out; run init in a checkout that holds it to list it";
+    let mut roots = Vec::new();
+    for (top, times) in [(&full, 0), (&sparse, 1)] {
+        write(top, "jin.toml", "levels = ['zut', 'zit', 'rit']\n\n[[runner]]\nname = 'rs'\nkind = 'cargo'\nroots = ['crates/a', 'crates/b']\n");
+        let indexed = ting.ting().arg("init").arg(top).output().unwrap();
+        assert!(indexed.status.success(), "{indexed:?}");
+        let out = cjin(top, &ting, "init");
+        let report = text(&out);
+        assert_eq!(out.status.code(), Some(0), "{}: {report}", top.display());
+        for fault in ["tool fault", "listing-incomplete", "no package", "no Cargo package"] {
+            assert!(!report.contains(fault), "{fault}: {report}");
+        }
+        assert_eq!(report.lines().filter(|line| line.contains(named)).count(), times, "{report}");
+        let written = std::fs::read_to_string(top.join("jin.toml")).unwrap();
+        assert!(written.contains("[[zone]]"), "{written}");
+        roots.push(written.lines().filter(|line| line.starts_with("roots")).map(str::to_owned).collect::<Vec<_>>());
+    }
+    assert_eq!(roots[1], ["roots = ['crates/a', 'crates/b']"]);
+    assert_eq!(roots[0], roots[1]);
 }
