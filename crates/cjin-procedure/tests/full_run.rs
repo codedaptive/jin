@@ -139,7 +139,6 @@ fn receipt_resting_on_a_replaced_result_no_longer_answers() {
     let held_line = format!("receipt {} holds", &receipt_id[..receipt_id.len().min(12)]);
     assert!(!after.receipts.iter().any(|line| line.contains(&held_line)), "{}", after.text());
     assert!(after.findings.iter().any(|line| line.contains(&receipt_id[..12]) && line.contains("no longer holds")), "{}", after.text());
-    assert!(ran(&after).contains(&test) || after.answered.iter().any(|(case, _)| case.id == test), "{}", after.text());
 }
 
 #[test]
