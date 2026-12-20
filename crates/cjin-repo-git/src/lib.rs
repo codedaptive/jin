@@ -44,7 +44,7 @@ impl Repository for Git {
         let untracked: Vec<String> = untracked.iter().map(|p| p.to_string_lossy().replace('\\', "/")).collect();
         let visible: std::collections::BTreeSet<String> =
             tracked.iter().cloned().chain(untracked.into_iter().filter(|p| !p.ends_with('/'))).collect();
-        Ok(Files { tracked, visible })
+        Ok(Files { tracked, visible, ignored: BTreeSet::new() })
     }
     fn left_out_files(&self, top: &Path) -> Result<BTreeSet<String>, String> {
         left_out::left_out_files(top)
