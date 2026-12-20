@@ -22,6 +22,8 @@ pub use prune::Prune;
 pub use stored_result::StoredResult;
 mod newest;
 pub use newest::Newest;
+mod observations;
+pub use observations::Observations;
 mod open_call;
 mod receipts;
 mod shared_rows;
@@ -83,19 +85,6 @@ pub struct SavedRun<'a> {
     pub output: &'a str,
     pub caller: &'a str,
     pub group: Option<(&'a str, &'a str, &'a [Row])>,
-}
-pub trait Observations {
-    fn observations_of(&self, tests: &[String]) -> Result<HashMap<(String, String), Vec<Observation>>, String>;
-    fn unsettled_among(&self, prefixes: &[String]) -> Result<BTreeSet<String>, String>;
-    fn output_for(&self, id: &str) -> Result<Option<String>, String>;
-    fn save_runs(&self, runs: &[SavedRun]) -> Result<Vec<String>, String>;
-    fn save_runs_made_with(&self, runs: &[SavedRun], _runner: &str, _tools: &[(String, String)]) -> Result<Vec<String>, String> {
-        self.save_runs(runs)
-    }
-    fn save_run(&self, run: &SavedRun) -> Result<String, String> {
-        self.save_runs(std::slice::from_ref(run))?.pop().ok_or_else(|| "missing result id".into())
-    }
-    fn forget_test(&self, test: &str, keys: &[String]) -> Result<usize, String>;
 }
 pub trait RegistrationIndex {
     fn registrations_of(&self, tests: &[String]) -> Result<Registrations, String>;
