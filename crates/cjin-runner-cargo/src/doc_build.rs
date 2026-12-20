@@ -2,6 +2,7 @@ use super::{compiled_inputs::compiled_inputs, doc_env::doc_env, package_of::pack
 
 impl Cargo<'_> {
     pub(super) fn doc_build(&self, root: &str, build: &CargoBuild, reason: &str) -> Result<super::DocBuild, String> {
+        let _exclusive = self.access.write().unwrap_or_else(|e| e.into_inner());
         let mut builds = self.doc_builds.lock().unwrap_or_else(|e| e.into_inner());
         let (first, made) = builds.entry(root.to_owned()).or_insert_with(|| (reason.to_owned(), self.make_doc_build(root, build, reason)));
         match made {
@@ -26,12 +27,16 @@ impl Cargo<'_> {
         env.push(("CARGO_TARGET_DIR".into(), build.target_dir.display().to_string()));
         let env = doc_env(env, &keep, |key| std::env::var(key).ok());
         keep.extend(self.ctx.config.caller_env.iter().cloned());
-        let (out, unobserved, _) = self.build_traced(workspace, &meta, &args, &keep, &env, reason)?;
+        let (out, missing, unobserved, _) = self.build_once(workspace, &meta, &args, &keep, &env, reason)?;
+        let names = out.lines().filter_map(|line| line.strip_suffix(": test")).map(String::from).collect();
+        if !missing.is_empty() {
+            return Ok((names, Err(format!("missing traced doc build reads for {}", missing.into_iter().collect::<Vec<_>>().join(", ")))));
+        }
         let compiled = compiled_inputs(&out, workspace, &build.target_dir, &meta, self.ctx.evaluator, self.ctx.tracked)?;
         self.compiled.lock().unwrap_or_else(|e| e.into_inner()).extend(compiled);
         self.outputs.lock().unwrap_or_else(|e| e.into_inner())
             .collect(self, workspace, &meta, &out, &[], &unobserved)?;
-        Ok((env, out.lines().filter_map(|line| line.strip_suffix(": test")).map(String::from).collect(), package))
+        Ok((names, Ok((env, package))))
     }
 }
 

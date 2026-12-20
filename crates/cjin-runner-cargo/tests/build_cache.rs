@@ -1,6 +1,6 @@
 // codechi:test zit
 #![cfg(unix)]
-use cjin_cases::{JinConfig, RunnerConfig};
+use cjin_cases::{JinConfig, RunnerConfig, TestCase, TestKind};
 use cjin_evaluator::Evaluator;
 use cjin_execution::Execution;
 use cjin_rows::RowSource;
@@ -98,6 +98,52 @@ fn build_note(notes: &[String], expected: &str) {
     let found: Vec<_> = notes.iter().filter(|s| s.starts_with("cargo: this build ")).collect();
     assert_eq!(found.len(), 1, "{notes:?}");
     assert_eq!(found[0], expected);
+}
+
+#[test]
+fn cold_build_lists_and_runs_every_harness() {
+    if rerun_with_cargo("cold_build_lists_and_runs_every_harness") { return; }
+    let dir = tempfile::tempdir().unwrap();
+    let (top, _, state, _) = fixture(dir.path());
+    fs::write(top.join("Cargo.toml"), "[workspace]\nmembers=['one','two','derive_local']\nresolver='2'\n").unwrap();
+    fs::create_dir_all(top.join("derive_local/src")).unwrap();
+    fs::write(top.join("derive_local/Cargo.toml"), "[package]\nname='derive_local'\nversion='0.1.0'\nedition='2021'\n[lib]\nproc-macro=true\n[features]\nextra=[]\n").unwrap();
+    fs::write(top.join("derive_local/src/lib.rs"), "extern crate proc_macro;\nuse proc_macro::TokenStream;\n#[proc_macro_derive(Fixture)]\npub fn fixture(_: TokenStream) -> TokenStream { TokenStream::new() }\n").unwrap();
+    for (name, features) in [("one", ""), ("two", ",features=['extra']")] {
+        let manifest = top.join(name).join("Cargo.toml");
+        let original = fs::read_to_string(&manifest).unwrap();
+        fs::write(manifest, format!("{original}\n[dependencies]\nderive_local={{path='../derive_local'{features}}}\n")).unwrap();
+        let lib = top.join(name).join("src/lib.rs");
+        let original = fs::read_to_string(&lib).unwrap();
+        fs::write(lib, format!("/// ```\n/// assert_eq!(1 + 1, 2);\n/// ```\npub fn documented() {{}}\n#[derive(derive_local::Fixture)]\nstruct Marker;\n{original}")).unwrap();
+    }
+    git(&top, &["add", "."]);
+    git(&top, &["commit", "-qm", "add doctests and feature unification"]);
+    let sha = git(&top, &["rev-parse", "HEAD"]);
+    let config = JinConfig { runners: vec![RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["one".into(), "two".into()], program: None }], ..Default::default() };
+    let evaluator = Evaluator::new(&top);
+    let tracked: BTreeSet<String> = ["one/src/lib.rs", "one/build.rs", "two/src/lib.rs", "one/Cargo.toml", "two/Cargo.toml", "derive_local/Cargo.toml", "derive_local/src/lib.rs", "Cargo.toml", ".cargo/config.toml"].into_iter().map(str::to_owned).collect();
+    let tracer = cjin_tracer_procio::Procio;
+    let ctx = Execution { config: &config, evaluator: &evaluator, state: &state, tracer: &tracer, tracked: &tracked, events: None, tools: None };
+    let store = Memory::default();
+    let runner = Cargo::new(ctx).with_build_reads(&store).with_base(Some(sha.clone()));
+    runner.prebuild_cargo(&["one".into(), "two".into()]);
+    let ids: Vec<_> = ["one", "two"].into_iter().flat_map(|root| {
+        runner.list(&config.runners[0], root).unwrap_or_else(|error| panic!("{root}: {error:?}; notes: {:?}", runner.notes())).tests
+    }).collect();
+    let cases: Vec<_> = ids.iter().map(|id| TestCase::parse(id, &config.runners[0]).unwrap()).collect();
+    let harnesses: Vec<_> = cases.iter().filter(|case| matches!(&case.kind, TestKind::Cargo { kind, .. } if kind != "doc")).collect();
+    let docs: Vec<_> = cases.iter().filter(|case| matches!(&case.kind, TestKind::Cargo { kind, .. } if kind == "doc")).collect();
+    assert_eq!(harnesses.len(), 2, "{ids:?}");
+    assert_eq!(docs.len(), 2, "{ids:?}");
+    let runs: Vec<_> = harnesses.iter().map(|case| (case, runner.run(case))).collect();
+    let notes = runner.notes();
+    build_note(&notes, &format!("cargo: this build started from no Cargo build cache (base {sha})."));
+    for (case, run) in runs {
+        let run = run.unwrap_or_else(|error| panic!("{}: {error:?}; notes: {notes:?}", case.id));
+        assert_eq!(run.outcome, "pass", "{}: {}; notes: {notes:?}", case.id, run.why);
+    }
+    assert!(notes.iter().all(|note| !note.contains("was gone")), "{notes:?}");
 }
 
 #[test]
