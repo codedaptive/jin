@@ -8,6 +8,10 @@ pub(super) fn bound_cut(error: String, past_bound: bool, launched: bool) -> Resu
     if launched {
         Ok(detail.to_owned())
     } else {
-        Err(crate::tool_fault::tool_fault("no-progress", "a longer --within, or none", detail))
+        Err(crate::tool_fault::tool_fault(
+            "no-progress",
+            "a longer --within, or none",
+            &super::no_runs_started::no_runs_started(detail),
+        ))
     }
 }

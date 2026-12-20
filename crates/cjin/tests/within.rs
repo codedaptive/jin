@@ -74,7 +74,7 @@ fn the_bound_holds_through_a_ting_call_that_never_ends() {
     assert!(took < std::time::Duration::from_secs(20), "prove --within 1s waited {took:?} for Ting: {value}");
     assert_eq!(value["exit"], 4, "{value}");
     assert!(value.to_string().contains("was stopped at the bound --within gave this invocation"), "{value}");
-    assert!(value.to_string().contains("0 test runs started"), "{value}");
+    assert_eq!(value.to_string().matches("0 test runs started").count(), 1, "{value}");
 }
 
 #[test]

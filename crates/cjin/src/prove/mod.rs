@@ -10,6 +10,9 @@ mod bound_with_stop;
 mod default_base;
 mod feedback_of;
 mod finish;
+mod no_runs_started;
+#[cfg(test)]
+mod no_runs_started_tests;
 mod prove;
 mod prove_args;
 #[cfg(test)]

@@ -67,11 +67,11 @@ impl Bound {
     fn check_progress(&self, launched: usize, stopped: usize, report: &mut Report) {
         let Some(within) = self.within else { return };
         let explanation = if launched == 0 && self.denied.lock().unwrap_or_else(|e| e.into_inner()).is_some() {
-            format!(
-                "--within {} s left no time to launch a test: {:.1} s had gone on reading, listing and building, and the bound passed before the first test could be launched. \
-                 Nothing was launched, so the same command could stop at the same place: give a larger --within, or none.",
+            super::no_runs_started::no_runs_started(&format!(
+                "--within {} s left no time to launch a test: {:.1} s had gone on reading, listing and building, \
+                 so the same command could stop at the same place: give a larger --within, or none.",
                 within.as_secs(), self.started.elapsed().as_secs_f64()
-            )
+            ))
         } else if stopped > 0 && report.ran.is_empty() {
             format!(
                 "--within {} s: {launched} test runs were started, but the bound stopped {stopped} tests before any test \
