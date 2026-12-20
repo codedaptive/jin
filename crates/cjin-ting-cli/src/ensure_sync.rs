@@ -9,6 +9,7 @@ impl CliTing {
                 return Ok(());
             }
         }
+        *sync = None;
         *sync = Some(self.start_sync()?);
         Ok(())
     }
