@@ -12,17 +12,22 @@ impl Receipts for Memory {
     }
 
     fn save_receipt_with_caller_env(&self, receipt: &Receipt, env: &CallerEnv) -> Result<String, String> {
-        self.save_receipt_with_commit(receipt, env, None)
+        self.save_receipt_with_commit(receipt, env, None, None)
     }
 
-    fn save_receipt_with_commit(&self, receipt: &Receipt, env: &CallerEnv, commit: Option<&str>) -> Result<String, String> {
+    fn save_receipt_with_commit(
+        &self, receipt: &Receipt, env: &CallerEnv, config: Option<&str>, commit: Option<&str>,
+    ) -> Result<String, String> {
         self.access("save_receipt", false, |state| {
             if let Some(why) = refused_caller_env(env) {
                 return Err(why);
             }
             let id = save_receipt_state(state, receipt)?;
             state.receipt_envs.insert(id.clone(), env.clone());
-            state.receipt_digests.remove(&id);
+            match config {
+                Some(digest) => state.receipt_digests.insert(id.clone(), digest.into()),
+                None => state.receipt_digests.remove(&id),
+            };
             if let Some(commit) = commit {
                 if !state.receipt_commits.iter().any(|(saved_id, saved_commit)| saved_id == &id && saved_commit == commit) {
                     state.receipt_commits.push((id.clone(), commit.into()));
@@ -33,15 +38,7 @@ impl Receipts for Memory {
     }
 
     fn save_receipt_with_config(&self, receipt: &Receipt, env: &CallerEnv, config_digest: &str) -> Result<String, String> {
-        self.access("save_receipt", false, |state| {
-            if let Some(why) = refused_caller_env(env) {
-                return Err(why);
-            }
-            let id = save_receipt_state(state, receipt)?;
-            state.receipt_envs.insert(id.clone(), env.clone());
-            state.receipt_digests.insert(id.clone(), config_digest.into());
-            Ok(id)
-        })
+        self.save_receipt_with_commit(receipt, env, Some(config_digest), None)
     }
 
     fn config_digest_of_receipt(&self, id: &str) -> Result<Option<String>, String> {

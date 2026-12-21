@@ -13,7 +13,9 @@ pub trait Receipts {
     fn save_receipt_with_caller_env(&self, receipt: &Receipt, _env: &CallerEnv) -> Result<String, String> {
         self.save_receipt(receipt)
     }
-    fn save_receipt_with_commit(&self, _receipt: &Receipt, _env: &CallerEnv, _commit: Option<&str>) -> Result<String, String> {
+    fn save_receipt_with_commit(
+        &self, _receipt: &Receipt, _env: &CallerEnv, _config: Option<&str>, _commit: Option<&str>,
+    ) -> Result<String, String> {
         Err("save_receipt_with_commit: this store does not keep a receipt's commit".into())
     }
     fn receipt_commits_of(&self, _node: &str, _level: &str) -> Result<Vec<(String, Option<String>)>, String> {

@@ -10,15 +10,17 @@ impl Receipts for Database {
     }
 
     fn save_receipt_with_caller_env(&self, receipt: &Receipt, env: &CallerEnv) -> Result<String, String> {
-        self.save_receipt_with_commit(receipt, env, None)
+        self.save_receipt_with_commit(receipt, env, None, None)
     }
 
-    fn save_receipt_with_commit(&self, receipt: &Receipt, env: &CallerEnv, commit: Option<&str>) -> Result<String, String> {
-        self.save_receipt_rows(receipt, Some(env), None, commit)
+    fn save_receipt_with_commit(
+        &self, receipt: &Receipt, env: &CallerEnv, config: Option<&str>, commit: Option<&str>,
+    ) -> Result<String, String> {
+        self.save_receipt_rows(receipt, Some(env), config, commit)
     }
 
     fn save_receipt_with_config(&self, receipt: &Receipt, env: &CallerEnv, config_digest: &str) -> Result<String, String> {
-        self.save_receipt_rows(receipt, Some(env), Some(config_digest), None)
+        self.save_receipt_with_commit(receipt, env, Some(config_digest), None)
     }
 
     fn receipt_commits_of(&self, node: &str, level: &str) -> Result<Vec<(String, Option<String>)>, String> {
