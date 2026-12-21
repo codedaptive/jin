@@ -19,7 +19,7 @@ fn prune_and_receipt_wait_until_legacy_errors_are_settled() {
             store.delete("call_ids", &among_ints("call_ids", "slot", &[2])).map_err(Db::kit)?;
             Ok(())
         }).unwrap();
-        let state = || db.0.read(|store| {
+        let state = |db: &crate::Database| db.0.read(|store| {
             let observations = store.query("observations", Some(&eq("observations", "id", "legacy")), &[], Some(1), None).map_err(Db::kit)?;
             let outputs = store.query("outputs", Some(&eq("outputs", "id", "legacy")), &[], Some(1), None).map_err(Db::kit)?;
             Ok((text_of(&observations[0], "outcome"), text_of(&outputs[0], "text")))
@@ -29,13 +29,14 @@ fn prune_and_receipt_wait_until_legacy_errors_are_settled() {
         let reason = "the store is settling older results; the next writing call continues it, or ccjin prune settles it now";
         db.4.store(false, Ordering::Release);
         assert!(db.prune(&request).unwrap_err().contains(reason), "{case}");
-        assert_eq!(state(), ("error".into(), text.clone()), "{case}");
+        assert_eq!(state(&db), ("error".into(), text.clone()), "{case}");
         assert!(db.save_receipt(&receipt).unwrap_err().contains(reason), "{case}");
         assert!(super::super::settle_pass::settle_pass(&db.0, None).unwrap(), "{case}");
-        db.4.store(true, Ordering::Release);
-        assert_eq!(state(), ("skipped".into(), text), "{case}");
+        drop(db);
+        let db = crate::open_store(dir.path(), "x", OpenMode::Write).unwrap();
+        assert_eq!(state(&db), ("skipped".into(), text.clone()), "{case}");
         db.prune(&request).unwrap();
-        let (outcome, output) = state();
+        let (outcome, output) = state(&db);
         assert_eq!(outcome, "skipped", "{case}");
         assert_eq!(output, expected, "{case}");
         assert_eq!(cjin_store::output_cut(&output), Some(removed), "{case}");
