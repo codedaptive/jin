@@ -58,10 +58,7 @@ fn merge_work(met: &mut Report, report: &mut Report) {
     let first = report.ran.len();
     report.ran.extend(met.ran.drain(..).filter(|run| ids.insert(run.case.id.clone())));
     let mut added: HashSet<_> = report.ran[first..].iter().map(|run| run.case.id.as_str()).collect();
-    let before = report.pending.len();
     report.pending.retain(|(case, _)| !added.remove(case.id.as_str()));
     report.inventory += added.len();
-    if report.pending.len() != before {
-        report.remaining = report.pending.len();
-    }
+    report.remaining = report.pending.len();
 }

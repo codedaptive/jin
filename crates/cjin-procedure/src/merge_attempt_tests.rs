@@ -9,12 +9,10 @@ mod merge_attempt {
         restart_runs: &'static [(&'static str, &'static str)],
         restart_pending: &'static [&'static str],
         expected_pending: &'static [&'static str],
-        expected_remaining: Option<usize>,
         met_not_run: &'static [&'static str],
         restart_not_run: &'static [&'static str],
         met_findings: &'static [&'static str],
         restart_findings: &'static [&'static str],
-        restart_remaining: usize,
         ok: bool,
         expected_runs: &'static [(&'static str, &'static str)],
         expected_not_run: &'static [&'static str],
@@ -38,14 +36,13 @@ mod merge_attempt {
             pending: row.restart_pending.iter().map(|id| (TestCase {
                 id: (*id).into(), runner: "py".into(), kind: TestKind::Pytest { node: (*id).into() },
             }, vec![])).collect(),
-            findings: strings(row.restart_findings),
-            remaining: row.restart_remaining.max(row.restart_pending.len()), ..Report::default()
+            findings: strings(row.restart_findings), ..Report::default()
         };
         merge_attempt(met, None, None, row.ok, &mut report);
         let actual: Vec<_> = report.ran.iter().map(|run| (run.case.id.as_str(), run.result_id.as_str())).collect();
         assert_eq!(actual, row.expected_runs);
         assert_eq!(report.pending.iter().map(|(case, _)| case.id.as_str()).collect::<Vec<_>>(), row.expected_pending);
-        assert_eq!(report.remaining, row.expected_remaining.unwrap_or(row.restart_remaining));
+        assert_eq!(report.remaining, row.expected_pending.len());
         assert_eq!(report.inventory, 7 + row.added);
         assert_eq!(report.not_run, row.expected_not_run);
         assert_eq!(report.findings, row.expected_findings);
@@ -71,8 +68,7 @@ mod merge_attempt {
     fn narrow_run_replaces_restart_pending() {
         check_row(Row {
             met_runs: &[("py:test_a", "narrow")], restart_pending: &["py:test_a", "py:test_b"],
-            expected_runs: &[("py:test_a", "narrow")], expected_pending: &["py:test_b"],
-            expected_remaining: Some(1), added: 0, ..Row::default()
+            expected_runs: &[("py:test_a", "narrow")], expected_pending: &["py:test_b"], ..Row::default()
         });
     }
 
@@ -119,10 +115,18 @@ mod merge_attempt {
     }
 
     #[test]
+    fn errored_restart_counts_its_pending_rows() {
+        check_row(Row {
+            restart_pending: &["py:test_a"], expected_pending: &["py:test_a"], ..Row::default()
+        });
+    }
+
+    #[test]
     fn pending_restart_leaves_told_stop_work() {
         check_row(Row {
             met_findings: &["ting:4:a listing was stopped because Jin was told to stop"],
-            restart_remaining: 3, ok: true,
+            restart_pending: &["py:test_c", "py:test_d", "py:test_e"],
+            expected_pending: &["py:test_c", "py:test_d", "py:test_e"], ok: true,
             expected_not_run: &["a listing was stopped because Jin was told to stop"], ..Row::default()
         });
     }

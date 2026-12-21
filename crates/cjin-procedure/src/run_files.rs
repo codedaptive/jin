@@ -21,7 +21,6 @@ impl Run<'_> {
         launch.durations = to_run.iter().zip(durations).filter_map(|((case, _), ms)| Some((case.id.clone(), (*ms)?))).collect();
         if !(world.fits)(launch.least_need(to_run)) {
             report.pending.extend_from_slice(to_run);
-            report.remaining = report.pending.len();
             return Ok(Vec::new());
         }
         launch.exclusive = world.runners.prepare(to_run, self.ask.jobs.max(1))?;
