@@ -33,6 +33,10 @@ fn close_says_the_stop_before_the_store_line() {
         let saved = report.findings.iter().position(|line| line == store);
         assert_eq!(stop.is_some(), said_stop, "{case}: {:?}", report.findings);
         assert!(saved.is_some() && stop < saved, "{case}: {:?}", report.findings);
+        if let Some(stop) = stop {
+            assert!(report.findings[stop].ends_with("what finished is not kept."), "{case}: {:?}", report.findings);
+        }
+        assert!(!report.text().contains("saved"), "{case}: {}", report.text());
         assert_eq!(report.exit, expected, "{case}");
         assert_eq!(report.faults, vec![ToolFault::new("store-not-ready", "the same command once ready")], "{case}");
         assert_eq!(report.text().lines().last(), Some("tool fault: store-not-ready; slower path: the same command once ready"), "{case}");

@@ -7,9 +7,11 @@ pub(crate) fn problem_report(
     error: &str,
     json: bool,
     allow_finding: bool,
-    stop_said: fn(usize) -> Option<String>,
+    stop_said: fn(usize, bool) -> Option<String>,
 ) -> Result<Report, String> {
     let (exit, message, ended) = error_exit(error, allow_finding);
+    let kept = !crate::save_failed::save_failed(error)
+        && !report.refusal.as_deref().is_some_and(crate::save_failed::save_failed);
     let (exit, first, later) = match (exit, report.refusal.take()) {
         (5, Some(fault)) => (4, error_exit(&fault, false).1, Some(message)),
         (4, Some(earlier)) => (4, earlier, Some(message)),
@@ -18,7 +20,8 @@ pub(crate) fn problem_report(
     report.exit = if cjin_report::finish::exit_code(&report) == 1 { 1 } else { exit };
     if exit == 4 {
         let mut lines = later.into_iter().collect::<Vec<_>>();
-        lines.extend(stop_said(usize::from(ended)));
+        let held = report.findings.iter().position(|line| line.starts_with("cjin was told to stop:")).map(|at| report.findings.remove(at));
+        lines.extend(held.or_else(|| stop_said(usize::from(ended), kept)));
         lines.push(first);
         report.refusal = Some(lines.join("\n"));
         crate::named_fault::named_fault(&mut report);
@@ -33,7 +36,7 @@ pub(crate) fn problem_report(
         report.refusal = later;
         report.findings.push(first);
         if exit == 5 {
-            if let Some(line) = stop_said(usize::from(ended)) {
+            if let Some(line) = stop_said(usize::from(ended), kept) {
                 report.findings.push(format!("{line} Repeat the same command."));
             }
         }

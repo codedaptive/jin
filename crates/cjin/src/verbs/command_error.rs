@@ -6,7 +6,7 @@ pub(super) fn command_error(error: &str, allow_finding: bool) -> i32 {
     if let Some(line) = cjin_runner::take_held_open_line() {
         eprintln!("cjin: {line}");
     }
-    match (exit, stop_said(usize::from(ended))) {
+    match (exit, stop_said(usize::from(ended), !crate::save_failed::save_failed(error))) {
         (5, Some(line)) => eprintln!("cjin: {message}\n{line} Repeat the same command."),
         (_, Some(line)) => eprintln!("{line}\ncjin: {message}"),
         (_, None) => eprintln!("cjin: {message}"),

@@ -4,7 +4,11 @@ pub(crate) fn error_exit(error: &str, allow_finding: bool) -> (i32, String, bool
     let (tag, detail) = error.split_once(':')
         .filter(|(tag, _)| !tag.is_empty() && tag.bytes().all(|b| b.is_ascii_digit()))
         .unwrap_or(("", error));
-    if cjin_runner::ended_by_stop(error) {
+    let ended = cjin_runner::ended_by_stop(error);
+    if ended && tag == "4" && cjin_cases::ToolFault::from_text(detail).is_some() {
+        return (4, detail.to_owned(), true);
+    }
+    if ended {
         let said: Vec<&str> = detail.lines().filter(|line| !line.starts_with("tool fault:")).collect();
         return (5, said.join("\n"), true);
     }

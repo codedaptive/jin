@@ -26,3 +26,4 @@ mod work_left;
 mod work_left_tests;
 pub(crate) use prove::prove;
 pub(crate) use prove_args::ProveArgs;
+pub(crate) use store_not_ready::STORE_NOT_READY;

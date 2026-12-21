@@ -60,7 +60,7 @@ impl Bound {
             }
         }
         if (self.stopped)() || report.findings.iter().any(|line| cjin_runner::ended_by_stop(line)) {
-            if let Some(line) = crate::stop_line::stop_line(self.said, stopped) {
+            if let Some(line) = crate::stop_line::stop_line(self.said, stopped, store.is_none()) {
                 report.findings.insert(store.unwrap_or(report.findings.len()), line);
             }
             report.exit = crate::stop_exit::stop_exit(report.exit, true);

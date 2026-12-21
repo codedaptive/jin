@@ -23,6 +23,9 @@ mod refusal_fault;
 #[cfg(test)]
 mod refusal_fault_tests;
 mod runners;
+mod save_failed;
+#[cfg(test)]
+mod save_failed_tests;
 mod stop_exit;
 #[cfg(test)]
 mod stop_exit_tests;
@@ -63,7 +66,7 @@ fn main() {
     let stopped = cjin_runner::stop_requested();
     let exit = stop_exit::stop_exit(code, stopped);
     if stopped {
-        if let Some(line) = stop_said::stop_said(0) {
+        if let Some(line) = stop_said::stop_said(0, true) {
             let repeat = if exit == 5 { " Repeat the same command." } else { "" };
             eprintln!("{line}{repeat}");
         }

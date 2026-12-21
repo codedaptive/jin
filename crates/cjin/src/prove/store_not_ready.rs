@@ -1,1 +1,1 @@
-pub(super) const STORE_NOT_READY: &str = "store not ready, results not kept: ";
+pub(crate) const STORE_NOT_READY: &str = "store not ready, results not kept: ";
