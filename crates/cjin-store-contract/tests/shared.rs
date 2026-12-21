@@ -189,6 +189,19 @@ fn a_missing_or_invalid_input_set_cannot_supply_a_match() {
 }
 
 #[test]
+fn a_tests_column_in_neither_shape_fails_the_read() {
+    for value in [r#"{"a":1}"#, r#"[["a"]]"#, r#"[["a"],[],["x"]]"#, r#"[["a"],[],{},1]"#, "not json"] {
+        let dir = tempfile::tempdir().unwrap();
+        let db = open_store(dir.path(), "proof", Write).unwrap();
+        let rows = [Row::new(WT, "data", "old")];
+        db.save_inventory("py", "listing", &rows, &[], &[]).unwrap();
+        let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+        sql.execute("UPDATE inventory SET tests=?1", [value]).unwrap();
+        assert!(db.inventories_of("py").is_err(), "{value}");
+    }
+}
+
+#[test]
 fn inputs_kept_in_blocks_are_indexed_on_the_first_writing_open() {
     let dir = tempfile::tempdir().unwrap();
     let db = open_store(dir.path(), "proof", Write).unwrap();
