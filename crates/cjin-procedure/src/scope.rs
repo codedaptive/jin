@@ -42,6 +42,7 @@ pub(crate) struct Scope {
     pub undeclared: BTreeSet<String>,
     pub reach: BTreeMap<Vec<String>, Reach>,
     pub moved: BTreeSet<String>,
+    pub unzoned: BTreeMap<String, String>,
     declared_only: BTreeMap<String, bool>,
     per_file: RefCell<BTreeMap<String, BTreeSet<String>>>,
     whole_zone: RefCell<BTreeMap<String, BTreeMap<String, bool>>>,
@@ -112,7 +113,7 @@ impl Scope {
             full: false, no_ting, left_out, tracked, left_out_folders,
             tree, states, zone_levels, repo_levels, zones: Vec::new(), root: false, changed: BTreeMap::new(),
             unread: BTreeMap::new(), undeclared: BTreeSet::new(),
-            declared: BTreeMap::new(), guessed: BTreeSet::new(), reach: BTreeMap::new(), moved: BTreeSet::new(),
+            declared: BTreeMap::new(), guessed: BTreeSet::new(), reach: BTreeMap::new(), moved: BTreeSet::new(), unzoned: BTreeMap::new(),
             declared_only: BTreeMap::new(), per_file: RefCell::default(), whole_zone: RefCell::default(), test_paths: RefCell::new(test_paths),
         };
         let edited: Vec<(String, String, String)> = scope.states.0.iter().filter(|(f, s)| base.0.get(*f).is_some_and(|b| b != *s))
@@ -389,7 +390,7 @@ impl Scope {
         Ok(Changed { files: files.into_iter().collect(), outside: Vec::new(), receipt: None })
     }
 
-    fn test_files(&self, world: &World) -> Result<BTreeSet<String>, String> {
+    pub(crate) fn test_files(&self, world: &World) -> Result<BTreeSet<String>, String> {
         if let Some(paths) = self.test_paths.borrow().as_ref() {
             return Ok(paths.clone());
         }
@@ -469,6 +470,9 @@ impl Scope {
         if query_ting {
             self.collect_reach(world, findings)?;
         }
+        self.unzoned = crate::unzoned_changed::unzoned_changed(world, self, &self.moved.iter().cloned().chain(
+            self.changed.values().flat_map(|changed| changed.files.iter().cloned()),
+        ).collect())?;
         Ok(())
     }
 }

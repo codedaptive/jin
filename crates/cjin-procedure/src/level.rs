@@ -55,6 +55,9 @@ impl Run<'_> {
         let read = if stored.to_run.is_empty() {
             Vec::new()
         } else {
+            self.owed.extend(stored.to_run.iter().map(|(case, _)| (
+                case.clone(), files.get(&case.id).cloned().unwrap_or_else(|| case.file()),
+            )));
             self.run_files(&stored.to_run, &stored.estimates, stored.candidates, &stored.claims, stored.holding, report)?
         };
         if self.scope.full {

@@ -44,6 +44,7 @@ pub(crate) struct Run<'a> {
     pub ignored: BTreeSet<String>,
     pub unsettled: BTreeSet<String>,
     pub spared: BTreeMap<(String, String), Vec<(cjin_cases::TestCase, cjin_report::Answer)>>,
+    pub owed: Vec<(cjin_cases::TestCase, String)>,
 }
 
 pub fn prove(world: &World, ask: &Ask, report: &mut Report) -> Result<Proved, String> {
@@ -87,6 +88,21 @@ pub fn prove_within(world: &World, ask: &Ask, report: &mut Report, bound: &Bound
     result
 }
 
+fn report_unzoned(scope: &Scope, report: &mut Report) {
+    if scope.unzoned.is_empty() {
+        return;
+    }
+    for line in scope.unzoned.values() {
+        if !report.findings.contains(line) {
+            report.findings.push(line.clone());
+        }
+    }
+    let files = scope.unzoned.keys().map(String::as_str).collect::<Vec<_>>().join(", ");
+    report.add_fault(cjin_cases::ToolFault::new(
+        "left-out", format!("{files} added to a zone in jin.toml, or declared a level above the zones"),
+    ));
+}
+
 pub(crate) fn attempt(
     world: &World, missing: &MissingStore, bound: &BoundedRows, ask: &Ask,
     no_ting: bool, report: &mut Report, launched: &mut usize,
@@ -105,7 +121,7 @@ pub(crate) fn attempt(
         world, ask, scope, decided: BTreeMap::new(), order: Vec::new(), listed: BTreeMap::new(), unlisted: Vec::new(), prepared: BTreeMap::new(), product: BTreeSet::new(),
         proved: Proved::default(), wants: BTreeMap::new(), failed: BTreeSet::new(), uncovered: BTreeSet::new(), unsettled,
         named: BTreeSet::new(),
-        spared: BTreeMap::new(), left: BTreeMap::new(),
+        spared: BTreeMap::new(), owed: Vec::new(), left: BTreeMap::new(),
     };
     let walked = run.walk(report);
     *launched = run.proved.launched;
@@ -125,6 +141,21 @@ pub(crate) fn attempt(
     if !missing.is_empty() {
         let names = missing.into_iter().collect::<Vec<_>>().join(", ");
         report.add_fault(cjin_cases::ToolFault::new("left-out", format!("prove in a folder that holds it: {names}")));
+    }
+    report_unzoned(&run.scope, report);
+    if !report.stopped {
+        let present = |file: &str| match crate::file_present::file_present(&run.scope.states, world.rows, file) {
+            Some(present) => present,
+            None => run.scope.states.file(file) != cjin_rows::ABSENT,
+        };
+        let ids = crate::unaccounted::unaccounted(&run.owed, report, &present);
+        if !ids.is_empty() {
+            report.findings.push(format!(
+                "{} picked tests ended neither run nor answered: {}; that is never a pass.",
+                ids.len(), ids.join(", "),
+            ));
+            report.add_fault(cjin_cases::ToolFault::internal());
+        }
     }
     report.total_unknown = report.total_unknown || !run.failed.is_empty() || !run.unlisted.is_empty();
     report.exit = cjin_report::finish::exit_code(report);
