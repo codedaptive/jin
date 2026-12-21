@@ -297,6 +297,17 @@ fn failed_save(outcome: &str) {
 }
 
 #[test]
+fn full_run_store_failure_after_launch_is_not_success() {
+    let mut repo = Repo::new();
+    repo.edit("a/src.py", "2");
+    repo.unusable_at = Some(("save_runs_replacing", "save failed".into()));
+    let (report, result) = repo.prove("zut", Some("a"), false, true);
+    let error = result.expect_err("an unsaved full proof cannot succeed");
+    assert_eq!(error.lines().next(), Some("4:store not ready, results not kept: save failed"));
+    assert_ne!(report.exit, 0);
+}
+
+#[test]
 fn failed_save_blocks_the_next_launch() { failed_save("pass"); }
 
 #[test]

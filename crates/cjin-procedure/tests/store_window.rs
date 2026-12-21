@@ -50,6 +50,31 @@ fn spent_window_stops_then_prunes_only_unheld_results() {
     assert_eq!(repo.store.output_for(&held).unwrap().as_deref(), Some("held"));
 }
 
+macro_rules! budget_after_launch {
+    ($name:ident, $outcome:literal) => {
+        #[test]
+        fn $name() {
+            let mut repo = Repo::new();
+            let (held, stale) = old_results(&repo);
+            repo.edit("a/src.py", "2");
+            repo.outcomes.insert(id("a/test_one.py"), $outcome.into());
+            repo.reads_window.after_save = true;
+            let (report, result) = repo.prove("zut", Some("a"), false, false);
+            assert!(!report.ran.is_empty(), "{}", report.text());
+            if $outcome == "fail" {
+                assert_eq!(report.exit, 1);
+            } else {
+                assert!(result.unwrap_err().starts_with("4:store not ready, results not kept: read budget passed"));
+            }
+            assert_eq!(repo.reads_window.prunes.load(Relaxed), 1);
+            assert_eq!(repo.store.output_for(&stale).unwrap(), None);
+            assert_eq!(repo.store.output_for(&held).unwrap().as_deref(), Some("held"));
+        }
+    };
+}
+budget_after_launch!(budget_after_launch_pass_prunes, "pass");
+budget_after_launch!(budget_after_launch_failure_prunes, "fail");
+
 #[test]
 fn settling_stops_without_a_read_window_or_prune() {
     let mut repo = Repo::new();

@@ -13,6 +13,8 @@ pub struct ReadWindow {
     pub recovers: Option<bool>,
     pub totals: std::sync::Mutex<Vec<std::time::Duration>>,
     pub prunes: std::sync::atomic::AtomicUsize,
+    pub after_save: bool,
+    pub saved: std::sync::atomic::AtomicBool,
 }
 
 impl Refusing<'_> {
@@ -25,7 +27,8 @@ impl Refusing<'_> {
             *latched = Some(reason.clone());
             return Err(Unusable::new(reason).to_string());
         }
-        if self.11.recovers.is_some_and(|recovers| !recovers || self.11.totals.lock().unwrap().is_empty()) {
+        if (self.11.after_save && self.11.saved.load(std::sync::atomic::Ordering::Relaxed))
+            || self.11.recovers.is_some_and(|recovers| !recovers || self.11.totals.lock().unwrap().is_empty()) {
             return Err(Unusable::new("read budget passed").to_string());
         }
         Ok(())
@@ -120,11 +123,15 @@ impl Observations for Refusing<'_> {
     }
     fn save_runs(&self, runs: &[SavedRun]) -> Result<Vec<String>, String> {
         check_unusable!(self, "save_runs");
-        self.0.save_runs(runs)
+        let result = self.0.save_runs(runs);
+        if result.is_ok() && !runs.is_empty() { self.11.saved.store(true, std::sync::atomic::Ordering::Relaxed); }
+        result
     }
     fn save_runs_replacing(&self, runs: &[SavedRun], replaced: &[(String, Vec<String>)], kept: &[String]) -> Result<Vec<String>, String> {
-        check_unusable!(self);
-        self.0.save_runs_replacing(runs, replaced, kept)
+        check_unusable!(self, "save_runs_replacing");
+        let result = self.0.save_runs_replacing(runs, replaced, kept);
+        if result.is_ok() && !runs.is_empty() { self.11.saved.store(true, std::sync::atomic::Ordering::Relaxed); }
+        result
     }
     fn forget_test(&self, test: &str, keys: &[String]) -> Result<usize, String> {
         check_unusable!(self);
@@ -190,9 +197,10 @@ impl Inventories for Refusing<'_> {
 
 impl History for Refusing<'_> {
     fn read_budget_passed(&self) -> bool {
-        self.4.is_none() && self.7.lock().unwrap().is_none() && self.11.recovers.is_some_and(|recovers| {
-            !recovers || self.11.totals.lock().unwrap().is_empty()
-        })
+        self.4.is_none() && self.7.lock().unwrap().is_none() && (
+            (self.11.after_save && self.11.saved.load(std::sync::atomic::Ordering::Relaxed))
+            || self.11.recovers.is_some_and(|recovers| !recovers || self.11.totals.lock().unwrap().is_empty())
+        )
     }
     fn read_window(&self, total: std::time::Duration) -> bool {
         let passed = self.read_budget_passed();
