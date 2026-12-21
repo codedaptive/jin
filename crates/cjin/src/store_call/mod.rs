@@ -8,9 +8,6 @@ mod new;
 mod newest_missing;
 mod no_store;
 mod or_missing;
-mod out_of_time;
-#[cfg(test)]
-mod out_of_time_tests;
 mod results_unreadable;
 mod saying;
 mod store_absent;
@@ -28,6 +25,5 @@ pub(crate) struct StoreCall {
     kind: CallKind,
     reason: OnceLock<String>,
     no_store: AtomicBool,
-    out_of_time: AtomicBool,
     say: Box<dyn Fn(&str) + Send + Sync>,
 }

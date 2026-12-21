@@ -17,6 +17,9 @@ mod prove;
 mod prove_args;
 #[cfg(test)]
 mod prove_args_tests;
+mod prune_saved;
+#[cfg(test)]
+mod prune_saved_tests;
 mod repeat_line;
 #[cfg(test)]
 mod repeat_line_tests;

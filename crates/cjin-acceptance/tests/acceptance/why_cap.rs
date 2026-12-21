@@ -29,6 +29,18 @@ fn a_large_change_keeps_each_why_to_ten_reasons_and_counts_the_rest() {
         repo.write(&data(n), "two\n");
     }
     repo.git(&["add", "-A"]);
+    let plan = repo.cjin(&["prove", "--plan"]).output().unwrap();
+    let plan_text = String::from_utf8_lossy(&plan.stdout);
+    assert_eq!(plan.status.code(), Some(0), "{plan_text}{}", String::from_utf8_lossy(&plan.stderr));
+    let mut planned = std::collections::BTreeSet::new();
+    for line in plan_text.lines().filter(|line| line.contains("suite/test_reads_")) {
+        let (head, _) = line.split_once(", if it is a test of this level (").unwrap_or_else(|| panic!("{line}"));
+        assert!(line.starts_with("would run "), "{line}");
+        assert_eq!(line.matches("an earlier run read suite/data/a_data_file_with_a_fairly_long_name_").count(), 10, "{line}");
+        assert!(line.ends_with(", and 90 more)"), "{line}");
+        planned.insert(head.rsplit_once(": ").map_or(head, |(_, test)| test).to_string());
+    }
+    assert_eq!(planned.len(), FILES * PER_FILE, "{plan_text}");
     let out = repo.cjin(&["prove", "--json"]).output().unwrap();
     let text = String::from_utf8_lossy(&out.stdout);
     assert_eq!(out.status.code(), Some(0), "{text}{}", String::from_utf8_lossy(&out.stderr));

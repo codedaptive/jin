@@ -200,13 +200,12 @@ fn items_6_and_7_init_writes_the_levels_and_never_changes_a_map_that_exists() {
     }
 }
 
-/// Item 8 (ruling 67): each verb answers `--help`, and `cjin --help` names `--within` and `--jobs`.
 #[test]
 fn item_8_every_verb_answers_help() {
     let repo = Repo::new("");
     let all = repo.text(&["--help"], 0);
     assert!(all.contains("--within <time>") && all.contains("--jobs <n>"), "{all}");
-    for verb in ["prove", "proven", "tests-for", "forget", "new-test", "init", "show"] {
+    for verb in ["prove", "proven", "tests-for", "forget", "new-test", "init", "show", "prune"] {
         repo.text(&[verb, "--help"], 0);
     }
 }

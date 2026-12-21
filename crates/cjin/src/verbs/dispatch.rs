@@ -32,6 +32,7 @@ fn run_verb(args: &[String]) -> i32 {
         "new-test" => super::new_test::new_test(rest),
         "init" => super::init::init(rest),
         "show" => super::show::show(rest),
+        "prune" => super::prune::prune(rest),
         "version" | "--version" | "-V" => version(false),
         "help" | "--help" | "-h" => version(true),
         other => usage(&format!("unknown verb {other}."), "cjin --help"),

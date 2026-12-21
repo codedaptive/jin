@@ -63,6 +63,8 @@ fn every_method_reports_the_open_error() {
         ("start_call", db.start_call(1, 0).err()),
         ("close_call", db.close_call(1, None).err()),
         ("prune", db.prune(&Prune { versions: vec![], live: None }).err()),
+        ("prune_after_stop", db.prune_after_stop(&Prune { versions: vec![], live: None }).err()),
+        ("prune_all", db.prune_all(&Prune { versions: vec![], live: None }).err()),
         ("unclosed_calls", db.unclosed_calls().err()),
     ] {
         let err = error.expect(method);

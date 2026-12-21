@@ -19,6 +19,7 @@ pub(super) fn tests_for_answer(
     observations: &dyn Observations,
     rows: &[(String, String)],
     call: &StoreCall,
+    budget_passed: &dyn Fn() -> bool,
     place: &mut dyn FnMut(&str) -> Result<Option<Placement>, String>,
     levels: &mut dyn FnMut(&Known) -> Result<Levels, String>,
     ask: &Ask<'_>,
@@ -26,7 +27,7 @@ pub(super) fn tests_for_answer(
     let mut placements = BTreeMap::new();
     let mut histories = BTreeMap::new();
     let mut results = BTreeMap::new();
-    let FileReads { stored, not_known } = read_files(paths, rows, call, &mut |entries| {
+    let FileReads { stored, not_known } = read_files(paths, rows, call, budget_passed, &mut |entries| {
         let mut fresh = Vec::new();
         for (test, _) in entries {
             if placements.contains_key(test) {

@@ -58,7 +58,7 @@ esac
     assert_eq!(stderr.lines().last(), Some("tool fault: store-not-ready; slower path: the same command once ready"), "{stderr}");
     assert_eq!(stderr.matches("cannot use its store").count(), 1, "{stderr}");
     assert!(!stdout.contains("cannot use its store"), "{stdout}");
-    assert!(!stdout.contains("test_fail"), "{stdout}");
+    assert!(!stdout.contains("test_fail") && !stderr.contains("test_fail"), "{stdout} {stderr}");
     assert!(!stdout.contains("full set") && !stderr.contains("full set"), "{stdout} {stderr}");
     assert_eq!(fs::read(&path).unwrap(), before);
 }

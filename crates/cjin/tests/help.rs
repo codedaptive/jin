@@ -10,7 +10,7 @@ use std::{fs, process::Command};
 
 #[test]
 fn help_never_asks_ting_or_creates_state() {
-    for verb in ["prove", "proven", "tests-for", "forget", "new-test", "init", "show", "version", "help"] {
+    for verb in ["prove", "proven", "tests-for", "forget", "new-test", "init", "show", "prune", "version", "help"] {
         for flag in ["--help", "-h"] {
             let repo = tempfile::tempdir().unwrap();
             assert!(Command::new("git").current_dir(repo.path()).args(["init", "-q"]).status().unwrap().success(), "{verb} {flag}");

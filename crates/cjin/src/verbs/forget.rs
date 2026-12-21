@@ -95,3 +95,7 @@ pub(crate) fn forget(args: &[String]) -> i32 {
         Err(e) => super::problem(Default::default(), &e, false, false),
     }
 }
+
+#[cfg(test)]
+#[path = "forget_tests.rs"]
+mod tests;

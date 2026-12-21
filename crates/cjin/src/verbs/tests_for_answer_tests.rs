@@ -86,7 +86,7 @@ fn tests_for_answer(case: &str) {
     }
     let history: &[(&str, &str)] = match case {
         "pass_then_skipped" | "pass_then_skipped_text" => &[("p1", "pass"), ("s1", "skipped")],
-        "pass_then_legacy_skip" | "pass_then_real_error" => &[("p1", "pass"), ("e1", "error")],
+        "pass_then_error_with_skip_text" | "pass_then_real_error" => &[("p1", "pass"), ("e1", "error")],
         "only_skip" => &[("s1", "skipped")],
         "unreadable" | "precedence_unreadable" => &[("bad", "error")],
         "readable_newer" => &[("bad", "error"), ("p2", "pass")],
@@ -128,7 +128,7 @@ fn tests_for_answer(case: &str) {
         observations.insert(("t1".into(), "k1".into()), vec![bad]);
         observations.insert(("t1".into(), "k2".into()), vec![pass]);
     }
-    let outputs = [("e1".into(), if case == "pass_then_legacy_skip" {
+    let outputs = [("e1".into(), if case == "pass_then_error_with_skip_text" {
         "the test was skipped when run".into()
     } else { "a real failure".into() })].into();
     let damaged = if matches!(case, "unreadable" | "precedence_unreadable" | "readable_newer" | "newer_unreadable_over_readable" | "readable_and_unreadable_tests_in_one_file" | "unplaced_unreadable_test_counted_once" | "one_test_unreadable_in_two_listed_files" | "readable_in_one_listed_file_unreadable_in_another" | "tests_not_known_names_unreadable_and_unplaced") {
@@ -152,7 +152,7 @@ fn tests_for_answer(case: &str) {
     let has_level = case.starts_with("precedence_");
     let ask = Ask { json: !matches!(case, "deadline_text" | "pass_then_skipped_text"), level: has_level.then_some("zut"),
         keep: &|levels: &[String]| !has_level || levels.iter().any(|l| l == "zut") };
-    let (text, lines) = subject(&store, &store, &rows, &call,
+    let (text, lines) = subject(&store, &store, &rows, &call, &|| deadline,
         &mut |test| Ok(placements.get(test).copied().flatten().map(|(p, b)| (p.into(), b))),
         &mut |known| Ok(known.keys().map(|test| (test.clone(), levels[test].clone())).collect()), &ask).unwrap();
     let late = "2 files left out because they were not checked in time; the same command checks them again";
@@ -162,8 +162,8 @@ fn tests_for_answer(case: &str) {
         "precedence_unplaced" => (json!({"version":1,"tests":[],"not_known":[{"path":"a","reason":"unplaced"}],"tests_not_known":[{"test":"unplaced","reason":"unplaced"}]}), vec!["1 test left out: its file is not known until a prove stores it.", "a: its tests are not placed yet; prove lists them"]),
         "precedence_level" => (json!({"version":1,"tests":[],"not_known":[{"path":"a","reason":"level"}],"tests_not_known":[]}), vec!["a: tested only above zut"]),
         "no_level_argument" => (json!({"version":1,"tests":[{"test":"placed","file":"a","level":"zut","levels":["zut"],"result_id":"r1","outcome":"pass","time":0}],"not_known":[],"tests_not_known":[]}), vec![]),
-        "pass_then_skipped" | "pass_then_skipped_text" | "pass_then_legacy_skip" => (json!({"version":1,"tests":[{"test":"placed","file":"a","level":"zut","levels":["zut"],"result_id":"p1","outcome":"pass","time":0}],"not_known":[],"tests_not_known":[]}), vec![]),
-        "pass_then_real_error" => (json!({"version":1,"tests":[{"test":"placed","file":"a","level":"zut","levels":["zut"],"result_id":"e1","outcome":"error","time":0}],"not_known":[],"tests_not_known":[]}), vec![]),
+        "pass_then_skipped" | "pass_then_skipped_text" => (json!({"version":1,"tests":[{"test":"placed","file":"a","level":"zut","levels":["zut"],"result_id":"p1","outcome":"pass","time":0}],"not_known":[],"tests_not_known":[]}), vec![]),
+        "pass_then_error_with_skip_text" | "pass_then_real_error" => (json!({"version":1,"tests":[{"test":"placed","file":"a","level":"zut","levels":["zut"],"result_id":"e1","outcome":"error","time":0}],"not_known":[],"tests_not_known":[]}), vec![]),
         "readable_and_unreadable_tests_in_one_file" | "unplaced_unreadable_test_counted_once" => (json!({"version":1,"tests":[{"test":"t1","file":"a","level":"zut","levels":["zut"],"result_id":"p1","outcome":"pass","time":0}],"not_known":[],"tests_not_known":[{"test":"t2","reason":"unreadable"}]}), vec!["1 test left out: its stored results cannot be read."]),
         "two_unreadable_tests_in_one_file" => (json!({"version":1,"tests":[{"test":"t1","file":"a","level":"zut","levels":["zut"],"result_id":"p1","outcome":"pass","time":0}],"not_known":[],"tests_not_known":[{"test":"t2","reason":"unreadable"},{"test":"t3","reason":"unreadable"}]}), vec!["2 tests left out: their stored results cannot be read."]),
         "one_read_per_test_name" => (json!({"version":1,"tests":[{"test":"t1","file":"a","level":"zut","levels":["zut"],"result_id":"p1","outcome":"pass","time":0},{"test":"t1","file":"b","level":"zut","levels":["zut"],"result_id":"p1","outcome":"pass","time":0}],"not_known":[],"tests_not_known":[]}), vec![]),
@@ -201,7 +201,7 @@ cases! {
     no_level_argument_keeps_placed_test: "no_level_argument",
     pass_then_skipped: "pass_then_skipped",
     pass_then_skipped_text: "pass_then_skipped_text",
-    pass_then_legacy_skip: "pass_then_legacy_skip",
+    pass_then_error_with_skip_text: "pass_then_error_with_skip_text",
     pass_then_real_error: "pass_then_real_error",
     only_skip: "only_skip",
     unreadable_only: "unreadable",
