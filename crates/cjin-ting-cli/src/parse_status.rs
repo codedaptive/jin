@@ -1,4 +1,4 @@
-use crate::{not_read_in_time::not_read_in_time, parse_not_yet::parse_not_yet, preview::preview, required_fields::required_fields, too_old::too_old};
+use crate::{not_read_in_time::not_read_in_time, parse_not_yet::parse_not_yet, preview::preview, required_fields::required_fields, status_keys::status_keys, too_old::too_old};
 use cjin_ting::{NotReady, NotYetWhy};
 use serde_json::Value;
 
@@ -19,6 +19,9 @@ pub(crate) fn parse_status(code: Option<i32>, stdout: &str, stderr: &str) -> Res
     let status: Value = serde_json::from_str(stdout).map_err(|_| NotReady::PlainText(preview(stdout).into()))?;
     if status["initialized"] == false {
         return Err(NotReady::NoIndex);
+    }
+    if let Some(answer) = status_keys(&status) {
+        return Err(answer);
     }
     readiness(&status, stdout)
 }

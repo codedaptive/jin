@@ -4,7 +4,10 @@ mod cli_ting;
 mod ensure_sync;
 mod from_env;
 mod grep_names;
+mod in_flight;
+mod incomplete_index;
 mod later;
+mod list_tests;
 mod must_end;
 mod named;
 mod new;
@@ -24,6 +27,7 @@ mod required_fields;
 mod run;
 mod start_sync;
 mod status;
+mod status_keys;
 mod told_to_stop;
 mod too_old;
 mod wait_for_call;
@@ -32,6 +36,9 @@ mod watch_sync;
 
 #[cfg(test)]
 mod ensure_sync_tests;
+
+#[cfg(test)]
+mod incomplete_index_tests;
 
 #[cfg(test)]
 mod new_tests;
@@ -59,6 +66,9 @@ mod preview_tests;
 
 #[cfg(test)]
 mod required_fields_tests;
+
+#[cfg(test)]
+mod status_keys_tests;
 
 #[cfg(test)]
 mod told_to_stop_tests;
