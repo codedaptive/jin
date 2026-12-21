@@ -69,7 +69,7 @@ impl Run<'_> {
         let bound = self.bound;
         let unbounded = |row: &Row| bound.rows.current(row);
         let (mut tests, _, ignored, mut refused) = cjin_discovery::discover_all(
-            &configs, &listings, &|kind| runners.runner(kind), &|roots| runners.prebuild(roots), &current, &unbounded,
+            &configs, &listings, &|kind| runners.runner(kind), &|roots, end| runners.prebuild(roots, end), &current, &unbounded,
             world.store, world.config.limits.build,
         )?;
         for (_, message) in &refused.faulted {

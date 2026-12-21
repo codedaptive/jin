@@ -1,7 +1,7 @@
 // codechi:test zit
 use cjin_cases::{RunnerConfig, TestCase, ToolFault};
 use cjin_discovery::discover_all;
-use cjin_runner::{Discovery, ListingError, RunError, Runner, TestRun};
+use cjin_runner::{Discovery, ListingCall, ListingError, RunError, Runner, TestRun};
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 use std::time::Duration;
@@ -10,8 +10,8 @@ use store_memory::Memory;
 struct Fake(Mutex<Vec<String>>);
 
 impl Runner for Fake {
-    fn list(&self, _: &RunnerConfig, root: &str) -> Result<Discovery, ListingError> {
-        self.0.lock().unwrap().push(root.into());
+    fn list(&self, call: &ListingCall) -> Result<Discovery, ListingError> {
+        self.0.lock().unwrap().push(call.root.into());
         Ok(Discovery { tests: vec![], ignored: vec![], rows: vec![], needs_features: vec![], needs_features_folders: Default::default() })
     }
 
@@ -38,7 +38,7 @@ fn a_root_split_into_targets_shares_one_listing_deadline() {
         &configs,
         &listings,
         &|_| &runner,
-        &|_| {},
+        &|_, _| {},
         &|_| "1".into(),
         &|_| "1".into(),
         &db,

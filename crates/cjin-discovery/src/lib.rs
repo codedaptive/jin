@@ -1,3 +1,4 @@
+mod build_end;
 mod discover_all;
 mod gone_files;
 mod gone_tests;

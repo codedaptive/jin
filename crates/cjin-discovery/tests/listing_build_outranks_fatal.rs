@@ -1,14 +1,14 @@
 // codechi:test zut
 use cjin_cases::{RunnerConfig, TestCase};
 use cjin_discovery::discover_all;
-use cjin_runner::{Discovery, ListingError, RunError, Runner, TestRun};
+use cjin_runner::{Discovery, ListingCall, ListingError, RunError, Runner, TestRun};
 use store_memory::Memory;
 
 struct Fake;
 
 impl Runner for Fake {
-    fn list(&self, _: &RunnerConfig, root: &str) -> Result<Discovery, ListingError> {
-        let error = match root {
+    fn list(&self, call: &ListingCall) -> Result<Discovery, ListingError> {
+        let error = match call.root {
             "a" => "a is a root of runner s, but holds no Package.swift.",
             "b" => "1:b does not compile\nerror[E0425]: cannot find value `x`",
             _ => unreachable!(),
@@ -33,7 +33,7 @@ fn listing_build_outranks_fatal() {
         ([swift.clone(), cargo.clone()], ["s:a", "r:b"]),
         ([cargo, swift], ["r:b", "s:a"]),
     ] {
-        let (_, _, _, refused) = discover_all(&configs, &Default::default(), &|_| &Fake, &|_| {}, &|_| "fixed".into(), &|_| "fixed".into(), &Memory::default(), std::time::Duration::from_secs(360)).unwrap();
+        let (_, _, _, refused) = discover_all(&configs, &Default::default(), &|_| &Fake, &|_, _| {}, &|_| "fixed".into(), &|_| "fixed".into(), &Memory::default(), std::time::Duration::from_secs(360)).unwrap();
         assert_eq!(refused.fatal.as_deref(), Some("1:b does not compile\nerror[E0425]: cannot find value `x`"), "{failed:?}");
         assert_eq!(refused.faulted, [(
             "s:a".into(),

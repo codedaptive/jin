@@ -1,7 +1,7 @@
 // codechi:test zut
 use cjin_cases::{RunnerConfig, TestCase};
 use cjin_discovery::discover_all;
-use cjin_runner::{Discovery, ListingError, RunError, Runner, TestRun};
+use cjin_runner::{Discovery, ListingCall, ListingError, RunError, Runner, TestRun};
 use cjin_store::Inventories;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use store_memory::Memory;
@@ -11,13 +11,13 @@ const STOP: &str = "swift listing was stopped at the bound --within gave this in
 struct Fake(AtomicUsize, bool);
 
 impl Runner for Fake {
-    fn list(&self, _: &RunnerConfig, root: &str) -> Result<Discovery, ListingError> {
+    fn list(&self, call: &ListingCall) -> Result<Discovery, ListingError> {
         self.0.fetch_add(1, Ordering::SeqCst);
-        match root {
+        match call.root {
             "a" if self.1 => Err(ListingError::Pending { message: STOP.into(), tracer_fault: false, tests: vec![] }),
             "a" => Ok(Discovery { tests: vec!["s:a/Tests/Example.swift::Example/test".into()], ignored: vec![], rows: vec![], needs_features: vec![], needs_features_folders: Default::default() }),
             "b" => Err(ListingError::Pending { message: STOP.into(), tracer_fault: false, tests: vec![] }),
-            _ => panic!("unexpected listing of {root}"),
+            _ => panic!("unexpected listing of {}", call.root),
         }
     }
 
@@ -35,7 +35,7 @@ fn last_listing_ended_at_bound_is_a_stop() {
     let db = Memory::default();
     let configs = [RunnerConfig { name: "s".into(), kind: "swift".into(), roots: vec!["a".into(), "b".into()], program: None }];
     let runner = Fake(AtomicUsize::new(0), false);
-    let result = discover_all(&configs, &Default::default(), &|_| &runner, &|_| {}, &|_| "1".into(), &|_| "1".into(), &db, std::time::Duration::from_secs(360));
+    let result = discover_all(&configs, &Default::default(), &|_| &runner, &|_, _| {}, &|_| "1".into(), &|_| "1".into(), &db, std::time::Duration::from_secs(360));
     assert!(result.is_ok(), "expected discovery to preserve the stop, got {result:?}");
     assert_eq!(runner.0.load(Ordering::SeqCst), 2);
     let (_, _, _, refused) = result.unwrap();
@@ -50,7 +50,7 @@ fn rework3_first_listing_ended_at_bound_names_the_cut_root() {
     let db = Memory::default();
     let configs = [RunnerConfig { name: "s".into(), kind: "swift".into(), roots: vec!["a".into(), "b".into()], program: None }];
     let runner = Fake(AtomicUsize::new(0), true);
-    let result = discover_all(&configs, &Default::default(), &|_| &runner, &|_| {}, &|_| "1".into(), &|_| "1".into(), &db, std::time::Duration::from_secs(360));
+    let result = discover_all(&configs, &Default::default(), &|_| &runner, &|_, _| {}, &|_| "1".into(), &|_| "1".into(), &db, std::time::Duration::from_secs(360));
     assert!(result.is_ok(), "expected discovery to preserve the stop, got {result:?}");
     assert_eq!(runner.0.load(Ordering::SeqCst), 1);
     let (_, _, _, refused) = result.unwrap();

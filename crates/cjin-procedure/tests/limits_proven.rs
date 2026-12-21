@@ -11,5 +11,5 @@ fn proven_applies_configured_limits() {
     repo.limits = Some(Limits { test: Duration::from_secs(91), build: Duration::from_secs(840) });
     let (_, result) = repo.proven("zut", None);
     assert_eq!(cjin_runner::test_deadline(), Duration::from_secs(91), "proven result: {:?}", result);
-    assert_eq!(cjin_runner::build_limit(), (Duration::from_secs(840), false));
+    assert_eq!(cjin_runner::build_limit(None), (Duration::from_secs(840), false));
 }
