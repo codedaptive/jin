@@ -36,8 +36,5 @@ fn unkept_run_counts_in_rows_with_pending() {
     assert_eq!(report.pending.len(), 1, "{}", report.text());
     assert_eq!(report.remaining, 1, "{}", report.text());
     assert_eq!(report.remaining, report.pending.len());
-    let skipped = report.ran.iter().filter(|run| run.outcome == "skipped").count();
-    let rows = report.answered.len() + report.ran.len() + report.pending.len();
-    assert_eq!(rows, 2);
-    assert_eq!(rows, report.answered.len() + (report.ran.len() - skipped) + skipped + report.remaining);
+    assert_eq!(report.answered.len() + report.ran.len() + report.remaining, 2);
 }
