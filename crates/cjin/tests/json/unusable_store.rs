@@ -27,7 +27,9 @@ macro_rules! unusable_store_cases {
                 let ting = fixture.0.join("ccting");
                 fs::write(&ting, r#"#!/bin/sh
 case "$1" in
-  --version) echo "1.0.1 (fixture)" ;;
+  status) echo '{"initialized":true,"version":"1.1.4","rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0},"pendingChanges":{"added":0,"modified":0,"removed":0}}' ;;
+  checkpoint) echo '{"fresh":true,"pending":0}' ;;
+  --version) echo "1.1.4 (fixture)" ;;
   tests) echo '{"tests":[]}' ;;
   affected) cat >/dev/null; echo '{"affectedTests":[],"testLevels":{},"uncertainTests":[],"completeness":{"complete":true,"reasons":[]},"staleFiles":[]}' ;;
   *) exit 2 ;;
@@ -38,11 +40,16 @@ esac
                 let stderr = String::from_utf8_lossy(&out.stderr);
                 assert_eq!(out.status.code(), Some($exit), "{out:?}");
                 let diagnostics: Vec<_> = stderr.lines().filter(|line| line.contains(&*path.to_string_lossy())).collect();
-                assert_eq!(diagnostics.len(), 1, "{stderr}");
-                assert!(diagnostics[0].contains("newer"), "{stderr}");
-                assert_eq!(diagnostics[0].contains("run fresh"), stringify!($name) == "prove_plan", "{stderr}");
-                assert!(!diagnostics[0].contains("runs fresh"), "{stderr}");
-                assert!(diagnostics[0].contains(&format!("): {}, and this call saves nothing to it.", $meaning)), "{stderr}");
+                if stringify!($name) == "prove_plan" {
+                    assert_eq!(diagnostics.iter().filter(|line| line.contains($meaning) && line.contains("newer")).count(), 1, "{stderr}");
+                    assert_eq!(stderr.lines().last(), Some("tool fault: store-not-ready; slower path: the same command once ready"), "{stderr}");
+                } else {
+                    assert_eq!(diagnostics.len(), 1, "{stderr}");
+                    assert!(diagnostics[0].contains("newer"), "{stderr}");
+                    assert!(!diagnostics[0].contains("run fresh"), "{stderr}");
+                    assert!(!diagnostics[0].contains("runs fresh"), "{stderr}");
+                    assert!(diagnostics[0].contains(&format!("): {}, and this call saves nothing to it.", $meaning)), "{stderr}");
+                }
                 if stringify!($name) == "tests_for" {
                     assert!(out.stdout.is_empty(), "{out:?}");
                     assert_eq!(stderr.lines().filter(|line| *line == "1 file left out because Jin could not use its store; the same command checks it again").count(), 1, "{stderr}");
@@ -64,7 +71,7 @@ unusable_store_cases! {
     tests_for: (["tests-for", "crates/cjin/Cargo.toml"].as_slice(), 0, ZONELESS, "it cannot name the tests the store records for these files"),
     tests_for_json: (["tests-for", "crates/cjin/Cargo.toml", "--json"].as_slice(), 0, ZONELESS, "it cannot name the tests the store records for these files"),
     proven: (["proven", "--level", "zut"].as_slice(), 1, ZONELESS, "it cannot answer from the receipts the store holds"),
-    prove_plan: (["prove", "--level", "zut", "--plan", "--full", "--because", "x", "--zone", "store"].as_slice(), 0, STORE_ZONE, "the tests it would have answered for run fresh"),
+    prove_plan: (["prove", "--level", "zut", "--plan", "--zone", "store"].as_slice(), 4, STORE_ZONE, "store not ready, nothing run:"),
     forget: (["forget", "p:missing", "--because", "x"].as_slice(), 0, ZONELESS, "it cannot clear the results the store holds"),
     init: (["init", "--undeclared"].as_slice(), 0, ZONELESS, "it cannot keep the test listings it made"),
 }

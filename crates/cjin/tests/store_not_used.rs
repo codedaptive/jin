@@ -1,4 +1,4 @@
-// codechi:test rit
+// codechi:test zit
 #![cfg(unix)]
 
 #[path = "support/scratch_ting.rs"]
@@ -9,7 +9,7 @@ use scratch_ting::ScratchTing;
 use std::{fs, os::unix::fs::PermissionsExt, process::Command};
 
 #[test]
-fn a_database_jin_cannot_open_sends_prove_wide() {
+fn a_database_jin_cannot_open_stops_prove_before_launch() {
     let dir = tempfile::tempdir().unwrap();
     let top = dir.path();
     let ting = ScratchTing::new();
@@ -38,7 +38,9 @@ fn a_database_jin_cannot_open_sends_prove_wide() {
     let fake = ting.wrapper().with_file_name("ccting-fake");
     fs::write(&fake, r##"#!/bin/sh
 case "$1" in
-  --version) echo "1.0.1 (fixture)" ;;
+  status) echo '{"initialized":true,"version":"1.1.4","rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0},"pendingChanges":{"added":0,"modified":0,"removed":0}}' ;;
+  checkpoint) echo '{"fresh":true,"pending":0}' ;;
+  --version) echo "1.1.4 (fixture)" ;;
   tests) echo '{"tests":[]}' ;;
   affected) cat >/dev/null; echo '{"affectedTests":[],"testLevels":{},"uncertainTests":[],"completeness":{"complete":true,"reasons":[]},"staleFiles":[]}' ;;
   *) exit 2 ;;
@@ -51,13 +53,12 @@ esac
     let stdout = String::from_utf8_lossy(&out.stdout);
     let stderr = String::from_utf8_lossy(&out.stderr);
     let open = format!("the database {} has schema {}, newer than this program's {}; install the newer program", path.display(), version + 1, version);
-    let reason = format!("full set, store not used: {open}");
-    let named = format!("({open})");
-    assert_eq!(out.status.code(), Some(1), "stdout: {stdout}\nstderr: {stderr}");
-    assert_eq!(stderr.lines().filter(|line| line.contains(&named) && line.contains("cannot use its store")).count(), 1, "{stderr}");
+    assert_eq!(out.status.code(), Some(4), "stdout: {stdout}\nstderr: {stderr}");
+    assert!(stderr.contains(&format!("store not ready, nothing run: {open}")), "{stderr}");
+    assert_eq!(stderr.lines().last(), Some("tool fault: store-not-ready; slower path: the same command once ready"), "{stderr}");
+    assert_eq!(stderr.matches("cannot use its store").count(), 1, "{stderr}");
     assert!(!stdout.contains("cannot use its store"), "{stdout}");
-    assert!(stdout.contains("test_fail"), "{stdout}");
-    assert!(stdout.lines().filter(|line| !line.trim().is_empty()).last().unwrap().contains(&reason), "{stdout}");
-    assert!(stderr.lines().any(|line| line.contains("size:") && line.contains(&reason)), "{stderr}");
+    assert!(!stdout.contains("test_fail"), "{stdout}");
+    assert!(!stdout.contains("full set") && !stderr.contains("full set"), "{stdout} {stderr}");
     assert_eq!(fs::read(&path).unwrap(), before);
 }

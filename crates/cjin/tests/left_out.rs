@@ -24,10 +24,16 @@ fn cargo_build_listing_a_sparse_folder_gives_no_result_on_either_proof() {
         let matches = report["left_out"].as_array().into_iter().flatten().filter(|entry| {
             entry["path"] == "zone/left" && entry["test"] == "rs:crates/a/test/value::one"
         }).count();
-        eprintln!("proof {proof}: {} {report}", out.status);
-        if !out.status.success() || report["exit"] != 0 || report["ran"] != 0 || matches != 1 {
+        if out.status.code() != Some(4) || report["exit"] != 4 || report["ran"] != 0 || matches != 1
+            || report["fault"]["reason"] != "left-out"
+            || report["fault"]["slower_path"] != "prove in a folder that holds it: zone/left" {
             failures.push(format!("proof {proof}: {} {report}", out.status));
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+    let out = ting.cjin().current_dir(top).env("CARGO_TARGET_DIR", top.join("target"))
+        .args(["prove", "--level", "zut"]).output().unwrap();
+    assert_eq!(out.status.code(), Some(4), "{out:?}");
+    assert_eq!(String::from_utf8_lossy(&out.stdout).lines().last(),
+        Some("tool fault: left-out; slower path: prove in a folder that holds it: zone/left"), "{out:?}");
 }
