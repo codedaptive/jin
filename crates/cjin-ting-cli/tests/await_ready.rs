@@ -58,3 +58,31 @@ fn missing_program_is_reported() {
     let ting = CliTing::new(dir.path().join("no-such-ccting"), dir.path());
     assert_eq!(ting.await_ready(Instant::now() + Duration::from_secs(5)), Err(NotReady::Missing));
 }
+
+#[test]
+fn a_silent_first_ask_is_retried_then_ready() {
+    let dir = tempfile::tempdir().unwrap();
+    let ting = scripted_ting(dir.path(), r#"
+[ "$1" = status ] || exit 9
+if [ ! -f "$DIR/asked" ]; then
+    touch "$DIR/asked"
+    exec sleep 5
+fi
+echo '{"initialized":true,"version":"1.1.2","pendingChanges":{"added":0,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0}}'
+"#).with_ready_bound(Duration::from_secs(1));
+    assert_eq!(ting.await_ready(Instant::now() + Duration::from_secs(15)), Ok(()));
+}
+
+#[test]
+fn an_ask_never_runs_past_until() {
+    let dir = tempfile::tempdir().unwrap();
+    let ting = scripted_ting(dir.path(), r#"
+[ "$1" = status ] || exit 9
+exec sleep 30
+"#).with_ready_bound(Duration::from_secs(30));
+    let until = Instant::now() + Duration::from_secs(2);
+    let answer = ting.await_ready(until);
+    let returned = Instant::now();
+    assert_eq!(answer, Err(NotReady::Silent(2)));
+    assert!(returned <= until + Duration::from_millis(1500), "returned {:?} after deadline", returned.duration_since(until));
+}
