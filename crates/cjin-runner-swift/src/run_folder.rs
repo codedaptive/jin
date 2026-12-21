@@ -31,9 +31,7 @@ impl RunFolder {
         }
         Some(Self { path, lock, _held: held })
     }
-
-    pub(crate) fn close(self) {
-        let _ = fs::remove_dir_all(self.path);
-        let _ = fs::remove_file(self.lock);
-    }
 }
+
+#[path = "run_folder_close.rs"]
+mod close;

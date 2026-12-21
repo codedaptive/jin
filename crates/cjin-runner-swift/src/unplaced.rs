@@ -1,6 +1,6 @@
 use super::{Place, TestBuilds};
 
-pub(crate) const UNPLACED: &str = "swift: Jin could not place its test builds in this folder (in its own .git folder, or in a .build that git ignores), so it built them in its state folder, outside the folder.";
+const UNPLACED: &str = "swift: Jin could not place its test builds in this folder (in its own .git folder, or in a .build that git ignores), so it built them in its state folder, outside the folder.";
 
 impl TestBuilds {
     pub fn unplaced(&self) -> Option<&'static str> {

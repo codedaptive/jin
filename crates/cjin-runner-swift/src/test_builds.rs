@@ -30,13 +30,12 @@ mod sweep_runs;
 #[path = "unplaced.rs"]
 mod unplaced;
 
-#[derive(Default)]
-enum Place {
-    #[default]
-    Undecided,
-    Run(run_folder::RunFolder),
-    State,
-}
+#[path = "placed.rs"]
+mod placed;
+#[path = "key_folder.rs"]
+mod key_folder;
+
+use placed::Place;
 
 struct Slot {
     path: PathBuf,

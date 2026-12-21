@@ -12,7 +12,7 @@ fn git(top: &Path, args: &[&str]) -> String {
     String::from_utf8(output.stdout).unwrap().trim().to_string()
 }
 
-fn run_from_checkout(worktree: bool) {
+fn run_from_checkout(worktree: bool, ignored: bool) {
     let tmp = tempfile::tempdir().unwrap();
     let home = tmp.path().canonicalize().unwrap();
     let first = home.join("first");
@@ -43,7 +43,7 @@ final class FinderTests: XCTestCase {
         fs::create_dir_all(first.join(path).parent().unwrap()).unwrap();
         fs::write(first.join(path), text).unwrap();
     }
-    if worktree { fs::write(first.join(".gitignore"), ".build/\n").unwrap(); }
+    if ignored { fs::write(first.join(".gitignore"), ".build/\n").unwrap(); }
     git(&first, &["init", "-q"]);
     git(&first, &["add", "."]);
     git(&first, &["-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "sample"]);
@@ -67,6 +67,15 @@ final class FinderTests: XCTestCase {
     let id = "r:sample/Tests/FinderTests/FinderTests.swift::FinderTests.FinderTests/testFindMarker";
     let listing = runner.list(&runner_config, "sample").unwrap();
     assert!(listing.tests.iter().any(|test| test == id), "{:?}", listing.tests);
+    let count = runner.notes().iter().filter(|n| n.starts_with("swift: Jin could not place")).count();
+    if worktree && !ignored {
+        assert_eq!(count, 1);
+        assert!(state.join("swift/work").is_dir());
+        drop(runner);
+        assert_eq!(git(&top, &["status", "--porcelain"]), "");
+        return;
+    }
+    assert_eq!(count, 0);
     let case = TestCase::parse(id, &runner_config).unwrap();
     let result = runner.run(&case).unwrap();
     assert_passed(&result);
@@ -79,7 +88,10 @@ final class FinderTests: XCTestCase {
 }
 
 #[test]
-fn swift_finds_checkout_from_git_directory_build() { run_from_checkout(false); }
+fn swift_finds_checkout_from_git_directory_build() { run_from_checkout(false, false); }
 
 #[test]
-fn swift_finds_checkout_from_ignored_worktree_build() { run_from_checkout(true); }
+fn swift_finds_checkout_from_ignored_worktree_build() { run_from_checkout(true, true); }
+
+#[test]
+fn swift_says_once_when_it_cannot_place_the_build_in_the_checkout() { run_from_checkout(true, false); }

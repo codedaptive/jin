@@ -7,6 +7,7 @@ impl Swift<'_> {
         let mut record = Record {
             manifest: crate::manifest_hash(self.ctx.evaluator.top(), &package.root),
             resolved: std::fs::read(pins).map(|bytes| cjin_rows::program_hash(&bytes)).unwrap_or_default(),
+            products: package.products.iter().cloned().collect(),
             ..Default::default()
         };
         for target in &package.targets {

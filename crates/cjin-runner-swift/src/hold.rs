@@ -1,6 +1,6 @@
-use super::{Place, Slot, TestBuilds, run_folder::RunFolder};
+use super::{Slot, TestBuilds};
 use crate::package_name::package_name;
-use crate::{folder_key::folder_key, shown, started_line::started_line, sweep_gone::sweep_gone};
+use crate::{shown, started_line::started_line, sweep_gone::sweep_gone};
 use cjin_runner::{FILLING, HeldLock};
 use std::{fs, io, path::{Path, PathBuf}};
 
@@ -21,19 +21,6 @@ impl TestBuilds {
         let started = started_line(shown(root), self.base.as_deref(), origin.as_ref().map(|r| r.commit.as_str()), empty);
         slots.insert(root.into(), Slot { path: path.clone(), _lock: lock, started, origin, pending: None });
         Ok(path)
-    }
-
-    fn key_folder(&self, work: &Path) -> Result<PathBuf, String> {
-        let mut place = self.place.lock().unwrap_or_else(|e| e.into_inner());
-        if matches!(*place, Place::Undecided) {
-            *place = RunFolder::open(&self.top).map_or(Place::State, Place::Run);
-        }
-        if let Place::Run(run) = &*place { return Ok(run.path.clone()); }
-        let key = work.join(folder_key(&self.top));
-        let error = |e: io::Error| format!("4:{}: {e}", key.display());
-        fs::create_dir_all(&key).map_err(error)?;
-        fs::write(key.join(".cjin-folder"), self.top.to_string_lossy().as_bytes()).map_err(error)?;
-        Ok(key)
     }
 }
 

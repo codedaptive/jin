@@ -1,5 +1,5 @@
-pub(crate) fn linked(entry: &str, folder: bool, target: &str, module: &str) -> bool {
-    (!folder && (entry == target || entry == module))
+pub(crate) fn linked(entry: &str, folder: bool, names: &[String]) -> bool {
+    (!folder && names.iter().any(|n| n == entry))
         || entry.ends_with("PackageTests.xctest")
         || entry.ends_with("PackageTests.product")
 }
