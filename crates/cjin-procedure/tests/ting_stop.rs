@@ -51,3 +51,14 @@ fn unchanged_zone_reach_stops_before_repo_proof_launches() {
     assert!(report.ran.is_empty(), "{}", report.text());
     assert_eq!(result.unwrap_err(), "4:Ting not ready, nothing run: Ting's index is incomplete: partial\ntool fault: ting-not-ready; slower path: the same command once ready");
 }
+
+#[test]
+fn incomplete_reach_without_reasons_stops() {
+    let mut repo = Repo::new();
+    repo.edit("a/src.py", "2");
+    repo.incomplete = true;
+    let (report, result) = repo.prove("zut", Some("a"), false, false);
+    assert!(report.ran.is_empty(), "{}", report.text());
+    assert!(repo.runs_seen.lock().unwrap().is_empty());
+    assert_eq!(result.unwrap_err(), "4:Ting not ready, nothing run: Ting's index is incomplete: its answer was not complete\ntool fault: ting-not-ready; slower path: the same command once ready");
+}

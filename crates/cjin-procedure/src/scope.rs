@@ -279,6 +279,9 @@ impl Scope {
         if let Some(reason) = reach.not_ready(&self.left_out) {
             return Err(format!("{TING}{reason}"));
         }
+        if !reach.complete && reach.notes.is_empty() {
+            return Err(format!("{TING}{}", cjin_ting::NotReady::Incomplete("its answer was not complete".into())));
+        }
         Ok(reach)
     }
 

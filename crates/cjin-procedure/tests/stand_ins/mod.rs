@@ -43,6 +43,7 @@ pub struct Repo {
     pub later_calls: AtomicUsize,
     pub ting_fails: Option<(Question, cjin_ting::TingError)>,
     pub stale: Vec<String>,
+    pub incomplete: bool,
     pub ignored: Vec<String>,
     pub bounded: Vec<String>,
     pub include_ignored: bool,
@@ -135,7 +136,7 @@ impl Repo {
             later_calls: AtomicUsize::new(0),
             ting_fails: None, blobs: BTreeMap::new(),
             ignored: Vec::new(), bounded: Vec::new(), include_ignored: false,
-            base: states.clone(), states, undeclared: Vec::new(), declared: Vec::new(), needs_features_folders: BTreeMap::new(), reaches, passages: BTreeMap::new(), notes: Vec::new(), stale: Vec::new(), outcomes,
+            base: states.clone(), states, undeclared: Vec::new(), declared: Vec::new(), needs_features_folders: BTreeMap::new(), reaches, passages: BTreeMap::new(), notes: Vec::new(), stale: Vec::new(), incomplete: false, outcomes,
             pass_first: Vec::new(), runs_seen: Mutex::default(),
             reasons: BTreeMap::new(), outputs: BTreeMap::new(), errors: BTreeMap::new(),
             reads: BTreeMap::new(), silent: Vec::new(), inline: BTreeMap::new(), uncertain: Vec::new(), failing: Vec::new(), failing_with: BTreeMap::new(), failing_traced: BTreeMap::new(), broken: Vec::new(), faulting: Vec::new(), stopping: Vec::new(),
@@ -252,7 +253,7 @@ impl Repo {
         let reaches = self.reaches.iter().map(|(file, tests)| {
             let tests: BTreeMap<String, Option<String>> = tests.iter().map(|t| (t.clone(), level_of(t))).collect();
             let uncertain = self.uncertain.iter().filter(|u| tests.contains_key(*u)).cloned().collect();
-            (file.clone(), Reach { tests, uncertain, notes: self.notes.clone(), stale: self.stale.clone(), ..Reach::default() })
+            (file.clone(), Reach { tests, uncertain, notes: self.notes.clone(), stale: self.stale.clone(), complete: !self.incomplete, ..Reach::default() })
         }).collect();
         let ting = TestTing {
             inner: ting_fake::Fake { files, reaches, passages: self.passages.clone(), declarations: BTreeMap::new() },
