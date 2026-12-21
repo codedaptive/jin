@@ -15,6 +15,7 @@ mod prune_all;
 mod prune_listings;
 mod prune_receipts;
 mod receipts;
+mod receipt_commits_of;
 mod save_receipt_state;
 mod registrations;
 mod replaced;
@@ -41,6 +42,7 @@ struct State {
     seq: i64,
     calls: Vec<(i64, u32, i64)>,
     receipts: Vec<(String, Receipt)>,
+    receipt_commits: Vec<(String, String)>,
     receipt_envs: HashMap<String, CallerEnv>,
     receipt_digests: HashMap<String, String>,
     runs: BTreeMap<Key, Vec<Run>>,

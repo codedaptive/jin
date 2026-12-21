@@ -8,6 +8,7 @@ pub(super) fn delete_receipt(store: &dyn RowStore, id: &str) -> Result<(), DbErr
     store.delete("receipt_tests", &eq("receipt_tests", "receipt", id)).map_err(Db::kit)?;
     store.delete("receipt_children", &eq("receipt_children", "receipt", id)).map_err(Db::kit)?;
     store.delete("receipt_caller_env", &eq("receipt_caller_env", "receipt", id)).map_err(Db::kit)?;
+    store.delete("receipt_commits", &eq("receipt_commits", "receipt", id)).map_err(Db::kit)?;
     let which = super::predicates::all_eq("holds", &[("what", "receipt"), ("id", id)]);
     store.delete("holds", &which).map_err(Db::kit)?;
     Ok(())

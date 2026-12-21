@@ -33,7 +33,11 @@ pub(super) fn save_into(state: &mut State, runs: &[SavedRun], runner: &str, tool
         ));
         ids.push(id);
     }
-    for id in receipts::remove_standing_on(&mut state.receipts, &failed) {
+    let removed = receipts::remove_standing_on(&mut state.receipts, &failed);
+    if !removed.is_empty() {
+        state.receipt_commits.retain(|(id, _)| !removed.contains(id));
+    }
+    for id in removed {
         state.receipt_envs.remove(&id);
         state.receipt_digests.remove(&id);
     }

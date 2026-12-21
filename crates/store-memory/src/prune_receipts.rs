@@ -26,6 +26,7 @@ pub(super) fn prune_receipts(state: &mut State, live: &BTreeSet<String>) -> u64 
         count += u64::from(discard);
         !discard
     });
+    state.receipt_commits.retain(|(id, _)| !removed.contains(id));
     state.receipt_envs.retain(|id, _| !removed.contains(id));
     state.receipt_digests.retain(|id, _| !removed.contains(id));
     count

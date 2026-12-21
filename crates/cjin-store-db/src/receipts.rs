@@ -6,15 +6,23 @@ use cjin_store::{CallerEnv, Receipt, Receipts, States};
 
 impl Receipts for Database {
     fn save_receipt(&self, receipt: &Receipt) -> Result<String, String> {
-        self.save_receipt_rows(receipt, None, None)
+        self.save_receipt_rows(receipt, None, None, None)
     }
 
     fn save_receipt_with_caller_env(&self, receipt: &Receipt, env: &CallerEnv) -> Result<String, String> {
-        self.save_receipt_rows(receipt, Some(env), None)
+        self.save_receipt_with_commit(receipt, env, None)
+    }
+
+    fn save_receipt_with_commit(&self, receipt: &Receipt, env: &CallerEnv, commit: Option<&str>) -> Result<String, String> {
+        self.save_receipt_rows(receipt, Some(env), None, commit)
     }
 
     fn save_receipt_with_config(&self, receipt: &Receipt, env: &CallerEnv, config_digest: &str) -> Result<String, String> {
-        self.save_receipt_rows(receipt, Some(env), Some(config_digest))
+        self.save_receipt_rows(receipt, Some(env), Some(config_digest), None)
+    }
+
+    fn receipt_commits_of(&self, node: &str, level: &str) -> Result<Vec<(String, Option<String>)>, String> {
+        self.read_receipt_commits(node, level)
     }
 
     fn config_digest_of_receipt(&self, id: &str) -> Result<Option<String>, String> {

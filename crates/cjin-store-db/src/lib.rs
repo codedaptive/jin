@@ -19,6 +19,8 @@ mod read_receipt;
 mod read_caller_env;
 mod read_config_digest;
 mod save_receipt_rows;
+mod write_receipt_commit;
+mod read_receipt_commits;
 mod write_caller_env;
 mod write;
 mod write_guarded;

@@ -7,7 +7,7 @@ use cjin_store::{refused_caller_env, CallerEnv, Receipt};
 
 impl Database {
     pub(super) fn save_receipt_rows(
-        &self, receipt: &Receipt, env: Option<&CallerEnv>, digest: Option<&str>,
+        &self, receipt: &Receipt, env: Option<&CallerEnv>, digest: Option<&str>, commit: Option<&str>,
     ) -> Result<String, String> {
         self.ready()?;
         if let Some(why) = env.and_then(refused_caller_env) {
@@ -36,6 +36,9 @@ impl Database {
                 store.delete("receipt_caller_env",
                     &all_eq("receipt_caller_env", &[("receipt", &id), ("name", CONFIG_DIGEST)]),
                 ).map_err(Db::kit)?;
+            }
+            if let Some(commit) = commit {
+                super::write_receipt_commit::write_receipt_commit(store, &id, &receipt.node, &receipt.level, commit)?;
             }
             let found = store.query("receipts", Some(&eq("receipts", "id", &id)), &[], Some(1), None).map_err(Db::kit)?;
             if let Some(row) = found.first() {

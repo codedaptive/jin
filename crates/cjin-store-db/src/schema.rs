@@ -138,6 +138,8 @@ pub(super) fn schema(mode: ccsrv_db::OpenMode, version: i32) -> SchemaDeclaratio
     }
     if version >= super::CALLER_ENV {
         tables.push(t("receipt_caller_env", vec![C::text("receipt"), C::text("name"), C::text("value")], &["receipt", "name"]));
+        tables.push(t("receipt_commits", vec![C::text("receipt"), C::text("commit_id"), C::text("node"), C::text("level"), C::int("sequence")], &["receipt", "commit_id"]));
+        indices.push(index("receipt_commits_scope", "receipt_commits", &["node", "level", "sequence"]));
         migrations.push(Migration { from_version: 9, to_version: 10, operations: Vec::new() });
     }
     SchemaDeclaration::new("ccjin", version, tables).with_indices(indices).with_migrations(migrations)

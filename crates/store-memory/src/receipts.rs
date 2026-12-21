@@ -12,6 +12,10 @@ impl Receipts for Memory {
     }
 
     fn save_receipt_with_caller_env(&self, receipt: &Receipt, env: &CallerEnv) -> Result<String, String> {
+        self.save_receipt_with_commit(receipt, env, None)
+    }
+
+    fn save_receipt_with_commit(&self, receipt: &Receipt, env: &CallerEnv, commit: Option<&str>) -> Result<String, String> {
         self.access("save_receipt", false, |state| {
             if let Some(why) = refused_caller_env(env) {
                 return Err(why);
@@ -19,6 +23,11 @@ impl Receipts for Memory {
             let id = save_receipt_state(state, receipt)?;
             state.receipt_envs.insert(id.clone(), env.clone());
             state.receipt_digests.remove(&id);
+            if let Some(commit) = commit {
+                if !state.receipt_commits.iter().any(|(saved_id, saved_commit)| saved_id == &id && saved_commit == commit) {
+                    state.receipt_commits.push((id.clone(), commit.into()));
+                }
+            }
             Ok(id)
         })
     }
@@ -37,6 +46,12 @@ impl Receipts for Memory {
 
     fn config_digest_of_receipt(&self, id: &str) -> Result<Option<String>, String> {
         self.access("config_digest_of_receipt", true, |state| Ok(state.receipt_digests.get(id).cloned()))
+    }
+
+    fn receipt_commits_of(&self, node: &str, level: &str) -> Result<Vec<(String, Option<String>)>, String> {
+        self.access("receipt_commits_of", true, |state| {
+            Ok(super::receipt_commits_of::receipt_commits_of(state, node, level))
+        })
     }
 
     fn caller_env_of_receipt(&self, id: &str) -> Result<Option<CallerEnv>, String> {
