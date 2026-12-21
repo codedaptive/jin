@@ -18,10 +18,16 @@ impl Run<'_> {
             report.add_fault(fault.clone());
         }
         if crate::stopped::stopped(reason) {
-            let Some((fault, detail)) = listing else { return Err(error) };
+            let Some((fault, detail)) = listing else {
+                report.findings.push(reason.to_owned());
+                return Err(error);
+            };
             let message = detail.strip_suffix(&fault.line()).unwrap_or(&detail).trim_end();
             if !message.is_empty() {
                 report.findings.push(message.to_owned());
+            }
+            if crate::stop::Stop::of(reason) == Some(crate::stop::Stop::Bound) {
+                return Err(format!("{ting}\n{}", fault.line()));
             }
             return Err(ting);
         }
