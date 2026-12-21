@@ -90,6 +90,8 @@ fn reached_file_runs_unheld_sibling_of_held_test() {
     let (report, proved) = repo.prove("zut", Some("a"), false, false);
     proved.unwrap_or_else(|e| panic!("{e}: {}", report.text()));
     assert!(ran(&report).contains(&sibling), "{}", report.text());
+    assert!(!ran(&report).contains(&held), "{}", report.text());
+    assert!(!report.answered.iter().any(|(case, _)| case.id == held), "{}", report.text());
 }
 
 #[test]
@@ -114,8 +116,11 @@ macro_rules! proven_partial_cases {
             let (report, proven) = repo.proven("zut", Some("a"));
             proven.unwrap_or_else(|e| panic!("{e}: {}", report.text()));
             assert_eq!(report.exit, 1, "{}", report.text());
-            assert!(report.receipts.iter().any(|line| line.contains("1 test") && line.contains("holds")), "{}", report.text());
-            assert!(report.text().contains("not proven"), "{}", report.text());
+            assert!(
+                report.receipts.iter().any(|line| line.contains("(the tests it holds, 1 test)."))
+                    && report.findings.iter().any(|line| line.contains("its receipt holds 1 test; the rest are not proven")),
+                "{}", report.text()
+            );
             assert!(!report.receipts.iter().any(|line| line.contains("zone:a zut") && line.contains("holds (every test")), "{}", report.text());
         })+
     };
@@ -132,6 +137,75 @@ proven_partial_cases! {
         assert!(!receipt.complete && receipt.tests.len() == 1, "{}", report.text());
         repo
     },
+}
+
+#[test]
+fn incremental_proof_completes_receipt_when_all_listed_tests_hold() {
+    let mut repo = Repo::new();
+    let one = id("a/test_one.py");
+    let three = id("a/test_three.py");
+    repo.edit("a/src.py", "2");
+    let (first, proved) = repo.prove("zut", Some("a"), false, false);
+    proved.unwrap_or_else(|e| panic!("{e}: {}", first.text()));
+    let receipt = repo.store.latest_receipt("zone:a", "zut").unwrap().unwrap();
+    assert!(!receipt.complete && receipt.tests.iter().any(|t| t.test == one), "{}", first.text());
+    assert!(!receipt.tests.iter().any(|t| t.test == three), "{}", first.text());
+    repo.edit("a/test_three.py", "2");
+    let (report, proved) = repo.prove("zut", Some("a"), false, false);
+    proved.unwrap_or_else(|e| panic!("{e}: {}", report.text()));
+    assert!(ran(&report).contains(&three), "{}", report.text());
+    let receipt = repo.store.latest_receipt("zone:a", "zut").unwrap().unwrap();
+    assert!(receipt.tests.iter().any(|t| t.test == one), "{}", report.text());
+    assert!(receipt.tests.iter().any(|t| t.test == three), "{}", report.text());
+    assert!(receipt.complete, "{}", report.text());
+    let (report, proven) = repo.proven("zut", Some("a"));
+    proven.unwrap_or_else(|e| panic!("{e}: {}", report.text()));
+    assert_eq!(report.exit, 0, "{}", report.text());
+}
+
+#[test]
+fn partial_receipt_holds_reached_test_when_left_out_test_returns() {
+    let mut repo = repo_with_receipt(false, false);
+    let held = id("a/test_one.py");
+    let left_out = id("a/test_three.py");
+    let mut receipt = repo.store.latest_receipt("zone:a", "zut").unwrap().unwrap();
+    receipt.files.insert("a/test_three.py".into(), "-".into());
+    repo.store.save_receipt(&receipt).unwrap();
+    repo.reaches.get_mut("a/src.py").unwrap().push("a/test_three.py".into());
+    let (report, proved) = repo.prove("zut", Some("a"), false, false);
+    proved.unwrap_or_else(|e| panic!("{e}: {}", report.text()));
+    assert!(report.findings.iter().any(|line| line.contains("left out tests whose inputs its folder did not hold")), "{}", report.text());
+    assert!(ran(&report).contains(&left_out), "{}", report.text());
+    assert!(!ran(&report).contains(&held), "{}", report.text());
+    assert!(!report.answered.iter().any(|(case, _)| case.id == held), "{}", report.text());
+    let receipt = repo.store.latest_receipt("zone:a", "zut").unwrap().unwrap();
+    assert!(receipt.tests.iter().any(|t| t.test == held), "{}", report.text());
+}
+
+#[test]
+fn partial_receipt_holds_reached_test_when_ignored_test_is_asked() {
+    let mut repo = Repo::new();
+    let held = id("a/test_one.py");
+    let ignored = id("a/test_three.py");
+    repo.head = Some("x0".into());
+    repo.ignored.push(ignored.clone());
+    repo.listing_rows = true;
+    repo.edit("a/src.py", "2");
+    let (first, proved) = repo.prove("zut", Some("a"), false, false);
+    proved.unwrap_or_else(|e| panic!("{e}: {}", first.text()));
+    let receipt = repo.store.latest_receipt("zone:a", "zut").unwrap().unwrap();
+    assert!(!receipt.complete && receipt.tests.iter().any(|t| t.test == held), "{}", first.text());
+    assert!(!ran(&first).contains(&ignored), "{}", first.text());
+    repo.head = Some("c1".into());
+    repo.include_ignored = true;
+    let (report, proved) = repo.prove("zut", Some("a"), false, false);
+    proved.unwrap_or_else(|e| panic!("{e}: {}", report.text()));
+    assert!(report.findings.iter().any(|line| line.contains("ignored tests without a stored pass")), "{}", report.text());
+    assert!(ran(&report).contains(&ignored), "{}", report.text());
+    assert!(!ran(&report).contains(&held), "{}", report.text());
+    assert!(!report.answered.iter().any(|(case, _)| case.id == held), "{}", report.text());
+    let receipt = repo.store.latest_receipt("zone:a", "zut").unwrap().unwrap();
+    assert!(receipt.tests.iter().any(|t| t.test == held), "{}", report.text());
 }
 
 #[test]
