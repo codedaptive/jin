@@ -12,23 +12,29 @@ impl Run<'_> {
         }
         let Err(ting) = self.check_placement() else { return Err(error) };
         let reason = ting.strip_prefix(TING).unwrap_or(&ting);
+        let listing = (!error.starts_with("1:")).then(|| listing_fault(&error));
+        if let Some((fault, _)) = &listing {
+            report.add_fault(fault.clone());
+        }
         if crate::stopped::stopped(reason) {
             return Err(error);
         }
         let not_ready = ToolFault::new("ting-not-ready", "the same command once ready");
-        let named = format!("Ting not ready, nothing run: {reason}");
         report.add_fault(not_ready.clone());
-        if let Some(build) = error.strip_prefix("1:") {
-            return Err(format!("1:{build}\n{named}"));
+        let named = format!("Ting not ready, nothing run: {reason}");
+        match listing {
+            None => Err(format!("{error}\n{named}")),
+            Some((_, detail)) => Err(format!("4:{named}\n{}\n{detail}", not_ready.line())),
         }
-        let detail = error.split_once(':')
-            .filter(|(tag, _)| !tag.is_empty() && tag.bytes().all(|b| b.is_ascii_digit()))
-            .map_or(error.as_str(), |(_, detail)| detail);
-        let (listing, detail) = match ToolFault::from_text(detail) {
-            Some(fault) => (fault, detail.to_owned()),
-            None => (ToolFault::internal(), format!("{detail}\n{}", ToolFault::internal().line())),
-        };
-        report.add_fault(listing);
-        Err(format!("4:{detail}\n{named}\n{}", not_ready.line()))
+    }
+}
+
+fn listing_fault(error: &str) -> (ToolFault, String) {
+    let detail = error.split_once(':')
+        .filter(|(tag, _)| !tag.is_empty() && tag.bytes().all(|b| b.is_ascii_digit()))
+        .map_or(error, |(_, detail)| detail);
+    match ToolFault::from_text(detail) {
+        Some(fault) => (fault, detail.to_owned()),
+        None => (ToolFault::internal(), format!("{detail}\n{}", ToolFault::internal().line())),
     }
 }

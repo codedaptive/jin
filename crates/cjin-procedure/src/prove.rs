@@ -88,8 +88,9 @@ pub fn prove_within(world: &World, ask: &Ask, report: &mut Report, bound: &Bound
                 *report = Report::default();
                 attempt(world, &missing, bound, ask, true, report, &mut launched)
             } else {
-                Err(cjin_cases::ToolFault::new("ting-not-ready", "the same command once ready")
-                    .error(&format!("Ting not ready, nothing run: {reason}")))
+                let not_ready = cjin_cases::ToolFault::new("ting-not-ready", "the same command once ready");
+                report.add_fault(not_ready.clone());
+                Err(not_ready.error(&format!("Ting not ready, nothing run: {reason}")))
             }
         }
         other => other,
