@@ -20,11 +20,11 @@ fn relists_only_changed_roots() {
     let configs = [RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["a".into(), "b".into()], program: None }];
     let runner = Fake { rows: vec![Row::new(WT, "b", "new")], ..Fake::default() };
     db.save_inventory_needing("r:a", "match", &[Row::new(WT, "a", "new")], &["r:a/unit/lib::one".into()], &[], Some(&Default::default())).unwrap();
-    let (tests, listed, _, _) = discover_all(&configs, &|_| &runner, &|roots| assert_eq!(roots, ["b"]), &|_| "new".into(), &|_| "new".into(), &db).unwrap();
+    let (tests, listed, _, _) = discover_all(&configs, &Default::default(), &|_| &runner, &|roots| assert_eq!(roots, ["b"]), &|_| "new".into(), &|_| "new".into(), &db, std::time::Duration::from_secs(360)).unwrap();
     assert_eq!(tests[0].id, "r:a/unit/lib::one");
     assert_eq!(listed, ["r:b"]);
     let (_, listed, _, _) =
-        discover_all(&configs, &|_| panic!("cached test listed"), &|roots| assert!(roots.is_empty()), &|_| "new".into(), &|_| "new".into(), &db).unwrap();
+        discover_all(&configs, &Default::default(), &|_| panic!("cached test listed"), &|roots| assert!(roots.is_empty()), &|_| "new".into(), &|_| "new".into(), &db, std::time::Duration::from_secs(360)).unwrap();
     assert!(listed.is_empty());
 }
 
@@ -39,7 +39,7 @@ fn unusable_store_lists_fresh() {
         ..Fake::default()
     };
     let (tests, listed, _, refused) =
-        discover_all(&configs, &|_| &runner, &|roots| assert_eq!(roots, ["a"]), &|_| "new".into(), &|_| "new".into(), &db).unwrap();
+        discover_all(&configs, &Default::default(), &|_| &runner, &|roots| assert_eq!(roots, ["a"]), &|_| "new".into(), &|_| "new".into(), &db, std::time::Duration::from_secs(360)).unwrap();
     assert_eq!(tests.iter().map(|test| test.id.as_str()).collect::<Vec<_>>(), ["r:a/unit/lib::one", "r:a/unit/lib::two"]);
     assert_eq!(listed, ["r:a"]);
     assert!(Unusable::of(refused.store.as_deref().unwrap()).is_some());
@@ -53,7 +53,7 @@ fn ignored_ids_survive_cached_discovery() {
     db.save_inventory_needing("r:a", "k", &[row.clone()], &[], &["r:a/unit/lib::skip".into()], Some(&Default::default())).unwrap();
     let runner = Fake { rows: vec![row], ignored: vec!["r:b/unit/lib::other".into()], ..Default::default() };
     for expected in [vec!["r:b"], vec![]] {
-        let (tests, listed, ignored, _) = discover_all(&configs, &|_| &runner, &|_| {}, &|r| r.hash.clone(), &|r| r.hash.clone(), &db).unwrap();
+        let (tests, listed, ignored, _) = discover_all(&configs, &Default::default(), &|_| &runner, &|_| {}, &|r| r.hash.clone(), &|r| r.hash.clone(), &db, std::time::Duration::from_secs(360)).unwrap();
         assert!(tests.is_empty());
         assert_eq!(listed, expected);
         assert_eq!(ignored, ["r:a/unit/lib::skip", "r:b/unit/lib::other"]);
@@ -86,7 +86,7 @@ fn failed_listing_keeps_its_error_after_the_test_of_a_deleted_file() {
          "4:build failed: missing feature\ntool fault: internal; slower path: the tests run by their own tool, without Jin"),
     ] {
         let runner = Fake { listing_error: Some(cjin_runner::ListingError::Fatal(listed.into())), ..Default::default() };
-        let (_, _, _, refused) = discover_all(&configs, &|_| &runner, &|_| {}, &|_| "-".into(), &|_| "-".into(), &db).unwrap();
+        let (_, _, _, refused) = discover_all(&configs, &Default::default(), &|_| &runner, &|_| {}, &|_| "-".into(), &|_| "-".into(), &db, std::time::Duration::from_secs(360)).unwrap();
         assert_eq!(refused.fatal.as_deref(), Some(fatal), "{name}");
         assert_eq!(refused.failed, ["r:p"], "{name}");
         assert_eq!(refused.messages, [format!("r:p: {listed}")], "{name}");
@@ -101,7 +101,7 @@ fn failed_listing_keeps_its_error_after_the_test_of_a_deleted_file() {
     ] {
         let db = Memory::default();
         let runner = Fake { listing_error: Some(cjin_runner::ListingError::Fatal(listed.into())), ..Default::default() };
-        let (_, _, _, refused) = discover_all(&configs, &|_| &runner, &|_| {}, &|_| "present".into(), &|_| "present".into(), &db).unwrap();
+        let (_, _, _, refused) = discover_all(&configs, &Default::default(), &|_| &runner, &|_| {}, &|_| "present".into(), &|_| "present".into(), &db, std::time::Duration::from_secs(360)).unwrap();
         assert_eq!(refused.fatal.as_deref(), Some(fatal), "{name}");
         assert_eq!(refused.messages, [message], "{name}");
     }
@@ -125,7 +125,7 @@ fn a_told_stop_during_a_listing_ends_the_call_as_the_stop() {
     };
     let runner = Fake { rows: vec![Row::new(WT, "b", "1")], ..Default::default() };
     let (_, _, _, refused) = discover_all(
-        &configs, &|kind| if kind == "swift" { &stopped } else { &runner }, &|_| {}, &|_| "1".into(), &|_| "1".into(), &db,
+        &configs, &Default::default(), &|kind| if kind == "swift" { &stopped } else { &runner }, &|_| {}, &|_| "1".into(), &|_| "1".into(), &db, std::time::Duration::from_secs(360),
     ).unwrap();
     assert_eq!(refused.stopped, Some(("s:a".to_string(), "swift package describe was stopped, with every process it started, because Jin was told to stop; it runs again on the next call.".to_string())));
     assert_eq!(refused.failed, ["s:a"]);
@@ -145,7 +145,7 @@ fn a_fault_leaves_prior_names_pending_and_does_not_block_another_source() {
     db.save_inventory("r:b", "match", &[Row::new(WT, "b", "now")], &["r:current".into()], &[]).unwrap();
     let error = cjin_runner::ListingError::Pending { message: "trace lost".into(), tracer_fault: true, tests: vec![] };
     let runner = Fake { listing_error: Some(error), ..Default::default() };
-    let (tests, listed, _, refused) = discover_all(&[config], &|_| &runner, &|_| {}, &|_| "now".into(), &|_| "now".into(), &db).unwrap();
+    let (tests, listed, _, refused) = discover_all(&[config], &Default::default(), &|_| &runner, &|_| {}, &|_| "now".into(), &|_| "now".into(), &db, std::time::Duration::from_secs(360)).unwrap();
     assert!(listed.is_empty());
     assert_eq!(tests.len(), 1);
     assert_eq!(tests[0].id, "r:current");

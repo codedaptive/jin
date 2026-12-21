@@ -1,4 +1,4 @@
-use crate::{gone_files::gone_files, gone_tests, keep_fatal::keep_fatal, listing_stop::listing_stop, matching_inventory};
+use crate::{gone_files::gone_files, gone_tests, keep_fatal::keep_fatal, listing_end::listing_end, listing_stop::listing_stop, matching_inventory};
 use crate::{unlisted_at_bound::unlisted_at_bound, unreached_roots::unreached_roots, MissingStore, Refused};
 use cjin_cases::{RunnerConfig, TestCase};
 use cjin_rows::{registration_key, Row};
@@ -6,20 +6,16 @@ use cjin_runner::{ListingError, Runner};
 use cjin_store::{Store, StoredInventory};
 
 pub fn discover_all<'a>(
-    configs: &[RunnerConfig],
-    select: &dyn Fn(&str) -> &'a dyn Runner,
-    prebuild: &dyn Fn(&[String]),
+    configs: &[RunnerConfig], listings: &std::collections::BTreeMap<String, String>,
+    select: &dyn Fn(&str) -> &'a dyn Runner, prebuild: &dyn Fn(&[String]),
     current: &dyn Fn(&Row) -> String, unbounded: &dyn Fn(&Row) -> String,
-    db: &(dyn Store + Sync),
+    db: &(dyn Store + Sync), build: std::time::Duration,
 ) -> Result<(Vec<TestCase>, Vec<String>, Vec<String>, Refused), String> {
     let missing = MissingStore::new(db);
     let db: &(dyn Store + Sync) = &missing;
-    let mut refused = Refused::default();
-    let mut tests = Vec::new();
+    let (mut refused, mut tests, mut relisted) = (Refused::default(), Vec::new(), Vec::new());
     let mut ignored = std::collections::BTreeSet::new();
-    let mut relisted = Vec::new();
-    let mut found_stored = std::collections::HashMap::new();
-    let mut to_build = Vec::new();
+    let (mut found_stored, mut to_build) = (std::collections::HashMap::new(), Vec::new());
     for runner in configs {
         for root in runner.roots.iter().map(|r| &r.path) {
             let source = format!("{}:{root}", runner.name);
@@ -32,7 +28,7 @@ pub fn discover_all<'a>(
     }
     prebuild(&to_build);
     let past_bound = || cjin_runner::deadline().is_some_and(|end| std::time::Instant::now() >= end);
-    let mut held = Vec::new();
+    let (mut held, mut listing_ends) = (Vec::new(), std::collections::BTreeMap::new());
     'walk: for runner in configs {
         for root in runner.roots.iter().map(|r| &r.path) {
             let source = format!("{}:{root}", runner.name);
@@ -52,6 +48,15 @@ pub fn discover_all<'a>(
                         record_stop(&mut refused, source, stop, None);
                         break 'walk;
                     }
+                    let listing_name = listings.get(&source).unwrap_or(&source);
+                    let _end = match listing_end(&mut listing_ends, listing_name, build, cjin_runner::deadline(), std::time::Instant::now()) {
+                        Ok(end) => end,
+                        Err(message) => {
+                            refused.failed.push(source.clone());
+                            refused.faulted.push((source, message));
+                            continue;
+                        }
+                    };
                     let listing = select(&runner.kind).list(runner, root);
                     let error = listing.as_ref().err().map(
                         |(ListingError::Pending { message, .. } | ListingError::Fatal(message))| message.as_str());
@@ -136,8 +141,7 @@ fn record_stop(refused: &mut Refused, source: String, message: String, root_mess
 }
 
 fn enclosing(root: &str) -> Vec<String> {
-    let mut out = Vec::new();
-    let mut at = root;
+    let (mut out, mut at) = (Vec::new(), root);
     while !at.is_empty() {
         at = at.rsplit_once('/').map_or("", |(up, _)| up);
         out.push(at.to_string());

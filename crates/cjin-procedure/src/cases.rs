@@ -42,9 +42,11 @@ impl Listed {
 impl Run<'_> {
     pub(crate) fn list(&mut self, selections: &[(String, String, &Selection)], report: &mut Report) -> Result<(), String> {
         let mut wanted: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+        let mut listings = BTreeMap::new();
         let mut wants: BTreeMap<(String, String), BTreeSet<String>> = BTreeMap::new();
         for (id, level, picked) in selections {
-            for (runner, _, target) in self.needed(id, picked)? {
+            for (runner, root, target) in self.needed(id, picked)? {
+                listings.insert(format!("{runner}:{target}"), format!("{runner}:{root}"));
                 wants.entry((id.clone(), level.clone())).or_default().insert(format!("{runner}:{target}"));
                 wanted.entry(runner).or_default().insert(target);
             }
@@ -67,7 +69,8 @@ impl Run<'_> {
         let bound = self.bound;
         let unbounded = |row: &Row| bound.rows.current(row);
         let (mut tests, _, ignored, mut refused) = cjin_discovery::discover_all(
-            &configs, &|kind| runners.runner(kind), &|roots| runners.prebuild(roots), &current, &unbounded, world.store,
+            &configs, &listings, &|kind| runners.runner(kind), &|roots| runners.prebuild(roots), &current, &unbounded,
+            world.store, world.config.limits.build,
         )?;
         for (_, message) in &refused.faulted {
             report.add_fault(cjin_cases::ToolFault::from_text(message).unwrap_or_else(cjin_cases::ToolFault::internal));
