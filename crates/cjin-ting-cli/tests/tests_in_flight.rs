@@ -60,6 +60,26 @@ esac
 }
 
 #[test]
+fn incomplete_tests_still_building_when_a_re_ask_runs_out() {
+    let dir = tempfile::tempdir().unwrap();
+    let ting = scripted_ting(dir.path(), r#"
+case "$1" in
+  --version) [ "$#" = 1 ] || exit 9; echo '1.1.6 (abc)' ;;
+  tests)
+    [ "$#" = 4 ] && [ "$2" = --json ] && [ "$3" = -p ] && [ "$4" = "$DIR" ] || exit 9
+    echo x >> "$DIR/tests-calls"
+    if [ "$(wc -l < "$DIR/tests-calls")" -gt 1 ]; then sleep 30; fi
+    echo '{"tests":[],"completeness":{"complete":false,"reasons":[{"kind":"incomplete-index","detail":"indexing files"}]}}' ;;
+  status) [ "$#" = 3 ] && [ "$2" = --json ] && [ "$3" = "$DIR" ] || exit 9; echo '{"indexBuild":"building","root":"/work","message":"building"}'; exit 75 ;;
+  *) exit 9 ;;
+esac
+"#).with_question_bound(Duration::from_secs(3));
+    let actual = ting.test_files();
+    assert_eq!(std::fs::read_to_string(dir.path().join("tests-calls")).unwrap().lines().count(), 2);
+    assert_eq!(actual, Err(TingError::NotReady(NotReady::NotYet(NotYetWhy::Building))));
+}
+
+#[test]
 fn incomplete_tests_answer_once_complete() {
     let dir = tempfile::tempdir().unwrap();
     let ting = scripted_ting(dir.path(), r#"
