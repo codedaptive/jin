@@ -187,7 +187,12 @@ fn partial_receipt_holds_reached_test_when_ignored_test_is_asked() {
     let mut repo = Repo::new();
     let held = id("a/test_one.py");
     let ignored = id("a/test_three.py");
+    let unheld = id("a/test_four.py");
     repo.head = Some("x0".into());
+    repo.states.insert("a/test_four.py".into(), "1".into());
+    repo.base.insert("a/test_four.py".into(), "1".into());
+    repo.declared.push(("a/test_four.py".into(), "zut".into()));
+    repo.outcomes.insert(unheld.clone(), "pass".into());
     repo.ignored.push(ignored.clone());
     repo.listing_rows = true;
     repo.edit("a/src.py", "2");
@@ -195,6 +200,9 @@ fn partial_receipt_holds_reached_test_when_ignored_test_is_asked() {
     proved.unwrap_or_else(|e| panic!("{e}: {}", first.text()));
     let receipt = repo.store.latest_receipt("zone:a", "zut").unwrap().unwrap();
     assert!(!receipt.complete && receipt.tests.iter().any(|t| t.test == held), "{}", first.text());
+    assert!(!receipt.tests.iter().any(|t| t.test == unheld), "{}", first.text());
+    assert!(!ran(&first).contains(&unheld), "{}", first.text());
+    assert!(!first.answered.iter().any(|(case, _)| case.id == unheld), "{}", first.text());
     assert!(!ran(&first).contains(&ignored), "{}", first.text());
     repo.head = Some("c1".into());
     repo.include_ignored = true;
