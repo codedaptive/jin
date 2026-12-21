@@ -1,7 +1,21 @@
 // codechi:test zut
 use super::MissingStore;
-use cjin_store::{Inventories, Observations, SavedRun, Unusable};
+use cjin_store::{Deadline, History, Inventories, Observations, SavedRun, Unusable};
+use std::time::Duration;
 use store_memory::Memory;
+#[test]
+fn plain_write_fault_masks_a_later_inner_budget_stop_until_lifted() {
+    let memory = Memory::default().with_deadline(Deadline::new(Duration::ZERO));
+    let store = MissingStore::new(&memory);
+    store.write((), |_| Err("4:disk full".into())).unwrap();
+    assert!(!store.read_budget_passed());
+    assert!(memory.findings().is_err());
+    assert!(!store.read_budget_passed());
+    assert!(store.read_window(Duration::ZERO));
+    assert!(!store.unusable());
+    store.findings().unwrap();
+    assert!(store.read_budget_passed());
+}
 
 #[test]
 fn inventory_needs_features_are_forwarded() {
