@@ -1,6 +1,7 @@
 use cjin_discovery::MissingStore;
 use crate::bounded_rows::{BoundedRows, CHECK_BUDGET};
 use crate::cases::Listed;
+use crate::ting_not_ready::ting_not_ready;
 use crate::wide_reason::TING;
 use crate::failing::failing;
 use crate::spare::spare_unlisted;
@@ -24,6 +25,7 @@ pub(crate) enum Decision {
 
 pub(crate) struct Run<'a> {
     pub told: BTreeSet<String>,
+    pub told_after_listing_fault: bool,
     pub bound: &'a BoundedRows<'a>,
     pub missing: &'a MissingStore<'a>,
     pub world: &'a World<'a>,
@@ -82,13 +84,14 @@ pub fn prove_within(world: &World, ask: &Ask, report: &mut Report, bound: &Bound
             if let Some(ending) = crate::stop_ending::stop_ending(Stop::of(reason), reason, report) {
                 ending
             } else if launched != 0 || !report.ran.is_empty() {
-                Err(cjin_cases::ToolFault::new("ting-not-ready", "the same command once ready")
-                    .error(&format!("Ting not ready: {reason}")))
+                let not_ready = ting_not_ready();
+                report.add_fault(not_ready.clone());
+                Err(not_ready.error(&format!("Ting not ready: {reason}")))
             } else if ask.full && !ask.because.is_empty() {
                 *report = Report::default();
                 attempt(world, &missing, bound, ask, true, report, &mut launched)
             } else {
-                let not_ready = cjin_cases::ToolFault::new("ting-not-ready", "the same command once ready");
+                let not_ready = ting_not_ready();
                 report.add_fault(not_ready.clone());
                 Err(not_ready.error(&format!("Ting not ready, nothing run: {reason}")))
             }
@@ -126,6 +129,7 @@ fn attempt(
     }
     let mut run = Run {
         told: BTreeSet::new(),
+        told_after_listing_fault: false,
         bound,
         ignored,
         missing,
@@ -154,7 +158,10 @@ fn attempt(
         report.add_fault(cjin_cases::ToolFault::new("left-out", format!("prove in a folder that holds it: {names}")));
     }
     report.total_unknown = report.total_unknown || !run.failed.is_empty() || !run.unlisted.is_empty();
-    report.exit = cjin_report::finish::exit_code(report);
+    report.exit = match cjin_report::finish::exit_code(report) {
+        4 if run.told_after_listing_fault => 5,
+        exit => exit,
+    };
     if report.refusal.is_some() && report.faults.is_empty() {
         report.add_fault(cjin_cases::ToolFault::internal());
     }

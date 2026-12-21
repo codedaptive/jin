@@ -137,6 +137,7 @@ mod swift_listing_root_tests;
 mod target_contains;
 mod targets;
 mod ting_error;
+mod ting_not_ready;
 mod tracked_files;
 #[cfg(test)]
 mod tracked_files_tests;

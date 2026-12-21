@@ -39,6 +39,7 @@ pub struct Repo {
     pub notes: Vec<Note>,
     pub ting_forbidden: bool,
     pub placement_error: Option<cjin_ting::TingError>,
+    pub ting_after_launch: Option<String>,
     pub ready_calls: AtomicUsize,
     pub later_calls: AtomicUsize,
     pub ting_fails: Option<(Question, cjin_ting::TingError)>,
@@ -134,6 +135,7 @@ impl Repo {
             top, texts: BTreeMap::new(),
             ting_forbidden: false,
             placement_error: None,
+            ting_after_launch: None,
             ready_calls: AtomicUsize::new(0),
             later_calls: AtomicUsize::new(0),
             ting_fails: None, blobs: BTreeMap::new(),
@@ -292,6 +294,7 @@ impl Repo {
         let runners = Fakes {
             builds_from_calls: &self.builds_from_calls, build_rows: &self.build_rows, rows: &rows,
             placement_error: self.placement_error.clone(),
+            ting_after_launch: self.ting_after_launch.as_deref(),
             ignored: &self.ignored, bounded: &self.bounded, needs_features_folders: self.needs_features_folders.clone(),
             pass_first: &self.pass_first, runs_seen: &self.runs_seen,
             results: self.results(), inline: self.inline.clone(), failing: self.failing.clone(), failing_with: self.failing_with.clone(), failing_traced: self.failing_traced.clone(), broken: self.broken.clone(), faulting: self.faulting.clone(), stopping: self.stopping.clone(), file_of_error: self.file_of_error.clone(), listed: &self.listed,
@@ -530,6 +533,7 @@ struct Fakes<'a> {
     build_rows: &'a [Row],
     rows: &'a States<'a>,
     placement_error: Option<cjin_ting::TingError>,
+    ting_after_launch: Option<&'a str>,
     ignored: &'a [String],
     bounded: &'a [String],
     needs_features_folders: BTreeMap<String, String>,
@@ -628,6 +632,10 @@ impl Runner for Fakes<'_> {
             panic!("the proof was killed while {} ran", cases[0].id);
         }
         self.started.fetch_add(1, SeqCst);
+        if let Some(reason) = self.ting_after_launch {
+            self.runs_seen.lock().unwrap().extend(cases.iter().map(|case| case.id.clone()));
+            return Err(RunError::Fatal(format!("ting:{reason}")));
+        }
         let now = self.active.fetch_add(1, SeqCst) + 1;
         self.peak.fetch_max(now, SeqCst);
         if self.parallel {

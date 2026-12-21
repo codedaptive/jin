@@ -25,7 +25,7 @@ fn error(result: &Result<Proved, String>) -> &str {
 fn a_failed_listing_with_ting_not_ready() {
     let silent = || TingError::NotReady(NotReady::Silent(10));
     let told = || TingError::Other(TOLD.into());
-    let rows: [(&str, &str, TingError, Check); 5] = [
+    let rows: [(&str, &str, TingError, Check); 6] = [
         ("broken", "1:py:a", silent(), |report, result| {
             let error = error(result);
             error.starts_with("1:") && error.contains("a does not compile") && error.contains(TING)
@@ -37,8 +37,18 @@ fn a_failed_listing_with_ting_not_ready() {
                 && error.ends_with(INTERNAL) && reasons(report) == ["internal", "ting-not-ready"]
         }),
         ("broken", "py:a", told(), |report, result| {
+            result.as_ref().is_ok_and(|proved| proved.launched == 0) && report.exit == 5 && report.stopped
+                && report.findings.iter().any(|line| line.contains(TOLD)) && reasons(report) == ["internal"]
+                && !error(result).contains("Ting not ready") && !report.text().contains("Ting not ready")
+                && report.text().contains("a does not compile")
+        }),
+        ("broken", "py:a", TingError::Other("ccting status was stopped at the bound --within gave this invocation, with every process it started. Give a larger --within, or none.".into()), |report, result| {
             let error = error(result);
-            error.contains("a does not compile") && !error.contains("Ting not ready") && reasons(report) == ["internal"]
+            result.is_err() && cjin_runner::at_bound(error)
+                && error.starts_with("4:the bound passed before the first test could be launched; 0 test runs started.")
+                && !error.lines().next().unwrap_or("").contains("a does not compile")
+                && reasons(report) == ["internal"] && !error.contains("Ting not ready")
+                && !report.text().contains("Ting not ready")
         }),
         ("faulting", "py:a", silent(), |report, result| {
             error(result) == format!("4:{TING}\n{TING_FAULT}")
