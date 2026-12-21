@@ -10,7 +10,6 @@ fn only_the_skipped_outcome_is_a_skip() {
         ("pass", "", StoredOutcome::Result("pass".into())),
         ("fail", "log", StoredOutcome::Result("fail".into())),
     ] {
-        let actual = classify_outcome(outcome.into(), || Ok::<_, std::convert::Infallible>([output]));
-        assert_eq!(actual, Ok(expected), "{outcome}: {output}");
+        assert_eq!(classify_outcome(outcome.into()), expected, "{outcome}: {output}");
     }
 }

@@ -12,7 +12,7 @@ pub(super) fn observation_of(store: &dyn RowStore, id: &str) -> Result<Option<St
             Err(message) => StoredOutcome::Damaged(message),
             Ok(_) => StoredOutcome::Result(value.clone()),
         },
-        Some(TypedValue::Text(value)) => classify_outcome(value.clone(), || Ok::<_, DbError>(None::<String>))?,
+        Some(TypedValue::Text(value)) => classify_outcome(value.clone()),
         _ => StoredOutcome::Damaged("observation_of: the stored outcome is not text".into()),
     };
     Ok(Some(StoredObservation {

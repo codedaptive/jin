@@ -1,15 +1,10 @@
 use crate::StoredOutcome;
 
-pub fn classify_outcome<F, I, E>(outcome: String, _output: F) -> Result<StoredOutcome, E>
-where
-    F: FnOnce() -> Result<I, E>,
-    I: IntoIterator,
-    I::Item: AsRef<str>,
-{
+pub fn classify_outcome(outcome: String) -> StoredOutcome {
     if outcome == crate::SKIPPED {
-        Ok(StoredOutcome::Skip)
+        StoredOutcome::Skip
     } else {
-        Ok(StoredOutcome::Result(outcome))
+        StoredOutcome::Result(outcome)
     }
 }
 
