@@ -42,7 +42,7 @@ fn lookup(files: &[&String], level: Option<&str>, json: bool) -> Result<(String,
         let events = |_| (Default::default(), false);
         let runners = crate::runners::Runners::new(&ctx, &ctx.evaluator, &reads, &events, None, 1, true);
         tests_for_answer(
-            db, db, &rows, &call,
+            db, db, &rows, &call, &|| db.read_budget_passed(),
             &mut |test| stored_place(&config.runners, &runners, test),
             &mut |known| {
                 let paths: BTreeSet<_> = known.values().map(|(file, _)| file.clone()).collect();

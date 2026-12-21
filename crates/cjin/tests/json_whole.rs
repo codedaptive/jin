@@ -3,28 +3,19 @@
 
 #[path = "support/cjin_under_test.rs"]
 mod cjin_under_test;
+#[path = "support/repository.rs"]
+mod repository;
 #[path = "support/scratch_ting.rs"]
 mod scratch_ting;
 
 use cjin_under_test::cjin_under_test;
+use repository::repository;
 use scratch_ting::ScratchTing;
 use std::io::Read;
 use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixStream;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::time::Duration;
-
-fn repository(levels: &[String]) -> tempfile::TempDir {
-    let dir = tempfile::tempdir().unwrap();
-    assert!(Command::new("git").current_dir(dir.path())
-        .args(["init", "-q", "-b", "main"]).status().unwrap().success());
-    assert!(Command::new("git").current_dir(dir.path())
-        .args(["-c", "user.name=t", "-c", "user.email=t@t", "commit", "--allow-empty", "-qm", "initial"])
-        .status().unwrap().success());
-    let values = levels.iter().map(|word| format!("\"{word}\"")).collect::<Vec<_>>().join(", ");
-    std::fs::write(dir.path().join("jin.toml"), format!("levels = [{values}]\n")).unwrap();
-    dir
-}
 
 #[test]
 fn json_answer_is_whole_with_nonblocking_slow_reader() {
@@ -58,24 +49,4 @@ fn json_answer_is_whole_with_nonblocking_slow_reader() {
     for level in levels {
         assert!(refusal.contains(&level), "refusal is missing {level}");
     }
-}
-
-#[test]
-fn a_closed_reader_is_no_fault() {
-    let normal_dir = repository(&["zut".to_string()]);
-    let closed_dir = repository(&["zut".to_string()]);
-    let ting = ScratchTing::new();
-    let normal = cjin_under_test(&ting.cjin()).current_dir(normal_dir.path())
-        .args(["prove", "--level", "zut", "--json"]).output().unwrap();
-    let (reader, writer) = std::io::pipe().unwrap();
-    drop(reader);
-    let closed = cjin_under_test(&ting.cjin()).current_dir(closed_dir.path())
-        .args(["prove", "--level", "zut", "--json"])
-        .stdout(Stdio::from(writer)).stderr(Stdio::piped()).output().unwrap();
-    let stderr = String::from_utf8_lossy(&closed.stderr);
-    let normal_stderr = String::from_utf8_lossy(&normal.stderr);
-    assert_eq!(closed.status.code(), normal.status.code(), "stderr: {stderr}");
-    assert!(!stderr.contains("panicked"), "stderr: {stderr}");
-    assert_eq!(stderr.lines().filter(|line| line.starts_with("tool fault:")).count(),
-        normal_stderr.lines().filter(|line| line.starts_with("tool fault:")).count(), "stderr: {stderr}");
 }

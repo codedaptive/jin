@@ -35,7 +35,7 @@ impl Paths for StandIn {
     }
 }
 
-fn read_files(case: &str) {
+fn read_files(case: &str, budget_passed: bool) {
     let mut store = StandIn { answers: HashMap::new(), reads: Cell::new(0), fail: None };
     store.answers.insert(("a".into(), Some("ha".into())), [("test-a".into(), "key-a".into())].into());
     store.answers.insert(("b".into(), None), [("test-b".into(), "old-key".into())].into());
@@ -44,32 +44,38 @@ fn read_files(case: &str) {
     let deadline = cjin_store::Deadline::new(Duration::ZERO).check("tests_for_paths", Instant::now()).unwrap_err().to_string();
     match case {
         "current" => files.truncate(1),
-        "deadline" => { call = call.with_deadline(Duration::ZERO); store.fail = Some((2, deadline.clone())); }
+        "deadline" | "window" | "unlatched" => {
+            call = call.with_deadline(Duration::ZERO);
+            store.fail = Some((2, call.deadline().check("tests_for_paths", Instant::now()).unwrap_err().to_string()));
+            if case == "window" { call.deadline().window(Duration::from_secs(300)); }
+        }
         "locked_at_deadline" => { call = call.with_deadline(Duration::ZERO); store.fail = Some((2, Unusable::new("locked").to_string())); }
         "unusable" => store.fail = Some((2, Unusable::new("locked").to_string())),
         "open" => call.missing("4:locked"),
         "error" => store.fail = Some((2, "plain error".into())),
         "duplicate" => files.push(("a".into(), "ha".into())),
-        "then_deadline" | "then_swallowed" | "then_unusable" => {
+        "then_deadline" | "then_swallowed" | "then_unusable" | "locked_first" | "deadline_first" => {
             store.answers.insert(("b".into(), Some("hb".into())), [("test-b".into(), "key-b".into())].into());
             if case != "then_unusable" { call = call.with_deadline(Duration::ZERO); }
         }
         _ => {}
     }
     let mut seen = Vec::new();
-    let result = subject(&store, &files, &call, &mut |entries| {
+    let result = subject(&store, &files, &call, &|| budget_passed, &mut |entries| {
         seen.push(entries.to_vec());
         if seen.len() == 2 {
             match case {
                 "then_deadline" => return Err(deadline.clone()),
                 "then_unusable" => return Err(Unusable::new("failed").to_string()),
                 "then_swallowed" => call.missing(&deadline),
+                "locked_first" => { call.missing("4:locked"); call.missing(&deadline); }
+                "deadline_first" => { call.missing(&deadline); call.missing("4:locked"); }
                 _ => {}
             }
         }
         Ok(())
     });
-    if matches!(case, "then_deadline" | "then_swallowed" | "then_unusable") {
+    if matches!(case, "then_deadline" | "then_swallowed" | "then_unusable" | "locked_first" | "deadline_first") {
         assert_eq!(seen, vec![vec![("test-a".into(), "key-a".into())], vec![("test-b".into(), "key-b".into())]], "{case}");
     } else if matches!(case, "changed_never" | "duplicate") {
         assert_eq!(seen, vec![vec![("test-a".into(), "key-a".into())]], "{case}");
@@ -83,11 +89,11 @@ fn read_files(case: &str) {
             stored: vec![("a".into(), "test-a".into(), "key-a".into())],
             not_known: vec![],
         },
-        "deadline" | "then_deadline" | "then_swallowed" => FileReads {
+        "deadline" | "window" | "deadline_first" | "then_deadline" | "then_swallowed" => FileReads {
             stored: vec![("a".into(), "test-a".into(), "key-a".into())],
             not_known: vec![NotKnown { path: "b".into(), reason: Reason::NotChecked }, NotKnown { path: "c".into(), reason: Reason::NotChecked }],
         },
-        "unusable" | "locked_at_deadline" | "open" | "then_unusable" => FileReads {
+        "unusable" | "locked_at_deadline" | "unlatched" | "locked_first" | "open" | "then_unusable" => FileReads {
             stored: vec![],
             not_known: vec![NotKnown { path: "a".into(), reason: Reason::StoreUnusable }, NotKnown { path: "b".into(), reason: Reason::StoreUnusable }, NotKnown { path: "c".into(), reason: Reason::StoreUnusable }],
         },
@@ -104,27 +110,31 @@ fn read_files(case: &str) {
     assert_eq!(unknown.len(), actual.not_known.len(), "{case}");
     assert!(stored.is_disjoint(&unknown), "{case}");
     assert_eq!(stored.union(&unknown).copied().collect::<BTreeSet<_>>(), named, "{case}");
-    assert_eq!(call.unusable(), matches!(case, "deadline" | "unusable" | "locked_at_deadline" | "open" | "then_deadline" | "then_swallowed" | "then_unusable"), "{case}");
-    assert_eq!(store.reads.get(), match case { "open" => 0, "current" => 1, "deadline" | "unusable" | "locked_at_deadline" | "then_deadline" | "then_swallowed" | "then_unusable" => 2, _ => 5 }, "{case}");
+    assert_eq!(call.unusable(), !matches!(case, "current" | "changed_never" | "duplicate"), "{case}");
+    assert_eq!(store.reads.get(), match case { "open" => 0, "current" => 1, "changed_never" | "duplicate" => 5, _ => 2 }, "{case}");
 }
 
 macro_rules! cases {
-    ($($name:ident: $case:literal),+ $(,)?) => {$ (
+    ($($name:ident: ($case:literal, $budget_passed:literal)),+ $(,)?) => {$ (
         #[test]
-        fn $name() { read_files($case); }
+        fn $name() { read_files($case, $budget_passed); }
     )+};
 }
 
 cases! {
-    current_results: "current",
-    changed_and_never: "changed_never",
-    deadline_on_second_read: "deadline",
-    unusable_mid_read: "unusable",
-    locked_with_expired_budget: "locked_at_deadline",
-    unusable_at_open: "open",
-    plain_error: "error",
-    duplicate_name: "duplicate",
-    then_unusable_after_deadline: "then_deadline",
-    then_swallowed_after_deadline: "then_swallowed",
-    then_unusable_before_deadline: "then_unusable",
+    current_results: ("current", false),
+    changed_and_never: ("changed_never", false),
+    deadline_on_second_read: ("deadline", true),
+    budget_latched_before_window: ("window", true),
+    deadline_text_without_budget_latch: ("unlatched", false),
+    locked_first: ("locked_first", false),
+    deadline_first: ("deadline_first", true),
+    unusable_mid_read: ("unusable", false),
+    locked_with_expired_budget: ("locked_at_deadline", false),
+    unusable_at_open: ("open", false),
+    plain_error: ("error", false),
+    duplicate_name: ("duplicate", false),
+    then_unusable_after_deadline: ("then_deadline", true),
+    then_swallowed_after_deadline: ("then_swallowed", true),
+    then_unusable_before_deadline: ("then_unusable", false),
 }

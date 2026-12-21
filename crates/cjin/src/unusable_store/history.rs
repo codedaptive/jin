@@ -1,6 +1,6 @@
 use super::UnusableStore;
 use cjin_rows::Row;
-use cjin_store::{Faults, Finding, History, Holder, Invocation, OpenCall, PendingTests, Prune, Unusable};
+use cjin_store::{Faults, Finding, History, Holder, Invocation, OpenCall, PendingTests, Prune, Pruned, Unusable};
 
 impl History for UnusableStore {
     fn pending_of(&self, _: &[String]) -> Result<PendingTests, String> {
@@ -40,6 +40,14 @@ impl History for UnusableStore {
     }
 
     fn prune(&self, _: &Prune) -> Result<(), String> {
+        Err(Unusable::new(self.0.clone()).to_string())
+    }
+
+    fn prune_all(&self, _: &Prune) -> Result<Pruned, String> {
+        Err(Unusable::new(self.0.clone()).to_string())
+    }
+
+    fn prune_after_stop(&self, _: &Prune) -> Result<(), String> {
         Err(Unusable::new(self.0.clone()).to_string())
     }
 

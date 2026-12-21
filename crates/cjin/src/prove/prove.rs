@@ -111,7 +111,10 @@ fn prove_with(
     let tests: Vec<_> = report.answered.iter().map(|(case, _)| case.clone()).chain(report.ran.iter().map(|r| r.case.clone())).collect();
     report.feedback = call.or_missing(|| ran_feedback(ctx, db, &report.ran, &tests_per_package(&tests)))?;
     call.or_missing(|| super::finish::repeats(db, &proved.faults, report))?;
-    call.or_missing(|| super::finish::save_invocation(db, report, report.pending.len(), bound.started))
+    call.or_missing(|| super::finish::save_invocation(db, report, report.pending.len(), bound.started))?;
+    let prune = cjin_procedure::PruneContext { top: &ctx.repo.top, config: &ctx.config, repo: &Git, runners: &runners };
+    super::prune_saved::prune_saved(&prune, db, call);
+    Ok(())
 }
 
 #[cfg(test)]

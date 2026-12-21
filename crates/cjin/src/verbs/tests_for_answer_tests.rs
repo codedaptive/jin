@@ -152,7 +152,7 @@ fn tests_for_answer(case: &str) {
     let has_level = case.starts_with("precedence_");
     let ask = Ask { json: !matches!(case, "deadline_text" | "pass_then_skipped_text"), level: has_level.then_some("zut"),
         keep: &|levels: &[String]| !has_level || levels.iter().any(|l| l == "zut") };
-    let (text, lines) = subject(&store, &store, &rows, &call,
+    let (text, lines) = subject(&store, &store, &rows, &call, &|| deadline,
         &mut |test| Ok(placements.get(test).copied().flatten().map(|(p, b)| (p.into(), b))),
         &mut |known| Ok(known.keys().map(|test| (test.clone(), levels[test].clone())).collect()), &ask).unwrap();
     let late = "2 files left out because they were not checked in time; the same command checks them again";

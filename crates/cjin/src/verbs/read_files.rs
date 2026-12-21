@@ -11,6 +11,7 @@ pub(super) fn read_files(
     paths: &dyn Paths,
     files: &[Entry],
     call: &StoreCall,
+    budget_passed: &dyn Fn() -> bool,
     then: &mut dyn FnMut(&[Entry]) -> Result<(), String>,
 ) -> Result<FileReads, String> {
     let mut reads = FileReads::default();
@@ -30,7 +31,7 @@ pub(super) fn read_files(
             Err(e) if Unusable::of(&e).is_some() => call.missing(&e),
             Err(e) => return Err(e),
         }
-        if call.out_of_time() {
+        if budget_passed() {
             let unchecked = std::iter::once(name).chain(pending.map(|(path, _)| path));
             reads.not_known.extend(unchecked.map(|path| NotKnown {
                 path: path.clone(),

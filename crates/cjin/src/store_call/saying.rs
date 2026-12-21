@@ -9,7 +9,6 @@ impl StoreCall {
             kind,
             reason: OnceLock::new(),
             no_store: AtomicBool::new(false),
-            out_of_time: AtomicBool::new(false),
             say: Box::new(say),
         }
     }
