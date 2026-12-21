@@ -85,8 +85,9 @@ fn receipt_commit_removal_follows_receipt_removal() {
             run("k", "pass", &[]),
             SavedRun { test: "b", ..run("k", "pass", &[]) },
         ]).unwrap();
+        let removed = receipt("zone:z", "zut", "a", &ids[0], "removed", &[]);
         let removed_id = db.save_receipt_with_commit(
-            &receipt("zone:z", "zut", "a", &ids[0], "removed", &[]),
+            &removed,
             &CallerEnv::new(),
             Some("gone"),
         ).unwrap();
@@ -97,9 +98,54 @@ fn receipt_commit_removal_follows_receipt_removal() {
         ).unwrap();
         db.save_runs(&[run("other", "fail", &[])]).unwrap();
         assert_eq!(db.receipt_commits_of("zone:z", "zut").unwrap(), vec![
-            (survivor_id, Some("kept".into())),
+            (survivor_id.clone(), Some("kept".into())),
         ]);
         assert_eq!(db.receipt(&removed_id).unwrap(), None);
+        db.save_receipt(&removed).unwrap();
+        assert_eq!(db.receipt_commits_of("zone:z", "zut").unwrap(), vec![
+            (survivor_id, Some("kept".into())),
+            (removed_id, None),
+        ]);
+    });
+}
+
+#[test]
+fn receipt_commit_prune_drops_the_commit_and_a_later_plain_save_reads_none() {
+    both(|db| {
+        let receipts = [
+            receipt("repo", "zut", "a", "one", "code1", &[]),
+            receipt("repo", "zut", "a", "two", "code2", &[]),
+            receipt("repo", "zut", "a", "three", "code3", &[]),
+            receipt("repo", "zut", "a", "four", "code4", &[]),
+            receipt("repo", "zut", "a", "five", "code5", &[]),
+            receipt("repo", "zut", "a", "six", "code6", &[]),
+        ];
+        let ids: Vec<_> = receipts.iter().zip(["c1", "c2", "c3", "c4", "c5", "c6"]).map(|(receipt, commit)| {
+            db.save_receipt_with_commit(receipt, &CallerEnv::new(), Some(commit)).unwrap()
+        }).collect();
+        for _ in 0..3 {
+            db.prune(&support::prune()).unwrap();
+            if db.receipt(&ids[0]).unwrap().is_none() {
+                break;
+            }
+        }
+        assert_eq!(db.receipt(&ids[0]).unwrap(), None);
+        assert_eq!(db.receipt_commits_of("repo", "zut").unwrap(), vec![
+            (ids[5].clone(), Some("c6".into())),
+            (ids[4].clone(), Some("c5".into())),
+            (ids[3].clone(), Some("c4".into())),
+            (ids[2].clone(), Some("c3".into())),
+            (ids[1].clone(), Some("c2".into())),
+        ]);
+        db.save_receipt(&receipts[0]).unwrap();
+        assert_eq!(db.receipt_commits_of("repo", "zut").unwrap(), vec![
+            (ids[5].clone(), Some("c6".into())),
+            (ids[4].clone(), Some("c5".into())),
+            (ids[3].clone(), Some("c4".into())),
+            (ids[2].clone(), Some("c3".into())),
+            (ids[1].clone(), Some("c2".into())),
+            (ids[0].clone(), None),
+        ]);
     });
 }
 
@@ -319,6 +365,20 @@ fn r41_opening_an_older_database_drops_its_receipts_and_keeps_its_results() {
     }
     db.save_receipt(&receipt).unwrap();
     assert_eq!(db.receipt(&receipt.id()).unwrap(), Some(receipt));
+}
+
+#[test]
+fn receipt_commit_an_older_store_reads_its_receipts_with_no_commit() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = open_store(dir.path(), "proof", Write).unwrap();
+    let result = db.save_run(&run("key", "pass", &[])).unwrap();
+    let receipt = proof(&result, "hash");
+    let id = db.save_receipt_with_commit(&receipt, &CallerEnv::new(), Some("c1")).unwrap();
+    drop(db);
+    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+    sql.execute_batch("UPDATE _storagekit_migrations SET version=9 WHERE kit_id='ccjin';").unwrap();
+    let reader = open_store(dir.path(), "proof", ReadOnly).unwrap();
+    assert_eq!(reader.receipt_commits_of("repo", "zut").unwrap(), vec![(id, None)]);
 }
 
 #[test]
