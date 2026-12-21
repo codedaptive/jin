@@ -4,39 +4,48 @@ use super::predicates::{all_eq, eq};
 use super::sweep_sets::sweep_sets;
 use super::CODES_PER_STEP;
 use ccsrv_db::persistence_kit::{Column, OrderClause, RowStore, StoragePredicate, TypedValue};
-use ccsrv_db::{int_of, text_of, Db, DbError};
+use ccsrv_db::{text_of, Db, DbError};
 use cjin_store::KEPT_CODES;
 use std::collections::BTreeSet;
 
 pub(super) fn prune_listings(
-    store: &dyn RowStore, after: Option<&String>, again: bool,
+    store: &dyn RowStore, after: &[String], again: bool,
     folders: &BTreeSet<String>, commits: &BTreeSet<String>,
 ) -> Result<Vec<String>, DbError> {
-    let column = Column::new("inventory", "source");
-    let which = after.map(|last| {
-        let compare = if again { StoragePredicate::Gte } else { StoragePredicate::Gt };
-        compare(column.clone(), TypedValue::Text(last.clone()))
-    });
-    let order = [OrderClause::ascending(column)];
-    let rows = store.query_projected("inventory", &["source"], which.as_ref(), &order, Some(1), None).map_err(Db::kit)?;
-    let Some(row) = rows.first() else { return Ok(vec!["blocks".into()]) };
-    let source = text_of(row, "source");
+    let (source, skipped) = match (again, after.first()) {
+        (true, Some(source)) => (source.clone(), after.get(1).and_then(|n| n.parse::<usize>().ok()).unwrap_or(0)),
+        (_, last) => {
+            let column = Column::new("inventory", "source");
+            let which = last.map(|s| StoragePredicate::Gt(column.clone(), TypedValue::Text(s.clone())));
+            let order = [OrderClause::ascending(column)];
+            let rows = store.query_projected("inventory", &["source"], which.as_ref(), &order, Some(1), None).map_err(Db::kit)?;
+            let Some(row) = rows.first() else { return Ok(vec!["blocks".into()]) };
+            (text_of(row, "source"), 0)
+        }
+    };
     let filter = eq("inventory", "source", &source);
-    let mut keys: Vec<_> = store.query_projected("inventory", &["key", "time"], Some(&filter), &[], None, None)
-        .map_err(Db::kit)?.iter().map(|row| (int_of(row, "time"), text_of(row, "key"))).collect();
-    keys.sort_unstable();
-    keys.truncate(keys.len().saturating_sub(KEPT_CODES));
-    let candidates: Vec<_> = keys.into_iter().map(|(_, key)| (listing_id(&source, &key), key)).collect();
+    let order = [
+        OrderClause::descending(Column::new("inventory", "time")),
+        OrderClause::ascending(Column::new("inventory", "key")),
+    ];
+    let page = store.query_projected(
+        "inventory", &["key"], Some(&filter), &order, Some(CODES_PER_STEP), Some(KEPT_CODES.saturating_add(skipped)),
+    ).map_err(Db::kit)?;
+    let candidates: Vec<_> = page.iter().map(|row| {
+        let key = text_of(row, "key");
+        (listing_id(&source, &key), key)
+    }).collect();
     let ids: Vec<_> = candidates.iter().map(|(id, _)| id.as_str()).collect();
     let held = live_held(store, "inventory", &ids, folders, commits)?;
-    let mut expired = candidates.iter().filter(|(id, _)| !held.contains(id));
     let mut digests = BTreeSet::new();
-    for (id, key) in expired.by_ref().take(CODES_PER_STEP) {
+    for (id, key) in candidates.iter().filter(|(id, _)| !held.contains(id)) {
         remove_listing(store, &source, key, id, &mut digests)?;
     }
     sweep_sets(store, digests)?;
-    let phase = if expired.next().is_some() { "listings-again" } else { "listings" };
-    Ok(vec![phase.into(), source])
+    if page.len() < CODES_PER_STEP {
+        return Ok(vec!["listings".into(), source]);
+    }
+    Ok(vec!["listings-again".into(), source, (skipped + held.len()).to_string()])
 }
 
 fn remove_listing(

@@ -14,7 +14,7 @@ impl Walk {
         let (tail, next) = match phase {
             "tests" | "tests-again" => return self.advance_test(store, after.first(), phase == "tests-again"),
             "listings" | "listings-again" => return super::prune_listings::prune_listings(
-                store, after.first(), phase == "listings-again", &self.folders, &self.commits,
+                store, after, phase == "listings-again", &self.folders, &self.commits,
             ).map(Some),
             "blocks" => (sweep_blocks(store, after)?, "rows"),
             "rows" => (sweep_rows(store, after)?, "groups"),

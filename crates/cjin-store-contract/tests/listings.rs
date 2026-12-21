@@ -157,6 +157,10 @@ result_rows!(
 
 fn size_case(database: bool, all: bool, listing: bool) {
     with_store(database, |store, sql| {
+        if let Some(sql) = sql {
+            let sets: i64 = sql.query_row("SELECT count(*) FROM input_sets", [], |r| r.get(0)).unwrap();
+            assert_eq!(sets, 0);
+        }
         for i in 0..50 {
             let key = format!("key-{i}");
             let rows = [Row::new(WT, &key, "h")];
@@ -169,22 +173,21 @@ fn size_case(database: bool, all: bool, listing: bool) {
             }
         }
         prune_with(store, all, &prune());
-        if listing {
-            assert!(store.inventories_of("source").unwrap().len() <= KEPT_CODES);
+        let expected: std::collections::BTreeSet<_> = (50 - KEPT_CODES..50).map(|i| format!("key-{i}")).collect();
+        let retained: std::collections::BTreeSet<_> = if listing {
+            store.inventories_of("source").unwrap().into_iter().map(|v| v.key).collect()
         } else {
-            let mut retained = 0;
-            for i in 0..50 {
-                if !store.rows_of("a", &format!("key-{i}")).unwrap().is_empty() { retained += 1; }
-            }
-            assert!(retained <= KEPT_CODES, "retained {retained}");
-        }
+            (0..50).map(|i| format!("key-{i}"))
+                .filter(|key| !store.rows_of("a", key).unwrap().is_empty()).collect()
+        };
+        assert_eq!(retained, expected);
         if let Some(sql) = sql {
             let scope = if listing { "inventory" } else { "test" };
             let owner = if listing { "source" } else { "a" };
             let linked: i64 = sql.query_row("SELECT count(DISTINCT digest) FROM input_links WHERE scope=?1 AND owner=?2", params![scope, owner], |r| r.get(0)).unwrap();
             let sets: i64 = sql.query_row("SELECT count(*) FROM input_sets", [], |r| r.get(0)).unwrap();
-            assert!(usize::try_from(linked).unwrap() <= KEPT_CODES, "linked {linked}");
-            assert!(usize::try_from(sets).unwrap() <= KEPT_CODES, "sets {sets}");
+            assert_eq!(usize::try_from(linked).unwrap(), KEPT_CODES);
+            assert_eq!(usize::try_from(sets).unwrap(), KEPT_CODES);
         }
     });
 }
@@ -203,4 +206,40 @@ size_rows!(
     (size_listings_db_prune, true, false, true),
     (size_listings_memory_prune_all, false, true, true),
     (size_listings_db_prune_all, true, true, true),
+);
+
+fn no_scan(query: &str, values: &[&str]) {
+    with_store(true, |_, sql| {
+        let sql = sql.unwrap();
+        let mut statement = sql.prepare(&format!("EXPLAIN QUERY PLAN {query}")).unwrap();
+        let details: Vec<String> = statement.query_map(rusqlite::params_from_iter(values), |row| row.get(3))
+            .unwrap().map(Result::unwrap).collect();
+        assert!(!details.is_empty(), "{query}");
+        for detail in details {
+            assert!(!detail.starts_with("SCAN"), "{query}: {detail}");
+        }
+    });
+}
+
+macro_rules! no_scan_rows {
+    ($(($name:ident, $query:expr, $values:expr)),* $(,)?) => { $(
+        #[test] fn $name() { no_scan($query, $values); }
+    )* };
+}
+no_scan_rows!(
+    (no_scan_groups_member, "SELECT * FROM \"groups\" WHERE (\"kind\" = ? AND \"member\" = ?)", &["wt", "file"]),
+    (no_scan_groups_member_hash, "SELECT * FROM \"groups\" WHERE (\"kind\" = ? AND \"member\" = ? AND \"member_hash\" = ?)", &["wt", "file", "hash"]),
+    (no_scan_paths, "SELECT * FROM \"paths\" WHERE (\"kind\" = ? AND \"name\" = ?)", &["wt", "file"]),
+    (no_scan_paths_hash, "SELECT * FROM \"paths\" WHERE (\"kind\" = ? AND \"name\" = ? AND \"hash\" = ?)", &["wt", "file", "hash"]),
+    (no_scan_input_rows, "SELECT \"position\" FROM \"input_rows\" WHERE (\"kind\" = ? AND \"name\" = ?)", &["wt", "file"]),
+    (no_scan_input_rows_hash, "SELECT \"position\" FROM \"input_rows\" WHERE (\"kind\" = ? AND \"name\" = ? AND \"hash\" = ?)", &["wt", "file", "hash"]),
+    (no_scan_input_members, "SELECT \"digest\" FROM \"input_members\" WHERE \"position\" IN (?, ?)", &["1", "2"]),
+    (no_scan_input_links_digest, "SELECT \"scope\", \"owner\", \"key\" FROM \"input_links\" WHERE \"digest\" IN (?, ?)", &["first", "second"]),
+    (no_scan_registrations, "SELECT * FROM \"registrations\" WHERE \"test\" = ?", &["test"]),
+    (no_scan_registration_rows, "SELECT * FROM \"registration_rows\" WHERE \"test\" = ?", &["test"]),
+    (no_scan_input_links_owner, "SELECT * FROM \"input_links\" WHERE (\"scope\" = ? AND \"owner\" = ?)", &["test", "test"]),
+    (no_scan_input_links_key, "SELECT * FROM \"input_links\" WHERE (\"scope\" = ? AND \"owner\" = ? AND \"key\" = ?)", &["inventory", "source", "key"]),
+    (no_scan_inventory_source, "SELECT \"key\", \"time\" FROM \"inventory\" WHERE \"source\" = ?", &["source"]),
+    (no_scan_inventory_source_time, "SELECT \"key\", \"time\" FROM \"inventory\" WHERE \"source\" = ? ORDER BY \"time\" ASC", &["source"]),
+    (no_scan_holds, "SELECT * FROM \"holds\" WHERE (\"what\" = ? AND \"id\" IN (?, ?))", &["inventory", "first", "second"]),
 );
