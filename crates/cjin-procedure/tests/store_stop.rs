@@ -20,7 +20,7 @@ macro_rules! stop_case {
             assert!(repo.store.latest_receipt("zone:a", "zut").unwrap().is_none());
             assert!(repo.store.registrations_of(&[id("a/test_one.py")]).unwrap().latest_key.is_empty());
             let error = result.expect_err("unusable store must stop");
-            assert_eq!(error, format!("4:store not ready, nothing run: {reason}\ntool fault: store-not-ready; slower path: the same command once ready"));
+            assert_eq!(error, format!("4:store not ready, nothing run: {reason}\ntool fault: store-not-ready; slower path: The same command once the store is ready; if it stays slow, ccjin prune first"));
         }
     };
 }
@@ -62,7 +62,7 @@ macro_rules! stopped_save_case {
             let (report, result) = repo.prove("zut", Some("a"), false, true);
             assert!(!report.ran.is_empty(), "{}", report.text());
             assert_eq!(report.exit, 4, "{}", report.text());
-            assert!(report.faults.contains(&cjin_cases::ToolFault::new("store-not-ready", "the same command once ready")), "{}", report.text());
+            assert!(report.faults.contains(&cjin_cases::ToolFault::new("store-not-ready", "The same command once the store is ready; if it stays slow, ccjin prune first")), "{}", report.text());
             let error = result.expect_err("an unsaved stopped proof must fail");
             let store_line = "store not ready, results not kept: database unavailable";
             let stop_at = error.find(&stop_line).unwrap_or_else(|| panic!("stop line missing: {error}"));

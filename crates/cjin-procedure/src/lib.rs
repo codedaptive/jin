@@ -129,6 +129,7 @@ mod stopped;
 #[cfg(test)]
 mod stopped_tests;
 mod listed_elsewhere;
+mod store_not_ready;
 mod store_ready;
 mod ting_until;
 mod stored;

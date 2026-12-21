@@ -107,7 +107,7 @@ fn failed_test_with_a_failed_save_exits_1_and_names_the_store() {
     assert!(result.is_ok(), "{result:?}; {}", report.text());
     assert_eq!(report.exit, 1, "{}", report.text());
     assert_eq!(report.findings.iter().filter(|line| line.as_str() == "store not ready, results not kept: store read deadline passed").count(), 1, "{:?}", report.findings);
-    assert!(report.faults.iter().any(|fault| fault.reason == "store-not-ready" && fault.slower_path == "the same command once ready"), "{}", report.text());
+    assert!(report.faults.iter().any(|fault| fault.reason == "store-not-ready" && fault.slower_path == "The same command once the store is ready; if it stays slow, ccjin prune first"), "{}", report.text());
 }
 
 #[test]

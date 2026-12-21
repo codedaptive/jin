@@ -160,7 +160,7 @@ fn receipt_save_failure_keeps_the_only_launch() {
     repo.git_fails.insert("blobs", "restart cannot read blobs".into());
     let test = id("a/test_one.py");
     let (report, proved) = repo.prove("zut", Some("a"), false, false);
-    assert_eq!(proved.unwrap_err(), "4:store not ready, results not kept: store read deadline passed\ntool fault: store-not-ready; slower path: the same command once ready");
+    assert_eq!(proved.unwrap_err(), "4:store not ready, results not kept: store read deadline passed\ntool fault: store-not-ready; slower path: The same command once the store is ready; if it stays slow, ccjin prune first");
     assert!(repo.store.latest_receipt("zone:a", "zut").unwrap().is_none());
     assert!(repo.said.lock().unwrap().iter().any(|line| line.contains("store read deadline passed")));
     let saved = repo.store.observations_of(std::slice::from_ref(&test)).unwrap();

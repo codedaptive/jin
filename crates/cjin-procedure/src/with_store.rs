@@ -55,7 +55,7 @@ fn after_launch(
 ) -> Result<Proved, String> {
     prune_slow_store(world, missing);
     let Some(reason) = missing.unusable_reason() else { return result };
-    let fault = ToolFault::new("store-not-ready", "the same command once ready");
+    let fault = crate::store_not_ready::store_not_ready();
     let mut cause = format!("store not ready, results not kept: {reason}");
     if report.exit == 1 || cjin_report::finish::exit_code(report) == 1 {
         report.exit = 1;
