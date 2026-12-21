@@ -58,7 +58,7 @@ fn a_level_only_listing_answers_stored_file_not_file_of_or_module() {
     let tracer = tracer_fake::Fake::new([]);
     let tracked = BTreeSet::from(["src/holder.rs".into()]);
     let ctx = Execution { config: &config, tracked: &tracked, evaluator: &Disk, state: Path::new("/nonexistent-amk-source/state"),
-        tracer: &tracer, tools: None, events: None };
+        tracer: &tracer, events: None };
     let store = Memory::default();
     let bytes = std::fs::read(Disk.top().join("src/holder.rs")).unwrap();
     store.save_build_reads("placed:src", "listing", &[

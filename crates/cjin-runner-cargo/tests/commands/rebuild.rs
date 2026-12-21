@@ -214,7 +214,7 @@ fn damaged_unit_record_forces_a_traced_rebuild_despite_matching_store_rows() {
     let tracer = tracer_fake::Fake::new([fresh.clone(), recompiled(&fresh), test]);
     let config = JinConfig { runners: vec![RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["a".into()], program: None }], ..Default::default() };
     let evaluator = Evaluator::new(&top);
-    let ctx = Execution { config: &config, evaluator: &evaluator, state: &dir, tracer: &tracer, tracked: &Default::default(), events: None, tools: None };
+    let ctx = Execution { config: &config, evaluator: &evaluator, state: &dir, tracer: &tracer, tracked: &Default::default(), events: None };
     let runner = Cargo::new(ctx).with_build_reads(&store);
     let case = TestCase::parse("r:a/test/suite::one", &config.runners[0]).unwrap();
     let result = runner.run(&case);
@@ -239,7 +239,7 @@ fn untraced_build_records_dep_info_inputs() {
     let config = JinConfig { runners: vec![RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["a".into()], program: None }], ..Default::default() };
     let evaluator = Evaluator::new(&top);
     let store = Memory::default();
-    let ctx = Execution { config: &config, evaluator: &evaluator, state: &dir, tracer: &tracer, tracked: &["a/main.rs".to_owned()].into(), events: None, tools: None };
+    let ctx = Execution { config: &config, evaluator: &evaluator, state: &dir, tracer: &tracer, tracked: &["a/main.rs".to_owned()].into(), events: None };
     let runner = Cargo::new(ctx).with_build_reads(&store);
     let case = TestCase::parse("r:a/test/suite::one", &config.runners[0]).unwrap();
     let _ = runner.run(&case);

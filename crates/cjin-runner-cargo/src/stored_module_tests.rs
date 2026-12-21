@@ -68,7 +68,7 @@ fn stored_is_test_module_answers_the_held_listing_only_for_a_held_placement() {
         (FILE, &[true], false, true, false),
     ] {
         let ctx = Execution { config: &config, tracked: &tracked, evaluator: &Source, state: Path::new("/nonexistent-held-module/state"),
-            tracer: &tracer, tools: None, events: None };
+            tracer: &tracer, events: None };
         let store = listings(modules);
         let runner = Cargo::new(ctx).with_build_reads(&store)
             .with_file_bytes(&|name| (name == FILE).then(|| EDITED.to_vec()));
