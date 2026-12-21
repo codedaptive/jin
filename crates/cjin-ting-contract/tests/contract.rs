@@ -1,10 +1,10 @@
 // codechi:test zit
-use cjin_ting::{Declaration, NotReady, NotYetWhy, Note, Passage, Reach, TestFile, Ting, TingError};
+use cjin_ting::{Declaration, NotReady, NotYetWhy, Note, Passage, Reach, TestFile, TestListing, Ting, TingError};
 use cjin_ting_cli::CliTing;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
-use ting_fake::{Fake, Unready};
+use ting_fake::{Fake, Unready, WithStale};
 use std::time::Duration;
 
 fn script(top: &Path, body: &str) -> CliTing {
@@ -46,6 +46,13 @@ fn check(ting: &dyn Ting) {
         TestFile { path: "a.rs".into(), level: Some("zut".into()) },
         TestFile { path: "tests/b.rs".into(), level: None },
     ]);
+    assert_eq!(ting.test_listing().unwrap(), TestListing {
+        files: vec![
+            TestFile { path: "a.rs".into(), level: Some("zut".into()) },
+            TestFile { path: "tests/b.rs".into(), level: None },
+        ],
+        stale: vec![],
+    });
     assert_eq!(ting.reach(&["src/x.rs".into(), "src/y.rs".into()]).unwrap(), Reach {
         tests: [("a.rs".into(), Some("zut".into())), ("tests/b.rs".into(), None)].into(),
         uncertain: ["tests/b.rs".into()].into(),
@@ -87,6 +94,39 @@ fn both_answer_the_same_questions() {
     };
     check(&fake);
     assert_eq!(fake.passage("a.rs", &["other".into()]).unwrap(), Passage::Around);
+}
+
+#[test]
+fn test_listing_hands_stale_files_up_without_changing_test_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let cli = script(dir.path(), r#"if [ "$1" = --version ]; then echo '1.1.3 (10571c1c91ba)'; else echo '{"tests":[{"path":"a.rs","level":"zut"}],"staleFiles":["tests/gone.rs"],"indexState":[]}' ; fi"#);
+    let expected = TestListing {
+        files: vec![TestFile { path: "a.rs".into(), level: Some("zut".into()) }],
+        stale: vec!["tests/gone.rs".into()],
+    };
+    let fake = WithStale {
+        fake: Fake {
+            files: expected.files.clone(),
+            reaches: [].into(),
+            passages: [].into(),
+            declarations: [].into(),
+        },
+        stale: expected.stale.clone(),
+    };
+    assert_eq!(cli.test_listing(), Ok(expected.clone()));
+    assert_eq!(fake.test_listing(), Ok(expected.clone()));
+    assert_eq!(cli.test_files(), Ok(expected.files.clone()));
+    assert_eq!(fake.test_files(), Ok(expected.files.clone()));
+    let stale_dir = tempfile::tempdir().unwrap();
+    let stale_cli = script(stale_dir.path(), r#"if [ "$1" = --version ]; then echo '1.1.3 (10571c1c91ba)'; else echo '{"tests":[{"path":"a.rs","level":"zut"}],"completeness":{"complete":false,"reasons":[{"kind":"stale","detail":"1 file differs on disk from the index: tests/gone.rs"}]},"indexState":[]}' ; fi"#);
+    assert_eq!(stale_cli.test_listing(), Ok(TestListing {
+        files: vec![TestFile { path: "a.rs".into(), level: Some("zut".into()) }],
+        stale: vec!["tests/gone.rs".into()],
+    }));
+    assert_eq!(stale_cli.test_files(), Err(TingError::NotReady(NotReady::Incomplete("stale: 1 file differs on disk from the index: tests/gone.rs".into()))));
+    let reason = NotReady::Incomplete("partial".into());
+    let unready = Unready { reason: reason.clone() };
+    assert_eq!(unready.test_listing(), Err(TingError::NotReady(reason)));
 }
 
 #[test]
@@ -149,6 +189,8 @@ JSON"#,
         let cli = if question == "missing" { CliTing::new(dir.path().join("absent"), dir.path()) } else { script(dir.path(), body) };
         let cli = if matches!(reason, NotReady::Silent(_)) {
             cli.with_ready_bound(Duration::from_secs(1)).with_question_bound(Duration::from_secs(1))
+        } else if name == "incomplete-listing" {
+            cli.with_question_bound(Duration::from_secs(1))
         } else {
             cli
         };
@@ -196,16 +238,25 @@ fn later_failures_and_cut_short_are_not_ready() {
         let dir = tempfile::tempdir().unwrap();
         let cli = script(dir.path(), body);
         if cut_short {
-            let reason = NotReady::CutShort("ccting grep cut its answer short for the declarations of x".into());
-            let fake = Unready { reason: reason.clone() };
-            assert_eq!(fake.ready(), Err(reason.clone()));
-            assert_eq!(cli.declared_all(&["x".into()], ""), Err(TingError::NotReady(reason.clone())));
-            assert_eq!(fake.declared_all(&["x".into()], ""), Err(TingError::NotReady(reason)));
-
-            let reason = NotReady::CutShort("ccting grep cut its answer short for the mentions of x".into());
-            let fake = Unready { reason: reason.clone() };
-            assert_eq!(cli.mentioned_all(&["x".into()], ""), Err(TingError::NotReady(reason.clone())));
-            assert_eq!(fake.mentioned_all(&["x".into()], ""), Err(TingError::NotReady(reason)));
+            let mut failures = Vec::new();
+            for (kind, actual) in [
+                ("declarations", cli.declared_all(&["x".into()], "").map(|_| ())),
+                ("mentions", cli.mentioned_all(&["x".into()], "").map(|_| ())),
+            ] {
+                let reason = NotReady::CutShort(format!("ccting grep cut its answer short at ccting for the {kind} of x"));
+                let fake = Unready { reason: reason.clone() };
+                assert_eq!(fake.ready(), Err(reason.clone()));
+                let fake_answer = if kind == "declarations" {
+                    fake.declared_all(&["x".into()], "").map(|_| ())
+                } else {
+                    fake.mentioned_all(&["x".into()], "").map(|_| ())
+                };
+                assert_eq!(fake_answer, Err(TingError::NotReady(reason.clone())));
+                if std::panic::catch_unwind(|| assert_eq!(actual, Err(TingError::NotReady(reason)), "{kind}")).is_err() {
+                    failures.push(kind);
+                }
+            }
+            assert!(failures.is_empty(), "failed rows: {failures:?}");
         } else {
             let reason = match cli.declared("x").unwrap_err() {
                 TingError::NotReady(NotReady::Failed(s)) if s.contains("boom") => NotReady::Failed(s),

@@ -4,12 +4,16 @@ The shared suite is in `cjin-ting-contract`.
 
 | Public operation | Condition | Test |
 | --- | --- | --- |
-| `test_files` | Lists declared and path-only tests in order | `both_answer_the_same_questions` |
-| `reach` | Combines changes, retains only uncertainty without a certain path, and handles unknown or empty changes | `both_answer_the_same_questions` |
-| `passage` | An unknown route is indeterminate | `both_answer_the_same_questions` |
-| `test_files` | A missing program names PATH and CJIN_CCTING | `missing_program_only_affects_remote_queries` |
-| `test_files` | An old program names the minimum release | `old_version_names_the_required_release` |
-| `test_files`, `reach` | An absent index names the initialization command | `uninitialized_repository_names_the_init_command` |
-| `Note::stops, Reach::stops, remarks` | Only an incomplete index, a stale file, a cut-short answer or an unrun query stops; other notes are remarks | `only_an_incomplete_stale_cut_short_or_unrun_answer_stops` |
-| `declared` | Says where each function or method named exactly so is declared, with its qualified name; a Ting that cannot answer says so | `both_answer_the_same_questions` |
-| `declared_all` | Many names at once; by default one `declared` per name, kept to the folder asked | `both_answer_the_same_questions` |
+| `test_files` | Lists declared and path-only tests in order | `cjin-ting-contract/tests/contract.rs::both_answer_the_same_questions` |
+| `reach` | Combines changes, retains only uncertainty without a certain path, and handles unknown or empty changes | `cjin-ting-contract/tests/contract.rs::both_answer_the_same_questions` |
+| `passage` | An unknown route is indeterminate | `cjin-ting-contract/tests/contract.rs::both_answer_the_same_questions` |
+| `test_files` | A missing program names PATH and CJIN_CCTING | `cjin-ting-contract/tests/contract.rs::readiness_and_later_questions_report_not_ready` |
+| `test_files` | An old program names the minimum release | `cjin-ting-contract/tests/contract.rs::readiness_and_later_questions_report_not_ready` |
+| `test_files`, `reach` | An absent index names the initialization command | `cjin-ting-contract/tests/contract.rs::readiness_and_later_questions_report_not_ready` |
+| `Note::stops, Reach::stops, remarks` | Only an incomplete index, a stale file, a cut-short answer or an unrun query stops; other notes are remarks | `cjin-ting-contract/tests/contract.rs::only_an_incomplete_stale_cut_short_or_unrun_answer_stops` |
+| `declared` | Says where each function or method named exactly so is declared, with its qualified name; a Ting that cannot answer says so | `cjin-ting-contract/tests/contract.rs::both_answer_the_same_questions` |
+| `declared_all` | Asks for many names under one path. The default filters each name’s declarations to that path and its children. | `cjin-ting-cli/tests/declared_nested.rs::declared_all_places_nested_tests_in_mounted_files` |
+| `TestFile::new` | Keeps the supplied path and leaves the level unset. | `src/test_file/new_tests.rs::new_carries_only_the_path` |
+| `Ting::await_ready` | The default calls `ready` once. `CliTing` can wait for a queued build until the deadline. | `cjin-ting-contract/tests/contract.rs::default_fake_is_ready`, `cjin-ting-cli/tests/await_ready.rs::a_queued_layer_build_is_waited_out_then_ready` |
+| `Ting::test_listing` | Returns files and the stale paths for the caller to judge. The default returns `test_files` with no stale paths or passes its error through. | `cjin-ting-contract/tests/contract.rs::both_answer_the_same_questions`, `cjin-ting-contract/tests/contract.rs::test_listing_hands_stale_files_up_without_changing_test_files` |
+| `stale_names` | Reads paths from pending and counted stale reasons. An empty name, a shortened list ending in “+N more” or fewer distinct paths than the count gives `None`. | `src/stale_names_tests.rs::stale_names_rows` |

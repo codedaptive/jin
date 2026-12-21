@@ -1,30 +1,9 @@
 use super::Reach;
-use crate::NotReady;
+use crate::{stale_names, NotReady};
 use std::collections::BTreeSet;
 
 fn is_left_out(path: &str, left_out: &BTreeSet<String>) -> bool {
     left_out.contains(path) || path.match_indices('/').any(|(i, _)| left_out.contains(&path[..i]))
-}
-
-fn stale_names(detail: &str) -> Option<impl Iterator<Item = &str>> {
-    let (required, list) = match detail.strip_prefix("pending: ") {
-        Some(list) => (1, list),
-        None => {
-            let (heading, list) = detail.split_once(" on disk from the index: ")?;
-            (heading.split_whitespace().next()?.parse::<usize>().ok()?, list)
-        }
-    };
-    let names = list.split(", ");
-    let mut distinct = BTreeSet::new();
-    for name in names.clone() {
-        if name.is_empty() || name.strip_prefix('+').and_then(|s| s.strip_suffix(" more"))
-            .is_some_and(|count| !count.is_empty() && count.bytes().all(|b| b.is_ascii_digit()))
-        {
-            return None;
-        }
-        distinct.insert(name);
-    }
-    (distinct.len() >= required).then_some(names)
 }
 
 impl Reach {
@@ -44,9 +23,9 @@ impl Reach {
             };
             kept.extend(names);
         }
-        kept.extend(self.stale.iter().map(String::as_str));
+        kept.extend(self.stale.iter().cloned());
         let mut seen = BTreeSet::new();
-        kept.retain(|&path| !is_left_out(path, left_out) && seen.insert(path));
+        kept.retain(|path| !is_left_out(path, left_out) && seen.insert(path.clone()));
         (!kept.is_empty()).then(|| NotReady::Stale(kept.join(", ")))
     }
 }

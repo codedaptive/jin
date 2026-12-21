@@ -302,7 +302,7 @@ exit 3
     let pid = pid.trim();
     let state = std::process::Command::new("ps").args(["-o", "stat=", "-p", pid]).output().unwrap();
     let state = String::from_utf8_lossy(&state.stdout).trim().to_string();
-    let killed = std::process::Command::new("kill").arg(pid).status().unwrap();
+    let killed = std::process::Command::new("kill").arg(pid).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status().unwrap();
     assert!(matches!(answer, Err(TingError::Other(ref why)) if why.contains("1 file pending") && why.contains("ccting sync")), "{answer:?}");
     assert!(!state.is_empty() && !state.starts_with('Z'), "sync process {pid} was not running: {state:?}");
     assert!(killed.success(), "could not clean up sync process {pid}");

@@ -1,14 +1,22 @@
 mod catch_up;
 mod checkpoint;
 mod cli_ting;
+mod cut_short;
+mod ensure_index;
 mod ensure_sync;
+mod fd_limit;
 mod from_env;
 mod grep_names;
+mod in_flight;
+mod incomplete_index;
 mod later;
+mod list_tests;
 mod must_end;
 mod named;
 mod new;
 mod not_read_in_time;
+#[cfg(target_vendor = "apple")]
+mod open_fds;
 mod parse_grep;
 mod parse_not_yet;
 mod parse_query;
@@ -16,17 +24,43 @@ mod parse_reach;
 mod parse_status;
 mod parse_tests;
 mod path_globs;
+mod pause_before_ask;
 mod poll_checkpoint;
 mod preview;
 mod refuse_after_stop;
 mod required_fields;
 mod run;
+mod split_capped;
+mod split_grep;
+mod start_index;
 mod start_sync;
 mod status;
+mod status_gap;
+mod status_work;
+mod status_in_flight;
+mod status_keys;
+mod status_read;
+mod ting_command;
 mod told_to_stop;
 mod too_old;
 mod wait_for_call;
+mod wait_ready;
 mod watch_sync;
+
+#[cfg(test)]
+mod cut_short_tests;
+
+#[cfg(test)]
+mod ensure_index_tests;
+
+#[cfg(test)]
+mod ensure_sync_tests;
+
+#[cfg(test)]
+mod fd_limit_tests;
+
+#[cfg(test)]
+mod incomplete_index_tests;
 
 #[cfg(test)]
 mod new_tests;
@@ -54,6 +88,15 @@ mod preview_tests;
 
 #[cfg(test)]
 mod required_fields_tests;
+
+#[cfg(test)]
+mod start_index_tests;
+
+#[cfg(test)]
+mod status_in_flight_tests;
+
+#[cfg(test)]
+mod status_keys_tests;
 
 #[cfg(test)]
 mod told_to_stop_tests;

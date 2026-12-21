@@ -1,5 +1,5 @@
-use crate::{parse_query::parse_query, parse_reach, parse_tests, path_globs, too_old::too_old};
-use cjin_ting::{Declaration, NotReady, Passage, Reach, TestFile, Ting, TingError};
+use crate::{parse_query::parse_query, parse_reach, path_globs, too_old::too_old};
+use cjin_ting::{Declaration, NotReady, Passage, Reach, TestFile, TestListing, Ting, TingError};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -16,7 +16,11 @@ pub struct CliTing {
 
 impl Ting for CliTing {
     fn ready(&self) -> Result<(), NotReady> {
-        self.status()
+        self.status(None)
+    }
+
+    fn await_ready(&self, until: Instant) -> Result<(), NotReady> {
+        self.wait_ready(until)
     }
 
     fn check_fresh(&self) -> Result<(), TingError> {
@@ -24,14 +28,12 @@ impl Ting for CliTing {
     }
 
     fn test_files(&self) -> Result<Vec<TestFile>, TingError> {
-        self.later(|until| {
-            let output = self.run(&["--version"], None, until)?;
-            match too_old(&output) {
-                None => Err(TingError::Other(format!("cannot read a version from ccting --version: {:?}", output.trim()))),
-                Some(true) => Err(TingError::TooOld(output.split_whitespace().next().unwrap_or_default().into())),
-                Some(false) => parse_tests(&self.run(&["tests", "--json", "-p"], None, until)?),
-            }
-        })
+        let (listing, held) = self.test_listing_and_reason()?;
+        held.map_or(Ok(listing.files), |reason| Err(TingError::NotReady(reason)))
+    }
+
+    fn test_listing(&self) -> Result<TestListing, TingError> {
+        self.test_listing_and_reason().map(|(listing, _)| listing)
     }
 
     fn reach(&self, changed: &[String]) -> Result<Reach, TingError> {
@@ -82,6 +84,19 @@ impl Ting for CliTing {
             reach.stale.dedup();
             reach.complete = reach.notes.is_empty();
             Ok(reach)
+        })
+    }
+}
+
+impl CliTing {
+    fn test_listing_and_reason(&self) -> Result<(TestListing, Option<NotReady>), TingError> {
+        self.later(|until| {
+            let output = self.run(&["--version"], None, until)?;
+            match too_old(&output) {
+                None => Err(TingError::Other(format!("cannot read a version from ccting --version: {:?}", output.trim()))),
+                Some(true) => Err(TingError::TooOld(output.split_whitespace().next().unwrap_or_default().into())),
+                Some(false) => self.list_tests(until),
+            }
         })
     }
 }

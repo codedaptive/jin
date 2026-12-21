@@ -1,8 +1,16 @@
-use crate::{not_read_in_time::not_read_in_time, parse_not_yet::parse_not_yet, preview::preview, required_fields::required_fields, too_old::too_old};
+use crate::{not_read_in_time::not_read_in_time, parse_not_yet::parse_not_yet, preview::preview, required_fields::required_fields, status_gap::StatusGap, status_keys::status_keys, too_old::too_old};
 use cjin_ting::{NotReady, NotYetWhy};
 use serde_json::Value;
 
-pub(crate) fn parse_status(code: Option<i32>, stdout: &str, stderr: &str) -> Result<(), NotReady> {
+pub(crate) const REINDEX_RECOMMENDED: &str = "reindex recommended";
+
+pub(crate) fn parse_status(code: Option<i32>, stdout: &str, stderr: &str) -> (Result<(), NotReady>, StatusGap) {
+    let mut gap = StatusGap::Read;
+    let answer = status_value(code, stdout, stderr).and_then(|status| readiness(&status, stdout, &mut gap));
+    (answer, gap)
+}
+
+fn status_value(code: Option<i32>, stdout: &str, stderr: &str) -> Result<Value, NotReady> {
     if let Some(why) = parse_not_yet(stdout).map_err(NotReady::Failed)? {
         return Err(NotReady::NotYet(why));
     }
@@ -20,11 +28,17 @@ pub(crate) fn parse_status(code: Option<i32>, stdout: &str, stderr: &str) -> Res
     if status["initialized"] == false {
         return Err(NotReady::NoIndex);
     }
-    readiness(&status, stdout)
+    if let Some(answer) = status_keys(&status) {
+        return Err(answer);
+    }
+    Ok(status)
 }
 
-fn readiness(status: &Value, stdout: &str) -> Result<(), NotReady> {
-    let unknown = || NotReady::Incomplete(format!("ccting status gave a state Jin does not know: {}", preview(stdout)));
+fn readiness(status: &Value, stdout: &str, gap: &mut StatusGap) -> Result<(), NotReady> {
+    let mut unknown = || {
+        *gap = StatusGap::Unread;
+        NotReady::Incomplete(format!("ccting status gave a state Jin does not know: {}", preview(stdout)))
+    };
     match &status["version"] {
         Value::String(v) if too_old(v) == Some(true) => return Err(NotReady::TooOld(v.clone())),
         Value::String(_) | Value::Null => {}
@@ -41,25 +55,38 @@ fn readiness(status: &Value, stdout: &str) -> Result<(), NotReady> {
         ("filesNeedingReindex", status["index"]["filesNeedingReindex"].is_null()),
         ("completeness", false),
     ];
-    let late = not_read_in_time(status, &fields.map(|(name, _)| name)).ok_or_else(unknown)?;
+    let late = not_read_in_time(status, &fields.map(|(name, _)| name)).ok_or_else(&mut unknown)?;
     if !status.is_object() || !matches!(status["initialized"], Value::Null | Value::Bool(true)) {
         return Err(unknown());
     }
-    index_state(status, unknown)?;
+    index_state(status, &mut unknown)?;
     if let [Some(a), Some(m), Some(r)] = counts {
         if [a, m, r] != [0, 0, 0] {
             return Err(NotReady::Stale(format!("pending changes: {a} added, {m} modified, {r} removed")));
         }
     }
-    required_fields("status", &fields, &late)?;
+    if let Err(error) = required_fields("status", &fields, &late) {
+        *gap = missing_gap(&fields, &late);
+        return Err(error);
+    }
     reindex(status, unknown)
+}
+
+fn missing_gap(fields: &[(&str, bool)], late: &[&str]) -> StatusGap {
+    if fields.iter().any(|&(_, absent)| absent)
+        && fields.iter().all(|(name, absent)| !absent || late.contains(name))
+    {
+        StatusGap::Late
+    } else {
+        StatusGap::Unread
+    }
 }
 
 fn reindex(status: &Value, unknown: impl FnOnce() -> NotReady) -> Result<(), NotReady> {
     let index = &status["index"];
     match (status["rebuildInProgress"].as_bool(), index["reindexRecommended"].as_bool(), index["filesNeedingReindex"].as_u64()) {
         (Some(_), Some(_), Some(n)) if n > 0 => Err(NotReady::Stale(format!("files needing reindexing: {n}"))),
-        (Some(_), Some(true), Some(0)) => Err(NotReady::Stale("reindex recommended".into())),
+        (Some(_), Some(true), Some(0)) => Err(NotReady::Stale(REINDEX_RECOMMENDED.into())),
         (Some(_), Some(false), Some(0)) => Ok(()),
         _ => Err(unknown()),
     }
@@ -79,7 +106,7 @@ fn index_state(status: &Value, unknown: impl FnOnce() -> NotReady) -> Result<(),
         return Err(NotReady::NotYet(NotYetWhy::Building));
     }
     result?;
-    if let Some(value) = status.get("completeness") {
+    if let Some(value) = status.get("completeness").filter(|value| value["complete"] != true) {
         return Err(NotReady::Incomplete(reasons(status).unwrap_or_else(|| format!("completeness: {value}"))));
     }
     Ok(())

@@ -1,14 +1,21 @@
-use crate::{Declaration, NotReady, Passage, Reach, TestFile, TingError};
+use crate::{Declaration, NotReady, Passage, Reach, TestFile, TestListing, TingError};
 
 pub trait Ting {
     fn ready(&self) -> Result<(), NotReady> {
         Ok(())
     }
 
+    fn await_ready(&self, _until: std::time::Instant) -> Result<(), NotReady> {
+        self.ready()
+    }
+
     fn check_fresh(&self) -> Result<(), TingError> {
         Ok(())
     }
     fn test_files(&self) -> Result<Vec<TestFile>, TingError>;
+    fn test_listing(&self) -> Result<TestListing, TingError> {
+        Ok(TestListing { files: self.test_files()?, stale: Vec::new() })
+    }
     fn reach(&self, changed: &[String]) -> Result<Reach, TingError>;
     fn passage(&self, test: &str, zone_paths: &[String]) -> Result<Passage, TingError>;
     fn dependents(&self, _files: &[String], _among: &[String]) -> Result<Reach, TingError> {
