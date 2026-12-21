@@ -79,7 +79,7 @@ fn index_state(status: &Value, unknown: impl FnOnce() -> NotReady) -> Result<(),
         return Err(NotReady::NotYet(NotYetWhy::Building));
     }
     result?;
-    if let Some(value) = status.get("completeness") {
+    if let Some(value) = status.get("completeness").filter(|value| value["complete"] != true) {
         return Err(NotReady::Incomplete(reasons(status).unwrap_or_else(|| format!("completeness: {value}"))));
     }
     Ok(())
