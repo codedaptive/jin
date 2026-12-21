@@ -20,6 +20,7 @@ mod prove_args_tests;
 mod repeat_line;
 #[cfg(test)]
 mod repeat_line_tests;
+mod store_not_ready;
 mod work_left;
 #[cfg(test)]
 mod work_left_tests;

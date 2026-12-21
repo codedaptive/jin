@@ -1,5 +1,4 @@
 use crate::error_exit::error_exit;
-use crate::stop_said::stop_said;
 use cjin_cases::ToolFault;
 use cjin_report::Report;
 
@@ -8,6 +7,7 @@ pub(crate) fn problem_report(
     error: &str,
     json: bool,
     allow_finding: bool,
+    stop_said: fn(usize) -> Option<String>,
 ) -> Result<Report, String> {
     let (exit, message, ended) = error_exit(error, allow_finding);
     let (exit, first, later) = match (exit, report.refusal.take()) {

@@ -8,7 +8,7 @@ pub(super) fn bound_cut(error: String, past_bound: bool, launched: bool) -> Resu
         .filter(|(tag, _)| tag.parse::<u8>().is_ok())
         .map_or(error.as_str(), |(_, detail)| detail);
     if launched {
-        let unsaved = detail.starts_with(super::bound::STORE_NOT_READY)
+        let unsaved = detail.starts_with(super::store_not_ready::STORE_NOT_READY)
             && ToolFault::from_text(&error).is_some_and(|fault| fault.reason == "store-not-ready");
         return if unsaved { Err(error) } else { Ok(detail.to_owned()) };
     }

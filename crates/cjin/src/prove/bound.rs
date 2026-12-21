@@ -5,7 +5,7 @@ use std::sync::atomic::AtomicBool;
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-pub(super) const STORE_NOT_READY: &str = "store not ready, results not kept: ";
+use super::store_not_ready::STORE_NOT_READY;
 
 pub(super) struct Bound {
     within: Option<Duration>,
