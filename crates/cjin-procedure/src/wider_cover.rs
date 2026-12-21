@@ -18,7 +18,7 @@ pub(crate) fn wider_cover(
     let mut zones = BTreeSet::new();
     let mut files = Vec::new();
     let mut said = Vec::new();
-    if id != ROOT || scope.wide.is_some() || !scope.repo_levels.iter().any(|l| l == level) {
+    if id != ROOT || scope.no_ting || !scope.repo_levels.iter().any(|l| l == level) {
         return Ok((zones, files, said));
     }
     if world.store.latest_receipt(ROOT, level).map_err(|e| format!("4:{e}"))?

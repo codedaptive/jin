@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 impl Run<'_> {
     pub(crate) fn changed_first(&self, nodes: &[(String, Vec<String>)]) -> Vec<(String, Vec<String>)> {
         let mut ordered = nodes.to_vec();
-        if self.scope.wide.is_none() {
+        if !self.scope.no_ting {
             return ordered;
         }
         let files = self.files_of();

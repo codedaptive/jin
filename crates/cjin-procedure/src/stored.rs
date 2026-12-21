@@ -68,7 +68,7 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
         if unchecked { claims.iter_mut().for_each(|claim| claim.hash = scope.file_now(world, &claim.name)); }
         let mut zones: BTreeSet<String> = scope.tree.children(ROOT).into_iter()
             .filter(|z| why.iter().any(|w| w.starts_with(&format!("reaches {}, which changed", z.id)))).map(|z| z.id.clone()).collect();
-        if scope.wide.is_some() {
+        if scope.no_ting {
             if id == ROOT { zones.extend(scope.tree.children(ROOT).into_iter().map(|zone| zone.id.clone())); }
             else { zones.insert(id.to_string()); }
         }

@@ -217,7 +217,7 @@ fn refusal_keeps_counts_findings_and_tests_without_a_result() {
             "tests": [{"test": "p:t", "outcome": "unproven", "result_id": null, "answered": false,
                        "disputed": false, "seconds": 0.0, "why": ["new test"]}],
             "refusal": "cannot proceed", "fault": null, "findings": ["one finding"], "feedback": [],
-            "receipts": [], "not_run": [], "left_out": [], "planned": [], "size": null, "wide": null,
+            "receipts": [], "not_run": [], "left_out": [], "planned": [], "size": null,
             "check_deadline": null
         })
     );
@@ -301,15 +301,4 @@ fn r68_a_plan_report_ends_without_a_count_it_does_not_know() {
     assert!(text.ends_with("plan: nothing was listed, run or written; how many tests would run is the size line's to say. exit 0"), "{text}");
     let json: serde_json::Value = serde_json::from_str(&report.json()).unwrap();
     assert!(json["inventory"].is_null(), "{json}");
-}
-
-#[test]
-fn wide_reason_in_text_and_json() {
-    let report = Report { wide: Some("index pending".into()), ..Report::default() };
-    for (output, token) in [
-        (report.text(), "full set, Ting not used: index pending. exit 0"),
-        (report.json(), r#""wide":"index pending""#),
-    ] {
-        assert!(output.contains(token), "{output}");
-    }
 }

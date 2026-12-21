@@ -85,7 +85,7 @@ stored_non_pass_output_rows! {
 }
 
 #[test]
-fn unusable_store_runs_fresh_without_saving() {
+fn unusable_store_stops_without_overwriting_failure() {
     let reason = "the database was written by a newer Jin";
     let tests = [id("a/test_one.py"), id("a/test_two.py")];
     let mut repo = Repo::new();
@@ -111,11 +111,8 @@ fn unusable_store_runs_fresh_without_saving() {
     repo.unusable = Some(reason.into());
     repo.outcomes.insert(stored_fail.clone(), "pass".into());
     let (report, proved) = repo.prove("zit", Some("a"), false, false);
-    assert!(proved.is_ok(), "unusable store: {proved:?}; {}", report.text());
-    assert_eq!(report.exit, 0, "{}", report.text());
-    for test in &tests {
-        assert!(ran(&report).contains(test), "unusable store: {}", report.text());
-    }
+    assert!(proved.unwrap_err().starts_with(&format!("4:store not ready, nothing run: {reason}")));
+    assert!(report.ran.is_empty() && report.saved.is_empty());
     let said = repo.said.lock().unwrap();
     let lines: Vec<_> = said.iter().filter(|line| Unusable::of(line).is_some_and(|error| error.reason == reason)).collect();
     assert_eq!(lines.len(), 1, "{}", report.text());
@@ -262,8 +259,15 @@ fn failure_during_proof(method: &str) {
         }, reason.clone()));
     }
     let (report, proved) = repo.prove(level, zone, false, false);
-    assert!(proved.is_ok(), "{method}: {proved:?}; {}", report.text());
-    assert_eq!(report.exit, 0, "{method}: {}", report.text());
+    if repository {
+        assert_eq!(proved.unwrap().launched, 1);
+        assert_eq!(ran(&report), [id("top/test_all.py")]);
+        assert_eq!(report.exit, 0, "{}", report.text());
+    } else {
+        let error = proved.unwrap_err();
+        assert!(error.starts_with(&format!("4:store not ready, nothing run: {reason}")), "{method}: {error}");
+        assert!(report.ran.is_empty(), "{method}: {}", report.text());
+    }
     assert_eq!(repo.said.lock().unwrap().iter()
         .filter(|line| Unusable::of(line).is_some_and(|error| error.reason == reason)).count(), 1, "{method}: {}", report.text());
     if method == "receipt" {

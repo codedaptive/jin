@@ -19,16 +19,18 @@ macro_rules! listed_folder_cases {
                 assert!(proved.is_ok(), "{proved:?} {}", first.text());
                 assert!(ran(&first).iter().any(|t| t == test), "{}", first.text());
             }
+            let before = repo.store.latest_receipt("zone:a", "zut").unwrap().map(|r| r.id());
             repo.sparse = $sparse.map(String::from).to_vec();
             repo.edit("a/src.py", "2");
             let (report, proved) = repo.prove("zut", Some("a"), false, false);
             assert!(proved.is_ok(), "{proved:?} {}", report.text());
-            assert_eq!(report.exit, 0, "{}", report.text());
             if $left_out {
+                assert_eq!(report.exit, 4, "{}", report.text());
                 assert_eq!(report.left_out, [(test.to_string(), "a/data".to_string())], "{}", report.text());
                 assert!(!ran(&report).iter().any(|t| t == test), "{}", report.text());
-                assert!(!repo.store.latest_receipt("zone:a", "zut").unwrap().unwrap().complete, "{}", report.text());
+                assert_eq!(repo.store.latest_receipt("zone:a", "zut").unwrap().map(|r| r.id()), before);
             } else {
+                assert_eq!(report.exit, 0, "{}", report.text());
                 assert!(report.left_out.is_empty(), "{}", report.text());
                 assert!(ran(&report).iter().any(|t| t == test), "{}", report.text());
             }

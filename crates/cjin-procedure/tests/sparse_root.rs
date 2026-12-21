@@ -42,25 +42,26 @@ macro_rules! sparse_root_cases {
             for file in $ran {
                 assert!(ran.contains(&id(file)), "{file} {text}");
             }
-            if $exit == 0 {
+            if $exit == 4 {
                 assert!(proved.is_ok(), "{proved:?} {text}");
-                assert!(!repo.store.latest_receipt("zone:a", "zut").unwrap().unwrap().complete, "{text}");
+                assert!(repo.store.latest_receipt("zone:a", "zut").unwrap().is_none(), "{text}");
             }
         })+
     };
 }
 
 sparse_root_cases! {
-    left_out_root_is_not_listed: ([V, W], ["py:a/v2"], false, 0, [V, W], ["a/test_one.py"], "py:a/v2 was not listed"),
-    partly_present_root_is_listed: ([V], [] as [&str; 0], true, 0, [V], ["a/test_one.py", W], "zone:a zut holds"),
+    left_out_root_is_not_listed: ([V, W], ["py:a/v2"], false, 4, [V, W], ["a/test_one.py"], "py:a/v2 was not listed"),
+    partly_present_root_is_listed: ([V], [] as [&str; 0], true, 4, [V], ["a/test_one.py", W], "left-out"),
     present_root_whose_listing_fails_still_fails: ([] as [&str; 0], ["py:a/v2"], true, 1, [] as [&str; 0], [] as [&str; 0], "a/v2 cannot be listed"),
 }
 
 #[test]
 fn a_full_checkout_lists_and_runs_the_root_a_sparse_run_left_out() {
     let mut repo = repo(&[V, W], &["py:a/v2"]);
+    repo.reaches.get_mut("a/src.py").unwrap().extend([V.into(), W.into()]);
     let (first, proved) = repo.prove("zut", Some("a"), false, true);
-    assert_eq!(first.exit, 0, "{proved:?} {}", first.text());
+    assert_eq!(first.exit, 4, "{proved:?} {}", first.text());
     assert!(!listed_v2(&repo), "{}", first.text());
     repo.sparse.clear();
     repo.failing.clear();

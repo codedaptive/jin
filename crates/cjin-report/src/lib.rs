@@ -3,9 +3,7 @@ mod bound_message;
 mod check_deadline;
 mod cut_list;
 mod cut_why;
-mod full_set;
 pub use check_deadline::CheckDeadline;
-pub use full_set::full_set;
 pub use bound_message::bound_message;
 pub use cut_list::cut_list;
 pub use cut_why::cut_why;
@@ -17,8 +15,6 @@ mod cut_list_tests;
 mod cut_why_tests;
 #[cfg(test)]
 mod finish_tests;
-#[cfg(test)]
-mod full_set_tests;
 #[cfg(test)]
 mod json_tests;
 #[cfg(test)]
@@ -95,9 +91,6 @@ pub struct Report {
     pub size: Option<String>,
     pub check_deadline: Option<CheckDeadline>,
     pub faults: Vec<ToolFault>,
-    pub wide: Option<String>,
-    pub wide_store: bool,
-    pub wide_ting: Option<String>,
     pub refusal: Option<String>,
     pub findings: Vec<String>,
     pub feedback: Vec<Feedback>,
@@ -157,9 +150,14 @@ impl Report {
             format!("{} {line}", if known { "would run" } else { "plan" })
         }));
         lines.extend(self.pending.iter().map(|(case, why)| format!("not run {} ({})", case.id, cut_why(why).join(", "))));
-        for (name, path) in &self.left_out {
+        let omitted: Vec<_> = self.left_out.iter().map(|(name, _)| name).collect();
+        let (shown, more) = cut_list(&omitted, 10);
+        for (name, path) in self.left_out.iter().take(shown.len()) {
             let last = self.last_results.get(name).map_or_else(String::new, |result| format!("; last result: {result}"));
             lines.push(format!("left out {name}: this folder does not hold {path}{last}"));
+        }
+        if let Some(more) = more {
+            lines.push(format!("left out: {more}"));
         }
         lines.extend(self.not_run.iter().map(|line| format!("not run: {line}")));
         if let Some(refusal) = &self.refusal {
@@ -174,12 +172,9 @@ impl Report {
     }
 
     fn summary(&self, skipped: usize) -> String {
-        let wide = self.wide.as_ref().map_or_else(String::new, |reason| {
-            format!("{}. ", full_set(reason, self.wide_store, self.wide_ting.as_deref()))
-        });
         if self.plan {
             let size = if self.size.is_some() { "how many tests would run is the size line's to say" } else { "nothing would run" };
-            return format!("plan: nothing was listed, run or written; {size}. {wide}exit {}", self.exit);
+            return format!("plan: nothing was listed, run or written; {size}. exit {}", self.exit);
         }
         let total = if self.total_unknown { "how many tests there are is not yet known".to_string() } else { format!("{} tests", self.inventory) };
         let by_receipt = if self.held > 0 { format!(" ({} by receipt)", self.held) } else { String::new() };
@@ -187,7 +182,7 @@ impl Report {
             0 => String::new(),
             n => format!(", {n} left out"),
         };
-        format!("{total}: {} answered{by_receipt}, {} ran, {} remaining{omitted}. {wide}exit {}",
+        format!("{total}: {} answered{by_receipt}, {} ran, {} remaining{omitted}. exit {}",
             self.answered.len() + self.held, self.ran.len() - skipped, self.remaining, self.exit)
     }
 }

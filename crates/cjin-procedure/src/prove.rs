@@ -7,7 +7,7 @@ use crate::spare::spare_unlisted;
 use crate::holds::broken;
 use crate::known::Known;
 use crate::level::Step;
-use crate::restart_report::restart_report;
+use crate::store_ready::store_ready;
 use crate::scope::Scope;
 use crate::select::{select, Selection};
 use crate::{Ask, Proved, World};
@@ -70,53 +70,45 @@ pub fn prove_within(world: &World, ask: &Ask, report: &mut Report, bound: &Bound
         outer_ready(need)
     };
     let world = &World { store: &missing, rows: bound, ready: &ready, ..*world };
-    let mut met_stop = None;
-    let mut fallback = |reason: String, report: &mut Report| {
-        let stop = Stop::of(&reason);
-        if let Some(ending) = crate::stop_ending::stop_ending(stop, &reason, report) {
-            met_stop = stop.map(|stop| (stop, reason));
-            return ending;
-        }
-        attempt(world, &missing, bound, ask, Some(reason), false, None, report)
+    let first = match world.ting.ready() {
+        Ok(()) => attempt(world, &missing, bound, ask, false, report),
+        Err(reason) => Err(format!("{TING}{reason}")),
     };
-    let mut result = match world.ting.ready() {
-        Err(reason) => fallback(reason.to_string(), report),
-        Ok(()) => match attempt(world, &missing, bound, ask, None, false, None, report) {
-            Err(error) if error.starts_with(TING) => {
-                restart_report(report);
-                fallback(error[TING.len()..].to_string(), report)
+    let result = match first {
+        Err(error) if error.starts_with(TING) => {
+            let reason = &error[TING.len()..];
+            if let Some(ending) = crate::stop_ending::stop_ending(Stop::of(reason), reason, report) {
+                ending
+            } else if ask.full && !ask.because.is_empty() {
+                *report = Report::default();
+                attempt(world, &missing, bound, ask, true, report)
+            } else {
+                Err(cjin_cases::ToolFault::new("ting-not-ready", "the same command once ready")
+                    .error(&format!("Ting not ready, nothing run: {reason}")))
             }
-            result => result,
-        },
-    };
-    if let Some(reason) = missing.unusable_reason() {
-        if !matches!(&result, Err(error) if crate::stopped::stopped(error)) {
-            let met = restart_report(report);
-            let error = result.err();
-            result = attempt(world, &missing, bound, ask, Some(reason), true, met.wide.clone(), report);
-            let restart_findings = report.findings.len();
-            crate::merge_attempt::merge_attempt(met, error.clone(), met_stop, result.is_ok(), report);
-            crate::keep_build::keep_build(error, &mut result, report, restart_findings);
         }
-    }
+        other => other,
+    };
     report.check_deadline = bound.deadline();
     world.runners.finish();
     report.findings.extend(world.runners.notes());
     if let Some(line) = missing.said() {
         (world.say)(&line);
     }
+    let nothing_launched = match &result {
+        Ok(proved) => proved.launched == 0 && !report.stopped,
+        Err(error) => report.ran.is_empty() && !crate::stopped::stopped(error),
+    };
+    let result = if nothing_launched { store_ready(&missing, ask).and(result) } else { result };
     report.remaining = report.pending.len();
     result
 }
 
 fn attempt(
     world: &World, missing: &MissingStore, bound: &BoundedRows, ask: &Ask,
-    wide: Option<String>, store: bool, ting: Option<String>, report: &mut Report,
+    no_ting: bool, report: &mut Report,
 ) -> Result<Proved, String> {
-    let scope = Scope::open(world, missing, ask, wide, store, ting, &mut report.findings)?;
-    report.wide = scope.wide.clone();
-    report.wide_store = scope.wide_store;
-    report.wide_ting = scope.wide_ting.clone();
+    let scope = Scope::open(world, missing, ask, no_ting, &mut report.findings)?;
     let ignored = crate::ignored::stored_ignored(world)?;
     let mut unsettled = if scope.changed.is_empty() { BTreeSet::new() } else { crate::failing::unsettled(world, &scope)? };
     if !ask.include_ignored {
@@ -136,13 +128,16 @@ fn attempt(
     report.remaining = report.pending.len();
     report.inventory = report.answered.len() + report.held + report.ran.len() + report.pending.len();
     if let Err(error) = walked {
-        if !cjin_runner::ended_by_stop(&error) {
+        if !cjin_runner::ended_by_stop(&error) || cjin_cases::ToolFault::from_text(&error).is_some() {
             report.total_unknown = true;
             return Err(error);
         }
         report.findings.push(error.strip_prefix(TING).unwrap_or(&error).to_owned());
         report.total_unknown = true;
         report.stopped = true;
+    }
+    if !report.left_out.is_empty() || run.left.values().any(|paths| !paths.is_empty()) {
+        report.add_fault(cjin_cases::ToolFault::new("left-out", "prove in a folder that holds it"));
     }
     report.total_unknown = report.total_unknown || !run.failed.is_empty() || !run.unlisted.is_empty();
     report.exit = cjin_report::finish::exit_code(report);
@@ -162,7 +157,7 @@ impl Run<'_> {
     }
 
     fn check_placement(&self) -> Result<(), String> {
-        if self.scope.wide.is_some() {
+        if self.scope.no_ting {
             return Ok(());
         }
         for runner in &self.world.config.runners {
@@ -175,7 +170,7 @@ impl Run<'_> {
 
     fn walk(&mut self, report: &mut Report) -> Result<(), String> {
         let nodes = self.nodes();
-        if self.scope.wide.is_none() && !self.scope.zones.is_empty() {
+        if !self.scope.no_ting && !self.scope.zones.is_empty() {
             report.findings.push("Ting cannot yet tell whether the change reaches a zone's public interface.".into());
         }
         for (id, levels) in &nodes {
@@ -198,6 +193,7 @@ impl Run<'_> {
                 self.order.push((id.clone(), level.clone()));
             }
         }
+        store_ready(self.missing, self.ask)?;
         self.uncovered = crate::refuse_uncovered::refuse_uncovered(self.world, &self.scope, report)?;
         if self.ask.plan {
             report_ignored(self, report)?;
@@ -211,9 +207,7 @@ impl Run<'_> {
         self.list(&borrowed, report)?;
         report_ignored(self, report)?;
         self.check_placement()?;
-        if !self.scope.wide_store && self.missing.unusable() {
-            return Ok(());
-        }
+        store_ready(self.missing, self.ask)?;
         self.run_nodes(&nodes, report)
     }
 
@@ -245,9 +239,6 @@ impl Run<'_> {
                 }
                 None if self.ask.full => {
                     report.findings.push(format!("{id} {level}: receipt {} does not answer a full run; every test it holds runs again.", &receipt.id()[..12]));
-                }
-                None if self.scope.wide.is_some() && !receipt.complete => {
-                    report.findings.push(format!("{id} {level}: receipt {} stands only for the tests it holds; a full set does not trust it.", &receipt.id()[..12]));
                 }
                 None => {
                     let rid = receipt.id();
@@ -308,7 +299,7 @@ impl Run<'_> {
             let before = report.planned.len();
             if let Some(all) = &picked.all {
                 report.planned.push(format!("{id} {level}: every test ({all})"));
-                if self.scope.wide.is_some() {
+                if self.scope.no_ting {
                     continue;
                 }
             }

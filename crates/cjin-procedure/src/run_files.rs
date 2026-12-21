@@ -15,7 +15,7 @@ impl Run<'_> {
             per_case: world.config.feedback.per_case.iter().cloned().collect(), candidates, left_out: self.scope.left_out.clone(),
             left_out_folders: self.scope.left_out_folders.clone(), replacing: self.scope.full,
             saved: crate::saved_ids::saved_ids(report),
-            first: if self.scope.wide.is_some() { crate::changed_tests::changed_tests(&self.scope, to_run, &self.files_of()) } else { BTreeSet::new() },
+            first: if self.scope.no_ting { crate::changed_tests::changed_tests(&self.scope, to_run, &self.files_of()) } else { BTreeSet::new() },
             ..Launch::default()
         };
         launch.durations = to_run.iter().zip(durations).filter_map(|((case, _), ms)| Some((case.id.clone(), (*ms)?))).collect();

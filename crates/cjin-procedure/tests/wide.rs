@@ -13,10 +13,13 @@ fn prove_asks_ting_once_at_the_start() {
             repo.ting_fails = Some((Fresh, NotReady(NotReady::Missing)));
         }
         let (report, result) = repo.prove("zut", None, plan, false);
-        result.unwrap();
-        assert_eq!(report.exit, 0, "{}", report.text());
+        if ready {
+            result.unwrap();
+            assert_eq!(report.exit, 0, "{}", report.text());
+        } else {
+            assert!(result.unwrap_err().contains("ting-not-ready"));
+        }
         assert_eq!(repo.ready_calls.load(Relaxed), 1, "plan={plan}, ready={ready}");
-        assert_eq!(report.wide.is_some(), !ready, "plan={plan}, ready={ready}");
         if !ready {
             assert_eq!(repo.later_calls.load(Relaxed), 0, "plan={plan}");
         }
@@ -24,7 +27,7 @@ fn prove_asks_ting_once_at_the_start() {
 }
 
 #[test]
-fn wide_reason_in_proof_and_plan() {
+fn ting_fault_in_proof_and_plan() {
     for plan in [false, true] {
         for (start, placement, expected) in [
             (Some((Fresh, NotReady(NotReady::Silent(10)))), None, Some("Ting did not answer within 10 s")),
@@ -36,13 +39,12 @@ fn wide_reason_in_proof_and_plan() {
             repo.ting_fails = start;
             repo.placement_error = placement;
             let (report, result) = repo.prove("zut", None, plan, false);
-            result.unwrap();
-            assert_eq!(report.wide.as_deref(), expected, "plan={plan}");
-            assert_eq!(report.exit, 0, "{}", report.text());
-            if plan {
-                assert!(report.ran.is_empty());
-            } else if repo.placement_error.is_some() {
-                assert_eq!(ran(&report), ["py:a/test_one.py::test_one", "py:a/test_three.py::test_three"]);
+            if let Some(reason) = expected {
+                assert!(result.unwrap_err().starts_with(&format!("4:Ting not ready, nothing run: {reason}")));
+                assert!(repo.runs_seen.lock().unwrap().is_empty());
+            } else {
+                result.unwrap();
+                assert_eq!(report.exit, 0, "{}", report.text());
             }
         }
     }
@@ -60,7 +62,7 @@ fn proven_never_asks_ting() {
 }
 
 #[test]
-fn stops_do_not_start_a_wide_proof() {
+fn stops_do_not_start_a_full_without_ting_proof() {
     let bound = "ccting status was stopped at the bound --within gave this invocation, with every process it started. Give a larger --within, or none.";
     let signal = "ccting status was ended because Jin was told to stop, with every process it started; nothing it printed was kept.";
     let mut failures = Vec::new();
@@ -78,7 +80,7 @@ fn stops_do_not_start_a_wide_proof() {
             (Ok(proved), Ok(exit)) => report.exit == exit && proved.launched == 0,
             _ => false,
         };
-        if !ended || !report.ran.is_empty() || report.wide.is_some() {
+        if !ended || !report.ran.is_empty() {
             failures.push(format!("{expected:?}: {result:?} {}", report.text()));
         }
     }
@@ -105,18 +107,17 @@ fn placement_stop_keeps_the_walk_report() {
             Some(token) => report.refusal.as_deref().is_some_and(|line| line.contains(token)),
             None => report.refusal.is_none(),
         };
-        if result.is_err() || report.exit != exit || report.wide.is_some() || !kept
+        if result.is_err() || report.exit != exit || !kept
             || report.findings.iter().any(|line| line == stop) != stopped {
-            failures.push(format!("{file} fault={fault}: expected exit {exit}, got {}; wide {:?}; {result:?} {}", report.exit, report.wide, report.text()));
+            failures.push(format!("{file} fault={fault}: expected exit {exit}, got {}; {result:?} {}", report.exit, report.text()));
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
 #[test]
-fn not_ready_selects_the_whole_touched_zone() {
+fn not_ready_stops_before_launch() {
     let pending = |why| Some((Fresh, NotReady(NotReady::NotYet(why))));
-    let mut failures = Vec::new();
     for (failure, expected) in [
         (pending(Building), "Ting is still building its index"),
         (pending(Queued(3)), "Ting has the index queued at place 3"),
@@ -136,21 +137,14 @@ fn not_ready_selects_the_whole_touched_zone() {
             repo.notes.push(Note { kind: "cut-short".into(), detail: "every try saw a write".into() });
         }
         let (report, result) = repo.prove("zut", None, false, false);
-        let token = format!("full set, Ting not used: {expected}");
-        let text = report.text();
-        let size = report.size.as_deref().unwrap_or_default();
-        if result.is_err() || report.exit != 0 || report.wide.as_deref() != Some(expected)
-            || ran(&report) != ["py:a/test_one.py::test_one", "py:a/test_three.py::test_three"]
-            || !size.contains(&token) || size.contains("a/src.py") || !text.lines().last().unwrap_or_default().contains(&token)
-            || text.contains("ccting sync") || text.contains("public interface") {
-            failures.push(format!("{expected}: {result:?} {text}"));
-        }
+        let error = result.unwrap_err();
+        assert!(error.starts_with(&format!("4:Ting not ready, nothing run: {expected}")), "{error}");
+        assert!(report.ran.is_empty() && repo.runs_seen.lock().unwrap().is_empty());
     }
-    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
 #[test]
-fn unreadable_status_at_every_call_goes_wide() {
+fn unreadable_status_at_every_call_stops() {
     let reason = "Ting failed: unrecognised status: {}";
     let mut repo = Repo::new();
     repo.edit("a/src.py", "2");
@@ -158,56 +152,42 @@ fn unreadable_status_at_every_call_goes_wide() {
     repo.ting_fails = Some((Every, error.clone()));
     repo.placement_error = Some(error);
     let (report, result) = repo.prove("zut", None, false, false);
-    let size = report.size.clone().unwrap_or_default();
-    assert!(result.is_ok(), "{result:?} {}", report.text());
-    assert_ne!(report.exit, 4, "{}", report.text());
-    assert_eq!(report.exit, 0, "{}", report.text());
-    assert_eq!(report.wide.as_deref(), Some(reason));
-    assert!(size.contains(&format!("full set, Ting not used: {reason}")), "{size}");
-    assert_eq!(ran(&report), ["py:a/test_one.py::test_one", "py:a/test_three.py::test_three"]);
+    assert!(result.unwrap_err().starts_with(&format!("4:Ting not ready, nothing run: {reason}")));
+    assert!(report.ran.is_empty());
 }
 
 #[test]
-fn later_failure_replaces_all_picks_in_proof_and_plan() {
+fn later_failure_stops_in_proof_and_plan() {
     for plan in [false, true] {
         let mut repo = Repo::new();
         repo.edit("a/src.py", "2");
         repo.edit("b/src.py", "2");
         repo.ting_fails = Some((Reach("b/src.py"), Other("bad reach".into())));
         let (report, result) = repo.prove("zut", None, plan, false);
-        result.unwrap();
-        assert_eq!(report.exit, 0, "{}", report.text());
-        let token = "full set, Ting not used: bad reach";
-        assert!(report.size.as_ref().unwrap().contains(token));
-        assert!(report.text().lines().last().unwrap().contains(token));
-        if plan {
-            assert!(report.ran.is_empty());
-            assert_eq!(report.planned, ["zone:a zut: every test (full set, Ting not used: bad reach)",
-                "zone:b zut: every test (full set, Ting not used: bad reach)"]);
-        } else {
-            assert_eq!(ran(&report), ["py:a/test_one.py::test_one", "py:a/test_three.py::test_three", "py:b/test_b.py::test_b"]);
-        }
+        assert!(result.unwrap_err().starts_with("4:Ting not ready, nothing run: bad reach"));
+        assert!(repo.runs_seen.lock().unwrap().is_empty());
+        assert!(report.ran.is_empty() && report.planned.is_empty());
     }
 }
 
 #[test]
-fn wide_zut_skips_untouched_zone_declarations() {
+fn full_without_ting_zut_skips_untouched_zone_declarations() {
     let mut repo = Repo::new();
     repo.edit("a/src.py", "2");
     repo.ting_fails = Some((Fresh, NotReady(NotReady::Missing)));
-    let (report, result) = repo.prove("zut", None, false, false);
+    let (report, result) = repo.prove("zut", Some("a"), false, true);
     result.unwrap();
     assert_eq!(ran(&report), ["py:a/test_one.py::test_one", "py:a/test_three.py::test_three"]);
     assert!(!repo.requested_blobs.lock().unwrap().contains(&repo.states["b/test_b.py"]));
 }
 
 #[test]
-fn wide_reports_an_unlisted_level_from_the_file() {
+fn full_without_ting_reports_an_unlisted_level_from_the_file() {
     let mut repo = Repo::new();
     repo.edit("a/test_one.py", "2");
     repo.texts.insert("a/test_one.py".into(), "# codechi:test unit\n".into());
     repo.ting_fails = Some((Fresh, NotReady(NotReady::Missing)));
-    let (report, result) = repo.prove("zut", None, false, false);
+    let (report, result) = repo.prove("zut", Some("a"), false, true);
     result.unwrap();
     assert!(report.findings.iter().any(|line| line.contains("a/test_one.py declares level unit, which jin.toml does not list")));
     assert!(ran(&report).contains(&"py:a/test_one.py::test_one".into()));
@@ -215,17 +195,18 @@ fn wide_reports_an_unlisted_level_from_the_file() {
 }
 
 #[test]
-fn wide_results_hold_on_the_zone_hash() {
+fn full_without_ting_results_hold_on_the_zone_hash() {
     let mut repo = Repo::new();
     repo.edit("a/src.py", "2");
     repo.ting_fails = Some((Fresh, NotReady(NotReady::Missing)));
-    let (first, result) = repo.prove("zut", None, false, false);
+    let (first, result) = repo.prove("zut", Some("a"), false, true);
     result.unwrap();
     assert_eq!(first.ran.len(), 2);
     for test in first.ran {
         assert!(test.rows.iter().any(|row| row.kind == cjin_rows::NODE && row.name == "zone:a"));
     }
-    let (second, result) = repo.prove("zut", None, false, false);
+    repo.ting_fails = None;
+    let (second, result) = repo.prove("zut", Some("a"), false, false);
     result.unwrap();
     assert!(second.ran.is_empty(), "{}", second.text());
     assert_eq!(second.held + second.answered.len(), 2);
@@ -236,9 +217,9 @@ fn repository_test_covers_even_the_untouched_zone() {
     let mut repo = Repo::new();
     repo.edit("a/src.py", "2");
     repo.ting_fails = Some((Passage, Other("unknown route".into())));
-    let (report, result) = repo.prove("rit", None, false, false);
+    let (report, result) = repo.prove("rit", None, false, true);
     result.unwrap();
-    assert_eq!(report.wide.as_deref(), Some("unknown route"));
+    assert!(report.size.as_deref().unwrap().contains("full run: asked"));
     assert!(ran(&report).contains(&"py:a/test_three.py::test_three".into()));
     let top = report.ran.iter().find(|test| test.case.id == "py:top/test_all.py::test_all").unwrap();
     let zones: Vec<_> = top.rows.iter().filter(|r| r.kind == cjin_rows::NODE).map(|r| r.name.as_str()).collect();
@@ -247,7 +228,7 @@ fn repository_test_covers_even_the_untouched_zone() {
 }
 
 #[test]
-fn wide_zit_skips_a_rit_declared_cargo_target() {
+fn full_without_ting_zit_skips_a_rit_declared_cargo_target() {
     let test = "rs:a/test/suite::works";
     let holder = "a/tests/suite/main.rs";
     let mut failures = Vec::new();
@@ -261,9 +242,9 @@ fn wide_zit_skips_a_rit_declared_cargo_target() {
         repo.holders.insert(test.into(), holder.into());
         repo.edit("a/src.py", "2");
         repo.ting_fails = Some((Fresh, NotReady(NotReady::Missing)));
-        let (report, result) = repo.prove("zit", zone, false, false);
+        let (report, result) = repo.prove("zit", zone, false, true);
         let ran = ran(&report);
-        if result.is_err() || report.wide.is_none() || ran.contains(&test.to_string())
+        if result.is_err() || ran.contains(&test.to_string())
             || !ran.contains(&"py:a/test_two.py::test_two".to_string()) {
             failures.push(format!("zone {zone:?}: ran {ran:?}; {result:?}; {}", report.text()));
         }

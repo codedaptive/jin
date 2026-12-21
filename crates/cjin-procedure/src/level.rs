@@ -49,6 +49,9 @@ impl Run<'_> {
         }
         report.left_out.extend(stored.left_out.iter().map(|(case, path)| (case.id.clone(), path.clone())));
         report.answered.extend(stored.answered.iter().chain(&stored.spared).cloned());
+        if self.proved.launched == 0 {
+            crate::store_ready::store_ready(self.missing, self.ask)?;
+        }
         let read = if stored.to_run.is_empty() {
             Vec::new()
         } else {
@@ -93,8 +96,8 @@ impl Run<'_> {
             if report.refusal != refusal { why.push("a test was refused".to_string()); }
             return Ok(Step::Blocked(format!("{level} did not hold in {id} ({})", why.join(", "))));
         }
-        if let Some((test, _)) = report.left_out.iter().find(|(test, _)| picked.failure_holds.contains_key(test)) {
-            return Ok(Step::Blocked(format!("{level} did not hold in {id} ({test} was left out)")));
+        if !stored.left_out.is_empty() || !taken.is_empty() || self.left.get(&key).is_some_and(|paths| !paths.is_empty()) {
+            return Ok(Step::Blocked(format!("{level} did not hold in {id} (tests were left out by this folder)")));
         }
         if self.uncovered.contains(id) {
             return Ok(uncovered());
@@ -110,10 +113,7 @@ impl Run<'_> {
         rows.extend(report.ran[ran..].iter().flat_map(|r| r.rows.iter().cloned()));
         let whole = picked.files.keys().cloned().collect();
         let (left_out, left_files) = self.left_out(id);
-        let mut left = self.left.remove(&key).unwrap_or_default();
-        left.extend(stored.left_out.iter().map(|(case, _)| files.get(&case.id).cloned().unwrap_or_else(|| case.file())));
-        left.extend(taken);
-        let held = Held { ignored: self.ignored.clone(), left, results, dropped, whole, rows, children,
+        let held = Held { ignored: self.ignored.clone(), results, dropped, whole, rows, children,
             untold: self.listed.values().flatten().filter(|l| l.kind == FileKind::Untold).map(|l| l.case.id.clone()).collect(),
             full: picked.all.is_some() && left_out + skipped == 0, left_out: left_out + skipped };
         match write(world, &self.scope, id, level, &changed, held, &files)? {

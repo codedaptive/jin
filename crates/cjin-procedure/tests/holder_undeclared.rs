@@ -124,7 +124,6 @@ fn a_kept_rit_holder_missing_from_tings_list_runs_at_rit() {
     let text = report.text();
     proved.unwrap_or_else(|e| panic!("{e} {text}"));
     assert_eq!(report.exit, 0, "{text}");
-    assert!(report.wide.is_none(), "{text}");
     assert!(ran(&report).contains(&test.to_string()), "{text}");
     assert!(held_at(&repo, ROOT, "rit", test) && !held_at(&repo, "zone:a", "zut", test), "{text}");
 }
@@ -152,7 +151,7 @@ fn a_kept_rit_holder_runs_its_placed_and_unplaced_tests_at_rit_in_either_listing
         let text = report.text();
         let ran = ran(&report);
         for test in [placed, sibling] {
-            if proved.is_err() || report.wide.is_some() || !ran.contains(&test.to_string())
+            if proved.is_err() || !ran.contains(&test.to_string())
                 || !held_at(&repo, ROOT, "rit", test) || held_at(&repo, "zone:a", "zut", test) {
                 failures.push(format!("{order}: {test}: ran {ran:?}; {proved:?}; {text}"));
             }

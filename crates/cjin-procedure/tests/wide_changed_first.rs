@@ -5,7 +5,7 @@ use cjin_ting::{NotReady, TingError::NotReady as NotReadyError};
 use stand_ins::{id, ran, Question::Fresh, Repo};
 
 #[test]
-fn a_bounded_wide_run_launches_changed_test_files_first() {
+fn a_bounded_full_run_without_ting_launches_changed_test_files_first() {
     let mut failures = Vec::new();
     for (row, edits, expected) in [
         ("A cross-zone", &["a/src.py", "b/test_b.py"][..], id("b/test_b.py")),
@@ -17,8 +17,8 @@ fn a_bounded_wide_run_launches_changed_test_files_first() {
         }
         repo.ting_fails = Some((Fresh, NotReadyError(NotReady::Missing)));
         repo.budget = Some(1);
-        let (report, result) = repo.prove("zut", None, false, false);
-        if result.is_err() || report.wide.is_none() || ran(&report) != [expected.clone()] {
+        let (report, result) = repo.prove("zut", None, false, true);
+        if result.is_err() || ran(&report) != [expected.clone()] {
             failures.push(format!("{row}: expected only {expected} to run, ran {:?}; {result:?} {}", ran(&report), report.text()));
         }
     }
@@ -26,7 +26,7 @@ fn a_bounded_wide_run_launches_changed_test_files_first() {
 }
 
 #[test]
-fn a_bounded_wide_full_run_launches_the_changed_test_first_and_replaces_its_failure() {
+fn a_bounded_full_run_without_ting_launches_the_changed_test_first_and_replaces_its_failure() {
     let mut repo = Repo::new();
     let test = id("a/test_three.py");
     repo.edit("a/test_three.py", "2");
@@ -43,7 +43,7 @@ fn a_bounded_wide_full_run_launches_the_changed_test_first_and_replaces_its_fail
     repo.budget = Some(1);
     let (full, result) = repo.prove("zut", None, false, true);
     result.unwrap();
-    assert!(full.wide.is_some(), "{}", full.text());
+    assert!(full.size.as_deref().unwrap().contains("full run: asked"));
     assert_eq!(ran(&full), ["py:a/test_three.py::test_three"], "{}", full.text());
     assert_eq!(full.ran[0].outcome, "pass", "{}", full.text());
     assert!(!full.ran[0].result_id.is_empty(), "{}", full.text());

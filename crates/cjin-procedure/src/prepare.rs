@@ -53,7 +53,7 @@ impl Run<'_> {
             spare(self.world, &mut stored, &doubtful_ids, &changed.files)?;
             stored.spared.extend(self.spared.remove(&key).unwrap_or_default());
         }
-        if self.scope.wide.is_some() {
+        if self.scope.no_ting {
             let first = crate::changed_tests::changed_tests(&self.scope, &stored.to_run, &self.files_of());
             crate::changed_tests_first::changed_tests_first(&mut stored.to_run, &mut stored.estimates, &first);
         }

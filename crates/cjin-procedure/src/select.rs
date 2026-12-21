@@ -33,9 +33,7 @@ pub(crate) fn select(world: &World, scope: &Scope, id: &str, level: &str, change
     let deleted: BTreeSet<&str> = changed.files.iter().map(String::as_str)
         .filter(|file| crate::file_present::file_present(&scope.states, world.rows, file) == Some(false)).collect();
     let current = |file: &str| !deleted.contains(file);
-    if let Some(reason) = &scope.wide {
-        picked.all = Some(cjin_report::full_set(reason, scope.wide_store, scope.wide_ting.as_deref()));
-    } else if let Some(reach) = scope.reach.get(&changed.files) {
+    if let Some(reach) = scope.reach.get(&changed.files) {
         for test in reach.tests.keys().filter(|f| current(f)).filter(|f| scope.owns(id, level, f) || scope.owns_product(id, level, f)
             || scope.runs_undeclared(id, level, f)) {
             if reach.uncertain.contains(test) {
@@ -52,7 +50,7 @@ pub(crate) fn select(world: &World, scope: &Scope, id: &str, level: &str, change
     for file in changed.files.iter().filter(|f| !scope.declared.contains_key(*f) && scope.owns_product(id, level, f)) {
         Selection::add(&mut picked.files, file, "changed".to_string());
     }
-    if id == ROOT && scope.wide.is_none() {
+    if id == ROOT && !scope.no_ting {
         let mut zones = scope.zones_of(&changed.files);
         if full.is_some() {
             zones.extend(scope.zones.iter().filter(|z| !zones.contains(z)).cloned().collect::<Vec<_>>());

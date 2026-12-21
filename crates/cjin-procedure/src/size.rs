@@ -106,8 +106,8 @@ impl Run<'_> {
 
     fn size_line(&self, size: Size, plan: bool) -> String {
         let mut line = size.line(plan);
-        if let Some(reason) = &self.scope.wide {
-            line.push_str(&format!(" {}.", cjin_report::full_set(reason, self.scope.wide_store, self.scope.wide_ting.as_deref())));
+        if self.scope.full {
+            line.push_str(&format!(" full run: {}.", self.ask.because));
         }
         line
     }
@@ -136,9 +136,6 @@ impl Run<'_> {
     }
 
     fn selecting(&self, id: &str, level: &str, file: &str, why: &[String]) -> Result<BTreeSet<String>, String> {
-        if self.scope.wide.is_some() || why.iter().any(|reason| reason.starts_with("full set, ")) {
-            return Ok(BTreeSet::new());
-        }
         let changed = self.scope.changed.get(&(id.to_string(), level.to_string())).cloned().unwrap_or_default();
         let mut out = BTreeSet::new();
         for reason in why {

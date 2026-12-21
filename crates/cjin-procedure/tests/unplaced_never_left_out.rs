@@ -50,14 +50,14 @@ fn unplaced_test_is_in_complete_receipt() {
 }
 
 #[test]
-fn unplaced_test_runs_when_ting_is_not_ready() {
+fn unplaced_test_runs_in_full_when_ting_is_not_ready() {
     let mut repo = repo_with_unplaced_test();
     repo.ting_fails = Some((stand_ins::Question::Fresh, cjin_ting::TingError::NotReady(
         cjin_ting::NotReady::Incomplete("3 files unparsed".into()),
     )));
-    let (report, proved) = repo.prove("zut", None, false, false);
+    let (report, proved) = repo.prove("zut", Some("a"), false, true);
     proved.unwrap();
-    assert!(report.wide.is_some(), "{}", report.text());
+    assert!(report.size.as_deref().unwrap().contains("full run: asked"));
     assert_eq!(ran(&report), ["py:a/::lost", "py:a/test_one.py::test_one", "py:a/test_three.py::test_three"], "{}", report.text());
     assert!(!report.findings.iter().any(|line| line.contains("left out") || line.contains("cannot be told")), "{}", report.text());
     assert_eq!(report.exit, 0, "{}", report.text());

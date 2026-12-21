@@ -13,9 +13,6 @@ mod changed_tests;
 mod changed_tests_first;
 #[cfg(test)]
 mod changed_tests_first_tests;
-mod cause_line;
-#[cfg(test)]
-mod cause_line_tests;
 mod env_changed;
 mod missing_env;
 #[cfg(test)]
@@ -64,9 +61,6 @@ mod ignored_line;
 #[cfg(test)]
 mod ignored_line_tests;
 mod ignored_owner;
-mod keep_build;
-#[cfg(test)]
-mod keep_build_tests;
 mod known;
 mod left_by;
 #[cfg(test)]
@@ -80,43 +74,28 @@ mod listed_as;
 mod listing;
 mod local_owner;
 mod listing_failed;
-mod mark_left;
-#[cfg(test)]
-mod mark_left_tests;
-mod merge_attempt;
-#[cfg(test)]
-mod merge_attempt_tests;
 mod no_level_findings;
 mod not_shown;
 #[cfg(test)]
 mod not_shown_tests;
-mod note_stop;
-#[cfg(test)]
-mod note_stop_tests;
 mod outcome_change;
 mod path_of;
 mod picked_input;
 mod proved;
 mod prove;
-mod proven;
-mod push_once;
+mod prune_request;
 #[cfg(test)]
-mod push_once_tests;
+mod prune_request_tests;
+mod proven;
 mod ran_left_out;
 #[cfg(test)]
 mod ran_left_out_tests;
 mod read_left_out;
 #[cfg(test)]
 mod read_left_out_tests;
-mod record_fault;
-#[cfg(test)]
-mod record_fault_tests;
 mod refuse_uncovered;
 mod replacements;
 mod report_plan;
-mod restart_report;
-#[cfg(test)]
-mod restart_report_tests;
 mod saved_ids;
 mod run_nodes;
 mod scope;
@@ -138,6 +117,7 @@ mod stopped;
 #[cfg(test)]
 mod stopped_tests;
 mod listed_elsewhere;
+mod store_ready;
 mod stored;
 mod stored_or_folder;
 #[cfg(test)]
@@ -205,6 +185,7 @@ pub use listing::{remember_listing, LISTING};
 pub use proved::Proved;
 pub use prove::{prove, prove_on_clock, prove_within};
 pub use proven::{proven, proven_on_clock};
+pub use prune_request::{prune_request, PruneContext};
 pub use present_roots::present_roots;
 pub use undeclared_test_file::undeclared_test_file;
 pub use world::{Runners, World};

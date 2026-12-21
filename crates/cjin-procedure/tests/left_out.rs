@@ -49,17 +49,15 @@ macro_rules! left_out_file_cases {
             assert!(report.refusal.is_none(), "{}", report.text());
             assert!(report.text().contains("left out"), "{}", report.text());
             assert!(report.json().contains("\"left_out\""), "{}", report.text());
-            if $exit == 0 {
-                let receipt = repo.store.latest_receipt("zone:a", "zut").unwrap().unwrap();
-                assert!(!receipt.complete, "{}", report.text());
-            }
+            assert_eq!(plan.exit, 4);
+            assert!(repo.store.latest_receipt("zone:a", "zut").unwrap().is_none());
         })+
     };
 }
 
 left_out_file_cases! {
-    picked_file_left_out: (false, "pass", 0),
-    full_picked_file_left_out: (true, "pass", 0),
+    picked_file_left_out: (false, "pass", 4),
+    full_picked_file_left_out: (true, "pass", 4),
     full_held_failure_sets_exit: (true, "fail", 1),
 }
 
@@ -81,7 +79,7 @@ fn left_out_id_picked_by_recorded_read_is_not_gone() {
     assert_eq!(report.left_out, [("py:a/test_one.py::test_one".to_string(), "a/test_one.py".to_string())], "{}", report.text());
     assert!(report.refusal.is_none(), "{}", report.text());
     assert!(!report.text().contains("no listing names it"), "{}", report.text());
-    assert_eq!(report.exit, 0, "{}", report.text());
+    assert_eq!(report.exit, 4, "{}", report.text());
 }
 
 macro_rules! read_cases {
@@ -98,16 +96,15 @@ macro_rules! read_cases {
                 assert!(proved.is_ok(), "{proved:?} {}", first.text());
                 assert!(ran(&first).iter().any(|test| test == "py:a/test_one.py::test_one"), "{}", first.text());
             }
+            let before = repo.store.latest_receipt("zone:a", "zut").unwrap().map(|receipt| receipt.id());
             repo.sparse = vec!["a/data.py".into()];
             repo.edit("a/src.py", "2");
             let (report, proved) = repo.prove("zut", Some("a"), false, false);
             assert!(proved.is_ok(), "{proved:?} {}", report.text());
             assert!(!ran(&report).iter().any(|test| test == "py:a/test_one.py::test_one"), "{}", report.text());
             assert_eq!(report.left_out, [("py:a/test_one.py::test_one".to_string(), "a/data.py".to_string())], "{}", report.text());
-            assert_eq!(report.exit, 0, "{}", report.text());
-            let receipt = repo.store.latest_receipt("zone:a", "zut").unwrap().unwrap();
-            assert!(!receipt.tests.iter().any(|test| test.test == "py:a/test_one.py::test_one"), "{}", report.text());
-            assert!(!receipt.complete, "{}", report.text());
+            assert_eq!(report.exit, 4, "{}", report.text());
+            assert_eq!(repo.store.latest_receipt("zone:a", "zut").unwrap().map(|receipt| receipt.id()), before);
         })+
     };
 }
@@ -183,7 +180,7 @@ fn stale_failure_reading_a_left_out_path_is_left_out_with_no_receipt() {
     result.unwrap();
     assert!(report.left_out.iter().any(|(id, path)| id == &test && path == "a/data.py"), "{}", report.text());
     assert!(!report.ran.iter().any(|r| r.case.id == test), "{}", report.text());
-    assert_eq!(report.exit, 0, "{}", report.text());
+    assert_eq!(report.exit, 4, "{}", report.text());
     assert!(repo.store.latest_receipt("zone:a", "zut").unwrap().is_none(), "{}", report.text());
     let text = report.text();
     let line = text.lines().find(|line| line.starts_with(&format!("left out {test}:"))).unwrap_or("");
@@ -191,7 +188,7 @@ fn stale_failure_reading_a_left_out_path_is_left_out_with_no_receipt() {
 }
 
 #[test]
-fn whole_tree_repicks_test_left_out_by_matching_receipt() {
+fn whole_tree_repicks_test_left_out_without_receipt() {
     let mut repo = Repo::new();
     repo.sparse = vec!["a/test_one.py".into()];
     repo.reaches.get_mut("a/src.py").unwrap().push("a/test_three.py".into());
@@ -199,7 +196,8 @@ fn whole_tree_repicks_test_left_out_by_matching_receipt() {
     let (first, proved) = repo.prove("zut", Some("a"), false, false);
     assert!(proved.is_ok(), "{proved:?} {}", first.text());
     assert_eq!(first.left_out, [("a/test_one.py".to_string(), "a/test_one.py".to_string())], "{}", first.text());
-    assert!(!repo.store.latest_receipt("zone:a", "zut").unwrap().unwrap().complete, "{}", first.text());
+    assert_eq!(first.exit, 4);
+    assert!(repo.store.latest_receipt("zone:a", "zut").unwrap().is_none());
     repo.sparse.clear();
     let (report, proved) = repo.prove("zut", Some("a"), false, false);
     assert!(proved.is_ok(), "{proved:?} {}", report.text());
@@ -220,14 +218,18 @@ fn stale_names_under_a_left_out_folder() {
         repo.notes.push(cjin_ting::Note { kind: "stale".into(), detail: detail.into() });
         repo.edit("a/src.py", "2");
         let (report, proved) = repo.prove("zut", Some("a"), false, false);
-        proved.unwrap();
-        assert_eq!(report.exit, 0, "{}", report.text());
-        assert_eq!(report.wide.as_deref(), expected, "{detail}");
+        if let Some(reason) = expected {
+            assert!(proved.unwrap_err().starts_with(&format!("4:Ting not ready, nothing run: {reason}")));
+            assert!(report.ran.is_empty());
+        } else {
+            proved.unwrap();
+            assert_eq!(report.exit, 0, "{}", report.text());
+        }
     }
 }
 
 macro_rules! stale_cases {
-    ($($name:ident: ($stale:expr, $note:expr, $wide:expr)),+ $(,)?) => {
+    ($($name:ident: ($stale:expr, $note:expr, $fault:expr)),+ $(,)?) => {
         $(#[test]
         fn $name() {
             let mut repo = Repo::new();
@@ -236,14 +238,13 @@ macro_rules! stale_cases {
             repo.notes = vec![cjin_ting::Note { kind: "stale".into(), detail: $note.into() }];
             repo.edit("a/src.py", "2");
             let (report, proved) = repo.prove("zut", Some("a"), false, false);
-            assert!(proved.is_ok(), "{proved:?} {}", report.text());
-            assert_eq!(report.exit, 0, "{}", report.text());
             assert!(!report.text().contains("ccting sync"), "{}", report.text());
-            if let Some(reason) = $wide {
-                assert_eq!(report.wide.as_deref(), Some(reason));
-                assert_eq!(ran(&report), ["py:a/test_one.py::test_one", "py:a/test_three.py::test_three"], "{}", report.text());
+            if let Some(reason) = $fault {
+                assert!(proved.unwrap_err().starts_with(&format!("4:Ting not ready, nothing run: {reason}")));
+                assert!(report.ran.is_empty());
             } else {
-                assert_eq!(report.wide, None);
+                proved.unwrap();
+                assert_eq!(report.exit, 0, "{}", report.text());
                 assert_eq!(ran(&report), ["py:a/test_one.py::test_one"], "{}", report.text());
             }
         })+
@@ -251,7 +252,7 @@ macro_rules! stale_cases {
 }
 
 stale_cases! {
-    stale_left_out_file_does_not_refuse: (["b/test_b.py"], "1 file differs on disk from the index: b/test_b.py", None),
-    stale_held_file_goes_wide: (["a/test_one.py"], "1 file differs on disk from the index: a/test_one.py", Some("Ting's index is stale: a/test_one.py")),
-    stale_note_without_files_goes_wide: ([] as [&str; 0], "files differ", Some("Ting's index is stale: files differ")),
+    stale_left_out_file_does_not_refuse: (["b/test_b.py"], "1 file differs on disk from the index: b/test_b.py", None::<&str>),
+    stale_held_file_stops: (["a/test_one.py"], "1 file differs on disk from the index: a/test_one.py", Some("Ting's index is stale: a/test_one.py")),
+    stale_note_without_files_stops: ([] as [&str; 0], "files differ", Some("Ting's index is stale: files differ")),
 }
