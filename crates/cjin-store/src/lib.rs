@@ -18,10 +18,7 @@ mod holder;
 mod live;
 mod prune;
 mod stored_result;
-pub use holder::Holder;
-pub use live::Live;
-pub use prune::Prune;
-pub use stored_result::StoredResult;
+pub use self::{holder::Holder, live::Live, prune::Prune, stored_result::StoredResult};
 mod newest;
 pub use newest::Newest;
 mod open_call;
@@ -64,6 +61,7 @@ pub struct StoredInventory {
     pub rows: Vec<Row>,
     pub tests: Vec<String>,
     pub ignored: Vec<String>,
+    pub needs_features: Option<BTreeMap<String, String>>,
 }
 mod invocation;
 pub use invocation::Invocation;
@@ -108,7 +106,13 @@ pub trait Paths {
 }
 pub trait Inventories {
     fn inventories_of(&self, source: &str) -> Result<Vec<StoredInventory>, String>;
-    fn save_inventory(&self, source: &str, key: &str, rows: &[Row], tests: &[String], ignored: &[String]) -> Result<(), String>;
+    fn save_inventory(&self, source: &str, key: &str, rows: &[Row], tests: &[String], ignored: &[String]) -> Result<(), String> {
+        self.save_inventory_needing(source, key, rows, tests, ignored, None)
+    }
+    fn save_inventory_needing(&self, _source: &str, _key: &str, _rows: &[Row], _tests: &[String], _ignored: &[String],
+        _needs_features: Option<&BTreeMap<String, String>>) -> Result<(), String> {
+        Err("save_inventory_needing is not forwarded by this store".into())
+    }
 }
 pub const REPEATED_FAULT: &str = "repeated fault";
 pub const KEPT_CALLS: usize = 20;
