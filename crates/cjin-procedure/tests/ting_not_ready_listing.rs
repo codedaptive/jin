@@ -37,7 +37,8 @@ fn a_failed_listing_with_ting_not_ready() {
                 && error.ends_with(INTERNAL) && reasons(report) == ["internal", "ting-not-ready"]
         }),
         ("broken", "py:a", told(), |report, result| {
-            result.as_ref().is_ok_and(|proved| proved.launched == 0) && report.exit == 5 && report.stopped
+            result.as_ref().is_ok_and(|proved| proved.launched == 0) && report.exit == 4 && report.stopped
+                && report.text().contains(INTERNAL)
                 && report.findings.iter().any(|line| line.contains(TOLD)) && reasons(report) == ["internal"]
                 && !error(result).contains("Ting not ready") && !report.text().contains("Ting not ready")
                 && report.text().contains("a does not compile")

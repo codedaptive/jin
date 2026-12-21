@@ -25,7 +25,6 @@ pub(crate) enum Decision {
 
 pub(crate) struct Run<'a> {
     pub told: BTreeSet<String>,
-    pub told_after_listing_fault: bool,
     pub bound: &'a BoundedRows<'a>,
     pub missing: &'a MissingStore<'a>,
     pub world: &'a World<'a>,
@@ -129,7 +128,6 @@ fn attempt(
     }
     let mut run = Run {
         told: BTreeSet::new(),
-        told_after_listing_fault: false,
         bound,
         ignored,
         missing,
@@ -158,10 +156,7 @@ fn attempt(
         report.add_fault(cjin_cases::ToolFault::new("left-out", format!("prove in a folder that holds it: {names}")));
     }
     report.total_unknown = report.total_unknown || !run.failed.is_empty() || !run.unlisted.is_empty();
-    report.exit = match cjin_report::finish::exit_code(report) {
-        4 if run.told_after_listing_fault => 5,
-        exit => exit,
-    };
+    report.exit = cjin_report::finish::exit_code(report);
     if report.refusal.is_some() && report.faults.is_empty() {
         report.add_fault(cjin_cases::ToolFault::internal());
     }

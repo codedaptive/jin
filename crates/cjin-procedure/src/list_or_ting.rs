@@ -1,6 +1,5 @@
 use crate::prove::Run;
 use crate::select::Selection;
-use crate::stop::Stop;
 use crate::ting_not_ready::ting_not_ready;
 use crate::wide_reason::TING;
 use cjin_cases::ToolFault;
@@ -18,13 +17,12 @@ impl Run<'_> {
         if let Some((fault, _)) = &listing {
             report.add_fault(fault.clone());
         }
-        if let Some(stop) = Stop::of(reason) {
+        if crate::stopped::stopped(reason) {
             let Some((fault, detail)) = listing else { return Err(error) };
             let message = detail.strip_suffix(&fault.line()).unwrap_or(&detail).trim_end();
             if !message.is_empty() {
                 report.findings.push(message.to_owned());
             }
-            self.told_after_listing_fault = stop == Stop::Told;
             return Err(ting);
         }
         let not_ready = ting_not_ready();
