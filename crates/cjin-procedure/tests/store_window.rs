@@ -98,6 +98,19 @@ budget_after_launch!(budget_after_launch_pass_prunes, "pass");
 budget_after_launch!(budget_after_launch_failure_prunes, "fail");
 
 #[test]
+fn failed_test_with_a_failed_save_exits_1_and_names_the_store() {
+    let mut repo = Repo::new();
+    repo.edit("a/src.py", "2");
+    repo.outcomes.insert(id("a/test_one.py"), "fail".into());
+    repo.unusable_at = Some(("save_runs", "store read deadline passed".into()));
+    let (report, result) = repo.prove("zut", Some("a"), false, false);
+    assert!(result.is_ok(), "{result:?}; {}", report.text());
+    assert_eq!(report.exit, 1, "{}", report.text());
+    assert_eq!(report.findings.iter().filter(|line| line.as_str() == "store not ready, results not kept: store read deadline passed").count(), 1, "{:?}", report.findings);
+    assert!(report.faults.iter().any(|fault| fault.reason == "store-not-ready" && fault.slower_path == "the same command once ready"), "{}", report.text());
+}
+
+#[test]
 fn settling_stops_without_a_read_window_or_prune() {
     let mut repo = Repo::new();
     repo.edit("a/src.py", "2");
