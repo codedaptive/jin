@@ -24,4 +24,7 @@ fn names_each_left_out_manifest_folder_a_runner_reaches_and_no_drafted_zone_hold
         let named: Vec<String> = undrafted_manifests(&left_out, &runners, &zones).into_iter().collect();
         assert_eq!(named, expected, "{left_out:?}");
     }
+    let inside = [runner("cargo", &["crates/b/sub"])];
+    let left_out = BTreeSet::from(["crates/b/Cargo.toml".to_string()]);
+    assert!(undrafted_manifests(&left_out, &inside, &zones).is_empty());
 }
