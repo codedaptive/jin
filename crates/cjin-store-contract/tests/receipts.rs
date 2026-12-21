@@ -399,6 +399,36 @@ fn r41_opening_an_older_database_drops_its_receipts_and_keeps_its_results() {
 }
 
 #[test]
+fn receipt_commit_a_leftover_row_under_a_missing_receipt_is_not_read_or_inherited() {
+    for (name, commit, plain, expected) in [
+        ("no commit", None, false, None),
+        ("plain save", None, true, None),
+        ("new commit", Some("c2"), false, Some("c2")),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let db = open_store(dir.path(), "proof", Write).unwrap();
+        let result = db.save_run(&run("key", "pass", &[])).unwrap();
+        let receipt = proof(&result, "hash");
+        let id = receipt.id();
+        drop(db);
+        let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+        sql.execute(
+            "INSERT INTO receipt_commits (receipt, commit_id, node, level, sequence) VALUES (?1, 'old', 'repo', 'zut', 1)",
+            [&id],
+        ).unwrap();
+        drop(sql);
+        let db = open_store(dir.path(), "proof", Write).unwrap();
+        assert_eq!(db.receipt_commits_of("repo", "zut"), Ok(vec![]), "{name}");
+        if plain {
+            db.save_receipt(&receipt).unwrap();
+        } else {
+            db.save_receipt_with_commit(&receipt, &CallerEnv::new(), None, commit).unwrap();
+        }
+        assert_eq!(db.receipt_commits_of("repo", "zut"), Ok(vec![(id, expected.map(String::from))]), "{name}");
+    }
+}
+
+#[test]
 fn receipt_commit_an_older_store_reads_its_receipts_with_no_commit() {
     let dir = tempfile::tempdir().unwrap();
     let db = open_store(dir.path(), "proof", Write).unwrap();
