@@ -90,7 +90,7 @@ fn version_nine_upgrade_preserves_results_and_receipts_without_caller_env() {
     assert_eq!(db.receipt(&receipt.id()).unwrap(), Some(receipt.clone()));
     assert_eq!(db.caller_env_of_receipt(&receipt.id()).unwrap(), Some(Default::default()));
     let env = [("A".into(), cjin_store::CallerEnvValue::Digest("d1".into()))].into();
-    assert_eq!(db.save_receipt_with_caller_env(&receipt, &env).unwrap(), receipt.id());
+    assert_eq!(db.save_receipt_with_commit(&receipt, &env, None, None).unwrap(), receipt.id());
     assert_eq!(db.caller_env_of_receipt(&receipt.id()).unwrap(), Some(env));
 }
 

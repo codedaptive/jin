@@ -21,7 +21,7 @@ fn receipt_caller_env_is_saved_and_read_back() {
             ("B".into(), Unset),
             ("C".into(), Digest("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855".into())),
         ].into();
-        let id = db.save_receipt_with_caller_env(&receipt, &env).unwrap();
+        let id = db.save_receipt_with_commit(&receipt, &env, None, None).unwrap();
         assert_eq!(id, receipt.id());
         assert_eq!(db.receipt(&id).unwrap(), Some(receipt));
         let saved = db.caller_env_of_receipt(&id).unwrap().unwrap();
@@ -37,7 +37,7 @@ fn missing_receipt_env_rows_mean_older_than_the_name() {
         db.save_receipt(&first).unwrap();
         assert_eq!(db.caller_env_of_receipt(&first.id()).unwrap(), Some(CallerEnv::new()));
         let second = proof("second");
-        db.save_receipt_with_caller_env(&second, &[("A".into(), Digest("d1".into()))].into()).unwrap();
+        db.save_receipt_with_commit(&second, &[("A".into(), Digest("d1".into()))].into(), None, None).unwrap();
         assert!(!db.caller_env_of_receipt(&second.id()).unwrap().unwrap().contains_key("B"));
         assert_eq!(db.caller_env_of_receipt("never-stored").unwrap(), None);
     });
@@ -49,8 +49,8 @@ fn resaving_receipt_replaces_its_caller_env() {
         let receipt = proof("one");
         let before = [("A".into(), Digest("d1".into())), ("B".into(), Digest("d2".into()))].into();
         let after: CallerEnv = [("A".into(), Digest("d3".into()))].into();
-        let id = db.save_receipt_with_caller_env(&receipt, &before).unwrap();
-        assert_eq!(db.save_receipt_with_caller_env(&receipt, &after).unwrap(), id);
+        let id = db.save_receipt_with_commit(&receipt, &before, None, None).unwrap();
+        assert_eq!(db.save_receipt_with_commit(&receipt, &after, None, None).unwrap(), id);
         assert_eq!(id, receipt.id());
         assert_eq!(db.receipt_for("repo", "zut", "h").unwrap(), Some(receipt));
         assert_eq!(db.caller_env_of_receipt(&id).unwrap(), Some(after));
@@ -62,7 +62,7 @@ fn plain_resave_keeps_receipt_caller_env() {
     both(|db| {
         let receipt = proof("one");
         let env: CallerEnv = [("A".into(), Digest("d1".into()))].into();
-        let id = db.save_receipt_with_caller_env(&receipt, &env).unwrap();
+        let id = db.save_receipt_with_commit(&receipt, &env, None, None).unwrap();
         assert_eq!(db.save_receipt(&receipt).unwrap(), id);
         assert_eq!(db.caller_env_of_receipt(&id).unwrap(), Some(env));
     });
@@ -74,7 +74,7 @@ fn removed_receipt_does_not_recover_old_caller_env() {
         let result = db.save_run(&run("k", "pass", &[])).unwrap();
         let receipt = proof(&result);
         let env = [("A".into(), Digest("d1".into()))].into();
-        let id = db.save_receipt_with_caller_env(&receipt, &env).unwrap();
+        let id = db.save_receipt_with_commit(&receipt, &env, None, None).unwrap();
         db.save_runs(&[run("k", "fail", &[])]).unwrap();
         assert_eq!(db.caller_env_of_receipt(&id).unwrap(), None);
         db.forget_test("a", &["k".into()]).unwrap();
