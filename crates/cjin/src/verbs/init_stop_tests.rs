@@ -106,7 +106,7 @@ fn init_stop_after_a_tool_fault_exits_4() {
     ];
     let results: Vec<_> = cases.into_iter().filter_map(|(name, refused, expected, last_line)| {
         let result = init_stop(&runners(), &refused).expect("stop produces an error");
-        let (exit, message, _) = crate::error_exit::error_exit(&result, true);
+        let (exit, message) = crate::error_exit::error_exit(&result, true);
         (exit != expected || message.lines().last() != Some(last_line.as_str()))
             .then_some((name, exit, message, expected, last_line))
     }).collect();

@@ -37,7 +37,7 @@ fn close_says_the_stop_before_the_store_line() {
             assert!(report.findings[stop].ends_with("what finished is not kept."), "{case}: {:?}", report.findings);
         }
         assert!(!report.text().contains("saved"), "{case}: {}", report.text());
-        let late = crate::exit_stop_line::exit_stop_line(bound.said, bound.failed);
+        let late = crate::exit_stop_line::exit_stop_line(bound.said, bound.failed, (bound.ended)());
         assert_eq!(late.is_some(), !said_stop, "{case}: a stop after close");
         assert!(late.is_none_or(|line| line.ends_with("what finished is not kept.")), "{case}: a stop after close");
         assert_eq!(report.exit, expected, "{case}");
@@ -67,7 +67,8 @@ fn close() {
         if stop_text {
             report.findings.push(cjin_runner::told_to_stop("git rev-parse"));
         }
-        bound.with_stop(signal).close(&args, launched, ended, &mut report);
+        let count: fn() -> u64 = if ended == 1 { || 1 } else { || 0 };
+        bound.with_stop(signal).with_ended(count).close(&args, launched, ended, &mut report);
         assert_eq!(report.exit, expected, "{stop_token:?}");
         if expected == 4 {
             let refusal = report.refusal.as_deref().unwrap_or_default();

@@ -16,7 +16,7 @@ fn a_failed_save_marks_the_flag_the_exit_line_reads() {
         let failed = AtomicBool::new(false);
         assert_eq!(save_kept(error, earlier, &failed), kept, "{case}");
         assert_eq!(failed.load(Ordering::Relaxed), !kept, "{case}");
-        let line = exit_stop_line(&AtomicBool::new(false), &failed);
+        let line = exit_stop_line(&AtomicBool::new(false), &failed, 0);
         assert!(line.as_deref().is_some_and(|line| line.ends_with(ending)), "{case}: {line:?}");
     }
 }

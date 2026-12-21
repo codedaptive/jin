@@ -7,9 +7,9 @@ pub(crate) fn problem_report(
     error: &str,
     json: bool,
     allow_finding: bool,
-    stop_said: fn(usize, bool) -> Option<String>,
+    stop_said: fn(bool) -> Option<String>,
 ) -> Result<Report, String> {
-    let (exit, message, ended) = error_exit(error, allow_finding);
+    let (exit, message) = error_exit(error, allow_finding);
     let kept = crate::save_kept::save_kept(error, report.refusal.as_deref(), &crate::SAVE_FAILED);
     let (exit, first, later) = match (exit, report.refusal.take()) {
         (5, Some(fault)) => (4, error_exit(&fault, false).1, Some(message)),
@@ -20,7 +20,7 @@ pub(crate) fn problem_report(
     if exit == 4 {
         let mut lines = later.into_iter().collect::<Vec<_>>();
         let held = report.findings.iter().position(|line| line.starts_with("cjin was told to stop:")).map(|at| report.findings.remove(at));
-        lines.extend(held.or_else(|| stop_said(usize::from(ended), kept)));
+        lines.extend(held.or_else(|| stop_said(kept)));
         lines.push(first);
         report.refusal = Some(lines.join("\n"));
         crate::named_fault::named_fault(&mut report);
@@ -35,7 +35,7 @@ pub(crate) fn problem_report(
         report.refusal = later;
         report.findings.push(first);
         if exit == 5 {
-            if let Some(line) = stop_said(usize::from(ended), kept) {
+            if let Some(line) = stop_said(kept) {
                 report.findings.push(format!("{line} Repeat the same command."));
             }
         }

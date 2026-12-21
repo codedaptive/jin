@@ -15,6 +15,7 @@ pub(super) struct Bound {
     pub(super) stopped: fn() -> bool,
     pub(super) said: &'static AtomicBool,
     pub(super) failed: &'static AtomicBool,
+    pub(super) ended: fn() -> u64,
 }
 
 impl Bound {
@@ -22,6 +23,7 @@ impl Bound {
         Bound {
             within, started, first: OnceLock::new(), denied: Mutex::new(None),
             stopped: cjin_runner::stop_requested, said: &crate::STOP_SAID, failed: &crate::SAVE_FAILED,
+            ended: cjin_runner::runs_ended,
         }
     }
 
@@ -65,7 +67,7 @@ impl Bound {
             }
         }
         if (self.stopped)() || report.findings.iter().any(|line| cjin_runner::ended_by_stop(line)) {
-            if let Some(line) = crate::stop_line::stop_line(self.said, stopped, kept) {
+            if let Some(line) = crate::stop_line::stop_line(self.said, usize::try_from((self.ended)()).unwrap_or(usize::MAX), kept) {
                 report.findings.insert(store.unwrap_or(report.findings.len()), line);
             }
             report.exit = crate::stop_exit::stop_exit(report.exit, true);

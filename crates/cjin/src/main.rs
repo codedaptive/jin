@@ -73,7 +73,7 @@ fn main() {
     let stopped = cjin_runner::stop_requested();
     let exit = stop_exit::stop_exit(code, stopped);
     if stopped {
-        if let Some(line) = exit_stop_line::exit_stop_line(&STOP_SAID, &SAVE_FAILED) {
+        if let Some(line) = exit_stop_line::exit_stop_line(&STOP_SAID, &SAVE_FAILED, cjin_runner::runs_ended()) {
             let repeat = if exit == 5 { " Repeat the same command." } else { "" };
             eprintln!("{line}{repeat}");
         }

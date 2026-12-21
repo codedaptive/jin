@@ -23,7 +23,7 @@ fn text_and_json_end_on_the_first_fault() {
         for json in [false, true] {
             let report = Report { refusal: refusal.map(str::to_owned), faults: faults.clone(), ..Report::default() };
             let row = format!("{refusal:?} {faults:?} {error} json={json}");
-            let (text, json_fault) = match problem_report(report, error, json, true, |_, _| None) {
+            let (text, json_fault) = match problem_report(report, error, json, true, |_| None) {
                 Err(text) => (text, None),
                 Ok(report) => (report.refusal.clone().unwrap_or_default(), report.faults.first().map(ToolFault::line)),
             };
@@ -41,8 +41,8 @@ fn a_save_that_failed_after_launch_ends_on_store_not_ready() {
     let stopped = cjin_runner::told_to_stop("the save");
     let plain = format!("4:{store}\n{fault}");
     let told_save = format!("4:{store}\n{stopped}\n{fault}");
-    let unsaid: fn(usize, bool) -> Option<String> = |_, _| None;
-    let told: fn(usize, bool) -> Option<String> = |ended, kept| stop_line(Box::leak(Box::new(AtomicBool::new(false))), ended, kept);
+    let unsaid: fn(bool) -> Option<String> = |_| None;
+    let told: fn(bool) -> Option<String> = |kept| stop_line(Box::leak(Box::new(AtomicBool::new(false))), 1, kept);
     let held = "cjin was told to stop: it ended 1 run and launched nothing more; what finished is not kept.".to_owned();
     for (error, findings, stop, said_stop) in [
         (&plain, vec![], unsaid, false), (&plain, vec![], told, true), (&told_save, vec![], told, true),
@@ -93,7 +93,7 @@ fn errors_respect_findings_stops_and_failed_runs() {
             });
         }
         let row = format!("{error} allow={allow} failed={failed} earlier={earlier:?}");
-        let result = problem_report(report, error, false, allow, |_, _| None);
+        let result = problem_report(report, error, false, allow, |_| None);
         assert_eq!(result.as_ref().map(|r| r.exit).map_err(|_| ()), expected, "{row}");
         match result {
             Err(message) => assert!(message.lines().any(|line| line == token), "{row}"),
