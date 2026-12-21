@@ -94,6 +94,49 @@ listing_rows!(
     (listing_prune_all_db_read, true, true, "read"),
 );
 
+fn held_pages_case(database: bool, all: bool) {
+    with_store(database, |store, sql| {
+        let holder = Holder { folder: "/work/live".into(), commit: None, results: vec![], receipts: vec![] };
+        let call = store.start_call(1, 1).unwrap();
+        for i in 0..60 {
+            if i == 30 { store.close_call(call, Some(&holder)).unwrap(); }
+            let key = format!("key-{i}");
+            store.save_inventory("source", &key, &[Row::new(WT, &key, "h")], &[], &[]).unwrap();
+            stamp(sql, "inventory", &key, i);
+        }
+        let request = Prune { live: Some(Live { folders: vec![holder.folder], commits: vec![] }), ..prune() };
+        prune_with(store, all, &request);
+        if !all {
+            if let Some(sql) = sql {
+                let cursor = || sql.query_row::<i64, _, _>("SELECT count(*) FROM prune_cursor", [], |r| r.get(0)).unwrap();
+                for _ in 0..100 {
+                    if cursor() == 0 { break; }
+                    store.prune(&request).unwrap();
+                }
+                assert_eq!(cursor(), 0);
+            }
+        }
+        let retained: std::collections::BTreeSet<_> = store.inventories_of("source").unwrap()
+            .into_iter().map(|v| v.key).collect();
+        let expected: std::collections::BTreeSet<_> = (0..30).chain(60 - KEPT_CODES..60)
+            .map(|i| format!("key-{i}")).collect();
+        assert_eq!(retained.len(), KEPT_CODES + 30);
+        assert_eq!(retained, expected);
+    });
+}
+
+macro_rules! held_pages_rows {
+    ($(($name:ident, $db:expr, $all:expr)),* $(,)?) => { $(
+        #[test] fn $name() { held_pages_case($db, $all); }
+    )* };
+}
+held_pages_rows!(
+    (prune_listing_held_pages_memory_prune, false, false),
+    (prune_listing_held_pages_db_prune, true, false),
+    (prune_listing_held_pages_memory_prune_all, false, true),
+    (prune_listing_held_pages_db_prune_all, true, true),
+);
+
 fn result_case(database: bool, all: bool, shared: &str) {
     with_store(database, |store, sql| {
         let rows = [Row::new(WT, "shared-input", "h")];
@@ -240,6 +283,7 @@ no_scan_rows!(
     (no_scan_input_links_owner, "SELECT * FROM \"input_links\" WHERE (\"scope\" = ? AND \"owner\" = ?)", &["test", "test"]),
     (no_scan_input_links_key, "SELECT * FROM \"input_links\" WHERE (\"scope\" = ? AND \"owner\" = ? AND \"key\" = ?)", &["inventory", "source", "key"]),
     (no_scan_inventory_source, "SELECT \"key\", \"time\" FROM \"inventory\" WHERE \"source\" = ?", &["source"]),
-    (no_scan_inventory_source_time, "SELECT \"key\", \"time\" FROM \"inventory\" WHERE \"source\" = ? ORDER BY \"time\" ASC", &["source"]),
+    (prune_listing_no_scan_next_source, "SELECT \"source\" FROM \"inventory\" WHERE \"source\" > ? ORDER BY \"source\" ASC LIMIT 1", &["source"]),
+    (prune_listing_no_scan_page, &format!("SELECT \"key\" FROM \"inventory\" WHERE \"source\" = ? ORDER BY \"time\" DESC, \"key\" ASC LIMIT 25 OFFSET {KEPT_CODES}"), &["source"]),
     (no_scan_holds, "SELECT * FROM \"holds\" WHERE (\"what\" = ? AND \"id\" IN (?, ?))", &["inventory", "first", "second"]),
 );
