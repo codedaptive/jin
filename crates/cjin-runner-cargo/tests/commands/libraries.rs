@@ -78,6 +78,8 @@ fn sdk_aliases_and_linker_process_order_preserve_rows_but_a_header_edit_changes_
         let top = fixture_top();
         let build = || {
             runner.finish_builds();
+            let (_, _, a, b) = super::command_fixture::lay_out(top.parent().unwrap());
+            rebuild::cached(&Memory::default(), &a, &b, |_| vec![]);
             let run = runner.run(case).unwrap();
             let mut rows = run.rows;
             rows.extend(run.group.map(|(_, _, members)| members).unwrap_or_default());

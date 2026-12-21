@@ -48,7 +48,11 @@ fn doc_test_records_a_runtime_file_read_as_a_worktree_input() {
     let tracer = cjin_tracer_procio::Procio;
     let ctx = Execution { config: &config, evaluator: &evaluator, state: &state, tracer: &tracer, tracked: &tracked, events: None };
     let runner = Cargo::new(ctx).with_build_reads(&store);
-    let listing = runner.list(&config.runners[0], "one").unwrap();
+    let listing = runner.list(&cjin_runner::ListingCall {
+        runner: &config.runners[0],
+        root: "one",
+        end: std::time::Instant::now() + std::time::Duration::from_secs(3600),
+    }).unwrap();
     let cases: Vec<_> = listing.tests.iter().map(|id| TestCase::parse(id, &config.runners[0]).unwrap()).collect();
     let doc = cases.iter().find(|case| matches!(&case.kind, TestKind::Cargo { kind, .. } if kind == "doc")).unwrap();
     let run = runner.run(doc).unwrap_or_else(|error| panic!("{}: {error:?}", doc.id));

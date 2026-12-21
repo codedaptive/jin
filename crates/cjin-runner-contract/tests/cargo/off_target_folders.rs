@@ -34,7 +34,7 @@ fn a_file_under_an_off_target_is_named_with_its_folder() {
         let config = &cfg.runners[0];
         let store = store_memory::Memory::default();
         let cargo = Cargo::new(ctx).with_build_reads(&store);
-        let found = cargo.list(config, "sample/kit").unwrap();
+        let found = cargo.list(&crate::listing_call(config, "sample/kit")).unwrap();
         assert_eq!(found.tests, ["r:sample/kit/test/plain::plain"]);
         assert_eq!(found.needs_features, ["kit::main"]);
         assert_eq!(found.needs_features_folders, BTreeMap::from([("kit::main".to_string(), "sample/kit/tests".to_string())]));

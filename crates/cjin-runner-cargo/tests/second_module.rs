@@ -68,7 +68,11 @@ fn a_build_whose_unit_reads_a_second_module_still_records_that_module() {
     let ctx = Execution { config: &config, evaluator: &evaluator, state: &state, tracer: &tracer, tracked: &tracked, events: None };
     let store = Memory::default();
     let cargo = Cargo::new(ctx).with_build_reads(&store);
-    let found = cargo.list(&config.runners[0], "one").unwrap();
+    let found = cargo.list(&cjin_runner::ListingCall {
+        runner: &config.runners[0],
+        root: "one",
+        end: std::time::Instant::now() + std::time::Duration::from_secs(3600),
+    }).unwrap();
     let id = found.tests.iter().find(|id| id.ends_with("::uses_second")).unwrap_or_else(|| panic!("{:?}", found.tests));
     let run = cargo.run(&TestCase::parse(id, &config.runners[0]).unwrap()).unwrap_or_else(|e| panic!("{id}: {e:?}"));
     assert_eq!(run.outcome, "pass", "{id}: {}", run.why);

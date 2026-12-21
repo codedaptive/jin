@@ -37,7 +37,7 @@ fn pytest_keeps_results_and_reports_tracer_faults() {
         };
         let tracer = Fake::new([listing, unseen(UNSEEN), unseen(LOST), unseen(START)]);
         let runner = Pytest::new(Execution { tracer: &tracer, ..ctx });
-        assert_eq!(runner.list(config, "sample").unwrap().tests, [ID]);
+        assert_eq!(runner.list(&crate::listing_call(config, "sample")).unwrap().tests, [ID]);
         assert_eq!(runner.protected(), ["/usr/bin/ssh-keygen"]);
         for cause in [UNSEEN, LOST, START] {
             check_fault(&runner, config, ID, cause);
@@ -76,7 +76,7 @@ fn bare_test_modules_with_the_same_name_collect_separately() {
         for (path, name) in paths.iter().zip(["one", "two"]) {
             std::fs::write(top.join(path), format!("def test_{name}(): pass")).unwrap();
         }
-        let mut result = Pytest::new(ctx).list(&ctx.config.runners[0], "sample").unwrap();
+        let mut result = Pytest::new(ctx).list(&crate::listing_call(&ctx.config.runners[0], "sample")).unwrap();
         result.tests.sort();
         assert_eq!(result.tests, ["r:sample/nested/test_a.py::test_two", ID]);
     });
@@ -92,7 +92,7 @@ fn incomplete_or_failed_listings_are_not_tracer_faults() {
         ] {
             let tracer = Fake::new([Traced { code: Some(code), output: output.into(), ..Default::default() }]);
             let runner = Pytest::new(Execution { tracer: &tracer, ..ctx });
-            assert!(matches!(runner.list(&ctx.config.runners[0], "sample"), Err(cjin_runner::ListingError::Pending { message, tracer_fault: false, .. }) if message.starts_with(prefix)));
+            assert!(matches!(runner.list(&crate::listing_call(&ctx.config.runners[0], "sample")), Err(cjin_runner::ListingError::Pending { message, tracer_fault: false, .. }) if message.starts_with(prefix)));
         }
     });
 }
@@ -105,7 +105,7 @@ fn listing_keeps_inventory_and_reports_tracer_fault() {
             unseen: vec![LOST.into()], ..Default::default()
         }]);
         let runner = Pytest::new(Execution { tracer: &tracer, ..ctx });
-        assert_eq!(runner.list(&ctx.config.runners[0], "sample").unwrap().tests, [ID]);
+        assert_eq!(runner.list(&crate::listing_call(&ctx.config.runners[0], "sample")).unwrap().tests, [ID]);
         let notes = runner.notes();
         assert_eq!(notes.len(), 1);
         assert_fault_note(&notes, "sample", LOST);

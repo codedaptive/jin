@@ -60,7 +60,7 @@ impl Cargo<'_> {
         }
         drop(rebuilt);
         for missing in &gone {
-            self.rebuild_once(missing.owner, missing.program, "build-timeout")?;
+            self.rebuild_once(missing.owner, missing.program, "build-timeout", None)?;
         }
         self.rebuild_programs(roots, programs)?;
         self.check_programs(programs, &gone)
@@ -100,7 +100,7 @@ impl Cargo<'_> {
             doc_builds.remove(r);
         }
         drop(doc_builds);
-        self.prebuild_roots(roots, "build-timeout");
+        self.prebuild_roots(roots, "build-timeout", None);
         let builds = self.builds.lock().unwrap_or_else(|e| e.into_inner());
         for program in programs {
             if let Some(Err(e)) = builds.get(program_owner(program).ok_or("invalid cargo program")?) {

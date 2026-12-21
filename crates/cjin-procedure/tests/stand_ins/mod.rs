@@ -581,7 +581,8 @@ impl Runner for Fakes<'_> {
         self.placement_error.clone()
     }
 
-    fn list(&self, runner: &RunnerConfig, root: &str) -> Result<Discovery, ListingError> {
+    fn list(&self, call: &cjin_runner::ListingCall) -> Result<Discovery, ListingError> {
+        let (runner, root) = (call.runner, call.root);
         if self.bound_at.as_ref() == Some(&format!("{}:{root}", runner.name)) {
             cjin_runner::bound_invocation(std::time::Instant::now());
         }

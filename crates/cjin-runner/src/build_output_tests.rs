@@ -3,7 +3,6 @@
 fn build_output_classifies_the_process_outcome() {
     use std::os::unix::process::ExitStatusExt;
     use std::process::ExitStatus;
-    use std::time::Duration;
 
     for (status, bounded, stopped, stdout, expected, detail) in [
         (Some(ExitStatus::from_raw(0)), false, false, "out", Ok("out"), None),
@@ -11,13 +10,12 @@ fn build_output_classifies_the_process_outcome() {
         (Some(ExitStatus::from_raw(9)), false, false, "", Err("4:x exited with"), None),
         (None, true, false, "", Err("x was stopped at the bound"), None),
         (None, false, true, "", Err("x was stopped, with every process it started, because Jin was told to stop; it runs again on the next call."), None),
-        (None, false, false, "", Err("4:x was stopped at the 5 s deadline, with every process it started."), None),
+        (None, false, false, "", Err("4:x was stopped at the 360 s deadline, with every process it started."), None),
     ] {
         let ended = crate::Ended {
             status,
             stdout: stdout.to_owned(),
             stderr: String::new(),
-            limit: Duration::from_secs(5),
             bounded,
             held: false,
             stopped,

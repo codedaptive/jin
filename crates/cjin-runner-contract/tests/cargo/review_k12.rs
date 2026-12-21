@@ -74,7 +74,7 @@ fn a_library_and_a_binary_of_one_name_keep_their_own_test_ids() {
         let tracked = sample_files(top);
         let ting = declaring(&[("in_lib", "sample/src/lib.rs"), ("in_bin", "sample/src/main.rs")]);
         let cargo = Cargo::new(Execution { tracked: &tracked, ..ctx }).with_ting(&ting);
-        let found = cargo.list(config, "sample").unwrap_or_else(|e| panic!("{e:?}"));
+        let found = cargo.list(&crate::listing_call(config, "sample")).unwrap_or_else(|e| panic!("{e:?}"));
         let (lib, bin) = ("r:sample/unit/sample::in_lib", "r:sample/bin/sample::in_bin");
         assert!(found.tests.iter().any(|t| t == lib) && found.tests.iter().any(|t| t == bin), "{:?}", found.tests);
         for (id, file) in [(lib, "sample/src/lib.rs"), (bin, "sample/src/main.rs")] {
@@ -101,7 +101,7 @@ fn a_test_ting_cannot_place_is_listed_with_its_target_folder() {
         let tracked = sample_files(top);
         let ting = ting_fake::Fake::default();
         let cargo = Cargo::new(Execution { tracked: &tracked, ..ctx }).with_ting(&ting);
-        let found = cargo.list(config, "sample").unwrap_or_else(|e| panic!("the listing was refused: {e:?}"));
+        let found = cargo.list(&crate::listing_call(config, "sample")).unwrap_or_else(|e| panic!("the listing was refused: {e:?}"));
         for (id, placed) in [
             ("r:sample/unit/sample::in_lib", "sample/src/"),
             ("r:sample/test/suite::more::in_suite", "sample/tests/suite/"),
@@ -154,7 +154,7 @@ fn a_kept_placement_answers_only_for_the_listing_it_was_made_for() {
             let ting = declaring(&[("checks", file)]);
             let cargo = Cargo::new(ctx).with_build_reads(&store).with_ting(&ting);
             if list {
-                let found = cargo.list(config, "sample").unwrap_or_else(|e| panic!("{e:?}"));
+                let found = cargo.list(&crate::listing_call(config, "sample")).unwrap_or_else(|e| panic!("{e:?}"));
                 assert!(found.tests.iter().any(|t| t == id), "{:?}", found.tests);
             }
             file_of(&cargo, config, id)
@@ -186,7 +186,7 @@ fn a_test_module_of_any_name_is_known_by_what_compiled_it() {
         let tracked = sample_files(top);
         let ting = declaring(&[("one_inline", "sample/src/util.rs"), ("one_apart", "sample/src/checks.rs")]);
         let cargo = Cargo::new(Execution { tracked: &tracked, ..ctx }).with_ting(&ting);
-        cargo.list(config, "sample").unwrap_or_else(|e| panic!("{e:?}"));
+        cargo.list(&crate::listing_call(config, "sample")).unwrap_or_else(|e| panic!("{e:?}"));
         assert!(cargo.is_test_module("sample/src/checks.rs"));
         assert!(!cargo.is_test_module("sample/src/util.rs") && !cargo.is_test_module("sample/src/lib.rs"));
     });

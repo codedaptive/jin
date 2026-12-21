@@ -50,7 +50,7 @@ fn fake_answers_one_target_and_file_the_same_between_other_calls() {
 }
 
 fn check(runner: &dyn Runner, config: &RunnerConfig, id: &str, extra: &[&str], ignored: &[&str], row: &Row) -> TestRun {
-    let found = runner.list(config, "sample").unwrap();
+    let found = runner.list(&crate::listing_call(config, "sample")).unwrap();
     assert_eq!(found.tests, [id].into_iter().chain(extra.iter().copied()).collect::<Vec<_>>());
     assert_eq!(found.ignored, ignored);
     assert!(found.rows.contains(row), "{:?}", found.rows);
@@ -138,4 +138,12 @@ fn fake_lists_and_runs_one_case() {
     let id = python::ID;
     let mut runner = runner_fake::Fake { rows: vec![row.clone()], results: [(id.into(), Ok(result))].into(), ..Default::default() };
     check(&runner, &config.runners[0], id, &[], &[], &row);
+}
+
+fn listing_call<'a>(runner: &'a cjin_cases::RunnerConfig, root: &'a str) -> cjin_runner::ListingCall<'a> {
+    cjin_runner::ListingCall {
+        runner,
+        root,
+        end: std::time::Instant::now() + std::time::Duration::from_secs(3600),
+    }
 }

@@ -14,12 +14,12 @@ impl Swift<'_> {
         let runner = ctx.config.runner(&case.runner).ok_or_else(|| format!("no runner {}", case.runner))?;
         let file = case.file();
         let ids = selected_ids::selected_ids(cases, case, &file)?;
-        let package = self.package(runner, &file)?;
+        let package = self.package(runner, &file, None)?;
         let found = package.test_target_of(&file).ok_or_else(|| RunError::unknown(&case.id))?;
         let (target, module) = (found.name.clone(), found.module.clone());
-        let (built, mut inputs) = self.build(runner, &package, "build-timeout").map_err(tool_fault::tool_fault)?;
+        let (built, mut inputs) = self.build(runner, &package, "build-timeout", None).map_err(tool_fault::tool_fault)?;
         let swift = self.swift(Some(runner));
-        let scratch = self.scratch(&package.root)?;
+        let scratch = self.scratch(&package.root, None)?;
         std::fs::create_dir_all(ctx.state).map_err(|e| format!("4:cannot prepare a swift run: {e}"))?;
         static NEXT: AtomicUsize = AtomicUsize::new(0);
         let n = NEXT.fetch_add(1, Ordering::Relaxed);
@@ -59,7 +59,7 @@ impl Swift<'_> {
             let _ = std::fs::remove_file(path);
         }
         ctx.evaluator.forget();
-        let (mut members, mut untracked) = self.covered(&swift, &package, &target)?;
+        let (mut members, mut untracked) = self.covered(&swift, &package, &target, None)?;
         untracked.extend(inputs.remove(&target).into_iter().flatten());
         let moved = moved_since_build::moved_since_build(&mut members, &built);
         let name = cjin_rows::build_group(&format!("swift:{}", package.closure(&target).iter().map(|t| t.name.as_str()).collect::<Vec<_>>().join("+")));
@@ -121,7 +121,7 @@ impl Swift<'_> {
                     return RunError::unknown(id);
                 }
                 let listed_now = |name: &str| -> Result<bool, String> {
-                    Ok(self.listed_now(&swift, &scratch, &package.root)?.lines().any(|line| line.trim() == name))
+                    Ok(self.listed_now(&swift, &scratch, &package.root, None)?.lines().any(|line| line.trim() == name))
                 };
                 match listed_now(&ids[missing]) {
                     Err(e) => return tool_fault::tool_fault(e),

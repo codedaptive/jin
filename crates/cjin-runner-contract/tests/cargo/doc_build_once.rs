@@ -48,7 +48,7 @@ fn a_doc_test_dependency_slower_than_the_test_limit_builds_once_under_the_build_
         workspace(ctx.evaluator.top(), MANIFEST, LIB, &stamp, &runs, 4);
         generate_lock(ctx.evaluator.top());
         let config = &ctx.config.runners[0];
-        let found = Cargo::new(ctx).list(config, "sample").unwrap();
+        let found = Cargo::new(ctx).list(&crate::listing_call(config, "sample")).unwrap();
         assert!(DOCS.iter().all(|id| found.tests.iter().any(|t| t == id)), "{:?}", found.tests);
         std::thread::sleep(Duration::from_millis(1100));
         fs::write(&stamp, "second").unwrap();
@@ -111,7 +111,7 @@ fn the_doc_build_is_traced_once_under_the_build_limit() {
         let config = &ctx.config.runners[0];
         let store = store_memory::Memory::default();
         let cargo = Cargo::new(ctx).with_build_reads(&store);
-        let found = cargo.list(config, "sample").unwrap();
+        let found = cargo.list(&crate::listing_call(config, "sample")).unwrap();
         let list_return = tracer.calls.lock().unwrap().len();
         assert!(DOCS.iter().all(|id| found.tests.iter().any(|t| t == id)), "{:?}", found.tests);
         for id in DOCS {
@@ -141,7 +141,7 @@ fn the_listing_makes_the_only_doc_build_and_a_unit_run_adds_none() {
         let config = &ctx.config.runners[0];
         let store = store_memory::Memory::default();
         let cargo = Cargo::new(ctx).with_build_reads(&store);
-        let found = cargo.list(config, "sample").unwrap();
+        let found = cargo.list(&crate::listing_call(config, "sample")).unwrap();
         let list_return = tracer.calls.lock().unwrap().len();
         let id = "r:sample/unit/sample::t";
         assert!(found.tests.iter().any(|t| t == id), "{:?}", found.tests);
@@ -168,7 +168,7 @@ fn a_package_outside_the_listed_roots_gets_no_doc_build() {
     recorded_workspace(&manifest, LIB, &other, |ctx, tracer| {
         let config = &ctx.config.runners[0];
         let store = store_memory::Memory::default();
-        let found = Cargo::new(ctx).with_build_reads(&store).list(config, "sample").unwrap();
+        let found = Cargo::new(ctx).with_build_reads(&store).list(&crate::listing_call(config, "sample")).unwrap();
         assert!(DOCS.iter().all(|id| found.tests.iter().any(|t| t == id)), "{:?}", found.tests);
         assert!(!found.tests.iter().any(|t| t.contains("elsewhere")), "{:?}", found.tests);
         let calls = tracer.calls.lock().unwrap();
@@ -186,9 +186,9 @@ fn no_build_is_traced_once_the_bound_has_passed() {
     recorded_workspace(MANIFEST, LIB, &[], |ctx, tracer| {
         let config = &ctx.config.runners[0];
         let store = store_memory::Memory::default();
-        Cargo::new(ctx).with_build_reads(&store).list(config, "sample").unwrap();
+        Cargo::new(ctx).with_build_reads(&store).list(&crate::listing_call(config, "sample")).unwrap();
         let cargo = Cargo::new(ctx).with_build_reads(&store);
-        cargo.workspace_meta("sample").unwrap();
+        cargo.workspace_meta("sample", None).unwrap();
         cjin_runner::bound_invocation(Instant::now());
         let before = tracer.calls.lock().unwrap().len();
         let run = cargo.run(&TestCase::parse(DOCS[0], config).unwrap());
@@ -207,7 +207,7 @@ fn a_unit_test_after_a_doc_test_of_its_root_still_runs() {
         let config = &ctx.config.runners[0];
         let store = store_memory::Memory::default();
         let cargo = Cargo::new(ctx).with_build_reads(&store);
-        let found = cargo.list(config, "sample").unwrap();
+        let found = cargo.list(&crate::listing_call(config, "sample")).unwrap();
         for id in [DOCS[0], "r:sample/unit/sample::t"] {
             assert!(found.tests.iter().any(|t| t == id), "{:?}", found.tests);
             let run = cargo.run(&TestCase::parse(id, config).unwrap()).unwrap_or_else(|e| panic!("{id}: {e:?}"));

@@ -40,7 +40,7 @@ fn launch_keeps_finished_results_and_stops_the_running_tree() {
         if id == "second" {
             let ended = run_bounded(Command::new("/bin/sh").current_dir(&dir).args([
                 "-c", "sleep 60 & echo $$ > child; echo $! > grandchild; wait",
-            ])).unwrap();
+            ]), None).unwrap();
             if ended.stopped {
                 return Err(RunError::Bounded { message: told_to_stop(id), kept: vec![None] });
             }

@@ -38,7 +38,7 @@ fn listed_placement() {
             let store = store_memory::Memory::default();
             let ting = declaring(&[("one_service_at_a_time_uses_a_state_dir", FILE)]);
             let cargo = Cargo::new(ctx).with_build_reads(&store).with_ting(&ting);
-            let found = cargo.list(config, "sample").unwrap_or_else(|e| panic!("{mount}: {e:?}"));
+            let found = cargo.list(&crate::listing_call(config, "sample")).unwrap_or_else(|e| panic!("{mount}: {e:?}"));
             assert!(found.tests.contains(&case.id), "{mount}: {:?}", found.tests);
             assert_eq!(cargo.file_of(&case).unwrap(), FILE, "{mount}: listed placement");
             assert!(cargo.is_test_module(FILE), "{mount}: test module");
@@ -57,7 +57,7 @@ fn stale_case(attribute: &str) {
         let store = store_memory::Memory::default();
         let stale = declaring(&[("one_service_at_a_time_uses_a_state_dir", "sample/src/service.rs")]);
         let old = Cargo::new(ctx).with_build_reads(&store).with_ting(&stale);
-        let found = old.list(config, "sample").unwrap_or_else(|e| panic!("{e:?}"));
+        let found = old.list(&crate::listing_call(config, "sample")).unwrap_or_else(|e| panic!("{e:?}"));
         assert!(found.tests.contains(&case.id), "{:?}", found.tests);
         let kept = Cargo::new(ctx).with_build_reads(&store).with_ting(&stale);
         assert_eq!(kept.stored_file_of(&case).unwrap().as_deref(), Some("sample/src/service.rs"));
@@ -66,7 +66,7 @@ fn stale_case(attribute: &str) {
         ctx.evaluator.forget();
         let ting = declaring(&[("one_service_at_a_time_uses_a_state_dir", FILE)]);
         let cargo = Cargo::new(ctx).with_build_reads(&store).with_ting(&ting);
-        let found = cargo.list(config, "sample").unwrap_or_else(|e| panic!("{e:?}"));
+        let found = cargo.list(&crate::listing_call(config, "sample")).unwrap_or_else(|e| panic!("{e:?}"));
         assert!(found.tests.contains(&case.id), "{:?}", found.tests);
         assert_eq!(cargo.file_of(&case).unwrap(), FILE);
     });
@@ -94,12 +94,12 @@ fn index_behind() {
         let store = store_memory::Memory::default();
         let unknown = ting_fake::Fake::default();
         let old = Cargo::new(ctx).with_build_reads(&store).with_ting(&unknown);
-        let found = old.list(config, "sample").unwrap_or_else(|e| panic!("{e:?}"));
+        let found = old.list(&crate::listing_call(config, "sample")).unwrap_or_else(|e| panic!("{e:?}"));
         assert!(found.tests.contains(&case.id), "{:?}", found.tests);
         assert_eq!(old.file_of(&case).unwrap(), "sample/src/");
         let ting = declaring(&[("one_service_at_a_time_uses_a_state_dir", FILE)]);
         let cargo = Cargo::new(ctx).with_build_reads(&store).with_ting(&ting);
-        let found = cargo.list(config, "sample").unwrap_or_else(|e| panic!("{e:?}"));
+        let found = cargo.list(&crate::listing_call(config, "sample")).unwrap_or_else(|e| panic!("{e:?}"));
         assert!(found.tests.contains(&case.id), "{:?}", found.tests);
         assert_eq!(cargo.file_of(&case).unwrap(), FILE);
     });
@@ -138,7 +138,7 @@ fn ting_fault_keeps_nothing() {
         let store = store_memory::Memory::default();
         let unready = FaultAfterPlacement(AtomicUsize::new(0));
         let old = Cargo::new(ctx).with_build_reads(&store).with_ting(&unready);
-        let found = old.list(config, "sample").unwrap_or_else(|e| panic!("{e:?}"));
+        let found = old.list(&crate::listing_call(config, "sample")).unwrap_or_else(|e| panic!("{e:?}"));
         for test in [&case, &another, &other] {
             assert!(found.tests.contains(&test.id), "{}: {:?}", test.id, found.tests);
         }
@@ -151,7 +151,7 @@ fn ting_fault_keeps_nothing() {
             assert_eq!(cargo.stored_file_of(test).unwrap(), None, "{}", test.id);
         }
         assert_eq!(cargo.file_of(&case).unwrap(), "sample/src/");
-        let found = cargo.list(config, "sample").unwrap_or_else(|e| panic!("{e:?}"));
+        let found = cargo.list(&crate::listing_call(config, "sample")).unwrap_or_else(|e| panic!("{e:?}"));
         assert!(found.tests.contains(&case.id), "{:?}", found.tests);
         for (test, expected) in [(&case, FILE), (&another, FILE), (&other, "sample/tests/other.rs")] {
             assert_eq!(cargo.file_of(test).unwrap(), expected, "{}", test.id);
@@ -173,9 +173,9 @@ fn shared_names(known: bool) {
         let ting = declaring(&[("it_works", "sample/src/a.rs")]);
         let first = if known { &ting } else { &unknown };
         let old = Cargo::new(ctx).with_build_reads(&store).with_ting(first);
-        old.list(config, "sample").unwrap_or_else(|e| panic!("{e:?}"));
+        old.list(&crate::listing_call(config, "sample")).unwrap_or_else(|e| panic!("{e:?}"));
         let cargo = Cargo::new(ctx).with_build_reads(&store).with_ting(&ting);
-        let found = cargo.list(config, "sample").unwrap_or_else(|e| panic!("{e:?}"));
+        let found = cargo.list(&crate::listing_call(config, "sample")).unwrap_or_else(|e| panic!("{e:?}"));
         for (id, expected) in [("r:sample/unit/sample::a::it_works", "sample/src/a.rs"),
             ("r:sample/unit/sample::b::it_works", "sample/src/")] {
             assert!(found.tests.iter().any(|test| test == id), "{id}: {:?}", found.tests);

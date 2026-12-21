@@ -36,7 +36,7 @@ fn package_roots_workspace_members() {
     let mut failed = Vec::new();
     for (name, roots, expected) in rows {
         let roots: Vec<String> = roots.iter().map(|root| (*root).to_string()).collect();
-        let actual = package_roots(top, &roots);
+        let actual = package_roots(top, &roots, None);
         let expected: Vec<String> = expected.iter().map(|root| (*root).to_string()).collect();
         if actual != Ok(expected.clone()) {
             failed.push(*name);
@@ -73,7 +73,7 @@ fn package_roots_nested_members() {
     let mut failed = Vec::new();
     for (name, roots, expected) in rows {
         let roots: Vec<String> = roots.iter().map(|root| (*root).to_string()).collect();
-        let actual = package_roots(top, &roots);
+        let actual = package_roots(top, &roots, None);
         let expected: Vec<String> = expected.iter().map(|root| (*root).to_string()).collect();
         if actual != Ok(expected.clone()) {
             failed.push(*name);
@@ -124,8 +124,12 @@ fn workspace_members_listing() {
             tracer: &Procio, events: None,
         }).listing_only();
         let mut actual = Vec::new();
-        for root in package_roots(&top, &roots).unwrap() {
-            actual.extend(cargo.list(&config.runners[0], &root).unwrap().tests);
+        for root in package_roots(&top, &roots, None).unwrap() {
+            actual.extend(cargo.list(&cjin_runner::ListingCall {
+                runner: &config.runners[0],
+                root: &root,
+                end: std::time::Instant::now() + std::time::Duration::from_secs(3600),
+            }).unwrap().tests);
         }
         actual.sort();
         if actual != expected {

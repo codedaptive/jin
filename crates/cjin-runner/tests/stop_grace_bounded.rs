@@ -19,7 +19,7 @@ fn a_told_stop_gives_an_untraced_command_term_and_grace() {
     let mut command = Command::new("/bin/sh");
     command.args(["-c", "trap ': > term; sleep 1; : > graced; exit 0' TERM; : > ready; while :; do sleep 1; done"])
         .current_dir(dir.path());
-    let ended = cjin_runner::run_bounded(&mut command).unwrap();
+    let ended = cjin_runner::run_bounded(&mut command, None).unwrap();
     stopper.join().unwrap();
     let message = ended.output("x", "build-timeout").unwrap_err();
     assert!(cjin_runner::ended_by_stop(&message), "{message}");

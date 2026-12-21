@@ -67,7 +67,7 @@ fn placed_checkout(worktree: bool) {
     let dir = Sandbox::new();
     let top = checkout(&dir, worktree, worktree);
     let builds = TestBuilds::new(&dir.0.join("state"), &top, None);
-    let slot = builds.hold("pkg").unwrap();
+    let slot = builds.hold("pkg", None).unwrap();
     let run = slot.parent().unwrap().parent().unwrap();
     if worktree {
         assert_eq!(run.parent().unwrap(), top.join(".build"));
@@ -106,7 +106,7 @@ fn fallback_checkout(symlink: bool) {
     }
     let state = dir.0.join("state");
     let builds = TestBuilds::new(&state, &top, None);
-    let slot = builds.hold("pkg").unwrap();
+    let slot = builds.hold("pkg", None).unwrap();
     assert!(slot.starts_with(state.join("swift/work")));
     assert!(builds.unplaced().is_some());
     file(&slot, "product");
@@ -127,7 +127,7 @@ fn publish_from_checkout(end_call: bool) {
     let commit = git(&top, &["rev-parse", "HEAD"]);
     let state = dir.0.join("state");
     let builds = TestBuilds::new(&state, &top, Some(commit.clone()));
-    let slot = builds.hold("pkg").unwrap();
+    let slot = builds.hold("pkg", None).unwrap();
     let run = slot.parent().unwrap().parent().unwrap().to_path_buf();
     assert_eq!(run.parent().unwrap(), top.join(".git/ccjin"));
     let lock = run_lock(&run);
@@ -166,7 +166,7 @@ fn sweep_checkout(worktree: bool) {
     let live_file = fs::File::options().create(true).write(true).read(true).open(run_lock(&live)).unwrap();
     let _held = cjin_runner::HeldLock::try_hold(live_file).unwrap();
     let builds = TestBuilds::new(&dir.0.join("state"), &top, None);
-    builds.hold("pkg").unwrap();
+    builds.hold("pkg", None).unwrap();
     assert!(!dead.exists());
     assert!(!run_lock(&dead).exists());
     assert!(!nolock.exists());
@@ -189,17 +189,17 @@ fn hold_slots_and_folder_keys() {
     fs::create_dir(&top_b).unwrap();
     let first = TestBuilds::new(&dir.0, &top_a, None);
     let second = TestBuilds::new(&dir.0, &top_a, None);
-    let zero = first.hold("pkg").unwrap();
-    let one = second.hold("pkg").unwrap();
-    for (slot, number) in [(&zero, "0"), (&one, "1"), (&first.hold("pkg").unwrap(), "0")] {
+    let zero = first.hold("pkg", None).unwrap();
+    let one = second.hold("pkg", None).unwrap();
+    for (slot, number) in [(&zero, "0"), (&one, "1"), (&first.hold("pkg", None).unwrap(), "0")] {
         assert!(slot.ends_with(Path::new("pkg").join(number)), "{}", slot.display());
         assert_eq!(fs::read_dir(slot).unwrap().count(), 1);
     }
     drop(first);
     let again = TestBuilds::new(&dir.0, &top_a, None);
-    assert_eq!(again.hold("pkg").unwrap(), zero);
+    assert_eq!(again.hold("pkg", None).unwrap(), zero);
     let other = TestBuilds::new(&dir.0, &top_b, None);
-    let other_slot = other.hold("pkg").unwrap();
+    let other_slot = other.hold("pkg", None).unwrap();
     assert_ne!(zero.parent().unwrap().parent(), other_slot.parent().unwrap().parent());
 }
 
@@ -207,7 +207,7 @@ fn hold_slots_and_folder_keys() {
 fn hold_preserves_live_slots_and_removes_free_leftovers() {
     let dir = Sandbox::new();
     let live = TestBuilds::new(&dir.0, &dir.0, None);
-    let slot = live.hold("pkg").unwrap();
+    let slot = live.hold("pkg", None).unwrap();
     let leftover = slot.parent().unwrap().join("99");
     fs::create_dir(&leftover).unwrap();
     fs::write(leftover.join(".cjin-lock"), []).unwrap();
@@ -218,7 +218,7 @@ fn hold_preserves_live_slots_and_removes_free_leftovers() {
     file(&old_with_lock, "partial");
     file(&old_without_lock, "partial");
     let next = TestBuilds::new(&dir.0, &dir.0, None);
-    let next_slot = next.hold("pkg").unwrap();
+    let next_slot = next.hold("pkg", None).unwrap();
     assert!(!old_with_lock.exists());
     assert!(!old_without_lock.exists());
     drop(next);
@@ -237,7 +237,7 @@ fn place_moves_the_slot_into_the_cache_on_drop() {
     let dir = Sandbox::new();
     let commit = "a".repeat(40);
     let builds = TestBuilds::new(&dir.0, &dir.0, Some(commit.clone()));
-    let slot = builds.hold("pkg").unwrap();
+    let slot = builds.hold("pkg", None).unwrap();
     file(&slot, "product");
     let inode = fs::metadata(slot.join("product")).unwrap().ino();
     builds.place("pkg", &record());
@@ -255,7 +255,7 @@ fn end_call_moves_the_slot_once_and_leaves_the_cache_unchanged() {
     let dir = Sandbox::new();
     let commit = "a".repeat(40);
     let builds = TestBuilds::new(&dir.0, &dir.0, Some(commit.clone()));
-    let slot = builds.hold("pkg").unwrap();
+    let slot = builds.hold("pkg", None).unwrap();
     file(&slot, "product");
     let inode = fs::metadata(slot.join("product")).unwrap().ino();
     builds.place("pkg", &record());
@@ -274,7 +274,7 @@ fn drop_discards_unplaced_slots_without_making_a_cache() {
     for (base, place) in [(Some("a".repeat(40)), false), (None, true)] {
         let dir = Sandbox::new();
         let builds = TestBuilds::new(&dir.0, &dir.0, base);
-        let slot = builds.hold("pkg").unwrap();
+        let slot = builds.hold("pkg", None).unwrap();
         file(&slot, "product");
         if place { builds.place("pkg", &record()); }
         drop(builds);
@@ -296,13 +296,13 @@ fn ancestor_fill_and_prune_changed_target() {
     let top_b = dir.0.join("b");
     git(&dir.0, &["clone", "-q", top_a.to_str().unwrap(), top_b.to_str().unwrap()]);
     let first = TestBuilds::new(&dir.0, &top_a, Some(c.clone()));
-    let slot = first.hold("pkg").unwrap();
+    let slot = first.hold("pkg", None).unwrap();
     for path in ["arm64-apple-macosx/debug/Lib.build/x.o", "arm64-apple-macosx/debug/Modules/Lib.swiftmodule", "out/Intermediates.noindex/Pkg.build/Debug/LibTests-p.build/y.o", "out/Products/Debug/LibTests.xctest"] { file(&slot, path); }
     let original = record();
     first.place("pkg", &original);
     drop(first);
     let second = TestBuilds::new(&dir.0, &top_b, Some(d));
-    let filled = second.hold("pkg").unwrap();
+    let filled = second.hold("pkg", None).unwrap();
     assert_ne!(slot, filled);
     assert!(second.started("pkg").unwrap().contains(&format!("started from the cache of commit {c}")));
     for path in ["arm64-apple-macosx/debug/Lib.build/x.o", "arm64-apple-macosx/debug/Modules/Lib.swiftmodule", "out/Intermediates.noindex/Pkg.build/Debug/LibTests-p.build/y.o", "out/Products/Debug/LibTests.xctest"] { assert!(filled.join(path).exists(), "{path}"); }
@@ -334,7 +334,7 @@ fn prune_removes_linked_products_of_a_changed_dependency() {
     }
     original.products = [("tool-cli".into(), vec!["ToolCLI".into()]), ("Other".into(), vec!["Other".into()])].into();
     let first = TestBuilds::new(&dir.0, &dir.0, Some(commit.clone()));
-    let slot = first.hold("pkg").unwrap();
+    let slot = first.hold("pkg", None).unwrap();
     for path in [
         "arch/debug/tool-cli", "out/Products/Debug/tool-cli",
         "checkouts/dep/Sources/Lib/Lib.swift", "checkouts/dep/tool", "repositories/dep/Lib",
@@ -347,7 +347,7 @@ fn prune_removes_linked_products_of_a_changed_dependency() {
     first.place("pkg", &original);
     drop(first);
     let second = TestBuilds::new(&dir.0, &dir.0, Some(commit));
-    let filled = second.hold("pkg").unwrap();
+    let filled = second.hold("pkg", None).unwrap();
     let mut changed = original;
     for target in ["Lib", "tool", "ToolCLI", "ToolTests"] {
         changed.targets.get_mut(target).unwrap().files.insert("wt:Sources/Lib/a.swift".into(), "new".into());
@@ -371,12 +371,12 @@ fn prune_manifest_and_hyphenated_module_artifacts() {
     let mut original = record();
     original.targets.insert("A-B".into(), Built { module: "A_B".into(), ..Built::default() });
     let first = TestBuilds::new(&dir.0, &dir.0, Some(commit.clone()));
-    let slot = first.hold("pkg").unwrap();
+    let slot = first.hold("pkg", None).unwrap();
     for path in ["arch/debug/A-B.build/x", "arch/debug/Modules/A_B.swiftmodule", "out/Intermediates.noindex/P.build/Debug/A-B-p.build/x", "out/Intermediates.noindex/P.build/Debug/A-B.build/x", "out/Intermediates.noindex/P.build/Debug/Other.build/x", "out/Products/Debug/A_B.swiftmodule/x", "out/Products/Debug/Other.swiftmodule/x", "Other.o", "arch/debug/Lib.build/x", "arch/debug/LibTests.build/x"] { file(&slot, path); }
     first.place("pkg", &original);
     drop(first);
     let second = TestBuilds::new(&dir.0, &dir.0, Some(commit));
-    let filled = second.hold("pkg").unwrap();
+    let filled = second.hold("pkg", None).unwrap();
     let mut changed = original;
     changed.manifest = "changed".into();
     assert_eq!(second.prune("pkg", &changed).unwrap(), ["A-B", "Lib", "LibTests"]);
@@ -390,7 +390,7 @@ fn place_records_once_and_evicts_only_oldest_valid_caches() {
     let cache = dir.0.join("swift/cache/pkg");
     let first_commit = "a".repeat(40);
     let first = TestBuilds::new(&dir.0, &dir.0, Some(first_commit.clone()));
-    let slot = first.hold("pkg").unwrap();
+    let slot = first.hold("pkg", None).unwrap();
     file(&slot, "product");
     let original = record();
     file(&cache, ".tmp-dead/.cjin-lock");
@@ -411,7 +411,7 @@ fn place_records_once_and_evicts_only_oldest_valid_caches() {
     fs::File::open(&marker).unwrap().set_modified(UNIX_EPOCH + Duration::from_secs(1)).unwrap();
     let second_commit = "b".repeat(64);
     let second = TestBuilds::new(&dir.0, &dir.0, Some(second_commit.clone()));
-    second.hold("pkg").unwrap();
+    second.hold("pkg", None).unwrap();
     second.place("pkg", &original);
     drop(second);
     fs::File::open(cache.join(&second_commit).join(".cjin-origin")).unwrap().set_modified(UNIX_EPOCH + Duration::from_secs(2)).unwrap();
@@ -421,13 +421,13 @@ fn place_records_once_and_evicts_only_oldest_valid_caches() {
     }
     let third_commit = "d".repeat(40);
     let third = TestBuilds::new(&dir.0, &dir.0, Some(third_commit.clone()));
-    third.hold("pkg").unwrap();
+    third.hold("pkg", None).unwrap();
     third.place("pkg", &original);
     drop(third);
     fs::File::open(cache.join(&third_commit).join(".cjin-origin")).unwrap().set_modified(UNIX_EPOCH + Duration::from_secs(3)).unwrap();
     let fourth_commit = "e".repeat(40);
     let fourth = TestBuilds::new(&dir.0, &dir.0, Some(fourth_commit.clone()));
-    fourth.hold("pkg").unwrap();
+    fourth.hold("pkg", None).unwrap();
     fourth.place("pkg", &original);
     drop(fourth);
     for (name, kept) in [(first_commit, false), (second_commit, true), (third_commit, true), (fourth_commit, true), ("F".repeat(40), true), ("c".repeat(40), true), (".tmp".into(), true)] { assert_eq!(cache.join(&name).exists(), kept, "{name}"); }
@@ -438,7 +438,7 @@ fn hold_refills_an_interrupted_slot() {
     let dir = Sandbox::new();
     let commit = "a".repeat(40);
     let first = TestBuilds::new(&dir.0, &dir.0, Some(commit.clone()));
-    let slot = first.hold("pkg").unwrap();
+    let slot = first.hold("pkg", None).unwrap();
     file(&slot, "product");
     first.place("pkg", &record());
     drop(first);
@@ -447,7 +447,7 @@ fn hold_refills_an_interrupted_slot() {
     file(&slot, "stray");
 
     let next = TestBuilds::new(&dir.0, &dir.0, Some(commit.clone()));
-    let filled = next.hold("pkg").unwrap();
+    let filled = next.hold("pkg", None).unwrap();
     assert!(filled.join("product").is_file());
     assert_eq!(fs::read(filled.join("product")).unwrap(), b"built");
     assert!(!filled.join("stray").exists());
@@ -462,12 +462,12 @@ fn hold_refills_after_filler_is_killed() {
     let commit = "a".repeat(40);
     if let Some(root) = env::var_os("JIN_FILL_CHILD") {
         let sandbox = Path::new(&root);
-        TestBuilds::new(sandbox, sandbox, Some(commit)).hold("pkg").unwrap();
+        TestBuilds::new(sandbox, sandbox, Some(commit)).hold("pkg", None).unwrap();
         return;
     }
     let dir = Sandbox::new();
     let first = TestBuilds::new(&dir.0, &dir.0, Some(commit.clone()));
-    let slot = first.hold("pkg").unwrap();
+    let slot = first.hold("pkg", None).unwrap();
     file(&slot, "product");
     first.place("pkg", &record());
     drop(first);
@@ -492,7 +492,7 @@ fn hold_refills_after_filler_is_killed() {
     file(&slot, "stray");
     fs::remove_file(blocker).unwrap();
     let next = TestBuilds::new(&dir.0, &dir.0, Some(commit.clone()));
-    let filled = next.hold("pkg").unwrap();
+    let filled = next.hold("pkg", None).unwrap();
     assert!(filled.join("product").is_file());
     assert_eq!(fs::read(filled.join("product")).unwrap(), b"built");
     assert!(!filled.join("stray").exists());
@@ -506,16 +506,16 @@ fn hold_without_base_does_not_fill_or_place() {
     let dir = Sandbox::new();
     let commit = "a".repeat(40);
     let first = TestBuilds::new(&dir.0, &dir.0, Some(commit.clone()));
-    let slot = first.hold("pkg").unwrap();
+    let slot = first.hold("pkg", None).unwrap();
     file(&slot, "product");
     first.place("pkg", &record());
     drop(first);
     let second = TestBuilds::new(&dir.0, &dir.0, None);
-    let empty = second.hold("pkg").unwrap();
+    let empty = second.hold("pkg", None).unwrap();
     assert_eq!(fs::read_dir(&empty).unwrap().count(), 1);
     assert!(!empty.join("product").exists());
     assert!(second.started("pkg").unwrap().contains("had no cache to start from: no base was given"));
-    let other = second.hold("other").unwrap();
+    let other = second.hold("other", None).unwrap();
     file(&other, "product");
     second.place("other", &record());
     assert!(!dir.0.join("swift/cache/other").exists());

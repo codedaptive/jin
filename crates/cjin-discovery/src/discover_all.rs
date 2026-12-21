@@ -1,23 +1,22 @@
-use crate::{gone_files::gone_files, gone_tests, keep_fatal::keep_fatal, listing_stop::listing_stop, matching_inventory};
+use crate::{gone_files::gone_files, gone_tests, keep_fatal::keep_fatal, listing_end::listing_end, listing_stop::listing_stop, matching_inventory};
 use crate::{unlisted_at_bound::unlisted_at_bound, unreached_roots::unreached_roots, MissingStore, Refused};
 use cjin_cases::{RunnerConfig, TestCase};
 use cjin_rows::{registration_key, Row};
-use cjin_runner::{ListingError, Runner};
+use cjin_runner::{ListingCall, Runner, ListingError};
 use cjin_store::{Store, StoredInventory};
 
 pub fn discover_all<'a>(
-    configs: &[RunnerConfig],
-    select: &dyn Fn(&str) -> &'a dyn Runner,
-    prebuild: &dyn Fn(&[String]),
+    configs: &[RunnerConfig], listings: &std::collections::BTreeMap<String, String>,
+    select: &dyn Fn(&str) -> &'a dyn Runner, prebuild: &dyn Fn(&[String], std::time::Instant),
     current: &dyn Fn(&Row) -> String, unbounded: &dyn Fn(&Row) -> String,
-    db: &(dyn Store + Sync),
+    db: &(dyn Store + Sync), build: std::time::Duration,
 ) -> Result<(Vec<TestCase>, Vec<String>, Vec<String>, Refused), String> {
     let missing = MissingStore::new(db);
     let db: &(dyn Store + Sync) = &missing;
     let mut refused = Refused::default();
     let mut tests = Vec::new();
-    let mut ignored = std::collections::BTreeSet::new();
     let mut relisted = Vec::new();
+    let mut ignored = std::collections::BTreeSet::new();
     let mut found_stored = std::collections::HashMap::new();
     let mut to_build = Vec::new();
     for runner in configs {
@@ -30,9 +29,10 @@ pub fn discover_all<'a>(
             found_stored.insert(source, matching);
         }
     }
-    prebuild(&to_build);
+    prebuild(&to_build, std::time::Instant::now() + build);
     let past_bound = || cjin_runner::deadline().is_some_and(|end| std::time::Instant::now() >= end);
     let mut held = Vec::new();
+    let mut listing_ends = std::collections::BTreeMap::new();
     'walk: for runner in configs {
         for root in runner.roots.iter().map(|r| &r.path) {
             let source = format!("{}:{root}", runner.name);
@@ -52,7 +52,10 @@ pub fn discover_all<'a>(
                         record_stop(&mut refused, source, stop, None);
                         break 'walk;
                     }
-                    let listing = select(&runner.kind).list(runner, root);
+                    let listing_name = listings.get(&source).unwrap_or(&source);
+                    let Some(end) = listing_end(&mut listing_ends, listing_name, &source, build,
+                        std::time::Instant::now(), &mut refused) else { continue };
+                    let listing = select(&runner.kind).list(&ListingCall { runner, root, end });
                     let error = listing.as_ref().err().map(
                         |(ListingError::Pending { message, .. } | ListingError::Fatal(message))| message.as_str());
                     let bound = error.filter(|m| cjin_runner::at_bound(m));

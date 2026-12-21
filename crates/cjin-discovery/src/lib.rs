@@ -3,6 +3,7 @@ mod gone_files;
 mod gone_tests;
 mod keep_fatal;
 mod listing_stop;
+mod listing_end;
 mod missing_store;
 mod unlisted_at_bound;
 mod unreached_roots;

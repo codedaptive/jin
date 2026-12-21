@@ -34,7 +34,7 @@ fn two_folders_pass_one_cache_path_under_the_state_that_outlives_the_run() {
         let ting = ting_fake::Fake { declarations: [("testA".to_string(), at)].into(), ..Default::default() };
         let runner = Swift::new(ctx, Some(&ting), 1);
         let id = "r:app/Tests/ATests/ATests.swift::ATests.ATests/testA";
-        let found = runner.list(&runner_config, "app").unwrap_or_else(|e| panic!("{e:?}"));
+        let found = runner.list(&crate::listing_call(&runner_config, "app")).unwrap_or_else(|e| panic!("{e:?}"));
         assert_eq!(found.tests, [id]);
         let case = TestCase::parse(id, &runner_config).unwrap();
         runner.prepare(&[(case.clone(), Vec::new())], 1).unwrap();

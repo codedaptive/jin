@@ -23,7 +23,7 @@ fn listed(name: &str, body: impl FnOnce(&Cargo<'_>, &dyn Fn(&str) -> TestCase)) 
         let store = store_memory::Memory::default();
         let ting = ting_fake::Fake::default();
         let cargo = Cargo::new(ctx).with_build_reads(&store).with_ting(&ting);
-        let found = cargo.list(config, "crates/a").unwrap_or_else(|e| panic!("{e:?}"));
+        let found = cargo.list(&crate::listing_call(config, "crates/a")).unwrap_or_else(|e| panic!("{e:?}"));
         let case = |test: &str| {
             let id = found.tests.iter().find(|id| id.ends_with(&format!("::{test}")))
                 .unwrap_or_else(|| panic!("{test}: {:?}", found.tests));

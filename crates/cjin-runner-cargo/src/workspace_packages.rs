@@ -5,7 +5,7 @@ use std::path::Path;
 #[path = "workspace_packages_tests.rs"]
 mod tests;
 
-pub(super) fn workspace_packages(top: &Path, root: &str) -> Result<Option<Workspace>, String> {
+pub(super) fn workspace_packages(top: &Path, root: &str, end: Option<std::time::Instant>) -> Result<Option<Workspace>, String> {
     let start = top.join(root);
     let Some(manifest) = start.ancestors().take_while(|folder| folder.starts_with(top))
         .map(|folder| folder.join("Cargo.toml")).find(|path| path.is_file()) else {
@@ -13,7 +13,7 @@ pub(super) fn workspace_packages(top: &Path, root: &str) -> Result<Option<Worksp
     };
     let text = run_cargo(
         &["metadata", "--no-deps", "--format-version", "1", "--manifest-path", &manifest.to_string_lossy(), "--locked"],
-        top, &[], "listing-timeout",
+        top, &[], "listing-timeout", end,
     )?;
     let meta: serde_json::Value = serde_json::from_str(&text).map_err(|e| format!("cargo metadata: {e}"))?;
     let canonical = top.canonicalize().unwrap_or_else(|_| top.to_path_buf());

@@ -48,10 +48,10 @@ fn stop_helper() {
         assert!(receiver.recv().unwrap().elapsed() < cjin_runner::STOP_GRACE);
         assert_eq!(cjin_runner::runs_ended() - before, 1);
     } else {
-        let ended = cjin_runner::run_bounded(&mut command).unwrap();
+        let ended = cjin_runner::run_bounded(&mut command, None).unwrap();
         let error = ended.output("x", "build-timeout").unwrap_err();
         assert!(cjin_runner::ended_by_stop(&error), "{error}");
-        let skipped = cjin_runner::run_bounded(Command::new("sh").current_dir(dir.path()).args(["-c", "touch started"])).unwrap();
+        let skipped = cjin_runner::run_bounded(Command::new("sh").current_dir(dir.path()).args(["-c", "touch started"]), None).unwrap();
         assert!(skipped.status.is_none());
         assert!(skipped.stopped);
         assert!(!dir.path().join("started").exists());

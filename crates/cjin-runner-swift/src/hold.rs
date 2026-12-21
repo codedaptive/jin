@@ -5,19 +5,19 @@ use cjin_runner::{FILLING, HeldLock};
 use std::{fs, io, path::{Path, PathBuf}};
 
 impl TestBuilds {
-    pub fn hold(&self, root: &str) -> Result<PathBuf, String> {
+    pub fn hold(&self, root: &str, end: Option<std::time::Instant>) -> Result<PathBuf, String> {
         let mut slots = self.slots.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(slot) = slots.get(root) { return Ok(slot.path.clone()); }
         let work = self.state.join("work");
         self.sweep.call_once(|| sweep_gone(&work));
-        let key = self.key_folder(&work)?;
+        let key = self.key_folder(&work, end)?;
         let error = |e: io::Error| format!("4:{}: {e}", key.display());
         let (path, lock) = acquire(&key.join(package_name(root))).map_err(error)?;
         if path.join(FILLING).try_exists().map_err(error)? {
             cjin_runner::clear_except(&path, &[".cjin-lock"]).map_err(error)?;
         }
         let empty = fs::read_dir(&path).map_err(error)?.all(|e| e.is_ok_and(|f| f.file_name() == ".cjin-lock"));
-        let origin = if empty { self.fill(root, &path).map_err(error)? } else { None };
+        let origin = if empty { self.fill(root, &path, end).map_err(error)? } else { None };
         let started = started_line(shown(root), self.base.as_deref(), origin.as_ref().map(|r| r.commit.as_str()), empty);
         slots.insert(root.into(), Slot { path: path.clone(), _lock: lock, started, origin, pending: None });
         Ok(path)

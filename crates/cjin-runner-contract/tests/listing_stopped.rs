@@ -44,7 +44,11 @@ fn a_requested_stop_interrupts_swift_and_marks_the_next_pytest_listing() {
         std::thread::sleep(Duration::from_millis(300));
         cjin_runner::request_stop();
     });
-    let result = runner.list(&config, "app");
+    let result = runner.list(&cjin_runner::ListingCall {
+        runner: &config,
+        root: "app",
+        end: std::time::Instant::now() + std::time::Duration::from_secs(3600),
+    });
     let elapsed = start.elapsed();
     stop.join().unwrap();
     assert!(result.is_err_and(|error| error.stopped()));
@@ -53,6 +57,10 @@ fn a_requested_stop_interrupts_swift_and_marks_the_next_pytest_listing() {
     fixture::fixture("pytest", &["sample/test_ok.py"], |ctx| {
         fs::write(ctx.evaluator.top().join("sample/test_ok.py"), "def test_ok(): pass\n").unwrap();
         let pytest = cjin_runner_pytest::Pytest::new(ctx);
-        assert!(pytest.list(&ctx.config.runners[0], "sample").is_err_and(|error| error.stopped()));
+        assert!(pytest.list(&cjin_runner::ListingCall {
+            runner: &ctx.config.runners[0],
+            root: "sample",
+            end: std::time::Instant::now() + std::time::Duration::from_secs(3600),
+        }).is_err_and(|error| error.stopped()));
     });
 }

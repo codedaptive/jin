@@ -19,7 +19,7 @@ impl Cargo<'_> {
         if let Some(file) = self.placement(root, &case.id)? {
             return Ok(file);
         }
-        self.target_folder(case)
+        self.target_folder(case, None)
     }
 
     pub(super) fn placement(&self, root: &str, id: &str) -> Result<Option<String>, String> {
@@ -38,7 +38,7 @@ impl Cargo<'_> {
         if kind != "unit" {
             return Ok(case.clone());
         }
-        let targets = self.package_targets(root)?;
+        let targets = self.package_targets(root, None)?;
         let kinds: Vec<&str> = targets.iter().filter(|t| t["name"] == *target).filter_map(super::build_cargo::harness_kind).collect();
         if kinds.contains(&"unit") || !kinds.contains(&"bin") {
             return Ok(case.clone());
@@ -55,37 +55,34 @@ impl Cargo<'_> {
         cjin_cases::is_test_module_file(file) || self.modules.lock().unwrap_or_else(|e| e.into_inner()).contains(file)
     }
 
-    /// The placement of a test of `case`'s target that belongs to the target as a whole (ruling 81): the folder of the
-    /// target's root source file with a trailing `/` (`crates/a/src/` for a library's own tests, `crates/a/tests/suite/`
-    /// for `tests/suite/main.rs`); the package's `src/` or `tests/` when Cargo names no such target.
-    pub(super) fn target_folder(&self, case: &TestCase) -> Result<String, String> {
+    pub(super) fn target_folder(&self, case: &TestCase, end: Option<std::time::Instant>) -> Result<String, String> {
         let TestKind::Cargo { root, kind, .. } = &case.kind else { return Ok(case.file()) };
-        let folder = match self.target_source(case)? {
+        let folder = match self.target_source(case, end)? {
             Some(source) => source.rsplit_once('/').map_or(String::new(), |(dir, _)| dir.to_string()),
             None => cjin_cases::path_join(root, if kind == "test" { "tests" } else { "src" }),
         };
         Ok(format!("{folder}/"))
     }
 
-    pub(super) fn target_source(&self, case: &TestCase) -> Result<Option<String>, String> {
+    pub(super) fn target_source(&self, case: &TestCase, end: Option<std::time::Instant>) -> Result<Option<String>, String> {
         let TestKind::Cargo { root, kind, target, .. } = &case.kind else { return Ok(None) };
-        Ok(super::target_src::target_src(&self.package_targets(root)?, self.ctx.evaluator.top(), kind, target))
+        Ok(super::target_src::target_src(&self.package_targets(root, end)?, self.ctx.evaluator.top(), kind, target))
     }
 
-    pub(super) fn package_targets(&self, root: &str) -> Result<Vec<serde_json::Value>, String> {
+    pub(super) fn package_targets(&self, root: &str, end: Option<std::time::Instant>) -> Result<Vec<serde_json::Value>, String> {
         let manifest = self.ctx.evaluator.top().join(root).join("Cargo.toml");
         if !manifest.is_file() {
             return Ok(Vec::new());
         }
-        let metadata = self.workspace_meta(root)?;
+        let metadata = self.workspace_meta(root, end)?;
         Ok(metadata["packages"].as_array().into_iter().flatten()
             .find(|p| p["manifest_path"].as_str().map(Path::new) == Some(&manifest))
             .and_then(|p| p["targets"].as_array()).cloned().unwrap_or_default())
     }
 
-    pub(super) fn guess(&self, case: &TestCase) -> Result<Option<String>, String> {
+    pub(super) fn guess(&self, case: &TestCase, end: Option<std::time::Instant>) -> Result<Option<String>, String> {
         let TestKind::Cargo { name, .. } = &case.kind else { return Ok(Some(case.file())) };
-        let Some(source) = self.target_source(case)? else { return Ok(Some(case.file())) };
+        let Some(source) = self.target_source(case, end)? else { return Ok(Some(case.file())) };
         let mut file = source.clone();
         let mut dir = Path::new(&source).parent().unwrap_or(Path::new("")).to_owned();
         let mut parts = name.split("::").peekable();

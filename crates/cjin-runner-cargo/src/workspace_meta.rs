@@ -23,7 +23,7 @@ pub(super) fn workspace_of(runner: &Cargo, root: &str) -> PathBuf {
 }
 
 impl Cargo<'_> {
-    pub fn workspace_meta(&self, root: &str) -> Result<Arc<Value>, String> {
-        self.metadata_of(&workspace_of(self, root))
+    pub fn workspace_meta(&self, root: &str, end: Option<std::time::Instant>) -> Result<Arc<Value>, String> {
+        self.metadata_of(&workspace_of(self, root), end)
     }
 }

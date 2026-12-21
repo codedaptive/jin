@@ -6,7 +6,7 @@ use cjin_execution::Execution;
 use cjin_runner::Runner;
 use cjin_runner_cargo::Cargo;
 use cjin_tracer::{Traced, Tracer};
-use std::{collections::{BTreeMap, BTreeSet}, fs, path::{Path, PathBuf}, process::Command, sync::Mutex, time::Duration};
+use std::{collections::{BTreeMap, BTreeSet}, fs, path::{Path, PathBuf}, process::Command, sync::Mutex, time::{Duration, Instant}};
 use store_memory::Memory;
 
 struct Gap {
@@ -102,7 +102,7 @@ fn doc_gap(persistent: bool) {
         let store = Memory::default();
         let ctx = Execution { config: &config, evaluator: &evaluator, state: &state, tracer: &cjin_tracer_procio::Procio, tracked: &tracked, events: None };
         let seed = Cargo::new(ctx).with_build_reads(&store).with_base(Some(sha.clone()));
-        seed.prebuild_cargo(&["one".into()]);
+        seed.prebuild_cargo(&["one".into()], Instant::now() + Duration::from_secs(3600));
         seed.finish_builds();
         drop(seed);
         let cache = workspace_cache(&state).join(&sha);
@@ -111,7 +111,11 @@ fn doc_gap(persistent: bool) {
         let tracer = Gap { persistent, builds: Mutex::new(Vec::new()) };
         let ctx = Execution { tracer: &tracer, ..ctx };
         let runner = Cargo::new(ctx).with_build_reads(&store).with_base(Some(sha.clone()));
-        let listing = runner.list(&config.runners[0], "one").unwrap();
+        let listing = runner.list(&cjin_runner::ListingCall {
+            runner: &config.runners[0],
+            root: "one",
+            end: std::time::Instant::now() + std::time::Duration::from_secs(3600),
+        }).unwrap();
         let cases: Vec<_> = listing.tests.iter().map(|id| TestCase::parse(id, &config.runners[0]).unwrap()).collect();
         let doc = cases.iter().find(|case| matches!(&case.kind, TestKind::Cargo { kind, .. } if kind == "doc")).unwrap();
         let harness = cases.iter().find(|case| matches!(&case.kind, TestKind::Cargo { kind, .. } if kind != "doc")).unwrap();

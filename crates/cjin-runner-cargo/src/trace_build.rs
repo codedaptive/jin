@@ -1,16 +1,17 @@
 use super::{cargo, Cargo};
 use cjin_tracer::Traced;
 use std::path::Path;
+use std::time::Instant;
 
 impl Cargo<'_> {
     pub(super) fn trace_build(&self, workspace: &Path, args: &[String], packages: &[String],
-        keep: &[String], env: &[(String, String)], reason: &str) -> Result<(Traced, bool), String> {
-        let (limit, bounded) = cjin_runner::build_limit();
+        keep: &[String], env: &[(String, String)], reason: &str, end: Option<Instant>) -> Result<(Traced, bool), String> {
+        let (limit, bounded) = cjin_runner::build_limit(end);
         if cjin_runner::stop_requested() {
             return Err(cjin_runner::told_to_stop("the Cargo build"));
         }
-        if bounded && limit.is_zero() {
-            return Err(cjin_runner::stopped_text("the Cargo build", limit, bounded, reason));
+        if limit.is_zero() {
+            return Err(cjin_runner::stopped_text("the Cargo build", cjin_runner::build_deadline(), bounded, reason));
         }
         let mut trace = self.ctx.tracer.trace(&cargo(), args, self.ctx.evaluator.top(), keep, env, limit);
         let unseen = !trace.unseen.is_empty();
@@ -30,7 +31,7 @@ impl Cargo<'_> {
             return Err(cjin_runner::told_to_stop("the Cargo build"));
         }
         if trace.over_limit {
-            return Err(cjin_runner::stopped_text("the Cargo build", limit, bounded, reason));
+            return Err(cjin_runner::stopped_text("the Cargo build", cjin_runner::build_deadline(), bounded, reason));
         }
         trace.unseen.retain(|entry| cjin_tracer::accepted_unseen(entry).is_none());
         self.protected.lock().unwrap_or_else(|e| e.into_inner()).extend(cjin_execution::take_protected(&mut trace.unseen));

@@ -38,7 +38,11 @@ fn a_swift_listing_stopped_at_the_bound_is_left_pending() {
     let ting = ting_fake::Fake::default();
     let runner = Swift::new(ctx, Some(&ting), 1);
     cjin_runner::bound_invocation(Instant::now() + Duration::from_secs(5));
-    let error = match runner.list(&config, "app") {
+    let error = match runner.list(&cjin_runner::ListingCall {
+        runner: &config,
+        root: "app",
+        end: std::time::Instant::now() + std::time::Duration::from_secs(3600),
+    }) {
         Err(error) => error,
         Ok(_) => panic!("listing succeeded after the bound"),
     };

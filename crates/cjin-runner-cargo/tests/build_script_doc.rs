@@ -52,7 +52,11 @@ fn a_doc_test_of_a_root_with_a_build_script_launches_and_passes() {
     let ctx = Execution { config: &config, evaluator: &evaluator, state: &state, tracer: &tracer, tracked: &tracked, events: None };
     let store = Memory::default();
     let cargo = Cargo::new(ctx).with_build_reads(&store);
-    let found = cargo.list(&config.runners[0], "one").unwrap();
+    let found = cargo.list(&cjin_runner::ListingCall {
+        runner: &config.runners[0],
+        root: "one",
+        end: std::time::Instant::now() + std::time::Duration::from_secs(3600),
+    }).unwrap();
     assert!(found.tests.iter().any(|t| t == DOC), "{:?}", found.tests);
     let run = cargo.run(&TestCase::parse(DOC, &config.runners[0]).unwrap()).unwrap_or_else(|e| panic!("{DOC}: {e:?}"));
     assert_eq!(run.outcome, "pass", "{DOC}: {}", run.why);

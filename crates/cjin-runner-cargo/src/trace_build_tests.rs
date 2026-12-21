@@ -29,7 +29,7 @@ fn trace_build_names_the_tracer_fault_whatever_the_build_returns() {
             state: Path::new("/repo/state"), tracer: &tracer, events: None,
         };
         let runner = Cargo::new(ctx);
-        let result = runner.trace_build(top, &[], &["sample".into()], &[], &[], "build-timeout");
+        let result = runner.trace_build(top, &[], &["sample".into()], &[], &[], "build-timeout", None);
         if result.is_ok() != success { failed.push(format!("{label}: unexpected result, error: {:?}", result.err())); }
         let notes = runner.notes();
         if notes != [expected] { failed.push(format!("{label}: notes {notes:?}, expected {expected}")); }

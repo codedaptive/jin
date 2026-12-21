@@ -80,7 +80,7 @@ impl Producer {
     }
 
     pub(super) fn compiled(&self, runner: &Cargo) -> Result<Vec<Row>, ProducerError> {
-        let meta = runner.metadata_of(&self.workspace)?;
+        let meta = runner.metadata_of(&self.workspace, None)?;
         let (mut rows, _) = cargo_graph(runner, &meta, &self.root, Compilation::Product { dev: self.dev }, self.links.as_ref())?;
         rows.extend(self.linked.iter().cloned());
         rows.extend(build_level_rows(&runner.ctx, &self.root));

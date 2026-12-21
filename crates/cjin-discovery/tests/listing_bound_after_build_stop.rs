@@ -1,16 +1,16 @@
 // codechi:test zut
 use cjin_cases::{RunnerConfig, TestCase};
 use cjin_discovery::discover_all;
-use cjin_runner::{Discovery, ListingError, RunError, Runner, TestRun};
+use cjin_runner::{Discovery, ListingCall, ListingError, RunError, Runner, TestRun};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use store_memory::Memory;
 
 struct Fake(AtomicUsize);
 
 impl Runner for Fake {
-    fn list(&self, _: &RunnerConfig, root: &str) -> Result<Discovery, ListingError> {
+    fn list(&self, call: &ListingCall) -> Result<Discovery, ListingError> {
         self.0.fetch_add(1, Ordering::SeqCst);
-        assert_eq!(root, "a");
+        assert_eq!(call.root, "a");
         cjin_runner::bound_invocation(std::time::Instant::now());
         Err(ListingError::Fatal("1:a does not compile".into()))
     }
@@ -29,7 +29,7 @@ fn listing_build_stop_outranks_a_later_bound() {
     let db = Memory::default();
     let configs = [RunnerConfig { name: "s".into(), kind: "swift".into(), roots: vec!["a".into(), "b".into()], program: None }];
     let runner = Fake(AtomicUsize::new(0));
-    let result = discover_all(&configs, &|_| &runner, &|_| {}, &|_| "1".into(), &|_| "1".into(), &db);
+    let result = discover_all(&configs, &Default::default(), &|_| &runner, &|_, _| {}, &|_| "1".into(), &|_| "1".into(), &db, std::time::Duration::from_secs(360));
     assert!(result.is_ok(), "expected discovery to preserve the build stop, got {result:?}");
     assert_eq!(runner.0.load(Ordering::SeqCst), 1);
     let (_, _, _, refused) = result.unwrap();

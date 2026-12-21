@@ -14,7 +14,7 @@ pub trait Runners: Sync {
     fn versions(&self, _kind: &str) -> Vec<(String, String)> {
         Vec::new()
     }
-    fn prebuild(&self, _roots: &[String]) {}
+    fn prebuild(&self, _roots: &[String], _end: std::time::Instant) {}
     fn prepare(&self, _cases: &[(TestCase, Vec<String>)], _jobs: usize) -> Result<BTreeSet<String>, String> {
         Ok(BTreeSet::new())
     }

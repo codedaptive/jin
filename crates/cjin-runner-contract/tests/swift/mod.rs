@@ -72,7 +72,7 @@ fn swift_lists_and_runs_xctest_and_swift_testing_untraced_by_exact_id() {
         fs::write(top.join("sample/Sources/Core/Extra.swift"), "public func extra() -> Int { 1 }\n").unwrap();
         let runner = Swift::new(ctx, Some(&ting), 3);
         let case = |id: &str| TestCase::parse(id, &config).unwrap();
-        let found = runner.list(&config, "sample").unwrap();
+        let found = runner.list(&crate::listing_call(&config, "sample")).unwrap();
         runner.prepare(&[(case(ID), Vec::new())], 3).unwrap();
         let mut tests = found.tests.clone();
         tests.sort();
@@ -107,7 +107,7 @@ fn swift_lists_and_runs_xctest_and_swift_testing_untraced_by_exact_id() {
         assert_passed(&runner.run(&case(TESTING)).unwrap());
         let scales = runner.run(&case(SCALES)).unwrap();
         assert_passed(&scales);
-        let listing = runner.list(&config, "sample/Tests/CoreTests/RoundTests.swift").unwrap();
+        let listing = runner.list(&crate::listing_call(&config, "sample/Tests/CoreTests/RoundTests.swift")).unwrap();
         assert_eq!(listing.tests, [TESTING, SCALES], "a listing of one file names only its tests");
         assert!(runner.notes().iter().any(|n| n == cjin_runner_swift::UNTRACED), "{:?}", runner.notes());
         assert!(tracer.calls.lock().unwrap().is_empty(), "a Swift run was traced");
@@ -145,7 +145,7 @@ fn r81_a_test_ting_cannot_place_is_listed_as_its_targets_and_runs() {
         ting.declarations.get_mut("testCents").unwrap().push(Declaration { qualified: "PriceTests::testCents".into(), ..resource });
         let runner = Swift::new(ctx, Some(&ting), 1);
         let config = &ctx.config.runners[0];
-        let found = runner.list(config, "sample").unwrap_or_else(|e| panic!("the listing was refused: {e:?}"));
+        let found = runner.list(&crate::listing_call(config, "sample")).unwrap_or_else(|e| panic!("the listing was refused: {e:?}"));
         let unplaced = |name: &str| format!("r:sample/Tests/CoreTests/::CoreTests.PriceTests/{name}");
         let mut want = [ID.to_string(), TESTING.into(), SCALES.into(), unplaced("testMore"), unplaced("testBad")];
         want.sort();
@@ -155,7 +155,7 @@ fn r81_a_test_ting_cannot_place_is_listed_as_its_targets_and_runs() {
         let case = TestCase::parse(&unplaced("testMore"), config).unwrap();
         assert_eq!(case.file(), "sample/Tests/CoreTests/");
         assert_passed(&runner.run(&case).unwrap_or_else(|e| panic!("{e:?}")));
-        let one = runner.list(config, "sample/Tests/CoreTests/RoundTests.swift").unwrap();
+        let one = runner.list(&crate::listing_call(config, "sample/Tests/CoreTests/RoundTests.swift")).unwrap();
         let mut named = one.tests.clone();
         named.sort();
         let mut want = vec![TESTING.to_string(), SCALES.into(), unplaced("testMore"), unplaced("testBad")];
@@ -182,7 +182,7 @@ fn a_listed_id_no_test_target_explains_refuses_the_listing() {
         let ctx = Execution { config: &jin, ..ctx };
         let ting = ting();
         let runner = Swift::new(ctx, Some(&ting), 1);
-        let Err(ListingError::Pending { message, .. }) = runner.list(&config, "sample") else { panic!("an unexplained id was passed over") };
+        let Err(ListingError::Pending { message, .. }) = runner.list(&crate::listing_call(&config, "sample")) else { panic!("an unexplained id was passed over") };
         assert!(message.contains("Ghost.GhostTests/testNothing") && message.contains("no test target"), "{message}");
     });
 }
