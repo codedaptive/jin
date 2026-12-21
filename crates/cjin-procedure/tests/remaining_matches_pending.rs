@@ -19,6 +19,9 @@ fn stopped_listing_after_build_failure_counts_pending() {
     assert_eq!(report.pending[0].0.id, test);
     assert_eq!(report.remaining, 1, "{}", report.text());
     assert_eq!(report.remaining, report.pending.len());
+    assert_eq!(report.inventory, 1, "{}", report.text());
+    assert_eq!(report.inventory, report.answered.len() + report.held + report.ran.len() + report.remaining);
+    assert!(report.text().contains("how many tests there are is not yet known"), "{}", report.text());
 }
 
 #[test]

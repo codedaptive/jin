@@ -132,16 +132,18 @@ fn attempt(
         named: BTreeSet::new(),
         spared: BTreeMap::new(), left: BTreeMap::new(),
     };
-    if let Err(error) = run.walk(report) {
+    let walked = run.walk(report);
+    report.remaining = report.pending.len();
+    report.inventory = report.answered.len() + report.held + report.ran.len() + report.pending.len();
+    if let Err(error) = walked {
         if !cjin_runner::ended_by_stop(&error) {
+            report.total_unknown = true;
             return Err(error);
         }
         report.findings.push(error.strip_prefix(TING).unwrap_or(&error).to_owned());
         report.total_unknown = true;
         report.stopped = true;
     }
-    report.remaining = report.pending.len();
-    report.inventory = report.answered.len() + report.held + report.ran.len() + report.pending.len();
     report.total_unknown = report.total_unknown || !run.failed.is_empty() || !run.unlisted.is_empty();
     report.exit = cjin_report::finish::exit_code(report);
     if report.refusal.is_some() && report.faults.is_empty() {
