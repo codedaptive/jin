@@ -27,7 +27,10 @@ mod required_fields;
 mod run;
 mod start_sync;
 mod status;
+mod status_gap;
+mod status_in_flight;
 mod status_keys;
+mod status_read;
 mod told_to_stop;
 mod too_old;
 mod wait_for_call;
@@ -66,6 +69,9 @@ mod preview_tests;
 
 #[cfg(test)]
 mod required_fields_tests;
+
+#[cfg(test)]
+mod status_in_flight_tests;
 
 #[cfg(test)]
 mod status_keys_tests;

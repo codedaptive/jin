@@ -1,5 +1,5 @@
 // codechi:test zut
-use crate::parse_status::parse_status;
+use crate::{parse_status::parse_status, status_gap::StatusGap};
 use cjin_ting::{NotReady::*, NotYetWhy::{Building, Queued}};
 
 #[test]
@@ -78,6 +78,26 @@ fn status_answers() {
         (Some(0), r#"{"initialized":true,"version":"1.1.2","pendingChanges":{"added":0,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0},"notReadInTime":"x"}"#, "",
             Err(Incomplete(r#"ccting status gave a state Jin does not know: {"initialized":true,"version":"1.1.2","pendingChanges":{"added":0,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0},"n"#.into()))),
     ] {
-        assert_eq!(parse_status(code, stdout, stderr), expected, "{stdout} {stderr}");
+        assert_eq!(parse_status(code, stdout, stderr).0, expected, "{stdout} {stderr}");
+    }
+}
+
+#[test]
+fn status_names_its_gap() {
+    for (stdout, expected) in [
+        (r#"{"initialized":true,"version":"1.1.2","pendingChanges":{"added":0,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false},"notReadInTime":["filesNeedingReindex"]}"#, StatusGap::Late),
+        (r#"{"initialized":true,"version":"1.1.4","projectPath":"/o/wo/a","indexPath":"/o/wo/a/.ccting","lastIndexed":"2026-12-19T04:16:09.415Z","pendingChanges":{"added":0,"modified":0,"removed":0},"worktreeMismatch":null,"rebuildInProgress":false,"index":{"builtWithVersion":"0.2.0","builtWithExtractionVersion":28,"currentExtractionVersion":28,"state":"complete"},"notReadInTime":["reindexRecommended","frameworksChangedSinceIndex","filesNeedingReindex","filesWithParseErrors"]}"#, StatusGap::Late),
+        (r#"{"initialized":true,"version":"1.1.4","projectPath":"/o/wo/a","indexPath":"/o/wo/a/.ccting","lastIndexed":"2026-12-19T04:16:09.415Z","worktreeMismatch":null,"rebuildInProgress":false,"index":{"builtWithVersion":"0.2.0","builtWithExtractionVersion":28,"currentExtractionVersion":28,"state":"complete"},"notReadInTime":["reindexRecommended","frameworksChangedSinceIndex","filesNeedingReindex","filesWithParseErrors"]}"#, StatusGap::Unread),
+        (r#"{"initialized":true,"version":"1.1.2","pendingChanges":{"added":0,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false}}"#, StatusGap::Unread),
+        (r#"{"initialized":true,"version":"1.1.2","pendingChanges":{"added":0,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0}}"#, StatusGap::Read),
+        (r#"{"initialized":true,"version":"1.1.2","pendingChanges":{"added":0,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0},"notReadInTime":[]}"#, StatusGap::Read),
+        (r#"{"initialized":true,"version":"1.1.2","pendingChanges":{"added":0,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0},"notReadInTime":["filesNeedingReindex"]}"#, StatusGap::Unread),
+        (r#"{"initialized":true,"version":"1.1.2","rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0},"notReadInTime":["pendingChanges"]}"#, StatusGap::Late),
+        (r#"{"initialized":true,"index":{"state":"partial"}}"#, StatusGap::Read),
+        (r#"{"initialized":true,"index":{"state":"complete"},"completeness":{"complete":false,"reasons":[{"kind":"gap","detail":"a.rs"},{"kind":"pending","detail":""}]}}"#, StatusGap::Read),
+        (r#"{"initialized":true,"index":{"state":"unknown"}}"#, StatusGap::Unread),
+        (r#"{"initialized":true,"index":{"state":"complete"},"pendingChanges":{"added":1,"modified":2,"removed":3}}"#, StatusGap::Read),
+    ] {
+        assert_eq!(parse_status(Some(0), stdout, "").1, expected, "{stdout}");
     }
 }

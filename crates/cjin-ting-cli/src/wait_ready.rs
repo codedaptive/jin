@@ -1,4 +1,4 @@
-use crate::{pause_before_ask::pause_before_ask, CliTing};
+use crate::{pause_before_ask::pause_before_ask, status_gap::StatusGap, CliTing};
 use cjin_ting::{NotReady, NotYetWhy};
 use std::process::Child;
 use std::time::Instant;
@@ -21,7 +21,8 @@ impl CliTing {
     fn poll_ready(&self, end: Instant, sync: &mut Option<Child>) -> Result<(), NotReady> {
         let mut last = None;
         loop {
-            let state = match self.status(Some(end)) {
+            let (answer, gap) = self.status_read(Some(end));
+            let state = match answer {
                 Ok(()) => return Ok(()),
                 Err(stale @ NotReady::Stale(_)) => {
                     self.ensure_sync(sync).map_err(|e| NotReady::from_error(e, self.ready_bound))?;
@@ -31,6 +32,7 @@ impl CliTing {
                     last.take().unwrap_or(silent)
                 }
                 Err(pending @ NotReady::NotYet(_)) => pending,
+                Err(late @ NotReady::Incomplete(_)) if gap == StatusGap::Late => late,
                 Err(error) => return Err(error),
             };
             if !pause_before_ask(end) {
