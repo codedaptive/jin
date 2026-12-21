@@ -8,7 +8,7 @@ use std::sync::atomic::Ordering;
 #[test]
 fn prune_and_receipt_wait_until_legacy_errors_are_settled() {
     let lengths = [("70025 characters", 35000, 4489), ("72025 characters", 36000, 6489)];
-    let entries = ["prune", "save_receipt", "prune_after_stop"];
+    let entries = ["prune", "save_receipt", "prune_after_stop", "prune_after_stop on a budget latch"];
     for ((case, length, removed), entry) in lengths.into_iter().flat_map(|row| entries.into_iter().map(move |entry| (row, entry))) {
         let dir = tempfile::tempdir().unwrap();
         let db = crate::open_store(dir.path(), "x", OpenMode::Write).unwrap();
@@ -34,6 +34,11 @@ fn prune_and_receipt_wait_until_legacy_errors_are_settled() {
             "prune" => db.prune(&request),
             "save_receipt" => db.save_receipt(&receipt).map(|_| ()),
             "prune_after_stop" => db.prune_after_stop(&request),
+            "prune_after_stop on a budget latch" => {
+                db.3.mark_budget(Unusable::new("read budget"));
+                assert!(db.3.budget_only(), "{case}: {entry}");
+                db.prune_after_stop(&request)
+            }
             _ => unreachable!(),
         }.unwrap_err();
         assert_eq!(Unusable::of(&error).unwrap().reason, reason, "{case}: {entry}");
