@@ -1,0 +1,60 @@
+// codechi:test zit
+#![cfg(unix)]
+
+use cjin_ting::{NotReady, Ting};
+use cjin_ting_cli::CliTing;
+use std::os::unix::fs::PermissionsExt;
+use std::path::Path;
+use std::time::{Duration, Instant};
+
+fn scripted_ting(dir: &Path, body: &str) -> CliTing {
+    let script = dir.join("ccting");
+    std::fs::write(&script, format!("#!/bin/sh\nDIR={dir:?}\n{body}\n")).unwrap();
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    CliTing::new(script, dir)
+}
+
+#[test]
+fn stale_syncs_with_the_top_then_becomes_ready() {
+    let dir = tempfile::tempdir().unwrap();
+    let ting = scripted_ting(dir.path(), r#"
+if [ "$1" = sync ]; then
+    printf '%s\n' "$@" > "$DIR/sync-args"
+    touch "$DIR/synced"
+    exit 0
+fi
+[ "$1" = status ] && [ "$2" = --json ] && [ "$3" = "$DIR" ] && [ "$#" = 3 ] || exit 9
+if [ -f "$DIR/synced" ]; then
+    echo '{"initialized":true,"version":"1.1.2","pendingChanges":{"added":0,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0}}'
+else
+    echo '{"initialized":true,"index":{"state":"complete"},"pendingChanges":{"added":1,"modified":0,"removed":0}}'
+fi
+"#);
+    assert_eq!(ting.await_ready(Instant::now() + Duration::from_secs(20)), Ok(()));
+    assert_eq!(
+        std::fs::read_to_string(dir.path().join("sync-args")).unwrap(),
+        format!("sync\n{}\n", dir.path().display())
+    );
+}
+
+#[test]
+fn persistent_staleness_returns_the_last_state_by_the_deadline() {
+    let dir = tempfile::tempdir().unwrap();
+    let ting = scripted_ting(dir.path(), r#"
+if [ "$1" = sync ]; then exit 0; fi
+[ "$1" = status ] && [ "$2" = --json ] && [ "$3" = "$DIR" ] && [ "$#" = 3 ] || exit 9
+echo '{"initialized":true,"index":{"state":"complete"},"pendingChanges":{"added":1,"modified":0,"removed":0}}'
+"#);
+    let until = Instant::now() + Duration::from_secs(2);
+    let answer = ting.await_ready(until);
+    let returned = Instant::now();
+    assert!(matches!(answer, Err(NotReady::Stale(_))), "{answer:?}");
+    assert!(returned <= until + Duration::from_secs(3));
+}
+
+#[test]
+fn missing_program_is_reported() {
+    let dir = tempfile::tempdir().unwrap();
+    let ting = CliTing::new(dir.path().join("no-such-ccting"), dir.path());
+    assert_eq!(ting.await_ready(Instant::now() + Duration::from_secs(5)), Err(NotReady::Missing));
+}
