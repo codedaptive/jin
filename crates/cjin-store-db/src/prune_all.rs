@@ -10,6 +10,8 @@ impl Database {
             return Err("prune_all: git did not name the live folders and branches; nothing removed".into());
         };
         let bytes_before = store_bytes(&self.0.path);
+        super::settle_pass::settle_pass(&self.0, None).map_err(|e| self.failure("prune_all", e))?;
+        self.4.store(true, std::sync::atomic::Ordering::Release);
         let mut walk = Walk::new(live);
         let mut cursor = Vec::new();
         loop {
