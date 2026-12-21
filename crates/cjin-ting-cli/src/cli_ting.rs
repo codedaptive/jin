@@ -1,4 +1,4 @@
-use crate::{parse_query::parse_query, parse_reach, parse_tests, path_globs, too_old::too_old};
+use crate::{parse_query::parse_query, parse_reach, path_globs, too_old::too_old};
 use cjin_ting::{Declaration, NotReady, Passage, Reach, TestFile, Ting, TingError};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -33,7 +33,7 @@ impl Ting for CliTing {
             match too_old(&output) {
                 None => Err(TingError::Other(format!("cannot read a version from ccting --version: {:?}", output.trim()))),
                 Some(true) => Err(TingError::TooOld(output.split_whitespace().next().unwrap_or_default().into())),
-                Some(false) => parse_tests(&self.run(&["tests", "--json", "-p"], None, until)?),
+                Some(false) => self.list_tests(until),
             }
         })
     }
