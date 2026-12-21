@@ -16,7 +16,11 @@ fn receipt(code: &str, tests: Vec<HeldTest>) -> Receipt {
 #[test]
 fn prune_all_removes_unkept_records_and_reports_counts() {
     let check = |store: &dyn Store, database| {
-        let text = "x".repeat(64000);
+        let head = "h".repeat(32768);
+        let tail = "t".repeat(32768);
+        let middle = format!("the test was skipped when run{}", "x".repeat(200000));
+        let text = format!("{head}\n{middle}\n{tail}");
+        let stored = format!("{head}\n[jin: 1 characters cut]\n{middle}\n{tail}");
         let mut results = Vec::new();
         for key in ["k1", "k2", "k3", "k4", "k5", "k6", "k7"] {
             results.push(store.save_run(&SavedRun { output: &text, ..run(key, "pass", &[]) }).unwrap());
@@ -28,14 +32,14 @@ fn prune_all_removes_unkept_records_and_reports_counts() {
         let removed = store.prune_all(&prune()).unwrap();
         assert_eq!((removed.results, removed.receipts, removed.outputs), (2, 1, 2));
         for id in &results[..2] { assert_eq!(store.output_for(id).unwrap(), None); }
-        for id in &results[2..] { assert_eq!(store.output_for(id).unwrap().as_deref(), Some(text.as_str())); }
+        for id in &results[2..] { assert_eq!(store.output_for(id).unwrap().as_deref(), Some(stored.as_str())); }
         assert!(store.receipt(&receipts[0]).unwrap().is_none());
         for id in &receipts[1..] { assert!(store.receipt(id).unwrap().is_some()); }
-        assert!(!removed.vacuumed);
         if database {
-            assert!(removed.bytes_before > 0);
-            assert!(removed.bytes_after > 0);
+            assert!(removed.vacuumed);
+            assert!(removed.bytes_after < removed.bytes_before);
         } else {
+            assert!(!removed.vacuumed);
             assert_eq!((removed.bytes_before, removed.bytes_after), (0, 0));
         }
     };
@@ -69,6 +73,16 @@ fn prune_all_keeps_the_newest_failure() {
         store.prune_all(&Prune { versions: vec![("cargo".into(), new.to_vec())], ..prune() }).unwrap();
         assert_eq!(store.output_for(&pass).unwrap(), None);
         assert_eq!(store.output_for(&id).unwrap().as_deref(), Some("log"));
+    });
+}
+
+#[test]
+fn prune_all_removes_the_forgotten_newest_failure() {
+    both(|store| {
+        let id = store.save_run(&run("key", "fail", &[])).unwrap();
+        store.forget_test("a", &["key".into()]).unwrap();
+        store.prune_all(&prune()).unwrap();
+        assert_eq!(store.output_for(&id).unwrap(), None);
     });
 }
 

@@ -2,10 +2,11 @@
 mod support;
 use ccsrv_db::OpenMode;
 use cjin_rows::{Row, GROUP, WT};
-use cjin_store::{History, Inventories, Invocation, Observations, RegistrationIndex, Store};
+use cjin_store::{Deadline, History, Inventories, Invocation, Observations, RegistrationIndex, Store};
 use store_memory::Memory;
 use cjin_store_db::{open_store, store_path};
 use rusqlite::Connection;
+use std::time::Duration;
 use support::{both, prune, run};
 
 #[test]
@@ -24,6 +25,31 @@ fn pruning_sweeps_unreferenced_input_rows_and_row_hashes() {
         let count: i64 = sql.query_row(&format!("SELECT count(*) FROM {table} WHERE name=?1"), [name], |r| r.get(0)).unwrap();
         assert_eq!(count, expected, "{table} {name}");
     }
+    assert_eq!(store.rows_of("a", "k").unwrap(), [Row::new(WT, "kept", "h")]);
+}
+
+#[test]
+fn pruning_resumes_sweeping_more_than_one_chunk_of_input_rows() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = open_store(dir.path(), "proof", OpenMode::Write).unwrap();
+    store.save_run(&run("k", "pass", &[Row::new(WT, "kept", "h")])).unwrap();
+    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+    for id in 1_000_000..1_000_450 {
+        sql.execute("INSERT INTO input_rows VALUES (?1,'wt','orphan','h')", [id]).unwrap();
+    }
+    assert_eq!(sql.query_row::<i64, _, _>("SELECT count(*) FROM input_rows WHERE name='orphan'", [], |r| r.get(0)).unwrap(), 450);
+    let budgeted = open_store(dir.path(), "proof", OpenMode::Write).unwrap()
+        .with_deadline(Deadline::new(Duration::ZERO));
+    budgeted.prune(&prune()).unwrap();
+    let cursor = || sql.query_row::<i64, _, _>("SELECT count(*) FROM prune_cursor", [], |r| r.get(0)).unwrap();
+    assert_eq!(cursor(), 1);
+    for _ in 0..100 {
+        if cursor() == 0 { break; }
+        store.prune(&prune()).unwrap();
+    }
+    assert_eq!(cursor(), 0);
+    assert_eq!(sql.query_row::<i64, _, _>("SELECT count(*) FROM input_rows WHERE name='orphan'", [], |r| r.get(0)).unwrap(), 0);
+    assert_eq!(sql.query_row::<i64, _, _>("SELECT count(*) FROM input_rows WHERE name='kept'", [], |r| r.get(0)).unwrap(), 1);
     assert_eq!(store.rows_of("a", "k").unwrap(), [Row::new(WT, "kept", "h")]);
 }
 
