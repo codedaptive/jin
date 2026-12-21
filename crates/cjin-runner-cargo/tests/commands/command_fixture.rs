@@ -102,6 +102,22 @@ pub(super) fn workspace(top: &Path, name: &str, target: &Path) -> (String, Trace
     (format!(r#"*"/{name}/Cargo.toml"*) echo '{meta}' ;;"#), report)
 }
 
+pub(super) fn lay_out(dir: &Path) -> (std::path::PathBuf, std::path::PathBuf, Traced, Traced) {
+    let top = dir.join("work");
+    let first = work_folder(dir, &top, "a");
+    let outside = dir.join("outside");
+    fs::create_dir_all(&outside).unwrap();
+    let alias = work_folder(dir, &top, "b");
+    if alias.symlink_metadata().is_err() {
+        std::os::unix::fs::symlink(&outside, &alias).unwrap();
+    }
+    let (a, first_build) = workspace(&top, "a", &first);
+    let (b, second_build) = workspace(&top, "b", &alias);
+    script(&top.join("rustc"), "echo 'host: test-target'");
+    script(&top.join("cargo"), &format!("case \"$*\" in\n{a}\n{b}\n*) exit 1 ;; esac"));
+    (first, outside, first_build, second_build)
+}
+
 pub(super) fn run_fixture(check: impl FnOnce(&mut Cargo, &TestCase, &Path, &Path), reports: impl FnOnce(&Path, &Path, &Memory, &str, [&Traced; 2]) -> Vec<Traced>) {
     run_fixture_with_tracer(|runner, case, first, outside, _| check(runner, case, first, outside), reports);
 }
@@ -109,15 +125,7 @@ pub(super) fn run_fixture(check: impl FnOnce(&mut Cargo, &TestCase, &Path, &Path
 pub(super) fn run_fixture_with_tracer(check: impl FnOnce(&mut Cargo, &TestCase, &Path, &Path, &tracer_fake::Fake), reports: impl FnOnce(&Path, &Path, &Memory, &str, [&Traced; 2]) -> Vec<Traced>) {
     let Some(dir) = fixture() else { return };
     let top = dir.join("work");
-    let first = work_folder(&dir, &top, "a");
-    let outside = dir.join("outside");
-    fs::create_dir_all(&outside).unwrap();
-    let alias = work_folder(&dir, &top, "b");
-    std::os::unix::fs::symlink(&outside, &alias).unwrap();
-    let (a, first_build) = workspace(&top, "a", &first);
-    let (b, second_build) = workspace(&top, "b", &alias);
-    script(&top.join("rustc"), "echo 'host: test-target'");
-    script(&top.join("cargo"), &format!("case \"$*\" in\n{a}\n{b}\n*) exit 1 ;; esac"));
+    let (first, outside, first_build, second_build) = lay_out(&dir);
     let roots = vec!["a".into(), "b".into()];
     let config = JinConfig {
         runners: vec![RunnerConfig { name: "r".into(), kind: "cargo".into(), roots, program: None }],

@@ -129,7 +129,7 @@ fn finishing_the_builds_releases_the_target_while_metadata_stays_cached() {
     let evaluator = Evaluator::new(&top);
     let store = Memory::default();
     rebuild::cached(&store, &fresh, &fresh, |_| vec![]);
-    let tracer = tracer_fake::Fake::new([fresh.clone(), Traced::default(), fresh, Traced::default()]);
+    let tracer = tracer_fake::Fake::new([fresh.clone(), Traced::default(), fresh.clone(), Traced::default()]);
     let ctx = Execution { config: &config, evaluator: &evaluator, state: &dir, tracer: &tracer,
         tracked: &Default::default(), events: None };
     let start = || Cargo::new(ctx).with_build_reads(&store);
@@ -140,6 +140,8 @@ fn finishing_the_builds_releases_the_target_while_metadata_stays_cached() {
     first.run(&case).unwrap();
     first.finish_builds();
     assert!(std::sync::Arc::ptr_eq(&meta, &first.workspace_meta("a").unwrap()));
+    artifacts::workspace(&top, "a", &output);
+    rebuild::cached(&store, &fresh, &fresh, |_| vec![]);
     start().run(&case).unwrap();
 }
 

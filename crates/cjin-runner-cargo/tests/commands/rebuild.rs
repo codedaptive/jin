@@ -38,6 +38,7 @@ esac"#));
         (None, false, false, false, &protected[..]),
         (Some(lost), true, true, false, &protected[..]),
     ] {
+        artifacts::workspace(&top, "a", &output);
         let store = Memory::default();
         let mut rebuilt = if told {
             Traced { told: true, code: None, ..Default::default() }

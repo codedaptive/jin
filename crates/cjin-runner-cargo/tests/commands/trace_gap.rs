@@ -18,9 +18,10 @@ fn traced_build_names_only_the_unattributed_read_and_runs() {
     let case = TestCase::parse("r:a/test/suite::one", &config.runners[0]).unwrap();
     let link = target.join("debug/deps/the_program-0123456789abcdef");
     let dylib = target.join("debug/deps/libserde_derive-fedcba9876543210.dylib");
-    fs::write(&link, "built").unwrap();
-    fs::write(&dylib, "macro").unwrap();
     for (label, gap, retry, count) in [("own", false, false, 0), ("gap", true, false, 1), ("discarded", true, true, 0)] {
+        command_fixture::workspace(&top, "a", &target);
+        fs::write(&link, "built").unwrap();
+        fs::write(&dylib, "macro").unwrap();
         let mut build = rebuild::recompiled(&fresh);
         let paths = &mut build.processes.get_mut(&2).unwrap().paths;
         paths.remove(&target.join("debug/the-program.d"));
