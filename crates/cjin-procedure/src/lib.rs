@@ -1,6 +1,7 @@
 mod absent_picks;
 mod answer_of;
 mod ask;
+mod base_receipt;
 mod bounded_rows;
 mod bounded_rows_source;
 mod builds_from_once;

@@ -96,7 +96,8 @@ pub(crate) fn write(world: &World, scope: &Scope, id: &str, level: &str, changed
     let children = below.into_iter().map(|child| (child, "pass".to_string())).collect();
     let mut receipt = Receipt::new(id.into(), level.into(), code, node_files, outside, tests.into_values().collect(), children)?;
     receipt.complete = complete;
-    match world.store.save_receipt_with_caller_env(&receipt, &crate::caller_env_now::caller_env_now(world)) {
+    let head = world.repo.head(world.top).map_err(|e| crate::git_read_error::git_read_error("4", e))?;
+    match world.store.save_receipt_with_commit(&receipt, &crate::caller_env_now::caller_env_now(world), None, head.as_deref()) {
         Ok(saved) => Ok(Ok(saved)),
         Err(why) if why.starts_with(REFUSED_RECEIPT) => Ok(Err(why[REFUSED_RECEIPT.len()..].to_string())),
         Err(why) => Err(format!("4:{why}")),

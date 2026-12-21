@@ -21,7 +21,7 @@ pub(crate) fn wider_cover(
     if id != ROOT || scope.no_ting || !scope.repo_levels.iter().any(|l| l == level) {
         return Ok((zones, files, said));
     }
-    if world.store.latest_receipt(ROOT, level).map_err(|e| format!("4:{e}"))?
+    if crate::base_receipt::base_receipt(world, &scope.ancestors, ROOT, level)?
         .is_some_and(|r| r.tests.iter().any(|t| {
             t.test == test && !t.result.is_empty() && matches!(t.outcome.as_str(), "pass" | "fail" | "error")
         }))

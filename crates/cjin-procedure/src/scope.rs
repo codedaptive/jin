@@ -1,3 +1,4 @@
+use crate::base_receipt::base_receipt;
 use crate::current_declared::current_declared;
 use crate::ting_error::ting_error;
 use crate::wide_reason::TING;
@@ -13,9 +14,6 @@ use cjin_ting::Reach;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
-/// The files of one node at one level that changed: against its newest receipt at that level, the files whose state
-/// differs from the one it stored, and its declared outside files whose bytes differ; with no receipt, the files
-/// that differ from the base revision.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Changed {
     pub files: Vec<String>,
@@ -44,6 +42,7 @@ pub(crate) struct Scope {
     pub moved: BTreeSet<String>,
     pub unzoned: BTreeMap<String, String>,
     declared_only: BTreeMap<String, bool>,
+    pub(crate) ancestors: RefCell<BTreeMap<String, bool>>,
     per_file: RefCell<BTreeMap<String, BTreeSet<String>>>,
     whole_zone: RefCell<BTreeMap<String, BTreeMap<String, bool>>>,
     test_paths: RefCell<Option<BTreeSet<String>>>,
@@ -114,6 +113,7 @@ impl Scope {
             tree, states, zone_levels, repo_levels, zones: Vec::new(), root: false, changed: BTreeMap::new(),
             unread: BTreeMap::new(), undeclared: BTreeSet::new(),
             declared: BTreeMap::new(), guessed: BTreeSet::new(), reach: BTreeMap::new(), moved: BTreeSet::new(), unzoned: BTreeMap::new(),
+            ancestors: RefCell::default(),
             declared_only: BTreeMap::new(), per_file: RefCell::default(), whole_zone: RefCell::default(), test_paths: RefCell::new(test_paths),
         };
         let edited: Vec<(String, String, String)> = scope.states.0.iter().filter(|(f, s)| base.0.get(*f).is_some_and(|b| b != *s))
@@ -331,20 +331,11 @@ impl Scope {
     fn moved_since_receipt(&self, world: &World, id: &str, levels: &[String]) -> Result<bool, String> {
         let (_, now) = self.code(id);
         for level in levels {
-            if let Some(stored) = world.store.latest_states(id, level).map_err(|e| format!("4:{e}"))? {
-                let edited = now.iter().any(|(path, state)| stored.files.get(path) != Some(state));
-                let gone = stored.files.keys().any(|path| !now.contains_key(path));
-                if edited || gone || stored.outside.iter().any(|(path, hash)| outside_moved(world, path, hash)) {
-                    return Ok(true);
-                }
-            }
-            if world.config.caller_env.is_empty() {
-                continue;
-            }
-            if let Some(receipt) = world.store.latest_receipt(id, level).map_err(|e| format!("4:{e}"))? {
-                if crate::caller_env_moved::caller_env_moved(world, &receipt)?.is_some() {
-                    return Ok(true);
-                }
+            let Some(receipt) = base_receipt(world, &self.ancestors, id, level)? else { continue };
+            if receipt.files != now || receipt.outside.iter().any(|(path, hash)| outside_moved(world, path, hash))
+                || crate::caller_env_moved::caller_env_moved(world, &receipt)?.is_some()
+            {
+                return Ok(true);
             }
         }
         Ok(false)
@@ -352,8 +343,7 @@ impl Scope {
 
     fn changed_at(&self, world: &World, id: &str, level: &str, base: &FileStates) -> Result<Changed, String> {
         let (_, now) = self.code(id);
-        let receipt = world.store.latest_receipt(id, level).map_err(|e| format!("4:{e}"))?;
-        if let Some(receipt) = receipt {
+        if let Some(receipt) = base_receipt(world, &self.ancestors, id, level)? {
             let outside = receipt.outside.iter().filter(|(path, hash)| outside_moved(world, path, hash)).map(|(path, _)| path.clone()).collect();
             let changed = receipt.changed(&now);
             let edited = changed.iter().map(|f| (f.clone(), receipt.files.get(f).cloned().unwrap_or_else(|| "-".into()), self.states.file(f).to_string())).collect();
@@ -369,7 +359,7 @@ impl Scope {
         let levels: Vec<String> = world.config.levels.iter().filter(|l| *l != level).cloned().collect();
         let mut since: BTreeMap<String, String> = BTreeMap::new();
         for other in &levels {
-            if let Some(receipt) = world.store.latest_receipt(id, other).map_err(|e| format!("4:{e}"))? {
+            if let Some(receipt) = base_receipt(world, &self.ancestors, id, other)? {
                 for file in receipt.changed(&now) {
                     let then = receipt.files.get(&file).cloned().unwrap_or_else(|| ABSENT.to_string());
                     since.entry(file).or_insert(then);

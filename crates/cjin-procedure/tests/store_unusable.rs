@@ -252,7 +252,7 @@ fn failure_during_proof(method: &str) {
     } else {
         repo.unusable_at = Some((match method {
             "groups_of" => "groups_of",
-            "save_receipt_with_caller_env" => "save_receipt_with_caller_env",
+            "save_receipt_with_commit" => "save_receipt_with_commit",
             "receipt" => "receipt",
             "kept_children" => "kept_children",
             _ => unreachable!(),
@@ -321,7 +321,7 @@ macro_rules! failure_rows {
 
 failure_rows! {
     groups_of_becomes_unusable: "groups_of",
-    save_receipt_becomes_unusable: "save_receipt_with_caller_env",
+    save_receipt_becomes_unusable: "save_receipt_with_commit",
     receipt_after_save_becomes_unusable: "receipt",
     save_receipt_plain_failure: "save_fails",
     kept_child_receipt_for_becomes_unusable: "kept_children",

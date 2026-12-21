@@ -4,7 +4,7 @@ mod stand_ins;
 use cjin_procedure::{Ask, BoundedRows, CHECK_BUDGET};
 use cjin_report::{CheckDeadline, Report};
 use cjin_rows::{group_row, Row, RowSource, CLAIM, LIST, PROGRAM, WT};
-use cjin_store::{Inventories, Observations, Receipt, Receipts, SavedRun};
+use cjin_store::{CallerEnv, Inventories, Observations, Receipt, Receipts, SavedRun};
 use stand_ins::{id, ran, Repo};
 use std::sync::{Arc, atomic::{AtomicU64, Ordering}};
 use std::time::Duration;
@@ -128,12 +128,12 @@ fn a_kept_listing_past_the_deadline_is_listed_afresh() {
         repo.store.save_inventory_needing("py:a", "listing", std::slice::from_ref(&listing_row),
             &[test.clone()], &[], Some(&Default::default())).unwrap();
         save_pass(&repo, &test, &[Row::new(WT, "a/test_one.py", &repo.states["a/test_one.py"])]);
-        repo.store.save_receipt(&Receipt {
+        repo.store.save_receipt_with_commit(&Receipt {
             node: "zone:a".into(), level: "zut".into(), code: "stored".into(),
             files: repo.states.iter().filter(|(path, _)| path.starts_with("a/")).map(|(path, hash)| (path.clone(), hash.clone())).collect(),
             outside: [("/external/one".into(), "1".into())].into(),
             tests: Vec::new(), children: Vec::new(), complete: true,
-        }).unwrap();
+        }, &CallerEnv::new(), None, Some("c1")).unwrap();
         let clock = Arc::new(AtomicU64::new(0));
         if jump {
             repo.clock_jump = Some(("/external/one".into(), clock.clone()));
@@ -172,12 +172,12 @@ fn a_root_whose_kept_listing_does_not_answer_is_listed_afresh(jump: bool) {
     let listing_row = Row::new(WT, "a/pkg/listing.rs", "1");
     repo.store.save_inventory_needing("rs:a/pkg", "listing", std::slice::from_ref(&listing_row),
         &[test.into()], &[], Some(&Default::default())).unwrap();
-    repo.store.save_receipt(&Receipt {
+    repo.store.save_receipt_with_commit(&Receipt {
         node: "zone:a".into(), level: "zut".into(), code: "stored".into(),
         files: repo.states.iter().filter(|(path, _)| path.starts_with("a/")).map(|(path, hash)| (path.clone(), hash.clone())).collect(),
         outside: [("/external/one".into(), "1".into())].into(),
         tests: Vec::new(), children: Vec::new(), complete: true,
-    }).unwrap();
+    }, &CallerEnv::new(), None, Some("c1")).unwrap();
     repo.edit("a/gen/shared.py", "2");
     let clock = Arc::new(AtomicU64::new(0));
     if jump {

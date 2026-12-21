@@ -4,9 +4,9 @@ use cjin_cases::TestCase;
 use cjin_discovery::MissingStore;
 use cjin_nodes::ROOT;
 
-fn lost_result(world: &World, missing: &MissingStore, node: &str, levels: &[String]) -> Result<bool, String> {
+fn lost_result(world: &World, scope: &Scope, missing: &MissingStore, node: &str, levels: &[String]) -> Result<bool, String> {
     for level in levels {
-        let receipt = world.store.latest_receipt(node, level).map_err(|e| format!("4:{e}"))?;
+        let receipt = crate::base_receipt::base_receipt(world, &scope.ancestors, node, level)?;
         if receipt.is_some_and(|r| !crate::holds::unstored(missing, &r).is_some_and(|gone| gone.is_empty())) {
             return Ok(true);
         }
@@ -31,7 +31,7 @@ pub(crate) fn visit_quiet(
     for zone in quiet {
         if unsettled.iter().any(|case| scope.near(zone, case)) {
             failing += 1;
-        } else if lost_result(world, missing, zone, &scope.zone_levels)? {
+        } else if lost_result(world, scope, missing, zone, &scope.zone_levels)? {
             lost += 1;
         } else if !open.iter().any(|case| scope.near(zone, case)) {
             continue;
@@ -49,7 +49,7 @@ pub(crate) fn visit_quiet(
     }
     scope.zones = candidates.into_iter().filter(|id| scope.zones.contains(id) || visit.contains(&id)).collect();
     if !scope.root && !scope.repo_levels.is_empty() {
-        scope.root = !unsettled.is_empty() || !open.is_empty() || lost_result(world, missing, ROOT, &scope.repo_levels)?;
+        scope.root = !unsettled.is_empty() || !open.is_empty() || lost_result(world, scope, missing, ROOT, &scope.repo_levels)?;
     }
     Ok(quiet.len() - visit.len())
 }

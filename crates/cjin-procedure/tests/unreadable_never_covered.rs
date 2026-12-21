@@ -156,7 +156,7 @@ fn receipt_save_failure_keeps_the_only_launch() {
     repo.states.insert("a/test_unseen.py".into(), "unseen".into());
     repo.base.insert("a/test_unseen.py".into(), "unseen".into());
     repo.edit("a/src.py", "2");
-    repo.unusable_at = Some(("save_receipt_with_caller_env", "store read deadline passed".into()));
+    repo.unusable_at = Some(("save_receipt_with_commit", "store read deadline passed".into()));
     repo.git_fails.insert("blobs", "restart cannot read blobs".into());
     let test = id("a/test_one.py");
     let (report, proved) = repo.prove("zut", Some("a"), false, false);

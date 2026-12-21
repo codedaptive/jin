@@ -105,6 +105,8 @@ pub struct Repo {
     pub holders: BTreeMap<String, String>,
     pub placed_on_listing: BTreeMap<String, String>,
     pub git_fails: BTreeMap<&'static str, String>,
+    pub head: Option<String>,
+    pub ancestors: BTreeSet<String>,
     pub clock_jump: Option<(String, Arc<AtomicU64>)>,
     pub current_rows: Mutex<Vec<Row>>,
     pub builds_from_calls: AtomicUsize,
@@ -158,6 +160,8 @@ impl Repo {
             holders: BTreeMap::new(),
             placed_on_listing: BTreeMap::new(),
             git_fails: BTreeMap::new(),
+            head: Some("c1".into()),
+            ancestors: BTreeSet::new(),
             clock_jump: None,
             current_rows: Mutex::default(),
             builds_from_calls: AtomicUsize::new(0),
@@ -282,6 +286,8 @@ impl Repo {
             sparse: self.sparse.iter().cloned().collect(),
             blobs: self.blobs.clone(),
             fails: self.git_fails.clone(),
+            head: self.head.clone(),
+            ancestors: self.ancestors.clone(),
         };
         let files: BTreeMap<String, Row> = if self.listing_rows {
             self.outcomes.keys().map(|test| {
@@ -488,6 +494,8 @@ struct SparseRepo<'a> {
     sparse: BTreeSet<String>,
     blobs: BTreeMap<String, String>,
     fails: BTreeMap<&'static str, String>,
+    head: Option<String>,
+    ancestors: BTreeSet<String>,
 }
 
 impl SparseRepo<'_> {
@@ -499,6 +507,16 @@ impl SparseRepo<'_> {
 impl Repository for SparseRepo<'_> {
     fn live_set(&self, top: &Path) -> Result<Option<cjin_repo::LiveSet>, String> {
         Ok(Some(cjin_repo::LiveSet { folders: [top.to_path_buf()].into(), commits: BTreeSet::new() }))
+    }
+
+    fn head(&self, _: &Path) -> Result<Option<String>, String> {
+        self.fail("head")?;
+        Ok(self.head.clone())
+    }
+
+    fn is_ancestor(&self, _: &Path, commit: &str) -> Result<bool, String> {
+        self.fail("is_ancestor")?;
+        Ok(self.head.as_deref() == Some(commit) || self.ancestors.contains(commit))
     }
 
     fn files(&self, top: &Path) -> Result<Files, String> {

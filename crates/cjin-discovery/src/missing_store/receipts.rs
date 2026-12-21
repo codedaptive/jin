@@ -22,6 +22,14 @@ impl Receipts for MissingStore<'_> {
         Ok(self.read(|s| s.latest_states(node, level)))
     }
 
+    fn save_receipt_with_commit(&self, receipt: &Receipt, env: &CallerEnv, config: Option<&str>, commit: Option<&str>) -> Result<String, String> {
+        self.write(String::new(), |s| s.save_receipt_with_commit(receipt, env, config, commit))
+    }
+
+    fn receipt_commits_of(&self, node: &str, level: &str) -> Result<Vec<(String, Option<String>)>, String> {
+        Ok(self.read(|s| s.receipt_commits_of(node, level)))
+    }
+
     fn save_receipt_with_caller_env(&self, receipt: &Receipt, env: &CallerEnv) -> Result<String, String> {
         self.write(String::new(), |s| s.save_receipt_with_caller_env(receipt, env))
     }
