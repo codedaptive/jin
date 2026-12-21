@@ -26,6 +26,7 @@ pub struct Refused {
     pub store: Option<String>,
     pub visited: Vec<String>,
     pub stopped: Option<(String, String)>,
+    pub needs_features_folders: std::collections::BTreeMap<String, String>,
 }
 
 pub fn matching_inventory(

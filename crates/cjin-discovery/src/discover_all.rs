@@ -110,6 +110,7 @@ pub fn discover_all<'a>(
                         }
                     };
                     db.save_inventory(&source, &registration_key(&found.rows), &found.rows, &found.tests, &found.ignored)?;
+                    refused.needs_features_folders.extend(found.needs_features_folders);
                     relisted.push(source);
                     (found.tests, found.ignored)
                 }

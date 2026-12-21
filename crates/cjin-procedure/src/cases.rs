@@ -185,7 +185,7 @@ impl Run<'_> {
         self.redeclare(&mut undeclared);
         report.findings.extend(crate::no_level_findings::no_level_findings(&self.scope, &undeclared, &held));
         self.scope.undeclared.extend(undeclared.into_iter().chain(held));
-        report.findings.extend(self.empty_declared());
+        report.findings.extend(self.empty_declared(&refused.needs_features_folders));
         Ok(())
     }
 
