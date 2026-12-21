@@ -1,3 +1,6 @@
+#[path = "settle_outputs.rs"]
+mod settle_outputs;
+
 use super::held_results::held_results;
 use super::inputs::{among, among_ints, CHUNK};
 use super::live_held::live_held;
@@ -36,6 +39,7 @@ pub(super) fn prune(
             }
         }
     }
+    settle_outputs::settle_outputs(store, &results, &removed)?;
     let ids: Vec<_> = removed.iter().map(String::as_str).collect();
     for chunk in ids.chunks(CHUNK) {
         for (table, count) in [("observations", &mut tally.results), ("outputs", &mut tally.outputs)] {

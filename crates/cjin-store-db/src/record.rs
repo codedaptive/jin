@@ -21,8 +21,13 @@ impl Record {
         }
         let time = now_ms();
         let identity = [("test", run.test), ("key", run.key)];
+        let outcome = if cjin_rows::skip(run.outcome, || Ok::<_, String>([run.output]))? {
+            cjin_store::SKIPPED
+        } else {
+            run.outcome
+        };
         let observation = values(
-            &[("id", id), identity[0], identity[1], ("outcome", run.outcome), ("caller", run.caller)],
+            &[("id", id), identity[0], identity[1], ("outcome", outcome), ("caller", run.caller)],
             &[("forgotten", 0), ("time", time)],
         );
         let output = values(&[("id", id), ("text", &cut_output(run.output))], &[]);
