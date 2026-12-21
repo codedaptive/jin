@@ -97,7 +97,7 @@ impl Runner for Cargo<'_> {
             }
             listed.tests.extend(ids);
         }
-        self.place(runner, &listed.tests, &compiled).map_err(|e| pending(e, Vec::new()))?;
+        self.place(runner, &listed.tests, &compiled, Some(call.end)).map_err(|e| pending(e, Vec::new()))?;
         rows.extend(build_level_rows(ctx, root));
         rows.extend(ctx.evaluator.list_rows(root));
         if listing_untracked(&mut rows, &build.untracked, ctx.tracked, ctx.evaluator) && self.ting_failed.get().is_none() {

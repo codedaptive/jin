@@ -8,12 +8,12 @@ use cjin_ting::{Declaration, NotReady, NotYetWhy, Passage, Reach, TestFile, Ting
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::time::SystemTime;
+use std::time::{Duration, Instant, SystemTime};
 
-struct Source;
+struct Source<'a>(&'a Path);
 
-impl RowSource for Source {
-    fn top(&self) -> &Path { Path::new("/nonexistent-place-ting-error") }
+impl RowSource for Source<'_> {
+    fn top(&self) -> &Path { self.0 }
     fn private(&self, _: &Path) -> bool { false }
     fn declared_outside(&self, _: &Path) -> bool { false }
     fn forget(&self) {}
@@ -57,6 +57,24 @@ impl Ting for Fake {
 }
 
 #[test]
+fn place_stops_before_uncached_metadata_when_listing_has_ended() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir(dir.path().join("a")).unwrap();
+    std::fs::write(dir.path().join("a/Cargo.toml"), "[workspace]\n").unwrap();
+    let tracked: BTreeSet<String> = ["a/src/lib.rs".into(), "a/src/n.rs".into()].into();
+    let fake = Fake { error: Some(TingError::NotFound), calls: Mutex::new(Vec::new()) };
+    let ctx = Execution { config: &JinConfig::default(), tracked: &tracked, evaluator: &Source(dir.path()),
+        state: &dir.path().join("state"), tracer: &tracer_fake::Fake::new([]), events: None };
+    let cargo = Cargo::new(ctx).with_ting(&fake);
+    let runner = RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["a".into()], program: None };
+    let harnesses = [("unit/a".into(), tracked.clone())].into();
+    let end = Instant::now() - Duration::from_millis(1);
+    let error = cargo.place(&runner, &["r:a/unit/a::n::t2".into()], &harnesses, Some(end)).unwrap_err();
+    assert!(error.starts_with("4:") && error.contains("listing-timeout"), "{error}");
+    assert!(cargo.metadata.lock().unwrap().is_empty());
+}
+
+#[test]
 fn place_keeps_answers_stops_and_returns_first_ting_error() {
     let rows = [
         ("no_index", Some(TingError::NotReady(NotReady::NoIndex)), "a/src/"),
@@ -76,14 +94,14 @@ fn place_keeps_answers_stops_and_returns_first_ting_error() {
             let tracked: BTreeSet<String> = ["a/src/lib.rs".into(), "a/src/m.rs".into(), "a/src/n.rs".into()].into();
             let config = JinConfig::default();
             let tracer = tracer_fake::Fake::new([]);
-            let ctx = Execution { config: &config, tracked: &tracked, evaluator: &Source,
+            let ctx = Execution { config: &config, tracked: &tracked, evaluator: &Source(Path::new("/nonexistent-place-ting-error")),
                 state: Path::new("/nonexistent-place-ting-error/state"), tracer: &tracer, events: None };
             let cargo = Cargo::new(ctx).with_ting(&fake);
             let runner = RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["a".into()], program: None };
             let ids = vec!["r:a/unit/a::m::t1".into(), "r:a/unit/a::n::t2".into()];
             let harnesses = [("unit/a".into(), tracked.clone())].into();
 
-            let result = cargo.place(&runner, &ids, &harnesses);
+            let result = cargo.place(&runner, &ids, &harnesses, None);
             assert!(result.is_ok(), "{name}: place should succeed, got {result:?}");
             let placed = cargo.placed.lock().unwrap();
             assert_eq!(placed.get(&ids[0]).map(String::as_str), Some("a/src/m.rs"), "{name}: first placement");
@@ -92,7 +110,7 @@ fn place_keeps_answers_stops_and_returns_first_ting_error() {
             assert_eq!(cargo.ting_not_ready(), error, "{name}: placement error");
             if error.is_some() {
                 let later = String::from("r:a/unit/a::later");
-                cargo.place(&runner, std::slice::from_ref(&later), &harnesses).unwrap();
+                cargo.place(&runner, std::slice::from_ref(&later), &harnesses, None).unwrap();
                 assert_eq!(cargo.placed.lock().unwrap().get(&later).map(String::as_str), Some("a/src/"), "{name}: later placement");
                 assert_eq!(cargo.ting_not_ready(), error, "{name}: first error retained");
             }
