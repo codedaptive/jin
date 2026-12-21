@@ -1,6 +1,36 @@
 use super::problem_report::problem_report;
-use cjin_cases::{TestCase, TestKind};
+use cjin_cases::{TestCase, TestKind, ToolFault};
 use cjin_report::{Ran, Report};
+
+#[test]
+fn text_and_json_end_on_the_first_fault() {
+    let listing = "tool fault: listing-timeout; slower path: a longer [limits] build";
+    let ting = "tool fault: ting-not-ready; slower path: the same command once ready";
+    let git = "tool fault: git; slower path: the same command once git answers";
+    let runner = "tool fault: no-runner; slower path: a runner whose roots hold the file";
+    let listing_refusal = format!("the listing of py:a passed its deadline\n{listing}");
+    let ting_error = format!("4:Ting not ready, nothing run: Ting did not answer within 10 s\n{ting}");
+    let git_error = format!("4:git rev-parse: failed\n{git}");
+    let fault = |line: &str| ToolFault::from_text(line).unwrap();
+    for (refusal, faults, error, first, named) in [
+        (Some(listing_refusal.as_str()), vec![fault(listing), fault(ting)], ting_error.as_str(), listing,
+         vec!["the listing of py:a passed its deadline", "Ting not ready, nothing run: Ting did not answer within 10 s", ting]),
+        (Some(listing_refusal.as_str()), vec![], git_error.as_str(), listing, vec!["git rev-parse: failed", git]),
+        (None, vec![fault(runner)], git_error.as_str(), runner, vec!["git rev-parse: failed", git]),
+    ] {
+        for json in [false, true] {
+            let report = Report { refusal: refusal.map(str::to_owned), faults: faults.clone(), ..Report::default() };
+            let row = format!("{refusal:?} {faults:?} {error} json={json}");
+            let (text, json_fault) = match problem_report(report, error, json, true) {
+                Err(text) => (text, None),
+                Ok(report) => (report.refusal.clone().unwrap_or_default(), report.faults.first().map(ToolFault::line)),
+            };
+            assert_eq!(text.lines().last(), Some(first), "{row}\n{text}");
+            assert!(named.iter().all(|line| text.lines().any(|said| said == *line)), "{row}\n{text}");
+            assert_eq!(json_fault.as_deref(), json.then_some(first), "{row}");
+        }
+    }
+}
 
 #[test]
 fn errors_respect_findings_stops_and_failed_runs() {
