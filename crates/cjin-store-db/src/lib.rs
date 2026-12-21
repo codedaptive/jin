@@ -31,6 +31,8 @@ mod prepare;
 mod advance;
 mod advance_receipts;
 mod advance_test;
+mod listing_id;
+mod prune_listings;
 mod next_scope;
 mod sweep_keys;
 mod tally;
@@ -89,7 +91,11 @@ mod store_path;
 pub use open_store::open_store;
 pub use store_path::store_path;
 
-pub struct Database(Db, i32, Deadline, cjin_store::Latch, std::sync::atomic::AtomicBool);
+pub struct Database(
+    Db, i32, Deadline, cjin_store::Latch, std::sync::atomic::AtomicBool,
+    std::sync::Mutex<std::collections::BTreeSet<String>>,
+);
+const CODES_PER_STEP: usize = 25;
 const SETTLED: i64 = 2;
 const VERSION: i32 = 10;
 const CALLER_ENV: i32 = 10;

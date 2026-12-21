@@ -2,7 +2,9 @@ use super::{group_keys::group_keys, selected, sweep, sweep_history::sweep_histor
 use cjin_store::{StoredResult, to_remove};
 use std::collections::{BTreeMap, BTreeSet};
 
-pub(super) fn prune(state: &mut State, current: &BTreeMap<String, i64>, live: &BTreeSet<String>) -> (u64, u64) {
+pub(super) fn prune(
+    state: &mut State, current: &BTreeMap<String, i64>, live: &BTreeSet<String>, listings: &BTreeSet<Key>,
+) -> (u64, u64) {
     let held = state.receipts.iter().flat_map(|(_, receipt)| &receipt.tests)
         .map(|test| test.result.clone()).collect();
     let tests: BTreeSet<_> = state.index.keys().map(|(test, _)| test.clone()).collect();
@@ -12,6 +14,7 @@ pub(super) fn prune(state: &mut State, current: &BTreeMap<String, i64>, live: &B
         removed += prune_test(state, &test, current, &held, live, &mut groups);
     }
     state.programs.retain(|test, _| selected(&state.index, Some(std::slice::from_ref(test))).next().is_some());
+    super::prune_listings::prune_listings(state, listings, &mut groups);
     sweep::sweep(state, groups);
     sweep_history(state);
     (removed, removed)

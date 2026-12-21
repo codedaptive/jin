@@ -21,5 +21,5 @@ pub fn open_store(state: &Path, repository_id: &str, mode: OpenMode) -> Result<D
                 || !super::unsettled_errors::unsettled_errors(store)?)
         }).map_err(open_error)?
     };
-    Ok(Database(db, version, Deadline::new(Deadline::DEFAULT), Default::default(), ready.into()))
+    Ok(Database(db, version, Deadline::new(Deadline::DEFAULT), Default::default(), ready.into(), Default::default()))
 }
