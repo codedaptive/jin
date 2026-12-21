@@ -12,6 +12,7 @@ mod live_ids;
 mod observation_of;
 mod prune;
 mod prune_all;
+mod prune_listings;
 mod prune_receipts;
 mod receipts;
 mod save_receipt_state;
@@ -44,8 +45,10 @@ struct State {
     receipt_digests: HashMap<String, String>,
     runs: BTreeMap<Key, Vec<Run>>,
     versions: HashMap<(String, Vec<Key>), i64>,
-    folders: HashMap<std::path::PathBuf, Arc<Holder>>,
-    commits: HashMap<String, Arc<Holder>>,
+    folders: HashMap<std::path::PathBuf, Arc<(Holder, BTreeSet<Key>)>>,
+    commits: HashMap<String, Arc<(Holder, BTreeSet<Key>)>>,
+    call_listings: BTreeSet<Key>,
+    listing_order: HashMap<Key, i64>,
     rows: BTreeMap<Key, SharedRows>,
     index: BTreeMap<Key, (i64, i64)>,
     programs: HashMap<String, BTreeSet<String>>,

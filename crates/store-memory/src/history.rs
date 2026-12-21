@@ -2,9 +2,9 @@ use super::*;
 
 fn prune_live(state: &mut State, request: &Prune, live: &Live) -> Result<(), String> {
     let current = request.versions.iter().filter_map(|(runner, tools)| state.version(runner, tools)).collect();
-    let (results, receipts) = live_ids::live_ids(state, live);
+    let (results, receipts, listings) = live_ids::live_ids(state, live);
     prune_receipts::prune_receipts(state, &receipts);
-    prune::prune(state, &current, &results);
+    prune::prune(state, &current, &results, &listings);
     Ok(())
 }
 
@@ -22,8 +22,9 @@ impl History for Memory {
     fn close_call(&self, id: i64, holder: Option<&Holder>) -> Result<(), String> {
         self.access("close_call", false, |state| {
             state.calls.retain(|call| call.0 != id);
+            let listings = std::mem::take(&mut state.call_listings);
             if let Some(holder) = holder {
-                let record = Arc::new(holder.clone());
+                let record = Arc::new((holder.clone(), listings));
                 state.folders.insert(holder.folder.clone(), record.clone());
                 if let Some(commit) = &holder.commit {
                     state.commits.insert(commit.clone(), record);

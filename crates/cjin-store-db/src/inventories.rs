@@ -8,7 +8,7 @@ use super::set_cache::SetCache;
 use std::collections::BTreeMap;
 impl Inventories for Database {
     fn inventories_of(&self, source: &str) -> Result<Vec<StoredInventory>, String> {
-        self.read("inventories_of", |store| {
+        let listings: Vec<StoredInventory> = self.read("inventories_of", |store| {
                 let mut by_key: BTreeMap<String, StoredInventory> = BTreeMap::new();
                 for row in store.query("inventory", Some(&eq("inventory", "source", source)), &[], None, None).map_err(Db::kit)? {
                     let key = text_of(&row, "key");
@@ -38,7 +38,10 @@ impl Inventories for Database {
                 }
                 Ok(by_key.into_values().collect())
             })
-            .map_err(|e| self.failure("inventories_of", e))
+            .map_err(|e| self.failure("inventories_of", e))?;
+        self.5.lock().map_err(|e| self.failure("inventories_of", e))?
+            .extend(listings.iter().map(|inv| super::listing_id::listing_id(source, &inv.key)));
+        Ok(listings)
     }
 
     fn save_inventory_needing(&self, source: &str, key: &str, rows: &[Row], tests: &[String], ignored: &[String],
@@ -55,6 +58,9 @@ impl Inventories for Database {
         }, |store, inventory, replaced| {
             store.upsert("inventory", inventory, &identity).map_err(Db::kit)?;
             super::sweep_sets::sweep_sets(store, replaced.iter().cloned().collect())
-        }).map_err(|e| self.failure("save_inventory_needing", e))
+        }).map_err(|e| self.failure("save_inventory_needing", e))?;
+        self.5.lock().map_err(|e| self.failure("save_inventory_needing", e))?
+            .insert(super::listing_id::listing_id(source, key));
+        Ok(())
     }
 }

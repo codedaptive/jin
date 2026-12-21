@@ -13,6 +13,9 @@ impl Walk {
         let (phase, after) = cursor.split_first().map_or(("", &[][..]), |(p, tail)| (p.as_str(), tail));
         let (tail, next) = match phase {
             "tests" | "tests-again" => return self.advance_test(store, after.first(), phase == "tests-again"),
+            "listings" | "listings-again" => return super::prune_listings::prune_listings(
+                store, after.first(), phase == "listings-again", &self.folders, &self.commits,
+            ).map(Some),
             "blocks" => (sweep_blocks(store, after)?, "rows"),
             "rows" => (sweep_rows(store, after)?, "groups"),
             "groups" => (sweep_groups(store, after)?, "row_hashes"),
