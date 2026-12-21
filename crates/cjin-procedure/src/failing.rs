@@ -1,6 +1,7 @@
 use crate::failure::Failure;
 use crate::scope::{Changed, Scope};
 use crate::stored::stored;
+use crate::stored_owners::stored_owners;
 use crate::write::owner_file;
 use crate::World;
 use cjin_cases::TestCase;
@@ -57,16 +58,24 @@ pub(crate) const STORED: &str = "a stored ";
 
 pub(crate) fn failing(world: &World, scope: &Scope, id: &str, level: &str, changed: &Changed, unsettled: &BTreeSet<String>)
     -> Result<Vec<(String, Failure)>, String> {
-    let mut picked = Vec::new();
-    let mut files = BTreeMap::new();
+    let mut owned = Vec::new();
     for test in unsettled {
         let Some(case) = world.config.runners.iter().find_map(|runner| TestCase::parse(test, runner)) else { continue };
         if !scope.near(id, &case) {
             continue;
         }
         let Some(file) = owner_file(world, test)? else { continue };
-        if scope.owns(id, level, &file) || scope.owns_product(id, level, &file) {
-            files.insert(test.clone(), file);
+        owned.push((case, file));
+    }
+    let folders: Vec<String> = owned.iter().filter(|(_, file)| file.ends_with('/')).map(|(case, _)| case.id.clone()).collect();
+    let stored_files = stored_owners(world.store, &folders)?;
+    let held = if owned.is_empty() { None } else { receipt_tests(world, scope, id, level)? };
+    let mut picked = Vec::new();
+    let mut files = BTreeMap::new();
+    for (case, file) in owned {
+        let file = stored_files.get(&case.id).cloned().unwrap_or(file);
+        if claims(scope, id, level, held.as_ref(), &case.id, &file) {
+            files.insert(case.id.clone(), file);
             picked.push((case, Vec::new()));
         }
     }
@@ -78,4 +87,13 @@ pub(crate) fn failing(world: &World, scope: &Scope, id: &str, level: &str, chang
         .map(|(case, answer)| (case.id, Failure { outcome: answer.outcome, holds: true })).collect();
     failed.extend(judged.not_shown.into_iter().chain(judged.other_build).map(|(test, outcome)| (test, Failure { outcome, holds: false })));
     Ok(failed)
+}
+
+fn claims(scope: &Scope, id: &str, level: &str, held: Option<&BTreeSet<String>>, test: &str, file: &str) -> bool {
+    held.is_some_and(|tests| tests.contains(test)) || scope.owns(id, level, file) || scope.owns_product(id, level, file)
+}
+
+fn receipt_tests(world: &World, scope: &Scope, id: &str, level: &str) -> Result<Option<BTreeSet<String>>, String> {
+    let receipt = world.store.receipt_for(id, level, &scope.code(id).0).map_err(|e| format!("4:{e}"))?;
+    Ok(receipt.map(|r| r.tests.into_iter().map(|t| t.test).collect()))
 }

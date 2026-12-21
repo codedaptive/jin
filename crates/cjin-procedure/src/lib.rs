@@ -128,6 +128,9 @@ mod stopped;
 #[cfg(test)]
 mod stopped_tests;
 mod stored;
+mod stored_owners;
+#[cfg(test)]
+mod stored_owners_tests;
 mod this_build;
 mod unbuilt;
 mod unmoved_here;
