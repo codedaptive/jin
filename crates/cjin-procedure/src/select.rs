@@ -11,6 +11,7 @@ use std::collections::{BTreeMap, BTreeSet};
 #[derive(Debug, Default, Clone)]
 pub(crate) struct Selection {
     pub all: Option<String>,
+    pub held: BTreeMap<String, cjin_store::HeldTest>,
     pub files: BTreeMap<String, Vec<String>>,
     pub uncertain: BTreeMap<String, Vec<String>>,
     pub failure_holds: BTreeMap<String, bool>,

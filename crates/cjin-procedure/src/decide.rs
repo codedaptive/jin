@@ -51,19 +51,13 @@ impl Run<'_> {
             crate::holds::unstored(self.missing, receipt).unwrap_or_default()
         } else { Vec::new() };
         let full = self.ask.full.then_some(self.ask.because.as_str());
-        let mut picked = select(world, &self.scope, id, level, &changed, full, &self.ignored, self.ask.include_ignored, &mut report.findings)?;
-        if let Some(receipt) = partial {
-            let unheld = crate::unheld_picks::unheld_picks(&world.config.runners, receipt, &picked, |f| crate::test_pick::test_pick(&self.scope, f));
-            let Some(first) = unheld.first() else { return Ok(holds(id, level, receipt, report)) };
-            let more = if unheld.len() > 1 { format!(" and {} more", unheld.len() - 1) } else { String::new() };
-            report.findings.push(format!(
-                "{id} {level}: receipt {} holds only the tests it holds; {first}{more} it does not hold is new, changed or reached, so it runs.",
-                &receipt.id()[..12]
-            ));
-            for held in &receipt.tests {
-                Selection::add(&mut picked.ids, &held.test, "held by its receipt".into());
-            }
-        }
+        let mut picked = match partial {
+            Some(receipt) => match self.partial_picks(id, level, &changed, receipt, report)? {
+                Some(picked) => picked,
+                None => return Ok(holds(id, level, receipt, report)),
+            },
+            None => select(world, &self.scope, id, level, &changed, full, &self.ignored, self.ask.include_ignored, &mut report.findings)?,
+        };
         for test in unstored {
             Selection::add(&mut picked.ids, &test, "the result its receipt held is no longer stored".into());
         }

@@ -30,7 +30,8 @@ pub(crate) fn spare_unlisted(world: &World, scope: &Scope, id: &str, picked: &mu
     let files: Vec<String> = picked.uncertain.keys().cloned().collect();
     let asked = picked.clone();
     for file in files {
-        let known = listed_tests(world, scope, id, &file, &asked, ignored)?.unwrap_or_default();
+        let mut known = listed_tests(world, scope, id, &file, &asked, ignored)?.unwrap_or_default();
+        known.retain(|test| !picked.held.contains_key(test));
         if known.is_empty() || known.iter().any(|test| unsettled.contains(test)) {
             continue;
         }

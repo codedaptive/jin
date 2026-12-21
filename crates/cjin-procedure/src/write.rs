@@ -12,6 +12,7 @@ pub(crate) struct Held {
     pub untold: BTreeSet<String>,
     pub ignored: BTreeSet<String>,
     pub dropped: BTreeSet<String>,
+    pub carried: BTreeMap<String, HeldTest>,
     pub results: Vec<HeldTest>,
     pub whole: BTreeSet<String>,
     pub rows: Vec<Row>,
@@ -56,6 +57,7 @@ pub(crate) fn write(world: &World, scope: &Scope, id: &str, level: &str, changed
         outside.extend(receipt.outside.keys().map(|path| (path.clone(), String::new())));
         complete |= receipt.complete && held.left_out == 0;
     }
+    tests.extend(held.carried.into_iter().filter(|(id, _)| !held.dropped.contains(id) && !held.ignored.contains(id)));
     tests.extend(held.results.into_iter().filter(|t| !held.ignored.contains(&t.test)).map(|t| (t.test.clone(), t)));
     let mut unheld = false;
     for (test, file) in files {

@@ -116,7 +116,7 @@ impl Run<'_> {
         rows.extend(report.ran[ran..].iter().flat_map(|r| r.rows.iter().cloned()));
         let whole = picked.files.keys().cloned().collect();
         let (left_out, left_files) = self.left_out(id);
-        let held = Held { ignored: self.ignored.clone(), results, dropped, whole, rows, children,
+        let held = Held { carried: picked.held, ignored: self.ignored.clone(), results, dropped, whole, rows, children,
             untold: self.listed.values().flatten().filter(|l| l.kind == FileKind::Untold).map(|l| l.case.id.clone()).collect(),
             full: picked.all.is_some() && left_out + skipped == 0, left_out: left_out + skipped };
         match write(world, &self.scope, id, level, &changed, held, &files)? {

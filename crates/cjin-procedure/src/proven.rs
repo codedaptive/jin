@@ -70,26 +70,21 @@ fn check_receipts(
                 if let Some((test, outcome)) = failed.first() {
                     let more = if failed.len() > 1 { format!(" and {} more", failed.len() - 1) } else { String::new() };
                     why = Some(format!(": {test}{more} has a stored {outcome} for the code now"));
-                } else if let Some(partial) = receipt.as_ref().filter(|r| !r.complete) {
-                    let picked = crate::select::select(world, &scope, id, word, &changed, None, &ignored, false, &mut Vec::new())?;
-                    let unheld = crate::unheld_picks::unheld_picks(&world.config.runners, partial, &picked, |f| crate::test_pick::test_pick(&scope, f));
-                    if let Some(first) = unheld.first() {
-                        why = Some(format!(": its receipt holds only the tests it holds, and {first} is new, changed or reached"));
-                    }
                 }
             }
-            match (receipt, why) {
-                (Some(receipt), None) => {
-                    let stands = if receipt.complete { "every test" } else { "the tests it holds" };
-                    report.receipts.push(format!("{id} {word}: receipt {} holds ({stands}, {} tests).", &receipt.id()[..12], receipt.tests.len()));
-                    report.held += receipt.tests.len();
-                    report.inventory += receipt.tests.len();
+            if let (Some(receipt), None) = (&receipt, &why) {
+                let count = receipt.tests.len();
+                let stands = if receipt.complete { "every test" } else { "the tests it holds" };
+                report.receipts.push(format!("{id} {word}: receipt {} holds ({stands}, {count} tests).", &receipt.id()[..12]));
+                report.held += count;
+                report.inventory += count;
+                if !receipt.complete {
+                    why = Some(format!(": its receipt holds {count} tests; the rest are not proven"));
                 }
-                (_, why) => {
-                    missing += 1;
-                    let why = why.unwrap_or_default();
-                    report.findings.push(format!("not proven: {id} {word}{why}. prove --level {word} proves it."));
-                }
+            }
+            if let Some(why) = why {
+                missing += 1;
+                report.findings.push(format!("not proven: {id} {word}{why}. prove --level {word} proves it."));
             }
         }
     }

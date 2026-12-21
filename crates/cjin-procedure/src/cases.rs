@@ -217,7 +217,7 @@ impl Run<'_> {
         let mut doubtful = Vec::new();
         let once = BuildsFromOnce::new(self.world);
         for listed in self.listed.values().flatten() {
-            if !listed.belongs_to(&self.scope, id, level) || !seen.insert(listed.case.id.clone()) {
+            if picked.held.contains_key(&listed.case.id) || !listed.belongs_to(&self.scope, id, level) || !seen.insert(listed.case.id.clone()) {
                 continue;
             }
             let mut why: Vec<String> = picked.all.iter().cloned().collect();
