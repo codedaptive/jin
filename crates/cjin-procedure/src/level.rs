@@ -164,15 +164,21 @@ impl Run<'_> {
         let changed = self.scope.changed.get(&key).cloned().unwrap_or_default();
         let (mut cases, doubtful) = self.cases(id, level, picked, report)?;
         let have: BTreeSet<String> = cases.iter().chain(&doubtful).map(|(case, _)| case.id.clone()).collect();
+        let mut elsewhere = BTreeSet::new();
         for (test, why) in &picked.ids {
             if have.contains(test) || !why.iter().any(|w| w.starts_with(crate::failing::STORED)) {
+                continue;
+            }
+            if crate::listed_elsewhere::listed_elsewhere(&self.listed, &self.scope, id, level, test) {
+                elsewhere.insert(test.clone());
                 continue;
             }
             if let Some(case) = self.world.config.runners.iter().find_map(|runner| TestCase::parse(test, runner)) {
                 cases.push((case, why.clone()));
             }
         }
-        let dropped = self.dropped(id, level, picked, &changed, &have)?;
+        let mut dropped = self.dropped(id, level, picked, &changed, &have)?;
+        dropped.ids.extend(elsewhere);
         report.findings.extend(dropped.lines);
         cases.extend(dropped.cases);
         let doubtful_ids: BTreeSet<String> = doubtful.iter().map(|(case, _)| case.id.clone()).collect();

@@ -97,6 +97,7 @@ pub struct Repo {
     pub requested_blobs: Mutex<Vec<String>>,
     pub asked: Mutex<Vec<String>>,
     pub holders: BTreeMap<String, String>,
+    pub placed_on_listing: BTreeMap<String, String>,
     pub git_fails: BTreeMap<&'static str, String>,
     pub clock_jump: Option<(String, Arc<AtomicU64>)>,
     pub current_rows: Mutex<Vec<Row>>,
@@ -147,6 +148,7 @@ impl Repo {
             requested_blobs: Mutex::default(),
             asked: Mutex::default(),
             holders: BTreeMap::new(),
+            placed_on_listing: BTreeMap::new(),
             git_fails: BTreeMap::new(),
             clock_jump: None,
             current_rows: Mutex::default(),
@@ -291,6 +293,7 @@ impl Repo {
             kill: self.kill.clone(), active: Default::default(), peak: &self.peak, started: Default::default(), files,
             parallel: self.jobs > 1, prepared: &self.prepared, holders: self.holders.clone(), sparse: self.sparse.iter().cloned().collect(),
             compiled: self.compiled.clone(), bound_at: self.bound_at.clone(),
+            placed_on_listing: self.placed_on_listing.clone(), listed_before: self.listed.lock().unwrap().len(),
         };
         let refusing = refusing::Refusing(&self.store, &self.refuse, &self.asked, &self.unreadable, &self.unusable, &self.unusable_at, &self.save_fails, Mutex::new(None), Mutex::new(false), &self.newest_unusable, &self.unreadable_output);
         let store: &(dyn cjin_store::Store + Sync) = &refusing;
@@ -531,6 +534,8 @@ struct Fakes<'a> {
     files: BTreeMap<String, Row>,
     prepared: &'a Mutex<Vec<usize>>,
     holders: BTreeMap<String, String>,
+    placed_on_listing: BTreeMap<String, String>,
+    listed_before: usize,
     sparse: BTreeSet<String>,
     compiled: BTreeMap<String, Vec<String>>,
 }
@@ -633,6 +638,9 @@ impl Runner for Fakes<'_> {
     fn file_of(&self, case: &TestCase) -> Result<String, String> {
         if let Some(error) = &self.file_of_error {
             return Err(error.clone());
+        }
+        if let Some(file) = self.placed_on_listing.get(&case.id).filter(|_| self.listed.lock().unwrap().len() > self.listed_before) {
+            return Ok(file.clone());
         }
         Ok(self.inline.get(&case.id).cloned().unwrap_or_else(|| case.file()))
     }
