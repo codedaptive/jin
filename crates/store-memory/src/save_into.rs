@@ -21,11 +21,10 @@ pub(super) fn save_into(state: &mut State, runs: &[SavedRun], runner: &str, tool
         }
         let id = time.to_string();
         let Ok(skipped) = cjin_rows::skip(run.outcome, || Ok::<_, std::convert::Infallible>([run.output]));
-        let outcome = if skipped { cjin_store::SKIPPED } else { run.outcome };
-        if outcome != "pass" && !skipped {
+        if run.outcome != "pass" && !skipped {
             failed.push(run.test);
         }
-        let obs = Observation { id: id.clone(), outcome: outcome.into(), cjin: cjin.clone() };
+        let obs = Observation { id: id.clone(), outcome: run.outcome.into(), cjin: cjin.clone() };
         state.runs.entry(key).or_default().push((
             obs, false, cjin_store::cut_output(run.output).into_owned(), made.clone(), time,
         ));

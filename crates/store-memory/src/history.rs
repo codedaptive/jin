@@ -37,7 +37,7 @@ impl History for Memory {
         self.access("prune", false, |state| prune_live(state, request, live))
     }
     fn prune_all(&self, prune: &Prune) -> Result<Pruned, String> {
-        self.access("prune_all", false, |state| prune_all::prune_all(state, prune))
+        self.access_unbounded(|state| prune_all::prune_all(state, prune))
     }
     fn read_budget_passed(&self) -> bool {
         self.2.budget_only()

@@ -1,6 +1,7 @@
 mod build_reads;
 mod access;
 mod access_after_stop;
+mod access_unbounded;
 mod execute;
 mod group_keys;
 mod history;
@@ -94,8 +95,9 @@ impl Observations for Memory {
         self.access("unsettled_among", true, |state| {
             let among = |test: &str| prefixes.iter().any(|prefix| test.starts_with(prefix.as_str()));
             Ok(state.runs.iter().filter(|((test, _), records)| {
-                among(test) && records.iter().any(|(obs, forgotten, ..)| {
-                    !forgotten && !matches!(obs.outcome.as_str(), "pass" | SKIPPED)
+                among(test) && records.iter().any(|(obs, forgotten, output, ..)| {
+                    let Ok(skipped) = cjin_rows::skip(&obs.outcome, || Ok::<_, std::convert::Infallible>([output]));
+                    !forgotten && obs.outcome != "pass" && !skipped
                 })
             }).map(|((test, _), _)| test.clone()).collect())
         })
