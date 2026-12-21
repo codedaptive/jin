@@ -8,6 +8,7 @@ mod check;
 mod marked;
 mod settle_pass;
 mod settled;
+mod unsettled_errors;
 mod continuing_proof;
 mod decode_states;
 mod failure;

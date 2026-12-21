@@ -16,7 +16,10 @@ pub fn open_store(state: &Path, repository_id: &str, mode: OpenMode) -> Result<D
         upgrade::index_inputs(&db).map_err(open_error)?;
         super::settle_pass::settle_pass(&db, Some(Deadline::DEFAULT)).map_err(open_error)?
     } else {
-        version >= super::CALLS && db.read(super::settled::settled).map_err(open_error)?
+        db.read(|store| {
+            Ok((version >= super::CALLS && super::settled::settled(store)?)
+                || !super::unsettled_errors::unsettled_errors(store)?)
+        }).map_err(open_error)?
     };
     Ok(Database(db, version, Deadline::new(Deadline::DEFAULT), Default::default(), ready.into()))
 }
