@@ -111,29 +111,82 @@ fn a_sparse_init_names_a_left_out_root_once_and_keeps_it_in_jin_toml() {
     assert_eq!(roots[0], roots[1]);
 }
 
+const ZONE_A: &str = "name = \"a\" paths = [\"crates/a\"]";
+const ZONE_B: &str = "name = \"b\" paths = [\"crates/b\"]";
+
+fn not_drafted(path: &str) -> String {
+    format!("cjin init: {path} is left out by this folder, so no zone is drafted for it; run init in a checkout that holds it")
+}
+
+fn package(top: &Path, name: &str) {
+    write(top, &format!("crates/{name}/Cargo.toml"), &format!("[package]\nname = '{name}'\nversion = '0.1.0'\nedition = '2021'\n"));
+    write(top, &format!("crates/{name}/src/lib.rs"), "pub fn one() -> u8 { 1 }\n");
+    write(top, &format!("crates/{name}/tests/value.rs"), &format!("// codechi:test zut\n#[test]\nfn one() {{ assert_eq!({name}::one(), 1); }}\n"));
+}
+
+fn sparse_of(top: &Path, cone: &str) {
+    write(top, ".gitignore", ".ccting/\ntarget/\nCargo.lock\n");
+    for args in [&["init", "-q", "-b", "main"][..], &["add", "-A"], &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "one"],
+        &["sparse-checkout", "set", "--cone", cone]] {
+        assert!(Command::new("git").current_dir(top).args(args).status().unwrap().success(), "{args:?}");
+    }
+}
+
+fn init_drafting(top: &Path, ting: &ScratchTing, runners: &str, named: &str, times: usize) -> Vec<String> {
+    write(top, "jin.toml", &format!("levels = ['zut', 'zit', 'rit']\n\n{runners}"));
+    let indexed = ting.ting().arg("init").arg(top).output().unwrap();
+    assert!(indexed.status.success(), "{indexed:?}");
+    let out = cjin(top, ting, "init");
+    let report = text(&out);
+    assert_eq!(out.status.code(), Some(0), "{}: {report}", top.display());
+    assert_eq!(report.lines().filter(|line| line.contains(named)).count(), times, "{}: {report}", top.display());
+    let written = std::fs::read_to_string(top.join("jin.toml")).unwrap();
+    written.split("[[zone]]\n").skip(1).map(|t| t.lines().take(2).collect::<Vec<_>>().join(" ")).collect()
+}
+
+fn full_and_sparse(sparse: &Path, full: &Path, runners: &str, named: &str) -> [Vec<String>; 2] {
+    assert!(Command::new("git").arg("clone").arg("-q").arg(sparse).arg(full).status().unwrap().success());
+    let ting = ScratchTing::new();
+    [init_drafting(full, &ting, runners, named, 0), init_drafting(sparse, &ting, runners, named, 1)]
+}
+
 #[test]
 fn a_sparse_init_names_a_left_out_package_it_drafts_no_zone_for_and_drafts_the_rest() {
     let dir = tempfile::tempdir().unwrap();
     let sparse = dir.path().join("sparse");
-    let full = dir.path().join("full");
     std::fs::create_dir(&sparse).unwrap();
     sparse_repo(&sparse, &["crates/a", "crates/b"]);
-    assert!(Command::new("git").arg("clone").arg("-q").arg(&sparse).arg(&full).status().unwrap().success());
-    let ting = ScratchTing::new();
-    let named = "rs:crates/b has no zone drafted: this folder leaves it out; run init in a checkout that holds it";
-    let mut drafted = Vec::new();
-    for (top, times) in [(&full, 0), (&sparse, 1)] {
-        write(top, "jin.toml", "levels = ['zut', 'zit', 'rit']\n\n[[runner]]\nname = 'rs'\nkind = 'cargo'\nroots = ['crates/a', 'crates/b']\n");
-        let indexed = ting.ting().arg("init").arg(top).output().unwrap();
-        assert!(indexed.status.success(), "{indexed:?}");
-        let out = cjin(top, &ting, "init");
-        let report = text(&out);
-        assert_eq!(out.status.code(), Some(0), "{}: {report}", top.display());
-        assert_eq!(report.lines().filter(|line| line.contains(named)).count(), times, "{report}");
-        let written = std::fs::read_to_string(top.join("jin.toml")).unwrap();
-        drafted.push(written.split("[[zone]]\n").skip(1).map(|t| t.lines().take(2).collect::<Vec<_>>().join(" ")).collect::<Vec<_>>());
-    }
-    let zone_a = "name = \"a\" paths = [\"crates/a\"]";
-    assert_eq!(drafted[0], [zone_a, "name = \"b\" paths = [\"crates/b\"]"]);
-    assert_eq!(drafted[1], [zone_a]);
+    let runners = "[[runner]]\nname = 'rs'\nkind = 'cargo'\nroots = ['crates/a', 'crates/b']\n";
+    let drafted = full_and_sparse(&sparse, &dir.path().join("full"), runners, &not_drafted("crates/b"));
+    assert_eq!(drafted, [vec![ZONE_A, ZONE_B], vec![ZONE_A]]);
+}
+
+#[test]
+fn a_sparse_init_names_a_left_out_member_of_a_present_workspace_and_drafts_the_rest() {
+    let dir = tempfile::tempdir().unwrap();
+    let sparse = dir.path().join("sparse");
+    write(&sparse, "Cargo.toml", "[workspace]\nmembers = ['crates/*']\nresolver = '2'\n");
+    package(&sparse, "a");
+    package(&sparse, "b");
+    sparse_of(&sparse, "crates/a");
+    assert!(!sparse.join("crates/b").exists());
+    let runners = "[[runner]]\nname = 'rs'\nkind = 'cargo'\nroots = ['.']\n";
+    let drafted = full_and_sparse(&sparse, &dir.path().join("full"), runners, &not_drafted("crates/b"));
+    assert_eq!(drafted, [vec![ZONE_A, ZONE_B], vec![ZONE_A]]);
+}
+
+#[test]
+fn a_sparse_init_names_a_left_out_swift_root() {
+    let dir = tempfile::tempdir().unwrap();
+    let sparse = dir.path().join("sparse");
+    write(&sparse, "Cargo.toml", "[workspace]\nmembers = ['crates/a']\nresolver = '2'\n");
+    package(&sparse, "a");
+    write(&sparse, "apps/ios/Package.swift", "// swift-tools-version:5.9\nimport PackageDescription\n\nlet package = Package(name: \"Ios\", \
+        targets: [.target(name: \"Ios\")])\n");
+    write(&sparse, "apps/ios/Sources/Ios/Ios.swift", "public func one() -> Int { 1 }\n");
+    sparse_of(&sparse, "crates/a");
+    assert!(!sparse.join("apps/ios").exists());
+    let runners = "[[runner]]\nname = 'rs'\nkind = 'cargo'\nroots = ['.']\n\n[[runner]]\nname = 'sw'\nkind = 'swift'\nroots = ['apps/ios']\n";
+    let drafted = init_drafting(&sparse, &ScratchTing::new(), runners, &not_drafted("apps/ios"), 1);
+    assert_eq!(drafted, [ZONE_A]);
 }

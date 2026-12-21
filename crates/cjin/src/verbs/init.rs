@@ -65,7 +65,7 @@ fn run(args: &[String], progress: &Progress) -> Result<String, String> {
     }
     cjin_runner::set_limits(config.limits.test, config.limits.build);
     let (present, left_out_roots) = cjin_procedure::present_roots(&Git, &repo.top, &config.runners).map_err(crate::git_fault::git_fault)?;
-    let undrafted = super::undrafted_cargo_roots::undrafted_cargo_roots(&config.runners, &left_out_roots);
+    let declared_runners = config.runners.clone();
     config.runners = present;
     for root in &left_out_roots {
         eprintln!("cjin init: {root} was not listed: this folder leaves it out; run init in a checkout that holds it to list it");
@@ -124,11 +124,12 @@ fn run(args: &[String], progress: &Progress) -> Result<String, String> {
     units.dedup_by(|a, b| a.1 == b.1);
     survey.names.extend(units.iter().map(|(name, folder)| (folder.clone(), name.clone())));
     let drafted = config.zones.is_empty();
+    let left_out = Git.left_out_files(&repo.top).map_err(crate::git_fault::git_fault)?;
     if drafted {
-        for named in &undrafted {
-            eprintln!("cjin init: {named} has no zone drafted: this folder leaves it out; run init in a checkout that holds it");
-        }
         let (zones, left) = draft(&units);
+        for folder in super::undrafted_manifests::undrafted_manifests(&left_out, &declared_runners, &zones) {
+            eprintln!("cjin init: {folder} is left out by this folder, so no zone is drafted for it; run init in a checkout that holds it");
+        }
         if zones.is_empty() {
             survey.done.push("jin.toml declares no zone, and the runners' package lists hold no build unit; write the zones by hand.".into());
         } else {
@@ -154,7 +155,6 @@ fn run(args: &[String], progress: &Progress) -> Result<String, String> {
     let zone_levels: Vec<String> = config.levels.iter().filter(|l| tree.tier_of(l).is_some_and(|t| t < top)).cloned().collect();
     survey.above = config.levels.iter().filter(|l| tree.tier_of(l) == Some(top)).cloned().collect();
     let command = if undeclared { "cjin init --undeclared" } else { "cjin init" };
-    let left_out = Git.left_out_files(&repo.top).map_err(crate::git_fault::git_fault)?;
     let fault = TingFault { top: &repo.top, command, left_out: &left_out };
     let ting = CliTing::from_env(&repo.top);
     ting.check_fresh().map_err(|e| ting_refusal(&repo.top, command, e))?;
