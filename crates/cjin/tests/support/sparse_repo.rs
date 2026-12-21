@@ -11,19 +11,26 @@ pub fn sparse_repo(top: &Path, roots: &[&str]) {
     let listed: Vec<String> = roots.iter().map(|root| format!("'{root}'")).collect();
     write("jin.toml", &format!("levels = ['zut', 'zit', 'rit']\n\n[[runner]]\nname = 'rs'\nkind = 'cargo'\nroots = [{}]\n\n\
         [[zone]]\nname = 'a'\npaths = ['crates/a']\n", listed.join(", ")));
-    write(".gitignore", ".ccting/\ntarget/\n");
+    let added: Vec<_> = roots.iter().copied()
+        .filter(|root| *root != "." && !Path::new("crates/a").starts_with(root))
+        .collect();
+    if added.is_empty() {
+        write(".gitignore", ".ccting/\ntarget/\n");
+        write("Cargo.toml", "[workspace]\nmembers = ['crates/a']\nresolver = '2'\n");
+        write("Cargo.lock", "version = 4\n\n[[package]]\nname = \"a\"\nversion = \"0.1.0\"\n");
+    } else {
+        write(".gitignore", ".ccting/\ntarget/\nCargo.lock\n");
+        write("Cargo.toml", "[workspace]\nmembers = ['crates/*']\nresolver = '2'\n");
+    }
     write("zone/left/data.txt", "data");
-    write("Cargo.toml", "[workspace]\nmembers = ['crates/a']\nresolver = '2'\n");
-    write("Cargo.lock", "version = 4\n\n[[package]]\nname = \"a\"\nversion = \"0.1.0\"\n");
     write("crates/a/Cargo.toml", "[package]\nname = 'a'\nversion = '0.1.0'\nedition = '2021'\n");
     write("crates/a/src/lib.rs", "pub fn one() -> u8 { 1 }\n");
     write("crates/a/build.rs", "fn main() {\n    assert!(std::path::Path::new(\"../../jin.toml\").is_file());\n    \
         let _ = std::fs::read_dir(\"../../zone/left\");\n}\n");
     write("crates/a/tests/value.rs", "// codechi:test zut\n#[test]\nfn one() { assert!(a::one() > 0); }\n");
-    for root in roots.iter().filter(|root| !top.join(root).exists()) {
+    for root in added {
         let name = root.rsplit('/').next().unwrap();
-        write(&format!("{root}/Cargo.toml"), &format!("[package]\nname = '{name}'\nversion = '0.1.0'\nedition = '2021'\n\n[workspace]\n"));
-        write(&format!("{root}/Cargo.lock"), &format!("version = 4\n\n[[package]]\nname = \"{name}\"\nversion = \"0.1.0\"\n"));
+        write(&format!("{root}/Cargo.toml"), &format!("[package]\nname = '{name}'\nversion = '0.1.0'\nedition = '2021'\n"));
         write(&format!("{root}/src/lib.rs"), "pub fn two() -> u8 { 2 }\n");
         write(&format!("{root}/tests/value.rs"), &format!("// codechi:test zut\n#[test]\nfn two() {{ assert_eq!({name}::two(), 2); }}\n"));
     }
