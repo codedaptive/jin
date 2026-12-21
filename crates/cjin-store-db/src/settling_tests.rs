@@ -1,0 +1,43 @@
+// codechi:test zit
+use crate::inputs::among_ints;
+use crate::predicates::{eq, values};
+use ccsrv_db::{text_of, Db, OpenMode};
+use cjin_store::{History, Live, Prune, Receipt, Receipts};
+use std::sync::atomic::Ordering;
+
+#[test]
+fn prune_and_receipt_wait_until_legacy_errors_are_settled() {
+    for (case, length, removed) in [("70025 characters", 35000, 4489), ("72025 characters", 36000, 6489)] {
+        let dir = tempfile::tempdir().unwrap();
+        let db = crate::open_store(dir.path(), "x", OpenMode::Write).unwrap();
+        let text = format!("{}\n=== 1 skipped in 1s ===\n{}", "h".repeat(length), "t".repeat(length));
+        let expected = format!("{}\n[jin: {removed} characters cut]\n{}", "h".repeat(32768), "t".repeat(32768));
+        db.0.write(|store| {
+            store.insert("registrations", values(&[("test", "legacy"), ("key", "key"), ("platform", "p")], &[("duration_ms", 42), ("time", 123)])).map_err(Db::kit)?;
+            store.insert("observations", values(&[("id", "legacy"), ("test", "legacy"), ("key", "key"), ("outcome", "error"), ("caller", "test")], &[("forgotten", 0), ("time", 123), ("versions", 0)])).map_err(Db::kit)?;
+            store.insert("outputs", values(&[("id", "legacy"), ("text", &text)], &[])).map_err(Db::kit)?;
+            store.delete("call_ids", &among_ints("call_ids", "slot", &[2])).map_err(Db::kit)?;
+            Ok(())
+        }).unwrap();
+        let state = || db.0.read(|store| {
+            let observations = store.query("observations", Some(&eq("observations", "id", "legacy")), &[], Some(1), None).map_err(Db::kit)?;
+            let outputs = store.query("outputs", Some(&eq("outputs", "id", "legacy")), &[], Some(1), None).map_err(Db::kit)?;
+            Ok((text_of(&observations[0], "outcome"), text_of(&outputs[0], "text")))
+        }).unwrap();
+        let request = Prune { versions: vec![], live: Some(Live { folders: vec![], commits: vec![] }) };
+        let receipt = Receipt::new("node".into(), "zut".into(), "code".into(), Default::default(), Default::default(), vec![], vec![]).unwrap();
+        let reason = "the store is settling older results; the next writing call continues it, or ccjin prune settles it now";
+        db.4.store(false, Ordering::Release);
+        assert!(db.prune(&request).unwrap_err().contains(reason), "{case}");
+        assert_eq!(state(), ("error".into(), text.clone()), "{case}");
+        assert!(db.save_receipt(&receipt).unwrap_err().contains(reason), "{case}");
+        assert!(super::super::settle_pass::settle_pass(&db.0, None).unwrap(), "{case}");
+        db.4.store(true, Ordering::Release);
+        assert_eq!(state(), ("skipped".into(), text), "{case}");
+        db.prune(&request).unwrap();
+        let (outcome, output) = state();
+        assert_eq!(outcome, "skipped", "{case}");
+        assert_eq!(output, expected, "{case}");
+        assert_eq!(cjin_store::output_cut(&output), Some(removed), "{case}");
+    }
+}

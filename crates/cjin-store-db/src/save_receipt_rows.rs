@@ -9,7 +9,7 @@ impl Database {
     pub(super) fn save_receipt_rows(
         &self, receipt: &Receipt, env: Option<&CallerEnv>, digest: Option<&str>,
     ) -> Result<String, String> {
-        self.marked()?;
+        self.ready()?;
         if let Some(why) = env.and_then(refused_caller_env) {
             return Err(why);
         }

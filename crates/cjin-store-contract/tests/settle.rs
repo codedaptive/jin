@@ -1,11 +1,9 @@
 // codechi:test zit
-mod support;
 use ccsrv_db::OpenMode::{ReadOnly, Write};
-use cjin_store::{History, Observations, RegistrationIndex, Unusable};
+use cjin_store::{History, Live, Observations, Prune, RegistrationIndex, Unusable};
 use cjin_store_db::{open_store, store_path};
 use rusqlite::Connection;
 use store_memory::Memory;
-use support::prune;
 
 fn seed(sql: &Connection, test: &str, output: &str) {
     sql.execute("INSERT INTO registrations VALUES (?1,'key',42,'p',123)", [test]).unwrap();
@@ -45,9 +43,9 @@ fn reads_refuse_unsettled_store_until_a_writing_open_finishes() {
     let reader = open_store(dir.path(), "proof", ReadOnly).unwrap();
     let error = reader.observations_of(&["legacy".into()]).err().unwrap();
     assert_eq!(Unusable::of(&error).unwrap().reason,
-        "the store is settling older results; the next writing call continues it");
+        "the store is settling older results; the next writing call continues it, or ccjin prune settles it now");
     assert!(!reader.read_budget_passed());
-    assert!(reader.prune_after_stop(&prune()).is_err());
+    assert!(reader.prune_after_stop(&Prune { versions: vec![], live: Some(Live { folders: vec![], commits: vec![] }) }).is_err());
     drop(reader);
     let store = open_store(dir.path(), "proof", Write).unwrap();
     let observations = store.observations_of(&["legacy".into()]).unwrap();

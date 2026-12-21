@@ -14,8 +14,8 @@ impl Database {
         let identity = keys(&["test", "key"]);
         let rows_of = || runs.iter().flat_map(|run| run.rows.iter().chain(run.group.into_iter().flat_map(|g| g.2))).cloned().collect();
         let failed: Vec<&str> = runs.iter().filter(|run| {
-            let Ok(skipped) = cjin_rows::skip(run.outcome, || Ok::<_, std::convert::Infallible>([run.output]));
-            run.outcome != "pass" && !skipped
+            let outcome = cjin_store::decided_outcome(run.outcome, run.output);
+            outcome != "pass" && outcome != cjin_store::SKIPPED
         }).map(|run| run.test).collect();
         self.publish("save_runs", rows_of, |inputs| {
             runs.iter().zip(&ids).map(|(run, id)| super::record::Record::prepare(run, id, inputs))

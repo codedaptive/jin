@@ -23,7 +23,7 @@ fn read_only_without_a_marker_requires_no_error_rows() {
             assert_eq!(result.unwrap()[&("test".into(), "key".into())][0].outcome, "pass");
         } else {
             assert_eq!(result.unwrap_err(),
-                "store unusable for this call: the store is settling older results; the next writing call continues it");
+                "store unusable for this call: the store is settling older results; the next writing call continues it, or ccjin prune settles it now");
         }
     }
 }

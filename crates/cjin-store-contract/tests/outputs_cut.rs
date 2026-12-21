@@ -87,7 +87,10 @@ fn prune_keeps_an_already_cut_error_output() {
         let id = store.save_run(&SavedRun { output: &text, ..run("key", "error", &[]) }).unwrap();
         store.prune(&prune()).unwrap();
         assert_eq!(store.output_for(&id).unwrap().as_deref(), Some(expected.as_str()));
-        assert_eq!(output_cut(&expected), Some(134495));
+        assert_eq!(output_cut(&store.output_for(&id).unwrap().unwrap()), Some(134495));
+        store.prune_all(&prune()).unwrap();
+        assert_eq!(store.output_for(&id).unwrap().as_deref(), Some(expected.as_str()));
+        assert_eq!(output_cut(&store.output_for(&id).unwrap().unwrap()), Some(134495));
     });
 }
 

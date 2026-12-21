@@ -78,20 +78,6 @@ fn prune_all_settles_legacy_database_rows_memory_has_no_legacy_rows() {
 }
 
 #[test]
-fn prune_all_keeps_an_already_cut_error_output() {
-    let head = "h".repeat(32768);
-    let tail = "t".repeat(32768);
-    let text = format!("{head}{}{tail}", "m".repeat(134495));
-    let expected = format!("{head}\n[jin: 134495 characters cut]\n{tail}");
-    both(|store| {
-        let id = store.save_run(&SavedRun { output: &text, ..run("key", "error", &[]) }).unwrap();
-        store.prune_all(&prune()).unwrap();
-        assert_eq!(store.output_for(&id).unwrap().as_deref(), Some(expected.as_str()));
-        assert_eq!(cjin_store::output_cut(&expected), Some(134495));
-    });
-}
-
-#[test]
 fn prune_all_cleans_receipt_tests() {
     let dir = tempfile::tempdir().unwrap();
     let store = open_store(dir.path(), "proof", OpenMode::Write).unwrap();
