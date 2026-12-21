@@ -3,11 +3,11 @@ use cjin_store::Unusable;
 
 impl Database {
     pub(super) fn failure(&self, call: &str, error: impl std::fmt::Display) -> String {
-        self.3.get_or_init(|| {
-            let why = error.to_string();
-            Unusable::of(&why).unwrap_or_else(|| Unusable::new(format!(
-                "{call}: {why}"
-            )))
-        }).to_string()
+        let why = error.to_string();
+        let fault = Unusable::of(&why).unwrap_or_else(|| Unusable::new(format!("{call}: {why}")));
+        if self.3.held().as_ref() == Some(&fault) {
+            return fault.to_string();
+        }
+        self.3.mark(fault).to_string()
     }
 }

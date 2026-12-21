@@ -1,5 +1,5 @@
 mod errors;
-pub use errors::{Deadline, OpenError, Unusable};
+pub use errors::{Deadline, Latch, OpenError, Unusable};
 mod caller_env;
 mod caller_env_map;
 mod caller_env_value;
@@ -135,6 +135,9 @@ pub trait History {
     fn start_call(&self, _pid: u32, _started_ms: i64) -> Result<i64, String> { Err("start_call: this store keeps no call record".into()) }
     fn close_call(&self, _id: i64, _holder: Option<&Holder>) -> Result<(), String> { Ok(()) }
     fn prune(&self, _prune: &Prune) -> Result<(), String> { Ok(()) }
+    fn read_budget_passed(&self) -> bool { false }
+    fn read_window(&self, _total: std::time::Duration) -> bool { false }
+    fn prune_after_stop(&self, _prune: &Prune) -> Result<(), String> { Ok(()) }
     fn unclosed_calls(&self) -> Result<Vec<OpenCall>, String> { Ok(Vec::new()) }
 }
 pub trait BuildReads {

@@ -23,8 +23,10 @@ struct Walk {
 }
 
 impl Database {
-    pub(super) fn prune_walk(&self, request: &Prune) -> Result<(), String> {
-        self.marked()?;
+    pub(super) fn prune_walk(
+        &self, request: &Prune, guard: fn(&Self) -> Result<(), String>,
+    ) -> Result<(), String> {
+        guard(self)?;
         let Some(live) = &request.live else { return Ok(()) };
         let start = Instant::now();
         let mut walk = Walk {
@@ -34,7 +36,7 @@ impl Database {
         };
         let mut versions = request.versions.iter();
         bounded_walk(BUDGET.min(self.deadline().limit()), BATCH_TIME, BATCH, || start.elapsed(), |run| {
-            self.write("prune", |store| {
+            self.write_guarded("prune", guard, |store| {
                 for (runner, tools) in versions.by_ref() {
                     walk.current.insert(runner.clone(), version_set(store, runner, tools)?);
                 }

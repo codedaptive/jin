@@ -15,7 +15,9 @@ mod read_config_digest;
 mod save_receipt_rows;
 mod write_caller_env;
 mod write;
+mod write_guarded;
 mod bounded_walk;
+mod prune_after_stop;
 mod prune_walk;
 mod record_holder;
 mod live_held;
@@ -62,7 +64,7 @@ mod store_path;
 pub use open_store::open_store;
 pub use store_path::store_path;
 
-pub struct Database(Db, i32, Deadline, std::sync::OnceLock<cjin_store::Unusable>);
+pub struct Database(Db, i32, Deadline, cjin_store::Latch);
 const VERSION: i32 = 10;
 const CALLER_ENV: i32 = 10;
 const CONFIG_DIGEST: &str = "=config_digest";

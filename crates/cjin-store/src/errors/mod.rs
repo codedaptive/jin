@@ -3,6 +3,15 @@ mod deadline_check;
 mod deadline_check_save;
 mod deadline_limit;
 mod deadline_spend;
+mod deadline_window;
+mod latch;
+mod latch_budget_only;
+mod latch_held;
+mod latch_lift_budget;
+mod latch_lock;
+mod latch_mark;
+mod latch_mark_budget;
+pub use latch::Latch;
 mod open_error;
 mod unusable;
 

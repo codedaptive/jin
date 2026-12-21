@@ -36,11 +36,16 @@ impl RowStore for Rows {
 fn query() {
     for limit in [Duration::ZERO, Duration::from_secs(3600)] {
         let deadline = Deadline::new(limit);
-        let rows = Budgeted { store: &Rows, deadline: &deadline, call: "rows_of", since: Instant::now() };
+        let missed = std::sync::OnceLock::new();
+        let rows = Budgeted {
+            store: &Rows, deadline: &deadline, call: "rows_of", since: Instant::now(), missed: &missed,
+        };
         let result = rows.query("paths", None, &[], None, None).map_err(ccsrv_db::Db::kit);
         if limit.is_zero() {
+            assert_eq!(missed.get().unwrap().reason, "rows_of: the store's reads passed their 0 s budget");
             assert!(result.unwrap_err().to_string().contains(Unusable::TAG));
         } else {
+            assert!(missed.get().is_none());
             let result = result.unwrap();
             assert_eq!(result.len(), 1);
             assert_eq!(ccsrv_db::text_of(&result[0], "source"), "paths");

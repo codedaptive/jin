@@ -18,8 +18,15 @@ impl History for Database {
         self.close_call_record(id, holder)
     }
 
-    fn prune(&self, prune: &Prune) -> Result<(), String> {
-        self.prune_walk(prune)
+    fn prune(&self, prune: &Prune) -> Result<(), String> { self.prune_walk(prune, Self::marked) }
+    fn prune_after_stop(&self, prune: &Prune) -> Result<(), String> {
+        super::prune_after_stop::prune_after_stop(self, prune)
+    }
+    fn read_budget_passed(&self) -> bool { self.3.budget_only() }
+    fn read_window(&self, total: std::time::Duration) -> bool {
+        if !self.3.budget_only() { return false; }
+        self.deadline().window(total);
+        self.3.lift_budget()
     }
 
     fn unclosed_calls(&self) -> Result<Vec<OpenCall>, String> {

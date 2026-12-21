@@ -5,26 +5,34 @@ impl Memory {
     pub(super) fn access<T>(
         &self, call: &str, read: bool, block: impl FnOnce(&mut State) -> Result<T, String>,
     ) -> Result<T, String> {
-        if let Some(first) = self.2.get() {
-            return Err(first.to_string());
-        }
-        let since = Instant::now();
-        if read {
-            self.deadline().check(call, since).map_err(|e| self.2.get_or_init(|| e).to_string())?;
-        }
-        let result = self.0.lock().map_err(|e| e.to_string()).and_then(|mut state| block(&mut state));
-        if read {
-            self.deadline().spend(since);
-        }
-        let result = result.map_err(|error| {
-            if call == "save_receipt" && error.starts_with(cjin_store::REFUSED_RECEIPT) {
-                return error;
-            }
-            self.2.get_or_init(|| Unusable::new(format!("{call}: {error}"))).to_string()
-        });
-        if let (false, Err(overrun)) = (read, self.deadline().check_save(call, since)) {
-            self.2.get_or_init(|| overrun);
-        }
-        result
+        execute(self, call, read, || self.2.held(), block)
     }
+}
+
+pub(super) fn execute<T>(
+    store: &Memory, call: &str, read: bool, refusal: impl FnOnce() -> Option<Unusable>,
+    block: impl FnOnce(&mut State) -> Result<T, String>,
+) -> Result<T, String> {
+    let since = Instant::now();
+    let mut state = store.0.lock();
+    if let Some(first) = refusal() {
+        return Err(first.to_string());
+    }
+    if read {
+        store.deadline().check(call, since).map_err(|e| store.2.mark_budget(e).to_string())?;
+    }
+    let result = state.as_mut().map_err(|e| e.to_string()).and_then(|state| block(state));
+    if read {
+        store.deadline().spend(since);
+    }
+    let result = result.map_err(|error| {
+        if call == "save_receipt" && error.starts_with(cjin_store::REFUSED_RECEIPT) {
+            return error;
+        }
+        store.2.mark(Unusable::new(format!("{call}: {error}"))).to_string()
+    });
+    if let (false, Err(overrun)) = (read, store.deadline().check_save(call, since)) {
+        store.2.mark(overrun);
+    }
+    result
 }

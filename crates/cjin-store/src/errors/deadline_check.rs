@@ -4,11 +4,19 @@ use std::time::{Duration, Instant};
 
 impl Deadline {
     pub fn check(&self, call: &str, since: Instant) -> Result<(), Unusable> {
-        let spent = Duration::from_nanos(self.spent.load(Ordering::Relaxed));
-        if spent.saturating_add(since.elapsed()) >= self.limit {
+        let first = self.first.get_or_init(|| since);
+        let window = *self.window.lock().unwrap_or_else(|e| e.into_inner());
+        let (elapsed, limit) = match window {
+            Some(total) => (first.elapsed(), total),
+            None => {
+                let spent = Duration::from_nanos(self.spent.load(Ordering::Relaxed));
+                (spent.saturating_add(since.elapsed()), self.limit)
+            }
+        };
+        if elapsed >= limit {
             return Err(Unusable::new(format!(
                 "{call}: the store's reads passed their {} s budget",
-                self.limit.as_secs()
+                limit.as_secs()
             )));
         }
         Ok(())

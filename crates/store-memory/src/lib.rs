@@ -1,5 +1,6 @@
 mod build_reads;
 mod access;
+mod access_after_stop;
 mod group_keys;
 mod history;
 mod inventories;
@@ -21,7 +22,7 @@ use save_into::save_into;
 use cjin_rows::Row;
 use cjin_store::*;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex};
 type Key = (String, String);
 type Run = (Observation, bool, String, Option<(String, i64)>, i64);
 #[derive(Default)]
@@ -47,7 +48,7 @@ struct State {
     invocations: Vec<(String, String, String, i64, i64, i64, i64, i64)>,
 }
 #[derive(Clone)]
-pub struct Memory(Arc<Mutex<State>>, Deadline, Arc<OnceLock<Unusable>>);
+pub struct Memory(Arc<Mutex<State>>, Deadline, Arc<Latch>);
 
 impl Default for Memory {
     fn default() -> Self {
