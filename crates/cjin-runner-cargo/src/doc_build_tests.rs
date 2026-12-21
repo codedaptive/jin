@@ -41,7 +41,7 @@ fn a_cached_doc_build_fault_names_each_callers_reason() {
     runner.metadata.lock().unwrap().insert(workspace_of(&runner, "sample"), Arc::new(meta));
     let build = CargoBuild { workspace: "/repo/sample".into(), target_dir: "/repo/target".into(), ..CargoBuild::default() };
     for reason in ["listing-timeout", "build-timeout"] {
-        let error = runner.doc_build("sample", &build, reason).unwrap_err();
+        let error = runner.doc_build("sample", &build, reason, None).unwrap_err();
         assert!(error.contains(&format!("\ntool fault: {reason}; ")), "{reason}: {error}");
     }
     assert_eq!(tracer.calls.lock().unwrap().len(), 1);

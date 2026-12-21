@@ -19,7 +19,7 @@ impl Cargo<'_> {
                     return Err(format!("no matching traced build reads after rebuilding {package}"));
                 }
             }
-            self.clean_packages(workspace, &manifest, &missing, reason)?;
+            self.clean_packages(workspace, &manifest, &missing, reason, end)?;
         }
     }
 }

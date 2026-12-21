@@ -18,7 +18,7 @@ fn tracked_lock(message: &str) {
     let tracer = tracer_fake::Fake::new([]);
     let tracked = ["sample/Cargo.lock".into()].into();
     let ctx = Execution { config: &config, evaluator: &evaluator, state: &dir, tracer: &tracer, tracked: &tracked, events: None };
-    let result = Cargo::new(ctx).workspace_meta("sample");
+    let result = Cargo::new(ctx).workspace_meta("sample", None);
     assert!(result.is_err(), "tracked stale lock was accepted: {result:?}");
     let text = result.unwrap_err();
     let slower = format!("cargo update --workspace --manifest-path {}/Cargo.toml, then commit {}/Cargo.lock, then the same command", top.join("sample").display(), top.join("sample").display());

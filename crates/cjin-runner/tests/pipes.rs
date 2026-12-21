@@ -12,7 +12,7 @@ fn held_pipes_are_reported_without_stopping_the_holder() {
     let mut command = std::process::Command::new("sh");
     command.args(["-c", &format!("sleep 30 &\necho $! > {}\necho done", pidfile.display())]);
     let started = Instant::now();
-    let ended = cjin_runner::run_bounded(&mut command);
+    let ended = cjin_runner::run_bounded(&mut command, None);
     let elapsed = started.elapsed();
     let pid = std::fs::read_to_string(pidfile).ok();
     let still_alive = pid.as_deref().is_some_and(|pid| alive(pid.trim()));
@@ -21,7 +21,7 @@ fn held_pipes_are_reported_without_stopping_the_holder() {
     });
     let mut plain = std::process::Command::new("sh");
     plain.args(["-c", "echo plain"]);
-    let plain = cjin_runner::run_bounded(&mut plain);
+    let plain = cjin_runner::run_bounded(&mut plain, None);
     let held_line = cjin_runner::take_held_open_line();
     let empty_line = cjin_runner::take_held_open_line();
 

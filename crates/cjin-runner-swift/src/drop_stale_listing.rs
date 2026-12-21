@@ -1,7 +1,7 @@
 use crate::{Package, Swift};
 
 impl Swift<'_> {
-    pub(crate) fn drop_stale_listing(&self, swift: &str, package: Package) -> Result<Package, String> {
+    pub(crate) fn drop_stale_listing(&self, swift: &str, package: Package, end: Option<std::time::Instant>) -> Result<Package, String> {
         let rows: Vec<_> = self.covers.lock().unwrap_or_else(|e| e.into_inner()).iter()
             .filter(|((root, _), _)| root == &package.root)
             .flat_map(|(_, (members, _))| members.iter().cloned()).collect();
@@ -19,6 +19,6 @@ impl Swift<'_> {
             !id.split_once(':').and_then(|(_, rest)| rest.split_once("/::"))
                 .is_some_and(|(folder, _)| folders.contains(folder))
         });
-        self.package_at(swift, &package.root)
+        self.package_at(swift, &package.root, end)
     }
 }

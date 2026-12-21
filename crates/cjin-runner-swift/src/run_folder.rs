@@ -10,9 +10,9 @@ pub(crate) struct RunFolder {
 }
 
 impl RunFolder {
-    pub(crate) fn open(top: &Path) -> Option<Self> {
+    pub(crate) fn open(top: &Path, end: Option<std::time::Instant>) -> Option<Self> {
         let id = unique_id();
-        let (parent, name) = placement(top, &id)?;
+        let (parent, name) = placement(top, &id, end)?;
         if parent.is_symlink() { return None; }
         sweep_runs(&parent, if name == id { "" } else { "ccjin-" });
         fs::create_dir_all(&parent).ok()?;

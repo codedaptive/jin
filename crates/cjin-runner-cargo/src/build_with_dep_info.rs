@@ -12,7 +12,7 @@ impl Cargo<'_> {
             }
         }
         let _exclusive = self.access.write().unwrap_or_else(|e| e.into_inner());
-        self.rebuild_once(root, &format!("{root}'s harness"), reason)?;
+        self.rebuild_once(root, &format!("{root}'s harness"), reason, end)?;
         let mut build = build_cargo(self, root, reason, end)?;
         if let Some(why) = dep_info_gone(&build, Path::is_file) {
             build.unknown = Some(format!("{why}. Dep-info is still gone after Cargo built {root} again, so what it was built from is unknown."));

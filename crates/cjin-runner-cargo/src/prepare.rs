@@ -60,7 +60,7 @@ impl Cargo<'_> {
         }
         drop(rebuilt);
         for missing in &gone {
-            self.rebuild_once(missing.owner, missing.program, "build-timeout")?;
+            self.rebuild_once(missing.owner, missing.program, "build-timeout", None)?;
         }
         self.rebuild_programs(roots, programs)?;
         self.check_programs(programs, &gone)

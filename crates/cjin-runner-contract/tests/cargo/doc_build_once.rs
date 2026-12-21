@@ -188,7 +188,7 @@ fn no_build_is_traced_once_the_bound_has_passed() {
         let store = store_memory::Memory::default();
         Cargo::new(ctx).with_build_reads(&store).list(&crate::listing_call(config, "sample")).unwrap();
         let cargo = Cargo::new(ctx).with_build_reads(&store);
-        cargo.workspace_meta("sample").unwrap();
+        cargo.workspace_meta("sample", None).unwrap();
         cjin_runner::bound_invocation(Instant::now());
         let before = tracer.calls.lock().unwrap().len();
         let run = cargo.run(&TestCase::parse(DOCS[0], config).unwrap());

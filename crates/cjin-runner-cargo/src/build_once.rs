@@ -8,7 +8,7 @@ impl Cargo<'_> {
         keep: &[String], env: &[(String, String)], reason: &str, end: Option<Instant>) -> Result<(String, BTreeSet<String>, BTreeSet<String>, UnitsUntracked), String> {
         if self.reads.is_none() {
             let args: Vec<_> = args.iter().map(String::as_str).collect();
-            let output = super::run_cargo::run_cargo(&args, self.ctx.evaluator.top(), env, reason)?;
+            let output = super::run_cargo::run_cargo(&args, self.ctx.evaluator.top(), env, reason, end)?;
             return Ok((super::library::archives(&output, None)?, BTreeSet::new(), BTreeSet::new(), Default::default()));
         }
         let started = SystemTime::now();

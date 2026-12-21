@@ -18,7 +18,7 @@ impl Cargo<'_> {
             if self.builds.lock().unwrap_or_else(|e| e.into_inner()).contains_key(&owner) {
                 continue;
             }
-            match self.home_of(&owner) {
+            match self.home_of(&owner, end) {
                 Ok(Home::Root) => packages.entry(workspace_of(self, &owner)).or_default().push(owner),
                 Ok(Home::Built { root, workspace, id }) => programs.entry((root, workspace)).or_default().push((owner, id)),
                 Ok(Home::Unknown) => {

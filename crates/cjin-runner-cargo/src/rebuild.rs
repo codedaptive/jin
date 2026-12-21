@@ -30,7 +30,7 @@ impl Cargo<'_> {
         if self.locked(workspace) {
             args.push("--locked".into());
         }
-        let mut env = if self.reads.is_some() { build_env() } else { Vec::new() };
+        let mut env = if self.reads.is_some() { build_env(end) } else { Vec::new() };
         env.extend(self.target_env(workspace));
         self.build_traced(workspace, meta, &args, packages, &self.build_keep(), &env, reason, end)
     }
@@ -44,7 +44,7 @@ impl Cargo<'_> {
     }
 }
 
-pub(super) fn build_env() -> Vec<(String, String)> {
+pub(super) fn build_env(end: Option<Instant>) -> Vec<(String, String)> {
     let mut env = toolchain_env();
     env.extend(super::no_wrappers::no_wrappers());
     env.push(("CARGO_INCREMENTAL".into(), "0".into()));
@@ -54,7 +54,7 @@ pub(super) fn build_env() -> Vec<(String, String)> {
         if clang.is_file() {
             env.push(("CC".into(), clang.display().to_string()));
             env.push(("CXX".into(), clang.with_file_name("clang++").display().to_string()));
-            let host = super::cargo_graph::host_triple().to_uppercase().replace('-', "_");
+            let host = super::cargo_graph::host_triple(end).to_uppercase().replace('-', "_");
             env.push((format!("CARGO_TARGET_{host}_LINKER"), clang.display().to_string()));
         }
     }

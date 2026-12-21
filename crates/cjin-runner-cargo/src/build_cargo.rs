@@ -19,9 +19,9 @@ impl Cargo<'_> {
     }
 
     pub(super) fn build_workspace(&self, workspace: &Path, wanted: &[String], reason: &str, end: Option<Instant>) -> Result<(), String> {
-        let mut meta = self.workspace_meta(&wanted[0])?;
+        let mut meta = self.workspace_meta(&wanted[0], end)?;
         meta = self.hold_target(&wanted[0], meta)?;
-        let kept = if self.reads.is_some() { self.fill_target(workspace, &meta, reason)? } else { Vec::new() };
+        let kept = if self.reads.is_some() { self.fill_target(workspace, &meta, reason, end)? } else { Vec::new() };
         let mut ids = Vec::new();
         let mut packages = Vec::new();
         for root in wanted {
@@ -34,7 +34,7 @@ impl Cargo<'_> {
         if ids.is_empty() {
             return Err(format!("{}: no package of the workspace has its manifest there", wanted.join(", ")));
         }
-        let (out, unobserved, untracked) = self.compile_filled(workspace, &kept, reason, || {
+        let (out, unobserved, untracked) = self.compile_filled(workspace, &kept, reason, end, || {
             self.compile(workspace, &meta, &ids, &packages, reason, end)
         })?;
         let target = PathBuf::from(meta["target_directory"].as_str().ok_or("missing target directory")?);
@@ -45,20 +45,20 @@ impl Cargo<'_> {
         self.compiled.lock().unwrap_or_else(|e| e.into_inner()).extend(compiled);
         self.outputs.lock().unwrap_or_else(|e| e.into_inner()).collect(self, workspace, &meta, &out, wanted, &unobserved)?;
         for root in wanted {
-            let mut build = build_of(self, root, &out)?;
+            let mut build = build_of(self, root, &out, end)?;
             build.untracked = untracked.for_root(&self.ctx.evaluator.top().join(root).join("Cargo.toml"));
             self.builds.lock().unwrap_or_else(|e| e.into_inner()).insert(root.clone(), Ok(build));
         }
         if let Some(sources) = sources {
-            self.place_cache(workspace, &target, sources);
+            self.place_cache(workspace, &target, sources, end);
         }
         Ok(())
     }
 }
 
-fn build_of(runner: &Cargo, root: &str, out: &str) -> Result<CargoBuild, String> {
+fn build_of(runner: &Cargo, root: &str, out: &str, end: Option<Instant>) -> Result<CargoBuild, String> {
     let workspace = super::workspace_meta::workspace_of(runner, root);
-    let meta = runner.workspace_meta(root)?;
+    let meta = runner.workspace_meta(root, end)?;
     let (graph, has_lib) = cargo_graph(runner, &meta, root, Compilation::Harness, None)?;
     let target_dir = PathBuf::from(meta["target_directory"].as_str().ok_or("missing target directory")?);
     let mut build = CargoBuild { workspace, target_dir, has_lib, graph, ..CargoBuild::default() };

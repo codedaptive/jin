@@ -5,7 +5,7 @@ use std::path::Path;
 #[path = "roots_tests.rs"]
 mod tests;
 
-pub fn package_roots(top: &Path, roots: &[String]) -> Result<Vec<String>, String> {
+pub fn package_roots(top: &Path, roots: &[String], end: Option<std::time::Instant>) -> Result<Vec<String>, String> {
     let mut out = Vec::new();
     let mut workspaces: Vec<Workspace> = Vec::new();
     for root in roots {
@@ -14,7 +14,7 @@ pub fn package_roots(top: &Path, roots: &[String]) -> Result<Vec<String>, String
         let workspace = match workspaces.iter().find(|ws| is_package(ws)) {
             Some(ws) => ws,
             None => {
-                let ws = workspace_packages(top, &r).map_err(root_error)?.ok_or_else(|| no_package(top, root))?;
+                let ws = workspace_packages(top, &r, end).map_err(root_error)?.ok_or_else(|| no_package(top, root))?;
                 workspaces.push(ws);
                 &workspaces[workspaces.len() - 1]
             }

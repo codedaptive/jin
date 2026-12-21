@@ -13,10 +13,10 @@ pub(super) struct DocBuild {
 }
 
 impl Cargo<'_> {
-    pub(super) fn doc_build(&self, root: &str, build: &CargoBuild, reason: &str) -> Result<super::DocBuild, String> {
+    pub(super) fn doc_build(&self, root: &str, build: &CargoBuild, reason: &str, end: Option<std::time::Instant>) -> Result<super::DocBuild, String> {
         let _exclusive = self.access.write().unwrap_or_else(|e| e.into_inner());
         let mut builds = self.doc_builds.lock().unwrap_or_else(|e| e.into_inner());
-        let (first, made) = builds.entry(root.to_owned()).or_insert_with(|| (reason.to_owned(), self.make_doc_build(root, build, reason)));
+        let (first, made) = builds.entry(root.to_owned()).or_insert_with(|| (reason.to_owned(), self.make_doc_build(root, build, reason, end)));
         match made {
             Err(error) if first.as_str() != reason => {
                 Err(error.replacen(&format!("tool fault: {first};"), &format!("tool fault: {reason};"), 1))
@@ -25,8 +25,8 @@ impl Cargo<'_> {
         }
     }
 
-    fn make_doc_build(&self, root: &str, build: &CargoBuild, reason: &str) -> Result<super::DocBuild, String> {
-        let mut meta = self.workspace_meta(root)?;
+    fn make_doc_build(&self, root: &str, build: &CargoBuild, reason: &str, end: Option<std::time::Instant>) -> Result<super::DocBuild, String> {
+        let mut meta = self.workspace_meta(root, end)?;
         let workspace = &build.workspace;
         let manifest = self.ctx.evaluator.top().join(root).join("Cargo.toml");
         let (name, package) = package_of(&meta, &manifest)
@@ -40,11 +40,11 @@ impl Cargo<'_> {
         }
         args.extend(["--", "--list", "--format", "terse"].map(String::from));
         let mut keep = self.build_keep();
-        let mut env = build_env();
+        let mut env = build_env(end);
         env.push(("CARGO_TARGET_DIR".into(), build.target_dir.display().to_string()));
         let mut env = doc_env(env, &keep, |key| std::env::var(key).ok());
         keep.extend(self.ctx.config.caller_env.iter().cloned());
-        let mut result = self.build_once(workspace, &meta, &args, &packages, &keep, &env, reason, None).map_err(lock_stale)?;
+        let mut result = self.build_once(workspace, &meta, &args, &packages, &keep, &env, reason, end).map_err(lock_stale)?;
         let mut scratch = None;
         if !result.1.is_empty() {
             let dir = tempfile::Builder::new().prefix("cargo-doc-").tempdir_in(self.ctx.state)
@@ -54,7 +54,7 @@ impl Cargo<'_> {
             env.retain(|(name, _)| name != "CARGO_TARGET_DIR");
             env.push(("CARGO_TARGET_DIR".into(), path.clone()));
             env.push(("CARGO_BUILD_BUILD_DIR".into(), path));
-            result = self.build_once(workspace, &meta, &args, &packages, &keep, &env, reason, None).map_err(lock_stale)?;
+            result = self.build_once(workspace, &meta, &args, &packages, &keep, &env, reason, end).map_err(lock_stale)?;
             scratch = Some(Arc::new(dir));
         }
         let (out, missing, unobserved, _) = result;

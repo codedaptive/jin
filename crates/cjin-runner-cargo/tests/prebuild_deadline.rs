@@ -30,7 +30,7 @@ fn prebuild_cargo_observes_the_root_deadline() {
         let ctx = Execution { config: &config, evaluator: &evaluator, state: &state, tracer: &tracer, tracked: &tracked, events: None };
         let store = Memory::default();
         let runner = Cargo::new(ctx).with_build_reads(&store);
-        runner.workspace_meta("sample").unwrap();
+        runner.workspace_meta("sample", None).unwrap();
         runner.prebuild_cargo(&["sample".into()], Instant::now() + Duration::from_secs(seconds));
         let error = runner.list(&ListingCall {
             runner: &config.runners[0], root: "sample", end: Instant::now() + Duration::from_secs(3600),

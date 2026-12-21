@@ -38,7 +38,7 @@ impl Cargo<'_> {
         if kind != "unit" {
             return Ok(case.clone());
         }
-        let targets = self.package_targets(root)?;
+        let targets = self.package_targets(root, None)?;
         let kinds: Vec<&str> = targets.iter().filter(|t| t["name"] == *target).filter_map(super::build_cargo::harness_kind).collect();
         if kinds.contains(&"unit") || !kinds.contains(&"bin") {
             return Ok(case.clone());
@@ -69,15 +69,15 @@ impl Cargo<'_> {
 
     pub(super) fn target_source(&self, case: &TestCase) -> Result<Option<String>, String> {
         let TestKind::Cargo { root, kind, target, .. } = &case.kind else { return Ok(None) };
-        Ok(super::target_src::target_src(&self.package_targets(root)?, self.ctx.evaluator.top(), kind, target))
+        Ok(super::target_src::target_src(&self.package_targets(root, None)?, self.ctx.evaluator.top(), kind, target))
     }
 
-    pub(super) fn package_targets(&self, root: &str) -> Result<Vec<serde_json::Value>, String> {
+    pub(super) fn package_targets(&self, root: &str, end: Option<std::time::Instant>) -> Result<Vec<serde_json::Value>, String> {
         let manifest = self.ctx.evaluator.top().join(root).join("Cargo.toml");
         if !manifest.is_file() {
             return Ok(Vec::new());
         }
-        let metadata = self.workspace_meta(root)?;
+        let metadata = self.workspace_meta(root, end)?;
         Ok(metadata["packages"].as_array().into_iter().flatten()
             .find(|p| p["manifest_path"].as_str().map(Path::new) == Some(&manifest))
             .and_then(|p| p["targets"].as_array()).cloned().unwrap_or_default())

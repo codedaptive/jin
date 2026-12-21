@@ -52,7 +52,7 @@ impl Runner for Cargo<'_> {
             return Err(missing_dep_info(why.clone(), Vec::new()));
         }
         let top = ctx.evaluator.top();
-        let targets = self.package_targets(root).map_err(|e| pending(e, Vec::new()))?;
+        let targets = self.package_targets(root, Some(call.end)).map_err(|e| pending(e, Vec::new()))?;
         let mut rows = build.graph.clone();
         rows.extend(build.library.iter().cloned());
         let mut compiled: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
@@ -60,7 +60,7 @@ impl Runner for Cargo<'_> {
             let harness_start = rows.len();
             rows.extend(self.outputs.lock().unwrap_or_else(|e| e.into_inner()).harness(self, binary)?
                 .ok_or_else(|| pending(artifacts::Artifacts::missing_harness(binary), listed.tests.clone()))?);
-            let names = cargo_list(binary, &top.join(root)).map_err(|e| pending(e, listed.tests.clone()))?;
+            let names = cargo_list(binary, &top.join(root), Some(call.end)).map_err(|e| pending(e, listed.tests.clone()))?;
             let (kind, name) = target.split_once('/').unwrap_or_default();
             let source = target_src(&targets, top, kind, name).unwrap_or_else(|| {
                 cjin_cases::path_join(root, if kind == "test" { "tests" } else { "src" })
@@ -78,7 +78,7 @@ impl Runner for Cargo<'_> {
             }
             compiled.insert(target.clone(), files);
             rows.extend(read);
-            let mut record = self.harness_graph(&build, root, kind, name)
+            let mut record = self.harness_graph(&build, root, kind, name, Some(call.end))
                 .map_err(|e| pending(e, listed.tests.clone()))?;
             record.extend(build_level_rows(ctx, root));
             record.extend_from_slice(&rows[harness_start..]);
@@ -89,7 +89,7 @@ impl Runner for Cargo<'_> {
             }
         }
         if build.has_lib && !self.listing_only {
-            let doc = self.doc_build(root, &build, "listing-timeout").map_err(|e| pending(e, listed.tests.clone()))?;
+            let doc = self.doc_build(root, &build, "listing-timeout", Some(call.end)).map_err(|e| pending(e, listed.tests.clone()))?;
             let ids = doc.names.iter().map(|name| format!("{}:{root}/doc/lib::{name}", runner.name));
             if doc.unknown {
                 self.notes.lock().unwrap_or_else(|e| e.into_inner())

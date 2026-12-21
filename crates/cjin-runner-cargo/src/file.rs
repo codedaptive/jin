@@ -18,7 +18,7 @@ impl Cargo<'_> {
         self.prepare(root, &known)?;
         let build = self.build_with_dep_info(root, "build-timeout", None)?;
         let doc = if kind == "doc" {
-            Some(self.doc_build(root, &build, "build-timeout")?)
+            Some(self.doc_build(root, &build, "build-timeout", None)?)
         } else {
             None
         };
@@ -31,7 +31,7 @@ impl Cargo<'_> {
                 outputs.unknown.remove(&case.id);
             }
         }
-        let mut members = self.harness_graph(&build, root, kind, target)?;
+        let mut members = self.harness_graph(&build, root, kind, target, None)?;
         members.extend(build_level_rows(ctx, root));
         let (program, runs, cwd, env) = if let Some(DocBuild { env, names: doc_names, package, .. }) = doc {
             let manifest = ctx.evaluator.top().join(root).join("Cargo.toml").to_string_lossy().into_owned();
@@ -48,7 +48,7 @@ impl Cargo<'_> {
             let mut env = vec![("CARGO_MANIFEST_DIR".to_string(), dir.to_string_lossy().into_owned())];
             if cases.len() > 1 { env.push(("JIN_NAMED_READS".into(), "1".into())); }
             let listed = (names.len() > cjin_runner::NAMES_PER_LIST)
-                .then(|| super::cargo_list::cargo_list(&copy, &dir).ok().and_then(Result::ok))
+                .then(|| super::cargo_list::cargo_list(&copy, &dir, None).ok().and_then(Result::ok))
                 .flatten();
             let program = copy.to_string_lossy().into_owned();
             let runs = self.plan_runs(case, names, listed.as_deref(), &program, &env);

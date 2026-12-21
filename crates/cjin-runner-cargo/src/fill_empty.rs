@@ -10,7 +10,7 @@ use cjin_runner::{cache_choice, caches, is_ancestor};
 use std::{fs, io, path::Path};
 
 impl Cargo<'_> {
-    pub(super) fn fill_empty(&self, workspace: &Path, target: &Path, sha: &str) -> Result<Option<(String, Option<Sources>)>, String> {
+    pub(super) fn fill_empty(&self, workspace: &Path, target: &Path, sha: &str, end: Option<std::time::Instant>) -> Result<Option<(String, Option<Sources>)>, String> {
         let outputs = self.outputs.lock().unwrap_or_else(|e| e.into_inner());
         let top = self.ctx.evaluator.top();
         let Some((chosen, source, origin)) = (|| {
@@ -20,7 +20,7 @@ impl Cargo<'_> {
             }
             let dir = self.cache_dir(workspace);
             let names: Vec<_> = caches(&dir).into_iter().map(|(name, _)| name).collect();
-            let chosen = cache_choice(sha, &names, &|a, b| is_ancestor(top, a, b))?;
+            let chosen = cache_choice(sha, &names, &|a, b| is_ancestor(top, a, b, end))?;
             let source = dir.join(&chosen);
             let origin = Origin::read(&source).filter(|origin| origin.commit == chosen)?;
             Some((chosen, source, origin))

@@ -1,7 +1,7 @@
 use super::{home::Home, owner_home::OwnerHome, workspace_meta::workspace_of, Cargo};
 
 impl Cargo<'_> {
-    pub(super) fn home_of(&self, owner: &str) -> Result<Home, String> {
+    pub(super) fn home_of(&self, owner: &str, end: Option<std::time::Instant>) -> Result<Home, String> {
         let roots = self.ctx.config.runners.iter().filter(|runner| runner.kind == "cargo")
             .flat_map(|runner| &runner.roots).map(|root| root.path.as_str());
         if roots.clone().any(|root| root == owner) {
@@ -10,7 +10,7 @@ impl Cargo<'_> {
         let manifest = self.ctx.evaluator.top().join(owner).join("Cargo.toml");
         let mut first_error = None;
         for root in roots {
-            let meta = match self.workspace_meta(root) {
+            let meta = match self.workspace_meta(root, end) {
                 Ok(meta) => meta,
                 Err(error) => {
                     first_error.get_or_insert(error);

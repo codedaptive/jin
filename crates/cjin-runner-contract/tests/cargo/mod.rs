@@ -125,8 +125,8 @@ fn cargo_lists_and_runs_one_case() {
         let config = &ctx.config.runners[0];
         let cargo = Cargo::new(ctx);
         cargo.prebuild_cargo(&config.roots.iter().map(|r| r.path.clone()).collect::<Vec<_>>(), Instant::now() + Duration::from_secs(3600));
-        let meta = cargo.workspace_meta("sample").unwrap();
-        assert!(std::sync::Arc::ptr_eq(&meta, &cargo.workspace_meta("sample").unwrap()));
+        let meta = cargo.workspace_meta("sample", None).unwrap();
+        assert!(std::sync::Arc::ptr_eq(&meta, &cargo.workspace_meta("sample", None).unwrap()));
         let target = Path::new(meta["target_directory"].as_str().unwrap());
         assert_eq!(target.parent().unwrap(), ctx.state.join("cargo-work"));
         assert!(target.is_dir());
@@ -220,7 +220,7 @@ fn validated_copy_and_doctest_commands(ctx: Execution) {
     }
     let bytes = fs::read(copy).unwrap();
     let original = copy.file_name().unwrap().to_str().unwrap();
-    let meta = runner.workspace_meta("sample").unwrap();
+    let meta = runner.workspace_meta("sample", None).unwrap();
     let target = Path::new(meta["target_directory"].as_str().unwrap());
     assert_eq!(target.parent().unwrap(), ctx.state.join("cargo-work"));
     let built = find_binary(target, original).expect("compiled test in fixture target");
