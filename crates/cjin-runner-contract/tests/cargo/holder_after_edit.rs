@@ -25,7 +25,7 @@ fn holder_after_edit(row: &str, before: &str, after: &str, held: bool) {
         let store = store_memory::Memory::default();
         let ting = declaring(&[("it_works", FILE)]);
         let listed = Cargo::new(ctx).with_build_reads(&store).with_ting(&ting);
-        let found = listed.list(config, "sample").unwrap_or_else(|e| panic!("{row}: {e:?}"));
+        let found = listed.list(&crate::listing_call(config, "sample")).unwrap_or_else(|e| panic!("{row}: {e:?}"));
         assert!(found.tests.contains(&case.id), "{row}: {:?}", found.tests);
         assert_eq!(listed.file_of(&case).unwrap(), FILE, "{row}: listed placement");
         write(top, FILE, after);
@@ -68,7 +68,7 @@ fn a_holder_whose_line_is_removed_still_runs_its_tests() {
         let store = store_memory::Memory::default();
         let ting = declaring(&[("it_works", FILE)]);
         let listed = Cargo::new(ctx).with_build_reads(&store).with_ting(&ting);
-        let found = listed.list(config, "sample").unwrap();
+        let found = listed.list(&crate::listing_call(config, "sample")).unwrap();
         assert!(found.tests.contains(&case.id), "{:?}", found.tests);
         assert_eq!(listed.file_of(&case).unwrap(), FILE);
         assert!(cjin_runner::header_declaration(&fs::read(top.join(FILE)).unwrap()).is_some());

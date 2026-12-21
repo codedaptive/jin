@@ -38,7 +38,11 @@ fn a_swift_build_stopped_at_the_bound_leaves_the_listing_pending() {
     let ting = ting_fake::Fake::default();
     let runner = Swift::new(ctx, Some(&ting), 1);
     cjin_runner::bound_invocation(Instant::now() + Duration::from_secs(10));
-    match runner.list(&config, "app") {
+    match runner.list(&cjin_runner::ListingCall {
+        runner: &config,
+        root: "app",
+        end: std::time::Instant::now() + std::time::Duration::from_secs(3600),
+    }) {
         Err(ListingError::Pending { message, .. }) => {
             assert!(!message.starts_with("4:"), "{message}");
             assert!(message.contains("was stopped at the bound"), "{message}");

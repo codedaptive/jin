@@ -69,7 +69,7 @@ fn tracked_lock_is_passed_to_each_cargo_call() {
     let ctx = Execution { config: &config, evaluator: &evaluator, state: &dir, tracer: &tracer, tracked: &tracked, events: None };
     let runner = Cargo::new(ctx);
     runner.prebuild_cargo(&["sample".into()]);
-    let result = runner.list(&config.runners[0], "sample");
+    let result = runner.list(&crate::listing_call(&config.runners[0], "sample"));
     assert!(result.is_ok(), "{:?}", result.as_ref().err());
     let calls = fs::read_to_string(top.join("calls")).unwrap();
     let traced = tracer.calls.lock().unwrap();

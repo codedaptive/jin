@@ -22,11 +22,13 @@ pub fn deadline() -> Option<Instant> {
     INVOCATION_END.get().copied()
 }
 
-pub fn build_limit() -> (Duration, bool) {
+pub fn build_limit(end: Option<Instant>) -> (Duration, bool) {
     let build = in_force().1;
-    match INVOCATION_END.get() {
-        Some(end) if end.saturating_duration_since(Instant::now()) < build => (end.saturating_duration_since(Instant::now()), true),
-        _ => (build, false),
+    let now = Instant::now();
+    let limit = end.map_or(build, |end| build.min(end.saturating_duration_since(now)));
+    match deadline().map(|end| end.saturating_duration_since(now)) {
+        Some(remaining) if remaining < limit => (remaining, true),
+        _ => (limit, false),
     }
 }
 

@@ -90,7 +90,7 @@ fn cargo_listing_preserves_fatal_metadata_fault() {
         fs::write(&tool, "#!/bin/sh\nprintf '!'\n").unwrap();
         fs::set_permissions(&tool, fs::Permissions::from_mode(0o755)).unwrap();
         env::set_var("CARGO", &tool);
-        let error = match cargo.list(config, "sample") {
+        let error = match cargo.list(&crate::listing_call(config, "sample")) {
             Err(error) => error,
             Ok(_) => panic!("listing unexpectedly succeeded"),
         };

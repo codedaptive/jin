@@ -40,7 +40,7 @@ fn r82_a_test_is_listed_built_and_run_through_its_runner_roots_manifest_never_a_
     let runner = Swift::new(ctx, Some(&ting), 1);
     let id = "r:app/packages/libs/L/Tests/LTests/LTests.swift::LTests.LTests/testL";
     let narrowed = RunnerConfig { roots: vec!["app/packages/libs/L".into()], ..runner_config.clone() };
-    let found = runner.list(&narrowed, "app/packages/libs/L").unwrap_or_else(|e| panic!("{e:?}"));
+    let found = runner.list(&crate::listing_call(&narrowed, "app/packages/libs/L")).unwrap_or_else(|e| panic!("{e:?}"));
     assert_eq!(found.tests, [id]);
     let case = TestCase::parse(id, &runner_config).unwrap();
     runner.prepare(&[(case.clone(), Vec::new())], 1).unwrap();

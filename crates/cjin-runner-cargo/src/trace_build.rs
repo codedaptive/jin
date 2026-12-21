@@ -5,7 +5,7 @@ use std::path::Path;
 impl Cargo<'_> {
     pub(super) fn trace_build(&self, workspace: &Path, args: &[String], packages: &[String],
         keep: &[String], env: &[(String, String)], reason: &str) -> Result<(Traced, bool), String> {
-        let (limit, bounded) = cjin_runner::build_limit();
+        let (limit, bounded) = cjin_runner::build_limit(None);
         if cjin_runner::stop_requested() {
             return Err(cjin_runner::told_to_stop("the Cargo build"));
         }

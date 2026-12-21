@@ -1,7 +1,6 @@
-//! A runner with a known inventory and one result per case.
-use cjin_cases::{RunnerConfig, TestCase};
+use cjin_cases::TestCase;
 use cjin_rows::Row;
-use cjin_runner::{Discovery, ListingError, RunError, Runner, TestRun};
+use cjin_runner::{Discovery, ListingCall, ListingError, RunError, Runner, TestRun};
 use std::collections::BTreeMap;
 #[derive(Default)]
 pub struct Fake {
@@ -14,7 +13,7 @@ pub struct Fake {
     pub built_from: BTreeMap<(String, String), bool>,
 }
 impl Runner for Fake {
-    fn list(&self, _runner: &RunnerConfig, _root: &str) -> Result<Discovery, ListingError> {
+    fn list(&self, _call: &ListingCall) -> Result<Discovery, ListingError> {
         if let Some(error) = &self.listing_error {
             return Err(error.clone());
         }

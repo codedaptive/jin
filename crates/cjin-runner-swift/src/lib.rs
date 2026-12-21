@@ -61,7 +61,7 @@ pub use results::{filter, testing, xctest, End, Ended};
 use cjin_cases::{path_within, RunnerConfig, TestCase};
 use cjin_execution::Execution;
 use cjin_rows::{Row, WT};
-use cjin_runner::{Discovery, ListingError, RunError, Runner, TestRun};
+use cjin_runner::{Discovery, ListingCall, ListingError, RunError, Runner, TestRun};
 use cjin_ting::{Declaration, Ting, TingError};
 use once::once;
 use std::collections::{BTreeMap, BTreeSet};
@@ -275,7 +275,8 @@ fn shown(root: &str) -> &str {
 impl Runner for Swift<'_> {
     fn ting_not_ready(&self) -> Option<TingError> { self.ting_failed.get().cloned() }
 
-    fn list(&self, runner: &RunnerConfig, root: &str) -> Result<Discovery, ListingError> {
+    fn list(&self, call: &ListingCall) -> Result<Discovery, ListingError> {
+        let (runner, root) = (call.runner, call.root);
         let swift = self.swift(Some(runner));
         let package = self.drop_stale_listing(&swift, self.package(runner, root)?)?;
         let all_tests: Vec<&Target> = package.targets.iter().filter(|t| t.test).collect();

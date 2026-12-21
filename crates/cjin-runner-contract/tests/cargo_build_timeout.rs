@@ -33,7 +33,11 @@ fn traced_build_distinguishes_listing_deadline_from_invocation_bound() {
             if bounded {
                 cjin_runner::bound_invocation(Instant::now());
             }
-            let error = cargo.list(&ctx.config.runners[0], "sample").err().unwrap();
+            let error = cargo.list(&cjin_runner::ListingCall {
+                runner: &ctx.config.runners[0],
+                root: "sample",
+                end: std::time::Instant::now() + std::time::Duration::from_secs(3600),
+            }).err().unwrap();
             let started: Vec<_> = tracer.calls.lock().unwrap().iter().map(|call| call.args[0].clone()).collect();
             assert_eq!(started, if bounded { Vec::<String>::new() } else { vec!["build".to_string()] }, "bounded={bounded}");
             match error {

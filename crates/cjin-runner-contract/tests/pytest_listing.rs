@@ -2,12 +2,17 @@
 #[path = "python/fixture.rs"]
 mod fixture;
 
-use cjin_cases::TestCase;
+use cjin_cases::{RunnerConfig, TestCase};
 use cjin_execution::Execution;
-use cjin_runner::{ListingError, Runner};
+use cjin_runner::{ListingCall, ListingError, Runner};
 use cjin_runner_pytest::Pytest;
 use fixture::fixture;
+use std::time::{Duration, Instant};
 use tracer_fake::Fake;
+
+fn listing<'a>(runner: &'a RunnerConfig, root: &'a str) -> ListingCall<'a> {
+    ListingCall { runner, root, end: Instant::now() + Duration::from_secs(3600) }
+}
 
 #[test]
 fn list_returns_tests_and_untracked_import_row() {
@@ -15,7 +20,7 @@ fn list_returns_tests_and_untracked_import_row() {
         let top = ctx.evaluator.top();
         std::fs::write(top.join("sample/test_ok.py"), "import local_helper\ndef test_ok(): assert local_helper.X == 1\n").unwrap();
         std::fs::write(top.join("sample/local_helper.py"), "X = 1\n").unwrap();
-        let found = Pytest::new(ctx).list(&ctx.config.runners[0], "sample").unwrap();
+        let found = Pytest::new(ctx).list(&listing(&ctx.config.runners[0], "sample")).unwrap();
         assert_eq!(found.tests, ["r:sample/test_ok.py::test_ok"]);
         assert_eq!(found.rows.iter().filter(|row| row.kind == cjin_rows::WT && row.name == "sample/local_helper.py").count(), 1, "{:?}", found.rows);
     });
@@ -51,7 +56,7 @@ fn list_obeys_pytest_collection_rules_for_root_and_picked_files() {
         ];
         let mut failures = Vec::new();
         for (root, expected) in cases {
-            match runner.list(config, root) {
+            match runner.list(&listing(config, root)) {
                 Ok(discovery) if discovery.tests == *expected => {}
                 Ok(discovery) => failures.push(format!("{root}: expected {expected:?}, got {:?}", discovery.tests)),
                 Err(error) => failures.push(format!("{root}: expected {expected:?}, got {error:?}")),
@@ -83,7 +88,7 @@ fn list_reports_missing_tools() {
             }
             let mut config = ctx.config.runners[0].clone();
             config.program = Some(program.into());
-            let result = Pytest::new(ctx).list(&config, "sample");
+            let result = Pytest::new(ctx).list(&listing(&config, "sample"));
             let matched = match (&result, expected) {
                 (Err(ListingError::Fatal(message)), Some(expected)) => message == expected,
                 (Err(ListingError::Pending { .. }), None) => true,
@@ -111,7 +116,7 @@ fn list_collected_keeps_untraced_listing_and_covers_the_repository() {
             ..Default::default()
         }]);
         let runner = Pytest::new(Execution { tracer: &fake, ..ctx });
-        let (found, uncollected) = runner.list_collected(&ctx.config.runners[0], "sample").unwrap();
+        let (found, uncollected) = runner.list_collected(&listing(&ctx.config.runners[0], "sample")).unwrap();
         assert_eq!(found.tests, ["r:sample/test_a.py::test_one"]);
         assert!(uncollected.is_empty());
         for (kind, name) in [(cjin_rows::WT, "sample/test_a.py"), (cjin_rows::WT, "docs/b.md"),
@@ -140,7 +145,7 @@ fn list_collected_names_the_tracer_fault_on_listing_errors() {
                 ..Default::default()
             }]);
             let runner = Pytest::new(Execution { tracer: &fake, ..ctx });
-            let error = runner.list_collected(&ctx.config.runners[0], "sample").err();
+            let error = runner.list_collected(&listing(&ctx.config.runners[0], "sample")).err();
             if !matches!((&error, fatal), (Some(ListingError::Pending { .. }), false) | (Some(ListingError::Fatal(_)), true)) {
                 failed.push(format!("{label}: unexpected listing error: {error:?}"));
             }
@@ -158,11 +163,11 @@ fn list_reports_listing_deadline_when_unbounded() {
             code: None, over_limit: true, why: "passed its deadline".into(), ..Default::default()
         }]);
         let config = &ctx.config.runners[0];
-        let error = Pytest::new(Execution { tracer: &fake, ..ctx }).list(config, "sample").err().expect("listing should fail");
-        let message = match error {
-            ListingError::Pending { message, .. } | ListingError::Fatal(message) => message,
-        };
-        assert!(message.contains("Listing sample failed (passed its deadline)"), "{message}");
+        let error = Pytest::new(Execution { tracer: &fake, ..ctx }).list(&listing(config, "sample")).err().expect("listing should fail");
+        let ListingError::Fatal(message) = error else { panic!("expected Fatal, got {error:?}") };
+        assert!(message.starts_with("4:Listing sample was stopped at the "), "{message}");
+        assert!(message.contains("listing-timeout"), "{message}");
+        assert!(!cjin_runner::at_bound(&message), "{message}");
     });
 }
 
@@ -180,7 +185,7 @@ fn list_collected_keeps_good_tests_and_reports_broken_files() {
             ("sample/test_broken.py", &[]),
         ];
         for (root, expected) in rows {
-            let (discovery, uncollected) = runner.list_collected(config, root).unwrap();
+            let (discovery, uncollected) = runner.list_collected(&listing(config, root)).unwrap();
             assert_eq!(discovery.tests, *expected, "{root}");
             assert_eq!(uncollected.len(), 1, "{root}");
             assert_eq!(uncollected[0].path, "sample/test_broken.py", "{root}");
@@ -189,7 +194,7 @@ fn list_collected_keeps_good_tests_and_reports_broken_files() {
         let case = TestCase::parse("r:sample/test_ok.py::test_ok", config).unwrap();
         let result = runner.run(&case).unwrap();
         assert_eq!(result.outcome, "pass", "{}\n{}", result.why, result.output);
-        match runner.list(config, "sample") {
+        match runner.list(&listing(config, "sample")) {
             Err(ListingError::Pending { message, .. }) => assert!(message.contains("sample/test_broken.py"), "{message}"),
             Err(error) => panic!("expected Pending, got {error:?}"),
             Ok(discovery) => panic!("expected Pending, got {:?}", discovery.tests),

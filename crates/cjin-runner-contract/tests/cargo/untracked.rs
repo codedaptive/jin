@@ -34,7 +34,7 @@ fn check_dependency(extra: &[&str], input: &str, rounds: usize, sources: impl Fn
         for round in 1..=rounds {
             let cargo = Cargo::new(ctx).with_build_reads(&store);
             cargo.prebuild_cargo(&["sample/app".into()]);
-            let found = cargo.list(config, "sample/app").unwrap_or_else(|e| panic!("round {round}: {e:?}"));
+            let found = cargo.list(&crate::listing_call(config, "sample/app")).unwrap_or_else(|e| panic!("round {round}: {e:?}"));
             assert!(found.tests.iter().any(|test| test == id), "round {round}: {:?}", found.tests);
             assert!(found.rows.iter().any(|row| row.kind == WT && row.name == input), "round {round}: {:?}", found.rows);
             let fresh = Cargo::new(ctx).with_build_reads(&store);
@@ -142,7 +142,7 @@ fn a_held_prior_names_its_reader_without_a_rebuild() {
 
         fs::remove_file(top.join("sample/Package.resolved")).unwrap();
         cargo.prebuild_cargo(&["sample/app".into()]);
-        let found = cargo.list(config, "sample/app").unwrap();
+        let found = cargo.list(&crate::listing_call(config, "sample/app")).unwrap();
         let app = TestCase::parse("r:sample/app/unit/app::t", config).unwrap();
         let run = cargo.run(&app).unwrap();
         assert_passed(&run);
@@ -185,7 +185,7 @@ fn untracked_build_reads_are_scoped_to_the_package() {
             ("sample/a", "r:sample/a/unit/a::t", false),
             ("sample/b", "r:sample/b/unit/b::t", true),
         ] {
-            let found = cargo.list(config, root).unwrap_or_else(|e| panic!("{root}: {e:?}"));
+            let found = cargo.list(&crate::listing_call(config, root)).unwrap_or_else(|e| panic!("{root}: {e:?}"));
             assert!(found.tests.iter().any(|test| test == id), "{root}: {:?}", found.tests);
             assert_eq!(found.rows.iter().any(|row| row.kind == WT && row.name == "sample/b/local"), has_local, "{root}: {:?}", found.rows);
         }

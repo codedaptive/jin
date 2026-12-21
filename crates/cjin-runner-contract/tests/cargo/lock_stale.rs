@@ -14,7 +14,7 @@ fn tracked_lock(deleted: bool) {
         let lock = top.join("sample/Cargo.lock");
         let bytes = b"version = 4\n\n[[package]]\nname = \"sample\"\nversion = \"0.1.0\"\n";
         if !deleted { fs::write(&lock, bytes).unwrap(); }
-        let result = Cargo::new(ctx).list(&ctx.config.runners[0], "sample");
+        let result = Cargo::new(ctx).list(&crate::listing_call(&ctx.config.runners[0], "sample"));
         let text = match result {
             Err(cjin_runner::ListingError::Fatal(text)) => text,
             Err(other) => panic!("expected the lock-stale fault: {other:?}"),

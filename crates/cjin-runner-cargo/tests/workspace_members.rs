@@ -125,7 +125,11 @@ fn workspace_members_listing() {
         }).listing_only();
         let mut actual = Vec::new();
         for root in package_roots(&top, &roots).unwrap() {
-            actual.extend(cargo.list(&config.runners[0], &root).unwrap().tests);
+            actual.extend(cargo.list(&cjin_runner::ListingCall {
+                runner: &config.runners[0],
+                root: &root,
+                end: std::time::Instant::now() + std::time::Duration::from_secs(3600),
+            }).unwrap().tests);
         }
         actual.sort();
         if actual != expected {

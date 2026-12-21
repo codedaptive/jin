@@ -133,7 +133,7 @@ esac"#));
         let runner = Cargo::new(ctx);
         let runner = if traced { runner.with_build_reads(&store) } else { runner };
         if listing {
-            match runner.list(&config.runners[0], "a") {
+            match runner.list(&crate::listing_call(&config.runners[0], "a")) {
                 Err(cjin_runner::ListingError::Fatal(message)) => {
                     if !message.starts_with(prefix) { failures.push(format!("{name}: expected {prefix:?}, got {message:?}")); }
                 }

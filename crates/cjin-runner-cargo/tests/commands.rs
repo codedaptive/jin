@@ -110,7 +110,7 @@ esac"#,
     };
     let runner = Cargo::new(ctx);
     runner.prebuild_cargo(&["a".into()]);
-    let found = runner.list(&config.runners[0], "a").unwrap();
+    let found = runner.list(&crate::listing_call(&config.runners[0], "a")).unwrap();
     assert_eq!(found.tests, ["r:a/unit/sample::one", "r:a/doc/lib::src/lib.rs - (line 1)", "r:a/doc/lib::src/lib.rs - (line 11)"]);
     assert_eq!(found.ignored, ["r:a/unit/sample::skipped"]);
     assert!(found.rows.contains(&evaluator.now(WT, "a/src/lib.rs")));
@@ -145,4 +145,12 @@ esac"#,
             format!("build --profile test --tests --bins --examples --keep-going --message-format=json --manifest-path {path} -p b"),
         ]
     );
+}
+
+fn listing_call<'a>(runner: &'a cjin_cases::RunnerConfig, root: &'a str) -> cjin_runner::ListingCall<'a> {
+    cjin_runner::ListingCall {
+        runner,
+        root,
+        end: std::time::Instant::now() + std::time::Duration::from_secs(3600),
+    }
 }

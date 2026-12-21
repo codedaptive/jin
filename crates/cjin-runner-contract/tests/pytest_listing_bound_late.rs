@@ -3,7 +3,7 @@
 mod fixture;
 
 use cjin_execution::Execution;
-use cjin_runner::{ListingError, Runner};
+use cjin_runner::{ListingCall, ListingError, Runner};
 use cjin_runner_pytest::Pytest;
 use std::time::{Duration, Instant};
 use tracer_fake::Fake;
@@ -17,11 +17,10 @@ fn list_reports_own_build_limit_when_invocation_bound_is_later() {
             code: None, over_limit: true, why: "passed its deadline".into(), ..Default::default()
         }]);
         let config = &ctx.config.runners[0];
-        let error = Pytest::new(Execution { tracer: &fake, ..ctx }).list(config, "sample").err().expect("listing should fail");
-        let message = match error {
-            ListingError::Pending { message, .. } | ListingError::Fatal(message) => message,
-        };
-        assert!(message.contains("Listing sample failed (passed its deadline)"), "{message}");
+        let error = Pytest::new(Execution { tracer: &fake, ..ctx }).list(&ListingCall { runner: config, root: "sample", end: Instant::now() + Duration::from_secs(3600) }).err().expect("listing should fail");
+        let ListingError::Fatal(message) = error else { panic!("expected Fatal, got {error:?}") };
+        assert!(message.starts_with("4:Listing sample was stopped at the 120 s deadline"), "{message}");
+        assert!(message.contains("listing-timeout"), "{message}");
         assert!(!message.contains("was stopped at the bound"), "{message}");
     });
 }

@@ -111,7 +111,11 @@ fn doc_gap(persistent: bool) {
         let tracer = Gap { persistent, builds: Mutex::new(Vec::new()) };
         let ctx = Execution { tracer: &tracer, ..ctx };
         let runner = Cargo::new(ctx).with_build_reads(&store).with_base(Some(sha.clone()));
-        let listing = runner.list(&config.runners[0], "one").unwrap();
+        let listing = runner.list(&cjin_runner::ListingCall {
+            runner: &config.runners[0],
+            root: "one",
+            end: std::time::Instant::now() + std::time::Duration::from_secs(3600),
+        }).unwrap();
         let cases: Vec<_> = listing.tests.iter().map(|id| TestCase::parse(id, &config.runners[0]).unwrap()).collect();
         let doc = cases.iter().find(|case| matches!(&case.kind, TestKind::Cargo { kind, .. } if kind == "doc")).unwrap();
         let harness = cases.iter().find(|case| matches!(&case.kind, TestKind::Cargo { kind, .. } if kind != "doc")).unwrap();

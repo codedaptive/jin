@@ -12,7 +12,7 @@ mod holding_root_tests;
 use collection::collection;
 use failed::Failed;
 use holding_root::holding_root;
-use cjin_cases::{RunnerConfig, TestCase, TestKind};
+use cjin_cases::{TestCase, TestKind};
 use cjin_execution::{begin, execute, Command, Execution};
 mod node_selection;
 mod scans;
@@ -34,24 +34,24 @@ mod pytest_bridge;
 pub use pytest::Pytest;
 pub use pytest_bridge::Pytest;
 use cjin_rows::{session, DECL};
-use cjin_runner::{Discovery, ListingError, RunError, Runner, TestRun, Uncollected};
+use cjin_runner::{Discovery, ListingCall, ListingError, RunError, Runner, TestRun, Uncollected};
 pub const SCAN_WRITER: &str = include_str!("writer.py");
 
 impl Runner for Pytest<'_> {
-    fn list(&self, runner: &RunnerConfig, root: &str) -> Result<Discovery, ListingError> {
-        let (discovery, uncollected) = self.list_collected(runner, root)?;
+    fn list(&self, call: &ListingCall) -> Result<Discovery, ListingError> {
+        let (discovery, uncollected) = self.list_collected(call)?;
         if uncollected.is_empty() {
             return Ok(discovery);
         }
+        let root = call.root;
         let message = uncollected.into_iter().map(|file| {
             format!("Listing {root}: pytest could not collect {}:\n{}", file.path, file.output)
         }).collect::<Vec<_>>().join("\n");
         Err(ListingError::Pending { message, tracer_fault: false, tests: discovery.tests })
     }
 
-    fn list_collected(
-        &self, runner: &RunnerConfig, root: &str,
-    ) -> Result<(Discovery, Vec<Uncollected>), ListingError> {
+    fn list_collected(&self, call: &ListingCall) -> Result<(Discovery, Vec<Uncollected>), ListingError> {
+        let (runner, root) = (call.runner, call.root);
         let ctx = &self.ctx;
         let python = runner.program.clone().unwrap_or_else(|| "python3".to_string());
         let roots = ctx.config.runner(&runner.name).map_or(&[][..], |r| r.roots.as_slice());
@@ -64,7 +64,14 @@ impl Runner for Pytest<'_> {
         let env = python_env(ctx);
         let carried: Vec<_> = ctx.config.caller_env.iter()
             .map(|key| ctx.evaluator.now(cjin_rows::ENV, key)).collect();
-        let (limit, bounded) = cjin_runner::build_limit();
+        let (limit, bounded) = cjin_runner::build_limit(Some(call.end));
+        let timeout = || cjin_runner::stopped_text(&format!("Listing {root}"), limit, bounded, "listing-timeout").into();
+        if cjin_runner::stop_requested() {
+            return Err(cjin_runner::told_to_stop(&format!("Listing {root}")).into());
+        }
+        if limit.is_zero() {
+            return Err(timeout());
+        }
         let mut run = ctx.tracer.trace(&python, &args, ctx.evaluator.top(),
             &session::inherited(&ctx.config.caller_env, true), &env, limit);
         let untraced = cjin_execution::take_untraced(&mut run.unseen);
@@ -76,8 +83,8 @@ impl Runner for Pytest<'_> {
         if cjin_runner::stop_requested() {
             return Err(cjin_runner::told_to_stop(&format!("Listing {root}")).into());
         }
-        if run.over_limit && bounded {
-            return Err(cjin_runner::stopped_text(&format!("Listing {root}"), limit, true, "listing-timeout").into());
+        if run.over_limit {
+            return Err(timeout());
         }
         if let Some(fault) = tool_missing::tool_missing(run.not_installed, &run.output, &python) {
             return Err(ListingError::Fatal(fault));

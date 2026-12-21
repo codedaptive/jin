@@ -58,13 +58,13 @@ fn one_swift_instance_lists_file_roots_of_one_target_once() {
     let runner = Swift::new(ctx, Some(&ting), 1);
     let root_a = "app/Tests/ATests/A.swift";
     let id_a = "r:app/Tests/ATests/A.swift::ATests.ATests/testA";
-    let first = runner.list(&runner_config, root_a).unwrap();
+    let first = runner.list(&crate::listing_call(&runner_config, root_a)).unwrap();
     assert_eq!(first.tests, [id_a]);
     for (root, expected) in [
         ("app/Tests/ATests/B.swift", "r:app/Tests/ATests/B.swift::ATests.ATests/testB"),
         ("app/Tests/ATests/C.swift", "r:app/Tests/ATests/C.swift::ATests.ATests/testC"),
     ] {
-        assert_eq!(runner.list(&runner_config, root).unwrap().tests, [expected]);
+        assert_eq!(runner.list(&crate::listing_call(&runner_config, root)).unwrap().tests, [expected]);
     }
     let calls = || (
         fs::read_to_string(&log).unwrap().lines().filter(|line| line.contains(" test list")).count(),
@@ -75,7 +75,7 @@ fn one_swift_instance_lists_file_roots_of_one_target_once() {
     runner.prepare(&[], 1).unwrap();
     let case = TestCase::parse(id_a, &runner_config).unwrap();
     assert!(runner.run_file(&[&case]).is_ok());
-    assert_eq!(runner.list(&runner_config, root_a).unwrap().tests, [id_a]);
+    assert_eq!(runner.list(&crate::listing_call(&runner_config, root_a)).unwrap().tests, [id_a]);
     assert_eq!(calls(), (1, 1));
     assert_eq!(builds(), 1);
 
@@ -85,7 +85,7 @@ fn one_swift_instance_lists_file_roots_of_one_target_once() {
     let runs = runner.run_file(&[&case]);
     assert_eq!(builds(), 2);
     assert_eq!(runs.unwrap()[0].outcome, "pass");
-    let fresh = runner.list(&runner_config, root_a).unwrap();
+    let fresh = runner.list(&crate::listing_call(&runner_config, root_a)).unwrap();
     assert_eq!(fresh.tests, [id_a]);
     assert_ne!(fresh.rows, first.rows);
     assert_ne!(fresh.rows.iter().find(|row| row.name == root_a).unwrap().hash,
@@ -114,7 +114,7 @@ fn a_changed_file_during_a_run_is_built_again_for_the_next_run() {
     let ting = CountingTing::default();
     let runner = Swift::new(ctx, Some(&ting), 1);
     let id = "r:app/Tests/ATests/A.swift::ATests.ATests/testA";
-    assert_eq!(runner.list(&runner_config, root).unwrap().tests, [id]);
+    assert_eq!(runner.list(&crate::listing_call(&runner_config, root)).unwrap().tests, [id]);
     let case = TestCase::parse(id, &runner_config).unwrap();
     let builds = || fs::read_to_string(&log).unwrap().lines().filter(|line| line.contains(" build --build-tests")).count();
     assert!(matches!(runner.run_file(&[&case]), Err(RunError::Pending { tree_changed: true, .. })));
@@ -148,14 +148,14 @@ fn one_swift_instance_lists_afresh_when_another_targets_file_changes() {
     let ting = CountingTing::default();
     let runner = Swift::new(ctx, Some(&ting), 1);
     let calls = |command: &str| fs::read_to_string(&log).unwrap().lines().filter(|line| line.contains(command)).count();
-    let first = runner.list(&runner_config, root_a).unwrap();
+    let first = runner.list(&crate::listing_call(&runner_config, root_a)).unwrap();
     assert_eq!(first.tests, ["r:app/Tests/ATests/A.swift::ATests.ATests/testA"]);
     assert!(!first.rows.iter().any(|row| row.name == root_b));
     assert_eq!((calls(" test list"), ting.calls.load(Ordering::SeqCst)), (1, 1));
 
     fs::write(top.join(root_b), "changed test B\n").unwrap();
     ctx.evaluator.forget();
-    let second = runner.list(&runner_config, root_b).unwrap();
+    let second = runner.list(&crate::listing_call(&runner_config, root_b)).unwrap();
     assert_eq!(second.tests, ["r:app/Tests/BTests/B.swift::BTests.BTests/testB"]);
     assert!(!second.rows.iter().any(|row| row.name == root_a));
     assert_eq!((calls(" test list"), ting.calls.load(Ordering::SeqCst)), (2, 2));
@@ -163,7 +163,7 @@ fn one_swift_instance_lists_afresh_when_another_targets_file_changes() {
 
     fs::write(top.join("app/Package.swift"), "changed package\n").unwrap();
     ctx.evaluator.forget();
-    assert_eq!(runner.list(&runner_config, root_a).unwrap().tests, ["r:app/Tests/ATests/A.swift::ATests.ATests/testA"]);
+    assert_eq!(runner.list(&crate::listing_call(&runner_config, root_a)).unwrap().tests, ["r:app/Tests/ATests/A.swift::ATests.ATests/testA"]);
     assert_eq!((calls(" test list"), ting.calls.load(Ordering::SeqCst)), (3, 3));
     assert_eq!(calls(" dump-package"), 3);
 }

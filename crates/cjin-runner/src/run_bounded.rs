@@ -3,7 +3,7 @@ use std::process::{Command, Stdio};
 
 pub fn run_bounded(command: &mut Command) -> Result<Ended, String> {
     let program = command.get_program().to_string_lossy().into_owned();
-    let (limit, bounded) = crate::build_limit();
+    let (limit, bounded) = crate::build_limit(None);
     if let Some(ended) = Ended::too_late(limit, bounded) {
         return Ok(ended);
     }

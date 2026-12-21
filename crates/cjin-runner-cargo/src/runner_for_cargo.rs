@@ -1,7 +1,6 @@
 use super::{artifacts, build_level_rows, cargo_list::cargo_list, rows_from_dep_info, Cargo, RunError, TestCase, TestKind, TestRun, WT};
 use super::{binary_listings::BinaryListings, listing_untracked::listing_untracked, target_src::target_src};
-use cjin_cases::RunnerConfig;
-use cjin_runner::{Discovery, ListingError, Runner, Uncollected};
+use cjin_runner::{Discovery, ListingCall, ListingError, Runner, Uncollected};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::Ordering;
 
@@ -26,20 +25,20 @@ impl Runner for Cargo<'_> {
         Cargo::is_test_module(self, file)
     }
 
-    fn list(&self, runner: &RunnerConfig, root: &str) -> Result<Discovery, ListingError> {
-        let (discovery, uncollected) = self.list_collected(runner, root)?;
+    fn list(&self, call: &ListingCall) -> Result<Discovery, ListingError> {
+        let (discovery, uncollected) = self.list_collected(call)?;
         if uncollected.is_empty() {
             return Ok(discovery);
         }
+        let root = call.root;
         let message = uncollected.into_iter().map(|u| {
             format!("Listing {root}: cargo could not list {}:\n{}", u.path, u.output)
         }).collect::<Vec<_>>().join("\n");
         Err(ListingError::Pending { message, tracer_fault: false, tests: discovery.tests })
     }
 
-    fn list_collected(
-        &self, runner: &RunnerConfig, root: &str,
-    ) -> Result<(Discovery, Vec<Uncollected>), ListingError> {
+    fn list_collected(&self, call: &ListingCall) -> Result<(Discovery, Vec<Uncollected>), ListingError> {
+        let (runner, root) = (call.runner, call.root);
         let ctx = &self.ctx;
         let build = self.build_with_dep_info(root, "listing-timeout")?;
         let mut listed = BinaryListings::default();

@@ -19,7 +19,7 @@ fn two_tests_of_one_name_in_one_harness_are_never_placed_by_the_name() {
         let tracked = sample_files(top);
         let ting = declaring(&[("it_works", "sample/src/a.rs")]);
         let cargo = Cargo::new(Execution { tracked: &tracked, ..ctx }).with_ting(&ting);
-        let found = cargo.list(config, "sample").unwrap_or_else(|e| panic!("{e:?}"));
+        let found = cargo.list(&crate::listing_call(config, "sample")).unwrap_or_else(|e| panic!("{e:?}"));
         let (a, b) = ("r:sample/unit/sample::a::tests::it_works", "r:sample/unit/sample::b::tests::it_works");
         assert!(found.tests.iter().any(|t| t == a) && found.tests.iter().any(|t| t == b), "{:?}", found.tests);
         assert_eq!(file_of(&cargo, config, a), "sample/src/a.rs");
@@ -42,7 +42,7 @@ fn a_test_module_of_any_name_is_known_when_tests_are_only_listed() {
         let listed = |modules: &[&str], code: &[&str]| {
             let tracked = sample_files(top);
             let cargo = Cargo::new(Execution { tracked: &tracked, ..ctx }).listing_only().with_ting(&ting);
-            cargo.list(config, "sample").unwrap_or_else(|e| panic!("{e:?}"));
+            cargo.list(&crate::listing_call(config, "sample")).unwrap_or_else(|e| panic!("{e:?}"));
             for module in modules {
                 assert!(cargo.is_test_module(module), "{module} holds a test module alone, yet is not known as one");
             }
@@ -72,7 +72,7 @@ fn a_program_test_stored_under_its_old_id_is_placed_and_run_as_the_programs() {
         let tracked = sample_files(top);
         let ting = declaring(&[("in_lib", "sample/src/lib.rs"), ("in_tool", "sample/src/bin/tool.rs")]);
         let cargo = Cargo::new(Execution { tracked: &tracked, ..ctx }).with_ting(&ting);
-        let found = cargo.list(config, "sample").unwrap_or_else(|e| panic!("{e:?}"));
+        let found = cargo.list(&crate::listing_call(config, "sample")).unwrap_or_else(|e| panic!("{e:?}"));
         assert!(found.tests.iter().any(|t| t == "r:sample/bin/tool::in_tool"), "{:?}", found.tests);
         let old = "r:sample/unit/tool::in_tool";
         assert_eq!(file_of(&cargo, config, old), "sample/src/bin/tool.rs", "a program's test under its old id was misplaced");
