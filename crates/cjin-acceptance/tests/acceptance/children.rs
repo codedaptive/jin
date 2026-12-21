@@ -21,6 +21,8 @@ def test_nested(tmp_path):
         "case \"$1\" in\n"
         "--version) echo '1.0.1 (stand-in)' ;;\n"
         "tests) echo '{{\"tests\":[{{\"path\":\"tests/test_inner.py\",\"level\":\"zut\"}}]}}' ;;\n"
+        "status) echo '{{\"initialized\":true,\"version\":\"1.0.1\",\"rebuildInProgress\":false,\"index\":{{\"state\":\"complete\",\"reindexRecommended\":false,\"filesNeedingReindex\":0}},\"pendingChanges\":{{\"added\":0,\"modified\":0,\"removed\":0}}}}' ;;\n"
+        "checkpoint) echo '{{\"fresh\":true,\"pending\":0}}' ;;\n"
         "*) cat >/dev/null; echo '{{\"affectedTests\":[],\"completeness\":{{\"complete\":true,\"reasons\":[]}}}}' ;;\n"
         "esac\n")
     ting.chmod(0o755)
