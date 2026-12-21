@@ -31,6 +31,7 @@ mod run;
 mod start_sync;
 mod status;
 mod status_gap;
+mod status_work;
 mod status_in_flight;
 mod status_keys;
 mod status_read;

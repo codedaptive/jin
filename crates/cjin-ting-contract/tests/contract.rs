@@ -149,6 +149,8 @@ JSON"#,
         let cli = if question == "missing" { CliTing::new(dir.path().join("absent"), dir.path()) } else { script(dir.path(), body) };
         let cli = if matches!(reason, NotReady::Silent(_)) {
             cli.with_ready_bound(Duration::from_secs(1)).with_question_bound(Duration::from_secs(1))
+        } else if name == "incomplete-listing" {
+            cli.with_question_bound(Duration::from_secs(1))
         } else {
             cli
         };
