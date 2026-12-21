@@ -11,6 +11,131 @@ fn budgeted(limit: Duration, check: impl Fn(&dyn Store, Deadline)) {
     check(&db, deadline);
 }
 
+#[test]
+fn hotfix_stop_read_budget_passed_reports_only_a_budget_latch() {
+    for case in ["fresh", "budget", "save"] {
+        budgeted(Duration::ZERO, |store, _| {
+            match case {
+                "budget" => {
+                    let error = store.rows_of("a", "k").unwrap_err();
+                    assert!(Unusable::of(&error).is_some());
+                }
+                "save" => {
+                    store.start_call(1, 1).unwrap();
+                    let error = store.rows_of("a", "k").unwrap_err();
+                    assert_eq!(Unusable::of(&error).map(|u| u.reason), Some("start_call: a save ran past its 0 s bound".into()));
+                }
+                _ => {}
+            }
+            assert_eq!(store.read_budget_passed(), case == "budget", "{case}");
+        });
+    }
+}
+
+#[test]
+fn hotfix_stop_read_budget_passed_is_false_after_database_faults() {
+    for case in ["open", "query"] {
+        let dir = tempfile::tempdir().unwrap();
+        let db = open_store(dir.path(), "proof", Write).unwrap();
+        let path = store_path(dir.path(), "proof");
+        if case == "open" {
+            std::fs::remove_file(&path).unwrap();
+            for suffix in ["-wal", "-shm"] {
+                let mut sidecar = path.clone().into_os_string();
+                sidecar.push(suffix);
+                if let Err(error) = std::fs::remove_file(sidecar) {
+                    assert_eq!(error.kind(), std::io::ErrorKind::NotFound);
+                }
+            }
+        } else {
+            Connection::open(&path).unwrap().execute_batch("DROP TABLE registration_rows").unwrap();
+        }
+        let error = db.rows_of("a", "k").unwrap_err();
+        assert!(Unusable::of(&error).is_some(), "{case}: {error}");
+        assert!(!db.read_budget_passed(), "{case}");
+    }
+}
+
+#[test]
+fn hotfix_stop_read_window_replaces_only_a_budget_latch() {
+    let hour = Duration::from_secs(3600);
+    let start = Instant::now().checked_sub(hour).expect("the clock reaches one hour back");
+    for total in [hour, Duration::ZERO] {
+        budgeted(hour, |store, deadline| {
+            store.save_run(&run("k", "pass", &[])).unwrap();
+            assert!(store.rows_of("a", "k").is_ok());
+            deadline.spend(start);
+            assert!(Unusable::of(&store.rows_of("a", "k").unwrap_err()).is_some());
+            assert!(store.read_window(total));
+            assert!(!store.read_budget_passed());
+            if total == Duration::ZERO {
+                assert!(Unusable::of(&store.rows_of("a", "k").unwrap_err()).is_some());
+                assert!(store.read_budget_passed());
+            } else {
+                assert_eq!(store.registrations_of(&["a".into()]).unwrap().latest_key["a"], Newest::Usable("k".into()));
+                assert!(!store.read_budget_passed());
+            }
+        });
+    }
+    budgeted(hour, |store, _| {
+        assert!(!store.read_window(hour));
+        assert!(store.rows_of("a", "k").is_ok());
+    });
+    budgeted(Duration::ZERO, |store, _| {
+        store.start_call(1, 1).unwrap();
+        let error = store.rows_of("a", "k").unwrap_err();
+        assert!(Unusable::of(&error).is_some());
+        assert!(!store.read_window(hour));
+        assert_eq!(store.rows_of("a", "k").unwrap_err(), error);
+    });
+}
+
+#[test]
+fn hotfix_stop_prune_after_stop_preserves_budget_latch_and_prunes() {
+    let hour = Duration::from_secs(3600);
+    let start = Instant::now().checked_sub(hour).expect("the clock reaches one hour back");
+    budgeted(hour, |store, deadline| {
+        let id = store.save_run(&run("k1", "pass", &[])).unwrap();
+        store.forget_test("a", &["k1".into()]).unwrap();
+        for key in ["k2", "k3", "k4", "k5", "k6", "k7"] {
+            store.save_run(&run(key, "pass", &[])).unwrap();
+        }
+        assert_eq!(store.output_for(&id).unwrap().as_deref(), Some("log"));
+        deadline.spend(start);
+        assert!(Unusable::of(&store.rows_of("a", "k1").unwrap_err()).is_some());
+        assert_eq!(store.prune_after_stop(&support::prune()), Ok(()));
+        assert!(store.read_budget_passed());
+        assert!(store.read_window(hour));
+        assert_eq!(store.output_for(&id).unwrap(), None);
+    });
+    budgeted(Duration::ZERO, |store, _| {
+        store.start_call(1, 1).unwrap();
+        let error = store.rows_of("a", "k").unwrap_err();
+        assert!(Unusable::of(&error).is_some());
+        assert_eq!(store.prune_after_stop(&support::prune()).unwrap_err(), error);
+        assert_eq!(store.rows_of("a", "k").unwrap_err(), error);
+    });
+}
+
+#[test]
+fn hotfix_stop_prune_after_stop_does_not_change_a_faulted_database() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = open_store(dir.path(), "proof", Write).unwrap();
+    let id = db.save_run(&run("k1", "pass", &[])).unwrap();
+    db.forget_test("a", &["k1".into()]).unwrap();
+    for key in ["k2", "k3", "k4", "k5", "k6", "k7"] {
+        db.save_run(&run(key, "pass", &[])).unwrap();
+    }
+    let stopped = open_store(dir.path(), "proof", Write).unwrap().with_deadline(Deadline::new(Duration::ZERO));
+    stopped.start_call(1, 1).unwrap();
+    let error = stopped.rows_of("a", "k").unwrap_err();
+    assert!(Unusable::of(&error).is_some());
+    assert_eq!(stopped.prune_after_stop(&support::prune()).unwrap_err(), error);
+    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+    let output: String = sql.query_row("SELECT text FROM outputs WHERE id=?1", [&id], |row| row.get(0)).unwrap();
+    assert_eq!(output, "log");
+}
+
 type Attempt = (&'static str, fn(&dyn Store) -> Option<String>);
 
 const SAVES: &[Attempt] = &[
