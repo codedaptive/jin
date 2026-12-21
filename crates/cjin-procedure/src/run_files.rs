@@ -2,7 +2,7 @@ use crate::prove::Run;
 use cjin_cases::TestCase;
 use cjin_launch::Launch;
 use cjin_report::Report;
-use cjin_rows::{skip, Row};
+use cjin_rows::Row;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Mutex, PoisonError};
 
@@ -36,9 +36,8 @@ impl Run<'_> {
             let case = unit[0];
             let runner = config.runner(&case.runner).ok_or_else(|| format!("no runner {}", case.runner))?;
             let claim = |run: &mut cjin_runner::TestRun, case: &TestCase| {
-                let Ok(skipped) = skip(&run.outcome, || Ok::<_, std::convert::Infallible>([&run.why, &run.output]));
-                if skipped {
-                    run.outcome = "skipped".into();
+                if cjin_store::decided_outcome(&run.outcome, &format!("{}\n{}", run.why, run.output)) == cjin_store::SKIPPED {
+                    run.outcome = cjin_store::SKIPPED.into();
                 } else if run.outcome == "fail" && ignored.contains(&case.id) {
                     run.outcome = "error".into();
                     run.why = "an ignored test failed; Jin cannot tell a failing live service from failing code".into();

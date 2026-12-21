@@ -54,19 +54,13 @@ fn after_launch(
     world: &World, missing: &MissingStore, report: &mut Report, result: Result<Proved, String>, launched: usize,
 ) -> Result<Proved, String> {
     prune_slow_store(world, missing);
-    if report.stopped || result.as_ref().is_err_and(|e| cjin_runner::ended_by_stop(e)) {
-        return result;
-    }
     let Some(reason) = missing.unusable_reason() else { return result };
     if report.exit == 1 || cjin_report::finish::exit_code(report) == 1 {
         report.exit = 1;
         return Ok(result.unwrap_or_else(|error| {
             if let Some(fault) = ToolFault::from_text(&error) {
                 report.add_fault(fault);
-                let first = error.lines().next().unwrap_or_default();
-                let cause = first.split_once(':').filter(|(code, _)| code.parse::<u8>().is_ok())
-                    .map_or(first, |(_, cause)| cause);
-                report.findings.push(cause.to_owned());
+                report.findings.extend(ToolFault::cause(&error));
             } else {
                 report.findings.push(error);
             }
@@ -74,6 +68,14 @@ fn after_launch(
         }));
     }
     report.exit = 4;
-    Err(ToolFault::new("store-not-ready", "the same command once ready")
-        .error(&format!("store not ready, results not kept: {reason}")))
+    let fault = ToolFault::new("store-not-ready", "the same command once ready");
+    let mut cause = format!("store not ready, results not kept: {reason}");
+    let stop = result.as_ref().err().into_iter().flat_map(|error| error.lines())
+        .chain(report.findings.iter().rev().flat_map(|finding| finding.lines().rev()))
+        .find(|line| crate::stopped::stopped(line));
+    if let Some(stop) = stop {
+        cause = format!("{stop}\n{cause}");
+        report.add_fault(fault.clone());
+    }
+    Err(fault.error(&cause))
 }

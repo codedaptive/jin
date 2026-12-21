@@ -21,6 +21,18 @@ impl ToolFault {
         format!("4:{cause}\n{}", self.line())
     }
 
+    pub fn cause(text: &str) -> Option<String> {
+        let mut lines = text.lines();
+        lines.next_back()?;
+        let first = lines.next()?;
+        let mut cause = first.strip_prefix("4:").unwrap_or(first).to_owned();
+        for line in lines {
+            cause.push('\n');
+            cause.push_str(line);
+        }
+        Some(cause)
+    }
+
     pub fn from_text(text: &str) -> Option<Self> {
         let last = text.lines().next_back()?;
         let line = last.strip_prefix("4:").unwrap_or(last);
