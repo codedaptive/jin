@@ -63,8 +63,13 @@ fn after_launch(
         return Ok(result.unwrap_or_else(|error| {
             if let Some(fault) = ToolFault::from_text(&error) {
                 report.add_fault(fault);
+                let first = error.lines().next().unwrap_or_default();
+                let cause = first.split_once(':').filter(|(code, _)| code.parse::<u8>().is_ok())
+                    .map_or(first, |(_, cause)| cause);
+                report.findings.push(cause.to_owned());
+            } else {
+                report.findings.push(error);
             }
-            report.findings.push(error);
             Proved { launched, ..Proved::default() }
         }));
     }
