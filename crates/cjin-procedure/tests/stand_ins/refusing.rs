@@ -11,6 +11,8 @@ pub struct Refusing<'a>(pub &'a Memory, pub &'a Option<String>, pub &'a std::syn
 #[derive(Default)]
 pub struct ReadWindow {
     pub recovers: Option<bool>,
+    pub after_listing: bool,
+    pub listed: std::sync::atomic::AtomicBool,
     pub totals: std::sync::Mutex<Vec<std::time::Duration>>,
     pub prunes: std::sync::atomic::AtomicUsize,
     pub after_save: bool,
@@ -28,7 +30,7 @@ impl Refusing<'_> {
             return Err(Unusable::new(reason).to_string());
         }
         if (self.11.after_save && self.11.saved.load(std::sync::atomic::Ordering::Relaxed))
-            || self.11.recovers.is_some_and(|recovers| !recovers || self.11.totals.lock().unwrap().is_empty()) {
+            || self.11.recovers.is_some_and(|recovers| (!self.11.after_listing || self.11.listed.load(std::sync::atomic::Ordering::Relaxed)) && (!recovers || self.11.totals.lock().unwrap().is_empty())) {
             return Err(Unusable::new("read budget passed").to_string());
         }
         Ok(())
@@ -199,7 +201,7 @@ impl History for Refusing<'_> {
     fn read_budget_passed(&self) -> bool {
         self.4.is_none() && self.7.lock().unwrap().is_none() && (
             (self.11.after_save && self.11.saved.load(std::sync::atomic::Ordering::Relaxed))
-            || self.11.recovers.is_some_and(|recovers| !recovers || self.11.totals.lock().unwrap().is_empty())
+            || self.11.recovers.is_some_and(|recovers| (!self.11.after_listing || self.11.listed.load(std::sync::atomic::Ordering::Relaxed)) && (!recovers || self.11.totals.lock().unwrap().is_empty()))
         )
     }
     fn read_window(&self, total: std::time::Duration) -> bool {

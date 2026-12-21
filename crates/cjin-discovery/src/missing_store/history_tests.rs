@@ -27,7 +27,9 @@ macro_rules! latch_precedence {
             let memory = Memory::default().with_deadline(Deadline::new(Duration::ZERO));
             let store = MissingStore::new(&memory);
             if $budget_first {
-                store.findings().unwrap();
+                assert!(memory.findings().is_err());
+                store.mark_unusable(Unusable::new("read budget passed"), false);
+                assert_eq!(store.unusable_reason().as_deref(), Some("read budget passed"));
                 assert!(store.read_budget_passed());
                 store.mark_unusable(Unusable::new("disk full"), true);
             } else {

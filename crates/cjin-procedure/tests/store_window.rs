@@ -19,6 +19,28 @@ fn slow_reads_recover_without_widening() {
     assert_eq!(repo.reads_window.prunes.load(Relaxed), 0);
 }
 
+#[test]
+fn recovered_read_window_retains_first_listing_fault() {
+    let mut repo = Repo::new();
+    repo.edit("a/src.py", "2");
+    repo.roots.push("a/v2".into());
+    repo.states.insert("a/v2/test_v.py".into(), "1".into());
+    repo.base.insert("a/v2/test_v.py".into(), "1".into());
+    repo.declared.push(("a/v2/test_v.py".into(), "zut".into()));
+    repo.outcomes.insert(id("a/v2/test_v.py"), "pass".into());
+    repo.reaches.get_mut("a/src.py").unwrap().push("a/v2/test_v.py".into());
+    repo.reads_window.recovers = Some(true);
+    repo.reads_window.after_listing = true;
+    repo.faulting.push("py:a".into());
+    repo.faulting_once = true;
+    let (report, result) = repo.prove("zut", Some("a"), false, false);
+    assert!(result.is_ok(), "{result:?}; {}", report.text());
+    assert_eq!(*repo.reads_window.totals.lock().unwrap(), [Duration::from_secs(300)]);
+    assert_eq!(repo.listed.lock().unwrap().iter().filter(|source| *source == "py:a").count(), 2);
+    assert!(ran(&report).contains(&id("a/test_one.py")), "{}", report.text());
+    assert_eq!(report.faults.iter().filter(|fault| fault.reason == "listing-timeout" && fault.slower_path == "a longer [limits] build").count(), 1, "{}", report.text());
+}
+
 fn old_results(repo: &Repo) -> (String, String) {
     let save = |key: &str| repo.store.save_run(&SavedRun {
         test: "py:prior", key, rows: &[], duration_ms: 1, platform: "test", outcome: "pass",
