@@ -1,6 +1,7 @@
 // codechi:test zit
+mod support;
 use ccsrv_db::OpenMode::{ReadOnly, Write};
-use cjin_store::{History, Live, Observations, Prune, RegistrationIndex, Unusable};
+use cjin_store::{History, Observations, RegistrationIndex, Unusable};
 use cjin_store_db::{open_store, store_path};
 use rusqlite::Connection;
 use store_memory::Memory;
@@ -45,7 +46,7 @@ fn reads_refuse_unsettled_store_until_a_writing_open_finishes() {
     assert_eq!(Unusable::of(&error).unwrap().reason,
         "the store is settling older results; the next writing call continues it, or ccjin prune settles it now");
     assert!(!reader.read_budget_passed());
-    assert!(reader.prune_after_stop(&Prune { versions: vec![], live: Some(Live { folders: vec![], commits: vec![] }) }).is_err());
+    assert!(reader.prune_after_stop(&support::prune()).is_err());
     drop(reader);
     let store = open_store(dir.path(), "proof", Write).unwrap();
     let observations = store.observations_of(&["legacy".into()]).unwrap();

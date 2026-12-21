@@ -2,12 +2,14 @@
 use crate::inputs::among_ints;
 use crate::predicates::{eq, values};
 use ccsrv_db::{text_of, Db, OpenMode};
-use cjin_store::{History, Live, Prune, Receipt, Receipts};
+use cjin_store::{History, Live, Prune, Receipt, Receipts, Unusable};
 use std::sync::atomic::Ordering;
 
 #[test]
 fn prune_and_receipt_wait_until_legacy_errors_are_settled() {
-    for (case, length, removed) in [("70025 characters", 35000, 4489), ("72025 characters", 36000, 6489)] {
+    let lengths = [("70025 characters", 35000, 4489), ("72025 characters", 36000, 6489)];
+    let entries = ["prune", "save_receipt", "prune_after_stop"];
+    for ((case, length, removed), entry) in lengths.into_iter().flat_map(|row| entries.into_iter().map(move |entry| (row, entry))) {
         let dir = tempfile::tempdir().unwrap();
         let db = crate::open_store(dir.path(), "x", OpenMode::Write).unwrap();
         let text = format!("{}\n=== 1 skipped in 1s ===\n{}", "h".repeat(length), "t".repeat(length));
@@ -28,9 +30,17 @@ fn prune_and_receipt_wait_until_legacy_errors_are_settled() {
         let receipt = Receipt::new("node".into(), "zut".into(), "code".into(), Default::default(), Default::default(), vec![], vec![]).unwrap();
         let reason = "the store is settling older results; the next writing call continues it, or ccjin prune settles it now";
         db.4.store(false, Ordering::Release);
-        assert!(db.prune(&request).unwrap_err().contains(reason), "{case}");
-        assert_eq!(state(&db), ("error".into(), text.clone()), "{case}");
-        assert!(db.save_receipt(&receipt).unwrap_err().contains(reason), "{case}");
+        let error = match entry {
+            "prune" => db.prune(&request),
+            "save_receipt" => db.save_receipt(&receipt).map(|_| ()),
+            "prune_after_stop" => db.prune_after_stop(&request),
+            _ => unreachable!(),
+        }.unwrap_err();
+        assert_eq!(Unusable::of(&error).unwrap().reason, reason, "{case}: {entry}");
+        assert_eq!(state(&db), ("error".into(), text.clone()), "{case}: {entry}");
+        if entry == "save_receipt" {
+            assert_eq!(db.0.read(|store| store.count("receipts", None).map_err(Db::kit)).unwrap(), 0, "{case}: {entry}");
+        }
         assert!(super::super::settle_pass::settle_pass(&db.0, None).unwrap(), "{case}");
         drop(db);
         let db = crate::open_store(dir.path(), "x", OpenMode::Write).unwrap();
