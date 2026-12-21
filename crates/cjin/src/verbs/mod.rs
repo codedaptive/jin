@@ -71,6 +71,10 @@ mod problem_report;
 #[cfg(test)]
 mod problem_report_tests;
 mod proven;
+mod prune;
+mod prune_said;
+#[cfg(test)]
+mod prune_said_tests;
 mod read_files;
 #[cfg(test)]
 mod read_files_tests;

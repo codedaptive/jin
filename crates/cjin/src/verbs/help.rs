@@ -8,6 +8,7 @@ pub(crate) const USAGE: &str = "usage: cjin <verb> [options]; cjin <verb> --help
        cjin new-test <path> --level <word> [--print]
        cjin init [--undeclared]
        cjin show [<result id>]
+       cjin prune [--json]
        cjin --version
        cjin --help";
 
@@ -70,6 +71,9 @@ Ting, and keeps to it. A line on standard error says each stage and, at least ev
                       after code is not read.",
         "show" => "cjin show [<result id>]: the stored findings of this repository, oldest first; given a result id that a
 report printed, the output stored for that result.",
+        "prune" => "cjin prune [--json]: applies rule 12.5 to the whole store at once, with no time limit, runs no test, then compacts the store's file so it shrinks on disk. While it compacts, other calls find the store not ready and stop. Prints how many results, receipts and outputs it removed and the store's size before and after.
+  --json              the same facts as JSON.
+Exit: 0 pruned (or nothing to judge: git did not answer), 4 a tool fault (store-unusable: a store it cannot open), 5 a stop signal ended the call.",
         _ => return None,
     })
 }
