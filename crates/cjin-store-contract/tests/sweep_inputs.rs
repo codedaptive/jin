@@ -16,7 +16,8 @@ fn pruning_sweeps_unreferenced_input_rows_and_row_hashes() {
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     sql.execute_batch("INSERT INTO input_rows VALUES (999999,'wt','orphan','h');
         INSERT INTO row_hashes VALUES ('wt','orphan','h');
-        INSERT OR IGNORE INTO row_hashes VALUES ('wt','kept','h');").unwrap();
+        INSERT OR IGNORE INTO row_hashes VALUES ('wt','kept','h');
+        INSERT INTO paths VALUES ('wt','kept','h','a','k');").unwrap();
     store.prune(&prune()).unwrap();
     for (table, name, expected) in [("input_rows", "kept", 1), ("input_rows", "orphan", 0),
         ("row_hashes", "kept", 1), ("row_hashes", "orphan", 0)] {

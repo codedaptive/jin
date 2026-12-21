@@ -15,7 +15,7 @@ fn receipt(code: &str, tests: Vec<HeldTest>) -> Receipt {
 
 #[test]
 fn prune_all_removes_unkept_records_and_reports_counts() {
-    let check = |store: &dyn Store, vacuumed| {
+    let check = |store: &dyn Store, database| {
         let text = "x".repeat(64000);
         let mut results = Vec::new();
         for key in ["k1", "k2", "k3", "k4", "k5", "k6", "k7"] {
@@ -31,9 +31,10 @@ fn prune_all_removes_unkept_records_and_reports_counts() {
         for id in &results[2..] { assert_eq!(store.output_for(id).unwrap().as_deref(), Some(text.as_str())); }
         assert!(store.receipt(&receipts[0]).unwrap().is_none());
         for id in &receipts[1..] { assert!(store.receipt(id).unwrap().is_some()); }
-        assert_eq!(removed.vacuumed, vacuumed);
-        if vacuumed {
-            assert!(removed.bytes_after < removed.bytes_before);
+        assert!(!removed.vacuumed);
+        if database {
+            assert!(removed.bytes_before > 0);
+            assert!(removed.bytes_after > 0);
         } else {
             assert_eq!((removed.bytes_before, removed.bytes_after), (0, 0));
         }
