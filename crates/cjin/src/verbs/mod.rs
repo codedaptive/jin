@@ -108,6 +108,9 @@ mod tests_for_said_tests;
 mod ting_fault;
 #[cfg(test)]
 mod ting_fault_tests;
+mod undrafted_cargo_roots;
+#[cfg(test)]
+mod undrafted_cargo_roots_tests;
 mod unkept;
 #[cfg(test)]
 mod unkept_tests;

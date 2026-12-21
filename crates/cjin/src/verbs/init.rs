@@ -65,6 +65,7 @@ fn run(args: &[String], progress: &Progress) -> Result<String, String> {
     }
     cjin_runner::set_limits(config.limits.test, config.limits.build);
     let (present, left_out_roots) = cjin_procedure::present_roots(&Git, &repo.top, &config.runners).map_err(crate::git_fault::git_fault)?;
+    let undrafted = super::undrafted_cargo_roots::undrafted_cargo_roots(&config.runners, &left_out_roots);
     config.runners = present;
     for root in &left_out_roots {
         eprintln!("cjin init: {root} was not listed: this folder leaves it out; run init in a checkout that holds it to list it");
@@ -124,6 +125,9 @@ fn run(args: &[String], progress: &Progress) -> Result<String, String> {
     survey.names.extend(units.iter().map(|(name, folder)| (folder.clone(), name.clone())));
     let drafted = config.zones.is_empty();
     if drafted {
+        for named in &undrafted {
+            eprintln!("cjin init: {named} has no zone drafted: this folder leaves it out; run init in a checkout that holds it");
+        }
         let (zones, left) = draft(&units);
         if zones.is_empty() {
             survey.done.push("jin.toml declares no zone, and the runners' package lists hold no build unit; write the zones by hand.".into());

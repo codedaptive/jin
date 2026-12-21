@@ -110,3 +110,30 @@ fn a_sparse_init_names_a_left_out_root_once_and_keeps_it_in_jin_toml() {
     assert_eq!(roots[1], ["roots = ['crates/a', 'crates/b']"]);
     assert_eq!(roots[0], roots[1]);
 }
+
+#[test]
+fn a_sparse_init_names_a_left_out_package_it_drafts_no_zone_for_and_drafts_the_rest() {
+    let dir = tempfile::tempdir().unwrap();
+    let sparse = dir.path().join("sparse");
+    let full = dir.path().join("full");
+    std::fs::create_dir(&sparse).unwrap();
+    sparse_repo(&sparse, &["crates/a", "crates/b"]);
+    assert!(Command::new("git").arg("clone").arg("-q").arg(&sparse).arg(&full).status().unwrap().success());
+    let ting = ScratchTing::new();
+    let named = "rs:crates/b has no zone drafted: this folder leaves it out; run init in a checkout that holds it";
+    let mut drafted = Vec::new();
+    for (top, times) in [(&full, 0), (&sparse, 1)] {
+        write(top, "jin.toml", "levels = ['zut', 'zit', 'rit']\n\n[[runner]]\nname = 'rs'\nkind = 'cargo'\nroots = ['crates/a', 'crates/b']\n");
+        let indexed = ting.ting().arg("init").arg(top).output().unwrap();
+        assert!(indexed.status.success(), "{indexed:?}");
+        let out = cjin(top, &ting, "init");
+        let report = text(&out);
+        assert_eq!(out.status.code(), Some(0), "{}: {report}", top.display());
+        assert_eq!(report.lines().filter(|line| line.contains(named)).count(), times, "{report}");
+        let written = std::fs::read_to_string(top.join("jin.toml")).unwrap();
+        drafted.push(written.split("[[zone]]\n").skip(1).map(|t| t.lines().take(2).collect::<Vec<_>>().join(" ")).collect::<Vec<_>>());
+    }
+    let zone_a = "name = \"a\" paths = [\"crates/a\"]";
+    assert_eq!(drafted[0], [zone_a, "name = \"b\" paths = [\"crates/b\"]"]);
+    assert_eq!(drafted[1], [zone_a]);
+}
