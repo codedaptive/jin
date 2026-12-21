@@ -19,6 +19,7 @@ pub(super) fn prune(
     let which = eq("registrations", "test", test);
     let codes: Vec<_> = store.query("registrations", Some(&which), &[], None, None).map_err(Db::kit)?
         .iter().map(|row| (text_of(row, "key"), int_of(row, "time"))).collect();
+    settle_outputs::settle_outputs(store, test)?;
     let results = observations(store, test)?;
     let ids: Vec<_> = results.iter().map(|r| r.id.as_str()).collect();
     let live = live_held(store, "result", &ids, folders, commits)?;
@@ -39,7 +40,6 @@ pub(super) fn prune(
             }
         }
     }
-    settle_outputs::settle_outputs(store, &results, &removed)?;
     let ids: Vec<_> = removed.iter().map(String::as_str).collect();
     for chunk in ids.chunks(CHUNK) {
         for (table, count) in [("observations", &mut tally.results), ("outputs", &mut tally.outputs)] {
