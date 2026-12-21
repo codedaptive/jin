@@ -16,7 +16,11 @@ pub struct CliTing {
 
 impl Ting for CliTing {
     fn ready(&self) -> Result<(), NotReady> {
-        self.status()
+        self.status(None)
+    }
+
+    fn await_ready(&self, until: Instant) -> Result<(), NotReady> {
+        self.wait_ready(until)
     }
 
     fn check_fresh(&self) -> Result<(), TingError> {

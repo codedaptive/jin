@@ -26,6 +26,7 @@ mod status;
 mod told_to_stop;
 mod too_old;
 mod wait_for_call;
+mod wait_ready;
 mod watch_sync;
 
 #[cfg(test)]
