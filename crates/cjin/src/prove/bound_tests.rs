@@ -54,12 +54,12 @@ fn close_says_the_stop_before_the_store_line() {
 fn close() {
     let args = ProveArgs::parse(&["--level", "zut", "--within", "1s"].map(String::from)).unwrap();
     for (signal, launched, ended, initial, stop_text, total_unknown, expected, stop_token, refusal_start) in [
-        (STOPPED, 0, 0, 0, false, false, 5, Some("ended 0 runs"), None),
-        (STOPPED, 1, 1, 5, false, false, 5, Some("ended 1 run"), None),
+        (STOPPED, 0, 0, 0, false, false, 5, Some("ended 1 run and"), None),
+        (STOPPED, 1, 1, 5, false, false, 5, Some("ended 2 runs and"), None),
         (RUNNING, 0, 0, 5, false, false, 4, None, Some("the bound passed before the first test could be launched; 0 test runs started. --within 1 s left no time to launch a test: ")),
         (RUNNING, 1, 1, 5, false, false, 4, None, Some("--within 1 s: 1 test runs were started, but the bound stopped 1 tests")),
-        (RUNNING, 0, 0, 5, true, false, 5, Some("ended 0 runs"), None),
-        (STOPPED, 0, 0, 5, false, true, 5, Some("ended 0 runs"), None),
+        (RUNNING, 0, 0, 5, true, false, 5, Some("ended 1 run and"), None),
+        (STOPPED, 0, 0, 5, false, true, 5, Some("ended 1 run and"), None),
     ] {
         let bound = Bound::new(args.within, Instant::now() - Duration::from_secs(2));
         assert!(!bound.fits(Duration::ZERO));
@@ -67,7 +67,7 @@ fn close() {
         if stop_text {
             report.findings.push(cjin_runner::told_to_stop("git rev-parse"));
         }
-        let count: fn() -> u64 = if ended == 1 { || 1 } else { || 0 };
+        let count: fn() -> u64 = if ended == 1 { || 2 } else { || 1 };
         bound.with_stop(signal).with_ended(count).close(&args, launched, ended, &mut report);
         assert_eq!(report.exit, expected, "{stop_token:?}");
         if expected == 4 {

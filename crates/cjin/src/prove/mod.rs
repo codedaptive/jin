@@ -7,6 +7,8 @@ mod bound_cut;
 mod bound_tests;
 #[cfg(test)]
 mod bound_with_stop;
+#[cfg(test)]
+mod with_ended;
 mod default_base;
 mod feedback_of;
 mod finish;
