@@ -1,4 +1,4 @@
-use super::TestBuilds;
+use super::{TestBuilds, linked::linked};
 use crate::{Record, built_for::built_for, stale_targets::stale_targets};
 use std::{fs, io, path::Path};
 
@@ -20,7 +20,8 @@ fn remove(dir: &Path, stale: &[(String, String)]) -> io::Result<()> {
         let name = entry.file_name();
         if name == ".cjin-lock" { continue; }
         let folder = entry.file_type()?.is_dir();
-        if stale.iter().any(|(target, module)| built_for(&name.to_string_lossy(), target, module)) {
+        let name = name.to_string_lossy();
+        if stale.iter().any(|(target, module)| built_for(&name, target, module) || linked(&name, folder, target, module)) {
             if folder { fs::remove_dir_all(entry.path())?; } else { fs::remove_file(entry.path())?; }
         } else if folder {
             remove(&entry.path(), stale)?;

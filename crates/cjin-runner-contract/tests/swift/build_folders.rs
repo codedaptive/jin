@@ -70,6 +70,8 @@ fn swift_builds_in_separate_folders_and_reuses_the_base_cache() {
         let scratch = PathBuf::from(words[words.iter().position(|word| *word == "--scratch-path").unwrap() + 1]);
         assert!(scratch.starts_with(top.join(".git/ccjin")), "scratch path {scratch:?}: {calls}");
         assert!(!scratch.to_string_lossy().contains('%'), "scratch path {scratch:?}: {calls}");
+        runner.finish_builds();
+        assert!(!scratch.exists(), "scratch path {scratch:?} outlived the call");
         assert!(state.join("swift/cache/apps+ssample").join(&commit).join(".cjin-origin").is_file(), "base cache missing for {commit}");
         if index == 1 {
             assert_ne!(scratch, scratch_paths[0], "both checkouts used the same working folder");

@@ -9,6 +9,8 @@ mod started;
 mod hold;
 #[path = "prune.rs"]
 mod prune;
+#[path = "linked.rs"]
+mod linked;
 #[path = "place.rs"]
 mod place;
 #[path = "cached_build.rs"]

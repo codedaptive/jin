@@ -314,6 +314,51 @@ fn ancestor_fill_and_prune_changed_target() {
 }
 
 #[test]
+fn prune_removes_linked_products_of_a_changed_dependency() {
+    let dir = Sandbox::new();
+    git(&dir.0, &["init", "-q"]);
+    let commit = "a".repeat(40);
+    let mut original = record();
+    original.targets.clear();
+    for (name, files) in [
+        ("Lib", vec![("wt:Sources/Lib/a.swift", "old")]),
+        ("tool", vec![("wt:Sources/Lib/a.swift", "old"), ("wt:Sources/tool/main.swift", "m")]),
+        ("Other", vec![("wt:Sources/Other/o.swift", "o")]),
+        ("ToolTests", vec![("wt:Sources/Lib/a.swift", "old"), ("wt:Sources/tool/main.swift", "m"), ("wt:Tests/ToolTests/t.swift", "t")]),
+    ] {
+        original.targets.insert(name.into(), Built {
+            module: name.into(),
+            files: files.into_iter().map(|(path, hash)| (path.into(), hash.into())).collect(),
+        });
+    }
+    let first = TestBuilds::new(&dir.0, &dir.0, Some(commit.clone()));
+    let slot = first.hold("pkg").unwrap();
+    for path in [
+        "arch/debug/tool", "arch/debug/tool.product/Objects.LinkFileList", "arch/debug/Lib.build/a.o",
+        "arch/debug/Other", "arch/debug/Other.build/o.o",
+        "arch/debug/SamplePackageTests.xctest/Contents/MacOS/SamplePackageTests",
+        "arch/debug/SamplePackageTests.product/Objects.LinkFileList",
+        "out/Products/Debug/tool", "out/Products/Debug/Other", "checkouts/tool/Package.swift",
+    ] { file(&slot, path); }
+    first.place("pkg", &original);
+    drop(first);
+    let second = TestBuilds::new(&dir.0, &dir.0, Some(commit));
+    let filled = second.hold("pkg").unwrap();
+    let mut changed = original;
+    for target in ["Lib", "tool", "ToolTests"] {
+        changed.targets.get_mut(target).unwrap().files.insert("wt:Sources/Lib/a.swift".into(), "new".into());
+    }
+    assert_eq!(second.prune("pkg", &changed).unwrap(), ["Lib", "ToolTests", "tool"]);
+    for (path, kept) in [
+        ("arch/debug/tool", false), ("arch/debug/tool.product", false), ("arch/debug/Lib.build", false),
+        ("out/Products/Debug/tool", false), ("arch/debug/SamplePackageTests.xctest", false),
+        ("arch/debug/SamplePackageTests.product", false), ("arch/debug/Other", true),
+        ("arch/debug/Other.build", true), ("out/Products/Debug/Other", true),
+        ("checkouts/tool", true), (".cjin-lock", true),
+    ] { assert_eq!(filled.join(path).exists(), kept, "{path}"); }
+}
+
+#[test]
 fn prune_manifest_and_hyphenated_module_artifacts() {
     let dir = Sandbox::new();
     let commit = "a".repeat(40);
