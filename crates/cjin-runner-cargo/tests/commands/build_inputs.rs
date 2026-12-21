@@ -135,7 +135,7 @@ fn finishing_the_builds_releases_the_target_while_metadata_stays_cached() {
     let start = || Cargo::new(ctx).with_build_reads(&store);
     let case = TestCase::parse("r:a/test/suite::one", &config.runners[0]).unwrap();
     let first = start();
-    first.prebuild_cargo(&["a".into()]);
+    first.prebuild_cargo(&["a".into()], Instant::now() + Duration::from_secs(3600));
     let meta = first.workspace_meta("a").unwrap();
     first.run(&case).unwrap();
     first.finish_builds();

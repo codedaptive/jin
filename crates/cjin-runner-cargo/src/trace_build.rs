@@ -1,15 +1,16 @@
 use super::{cargo, Cargo};
 use cjin_tracer::Traced;
 use std::path::Path;
+use std::time::Instant;
 
 impl Cargo<'_> {
     pub(super) fn trace_build(&self, workspace: &Path, args: &[String], packages: &[String],
-        keep: &[String], env: &[(String, String)], reason: &str) -> Result<(Traced, bool), String> {
-        let (limit, bounded) = cjin_runner::build_limit(None);
+        keep: &[String], env: &[(String, String)], reason: &str, end: Option<Instant>) -> Result<(Traced, bool), String> {
+        let (limit, bounded) = cjin_runner::build_limit(end);
         if cjin_runner::stop_requested() {
             return Err(cjin_runner::told_to_stop("the Cargo build"));
         }
-        if bounded && limit.is_zero() {
+        if limit.is_zero() {
             return Err(cjin_runner::stopped_text("the Cargo build", limit, bounded, reason));
         }
         let mut trace = self.ctx.tracer.trace(&cargo(), args, self.ctx.evaluator.top(), keep, env, limit);

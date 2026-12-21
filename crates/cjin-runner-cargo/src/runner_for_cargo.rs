@@ -40,7 +40,7 @@ impl Runner for Cargo<'_> {
     fn list_collected(&self, call: &ListingCall) -> Result<(Discovery, Vec<Uncollected>), ListingError> {
         let (runner, root) = (call.runner, call.root);
         let ctx = &self.ctx;
-        let build = self.build_with_dep_info(root, "listing-timeout")?;
+        let build = self.build_with_dep_info(root, "listing-timeout", Some(call.end))?;
         let mut listed = BinaryListings::default();
         let pending = |message: String, tests| if message.starts_with("4:") {
             ListingError::Fatal(message)

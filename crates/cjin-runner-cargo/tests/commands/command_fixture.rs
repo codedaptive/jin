@@ -5,6 +5,7 @@ use cjin_rows::WT;
 use cjin_runner_cargo::Cargo;
 use cjin_tracer::Traced;
 use serde_json::json;
+use std::time::{Duration, Instant};
 use std::{env, fs, os::unix::fs::PermissionsExt, path::Path};
 use store_memory::Memory;
 
@@ -133,6 +134,6 @@ pub(super) fn run_fixture_with_tracer(check: impl FnOnce(&mut Cargo, &TestCase, 
     };
     let mut runner = Cargo::new(ctx).with_build_reads(&store);
     let config = &config.runners[0];
-    runner.prebuild_cargo(&config.roots.iter().map(|r| r.path.clone()).collect::<Vec<_>>());
+    runner.prebuild_cargo(&config.roots.iter().map(|r| r.path.clone()).collect::<Vec<_>>(), Instant::now() + Duration::from_secs(3600));
     check(&mut runner, &TestCase::parse("r:a/test/suite::one", config).unwrap(), &first, &outside, &tracer);
 }

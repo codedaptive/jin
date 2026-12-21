@@ -1,3 +1,4 @@
+// codechi:test zit
 use cjin_cases::{JinConfig, RunnerConfig};
 use cjin_evaluator::Evaluator;
 use cjin_execution::Execution;
@@ -18,7 +19,11 @@ fn list_collected_stops_at_its_own_deadline_without_an_invocation_bound() {
         runners: vec![RunnerConfig { name: "r".into(), kind: "pytest".into(), roots: vec!["sample".into()], program: None }],
         ..Default::default()
     };
-    for (label, seconds, minimum, maximum) in [("far", 3600, 359, 360), ("near", 20, 18, 20)] {
+    for (label, seconds, minimum, maximum, expected_calls) in [
+        ("far", 3600, 359, 360, 1),
+        ("near", 20, 18, 20, 1),
+        ("expired", 0, 0, 0, 0),
+    ] {
         let tracer = Fake::new([Traced { code: None, over_limit: true, ..Default::default() }]);
         let ctx = Execution { config: &config, tracked: &BTreeSet::new(), evaluator: &evaluator, state: &state, tracer: &tracer, events: None };
         let error = Pytest::new(ctx).list_collected(&ListingCall {
@@ -29,7 +34,9 @@ fn list_collected_stops_at_its_own_deadline_without_an_invocation_bound() {
         assert!(message.contains("listing-timeout"), "{label}: {message}");
         assert!(!cjin_runner::at_bound(&message), "{label}: {message}");
         let calls = tracer.calls.lock().unwrap();
-        assert_eq!(calls.len(), 1, "{label}");
-        assert!((Duration::from_secs(minimum)..=Duration::from_secs(maximum)).contains(&calls[0].limit), "{label}: {:?}", calls[0].limit);
+        assert_eq!(calls.len(), expected_calls, "{label}");
+        if let Some(call) = calls.first() {
+            assert!((Duration::from_secs(minimum)..=Duration::from_secs(maximum)).contains(&call.limit), "{label}: {:?}", call.limit);
+        }
     }
 }

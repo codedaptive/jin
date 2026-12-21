@@ -2,6 +2,7 @@
 use super::*;
 use cjin_rows::WT;
 use cjin_runner_cargo::Cargo;
+use std::time::{Duration, Instant};
 use std::{env, fs, path::Path};
 use tracer_fake::Fake;
 
@@ -84,7 +85,7 @@ fn cargo_listing_preserves_fatal_metadata_fault() {
         prepare(top);
         let config = &ctx.config.runners[0];
         let cargo = Cargo::new(ctx).listing_only();
-        cargo.prebuild_cargo(&["sample".into()]);
+        cargo.prebuild_cargo(&["sample".into()], Instant::now() + Duration::from_secs(3600));
         fs::write(top.join("Cargo.toml"), "[workspace]\nmembers=['sample']\n").unwrap();
         let tool = top.join("cargo-fault");
         fs::write(&tool, "#!/bin/sh\nprintf '!'\n").unwrap();
@@ -123,7 +124,7 @@ fn cargo_lists_and_runs_one_case() {
         generate_lock(top);
         let config = &ctx.config.runners[0];
         let cargo = Cargo::new(ctx);
-        cargo.prebuild_cargo(&config.roots.iter().map(|r| r.path.clone()).collect::<Vec<_>>());
+        cargo.prebuild_cargo(&config.roots.iter().map(|r| r.path.clone()).collect::<Vec<_>>(), Instant::now() + Duration::from_secs(3600));
         let meta = cargo.workspace_meta("sample").unwrap();
         assert!(std::sync::Arc::ptr_eq(&meta, &cargo.workspace_meta("sample").unwrap()));
         let target = Path::new(meta["target_directory"].as_str().unwrap());

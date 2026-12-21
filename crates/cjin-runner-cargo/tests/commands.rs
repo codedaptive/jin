@@ -7,6 +7,7 @@ use cjin_rows::{RowSource, OUT, WT};
 use cjin_runner::Runner;
 use cjin_runner_cargo::Cargo;
 use serde_json::json;
+use std::time::{Duration, Instant};
 use std::{fs, path::Path};
 
 #[path = "commands/command_fixture.rs"]
@@ -109,7 +110,7 @@ esac"#,
         events: None,
     };
     let runner = Cargo::new(ctx);
-    runner.prebuild_cargo(&["a".into()]);
+    runner.prebuild_cargo(&["a".into()], Instant::now() + Duration::from_secs(3600));
     let found = runner.list(&crate::listing_call(&config.runners[0], "a")).unwrap();
     assert_eq!(found.tests, ["r:a/unit/sample::one", "r:a/doc/lib::src/lib.rs - (line 1)", "r:a/doc/lib::src/lib.rs - (line 11)"]);
     assert_eq!(found.ignored, ["r:a/unit/sample::skipped"]);
@@ -132,7 +133,7 @@ esac"#,
     assert!(name.starts_with(cjin_rows::BUILT) && built.contains(&checks) && !built.contains(&guide), "{name}: {built:?}");
     let members = doc.group.unwrap().2;
     assert!(members.contains(&guide) && !members.contains(&checks));
-    runner.prebuild_cargo(&["b".into()]);
+    runner.prebuild_cargo(&["b".into()], Instant::now() + Duration::from_secs(3600));
     let calls = fs::read_to_string(top.join("calls")).unwrap();
     let path = top.join("Cargo.toml");
     let path = path.display();

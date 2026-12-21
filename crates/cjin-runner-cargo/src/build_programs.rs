@@ -1,8 +1,9 @@
 use super::{compiled_inputs::compiled_inputs, rebuild::build_env, Cargo};
 use std::path::Path;
+use std::time::Instant;
 
 impl Cargo<'_> {
-    pub(super) fn build_programs(&self, root: &str, workspace: &Path, owners: &[(String, String)], reason: &str)
+    pub(super) fn build_programs(&self, root: &str, workspace: &Path, owners: &[(String, String)], reason: &str, end: Option<Instant>)
         -> Result<(), String> {
         let meta = self.hold_target(root, self.workspace_meta(root)?)?;
         let target = Path::new(meta["target_directory"].as_str().ok_or("missing target directory")?);
@@ -25,7 +26,7 @@ impl Cargo<'_> {
         let mut env = if self.reads.is_some() { build_env() } else { Vec::new() };
         env.extend(self.target_env(workspace));
         let (out, unobserved, _) = self.compile_filled(workspace, &kept, reason, || {
-            self.build_traced(workspace, &meta, &args, &packages, &self.build_keep(), &env, reason)
+            self.build_traced(workspace, &meta, &args, &packages, &self.build_keep(), &env, reason, end)
         })?;
         let compiled = compiled_inputs(&out, workspace, target, &meta, self.ctx.evaluator, self.ctx.tracked)?;
         self.compiled.lock().unwrap_or_else(|e| e.into_inner()).extend(compiled);

@@ -5,19 +5,20 @@ use super::rows_from_dep_info::rows_from_dep_info;
 use super::{package_of::package_of, Cargo, CargoBuild};
 use cjin_rows::WT;
 use std::path::{Path, PathBuf};
+use std::time::Instant;
 
-pub(super) fn build_cargo(runner: &Cargo, root: &str, reason: &str) -> Result<CargoBuild, String> {
-    runner.prebuild_roots([root.to_owned()].into(), reason);
+pub(super) fn build_cargo(runner: &Cargo, root: &str, reason: &str, end: Option<Instant>) -> Result<CargoBuild, String> {
+    runner.prebuild_roots([root.to_owned()].into(), reason, end);
     runner.builds.lock().unwrap_or_else(|e| e.into_inner()).get(root).cloned()
         .unwrap_or_else(|| Err(format!("{root}: cargo built no test target")))
 }
 
 impl Cargo<'_> {
-    pub fn prebuild_cargo(&self, roots: &[String]) {
-        self.prebuild_roots(roots.iter().cloned().collect(), "listing-timeout");
+    pub fn prebuild_cargo(&self, roots: &[String], end: Instant) {
+        self.prebuild_roots(roots.iter().cloned().collect(), "build-timeout", Some(end));
     }
 
-    pub(super) fn build_workspace(&self, workspace: &std::path::Path, wanted: &[String], reason: &str) -> Result<(), String> {
+    pub(super) fn build_workspace(&self, workspace: &Path, wanted: &[String], reason: &str, end: Option<Instant>) -> Result<(), String> {
         let mut meta = self.workspace_meta(&wanted[0])?;
         meta = self.hold_target(&wanted[0], meta)?;
         let kept = if self.reads.is_some() { self.fill_target(workspace, &meta, reason)? } else { Vec::new() };
@@ -34,7 +35,7 @@ impl Cargo<'_> {
             return Err(format!("{}: no package of the workspace has its manifest there", wanted.join(", ")));
         }
         let (out, unobserved, untracked) = self.compile_filled(workspace, &kept, reason, || {
-            self.compile(workspace, &meta, &ids, &packages, reason)
+            self.compile(workspace, &meta, &ids, &packages, reason, end)
         })?;
         let target = PathBuf::from(meta["target_directory"].as_str().ok_or("missing target directory")?);
         let compiled = super::compiled_inputs::compiled_inputs(&out, workspace, &target, &meta, self.ctx.evaluator, self.ctx.tracked)?;

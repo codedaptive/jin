@@ -44,7 +44,7 @@ impl Cargo<'_> {
         env.push(("CARGO_TARGET_DIR".into(), build.target_dir.display().to_string()));
         let mut env = doc_env(env, &keep, |key| std::env::var(key).ok());
         keep.extend(self.ctx.config.caller_env.iter().cloned());
-        let mut result = self.build_once(workspace, &meta, &args, &packages, &keep, &env, reason).map_err(lock_stale)?;
+        let mut result = self.build_once(workspace, &meta, &args, &packages, &keep, &env, reason, None).map_err(lock_stale)?;
         let mut scratch = None;
         if !result.1.is_empty() {
             let dir = tempfile::Builder::new().prefix("cargo-doc-").tempdir_in(self.ctx.state)
@@ -54,7 +54,7 @@ impl Cargo<'_> {
             env.retain(|(name, _)| name != "CARGO_TARGET_DIR");
             env.push(("CARGO_TARGET_DIR".into(), path.clone()));
             env.push(("CARGO_BUILD_BUILD_DIR".into(), path));
-            result = self.build_once(workspace, &meta, &args, &packages, &keep, &env, reason).map_err(lock_stale)?;
+            result = self.build_once(workspace, &meta, &args, &packages, &keep, &env, reason, None).map_err(lock_stale)?;
             scratch = Some(Arc::new(dir));
         }
         let (out, missing, unobserved, _) = result;

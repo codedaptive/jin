@@ -68,7 +68,7 @@ fn tracked_lock_is_passed_to_each_cargo_call() {
     let tracked = ["sample/Cargo.lock".into(), "sample/src/lib.rs".into()].into();
     let ctx = Execution { config: &config, evaluator: &evaluator, state: &dir, tracer: &tracer, tracked: &tracked, events: None };
     let runner = Cargo::new(ctx);
-    runner.prebuild_cargo(&["sample".into()]);
+    runner.prebuild_cargo(&["sample".into()], Instant::now() + Duration::from_secs(3600));
     let result = runner.list(&crate::listing_call(&config.runners[0], "sample"));
     assert!(result.is_ok(), "{:?}", result.as_ref().err());
     let calls = fs::read_to_string(top.join("calls")).unwrap();

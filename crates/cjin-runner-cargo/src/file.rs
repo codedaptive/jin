@@ -16,7 +16,7 @@ impl Cargo<'_> {
             for item in cases { known.extend(self.store.programs(store, &item.id)); }
         }
         self.prepare(root, &known)?;
-        let build = self.build_with_dep_info(root, "build-timeout")?;
+        let build = self.build_with_dep_info(root, "build-timeout", None)?;
         let doc = if kind == "doc" {
             Some(self.doc_build(root, &build, "build-timeout")?)
         } else {

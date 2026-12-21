@@ -2,6 +2,7 @@ use super::{toolchain_env, Cargo};
 use serde_json::Value;
 use std::collections::BTreeSet;
 use std::path::Path;
+use std::time::Instant;
 
 /// The compiler variables the build and rustdoc pass through: `cjin_rows::COMPILER_ENV` and the declared Cargo
 /// profile overrides. They steer the build; they are never rows.
@@ -12,7 +13,7 @@ pub(super) fn flags(ctx: &cjin_execution::Execution<'_>) -> Vec<String> {
 }
 
 impl Cargo<'_> {
-    pub(super) fn compile(&self, workspace: &Path, meta: &Value, ids: &[String], packages: &[String], reason: &str)
+    pub(super) fn compile(&self, workspace: &Path, meta: &Value, ids: &[String], packages: &[String], reason: &str, end: Option<Instant>)
         -> Result<(String, BTreeSet<String>, super::units_untracked::UnitsUntracked), String> {
         let manifest = workspace.join("Cargo.toml").display().to_string();
         let mut args = ["build", "--profile", "test", "--tests", "--bins", "--examples", "--keep-going",
@@ -31,7 +32,7 @@ impl Cargo<'_> {
         }
         let mut env = if self.reads.is_some() { build_env() } else { Vec::new() };
         env.extend(self.target_env(workspace));
-        self.build_traced(workspace, meta, &args, packages, &self.build_keep(), &env, reason)
+        self.build_traced(workspace, meta, &args, packages, &self.build_keep(), &env, reason, end)
     }
 
     pub(super) fn build_keep(&self) -> Vec<String> {

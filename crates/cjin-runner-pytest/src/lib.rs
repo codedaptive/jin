@@ -12,7 +12,7 @@ mod holding_root_tests;
 use collection::collection;
 use failed::Failed;
 use holding_root::holding_root;
-use cjin_cases::{TestCase, TestKind};
+use cjin_cases::{RunnerConfig, TestCase, TestKind};
 use cjin_execution::{begin, execute, Command, Execution};
 mod node_selection;
 mod scans;
