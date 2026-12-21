@@ -4,6 +4,7 @@ use cjin_launch::Launch;
 use cjin_report::Report;
 use cjin_rows::{skip, Row};
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::{Mutex, PoisonError};
 
 impl Run<'_> {
     pub(crate) fn run_files(&mut self, to_run: &[(TestCase, Vec<String>)], durations: &[Option<i64>], candidates: BTreeSet<String>,
@@ -30,6 +31,7 @@ impl Run<'_> {
         }
         let (runners, config, ready) = (world.runners, world.config, world.ready);
         let ignored = self.ignored.clone();
+        let gone = Mutex::new(BTreeSet::new());
         let outcome = launch.run(world.store, world.platform, to_run, report, self.ask.jobs.max(1), ready, |unit| {
             let case = unit[0];
             let runner = config.runner(&case.runner).ok_or_else(|| format!("no runner {}", case.runner))?;
@@ -50,6 +52,10 @@ impl Run<'_> {
                     runs.iter_mut().zip(unit).for_each(|(run, case)| claim(run, case));
                     Ok(runs)
                 }
+                Err(error @ cjin_runner::RunError::Gone { .. }) => {
+                    gone.lock().unwrap_or_else(PoisonError::into_inner).insert(case.id.clone());
+                    Err(error)
+                }
                 Err(mut error) => {
                     if let cjin_runner::RunError::Partial(kept) | cjin_runner::RunError::Bounded { kept, .. } = &mut error {
                         kept.iter_mut().zip(unit).for_each(|(run, case)| if let Some(run) = run { claim(run, case) });
@@ -58,6 +64,7 @@ impl Run<'_> {
                 }
             }
         });
+        self.gone.extend(gone.into_inner().unwrap_or_else(PoisonError::into_inner));
         self.proved.launched += launch.launched;
         self.proved.stopped += launch.stopped;
         self.proved.faults.extend(launch.faults);

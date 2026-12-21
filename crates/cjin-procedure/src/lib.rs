@@ -99,6 +99,7 @@ mod read_window;
 mod refuse_uncovered;
 mod replacements;
 mod report_plan;
+mod report_unzoned;
 mod restart_report;
 mod saved_ids;
 mod run_nodes;
@@ -131,6 +132,10 @@ mod stored_owners;
 #[cfg(test)]
 mod stored_owners_tests;
 mod this_build;
+mod unaccounted;
+mod unaccounted_fault;
+#[cfg(test)]
+mod unaccounted_tests;
 mod unbuilt;
 mod unmoved_here;
 mod swift_listing_root;
@@ -165,13 +170,10 @@ mod unknown_level;
 mod unknown_level_tests;
 mod unrun_ignored;
 mod unsettled_among;
+mod unzoned_changed;
 mod unzoned_level;
 #[cfg(test)]
 mod unzoned_level_tests;
-mod unaccounted;
-#[cfg(test)]
-mod unaccounted_tests;
-mod unzoned_changed;
 mod wide_reason;
 #[cfg(test)]
 mod wide_reason_tests;

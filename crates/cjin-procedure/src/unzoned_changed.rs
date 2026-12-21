@@ -5,13 +5,16 @@ use cjin_rows::ABSENT;
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(crate) fn unzoned_changed(
-    world: &World, scope: &Scope, files: &BTreeSet<String>,
+    world: &World, scope: &Scope,
 ) -> Result<BTreeMap<String, String>, String> {
     if scope.root {
         return Ok(BTreeMap::new());
     }
     let test_files = scope.test_files(world)?;
-    let states: BTreeMap<String, String> = files.iter()
+    let files: BTreeSet<_> = scope.moved.iter()
+        .chain(scope.changed.values().flat_map(|changed| &changed.files))
+        .collect();
+    let states: BTreeMap<String, String> = files.into_iter()
         .filter(|file| test_files.contains(*file) && scope.zone_of(file).is_none())
         .filter(|file| scope.states.file(file) != ABSENT)
         .map(|file| (file.clone(), scope.states.file(file).to_string()))

@@ -34,7 +34,7 @@ fn check(row: &str) {
             repo.sparse.push(file.into());
             repo.edit("a/data.py", "2");
         }
-        "unaccounted" => { repo.errors.insert(test.clone(), RunError::gone(&test)); }
+        "silent" => repo.silent.push(test.clone()),
         _ => unreachable!(),
     }
     repo.edit("a/src.py", "2");
@@ -42,10 +42,10 @@ fn check(row: &str) {
     result.unwrap();
     let internal = report.faults.iter().any(|fault| fault.reason == "internal");
     match row {
-        "unaccounted" => {
-            assert_eq!(report.exit, 4, "{row}: {}", report.text());
-            assert!(internal, "{row}: {}", report.text());
-            assert!(report.findings.iter().any(|line| line.contains(&test)), "{row}: {}", report.text());
+        "silent" => {
+            assert_eq!(report.exit, 1, "{row}: {}", report.text());
+            assert!(report.ran.iter().any(|run| run.case.id == test && run.outcome == "error"), "{row}: {}", report.text());
+            assert!(!internal, "{row}: {}", report.text());
         }
         "sparse" => {
             assert!(report.left_out.iter().any(|(id, _)| id == &test), "{row}: {}", report.text());
@@ -70,8 +70,65 @@ macro_rules! rows {
     };
 }
 
+fn gone_case(file: &str, test: &str, swift: bool) {
+    let mut repo = Repo::new();
+    if swift {
+        repo.swift_roots.push("a".into());
+    }
+    repo.states.insert(file.into(), "1".into());
+    repo.base.insert(file.into(), "1".into());
+    repo.declared.push((file.into(), "zut".into()));
+    repo.inline.insert(test.into(), file.into());
+    repo.errors.insert(test.into(), RunError::gone(test));
+    repo.edit(file, "2");
+    let (report, result) = repo.prove("zut", Some("a"), false, false);
+    result.unwrap();
+    assert!(report.findings.iter().any(|line| line.starts_with(&format!("dropped {test}:"))), "{}", report.text());
+    assert_ne!(report.exit, 4, "{}", report.text());
+    assert!(!report.faults.iter().any(|fault| fault.reason == "internal"), "{}", report.text());
+    assert!(!report.findings.iter().any(|line| line.contains("ended neither run nor answered")), "{}", report.text());
+}
+
+macro_rules! gone_rows {
+    ($($name:ident: ($file:literal, $test:literal, $swift:literal)),+ $(,)?) => {
+        $(#[test] fn $name() { gone_case($file, $test, $swift); })+
+    };
+}
+
+gone_rows! {
+    a_removed_cargo_target_that_is_gone_is_a_drop: ("a/tests/checkout.rs", "rs:a/test/checkout::works", false),
+    an_unlisted_swift_test_that_is_gone_is_a_drop: ("a/Tests/ShopTests/CartTests.swift", "sw:a/Tests/ShopTests/CartTests.swift::ShopTests.CartTests/testCart", true),
+}
+
+#[test]
+fn a_stopped_run_owes_nothing() {
+    let mut repo = Repo::new();
+    repo.edit("b/src.py", "2");
+    repo.stopping.push("py:b".into());
+    let (report, result) = repo.prove("zut", None, false, false);
+    result.unwrap();
+    assert!(report.stopped, "{}", report.text());
+    assert!(!ran(&report).contains(&id("b/test_b.py")), "{}", report.text());
+    assert!(!report.faults.iter().any(|fault| fault.reason == "internal"), "{}", report.text());
+    assert!(!report.findings.iter().any(|line| line.contains("ended neither run nor answered")), "{}", report.text());
+}
+
+#[test]
+fn a_blocked_climb_owes_nothing() {
+    let mut repo = Repo::new();
+    repo.edit("a/src.py", "2");
+    repo.outcomes.insert(id("a/test_one.py"), "fail".into());
+    let (report, result) = repo.prove("zit", Some("a"), false, false);
+    result.unwrap();
+    assert_eq!(report.exit, 1, "{}", report.text());
+    assert!(report.ran.iter().any(|run| run.case.id == id("a/test_one.py") && run.outcome == "fail"), "{}", report.text());
+    assert!(!ran(&report).contains(&id("a/test_two.py")), "{}", report.text());
+    assert!(!report.faults.iter().any(|fault| fault.reason == "internal"), "{}", report.text());
+    assert!(!report.findings.iter().any(|line| line.contains("ended neither run nor answered")), "{}", report.text());
+}
+
 rows! {
-    a_picked_test_that_ends_neither_run_nor_answered_is_not_a_pass: "unaccounted",
+    a_picked_test_with_no_outcome_is_never_a_pass: "silent",
     a_deleted_test_is_a_true_drop: "deleted",
     a_bounded_test_remains_pending: "pending",
     a_spared_test_is_answered: "answered",

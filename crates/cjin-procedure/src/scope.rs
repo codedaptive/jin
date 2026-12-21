@@ -470,9 +470,7 @@ impl Scope {
         if query_ting {
             self.collect_reach(world, findings)?;
         }
-        self.unzoned = crate::unzoned_changed::unzoned_changed(world, self, &self.moved.iter().cloned().chain(
-            self.changed.values().flat_map(|changed| changed.files.iter().cloned()),
-        ).collect())?;
+        self.unzoned = crate::unzoned_changed::unzoned_changed(world, self)?;
         Ok(())
     }
 }

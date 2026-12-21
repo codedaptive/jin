@@ -16,7 +16,9 @@ fn unaccounted_buckets_and_presence() {
         (case("d"), "d.py".into()),
         (case("e"), "e.py".into()),
         (case("f"), "f.py".into()),
+        (case("g"), "g.py".into()),
     ];
+    let gone = std::collections::BTreeSet::from(["g".into()]);
     let mut report = Report::default();
     report.ran.push(Ran { case: case("a"), outcome: "pass".into(), why_error: String::new(), reason: None,
         seconds: 0.0, result_id: String::new(), output: String::new(), rows: Vec::new(), reads: Vec::new(),
@@ -31,9 +33,10 @@ fn unaccounted_buckets_and_presence() {
         ("left out", &owed[3], vec![]),
         ("absent", &owed[4], vec![]),
         ("present", &owed[5], vec!["f"]),
+        ("gone", &owed[6], vec![]),
     ] {
-        assert_eq!(unaccounted(std::slice::from_ref(pick), &report, &|file| file != "e.py"), expected, "{row}");
+        assert_eq!(unaccounted(std::slice::from_ref(pick), &report, &gone, &|file| file != "e.py"), expected, "{row}");
     }
     let repeated = [owed[5].clone(), owed[4].clone(), owed[5].clone()];
-    assert_eq!(unaccounted(&repeated, &report, &|_| true), ["e", "f"]);
+    assert_eq!(unaccounted(&repeated, &report, &gone, &|_| true), ["e", "f"]);
 }
