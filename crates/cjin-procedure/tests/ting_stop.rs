@@ -60,7 +60,7 @@ fn incomplete_reach_without_reasons_stops() {
     let (report, result) = repo.prove("zut", Some("a"), false, false);
     assert!(report.ran.is_empty(), "{}", report.text());
     assert!(repo.runs_seen.lock().unwrap().is_empty());
-    assert_eq!(result.unwrap_err(), "4:Ting not ready, nothing run: Ting's index is incomplete: its answer was not complete\ntool fault: ting-not-ready; slower path: the same command once ready");
+    assert_eq!(result.unwrap_err(), "4:Ting not ready, nothing run: Ting answer incomplete, no reason given\ntool fault: ting-not-ready; slower path: the same command once ready");
 }
 
 fn awaited_once(repo: &Repo, started: std::time::Instant) {

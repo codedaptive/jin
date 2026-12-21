@@ -58,8 +58,6 @@ pub fn prove_on_clock(
 }
 
 pub fn prove_within(world: &World, ask: &Ask, report: &mut Report, bound: &BoundedRows) -> Result<Proved, String> {
-    use crate::stop::Stop;
-
     cjin_runner::set_limits(world.config.limits.test, world.config.limits.build);
     let missing = MissingStore::new(world.store);
     let node = ask.zone.as_ref().map_or_else(|| ROOT.to_string(), |z| format!("zone:{z}"));
@@ -67,50 +65,51 @@ pub fn prove_within(world: &World, ask: &Ask, report: &mut Report, bound: &Bound
     let outer_ready = world.ready;
     let ready = |need| {
         bound.disarm();
-        outer_ready(need)
+        (!missing.unusable() || ask.full && !ask.because.is_empty()) && outer_ready(need)
     };
     let world = &World { store: &missing, rows: bound, ready: &ready, ..*world };
-    let mut launched = 0;
     let until = crate::ting_until::ting_until(Instant::now(), bound.elapsed(), cjin_runner::deadline());
-    let first = match world.ting.await_ready(until) {
-        Ok(()) => attempt(world, &missing, bound, ask, false, report, &mut launched),
-        Err(reason) => Err(format!("{TING}{reason}")),
-    };
-    let result = match first {
-        Err(error) if error.starts_with(TING) => {
-            let reason = &error[TING.len()..];
-            if let Some(ending) = crate::stop_ending::stop_ending(Stop::of(reason), reason, report) {
-                ending
-            } else if launched != 0 || !report.ran.is_empty() {
-                Err(cjin_cases::ToolFault::new("ting-not-ready", "the same command once ready")
-                    .error(&format!("Ting not ready: {reason}")))
-            } else if ask.full && !ask.because.is_empty() {
-                *report = Report::default();
-                attempt(world, &missing, bound, ask, true, report, &mut launched)
-            } else {
-                Err(cjin_cases::ToolFault::new("ting-not-ready", "the same command once ready")
-                    .error(&format!("Ting not ready, nothing run: {reason}")))
-            }
-        }
-        other => other,
-    };
+    let ting = world.ting.await_ready(until);
+    let result = crate::store_ready::with_store(world, &missing, ask, bound, report, |report, launched| {
+        let first = match &ting {
+            Err(reason) => Err(format!("{TING}{reason}")),
+            Ok(()) => attempt(world, &missing, bound, ask, false, report, launched),
+        };
+        ting_result(first, world, &missing, bound, ask, report, launched)
+    });
     report.check_deadline = bound.deadline();
     world.runners.finish();
     report.findings.extend(world.runners.notes());
     if let Some(line) = missing.said() {
         (world.say)(&line);
     }
-    let stopped = match &result {
-        Ok(_) => report.stopped,
-        Err(error) => crate::stopped::stopped(error),
-    };
-    let result = if launched == 0 && report.ran.is_empty() && !stopped {
-        store_ready(&missing, ask).and(result)
-    } else {
-        result
-    };
     report.remaining = report.pending.len();
     result
+}
+
+fn ting_result(
+    first: Result<Proved, String>, world: &World, missing: &MissingStore, bound: &BoundedRows,
+    ask: &Ask, report: &mut Report, launched: &mut usize,
+) -> Result<Proved, String> {
+    use crate::stop::Stop;
+    match first {
+        Err(error) if error.starts_with(TING) => {
+            let reason = &error[TING.len()..];
+            if let Some(ending) = crate::stop_ending::stop_ending(Stop::of(reason), reason, report) {
+                ending
+            } else if *launched != 0 || !report.ran.is_empty() {
+                Err(cjin_cases::ToolFault::new("ting-not-ready", "the same command once ready")
+                    .error(&format!("Ting not ready: {reason}")))
+            } else if ask.full && !ask.because.is_empty() {
+                *report = Report::default();
+                attempt(world, missing, bound, ask, true, report, launched)
+            } else {
+                Err(cjin_cases::ToolFault::new("ting-not-ready", "the same command once ready")
+                    .error(&format!("Ting not ready, nothing run: {reason}")))
+            }
+        }
+        other => other,
+    }
 }
 
 fn attempt(

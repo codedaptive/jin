@@ -19,6 +19,7 @@ fn stored_answer_case(
         }
         Ok(match id {
             "legacy" => Some("1 skipped in 1s".into()),
+            "cut" => Some("1 skipped in 0.01s".into()),
             "real" => Some("failure details".into()),
             _ => None,
         })
@@ -33,12 +34,14 @@ macro_rules! stored_answer_rows {
 }
 
 stored_answer_rows! {
-    kept_pass_with_legacy_skip: (&[("real", "pass"), ("legacy", "error")], None, "",
+    kept_pass_with_legacy_skip: (&[("real", "pass"), ("legacy", "skipped")], None, "",
         Ok(StoredResult::Answer(Answer { outcome: "pass".into(), result_id: "real".into(), message: "".into() }))),
-    kept_error_with_legacy_skip: (&[("real", "error"), ("legacy", "error")], None, "",
+    kept_error_with_legacy_skip: (&[("real", "error"), ("legacy", "skipped")], None, "",
         Ok(StoredResult::Answer(Answer { outcome: "error".into(), result_id: "real".into(), message: "failure details".into() }))),
     kept_fail_with_legacy_skip: (&[("real", "fail"), ("legacy", "error")], None, "",
         Ok(StoredResult::Answer(Answer { outcome: "fail".into(), result_id: "real".into(), message: "failure details".into() }))),
+    keeps_error_with_skip_text: (&[("cut", "error")], None, "",
+        Ok(StoredResult::Answer(Answer { outcome: "error".into(), result_id: "cut".into(), message: "1 skipped in 0.01s".into() }))),
     unreadable_error_output_is_missing: (&[("real", "error")], Some("real"), "record cannot be read",
         Ok(StoredResult::Missing("real".into()))),
     unreadable_fail_message_is_missing: (&[("real", "fail")], Some("real"), "record cannot be read",

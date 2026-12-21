@@ -6,7 +6,14 @@ use store_memory::Memory;
 
 pub struct Refusing<'a>(pub &'a Memory, pub &'a Option<String>, pub &'a std::sync::Mutex<Vec<String>>, pub &'a Option<String>, pub &'a Option<String>,
     pub &'a Option<(&'static str, String)>, pub &'a Option<String>, pub std::sync::Mutex<Option<String>>, pub std::sync::Mutex<bool>, pub &'a [String],
-    pub &'a Option<String>);
+    pub &'a Option<String>, pub &'a ReadWindow);
+
+#[derive(Default)]
+pub struct ReadWindow {
+    pub recovers: Option<bool>,
+    pub totals: std::sync::Mutex<Vec<std::time::Duration>>,
+    pub prunes: std::sync::atomic::AtomicUsize,
+}
 
 impl Refusing<'_> {
     fn check(&self, method: &str) -> Result<(), String> {
@@ -17,6 +24,9 @@ impl Refusing<'_> {
         if let Some((_, reason)) = self.5.as_ref().filter(|(target, _)| *target == method) {
             *latched = Some(reason.clone());
             return Err(Unusable::new(reason).to_string());
+        }
+        if self.11.recovers.is_some_and(|recovers| !recovers || self.11.totals.lock().unwrap().is_empty()) {
+            return Err(Unusable::new("read budget passed").to_string());
         }
         Ok(())
     }
@@ -109,7 +119,7 @@ impl Observations for Refusing<'_> {
         self.0.output_for(id)
     }
     fn save_runs(&self, runs: &[SavedRun]) -> Result<Vec<String>, String> {
-        check_unusable!(self);
+        check_unusable!(self, "save_runs");
         self.0.save_runs(runs)
     }
     fn save_runs_replacing(&self, runs: &[SavedRun], replaced: &[(String, Vec<String>)], kept: &[String]) -> Result<Vec<String>, String> {
@@ -179,6 +189,23 @@ impl Inventories for Refusing<'_> {
 }
 
 impl History for Refusing<'_> {
+    fn read_budget_passed(&self) -> bool {
+        self.4.is_none() && self.7.lock().unwrap().is_none() && self.11.recovers.is_some_and(|recovers| {
+            !recovers || self.11.totals.lock().unwrap().is_empty()
+        })
+    }
+    fn read_window(&self, total: std::time::Duration) -> bool {
+        let passed = self.read_budget_passed();
+        self.11.totals.lock().unwrap().push(total);
+        passed
+    }
+    fn prune_after_stop(&self, prune: &Prune) -> Result<(), String> {
+        self.11.prunes.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        if !self.read_budget_passed() {
+            self.check("")?;
+        }
+        self.0.prune_after_stop(prune)
+    }
     fn pending_of(&self, tests: &[String]) -> Result<PendingTests, String> {
         check_unusable!(self);
         if let Some(error) = self.3 { return Err(error.clone()); }

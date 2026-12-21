@@ -94,6 +94,7 @@ mod ran_left_out_tests;
 mod read_left_out;
 #[cfg(test)]
 mod read_left_out_tests;
+mod read_window;
 mod refuse_uncovered;
 mod replacements;
 mod report_plan;

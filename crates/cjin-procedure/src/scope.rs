@@ -280,7 +280,7 @@ impl Scope {
             return Err(format!("{TING}{reason}"));
         }
         if !reach.complete && reach.notes.is_empty() {
-            return Err(format!("{TING}{}", cjin_ting::NotReady::Incomplete("its answer was not complete".into())));
+            return Err(format!("{TING}Ting answer incomplete, no reason given"));
         }
         Ok(reach)
     }

@@ -1,0 +1,86 @@
+// codechi:test zit
+mod stand_ins;
+
+use cjin_store::{History, Holder, Observations, SavedRun, Unusable};
+use stand_ins::{id, ran, Repo};
+use std::sync::atomic::Ordering::Relaxed;
+use std::time::Duration;
+
+#[test]
+fn slow_reads_recover_without_widening() {
+    let mut repo = Repo::new();
+    repo.edit("a/src.py", "2");
+    repo.reads_window.recovers = Some(true);
+    let (report, result) = repo.prove("zut", Some("a"), false, false);
+    result.unwrap();
+    assert_eq!(report.exit, 0);
+    assert_eq!(ran(&report), [id("a/test_one.py")]);
+    assert_eq!(*repo.reads_window.totals.lock().unwrap(), [Duration::from_secs(300)]);
+    assert_eq!(repo.reads_window.prunes.load(Relaxed), 0);
+}
+
+fn old_results(repo: &Repo) -> (String, String) {
+    let save = |key: &str| repo.store.save_run(&SavedRun {
+        test: "py:prior", key, rows: &[], duration_ms: 1, platform: "test", outcome: "pass",
+        output: key, caller: "prove", group: None,
+    }).unwrap();
+    let held = save("held");
+    let stale = save("stale");
+    for n in 0..7 { save(&format!("new-{n}")); }
+    let call = repo.store.start_call(1, 1).unwrap();
+    repo.store.close_call(call, Some(&Holder {
+        folder: repo.top().canonicalize().unwrap(), commit: None, results: vec![held.clone()], receipts: vec![],
+    })).unwrap();
+    (held, stale)
+}
+
+#[test]
+fn spent_window_stops_then_prunes_only_unheld_results() {
+    let mut repo = Repo::new();
+    let (held, stale) = old_results(&repo);
+    repo.edit("a/src.py", "2");
+    repo.reads_window.recovers = Some(false);
+    let (report, result) = repo.prove("zut", Some("a"), false, false);
+    assert!(result.unwrap_err().starts_with("4:store not ready, nothing run: read budget passed"));
+    assert!(report.ran.is_empty() && report.saved.is_empty());
+    assert!(repo.runs_seen.lock().unwrap().is_empty());
+    assert_eq!(*repo.reads_window.totals.lock().unwrap(), [Duration::from_secs(300)]);
+    assert_eq!(repo.reads_window.prunes.load(Relaxed), 1);
+    assert_eq!(repo.store.output_for(&stale).unwrap(), None);
+    assert_eq!(repo.store.output_for(&held).unwrap().as_deref(), Some("held"));
+}
+
+#[test]
+fn settling_stops_without_a_read_window_or_prune() {
+    let mut repo = Repo::new();
+    repo.edit("a/src.py", "2");
+    let reason = "the store is settling older results; the next writing call continues it, or ccjin prune settles it now";
+    repo.unusable = Some(reason.into());
+    let (report, result) = repo.prove("zut", Some("a"), false, false);
+    assert_eq!(result.unwrap_err().lines().next().unwrap(), format!("4:store not ready, nothing run: {reason}"));
+    assert!(report.ran.is_empty() && report.saved.is_empty());
+    assert!(repo.runs_seen.lock().unwrap().is_empty());
+    assert!(repo.reads_window.totals.lock().unwrap().is_empty());
+    assert_eq!(repo.reads_window.prunes.load(Relaxed), 0);
+}
+
+#[test]
+fn real_fault_neither_retries_nor_prunes() {
+    let mut repo = Repo::new();
+    let (_, stale) = old_results(&repo);
+    repo.edit("a/src.py", "2");
+    repo.unusable = Some("cannot open".into());
+    let (report, result) = repo.prove("zut", Some("a"), false, false);
+    assert!(result.unwrap_err().starts_with("4:store not ready, nothing run: cannot open"));
+    assert!(report.ran.is_empty() && report.saved.is_empty());
+    assert!(repo.reads_window.totals.lock().unwrap().is_empty());
+    assert_eq!(repo.reads_window.prunes.load(Relaxed), 0);
+    repo.with_world(|world| {
+        let prune = cjin_procedure::prune_request(&cjin_procedure::PruneContext {
+            top: world.top, config: world.config, repo: world.repo, runners: world.runners,
+        }).unwrap();
+        let error = world.store.prune_after_stop(&prune).unwrap_err();
+        assert_eq!(Unusable::of(&error).unwrap().reason, "cannot open");
+    });
+    assert_eq!(repo.store.output_for(&stale).unwrap().as_deref(), Some("stale"));
+}

@@ -84,6 +84,7 @@ pub struct Repo {
     pub cargo_roots: Vec<String>,
     pub swift_roots: Vec<String>,
     pub budget: Option<usize>,
+    pub reads_window: refusing::ReadWindow,
     pub limits: Option<cjin_cases::Limits>,
     pub jobs: usize,
     pub kill: Option<String>,
@@ -144,6 +145,7 @@ impl Repo {
             reads: BTreeMap::new(), silent: Vec::new(), inline: BTreeMap::new(), uncertain: Vec::new(), failing: Vec::new(), failing_with: BTreeMap::new(), failing_traced: BTreeMap::new(), broken: Vec::new(), faulting: Vec::new(), stopping: Vec::new(),
             bound_at: None, file_of_error: None, outside: BTreeMap::new(), caller_env: Vec::new(), env: BTreeMap::new(), refuse: None, unreadable: None, unreadable_output: None, unusable: None, unusable_at: None, save_fails: None, sparse: Vec::new(), ignored_files: Vec::new(), zones: Vec::new(), listed: Mutex::default(),
             roots: ["a", "b", "top"].map(String::from).to_vec(), cargo_roots: vec!["a".into()], swift_roots: Vec::new(), probes: BTreeMap::new(), compiled: BTreeMap::new(),
+            reads_window: Default::default(),
             budget: None, limits: None, jobs: 1, said: Mutex::default(), kill: None, peak: Default::default(), listing_rows: false, prepared: Mutex::default(),
             lists: BTreeMap::new(), built_lists: BTreeMap::new(),
             newest_unusable: Vec::new(),
@@ -300,7 +302,7 @@ impl Repo {
             compiled: self.compiled.clone(), bound_at: self.bound_at.clone(),
             placed_on_listing: self.placed_on_listing.clone(), listed_before: self.listed.lock().unwrap().len(),
         };
-        let refusing = refusing::Refusing(&self.store, &self.refuse, &self.asked, &self.unreadable, &self.unusable, &self.unusable_at, &self.save_fails, Mutex::new(None), Mutex::new(false), &self.newest_unusable, &self.unreadable_output);
+        let refusing = refusing::Refusing(&self.store, &self.refuse, &self.asked, &self.unreadable, &self.unusable, &self.unusable_at, &self.save_fails, Mutex::new(None), Mutex::new(false), &self.newest_unusable, &self.unreadable_output, &self.reads_window);
         let store: &(dyn cjin_store::Store + Sync) = &refusing;
         let ready = |_: std::time::Duration| self.budget.is_none_or(|budget| runners.started.load(std::sync::atomic::Ordering::SeqCst) < budget);
         let world = World {
@@ -490,6 +492,10 @@ impl SparseRepo<'_> {
 }
 
 impl Repository for SparseRepo<'_> {
+    fn live_set(&self, top: &Path) -> Result<Option<cjin_repo::LiveSet>, String> {
+        Ok(Some(cjin_repo::LiveSet { folders: [top.to_path_buf()].into(), commits: BTreeSet::new() }))
+    }
+
     fn files(&self, top: &Path) -> Result<Files, String> {
         self.fail("files")?;
         self.inner.files(top)
