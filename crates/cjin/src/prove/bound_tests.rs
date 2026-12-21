@@ -1,4 +1,5 @@
 use super::{bound::Bound, ProveArgs};
+use cjin_cases::ToolFault;
 use cjin_report::Report;
 use std::time::{Duration, Instant};
 
@@ -26,7 +27,9 @@ fn close_says_the_stop_before_the_store_line() {
     let stop = report.findings.iter().position(|line| line.starts_with("cjin was told to stop:"));
     let saved = report.findings.iter().position(|line| line == store);
     assert!(stop.is_some() && stop < saved, "{:?}", report.findings);
-    assert_eq!(report.exit, 5);
+    assert_eq!(report.exit, 4);
+    assert_eq!(report.faults, vec![ToolFault::new("store-not-ready", "the same command once ready")]);
+    assert_eq!(report.text().lines().last(), Some("tool fault: store-not-ready; slower path: the same command once ready"));
 }
 
 #[test]
