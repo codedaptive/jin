@@ -4,17 +4,16 @@ use cjin_store::{Deadline, History, Inventories, Observations, SavedRun, Unusabl
 use std::time::Duration;
 use store_memory::Memory;
 #[test]
-fn plain_write_fault_masks_a_later_inner_budget_stop_until_lifted() {
+fn plain_write_fault_survives_a_later_inner_budget_stop() {
     let memory = Memory::default().with_deadline(Deadline::new(Duration::ZERO));
     let store = MissingStore::new(&memory);
     store.write((), |_| Err("4:disk full".into())).unwrap();
-    assert!(!store.read_budget_passed());
     assert!(memory.findings().is_err());
     assert!(!store.read_budget_passed());
-    assert!(store.read_window(Duration::ZERO));
-    assert!(!store.unusable());
-    store.findings().unwrap();
-    assert!(store.read_budget_passed());
+    assert!(!store.read_window(Duration::ZERO));
+    assert!(store.unusable());
+    assert_eq!(store.unusable_reason().as_deref(), Some("disk full"));
+    assert!(memory.read_budget_passed());
 }
 
 #[test]

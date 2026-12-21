@@ -20,6 +20,32 @@ fn read_window_only_lifts_a_read_budget_stop() {
     }
 }
 
+macro_rules! latch_precedence {
+    ($name:ident, $budget_first:literal) => {
+        #[test]
+        fn $name() {
+            let memory = Memory::default().with_deadline(Deadline::new(Duration::ZERO));
+            let store = MissingStore::new(&memory);
+            if $budget_first {
+                store.findings().unwrap();
+                assert!(store.read_budget_passed());
+                store.mark_unusable(Unusable::new("disk full"), true);
+            } else {
+                store.write((), |_| Err("4:disk full".into())).unwrap();
+                assert!(memory.findings().is_err());
+                store.mark_unusable(Unusable::new("read budget passed"), false);
+            }
+            assert_eq!(store.unusable_reason().as_deref(), Some("disk full"));
+            assert!(!store.read_budget_passed());
+            assert!(!store.read_window(Duration::ZERO));
+            let prune = Prune { versions: vec![], live: Some(Live { folders: vec![], commits: vec![] }) };
+            assert_eq!(store.prune_after_stop(&prune), Err(Unusable::new("disk full").to_string()));
+        }
+    };
+}
+latch_precedence!(plain_fault_replaces_budget_latch, true);
+latch_precedence!(budget_latch_does_not_replace_plain_fault, false);
+
 #[test]
 fn prune_after_stop_by_latch() {
     let prune = Prune { versions: vec![], live: Some(Live { folders: vec![], commits: vec![] }) };

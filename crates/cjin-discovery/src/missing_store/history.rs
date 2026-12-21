@@ -1,3 +1,4 @@
+use super::latch_kind::LatchKind;
 use super::MissingStore;
 use cjin_rows::Row;
 use cjin_store::{Faults, Finding, History, Invocation, PendingTests, Prune, Unusable};
@@ -7,12 +8,12 @@ use std::time::Duration;
 impl History for MissingStore<'_> {
     fn read_budget_passed(&self) -> bool {
         let latch = self.unusable.lock().unwrap_or_else(PoisonError::into_inner);
-        !matches!(*latch, Some((_, true))) && self.inner.read_budget_passed()
+        !matches!(*latch, Some((_, LatchKind::Fault))) && self.inner.read_budget_passed()
     }
 
     fn read_window(&self, total: Duration) -> bool {
         let mut latch = self.unusable.lock().unwrap_or_else(PoisonError::into_inner);
-        if !self.inner.read_window(total) {
+        if matches!(*latch, Some((_, LatchKind::Fault))) || !self.inner.read_window(total) {
             return false;
         }
         *latch = None;
