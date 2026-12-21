@@ -1,7 +1,7 @@
 // codechi:test zit
 mod stand_ins;
 use cjin_nodes::ROOT;
-use cjin_store::{HeldTest, Receipts};
+use cjin_store::{CallerEnv, HeldTest, Receipts};
 use stand_ins::{ran, Repo};
 
 const LOST: &str = "py:a/sub/::lost";
@@ -88,7 +88,7 @@ fn a_receipt_entry_without_a_held_result_does_not_stand_for_the_test() {
             let mut receipt = repo.store.latest_receipt(ROOT, "rit").unwrap_or_else(|e| panic!("{case}: {e}"))
                 .unwrap_or_else(|| panic!("{case}: root receipt missing"));
             receipt.tests.push(HeldTest { test: LOST.into(), result: result.into(), outcome: outcome.into() });
-            repo.store.save_receipt(&receipt).unwrap_or_else(|e| panic!("{case}: {e}"));
+            repo.store.save_receipt_with_commit(&receipt, &CallerEnv::new(), None, Some("c1")).unwrap_or_else(|e| panic!("{case}: {e}"));
             assert!(held_at(&repo, ROOT, "rit"), "{case}: latest receipt does not list {LOST}");
             remove_holder_line(&mut repo);
             let (report, proved) = repo.prove("rit", None, false, false);
