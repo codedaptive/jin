@@ -13,7 +13,6 @@ impl Run<'_> {
             let kind = self.world.config.runner(&l.case.runner).map_or("", |r| r.kind.as_str());
             self.world.runners.runner(kind).may_hold(&l.case, file).unwrap_or(true)
         });
-        let mut targets = BTreeSet::new();
         let mut files = Vec::new();
         let mut judged = BTreeSet::new();
         let mut lines = Vec::new();
@@ -31,10 +30,10 @@ impl Run<'_> {
                 if holding.is_empty() || holding.iter().any(|source| self.failed.contains(*source)) {
                     continue;
                 }
-                let mut covering = left_out.iter().filter(|(_, folder)| cjin_cases::path_within(folder, file))
-                    .map(|(target, _)| target.as_str()).peekable();
-                if covering.peek().is_some() {
-                    targets.extend(covering);
+                if left_out.values().any(|folder| match folder.as_str() {
+                    "" => !file.contains('/'),
+                    folder => cjin_cases::path_within(folder, file),
+                }) {
                     files.push(file.as_str());
                     continue;
                 }
@@ -49,14 +48,23 @@ impl Run<'_> {
                 ));
             }
         }
-        if !files.is_empty() {
-            lines.push(format!(
-                "{n} test targets were left out: {targets}. Each names `required-features` its package does not turn on by default, \
-                 as `cargo test` with no feature options leaves it out; it is not listed, built or run, and it is never a fault. \
-                 {files} may be in one of them, so the runner lists no test in it.",
-                n = targets.len(), targets = targets.into_iter().collect::<Vec<_>>().join(", "), files = files.join(", ")
-            ));
+        if !left_out.is_empty() {
+            lines.push(left_out_summary(left_out, &files));
         }
         lines
     }
+}
+
+fn left_out_summary(left_out: &BTreeMap<String, String>, files: &[&str]) -> String {
+    let mut line = format!(
+        "{} test {} left out: {}. Each names `required-features` its package does not turn on by default, \
+         as `cargo test` with no feature options leaves it out; it is not listed, built or run, and it is never a fault.",
+        left_out.len(),
+        if left_out.len() == 1 { "target was" } else { "targets were" },
+        left_out.keys().map(String::as_str).collect::<Vec<_>>().join(", ")
+    );
+    if !files.is_empty() {
+        line.push_str(&format!(" {} may be in one of them, so the runner lists no test in it.", files.join(", ")));
+    }
+    line
 }
