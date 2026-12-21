@@ -165,7 +165,11 @@ mod sparse_paths;
 mod split_roots;
 mod undeclared_cases;
 mod undeclared_file;
+mod test_pick;
 mod undeclared_test_file;
+mod unheld_picks;
+#[cfg(test)]
+mod unheld_picks_tests;
 mod unjudged_prior;
 mod unknown_level;
 #[cfg(test)]
