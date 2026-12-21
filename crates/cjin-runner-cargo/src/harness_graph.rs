@@ -1,11 +1,11 @@
 use super::{Cargo, CargoBuild};
 
 impl Cargo<'_> {
-    pub(super) fn harness_graph(&self, build: &CargoBuild, root: &str, kind: &str, target: &str) -> Result<Vec<cjin_rows::Row>, String> {
+    pub(super) fn harness_graph(&self, build: &CargoBuild, root: &str, kind: &str, target: &str, end: Option<std::time::Instant>) -> Result<Vec<cjin_rows::Row>, String> {
         let links = build.binary(root, kind, target).ok()
             .and_then(|binary| self.outputs.lock().unwrap_or_else(|e| e.into_inner()).links(binary));
         if let Some(links) = links {
-            let meta = self.metadata_of(&build.workspace)?;
+            let meta = self.metadata_of(&build.workspace, end)?;
             return Ok(super::cargo_graph::cargo_graph(self, &meta, root, super::cargo_graph::Compilation::Harness, Some(&links))?.0);
         }
         let mut members = build.graph.clone();

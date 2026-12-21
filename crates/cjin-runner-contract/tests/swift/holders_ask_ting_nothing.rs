@@ -45,7 +45,7 @@ fn with_runner(saved: bool, check: impl FnOnce(&Swift<'_>, &TestCase)) {
     let id = "r:app/Tests/ATests/::ATests.ATests/testA";
     if saved {
         let ting = ting_fake::Fake::default();
-        let listed = Swift::new(ctx, Some(&ting), 1).list(&runner_config, "app").unwrap();
+        let listed = Swift::new(ctx, Some(&ting), 1).list(&crate::listing_call(&runner_config, "app")).unwrap();
         assert_eq!(listed.tests, [id]);
         fs::write(top.join("fake-swift/0-describe.json"), described(r#""ATests.swift", "More.swift""#)).unwrap();
     }

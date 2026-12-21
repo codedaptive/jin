@@ -51,7 +51,7 @@ fn caller_environment_is_a_listing_input() {
         config.caller_env.push("CJIN_COLLECTION_GROUP".into());
         let tracer = Fake::new([Traced { code: Some(5), output: "CJIN_COUNT 0\n".into(), ..Default::default() }]);
         let runner = Pytest::new(Execution { config: &config, tracer: &tracer, ..ctx });
-        let listing = runner.list(&config.runners[0], "sample").unwrap();
+        let listing = runner.list(&crate::listing_call(&config.runners[0], "sample")).unwrap();
         assert!(listing.rows.contains(&ctx.evaluator.now(cjin_rows::ENV, "CJIN_COLLECTION_GROUP")));
     });
 }
@@ -68,7 +68,7 @@ fn listing_registers_only_observed_session_keys_and_keeps_regular_declarations()
         };
         let tracer = Fake::new([listing]);
         let runner = Pytest::new(Execution { config: &config, tracer: &tracer, ..ctx });
-        let listing = runner.list(&config.runners[0], "sample").unwrap();
+        let listing = runner.list(&crate::listing_call(&config.runners[0], "sample")).unwrap();
         let keys: Vec<_> = listing.rows.iter()
             .filter(|r| matches!(r.kind.as_str(), cjin_rows::session::READ | cjin_rows::ENV))
             .map(|r| (r.kind.as_str(), r.name.as_str())).collect();

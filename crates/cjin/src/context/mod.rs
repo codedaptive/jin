@@ -4,12 +4,16 @@ mod config_fault_tests;
 mod default_levels;
 #[cfg(test)]
 mod default_levels_tests;
+mod listing_end;
+mod package_roots;
 mod unknown_level;
 #[cfg(test)]
 mod unknown_level_tests;
 
 pub(crate) use config_fault::config_fault;
 pub(crate) use default_levels::default_levels;
+pub(crate) use listing_end::listing_end;
+pub(crate) use package_roots::package_roots;
 pub(crate) use unknown_level::unknown_level;
 use cjin_cases::JinConfig;
 use cjin_config::config_from_text;
@@ -41,22 +45,6 @@ pub(crate) fn load_config(top: &Path) -> Result<JinConfig, String> {
     Ok(config)
 }
 
-pub(crate) fn package_roots(top: &Path, mut config: JinConfig) -> Result<JinConfig, String> {
-    if !config.runners.iter().any(|r| r.kind == "cargo") {
-        return Ok(config);
-    }
-    let (present, _) = cjin_procedure::present_roots(&Git, top, &config.runners).map_err(crate::git_fault::git_fault)?;
-    for (runner, kept) in config.runners.iter_mut().zip(present).filter(|(r, _)| r.kind == "cargo") {
-        let roots: Vec<String> = kept.roots.iter().map(|r| r.path.clone()).collect();
-        let mut paths = cjin_runner_cargo::package_roots(top, &roots)?;
-        paths.extend(runner.roots.iter().filter(|root| !kept.roots.contains(root)).map(|root| root.path.clone()));
-        paths.sort();
-        paths.dedup();
-        runner.roots = paths.iter().map(|r| cjin_cases::TestRoot::from(r.as_str())).collect();
-    }
-    Ok(config)
-}
-
 fn environments(config: &JinConfig, evaluator: Evaluator) -> Evaluator {
     evaluator.with_isolation(&config.feedback.per_case).with_outside(&config.outside)
 }
@@ -70,7 +58,11 @@ pub(crate) fn open_context_with(write: bool, config: Option<JinConfig>) -> Resul
     let repo = open_repo(&cwd)?;
     let config = match config {
         Some(config) => config,
-        None => package_roots(&repo.top, load_config(&repo.top)?)?,
+        None => {
+            let config = load_config(&repo.top)?;
+            let end = listing_end(&config);
+            package_roots(&repo.top, config, end)?
+        }
     };
     let cjin_repo::Files { tracked, mut visible } = Git.files(&repo.top).map_err(crate::git_fault::git_fault)?;
     let left_out = Git.left_out_files(&repo.top).map_err(crate::git_fault::git_fault)?;

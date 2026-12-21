@@ -1,7 +1,6 @@
 use super::{artifacts, build_level_rows, cargo_list::cargo_list, rows_from_dep_info, Cargo, RunError, TestCase, TestKind, TestRun, WT};
 use super::{binary_listings::BinaryListings, listing_untracked::listing_untracked, target_src::target_src};
-use cjin_cases::RunnerConfig;
-use cjin_runner::{Discovery, ListingError, Runner, Uncollected};
+use cjin_runner::{Discovery, ListingCall, ListingError, Runner, Uncollected};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::Ordering;
 
@@ -26,22 +25,22 @@ impl Runner for Cargo<'_> {
         Cargo::is_test_module(self, file)
     }
 
-    fn list(&self, runner: &RunnerConfig, root: &str) -> Result<Discovery, ListingError> {
-        let (discovery, uncollected) = self.list_collected(runner, root)?;
+    fn list(&self, call: &ListingCall) -> Result<Discovery, ListingError> {
+        let (discovery, uncollected) = self.list_collected(call)?;
         if uncollected.is_empty() {
             return Ok(discovery);
         }
+        let root = call.root;
         let message = uncollected.into_iter().map(|u| {
             format!("Listing {root}: cargo could not list {}:\n{}", u.path, u.output)
         }).collect::<Vec<_>>().join("\n");
         Err(ListingError::Pending { message, tracer_fault: false, tests: discovery.tests })
     }
 
-    fn list_collected(
-        &self, runner: &RunnerConfig, root: &str,
-    ) -> Result<(Discovery, Vec<Uncollected>), ListingError> {
+    fn list_collected(&self, call: &ListingCall) -> Result<(Discovery, Vec<Uncollected>), ListingError> {
+        let (runner, root) = (call.runner, call.root);
         let ctx = &self.ctx;
-        let build = self.build_with_dep_info(root, "listing-timeout")?;
+        let build = self.build_with_dep_info(root, "listing-timeout", Some(call.end))?;
         let mut listed = BinaryListings::default();
         let pending = |message: String, tests| if message.starts_with("4:") {
             ListingError::Fatal(message)
@@ -53,7 +52,7 @@ impl Runner for Cargo<'_> {
             return Err(missing_dep_info(why.clone(), Vec::new()));
         }
         let top = ctx.evaluator.top();
-        let targets = self.package_targets(root).map_err(|e| pending(e, Vec::new()))?;
+        let targets = self.package_targets(root, Some(call.end)).map_err(|e| pending(e, Vec::new()))?;
         let mut rows = build.graph.clone();
         rows.extend(build.library.iter().cloned());
         let mut compiled: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
@@ -61,7 +60,7 @@ impl Runner for Cargo<'_> {
             let harness_start = rows.len();
             rows.extend(self.outputs.lock().unwrap_or_else(|e| e.into_inner()).harness(self, binary)?
                 .ok_or_else(|| pending(artifacts::Artifacts::missing_harness(binary), listed.tests.clone()))?);
-            let names = cargo_list(binary, &top.join(root)).map_err(|e| pending(e, listed.tests.clone()))?;
+            let names = cargo_list(binary, &top.join(root), Some(call.end)).map_err(|e| pending(e, listed.tests.clone()))?;
             let (kind, name) = target.split_once('/').unwrap_or_default();
             let source = target_src(&targets, top, kind, name).unwrap_or_else(|| {
                 cjin_cases::path_join(root, if kind == "test" { "tests" } else { "src" })
@@ -79,7 +78,7 @@ impl Runner for Cargo<'_> {
             }
             compiled.insert(target.clone(), files);
             rows.extend(read);
-            let mut record = self.harness_graph(&build, root, kind, name)
+            let mut record = self.harness_graph(&build, root, kind, name, Some(call.end))
                 .map_err(|e| pending(e, listed.tests.clone()))?;
             record.extend(build_level_rows(ctx, root));
             record.extend_from_slice(&rows[harness_start..]);
@@ -90,7 +89,7 @@ impl Runner for Cargo<'_> {
             }
         }
         if build.has_lib && !self.listing_only {
-            let doc = self.doc_build(root, &build, "listing-timeout").map_err(|e| pending(e, listed.tests.clone()))?;
+            let doc = self.doc_build(root, &build, "listing-timeout", Some(call.end)).map_err(|e| pending(e, listed.tests.clone()))?;
             let ids = doc.names.iter().map(|name| format!("{}:{root}/doc/lib::{name}", runner.name));
             if doc.unknown {
                 self.notes.lock().unwrap_or_else(|e| e.into_inner())
@@ -98,7 +97,7 @@ impl Runner for Cargo<'_> {
             }
             listed.tests.extend(ids);
         }
-        self.place(runner, &listed.tests, &compiled).map_err(|e| pending(e, Vec::new()))?;
+        self.place(runner, &listed.tests, &compiled, Some(call.end)).map_err(|e| pending(e, Vec::new()))?;
         rows.extend(build_level_rows(ctx, root));
         rows.extend(ctx.evaluator.list_rows(root));
         if listing_untracked(&mut rows, &build.untracked, ctx.tracked, ctx.evaluator) && self.ting_failed.get().is_none() {

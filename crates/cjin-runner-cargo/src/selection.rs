@@ -19,7 +19,7 @@ impl Cargo<'_> {
                 }
             }
         }
-        self.prebuild_roots(roots, "build-timeout");
+        self.prebuild_roots(roots, "build-timeout", None);
         self.outputs.lock().unwrap_or_else(|e| e.into_inner()).stage_private(self, cases)
     }
 

@@ -1,7 +1,7 @@
 use crate::{Built, Package, Record, Swift};
 
 impl Swift<'_> {
-    pub(crate) fn record_of(&self, swift: &str, package: &Package) -> Result<(Record, crate::Untracked), String> {
+    pub(crate) fn record_of(&self, swift: &str, package: &Package, end: Option<std::time::Instant>) -> Result<(Record, crate::Untracked), String> {
         let mut untracked = crate::Untracked::new();
         let pins = self.ctx.evaluator.top().join(&package.root).join("Package.resolved");
         let mut record = Record {
@@ -11,7 +11,7 @@ impl Swift<'_> {
             ..Default::default()
         };
         for target in &package.targets {
-            let (rows, extra) = self.covered(swift, package, &target.name)?;
+            let (rows, extra) = self.covered(swift, package, &target.name, end)?;
             if !extra.is_empty() {
                 untracked.insert(target.name.clone(), extra);
             }

@@ -6,7 +6,7 @@ use cjin_execution::Execution;
 use cjin_rows::RowSource;
 use cjin_runner::Runner;
 use cjin_runner_cargo::Cargo;
-use std::{collections::BTreeSet, fs, path::{Path, PathBuf}, process::Command, time::{Duration, SystemTime, UNIX_EPOCH}};
+use std::{collections::BTreeSet, fs, path::{Path, PathBuf}, process::Command, time::{Duration, Instant, SystemTime, UNIX_EPOCH}};
 use store_memory::Memory;
 
 fn git(top: &Path, args: &[&str]) -> String {
@@ -61,9 +61,9 @@ fn build_before_finish(top: &Path, state: &Path, sha: Option<&str>, store: Optio
     let mut runner = Cargo::new(ctx);
     if let Some(store) = store { runner = runner.with_build_reads(store); }
     if let Some(sha) = sha { runner = runner.with_base(Some(sha.to_owned())); }
-    runner.prebuild_cargo(&["one".into(), "two".into()]);
-    let mut rows = runner.list(&config.runners[0], "one").unwrap().rows;
-    rows.extend(runner.list(&config.runners[0], "two").unwrap().rows);
+    runner.prebuild_cargo(&["one".into(), "two".into()], Instant::now() + Duration::from_secs(3600));
+    let mut rows = runner.list(&crate::listing_call(&config.runners[0], "one")).unwrap().rows;
+    rows.extend(runner.list(&crate::listing_call(&config.runners[0], "two")).unwrap().rows);
     let work = work_folders(state, top).into_iter().find(|path| path.join("debug/libone.rlib").is_file()).unwrap();
     before_finish(&work);
     runner.finish_builds();
@@ -122,9 +122,9 @@ fn cold_build_lists_and_runs_every_harness() {
     let ctx = Execution { config: &config, evaluator: &evaluator, state: &state, tracer: &tracer, tracked: &tracked, events: None };
     let store = Memory::default();
     let runner = Cargo::new(ctx).with_build_reads(&store).with_base(Some(sha.clone()));
-    runner.prebuild_cargo(&["one".into(), "two".into()]);
+    runner.prebuild_cargo(&["one".into(), "two".into()], Instant::now() + Duration::from_secs(3600));
     let ids: Vec<_> = ["one", "two"].into_iter().flat_map(|root| {
-        runner.list(&config.runners[0], root).unwrap_or_else(|error| panic!("{root}: {error:?}; notes: {:?}", runner.notes())).tests
+        runner.list(&crate::listing_call(&config.runners[0], root)).unwrap_or_else(|error| panic!("{root}: {error:?}; notes: {:?}", runner.notes())).tests
     }).collect();
     let cases: Vec<_> = ids.iter().map(|id| TestCase::parse(id, &config.runners[0]).unwrap()).collect();
     let harnesses: Vec<_> = cases.iter().filter(|case| matches!(&case.kind, TestKind::Cargo { kind, .. } if kind != "doc")).collect();
@@ -284,7 +284,7 @@ fn a_hold_that_fails_after_reserving_discards_its_folder() {
     let tracer = cjin_tracer_procio::Procio;
     let ctx = Execution { config: &config, evaluator: &evaluator, state: &state, tracer: &tracer, tracked: &tracked, events: None };
     let runner = Cargo::new(ctx).with_build_reads(&store).with_base(Some(sha));
-    runner.prebuild_cargo(&["one".into(), "two".into()]);
+    runner.prebuild_cargo(&["one".into(), "two".into()], Instant::now() + Duration::from_secs(3600));
     assert!(fs::symlink_metadata(&base).is_err(), "{}", base.display());
     runner.finish_builds();
     assert!(elsewhere.join(".cjin-folder").is_dir());
@@ -309,8 +309,8 @@ fn a_reserve_that_cannot_lock_its_folder_leaves_it_for_the_next_build() {
     for attempt in 0..2 {
         let ctx = Execution { config: &config, evaluator: &evaluator, state: &state, tracer: &tracer, tracked: &tracked, events: None };
         let runner = Cargo::new(ctx).with_build_reads(&store).with_base(Some(sha.clone()));
-        runner.prebuild_cargo(&["one".into(), "two".into()]);
-        if attempt == 1 { listing = Some(runner.list(&config.runners[0], "one")); }
+        runner.prebuild_cargo(&["one".into(), "two".into()], Instant::now() + Duration::from_secs(3600));
+        if attempt == 1 { listing = Some(runner.list(&crate::listing_call(&config.runners[0], "one"))); }
         runner.finish_builds();
     }
     let remains = base.exists();
@@ -612,7 +612,7 @@ fn a_kept_harness_never_runs_a_program_of_a_removed_working_build() {
         let tracer = cjin_tracer_procio::Procio;
         let ctx = Execution { config: &config, evaluator: &evaluator, state: &state, tracer: &tracer, tracked: &tracked, events: None };
         let runner = Cargo::new(ctx).with_build_reads(&store).with_base(Some(sha.clone()));
-        runner.prebuild_cargo(&["kit".into()]);
+        runner.prebuild_cargo(&["kit".into()], Instant::now() + Duration::from_secs(3600));
         let case = TestCase::parse("r:kit/test/calls::runs", &config.runners[0]).unwrap();
         let mut result = runner.run(&case);
         if matches!(result, Err(cjin_runner::RunError::Learned(_))) { result = runner.run(&case); }
@@ -655,7 +655,7 @@ fn a_kept_harness_never_reads_another_folders_manifest_dir() {
         let tracer = cjin_tracer_procio::Procio;
         let ctx = Execution { config: &config, evaluator: &evaluator, state: &state, tracer: &tracer, tracked: &tracked, events: None };
         let runner = Cargo::new(ctx).with_build_reads(&store).with_base(Some(sha.clone()));
-        runner.prebuild_cargo(&["kit".into()]);
+        runner.prebuild_cargo(&["kit".into()], Instant::now() + Duration::from_secs(3600));
         let case = TestCase::parse("r:kit/test/reads::reads", &config.runners[0]).unwrap();
         let mut result = runner.run(&case);
         if matches!(result, Err(cjin_runner::RunError::Learned(_))) { result = runner.run(&case); }
@@ -726,13 +726,13 @@ fn removed_cargo_targets_are_dropped() {
         let ctx = Execution { config: &config, evaluator: &evaluator, state: &state, tracer: &tracer, tracked: &tracked, events: None };
         let runner_config = &config.runners[0];
         let original = Cargo::new(ctx).listing_only();
-        if together { original.prebuild_cargo(&["kit".into(), "two".into()]); }
-        let listed = original.list(runner_config, "kit").unwrap();
+        if together { original.prebuild_cargo(&["kit".into(), "two".into()], Instant::now() + Duration::from_secs(3600)); }
+        let listed = original.list(&crate::listing_call(runner_config, "kit")).unwrap();
         assert!(listed.tests.iter().any(|id| id == "r:kit/test/old::t"), "together={together}: {:?}", listed.tests);
         drop(original);
         fs::remove_file(top.join("kit/tests/old.rs")).unwrap();
         let runner = Cargo::new(ctx);
-        if together { runner.prebuild_cargo(&["kit".into(), "two".into()]); }
+        if together { runner.prebuild_cargo(&["kit".into(), "two".into()], Instant::now() + Duration::from_secs(3600)); }
         let plain = cjin_cases::TestCase::parse("r:kit/test/plain::t", runner_config).unwrap();
         let result = runner.run(&plain).unwrap();
         assert_eq!(result.outcome, "pass", "together={together}: {result:?}");
@@ -770,7 +770,7 @@ fn listed_target_without_its_harness_file_is_a_tool_fault() {
     let runner = Cargo::new(ctx).listing_only();
     let config = &config.runners[0];
     let id = "r:kit/test/plain::t";
-    let listed = runner.list(config, "kit").unwrap();
+    let listed = runner.list(&crate::listing_call(config, "kit")).unwrap();
     assert!(listed.tests.iter().any(|found| found == id), "{:?}", listed.tests);
     let folders = work_folders(&state, &top);
     assert_eq!(folders.len(), 1);
@@ -787,4 +787,12 @@ fn listed_target_without_its_harness_file_is_a_tool_fault() {
     assert!(message.contains(binaries[0].to_str().unwrap()), "{message}");
     assert_eq!(cjin_cases::ToolFault::from_text(&fault), Some(cjin_cases::ToolFault::new(
         "build-output-missing", "the same command, which builds it again")));
+}
+
+fn listing_call<'a>(runner: &'a cjin_cases::RunnerConfig, root: &'a str) -> cjin_runner::ListingCall<'a> {
+    cjin_runner::ListingCall {
+        runner,
+        root,
+        end: std::time::Instant::now() + std::time::Duration::from_secs(3600),
+    }
 }

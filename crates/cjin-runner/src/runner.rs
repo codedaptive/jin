@@ -1,13 +1,11 @@
-use crate::{Discovery, ListingError, RunError, TestRun, Uncollected};
-use cjin_cases::{RunnerConfig, TestCase};
+use crate::{Discovery, ListingCall, ListingError, RunError, TestRun, Uncollected};
+use cjin_cases::TestCase;
 
 pub trait Runner {
     fn ting_not_ready(&self) -> Option<cjin_ting::TingError> { None }
-    fn list(&self, runner: &RunnerConfig, root: &str) -> Result<Discovery, ListingError>;
-    fn list_collected(
-        &self, runner: &RunnerConfig, root: &str,
-    ) -> Result<(Discovery, Vec<Uncollected>), ListingError> {
-        Ok((self.list(runner, root)?, Vec::new()))
+    fn list(&self, call: &ListingCall) -> Result<Discovery, ListingError>;
+    fn list_collected(&self, call: &ListingCall) -> Result<(Discovery, Vec<Uncollected>), ListingError> {
+        Ok((self.list(call)?, Vec::new()))
     }
     fn run(&self, case: &TestCase) -> Result<TestRun, RunError> {
         let mut runs = self.run_file(&[case])?;

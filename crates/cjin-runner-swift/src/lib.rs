@@ -61,7 +61,7 @@ pub use results::{filter, testing, xctest, End, Ended};
 use cjin_cases::{path_within, RunnerConfig, TestCase};
 use cjin_execution::Execution;
 use cjin_rows::{Row, WT};
-use cjin_runner::{Discovery, ListingError, RunError, Runner, TestRun};
+use cjin_runner::{Discovery, ListingCall, ListingError, RunError, Runner, TestRun};
 use cjin_ting::{Declaration, Ting, TingError};
 use once::once;
 use std::collections::{BTreeMap, BTreeSet};
@@ -130,10 +130,7 @@ impl<'a> Swift<'a> {
         self.driver.get_or_init(|| "swift".into()).clone()
     }
 
-    /// The package that holds `path`: the one whose `Package.swift` is at the root of `runner` that holds it, as
-    /// `jin.toml` declares the runner (a listing may be asked for a folder inside a root), never the nearest manifest
-    /// (ruling 82).
-    fn package(&self, runner: &RunnerConfig, path: &str) -> Result<Package, String> {
+    fn package(&self, runner: &RunnerConfig, path: &str, end: Option<std::time::Instant>) -> Result<Package, String> {
         let declared = self.ctx.config.runner(&runner.name).unwrap_or(runner);
         let root = package_root(declared, path).ok_or_else(|| format!(
             "{path} lies in no root of runner {}, so Jin cannot tell which Swift package builds it.", runner.name
@@ -141,7 +138,7 @@ impl<'a> Swift<'a> {
         if !self.ctx.evaluator.top().join(&root).join("Package.swift").is_file() {
             return Err(format!("{} is a root of runner {}, but holds no Package.swift.", shown(&root), runner.name));
         }
-        self.package_at(&self.swift(Some(runner)), &root)
+        self.package_at(&self.swift(Some(runner)), &root, end)
     }
 
     /// The `list` rows of the folders SwiftPM takes `target`'s sources and resources from, and of every folder below
@@ -157,7 +154,7 @@ impl<'a> Swift<'a> {
         roots.into_iter().flat_map(|root| self.ctx.evaluator.list_rows(root)).filter(|row| !target.excludes(&row.name)).collect()
     }
 
-    fn package_at(&self, swift: &str, root: &str) -> Result<Package, String> {
+    fn package_at(&self, swift: &str, root: &str, end: Option<std::time::Instant>) -> Result<Package, String> {
         if let Some(found) = self.packages.lock().unwrap_or_else(|e| e.into_inner()).get(root) {
             return Ok(found.clone());
         }
@@ -172,10 +169,10 @@ impl<'a> Swift<'a> {
             }
             (saved["describe"].as_str().unwrap_or_default().to_string(), saved["dump"].as_str().unwrap_or_default().to_string())
         } else {
-            let scratch = self.scratch(root)?.to_string_lossy().into_owned();
+            let scratch = self.scratch(root, end)?.to_string_lossy().into_owned();
             let cache = self.cache_path()?;
-            let described = command::run(swift, &["package", "--scratch-path", &scratch, "--cache-path", &cache, "describe", "--type", "json"], &top.join(root), "listing-timeout")?;
-            let dump = command::run(swift, &["package", "--scratch-path", &scratch, "--cache-path", &cache, "dump-package"], &top.join(root), "listing-timeout")?;
+            let described = command::run(swift, &["package", "--scratch-path", &scratch, "--cache-path", &cache, "describe", "--type", "json"], &top.join(root), "listing-timeout", end)?;
+            let dump = command::run(swift, &["package", "--scratch-path", &scratch, "--cache-path", &cache, "dump-package"], &top.join(root), "listing-timeout", end)?;
             (described, dump)
         };
         let package = Package::from_describe(top, root, &described)?.with_manifest(&manifest::manifest(top, root, &dump)?);
@@ -196,16 +193,16 @@ impl<'a> Swift<'a> {
         let mut wanted = BTreeMap::new();
         for (case, _) in cases {
             let Some(runner) = self.ctx.config.runner(&case.runner).filter(|r| r.kind == "swift") else { continue };
-            let package = self.package(runner, &case.file())?;
+            let package = self.package(runner, &case.file(), None)?;
             wanted.insert(package.root.clone(), (runner.clone(), package));
         }
         for (runner, package) in wanted.values() {
-            self.build(runner, package, "build-timeout")?;
+            self.build(runner, package, "build-timeout", None)?;
         }
         Ok(())
     }
 
-    pub(crate) fn covered(&self, swift: &str, package: &Package, target: &str) -> Result<(Vec<Row>, BTreeSet<String>), String> {
+    pub(crate) fn covered(&self, swift: &str, package: &Package, target: &str, end: Option<std::time::Instant>) -> Result<(Vec<Row>, BTreeSet<String>), String> {
         let top = self.ctx.evaluator.top();
         let declared = |file: &String| self.ctx.evaluator.declared_outside(&top.join(file));
         let pins = |root: &str| Some(cjin_cases::path_join(root, "Package.resolved")).filter(declared);
@@ -224,9 +221,9 @@ impl<'a> Swift<'a> {
                         Some(root) => (root, false),
                         None => (path.clone(), true),
                     };
-                    let local = match self.package_at(swift, &root) {
+                    let local = match self.package_at(swift, &root, end) {
                         Ok(local) => local,
-                        Err(_) if outside && !declared(&root) => continue,
+                        Err(e) if outside && !declared(&root) && !(end.is_some() && e.starts_with("4:")) => continue,
                         Err(e) => return Err(e),
                     };
                     let Some(targets) = local.product(&product).cloned() else { continue };
@@ -275,29 +272,31 @@ fn shown(root: &str) -> &str {
 impl Runner for Swift<'_> {
     fn ting_not_ready(&self) -> Option<TingError> { self.ting_failed.get().cloned() }
 
-    fn list(&self, runner: &RunnerConfig, root: &str) -> Result<Discovery, ListingError> {
+    fn list(&self, call: &ListingCall) -> Result<Discovery, ListingError> {
+        let (runner, root, end) = (call.runner, call.root, Some(call.end));
         let swift = self.swift(Some(runner));
-        let package = self.drop_stale_listing(&swift, self.package(runner, root)?)?;
+        let package = self.drop_stale_listing(&swift, self.package(runner, root, end)?, end)?;
         let all_tests: Vec<&Target> = package.targets.iter().filter(|t| t.test).collect();
         let targets: Vec<Target> = package.targets.iter()
             .filter(|t| t.test && (path_within(root, &t.folder) || path_within(&t.folder, root))).cloned().collect();
         let mut rows = vec![self.ctx.evaluator.now(WT, &cjin_cases::path_join(&package.root, "Package.swift"))];
         let pending = |message: String| ListingError::Pending { message, tracer_fault: false, tests: Vec::new() };
+        let listing_error = |e: String| if e.starts_with("4:") { ListingError::Fatal(e) } else { pending(e) };
         if targets.is_empty() {
             return Ok(Discovery { rows, tests: Vec::new(), ignored: Vec::new(), needs_features: Vec::new(), needs_features_folders: Default::default() });
         }
-        let (_, read) = self.build(runner, &package, "listing-timeout")?;
+        let (_, read) = self.build(runner, &package, "listing-timeout", end)?;
         let mut untracked: BTreeSet<String> = read.into_values().flatten().collect();
         for target in &all_tests {
-            let (members, extra) = self.covers_of(&swift, &package, target).map_err(pending)?;
+            let (members, extra) = self.covers_of(&swift, &package, target, end).map_err(listing_error)?;
             if targets.iter().any(|t| t.name == target.name) {
                 rows.extend(members);
                 untracked.extend(extra);
             }
         }
-        let scratch = self.scratch(&package.root).map_err(pending)?;
-        let listed = once(&self.listings, package.root.clone(), || self.listed_now(&swift, &scratch, &package.root))
-            .map_err(|e| if e.starts_with("4:") { ListingError::Fatal(e) } else { pending(e) })?;
+        let scratch = self.scratch(&package.root, end).map_err(listing_error)?;
+        let listed = once(&self.listings, package.root.clone(), || self.listed_now(&swift, &scratch, &package.root, end))
+            .map_err(listing_error)?;
         let mut unplaced = Vec::new();
         let mut ours: Vec<(&str, &Target)> = Vec::new();
         for id in listed.lines().map(str::trim).filter(|l| !l.is_empty()) {
@@ -355,22 +354,17 @@ impl Runner for Swift<'_> {
         }
         let runner = self.ctx.config.runner(&case.runner)?;
         let swift = self.swift(Some(runner));
-        let package = self.drop_stale_listing(&swift, self.package(runner, &case.file()).ok()?).ok()?;
+        let package = self.drop_stale_listing(&swift, self.package(runner, &case.file(), None).ok()?, None).ok()?;
         let target = package.test_target_of(&case.file())?;
-        let (rows, _) = self.covers_of(&swift, &package, target).ok()?;
+        let (rows, _) = self.covers_of(&swift, &package, target, None).ok()?;
         Some(rows.iter().any(|row| row.kind == WT && row.name == file))
     }
 }
 
 impl Swift<'_> {
-    /// For a plan, which runs no SwiftPM command (k14 review): whether `case`'s test is built from `file`, told from
-    /// the description of its package a proof kept, while its `Package.swift` is unchanged. A target of its closure
-    /// builds the file when the description lists it, or when it lies in that target's sources (its folder, or the
-    /// paths its manifest lists) with a source's extension and no exclusion, or in one of its resources. None when no
-    /// description is kept, or the file lies in no target of the package.
     fn would_build(&self, case: &TestCase, file: &str) -> Option<bool> {
         let runner = self.ctx.config.runner(&case.runner)?;
-        let package = self.package(runner, &case.file()).ok()?;
+        let package = self.package(runner, &case.file(), None).ok()?;
         let target = package.test_target_of(&case.file())?.name.clone();
         const SOURCES: [&str; 10] = ["swift", "c", "cc", "cpp", "cxx", "m", "mm", "s", "S", "h"];
         let source = file.rsplit_once('.').is_some_and(|(_, ext)| SOURCES.contains(&ext));
@@ -404,7 +398,7 @@ impl Swift<'_> {
         let runner = self.ctx.config.runner(&case.runner)?;
         let folder = case.file();
         let folder = folder.trim_end_matches('/');
-        let package = self.package(runner, folder).ok()?;
+        let package = self.package(runner, folder, None).ok()?;
         let target = package.targets.iter().find(|t| t.test && t.folder == folder)?.clone();
         Some((package.root, target))
     }
@@ -449,7 +443,7 @@ fn dumped(top: &Path, root: &str, program: Option<&str>, scratch: &Path, read: &
     }
     let swift = program.map(String::from).unwrap_or_else(|| "swift".into());
     let scratch = scratch.join(package_name::package_name(root)).to_string_lossy().into_owned();
-    let dump = command::run(&swift, &["package", "--scratch-path", &scratch, "dump-package"], &top.join(root), "listing-timeout")?;
+    let dump = command::run(&swift, &["package", "--scratch-path", &scratch, "dump-package"], &top.join(root), "listing-timeout", None)?;
     let found = manifest::manifest(top, root, &dump)?;
     read.insert(root.to_string(), found.clone());
     Ok(found)

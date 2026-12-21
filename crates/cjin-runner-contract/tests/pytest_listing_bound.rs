@@ -3,7 +3,7 @@
 mod fixture;
 
 use cjin_execution::Execution;
-use cjin_runner::{ListingError, Runner};
+use cjin_runner::{ListingCall, ListingError, Runner};
 use cjin_runner_pytest::Pytest;
 use std::time::{Duration, Instant};
 use tracer_fake::Fake;
@@ -16,7 +16,7 @@ fn list_reports_invocation_bound_when_listing_times_out() {
             code: None, over_limit: true, why: "passed its deadline".into(), ..Default::default()
         }]);
         let config = &ctx.config.runners[0];
-        let error = Pytest::new(Execution { tracer: &fake, ..ctx }).list(config, "sample").err().expect("listing should fail");
+        let error = Pytest::new(Execution { tracer: &fake, ..ctx }).list(&ListingCall { runner: config, root: "sample", end: Instant::now() + Duration::from_secs(3600) }).err().expect("listing should fail");
         let message = match error {
             ListingError::Pending { message, .. } | ListingError::Fatal(message) => message,
         };

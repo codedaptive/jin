@@ -70,7 +70,8 @@ fn run(args: &[String], progress: &Progress) -> Result<String, String> {
     for root in &left_out_roots {
         eprintln!("cjin init: {root} was not listed: this folder leaves it out; run init in a checkout that holds it to list it");
     }
-    let mut config = crate::context::package_roots(&repo.top, config)?;
+    let end = crate::context::listing_end(&config);
+    let mut config = crate::context::package_roots(&repo.top, config, end)?;
     let roots: usize = config.runners.iter().map(|r| r.roots.len()).sum();
     let kinds: BTreeSet<&str> = config.runners.iter().map(|r| r.kind.as_str()).collect();
     let builds: Vec<&str> = kinds.iter().filter_map(|kind| match *kind {
@@ -91,7 +92,7 @@ fn run(args: &[String], progress: &Progress) -> Result<String, String> {
         let roots: Vec<String> = runner.roots.iter().map(|r| r.path.clone()).collect();
         match runner.kind.as_str() {
             "cargo" => {
-                for (name, folder, deps) in cjin_runner_cargo::packages(&repo.top, &roots).map_err(tagged)? {
+                for (name, folder, deps) in cjin_runner_cargo::packages(&repo.top, &roots, Some(end)).map_err(tagged)? {
                     survey.units.push((folder.clone(), Some(deps)));
                     units.push((name, folder));
                 }

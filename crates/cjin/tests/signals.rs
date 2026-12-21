@@ -134,28 +134,35 @@ fn plan_selects_slow_test(output: &Output) -> bool {
     }) && plan["answered"] == 0
 }
 
+fn a_stop_signal_ends_the_run_and_exits_5(name: &str, signal: &str) {
+    let mut fixture = Fixture::new(false);
+    fixture.start();
+    fixture.signal(signal);
+    let (out, running) = fixture.finish(Duration::from_secs(120));
+    assert_eq!(out.status.code(), Some(5), "{name}: {out:?}");
+    assert!(!running, "{name}: pytest was still alive after cjin exited: {out:?}");
+    let message = format!("{}\n{}", String::from_utf8_lossy(&out.stderr), String::from_utf8_lossy(&out.stdout));
+    assert_eq!(message.matches("cjin was told to stop: it ended").count(), 1, "{name}: {out:?}");
+    let line = message.lines().find(|line| line.contains("cjin was told to stop: it ended")).unwrap();
+    assert!(line.chars().any(|ch| ch.is_ascii_digit()), "{name}: {line}");
+    assert!(!message.contains("cannot be used"), "{name}: {out:?}");
+    let plan = fixture.command().arg("--plan").output().unwrap();
+    assert!(plan.status.success() && plan_selects_slow_test(&plan), "{name}: {plan:?}");
+}
+
 #[test]
-fn a_stop_signal_ends_the_run_and_exits_5() {
-    let mut failures = Vec::new();
-    for (name, signal) in [("SIGINT", "-INT"), ("SIGTERM", "-TERM"), ("SIGHUP", "-HUP")] {
-        let result = std::panic::catch_unwind(|| {
-            let mut fixture = Fixture::new(false);
-            fixture.start();
-            fixture.signal(signal);
-            let (out, running) = fixture.finish(Duration::from_secs(120));
-            assert_eq!(out.status.code(), Some(5), "{name}: {out:?}");
-            assert!(!running, "{name}: pytest was still alive after cjin exited: {out:?}");
-            let message = format!("{}\n{}", String::from_utf8_lossy(&out.stderr), String::from_utf8_lossy(&out.stdout));
-            assert_eq!(message.matches("cjin was told to stop: it ended").count(), 1, "{name}: {out:?}");
-            let line = message.lines().find(|line| line.contains("cjin was told to stop: it ended")).unwrap();
-            assert!(line.chars().any(|ch| ch.is_ascii_digit()), "{name}: {line}");
-            assert!(!message.contains("cannot be used"), "{name}: {out:?}");
-            let plan = fixture.command().arg("--plan").output().unwrap();
-            assert!(plan.status.success() && plan_selects_slow_test(&plan), "{name}: {plan:?}");
-        });
-        if let Err(error) = result { failures.push((name, error)); }
-    }
-    assert!(failures.is_empty(), "signal cases failed: {:?}", failures.iter().map(|(name, _)| name).collect::<Vec<_>>());
+fn sigint_ends_the_run_and_exits_5() {
+    a_stop_signal_ends_the_run_and_exits_5("SIGINT", "-INT");
+}
+
+#[test]
+fn sigterm_ends_the_run_and_exits_5() {
+    a_stop_signal_ends_the_run_and_exits_5("SIGTERM", "-TERM");
+}
+
+#[test]
+fn sighup_ends_the_run_and_exits_5() {
+    a_stop_signal_ends_the_run_and_exits_5("SIGHUP", "-HUP");
 }
 
 #[test]

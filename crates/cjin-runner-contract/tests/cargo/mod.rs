@@ -2,6 +2,7 @@
 use super::*;
 use cjin_rows::WT;
 use cjin_runner_cargo::Cargo;
+use std::time::{Duration, Instant};
 use std::{env, fs, path::Path};
 use tracer_fake::Fake;
 
@@ -27,7 +28,7 @@ fn one() {
     std::io::Write::write_all(&mut std::io::stdout(), b"skip: needs git 2.46.0 first on PATH\n").unwrap();
     let dir = std::env::current_dir().unwrap();
     assert_eq!(dir, std::path::Path::new(&std::env::var_os("CARGO_MANIFEST_DIR").unwrap()));
-    assert_eq!(std::env::current_exe().unwrap().parent().unwrap(), dir.parent().unwrap().join("state/bin"));
+    assert_eq!(std::env::current_exe().unwrap().parent().unwrap().parent().unwrap(), dir.parent().unwrap().join("state/bin"));
     assert_eq!(include_str!("../input"), "compiled");
 }
 #[test] fn two() { assert_eq!(std::fs::read_to_string("input").unwrap(), "compiled"); panic!("only_bad"); }
@@ -84,13 +85,13 @@ fn cargo_listing_preserves_fatal_metadata_fault() {
         prepare(top);
         let config = &ctx.config.runners[0];
         let cargo = Cargo::new(ctx).listing_only();
-        cargo.prebuild_cargo(&["sample".into()]);
+        cargo.prebuild_cargo(&["sample".into()], Instant::now() + Duration::from_secs(3600));
         fs::write(top.join("Cargo.toml"), "[workspace]\nmembers=['sample']\n").unwrap();
         let tool = top.join("cargo-fault");
         fs::write(&tool, "#!/bin/sh\nprintf '!'\n").unwrap();
         fs::set_permissions(&tool, fs::Permissions::from_mode(0o755)).unwrap();
         env::set_var("CARGO", &tool);
-        let error = match cargo.list(config, "sample") {
+        let error = match cargo.list(&crate::listing_call(config, "sample")) {
             Err(error) => error,
             Ok(_) => panic!("listing unexpectedly succeeded"),
         };
@@ -123,9 +124,9 @@ fn cargo_lists_and_runs_one_case() {
         generate_lock(top);
         let config = &ctx.config.runners[0];
         let cargo = Cargo::new(ctx);
-        cargo.prebuild_cargo(&config.roots.iter().map(|r| r.path.clone()).collect::<Vec<_>>());
-        let meta = cargo.workspace_meta("sample").unwrap();
-        assert!(std::sync::Arc::ptr_eq(&meta, &cargo.workspace_meta("sample").unwrap()));
+        cargo.prebuild_cargo(&config.roots.iter().map(|r| r.path.clone()).collect::<Vec<_>>(), Instant::now() + Duration::from_secs(3600));
+        let meta = cargo.workspace_meta("sample", None).unwrap();
+        assert!(std::sync::Arc::ptr_eq(&meta, &cargo.workspace_meta("sample", None).unwrap()));
         let target = Path::new(meta["target_directory"].as_str().unwrap());
         assert_eq!(target.parent().unwrap(), ctx.state.join("cargo-work"));
         assert!(target.is_dir());
@@ -219,7 +220,7 @@ fn validated_copy_and_doctest_commands(ctx: Execution) {
     }
     let bytes = fs::read(copy).unwrap();
     let original = copy.file_name().unwrap().to_str().unwrap();
-    let meta = runner.workspace_meta("sample").unwrap();
+    let meta = runner.workspace_meta("sample", None).unwrap();
     let target = Path::new(meta["target_directory"].as_str().unwrap());
     assert_eq!(target.parent().unwrap(), ctx.state.join("cargo-work"));
     let built = find_binary(target, original).expect("compiled test in fixture target");

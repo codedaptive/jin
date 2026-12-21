@@ -1,6 +1,7 @@
 use cjin_discovery::MissingStore;
 use crate::bounded_rows::{BoundedRows, CHECK_BUDGET};
 use crate::cases::Listed;
+use crate::ting_not_ready::ting_not_ready;
 use crate::wide_reason::TING;
 use crate::failing::failing;
 use crate::spare::spare_unlisted;
@@ -82,14 +83,16 @@ pub fn prove_within(world: &World, ask: &Ask, report: &mut Report, bound: &Bound
             if let Some(ending) = crate::stop_ending::stop_ending(Stop::of(reason), reason, report) {
                 ending
             } else if launched != 0 || !report.ran.is_empty() {
-                Err(cjin_cases::ToolFault::new("ting-not-ready", "the same command once ready")
-                    .error(&format!("Ting not ready: {reason}")))
+                let not_ready = ting_not_ready();
+                report.add_fault(not_ready.clone());
+                Err(not_ready.error(&format!("Ting not ready: {reason}")))
             } else if ask.full && !ask.because.is_empty() {
                 *report = Report::default();
                 attempt(world, &missing, bound, ask, true, report, &mut launched)
             } else {
-                Err(cjin_cases::ToolFault::new("ting-not-ready", "the same command once ready")
-                    .error(&format!("Ting not ready, nothing run: {reason}")))
+                let not_ready = ting_not_ready();
+                report.add_fault(not_ready.clone());
+                Err(not_ready.error(&format!("Ting not ready, nothing run: {reason}")))
             }
         }
         other => other,
@@ -169,7 +172,7 @@ impl Run<'_> {
         nodes
     }
 
-    fn check_placement(&self) -> Result<(), String> {
+    pub(crate) fn check_placement(&self) -> Result<(), String> {
         if self.scope.no_ting {
             return Ok(());
         }
@@ -224,7 +227,7 @@ impl Run<'_> {
             .filter_map(|((id, level), d)| match d { Decision::Picked(s) => Some((id.clone(), level.clone(), s.clone())), _ => None })
             .collect();
         let borrowed: Vec<(String, String, &Selection)> = picks.iter().map(|(i, l, s)| (i.clone(), l.clone(), s)).collect();
-        self.list(&borrowed, report)?;
+        self.list_or_ting(&borrowed, report)?;
         report_ignored(self, report)?;
         self.check_placement()?;
         store_ready(self.missing, self.ask)?;

@@ -20,7 +20,7 @@ fn dep_info_gone(listing: bool, restored: bool) {
 
         if listing {
             let config = RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["a".into(), "b".into()], program: None };
-            let result = runner.list(&config, "a");
+            let result = runner.list(&crate::listing_call(&config, "a"));
             if restored {
                 assert!(matches!(&result, Ok(found) if found.tests == ["r:a/test/suite::one"]), "{:?}", result.as_ref().err());
             } else {

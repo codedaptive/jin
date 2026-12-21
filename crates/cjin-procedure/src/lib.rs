@@ -71,6 +71,7 @@ mod level;
 mod prepare;
 mod run_files;
 mod listed_as;
+mod list_or_ting;
 mod listing;
 mod local_owner;
 mod listing_failed;
@@ -136,6 +137,7 @@ mod swift_listing_root_tests;
 mod target_contains;
 mod targets;
 mod ting_error;
+mod ting_not_ready;
 mod tracked_files;
 #[cfg(test)]
 mod tracked_files_tests;

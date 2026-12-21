@@ -115,3 +115,14 @@ fn left_out_stale_file_awaits_ting_once_and_answers() {
     assert_eq!(ran(&report), [id("a/test_one.py")], "{}", report.text());
     awaited_once(&repo, started);
 }
+
+#[test]
+fn ting_not_ready_after_launch_records_the_fault() {
+    let mut repo = Repo::new();
+    repo.edit("a/src.py", "2");
+    repo.ting_after_launch = Some("Ting did not answer within 10 s".into());
+    let (report, result) = repo.prove("zut", Some("a"), false, false);
+    assert_eq!(result.unwrap_err(), "4:Ting not ready: Ting did not answer within 10 s\ntool fault: ting-not-ready; slower path: the same command once ready");
+    assert!(!repo.runs_seen.lock().unwrap().is_empty());
+    assert!(report.faults.iter().any(|fault| fault.reason == "ting-not-ready"));
+}

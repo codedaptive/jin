@@ -19,7 +19,7 @@ fn a_command_that_ignores_term_is_killed_when_the_grace_ends() {
     });
     let mut command = Command::new("/bin/sh");
     command.args(["-c", "trap '' TERM; : > ready; while :; do sleep 1; done"]).current_dir(dir.path());
-    let ended = cjin_runner::run_bounded(&mut command).unwrap();
+    let ended = cjin_runner::run_bounded(&mut command, None).unwrap();
     let waited = receiver.recv().unwrap().elapsed();
     stopper.join().unwrap();
     assert!(ended.stopped, "the told stop did not end the command");

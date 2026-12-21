@@ -32,7 +32,7 @@ fn a_failed_swift_build_stops_the_listing_with_the_builds_errors() {
         let ctx = Execution { config: &jin, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, events: None };
         let ting = ting_fake::Fake::default();
         let runner = Swift::new(ctx, Some(&ting), 1);
-        match runner.list(&config, "app") {
+        match runner.list(&crate::listing_call(&config, "app")) {
             Err(ListingError::Fatal(message)) => {
                 if let Some(detail) = detail { assert!(message.contains(detail), "{message}"); }
                 if !message.starts_with(prefix) { failures.push(format!("{body:?}: expected {prefix:?}, got {message:?}")); }

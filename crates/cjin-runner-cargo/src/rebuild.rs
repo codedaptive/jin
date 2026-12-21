@@ -2,6 +2,7 @@ use super::{toolchain_env, Cargo};
 use serde_json::Value;
 use std::collections::BTreeSet;
 use std::path::Path;
+use std::time::Instant;
 
 /// The compiler variables the build and rustdoc pass through: `cjin_rows::COMPILER_ENV` and the declared Cargo
 /// profile overrides. They steer the build; they are never rows.
@@ -12,7 +13,7 @@ pub(super) fn flags(ctx: &cjin_execution::Execution<'_>) -> Vec<String> {
 }
 
 impl Cargo<'_> {
-    pub(super) fn compile(&self, workspace: &Path, meta: &Value, ids: &[String], packages: &[String], reason: &str)
+    pub(super) fn compile(&self, workspace: &Path, meta: &Value, ids: &[String], packages: &[String], reason: &str, end: Option<Instant>)
         -> Result<(String, BTreeSet<String>, super::units_untracked::UnitsUntracked), String> {
         let manifest = workspace.join("Cargo.toml").display().to_string();
         let mut args = ["build", "--profile", "test", "--tests", "--bins", "--examples", "--keep-going",
@@ -29,9 +30,9 @@ impl Cargo<'_> {
         if self.locked(workspace) {
             args.push("--locked".into());
         }
-        let mut env = if self.reads.is_some() { build_env() } else { Vec::new() };
+        let mut env = if self.reads.is_some() { build_env(end) } else { Vec::new() };
         env.extend(self.target_env(workspace));
-        self.build_traced(workspace, meta, &args, packages, &self.build_keep(), &env, reason)
+        self.build_traced(workspace, meta, &args, packages, &self.build_keep(), &env, reason, end)
     }
 
     pub(super) fn build_keep(&self) -> Vec<String> {
@@ -43,7 +44,7 @@ impl Cargo<'_> {
     }
 }
 
-pub(super) fn build_env() -> Vec<(String, String)> {
+pub(super) fn build_env(end: Option<Instant>) -> Vec<(String, String)> {
     let mut env = toolchain_env();
     env.extend(super::no_wrappers::no_wrappers());
     env.push(("CARGO_INCREMENTAL".into(), "0".into()));
@@ -53,7 +54,7 @@ pub(super) fn build_env() -> Vec<(String, String)> {
         if clang.is_file() {
             env.push(("CC".into(), clang.display().to_string()));
             env.push(("CXX".into(), clang.with_file_name("clang++").display().to_string()));
-            let host = super::cargo_graph::host_triple().to_uppercase().replace('-', "_");
+            let host = super::cargo_graph::host_triple(end).to_uppercase().replace('-', "_");
             env.push((format!("CARGO_TARGET_{host}_LINKER"), clang.display().to_string()));
         }
     }

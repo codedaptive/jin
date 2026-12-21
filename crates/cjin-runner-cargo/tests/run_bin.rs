@@ -5,6 +5,7 @@ use cjin_evaluator::Evaluator;
 use cjin_execution::Execution;
 use cjin_runner::{HeldLock, RunError, Runner};
 use cjin_runner_cargo::Cargo;
+use std::time::{Duration, Instant};
 use std::{collections::BTreeSet, fs, path::{Path, PathBuf}, process::Command};
 
 fn isolated() -> bool {
@@ -129,7 +130,7 @@ fn staging_sweeps_ownerless_and_old_folders_but_keeps_locked_folders() {
             if staging {
                 stage(runner, case);
             } else {
-                runner.prebuild_cargo(&["one".into()]);
+                runner.prebuild_cargo(&["one".into()], Instant::now() + Duration::from_secs(3600));
             }
             for name in ["run-x", "run-x.lock", "run-lockless", "run-alone.lock", ".old-abandoned"] {
                 assert!(!bin.join(name).exists(), "{name}, staging={staging}");

@@ -18,6 +18,6 @@ fn a_successful_doc_listing_still_requires_verifiable_artifacts() {
     let runner = Cargo::new(ctx).with_build_reads(&store);
     let meta = serde_json::json!({"packages": [{"name": "sample", "manifest_path": "/repo/Cargo.toml"}]});
     let args = ["test", "--doc", "--message-format=json", "--", "--list"].map(String::from);
-    let error = runner.build_once(top, &meta, &args, &["sample".into()], &[], &[], "listing-timeout").unwrap_err();
+    let error = runner.build_once(top, &meta, &args, &["sample".into()], &[], &[], "listing-timeout", None).unwrap_err();
     assert!(error.contains("artifact"), "{error}");
 }

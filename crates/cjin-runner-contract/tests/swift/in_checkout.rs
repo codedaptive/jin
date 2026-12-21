@@ -65,7 +65,7 @@ final class FinderTests: XCTestCase {
     let ctx = Execution { config: &config, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &tracer, events: None };
     let runner = Swift::new(ctx, Some(&ting), 2);
     let id = "r:sample/Tests/FinderTests/FinderTests.swift::FinderTests.FinderTests/testFindMarker";
-    let listing = runner.list(&runner_config, "sample").unwrap();
+    let listing = runner.list(&crate::listing_call(&runner_config, "sample")).unwrap();
     assert!(listing.tests.iter().any(|test| test == id), "{:?}", listing.tests);
     let count = runner.notes().iter().filter(|n| n.starts_with("swift: Jin could not place")).count();
     if worktree && !ignored {
