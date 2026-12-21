@@ -1,5 +1,4 @@
-use cjin_rows::skip;
-use crate::Observation;
+use crate::{Observation, SKIPPED};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Counted<'a> {
@@ -14,13 +13,17 @@ pub fn counted<'a, E: std::fmt::Display>(
     let mut results = Vec::new();
     let mut pending: Vec<_> = seen.into_iter().collect();
     while let Some(observation) = pending.pop() {
-        match skip(&observation.outcome, || output(&observation.id)) {
-            Ok(true) => continue,
-            Ok(false) => results.push(observation),
-            Err(e) if crate::Unusable::of(&e.to_string()).is_some() => return Err(e),
-            Err(_) if results.is_empty() => return Ok(Counted::Missing(observation.id.clone())),
-            Err(_) => continue,
+        match observation.outcome.as_str() {
+            SKIPPED => continue,
+            "error" => match output(&observation.id) {
+                Err(e) if crate::Unusable::of(&e.to_string()).is_some() => return Err(e),
+                Err(_) if results.is_empty() => return Ok(Counted::Missing(observation.id.clone())),
+                Err(_) => continue,
+                Ok(_) => (),
+            },
+            _ => (),
         }
+        results.push(observation);
     }
     results.reverse();
     Ok(Counted::Kept(results))

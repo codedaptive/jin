@@ -1,12 +1,12 @@
 use crate::StoredOutcome;
 
-pub fn classify_outcome<F, I, E>(outcome: String, output: F) -> Result<StoredOutcome, E>
+pub fn classify_outcome<F, I, E>(outcome: String, _output: F) -> Result<StoredOutcome, E>
 where
     F: FnOnce() -> Result<I, E>,
     I: IntoIterator,
     I::Item: AsRef<str>,
 {
-    if cjin_rows::skip(&outcome, output)? {
+    if outcome == crate::SKIPPED {
         Ok(StoredOutcome::Skip)
     } else {
         Ok(StoredOutcome::Result(outcome))

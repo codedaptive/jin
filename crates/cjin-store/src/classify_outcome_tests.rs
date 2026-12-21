@@ -2,10 +2,10 @@
 use super::{classify_outcome, StoredOutcome};
 
 #[test]
-fn classifies_current_and_legacy_skips_and_preserves_results() {
+fn only_the_skipped_outcome_is_a_skip() {
     for (outcome, output, expected) in [
         ("skipped", "any", StoredOutcome::Skip),
-        ("error", "the test was skipped when run", StoredOutcome::Skip),
+        ("error", "the test was skipped when run", StoredOutcome::Result("error".into())),
         ("error", "log", StoredOutcome::Result("error".into())),
         ("pass", "", StoredOutcome::Result("pass".into())),
         ("fail", "log", StoredOutcome::Result("fail".into())),

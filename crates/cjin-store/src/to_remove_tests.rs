@@ -8,7 +8,7 @@ fn removes_only_expired_results_and_unused_codes() {
     let pass = ("p", "a", "pass", false, None);
     let fail = ("f", "a", "fail", false, None);
     let error = ("e", "a", "error", false, None);
-    let skipped = ("s", "a", "error", false, None);
+    let skipped = ("s", "a", "skipped", false, None);
     let forgotten = ("x", "a", "error", true, None);
     let unreadable_error = ("ue", "a", "error", false, None);
     let unreadable_fail = ("uf", "a", "fail", false, None);
@@ -24,7 +24,7 @@ fn removes_only_expired_results_and_unused_codes() {
     let current = BTreeMap::from([("cargo".into(), 2)]);
     let set = |ids: Vec<&str>| ids.into_iter().map(String::from).collect::<BTreeSet<_>>();
     for (case, times, rows, held, live, ids, keys) in [
-        ("legacy skip error after five results", normal, vec![pass, ("pb", "b", "pass", false, None), ("pc", "c", "pass", false, None), ("pd", "d", "pass", false, None), ("pe", "e", "pass", false, None), ("s", "f", "error", false, None)], vec![], vec![], vec![], vec![]),
+        ("error with skip text counts after five results", normal, vec![pass, ("pb", "b", "pass", false, None), ("pc", "c", "pass", false, None), ("pd", "d", "pass", false, None), ("pe", "e", "pass", false, None), ("s", "f", "error", false, None)], vec![], vec![], vec!["p"], vec!["a"]),
         ("oldest", normal, vec![pass, newest], vec![], vec![], vec!["p"], vec!["a"]),
         ("failure", normal, vec![fail, newest], vec![], vec![], vec!["f"], vec!["a"]),
         ("error", normal, vec![error, newest], vec![], vec![], vec!["e"], vec!["a"]),
@@ -50,7 +50,7 @@ fn removes_only_expired_results_and_unused_codes() {
         ("error dispute", normal, vec![pass, error], vec![], vec!["p"], vec![], vec![]),
         ("unreadable error", normal, vec![pass, unreadable_error, newest], vec!["p"], vec![], vec!["ue"], vec![]),
         ("unreadable fail", normal, vec![pass, unreadable_fail, newest], vec!["p"], vec![], vec!["uf"], vec![]),
-        ("skip error", normal, vec![pass, skipped], vec!["p"], vec![], vec!["s"], vec![]),
+        ("skipped outcome", normal, vec![pass, skipped], vec!["p"], vec![], vec!["s"], vec![]),
         ("forgotten error", normal, vec![pass, forgotten], vec!["p"], vec![], vec!["x"], vec![]),
         ("newest tie", tied, vec![error], vec![], vec![], vec![], vec![]),
         ("boundary tie", [2, 2, 3, 4, 5, 6], vec![pass], vec![], vec![], vec![], vec![]),
