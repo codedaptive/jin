@@ -169,7 +169,7 @@ impl Run<'_> {
         nodes
     }
 
-    fn check_placement(&self) -> Result<(), String> {
+    pub(crate) fn check_placement(&self) -> Result<(), String> {
         if self.scope.no_ting {
             return Ok(());
         }
@@ -224,7 +224,7 @@ impl Run<'_> {
             .filter_map(|((id, level), d)| match d { Decision::Picked(s) => Some((id.clone(), level.clone(), s.clone())), _ => None })
             .collect();
         let borrowed: Vec<(String, String, &Selection)> = picks.iter().map(|(i, l, s)| (i.clone(), l.clone(), s)).collect();
-        self.list(&borrowed, report)?;
+        self.list_or_ting(&borrowed, report)?;
         report_ignored(self, report)?;
         self.check_placement()?;
         store_ready(self.missing, self.ask)?;
