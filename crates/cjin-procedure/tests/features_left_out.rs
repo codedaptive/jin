@@ -16,6 +16,7 @@ fn a_declared_file_under_an_off_by_default_target_gets_the_left_out_line_once_no
     assert_eq!(report.exit, 0, "{}", report.text());
     let lines: Vec<_> = report.findings.iter().filter(|line| line.contains("kit::seams")).collect();
     assert_eq!(lines.len(), 1, "{}", report.text());
+    assert!(lines[0].starts_with("1 test targets were left out: kit::seams."), "{}", report.text());
     for token in ["required-features", "may be", "a/feat/test_x.py", "a/feat/test_y.py"] {
         assert!(lines[0].contains(token), "{}", report.text());
     }
