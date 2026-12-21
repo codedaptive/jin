@@ -1,4 +1,4 @@
-// codechi:test zit
+// codechi:test rit
 #[path = "support/scratch_ting.rs"]
 mod scratch_ting;
 
