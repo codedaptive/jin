@@ -37,11 +37,14 @@ fn close_says_the_stop_before_the_store_line() {
             assert!(report.findings[stop].ends_with("what finished is not kept."), "{case}: {:?}", report.findings);
         }
         assert!(!report.text().contains("saved"), "{case}: {}", report.text());
+        let late = crate::exit_stop_line::exit_stop_line(bound.said, bound.failed);
+        assert_eq!(late.is_some(), !said_stop, "{case}: a stop after close");
+        assert!(late.is_none_or(|line| line.ends_with("what finished is not kept.")), "{case}: a stop after close");
         assert_eq!(report.exit, expected, "{case}");
-        assert_eq!(report.faults, vec![ToolFault::new("store-not-ready", "the same command once ready")], "{case}");
-        assert_eq!(report.text().lines().last(), Some("tool fault: store-not-ready; slower path: the same command once ready"), "{case}");
+        assert_eq!(report.faults, vec![ToolFault::new("store-not-ready", "The same command once the store is ready; if it stays slow, ccjin prune first")], "{case}");
+        assert_eq!(report.text().lines().last(), Some("tool fault: store-not-ready; slower path: The same command once the store is ready; if it stays slow, ccjin prune first"), "{case}");
         let json: serde_json::Value = serde_json::from_str(&report.json()).unwrap();
-        assert_eq!(json["fault"], serde_json::json!({"reason": "store-not-ready", "slower_path": "the same command once ready"}), "{case}");
+        assert_eq!(json["fault"], serde_json::json!({"reason": "store-not-ready", "slower_path": "The same command once the store is ready; if it stays slow, ccjin prune first"}), "{case}");
         assert_eq!(json["exit"], expected, "{case}");
         assert!(!report.findings.iter().any(|line| line.contains("repeat:")), "{case}: {:?}", report.findings);
     }

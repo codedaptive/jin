@@ -42,7 +42,7 @@ esac
                 let diagnostics: Vec<_> = stderr.lines().filter(|line| line.contains(&*path.to_string_lossy())).collect();
                 if stringify!($name) == "prove_plan" {
                     assert_eq!(diagnostics.iter().filter(|line| line.contains($meaning) && line.contains("newer")).count(), 1, "{stderr}");
-                    assert_eq!(stderr.lines().last(), Some("tool fault: store-not-ready; slower path: the same command once ready"), "{stderr}");
+                    assert_eq!(stderr.lines().last(), Some("tool fault: store-not-ready; slower path: The same command once the store is ready; if it stays slow, ccjin prune first"), "{stderr}");
                 } else {
                     assert_eq!(diagnostics.len(), 1, "{stderr}");
                     assert!(diagnostics[0].contains("newer"), "{stderr}");

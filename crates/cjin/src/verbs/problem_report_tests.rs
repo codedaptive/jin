@@ -37,7 +37,7 @@ fn text_and_json_end_on_the_first_fault() {
 #[test]
 fn a_save_that_failed_after_launch_ends_on_store_not_ready() {
     let store = "store not ready, results not kept: the store is locked";
-    let fault = "tool fault: store-not-ready; slower path: the same command once ready";
+    let fault = "tool fault: store-not-ready; slower path: The same command once the store is ready; if it stays slow, ccjin prune first";
     let stopped = cjin_runner::told_to_stop("the save");
     let plain = format!("4:{store}\n{fault}");
     let told_save = format!("4:{store}\n{stopped}\n{fault}");
@@ -63,7 +63,7 @@ fn a_save_that_failed_after_launch_ends_on_store_not_ready() {
             assert!(saved.is_some() && stopped < saved, "{row}\n{text}");
             assert_eq!(stopped.map(|at| text.lines().nth(at).unwrap().ends_with("what finished is not kept.")), said_stop.then_some(true), "{row}\n{text}");
             assert!(!text.contains("saved"), "{row}\n{text}");
-            assert_eq!(json_fault, json.then(|| serde_json::json!({"reason": "store-not-ready", "slower_path": "the same command once ready"})), "{row}");
+            assert_eq!(json_fault, json.then(|| serde_json::json!({"reason": "store-not-ready", "slower_path": "The same command once the store is ready; if it stays slow, ccjin prune first"})), "{row}");
         }
     }
 }

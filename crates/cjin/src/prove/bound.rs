@@ -14,13 +14,14 @@ pub(super) struct Bound {
     denied: Mutex<Option<Duration>>,
     pub(super) stopped: fn() -> bool,
     pub(super) said: &'static AtomicBool,
+    pub(super) failed: &'static AtomicBool,
 }
 
 impl Bound {
     pub(super) fn new(within: Option<Duration>, started: Instant) -> Bound {
         Bound {
             within, started, first: OnceLock::new(), denied: Mutex::new(None),
-            stopped: cjin_runner::stop_requested, said: &crate::STOP_SAID,
+            stopped: cjin_runner::stop_requested, said: &crate::STOP_SAID, failed: &crate::SAVE_FAILED,
         }
     }
 
@@ -54,7 +55,8 @@ impl Bound {
         }
         let store = report.findings.iter().position(|said| said.starts_with(STORE_NOT_READY));
         if store.is_some() {
-            report.add_fault(ToolFault::new("store-not-ready", "the same command once ready"));
+            self.failed.store(true, std::sync::atomic::Ordering::Relaxed);
+            report.add_fault(ToolFault::new("store-not-ready", "The same command once the store is ready; if it stays slow, ccjin prune first"));
             if report.exit != 1 {
                 report.exit = 4;
             }

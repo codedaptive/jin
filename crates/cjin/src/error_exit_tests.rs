@@ -7,7 +7,7 @@ fn classifies_errors_and_preserves_their_details() {
     let tagged = format!("4:{stopped}");
     let git = format!("{stopped}\ntool fault: git; slower path: cjin init once git answers");
     let faulted = format!("4:{git}");
-    let store = format!("store not ready, results not kept: the store is locked\n{stopped}\ntool fault: store-not-ready; slower path: the same command once ready");
+    let store = format!("store not ready, results not kept: the store is locked\n{stopped}\ntool fault: store-not-ready; slower path: The same command once the store is ready; if it stays slow, ccjin prune first");
     let unsaved = format!("4:{store}");
     for (error, allowed, code, message, ended) in [
         ("x", true, 4, internal, false),

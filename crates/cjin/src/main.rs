@@ -4,6 +4,9 @@ mod answered;
 mod answered_tests;
 mod context;
 mod error_exit;
+mod exit_stop_line;
+#[cfg(test)]
+mod exit_stop_line_tests;
 #[cfg(test)]
 mod error_exit_tests;
 mod git_fault;
@@ -57,6 +60,7 @@ use std::sync::atomic::AtomicBool;
 
 pub(crate) static STARTED: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
 pub(crate) static STOP_SAID: AtomicBool = AtomicBool::new(false);
+pub(crate) static SAVE_FAILED: AtomicBool = AtomicBool::new(false);
 
 fn main() {
     stop_signals::install_stop_signals();
@@ -66,7 +70,7 @@ fn main() {
     let stopped = cjin_runner::stop_requested();
     let exit = stop_exit::stop_exit(code, stopped);
     if stopped {
-        if let Some(line) = stop_said::stop_said(0, true) {
+        if let Some(line) = exit_stop_line::exit_stop_line(&STOP_SAID, &SAVE_FAILED) {
             let repeat = if exit == 5 { " Repeat the same command." } else { "" };
             eprintln!("{line}{repeat}");
         }
