@@ -1,3 +1,4 @@
+use cjin_cases::ToolFault;
 use cjin_ting::{NotReady, TingError};
 use std::path::Path;
 
@@ -8,9 +9,9 @@ pub(crate) fn ting_refusal(top: &Path, command: &str, error: TingError) -> Strin
         NotReady::Missing => "put ccting on PATH or set CJIN_CCTING to its path".to_string(),
         NotReady::NoIndex => format!("ccting init {top}"),
         NotReady::TooOld(_) => "install Ting 1.0.1 or later".to_string(),
-        _ => return format!("4:Ting is not ready for {top}: {reason}. Nothing was written.\n\
-            tool fault: ting-not-ready; slower path: {command} once Ting is ready, or a jin.toml written by hand"),
+        _ => return ToolFault::new("ting-not-ready", format!("{command} once Ting is ready, or a jin.toml written by hand"))
+            .error(&format!("Ting is not ready for {top}: {reason}. Nothing was written.")),
     };
-    format!("4:Ting cannot answer for {top}: {reason}. Nothing was written.\n\
-        tool fault: no-ting; slower path: {fix}, then {command}; or a jin.toml written by hand")
+    ToolFault::new("no-ting", format!("{fix}, then {command}; or a jin.toml written by hand"))
+        .error(&format!("Ting cannot answer for {top}: {reason}. Nothing was written."))
 }

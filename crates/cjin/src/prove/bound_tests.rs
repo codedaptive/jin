@@ -17,6 +17,19 @@ fn fits_and_ready() {
 }
 
 #[test]
+fn close_says_the_stop_before_the_store_line() {
+    let args = ProveArgs::parse(&["--level", "zut"].map(String::from)).unwrap();
+    let store = "store not ready, results not kept: the store is locked";
+    let bound = Bound::new(None, Instant::now()).with_stop(STOPPED);
+    let mut report = Report { exit: 5, remaining: 1, findings: vec![store.to_owned()], ..Report::default() };
+    bound.close(&args, 1, 1, &mut report);
+    let stop = report.findings.iter().position(|line| line.starts_with("cjin was told to stop:"));
+    let saved = report.findings.iter().position(|line| line == store);
+    assert!(stop.is_some() && stop < saved, "{:?}", report.findings);
+    assert_eq!(report.exit, 5);
+}
+
+#[test]
 fn close() {
     let args = ProveArgs::parse(&["--level", "zut", "--within", "1s"].map(String::from)).unwrap();
     for (signal, launched, ended, initial, stop_text, total_unknown, expected, stop_token, refusal_start) in [

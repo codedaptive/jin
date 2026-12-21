@@ -32,7 +32,7 @@ it in jin.toml's levels, in each zone the change touches, and says which tests i
   --full --because <reason>
                       every test of every zone (or of the one --zone names), asked for by a person.
   --json              the report as JSON.
-Exit: 0 proven, 1 a test failed, errored or is disputed,
+Exit: 0 proven; exit 1 means a test failed or a node asked is not proven;
 4 a tool fault (its last line names the reason and the slower path),
 5 tests are left to run: --within, or a stop signal (Ctrl-C, SIGTERM, SIGHUP), ended the call (repeat the same command).",
         "proven" => "cjin proven --level <word> [--zone <name>] [--json]: says, from the stored receipts and results, whether each

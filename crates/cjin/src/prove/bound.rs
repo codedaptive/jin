@@ -4,6 +4,8 @@ use std::sync::atomic::AtomicBool;
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
+const STORE_NOT_READY: &str = "store not ready, results not kept: ";
+
 pub(super) struct Bound {
     within: Option<Duration>,
     pub(super) started: Instant,
@@ -51,7 +53,9 @@ impl Bound {
         }
         if (self.stopped)() || report.findings.iter().any(|line| cjin_runner::ended_by_stop(line)) {
             if let Some(line) = crate::stop_line::stop_line(self.said, stopped) {
-                report.findings.push(line);
+                let at = report.findings.iter().position(|said| said.starts_with(STORE_NOT_READY))
+                    .unwrap_or(report.findings.len());
+                report.findings.insert(at, line);
             }
             report.exit = crate::stop_exit::stop_exit(report.exit, true);
         } else if report.exit == 5 {
