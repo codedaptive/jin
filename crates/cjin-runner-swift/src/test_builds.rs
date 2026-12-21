@@ -17,6 +17,24 @@ mod cached_build;
 mod fill;
 #[path = "end_call.rs"]
 mod end_call;
+#[path = "git_ignores.rs"]
+mod git_ignores;
+#[path = "placement.rs"]
+mod placement;
+#[path = "run_folder.rs"]
+mod run_folder;
+#[path = "sweep_runs.rs"]
+mod sweep_runs;
+#[path = "unplaced.rs"]
+mod unplaced;
+
+#[derive(Default)]
+enum Place {
+    #[default]
+    Undecided,
+    Run(run_folder::RunFolder),
+    State,
+}
 
 struct Slot {
     path: PathBuf,
@@ -31,6 +49,7 @@ pub struct TestBuilds {
     top: PathBuf,
     base: Option<String>,
     slots: Mutex<BTreeMap<String, Slot>>,
+    place: Mutex<Place>,
     sweep: Once,
 }
 
@@ -38,7 +57,7 @@ impl TestBuilds {
     pub fn new(state: &Path, top: &Path, base: Option<String>) -> Self {
         Self {
             state: state.join("swift"), top: top.into(), base,
-            slots: Mutex::default(), sweep: Once::new(),
+            slots: Mutex::default(), place: Mutex::default(), sweep: Once::new(),
         }
     }
 }

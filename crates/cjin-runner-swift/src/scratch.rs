@@ -4,6 +4,7 @@ use std::path::PathBuf;
 impl Swift<'_> {
     pub(crate) fn scratch(&self, root: &str) -> Result<PathBuf, String> {
         let path = self.builds.hold(root)?;
+        if let Some(line) = self.builds.unplaced() { self.note(line); }
         if let Some(line) = self.builds.started(root) {
             self.note(&line);
         }

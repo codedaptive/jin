@@ -68,7 +68,7 @@ fn swift_builds_in_separate_folders_and_reuses_the_base_cache() {
         let build = calls.lines().find(|line| line.starts_with("build ")).expect("no Swift build was logged");
         let words: Vec<&str> = build.split_whitespace().collect();
         let scratch = PathBuf::from(words[words.iter().position(|word| *word == "--scratch-path").unwrap() + 1]);
-        assert!(scratch.starts_with(state.join("swift/work")), "scratch path {scratch:?}: {calls}");
+        assert!(scratch.starts_with(top.join(".git/ccjin")), "scratch path {scratch:?}: {calls}");
         assert!(!scratch.to_string_lossy().contains('%'), "scratch path {scratch:?}: {calls}");
         assert!(state.join("swift/cache/apps+ssample").join(&commit).join(".cjin-origin").is_file(), "base cache missing for {commit}");
         if index == 1 {

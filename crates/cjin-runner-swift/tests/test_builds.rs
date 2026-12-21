@@ -44,6 +44,142 @@ fn record() -> Record {
     record
 }
 
+fn checkout(dir: &Sandbox, worktree: bool, ignored: bool) -> PathBuf {
+    let repo = dir.0.join("repo");
+    fs::create_dir(&repo).unwrap();
+    git(&repo, &["init", "-q"]);
+    if ignored { fs::write(repo.join(".gitignore"), ".build/\n").unwrap(); }
+    git(&repo, &["add", "."]);
+    git(&repo, &["commit", "-q", "--allow-empty", "-m", "initial"]);
+    if !worktree { return repo; }
+    let top = dir.0.join("checkout");
+    git(&repo, &["worktree", "add", "-q", "--detach", top.to_str().unwrap()]);
+    top
+}
+
+fn run_lock(run: &Path) -> PathBuf {
+    let mut name = run.as_os_str().to_os_string();
+    name.push(".lock");
+    PathBuf::from(name)
+}
+
+fn placed_checkout(worktree: bool) {
+    let dir = Sandbox::new();
+    let top = checkout(&dir, worktree, worktree);
+    let builds = TestBuilds::new(&dir.0.join("state"), &top, None);
+    let slot = builds.hold("pkg").unwrap();
+    let run = slot.parent().unwrap().parent().unwrap();
+    if worktree {
+        assert_eq!(run.parent().unwrap(), top.join(".build"));
+        assert!(run.file_name().unwrap().to_str().unwrap().starts_with("ccjin-"));
+    } else {
+        assert_eq!(run.parent().unwrap(), top.join(".git/ccjin"));
+    }
+    assert!(slot.ends_with("pkg/0"));
+    assert!(builds.unplaced().is_none());
+    let lock = run_lock(run);
+    assert!(lock.is_file());
+    file(&slot, "product");
+    assert_eq!(git(&top, &["status", "--porcelain"]), "");
+    let run = run.to_path_buf();
+    drop(builds);
+    assert!(!run.exists());
+    assert!(!lock.exists());
+    assert_eq!(git(&top, &["status", "--porcelain"]), "");
+}
+
+#[test]
+fn hold_in_git_directory() { placed_checkout(false); }
+
+#[test]
+fn hold_in_ignored_worktree_build() { placed_checkout(true); }
+
+fn fallback_checkout(symlink: bool) {
+    let dir = Sandbox::new();
+    let top = checkout(&dir, true, symlink);
+    let target = dir.0.join("target");
+    if symlink {
+        fs::create_dir(&target).unwrap();
+        std::os::unix::fs::symlink(&target, top.join(".build")).unwrap();
+        git(&top, &["add", "-f", ".build"]);
+        git(&top, &["commit", "-q", "-m", "track build link"]);
+    }
+    let state = dir.0.join("state");
+    let builds = TestBuilds::new(&state, &top, None);
+    let slot = builds.hold("pkg").unwrap();
+    assert!(slot.starts_with(state.join("swift/work")));
+    assert!(builds.unplaced().is_some());
+    file(&slot, "product");
+    drop(builds);
+    assert_eq!(git(&top, &["status", "--porcelain"]), "");
+    if symlink { assert_eq!(fs::read_dir(target).unwrap().count(), 0); }
+}
+
+#[test]
+fn hold_falls_back_when_worktree_build_is_not_ignored() { fallback_checkout(false); }
+
+#[test]
+fn hold_falls_back_when_worktree_build_is_a_symlink() { fallback_checkout(true); }
+
+fn publish_from_checkout(end_call: bool) {
+    let dir = Sandbox::new();
+    let top = checkout(&dir, false, false);
+    let commit = git(&top, &["rev-parse", "HEAD"]);
+    let state = dir.0.join("state");
+    let builds = TestBuilds::new(&state, &top, Some(commit.clone()));
+    let slot = builds.hold("pkg").unwrap();
+    let run = slot.parent().unwrap().parent().unwrap().to_path_buf();
+    assert_eq!(run.parent().unwrap(), top.join(".git/ccjin"));
+    let lock = run_lock(&run);
+    file(&slot, "product");
+    builds.place("pkg", &record());
+    if end_call {
+        builds.end_call();
+        assert!(!run.exists());
+        assert!(!lock.exists());
+    }
+    drop(builds);
+    assert!(state.join("swift/cache/pkg").join(commit).join("product").is_file());
+    assert!(!run.exists());
+    assert!(!lock.exists());
+}
+
+#[test]
+fn place_publishes_from_checkout_on_drop() { publish_from_checkout(false); }
+
+#[test]
+fn place_publishes_from_checkout_on_end_call() { publish_from_checkout(true); }
+
+fn sweep_checkout(worktree: bool) {
+    let dir = Sandbox::new();
+    let top = checkout(&dir, worktree, worktree);
+    let parent = if worktree { top.join(".build") } else { top.join(".git/ccjin") };
+    fs::create_dir_all(&parent).unwrap();
+    let prefix = if worktree { "ccjin-" } else { "" };
+    let dead = parent.join(format!("{prefix}dead"));
+    let nolock = parent.join(format!("{prefix}nolock"));
+    let live = parent.join(format!("{prefix}live"));
+    file(&dead, "partial");
+    file(&nolock, "partial");
+    file(&live, "partial");
+    fs::write(run_lock(&dead), []).unwrap();
+    let live_file = fs::File::options().create(true).write(true).read(true).open(run_lock(&live)).unwrap();
+    let _held = cjin_runner::HeldLock::try_hold(live_file).unwrap();
+    let builds = TestBuilds::new(&dir.0.join("state"), &top, None);
+    builds.hold("pkg").unwrap();
+    assert!(!dead.exists());
+    assert!(!run_lock(&dead).exists());
+    assert!(!nolock.exists());
+    assert!(live.exists());
+    assert!(run_lock(&live).exists());
+}
+
+#[test]
+fn hold_sweeps_dead_git_runs() { sweep_checkout(false); }
+
+#[test]
+fn hold_sweeps_dead_worktree_runs() { sweep_checkout(true); }
+
 #[test]
 fn hold_slots_and_folder_keys() {
     let dir = Sandbox::new();

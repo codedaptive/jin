@@ -5,6 +5,7 @@ mod cache_path;
 mod fake;
 mod file_roots_list_once;
 mod holders_ask_ting_nothing;
+mod in_checkout;
 mod k12;
 mod k13;
 use super::*;
