@@ -114,8 +114,8 @@ fn a_sparse_init_names_a_left_out_root_once_and_keeps_it_in_jin_toml() {
 const ZONE_A: &str = "name = \"a\" paths = [\"crates/a\"]";
 const ZONE_B: &str = "name = \"b\" paths = [\"crates/b\"]";
 
-fn not_drafted(path: &str) -> String {
-    format!("cjin init: {path} is left out by this folder, so no zone is drafted for it; run init in a checkout that holds it")
+fn cannot_tell(path: &str) -> String {
+    format!("cjin init: {path} is left out by this folder, so init cannot tell whether a zone belongs to it; run init in a checkout that holds it")
 }
 
 fn package(top: &Path, name: &str) {
@@ -157,7 +157,7 @@ fn a_sparse_init_names_a_left_out_package_it_drafts_no_zone_for_and_drafts_the_r
     std::fs::create_dir(&sparse).unwrap();
     sparse_repo(&sparse, &["crates/a", "crates/b"]);
     let runners = "[[runner]]\nname = 'rs'\nkind = 'cargo'\nroots = ['crates/a', 'crates/b']\n";
-    let drafted = full_and_sparse(&sparse, &dir.path().join("full"), runners, &not_drafted("crates/b"));
+    let drafted = full_and_sparse(&sparse, &dir.path().join("full"), runners, &cannot_tell("crates/b"));
     assert_eq!(drafted, [vec![ZONE_A, ZONE_B], vec![ZONE_A]]);
 }
 
@@ -171,7 +171,7 @@ fn a_sparse_init_names_a_left_out_member_of_a_present_workspace_and_drafts_the_r
     sparse_of(&sparse, "crates/a");
     assert!(!sparse.join("crates/b").exists());
     let runners = "[[runner]]\nname = 'rs'\nkind = 'cargo'\nroots = ['.']\n";
-    let drafted = full_and_sparse(&sparse, &dir.path().join("full"), runners, &not_drafted("crates/b"));
+    let drafted = full_and_sparse(&sparse, &dir.path().join("full"), runners, &cannot_tell("crates/b"));
     assert_eq!(drafted, [vec![ZONE_A, ZONE_B], vec![ZONE_A]]);
 }
 
@@ -187,6 +187,6 @@ fn a_sparse_init_names_a_left_out_swift_root() {
     sparse_of(&sparse, "crates/a");
     assert!(!sparse.join("apps/ios").exists());
     let runners = "[[runner]]\nname = 'rs'\nkind = 'cargo'\nroots = ['.']\n\n[[runner]]\nname = 'sw'\nkind = 'swift'\nroots = ['apps/ios']\n";
-    let drafted = init_drafting(&sparse, &ScratchTing::new(), runners, &not_drafted("apps/ios"), 1);
+    let drafted = init_drafting(&sparse, &ScratchTing::new(), runners, &cannot_tell("apps/ios"), 1);
     assert_eq!(drafted, [ZONE_A]);
 }

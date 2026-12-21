@@ -128,7 +128,7 @@ fn run(args: &[String], progress: &Progress) -> Result<String, String> {
     if drafted {
         let (zones, left) = draft(&units);
         for folder in super::undrafted_manifests::undrafted_manifests(&left_out, &declared_runners, &zones) {
-            eprintln!("cjin init: {folder} is left out by this folder, so no zone is drafted for it; run init in a checkout that holds it");
+            eprintln!("cjin init: {folder} is left out by this folder, so init cannot tell whether a zone belongs to it; run init in a checkout that holds it");
         }
         if zones.is_empty() {
             survey.done.push("jin.toml declares no zone, and the runners' package lists hold no build unit; write the zones by hand.".into());
