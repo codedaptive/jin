@@ -50,6 +50,7 @@ fn every_method_reports_the_open_error() {
         ("built_from", db.built_from("kind", "file", None).err()),
         ("inventories_of", db.inventories_of("source").err()),
         ("save_inventory", db.save_inventory("source", "key", &[], &[], &[]).err()),
+        ("save_inventory_needing", db.save_inventory_needing("source", "key", &[], &[], &[], None).err()),
         ("pending_of", db.pending_of(&[]).err()),
         ("save_pending", db.save_pending("test", "why", &[]).err()),
         ("clear_pending", db.clear_pending(&[]).err()),
