@@ -68,12 +68,27 @@ fn prune_all_settles_legacy_database_rows_memory_has_no_legacy_rows() {
         sql.execute("INSERT INTO observations VALUES (?1,?1,'key','error',0,123,'cjin',0)", [test]).unwrap();
         sql.execute("INSERT INTO outputs VALUES (?1,?2)", rusqlite::params![test, output]).unwrap();
     }
+    sql.execute("DELETE FROM call_ids WHERE slot=2", []).unwrap();
     store.prune_all(&prune()).unwrap();
     for (test, _, outcome, output) in &cases {
         let observations = store.observations_of(&[(*test).into()]).unwrap();
         assert_eq!(observations[&((*test).into(), "key".into())][0].outcome, *outcome, "{test}");
         assert_eq!(store.output_for(test).unwrap().as_deref(), Some(output.as_str()), "{test}");
     }
+}
+
+#[test]
+fn prune_all_keeps_an_already_cut_error_output() {
+    let head = "h".repeat(32768);
+    let tail = "t".repeat(32768);
+    let text = format!("{head}{}{tail}", "m".repeat(134495));
+    let expected = format!("{head}\n[jin: 134495 characters cut]\n{tail}");
+    both(|store| {
+        let id = store.save_run(&SavedRun { output: &text, ..run("key", "error", &[]) }).unwrap();
+        store.prune_all(&prune()).unwrap();
+        assert_eq!(store.output_for(&id).unwrap().as_deref(), Some(expected.as_str()));
+        assert_eq!(cjin_store::output_cut(&expected), Some(134495));
+    });
 }
 
 #[test]

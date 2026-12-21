@@ -4,7 +4,7 @@ use ccsrv_db::OpenMode;
 use cjin_store::{cut_output, output_cut, Observations, SavedRun, SKIPPED};
 use cjin_store_db::{open_store, store_path};
 use rusqlite::Connection;
-use support::{both, run};
+use support::{both, prune, run};
 
 #[test]
 fn output_cut_and_cut_output_follow_the_character_contract() {
@@ -75,6 +75,42 @@ fn cut_error_output_keeps_middle_cargo_result_for_unsettled() {
         assert_eq!(output_cut(&expected), Some(296));
         assert_eq!(store.unsettled_among(&["".into()]).unwrap(), ["a".into()].into());
     });
+}
+
+#[test]
+fn prune_keeps_an_already_cut_error_output() {
+    let head = "h".repeat(32768);
+    let tail = "t".repeat(32768);
+    let text = format!("{head}{}{tail}", "m".repeat(134495));
+    let expected = format!("{head}\n[jin: 134495 characters cut]\n{tail}");
+    both(|store| {
+        let id = store.save_run(&SavedRun { output: &text, ..run("key", "error", &[]) }).unwrap();
+        store.prune(&prune()).unwrap();
+        assert_eq!(store.output_for(&id).unwrap().as_deref(), Some(expected.as_str()));
+        assert_eq!(output_cut(&expected), Some(134495));
+    });
+}
+
+#[test]
+fn pruning_does_not_reclassify_a_cut_real_error_from_its_head() {
+    let skip = "=== 1 skipped in 1s ===";
+    let passed = "=== 3 passed in 2s ===";
+    let head = format!("{skip}\n{}", "h".repeat(32768 - skip.len() - 1));
+    let tail = "t".repeat(32768);
+    let middle = format!("\n{passed}\n{}", "m".repeat(134495 - passed.len() - 2));
+    let text = format!("{head}{middle}{tail}");
+    let expected = format!("{head}\n[jin: 134495 characters cut]\n{tail}");
+    for all in [false, true] {
+        both(|store| {
+            let id = store.save_run(&SavedRun { output: &text, ..run("key", "error", &[]) }).unwrap();
+            let key = ("a".into(), "key".into());
+            assert_eq!(store.observations_of(&["a".into()]).unwrap()[&key][0].outcome, "error");
+            assert_eq!(store.output_for(&id).unwrap().as_deref(), Some(expected.as_str()));
+            if all { store.prune_all(&prune()).unwrap(); } else { store.prune(&prune()).unwrap(); }
+            assert_eq!(store.observations_of(&["a".into()]).unwrap()[&key][0].outcome, "error");
+            assert_eq!(store.output_for(&id).unwrap().as_deref(), Some(expected.as_str()));
+        });
+    }
 }
 
 #[test]
