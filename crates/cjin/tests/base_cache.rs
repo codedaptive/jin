@@ -56,6 +56,9 @@ fn prove_shares_test_builds_between_folders_at_the_resolved_base() {
         git(&first, &["commit", "-qm", "change"]);
         let head = git(&first, &["rev-parse", "HEAD"]);
         git(&first, &["worktree", "add", "--detach", second.to_str().unwrap(), &head]);
+        write(&second, changed, &source.replace('1', "3"));
+        git(&second, &["add", "-A"]);
+        git(&second, &["commit", "-qm", "second"]);
         let mut outputs = Vec::new();
         for folder in [&first, &second] {
             let out = ting.cjin().current_dir(folder).env("CARGO", env!("CARGO"))
