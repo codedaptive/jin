@@ -84,6 +84,8 @@ mod set_limits;
 pub use set_limits::set_limits;
 mod slow_test;
 pub use slow_test::slow_test;
+mod build_deadline;
+pub use build_deadline::build_deadline;
 mod test_deadline;
 pub use test_deadline::test_deadline;
 mod arg_max;

@@ -65,7 +65,7 @@ impl Runner for Pytest<'_> {
         let carried: Vec<_> = ctx.config.caller_env.iter()
             .map(|key| ctx.evaluator.now(cjin_rows::ENV, key)).collect();
         let (limit, bounded) = cjin_runner::build_limit(Some(call.end));
-        let timeout = || cjin_runner::stopped_text(&format!("Listing {root}"), limit, bounded, "listing-timeout").into();
+        let timeout = || cjin_runner::stopped_text(&format!("Listing {root}"), cjin_runner::build_deadline(), bounded, "listing-timeout").into();
         if cjin_runner::stop_requested() {
             return Err(cjin_runner::told_to_stop(&format!("Listing {root}")).into());
         }

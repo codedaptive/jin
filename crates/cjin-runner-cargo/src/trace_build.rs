@@ -11,7 +11,7 @@ impl Cargo<'_> {
             return Err(cjin_runner::told_to_stop("the Cargo build"));
         }
         if limit.is_zero() {
-            return Err(cjin_runner::stopped_text("the Cargo build", limit, bounded, reason));
+            return Err(cjin_runner::stopped_text("the Cargo build", cjin_runner::build_deadline(), bounded, reason));
         }
         let mut trace = self.ctx.tracer.trace(&cargo(), args, self.ctx.evaluator.top(), keep, env, limit);
         let unseen = !trace.unseen.is_empty();
@@ -31,7 +31,7 @@ impl Cargo<'_> {
             return Err(cjin_runner::told_to_stop("the Cargo build"));
         }
         if trace.over_limit {
-            return Err(cjin_runner::stopped_text("the Cargo build", limit, bounded, reason));
+            return Err(cjin_runner::stopped_text("the Cargo build", cjin_runner::build_deadline(), bounded, reason));
         }
         trace.unseen.retain(|entry| cjin_tracer::accepted_unseen(entry).is_none());
         self.protected.lock().unwrap_or_else(|e| e.into_inner()).extend(cjin_execution::take_protected(&mut trace.unseen));

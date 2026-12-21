@@ -5,7 +5,7 @@ use std::time::Instant;
 fn check_limit(end: Option<Instant>, reason: &str) -> Result<(), String> {
     let (limit, bounded) = cjin_runner::build_limit(end);
     if limit.is_zero() {
-        return Err(cjin_runner::stopped_text("the Cargo build", limit, bounded, reason));
+        return Err(cjin_runner::stopped_text("the Cargo build", cjin_runner::build_deadline(), bounded, reason));
     }
     Ok(())
 }
