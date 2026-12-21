@@ -19,17 +19,28 @@ fn fits_and_ready() {
 
 #[test]
 fn close_says_the_stop_before_the_store_line() {
-    let args = ProveArgs::parse(&["--level", "zut"].map(String::from)).unwrap();
+    let args = ProveArgs::parse(&["--level", "zut", "--within", "1s"].map(String::from)).unwrap();
     let store = "store not ready, results not kept: the store is locked";
-    let bound = Bound::new(None, Instant::now()).with_stop(STOPPED);
-    let mut report = Report { exit: 5, remaining: 1, findings: vec![store.to_owned()], ..Report::default() };
-    bound.close(&args, 1, 1, &mut report);
-    let stop = report.findings.iter().position(|line| line.starts_with("cjin was told to stop:"));
-    let saved = report.findings.iter().position(|line| line == store);
-    assert!(stop.is_some() && stop < saved, "{:?}", report.findings);
-    assert_eq!(report.exit, 4);
-    assert_eq!(report.faults, vec![ToolFault::new("store-not-ready", "the same command once ready")]);
-    assert_eq!(report.text().lines().last(), Some("tool fault: store-not-ready; slower path: the same command once ready"));
+    for (case, signal, ended, initial, expected, said_stop) in [
+        ("told to stop", STOPPED, 1, 5, 4, true),
+        ("bound ended, no signal", RUNNING, 0, 5, 4, false),
+        ("failed test and failed save", STOPPED, 1, 1, 1, true),
+    ] {
+        let bound = Bound::new(args.within, Instant::now() - Duration::from_secs(2)).with_stop(signal);
+        let mut report = Report { exit: initial, remaining: 1, findings: vec![store.to_owned()], ..Report::default() };
+        bound.close(&args, 1, ended, &mut report);
+        let stop = report.findings.iter().position(|line| line.starts_with("cjin was told to stop:"));
+        let saved = report.findings.iter().position(|line| line == store);
+        assert_eq!(stop.is_some(), said_stop, "{case}: {:?}", report.findings);
+        assert!(saved.is_some() && stop < saved, "{case}: {:?}", report.findings);
+        assert_eq!(report.exit, expected, "{case}");
+        assert_eq!(report.faults, vec![ToolFault::new("store-not-ready", "the same command once ready")], "{case}");
+        assert_eq!(report.text().lines().last(), Some("tool fault: store-not-ready; slower path: the same command once ready"), "{case}");
+        let json: serde_json::Value = serde_json::from_str(&report.json()).unwrap();
+        assert_eq!(json["fault"], serde_json::json!({"reason": "store-not-ready", "slower_path": "the same command once ready"}), "{case}");
+        assert_eq!(json["exit"], expected, "{case}");
+        assert!(!report.findings.iter().any(|line| line.contains("repeat:")), "{case}: {:?}", report.findings);
+    }
 }
 
 #[test]

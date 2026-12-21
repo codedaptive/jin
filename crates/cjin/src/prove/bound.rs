@@ -5,7 +5,7 @@ use std::sync::atomic::AtomicBool;
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-const STORE_NOT_READY: &str = "store not ready, results not kept: ";
+pub(super) const STORE_NOT_READY: &str = "store not ready, results not kept: ";
 
 pub(super) struct Bound {
     within: Option<Duration>,
@@ -52,16 +52,18 @@ impl Bound {
                 first.as_secs_f64()
             ));
         }
+        let store = report.findings.iter().position(|said| said.starts_with(STORE_NOT_READY));
+        if store.is_some() {
+            report.add_fault(ToolFault::new("store-not-ready", "the same command once ready"));
+            if report.exit != 1 {
+                report.exit = 4;
+            }
+        }
         if (self.stopped)() || report.findings.iter().any(|line| cjin_runner::ended_by_stop(line)) {
-            let store = report.findings.iter().position(|said| said.starts_with(STORE_NOT_READY));
             if let Some(line) = crate::stop_line::stop_line(self.said, stopped) {
                 report.findings.insert(store.unwrap_or(report.findings.len()), line);
             }
             report.exit = crate::stop_exit::stop_exit(report.exit, true);
-            if store.is_some() && report.exit != 1 {
-                report.exit = 4;
-                report.add_fault(ToolFault::new("store-not-ready", "the same command once ready"));
-            }
         } else if report.exit == 5 {
             self.check_progress(launched, stopped, report);
         }
