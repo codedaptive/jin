@@ -1,0 +1,43 @@
+// codechi:test zit
+mod stand_ins;
+
+use cjin_rows::{Row, WT};
+use cjin_store::Inventories;
+use stand_ins::{id, Repo};
+
+#[test]
+fn stopped_listing_after_build_failure_counts_pending() {
+    let mut repo = Repo::new();
+    let test = id("a/test_one.py");
+    repo.store.save_inventory("py:a", "prior", &[Row::new(WT, "a/src.py", "old")], &[test.clone()], &[]).unwrap();
+    repo.failing.push("py:a".into());
+    repo.broken.push("1:py:b".into());
+    repo.stopping.push("rs:a".into());
+    let (report, result) = repo.prove("zut", None, false, true);
+    assert!(matches!(result, Err(ref error) if error.starts_with("1:")), "{result:?}: {}", report.text());
+    assert_eq!(report.pending.len(), 1, "{}", report.text());
+    assert_eq!(report.pending[0].0.id, test);
+    assert_eq!(report.remaining, 1, "{}", report.text());
+    assert_eq!(report.remaining, report.pending.len());
+}
+
+#[test]
+fn unkept_run_counts_in_rows_with_pending() {
+    let mut repo = Repo::new();
+    repo.cargo_roots.clear();
+    repo.unusable = Some("unusable store".into());
+    repo.budget = Some(1);
+    let (report, result) = repo.prove("zut", Some("a"), false, true);
+    assert!(result.is_ok(), "{result:?}: {}", report.text());
+    assert_eq!(report.answered.len(), 0, "{}", report.text());
+    assert_eq!(report.ran.len(), 1, "{}", report.text());
+    assert!(report.ran[0].result_id.is_empty());
+    assert_eq!(report.ran[0].outcome, "pass");
+    assert_eq!(report.pending.len(), 1, "{}", report.text());
+    assert_eq!(report.remaining, 1, "{}", report.text());
+    assert_eq!(report.remaining, report.pending.len());
+    let skipped = report.ran.iter().filter(|run| run.outcome == "skipped").count();
+    let rows = report.answered.len() + report.ran.len() + report.pending.len();
+    assert_eq!(rows, 2);
+    assert_eq!(rows, report.answered.len() + (report.ran.len() - skipped) + skipped + report.remaining);
+}
