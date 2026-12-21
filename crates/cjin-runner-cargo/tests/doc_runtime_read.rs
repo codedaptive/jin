@@ -32,7 +32,7 @@ fn doc_test_records_a_runtime_file_read_as_a_worktree_input() {
     fs::create_dir_all(top.join(".cargo")).unwrap();
     fs::create_dir_all(&state).unwrap();
     let bin = Path::new(env!("CARGO")).parent().unwrap();
-    fs::write(top.join(".cargo/config.toml"), format!("[net]\noffline=true\n[build]\nrustc='{}'\nrustdoc='{}'\njobs=1\n[profile.test]\ndebug=0\nincremental=false\n", bin.join("rustc").display(), bin.join("rustdoc").display())).unwrap();
+    fs::write(top.join(".cargo/config.toml"), format!("[net]\noffline=true\n[build]\nrustc='{}'\nrustdoc='{}'\nrustdocflags=['-C','linker=/usr/bin/cc']\njobs=1\n[profile.test]\ndebug=0\nincremental=false\n", bin.join("rustc").display(), bin.join("rustdoc").display())).unwrap();
     fs::write(top.join("Cargo.toml"), "[workspace]\nmembers=['one']\nresolver='2'\n").unwrap();
     fs::write(top.join("one/Cargo.toml"), "[package]\nname='one'\nversion='0.1.0'\nedition='2021'\n").unwrap();
     fs::write(top.join("one/data.txt"), "fixture data\n").unwrap();
