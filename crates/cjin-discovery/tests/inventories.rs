@@ -10,7 +10,7 @@ use store_memory::Memory;
 fn empty_and_stale_inventories_cannot_answer() {
     let db = Memory::default();
     db.save_inventory("r:p", "empty", &[], &["r:bad".into()], &[]).unwrap();
-    db.save_inventory("r:p", "old", &[Row::new(WT, "p", "1")], &[], &[]).unwrap();
+    db.save_inventory_needing("r:p", "old", &[Row::new(WT, "p", "1")], &[], &[], Some(&Default::default())).unwrap();
     assert!(matching_inventory(&db, "r:p", &|_| "2".into()).unwrap().is_none());
     assert_eq!(matching_inventory(&db, "r:p", &|_| "1".into()).unwrap().unwrap().key, "old");
 }
@@ -19,7 +19,7 @@ fn relists_only_changed_roots() {
     let db = Memory::default();
     let configs = [RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["a".into(), "b".into()], program: None }];
     let runner = Fake { rows: vec![Row::new(WT, "b", "new")], ..Fake::default() };
-    db.save_inventory("r:a", "match", &[Row::new(WT, "a", "new")], &["r:a/unit/lib::one".into()], &[]).unwrap();
+    db.save_inventory_needing("r:a", "match", &[Row::new(WT, "a", "new")], &["r:a/unit/lib::one".into()], &[], Some(&Default::default())).unwrap();
     let (tests, listed, _, _) = discover_all(&configs, &|_| &runner, &|roots| assert_eq!(roots, ["b"]), &|_| "new".into(), &|_| "new".into(), &db).unwrap();
     assert_eq!(tests[0].id, "r:a/unit/lib::one");
     assert_eq!(listed, ["r:b"]);
@@ -50,7 +50,7 @@ fn ignored_ids_survive_cached_discovery() {
     let db = Memory::default();
     let configs = [RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["a".into(), "b".into()], program: None }];
     let row = Row::new(WT, "file", "hash");
-    db.save_inventory("r:a", "k", &[row.clone()], &[], &["r:a/unit/lib::skip".into()]).unwrap();
+    db.save_inventory_needing("r:a", "k", &[row.clone()], &[], &["r:a/unit/lib::skip".into()], Some(&Default::default())).unwrap();
     let runner = Fake { rows: vec![row], ignored: vec!["r:b/unit/lib::other".into()], ..Default::default() };
     for expected in [vec!["r:b"], vec![]] {
         let (tests, listed, ignored, _) = discover_all(&configs, &|_| &runner, &|_| {}, &|r| r.hash.clone(), &|r| r.hash.clone(), &db).unwrap();

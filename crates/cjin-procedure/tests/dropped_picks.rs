@@ -213,7 +213,8 @@ fn r8_stored_listing_file_of_error_is_a_fault() {
     let previous = std::mem::take(&mut repo.store);
     for source in ["py:a/pkg", "py:a/gen"] {
         for inventory in previous.inventories_of(source).unwrap() {
-            repo.store.save_inventory(source, &inventory.key, &inventory.rows, &inventory.tests, &inventory.ignored).unwrap();
+            repo.store.save_inventory_needing(source, &inventory.key, &inventory.rows, &inventory.tests,
+                &inventory.ignored, inventory.needs_features.as_ref()).unwrap();
         }
     }
     let internal = "file_of fault for r8\ntool fault: internal; slower path: the tests run by their own tool, without Jin";
@@ -382,7 +383,7 @@ fn deleted_source_still_names_the_stranded_test() {
     repo.compiled.insert(test.into(), vec!["a/tests/one.rs".into(), "a/src/value.rs".into()]);
     repo.prove("zut", Some("a"), false, true).1.unwrap();
     let rows = [Row::new(WT, "a/tests/one.rs", "1"), Row::new(WT, "a/src/value.rs", "1")];
-    repo.store.save_inventory("rs:a", "listing", &rows, &[test.into()], &[]).unwrap();
+    repo.store.save_inventory_needing("rs:a", "listing", &rows, &[test.into()], &[], Some(&Default::default())).unwrap();
     repo.states.remove("a/src/value.rs");
     repo.broken.push("1:rs:a".into());
     let (report, proved) = repo.prove("zut", Some("a"), false, false);

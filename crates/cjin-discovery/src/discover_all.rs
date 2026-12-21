@@ -38,7 +38,10 @@ pub fn discover_all<'a>(
             let source = format!("{}:{root}", runner.name);
             refused.visited.push(source.clone());
             let (ids, excluded) = match found_stored.remove(&source).flatten() {
-                Some(inventory) => (inventory.tests, inventory.ignored),
+                Some(inventory) => {
+                    refused.needs_features_folders.extend(inventory.needs_features.unwrap_or_default());
+                    (inventory.tests, inventory.ignored)
+                }
                 None => {
                     let unlisted = || std::iter::once(source.clone())
                         .chain(unreached_roots(configs, &found_stored)).collect::<Vec<_>>();
@@ -111,7 +114,8 @@ pub fn discover_all<'a>(
                             continue;
                         }
                     };
-                    db.save_inventory(&source, &registration_key(&found.rows), &found.rows, &found.tests, &found.ignored)?;
+                    db.save_inventory_needing(&source, &registration_key(&found.rows), &found.rows,
+                        &found.tests, &found.ignored, Some(&found.needs_features_folders))?;
                     refused.needs_features_folders.extend(found.needs_features_folders);
                     relisted.push(source);
                     (found.tests, found.ignored)

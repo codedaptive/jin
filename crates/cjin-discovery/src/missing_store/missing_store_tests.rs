@@ -1,6 +1,23 @@
+// codechi:test zut
 use super::MissingStore;
-use cjin_store::{Observations, SavedRun, Unusable};
+use cjin_store::{Inventories, Observations, SavedRun, Unusable};
 use store_memory::Memory;
+
+#[test]
+fn inventory_needs_features_are_forwarded() {
+    let memory = Memory::default();
+    let store = MissingStore::new(&memory);
+    let features = [("kit::seams".to_string(), "a/feat".to_string())].into();
+    for (source, map, plain) in [("some", Some(&features), false), ("none", None, false), ("plain", None, true)] {
+        let saved = if plain {
+            store.save_inventory(source, "k", &[], &[], &[])
+        } else {
+            store.save_inventory_needing(source, "k", &[], &[], &[], map)
+        };
+        assert_eq!(saved, Ok(()), "{source}");
+        assert_eq!(memory.inventories_of(source).unwrap()[0].needs_features.as_ref(), map, "{source}");
+    }
+}
 
 #[test]
 fn save_runs_replacing_by_store_state() {

@@ -21,7 +21,7 @@ fn answer(lists: Vec<Vec<Row>>, runs: Runs, now: &dyn Fn(&str, usize) -> String)
     }
     let tests: Vec<String> = runs.iter().map(|(test, _)| test.to_string()).collect();
     let stored: Vec<StoredInventory> = lists.into_iter().enumerate()
-        .map(|(i, rows)| StoredInventory { key: format!("k{i}"), rows, tests: tests.clone(), ignored: Vec::new() }).collect();
+        .map(|(i, rows)| StoredInventory { key: format!("k{i}"), rows, tests: tests.clone(), ignored: Vec::new(), needs_features: None }).collect();
     let seen = RefCell::new(BTreeMap::<String, usize>::new());
     let calls = Cell::new(0);
     let current = |row: &Row| {
@@ -88,7 +88,7 @@ fn a_reader_through_a_dependency_build_is_not_named() {
     assert_eq!(readers.len(), 3, "the store records three readers of {gone}: {readers:?}");
     let glk = [StoredInventory {
         key: "listing".into(), rows: vec![Row::new(WT, gone, "1"), Row::new(WT, "glk/src/lib.rs", "1")],
-        tests: vec![earlier.into(), newest.into()], ignored: Vec::new(),
+        tests: vec![earlier.into(), newest.into()], ignored: Vec::new(), needs_features: None,
     }];
     let now = |row: &Row| if row.name == gone { ABSENT.to_string() } else { row.hash.clone() };
     let out = gone_files(&now, &db, &glk, "build failed".into());
@@ -108,7 +108,7 @@ fn a_store_that_cannot_answer_the_look_leaves_the_calls_store_unusable() {
     let expired = Memory::default().with_deadline(cjin_store::Deadline::new(std::time::Duration::ZERO));
     let call = crate::MissingStore::new(&expired);
     let look = crate::MissingStore::new(&call);
-    let stored = [StoredInventory { key: "k".into(), rows: vec![Row::new(WT, "p/a.py", "1")], tests: Vec::new(), ignored: Vec::new() }];
+    let stored = [StoredInventory { key: "k".into(), rows: vec![Row::new(WT, "p/a.py", "1")], tests: Vec::new(), ignored: Vec::new(), needs_features: None }];
     let out = gone_files(&|_| ABSENT.to_string(), &look, &stored, "build failed".into());
     assert_eq!(out, "build failed");
     assert!(call.unusable());

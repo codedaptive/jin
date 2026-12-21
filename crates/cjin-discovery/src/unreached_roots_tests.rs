@@ -7,7 +7,7 @@ fn names_only_unvisited_fresh_roots_in_config_order() {
         RunnerConfig { name: "s".into(), kind: "swift".into(), roots: vec!["z".into(), "a".into()], program: None },
         RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["a".into()], program: None },
     ];
-    let stored = StoredInventory { key: "k".into(), rows: vec![], tests: vec![], ignored: vec![] };
+    let stored = StoredInventory { key: "k".into(), rows: vec![], tests: vec![], ignored: vec![], needs_features: None };
     for (row, remaining, expected) in [
         ("visited", HashMap::new(), vec![]),
         ("ordered", [("r:a".into(), None), ("s:a".into(), None), ("s:z".into(), None)].into(), vec!["s:z", "s:a", "r:a"]),

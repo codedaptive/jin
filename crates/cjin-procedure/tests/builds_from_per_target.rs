@@ -31,7 +31,8 @@ fn prove_checks_build_inputs_once_per_target_and_file() {
     proved.unwrap_or_else(|error| panic!("{error} {}", first.text()));
     assert_eq!(ran(&first).len(), 301, "{}", first.text());
     repo.outcomes.remove(lost);
-    repo.store.save_inventory("py:a/pkg", "stable", &[Row::new(WT, "a/test_one.py", &repo.states["a/test_one.py"])], &tests, &[]).unwrap();
+    repo.store.save_inventory_needing("py:a/pkg", "stable", &[Row::new(WT, "a/test_one.py", &repo.states["a/test_one.py"])],
+        &tests, &[], Some(&Default::default())).unwrap();
     for file in &files {
         repo.edit(file, "2");
     }

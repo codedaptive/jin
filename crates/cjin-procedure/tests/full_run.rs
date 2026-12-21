@@ -26,7 +26,8 @@ fn stored_failure_past_the_check_deadline_is_replaced_under_full() {
         test: &test, key: &cjin_rows::registration_key(&rows), rows: &rows,
         duration_ms: 1, platform: "test", outcome: "fail", output: "", caller: "prove", group: None,
     }).unwrap();
-    cjin_store::Inventories::save_inventory(&repo.store, "py:a", "listing", &[Row::new(WT, "a/src.py", "1")], std::slice::from_ref(&test), &[]).unwrap();
+    cjin_store::Inventories::save_inventory_needing(&repo.store, "py:a", "listing", &[Row::new(WT, "a/src.py", "1")],
+        std::slice::from_ref(&test), &[], Some(&Default::default())).unwrap();
     let clock = Arc::new(AtomicU64::new(0));
     repo.clock_jump = Some(("a/claim_one.py".into(), clock.clone()));
     let (full, result) = repo.prove_on_clock(&clock);
