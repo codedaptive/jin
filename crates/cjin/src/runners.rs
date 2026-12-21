@@ -62,8 +62,8 @@ impl cjin_procedure::Runners for Runners<'_> {
         }
     }
 
-    fn prebuild(&self, roots: &[String]) {
-        self.cargo.prebuild_cargo(roots);
+    fn prebuild(&self, roots: &[String], end: std::time::Instant) {
+        self.cargo.prebuild_cargo(roots, end);
     }
 
     fn prepare(&self, cases: &[(TestCase, Vec<String>)], jobs: usize) -> Result<BTreeSet<String>, String> {
