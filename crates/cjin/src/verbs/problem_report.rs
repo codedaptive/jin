@@ -10,8 +10,7 @@ pub(crate) fn problem_report(
     stop_said: fn(usize, bool) -> Option<String>,
 ) -> Result<Report, String> {
     let (exit, message, ended) = error_exit(error, allow_finding);
-    let kept = !crate::save_failed::save_failed(error)
-        && !report.refusal.as_deref().is_some_and(crate::save_failed::save_failed);
+    let kept = crate::save_kept::save_kept(error, report.refusal.as_deref(), &crate::SAVE_FAILED);
     let (exit, first, later) = match (exit, report.refusal.take()) {
         (5, Some(fault)) => (4, error_exit(&fault, false).1, Some(message)),
         (4, Some(earlier)) => (4, earlier, Some(message)),

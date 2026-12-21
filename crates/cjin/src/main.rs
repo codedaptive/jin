@@ -29,6 +29,9 @@ mod runners;
 mod save_failed;
 #[cfg(test)]
 mod save_failed_tests;
+mod save_kept;
+#[cfg(test)]
+mod save_kept_tests;
 mod stop_exit;
 #[cfg(test)]
 mod stop_exit_tests;

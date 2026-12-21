@@ -3,10 +3,7 @@ use crate::stop_said::stop_said;
 
 pub(super) fn command_error(error: &str, allow_finding: bool) -> i32 {
     let (exit, message, ended) = error_exit(error, allow_finding);
-    let kept = !crate::save_failed::save_failed(error);
-    if !kept {
-        crate::SAVE_FAILED.store(true, std::sync::atomic::Ordering::Relaxed);
-    }
+    let kept = crate::save_kept::save_kept(error, None, &crate::SAVE_FAILED);
     if let Some(line) = cjin_runner::take_held_open_line() {
         eprintln!("cjin: {line}");
     }
