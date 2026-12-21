@@ -37,9 +37,6 @@ pub struct RunnerConfig {
     pub program: Option<String>,
 }
 
-/// Inefficient-test feedback settings (spec section 11). `recommendations` (default true): whether feedback carries
-/// Jin's recommendation; the nature of the findings is always given. `per_case`: repository-relative test files
-/// that need one process per case.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FeedbackConfig {
@@ -47,11 +44,15 @@ pub struct FeedbackConfig {
     pub recommendations: bool,
     #[serde(default)]
     pub per_case: Vec<String>,
+    #[serde(default)]
+    pub programs: Vec<String>,
+    #[serde(default)]
+    pub interfaces: Vec<String>,
 }
 
 impl Default for FeedbackConfig {
     fn default() -> Self {
-        FeedbackConfig { recommendations: true, per_case: Vec::new() }
+        FeedbackConfig { recommendations: true, per_case: Vec::new(), programs: Vec::new(), interfaces: Vec::new() }
     }
 }
 
