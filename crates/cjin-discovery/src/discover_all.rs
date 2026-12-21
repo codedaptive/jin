@@ -29,7 +29,7 @@ pub fn discover_all<'a>(
             found_stored.insert(source, matching);
         }
     }
-    prebuild(&to_build, crate::build_end::build_end(std::time::Instant::now(), build, cjin_runner::deadline()));
+    prebuild(&to_build, std::time::Instant::now() + build);
     let past_bound = || cjin_runner::deadline().is_some_and(|end| std::time::Instant::now() >= end);
     let mut held = Vec::new();
     let mut listing_ends = std::collections::BTreeMap::new();
@@ -54,7 +54,7 @@ pub fn discover_all<'a>(
                     }
                     let listing_name = listings.get(&source).unwrap_or(&source);
                     let Some(end) = listing_end(&mut listing_ends, listing_name, &source, build,
-                        cjin_runner::deadline(), std::time::Instant::now(), &mut refused) else { continue };
+                        std::time::Instant::now(), &mut refused) else { continue };
                     let listing = select(&runner.kind).list(&ListingCall { runner, root, end });
                     let error = listing.as_ref().err().map(
                         |(ListingError::Pending { message, .. } | ListingError::Fatal(message))| message.as_str());

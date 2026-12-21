@@ -1,4 +1,4 @@
-// codechi:test zit
+// codechi:test zut
 use cjin_cases::{RunnerConfig, TestCase, ToolFault};
 use cjin_discovery::discover_all;
 use cjin_runner::{Discovery, ListingCall, ListingError, RunError, Runner, TestRun};

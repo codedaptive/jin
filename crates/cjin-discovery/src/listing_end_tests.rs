@@ -3,20 +3,18 @@ use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
 #[test]
-fn starts_caps_and_reports_listing_end() {
+fn starts_and_reports_listing_end() {
     let now = Instant::now();
-    let bound = now + Duration::from_secs(2);
-    for (name, build, within, expected) in [
-        ("starts", 6, None, now + Duration::from_secs(6)),
-        ("caps", 6, Some(bound), bound),
-        ("expires", 0, None, now),
+    for (name, build, expected) in [
+        ("starts", 6, now + Duration::from_secs(6)),
+        ("expires", 0, now),
     ] {
         let mut ends = BTreeMap::new();
         let build = Duration::from_secs(build);
         let mut refused = crate::Refused::default();
-        let first = listing_end(&mut ends, "py:root", "py:root/a", build, within, now, &mut refused);
+        let first = listing_end(&mut ends, "py:root", "py:root/a", build, now, &mut refused);
         assert_eq!(first, Some(expected), "{name}");
-        let second = listing_end(&mut ends, "py:root", "py:root/b", build, within, now + Duration::from_secs(1), &mut refused);
+        let second = listing_end(&mut ends, "py:root", "py:root/b", build, now + Duration::from_secs(1), &mut refused);
         if name == "expires" {
             assert_eq!(second, None);
             assert_eq!(refused.failed, ["py:root/b"]);

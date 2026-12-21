@@ -1,4 +1,4 @@
-// codechi:test zit
+// codechi:test zut
 use cjin_cases::{RunnerConfig, TestCase, ToolFault};
 use cjin_discovery::discover_all;
 use cjin_runner::{Discovery, ListingCall, ListingError, RunError, Runner, TestRun};
@@ -33,7 +33,7 @@ impl Runner for Fake {
 }
 
 #[test]
-fn a_prebuild_ends_at_its_deadline_and_faults_only_its_root() {
+fn a_prebuild_gets_its_own_end_and_a_build_timeout_faults_only_its_root() {
     let db = Memory::default();
     let configs = [RunnerConfig { name: "c".into(), kind: "cargo".into(), roots: vec!["a".into(), "b".into()], program: None }];
     let build = Duration::from_secs(50);

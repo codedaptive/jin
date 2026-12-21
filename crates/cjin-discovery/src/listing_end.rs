@@ -1,4 +1,4 @@
-use crate::{build_end::build_end, Refused};
+use crate::Refused;
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
@@ -7,7 +7,6 @@ pub(crate) fn listing_end(
     listing: &str,
     source: &str,
     build: Duration,
-    within: Option<Instant>,
     now: Instant,
     refused: &mut Refused,
 ) -> Option<Instant> {
@@ -20,7 +19,7 @@ pub(crate) fn listing_end(
         refused.faulted.push((source.to_owned(), message.strip_prefix("4:").unwrap_or(&message).to_owned()));
         return None;
     }
-    let end = build_end(now, build, within);
+    let end = now + build;
     ends.insert(listing.to_owned(), end);
     Some(end)
 }
