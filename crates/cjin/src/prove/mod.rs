@@ -7,6 +7,8 @@ mod bound_cut;
 mod bound_tests;
 #[cfg(test)]
 mod bound_with_stop;
+#[cfg(test)]
+mod with_ended;
 mod default_base;
 mod feedback_of;
 mod finish;
@@ -23,8 +25,10 @@ mod prune_saved_tests;
 mod repeat_line;
 #[cfg(test)]
 mod repeat_line_tests;
+mod store_not_ready;
 mod work_left;
 #[cfg(test)]
 mod work_left_tests;
 pub(crate) use prove::prove;
 pub(crate) use prove_args::ProveArgs;
+pub(crate) use store_not_ready::STORE_NOT_READY;

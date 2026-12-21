@@ -55,7 +55,7 @@ esac
     let open = format!("the database {} has schema {}, newer than this program's {}; install the newer program", path.display(), version + 1, version);
     assert_eq!(out.status.code(), Some(4), "stdout: {stdout}\nstderr: {stderr}");
     assert!(stderr.contains(&format!("store not ready, nothing run: {open}")), "{stderr}");
-    assert_eq!(stderr.lines().last(), Some("tool fault: store-not-ready; slower path: the same command once ready"), "{stderr}");
+    assert_eq!(stderr.lines().last(), Some("tool fault: store-not-ready; slower path: The same command once the store is ready; if it stays slow, ccjin prune first"), "{stderr}");
     assert_eq!(stderr.matches("cannot use its store").count(), 1, "{stderr}");
     assert!(!stdout.contains("cannot use its store"), "{stdout}");
     assert!(!stdout.contains("test_fail") && !stderr.contains("test_fail"), "{stdout} {stderr}");

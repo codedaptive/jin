@@ -1,10 +1,11 @@
 use super::ProveArgs;
+use cjin_cases::ToolFault;
 use cjin_report::Report;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-const STORE_NOT_READY: &str = "store not ready, results not kept: ";
+use super::store_not_ready::STORE_NOT_READY;
 
 pub(super) struct Bound {
     within: Option<Duration>,
@@ -13,13 +14,16 @@ pub(super) struct Bound {
     denied: Mutex<Option<Duration>>,
     pub(super) stopped: fn() -> bool,
     pub(super) said: &'static AtomicBool,
+    pub(super) failed: &'static AtomicBool,
+    pub(super) ended: fn() -> u64,
 }
 
 impl Bound {
     pub(super) fn new(within: Option<Duration>, started: Instant) -> Bound {
         Bound {
             within, started, first: OnceLock::new(), denied: Mutex::new(None),
-            stopped: cjin_runner::stop_requested, said: &crate::STOP_SAID,
+            stopped: cjin_runner::stop_requested, said: &crate::STOP_SAID, failed: &crate::SAVE_FAILED,
+            ended: cjin_runner::runs_ended,
         }
     }
 
@@ -51,11 +55,20 @@ impl Bound {
                 first.as_secs_f64()
             ));
         }
+        let store = report.findings.iter().position(|said| said.starts_with(STORE_NOT_READY));
+        let fault = ToolFault::new("store-not-ready", "The same command once the store is ready; if it stays slow, ccjin prune first");
+        let kept = store.is_none_or(|at| {
+            crate::save_kept::save_kept(&format!("{}\n{}", report.findings[at], fault.line()), None, self.failed)
+        });
+        if !kept {
+            report.add_fault(fault);
+            if report.exit != 1 {
+                report.exit = 4;
+            }
+        }
         if (self.stopped)() || report.findings.iter().any(|line| cjin_runner::ended_by_stop(line)) {
-            if let Some(line) = crate::stop_line::stop_line(self.said, stopped) {
-                let at = report.findings.iter().position(|said| said.starts_with(STORE_NOT_READY))
-                    .unwrap_or(report.findings.len());
-                report.findings.insert(at, line);
+            if let Some(line) = crate::stop_line::stop_line(self.said, usize::try_from((self.ended)()).unwrap_or(usize::MAX), kept) {
+                report.findings.insert(store.unwrap_or(report.findings.len()), line);
             }
             report.exit = crate::stop_exit::stop_exit(report.exit, true);
         } else if report.exit == 5 {

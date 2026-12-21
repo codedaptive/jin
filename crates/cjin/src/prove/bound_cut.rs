@@ -8,7 +8,7 @@ pub(super) fn bound_cut(error: String, past_bound: bool, launched: bool) -> Resu
         .filter(|(tag, _)| tag.parse::<u8>().is_ok())
         .map_or(error.as_str(), |(_, detail)| detail);
     if launched {
-        return Ok(detail.to_owned());
+        return if crate::save_failed::save_failed(&error) { Err(error) } else { Ok(detail.to_owned()) };
     }
     let (met, cause): (Vec<&str>, Vec<&str>) = detail.lines().partition(|line| ToolFault::from_text(line).is_some());
     let cut = crate::tool_fault::tool_fault(
