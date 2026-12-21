@@ -71,7 +71,8 @@ pub fn prove_within(world: &World, ask: &Ask, report: &mut Report, bound: &Bound
     };
     let world = &World { store: &missing, rows: bound, ready: &ready, ..*world };
     let mut launched = 0;
-    let first = match world.ting.ready() {
+    let until = crate::ting_until::ting_until(Instant::now(), bound.elapsed(), cjin_runner::deadline());
+    let first = match world.ting.await_ready(until) {
         Ok(()) => attempt(world, &missing, bound, ask, false, report, &mut launched),
         Err(reason) => Err(format!("{TING}{reason}")),
     };

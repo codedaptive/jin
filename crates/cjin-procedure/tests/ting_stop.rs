@@ -62,3 +62,56 @@ fn incomplete_reach_without_reasons_stops() {
     assert!(repo.runs_seen.lock().unwrap().is_empty());
     assert_eq!(result.unwrap_err(), "4:Ting not ready, nothing run: Ting's index is incomplete: its answer was not complete\ntool fault: ting-not-ready; slower path: the same command once ready");
 }
+
+fn awaited_once(repo: &Repo, started: std::time::Instant) {
+    let awaited = repo.awaited.lock().unwrap();
+    assert_eq!(awaited.len(), 1, "{awaited:?}");
+    let wait = awaited[0].saturating_duration_since(started);
+    assert!(wait <= std::time::Duration::from_secs(301), "{wait:?}");
+    assert!(wait >= std::time::Duration::from_secs(290), "{wait:?}");
+}
+
+#[test]
+fn stale_ting_is_synced_then_answers_narrow() {
+    let mut repo = Repo::new();
+    repo.edit("a/src.py", "2");
+    repo.syncs = Some(NotReady::Stale("pending changes: 0 added, 1 modified".into()));
+    let started = std::time::Instant::now();
+    let (report, result) = repo.prove("zut", Some("a"), false, false);
+    assert!(result.is_ok(), "{result:?}: {}", report.text());
+    assert_eq!(report.exit, 0, "{}", report.text());
+    assert_eq!(ran(&report), [id("a/test_one.py")], "{}", report.text());
+    awaited_once(&repo, started);
+}
+
+macro_rules! waited_stop {
+    ($name:ident, $error:expr, $reason:expr) => {
+        #[test]
+        fn $name() {
+            let mut repo = Repo::new();
+            repo.edit("a/src.py", "2");
+            repo.ting_fails = Some((Fresh, TingError::NotReady($error)));
+            let started = std::time::Instant::now();
+            let (report, result) = repo.prove("zut", Some("a"), false, false);
+            assert!(report.ran.is_empty(), "{}", report.text());
+            assert!(repo.runs_seen.lock().unwrap().is_empty());
+            assert_eq!(result.unwrap_err(), format!("4:Ting not ready, nothing run: {}\ntool fault: ting-not-ready; slower path: the same command once ready", $reason));
+            awaited_once(&repo, started);
+        }
+    };
+}
+waited_stop!(stale_throughout_stops, NotReady::Stale("pending changes: 0 added, 1 modified".into()), "Ting's index is stale: pending changes: 0 added, 1 modified");
+waited_stop!(ting_not_installed_stops, NotReady::Missing, "Ting is not installed: put ccting on PATH or set CJIN_CCTING to its path");
+
+#[test]
+fn left_out_stale_file_awaits_ting_once_and_answers() {
+    let mut repo = Repo::new();
+    repo.sparse = vec!["b/test_b.py".into()];
+    repo.stale = vec!["b/test_b.py".into()];
+    repo.edit("a/src.py", "2");
+    let started = std::time::Instant::now();
+    let (report, result) = repo.prove("zut", Some("a"), false, false);
+    assert!(result.is_ok(), "{result:?}: {}", report.text());
+    assert_eq!(ran(&report), [id("a/test_one.py")], "{}", report.text());
+    awaited_once(&repo, started);
+}

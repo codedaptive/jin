@@ -44,6 +44,8 @@ pub struct Repo {
     pub ting_fails: Option<(Question, cjin_ting::TingError)>,
     pub stale: Vec<String>,
     pub incomplete: bool,
+    pub syncs: Option<cjin_ting::NotReady>,
+    pub awaited: Mutex<Vec<std::time::Instant>>,
     pub ignored: Vec<String>,
     pub bounded: Vec<String>,
     pub include_ignored: bool,
@@ -136,7 +138,7 @@ impl Repo {
             later_calls: AtomicUsize::new(0),
             ting_fails: None, blobs: BTreeMap::new(),
             ignored: Vec::new(), bounded: Vec::new(), include_ignored: false,
-            base: states.clone(), states, undeclared: Vec::new(), declared: Vec::new(), needs_features_folders: BTreeMap::new(), reaches, passages: BTreeMap::new(), notes: Vec::new(), stale: Vec::new(), incomplete: false, outcomes,
+            base: states.clone(), states, undeclared: Vec::new(), declared: Vec::new(), needs_features_folders: BTreeMap::new(), reaches, passages: BTreeMap::new(), notes: Vec::new(), stale: Vec::new(), incomplete: false, syncs: None, awaited: Mutex::default(), outcomes,
             pass_first: Vec::new(), runs_seen: Mutex::default(),
             reasons: BTreeMap::new(), outputs: BTreeMap::new(), errors: BTreeMap::new(),
             reads: BTreeMap::new(), silent: Vec::new(), inline: BTreeMap::new(), uncertain: Vec::new(), failing: Vec::new(), failing_with: BTreeMap::new(), failing_traced: BTreeMap::new(), broken: Vec::new(), faulting: Vec::new(), stopping: Vec::new(),
@@ -261,6 +263,8 @@ impl Repo {
             ready_calls: &self.ready_calls,
             later_calls: &self.later_calls,
             fails: self.ting_fails.as_ref(),
+            syncs: self.syncs.as_ref(),
+            awaited: &self.awaited,
         };
         let mut seen = self.states.clone();
         seen.retain(|file, _| !self.ignored_files.contains(file));
@@ -380,6 +384,8 @@ struct TestTing<'a> {
     later_calls: &'a AtomicUsize,
     inner: ting_fake::Fake,
     fails: Option<&'a (Question, cjin_ting::TingError)>,
+    syncs: Option<&'a cjin_ting::NotReady>,
+    awaited: &'a Mutex<Vec<std::time::Instant>>,
 }
 
 impl TestTing<'_> {
@@ -397,11 +403,24 @@ impl cjin_ting::Ting for TestTing<'_> {
     fn ready(&self) -> Result<(), cjin_ting::NotReady> {
         assert!(!self.forbidden, "Ting was asked");
         self.ready_calls.fetch_add(1, Relaxed);
+        if let Some(stale) = self.syncs {
+            return Err(stale.clone());
+        }
         match self.fails {
             Some((Question::Fresh | Question::Every, cjin_ting::TingError::NotReady(reason))) => Err(reason.clone()),
             Some((Question::Fresh | Question::Every, error)) => Err(cjin_ting::NotReady::Failed(error.to_string())),
             _ => self.inner.ready(),
         }
+    }
+
+    fn await_ready(&self, until: std::time::Instant) -> Result<(), cjin_ting::NotReady> {
+        self.awaited.lock().unwrap().push(until);
+        if self.syncs.is_some() {
+            assert!(!self.forbidden, "Ting was asked");
+            self.ready_calls.fetch_add(1, Relaxed);
+            return Ok(());
+        }
+        self.ready()
     }
 
     fn check_fresh(&self) -> Result<(), cjin_ting::TingError> {
