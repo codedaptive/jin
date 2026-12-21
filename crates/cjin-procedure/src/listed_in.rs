@@ -3,6 +3,7 @@ use crate::World;
 use cjin_cases::TestCase;
 
 pub(crate) fn listed_in(world: &World, file: &str) -> Result<Option<Vec<String>>, String> {
+    if file.ends_with('/') { return Ok(None); }
     let mut listed = None;
     for runner in &world.config.runners {
         for root in runner.roots.iter().filter(|root| within(std::slice::from_ref(&root.path), file)) {

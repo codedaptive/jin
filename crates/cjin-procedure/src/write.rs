@@ -17,7 +17,8 @@ pub(crate) struct Held {
     pub whole: BTreeSet<String>,
     pub rows: Vec<Row>,
     pub children: Vec<String>,
-    pub full: bool,
+    pub other_files: BTreeMap<String, String>,
+    pub covered: bool,
     pub left_out: usize,
 }
 
@@ -26,7 +27,6 @@ pub(crate) fn write(world: &World, scope: &Scope, id: &str, level: &str, changed
     let (code, node_files) = scope.code(id);
     let mut tests: BTreeMap<String, HeldTest> = BTreeMap::new();
     let mut outside: BTreeMap<String, String> = BTreeMap::new();
-    let mut complete = held.full;
     if let Some(receipt) = &changed.receipt {
         let once = BuildsFromOnce::new(world);
         let renewed: BTreeSet<&str> = changed.files.iter().chain(&held.whole).map(String::as_str).collect();
@@ -55,12 +55,11 @@ pub(crate) fn write(world: &World, scope: &Scope, id: &str, level: &str, changed
             }
         }
         outside.extend(receipt.outside.keys().map(|path| (path.clone(), String::new())));
-        complete |= receipt.complete && held.left_out == 0;
     }
     tests.extend(held.carried.into_iter().filter(|(id, _)| !held.dropped.contains(id) && !held.ignored.contains(id)));
     tests.extend(held.results.into_iter().filter(|t| !held.ignored.contains(&t.test)).map(|t| (t.test.clone(), t)));
     let mut unheld = false;
-    for (test, file) in files {
+    for (test, file) in files.iter().chain(&held.other_files) {
         if held.ignored.contains(test) || tests.contains_key(test) {
             continue;
         }
@@ -79,9 +78,10 @@ pub(crate) fn write(world: &World, scope: &Scope, id: &str, level: &str, changed
             break;
         }
     }
-    if unheld && !held.full {
-        complete = false;
-    }
+    let inherited = changed.receipt.as_ref().is_some_and(|receipt| {
+        receipt.complete && receipt.tests.iter().all(|test| tests.contains_key(&test.test))
+    });
+    let complete = (inherited || held.covered) && held.left_out == 0 && !unheld;
     let built: Vec<(String, String)> = held.rows.iter().filter(|r| cjin_rows::is_build_group(r)).map(|r| (r.name.clone(), r.hash.clone())).collect();
     let members = world.store.groups_of(&built).map_err(|e| format!("4:{e}"))?;
     let rows = held.rows.iter().chain(members.values().flatten());

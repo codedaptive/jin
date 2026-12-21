@@ -73,13 +73,10 @@ fn check_receipts(
                 }
             }
             if let (Some(receipt), None) = (&receipt, &why) {
-                let count = receipt.tests.len();
-                let stands = if receipt.complete { "every test" } else { "the tests it holds" };
-                report.receipts.push(format!("{id} {word}: receipt {} holds ({stands}, {count} tests).", &receipt.id()[..12]));
-                report.held += count;
-                report.inventory += count;
+                let count = crate::report_holds::report_holds(id, word, receipt, report);
+                report.inventory += receipt.tests.len();
                 if !receipt.complete {
-                    why = Some(format!(": its receipt holds {count} tests; the rest are not proven"));
+                    why = Some(format!(": its receipt holds {count}; the rest are not proven"));
                 }
             }
             if let Some(why) = why {

@@ -1,16 +1,7 @@
 use crate::failing::failing;
-use crate::holds::broken;
 use crate::prove::{Decision, Run};
 use crate::select::{select, Selection};
 use cjin_report::Report;
-
-fn holds(id: &str, level: &str, receipt: &cjin_store::Receipt, report: &mut Report) -> Decision {
-    let rid = receipt.id();
-    let stands = if receipt.complete { "every test" } else { "the tests it holds" };
-    report.receipts.push(format!("{id} {level}: receipt {} holds ({stands}, {} tests).", &rid[..12], receipt.tests.len()));
-    report.held += receipt.tests.len();
-    Decision::Holds(rid)
-}
 
 impl Run<'_> {
     pub(crate) fn decide(&self, id: &str, level: &str, report: &mut Report) -> Result<Decision, String> {
@@ -19,45 +10,23 @@ impl Run<'_> {
         let changed = self.scope.changed.get(&(id.to_string(), level.to_string())).cloned().unwrap_or_default();
         let unrun = if self.ask.include_ignored { self.unrun_ignored(id, level)? } else { Vec::new() };
         let failing = failing(world, &self.scope, id, level, &changed, &self.unsettled)?;
-        let mut partial = None;
         let current = world.store.receipt_for(id, level, &code).map_err(|e| format!("4:{e}"))?;
-        let unstored = if let Some(receipt) = &current {
-            let left = crate::left_by::left_by(receipt, &now);
-            match broken(world, self.missing, receipt)? {
-                None if !unrun.is_empty() => {
-                    report.findings.push(format!(
-                        "{id} {level}: receipt {} does not answer for {} ignored tests without a stored pass; they are picked.",
-                        &receipt.id()[..12], unrun.len()
-                    ));
-                }
-                None if !failing.is_empty() => {
-                    let (test, outcome) = &failing[0];
-                    let more = if failing.len() > 1 { format!(" and {} more", failing.len() - 1) } else { String::new() };
-                    report.findings.push(format!("{id} {level}: receipt {} is not trusted: {test}{more} has a stored {outcome} for the code now.", &receipt.id()[..12]));
-                }
-                None if !left.is_empty() => {
-                    report.findings.push(format!(
-                        "{id} {level}: receipt {} left out tests whose inputs its folder did not hold ({}); they are picked again.",
-                        &receipt.id()[..12], left.join(", ")
-                    ));
-                }
-                None if self.ask.full => {
-                    report.findings.push(format!("{id} {level}: receipt {} does not answer a full run; every test it holds runs again.", &receipt.id()[..12]));
-                }
-                None if receipt.complete => return Ok(holds(id, level, receipt, report)),
-                None => partial = Some(receipt),
-                Some(why) => report.findings.push(format!("{id} {level}: receipt {} no longer holds: {why}.", &receipt.id()[..12])),
-            }
-            crate::holds::unstored(self.missing, receipt).unwrap_or_default()
-        } else { Vec::new() };
+        let mut left = Vec::new();
+        let mut trusted = None;
+        if let Some(receipt) = &current {
+            left = crate::left_by::left_by(receipt, &now);
+            trusted = self.trust_receipt(receipt, &changed, unrun.len(), &failing, &left, report)?;
+        }
         let full = self.ask.full.then_some(self.ask.because.as_str());
-        let mut picked = match partial {
-            Some(receipt) => match self.partial_picks(id, level, &changed, receipt, report)? {
-                Some(picked) => picked,
-                None => return Ok(holds(id, level, receipt, report)),
-            },
+        let mut picked = match trusted {
+            Some(Decision::Picked(picked)) => picked,
+            Some(holds) => return Ok(holds),
             None => select(world, &self.scope, id, level, &changed, full, &self.ignored, self.ask.include_ignored, &mut report.findings)?,
         };
+        for file in left.iter().filter(|file| self.scope.owns(id, level, file)) {
+            Selection::add(&mut picked.files, file, "left out by the receipt's folder".into());
+        }
+        let unstored = current.as_ref().and_then(|r| crate::holds::unstored(self.missing, r)).unwrap_or_default();
         for test in unstored {
             Selection::add(&mut picked.ids, &test, "the result its receipt held is no longer stored".into());
         }

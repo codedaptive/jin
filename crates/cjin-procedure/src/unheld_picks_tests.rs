@@ -15,6 +15,7 @@ mod unheld_picks {
             (vec![], vec![file], vec![], Some(vec![one]), vec![]),
             (vec![], vec![file], vec![], Some(vec![one, two]), vec![file]),
             (vec![], vec![file], vec![], None, vec![file]),
+            (vec![], vec!["a/"], vec![], None, vec!["a/"]),
             (vec![], vec!["a/new.py"], vec![], None, vec!["a/new.py"]),
             (vec![], vec![], vec![file], Some(vec![one]), vec![]),
             (vec![], vec![], vec![file], Some(vec![one, two]), vec![file]),
