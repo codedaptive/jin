@@ -31,7 +31,8 @@ fn unkept_run_counts_in_rows_with_pending() {
     repo.unusable = Some("unusable store".into());
     repo.budget = Some(1);
     let (report, result) = repo.prove("zut", Some("a"), false, true);
-    assert!(result.is_ok(), "{result:?}: {}", report.text());
+    let error = result.expect_err("an unsaved full proof cannot succeed");
+    assert!(error.lines().next().is_some_and(|line| line.starts_with("4:store not ready, results not kept: unusable store")), "{error}: {}", report.text());
     assert_eq!(report.answered.len(), 0, "{}", report.text());
     assert_eq!(report.ran.len(), 1, "{}", report.text());
     assert!(report.ran[0].result_id.is_empty());

@@ -95,9 +95,11 @@ mod ran_left_out_tests;
 mod read_left_out;
 #[cfg(test)]
 mod read_left_out_tests;
+mod read_window;
 mod refuse_uncovered;
 mod replacements;
 mod report_plan;
+mod restart_report;
 mod saved_ids;
 mod run_nodes;
 mod scope;
@@ -138,6 +140,7 @@ mod target_contains;
 mod targets;
 mod ting_error;
 mod ting_not_ready;
+mod ting_result;
 mod tracked_files;
 #[cfg(test)]
 mod tracked_files_tests;
@@ -169,6 +172,7 @@ mod wide_reason;
 #[cfg(test)]
 mod wide_reason_tests;
 mod wider_cover;
+mod with_store;
 mod world;
 mod write;
 #[cfg(test)]

@@ -142,7 +142,7 @@ fn a_fault_leaves_prior_names_pending_and_does_not_block_another_source() {
     let db = Memory::default();
     let config = RunnerConfig { name: "r".into(), kind: "pytest".into(), roots: vec!["a".into(), "b".into()], program: None };
     db.save_inventory("r:a", "old", &[Row::new(WT, "a", "old")], &["r:stale".into()], &[]).unwrap();
-    db.save_inventory("r:b", "match", &[Row::new(WT, "b", "now")], &["r:current".into()], &[]).unwrap();
+    db.save_inventory_needing("r:b", "match", &[Row::new(WT, "b", "now")], &["r:current".into()], &[], Some(&Default::default())).unwrap();
     let error = cjin_runner::ListingError::Pending { message: "trace lost".into(), tracer_fault: true, tests: vec![] };
     let runner = Fake { listing_error: Some(error), ..Default::default() };
     let (tests, listed, _, refused) = discover_all(&[config], &Default::default(), &|_| &runner, &|_, _| {}, &|_| "now".into(), &|_| "now".into(), &db, std::time::Duration::from_secs(360)).unwrap();

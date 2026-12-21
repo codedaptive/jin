@@ -13,6 +13,7 @@ fn clearable_keys_selects_errors_and_disputes_for_the_test() {
         ("mixed tests", vec![("test", "k1", vec!["error"]), ("test", "k2", vec!["pass"]),
             ("other", "k3", vec!["error"])], true, vec!["k1"]),
         ("sorted", many, true, vec!["k1", "k2", "k3", "k4", "k5", "k6", "k7", "k8"]),
+        ("error with skip text", vec![("test", "cut", vec!["error"])], true, vec!["cut"]),
         ("unreadable output", vec![("test", "k1", vec!["error"])], false, vec![]),
     ];
     for (label, entries, readable, expected) in cases {
@@ -22,7 +23,11 @@ fn clearable_keys_selects_errors_and_disputes_for_the_test() {
             }).collect();
             ((test.to_string(), key.to_string()), values)
         }).collect();
-        let output = |_: &str| if readable { Ok(Some("plain text".into())) } else { Err("output file gone".to_string()) };
+        let output = |id: &str| match id {
+            "test-cut-0" => Ok(Some("1 skipped in 0.01s".into())),
+            _ if readable => Ok(Some("plain text".into())),
+            _ => Err("output file gone".to_string()),
+        };
         assert_eq!(crate::clearable_keys("test", &observations, &output).unwrap(), expected, "{label}");
         println!("{label}: passed");
     }

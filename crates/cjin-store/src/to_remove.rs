@@ -79,12 +79,7 @@ fn classify<E>(
             _ if r.forgotten && *older => continue,
             _ => match output(&r.id)? {
                 Err(_) => unreadable |= !r.forgotten,
-                Ok(text) => {
-                    if cjin_rows::skip(&r.outcome, || Ok::<_, E>(text))? {
-                        continue;
-                    }
-                    other |= !r.forgotten;
-                }
+                Ok(_) => other |= !r.forgotten,
             },
         }
         counts_for_retention |= !older;

@@ -17,6 +17,9 @@ mod groups_for;
 mod holder;
 mod live;
 mod prune;
+mod pruned; pub use pruned::Pruned;
+mod cut_output; pub use cut_output::cut_output;
+mod output_cut; pub use output_cut::output_cut;
 mod stored_result;
 pub use self::{holder::Holder, live::Live, prune::Prune, stored_result::StoredResult};
 mod newest;
@@ -87,8 +90,8 @@ mod stored_observation;
 pub use stored_observation::StoredObservation;
 mod stored_outcome;
 pub use stored_outcome::StoredOutcome;
-mod classify_outcome;
-pub use classify_outcome::classify_outcome;
+mod classify_outcome; pub use classify_outcome::classify_outcome;
+mod decided_outcome; pub use decided_outcome::decided_outcome;
 pub trait RegistrationIndex {
     fn registrations_of(&self, tests: &[String]) -> Result<Registrations, String>;
     fn latest_keys(&self, tests: &[String]) -> Result<HashMap<String, Newest>, String> {
@@ -104,16 +107,7 @@ pub trait Paths {
         Ok(BTreeSet::new())
     }
 }
-pub trait Inventories {
-    fn inventories_of(&self, source: &str) -> Result<Vec<StoredInventory>, String>;
-    fn save_inventory(&self, source: &str, key: &str, rows: &[Row], tests: &[String], ignored: &[String]) -> Result<(), String> {
-        self.save_inventory_needing(source, key, rows, tests, ignored, None)
-    }
-    fn save_inventory_needing(&self, _source: &str, _key: &str, _rows: &[Row], _tests: &[String], _ignored: &[String],
-        _needs_features: Option<&BTreeMap<String, String>>) -> Result<(), String> {
-        Err("save_inventory_needing is not forwarded by this store".into())
-    }
-}
+mod inventories; pub use inventories::Inventories;
 pub const REPEATED_FAULT: &str = "repeated fault";
 pub const KEPT_CALLS: usize = 20;
 pub type Faults = BTreeMap<String, String>;
@@ -139,6 +133,7 @@ pub trait History {
     fn start_call(&self, _pid: u32, _started_ms: i64) -> Result<i64, String> { Err("start_call: this store keeps no call record".into()) }
     fn close_call(&self, _id: i64, _holder: Option<&Holder>) -> Result<(), String> { Ok(()) }
     fn prune(&self, _prune: &Prune) -> Result<(), String> { Ok(()) }
+    fn prune_all(&self, _prune: &Prune) -> Result<Pruned, String> { Err("prune_all: this store cannot prune".into()) }
     fn read_budget_passed(&self) -> bool { false }
     fn read_window(&self, _total: std::time::Duration) -> bool { false }
     fn prune_after_stop(&self, _prune: &Prune) -> Result<(), String> { Ok(()) }

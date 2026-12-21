@@ -260,9 +260,8 @@ fn failure_during_proof(method: &str) {
     }
     let (report, proved) = repo.prove(level, zone, false, false);
     if repository {
-        assert_eq!(proved.unwrap().launched, 1);
+        assert!(proved.unwrap_err().starts_with(&format!("4:store not ready, results not kept: {reason}")));
         assert_eq!(ran(&report), [id("top/test_all.py")]);
-        assert_eq!(report.exit, 0, "{}", report.text());
     } else {
         let error = proved.unwrap_err();
         assert!(error.starts_with(&format!("4:store not ready, nothing run: {reason}")), "{method}: {error}");
@@ -279,6 +278,40 @@ fn failure_during_proof(method: &str) {
         }
     }
 }
+
+fn failed_save(outcome: &str) {
+    let mut repo = Repo::new();
+    repo.edit("a/src.py", "2");
+    repo.outcomes.insert(id("a/test_one.py"), outcome.into());
+    repo.unusable_at = Some(("save_runs", "save failed".into()));
+    let (report, result) = repo.prove("zit", Some("a"), false, false);
+    assert_eq!(ran(&report), [id("a/test_one.py")], "{}", report.text());
+    assert_eq!(report.remaining, report.pending.len());
+    assert!(!report.stopped);
+    if outcome == "fail" {
+        result.unwrap();
+        assert_eq!(report.exit, 1);
+    } else {
+        assert!(result.unwrap_err().starts_with("4:store not ready, results not kept: save failed"));
+    }
+}
+
+#[test]
+fn full_run_store_failure_after_launch_is_not_success() {
+    let mut repo = Repo::new();
+    repo.edit("a/src.py", "2");
+    repo.unusable_at = Some(("save_runs_replacing", "save failed".into()));
+    let (report, result) = repo.prove("zut", Some("a"), false, true);
+    let error = result.expect_err("an unsaved full proof cannot succeed");
+    assert_eq!(error.lines().next(), Some("4:store not ready, results not kept: save failed"));
+    assert_ne!(report.exit, 0);
+}
+
+#[test]
+fn failed_save_blocks_the_next_launch() { failed_save("pass"); }
+
+#[test]
+fn failure_precedes_failed_save() { failed_save("fail"); }
 
 macro_rules! failure_rows {
     ($($name:ident: $method:literal),+ $(,)?) => {
@@ -298,7 +331,7 @@ fn remember_listing_result(fails: bool) {
     let reason = "feedback save failed";
     let mut repo = Repo::new();
     repo.save_fails = fails.then(|| reason.to_string());
-    let refusing = stand_ins::refusing::Refusing(&repo.store, &repo.refuse, &repo.asked, &repo.unreadable, &repo.unusable, &repo.unusable_at, &repo.save_fails, Default::default(), Default::default(), &repo.newest_unusable, &repo.unreadable_output);
+    let refusing = stand_ins::refusing::Refusing(&repo.store, &repo.refuse, &repo.asked, &repo.unreadable, &repo.unusable, &repo.unusable_at, &repo.save_fails, Default::default(), Default::default(), &repo.newest_unusable, &repo.unreadable_output, &repo.reads_window);
     let states = FileStates(repo.states.clone());
     let result = cjin_procedure::remember_listing(&refusing, &states, "py:a", Some("why"));
     if fails {

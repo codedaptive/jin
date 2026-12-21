@@ -1,6 +1,9 @@
 mod build_reads;
 mod history;
+#[cfg(test)]
+mod history_tests;
 mod inventories;
+mod latch_kind;
 pub(crate) mod look;
 #[path = "missing_store.rs"]
 mod store;

@@ -7,10 +7,7 @@ pub(super) fn save_receipt_state(state: &mut State, receipt: &Receipt) -> Result
         let key = selected(&state.runs, Some(std::slice::from_ref(&held.test)))
             .find(|(_, runs)| runs.iter().any(|(o, ..)| o.id == held.result)).map(|(k, _)| k.clone());
         let Some(key) = key else { continue };
-        if state.runs[&key].iter().any(|(obs, forgotten, output, ..)| {
-            let Ok(skipped) = cjin_rows::skip(&obs.outcome, || Ok::<_, std::convert::Infallible>([output]));
-            !forgotten && obs.outcome != "pass" && !skipped
-        }) {
+        if state.runs[&key].iter().any(|(obs, forgotten, ..)| !forgotten && super::failed(obs)) {
             return Err(format!("{REFUSED_RECEIPT}{} is disputed: a run of the same code did not pass.", held.test));
         }
     }

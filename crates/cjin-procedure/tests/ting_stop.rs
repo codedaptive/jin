@@ -41,6 +41,17 @@ fn full_run_ignores_unready_ting() {
 }
 
 #[test]
+fn full_retry_keeps_finding_met_before_incomplete_reach() {
+    let mut repo = Repo::new();
+    repo.edit("a/src.py", "2");
+    repo.ting_fails = Some((Reach("b/src.py"), TingError::NotReady(NotReady::Incomplete("partial".into()))));
+    let (report, result) = repo.prove("rit", None, false, true);
+    assert!(result.is_ok(), "{result:?}: {}", report.text());
+    assert_eq!(report.findings.iter().filter(|line| line.as_str() ==
+        "Ting cannot yet tell whether the change reaches a zone's public interface.").count(), 1, "{}", report.text());
+}
+
+#[test]
 fn unchanged_zone_reach_stops_before_repo_proof_launches() {
     let mut repo = Repo::new();
     repo.edit("a/src.py", "2");
@@ -60,7 +71,7 @@ fn incomplete_reach_without_reasons_stops() {
     let (report, result) = repo.prove("zut", Some("a"), false, false);
     assert!(report.ran.is_empty(), "{}", report.text());
     assert!(repo.runs_seen.lock().unwrap().is_empty());
-    assert_eq!(result.unwrap_err(), "4:Ting not ready, nothing run: Ting's index is incomplete: its answer was not complete\ntool fault: ting-not-ready; slower path: the same command once ready");
+    assert_eq!(result.unwrap_err(), "4:Ting not ready, nothing run: Ting answer incomplete, no reason given\ntool fault: ting-not-ready; slower path: the same command once ready");
 }
 
 fn awaited_once(repo: &Repo, started: std::time::Instant) {

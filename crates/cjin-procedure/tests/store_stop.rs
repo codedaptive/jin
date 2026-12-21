@@ -29,13 +29,14 @@ stop_case!(unusable_plan_stops, true, false);
 stop_case!(read_failure_stops, false, true);
 
 #[test]
-fn full_run_ignores_unusable_store() {
+fn full_run_runs_with_an_unusable_store_and_is_not_proven() {
     let mut repo = Repo::new();
     repo.edit("a/src.py", "2");
     repo.unusable = Some("the database was written by a newer Jin".into());
     let (report, result) = repo.prove("zut", Some("a"), false, true);
-    assert!(result.is_ok(), "{result:?} {}", report.text());
-    assert_eq!(report.exit, 0, "{}", report.text());
+    let error = result.expect_err("an unsaved full proof cannot succeed");
+    assert_eq!(error.lines().next(), Some("4:store not ready, results not kept: the database was written by a newer Jin"));
+    assert_ne!(report.exit, 0, "{}", report.text());
     assert_eq!(ran(&report), [id("a/test_one.py"), id("a/test_three.py")]);
 }
 

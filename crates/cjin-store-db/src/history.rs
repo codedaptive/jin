@@ -17,8 +17,8 @@ impl History for Database {
     fn close_call(&self, id: i64, holder: Option<&Holder>) -> Result<(), String> {
         self.close_call_record(id, holder)
     }
-
-    fn prune(&self, prune: &Prune) -> Result<(), String> { self.prune_walk(prune, Self::marked) }
+    fn prune(&self, prune: &Prune) -> Result<(), String> { self.prune_walk(prune, Self::ready) }
+    fn prune_all(&self, prune: &Prune) -> Result<Pruned, String> { self.prune_all_inner(prune) }
     fn prune_after_stop(&self, prune: &Prune) -> Result<(), String> {
         super::prune_after_stop::prune_after_stop(self, prune)
     }

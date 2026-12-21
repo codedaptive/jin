@@ -10,17 +10,18 @@ type Scopes = BTreeSet<(String, String)>;
 
 pub(super) fn prune_receipts(
     store: &dyn RowStore, node: &str, level: &str, folders: &BTreeSet<String>, commits: &BTreeSet<String>,
+    tally: &mut super::tally::Tally,
 ) -> Result<(), DbError> {
     let mut pending = Scopes::from([(node.into(), level.into())]);
     while let Some((node, level)) = pending.pop_first() {
-        prune_scope(store, &node, &level, &mut pending, folders, commits)?;
+        prune_scope(store, &node, &level, &mut pending, folders, commits, tally)?;
     }
     Ok(())
 }
 
 fn prune_scope(
     store: &dyn RowStore, node: &str, level: &str, pending: &mut Scopes,
-    folders: &BTreeSet<String>, commits: &BTreeSet<String>,
+    folders: &BTreeSet<String>, commits: &BTreeSet<String>, tally: &mut super::tally::Tally,
 ) -> Result<(), DbError> {
     let scope = [("node", node), ("level", level)];
     let which = all_eq("receipt_states", &scope);
@@ -45,6 +46,7 @@ fn prune_scope(
         }
         queue_children(store, &id, pending)?;
         delete_receipt(store, &id)?;
+        tally.receipts += 1;
     }
     Ok(())
 }

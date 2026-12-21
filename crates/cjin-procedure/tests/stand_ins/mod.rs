@@ -65,6 +65,7 @@ pub struct Repo {
     pub failing_traced: BTreeMap<String, String>,
     pub broken: Vec<String>,
     pub faulting: Vec<String>,
+    pub faulting_once: bool,
     pub bound_at: Option<String>,
     pub stopping: Vec<String>,
     pub file_of_error: Option<String>,
@@ -85,6 +86,7 @@ pub struct Repo {
     pub cargo_roots: Vec<String>,
     pub swift_roots: Vec<String>,
     pub budget: Option<usize>,
+    pub reads_window: refusing::ReadWindow,
     pub limits: Option<cjin_cases::Limits>,
     pub jobs: usize,
     pub kill: Option<String>,
@@ -144,8 +146,9 @@ impl Repo {
             pass_first: Vec::new(), runs_seen: Mutex::default(),
             reasons: BTreeMap::new(), outputs: BTreeMap::new(), errors: BTreeMap::new(),
             reads: BTreeMap::new(), silent: Vec::new(), inline: BTreeMap::new(), uncertain: Vec::new(), failing: Vec::new(), failing_with: BTreeMap::new(), failing_traced: BTreeMap::new(), broken: Vec::new(), faulting: Vec::new(), stopping: Vec::new(),
-            bound_at: None, file_of_error: None, outside: BTreeMap::new(), caller_env: Vec::new(), env: BTreeMap::new(), refuse: None, unreadable: None, unreadable_output: None, unusable: None, unusable_at: None, save_fails: None, sparse: Vec::new(), ignored_files: Vec::new(), zones: Vec::new(), listed: Mutex::default(),
+            faulting_once: false, bound_at: None, file_of_error: None, outside: BTreeMap::new(), caller_env: Vec::new(), env: BTreeMap::new(), refuse: None, unreadable: None, unreadable_output: None, unusable: None, unusable_at: None, save_fails: None, sparse: Vec::new(), ignored_files: Vec::new(), zones: Vec::new(), listed: Mutex::default(),
             roots: ["a", "b", "top"].map(String::from).to_vec(), cargo_roots: vec!["a".into()], swift_roots: Vec::new(), probes: BTreeMap::new(), compiled: BTreeMap::new(),
+            reads_window: Default::default(),
             budget: None, limits: None, jobs: 1, said: Mutex::default(), kill: None, peak: Default::default(), listing_rows: false, prepared: Mutex::default(),
             lists: BTreeMap::new(), built_lists: BTreeMap::new(),
             newest_unusable: Vec::new(),
@@ -300,10 +303,11 @@ impl Repo {
             results: self.results(), inline: self.inline.clone(), failing: self.failing.clone(), failing_with: self.failing_with.clone(), failing_traced: self.failing_traced.clone(), broken: self.broken.clone(), faulting: self.faulting.clone(), stopping: self.stopping.clone(), file_of_error: self.file_of_error.clone(), listed: &self.listed,
             kill: self.kill.clone(), active: Default::default(), peak: &self.peak, started: Default::default(), files,
             parallel: self.jobs > 1, prepared: &self.prepared, holders: self.holders.clone(), sparse: self.sparse.iter().cloned().collect(),
-            compiled: self.compiled.clone(), bound_at: self.bound_at.clone(),
+            compiled: self.compiled.clone(), bound_at: self.bound_at.clone(), faulting_once: self.faulting_once,
+            reads_window: &self.reads_window,
             placed_on_listing: self.placed_on_listing.clone(), listed_before: self.listed.lock().unwrap().len(),
         };
-        let refusing = refusing::Refusing(&self.store, &self.refuse, &self.asked, &self.unreadable, &self.unusable, &self.unusable_at, &self.save_fails, Mutex::new(None), Mutex::new(false), &self.newest_unusable, &self.unreadable_output);
+        let refusing = refusing::Refusing(&self.store, &self.refuse, &self.asked, &self.unreadable, &self.unusable, &self.unusable_at, &self.save_fails, Mutex::new(None), Mutex::new(false), &self.newest_unusable, &self.unreadable_output, &self.reads_window);
         let store: &(dyn cjin_store::Store + Sync) = &refusing;
         let ready = |_: std::time::Duration| self.budget.is_none_or(|budget| runners.started.load(std::sync::atomic::Ordering::SeqCst) < budget);
         let world = World {
@@ -493,6 +497,10 @@ impl SparseRepo<'_> {
 }
 
 impl Repository for SparseRepo<'_> {
+    fn live_set(&self, top: &Path) -> Result<Option<cjin_repo::LiveSet>, String> {
+        Ok(Some(cjin_repo::LiveSet { folders: [top.to_path_buf()].into(), commits: BTreeSet::new() }))
+    }
+
     fn files(&self, top: &Path) -> Result<Files, String> {
         self.fail("files")?;
         self.inner.files(top)
@@ -547,6 +555,8 @@ struct Fakes<'a> {
     failing_traced: BTreeMap<String, String>,
     broken: Vec<String>,
     faulting: Vec<String>,
+    faulting_once: bool,
+    reads_window: &'a refusing::ReadWindow,
     bound_at: Option<String>,
     stopping: Vec<String>,
     file_of_error: Option<String>,
@@ -601,7 +611,9 @@ impl Runner for Fakes<'_> {
         if self.broken.contains(&format!("{}:{root}", runner.name)) {
             return Err(ListingError::Fatal(format!("{root} does not compile")));
         }
-        if self.faulting.contains(&format!("{}:{root}", runner.name)) {
+        if self.faulting.contains(&format!("{}:{root}", runner.name))
+            && (!self.faulting_once || self.listed.lock().unwrap().iter().filter(|source| *source == &format!("{}:{root}", runner.name)).count() == 1) {
+            self.reads_window.listed.store(true, Relaxed);
             return Err(ListingError::Fatal(format!("4:{root} listing was stopped at the 360 s deadline, with every process it started.\n\
                 tool fault: listing-timeout; slower path: a longer [limits] build")));
         }
