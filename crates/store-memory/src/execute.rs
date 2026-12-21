@@ -7,9 +7,7 @@ pub(super) fn execute<T>(
 ) -> Result<T, String> {
     let since = Instant::now();
     let mut state = store.0.lock();
-    if let Some(first) = refusal() {
-        return Err(first.to_string());
-    }
+    super::check_refusal::check_refusal(refusal())?;
     if read {
         store.deadline().check(call, since).map_err(|e| store.2.mark_budget(e).to_string())?;
     }

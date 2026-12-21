@@ -5,9 +5,7 @@ impl Memory {
         &self, block: impl FnOnce(&mut State) -> Result<T, String>,
     ) -> Result<T, String> {
         let state = self.0.lock();
-        if let Some(first) = self.2.held() {
-            return Err(first.to_string());
-        }
+        super::check_refusal::check_refusal(self.2.held())?;
         block(&mut *state.map_err(|e| e.to_string())?)
     }
 }

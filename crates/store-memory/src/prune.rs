@@ -40,10 +40,18 @@ fn prune_test(
     for (_, runs) in state.runs.range_mut((test.clone(), String::new())..)
         .take_while(|((name, _), _)| name == test)
     {
-        runs.retain(|(obs, ..)| {
-            let discard = removed.contains(&obs.id);
-            count += u64::from(discard);
-            !discard
+        runs.retain_mut(|(obs, _, output, ..)| {
+            if removed.contains(&obs.id) {
+                count += 1;
+                return false;
+            }
+            if obs.outcome == "error" {
+                super::mark_skip(obs, output);
+                if let std::borrow::Cow::Owned(cut) = cjin_store::cut_output(output) {
+                    *output = cut;
+                }
+            }
+            true
         });
     }
     for code in unused {

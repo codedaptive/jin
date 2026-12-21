@@ -2,6 +2,7 @@ mod build_reads;
 mod access;
 mod access_after_stop;
 mod access_unbounded;
+mod check_refusal;
 mod execute;
 mod group_keys;
 mod history;
@@ -95,9 +96,8 @@ impl Observations for Memory {
         self.access("unsettled_among", true, |state| {
             let among = |test: &str| prefixes.iter().any(|prefix| test.starts_with(prefix.as_str()));
             Ok(state.runs.iter().filter(|((test, _), records)| {
-                among(test) && records.iter().any(|(obs, forgotten, output, ..)| {
-                    let Ok(skipped) = cjin_rows::skip(&obs.outcome, || Ok::<_, std::convert::Infallible>([output]));
-                    !forgotten && obs.outcome != "pass" && !skipped
+                among(test) && records.iter().any(|(obs, forgotten, ..)| {
+                    !forgotten && failed(obs)
                 })
             }).map(|((test, _), _)| test.clone()).collect())
         })
@@ -122,6 +122,15 @@ impl Memory {
         }
         Ok(out)
     }
+}
+fn mark_skip(obs: &mut Observation, output: &str) {
+    let Ok(skipped) = cjin_rows::skip(&obs.outcome, || Ok::<_, std::convert::Infallible>([output]));
+    if skipped {
+        obs.outcome = SKIPPED.into();
+    }
+}
+fn failed(obs: &Observation) -> bool {
+    !matches!(obs.outcome.as_str(), "pass" | SKIPPED)
 }
 fn selected<'a, T>(
     entries: &'a BTreeMap<Key, T>, tests: Option<&'a [String]>,
