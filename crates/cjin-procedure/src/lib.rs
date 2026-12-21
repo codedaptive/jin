@@ -72,7 +72,7 @@ mod left_by;
 #[cfg(test)]
 mod left_by_tests;
 mod left_out_picks;
-mod left_out_count;
+mod left_out;
 mod level;
 mod prepare;
 mod run_files;
@@ -139,6 +139,9 @@ mod stopped;
 mod stopped_tests;
 mod listed_elsewhere;
 mod stored;
+mod stored_or_folder;
+#[cfg(test)]
+mod stored_or_folder_tests;
 mod stored_owners;
 #[cfg(test)]
 mod stored_owners_tests;

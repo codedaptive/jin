@@ -1,7 +1,7 @@
 use crate::failure::Failure;
 use crate::scope::{Changed, Scope};
 use crate::stored::stored;
-use crate::stored_owners::stored_owners;
+use crate::stored_or_folder::stored_or_folder;
 use crate::write::owner_file;
 use crate::World;
 use cjin_cases::TestCase;
@@ -59,23 +59,24 @@ pub(crate) const STORED: &str = "a stored ";
 pub(crate) fn failing(world: &World, scope: &Scope, id: &str, level: &str, changed: &Changed, unsettled: &BTreeSet<String>)
     -> Result<Vec<(String, Failure)>, String> {
     let mut owned = Vec::new();
+    let mut owners = BTreeMap::new();
     for test in unsettled {
         let Some(case) = world.config.runners.iter().find_map(|runner| TestCase::parse(test, runner)) else { continue };
         if !scope.near(id, &case) {
             continue;
         }
         let Some(file) = owner_file(world, test)? else { continue };
-        owned.push((case, file));
+        owners.insert(case.id.clone(), file);
+        owned.push(case);
     }
-    let folders: Vec<String> = owned.iter().filter(|(_, file)| file.ends_with('/')).map(|(case, _)| case.id.clone()).collect();
-    let stored_files = stored_owners(world.store, &folders)?;
+    let owners = stored_or_folder(world.store, owners)?;
     let held = if owned.is_empty() { None } else { receipt_tests(world, scope, id, level)? };
     let mut picked = Vec::new();
     let mut files = BTreeMap::new();
-    for (case, file) in owned {
-        let file = stored_files.get(&case.id).cloned().unwrap_or(file);
-        if claims(scope, id, level, held.as_ref(), &case.id, &file) {
-            files.insert(case.id.clone(), file);
+    for case in owned {
+        let file = &owners[&case.id];
+        if claims(scope, id, level, held.as_ref(), &case.id, file) {
+            files.insert(case.id.clone(), file.clone());
             picked.push((case, Vec::new()));
         }
     }
