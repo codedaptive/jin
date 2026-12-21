@@ -11,7 +11,7 @@ struct Fake(AtomicUsize);
 impl Runner for Fake {
     fn list(&self, _: &RunnerConfig, _: &str) -> Result<Discovery, ListingError> {
         self.0.fetch_add(1, Ordering::SeqCst);
-        Ok(Discovery { tests: vec![], ignored: vec![], rows: vec![] })
+        Ok(Discovery { tests: vec![], ignored: vec![], rows: vec![], needs_features: vec![], needs_features_folders: Default::default() })
     }
 
     fn run_file(&self, _: &[&TestCase]) -> Result<Vec<TestRun>, RunError> {

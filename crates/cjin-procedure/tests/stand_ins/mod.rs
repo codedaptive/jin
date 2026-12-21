@@ -33,6 +33,7 @@ pub struct Repo {
     pub base: BTreeMap<String, String>,
     pub undeclared: Vec<String>,
     pub declared: Vec<(String, String)>,
+    pub needs_features_folders: BTreeMap<String, String>,
     pub reaches: BTreeMap<String, Vec<String>>,
     pub passages: BTreeMap<(String, Vec<String>), cjin_ting::Passage>,
     pub notes: Vec<Note>,
@@ -133,7 +134,7 @@ impl Repo {
             later_calls: AtomicUsize::new(0),
             ting_fails: None, blobs: BTreeMap::new(),
             ignored: Vec::new(), bounded: Vec::new(), include_ignored: false,
-            base: states.clone(), states, undeclared: Vec::new(), declared: Vec::new(), reaches, passages: BTreeMap::new(), notes: Vec::new(), stale: Vec::new(), outcomes,
+            base: states.clone(), states, undeclared: Vec::new(), declared: Vec::new(), needs_features_folders: BTreeMap::new(), reaches, passages: BTreeMap::new(), notes: Vec::new(), stale: Vec::new(), outcomes,
             pass_first: Vec::new(), runs_seen: Mutex::default(),
             reasons: BTreeMap::new(), outputs: BTreeMap::new(), errors: BTreeMap::new(),
             reads: BTreeMap::new(), silent: Vec::new(), inline: BTreeMap::new(), uncertain: Vec::new(), failing: Vec::new(), failing_with: BTreeMap::new(), failing_traced: BTreeMap::new(), broken: Vec::new(), faulting: Vec::new(), stopping: Vec::new(),
@@ -284,7 +285,7 @@ impl Repo {
         let runners = Fakes {
             builds_from_calls: &self.builds_from_calls, build_rows: &self.build_rows, rows: &rows,
             placement_error: self.placement_error.clone(),
-            ignored: &self.ignored, bounded: &self.bounded,
+            ignored: &self.ignored, bounded: &self.bounded, needs_features_folders: self.needs_features_folders.clone(),
             pass_first: &self.pass_first, runs_seen: &self.runs_seen,
             results: self.results(), inline: self.inline.clone(), failing: self.failing.clone(), failing_with: self.failing_with.clone(), failing_traced: self.failing_traced.clone(), broken: self.broken.clone(), faulting: self.faulting.clone(), stopping: self.stopping.clone(), file_of_error: self.file_of_error.clone(), listed: &self.listed,
             kill: self.kill.clone(), active: Default::default(), peak: &self.peak, started: Default::default(), files,
@@ -508,6 +509,7 @@ struct Fakes<'a> {
     placement_error: Option<cjin_ting::TingError>,
     ignored: &'a [String],
     bounded: &'a [String],
+    needs_features_folders: BTreeMap<String, String>,
     pass_first: &'a [String],
     runs_seen: &'a Mutex<BTreeSet<String>>,
     parallel: bool,
@@ -592,7 +594,7 @@ impl Runner for Fakes<'_> {
         rows.sort();
         rows.dedup();
         let (ignored, tests) = tests.into_iter().partition(|id| self.ignored.contains(id));
-        Ok(Discovery { ignored, rows, tests })
+        Ok(Discovery { ignored, rows, tests, needs_features: Vec::new(), needs_features_folders: self.needs_features_folders.clone() })
     }
 
     fn run_file(&self, cases: &[&TestCase]) -> Result<Vec<TestRun>, RunError> {

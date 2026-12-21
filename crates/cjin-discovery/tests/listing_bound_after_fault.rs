@@ -16,7 +16,7 @@ impl Runner for Fake {
             "a" => Err(ListingError::Fatal(ERROR.into())),
             "b" => {
                 cjin_runner::bound_invocation(std::time::Instant::now());
-                Ok(Discovery { tests: vec![], ignored: vec![], rows: vec![] })
+                Ok(Discovery { tests: vec![], ignored: vec![], rows: vec![], needs_features: vec![], needs_features_folders: Default::default() })
             }
             _ => panic!("unexpected listing of {root}"),
         }
