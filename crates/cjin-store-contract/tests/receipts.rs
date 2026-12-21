@@ -2,7 +2,7 @@
 mod support;
 use ccsrv_db::OpenMode::{ReadOnly, Write};
 use cjin_receipt::{HeldTest, Receipt};
-use cjin_store::{BuildReads, History, Newest, Observations, Receipts, SavedRun};
+use cjin_store::{BuildReads, CallerEnv, History, Newest, Observations, Receipts, SavedRun};
 use cjin_store_db::{open_store, store_path};
 use rusqlite::Connection;
 use support::{both, run};
@@ -35,6 +35,71 @@ fn a_result_that_did_not_pass_removes_every_receipt_that_stood_on_it_and_above()
         assert_eq!(db.receipt_for("zone:z", "zut", "h").unwrap(), None);
         assert!(db.receipt(&other).unwrap().is_some());
         assert_eq!(db.latest_receipt("zone:z", "zit").unwrap(), None);
+    });
+}
+
+#[test]
+fn receipt_commit_keeps_each_commit_in_newest_write_order() {
+    both(|db| {
+        let first = proof("one", "a");
+        let first_id = db.save_receipt_with_commit(&first, &CallerEnv::new(), Some("c1")).unwrap();
+        db.save_receipt_with_commit(&first, &CallerEnv::new(), Some("c2")).unwrap();
+        let second_id = db.save_receipt_with_commit(&proof("two", "b"), &CallerEnv::new(), Some("c1")).unwrap();
+        db.save_receipt_with_commit(&first, &CallerEnv::new(), Some("c1")).unwrap();
+        db.save_receipt_with_commit(&first, &CallerEnv::new(), None).unwrap();
+        db.save_receipt(&first).unwrap();
+        db.save_receipt_with_caller_env(&first, &CallerEnv::new()).unwrap();
+        for (node, level) in [("other", "zut"), ("repo", "zit")] {
+            db.save_receipt_with_commit(&receipt(node, level, "a", "one", "a", &[]), &CallerEnv::new(), Some("outside")).unwrap();
+        }
+        assert_eq!(db.receipt_commits_of("repo", "zut").unwrap(), vec![
+            (second_id, Some("c1".into())),
+            (first_id.clone(), Some("c2".into())),
+            (first_id, Some("c1".into())),
+        ]);
+    });
+}
+
+#[test]
+fn receipt_commit_old_saves_have_no_commit_and_follow_committed_saves() {
+    both(|db| {
+        let plain_id = db.save_receipt(&proof("old", "old")).unwrap();
+        let env_id = db.save_receipt_with_caller_env(&proof("env", "env"), &CallerEnv::new()).unwrap();
+        assert_eq!(db.receipt_commits_of("repo", "zut").unwrap(), vec![
+            (env_id.clone(), None),
+            (plain_id.clone(), None),
+        ]);
+        let committed_id = db.save_receipt_with_commit(&proof("new", "new"), &CallerEnv::new(), Some("c1")).unwrap();
+        assert_eq!(db.receipt_commits_of("repo", "zut").unwrap(), vec![
+            (committed_id, Some("c1".into())),
+            (env_id, None),
+            (plain_id, None),
+        ]);
+    });
+}
+
+#[test]
+fn receipt_commit_removal_follows_receipt_removal() {
+    both(|db| {
+        let ids = db.save_runs(&[
+            run("k", "pass", &[]),
+            SavedRun { test: "b", ..run("k", "pass", &[]) },
+        ]).unwrap();
+        let removed_id = db.save_receipt_with_commit(
+            &receipt("zone:z", "zut", "a", &ids[0], "removed", &[]),
+            &CallerEnv::new(),
+            Some("gone"),
+        ).unwrap();
+        let survivor_id = db.save_receipt_with_commit(
+            &receipt("zone:z", "zut", "b", &ids[1], "survivor", &[]),
+            &CallerEnv::new(),
+            Some("kept"),
+        ).unwrap();
+        db.save_runs(&[run("other", "fail", &[])]).unwrap();
+        assert_eq!(db.receipt_commits_of("zone:z", "zut").unwrap(), vec![
+            (survivor_id, Some("kept".into())),
+        ]);
+        assert_eq!(db.receipt(&removed_id).unwrap(), None);
     });
 }
 
