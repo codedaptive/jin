@@ -79,10 +79,10 @@ pub(crate) fn select(world: &World, scope: &Scope, id: &str, level: &str, change
     picked.uncertain.retain(|file, _| !picked.files.contains_key(file));
     let mut reads = Vec::new();
     let mut above: BTreeMap<&str, Vec<&String>> = BTreeMap::new();
-    let mut own: BTreeSet<&str> = BTreeSet::new();
+    let mut own: BTreeMap<&str, Vec<&String>> = BTreeMap::new();
     for file in &changed.files {
         let folder = file.rsplit_once('/').map_or(".", |(folder, _)| folder);
-        own.insert(folder);
+        own.entry(folder).or_default().push(file);
         reads.extend([(WT, file.as_str(), file), (STAT, file.as_str(), file), (LIST, folder, file)]);
         let mut ancestor = folder;
         while let Some((parent, _)) = ancestor.rsplit_once('/') {
@@ -93,6 +93,7 @@ pub(crate) fn select(world: &World, scope: &Scope, id: &str, level: &str, change
     reads.extend(changed.outside.iter().map(|file| (OUT, file.as_str(), file)));
     let mut found = Vec::new();
     let mut built: Vec<(String, String, String)> = Vec::new();
+    let mut listing_readers: BTreeMap<&str, BTreeSet<(String, String)>> = BTreeMap::new();
     let once = BuildsFromOnce::new(world);
     for (kind, name, file) in reads {
         let read = world.store.readers(kind, name).map_err(|e| format!("4:{e}"))?;
@@ -108,11 +109,15 @@ pub(crate) fn select(world: &World, scope: &Scope, id: &str, level: &str, change
             }
         }
         if kind == LIST {
-            let why = format!("it is built from the files of {name}, and {file} was added there or removed");
-            built.extend(members(world, changed_listing(world, name, &read, &why)?, &[file], &once));
+            listing_readers.insert(name, read);
         }
     }
-    for (folder, files) in above.into_iter().filter(|(folder, _)| !own.contains(folder)) {
+    for (folder, files) in &own {
+        let why = crate::folder_reason::folder_reason(folder, files.len());
+        let read = listing_readers.remove(folder).unwrap_or_default();
+        built.extend(members(world, changed_listing(world, folder, &read, &why)?, files, &once));
+    }
+    for (folder, files) in above.into_iter().filter(|(folder, _)| !own.contains_key(folder)) {
         let why = crate::folder_reason::folder_reason(folder, files.len());
         built.extend(members(world, changed_listing(world, folder, &BTreeSet::new(), &why)?, &files, &once));
     }
