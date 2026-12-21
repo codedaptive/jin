@@ -1,4 +1,4 @@
-use super::{predicates::all_eq, Database, CALLER_ENV};
+use super::{predicates::all_eq, Database, CALLER_ENV, RECEIPTS};
 use ccsrv_db::persistence_kit::{Column, OrderClause};
 use ccsrv_db::{text_of, Db};
 use std::collections::HashSet;
@@ -7,7 +7,7 @@ impl Database {
     pub(super) fn read_receipt_commits(&self, node: &str, level: &str) -> Result<Vec<(String, Option<String>)>, String> {
         let call = "receipt_commits_of";
         self.check(call, std::time::Instant::now())?;
-        if self.1 < CALLER_ENV {
+        if self.1 < RECEIPTS {
             return Ok(Vec::new());
         }
         self.read(call, |store| {
@@ -18,7 +18,8 @@ impl Database {
             };
             let mut result = Vec::new();
             let mut committed = HashSet::new();
-            for row in scoped("receipt_commits", &["receipt", "commit_id"])? {
+            let commits = if self.1 >= CALLER_ENV { scoped("receipt_commits", &["receipt", "commit_id"])? } else { Vec::new() };
+            for row in commits {
                 let id = text_of(&row, "receipt");
                 committed.insert(id.clone());
                 result.push((id, Some(text_of(&row, "commit_id"))));
