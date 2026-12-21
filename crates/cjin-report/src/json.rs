@@ -1,4 +1,4 @@
-use super::{bound_message, result_id, CheckDeadline, Report};
+use super::{bound_message, cut_why, result_id, CheckDeadline, Report};
 use serde_json::{json, Value};
 
 impl Report {
@@ -39,7 +39,7 @@ impl Report {
 
 fn entry(test: &str, id: Option<&str>, outcome: &str, seconds: f64, answered: bool, why: &[String], output: &str) -> Value {
     let mut row = json!({"test": test, "result_id": id, "outcome": outcome, "seconds": seconds,
-           "answered": answered, "disputed": outcome == "disputed", "why": why});
+           "answered": answered, "disputed": outcome == "disputed", "why": cut_why(why)});
     if !matches!(outcome, "pass" | "unproven" | "skipped") && !output.trim().is_empty() {
         row["message"] = Value::String(bound_message(output.trim()));
     }

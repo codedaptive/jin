@@ -18,6 +18,7 @@ use cjin_store::Store;
 pub struct Refused {
     pub failed: Vec<String>,
     pub broken: Vec<(String, String)>,
+    pub traced: Vec<(String, String)>,
     pub faulted: Vec<(String, String)>,
     pub pending: Vec<(TestCase, Vec<String>)>,
     pub messages: Vec<String>,

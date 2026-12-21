@@ -1,6 +1,33 @@
+// codechi:test zut
 use super::{Answer, CheckDeadline, Ran, Report, TestCase};
 use cjin_cases::TestKind;
 use serde_json::{json, Value};
+
+#[test]
+fn json_cuts_ran_and_pending_reasons() {
+    let case = TestCase { id: "py:t".into(), runner: "py".into(), kind: TestKind::Pytest { node: "t".into() } };
+    let ten = json!(["r1", "r2", "r3", "r4", "r5", "r6", "r7", "r8", "r9", "r10"]);
+    let twelve = json!(["r1", "r2", "r3", "r4", "r5", "r6", "r7", "r8", "r9", "r10", "and 2 more"]);
+    let mut failures = Vec::new();
+    for (kind, count, expected) in [("ran", 10, &ten), ("ran", 12, &twelve), ("pending", 10, &ten), ("pending", 12, &twelve)] {
+        let why = (1..=count).map(|n| format!("r{n}")).collect();
+        let mut report = Report::default();
+        if kind == "ran" {
+            report.ran.push(Ran {
+                case: case.clone(), outcome: "pass".into(), result_id: String::new(), why_error: String::new(),
+                reason: None, seconds: 0.0, output: String::new(), rows: vec![], reads: vec![],
+                compiled: Default::default(), why, duration_ms: 0,
+            });
+        } else {
+            report.pending.push((case.clone(), why));
+        }
+        let output: Value = serde_json::from_str(&report.json()).unwrap();
+        if &output["tests"][0]["why"] != expected {
+            failures.push(format!("{kind} {count}: got {}, expected {expected}", output["tests"][0]["why"]));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
 
 #[test]
 fn reports_only_stored_result_ids() {

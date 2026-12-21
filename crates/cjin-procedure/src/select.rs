@@ -113,8 +113,7 @@ pub(crate) fn select(world: &World, scope: &Scope, id: &str, level: &str, change
         }
     }
     for (folder, files) in above.into_iter().filter(|(folder, _)| !own.contains(folder)) {
-        let named: Vec<&str> = files.iter().map(|f| f.as_str()).collect();
-        let why = format!("it is built from the files of {folder}, and {} was added below it or removed", named.join(", "));
+        let why = crate::folder_reason::folder_reason(folder, files.len());
         built.extend(members(world, changed_listing(world, folder, &BTreeSet::new(), &why)?, &files, &once));
     }
     if !built.is_empty() {

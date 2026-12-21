@@ -90,6 +90,8 @@ pub fn discover_all<'a>(
                                 refused.faulted.push((source.clone(), detail.to_owned()));
                             } else if actionable {
                                 refused.broken.push((source.clone(), diagnosis.clone()));
+                            } else {
+                                refused.traced.push((source.clone(), diagnosis.clone()));
                             }
                             let reason = if let Some(finding) = diagnosis.strip_prefix("1:") {
                                 refused.findings.push(finding.to_owned());

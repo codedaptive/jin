@@ -311,19 +311,19 @@ impl Run<'_> {
             }
             let declared = |file: &&String| self.scope.declared.contains_key(*file);
             for (file, why) in picked.files.iter().filter(|(file, _)| declared(file)) {
-                report.planned.push(format!("{id} {level}: the tests in {file} ({})", why.join(", ")));
+                report.planned.push(format!("{id} {level}: the tests in {file} ({})", cjin_report::cut_why(why).join(", ")));
             }
             let mut unknown = Vec::new();
             for (file, why) in picked.files.iter().chain(&picked.uncertain).filter(|(file, _)| !declared(file)) {
                 match known.get(file) {
                     _ if self.undeclared(file, known) => {
-                        report.planned.push(format!("{id} {level}: the tests in {file}, which declares no level ({})", why.join(", ")));
+                        report.planned.push(format!("{id} {level}: the tests in {file}, which declares no level ({})", cjin_report::cut_why(why).join(", ")));
                         if named.insert(file) {
                             report.findings.push(self.scope.level_line(self.world.top, file, &self.world.config.levels));
                         }
                     }
                     Some(Known::Product) if self.scope.owns_product(id, level, file) => {
-                        report.planned.push(format!("{id} {level}: the tests inside product code in {file} ({})", why.join(", ")));
+                        report.planned.push(format!("{id} {level}: the tests inside product code in {file} ({})", cjin_report::cut_why(why).join(", ")));
                     }
                     Some(_) => {}
                     None => unknown.push(file.as_str()),
@@ -333,10 +333,10 @@ impl Run<'_> {
                 report.planned.push(not_yet_known(id, level, &unknown));
             }
             for (file, why) in picked.uncertain.iter().filter(|(file, _)| declared(file)) {
-                report.planned.push(format!("{id} {level}: the tests in {file} no earlier run saw read the change ({})", why.join(", ")));
+                report.planned.push(format!("{id} {level}: the tests in {file} no earlier run saw read the change ({})", cjin_report::cut_why(why).join(", ")));
             }
             for (test, why) in &picked.ids {
-                report.planned.push(format!("{id} {level}: {test}, if it is a test of this level ({})", why.join(", ")));
+                report.planned.push(format!("{id} {level}: {test}, if it is a test of this level ({})", cjin_report::cut_why(why).join(", ")));
             }
             if report.planned.len() == before {
                 let mine: Vec<&str> = touched.iter().filter(|file| match self.scope.zone_of(file) {

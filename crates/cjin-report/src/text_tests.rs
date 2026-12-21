@@ -12,12 +12,22 @@ fn ran_block_gives_the_reason_word_and_the_why() {
     let case = TestCase { id: "py:t".into(), runner: "py".into(), kind: TestKind::Pytest { node: "t".into() } };
     let ignored = format!("    {IGNORED}");
     let swift = format!("    {SWIFT}");
+    let long = (1..=60).map(|n| format!("e{n}")).collect::<Vec<_>>().join("\n");
+    let bounded = vec![
+        "ran error 0.00s py:t (reported)", "    10 earlier lines (31 bytes) not shown",
+        "    e11", "    e12", "    e13", "    e14", "    e15", "    e16", "    e17", "    e18", "    e19", "    e20",
+        "    e21", "    e22", "    e23", "    e24", "    e25", "    e26", "    e27", "    e28", "    e29", "    e30",
+        "    e31", "    e32", "    e33", "    e34", "    e35", "    e36", "    e37", "    e38", "    e39", "    e40",
+        "    e41", "    e42", "    e43", "    e44", "    e45", "    e46", "    e47", "    e48", "    e49", "    e50",
+        "    e51", "    e52", "    e53", "    e54", "    e55", "    e56", "    e57", "    e58", "    e59", "    e60",
+    ];
     for (outcome, reason, why_error, expected) in [
         ("error", Some(Reason::Signal("SIGKILL".into())), "", vec!["ran error 0.00s py:t (signal SIGKILL)"]),
         ("error", Some(Reason::Exit(3)), "", vec!["ran error 0.00s py:t (exit 3)"]),
         ("error", None, "", vec!["ran error 0.00s py:t"]),
         ("error", Some(Reason::Reported), IGNORED, vec!["ran error 0.00s py:t (reported)", ignored.as_str()]),
         ("error", Some(Reason::Unclear), SWIFT, vec!["ran error 0.00s py:t (unclear)", swift.as_str()]),
+        ("error", Some(Reason::Reported), long.as_str(), bounded),
         ("skipped", Some(Reason::Reported), "", vec!["skipped 1: py:t"]),
     ] {
         let report = Report {
@@ -35,6 +45,17 @@ fn ran_block_gives_the_reason_word_and_the_why() {
             .collect();
         assert_eq!(block, expected, "{outcome} {reason:?}: {text}");
     }
+}
+
+#[test]
+fn text_cuts_pending_reasons() {
+    let case = TestCase { id: "py:t".into(), runner: "py".into(), kind: TestKind::Pytest { node: "t".into() } };
+    let report = Report {
+        pending: vec![(case, (1..=12).map(|n| format!("r{n}")).collect())],
+        ..Report::default()
+    };
+    let lines: Vec<_> = report.text().lines().filter(|line| line.starts_with("not run ")).map(str::to_owned).collect();
+    assert_eq!(lines, ["not run py:t (r1, r2, r3, r4, r5, r6, r7, r8, r9, r10, and 2 more)"]);
 }
 
 #[test]

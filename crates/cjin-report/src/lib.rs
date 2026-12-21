@@ -1,12 +1,20 @@
 mod add_fault;
 mod bound_message;
 mod check_deadline;
+mod cut_list;
+mod cut_why;
 mod full_set;
 pub use check_deadline::CheckDeadline;
 pub use full_set::full_set;
 pub use bound_message::bound_message;
+pub use cut_list::cut_list;
+pub use cut_why::cut_why;
 mod json;
 mod skipped;
+#[cfg(test)]
+mod cut_list_tests;
+#[cfg(test)]
+mod cut_why_tests;
 #[cfg(test)]
 mod finish_tests;
 #[cfg(test)]
@@ -131,9 +139,7 @@ impl Report {
                 r.case.id,
                 r.reason.as_ref().map_or(String::new(), |reason| format!(" ({reason})"))
             ));
-            if !r.why_error.trim().is_empty() {
-                lines.push(format!("    {}", r.why_error.trim()));
-            }
+            lines.extend(bound_message(r.why_error.trim()).lines().map(|l| format!("    {l}")));
             if r.outcome != "pass" {
                 lines.extend(bound_message(r.output.trim()).lines().map(|l| format!("    {l}")));
             }
@@ -150,7 +156,7 @@ impl Report {
             let known = !["no test", "not yet known", "its tests cannot be known"].iter().any(|word| said.starts_with(word));
             format!("{} {line}", if known { "would run" } else { "plan" })
         }));
-        lines.extend(self.pending.iter().map(|(case, why)| format!("not run {} ({})", case.id, why.join(", "))));
+        lines.extend(self.pending.iter().map(|(case, why)| format!("not run {} ({})", case.id, cut_why(why).join(", "))));
         for (name, path) in &self.left_out {
             let last = self.last_results.get(name).map_or_else(String::new, |result| format!("; last result: {result}"));
             lines.push(format!("left out {name}: this folder does not hold {path}{last}"));

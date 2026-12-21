@@ -34,6 +34,12 @@ mod failure;
 #[cfg(test)]
 mod failure_tests;
 mod file_present;
+mod folder_reason;
+#[cfg(test)]
+mod folder_reason_tests;
+mod record_broken_listings;
+#[cfg(test)]
+mod record_broken_listings_tests;
 mod git_read_error;
 mod visit_quiet;
 mod without_pass;

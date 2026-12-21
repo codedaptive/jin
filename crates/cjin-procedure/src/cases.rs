@@ -1,6 +1,7 @@
 use crate::builds_from_once::BuildsFromOnce;
 use crate::{listed_as, undeclared_test_file};
 use crate::prove::Run;
+use crate::record_broken_listings::record_broken_listings;
 use crate::scope::{within, Scope};
 use crate::select::Selection;
 use crate::targets::targets;
@@ -34,29 +35,6 @@ impl Listed {
             FileKind::Product => scope.owns_product(id, level, &self.file),
             FileKind::Target => self.undeclared_file(scope).map_or_else(|| scope.owns(id, level, self.holder.as_deref().unwrap_or(&self.file)), |h| scope.runs_undeclared(id, level, h)),
             FileKind::Undeclared | FileKind::Untold => scope.runs_undeclared(id, level, &self.file),
-        }
-    }
-}
-
-fn record_broken_listings(refused: &mut cjin_discovery::Refused, report: &mut Report) {
-    for (source, diagnosis) in &refused.broken {
-        report.build_failed = true;
-        let (lines, original, bounded) = if let Some(gone) = diagnosis.strip_prefix("1:") {
-            let Some((test, output)) = gone.split_once('\n') else { continue };
-            (&mut refused.findings, gone.to_owned(), format!("{test}\n{}", cjin_report::bound_message(output)))
-        } else {
-            (&mut refused.messages, format!("{source}: {diagnosis}"), format!("{source}: {}", cjin_report::bound_message(diagnosis)))
-        };
-        let reasons = refused.pending.iter_mut().flat_map(|(_, reasons)| reasons);
-        for line in lines.iter_mut().chain(reasons).filter(|line| **line == original) {
-            line.clone_from(&bounded);
-        }
-    }
-    for (source, detail) in &refused.faulted {
-        let original = format!("{source}: {detail}");
-        let bounded = format!("{source}: {}", cjin_report::bound_message(detail));
-        for reason in refused.pending.iter_mut().flat_map(|(_, reasons)| reasons).filter(|reason| **reason == original) {
-            reason.clone_from(&bounded);
         }
     }
 }
