@@ -4,6 +4,7 @@ mod access_after_stop;
 mod access_unbounded;
 mod check_refusal;
 mod execute;
+mod failed;
 mod group_keys;
 mod history;
 mod inventories;
@@ -25,6 +26,7 @@ mod deadline;
 mod with_deadline;
 mod forget_in;
 mod save_into;
+use failed::failed;
 use forget_in::forget_in;
 use save_into::save_into;
 use cjin_rows::Row;
@@ -122,15 +124,6 @@ impl Memory {
         }
         Ok(out)
     }
-}
-fn mark_skip(obs: &mut Observation, output: &str) {
-    let Ok(skipped) = cjin_rows::skip(&obs.outcome, || Ok::<_, std::convert::Infallible>([output]));
-    if skipped {
-        obs.outcome = SKIPPED.into();
-    }
-}
-fn failed(obs: &Observation) -> bool {
-    !matches!(obs.outcome.as_str(), "pass" | SKIPPED)
 }
 fn selected<'a, T>(
     entries: &'a BTreeMap<Key, T>, tests: Option<&'a [String]>,

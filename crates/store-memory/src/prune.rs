@@ -30,28 +30,17 @@ fn prune_test(
             id: obs.id.clone(), key: key.clone(), outcome: obs.outcome.clone(), forgotten: *forgotten, made: made.clone(),
         }))
         .collect();
-    let Ok((removed, unused)) = to_remove(&codes, &results, current, held, live, |id| {
-        Ok::<_, std::convert::Infallible>(Ok(selected(&state.runs, target)
-            .flat_map(|(_, runs)| runs)
-            .find(|(obs, ..)| obs.id == id)
-            .map(|(_, _, output, ..)| output.clone())))
+    let Ok((removed, unused)) = to_remove(&codes, &results, current, held, live, |_| {
+        Ok::<_, std::convert::Infallible>(Ok(None))
     });
     let mut count = 0;
     for (_, runs) in state.runs.range_mut((test.clone(), String::new())..)
         .take_while(|((name, _), _)| name == test)
     {
-        runs.retain_mut(|(obs, _, output, ..)| {
-            if removed.contains(&obs.id) {
-                count += 1;
-                return false;
-            }
-            if obs.outcome == "error" {
-                super::mark_skip(obs, output);
-                if let std::borrow::Cow::Owned(cut) = cjin_store::cut_output(output) {
-                    *output = cut;
-                }
-            }
-            true
+        runs.retain(|(obs, ..)| {
+            let remove = removed.contains(&obs.id);
+            count += u64::from(remove);
+            !remove
         });
     }
     for code in unused {
