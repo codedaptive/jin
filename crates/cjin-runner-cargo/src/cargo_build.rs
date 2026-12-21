@@ -17,4 +17,5 @@ pub struct CargoBuild {
     pub normal: BTreeMap<String, BTreeSet<String>>,
     pub off: BTreeSet<String>,
     pub needs_features: Vec<String>,
+    pub needs_features_folders: BTreeMap<String, String>,
 }

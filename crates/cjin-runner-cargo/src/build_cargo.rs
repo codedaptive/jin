@@ -64,7 +64,8 @@ fn build_of(runner: &Cargo, root: &str, out: &str) -> Result<CargoBuild, String>
     let wanted = runner.ctx.evaluator.top().join(root).join("Cargo.toml");
     let package = meta["packages"].as_array().into_iter().flatten()
         .find(|p| p["manifest_path"].as_str().map(Path::new) == Some(wanted.as_path()));
-    (build.off, build.needs_features) = package.map(super::off_by_default::off_by_default).unwrap_or_default();
+    (build.off, build.needs_features, build.needs_features_folders) = package
+        .map(|p| super::off_by_default::off_by_default(p, runner.ctx.evaluator.top())).unwrap_or_default();
     build.targets = package.map(super::package_targets::package_targets);
     for line in out.lines() {
         let Ok(m) = serde_json::from_str::<serde_json::Value>(line) else { continue };

@@ -8,6 +8,7 @@ pub struct Fake {
     pub listing_error: Option<ListingError>,
     pub ignored: Vec<String>,
     pub needs_features: Vec<String>,
+    pub needs_features_folders: BTreeMap<String, String>,
     pub rows: Vec<Row>,
     pub results: BTreeMap<String, Result<TestRun, RunError>>,
     pub built_from: BTreeMap<(String, String), bool>,
@@ -17,7 +18,10 @@ impl Runner for Fake {
         if let Some(error) = &self.listing_error {
             return Err(error.clone());
         }
-        Ok(Discovery { ignored: self.ignored.clone(), rows: self.rows.clone(), tests: self.results.keys().cloned().collect(), needs_features: self.needs_features.clone() })
+        Ok(Discovery {
+            ignored: self.ignored.clone(), rows: self.rows.clone(), tests: self.results.keys().cloned().collect(),
+            needs_features: self.needs_features.clone(), needs_features_folders: self.needs_features_folders.clone(),
+        })
     }
     fn stored_file_of(&self, _case: &TestCase) -> Result<Option<String>, String> {
         Ok(None)

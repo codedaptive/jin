@@ -104,7 +104,11 @@ impl Runner for Cargo<'_> {
         if listing_untracked(&mut rows, &build.untracked, ctx.tracked, ctx.evaluator) && self.ting_failed.get().is_none() {
             self.keep_places(root, &listed.tests, &rows).map_err(|e| pending(e, Vec::new()))?;
         }
-        Ok((Discovery { rows, tests: listed.tests, ignored: listed.ignored, needs_features: build.needs_features.clone() }, listed.uncollected))
+        Ok((Discovery {
+            rows, tests: listed.tests, ignored: listed.ignored,
+            needs_features: build.needs_features.clone(),
+            needs_features_folders: build.needs_features_folders.clone(),
+        }, listed.uncollected))
     }
 
     fn run_file(&self, cases: &[&TestCase]) -> Result<Vec<TestRun>, RunError> {

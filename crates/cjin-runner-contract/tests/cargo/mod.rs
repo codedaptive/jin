@@ -9,6 +9,7 @@ mod builds_from;
 mod doc_build_once;
 mod holder_after_edit;
 mod lock_stale;
+mod off_target_folders;
 mod required_features;
 mod review_k12;
 mod review_k13;

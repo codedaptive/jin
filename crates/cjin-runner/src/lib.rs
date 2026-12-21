@@ -116,6 +116,7 @@ mod uncollected;
 pub use runner::Runner;
 pub use uncollected::Uncollected;
 use cjin_rows::{Reason, Row};
+use std::collections::BTreeMap;
 
 mod protected_untraced;
 #[cfg(test)]
@@ -127,6 +128,7 @@ pub struct Discovery {
     pub tests: Vec<String>,
     pub ignored: Vec<String>,
     pub needs_features: Vec<String>,
+    pub needs_features_folders: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

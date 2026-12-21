@@ -116,7 +116,7 @@ impl Runner for Pytest<'_> {
             rows.extend(cjin_execution::widest_cover(ctx));
             rows.extend(ctx.evaluator.list_rows(""));
         }
-        Ok((Discovery { rows, tests, ignored: vec![], needs_features: Vec::new() }, uncollected))
+        Ok((Discovery { rows, tests, ignored: vec![], needs_features: Vec::new(), needs_features_folders: Default::default() }, uncollected))
     }
 
     fn stored_file_of(&self, case: &TestCase) -> Result<Option<String>, String> {
