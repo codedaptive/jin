@@ -2,15 +2,20 @@
 pub struct ToolFault {
     pub reason: String,
     pub slower_path: String,
+    pub paths: Vec<String>,
 }
 
 impl ToolFault {
     pub fn new(reason: impl Into<String>, slower_path: impl Into<String>) -> Self {
-        Self { reason: reason.into(), slower_path: slower_path.into() }
+        Self { reason: reason.into(), slower_path: slower_path.into(), paths: Vec::new() }
     }
 
     pub fn internal() -> Self {
         Self::new("internal", "the tests run by their own tool, without Jin")
+    }
+
+    pub fn test_file_missing() -> Self {
+        Self::new("test-file-missing", "The same command: the next listing drops a deleted file; if it repeats, report it")
     }
 
     pub fn line(&self) -> String {
@@ -32,6 +37,10 @@ impl ToolFault {
     }
 
     pub fn json(&self) -> serde_json::Value {
-        serde_json::json!({"reason": self.reason, "slower_path": self.slower_path})
+        let mut fault = serde_json::json!({"reason": self.reason, "slower_path": self.slower_path});
+        if !self.paths.is_empty() {
+            fault["paths"] = serde_json::json!(self.paths);
+        }
+        fault
     }
 }

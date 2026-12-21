@@ -4,6 +4,38 @@ use cjin_ting::{NotReady, NotYetWhy::*, Note, TingError::*};
 use stand_ins::{ran, Question::*, Repo};
 use std::sync::atomic::Ordering::Relaxed;
 
+fn slower_path_ting_case(which: &str) {
+    let mut repo = Repo::new();
+    repo.edit("a/src.py", "2");
+    match which {
+        "ready check" => repo.ting_fails = Some((Fresh, NotReady(NotReady::Missing))),
+        "placement" => repo.placement_error = Some(TooOld("0.9".into())),
+        "ready" => {},
+        _ => unreachable!(),
+    }
+    let clock = std::sync::atomic::AtomicU64::new(13);
+    let (report, result) = repo.prove_picked_on_clock(&clock);
+    result.unwrap();
+    assert!(report.faults.is_empty(), "{which}");
+    assert_ne!(report.exit, 4, "{which}");
+    let expected = if which == "ready" { vec![] } else { vec![cjin_report::SlowerPath {
+        reason: cjin_report::SlowerReason::TingNotReady, met: std::time::Duration::from_secs(13),
+    }] };
+    assert_eq!(report.slower_paths, expected, "{which}");
+}
+
+macro_rules! slower_path_ting_rows {
+    ($($name:ident: $which:literal),+ $(,)?) => {
+        $(#[test] fn $name() { slower_path_ting_case($which); })+
+    };
+}
+
+slower_path_ting_rows! {
+    slower_path_ting_at_ready: "ready check",
+    slower_path_ting_at_placement: "placement",
+    slower_path_ting_ready: "ready",
+}
+
 #[test]
 fn prove_asks_ting_once_at_the_start() {
     for (plan, ready) in [(false, true), (false, false), (true, true), (true, false)] {
@@ -61,24 +93,26 @@ fn proven_never_asks_ting() {
 
 #[test]
 fn stops_do_not_start_a_wide_proof() {
-    let bound = "ccting status was stopped at the bound --within gave this invocation, with every process it started. Give a larger --within, or none.";
+    let bound = "ccting status was stopped at the bound --within gave this invocation";
     let signal = "ccting status was ended because Jin was told to stop, with every process it started; nothing it printed was kept.";
     let mut failures = Vec::new();
     for (question, error, expected) in [
-        (Fresh, NotReady(NotReady::Failed(bound.into())), Err("4:the bound passed before the first test could be launched")),
-        (Fresh, NotReady(NotReady::Failed(signal.into())), Ok(5)),
-        (Reach("a/src.py"), Other("ccting reach was ended because Jin was told to stop, ...".into()), Ok(5)),
+        (Fresh, NotReady(NotReady::Failed(bound.into())), 4),
+        (Fresh, NotReady(NotReady::Failed(signal.into())), 5),
+        (Reach("a/src.py"), Other("ccting reach was ended because Jin was told to stop, ...".into()), 5),
     ] {
         let mut repo = Repo::new();
         repo.edit("a/src.py", "2");
         repo.ting_fails = Some((question, error));
         let (report, result) = repo.prove("zut", None, false, false);
-        let ended = match (&result, expected) {
-            (Err(message), Err(prefix)) => message.starts_with(prefix),
-            (Ok(proved), Ok(exit)) => report.exit == exit && proved.launched == 0,
-            _ => false,
-        };
-        if !ended || !report.ran.is_empty() || report.wide.is_some() {
+        let ended = result.as_ref().is_ok_and(|proved| report.exit == expected && proved.launched == 0);
+        let bound_fault = report.faults.iter().any(|fault| fault.reason == "no-progress");
+        let bound_refusal = report.refusal.as_deref().is_some_and(|line| {
+            line.contains("the bound passed before the first test could be launched; 0 test runs started")
+                && line.contains(bound)
+        });
+        if !ended || !report.ran.is_empty() || report.wide.is_some()
+            || (expected == 4 && (!bound_fault || !bound_refusal)) {
             failures.push(format!("{expected:?}: {result:?} {}", report.text()));
         }
     }
@@ -108,6 +142,68 @@ fn placement_stop_keeps_the_walk_report() {
         if result.is_err() || report.exit != exit || report.wide.is_some() || !kept
             || report.findings.iter().any(|line| line == stop) != stopped {
             failures.push(format!("{file} fault={fault}: expected exit {exit}, got {}; wide {:?}; {result:?} {}", report.exit, report.wide, report.text()));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
+fn placement_bound_keeps_the_attempt_fault() {
+    let bound = "ccting placement was stopped at the bound --within gave this invocation";
+    let mut failures = Vec::new();
+    for fault in [true, false] {
+        let mut repo = Repo::new();
+        repo.edit("a/src.py", "2");
+        if fault {
+            repo.edit("b/src.py", "2");
+            repo.faulting.push("py:b".into());
+        }
+        repo.placement_error = Some(Other(bound.into()));
+        let (report, result) = repo.prove("zut", None, false, false);
+        let kept = report.faults.iter().any(|item| item.reason == "listing-timeout");
+        let no_progress = report.faults.iter().any(|item| item.reason == "no-progress");
+        let ended = result.as_ref().is_ok_and(|proved| proved.launched == 0);
+        let refusal = report.refusal.as_deref().is_some_and(|line| {
+            line.contains("the bound passed before the first test could be launched; 0 test runs started")
+        });
+        if !ended || report.exit != 4 || report.wide.is_some() || !report.ran.is_empty()
+            || kept != fault || !no_progress || report.faults.len() != if fault { 2 } else { 1 } || !refusal {
+            failures.push(format!("fault={fault}: expected exit 4, got {}; {result:?}; faults {:?}; refusal {:?}; {}", report.exit, report.faults, report.refusal, report.text()));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
+fn ting_restart_keeps_what_the_attempt_met() {
+    let mut failures = Vec::new();
+    for (name, failing, exit) in [("B1", false, 4), ("B2", true, 1)] {
+        let mut repo = Repo::new();
+        repo.edit("a/src.py", "2");
+        repo.edit("b/src.py", "2");
+        repo.base.insert("c/src.rs".into(), "1".into());
+        repo.edit("c/src.rs", "2");
+        repo.states.insert("c/test_c.py".into(), "1".into());
+        repo.base.insert("c/test_c.py".into(), "1".into());
+        repo.declared.push(("c/test_c.py".into(), "zut".into()));
+        repo.outcomes.insert("py:c/test_c.py::test_c".into(), "pass".into());
+        repo.roots.push("c/test_c.py".into());
+        repo.zones.push(("c".into(), vec!["c".into()]));
+        repo.faulting_once.push("py:b".into());
+        repo.notes.push(Note { kind: "unresolved".into(), detail: "a name".into() });
+        repo.placement_error = Some(TooOld("0.9".into()));
+        if failing {
+            repo.outcomes.insert("py:a/test_one.py::test_one".into(), "fail".into());
+        }
+        let (report, result) = repo.prove("zut", None, false, false);
+        let kept = report.faults.iter().any(|fault| fault.reason == "listing-timeout");
+        let refusal = report.refusal.as_deref().is_some_and(|line| line.contains("py:b: b listing"));
+        let uncovered = report.findings.iter().any(|line| line.contains("c/src.rs: no runner lists tests for it"));
+        let ting_finding = report.findings.iter().any(|line| {
+            line == "Ting cannot yet tell whether the change reaches a zone's public interface." || line.starts_with("Ting: ")
+        });
+        if result.is_err() || report.wide.is_none() || !kept || !refusal || !uncovered || ting_finding || report.exit != exit {
+            failures.push(format!("{name}: expected exit {exit}, got {}; fault kept={kept}; refusal {:?}; wide {:?}; findings {:?}; {result:?}; {}", report.exit, report.refusal, report.wide, report.findings, report.text()));
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
@@ -199,6 +295,27 @@ fn wide_zut_skips_untouched_zone_declarations() {
     result.unwrap();
     assert_eq!(ran(&report), ["py:a/test_one.py::test_one", "py:a/test_three.py::test_three"]);
     assert!(!repo.requested_blobs.lock().unwrap().contains(&repo.states["b/test_b.py"]));
+}
+
+#[test]
+fn wide_keeps_a_declared_level_above_the_asked_one() {
+    let mut failures = Vec::new();
+    for zone in [None, Some("a")] {
+        let mut repo = Repo::new();
+        repo.edit("a/src.py", "2");
+        repo.states.insert("a/test_high.py".into(), "1".into());
+        repo.base.insert("a/test_high.py".into(), "1".into());
+        repo.declared.push(("a/test_high.py".into(), "rit".into()));
+        repo.outcomes.insert("py:a/test_high.py::test_high".into(), "pass".into());
+        repo.ting_fails = Some((Fresh, NotReady(NotReady::Missing)));
+        let (report, result) = repo.prove("zit", zone, false, false);
+        let ran = ran(&report);
+        if result.is_err() || report.wide.is_none() || ran.contains(&"py:a/test_high.py::test_high".to_string())
+            || !ran.contains(&"py:a/test_two.py::test_two".to_string()) {
+            failures.push(format!("zone {zone:?}: ran {ran:?}; {result:?}; {}", report.text()));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
 #[test]

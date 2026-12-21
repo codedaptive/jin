@@ -7,21 +7,17 @@ use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-/// Evaluates rows against the current tree and machine, each (kind, name) once per invocation. With `commit`,
-/// worktree rows are evaluated against that commit's tree instead (`proven <commit>`); rows outside the worktree
-/// always against this machine.
 pub struct Evaluator {
     pub(super) separate: BTreeSet<String>,
     pub(super) top: PathBuf,
     pub(super) private: Option<PathBuf>,
-    // Each recording worker resets only its own view before and after a trace.
     pub(super) cache: Mutex<HashMap<std::thread::ThreadId, HashMap<(String, String), String>>>,
     pub(super) tracked: BTreeSet<String>,
     pub(super) commit: Option<cjin_tree::CommitTree>,
-    /// The worktree's folders' member names as git sees them (tracked and untracked, not ignored).
     pub(super) visible: Option<cjin_tree::CommitTree>,
     pub(super) outside: Vec<PathBuf>,
     pub(super) left_out: BTreeSet<String>,
+    pub(super) ignored: BTreeSet<String>,
     pub(super) real: super::real_paths::RealPaths,
 }
 
@@ -29,7 +25,7 @@ impl Evaluator {
     pub fn new(top: &Path) -> Evaluator {
         Evaluator { separate: BTreeSet::new(), private: None, top: top.to_path_buf(), cache: Mutex::new(HashMap::new()),
             tracked: BTreeSet::new(), commit: None, visible: None, outside: Vec::new(),
-            left_out: BTreeSet::new(), real: super::real_paths::RealPaths::on_disk() }
+            left_out: BTreeSet::new(), ignored: BTreeSet::new(), real: super::real_paths::RealPaths::on_disk() }
     }
 
     /// An evaluator of the worktree whose listings are taken from `visible` (git's view of its files).
@@ -57,6 +53,11 @@ impl Evaluator {
 
     pub fn with_left_out(mut self, left_out: &BTreeSet<String>) -> Self {
         self.left_out = left_out.clone();
+        self
+    }
+
+    pub fn with_ignored(mut self, ignored: &BTreeSet<String>) -> Self {
+        self.ignored = ignored.clone();
         self
     }
 

@@ -182,3 +182,26 @@ fn a_fault_leaves_prior_names_pending_and_does_not_block_another_source() {
     assert_eq!(refused.pending[0].1, ["r:a: trace lost"]);
     assert_eq!(db.inventories_of("r:a").unwrap()[0].key, "old");
 }
+
+#[test]
+fn discovery_reports_when_a_listing_lost_its_trace() {
+    let mut failures = Vec::new();
+    for (name, fault, expected) in [("tracer fault", Some(true), true), ("other pending", Some(false), false), ("clean", None, false)] {
+        let result = std::panic::catch_unwind(|| {
+            let db = Memory::default();
+            let config = RunnerConfig { name: "r".into(), kind: "pytest".into(), roots: vec!["a".into()], program: None };
+            let runner = Fake {
+                listing_error: fault.map(|tracer_fault| cjin_runner::ListingError::Pending {
+                    message: "listing incomplete".into(), tracer_fault, tests: vec![],
+                }),
+                ..Default::default()
+            };
+            let (_, _, _, refused) = discover_all(&[config], &|_| &runner, &|_| {}, &|_| "1".into(), &db).unwrap();
+            assert_eq!(refused.untraced, expected, "{name}");
+        });
+        if result.is_err() {
+            failures.push(name);
+        }
+    }
+    assert!(failures.is_empty(), "failed rows: {failures:?}");
+}

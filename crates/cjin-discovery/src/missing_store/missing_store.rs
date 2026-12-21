@@ -1,15 +1,17 @@
 use cjin_store::{Store, Unusable};
 use std::sync::{Mutex, PoisonError};
+use std::time::Duration;
 
 pub struct MissingStore<'a> {
     inner: &'a (dyn Store + Sync),
-    unusable: Mutex<Option<String>>,
+    pub(super) clock: Option<&'a (dyn Fn() -> Duration + Sync)>,
+    pub(super) unusable: Mutex<Option<(String, Option<Duration>)>>,
     unread: Mutex<Option<String>>,
 }
 
 impl<'a> MissingStore<'a> {
     pub fn new(inner: &'a (dyn Store + Sync)) -> Self {
-        Self { inner, unusable: Mutex::new(None), unread: Mutex::new(None) }
+        Self { inner, clock: None, unusable: Mutex::new(None), unread: Mutex::new(None) }
     }
 
     pub(super) fn read<T: Default>(&self, read: impl FnOnce(&(dyn Store + Sync)) -> Result<T, String>) -> T {
@@ -45,15 +47,21 @@ impl<'a> MissingStore<'a> {
     }
 
     fn mark_unusable(&self, problem: Unusable) {
-        self.unusable.lock().unwrap_or_else(PoisonError::into_inner).get_or_insert(problem.reason);
+        self.unusable.lock().unwrap_or_else(PoisonError::into_inner)
+            .get_or_insert_with(|| (problem.reason, self.clock.map(|now| now())));
     }
 
     pub fn unusable(&self) -> bool {
         self.unusable.lock().unwrap_or_else(PoisonError::into_inner).is_some()
     }
 
+    pub fn unusable_reason(&self) -> Option<String> {
+        self.unusable.lock().unwrap_or_else(PoisonError::into_inner)
+            .as_ref().map(|(reason, _)| reason.clone())
+    }
+
     pub fn said(&self) -> Option<String> {
-        if let Some(reason) = self.unusable.lock().unwrap_or_else(PoisonError::into_inner).as_ref() {
+        if let Some(reason) = self.unusable_reason() {
             return Some(Unusable::new(reason).to_string());
         }
         self.unread.lock().unwrap_or_else(PoisonError::into_inner).as_ref().map(|e| {
