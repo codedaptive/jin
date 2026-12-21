@@ -20,6 +20,7 @@ mod missing_env;
 mod missing_env_tests;
 mod claimed;
 mod current_declared;
+mod decide;
 mod declaration;
 mod declaration_edits;
 mod declared;
