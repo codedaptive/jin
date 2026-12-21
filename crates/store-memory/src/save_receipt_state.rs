@@ -17,6 +17,7 @@ pub(super) fn save_receipt_state(state: &mut State, receipt: &Receipt) -> Result
     if !state.receipts.iter().any(|(key, _)| *key == id) {
         state.receipt_envs.remove(&id);
         state.receipt_digests.remove(&id);
+        state.receipt_commits.retain(|(saved, _)| saved != &id);
         state.receipts.push((id.clone(), receipt.clone()));
     }
     Ok(id)

@@ -37,10 +37,13 @@ impl Database {
                     &all_eq("receipt_caller_env", &[("receipt", &id), ("name", CONFIG_DIGEST)]),
                 ).map_err(Db::kit)?;
             }
+            let found = store.query("receipts", Some(&eq("receipts", "id", &id)), &[], Some(1), None).map_err(Db::kit)?;
+            if found.is_empty() {
+                store.delete("receipt_commits", &eq("receipt_commits", "receipt", &id)).map_err(Db::kit)?;
+            }
             if let Some(commit) = commit {
                 super::write_receipt_commit::write_receipt_commit(store, &id, &receipt.node, &receipt.level, commit)?;
             }
-            let found = store.query("receipts", Some(&eq("receipts", "id", &id)), &[], Some(1), None).map_err(Db::kit)?;
             if let Some(row) = found.first() {
                 let tests_held = decodes(&receipt.tests, serde_json::from_str(&text_of(row, "tests")));
                 if !tests_held || !decodes(&receipt.children, serde_json::from_str(&text_of(row, "children"))) {

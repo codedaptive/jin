@@ -18,9 +18,14 @@ impl Database {
             };
             let mut result = Vec::new();
             let mut committed = HashSet::new();
+            let receipts: HashSet<_> = scoped("receipts", &["id"])?
+                .iter().map(|row| text_of(row, "id")).collect();
             let commits = if self.1 >= CALLER_ENV { scoped("receipt_commits", &["receipt", "commit_id"])? } else { Vec::new() };
             for row in commits {
                 let id = text_of(&row, "receipt");
+                if !receipts.contains(&id) {
+                    continue;
+                }
                 committed.insert(id.clone());
                 result.push((id, Some(text_of(&row, "commit_id"))));
             }
