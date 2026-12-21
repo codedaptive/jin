@@ -50,6 +50,7 @@ prove_skipped! {
     skipped_outcome: ("skipped", "", "", 0),
     legacy_skip_error: ("error", "the runner did not run exactly one test: 1 skipped in 0.01s", "============================== 1 skipped in 0.01s ==============================", 0),
     lone_skip_without_timing: ("error", "the runner did not run exactly one test: 1 skipped", "the runner did not run exactly one test: 1 skipped", 0),
+    skip_in_why_beside_a_pass_in_output: ("error", "the runner did not run exactly one test: 1 skipped in 0.01s", "============================== 1 passed in 0.02s ==============================", 0),
     genuine_error: ("error", "boom", "", 1),
     mixed_error_and_skip: ("error", "the runner did not run exactly one test: 1 error, 1 skipped in 0.01s", "============================== 1 error, 1 skipped in 0.01s ==============================", 1),
 }

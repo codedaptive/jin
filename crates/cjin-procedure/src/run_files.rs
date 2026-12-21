@@ -36,7 +36,7 @@ impl Run<'_> {
             let case = unit[0];
             let runner = config.runner(&case.runner).ok_or_else(|| format!("no runner {}", case.runner))?;
             let claim = |run: &mut cjin_runner::TestRun, case: &TestCase| {
-                if cjin_store::decided_outcome(&run.outcome, &format!("{}\n{}", run.why, run.output)) == cjin_store::SKIPPED {
+                if [&run.why, &run.output].into_iter().any(|text| cjin_store::decided_outcome(&run.outcome, text) == cjin_store::SKIPPED) {
                     run.outcome = cjin_store::SKIPPED.into();
                 } else if run.outcome == "fail" && ignored.contains(&case.id) {
                     run.outcome = "error".into();
