@@ -1,7 +1,7 @@
 use super::feedback_of::ran_feedback;
 use super::bound::Bound;
 use super::ProveArgs;
-use crate::context::{load_config, open_context_with, package_roots, Context};
+use crate::context::{listing_end, load_config, open_context_with, package_roots, Context};
 use crate::missing_reads::MissingReads;
 use crate::store_call::StoreCall;
 use crate::tool_fault::tool_fault;
@@ -54,7 +54,8 @@ fn prove_inner(args: &ProveArgs, bound: &Bound, report: &mut Report) -> Result<(
         Some(base) => base.clone(),
         None => super::default_base::default_base(&repo.top)?,
     };
-    let config = package_roots(&repo.top, config)?;
+    let end = listing_end(&config);
+    let config = package_roots(&repo.top, config, end)?;
     let ctx = open_context_with(!args.plan, Some(config))?;
     let call = StoreCall::new(crate::store_call::CallKind::RunsTests);
     with_store(&ctx, if args.plan { OpenMode::ReadOnly } else { OpenMode::Write }, &call, OnUnusable::Refuse, &mut |store| {
@@ -79,7 +80,7 @@ fn prove_with(
     let clock = move || bound.started.elapsed();
     let bounded = cjin_procedure::BoundedRows::new(&ctx.evaluator, &clock, cjin_procedure::CHECK_BUDGET);
     let runners = crate::runners::Runners::new(ctx, &bounded, &reads, &events, Some(&ting), args.jobs, args.plan)
-        .with_base(if args.plan { None } else { cjin_runner::commit_of(&ctx.repo.top, &base) });
+        .with_base(if args.plan { None } else { cjin_runner::commit_of(&ctx.repo.top, &base, None) });
     let ready = |need| bound.ready(need);
     let fits = |need| bound.fits(need);
     let say = |line: &str| {
