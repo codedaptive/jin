@@ -84,7 +84,8 @@ fn gone_case(file: &str, test: &str, swift: bool) {
     let (report, result) = repo.prove("zut", Some("a"), false, false);
     result.unwrap();
     assert!(report.findings.iter().any(|line| line.starts_with(&format!("dropped {test}:"))), "{}", report.text());
-    assert_ne!(report.exit, 4, "{}", report.text());
+    assert_eq!(report.exit, 0, "{}", report.text());
+    assert!(!ran(&report).contains(&test.to_string()), "{}", report.text());
     assert!(!report.faults.iter().any(|fault| fault.reason == "internal"), "{}", report.text());
     assert!(!report.findings.iter().any(|line| line.contains("ended neither run nor answered")), "{}", report.text());
 }
@@ -101,14 +102,15 @@ gone_rows! {
 }
 
 #[test]
-fn a_stopped_run_owes_nothing() {
+fn a_stop_after_a_test_is_owed_owes_nothing() {
     let mut repo = Repo::new();
-    repo.edit("b/src.py", "2");
-    repo.stopping.push("py:b".into());
-    let (report, result) = repo.prove("zut", None, false, false);
+    repo.edit("a/src.py", "2");
+    repo.stopping.push("prepare".into());
+    let (report, result) = repo.prove("zut", Some("a"), false, false);
     result.unwrap();
     assert!(report.stopped, "{}", report.text());
-    assert!(!ran(&report).contains(&id("b/test_b.py")), "{}", report.text());
+    assert_eq!(report.exit, 5, "{}", report.text());
+    assert!(!ran(&report).contains(&id("a/test_one.py")), "{}", report.text());
     assert!(!report.faults.iter().any(|fault| fault.reason == "internal"), "{}", report.text());
     assert!(!report.findings.iter().any(|line| line.contains("ended neither run nor answered")), "{}", report.text());
 }

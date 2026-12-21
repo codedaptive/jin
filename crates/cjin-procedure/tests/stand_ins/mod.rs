@@ -581,6 +581,9 @@ impl Runners for Fakes<'_> {
 
     fn prepare(&self, _: &[(TestCase, Vec<String>)], jobs: usize) -> Result<BTreeSet<String>, String> {
         self.prepared.lock().unwrap().push(jobs);
+        if self.stopping.iter().any(|stop| stop == "prepare") {
+            return Err(cjin_runner::told_to_stop("the build"));
+        }
         Ok(BTreeSet::new())
     }
 }
