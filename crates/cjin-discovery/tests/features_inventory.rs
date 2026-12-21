@@ -7,11 +7,11 @@ use runner_fake::Fake;
 use store_memory::Memory;
 
 #[test]
-fn matching_inventory_requires_recorded_features() {
-    for (source, map, expected) in [("missing", None, false), ("recorded", Some(Default::default()), true)] {
+fn matching_inventory_matches_with_or_without_a_recorded_map() {
+    for (source, map) in [("missing", None), ("recorded", Some(Default::default()))] {
         let db = Memory::default();
         db.save_inventory_needing(source, "k", &[Row::new(WT, "a", "1")], &[], &[], map.as_ref()).unwrap();
-        assert_eq!(matching_inventory(&db, source, &|r| r.hash.clone()).unwrap().is_some(), expected, "{source}");
+        assert!(matching_inventory(&db, source, &|r| r.hash.clone()).unwrap().is_some(), "matching rows, {source} map");
     }
 }
 

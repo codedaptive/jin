@@ -10,7 +10,7 @@ use store_memory::Memory;
 fn empty_and_stale_inventories_cannot_answer() {
     let db = Memory::default();
     db.save_inventory("r:p", "empty", &[], &["r:bad".into()], &[]).unwrap();
-    db.save_inventory_needing("r:p", "old", &[Row::new(WT, "p", "1")], &[], &[], Some(&Default::default())).unwrap();
+    db.save_inventory("r:p", "old", &[Row::new(WT, "p", "1")], &[], &[]).unwrap();
     assert!(matching_inventory(&db, "r:p", &|_| "2".into()).unwrap().is_none());
     assert_eq!(matching_inventory(&db, "r:p", &|_| "1".into()).unwrap().unwrap().key, "old");
 }

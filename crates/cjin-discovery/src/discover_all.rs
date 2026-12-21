@@ -3,7 +3,7 @@ use crate::{unlisted_at_bound::unlisted_at_bound, unreached_roots::unreached_roo
 use cjin_cases::{RunnerConfig, TestCase};
 use cjin_rows::{registration_key, Row};
 use cjin_runner::{ListingError, Runner};
-use cjin_store::Store;
+use cjin_store::{Store, StoredInventory};
 
 pub fn discover_all<'a>(
     configs: &[RunnerConfig],
@@ -23,7 +23,7 @@ pub fn discover_all<'a>(
     for runner in configs {
         for root in runner.roots.iter().map(|r| &r.path) {
             let source = format!("{}:{root}", runner.name);
-            let matching = matching_inventory(db, &source, current)?;
+            let matching = matching_inventory(db, &source, current)?.filter(|inv| inv.needs_features.is_some());
             if matching.is_none() && runner.kind == "cargo" {
                 to_build.push(root.clone());
             }
@@ -38,11 +38,11 @@ pub fn discover_all<'a>(
             let source = format!("{}:{root}", runner.name);
             refused.visited.push(source.clone());
             let (ids, excluded) = match found_stored.remove(&source).flatten() {
-                Some(inventory) => {
-                    refused.needs_features_folders.extend(inventory.needs_features.unwrap_or_default());
-                    (inventory.tests, inventory.ignored)
+                Some(StoredInventory { tests, ignored, needs_features: Some(map), .. }) => {
+                    refused.needs_features_folders.extend(map);
+                    (tests, ignored)
                 }
-                None => {
+                _ => {
                     let unlisted = || std::iter::once(source.clone())
                         .chain(unreached_roots(configs, &found_stored)).collect::<Vec<_>>();
                     let told = cjin_runner::stop_requested();
