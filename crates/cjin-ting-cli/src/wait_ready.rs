@@ -1,4 +1,4 @@
-use crate::{CliTing, PAUSE};
+use crate::{pause_before_ask::pause_before_ask, CliTing};
 use cjin_ting::{NotReady, NotYetWhy};
 use std::process::Child;
 use std::time::Instant;
@@ -23,20 +23,17 @@ impl CliTing {
         loop {
             let state = match self.status(Some(end)) {
                 Ok(()) => return Ok(()),
-                Err(silent @ (NotReady::Silent(_) | NotReady::NotYet(NotYetWhy::Silent(_))))
-                    if Instant::now() >= end => return Err(last.unwrap_or(silent)),
                 Err(stale @ NotReady::Stale(_)) => {
                     self.ensure_sync(sync).map_err(|e| NotReady::from_error(e, self.ready_bound))?;
                     stale
                 }
-                Err(pending @ NotReady::NotYet(NotYetWhy::Building | NotYetWhy::Queued(_))) => pending,
+                Err(silent @ (NotReady::Silent(_) | NotReady::NotYet(NotYetWhy::Silent(_)))) => {
+                    last.take().unwrap_or(silent)
+                }
+                Err(pending @ NotReady::NotYet(_)) => pending,
                 Err(error) => return Err(error),
             };
-            if Instant::now() + PAUSE >= end || cjin_runner::stop_requested() {
-                return Err(state);
-            }
-            std::thread::sleep(PAUSE.min(end.saturating_duration_since(Instant::now())));
-            if Instant::now() >= end || cjin_runner::stop_requested() {
+            if !pause_before_ask(end) {
                 return Err(state);
             }
             last = Some(state);

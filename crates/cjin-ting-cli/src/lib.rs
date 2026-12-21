@@ -16,6 +16,7 @@ mod parse_reach;
 mod parse_status;
 mod parse_tests;
 mod path_globs;
+mod pause_before_ask;
 mod poll_checkpoint;
 mod preview;
 mod refuse_after_stop;
