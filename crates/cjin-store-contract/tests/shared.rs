@@ -23,6 +23,33 @@ fn pruning_removes_unlinked_sets_and_members_including_replaced_sets() {
 }
 
 #[test]
+fn inventory_keeps_its_needs_features_map() {
+    both(|db| {
+        let cases = [
+            ("map", Some([("kit::seams".into(), "kit/tests".into()), ("app::slow".into(), "app/tests/slow".into())].into()),
+                Some([("kit::seams".into(), "kit/tests".into()), ("app::slow".into(), "app/tests/slow".into())].into()), false),
+            ("empty", Some(std::collections::BTreeMap::new()), Some(std::collections::BTreeMap::new()), false),
+            ("none", None, None, false),
+            ("plain", None, None, true),
+        ];
+        for (key, input, expected, plain) in cases {
+            if plain {
+                db.save_inventory("src", key, &[Row::new(WT, "file", key)], &["a".into()], &["skip".into()]).unwrap();
+            } else {
+                db.save_inventory_needing("src", key, &[Row::new(WT, "file", key)], &["a".into()], &["skip".into()], input.as_ref()).unwrap();
+            }
+            let inventories = db.inventories_of("src").unwrap();
+            let inventory = inventories.iter().find(|inventory| inventory.key == key).unwrap();
+            assert_eq!(inventory.needs_features, expected, "{key}");
+            if key == "map" {
+                assert_eq!(inventory.tests, ["a"], "{key}");
+                assert_eq!(inventory.ignored, ["skip"], "{key}");
+            }
+        }
+    });
+}
+
+#[test]
 fn replacing_an_inventory_removes_its_unlinked_set_and_members() {
     let dir = tempfile::tempdir().unwrap();
     let db = open_store(dir.path(), "proof", Write).unwrap();
@@ -160,6 +187,7 @@ fn a_recorded_version_one_store_keeps_results_and_reverse_lookups_after_upgrade(
     for mode in [ReadOnly, Write, ReadOnly] {
         let db = open_store(dir.path(), "proof", mode).unwrap();
         assert_eq!(db.inventories_of("py").unwrap()[0].rows, rows);
+        assert_eq!(db.inventories_of("py").unwrap()[0].needs_features, None);
         assert_eq!(db.rows_of("a", "old").unwrap(), rows);
         assert_eq!(db.observations_of(&["a".into()]).unwrap()[&("a".into(), "old".into())][0].id, "result");
         assert_eq!(db.output_for("result").unwrap().unwrap(), "original");
