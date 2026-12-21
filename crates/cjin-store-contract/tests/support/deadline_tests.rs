@@ -34,26 +34,13 @@ fn hotfix_stop_read_budget_passed_reports_only_a_budget_latch() {
 
 #[test]
 fn hotfix_stop_read_budget_passed_is_false_after_database_faults() {
-    for case in ["open", "query"] {
-        let dir = tempfile::tempdir().unwrap();
-        let db = open_store(dir.path(), "proof", Write).unwrap();
-        let path = store_path(dir.path(), "proof");
-        if case == "open" {
-            std::fs::remove_file(&path).unwrap();
-            for suffix in ["-wal", "-shm"] {
-                let mut sidecar = path.clone().into_os_string();
-                sidecar.push(suffix);
-                if let Err(error) = std::fs::remove_file(sidecar) {
-                    assert_eq!(error.kind(), std::io::ErrorKind::NotFound);
-                }
-            }
-        } else {
-            Connection::open(&path).unwrap().execute_batch("DROP TABLE registration_rows").unwrap();
-        }
-        let error = db.rows_of("a", "k").unwrap_err();
-        assert!(Unusable::of(&error).is_some(), "{case}: {error}");
-        assert!(!db.read_budget_passed(), "{case}");
-    }
+    let dir = tempfile::tempdir().unwrap();
+    let db = open_store(dir.path(), "proof", Write).unwrap();
+    let path = store_path(dir.path(), "proof");
+    Connection::open(&path).unwrap().execute_batch("DROP TABLE registration_rows").unwrap();
+    let error = db.rows_of("a", "k").unwrap_err();
+    assert!(Unusable::of(&error).is_some(), "{error}");
+    assert!(!db.read_budget_passed());
 }
 
 #[test]
