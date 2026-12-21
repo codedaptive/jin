@@ -44,14 +44,9 @@ fn fixture(root: &Path) -> (PathBuf, PathBuf, PathBuf, String) {
     (a, b, state, sha)
 }
 
-fn rerun_with_cargo(test: &str) -> bool {
-    if std::env::var_os("CARGO").is_some_and(|cargo| cargo == env!("CARGO")) { return false; }
-    let out = Command::new(std::env::current_exe().unwrap()).args(["--exact", test])
-        .env("CARGO", env!("CARGO")).output().unwrap();
-    assert!(out.status.success(), "{out:?}");
-    assert!(String::from_utf8_lossy(&out.stdout).contains("1 passed"), "{out:?}");
-    true
-}
+#[path = "support/rerun_with_cargo.rs"]
+mod rerun_with_cargo;
+use rerun_with_cargo::rerun_with_cargo;
 
 fn build(top: &Path, state: &Path, sha: Option<&str>, store: Option<&Memory>) -> (Vec<String>, Vec<cjin_rows::Row>) {
     build_before_finish(top, state, sha, store, |_| {})

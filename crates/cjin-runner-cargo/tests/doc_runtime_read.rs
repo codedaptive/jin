@@ -9,6 +9,10 @@ use cjin_rows::WT;
 use std::{collections::BTreeSet, fs, path::Path, process::Command};
 use store_memory::Memory;
 
+#[path = "support/rerun_with_cargo.rs"]
+mod rerun_with_cargo;
+use rerun_with_cargo::rerun_with_cargo;
+
 fn git(top: &Path, args: &[&str]) {
     let output = Command::new("git").arg("-C").arg(top).args(args)
         .env("GIT_AUTHOR_NAME", "Fixture").env("GIT_AUTHOR_EMAIL", "fixture@example.invalid")
@@ -19,6 +23,7 @@ fn git(top: &Path, args: &[&str]) {
 
 #[test]
 fn doc_test_records_a_runtime_file_read_as_a_worktree_input() {
+    if rerun_with_cargo("doc_test_records_a_runtime_file_read_as_a_worktree_input") { return; }
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().canonicalize().unwrap();
     let top = root.join("repo");
