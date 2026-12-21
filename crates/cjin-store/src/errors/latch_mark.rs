@@ -1,4 +1,4 @@
-use super::{latch::Kind, Latch, Unusable};
+use super::{latch_kind::Kind, Latch, Unusable};
 
 impl Latch {
     pub fn mark(&self, fault: Unusable) -> Unusable {

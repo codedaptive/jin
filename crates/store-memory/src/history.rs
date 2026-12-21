@@ -55,8 +55,10 @@ impl History for Memory {
         true
     }
     fn prune_after_stop(&self, request: &Prune) -> Result<(), String> {
-        let Some(live) = &request.live else { return Ok(()) };
-        self.access_after_stop("prune", |state| prune_live(state, request, live))
+        self.access_after_stop("prune", |state| match &request.live {
+            Some(live) => prune_live(state, request, live),
+            None => Ok(()),
+        })
     }
     fn unclosed_calls(&self) -> Result<Vec<OpenCall>, String> {
         self.access("unclosed_calls", true, |state| {

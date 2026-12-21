@@ -90,6 +90,8 @@ fn hotfix_stop_prune_after_stop_preserves_budget_latch_and_prunes() {
         assert_eq!(store.output_for(&id).unwrap().as_deref(), Some("log"));
         deadline.spend(start);
         assert!(Unusable::of(&store.rows_of("a", "k1").unwrap_err()).is_some());
+        assert_eq!(store.prune_after_stop(&cjin_store::Prune { versions: vec![], live: None }), Ok(()));
+        assert!(store.read_budget_passed());
         assert_eq!(store.prune_after_stop(&support::prune()), Ok(()));
         assert!(store.read_budget_passed());
         assert!(store.read_window(hour));
@@ -99,6 +101,7 @@ fn hotfix_stop_prune_after_stop_preserves_budget_latch_and_prunes() {
         store.start_call(1, 1).unwrap();
         let error = store.rows_of("a", "k").unwrap_err();
         assert!(Unusable::of(&error).is_some());
+        assert_eq!(store.prune_after_stop(&cjin_store::Prune { versions: vec![], live: None }).unwrap_err(), error);
         assert_eq!(store.prune_after_stop(&support::prune()).unwrap_err(), error);
         assert_eq!(store.rows_of("a", "k").unwrap_err(), error);
     });

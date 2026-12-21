@@ -1,4 +1,4 @@
-use super::{latch::Kind, Latch};
+use super::{latch_kind::Kind, Latch};
 
 impl Latch {
     pub fn lift_budget(&self) -> bool {

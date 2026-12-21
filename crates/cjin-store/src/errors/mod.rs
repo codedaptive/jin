@@ -7,6 +7,7 @@ mod deadline_window;
 mod latch;
 mod latch_budget_only;
 mod latch_held;
+mod latch_kind;
 mod latch_lift_budget;
 mod latch_lock;
 mod latch_mark;

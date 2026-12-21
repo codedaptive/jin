@@ -24,9 +24,9 @@ impl History for Database {
     }
     fn read_budget_passed(&self) -> bool { self.3.budget_only() }
     fn read_window(&self, total: std::time::Duration) -> bool {
-        if !self.3.budget_only() { return false; }
+        if !self.3.lift_budget() { return false; }
         self.deadline().window(total);
-        self.3.lift_budget()
+        true
     }
 
     fn unclosed_calls(&self) -> Result<Vec<OpenCall>, String> {

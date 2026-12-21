@@ -1,4 +1,4 @@
-use super::{latch::Kind, Latch, Unusable};
+use super::{latch_kind::Kind, Latch, Unusable};
 use std::sync::MutexGuard;
 
 impl Latch {

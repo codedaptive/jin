@@ -1,11 +1,5 @@
-use super::Unusable;
+use super::{latch_kind::Kind, Unusable};
 use std::sync::Mutex;
-
-#[derive(Debug)]
-pub(super) enum Kind {
-    Fault,
-    Budget,
-}
 
 #[derive(Debug, Default)]
 pub struct Latch {
