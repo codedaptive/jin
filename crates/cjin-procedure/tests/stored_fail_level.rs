@@ -65,6 +65,21 @@ fn a_stored_fail_pick_the_listing_places_in_a_higher_level_file_does_not_run() {
 }
 
 #[test]
+fn a_rit_test_with_stored_reads_is_not_picked_at_zit_when_its_location_is_lost() {
+    let mut repo = repo(false);
+    repo.reads.insert(HIGH.into(), vec!["a/src.py".into()]);
+    let (rit, proved) = repo.prove("rit", None, false, true);
+    proved.unwrap();
+    assert!(ran(&rit).contains(&HIGH.to_string()), "{}", rit.text());
+    repo.inline.insert(HIGH.into(), FOLDER.into());
+    repo.edit("a/src.py", "2");
+    let (zit, proved) = repo.prove("zit", Some("a"), false, false);
+    proved.unwrap();
+    assert!(!ran(&zit).contains(&HIGH.to_string()), "{}", zit.text());
+    zit_receipt(&repo, true, &zit.text());
+}
+
+#[test]
 fn a_zit_test_stored_fail_still_answers_at_zit() {
     let mut repo = repo(false);
     repo.outcomes.insert(LOW.into(), "fail".into());

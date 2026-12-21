@@ -1,6 +1,6 @@
 use crate::builds_from_once::BuildsFromOnce;
+use crate::local_owner::local_owner;
 use crate::scope::{Changed, Scope};
-use crate::write::owner_file;
 use crate::World;
 use cjin_cases::TestCase;
 use cjin_nodes::ROOT;
@@ -127,29 +127,14 @@ pub(crate) fn select(world: &World, scope: &Scope, id: &str, level: &str, change
         found.extend(built.into_iter().filter(|(test, key, _)| latest.get(test).and_then(|n| n.usable()).is_none_or(|k| k == key)).map(|(t, _, why)| (t, why, None)));
     }
     found.extend(crate::env_changed::env_changed(world, changed)?.into_iter().map(|(test, why)| (test, why, None)));
-    let mut owners = BTreeMap::new();
+    let owners = local_owner(world, scope, id, level, found.iter().map(|(test, _, _)| test.as_str()).collect())?;
     for (test, why, deletion) in found {
-        if !owners.contains_key(&test) {
-            owners.insert(test.clone(), local_owner(world, scope, id, level, &test)?);
-        }
-        let Some(owner) = owners[&test].as_deref() else { continue };
-        if deletion == Some(owner) {
-            continue;
-        }
-        if include || !ignored.contains(&test) {
+        let Some(owner) = owners.get(&test) else { continue };
+        if deletion != Some(owner.as_str()) && (include || !ignored.contains(&test)) {
             Selection::add(&mut picked.ids, &test, why);
         }
     }
     Ok(picked)
-}
-
-fn local_owner(world: &World, scope: &Scope, id: &str, level: &str, test: &str) -> Result<Option<String>, String> {
-    let case = world.config.runners.iter().find_map(|runner| TestCase::parse(test, runner));
-    if !case.is_some_and(|case| scope.near(id, &case)) {
-        return Ok(None);
-    }
-    Ok(owner_file(world, test)?.filter(|f| scope.owns(id, level, f)
-        || scope.owns_product(id, level, f) || scope.runs_undeclared(id, level, f)))
 }
 
 fn members(world: &World, built: Vec<(String, String, String)>, files: &[&String], once: &BuildsFromOnce)
