@@ -1,8 +1,7 @@
-//! Prepare a run's identity, observation and log together.
 use super::{inputs::Inputs, predicates::*};
 use ccsrv_db::persistence_kit::RowStore;
 use ccsrv_db::{int_of, Db, DbError};
-use cjin_store::SavedRun;
+use cjin_store::{cut_output, SavedRun, SKIPPED};
 
 pub(super) struct Record {
     test: String,
@@ -15,7 +14,6 @@ pub(super) struct Record {
 }
 
 impl Record {
-    /// Preserve the full failure and the last 64 Ki characters of a successful run.
     pub fn prepare(run: &SavedRun, id: &str, inputs: &mut Inputs) -> Result<Self, String> {
         inputs.link("test", run.test, run.key, run.rows)?;
         if let Some((name, hash, members)) = run.group {
@@ -23,16 +21,13 @@ impl Record {
         }
         let time = now_ms();
         let identity = [("test", run.test), ("key", run.key)];
+        let Ok(skipped) = cjin_rows::skip(run.outcome, || Ok::<_, std::convert::Infallible>([run.output]));
+        let outcome = if skipped { SKIPPED } else { run.outcome };
         let observation = values(
-            &[("id", id), identity[0], identity[1], ("outcome", run.outcome), ("caller", run.caller)],
+            &[("id", id), identity[0], identity[1], ("outcome", outcome), ("caller", run.caller)],
             &[("forgotten", 0), ("time", time)],
         );
-        let kept = if run.outcome == "pass" {
-            run.output.char_indices().rev().nth(64 * 1024 - 1).map_or(run.output, |(i, _)| &run.output[i..])
-        } else {
-            run.output
-        };
-        let output = values(&[("id", id), ("text", kept)], &[]);
+        let output = values(&[("id", id), ("text", &cut_output(run.output))], &[]);
         Ok(Self {
             test: run.test.to_string(), key: run.key.to_string(), platform: run.platform.to_string(), duration_ms: run.duration_ms,
             time, observation, output,

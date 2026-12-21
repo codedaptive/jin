@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 pub(super) fn prune(
     store: &dyn RowStore, test: &str, current: &BTreeMap<String, i64>,
-    folders: &BTreeSet<String>, commits: &BTreeSet<String>, limit: usize,
+    folders: &BTreeSet<String>, commits: &BTreeSet<String>, limit: usize, tally: &mut super::tally::Tally,
 ) -> Result<bool, DbError> {
     let which = eq("registrations", "test", test);
     let codes: Vec<_> = store.query("registrations", Some(&which), &[], None, None).map_err(Db::kit)?
@@ -38,8 +38,9 @@ pub(super) fn prune(
     }
     let ids: Vec<_> = removed.iter().map(String::as_str).collect();
     for chunk in ids.chunks(CHUNK) {
-        for table in ["observations", "outputs"] {
-            store.delete(table, &among(table, "id", chunk)).map_err(Db::kit)?;
+        for (table, count) in [("observations", &mut tally.results), ("outputs", &mut tally.outputs)] {
+            let deleted = store.delete(table, &among(table, "id", chunk)).map_err(Db::kit)?;
+            *count += u64::try_from(deleted).map_err(|e| DbError::Backend(e.to_string()))?;
         }
         let which = StoragePredicate::And(vec![eq("holds", "what", "result"), among("holds", "id", chunk)]);
         store.delete("holds", &which).map_err(Db::kit)?;

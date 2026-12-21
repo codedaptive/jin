@@ -33,14 +33,13 @@ impl Observations for Database {
                 let candidates = unforgotten(batch, StoragePredicate::Neq(
                     Column::new("observations", "outcome"), TypedValue::Text("pass".into()),
                 ));
-                let rows = store.query("observations", Some(&candidates), &[], None, None).map_err(Db::kit)?;
+                let rows = store.query_projected("observations", &["test", "outcome"], Some(&candidates), &[], None, None)
+                    .map_err(Db::kit)?;
                 for row in &rows {
-                    if !cjin_rows::skip(&text_of(row, "outcome"), || {
-                        output_of(store, &text_of(row, "id")).map(|r| r.unwrap_or_default())
-                    })? {
-                        found.insert(text_of(row, "test"));
-                    } else {
+                    if text_of(row, "outcome") == SKIPPED {
                         pending.insert(text_of(row, "test"));
+                    } else {
+                        found.insert(text_of(row, "test"));
                     }
                 }
             }

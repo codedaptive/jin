@@ -27,9 +27,12 @@ impl Database {
             }).map_err(|e| self.failure(call, e))?;
             let mut inputs = Inputs { start, positions, added: vec![], sets: HashMap::new(), links: vec![], groups: HashSet::new() };
             let prepared = prepare(&mut inputs)?;
-            let Inputs { added, sets, links, .. } = inputs;
+            let Inputs { added, sets, links, positions, .. } = inputs;
             let committed = self.write(call, |store| {
                 if !added.is_empty() && next_position(store)? != start {
+                    return Ok(false);
+                }
+                if !super::positions_hold::positions_hold(store, start, &positions, &sets)? {
                     return Ok(false);
                 }
                 for (offset, row) in added.iter().enumerate() {
