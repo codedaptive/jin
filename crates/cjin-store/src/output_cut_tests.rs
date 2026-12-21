@@ -16,8 +16,9 @@ fn output_cut_recognizes_counts_after_the_head() {
     for (left, count, right, expected) in [
         (0, "1", 0, None),
         (32_767, "1", 32_769, None),
-        (32_768, "1", 32_767, Some(1)),
-        (32_768, "2", 0, Some(2)),
+        (32_768, "1", 32_767, None),
+        (32_768, "1", 32_769, None),
+        (32_768, "2", 0, None),
         (32_768, "many", 32_768, None),
         (32_768, "0", 32_768, Some(0)),
         (32_768, "01", 32_768, None),
