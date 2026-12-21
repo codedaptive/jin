@@ -1,22 +1,26 @@
-use super::{group_keys::group_keys, selected, sweep, Key, State};
+use super::{group_keys::group_keys, selected, sweep, sweep_history::sweep_history, Key, State};
 use cjin_store::{StoredResult, to_remove};
 use std::collections::{BTreeMap, BTreeSet};
 
-pub(super) fn prune(state: &mut State, current: &BTreeMap<String, i64>, live: &BTreeSet<String>) {
+pub(super) fn prune(state: &mut State, current: &BTreeMap<String, i64>, live: &BTreeSet<String>) -> (u64, u64) {
     let held = state.receipts.iter().flat_map(|(_, receipt)| &receipt.tests)
         .map(|test| test.result.clone()).collect();
     let tests: BTreeSet<_> = state.index.keys().map(|(test, _)| test.clone()).collect();
     let mut groups = Vec::new();
+    let mut removed = 0;
     for test in tests {
-        prune_test(state, &test, current, &held, live, &mut groups);
+        removed += prune_test(state, &test, current, &held, live, &mut groups);
     }
+    state.programs.retain(|test, _| selected(&state.index, Some(std::slice::from_ref(test))).next().is_some());
     sweep::sweep(state, groups);
+    sweep_history(state);
+    (removed, removed)
 }
 
 fn prune_test(
     state: &mut State, test: &String, current: &BTreeMap<String, i64>,
     held: &BTreeSet<String>, live: &BTreeSet<String>, groups: &mut Vec<Key>,
-) {
+) -> u64 {
     let target = Some(std::slice::from_ref(test));
     let codes: Vec<_> = selected(&state.index, target)
         .map(|((_, key), (_, time))| (key.clone(), *time))
@@ -32,10 +36,15 @@ fn prune_test(
             .find(|(obs, ..)| obs.id == id)
             .map(|(_, _, output, ..)| output.clone())))
     });
+    let mut count = 0;
     for (_, runs) in state.runs.range_mut((test.clone(), String::new())..)
         .take_while(|((name, _), _)| name == test)
     {
-        runs.retain(|(obs, ..)| !removed.contains(&obs.id));
+        runs.retain(|(obs, ..)| {
+            let discard = removed.contains(&obs.id);
+            count += u64::from(discard);
+            !discard
+        });
     }
     for code in unused {
         let key = (test.clone(), code);
@@ -45,4 +54,5 @@ fn prune_test(
             groups.extend(group_keys(&rows));
         }
     }
+    count
 }

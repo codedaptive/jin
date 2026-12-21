@@ -5,14 +5,19 @@ mod execute;
 mod group_keys;
 mod history;
 mod inventories;
+mod live_ids;
 mod observation_of;
 mod prune;
+mod prune_all;
 mod prune_receipts;
 mod receipts;
 mod save_receipt_state;
 mod registrations;
 mod replaced;
 mod sweep;
+mod sweep_history;
+#[cfg(test)]
+mod sweep_history_tests;
 mod version;
 mod deadline;
 mod with_deadline;
@@ -45,8 +50,8 @@ struct State {
     inventories: BTreeMap<Key, StoredInventory>,
     faults: Faults,
     pending: PendingTests,
-    findings: Vec<(String, String, Option<Vec<String>>)>,
-    invocations: Vec<(String, String, String, i64, i64, i64, i64, i64)>,
+    findings: Vec<(String, String, Option<Vec<String>>, i64)>,
+    invocations: Vec<(i64, String, String, String, i64, i64, i64, i64, i64)>,
 }
 #[derive(Clone)]
 pub struct Memory(Arc<Mutex<State>>, Deadline, Arc<Latch>);
@@ -89,9 +94,8 @@ impl Observations for Memory {
         self.access("unsettled_among", true, |state| {
             let among = |test: &str| prefixes.iter().any(|prefix| test.starts_with(prefix.as_str()));
             Ok(state.runs.iter().filter(|((test, _), records)| {
-                among(test) && records.iter().any(|(obs, forgotten, output, ..)| {
-                    let Ok(skipped) = cjin_rows::skip(&obs.outcome, || Ok::<_, std::convert::Infallible>([output]));
-                    !forgotten && obs.outcome != "pass" && !skipped
+                among(test) && records.iter().any(|(obs, forgotten, ..)| {
+                    !forgotten && !matches!(obs.outcome.as_str(), "pass" | SKIPPED)
                 })
             }).map(|((test, _), _)| test.clone()).collect())
         })

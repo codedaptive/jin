@@ -2,14 +2,7 @@ use super::*;
 
 fn prune_live(state: &mut State, request: &Prune, live: &Live) -> Result<(), String> {
     let current = request.versions.iter().filter_map(|(runner, tools)| state.version(runner, tools)).collect();
-    let mut results = BTreeSet::new();
-    let mut receipts = BTreeSet::new();
-    for holder in live.folders.iter().filter_map(|path| state.folders.get(path))
-        .chain(live.commits.iter().filter_map(|commit| state.commits.get(commit)))
-    {
-        results.extend(holder.results.iter().cloned());
-        receipts.extend(holder.receipts.iter().cloned());
-    }
+    let (results, receipts) = live_ids::live_ids(state, live);
     prune_receipts::prune_receipts(state, &receipts);
     prune::prune(state, &current, &results);
     Ok(())
@@ -42,6 +35,9 @@ impl History for Memory {
     fn prune(&self, request: &Prune) -> Result<(), String> {
         let Some(live) = &request.live else { return Ok(()) };
         self.access("prune", false, |state| prune_live(state, request, live))
+    }
+    fn prune_all(&self, prune: &Prune) -> Result<Pruned, String> {
+        self.access("prune_all", false, |state| prune_all::prune_all(state, prune))
     }
     fn read_budget_passed(&self) -> bool {
         self.2.budget_only()
@@ -85,7 +81,7 @@ impl History for Memory {
     fn update_faults(&self, completed: &[&str], faults: &Faults) -> Result<Faults, String> {
         self.access("update_faults", false, |state| {
             let previous = state.faults.clone();
-            state.findings.retain(|(kind, _, tests)| {
+            state.findings.retain(|(kind, _, tests, _)| {
                 let Some([test]) = tests.as_deref() else { return true };
                 kind != REPEATED_FAULT || (!completed.contains(&test.as_str())
                     && (!faults.contains_key(test) || previous.get(test) == faults.get(test)))
@@ -100,12 +96,13 @@ impl History for Memory {
     fn save_findings(&self, findings: &[Finding]) -> Result<(), String> {
         self.access("save_findings", false, |state| {
             for finding in findings {
+                state.seq += 1;
                 match finding {
                     Finding::Feedback { kind, tests, message } => {
-                        state.findings.retain(|(k, _, t)| k != kind || t.as_deref() != Some(*tests));
-                        state.findings.push(((*kind).into(), message.clone(), Some(tests.to_vec())));
+                        state.findings.retain(|(k, _, t, _)| k != kind || t.as_deref() != Some(*tests));
+                        state.findings.push(((*kind).into(), message.clone(), Some(tests.to_vec()), state.seq));
                     }
-                    Finding::Event { kind, message, .. } => state.findings.push(((*kind).into(), message.clone(), None)),
+                    Finding::Event { kind, message, .. } => state.findings.push(((*kind).into(), message.clone(), None, state.seq)),
                 }
             }
             Ok(())
@@ -113,13 +110,15 @@ impl History for Memory {
     }
     fn findings(&self) -> Result<Vec<(String, String)>, String> {
         self.access("findings", true, |state| {
-            Ok(state.findings.iter().map(|(k, m, _)| (k.clone(), m.clone()))
+            Ok(state.findings.iter().map(|(k, m, ..)| (k.clone(), m.clone()))
                 .chain(state.pending.values().map(|(m, _)| ("pending".into(), m.clone()))).collect())
         })
     }
     fn save_invocation(&self, c: &Invocation) -> Result<(), String> {
         self.access("save_invocation", false, |state| {
+            state.seq += 1;
             state.invocations.push((
+                state.seq,
                 c.caller.into(),
                 c.kind.into(),
                 c.reason.into(),
