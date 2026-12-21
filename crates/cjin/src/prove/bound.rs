@@ -54,15 +54,18 @@ impl Bound {
             ));
         }
         let store = report.findings.iter().position(|said| said.starts_with(STORE_NOT_READY));
-        if store.is_some() {
-            self.failed.store(true, std::sync::atomic::Ordering::Relaxed);
-            report.add_fault(ToolFault::new("store-not-ready", "The same command once the store is ready; if it stays slow, ccjin prune first"));
+        let fault = ToolFault::new("store-not-ready", "The same command once the store is ready; if it stays slow, ccjin prune first");
+        let kept = store.is_none_or(|at| {
+            crate::save_kept::save_kept(&format!("{}\n{}", report.findings[at], fault.line()), None, self.failed)
+        });
+        if !kept {
+            report.add_fault(fault);
             if report.exit != 1 {
                 report.exit = 4;
             }
         }
         if (self.stopped)() || report.findings.iter().any(|line| cjin_runner::ended_by_stop(line)) {
-            if let Some(line) = crate::stop_line::stop_line(self.said, stopped, store.is_none()) {
+            if let Some(line) = crate::stop_line::stop_line(self.said, stopped, kept) {
                 report.findings.insert(store.unwrap_or(report.findings.len()), line);
             }
             report.exit = crate::stop_exit::stop_exit(report.exit, true);
