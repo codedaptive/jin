@@ -1,23 +1,12 @@
 // codechi:test zit
 #![cfg(unix)]
+mod common;
+
 use cjin_ting::{Ting, TingError};
 use cjin_ting_cli::CliTing;
+use common::gone;
 use std::os::unix::fs::PermissionsExt;
 use std::time::Duration;
-
-fn alive(pid: &str) -> bool {
-    std::process::Command::new("kill").args(["-0", pid]).status().is_ok_and(|s| s.success())
-}
-
-fn gone(pid: &str) -> bool {
-    (0..250).any(|_| {
-        let ended = !alive(pid);
-        if !ended {
-            std::thread::sleep(Duration::from_millis(20));
-        }
-        ended
-    })
-}
 
 #[test]
 fn a_background_sync_ends_at_the_catch_up_end() {

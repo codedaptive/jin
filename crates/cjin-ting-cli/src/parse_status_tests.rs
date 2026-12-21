@@ -1,6 +1,6 @@
 // codechi:test zut
-use crate::parse_status::parse_status;
-use cjin_ting::{NotReady::*, NotYetWhy::Building};
+use crate::{parse_status::parse_status, status_gap::StatusGap};
+use cjin_ting::{NotReady::*, NotYetWhy::{Building, Queued}};
 
 #[test]
 fn status_answers() {
@@ -24,7 +24,7 @@ fn status_answers() {
         (Some(0), r#"{"initialized":true,"index":{"state":"failed"}}"#, "", Err(Failed("index state failed".into()))),
         (Some(0), r#"{"initialized":true,"index":{"state":"unknown"}}"#, "",
             Err(Incomplete(r#"ccting status gave a state Jin does not know: {"initialized":true,"index":{"state":"unknown"}}"#.into()))),
-        (Some(0), r#"{"initialized":true,"index":{"state":"complete"},"completeness":{"reasons":[{"kind":"gap","detail":"a.rs"},{"kind":"pending","detail":""}]}}"#, "",
+        (Some(0), r#"{"initialized":true,"index":{"state":"complete"},"completeness":{"complete":false,"reasons":[{"kind":"gap","detail":"a.rs"},{"kind":"pending","detail":""}]}}"#, "",
             Err(Incomplete("gap: a.rs; pending".into()))),
         (Some(0), r#"{"initialized":true,"index":{"state":"complete"},"completeness":{}}"#, "",
             Err(Incomplete("completeness: {}".into()))),
@@ -41,6 +41,7 @@ fn status_answers() {
         (Some(0), r#"{"initialized":true,"index":{"state":"complete"},"pendingChanges":{"added":0,"modified":0,"removed":0}}"#, "",
             Err(Incomplete("ccting status left out: version, rebuildInProgress, reindexRecommended, filesNeedingReindex".into()))),
         (Some(0), r#"{"initialized":true,"version":"1.1.2","pendingChanges":{"added":0,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0}}"#, "", Ok(())),
+        (Some(0), r#"{"initialized":true,"version":"1.1.2","pendingChanges":{"added":0,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0},"completeness":{"complete":true,"reasons":[]}}"#, "", Ok(())),
         (Some(0), r#"{"initialized":true,"version":"1.1.2","pendingChanges":{"added":0,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false},"notReadInTime":["filesNeedingReindex"]}"#, "",
             Err(Incomplete("ccting status did not read in time: filesNeedingReindex".into()))),
         (Some(0), r#"{"initialized":true,"version":"1.1.2","pendingChanges":{"added":0,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false}}"#, "",
@@ -58,14 +59,45 @@ fn status_answers() {
         (Some(0), r#"{"initialized":true,"version":"1.1.4","projectPath":"/o/wo/a","indexPath":"/o/wo/a/.ccting","lastIndexed":"2026-12-19T04:16:09.415Z","pendingChanges":{"added":0,"modified":0,"removed":0},"worktreeMismatch":null,"rebuildInProgress":false,"index":{"builtWithVersion":"0.2.0","builtWithExtractionVersion":28,"currentExtractionVersion":28,"state":"complete"},"notReadInTime":["reindexRecommended","frameworksChangedSinceIndex","filesNeedingReindex","filesWithParseErrors"]}"#, "",
             Err(Incomplete("ccting status did not read in time: reindexRecommended, filesNeedingReindex".into()))),
         (Some(0), r#"{"initialized":true,"version":"1.1.2","pendingChanges":{"added":0,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0},"notReadInTime":[]}"#, "", Ok(())),
-        (Some(0), r#"{"initialized":true,"version":"1.1.4","projectPath":"/Users/claude/devlop/team-jin/zwt/edges","indexPath":"/Users/claude/devlop/team-jin/zwt/edges/.ccting","lastIndexed":"2026-12-19T04:16:09.415Z","dbSizeBytes":38707200,"walSizeBytes":0,"journalMode":"wal","pendingChanges":{"added":0,"modified":0,"removed":0},"worktreeMismatch":null,"rebuildInProgress":false,"index":{"builtWithVersion":"0.2.0","builtWithExtractionVersion":28,"currentExtractionVersion":28,"reindexRecommended":false,"frameworksChangedSinceIndex":null,"state":"complete","filesNeedingReindex":0,"filesWithParseErrors":0},"notReadInTime":["fileCount","nodeCount","edgeCount","nodesByKind","languages","filesByLanguage","parsedFilesByLanguage","unparsedLanguages","pendingRefs"],"indexState":[{"folder":"/Users/claude/devlop/team-jin/zwt/edges","revision":"d6790afcd7ee65406a84a34d9d81d4ef6610ac58","writes":2}],"layerBuild":{"state":"queued","queuePlace":11}}"#, "", Ok(())),
+        (Some(0), r#"{"initialized":true,"version":"1.1.4","projectPath":"/Users/claude/devlop/team-jin/zwt/edges","indexPath":"/Users/claude/devlop/team-jin/zwt/edges/.ccting","lastIndexed":"2026-12-19T04:16:09.415Z","dbSizeBytes":38707200,"walSizeBytes":0,"journalMode":"wal","pendingChanges":{"added":0,"modified":0,"removed":0},"worktreeMismatch":null,"rebuildInProgress":false,"index":{"builtWithVersion":"0.2.0","builtWithExtractionVersion":28,"currentExtractionVersion":28,"reindexRecommended":false,"frameworksChangedSinceIndex":null,"state":"complete","filesNeedingReindex":0,"filesWithParseErrors":0},"notReadInTime":["fileCount","nodeCount","edgeCount","nodesByKind","languages","filesByLanguage","parsedFilesByLanguage","unparsedLanguages","pendingRefs"],"indexState":[{"folder":"/Users/claude/devlop/team-jin/zwt/edges","revision":"d6790afcd7ee65406a84a34d9d81d4ef6610ac58","writes":2}],"layerBuild":{"state":"queued","queuePlace":11}}"#, "", Err(NotYet(Queued(11)))),
         (Some(0), r#"{"initialized":true,"version":"1.1.4","projectPath":"/w/a","indexPath":"/w/a/.ccting","layerBuild":{"state":"queued","queuePlace":163}}"#, "",
+            Err(NotYet(Queued(163)))),
+        (Some(0), r#"{"initialized":true,"version":"1.1.4","projectPath":"/w/a","indexPath":"/w/a/.ccting","layerBuild":{"state":"building"}}"#, "",
+            Err(Incomplete("ccting status left out: rebuildInProgress, state, pendingChanges, reindexRecommended, filesNeedingReindex".into()))),
+        (Some(0), r#"{"initialized":true,"version":"1.1.6","layerBuild":{"state":"running"}}"#, "", Err(NotYet(Building))),
+        (Some(0), r#"{"initialized":true,"version":"1.1.8","layerBuild":{"state":"waiting"}}"#, "", Err(NotYet(Building))),
+        (Some(0), r#"{"initialized":true,"version":"1.1.6","indexSync":{"state":"queued","queuePlace":3}}"#, "", Err(NotYet(Queued(3)))),
+        (Some(0), r#"{"initialized":true,"version":"1.1.6","indexSync":{"state":"running"}}"#, "", Err(NotYet(Building))),
+        (Some(0), r#"{"initialized":true,"version":"1.1.6","indexJob":"rebuildingOrRemoving"}"#, "", Err(NotYet(Building))),
+        (Some(0), r#"{"initialized":true,"version":"1.1.6","layerBuild":{"state":"failed"}}"#, "", Err(Failed("layer build failed".into()))),
+        (Some(0), r#"{"initialized":true,"version":"1.1.6","layerBuild":{"state":"built"},"pendingChanges":{"added":0,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0}}"#, "", Ok(())),
+        (Some(0), r#"{"initialized":true,"version":"1.1.4","projectPath":"/w/a","indexPath":"/w/a/.ccting"}"#, "",
             Err(Incomplete("ccting status left out: rebuildInProgress, state, pendingChanges, reindexRecommended, filesNeedingReindex".into()))),
         (Some(0), r#"{"initialized":true,"version":"1.1.4","projectPath":"/o/wo/a","indexPath":"/o/wo/a/.ccting","lastIndexed":"2026-12-19T04:16:09.415Z","worktreeMismatch":null,"rebuildInProgress":false,"index":{"builtWithVersion":"0.2.0","builtWithExtractionVersion":28,"currentExtractionVersion":28,"state":"complete"},"notReadInTime":["reindexRecommended","frameworksChangedSinceIndex","filesNeedingReindex","filesWithParseErrors"]}"#, "",
             Err(Incomplete("ccting status did not read in time: reindexRecommended, filesNeedingReindex; left out: pendingChanges".into()))),
         (Some(0), r#"{"initialized":true,"version":"1.1.2","pendingChanges":{"added":0,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0},"notReadInTime":"x"}"#, "",
             Err(Incomplete(r#"ccting status gave a state Jin does not know: {"initialized":true,"version":"1.1.2","pendingChanges":{"added":0,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0},"n"#.into()))),
     ] {
-        assert_eq!(parse_status(code, stdout, stderr), expected, "{stdout} {stderr}");
+        assert_eq!(parse_status(code, stdout, stderr).0, expected, "{stdout} {stderr}");
+    }
+}
+
+#[test]
+fn status_names_its_gap() {
+    for (stdout, expected) in [
+        (r#"{"initialized":true,"version":"1.1.2","pendingChanges":{"added":0,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false},"notReadInTime":["filesNeedingReindex"]}"#, StatusGap::Late),
+        (r#"{"initialized":true,"version":"1.1.4","projectPath":"/o/wo/a","indexPath":"/o/wo/a/.ccting","lastIndexed":"2026-12-19T04:16:09.415Z","pendingChanges":{"added":0,"modified":0,"removed":0},"worktreeMismatch":null,"rebuildInProgress":false,"index":{"builtWithVersion":"0.2.0","builtWithExtractionVersion":28,"currentExtractionVersion":28,"state":"complete"},"notReadInTime":["reindexRecommended","frameworksChangedSinceIndex","filesNeedingReindex","filesWithParseErrors"]}"#, StatusGap::Late),
+        (r#"{"initialized":true,"version":"1.1.4","projectPath":"/o/wo/a","indexPath":"/o/wo/a/.ccting","lastIndexed":"2026-12-19T04:16:09.415Z","worktreeMismatch":null,"rebuildInProgress":false,"index":{"builtWithVersion":"0.2.0","builtWithExtractionVersion":28,"currentExtractionVersion":28,"state":"complete"},"notReadInTime":["reindexRecommended","frameworksChangedSinceIndex","filesNeedingReindex","filesWithParseErrors"]}"#, StatusGap::Unread),
+        (r#"{"initialized":true,"version":"1.1.2","pendingChanges":{"added":0,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false}}"#, StatusGap::Unread),
+        (r#"{"initialized":true,"version":"1.1.2","pendingChanges":{"added":0,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0}}"#, StatusGap::Read),
+        (r#"{"initialized":true,"version":"1.1.2","pendingChanges":{"added":0,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0},"notReadInTime":[]}"#, StatusGap::Read),
+        (r#"{"initialized":true,"version":"1.1.2","pendingChanges":{"added":0,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0},"notReadInTime":["filesNeedingReindex"]}"#, StatusGap::Unread),
+        (r#"{"initialized":true,"version":"1.1.2","rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0},"notReadInTime":["pendingChanges"]}"#, StatusGap::Late),
+        (r#"{"initialized":true,"index":{"state":"partial"}}"#, StatusGap::Read),
+        (r#"{"initialized":true,"index":{"state":"complete"},"completeness":{"complete":false,"reasons":[{"kind":"gap","detail":"a.rs"},{"kind":"pending","detail":""}]}}"#, StatusGap::Read),
+        (r#"{"initialized":true,"index":{"state":"unknown"}}"#, StatusGap::Unread),
+        (r#"{"initialized":true,"index":{"state":"complete"},"pendingChanges":{"added":1,"modified":2,"removed":3}}"#, StatusGap::Read),
+    ] {
+        assert_eq!(parse_status(Some(0), stdout, "").1, expected, "{stdout}");
     }
 }

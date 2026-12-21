@@ -4,7 +4,9 @@ mod not_ready;
 mod not_yet_why;
 mod passage;
 mod reach;
+mod stale_names;
 mod test_file;
+mod test_listing;
 mod note;
 mod ting;
 mod ting_error;
@@ -14,7 +16,9 @@ pub use not_ready::NotReady;
 pub use not_yet_why::NotYetWhy;
 pub use passage::Passage;
 pub use reach::Reach;
+pub use stale_names::stale_names;
 pub use test_file::TestFile;
+pub use test_listing::TestListing;
 pub use note::Note;
 pub use ting::Ting;
 pub use ting_error::TingError;
@@ -23,3 +27,5 @@ pub use ting_error::TingError;
 mod from_error_tests;
 #[cfg(test)]
 mod not_ready_tests;
+#[cfg(test)]
+mod stale_names_tests;

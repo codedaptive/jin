@@ -1,22 +1,10 @@
 // codechi:test zit
-//! Ruling 61 on a Ting call: at the invocation's bound a call is stopped with every process it started, and writing
-//! the changed files to it never holds Jin past the bound. Each case runs a stand-in `ccting` script.
+mod common;
+
 use cjin_ting::{NotReady, Ting, TingError};
 use cjin_ting_cli::CliTing;
-use std::os::unix::fs::PermissionsExt;
-use std::path::Path;
+use common::{alive, script};
 use std::time::{Duration, Instant};
-
-fn script(dir: &Path, body: &str) -> std::path::PathBuf {
-    let path = dir.join("ccting");
-    std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
-    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
-    path
-}
-
-fn alive(pid: &str) -> bool {
-    std::process::Command::new("kill").args(["-0", pid]).status().is_ok_and(|s| s.success())
-}
 
 #[test]
 fn r61_a_ting_call_that_never_reads_its_input_ends_at_the_bound() {
@@ -59,15 +47,12 @@ fn a_ting_call_that_leaves_its_output_open_does_not_hold_jin() {
     let held = started.elapsed();
     let pid = std::fs::read_to_string(&pid).unwrap();
     let still_open = alive(pid.trim());
-    let stopped = std::process::Command::new("kill").arg(pid.trim()).status().unwrap();
+    let stopped = std::process::Command::new("kill").arg(pid.trim()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status().unwrap();
     assert!(still_open, "process {} that held ccting's output had already ended", pid.trim());
     assert!(stopped.success(), "could not clean up process {}", pid.trim());
     assert!(held < Duration::from_secs(10), "the call held Jin {held:?} after ccting ended");
 }
 
-/// Ruling 61, k13 review: once the invocation's bound has passed no Ting call is started at all. The stand-in here
-/// does not exist, so a call that is started says the program is missing; one that is not says it was stopped at the
-/// bound.
 #[test]
 fn r61_no_ting_call_is_started_once_the_bound_has_passed() {
     let dir = tempfile::tempdir().unwrap();

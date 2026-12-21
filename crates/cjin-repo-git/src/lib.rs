@@ -22,6 +22,7 @@ use cjin_repo::{FileStates, Files, Repo, Repository};
 use cjin_repo::LiveSet;
 mod head;
 mod head_line;
+mod is_ancestor;
 mod live_folders;
 mod live_set;
 use cjin_tree::CommitTree;
@@ -32,6 +33,9 @@ pub struct Git;
 impl Repository for Git {
     fn head(&self, top: &Path) -> Result<Option<String>, String> {
         head::head(top)
+    }
+    fn is_ancestor(&self, top: &Path, commit: &str) -> Result<bool, String> {
+        is_ancestor::is_ancestor(top, commit)
     }
     fn live_set(&self, top: &Path) -> Result<Option<LiveSet>, String> {
         live_set::live_set(top)

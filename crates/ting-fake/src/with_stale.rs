@@ -1,0 +1,55 @@
+use crate::Fake;
+use cjin_ting::{Declaration, NotReady, Passage, Reach, TestFile, TestListing, Ting, TingError};
+use std::collections::BTreeMap;
+use std::time::Instant;
+
+pub struct WithStale {
+    pub fake: Fake,
+    pub stale: Vec<String>,
+}
+
+impl Ting for WithStale {
+    fn ready(&self) -> Result<(), NotReady> {
+        self.fake.ready()
+    }
+
+    fn await_ready(&self, until: Instant) -> Result<(), NotReady> {
+        self.fake.await_ready(until)
+    }
+
+    fn check_fresh(&self) -> Result<(), TingError> {
+        self.fake.check_fresh()
+    }
+
+    fn test_files(&self) -> Result<Vec<TestFile>, TingError> {
+        self.fake.test_files()
+    }
+
+    fn test_listing(&self) -> Result<TestListing, TingError> {
+        Ok(TestListing { files: self.fake.files.clone(), stale: self.stale.clone() })
+    }
+
+    fn reach(&self, changed: &[String]) -> Result<Reach, TingError> {
+        self.fake.reach(changed)
+    }
+
+    fn passage(&self, test: &str, zone_paths: &[String]) -> Result<Passage, TingError> {
+        self.fake.passage(test, zone_paths)
+    }
+
+    fn dependents(&self, files: &[String], among: &[String]) -> Result<Reach, TingError> {
+        self.fake.dependents(files, among)
+    }
+
+    fn declared(&self, name: &str) -> Result<Vec<Declaration>, TingError> {
+        self.fake.declared(name)
+    }
+
+    fn declared_all(&self, names: &[String], under: &str) -> Result<BTreeMap<String, Vec<Declaration>>, TingError> {
+        self.fake.declared_all(names, under)
+    }
+
+    fn mentioned_all(&self, names: &[String], under: &str) -> Result<BTreeMap<String, Vec<String>>, TingError> {
+        self.fake.mentioned_all(names, under)
+    }
+}

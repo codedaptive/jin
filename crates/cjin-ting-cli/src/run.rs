@@ -1,7 +1,7 @@
 use crate::{parse_not_yet::parse_not_yet, preview::preview, CliTing};
 use cjin_ting::{NotReady, TingError};
 use std::io::{ErrorKind, Write};
-use std::process::{Command, ExitStatus, Stdio};
+use std::process::{ExitStatus, Stdio};
 use std::time::{Duration, Instant};
 
 impl CliTing {
@@ -32,7 +32,7 @@ impl CliTing {
         if self.past_deadline() {
             return Err(stopped(args));
         }
-        let mut command = Command::new(&self.program);
+        let mut command = crate::ting_command::ting_command(&self.program);
         command.args(args).stdout(Stdio::piped()).stderr(Stdio::piped());
         if args.last() == Some(&"-p") {
             command.arg(&self.top);
@@ -42,7 +42,7 @@ impl CliTing {
         } else {
             command.stdin(Stdio::null());
         }
-        let mut child = cjin_runner::own_group(&mut command).spawn().map_err(|error| match error.kind() {
+        let mut child = command.spawn().map_err(|error| match error.kind() {
             ErrorKind::NotFound => TingError::NotFound,
             _ => TingError::Other(error.to_string()),
         })?;

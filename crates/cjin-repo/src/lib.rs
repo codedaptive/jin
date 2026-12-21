@@ -25,6 +25,9 @@ pub trait Repository {
     fn head(&self, _top: &std::path::Path) -> Result<Option<String>, String> {
         Ok(None)
     }
+    fn is_ancestor(&self, _top: &std::path::Path, _commit: &str) -> Result<bool, String> {
+        Ok(false)
+    }
     fn live_set(&self, _top: &std::path::Path) -> Result<Option<LiveSet>, String> {
         Ok(None)
     }
