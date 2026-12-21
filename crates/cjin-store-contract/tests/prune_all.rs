@@ -20,7 +20,7 @@ fn prune_all_removes_unkept_records_and_reports_counts() {
         let tail = "t".repeat(32768);
         let middle = format!("the test was skipped when run{}", "x".repeat(200000));
         let text = format!("{head}\n{middle}\n{tail}");
-        let stored = format!("{head}\n[jin: 1 characters cut]\n{middle}\n{tail}");
+        let stored = format!("{head}\n[jin: 200031 characters cut]\n{tail}");
         let mut results = Vec::new();
         for key in ["k1", "k2", "k3", "k4", "k5", "k6", "k7"] {
             results.push(store.save_run(&SavedRun { output: &text, ..run(key, "pass", &[]) }).unwrap());
@@ -46,6 +46,34 @@ fn prune_all_removes_unkept_records_and_reports_counts() {
     check(&Memory::default(), false);
     let dir = tempfile::tempdir().unwrap();
     check(&open_store(dir.path(), "proof", OpenMode::Write).unwrap(), true);
+}
+
+#[test]
+fn prune_all_settles_legacy_database_rows_memory_has_no_legacy_rows() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = open_store(dir.path(), "proof", OpenMode::Write).unwrap();
+    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+    let head = "é".repeat(32768);
+    let tail = "界".repeat(32768);
+    let cases = [
+        ("long_skip", format!("{head}\nthe test was skipped when run\n{tail}"),
+            cjin_store::SKIPPED, format!("{head}\n[jin: 31 characters cut]\n{tail}")),
+        ("long_error", format!("{head}\nreal error\n{tail}"),
+            "error", format!("{head}\n[jin: 12 characters cut]\n{tail}")),
+        ("short_skip", "the test was skipped when run".into(),
+            cjin_store::SKIPPED, "the test was skipped when run".into()),
+    ];
+    for (test, output, _, _) in &cases {
+        sql.execute("INSERT INTO registrations VALUES (?1,'key',42,'p',123)", [test]).unwrap();
+        sql.execute("INSERT INTO observations VALUES (?1,?1,'key','error',0,123,'cjin',0)", [test]).unwrap();
+        sql.execute("INSERT INTO outputs VALUES (?1,?2)", rusqlite::params![test, output]).unwrap();
+    }
+    store.prune_all(&prune()).unwrap();
+    for (test, _, outcome, output) in &cases {
+        let observations = store.observations_of(&[(*test).into()]).unwrap();
+        assert_eq!(observations[&((*test).into(), "key".into())][0].outcome, *outcome, "{test}");
+        assert_eq!(store.output_for(test).unwrap().as_deref(), Some(output.as_str()), "{test}");
+    }
 }
 
 #[test]
