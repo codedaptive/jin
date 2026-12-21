@@ -83,6 +83,7 @@ mod path_of;
 mod picked_input;
 mod proved;
 mod prove;
+mod prune_context;
 mod prune_request;
 #[cfg(test)]
 mod prune_request_tests;
@@ -185,7 +186,8 @@ pub use listing::{remember_listing, LISTING};
 pub use proved::Proved;
 pub use prove::{prove, prove_on_clock, prove_within};
 pub use proven::{proven, proven_on_clock};
-pub use prune_request::{prune_request, PruneContext};
+pub use prune_context::PruneContext;
+pub use prune_request::prune_request;
 pub use present_roots::present_roots;
 pub use undeclared_test_file::undeclared_test_file;
 pub use world::{Runners, World};

@@ -8,6 +8,18 @@ const SWIFT: &str = "the run stopped before Swift Testing wrote its results, and
     total() failed; Jin cannot tell which of swift:A/total(), swift:B/total() it was, so none of them passes: run them again";
 
 #[test]
+fn every_left_out_test_names_its_path_even_past_ten() {
+    let report = Report {
+        left_out: (1..=12).map(|n| (format!("py:test{n}"), format!("data/{n}.py"))).collect(),
+        ..Report::default()
+    };
+    let text = report.text();
+    for n in 1..=12 {
+        assert!(text.contains(&format!("left out py:test{n}: this folder does not hold data/{n}.py")));
+    }
+}
+
+#[test]
 fn ran_block_gives_the_reason_word_and_the_why() {
     let case = TestCase { id: "py:t".into(), runner: "py".into(), kind: TestKind::Pytest { node: "t".into() } };
     let ignored = format!("    {IGNORED}");

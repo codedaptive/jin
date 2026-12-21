@@ -150,14 +150,9 @@ impl Report {
             format!("{} {line}", if known { "would run" } else { "plan" })
         }));
         lines.extend(self.pending.iter().map(|(case, why)| format!("not run {} ({})", case.id, cut_why(why).join(", "))));
-        let omitted: Vec<_> = self.left_out.iter().map(|(name, _)| name).collect();
-        let (shown, more) = cut_list(&omitted, 10);
-        for (name, path) in self.left_out.iter().take(shown.len()) {
+        for (name, path) in &self.left_out {
             let last = self.last_results.get(name).map_or_else(String::new, |result| format!("; last result: {result}"));
             lines.push(format!("left out {name}: this folder does not hold {path}{last}"));
-        }
-        if let Some(more) = more {
-            lines.push(format!("left out: {more}"));
         }
         lines.extend(self.not_run.iter().map(|line| format!("not run: {line}")));
         if let Some(refusal) = &self.refusal {

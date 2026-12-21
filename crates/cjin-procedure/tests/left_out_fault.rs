@@ -21,8 +21,8 @@ fn missing_root_is_a_fault() {
     repo.edit("a/src.py", "2");
     let (report, result) = repo.prove("zut", Some("v"), false, true);
     assert_eq!(report.exit, 4, "{result:?} {}", report.text());
-    assert!(report.faults.iter().any(|f| f.reason == "left-out" && f.slower_path == "prove in a folder that holds it"), "{}", report.text());
-    assert!(report.text().contains("a/v2"), "{}", report.text());
+    assert!(report.faults.iter().any(|f| f.reason == "left-out" && f.slower_path.starts_with("prove in a folder that holds it")), "{}", report.text());
+    assert_eq!(report.text().lines().last(), Some("tool fault: left-out; slower path: prove in a folder that holds it: py:a/v2"));
     assert!(repo.store.latest_receipt("zone:v", "zut").unwrap().is_none());
 }
 
@@ -44,8 +44,8 @@ fn all_picked_inputs_left_out_are_a_fault() {
     repo.edit("a/src.py", "2");
     let (report, result) = repo.prove("zut", Some("a"), false, false);
     assert_eq!(report.exit, 4, "{result:?} {}", report.text());
-    assert!(report.faults.iter().any(|f| f.reason == "left-out" && f.slower_path == "prove in a folder that holds it"), "{}", report.text());
-    assert!(report.text().contains("a/data.py"), "{}", report.text());
+    assert!(report.faults.iter().any(|f| f.reason == "left-out" && f.slower_path.starts_with("prove in a folder that holds it")), "{}", report.text());
+    assert_eq!(report.text().lines().last(), Some("tool fault: left-out; slower path: prove in a folder that holds it: a/data.py"));
     assert!(report.ran.is_empty(), "{}", report.text());
     assert!(repo.store.latest_receipt("zone:a", "zut").unwrap().is_none());
 }

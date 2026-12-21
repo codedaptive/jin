@@ -1,15 +1,5 @@
-use crate::Runners;
-use cjin_cases::JinConfig;
-use cjin_repo::Repository;
+use crate::PruneContext;
 use cjin_store::{Live, Prune};
-use std::path::Path;
-
-pub struct PruneContext<'a> {
-    pub top: &'a Path,
-    pub config: &'a JinConfig,
-    pub repo: &'a dyn Repository,
-    pub runners: &'a dyn Runners,
-}
 
 pub fn prune_request(ctx: &PruneContext<'_>) -> Result<Prune, String> {
     let live = match ctx.repo.live_set(ctx.top) {

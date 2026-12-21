@@ -9,7 +9,7 @@ pub(crate) fn left_out_roots(
     for runner in runners {
         for root in &runner.roots {
             for target in crate::targets::targets(scope, id, runner, &root.path, picked).1 {
-                left.insert(target.clone());
+                left.insert(format!("{}:{target}", runner.name));
                 let line = format!("{}:{target} was not listed: this folder leaves it out, so {id} {level} gets no receipt.", runner.name);
                 if !findings.contains(&line) {
                     findings.push(line);

@@ -39,3 +39,15 @@ fn full_run_ignores_unready_ting() {
     assert_eq!(report.exit, 0, "{}", report.text());
     assert_eq!(ran(&report), [id("a/test_one.py"), id("a/test_three.py")]);
 }
+
+#[test]
+fn unchanged_zone_reach_stops_before_repo_proof_launches() {
+    let mut repo = Repo::new();
+    repo.edit("a/src.py", "2");
+    repo.ting_fails = Some((Reach("b/src.py"), TingError::NotReady(NotReady::Incomplete("partial".into()))));
+    let (report, result) = repo.prove("rit", None, false, false);
+    assert!(repo.listed.lock().unwrap().is_empty());
+    assert!(repo.runs_seen.lock().unwrap().is_empty());
+    assert!(report.ran.is_empty(), "{}", report.text());
+    assert_eq!(result.unwrap_err(), "4:Ting not ready, nothing run: Ting's index is incomplete: partial\ntool fault: ting-not-ready; slower path: the same command once ready");
+}

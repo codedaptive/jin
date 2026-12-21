@@ -70,8 +70,9 @@ pub fn prove_within(world: &World, ask: &Ask, report: &mut Report, bound: &Bound
         outer_ready(need)
     };
     let world = &World { store: &missing, rows: bound, ready: &ready, ..*world };
+    let mut launched = 0;
     let first = match world.ting.ready() {
-        Ok(()) => attempt(world, &missing, bound, ask, false, report),
+        Ok(()) => attempt(world, &missing, bound, ask, false, report, &mut launched),
         Err(reason) => Err(format!("{TING}{reason}")),
     };
     let result = match first {
@@ -79,9 +80,12 @@ pub fn prove_within(world: &World, ask: &Ask, report: &mut Report, bound: &Bound
             let reason = &error[TING.len()..];
             if let Some(ending) = crate::stop_ending::stop_ending(Stop::of(reason), reason, report) {
                 ending
+            } else if launched != 0 || !report.ran.is_empty() {
+                Err(cjin_cases::ToolFault::new("ting-not-ready", "the same command once ready")
+                    .error(&format!("Ting not ready: {reason}")))
             } else if ask.full && !ask.because.is_empty() {
                 *report = Report::default();
-                attempt(world, &missing, bound, ask, true, report)
+                attempt(world, &missing, bound, ask, true, report, &mut launched)
             } else {
                 Err(cjin_cases::ToolFault::new("ting-not-ready", "the same command once ready")
                     .error(&format!("Ting not ready, nothing run: {reason}")))
@@ -95,18 +99,22 @@ pub fn prove_within(world: &World, ask: &Ask, report: &mut Report, bound: &Bound
     if let Some(line) = missing.said() {
         (world.say)(&line);
     }
-    let nothing_launched = match &result {
-        Ok(proved) => proved.launched == 0 && !report.stopped,
-        Err(error) => report.ran.is_empty() && !crate::stopped::stopped(error),
+    let stopped = match &result {
+        Ok(_) => report.stopped,
+        Err(error) => crate::stopped::stopped(error),
     };
-    let result = if nothing_launched { store_ready(&missing, ask).and(result) } else { result };
+    let result = if launched == 0 && report.ran.is_empty() && !stopped {
+        store_ready(&missing, ask).and(result)
+    } else {
+        result
+    };
     report.remaining = report.pending.len();
     result
 }
 
 fn attempt(
     world: &World, missing: &MissingStore, bound: &BoundedRows, ask: &Ask,
-    no_ting: bool, report: &mut Report,
+    no_ting: bool, report: &mut Report, launched: &mut usize,
 ) -> Result<Proved, String> {
     let scope = Scope::open(world, missing, ask, no_ting, &mut report.findings)?;
     let ignored = crate::ignored::stored_ignored(world)?;
@@ -125,6 +133,7 @@ fn attempt(
         spared: BTreeMap::new(), left: BTreeMap::new(),
     };
     let walked = run.walk(report);
+    *launched = run.proved.launched;
     report.remaining = report.pending.len();
     report.inventory = report.answered.len() + report.held + report.ran.len() + report.pending.len();
     if let Err(error) = walked {
@@ -136,8 +145,11 @@ fn attempt(
         report.total_unknown = true;
         report.stopped = true;
     }
-    if !report.left_out.is_empty() || run.left.values().any(|paths| !paths.is_empty()) {
-        report.add_fault(cjin_cases::ToolFault::new("left-out", "prove in a folder that holds it"));
+    let missing: BTreeSet<_> = run.left.values().flatten().chain(report.left_out.iter().map(|(_, path)| path))
+        .map(String::as_str).collect();
+    if !missing.is_empty() {
+        let names = missing.into_iter().collect::<Vec<_>>().join(", ");
+        report.add_fault(cjin_cases::ToolFault::new("left-out", format!("prove in a folder that holds it: {names}")));
     }
     report.total_unknown = report.total_unknown || !run.failed.is_empty() || !run.unlisted.is_empty();
     report.exit = cjin_report::finish::exit_code(report);
@@ -194,6 +206,13 @@ impl Run<'_> {
             }
         }
         store_ready(self.missing, self.ask)?;
+        if !self.scope.no_ting && self.decided.iter().any(|((id, _), decision)| {
+            id == ROOT && matches!(decision, Decision::Picked(_))
+        }) {
+            for zone in self.scope.tree.children(ROOT) {
+                self.scope.zone_reach(self.world, &zone.id)?;
+            }
+        }
         self.uncovered = crate::refuse_uncovered::refuse_uncovered(self.world, &self.scope, report)?;
         if self.ask.plan {
             report_ignored(self, report)?;
