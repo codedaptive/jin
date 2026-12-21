@@ -2,6 +2,7 @@ mod catch_up;
 mod checkpoint;
 mod cli_ting;
 mod ensure_sync;
+mod fd_limit;
 mod from_env;
 mod grep_names;
 mod in_flight;
@@ -12,6 +13,8 @@ mod must_end;
 mod named;
 mod new;
 mod not_read_in_time;
+#[cfg(target_vendor = "apple")]
+mod open_fds;
 mod parse_grep;
 mod parse_not_yet;
 mod parse_query;
@@ -28,9 +31,11 @@ mod run;
 mod start_sync;
 mod status;
 mod status_gap;
+mod status_work;
 mod status_in_flight;
 mod status_keys;
 mod status_read;
+mod ting_command;
 mod told_to_stop;
 mod too_old;
 mod wait_for_call;
@@ -39,6 +44,9 @@ mod watch_sync;
 
 #[cfg(test)]
 mod ensure_sync_tests;
+
+#[cfg(test)]
+mod fd_limit_tests;
 
 #[cfg(test)]
 mod incomplete_index_tests;

@@ -1,4 +1,4 @@
-use crate::{incomplete_index::incomplete_index, parse_tests, pause_before_ask::pause_before_ask, CliTing};
+use crate::{incomplete_index::incomplete_index, parse_tests, pause_before_ask::pause_before_ask, status_work::StatusWork, CliTing};
 use cjin_ting::{NotReady, NotYetWhy, TestFile, TingError};
 use std::time::Instant;
 
@@ -7,17 +7,27 @@ impl CliTing {
         let ask = || self.run(&["tests", "--json", "-p"], None, until);
         let mut output = ask()?;
         loop {
-            match parse_tests(&output) {
-                Err(TingError::NotReady(NotReady::Incomplete(_))) if incomplete_index(&output) && self.in_flight(until) => {}
-                answer => return answer,
+            let answer = parse_tests(&output);
+            if !matches!(answer, Err(TingError::NotReady(NotReady::Incomplete(_)))) || !incomplete_index(&output) {
+                return answer;
             }
-            if !until.is_some_and(pause_before_ask) {
-                break;
+            let status = self.in_flight(until.map(|u| u + crate::PAUSE));
+            if matches!(status, StatusWork::Failed) {
+                return answer;
             }
-            output = match ask() {
-                Err(TingError::NotYet { why: NotYetWhy::Silent(_), .. }) => break,
-                result => result?,
-            };
+            if until.is_some_and(pause_before_ask) {
+                match ask() {
+                    Err(TingError::NotYet { why: NotYetWhy::Silent(_), .. }) => {}
+                    result => {
+                        output = result?;
+                        continue;
+                    }
+                }
+            }
+            if matches!(status, StatusWork::Idle) {
+                return answer;
+            }
+            break;
         }
         Err(TingError::NotYet { folder: self.top.clone(), why: NotYetWhy::Building })
     }
