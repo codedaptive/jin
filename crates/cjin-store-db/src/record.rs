@@ -1,7 +1,7 @@
 use super::{inputs::Inputs, predicates::*};
 use ccsrv_db::persistence_kit::RowStore;
 use ccsrv_db::{int_of, Db, DbError};
-use cjin_store::{cut_output, SavedRun, SKIPPED};
+use cjin_store::{cut_output, SavedRun};
 
 pub(super) struct Record {
     test: String,
@@ -21,10 +21,8 @@ impl Record {
         }
         let time = now_ms();
         let identity = [("test", run.test), ("key", run.key)];
-        let Ok(skipped) = cjin_rows::skip(run.outcome, || Ok::<_, std::convert::Infallible>([run.output]));
-        let outcome = if skipped { SKIPPED } else { run.outcome };
         let observation = values(
-            &[("id", id), identity[0], identity[1], ("outcome", outcome), ("caller", run.caller)],
+            &[("id", id), identity[0], identity[1], ("outcome", run.outcome), ("caller", run.caller)],
             &[("forgotten", 0), ("time", time)],
         );
         let output = values(&[("id", id), ("text", &cut_output(run.output))], &[]);

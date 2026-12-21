@@ -26,8 +26,8 @@ impl Database {
             receipts: walk.tally.receipts,
             outputs: walk.tally.outputs,
             bytes_before,
+            vacuumed: self.0.vacuum().is_ok(),
             bytes_after: store_bytes(&self.0.path),
-            vacuumed: false,
         })
     }
 }

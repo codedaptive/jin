@@ -1,0 +1,29 @@
+use super::prune_step::Walk;
+use super::sweep_blocks::sweep_blocks;
+use super::sweep_groups::sweep_groups;
+use super::sweep_history::sweep_history;
+use super::sweep_programs::sweep_programs;
+use super::sweep_row_hashes::sweep_row_hashes;
+use super::sweep_rows::sweep_rows;
+use ccsrv_db::persistence_kit::RowStore;
+use ccsrv_db::DbError;
+
+impl Walk {
+    pub(super) fn advance(&mut self, store: &dyn RowStore, cursor: &[String]) -> Result<Option<Vec<String>>, DbError> {
+        let (phase, after) = cursor.split_first().map_or(("", &[][..]), |(p, tail)| (p.as_str(), tail));
+        let (tail, next) = match phase {
+            "tests" | "tests-again" => return self.advance_test(store, after.first(), phase == "tests-again"),
+            "blocks" => (sweep_blocks(store, after)?, "rows"),
+            "rows" => (sweep_rows(store, after)?, "groups"),
+            "groups" => (sweep_groups(store, after)?, "row_hashes"),
+            "row_hashes" => (sweep_row_hashes(store, after)?, "programs"),
+            "programs" => (sweep_programs(store, after)?, "history"),
+            "history" => return sweep_history(store, after),
+            _ => return self.advance_receipts(store, cursor),
+        };
+        Ok(Some(match tail {
+            Some(mut more) => { more.insert(0, phase.into()); more }
+            None => vec![next.into()],
+        }))
+    }
+}
