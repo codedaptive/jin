@@ -4,7 +4,6 @@
 //! No sibling unit tests: it starts and watches a real process tree, which a unit test may not. Its watch loop
 //! (`watch_job`) is shared with `watch_run`; it is proved on Windows by `tests/trace_windows.rs`.
 
-use std::io;
 use std::os::windows::io::AsRawHandle;
 use std::path::PathBuf;
 use std::process::Child;
@@ -17,6 +16,7 @@ use crate::unseen::Unseen;
 use crate::unseen_why::UnseenWhy;
 use crate::windows::job::Job;
 use crate::windows::new_process_port::NewProcessPort;
+use crate::windows::not_started::not_started;
 use crate::windows::process_image::process_image;
 use crate::windows::resume_threads::resume_threads;
 use crate::windows::watch_job::watch_job;
@@ -71,13 +71,4 @@ pub(crate) fn watch_traced(
     let watched = watch_job(spec, child, &job, start, &mut drain, leftovers);
     drain();
     watched
-}
-
-/// Ends `child`, which may be suspended in no job (one already in a job dies with the job's close anyway), and the
-/// outcome of a run that could not start, naming `error`.
-fn not_started(spec: &RunSpec, child: &mut Child, error: &io::Error) -> (Outcome, Option<Duration>) {
-    let _ = child.kill();
-    let _ = child.wait();
-    let program = spec.cmd.program.to_string_lossy();
-    (Outcome::CouldNotStart { reason: format!("could not start {program} in a job object: {error}") }, None)
 }

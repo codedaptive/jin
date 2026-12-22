@@ -1,3 +1,4 @@
+// codechi:test zut
 use super::*;
 
 #[test]
@@ -8,6 +9,7 @@ fn missing_test_requires_an_error_and_a_missing_selection() {
     for (kind, code, output, outcome, expected) in [
         (&cargo, 0, "running 0 tests", "error", true),
         (&pytest, 4, "ERROR: not found: x", "error", true),
+        (&pytest, 4, "ERROR: file or directory not found: x", "error", false),
         (&pytest, 5, "1 deselected in 0.00s", "error", true),
         (&pytest, 5, "1 skipped, 1 deselected in 0.00s", "error", false),
         (&pytest, 4, "ERROR: not found: x", "fail", false),

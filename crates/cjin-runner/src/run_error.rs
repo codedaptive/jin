@@ -6,6 +6,7 @@ pub enum RunError {
     Fatal(String),
     Unknown { message: String, reason: Reason },
     Gone { message: String },
+    FileNotFound { file: String, message: String },
     LeftOut(String),
     Learned(Vec<String>),
     Pending {
@@ -20,6 +21,7 @@ pub enum RunError {
     Bounded { message: String, kept: Vec<Option<TestRun>> },
 }
 
+mod file_not_found;
 mod from_string;
 mod gone;
 mod no_result;

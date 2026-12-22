@@ -24,6 +24,8 @@ mod new_process_port_drain;
 #[cfg(windows)]
 mod new_process_port_drop;
 #[cfg(windows)]
+pub(crate) mod not_started;
+#[cfg(windows)]
 pub(crate) mod process_image;
 pub(crate) mod profile_env;
 #[cfg(windows)]

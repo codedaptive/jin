@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 use crate::outcome::Outcome;
 use crate::run_spec::RunSpec;
 use crate::windows::job::Job;
+use crate::windows::not_started::not_started;
 use crate::windows::watch_job::watch_job;
 
 /// Puts `child`, started suspended by `spawn_logged`, in a new job object and lets it run; a job that cannot be
@@ -32,14 +33,7 @@ use crate::windows::watch_job::watch_job;
 pub(crate) fn watch_run(spec: &RunSpec, child: &mut Child, start: Instant) -> (Outcome, Option<Duration>) {
     let job = match Job::start(child) {
         Ok(job) => job,
-        Err(error) => {
-            // The child may be suspended in no job (one already in a job died with its close): end it here to be sure.
-            let _ = child.kill();
-            let _ = child.wait();
-            let program = spec.cmd.program.to_string_lossy();
-            let reason = format!("could not start {program} in a job object: {error}");
-            return (Outcome::CouldNotStart { reason }, None);
-        }
+        Err(error) => return not_started(spec, child, &error),
     };
     watch_job(spec, child, &job, start, &mut || {}, &mut Vec::new())
 }

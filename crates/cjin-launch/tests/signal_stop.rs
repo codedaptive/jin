@@ -38,9 +38,11 @@ fn launch_keeps_finished_results_and_stops_the_running_tree() {
         let id = &unit[0].id;
         launched.lock().unwrap().push(id.clone());
         if id == "second" {
-            let ended = run_bounded(Command::new("/bin/sh").current_dir(&dir).args([
-                "-c", "sleep 60 & echo $$ > child; echo $! > grandchild; wait",
-            ])).unwrap();
+            let ended = run_bounded(&procio::Cmd {
+                cwd: Some(dir.clone()),
+                args: vec!["-c".into(), "sleep 60 & echo $$ > child; echo $! > grandchild; wait".into()],
+                ..procio::Cmd::new("/bin/sh")
+            }).unwrap();
             if ended.stopped {
                 return Err(RunError::Bounded { message: told_to_stop(id), kept: vec![None] });
             }

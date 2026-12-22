@@ -34,17 +34,20 @@ pub fn wait_watched(child: &mut Child, limit: Duration, quiet: Option<(&Watch, D
     let mut next_look = Instant::now();
     let mut told = procio::ToldStop::default();
     let waited = loop {
-        if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
-            break if told.sent() { Waited::Told } else { Waited::Exited(status) };
+        match child.try_wait() {
+            Ok(Some(status)) => break Ok(if told.sent() { Waited::Told } else { Waited::Exited(status) }),
+            Ok(None) => {}
+            Err(_) if crate::stop_requested() => break Ok(Waited::Told),
+            Err(e) => break Err(e.to_string()),
         }
         if told.due(|| term_family(child, &mut family)) {
-            break Waited::Told;
+            break Ok(Waited::Told);
         }
         if Instant::now() >= end {
-            break Waited::Limit;
+            break Ok(Waited::Limit);
         }
         if quiet.is_some_and(|(watch, most)| watch.quiet() >= most) {
-            break Waited::Quiet;
+            break Ok(Waited::Quiet);
         }
         if Instant::now() >= next_look {
             family.look(child.id());
@@ -53,19 +56,19 @@ pub fn wait_watched(child: &mut Child, limit: Duration, quiet: Option<(&Watch, D
         std::thread::sleep(Duration::from_millis(10));
     };
     let ended_after_stop = crate::stop_requested();
-    if !matches!(waited, Waited::Exited(_)) {
+    if !matches!(waited, Ok(Waited::Exited(_))) {
         stop_family(child, &mut family);
     }
     if ended_after_stop {
         crate::note_run_end();
     }
-    Ok(waited)
+    waited
 }
 
 pub fn own_group(command: &mut Command) -> &mut Command {
     #[cfg(unix)]
     std::os::unix::process::CommandExt::process_group(command, 0);
-    command
+    procio::seal_fds(command, true)
 }
 
 pub fn stop_tree(child: &mut Child) {

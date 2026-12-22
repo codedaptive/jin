@@ -291,6 +291,7 @@ fn execute_preserves_worktree_reads_for_refused_and_untracked_runs() {
     for (reason, code, output, untracked, unknown, expected) in [
         ("untracked input", Some(0), "1 passed in 0.01s", vec!["other".into()], false, "pass"),
         ("unknown and untracked", Some(1), "1 failed in 0.01s", vec!["other".into()], true, "fail"),
+        ("missing file", Some(4), "ERROR: file or directory not found: test.py", vec![], false, "file"),
         ("missing test", Some(4), "ERROR: not found: test.py::test", vec![], false, "gone"),
         ("unknown and missing", Some(4), "ERROR: not found: test.py::test", vec![], true, "gone"),
         ("deselected test", Some(5), "1 deselected in 0.00s", vec![], false, "gone"),
@@ -311,6 +312,7 @@ fn execute_preserves_worktree_reads_for_refused_and_untracked_runs() {
         assert!(named.is_empty(), "{reason}: {named:?}");
         let refused = result.unwrap_err();
         assert!(match (expected, &refused.error) {
+            ("file", RunError::FileNotFound { file, .. }) => file == "test.py",
             ("gone", RunError::Gone { .. }) => true,
             ("told", RunError::Bounded { message, .. }) => cjin_runner::ended_by_stop(message),
             _ => false,

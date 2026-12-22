@@ -9,8 +9,6 @@ use std::{collections::BTreeSet, path::Path};
 use tracer_fake::Fake;
 #[path = "session/programs.rs"]
 mod programs;
-#[path = "session/homebrew.rs"]
-mod homebrew;
 #[path = "session/outputs.rs"]
 mod outputs;
 fn report() -> Traced {

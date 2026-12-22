@@ -1,16 +1,8 @@
-//! Listing the doctests of many packages of one workspace in one cargo run.
-
 use super::build_cargo::cargo;
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::path::Path;
-use std::process::Command;
 
-/// The doctest names of each library of `packages` (package name to root), from one
-/// `cargo test --doc -- --list` that selects those packages alone (`-p <name>` each, never `--workspace`). cargo's `Doc-tests <lib>` header (stderr) and rustdoc's list (stdout) share one pipe, so each
-/// list follows its header (`run_bounded_merged`). None when the run fails, the invocation's deadline stops it, or the
-/// deadline has passed before it starts (nothing is then started); each package is then listed alone, under the same
-/// deadline.
 pub(super) fn list_doctests(
     workspace: &Path,
     packages: &[(String, String)],
@@ -33,17 +25,19 @@ pub(super) fn list_doctests(
     if lib_to_root.is_empty() {
         return Some(BTreeMap::new());
     }
-    let mut command = Command::new(cargo());
-    command.envs(super::rebuild::build_env());
+    let mut command = procio::Cmd::new(cargo());
+    command.env = super::rebuild::build_env().into_iter().map(|(k, v)| (k.into(), v.into())).collect();
     if let Some(target) = meta["target_directory"].as_str() {
-        command.env("CARGO_TARGET_DIR", target);
+        command.env.push(("CARGO_TARGET_DIR".into(), target.into()));
     }
-    command.args(["test", "--doc", "--no-fail-fast", "--manifest-path"]).arg(workspace.join("Cargo.toml"));
+    command.args = ["test", "--doc", "--no-fail-fast", "--manifest-path"].map(Into::into).into();
+    command.args.push(workspace.join("Cargo.toml").into());
     for name in selected {
-        command.args(["-p", name]);
+        command.args.extend(["-p", name].map(std::ffi::OsString::from));
     }
-    command.args(["--", "--list", "--format", "terse"]).current_dir(top);
-    let ended = cjin_runner::run_bounded_merged(&mut command).ok()?;
+    command.args.extend(["--", "--list", "--format", "terse"].map(std::ffi::OsString::from));
+    command.cwd = Some(top.into());
+    let ended = cjin_runner::run_bounded_merged(&command).ok()?;
     if !ended.status?.success() {
         return None;
     }

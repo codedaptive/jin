@@ -1,4 +1,4 @@
-// codechi:test zut
+// codechi:test zit
 use procio::{which_for, Cmd};
 use std::fs;
 use std::path::{Path, PathBuf};

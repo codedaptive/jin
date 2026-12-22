@@ -1,3 +1,9 @@
+mod scratch_base;
+#[cfg(test)]
+mod scratch_base_tests;
+mod kept_names;
+#[cfg(test)]
+mod kept_names_tests;
 mod test_tmp;
 #[cfg(test)]
 mod test_tmp_tests;
@@ -72,8 +78,7 @@ impl Tracer for Procio {
             alive_every: None,
             pass_through: false,
         };
-        let mut kept: Vec<std::ffi::OsString> = vec!["PATH".into()];
-        kept.extend(keep.iter().map(Into::into));
+        let kept = kept_names::kept_names(cfg!(windows), keep);
         let run = procio::run_traced(&spec, &CleanRun { keep_env: Some(kept), scratch_home: true });
         let output = String::from_utf8_lossy(&std::fs::read(&log).unwrap_or_default()).into_owned();
         let _ = std::fs::remove_file(&log);

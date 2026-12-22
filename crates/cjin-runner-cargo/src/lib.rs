@@ -58,6 +58,8 @@ mod root_untracked_reachable;
 mod root_untracked_reachable_tests;
 mod untracked_rows;
 mod compilation;
+#[cfg(test)]
+mod compilation_tests;
 mod compiled_inputs;
 mod selection;
 mod prepare;
@@ -75,7 +77,11 @@ mod keep_built_from;
 mod rows_current;
 mod harness_graph;
 mod build_cargo;
+mod build_level_rows;
 mod build_with_dep_info;
+mod config_chain;
+#[cfg(test)]
+mod config_chain_tests;
 mod clean_packages;
 mod dep_info_gone;
 mod cargo_build;
@@ -113,6 +119,9 @@ mod run_cargo;
 mod run_command;
 mod wrappers;
 mod runner_for_cargo;
+mod toolchain_env;
+#[cfg(test)]
+mod toolchain_env_tests;
 mod validated_copy;
 mod workspace_meta;
 mod off_by_default;
@@ -122,6 +131,7 @@ mod roots;
 pub use packages::packages;
 pub use roots::package_roots;
 use build_cargo::{build_cargo, cargo};
+use build_level_rows::build_level_rows;
 use cargo_build::CargoBuild;
 use cjin_cases::{TestCase, TestKind};
 use cjin_execution::{begin, execute, Command, Execution};
@@ -131,7 +141,8 @@ use rows_from_dep_info::rows_from_dep_info;
 use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
-use validated_copy::{toolchain_env, validated_copy};
+use toolchain_env::toolchain_env;
+use validated_copy::validated_copy;
 pub struct Cargo<'a> {
     ctx: Execution<'a>,
     reads: Option<&'a (dyn cjin_store::BuildReads + Sync)>,
@@ -185,13 +196,4 @@ impl<'a> Cargo<'a> {
         self.reads = None;
         self
     }
-}
-/// The rows every cargo test of `root` shares: its manifest, the workspace manifest and cargo's configuration. The
-/// lock file, the toolchain pin, rustc's version, the compiler variables and the platform are not among them: a new
-/// compiler or package makes no result stale.
-fn build_level_rows(ctx: &Execution<'_>, root: &str) -> Vec<Row> {
-    [cjin_cases::path_join(root, "Cargo.toml"), "Cargo.toml".into(), ".cargo/config.toml".into(), ".cargo/config".into()]
-        .iter()
-        .map(|f| ctx.evaluator.now(WT, f))
-        .collect()
 }

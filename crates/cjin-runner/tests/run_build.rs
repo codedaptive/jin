@@ -1,5 +1,4 @@
 // codechi:test zit
-use std::process::Command;
 
 #[cfg(unix)]
 #[test]
@@ -10,7 +9,8 @@ fn build_returns_output_or_classified_error() {
         ("sh", &["-c", "kill -9 $$"][..], Err("4:"), None),
         ("/nonexistent/jin-no-such-build-tool", &[][..], Err("4:"), None),
     ] {
-        let result = cjin_runner::run_build(Command::new(program).args(args), "build-timeout");
+        let cmd = procio::Cmd { args: args.iter().map(Into::into).collect(), ..procio::Cmd::new(program) };
+        let result = cjin_runner::run_build(&cmd, "build-timeout");
         match (result, expected) {
             (Ok(output), Ok(expected)) => assert_eq!(output, expected, "{program} {args:?}"),
             (Err(error), Err(prefix)) => {

@@ -47,6 +47,14 @@ impl Left {
                 Ok(None)
             }
             Err(RunError::Unknown { reason, .. }) => Ok(Some(Self::unknown(case, reason, report))),
+            Err(RunError::FileNotFound { file, message }) => {
+                pending(report, vec![message.clone()]);
+                Self::finding(report, message);
+                let mut fault = cjin_cases::ToolFault::test_file_missing();
+                fault.paths.push(file);
+                report.add_fault(fault);
+                Ok(None)
+            }
             Err(RunError::Gone { message }) => {
                 Self::finding(report, message);
                 Ok(None)

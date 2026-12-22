@@ -53,6 +53,7 @@ pub fn execute(
     causes.dedup();
     let (outcome, why, reason) = super::verdict::verdict(case, &run, stopped, stop, limit);
     let missing = super::missing_test::missing_test(case, &run, &outcome);
+    let lost = super::missing_file::missing_file(case, &run, &outcome);
     ctx.evaluator.forget();
     let mut shared = std::collections::BTreeSet::new();
     let mut derived = Vec::new();
@@ -121,6 +122,9 @@ pub fn execute(
     });
     rows.sort();
     rows.dedup_by(|a, b| a.kind == b.kind && a.name == b.name);
+    if let Some(file) = lost {
+        return Err(Box::new(Refused { error: RunError::file_not_found(&case.id, &file), inputs }));
+    }
     if missing {
         return Err(Box::new(Refused { error: RunError::gone(&case.id), inputs }));
     }

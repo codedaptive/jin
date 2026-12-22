@@ -1,5 +1,4 @@
 use std::collections::BTreeSet;
-use std::process::Command;
 
 #[derive(Default)]
 pub struct Family {
@@ -48,7 +47,8 @@ fn signal(pids: &BTreeSet<u32>, signal: libc::c_int) {
 }
 
 fn table() -> Vec<(u32, u32)> {
-    let Ok(out) = Command::new("ps").args(["-A", "-o", "pid=,ppid="]).output() else { return Vec::new() };
+    let cmd = procio::Cmd { args: ["-A", "-o", "pid=,ppid="].map(Into::into).into(), ..procio::Cmd::new("ps") };
+    let Ok(out) = procio::command_for(&cmd, None, &[], false).output() else { return Vec::new() };
     String::from_utf8_lossy(&out.stdout).lines().filter_map(|line| {
         let mut fields = line.split_whitespace().map(str::parse::<u32>);
         Some((fields.next()?.ok()?, fields.next()?.ok()?))

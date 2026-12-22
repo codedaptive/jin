@@ -27,8 +27,8 @@ fn stop_helper() {
     let dir = tempfile::tempdir().unwrap();
     let pid = dir.path().join("pid");
     let script = format!("sleep 30 & echo $! > '{}'; wait", pid.display());
-    let mut command = Command::new("sh");
-    command.args(["-c", &script]).stdin(Stdio::null());
+    let mut command = procio::Cmd::new("sh");
+    command.args = vec!["-c".into(), script.into()];
     let before = cjin_runner::runs_ended();
     let (sender, receiver) = std::sync::mpsc::channel();
     let pid_path = pid.clone();
@@ -43,15 +43,17 @@ fn stop_helper() {
         sender.send(requested).unwrap();
     });
     if row == "watched" {
-        let mut child = cjin_runner::own_group(&mut command).spawn().unwrap();
+        let mut child = procio::command_for(&command, None, &[], cfg!(unix)).stdin(Stdio::null()).spawn().unwrap();
         assert_eq!(cjin_runner::wait_watched(&mut child, Duration::from_secs(45), None).unwrap(), cjin_runner::Waited::Told);
         assert!(receiver.recv().unwrap().elapsed() < cjin_runner::STOP_GRACE);
         assert_eq!(cjin_runner::runs_ended() - before, 1);
     } else {
-        let ended = cjin_runner::run_bounded(&mut command).unwrap();
+        let ended = cjin_runner::run_bounded(&command).unwrap();
         let error = ended.output("x", "build-timeout").unwrap_err();
         assert!(cjin_runner::ended_by_stop(&error), "{error}");
-        let skipped = cjin_runner::run_bounded(Command::new("sh").current_dir(dir.path()).args(["-c", "touch started"])).unwrap();
+        let skipped = cjin_runner::run_bounded(&procio::Cmd {
+            cwd: Some(dir.path().into()), args: vec!["-c".into(), "touch started".into()], ..procio::Cmd::new("sh")
+        }).unwrap();
         assert!(skipped.status.is_none());
         assert!(skipped.stopped);
         assert!(!dir.path().join("started").exists());

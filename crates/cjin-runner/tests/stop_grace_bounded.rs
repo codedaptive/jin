@@ -1,7 +1,7 @@
 // codechi:test zit
 #![cfg(unix)]
 
-use std::{fs, process::Command, thread, time::{Duration, Instant}};
+use std::{fs, thread, time::{Duration, Instant}};
 
 #[test]
 fn a_told_stop_gives_an_untraced_command_term_and_grace() {
@@ -16,10 +16,10 @@ fn a_told_stop_gives_an_untraced_command_term_and_grace() {
         }
         cjin_runner::request_stop();
     });
-    let mut command = Command::new("/bin/sh");
-    command.args(["-c", "trap ': > term; sleep 1; : > graced; exit 0' TERM; : > ready; while :; do sleep 1; done"])
-        .current_dir(dir.path());
-    let ended = cjin_runner::run_bounded(&mut command).unwrap();
+    let mut command = procio::Cmd::new("/bin/sh");
+    command.args = ["-c", "trap ': > term; sleep 1; : > graced; exit 0' TERM; : > ready; while :; do sleep 1; done"].map(Into::into).into();
+    command.cwd = Some(dir.path().into());
+    let ended = cjin_runner::run_bounded(&command).unwrap();
     stopper.join().unwrap();
     let message = ended.output("x", "build-timeout").unwrap_err();
     assert!(cjin_runner::ended_by_stop(&message), "{message}");

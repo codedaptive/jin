@@ -32,10 +32,3 @@ fn set_read_only_executable(path: &std::path::Path) -> Result<(), String> {
 fn set_read_only_executable(_path: &std::path::Path) -> Result<(), String> {
     Ok(())
 }
-
-/// What cargo needs under a scratch home: the real toolchain and cargo homes.
-pub(super) fn toolchain_env() -> Vec<(String, String)> {
-    let home = std::env::var("HOME").unwrap_or_default();
-    let get = |var: &str, default: &str| std::env::var(var).unwrap_or_else(|_| format!("{home}/{default}"));
-    vec![("CARGO_HOME".into(), get("CARGO_HOME", ".cargo")), ("RUSTUP_HOME".into(), get("RUSTUP_HOME", ".rustup"))]
-}

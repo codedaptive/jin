@@ -4,7 +4,7 @@ use crate::reported::reported;
 use crate::result::result;
 use cjin_rows::{DECL, ENV};
 use cjin_runner::{run_reason, wait_watched, Reason, Waited};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::time::Instant;
 
 impl Swift<'_> {
@@ -28,11 +28,12 @@ impl Swift<'_> {
         for path in [&xunit, &testing_xml] {
             let _ = std::fs::remove_file(path);
         }
-        let mut command = Command::new(&swift);
-        command.args(["test", "--skip-build", "--scratch-path"]).arg(&scratch);
-        command.args(crate::filter_args::filter_args(&ids));
-        command.arg("--xunit-output").arg(&xunit).current_dir(ctx.evaluator.top().join(&package.root));
-        command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+        let mut cmd = procio::Cmd::new(&swift);
+        cmd.args = vec!["test".into(), "--skip-build".into(), "--scratch-path".into(), (&scratch).into()];
+        cmd.args.extend(crate::filter_args::filter_args(&ids).into_iter().map(std::ffi::OsString::from));
+        cmd.args.push("--xunit-output".into());
+        cmd.args.push((&xunit).into());
+        cmd.cwd = Some(ctx.evaluator.top().join(&package.root));
         self.note(UNTRACED);
         let mut rows = vec![ctx.evaluator.now(DECL, "platform")];
         rows.extend(ctx.config.caller_env.iter().map(|var| ctx.evaluator.now(ENV, var)));
@@ -40,7 +41,9 @@ impl Swift<'_> {
         if cjin_runner::stop_requested() {
             return Err(RunError::Bounded { message: cjin_runner::told_to_stop(&case.id), kept: vec![None; cases.len()] });
         }
-        let mut child = cjin_runner::own_group(&mut command).spawn().map_err(|e| format!("4:{swift} test: {e}"))?;
+        let mut child = procio::command_for(&cmd, None, &[], cfg!(unix))
+            .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped())
+            .spawn().map_err(|e| format!("4:{swift} test: {e}"))?;
         let (pipes, watch) = cjin_runner::Pipes::watched(&mut child, test_ended::test_ended);
         let (limit, by_bound) = cjin_runner::test_limit(cases.len());
         let waited = wait_watched(&mut child, limit, (cases.len() > 1).then_some((&watch, cjin_runner::test_deadline())))?;

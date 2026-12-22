@@ -1,14 +1,13 @@
 // codechi:test zit
-//! Trial 5 item 1: a watched run is stopped, with what it started, once no test has ended for the time one test may
-//! take, and runs on while tests keep ending.
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::time::{Duration, Instant};
 
 fn run(script: &str, quiet: Duration) -> (cjin_runner::Waited, Duration, String) {
-    let mut command = Command::new("sh");
-    command.args(["-c", script]).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    let mut command = procio::Cmd::new("sh");
+    command.args = vec!["-c".into(), script.into()];
     let started = Instant::now();
-    let mut child = cjin_runner::own_group(&mut command).spawn().unwrap();
+    let mut child = procio::command_for(&command, None, &[], cfg!(unix))
+        .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
     let (pipes, watch) = cjin_runner::Pipes::watched(&mut child, |line| line.ends_with(" passed"));
     let waited = cjin_runner::wait_watched(&mut child, Duration::from_secs(20), Some((&watch, quiet))).unwrap();
     let took = started.elapsed();

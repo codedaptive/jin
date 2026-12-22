@@ -1,7 +1,6 @@
 // codechi:test zit
 #![cfg(unix)]
 
-use std::process::Command;
 use std::time::{Duration, Instant};
 
 #[test]
@@ -11,7 +10,9 @@ fn a_requested_stop_interrupts_the_command() {
         std::thread::sleep(Duration::from_millis(300));
         cjin_runner::request_stop();
     });
-    let ended = cjin_runner::run_bounded(Command::new("sh").args(["-c", "sleep 3"])).unwrap();
+    let ended = cjin_runner::run_bounded(&procio::Cmd {
+        args: vec!["-c".into(), "sleep 3".into()], ..procio::Cmd::new("sh")
+    }).unwrap();
     let elapsed = start.elapsed();
     stop.join().unwrap();
     let message = ended.output("x", "build-timeout").unwrap_err();

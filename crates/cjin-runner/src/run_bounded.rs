@@ -1,13 +1,14 @@
-use crate::{own_group, Ended, Pipes};
-use std::process::{Command, Stdio};
+use crate::{Ended, Pipes};
+use std::process::Stdio;
 
-pub fn run_bounded(command: &mut Command) -> Result<Ended, String> {
-    let program = command.get_program().to_string_lossy().into_owned();
+pub fn run_bounded(cmd: &procio::Cmd) -> Result<Ended, String> {
+    let program = cmd.program.to_string_lossy();
     let (limit, bounded) = crate::build_limit();
     if let Some(ended) = Ended::too_late(limit, bounded) {
         return Ok(ended);
     }
-    let mut child = own_group(command).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()
+    let mut child = procio::command_for(cmd, None, &[], cfg!(unix))
+        .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()
         .map_err(|e| format!("{program}: {e}"))?;
     let pipes = Pipes::take(&mut child);
     let end = crate::wait_stoppable(&mut child, Some(std::time::Instant::now() + limit))?;

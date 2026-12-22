@@ -35,6 +35,8 @@ mod hang_watch_new;
 mod hang_watch_observe;
 mod held_open_line;
 mod is_executable;
+#[cfg(any(unix, test))]
+mod jobserver_fds;
 #[cfg(any(unix, windows))]
 mod kept_env;
 // Signals and process groups: on Windows the job holds the tree, and terminating the job stops it.
@@ -122,7 +124,8 @@ mod run_traced_measured;
 mod sample_tree_cpu;
 #[cfg(any(unix, windows))]
 mod scratch_env;
-// Signals and process groups: on Windows the job holds the tree, and terminating the job stops it.
+mod seal_fds;
+mod seal_fds_with;
 #[cfg(unix)]
 mod signal;
 #[cfg(unix)]
@@ -183,6 +186,7 @@ use windows::watch_run;
 
 pub use clean_run::CleanRun;
 pub use cmd::Cmd;
+pub use command_for::command_for;
 pub use drain_pipes::drain_pipes;
 pub use held_open_line::held_open_line;
 pub use kill_requested::kill_requested;
@@ -211,6 +215,8 @@ pub use run_traced::run_traced;
 pub use run_traced_measured::run_traced_measured;
 pub use note_run_end::note_run_end;
 pub use runs_ended::runs_ended;
+pub use seal_fds::seal_fds;
+pub use seal_fds_with::seal_fds_with;
 pub use stop_due::stop_due;
 pub use stop_grace::STOP_GRACE;
 pub use stop_requested::stop_requested;
@@ -251,6 +257,8 @@ mod hang_watch_observe_tests;
 #[cfg(test)]
 mod held_open_line_tests;
 #[cfg(test)]
+mod jobserver_fds_tests;
+#[cfg(test)]
 mod kept_env_tests;
 #[cfg(all(test, unix))]
 mod kill_group_cmd_tests;
@@ -284,6 +292,8 @@ mod run_spec_new_tests;
 mod sample_tree_cpu_tests;
 #[cfg(all(test, unix))]
 mod scratch_env_tests;
+#[cfg(test)]
+mod seal_fds_with_tests;
 #[cfg(all(test, unix))]
 mod signal_cmd_tests;
 #[cfg(test)]

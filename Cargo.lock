@@ -324,6 +324,7 @@ dependencies = [
  "cjin-rows",
  "cjin-runner",
  "cjin-store",
+ "procio",
  "store-memory",
 ]
 
@@ -441,6 +442,7 @@ dependencies = [
  "cjin-ting",
  "cjin-tracer",
  "cjin-tracer-procio",
+ "procio",
  "serde_json",
  "store-memory",
  "tempfile",
@@ -489,6 +491,7 @@ dependencies = [
  "cjin-rows",
  "cjin-runner",
  "cjin-ting",
+ "procio",
  "serde_json",
  "ting-fake",
 ]

@@ -81,6 +81,25 @@ fn take_distinguishes_missing_ambiguous_and_gone_results() {
 }
 
 #[test]
+fn take_faults_a_missing_file_and_stores_nothing() {
+    use cjin_store::{History, Observations};
+
+    let db = Memory::default();
+    let case = TestCase { id: "p:t".into(), runner: "p".into(), kind: TestKind::Pytest { node: "t.py".into() } };
+    let mut report = Report { findings: vec!["existing".into()], ..Report::default() };
+    let error = RunError::FileNotFound { file: "t.py".into(), message: "t.py not found".into() };
+    let result = Left::default().take(&db, &case, &[], Some(Err(error)), &mut report, &OnceLock::new());
+    assert_eq!(result, Ok(None));
+    assert_eq!(report.pending, vec![(case, vec!["t.py not found".into()])]);
+    assert_eq!(report.findings, ["existing", "t.py not found"]);
+    assert_eq!(report.faults.iter().map(|fault| fault.reason.as_str()).collect::<Vec<_>>(), ["test-file-missing"]);
+    assert_eq!(report.faults[0].paths, ["t.py"]);
+    let tests = ["p:t".into()];
+    assert!(db.pending_of(&tests).unwrap().is_empty());
+    assert!(db.observations_of(&tests).unwrap().is_empty());
+}
+
+#[test]
 fn take_counts_a_run_ended_by_a_stop_and_keeps_no_result() {
     let case = TestCase { id: "p:a.py::t".into(), runner: "p".into(), kind: TestKind::Pytest { node: "a.py::t".into() } };
     let stopped = told_to_stop(&case.id);

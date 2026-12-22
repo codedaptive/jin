@@ -24,9 +24,10 @@ impl Swift<'_> {
         self.builds.prune(&package.root, &now).map_err(|e| format!("4:{scratch}: {e}"))?;
         let jobs = self.jobs.load(Ordering::Relaxed).max(1).to_string();
         let cwd = self.ctx.evaluator.top().join(&package.root);
-        let mut command = std::process::Command::new(&swift);
-        command.args(["build", "--build-tests", "--scratch-path", &scratch, "--jobs", &jobs]).current_dir(&cwd);
-        let done = cjin_runner::run_build(&mut command, reason)
+        let mut command = procio::Cmd::new(&swift);
+        command.args = ["build", "--build-tests", "--scratch-path", &scratch, "--jobs", &jobs].map(Into::into).into();
+        command.cwd = Some(cwd);
+        let done = cjin_runner::run_build(&command, reason)
             .map(|_| (before, untracked))
             .map_err(|e| match e.strip_prefix("1:") {
                 Some(failed) => format!("1:the Swift build of the tests of {} failed: {failed}", shown(&package.root)),

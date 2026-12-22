@@ -4,6 +4,7 @@ mod changes;
 mod command;
 mod execute;
 mod into_error;
+mod missing_file;
 mod missing_test;
 mod refused;
 mod stop;
@@ -78,19 +79,5 @@ impl Execution<'_> {
             read.rows.push(cjin_rows::Row::new(cjin_rows::PROGRAM, path.to_string_lossy(), format!("{hash}+x")));
         }
         read
-    }
-}
-
-/// Whether a file can be launched as a program on this platform.
-pub fn executable(path: &Path) -> bool {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        path.metadata().is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
-    }
-    #[cfg(not(unix))]
-    {
-        path.is_file() && path.extension().and_then(|e| e.to_str())
-            .is_some_and(|ext| ["exe", "com", "cmd", "bat"].iter().any(|e| ext.eq_ignore_ascii_case(e)))
     }
 }

@@ -12,4 +12,5 @@ cjin-rows = { path = "../cjin-rows" }
 cjin-runner = { path = "../cjin-runner" }
 
 [dev-dependencies]
+procio = { path = "../procio" }
 store-memory = { path = "../store-memory" }

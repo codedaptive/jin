@@ -40,18 +40,21 @@ fn wait_on_reports_exit_stop_deadline_and_error() {
     let three = ExitStatus::from_raw(3 << 8);
     let past = Some(Instant::now() - Duration::from_secs(1));
     let cases = [
-        ("exits normally", vec![Ok(None), Ok(Some(zero))], (false, false), None, Ok(WaitEnd::Exited(zero)), 0, 1, 0),
-        ("a second stop kills at once", vec![Ok(None)], (true, true), None, Ok(WaitEnd::Stopped), 1, 0, 1),
-        ("ends after the stop's TERM", vec![Ok(None), Ok(Some(zero))], (true, false), None, Ok(WaitEnd::Stopped), 0, 1, 1),
-        ("the deadline holds inside the grace", vec![Ok(None), Ok(None)], (true, false), past, Ok(WaitEnd::Deadline), 1, 0, 1),
-        ("deadline passed", vec![Ok(None)], (false, false), past, Ok(WaitEnd::Deadline), 1, 0, 0),
-        ("exit precedes deadline", vec![Ok(Some(three))], (false, false), past, Ok(WaitEnd::Exited(three)), 0, 0, 0),
-        ("try_wait error", vec![Err(io::Error::other("scripted wait failure"))], (false, false), None, Err("scripted wait failure"), 1, 0, 0),
+        ("exits normally", vec![Ok(None), Ok(Some(zero))], (false, false), None, Ok(WaitEnd::Exited(zero)), 0, 1, 0, vec![false]),
+        ("a second stop kills at once", vec![Ok(None)], (true, true), None, Ok(WaitEnd::Stopped), 1, 0, 1, vec![true]),
+        ("ends after the stop's TERM", vec![Ok(None), Ok(Some(zero))], (true, false), None, Ok(WaitEnd::Stopped), 0, 1, 1, vec![true]),
+        ("the deadline holds inside the grace", vec![Ok(None), Ok(None)], (true, false), past, Ok(WaitEnd::Deadline), 1, 0, 1, vec![true]),
+        ("deadline passed", vec![Ok(None)], (false, false), past, Ok(WaitEnd::Deadline), 1, 0, 0, vec![false]),
+        ("exit precedes deadline", vec![Ok(Some(three))], (false, false), past, Ok(WaitEnd::Exited(three)), 0, 0, 0, vec![false]),
+        ("try_wait error", vec![Err(io::Error::other("scripted wait failure"))], (false, false), None, Err("scripted wait failure"), 1, 0, 0, vec![false]),
+        ("try_wait error after the stop", vec![Err(io::Error::other("scripted wait failure"))], (true, false), None, Ok(WaitEnd::Stopped), 1, 0, 0, vec![true]),
     ];
 
-    for (name, answers, signals, until, expected, stops, looks, terms) in cases {
+    for (name, answers, signals, until, expected, stops, looks, terms, ended) in cases {
         let mut child = ScriptedChild { answers: answers.into(), stops: 0, looks: 0, terms: 0 };
-        let actual = wait_on(&mut child, until, || signals);
+        let mut ends = Vec::new();
+        let actual = wait_on(&mut child, until, || signals, |after_stop| ends.push(after_stop));
+        assert_eq!(ends, ended, "{name}: ended calls");
         match (actual, expected) {
             (Ok(actual), Ok(expected)) => assert_eq!(actual, expected, "{name}"),
             (Err(actual), Err(expected)) => assert!(actual.contains(expected), "{name}: {actual}"),

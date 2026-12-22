@@ -13,9 +13,9 @@ fn r87_a_stopped_run_ends_a_process_that_left_its_group() {
         "import os, subprocess, time\nchild = subprocess.Popen(['sleep', '60'], process_group=0)\nopen({:?}, 'w').write(str(child.pid))\ntime.sleep(60)\n",
         pid.display().to_string()
     );
-    let mut command = std::process::Command::new("/opt/homebrew/bin/python3");
-    command.args(["-c", &script]).stdout(std::process::Stdio::null());
-    let mut child = cjin_runner::own_group(&mut command).spawn().unwrap();
+    let mut command = procio::Cmd::new("/opt/homebrew/bin/python3");
+    command.args = vec!["-c".into(), script.into()];
+    let mut child = procio::command_for(&command, None, &[], cfg!(unix)).stdout(std::process::Stdio::null()).spawn().unwrap();
     let status = cjin_runner::wait_stoppable(&mut child, Some(Instant::now() + Duration::from_secs(2))).unwrap();
     assert_eq!(status, cjin_runner::WaitEnd::Deadline, "the run was not stopped at its limit");
     let pid = std::fs::read_to_string(&pid).unwrap();

@@ -1,7 +1,7 @@
 // codechi:test zit
 #![cfg(unix)]
 
-use std::{process::Command, sync::mpsc, thread, time::{Duration, Instant}};
+use std::{sync::mpsc, thread, time::{Duration, Instant}};
 
 #[test]
 fn a_command_that_ignores_term_is_killed_when_the_grace_ends() {
@@ -17,9 +17,10 @@ fn a_command_that_ignores_term_is_killed_when_the_grace_ends() {
         sender.send(Instant::now()).unwrap();
         cjin_runner::request_stop();
     });
-    let mut command = Command::new("/bin/sh");
-    command.args(["-c", "trap '' TERM; : > ready; while :; do sleep 1; done"]).current_dir(dir.path());
-    let ended = cjin_runner::run_bounded(&mut command).unwrap();
+    let mut command = procio::Cmd::new("/bin/sh");
+    command.args = ["-c", "trap '' TERM; : > ready; while :; do sleep 1; done"].map(Into::into).into();
+    command.cwd = Some(dir.path().into());
+    let ended = cjin_runner::run_bounded(&command).unwrap();
     let waited = receiver.recv().unwrap().elapsed();
     stopper.join().unwrap();
     assert!(ended.stopped, "the told stop did not end the command");

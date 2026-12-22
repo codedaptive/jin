@@ -1,3 +1,4 @@
+// codechi:test zit
 #![cfg(target_os = "linux")]
 
 mod common;

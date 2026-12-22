@@ -5,6 +5,7 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
+procio = { path = "../procio" }
 serde_json = "1"
 cjin-cases = { path = "../cjin-cases" }
 cjin-execution = { path = "../cjin-execution" }

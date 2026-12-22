@@ -11,13 +11,13 @@ fn held_pipes_are_reported_without_stopping_the_holder() {
     let mut results = Vec::new();
     for (index, merged) in [false, true].into_iter().enumerate() {
         let pidfile = dir.path().join(format!("pid{index}"));
-        let mut command = std::process::Command::new("sh");
-        command.args(["-c", &format!("sleep 30 &\necho $! > {}\necho done", pidfile.display())]);
+        let mut command = procio::Cmd::new("sh");
+        command.args = vec!["-c".into(), format!("sleep 30 &\necho $! > {}\necho done", pidfile.display()).into()];
         let started = Instant::now();
         let ended = if merged {
-            cjin_runner::run_bounded_merged(&mut command)
+            cjin_runner::run_bounded_merged(&command)
         } else {
-            cjin_runner::run_bounded(&mut command)
+            cjin_runner::run_bounded(&command)
         };
         let elapsed = started.elapsed();
         let pid = std::fs::read_to_string(pidfile).ok();
@@ -27,9 +27,9 @@ fn held_pipes_are_reported_without_stopping_the_holder() {
         });
         results.push((merged, ended, elapsed, still_alive, stopped));
     }
-    let mut plain = std::process::Command::new("sh");
-    plain.args(["-c", "echo plain"]);
-    let plain = cjin_runner::run_bounded(&mut plain);
+    let mut plain = procio::Cmd::new("sh");
+    plain.args = vec!["-c".into(), "echo plain".into()];
+    let plain = cjin_runner::run_bounded(&plain);
     let held_line = cjin_runner::take_held_open_line();
     let empty_line = cjin_runner::take_held_open_line();
 

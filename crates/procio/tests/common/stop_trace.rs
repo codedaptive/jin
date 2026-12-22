@@ -1,3 +1,4 @@
+// codechi:test zit
 use crate::common::TempDir;
 use procio::{run_traced, CleanRun, Cmd, Outcome, RunSpec};
 use std::process::Command;

@@ -14,9 +14,10 @@ fn wait_stoppable_ends_an_orphan_that_left_the_process_group() {
     let pidfile = dir.path().join("pid");
     let perl = r#"my $pid = fork(); die "fork failed" unless defined $pid; if ($pid) { sleep 1; exit; } POSIX::setsid(); open(my $f, '>', $ARGV[0]) or die $!; print $f $$; close($f); sleep 30;"#;
     let script = format!("/usr/bin/perl -MPOSIX -e '{}' \"$1\" & sleep 30", perl.replace('\'', "'\\''"));
-    let mut command = Command::new("sh");
-    command.args(["-c", &script, "sh"]).arg(&pidfile).stdin(Stdio::null()).stdout(Stdio::null());
-    let mut child = cjin_runner::own_group(&mut command).spawn().unwrap();
+    let mut command = procio::Cmd::new("sh");
+    command.args = vec!["-c".into(), script.into(), "sh".into(), (&pidfile).into()];
+    let mut child = procio::command_for(&command, None, &[], cfg!(unix))
+        .stdin(Stdio::null()).stdout(Stdio::null()).spawn().unwrap();
     let result = cjin_runner::wait_stoppable(&mut child, Some(Instant::now() + Duration::from_secs(3)));
     let child_gone = child.try_wait().unwrap().is_some();
     if !child_gone {

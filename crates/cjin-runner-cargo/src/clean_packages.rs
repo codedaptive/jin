@@ -3,14 +3,15 @@ use std::path::Path;
 
 impl Cargo<'_> {
     pub(super) fn clean_packages(&self, workspace: &Path, manifest: &str, packages: &[String], reason: &str) -> Result<(), String> {
-        let mut clean = std::process::Command::new(cargo());
-        clean.envs(super::no_wrappers::no_wrappers());
-        clean.envs(self.target_env(workspace));
-        clean.current_dir(self.ctx.evaluator.top()).args(["clean", "--profile", "test", "--manifest-path", manifest]);
+        let mut clean = procio::Cmd::new(cargo());
+        clean.env = super::no_wrappers::no_wrappers().into_iter().chain(self.target_env(workspace))
+            .map(|(k, v)| (k.into(), v.into())).collect();
+        clean.cwd = Some(self.ctx.evaluator.top().into());
+        clean.args = ["clean", "--profile", "test", "--manifest-path", manifest].map(Into::into).into();
         for package in packages {
-            clean.args(["-p", package]);
+            clean.args.extend(["-p", package].map(std::ffi::OsString::from));
         }
-        cjin_runner::run_bounded(&mut clean)?.output("cargo clean", reason)?;
+        cjin_runner::run_bounded(&clean)?.output("cargo clean", reason)?;
         Ok(())
     }
 }
