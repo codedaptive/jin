@@ -1,7 +1,6 @@
 // codechi:test rit
-use super::Fixture;
+use super::{throwaway_repo, Fixture};
 use std::fs;
-use std::process::Command;
 
 fn fake_ting(fixture: &Fixture) -> std::path::PathBuf {
     use std::os::unix::fs::PermissionsExt;
@@ -23,17 +22,10 @@ esac
 #[test]
 fn plan_and_proven_create_no_state_and_full_takes_a_zone() {
     let fixture = Fixture::new();
-    let repo = tempfile::tempdir().unwrap();
-    assert!(Command::new("git").current_dir(repo.path())
-        .args(["init", "-q", "-b", "main"]).status().unwrap().success());
-    fs::create_dir_all(repo.path().join("crates/cjin-store/src")).unwrap();
-    fs::write(repo.path().join("jin.toml"), "levels=['zut']\n[[zone]]\nname='store'\npaths=['crates/cjin-store']\n").unwrap();
-    fs::write(repo.path().join("crates/cjin-store/src/lib.rs"), "pub fn store() {}\n").unwrap();
-    assert!(Command::new("git").current_dir(repo.path())
-        .args(["add", "jin.toml", "crates/cjin-store/src/lib.rs"]).status().unwrap().success());
-    assert!(Command::new("git").current_dir(repo.path())
-        .args(["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "initial"])
-        .status().unwrap().success());
+    let repo = throwaway_repo(&[
+        ("jin.toml", "levels=['zut']\n[[zone]]\nname='store'\npaths=['crates/cjin-store']\n"),
+        ("crates/cjin-store/src/lib.rs", "pub fn store() {}\n"),
+    ]);
     let ting = fake_ting(&fixture);
     let state = fixture.0.join("state");
     let run = |args: &[&str]| {

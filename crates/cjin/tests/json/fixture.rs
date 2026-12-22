@@ -1,5 +1,4 @@
 // codechi:test rit
-//! Private state and a small pytest runner shared by the CLI tests.
 use ccsrv_db::OpenMode;
 use crate::cjin_under_test::cjin_under_test;
 use crate::scratch_ting::ScratchTing;
@@ -30,8 +29,8 @@ impl Fixture {
         cmd
     }
 
-    pub(super) fn run(&self, args: &[&str], exit: i32) -> Value {
-        let out = self.command().args(args).arg("--json").output().unwrap();
+    pub(super) fn run(&self, repo: &std::path::Path, args: &[&str], exit: i32) -> Value {
+        let out = self.command().current_dir(repo).args(args).arg("--json").output().unwrap();
         assert_eq!(out.status.code(), Some(exit), "{out:?}");
         let value: Value = serde_json::from_slice(&out.stdout).unwrap_or_else(|err| panic!("{err}: {out:?}"));
         assert_eq!(value["exit"], exit);
@@ -53,8 +52,7 @@ impl Drop for Fixture {
 }
 
 impl Fixture {
-    pub(super) fn store(&self) -> Database {
-        let repo = cjin_repo_git::open_repo(&std::env::current_dir().unwrap()).unwrap();
-        open_store(&self.0, &repo.id, OpenMode::Write).unwrap()
+    pub(super) fn store(&self, id: &str) -> Database {
+        open_store(&self.0, id, OpenMode::Write).unwrap()
     }
 }

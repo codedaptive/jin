@@ -1,5 +1,4 @@
 // codechi:test rit
-//! Check the command's entire stdout, including anything printed before or after the object.
 #[path = "../support/scratch_ting.rs"]
 mod scratch_ting;
 #[path = "../support/cjin_under_test.rs"]
@@ -8,7 +7,9 @@ mod fixture;
 use fixture::Fixture;
 mod forget;
 mod read_only;
+mod throwaway_repo;
 mod unusable_store;
+use throwaway_repo::throwaway_repo;
 
 fn fake_command(fixture: &Fixture) -> std::process::Command {
     use std::os::unix::fs::PermissionsExt;
@@ -24,19 +25,9 @@ fn fake_command(fixture: &Fixture) -> std::process::Command {
 #[test]
 fn prove_json_with_nothing_to_run_is_one_document() {
     use std::os::unix::fs::PermissionsExt;
-    use std::process::Command;
 
     let fixture = Fixture::new();
-    let repo = tempfile::tempdir().unwrap();
-    assert!(Command::new("git").current_dir(repo.path())
-        .args(["init", "-q", "-b", "main"]).status().unwrap().success());
-    std::fs::write(repo.path().join("jin.toml"), "levels = ['zut']\n").unwrap();
-    std::fs::write(repo.path().join("file.txt"), "one file\n").unwrap();
-    assert!(Command::new("git").current_dir(repo.path())
-        .args(["add", "jin.toml", "file.txt"]).status().unwrap().success());
-    assert!(Command::new("git").current_dir(repo.path())
-        .args(["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "initial"])
-        .status().unwrap().success());
+    let repo = throwaway_repo(&[("jin.toml", "levels = ['zut']\n"), ("file.txt", "one file\n")]);
     let fake = fixture.0.join("fake-ccting-exit-one");
     std::fs::write(&fake, "#!/bin/sh\nexit 1\n").unwrap();
     std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o700)).unwrap();
@@ -56,22 +47,13 @@ fn prove_json_with_nothing_to_run_is_one_document() {
 #[test]
 fn prove_json_with_ting_not_read_in_time_is_one_document() {
     use std::os::unix::fs::PermissionsExt;
-    use std::process::Command;
 
     let fixture = Fixture::new();
-    let repo = tempfile::tempdir().unwrap();
-    assert!(Command::new("git").current_dir(repo.path())
-        .args(["init", "-q", "-b", "main"]).status().unwrap().success());
-    std::fs::create_dir(repo.path().join("z")).unwrap();
-    std::fs::write(repo.path().join("jin.toml"),
-        "levels = [\"zut\"]\n[[runner]]\nname = \"py\"\nkind = \"pytest\"\nroots = [\"z\"]\n").unwrap();
+    let repo = throwaway_repo(&[
+        ("jin.toml", "levels = [\"zut\"]\n[[runner]]\nname = \"py\"\nkind = \"pytest\"\nroots = [\"z\"]\n"),
+        ("z/test_a.py", "def test_a():\n    assert 1 == 1\n\ndef test_b():\n    assert 2 == 2\n"),
+    ]);
     let test_file = repo.path().join("z/test_a.py");
-    std::fs::write(&test_file, "def test_a():\n    assert 1 == 1\n\ndef test_b():\n    assert 2 == 2\n").unwrap();
-    assert!(Command::new("git").current_dir(repo.path())
-        .args(["add", "jin.toml", "z/test_a.py"]).status().unwrap().success());
-    assert!(Command::new("git").current_dir(repo.path())
-        .args(["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "initial"])
-        .status().unwrap().success());
     std::fs::write(&test_file, "def test_a():\n    assert 3 == 3\n\ndef test_b():\n    assert 2 == 2\n").unwrap();
 
     let bin = fixture.0.join("bin");
@@ -116,20 +98,23 @@ fn assert_fault_matches_refusal(value: &serde_json::Value) {
 #[test]
 fn plain_config_error_is_json_exit_four_for_prove_and_proven() {
     let fixture = Fixture::new();
+    let repo = throwaway_repo(&[("file.txt", "one file\n")]);
     fixture.config("[");
     for verb in ["prove", "proven"] {
-        let value = fixture.run(&[verb, "--level", "zut"], 4);
+        let value = fixture.run(repo.path(), &[verb, "--level", "zut"], 4);
         assert!(value["refusal"].as_str().unwrap().contains("jin.toml"), "{verb}: {value}");
         assert_fault_matches_refusal(&value);
+        assert_eq!(value["fault"]["reason"], "bad-config", "{verb}: {value}");
     }
 }
 
 #[test]
 fn an_unlisted_level_is_an_unknown_level_fault_before_anything_runs() {
     let fixture = Fixture::new();
+    let repo = throwaway_repo(&[("file.txt", "one file\n")]);
     fixture.config("levels=['zut','zit']");
     for verb in ["prove", "proven"] {
-        let out = fake_command(&fixture).args([verb, "--level", "top", "--json"]).output().unwrap();
+        let out = fake_command(&fixture).current_dir(repo.path()).args([verb, "--level", "top", "--json"]).output().unwrap();
         assert_eq!(out.status.code(), Some(4), "{verb}: {out:?}");
         let value: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
         let refusal = value["refusal"].as_str().unwrap();
@@ -143,9 +128,10 @@ fn an_unlisted_level_is_an_unknown_level_fault_before_anything_runs() {
 #[test]
 fn an_undeclared_zone_is_a_usage_fault() {
     let fixture = Fixture::new();
+    let repo = throwaway_repo(&[("file.txt", "one file\n")]);
     fixture.config("levels=['zut']\n[[zone]]\nname='store'\npaths=['crates/cjin-store']");
     for verb in ["prove", "proven"] {
-        let out = fake_command(&fixture).args([verb, "--level", "zut", "--zone", "nowhere", "--json"]).output().unwrap();
+        let out = fake_command(&fixture).current_dir(repo.path()).args([verb, "--level", "zut", "--zone", "nowhere", "--json"]).output().unwrap();
         assert_eq!(out.status.code(), Some(4), "{verb}: {out:?}");
         let value: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
         let refusal = value["refusal"].as_str().unwrap();

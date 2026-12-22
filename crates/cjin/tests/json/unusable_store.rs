@@ -1,7 +1,7 @@
 // codechi:test rit
 #![cfg(unix)]
-use super::Fixture;
-use std::{fs, os::unix::fs::PermissionsExt, process::Command};
+use super::{throwaway_repo, Fixture};
+use std::{fs, os::unix::fs::PermissionsExt};
 
 const ZONELESS: &str = "levels=['zut','zit','rit']";
 const STORE_ZONE: &str = "levels=['zut']\n[[zone]]\nname='store'\npaths=['crates/cjin-store']";
@@ -12,20 +12,11 @@ macro_rules! unusable_store_cases {
             #[test]
             fn $name() {
                 let fixture = Fixture::new();
-                let repo_dir = tempfile::tempdir().unwrap();
-                assert!(Command::new("git").current_dir(repo_dir.path())
-                    .args(["init", "-q", "-b", "main"]).status().unwrap().success());
-                fs::create_dir_all(repo_dir.path().join("crates/cjin-store/src")).unwrap();
-                fs::create_dir_all(repo_dir.path().join("crates/cjin")).unwrap();
-                fs::write(repo_dir.path().join("jin.toml"), $config).unwrap();
-                fs::write(repo_dir.path().join("crates/cjin-store/src/lib.rs"), "pub fn store() {}\n").unwrap();
-                fs::write(repo_dir.path().join("crates/cjin/Cargo.toml"), "[package]\nname = 'fixture'\nversion = '0.1.0'\n").unwrap();
-                assert!(Command::new("git").current_dir(repo_dir.path())
-                    .args(["add", "jin.toml", "crates/cjin-store/src/lib.rs", "crates/cjin/Cargo.toml"])
-                    .status().unwrap().success());
-                assert!(Command::new("git").current_dir(repo_dir.path())
-                    .args(["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "initial"])
-                    .status().unwrap().success());
+                let repo_dir = throwaway_repo(&[
+                    ("jin.toml", $config),
+                    ("crates/cjin-store/src/lib.rs", "pub fn store() {}\n"),
+                    ("crates/cjin/Cargo.toml", "[package]\nname = 'fixture'\nversion = '0.1.0'\n"),
+                ]);
                 let repo = cjin_repo_git::open_repo(repo_dir.path()).unwrap();
                 let path = cjin_store_db::store_path(&fixture.0, &repo.id);
                 drop(cjin_store_db::open_store(&fixture.0, &repo.id, ccsrv_db::OpenMode::Write).unwrap());
