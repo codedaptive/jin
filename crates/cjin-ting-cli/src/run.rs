@@ -3,7 +3,7 @@ use cjin_ting::{NotReady, TingError};
 use std::ffi::OsString;
 use std::io::{ErrorKind, Write};
 use std::process::{ExitStatus, Stdio};
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 impl CliTing {
     pub(crate) fn run(&self, args: &[&str], changed: Option<&[String]>, until: Option<Instant>) -> Result<String, TingError> {
@@ -57,7 +57,8 @@ impl CliTing {
         }));
         let pipes = cjin_runner::Pipes::take(&mut child);
         let status = self.wait_for_call(&mut child, &mut family, args, until)?;
-        let cjin_runner::Drained { stdout, stderr, held, holders } = pipes.drain();
+        let cjin_runner::Fed { drained, all_read } = cjin_runner::drain_fed(pipes, writer, status.success());
+        let cjin_runner::Drained { stdout, stderr, held, holders } = drained;
         if held {
             cjin_runner::held_open_by(&self.program.to_string_lossy(), &holders);
         }
@@ -66,17 +67,9 @@ impl CliTing {
         if !status.success() {
             return Ok((status, String::from_utf8_lossy(&stdout).into_owned(), stderr));
         }
-        let grace = cjin_runner::deadline().map_or(Instant::now() + procio::PIPE_GRACE, |bound| bound.min(Instant::now() + procio::PIPE_GRACE));
-        while writer.as_ref().is_some_and(|w| !w.is_finished()) && Instant::now() < grace {
-            std::thread::sleep(Duration::from_millis(5));
+        if !all_read {
+            return Err(TingError::Other("ccting ended without reading all the files it was given".into()));
         }
-        let sent = match writer {
-            Some(w) if w.is_finished() => w.join().unwrap_or_else(|_| Err(std::io::Error::other("cannot write to ccting"))),
-            Some(_) => Err(std::io::Error::other("ccting ended without reading all the files it was given")),
-            None => Ok(()),
-        };
-        crate::refuse_after_stop::refuse_after_stop(args)?;
-        sent.map_err(|e| TingError::Other(e.to_string()))?;
         Ok((status, String::from_utf8(stdout).map_err(|e| TingError::Other(e.to_string()))?, stderr))
     }
 

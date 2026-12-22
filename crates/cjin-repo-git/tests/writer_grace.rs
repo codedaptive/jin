@@ -38,7 +38,7 @@ fn a_git_that_never_reads_its_input_does_not_hold_the_call() {
     let answer = Git.blobs(&top, &ids);
     let pid = std::fs::read_to_string(top.join("holder-pid")).unwrap().trim().to_string();
     let holder = Holder(pid.clone());
-    assert_eq!(answer, Err("git cat-file --batch: its answer ended early".to_string()));
+    assert_eq!(answer, Err("4:git cat-file --batch: ended without reading all the input it was given; tool fault: git; slower path: the same command once git answers".to_string()));
     assert!(alive(&pid), "the holder was not running when the call returned: {answer:?}");
     drop(holder);
     assert!(!alive(&pid), "the holder outlived the test");
