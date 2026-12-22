@@ -15,6 +15,7 @@ impl Database {
         prepare: impl Fn(&mut Inputs) -> Result<T, String>,
         save: impl Fn(&dyn RowStore, T, &[String]) -> Result<(), DbError>,
     ) -> Result<(), String> {
+        self.refuse_read_only(call)?;
         if self.1 < super::INDEXED {
             return Err("cannot publish to a legacy reader".into());
         }

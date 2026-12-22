@@ -2,7 +2,7 @@ use super::held_results::held_results;
 use super::inputs::{among, among_ints, CHUNK};
 use super::live_held::live_held;
 use super::output_of::output_of;
-use super::predicates::{all_eq, eq};
+use super::predicates::{all_eq, eq, values};
 use super::sweep_sets::sweep_sets;
 use ccsrv_db::persistence_kit::{RowStore, StoragePredicate};
 use ccsrv_db::{int_of, text_of, Db, DbError};
@@ -20,7 +20,7 @@ pub(super) fn prune(
     let ids: Vec<_> = results.iter().map(|r| r.id.as_str()).collect();
     let live = live_held(store, "result", &ids, folders, commits)?;
     let held = held_results(store, test)?;
-    let (mut removed, mut unused) = cjin_store::to_remove(
+    let (mut removed, mut unused, emptied) = cjin_store::to_remove(
         &codes, &results, current, &held, &live, |id| output_of(store, id),
     )?;
     let deferred = unused.len() > limit;
@@ -43,6 +43,10 @@ pub(super) fn prune(
         }
         let which = StoragePredicate::And(vec![eq("holds", "what", "result"), among("holds", "id", chunk)]);
         store.delete("holds", &which).map_err(Db::kit)?;
+    }
+    for chunk in emptied.iter().map(String::as_str).collect::<Vec<_>>().chunks(CHUNK) {
+        store.update("outputs", values(&[("text", "")], &[]), &among("outputs", "id", chunk))
+            .map_err(Db::kit)?;
     }
     let mut digests = BTreeSet::new();
     for key in unused {
@@ -69,6 +73,7 @@ fn observations(store: &dyn RowStore, test: &str) -> Result<Vec<StoredResult>, D
             id: text_of(row, "id"), key: text_of(row, "key"), outcome: text_of(row, "outcome"),
             forgotten: int_of(row, "forgotten") != 0,
             made: runners.get(&id).map(|runner| (runner.clone(), id)),
+            time: int_of(row, "time"),
         }
     }).collect())
 }

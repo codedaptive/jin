@@ -2,7 +2,7 @@
 mod support;
 use ccsrv_db::OpenMode::{ReadOnly, Write};
 use cjin_rows::{Row, GROUP, WT};
-use cjin_store::{Newest, Observations, Paths, RegistrationIndex, SavedRun};
+use cjin_store::{History, Newest, Observations, Paths, RegistrationIndex, SavedRun};
 use cjin_store_db::{open_store, store_path};
 use rusqlite::Connection;
 use std::collections::{BTreeSet, HashMap};
@@ -331,7 +331,7 @@ fn an_upgraded_store_without_the_marker_picks_the_damaged_set_owner_for_any_path
         for (label, mode, older) in [("ReadOnly", ReadOnly, ""), ("Write", Write, ""), (
             "ReadOnly at version 7", ReadOnly,
             "UPDATE _storagekit_migrations SET version=7 WHERE kit_id='ccjin'; DROP TABLE calls; DROP TABLE call_ids;",
-        )] {
+        ), ("ReadOnly at version 11 without calls", ReadOnly, "DROP TABLE calls; DROP TABLE call_ids;")] {
             let dir = tempfile::tempdir().unwrap();
             let db = open_store(dir.path(), "proof", Write).unwrap();
             db.save_run(&SavedRun {
@@ -353,6 +353,24 @@ fn an_upgraded_store_without_the_marker_picks_the_damaged_set_owner_for_any_path
                 if actual.as_ref() != Ok(&expected) {
                     failed.push(format!("{case}, {label}, {path}: {actual:?}"));
                 }
+            }
+            if label.starts_with("ReadOnly at version") {
+                let calls = db.unclosed_calls();
+                if calls != Ok(Vec::new()) { failed.push(format!("{case}, {label}, unclosed_calls: {calls:?}")); }
+                let mut check = |stage| {
+                    let sql = Connection::open_with_flags(
+                        store_path(dir.path(), "proof"), rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+                    ).unwrap();
+                    for table in ["calls", "call_ids"] {
+                        let count: i64 = sql.query_row(
+                            "SELECT count(*) FROM sqlite_master WHERE type='table' AND name=?1", [table], |row| row.get(0),
+                        ).unwrap();
+                        if count != 0 { failed.push(format!("{case}, {label}, {stage}: {table} exists")); }
+                    }
+                };
+                check("open");
+                drop(db);
+                check("dropped");
             }
         }
     }

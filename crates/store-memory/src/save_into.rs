@@ -1,5 +1,5 @@
 use super::{remove_standing_on, replaced, sweep, Key, State};
-use cjin_store::{Observation, SavedRun};
+use cjin_store::{failed_tests, output_cut, saved_outcome, Observation, SavedRun};
 
 pub(super) fn save_into(state: &mut State, runs: &[SavedRun], runner: &str, tools: &[Key]) -> Vec<String> {
     let made = state.version(runner, tools);
@@ -19,14 +19,11 @@ pub(super) fn save_into(state: &mut State, runs: &[SavedRun], runner: &str, tool
             state.groups.insert(group, members.to_vec());
         }
         let id = time.to_string();
-        let obs = Observation { id: id.clone(), outcome: run.outcome.into() };
-        state.runs.entry(key).or_default().push((obs, false, run.output.into(), made.clone(), time));
+        let obs = Observation { id: id.clone(), outcome: saved_outcome(run.outcome, run.output).into() };
+        state.runs.entry(key).or_default().push((obs, false, output_cut(run.output).into_owned(), made.clone(), time));
         ids.push(id);
     }
-    let failed: Vec<&str> = runs.iter().filter(|run| {
-        let Ok(skipped) = cjin_rows::skip(run.outcome, || Ok::<_, std::convert::Infallible>([run.output]));
-        run.outcome != "pass" && !skipped
-    }).map(|run| run.test).collect();
+    let failed = failed_tests(runs);
     for id in remove_standing_on::remove_standing_on(&mut state.receipts, &failed) {
         state.receipt_envs.remove(&id);
         state.receipt_configs.remove(&id);

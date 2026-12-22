@@ -1,0 +1,103 @@
+// codechi:test zit
+use ccsrv_db::OpenMode;
+use cjin_store::{History, Observations, StoredOutcome, SKIPPED};
+use cjin_store_db::{open_store, store_path};
+use rusqlite::{params, Connection};
+mod support;
+use support::{both, prune, run};
+
+#[test]
+fn saved_output_is_cut_on_character_boundaries_after_classifying_the_whole() {
+    let rows = [
+        ("long pass", "pass", format!("{}{}", "h".repeat(40_000), "t".repeat(40_000)),
+            format!("{}\n[jin: 14464 characters cut]\n{}", "h".repeat(32_768), "t".repeat(32_768))),
+        ("two-byte fail", "fail", format!("a{}", "é".repeat(70_000)),
+            format!("a{}\n[jin: 4465 characters cut]\n{}", "é".repeat(32_767), "é".repeat(32_768))),
+        ("four-byte fail", "fail", format!("ab{}", "🦀".repeat(70_000)),
+            format!("ab{}\n[jin: 4466 characters cut]\n{}", "🦀".repeat(32_766), "🦀".repeat(32_768))),
+        ("boundary pass", "pass", "y".repeat(65_536), "y".repeat(65_536)),
+        ("boundary fail", "fail", "y".repeat(65_536), "y".repeat(65_536)),
+        ("skip in middle", "error", format!("{}the test was skipped when run{}", "e".repeat(40_000), "e".repeat(40_000)),
+            format!("{}\n[jin: 14493 characters cut]\n{}", "e".repeat(32_768), "e".repeat(32_768))),
+    ];
+    let failures = std::cell::RefCell::new(Vec::new());
+    for (name, outcome, text, expected) in &rows {
+        let store = std::cell::Cell::new(0);
+        both(|db| {
+            let store_name = if store.replace(1) == 0 { "memory" } else { "database" };
+            let mut saved = run(name, outcome, &[]);
+            saved.output = text;
+            let id = db.save_run(&saved).unwrap();
+            if db.output_for(&id).unwrap().as_deref() != Some(expected.as_str()) {
+                failures.borrow_mut().push((name, store_name, "output"));
+            }
+            if *name == "skip in middle" {
+                let seen = db.observations_of(&["a".into()]).unwrap();
+                if seen[&("a".into(), (*name).into())][0].outcome != SKIPPED {
+                    failures.borrow_mut().push((name, store_name, "stored outcome"));
+                }
+                if db.observation_of(&id).unwrap().unwrap().outcome != StoredOutcome::Skip {
+                    failures.borrow_mut().push((name, store_name, "observation outcome"));
+                }
+            }
+        });
+    }
+    assert_eq!(failures.into_inner(), vec![], "output-cut rows");
+}
+
+#[test]
+fn cut_error_with_skip_head_remains_a_result() {
+    let failures = std::cell::RefCell::new(Vec::new());
+    let store = std::cell::Cell::new(0);
+    both(|db| {
+        let store_name = if store.replace(1) == 0 { "memory" } else { "database" };
+        for (test, output, unsettled) in [
+            ("plain", "log", true),
+            ("skip", "test result: ok. 0 passed; 0 failed; 2 ignored\n", false),
+        ] {
+            let mut saved = run("control", "error", &[]);
+            saved.test = test;
+            saved.output = output;
+            db.save_run(&saved).unwrap();
+            if db.unsettled_among(&[test.into()]).unwrap().contains(test) != unsettled {
+                failures.borrow_mut().push((store_name, test));
+            }
+        }
+        let text = format!(
+            "test result: ok. 0 passed; 0 failed; 2 ignored\n{}\ntest result: ok. 3 passed; 0 failed; 0 ignored\n{}",
+            "x".repeat(40_000), "x".repeat(40_000),
+        );
+        let mut saved = run("cut error", "error", &[]);
+        saved.output = &text;
+        let id = db.save_run(&saved).unwrap();
+        let seen = db.observations_of(&["a".into()]).unwrap();
+        if seen[&("a".into(), "cut error".into())][0].outcome != "error" {
+            failures.borrow_mut().push((store_name, "stored outcome"));
+        }
+        if db.observation_of(&id).unwrap().unwrap().outcome != StoredOutcome::Result("error".into()) {
+            failures.borrow_mut().push((store_name, "observation outcome"));
+        }
+        if !db.output_for(&id).unwrap().unwrap().contains("\n[jin: ") {
+            failures.borrow_mut().push((store_name, "cut marker"));
+        }
+        if !db.unsettled_among(&["a".into()]).unwrap().contains("a") {
+            failures.borrow_mut().push((store_name, "unsettled"));
+        }
+    });
+    assert_eq!(failures.into_inner(), vec![], "cut error rows");
+}
+
+#[test]
+fn database_old_style_skip_survives_prune_whole_memory_has_no_old_rows() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = open_store(dir.path(), "proof", OpenMode::Write).unwrap();
+    let id = db.save_run(&run("old", "error", &[])).unwrap();
+    let text = format!("the test was skipped when run\n{}", "z".repeat(70_000));
+    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+    assert_eq!(sql.execute("UPDATE outputs SET text=?1 WHERE id=?2", params![text, id]).unwrap(), 1);
+    db.prune(&prune()).unwrap();
+    assert_eq!(db.output_for(&id).unwrap().as_deref(), Some(text.as_str()));
+    assert_eq!(db.observation_of(&id).unwrap().unwrap().outcome, StoredOutcome::Skip);
+    let seen = db.observations_of(&["a".into()]).unwrap();
+    assert_eq!(seen[&("a".into(), "old".into())][0].outcome, "error");
+}

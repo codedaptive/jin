@@ -23,71 +23,95 @@ fn removes_only_expired_results_and_unused_codes() {
     let unknown = ("u", "f", "pass", false, None);
     let current = BTreeMap::from([("cargo".into(), 2)]);
     let set = |ids: Vec<&str>| ids.into_iter().map(String::from).collect::<BTreeSet<_>>();
-    for (case, times, rows, held, live, ids, keys) in [
-        ("legacy skip error after five results", normal, vec![pass, ("pb", "b", "pass", false, None), ("pc", "c", "pass", false, None), ("pd", "d", "pass", false, None), ("pe", "e", "pass", false, None), ("s", "f", "error", false, None)], vec![], vec![], vec![], vec![]),
-        ("oldest", normal, vec![pass, newest], vec![], vec![], vec!["p"], vec!["a"]),
-        ("failure", normal, vec![fail, newest], vec![], vec![], vec!["f"], vec!["a"]),
-        ("error", normal, vec![error, newest], vec![], vec![], vec!["e"], vec!["a"]),
-        ("older version", normal, vec![old], vec![], vec![], vec!["o"], vec!["f"]),
-        ("newest failure, older version", normal, vec![newest_fail], vec![], vec![], vec![], vec![]),
-        ("newest error, older version", normal, vec![newest_error], vec![], vec![], vec![], vec![]),
-        ("newest dispute, older version", normal, vec![newest_pass, newest_fail], vec![], vec![], vec![], vec![]),
-        ("newest unreadable failure, older version", normal, vec![newest_pass, newest_unreadable], vec![], vec![], vec![], vec![]),
-        ("newest forgotten failure, older version", normal, vec![newest_forgotten], vec![], vec![], vec!["nfx"], vec!["f"]),
-        ("newer skip over older failure", normal, vec![fail, ("sk", "f", "skipped", false, None)], vec![], vec![], vec![], vec![]),
-        ("unreadable skip is not a result", normal, vec![("usk", "f", "skipped", false, Some(("cargo", 1)))], vec![], vec![], vec!["usk"], vec!["f"]),
-        ("forgotten newest over older failure", normal, vec![fail, newest_forgotten, ("sk", "f", "skipped", false, None)], vec![], vec![], vec!["nfx"], vec![]),
-        ("forgotten on recent code", normal, vec![("xf", "f", "error", true, None)], vec![], vec![], vec!["xf"], vec!["a"]),
-        ("mixed versions", normal, vec![old, newest], vec![], vec![], vec!["o"], vec!["a"]),
-        ("older only does not count", normal, vec![old, pass], vec![], vec![], vec!["o"], vec!["f"]),
-        ("runner absent", normal, vec![absent], vec![], vec![], vec![], vec!["a"]),
-        ("unknown version", normal, vec![unknown], vec![], vec![], vec![], vec!["a"]),
-        ("held", normal, vec![forgotten], vec!["x"], vec![], vec!["x"], vec!["a"]),
-        ("live", normal, vec![old], vec![], vec!["o"], vec![], vec![]),
-        ("live forgotten", normal, vec![forgotten], vec![], vec!["x"], vec!["x"], vec!["a"]),
-        ("kept dispute", normal, vec![pass, fail, forgotten], vec!["f"], vec![], vec!["x"], vec![]),
-        ("expired dispute", normal, vec![pass, fail, newest], vec![], vec![], vec!["p", "f"], vec!["a"]),
-        ("error dispute", normal, vec![pass, error], vec![], vec!["p"], vec![], vec![]),
-        ("unreadable error", normal, vec![pass, unreadable_error, newest], vec!["p"], vec![], vec!["ue"], vec![]),
-        ("unreadable fail", normal, vec![pass, unreadable_fail, newest], vec!["p"], vec![], vec!["uf"], vec![]),
-        ("skip error", normal, vec![pass, skipped], vec!["p"], vec![], vec!["s"], vec![]),
-        ("forgotten error", normal, vec![pass, forgotten], vec!["p"], vec![], vec!["x"], vec![]),
-        ("newest tie", tied, vec![error], vec![], vec![], vec![], vec![]),
-        ("newest tie, held forgotten", tied, vec![error, forgotten], vec!["x"], vec![], vec!["x"], vec![]),
-        ("newest result tie removes forgotten only", [1, 2, 3, 5, 5, 6], vec![forgotten, ("op", "a", "pass", false, Some(("cargo", 1))), ("pd", "d", "pass", false, None), ("pe", "e", "pass", false, None), ("sk", "f", "skipped", false, None)], vec![], vec![], vec!["x"], vec![]),
-        ("boundary tie", [2, 2, 3, 4, 5, 6], vec![pass], vec![], vec![], vec![], vec![]),
-        ("no code", normal, vec![("z", "g", "pass", false, None)], vec![], vec![], vec!["z"], vec!["a", "g"]),
+    for (case, times, rows, held, live, ids, keys, emptied) in [
+        ("legacy skip error after two results", normal, vec![pass, ("pb", "b", "pass", false, None), ("pc", "c", "pass", false, None), ("pd", "d", "pass", false, None), ("pe", "e", "pass", false, None), ("s", "f", "error", false, None)], vec![], vec![], vec!["p", "pb", "pc"], vec!["a", "b", "c"], vec!["pd"]),
+        ("oldest", normal, vec![pass, newest], vec![], vec![], vec!["p"], vec!["a", "b", "c", "d"], vec![]),
+        ("failure", normal, vec![fail, newest], vec![], vec![], vec!["f"], vec!["a", "b", "c", "d"], vec![]),
+        ("error", normal, vec![error, newest], vec![], vec![], vec!["e"], vec!["a", "b", "c", "d"], vec![]),
+        ("older version", normal, vec![old], vec![], vec![], vec!["o"], vec!["a", "b", "c", "f"], vec![]),
+        ("newest failure, older version", normal, vec![newest_fail], vec![], vec![], vec![], vec!["a", "b", "c"], vec![]),
+        ("newest error, older version", normal, vec![newest_error], vec![], vec![], vec![], vec!["a", "b", "c"], vec![]),
+        ("newest dispute, older version", normal, vec![newest_pass, newest_fail], vec![], vec![], vec![], vec!["a", "b", "c"], vec![]),
+        ("newest unreadable failure, older version", normal, vec![newest_pass, newest_unreadable], vec![], vec![], vec![], vec!["a", "b", "c"], vec![]),
+        ("newest forgotten failure, older version", normal, vec![newest_forgotten], vec![], vec![], vec!["nfx"], vec!["a", "b", "c", "f"], vec![]),
+        ("newer skip over older failure", normal, vec![fail, ("sk", "f", "skipped", false, None)], vec![], vec![], vec![], vec!["b", "c"], vec![]),
+        ("unreadable skip is not a result", normal, vec![("usk", "f", "skipped", false, Some(("cargo", 1)))], vec![], vec![], vec!["usk"], vec!["a", "b", "c", "f"], vec![]),
+        ("forgotten newest over older failure", normal, vec![fail, newest_forgotten, ("sk", "f", "skipped", false, None)], vec![], vec![], vec!["nfx"], vec!["b", "c"], vec![]),
+        ("forgotten on recent code", normal, vec![("xf", "f", "error", true, None)], vec![], vec![], vec!["xf"], vec!["a", "b", "c", "d"], vec![]),
+        ("mixed versions", normal, vec![old, newest], vec![], vec![], vec!["o"], vec!["a", "b", "c", "d"], vec![]),
+        ("older only does not count", normal, vec![old, pass], vec![], vec![], vec!["o", "p"], vec!["a", "b", "c", "f"], vec![]),
+        ("runner absent", normal, vec![absent], vec![], vec![], vec![], vec!["a", "b", "c", "d"], vec![]),
+        ("unknown version", normal, vec![unknown], vec![], vec![], vec![], vec!["a", "b", "c", "d"], vec![]),
+        ("held", normal, vec![forgotten], vec!["x"], vec![], vec!["x"], vec!["a", "b", "c", "d"], vec![]),
+        ("live", normal, vec![old], vec![], vec!["o"], vec![], vec!["a", "b", "c"], vec![]),
+        ("live forgotten", normal, vec![forgotten], vec![], vec!["x"], vec!["x"], vec!["a", "b", "c", "d"], vec![]),
+        ("kept dispute", normal, vec![pass, fail, forgotten], vec!["f"], vec![], vec!["x"], vec!["b", "c", "d"], vec![]),
+        ("expired dispute", normal, vec![pass, fail, newest], vec![], vec![], vec!["p", "f"], vec!["a", "b", "c", "d"], vec![]),
+        ("error dispute", normal, vec![pass, error], vec![], vec!["p"], vec![], vec!["b", "c", "d"], vec![]),
+        ("unreadable error", normal, vec![pass, unreadable_error, newest], vec!["p"], vec![], vec!["ue"], vec!["b", "c", "d"], vec!["p"]),
+        ("unreadable fail", normal, vec![pass, unreadable_fail, newest], vec!["p"], vec![], vec!["uf"], vec!["b", "c", "d"], vec!["p"]),
+        ("skip error", normal, vec![pass, skipped], vec!["p"], vec![], vec!["s"], vec!["b", "c", "d"], vec![]),
+        ("forgotten error", normal, vec![pass, forgotten], vec!["p"], vec![], vec!["x"], vec!["b", "c", "d"], vec![]),
+        ("newest tie", tied, vec![error], vec![], vec![], vec![], vec![], vec![]),
+        ("newest tie, held forgotten", tied, vec![error, forgotten], vec!["x"], vec![], vec!["x"], vec![], vec![]),
+        ("newest result tie removes forgotten only", [1, 2, 3, 5, 5, 6], vec![forgotten, ("op", "a", "pass", false, Some(("cargo", 1))), ("pd", "d", "pass", false, None), ("pe", "e", "pass", false, None), ("sk", "f", "skipped", false, None)], vec![], vec![], vec!["x"], vec![], vec!["op", "pd"]),
+        ("boundary tie", [1, 2, 3, 5, 5, 6], vec![pass], vec![], vec![], vec!["p"], vec!["a", "b", "c"], vec![]),
+        ("second-place tie empties both passes", [1, 2, 3, 5, 5, 6], vec![("pd", "d", "pass", false, None), ("pe", "e", "pass", false, None), newest], vec![], vec![], vec![], vec!["a", "b", "c"], vec!["pd", "pe"]),
+        ("second-place tie keeps the newest pass by time", [1, 2, 3, 5, 5, 6], vec![("pd", "d", "pass", false, None), newest, ("pe", "e", "pass", false, None)], vec![], vec![], vec![], vec!["a", "b", "c"], vec!["pd", "n"]),
+        ("no code", normal, vec![("z", "g", "pass", false, None)], vec![], vec![], vec!["z"], vec!["a", "b", "c", "d", "g"], vec![]),
+        ("older kept pass and newest pass", normal, vec![("p2", "e", "pass", false, None), newest], vec![], vec![], vec![], vec!["a", "b", "c", "d"], vec!["p2"]),
+        ("dispute pass remains whole", normal, vec![("p2", "e", "pass", false, None), ("f2", "e", "fail", false, None), newest], vec![], vec![], vec![], vec!["a", "b", "c", "d"], vec![]),
+        ("held older pass empties", normal, vec![pass, newest], vec!["p"], vec![], vec![], vec!["b", "c", "d"], vec!["p"]),
+        ("live older pass empties", normal, vec![pass, newest], vec![], vec!["p"], vec![], vec!["b", "c", "d"], vec!["p"]),
+        ("legacy skip error remains whole", normal, vec![("s", "e", "error", false, None), newest], vec![], vec![], vec![], vec!["a", "b", "c"], vec![]),
+        ("kept failures remain whole", normal, vec![("f2", "e", "fail", false, None), ("e2", "e", "error", false, None), newest], vec![], vec![], vec![], vec!["a", "b", "c", "d"], vec![]),
+        ("older skip empties, newest skip keeps", normal, vec![("s1", "e", "skipped", false, None), ("s2", "f", "skipped", false, None), newest], vec![], vec![], vec![], vec!["a", "b", "c"], vec!["s1"]),
+        ("newest tie empties the older pass, keeps the newest", tied, vec![pass, newest], vec!["p"], vec![], vec![], vec![], vec!["p"]),
+        ("older pass on the newest code empties", normal, vec![("n1", "f", "pass", false, None), ("n2", "f", "pass", false, None)], vec![], vec![], vec![], vec!["a", "b", "c", "d"], vec!["n1"]),
+        ("older skip on the newest skip code empties", normal, vec![("s1", "f", "skipped", false, None), ("s2", "f", "skipped", false, None)], vec![], vec![], vec![], vec!["a", "b", "c"], vec!["s1"]),
     ] {
         let codes: Vec<_> = ["a", "b", "c", "d", "e", "f"].map(String::from).into_iter().zip(times).collect();
-        let results: Vec<_> = rows.into_iter().map(|(id, key, outcome, forgotten, made)| StoredResult {
+        let results: Vec<_> = rows.into_iter().zip(1..).map(|((id, key, outcome, forgotten, made), time)| StoredResult {
             id: id.into(), key: key.into(), outcome: outcome.into(), forgotten,
-            made: made.map(|(runner, first)| (runner.into(), first)),
+            made: made.map(|(runner, first)| (runner.into(), first)), time,
         }).collect();
         let answer = to_remove(&codes, &results, &current, &set(held), &set(live), |id| {
-            assert_ne!(times, tied, "a newest tie must not read output");
             Ok::<_, std::convert::Infallible>(if id == "ue" || id == "uf" || id == "nuf" || id == "usk" {
                 Err("unreadable".to_string())
             } else {
                 Ok((id == "s").then(|| "the test was skipped when run".into()))
             })
         });
-        assert_eq!(answer.unwrap(), (set(ids), set(keys)), "{case}");
+        assert_eq!(answer.unwrap(), (set(ids), set(keys), set(emptied)), "{case}");
     }
 }
 
 #[test]
-fn skip_retention_keeps_results_and_discards_the_oldest_skip() {
-    let codes: Vec<_> = ["a", "b", "c", "d", "e", "f", "g"].map(String::from)
-        .into_iter().zip(1..=7).collect();
+fn skip_only_codes_keep_the_two_newest() {
+    let codes: Vec<_> = ["a", "b", "c"].map(String::from)
+        .into_iter().zip(1..=3).collect();
+    let results: Vec<_> = [("s1", "a"), ("s2", "b"), ("s3", "c")]
+        .into_iter().zip(1..).map(|((id, key), time)| StoredResult {
+            id: id.into(), key: key.into(), outcome: "skipped".into(), forgotten: false, made: None, time,
+        }).collect();
+    let answer = to_remove(&codes, &results, &BTreeMap::new(), &BTreeSet::new(), &BTreeSet::new(), |_| {
+        Ok::<_, std::convert::Infallible>(Ok(None))
+    }).unwrap();
+    assert_eq!(answer, (BTreeSet::from(["s1".into()]), BTreeSet::from(["a".into()]), BTreeSet::from(["s2".into()])));
+}
+
+#[test]
+fn skip_retention_keeps_two_results_and_discards_the_oldest_skip() {
+    let codes: Vec<_> = ["a", "b", "c", "d", "e"].map(String::from)
+        .into_iter().zip(1..=5).collect();
     let results: Vec<_> = [
         ("s0", "a", "skipped"), ("r1", "b", "pass"), ("r2", "c", "pass"),
-        ("r3", "d", "pass"), ("r4", "e", "pass"), ("r5", "f", "pass"),
-        ("s1", "g", "skipped"),
-    ].into_iter().map(|(id, key, outcome)| StoredResult {
-        id: id.into(), key: key.into(), outcome: outcome.into(), forgotten: false, made: None,
+        ("r3", "d", "pass"), ("s1", "e", "skipped"),
+    ].into_iter().zip(1..).map(|((id, key, outcome), time)| StoredResult {
+        id: id.into(), key: key.into(), outcome: outcome.into(), forgotten: false, made: None, time,
     }).collect();
     let answer = to_remove(&codes, &results, &BTreeMap::new(), &BTreeSet::new(), &BTreeSet::new(), |_| {
         Ok::<_, std::convert::Infallible>(Ok(None))
     }).unwrap();
-    assert_eq!(answer, (BTreeSet::from(["s0".into()]), BTreeSet::from(["a".into()])));
+    assert_eq!(answer, (BTreeSet::from(["s0".into(), "r1".into()]), BTreeSet::from(["a".into(), "b".into()]), BTreeSet::from(["r2".into()])));
 }

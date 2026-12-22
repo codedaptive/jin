@@ -275,11 +275,18 @@ fn oversized_store_is_pruned_only_on_request_and_remains_usable() {
         assert!(!observations.contains_key(&("a".into(), key.into())));
     }
     assert!(db.output_for("o1").unwrap().is_none());
-    for key in ["k1", "k2", "k3", "k4", "k5"] {
+    for key in ["k1", "k2", "k3"] {
+        assert!(!observations.contains_key(&("a".into(), key.into())));
+    }
+    for key in ["k4", "k5"] {
         assert!(observations.contains_key(&("a".into(), key.into())));
     }
-    assert!(db.receipt_for("n", "zut", "c1").unwrap().is_none());
-    assert!(db.receipt_for("n", "zut", "c6").unwrap().is_some());
+    for code in ["c1", "c2", "c3", "c4"] {
+        assert!(db.receipt_for("n", "zut", code).unwrap().is_none());
+    }
+    for code in ["c5", "c6"] {
+        assert!(db.receipt_for("n", "zut", code).unwrap().is_some());
+    }
 }
 
 #[test]

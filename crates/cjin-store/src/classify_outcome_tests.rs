@@ -3,7 +3,11 @@ use super::{classify_outcome, StoredOutcome};
 
 #[test]
 fn classifies_current_and_legacy_skips_and_preserves_results() {
+    let ignored = "test result: ok. 0 passed; 0 failed; 2 ignored\n";
+    let cut = format!("{ignored:x<32768}\n[jin: 5 characters cut]\ntail");
     for (outcome, output, expected) in [
+        ("error", cut.as_str(), StoredOutcome::Result("error".into())),
+        ("error", ignored, StoredOutcome::Skip),
         ("skipped", "any", StoredOutcome::Skip),
         ("error", "the test was skipped when run", StoredOutcome::Skip),
         ("error", "log", StoredOutcome::Result("error".into())),

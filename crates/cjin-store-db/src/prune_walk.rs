@@ -2,6 +2,7 @@ use super::bounded_walk::bounded_walk;
 use super::inputs::among_ints;
 use super::predicates::{eq, keys, values};
 use super::prune::prune;
+use super::prune_listings::prune_listings;
 use super::prune_receipts::prune_receipts;
 use super::version_set::version_set;
 use super::Database;
@@ -23,8 +24,11 @@ struct Walk {
 }
 
 impl Database {
-    pub(super) fn prune_walk(&self, request: &Prune) -> Result<(), String> {
-        self.marked()?;
+    pub(super) fn prune_walk(
+        &self, request: &Prune, guard: fn(&Self) -> Result<(), String>,
+    ) -> Result<(), String> {
+        self.refuse_read_only("prune")?;
+        guard(self)?;
         let Some(live) = &request.live else { return Ok(()) };
         let start = Instant::now();
         let mut walk = Walk {
@@ -34,7 +38,7 @@ impl Database {
         };
         let mut versions = request.versions.iter();
         bounded_walk(BUDGET.min(self.deadline().limit()), BATCH_TIME, BATCH, || start.elapsed(), |run| {
-            self.write("prune", |store| {
+            self.write_guarded("prune", guard, |store| {
                 for (runner, tools) in versions.by_ref() {
                     walk.current.insert(runner.clone(), version_set(store, runner, tools)?);
                 }
@@ -65,6 +69,7 @@ fn advance(store: &dyn RowStore, cursor: &[String], walk: &Walk) -> Result<Optio
     let after = match cursor {
         [phase, name] if phase == "tests" => return advance_test(store, walk, Some((name, false))),
         [phase, name] if phase == "tests-again" => return advance_test(store, walk, Some((name, true))),
+        [phase, source] if phase == "listings" => return advance_listing(store, Some(source)),
         [phase, node, level] if phase == "receipts" => Some((node, level)),
         _ => None,
     };
@@ -81,11 +86,22 @@ fn advance_test(store: &dyn RowStore, walk: &Walk, after: Option<(&str, bool)>) 
     });
     let order = [OrderClause::ascending(test)];
     let rows = store.query("registrations", which.as_ref(), &order, Some(1), None).map_err(Db::kit)?;
-    let Some(row) = rows.first() else { return Ok(None) };
+    let Some(row) = rows.first() else { return advance_listing(store, None) };
     let name = text_of(row, "test");
     let deferred = prune(store, &name, &walk.current, &walk.folders, &walk.commits, CODES_PER_STEP)?;
     let phase = if deferred { "tests-again" } else { "tests" };
     Ok(Some(vec![phase.into(), name]))
+}
+
+fn advance_listing(store: &dyn RowStore, after: Option<&str>) -> Result<Option<Vec<String>>, DbError> {
+    let source = Column::new("inventory", "source");
+    let which = after.map(|last| StoragePredicate::Gt(source.clone(), TypedValue::Text(last.into())));
+    let order = [OrderClause::ascending(source)];
+    let rows = store.query_projected("inventory", &["source"], which.as_ref(), &order, Some(1), None).map_err(Db::kit)?;
+    let Some(row) = rows.first() else { return Ok(None) };
+    let root = text_of(row, "source");
+    prune_listings(store, &root)?;
+    Ok(Some(vec!["listings".into(), root]))
 }
 
 fn next_scope(store: &dyn RowStore, after: Option<(&String, &String)>) -> Result<Option<(String, String)>, DbError> {

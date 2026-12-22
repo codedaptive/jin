@@ -6,7 +6,9 @@ where
     I: IntoIterator,
     I::Item: AsRef<str>,
 {
-    if cjin_rows::skip(&outcome, output)? {
+    if cjin_rows::skip(&outcome, || {
+        output().map(|texts| texts.into_iter().filter(|text| !crate::is_cut::is_cut(text.as_ref())))
+    })? {
         Ok(StoredOutcome::Skip)
     } else {
         Ok(StoredOutcome::Result(outcome))

@@ -2,12 +2,7 @@ use super::predicates::*;
 use super::Database;
 use ccsrv_db::{int_of, text_of, Db};
 use cjin_store::*;
-use sha2::{Digest, Sha256};
-
-fn feedback_id(kind: &str, joined: &str) -> String {
-    let digest = Sha256::digest(format!("{kind}\n{joined}").as_bytes());
-    digest.iter().take(12).map(|b| format!("{b:02x}")).collect()
-}
+use super::feedback_id::feedback_id;
 
 impl History for Database {
     fn start_call(&self, pid: u32, started_ms: i64) -> Result<i64, String> {
@@ -18,8 +13,15 @@ impl History for Database {
         self.close_call_record(id, holder)
     }
 
-    fn prune(&self, prune: &Prune) -> Result<(), String> {
-        self.prune_walk(prune)
+    fn prune(&self, prune: &Prune) -> Result<(), String> { self.prune_walk(prune, Self::marked) }
+    fn prune_after_stop(&self, prune: &Prune) -> Result<(), String> {
+        super::prune_after_stop::prune_after_stop(self, prune)
+    }
+    fn read_budget_passed(&self) -> bool { self.3.budget_only() }
+    fn read_window(&self, total: std::time::Duration) -> bool {
+        if !self.3.lift_budget() { return false; }
+        self.deadline().window(total);
+        true
     }
 
     fn unclosed_calls(&self) -> Result<Vec<OpenCall>, String> {
@@ -43,6 +45,7 @@ impl History for Database {
     }
 
     fn save_pending(&self, test: &str, reason: &str, inputs: &[cjin_rows::Row]) -> Result<(), String> {
+        self.refuse_read_only("save_pending")?;
         self.marked()?;
         let files = super::encode_rows(inputs).map_err(|e| self.failure("save_pending", e))?;
         self.write("save_pending", |store| {
@@ -64,34 +67,21 @@ impl History for Database {
     }
 
     fn update_faults(&self, completed: &[&str], faults: &Faults) -> Result<Faults, String> {
-        self.write("update_faults", |store| {
-            let mut previous = Faults::new();
-            let asked: std::collections::BTreeSet<&str> = completed.iter().copied().chain(faults.keys().map(String::as_str)).collect();
-            for test in asked {
-                for row in store.query("last_faults", Some(&eq("last_faults", "test", test)), &[], Some(1), None).map_err(Db::kit)? {
-                    previous.insert(test.to_string(), text_of(&row, "message"));
-                }
-            }
-            for test in completed {
-                if previous.contains_key(*test) {
-                    store.delete("last_faults", &eq("last_faults", "test", test)).map_err(Db::kit)?;
-                }
-            }
-            for test in completed.iter().copied().chain(faults.keys().map(String::as_str)) {
-                if !faults.contains_key(test) || previous.get(test) != faults.get(test) {
-                    let id = feedback_id(REPEATED_FAULT, test);
-                    store.delete("findings", &eq("findings", "id", &id)).map_err(Db::kit)?;
-                }
-            }
-            for (test, message) in faults {
-                let row = values(&[("test", test), ("message", message)], &[]);
-                store.upsert("last_faults", row, &keys(&["test"])).map_err(Db::kit)?;
-            }
-            Ok(previous)
-        }).map_err(|e| self.failure("update_faults", e))
+        self.update_fault_records(completed, faults)
+    }
+
+    fn save_feedback(&self, kind: &str, tests: &[String], message: &str) -> Result<(), String> {
+        self.refuse_read_only("save_feedback")?;
+        self.save_findings(&[Finding::Feedback { kind, tests, message: message.into() }])
+    }
+
+    fn save_finding(&self, kind: &str, test: &str, files: &[String], message: &str) -> Result<(), String> {
+        self.refuse_read_only("save_finding")?;
+        self.save_findings(&[Finding::Event { kind, test, files: files.to_vec(), message: message.into() }])
     }
 
     fn save_findings(&self, findings: &[Finding]) -> Result<(), String> {
+        self.refuse_read_only("save_findings")?;
         self.marked()?;
         if findings.is_empty() { return Ok(()); }
         let rows: Vec<_> = findings.iter().map(|finding| {

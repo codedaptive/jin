@@ -1,5 +1,5 @@
 mod errors;
-pub use errors::{Deadline, OpenError, Unusable};
+pub use errors::{Deadline, Latch, OpenError, ReadOnlyRefusal, Unusable};
 mod caller_env;
 mod caller_env_map;
 mod caller_env_value;
@@ -30,23 +30,31 @@ mod receipts;
 mod shared_rows;
 #[cfg(test)] mod shared_rows_tests;
 pub use shared_rows::SharedRows;
+mod listings_to_remove;
 mod receipts_to_remove;
+mod group_status;
 mod to_remove;
+mod emptied;
 pub use open_call::OpenCall;
 pub use groups_for::groups_for;
 pub use cjin_receipt::{HeldTest, Receipt};
 pub use receipts::{Receipts, States, REFUSED_RECEIPT};
+pub use listings_to_remove::listings_to_remove;
 pub use receipts_to_remove::receipts_to_remove;
 pub use to_remove::to_remove;
 mod counted;
 pub use counted::{counted, Counted};
-pub const KEPT_CODES: usize = 5;
+pub const KEPT_CODES: usize = 2;
 pub const SKIPPED: &str = "skipped";
 use cjin_rows::Row;
 pub const CARGO_EVIDENCE: &str = "cargo-v3:";
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 mod classify_outcome;
-pub use classify_outcome::classify_outcome;
+mod failed_tests;
+mod is_cut;
+mod output_cut;
+mod saved_outcome;
+pub use {classify_outcome::classify_outcome, failed_tests::failed_tests, output_cut::output_cut, saved_outcome::saved_outcome};
 mod observation;
 mod observations;
 mod stored_observation;
@@ -131,8 +139,12 @@ pub trait History {
     fn start_call(&self, _pid: u32, _started_ms: i64) -> Result<i64, String> { Err("start_call: this store keeps no call record".into()) }
     fn close_call(&self, _id: i64, _holder: Option<&Holder>) -> Result<(), String> { Ok(()) }
     fn prune(&self, _prune: &Prune) -> Result<(), String> { Ok(()) }
+    fn read_budget_passed(&self) -> bool { false }
+    fn read_window(&self, _total: std::time::Duration) -> bool { false }
+    fn prune_after_stop(&self, _prune: &Prune) -> Result<(), String> { Err("prune_after_stop: this store does not prune".into()) }
     fn unclosed_calls(&self) -> Result<Vec<OpenCall>, String> { Ok(Vec::new()) }
 }
+#[cfg(test)] mod history_defaults_tests;
 pub trait BuildReads {
     fn programs(&self, test: &str) -> Result<BTreeSet<String>, String>;
     fn learn_program(&self, test: &str, program: &str) -> Result<(), String>;

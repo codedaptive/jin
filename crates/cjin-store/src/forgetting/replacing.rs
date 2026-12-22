@@ -1,13 +1,10 @@
 use super::Forgetting;
-use crate::SavedRun;
+use crate::{saved_outcome, SavedRun, SKIPPED};
 
 impl<'a> Forgetting<'a> {
     pub fn replacing(runs: &[SavedRun], test: &str, key: &str, kept: &'a [String]) -> Self {
         let held = runs.iter().rfind(|run| run.test == test && run.key == key);
-        let only_passes = held.is_some_and(|run| {
-            let Ok(skipped) = cjin_rows::skip(run.outcome, || Ok::<_, std::convert::Infallible>([run.output]));
-            skipped
-        });
+        let only_passes = held.is_some_and(|run| saved_outcome(run.outcome, run.output) == SKIPPED);
         Self { kept, only_passes }
     }
 }

@@ -1,5 +1,5 @@
 use super::{newest::newest, State};
-use cjin_store::Newest;
+use cjin_store::{classify_outcome, Newest, StoredOutcome};
 use std::collections::BTreeSet;
 
 pub(super) fn unsettled(state: &State, prefixes: &[String]) -> BTreeSet<String> {
@@ -10,8 +10,8 @@ pub(super) fn unsettled(state: &State, prefixes: &[String]) -> BTreeSet<String> 
             continue;
         }
         for (obs, _, output, ..) in records.iter().filter(|run| !run.1) {
-            let Ok(skipped) = cjin_rows::skip(&obs.outcome, || Ok::<_, std::convert::Infallible>([output]));
-            if obs.outcome != "pass" && !skipped {
+            let Ok(stored) = classify_outcome(obs.outcome.clone(), || Ok::<_, std::convert::Infallible>([output]));
+            if obs.outcome != "pass" && stored != StoredOutcome::Skip {
                 found.insert(test.clone());
                 break;
             }

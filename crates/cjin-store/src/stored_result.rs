@@ -5,4 +5,5 @@ pub struct StoredResult {
     pub outcome: String,
     pub forgotten: bool,
     pub made: Option<(String, i64)>,
+    pub time: i64,
 }

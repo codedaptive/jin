@@ -1,5 +1,11 @@
 mod build_reads;
 mod access;
+mod access_after_stop;
+#[cfg(test)]
+mod access_after_stop_tests;
+mod execute;
+#[cfg(test)]
+mod execute_tests;
 mod damage;
 mod forget_keys;
 mod lose;
@@ -10,6 +16,7 @@ mod newest;
 mod newest_receipt;
 mod observations_where;
 mod prune;
+mod prune_listings;
 mod prune_receipts;
 mod read_caller_env;
 mod read_config_digest;
@@ -34,7 +41,7 @@ use forget_keys::forget_keys;
 use save_into::save_into;
 use selected::selected;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex};
 type Key = (String, String);
 type Run = (Observation, bool, String, Option<(String, i64)>, i64);
 #[derive(Clone, Default)]
@@ -54,14 +61,14 @@ struct State {
     programs: HashMap<String, BTreeSet<String>>,
     builds: HashMap<Key, Vec<Row>>,
     groups: HashMap<Key, Vec<Row>>,
-    inventories: BTreeMap<Key, StoredInventory>,
+    inventories: BTreeMap<Key, (i64, StoredInventory)>,
     faults: Faults,
     pending: PendingTests,
     findings: Vec<(String, String, Option<Vec<String>>)>,
     invocations: Vec<(String, String, String, i64, i64, i64, i64, i64)>,
 }
 #[derive(Clone)]
-pub struct Memory(Arc<Mutex<State>>, Deadline, Arc<OnceLock<Unusable>>);
+pub struct Memory(Arc<Mutex<State>>, Deadline, Arc<Latch>);
 
 impl Default for Memory {
     fn default() -> Self {
