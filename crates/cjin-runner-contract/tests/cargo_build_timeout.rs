@@ -5,7 +5,7 @@ use cjin_execution::Execution;
 use cjin_cases::TestCase;
 use cjin_runner::{ListingError, RunError, Runner};
 use cjin_runner_cargo::Cargo;
-use std::{fs, time::Instant};
+use std::{fs, time::{Duration, Instant}};
 
 #[test]
 fn traced_build_distinguishes_listing_deadline_from_invocation_bound() {
@@ -31,10 +31,13 @@ fn traced_build_distinguishes_listing_deadline_from_invocation_bound() {
             let cargo = Cargo::new(Execution { tracer: &tracer, ..ctx }).with_build_reads(&store);
             cargo.workspace_meta("sample").unwrap();
             if bounded {
-                cjin_runner::bound_invocation(Instant::now());
+                cjin_runner::bound_invocation(Instant::now() + Duration::from_secs(300));
             }
             let error = cargo.list(&ctx.config.runners[0], "sample").err().unwrap();
             assert_eq!(tracer.calls.lock().unwrap()[0].args[0], "build");
+            if bounded {
+                assert!(tracer.calls.lock().unwrap()[0].limit <= Duration::from_secs(300));
+            }
             match error {
                 ListingError::Pending { message, .. } if bounded => {
                     assert!(!message.starts_with("4:"), "{message}");

@@ -1,10 +1,12 @@
-use crate::{commit_answer, run_bounded};
+use crate::{exit_fault::exit_fault, git_call};
 use std::path::Path;
 
-pub fn commit_of(top: &Path, rev: &str) -> Option<String> {
-    let mut git = procio::Cmd::new("git");
-    git.args = vec!["-C".into(), top.into()];
-    git.args.extend(["rev-parse", "--verify", "--end-of-options", &format!("{rev}^{{commit}}")].map(std::ffi::OsString::from));
-    let ended = run_bounded(&git).ok()?;
-    commit_answer::commit_answer(ended, crate::stop_requested())
+pub fn commit_of(top: &Path, rev: &str) -> Result<String, String> {
+    let spec = format!("{rev}^{{commit}}");
+    let args = ["rev-parse", "--verify", "--end-of-options", spec.as_str()];
+    let run = git_call(top, &args, None)?;
+    if !run.status.success() {
+        return Err(exit_fault(&args, &run));
+    }
+    Ok(String::from_utf8_lossy(&run.stdout).trim().to_owned())
 }

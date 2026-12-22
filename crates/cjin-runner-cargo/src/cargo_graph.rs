@@ -104,12 +104,6 @@ fn outside_rows(runner: &Cargo, dir: &Path) -> Vec<Row> {
     rows
 }
 
-pub(super) fn host_triple() -> String {
-    let cmd = procio::Cmd { args: vec!["-vV".into()], ..procio::Cmd::new("rustc") };
-    let out = cjin_runner::run_bounded(&cmd).map(|ended| ended.stdout).unwrap_or_default();
-    out.lines().find_map(|l| l.strip_prefix("host: ")).unwrap_or(env!("CJIN_HOST")).to_string()
-}
-
 /// Walk only normal and build edges below the root.
 pub(super) fn dependencies(meta: &Value, root: &Value, dev: bool) -> BTreeSet<String> {
     let nodes = meta["resolve"]["nodes"].as_array().cloned().unwrap_or_default();

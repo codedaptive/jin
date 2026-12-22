@@ -124,12 +124,17 @@ fn helper_reads_files() {
     }
 }
 
+fn codesign(args: &[&str], path: &std::path::Path) {
+    let out = Command::new("/usr/bin/codesign").args(args).arg(path).output().unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+}
+
 #[test]
 fn library_validated_child_is_protected() {
     let files = TempDir::new();
     let copy = fs::canonicalize(&files.0).unwrap().join("validated-test");
     fs::copy(std::env::current_exe().unwrap(), &copy).unwrap();
-    assert!(Command::new("/usr/bin/codesign").args(["-f", "-s", "-", "-o", "library"]).arg(&copy).status().unwrap().success());
+    codesign(&["-f", "-s", "-", "-o", "library"], &copy);
     let mut cmd = helper_cmd("library validated");
     cmd.env.push(("JIN_VALIDATED_COPY".into(), copy.clone().into_os_string()));
     cmd.env_remove.push("JIN_TOOLS".into());
@@ -208,7 +213,7 @@ fn a_signed_arm64e_program_runs_traced_without_crashing() {
     let dir = fs::canonicalize(&files.0).unwrap();
     let program = dir.join("mkdir");
     fs::copy("/bin/mkdir", &program).unwrap();
-    assert!(Command::new("/usr/bin/codesign").args(["--force", "--sign", "-"]).arg(&program).status().unwrap().success());
+    codesign(&["--force", "--sign", "-"], &program);
     let output = Command::new("/usr/bin/lipo").arg("-archs").arg(&program).output().unwrap();
     let archs = String::from_utf8_lossy(&output.stdout);
     assert!(output.status.success(), "{archs}");
@@ -353,7 +358,7 @@ fn a_hardened_program_a_test_starts_runs_as_itself_untraced_and_no_copy_is_made(
     fs::create_dir(&tools).unwrap();
     let copy = dir.join("hardened-test");
     fs::copy(std::env::current_exe().unwrap(), &copy).unwrap();
-    assert!(Command::new("/usr/bin/codesign").args(["-f", "-s", "-", "-o", "runtime"]).arg(&copy).status().unwrap().success());
+    codesign(&["-f", "-s", "-", "-o", "runtime"], &copy);
     let mut cmd = helper_cmd("library validated");
     cmd.env.push(("JIN_VALIDATED_COPY".into(), copy.clone().into()));
     cmd.env.push(("JIN_TOOLS".into(), tools.clone().into()));

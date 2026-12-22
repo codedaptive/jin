@@ -28,9 +28,8 @@ pub enum Waited {
     Told,
 }
 
-pub fn wait_watched(child: &mut Child, limit: Duration, quiet: Option<(&Watch, Duration)>) -> Result<Waited, String> {
+pub fn wait_watched(child: &mut Child, family: &mut crate::Family, limit: Duration, quiet: Option<(&Watch, Duration)>) -> Result<Waited, String> {
     let end = Instant::now() + limit;
-    let mut family = crate::Family::default();
     let mut next_look = Instant::now();
     let mut told = procio::ToldStop::default();
     let waited = loop {
@@ -40,7 +39,7 @@ pub fn wait_watched(child: &mut Child, limit: Duration, quiet: Option<(&Watch, D
             Err(_) if crate::stop_requested() => break Ok(Waited::Told),
             Err(e) => break Err(e.to_string()),
         }
-        if told.due(|| term_family(child, &mut family)) {
+        if told.due(|| term_family(child, family)) {
             break Ok(Waited::Told);
         }
         if Instant::now() >= end {
@@ -57,7 +56,7 @@ pub fn wait_watched(child: &mut Child, limit: Duration, quiet: Option<(&Watch, D
     };
     let ended_after_stop = crate::stop_requested();
     if !matches!(waited, Ok(Waited::Exited(_))) {
-        stop_family(child, &mut family);
+        family.stop(child);
     }
     if ended_after_stop {
         crate::note_run_end();
@@ -72,7 +71,7 @@ pub fn own_group(command: &mut Command) -> &mut Command {
 }
 
 pub fn stop_tree(child: &mut Child) {
-    stop_family(child, &mut crate::Family::default());
+    crate::Family::default().stop(child);
 }
 
 pub(crate) fn term_family(child: &Child, family: &mut crate::Family) {
@@ -88,18 +87,4 @@ pub(crate) fn term_family(child: &Child, family: &mut crate::Family) {
     }
     #[cfg(not(unix))]
     let _ = (child, family);
-}
-
-fn stop_family(child: &mut Child, family: &mut crate::Family) {
-    #[cfg(unix)]
-    family.end(child.id());
-    #[cfg(unix)]
-    if let Ok(pid) = libc::pid_t::try_from(child.id()) {
-        // SAFETY: kill only sends a signal; a negative pid names the child's own process group.
-        unsafe {
-            libc::kill(-pid, libc::SIGKILL);
-        }
-    }
-    let _ = child.kill();
-    let _ = child.wait();
 }

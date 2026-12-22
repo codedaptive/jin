@@ -43,8 +43,8 @@ fn stop_helper() {
         sender.send(requested).unwrap();
     });
     if row == "watched" {
-        let mut child = procio::command_for(&command, None, &[], cfg!(unix)).stdin(Stdio::null()).spawn().unwrap();
-        assert_eq!(cjin_runner::wait_watched(&mut child, Duration::from_secs(45), None).unwrap(), cjin_runner::Waited::Told);
+        let (mut child, mut family) = cjin_runner::held_spawn(procio::command_for(&command, None, &[], false).stdin(Stdio::null())).unwrap();
+        assert_eq!(cjin_runner::wait_watched(&mut child, &mut family, Duration::from_secs(45), None).unwrap(), cjin_runner::Waited::Told);
         assert!(receiver.recv().unwrap().elapsed() < cjin_runner::STOP_GRACE);
         assert_eq!(cjin_runner::runs_ended() - before, 1);
     } else {

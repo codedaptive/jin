@@ -29,14 +29,17 @@ impl Cargo<'_> {
             return Ok(meta.clone());
         }
         let manifest = workspace.join("Cargo.toml");
-        let host = super::cargo_graph::host_triple();
-        let text = super::run_cargo::run_cargo(
-            &["metadata", "--format-version", "1", "--filter-platform", &host, "--manifest-path", &manifest.to_string_lossy()],
-            self.ctx.evaluator.top(),
-            &self.target_env(&workspace),
-            "listing-timeout",
-        )?;
-        let meta: Arc<Value> = Arc::new(serde_json::from_str(&text).map_err(|e| format!("4:cargo metadata: {e}"))?);
+        let host = super::host_triple::host_triple("listing-timeout")?;
+        let command = format!("cargo metadata --format-version 1 --filter-platform {host} --manifest-path {}", manifest.display());
+        let meta = Arc::new(super::metadata_fault::metadata_fault(
+            &command,
+            super::run_cargo::run_cargo(
+                &["metadata", "--format-version", "1", "--filter-platform", &host, "--manifest-path", &manifest.to_string_lossy()],
+                self.ctx.evaluator.top(),
+                &self.target_env(&workspace),
+                "listing-timeout",
+            ),
+        )?);
         self.metadata.lock().unwrap_or_else(|e| e.into_inner()).insert(workspace, meta.clone());
         Ok(meta)
     }

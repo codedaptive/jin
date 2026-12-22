@@ -9,8 +9,8 @@ fn second_stop_cuts_the_untraced_grace_short() {
     let mut command = procio::Cmd::new("/bin/sh");
     command.args = ["-c", "trap ': > term; sleep 1; : > graced' TERM; sh -c 'trap \"\" TERM; while :; do sleep 1; done' & echo $$ > child; echo $! > grandchild; while :; do wait; done"].map(Into::into).into();
     command.cwd = Some(dir.path().into());
-    let mut child = procio::command_for(&command, None, &[], cfg!(unix))
-        .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap();
+    let (mut child, mut family) = cjin_runner::held_spawn(procio::command_for(&command, None, &[], false)
+        .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null())).unwrap();
     let paths = [dir.path().join("child"), dir.path().join("grandchild")];
     let ready = paths.clone();
     let term = dir.path().join("term");
@@ -27,7 +27,7 @@ fn second_stop_cuts_the_untraced_grace_short() {
         }
         cjin_runner::request_stop();
     });
-    let waited = cjin_runner::wait_watched(&mut child, Duration::from_secs(60), None).unwrap();
+    let waited = cjin_runner::wait_watched(&mut child, &mut family, Duration::from_secs(60), None).unwrap();
     stopper.join().unwrap();
     assert_eq!(waited, cjin_runner::Waited::Told);
     assert!(!dir.path().join("graced").exists(), "second stop did not cut the grace short");

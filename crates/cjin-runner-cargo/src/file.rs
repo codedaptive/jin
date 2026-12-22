@@ -32,7 +32,7 @@ impl Cargo<'_> {
             let manifest = ctx.evaluator.top().join(root).join("Cargo.toml").to_string_lossy().into_owned();
             let mut args = ["test", "--doc", "--manifest-path", &manifest, "--"].map(String::from).to_vec();
             args.extend(doctest::selector(&build.doc_names(ctx.evaluator.top(), root)?, name)?);
-            (cargo(), vec![LibtestRun { cases: 0..1, args }], ctx.evaluator.top().to_owned(), doctest::environment(&build))
+            (cargo(), vec![LibtestRun { cases: 0..1, args }], ctx.evaluator.top().to_owned(), doctest::environment(&build)?)
         } else {
             let copy = self.outputs.lock().unwrap_or_else(|e| e.into_inner()).launch(self, &build, case, &mut rows, &mut members)?;
             let dir = ctx.evaluator.top().join(root);

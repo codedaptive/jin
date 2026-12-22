@@ -6,10 +6,10 @@ fn run(script: &str, quiet: Duration) -> (cjin_runner::Waited, Duration, String)
     let mut command = procio::Cmd::new("sh");
     command.args = vec!["-c".into(), script.into()];
     let started = Instant::now();
-    let mut child = procio::command_for(&command, None, &[], cfg!(unix))
-        .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
+    let (mut child, mut family) = cjin_runner::held_spawn(procio::command_for(&command, None, &[], false)
+        .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped())).unwrap();
     let (pipes, watch) = cjin_runner::Pipes::watched(&mut child, |line| line.ends_with(" passed"));
-    let waited = cjin_runner::wait_watched(&mut child, Duration::from_secs(20), Some((&watch, quiet))).unwrap();
+    let waited = cjin_runner::wait_watched(&mut child, &mut family, Duration::from_secs(20), Some((&watch, quiet))).unwrap();
     let took = started.elapsed();
     let (out, _) = pipes.finish();
     (waited, took, String::from_utf8_lossy(&out).into_owned())

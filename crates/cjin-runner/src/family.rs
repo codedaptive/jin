@@ -1,8 +1,13 @@
 use std::collections::BTreeSet;
 
+#[cfg(windows)]
+use procio::process_parents as table;
+
 #[derive(Default)]
 pub struct Family {
-    seen: BTreeSet<u32>,
+    pub(crate) seen: BTreeSet<u32>,
+    #[cfg(windows)]
+    pub(crate) held: procio::HeldTree,
 }
 
 impl Family {
@@ -19,33 +24,9 @@ impl Family {
         parents.remove(&root);
         self.seen.extend(parents.into_iter().filter(|pid| *pid > 1));
     }
-
-    #[cfg(unix)]
-    pub fn end(&mut self, root: u32) {
-        self.look(root);
-        signal(&self.seen, libc::SIGSTOP);
-        self.look(root);
-        signal(&self.seen, libc::SIGSTOP);
-        signal(&self.seen, libc::SIGKILL);
-    }
-
-    #[cfg(unix)]
-    pub(crate) fn term(&mut self, root: u32) {
-        self.look(root);
-        signal(&self.seen, libc::SIGTERM);
-    }
 }
 
 #[cfg(unix)]
-fn signal(pids: &BTreeSet<u32>, signal: libc::c_int) {
-    for pid in pids.iter().filter_map(|pid| libc::pid_t::try_from(*pid).ok()) {
-        // SAFETY: kill only sends a signal to one process.
-        unsafe {
-            libc::kill(pid, signal);
-        }
-    }
-}
-
 fn table() -> Vec<(u32, u32)> {
     let cmd = procio::Cmd { args: ["-A", "-o", "pid=,ppid="].map(Into::into).into(), ..procio::Cmd::new("ps") };
     let Ok(out) = procio::command_for(&cmd, None, &[], false).output() else { return Vec::new() };

@@ -1,11 +1,9 @@
 mod build;
 mod built;
 mod built_for;
-mod cache_choice;
 mod caches;
 mod evicted;
 mod folder_key;
-mod is_ancestor;
 mod listed_now;
 mod package_name;
 mod record;
@@ -25,6 +23,9 @@ mod filter_args;
 mod holders;
 mod manifest;
 mod names;
+mod note_held;
+#[cfg(test)]
+mod note_held_tests;
 mod package;
 mod place_listed;
 mod results;
@@ -36,7 +37,6 @@ mod reported;
 mod result;
 mod selected_ids;
 mod test_ended;
-mod tool_fault;
 mod held_by;
 mod sole_source;
 mod stored_file;
@@ -71,6 +71,7 @@ pub struct Swift<'a> {
     built: Mutex<BTreeMap<String, Result<Build, String>>>,
     jobs: AtomicUsize,
     builds: TestBuilds,
+    base_fault: Option<String>,
     notes: Mutex<BTreeSet<String>>,
     driver: OnceLock<String>,
     unplaced_holders: Mutex<BTreeMap<String, Vec<String>>>,
@@ -85,7 +86,7 @@ pub const UNTRACED: &str = "swift: SwiftPM starts its own sandbox, which Jin doe
 impl<'a> Swift<'a> {
     pub fn new(ctx: Execution<'a>, ting: Option<&'a (dyn Ting + Sync)>, jobs: usize) -> Self {
         Swift {
-            builds: TestBuilds::new(ctx.state, ctx.evaluator.top(), None),
+            builds: TestBuilds::new(ctx.state, ctx.evaluator.top(), None), base_fault: None,
             ctx, ting, ting_failed: OnceLock::new(), packages: Mutex::default(),
             built: Mutex::default(), jobs: AtomicUsize::new(jobs.max(1)),
             notes: Mutex::default(), driver: OnceLock::new(),
@@ -102,6 +103,7 @@ impl<'a> Swift<'a> {
     pub fn planning(mut self) -> Self {
         self.planning = true;
         self.builds = TestBuilds::new(self.ctx.state, self.ctx.evaluator.top(), None);
+        self.base_fault = None;
         self
     }
 

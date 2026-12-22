@@ -126,6 +126,23 @@ fn build_cache_reuses_and_verifies_ancestor_builds() {
 }
 
 #[test]
+fn build_cache_passes_over_and_keeps_gone_commit() {
+    let dir = tempfile::tempdir().unwrap();
+    let (a, b, state, c1) = fixture(dir.path());
+    let store = Memory::default();
+    build(&a, &state, Some(&c1), Some(&store));
+    git(&b, &["commit", "--allow-empty", "-qm", "child"]);
+    let c2 = git(&b, &["rev-parse", "HEAD"]);
+    let gone = workspace_cache(&state).join("0000000000000000000000000000000000000000");
+    fs::create_dir(&gone).unwrap();
+    fs::write(gone.join(".cjin-origin"), "gone").unwrap();
+    let (notes, _) = build(&b, &state, Some(&c2), Some(&store));
+    build_note(&notes, &format!("cargo: this build started from the Cargo build cache of commit {c1} (base {c2})."));
+    assert!(gone.is_dir());
+    assert!(workspace_cache(&state).join(c1).is_dir());
+}
+
+#[test]
 fn build_cache_continues_an_existing_build_folder() {
     if rerun_with_cargo("build_cache_continues_an_existing_build_folder") { return; }
     let dir = tempfile::tempdir().unwrap();

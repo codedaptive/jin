@@ -7,36 +7,34 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use std::{fs, io, path::Path};
 
 impl Cargo<'_> {
-    pub(super) fn place_cache(&self, workspace: &Path, target: &Path) {
-        let Some(base) = &self.base else { return };
+    pub(super) fn place_cache(&self, workspace: &Path, target: &Path) -> Result<(), String> {
+        let Some(base) = &self.base else { return Ok(()) };
         let top = self.ctx.evaluator.top();
-        let Some(commit) = commit_of(top, base) else { return };
+        let commit = commit_of(top, base)?;
         let dir = self.cache_dir(workspace);
         let dest = dir.join(&commit);
         if dir.starts_with(target) {
-            return;
+            return Ok(());
         }
         cjin_runner::sweep_unplaced(&dir);
         if dest.exists() || fs::create_dir_all(&dir).is_err() {
-            return;
+            return Ok(());
         }
         let nanos = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();
         let suffix = format!("{}-{nanos}", std::process::id());
         let temp = dir.join(format!(".tmp-{suffix}"));
         if fs::create_dir(&temp).is_err() {
-            return;
+            return Ok(());
         }
         let origin = Origin { commit, top: top.into(), target: target.into() };
         if publish(&origin, &temp, &dest).is_err() {
             let _ = fs::remove_dir_all(temp);
-            return;
+            return Ok(());
         }
         for name in evicted(&caches(&dir), 3) {
-            let old = dir.join(format!(".old-{name}-{suffix}"));
-            if fs::rename(dir.join(name), &old).is_ok() {
-                let _ = fs::remove_dir_all(old);
-            }
+            cjin_runner::remove_folder(&dir, &name);
         }
+        Ok(())
     }
 }
 

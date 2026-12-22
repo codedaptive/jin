@@ -1,4 +1,8 @@
 #[cfg(windows)]
+mod creation_time;
+#[cfg(windows)]
+pub(crate) mod end_process;
+#[cfg(windows)]
 pub(crate) mod job;
 #[cfg(windows)]
 mod job_assign;
@@ -27,6 +31,10 @@ mod new_process_port_drop;
 pub(crate) mod not_started;
 #[cfg(windows)]
 pub(crate) mod process_image;
+#[cfg(windows)]
+pub(crate) mod process_parents;
+#[cfg(windows)]
+pub(crate) mod process_started;
 pub(crate) mod profile_env;
 #[cfg(windows)]
 pub(crate) mod read_system_times;

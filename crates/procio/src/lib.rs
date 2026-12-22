@@ -33,7 +33,11 @@ mod find_program;
 mod hang_watch;
 mod hang_watch_new;
 mod hang_watch_observe;
-mod held_open_line;
+mod held_open_line_by;
+mod held_tree;
+mod held_tree_end;
+mod held_tree_spawn;
+mod holder;
 mod is_executable;
 #[cfg(any(unix, test))]
 mod jobserver_fds;
@@ -76,6 +80,13 @@ mod parse_cpu_time;
 mod parse_process_table;
 mod path_candidates;
 mod pipe_grace;
+#[cfg(any(target_os = "linux", target_os = "macos", test))]
+mod open_pipe;
+#[cfg(any(target_os = "linux", target_os = "macos", test))]
+mod pipe_holders;
+#[cfg(unix)]
+mod pipe_id;
+mod read_holders;
 mod proc_error;
 mod proc_error_display;
 mod proc_error_source;
@@ -131,6 +142,8 @@ mod signal;
 #[cfg(unix)]
 mod signal_cmd;
 mod spawn_error;
+mod spawn_error_of;
+pub use spawn_error_of::spawn_error_of;
 mod spawn_error_outcome;
 #[cfg(any(unix, windows))]
 mod spawn_logged;
@@ -188,12 +201,17 @@ pub use clean_run::CleanRun;
 pub use cmd::Cmd;
 pub use command_for::command_for;
 pub use drain_pipes::drain_pipes;
-pub use held_open_line::held_open_line;
+pub use held_open_line_by::held_open_line_by;
+pub use held_tree::HeldTree;
+pub use holder::Holder;
+pub use read_holders::read_holders;
 pub use kill_requested::kill_requested;
 pub use measured::Measured;
 pub use outcome::Outcome;
 pub use output::Output;
 pub use pipe_grace::PIPE_GRACE;
+#[cfg(unix)]
+pub use pipe_id::pipe_id;
 pub use proc_error::ProcError;
 pub use protected_folders::PROTECTED_FOLDERS;
 pub use read_kind::ReadKind;
@@ -227,6 +245,12 @@ pub use unseen::Unseen;
 pub use unseen_why::UnseenWhy;
 pub use which::which;
 pub use which_for::which_for;
+#[cfg(windows)]
+pub use windows::end_process::end_process;
+#[cfg(windows)]
+pub use windows::process_parents::process_parents;
+#[cfg(windows)]
+pub use windows::process_started::process_started;
 
 #[cfg(test)]
 mod alive_line_tests;
@@ -255,7 +279,11 @@ mod hang_watch_new_tests;
 #[cfg(test)]
 mod hang_watch_observe_tests;
 #[cfg(test)]
-mod held_open_line_tests;
+mod held_open_line_by_tests;
+#[cfg(all(test, any(target_os = "linux", target_os = "macos")))]
+mod pipe_id_tests;
+#[cfg(test)]
+mod pipe_holders_tests;
 #[cfg(test)]
 mod jobserver_fds_tests;
 #[cfg(test)]

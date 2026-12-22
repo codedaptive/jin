@@ -118,6 +118,7 @@ mod no_wrappers_tests;
 mod run_cargo;
 mod run_command;
 mod wrappers;
+mod host_triple;
 mod runner_for_cargo;
 mod toolchain_env;
 #[cfg(test)]
@@ -127,6 +128,9 @@ mod workspace_meta;
 mod off_by_default;
 mod package_of;
 mod packages;
+mod metadata_fault;
+#[cfg(test)]
+mod metadata_fault_tests;
 mod roots;
 pub use packages::packages;
 pub use roots::package_roots;

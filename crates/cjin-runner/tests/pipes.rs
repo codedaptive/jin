@@ -8,6 +8,7 @@ fn alive(pid: &str) -> bool {
 #[test]
 fn held_pipes_are_reported_without_stopping_the_holder() {
     let dir = tempfile::tempdir().unwrap();
+    let mut pids = [0u32; 2];
     let mut results = Vec::new();
     for (index, merged) in [false, true].into_iter().enumerate() {
         let pidfile = dir.path().join(format!("pid{index}"));
@@ -21,6 +22,7 @@ fn held_pipes_are_reported_without_stopping_the_holder() {
         };
         let elapsed = started.elapsed();
         let pid = std::fs::read_to_string(pidfile).ok();
+        pids[index] = pid.as_deref().unwrap().trim().parse().unwrap();
         let still_alive = pid.as_deref().is_some_and(|pid| alive(pid.trim()));
         let stopped = pid.as_deref().is_some_and(|pid| {
             std::process::Command::new("kill").arg(pid.trim()).status().is_ok_and(|s| s.success())
@@ -46,6 +48,10 @@ fn held_pipes_are_reported_without_stopping_the_holder() {
     assert!(plain.status.is_some_and(|s| s.success()));
     assert_eq!(plain.stdout.trim(), "plain");
     assert!(!plain.held);
-    assert_eq!(held_line.as_deref(), Some("sh exited with its output held open by a process it left; what came later was not read"));
+    pids.sort_unstable();
+    let [a, b] = pids;
+    assert_eq!(held_line, Some(format!(
+        "sh exited with its output held open by processes it left (sleep, pid {a}; sleep, pid {b}); what came later was not read"
+    )));
     assert_eq!(empty_line, None);
 }

@@ -1,4 +1,3 @@
-
 use std::path::Path;
 
 pub(super) fn run_command(program: &str, args: &[&str], cwd: &Path, reason: &str) -> Result<String, String> {
@@ -9,7 +8,7 @@ pub(super) fn run_command_in(program: &str, args: &[&str], cwd: &Path, env: &[(S
     let mut command = procio::Cmd::new(program);
     let build = args.starts_with(&["build", "--profile"]);
     if build || args.starts_with(&["test", "--doc"]) {
-        command.env = super::rebuild::build_env().into_iter().map(|(k, v)| (k.into(), v.into())).collect();
+        command.env = super::rebuild::build_env(reason)?.into_iter().map(|(k, v)| (k.into(), v.into())).collect();
     }
     command.env.extend(env.iter().map(|(k, v)| (k.into(), v.into())));
     command.args = args.iter().map(Into::into).collect();
