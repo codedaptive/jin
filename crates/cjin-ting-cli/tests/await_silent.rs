@@ -7,7 +7,7 @@ use cjin_ting_cli::CliTing;
 use std::time::{Duration, Instant};
 
 #[test]
-fn await_ready_reports_the_last_silent_ask() {
+fn await_ready_reports_silent_after_two_asks() {
     let dir = tempfile::tempdir().unwrap();
     let program = common::script(dir.path(), &format!("[ \"$1\" = status ] || exit 9\necho x >> {:?}/status-calls\nexec sleep 30", dir.path()));
     let ting = CliTing::new(program, dir.path()).with_ready_bound(Duration::from_secs(4));

@@ -1,3 +1,4 @@
+use crate::kept_on_silent::kept_on_silent;
 use crate::round_up_secs::round_up_secs;
 use crate::{parse_status::REINDEX_RECOMMENDED, pause_before_ask::pause_before_ask, status_gap::StatusGap, CliTing};
 use cjin_ting::{NotReady, NotYetWhy};
@@ -41,10 +42,7 @@ impl CliTing {
                     self.ensure_sync(sync).map_err(from_error)?;
                     stale
                 }
-                Err(silent @ (NotReady::Silent(_) | NotReady::NotYet(NotYetWhy::Silent(_)))) => match last.take() {
-                    Some(prior) if !matches!(prior, NotReady::Silent(_) | NotReady::NotYet(NotYetWhy::Silent(_))) => prior,
-                    _ => silent,
-                },
+                Err(silent @ (NotReady::Silent(_) | NotReady::NotYet(NotYetWhy::Silent(_)))) => kept_on_silent(last.take(), silent),
                 Err(pending @ NotReady::NotYet(_)) => pending,
                 Err(late @ NotReady::Incomplete(_)) if gap == StatusGap::Late => late,
                 Err(error) => return Err(error),

@@ -13,6 +13,7 @@ mod grep_names;
 mod grep_query;
 mod in_flight;
 mod incomplete_index;
+mod kept_on_silent;
 mod later;
 mod list_tests;
 mod must_end;
@@ -63,6 +64,9 @@ mod fill_slot_tests;
 
 #[cfg(test)]
 mod incomplete_index_tests;
+
+#[cfg(test)]
+mod kept_on_silent_tests;
 
 #[cfg(test)]
 mod new_tests;
