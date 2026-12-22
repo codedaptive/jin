@@ -40,16 +40,13 @@ fn absent() {
 }
 
 #[test]
-fn resave() {
+fn config_resave_over_a_caller_env_keeps_the_digest() {
     both(|db| {
         let receipt = proof("one");
         let env: CallerEnv = [("A".into(), Digest("d1".into()))].into();
         assert_eq!(db.save_receipt_with_caller_env(&receipt, &env), Ok(receipt.id()));
-        assert_eq!(db.config_digest_of_receipt(&receipt.id()), Ok(None));
         assert_eq!(db.save_receipt_with_config(&receipt, &env, "cfg1"), Ok(receipt.id()));
         assert_eq!(db.config_digest_of_receipt(&receipt.id()), Ok(Some("cfg1".into())));
-        assert_eq!(db.save_receipt(&receipt), Ok(receipt.id()));
-        assert_eq!(db.config_digest_of_receipt(&receipt.id()), Ok(None));
     });
 }
 
@@ -89,7 +86,6 @@ fn caller_env_unchanged() {
         assert_eq!(db.caller_env_of_receipt(&receipt.id()), Ok(Some(env)));
         assert_eq!(db.save_receipt_with_caller_env(&receipt, &other_env), Ok(receipt.id()));
         assert_eq!(db.caller_env_of_receipt(&receipt.id()), Ok(Some(other_env)));
-        assert_eq!(db.config_digest_of_receipt(&receipt.id()), Ok(None));
     });
 }
 

@@ -1,6 +1,5 @@
 use super::forget_keys::forget_keys;
 use super::observation_of::observation_of;
-use super::legacy_len::LegacyLen;
 use super::output_of::output_of;
 use super::predicates::eq;
 use super::Database;
@@ -30,7 +29,6 @@ impl Observations for Database {
         self.read("unsettled_among", |store| {
             let mut found = std::collections::BTreeSet::new();
             let mut pending = HashSet::new();
-            let mut legacy = LegacyLen::default();
             for batch in prefixes.chunks(PREFIXES_AT_ONCE) {
                 let candidates = unforgotten(batch, StoragePredicate::Neq(
                     Column::new("observations", "outcome"), TypedValue::Text("pass".into()),
@@ -56,16 +54,13 @@ impl Observations for Database {
                     .iter().map(|row| text_of(row, "test")),
                 );
             }
-            for chunk in pending.iter()
+            let remaining: Vec<_> = pending.iter()
                 .filter(|name| !found.contains(*name))
                 .map(String::as_str)
-                .collect::<Vec<_>>()
-                .chunks(super::inputs::CHUNK)
-            {
-                found.extend(self.latest_keys_chunk(store, chunk, &mut legacy)?.into_iter().filter_map(|(test, newest)| {
-                    matches!(newest, Newest::Unusable).then_some(test)
-                }));
-            }
+                .collect();
+            found.extend(self.latest_keys_in(store, &remaining)?.into_iter().filter_map(|(test, newest)| {
+                matches!(newest, Newest::Unusable).then_some(test)
+            }));
             Ok(found)
         }).map_err(|e| self.failure("unsettled_among", e))
     }

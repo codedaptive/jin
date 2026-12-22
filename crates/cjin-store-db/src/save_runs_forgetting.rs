@@ -18,7 +18,9 @@ impl Database {
         let call = if forgets.is_empty() { "save_runs" } else { "save_runs_replacing" };
         let forget = |store: &dyn RowStore| -> Result<(), DbError> {
             for (test, keys) in forgets {
-                forget_keys(store, test, keys, &Forgetting::replacing(runs, test, kept))?;
+                for key in keys {
+                    forget_keys(store, test, std::slice::from_ref(key), &Forgetting::replacing(runs, test, key, kept))?;
+                }
             }
             Ok(())
         };

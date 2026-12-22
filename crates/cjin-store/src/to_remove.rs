@@ -22,16 +22,19 @@ pub fn to_remove<E>(
     let forgotten = || -> BTreeSet<String> {
         results.iter().filter(|r| r.forgotten).map(|r| r.id.clone()).collect()
     };
-    let Some(any_boundary) = retention_boundary(times.values().copied()) else {
-        return Ok((forgotten(), BTreeSet::new()));
-    };
     let mut classified = BTreeMap::new();
-    for (key, rows) in groups {
-        classified.insert(key, (classify(&rows, &output)?, rows));
-    }
-    let Some(recent) = recent_codes(times, any_boundary, |key| {
-        classified.get(key).is_none_or(|(status, _)| status.counts_for_retention)
-    }) else {
+    let Some(recent) = retention_boundary(times.values().copied())
+        .map(|any_boundary| -> Result<_, E> {
+            for (key, rows) in groups {
+                classified.insert(key, (classify(&rows, &output)?, rows));
+            }
+            Ok(recent_codes(times, any_boundary, |key| {
+                classified.get(key).is_none_or(|(status, _)| status.counts_for_retention)
+            }))
+        })
+        .transpose()?
+        .flatten()
+    else {
         return Ok((forgotten(), BTreeSet::new()));
     };
     let mut unused: BTreeSet<_> = codes.iter().map(|(key, _)| key).chain(classified.keys().copied())
@@ -102,11 +105,11 @@ fn classify<E>(
     })
 }
 
-fn recent_codes<'a>(
-    times: BTreeMap<&'a String, i64>,
+fn recent_codes(
+    times: BTreeMap<&String, i64>,
     any_boundary: i64,
     counts: impl Fn(&String) -> bool,
-) -> Option<BTreeSet<&'a String>> {
+) -> Option<BTreeSet<&String>> {
     let (results, skips): (Vec<_>, Vec<_>) = times.into_iter().partition(|(key, _)| counts(key));
     retention_boundary(results.iter().map(|(_, time)| *time)).map(|result_boundary| {
         results.into_iter().filter(|(_, time)| *time >= result_boundary)

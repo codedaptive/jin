@@ -1,3 +1,4 @@
+// codechi:test zut
 use crate::{refused_caller_env, CallerEnv, CallerEnvValue, REFUSED_RECEIPT};
 
 #[test]

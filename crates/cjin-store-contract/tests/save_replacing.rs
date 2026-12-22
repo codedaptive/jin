@@ -52,7 +52,7 @@ fn other_code_untouched() {
 }
 
 #[test]
-fn two_saves_in_one_call_both_stand() {
+fn kept_ids_stand_beside_a_later_replace() {
     both(|db| {
         let a = db.save_runs_replacing(&[run("k", "pass", &[])], &[("a".into(), vec!["k".into()])], &[]).unwrap();
         let b = db.save_runs_replacing(&[run("k", "fail", &[])], &[("a".into(), vec!["k".into()])], &a).unwrap();
@@ -61,7 +61,7 @@ fn two_saves_in_one_call_both_stand() {
         let mut expected = vec![a[0].clone(), b[0].clone()];
         actual.sort();
         expected.sort();
-        assert_eq!(actual, expected, "both results from the same call must stand");
+        assert_eq!(actual, expected, "the kept result must stand beside the later replacement");
     });
 }
 
@@ -76,6 +76,62 @@ fn skip_forgets_older_pass_keeps_failure() {
         actual.sort();
         expected.sort();
         assert_eq!(actual, expected, "the skip must replace the pass but retain the failure");
+    });
+}
+
+#[test]
+fn skip_on_one_key_keeps_its_failure_when_another_key_passes() {
+    both(|db| {
+        let old = db.save_runs(&[run("k1", "fail", &[])]).unwrap();
+        let saved = db.save_runs_replacing(
+            &[run("k1", SKIPPED, &[]), run("k2", "pass", &[])],
+            &[("a".into(), vec!["k1".into(), "k2".into()])], &[],
+        ).unwrap();
+        let observations = db.observations_of(&["a".into()]).unwrap();
+        let mut actual: Vec<_> = observations.get(&("a".into(), "k1".into())).into_iter().flatten().map(|o| o.id.clone()).collect();
+        let mut expected = vec![old[0].clone(), saved[0].clone()];
+        actual.sort();
+        expected.sort();
+        assert_eq!(actual, expected, "k1 must keep its old failure and new skip");
+    });
+}
+
+#[test]
+fn pass_on_one_key_forgets_its_failure_when_another_key_skips() {
+    both(|db| {
+        db.save_runs(&[run("k1", "fail", &[])]).unwrap();
+        let saved = db.save_runs_replacing(
+            &[run("k1", "pass", &[]), run("k2", SKIPPED, &[])],
+            &[("a".into(), vec!["k1".into(), "k2".into()])], &[],
+        ).unwrap();
+        let observations = db.observations_of(&["a".into()]).unwrap();
+        let mut actual: Vec<_> = observations.get(&("a".into(), "k1".into())).into_iter().flatten().map(|o| o.id.clone()).collect();
+        let mut expected = vec![saved[0].clone()];
+        actual.sort();
+        expected.sort();
+        assert_eq!(actual, expected, "k1 must contain only its new pass");
+    });
+}
+
+#[test]
+fn replaced_key_without_a_run_is_forgotten_and_unreplaced_key_stands() {
+    both(|db| {
+        let old = db.save_runs(&[run("k1", "fail", &[]), run("k3", "fail", &[])]).unwrap();
+        let saved = db.save_runs_replacing(
+            &[run("k2", SKIPPED, &[])],
+            &[("a".into(), vec!["k1".into(), "k2".into()])], &[],
+        ).unwrap();
+        let observations = db.observations_of(&["a".into()]).unwrap();
+        for (key, mut expected) in [
+            ("k1", vec![]),
+            ("k2", vec![saved[0].clone()]),
+            ("k3", vec![old[1].clone()]),
+        ] {
+            let mut actual: Vec<_> = observations.get(&("a".into(), key.into())).into_iter().flatten().map(|o| o.id.clone()).collect();
+            actual.sort();
+            expected.sort();
+            assert_eq!(actual, expected, "unexpected observations for {key}");
+        }
     });
 }
 

@@ -19,3 +19,7 @@ pub(super) fn forget_keys(
     }
     Ok(count)
 }
+
+#[cfg(test)]
+#[path = "forget_keys_tests.rs"]
+mod tests;

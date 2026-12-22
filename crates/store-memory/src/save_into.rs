@@ -1,4 +1,4 @@
-use super::{receipts, replaced, sweep, Key, State};
+use super::{remove_standing_on, replaced, sweep, Key, State};
 use cjin_store::{Observation, SavedRun};
 
 pub(super) fn save_into(state: &mut State, runs: &[SavedRun], runner: &str, tools: &[Key]) -> Vec<String> {
@@ -27,7 +27,7 @@ pub(super) fn save_into(state: &mut State, runs: &[SavedRun], runner: &str, tool
         let Ok(skipped) = cjin_rows::skip(run.outcome, || Ok::<_, std::convert::Infallible>([run.output]));
         run.outcome != "pass" && !skipped
     }).map(|run| run.test).collect();
-    for id in receipts::remove_standing_on(&mut state.receipts, &failed) {
+    for id in remove_standing_on::remove_standing_on(&mut state.receipts, &failed) {
         state.receipt_envs.remove(&id);
         state.receipt_configs.remove(&id);
     }

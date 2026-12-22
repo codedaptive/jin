@@ -14,3 +14,7 @@ pub(super) fn forget_keys(state: &mut State, test: &str, keys: &[String], forget
     }
     count
 }
+
+#[cfg(test)]
+#[path = "forget_keys_tests.rs"]
+mod tests;

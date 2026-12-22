@@ -121,7 +121,7 @@ fn observation_by_id() {
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     sql.execute("DROP TABLE observations", []).unwrap();
     let actual = db.observation_of(&id);
-    if !actual.is_err() { mismatches.borrow_mut().push(("failed query", actual)); }
+    if actual.is_ok() { mismatches.borrow_mut().push(("failed query", actual)); }
     assert_eq!(mismatches.into_inner(), vec![]);
 }
 

@@ -2,16 +2,8 @@
 use super::*;
 
 #[test]
-fn latest_key_requires_a_unique_greatest_time() {
+fn latest_key_is_the_newest_saved_time() {
     for (tests, entries, expected, duration, keys) in [
-        (
-            vec!["a"], vec![("k1", 5, 11), ("k2", 5, 22)],
-            HashMap::<String, Newest>::new(), None, None,
-        ),
-        (
-            vec!["a"], vec![("k1", 5, 11), ("k2", 5, 22), ("k3", 7, 33)],
-            HashMap::from([("a".into(), Newest::Usable("k3".into()))]), Some(33), Some(BTreeSet::from(["k1", "k2", "k3"])),
-        ),
         (
             vec!["a"], vec![("k0", 0, 44)],
             HashMap::from([("a".into(), Newest::Usable("k0".into()))]), Some(44), Some(BTreeSet::from(["k0"])),

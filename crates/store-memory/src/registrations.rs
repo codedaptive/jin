@@ -46,9 +46,7 @@ impl Memory {
     fn registrations_where(state: &State, tests: Option<&[String]>) -> Result<Registrations, String> {
         let mut out = Registrations::default();
         for (test, (answer, duration)) in newest(state, tests) {
-            if let Some(ms) = duration {
-                out.duration_ms.insert(test.clone(), ms);
-            }
+            out.duration_ms.insert(test.clone(), duration);
             out.latest_key.insert(test, answer);
         }
         for (id, rows) in selected(&state.rows, tests) {

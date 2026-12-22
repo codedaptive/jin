@@ -7,11 +7,17 @@ mod group_keys;
 mod history;
 mod inventories;
 mod newest;
+mod newest_receipt;
 mod observations_where;
 mod prune;
 mod prune_receipts;
+mod read_caller_env;
+mod read_config_digest;
+mod receipt_by_id;
 mod receipts;
+mod remove_standing_on;
 mod save_into;
+mod save_receipt_entry;
 mod save_receipt_state;
 mod registrations;
 mod replaced;
@@ -31,7 +37,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::{Arc, Mutex, OnceLock};
 type Key = (String, String);
 type Run = (Observation, bool, String, Option<(String, i64)>, i64);
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct State {
     seq: i64,
     calls: Vec<(i64, u32, i64)>,
@@ -75,10 +81,15 @@ impl Observations for Memory {
         &self, runs: &[SavedRun], replaced: &[(String, Vec<String>)], kept: &[String],
     ) -> Result<Vec<String>, String> {
         self.access("save_runs_replacing", false, |state| {
+            let mut next = state.clone();
             for (test, keys) in replaced {
-                forget_keys(state, test, keys, &Forgetting::replacing(runs, test, kept));
+                for key in keys {
+                    forget_keys(&mut next, test, std::slice::from_ref(key), &Forgetting::replacing(runs, test, key, kept));
+                }
             }
-            Ok(save_into(state, runs, "", &[]))
+            let ids = save_into(&mut next, runs, "", &[]);
+            *state = next;
+            Ok(ids)
         })
     }
     fn output_for(&self, id: &str) -> Result<Option<String>, String> {

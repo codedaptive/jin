@@ -1,0 +1,24 @@
+use super::{save_receipt_state::save_receipt_state, Memory};
+use cjin_store::{CallerEnv, Receipt};
+
+impl Memory {
+    pub(super) fn save_receipt_entry(
+        &self, receipt: &Receipt, env: Option<&CallerEnv>, config_digest: Option<&str>,
+    ) -> Result<String, String> {
+        self.access("save_receipt", false, |state| {
+            if let Some(why) = env.and_then(cjin_store::refused_caller_env) {
+                return Err(why);
+            }
+            let id = save_receipt_state(state, receipt)?;
+            if let Some(env) = env {
+                state.receipt_envs.insert(id.clone(), env.clone());
+            }
+            if let Some(digest) = config_digest {
+                state.receipt_configs.insert(id.clone(), digest.into());
+            } else {
+                state.receipt_configs.remove(&id);
+            }
+            Ok(id)
+        })
+    }
+}

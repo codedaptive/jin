@@ -54,6 +54,7 @@ fn removes_only_expired_results_and_unused_codes() {
         ("forgotten error", normal, vec![pass, forgotten], vec!["p"], vec![], vec!["x"], vec![]),
         ("newest tie", tied, vec![error], vec![], vec![], vec![], vec![]),
         ("newest tie, held forgotten", tied, vec![error, forgotten], vec!["x"], vec![], vec!["x"], vec![]),
+        ("newest result tie removes forgotten only", [1, 2, 3, 5, 5, 6], vec![forgotten, ("op", "a", "pass", false, Some(("cargo", 1))), ("pd", "d", "pass", false, None), ("pe", "e", "pass", false, None), ("sk", "f", "skipped", false, None)], vec![], vec![], vec!["x"], vec![]),
         ("boundary tie", [2, 2, 3, 4, 5, 6], vec![pass], vec![], vec![], vec![], vec![]),
         ("no code", normal, vec![("z", "g", "pass", false, None)], vec![], vec![], vec!["z"], vec!["a", "g"]),
     ] {

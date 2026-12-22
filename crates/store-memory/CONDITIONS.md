@@ -16,6 +16,7 @@ Only the stand-in has `Memory::lose`. It marks one record, without tracking shar
 | `Store::forget_test` | Hides only observations of selected keys and keeps registrations. | `forget_only_selected_keys` |
 | `Store::registrations_of, rows_of` | Duration, keys and input rows survive a save. | `registration_and_reverse_index` |
 | `RegistrationIndex::latest_keys, registrations_of` | If the newest record has lost inputs, both `latest_keys` and `registrations_of().latest_key` return `Newest::Unusable`, never an older key. Only readable records remain in `by_test`, including older rows. | `latest_keys_never_falls_back_from_an_unusable_newest_key` |
+| `RegistrationIndex::latest_keys, Observations::unsettled_among` | A skipped newest record with intact inputs answers its key as usable, and `unsettled_among` does not name its test. | `a_skipped_newest_with_intact_inputs_is_usable_and_settled` |
 | `Observations::unsettled_among` | Names a test matching a requested prefix if its newest record is unusable and it has an unforgotten pass or skip. A test with all observations forgotten is not named (SPEC 6.7, 12.3). | `unsettled_among_names_a_test_whose_newest_record_is_unusable_even_when_it_passed` |
 | `Paths::groups_of, tests_for_paths` | Direct and grouped paths respect hashes. | `registration_and_reverse_index` |
 | `Store::save_inventory, inventories_of` | The source scopes its tests, rows and key. | `inventories_are_scoped_by_source` |

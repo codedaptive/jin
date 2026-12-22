@@ -34,14 +34,13 @@ fn latest_keys_returns_only_the_newest_keys_for_requested_tests() {
 fn latest_keys_never_falls_back_from_an_unusable_newest_key() {
     let set = |key: &str| SetGone { test: "a".into(), key: key.into() };
     let row = |key: &str| RowGone { test: "a".into(), key: key.into() };
-    let mut failed = Vec::new();
     for (case, damage, expected, keys) in [
         ("new set gone", vec![set("new")], Newest::Unusable, vec!["old"]),
         ("old set gone", vec![set("old")], Newest::Usable("new".into()), vec!["new"]),
         ("new row gone", vec![row("new")], Newest::Unusable, vec!["old"]),
         ("all sets gone", vec![set("old"), set("new")], Newest::Unusable, vec![]),
     ] {
-        let result = std::panic::catch_unwind(|| damaged(case, |db| {
+        damaged(case, |db| {
             db.save_run(&run("old", "pass", &[Row::new(WT, "one", "one")])).unwrap();
             db.save_run(&run("new", "pass", &[Row::new(WT, "two", "two")])).unwrap();
         }, &damage, |db| {
@@ -55,10 +54,8 @@ fn latest_keys_never_falls_back_from_an_unusable_newest_key() {
             actual.sort_unstable();
             assert_eq!(actual, keys, "{case}: usable keys");
             assert_eq!(registrations.by_test.contains_key("a"), !keys.is_empty(), "{case}: by_test entry");
-        }));
-        if result.is_err() { failed.push(case); }
+        });
     }
-    assert!(failed.is_empty(), "failed cases: {failed:?}");
 }
 
 #[test]
@@ -83,6 +80,20 @@ fn tied_unusable_newest_key_in_database() {
 }
 
 #[test]
+fn a_skipped_newest_with_intact_inputs_is_usable_and_settled() {
+    both(|db| {
+        db.save_run(&run("old", "skipped", &[Row::new(WT, "one", "one")])).unwrap();
+        db.save_run(&run("new", "skipped", &[Row::new(WT, "two", "two")])).unwrap();
+        db.save_run(&SavedRun { test: "b", ..run("plain", "pass", &[]) }).unwrap();
+        let tests = ["a".into()];
+        let expected = HashMap::from([("a".into(), Newest::Usable("new".into()))]);
+        assert_eq!(db.latest_keys(&tests).unwrap(), expected);
+        assert_eq!(db.registrations_of(&tests).unwrap().latest_key, expected);
+        assert_eq!(db.unsettled_among(&["".into()]).unwrap(), BTreeSet::new());
+    });
+}
+
+#[test]
 fn unsettled_among_names_a_test_whose_newest_record_is_unusable_even_when_it_passed() {
     both(|db| {
         db.save_run(&run("old", "pass", &[Row::new(WT, "one", "one")])).unwrap();
@@ -93,7 +104,6 @@ fn unsettled_among_names_a_test_whose_newest_record_is_unusable_even_when_it_pas
 
     let set = |key: &str| SetGone { test: "a".into(), key: key.into() };
     let row = |key: &str| RowGone { test: "a".into(), key: key.into() };
-    let mut failed = Vec::new();
     for (case, outcome, damage, forget, prefix, expected) in [
         ("new set gone", "pass", vec![set("new")], false, "", BTreeSet::from(["a".to_string()])),
         ("skipped newest, set gone", "skipped", vec![set("new")], false, "", BTreeSet::from(["a".to_string()])),
@@ -102,7 +112,7 @@ fn unsettled_among_names_a_test_whose_newest_record_is_unusable_even_when_it_pas
         ("new set gone, all forgotten", "pass", vec![set("new")], true, "", BTreeSet::new()),
         ("new set gone, b prefix", "pass", vec![set("new")], false, "b", BTreeSet::new()),
     ] {
-        let result = std::panic::catch_unwind(|| damaged(case, |db| {
+        damaged(case, |db| {
             db.save_run(&run("old", outcome, &[Row::new(WT, "one", "one")])).unwrap();
             db.save_run(&run("new", outcome, &[Row::new(WT, "two", "two")])).unwrap();
             db.save_run(&SavedRun { test: "b", ..run("plain", "pass", &[]) }).unwrap();
@@ -112,10 +122,8 @@ fn unsettled_among_names_a_test_whose_newest_record_is_unusable_even_when_it_pas
         }, &damage, |db| {
             assert_eq!(db.unsettled_among(&["b".into()]).unwrap(), BTreeSet::new(), "{case}: b");
             assert_eq!(db.unsettled_among(&[prefix.into()]).unwrap(), expected, "{case}");
-        }));
-        if result.is_err() { failed.push(case); }
+        });
     }
-    assert!(failed.is_empty(), "failed cases: {failed:?}");
 }
 
 #[test]

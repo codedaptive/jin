@@ -1,7 +1,6 @@
 use super::predicates::{all_eq, eq};
-use super::{Database, RECEIPTS};
-use ccsrv_db::persistence_kit::{Column, OrderClause};
-use ccsrv_db::{text_of, Db};
+use super::Database;
+use ccsrv_db::text_of;
 use cjin_store::{CallerEnv, Receipt, Receipts, States};
 
 impl Receipts for Database {
@@ -34,31 +33,13 @@ impl Receipts for Database {
     }
 
     fn latest_receipt(&self, node: &str, level: &str) -> Result<Option<Receipt>, String> {
-        self.check("latest_receipt", std::time::Instant::now())?;
-        if self.1 < RECEIPTS {
-            return Ok(None);
-        }
-        let order = [OrderClause::descending(Column::new("receipt_states", "sequence"))];
-        let which = all_eq("receipt_states", &[("node", node), ("level", level)]);
-        let rows = self.read("latest_receipt", |store| {
-            store.query("receipt_states", Some(&which), &order, Some(1), None).map_err(Db::kit)
-        }).map_err(|e| self.failure("latest_receipt", e))?;
-        match rows.first() {
+        match self.latest_state_row("latest_receipt", node, level)?.as_ref() {
             Some(row) => self.receipt(&text_of(row, "id")),
             None => Ok(None),
         }
     }
 
     fn latest_states(&self, node: &str, level: &str) -> Result<Option<States>, String> {
-        self.check("latest_states", std::time::Instant::now())?;
-        if self.1 < RECEIPTS {
-            return Ok(None);
-        }
-        let order = [OrderClause::descending(Column::new("receipt_states", "sequence"))];
-        let which = all_eq("receipt_states", &[("node", node), ("level", level)]);
-        let rows = self.read("latest_states", |store| {
-            store.query("receipt_states", Some(&which), &order, Some(1), None).map_err(Db::kit)
-        }).map_err(|e| self.failure("latest_states", e))?;
-        Ok(rows.first().and_then(super::decode_states::decode_states))
+        Ok(self.latest_state_row("latest_states", node, level)?.as_ref().and_then(super::decode_states::decode_states))
     }
 }

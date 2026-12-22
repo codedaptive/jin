@@ -2,6 +2,7 @@ use super::inputs::{among_ints, CHUNK};
 use super::predicates::eq;
 use ccsrv_db::persistence_kit::RowStore;
 use ccsrv_db::{int_of, text_of, Db, DbError};
+use super::legacy_len::LegacyLen;
 use super::members_of::members_of;
 use cjin_rows::Row;
 use cjin_store::SharedRows;
@@ -11,13 +12,12 @@ use std::collections::{BTreeSet, HashMap};
 pub(super) struct SetCache {
     sets: HashMap<String, Option<SharedRows>>,
     rows: HashMap<usize, Row>,
-    legacy: bool,
-    blocks_loaded: bool,
+    legacy: Option<LegacyLen>,
 }
 
 impl SetCache {
     pub(super) fn new(indexed: bool) -> Self {
-        Self { legacy: !indexed, ..Self::default() }
+        Self { legacy: (!indexed).then_some(LegacyLen::default()), ..Self::default() }
     }
 
     pub(super) fn rows(&mut self, store: &dyn RowStore, digest: &str) -> Result<Option<SharedRows>, DbError> {
@@ -34,18 +34,17 @@ impl SetCache {
             .map_err(Db::kit)?;
         let Some(set) = found.first() else { return Ok(None) };
         let Some(positions) = members_of(digest, &text_of(set, "members")) else { return Ok(None) };
-        self.learn(store, &positions)?;
-        Ok(positions.iter().map(|p| self.rows.get(p).cloned()).collect::<Option<Vec<_>>>().map(SharedRows::from))
+        let members: Option<Vec<Row>> = if let Some(legacy) = &mut self.legacy {
+            let rows = legacy.rows(store)?;
+            positions.iter().map(|&p| rows.get(p).cloned()).collect()
+        } else {
+            self.learn(store, &positions)?;
+            positions.iter().map(|p| self.rows.get(p).cloned()).collect()
+        };
+        Ok(members.map(SharedRows::from))
     }
 
     fn learn(&mut self, store: &dyn RowStore, positions: &[usize]) -> Result<(), DbError> {
-        if self.legacy {
-            if !self.blocks_loaded {
-                self.rows.extend(super::legacy_rows::legacy_rows(store)?.into_iter().enumerate());
-                self.blocks_loaded = true;
-            }
-            return Ok(());
-        }
         let unknown: BTreeSet<i64> = positions.iter().filter(|p| !self.rows.contains_key(p)).map(|&p| p as i64).collect();
         let unknown: Vec<i64> = unknown.into_iter().collect();
         for chunk in unknown.chunks(CHUNK) {
