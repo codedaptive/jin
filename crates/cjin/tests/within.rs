@@ -50,6 +50,7 @@ fn r61_a_first_bounded_proof_with_no_stored_durations_runs_its_tests() {
     assert_eq!((known["exit"].as_i64(), known["ran"].as_i64()), (Some(0), Some(6)), "{known}");
 }
 
+#[cfg(unix)]
 #[test]
 fn the_bound_holds_through_a_ting_call_that_never_ends() {
     let dir = tempfile::tempdir().unwrap();
@@ -106,6 +107,7 @@ fn r72_the_first_file_is_launched_whatever_it_needs_and_a_later_one_is_held_back
         "the first file was not launched, the second was not held back, or the call did not say why it made no progress: {bounded}");
 }
 
+#[cfg(unix)]
 #[test]
 fn the_bound_holds_while_the_roots_are_found() {
     let dir = tempfile::tempdir().unwrap();

@@ -1,4 +1,5 @@
 use std::fs;
+#[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::process::Command;
@@ -18,6 +19,7 @@ impl ScratchTing {
         fs::write(scratch.wrapper(), format!(
             "#!/bin/sh\nHOME='{root}/home' CCTING_STATE_DIR='{root}/ting' exec '{real}' \"$@\"\n"
         )).unwrap();
+        #[cfg(unix)]
         fs::set_permissions(scratch.wrapper(), fs::Permissions::from_mode(0o755)).unwrap();
         scratch
     }

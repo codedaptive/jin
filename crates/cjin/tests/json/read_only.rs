@@ -1,4 +1,5 @@
 // codechi:test rit
+#![cfg(unix)]
 use super::{throwaway_repo, Fixture};
 use std::fs;
 
@@ -18,7 +19,6 @@ esac
     program
 }
 
-#[cfg(unix)]
 #[test]
 fn plan_and_proven_create_no_state_and_full_takes_a_zone() {
     let fixture = Fixture::new();

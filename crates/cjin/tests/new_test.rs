@@ -131,6 +131,7 @@ fn r44_tells_the_reader_to_track_the_new_file() {
     assert!(text(&out).contains("Track it: git add crates/store/test_db.py."), "{}", text(&out));
 }
 
+#[cfg(unix)]
 #[test]
 fn r44_linked_folders_leading_away_are_internal_faults() {
     let scratch = Scratch::new();

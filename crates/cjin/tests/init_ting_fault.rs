@@ -1,4 +1,5 @@
 // codechi:test zit
+#[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -26,6 +27,7 @@ fn init_reports_unavailable_ting_as_a_tool_fault_without_changing_config() {
             let ting = top.join("no-such-ccting");
             if case == "no index" {
                 std::fs::write(&ting, "#!/bin/sh\necho \"Ting not initialized in $*\" >&2\nexit 1\n").unwrap();
+                #[cfg(unix)]
                 std::fs::set_permissions(&ting, std::fs::Permissions::from_mode(0o755)).unwrap();
             }
             for folder in ["home", "ting", "jin"] {

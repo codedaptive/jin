@@ -12,9 +12,11 @@ mod unusable_store;
 use throwaway_repo::throwaway_repo;
 
 fn fake_command(fixture: &Fixture) -> std::process::Command {
+    #[cfg(unix)]
     use std::os::unix::fs::PermissionsExt;
     let fake = fixture.0.join("fake-ccting");
     std::fs::write(&fake, "#!/bin/sh\nexit 2\n").unwrap();
+    #[cfg(unix)]
     std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o700)).unwrap();
     let mut command = fixture.command();
     command.env("CJIN_CCTING", fake).env("CCTING_STATE_DIR", fixture.0.join("ting"));

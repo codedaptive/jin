@@ -261,6 +261,7 @@ fn r71_init_writes_the_runner_tables_it_detects_and_never_changes_existing_ones(
     assert!(!kept.contains("name = \"rs\""), "{kept}");
 }
 
+#[cfg(unix)]
 #[test]
 fn r70_init_asks_ting_in_batches_and_says_what_it_measures() {
     let dir = tempfile::tempdir().unwrap();

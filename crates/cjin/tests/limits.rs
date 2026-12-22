@@ -1,4 +1,5 @@
 // codechi:test rit
+#![cfg(unix)]
 #[path = "support/scratch_ting.rs"]
 mod scratch_ting;
 
