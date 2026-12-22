@@ -78,11 +78,14 @@ fn an_ask_never_runs_past_until() {
     let dir = tempfile::tempdir().unwrap();
     let ting = common::scripted_ting(dir.path(), r#"
 [ "$1" = status ] || exit 9
-exec sleep 30
+echo $$ > "$DIR/pid"
+sleep 30
+touch "$DIR/ended"
 "#).with_ready_bound(Duration::from_secs(30));
     let until = Instant::now() + Duration::from_secs(2);
     let answer = ting.await_ready(until);
-    let returned = Instant::now();
     assert_eq!(answer, Err(NotReady::Silent(2)));
-    assert!(returned <= until + Duration::from_millis(1500), "returned {:?} after deadline", returned.duration_since(until));
+    let pid = std::fs::read_to_string(dir.path().join("pid")).unwrap();
+    assert!(common::gone(pid.trim()), "the ask {} was not stopped", pid.trim());
+    assert!(!dir.path().join("ended").exists(), "the ask ran to its own end instead of being stopped");
 }

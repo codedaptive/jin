@@ -43,6 +43,16 @@ pub fn gone(pid: &str) -> bool {
     })
 }
 
+pub fn wait_for_file(path: &Path) -> bool {
+    (0..1000).any(|_| {
+        let there = path.is_file();
+        if !there {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        there
+    })
+}
+
 pub struct Holder(pub String);
 
 impl Drop for Holder {

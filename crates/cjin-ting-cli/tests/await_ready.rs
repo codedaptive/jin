@@ -97,7 +97,7 @@ echo '{"initialized":true,"version":"1.1.6","pendingChanges":{"added":0,"modifie
 }
 
 #[test]
-fn stale_syncs_then_a_reindex_recommendation_outliving_its_index_is_stale_at_the_deadline() {
+fn stale_syncs_then_a_reindex_recommendation_outliving_its_index_returns_the_last_state_once_the_deadline_has_passed() {
     let dir = tempfile::tempdir().unwrap();
     let ting = common::scripted_ting(dir.path(), r#"
 if [ "$1" = sync ]; then echo sync >> "$DIR/sync-calls"; touch "$DIR/synced"; exit 0; fi
@@ -120,7 +120,7 @@ fi
 }
 
 #[test]
-fn unfinished_reindex_returns_stale_by_the_deadline() {
+fn unfinished_reindex_returns_the_last_state_once_the_deadline_has_passed() {
     let dir = tempfile::tempdir().unwrap();
     let ting = common::scripted_ting(dir.path(), r#"
 if [ "$1" = index ]; then
@@ -146,7 +146,7 @@ echo '{"initialized":true,"version":"1.1.6","pendingChanges":{"added":0,"modifie
 }
 
 #[test]
-fn persistent_staleness_returns_the_last_state_by_the_deadline() {
+fn persistent_staleness_returns_the_last_state_once_the_deadline_has_passed() {
     let dir = tempfile::tempdir().unwrap();
     let ting = common::scripted_ting(dir.path(), r#"
 if [ "$1" = sync ]; then echo sync >> "$DIR/sync-calls"; exit 0; fi
