@@ -49,8 +49,13 @@ impl Receipts for Refusing<'_> {
     fn save_receipt(&self, receipt: &Receipt) -> Result<String, String> {
         self.saving("save_receipt", |store| store.save_receipt(receipt))
     }
-    fn save_receipt_with_caller_env(&self, receipt: &Receipt, env: &CallerEnv) -> Result<String, String> {
-        self.saving("save_receipt_with_caller_env", |store| store.save_receipt_with_caller_env(receipt, env))
+    fn save_receipt_with_config(&self, receipt: &Receipt, env: &CallerEnv, config_digest: &str) -> Result<String, String> {
+        self.saving("save_receipt_with_config", |store| store.save_receipt_with_config(receipt, env, config_digest))
+    }
+    fn config_digest_of_receipt(&self, id: &str) -> Result<Option<String>, String> {
+        let method = if *self.8.lock().unwrap() { "config_digest_of_receipt" } else { "" };
+        check_unusable!(self, method);
+        self.0.config_digest_of_receipt(id)
     }
     fn caller_env_of_receipt(&self, id: &str) -> Result<Option<CallerEnv>, String> {
         let method = if *self.8.lock().unwrap() { "caller_env_of_receipt" } else { "" };

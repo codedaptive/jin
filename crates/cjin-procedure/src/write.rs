@@ -1,3 +1,5 @@
+use crate::caller_env_now::caller_env_now;
+use crate::config_digest_now::config_digest_now;
 use crate::failing::{failing, prefixes_of};
 use crate::holds::broken;
 use crate::prove::Run;
@@ -99,7 +101,7 @@ pub(crate) fn write(run: &Run, id: &str, level: &str, changed: &Changed, held: H
     let children = below.into_iter().map(|child| (child, "pass".to_string())).collect();
     let mut receipt = Receipt::new(id.into(), level.into(), code, node_files, outside, tests.into_values().collect(), children)?;
     receipt.complete = complete && held.left.is_empty();
-    match world.store.save_receipt_with_caller_env(&receipt, &crate::caller_env_now::caller_env_now(world)) {
+    match world.store.save_receipt_with_config(&receipt, &caller_env_now(world), &config_digest_now(world)) {
         Ok(saved) => Ok(Ok(saved)),
         Err(why) if why.starts_with(REFUSED_RECEIPT) => Ok(Err(why[REFUSED_RECEIPT.len()..].to_string())),
         Err(why) => Err(format!("4:{why}")),

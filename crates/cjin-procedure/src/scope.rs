@@ -8,7 +8,7 @@ use cjin_repo::FileStates;
 use cjin_cases::ToolFault;
 use cjin_rows::{Row, ABSENT, OUT};
 use cjin_store::Receipt;
-use cjin_ting::Reach;
+use cjin_ting::{Reach, TestFile, TingError};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -121,18 +121,25 @@ impl Scope {
         scope.declared_only = scope.declaration_edits(world, edited)?;
         scope.moved = scope.states.0.iter().filter(|(f, s)| base.0.get(*f) != Some(*s) && scope.declared_only.get(*f) != Some(&false))
             .map(|(f, _)| f.clone()).chain(base.0.keys().filter(|f| !scope.states.0.contains_key(*f)).cloned()).collect();
+        let ignored = if ask.include_ignored {
+            Self::stored_cases(world, &crate::ignored::stored_ignored(world)?)
+        } else {
+            Vec::new()
+        };
         let mut quiet = Vec::new();
         for id in &candidates {
             let paths = scope.node(id).paths.clone();
             let levels = scope.zone_levels.clone();
-            if ask.full || scope.moved.iter().any(|file| within(&paths, file)) || scope.moved_since_receipt(world, id, &levels)? {
+            if ask.full || scope.moved.iter().any(|file| within(&paths, file))
+                || scope.moved_since_receipt(world, id, &levels)? || ignored.iter().any(|case| scope.near(id, case)) {
                 scope.zones.push(id.clone());
             } else {
                 quiet.push(id.clone());
             }
         }
         let levels = scope.repo_levels.clone();
-        scope.root = !levels.is_empty() && (ask.full || !scope.moved.is_empty() || scope.moved_since_receipt(world, ROOT, &levels)?);
+        scope.root = !levels.is_empty() && (ask.full || !scope.moved.is_empty()
+            || scope.moved_since_receipt(world, ROOT, &levels)? || !ignored.is_empty());
         let nothing = scope.zones.is_empty() && !scope.root;
         let unsettled = if nothing { scope.unsettled_in(world, &quiet, !levels.is_empty())? } else { Vec::new() };
         let failing: Vec<String> = quiet.iter().filter(|zone| unsettled.iter().any(|case| scope.near(zone, case))).cloned().collect();
@@ -178,7 +185,11 @@ impl Scope {
         let paths: Vec<&String> = quiet.iter().flat_map(|zone| self.node(zone).paths.iter()).collect();
         let prefixes = crate::failing::prefixes_of(world, &paths, top);
         let found = crate::unsettled_among::unsettled_among(world, &prefixes)?;
-        Ok(found.iter().filter_map(|test| world.config.runners.iter().find_map(|runner| cjin_cases::TestCase::parse(test, runner))).collect())
+        Ok(Self::stored_cases(world, &found))
+    }
+
+    fn stored_cases(world: &World, ids: &BTreeSet<String>) -> Vec<cjin_cases::TestCase> {
+        ids.iter().filter_map(|test| world.config.runners.iter().find_map(|runner| cjin_cases::TestCase::parse(test, runner))).collect()
     }
 
     /// The node with `id`.
@@ -344,13 +355,12 @@ impl Scope {
                     return Ok(true);
                 }
             }
-            if world.config.caller_env.is_empty() {
-                continue;
+            let Some(receipt) = world.store.latest_receipt(id, level).map_err(|e| format!("4:{e}"))? else { continue };
+            if crate::config_moved::config_moved(world, &receipt)?.is_some() {
+                return Ok(true);
             }
-            if let Some(receipt) = world.store.latest_receipt(id, level).map_err(|e| format!("4:{e}"))? {
-                if crate::caller_env_moved::caller_env_moved(world, &receipt)?.is_some() {
-                    return Ok(true);
-                }
+            if !world.config.caller_env.is_empty() && crate::caller_env_moved::caller_env_moved(world, &receipt)?.is_some() {
+                return Ok(true);
             }
         }
         Ok(false)
@@ -400,9 +410,19 @@ impl Scope {
         if let Some(paths) = self.test_paths.borrow().as_ref() {
             return Ok(paths.clone());
         }
-        let paths: BTreeSet<String> = world.ting.test_files().map_err(ting_error)?.into_iter().map(|file| file.path).collect();
+        let files = match world.ting.test_files() {
+            Err(error @ TingError::NotReady(_)) => self.listed_past_left_out(world).ok_or_else(|| ting_error(error))?,
+            listed => listed.map_err(ting_error)?,
+        };
+        let paths: BTreeSet<String> = files.into_iter().map(|file| file.path).collect();
         *self.test_paths.borrow_mut() = Some(paths.clone());
         Ok(paths)
+    }
+
+    fn listed_past_left_out(&self, world: &World) -> Option<Vec<TestFile>> {
+        let listing = world.ting.test_listing().ok()?;
+        let stale = Reach { stale: listing.stale, ..Reach::default() };
+        (!stale.stale.is_empty() && stale.not_ready(&self.left_out).is_none()).then_some(listing.files)
     }
 
     fn declaration_only(&self, world: &World, edited: Vec<(String, String, String)>, relevel: bool) -> Result<BTreeSet<String>, String> {

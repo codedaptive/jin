@@ -251,6 +251,52 @@ fn newest_built_from_result(unusable: bool) {
     assert_eq!(report.ran.iter().any(|run| run.case.id == test && run.why.iter().any(|why| why.contains("a/gen.py"))), unusable, "{}", report.text());
 }
 
+fn older_pass_behind_unusable(stored: bool, unusable: bool) {
+    let test = id("a/test_one.py");
+    let mut repo = Repo::new();
+    repo.ignored.push(test.clone());
+    repo.include_ignored = true;
+    repo.listing_rows = true;
+    repo.states.insert("a/other.py".into(), "1".into());
+    repo.base.insert("a/other.py".into(), "1".into());
+    let (first, result) = repo.prove("zut", Some("a"), false, true);
+    result.unwrap();
+    assert!(first.ran.iter().any(|run| run.case.id == test && run.outcome == "pass"), "{}", first.text());
+    repo.edit("a/src.py", "2");
+    let (second, result) = repo.prove("zut", Some("a"), false, true);
+    result.unwrap();
+    assert!(second.ran.iter().any(|run| run.case.id == test && run.outcome == "pass"), "{}", second.text());
+    repo.edit("a/src.py", "1");
+    if stored { repo.edit("a/other.py", "2"); }
+    if unusable { repo.newest_unusable.push(test.clone()); }
+    let holding = repo.with_world(|world| {
+        let states = world.repo.file_states(world.top).unwrap();
+        let registrations = world.store.registrations_of(std::slice::from_ref(&test)).unwrap();
+        let groups = cjin_store::groups_for(world.store,
+            registrations.by_test.values().flatten().flat_map(|(_, rows)| rows.iter())).unwrap();
+        cjin_procedure::holding_keys(world.config, &states, world.rows, &test, &registrations, &groups)
+    });
+    assert_eq!(holding.is_empty(), unusable, "{holding:?}");
+    let (report, result) = repo.prove("zut", Some("a"), false, true);
+    result.unwrap();
+    assert_eq!(ran(&report).contains(&test), unusable, "{}", report.text());
+    assert_eq!(report.answered.iter().any(|(case, _)| case.id == test), stored && !unusable, "{}", report.text());
+    assert_eq!(report.findings.iter().any(|line| line.contains("does not answer for 1 ignored tests")), !stored && unusable, "{}", report.text());
+}
+
+macro_rules! older_pass_rows {
+    ($($name:ident: ($stored:literal, $unusable:literal)),+ $(,)?) => {
+        $(#[test] fn $name() { older_pass_behind_unusable($stored, $unusable); })+
+    };
+}
+
+older_pass_rows! {
+    older_pass_receipt_usable: (false, false),
+    older_pass_receipt_unusable: (false, true),
+    older_pass_stored_usable: (true, false),
+    older_pass_stored_unusable: (true, true),
+}
+
 macro_rules! newest_rows {
     ($($name:ident: $function:ident($unusable:literal)),+ $(,)?) => {
         $(#[test] fn $name() { $function($unusable); })+
@@ -287,7 +333,7 @@ fn failure_during_proof(method: &str) {
     } else {
         repo.unusable_at = Some((match method {
             "groups_of" => "groups_of",
-            "save_receipt_with_caller_env" => "save_receipt_with_caller_env",
+            "save_receipt_with_config" => "save_receipt_with_config",
             "receipt" => "receipt",
             "kept_children" => "kept_children",
             _ => unreachable!(),
@@ -316,7 +362,7 @@ macro_rules! failure_rows {
 
 failure_rows! {
     groups_of_becomes_unusable: "groups_of",
-    save_receipt_becomes_unusable: "save_receipt_with_caller_env",
+    save_receipt_becomes_unusable: "save_receipt_with_config",
     receipt_after_save_becomes_unusable: "receipt",
     save_receipt_plain_failure: "save_fails",
     kept_child_receipt_for_becomes_unusable: "kept_children",

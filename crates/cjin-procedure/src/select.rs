@@ -1,3 +1,5 @@
+use crate::changed_listing::changed_listing;
+use crate::members::members;
 use crate::scope::{Changed, Scope};
 use crate::write::owner_file;
 use crate::World;
@@ -91,7 +93,14 @@ pub(crate) fn select(world: &World, scope: &Scope, id: &str, level: &str, change
     let mut belongs: BTreeMap<String, bool> = BTreeMap::new();
     let mut found: Vec<(String, String)> = Vec::new();
     let mut built: Vec<(String, String, String)> = Vec::new();
-    let mut asked: BTreeMap<(String, String), bool> = BTreeMap::new();
+    let mut asked = BTreeMap::new();
+    let mut listing_members = |rows: Vec<(String, String, String)>, files: &[&String]| -> Result<_, String> {
+        if rows.is_empty() { return Ok(rows); }
+        let ids: Vec<_> = rows.iter().filter_map(|(test, _, _)| world.config.runners.iter()
+            .find_map(|r| TestCase::parse(test, r)).map(|case| case.id)).collect();
+        let regs = world.store.registrations_of(&ids).map_err(|e| format!("4:{e}"))?;
+        Ok(members(&world.config.runners, world.runners, &regs, rows, files, &mut asked))
+    };
     for (kind, name, file) in reads {
         let read = world.store.readers(kind, name).map_err(|e| format!("4:{e}"))?;
         for (test, _) in &read {
@@ -107,13 +116,13 @@ pub(crate) fn select(world: &World, scope: &Scope, id: &str, level: &str, change
         }
         if kind == LIST {
             let why = format!("it is built from the files of {name}, and {file} was added there or removed");
-            built.extend(members(world, changed_listing(world, name, &read, &why)?, &[file], &mut asked));
+            built.extend(listing_members(changed_listing(world, name, &read, &why)?, &[file])?);
         }
     }
     for (folder, files) in above.into_iter().filter(|(folder, _)| !own.contains(folder)) {
         let named: Vec<&str> = files.iter().map(|f| f.as_str()).collect();
         let why = format!("it is built from the files of {folder}, and {} was added below it or removed", named.join(", "));
-        built.extend(members(world, changed_listing(world, folder, &BTreeSet::new(), &why)?, &files, &mut asked));
+        built.extend(listing_members(changed_listing(world, folder, &BTreeSet::new(), &why)?, &files)?);
     }
     if !built.is_empty() {
         let tests: Vec<String> = built.iter().map(|(t, _, _)| t.clone()).collect::<std::collections::BTreeSet<_>>().into_iter().collect();
@@ -121,6 +130,7 @@ pub(crate) fn select(world: &World, scope: &Scope, id: &str, level: &str, change
         found.extend(built.into_iter().filter(|(test, key, _)| latest.get(test).and_then(|n| n.usable()).is_none_or(|k| k == key)).map(|(t, _, why)| (t, why)));
     }
     found.extend(crate::env_changed::env_changed(world, changed)?);
+    found.extend(crate::manifest_changed::manifest_changed(world, changed, &found)?);
     for (test, why) in found {
         if !belongs.contains_key(&test) {
             let near = world.config.runners.iter().find_map(|runner| TestCase::parse(&test, runner)).is_some_and(|case| scope.near(id, &case));
@@ -128,9 +138,7 @@ pub(crate) fn select(world: &World, scope: &Scope, id: &str, level: &str, change
                 || scope.owns_product(id, level, &f) || scope.runs_undeclared(id, level, &f));
             belongs.insert(test.clone(), ours);
         }
-        if !belongs[&test] {
-            continue;
-        }
+        if !belongs[&test] { continue; }
         if !include && ignored.contains(&test) {
             picked.ignored.insert(test);
         } else {
@@ -138,21 +146,4 @@ pub(crate) fn select(world: &World, scope: &Scope, id: &str, level: &str, change
         }
     }
     Ok(picked)
-}
-
-fn members(world: &World, built: Vec<(String, String, String)>, files: &[&String], asked: &mut BTreeMap<(String, String), bool>)
-    -> Vec<(String, String, String)> {
-    built.into_iter().filter(|(test, _, _)| {
-        let Some((runner, case)) = world.config.runners.iter().find_map(|r| Some((r, TestCase::parse(test, r)?))) else { return true };
-        files.iter().any(|file| *asked.entry((format!("{}:{}", runner.name, case.file()), file.to_string()))
-            .or_insert_with(|| world.runners.runner(&runner.kind).builds_from(&case, file) != Some(false)))
-    }).collect()
-}
-
-fn changed_listing(world: &World, folder: &str, read: &BTreeSet<(String, String)>, why: &str) -> Result<Vec<(String, String, String)>, String> {
-    let now = world.rows.checked_now(LIST, folder);
-    let current = world.store.built_from(LIST, folder, Some(&now)).map_err(|e| format!("4:{e}"))?;
-    Ok(world.store.built_from(LIST, folder, None).map_err(|e| format!("4:{e}"))?.into_iter()
-        .filter(|(test, key)| !current.contains(&(test.clone(), key.clone())) && !read.iter().any(|(t, _)| t == test))
-        .map(|(test, key)| (test, key, why.to_string())).collect())
 }

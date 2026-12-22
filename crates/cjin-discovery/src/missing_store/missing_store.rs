@@ -36,6 +36,7 @@ impl<'a> MissingStore<'a> {
             return Ok(skipped);
         }
         match write(self.inner) {
+            Err(error) if cjin_store::ReadOnlyRefusal::of(&error).is_some() => Err(error),
             Err(error) if !error.starts_with(cjin_store::REFUSED_RECEIPT) => {
                 self.mark_unusable(Unusable::of(&error).unwrap_or_else(|| {
                     Unusable::new(error.strip_prefix("4:").unwrap_or(&error))

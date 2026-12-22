@@ -3,6 +3,14 @@ pub use is_build_output::is_build_output;
 mod exe_digest;
 pub use exe_digest::exe_digest;
 mod build_id;
+mod header_declaration;
+pub use header_declaration::header_declaration;
+mod without_declaration;
+pub use without_declaration::without_declaration;
+mod declaration_free_hash;
+pub use declaration_free_hash::declaration_free_hash;
+#[cfg(test)]
+mod declaration_free_hash_tests;
 mod jin_build;
 pub use jin_build::jin_build;
 mod same_build;

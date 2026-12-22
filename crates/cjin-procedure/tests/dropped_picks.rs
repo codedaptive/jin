@@ -2,7 +2,7 @@
 mod stand_ins;
 use cjin_rows::{Row, WT};
 use cjin_store::{Inventories, Receipts};
-use stand_ins::{ran, Repo};
+use stand_ins::{id, ran, Repo};
 
 fn check(repo: &Repo, old: &str, replacement: Option<&str>) -> cjin_report::Report {
     let (report, proved) = repo.prove("zut", Some("a"), false, false);
@@ -168,6 +168,22 @@ unplaced_selection_rows! {
     unplaced_excludes_unbuilt_file_inside_folder: ("a/sub/unit.py", Some(vec!["a/gen/shared.py".into()]), false),
     unplaced_unknown_selects_file_inside_folder: ("a/sub/unit.py", None, true),
     unplaced_unknown_excludes_file_outside_folder: ("a/gen/shared.py", None, false),
+}
+
+#[test]
+fn deleted_undeclared_test_is_not_a_repository_listing_target() {
+    let mut repo = Repo::new();
+    let file = "top/test_x.py";
+    repo.undeclared.push(file.into());
+    repo.edit(file, "1");
+    repo.base = repo.states.clone();
+    repo.states.remove(file);
+    repo.failing.push("py:top/test_x.py".into());
+    let (report, proved) = repo.prove("rit", None, false, false);
+    proved.unwrap();
+    let listed = repo.listed.lock().unwrap();
+    assert!(!listed.iter().any(|target| target == "py:top/test_x.py"), "{listed:?}: {}", report.text());
+    assert_eq!(report.exit, 0, "{}", report.text());
 }
 
 #[test]
@@ -548,4 +564,61 @@ fn a_file_of_error_at_the_absent_check_is_the_call_error() {
     repo.file_of_error = Some("4:file_of failed here".into());
     let (report, proved) = repo.prove("zut", Some("a"), false, false);
     assert_eq!(proved.err().as_deref(), Some("4:file_of failed here"), "{}", report.text());
+}
+
+#[test]
+fn picked_gone_reader_stops_without_hiding_an_unpicked_reader() {
+    use cjin_store::{Observations, SavedRun};
+    let mut repo = Repo::new();
+    repo.failing.push("py:a".into());
+    repo.base.insert("a/gone.py".into(), "1".into());
+    let tests = [id("a/test_one.py"), id("a/test_old.py")];
+    let files = [Row::new(WT, "a/gone.py", "1"), Row::new(WT, "a/test_old.py", "1")];
+    repo.store.save_inventory("py:a", "old", &files, &tests, &[]).unwrap();
+    let picked = [files[0].clone(), Row::new(WT, "a/test_one.py", "1")];
+    for (test, rows) in [(&tests[0], &picked[..]), (&tests[1], &files[1..])] {
+        repo.store.save_run(&SavedRun {
+            test, key: "old", rows, duration_ms: 1, platform: "test", outcome: "pass",
+            output: "", caller: "prove", group: None,
+        }).unwrap();
+    }
+    let (report, proved) = repo.prove("zut", Some("a"), false, false);
+    let error = proved.unwrap_err();
+    assert!(error.starts_with("1:py:a/test_one.py::test_one tests a/gone.py"), "{error}");
+    assert!(!error.contains(&tests[1]), "{error}");
+    assert_eq!(report.findings.iter().filter(|line| line.contains(&tests[1])).count(), 1, "{}", report.text());
+}
+
+#[test]
+fn a_pending_listing_naming_a_gone_test_stops_only_a_call_that_picks_it() {
+    use cjin_rows::{Row, WT};
+    use cjin_store::{Inventories, Observations, SavedRun};
+    for picked in [false, true] {
+        let mut repo = Repo::new();
+        repo.failing = vec!["py:a".into()];
+        let test = id(if picked { "a/test_one.py" } else { "a/test_old.py" });
+        let inventory = if picked { "a/gone.py" } else { "a/test_old.py" };
+        let inventory_rows = [Row::new(WT, inventory, "1")];
+        let mut rows = inventory_rows.to_vec();
+        if picked {
+            repo.base.insert(inventory.into(), "1".into());
+            rows.push(Row::new(WT, "a/test_one.py", "1"));
+        } else {
+            repo.edit("a/src.py", "2");
+        }
+        repo.store.save_inventory("py:a", "old", &inventory_rows, std::slice::from_ref(&test), &[]).unwrap();
+        repo.store.save_run(&SavedRun {
+            test: &test, key: "old", rows: &rows, duration_ms: 1, platform: "test", outcome: "pass",
+            output: "", caller: "prove", group: None,
+        }).unwrap();
+        let (report, proved) = repo.prove("zut", Some("a"), false, false);
+        assert_eq!(report.refusal, None, "picked={picked}: {}", report.text());
+        if picked {
+            assert_eq!(proved.err().as_deref(), Some("1:py:a/test_one.py::test_one tests a/gone.py, which no longer exists. Delete the test or point it at the new file.\na cannot be listed"), "{}", report.text());
+        } else {
+            proved.unwrap();
+            assert_eq!(report.findings.iter().filter(|f| f.contains("which no longer exists")).count(), 1, "{}", report.text());
+            assert_eq!(report.exit, 5, "{}", report.text());
+        }
+    }
 }

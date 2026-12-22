@@ -8,6 +8,9 @@ const TEST_ENV: &[&str] = &[
 
 pub(super) fn check_caller_env(names: &[String], path: &Path) -> Result<(), String> {
     for name in names {
+        if name.contains('=') {
+            return Err(format!("{}: caller_env: {name} contains '='; list only the variable name", path.display()));
+        }
         let upper = name.to_ascii_uppercase();
         if upper.starts_with("JIN_") || TEST_ENV.contains(&upper.as_str()) {
             return Err(format!(

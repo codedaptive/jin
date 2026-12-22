@@ -61,10 +61,18 @@ impl Run<'_> {
         let world = self.world;
         let runners = world.runners;
         let current = |row: &Row| world.rows.current(row);
-        let (mut tests, _, ignored, refused) = cjin_discovery::discover_all(
-            &configs, &|kind| runners.runner(kind), &|roots| runners.prebuild(roots), &current, world.store,
+        let picked = |test: &str| {
+            let file = world.config.runners.iter().find_map(|runner| TestCase::parse(test, runner)).map(|case| case.file());
+            selections.iter().any(|(id, level, selection)| {
+                selection.ids.contains_key(test) || file.as_ref().is_some_and(|file| {
+                    selection.files.contains_key(file) || selection.all.is_some() && self.scope.owns(id, level, file)
+                })
+            })
+        };
+        let (mut tests, _, ignored, refused) = cjin_discovery::discover_picked(
+            &configs, &|kind| runners.runner(kind), &|roots| runners.prebuild(roots), &current, world.store, &picked,
         )?;
-        if refused.untraced {
+        if !refused.tracer_faulted.is_empty() {
             report.add_slower_path(cjin_report::SlowerReason::Untraced, self.bound.now());
         }
         for (_, message) in &refused.faulted {
@@ -81,6 +89,7 @@ impl Run<'_> {
         let mut gone = None;
         if let Some(fatal) = refused.fatal {
             if stopped.is_none() {
+                report.findings.extend(refused.findings);
                 return Err(fatal);
             }
             if fatal.starts_with("1:") {
@@ -192,22 +201,6 @@ impl Run<'_> {
         Ok(out)
     }
 
-    fn remember_listings(&self, configs: &[RunnerConfig], refused: &cjin_discovery::Refused) -> Result<(), String> {
-        for runner in configs {
-            for target in &runner.roots {
-                let source = format!("{}:{}", runner.name, target.path);
-                if !refused.visited.contains(&source) || refused.faulted.iter().any(|(root, _)| root == &source) {
-                    continue;
-                }
-                let why = refused.failed.contains(&source).then(|| {
-                    refused.messages.iter().find(|m| m.starts_with(&format!("{source}:"))).cloned().unwrap_or_else(|| format!("{source}: its listing failed"))
-                });
-                crate::listing::remember_listing(self.world.store, &self.scope.states, &source, why.as_deref())?;
-            }
-        }
-        Ok(())
-    }
-
     pub(crate) fn listing_failed(&self, source: &str) -> Result<Option<String>, String> {
         crate::listing_failed::listing_failed(self.world.store, &self.scope.states, source)
     }
@@ -295,7 +288,7 @@ pub(crate) fn targets(scope: &Scope, id: &str, runner: &RunnerConfig, root: &str
         named.extend(scope.touched_undeclared().into_iter().filter(|f| inside(f) && scope.overlaps(id, f)));
         return named.into_iter().filter_map(|f| match f.strip_suffix('/') {
             Some(folder) => Some(folder.to_string()),
-            None => f.ends_with(source).then_some(f),
+            None => (f.ends_with(source) && scope.states.file(&f) != cjin_rows::ABSENT).then_some(f),
         }).collect::<BTreeSet<_>>().into_iter().collect();
     }
     let paths = &scope.node(id).paths;

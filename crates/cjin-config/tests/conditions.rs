@@ -54,6 +54,7 @@ caller_env_refused_rows! {
     caller_env_refuses_pythondontwritebytecode: "PYTHONDONTWRITEBYTECODE",
     caller_env_refuses_pythonpycacheprefix: "PYTHONPYCACHEPREFIX",
     caller_env_refuses_userprofile: "USERPROFILE",
+    caller_env_refuses_equals_sign: "A=B",
 }
 
 #[test]

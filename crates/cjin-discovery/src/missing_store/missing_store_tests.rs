@@ -1,8 +1,39 @@
 use super::MissingStore;
-use cjin_store::Unusable;
+use cjin_store::{CallerEnv, Deadline, ReadOnlyRefusal, Receipt, Receipts, Unusable};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 use store_memory::Memory;
+
+macro_rules! digest_rows {
+    ($($name:ident: $limit:expr, |$inner:ident, $store:ident, $save:ident| $body:block)*) => {$(
+        #[test]
+        fn $name() {
+            let $inner = Memory::default().with_deadline(Deadline::new($limit));
+            let $store = MissingStore::new(&$inner);
+            let $save = || {
+                let receipt = Receipt::new("core".into(), "zut".into(), "code".into(),
+                    Default::default(), Default::default(), vec![], vec![]).unwrap();
+                $store.save_receipt_with_config(&receipt, &CallerEnv::new(), "digest-a")
+            };
+            $body
+        }
+    )*};
+}
+
+digest_rows! {
+    digest_round_trip: Deadline::DEFAULT, |memory, store,save| {
+        assert_eq!(store.config_digest_of_receipt(&save().unwrap()), Ok(Some("digest-a".into())));
+    }
+    digest_save_unusable: Duration::ZERO, |memory, store,save| {
+        assert!(memory.receipt("probe").is_err());
+        assert_eq!(save(), Ok(String::new()));
+        assert!(store.unusable());
+    }
+    digest_read_unusable: Duration::ZERO, |memory, store,_save| {
+        assert_eq!(store.config_digest_of_receipt("id"), Ok(None));
+        assert!(store.unusable());
+    }
+}
 
 #[test]
 fn unusable_at_keeps_the_first_read_failure() {
@@ -51,6 +82,8 @@ fn read_write_and_report_by_store_state() {
         (Ok(3), Err("4:disk full".into()), 3, Ok(2), Some("store unusable for this call: disk full"), true),
         (Ok(3), Err("refused".into()), 3, Ok(2), Some("refused"), true),
         (Ok(3), Err("refused: conflict".into()), 3, Err("refused: conflict".into()), None, false),
+        (Ok(3), Err(ReadOnlyRefusal::new("save_pending").into()), 3,
+            Err(ReadOnlyRefusal::new("save_pending").to_string()), None, false),
         (Err("row 9".into()), Err(tagged()), 0, Ok(2), Some("deadline"), true),
     ] {
         let memory = Memory::default();
@@ -67,6 +100,9 @@ fn read_write_and_report_by_store_state() {
             assert_eq!(store.read(|_| { calls += 1; Ok(5) }), 0);
             assert_eq!(store.write(4, |_| { calls += 1; Ok(6) }), Ok(4));
             assert_eq!(calls, 0);
+        } else {
+            assert_eq!(store.unusable_reason(), None);
+            assert_eq!(store.read(|_| Ok(5)), 5);
         }
     }
 }

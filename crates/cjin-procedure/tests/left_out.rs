@@ -255,3 +255,26 @@ stale_cases! {
     stale_held_file_goes_wide: (["a/test_one.py"], "1 file differs on disk from the index: a/test_one.py", Some("Ting's index is stale: a/test_one.py")),
     stale_note_without_files_goes_wide: ([] as [&str; 0], "files differ", Some("Ting's index is stale: files differ")),
 }
+
+macro_rules! listing_stale_cases {
+    ($($name:ident: ($sparse:expr, $wide:expr)),+ $(,)?) => {
+        $(#[test]
+        fn $name() {
+            let mut repo = Repo::new();
+            repo.sparse = $sparse.iter().map(|s| s.to_string()).collect();
+            repo.ting_fails = Some((stand_ins::Question::Files, cjin_ting::TingError::NotReady(
+                cjin_ting::NotReady::Stale("1 file differs on disk from the index: a/test_three.py".into()))));
+            repo.edit("a/test_three.py", "2");
+            repo.edit("a/src.py", "2");
+            let (report, proved) = repo.prove("zut", Some("a"), false, false);
+            assert!(proved.is_ok(), "{proved:?} {}", report.text());
+            assert_eq!(report.wide.as_deref(), $wide, "{}", report.text());
+        })+
+    };
+}
+
+listing_stale_cases! {
+    moved_left_out_file_stale_in_listing_does_not_stop: (["a/test_three.py"], None),
+    changed_file_stale_in_listing_goes_wide: ([] as [&str; 0],
+        Some("Ting's index is stale: 1 file differs on disk from the index: a/test_three.py")),
+}
