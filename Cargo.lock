@@ -142,8 +142,8 @@ dependencies = [
 
 [[package]]
 name = "ccsrv-db"
-version = "1.1.0"
-source = "git+https://github.com/codedaptive/ccsrvlib?tag=v1.1.0#fd41b6b1aa95bc929c47c11c32b01e069c992eda"
+version = "1.1.1"
+source = "git+https://github.com/codedaptive/ccsrvlib?tag=v1.1.1#7d24e0ae5d64e525775b8a5f71eff3baaa4e8bc5"
 dependencies = [
  "libc",
  "persistence-kit",

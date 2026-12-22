@@ -1,14 +1,19 @@
 // codechi:test zut
 use super::*;
+use cjin_store::{ReadOnlyRefusal, Unusable};
 use std::sync::mpsc;
 
 #[test]
 fn or_missing() {
+    use Expected::*;
+    enum Expected { Value(Result<i32, String>), Fault(&'static str) }
     for (already, input, expected, notices) in [
-        (false, Ok(7), Ok(7), 0),
-        (false, Err("other".into()), Err("other".into()), 0),
-        (false, Err(Unusable::new("broken").into()), Ok(0), 1),
-        (true, Ok(8), Ok(0), 1),
+        (false, Ok(7), Value(Ok(7)), 0),
+        (false, Err("other".into()), Value(Err("other".into())), 0),
+        (false, Err(Unusable::new("broken").into()), Value(Ok(0)), 1),
+        (true, Ok(8), Value(Ok(0)), 1),
+        (false, Err(ReadOnlyRefusal::new("save_inventory").into()), Fault("save_inventory"), 0),
+        (false, Err(Unusable::new(ReadOnlyRefusal::new("x").to_string()).into()), Fault("x"), 0),
     ] {
         let (send, lines) = mpsc::channel();
         let call = StoreCall::saying(move |_| send.send(()).unwrap());
@@ -19,7 +24,15 @@ fn or_missing() {
             assert!(!already);
             input
         });
-        assert_eq!(result, expected);
+        match expected {
+            Value(value) => assert_eq!(result, value),
+            Fault(name) => {
+                let fault = result.unwrap_err();
+                assert!(fault.contains("tool fault: internal"), "{fault}");
+                assert!(fault.contains(&format!("({name})")));
+                assert_eq!(call.refusal(), Some(fault));
+            }
+        }
         assert_eq!(lines.try_iter().count(), notices);
         assert_eq!(call.unusable(), notices != 0);
     }

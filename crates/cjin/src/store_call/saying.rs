@@ -6,6 +6,7 @@ impl StoreCall {
     pub(crate) fn saying(say: impl Fn(&str) + Send + Sync + 'static) -> StoreCall {
         Self {
             deadline: Deadline::new(Deadline::DEFAULT),
+            refused: std::sync::Mutex::new(None),
             said: AtomicBool::new(false),
             say: Box::new(say),
         }

@@ -60,7 +60,7 @@ fn lookup(files: &[&String], level: Option<&str>) -> Result<(Vec<Value>, usize),
             return Ok((Vec::new(), 0));
         }
         let ting = cjin_ting_cli::CliTing::from_env(&ctx.repo.top);
-        let reads = MissingReads::new(db, &call);
+        let reads = MissingReads::new(db, &call, OpenMode::ReadOnly);
         let events = |_| (Default::default(), false);
         let runners = crate::runners::Runners::new(&ctx, &ctx.evaluator, &reads, &events, &ting, 1, true);
         let mut known = BTreeMap::new();

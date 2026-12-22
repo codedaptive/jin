@@ -7,7 +7,6 @@ use ccsrv_db::OpenMode;
 use cjin_procedure::World;
 use cjin_report::Report;
 use cjin_repo_git::Git;
-use cjin_store::Unusable;
 use cjin_ting_cli::CliTing;
 
 pub(crate) fn proven(args: &[String]) -> i32 {
@@ -43,15 +42,13 @@ fn proven_inner(args: &[String], report: &mut Report) -> Result<(), String> {
     let call = StoreCall::new();
     with_store(&ctx, OpenMode::ReadOnly, &call, &mut |store| {
         *report = Report::default();
-        let reads = MissingReads::new(store, &call);
+        let reads = MissingReads::new(store, &call, OpenMode::ReadOnly);
         let events = |_| (Default::default(), false);
         let ting = CliTing::from_env(&ctx.repo.top);
         let runners = crate::runners::Runners::new(&ctx, &ctx.evaluator, &reads, &events, &ting, 1, true);
         let platform = cjin_evaluator::platform();
         let say = |line: &str| {
-            if Unusable::of(line).is_some() {
-                call.missing(line);
-            }
+            call.heard(line);
         };
         let world = World {
             top: &ctx.repo.top, config: &ctx.config, store, ting: &ting, repo: &Git, runners: &runners,
