@@ -15,6 +15,10 @@ impl Runner for Cargo<'_> {
         self.stored_file(case)
     }
 
+    fn kept_file_of(&self, case: &TestCase) -> Result<Option<String>, String> {
+        self.kept_file(case)
+    }
+
     fn is_test_module(&self, file: &str) -> bool {
         Cargo::is_test_module(self, file)
     }
@@ -88,6 +92,9 @@ impl Runner for Cargo<'_> {
         if listing_untracked(&mut rows, &build.untracked, ctx.tracked, ctx.evaluator) {
             self.keep_places(root, &listed.tests, &rows).map_err(|e| pending(e, Vec::new()))?;
         }
+        if let Some(text) = self.store.refusal() {
+            return Err(ListingError::Fatal(text));
+        }
         Ok((Discovery { rows, tests: listed.tests, ignored: listed.ignored }, listed.uncollected))
     }
 
@@ -102,7 +109,8 @@ impl Runner for Cargo<'_> {
             _ => Err(format!("{} is outside the selected cargo target", c.id)),
         }).collect::<Result<Vec<_>, _>>()?;
         if kind == "doc" && names.len() != 1 { return Err("rustdoc requires an isolated example".to_string().into()); }
-        self.trace(cases, &names)
+        let runs = self.trace(cases, &names)?;
+        self.store.refusal().map_or(Ok(runs), |text| Err(RunError::Fatal(text)))
     }
 
     fn builds_from(&self, case: &TestCase, file: &str) -> Option<bool> {

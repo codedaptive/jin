@@ -5,15 +5,15 @@ use cjin_rows::Row;
 
 /// How many listings of one package keep their placements.
 const KEPT: usize = 8;
-const PLACE: &str = "place";
+pub(super) const PLACE: &str = "place";
 /// A row naming a file that holds a test module alone, known by what compiled it.
 const MODULE: &str = "module";
 /// A row of the index of a package's kept listings: the key of a listing's placements.
-const KEY: &str = "key";
+pub(super) const KEY: &str = "key";
 
 impl Cargo<'_> {
     /// The store's unit under which the placements of the tests of package `root` are kept.
-    fn placements_unit(root: &str) -> String {
+    pub(super) fn placements_unit(root: &str) -> String {
         format!("placed:{root}")
     }
 

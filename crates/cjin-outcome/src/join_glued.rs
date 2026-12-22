@@ -1,5 +1,5 @@
 use crate::cargo_status::cargo_status;
-use crate::header::header;
+use crate::entry_status::entry_status;
 use crate::region_statuses::region_statuses;
 use crate::running::running;
 use crate::summary_counts::summary_counts;
@@ -48,39 +48,38 @@ fn append_section(output: &mut String, lines: &[&str], summary: &str, code: Opti
     let mut passed = 0;
     let mut failed = 0;
     let mut joins = Vec::new();
-    for (index, line) in lines.iter().enumerate() {
+    let visible = crate::mask_quoted_failure::mask_quoted_failure(lines);
+    for (index, line) in visible.iter().enumerate() {
         let Some((name, tail)) = line.strip_prefix("test ").and_then(|s| s.split_once(" ... ")) else {
             continue;
         };
         let status = cargo_status(tail).or_else(|| {
-            let (offset, text) = single_status(&lines[index + 1..])?;
-            let status_index = index + 1 + offset;
-            let clean = tail.is_empty() && lines[index + 1..].iter().enumerate().take_while(|(_, line)| !stop(line))
-                .all(|(at, line)| index + 1 + at == status_index || line.trim().is_empty());
-            joins.push((index, status_index, name, text, clean));
+            let (at, text) = single_status(tail, &visible, index)?;
+            joins.push((index, at, name, text));
             cargo_status(text)
         });
         passed += usize::from(status == Some("pass"));
         failed += usize::from(status == Some("fail"));
     }
-    let unclean = joins.iter().filter(|join| !join.4).count();
     let mut start = 0;
-    if !stray(lines, &joins) && unclean <= 1 && summary_counts(code, summary, lines, passed, failed) {
-        for (test, status, name, value, _) in joins {
+    if !stray(&visible, &joins) && summary_counts(code, summary, &visible, passed, failed) {
+        for (test, status, name, value) in joins {
             append(output, &lines[start..test]);
             output.push_str(&format!("test {name} ... {value}\n"));
-            append(output, &lines[test + 1..status]);
+            if test < status {
+                append(output, &lines[test + 1..status]);
+            }
             start = status + 1;
         }
     }
     append(output, &lines[start..]);
 }
 
-fn stray(lines: &[&str], joins: &[(usize, usize, &str, &str, bool)]) -> bool {
+fn stray(lines: &[&str], joins: &[(usize, usize, &str, &str)]) -> bool {
+    let mut joins = joins.iter().peekable();
     lines.iter().enumerate().filter(|(_, line)| test_line(line)).any(|(test, _)| {
-        region_statuses(lines, test).any(|(at, kind)| {
-            !joins.iter().any(|join| join.1 == at) && joins.iter().any(|join| cargo_status(join.3) != Some(kind))
-        })
+        let status = joins.next_if(|join| join.0 == test).map(|join| join.1);
+        region_statuses(lines, test).any(|(at, _)| Some(at) != status)
     })
 }
 
@@ -91,16 +90,21 @@ fn append(output: &mut String, lines: &[&str]) {
     }
 }
 
-fn single_status<'a>(lines: &[&'a str]) -> Option<(usize, &'a str)> {
-    let mut statuses = lines.iter().take_while(|line| !stop(line)).copied().enumerate()
-        .filter(|(_, text)| cargo_status(text).is_some());
-    let only = statuses.next()?;
-    statuses.next().is_none().then_some(only)
+fn single_status<'a>(tail: &'a str, lines: &[&'a str], test: usize) -> Option<(usize, &'a str)> {
+    let mut candidates = entry_status(tail).map(|kind| (test, kind)).into_iter()
+        .chain(region_statuses(lines, test));
+    let (at, kind) = candidates.next()?;
+    if candidates.next().is_some() {
+        return None;
+    }
+    match kind {
+        "pass" => Some((at, "ok")),
+        "fail" => Some((at, "FAILED")),
+        "skipped" => Some((at, if at == test { tail } else { lines[at] }.trim())),
+        _ => None,
+    }
 }
 
-fn stop(line: &str) -> bool {
-    test_line(line)
-        || header(line)
-        || line == "failures:"
-        || running(line)
-}
+#[cfg(test)]
+#[path = "join_glued_tests.rs"]
+mod tests;

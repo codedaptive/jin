@@ -172,6 +172,8 @@ mod stop_requests;
 mod told_stop;
 #[cfg(unix)]
 mod stop_tree;
+#[cfg(unix)]
+mod term_rounds;
 // The unix watch loops (`watch_run`, and Linux's `trace::linux::watch_traced`) share the tick.
 #[cfg(unix)]
 mod tick;
@@ -352,6 +354,8 @@ mod spawn_writer_tests;
 mod stop_cause_now_tests;
 #[cfg(test)]
 mod stop_due_at_tests;
+#[cfg(all(test, unix))]
+mod term_rounds_tests;
 #[cfg(all(test, unix))]
 mod tree_of_tests;
 #[cfg(all(test, unix))]

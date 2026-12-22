@@ -1,6 +1,8 @@
 mod files;
+mod latch;
 mod least_need;
 mod left_out_path;
+mod mark;
 mod outcome;
 #[cfg(test)]
 mod outcome_tests;
@@ -18,8 +20,9 @@ use cjin_cases::TestCase;
 use cjin_report::Report;
 use cjin_runner::{RunError, TestRun};
 use cjin_store::*;
+use latch::Latch;
+use mark::mark;
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::OnceLock;
 use std::time::Duration;
 
 #[derive(Default)]
@@ -40,15 +43,11 @@ pub struct Launch {
 
 const LEARNING: usize = 4;
 
-fn mark(unusable: &OnceLock<String>, call: &str, error: String) {
-    unusable.get_or_init(|| Unusable::of(&error).unwrap_or_else(|| Unusable::new(format!("{call}: {error}"))).to_string());
-}
-
-fn learn_programs(db: &dyn Store, case: &TestCase, programs: &[String], unusable: &OnceLock<String>) {
+fn learn_programs(db: &dyn Store, case: &TestCase, programs: &[String], latch: &Latch) {
     for program in programs {
-        if unusable.get().is_some() { return; }
+        if latch.unusable.get().is_some() { return; }
         if let Err(error) = db.learn_program(&case.id, program) {
-            mark(unusable, "learn_program", error);
+            mark(latch, "learn_program", error);
             return;
         }
     }
@@ -71,10 +70,10 @@ impl Launch {
         let mut handled = vec![false; cases.len()];
         let mut read_left_out = Vec::new();
         let this = &*self;
-        let unusable = OnceLock::new();
+        let latch = Latch::default();
         let learn = |unit: &[&TestCase], programs: &[String]| {
             for case in unit {
-                learn_programs(db, case, programs, &unusable);
+                learn_programs(db, case, programs, &latch);
             }
         };
         let started = schedule::schedule(&units, jobs, &this.exclusive, |unit| this.need(unit), ready,
@@ -94,13 +93,13 @@ impl Launch {
                     continue;
                 }
                 handled[start + offset] = true;
-                match left.take(db, case, why, attempt, report, &unusable) {
+                match left.take(db, case, why, attempt, report, &latch) {
                     Ok(Some(run)) => completed.push(record::Completed { case, why, run }),
                     Ok(None) => {}
                     Err(()) => go_on = false,
                 }
             }
-            record::record(this, db, platform, report, completed, &mut read_left_out, &unusable);
+            record::record(this, db, platform, report, completed, &mut read_left_out, &latch);
             go_on && left.result.is_ok()
         });
         left.launched = started;
@@ -112,9 +111,10 @@ impl Launch {
         self.tracer_fault |= left.tracer_fault;
         self.launched += left.launched;
         self.stopped += left.stopped;
-        if let Some(line) = unusable.into_inner().filter(|line| !report.findings.contains(line)) {
+        if let Some(line) = latch.unusable.into_inner().filter(|line| !report.findings.contains(line)) {
             report.findings.push(line);
         }
-        left.result
+        left.result?;
+        latch.refused.into_inner().map_or(Ok(()), Err)
     }
 }

@@ -8,6 +8,12 @@ pub fn cargo_file(code: Option<i32>, output: &str, names: &[&str]) -> Option<Vec
     let mut active = None;
     let mut summary = None;
     let lines: Vec<_> = output.lines().collect();
+    let visible = crate::mask_quoted_failure::mask_quoted_failure(&lines);
+    if visible.iter().enumerate().any(|(at, line)| {
+        crate::test_line::test_line(line) && crate::region_statuses::region_statuses(&visible, at).next().is_some()
+    }) {
+        return None;
+    }
     for &line in &lines {
         if let Some(result) = line.strip_prefix("test result: ") {
             if summary.replace(result).is_some() { return None; }
@@ -41,3 +47,7 @@ pub fn cargo_file(code: Option<i32>, output: &str, names: &[&str]) -> Option<Vec
         Some((outcome.to_owned(), text))
     }).collect()
 }
+
+#[cfg(test)]
+#[path = "cargo_file_tests.rs"]
+mod tests;

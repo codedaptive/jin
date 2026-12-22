@@ -22,7 +22,7 @@ pub(super) fn ask_ting(
             Ok(found) => for (name, paths) in found {
                 out.entry(name).or_default().extend(paths.into_iter().filter(|p| ours(p)));
             },
-            Err(e) if under != root && e.to_string().contains("nothing indexed under") => {}
+            Err(TingError::NothingIndexedUnder(_)) if under != root => {}
             Err(e) => {
                 let _ = failed.set(e);
                 return None;

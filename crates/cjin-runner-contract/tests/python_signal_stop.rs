@@ -1,4 +1,4 @@
-// codechi:test zit
+// codechi:test validation
 #![cfg(unix)]
 #[path = "python/fixture.rs"]
 mod fixture;

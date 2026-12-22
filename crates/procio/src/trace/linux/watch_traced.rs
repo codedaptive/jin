@@ -15,7 +15,7 @@ use crate::trace::linux::wait_event::WaitEvent;
 
 pub(crate) const IDLE: Duration = Duration::from_millis(1);
 
-pub(crate) fn watch_traced(spec: &RunSpec, tracer: &mut Tracer, start: Instant, leftovers: &mut Vec<u32>) -> (Outcome, Option<Duration>) {
+pub(crate) fn watch_traced(spec: &RunSpec, tracer: &mut Tracer, start: Instant) -> (Outcome, Option<Duration>) {
     let program = spec.cmd.program.to_string_lossy();
     let mut tick = Tick::new(spec.hang_window);
     let mut next_tick = Duration::ZERO;
@@ -41,11 +41,6 @@ pub(crate) fn watch_traced(spec: &RunSpec, tracer: &mut Tracer, start: Instant, 
         }
     };
     let ended_after_stop = crate::stop_requested();
-    if tracer.root_end.is_some() && !tracer.tracees.is_empty() {
-        if let Some(rows) = read_process_table() {
-            leftovers.extend(rows.iter().filter(|r| !r.zombie && tracer.tracees.contains_key(&(r.pid as i32))).map(|r| r.pid));
-        }
-    }
     if !tracer.tracees.is_empty() {
         stop_traced(tracer, spec.kill_grace, || {
             tick.alive(spec, &program, start.elapsed(), |tick| output_len(spec, &mut tick.lens))

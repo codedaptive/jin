@@ -10,6 +10,24 @@ use fixture::fixture;
 use tracer_fake::Fake;
 
 #[test]
+fn a_missing_python_is_the_tool_missing_fault() {
+    fixture("pytest", &[], |ctx| {
+        let python = ctx.evaluator.top().join("absent-python").display().to_string();
+        let config = cjin_cases::RunnerConfig {
+            program: Some(python.clone()),
+            ..ctx.config.runners[0].clone()
+        };
+        let error = Pytest::new(ctx).list(&config, "sample").err().expect("listing should fail");
+        assert!(
+            matches!(&error, ListingError::Fatal(message) if *message == format!(
+                "4:{python}: {python} --collect-only sample: not installed\ntool fault: tool-missing; slower path: {python} installed, then the same command"
+            )),
+            "{error:?}"
+        );
+    });
+}
+
+#[test]
 fn list_returns_tests_and_untracked_import_row() {
     fixture("pytest", &["sample/test_ok.py"], |ctx| {
         let top = ctx.evaluator.top();

@@ -17,6 +17,7 @@ mod mixed;
 mod no_clear_result;
 use command_fixture::{fixture, fixture_top, script, work_folder};
 
+#[path = "commands/started_program.rs"] mod started_program;
 #[path = "commands/artifacts.rs"]
 mod artifacts;
 #[path = "commands/build_inputs.rs"]

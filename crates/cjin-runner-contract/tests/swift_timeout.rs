@@ -1,4 +1,5 @@
 // codechi:test rit
+#![cfg(unix)]
 #[path = "swift/fake.rs"]
 mod fake;
 

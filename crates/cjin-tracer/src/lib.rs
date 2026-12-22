@@ -39,6 +39,7 @@ pub struct Traced {
     pub why: String,
     pub told: bool,
     pub refused: bool,
+    pub not_installed: bool,
     pub over_limit: bool,
     pub quiet: bool,
     pub output: String,

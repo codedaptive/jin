@@ -1,5 +1,6 @@
 mod early;
 mod early_with_rows;
+mod error_why;
 mod read_failed;
 mod refused;
 mod split;
@@ -7,6 +8,7 @@ mod unscanned;
 
 pub(super) use early::early;
 pub(super) use early_with_rows::early_with_rows;
+use error_why::error_why;
 pub(super) use read_failed::read_failed;
 pub(super) use refused::refused;
 pub(super) use split::split;

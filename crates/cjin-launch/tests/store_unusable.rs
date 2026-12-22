@@ -195,30 +195,49 @@ fn exercise(store: &(dyn Store + Sync), mode: &str) -> (Result<(), String>, Repo
 }
 
 #[test]
-fn run_keeps_results_when_the_store_becomes_unusable() {
+fn run_keeps_results_when_the_store_is_not_ready() {
     let mut failed = Vec::new();
     let plain = "store unavailable";
     let tagged = Unusable::new("save_runs: the store's reads passed their 60 s budget").to_string();
     let (a, b) = ("py:tests/test_a.py::test_a", "py:tests/test_b.py::test_b");
-    for (label, mode, method, text, findings, ran, pending) in [
-        ("save_runs fails", "save_runs", "save_runs", plain,
-            vec!["store unusable for this call: save_runs: store unavailable"], &[a, b][..], &[][..]),
-        ("save_findings fails", "save_findings", "save_findings", plain,
+    for (label, mode, method, text, findings, ran, pending, calls, writes_after, expected_result) in [
+        ("store-not-ready: save_runs fails", "save_runs", "save_runs", plain.into(),
+            vec!["store unusable for this call: save_runs: store unavailable"], &[a, b][..], &[][..], 1, 0, Ok(())),
+        ("store-not-ready: save_findings fails", "save_findings", "save_findings", plain.into(),
             vec!["py:tests/test_a.py::test_a left behind out.txt. Remove test outputs before returning.",
-                "store unusable for this call: save_findings: store unavailable"], &[a, b], &[]),
-        ("learn_program fails", "learn_program", "learn_program", plain,
-            vec!["store unusable for this call: learn_program: store unavailable"], &[a, b], &[]),
-        ("learn_program fails and every run starts a new program", "learn_always", "learn_program", plain,
-            vec!["store unusable for this call: learn_program: store unavailable"], &[b], &[a]),
-        ("save_pending fails", "save_pending", "save_pending", plain,
-            vec!["edited", "store unusable for this call: save_pending: store unavailable"], &[b], &[a]),
-        ("tagged save_runs fails", "save_runs", "save_runs", tagged.as_str(),
-            vec!["store unusable for this call: save_runs: the store's reads passed their 60 s budget"], &[a, b], &[]),
+                "store unusable for this call: save_findings: store unavailable"], &[a, b], &[], 1, 0, Ok(())),
+        ("store-not-ready: learn_program fails", "learn_program", "learn_program", plain.into(),
+            vec!["store unusable for this call: learn_program: store unavailable"], &[a, b], &[], 1, 0, Ok(())),
+        ("store-not-ready: learn_program fails and every run starts a new program", "learn_always", "learn_program", plain.into(),
+            vec!["store unusable for this call: learn_program: store unavailable"], &[b], &[a], 1, 0, Ok(())),
+        ("store-not-ready: save_pending fails", "save_pending", "save_pending", plain.into(),
+            vec!["edited", "store unusable for this call: save_pending: store unavailable"], &[b], &[a], 1, 0, Ok(())),
+        ("store-not-ready: tagged save_runs fails", "save_runs", "save_runs", tagged,
+            vec!["store unusable for this call: save_runs: the store's reads passed their 60 s budget"], &[a, b], &[], 1, 0, Ok(())),
+        ("read-only refusal: save_runs refused", "save_runs", "save_runs",
+            ReadOnlyRefusal::new("save_runs").to_string(), vec![], &[a, b], &[], 2, 1,
+            Err(ReadOnlyRefusal::new("save_runs").to_string())),
+        ("read-only refusal: save_findings refused", "save_findings", "save_findings",
+            ReadOnlyRefusal::new("save_findings").to_string(),
+            vec!["py:tests/test_a.py::test_a left behind out.txt. Remove test outputs before returning."], &[a, b], &[], 1, 1,
+            Err(ReadOnlyRefusal::new("save_findings").to_string())),
+        ("read-only refusal: learn_program refused", "learn_program", "learn_program",
+            ReadOnlyRefusal::new("learn_program").to_string(), vec![], &[a, b], &[], 1, 2,
+            Err(ReadOnlyRefusal::new("learn_program").to_string())),
+        ("read-only refusal: learn_program refused and every run starts a new program", "learn_always", "learn_program",
+            ReadOnlyRefusal::new("learn_program").to_string(), vec![], &[b], &[a], 5, 5,
+            Err(ReadOnlyRefusal::new("learn_program").to_string())),
+        ("read-only refusal: save_pending refused", "save_pending", "save_pending",
+            ReadOnlyRefusal::new("save_pending").to_string(), vec!["edited"], &[b], &[a], 1, 1,
+            Err(ReadOnlyRefusal::new("save_pending").to_string())),
+        ("read-only refusal: run's Err is the raw refusal text, untagged", "save_runs", "save_runs",
+            ReadOnlyRefusal::new("save_runs").to_string(), vec![], &[a, b], &[], 2, 1,
+            Err("store opened read-only, write refused: save_runs".to_string())),
     ] {
         let outcome = std::panic::catch_unwind(|| {
-            let store = FailingStore::new(method, text.into());
+            let store = FailingStore::new(method, text);
             let (result, report) = exercise(&store, mode);
-            assert!(result.is_ok(), "{label}: run returned {result:?}");
+            assert_eq!(result, expected_result, "{label}: result");
             let ran_ids: Vec<_> = report.ran.iter().map(|item| item.case.id.as_str()).collect();
             let pending_ids: Vec<_> = report.pending.iter().map(|item| item.0.id.as_str()).collect();
             assert_eq!(ran_ids, ran, "{label}: ran");
@@ -227,8 +246,8 @@ fn run_keeps_results_when_the_store_becomes_unusable() {
             if mode == "learn_always" {
                 assert_eq!(report.refusal, None, "{label}: refusal");
             }
-            assert_eq!(store.calls.load(SeqCst), 1, "{label}: {method} calls");
-            assert_eq!(store.writes_after_failure.load(SeqCst), 0, "{label}: writes after failure");
+            assert_eq!(store.calls.load(SeqCst), calls, "{label}: {method} calls");
+            assert_eq!(store.writes_after_failure.load(SeqCst), writes_after, "{label}: writes after failure");
         });
         if outcome.is_err() {
             failed.push(label);

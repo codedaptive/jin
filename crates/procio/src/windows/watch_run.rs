@@ -35,5 +35,5 @@ pub(crate) fn watch_run(spec: &RunSpec, child: &mut Child, start: Instant) -> (O
         Ok(job) => job,
         Err(error) => return not_started(spec, child, &error),
     };
-    watch_job(spec, child, &job, start, &mut || {}, &mut Vec::new())
+    watch_job(spec, child, &job, start, &mut || {})
 }

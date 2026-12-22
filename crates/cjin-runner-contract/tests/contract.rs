@@ -1,8 +1,10 @@
 // codechi:test rit
+#[cfg(unix)]
 mod stored_file;
 mod grouped;
 mod cargo;
 mod python;
+#[cfg(unix)]
 mod swift;
 #[path = "python/fixture.rs"]
 mod fixture;
@@ -66,6 +68,7 @@ fn check_fault(runner: &dyn Runner, config: &RunnerConfig, id: &str, cause: &str
     }
 }
 
+#[cfg(unix)]
 #[test]
 fn stored_file_of_starts_no_program() {
     use std::{env, fs, os::unix::fs::PermissionsExt, path::Path, process::Command};

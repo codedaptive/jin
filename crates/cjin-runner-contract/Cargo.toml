@@ -14,6 +14,7 @@ cjin-runner = { path = "../cjin-runner" }
 cjin-runner-cargo = { path = "../cjin-runner-cargo" }
 cjin-runner-pytest = { path = "../cjin-runner-pytest" }
 cjin-runner-swift = { path = "../cjin-runner-swift" }
+cjin-store = { path = "../cjin-store" }
 cjin-tracer = { path = "../cjin-tracer" }
 runner-fake = { path = "../runner-fake" }
 store-memory = { path = "../store-memory" }

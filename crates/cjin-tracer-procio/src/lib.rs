@@ -134,6 +134,7 @@ impl Tracer for Procio {
                 Outcome::KilledByOther { signal } => Some(signal),
                 _ => None,
             },
+            not_installed: matches!(run.report.outcome, Outcome::NotInstalled),
             over_limit: matches!(run.report.outcome, Outcome::OverLimit),
             quiet: quiet.is_some() && matches!(run.report.outcome, Outcome::Hung),
             why,

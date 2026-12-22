@@ -58,10 +58,10 @@ fn left_out_reads(runs: &[Completed], launch: &Launch) -> Vec<(TestCase, String)
 
 pub(super) fn record(
     launch: &Launch, db: &dyn Store, platform: &str, report: &mut Report, runs: Vec<Completed>,
-    read_left_out: &mut Vec<(TestCase, String)>, unusable: &OnceLock<String>,
+    read_left_out: &mut Vec<(TestCase, String)>, latch: &Latch,
 ) {
     let (skipped, results): (Vec<_>, _) = runs.into_iter().partition(|done| done.run.outcome == "skipped");
-    record_results(launch, db, platform, report, results, read_left_out, unusable);
+    record_results(launch, db, platform, report, results, read_left_out, latch);
     for done in skipped {
         done.report(report, String::new());
     }
@@ -69,7 +69,7 @@ pub(super) fn record(
 
 fn record_results(
     launch: &Launch, db: &dyn Store, platform: &str, report: &mut Report, mut runs: Vec<Completed>,
-    read_left_out: &mut Vec<(TestCase, String)>, unusable: &OnceLock<String>,
+    read_left_out: &mut Vec<(TestCase, String)>, latch: &Latch,
 ) {
     if runs.is_empty() { return; }
     let dropped = left_out_reads(&runs, launch);
@@ -78,8 +78,8 @@ fn record_results(
         return;
     }
     let mut clean: Vec<_> = runs.iter_mut().filter(|done| done.run.untracked.is_empty()).collect();
-    let mut ids = publish(launch, db, platform, &mut clean, unusable).into_iter();
-    save_findings(launch, db, report, &runs, unusable);
+    let mut ids = publish(launch, db, platform, &mut clean, latch).into_iter();
+    save_findings(launch, db, report, &runs, latch);
     for done in runs {
         let id = if done.run.untracked.is_empty() {
             ids.next().unwrap_or_default()
@@ -93,14 +93,14 @@ fn record_results(
 #[path = "untracked_runs.rs"]
 mod untracked_runs;
 
-fn publish(launch: &Launch, db: &dyn Store, platform: &str, runs: &mut [&mut Completed], unusable: &OnceLock<String>) -> Vec<String> {
+fn publish(launch: &Launch, db: &dyn Store, platform: &str, runs: &mut [&mut Completed], latch: &Latch) -> Vec<String> {
     if runs.is_empty() { return Vec::new(); }
     for done in runs.iter_mut() {
         let file = launch.file(done.case);
         let candidate = done.run.input_gap > 0 || launch.candidates.contains(&file);
         done.run.rows.push(cjin_rows::Row::isolation(&file, &launch.per_case, candidate));
     }
-    if unusable.get().is_some() { return Vec::new(); }
+    if latch.unusable.get().is_some() { return Vec::new(); }
     let keys: Vec<_> = runs.iter().map(|done| {
         let mut key = registration_key(&done.run.rows);
         if matches!(done.case.kind, cjin_cases::TestKind::Cargo { .. }) {
@@ -110,12 +110,12 @@ fn publish(launch: &Launch, db: &dyn Store, platform: &str, runs: &mut [&mut Com
     }).collect();
     let saved: Vec<_> = runs.iter().zip(&keys).map(|(done, key)| done.saved(platform, key)).collect();
     db.save_runs(&saved).unwrap_or_else(|error| {
-        mark(unusable, "save_runs", error);
+        mark(latch, "save_runs", error);
         Vec::new()
     })
 }
 
-fn save_findings(launch: &Launch, db: &dyn Store, report: &mut Report, runs: &[Completed], unusable: &OnceLock<String>) {
+fn save_findings(launch: &Launch, db: &dyn Store, report: &mut Report, runs: &[Completed], latch: &Latch) {
     let mut findings = Vec::new();
     let mut candidates = std::collections::BTreeSet::new();
     for done @ Completed { case, run, .. } in runs {
@@ -138,9 +138,9 @@ fn save_findings(launch: &Launch, db: &dyn Store, report: &mut Report, runs: &[C
         }
         findings.extend(leftover);
     }
-    if !findings.is_empty() && unusable.get().is_none() {
+    if !findings.is_empty() && latch.unusable.get().is_none() {
         if let Err(error) = db.save_findings(&findings) {
-            mark(unusable, "save_findings", error);
+            mark(latch, "save_findings", error);
         }
     }
 }

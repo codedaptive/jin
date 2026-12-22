@@ -18,6 +18,8 @@ mod absent_untracked;
 mod artifacts;
 mod forget_rebuilt;
 mod call_store;
+mod read_only;
+mod is_read_only;
 mod file;
 mod mark_absent_members;
 mod source;
@@ -25,6 +27,11 @@ mod stored_file;
 #[cfg(test)]
 #[path = "stored_file_tests.rs"]
 mod stored_file_tests;
+mod kept_file;
+#[cfg(test)]
+#[path = "kept_file_tests.rs"]
+mod kept_file_tests;
+mod product_for_slot;
 mod sweep_work;
 mod target_lock;
 mod work_folder;
@@ -166,6 +173,7 @@ pub struct Cargo<'a> {
     placed: Mutex<HashMap<String, String>>,
     modules: Mutex<BTreeSet<String>>,
     slot: Mutex<HashMap<PathBuf, PathBuf>>,
+    product_target: Mutex<HashMap<PathBuf, PathBuf>>,
     base: Option<String>,
     started: Mutex<bool>,
     notes: Mutex<BTreeSet<String>>,
@@ -176,7 +184,7 @@ pub struct Cargo<'a> {
 }
 impl<'a> Cargo<'a> {
     pub fn new(ctx: Execution<'a>) -> Self {
-        Self { ctx, base: None, started: Mutex::new(false), parallel: Default::default(), access: Default::default(), reads: None, store: Default::default(), outputs: Mutex::default(), builds: Mutex::default(), rebuilt: Mutex::default(), metadata: Mutex::default(), listing_only: false, ting: None, ting_failed: Default::default(), placed: Mutex::default(), modules: Mutex::default(), slot: Mutex::default(), notes: Mutex::default(), protected: Mutex::default(), compiled: Mutex::default(), places_loaded: Mutex::default(), host: Mutex::default() }
+        Self { ctx, base: None, started: Mutex::new(false), parallel: Default::default(), access: Default::default(), reads: None, store: Default::default(), outputs: Mutex::default(), builds: Mutex::default(), rebuilt: Mutex::default(), metadata: Mutex::default(), listing_only: false, ting: None, ting_failed: Default::default(), placed: Mutex::default(), modules: Mutex::default(), slot: Mutex::default(), product_target: Mutex::default(), notes: Mutex::default(), protected: Mutex::default(), compiled: Mutex::default(), places_loaded: Mutex::default(), host: Mutex::default() }
     }
     /// Use the repository's compilation evidence for harnesses and products alike.
     pub fn with_build_reads(mut self, reads: &'a (dyn cjin_store::BuildReads + Sync)) -> Self {
