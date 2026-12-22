@@ -4,9 +4,15 @@ mod cargo_outcome;
 mod cargo_status;
 mod count_before;
 mod finished;
+mod header;
+mod join_glued;
+mod own_failures;
 mod own_transcript;
 mod pytest_outcome;
 mod quote_len;
+mod running;
+mod summary_counts;
+mod test_line;
 
 pub use cargo_failures::cargo_failures;
 pub use cargo_file::cargo_file;

@@ -40,7 +40,7 @@ fn git_calls_report_held_output() {
     let pidfile = dir.path().join("pids");
     let _cleanup = KillHolders(pidfile.clone());
     let quote = |s: &str| format!("'{}'", s.replace('\'', "'\\''"));
-    let script = format!("#!/bin/sh\nsleep 30 &\necho $! >> {}\nexec {} \"$@\"\n", quote(pidfile.to_str().unwrap()), quote(&git));
+    let script = format!("#!/bin/sh\nsleep 30 <&0 &\necho $! >> {}\nexec {} \"$@\"\n", quote(pidfile.to_str().unwrap()), quote(&git));
     let shim_git = shim.join("git");
     fs::write(&shim_git, script).unwrap();
     fs::set_permissions(&shim_git, fs::Permissions::from_mode(0o755)).unwrap();
@@ -54,5 +54,12 @@ fn git_calls_report_held_output() {
     let [a, b] = pids.as_slice() else { panic!("expected two holder pids, got {pids:?}") };
     assert_eq!(cjin_runner::take_held_open_line(), Some(format!(
         "git exited with its output held open by processes it left (sleep, pid {a}; sleep, pid {b}); what came later was not read"
+    )));
+
+    let err = cjin_runner::git_call(&repo, &["rev-parse", "HEAD"], Some(vec![b'x'; 1 << 20])).unwrap_err();
+    assert_eq!(err, "4:git rev-parse HEAD: ended without reading all the input it was given; tool fault: git; slower path: the same command once git answers");
+    let c: u32 = fs::read_to_string(&pidfile).unwrap().lines().nth(2).unwrap().parse().unwrap();
+    assert_eq!(cjin_runner::take_held_open_line(), Some(format!(
+        "git exited with its output held open by a process it left (sleep, pid {c}); what came later was not read"
     )));
 }

@@ -136,6 +136,8 @@ mod sample_tree_cpu;
 #[cfg(any(unix, windows))]
 mod scratch_env;
 mod seal_fds;
+#[cfg(unix)]
+mod kept_fds;
 mod seal_fds_with;
 #[cfg(unix)]
 mod signal;
@@ -288,6 +290,8 @@ mod pipe_holders_tests;
 mod jobserver_fds_tests;
 #[cfg(test)]
 mod kept_env_tests;
+#[cfg(all(test, unix))]
+mod kept_fds_tests;
 #[cfg(all(test, unix))]
 mod kill_group_cmd_tests;
 #[cfg(all(test, any(unix, windows)))]

@@ -49,30 +49,37 @@ fn sealing_keeps_only_child_jobserver_fds() {
         fds[0], fds[1], fds[2]
     );
     let flags = format!("-j8 --jobserver-auth={},{}", fds[0], fds[1]);
-    for (via_run, has_flags) in [(true, true), (true, false), (false, true), (false, false)] {
+    for (via_run, variable) in [
+        (true, Some("MAKEFLAGS")),
+        (true, Some("CARGO_MAKEFLAGS")),
+        (true, None),
+        (false, Some("MAKEFLAGS")),
+        (false, Some("CARGO_MAKEFLAGS")),
+        (false, None),
+    ] {
         let stdout = if via_run {
             let mut command = shell(&script, "");
             command.cwd = Some(dir.0.clone());
             command.env_remove = vec!["MAKEFLAGS".into(), "CARGO_MAKEFLAGS".into()];
-            if has_flags {
-                command.env.push(("MAKEFLAGS".into(), flags.clone().into()));
+            if let Some(variable) = variable {
+                command.env.push((variable.into(), flags.clone().into()));
             }
             let output = run(&command).unwrap();
-            assert_eq!(output.code, Some(0), "via_run={via_run} has_flags={has_flags}");
+            assert_eq!(output.code, Some(0), "via_run={via_run} variable={variable:?}");
             output.stdout
         } else {
             let mut command = std::process::Command::new("/bin/sh");
             command.args(["-c", &script]).current_dir(&dir.0)
                 .env_remove("MAKEFLAGS").env_remove("CARGO_MAKEFLAGS");
-            if has_flags {
-                command.env("MAKEFLAGS", &flags);
+            if let Some(variable) = variable {
+                command.env(variable, &flags);
             }
             let output = procio::seal_fds_with(&mut command, refused, true).output().unwrap();
-            assert!(output.status.success(), "via_run={via_run} has_flags={has_flags}");
+            assert!(output.status.success(), "via_run={via_run} variable={variable:?}");
             output.stdout
         };
-        let expected = if has_flags { format!("{}\n{}\n", fds[0], fds[1]) } else { String::new() };
-        assert_eq!(String::from_utf8(stdout).unwrap(), expected, "via_run={via_run} has_flags={has_flags} fds={fds:?}");
+        let expected = if variable.is_some() { format!("{}\n{}\n", fds[0], fds[1]) } else { String::new() };
+        assert_eq!(String::from_utf8(stdout).unwrap(), expected, "via_run={via_run} variable={variable:?} fds={fds:?}");
     }
 }
 

@@ -1,4 +1,4 @@
-// codechi:test rit
+// codechi:test validation
 use super::*;
 
 #[test]

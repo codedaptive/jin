@@ -40,6 +40,8 @@ fn cargo_requires_exact_name_count_and_exit() {
     let pass = "test one ... ok\ntest result: ok. 1 passed; 0 failed";
     let rows = [
         ("pass", Some(0), pass, "one", "pass"),
+        ("bare status, no summary", Some(0), "running 1 test\ntest one ... \nok", "one", "error"),
+        ("bare status after the test line, summary", Some(0), "running 1 test\ntest one ... \nok\n\ntest result: ok. 1 passed; 0 failed; 0 ignored\n", "one", "pass"),
         ("wrong name", Some(0), pass, "two", "error"),
         ("unfinished", None, pass, "one", "error"),
         ("ok with exit 101", Some(101), pass, "one", "error"),
@@ -49,9 +51,24 @@ fn cargo_requires_exact_name_count_and_exit() {
         ("failed", Some(101), "test one ... FAILED\ntest result: FAILED. 1 failed", "one", "fail"),
         ("ignored", Some(0), "\nrunning 1 test\ntest one ... ignored\n\ntest result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n", "one", "skipped"),
         ("helper transcript", Some(0), "running 1 test\nrunning 2 tests\ntest inner_a ... ok\ntest inner_b ... FAILED\ntest result: FAILED. 1 passed; 1 failed; 0 ignored\ntest one ... ok\n\ntest result: ok. 1 passed; 0 failed; 0 ignored", "one", "pass"),
+        ("helper summary before the real one", Some(0), "running 1 test\ntest one ... helper\nFAILED\ntest result: FAILED. 0 passed; 1 failed\nok\n\ntest result: ok. 1 passed; 0 failed\n", "one", "error"),
         ("both", Some(0), "test one ... ok\ntest result: ok. 1 passed; 0 failed; 1 ignored", "one", "pass"),
         ("none", Some(0), "test other ... ok\ntest result: ok. 1 passed; 0 failed", "one", "error"),
         ("ignored with reason", Some(0), "test one ... ignored, needs network\ntest result: ok. 0 passed; 0 failed; 1 ignored", "one", "skipped"),
+        ("glued before ok", Some(0), "\nrunning 1 test\ntest one ... /tmp/x/hardened-test: replacing existing signature\nok\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.24s\n", "one", "pass"),
+        ("glued before FAILED", Some(101), "\nrunning 1 test\ntest one ... /tmp/x/hardened-test: replacing existing signature\nFAILED\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.24s\n", "one", "fail"),
+        ("kill text before ok", Some(0), "running 1 test\ntest one ... kill: No such process\nok\n\ntest result: ok. 1 passed; 0 failed; 0 ignored\n", "one", "pass"),
+        ("Killed: 9 before ok", Some(0), "running 1 test\ntest one ... \nKilled: 9\nok\n\ntest result: ok. 1 passed; 0 failed; 0 ignored\n", "one", "pass"),
+        ("several child lines, summary", Some(0), "test one ... a\nb\nok\ntest result: ok. 1 passed; 0 failed", "one", "pass"),
+        ("several child lines, no summary", Some(0), "test one ... a\nb\nok", "one", "error"),
+        ("summary does not match the join", Some(0), "test one ... a\nok\ntest result: ok. 2 passed; 0 failed", "one", "error"),
+        ("two bare statuses", Some(0), "test one ... a\nok\nFAILED\ntest result: ok. 1 passed; 0 failed", "one", "error"),
+        ("status after the next test", Some(0), "test one ... a\ntest two ... ok\nok\ntest result: ok. 2 passed; 0 failed", "one", "error"),
+        ("status after a header", Some(0), "test one ... a\n---- one stdout ----\nok\ntest result: ok. 1 passed; 0 failed", "one", "error"),
+        ("a binary without its summary", Some(0), "running 1 test\ntest one ... helper\nok\nrunning 1 test\ntest two ... ok\n\ntest result: ok. 2 passed; 0 failed\n", "one", "error"),
+        ("indented status", Some(101), "test one ... a\n  FAILED\ntest result: FAILED. 0 passed; 1 failed", "one", "error"),
+        ("a status of the other kind after the first test line", Some(0), "running 2 tests\ntest one ... helper\nok\ntest two ... ok\nfailures:\n---- two stdout ----\nFAILED\ntest result: ok. 2 passed; 0 failed\n", "one", "error"),
+        ("a stray status like the joined one", Some(0), "running 2 tests\ntest one ... helper says\nok\ntest two ... ok\nok\n\ntest result: ok. 2 passed; 0 failed\n", "one", "pass"),
     ];
     let mut failures = Vec::new();
     for (case, code, output, name, want) in rows {
@@ -70,7 +87,7 @@ fn cargo_judges_the_asked_tests_own_line_in_its_own_transcript() {
         (Some(0), "running 0 tests\nwarning: the test one failed to start", "one", "error"),
         (Some(0), "test one ... unexpected", "one", "error"),
         (Some(0), "running 1 test\ntest one ... \nrunning 1 test\ntest one ... ignored\n\n\
-                   test result: ok. 0 passed; 0 failed; 1 ignored\n\nok\n", "one", "pass"),
+                   test result: ok. 0 passed; 0 failed; 1 ignored\n\nok\n\ntest result: ok. 1 passed; 0 failed; 0 ignored\n", "one", "pass"),
         (Some(0), "test other ... ignored\ntest one ... ok\ntest result: ok. 1 passed; 0 failed; 1 ignored", "one", "pass"),
         (Some(101), "test one ... FAILED\ntest other ... ok\ntest result: FAILED. 1 passed; 1 failed; 0 ignored", "one", "fail"),
         (Some(0), "test one ... ignored\ntest other ... ok\ntest result: ok. 1 passed; 0 failed; 1 ignored", "one", "skipped"),
@@ -175,7 +192,7 @@ fn cargo_quoted_children_leave_only_parent_failures() {
                   error: test failed, to rerun pass `--lib`\n     Running tests/c.rs (target/debug/deps/c-0)\n\n\
                   running 1 test\ntest c ... FAILED\n\nfailures:\n\n---- c stdout ----\ncboom\n\n\
                   failures:\n    c\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored\n";
-    assert_eq!(cargo_failures(output, &["a", "c"]), [
+    assert_eq!(cargo_failures(Some(101), output, &["a", "c"]), [
         Some(("fail".into(), "child killed\n\n".into())),
         Some(("fail".into(), "cboom\n\n".into())),
     ]);
@@ -185,7 +202,7 @@ fn cargo_quoted_children_leave_only_parent_failures() {
                   error: test failed, to rerun pass `--lib`\n     Running tests/s.rs (target/debug/deps/s-0)\n\n\
                   running 1 test\ntest s ... FAILED\n\nfailures:\n\n---- s stdout ----\nsboom\n\n\
                   failures:\n    s\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored\n";
-    assert_eq!(cargo_failures(output, &["pp", "s"]), [
+    assert_eq!(cargo_failures(Some(101), output, &["pp", "s"]), [
         Some(("fail".into(), "child killed\n\n".into())),
         Some(("fail".into(), "sboom\n\n".into())),
     ]);

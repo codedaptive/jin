@@ -4,29 +4,7 @@ use std::ffi::{c_int, c_uint};
 use std::process::Command;
 
 #[cfg(unix)]
-fn kept_fds(command: &Command, inherits_env: bool) -> Vec<c_int> {
-    let mut kept = Vec::new();
-    for name in ["MAKEFLAGS", "CARGO_MAKEFLAGS"] {
-        let inherited;
-        let flags = match command.get_envs().find(|&(key, _)| key == name) {
-            Some((_, value)) => value,
-            None if inherits_env => {
-                inherited = std::env::var_os(name);
-                inherited.as_deref()
-            }
-            None => None,
-        };
-        if let Some(value) = flags {
-            kept.extend(crate::jobserver_fds::jobserver_fds(value, |fd| {
-                // SAFETY: F_GETFD takes a scalar descriptor and returns -1 for a closed descriptor.
-                unsafe { libc::fcntl(fd, libc::F_GETFD) != -1 }
-            }));
-        }
-    }
-    kept.sort_unstable();
-    kept.dedup();
-    kept
-}
+use crate::kept_fds::kept_fds;
 
 #[cfg(any(unix, test))]
 pub(super) fn ranges_around(kept: &[c_int]) -> Vec<(c_uint, c_uint)> {
@@ -54,7 +32,15 @@ pub fn seal_fds_with(
     {
         use std::os::unix::process::CommandExt;
 
-        let kept = kept_fds(command, inherits_env);
+        let kept = kept_fds(
+            command,
+            inherits_env,
+            |name| std::env::var_os(name),
+            |fd| {
+                // SAFETY: F_GETFD takes a scalar descriptor and returns -1 for a closed descriptor.
+                unsafe { libc::fcntl(fd, libc::F_GETFD) != -1 }
+            },
+        );
         let ranges = ranges_around(&kept);
         let mut fds = open_fds();
         fds.retain(|fd| !kept.contains(fd));

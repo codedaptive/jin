@@ -17,15 +17,15 @@ impl Cargo<'_> {
                 duration_ms: run.duration_ms / cases.len() as i64, outcome, output, why: String::new(), ..run.clone()
             }).collect())
         } else {
-            Err(unfinished(&run, stop, cases, names))
+            Err(unfinished(&run, code, stop, cases, names))
         }
     }
 }
 
-fn unfinished(run: &TestRun, stop: Option<cjin_execution::Stop>, cases: &[&TestCase], names: &[&str]) -> RunError {
+fn unfinished(run: &TestRun, code: Option<i32>, stop: Option<cjin_execution::Stop>, cases: &[&TestCase], names: &[&str]) -> RunError {
     let (ended, running) = match stop {
         Some(_) => cjin_outcome::cargo_finished(&run.output, names),
-        None => (cjin_outcome::cargo_failures(&run.output, names), None),
+        None => (cjin_outcome::cargo_failures(code, &run.output, names), None),
     };
     let limit = cjin_runner::test_deadline();
     let quiet = stop == Some(cjin_execution::Stop::Quiet) && running.is_some();

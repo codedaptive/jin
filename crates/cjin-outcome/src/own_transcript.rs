@@ -1,9 +1,11 @@
+use crate::header::header;
 use crate::quote_len::quote_len;
+use crate::running::running;
+use crate::test_line::test_line;
 
 pub(crate) fn own_transcript(output: &str) -> String {
     let mut depth = 0;
     let mut own = String::with_capacity(output.len());
-    let mut pending = None;
     let mut lines = output.lines();
     while let Some(raw) = lines.next() {
         for part in split_glued(raw) {
@@ -11,7 +13,7 @@ pub(crate) fn own_transcript(output: &str) -> String {
             if !keep(&line, &mut depth) {
                 continue;
             }
-            append(&mut own, &line, &mut pending);
+            append(&mut own, &line);
             if header(&line) {
                 let (end, unfinished) = quote_len(lines.clone().map(|line| {
                     (line, running(line), test_parts(line).map(|(name, _)| name))
@@ -59,26 +61,9 @@ fn split_glued(line: &str) -> impl Iterator<Item = &str> {
     })
 }
 
-fn append(own: &mut String, line: &str, pending: &mut Option<usize>) {
-    if !line.is_empty() {
-        if let Some(end) = pending.take().filter(|_| status(line)) {
-            own.truncate(end);
-        }
-    }
+fn append(own: &mut String, line: &str) {
     own.push_str(line);
-    if line.starts_with("test ") && line.ends_with(" ... ") {
-        *pending = Some(own.len());
-    }
     own.push('\n');
-}
-
-fn header(line: &str) -> bool {
-    line.starts_with("---- ") && line.ends_with(" stdout ----")
-}
-
-fn running(line: &str) -> bool {
-    matches!(line.strip_prefix("running ").and_then(|s| s.split_once(' ')),
-        Some((count, "test" | "tests")) if !count.is_empty() && count.bytes().all(|b| b.is_ascii_digit()))
 }
 
 fn append_quote<'a>(own: &mut String, lines: impl Iterator<Item = &'a str>, unfinished: &[usize]) {
@@ -105,7 +90,7 @@ fn append_quote<'a>(own: &mut String, lines: impl Iterator<Item = &'a str>, unfi
 }
 
 fn quoted_marker(line: &str, children: usize) -> bool {
-    (children > 0 && header(line)) || (line.starts_with("test ") && line.contains(" ..."))
+    (children > 0 && header(line)) || test_line(line)
 }
 
 fn keep(line: &str, depth: &mut usize) -> bool {

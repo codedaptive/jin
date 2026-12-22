@@ -90,6 +90,9 @@ mod bounded_text;
 #[cfg(test)]
 mod bounded_text_tests;
 mod cargo_list;
+mod cargo_program;
+#[cfg(test)]
+mod cargo_program_tests;
 mod binary_listings;
 #[cfg(test)]
 mod binary_listings_tests;

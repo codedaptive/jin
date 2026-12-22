@@ -36,6 +36,8 @@ pub use clear_except::clear_except;
 mod fill_marked;
 pub use fill_marked::fill_marked;
 mod drained;
+mod drain_fed;
+mod fed;
 mod ended;
 #[cfg(test)]
 mod ended_tests;
@@ -57,8 +59,6 @@ mod held_open_by;
 #[cfg(test)]
 mod held_open_tests;
 mod pipes;
-#[cfg(test)]
-mod pipes_tests;
 mod run_bounded;
 mod fault;
 pub use fault::{passes_through, start_fault, tool_fault, tool_fault_lines};
@@ -100,8 +100,10 @@ mod ended_by_stop_tests;
 pub use ended_by_stop::ended_by_stop;
 pub use names_per_list::NAMES_PER_LIST;
 pub use bounded::{own_group, stop_tree, wait_watched, Waited, Watch};
+pub use drain_fed::drain_fed;
 pub use drained::Drained;
 pub use ended::Ended;
+pub use fed::Fed;
 pub use held_open_by::held_open_by;
 pub use pipes::Pipes;
 pub use procio::Holder;

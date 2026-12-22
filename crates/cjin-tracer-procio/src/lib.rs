@@ -4,6 +4,9 @@ mod scratch_base_tests;
 mod kept_names;
 #[cfg(test)]
 mod kept_names_tests;
+mod kinds;
+#[cfg(test)]
+mod kinds_tests;
 mod test_tmp;
 #[cfg(test)]
 mod test_tmp_tests;
@@ -135,20 +138,11 @@ impl Tracer for Procio {
             reads: run.read,
             created,
             writes: run.kinds.iter().filter(|(_, kind)| **kind >= ReadKind::Write).map(|(path, _)| path.clone()).collect(),
-            kinds: kinds(run.kinds),
+            kinds: kinds::kinds(run.kinds),
             processes: run.processes.into_iter().map(|(pid, p)| (pid, cjin_tracer::Process {
-                parent: p.parent, image: p.image, paths: kinds(p.paths),
+                parent: p.parent, image: p.image, paths: kinds::kinds(p.paths),
             })).collect(),
             unseen,
         }
     }
-}
-
-fn kinds(paths: std::collections::BTreeMap<std::path::PathBuf, ReadKind>)
-    -> std::collections::BTreeMap<std::path::PathBuf, &'static str> {
-    paths.into_iter().map(|(path, kind)| (path, match kind {
-        ReadKind::Probe => cjin_rows::STAT,
-        ReadKind::List => cjin_rows::LIST,
-        ReadKind::Open | ReadKind::Write | ReadKind::Create => cjin_rows::WT,
-    })).collect()
 }

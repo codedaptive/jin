@@ -3,9 +3,9 @@ use cjin_rows::Row;
 use std::collections::BTreeSet;
 
 impl Cargo<'_> {
-    pub(super) fn keep_failures(&self, run: &TestRun, cases: &[&TestCase], names: &[&str], root: &str, new: &BTreeSet<String>)
-        -> Option<RunError> {
-        let failures = cjin_outcome::cargo_failures(&run.output, names);
+    pub(super) fn keep_failures(&self, run: &TestRun, code: Option<i32>, cases: &[&TestCase], names: &[&str], root: &str,
+        new: &BTreeSet<String>) -> Option<RunError> {
+        let failures = cjin_outcome::cargo_failures(code, &run.output, names);
         if failures.iter().all(Option::is_none) {
             return None;
         }

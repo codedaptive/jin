@@ -1,8 +1,8 @@
 use crate::cargo_status::cargo_status;
-use crate::count_before::count_before;
+use crate::summary_counts::summary_counts;
 
 pub fn cargo_file(code: Option<i32>, output: &str, names: &[&str]) -> Option<Vec<(String, String)>> {
-    let output = crate::own_transcript::own_transcript(output);
+    let output = crate::join_glued::join_glued(crate::own_transcript::own_transcript(output), code);
     let mut verdicts = std::collections::BTreeMap::new();
     let mut failures = std::collections::BTreeMap::new();
     let mut active = None;
@@ -27,7 +27,7 @@ pub fn cargo_file(code: Option<i32>, output: &str, names: &[&str]) -> Option<Vec
     verdicts.retain(|name, outcome| *outcome != "skipped" || names.contains(name));
     let passed = verdicts.values().filter(|&&v| v == "pass").count();
     let failed = verdicts.values().filter(|&&v| v == "fail").count();
-    if verdicts.len() != names.len() || !cargo_summary_matches(code, summary?, passed, failed)
+    if verdicts.len() != names.len() || !summary_counts(code, summary?, passed, failed)
         || failures.keys().any(|name| verdicts.get(name) != Some(&"fail")) {
         return None;
     }
@@ -39,11 +39,4 @@ pub fn cargo_file(code: Option<i32>, output: &str, names: &[&str]) -> Option<Vec
         });
         Some((outcome.to_owned(), text))
     }).collect()
-}
-
-fn cargo_summary_matches(code: Option<i32>, summary: &str, passed: usize, failed: usize) -> bool {
-    code == Some(if failed == 0 { 0 } else { 101 })
-        && count_before(summary, "passed") as usize == passed
-        && count_before(summary, "failed") as usize == failed
-        && summary.starts_with(if failed == 0 { "ok." } else { "FAILED." })
 }

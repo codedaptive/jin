@@ -18,6 +18,7 @@ fn owns_matches_the_dep_info_rustc_writes_for_its_unit() {
         ("hashed", &script, dir.join(hashed), true),
         ("unhashed", &script, dir.join("build_script_build.d"), true),
         ("another folder", &script, Path::new("target/debug/build/two").join(hashed), false),
+        ("another target name", &script, dir.join("other_script-0123456789abcdef.d"), false),
         ("no target name", &unnamed, dir.join(hashed), false),
         ("published image", &script, dir.join("build-script-build.d"), true),
         ("library", &lib, "target/debug/deps/one-0123456789abcdef.d".into(), true),

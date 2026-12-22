@@ -127,15 +127,6 @@ pub(super) fn harness_kind(target: &serde_json::Value) -> Option<&'static str> {
     }
 }
 
-/// The cargo to run: `CARGO` when set, else `~/.cargo/bin/cargo` when it exists, else `cargo` on PATH.
 pub(super) fn cargo() -> String {
-    if let Some(cargo) = std::env::var_os("CARGO") {
-        return cargo.to_string_lossy().into_owned();
-    }
-    let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default().join(".cargo/bin/cargo");
-    if home.is_file() {
-        home.to_string_lossy().into_owned()
-    } else {
-        "cargo".to_string()
-    }
+    super::cargo_program::cargo_program(cfg!(windows), std::env::var_os("CARGO"), |key| std::env::var(key).ok(), Path::is_file)
 }

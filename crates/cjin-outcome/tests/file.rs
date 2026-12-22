@@ -9,23 +9,41 @@ fn cargo_file_answers_only_for_the_asked_tests_and_reads_asked_skips() {
     assert!(cargo_file(Some(0), &output.replace("test b", "test a"), &["a", "b"]).is_none());
     assert!(cargo_file(Some(0), &output.replace("2 passed", "1 passed"), &["a", "b"]).is_none());
     assert!(cargo_file(Some(0), output, &["a", "c"]).is_none());
+    let cancelling = "running 2 tests\ntest a ... xFAILED\nok\ntest b ... yok\nFAILED\n\ntest result: FAILED. 1 passed; 1 failed; 0 ignored";
+    assert_eq!(cargo_file(Some(101), cancelling, &["a", "b"]), None, "two glued tests whose joins cancel");
+    let trailing = "running 2 tests\ntest a ... \nFAILED\nxok\ntest b ... \nok\nyFAILED\n\ntest result: FAILED. 1 passed; 1 failed; 0 ignored";
+    assert_eq!(cargo_file(Some(101), trailing, &["a", "b"]), None, "child text after a bare status is not a clean join");
+    let leftover = "running 3 tests\ntest d ... \nok\ntest a ... \nFAILED\ntest z ... ok\nok\nFAILED\n\ntest result: FAILED. 2 passed; 1 failed; 0 ignored\n";
+    assert_eq!(cargo_file(Some(101), leftover, &["d", "a", "z"]), None, "a status left over after the joins");
+    let quoted = "running 2 tests\ntest a ... helper\nok\ntest b ... FAILED\n\nfailures:\n\n---- b stdout ----\nok\n\nfailures:\n    b\n\ntest result: FAILED. 1 passed; 1 failed; 0 ignored\n";
+    assert_eq!(cargo_file(Some(101), quoted, &["a", "b"]), Some(vec![
+        ("pass".into(), "test a ... pass".into()),
+        ("fail".into(), "ok\n\n".into()),
+    ]), "a status in another test's failure text");
+    let hidden = "running 2 tests\ntest a ... \nok\nfailures:\nFAILED\ntest b ... \nFAILED\nfailures:\nok\ntest result: FAILED. 1 passed; 1 failed\n";
+    assert_eq!(cargo_file(Some(101), hidden, &["a", "b"]), None, "statuses hidden after a printed failures line");
+    let ends = "running 1 test\ntest a ... helper\nFAILED\ntest result: FAILED. 0 passed; 1 failed\n";
+    assert_eq!(cargo_file(None, ends, &["a"]), None, "a helper summary ending a run with no exit");
+    assert_eq!(cargo_file(Some(101), ends, &["a"]).map(|entries| entries[0].0.clone()), Some("fail".into()), "the same run exiting 101");
 
-    let rows: [(&str, &str, &[&str], &[&str], Option<&str>); 3] = [
-        ("picked ignored", "test a ... ok\ntest b ... ignored\ntest result: ok. 1 passed; 0 failed; 1 ignored;", &["a", "b"], &["pass", "skipped"], Some("b")),
-        ("unpicked ignored", "test a ... ok\ntest c ... ignored\ntest result: ok. 1 passed; 0 failed; 1 ignored;", &["a"], &["pass"], None),
-        ("picked ignored with reason", "test a ... ok\ntest b ... ignored, slow\ntest result: ok. 1 passed; 0 failed; 1 ignored;", &["a", "b"], &["pass", "skipped"], Some("b")),
+    let rows: [(&str, &str, &[&str], Option<&[&str]>, Option<&str>); 4] = [
+        ("picked ignored", "test a ... ok\ntest b ... ignored\ntest result: ok. 1 passed; 0 failed; 1 ignored;", &["a", "b"], Some(&["pass", "skipped"]), Some("b")),
+        ("unpicked ignored", "test a ... ok\ntest c ... ignored\ntest result: ok. 1 passed; 0 failed; 1 ignored;", &["a"], Some(&["pass"]), None),
+        ("picked ignored with reason", "test a ... ok\ntest b ... ignored, slow\ntest result: ok. 1 passed; 0 failed; 1 ignored;", &["a", "b"], Some(&["pass", "skipped"]), Some("b")),
+        ("glued status and matching summary", "test a ... /tmp/x: replacing existing signature\nok\ntest b ... ok\n\ntest result: ok. 2 passed; 0 failed; 0 ignored;", &["a", "b"], Some(&["pass", "pass"]), None),
     ];
     let mut failures = Vec::new();
     for (case, output, names, want, skipped_name) in rows {
         let result = cargo_file(Some(0), output, names);
-        match result {
-            Some(entries) => {
+        match (result, want) {
+            (Some(entries), Some(want)) => {
                 let outcomes: Vec<_> = entries.iter().map(|(outcome, _)| outcome.as_str()).collect();
                 if outcomes != want || skipped_name.is_some_and(|name| !entries.get(1).is_some_and(|(_, text)| text.contains(name))) {
                     failures.push(format!("{case}: got {entries:?}, expected outcomes {want:?} and skipped text containing {skipped_name:?}"));
                 }
             }
-            None => failures.push(format!("{case}: got None, expected outcomes {want:?}")),
+            (None, None) => (),
+            (result, want) => failures.push(format!("{case}: got {result:?}, expected outcomes {want:?}")),
         }
     }
     assert!(failures.is_empty(), "{failures:#?}");
@@ -41,6 +59,19 @@ fn a_stopped_run_keeps_the_tests_that_ended_and_names_the_one_running() {
     assert_eq!(running, Some(2));
     let (ended, running) = cjin_outcome::cargo_finished("test a ... ok\ntest a ... ok\n", &["a"]);
     assert_eq!((ended[0].is_none(), running), (true, None), "a test reported twice is not certain");
+    let rows: [(&str, &str, &[&str]); 3] = [
+        ("bare status, stopped", "running 1 test\ntest a ... \nok\n", &["a"]),
+        ("helper-printed summary in a stopped run", "running 2 tests\ntest a ... helper says\nok\ntest result: ok. 1 passed; 0 failed\n", &["a", "b"]),
+        ("stopped, helper summary, failure", "running 1 test\ntest a ... helper\nFAILED\ntest result: FAILED. 0 passed; 1 failed\n", &["a"]),
+    ];
+    let mut failures = Vec::new();
+    for (case, output, names) in rows {
+        let (ended, _) = cjin_outcome::cargo_finished(output, names);
+        if ended[0].is_some() {
+            failures.push(format!("{case}: got {:?}, expected None", ended[0]));
+        }
+    }
+    assert!(failures.is_empty(), "{failures:#?}");
 }
 
 const PANICS: &str = "\nrunning 2 tests\ntest a - should panic ... ok\ntest b - should panic ... FAILED\n\nfailures:\n\n\
@@ -93,13 +124,31 @@ fn a_child_runs_failure_is_not_its_parents() {
         "{child}FAILED\n\nfailures:\n\n---- {name} stdout ----\nstopped test child failed\n\nfailures:\n    {name}\n\n\
          {summary}; finished in 0.35s\n\n"
     );
-    assert_eq!(cjin_outcome::cargo_failures(&child, &[name]), [None]);
+    let rows = [
+        ("contradictory summary", Some(0), "test a ... helper\nFAILED\n\ntest result: ok. 1 passed; 0 failed\n", None),
+        ("two bare statuses", Some(0), "test a ... helper\nFAILED\nok\n\ntest result: ok. 1 passed; 0 failed\n", None),
+        ("stopped without summary", None, "running 1 test\ntest a ... helper\nFAILED\n", None),
+        ("bare FAILED under a passing summary", Some(0), "test a ... \nFAILED\n\ntest result: ok. 1 passed; 0 failed\n", None),
+        ("helper summary before the real one", Some(0), "running 1 test\ntest a ... helper\nFAILED\ntest result: FAILED. 0 passed; 1 failed\nok\n\ntest result: ok. 1 passed; 0 failed\n", None),
+        ("helper summary ends a run with no exit", None, "running 1 test\ntest a ... helper\nFAILED\ntest result: FAILED. 0 passed; 1 failed\n", None),
+        ("helper summary ends a run that exited 101", Some(101), "running 1 test\ntest a ... helper\nFAILED\ntest result: FAILED. 0 passed; 1 failed\n", Some("test a ... FAILED")),
+        ("glued FAILED with its summary and exit", Some(101), "running 1 test\ntest a ... helper\nFAILED\n\ntest result: FAILED. 0 passed; 1 failed\n", Some("test a ... FAILED")),
+    ];
+    let mut failures = Vec::new();
+    for (case, code, output, want) in rows {
+        let actual = cjin_outcome::cargo_failures(code, output, &["a"]);
+        if actual != [want.map(|text| ("fail".to_string(), text.to_string()))] {
+            failures.push(format!("{case}: got {actual:?}, expected {want:?}"));
+        }
+    }
+    assert!(failures.is_empty(), "{failures:#?}");
+    assert_eq!(cjin_outcome::cargo_failures(Some(101), &child, &[name]), [None]);
     assert_eq!(
-        cjin_outcome::cargo_failures(PANICS, &["a", "b"]),
+        cjin_outcome::cargo_failures(Some(101), PANICS, &["a", "b"]),
         [None, Some(("fail".to_string(), "note: test did not panic as expected\n\n".to_string()))]
     );
     assert_eq!(
-        cjin_outcome::cargo_failures(&parent, &[name]),
+        cjin_outcome::cargo_failures(Some(101), &parent, &[name]),
         [Some(("fail".to_string(), "stopped test child failed\n\n".to_string()))]
     );
 }

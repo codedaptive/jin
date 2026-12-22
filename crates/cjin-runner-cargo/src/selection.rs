@@ -74,7 +74,7 @@ impl Cargo<'_> {
             }
         } else if !new.is_empty() {
             for item in cases { self.store.remember(&item.id, &new); }
-            if let Some(kept) = self.keep_failures(&run, cases, names, root, &new) {
+            if let Some(kept) = self.keep_failures(&run, code, cases, names, root, &new) {
                 return Err(kept);
             }
             self.prepare(root, &new)?;

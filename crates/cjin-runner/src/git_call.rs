@@ -54,30 +54,19 @@ pub fn git_call(top: &Path, args: &[&str], input: Option<Vec<u8>>) -> Result<Git
     let (mut child, mut family) = crate::held_spawn(&mut command).map_err(|e| git_fault(args, &format!("could not start: {e}")))?;
     let pipes = Pipes::take(&mut child);
     let writer = child.stdin.take().zip(input).map(|(mut stdin, bytes)| {
-        std::thread::spawn(move || {
-            let _ = stdin.write_all(&bytes);
-        })
+        std::thread::spawn(move || stdin.write_all(&bytes))
     });
     let end = family.wait(&mut child, Some(until));
     let status = git_answer(args, end, GIT_DEADLINE, by_bound, crate::stop_requested())?;
-    if let Some(writer) = writer {
-        let mut grace = Instant::now() + procio::PIPE_GRACE;
-        if let Some(bound) = crate::deadline() {
-            grace = grace.min(bound);
-        }
-        while !writer.is_finished() && Instant::now() < grace {
-            std::thread::sleep(Duration::from_millis(10));
-        }
-        if writer.is_finished() {
-            let _ = writer.join();
-        }
-    }
-    let drained = pipes.drain();
-    if drained.held {
-        crate::held_open_by("git", &drained.holders);
+    let fed = crate::drain_fed(pipes, writer, status.success());
+    if fed.drained.held {
+        crate::held_open_by("git", &fed.drained.holders);
     }
     if crate::stop_requested() {
         return Err(told());
     }
-    Ok(GitRun { status, stdout: drained.stdout, stderr: drained.stderr })
+    if !fed.all_read {
+        return Err(git_fault(args, "ended without reading all the input it was given"));
+    }
+    Ok(GitRun { status, stdout: fed.drained.stdout, stderr: fed.drained.stderr })
 }

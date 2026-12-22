@@ -1,7 +1,7 @@
 use crate::cargo_status::cargo_status;
 
 pub fn cargo_outcome(code: Option<i32>, output: &str, name: &str) -> (String, String) {
-    let own = crate::own_transcript::own_transcript(output);
+    let own = crate::join_glued::join_glued(crate::own_transcript::own_transcript(output), code);
     let prefix = format!("test {name} ... ");
     let mut results = own.lines().filter_map(|line| line.strip_prefix(&prefix));
     let (Some(status), None) = (results.next(), results.next()) else {
