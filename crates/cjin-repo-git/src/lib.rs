@@ -12,15 +12,33 @@ mod left_out;
 mod roots_error;
 #[cfg(test)]
 mod roots_error_tests;
-mod vcs_read;
+mod dirty_files;
+mod parse_status;
 #[cfg(test)]
-mod vcs_read_tests;
+mod parse_status_tests;
+mod parse_tracked;
+#[cfg(test)]
+mod parse_tracked_tests;
+mod place;
+mod read_fault;
+#[cfg(test)]
+mod read_fault_tests;
+mod state_of_mode;
+#[cfg(test)]
+mod state_of_mode_tests;
+mod tracked;
+mod tracked_files;
+mod untracked_files;
 mod worktree_top;
 pub use git_lines::git_lines;
 pub use git_records::git_records;
 pub use worktree_top::worktree_top;
-use vcs_read::vcs_read;
-use ccvcslib::Vcs;
+use read_fault::read_fault;
+use state_of_mode::state_of_mode;
+use tracked_files::tracked_files;
+use untracked_files::untracked_files;
+
+const READ_OPTIONS: [&str; 4] = ["-c", "diff.autoRefreshIndex=false", "--no-optional-locks", "--no-replace-objects"];
 use cjin_repo::{FileStates, Files, Repo, Repository};
 use cjin_repo::LiveSet;
 mod head;
@@ -44,15 +62,11 @@ impl Repository for Git {
         live_set::live_set(top)
     }
     fn files(&self, top: &Path) -> Result<Files, String> {
-        let entries = vcs_read("git ls-files", |vcs| vcs.tracked_entries(top), |e| format!("tracked files: {e}"))?;
-        let tracked: std::collections::BTreeSet<String> =
-            entries.into_iter().map(|e| e.path.to_string_lossy().replace('\\', "/")).collect();
-        let untracked = vcs_read("git ls-files --others", |vcs| vcs.untracked_entries(top), |e| format!("untracked files: {e}"))?;
-        let untracked: Vec<String> = untracked.iter().map(|p| p.to_string_lossy().replace('\\', "/")).collect();
-        let visible: std::collections::BTreeSet<String> =
-            tracked.iter().cloned().chain(untracked.into_iter().filter(|p| !p.ends_with('/'))).collect();
+        let tracked: BTreeSet<_> = tracked_files(top)?.into_iter().map(|file| file.path).collect();
+        let mut visible = tracked.clone();
+        visible.extend(untracked_files(top)?.into_iter().filter(|path| !path.ends_with('/')));
         let ignored = git_records(top, &["ls-files", "-z", "-o", "-i", "--exclude-standard"])
-            .map_err(|e| format!("ignored files: {e}"))?
+            .map_err(|e| read_fault("ignored files", e))?
             .into_iter()
             .filter(|p| !p.ends_with('/'))
             .collect();
@@ -84,7 +98,6 @@ pub fn open_repo(dir: &Path) -> Result<Repo, String> {
     Ok(Repo { top, id })
 }
 
-/// The tree of `commit` in the repository at `top` (`git ls-tree -r -t -z`).
 pub fn read_tree(top: &Path, commit: &str) -> Result<CommitTree, String> {
     let mut tree = CommitTree { states: BTreeMap::new(), members: BTreeMap::new() };
     tree.members.insert(String::new(), BTreeSet::new());
@@ -94,8 +107,7 @@ pub fn read_tree(top: &Path, commit: &str) -> Result<CommitTree, String> {
         let [mode, kind, oid] = fields[..] else { continue };
         let state = match kind {
             "tree" => "d".to_string(),
-            _ if mode == "100755" => format!("{oid}+x"),
-            _ => oid.to_string(),
+            _ => state_of_mode(mode, oid),
         };
         tree.states.insert(path.to_string(), state);
         let (parent, name) = path.rsplit_once('/').unwrap_or(("", path));

@@ -1,4 +1,4 @@
-// codechi:test rit
+// codechi:test zit
 use cjin_repo::{FileStates, Files, Repository};
 use cjin_repo_git::Git;
 use cjin_rows::blob_id;
