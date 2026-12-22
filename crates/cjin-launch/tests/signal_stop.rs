@@ -43,7 +43,7 @@ fn launch_keeps_finished_results_and_stops_the_running_tree() {
                 args: vec!["-c".into(), "sleep 60 & echo $$ > child; echo $! > grandchild; wait".into()],
                 ..procio::Cmd::new("/bin/sh")
             }).unwrap();
-            if ended.stopped {
+            if ended.stop.is_some() {
                 return Err(RunError::Bounded { message: told_to_stop(id), kept: vec![None] });
             }
         }

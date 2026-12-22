@@ -31,17 +31,19 @@ esac"#));
     let lost = "compiler (ReadLost)";
     let protected = ["/opt/homebrew/bin/dart", "/usr/bin/codesign"];
     let forbidden = ["/opt/homebrew/bin/dart", "/usr/bin/codesign", "/x/tool"];
-    for (unseen, compiler_seen, told, named, protected) in [
-        (None, true, false, false, &protected[..]),
-        (Some(lost), true, false, true, &protected[..]),
-        (Some(lost), false, false, true, &protected[..]),
-        (Some("/x/tool (TraceForbidden)"), true, false, false, &forbidden[..]),
-        (None, false, false, false, &protected[..]),
-        (Some(lost), true, true, false, &protected[..]),
+    use cjin_runner::StopKind;
+    for (unseen, compiler_seen, stop, named, protected) in [
+        (None, true, None, false, &protected[..]),
+        (Some(lost), true, None, true, &protected[..]),
+        (Some(lost), false, None, true, &protected[..]),
+        (Some("/x/tool (TraceForbidden)"), true, None, false, &forbidden[..]),
+        (None, false, None, false, &protected[..]),
+        (Some(lost), true, Some(StopKind::Ended), false, &protected[..]),
+        (Some(lost), true, Some(StopKind::Refused), false, &protected[..]),
     ] {
         let store = Memory::default();
-        let mut rebuilt = if told {
-            Traced { told: true, code: None, ..Default::default() }
+        let mut rebuilt = if let Some(kind) = stop {
+            Traced { told: true, refused: kind == StopKind::Refused, code: None, ..Default::default() }
         } else {
             recompiled(&fresh)
         };
@@ -60,10 +62,13 @@ esac"#));
         };
         let runner = Cargo::new(ctx).with_build_reads(&store);
         let result = runner.run(&case);
-        if told {
+        if let Some(kind) = stop {
             let Err(cjin_runner::RunError::Bounded { message, .. }) = result else { panic!("{result:?}") };
-            assert!(cjin_runner::ended_by_stop(&message), "{message}");
-            assert!(!message.starts_with("4:"), "{message}");
+            let expected = match kind {
+                StopKind::Ended => "the Cargo build was stopped, with every process it started, because Jin was told to stop; it runs again on the next call.",
+                StopKind::Refused => "the Cargo build was not started, because Jin was told to stop; it runs again on the next call.",
+            };
+            assert_eq!(message, expected);
             assert!(runner.notes().is_empty(), "{:?}", runner.notes());
         } else {
             let Err(cjin_runner::RunError::Learned(keys)) = result else { panic!("{unseen:?} {compiler_seen}: {result:?}") };

@@ -1,6 +1,7 @@
 //! Scripted process reports and the calls that consumed them.
 use cjin_tracer::{Traced, Tracer};
 use std::collections::VecDeque;
+use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
@@ -8,7 +9,7 @@ use std::time::Duration;
 /// The complete request made to the tracer.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Call {
-    pub program: String,
+    pub program: OsString,
     pub args: Vec<String>,
     pub cwd: PathBuf,
     pub keep: Vec<String>,
@@ -32,7 +33,7 @@ impl Fake {
 impl Tracer for Fake {
     fn trace(
         &self,
-        program: &str,
+        program: &OsStr,
         args: &[String],
         cwd: &Path,
         keep: &[String],
@@ -41,7 +42,7 @@ impl Tracer for Fake {
         tools: Option<&Path>,
     ) -> Traced {
         self.calls.lock().unwrap().push(Call {
-            program: program.into(),
+            program: program.to_owned(),
             args: args.to_vec(),
             cwd: cwd.into(),
             keep: keep.to_vec(),

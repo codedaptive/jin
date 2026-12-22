@@ -23,7 +23,7 @@ fn a_command_that_ignores_term_is_killed_when_the_grace_ends() {
     let ended = cjin_runner::run_bounded(&command).unwrap();
     let waited = receiver.recv().unwrap().elapsed();
     stopper.join().unwrap();
-    assert!(ended.stopped, "the told stop did not end the command");
+    assert_eq!(ended.stop, Some(cjin_runner::StopKind::Ended), "the told stop did not end the command");
     assert!(waited >= cjin_runner::STOP_GRACE - Duration::from_millis(100), "killed before the grace ended: {waited:?}");
     assert!(waited < cjin_runner::STOP_GRACE + Duration::from_secs(1), "a wait followed the grace: {waited:?}");
 }

@@ -42,7 +42,7 @@ pub(crate) fn find_program(
             .unwrap_or_else(|| OsString::from(DEFAULT_PATHEXT))
     });
     let path = seen("PATH", cmd, kept, extra, &inherited, windows);
-    let separator = cmd.program.to_string_lossy().chars().any(std::path::is_separator);
+    let separator = cmd.program.as_encoded_bytes().iter().any(|&b| std::path::is_separator(char::from(b)));
     path_candidates(&cmd.program, path.as_deref(), pathext.as_deref())
         .into_iter()
         .map(|candidate| placement(cmd.cwd.as_deref(), separator, windows, candidate))

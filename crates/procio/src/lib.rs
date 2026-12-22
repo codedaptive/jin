@@ -102,6 +102,12 @@ mod ps_cmd;
 mod read_machine_cpu;
 #[cfg(all(unix, not(target_os = "linux")))]
 mod read_process_table;
+#[cfg(any(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")), test))]
+mod read_refusal;
+#[cfg(any(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")), test))]
+mod reap;
+#[cfg(any(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")), test))]
+mod reap_child;
 #[cfg(any(unix, windows))]
 mod remove_scratch_home;
 mod request_stop;
@@ -314,6 +320,8 @@ mod proc_error_source_tests;
 mod protected_folders_tests;
 #[cfg(all(test, unix, not(target_os = "linux")))]
 mod ps_cmd_tests;
+#[cfg(test)]
+mod read_refusal_tests;
 #[cfg(test)]
 mod resolve_program_tests;
 #[cfg(all(test, unix))]

@@ -13,6 +13,8 @@ use std::{fs, path::Path};
 mod command_fixture;
 #[path = "commands/mixed.rs"]
 mod mixed;
+#[path = "commands/no_clear_result.rs"]
+mod no_clear_result;
 use command_fixture::{fixture, fixture_top, script, work_folder};
 
 #[path = "commands/artifacts.rs"]

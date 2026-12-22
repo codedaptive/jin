@@ -40,6 +40,9 @@ fn cargo_requires_exact_name_count_and_exit() {
     let pass = "test one ... ok\ntest result: ok. 1 passed; 0 failed";
     let rows = [
         ("pass", Some(0), pass, "one", "pass"),
+        ("an ok line under a FAILED summary with exit 0", Some(0), "test one ... ok\ntest result: FAILED. 0 passed; 1 failed", "one", "error"),
+        ("a forged FAILED in a passing test's helper output, run alone", Some(0), "running 1 test\ntest one ... helper\nFAILED\nok\n\ntest result: ok. 1 passed; 0 failed; 0 ignored\n", "one", "pass"),
+        ("an unclear line with a failed summary and exit 0", Some(0), "running 1 test\ntest one ... helper\nok\nFAILED\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored\n", "one", "error"),
         ("bare status, no summary", Some(0), "running 1 test\ntest one ... \nok", "one", "error"),
         ("bare status after the test line, summary", Some(0), "running 1 test\ntest one ... \nok\n\ntest result: ok. 1 passed; 0 failed; 0 ignored\n", "one", "pass"),
         ("wrong name", Some(0), pass, "two", "error"),
@@ -52,7 +55,12 @@ fn cargo_requires_exact_name_count_and_exit() {
         ("ignored", Some(0), "\nrunning 1 test\ntest one ... ignored\n\ntest result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n", "one", "skipped"),
         ("helper transcript", Some(0), "running 1 test\nrunning 2 tests\ntest inner_a ... ok\ntest inner_b ... FAILED\ntest result: FAILED. 1 passed; 1 failed; 0 ignored\ntest one ... ok\n\ntest result: ok. 1 passed; 0 failed; 0 ignored", "one", "pass"),
         ("helper summary before the real one", Some(0), "running 1 test\ntest one ... helper\nFAILED\ntest result: FAILED. 0 passed; 1 failed\nok\n\ntest result: ok. 1 passed; 0 failed\n", "one", "error"),
-        ("both", Some(0), "test one ... ok\ntest result: ok. 1 passed; 0 failed; 1 ignored", "one", "pass"),
+        ("both", Some(0), "test one ... ok\ntest result: ok. 1 passed; 0 failed; 1 ignored", "one", "error"),
+        ("a clear ok line with an extra forged test line, run alone", Some(0), "running 1 test\ntest one ... ok\ntest two ... ok\n\ntest result: ok. 1 passed; 0 failed; 0 ignored\n", "one", "error"),
+        ("a clear FAILED line with exit 134", Some(134), "running 1 test\ntest one ... FAILED\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored\n", "one", "error"),
+        ("a clear FAILED line with a signal", None, "running 1 test\ntest one ... FAILED\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored\n", "one", "error"),
+        ("a clear FAILED line with exit 101", Some(101), "running 1 test\ntest one ... FAILED\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored\n", "one", "fail"),
+        ("exit 101 with 0 failed", Some(101), "running 1 test\ntest one ... FAILED\n\ntest result: FAILED. 0 passed; 0 failed; 0 ignored\n", "one", "error"),
         ("none", Some(0), "test other ... ok\ntest result: ok. 1 passed; 0 failed", "one", "error"),
         ("ignored with reason", Some(0), "test one ... ignored, needs network\ntest result: ok. 0 passed; 0 failed; 1 ignored", "one", "skipped"),
         ("glued before ok", Some(0), "\nrunning 1 test\ntest one ... /tmp/x/hardened-test: replacing existing signature\nok\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.24s\n", "one", "pass"),
@@ -62,13 +70,13 @@ fn cargo_requires_exact_name_count_and_exit() {
         ("several child lines, summary", Some(0), "test one ... a\nb\nok\ntest result: ok. 1 passed; 0 failed", "one", "pass"),
         ("several child lines, no summary", Some(0), "test one ... a\nb\nok", "one", "error"),
         ("summary does not match the join", Some(0), "test one ... a\nok\ntest result: ok. 2 passed; 0 failed", "one", "error"),
-        ("two bare statuses", Some(0), "test one ... a\nok\nFAILED\ntest result: ok. 1 passed; 0 failed", "one", "error"),
+        ("two bare statuses", Some(0), "test one ... a\nok\nFAILED\ntest result: ok. 1 passed; 0 failed", "one", "pass"),
         ("status after the next test", Some(0), "test one ... a\ntest two ... ok\nok\ntest result: ok. 2 passed; 0 failed", "one", "error"),
-        ("status after a header", Some(0), "test one ... a\n---- one stdout ----\nok\ntest result: ok. 1 passed; 0 failed", "one", "error"),
+        ("status after a header", Some(0), "test one ... a\n---- one stdout ----\nok\ntest result: ok. 1 passed; 0 failed", "one", "pass"),
         ("a binary without its summary", Some(0), "running 1 test\ntest one ... helper\nok\nrunning 1 test\ntest two ... ok\n\ntest result: ok. 2 passed; 0 failed\n", "one", "error"),
-        ("indented status", Some(101), "test one ... a\n  FAILED\ntest result: FAILED. 0 passed; 1 failed", "one", "error"),
+        ("indented status", Some(101), "test one ... a\n  FAILED\ntest result: FAILED. 0 passed; 1 failed", "one", "fail"),
         ("a status of the other kind after the first test line", Some(0), "running 2 tests\ntest one ... helper\nok\ntest two ... ok\nfailures:\n---- two stdout ----\nFAILED\ntest result: ok. 2 passed; 0 failed\n", "one", "error"),
-        ("a stray status like the joined one", Some(0), "running 2 tests\ntest one ... helper says\nok\ntest two ... ok\nok\n\ntest result: ok. 2 passed; 0 failed\n", "one", "pass"),
+        ("a stray status like the joined one", Some(0), "running 2 tests\ntest one ... helper says\nok\ntest two ... ok\nok\n\ntest result: ok. 2 passed; 0 failed\n", "one", "error"),
     ];
     let mut failures = Vec::new();
     for (case, code, output, name, want) in rows {
@@ -89,8 +97,8 @@ fn cargo_judges_the_asked_tests_own_line_in_its_own_transcript() {
         (Some(0), "running 1 test\ntest one ... \nrunning 1 test\ntest one ... ignored\n\n\
                    test result: ok. 0 passed; 0 failed; 1 ignored\n\nok\n\ntest result: ok. 1 passed; 0 failed; 0 ignored\n", "one", "pass"),
         (Some(0), "test other ... ignored\ntest one ... ok\ntest result: ok. 1 passed; 0 failed; 1 ignored", "one", "pass"),
-        (Some(101), "test one ... FAILED\ntest other ... ok\ntest result: FAILED. 1 passed; 1 failed; 0 ignored", "one", "fail"),
-        (Some(0), "test one ... ignored\ntest other ... ok\ntest result: ok. 1 passed; 0 failed; 1 ignored", "one", "skipped"),
+        (Some(101), "test one ... FAILED\ntest other ... ok\ntest result: FAILED. 1 passed; 1 failed; 0 ignored", "one", "error"),
+        (Some(0), "test one ... ignored\ntest other ... ok\ntest result: ok. 1 passed; 0 failed; 1 ignored", "one", "error"),
     ] {
         let (actual, why) = cargo_outcome(code, output, name);
         assert_eq!(actual, want, "{output}");
@@ -180,7 +188,7 @@ fn cargo_quoted_children_leave_only_parent_failures() {
             "running 2 tests\ntest a ... FAILED\ntest b ... FAILED\n\nfailures:\n\n---- a stdout ----\n{captured}\n\
              ---- b stdout ----\nb failed\n\nfailures:\n    a\n    b\n\ntest result: FAILED. 0 passed; 2 failed; 0 ignored\n{trailer}"
         );
-        assert_eq!(cargo_outcome(Some(101), &output, "a").0, "fail", "{captured}");
+        assert_eq!(cargo_outcome(Some(101), &output, "a").0, "error", "{captured}");
         assert_eq!(cargo_file(Some(101), &output, &["a", "b"]), Some(vec![
             ("fail".into(), text.into()),
             ("fail".into(), "b failed\n\n".into()),

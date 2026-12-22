@@ -1,5 +1,6 @@
 // codechi:test zut
 use super::{fixed_size, record_split};
+use std::ffi::OsStr;
 
 #[test]
 fn record_split_keeps_the_first_note_per_file() {
@@ -26,6 +27,6 @@ fn fixed_size_counts_environment_only_for_shared_limits() {
         ("both environments", runner, inherited, true, 69 + headroom),
         ("command line only", runner, inherited, false, 39),
     ] {
-        assert_eq!(fixed_size("cargo", env, parent, counts_env), expected, "{name}");
+        assert_eq!(fixed_size(OsStr::new("cargo"), env, parent, counts_env), expected, "{name}");
     }
 }

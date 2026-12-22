@@ -16,6 +16,19 @@ fn python3() -> Option<PathBuf> {
 }
 
 #[test]
+fn a_held_spawn_puts_the_child_in_its_own_process_group() {
+    let mut command = procio::Cmd::new("sleep");
+    command.args = vec!["30".into()];
+    let (mut child, mut family) = cjin_runner::held_spawn(&mut procio::command_for(&command, None, &[], false)).unwrap();
+    let pid = libc::pid_t::try_from(child.id()).unwrap();
+    // SAFETY: getpgid and getpgrp take only scalar arguments and read the process table.
+    let (group, ours) = unsafe { (libc::getpgid(pid), libc::getpgrp()) };
+    family.stop(&mut child);
+    assert_eq!(group, pid, "the held child's process group is not its own pid");
+    assert_ne!(group, ours, "the held child shares the test's process group");
+}
+
+#[test]
 fn r87_a_stopped_run_ends_a_process_that_left_its_group() {
     let dir = tempfile::tempdir().unwrap();
     let pid = dir.path().join("pid");

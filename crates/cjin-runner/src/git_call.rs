@@ -25,19 +25,20 @@ fn clear_git_overrides(command: &mut Command) {
     ] {
         command.env_remove(name);
     }
+    let kept = ["GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM", "GIT_CONFIG_NOSYSTEM"].map(str::as_bytes);
     for (name, _) in std::env::vars_os() {
         #[cfg(windows)]
         let name = name.to_ascii_uppercase();
-        if name.as_encoded_bytes().starts_with(b"GIT_CONFIG") {
+        if name.as_encoded_bytes().starts_with(b"GIT_CONFIG") && !kept.contains(&name.as_encoded_bytes()) {
             command.env_remove(name);
         }
     }
 }
 
 pub fn git_call(top: &Path, args: &[&str], input: Option<Vec<u8>>) -> Result<GitRun, String> {
-    let told = || crate::told_to_stop(&format!("git {}", crate::git_args::git_args(args)));
+    let what = || format!("git {}", crate::git_args::git_args(args));
     if crate::stop_requested() {
-        return Err(told());
+        return Err(crate::refused_by_stop(&what()));
     }
     let (until, by_bound) = git_until(Instant::now(), GIT_DEADLINE, crate::deadline());
     if by_bound && until <= Instant::now() {
@@ -63,7 +64,7 @@ pub fn git_call(top: &Path, args: &[&str], input: Option<Vec<u8>>) -> Result<Git
         crate::held_open_by("git", &fed.drained.holders);
     }
     if crate::stop_requested() {
-        return Err(told());
+        return Err(crate::told_to_stop(&what()));
     }
     if !fed.all_read {
         return Err(git_fault(args, "ended without reading all the input it was given"));

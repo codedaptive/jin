@@ -4,6 +4,7 @@ use super::cargo_graph::{cargo_graph, Compilation};
 use super::rows_from_dep_info::rows_from_dep_info;
 use super::{package_of::package_of, Cargo, CargoBuild};
 use cjin_rows::WT;
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 pub(super) fn build_cargo(runner: &Cargo, root: &str, reason: &str) -> Result<CargoBuild, String> {
@@ -61,7 +62,7 @@ impl Cargo<'_> {
         let compiled = super::compiled_inputs::compiled_inputs(&out, workspace, &target, &meta, self.ctx.evaluator, self.ctx.tracked)?;
         self.compiled.lock().unwrap_or_else(|e| e.into_inner()).extend(compiled);
         self.outputs.lock().unwrap_or_else(|e| e.into_inner()).collect(self, workspace, &meta, &out, wanted, &unobserved)?;
-        let mut docs = if self.listing_only { None } else { super::list_doctests::list_doctests(workspace, &packages, &meta, self.ctx.evaluator.top())? };
+        let mut docs = if self.listing_only { None } else { super::list_doctests::list_doctests(workspace, &packages, &meta, self)? };
         for root in wanted {
             let mut build = build_of(self, root, &out)?;
             build.untracked = untracked.for_root(&self.ctx.evaluator.top().join(root).join("Cargo.toml"));
@@ -127,6 +128,6 @@ pub(super) fn harness_kind(target: &serde_json::Value) -> Option<&'static str> {
     }
 }
 
-pub(super) fn cargo() -> String {
+pub(super) fn cargo() -> OsString {
     super::cargo_program::cargo_program(cfg!(windows), std::env::var_os("CARGO"), |key| std::env::var(key).ok(), Path::is_file)
 }

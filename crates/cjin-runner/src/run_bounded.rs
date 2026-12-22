@@ -4,7 +4,7 @@ use std::process::Stdio;
 pub fn run_bounded(cmd: &procio::Cmd) -> Result<Ended, String> {
     let program = cmd.program.to_string_lossy();
     let (limit, bounded) = crate::build_limit();
-    if let Some(ended) = Ended::too_late(limit, bounded) {
+    if let Some(ended) = Ended::too_late(limit, bounded, crate::stop_requested()) {
         return Ok(ended);
     }
     let (mut child, mut family) = held_spawn(procio::command_for(cmd, None, &[], false)

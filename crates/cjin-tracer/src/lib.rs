@@ -1,5 +1,6 @@
 //! A traced command and the inputs it observed.
 use std::collections::BTreeSet;
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -37,6 +38,7 @@ pub struct Traced {
     pub processes: std::collections::BTreeMap<u32, Process>,
     pub why: String,
     pub told: bool,
+    pub refused: bool,
     pub over_limit: bool,
     pub quiet: bool,
     pub output: String,
@@ -56,7 +58,7 @@ pub trait Tracer {
     /// locale and time zone plus `env`, and a deadline of `limit`.
     fn trace(
         &self,
-        program: &str,
+        program: &OsStr,
         args: &[String],
         cwd: &Path,
         keep: &[String],
@@ -69,7 +71,7 @@ pub trait Tracer {
     #[allow(clippy::too_many_arguments)]
     fn trace_quiet(
         &self,
-        program: &str,
+        program: &OsStr,
         args: &[String],
         cwd: &Path,
         keep: &[String],

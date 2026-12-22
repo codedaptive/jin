@@ -1,10 +1,12 @@
 pub(crate) fn own_failures(own: &str, names: &[&str]) -> Vec<Option<(String, String)>> {
-    let mut failed: std::collections::BTreeMap<&str, usize> = std::collections::BTreeMap::new();
+    let mut counts: std::collections::BTreeMap<&str, (usize, usize)> = std::collections::BTreeMap::new();
     let mut texts: std::collections::BTreeMap<&str, String> = std::collections::BTreeMap::new();
     let mut active = None;
     for line in own.lines() {
-        if let Some(name) = line.strip_prefix("test ").and_then(|s| s.strip_suffix(" ... FAILED")) {
-            *failed.entry(name).or_insert(0) += 1;
+        if let Some((name, status)) = line.strip_prefix("test ").and_then(|s| s.split_once(" ... ")) {
+            let (total, failed) = counts.entry(name).or_default();
+            *total += 1;
+            *failed += usize::from(status == "FAILED");
         } else if let Some(name) = line.strip_prefix("---- ").and_then(|l| l.strip_suffix(" stdout ----")) {
             active = Some(name);
             texts.entry(name).or_default();
@@ -16,7 +18,7 @@ pub(crate) fn own_failures(own: &str, names: &[&str]) -> Vec<Option<(String, Str
             text.push('\n');
         }
     }
-    names.iter().map(|&name| (failed.get(name) == Some(&1)).then(|| {
+    names.iter().map(|&name| (counts.get(name) == Some(&(1, 1))).then(|| {
         ("fail".to_string(), texts.remove(name).unwrap_or_else(|| format!("test {name} ... FAILED")))
     })).collect()
 }

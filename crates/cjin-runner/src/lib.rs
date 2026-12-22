@@ -53,7 +53,6 @@ pub use run_build::run_build;
 mod wait_end;
 pub use wait_end::WaitEnd;
 mod wait_stoppable;
-pub use wait_stoppable::wait_stoppable;
 mod held_open;
 mod held_open_by;
 #[cfg(test)]
@@ -94,12 +93,18 @@ mod told_to_stop;
 #[cfg(test)]
 mod told_to_stop_tests;
 pub use told_to_stop::told_to_stop;
+mod refused_by_stop;
+#[cfg(test)]
+mod refused_by_stop_tests;
+pub use refused_by_stop::refused_by_stop;
+mod stop_kind;
+pub use stop_kind::StopKind;
 mod ended_by_stop;
 #[cfg(test)]
 mod ended_by_stop_tests;
 pub use ended_by_stop::ended_by_stop;
 pub use names_per_list::NAMES_PER_LIST;
-pub use bounded::{own_group, stop_tree, wait_watched, Waited, Watch};
+pub use bounded::{wait_watched, Waited, Watch};
 pub use drain_fed::drain_fed;
 pub use drained::Drained;
 pub use ended::Ended;

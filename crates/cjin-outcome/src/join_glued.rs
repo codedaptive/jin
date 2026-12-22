@@ -1,5 +1,6 @@
 use crate::cargo_status::cargo_status;
 use crate::header::header;
+use crate::region_statuses::region_statuses;
 use crate::running::running;
 use crate::summary_counts::summary_counts;
 use crate::test_line::test_line;
@@ -64,7 +65,7 @@ fn append_section(output: &mut String, lines: &[&str], summary: &str, code: Opti
     }
     let unclean = joins.iter().filter(|join| !join.4).count();
     let mut start = 0;
-    if !stray(lines, &joins) && unclean <= 1 && summary_counts(code, summary, passed, failed) {
+    if !stray(lines, &joins) && unclean <= 1 && summary_counts(code, summary, lines, passed, failed) {
         for (test, status, name, value, _) in joins {
             append(output, &lines[start..test]);
             output.push_str(&format!("test {name} ... {value}\n"));
@@ -76,12 +77,10 @@ fn append_section(output: &mut String, lines: &[&str], summary: &str, code: Opti
 }
 
 fn stray(lines: &[&str], joins: &[(usize, usize, &str, &str, bool)]) -> bool {
-    let mut region = false;
-    lines.iter().enumerate().any(|(at, line)| {
-        region |= test_line(line);
-        let kind = cargo_status(line);
-        region && kind.is_some() && !joins.iter().any(|join| join.1 == at)
-            && joins.iter().any(|join| cargo_status(join.3) != kind)
+    lines.iter().enumerate().filter(|(_, line)| test_line(line)).any(|(test, _)| {
+        region_statuses(lines, test).any(|(at, kind)| {
+            !joins.iter().any(|join| join.1 == at) && joins.iter().any(|join| cargo_status(join.3) != Some(kind))
+        })
     })
 }
 

@@ -15,7 +15,7 @@ fn alive(pid: u32) -> bool {
 
 #[derive(Clone, Copy)]
 enum StopCase {
-    StopTree,
+    FamilyStop,
     AtLimit,
     Orphan,
 }
@@ -84,7 +84,7 @@ fn stopped_tree(case: StopCase) {
         }
         assert!(pid_file.exists(), "the grandchild pid file did not appear within 20 seconds");
         match case {
-            StopCase::StopTree => cjin_runner::stop_tree(&mut child),
+            StopCase::FamilyStop => family.stop(&mut child),
             StopCase::AtLimit => assert_eq!(
                 family.wait(&mut child, Some(Instant::now() + Duration::from_secs(8))).unwrap(),
                 cjin_runner::WaitEnd::Deadline,
@@ -125,7 +125,7 @@ macro_rules! stop_cases {
 }
 
 stop_cases! {
-    stop_tree => StopCase::StopTree,
+    family_stop_ends_the_tree => StopCase::FamilyStop,
     family_wait_at_its_limit => StopCase::AtLimit,
     family_wait_ends_an_orphaned_grandchild => StopCase::Orphan,
 }

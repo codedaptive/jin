@@ -108,7 +108,7 @@ fn cargo_lists_and_runs_one_case() {
         assert!(members.contains(&source));
         ignored_cases(&cargo, config);
         validated_copy_and_doctest_commands(ctx);
-        reported_failures_survive_an_unfinished_group(ctx);
+        an_exited_group_keeps_nothing_and_a_stopped_one_keeps_its_failures(ctx);
         assert!(!top.join("target").exists());
     });
 }
@@ -130,7 +130,7 @@ fn ignored_cases(cargo: &Cargo<'_>, config: &RunnerConfig) {
     }
 }
 
-fn reported_failures_survive_an_unfinished_group(ctx: Execution) {
+fn an_exited_group_keeps_nothing_and_a_stopped_one_keeps_its_failures(ctx: Execution) {
     let config = &ctx.config.runners[0];
     let printed = "\nrunning 2 tests\ntest two ... FAILED\n".to_string();
     let exited = cjin_tracer::Traced { code: Some(3), output: printed.clone(), ..Default::default() };
@@ -139,14 +139,14 @@ fn reported_failures_survive_an_unfinished_group(ctx: Execution) {
     let runner = Cargo::new(Execution { tracer: &tracer, ..ctx });
     let one = TestCase::parse(ID, config).unwrap();
     let two = TestCase::parse("r:sample/unit/sample::two", config).unwrap();
-    for how in ["exited", "stopped"] {
-        match runner.run_file(&[&one, &two]) {
-            Err(RunError::Partial(kept)) => {
-                assert!(kept[0].is_none(), "{how}: {kept:?}");
-                assert_eq!(kept[1].as_ref().map(|r| r.outcome.as_str()), Some("fail"), "{how}: {kept:?}");
-            }
-            other => panic!("{how}: the failure libtest reported was lost: {other:?}"),
+    let exited = runner.run_file(&[&one, &two]);
+    assert!(matches!(exited, Err(RunError::Unknown { reason: cjin_runner::Reason::Unclear, .. })), "exited: {exited:?}");
+    match runner.run_file(&[&one, &two]) {
+        Err(RunError::Partial(kept)) => {
+            assert!(kept[0].is_none(), "stopped: {kept:?}");
+            assert_eq!(kept[1].as_ref().map(|r| r.outcome.as_str()), Some("fail"), "stopped: {kept:?}");
         }
+        other => panic!("stopped: the failure libtest reported was lost: {other:?}"),
     }
 }
 

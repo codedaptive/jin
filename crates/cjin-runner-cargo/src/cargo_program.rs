@@ -8,16 +8,16 @@ pub(super) fn cargo_program(
     cargo: Option<OsString>,
     var: impl Fn(&str) -> Option<String>,
     exists: impl Fn(&Path) -> bool,
-) -> String {
+) -> OsString {
     if let Some(cargo) = cargo {
-        return cargo.to_string_lossy().into_owned();
+        return cargo;
     }
     let [(_, cargo_home), _] = toolchain_env(windows, &var);
     let (separator, suffix) = if windows { ("\\", ".exe") } else { ("/", "") };
     let candidate = format!("{cargo_home}{separator}bin{separator}cargo{suffix}");
     if exists(Path::new(&candidate)) {
-        candidate
+        candidate.into()
     } else {
-        "cargo".to_string()
+        "cargo".into()
     }
 }

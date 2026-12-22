@@ -29,9 +29,14 @@ fn verdict_reasons() {
         }
     }
     let case = TestCase { id: "a".into(), runner: "r".into(), kind: cargo };
-    let run = Traced { told: true, code: None, ..Default::default() };
-    assert_eq!(
-        verdict(&case, &run, true, Some(Stop::Bound), Duration::from_secs(30)),
-        ("error".into(), cjin_runner::told_to_stop("a"), Some(Reason::Unclear)),
-    );
+    for (refused, message) in [
+        (false, cjin_runner::told_to_stop("a")),
+        (true, cjin_runner::refused_by_stop("a")),
+    ] {
+        let run = Traced { told: true, refused, code: None, ..Default::default() };
+        assert_eq!(
+            verdict(&case, &run, true, Some(Stop::Bound), Duration::from_secs(30)),
+            ("error".into(), message, Some(Reason::Unclear)),
+        );
+    }
 }

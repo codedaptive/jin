@@ -53,6 +53,11 @@ fn a_requested_stop_interrupts_swift_and_marks_the_next_pytest_listing() {
     fixture::fixture("pytest", &["sample/test_ok.py"], |ctx| {
         fs::write(ctx.evaluator.top().join("sample/test_ok.py"), "def test_ok(): pass\n").unwrap();
         let pytest = cjin_runner_pytest::Pytest::new(ctx);
-        assert!(pytest.list(&ctx.config.runners[0], "sample").is_err_and(|error| error.stopped()));
+        let error = pytest.list(&ctx.config.runners[0], "sample").err().expect("the listing after the stop was not refused");
+        assert!(error.stopped(), "{error:?}");
+        let message = match error {
+            cjin_runner::ListingError::Pending { message, .. } | cjin_runner::ListingError::Fatal(message) => message,
+        };
+        assert_eq!(message, "Listing sample was not started, because Jin was told to stop; it runs again on the next call.");
     });
 }

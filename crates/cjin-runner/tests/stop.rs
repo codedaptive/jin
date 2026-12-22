@@ -49,14 +49,22 @@ fn stop_helper() {
         assert_eq!(cjin_runner::runs_ended() - before, 1);
     } else {
         let ended = cjin_runner::run_bounded(&command).unwrap();
-        let error = ended.output("x", "build-timeout").unwrap_err();
+        let error = ended.output("first", "build-timeout").unwrap_err();
         assert!(cjin_runner::ended_by_stop(&error), "{error}");
         let skipped = cjin_runner::run_bounded(&procio::Cmd {
             cwd: Some(dir.path().into()), args: vec!["-c".into(), "touch started".into()], ..procio::Cmd::new("sh")
         }).unwrap();
         assert!(skipped.status.is_none());
-        assert!(skipped.stopped);
+        assert_eq!(skipped.stop, Some(cjin_runner::StopKind::Refused));
         assert!(!dir.path().join("started").exists());
+        let second = skipped.output("second", "build-timeout").unwrap_err();
+        assert_eq!(cjin_runner::runs_ended() - before, 1);
+        let not_started: Vec<_> = error.lines().chain(second.lines())
+            .filter(|line| line.ends_with("was not started, because Jin was told to stop; it runs again on the next call."))
+            .collect();
+        assert_eq!(not_started, ["second was not started, because Jin was told to stop; it runs again on the next call."]);
+        let error = cjin_runner::git_call(dir.path(), &["status"], None).unwrap_err();
+        assert_eq!(error, "git status was not started, because Jin was told to stop; it runs again on the next call.");
     }
     signal.join().unwrap();
     let pid = std::fs::read_to_string(pid).unwrap();

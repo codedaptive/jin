@@ -25,6 +25,11 @@ impl Cargo<'_> {
 fn unfinished(run: &TestRun, code: Option<i32>, stop: Option<cjin_execution::Stop>, cases: &[&TestCase], names: &[&str]) -> RunError {
     let (ended, running) = match stop {
         Some(_) => cjin_outcome::cargo_finished(&run.output, names),
+        None if run.reason == Some(Reason::Limit) => {
+            let (ended, _) = cjin_outcome::cargo_finished(&run.output, names);
+            let clear = cjin_outcome::cargo_clear_failed(&run.output, names);
+            (ended.into_iter().zip(clear).map(|(ended, clear)| ended.filter(|(outcome, _)| clear && outcome == "fail")).collect(), None)
+        }
         None => (cjin_outcome::cargo_failures(code, &run.output, names), None),
     };
     let limit = cjin_runner::test_deadline();

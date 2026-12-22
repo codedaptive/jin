@@ -33,6 +33,17 @@ fn cargo_file_answers_only_for_the_asked_tests_and_reads_asked_skips() {
         ("glued status and matching summary", "test a ... /tmp/x: replacing existing signature\nok\ntest b ... ok\n\ntest result: ok. 2 passed; 0 failed; 0 ignored;", &["a", "b"], Some(&["pass", "pass"]), None),
     ];
     let mut failures = Vec::new();
+    for (case, output) in [
+        ("forged FAILED", "running 2 tests\ntest a ... helper\nFAILED\nok\ntest b ... ok\n\ntest result: ok. 2 passed; 0 failed; 0 ignored\n"),
+        ("forged duplicate FAILED line", "running 2 tests\ntest a ... ok\ntest a ... FAILED\ntest b ... ok\n\ntest result: ok. 2 passed; 0 failed; 0 ignored\n"),
+        ("forged extra test line", "running 2 tests\ntest a ... ok\ntest x ... ignored\ntest b ... ok\n\ntest result: ok. 2 passed; 0 failed; 0 ignored\n"),
+    ] {
+        let file = cargo_file(Some(0), output, &["a", "b"]);
+        let kept = cjin_outcome::cargo_failures(Some(0), output, &["a", "b"]);
+        if file.is_some() || kept != [None, None] {
+            failures.push(format!("{case}: got {file:?}, kept {kept:?}, expected None and [None, None]"));
+        }
+    }
     for (case, output, names, want, skipped_name) in rows {
         let result = cargo_file(Some(0), output, names);
         match (result, want) {
@@ -133,6 +144,10 @@ fn a_child_runs_failure_is_not_its_parents() {
         ("helper summary ends a run with no exit", None, "running 1 test\ntest a ... helper\nFAILED\ntest result: FAILED. 0 passed; 1 failed\n", None),
         ("helper summary ends a run that exited 101", Some(101), "running 1 test\ntest a ... helper\nFAILED\ntest result: FAILED. 0 passed; 1 failed\n", Some("test a ... FAILED")),
         ("glued FAILED with its summary and exit", Some(101), "running 1 test\ntest a ... helper\nFAILED\n\ntest result: FAILED. 0 passed; 1 failed\n", Some("test a ... FAILED")),
+        ("a clean FAILED with exit 134", Some(134), "running 2 tests\ntest a ... FAILED\ntest b ... ok\n\ntest result: FAILED. 1 passed; 1 failed; 0 ignored\n", None),
+        ("a clean FAILED with a signal", None, "running 2 tests\ntest a ... FAILED\ntest b ... ok\n", None),
+        ("a clean FAILED with exit 101 and 0 failed", Some(101), "running 2 tests\ntest a ... FAILED\ntest b ... ok\n\ntest result: FAILED. 1 passed; 0 failed; 0 ignored\n", None),
+        ("a clean FAILED with exit 101 and its summary", Some(101), "running 2 tests\ntest a ... FAILED\ntest b ... \n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored\n", Some("test a ... FAILED")),
     ];
     let mut failures = Vec::new();
     for (case, code, output, want) in rows {

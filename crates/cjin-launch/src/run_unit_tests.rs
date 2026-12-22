@@ -27,6 +27,10 @@ fn run_unit_saves_each_run_before_the_next_launch() {
         ("bound", 2, vec![Err(RunError::Bounded {
             message: "time".into(), kept: vec![Some(run("pass")), None],
         })], "run a,b; stop; save a:pass,b:bounded"),
+        ("no clear result, retried alone, then pass", 2, vec![Err(RunError::unknown("a")), Ok(vec![run("pass")]), Ok(vec![run("pass")])],
+            "run a,b; run a; save a:pass; run b; save b:pass"),
+        ("no clear result, retried alone, then error", 2, vec![Err(RunError::unknown("a")), Ok(vec![run("error")]), Ok(vec![run("fail")])],
+            "run a,b; run a; save a:error; run b; save b:fail"),
     ] {
         let unit: Vec<_> = cases[..count].iter().collect();
         let events = RefCell::new(Vec::new());

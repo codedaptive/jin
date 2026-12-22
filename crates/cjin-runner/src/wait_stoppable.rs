@@ -72,10 +72,6 @@ pub(crate) fn wait_on(
     end
 }
 
-pub fn wait_stoppable(child: &mut Child, until: Option<Instant>) -> Result<WaitEnd, String> {
-    crate::Family::default().wait(child, until)
-}
-
 #[cfg(test)]
 #[path = "wait_stoppable_tests.rs"]
 mod tests;

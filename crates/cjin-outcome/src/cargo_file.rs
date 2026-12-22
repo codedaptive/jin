@@ -7,7 +7,8 @@ pub fn cargo_file(code: Option<i32>, output: &str, names: &[&str]) -> Option<Vec
     let mut failures = std::collections::BTreeMap::new();
     let mut active = None;
     let mut summary = None;
-    for line in output.lines() {
+    let lines: Vec<_> = output.lines().collect();
+    for &line in &lines {
         if let Some(result) = line.strip_prefix("test result: ") {
             if summary.replace(result).is_some() { return None; }
             active = None;
@@ -27,7 +28,7 @@ pub fn cargo_file(code: Option<i32>, output: &str, names: &[&str]) -> Option<Vec
     verdicts.retain(|name, outcome| *outcome != "skipped" || names.contains(name));
     let passed = verdicts.values().filter(|&&v| v == "pass").count();
     let failed = verdicts.values().filter(|&&v| v == "fail").count();
-    if verdicts.len() != names.len() || !summary_counts(code, summary?, passed, failed)
+    if verdicts.len() != names.len() || !summary_counts(code, summary?, &lines, passed, failed)
         || failures.keys().any(|name| verdicts.get(name) != Some(&"fail")) {
         return None;
     }

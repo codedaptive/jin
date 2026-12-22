@@ -1,3 +1,4 @@
+mod cargo_clear_failed;
 mod cargo_failures;
 mod cargo_file;
 mod cargo_outcome;
@@ -10,10 +11,12 @@ mod own_failures;
 mod own_transcript;
 mod pytest_outcome;
 mod quote_len;
+mod region_statuses;
 mod running;
 mod summary_counts;
 mod test_line;
 
+pub use cargo_clear_failed::cargo_clear_failed;
 pub use cargo_failures::cargo_failures;
 pub use cargo_file::cargo_file;
 pub use cargo_outcome::cargo_outcome;

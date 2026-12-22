@@ -2,13 +2,14 @@
 use cjin_tracer::{Traced, Tracer};
 use cjin_tracer_procio::Procio;
 use std::path::Path;
+use std::ffi::OsStr;
 use std::time::Duration;
 
 fn check(tracer: &dyn Tracer, dir: &Path, input: &str, expected: &str) -> Traced {
     let path = dir.join(input);
     let args = vec!["-c".into(), r#"read -r value < "$1" && echo "$value""#.into(), "bash".into(), input.into()];
     let tools = cfg!(target_os = "macos").then(|| Path::new("/opt/homebrew/bin"));
-    let run = tracer.trace("bash", &args, dir, &[], &[], Duration::from_secs(5), tools);
+    let run = tracer.trace(OsStr::new("bash"), &args, dir, &[], &[], Duration::from_secs(5), tools);
     assert_eq!(run.code, Some(0), "{} {}", run.why, run.output);
     assert_eq!(run.output.trim(), expected);
     assert!(run.unseen.is_empty(), "{:?}", run.unseen);
@@ -53,7 +54,7 @@ fn a_live_child_does_not_change_the_exit_code() {
     for tracer in [&fake as &dyn Tracer, &Procio] {
         let args = ["-c".into(), "sleep 20 &".into()];
         let tools = cfg!(target_os = "macos").then(|| Path::new("/opt/homebrew/bin"));
-        let run = tracer.trace("bash", &args, tmp.path(), &[], &[], Duration::from_secs(5), tools);
+        let run = tracer.trace(OsStr::new("bash"), &args, tmp.path(), &[], &[], Duration::from_secs(5), tools);
         assert_eq!(run.code, Some(0));
     }
 }
@@ -73,7 +74,7 @@ fn a_successful_write_open_is_also_a_content_read() {
     }]);
     for tracer in [&fake as &dyn Tracer, &Procio] {
         let args = ["-c".into(), "echo value > output && read -r value < output".into()];
-        let run = tracer.trace("bash", &args, &dir, &[], &[], Duration::from_secs(5), cfg!(target_os = "macos").then(|| Path::new("/opt/homebrew/bin")));
+        let run = tracer.trace(OsStr::new("bash"), &args, &dir, &[], &[], Duration::from_secs(5), cfg!(target_os = "macos").then(|| Path::new("/opt/homebrew/bin")));
         assert_eq!(run.code, Some(0));
         assert!(run.writes.contains(&path), "{:?}", run.writes);
         assert!(run.reads.contains(&path));
@@ -98,7 +99,7 @@ fn process_reads_keep_a_child_separate_from_its_parent() {
     for tracer in [&fake as &dyn Tracer, &Procio] {
         let args = ["-c".into(), "read x < a; bash -c 'read y < b'; echo done".into()];
         let tools = cfg!(target_os = "macos").then(|| Path::new("/opt/homebrew/bin"));
-        let run = tracer.trace("bash", &args, &dir, &[], &[], Duration::from_secs(5), tools);
+        let run = tracer.trace(OsStr::new("bash"), &args, &dir, &[], &[], Duration::from_secs(5), tools);
         let child = run.processes.values().find(|p| p.paths.contains_key(&b)).unwrap();
         let parent = &run.processes[&child.parent];
         assert!(parent.paths.contains_key(&a) && !parent.paths.contains_key(&b));
@@ -119,7 +120,7 @@ fn only_successful_exclusive_creation_is_scratch() {
     for tracer in [&fake as &dyn Tracer, &Procio] {
         let args = ["-c".into(), "set -C; echo data > new && ! echo data > old".into()];
         let tools = cfg!(target_os = "macos").then(|| Path::new("/opt/homebrew/bin"));
-        let run = tracer.trace("bash", &args, &dir, &[], &[], Duration::from_secs(5), tools);
+        let run = tracer.trace(OsStr::new("bash"), &args, &dir, &[], &[], Duration::from_secs(5), tools);
         assert_eq!(run.code, Some(0), "{}", run.output);
         assert!(run.created.contains(&new), "{:?}", run.created);
         assert!(run.writes.contains(&new));
@@ -137,7 +138,7 @@ fn the_tmpdir_a_run_sees_is_its_own_realpath() {
     for tracer in [&fake as &dyn Tracer, &Procio] {
         let args = ["-c".into(), r#"printf '%s\n' "$TMPDIR" && cd "$TMPDIR" && pwd -P"#.into()];
         let tools = cfg!(target_os = "macos").then(|| Path::new("/opt/homebrew/bin"));
-        let run = tracer.trace("bash", &args, tmp.path(), &[], &[], Duration::from_secs(5), tools);
+        let run = tracer.trace(OsStr::new("bash"), &args, tmp.path(), &[], &[], Duration::from_secs(5), tools);
         assert_eq!(run.code, Some(0), "{}", run.output);
         let lines: Vec<_> = run.output.lines().collect();
         assert_eq!(lines.len(), 2, "{}", run.output);
@@ -155,7 +156,7 @@ fn invalid_bytes_do_not_erase_a_child_error() {
     for tracer in [&fake as &dyn Tracer, &Procio] {
         let args = ["-c".into(), r"printf '\377child.py:3: RuntimeError' >&2".into()];
         let tools = cfg!(target_os = "macos").then(|| Path::new("/opt/homebrew/bin"));
-        let run = tracer.trace("bash", &args, tmp.path(), &[], &[], Duration::from_secs(5), tools);
+        let run = tracer.trace(OsStr::new("bash"), &args, tmp.path(), &[], &[], Duration::from_secs(5), tools);
         assert_eq!(run.output, output);
     }
 }

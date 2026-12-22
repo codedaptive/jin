@@ -2,7 +2,7 @@ use super::libtest_run::LibtestRun;
 use super::libtest_runs::libtest_runs;
 use super::measured::measured;
 use super::{Cargo, TestCase};
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 
 const THREADS: &str = "--test-threads=1";
 const PATH_MAX: usize = if cfg!(target_os = "macos") { 1024 } else { 4096 };
@@ -36,7 +36,7 @@ const CHILD_ENV_HEADROOM: [usize; 15] = [
 
 impl Cargo<'_> {
     pub(super) fn plan_runs(
-        &self, case: &TestCase, names: &[&str], listed: Option<&[(String, bool)]>, program: &str, env: &[(String, String)],
+        &self, case: &TestCase, names: &[&str], listed: Option<&[(String, bool)]>, program: &OsStr, env: &[(String, String)],
     ) -> Vec<LibtestRun> {
         let fixed = fixed_size(program, env, &std::env::vars_os().collect::<Vec<_>>(), cfg!(unix));
         let file = self.test_file(case).unwrap_or_else(|_| case.file());
@@ -57,7 +57,7 @@ fn record_split(notes: &mut std::collections::BTreeSet<String>, file: &str, line
 }
 
 fn fixed_size(
-    program: &str, env: &[(String, String)], inherited: &[(OsString, OsString)], counts_env: bool,
+    program: &OsStr, env: &[(String, String)], inherited: &[(OsString, OsString)], counts_env: bool,
 ) -> usize {
     let command = measured(program.len()) + measured(THREADS.len());
     if !counts_env { return command; }

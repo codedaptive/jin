@@ -7,14 +7,14 @@ pub(super) fn list_doctests(
     workspace: &Path,
     packages: &[(String, String)],
     meta: &Value,
-    top: &Path,
+    runner: &super::Cargo,
 ) -> Result<Option<BTreeMap<String, Vec<String>>>, String> {
     let Some((lib_to_root, selected)) = libraries(packages, meta) else { return Ok(None) };
     if lib_to_root.is_empty() {
         return Ok(Some(BTreeMap::new()));
     }
     let mut command = procio::Cmd::new(cargo());
-    command.env = super::rebuild::build_env("listing-timeout")?.into_iter().map(|(k, v)| (k.into(), v.into())).collect();
+    command.env = super::rebuild::build_env(runner, "listing-timeout")?.into_iter().map(|(k, v)| (k.into(), v.into())).collect();
     if let Some(target) = meta["target_directory"].as_str() {
         command.env.push(("CARGO_TARGET_DIR".into(), target.into()));
     }
@@ -24,7 +24,7 @@ pub(super) fn list_doctests(
         command.args.extend(["-p", name].map(std::ffi::OsString::from));
     }
     command.args.extend(["--", "--list", "--format", "terse"].map(std::ffi::OsString::from));
-    command.cwd = Some(top.into());
+    command.cwd = Some(runner.ctx.evaluator.top().into());
     let ended = cjin_runner::run_bounded_merged(&command).map_err(cjin_runner::tool_fault)?;
     if !ended.status.is_some_and(|status| status.success()) {
         return Ok(None);

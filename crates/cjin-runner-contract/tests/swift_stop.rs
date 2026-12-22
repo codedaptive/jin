@@ -45,7 +45,7 @@ fn a_stopped_swift_run_launches_no_more_tests() {
     assert_eq!(after, before, "a program was launched after the stop");
     match stopped {
         Err(RunError::Bounded { message, kept }) => {
-            assert_eq!(message, cjin_runner::told_to_stop(&case.id));
+            assert_eq!(message, cjin_runner::refused_by_stop(&case.id));
             assert!(cjin_runner::ended_by_stop(&message), "{message}");
             assert_eq!(kept.len(), 1);
             assert!(kept.iter().all(Option::is_none), "{kept:?}");

@@ -1,8 +1,9 @@
 use cjin_rows::Row;
+use std::ffi::OsString;
 use std::path::PathBuf;
 
 pub struct Command {
-    pub program: String,
+    pub program: OsString,
     pub cases: usize,
     pub args: Vec<String>,
     pub cwd: PathBuf,

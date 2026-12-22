@@ -1,4 +1,4 @@
-use std::process::{Child, Command, ExitStatus};
+use std::process::{Child, ExitStatus};
 use std::time::{Duration, Instant};
 
 #[derive(Clone)]
@@ -62,16 +62,6 @@ pub fn wait_watched(child: &mut Child, family: &mut crate::Family, limit: Durati
         crate::note_run_end();
     }
     waited
-}
-
-pub fn own_group(command: &mut Command) -> &mut Command {
-    #[cfg(unix)]
-    std::os::unix::process::CommandExt::process_group(command, 0);
-    procio::seal_fds(command, true)
-}
-
-pub fn stop_tree(child: &mut Child) {
-    crate::Family::default().stop(child);
 }
 
 pub(crate) fn term_family(child: &Child, family: &mut crate::Family) {

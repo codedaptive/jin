@@ -29,7 +29,7 @@ impl Cargo<'_> {
             return Ok(meta.clone());
         }
         let manifest = workspace.join("Cargo.toml");
-        let host = super::host_triple::host_triple("listing-timeout")?;
+        let host = self.host_triple("listing-timeout")?;
         let command = format!("cargo metadata --format-version 1 --filter-platform {host} --manifest-path {}", manifest.display());
         let meta = Arc::new(super::metadata_fault::metadata_fault(
             &command,

@@ -7,11 +7,15 @@ mod kept_names_tests;
 mod kinds;
 #[cfg(test)]
 mod kinds_tests;
+mod stop_flags;
+#[cfg(test)]
+mod stop_flags_tests;
 mod test_tmp;
 #[cfg(test)]
 mod test_tmp_tests;
 
 use std::collections::BTreeSet;
+use std::ffi::OsStr;
 use cjin_tracer::{Traced, Tracer};
 use procio::{CleanRun, Cmd, Outcome, ReadKind, RunSpec};
 use std::path::Path;
@@ -21,7 +25,7 @@ pub struct Procio;
 impl Tracer for Procio {
     fn trace(
         &self,
-        program: &str,
+        program: &OsStr,
         args: &[String],
         cwd: &Path,
         keep: &[String],
@@ -34,7 +38,7 @@ impl Tracer for Procio {
 
     fn trace_quiet(
         &self,
-        program: &str,
+        program: &OsStr,
         args: &[String],
         cwd: &Path,
         keep: &[String],
@@ -63,7 +67,7 @@ impl Tracer for Procio {
         let (n, linked, tmp) = match test_tmp::test_tmp() {
             Ok(claimed) => claimed,
             Err(error) => return Traced {
-                why: format!("{program} could not start: could not make the scratch TMPDIR: {error}"),
+                why: format!("{} could not start: could not make the scratch TMPDIR: {error}", program.to_string_lossy()),
                 ..Default::default()
             },
         };
@@ -92,13 +96,14 @@ impl Tracer for Procio {
         created.insert(linked);
         let (code, why) = match &run.report.outcome {
             Outcome::Exited { code } => (Some(*code), String::new()),
+            Outcome::NotLaunched => (None, "Jin was told to stop before it started".to_string()),
             Outcome::Told => (None, "Jin was told to stop".to_string()),
             Outcome::Hung if quiet.is_some() => (None, format!("it wrote nothing for {} s", quiet.unwrap_or_default().as_secs())),
             Outcome::Hung => (None, "it stopped answering".to_string()),
             Outcome::OverLimit => (None, format!("it passed its {} s deadline", limit.as_secs())),
             Outcome::KilledByOther { signal } => (None, format!("signal {signal}")),
-            Outcome::NotInstalled => (None, format!("{program} is not installed")),
-            Outcome::CouldNotStart { reason } => (None, format!("{program} could not start: {reason}")),
+            Outcome::NotInstalled => (None, format!("{} is not installed", program.to_string_lossy())),
+            Outcome::CouldNotStart { reason } => (None, format!("{} could not start: {reason}", program.to_string_lossy())),
         };
         let unseen = run.unseen.iter().map(|u| {
             #[cfg(target_os = "macos")]
@@ -122,14 +127,13 @@ impl Tracer for Procio {
                 named.entry(name.clone()).or_default().extend(paths.iter().cloned());
             }
         }
+        let (told, refused) = stop_flags::stop_flags(&run.report.outcome);
         Traced {
-            named, programs,
-            code,
+            named, programs, code, told, refused,
             signal: match run.report.outcome {
                 Outcome::KilledByOther { signal } => Some(signal),
                 _ => None,
             },
-            told: matches!(run.report.outcome, Outcome::Told),
             over_limit: matches!(run.report.outcome, Outcome::OverLimit),
             quiet: quiet.is_some() && matches!(run.report.outcome, Outcome::Hung),
             why,

@@ -39,7 +39,7 @@ impl Swift<'_> {
         rows.extend(ctx.config.caller_env.iter().map(|var| ctx.evaluator.now(ENV, var)));
         let started = Instant::now();
         if cjin_runner::stop_requested() {
-            return Err(RunError::Bounded { message: cjin_runner::told_to_stop(&case.id), kept: vec![None; cases.len()] });
+            return Err(RunError::Bounded { message: cjin_runner::refused_by_stop(&case.id), kept: vec![None; cases.len()] });
         }
         let (mut child, mut family) = cjin_runner::held_spawn(procio::command_for(&cmd, None, &[], false)
             .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()))

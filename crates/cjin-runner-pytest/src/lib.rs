@@ -13,6 +13,7 @@ use collection::collection;
 use failed::Failed;
 use holding_root::holding_root;
 use cjin_cases::{RunnerConfig, TestCase, TestKind};
+use std::ffi::OsStr;
 use cjin_execution::{begin, execute, Command, Execution};
 mod node_selection;
 mod scans;
@@ -59,8 +60,11 @@ impl Runner for Pytest<'_> {
         let carried: Vec<_> = ctx.config.caller_env.iter()
             .map(|key| ctx.evaluator.now(cjin_rows::ENV, key)).collect();
         let (limit, bounded) = cjin_runner::build_limit();
-        let mut run = ctx.tracer.trace(&python, &args, ctx.evaluator.top(),
+        let mut run = ctx.tracer.trace(OsStr::new(&python), &args, ctx.evaluator.top(),
             &session::inherited(&ctx.config.caller_env, true), &env, limit, ctx.tools);
+        if run.refused {
+            return Err(cjin_runner::refused_by_stop(&format!("Listing {root}")).into());
+        }
         if cjin_runner::stop_requested() {
             return Err(cjin_runner::told_to_stop(&format!("Listing {root}")).into());
         }

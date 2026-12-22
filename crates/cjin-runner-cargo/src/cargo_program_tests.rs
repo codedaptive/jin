@@ -8,7 +8,7 @@ fn cargo_override_then_home_then_path() {
     let unix = "/u/bob/.cargo/bin/cargo";
     let custom = "/opt/cargo/bin/cargo";
     let profile = r"C:\Users\bob\.cargo\bin\cargo.exe";
-    let mut rows: Vec<(bool, Option<OsString>, &str, &str, Option<&str>, bool, String)> = vec![
+    let mut rows: Vec<(bool, Option<OsString>, &str, &str, Option<&str>, bool, OsString)> = vec![
         (false, Some("/custom".into()), "HOME", "/u/bob", None, true, "/custom".into()),
         (true, Some(r"D:\custom.exe".into()), "USERPROFILE", r"C:\Users\bob", None, true, r"D:\custom.exe".into()),
         (false, None, "HOME", "/u/bob", Some(unix), true, unix.into()),
@@ -20,7 +20,7 @@ fn cargo_override_then_home_then_path() {
     #[cfg(unix)]
     {
         use std::os::unix::ffi::OsStringExt;
-        rows.push((false, Some(OsString::from_vec(b"/opt/\xffbin/cargo".to_vec())), "HOME", "/u/bob", None, true, "/opt/\u{FFFD}bin/cargo".into()));
+        rows.push((false, Some(OsString::from_vec(b"/opt/\xffbin/cargo".to_vec())), "HOME", "/u/bob", None, true, OsString::from_vec(b"/opt/\xffbin/cargo".to_vec())));
     }
     for (windows, cargo, key, value, candidate, exists, expected) in rows {
         let checked = RefCell::new(Vec::new());

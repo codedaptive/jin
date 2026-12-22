@@ -1,18 +1,17 @@
-//! Select one listed rustdoc example before launching it.
-
-use super::{cargo, run_cargo::run_cargo, CargoBuild};
+use super::{cargo, run_cargo::run_cargo, Cargo, CargoBuild};
 use std::path::Path;
 
 impl CargoBuild {
-    pub(super) fn doc_names(&self, top: &Path, root: &str) -> Result<Vec<String>, String> {
+    pub(super) fn doc_names(&self, runner: &Cargo, root: &str) -> Result<Vec<String>, String> {
         if let Some(names) = &self.doctests {
             return Ok(names.clone());
         }
+        let top = runner.ctx.evaluator.top();
         let manifest = top.join(root).join("Cargo.toml");
         let out = run_cargo(
             &["test", "--doc", "--manifest-path", &manifest.to_string_lossy(), "--", "--list", "--format", "terse"],
             top,
-            &[("CARGO_TARGET_DIR".into(), self.target_dir.display().to_string())],
+            &environment(runner, self, "listing-timeout")?,
             "listing-timeout",
         )?;
         Ok(out.lines().filter_map(|l| l.strip_suffix(": test")).map(String::from).collect())
@@ -42,8 +41,8 @@ pub(super) fn selector(names: &[String], name: &str) -> Result<Vec<String>, Stri
     Err(format!("rustdoc cannot select {name} alone"))
 }
 
-pub(super) fn environment(build: &CargoBuild) -> Result<Vec<(String, String)>, String> {
-    let mut env = super::rebuild::build_env("build-timeout")?;
+pub(super) fn environment(runner: &Cargo, build: &CargoBuild, reason: &str) -> Result<Vec<(String, String)>, String> {
+    let mut env = super::rebuild::build_env(runner, reason)?;
     env.push(("CARGO_TARGET_DIR".into(), build.target_dir.display().to_string()));
     Ok(env)
 }

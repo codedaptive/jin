@@ -82,7 +82,7 @@ struct Builds<'a> {
 }
 
 impl cjin_tracer::Tracer for Builds<'_> {
-    fn trace(&self, program: &str, args: &[String], cwd: &Path, keep: &[String], env: &[(String, String)],
+    fn trace(&self, program: &std::ffi::OsStr, args: &[String], cwd: &Path, keep: &[String], env: &[(String, String)],
         limit: std::time::Duration, tools: Option<&Path>) -> cjin_tracer::Traced {
         let trace = self.tracer.trace(program, args, cwd, keep, env, limit, tools);
         if args.first().is_some_and(|arg| arg == "build") {
