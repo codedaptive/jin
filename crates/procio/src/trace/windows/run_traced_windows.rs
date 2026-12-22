@@ -37,11 +37,10 @@ pub(crate) fn run_traced_windows(spec: &RunSpec, clean: &CleanRun) -> Measured<T
     let library: Vec<u16> = library.as_os_str().encode_wide().chain([0]).collect();
     let mut root = None;
     let mut joined = Vec::new();
-    let mut leftovers = Vec::new();
     let mut watch_unseen = Vec::new();
     let Measured { run: report, other_load } = run_clean_watched(spec, clean, |spec, child, start| {
         root = Some(child.id());
-        watch_traced(spec, child, start, &library, &mut joined, &mut watch_unseen, &mut leftovers)
+        watch_traced(spec, child, start, &library, &mut joined, &mut watch_unseen)
     });
     let reports = read_reports(&folder.join("reports"));
     remove(&folder);

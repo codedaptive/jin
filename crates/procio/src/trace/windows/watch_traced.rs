@@ -27,15 +27,6 @@ use crate::windows::watch_job::watch_job;
 /// never the run stopped.
 const INJECT_WAIT_MS: u32 = 10_000;
 
-/// Puts `child`, started suspended by `spawn_logged`, in a new kill-on-close job (`Job::assign`); a job that cannot
-/// be made or joined kills the child and is `CouldNotStart` naming the error, as `watch_run` does. Then associates a
-/// completion port with the job (`NewProcessPort::attach`); a port that cannot be had pushes one `Unseen` naming the
-/// run's program as `TracerCannotStart` to `unseen`, and the run goes on. Then loads `library` (the NUL-terminated
-/// UTF-16 path of the tracer's library) into `child`, waiting at most `INJECT_WAIT_MS`; whatever came of that, the
-/// run goes on, since a process the library is not in writes no report and is named by `collect_trace`. Then resumes
-/// `child`'s threads (an error kills the child and is `CouldNotStart` as above) and watches the run as `watch_job`
-/// does. On each tick, and once after the run, each process the port says joined the job is pushed to `joined` with
-/// its program (`process_image`, `None` when it has already gone). Returns as `watch_run` does.
 pub(crate) fn watch_traced(
     spec: &RunSpec,
     child: &mut Child,
@@ -43,7 +34,6 @@ pub(crate) fn watch_traced(
     library: &[u16],
     joined: &mut Vec<(u32, Option<PathBuf>)>,
     unseen: &mut Vec<Unseen>,
-    leftovers: &mut Vec<u32>,
 ) -> (Outcome, Option<Duration>) {
     let job = match Job::assign(child) {
         Ok(job) => job,
@@ -68,7 +58,7 @@ pub(crate) fn watch_traced(
             joined.extend(port.drain().into_iter().map(|pid| (pid, process_image(pid))));
         }
     };
-    let watched = watch_job(spec, child, &job, start, &mut drain, leftovers);
+    let watched = watch_job(spec, child, &job, start, &mut drain);
     drain();
     watched
 }

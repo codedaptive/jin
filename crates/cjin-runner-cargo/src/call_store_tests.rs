@@ -51,15 +51,20 @@ impl BuildReads for Store {
 
 #[test]
 fn missing() {
-    for (case, input, expected, calls) in [
-        ("value", Ok(7), Some(7), 1),
-        ("plain error", Err("read failed".into()), None, 1),
-        ("unusable", Err(Unusable::new("deadline").to_string()), None, 0),
+    let refusal = format!("store: {}", cjin_store::ReadOnlyRefusal::new("save_build_reads"));
+    for (case, input, expected, held, unusable, calls) in [
+        ("value", Ok(7), Some(7), None, false, 2),
+        ("plain error", Err("read failed".into()), None, None, false, 2),
+        ("refusal", Err(refusal.clone()), None, Some(refusal), false, 2),
+        ("unusable", Err(Unusable::new("deadline").to_string()), None, None, true, 0),
     ] {
         let call = CallStore::default();
         let store = Store::new(Reply::Data);
         assert_eq!(call.missing(input), expected, "{case}");
+        assert_eq!(call.unusable.load(Ordering::Acquire), unusable, "{case}");
         call.programs(&store, "test");
+        call.save_build_reads(&store, "unit", "artifact", &[]);
+        assert_eq!(call.refusal(), held, "{case}");
         assert_eq!(store.calls.get(), calls, "{case}");
     }
 }
@@ -117,6 +122,27 @@ fn save_build_reads() {
             Some(vec![Row::new("wt", "new.rs", "new-hash")]), "{case}");
         assert_eq!(call.held_readers("unit", "artifact"), None, "{case}");
         assert_eq!(store.calls.get(), 1, "{case}: read from memory");
+    }
+}
+
+#[test]
+fn read_only() {
+    for case in ["save_build_reads", "learn"] {
+        let call = CallStore { read_only: true, ..Default::default() };
+        let store = Store::new(Reply::Data);
+        if case == "save_build_reads" {
+            call.save_build_reads(&store, "unit", "artifact", &[Row::new("wt", "local.rs", "local-hash")]);
+            assert_eq!(store.calls.get(), 0, "{case}: save");
+            assert_eq!(call.build_reads(&store, "unit", "artifact"),
+                Some(vec![Row::new("wt", "local.rs", "local-hash")]), "{case}");
+            assert_eq!(store.calls.get(), 0, "{case}: read from memory");
+        } else {
+            call.learn(&store, "one", &BTreeSet::from(["app/bin/tool".into()]));
+            assert!(store.learned.borrow().is_empty(), "{case}");
+            assert_eq!(store.calls.get(), 0, "{case}");
+            assert_eq!(call.programs(&store, "one"), BTreeSet::from(["app/bin/tool".into(), "store/tool".into()]), "{case}");
+            assert_eq!(store.calls.get(), 1, "{case}: read programs");
+        }
     }
 }
 

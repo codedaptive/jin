@@ -37,6 +37,11 @@ impl Cargo<'_> {
     }
 
     pub(super) fn build_workspace(&self, workspace: &std::path::Path, wanted: &[String], reason: &str) -> Result<(), String> {
+        if self.store.read_only {
+            return Err(cjin_cases::ToolFault::internal().error(&format!(
+                "{}: a read-only Cargo builds nothing (--plan and proven build nothing)", wanted.join(", ")
+            )));
+        }
         let mut meta = self.workspace_meta(&wanted[0])?;
         meta = self.hold_target(&wanted[0], meta)?;
         if self.reads.is_some() {

@@ -88,7 +88,8 @@ impl Artifacts {
                 let target = self.targets.iter().find(|dir| {
                     (file.starts_with(dir) && !evaluator.private(&file)) || (path.starts_with(dir) && !evaluator.private(&path))
                 });
-                if !private_bin && target.is_none() {
+                let candidate = self.candidates.get(&file).filter(|_| !writes.contains(&file));
+                if candidate.is_none() && !private_bin && target.is_none() {
                     continue;
                 }
                 trace.reads.remove(&path);
@@ -96,7 +97,7 @@ impl Artifacts {
                 if !program && target.is_some_and(|dir| super::doctest::bookkeeping(self, &trace, &launched, dir, &path, &file)) {
                     continue;
                 }
-                if let Some(candidate) = self.candidates.get(&file).filter(|_| !writes.contains(&file)) {
+                if let Some(candidate) = candidate {
                     learned.insert(candidate.clone());
                     continue;
                 }

@@ -4,6 +4,43 @@ use crate::Target;
 use cjin_ting::{Declaration, NotReady, NotYetWhy, Passage, Reach, TestFile, Ting, TingError};
 use std::cell::RefCell;
 use std::collections::BTreeMap;
+use std::sync::Mutex;
+
+struct BareName(Vec<&'static str>);
+
+impl Ting for BareName {
+    fn test_files(&self) -> Result<Vec<TestFile>, TingError> { unreachable!() }
+    fn reach(&self, _: &[String]) -> Result<Reach, TingError> { unreachable!() }
+    fn passage(&self, _: &str, _: &[String]) -> Result<Passage, TingError> { unreachable!() }
+    fn declared_all(&self, names: &[String], under: &str) -> Result<BTreeMap<String, Vec<Declaration>>, TingError> {
+        assert_eq!(names, ["explicitFirst"]);
+        assert_eq!(under, "Tests/V");
+        Ok([("explicitFirst".into(), self.0.iter().map(|&path| Declaration {
+            path: path.into(), qualified: "explicitFirst".into(),
+        }).collect())].into())
+    }
+}
+
+#[test]
+fn place_listed_keeps_a_unique_source_for_a_bare_declaration() {
+    let level = "Tests/V/Level.swift";
+    let passage = "Tests/V/Passage.swift";
+    let target = Target {
+        name: "V".into(), module: "V".into(), test: true, folder: "Tests/V".into(),
+        files: vec![level.into(), "Tests/V/Other.swift".into(), passage.into()], ..Target::default()
+    };
+    let ours = [("V.PassageTests/explicitFirst()", &target)];
+    let id = "r:Tests/V/::V.PassageTests/explicitFirst()";
+    for (paths, expected) in [
+        (vec![passage], vec![passage.to_string()]),
+        (vec![level, passage], target.files.clone()),
+        (vec![], target.files.clone()),
+    ] {
+        let (tests, holders, _) = place_listed(Some(&BareName(paths)), "r", "Tests", std::slice::from_ref(&target), &ours, &Mutex::default());
+        assert_eq!(tests, [id]);
+        assert_eq!(holders, BTreeMap::from([(id.to_string(), expected)]));
+    }
+}
 
 struct Recording {
     failure: Option<(&'static str, TingError)>,
@@ -45,11 +82,11 @@ fn place_listed_keeps_first_ting_error_and_lists_unanswered_targets_whole() {
         TingError::Other("bad reply".into()),
     ] {
         let ting = Recording { failure: Some(("Tests/A", error.clone())), asked: RefCell::default() };
-        let result = place_listed(Some(&ting), "r", "Tests", &targets, &ours);
+        let result = place_listed(Some(&ting), "r", "Tests", &targets, &ours, &Mutex::default());
         assert_eq!(result, (whole.map(String::from).to_vec(), holders.clone(), Some(error.clone())), "{error:?}");
         assert_eq!(ting.asked.into_inner(), ["Tests/A"], "{error:?}");
     }
-    let (tests, found, failed) = place_listed(None, "r", "Tests", &targets, &ours);
+    let (tests, found, failed) = place_listed(None, "r", "Tests", &targets, &ours, &Mutex::default());
     assert_eq!(tests, whole);
     assert_eq!(found, holders);
     assert_eq!(failed, None);
@@ -58,10 +95,30 @@ fn place_listed_keeps_first_ting_error_and_lists_unanswered_targets_whole() {
         (None, placed, BTreeMap::new()),
     ] {
         let ting = Recording { failure: error.clone().map(|e| ("Tests/B", e)), asked: RefCell::default() };
-        let (tests, found, failed) = place_listed(Some(&ting), "r", "Tests", &targets, &ours);
+        let (tests, found, failed) = place_listed(Some(&ting), "r", "Tests", &targets, &ours, &Mutex::default());
         assert_eq!(tests, expected, "{error:?}");
         assert_eq!(found, expected_holders, "{error:?}");
         assert_eq!(failed, error);
         assert_eq!(ting.asked.into_inner(), ["Tests/A", "Tests/B"]);
+    }
+    for (failure, asked) in [
+        (None, vec!["Tests/A", "Tests/B"]),
+        (Some(("Tests/B", TingError::NotFound)), vec!["Tests/A", "Tests/B", "Tests/B"]),
+    ] {
+        let memo = Mutex::default();
+        let mut ting = Recording { failure, asked: RefCell::default() };
+        let (tests, _, failed) = place_listed(Some(&ting), "r", "Tests", &targets, &ours, &memo);
+        if ting.failure.take().is_some() {
+            assert_eq!(failed, Some(TingError::NotFound));
+            assert_eq!(tests, [placed[0], whole[1]]);
+        } else {
+            assert_eq!(failed, None);
+            assert_eq!(tests, placed);
+        }
+        let (tests, found, failed) = place_listed(Some(&ting), "r", "Tests/B", &targets, &ours, &memo);
+        assert_eq!(tests, [placed[1]]);
+        assert!(found.is_empty());
+        assert_eq!(failed, None);
+        assert_eq!(ting.asked.into_inner(), asked);
     }
 }

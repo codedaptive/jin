@@ -46,14 +46,13 @@ pub(crate) fn run_traced_macos(spec: &RunSpec, clean: &CleanRun) -> Measured<Tra
     let requested = std::env::var_os("JIN_TRACE_DIR").is_some()
         && !value("JIN_TOOLS").is_some_and(|path| !path.is_empty());
     traced.cmd.env.extend(trace_env(&folder.join(LIBRARY), &reports, existing.as_deref()));
-    let mut leftovers = Vec::new();
     let since = SystemTime::now();
     let Measured { run: report, other_load } = run_clean_watched(&traced, clean, |spec, child, start| {
         let detached = || {
             let (records, _) = read_reports(&reports, false);
             super::detached::detached(&reports, &records, since)
         };
-        watch_run(spec, child, start, &detached, &mut leftovers)
+        watch_run(spec, child, start, &detached)
     });
     let root = match report.outcome {
         Outcome::NotInstalled | Outcome::CouldNotStart { .. } => None,

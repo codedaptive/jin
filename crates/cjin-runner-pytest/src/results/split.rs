@@ -32,7 +32,7 @@ pub(crate) fn split(cases: &[&TestCase], mut reports: Reports, code: Option<i32>
     let input_gap = run.gap(reports.values_mut().map(|r| &mut r.3));
     let overhead = (run.duration_ms - reports.values().map(|r| r.2).sum::<i64>()).max(0) / cases.len() as i64;
     Ok(asked.iter().filter_map(|node| reports.remove(*node)).map(|(outcome, output, duration, _)| {
-        let why = if outcome == "error" { output.clone() } else { String::new() };
+        let why = if outcome == "error" { super::error_why(&output) } else { String::new() };
         let mut test = TestRun { reason: Some(Reason::Reported), outcome, output, why, duration_ms: overhead + duration, input_gap, ..run.clone() };
         cjin_runner::past_limit(&mut test, duration);
         test
@@ -43,7 +43,7 @@ fn stopped(cases: &[&TestCase], asked: &[&str], mut reports: Reports, run: &Test
     let input_gap = run.gap(reports.values_mut().map(|r| &mut r.3));
     let kept: Vec<Option<TestRun>> = asked.iter().map(|node| {
         let (outcome, output, duration, _) = reports.remove(*node)?;
-        let why = if outcome == "error" { output.clone() } else { String::new() };
+        let why = if outcome == "error" { super::error_why(&output) } else { String::new() };
         let mut test = TestRun { reason: Some(Reason::Reported), outcome, output, why, duration_ms: duration, input_gap, ..run.clone() };
         cjin_runner::past_limit(&mut test, duration);
         Some(test)
@@ -82,7 +82,7 @@ fn single(
         (said, ran) if said == ran => TestRun { reason: Some(Reason::Reported), ..run },
         ("skipped", "pass" | "error") => TestRun { reason: Some(Reason::Reported), outcome, why: String::new(), ..run },
         ("fail", _) => TestRun { reason: Some(Reason::Reported), outcome, output, why: String::new(), ..run },
-        ("error", _) => TestRun { reason: Some(Reason::Reported), outcome, why: output.clone(), output, ..run },
+        ("error", _) => TestRun { reason: Some(Reason::Reported), outcome, why: super::error_why(&output), output, ..run },
         (_, "error") => TestRun { reason: Some(Reason::Unclear), ..run },
         (said, ran) => TestRun {
             reason: Some(Reason::Unclear), outcome: "error".into(),
@@ -96,7 +96,7 @@ fn reported(cases: &[&TestCase], reports: &Reports, run: &TestRun) -> Option<Run
     let kept: Vec<Option<TestRun>> = cases.iter().map(|case| {
         let TestKind::Pytest { node } = &case.kind else { return None };
         let (outcome, output, duration, _) = reports.get(node).filter(|r| matches!(r.0.as_str(), "fail" | "error"))?;
-        let why = if outcome == "error" { output.clone() } else { String::new() };
+        let why = if outcome == "error" { super::error_why(output) } else { String::new() };
         Some(TestRun { reason: Some(Reason::Reported), outcome: outcome.clone(), output: output.clone(), why, duration_ms: *duration, input_gap: 0, ..run.clone() })
     }).collect();
     kept.iter().any(Option::is_some).then_some(RunError::Partial(kept))

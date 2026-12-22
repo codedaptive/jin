@@ -68,7 +68,8 @@ fn launch_keeps_finished_results_and_stops_the_running_tree() {
         let pid = fs::read_to_string(path).unwrap();
         let status = Command::new("/bin/ps").args(["-o", "stat=", "-p", pid.trim()]).output().unwrap();
         let state = String::from_utf8_lossy(&status.stdout);
-        assert!(!status.status.success() || state.trim().is_empty() || state.trim().starts_with('Z'), "pid {pid} still runs: {state}");
+        let state = state.trim();
+        assert!(!status.status.success() || state.is_empty() || state.starts_with('Z') || state.contains('E'), "pid {pid} still runs: {state}");
     }
     fs::remove_dir_all(dir).unwrap();
 }

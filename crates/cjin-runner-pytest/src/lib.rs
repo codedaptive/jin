@@ -1,5 +1,9 @@
 mod collected;
 mod listing_reads;
+mod listing_failed;
+#[cfg(test)]
+mod listing_failed_tests;
+use listing_failed::listing_failed;
 mod failed;
 mod nodes;
 mod notes;
@@ -68,6 +72,10 @@ impl Runner for Pytest<'_> {
         if cjin_runner::stop_requested() {
             return Err(cjin_runner::told_to_stop(&format!("Listing {root}")).into());
         }
+        if run.not_installed {
+            let command = format!("{python} --collect-only {target}");
+            return Err(ListingError::Fatal(cjin_runner::tool_fault_lines(&python, &command, "not installed", "tool-missing")));
+        }
         if run.over_limit && bounded {
             return Err(cjin_runner::stopped_text(&format!("Listing {root}"), limit, true, "listing-timeout").into());
         }
@@ -88,10 +96,7 @@ impl Runner for Pytest<'_> {
         }
         let uncollected = reports.map_err(|error| {
             let message = match error {
-                Failed::Exit => {
-                    let tail: Vec<_> = run.output.lines().rev().take(20).collect();
-                    format!("Listing {root} failed ({}):\n{}", run.why, tail.into_iter().rev().collect::<Vec<_>>().join("\n"))
-                }
+                Failed::Exit => listing_failed(root, run.code, &run.why, &run.output),
                 Failed::Incomplete => format!("incomplete pytest listing for {root}."),
             };
             pending(message)

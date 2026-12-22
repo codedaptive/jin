@@ -3,7 +3,7 @@ use crate::outcome::Left;
 use cjin_cases::{TestCase, TestKind, ToolFault};
 use cjin_report::Report;
 use cjin_runner::{told_to_stop, Reason, RunError, TestRun};
-use std::sync::OnceLock;
+use crate::Latch;
 use store_memory::Memory;
 
 fn take_pending_records_recognized_tool_faults(fault: &str, expected: Vec<ToolFault>) {
@@ -11,12 +11,12 @@ fn take_pending_records_recognized_tool_faults(fault: &str, expected: Vec<ToolFa
     let mut report = Report::default();
     let mut left = Left::default();
     let db = Memory::default();
-    let unusable = OnceLock::new();
+    let latch = Latch::default();
     let error = RunError::Pending {
         message: "not run".into(), fault: Some(fault.into()), tracer_fault: false,
         tree_changed: false, retry_on_change: None, reads: Vec::new(),
     };
-    let result = left.take(&db, &case, &[], Some(Err(error)), &mut report, &unusable);
+    let result = left.take(&db, &case, &[], Some(Err(error)), &mut report, &latch);
     assert_eq!(result, Ok(None));
     assert!(left.result.is_ok());
     assert_eq!(report.pending.len(), 1);
@@ -70,9 +70,9 @@ fn take_distinguishes_missing_ambiguous_and_gone_results() {
         let mut report = Report::default();
         let mut left = Left::default();
         let db = Memory::default();
-        let unusable = OnceLock::new();
+        let latch = Latch::default();
         for _ in 0..2 {
-            let result = left.take(&db, &case, &[], Some(Err(error.clone())), &mut report, &unusable).unwrap();
+            let result = left.take(&db, &case, &[], Some(Err(error.clone())), &mut report, &latch).unwrap();
             assert!(report.pending.is_empty(), "{error:?}");
             assert_eq!(report.findings, findings, "{error:?}");
             assert_eq!(result, expected, "{error:?}");
@@ -88,7 +88,7 @@ fn take_faults_a_missing_file_and_stores_nothing() {
     let case = TestCase { id: "p:t".into(), runner: "p".into(), kind: TestKind::Pytest { node: "t.py".into() } };
     let mut report = Report { findings: vec!["existing".into()], ..Report::default() };
     let error = RunError::FileNotFound { file: "t.py".into(), message: "t.py not found".into() };
-    let result = Left::default().take(&db, &case, &[], Some(Err(error)), &mut report, &OnceLock::new());
+    let result = Left::default().take(&db, &case, &[], Some(Err(error)), &mut report, &Latch::default());
     assert_eq!(result, Ok(None));
     assert_eq!(report.pending, vec![(case, vec!["t.py not found".into()])]);
     assert_eq!(report.findings, ["existing", "t.py not found"]);
@@ -111,7 +111,7 @@ fn take_counts_a_run_ended_by_a_stop_and_keeps_no_result() {
     ] {
         let mut left = Left { told: if told { || true } else { || false }, ..Left::default() };
         let mut report = Report::default();
-        let taken = left.take(&Memory::default(), &case, &[], Some(Err(error)), &mut report, &OnceLock::new());
+        let taken = left.take(&Memory::default(), &case, &[], Some(Err(error)), &mut report, &Latch::default());
         assert_eq!(taken.is_err(), failed, "{label}");
         assert!(matches!(taken, Ok(None) | Err(())), "{label}");
         assert_eq!(left.stopped, ended, "{label}");

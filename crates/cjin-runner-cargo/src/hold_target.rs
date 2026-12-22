@@ -27,6 +27,10 @@ impl Cargo<'_> {
         let mut marker = tempfile::NamedTempFile::new_in(&dir).map_err(|e| e.to_string())?;
         writeln!(marker, "{}", top.display()).map_err(|e| e.to_string())?;
         marker.persist(dir.join(".cjin-folder")).map_err(|e| e.to_string())?;
+        if let Some(target) = meta["target_directory"].as_str() {
+            self.product_target.lock().unwrap_or_else(|e| e.into_inner())
+                .entry(workspace.clone()).or_insert_with(|| target.into());
+        }
         let mut held = (*meta).clone();
         held["target_directory"] = serde_json::Value::from(dir.to_string_lossy().as_ref());
         let held = std::sync::Arc::new(held);

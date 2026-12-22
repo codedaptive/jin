@@ -33,9 +33,17 @@ impl BuildReads for Store {
 }
 
 pub(crate) fn with_reads<T>(reply: Result<Option<Vec<Row>>, String>, check: impl FnOnce(&Cargo) -> T) -> T {
+    with_store(reply, |cargo| check(&cargo))
+}
+
+pub(crate) fn with_read_only_reads<T>(reply: Result<Option<Vec<Row>>, String>, check: impl FnOnce(&Cargo) -> T) -> T {
+    with_store(reply, |cargo| check(&cargo.read_only()))
+}
+
+fn with_store<T>(reply: Result<Option<Vec<Row>>, String>, check: impl FnOnce(Cargo) -> T) -> T {
     let ctx = Execution {
         config: &JinConfig::default(), tracked: &BTreeSet::new(), evaluator: &Files,
         state: Path::new("/tmp"), tracer: &tracer_fake::Fake::new([]), tools: None, events: None,
     };
-    check(&Cargo::new(ctx).with_build_reads(&Store(reply)))
+    check(Cargo::new(ctx).with_build_reads(&Store(reply)))
 }

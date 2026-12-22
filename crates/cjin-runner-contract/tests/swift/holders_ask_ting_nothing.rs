@@ -9,7 +9,7 @@ struct NoTing;
 
 impl Ting for NoTing {
     fn ready(&self) -> Result<(), NotReady> { panic!("Ting was asked") }
-    fn check_fresh(&self) -> Result<(), TingError> { panic!("Ting was asked") }
+    fn check_fresh(&self, _: &std::collections::BTreeSet<String>) -> Result<(), TingError> { panic!("Ting was asked") }
     fn test_files(&self) -> Result<Vec<TestFile>, TingError> { panic!("Ting was asked") }
     fn reach(&self, _: &[String]) -> Result<Reach, TingError> { panic!("Ting was asked") }
     fn passage(&self, _: &str, _: &[String]) -> Result<Passage, TingError> { panic!("Ting was asked") }

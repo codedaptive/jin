@@ -6,9 +6,13 @@ pub(crate) fn early(cases: &[&TestCase], early: &Reports) -> Option<RunError> {
     let kept: Vec<Option<TestRun>> = cases.iter().map(|case| {
         let TestKind::Pytest { node } = &case.kind else { return None };
         let (outcome, output, duration, _) = early.get(node)?;
-        let why = if outcome == "error" { output.clone() } else { String::new() };
+        let why = if outcome == "error" { super::error_why(output) } else { String::new() };
         Some(TestRun { leftovers: Vec::new(), reason: Some(Reason::Reported), input_gap: 0, outcome: outcome.clone(), why, output: output.clone(), duration_ms: *duration,
             rows: Vec::new(), group: None, untracked: Vec::new() })
     }).collect();
     kept.iter().any(Option::is_some).then_some(RunError::Partial(kept))
 }
+
+#[cfg(test)]
+#[path = "early_tests.rs"]
+mod tests;

@@ -65,7 +65,6 @@ fn traced(spec: &RunSpec, clean: &CleanRun) -> Measured<TracedRun> {
     let mut read = BTreeSet::new();
     let mut kinds = std::collections::BTreeMap::new();
     let mut unseen = Vec::new();
-    let mut leftovers = Vec::new();
     let home = if clean.scratch_home {
         match make_scratch_home() {
             Ok(home) => Some(home),
@@ -85,12 +84,12 @@ fn traced(spec: &RunSpec, clean: &CleanRun) -> Measured<TracedRun> {
         Err(outcome) => (outcome, None),
         Ok(TracedStart::Forbidden(mut child)) => {
             unseen.push(untraced(UnseenWhy::TraceForbidden));
-            watch_run(spec, &mut child, start, &|| vec![], &mut leftovers)
+            watch_run(spec, &mut child, start, &|| vec![])
         }
         Ok(TracedStart::Traced(mut child)) => match Tracer::start(child.id() as i32) {
             Some(mut tracer) => {
                 tracer.named_reads = spec.cmd.env.iter().any(|(key, value)| key == "JIN_NAMED_READS" && value == "1");
-                let watched = watch_traced(spec, &mut tracer, start, &mut leftovers);
+                let watched = watch_traced(spec, &mut tracer, start);
                 processes = tracer.processes;
                 read = tracer.read;
                 kinds = tracer.kinds;
@@ -99,7 +98,7 @@ fn traced(spec: &RunSpec, clean: &CleanRun) -> Measured<TracedRun> {
             }
             None => {
                 unseen.push(untraced(UnseenWhy::TracerCannotStart));
-                watch_run(spec, &mut child, start, &|| vec![], &mut leftovers)
+                watch_run(spec, &mut child, start, &|| vec![])
             }
         },
     };

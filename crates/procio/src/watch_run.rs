@@ -16,7 +16,6 @@ pub(crate) fn watch_run(
     child: &mut Child,
     start: Instant,
     traced: &dyn Fn() -> Vec<u32>,
-    leftovers: &mut Vec<u32>,
 ) -> (Outcome, Option<Duration>) {
     let program = spec.cmd.program.to_string_lossy();
     let root = child.id();
@@ -28,7 +27,7 @@ pub(crate) fn watch_run(
         match rows.as_deref().map(|r| RootState::of(r, root)) {
             Some(RootState::Ended) => {
                 ended_after_stop = crate::stop_requested();
-                break (stop_tree(child, spec, rows.as_deref(), traced, leftovers), None);
+                break (stop_tree(child, spec, rows.as_deref(), traced), None);
             }
             Some(RootState::Running) => {}
             _ => {
@@ -38,7 +37,7 @@ pub(crate) fn watch_run(
                 let ended = None;
                 if ended == Some(true) {
                     ended_after_stop = crate::stop_requested();
-                    break (stop_tree(child, spec, Some(&[]), traced, leftovers), None);
+                    break (stop_tree(child, spec, Some(&[]), traced), None);
                 }
                 if ended.is_none() {
                     if let Some(status) = child.try_wait().transpose() {
@@ -51,7 +50,7 @@ pub(crate) fn watch_run(
         let (cause, _) = tick.sample(spec, &program, root, rows, read_from, start);
         if let Some(cause) = cause {
             ended_after_stop = crate::stop_requested();
-            break (stop_tree(child, spec, None, traced, &mut Vec::new()), Some(cause));
+            break (stop_tree(child, spec, None, traced), Some(cause));
         }
         thread::sleep(spec.tick);
     };

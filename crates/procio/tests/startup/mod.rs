@@ -64,15 +64,48 @@ fn a_child_without_a_start_record_loses_the_trace() {
     assert!(run.unseen.iter().any(|u| u.program == env::current_exe().unwrap() && u.why == UnseenWhy::ReadLost));
 }
 
-/// Remove the child's report from this trace only after the child exits.
 pub(super) fn missing_child() {
-    let mut child = Command::new(env::current_exe().unwrap())
-        .args(HELPER_ARGS)
-        .env("JIN_TRACE_HELPER_ROLE", "done")
-        .spawn()
-        .unwrap();
-    assert!(child.wait().unwrap().success());
-    fs::remove_file(reports().join(child.id().to_string())).unwrap();
+    let mut pids = Vec::new();
+    for _ in 0..5 {
+        let mut child = Command::new(env::current_exe().unwrap())
+            .args(HELPER_ARGS)
+            .env("JIN_TRACE_HELPER_ROLE", "done")
+            .spawn()
+            .unwrap();
+        assert!(child.wait().unwrap().success());
+        let report = match fs::read(reports().join(std::process::id().to_string())) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+            result => result.unwrap(),
+        };
+        if holds_no_start(&report, child.id()) {
+            pids.push(child.id());
+            continue;
+        }
+        fs::remove_file(reports().join(child.id().to_string())).unwrap();
+        return;
+    }
+    panic!("Every try's child got a no-start record from the 100 ms start wait: {pids:?}");
+}
+
+fn holds_no_start(mut report: &[u8], pid: u32) -> bool {
+    let target = format!("{pid}\0");
+    while let Some((&kind, fields)) = report.split_first() {
+        let count = match kind {
+            b'S' | b'R' | b'C' | b'W' | b'T' | b'L' => 2,
+            b'X' | b'B' => 3,
+            b'Y' | b'D' => 4,
+            b'N' if fields.starts_with(target.as_bytes()) => return true,
+            b'N' => 1,
+            b'F' => 0,
+            _ => return false,
+        };
+        report = fields;
+        for _ in 0..count {
+            let Some(end) = report.iter().position(|&byte| byte == 0) else { return false };
+            report = &report[end + 1..];
+        }
+    }
+    false
 }
 
 mod publication;

@@ -1,4 +1,5 @@
 // codechi:test rit
+#![cfg(unix)]
 #[path = "python/fixture.rs"]
 mod fixture;
 use cjin_execution::Execution;

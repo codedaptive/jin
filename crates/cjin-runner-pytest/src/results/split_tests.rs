@@ -64,6 +64,40 @@ fn split_reasons() {
 }
 
 #[test]
+fn split_error_rows_give_the_error_line_and_keep_the_output() {
+    let cases = ["one", "two"].map(|node| TestCase {
+        id: format!("pytest:{node}"), runner: "pytest".into(), kind: TestKind::Pytest { node: node.into() },
+    });
+    let long: String = (0..9_999).map(|_| "noise\n").chain(["E   ValueError: late"]).collect();
+    for (count, outcome, output, expected) in [
+        (1, "fail", "ImportError while importing test module '/r/test_a.py'.\nHint: make sure ...\nTraceback:\ntest_a.py:1: in <module>\n    import nope\nE   ModuleNotFoundError: No module named 'nope'",
+            "ModuleNotFoundError: No module named 'nope'"),
+        (1, "fail", "file /r/test_a.py, line 3\n  def test_a(missing):\nE       fixture 'missing' not found\n>       available fixtures: cache, capsys\n>       use 'pytest --fixtures [testpath]' for help on them.\n\n/r/test_a.py:3",
+            "fixture 'missing' not found"),
+        (2, "error", "    @pytest.fixture\n    def broken():\n>       raise RuntimeError(\"boom\")\nE       RuntimeError: boom\n\ntest_a.py:5: RuntimeError",
+            "RuntimeError: boom"),
+        (1, "fail", long.as_str(), "ValueError: late"),
+        (1, "fail", "Traceback:\nno details", "pytest reported an error; see the output"),
+    ] {
+        let run = TestRun {
+            reason: Some(Exit(1)), outcome: outcome.into(), output: String::new(), why: "file run failed".into(),
+            duration_ms: 2, input_gap: 0, leftovers: vec![], rows: vec![], group: None, untracked: vec![],
+        };
+        let mut reports = Reports::from([("one".into(), ("error".into(), output.into(), 1, BTreeSet::new()))]);
+        if count == 2 {
+            reports.insert("two".into(), ("pass".into(), String::new(), 1, BTreeSet::new()));
+        }
+        let runs = split(&cases.each_ref()[..count], reports, Some(1), run, None).unwrap();
+        assert_eq!(runs[0].why, expected);
+        assert!(!runs[0].why.contains('\n') && runs[0].why.len() < 100);
+        assert_eq!(runs[0].output, output);
+        if count == 2 {
+            assert_eq!(runs[1].why, "");
+        }
+    }
+}
+
+#[test]
 fn split_stores_a_reported_skip_as_skipped() {
     let case = TestCase {
         id: "p:test".into(), runner: "p".into(), kind: TestKind::Pytest { node: "test".into() },

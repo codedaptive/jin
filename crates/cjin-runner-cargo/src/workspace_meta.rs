@@ -1,5 +1,3 @@
-//! The cargo workspace of a package, and its metadata, read once per invocation.
-
 use super::Cargo;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
@@ -30,11 +28,15 @@ impl Cargo<'_> {
         }
         let manifest = workspace.join("Cargo.toml");
         let host = self.host_triple("listing-timeout")?;
-        let command = format!("cargo metadata --format-version 1 --filter-platform {host} --manifest-path {}", manifest.display());
+        let manifest = manifest.to_string_lossy();
+        let mut args = vec!["metadata", "--format-version", "1", "--filter-platform", &host, "--manifest-path", &manifest];
+        if self.store.read_only {
+            args.push("--locked");
+        }
         let meta = Arc::new(super::metadata_fault::metadata_fault(
-            &command,
+            &format!("cargo {}", args.join(" ")),
             super::run_cargo::run_cargo(
-                &["metadata", "--format-version", "1", "--filter-platform", &host, "--manifest-path", &manifest.to_string_lossy()],
+                &args,
                 self.ctx.evaluator.top(),
                 &self.target_env(&workspace),
                 "listing-timeout",

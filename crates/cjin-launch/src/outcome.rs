@@ -2,7 +2,7 @@ use cjin_cases::TestCase;
 use cjin_report::Report;
 use cjin_runner::{Reason, RunError, TestRun};
 use cjin_store::*;
-use std::sync::OnceLock;
+use crate::Latch;
 
 pub(crate) struct Left {
     pub read_left_out: Vec<(TestCase, String)>,
@@ -25,7 +25,7 @@ impl Default for Left {
 
 impl Left {
     pub(crate) fn take(&mut self, db: &dyn Store, case: &TestCase, why: &[String], attempt: Option<Result<TestRun, RunError>>,
-        report: &mut Report, unusable: &OnceLock<String>) -> Result<Option<TestRun>, ()> {
+        report: &mut Report, latch: &Latch) -> Result<Option<TestRun>, ()> {
         let pending = |report: &mut Report, why: Vec<String>| report.pending.push((case.clone(), why));
         let Some(attempt) = attempt else {
             pending(report, why.to_vec());
@@ -38,8 +38,8 @@ impl Left {
                 Ok(None)
             }
             Err(RunError::Learned(programs)) => {
-                super::learn_programs(db, case, &programs, unusable);
-                if unusable.get().is_some() {
+                super::learn_programs(db, case, &programs, latch);
+                if latch.unusable.get().is_some() || latch.refused.get().is_some() {
                     pending(report, why.to_vec());
                 } else {
                     Self::unseen_every_run(case, &programs, report);
@@ -78,9 +78,9 @@ impl Left {
             Err(RunError::Pending { message, fault, tracer_fault, retry_on_change, .. }) => {
                 if let Some(inputs) = retry_on_change {
                     pending(report, vec![message.clone()]);
-                    if unusable.get().is_none() {
+                    if latch.unusable.get().is_none() {
                         if let Err(error) = db.save_pending(&case.id, &message, &inputs) {
-                            super::mark(unusable, "save_pending", error);
+                            super::mark(latch, "save_pending", error);
                         }
                     }
                 } else {

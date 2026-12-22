@@ -8,8 +8,6 @@ pub(crate) mod job;
 mod job_assign;
 #[cfg(windows)]
 mod job_cpu;
-#[cfg(windows)]
-mod job_processes;
 pub(crate) mod job_cpu_time;
 #[cfg(windows)]
 mod job_drop;

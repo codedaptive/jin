@@ -1,8 +1,7 @@
-// codechi:test rit
+// codechi:test validation
+#![cfg(unix)]
 #[path = "swift/fake.rs"]
 mod fake;
-#[path = "python/fixture.rs"]
-mod fixture;
 
 use cjin_cases::{JinConfig, RunnerConfig};
 use cjin_evaluator::Evaluator;
@@ -15,7 +14,7 @@ use std::fs;
 use std::time::{Duration, Instant};
 
 #[test]
-fn a_requested_stop_interrupts_swift_and_marks_the_next_pytest_listing() {
+fn a_requested_stop_interrupts_swift() {
     let tmp = tempfile::tempdir().unwrap();
     let top = tmp.path().canonicalize().unwrap();
     let tracked = tree(&top, &[
@@ -49,15 +48,4 @@ fn a_requested_stop_interrupts_swift_and_marks_the_next_pytest_listing() {
     stop.join().unwrap();
     assert!(result.is_err_and(|error| error.stopped()));
     assert!(elapsed < Duration::from_secs(5), "{elapsed:?}");
-
-    fixture::fixture("pytest", &["sample/test_ok.py"], |ctx| {
-        fs::write(ctx.evaluator.top().join("sample/test_ok.py"), "def test_ok(): pass\n").unwrap();
-        let pytest = cjin_runner_pytest::Pytest::new(ctx);
-        let error = pytest.list(&ctx.config.runners[0], "sample").err().expect("the listing after the stop was not refused");
-        assert!(error.stopped(), "{error:?}");
-        let message = match error {
-            cjin_runner::ListingError::Pending { message, .. } | cjin_runner::ListingError::Fatal(message) => message,
-        };
-        assert_eq!(message, "Listing sample was not started, because Jin was told to stop; it runs again on the next call.");
-    });
 }

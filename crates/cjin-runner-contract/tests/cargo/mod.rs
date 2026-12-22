@@ -6,6 +6,7 @@ use std::{env, fs, path::Path};
 use tracer_fake::Fake;
 
 mod builds_from;
+mod read_only;
 mod required_features;
 mod review_k12;
 mod review_k13;
@@ -19,6 +20,7 @@ const LIB: &str = r#"/// ```
 pub fn answer() -> i32 { 42 }
 #[test]
 fn one() {
+    std::io::Write::write_all(&mut std::io::stdout(), b"skip: needs git 2.46.0 first on PATH\n").unwrap();
     let dir = std::env::current_dir().unwrap();
     assert_eq!(dir, std::path::Path::new(&std::env::var_os("CARGO_MANIFEST_DIR").unwrap()));
     assert_eq!(std::env::current_exe().unwrap().parent().unwrap(), dir.parent().unwrap().join("state/bin"));

@@ -16,6 +16,9 @@ pub trait Runner {
     }
     fn run_file(&self, cases: &[&TestCase]) -> Result<Vec<TestRun>, RunError>;
     fn stored_file_of(&self, case: &TestCase) -> Result<Option<String>, String>;
+    fn kept_file_of(&self, case: &TestCase) -> Result<Option<String>, String> {
+        self.stored_file_of(case)
+    }
     fn file_of(&self, case: &TestCase) -> Result<String, String> {
         Ok(case.file())
     }

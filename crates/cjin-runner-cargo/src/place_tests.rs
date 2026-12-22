@@ -56,6 +56,77 @@ impl Ting for Fake {
     }
 }
 
+struct NothingIndexedFake {
+    unindexed: String,
+    error: TingError,
+    calls: Mutex<Vec<(String, Vec<String>, String)>>,
+}
+
+impl Ting for NothingIndexedFake {
+    fn test_files(&self) -> Result<Vec<TestFile>, TingError> { unreachable!() }
+    fn reach(&self, _: &[String]) -> Result<Reach, TingError> { unreachable!() }
+    fn passage(&self, _: &str, _: &[String]) -> Result<Passage, TingError> { unreachable!() }
+    fn declared_all(&self, names: &[String], under: &str) -> Result<BTreeMap<String, Vec<Declaration>>, TingError> {
+        self.calls.lock().unwrap().push(("declared".into(), names.into(), under.into()));
+        if under == self.unindexed {
+            return Err(self.error.clone());
+        }
+        Ok(names.iter().filter(|name| *name == "t1").map(|name| (name.clone(), vec![Declaration {
+            path: "a/src/m.rs".into(), qualified: "m::t1".into(),
+        }])).collect())
+    }
+    fn mentioned_all(&self, names: &[String], under: &str) -> Result<BTreeMap<String, Vec<String>>, TingError> {
+        self.calls.lock().unwrap().push(("mentioned".into(), names.into(), under.into()));
+        if under == self.unindexed {
+            return Err(self.error.clone());
+        }
+        Ok(names.iter().filter(|name| *name == "t2").map(|name| (name.clone(), vec!["a/src/n.rs".into()])).collect())
+    }
+}
+
+#[test]
+fn place_skips_nothing_indexed_under_a_folder_outside_the_root_only() {
+    let root = TingError::NothingIndexedUnder("a".into());
+    let text = TingError::NotReady(NotReady::Failed("Ting has nothing indexed under b/src.".into()));
+    let rows = [
+        ("outside_root", "b/src", TingError::NothingIndexedUnder("b/src".into()), None, "a/src/m.rs", "a/src/n.rs"),
+        ("root", "a", root.clone(), Some(root), "a/src/", "a/src/"),
+        ("text_only", "b/src", text.clone(), Some(text), "a/src/", "a/src/"),
+    ];
+    let mut failures = Vec::new();
+    for (name, unindexed, error, expected_error, first, second) in rows {
+        let result = std::panic::catch_unwind(|| {
+            let fake = NothingIndexedFake { unindexed: unindexed.into(), error, calls: Mutex::new(Vec::new()) };
+            let tracked: BTreeSet<String> = ["a/src/lib.rs".into(), "a/src/m.rs".into(), "a/src/n.rs".into(), "b/src/x.rs".into()].into();
+            let config = JinConfig::default();
+            let tracer = tracer_fake::Fake::new([]);
+            let ctx = Execution { config: &config, tracked: &tracked, evaluator: &Source,
+                state: Path::new("/nonexistent-place-ting-error/state"), tracer: &tracer, tools: None, events: None };
+            let cargo = Cargo::new(ctx).with_ting(&fake);
+            let runner = RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["a".into()], program: None };
+            let ids = vec!["r:a/unit/a::t1".into(), "r:a/unit/a::t2".into()];
+            let harnesses = [("unit/a".into(), tracked.clone())].into();
+
+            assert!(cargo.place(&runner, &ids, &harnesses).is_ok(), "{name}: place should succeed");
+            let placed = cargo.placed.lock().unwrap();
+            assert_eq!(placed.get(&ids[0]).map(String::as_str), Some(first), "{name}: first placement");
+            assert_eq!(placed.get(&ids[1]).map(String::as_str), Some(second), "{name}: second placement");
+            drop(placed);
+            assert_eq!(cargo.ting_not_ready(), expected_error, "{name}: placement error");
+            let calls = fake.calls.lock().unwrap();
+            let asked = |method| calls.iter().any(|(kind, _, under)| kind == method && under == unindexed);
+            assert!(asked("declared"), "{name}: missing declaration query");
+            if expected_error.is_none() {
+                assert!(asked("mentioned"), "{name}: missing mention query");
+            }
+        });
+        if result.is_err() {
+            failures.push(name);
+        }
+    }
+    assert!(failures.is_empty(), "failed rows: {failures:?}");
+}
+
 #[test]
 fn place_keeps_answers_stops_and_returns_first_ting_error() {
     let rows = [

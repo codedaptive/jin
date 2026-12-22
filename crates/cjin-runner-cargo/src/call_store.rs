@@ -1,23 +1,31 @@
 use cjin_rows::Row;
-use cjin_store::{BuildReads, Unusable};
+use cjin_store::{BuildReads, ReadOnlyRefusal, Unusable};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 
 #[derive(Default)]
 pub(super) struct CallStore {
     reads: Mutex<HashMap<(String, String), Vec<Row>>>,
     readers: Mutex<HashMap<(String, String), BTreeMap<String, String>>>,
     programs: Mutex<HashMap<String, BTreeSet<String>>>,
+    refused: OnceLock<String>,
     unusable: AtomicBool,
+    pub(super) read_only: bool,
 }
 
 impl CallStore {
+    pub(super) fn refusal(&self) -> Option<String> {
+        self.refused.get().cloned()
+    }
+
     pub(super) fn missing<T>(&self, read: Result<T, String>) -> Option<T> {
         match read {
             Ok(value) => Some(value),
             Err(err) => {
-                if Unusable::of(&err).is_some() {
+                if ReadOnlyRefusal::of(&err).is_some() {
+                    self.refused.get_or_init(|| err);
+                } else if Unusable::of(&err).is_some() {
                     self.unusable.store(true, Ordering::Release);
                 }
                 None
@@ -53,7 +61,7 @@ impl CallStore {
 
     pub(super) fn save_build_reads(&self, store: &dyn BuildReads, unit: &str, artifact: &str, rows: &[Row]) {
         self.hold_build_reads(unit, artifact, rows, BTreeMap::new());
-        if !self.unusable.load(Ordering::Acquire) {
+        if !self.read_only && !self.unusable.load(Ordering::Acquire) {
             self.missing(store.save_build_reads(unit, artifact, rows));
         }
     }
@@ -78,7 +86,7 @@ impl CallStore {
     pub(super) fn learn(&self, store: &dyn BuildReads, test: &str, programs: &BTreeSet<String>) {
         self.remember(test, programs);
         for program in programs {
-            if self.unusable.load(Ordering::Acquire) {
+            if self.read_only || self.unusable.load(Ordering::Acquire) {
                 break;
             }
             self.missing(store.learn_program(test, program));

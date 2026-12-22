@@ -11,6 +11,7 @@ use crate::read_process_table::read_process_table;
 use crate::run;
 use crate::signal::Signal;
 use crate::signal_cmd::signal_cmd;
+use crate::term_rounds::term_rounds;
 use crate::tree_of::tree_of;
 use crate::tree_rows::tree_rows;
 
@@ -19,7 +20,6 @@ pub(crate) fn stop_tree(
     spec: &crate::RunSpec,
     initial: Option<&[ProcessRow]>,
     traced: &dyn Fn() -> Vec<u32>,
-    leftovers: &mut Vec<u32>,
 ) -> io::Result<ExitStatus> {
     let root = child.id();
     let live = |rows: &[ProcessRow]| {
@@ -43,18 +43,23 @@ pub(crate) fn stop_tree(
     };
     let snapshot = || live(&read_process_table().unwrap_or_default());
     let mut tree = tree_rows(initial, LISTED_AT_ONCE).map_or_else(snapshot, live);
-    leftovers.extend_from_slice(&tree);
-    if initial.is_none() || !tree.is_empty() {
+    if initial.is_none() || !tree.is_empty() || !LISTED_AT_ONCE {
         tree.push(root);
-        signal_each(&tree, Signal::Term);
         let deadline = Instant::now() + spec.kill_grace;
-        while !crate::kill_requested() && Instant::now() < deadline && any_alive(&tree) {
-            thread::sleep(spec.tick);
-        }
+        term_rounds(
+            tree,
+            &mut || snapshot(),
+            &mut |pids| signal_each(pids, Signal::Term),
+            &mut any_alive,
+            &mut || {
+                let more = !crate::kill_requested() && Instant::now() < deadline;
+                if more {
+                    thread::sleep(spec.tick);
+                }
+                more
+            },
+        );
         let mut kill = snapshot();
-        leftovers.extend_from_slice(&kill);
-        leftovers.sort_unstable();
-        leftovers.dedup();
         kill.push(root);
         signal_each(&kill, Signal::Kill);
     }

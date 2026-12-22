@@ -4,15 +4,18 @@ mod cargo_file;
 mod cargo_outcome;
 mod cargo_status;
 mod count_before;
+mod entry_status;
 mod finished;
 mod header;
 mod join_glued;
+mod mask_quoted_failure;
 mod own_failures;
 mod own_transcript;
 mod pytest_outcome;
 mod quote_len;
 mod region_statuses;
 mod running;
+mod stop;
 mod summary_counts;
 mod test_line;
 
