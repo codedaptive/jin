@@ -149,8 +149,7 @@ fn run(args: &[String], progress: &Progress) -> Result<String, String> {
     let fault = TingFault { top: &repo.top, command, left_out: &left_out };
     let ting = CliTing::from_env(&repo.top);
     ting.check_fresh().map_err(|e| ting_refusal(&repo.top, command, e))?;
-    let mut known: BTreeSet<_> = ting.test_files().map_err(|e| ting_refusal(&repo.top, command, e))?
-        .into_iter().map(|file| file.path).collect();
+    let mut known = super::init_known::init_known(&ting, &fault)?;
     let (mut tests, failed, unplaced) = super::init_listed::listed_test_files(&ting, &known, &config)?;
     if !failed.is_empty() {
         return Err(tool_fault("listing-incomplete",

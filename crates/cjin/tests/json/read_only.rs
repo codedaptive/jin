@@ -1,9 +1,8 @@
 // codechi:test rit
-//! Rulings 37 and 38 through the command: `--full --zone` is taken, and `prove --plan` and `proven` create nothing.
 use super::Fixture;
 use std::fs;
+use std::process::Command;
 
-/// A stand-in for ccting: version 1.0.1, no test files, and a reach with no test.
 fn fake_ting(fixture: &Fixture) -> std::path::PathBuf {
     use std::os::unix::fs::PermissionsExt;
     let program = fixture.0.join("ccting");
@@ -12,6 +11,7 @@ case "$1" in
   --version) echo "1.0.1 (fixture)" ;;
   tests) echo '{"tests":[]}' ;;
   affected) cat >/dev/null; echo '{"affectedTests":[],"testLevels":{},"uncertainTests":[],"completeness":{"complete":true,"reasons":[]},"staleFiles":[]}' ;;
+  status) echo '{"initialized":true,"version":"1.0.1","pendingChanges":{"added":0,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0}}' ;;
   *) exit 2 ;;
 esac
 "#).unwrap();
@@ -23,11 +23,22 @@ esac
 #[test]
 fn plan_and_proven_create_no_state_and_full_takes_a_zone() {
     let fixture = Fixture::new();
-    fixture.config("levels=['zut']\n[[zone]]\nname='store'\npaths=['crates/cjin-store']");
+    let repo = tempfile::tempdir().unwrap();
+    assert!(Command::new("git").current_dir(repo.path())
+        .args(["init", "-q", "-b", "main"]).status().unwrap().success());
+    fs::create_dir_all(repo.path().join("crates/cjin-store/src")).unwrap();
+    fs::write(repo.path().join("jin.toml"), "levels=['zut']\n[[zone]]\nname='store'\npaths=['crates/cjin-store']\n").unwrap();
+    fs::write(repo.path().join("crates/cjin-store/src/lib.rs"), "pub fn store() {}\n").unwrap();
+    assert!(Command::new("git").current_dir(repo.path())
+        .args(["add", "jin.toml", "crates/cjin-store/src/lib.rs"]).status().unwrap().success());
+    assert!(Command::new("git").current_dir(repo.path())
+        .args(["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "initial"])
+        .status().unwrap().success());
     let ting = fake_ting(&fixture);
     let state = fixture.0.join("state");
     let run = |args: &[&str]| {
-        let out = fixture.command().env("CJIN_STATE_DIR", &state).env("CJIN_CCTING", &ting).args(args).arg("--json").output().unwrap();
+        let out = fixture.command().current_dir(repo.path()).env("CJIN_CONFIG", repo.path().join("jin.toml"))
+            .env("CJIN_STATE_DIR", &state).env("CJIN_CCTING", &ting).args(args).arg("--json").output().unwrap();
         let value: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap_or_else(|e| panic!("{e}: {out:?}"));
         (out.status.code(), value)
     };

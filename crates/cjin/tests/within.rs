@@ -86,18 +86,18 @@ fn r72_the_first_file_is_launched_whatever_it_needs_and_a_later_one_is_held_back
         [[zone]]\nname = \"z\"\npaths = [\"z\"]\n");
     write(top, "z/__init__.py", "");
     write(top, ".gitignore", ".ccting/\n__pycache__/\n");
-    let slow = |n: usize| format!("# codechi:test zut\nimport time\n{}\n\ndef test_slow():\n    time.sleep(3)\n", "#\n".repeat(n));
-    write(top, "z/test_a.py", &slow(0));
-    write(top, "z/test_b.py", &slow(0));
+    let slow = |seconds: u32| format!("# codechi:test zut\nimport time\n\n\ndef test_slow():\n    time.sleep({seconds})\n");
+    write(top, "z/test_a.py", &slow(21));
+    write(top, "z/test_b.py", &slow(21));
     for args in [&["init", "-q", "-b", "main"][..], &["add", "-A"], &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "one"]] {
         assert!(Command::new("git").current_dir(top).args(args).status().unwrap().success());
     }
     let indexed = ting.ting().arg("init").arg(top).output().unwrap();
-    let (_, full) = prove(top, &ting, &["--full", "--because", "stored durations"]);
-    write(top, "z/test_a.py", &slow(1));
-    write(top, "z/test_b.py", &slow(1));
+    let (_, full) = prove(top, &ting, &["--full", "--because", "stored durations", "--jobs", "2"]);
+    write(top, "z/test_a.py", &slow(120));
+    write(top, "z/test_b.py", &slow(120));
     let synced = ting.ting().arg("sync").arg(top).output().unwrap();
-    let (_, bounded) = prove(top, &ting, &["--within", "2s"]);
+    let (_, bounded) = prove(top, &ting, &["--within", "20s"]);
     assert!(indexed.status.success() && synced.status.success(), "{indexed:?} {synced:?}");
     assert_eq!(full["ran"].as_i64(), Some(2), "{full}");
     let findings = bounded["refusal"].to_string();

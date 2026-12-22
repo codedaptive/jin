@@ -10,6 +10,7 @@ mod init;
 mod init_added;
 mod init_ceiling;
 mod init_filter;
+mod init_known;
 mod init_listed;
 mod init_measure;
 mod init_own;
@@ -20,6 +21,8 @@ mod init_zoned;
 mod init_added_tests;
 #[cfg(test)]
 mod init_ceiling_tests;
+#[cfg(test)]
+mod init_known_tests;
 #[cfg(test)]
 mod init_measure_tests;
 #[cfg(test)]

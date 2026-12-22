@@ -5,6 +5,8 @@ mod default_levels;
 #[cfg(test)]
 mod default_levels_tests;
 mod tool_copies;
+#[cfg(test)]
+mod tool_copies_tests;
 mod unknown_level;
 #[cfg(test)]
 mod unknown_level_tests;
@@ -66,7 +68,7 @@ pub(crate) fn open_context_with(write: bool, config: Option<JinConfig>) -> Resul
         Some(config) => config,
         None => package_roots(&repo.top, load_config(&repo.top)?)?,
     };
-    let cjin_repo::Files { tracked, mut visible } = Git.files(&repo.top).map_err(crate::git_fault::git_fault)?;
+    let cjin_repo::Files { tracked, mut visible, .. } = Git.files(&repo.top).map_err(crate::git_fault::git_fault)?;
     let left_out = Git.left_out_files(&repo.top).map_err(crate::git_fault::git_fault)?;
     let state_folder = state_folder()?;
     let state = state_folder.join(&repo.id);
