@@ -1,3 +1,4 @@
+use super::init_kept::init_kept;
 use crate::context::open_context_with;
 use crate::store_call::StoreCall;
 use crate::with_store::with_store;
@@ -17,8 +18,8 @@ pub(crate) fn listed_test_files(ting: &(dyn Ting + Sync), known: &BTreeSet<Strin
     let events = |_| (Default::default(), false);
     let runners = crate::runners::Runners::for_listing(&ctx, &events, ting);
     let current = |row: &cjin_rows::Row| cjin_rows::RowSource::current(&ctx.evaluator, row);
-    let found = cjin_discovery::discover_all(
-        &ctx.config.runners, &|kind| runners.runner(kind), &|roots| runners.prebuild(roots), &current, &store,
+    let found = cjin_discovery::discover_picked(
+        &ctx.config.runners, &|kind| runners.runner(kind), &|roots| runners.prebuild(roots), &current, &store, &|_| false,
     );
     runners.finish();
     let (tests, _, _, refused) = found?;
@@ -55,19 +56,14 @@ pub(crate) fn listed_test_files(ting: &(dyn Ting + Sync), known: &BTreeSet<Strin
 
 fn remember(ctx: &crate::context::Context, refused: &cjin_discovery::Refused, call: &StoreCall) -> Result<(), String> {
     use cjin_repo::Repository as _;
+    let kept = init_kept(&ctx.config.runners, refused);
+    if kept.is_empty() {
+        return Ok(());
+    }
     let states = cjin_repo_git::Git.file_states(&ctx.repo.top).map_err(crate::git_fault::git_fault)?;
     with_store(ctx, OpenMode::Write, call, &mut |db| {
-        for runner in &ctx.config.runners {
-            for root in &runner.roots {
-                let source = format!("{}:{}", runner.name, root.path);
-                if !refused.visited.contains(&source) {
-                    continue;
-                }
-                let why = refused.failed.contains(&source).then(|| {
-                    refused.messages.iter().find(|m| m.starts_with(source.as_str())).cloned().unwrap_or_else(|| format!("{source}: its listing failed"))
-                });
-                cjin_procedure::remember_listing(db, &states, &source, why.as_deref())?;
-            }
+        for (source, why) in &kept {
+            cjin_procedure::remember_listing(db, &states, source, why.as_deref())?;
         }
         Ok(())
     })

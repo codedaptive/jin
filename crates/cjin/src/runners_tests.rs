@@ -1,4 +1,5 @@
 use super::{Context, MissingReads, Runners};
+use ccsrv_db::OpenMode;
 use cjin_rows::{ReadRows, Row, RowSource};
 use cjin_ting::{Passage, Reach, TestFile, Ting, TingError};
 use std::collections::{BTreeMap, BTreeSet};
@@ -59,7 +60,7 @@ fn runner_listing_spends_the_stored_result_check_budget() {
         };
         let store = store_memory::Memory::default();
         let call = crate::store_call::StoreCall::new();
-        let reads = MissingReads::new(&store, &call);
+        let reads = MissingReads::new(&store, &call, OpenMode::ReadOnly);
         let events = |_| (Default::default(), false);
         let runners = Runners::new(&ctx, &bounded, &reads, &events, &NoTing, 1, true);
         assert!(std::ptr::addr_eq(runners.swift.ctx.evaluator as *const (dyn RowSource + Sync), &bounded as *const _));

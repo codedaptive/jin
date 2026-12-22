@@ -1,5 +1,4 @@
 use super::StoreCall;
-use cjin_store::Unusable;
 
 impl StoreCall {
     pub(crate) fn or_missing<T: Default>(&self, use_store: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
@@ -7,10 +6,7 @@ impl StoreCall {
             return Ok(T::default());
         }
         match use_store() {
-            Err(e) if Unusable::of(&e).is_some() => {
-                self.missing(&e);
-                Ok(T::default())
-            }
+            Err(e) if self.heard(&e) => self.refusal().map_or(Ok(T::default()), Err),
             result => result,
         }
     }

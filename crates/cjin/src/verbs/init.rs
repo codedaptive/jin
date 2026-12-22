@@ -1,12 +1,10 @@
 use crate::internal_path::INTERNAL_PATH;
-use crate::ting_refusal::ting_refusal;
 use crate::tool_fault::tool_fault;
 use cjin_config::{config_from_text, template_for, LEVELS_LINE};
 use cjin_nodes::Tree;
 use cjin_procedure::Declared;
 use cjin_repo::Repository;
 use cjin_repo_git::Git;
-use cjin_ting::Ting;
 use cjin_ting_cli::CliTing;
 use cjin_zonemap::{add_paths, draft, placements, proposed_level, report, zone_tables, zones_used, Survey};
 use super::init_ceiling::ceiling;
@@ -148,7 +146,6 @@ fn run(args: &[String], progress: &Progress) -> Result<String, String> {
     let left_out = Git.left_out_files(&repo.top).map_err(crate::git_fault::git_fault)?;
     let fault = TingFault { top: &repo.top, command, left_out: &left_out };
     let ting = CliTing::from_env(&repo.top);
-    ting.check_fresh().map_err(|e| ting_refusal(&repo.top, command, e))?;
     let mut known = super::init_known::init_known(&ting, &fault)?;
     let (mut tests, failed, unplaced) = super::init_listed::listed_test_files(&ting, &known, &config)?;
     if !failed.is_empty() {

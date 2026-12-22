@@ -2,7 +2,48 @@
 use super::*;
 use crate::store_call::StoreCall;
 use cjin_store::Unusable;
+use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 use store_memory::Memory;
+
+#[derive(Default)]
+struct Counting {
+    learns: AtomicUsize,
+    saves: AtomicUsize,
+}
+
+impl BuildReads for Counting {
+    fn programs(&self, _: &str) -> Result<BTreeSet<String>, String> {
+        Ok(BTreeSet::new())
+    }
+
+    fn learn_program(&self, _: &str, _: &str) -> Result<(), String> {
+        self.learns.fetch_add(1, Relaxed);
+        Ok(())
+    }
+
+    fn build_reads(&self, _: &str, _: &str) -> Result<Option<Vec<Row>>, String> {
+        Ok(None)
+    }
+
+    fn save_build_reads(&self, _: &str, _: &str, _: &[Row]) -> Result<(), String> {
+        self.saves.fetch_add(1, Relaxed);
+        Ok(())
+    }
+}
+
+#[test]
+fn read_only_writes_nothing() {
+    let db = Counting::default();
+    let call = StoreCall::saying(|_| {});
+    let reads = MissingReads::new(&db, &call, OpenMode::ReadOnly);
+    let rows = vec![Row { kind: "FILE".into(), name: "a.rs".into(), hash: "abc".into() }];
+    assert_eq!(reads.learn_program("test", "compiler"), Ok(()));
+    assert_eq!(reads.save_build_reads("unit", "hash", &rows), Ok(()));
+    assert_eq!(db.learns.load(Relaxed), 0);
+    assert_eq!(db.saves.load(Relaxed), 0);
+    assert_eq!(reads.programs("test"), Ok(BTreeSet::from(["compiler".into()])));
+    assert_eq!(reads.build_reads("unit", "hash"), Ok(Some(rows)));
+}
 
 struct Failing(String);
 
@@ -39,10 +80,10 @@ fn programs() {
     let db = Memory::default();
     db.learn_program("test", "old").unwrap();
     let call = StoreCall::saying(|_| {});
-    let reads = MissingReads::new(&db, &call);
+    let reads = MissingReads::new(&db, &call, OpenMode::Write);
     assert_eq!(reads.programs("test").unwrap(), BTreeSet::from(["old".into()]));
     for (db, call, fresh) in cases() {
-        let reads = MissingReads::new(&db, &call);
+        let reads = MissingReads::new(&db, &call, OpenMode::Write);
         let expected = if fresh { Ok(BTreeSet::new()) } else { Err("plain".into()) };
         assert_eq!(reads.programs("test"), expected);
         assert_eq!(call.unusable(), fresh);
@@ -53,10 +94,10 @@ fn programs() {
 fn learn_program() {
     let db = Memory::default();
     let call = StoreCall::saying(|_| {});
-    MissingReads::new(&db, &call).learn_program("test", "old").unwrap();
+    MissingReads::new(&db, &call, OpenMode::Write).learn_program("test", "old").unwrap();
     assert!(db.programs("test").unwrap().contains("old"));
     for (db, call, fresh) in cases() {
-        let reads = MissingReads::new(&db, &call);
+        let reads = MissingReads::new(&db, &call, OpenMode::Write);
         let expected = if fresh { Ok(()) } else { Err("plain".into()) };
         assert_eq!(reads.learn_program("test", "new"), expected);
         assert_eq!(call.unusable(), fresh);
@@ -70,9 +111,9 @@ fn learn_program() {
 fn build_reads() {
     let db = Memory::default();
     let call = StoreCall::saying(|_| {});
-    assert_eq!(MissingReads::new(&db, &call).build_reads("unit", "hash"), Ok(None));
+    assert_eq!(MissingReads::new(&db, &call, OpenMode::Write).build_reads("unit", "hash"), Ok(None));
     for (db, call, fresh) in cases() {
-        let reads = MissingReads::new(&db, &call);
+        let reads = MissingReads::new(&db, &call, OpenMode::Write);
         let expected = if fresh { Ok(None) } else { Err("plain".into()) };
         assert_eq!(reads.build_reads("unit", "hash"), expected);
         assert_eq!(call.unusable(), fresh);
@@ -84,10 +125,10 @@ fn save_build_reads() {
     let rows = vec![Row { kind: "FILE".into(), name: "a.rs".into(), hash: "abc".into() }];
     let db = Memory::default();
     let call = StoreCall::saying(|_| {});
-    MissingReads::new(&db, &call).save_build_reads("unit", "hash", &rows).unwrap();
+    MissingReads::new(&db, &call, OpenMode::Write).save_build_reads("unit", "hash", &rows).unwrap();
     assert_eq!(db.build_reads("unit", "hash"), Ok(Some(rows.clone())));
     for (db, call, fresh) in cases() {
-        let reads = MissingReads::new(&db, &call);
+        let reads = MissingReads::new(&db, &call, OpenMode::Write);
         let expected = if fresh { Ok(()) } else { Err("plain".into()) };
         assert_eq!(reads.save_build_reads("unit", "hash", &rows), expected);
         assert_eq!(call.unusable(), fresh);

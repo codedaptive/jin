@@ -1,13 +1,17 @@
 // codechi:test zut
 use super::init_known::init_known;
 use super::ting_fault::TingFault;
-use cjin_ting::{NotReady, Passage, Reach, TestFile, TestListing, Ting, TingError};
+use cjin_ting::{is_left_out, NotReady, Passage, Reach, TestFile, TestListing, Ting, TingError};
 use std::collections::BTreeSet;
 use std::path::Path;
 
-struct ListingTing(Result<TestListing, TingError>);
+struct ListingTing(Result<TestListing, TingError>, Vec<String>);
 
 impl Ting for ListingTing {
+    fn check_fresh(&self, left_out: &BTreeSet<String>) -> Result<(), TingError> {
+        let kept: Vec<String> = self.1.iter().filter(|path| !is_left_out(path, left_out)).cloned().collect();
+        if kept.is_empty() { Ok(()) } else { Err(TingError::NotReady(NotReady::Stale(kept.join(", ")))) }
+    }
     fn test_files(&self) -> Result<Vec<TestFile>, TingError> { panic!("test_listing is required") }
     fn test_listing(&self) -> Result<TestListing, TingError> { self.0.clone() }
     fn reach(&self, _: &[String]) -> Result<Reach, TingError> { panic!("unexpected reach") }
@@ -20,19 +24,25 @@ fn init_known_cases() {
         files: vec![TestFile { path: "tests/a.rs".into(), level: None }],
         stale: vec!["new/place.rs".into()],
     };
+    let fresh = TestListing { stale: Vec::new(), ..listing.clone() };
+    let behind = || vec!["new/place.rs".to_string(), "new/deep/other.rs".to_string()];
     let cases = [
-        ("left-out file", Ok(listing.clone()), BTreeSet::from(["new/place.rs".into()]), Ok(BTreeSet::from(["tests/a.rs".into()]))),
-        ("changed stale file", Ok(listing.clone()), BTreeSet::new(), Err("4:Ting is not ready for /r: Ting's index is stale: new/place.rs. Nothing was written.\n\
+        ("left-out file", Ok(listing.clone()), vec![], BTreeSet::from(["new/place.rs".into()]), Ok(BTreeSet::from(["tests/a.rs".into()]))),
+        ("changed stale file", Ok(listing.clone()), vec![], BTreeSet::new(), Err("4:Ting is not ready for /r: Ting's index is stale: new/place.rs. Nothing was written.\n\
             tool fault: ting-not-ready; slower path: cjin init once Ting is ready, or a jin.toml written by hand".into())),
-        ("left-out folder", Ok(listing), BTreeSet::from(["new".into()]), Ok(BTreeSet::from(["tests/a.rs".into()]))),
-        ("incomplete index", Err(TingError::NotReady(NotReady::Incomplete("missing src".into()))), BTreeSet::new(), Err("4:Ting is not ready for /r: Ting's index is incomplete: missing src. Nothing was written.\n\
+        ("left-out folder", Ok(listing), vec![], BTreeSet::from(["new".into()]), Ok(BTreeSet::from(["tests/a.rs".into()]))),
+        ("incomplete index", Err(TingError::NotReady(NotReady::Incomplete("missing src".into()))), vec![], BTreeSet::new(), Err("4:Ting is not ready for /r: Ting's index is incomplete: missing src. Nothing was written.\n\
+            tool fault: ting-not-ready; slower path: cjin init once Ting is ready, or a jin.toml written by hand".into())),
+        ("catch-up stale, all left out", Ok(fresh.clone()), behind(), BTreeSet::from(["new".into()]), Ok(BTreeSet::from(["tests/a.rs".into()]))),
+        ("catch-up stale, one kept", Ok(fresh), [behind(), vec!["src/b.rs".into()]].concat(), BTreeSet::from(["new".into()]), Err("4:Ting is not ready for /r: Ting's index is stale: src/b.rs. Nothing was written.\n\
             tool fault: ting-not-ready; slower path: cjin init once Ting is ready, or a jin.toml written by hand".into())),
     ];
     let mut failed = Vec::new();
-    for (label, listing, left_out, expected) in cases {
+    for (label, listing, behind, left_out, expected) in cases {
         let fault = TingFault { top: Path::new("/r"), command: "cjin init", left_out: &left_out };
-        if std::panic::catch_unwind(|| assert_eq!(init_known(&ListingTing(listing), &fault), expected, "{label}")).is_err() {
-            failed.push(label);
+        let got = init_known(&ListingTing(listing, behind), &fault);
+        if got != expected {
+            failed.push(format!("{label}: got {got:?}, expected {expected:?}"));
         }
     }
     assert!(failed.is_empty(), "failed rows: {failed:?}");

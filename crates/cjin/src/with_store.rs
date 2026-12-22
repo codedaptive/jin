@@ -1,7 +1,7 @@
 use crate::context::Context;
 use crate::store_call::StoreCall;
 use ccsrv_db::OpenMode;
-use cjin_store::{OpenError, Store, Unusable};
+use cjin_store::{OpenError, Store};
 use cjin_store_db::{open_store, store_path};
 use store_memory::Memory;
 
@@ -34,13 +34,14 @@ fn run_with<D: Store + Sync, T>(
             body(&Memory::default().with_deadline(call.deadline()))
         }
     };
-    match result {
-        Err(e) if Unusable::of(&e).is_some() => {
-            call.missing(&e);
-            body(&Memory::default())
-        }
+    let result = match result {
+        Err(e) if call.heard(&e) => match call.refusal() {
+            Some(fault) => Err(fault),
+            None => body(&Memory::default()),
+        },
         other => other,
-    }
+    };
+    call.refusal().map_or(result, Err)
 }
 
 #[cfg(test)]

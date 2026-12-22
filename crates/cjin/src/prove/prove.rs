@@ -12,7 +12,7 @@ use cjin_feedback::tests_per_package;
 use cjin_procedure::{Ask, World};
 use cjin_report::Report;
 use cjin_repo_git::{open_repo, Git};
-use cjin_store::{Store, Unusable};
+use cjin_store::Store;
 use cjin_ting_cli::CliTing;
 use notify::Watcher;
 use std::time::Instant;
@@ -74,16 +74,14 @@ fn prove_with(
     }
     let events = |started| changes.since(started);
     let ting = CliTing::from_env(&ctx.repo.top).with_deadline(args.within.map(|within| bound.started + within));
-    let reads = MissingReads::new(db, call);
+    let reads = MissingReads::new(db, call, if args.plan { OpenMode::ReadOnly } else { OpenMode::Write });
     let clock = move || bound.started.elapsed();
     let bounded = cjin_procedure::BoundedRows::new(&ctx.evaluator, &clock, cjin_procedure::CHECK_BUDGET);
     let runners = crate::runners::Runners::new(ctx, &bounded, &reads, &events, &ting, args.jobs, args.plan);
     let ready = |need| bound.ready(need);
     let fits = |need| bound.fits(need);
     let say = |line: &str| {
-        if Unusable::of(line).is_some() {
-            call.missing(line);
-        } else {
+        if !call.heard(line) {
             eprintln!("cjin: {line}");
         }
     };

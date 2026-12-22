@@ -38,3 +38,18 @@ fn errors_respect_findings_stops_and_failed_runs() {
         }
     }
 }
+
+#[test]
+fn a_read_only_refusal_from_core_exits_4_internal() {
+    let refusal = cjin_store::ReadOnlyRefusal::new("save_inventory").to_string();
+    let internal = "tool fault: internal; slower path: the tests run by their own tool, without Jin";
+    for error in [refusal.clone(), format!("4:{refusal}")] {
+        let Err(text) = problem_report(Report::default(), &error, false, true) else { panic!("{error}: text gave a report") };
+        assert_eq!(text.lines().last(), Some(internal), "{error}");
+        assert!(text.lines().any(|line| line == refusal), "{error}");
+        let report = problem_report(Report::default(), &error, true, true).unwrap();
+        let json: serde_json::Value = serde_json::from_str(&report.json()).unwrap();
+        assert_eq!(json["exit"], 4, "{error}");
+        assert_eq!(json["fault"]["reason"], "internal", "{error}");
+    }
+}
