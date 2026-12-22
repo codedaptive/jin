@@ -1,5 +1,5 @@
 //! Which zones to merge, which tests to move or stand apart, and why (ruling 62).
-use crate::{Reach, Survey};
+use crate::{names, Reach, Survey};
 use std::collections::BTreeMap;
 
 /// The pairs of zones to merge, each with why, in the order of their worst reach; the zones those merges make
@@ -112,15 +112,6 @@ fn groups(merges: &[(String, String, Vec<String>)], reaches: &[Reach]) -> Vec<(S
     }).collect();
     out.sort();
     out
-}
-
-/// The first `shown` of `files`, and how many more.
-pub(crate) fn names(files: &[String], shown: usize) -> String {
-    let mut text = files.iter().take(shown).cloned().collect::<Vec<_>>().join(", ");
-    if files.len() > shown {
-        text.push_str(&format!(" and {} more", files.len() - shown));
-    }
-    text
 }
 
 pub(crate) fn plural(n: usize) -> &'static str {

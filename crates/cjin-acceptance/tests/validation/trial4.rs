@@ -52,9 +52,8 @@ fn item_1_a_zone_of_2000_paths_and_a_selection_of_2000_test_files_plan() {
     assert_eq!(files.len(), 2000, "{}", plan.lines().take(20).collect::<Vec<_>>().join("\n"));
 }
 
-/// A Swift package: Core and its fast test target CoreTests, in zone `core`, committed.
 fn slow_package() -> Repo {
-    let repo = Repo::new("[[runner]]\nname = \"sw\"\nkind = \"swift\"\nroots = [\".\"]\n\n[[zone]]\nname = \"core\"\npaths = [\"Sources/Core\", \"Tests\"]\n");
+    let repo = Repo::new("[[runner]]\nname = \"sw\"\nkind = \"swift\"\nroots = [\".\"]\n\n[[zone]]\nname = \"core\"\npaths = [\"Sources/Core\", \"Tests\"]\n\n[limits]\ntest = \"5s\"\n");
     repo.write(".gitignore", ".build/\n.swiftpm/\n");
     repo.write("Package.swift", &manifest(""));
     repo.write("Sources/Core/Price.swift", "public func cents(_ dollars: Int) -> Int {\n    dollars * 100\n}\n");
@@ -109,12 +108,6 @@ fn bounded(repo: &Repo, within: &str) -> (serde_json::Value, i32, Duration) {
     (report, out.status.code().unwrap_or(-1), took)
 }
 
-/// Items 2 and 3 (rulings 87 and 88): new Swift tests slower than their 30 s limit, proved under `--within` as the
-/// tester did on moot-core. Each call keeps to the bound but for the time it takes to end what runs, saves what
-/// finished, and stores a test that cannot finish inside its own limit as its error, so the next call does not launch
-/// it again; no call says nothing was launched when something was; and no process the stopped tests started is left
-/// running. On k14 the file run of the three tests ran past the bound and was stopped at its own limit, nothing was
-/// saved, the call said "Nothing was launched", and swiftpm-testing-helper was left running.
 #[test]
 fn items_2_and_3_slow_swift_tests_under_within_make_progress_and_leave_nothing_running() {
     let repo = slow_package();
