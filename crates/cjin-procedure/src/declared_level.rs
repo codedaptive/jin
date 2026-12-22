@@ -1,4 +1,4 @@
-use crate::header_declaration::header_declaration;
+use cjin_rows::header_declaration;
 use crate::Declared;
 
 pub fn declared_level(text: &[u8], levels: &[String]) -> Declared {

@@ -1,4 +1,5 @@
 // codechi:test rit
+pub mod counting;
 pub mod refusing;
 mod question;
 pub use question::Question;
@@ -85,6 +86,7 @@ pub struct Repo {
     pub built_lists: BTreeMap<String, Vec<String>>,
     pub probes: BTreeMap<String, Vec<String>>,
     pub compiled: BTreeMap<String, Vec<String>>,
+    pub answers: BTreeMap<(String, String), Option<bool>>,
     pub listed: Mutex<Vec<String>>,
     pub listing_rows: bool,
     pub prepared: Mutex<Vec<usize>>,
@@ -130,7 +132,7 @@ impl Repo {
             reasons: BTreeMap::new(), outputs: BTreeMap::new(), errors: BTreeMap::new(),
             reads: BTreeMap::new(), silent: Vec::new(), inline: BTreeMap::new(), uncertain: Vec::new(), failing: Vec::new(), broken: Vec::new(), faulting: Vec::new(), faulting_once: Vec::new(), untraced_once: Vec::new(), stopping: Vec::new(),
             file_of_error: None, outside: BTreeMap::new(), caller_env: Vec::new(), env: BTreeMap::new(), refuse: None, unreadable: None, unreadable_output: None, unusable: None, unusable_at: None, save_fails: None, sparse: Vec::new(), ignored_files: Vec::new(), zones: Vec::new(), listed: Mutex::default(),
-            roots: ["a", "b", "top"].map(String::from).to_vec(), cargo_roots: vec!["a".into()], swift_roots: Vec::new(), probes: BTreeMap::new(), compiled: BTreeMap::new(),
+            roots: ["a", "b", "top"].map(String::from).to_vec(), cargo_roots: vec!["a".into()], swift_roots: Vec::new(), probes: BTreeMap::new(), compiled: BTreeMap::new(), answers: BTreeMap::new(),
             budget: None, limits: None, jobs: 1, said: Mutex::default(), kill: None, peak: Default::default(), listing_rows: false, prepared: Mutex::default(),
             lists: BTreeMap::new(), built_lists: BTreeMap::new(),
             newest_unusable: Vec::new(),
@@ -153,6 +155,13 @@ impl Repo {
 
     pub fn edit(&mut self, file: &str, state: &str) {
         self.states.insert(file.into(), state.into());
+    }
+
+    #[allow(dead_code)]
+    pub fn save_receipt_now(&self, receipt: &cjin_store::Receipt) -> String {
+        use cjin_store::Receipts;
+        let digest = cjin_rows::program_hash(cjin_cases::listing_settings(&self.config()).as_bytes());
+        self.store.save_receipt_with_config(receipt, &cjin_store::CallerEnv::new(), &digest).unwrap()
     }
 
     pub fn prove(&self, level: &str, zone: Option<&str>, plan: bool, full: bool) -> (Report, Result<Proved, String>) {
@@ -212,7 +221,33 @@ impl Repo {
         })
     }
 
+    #[allow(dead_code)]
+    pub fn counted_proven(&self, level: &str, zone: Option<&str>) -> (Report, Result<(), String>, Vec<String>) {
+        let store = counting::Counting::new(&self.store);
+        let mut report = Report::default();
+        let result = self.with_store(&store, |world| cjin_procedure::proven(world, level, zone, &mut report));
+        (report, result, store.into_writes())
+    }
+
+    #[allow(dead_code)]
+    pub fn counted_prove(&self, level: &str, zone: Option<&str>, plan: bool) -> (Report, Result<Proved, String>, Vec<String>) {
+        let store = counting::Counting::new(&self.store);
+        let ask = Ask {
+            include_ignored: self.include_ignored,
+            level: level.into(), zone: zone.map(String::from), base: "HEAD".into(),
+            plan, full: false, because: "asked".into(), jobs: self.jobs,
+        };
+        let mut report = Report::default();
+        let result = self.with_store(&store, |world| prove(world, &ask, &mut report));
+        (report, result, store.into_writes())
+    }
+
     pub fn with_world<R>(&self, act: impl FnOnce(&World) -> R) -> R {
+        let refusing = refusing::Refusing(&self.store, &self.refuse, &self.asked, &self.unreadable, &self.unusable, &self.unusable_at, &self.save_fails, Mutex::new(None), Mutex::new(false), &self.newest_unusable, &self.unreadable_output);
+        self.with_store(&refusing, act)
+    }
+
+    fn with_store<R>(&self, store: &(dyn cjin_store::Store + Sync), act: impl FnOnce(&World) -> R) -> R {
         let config = self.config();
         let mut files: Vec<TestFile> = TESTS.iter().map(|(f, l)| TestFile { path: f.to_string(), level: Some(l.to_string()) }).collect();
         files.extend(self.undeclared.iter().map(|f| TestFile { path: f.clone(), level: None }));
@@ -273,13 +308,11 @@ impl Repo {
             results: self.results(), inline: self.inline.clone(), failing: self.failing.clone(), broken: self.broken.clone(), faulting: self.faulting.clone(), faulting_once: self.faulting_once.clone(), untraced_once: self.untraced_once.clone(), stopping: self.stopping.clone(), file_of_error: self.file_of_error.clone(), listed: &self.listed,
             kill: self.kill.clone(), active: Default::default(), peak: &self.peak, started: Default::default(), files,
             parallel: self.jobs > 1, prepared: &self.prepared, holders: self.holders.clone(), sparse: self.sparse.iter().cloned().collect(),
-            compiled: self.compiled.clone(),
+            compiled: self.compiled.clone(), answers: self.answers.clone(),
         };
         let mut disk = self.states.clone();
         disk.retain(|file, _| !self.sparse.contains(file));
         let rows = States(disk, self.top.clone(), self.outside.clone(), self.clock_jump.clone(), &self.current_rows, self.env.clone());
-        let refusing = refusing::Refusing(&self.store, &self.refuse, &self.asked, &self.unreadable, &self.unusable, &self.unusable_at, &self.save_fails, Mutex::new(None), Mutex::new(false), &self.newest_unusable, &self.unreadable_output);
-        let store: &(dyn cjin_store::Store + Sync) = &refusing;
         let ready = |_: std::time::Duration| self.budget.is_none_or(|budget| runners.started.load(std::sync::atomic::Ordering::SeqCst) < budget);
         let world = World {
             top: &self.top, config: &config, store, ting: &ting, repo: &repo, runners: &runners,
@@ -386,9 +419,9 @@ impl cjin_ting::Ting for TestTing<'_> {
         }
     }
 
-    fn check_fresh(&self) -> Result<(), cjin_ting::TingError> {
+    fn check_fresh(&self, left_out: &BTreeSet<String>) -> Result<(), cjin_ting::TingError> {
         self.later()?;
-        self.inner.check_fresh()
+        self.inner.check_fresh(left_out)
     }
 
     fn test_files(&self) -> Result<Vec<TestFile>, cjin_ting::TingError> {
@@ -397,6 +430,16 @@ impl cjin_ting::Ting for TestTing<'_> {
             return Err(error.clone());
         }
         self.inner.test_files()
+    }
+
+    fn test_listing(&self) -> Result<cjin_ting::TestListing, cjin_ting::TingError> {
+        let files = self.test_files();
+        if let Err(cjin_ting::TingError::NotReady(cjin_ting::NotReady::Stale(detail))) = &files {
+            if let Some(stale) = cjin_ting::stale_names(detail) {
+                return Ok(cjin_ting::TestListing { files: self.inner.test_files()?, stale });
+            }
+        }
+        Ok(cjin_ting::TestListing { files: files?, stale: Vec::new() })
     }
 
     fn reach(&self, files: &[String]) -> Result<Reach, cjin_ting::TingError> {
@@ -512,6 +555,7 @@ struct Fakes<'a> {
     holders: BTreeMap<String, String>,
     sparse: BTreeSet<String>,
     compiled: BTreeMap<String, Vec<String>>,
+    answers: BTreeMap<(String, String), Option<bool>>,
 }
 
 impl Runners for Fakes<'_> {
@@ -613,7 +657,8 @@ impl Runner for Fakes<'_> {
     }
 
     fn builds_from(&self, case: &TestCase, file: &str) -> Option<bool> {
-        self.compiled.get(&case.id).map(|files| files.iter().any(|f| f == file))
+        self.answers.get(&(case.id.clone(), file.to_string())).copied()
+            .unwrap_or_else(|| self.compiled.get(&case.id).map(|files| files.iter().any(|f| f == file)))
     }
 }
 

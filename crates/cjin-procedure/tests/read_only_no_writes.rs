@@ -1,0 +1,176 @@
+// codechi:test zit
+mod stand_ins;
+
+use cjin_procedure::{Ask, World};
+use cjin_report::{Report, SlowerReason};
+use cjin_store::Receipts;
+use stand_ins::{id, Repo};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::Ordering::SeqCst;
+
+fn snapshot(top: &Path) -> Vec<PathBuf> {
+    let mut paths = Vec::new();
+    for entry in std::fs::read_dir(top).unwrap() {
+        let entry = entry.unwrap();
+        let name = PathBuf::from(entry.file_name());
+        if entry.file_type().unwrap().is_dir() {
+            paths.extend(snapshot(&entry.path()).into_iter().map(|child| name.join(child)));
+        }
+        paths.push(name);
+    }
+    paths.sort();
+    paths
+}
+
+fn read_only<T>(repo: &Repo, state: State, run: impl FnOnce() -> T) -> T {
+    repo.listed.lock().unwrap().clear();
+    repo.prepared.lock().unwrap().clear();
+    repo.peak.store(0, SeqCst);
+    let before = snapshot(repo.top());
+    assert!(!before.is_empty(), "{state:?}");
+    let answer = run();
+    assert_eq!(snapshot(repo.top()), before, "{state:?}");
+    assert!(repo.listed.lock().unwrap().is_empty(), "{state:?}");
+    assert!(repo.prepared.lock().unwrap().is_empty(), "{state:?}");
+    assert_eq!(repo.peak.load(SeqCst), 0, "{state:?}");
+    answer
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum State {
+    Fresh,
+    Holding,
+    Edited,
+    Failed,
+    Partial,
+    ListingFailed,
+}
+
+fn setup(state: State) -> Repo {
+    let mut repo = Repo::new();
+    std::fs::create_dir_all(repo.top().join("a")).unwrap();
+    std::fs::write(repo.top().join("a/src.py"), b"fixture\n").unwrap();
+    repo.base.insert("a/src.py".into(), "0".into());
+    if state == State::Failed {
+        repo.outcomes.insert(id("a/test_one.py"), "fail".into());
+    }
+    if state == State::Partial {
+        repo.sparse = vec!["a/test_one.py".into()];
+        repo.reaches.get_mut("a/src.py").unwrap().push("a/test_three.py".into());
+        repo.edit("a/src.py", "2");
+    }
+    if !matches!(state, State::Fresh | State::ListingFailed) {
+        let (report, result) = repo.prove("zut", Some("a"), false, state != State::Partial);
+        assert!(result.is_ok(), "{state:?}: {}", report.text());
+        if state != State::Partial {
+            assert_eq!(report.exit, if state == State::Failed { 1 } else { 0 }, "{state:?}: {}", report.text());
+        }
+        if state == State::Failed {
+            assert!(report.ran.iter().any(|run| run.case.id == id("a/test_one.py") && run.outcome == "fail"));
+        } else {
+            let receipt = repo.store.latest_receipt("zone:a", "zut").unwrap().unwrap();
+            if state == State::Partial {
+                assert!(!receipt.complete, "{state:?}: {}", report.text());
+            }
+        }
+    }
+    if state == State::Edited {
+        repo.edit("a/src.py", "2");
+    }
+    if state == State::ListingFailed {
+        repo.failing.push("py:a".into());
+        let (report, result) = repo.prove("zut", Some("a"), false, true);
+        assert!(result.is_ok(), "{}", report.text());
+        assert!(repo.listed.lock().unwrap().contains(&"py:a".to_string()), "{}", report.text());
+        assert_ne!(report.exit, 0, "{}", report.text());
+    }
+    repo
+}
+
+fn proven_preserves_the_answer_without_writing(state: State, exit: i32) {
+    {
+        let repo = setup(state);
+        let before = repo.store.latest_receipt("zone:a", "zut").unwrap();
+        let (report, result, writes) = read_only(&repo, state, || repo.counted_proven("zut", Some("a")));
+        assert_eq!(repo.store.latest_receipt("zone:a", "zut").unwrap(), before, "{state:?}");
+        assert!(writes.is_empty(), "{state:?}: {writes:?} {}", report.text());
+        assert_eq!(report.exit, exit, "{state:?}: {}", report.text());
+        let (ordinary, expected) = repo.proven("zut", Some("a"));
+        assert_eq!(ordinary.exit, exit, "{state:?}: {}", ordinary.text());
+        assert_eq!(report.text(), ordinary.text(), "{state:?}: {}", report.text());
+        assert_eq!(result, expected, "{state:?}: {}", report.text());
+    }
+}
+
+fn plan_preserves_the_latest_receipt_without_writing(state: State) {
+    {
+        let repo = setup(state);
+        let latest = || repo.store.latest_receipt("zone:a", "zut").unwrap().map(|receipt| receipt.id());
+        let before = latest();
+        let (report, result, writes) = read_only(&repo, state, || repo.counted_prove("zut", Some("a"), true));
+        assert!(writes.is_empty(), "{state:?}: {writes:?} {}", report.text());
+        assert!(result.is_ok(), "{state:?}: {}", report.text());
+        assert_eq!(latest(), before, "{state:?}: {}", report.text());
+        let (ordinary, expected) = repo.prove("zut", Some("a"), true, false);
+        assert_eq!(report.text(), ordinary.text(), "{state:?}");
+        assert_eq!(report.exit, ordinary.exit, "{state:?}");
+        assert_eq!(format!("{result:?}"), format!("{expected:?}"), "{state:?}");
+    }
+}
+
+macro_rules! read_only_cases {
+    ($($state:ident: ($proven:ident, $plan:ident, $exit:expr)),+ $(,)?) => {
+        $(
+            #[test]
+            fn $proven() { proven_preserves_the_answer_without_writing(State::$state, $exit); }
+            #[test]
+            fn $plan() { plan_preserves_the_latest_receipt_without_writing(State::$state); }
+        )+
+    };
+}
+
+read_only_cases! {
+    Fresh: (proven_fresh, plan_fresh, 1),
+    Holding: (proven_holding, plan_holding, 0),
+    Edited: (proven_edited, plan_edited, 1),
+    Failed: (proven_failed, plan_failed, 1),
+    Partial: (proven_partial, plan_partial, 1),
+    ListingFailed: (proven_listing_failed, plan_listing_failed, 1),
+}
+
+#[test]
+fn a_refused_write_is_an_internal_fault_without_making_the_store_unusable() {
+    let repo = setup(State::Fresh);
+    let before = repo.store.latest_receipt("zone:a", "zut").unwrap();
+    assert_eq!(before, None);
+    let store = stand_ins::counting::Counting::refusing(&repo.store);
+    let mut report = Report::default();
+    let result = repo.with_world(|world| {
+        let world = World { store: &store, ..*world };
+        let ask = Ask { level: "zut".into(), zone: Some("a".into()), base: "HEAD".into(),
+            because: "asked".into(), jobs: 1, ..Ask::default() };
+        cjin_procedure::prove(&world, &ask, &mut report)
+    });
+    let writes = store.into_writes();
+    assert_eq!(writes.first().map(String::as_str), Some("save_inventory"), "{writes:?}");
+    assert_eq!(repo.store.latest_receipt("zone:a", "zut").unwrap(), before);
+    let (ordinary, ordinary_result) = repo.prove("zut", Some("a"), false, false);
+    assert!(ordinary_result.is_ok(), "{}", ordinary.text());
+    assert_eq!(ordinary.exit, 0, "{}", ordinary.text());
+    let error = result.unwrap_err();
+    assert_eq!(cjin_store::ReadOnlyRefusal::of(&error), Some(cjin_store::ReadOnlyRefusal::new("save_inventory")), "{error}");
+    assert_eq!(cjin_cases::ToolFault::from_text(&error), None, "{error}");
+    assert!(report.faults.is_empty(), "{}", report.text());
+    assert!(!report.wide_store, "{}", report.text());
+    assert!(!report.slower_paths.iter().any(|path| path.reason == SlowerReason::StoreUnusable));
+    assert!(!report.text().contains("store unusable for this call"), "{}", report.text());
+    assert!(!repo.said.lock().unwrap().iter().any(|line| line.contains("store unusable for this call")));
+}
+
+#[test]
+fn normal_prove_records_the_receipt_write() {
+    let repo = setup(State::Fresh);
+    let (report, result, writes) = repo.counted_prove("zut", Some("a"), false);
+    assert!(result.is_ok(), "{}", report.text());
+    assert!(writes.iter().any(|name| name == "save_receipt_with_config"), "{writes:?} {}", report.text());
+}

@@ -1,4 +1,4 @@
-pub(crate) fn header_declaration(bytes: &[u8]) -> Option<(usize, usize)> {
+pub fn header_declaration(bytes: &[u8]) -> Option<(usize, usize)> {
     let mut start = 0;
     while start < bytes.len() {
         let end = bytes[start..].iter().position(|b| *b == b'\n').map_or(bytes.len(), |n| start + n + 1);

@@ -74,7 +74,7 @@ fn r78_a_plan_names_a_root_whose_last_listing_failed() {
     assert_eq!(plan.findings.iter().filter(|f| {
         f.contains("zone:a zut: its tests cannot be known: the last listing of py:a failed") && f.contains("a cannot be listed")
     }).count(), 1, "{}", plan.text());
-    assert_eq!(plan.exit, 5, "{}", plan.text());
+    assert_eq!(plan.exit, 0, "{}", plan.text());
     assert!(!plan.planned.iter().any(|l| l.contains("the tests in a/test_one.py")), "{}", plan.text());
     let (proven, _) = repo.proven("zut", Some("a"));
     assert_eq!(proven.exit, 1, "{}", proven.text());

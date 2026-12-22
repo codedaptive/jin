@@ -9,13 +9,32 @@ mod bounded_rows_now;
 mod bounded_rows_source;
 mod caller_env_moved;
 mod caller_env_now;
+mod config_digest_now;
+mod config_moved;
+mod settings_moved;
 mod cases;
+mod changed_listing;
 mod env_changed;
+mod has_stored_result;
+#[cfg(test)]
+mod has_stored_result_tests;
+mod manifest_changed;
+mod manifest_claims;
+#[cfg(test)]
+mod manifest_claims_tests;
+mod manifest_folder;
+#[cfg(test)]
+mod manifest_folder_tests;
+mod manifest_reason;
+#[cfg(test)]
+mod manifest_reason_tests;
 mod missing_env;
 #[cfg(test)]
 #[path = "missing_env_tests.rs"]
 mod missing_env_tests;
 mod claimed;
+#[cfg(test)]
+mod claimed_tests;
 mod current_declared;
 mod declaration;
 mod declaration_edits;
@@ -33,7 +52,6 @@ mod forget_reached;
 mod git_read_error;
 #[cfg(test)]
 mod git_read_error_tests;
-mod header_declaration;
 mod clearable_keys;
 mod holding_keys;
 mod holds;
@@ -58,12 +76,12 @@ mod listing_failed;
 mod mark_left;
 #[cfg(test)]
 mod mark_left_tests;
+mod members;
+#[cfg(test)]
+mod members_tests;
 mod merge_attempt;
 #[cfg(test)]
 mod merge_attempt_tests;
-mod needs_features_line;
-#[cfg(test)]
-mod needs_features_line_tests;
 mod not_shown;
 #[cfg(test)]
 mod not_shown_tests;
@@ -86,6 +104,7 @@ mod record_fault;
 #[cfg(test)]
 mod record_fault_tests;
 mod refuse_uncovered;
+mod remember_listings;
 mod replacements;
 mod report_plan;
 mod run_nodes;

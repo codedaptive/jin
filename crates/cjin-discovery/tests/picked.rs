@@ -1,0 +1,37 @@
+// codechi:test zut
+use cjin_cases::RunnerConfig;
+use cjin_rows::{Row, WT};
+use cjin_store::Inventories;
+use runner_fake::Fake;
+use store_memory::Memory;
+
+#[test]
+fn pending_listing_of_a_gone_file_stops_only_when_picked() {
+    use cjin_store::{Observations, SavedRun};
+    let db = Memory::default();
+    let configs = [RunnerConfig { name: "r".into(), kind: "pytest".into(), roots: vec!["p".into()], program: None }];
+    let rows = [Row::new(WT, "p/a.py", "old")];
+    db.save_inventory("r:p", "k", &rows, &["r:t".into()], &[]).unwrap();
+    db.save_run(&SavedRun {
+        test: "r:t", key: "k", rows: &rows, duration_ms: 1, platform: "p", outcome: "pass",
+        output: "", caller: "test", group: None,
+    }).unwrap();
+    let runner = Fake {
+        listing_error: Some(cjin_runner::ListingError::Pending { message: "boom".into(), tracer_fault: false, tests: vec![] }),
+        ..Default::default()
+    };
+    let line = "r:t tests p/a.py, which no longer exists. Delete the test or point it at the new file.\nboom";
+    for picked in [false, true] {
+        let (_, _, _, refused) = cjin_discovery::discover_picked(
+            &configs, &|_| &runner, &|_| {}, &|_| cjin_rows::ABSENT.into(), &db, &|test| picked && test == "r:t",
+        ).unwrap();
+        assert_eq!(refused.failed, ["r:p"], "picked={picked}");
+        if picked {
+            assert_eq!(refused.fatal, Some(format!("1:{line}")));
+            assert!(refused.findings.is_empty(), "{:?}", refused.findings);
+        } else {
+            assert_eq!(refused.fatal, None);
+            assert_eq!(refused.findings, [line]);
+        }
+    }
+}

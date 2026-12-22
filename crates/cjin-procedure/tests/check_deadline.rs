@@ -36,8 +36,8 @@ fn slower_path_proven_check_deadline() {
     child.tests.clear();
     child.children.clear();
     child.outside = [("/external/one".into(), "1".into()), ("/external/two".into(), "1".into())].into();
-    parent.children.push(repo.store.save_receipt(&child).unwrap());
-    repo.store.save_receipt(&parent).unwrap();
+    parent.children.push(repo.save_receipt_now(&child));
+    repo.save_receipt_now(&parent);
     repo.outside = child.outside;
     let clock = Arc::new(AtomicU64::new(0));
     repo.clock_jump = Some(("/external/one".into(), clock.clone()));
@@ -154,12 +154,12 @@ fn a_kept_listing_past_the_deadline_is_listed_afresh() {
         let listing_row = Row::new(WT, "a/listing-only.py", "1");
         repo.store.save_inventory("py:a", "listing", std::slice::from_ref(&listing_row), &[test.clone()], &[]).unwrap();
         save_pass(&repo, &test, &[Row::new(WT, "a/test_one.py", &repo.states["a/test_one.py"])]);
-        repo.store.save_receipt(&Receipt {
+        repo.save_receipt_now(&Receipt {
             node: "zone:a".into(), level: "zut".into(), code: "stored".into(),
             files: repo.states.iter().filter(|(path, _)| path.starts_with("a/")).map(|(path, hash)| (path.clone(), hash.clone())).collect(),
             outside: [("/external/one".into(), "1".into())].into(),
             tests: Vec::new(), children: Vec::new(), complete: true,
-        }).unwrap();
+        });
         let clock = Arc::new(AtomicU64::new(0));
         if jump {
             repo.clock_jump = Some(("/external/one".into(), clock.clone()));
@@ -197,12 +197,12 @@ fn a_root_whose_kept_listing_does_not_answer_is_listed_afresh(jump: bool) {
     repo.outside.insert("/external/one".into(), "1".into());
     let listing_row = Row::new(WT, "a/pkg/listing.rs", "1");
     repo.store.save_inventory("rs:a/pkg", "listing", std::slice::from_ref(&listing_row), &[test.into()], &[]).unwrap();
-    repo.store.save_receipt(&Receipt {
+    repo.save_receipt_now(&Receipt {
         node: "zone:a".into(), level: "zut".into(), code: "stored".into(),
         files: repo.states.iter().filter(|(path, _)| path.starts_with("a/")).map(|(path, hash)| (path.clone(), hash.clone())).collect(),
         outside: [("/external/one".into(), "1".into())].into(),
         tests: Vec::new(), children: Vec::new(), complete: true,
-    }).unwrap();
+    });
     repo.edit("a/gen/shared.py", "2");
     let clock = Arc::new(AtomicU64::new(0));
     if jump {
@@ -395,8 +395,8 @@ fn proven_keeps_the_receipts_it_checked() {
     child.tests.clear();
     child.children.clear();
     child.outside = [("/external/one".into(), "1".into()), ("/external/two".into(), "1".into())].into();
-    parent.children.push(repo.store.save_receipt(&child).unwrap());
-    repo.store.save_receipt(&parent).unwrap();
+    parent.children.push(repo.save_receipt_now(&child));
+    repo.save_receipt_now(&parent);
     repo.outside = child.outside.clone();
     let clock = Arc::new(AtomicU64::new(0));
     repo.clock_jump = Some(("/external/one".into(), clock.clone()));

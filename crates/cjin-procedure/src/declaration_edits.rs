@@ -1,4 +1,4 @@
-use crate::header_declaration::header_declaration;
+use cjin_rows::{header_declaration, without_declaration};
 use crate::split::split;
 use crate::World;
 use std::collections::BTreeMap;
@@ -37,13 +37,13 @@ pub(crate) fn declaration_edits(world: &World, edits: &[(String, String, String)
 
 fn only_declaration(old: &[u8], new: &[u8], relevel: bool) -> bool {
     let Some(at) = header_declaration(new) else { return false };
-    let stripped = [&new[..at.0], &new[at.1..]].concat();
+    let stripped = without_declaration(new, at);
     if old == stripped.as_slice() {
         return true;
     }
     header_declaration(old).is_some_and(|was| {
         let same = old[was.0..was.1].split(|b| b.is_ascii_whitespace()).filter(|w| !w.is_empty())
             .eq(new[at.0..at.1].split(|b| b.is_ascii_whitespace()).filter(|w| !w.is_empty()));
-        (relevel || same) && [&old[..was.0], &old[was.1..]].concat() == stripped
+        (relevel || same) && without_declaration(old, was) == stripped
     })
 }

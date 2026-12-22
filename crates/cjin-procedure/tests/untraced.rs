@@ -56,7 +56,7 @@ impl Runner for ListingPending {
 }
 
 #[test]
-fn untraced_listing_kept_through_a_placement_restart() {
+fn untraced_slower_path_survives_a_placement_restart() {
     let mut repo = Repo::new();
     repo.untraced_once.push("py:a".into());
     repo.placement_error = Some(cjin_ting::TingError::TooOld("0.9".into()));

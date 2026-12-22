@@ -61,6 +61,7 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
         let newest_rows = newest.map(|rows| cjin_diff::expand_groups(rows, &groups)).unwrap_or_default();
         let mut claimed: BTreeSet<String> = reaching.into_iter().collect();
         claimed.extend(newest_rows.iter().filter(|r| r.kind == CLAIM).map(|r| r.name.clone()));
+        claimed.extend(crate::manifest_claims::manifest_claims(&why, &changed.files).cloned());
         let mut claims: Vec<Row> = claimed.iter().map(|f| Row::new(CLAIM, f.as_str(), checked(f))).collect();
         let unchecked = claims.iter().any(|row| row.hash == cjin_rows::UNCHECKED);
         if unchecked {

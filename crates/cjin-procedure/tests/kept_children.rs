@@ -17,15 +17,15 @@ fn root_does_not_keep_an_unsound_out_of_scope_zone() {
             let mut zone = repo.store.latest_receipt("zone:b", "zit").unwrap().unwrap();
             zone.tests.clear();
             zone.children.clear();
-            repo.store.save_receipt(&zone).unwrap();
+            repo.save_receipt_now(&zone);
             if fault == 2 {
                 repo.outside.insert("/outside/b".into(), "1".into());
                 let mut child = zone.clone();
                 child.node = "unit:b/input".into();
                 child.outside.insert("/outside/b".into(), "1".into());
-                let child_id = repo.store.save_receipt(&child).unwrap();
+                let child_id = repo.save_receipt_now(&child);
                 zone.children.push(child_id);
-                repo.store.save_receipt(&zone).unwrap();
+                repo.save_receipt_now(&zone);
                 repo.outside.insert("/outside/b".into(), "2".into());
             } else if fault == 1 {
                 let rows = [Row::new(WT, "b/test_b.py", &repo.states["b/test_b.py"]), Row::new(WT, "b/src.py", "1")];

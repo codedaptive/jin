@@ -10,6 +10,9 @@ pub(crate) fn broken(world: &World, receipt: &Receipt) -> Result<Option<String>,
     if let Some(why) = caller_env_moved(world, receipt)? {
         return Ok(Some(why));
     }
+    if let Some(why) = crate::config_moved::config_moved(world, receipt)? {
+        return Ok(Some(why));
+    }
     for child in &receipt.children {
         let below = world.store.receipt(child).map_err(|e| format!("4:{e}"))?;
         let Some(below) = below else {
