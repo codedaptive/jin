@@ -26,7 +26,7 @@ impl CliTing {
                     cut.partial = true;
                     break;
                 }
-                Err(TingError::Other(why)) if why.contains("nothing indexed under") && !self.must_end() => continue,
+                Err(TingError::NothingIndexedUnder(_)) if !self.must_end() => continue,
                 Err(error) => return Err(error),
             };
             let answer = parse_grep(&text, words)?;

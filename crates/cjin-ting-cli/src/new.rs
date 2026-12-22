@@ -8,6 +8,7 @@ impl CliTing {
             program: program.into(),
             top: top.into(),
             deadline: None,
+            watchers: std::sync::Mutex::new(Vec::new()),
             window: std::sync::OnceLock::new(),
             synced: std::sync::atomic::AtomicBool::new(false),
             catch_up: crate::CATCH_UP,

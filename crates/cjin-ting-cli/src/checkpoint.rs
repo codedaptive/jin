@@ -1,12 +1,15 @@
+use crate::behind_names::behind_names;
 use crate::{not_read_in_time::not_read_in_time, parse_not_yet::parse_not_yet, preview::preview, CliTing};
 use cjin_ting::{NotReady, TingError};
 use std::time::Instant;
 
-pub(crate) fn checkpoint(ting: &CliTing, window: Option<Instant>) -> Result<Option<TingError>, TingError> {
+type PendingState = (TingError, Option<Vec<String>>);
+
+pub(crate) fn checkpoint(ting: &CliTing, window: Option<Instant>) -> Result<Option<PendingState>, TingError> {
     let top = ting.top.to_string_lossy();
     let (status, stdout, stderr) = ting.call(&["checkpoint", "--json", &top], None, window)?;
     if let Some(why) = parse_not_yet(&stdout).map_err(TingError::Other)? {
-        return Ok(Some(TingError::NotYet { folder: ting.top.clone(), why }));
+        return Ok(Some((TingError::NotYet { folder: ting.top.clone(), why }, None)));
     }
     if stderr.contains("Ting not initialized in ") {
         return Err(TingError::NoIndex(ting.top.clone()));
@@ -31,10 +34,11 @@ pub(crate) fn checkpoint(ting: &CliTing, window: Option<Instant>) -> Result<Opti
     if fresh && pending == 0 {
         return Ok(None);
     }
-    Ok(Some(TingError::Other(format!(
+    let state = TingError::Other(format!(
         "{}; still behind after asking Ting to catch up (ccting sync) for up to {} s",
         reasons(&value, pending), ting.catch_up.as_secs()
-    ))))
+    ));
+    Ok(Some((state, behind_names(&value, pending))))
 }
 
 fn checkpoint_fault(status: std::process::ExitStatus, stdout: &str, stderr: &str) -> TingError {

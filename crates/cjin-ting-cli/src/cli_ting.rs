@@ -1,6 +1,6 @@
 use crate::{parse_query::parse_query, parse_reach, path_globs, too_old::too_old};
 use cjin_ting::{Declaration, NotReady, Passage, Reach, TestFile, TestListing, Ting, TingError};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
@@ -8,6 +8,7 @@ pub struct CliTing {
     pub(crate) program: PathBuf,
     pub(crate) top: PathBuf,
     pub(crate) deadline: Option<Instant>,
+    pub(crate) watchers: std::sync::Mutex<Vec<std::thread::JoinHandle<()>>>,
     pub(crate) window: std::sync::OnceLock<Instant>,
     pub(crate) synced: std::sync::atomic::AtomicBool,
     pub(crate) catch_up: Duration,
@@ -24,8 +25,8 @@ impl Ting for CliTing {
         self.wait_ready(until)
     }
 
-    fn check_fresh(&self) -> Result<(), TingError> {
-        self.catch_up()
+    fn check_fresh(&self, left_out: &BTreeSet<String>) -> Result<(), TingError> {
+        self.catch_up(left_out)
     }
 
     fn test_files(&self) -> Result<Vec<TestFile>, TingError> {

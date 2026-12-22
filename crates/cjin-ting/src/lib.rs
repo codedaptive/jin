@@ -1,5 +1,6 @@
 mod declaration;
 mod from_error;
+mod is_left_out;
 mod not_ready;
 mod not_yet_why;
 mod passage;
@@ -12,6 +13,7 @@ mod ting;
 mod ting_error;
 
 pub use declaration::Declaration;
+pub use is_left_out::is_left_out;
 pub use not_ready::NotReady;
 pub use not_yet_why::NotYetWhy;
 pub use passage::Passage;
@@ -26,6 +28,10 @@ pub use ting_error::TingError;
 #[cfg(test)]
 mod from_error_tests;
 #[cfg(test)]
+mod is_left_out_tests;
+#[cfg(test)]
 mod not_ready_tests;
 #[cfg(test)]
 mod stale_names_tests;
+#[cfg(test)]
+mod ting_error_tests;

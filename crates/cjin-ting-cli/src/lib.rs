@@ -1,8 +1,10 @@
+mod behind_names;
 mod catch_up;
 mod catch_up_by;
 mod checkpoint;
 mod cli_ting;
 mod cut_short;
+mod drop;
 mod ensure_index;
 mod ensure_sync;
 mod fill_slot;
@@ -20,6 +22,7 @@ mod must_end;
 mod named;
 mod new;
 mod not_read_in_time;
+mod nothing_indexed;
 mod old_version;
 mod parse_grep;
 mod parse_not_yet;
@@ -44,11 +47,15 @@ mod status_work;
 mod status_in_flight;
 mod status_keys;
 mod status_read;
+mod stop_sync;
 mod told_to_stop;
 mod too_old;
 mod wait_for_call;
 mod wait_ready;
 mod watch_sync;
+
+#[cfg(test)]
+mod behind_names_tests;
 
 #[cfg(test)]
 mod cut_short_tests;
@@ -73,6 +80,9 @@ mod new_tests;
 
 #[cfg(test)]
 mod not_read_in_time_tests;
+
+#[cfg(test)]
+mod nothing_indexed_tests;
 
 #[cfg(test)]
 mod old_version_tests;
