@@ -5,6 +5,7 @@ use cjin_ting::{NotReady::*, NotYetWhy::{Building, Queued}};
 #[test]
 fn status_answers() {
     let clipped = format!("  {}é", "a".repeat(199));
+    let mut failures = Vec::new();
     for (code, stdout, stderr, expected) in [
         (Some(1), r#"{"indexBuild":"building"}"#, "", Err(NotYet(Building))),
         (Some(1), r#"{"indexBuild":"queued"}"#, "", Err(Failed(
@@ -63,14 +64,10 @@ fn status_answers() {
         (Some(0), r#"{"initialized":true,"version":"1.1.4","projectPath":"/w/a","indexPath":"/w/a/.ccting","layerBuild":{"state":"queued","queuePlace":163}}"#, "",
             Err(NotYet(Queued(163)))),
         (Some(0), r#"{"initialized":true,"version":"1.1.4","projectPath":"/w/a","indexPath":"/w/a/.ccting","layerBuild":{"state":"building"}}"#, "",
-            Err(Incomplete("ccting status left out: rebuildInProgress, state, pendingChanges, reindexRecommended, filesNeedingReindex".into()))),
-        (Some(0), r#"{"initialized":true,"version":"1.1.6","layerBuild":{"state":"running"}}"#, "", Err(NotYet(Building))),
-        (Some(0), r#"{"initialized":true,"version":"1.1.8","layerBuild":{"state":"waiting"}}"#, "", Err(NotYet(Building))),
-        (Some(0), r#"{"initialized":true,"version":"1.1.6","indexSync":{"state":"queued","queuePlace":3}}"#, "", Err(NotYet(Queued(3)))),
-        (Some(0), r#"{"initialized":true,"version":"1.1.6","indexSync":{"state":"running"}}"#, "", Err(NotYet(Building))),
-        (Some(0), r#"{"initialized":true,"version":"1.1.6","indexJob":"rebuildingOrRemoving"}"#, "", Err(NotYet(Building))),
+            Err(NotYet(Building))),
         (Some(0), r#"{"initialized":true,"version":"1.1.6","layerBuild":{"state":"failed"}}"#, "", Err(Failed("layer build failed".into()))),
         (Some(0), r#"{"initialized":true,"version":"1.1.6","layerBuild":{"state":"built"},"pendingChanges":{"added":0,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0}}"#, "", Ok(())),
+        (Some(0), r#"{"initialized":true,"version":"1.1.6","layerBuild":{"state":"partial"},"pendingChanges":{"added":0,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0}}"#, "", Err(Incomplete("layer build partial".into()))),
         (Some(0), r#"{"initialized":true,"version":"1.1.4","projectPath":"/w/a","indexPath":"/w/a/.ccting"}"#, "",
             Err(Incomplete("ccting status left out: rebuildInProgress, state, pendingChanges, reindexRecommended, filesNeedingReindex".into()))),
         (Some(0), r#"{"initialized":true,"version":"1.1.4","projectPath":"/o/wo/a","indexPath":"/o/wo/a/.ccting","lastIndexed":"2026-12-19T04:16:09.415Z","worktreeMismatch":null,"rebuildInProgress":false,"index":{"builtWithVersion":"0.2.0","builtWithExtractionVersion":28,"currentExtractionVersion":28,"state":"complete"},"notReadInTime":["reindexRecommended","frameworksChangedSinceIndex","filesNeedingReindex","filesWithParseErrors"]}"#, "",
@@ -78,8 +75,12 @@ fn status_answers() {
         (Some(0), r#"{"initialized":true,"version":"1.1.2","pendingChanges":{"added":0,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0},"notReadInTime":"x"}"#, "",
             Err(Incomplete(r#"ccting status gave a state Jin does not know: {"initialized":true,"version":"1.1.2","pendingChanges":{"added":0,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0},"n"#.into()))),
     ] {
-        assert_eq!(parse_status(code, stdout, stderr).0, expected, "{stdout} {stderr}");
+        let actual = parse_status(code, stdout, stderr).0;
+        if actual != expected {
+            failures.push(format!("{stdout} {stderr}: expected {expected:?}, got {actual:?}"));
+        }
     }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
 #[test]

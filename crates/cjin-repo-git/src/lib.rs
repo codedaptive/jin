@@ -1,14 +1,17 @@
 mod blobs;
-mod drain_git;
 mod file_states;
+mod file_states_error;
+#[cfg(test)]
+mod file_states_error_tests;
 mod git_failure;
 #[cfg(test)]
 mod git_failure_tests;
 mod git_lines;
 mod git_records;
-mod git_run;
 mod left_out;
-mod run_git;
+mod roots_error;
+#[cfg(test)]
+mod roots_error_tests;
 mod vcs_read;
 #[cfg(test)]
 mod vcs_read_tests;
@@ -48,7 +51,12 @@ impl Repository for Git {
         let untracked: Vec<String> = untracked.iter().map(|p| p.to_string_lossy().replace('\\', "/")).collect();
         let visible: std::collections::BTreeSet<String> =
             tracked.iter().cloned().chain(untracked.into_iter().filter(|p| !p.ends_with('/'))).collect();
-        Ok(Files { tracked, visible })
+        let ignored = git_records(top, &["ls-files", "-z", "-o", "-i", "--exclude-standard"])
+            .map_err(|e| format!("ignored files: {e}"))?
+            .into_iter()
+            .filter(|p| !p.ends_with('/'))
+            .collect();
+        Ok(Files { tracked, visible, ignored })
     }
     fn left_out_files(&self, top: &Path) -> Result<BTreeSet<String>, String> {
         left_out::left_out_files(top)
@@ -71,10 +79,7 @@ pub fn open_repo(dir: &Path) -> Result<Repo, String> {
             tool fault: shallow-clone; slower path: git fetch --unshallow, then the same command"
             .to_string());
     }
-    let roots = git_lines(&top, &["rev-list", "--max-parents=0", "HEAD"]).map_err(|e| match cjin_runner::ended_by_stop(&e) {
-        true => e,
-        false => format!("{e}. Commit once before proving."),
-    })?;
+    let roots = git_lines(&top, &["rev-list", "--max-parents=0", "HEAD"]).map_err(roots_error::roots_error)?;
     let id = roots.into_iter().min().ok_or("The repository has no commit. Commit once before proving.")?;
     Ok(Repo { top, id })
 }

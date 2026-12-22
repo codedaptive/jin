@@ -2,8 +2,9 @@
 #![cfg(unix)]
 
 use std::os::unix::fs::PermissionsExt;
-use std::path::Path;
-use std::time::Duration;
+use std::path::{Path, PathBuf};
+use std::process::Stdio;
+use std::time::{Duration, Instant};
 
 pub fn script(dir: &Path, body: &str) -> std::path::PathBuf {
     let path = dir.join("ccting");
@@ -23,5 +24,30 @@ pub fn gone(pid: &str) -> bool {
             std::thread::sleep(Duration::from_millis(20));
         }
         ended
+    })
+}
+
+pub struct Holder(pub String);
+
+impl Drop for Holder {
+    fn drop(&mut self) {
+        let _ = std::process::Command::new("kill").arg(&self.0).stdout(Stdio::null()).stderr(Stdio::null()).status();
+        let end = Instant::now() + Duration::from_secs(20);
+        while alive(&self.0) && Instant::now() < end {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+}
+
+pub fn stop_once_written(pid_file: PathBuf) -> std::thread::JoinHandle<String> {
+    std::thread::spawn(move || {
+        let end = Instant::now() + Duration::from_secs(20);
+        while !pid_file.exists() {
+            assert!(Instant::now() < end, "the holder pid was not written");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        std::thread::sleep(Duration::from_millis(300));
+        cjin_runner::request_stop();
+        std::fs::read_to_string(pid_file).unwrap().trim().to_string()
     })
 }

@@ -11,7 +11,7 @@ procio = { path = "../procio" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
-[target.'cfg(unix)'.dependencies]
+[target.'cfg(unix)'.dev-dependencies]
 libc = "0.2"
 
 [dev-dependencies]

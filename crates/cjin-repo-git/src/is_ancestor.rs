@@ -1,4 +1,3 @@
-use crate::run_git::run_git;
 use std::path::Path;
 
 pub(crate) fn is_ancestor(top: &Path, commit: &str) -> Result<bool, String> {
@@ -9,7 +8,7 @@ pub(crate) fn is_ancestor(top: &Path, commit: &str) -> Result<bool, String> {
 }
 
 fn git_predicate(top: &Path, args: &[&str]) -> Result<bool, String> {
-    let run = run_git(top, args, None)?;
+    let run = cjin_runner::git_call(top, args, None)?;
     let what = format!("git {}", args.join(" "));
     if cjin_runner::stop_requested() {
         return Err(cjin_runner::told_to_stop(&what));

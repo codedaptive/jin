@@ -35,10 +35,7 @@ pub(super) fn file_states(top: &Path) -> Result<FileStates, String> {
 
 pub(super) fn file_states_at(top: &Path, rev: &str) -> Result<FileStates, String> {
     let lines = super::git_records(top, &["ls-tree", "-r", "-z", "--full-tree", &format!("{rev}^{{tree}}")])
-        .map_err(|e| match cjin_runner::ended_by_stop(&e) {
-            true => e,
-            false => format!("{rev} is not a revision here ({e})."),
-        })?;
+        .map_err(|e| crate::file_states_error::file_states_error(rev, e))?;
     let mut states = BTreeMap::new();
     for line in lines {
         let Some((meta, path)) = line.split_once('\t') else { continue };

@@ -1,3 +1,4 @@
+use crate::round_up_secs::round_up_secs;
 use crate::run::stopped;
 use crate::CliTing;
 use cjin_runner::WaitEnd;
@@ -18,8 +19,7 @@ impl CliTing {
             Ok(WaitEnd::Deadline) if self.past_deadline() => Err(stopped(args)),
             Ok(WaitEnd::Deadline) => {
                 let waited = end.map_or(Default::default(), |end| end.saturating_duration_since(started));
-                let seconds = waited.as_secs() + u64::from(waited.subsec_nanos() > 0);
-                Err(TingError::NotYet { folder: self.top.clone(), why: NotYetWhy::Silent(seconds) })
+                Err(TingError::NotYet { folder: self.top.clone(), why: NotYetWhy::Silent(round_up_secs(waited)) })
             }
             Err(e) => Err(TingError::Other(e)),
         }

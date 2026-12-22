@@ -3,18 +3,30 @@ use serde_json::Value;
 
 pub(crate) fn status_keys(status: &Value) -> Option<NotReady> {
     let layer = &status["layerBuild"];
-    match layer["state"].as_str() {
-        Some("queued") => return Some(queued(layer)),
-        Some("running" | "waiting") => return Some(NotReady::NotYet(Building)),
-        Some("failed") => {
-            let detail = layer["error"].as_str().or_else(|| layer["message"].as_str());
-            return Some(NotReady::Failed(match detail {
-                Some(text) => format!("layer build failed: {text}"),
-                None => "layer build failed".into(),
-            }));
-        }
-        _ => {}
+    if layer.is_null() || layer["state"] == "built" {
+        return index_work(status);
     }
+    match layer["state"].as_str() {
+        Some("queued") => Some(queued(layer)),
+        Some("partial") => index_work(status).or_else(|| {
+            if status["rebuildInProgress"] == true || status["index"]["state"] == "indexing" {
+                return Some(NotReady::NotYet(Building));
+            }
+            Some(NotReady::Incomplete(layer_text(layer, "layer build partial")))
+        }),
+        Some("failed") => Some(NotReady::Failed(layer_text(layer, "layer build failed"))),
+        _ => Some(NotReady::NotYet(Building)),
+    }
+}
+
+fn layer_text(layer: &Value, head: &str) -> String {
+    match layer["message"].as_str() {
+        Some(text) => format!("{head}: {text}"),
+        None => head.into(),
+    }
+}
+
+fn index_work(status: &Value) -> Option<NotReady> {
     let sync = &status["indexSync"];
     match sync["state"].as_str() {
         Some("queued") => Some(queued(sync)),

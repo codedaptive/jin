@@ -1,6 +1,6 @@
-use crate::CliTing;
+use crate::{grep_cut::GrepCut, CliTing};
 use cjin_ting::{Declaration, TingError};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::time::Instant;
 
 impl CliTing {
@@ -11,11 +11,9 @@ impl CliTing {
         words: Option<&[String]>,
         until: Option<Instant>,
         out: &mut BTreeMap<String, Vec<Declaration>>,
-        failed: &mut BTreeSet<String>,
-        partial: &mut bool,
+        cut: &mut GrepCut,
     ) -> Result<(), TingError> {
-        let found = self.split_grep(pattern, under, words, until, failed, partial)?;
-        for (name, declaration) in found {
+        for (name, declaration) in self.split_grep(pattern, under, words, until, cut)? {
             if let Some(list) = out.get_mut(&name) {
                 list.push(declaration);
             }

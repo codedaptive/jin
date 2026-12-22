@@ -1,6 +1,5 @@
-use crate::{parse_grep::parse_grep, CliTing};
+use crate::{grep_cut::GrepCut, parse_grep::parse_grep, CliTing};
 use cjin_ting::{Declaration, NotYetWhy, TingError};
-use std::collections::BTreeSet;
 use std::path::Path;
 use std::time::Instant;
 
@@ -11,12 +10,11 @@ impl CliTing {
         under: &str,
         words: Option<&[String]>,
         until: Option<Instant>,
-        failed: &mut BTreeSet<String>,
-        partial: &mut bool,
+        cut: &mut GrepCut,
     ) -> Result<Vec<(String, Declaration)>, TingError> {
         let split = |of: &str| children(&self.top, of).filter(|paths| !paths.is_empty());
         let Some(mut paths) = split(under) else {
-            failed.insert(under.to_string());
+            cut.failed.insert(under.to_string());
             return Ok(Vec::new());
         };
         let mut found = Vec::new();
@@ -24,8 +22,8 @@ impl CliTing {
             let args = ["grep", "--json", pattern, "--in", path.as_str(), "-p"];
             let text = match self.run(&args, None, until) {
                 Ok(text) => text,
-                Err(TingError::NotYet { why: NotYetWhy::Silent(_), .. }) if !failed.is_empty() => {
-                    *partial = true;
+                Err(TingError::NotYet { why: NotYetWhy::Silent(_), .. }) if !cut.failed.is_empty() => {
+                    cut.partial = true;
                     break;
                 }
                 Err(TingError::Other(why)) if why.contains("nothing indexed under") && !self.must_end() => continue,
@@ -35,7 +33,7 @@ impl CliTing {
             found.extend(answer.found);
             if answer.truncated {
                 let Some(nested) = split(&path) else {
-                    failed.insert(path);
+                    cut.failed.insert(path);
                     continue;
                 };
                 paths.extend(nested);

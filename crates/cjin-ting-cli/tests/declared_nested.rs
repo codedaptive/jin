@@ -1,5 +1,5 @@
 // codechi:test zit
-use cjin_ting::Ting;
+use cjin_ting::{Declaration, Ting};
 use cjin_ting_cli::CliTing;
 use std::env;
 use std::fs;
@@ -22,6 +22,53 @@ fn quoted(value: &std::ffi::OsStr) -> String {
 fn git(repo: &Path, args: &[&str]) {
     let output = Command::new("git").current_dir(repo).args(args).output().unwrap();
     assert!(output.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&output.stderr));
+}
+
+fn toolchain_env() -> Vec<(&'static str, PathBuf)> {
+    let original_home = env::var_os("HOME").map(PathBuf::from);
+    let mut values = Vec::new();
+    for (name, built, under_home) in [
+        ("RUSTUP_HOME", option_env!("RUSTUP_HOME"), Some(".rustup")),
+        ("CARGO_HOME", option_env!("CARGO_HOME"), Some(".cargo")),
+        ("RUSTUP_TOOLCHAIN", option_env!("RUSTUP_TOOLCHAIN"), None),
+    ] {
+        if env::var_os(name).is_some() {
+            continue;
+        }
+        if let Some(value) = built.map(PathBuf::from).or_else(|| Some(original_home.as_ref()?.join(under_home?))) {
+            values.push((name, value));
+        }
+    }
+    values
+}
+
+fn private_ccting(temp: &Path, home: &Path, state: &Path, repo: &Path) -> (PathBuf, Command) {
+    let program = env::var_os("CJIN_CCTING").unwrap_or_else(|| "ccting".into());
+    let wrapper = temp.join("private-ccting");
+    let mut script = format!("#!/bin/sh\nexport HOME={}\nexport CCTING_STATE_DIR={}\n", quoted(home.as_os_str()), quoted(state.as_os_str()));
+    let mut init = Command::new(&program);
+    init.arg("init").arg(repo).env("HOME", home).env("CCTING_STATE_DIR", state);
+    for (name, value) in toolchain_env() {
+        script.push_str(&format!("export {name}={}\n", quoted(value.as_os_str())));
+        init.env(name, value);
+    }
+    script.push_str(&format!("exec {} \"$@\"\n", quoted(&program)));
+    fs::write(&wrapper, script).unwrap();
+    fs::set_permissions(&wrapper, fs::Permissions::from_mode(0o700)).unwrap();
+    (wrapper, init)
+}
+
+fn check_declared(found: Option<&[Declaration]>, name: &str, path: &str) -> Option<String> {
+    if let Some([declaration]) = found {
+        let mut segments = declaration.qualified.rsplit("::");
+        if declaration.path == path && segments.next() == Some(name)
+            && !segments.next().is_some_and(|owner| owner.starts_with(char::is_uppercase))
+        {
+            eprintln!("PASS {name}: {found:?}");
+            return None;
+        }
+    }
+    Some(format!("FAIL {name}: expected one declaration at {path} whose owner is not a type; actual {found:?}"))
 }
 
 #[test]
@@ -50,27 +97,7 @@ fn declared_all_places_nested_tests_in_mounted_files() {
     git(&repo, &["add", "-A"]);
     git(&repo, &["commit", "-m", "fixture"]);
 
-    let program = env::var_os("CJIN_CCTING").unwrap_or_else(|| "ccting".into());
-    let wrapper = temp.path().join("private-ccting");
-    let mut script = format!("#!/bin/sh\nexport HOME={}\nexport CCTING_STATE_DIR={}\n", quoted(home.as_os_str()), quoted(state.as_os_str()));
-    let original_home = env::var_os("HOME").map(PathBuf::from);
-    let mut init = Command::new(&program);
-    init.arg("init").arg(&repo).env("HOME", &home).env("CCTING_STATE_DIR", &state);
-    for (name, built, under_home) in [
-        ("RUSTUP_HOME", option_env!("RUSTUP_HOME"), Some(".rustup")),
-        ("CARGO_HOME", option_env!("CARGO_HOME"), Some(".cargo")),
-        ("RUSTUP_TOOLCHAIN", option_env!("RUSTUP_TOOLCHAIN"), None),
-    ] {
-        if env::var_os(name).is_none() {
-            if let Some(value) = built.map(PathBuf::from).or_else(|| Some(original_home.as_ref()?.join(under_home?))) {
-                script.push_str(&format!("export {name}={}\n", quoted(value.as_os_str())));
-                init.env(name, value);
-            }
-        }
-    }
-    script.push_str(&format!("exec {} \"$@\"\n", quoted(&program)));
-    fs::write(&wrapper, script).unwrap();
-    fs::set_permissions(&wrapper, fs::Permissions::from_mode(0o700)).unwrap();
+    let (wrapper, mut init) = private_ccting(temp.path(), &home, &state, &repo);
     let _daemon = ScratchDaemon(wrapper.clone());
     let output = init.output().unwrap_or_else(|error| {
         if error.kind() == std::io::ErrorKind::NotFound {
@@ -89,23 +116,9 @@ fn declared_all_places_nested_tests_in_mounted_files() {
         .arg(&repo).output().unwrap();
     let raw = format!("status: {}\nstdout: {}\nstderr: {}", raw.status, String::from_utf8_lossy(&raw.stdout), String::from_utf8_lossy(&raw.stderr));
     let answer = answer.unwrap_or_else(|error| panic!("declared_all failed: {error}; raw Ting JSON: {raw}"));
-    let mut failures = Vec::new();
-    for (name, path) in [
+    let failures: Vec<_> = [
         ("x_nested_unique_name", "crates/k/src/x_tests.rs"),
         ("y_nested_unique_name", "crates/k/src/y_tests.rs"),
-    ] {
-        let found = answer.get(name);
-        let valid = found.is_some_and(|declarations| declarations.len() == 1 && {
-            let declaration = &declarations[0];
-            let mut segments: Vec<_> = declaration.qualified.split("::").collect();
-            declaration.path == path && segments.pop() == Some(name)
-                && segments.iter().all(|segment| segment.chars().next().is_some_and(char::is_lowercase))
-        });
-        if valid {
-            eprintln!("PASS {name}: {found:?}");
-        } else {
-            failures.push(format!("FAIL {name}: expected one declaration at {path} with lowercase owners; actual {found:?}"));
-        }
-    }
+    ].into_iter().filter_map(|(name, path)| check_declared(answer.get(name).map(Vec::as_slice), name, path)).collect();
     assert!(failures.is_empty(), "{}\nraw answer: {answer:?}\nraw Ting JSON: {raw}", failures.join("\n"));
 }

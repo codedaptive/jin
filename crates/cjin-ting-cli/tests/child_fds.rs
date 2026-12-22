@@ -30,9 +30,9 @@ fn inherited_pipe_is_not_held_by_a_ting_grandchild() {
     let still_alive = pid.as_deref().is_some_and(|p| alive(p.trim()));
     let stopped = pid.as_deref().and_then(|p| p.trim().parse::<libc::pid_t>().ok())
         .is_some_and(|p| unsafe { libc::kill(p, libc::SIGKILL) } == 0);
-    assert!(held < Duration::from_secs(10), "the call held Jin {held:?}");
+    assert!(held < procio::PIPE_GRACE + Duration::from_secs(3), "the call held Jin {held:?}");
     assert!(eof, "a ccting child held the caller's pipe open");
-    assert!(answer.is_ok(), "reach failed: {answer:?}");
+    assert!(answer.as_ref().is_ok_and(|r| r.complete), "reach failed: {answer:?}");
     assert!(still_alive, "the sleep process had already ended");
     assert!(stopped, "could not clean up the sleep process");
 }
