@@ -16,7 +16,7 @@ export RUSTUP_HOME="$HOME/.rustup" CARGO_HOME="$HOME/.cargo"
 cargo build --release -p cjin
 mkdir -p crates/cjin-acceptance/target/fixtures
 export CJIN_BIN="$CARGO_TARGET_DIR/release/cjin"
-make test-one DIR=crates/cjin-acceptance GROUP=integration
+make test-one DIR=crates/cjin-acceptance GROUP=validation
 ```
 
 The worktrees live under `crates/cjin-acceptance/target/fixtures`. The outer
@@ -27,10 +27,9 @@ Each case assigns a distinct package version so crates with the same name stay i
 `PATH`, or `CJIN_CCTING`) indexes each fixture before each `prove` and `proven`; the fixture's `.ccting/` is kept out
 of its commits.
 
-The suite never touches the machine's Ting server. Every `ccting` and `cjin` the fixture starts gets
-`CCTING_STATE_DIR=crates/cjin-acceptance/target/ting`, so the suite's Ting server is one of its own, started there by
-the first `ccting` call. When the last fixture of the run is dropped, the fixture stops that server, and only that one:
-`ccting daemon --stop` is never run against any other state folder.
+Each fixture gets its own `ScratchTing` with a private temporary folder. Every `ccting` and `cjin` it starts gets
+`HOME` and `CCTING_STATE_DIR` inside that folder, so each fixture has its own Ting server and never touches the
+machine's Ting server. When the fixture is dropped, it runs `ccting daemon --stop` against its own state folder only.
 
 [CONDITIONS.md](CONDITIONS.md) maps the checks to the approved draft 25.
 A failed assertion includes the child report. The recording output shows

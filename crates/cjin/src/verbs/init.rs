@@ -239,7 +239,7 @@ fn run(args: &[String], progress: &Progress) -> Result<String, String> {
                         }
                     }
                     [Some(_)] => {}
-                    _ => gaps.push(unplaced_gap(file, tests)),
+                    _ => gaps.push(super::unplaced_gap::unplaced_gap(file, tests)),
                 }
                 continue;
             }
@@ -328,15 +328,4 @@ fn replace(path: &std::path::Path, text: &str) -> Result<(), String> {
         let _ = std::fs::remove_file(&beside);
         error(e)
     })
-}
-
-fn unplaced_gap(folder: &str, tests: &[(String, Option<String>)]) -> String {
-    let name = tests.first().map(|(id, _)| id.rsplit(['/', '.']).next().unwrap_or(id).split('(').next().unwrap_or_default().to_string()).unwrap_or_default();
-    format!(
-        "{} tests of the test target {folder} are left out until Ting's index places them: Ting could not place them in a \
-         file, and the build leaves more than one of the target's files that may hold them, so Jin cannot give the line \
-         to add. `ccting grep {name} --in {} -p .` shows what Ting's index holds for the first of them ({}); once it \
-         names the file, run cjin init --undeclared again.",
-        tests.len(), folder.trim_end_matches('/'), tests.first().map(|(id, _)| id.as_str()).unwrap_or_default()
-    )
 }

@@ -1,6 +1,6 @@
 # §15 acceptance conditions
 
-Each row for both languages names a module under `tests/acceptance`.
+Each row for both languages names a module under `tests/validation`.
 Append `::rust` or `::python` to get the individual case. Each case creates
 its own Git repository, indexed by Ting, and exercises the public command at level zut. A fixture's test files
 declare their level; `record` is the first proof, a full run, after which each proof runs only what the change needs.
@@ -17,11 +17,11 @@ declare their level; `record` is the first proof, a full run, after which each p
 | A runtime data edit selects the reader | `runtime::changed_data_reruns_only_its_reader` |
 | 61 new tests all run in one proof (no cap, ruling 47) | `no_cap::sixty_one_new_tests_run_in_one_proof` |
 | Tracer startup failure refuses before execution | `runtime::tracer_start_failure_refuses_before_test_execution` |
-| An edit during a run discards its observation | `runtime::editing_an_input_during_the_run_refuses_the_result` |
+| An edit during a run keeps no result, exits 5 and leaves the test to run | `runtime::editing_an_input_during_the_run_keeps_no_result` |
 | File lookup returns the reader and its result ID | `selection::tests_for_returns_only_the_matching_reader` |
 | Two processes produce conflicting outcomes on the same input; `prove` answers the dispute, `proven` holds nothing, `forget` clears it | `concurrency::conflicting_writers_leave_a_dispute` |
 | A file's cases share one registration; a new isolation runs nothing | `file_recording::the_file_union_reopens_both_cases_once_and_a_new_isolation_reruns_nothing` |
-| A refused editor is held until its input changes | `outputs::next_recording_skips_the_editor_until_its_input_changes`, `outputs::child_refusal_waits_for_changed_input` |
+| A test that edits its own input runs again at each call until the input is fixed; a child left running never holds the result | `outputs::an_editor_of_its_input_runs_again_until_the_input_is_fixed`, `outputs::a_child_left_running_never_holds_the_result` |
 
 | Condition | Language-specific case |
 | --- | --- |
