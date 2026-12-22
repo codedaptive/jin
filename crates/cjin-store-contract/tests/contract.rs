@@ -1,7 +1,8 @@
 // codechi:test zit
 use ccsrv_db::OpenMode;
 use cjin_store::*;
-use cjin_store_db::open_store;
+use cjin_store_db::{open_store, store_path};
+use rusqlite::Connection;
 use store_memory::Memory;
 mod support;
 use support::{both, run};
@@ -49,6 +50,79 @@ fn failure_output_belongs_to_its_result_even_after_a_later_run() {
         assert_eq!(db.output_for(&id).unwrap().as_deref(), Some(text.as_str()));
         assert_eq!(db.output_for("unknown").unwrap(), None);
     });
+}
+
+#[test]
+fn observation_by_id() {
+    let mismatches = std::cell::RefCell::new(Vec::new());
+    both(|db| {
+        let mut times = Vec::new();
+        for (name, key, outcome, output, forget, expected) in [
+            ("result pass", "pass", Some("pass"), "", false, Some(StoredOutcome::Result("pass".into()))),
+            ("result fail", "fail", Some("fail"), "log", false, Some(StoredOutcome::Result("fail".into()))),
+            ("skip", "skip", Some(SKIPPED), "log", false, Some(StoredOutcome::Skip)),
+            ("old-form skip", "old-skip", Some("error"), "the test was skipped when run", false, Some(StoredOutcome::Skip)),
+            ("ordinary error", "error", Some("error"), "log", false, Some(StoredOutcome::Result("error".into()))),
+            ("forgotten", "forgotten", Some("error"), "log", true, Some(StoredOutcome::Result("error".into()))),
+            ("unknown", "unknown", None, "", false, None),
+        ] {
+            let id = if let Some(outcome) = outcome {
+                let mut saved = run(key, outcome, &[]);
+                saved.output = output;
+                let id = db.save_run(&saved).unwrap();
+                if forget { db.forget_test("a", &[key.into()]).unwrap(); }
+                id
+            } else {
+                key.into()
+            };
+            let actual = db.observation_of(&id);
+            let time = actual.as_ref().ok().and_then(|observation| observation.as_ref()).map_or(0, |observation| observation.time);
+            if outcome.is_some() && matches!(&actual, Ok(Some(_))) { times.push((time, actual.clone())); }
+            let expected = Ok(expected.map(|outcome| StoredObservation {
+                id, test: "a".into(), key: key.into(), time, outcome,
+            }));
+            if actual != expected { mismatches.borrow_mut().push((name, actual)); }
+        }
+        if let Some(pair) = times.windows(2).find(|pair| pair[0].0 >= pair[1].0) {
+            mismatches.borrow_mut().push(("time order", pair[1].1.clone()));
+        }
+        let batch: Vec<_> = ["b1", "b2", "b3", "b4"].map(|key| run(key, "pass", &[])).into();
+        let read: Vec<_> = db.save_runs(&batch).unwrap().iter().map(|id| db.observation_of(id)).collect();
+        let batch_times: Vec<_> = read.iter().map(|r| r.as_ref().ok().and_then(Option::as_ref).map_or(0, |o| o.time)).collect();
+        if batch_times.windows(2).any(|pair| pair[0] >= pair[1]) {
+            mismatches.borrow_mut().push(("batch time order", read[read.len() - 1].clone()));
+        }
+    });
+    let dir = tempfile::tempdir().unwrap();
+    let db = open_store(dir.path(), "proof", OpenMode::Write).unwrap();
+    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+    for (name, key, damage) in [
+        ("damaged outcome", "bad-outcome", "UPDATE observations SET outcome=X'00ff' WHERE id=?1"),
+        ("missing output", "no-output", "DELETE FROM outputs WHERE id=?1"),
+        ("output not text", "bad-output", "UPDATE outputs SET text=X'00ff' WHERE id=?1"),
+    ] {
+        let id = db.save_run(&run(key, "error", &[])).unwrap();
+        assert_eq!(sql.execute(damage, [&id]).unwrap(), 1);
+        let stored_time = sql.query_row("SELECT time FROM observations WHERE id=?1", [&id], |r| r.get::<_, i64>(0)).unwrap();
+        let actual = db.observation_of(&id);
+        if !matches!(&actual, Ok(Some(o)) if o.id == id && o.test == "a" && o.key == key && o.time == stored_time
+            && matches!(&o.outcome, StoredOutcome::Damaged(reason) if !reason.is_empty())) {
+            mismatches.borrow_mut().push((name, actual));
+        }
+    }
+    let id = db.save_run(&run("healthy", "pass", &[])).unwrap();
+    let actual = db.observation_of(&id);
+    if !matches!(&actual, Ok(Some(o)) if matches!(&o.outcome, StoredOutcome::Result(result) if result == "pass")) {
+        mismatches.borrow_mut().push(("still usable", actual));
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let db = open_store(dir.path(), "proof", OpenMode::Write).unwrap();
+    let id = db.save_run(&run("failed-query", "pass", &[])).unwrap();
+    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+    sql.execute("DROP TABLE observations", []).unwrap();
+    let actual = db.observation_of(&id);
+    if !actual.is_err() { mismatches.borrow_mut().push(("failed query", actual)); }
+    assert_eq!(mismatches.into_inner(), vec![]);
 }
 
 #[test]

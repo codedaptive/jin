@@ -1,10 +1,12 @@
 use super::predicates::{eq, values};
-use ccsrv_db::persistence_kit::RowStore;
+use ccsrv_db::persistence_kit::{RowStore, StoragePredicate};
 use ccsrv_db::{Db, DbError};
 use cjin_store::{CallerEnv, CallerEnvValue, UNSET};
 
 pub(super) fn write_caller_env(store: &dyn RowStore, id: &str, env: &CallerEnv) -> Result<(), DbError> {
-    store.delete("receipt_caller_env", &eq("receipt_caller_env", "receipt", id)).map_err(Db::kit)?;
+    store.delete("receipt_caller_env", &StoragePredicate::And(vec![
+        eq("receipt_caller_env", "receipt", id), super::not_config_digest::not_config_digest(),
+    ])).map_err(Db::kit)?;
     for (name, value) in env {
         let hash = match value {
             CallerEnvValue::Unset => UNSET,

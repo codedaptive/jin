@@ -1,5 +1,5 @@
 use super::{predicates::eq, Database, CALLER_ENV};
-use ccsrv_db::{text_of, Db};
+use ccsrv_db::{persistence_kit::StoragePredicate, text_of, Db};
 use cjin_rows::{Row, ENV};
 use cjin_store::{caller_env, CallerEnv, Receipts};
 
@@ -14,7 +14,9 @@ impl Database {
             return Ok(Some(CallerEnv::new()));
         }
         let stored = self.read(call, |store| {
-            let which = eq("receipt_caller_env", "receipt", id);
+            let which = StoragePredicate::And(vec![
+                eq("receipt_caller_env", "receipt", id), super::not_config_digest::not_config_digest(),
+            ]);
             store.query("receipt_caller_env", Some(&which), &[], None, None).map_err(Db::kit)
         }).map_err(|e| self.failure(call, e))?;
         let rows: Vec<_> = stored.iter().map(|row| Row {

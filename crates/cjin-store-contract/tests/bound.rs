@@ -44,6 +44,27 @@ fn prune_past_its_budget_stops_keeps_the_cursor_and_returns_ok() {
 }
 
 #[test]
+fn a_forgotten_result_on_a_deferred_code_goes_in_the_first_step() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = open_store(dir.path(), "proof", OpenMode::Write).unwrap();
+    let ids: Vec<_> = (0..32).map(|i| {
+        db.save_run(&run(&format!("k{i:02}"), if i == 25 { "error" } else { "pass" }, &[])).unwrap()
+    }).collect();
+    assert_eq!(db.forget_test("a", &["k25".into()]).unwrap(), 1);
+    let budgeted = open_store(dir.path(), "proof", OpenMode::Write).unwrap()
+        .with_deadline(Deadline::new(Duration::ZERO));
+    assert_eq!(budgeted.prune(&prune()), Ok(()));
+    assert_eq!(db.output_for(&ids[25]).unwrap(), None);
+    assert_eq!(db.output_for(&ids[26]).unwrap().as_deref(), Some("log"));
+    assert_eq!(db.output_for(&ids[0]).unwrap(), None);
+    assert_eq!(db.prune(&prune()), Ok(()));
+    assert_eq!(db.output_for(&ids[26]).unwrap(), None);
+    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+    let cursor: i64 = sql.query_row("SELECT count(*) FROM prune_cursor", [], |row| row.get(0)).unwrap();
+    assert_eq!(cursor, 0);
+}
+
+#[test]
 fn replacing_a_deadline_keeps_the_unusable_mark() {
     let dir = tempfile::tempdir().unwrap();
     let db = open_store(dir.path(), "proof", OpenMode::Write).unwrap()
@@ -220,6 +241,62 @@ fn skipped_and_real_errors_age_out() {
         db.prune(&prune()).unwrap();
         assert_eq!(db.output_for(&skipped).unwrap(), None);
         assert_eq!(db.output_for(&error).unwrap(), None);
+    });
+}
+
+#[test]
+fn skip_retention_keeps_five_results_before_later_skips() {
+    both(|db| {
+        let keys = ["k1", "k2", "k3", "k4", "k5"];
+        let ids: Vec<_> = keys.iter().map(|key| {
+            db.save_run(&run(key, "pass", &[Row::new(WT, *key, *key)])).unwrap()
+        }).collect();
+        for key in ["s1", "s2"] {
+            db.save_run(&run(key, "skipped", &[])).unwrap();
+        }
+        db.prune(&prune()).unwrap();
+        for (key, id) in keys.iter().zip(&ids) {
+            assert_eq!(db.output_for(id).unwrap().as_deref(), Some("log"), "{key}");
+            assert_eq!(db.rows_of("a", key).unwrap(), [Row::new(WT, *key, *key)], "{key}");
+        }
+    });
+}
+
+#[test]
+fn skip_retention_removes_old_skip_without_removing_results() {
+    both(|db| {
+        let old_skip = db.save_run(&run("s0", "skipped", &[])).unwrap();
+        let keys = ["r1", "r2", "r3", "r4", "r5"];
+        let ids: Vec<_> = keys.iter().map(|key| {
+            db.save_run(&run(key, "pass", &[Row::new(WT, *key, *key)])).unwrap()
+        }).collect();
+        let recent_skip = db.save_run(&run("s1", "skipped", &[])).unwrap();
+        db.prune(&prune()).unwrap();
+        assert_eq!(db.output_for(&old_skip).unwrap(), None);
+        assert_eq!(db.output_for(&recent_skip).unwrap().as_deref(), Some("log"));
+        for (key, id) in keys.iter().zip(&ids) {
+            assert_eq!(db.output_for(id).unwrap().as_deref(), Some("log"), "{key}");
+            assert_eq!(db.rows_of("a", key).unwrap(), [Row::new(WT, *key, *key)], "{key}");
+        }
+    });
+}
+
+#[test]
+fn skip_retention_keeps_five_results_before_a_legacy_skip_error() {
+    both(|db| {
+        let keys = ["k1", "k2", "k3", "k4", "k5"];
+        let ids: Vec<_> = keys.iter().map(|key| {
+            db.save_run(&run(key, "pass", &[Row::new(WT, *key, *key)])).unwrap()
+        }).collect();
+        db.save_run(&SavedRun {
+            output: "the test was skipped when run",
+            ..run("s1", "error", &[])
+        }).unwrap();
+        db.prune(&prune()).unwrap();
+        for (key, id) in keys.iter().zip(&ids) {
+            assert_eq!(db.output_for(id).unwrap().as_deref(), Some("log"), "{key}");
+            assert_eq!(db.rows_of("a", key).unwrap(), [Row::new(WT, *key, *key)], "{key}");
+        }
     });
 }
 

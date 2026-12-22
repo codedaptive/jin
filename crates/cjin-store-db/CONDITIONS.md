@@ -4,13 +4,16 @@ Implementation. The shared suite in `cjin-store-contract/tests/` covers `cjin-st
 
 | Public operation | Condition | Test |
 |---|---|---|
-| `Receipts::save_receipt, receipt, receipt_for, latest_receipt` | Saves are idempotent. Exact node, level and code select the newest receipt; node and level alone the newest saved. Each file's hash and each declared outside hash survive. | `receipts_keep_the_newest_exact_match_with_their_file_and_outside_hashes` |
+| `Receipts::save_receipt, receipt, receipt_for, latest_receipt` | Saving the same receipt again keeps its ID. Exact node, level and code select the newest receipt; node and level alone the newest saved. Each file's hash and each declared outside hash survive. | `receipts_keep_the_newest_exact_match_with_their_file_and_outside_hashes` |
+| `Receipts::save_receipt, save_receipt_with_caller_env, save_receipt_with_config` | Saving again without a config digest clears the stored digest. If a caller environment name contains `=`, the store refuses the save and leaves existing data unchanged. | `plain_resave_drops_the_digest`, `caller_env_resave_drops_the_digest`, `caller_env_name_with_equals_is_refused` |
+| `Receipts::config_digest_of_receipt` | Returns the saved digest or `None` for an unknown receipt or one without a digest. Stores that predate caller environments also return `None`. | `round_trip`, `absent` |
 | `Observations::observations_of, RegistrationIndex::registrations_of` | Only named tests contribute history, keys and durations. | `history_is_scoped_to_named_tests` |
-| `open_store` | A version 2 reader sees evidence without receipts. A writer keeps evidence, drops obsolete tables and enables receipts with their file and outside hashes (version 4). | `version_two_changes_only_on_a_writing_open` |
+| `Observations::observation_of(id)` | Returns `Ok(Some(StoredObservation))` even for a forgotten observation, or `Ok(None)` for an unknown ID. `StoredOutcome` is `Result`, `Skip` or `Damaged(reason)`. A non-text outcome or missing or non-text output for an error counts as damage. A failed query returns `Err`. | `observation_by_id` |
+| `open_store` | A reader of a block-based store that predates receipts sees evidence without receipts. A writer keeps evidence, drops obsolete tables and enables receipts with their file and outside hashes. | `version_two_changes_only_on_a_writing_open` |
 | `Store::save_run, observations_of` | Concurrent writers append distinct IDs and leave one registration. | `concurrent_observations_survive` |
 | `Store::forget_test` | Hides only observations of selected keys and keeps registrations. | `forget_only_selected_keys` |
 | `Store::registrations_of, rows_of` | Duration, keys and input rows survive a save. | `registration_and_reverse_index` |
-| `Store::all_groups, tests_for_paths` | Direct and grouped paths respect hashes. | `registration_and_reverse_index` |
+| `Paths::groups_of, tests_for_paths` | Direct and grouped paths respect hashes. | `registration_and_reverse_index` |
 | `Store::save_inventory, inventories_of` | The source scopes its tests, rows and key. | `inventories_are_scoped_by_source` |
 | `Store::save_feedback, save_finding, findings, save_invocation` | Repeated feedback replaces its message. Independent findings append and a summary can be saved. | `feedback_replaces_and_findings_append` |
 | `open_store, store_path` | Read-only open cannot create a missing database. Write creates it and a compatible reader reopens it. | `existing_version_reopens_read_only` |
@@ -18,26 +21,34 @@ Implementation. The shared suite in `cjin-store-contract/tests/` covers `cjin-st
 | `Store::save_runs, save_inventory` | A large set in opposite orders has one address across discovery and two batches. | `a_large_repeated_set_is_stored_once_across_batches_and_discovery` |
 | `open_store` | A database whose inputs sit only in dictionary blocks has them indexed on its first writing open; its readers, rows and groups answer as before. | `inputs_kept_in_blocks_are_indexed_on_the_first_writing_open` |
 | `Store::save_runs` | A failure writing the last output leaves no partial registration, observation or reader. The retry succeeds. | `a_late_output_error_rolls_back_the_entire_batch` |
-| `open_store` | A recorded version 1 database answers before and after upgrade. A new registration coexists with the old one. | `a_recorded_version_one_store_keeps_results_and_reverse_lookups_after_upgrade` |
-| `Store::rows_of` | Invalid or missing shared sets return errors. | `a_missing_or_invalid_input_set_cannot_supply_a_match` |
+| `open_store` | A database with per-test rows answers before and after upgrade. A new registration coexists with the old one. | `a_recorded_version_one_store_keeps_results_and_reverse_lookups_after_upgrade` |
+| `Store::rows_of` | Missing or invalid shared sets return no rows. | `a_missing_or_invalid_input_set_cannot_supply_a_match` |
+| `History::prune` | The first step deletes forgotten results even when it defers removing their code. | `a_forgotten_result_on_a_deferred_code_goes_in_the_first_step` |
+| `Paths::readers, tests_for_paths, built_from` | Read-only lookups follow input links even before the dictionary is indexed. Each call decodes the legacy blocks at most once, including when following groups. | `an_older_store_read_only_finds_the_readers_of_a_row`, `rows_caches_the_gapless_decodable_prefix` |
+| `Paths::tests_for_paths` | A group whose linked set has unreadable members or refers beyond the readable blocks can select its owner for any path. | `an_older_store_with_a_damaged_group_set_picks_the_group_owner_for_any_path` |
+| `open_store` | A writing open keeps a block-based store usable despite a gap, an undecodable block or unparseable set members. | `a_writing_open_of_an_older_store_with_damaged_inputs_keeps_the_store_usable` |
+| `open_store` | The upgrade that replaces raw environment values with digests deletes any `input_blocks` or `crate_builds` row it cannot decode. | `a_version_ten_writing_open_drops_an_undecodable_block_and_its_raw_token` |
+| `open_store` | A writing open marks unreadable sets in the reverse index and records that repair is complete. Later opens skip the repair when the indexed dictionary is populated. | `the_repair_runs_only_on_the_first_writing_open` |
+| `Paths::readers` | A registration is found by the kind and name of each row it recorded: a probe, a listing or an opened file. | `readers_are_found_by_the_kind_of_row_they_recorded` |
+| `RegistrationIndex::registrations_of` | Two newest registrations saved before the upgrade in one millisecond answer nothing until the test runs again | `a_tie_between_registrations_from_before_the_upgrade_answers_nothing` |
 
 ## Recording layout
 
 Each distinct input triple has a position in an append-only dictionary, `input_rows`, indexed by kind, name and
-hash (schema 5; schema 2 to 4 kept it in `input_blocks` of up to 512 triples, which a writer copies into
-`input_rows` once on its first open). A sorted list of positions has one SHA-256 address in `input_sets`, and
+hash. Older linked stores keep the dictionary in `input_blocks`. Readers and the first writing open use only
+consecutive blocks starting at zero and stop at the first gap or decode failure. The writer copies those rows
+into `input_rows`. A sorted list of positions has one SHA-256 address in `input_sets`, and
 `input_members` indexes each set by the positions it holds. The address is local to this database.
 `input_links` associates that set with a test registration, a discovery or a group, indexed by digest.
 The readers of a row are found through those indexes: its positions, the sets holding them, the links to those
 sets, and through a group the links to the group's row. A test's registrations, a group or an inventory are read
-by owner and fetch only their own positions. Nothing reads every set or the whole dictionary.
+by owner. Indexed lookups fetch the requested positions. Before indexing, reverse lookups scan the sets and
+use the rows decoded once for that call. They include sets with invalid members or positions beyond those rows.
 A writer prepares the batch before taking the write lock, reading only the positions of the rows it writes. If
 another writer added rows in the meantime, the writer prepares again before committing any results.
-Every result that is not a pass removes, in the same transaction, the receipts holding a result of its test
+Every result other than a pass or skip removes, in the same transaction, the receipts holding a result of its test
 (`receipt_tests`) and every receipt above them (`receipt_children`).
 
-A writer upgrades a version 1 database without copying the old per-test rows or changing proof keys.
+A writer upgrades a database with per-test rows without copying the old per-test rows or changing proof keys.
 Lookups combine the original tables and new links. Existing data keeps its original disk footprint.
-A version 1 reader can still read an untouched database. After the upgrade, old binaries refuse the newer schema.
-| `Paths::readers` | A registration is found by the kind and name of each row it recorded: a probe, a listing or an opened file. | `readers_are_found_by_the_kind_of_row_they_recorded` |
-| `RegistrationIndex::registrations_of` | Two newest registrations saved before the upgrade in one millisecond answer nothing until the test runs again | `a_tie_between_registrations_from_before_the_upgrade_answers_nothing` |
+A reader that predates input links can still read an untouched database. After the upgrade, old binaries refuse the newer schema.

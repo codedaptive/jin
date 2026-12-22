@@ -6,11 +6,19 @@ use cjin_store::{CallerEnv, Receipt, Receipts, States};
 
 impl Receipts for Database {
     fn save_receipt(&self, receipt: &Receipt) -> Result<String, String> {
-        self.save_receipt_rows(receipt, None)
+        self.save_receipt_rows(receipt, None, None)
     }
 
     fn save_receipt_with_caller_env(&self, receipt: &Receipt, env: &CallerEnv) -> Result<String, String> {
-        self.save_receipt_rows(receipt, Some(env))
+        self.save_receipt_rows(receipt, Some(env), None)
+    }
+
+    fn save_receipt_with_config(&self, receipt: &Receipt, env: &CallerEnv, config_digest: &str) -> Result<String, String> {
+        self.save_receipt_rows(receipt, Some(env), Some(config_digest))
+    }
+
+    fn config_digest_of_receipt(&self, id: &str) -> Result<Option<String>, String> {
+        self.read_config_digest(id)
     }
 
     fn caller_env_of_receipt(&self, id: &str) -> Result<Option<CallerEnv>, String> {

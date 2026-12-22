@@ -3,10 +3,11 @@ pub use errors::{Deadline, OpenError, Unusable};
 mod caller_env;
 mod caller_env_map;
 mod caller_env_value;
+mod refused_caller_env;
+#[cfg(test)] mod refused_caller_env_tests;
+pub use refused_caller_env::refused_caller_env;
 mod unset;
-#[cfg(test)]
-#[path = "caller_env_tests.rs"]
-mod caller_env_tests;
+#[cfg(test)] mod caller_env_tests;
 pub use caller_env::caller_env;
 pub use caller_env_map::CallerEnv;
 pub use caller_env_value::CallerEnvValue;
@@ -22,12 +23,12 @@ pub use prune::Prune;
 pub use stored_result::StoredResult;
 mod newest;
 pub use newest::Newest;
+mod forgetting;
+pub use forgetting::Forgetting;
 mod open_call;
 mod receipts;
 mod shared_rows;
-#[cfg(test)]
-#[path = "shared_rows_tests.rs"]
-mod shared_rows_tests;
+#[cfg(test)] mod shared_rows_tests;
 pub use shared_rows::SharedRows;
 mod receipts_to_remove;
 mod to_remove;
@@ -44,11 +45,14 @@ pub const SKIPPED: &str = "skipped";
 use cjin_rows::Row;
 pub const CARGO_EVIDENCE: &str = "cargo-v3:";
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Observation {
-    pub id: String,
-    pub outcome: String,
-}
+mod classify_outcome;
+pub use classify_outcome::classify_outcome;
+mod observation;
+mod observations;
+mod stored_observation;
+mod stored_outcome;
+pub use {observation::Observation, observations::Observations};
+pub use {stored_observation::StoredObservation, stored_outcome::StoredOutcome};
 #[derive(Default)]
 pub struct Registrations {
     pub by_test: HashMap<String, BTreeMap<String, SharedRows>>,
@@ -63,16 +67,8 @@ pub struct StoredInventory {
     pub ignored: Vec<String>,
     pub needs_features: Option<Vec<String>>,
 }
-pub struct Invocation<'a> {
-    pub caller: &'a str,
-    pub kind: &'a str,
-    pub reason: &'a str,
-    pub picked: i64,
-    pub answered: i64,
-    pub ran: i64,
-    pub refused: i64,
-    pub seconds: i64,
-}
+mod invocation;
+pub use invocation::Invocation;
 pub struct SavedRun<'a> {
     pub test: &'a str,
     pub key: &'a str,
@@ -83,19 +79,6 @@ pub struct SavedRun<'a> {
     pub output: &'a str,
     pub caller: &'a str,
     pub group: Option<(&'a str, &'a str, &'a [Row])>,
-}
-pub trait Observations {
-    fn observations_of(&self, tests: &[String]) -> Result<HashMap<(String, String), Vec<Observation>>, String>;
-    fn unsettled_among(&self, prefixes: &[String]) -> Result<BTreeSet<String>, String>;
-    fn output_for(&self, id: &str) -> Result<Option<String>, String>;
-    fn save_runs(&self, runs: &[SavedRun]) -> Result<Vec<String>, String>;
-    fn save_runs_made_with(&self, runs: &[SavedRun], _runner: &str, _tools: &[(String, String)]) -> Result<Vec<String>, String> {
-        self.save_runs(runs)
-    }
-    fn save_run(&self, run: &SavedRun) -> Result<String, String> {
-        self.save_runs(std::slice::from_ref(run))?.pop().ok_or_else(|| "missing result id".into())
-    }
-    fn forget_test(&self, test: &str, keys: &[String]) -> Result<usize, String>;
 }
 pub trait RegistrationIndex {
     fn registrations_of(&self, tests: &[String]) -> Result<Registrations, String>;

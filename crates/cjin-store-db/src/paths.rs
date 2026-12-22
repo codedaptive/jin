@@ -1,3 +1,4 @@
+use super::legacy_len::LegacyLen;
 use super::predicates::*;
 use super::Database;
 use ccsrv_db::persistence_kit::RowStore;
@@ -12,7 +13,7 @@ impl Paths for Database {
     fn groups_of(&self, wanted: &[(String, String)]) -> Result<HashMap<(String, String), Vec<Row>>, String> {
         self.read("groups_of", |store| {
                 let mut out: HashMap<(String, String), Vec<Row>> = HashMap::new();
-                let mut sets = SetCache::default();
+                let mut sets = SetCache::new(self.1 >= super::INDEXED);
                 for (name, hash) in wanted {
                     let which = all_eq("groups", &[("name", name), ("hash", hash)]);
                     for row in store.query("groups", Some(&which), &[], None, None).map_err(Db::kit)? {
@@ -52,6 +53,7 @@ impl Database {
                 let mut out = BTreeSet::new();
                 let mut seen = BTreeSet::new();
                 let mut next = vec![(kind.to_string(), name.to_string(), hash.map(str::to_string))];
+                let mut legacy = LegacyLen::default();
                 while let Some((kind, name, hash)) = next.pop() {
                     if !seen.insert((kind.clone(), name.clone(), hash.clone())) {
                         continue;
@@ -67,7 +69,7 @@ impl Database {
                     for r in store.query("paths", Some(&all_eq("paths", &pairs)), &[], None, None).map_err(Db::kit)? {
                         out.insert((text_of(&r, "test"), text_of(&r, "key")));
                     }
-                    for (scope, owner, key) in self.holders(store, &kind, &name, hash.as_deref())? {
+                    for (scope, owner, key) in self.holders(store, &kind, &name, hash.as_deref(), &mut legacy)? {
                         match scope.as_str() {
                             "test" => {
                                 out.insert((owner, key));

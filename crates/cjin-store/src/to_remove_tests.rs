@@ -24,6 +24,7 @@ fn removes_only_expired_results_and_unused_codes() {
     let current = BTreeMap::from([("cargo".into(), 2)]);
     let set = |ids: Vec<&str>| ids.into_iter().map(String::from).collect::<BTreeSet<_>>();
     for (case, times, rows, held, live, ids, keys) in [
+        ("legacy skip error after five results", normal, vec![pass, ("pb", "b", "pass", false, None), ("pc", "c", "pass", false, None), ("pd", "d", "pass", false, None), ("pe", "e", "pass", false, None), ("s", "f", "error", false, None)], vec![], vec![], vec![], vec![]),
         ("oldest", normal, vec![pass, newest], vec![], vec![], vec!["p"], vec!["a"]),
         ("failure", normal, vec![fail, newest], vec![], vec![], vec!["f"], vec!["a"]),
         ("error", normal, vec![error, newest], vec![], vec![], vec!["e"], vec!["a"]),
@@ -44,7 +45,7 @@ fn removes_only_expired_results_and_unused_codes() {
         ("held", normal, vec![forgotten], vec!["x"], vec![], vec!["x"], vec!["a"]),
         ("live", normal, vec![old], vec![], vec!["o"], vec![], vec![]),
         ("live forgotten", normal, vec![forgotten], vec![], vec!["x"], vec!["x"], vec!["a"]),
-        ("kept dispute", normal, vec![pass, fail, forgotten], vec!["f"], vec![], vec![], vec![]),
+        ("kept dispute", normal, vec![pass, fail, forgotten], vec!["f"], vec![], vec!["x"], vec![]),
         ("expired dispute", normal, vec![pass, fail, newest], vec![], vec![], vec!["p", "f"], vec!["a"]),
         ("error dispute", normal, vec![pass, error], vec![], vec!["p"], vec![], vec![]),
         ("unreadable error", normal, vec![pass, unreadable_error, newest], vec!["p"], vec![], vec!["ue"], vec![]),
@@ -52,6 +53,7 @@ fn removes_only_expired_results_and_unused_codes() {
         ("skip error", normal, vec![pass, skipped], vec!["p"], vec![], vec!["s"], vec![]),
         ("forgotten error", normal, vec![pass, forgotten], vec!["p"], vec![], vec!["x"], vec![]),
         ("newest tie", tied, vec![error], vec![], vec![], vec![], vec![]),
+        ("newest tie, held forgotten", tied, vec![error, forgotten], vec!["x"], vec![], vec!["x"], vec![]),
         ("boundary tie", [2, 2, 3, 4, 5, 6], vec![pass], vec![], vec![], vec![], vec![]),
         ("no code", normal, vec![("z", "g", "pass", false, None)], vec![], vec![], vec!["z"], vec!["a", "g"]),
     ] {
@@ -70,4 +72,21 @@ fn removes_only_expired_results_and_unused_codes() {
         });
         assert_eq!(answer.unwrap(), (set(ids), set(keys)), "{case}");
     }
+}
+
+#[test]
+fn skip_retention_keeps_results_and_discards_the_oldest_skip() {
+    let codes: Vec<_> = ["a", "b", "c", "d", "e", "f", "g"].map(String::from)
+        .into_iter().zip(1..=7).collect();
+    let results: Vec<_> = [
+        ("s0", "a", "skipped"), ("r1", "b", "pass"), ("r2", "c", "pass"),
+        ("r3", "d", "pass"), ("r4", "e", "pass"), ("r5", "f", "pass"),
+        ("s1", "g", "skipped"),
+    ].into_iter().map(|(id, key, outcome)| StoredResult {
+        id: id.into(), key: key.into(), outcome: outcome.into(), forgotten: false, made: None,
+    }).collect();
+    let answer = to_remove(&codes, &results, &BTreeMap::new(), &BTreeSet::new(), &BTreeSet::new(), |_| {
+        Ok::<_, std::convert::Infallible>(Ok(None))
+    }).unwrap();
+    assert_eq!(answer, (BTreeSet::from(["s0".into()]), BTreeSet::from(["a".into()])));
 }

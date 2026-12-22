@@ -1,0 +1,28 @@
+use super::{newest::newest, State};
+use cjin_store::Newest;
+use std::collections::BTreeSet;
+
+pub(super) fn unsettled(state: &State, prefixes: &[String]) -> BTreeSet<String> {
+    let mut found = BTreeSet::new();
+    let mut pending = BTreeSet::new();
+    for ((test, _), records) in &state.runs {
+        if !prefixes.iter().any(|prefix| test.starts_with(prefix.as_str())) {
+            continue;
+        }
+        for (obs, _, output, ..) in records.iter().filter(|run| !run.1) {
+            let Ok(skipped) = cjin_rows::skip(&obs.outcome, || Ok::<_, std::convert::Infallible>([output]));
+            if obs.outcome != "pass" && !skipped {
+                found.insert(test.clone());
+                break;
+            }
+            if !state.lost.is_empty() {
+                pending.insert(test);
+            }
+        }
+    }
+    let tests: Vec<_> = pending.into_iter().filter(|test| !found.contains(*test)).cloned().collect();
+    found.extend(newest(state, Some(&tests)).into_iter().filter_map(|(test, (answer, _))| {
+        matches!(answer, Newest::Unusable).then_some(test)
+    }));
+    found
+}

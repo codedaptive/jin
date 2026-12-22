@@ -1,12 +1,15 @@
+use super::forget_keys::forget_keys;
+use super::observation_of::observation_of;
+use super::legacy_len::LegacyLen;
 use super::output_of::output_of;
-use super::predicates::*;
+use super::predicates::eq;
 use super::Database;
 use ccsrv_db::int_of;
 use ccsrv_db::text_of;
 use ccsrv_db::persistence_kit::{Column, StoragePredicate, TypedValue};
 use ccsrv_db::Db;
 use cjin_store::*;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 const PREFIXES_AT_ONCE: usize = 100;
 
@@ -24,27 +27,44 @@ impl Observations for Database {
         if prefixes.is_empty() {
             return Ok(Default::default());
         }
-        let test = || Column::new("observations", "test");
         self.read("unsettled_among", |store| {
             let mut found = std::collections::BTreeSet::new();
+            let mut pending = HashSet::new();
+            let mut legacy = LegacyLen::default();
             for batch in prefixes.chunks(PREFIXES_AT_ONCE) {
-                let among = batch.iter().map(|prefix| StoragePredicate::And(vec![
-                    StoragePredicate::Gte(test(), TypedValue::Text(prefix.clone())),
-                    StoragePredicate::Lt(test(), TypedValue::Text(format!("{prefix}{}", char::MAX))),
-                ])).collect();
-                let candidates = StoragePredicate::And(vec![
-                    StoragePredicate::Or(among),
-                    StoragePredicate::Neq(Column::new("observations", "outcome"), TypedValue::Text("pass".into())),
-                    StoragePredicate::Eq(Column::new("observations", "forgotten"), TypedValue::Int(0)),
-                ]);
+                let candidates = unforgotten(batch, StoragePredicate::Neq(
+                    Column::new("observations", "outcome"), TypedValue::Text("pass".into()),
+                ));
                 let rows = store.query("observations", Some(&candidates), &[], None, None).map_err(Db::kit)?;
                 for row in &rows {
                     if !cjin_rows::skip(&text_of(row, "outcome"), || {
                         output_of(store, &text_of(row, "id")).map(|r| r.unwrap_or_default())
                     })? {
                         found.insert(text_of(row, "test"));
+                    } else {
+                        pending.insert(text_of(row, "test"));
                     }
                 }
+            }
+            for batch in prefixes.chunks(PREFIXES_AT_ONCE) {
+                pending.extend(
+                    store.query_projected(
+                        "observations", &["test"],
+                        Some(&unforgotten(batch, eq("observations", "outcome", "pass"))),
+                        &[], None, None,
+                    ).map_err(Db::kit)?
+                    .iter().map(|row| text_of(row, "test")),
+                );
+            }
+            for chunk in pending.iter()
+                .filter(|name| !found.contains(*name))
+                .map(String::as_str)
+                .collect::<Vec<_>>()
+                .chunks(super::inputs::CHUNK)
+            {
+                found.extend(self.latest_keys_chunk(store, chunk, &mut legacy)?.into_iter().filter_map(|(test, newest)| {
+                    matches!(newest, Newest::Unusable).then_some(test)
+                }));
             }
             Ok(found)
         }).map_err(|e| self.failure("unsettled_among", e))
@@ -54,44 +74,38 @@ impl Observations for Database {
             .map_err(|e| self.failure("output_for", e))?
     }
 
+    fn observation_of(&self, id: &str) -> Result<Option<StoredObservation>, String> {
+        self.read("observation_of", |store| observation_of(store, id))
+            .map_err(|e| self.failure("observation_of", e))
+    }
+
     fn save_runs(&self, runs: &[SavedRun]) -> Result<Vec<String>, String> {
         self.save_runs_made_with(runs, "", &[])
     }
 
     fn save_runs_made_with(&self, runs: &[SavedRun], runner: &str, tools: &[(String, String)]) -> Result<Vec<String>, String> {
-        self.marked()?;
-        if runs.is_empty() { return Ok(vec![]); }
-        let ids: Vec<_> = runs.iter().map(|_| new_id()).collect();
-        let identity = keys(&["test", "key"]);
-        let rows_of = || runs.iter().flat_map(|run| run.rows.iter().chain(run.group.into_iter().flat_map(|g| g.2))).cloned().collect();
-        let failed: Vec<&str> = runs.iter().filter(|run| {
-            let Ok(skipped) = cjin_rows::skip(run.outcome, || Ok::<_, std::convert::Infallible>([run.output]));
-            run.outcome != "pass" && !skipped
-        }).map(|run| run.test).collect();
-        self.publish("save_runs", rows_of, |inputs| {
-            runs.iter().zip(&ids).map(|(run, id)| super::record::Record::prepare(run, id, inputs))
-                .collect::<Result<Vec<_>, _>>()
-        }, |store, records, replaced| {
-            let versions = super::version_set::version_set(store, runner, tools)?;
-            for record in records {
-                record.write(store, &identity, versions)?;
-            }
-            super::remove_standing_on::remove_standing_on(store, &failed)?;
-            super::sweep_sets::sweep_sets(store, replaced.iter().cloned().collect())
-        }).map_err(|e| self.failure("save_runs", e))?;
-        Ok(ids)
+        self.save_runs_forgetting(runs, runner, tools, &[], &[])
+    }
+
+    fn save_runs_replacing(
+        &self, runs: &[SavedRun], replaced: &[(String, Vec<String>)], kept: &[String],
+    ) -> Result<Vec<String>, String> {
+        self.save_runs_forgetting(runs, "", &[], replaced, kept)
     }
 
     fn forget_test(&self, test: &str, keys: &[String]) -> Result<usize, String> {
-        self.write("forget_test", |store| {
-                let mut count = 0;
-                for key in keys {
-                    let which = all_eq("observations", &[("test", test), ("key", key)]);
-                    count += store.update("observations", values(&[], &[("forgotten", 1)]), &which).map_err(Db::kit)?;
-                }
-                Ok(count)
-            })
+        self.write("forget_test", |store| forget_keys(store, test, keys, &Forgetting::all()))
             .map_err(|e| self.failure("forget_test", e))
+    }
+
+    fn forget_passes(&self, tests: &[(String, Vec<String>)]) -> Result<usize, String> {
+        self.write("forget_passes", |store| {
+            let mut count = 0;
+            for (test, keys) in tests {
+                count += forget_keys(store, test, keys, &Forgetting::passes())?;
+            }
+            Ok(count)
+        }).map_err(|e| self.failure("forget_passes", e))
     }
 }
 
@@ -109,4 +123,17 @@ impl Database {
             })
             .map_err(|e| self.failure("observations_of", e))
     }
+}
+
+fn unforgotten(batch: &[String], outcome: StoragePredicate) -> StoragePredicate {
+    let test = || Column::new("observations", "test");
+    let among = batch.iter().map(|prefix| StoragePredicate::And(vec![
+        StoragePredicate::Gte(test(), TypedValue::Text(prefix.clone())),
+        StoragePredicate::Lt(test(), TypedValue::Text(format!("{prefix}{}", char::MAX))),
+    ])).collect();
+    StoragePredicate::And(vec![
+        StoragePredicate::Or(among),
+        outcome,
+        StoragePredicate::Eq(Column::new("observations", "forgotten"), TypedValue::Int(0)),
+    ])
 }

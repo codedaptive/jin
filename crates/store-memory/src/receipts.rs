@@ -4,14 +4,40 @@ use std::collections::BTreeSet;
 
 impl Receipts for Memory {
     fn save_receipt(&self, receipt: &Receipt) -> Result<String, String> {
-        self.access("save_receipt", false, |state| save_receipt_state(state, receipt))
+        self.access("save_receipt", false, |state| {
+            let id = save_receipt_state(state, receipt)?;
+            state.receipt_configs.remove(&id);
+            Ok(id)
+        })
     }
 
     fn save_receipt_with_caller_env(&self, receipt: &Receipt, env: &CallerEnv) -> Result<String, String> {
         self.access("save_receipt", false, |state| {
+            if let Some(why) = cjin_store::refused_caller_env(env) {
+                return Err(why);
+            }
             let id = save_receipt_state(state, receipt)?;
             state.receipt_envs.insert(id.clone(), env.clone());
+            state.receipt_configs.remove(&id);
             Ok(id)
+        })
+    }
+
+    fn save_receipt_with_config(&self, receipt: &Receipt, env: &CallerEnv, config_digest: &str) -> Result<String, String> {
+        self.access("save_receipt", false, |state| {
+            if let Some(why) = cjin_store::refused_caller_env(env) {
+                return Err(why);
+            }
+            let id = save_receipt_state(state, receipt)?;
+            state.receipt_envs.insert(id.clone(), env.clone());
+            state.receipt_configs.insert(id.clone(), config_digest.into());
+            Ok(id)
+        })
+    }
+
+    fn config_digest_of_receipt(&self, id: &str) -> Result<Option<String>, String> {
+        self.access("config_digest_of_receipt", true, |state| {
+            Ok(state.receipt_configs.get(id).cloned())
         })
     }
 

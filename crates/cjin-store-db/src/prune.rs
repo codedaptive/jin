@@ -31,7 +31,7 @@ pub(super) fn prune(
         let later: BTreeSet<_> = oldest.into_iter().skip(limit).cloned().collect();
         unused.retain(|key| !later.contains(key));
         for result in &results {
-            if later.contains(&result.key) {
+            if !result.forgotten && later.contains(&result.key) {
                 removed.remove(&result.id);
             }
         }

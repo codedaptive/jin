@@ -1,27 +1,11 @@
+use super::newest::newest;
 use super::*;
 use std::collections::BTreeSet;
-
-fn newest_keys<'a>(entries: impl Iterator<Item = (&'a Key, i64)>) -> impl Iterator<Item = &'a Key> {
-    let mut latest = HashMap::new();
-    for (id, time) in entries {
-        match latest.get_mut(&id.0) {
-            Some((t, best)) if time == *t => {
-                if *best != Some(id) {
-                    *best = None;
-                }
-            }
-            Some((t, _)) if time < *t => {}
-            _ => { latest.insert(&id.0, (time, Some(id))); }
-        }
-    }
-    latest.into_values().filter_map(|(_, key)| key)
-}
 
 impl RegistrationIndex for Memory {
     fn latest_keys(&self, tests: &[String]) -> Result<HashMap<String, Newest>, String> {
         self.access("latest_keys", true, |state| {
-            let entries = selected(&state.index, Some(tests)).map(|(id, &(_, time))| (id, time));
-            Ok(newest_keys(entries).map(|(test, key)| (test.clone(), Newest::Usable(key.clone()))).collect())
+            Ok(newest(state, Some(tests)).into_iter().map(|(test, (answer, _))| (test, answer)).collect())
         })
     }
     fn registrations_of(&self, tests: &[String]) -> Result<Registrations, String> {
@@ -61,16 +45,18 @@ impl Memory {
 impl Memory {
     fn registrations_where(state: &State, tests: Option<&[String]>) -> Result<Registrations, String> {
         let mut out = Registrations::default();
-        let entries = selected(&state.rows, tests).map(|(id, rows)| {
-            let (test, key) = id;
-            out.by_test.entry(test.clone()).or_default().insert(key.clone(), rows.clone());
-            (id, state.index[id].1)
-        });
-        for id in newest_keys(entries) {
-            out.latest_key.insert(id.0.clone(), Newest::Usable(id.1.clone()));
-            out.duration_ms.insert(id.0.clone(), state.index[id].0);
+        for (test, (answer, duration)) in newest(state, tests) {
+            if let Some(ms) = duration {
+                out.duration_ms.insert(test.clone(), ms);
+            }
+            out.latest_key.insert(test, answer);
         }
-        out.by_test.retain(|test, _| out.latest_key.contains_key(test));
+        for (id, rows) in selected(&state.rows, tests) {
+            let (test, key) = id;
+            if out.latest_key.contains_key(test) && !state.lost.contains(id) {
+                out.by_test.entry(test.clone()).or_default().insert(key.clone(), rows.clone());
+            }
+        }
         Ok(out)
     }
 }
