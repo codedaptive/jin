@@ -1,3 +1,4 @@
+// codechi:test zut
 use super::summary_counts;
 
 #[test]

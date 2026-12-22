@@ -1,3 +1,4 @@
+// codechi:test zut
 use crate::trace::linux::kill_wait_line::kill_wait_line;
 
 #[test]

@@ -1,3 +1,4 @@
+// codechi:test zut
 #[test]
 fn pipe_inode_reads_only_pipe_links() {
     for (link, expected) in [

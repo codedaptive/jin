@@ -5,12 +5,14 @@ use std::thread;
 use std::time::Instant;
 
 use crate::kill_group_cmd::kill_group_cmd;
+use crate::listed_at_once::LISTED_AT_ONCE;
 use crate::process_row::ProcessRow;
 use crate::read_process_table::read_process_table;
 use crate::run;
 use crate::signal::Signal;
 use crate::signal_cmd::signal_cmd;
 use crate::tree_of::tree_of;
+use crate::tree_rows::tree_rows;
 
 pub(crate) fn stop_tree(
     child: &mut Child,
@@ -40,7 +42,7 @@ pub(crate) fn stop_tree(
         tree
     };
     let snapshot = || live(&read_process_table().unwrap_or_default());
-    let mut tree = initial.map_or_else(snapshot, live);
+    let mut tree = tree_rows(initial, LISTED_AT_ONCE).map_or_else(snapshot, live);
     leftovers.extend_from_slice(&tree);
     if initial.is_none() || !tree.is_empty() {
         tree.push(root);

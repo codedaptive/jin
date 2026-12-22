@@ -53,6 +53,8 @@ mod kill_requested;
 mod kill_timeout;
 #[cfg(any(target_os = "linux", test))]
 mod linux;
+#[cfg(unix)]
+mod listed_at_once;
 #[cfg(any(unix, windows))]
 mod logged_command;
 #[cfg(any(unix, windows))]
@@ -187,6 +189,8 @@ mod traced_run;
 // the tree.
 #[cfg(unix)]
 mod tree_of;
+#[cfg(unix)]
+mod tree_rows;
 mod under_protected_folder;
 mod unseen;
 mod unseen_why;
@@ -350,6 +354,8 @@ mod stop_cause_now_tests;
 mod stop_due_at_tests;
 #[cfg(all(test, unix))]
 mod tree_of_tests;
+#[cfg(all(test, unix))]
+mod tree_rows_tests;
 #[cfg(test)]
 mod under_protected_folder_tests;
 #[cfg(test)]
