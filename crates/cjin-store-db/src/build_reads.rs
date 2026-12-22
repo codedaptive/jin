@@ -30,6 +30,7 @@ impl BuildReads for Database {
     }
 
     fn save_build_reads(&self, unit: &str, artifact: &str, rows: &[Row]) -> Result<(), String> {
+        self.refuse_read_only("save_build_reads")?;
         self.marked()?;
         let reads = super::encode_rows(rows).map_err(|e| self.failure("save_build_reads", e))?;
         self.write("save_build_reads", |store| {

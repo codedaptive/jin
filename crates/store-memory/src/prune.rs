@@ -22,11 +22,12 @@ fn prune_test(
         .map(|((_, key), (_, time))| (key.clone(), *time))
         .collect();
     let results: Vec<_> = selected(&state.runs, target)
-        .flat_map(|((_, key), runs)| runs.iter().map(move |(obs, forgotten, _, made, _)| StoredResult {
+        .flat_map(|((_, key), runs)| runs.iter().map(move |(obs, forgotten, _, made, time)| StoredResult {
             id: obs.id.clone(), key: key.clone(), outcome: obs.outcome.clone(), forgotten: *forgotten, made: made.clone(),
+            time: *time,
         }))
         .collect();
-    let Ok((removed, unused)) = to_remove(&codes, &results, current, held, live, |id| {
+    let Ok((removed, unused, emptied)) = to_remove(&codes, &results, current, held, live, |id| {
         Ok::<_, std::convert::Infallible>(Ok(selected(&state.runs, target)
             .flat_map(|(_, runs)| runs)
             .find(|(obs, ..)| obs.id == id)
@@ -35,7 +36,12 @@ fn prune_test(
     for (_, runs) in state.runs.range_mut((test.clone(), String::new())..)
         .take_while(|((name, _), _)| name == test)
     {
-        runs.retain(|(obs, ..)| !removed.contains(&obs.id));
+        runs.retain_mut(|(obs, _, output, ..)| {
+            if emptied.contains(&obs.id) {
+                *output = String::new();
+            }
+            !removed.contains(&obs.id)
+        });
     }
     for code in unused {
         let key = (test.clone(), code);

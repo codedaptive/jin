@@ -1,4 +1,21 @@
 use super::*;
+
+fn prune_live(state: &mut State, request: &Prune, live: &Live) -> Result<(), String> {
+    let current = request.versions.iter().filter_map(|(runner, tools)| state.version(runner, tools)).collect();
+    let mut results = BTreeSet::new();
+    let mut receipts = BTreeSet::new();
+    for holder in live.folders.iter().filter_map(|path| state.folders.get(path))
+        .chain(live.commits.iter().filter_map(|commit| state.commits.get(commit)))
+    {
+        results.extend(holder.results.iter().cloned());
+        receipts.extend(holder.receipts.iter().cloned());
+    }
+    prune_receipts::prune_receipts(state, &receipts);
+    prune::prune(state, &current, &results);
+    prune_listings::prune_listings(state);
+    Ok(())
+}
+
 impl History for Memory {
     fn start_call(&self, pid: u32, started_ms: i64) -> Result<i64, String> {
         self.access("start_call", false, |state| {
@@ -25,19 +42,23 @@ impl History for Memory {
     }
     fn prune(&self, request: &Prune) -> Result<(), String> {
         let Some(live) = &request.live else { return Ok(()) };
-        self.access("prune", false, |state| {
-            let current = request.versions.iter().filter_map(|(runner, tools)| state.version(runner, tools)).collect();
-            let mut results = BTreeSet::new();
-            let mut receipts = BTreeSet::new();
-            for holder in live.folders.iter().filter_map(|path| state.folders.get(path))
-                .chain(live.commits.iter().filter_map(|commit| state.commits.get(commit)))
-            {
-                results.extend(holder.results.iter().cloned());
-                receipts.extend(holder.receipts.iter().cloned());
-            }
-            prune_receipts::prune_receipts(state, &receipts);
-            prune::prune(state, &current, &results);
-            Ok(())
+        self.access("prune", false, |state| prune_live(state, request, live))
+    }
+    fn read_budget_passed(&self) -> bool {
+        self.2.budget_only()
+    }
+    fn read_window(&self, total: std::time::Duration) -> bool {
+        let Ok(_state) = self.0.lock() else { return false };
+        if !self.2.lift_budget() {
+            return false;
+        }
+        self.deadline().window(total);
+        true
+    }
+    fn prune_after_stop(&self, request: &Prune) -> Result<(), String> {
+        self.access_after_stop("prune", |state| match &request.live {
+            Some(live) => prune_live(state, request, live),
+            None => Ok(()),
         })
     }
     fn unclosed_calls(&self) -> Result<Vec<OpenCall>, String> {

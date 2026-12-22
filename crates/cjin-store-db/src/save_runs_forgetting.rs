@@ -3,7 +3,7 @@ use super::predicates::{keys, new_id};
 use super::Database;
 use ccsrv_db::persistence_kit::RowStore;
 use ccsrv_db::DbError;
-use cjin_store::{Forgetting, SavedRun};
+use cjin_store::{failed_tests, Forgetting, SavedRun};
 
 impl Database {
     pub(super) fn save_runs_forgetting(
@@ -33,10 +33,7 @@ impl Database {
         let ids: Vec<_> = runs.iter().map(|_| new_id()).collect();
         let identity = keys(&["test", "key"]);
         let rows_of = || runs.iter().flat_map(|run| run.rows.iter().chain(run.group.into_iter().flat_map(|g| g.2))).cloned().collect();
-        let failed: Vec<&str> = runs.iter().filter(|run| {
-            let Ok(skipped) = cjin_rows::skip(run.outcome, || Ok::<_, std::convert::Infallible>([run.output]));
-            run.outcome != "pass" && !skipped
-        }).map(|run| run.test).collect();
+        let failed = failed_tests(runs);
         self.publish(call, rows_of, |inputs| {
             runs.iter().zip(&ids).map(|(run, id)| super::record::Record::prepare(run, id, inputs))
                 .collect::<Result<Vec<_>, _>>()

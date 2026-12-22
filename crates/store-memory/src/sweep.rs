@@ -15,6 +15,6 @@ pub(super) fn sweep(state: &mut State, mut groups: Vec<Key>) {
 fn live(state: &State, group: &Key) -> bool {
     let reference = Row::new(GROUP, &group.0, &group.1);
     state.rows.values().any(|rows| rows.contains(&reference))
-        || state.inventories.values().any(|inv| inv.rows.contains(&reference))
+        || state.inventories.values().any(|(_, inv)| inv.rows.contains(&reference))
         || state.groups.iter().any(|(other, rows)| other != group && rows.contains(&reference))
 }

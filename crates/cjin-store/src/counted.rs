@@ -1,5 +1,4 @@
-use cjin_rows::skip;
-use crate::Observation;
+use crate::{classify_outcome, Observation, StoredOutcome};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Counted<'a> {
@@ -14,9 +13,9 @@ pub fn counted<'a, E: std::fmt::Display>(
     let mut results = Vec::new();
     let mut pending: Vec<_> = seen.into_iter().collect();
     while let Some(observation) = pending.pop() {
-        match skip(&observation.outcome, || output(&observation.id)) {
-            Ok(true) => continue,
-            Ok(false) => results.push(observation),
+        match classify_outcome(observation.outcome.clone(), || output(&observation.id)) {
+            Ok(StoredOutcome::Skip) => continue,
+            Ok(_) => results.push(observation),
             Err(e) if crate::Unusable::of(&e.to_string()).is_some() => return Err(e),
             Err(_) if results.is_empty() => return Ok(Counted::Missing(observation.id.clone())),
             Err(_) => continue,

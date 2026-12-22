@@ -162,6 +162,8 @@ fn version_eight_upgrade_preserves_results_and_receipts_as_current() {
     let versions = [("rustc".into(), "2".into())];
     db.save_runs_made_with(&[support::run("k2", "pass", &[])], "cargo", &versions).unwrap();
     db.prune(&cjin_store::Prune { versions: vec![("cargo".into(), versions.to_vec())], ..support::prune() }).unwrap();
-    assert_eq!(db.output_for(&id).unwrap().as_deref(), Some("log"));
-    assert_eq!(db.output_for(&unheld).unwrap().as_deref(), Some("log"));
+    for kept in [&id, &unheld] {
+        assert_eq!(db.output_for(kept).unwrap().as_deref(), Some(""));
+        assert_eq!(db.observation_of(kept).unwrap().unwrap().outcome, cjin_store::StoredOutcome::Result("pass".into()));
+    }
 }

@@ -3,7 +3,7 @@ mod support;
 use cjin_receipt::{HeldTest, Receipt};
 use cjin_rows::{Row, GROUP, WT};
 use ccsrv_db::OpenMode;
-use cjin_store::{Deadline, History, Holder, Live, Observations, Prune, Receipts, RegistrationIndex, SavedRun, Unusable};
+use cjin_store::{Deadline, History, Holder, Inventories, Live, Observations, Prune, Receipts, RegistrationIndex, SavedRun, StoredOutcome, Unusable, KEPT_CODES};
 use cjin_store_db::{open_store, store_path};
 use rusqlite::Connection;
 use std::time::Duration;
@@ -15,6 +15,52 @@ fn receipt(node: &str, code: &str, tests: Vec<HeldTest>, children: &[&str]) -> R
         node.into(), "zut".into(), code.into(), Default::default(), Default::default(), tests,
         children.iter().map(|id| (id.to_string(), "pass".into())).collect(),
     ).unwrap()
+}
+
+#[test]
+fn prune_keeps_each_roots_listings_on_its_newest_codes() {
+    both(|db| {
+        for key in ["b-old", "b-new"] {
+            db.save_inventory("b", key, &[Row::new(WT, "f.py", key)], &["t".to_string()], &[]).unwrap();
+        }
+        for i in 0..KEPT_CODES + 2 {
+            db.save_inventory("a", &format!("k{i:02}"), &[Row::new(WT, "f.py", format!("h{i}"))], &["t".to_string()], &[]).unwrap();
+        }
+        db.prune(&prune()).unwrap();
+        let mut a: Vec<_> = db.inventories_of("a").unwrap().into_iter().map(|listing| listing.key).collect();
+        a.sort();
+        assert_eq!(a, (2..KEPT_CODES + 2).map(|i| format!("k{i:02}")).collect::<Vec<_>>());
+        let mut b: Vec<_> = db.inventories_of("b").unwrap().into_iter().map(|listing| listing.key).collect();
+        b.sort();
+        assert_eq!(b, ["b-new", "b-old"]);
+    });
+}
+
+#[test]
+fn a_removed_listing_takes_its_record_of_inputs() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = open_store(dir.path(), "proof", OpenMode::Write).unwrap();
+    for i in 0..KEPT_CODES + 2 {
+        db.save_inventory("a", &format!("k{i:02}"), &[Row::new(WT, "f.py", format!("h{i}"))], &["t".to_string()], &[]).unwrap();
+    }
+    drop(db);
+    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+    let kept = format!("k{:02}", KEPT_CODES + 1);
+    for key in ["k00", "k01", kept.as_str()] {
+        sql.execute("INSERT INTO inventory_rows VALUES (?1,?2,'wt','module','one')", ["a", key]).unwrap();
+    }
+    drop(sql);
+    let db = open_store(dir.path(), "proof", OpenMode::Write).unwrap();
+    db.prune(&prune()).unwrap();
+    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+    let remaining: i64 = sql.query_row("SELECT count(*) FROM input_links WHERE scope='inventory' AND owner='a'", [], |row| row.get(0)).unwrap();
+    assert_eq!(remaining, KEPT_CODES as i64);
+    let removed: i64 = sql.query_row("SELECT count(*) FROM input_links WHERE scope='inventory' AND owner='a' AND key IN ('k00','k01')", [], |row| row.get(0)).unwrap();
+    assert_eq!(removed, 0);
+    let removed_rows: i64 = sql.query_row("SELECT count(*) FROM inventory_rows WHERE source='a' AND key IN ('k00','k01')", [], |row| row.get(0)).unwrap();
+    assert_eq!(removed_rows, 0);
+    let kept_rows: i64 = sql.query_row("SELECT count(*) FROM inventory_rows WHERE source='a' AND key=?1", [&kept], |row| row.get(0)).unwrap();
+    assert_eq!(kept_rows, 1);
 }
 
 #[test]
@@ -34,11 +80,12 @@ fn prune_past_its_budget_stops_keeps_the_cursor_and_returns_ok() {
     assert_eq!(db.output_for(&ids[0]).unwrap().as_deref(), Some("log"));
     assert_eq!(db.output_for(&ids[1]).unwrap().as_deref(), Some("log"));
     assert_eq!(db.prune(&prune()), Ok(()));
-    for id in &ids[..2] {
+    for id in &ids[..5] {
         assert_eq!(db.output_for(id).unwrap(), None);
     }
-    for id in &ids[2..] {
-        assert_eq!(db.output_for(id).unwrap().as_deref(), Some("log"));
+    for (index, id) in ids[5..].iter().enumerate() {
+        assert_eq!(db.output_for(id).unwrap().as_deref(), Some(if index == 1 { "log" } else { "" }));
+        assert_eq!(db.observation_of(id).unwrap().unwrap().outcome, cjin_store::StoredOutcome::Result("pass".into()));
     }
     assert_eq!(cursor(), 0);
 }
@@ -94,7 +141,8 @@ fn unreadable_error_does_not_keep_a_dispute_during_prune() {
     }
     db.prune(&prune()).unwrap();
     assert_eq!(db.output_for(&error), Ok(None));
-    assert_eq!(db.output_for(&pass).unwrap().as_deref(), Some("log"));
+    assert_eq!(db.output_for(&pass).unwrap().as_deref(), Some(""));
+    assert_eq!(db.observation_of(&pass).unwrap().unwrap().outcome, cjin_store::StoredOutcome::Result("pass".into()));
 }
 
 #[test]
@@ -139,23 +187,24 @@ fn a_forgotten_result_goes_while_its_old_receipt_stays() {
 }
 
 #[test]
-fn sixth_code_removes_the_oldest_passing_result() {
+fn third_code_removes_the_oldest_passing_result() {
     both(|db| {
         let mut ids = Vec::new();
-        for key in ["k1", "k2", "k3", "k4", "k5", "k6"] {
+        for key in ["k1", "k2", "k3"] {
             ids.push(db.save_run(&run(key, "pass", &[Row::new(WT, key, key)])).unwrap());
         }
-        let second = db.save_run(&run("k6", "pass", &[Row::new(WT, "k6", "k6")])).unwrap();
+        let second = db.save_run(&run("k3", "pass", &[Row::new(WT, "k3", "k3")])).unwrap();
         db.prune(&prune()).unwrap();
-        assert_eq!(db.output_for(&ids[5]).unwrap().as_deref(), Some("log"));
+        assert_eq!(db.output_for(&ids[2]).unwrap().as_deref(), Some(""));
         assert_eq!(db.output_for(&second).unwrap().as_deref(), Some("log"));
         assert_eq!(db.rows_of("a", "k1").unwrap(), []);
         assert!(!db.observations_of(&["a".into()]).unwrap().contains_key(&("a".into(), "k1".into())));
         assert_eq!(db.output_for(&ids[0]).unwrap(), None);
-        for (key, id) in ["k2", "k3", "k4", "k5", "k6"].iter().zip(&ids[1..]) {
+        for (key, id) in ["k2", "k3"].iter().zip(&ids[1..]) {
             assert_eq!(db.rows_of("a", key).unwrap(), [Row::new(WT, *key, *key)]);
             assert!(db.observations_of(&["a".into()]).unwrap().contains_key(&("a".into(), (*key).into())));
-            assert_eq!(db.output_for(id).unwrap().as_deref(), Some("log"));
+            assert_eq!(db.output_for(id).unwrap().as_deref(), Some(""), "{key}");
+            assert_eq!(db.observation_of(id).unwrap().unwrap().outcome, cjin_store::StoredOutcome::Result("pass".into()));
         }
     });
 }
@@ -245,9 +294,23 @@ fn skipped_and_real_errors_age_out() {
 }
 
 #[test]
-fn skip_retention_keeps_five_results_before_later_skips() {
+fn skip_only_codes_keep_the_two_newest() {
     both(|db| {
-        let keys = ["k1", "k2", "k3", "k4", "k5"];
+        let ids: Vec<_> = ["k1", "k2", "k3"].into_iter().map(|key| {
+            db.save_run(&run(key, "skipped", &[])).unwrap()
+        }).collect();
+        db.prune(&prune()).unwrap();
+        let outcome = |id: &String| db.observation_of(id).unwrap().map(|kept| kept.outcome);
+        assert_eq!(outcome(&ids[0]), None);
+        assert_eq!(outcome(&ids[1]), Some(StoredOutcome::Skip));
+        assert_eq!(outcome(&ids[2]), Some(StoredOutcome::Skip));
+    });
+}
+
+#[test]
+fn skip_retention_keeps_two_results_before_later_skips() {
+    both(|db| {
+        let keys = ["k1", "k2", "k3"];
         let ids: Vec<_> = keys.iter().map(|key| {
             db.save_run(&run(key, "pass", &[Row::new(WT, *key, *key)])).unwrap()
         }).collect();
@@ -255,18 +318,21 @@ fn skip_retention_keeps_five_results_before_later_skips() {
             db.save_run(&run(key, "skipped", &[])).unwrap();
         }
         db.prune(&prune()).unwrap();
-        for (key, id) in keys.iter().zip(&ids) {
-            assert_eq!(db.output_for(id).unwrap().as_deref(), Some("log"), "{key}");
+        assert_eq!(db.output_for(&ids[0]).unwrap(), None);
+        assert_eq!(db.rows_of("a", "k1").unwrap(), []);
+        for (key, id) in keys[1..].iter().zip(&ids[1..]) {
+            assert_eq!(db.output_for(id).unwrap().as_deref(), Some(if *key == "k3" { "log" } else { "" }), "{key}");
+            assert_eq!(db.observation_of(id).unwrap().unwrap().outcome, cjin_store::StoredOutcome::Result("pass".into()), "{key}");
             assert_eq!(db.rows_of("a", key).unwrap(), [Row::new(WT, *key, *key)], "{key}");
         }
     });
 }
 
 #[test]
-fn skip_retention_removes_old_skip_without_removing_results() {
+fn skip_retention_removes_old_skip_and_keeps_two_results() {
     both(|db| {
         let old_skip = db.save_run(&run("s0", "skipped", &[])).unwrap();
-        let keys = ["r1", "r2", "r3", "r4", "r5"];
+        let keys = ["r1", "r2", "r3"];
         let ids: Vec<_> = keys.iter().map(|key| {
             db.save_run(&run(key, "pass", &[Row::new(WT, *key, *key)])).unwrap()
         }).collect();
@@ -274,17 +340,20 @@ fn skip_retention_removes_old_skip_without_removing_results() {
         db.prune(&prune()).unwrap();
         assert_eq!(db.output_for(&old_skip).unwrap(), None);
         assert_eq!(db.output_for(&recent_skip).unwrap().as_deref(), Some("log"));
-        for (key, id) in keys.iter().zip(&ids) {
-            assert_eq!(db.output_for(id).unwrap().as_deref(), Some("log"), "{key}");
+        assert_eq!(db.output_for(&ids[0]).unwrap(), None);
+        assert_eq!(db.rows_of("a", "r1").unwrap(), []);
+        for (key, id) in keys[1..].iter().zip(&ids[1..]) {
+            assert_eq!(db.output_for(id).unwrap().as_deref(), Some(if *key == "r3" { "log" } else { "" }), "{key}");
+            assert_eq!(db.observation_of(id).unwrap().unwrap().outcome, cjin_store::StoredOutcome::Result("pass".into()), "{key}");
             assert_eq!(db.rows_of("a", key).unwrap(), [Row::new(WT, *key, *key)], "{key}");
         }
     });
 }
 
 #[test]
-fn skip_retention_keeps_five_results_before_a_legacy_skip_error() {
+fn skip_retention_keeps_two_results_before_a_legacy_skip_error() {
     both(|db| {
-        let keys = ["k1", "k2", "k3", "k4", "k5"];
+        let keys = ["k1", "k2", "k3"];
         let ids: Vec<_> = keys.iter().map(|key| {
             db.save_run(&run(key, "pass", &[Row::new(WT, *key, *key)])).unwrap()
         }).collect();
@@ -293,15 +362,18 @@ fn skip_retention_keeps_five_results_before_a_legacy_skip_error() {
             ..run("s1", "error", &[])
         }).unwrap();
         db.prune(&prune()).unwrap();
-        for (key, id) in keys.iter().zip(&ids) {
-            assert_eq!(db.output_for(id).unwrap().as_deref(), Some("log"), "{key}");
+        assert_eq!(db.output_for(&ids[0]).unwrap(), None);
+        assert_eq!(db.rows_of("a", "k1").unwrap(), []);
+        for (key, id) in keys[1..].iter().zip(&ids[1..]) {
+            assert_eq!(db.output_for(id).unwrap().as_deref(), Some(if *key == "k3" { "log" } else { "" }), "{key}");
+            assert_eq!(db.observation_of(id).unwrap().unwrap().outcome, cjin_store::StoredOutcome::Result("pass".into()), "{key}");
             assert_eq!(db.rows_of("a", key).unwrap(), [Row::new(WT, *key, *key)], "{key}");
         }
     });
 }
 
 #[test]
-fn receipt_holds_its_exact_result_beyond_five_newer_codes() {
+fn receipt_holds_its_exact_result_beyond_two_newer_codes() {
     both(|db| {
         let id = db.save_run(&run("k1", "pass", &[Row::new(WT, "k1", "k1")])).unwrap();
         let receipt = Receipt::new(
@@ -312,12 +384,13 @@ fn receipt_holds_its_exact_result_beyond_five_newer_codes() {
         ).unwrap();
         db.save_receipt(&receipt).unwrap();
         let mut unheld = String::new();
-        for key in ["k2", "k3", "k4", "k5", "k6", "k7"] {
+        for key in ["k2", "k3", "k4"] {
             let saved = db.save_run(&run(key, "pass", &[Row::new(WT, key, key)])).unwrap();
             if key == "k2" { unheld = saved; }
         }
         db.prune(&prune()).unwrap();
-        assert_eq!(db.output_for(&id).unwrap().as_deref(), Some("log"));
+        assert_eq!(db.output_for(&id).unwrap().as_deref(), Some(""));
+        assert_eq!(db.observation_of(&id).unwrap().unwrap().outcome, cjin_store::StoredOutcome::Result("pass".into()));
         assert_eq!(db.rows_of("a", "k1").unwrap(), [Row::new(WT, "k1", "k1")]);
         assert!(db.observations_of(&["a".into()]).unwrap().contains_key(&("a".into(), "k1".into())));
         assert_eq!(db.output_for(&unheld).unwrap(), None);
@@ -325,16 +398,16 @@ fn receipt_holds_its_exact_result_beyond_five_newer_codes() {
 }
 
 #[test]
-fn sixth_receipt_code_removes_the_oldest_receipt() {
+fn third_receipt_code_removes_the_oldest_receipt() {
     both(|db| {
         let mut ids = Vec::new();
-        for code in ["c1", "c2", "c3", "c4", "c5", "c6"] {
+        for code in ["c1", "c2", "c3"] {
             ids.push(db.save_receipt(&receipt("n", code, vec![], &[])).unwrap());
         }
         db.prune(&prune()).unwrap();
         assert_eq!(db.receipt_for("n", "zut", "c1").unwrap(), None);
         assert_eq!(db.receipt(&ids[0]).unwrap(), None);
-        for (code, id) in ["c2", "c3", "c4", "c5", "c6"].iter().zip(&ids[1..]) {
+        for (code, id) in ["c2", "c3"].iter().zip(&ids[1..]) {
             assert!(db.receipt_for("n", "zut", code).unwrap().is_some(), "{code}");
             assert!(db.receipt(id).unwrap().is_some(), "{code}");
         }
@@ -367,17 +440,16 @@ fn removing_a_parent_releases_only_children_without_a_kept_parent() {
         let released = db.save_receipt(&receipt("child", "a", vec![held], &[])).unwrap();
         let pinned = db.save_receipt(&receipt("child", "b", vec![], &[])).unwrap();
         let parent = db.save_receipt(&receipt("parent", "old", vec![], &[&released, &pinned])).unwrap();
-        for code in ["1", "2", "3", "4", "5"] {
+        for code in ["1", "2", "3"] {
             db.save_run(&run(code, "pass", &[Row::new(WT, code, code)])).unwrap();
             db.save_receipt(&receipt("child", code, vec![], &[])).unwrap();
         }
-        for code in ["1", "2", "3", "4"] {
-            db.save_receipt(&receipt("parent", code, vec![], &[])).unwrap();
-        }
+        db.save_receipt(&receipt("parent", "1", vec![], &[])).unwrap();
         db.prune(&prune()).unwrap();
         assert!(db.receipt(&released).unwrap().is_some());
-        assert!(db.output_for(&id).unwrap().is_some());
-        db.save_receipt(&receipt("parent", "5", vec![], &[&pinned])).unwrap();
+        assert_eq!(db.output_for(&id).unwrap().as_deref(), Some(""));
+        assert_eq!(db.observation_of(&id).unwrap().unwrap().outcome, cjin_store::StoredOutcome::Result("pass".into()));
+        db.save_receipt(&receipt("parent", "2", vec![], &[&pinned])).unwrap();
         db.prune(&prune()).unwrap();
         assert_eq!(db.receipt(&parent).unwrap(), None);
         assert_eq!(db.receipt(&released).unwrap(), None);
@@ -396,7 +468,8 @@ fn removing_a_receipt_removes_the_old_result_only_it_held() {
             db.save_run(&run(key, "pass", &[Row::new(WT, key, key)])).unwrap();
         }
         db.prune(&prune()).unwrap();
-        assert_eq!(db.output_for(&id).unwrap().as_deref(), Some("log"));
+        assert_eq!(db.output_for(&id).unwrap().as_deref(), Some(""));
+        assert_eq!(db.observation_of(&id).unwrap().unwrap().outcome, cjin_store::StoredOutcome::Result("pass".into()));
         for code in ["c2", "c3", "c4", "c5", "c6"] {
             db.save_receipt(&receipt("n", code, vec![], &[])).unwrap();
         }
@@ -465,6 +538,7 @@ fn prune_versions_are_scoped_to_runner_and_unknown_is_current() {
             db.save_runs_made_with(&[run("k2", "pass", &[])], "cargo", &v2).unwrap();
             let versions = if reported == "cargo" { v2.to_vec() } else { vec![("pytest".into(), "x".into())] };
             db.prune(&Prune { versions: vec![(reported.into(), versions)], ..prune() }).unwrap();
+            assert_eq!(db.observation_of(&old).unwrap().map(|row| row.outcome), (expected).then(|| cjin_store::StoredOutcome::Result("pass".into())), "{reported} {unknown}");
             assert_eq!(db.output_for(&old).unwrap().is_some(), expected, "{reported} {unknown}");
         });
     }
@@ -482,6 +556,7 @@ fn older_versions_do_not_use_current_code_slots() {
         }
         db.save_runs_made_with(&[run("k7", "pass", &[])], "cargo", &current).unwrap();
         db.prune(&Prune { versions: vec![("cargo".into(), current.to_vec())], ..prune() }).unwrap();
+        assert_eq!(db.observation_of(&first).unwrap().unwrap().outcome, cjin_store::StoredOutcome::Result("pass".into()));
         assert!(db.output_for(&first).unwrap().is_some());
         assert_eq!(db.output_for(&older).unwrap(), None);
         assert!(db.observations_of(&["a".into()]).unwrap().contains_key(&("a".into(), "k7".into())));
@@ -506,6 +581,7 @@ fn live_holder_and_newest_call_determine_retention() {
             let set = Live { folders: if live && kind == "folder" { vec![holder.folder] } else { vec![] },
                 commits: if live && kind == "commit" { vec![holder.commit.unwrap()] } else { vec![] } };
             db.prune(&Prune { live: Some(set), ..prune() }).unwrap();
+            assert_eq!(db.observation_of(&id).unwrap().map(|row| row.outcome), (live && !replaced).then(|| cjin_store::StoredOutcome::Result("pass".into())), "{kind} {live} {replaced}");
             assert_eq!(db.output_for(&id).unwrap().is_some(), live && !replaced, "{kind} {live} {replaced}");
         });
     }
@@ -526,6 +602,7 @@ fn a_holder_with_no_commit_records_the_folder_only() {
                 db.save_run(&run(&format!("k{i}"), "pass", &[])).unwrap();
             }
             db.prune(&Prune { live: Some(Live { folders: folders.clone(), commits: commits.clone() }), ..prune() }).unwrap();
+            assert_eq!(db.observation_of(&id).unwrap().map(|row| row.outcome), (kept).then(|| cjin_store::StoredOutcome::Result("pass".into())), "folders={folders:?} commits={commits:?}");
             assert_eq!(db.output_for(&id).unwrap().is_some(), kept, "folders={folders:?} commits={commits:?}");
         });
     }
@@ -544,6 +621,7 @@ fn no_live_set_prunes_nothing() {
             db.save_receipt(&receipt("n", &format!("c{i}"), vec![], &[])).unwrap();
         }
         db.prune(&Prune { versions: vec![("cargo".into(), current.to_vec())], live: None }).unwrap();
+        assert_eq!(db.observation_of(&first).unwrap().unwrap().outcome, cjin_store::StoredOutcome::Result("pass".into()));
         assert_eq!(db.output_for(&first).unwrap().as_deref(), Some("log"));
         assert!(db.receipt(&first_receipt).unwrap().is_some());
         for i in 1..=7 {
@@ -570,9 +648,55 @@ fn live_holder_keeps_receipt_and_dispute_but_not_forgotten_result() {
                 if kind == "receipt" { db.save_receipt(&receipt("n", &format!("c{i}"), vec![], &[])).unwrap(); }
             }
             db.prune(&Prune { live: Some(Live { folders: vec![holder.folder], commits: vec![] }), ..prune() }).unwrap();
+            assert_eq!(db.observation_of(&pass).unwrap().map(|row| row.outcome), (kind != "forgotten").then(|| cjin_store::StoredOutcome::Result("pass".into())), "{kind}");
             assert_eq!(db.output_for(&pass).unwrap().is_some(), kind != "forgotten", "{kind}");
-            if let Some(id) = fail { assert!(db.output_for(&id).unwrap().is_some()); }
+            if let Some(id) = fail {
+                assert_eq!(db.observation_of(&id).unwrap().unwrap().outcome, cjin_store::StoredOutcome::Result("fail".into()));
+                assert!(db.output_for(&id).unwrap().is_some());
+            }
             if let Some(id) = old_receipt { assert!(db.receipt(&id).unwrap().is_some()); }
+        });
+    }
+}
+
+#[test]
+fn prune_keeps_only_required_output() {
+    for (case, outcome, dispute, expected) in [
+        ("failure", "fail", false, "failure output"),
+        ("error", "error", false, "failure output"),
+        ("dispute pass", "pass", true, "failure output"),
+        ("dispute failure", "fail", true, "failure output"),
+        ("newest pass", "pass", false, "failure output"),
+        ("older pass", "pass", false, ""),
+    ] {
+        both(|db| {
+            let key = if case == "newest pass" { "new" } else { "old" };
+            let id = db.save_run(&SavedRun { output: "failure output", ..run(key, outcome, &[]) }).unwrap();
+            if dispute {
+                db.save_run(&SavedRun { output: "dispute counterpart", ..run("old", if outcome == "pass" { "fail" } else { "pass" }, &[]) }).unwrap();
+            }
+            if case != "newest pass" {
+                db.save_run(&SavedRun { output: "newest output", ..run("new", "pass", &[]) }).unwrap();
+            }
+            db.prune(&prune()).unwrap();
+            assert_eq!(db.output_for(&id).unwrap().as_deref(), Some(expected), "{case}");
+            assert_eq!(db.observation_of(&id).unwrap().unwrap().outcome, cjin_store::StoredOutcome::Result(outcome.into()), "{case}");
+        });
+    }
+}
+
+#[test]
+fn prune_keeps_only_the_newest_skip_output() {
+    for (case, first, second) in [("two codes", "s1", "s2"), ("one code", "s1", "s1")] {
+        both(|db| {
+            let older = db.save_run(&SavedRun { output: "older skip", ..run(first, "skipped", &[]) }).unwrap();
+            let newest = db.save_run(&SavedRun { output: "newest skip", ..run(second, "skipped", &[]) }).unwrap();
+            db.prune(&prune()).unwrap();
+            assert_eq!(db.output_for(&older).unwrap().as_deref(), Some(""), "{case}");
+            assert_eq!(db.output_for(&newest).unwrap().as_deref(), Some("newest skip"), "{case}");
+            for id in [&older, &newest] {
+                assert_eq!(db.observation_of(id).unwrap().unwrap().outcome, cjin_store::StoredOutcome::Skip, "{case}");
+            }
         });
     }
 }

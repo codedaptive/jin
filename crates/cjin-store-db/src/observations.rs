@@ -35,9 +35,9 @@ impl Observations for Database {
                 ));
                 let rows = store.query("observations", Some(&candidates), &[], None, None).map_err(Db::kit)?;
                 for row in &rows {
-                    if !cjin_rows::skip(&text_of(row, "outcome"), || {
+                    if classify_outcome(text_of(row, "outcome"), || {
                         output_of(store, &text_of(row, "id")).map(|r| r.unwrap_or_default())
-                    })? {
+                    })? != StoredOutcome::Skip {
                         found.insert(text_of(row, "test"));
                     } else {
                         pending.insert(text_of(row, "test"));
@@ -74,17 +74,25 @@ impl Observations for Database {
             .map_err(|e| self.failure("observation_of", e))
     }
 
+    fn save_run(&self, run: &SavedRun) -> Result<String, String> {
+        self.refuse_read_only("save_run")?;
+        self.save_runs(std::slice::from_ref(run))?.pop().ok_or_else(|| "missing result id".into())
+    }
+
     fn save_runs(&self, runs: &[SavedRun]) -> Result<Vec<String>, String> {
+        self.refuse_read_only("save_runs")?;
         self.save_runs_made_with(runs, "", &[])
     }
 
     fn save_runs_made_with(&self, runs: &[SavedRun], runner: &str, tools: &[(String, String)]) -> Result<Vec<String>, String> {
+        self.refuse_read_only("save_runs_made_with")?;
         self.save_runs_forgetting(runs, runner, tools, &[], &[])
     }
 
     fn save_runs_replacing(
         &self, runs: &[SavedRun], replaced: &[(String, Vec<String>)], kept: &[String],
     ) -> Result<Vec<String>, String> {
+        self.refuse_read_only("save_runs_replacing")?;
         self.save_runs_forgetting(runs, "", &[], replaced, kept)
     }
 

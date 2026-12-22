@@ -47,7 +47,8 @@ fn failure_output_belongs_to_its_result_even_after_a_later_run() {
         failed.output = &text;
         let id = db.save_run(&failed).unwrap();
         db.save_run(&run("k", "pass", &[])).unwrap();
-        assert_eq!(db.output_for(&id).unwrap().as_deref(), Some(text.as_str()));
+        let expected = format!("child.py:8: RuntimeError: broken\n{}\n[jin: 4497 characters cut]\n{}", "x".repeat(32_735), "x".repeat(32_768));
+        assert_eq!(db.output_for(&id).unwrap().as_deref(), Some(expected.as_str()));
         assert_eq!(db.output_for("unknown").unwrap(), None);
     });
 }

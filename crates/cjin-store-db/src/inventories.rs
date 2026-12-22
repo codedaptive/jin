@@ -1,7 +1,7 @@
 use super::predicates::*;
 use super::{Database, DbError};
-use ccsrv_db::text_of;
-use ccsrv_db::Db;
+use ccsrv_db::persistence_kit::TypedValue;
+use ccsrv_db::{int_of, text_of, Db};
 use cjin_rows::Row;
 use cjin_store::*;
 use super::set_cache::SetCache;
@@ -41,9 +41,15 @@ impl Inventories for Database {
             .map_err(|e| self.failure("inventories_of", e))
     }
 
+    fn save_inventory(&self, source: &str, key: &str, rows: &[Row], tests: &[String], ignored: &[String]) -> Result<(), String> {
+        self.refuse_read_only("save_inventory")?;
+        self.save_inventory_needing(source, key, rows, tests, ignored, None)
+    }
+
     fn save_inventory_needing(
         &self, source: &str, key: &str, rows: &[Row], tests: &[String], ignored: &[String], needs_features: Option<&[String]>,
     ) -> Result<(), String> {
+        self.refuse_read_only("save_inventory_needing")?;
         self.marked()?;
         let listed = match needs_features {
             None => serde_json::to_string(&(tests, ignored)),
@@ -52,8 +58,14 @@ impl Inventories for Database {
         let identity = keys(&["source", "key"]);
         self.publish("save_inventory_needing", || rows.to_vec(), |inputs| {
             inputs.link("inventory", source, key, rows)?;
-            Ok(values(&[("source", source), ("key", key), ("tests", &listed)], &[("time", now_ms())]))
-        }, |store, inventory, replaced| {
+            Ok(values(&[("source", source), ("key", key), ("tests", &listed)], &[]))
+        }, |store, mut inventory, replaced| {
+            let which = eq("inventory", "source", source);
+            let last = store.query_projected("inventory", &["time"], Some(&which), &[], None, None)
+                .map_err(Db::kit)?.iter().map(|row| int_of(row, "time")).max();
+            let now = now_ms();
+            let time = last.map_or(now, |last| now.max(last + 1));
+            inventory.insert("time".into(), TypedValue::Int(time));
             store.upsert("inventory", inventory, &identity).map_err(Db::kit)?;
             super::sweep_sets::sweep_sets(store, replaced.iter().cloned().collect())
         }).map_err(|e| self.failure("save_inventory_needing", e))
