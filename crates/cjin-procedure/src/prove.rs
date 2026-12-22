@@ -17,7 +17,7 @@ use std::time::{Duration, Instant};
 
 #[derive(Clone)]
 pub(crate) enum Decision {
-    Holds(String),
+    Holds(Box<cjin_store::Receipt>),
     Picked(Selection),
 }
 
@@ -39,6 +39,7 @@ pub(crate) struct Run<'a> {
     pub proved: Proved,
     pub wants: BTreeMap<(String, String), BTreeSet<String>>,
     pub failed: BTreeSet<String>,
+    pub unlistable_nodes: BTreeMap<String, (String, String)>,
     pub uncovered: BTreeSet<String>,
     pub ignored: BTreeSet<String>,
     pub unsettled: BTreeSet<String>,
@@ -105,7 +106,7 @@ pub(crate) fn attempt(
         missing,
         world, ask, scope, decided: BTreeMap::new(), order: Vec::new(), listed: BTreeMap::new(), unlisted: Vec::new(), prepared: BTreeMap::new(), product: BTreeSet::new(),
         proved: Proved::default(), wants: BTreeMap::new(), failed: BTreeSet::new(), uncovered: BTreeSet::new(), unsettled,
-        named: BTreeSet::new(),
+        named: BTreeSet::new(), unlistable_nodes: BTreeMap::new(),
         spared: BTreeMap::new(), owed: Vec::new(), gone: BTreeSet::new(), left: BTreeMap::new(),
     };
     let walked = run.walk(report);
@@ -131,6 +132,9 @@ pub(crate) fn attempt(
     run.unaccounted_fault(report);
     report.total_unknown = report.total_unknown || !run.failed.is_empty() || !run.unlisted.is_empty();
     report.exit = cjin_report::finish::exit_code(report);
+    if !run.unlistable_nodes.is_empty() {
+        report.exit = 1;
+    }
     if report.refusal.is_some() && report.faults.is_empty() {
         report.add_fault(cjin_cases::ToolFault::internal());
     }
@@ -193,6 +197,7 @@ impl Run<'_> {
         }
         self.uncovered = crate::refuse_uncovered::refuse_uncovered(self.world, &self.scope, report)?;
         if self.ask.plan {
+            self.report_receipts(report);
             report_ignored(self, report)?;
             self.report_plan(report)?;
             return self.check_placement();
@@ -202,10 +207,34 @@ impl Run<'_> {
             .collect();
         let borrowed: Vec<(String, String, &Selection)> = picks.iter().map(|(i, l, s)| (i.clone(), l.clone(), s)).collect();
         self.list_or_ting(&borrowed, report)?;
+        let (present, _) = crate::split_roots::split_roots(&self.world.config.runners, &self.scope.left_out, &self.scope.left_out_folders);
+        self.unlistable_nodes = crate::unlistable_nodes::unlistable_nodes(
+            &present, &nodes, &|id, root| self.scope.overlaps(id, root), &|source| self.listing_failed(source),
+        )?;
+        for (id, (source, why)) in &self.unlistable_nodes {
+            if !self.failed.contains(source) {
+                report.findings.push(format!(
+                    "{id}: its tests cannot be known: the last listing of {source} failed for the files it holds now ({why}). \
+                     Fix what stopped it, then prove."
+                ));
+            }
+        }
+        self.report_receipts(report);
         report_ignored(self, report)?;
         self.check_placement()?;
         store_ready(self.missing, self.ask)?;
         self.run_nodes(&nodes, report)
+    }
+
+    fn report_receipts(&self, report: &mut Report) {
+        for key in &self.order {
+            if self.unlistable_nodes.contains_key(&key.0) {
+                continue;
+            }
+            if let Some(Decision::Holds(receipt)) = self.decided.get(key) {
+                crate::report_holds::report_holds(&key.0, &key.1, receipt, report);
+            }
+        }
     }
 
     pub(crate) fn unlistable(&self) -> Result<BTreeMap<(String, String), String>, String> {

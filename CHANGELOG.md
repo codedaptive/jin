@@ -1,5 +1,16 @@
 # Changelog
 
+## Jin 2.0.16
+
+Two fixes for proofs that could not know a root's tests. If you used Jin 2.0.15, expect these differences:
+
+- A node whose test root could not be listed no longer gets a receipt and is no longer answered as holding from an
+  earlier one. The run names it (`its tests cannot be known: the last listing of <source> failed ...`) and exits 1.
+  Fix what stopped the listing, then prove again.
+- Tests at other roots of the same repository still run beside the unlistable one.
+- A tracer listing failure ends in exit 1, where 2.0.15 ended in exit 5; it is still not a tool fault.
+- A pytest listing that fails now names its exit code and the last line it printed.
+
 ## Jin 2.0.15
 
 Only a failing test or a failing build stops work now; everything else Jin cannot go around is a tool fault that

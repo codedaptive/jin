@@ -1,5 +1,9 @@
 mod collected;
 mod listing_reads;
+mod listing_failed;
+#[cfg(test)]
+mod listing_failed_tests;
+use listing_failed::listing_failed;
 mod failed;
 mod nodes;
 mod notes;
@@ -106,10 +110,7 @@ impl Runner for Pytest<'_> {
         }
         let uncollected = reports.map_err(|error| {
             let message = match error {
-                Failed::Exit => {
-                    let tail: Vec<_> = run.output.lines().rev().take(20).collect();
-                    format!("Listing {root} failed ({}):\n{}", run.why, tail.into_iter().rev().collect::<Vec<_>>().join("\n"))
-                }
+                Failed::Exit => listing_failed(root, run.code, &run.why, &run.output),
                 Failed::Incomplete => format!("incomplete pytest listing for {root}."),
             };
             pending(message)

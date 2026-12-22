@@ -353,7 +353,7 @@ fn a_tracer_listing_failure_is_not_a_tool_fault() {
     repo.edit("a/src.py", "2");
     let (report, proved) = repo.prove("zut", Some("a"), false, false);
     proved.unwrap();
-    assert_eq!(report.exit, 5, "{}", report.text());
+    assert_eq!(report.exit, 1, "{}", report.text());
     assert!(report.faults.is_empty());
 }
 

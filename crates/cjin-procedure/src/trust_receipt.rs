@@ -38,8 +38,7 @@ impl Run<'_> {
         } else if forced {
             return Ok(None);
         }
-        crate::report_holds::report_holds(id, level, receipt, report);
-        Ok(Some(Decision::Holds(rid)))
+        Ok(Some(Decision::Holds(Box::new(receipt.clone()))))
     }
 }
 

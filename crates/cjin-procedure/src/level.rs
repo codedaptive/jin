@@ -27,15 +27,19 @@ impl Run<'_> {
     pub(crate) fn level(&mut self, id: &str, level: &str, children: Vec<String>, report: &mut Report) -> Result<Step, String> {
         let key = (id.to_string(), level.to_string());
         let uncovered = || Step::Blocked(format!("{level} did not hold in {id} (a changed file in it no runner covers)"));
+        let listing_block = |source: &str| Step::Blocked(format!("{level} did not hold in {id} (the listing of {source} failed)"));
         let picked = match self.decided.get(&key) {
-            Some(Decision::Holds(_)) if self.uncovered.contains(id) => return Ok(uncovered()),
-            Some(Decision::Holds(receipt)) => return Ok(Step::Holds(receipt.clone())),
+            Some(Decision::Holds(receipt)) => return Ok(match self.unlistable_nodes.get(id) {
+                Some((source, _)) => listing_block(source),
+                None if self.uncovered.contains(id) => uncovered(),
+                None => Step::Holds(receipt.id()),
+            }),
             Some(Decision::Picked(picked)) => picked.clone(),
             None => return Ok(Step::Blocked(format!("{level} was not decided in {id}"))),
         };
         let world = self.world;
-        if let Some(source) = self.failed_for(id, level) {
-            return Ok(Step::Blocked(format!("{level} did not hold in {id} (the listing of {source} failed)")));
+        if let Some(source) = self.failed_for(id, level).filter(|_| !self.unlistable_nodes.contains_key(id)) {
+            return Ok(listing_block(source));
         }
         let stored = match self.prepared.remove(&key) {
             Some(stored) => stored,
@@ -104,6 +108,9 @@ impl Run<'_> {
         }
         if self.uncovered.contains(id) {
             return Ok(uncovered());
+        }
+        if let Some((source, _)) = self.unlistable_nodes.get(id) {
+            return Ok(listing_block(source));
         }
         if self.missing.unusable() {
             return Ok(Step::Holds(String::new()));
