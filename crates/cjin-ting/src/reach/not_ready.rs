@@ -1,10 +1,6 @@
 use super::Reach;
-use crate::{stale_names, NotReady};
+use crate::{is_left_out, stale_names, NotReady};
 use std::collections::BTreeSet;
-
-fn is_left_out(path: &str, left_out: &BTreeSet<String>) -> bool {
-    left_out.contains(path) || path.match_indices('/').any(|(i, _)| left_out.contains(&path[..i]))
-}
 
 impl Reach {
     pub fn not_ready(&self, left_out: &BTreeSet<String>) -> Option<NotReady> {

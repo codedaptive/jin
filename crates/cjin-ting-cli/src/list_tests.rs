@@ -7,11 +7,11 @@ impl CliTing {
     pub(crate) fn list_tests(&self, until: Option<Instant>) -> Result<(TestListing, Option<NotReady>), TingError> {
         let mut slot = None;
         let answer = self.list_tests_with_slot(until, &mut slot);
-        if let Some((mut child, mut family)) = slot {
+        if let Some((child, family)) = slot {
             if self.must_end() {
-                family.stop(&mut child);
+                crate::stop_sync::stop_sync(child, family);
             } else {
-                crate::watch_sync::watch_sync(child, family, until);
+                self.watch_sync(child, family, until);
             }
         }
         answer
@@ -34,7 +34,7 @@ impl CliTing {
             let (why, retry_now) = match work {
                 StatusWork::Stale(by) if !caught_up => {
                     match by {
-                        CatchUpBy::Sync => self.catch_up()?,
+                        CatchUpBy::Sync => self.catch_up(&std::collections::BTreeSet::new())?,
                         CatchUpBy::Index => {
                             self.ensure_index(slot)?;
                         }

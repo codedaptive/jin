@@ -1,6 +1,6 @@
 use crate::Fake;
 use cjin_ting::{Declaration, NotReady, Passage, Reach, TestFile, TestListing, Ting, TingError};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::time::Instant;
 
 pub struct WithStale {
@@ -17,8 +17,8 @@ impl Ting for WithStale {
         self.fake.await_ready(until)
     }
 
-    fn check_fresh(&self) -> Result<(), TingError> {
-        self.fake.check_fresh()
+    fn check_fresh(&self, left_out: &BTreeSet<String>) -> Result<(), TingError> {
+        self.fake.check_fresh(left_out)
     }
 
     fn test_files(&self) -> Result<Vec<TestFile>, TingError> {
