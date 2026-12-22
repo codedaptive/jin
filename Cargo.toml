@@ -6,6 +6,3 @@ resolver = "2"
 version = "2.0.15"
 edition = "2021"
 publish = false
-
-[workspace.dependencies]
-ccvcslib = { git = "https://github.com/codedaptive/ccvcslib", tag = "v1.0.5" }

@@ -39,9 +39,8 @@ jobs:
       - name: Build and stage only the Jin 2 command
         working-directory: jin
         shell: bash
-        env:
-          CJIN_BUILD: ${{ github.sha }}
         run: |
+          export CJIN_BUILD="${GITHUB_SHA:0:12}"
           cargo build --release --locked -p cjin --bin cjin --target "$TARGET"
           binary=cjin
           if [[ "$PLATFORM" == windows ]]; then binary=cjin.exe; fi
