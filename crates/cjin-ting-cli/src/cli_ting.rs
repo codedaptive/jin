@@ -9,6 +9,7 @@ pub struct CliTing {
     pub(crate) top: PathBuf,
     pub(crate) deadline: Option<Instant>,
     pub(crate) window: std::sync::OnceLock<Instant>,
+    pub(crate) synced: std::sync::atomic::AtomicBool,
     pub(crate) catch_up: Duration,
     pub(crate) ready_bound: Duration,
     pub(crate) question_bound: Duration,

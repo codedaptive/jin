@@ -9,6 +9,7 @@ impl CliTing {
             top: top.into(),
             deadline: None,
             window: std::sync::OnceLock::new(),
+            synced: std::sync::atomic::AtomicBool::new(false),
             catch_up: crate::CATCH_UP,
             ready_bound: crate::READY_BOUND,
             question_bound: crate::QUESTION_BOUND,

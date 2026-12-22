@@ -13,6 +13,15 @@ pub fn scripted_ting(dir: &Path, body: &str) -> cjin_ting_cli::CliTing {
     cjin_ting_cli::CliTing::new(script, dir)
 }
 
+pub fn settled(dir: &Path) {
+    let stand_in = dir.join("ccting");
+    let end = Instant::now() + Duration::from_secs(20);
+    while std::process::Command::new("pgrep").arg("-f").arg(&stand_in).stdout(Stdio::null()).status().unwrap().success() {
+        assert!(Instant::now() < end, "stand-in {} still running after 20 s", stand_in.display());
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
 pub fn script(dir: &Path, body: &str) -> std::path::PathBuf {
     let path = dir.join("ccting");
     std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();

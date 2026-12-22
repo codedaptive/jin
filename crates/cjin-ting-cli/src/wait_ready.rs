@@ -27,7 +27,6 @@ impl CliTing {
         };
         let mut last = None;
         let mut indexed = false;
-        let mut synced = false;
         loop {
             let (answer, gap) = self.status_read(Some(end));
             let state = match answer {
@@ -39,7 +38,7 @@ impl CliTing {
                     NotReady::Stale(why)
                 }
                 Err(stale @ NotReady::Stale(_)) => {
-                    self.ensure_sync(sync, &mut synced).map_err(from_error)?;
+                    self.ensure_sync(sync).map_err(from_error)?;
                     stale
                 }
                 Err(silent @ (NotReady::Silent(_) | NotReady::NotYet(NotYetWhy::Silent(_)))) => match last.take() {

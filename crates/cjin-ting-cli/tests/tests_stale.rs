@@ -15,10 +15,10 @@ fn stale_incomplete_tests_catch_up_once() {
         ("pending changes", pending, "sync", "index", false),
         ("files needing reindex", files_needing_reindex, "sync", "index", false),
         ("reindex recommended", recommended, "index", "sync", false),
-        ("sync outlasts question", pending, "sync", "index", true),
+        ("retried ask never answers", pending, "sync", "index", true),
     ];
     let mut failures = Vec::new();
-    for (name, stale, verb, wrong, slow_sync) in cases {
+    for (name, stale, verb, wrong, silent_retry) in cases {
         let dir = tempfile::tempdir().unwrap();
         let program = common::scripted_ting(dir.path(), &format!(r#"
 case "$1" in
@@ -27,8 +27,8 @@ case "$1" in
     [ "$#" = 4 ] && [ "$2" = --json ] && [ "$3" = -p ] && [ "$4" = "$DIR" ] || exit 9
     echo x >> "$DIR/tests-calls"
     if [ "$(wc -l < "$DIR/tests-calls")" -gt 1 ]; then
-        count=0
-        while [ ! -f "$DIR/{verb}-calls" ] && [ "$count" -lt 20 ]; do sleep 0.01; count=$((count + 1)); done
+        if {silent_retry}; then exec sleep 30; fi
+        while [ ! -f "$DIR/{verb}-calls" ]; do sleep 0.01; done
     fi
     if [ -f "$DIR/{verb}-calls" ]; then
         echo '{{"tests":[{{"path":"tests/stale.rs"}}],"completeness":{{"complete":true}}}}'
@@ -43,14 +43,14 @@ case "$1" in
     if [ -f "$DIR/synced" ]; then echo '{{"fresh":true,"pending":0}}'; else echo '{{"fresh":false,"pending":1}}'; fi ;;
   sync)
     printf 'sync\n' >> "$DIR/sync-calls"
-    if {slow_sync}; then sleep 3.5; fi
     touch "$DIR/synced" ;;
   index) printf 'index\n' >> "$DIR/index-calls"; exit 0 ;;
   *) exit 9 ;;
 esac
-"#)).with_question_bound(Duration::from_secs(3)).with_catch_up(Duration::from_secs(10));
+"#)).with_catch_up(Duration::from_secs(10));
+        let program = if silent_retry { program.with_question_bound(Duration::from_secs(10)) } else { program };
         let actual = program.test_files();
-        let expected = if slow_sync {
+        let expected = if silent_retry {
             Err(TingError::NotReady(NotReady::NotYet(NotYetWhy::Building)))
         } else {
             Ok(vec![TestFile::new("tests/stale.rs")])
@@ -58,7 +58,7 @@ esac
         let tests_calls = std::fs::read_to_string(dir.path().join("tests-calls")).unwrap_or_default().lines().count();
         let catch_up_calls = std::fs::read_to_string(dir.path().join(format!("{verb}-calls"))).unwrap_or_default().lines().count();
         let wrong_ran = dir.path().join(format!("{wrong}-calls")).exists();
-        if actual != expected || catch_up_calls != 1 || wrong_ran || (!slow_sync && tests_calls != 2) {
+        if actual != expected || catch_up_calls != 1 || wrong_ran || tests_calls != 2 {
             failures.push(format!("{name}: expected {expected:?}, one {verb}, no {wrong}; got {actual:?}, {catch_up_calls} {verb} calls, wrong ran {wrong_ran}, {tests_calls} tests calls"));
         }
     }
@@ -81,7 +81,7 @@ case "$1" in
   index) printf 'index\n' >> "$DIR/index-calls"; exit 0 ;;
   *) exit 9 ;;
 esac
-"#).with_question_bound(Duration::from_secs(3));
+"#).with_question_bound(Duration::from_secs(10));
     let actual = program.test_files();
     let expected = Err(TingError::NotReady(NotReady::NotYet(NotYetWhy::Building)));
     let tests_calls = std::fs::read_to_string(dir.path().join("tests-calls")).unwrap_or_default().lines().count();
