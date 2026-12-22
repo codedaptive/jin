@@ -24,6 +24,24 @@ case "$dir" in crates/?*) ;; "") echo "test-one: set DIR"; exit 2 ;; *) echo "te
 
 d=$(printf '%s\n' "$dir" | sed 's|//*|/|g'); d=${d%/}; p=${d#crates/}; p=${p%%/*}; rest=${d#crates/$p}; root=crates/$p
 
+needs_bin=""
+case "$p" in
+    cjin-acceptance) needs_bin=1 ;;
+    cjin-store-contract) case "$group$rest" in validation*|*/tests/validation) needs_bin=1 ;; esac ;;
+esac
+if [ -n "$needs_bin" ] && [ -z "${CJIN_BIN:-}" ]; then
+    $cargo build --release --manifest-path crates/cjin/Cargo.toml --bin cjin || exit 1
+    CJIN_BIN=""
+    for t in ${CARGO_TARGET_DIR:+"$CARGO_TARGET_DIR"} "$(pwd)/cargo-target" "$(pwd)/target"; do
+        b="$t/release/cjin"
+        [ -f "$b" ] || [ -f "$b.exe" ] || continue
+        [ -f "$b" ] || b="$b.exe"
+        if [ -z "$CJIN_BIN" ] || [ "$b" -nt "$CJIN_BIN" ]; then CJIN_BIN=$b; fi
+    done
+    [ -n "$CJIN_BIN" ] || { echo "test-one: the release build left no cjin under CARGO_TARGET_DIR, cargo-target or target"; exit 1; }
+    export CJIN_BIN
+fi
+
 # libtest arguments go after one `--`: reuse the caller's when CARGO_TEST_ARGS has one.
 case " $args " in *" -- "*) sep="" ;; *) sep="--" ;; esac
 
