@@ -9,7 +9,8 @@ impl CliTing {
         let start = *self.window.get_or_init(Instant::now);
         let until = start + self.catch_up;
         let mut sync = None;
-        let answer = self.poll_checkpoint(until, &mut sync);
+        let mut synced = false;
+        let answer = self.poll_checkpoint(until, &mut sync, &mut synced);
         if let Some((mut child, mut family)) = sync {
             if self.must_end() {
                 family.stop(&mut child);

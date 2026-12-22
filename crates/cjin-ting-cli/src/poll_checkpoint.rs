@@ -10,6 +10,7 @@ impl CliTing {
         &self,
         until: Instant,
         sync: &mut Option<(Child, cjin_runner::Family)>,
+        synced: &mut bool,
     ) -> Result<(), TingError> {
         let window = (Instant::now() < until).then_some(until);
         let end = self.deadline.unwrap_or(until).min(until);
@@ -32,7 +33,7 @@ impl CliTing {
                     }
                     return Err(state);
                 }
-                self.ensure_sync(sync)?;
+                self.ensure_sync(sync, synced)?;
             } else if now + PAUSE >= until {
                 return Err(state);
             }
