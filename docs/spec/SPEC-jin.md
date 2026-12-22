@@ -484,6 +484,11 @@ it as one.
 or the one zone named by `--zone` (with, for a shared zone, the zones its change touches, rule 2.10). The current
 folder never chooses a zone. It never looks above. [design, r66, creator]
 
+So a `--zone` call at a level that the repository node holds tests at, above the zones, does not reach those tests.
+It says so once: how many tests at the level asked sit above the zone, and that the same command without `--zone`
+reaches them. They are outside the call's scope, not left out: the receipt for the zone is whole (rule 4.6), and the
+exit code does not change. [answer]
+
 5.3 When a change reaches the zone's public interface, Jin says so and stops there. The level above acts on it.
 This is information and never changes the exit code. A change in a shared zone also reaches the tests of the zones
 that use it (rule 2.10). A wide run cannot tell where a change reaches, so it says nothing of the kind (rule 7.8).
@@ -686,8 +691,9 @@ level is the lowest level a declared test file of that target holds, so it runs 
 (rule 6.1) and is never left out: when Jin cannot tell where a test is, it runs the test rather than skip it (section
 1, What makes a good test). A target that holds no declared test file gives it the level rule 3.5 gives an undeclared
 test file, so in the one case 3.5 names (in no zone, with no level above the zones) it has no level to run at and is
-named and left out, as there. Jin says once per run how many tests it could not place, and names them, so that a test
-Jin cannot trace to a file is seen and its design reviewed. [answer]
+named and left out, as there. `prove` says once per run how many tests it could not place, and names them, so that a
+test Jin cannot trace to a file is seen and its design reviewed; `init --undeclared` names them by target (rule
+9.21). [answer]
 
 Where a rule speaks of a test's own file (rules 4.10 and 6.4), such a test's own file is every file its target is
 built from. Its result covers them, and a change to any of them selects it, as above. A file it was seen to read that
@@ -716,7 +722,8 @@ Ting too old for Jin is Ting not ready at once, whatever state it reports.
 - **Catching up.** When Ting says files are pending or stale, that it has changes pending, or that files need
   reindexing, `prove` asks it once to catch up for the checkout it runs in (`ccting sync <checkout>`), then asks again
   until it is ready. When Ting says a full reindex is recommended, `prove` asks it to rebuild its index of the checkout
-  in full (`ccting index`) in place of catching up; still recommended after that is Ting not ready. Why: that flag
+  in full (`ccting index`), and that index takes the place of any further catching up: a sync already started stands,
+  so one wait holds at most one sync, then one index. Still recommended after the index is Ting not ready. Why: that flag
   covers a framework gained or an older extraction, after which Ting can miss edges into files it has not read again,
   so its reach can come back narrower.
 - **Not yet.** While Ting is still building or queued, has changes pending or files needing reindexing, says it did
@@ -728,7 +735,9 @@ Ting too old for Jin is Ting not ready at once, whatever state it reports.
 - **Idle.** When Ting says it is idle and its index is still incomplete, the question is answered at once as Ting not
   ready: nothing in flight will change it. Where this call asked Ting to catch up, idle counts only once Ting has shown
   that work in flight, or after 5 seconds.
-- **One wait.** All of this is the one Ting wait of rule 7.8: at most 300 seconds, never past `--within`.
+- **One wait.** All of this is the one Ting wait of rule 7.8: at most 300 seconds, never past `--within`. A wait the
+  bound cuts strictly before its own end is a stop at the bound (rule 10.3), not Ting not ready; when the bound and
+  the wait end at the same moment, it is Ting not ready.
 
 Ting is not ready for this run when, after that wait:
 
@@ -745,7 +754,7 @@ Ting is not ready for this run when, after that wait:
   unless it names each such file and each is one a sparse folder leaves out (below);
 - a later question of the run fails, says one of those things, answers in plain text where Jin asked for JSON, or
   gets no answer within 60 seconds;
-- a later answer Ting cuts short cannot be made whole. Jin asks it again, split by folder (each child folder asked on its
+- a later answer Ting cuts short cannot be made whole, except a placement question's (below). Jin asks it again, split by folder (each child folder asked on its
   own), until every answer is whole; one still cut short for a single file, or not whole within the later questions'
   60 seconds, makes Ting not ready. The split goes on past a part it cannot split, within the same 60 seconds, so the
   call names each unreadable path once (rule 4.25); a part the window did not reach is not named, and the call says
@@ -768,13 +777,18 @@ It is never the tool fault `internal`. A proof never waits on Ting past these bo
   Jin cannot tell whether the folder holds them: a count of such files that names none, a count larger than the files
   it names, or a list cut short (`+N more`). This holds for `init` as for `prove`: `init` neither asks Ting to catch up for a left-out
   file nor waits on one.
+- **A placement question cut short** (where a test is declared, rule 7.5) is the one later answer whose cut never
+  makes Ting not ready. Jin asks it again split as above. A name whose answer is still cut short is never placed from
+  what came back: its tests are tests Jin cannot place, and run as rule 7.5 says. A placement left undone only widens
+  what a change reruns, while a cut-short answer to a question that picks tests could narrow it; only the second
+  makes Ting not ready.
 - **Any other note from Ting** is printed as Ting gave it, and the run goes on. A test Ting marks uncertain runs
   unless rule 6.6 spares it.
 - **Other verbs.** `proven`, `tests-for`, `new-test`, `forget` and `show` ask Ting nothing. `init` is not a proof: it
   drafts from what Ting measures (rules 9.10 to 9.15) and has nothing wider to fall back on. It asks Ting whether its
   index is current. When Ting says files are pending, `init` asks it to catch up (`ccting sync`) and asks again, for
   up to 30 seconds; when Ting says a full reindex is recommended, `init` runs a full `ccting index` once, inside the
-  same wait, in place of the sync. When Ting is still building, queued or behind after that, or gave no answer within the 30
+  same wait, in place of any further sync, so its wait too holds at most one sync, then one index. When Ting is still building, queued or behind after that, or gave no answer within the 30
   seconds, `init` ends as the tool fault `ting-not-ready`, naming the folder and Ting's reason, and writes nothing
   (rule 9.19). When Ting cannot answer at all (not installed, no index, too old), `init` ends as the tool fault
   `no-ting`, naming the cause and the command that makes Ting answer, and writes nothing. Either way the slower path
@@ -868,7 +882,9 @@ matches. [r23]
 8.4 A declared `outside` folder stands for every file under it, at any depth, each a declared `outside` file. A file
 added to it or removed from it is a change, both between runs and while a run runs (rule 12.2). A file under two
 declared folders, or declared both on its own and under a folder, counts once. A path under it that Jin may not read
-is unreadable (rule 4.25). [answer]
+is unreadable (rule 4.25). A file under a declared folder is named by its path under that folder, also when it is
+reached through a linked subfolder (`ext/linkdir/x`, not where the link points), and a folder already walked is not
+walked again. [answer]
 
 A declared `outside` path is written relative to the repository's top folder, as an absolute path, or starting `~/`
 for a path under the caller's own home folder: the one Jin was started with, never the scratch home a test runs with
@@ -882,11 +898,17 @@ build is made from. A run Jin does not trace (rule 11.5) carries every declared 
 ones it read, and a declaration says the bytes count. So a change to any of them makes such a result stale, and a
 change to any of them while such a run runs is a change under rule 12.2. [answer]
 
+A result carries a declared `outside` folder when it is untraced, or when it is traced and read or listed a file
+under that folder. A file added to or removed from that folder makes every result that carries it stale, and such a
+file added or removed while the run runs is a change under rule 12.2. [answer]
+
 8.6 An environment variable of the caller counts only when `jin.toml` names it under `caller_env` (Bob: "a check
 must be able to name environment variables that key its receipt, so a run with different values never reuses one made
 without them"). Undeclared variables never count, as with undeclared outside files (rule 8.1).
 
-- **What a result carries.** A result or receipt carries the value each named variable had when its run started. Jin
+- **What a result carries.** A result or receipt carries the value each named variable had when its run started. A
+  receipt saved again carries the values of the run that saved it again: an empty set when `jin.toml` names no
+  variable, never the values an earlier run had. Jin
   cannot see a program read a variable, so a run carries every named variable, as an untraced run carries every
   declared `outside` file (rule 8.5). This holds for every runner. No runner narrows it to the names a test was seen
   to look up: a program the test starts, or code below the language, reads the environment unseen, and seeing more
@@ -1013,7 +1035,14 @@ from what is known before anything is built, so `--plan` meets it as `prove` doe
 
 9.5 `--plan` writes and creates nothing: no database, no folder, no tool link, no build. [r38]
 
+It opens the store only to read. Such an open changes nothing in it: no table or index is created or altered, and a
+table that is not there reads as empty. The side files SQLite itself keeps beside a database it reads are not a
+write by Jin. The same holds for `proven` (rule 9.8). [answer]
+
 9.6 A run answered by a receipt says so in its last line: the tests the receipt holds are counted as answered. [r85]
+
+In the text report, a test answered from a stored result reads `answered <outcome> <test> (result <id>)`, and a test
+whose run saved a result names that result's id the same way, so the id can be given to `show` (rule 9.28). [answer]
 
 In `--json`, `tests` holds one row for each test the call answered from a stored result, ran, or left to run. A test
 that a receipt holds has no row: it is counted in `answered`. Other tools read this answer, so its counts keep these
@@ -1023,11 +1052,11 @@ rules.
   recorded or the test was skipped.
   - `why` is always present, `[]` when empty, and carries the run's why on fail and error rows. It holds short prose
     lines, one per entry, each saying what happened or what to do; never the test's output, which stays in `output`,
-    bounded by rule 10.11. A pytest error row's why is the error's last line, or `pytest reported an error; see the
-    output` when there is none.
+    bounded by rule 10.11. A pytest error row's why is the error's last line, bounded as rule 10.11 bounds a test's
+    output, or `pytest reported an error; see the output` when there is none.
   - A row's why lists at most 10 reasons, then `and <n> more` with the exact count of those not shown; the text
     report's not-run and plan lines show the same. A changed folder is one reason: `it is built from the files of
-    <folder>, and <n> changed files lie under it`.
+    <folder>, and <n> changed files lie under it`, or `and 1 changed file lies under it` when there is one.
   - A test left alone (rules 6.4 and 6.7) is neither a row nor counted as answered, except in a bounded proof that
     keeps one total from call to call (rule 9.3).
   - `result_id` is the id of the stored result the row answers from, or that its run saved. It is `null` where nothing
@@ -1059,7 +1088,8 @@ lists and builds nothing (rule 11.6), so a failed build, a missing tool or a lis
 fault of its own. Where a kept listing says why the root cannot be listed, `proven` says so. For a partial receipt,
 `proven` names how many tests it holds, says the rest are not proven, and exits 1. [answer]
 
-9.8 `proven` writes and creates nothing: no database, no folder, no tool link, no build. [r38]
+9.8 `proven` writes and creates nothing: no database, no folder, no tool link, no build. It opens the store only to
+read, as rule 9.5 says. [r38, answer]
 
 ### `init`
 
@@ -1179,7 +1209,8 @@ listing included, so the next call can say why the root's tests cannot be known 
 
 9.21 For a test Jin cannot place, `init --undeclared` gives the line for the file the test tool builds it from,
 when that file is known from the build (rule 7.6). Otherwise it says plainly that the test belongs to its test target
-as a whole (rule 7.5). [r89, Bob]
+as a whole (rule 7.5). For each target, it names that target's tests Jin cannot place: the first 10, then
+`and <n> more` with the exact count of the rest. [r89, Bob, answer]
 
 ### `new-test`
 
@@ -1258,13 +1289,19 @@ dispute stored for the test, on whatever code it was recorded, so the next `prov
 would not have used costs only a rerun. When none is stored, there is nothing to clear: `forget` says so, changes
 nothing and exits 0, so it is safe to repeat. That holds whether no result was stored or the one stored is missing
 because Jin cannot read or use it (rule 12.3). `forget` clears what it can read. A record it cannot read is named
-once and left, `<test>: a stored record cannot be read (<store reason>); nothing forgotten for it, and the next prove
-runs it.`, and the call exits 0; the record's code is never printed. [answer]
+and left, and the call exits 0; the record's code is never printed. `forget` prints one line per key, with the reason
+of every record of that key it cannot read, newest first, joined by `; `: `<test>: a stored record cannot be read
+(<reason>; <reason>); nothing forgotten for it, and the next prove runs it.` [answer]
+
+When a key's newest record cannot be read, its older readable errors and disputes are cleared as any others: the
+key's answer is missing (rule 12.3), so it is neither refused nor answered from the older record. "Nothing forgotten
+for it" speaks of the record that cannot be read, which is left. [answer]
 
 ### `show`
 
 ```text
 cjin show
+cjin show <result id>
 ```
 
 9.28 `show` prints the findings Jin has stored and the calls with no recorded end (rule 12.6). It takes no options.
@@ -1272,6 +1309,17 @@ A stored output `show` cannot decode is a damaged record: it is named as missing
 (rule 12.3). Where it prints a test's output, it prints it as the store keeps it (rule 12.5): whole when it is at
 most 65,536 characters, otherwise its first and last 32,768 characters with the line `[jin: <n> characters cut]`
 between them. [help, answer, Bob]
+
+`cjin show <result id>` prints the output Jin stored with that result, as the store keeps it (above). The id is the
+one a report gives a row answered from or saved by a stored result (rule 9.6; `result_id` in `--json`), so a stored
+failure can always be read without running the test again. It is the evidence asked for by name, not a report, so
+rule 10.11 does not cut it further.
+- **An id the store does not hold** is the tool fault `usage`, naming the id.
+- **A skip** has no output to show: `show` says the test did not run, and exits 0.
+- **A damaged record,** whose output or other fields Jin cannot read, is named as missing with its test and reason,
+  is no fault, and `show` exits 0, as above (rule 12.3).
+- **A store Jin cannot use as a whole** cannot say whether it holds the id: the call ends as `store-not-ready`
+  (exit 4), naming the store's reason (rule 7.8). [answer]
 
 ### `prune`
 
@@ -1333,6 +1381,10 @@ path is a longer `--within`, or none. It never says nothing was launched when so
   is no such line. There is one such line per message. It names the work left once, in at most three kinds: tests
   left (their names, then their count), roots not listed, and runs not started (only when some run started; with
   none, it says `0 test runs started`). [answer]
+- **A bound that passes before the work starts.** When the bound passes before Jin starts the call's work, the call
+  saved nothing, so it ends as `no-progress` (exit 4). Before `jin.toml` is read there is no work Jin can name, so
+  there is no bound line. After it is read, the bound line names the roots the call would have walked, as roots not
+  listed. [answer]
 
 10.6 One test has a limit of 30 seconds, or the `[limits] test` that `jin.toml` sets (rule 2.8); a file run of
 several tests has that limit for each. A test that passes its
@@ -1368,6 +1420,13 @@ seconds more to end and keep what finished. Past that, Jin stops it (rule 10.10)
   nest), in `init` and `prove` alike. A root gets the answer Cargo gives for its own manifest: a failure Cargo gives
   that root because of the workspace above it is that root's, and a root Cargo builds alone never takes the
   workspace's failure.
+- **The doc tests' build.** Under Cargo, the doc tests of a package have a build of their own: the one their listing
+  makes (`cargo test --doc --message-format json -- --list`). It is a build like the main one: traced and recorded as
+  rule 11.8 says, in Jin's own build folder (rule 11.10), under the build limit above. The doc tests then run with
+  the environment that build used, so they use what it built and traced. Since a package's doc tests are known only
+  from that build, a package gets it when the call lists its doc tests: a package with a library in a zone the call
+  visits (rule 6.1), and none outside them, so nothing builds the whole workspace (rule 11.3). A kept listing that
+  answers (rule 11.6) is not made again.
 - **When the bound or a signal cuts a listing.** Each root is listed or not listed at the end of the call. A root is
   listed when the store holds its whole listing: one this call saved, or a kept listing that still matches, read
   whole.
@@ -1447,7 +1506,11 @@ last 50 lines and at most the last 16 KiB (16,384 bytes) of that output, in the 
 never cuts inside a character. When it shows less than the whole output, one line before what it shows says how many
 lines and bytes are not shown, for example `41,207 earlier lines (312,004,112 bytes) not shown`. The bound is on what
 the report shows and on nothing else: the outcome is read from the whole output. What the store keeps is cut only as
-rule 12.5 says. [answer]
+rule 12.5 says. For a stored output that was cut when it was stored, the not-shown line adds `, and <n> characters
+cut when it was stored`. [answer]
+
+The same bound holds for a why that carries what a test printed (rule 9.6, a pytest error's last line, say) and for
+a listing's diagnosis (rule 11.6), in the text report and in the row's `why` in `--json` alike. [answer]
 
 10.12 A program that has exited never keeps Jin waiting for its output. Jin reads what a program it starts prints (a
 test run, a listing, a build, a call to Ting or git) until that output closes. A process the program left running (a
@@ -1550,6 +1613,11 @@ documented option, Jin lets it build what it needs and says so once, as a cost. 
 in order to trace it. Where a test tool cannot be traced as it normally runs (SwiftPM starts its own sandbox), Jin
 runs it untraced, as the tool is normally run.
 
+A Jin that runs inside another Jin's trace, as when a test runs Jin, leaves the enclosing trace in charge: in every
+process it starts, the enclosing tracer holds the hooks, and the inner Jin sees what that tracer records. The outer
+Jin's answers rest on its trace, so the inner one never takes it away. A test of Jin's tracer therefore proves the
+tracer that encloses it: it proves a tracer change only when the Jin running it is built from the same code.
+
 A program a test starts that the repository does not build, such as `cp`, `mkdir`, `rm`, `clang-stat-cache` or any
 other system tool, is watched by its arguments only, never by tracing what it does inside (Bob, 12-19). Every
 existing repository file its arguments name counts as an input of that test: an argument, or the part of one after its
@@ -1638,6 +1706,9 @@ never absent.
 - **The tool is missing.** That is the tool fault `tool-missing`, naming the tool. The slower path is the tool
   installed, then the same command.
 - **The listing passed its deadline.** That is the tool fault `listing-timeout` (rule 10.13).
+- **The listing fails for a reason Jin cannot name.** That counts as its build failing: a stop (exit 1), with what
+  the tool printed, bounded as rule 10.11 bounds a test's output. It is never exit 5, since the same command would
+  fail the same way. A listing the bound cut stays exit 5 (rule 10.6).
 
 - **One file the tool cannot collect does not make its root unlistable.** Under pytest, a module that fails to import
   is such a file. It is named once, with what the tool printed for it (bounded as rule 10.11 bounds a test's output),
@@ -1807,18 +1878,26 @@ build starts from what an earlier build of the repository at the same base alrea
   the repository or the caller puts Cargo's or SwiftPM's build output (`CARGO_TARGET_DIR`, `build.target-dir`,
   `--scratch-path`). Jin gives the tool a build folder of its own instead. So a product build and a test build never
   share a build folder, and neither ever makes the other build again.
-- **No shared compiler cache.** A test build runs the compiler itself. Jin clears every rustc wrapper
-  (`RUSTC_WRAPPER`, `RUSTC_WORKSPACE_WRAPPER`, `CARGO_BUILD_RUSTC_WRAPPER`), so no test build reads from or writes to
-  a compiler cache the machine shares, such as sccache, and every compile is seen (rule 4.13).
-- **A working folder for each folder.** Each folder of the repository (a clone, a worktree, a request folder) has a
-  test build folder of its own for each Cargo workspace and each Swift package (rule 11.7), in the repository's folder
-  of the state folder (rule 12.1). It is kept from one call to the next, so a call builds only what changed since the
-  last. When another `cjin` holds it (rule 10.8), the run builds in a second one for that folder, filled the same way.
-  A working folder whose folder no longer exists is removed by the next call that finds it. Under SwiftPM the working
-  build is not kept: a run builds in `.git/ccjin/<run>` of its checkout; where that cannot be made, in
-  `.build/ccjin-<run>` when git ignores it and it is no link; otherwise in the state folder, and the call says so once.
-  That build lasts one run and is filled from the cache as below. A folder a run left behind when it died is removed
-  by the next call that finds it.
+- **The repository's own code is compiled where Jin sees it.** Every package whose source is in the repository is
+  compiled by the compiler itself, under trace, with no rustc wrapper, so every compile of it is seen (rule 4.13). A
+  package from a registry or a git source, which Jin never traces (rule 11.8), is compiled through the rustc wrapper
+  the caller set (`RUSTC_WRAPPER` or `CARGO_BUILD_RUSTC_WRAPPER`), such as sccache, when the caller set one. A
+  compiler cache answers a compile without running the compiler, so the repository's own packages never go through
+  one: a compile that does not run reads nothing Jin could see.
+- **A working folder for each run.** Each run builds each Cargo workspace and each Swift package (rule 11.7) in a test
+  build folder of its own, its working folder. No two runs share one, so no run waits for another's build. Under
+  Cargo it lies in the repository's folder of the state folder (rule 12.1). Under SwiftPM it is `.git/ccjin/<run>` of
+  the run's checkout; where that cannot be made, `.build/ccjin-<run>` when git ignores it and it is no link;
+  otherwise the state folder, and the call says so once. Jin fills it from the cache below, cloned where the file
+  system can clone and copied where it cannot, or leaves it empty when there is no cache.
+- **A working folder lasts one run.** When the run ends, however it ends (its tests done, a failed build, a fault or a
+  stop), Jin removes its working folder, unless it becomes the cache, below. A working folder whose run is no longer
+  alive (the process crashed or was killed) is removed by the next call of the repository that finds it.
+- **Staged test programs.** The test programs a run stages in order to start them are kept in a folder of that run's
+  own in the repository's folder of the state folder, beside the caches and never inside one, and are removed when
+  the run ends, as its working folder is.
+- **One SwiftPM package cache.** The folders of a repository share one SwiftPM package cache (`--cache-path`) in the
+  repository's folder of the state folder, so a package dependency is fetched once, not once for each run.
 - **The cache and its key.** Jin keeps one test build folder per base commit for each Cargo workspace and each Swift
   package, the cache, in the same place. The base commit is the commit `--base` resolves to (rule 9.2). A run whose
   base commit has no cache uses the cache of the newest commit that is an ancestor of its base. With none, it builds
@@ -1827,14 +1906,12 @@ build starts from what an earlier build of the repository at the same base alrea
   remove it, since another folder sharing the state folder may still hold that commit; the cache leaves as the three
   most recent are kept, below. Jin learns that the commit is not here by asking git whether it exists, never from a
   failed ancestry check, so any other failure of git stays the fault `git` names.
-- **Filling a working folder.** When a working folder is missing or empty, Jin first fills it with a copy of the
-  cache, cloned where the file system can clone. A working folder that already holds a build is used as it is.
-- **What a run may write.** A run never builds in a cache and never changes one. When its build ends without error
-  and its base commit has no cache, Jin copies its working folder as that commit's cache. The copy is made in a new
-  folder and moved into place, so a cache is whole or absent. When two runs do this at once, the first to move its
-  copy into place wins, and the other drops its copy. Jin keeps the three caches made most recently for each
-  workspace and package, and removes an older one when it places a new one. A run whose cache is removed while it
-  copies it builds what its copy lacks.
+- **What a run may write.** A run never builds in a cache and never changes one. When its build ended without error,
+  the run was not stopped, and its base commit has no cache, Jin moves its working folder into place as that
+  commit's cache when the run ends, in place of removing it, so a cache is whole or absent. When two runs do this at
+  once, the first to move its folder into place wins, and the other removes its own. Jin keeps the three caches made
+  most recently for each workspace and package, and removes an older one when it places a new one. A run whose cache
+  is removed while it clones it builds what its clone lacks.
 - **Why a receipt stays true.** Jin never takes the build tool's word that what was built elsewhere is up to date:
   Cargo and SwiftPM judge by file times, and a copied build folder holds what another folder compiled.
   - **Under Cargo,** a unit that Cargo did not compile in this run is used only when the store holds what it was built
@@ -1843,7 +1920,10 @@ build starts from what an earlier build of the repository at the same base alrea
     the repository (rule 12.1). It keeps what a unit was built from as repository paths and their content, never as
     the paths of the folder that built it. So a unit from the cache counts exactly as one built here, and a receipt
     names only inputs whose content Jin checked in this folder. A read in the build folder is attributed as rule 11.8
-    says, to the unit that made the file, wherever that unit was compiled.
+    says, to the unit that made the file, wherever that unit was compiled. The same holds for the doc build: where it
+    finds a unit the store does not hold the inputs of, Jin has rustdoc build the doc tests again, traced, in the
+    run's working folder, and removes nothing the run's main build made. A doc test whose inputs that build still
+    does not tell is a program whose inputs nothing tells (rule 11.5).
   - **Under SwiftPM,** which Jin does not trace (rule 11.5), a copy of the cache keeps what was built for a target
     only when the package's `Package.swift` and `Package.resolved`, and every file of that target and of each target
     it depends on, by the target graph SwiftPM gives (rule 13.4), are the same in this folder as at the cache's
@@ -1902,6 +1982,10 @@ A run during which a file it read or is built from changed is not kept: it may h
 stored against another. Its tests are left to run, and the next call runs them again, since what they read has
 changed. The call exits 5 (rule 9.1). A failure the run reported is still kept (rule 4.21).
 
+A file the build tool made and writes again with the same bytes, in a build Jin ran for this run, and that nothing
+else wrote, has not changed: Cargo on macOS copies each build script's program afresh on every call. A write by
+anything else, or with other bytes, is a change, and Jin looks for those first. [answer]
+
 A result kept from a killed or stopped run is saved exactly as one from a run that ended. No receipt is written from
 a run Jin stopped (rule 10.10). A long run holds little in memory. [r51, r88, Bob]
 
@@ -1958,11 +2042,21 @@ deadline) is not ready, and the call waits, then stops (rule 7.8).
   - Such failures are a query, a lock, or a read or write of the store's files that fails.
   - This holds wherever the failure is met, including while reading a test's older entries after its newest one
     decided.
-  - A damaged record is not such a failure. That record alone is missing, as above, and the store stays usable.
+  - A damaged record is not such a failure. That record is missing, as above, and so is every record the damage
+    keeps Jin from reading, such as each one stored later in a damaged block; the store stays usable.
   - Which entry of a test decides its result never turns a failed store back into a usable one.
 - **Each call says it once.** Each record it could not read is named once in that call, with its test and the
   reason, however often the call meets it; the store as a whole is named once, and the call ends as rule 7.8 says. A
   damaged record is a missing one, never a fault and never exit 4; a store that fails is `store-not-ready` (rule 7.8).
+  - `prove` says it once per test, in its row: `result Jin cannot read (<reason>; <reason>)`, the reasons of the
+    records it names joined by `; `.
+  - When no result of a test is kept, every record of it Jin cannot read is named, newest first. Readable records
+    and skips older than an unreadable one are passed over. A record with no readable key is named under each key it
+    makes missing, newest first, and a record named under several keys is named once.
+  - An unreadable record older than a kept result of its key is passed over by `prove`'s answer and not named there,
+    since that result decides the key. `forget`, which reads every record of the test, still names it and leaves it
+    (rule 9.27).
+  - A store failure or deadline met anywhere in that walk is the call's `store-not-ready`, never one test's missing.
 - **Older stores.** On a store older than the indexed schema (versions 2 to 4), Jin reads the stored inputs block by
   block in order and stops at the first missing block or the first it cannot decode. An input set that names a row
   past that point cannot be read: the result of a test whose newest record uses it is missing, as above, and the test
@@ -1982,7 +2076,8 @@ deadline) is not ready, and the call waits, then stops (rule 7.8).
 12.5 The store is bounded. For each test it keeps only:
 
 - its results on the 2 newest codes it ran on, every run on each of those codes included, each made with the
-  compiler and test tool versions this call's runner uses;
+  compiler and test tool versions this call's runner uses. When codes tie for second place, every tied code is kept.
+  Its skips are kept by the same rule, on the 2 newest codes it was skipped on;
 - every result a live branch or a live folder needs now, whatever versions made it. A live folder is each worktree
   git lists for the repository, the folder Jin runs in included; a live branch is each local branch. A live folder
   needs the results the newest call in it confirmed or saved; a live branch needs those the newest call at its tip
@@ -1995,7 +2090,8 @@ deadline) is not ready, and the call waits, then stops (rule 7.8).
 A result `forget` cleared is kept by none of these, a receipt resting on it and a live branch or folder included
 (rule 9.27): `forget` says the next `prove` decides afresh, and a kept result would answer instead.
 
-A dispute is kept whole while any of its results is kept: every result on its code, the pass included.
+A dispute is kept whole while any of its results is kept: every result on its code that `forget` did not clear, the
+pass included.
 
 For each node and level it keeps the receipts on the 2 newest codes they were written on, the receipts a live branch
 or folder needs now, as above, and every receipt that a kept receipt relied on (rule 4.2). A removed receipt takes its
@@ -2006,10 +2102,16 @@ For each root it keeps the listings on as many newest codes as results keep, and
 open holder answered from or saved (below). A removed listing goes with its record of inputs, and is a missing one:
 the root is listed again where it is needed (rule 10.6), never answered from an older listing.
 
-- **Output.** A kept result keeps its output only when it is a failure, error or dispute, or the test's newest pass.
-  An output longer than 65,536 characters is kept as its first and last 32,768 characters, never cut inside a
-  character, with the line `[jin: <n> characters cut]` between them. The outcome was read from the whole output before
-  it was cut.
+- **Output.** A kept result keeps its output only when it is a failure, error or dispute, or the test's newest pass;
+  a kept skip keeps it only when it is the test's newest skip. Newest is by time, and every row tied at that time
+  keeps its output too. A code kept only by a tie for second place keeps its results, not their pass output. An
+  output not kept is empty text; the row and the answer it gives are kept.
+  - An output longer than 65,536 characters is kept as its first and last 32,768 characters, never cut inside a
+    character, with the line `[jin: <n> characters cut]` between them. The outcome was read from the whole output
+    before it was cut.
+  - An old-style skip (an error whose output shows the tool skipped the test) is recognised on the whole output when
+    it is saved, and stored as skipped before the cut. A stored error whose output carries the cut marker is an error.
+    A row an older Jin stored as an old-style skip keeps its whole output, since that output is what shows the skip.
 - **Calls and what they found.** The store keeps the 20 newest calls. A finding recorded before the oldest kept call
   is removed; a finding still pending, and the feedback findings (rule 13), stay until they are settled.
 - **Learned programs** of a test that has no registration left are removed.
@@ -2178,7 +2280,7 @@ The tool faults, by their reason word:
 | `unknown-level` | A verb given a level (`--level`, or `new-test`'s level) that `levels` does not list. A test file that declares such a level is not this: it runs at every level and is named (rule 3.6) | A listed level, or the word added to `levels` | 9.23, 3.6 |
 | `no-zone` | `new-test` with a zone level on a path in no zone | A path inside a zone, or the path added to a zone | 9.23 |
 | `not-forgettable` | `forget` on a pass or a plain failure | `prove` after the change | 9.27 |
-| `usage` | A verb or an option Jin does not know, one given without the option it needs, a `--zone` naming a zone `jin.toml` does not declare, or a `--base` naming a revision git answers is no commit (`git rev-parse --verify --quiet <rev>^{commit}` exits 1, printing nothing), named. Git that could not start, failed otherwise or passed its deadline stays `git`. Only a given `--base` can be usage; a default base (rule 9.2) git cannot give is `git` | The usage `--help` prints, or the same command with a zone `jin.toml` declares or a revision git resolves | 9 |
+| `usage` | A verb or an option Jin does not know, an operand a verb does not take, one given without the option it needs, a `--zone` naming a zone `jin.toml` does not declare, a result id the store does not hold (rule 9.28), or a `--base` naming a revision git answers is no commit (`git rev-parse --verify --quiet <rev>^{commit}` exits 1, printing nothing), named. Git that could not start, failed otherwise or passed its deadline stays `git`. Only a given `--base` can be usage; a default base (rule 9.2) git cannot give is `git` | The usage `--help` prints, or the same command with a zone `jin.toml` declares or a revision git resolves | 9 |
 | `internal` | Anything else Jin could not go around | The tests run by their own tool, without Jin | 13.1 |
 
 The feedback, by the rule that makes it:
@@ -2201,6 +2303,8 @@ The feedback, by the rule that makes it:
 | A run not kept because a file it read or is built from changed while it ran: the file, and the tests left to run | 12.2 |
 | A change that reaches a zone's public interface | 5.3 |
 | A level with no tests holds | 5.8 |
+| A test that gave the same fault on two consecutive attempts, said once without quoting the fault again; the stored finding keeps the fault's text for `show` | 13.1, 9.28 |
+| Under `--zone`, how many tests at the level asked sit above the zone, and that the command without `--zone` reaches them | 5.2 |
 | A program the tracer could not see through a fault of its own: the reason, and the tests whose results stand | 11.5 |
 | A picked id no listing names now: dropped, and the tests picked in its place | 6.8 |
 | How many tests are marked ignored, and the option that runs them | 6.9 |
