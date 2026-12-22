@@ -1,18 +1,10 @@
 // codechi:test zit
 #![cfg(unix)]
 
-use cjin_ting::{NotReady, Ting};
-use cjin_ting_cli::CliTing;
-use std::os::unix::fs::PermissionsExt;
-use std::path::Path;
-use std::time::{Duration, Instant};
+mod common;
 
-fn scripted_ting(dir: &Path, body: &str) -> CliTing {
-    let script = dir.join("ccting");
-    std::fs::write(&script, format!("#!/bin/sh\nDIR={dir:?}\n{body}\n")).unwrap();
-    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
-    CliTing::new(script, dir)
-}
+use cjin_ting::{NotReady, Ting};
+use std::time::{Duration, Instant};
 
 #[test]
 fn old_ting_wait_answers_too_old() {
@@ -24,7 +16,7 @@ fn old_ting_wait_answers_too_old() {
     let mut failures = Vec::new();
     for (name, status) in cases {
         let dir = tempfile::tempdir().unwrap();
-        let ting = scripted_ting(dir.path(), &format!(r#"
+        let ting = common::scripted_ting(dir.path(), &format!(r#"
 [ "$1" = status ] && [ "$2" = --json ] && [ "$3" = "$DIR" ] && [ "$#" = 3 ] || exit 9
 echo '{status}'
 "#));

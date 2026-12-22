@@ -1,5 +1,5 @@
 // codechi:test zut
-use crate::{status_in_flight::status_in_flight, status_work::StatusWork::{Busy, Failed, Idle}};
+use crate::{catch_up_by::CatchUpBy::{Index, Sync}, status_in_flight::status_in_flight, status_work::StatusWork::{Busy, Failed, Idle, Stale}};
 use cjin_ting::NotYetWhy::{Building, Queued};
 use serde_json::json;
 
@@ -36,6 +36,8 @@ fn status_in_flight_answers() {
     late_and_left_out["index"].as_object_mut().unwrap().remove("filesNeedingReindex");
     let mut reindex = full.clone();
     reindex["index"]["filesNeedingReindex"] = json!(5);
+    let mut recommended = full.clone();
+    recommended["index"]["reindexRecommended"] = json!(true);
     let mid_sync = r#"{"initialized":true,"version":"1.1.6","projectPath":"/Users/claude/devlop/team-jin/workcrews/edges/scratchpad/ff-sev3-probe-repo","indexPath":"/Users/claude/devlop/team-jin/workcrews/edges/scratchpad/ff-sev3-probe-repo/.ccting","lastIndexed":"2026-12-21T23:42:20.114Z","fileCount":400,"nodeCount":1200,"edgeCount":1200,"dbSizeBytes":1138688,"walSizeBytes":0,"backend":"PersistenceKit (SQLite) — full WAL + search sidecar","journalMode":"wal","nodesByKind":{"file":400,"function":800},"languages":["rust"],"filesByLanguage":{"rust":400},"parsedFilesByLanguage":{"rust":400},"unparsedLanguages":[],"worktreeMismatch":null,"rebuildInProgress":false,"index":{"builtWithVersion":"1.1.6","builtWithExtractionVersion":28,"currentExtractionVersion":28,"reindexRecommended":false,"frameworksChangedSinceIndex":null,"state":"complete","pendingRefs":0,"filesNeedingReindex":0,"filesWithParseErrors":0},"notReadInTime":["pendingChanges"],"indexState":[{"folder":"/Users/claude/devlop/team-jin/workcrews/edges/scratchpad/ff-sev3-probe-repo","revision":"f62aeea49840209734038d332040e98a3f7bd714","writes":1}]}"#;
     let mut old_queued = full.clone();
     old_queued["version"] = json!("1.0.0");
@@ -76,8 +78,9 @@ fn status_in_flight_answers() {
         ("index failed", true, index_failed.to_string(), Failed),
         ("full built", true, full.to_string(), Idle),
         ("index partial", true, partial.to_string(), Idle),
-        ("pending changes", true, stale.to_string(), Idle),
-        ("files needing reindex", true, reindex.to_string(), Idle),
+        ("pending changes", true, stale.to_string(), Stale(Sync)),
+        ("files needing reindex", true, reindex.to_string(), Stale(Sync)),
+        ("reindex recommended", true, recommended.to_string(), Stale(Index)),
         ("late and left out", true, late_and_left_out.to_string(), Busy(Building)),
     ];
     let mut failures = Vec::new();

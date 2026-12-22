@@ -1,6 +1,70 @@
+use cjin_ting::{Declaration, NotReady, Ting, TingError};
+use cjin_ting_cli::CliTing;
+use std::collections::BTreeMap;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
+use std::time::{Duration, Instant};
+
+pub enum Expected {
+    Mentions(&'static [&'static str]),
+    Declarations(&'static [&'static str]),
+    CutShort(&'static str, &'static [&'static str]),
+    Silent,
+}
+
+pub struct Case {
+    pub name: &'static str,
+    pub tree: &'static [&'static str],
+    pub under: &'static str,
+    pub body: &'static str,
+    pub expected: Expected,
+}
+
+pub fn run_cases(cases: impl IntoIterator<Item = Case>, bound: Duration) {
+    let mut failures = Vec::new();
+    for case in cases {
+        let result = std::panic::catch_unwind(|| {
+            let temp = tempfile::tempdir().unwrap();
+            let names: Vec<String> = match case.expected {
+                Expected::CutShort(_, names) => names.iter().map(|name| name.to_string()).collect(),
+                _ => vec!["overlay".to_string()],
+            };
+            let (repo, program) = setup(
+                temp.path(), case.tree, case.body, matches!(case.expected, Expected::Declarations(_)), names.len() > 1,
+            );
+            let ting = CliTing::new(&program, &repo).with_question_bound(bound);
+            match case.expected {
+                Expected::Mentions(paths) => {
+                    let expected = BTreeMap::from([("overlay".to_string(), paths.iter().map(|p| p.to_string()).collect())]);
+                    assert_eq!(ting.mentioned_all(&names, case.under), Ok(expected));
+                }
+                Expected::Declarations(paths) => {
+                    let expected = BTreeMap::from([("overlay".to_string(), paths.iter().map(|p| Declaration {
+                        path: p.to_string(), qualified: "overlay".to_string(),
+                    }).collect())]);
+                    assert_eq!(ting.declared_all(&names, case.under), Ok(expected));
+                }
+                Expected::CutShort(text, _) => {
+                    assert_eq!(ting.mentioned_all(&names, case.under), Err(TingError::NotReady(NotReady::CutShort(
+                        text.to_string(),
+                    ))), "{}", case.name);
+                }
+                Expected::Silent => {
+                    let start = Instant::now();
+                    let answer = ting.mentioned_all(&names, case.under);
+                    let elapsed = start.elapsed();
+                    assert_eq!(answer, Err(TingError::NotReady(NotReady::Silent(bound.as_secs()))));
+                    assert!(elapsed <= Duration::from_secs(5), "returned after {elapsed:?}");
+                }
+            }
+        });
+        if result.is_err() {
+            failures.push(case.name);
+        }
+    }
+    assert!(failures.is_empty(), "failed rows: {failures:?}");
+}
 
 pub fn setup(temp: &Path, tree: &[&str], body: &str, declarations: bool, multiple_names: bool) -> (std::path::PathBuf, std::path::PathBuf) {
     let repo = temp.join("repo");

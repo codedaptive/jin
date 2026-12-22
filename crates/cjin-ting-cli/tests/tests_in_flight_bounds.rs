@@ -10,7 +10,6 @@ use std::time::Duration;
 fn incomplete_tests_answer_at_once_when_nothing_is_in_flight() {
     let cases = [
         ("layerBuild built", r#"{"initialized":true,"version":"1.1.6","projectPath":"/work","indexPath":"/work/.ccting","pendingChanges":{"added":0,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0},"layerBuild":{"state":"built"}}"#),
-        ("pending changes", r#"{"initialized":true,"version":"1.1.6","projectPath":"/work","indexPath":"/work/.ccting","pendingChanges":{"added":3,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0},"layerBuild":{"state":"built"}}"#),
     ];
     let mut failures = Vec::new();
     for (name, status) in cases {

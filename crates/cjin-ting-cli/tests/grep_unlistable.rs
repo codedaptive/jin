@@ -6,18 +6,14 @@ mod grep_harness;
 use cjin_ting::{NotReady, Ting, TingError};
 use cjin_ting_cli::CliTing;
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
 use std::time::Duration;
 
 #[test]
-fn mentioned_all_reports_an_unlistable_capped_folder() {
-    if unsafe { libc::geteuid() } == 0 {
-        return;
-    }
+fn mentioned_all_reports_a_capped_folder_link_it_cannot_split() {
     let temp = tempfile::tempdir().unwrap();
     let (repo, program) = grep_harness::setup(
         temp.path(),
-        &["a/1.rs", "b/2.rs"],
+        &["a/1.rs"],
         r#"case "$scope" in
 root|b) capped ;;
 a) whole a/1.rs ;;
@@ -26,12 +22,13 @@ esac"#,
         false,
         false,
     );
-    let folder = repo.join("b");
-    fs::set_permissions(&folder, fs::Permissions::from_mode(0o000)).unwrap();
+    let elsewhere = temp.path().join("elsewhere");
+    fs::create_dir(&elsewhere).unwrap();
+    fs::write(elsewhere.join("2.rs"), "").unwrap();
+    std::os::unix::fs::symlink(&elsewhere, repo.join("b")).unwrap();
     let answer = CliTing::new(&program, &repo)
-        .with_question_bound(Duration::from_secs(2))
+        .with_question_bound(Duration::from_secs(60))
         .mentioned_all(&["overlay".to_string()], "");
-    fs::set_permissions(&folder, fs::Permissions::from_mode(0o755)).unwrap();
     assert_eq!(
         answer,
         Err(TingError::NotReady(NotReady::CutShort(

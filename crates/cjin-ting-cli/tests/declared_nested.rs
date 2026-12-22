@@ -62,13 +62,35 @@ fn check_declared(found: Option<&[Declaration]>, name: &str, path: &str) -> Opti
     if let Some([declaration]) = found {
         let mut segments = declaration.qualified.rsplit("::");
         if declaration.path == path && segments.next() == Some(name)
-            && !segments.next().is_some_and(|owner| owner.starts_with(char::is_uppercase))
+            && segments.all(|owner| owner.starts_with(char::is_lowercase))
         {
             eprintln!("PASS {name}: {found:?}");
             return None;
         }
     }
-    Some(format!("FAIL {name}: expected one declaration at {path} whose owner is not a type; actual {found:?}"))
+    Some(format!("FAIL {name}: expected one declaration at {path} whose owners all start lowercase; actual {found:?}"))
+}
+
+#[test]
+fn check_declared_needs_every_owner_lowercase() {
+    let path = "crates/k/src/x_tests.rs";
+    let mut failures = Vec::new();
+    for (qualified, expected) in [
+        ("integration::x_nested_unique_name", None),
+        ("inner::integration::x_nested_unique_name", None),
+        ("Outer::inner::x_nested_unique_name", Some(())),
+        ("inner::Outer::x_nested_unique_name", Some(())),
+        ("x_nested_unique_name", None),
+    ] {
+        let found = [Declaration { path: path.into(), qualified: qualified.into() }];
+        let actual = check_declared(Some(&found), "x_nested_unique_name", path);
+        if actual.as_ref().map(|_| ()) == expected {
+            eprintln!("PASS {qualified}");
+        } else {
+            failures.push(format!("FAIL {qualified}: expected {expected:?}, got {actual:?}"));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
 #[test]

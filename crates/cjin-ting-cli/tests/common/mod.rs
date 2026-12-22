@@ -6,6 +6,13 @@ use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::{Duration, Instant};
 
+pub fn scripted_ting(dir: &Path, body: &str) -> cjin_ting_cli::CliTing {
+    let script = dir.join("ccting");
+    std::fs::write(&script, format!("#!/bin/sh\nDIR={dir:?}\n{body}\n")).unwrap();
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    cjin_ting_cli::CliTing::new(script, dir)
+}
+
 pub fn script(dir: &Path, body: &str) -> std::path::PathBuf {
     let path = dir.join("ccting");
     std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();

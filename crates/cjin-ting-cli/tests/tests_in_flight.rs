@@ -1,18 +1,10 @@
 // codechi:test zit
 #![cfg(unix)]
 
-use cjin_ting::{NotReady, NotYetWhy, TestFile, Ting, TingError};
-use cjin_ting_cli::CliTing;
-use std::os::unix::fs::PermissionsExt;
-use std::path::Path;
-use std::time::Duration;
+mod common;
 
-fn scripted_ting(dir: &Path, body: &str) -> CliTing {
-    let script = dir.join("ccting");
-    std::fs::write(&script, format!("#!/bin/sh\nDIR={dir:?}\n{body}\n")).unwrap();
-    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
-    CliTing::new(script, dir)
-}
+use cjin_ting::{NotReady, NotYetWhy, TestFile, Ting, TingError};
+use std::time::Duration;
 
 #[test]
 fn incomplete_tests_report_builds_in_flight() {
@@ -40,7 +32,7 @@ fn incomplete_tests_report_builds_in_flight() {
     let mut failures = Vec::new();
     for (name, status, exit, retry) in cases {
         let dir = tempfile::tempdir().unwrap();
-        let ting = scripted_ting(dir.path(), &format!(r#"
+        let ting = common::scripted_ting(dir.path(), &format!(r#"
 case "$1" in
   --version) [ "$#" = 1 ] || exit 9; echo '1.1.6 (abc)' ;;
   tests) [ "$#" = 4 ] && [ "$2" = --json ] && [ "$3" = -p ] && [ "$4" = "$DIR" ] || exit 9; echo x >> "$DIR/tests-calls"; echo '{{"tests":[],"completeness":{{"complete":false,"reasons":[{{"kind":"incomplete-index","detail":"indexing files"}}]}}}}' ;;
@@ -73,7 +65,7 @@ fn incomplete_tests_when_a_re_ask_runs_out() {
     let mut failures = Vec::new();
     for (name, status, exit, expected) in cases {
         let dir = tempfile::tempdir().unwrap();
-        let ting = scripted_ting(dir.path(), &format!(r#"
+        let ting = common::scripted_ting(dir.path(), &format!(r#"
 case "$1" in
   --version) [ "$#" = 1 ] || exit 9; echo '1.1.6 (abc)' ;;
   tests)
@@ -102,7 +94,7 @@ fn incomplete_tests_answer_once_complete() {
     let mut failures = Vec::new();
     for (name, status, exit, incomplete_count, expected_count) in cases {
         let dir = tempfile::tempdir().unwrap();
-        let ting = scripted_ting(dir.path(), &format!(r#"
+        let ting = common::scripted_ting(dir.path(), &format!(r#"
 case "$1" in
   --version) echo '1.1.6 (abc)' ;;
   tests)

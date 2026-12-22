@@ -4,7 +4,7 @@ use cjin_ting::TingError;
 use std::process::{Command, Stdio};
 
 #[test]
-fn fill_slot_keeps_a_running_child_and_refills_an_exited_one() {
+fn fill_slot_keeps_a_running_child_fills_an_empty_slot_and_a_failed_start_leaves_it_empty() {
     for row in ["running child", "exited child", "empty slot"] {
         match row {
             "running child" => {

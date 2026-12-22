@@ -55,7 +55,7 @@ fn row_a_stop_ends_git_calls_in_flight_and_their_processes(top: &Path) {
     std::fs::create_dir(&pid_dir).unwrap();
     std::fs::write(top.join("arm-ls"), "").unwrap();
     let (send, receive) = std::sync::mpsc::channel();
-    let reads: [(&str, fn(&Path) -> Result<(), String>); 2] = [
+    let reads: [common::Read; 2] = [
         ("files", |top| Git.files(top).map(|_| ())),
         ("left_out_files", |top| Git.left_out_files(top).map(|_| ())),
     ];

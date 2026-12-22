@@ -1,4 +1,5 @@
 mod catch_up;
+mod catch_up_by;
 mod checkpoint;
 mod cli_ting;
 mod cut_short;
@@ -6,8 +7,10 @@ mod ensure_index;
 mod ensure_sync;
 mod fill_slot;
 mod from_env;
+mod grep_batch;
 mod grep_cut;
 mod grep_names;
+mod grep_query;
 mod in_flight;
 mod incomplete_index;
 mod later;

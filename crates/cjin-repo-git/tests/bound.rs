@@ -4,7 +4,6 @@ mod common;
 use common::{alive, Holder};
 use cjin_repo::Repository;
 use cjin_repo_git::Git;
-use std::path::Path;
 use std::time::{Duration, Instant};
 
 #[test]
@@ -30,7 +29,7 @@ fn tracked_reads_end_at_the_invocation_bound() {
     std::env::set_var("PATH", format!("{}:{path}", bin.display()));
     cjin_runner::bound_invocation(Instant::now() + Duration::from_secs(5));
     let (send, receive) = std::sync::mpsc::channel();
-    let reads: [(&str, fn(&Path) -> Result<(), String>); 2] = [
+    let reads: [common::Read; 2] = [
         ("files", |top| Git.files(top).map(|_| ())),
         ("left_out_files", |top| Git.left_out_files(top).map(|_| ())),
     ];

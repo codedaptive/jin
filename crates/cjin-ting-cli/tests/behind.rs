@@ -59,17 +59,12 @@ fn r92_jin_waits_for_ting_to_catch_up_before_refusing() {
     assert!(matches!(refused, Err(TingError::Other(ref why)) if why.contains("2 files pending") && why.contains("ccting sync")), "{refused:?}");
 }
 
-fn scripted_ting(dir: &std::path::Path, body: &str) -> CliTing {
-    let path = dir.join("ccting");
-    std::fs::write(&path, format!("#!/bin/sh\nDIR={dir:?}\n{body}\n")).unwrap();
-    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
-    CliTing::new(path, dir)
-}
+mod common;
 
 #[test]
 fn building_then_ready_never_starts_sync() {
     let dir = tempfile::tempdir().unwrap();
-    let ting = scripted_ting(dir.path(), r#"
+    let ting = common::scripted_ting(dir.path(), r#"
 if [ "$1" = sync ]; then touch "$DIR/sync"; exit 0; fi
 [ "$1 $2" = "checkpoint --json" ] || exit 9
 echo ask >> "$DIR/asks"
@@ -89,7 +84,7 @@ macro_rules! not_yet_checkpoint_row {
         #[test]
         fn $name() {
             let dir = tempfile::tempdir().unwrap();
-            let ting = scripted_ting(dir.path(), concat!(r#"
+            let ting = common::scripted_ting(dir.path(), concat!(r#"
 if [ "$1" = sync ]; then touch "$DIR/sync"; exit 0; fi
 [ "$1 $2" = "checkpoint --json" ] || exit 9
 printf '"#, $answer, r#"\n' "$DIR"
@@ -126,7 +121,7 @@ fn checkpoint_after_the_window_gets_no_new_wait() {
         (3, r#"echo '{"pending":1,"fresh":false}'"#),
     ] {
         let dir = tempfile::tempdir().unwrap();
-        let ting = scripted_ting(dir.path(), &format!(r#"
+        let ting = common::scripted_ting(dir.path(), &format!(r#"
 if [ "$1" = sync ]; then touch "$DIR/sync"; exit 0; fi
 [ "$1 $2" = "checkpoint --json" ] || exit 9
 echo ask >> "$DIR/asks"
@@ -152,7 +147,7 @@ fn unreadable_index_build_note_is_a_ting_fault() {
         ("query x --json --limit 500 -p", 75),
     ] {
         let dir = tempfile::tempdir().unwrap();
-        let ting = scripted_ting(dir.path(), &format!(r#"
+        let ting = common::scripted_ting(dir.path(), &format!(r#"
 if [ "$1" = sync ]; then touch "$DIR/sync"; exit 0; fi
 [ "$1 $2 $3 $4 $5 $6" = "{command}" ] || [ "$1 $2" = "{command}" ] || exit 9
 printf '{{"indexBuild":"queued","root":"%s"}}\n' "$DIR"
@@ -175,7 +170,7 @@ exit {status}
 #[test]
 fn silent_checkpoint_reports_silent_not_building() {
     let dir = tempfile::tempdir().unwrap();
-    let ting = scripted_ting(dir.path(), r#"
+    let ting = common::scripted_ting(dir.path(), r#"
 [ "$1 $2" = "checkpoint --json" ] || exit 9
 exec sleep 30
 "#).with_catch_up(Duration::from_secs(1));
@@ -189,7 +184,7 @@ exec sleep 30
 #[test]
 fn an_ask_cut_by_the_window_keeps_the_answer_ting_gave() {
     let dir = tempfile::tempdir().unwrap();
-    let ting = scripted_ting(dir.path(), r#"
+    let ting = common::scripted_ting(dir.path(), r#"
 [ "$1 $2" = "checkpoint --json" ] || exit 9
 if [ -f "$DIR/asked" ]; then exec sleep 30; fi
 touch "$DIR/asked"
@@ -203,7 +198,7 @@ exit 75
 #[test]
 fn pending_and_building_share_the_window_across_freshness_asks() {
     let dir = tempfile::tempdir().unwrap();
-    let ting = scripted_ting(dir.path(), r#"
+    let ting = common::scripted_ting(dir.path(), r#"
 if [ "$1" = sync ]; then touch "$DIR/sync"; exit 0; fi
 [ "$1 $2" = "checkpoint --json" ] || exit 9
 if [ -f "$DIR/phase-b" ]; then
@@ -248,7 +243,7 @@ fn readiness_asks_once_without_sync_and_respects_its_bound() {
         ("exec sleep 30", NotReady::Silent(1)),
     ] {
         let dir = tempfile::tempdir().unwrap();
-        let ting = scripted_ting(dir.path(), &format!(r#"
+        let ting = common::scripted_ting(dir.path(), &format!(r#"
 if [ "$1" = sync ]; then touch "$DIR/sync"; exit 0; fi
 [ "$1 $2 $3" = "status --json $DIR" ] || exit 9
 echo ask >> "$DIR/asks"
@@ -268,7 +263,7 @@ fn later_query_building_or_queued_returns_not_ready_after_one_ask() {
         (r#"{"indexBuild":"queued","root":"%s","queuePlace":3}"#, NotYetWhy::Queued(3)),
     ] {
         let dir = tempfile::tempdir().unwrap();
-        let ting = scripted_ting(dir.path(), &format!(r#"
+        let ting = common::scripted_ting(dir.path(), &format!(r#"
 [ "$1 $2 $3 $4 $5 $6 $7" = "query x --json --limit 500 -p $DIR" ] || exit 9
 echo ask >> "$DIR/queries"
 printf '{answer}\n' "$DIR"
@@ -282,7 +277,7 @@ exit 75
 #[test]
 fn sync_outlives_the_catch_up_window() {
     let dir = tempfile::tempdir().unwrap();
-    let ting = scripted_ting(dir.path(), r#"
+    let ting = common::scripted_ting(dir.path(), r#"
 if [ "$1" = sync ]; then
     mkdir "$DIR/sync-lock" 2>/dev/null || exit 0
     echo $$ > "$DIR/syncpid"
