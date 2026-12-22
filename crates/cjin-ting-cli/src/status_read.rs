@@ -1,4 +1,4 @@
-use crate::{parse_status::parse_status, status_gap::StatusGap, CliTing};
+use crate::{parse_status::parse_status, round_up_secs::round_up_secs, status_gap::StatusGap, CliTing};
 use cjin_ting::NotReady;
 use std::time::{Duration, Instant};
 
@@ -11,7 +11,7 @@ impl CliTing {
             Ok((status, stdout, stderr)) => parse_status(status.code(), &stdout, &stderr),
             Err(error) => (Err(NotReady::from_error(
                 error,
-                Duration::from_secs(bound.as_secs() + u64::from(bound.subsec_nanos() > 0)),
+                Duration::from_secs(round_up_secs(bound)),
             )), StatusGap::Read),
         }
     }

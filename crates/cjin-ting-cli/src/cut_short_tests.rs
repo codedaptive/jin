@@ -3,9 +3,18 @@ use super::cut_short::cut_short;
 use cjin_ting::NotReady;
 use std::collections::BTreeSet;
 
+type Row = (
+    &'static str,
+    &'static [&'static str],
+    bool,
+    &'static [&'static str],
+    bool,
+    &'static str,
+);
+
 #[test]
 fn cut_short_lists_leaves_and_names() {
-    let cases: &[(&str, &[&str], bool, &[&str], bool, &str)] = &[
+    let cases: &[Row] = &[
         (
             "one leaf",
             &["top.rs"],

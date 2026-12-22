@@ -4,27 +4,34 @@ use cjin_repo_git::Git;
 use cjin_rows::blob_id;
 use std::path::Path;
 use std::process::Command;
+mod common;
+use common::git;
 
-fn check(repo: &dyn Repository, top: &Path) {
+fn check(repo: &dyn Repository, top: &Path, expected: &Files) {
     let files = repo.files(top).unwrap();
-    assert_eq!(files.tracked, ["tracked".into()].into());
-    assert_eq!(files.visible, ["tracked".into(), "new".into()].into());
+    assert_eq!(files.tracked, expected.tracked);
+    assert_eq!(files.visible, expected.visible);
+    assert_eq!(files.ignored, expected.ignored);
 }
 
 #[test]
 fn visible_adds_only_unignored_files() {
     let dir = tempfile::tempdir().unwrap();
     let top = dir.path();
-    for name in ["tracked", "new", "ignored"] {
+    std::fs::create_dir_all(top.join("build/sub")).unwrap();
+    for name in ["tracked", "new", "ignored", "build/a", "build/sub/b"] {
         std::fs::write(top.join(name), "data").unwrap();
     }
-    for args in [vec!["init", "-q"], vec!["add", "tracked"]] {
-        assert!(Command::new("git").args(args).current_dir(top).status().unwrap().success());
-    }
-    std::fs::write(top.join(".git/info/exclude"), "ignored\n").unwrap();
-    check(&Git, top);
-    let files = Files { tracked: ["tracked".into()].into(), visible: ["tracked".into(), "new".into()].into() };
-    check(&repo_fake::Fake(files, FileStates::default(), Default::default()), top);
+    git(top, &["init", "-q"]);
+    git(top, &["add", "tracked"]);
+    std::fs::write(top.join(".git/info/exclude"), "tracked\nignored\nbuild/\n").unwrap();
+    let files = Files {
+        tracked: ["tracked".into()].into(),
+        visible: ["tracked".into(), "new".into()].into(),
+        ignored: ["ignored".into(), "build/a".into(), "build/sub/b".into()].into(),
+    };
+    check(&repo_fake::Fake(files.clone(), FileStates::default(), Default::default()), top, &files);
+    check(&Git, top, &files);
 }
 
 /// What `file_states` answers for the worktree `states_fixture` makes.
@@ -38,11 +45,6 @@ fn expected() -> FileStates {
         ("zone/new", blob_id(b"new")),
         ("other/file", blob_id(b"other")),
     ].into_iter().map(|(p, s)| (p.to_string(), s)).collect())
-}
-
-fn git(top: &Path, args: &[&str]) {
-    let status = Command::new("git").args(["-c", "user.name=F", "-c", "user.email=f@example.invalid"]).args(args).current_dir(top).status();
-    assert!(status.unwrap().success(), "git {args:?}");
 }
 
 /// A worktree with a kept, an edited, a deleted, a left-out (sparse), an executable, a new and an ignored file.

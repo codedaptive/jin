@@ -40,21 +40,8 @@ pub fn parse_tests(text: &str) -> Result<(TestListing, Option<NotReady>), TingEr
     let has_tests = listing.tests.is_some();
     let held = listing.completeness.as_ref().and_then(not_ready);
     let mut stale = listing.stale_files;
-    if let Some(completeness) = &listing.completeness {
-        for reason in &completeness.reasons {
-            if reason.kind == "stale" {
-                if let Some(names) = stale_names(&reason.detail) {
-                    stale.extend(names);
-                }
-            }
-        }
-    }
-    let stale_only = listing.completeness.as_ref().is_some_and(|completeness| {
-        !completeness.reasons.is_empty()
-            && completeness.reasons.iter().all(|reason| {
-                reason.kind == "stale" && stale_names(&reason.detail).is_some()
-            })
-    });
+    let (named, stale_only) = listing.completeness.as_ref().map(named_stale).unwrap_or_default();
+    stale.extend(named);
     if let Some(reason) = &held {
         if !has_tests || !stale_only {
             return Err(TingError::NotReady(reason.clone()));
@@ -69,16 +56,32 @@ pub fn parse_tests(text: &str) -> Result<(TestListing, Option<NotReady>), TingEr
     }, held))
 }
 
+fn named_stale(completeness: &Completeness) -> (Vec<String>, bool) {
+    let mut paths = Vec::new();
+    let mut stale_only = !completeness.reasons.is_empty();
+    for reason in &completeness.reasons {
+        if reason.kind != "stale" {
+            stale_only = false;
+            continue;
+        }
+        match stale_names(&reason.detail) {
+            Some(names) => paths.extend(names),
+            None => stale_only = false,
+        }
+    }
+    (paths, stale_only)
+}
+
 fn not_ready(completeness: &Completeness) -> Option<NotReady> {
     let had_reasons = !completeness.reasons.is_empty();
-    if completeness.complete.unwrap_or(had_reasons == false) {
+    if completeness.complete.unwrap_or(!had_reasons) {
         return None;
     }
     let text = completeness.reasons.iter().map(|reason| {
         if reason.detail.is_empty() { reason.kind.clone() } else { format!("{}: {}", reason.kind, reason.detail) }
     }).collect::<Vec<_>>().join("; ");
     Some(if completeness.reasons.iter().any(|reason| reason.kind == "cut-short") {
-        NotReady::CutShort(if text.is_empty() { "complete: false".into() } else { text })
+        NotReady::CutShort(text)
     } else if text.is_empty() {
         NotReady::Incomplete("complete: false".into())
     } else {

@@ -1,24 +1,27 @@
-use crate::{parse_not_yet::parse_not_yet, parse_status::parse_status, status_gap::StatusGap, status_keys::status_keys, status_work::StatusWork};
-use cjin_ting::NotReady;
+use crate::{old_version::old_version, parse_not_yet::parse_not_yet, parse_status::parse_status, status_gap::StatusGap, status_keys::status_keys, status_work::StatusWork};
+use cjin_ting::{NotReady, NotYetWhy::Building};
 use serde_json::Value;
 
 pub(crate) fn status_in_flight(success: bool, stdout: &str) -> StatusWork {
-    if !matches!(parse_not_yet(stdout), Ok(None)) || !success {
-        return StatusWork::Busy;
+    if old_version(stdout).is_some() {
+        return StatusWork::Idle;
+    }
+    match parse_not_yet(stdout) {
+        Ok(Some(why)) => return StatusWork::Busy(why),
+        Ok(None) if success => {}
+        _ => return StatusWork::Busy(Building),
     }
     let Ok(status @ Value::Object(_)) = serde_json::from_str(stdout) else {
-        return StatusWork::Busy;
+        return StatusWork::Busy(Building);
     };
-    match status_keys(&status) {
-        Some(NotReady::Failed(_)) => return StatusWork::Failed,
-        Some(NotReady::NotYet(_)) => return StatusWork::Busy,
-        Some(_) => return StatusWork::Idle,
-        None => {}
-    }
-    match parse_status(Some(0), stdout, "") {
-        (_, StatusGap::Late | StatusGap::Unread) => StatusWork::Busy,
+    let (answer, gap) = match status_keys(&status) {
+        Some(error) => (Err(error), StatusGap::Read),
+        None => parse_status(Some(0), stdout, ""),
+    };
+    match (answer, gap) {
+        (Err(NotReady::NotYet(why)), _) => StatusWork::Busy(why),
+        (_, StatusGap::Late | StatusGap::Unread) | (Err(NotReady::PlainText(_)), _) => StatusWork::Busy(Building),
         (Err(NotReady::Failed(_)), _) => StatusWork::Failed,
-        (Err(NotReady::NotYet(_) | NotReady::PlainText(_)), _) => StatusWork::Busy,
         _ => StatusWork::Idle,
     }
 }

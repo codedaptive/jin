@@ -1,5 +1,6 @@
 use crate::{parse_not_yet::parse_not_yet, preview::preview, CliTing};
 use cjin_ting::{NotReady, TingError};
+use std::ffi::OsString;
 use std::io::{ErrorKind, Write};
 use std::process::{ExitStatus, Stdio};
 use std::time::{Duration, Instant};
@@ -32,8 +33,12 @@ impl CliTing {
         if self.past_deadline() {
             return Err(stopped(args));
         }
-        let mut command = crate::ting_command::ting_command(&self.program);
-        command.args(args).stdout(Stdio::piped()).stderr(Stdio::piped());
+        let cmd = procio::Cmd {
+            args: args.iter().map(OsString::from).collect(),
+            ..procio::Cmd::new(&self.program)
+        };
+        let mut command = procio::command_for(&cmd, None, &[], cfg!(unix));
+        command.stdout(Stdio::piped()).stderr(Stdio::piped());
         if args.last() == Some(&"-p") {
             command.arg(&self.top);
         }
@@ -52,10 +57,11 @@ impl CliTing {
         }));
         let pipes = cjin_runner::Pipes::take(&mut child);
         let status = self.wait_for_call(&mut child, args, until)?;
-        let cjin_runner::Drained { stdout, stderr, held } = pipes.drain();
+        let cjin_runner::Drained { stdout, stderr, held, holders } = pipes.drain();
         if held {
-            cjin_runner::held_open(&self.program.to_string_lossy());
+            cjin_runner::held_open_by(&self.program.to_string_lossy(), &holders);
         }
+        crate::refuse_after_stop::refuse_after_stop(args)?;
         let stderr = String::from_utf8_lossy(&stderr).into_owned();
         if !status.success() {
             return Ok((status, String::from_utf8_lossy(&stdout).into_owned(), stderr));
@@ -69,6 +75,7 @@ impl CliTing {
             Some(_) => Err(std::io::Error::other("ccting ended without reading all the files it was given")),
             None => Ok(()),
         };
+        crate::refuse_after_stop::refuse_after_stop(args)?;
         sent.map_err(|e| TingError::Other(e.to_string()))?;
         Ok((status, String::from_utf8(stdout).map_err(|e| TingError::Other(e.to_string()))?, stderr))
     }
@@ -80,7 +87,7 @@ impl CliTing {
 
 pub(crate) fn stopped(args: &[&str]) -> TingError {
     TingError::Other(format!(
-        "ccting {} was stopped at the bound --within gave this invocation, with every process it started. Give a larger \
-         --within, or none.", args.join(" ")
+        "ccting {} was stopped at the bound --within gave this invocation, with every process it started.",
+        args.join(" ")
     ))
 }

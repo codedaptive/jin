@@ -14,11 +14,11 @@ pub struct Repo {
     pub id: String,
 }
 
-/// The paths known to Git and the additional files a new build can see.
 #[derive(Default, Clone, Debug)]
 pub struct Files {
     pub tracked: std::collections::BTreeSet<String>,
     pub visible: std::collections::BTreeSet<String>,
+    pub ignored: std::collections::BTreeSet<String>,
 }
 
 pub trait Repository {

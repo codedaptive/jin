@@ -11,7 +11,7 @@ fn ensure_index_keeps_a_running_child_and_clears_an_exited_one_on_start_failure(
         let mut command = Command::new(program);
         command.args(args).current_dir(dir.path())
             .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
-        let mut child = cjin_runner::own_group(&mut command).spawn().unwrap();
+        let mut child = command.spawn().unwrap();
         let id = child.id();
         if program == "true" {
             child.wait().unwrap();

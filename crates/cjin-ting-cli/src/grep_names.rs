@@ -1,6 +1,14 @@
-use crate::{cut_short::cut_short, CliTing};
+use crate::{cut_short::cut_short, grep_cut::GrepCut, CliTing};
 use cjin_ting::{Declaration, NotYetWhy, TingError};
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
+use std::time::Instant;
+
+struct GrepQuery<'a> {
+    under: &'a str,
+    before: &'a str,
+    declares: bool,
+    until: Option<Instant>,
+}
 
 const NAMES_AT_ONCE: usize = 100;
 
@@ -14,60 +22,64 @@ impl CliTing {
     pub(crate) fn grep_names(&self, names: &[String], under: &str, before: &str, declares: bool, until: Option<std::time::Instant>)
         -> Result<std::collections::BTreeMap<String, Vec<Declaration>>, TingError> {
         let mut out: std::collections::BTreeMap<String, Vec<Declaration>> = names.iter().map(|n| (n.clone(), Vec::new())).collect();
-        let mut failed = BTreeSet::new();
-        let mut partial = false;
+        let query = GrepQuery { under, before, declares, until };
+        let mut cut = GrepCut::default();
         let mut todo = batches(names);
         while let Some(batch) = todo.pop() {
-            let pattern = format!(r"{before}({})\b", batch.iter().map(|n| escape(n)).collect::<Vec<_>>().join("|"));
-            let mut args = vec!["grep", "--json", pattern.as_str()];
-            if !under.is_empty() {
-                args.extend(["--in", under]);
-            }
-            args.push("-p");
-            let text = match self.run(&args, None, until) {
-                Ok(text) => text,
-                Err(TingError::NotYet { why: NotYetWhy::Silent(_), .. }) if !failed.is_empty() => {
-                    partial = true;
-                    break;
-                }
-                Err(error) => return Err(error),
-            };
-            let answer = crate::parse_grep::parse_grep(&text, if declares { None } else { Some(&batch) })?;
-            if answer.truncated && batch.len() > 1 {
-                let (first, second) = batch.split_at(batch.len() / 2);
-                todo.push(first.to_vec());
-                todo.push(second.to_vec());
-                continue;
-            }
-            if answer.truncated {
-                self.split_capped(
-                    &pattern,
-                    under,
-                    if declares { None } else { Some(&batch) },
-                    until,
-                    &mut out,
-                    &mut failed,
-                    &mut partial,
-                )?;
-                if partial {
-                    break;
-                }
-                continue;
-            }
-            for (name, found) in answer.found {
-                if let Some(list) = out.get_mut(&name) {
-                    list.push(found);
-                }
+            self.grep_batch(&query, &batch, &mut todo, &mut out, &mut cut)?;
+            if cut.partial {
+                break;
             }
         }
-        if !failed.is_empty() {
-            return Err(TingError::NotReady(cut_short(&failed, declares, names, partial)));
+        if !cut.failed.is_empty() {
+            return Err(TingError::NotReady(cut_short(&cut.failed, declares, names, cut.partial)));
         }
         for list in out.values_mut() {
             list.sort_by(|a, b| (&a.path, &a.qualified).cmp(&(&b.path, &b.qualified)));
             list.dedup();
         }
         Ok(out)
+    }
+
+    fn grep_batch(
+        &self,
+        query: &GrepQuery<'_>,
+        batch: &[String],
+        todo: &mut Vec<Vec<String>>,
+        out: &mut BTreeMap<String, Vec<Declaration>>,
+        cut: &mut GrepCut,
+    ) -> Result<(), TingError> {
+        let pattern = format!(r"{}({})\b", query.before, batch.iter().map(|n| escape(n)).collect::<Vec<_>>().join("|"));
+        let mut args = vec!["grep", "--json", pattern.as_str()];
+        if !query.under.is_empty() {
+            args.extend(["--in", query.under]);
+        }
+        args.push("-p");
+        let text = match self.run(&args, None, query.until) {
+            Ok(text) => text,
+            Err(TingError::NotYet { why: NotYetWhy::Silent(_), .. }) if !cut.failed.is_empty() => {
+                cut.partial = true;
+                return Ok(());
+            }
+            Err(error) => return Err(error),
+        };
+        let words = (!query.declares).then_some(batch);
+        let answer = crate::parse_grep::parse_grep(&text, words)?;
+        if answer.truncated {
+            if batch.len() == 1 {
+                return self.split_capped(&pattern, query.under, words, query.until, out, cut);
+            }
+            let (first, second) = batch.split_at(batch.len() / 2);
+            todo.push(first.to_vec());
+            todo.push(second.to_vec());
+            return Ok(());
+        }
+        for (name, found) in answer.found {
+            if let Some(list) = out.get_mut(&name) {
+                list.push(found);
+            }
+        }
+        Ok(())
     }
 }
 

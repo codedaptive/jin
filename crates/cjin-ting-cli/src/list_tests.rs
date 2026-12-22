@@ -11,10 +11,9 @@ impl CliTing {
             if !matches!(answer, Err(TingError::NotReady(NotReady::Incomplete(_)))) || !incomplete_index(&output) {
                 return answer;
             }
-            let status = self.in_flight(until.map(|u| u + crate::PAUSE));
-            if matches!(status, StatusWork::Failed) {
+            let StatusWork::Busy(why) = self.in_flight(until.map(|u| u + crate::PAUSE)) else {
                 return answer;
-            }
+            };
             if until.is_some_and(pause_before_ask) {
                 match ask() {
                     Err(TingError::NotYet { why: NotYetWhy::Silent(_), .. }) => {}
@@ -24,11 +23,7 @@ impl CliTing {
                     }
                 }
             }
-            if matches!(status, StatusWork::Idle) {
-                return answer;
-            }
-            break;
+            return Err(TingError::NotYet { folder: self.top.clone(), why });
         }
-        Err(TingError::NotYet { folder: self.top.clone(), why: NotYetWhy::Building })
     }
 }

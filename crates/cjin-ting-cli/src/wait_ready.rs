@@ -1,7 +1,8 @@
+use crate::round_up_secs::round_up_secs;
 use crate::{parse_status::REINDEX_RECOMMENDED, pause_before_ask::pause_before_ask, status_gap::StatusGap, CliTing};
 use cjin_ting::{NotReady, NotYetWhy};
 use std::process::Child;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 impl CliTing {
     pub(crate) fn wait_ready(&self, until: Instant) -> Result<(), NotReady> {
@@ -19,6 +20,11 @@ impl CliTing {
     }
 
     fn poll_ready(&self, end: Instant, sync: &mut Option<Child>) -> Result<(), NotReady> {
+        let from_error = |error| {
+            NotReady::from_error(error, Duration::from_secs(round_up_secs(
+                self.ready_bound.min(end.saturating_duration_since(Instant::now())),
+            )))
+        };
         let mut last = None;
         let mut indexed = false;
         loop {
@@ -27,17 +33,18 @@ impl CliTing {
                 Ok(()) => return Ok(()),
                 Err(NotReady::Stale(why)) if why == REINDEX_RECOMMENDED => {
                     if !indexed {
-                        indexed = self.ensure_index(sync).map_err(|e| NotReady::from_error(e, self.ready_bound))?;
+                        indexed = self.ensure_index(sync).map_err(from_error)?;
                     }
                     NotReady::Stale(why)
                 }
                 Err(stale @ NotReady::Stale(_)) => {
-                    self.ensure_sync(sync).map_err(|e| NotReady::from_error(e, self.ready_bound))?;
+                    self.ensure_sync(sync).map_err(from_error)?;
                     stale
                 }
-                Err(silent @ (NotReady::Silent(_) | NotReady::NotYet(NotYetWhy::Silent(_)))) => {
-                    last.take().unwrap_or(silent)
-                }
+                Err(silent @ (NotReady::Silent(_) | NotReady::NotYet(NotYetWhy::Silent(_)))) => match last.take() {
+                    Some(prior) if !matches!(prior, NotReady::Silent(_) | NotReady::NotYet(NotYetWhy::Silent(_))) => prior,
+                    _ => silent,
+                },
                 Err(pending @ NotReady::NotYet(_)) => pending,
                 Err(late @ NotReady::Incomplete(_)) if gap == StatusGap::Late => late,
                 Err(error) => return Err(error),

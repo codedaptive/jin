@@ -140,7 +140,7 @@ fn readiness_and_later_questions_report_not_ready() {
         ("missing", "", NotReady::Missing, "missing"),
         ("old-status", r#"echo '{"initialized":true,"version":"1.0.0","pendingChanges":{"added":0,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"complete"}}'"#, NotReady::TooOld("1.0.0".into()), "ready"),
         ("old-question", r#"echo '1.0.0 (x)'"#, NotReady::TooOld("1.0.0".into()), "tests"),
-        ("silent-status", "exec sleep 30", NotReady::Silent(1), "ready"),
+        ("silent-status", "exec sleep 30", NotReady::Silent(3), "ready"),
         ("no-index-status", r#"echo '{"initialized":false,"version":"1.1.2","lastIndexed":null}'"#, NotReady::NoIndex, "ready"),
         ("no-index-question", r#"if [ "$1" = --version ]; then echo '1.1.2 (x)'; else echo "Ting not initialized in ${0%/*}" >&2; exit 1; fi"#, NotReady::NoIndex, "tests"),
         ("incomplete", r#"echo '{"initialized":true,"version":"1.1.2","pendingChanges":{"added":0,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"complete"},"completeness":{"complete":false,"reasons":[{"kind":"incomplete-index","detail":"3 files unparsed"}]}}'"#, NotReady::Incomplete("incomplete-index: 3 files unparsed".into()), "ready"),
@@ -182,15 +182,15 @@ JSON"#,
             NotReady::Incomplete("incomplete-index: the index's last build or sync did not finish".into()),
             "tests",
         ),
-        ("silent-question", "exec sleep 30", NotReady::Silent(1), "declared"),
+        ("silent-question", "exec sleep 30", NotReady::Silent(3), "declared"),
     ];
     for (name, body, reason, question) in rows {
         let dir = tempfile::tempdir().unwrap();
         let cli = if question == "missing" { CliTing::new(dir.path().join("absent"), dir.path()) } else { script(dir.path(), body) };
         let cli = if matches!(reason, NotReady::Silent(_)) {
-            cli.with_ready_bound(Duration::from_secs(1)).with_question_bound(Duration::from_secs(1))
+            cli.with_ready_bound(Duration::from_secs(3)).with_question_bound(Duration::from_secs(3))
         } else if name == "incomplete-listing" {
-            cli.with_question_bound(Duration::from_secs(1))
+            cli.with_question_bound(Duration::from_secs(3))
         } else {
             cli
         };

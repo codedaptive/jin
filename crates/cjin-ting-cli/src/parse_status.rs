@@ -1,4 +1,4 @@
-use crate::{not_read_in_time::not_read_in_time, parse_not_yet::parse_not_yet, preview::preview, required_fields::required_fields, status_gap::StatusGap, status_keys::status_keys, too_old::too_old};
+use crate::{not_read_in_time::not_read_in_time, old_version::old_version, parse_not_yet::parse_not_yet, preview::preview, required_fields::required_fields, status_gap::StatusGap, status_keys::status_keys};
 use cjin_ting::{NotReady, NotYetWhy};
 use serde_json::Value;
 
@@ -11,6 +11,9 @@ pub(crate) fn parse_status(code: Option<i32>, stdout: &str, stderr: &str) -> (Re
 }
 
 fn status_value(code: Option<i32>, stdout: &str, stderr: &str) -> Result<Value, NotReady> {
+    if let Some(version) = old_version(stdout) {
+        return Err(NotReady::TooOld(version));
+    }
     if let Some(why) = parse_not_yet(stdout).map_err(NotReady::Failed)? {
         return Err(NotReady::NotYet(why));
     }
@@ -40,7 +43,6 @@ fn readiness(status: &Value, stdout: &str, gap: &mut StatusGap) -> Result<(), No
         NotReady::Incomplete(format!("ccting status gave a state Jin does not know: {}", preview(stdout)))
     };
     match &status["version"] {
-        Value::String(v) if too_old(v) == Some(true) => return Err(NotReady::TooOld(v.clone())),
         Value::String(_) | Value::Null => {}
         _ => return Err(unknown()),
     }
