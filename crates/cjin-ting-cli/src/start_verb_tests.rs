@@ -12,9 +12,10 @@ fn missing_program_returns_not_found() {
         ("jin-no-such-ccting-7f3a".into(), "index"),
     ];
     for (program, verb) in cases {
-        assert!(
-            matches!(CliTing::new(&program, dir.path()).start_verb(verb), Err(TingError::NotFound)),
-            "{program:?} {verb}"
-        );
+        let mut answer = CliTing::new(&program, dir.path()).start_verb(verb);
+        if let Ok((child, family)) = &mut answer {
+            family.stop(child);
+        }
+        assert!(matches!(answer, Err(TingError::NotFound)), "{program:?} {verb}");
     }
 }

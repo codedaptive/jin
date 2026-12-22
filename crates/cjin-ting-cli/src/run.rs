@@ -47,7 +47,7 @@ impl CliTing {
         } else {
             command.stdin(Stdio::null());
         }
-        let mut child = command.spawn().map_err(|error| match error.kind() {
+        let (mut child, mut family) = cjin_runner::held_spawn(&mut command).map_err(|error| match error.kind() {
             ErrorKind::NotFound => TingError::NotFound,
             _ => TingError::Other(error.to_string()),
         })?;
@@ -56,7 +56,7 @@ impl CliTing {
             input.iter().try_for_each(|file| writeln!(pipe, "{file}"))
         }));
         let pipes = cjin_runner::Pipes::take(&mut child);
-        let status = self.wait_for_call(&mut child, args, until)?;
+        let status = self.wait_for_call(&mut child, &mut family, args, until)?;
         let cjin_runner::Drained { stdout, stderr, held, holders } = pipes.drain();
         if held {
             cjin_runner::held_open_by(&self.program.to_string_lossy(), &holders);

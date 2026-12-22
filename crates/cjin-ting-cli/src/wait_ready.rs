@@ -9,17 +9,17 @@ impl CliTing {
         let end = self.deadline.map_or(until, |d| d.min(until));
         let mut sync = None;
         let answer = self.poll_ready(end, &mut sync);
-        if let Some(mut child) = sync.take() {
+        if let Some((mut child, mut family)) = sync.take() {
             if self.must_end() {
-                cjin_runner::stop_tree(&mut child);
+                family.stop(&mut child);
             } else {
-                crate::watch_sync::watch_sync(child, Some(end));
+                crate::watch_sync::watch_sync(child, family, Some(end));
             }
         }
         answer
     }
 
-    fn poll_ready(&self, end: Instant, sync: &mut Option<Child>) -> Result<(), NotReady> {
+    fn poll_ready(&self, end: Instant, sync: &mut Option<(Child, cjin_runner::Family)>) -> Result<(), NotReady> {
         let from_error = |error| {
             NotReady::from_error(error, Duration::from_secs(round_up_secs(
                 self.ready_bound.min(end.saturating_duration_since(Instant::now())),
