@@ -62,13 +62,24 @@ fn swift_builds_in_separate_folders_and_reuses_the_base_cache() {
         let found = runner.list(&runner_config, "apps/sample").unwrap_or_else(|e| panic!("Swift build and list failed: {e:?}"));
         assert!(found.tests.iter().any(|found_id| found_id == id), "{:?}", found.tests);
         let case = TestCase::parse(id, &runner_config).unwrap();
-        assert_passed(&runner.run(&case).unwrap());
+        let result = runner.run(&case).unwrap();
+        assert_passed(&result);
         assert!(!top.join("apps/sample/.build").exists(), "SwiftPM wrote into the checkout");
         let calls = fs::read_to_string(&log).unwrap();
         let build = calls.lines().find(|line| line.starts_with("build ")).expect("no Swift build was logged");
         let words: Vec<&str> = build.split_whitespace().collect();
         let scratch = PathBuf::from(words[words.iter().position(|word| *word == "--scratch-path").unwrap() + 1]);
-        assert!(scratch.starts_with(state.join("swift/work")), "scratch path {scratch:?}: {calls}");
+        assert_eq!(scratch.parent().unwrap(), top.join(".git/ccjin"));
+        assert!(scratch.is_dir());
+        let cache = state.join("swift/package-cache");
+        for call in calls.lines().filter(|line| !Path::new(line).is_absolute()) {
+            assert!(call.contains(&format!("--scratch-path {} --cache-path {}", scratch.display(), cache.display())), "{call}");
+        }
+        let members = &result.group.as_ref().unwrap().2;
+        assert!(members.iter().any(|r| r.name.ends_with("PriceTests.swift")));
+        for row in found.rows.iter().chain(&result.rows).chain(members) {
+            assert!(!top.join(&row.name).starts_with(&scratch), "{row:?}");
+        }
         assert!(!scratch.to_string_lossy().contains('%'), "scratch path {scratch:?}: {calls}");
         assert!(state.join("swift/cache/apps+ssample").join(&commit).join(".cjin-origin").is_file(), "base cache missing for {commit}");
         if index == 1 {
@@ -77,6 +88,8 @@ fn swift_builds_in_separate_folders_and_reuses_the_base_cache() {
                 "the second build did not start with the cached test target: {calls}");
             assert!(runner.notes().iter().any(|note| note.contains(&format!("started from the cache of commit {commit}"))), "{:?}", runner.notes());
         }
+        drop(runner);
+        assert!(!scratch.exists());
         scratch_paths.push(scratch);
     }
 }

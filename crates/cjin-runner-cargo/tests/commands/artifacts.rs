@@ -56,7 +56,7 @@ fn target_tmp_scratch_and_the_launched_copy_are_not_product_reads() {
         assert!(!run.rows.iter().any(|row| row.name.contains("scratch") || row.name.contains("suite-a")));
         local(runner.run(case), "did not attribute");
     }, |first, outside, _, _, _| {
-        let copy = outside.parent().unwrap().join(format!("bin/suite-a-{}", &cjin_rows::blob_id(b"built")[..16]));
+        let copy = std::path::PathBuf::from("$LAUNCHED");
         script(&first.join("tmp/program"), "exit 0");
         let paths = [first.join("tmp/scratch"), outside.join("tmp/scratch"), copy];
         let created = paths[..2].iter().cloned().collect();

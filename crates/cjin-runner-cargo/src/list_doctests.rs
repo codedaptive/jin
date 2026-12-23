@@ -23,10 +23,17 @@ pub(super) fn list_doctests(
     for name in selected {
         command.args.extend(["-p", name].map(std::ffi::OsString::from));
     }
+    let locked = runner.locked(workspace);
+    if locked {
+        command.args.push("--locked".into());
+    }
     command.args.extend(["--", "--list", "--format", "terse"].map(std::ffi::OsString::from));
     command.cwd = Some(runner.ctx.evaluator.top().into());
     let ended = cjin_runner::run_bounded_merged(&command).map_err(cjin_runner::tool_fault)?;
     if !ended.status.is_some_and(|status| status.success()) {
+        if let Some(fault) = super::lock_stale::lock_stale(locked, &ended.stdout) {
+            return Err(fault);
+        }
         return Ok(None);
     }
     let mut found: BTreeMap<String, Vec<String>> = lib_to_root.values().map(|r| (r.clone(), Vec::new())).collect();

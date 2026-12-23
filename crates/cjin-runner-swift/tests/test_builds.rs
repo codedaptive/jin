@@ -45,50 +45,61 @@ fn record() -> Record {
 }
 
 #[test]
-fn hold_slots_and_folder_keys() {
+fn working_folders_are_per_package_and_run() {
     let dir = Sandbox::new();
-    let top_a = dir.0.join("a");
-    let top_b = dir.0.join("b");
-    fs::create_dir(&top_a).unwrap();
-    fs::create_dir(&top_b).unwrap();
-    let first = TestBuilds::new(&dir.0, &top_a, None);
-    let second = TestBuilds::new(&dir.0, &top_a, None);
-    let zero = first.hold("pkg").unwrap();
-    let one = second.hold("pkg").unwrap();
-    for (slot, number) in [(&zero, "0"), (&one, "1"), (&first.hold("pkg").unwrap(), "0")] {
-        assert!(slot.ends_with(Path::new("pkg").join(number)), "{}", slot.display());
-        assert_eq!(fs::read_dir(slot).unwrap().count(), 1);
+    git(&dir.0, &["init", "-q"]);
+    let first = TestBuilds::new(&dir.0, &dir.0, None);
+    let second = TestBuilds::new(&dir.0, &dir.0, None);
+    let a = first.hold("pkg").unwrap();
+    let b = first.hold("other").unwrap();
+    let c = second.hold("pkg").unwrap();
+    assert_eq!(first.hold("pkg").unwrap(), a);
+    assert_ne!(a, b);
+    assert_ne!(a, c);
+    for path in [&a, &b, &c] {
+        assert_eq!(path.parent().unwrap(), dir.0.join(".git/ccjin"));
+        assert!(path.join(".cjin-lock").is_file());
     }
     drop(first);
-    let again = TestBuilds::new(&dir.0, &top_a, None);
-    assert_eq!(again.hold("pkg").unwrap(), zero);
-    let other = TestBuilds::new(&dir.0, &top_b, None);
-    let other_slot = other.hold("pkg").unwrap();
-    assert_ne!(zero.parent().unwrap().parent(), other_slot.parent().unwrap().parent());
+    assert!(!a.exists() && !b.exists() && c.is_dir());
 }
 
 #[test]
-fn hold_sweeps_only_gone_unlocked_known_folders() {
+fn linked_checkout_uses_its_own_git_directory() {
     let dir = Sandbox::new();
-    let live_top = dir.0.join("live");
-    let held_top = dir.0.join("held");
-    fs::create_dir(&live_top).unwrap();
-    fs::create_dir(&held_top).unwrap();
-    let live = TestBuilds::new(&dir.0, &live_top, None);
-    let live_key = live.hold("pkg").unwrap().parent().unwrap().parent().unwrap().to_path_buf();
-    let held = TestBuilds::new(&dir.0, &held_top, None);
-    let held_key = held.hold("pkg").unwrap().parent().unwrap().parent().unwrap().to_path_buf();
-    fs::remove_dir(&held_top).unwrap();
-    let work = dir.0.join("swift/work");
-    for key in ["gone", "unknown"] { fs::create_dir_all(work.join(key).join("pkg/0")).unwrap(); }
-    fs::write(work.join("gone/.cjin-folder"), dir.0.join("missing").to_str().unwrap()).unwrap();
-    let trigger_top = dir.0.join("trigger");
-    fs::create_dir(&trigger_top).unwrap();
-    let trigger = TestBuilds::new(&dir.0, &trigger_top, None);
-    trigger.hold("pkg").unwrap();
-    for (path, kept) in [(work.join("gone"), false), (work.join("unknown"), true), (held_key, true), (live_key, true)] {
-        assert_eq!(path.exists(), kept, "{}", path.display());
-    }
+    let main = dir.0.join("main");
+    let linked = dir.0.join("linked");
+    git(&dir.0, &["init", "-q", "main"]);
+    git(&main, &["commit", "-q", "--allow-empty", "-m", "first"]);
+    git(&main, &["worktree", "add", "--detach", linked.to_str().unwrap()]);
+    let git_dir = PathBuf::from(git(&linked, &["rev-parse", "--absolute-git-dir"]));
+    let run = TestBuilds::new(&dir.0, &linked, None);
+    let scratch = run.hold("pkg").unwrap();
+    assert_eq!(scratch.parent().unwrap(), git_dir.join("ccjin"));
+    drop(run);
+    assert!(!scratch.exists());
+}
+
+#[test]
+fn working_folder_fallbacks() {
+    let dir = Sandbox::new();
+    git(&dir.0, &["init", "-q"]);
+    file(&dir.0, ".git/ccjin");
+    let build = dir.0.join(".build");
+    fs::write(dir.0.join(".gitignore"), ".build/ccjin-*/\n").unwrap();
+    file(&build, "ccjin-dead/.cjin-lock");
+    file(&build, "product/.cjin-lock");
+    let run = TestBuilds::new(&dir.0, &dir.0, None);
+    let path = run.hold("pkg").unwrap();
+    assert_eq!(path.parent().unwrap(), build);
+    assert!(path.file_name().unwrap().to_str().unwrap().starts_with("ccjin-"));
+    assert!(!build.join("ccjin-dead").exists());
+    assert!(build.join("product").is_dir());
+    drop(run);
+    assert!(!path.exists());
+    fs::write(dir.0.join(".gitignore"), "!.build/\n!.build/*\n").unwrap();
+    let run = TestBuilds::new(&dir.0, &dir.0, None);
+    assert_eq!(run.hold("pkg").unwrap().parent().unwrap(), dir.0.join("swift/work"));
 }
 
 #[test]
@@ -229,16 +240,18 @@ fn hold_refills_an_interrupted_slot() {
     file(&slot, "product");
     first.place("pkg", &record());
     drop(first);
-    fs::remove_file(slot.join("product")).unwrap();
+    assert!(!slot.exists());
+    file(&slot, ".cjin-lock");
     fs::write(slot.join(FILLING), []).unwrap();
     file(&slot, "stray");
 
     let next = TestBuilds::new(&dir.0, &dir.0, Some(commit.clone()));
-    assert_eq!(next.hold("pkg").unwrap(), slot);
-    assert!(slot.ends_with("pkg/0"));
-    assert!(!slot.join("stray").exists());
-    assert!(!slot.join(FILLING).exists());
-    assert!(slot.join("product").is_file());
+    let fresh = next.hold("pkg").unwrap();
+    assert_ne!(fresh, slot);
+    assert!(!slot.exists());
+    assert!(!fresh.join("stray").exists());
+    assert!(!fresh.join(FILLING).exists());
+    assert!(fresh.join("product").is_file());
     assert!(next.started("pkg").unwrap().contains(&format!("started from the cache of commit {commit}")));
 }
 
@@ -260,7 +273,7 @@ fn hold_refills_after_filler_is_killed() {
     file(&slot, "product");
     first.place("pkg", &record());
     drop(first);
-    fs::remove_file(slot.join("product")).unwrap();
+    assert!(!slot.exists());
     let blocker = dir.0.join("swift/cache/pkg").join(&commit).join("blocker");
     assert!(Command::new("mkfifo").arg(&blocker).status().unwrap().success());
     let mut child = Command::new(env::current_exe().unwrap())
@@ -268,30 +281,33 @@ fn hold_refills_after_filler_is_killed() {
         .env("JIN_FILL_CHILD", &dir.0)
         .spawn().unwrap();
     let deadline = Instant::now() + Duration::from_secs(30);
-    let filling = slot.join(FILLING);
-    let partial = slot.join("blocker");
-    while !filling.exists() || !partial.is_file() {
+    let slot = loop {
+        if let Some(path) = fs::read_dir(dir.0.join("swift/work")).unwrap().flatten().map(|e| e.path())
+            .find(|path| path.join(FILLING).exists() && path.join("blocker").is_file()) {
+            break path;
+        }
         if let Some(status) = child.try_wait().unwrap() {
             panic!("filler exited before blocking on the FIFO: {status}");
         }
         if Instant::now() >= deadline {
             child.kill().unwrap();
             child.wait().unwrap();
-            panic!("filler did not reach the FIFO in slot 0 within 30 seconds");
+            panic!("filler did not reach the FIFO within 30 seconds");
         }
         thread::yield_now();
-    }
+    };
     child.kill().unwrap();
     assert_eq!(child.wait().unwrap().signal(), Some(9));
-    assert!(filling.exists());
+    assert!(slot.join(FILLING).exists());
     fs::remove_file(blocker).unwrap();
 
     let next = TestBuilds::new(&dir.0, &dir.0, Some(commit.clone()));
-    assert_eq!(next.hold("pkg").unwrap(), slot);
-    assert!(slot.ends_with("pkg/0"));
-    assert!(!filling.exists());
-    assert!(!partial.exists());
-    assert_eq!(fs::read(slot.join("product")).unwrap(), b"built");
+    let fresh = next.hold("pkg").unwrap();
+    assert_ne!(fresh, slot);
+    assert!(!slot.exists());
+    assert!(!fresh.join(FILLING).exists());
+    assert!(!fresh.join("blocker").exists());
+    assert_eq!(fs::read(fresh.join("product")).unwrap(), b"built");
     assert!(next.started("pkg").unwrap().contains(&format!("started from the cache of commit {commit}")));
 }
 

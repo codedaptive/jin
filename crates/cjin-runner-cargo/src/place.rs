@@ -84,7 +84,7 @@ impl Cargo<'_> {
             for (guess, cases) in doubtful {
                 let names: Vec<String> = cases.iter().filter_map(|case| segment(case, 1)).collect::<BTreeSet<_>>().into_iter().collect();
                 let there = if self.ting_failed.get().is_some() { None } else {
-                    ting.mentioned_all(&names, &guess).map_err(|e| { let _ = self.ting_failed.set(e); }).ok()
+                    ting.mentioned_all(&names, &guess, cjin_runner::ting_ask_end()).map_err(|e| { let _ = self.ting_failed.set(e); }).ok()
                 };
                 for case in cases {
                     let named = there.as_ref().zip(segment(case, 1)).and_then(|(there, name)| there.get(&name));

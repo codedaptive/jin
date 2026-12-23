@@ -30,7 +30,11 @@ impl Cargo<'_> {
         members.extend(build_level_rows(ctx, root));
         let (program, runs, cwd, env) = if kind == "doc" {
             let manifest = ctx.evaluator.top().join(root).join("Cargo.toml").to_string_lossy().into_owned();
-            let mut args = ["test", "--doc", "--manifest-path", &manifest, "--"].map(String::from).to_vec();
+            let mut args = ["test", "--doc", "--manifest-path", &manifest].map(String::from).to_vec();
+            if self.locked(&build.workspace) {
+                args.push("--locked".into());
+            }
+            args.push("--".into());
             args.extend(doctest::selector(&build.doc_names(self, root)?, name)?);
             (cargo(), vec![LibtestRun { cases: 0..1, args }], ctx.evaluator.top().to_owned(), doctest::environment(self, &build, "build-timeout")?)
         } else {
@@ -46,6 +50,7 @@ impl Cargo<'_> {
             let runs = self.plan_runs(case, names, listed.as_deref(), &program, &env);
             (program, runs, dir, env)
         };
+        self.mark_outside(&case.id, &known);
         super::mark_absent_members::mark_absent_members(&mut members, &build.untracked, |name| {
             let path = ctx.evaluator.top().join(name);
             !ctx.evaluator.declared_outside(&path) && super::absent_untracked::absent_untracked(ctx.evaluator, ctx.tracked, &path)
@@ -63,7 +68,7 @@ impl Cargo<'_> {
         let results = self.run_part(shared, &cases[range.clone()], started, command, known, &names[range.clone()])?;
         if range.end == cases.len() && !self.parallel.load(std::sync::atomic::Ordering::Relaxed) {
             self.outputs.lock().unwrap_or_else(|e| e.into_inner()).locks
-                .retain(|_, guard| guard.last_use.as_ref() != Some(&cases[cases.len() - 1].id));
+                .retain(|_, last_use| last_use.as_ref() != Some(&cases[cases.len() - 1].id));
         }
         Ok(results)
     }

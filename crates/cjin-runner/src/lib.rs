@@ -2,6 +2,10 @@ mod held_lock;
 pub use held_lock::HeldLock;
 mod hold_copy;
 pub use hold_copy::hold_copy;
+mod run_folder;
+pub use run_folder::RunFolder;
+mod sweep_dead;
+pub use sweep_dead::sweep_dead;
 mod sweep_unplaced;
 pub use sweep_unplaced::sweep_unplaced;
 mod at_bound;
@@ -76,6 +80,10 @@ pub use reason::Reason;
 pub use run_reason::run_reason;
 mod in_force;
 mod limits;
+mod ting_ask_end;
+#[cfg(test)]
+mod ting_ask_end_tests;
+pub use ting_ask_end::ting_ask_end;
 mod longer_minutes;
 mod set_limits;
 pub use set_limits::set_limits;
@@ -137,39 +145,9 @@ pub struct Discovery {
     pub ignored: Vec<String>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct TestRun {
-    pub leftovers: Vec<String>,
-    pub input_gap: usize,
-    pub outcome: String,
-    pub reason: Option<Reason>,
-    pub why: String,
-    pub output: String,
-    pub duration_ms: i64,
-    pub rows: Vec<Row>,
-    pub group: Option<(String, String, Vec<Row>)>,
-    pub untracked: Vec<String>,
-}
-
-impl TestRun {
-    /// Measure the largest gap using observed worktree reads only. Never narrow the proof rows.
-    pub fn gap<'a>(&self, cases: impl IntoIterator<Item = &'a mut std::collections::BTreeSet<String>>) -> usize {
-        let registered: std::collections::BTreeSet<_> = self.rows.iter()
-            .filter(|r| matches!(r.kind.as_str(), cjin_rows::WT | cjin_rows::LIST | cjin_rows::STAT))
-            .map(|r| r.name.as_str()).collect();
-        let mut union = std::collections::BTreeSet::new();
-        let mut least = usize::MAX;
-        for paths in cases {
-            paths.retain(|p| registered.contains(p.as_str()));
-            least = least.min(paths.len());
-            union.extend(paths.iter().cloned());
-        }
-        union.len().saturating_sub(least)
-    }
-}
-
+mod test_run;
+pub use test_run::TestRun;
 mod run_error;
 pub use run_error::RunError;
-
 mod listing_error;
 pub use listing_error::ListingError;

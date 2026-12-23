@@ -1,5 +1,5 @@
 use crate::Record;
-use std::{collections::BTreeMap, path::{Path, PathBuf}, sync::{Mutex, Once}};
+use std::{collections::BTreeMap, path::{Path, PathBuf}, sync::{Mutex, OnceLock}};
 
 #[path = "cache.rs"]
 mod cache;
@@ -18,7 +18,7 @@ mod fill;
 
 struct Slot {
     path: PathBuf,
-    _lock: cjin_runner::HeldLock,
+    _folder: cjin_runner::RunFolder,
     started: String,
     origin: Option<Record>,
 }
@@ -28,14 +28,14 @@ pub struct TestBuilds {
     top: PathBuf,
     base: Option<String>,
     slots: Mutex<BTreeMap<String, Slot>>,
-    sweep: Once,
+    pub(crate) fallback: OnceLock<String>,
 }
 
 impl TestBuilds {
     pub fn new(state: &Path, top: &Path, base: Option<String>) -> Self {
         Self {
             state: state.join("swift"), top: top.into(), base,
-            slots: Mutex::default(), sweep: Once::new(),
+            slots: Mutex::default(), fallback: OnceLock::new(),
         }
     }
 }

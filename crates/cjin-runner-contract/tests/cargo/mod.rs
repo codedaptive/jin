@@ -6,6 +6,7 @@ use std::{env, fs, path::Path};
 use tracer_fake::Fake;
 
 mod builds_from;
+mod lock_stale;
 mod read_only;
 mod required_features;
 mod review_k12;
@@ -23,7 +24,7 @@ fn one() {
     std::io::Write::write_all(&mut std::io::stdout(), b"skip: needs git 2.46.0 first on PATH\n").unwrap();
     let dir = std::env::current_dir().unwrap();
     assert_eq!(dir, std::path::Path::new(&std::env::var_os("CARGO_MANIFEST_DIR").unwrap()));
-    assert_eq!(std::env::current_exe().unwrap().parent().unwrap(), dir.parent().unwrap().join("state/bin"));
+    assert_eq!(std::env::current_exe().unwrap().parent().unwrap().parent().unwrap(), dir.parent().unwrap().join("state/staged"));
     assert_eq!(include_str!("../input"), "compiled");
 }
 #[test] fn two() { assert_eq!(std::fs::read_to_string("input").unwrap(), "compiled"); panic!("only_bad"); }
@@ -58,6 +59,14 @@ codegen-units = 1
     fs::write(top.join("sample/input"), "compiled").unwrap();
 }
 
+fn generate_lock(top: &Path) {
+    let output = std::process::Command::new(env!("CARGO"))
+        .current_dir(top)
+        .args(["generate-lockfile", "--offline", "--manifest-path", "sample/Cargo.toml"])
+        .output().unwrap();
+    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+}
+
 #[test]
 fn cargo_lists_and_runs_one_case() {
     if env::var_os("JIN_CARGO_FIXTURE").is_none() {
@@ -79,6 +88,7 @@ fn cargo_lists_and_runs_one_case() {
     fixture("cargo", &tracked, |ctx| {
         let top = ctx.evaluator.top();
         prepare(top);
+        generate_lock(top);
         let config = &ctx.config.runners[0];
         let cargo = Cargo::new(ctx);
         cargo.prebuild_cargo(&config.roots.iter().map(|r| r.path.clone()).collect::<Vec<_>>());
@@ -169,7 +179,7 @@ fn validated_copy_and_doctest_commands(ctx: Execution) {
         assert_eq!(call.tools.as_deref(), ctx.tools);
     }
     let copy = Path::new(&calls[0].program);
-    assert_eq!(copy.parent().unwrap(), ctx.state.join("bin"));
+    assert_eq!(copy.parent().unwrap().parent().unwrap(), ctx.state.join("staged"));
     let bytes = fs::read(copy).unwrap();
     let suffix = format!("-{}", &cjin_rows::blob_id(&bytes)[..16]);
     let original = copy.file_name().unwrap().to_str().unwrap().strip_suffix(&suffix).unwrap();
@@ -194,7 +204,7 @@ fn validated_copy_and_doctest_commands(ctx: Execution) {
     assert_eq!(calls[0].env, [vec![manifest], homes.clone()].concat());
     assert_eq!(calls[1].program, env!("CARGO"));
     assert_eq!(&calls[1].cwd, top);
-    assert_eq!(calls[1].args, ["test", "--doc", "--manifest-path", top.join("sample/Cargo.toml").to_str().unwrap(), "--", "1)"]);
+    assert_eq!(calls[1].args, ["test", "--doc", "--manifest-path", top.join("sample/Cargo.toml").to_str().unwrap(), "--locked", "--", "1)"]);
     assert!(calls[1].env.contains(&("CARGO_TARGET_DIR".into(), target.display().to_string())));
     assert!(calls[1].env.contains(&("CARGO_INCREMENTAL".into(), "0".into())));
     for home in homes {

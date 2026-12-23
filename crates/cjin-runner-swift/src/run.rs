@@ -29,7 +29,8 @@ impl Swift<'_> {
             let _ = std::fs::remove_file(path);
         }
         let mut cmd = procio::Cmd::new(&swift);
-        cmd.args = vec!["test".into(), "--skip-build".into(), "--scratch-path".into(), (&scratch).into()];
+        cmd.args = vec!["test".into(), "--skip-build".into(), "--scratch-path".into(), (&scratch).into(),
+            "--cache-path".into(), self.package_cache().into()];
         cmd.args.extend(crate::filter_args::filter_args(&ids).into_iter().map(std::ffi::OsString::from));
         cmd.args.push("--xunit-output".into());
         cmd.args.push((&xunit).into());

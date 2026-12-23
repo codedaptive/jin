@@ -8,7 +8,7 @@ use store_memory::Memory;
 fn failed_test_covers_started_workspace_program_in_caller_target() {
     let Some(dir) = fixture() else { return };
     let top = dir.join("work");
-    let work = work_folder(&dir, &top, "");
+    let work = template(&dir, "");
     let (_, build) = workspace(&top, "a", &work);
     fs::write(top.join("Cargo.toml"), "[workspace]\nmembers = ['a', 'tools/helper']\n").unwrap();
     fs::write(top.join("a/Cargo.toml"), "[package]\nname = 'a'\nversion = '0.1.0'\n").unwrap();
@@ -43,7 +43,7 @@ fn failed_test_covers_started_workspace_program_in_caller_target() {
     run.code = Some(101);
     run.output = "test one ... FAILED\ntest result: FAILED. 0 passed; 1 failed".into();
     let runs = cached(&store, &build, &build, |_| vec![run, Traced { code: Some(1), ..Default::default() }]);
-    let tracer = tracer_fake::Fake::new([build].into_iter().chain(runs));
+    let tracer = BuildTracer::new([build].into_iter().chain(runs));
     let tracked = ["tools/helper/Cargo.toml".into(), "tools/helper/src/main.rs".into()].into();
     let ctx = Execution { config: &config, evaluator: &evaluator, state: &dir, tracer: &tracer,
         tracked: &tracked, events: None, tools: None };

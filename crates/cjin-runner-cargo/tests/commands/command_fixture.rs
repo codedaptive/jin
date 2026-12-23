@@ -1,3 +1,6 @@
+#[path = "build_tracer.rs"]
+mod build_tracer;
+pub(super) use build_tracer::BuildTracer;
 use cjin_cases::{JinConfig, RunnerConfig, TestCase};
 use cjin_evaluator::Evaluator;
 use cjin_execution::Execution;
@@ -15,12 +18,8 @@ pub(super) fn script(path: &Path, body: &str) {
     fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
 }
 
-pub(super) fn work_folder(state: &Path, top: &Path, workspace: &str) -> std::path::PathBuf {
-    fs::create_dir_all(top).unwrap();
-    let key = format!("{}\n{workspace}", top.canonicalize().unwrap().display());
-    let parent = state.join("cargo-work");
-    fs::create_dir_all(&parent).unwrap();
-    parent.join(&cjin_rows::blob_id(key.as_bytes())[..16])
+pub(super) fn template(state: &Path, workspace: &str) -> std::path::PathBuf {
+    state.join(format!("template-{workspace}"))
 }
 
 pub(super) fn fixture_top() -> std::path::PathBuf {
@@ -102,10 +101,10 @@ pub(super) fn run_fixture(check: impl FnOnce(&mut Cargo, &TestCase, &Path, &Path
 pub(super) fn run_fixture_with_tracer(check: impl FnOnce(&mut Cargo, &TestCase, &Path, &Path, &tracer_fake::Fake), reports: impl FnOnce(&Path, &Path, &Memory, &str, [&Traced; 2]) -> Vec<Traced>) {
     let Some(dir) = fixture() else { return };
     let top = dir.join("work");
-    let first = work_folder(&dir, &top, "a");
+    let first = template(&dir, "a");
     let outside = dir.join("outside");
     fs::create_dir_all(&outside).unwrap();
-    let alias = work_folder(&dir, &top, "b");
+    let alias = template(&dir, "b");
     std::os::unix::fs::symlink(&outside, &alias).unwrap();
     let (a, first_build) = workspace(&top, "a", &first);
     let (b, second_build) = workspace(&top, "b", &alias);
@@ -119,7 +118,7 @@ pub(super) fn run_fixture_with_tracer(check: impl FnOnce(&mut Cargo, &TestCase, 
     let evaluator = Evaluator::new(&top);
     let store = Memory::default();
     let runs = cached(&store, &first_build, &second_build, |unit| reports(&first, &outside, &store, unit, [&first_build, &second_build]));
-    let tracer = tracer_fake::Fake::new([first_build, second_build].into_iter().chain(runs));
+    let tracer = BuildTracer::new([first_build, second_build].into_iter().chain(runs));
     let ctx = Execution {
         config: &config, evaluator: &evaluator, state: &dir, tracer: &tracer,
         tracked: &["hidden", "sdk/include/header.h", "sdk/clang.cfg"].map(String::from).into(),
@@ -128,5 +127,9 @@ pub(super) fn run_fixture_with_tracer(check: impl FnOnce(&mut Cargo, &TestCase, 
     let mut runner = Cargo::new(ctx).with_build_reads(&store);
     let config = &config.runners[0];
     runner.prebuild_cargo(&config.roots.iter().map(|r| r.path.clone()).collect::<Vec<_>>());
-    check(&mut runner, &TestCase::parse("r:a/test/suite::one", config).unwrap(), &first, &outside, &tracer);
+    let [first, second] = ["a", "b"].map(|root| {
+        let meta = runner.workspace_meta(root).unwrap();
+        std::path::PathBuf::from(meta["target_directory"].as_str().unwrap())
+    });
+    check(&mut runner, &TestCase::parse("r:a/test/suite::one", config).unwrap(), &first, &second, &tracer.fake);
 }

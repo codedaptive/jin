@@ -8,12 +8,15 @@ impl CargoBuild {
         }
         let top = runner.ctx.evaluator.top();
         let manifest = top.join(root).join("Cargo.toml");
-        let out = run_cargo(
-            &["test", "--doc", "--manifest-path", &manifest.to_string_lossy(), "--", "--list", "--format", "terse"],
-            top,
-            &environment(runner, self, "listing-timeout")?,
-            "listing-timeout",
-        )?;
+        let manifest = manifest.to_string_lossy();
+        let mut args = vec!["test", "--doc", "--manifest-path", &manifest];
+        let locked = runner.locked(&self.workspace);
+        if locked {
+            args.push("--locked");
+        }
+        args.extend(["--", "--list", "--format", "terse"]);
+        let out = run_cargo(&args, top, &environment(runner, self, "listing-timeout")?, "listing-timeout")
+            .map_err(|e| super::lock_stale::lock_stale(locked, &e).unwrap_or(e))?;
         Ok(out.lines().filter_map(|l| l.strip_suffix(": test")).map(String::from).collect())
     }
 }

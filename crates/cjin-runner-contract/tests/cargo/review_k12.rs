@@ -140,6 +140,7 @@ fn a_kept_placement_answers_only_for_the_listing_it_was_made_for() {
     fixture("cargo", &tracked, |ctx| {
         let top = ctx.evaluator.top();
         prepare(top);
+        generate_lock(top);
         let test = "use super::*;\n\n#[test]\nfn checks() {\n    assert_eq!(answer(), 42);\n}\n";
         let state = |mounted: &str, first: &str, second: &str| {
             write(top, "sample/src/lib.rs", &format!("pub fn answer() -> i32 {{\n    42\n}}\n\n#[cfg(test)]\n#[path = \"{mounted}\"]\nmod tests;\n"));

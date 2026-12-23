@@ -15,7 +15,7 @@ impl Ting for CountingTing {
     fn reach(&self, _: &[String]) -> Result<Reach, TingError> { unreachable!() }
     fn passage(&self, _: &str, _: &[String]) -> Result<Passage, TingError> { unreachable!() }
 
-    fn declared_all(&self, names: &[String], folder: &str) -> Result<BTreeMap<String, Vec<Declaration>>, TingError> {
+    fn declared_all(&self, names: &[String], folder: &str, _: std::time::Instant) ->Result<BTreeMap<String, Vec<Declaration>>, TingError> {
         self.calls.fetch_add(1, Ordering::SeqCst);
         Ok(names.iter().map(|name| {
             let file = match name.as_str() {
@@ -117,8 +117,18 @@ fn a_changed_file_during_a_run_is_built_again_for_the_next_run() {
     assert_eq!(runner.list(&runner_config, root).unwrap().tests, [id]);
     let case = TestCase::parse(id, &runner_config).unwrap();
     let builds = || fs::read_to_string(&log).unwrap().lines().filter(|line| line.contains(" build --build-tests")).count();
+    let calls = || (
+        fs::read_to_string(&log).unwrap().lines().filter(|line| line.contains(" test list")).count(),
+        ting.calls.load(Ordering::SeqCst),
+    );
+    assert_eq!(calls(), (1, 1));
     assert!(matches!(runner.run_file(&[&case]), Err(RunError::Pending { tree_changed: true, .. })));
     assert_eq!(builds(), 1);
+    fs::write(top.join(root), "test A\n").unwrap();
+    ctx.evaluator.forget();
+    assert_eq!(runner.list(&runner_config, root).unwrap().tests, [id]);
+    assert_eq!(calls(), (2, 2));
+    assert_eq!(builds(), 2);
     let runs = runner.run_file(&[&case]);
     assert_eq!(builds(), 2);
     let runs = runs.unwrap();

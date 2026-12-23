@@ -5,16 +5,16 @@ mod caches;
 mod covers_of;
 mod drop_stale_listing;
 mod evicted;
-mod folder_key;
 mod forget_listings;
 mod listed_now;
 mod package_name;
+mod package_cache;
 mod record;
 mod record_of;
 mod scratch;
 mod stale_targets;
 mod started_line;
-mod sweep_gone;
+mod working_place;
 mod test_builds;
 mod with_base;
 pub use record::Record;
@@ -105,6 +105,7 @@ impl<'a> Swift<'a> {
 
     pub fn notes(&self) -> Vec<String> {
         let mut notes: Vec<_> = self.notes.lock().unwrap_or_else(|e| e.into_inner()).iter().cloned().collect();
+        notes.extend(self.builds.fallback.get().cloned());
         notes.extend(cjin_runner::take_held_open_line());
         notes
     }
@@ -171,8 +172,9 @@ impl<'a> Swift<'a> {
             (saved["describe"].as_str().unwrap_or_default().to_string(), saved["dump"].as_str().unwrap_or_default().to_string())
         } else {
             let scratch = self.scratch(root)?.to_string_lossy().into_owned();
-            let described = command::run(swift, &["package", "--scratch-path", &scratch, "describe", "--type", "json"], &top.join(root), "listing-timeout")?;
-            let dump = command::run(swift, &["package", "--scratch-path", &scratch, "dump-package"], &top.join(root), "listing-timeout")?;
+            let cache = self.package_cache();
+            let described = command::run(swift, &["package", "--scratch-path", &scratch, "--cache-path", &cache, "describe", "--type", "json"], &top.join(root), "listing-timeout")?;
+            let dump = command::run(swift, &["package", "--scratch-path", &scratch, "--cache-path", &cache, "dump-package"], &top.join(root), "listing-timeout")?;
             (described, dump)
         };
         let package = Package::from_describe(top, root, &described)?.with_manifest(&manifest::manifest(top, root, &dump)?);

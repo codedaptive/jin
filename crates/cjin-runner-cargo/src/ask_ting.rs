@@ -12,11 +12,11 @@ pub(super) fn ask_ting(
             return None;
         }
         let answer = if declares {
-            ting.declared_all(names, under).map(|found| found.into_iter().map(|(name, at)| {
+            ting.declared_all(names, under, cjin_runner::ting_ask_end()).map(|found| found.into_iter().map(|(name, at)| {
                 (name, at.into_iter().filter(|d| !is_method(&d.qualified)).map(|d| d.path).collect())
             }).collect())
         } else {
-            ting.mentioned_all(names, under)
+            ting.mentioned_all(names, under, cjin_runner::ting_ask_end())
         };
         match answer {
             Ok(found) => for (name, paths) in found {
