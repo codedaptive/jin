@@ -823,8 +823,10 @@ run (rule 5.5).
   decides this before it launches any test: every question the run needs from Ting is asked before the first launch,
   as the size line already needs (rule 9.3).
 - **A store that fails after tests launched.** Jin launches no further test; tests already running finish and are
-  reported. Nothing more is saved and no receipt is written; results saved before the store failed stay saved (rule
-  12.2). A found failure still exits 1 first (rule 9.1); otherwise the
+  reported. From then on nothing more is saved and no receipt is written. Results and receipts saved before the store
+  failed stay saved (rule 12.2). A receipt rests only on its results (rule 4.7), so a receipt written before a later
+  save failed, such as one of the call's history, is true and stands, and the report names it. A found failure still
+  exits 1 first (rule 9.1); otherwise the
   call ends as the tool fault `store-not-ready` (exit 4) with the line `store not ready, results not kept: <reason>`.
   When the bound or a signal ended the call and the save then fails, the call names that first and still ends as
   `store-not-ready`, with `store not ready, results not kept: <reason>` last. The line that says the bound or a signal
