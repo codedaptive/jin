@@ -331,7 +331,10 @@ fn an_upgraded_store_without_the_marker_picks_the_damaged_set_owner_for_any_path
         for (label, mode, older) in [("ReadOnly", ReadOnly, ""), ("Write", Write, ""), (
             "ReadOnly at version 7", ReadOnly,
             "UPDATE _storagekit_migrations SET version=7 WHERE kit_id='ccjin'; DROP TABLE calls; DROP TABLE call_ids;",
-        ), ("ReadOnly at version 11 without calls", ReadOnly, "DROP TABLE calls; DROP TABLE call_ids;")] {
+        ), (
+            "ReadOnly at version 11 without calls", ReadOnly,
+            "UPDATE _storagekit_migrations SET version=11 WHERE kit_id='ccjin'; ALTER TABLE crate_builds DROP COLUMN time; DROP TABLE calls; DROP TABLE call_ids;",
+        )] {
             let dir = tempfile::tempdir().unwrap();
             let db = open_store(dir.path(), "proof", Write).unwrap();
             db.save_run(&SavedRun {

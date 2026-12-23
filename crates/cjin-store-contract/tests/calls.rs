@@ -70,7 +70,7 @@ fn version_ten_upgrade_digests_every_env_value() {
     for _ in 0..2 {
         let db = open_store(dir.path(), "proof", Write).unwrap();
         let version: i64 = sql.query_row("SELECT version FROM _storagekit_migrations WHERE kit_id='ccjin'", [], |r| r.get(0)).unwrap();
-        assert_eq!(version, 11);
+        assert_eq!(version, support::VERSION);
         let registrations = db.registrations_of(&["a".into()]).unwrap();
         assert_eq!(cjin_store::caller_env(&registrations.by_test["a"]["k"]), expected);
         assert_eq!(db.caller_env_of_receipt(&receipt.id()).unwrap(), Some(expected.clone()));
@@ -106,7 +106,7 @@ fn version_seven_gains_call_records_only_on_a_writing_open() {
     assert_eq!(version(), 7);
     drop(reader);
     let db = open_store(dir.path(), "proof", Write).unwrap();
-    assert_eq!(version(), 11);
+    assert_eq!(version(), support::VERSION);
     assert_eq!(db.start_call(101, 1001).unwrap(), 1);
     assert_eq!(db.unclosed_calls().unwrap(), [OpenCall { id: 1, pid: 101, started_ms: 1001 }]);
 }
@@ -131,7 +131,7 @@ fn version_nine_upgrade_preserves_results_and_receipts_without_caller_env() {
     assert_eq!(version(), 9);
     drop(reader);
     let db = open_store(dir.path(), "proof", Write).unwrap();
-    assert_eq!(version(), 11);
+    assert_eq!(version(), support::VERSION);
     assert_eq!(db.output_for(&id).unwrap().as_deref(), Some("log"));
     assert_eq!(db.receipt(&receipt.id()).unwrap(), Some(receipt.clone()));
     assert_eq!(db.caller_env_of_receipt(&receipt.id()).unwrap(), Some(Default::default()));
@@ -156,7 +156,7 @@ fn version_eight_upgrade_preserves_results_and_receipts_as_current() {
         ALTER TABLE observations DROP COLUMN versions;").unwrap();
     let db = open_store(dir.path(), "proof", Write).unwrap();
     let version: i64 = sql.query_row("SELECT version FROM _storagekit_migrations WHERE kit_id='ccjin'", [], |row| row.get(0)).unwrap();
-    assert_eq!(version, 11);
+    assert_eq!(version, support::VERSION);
     assert_eq!(db.output_for(&id).unwrap().as_deref(), Some("log"));
     assert_eq!(db.receipt(&receipt.id()).unwrap(), Some(receipt));
     let versions = [("rustc".into(), "2".into())];

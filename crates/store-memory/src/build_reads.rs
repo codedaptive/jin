@@ -1,4 +1,5 @@
 use super::*;
+use std::time::SystemTime;
 
 impl BuildReads for Memory {
     fn programs(&self, test: &str) -> Result<BTreeSet<String>, String> {
@@ -11,11 +12,20 @@ impl BuildReads for Memory {
         })
     }
     fn build_reads(&self, unit: &str, artifact: &str) -> Result<Option<Vec<Row>>, String> {
-        self.access("build_reads", true, |state| Ok(state.builds.get(&(unit.into(), artifact.into())).cloned()))
+        let key = (unit.into(), artifact.into());
+        if !self.access("build_reads", true, |state| Ok(state.builds.contains_key(&key)))? {
+            return Ok(None);
+        }
+        self.access("build_reads", false, |state| {
+            Ok(state.builds.get_mut(&key).map(|(rows, time)| {
+                *time = build_times(SystemTime::now()).0;
+                rows.clone()
+            }))
+        })
     }
     fn save_build_reads(&self, unit: &str, artifact: &str, rows: &[Row]) -> Result<(), String> {
         self.access("save_build_reads", false, |state| {
-            state.builds.insert((unit.into(), artifact.into()), rows.to_vec());
+            state.builds.insert((unit.into(), artifact.into()), (rows.to_vec(), build_times(SystemTime::now()).0));
             Ok(())
         })
     }

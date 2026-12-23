@@ -77,9 +77,12 @@ fn prune_past_its_budget_stops_keeps_the_cursor_and_returns_ok() {
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     let cursor = || sql.query_row("SELECT count(*) FROM prune_cursor", [], |row| row.get::<_, i64>(0)).unwrap();
     assert_eq!(cursor(), 1);
+    sql.execute("INSERT INTO row_hashes VALUES ('wt','unreferenced','hash')", []).unwrap();
     assert_eq!(db.output_for(&ids[0]).unwrap().as_deref(), Some("log"));
     assert_eq!(db.output_for(&ids[1]).unwrap().as_deref(), Some("log"));
+    assert_eq!(sql.query_row::<i64, _, _>("SELECT count(*) FROM row_hashes WHERE name='unreferenced'", [], |r| r.get(0)).unwrap(), 1);
     assert_eq!(db.prune(&prune()), Ok(()));
+    assert_eq!(sql.query_row::<i64, _, _>("SELECT count(*) FROM row_hashes WHERE name='unreferenced'", [], |r| r.get(0)).unwrap(), 0);
     for id in &ids[..5] {
         assert_eq!(db.output_for(id).unwrap(), None);
     }

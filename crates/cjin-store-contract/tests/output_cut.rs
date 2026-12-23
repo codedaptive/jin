@@ -1,6 +1,6 @@
 // codechi:test zit
 use ccsrv_db::OpenMode;
-use cjin_store::{History, Observations, StoredOutcome, SKIPPED};
+use cjin_store::{cut_count, History, Observations, SavedRun, StoredOutcome, SKIPPED};
 use cjin_store_db::{open_store, store_path};
 use rusqlite::{params, Connection};
 mod support;
@@ -43,6 +43,22 @@ fn saved_output_is_cut_on_character_boundaries_after_classifying_the_whole() {
         });
     }
     assert_eq!(failures.into_inner(), vec![], "output-cut rows");
+    let head = "é".repeat(32_768);
+    let tail = "界".repeat(32_768);
+    for outcome in ["pass", "fail", "error", "skipped"] {
+        for (name, input, expected, count) in [
+            ("short", "x".repeat(65_535), "x".repeat(65_535), None),
+            ("boundary", "x".repeat(65_536), "x".repeat(65_536), None),
+            ("multibyte", format!("{head}abc{tail}"), format!("{head}\n[jin: 3 characters cut]\n{tail}"), Some(3)),
+        ] {
+            both(|db| {
+                let id = db.save_run(&SavedRun { output: &input, ..run(name, outcome, &[]) }).unwrap();
+                let saved = db.output_for(&id).unwrap().unwrap();
+                assert_eq!(saved, expected, "{outcome} {name}");
+                assert_eq!(cut_count(&saved), count, "{outcome} {name}");
+            });
+        }
+    }
 }
 
 #[test]
@@ -62,6 +78,14 @@ fn cut_error_with_skip_head_remains_a_result() {
             if db.unsettled_among(&[test.into()]).unwrap().contains(test) != unsettled {
                 failures.borrow_mut().push((store_name, test));
             }
+        }
+        for (test, output, expected) in [
+            ("short skip", "the test was skipped when run", SKIPPED),
+            ("real error", "real error", "error"),
+        ] {
+            db.save_run(&SavedRun { test, output, ..run("key", "error", &[]) }).unwrap();
+            let seen = db.observations_of(&[test.into()]).unwrap();
+            assert_eq!(seen[&(test.into(), "key".into())][0].outcome, expected, "{store_name} {test}");
         }
         let text = format!(
             "test result: ok. 0 passed; 0 failed; 2 ignored\n{}\ntest result: ok. 3 passed; 0 failed; 0 ignored\n{}",

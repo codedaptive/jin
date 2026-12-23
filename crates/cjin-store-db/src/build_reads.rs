@@ -1,8 +1,10 @@
 use super::predicates::{all_eq, keys, values};
 use super::Database;
-use ccsrv_db::{text_of, Db};
+use ccsrv_db::persistence_kit::RowStore;
+use ccsrv_db::{text_of, Db, DbError, OpenMode};
 use cjin_rows::Row;
-use cjin_store::BuildReads;
+use cjin_store::{build_times, BuildReads};
+use std::time::SystemTime;
 
 impl BuildReads for Database {
     fn programs(&self, test: &str) -> Result<std::collections::BTreeSet<String>, String> {
@@ -22,11 +24,18 @@ impl BuildReads for Database {
 
     fn build_reads(&self, unit: &str, artifact: &str) -> Result<Option<Vec<Row>>, String> {
         let which = all_eq("crate_builds", &[("unit", unit), ("artifact", artifact)]);
-        let raw = self.read("build_reads", |store| {
+        let lookup = |store: &dyn RowStore| -> Result<_, DbError> {
             let rows = store.query("crate_builds", Some(&which), &[], Some(1), None).map_err(Db::kit)?;
-            Ok(rows.first().map(|r| text_of(r, "reads")))
-        }).map_err(|e| self.failure("build_reads", e))?;
-        Ok(raw.and_then(|reads| super::decode_rows(&reads).ok()))
+            Ok(rows.first().and_then(|r| super::decode_rows(&text_of(r, "reads")).ok()))
+        };
+        let reads = self.read("build_reads", lookup).map_err(|e| self.failure("build_reads", e))?;
+        if self.4 == OpenMode::Write && reads.is_some() {
+            self.write("build_reads", |store| {
+                let stamp = values(&[("time", &build_times(SystemTime::now()).0)], &[]);
+                store.update("crate_builds", stamp, &which).map_err(Db::kit)
+            }).map_err(|e| self.failure("build_reads", e))?;
+        }
+        Ok(reads)
     }
 
     fn save_build_reads(&self, unit: &str, artifact: &str, rows: &[Row]) -> Result<(), String> {
@@ -34,7 +43,8 @@ impl BuildReads for Database {
         self.marked()?;
         let reads = super::encode_rows(rows).map_err(|e| self.failure("save_build_reads", e))?;
         self.write("save_build_reads", |store| {
-            let row = values(&[("unit", unit), ("artifact", artifact), ("reads", &reads)], &[]);
+            let (now, _) = build_times(SystemTime::now());
+            let row = values(&[("unit", unit), ("artifact", artifact), ("reads", &reads), ("time", &now)], &[]);
             store.upsert("crate_builds", row, &keys(&["unit", "artifact"])).map(|_| ()).map_err(Db::kit)
         }).map_err(|e| self.failure("save_build_reads", e))
     }

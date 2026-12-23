@@ -1,3 +1,4 @@
+// codechi:test zut
 use super::open_store;
 use ccsrv_db::{DbError, OpenMode};
 use cjin_store::ReadOnlyRefusal;
@@ -9,6 +10,16 @@ fn guard_decides_whether_the_block_runs() {
     let denied = db.write_guarded::<()>("save", |_| Err("blocked".into()), |_| panic!("write ran"));
     assert!(matches!(denied, Err(DbError::Backend(reason)) if reason == "blocked"));
     assert_eq!(db.write_guarded("save", |_| Ok(()), |_| Ok(42)).unwrap(), 42);
+}
+
+#[test]
+fn guard_refusal_leaves_the_latch_empty_at_zero_deadline() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = open_store(dir.path(), "guard", OpenMode::Write).unwrap()
+        .with_deadline(cjin_store::Deadline::new(std::time::Duration::ZERO));
+    let denied = db.write_guarded("save", |_| Err("blocked".into()), |_| Ok(()));
+    assert!(matches!(denied, Err(DbError::Backend(reason)) if reason == "blocked"));
+    assert_eq!(db.marked(), Ok(()));
 }
 
 #[test]

@@ -14,6 +14,7 @@ impl History for Database {
     }
 
     fn prune(&self, prune: &Prune) -> Result<(), String> { self.prune_walk(prune, Self::marked) }
+    fn prune_all(&self, prune: &Prune) -> Result<Pruned, String> { self.prune_all_inner(prune) }
     fn prune_after_stop(&self, prune: &Prune) -> Result<(), String> {
         super::prune_after_stop::prune_after_stop(self, prune)
     }

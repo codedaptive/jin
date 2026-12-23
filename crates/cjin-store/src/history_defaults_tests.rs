@@ -1,3 +1,4 @@
+// codechi:test zut
 use super::{Faults, Finding, History, Invocation, PendingTests, Prune, Row};
 
 struct NoPruning;
@@ -17,4 +18,10 @@ fn prune_after_stop() {
     let result = NoPruning.prune_after_stop(&Prune { versions: vec![], live: None });
     assert!(result.is_err());
     assert!(result.unwrap_err().contains("prune_after_stop"));
+}
+
+#[test]
+fn prune_all_default_refuses() {
+    assert_eq!(NoPruning.prune_all(&Prune { versions: vec![], live: None }),
+        Err("prune_all: this store cannot prune".into()));
 }

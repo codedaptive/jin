@@ -16,10 +16,12 @@ mod groups_for;
 mod holder;
 mod live;
 mod prune;
+mod pruned;
 mod stored_result;
 pub use holder::Holder;
 pub use live::Live;
 pub use prune::Prune;
+pub use pruned::Pruned;
 pub use stored_result::StoredResult;
 mod newest;
 pub use newest::Newest;
@@ -51,7 +53,8 @@ pub const CARGO_EVIDENCE: &str = "cargo-v3:";
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 mod classify_outcome;
 mod failed_tests;
-mod is_cut;
+mod cut_count;
+pub use cut_count::cut_count;
 mod output_cut;
 mod saved_outcome;
 pub use {classify_outcome::classify_outcome, failed_tests::failed_tests, output_cut::output_cut, saved_outcome::saved_outcome};
@@ -59,7 +62,8 @@ mod observation;
 mod observations;
 mod stored_observation;
 mod stored_outcome;
-pub use {observation::Observation, observations::Observations};
+mod build_times;
+pub use {build_times::build_times, observation::Observation, observations::Observations};
 pub use {stored_observation::StoredObservation, stored_outcome::StoredOutcome};
 #[derive(Default)]
 pub struct Registrations {
@@ -103,17 +107,8 @@ pub trait Paths {
         Ok(BTreeSet::new())
     }
 }
-pub trait Inventories {
-    fn inventories_of(&self, source: &str) -> Result<Vec<StoredInventory>, String>;
-    fn save_inventory_needing(
-        &self, _source: &str, _key: &str, _rows: &[Row], _tests: &[String], _ignored: &[String], _needs_features: Option<&[String]>,
-    ) -> Result<(), String> {
-        Err("save_inventory_needing is not forwarded by this store".into())
-    }
-    fn save_inventory(&self, source: &str, key: &str, rows: &[Row], tests: &[String], ignored: &[String]) -> Result<(), String> {
-        self.save_inventory_needing(source, key, rows, tests, ignored, None)
-    }
-}
+mod inventories;
+pub use inventories::Inventories;
 pub const REPEATED_FAULT: &str = "repeated fault";
 pub const KEPT_CALLS: usize = 20;
 pub type Faults = BTreeMap<String, String>;
@@ -139,6 +134,7 @@ pub trait History {
     fn start_call(&self, _pid: u32, _started_ms: i64) -> Result<i64, String> { Err("start_call: this store keeps no call record".into()) }
     fn close_call(&self, _id: i64, _holder: Option<&Holder>) -> Result<(), String> { Ok(()) }
     fn prune(&self, _prune: &Prune) -> Result<(), String> { Ok(()) }
+    fn prune_all(&self, _prune: &Prune) -> Result<Pruned, String> { Err("prune_all: this store cannot prune".into()) }
     fn read_budget_passed(&self) -> bool { false }
     fn read_window(&self, _total: std::time::Duration) -> bool { false }
     fn prune_after_stop(&self, _prune: &Prune) -> Result<(), String> { Err("prune_after_stop: this store does not prune".into()) }

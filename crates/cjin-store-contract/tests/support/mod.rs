@@ -8,6 +8,9 @@ use rusqlite::{params, Connection};
 use store_memory::{Damage, Memory};
 
 #[allow(dead_code)]
+pub(super) const VERSION: i64 = 13;
+
+#[allow(dead_code)]
 pub(super) fn both(check: impl Fn(&dyn Store)) {
     check(&Memory::default());
     let dir = tempfile::tempdir().unwrap();

@@ -7,7 +7,7 @@ where
     I::Item: AsRef<str>,
 {
     if cjin_rows::skip(&outcome, || {
-        output().map(|texts| texts.into_iter().filter(|text| !crate::is_cut::is_cut(text.as_ref())))
+        output().map(|texts| texts.into_iter().filter(|text| crate::cut_count(text.as_ref()).is_none()))
     })? {
         Ok(StoredOutcome::Skip)
     } else {

@@ -1,4 +1,18 @@
-use super::{execute::execute, Memory, Unusable};
+// codechi:test zut
+use super::{execute::execute, Deadline, Memory, Unusable};
+use std::sync::atomic::Ordering;
+use std::time::Duration;
+
+#[test]
+fn execute_allows_only_reads_while_pruning() {
+    let store = Memory::default();
+    store.3.store(true, Ordering::Release);
+    assert_eq!(store.access("findings", true, |_| Ok(7)), Ok(7));
+    let store = store.with_deadline(Deadline::new(Duration::ZERO));
+    assert_eq!(store.access("start_call", false, |_| Ok(7)),
+        Err("store unusable for this call: a prune is running".into()));
+    assert_eq!(store.2.held(), Some(Unusable::new("a prune is running")));
+}
 
 #[test]
 fn execute_only_latches_block_faults() {

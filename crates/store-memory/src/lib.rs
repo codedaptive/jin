@@ -3,6 +3,9 @@ mod access;
 mod access_after_stop;
 #[cfg(test)]
 mod access_after_stop_tests;
+mod access_pruning;
+#[cfg(test)]
+mod access_pruning_tests;
 mod execute;
 #[cfg(test)]
 mod execute_tests;
@@ -12,10 +15,12 @@ mod lose;
 mod group_keys;
 mod history;
 mod inventories;
+mod live_ids;
 mod newest;
 mod newest_receipt;
 mod observations_where;
 mod prune;
+mod prune_all;
 mod prune_listings;
 mod prune_receipts;
 mod read_caller_env;
@@ -30,6 +35,12 @@ mod registrations;
 mod replaced;
 mod selected;
 mod sweep;
+mod sweep_builds;
+#[cfg(test)]
+mod sweep_builds_tests;
+mod sweep_history;
+#[cfg(test)]
+mod sweep_history_tests;
 mod unsettled;
 mod version;
 mod deadline;
@@ -41,7 +52,7 @@ use forget_keys::forget_keys;
 use save_into::save_into;
 use selected::selected;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::sync::{Arc, Mutex};
+use std::sync::{atomic::AtomicBool, Arc, Mutex};
 type Key = (String, String);
 type Run = (Observation, bool, String, Option<(String, i64)>, i64);
 #[derive(Clone, Default)]
@@ -59,20 +70,20 @@ struct State {
     index: BTreeMap<Key, (i64, i64)>,
     lost: BTreeSet<Key>,
     programs: HashMap<String, BTreeSet<String>>,
-    builds: HashMap<Key, Vec<Row>>,
+    builds: HashMap<Key, (Vec<Row>, String)>,
     groups: HashMap<Key, Vec<Row>>,
     inventories: BTreeMap<Key, (i64, StoredInventory)>,
     faults: Faults,
     pending: PendingTests,
-    findings: Vec<(String, String, Option<Vec<String>>)>,
-    invocations: Vec<(String, String, String, i64, i64, i64, i64, i64)>,
+    findings: Vec<(String, String, Option<Vec<String>>, i64)>,
+    invocations: Vec<(i64, String, String, String, i64, i64, i64, i64, i64)>,
 }
 #[derive(Clone)]
-pub struct Memory(Arc<Mutex<State>>, Deadline, Arc<Latch>);
+pub struct Memory(Arc<Mutex<State>>, Deadline, Arc<Latch>, Arc<AtomicBool>);
 
 impl Default for Memory {
     fn default() -> Self {
-        Self(Default::default(), Deadline::new(Deadline::DEFAULT), Default::default())
+        Self(Default::default(), Deadline::new(Deadline::DEFAULT), Default::default(), Default::default())
     }
 }
 

@@ -52,7 +52,11 @@ pub(super) fn schema(mode: ccsrv_db::OpenMode, version: i32) -> SchemaDeclaratio
     }
     if mode == ccsrv_db::OpenMode::Write {
         tables.push(t("test_programs", vec![C::text("test"), C::text("program")], &["test", "program"]));
-        tables.push(t("crate_builds", vec![C::text("unit"), C::text("artifact"), C::text("reads")], &["unit", "artifact"]));
+        let mut builds = vec![C::text("unit"), C::text("artifact"), C::text("reads")];
+        if version >= super::BUILD_TIME {
+            builds.push(C::text("time").nullable());
+        }
+        tables.push(t("crate_builds", builds, &["unit", "artifact"]));
         tables.push(t("last_faults", vec![C::text("test"), C::text("message")], &["test"]));
     }
     let index =
@@ -116,35 +120,6 @@ pub(super) fn schema(mode: ccsrv_db::OpenMode, version: i32) -> SchemaDeclaratio
             operations: vec![SchemaOperation::Custom { sqlite: Some(drop.join("\n")), postgresql: None }],
         });
     }
-    if version >= super::CALLS {
-        tables.push(t("call_ids", vec![C::int("slot"), C::int("last")], &["slot"]));
-        tables.push(t("calls", vec![C::int("id"), C::int("pid"), C::int("started_ms")], &["id"]));
-        migrations.push(Migration { from_version: 7, to_version: 8, operations: Vec::new() });
-    }
-    if version >= super::RETENTION {
-        tables.push(t("version_sets", vec![C::int("id"), C::text("runner"), C::text("tools")], &["id"]));
-        let holds = ["holder", "name", "what", "id"];
-        tables.push(t("holds", holds.map(C::text).into(), &holds));
-        tables.push(t("prune_cursor", vec![C::int("slot"), C::text("cursor")], &["slot"]));
-        indices.push(index("version_sets_tools", "version_sets", &["runner", "tools"]));
-        indices.push(index("holds_name", "holds", &["holder", "name"]));
-        indices.push(index("holds_item", "holds", &["what", "id"]));
-        migrations.push(Migration {
-            from_version: 8, to_version: 9,
-            operations: vec![SchemaOperation::AddColumn { table: "observations".into(), column: versions() }],
-        });
-    }
-    if version >= super::CALLER_ENV {
-        tables.push(t("receipt_caller_env", vec![C::text("receipt"), C::text("name"), C::text("value")], &["receipt", "name"]));
-        migrations.push(Migration { from_version: 9, to_version: 10, operations: Vec::new() });
-    }
-    if version >= super::ENV_DIGEST {
-        tables.push(t("env_digest_pending", vec![C::int("slot")], &["slot"]));
-        migrations.push(Migration {
-            from_version: 10, to_version: 11,
-            operations: vec![SchemaOperation::Custom {
-                sqlite: Some("INSERT INTO \"env_digest_pending\" (\"slot\") VALUES (0);".into()), postgresql: None }],
-        });
-    }
+    super::later_steps::later_steps(mode, version, &mut tables, &mut indices, &mut migrations);
     SchemaDeclaration::new("ccjin", version, tables).with_indices(indices).with_migrations(migrations)
 }
