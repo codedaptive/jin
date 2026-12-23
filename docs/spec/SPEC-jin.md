@@ -774,7 +774,10 @@ Ting is not ready for this run when, after that wait:
   final, and nothing asks it again, nor splits it further; one still cut short for a single file, or not whole within the later questions'
   60 seconds, makes Ting not ready. The split goes on past a part it cannot split, within the same 60 seconds, so the
   call names each unreadable path once (rule 4.25); a part the window did not reach is not named, and the call says
-  its list may be partial;
+  its list may be partial. An unreadable part leaves the answer not whole: it is never read as a part with nothing in
+  it (rule 4.25), so for a question that picks tests it makes Ting not ready, and for a placement question each name
+  it may hold is cut short and unplaced (below). A path whose name is not valid UTF-8 is named with the invalid bytes
+  escaped, as rule 8.4 shows such a name, so two such paths are never shown alike;
 - Ting says it has nothing indexed under the folder Jin asked about. That names the folder, and it is never read as a
   folder with no tests. It holds for every later question Jin asks Ting (declared, mentioned, reach, dependents, the
   test listing), not only the first. A folder a sparse checkout leaves out (rule 4.9) is not this: see below.
@@ -908,13 +911,22 @@ is, both between runs and while a run runs (rule 12.2). [answer]
 matches. [r23]
 
 8.4 A declared `outside` folder stands for every file under it, at any depth, each a declared `outside` file. A file
-added to it or removed from it is a change, both between runs and while a run runs (rule 12.2). A file under two
-declared folders, or declared both on its own and under a folder, counts once. A path under it that Jin may not read
+or folder added to it or removed from it is a change, both between runs and while a run runs (rule 12.2): the folder
+is kept as the names under it, folders and links included, so an empty folder or a new link to a file already there
+is a name added. A link is kept with where it points as well as its name, so a link pointed somewhere else is a
+change even when the names under it stay the same: the bytes a test reads through it may now be another file's. A file
+under two declared folders, or declared both on its own and under a folder, counts once: its
+bytes are one input, under the name reached through the fewest links, then the shortest. Jin walks each declared
+folder once per call, and again after a build it runs in the call, and every result that carries the folder uses the
+latest walk, never one of its own. Whether a name changed while a run ran (rule 12.2) is seen by looking at the
+folder again when the run ends and comparing it with that walk. A path under it that Jin may not read
 is unreadable (rule 4.25), a declared folder included. So is a path whose name is not valid UTF-8: Jin cannot record
-that name exactly, so it cannot show that it is unchanged. Its name is shown with the invalid bytes replaced, for the
-reader only, and never stands for it in what a result carries. A file under a declared folder is named by its path under that folder, also when it is
-reached through a linked subfolder (`ext/linkdir/x`, not where the link points), and a folder already walked is not
-walked again. [answer]
+that name exactly, so it cannot show that it is unchanged. Its name is shown with the invalid bytes escaped, for the
+reader only, so two such names are never shown alike, and the shown form never stands for it in what a result carries
+or in what Jin uses to tell two paths apart: those use its bytes. A file under a declared folder is named by its path under that folder, also when it is
+reached through a linked subfolder (`ext/linkdir/x`, not where the link points). The names hold every path a reader
+can open, under each link that reaches it, but a folder is read from disk once in a walk. A link that leads back into
+a folder above it on its own path is listed by its name, with nothing under it. [answer]
 
 A declared `outside` path is written relative to the repository's top folder, as an absolute path, or starting `~/`
 for a path under the caller's own home folder: the one Jin was started with, never the scratch home a test runs with
@@ -929,8 +941,10 @@ ones it read, and a declaration says the bytes count. So a change to any of them
 change to any of them while such a run runs is a change under rule 12.2. [answer]
 
 A result carries a declared `outside` folder when it is untraced, or when it is traced and read or listed a file
-under that folder. A file added to or removed from that folder makes every result that carries it stale, and such a
-file added or removed while the run runs is a change under rule 12.2. [answer]
+under that folder. A name added to or removed from that folder (a file, a folder or a link, rule 8.4), or a link in it
+pointed somewhere else, makes every result that carries it stale, and such a change while the run runs is a change
+under rule 12.2.
+[answer]
 
 8.6 An environment variable of the caller counts only when `jin.toml` names it under `caller_env` (Bob: "a check
 must be able to name environment variables that key its receipt, so a run with different values never reuses one made
@@ -1348,8 +1362,10 @@ forgotten for it" speaks of the record that cannot be read, which is left. [answ
 `forget` clears and stores its `--because` reason, the finding `show` prints (rule 9.28), in one write to the store:
 both are kept or neither is. When that write fails, nothing is forgotten, and the call ends as the tool fault
 `store-not-ready` (exit 4) with the line `store not ready, nothing forgotten: <reason>`. Its slower path is the same
-command once the store is ready (rule 7.8). A tool fault from `forget` therefore always means it changed nothing, and
-repeating the command is the way on. [answer]
+command once the store is ready (rule 7.8). For a store still settling older results, which `forget` settles as a
+writing call and may not finish within its write deadline, the slower path is `cjin prune`, which settles it with no
+time limit (rules 4.23 and 9.29). A tool fault from `forget` therefore always means it changed nothing, and repeating
+the command, or `cjin prune` first for a settling store, is the way on. [answer]
 
 ### `show`
 
@@ -1715,7 +1731,8 @@ The same holds for a program the system protects from tracing. On macOS that is 
 tracer out, so that it could be traced only by taking away that protection. Jin meets it in four forms:
 
 - **A program of the system's own,** in a folder the system protects such as `/bin` and `/usr/bin` (`cp`, `true`),
-  which never loads the tracer.
+  or signed as one of the system's own programs (the platform flag in its signature) wherever it sits, which never
+  loads the tracer, whatever else its signature grants.
 - **Entitlements the system guards,** as with `/usr/bin/ssh-keygen` and `codesign`.
 - **The hardened runtime.** A program signed with it, which the tracer could not be injected into, such as the
   `xcodebuild` of an Xcode beta, or Homebrew's `dart`, signed with the hardened runtime and no grant for the loader's
@@ -2103,7 +2120,11 @@ tracks (rule 11.5).
 
 A run during which a file it read or is built from changed is not kept: it may have read the file in one state and be
 stored against another. Its tests are left to run, and the next call runs them again, since what they read has
-changed. The call exits 5 (rule 9.1). A failure the run reported is still kept (rule 4.21). A file passed over is
+changed. The call exits 5 (rule 9.1). A failure the run reported is still kept (rule 4.21). A change to a file's
+mode or attributes during the run is a change too. A report of a write that reaches Jin after the run started, but
+that the file's change time dates before the start, is a write made before the run, not a change during it. Jin
+dates it by the change time, which no tool sets back, and allows a margin for a system that stamps times coarsely;
+a file with no change time, or one that is gone, counts as changed. A file passed over is
 not one the run read here: a lock or toolchain file git tracks is a pinned tool version (rule 11.8), so an edit to it
 while the run runs is no change, as an edit to it between calls is none (rule 4.16).
 
@@ -2533,9 +2554,13 @@ complex a test is, and its figures may be revised as evidence comes in.
   its two middle times.
 - **When only a file's time is known.** The same rule applies to the files of one root: a file whose time measured in
   this call is at least 5 seconds and at least 10 times the median of the other files of that root measured in this
-  call, with at least four files measured, it included. The line names the file (rule 13.6).
+  call, with at least four files measured, it included. The line names the file (rule 13.6). Only files measured as
+  whole runs take part, as the one judged and as its peers: a file whose tests have times of their own in this call
+  is judged by the rule above, and its time is no peer here, since it is often one test run alone.
 - **The line.** `<test> is unusually slow compared with its peers: <time>, peer median <time>, <ratio> times`. When the
-  peer median is 0, the ratio is not defined and the line ends after the median.
+  peer median is 0, the ratio is not defined and the line ends after the median. The times are printed as the report
+  prints durations, and the ratio to one decimal, rounded half up (`12.4 times`). Whether a test qualifies is decided
+  on the exact numbers, never the rounded ones.
 - **What it never uses.** No Ting, no load of the machine (rule 10.8), no stored duration and no time on its own: a
   test that is slow but not slow beside its peers gets no line. A test past its own limit is rule 10.6's slow test,
   not this one.
@@ -2569,3 +2594,15 @@ test (rule 3.7), and a zone level on a file in no zone (rule 3.10). [Bob]
 `jin.toml` with no `levels`, rule 2.6), is a stop (a root whose build fails, rule 11.6), or is a tool fault that
 names its reason and its slower path (rule 13.1). No wait is without a deadline (rule 10.13), and no mark a dead
 process left holds anything back (rule 10.14). [Bob]
+
+## 15. What each zone promises the others
+
+What a call into a zone guarantees, and what the zones above it may rely on. The names and signatures are Ting's to
+show from the code (ADR 0064); only the promises are written here. A zone with no entry promises nothing beyond the
+rules above.
+
+15.1 **The procedure (core) to the program (cli).** A proof hands back what the call did together with how it ended,
+on every ending, an error included: the tests it launched and stopped and the faults it met, summed over every
+attempt the proof made inside the call (a wide restart included). The program decides the bound line, work left and
+no progress (rules 10.5 and 10.10) from what the call did, never from how it ended alone, so a call that launched
+tests and then ended on an error still counts them. [answer]
