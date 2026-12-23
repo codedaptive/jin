@@ -91,8 +91,8 @@ impl Observations for FailingStore {
     fn save_runs(&self, runs: &[SavedRun]) -> Result<Vec<String>, String> {
         self.check("save_runs", true)?; self.memory.save_runs(runs)
     }
-    fn forget_test(&self, test: &str, keys: &[String]) -> Result<usize, String> {
-        self.check("forget_test", true)?; self.memory.forget_test(test, keys)
+    fn forget_test(&self, test: &str, keys: &[String], because: Option<&str>) -> Result<usize, String> {
+        self.check("forget_test", true)?; self.memory.forget_test(test, keys, because)
     }
 }
 
@@ -317,9 +317,10 @@ fn run_finishes_tests_already_running_after_read_only_refusal() {
 fn run_writes_nothing_after_another_unit_shut_the_store() {
     let mut failed = Vec::new();
     let (a, b) = ("py:tests/test_a.py::test_a", "py:tests/test_b.py::test_b");
+    let (_, _, learned_launches) = exercise(&Memory::default(), "learn_always");
     for (label, method, ran, pending, findings, expected_launches) in [
         ("pending after refusal", "save_pending", &[][..], &[a, b][..], vec!["edited"], 2),
-        ("learned after refusal", "save_runs", &[a][..], &[b][..], vec![], 6),
+        ("learned after refusal", "save_runs", &[a][..], &[b][..], vec![], learned_launches),
     ] {
         let outcome = std::panic::catch_unwind(|| {
             let refusal = ReadOnlyRefusal::new(method).to_string();
@@ -335,7 +336,7 @@ fn run_writes_nothing_after_another_unit_shut_the_store() {
             let result = Launch::default().run(&store, "test", &cases, &mut report, 2, |_| true, |unit| {
                 launches.fetch_add(1, SeqCst);
                 let is_a = unit[0].id == a;
-                if !is_a && (method == "save_pending" || b_runs.fetch_add(1, SeqCst) == 4) {
+                if !is_a && (method == "save_pending" || b_runs.fetch_add(1, SeqCst) + 2 == learned_launches) {
                     b_ready.store(true, SeqCst);
                 }
                 let deadline = Instant::now() + Duration::from_secs(10);

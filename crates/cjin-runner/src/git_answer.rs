@@ -11,8 +11,7 @@ pub(crate) fn git_answer(
         Ok(WaitEnd::Exited(status)) => Ok(status),
         Ok(WaitEnd::Stopped) => Err(crate::told_to_stop(&what)),
         Ok(WaitEnd::Deadline) if by_bound => Err(format!(
-            "{what} was stopped at the bound --within gave this invocation, with every process it started. Give a \
-             larger --within, or none."
+            "{what} {}, with every process it started. Give a larger --within, or none.", crate::BOUND_STOP
         )),
         Ok(WaitEnd::Deadline) => Err(git_fault(
             args, &format!("no answer within {} s; it was stopped with every process it started", limit.as_secs()),

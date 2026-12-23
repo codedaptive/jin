@@ -72,6 +72,7 @@ mod owner_home;
 mod home;
 mod home_of;
 mod left_out_member;
+mod unlisted_member;
 mod owner_meta;
 mod prebuild_roots;
 mod build_programs;

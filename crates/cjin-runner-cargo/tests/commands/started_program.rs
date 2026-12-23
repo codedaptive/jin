@@ -53,7 +53,7 @@ fn failed_test_covers_started_workspace_program_in_caller_target() {
     run.programs.insert(program, cjin_rows::blob_id(b"built"));
     run.code = Some(101);
     run.output = "test one ... FAILED\ntest result: FAILED. 0 passed; 1 failed".into();
-    let helper_build = Traced { code: Some(0), output: format!("{{}}\n{output}"), ..Default::default() };
+    let helper_build = Traced { code: Some(0), output, ..Default::default() };
     let runs = cached(&store, &build, &build, |_| vec![run, Traced { code: Some(1), ..Default::default() }, helper_build]);
     let tracer = BuildTracer::new([build].into_iter().chain(runs));
     let tracked = ["tools/helper/Cargo.toml".into(), "tools/helper/src/main.rs".into()].into();
