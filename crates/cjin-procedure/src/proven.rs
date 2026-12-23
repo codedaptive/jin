@@ -20,7 +20,7 @@ pub fn proven_on_clock(
     let missing = MissingStore::on_clock(world.store, clock);
     let bounded = BoundedRows::new(world.rows, clock, CHECK_BUDGET);
     let world = &World { store: &missing, rows: &bounded, ..*world };
-    let result = check_receipts(world, level, zone, report, &bounded);
+    let result = check_receipts(world, level, zone, report, &bounded, &missing);
     if let Some(met) = missing.unusable_at() {
         report.add_slower_path(cjin_report::SlowerReason::StoreUnusable, met);
     }
@@ -28,14 +28,22 @@ pub fn proven_on_clock(
         report.add_slower_path(cjin_report::SlowerReason::CheckDeadline, met);
     }
     report.check_deadline = bounded.deadline();
-    if let Some(line) = missing.said() {
+    if let Some(line) = missing.unread_line() {
         (world.say)(&line);
     }
-    result
+    match (missing.unusable_reason(), result) {
+        (Some(reason), Ok(())) if report.exit == 1 => {
+            report.add_fault(crate::store_not_ready::store_not_ready());
+            report.findings.push(crate::nothing_run::nothing_run(&reason));
+            Ok(())
+        }
+        (_, result) => crate::store_ready::store_ready(&missing).and(result),
+    }
 }
 
 fn check_receipts(
     world: &World, level: &str, zone: Option<&str>, report: &mut Report, bounded: &BoundedRows<'_>,
+    store: &MissingStore,
 ) -> Result<(), String> {
     let ask = Ask { level: level.to_string(), zone: zone.map(String::from), base: "HEAD".into(), full: true, ..Ask::default() };
     let scope = Scope::for_receipts(world, &ask)?;
@@ -52,12 +60,11 @@ fn check_receipts(
         world.store, &scope.states, &scope.left_out, &scope.left_out_folders, &present,
         nodes.iter().map(|(id, _)| id.as_str()), &|id, root| scope.overlaps(id, root), &Default::default(),
     )?;
-    let mut unlistable = Vec::new();
-    for (id, asked) in &nodes {
+    let unlistable: Vec<String> = nodes.iter()
+        .flat_map(|(id, _)| failures.get(id).into_iter().flatten().map(move |(source, why)| (id, source, why)))
+        .map(|(id, source, why)| crate::unlistable_finding::unlistable_finding(id, source, why)).collect();
+    'walk: for (id, asked) in &nodes {
         let (code, now) = scope.code(id);
-        for (source, why) in failures.get(id).into_iter().flatten() {
-            unlistable.push(crate::unlistable_finding::unlistable_finding(id, source, why));
-        }
         for word in asked.iter() {
             bounded.at(id, word);
             let receipt = world.store.receipt_for(id, word, &code).map_err(|e| format!("4:{e}"))?;
@@ -69,6 +76,9 @@ fn check_receipts(
                 }
                 Err(error) => return Err(error),
             };
+            if store.unusable() {
+                break 'walk;
+            }
             let why = match (receipt, why) {
                 (Some(receipt), None) if receipt.complete => {
                     report.receipts.push(format!("{id} {word}: receipt {} holds (every test, {} tests).", &receipt.id()[..12], receipt.tests.len()));

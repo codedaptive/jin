@@ -29,7 +29,7 @@ impl Observations for MissingStore<'_> {
         self.write(String::new(), |s| s.save_run(run))
     }
 
-    fn forget_test(&self, test: &str, keys: &[String]) -> Result<usize, String> {
-        self.write(0, |s| s.forget_test(test, keys))
+    fn forget_test(&self, test: &str, keys: &[String], because: Option<&str>) -> Result<usize, String> {
+        self.write(0, |s| s.forget_test(test, keys, because))
     }
 }

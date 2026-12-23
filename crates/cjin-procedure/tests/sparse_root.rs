@@ -143,6 +143,22 @@ fn a_failed_listing_of_a_left_out_root_does_not_make_the_present_root_holding_it
 }
 
 #[test]
+fn a_sparse_no_zone_undeclared_test_is_not_listed_or_named() {
+    let mut repo = Repo::new();
+    repo.levels = Some(vec!["zut".into(), "zit".into()]);
+    repo.edit("a/src.py", "2");
+    repo.texts.insert("top/check_new.py".into(), "import top\n".into());
+    repo.states.insert("top/check_new.py".into(), "1".into());
+    repo.outcomes.insert("py:top/check_new.py::check_new".into(), "pass".into());
+    repo.sparse = vec!["top/check_new.py".into()];
+    let (report, proved) = repo.prove("zit", None, false, false);
+    assert!(proved.is_ok(), "{proved:?} {}", report.text());
+    assert!(!repo.listed.lock().unwrap().iter().any(|source| source == "py:top/check_new.py"), "{}", report.text());
+    assert!(!report.findings.iter().any(|line| line.contains("top/check_new.py")), "{}", report.text());
+    assert_eq!(report.exit, 0, "{}", report.text());
+}
+
+#[test]
 fn a_failed_listing_of_a_present_sub_target_still_makes_the_root_holding_it_unlistable() {
     let mut repo = repo(&[], &["py:a/v2"]);
     repo.roots.retain(|root| root != "a/v2");

@@ -35,7 +35,6 @@ pub struct Refused {
     pub whole: Vec<String>,
     pub findings: Vec<String>,
     pub fatal: Option<String>,
-    pub store: Option<String>,
     pub visited: Vec<String>,
     pub stopped: Option<(String, String)>,
     pub tracer_faulted: Vec<String>,
@@ -95,7 +94,6 @@ pub fn discover_picked<'a>(
             tests.extend(ids.iter().filter_map(|id| TestCase::parse(id, runner)));
         }
     }
-    refused.store = missing.said();
     Ok((tests, relisted, ignored.into_iter().collect(), refused))
 }
 

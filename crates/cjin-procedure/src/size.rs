@@ -15,8 +15,8 @@ struct Size {
 }
 
 impl Run<'_> {
-    pub(crate) fn size(&self, by_receipt: usize) -> Result<String, String> {
-        let mut size = Size { answered: by_receipt, ..Size::default() };
+    pub(crate) fn size(&self, report: &cjin_report::Report) -> Result<String, String> {
+        let mut size = Size { answered: report.held, ..Size::default() };
         for (id, level) in &self.order {
             if let Some(source) = self.failed_for(id, level) {
                 size.unknown.insert(format!("{source} (its listing failed)"));
@@ -37,10 +37,10 @@ impl Run<'_> {
                 }
             }
         }
-        Ok(self.size_line(size, false))
+        Ok(self.size_line(size, false, report.wide.as_deref()))
     }
 
-    pub(crate) fn plan_size(&self) -> Result<String, String> {
+    pub(crate) fn plan_size(&self, report: &cjin_report::Report) -> Result<String, String> {
         let world = self.world;
         let mut size = Size::default();
         for (id, level) in &self.order {
@@ -101,13 +101,16 @@ impl Run<'_> {
                 }
             }
         }
-        Ok(self.size_line(size, true))
+        Ok(self.size_line(size, true, report.wide.as_deref()))
     }
 
-    fn size_line(&self, size: Size, plan: bool) -> String {
+    fn size_line(&self, size: Size, plan: bool, wide: Option<&str>) -> String {
         let mut line = size.line(plan);
-        if let Some(reason) = &self.scope.wide {
-            line.push_str(&format!(" {}.", cjin_report::full_set(reason, self.scope.wide_store, self.scope.wide_ting.as_deref())));
+        if let Some(reason) = wide {
+            line.push_str(&format!(" {reason}."));
+        }
+        if self.ask.full {
+            line.push_str(&format!(" full run: {}.", self.ask.because));
         }
         line
     }
@@ -136,7 +139,7 @@ impl Run<'_> {
     }
 
     fn selecting(&self, id: &str, level: &str, file: &str, why: &[String]) -> Result<BTreeSet<String>, String> {
-        if self.scope.wide.is_some() || why.iter().any(|reason| reason.starts_with("full set, ")) {
+        if self.scope.no_ting {
             return Ok(BTreeSet::new());
         }
         let changed = self.scope.changed.get(&(id.to_string(), level.to_string())).cloned().unwrap_or_default();

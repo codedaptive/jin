@@ -26,6 +26,16 @@ pub fn id(file: &str) -> String {
     format!("py:{file}::{name}")
 }
 
+#[derive(Default)]
+pub struct ReadWindow {
+    pub recovers: Option<bool>,
+    pub totals: Mutex<Vec<Duration>>,
+    pub prunes: AtomicUsize,
+    pub opened: std::sync::atomic::AtomicBool,
+    pub failure_seen: std::sync::atomic::AtomicBool,
+    pub calls_before_failure: AtomicUsize,
+}
+
 pub struct Repo {
     top: PathBuf,
     pub texts: BTreeMap<String, String>,
@@ -41,6 +51,8 @@ pub struct Repo {
     pub ready_calls: AtomicUsize,
     pub later_calls: AtomicUsize,
     pub ting_fails: Option<(Question, cjin_ting::TingError)>,
+    pub ting_after_launch: Option<String>,
+    pub incomplete_reach: bool,
     pub stale: Vec<String>,
     pub ignored: Vec<String>,
     pub bounded: Vec<String>,
@@ -70,6 +82,7 @@ pub struct Repo {
     pub unusable: Option<String>,
     pub unusable_at: Option<(&'static str, String)>,
     pub save_fails: Option<String>,
+    pub reads_window: ReadWindow,
     pub sparse: Vec<String>,
     pub ignored_files: Vec<String>,
     pub zones: Vec<(String, Vec<String>)>,
@@ -127,7 +140,7 @@ impl Repo {
             placement_error: None,
             ready_calls: AtomicUsize::new(0),
             later_calls: AtomicUsize::new(0),
-            ting_fails: None, blobs: BTreeMap::new(),
+            ting_fails: None, ting_after_launch: None, incomplete_reach: false, blobs: BTreeMap::new(),
             ignored: Vec::new(), bounded: Vec::new(), include_ignored: false,
             base: states.clone(), states, undeclared: Vec::new(), declared: Vec::new(), reaches, notes: Vec::new(), stale: Vec::new(), outcomes,
             reasons: BTreeMap::new(), outputs: BTreeMap::new(), errors: BTreeMap::new(),
@@ -137,6 +150,7 @@ impl Repo {
             budget: None, limits: None, jobs: 1, said: Mutex::default(), kill: None, peak: Default::default(), listing_rows: false, prepared: Mutex::default(),
             lists: BTreeMap::new(), built_lists: BTreeMap::new(),
             newest_unusable: Vec::new(),
+            reads_window: ReadWindow::default(),
             store: Memory::default(),
             requested_blobs: Mutex::default(),
             asked: Mutex::default(),
@@ -189,6 +203,7 @@ impl Repo {
         })
     }
 
+    #[allow(dead_code)]
     pub fn edit(&mut self, file: &str, state: &str) {
         self.states.insert(file.into(), state.into());
     }
@@ -200,6 +215,7 @@ impl Repo {
         self.store.save_receipt_with_config(receipt, &cjin_store::CallerEnv::new(), &digest).unwrap()
     }
 
+    #[allow(dead_code)]
     pub fn prove(&self, level: &str, zone: Option<&str>, plan: bool, full: bool) -> (Report, Result<Proved, String>) {
         self.prove_with(&self.refusing(), &self.ask(level, zone, plan, full))
     }
@@ -218,6 +234,7 @@ impl Repo {
         (report, result)
     }
 
+    #[allow(dead_code)]
     pub fn prove_on_clock(&self, clock: &AtomicU64) -> (Report, Result<Proved, String>) {
         self.clocked_prove(clock, true)
     }
@@ -271,9 +288,10 @@ impl Repo {
     }
 
     fn refusing(&self) -> refusing::Refusing<'_> {
-        refusing::Refusing(&self.store, &self.refuse, &self.asked, &self.unreadable, &self.unusable, &self.unusable_at, &self.save_fails, Mutex::new(None), Mutex::new(false), &self.newest_unusable, &self.unreadable_output)
+        refusing::Refusing(&self.store, &self.refuse, &self.asked, &self.unreadable, &self.unusable, &self.unusable_at, &self.save_fails, Mutex::new(None), Mutex::new(false), &self.newest_unusable, &self.unreadable_output, &self.reads_window)
     }
 
+    #[allow(dead_code)]
     pub fn with_world<R>(&self, act: impl FnOnce(&World) -> R) -> R {
         self.with_store(&self.refusing(), act)
     }
@@ -308,6 +326,8 @@ impl Repo {
             ready_calls: &self.ready_calls,
             later_calls: &self.later_calls,
             fails: self.ting_fails.as_ref(),
+            after_launch: self.ting_after_launch.as_deref(), peak: &self.peak,
+            incomplete_reach: self.incomplete_reach,
         };
         let mut seen = self.states.clone();
         seen.retain(|file, _| !self.ignored_files.contains(file));
@@ -422,12 +442,18 @@ struct TestTing<'a> {
     later_calls: &'a AtomicUsize,
     inner: ting_fake::Fake,
     fails: Option<&'a (Question, cjin_ting::TingError)>,
+    after_launch: Option<&'a str>,
+    peak: &'a AtomicUsize,
+    incomplete_reach: bool,
 }
 
 impl TestTing<'_> {
     fn later(&self) -> Result<(), cjin_ting::TingError> {
         assert!(!self.forbidden, "Ting was asked");
         self.later_calls.fetch_add(1, Relaxed);
+        if let Some(reason) = self.after_launch.filter(|_| self.peak.load(Relaxed) > 0) {
+            return Err(cjin_ting::TingError::Other(reason.into()));
+        }
         match self.fails {
             Some((Question::Every, error)) => Err(error.clone()),
             _ => Ok(()),
@@ -476,7 +502,9 @@ impl cjin_ting::Ting for TestTing<'_> {
                 return Err(error.clone());
             }
         }
-        self.inner.reach(files)
+        let mut reach = self.inner.reach(files)?;
+        if self.incomplete_reach { reach.complete = false; }
+        Ok(reach)
     }
 
     fn passage(&self, test: &str, paths: &[String]) -> Result<cjin_ting::Passage, cjin_ting::TingError> {
@@ -663,7 +691,7 @@ impl Runner for Fakes<'_> {
             let kept = cases.iter().map(|case| {
                 if self.bounded.contains(&case.id) { None } else { self.results.get(&case.id).cloned().and_then(Result::ok) }
             }).collect();
-            return Err(RunError::Bounded { message: "test bound stopped the run".into(), kept });
+            return Err(RunError::Bounded { message: cjin_runner::stopped_at_bound(&cases[0].id, std::time::Duration::from_secs(1)), kept });
         }
         cases.iter().map(|case| self.results.get(&case.id).cloned().unwrap_or_else(|| Err(RunError::unknown(&case.id)))).collect()
     }

@@ -1,40 +1,8 @@
-// codechi:test rit
+// codechi:test zit
 mod stand_ins;
-use cjin_ting::{NotReady, NotYetWhy::*, Note, TingError::*};
+use cjin_ting::{NotReady, TingError::*};
 use stand_ins::{ran, Question::*, Repo};
 use std::sync::atomic::Ordering::Relaxed;
-
-fn slower_path_ting_case(which: &str) {
-    let mut repo = Repo::new();
-    repo.edit("a/src.py", "2");
-    match which {
-        "ready check" => repo.ting_fails = Some((Fresh, NotReady(NotReady::Missing))),
-        "placement" => repo.placement_error = Some(TooOld("0.9".into())),
-        "ready" => {},
-        _ => unreachable!(),
-    }
-    let clock = std::sync::atomic::AtomicU64::new(13);
-    let (report, result) = repo.prove_picked_on_clock(&clock);
-    result.unwrap();
-    assert!(report.faults.is_empty(), "{which}");
-    assert_ne!(report.exit, 4, "{which}");
-    let expected = if which == "ready" { vec![] } else { vec![cjin_report::SlowerPath {
-        reason: cjin_report::SlowerReason::TingNotReady, met: std::time::Duration::from_secs(13),
-    }] };
-    assert_eq!(report.slower_paths, expected, "{which}");
-}
-
-macro_rules! slower_path_ting_rows {
-    ($($name:ident: $which:literal),+ $(,)?) => {
-        $(#[test] fn $name() { slower_path_ting_case($which); })+
-    };
-}
-
-slower_path_ting_rows! {
-    slower_path_ting_at_ready: "ready check",
-    slower_path_ting_at_placement: "placement",
-    slower_path_ting_ready: "ready",
-}
 
 #[test]
 fn prove_asks_ting_once_at_the_start() {
@@ -56,31 +24,6 @@ fn prove_asks_ting_once_at_the_start() {
 }
 
 #[test]
-fn wide_reason_in_proof_and_plan() {
-    for plan in [false, true] {
-        for (start, placement, expected) in [
-            (Some((Fresh, NotReady(NotReady::Silent(10)))), None, Some("Ting did not answer within 10 s")),
-            (None, Some(TooOld("0.9".into())), Some("Ting 0.9 is too old")),
-            (None, None, None),
-        ] {
-            let mut repo = Repo::new();
-            repo.edit("a/src.py", "2");
-            repo.ting_fails = start;
-            repo.placement_error = placement;
-            let (report, result) = repo.prove("zut", None, plan, false);
-            result.unwrap();
-            assert_eq!(report.wide.as_deref(), expected, "plan={plan}");
-            assert_eq!(report.exit, 0, "{}", report.text());
-            if plan {
-                assert!(report.ran.is_empty());
-            } else if repo.placement_error.is_some() {
-                assert_eq!(ran(&report), ["py:a/test_one.py::test_one", "py:a/test_three.py::test_three"]);
-            }
-        }
-    }
-}
-
-#[test]
 fn proven_never_asks_ting() {
     let mut repo = Repo::new();
     repo.edit("a/src.py", "2");
@@ -89,6 +32,23 @@ fn proven_never_asks_ting() {
     for level in ["zut", "rit"] {
         repo.proven(level, None).1.unwrap();
     }
+}
+
+#[test]
+fn proven_does_not_add_zone_claims_to_a_root_failure() {
+    let mut repo = Repo::new();
+    repo.edit("a/src.py", "2");
+    repo.prove("rit", None, false, false).1.unwrap();
+    let test = "py:top/test_all.py::test_other";
+    cjin_store::Observations::save_runs(&repo.store, &[cjin_store::SavedRun {
+        test, key: "other", rows: &[], duration_ms: 1, platform: "",
+        outcome: "fail", output: "failure", caller: "", group: None,
+    }]).unwrap();
+    repo.ting_forbidden = true;
+    let (report, result) = repo.proven("rit", None);
+    result.unwrap();
+    assert_eq!(report.exit, 1, "{}", report.text());
+    assert!(report.findings.iter().any(|line| line.contains(test) && line.contains("stored fail for the code now")), "{}", report.text());
 }
 
 #[test]
@@ -175,118 +135,6 @@ fn placement_bound_keeps_the_attempt_fault() {
 }
 
 #[test]
-fn ting_restart_keeps_what_the_attempt_met() {
-    let mut failures = Vec::new();
-    for (name, failing, exit) in [("B1", false, 4), ("B2", true, 1)] {
-        let mut repo = Repo::new();
-        repo.edit("a/src.py", "2");
-        repo.edit("b/src.py", "2");
-        repo.base.insert("c/src.rs".into(), "1".into());
-        repo.edit("c/src.rs", "2");
-        repo.states.insert("c/test_c.py".into(), "1".into());
-        repo.base.insert("c/test_c.py".into(), "1".into());
-        repo.declared.push(("c/test_c.py".into(), "zut".into()));
-        repo.outcomes.insert("py:c/test_c.py::test_c".into(), "pass".into());
-        repo.roots.push("c/test_c.py".into());
-        repo.zones.push(("c".into(), vec!["c".into()]));
-        repo.faulting_once.push("py:b".into());
-        repo.notes.push(Note { kind: "unresolved".into(), detail: "a name".into() });
-        repo.placement_error = Some(TooOld("0.9".into()));
-        if failing {
-            repo.outcomes.insert("py:a/test_one.py::test_one".into(), "fail".into());
-        }
-        let (report, result) = repo.prove("zut", None, false, false);
-        let kept = report.faults.iter().any(|fault| fault.reason == "listing-timeout");
-        let refusal = report.refusal.as_deref().is_some_and(|line| line.contains("py:b: b listing"));
-        let uncovered = report.findings.iter().any(|line| line.contains("c/src.rs: no runner lists tests for it"));
-        let ting_finding = report.findings.iter().any(|line| {
-            line == "Ting cannot yet tell whether the change reaches a zone's public interface." || line.starts_with("Ting: ")
-        });
-        if result.is_err() || report.wide.is_none() || !kept || !refusal || !uncovered || ting_finding || report.exit != exit {
-            failures.push(format!("{name}: expected exit {exit}, got {}; fault kept={kept}; refusal {:?}; wide {:?}; findings {:?}; {result:?}; {}", report.exit, report.refusal, report.wide, report.findings, report.text()));
-        }
-    }
-    assert!(failures.is_empty(), "{}", failures.join("\n"));
-}
-
-#[test]
-fn not_ready_selects_the_whole_touched_zone() {
-    let pending = |why| Some((Fresh, NotReady(NotReady::NotYet(why))));
-    let mut failures = Vec::new();
-    for (failure, expected) in [
-        (pending(Building), "Ting is still building its index"),
-        (pending(Queued(3)), "Ting has the index queued at place 3"),
-        (pending(Silent(10)), "Ting did not answer within 10 s"),
-        (Some((Fresh, NotReady(NotReady::Failed("ccting status failed: invalid JSON".into())))), "Ting failed: ccting status failed: invalid JSON"),
-        (Some((Files, Other("invalid file list".into()))), "invalid file list"),
-        (Some((Reach("a/src.py"), NotReady(NotReady::Silent(60)))), "Ting did not answer within 60 s"),
-        (Some((Fresh, NotReady(NotReady::Incomplete("3 files unparsed".into())))), "Ting's index is incomplete: 3 files unparsed"),
-        (Some((Files, NotReady(NotReady::CutShort("grep limit".into())))), "Ting cut its answer short: grep limit"),
-        (Some((Reach("a/src.py"), NotReady(NotReady::Incomplete("partial".into())))), "Ting's index is incomplete: partial"),
-        (None, "Ting cut its answer short: every try saw a write"),
-    ] {
-        let mut repo = Repo::new();
-        repo.edit("a/src.py", "2");
-        repo.ting_fails = failure;
-        if repo.ting_fails.is_none() {
-            repo.notes.push(Note { kind: "cut-short".into(), detail: "every try saw a write".into() });
-        }
-        let (report, result) = repo.prove("zut", None, false, false);
-        let token = format!("full set, Ting not used: {expected}");
-        let text = report.text();
-        let size = report.size.as_deref().unwrap_or_default();
-        if result.is_err() || report.exit != 0 || report.wide.as_deref() != Some(expected)
-            || ran(&report) != ["py:a/test_one.py::test_one", "py:a/test_three.py::test_three"]
-            || !size.contains(&token) || size.contains("a/src.py") || !text.lines().last().unwrap_or_default().contains(&token)
-            || text.contains("ccting sync") || text.contains("public interface") {
-            failures.push(format!("{expected}: {result:?} {text}"));
-        }
-    }
-    assert!(failures.is_empty(), "{}", failures.join("\n"));
-}
-
-#[test]
-fn unreadable_status_at_every_call_goes_wide() {
-    let reason = "Ting failed: unrecognised status: {}";
-    let mut repo = Repo::new();
-    repo.edit("a/src.py", "2");
-    let error = NotReady(NotReady::Failed("unrecognised status: {}".into()));
-    repo.ting_fails = Some((Every, error.clone()));
-    repo.placement_error = Some(error);
-    let (report, result) = repo.prove("zut", None, false, false);
-    let size = report.size.clone().unwrap_or_default();
-    assert!(result.is_ok(), "{result:?} {}", report.text());
-    assert_ne!(report.exit, 4, "{}", report.text());
-    assert_eq!(report.exit, 0, "{}", report.text());
-    assert_eq!(report.wide.as_deref(), Some(reason));
-    assert!(size.contains(&format!("full set, Ting not used: {reason}")), "{size}");
-    assert_eq!(ran(&report), ["py:a/test_one.py::test_one", "py:a/test_three.py::test_three"]);
-}
-
-#[test]
-fn later_failure_replaces_all_picks_in_proof_and_plan() {
-    for plan in [false, true] {
-        let mut repo = Repo::new();
-        repo.edit("a/src.py", "2");
-        repo.edit("b/src.py", "2");
-        repo.ting_fails = Some((Reach("b/src.py"), Other("bad reach".into())));
-        let (report, result) = repo.prove("zut", None, plan, false);
-        result.unwrap();
-        assert_eq!(report.exit, 0, "{}", report.text());
-        let token = "full set, Ting not used: bad reach";
-        assert!(report.size.as_ref().unwrap().contains(token));
-        assert!(report.text().lines().last().unwrap().contains(token));
-        if plan {
-            assert!(report.ran.is_empty());
-            assert_eq!(report.planned, ["zone:a zut: every test (full set, Ting not used: bad reach)",
-                "zone:b zut: every test (full set, Ting not used: bad reach)"]);
-        } else {
-            assert_eq!(ran(&report), ["py:a/test_one.py::test_one", "py:a/test_three.py::test_three", "py:b/test_b.py::test_b"]);
-        }
-    }
-}
-
-#[test]
 fn wide_zut_skips_untouched_zone_declarations() {
     let mut repo = Repo::new();
     repo.edit("a/src.py", "2");
@@ -352,10 +200,10 @@ fn wide_results_hold_on_the_zone_hash() {
 fn repository_test_covers_even_the_untouched_zone() {
     let mut repo = Repo::new();
     repo.edit("a/src.py", "2");
-    repo.ting_fails = Some((Passage, Other("unknown route".into())));
+    repo.ting_fails = Some((Fresh, NotReady(NotReady::Missing)));
     let (report, result) = repo.prove("rit", None, false, false);
     result.unwrap();
-    assert_eq!(report.wide.as_deref(), Some("unknown route"));
+    assert_eq!(report.wide.as_deref(), Some("full set, Ting not installed"));
     assert!(ran(&report).contains(&"py:a/test_three.py::test_three".into()));
     let top = report.ran.iter().find(|test| test.case.id == "py:top/test_all.py::test_all").unwrap();
     let zones: Vec<_> = top.rows.iter().filter(|r| r.kind == cjin_rows::NODE).map(|r| r.name.as_str()).collect();

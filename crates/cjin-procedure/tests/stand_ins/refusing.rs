@@ -6,19 +6,33 @@ use store_memory::Memory;
 
 pub struct Refusing<'a>(pub &'a Memory, pub &'a Option<String>, pub &'a std::sync::Mutex<Vec<String>>, pub &'a Option<String>, pub &'a Option<String>,
     pub &'a Option<(&'static str, String)>, pub &'a Option<String>, pub std::sync::Mutex<Option<String>>, pub std::sync::Mutex<bool>, pub &'a [String],
-    pub &'a Option<String>);
+    pub &'a Option<String>, pub &'a super::ReadWindow);
 
 impl Refusing<'_> {
     fn check(&self, method: &str) -> Result<(), String> {
         let mut latched = self.7.lock().unwrap();
-        if let Some(reason) = latched.as_ref().or(self.4.as_ref()) {
-            return Err(Unusable::new(reason).to_string());
+        if self.11.recovers.is_some() && !self.11.opened.load(std::sync::atomic::Ordering::SeqCst) {
+            return Err(Unusable::new("read budget passed").to_string());
         }
+        fault(&latched, self.4)?;
         if let Some((_, reason)) = self.5.as_ref().filter(|(target, _)| *target == method) {
+            if self.11.calls_before_failure.fetch_update(
+                std::sync::atomic::Ordering::SeqCst, std::sync::atomic::Ordering::SeqCst, |n| n.checked_sub(1),
+            ).is_ok() {
+                return Ok(());
+            }
+            self.11.failure_seen.store(true, std::sync::atomic::Ordering::SeqCst);
             *latched = Some(reason.clone());
             return Err(Unusable::new(reason).to_string());
         }
         Ok(())
+    }
+}
+
+fn fault(latched: &Option<String>, unusable: &Option<String>) -> Result<(), String> {
+    match latched.as_ref().or(unusable.as_ref()) {
+        Some(reason) => Err(Unusable::new(reason).to_string()),
+        None => Ok(()),
     }
 }
 
@@ -114,12 +128,16 @@ impl Observations for Refusing<'_> {
         self.0.output_for(id)
     }
     fn save_runs(&self, runs: &[SavedRun]) -> Result<Vec<String>, String> {
-        check_unusable!(self);
+        check_unusable!(self, "save_runs");
         self.0.save_runs(runs)
     }
-    fn forget_test(&self, test: &str, keys: &[String]) -> Result<usize, String> {
+    fn save_runs_replacing(&self, runs: &[SavedRun], replaced: &[(String, Vec<String>)], kept: &[String]) -> Result<Vec<String>, String> {
+        check_unusable!(self, "save_runs_replacing");
+        self.0.save_runs_replacing(runs, replaced, kept)
+    }
+    fn forget_test(&self, test: &str, keys: &[String], because: Option<&str>) -> Result<usize, String> {
         check_unusable!(self);
-        self.0.forget_test(test, keys)
+        self.0.forget_test(test, keys, because)
     }
 }
 
@@ -175,6 +193,21 @@ impl Inventories for Refusing<'_> {
 }
 
 impl History for Refusing<'_> {
+    fn read_budget_passed(&self) -> bool {
+        self.11.recovers.is_some() && !self.11.opened.load(std::sync::atomic::Ordering::SeqCst)
+    }
+    fn read_window(&self, total: std::time::Duration) -> bool {
+        self.11.totals.lock().unwrap().push(total);
+        let opens = self.11.recovers.unwrap_or(false);
+        if opens { self.11.opened.store(true, std::sync::atomic::Ordering::SeqCst); }
+        opens
+    }
+    fn prune_after_stop(&self, _: &Prune) -> Result<(), String> {
+        if self.11.recovers.is_none() { return Err("prune_after_stop: this store does not prune".into()); }
+        fault(&self.7.lock().unwrap(), self.4)?;
+        self.11.prunes.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        Ok(())
+    }
     fn pending_of(&self, tests: &[String]) -> Result<PendingTests, String> {
         check_unusable!(self);
         if let Some(error) = self.3 { return Err(error.clone()); }
@@ -215,9 +248,5 @@ impl History for Refusing<'_> {
     fn prune_all(&self, prune: &Prune) -> Result<Pruned, String> {
         check_unusable!(self, "prune_all");
         self.0.prune_all(prune)
-    }
-    fn prune_after_stop(&self, prune: &Prune) -> Result<(), String> {
-        check_unusable!(self, "prune_after_stop");
-        self.0.prune_after_stop(prune)
     }
 }

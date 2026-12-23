@@ -5,6 +5,10 @@ pub struct ToolFault {
     pub paths: Vec<String>,
 }
 
+pub const STORE_NOT_READY: &str = "store-not-ready";
+pub const STORE_NOT_READY_NOT_KEPT: &str = "store not ready, results not kept: ";
+pub const STORE_NOT_READY_NOTHING_RUN: &str = "store not ready, nothing run: ";
+
 impl ToolFault {
     pub fn new(reason: impl Into<String>, slower_path: impl Into<String>) -> Self {
         Self { reason: reason.into(), slower_path: slower_path.into(), paths: Vec::new() }
@@ -24,6 +28,18 @@ impl ToolFault {
 
     pub fn error(&self, cause: &str) -> String {
         format!("4:{cause}\n{}", self.line())
+    }
+
+    pub fn cause(text: &str) -> Option<String> {
+        let mut lines = text.lines();
+        lines.next_back()?;
+        let first = lines.next()?;
+        let mut cause = first.strip_prefix("4:").unwrap_or(first).to_owned();
+        for line in lines {
+            cause.push('\n');
+            cause.push_str(line);
+        }
+        Some(cause)
     }
 
     pub fn from_text(text: &str) -> Option<Self> {

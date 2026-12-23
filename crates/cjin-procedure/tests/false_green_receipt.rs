@@ -143,6 +143,95 @@ fn a_new_undeclared_test_file_ting_did_not_guess_is_picked_at_its_levels() {
     }
 }
 
+fn no_zone_repo() -> Repo {
+    let mut repo = Repo::new();
+    repo.levels = Some(vec!["zut".into(), "zit".into()]);
+    repo.edit("a/src.py", "2");
+    repo.texts.insert("top/check_new.py".into(), "import top\n".into());
+    repo.states.insert("top/check_new.py".into(), "1".into());
+    repo.outcomes.insert("py:top/check_new.py::check_new".into(), "pass".into());
+    repo
+}
+
+macro_rules! feedback_listing_failures {
+    ($($name:ident: $field:ident),+ $(,)?) => {
+        $(#[test]
+        fn $name() {
+            let mut repo = no_zone_repo();
+            repo.$field = vec!["py:top/check_new.py".into()];
+            let (report, proved) = repo.prove("zit", None, false, false);
+            assert!(proved.is_ok(), "{proved:?} {}", report.text());
+            assert_eq!(report.exit, 0, "{}", report.text());
+            assert!(report.refusal.is_none(), "{}", report.text());
+            for level in ["zut", "zit"] {
+                assert!(repo.store.latest_receipt("zone:a", level).unwrap().is_some(), "{}", report.text());
+            }
+            assert_eq!(report.findings.iter().filter(|line| line.contains("py:top/check_new.py")).count(), 1, "{}", report.text());
+        })+
+    };
+}
+
+feedback_listing_failures! {
+    faulting_feedback_listing_does_not_change_the_proof: faulting,
+    fatal_feedback_listing_does_not_change_the_proof: broken,
+}
+
+#[test]
+fn a_no_zone_test_with_an_unlisted_level_is_named_and_left_out() {
+    let mut repo = no_zone_repo();
+    repo.texts.insert("top/check_new.py".into(), "# codechi:test unit\nimport top\n".into());
+    let (report, proved) = repo.prove("zit", None, false, false);
+    assert!(proved.is_ok(), "{proved:?} {}", report.text());
+    let findings: Vec<_> = report.findings.iter().filter(|line| line.contains("top/check_new.py")).collect();
+    assert_eq!(findings.len(), 1, "{}", report.text());
+    assert!(findings[0].contains("declares level unit, which jin.toml does not list"), "{}", report.text());
+    assert!(findings[0].contains("paths = [..., \"top/check_new.py\"]"), "{}", report.text());
+    assert_eq!(report.findings.iter().filter(|line| line.starts_with("1 test file was left out")).count(), 1, "{}", report.text());
+    assert!(!ran(&report).iter().any(|id| id == "py:top/check_new.py::check_new"), "{}", report.text());
+    assert_eq!(report.exit, 0, "{}", report.text());
+}
+
+#[test]
+fn two_no_zone_undeclared_tests_are_counted_in_one_plural_line() {
+    let mut repo = no_zone_repo();
+    repo.texts.insert("top/check_other.py".into(), "import top\n".into());
+    repo.states.insert("top/check_other.py".into(), "1".into());
+    repo.outcomes.insert("py:top/check_other.py::check_other".into(), "pass".into());
+    let (report, proved) = repo.prove("zit", None, false, false);
+    assert!(proved.is_ok(), "{proved:?} {}", report.text());
+    for file in ["top/check_new.py", "top/check_other.py"] {
+        assert_eq!(report.findings.iter().filter(|line| line.contains(file)).count(), 1, "{}", report.text());
+    }
+    assert_eq!(report.findings.iter().filter(|line| line.starts_with("2 test files were left out")).count(), 1, "{}", report.text());
+    assert_eq!(report.exit, 0, "{}", report.text());
+}
+
+#[test]
+fn untouched_no_zone_cargo_test_is_outside_scope() {
+    let mut repo = Repo::new();
+    repo.levels = Some(vec!["zut".into(), "zit".into()]);
+    repo.cargo_roots = vec!["a".into(), "top".into()];
+    repo.edit("a/src.py", "2");
+    for (id, file) in [
+        ("rs:top/test/new_check::works", "top/tests/new_check.rs"),
+        ("rs:top/test/old_check::works", "top/tests/old_check.rs"),
+    ] {
+        repo.outcomes.insert(id.into(), "pass".into());
+        repo.inline.insert(id.into(), file.into());
+        repo.states.insert(file.into(), "1".into());
+        repo.texts.insert(file.into(), "#[test] fn works() {}\n".into());
+    }
+    repo.base.insert("top/tests/old_check.rs".into(), "1".into());
+    let (report, proved) = repo.prove("zit", None, false, false);
+    assert!(proved.is_ok(), "{proved:?} {}", report.text());
+    let findings: Vec<_> = report.findings.iter().filter(|line| line.contains("top/tests/new_check.rs")).collect();
+    assert_eq!(findings.len(), 1, "{}", report.text());
+    assert!(findings[0].contains("paths = [..., \"top/tests/new_check.rs\"]"), "{}", report.text());
+    assert!(!report.findings.iter().any(|line| line.contains("declare no level; the change does not reach them")), "{}", report.text());
+    assert!(!report.findings.iter().any(|line| line.contains("top/tests/old_check.rs")), "{}", report.text());
+    assert_eq!(report.exit, 0, "{}", report.text());
+}
+
 #[test]
 fn an_undeclared_test_in_no_zone_with_no_level_above_the_zones_is_named_and_left_out() {
     let mut repo = Repo::new();

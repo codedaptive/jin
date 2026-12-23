@@ -55,10 +55,10 @@ fn unplaced_test_runs_when_ting_is_not_ready() {
     repo.ting_fails = Some((stand_ins::Question::Fresh, cjin_ting::TingError::NotReady(
         cjin_ting::NotReady::Incomplete("3 files unparsed".into()),
     )));
-    let (report, proved) = repo.prove("zut", None, false, false);
+    let (report, proved) = repo.prove("zut", None, false, true);
     proved.unwrap();
-    assert!(report.wide.is_some(), "{}", report.text());
-    assert_eq!(ran(&report), ["py:a/::lost", "py:a/test_one.py::test_one", "py:a/test_three.py::test_three"], "{}", report.text());
+    assert!(report.wide.is_none(), "{}", report.text());
+    assert_eq!(ran(&report), ["py:a/::lost", "py:a/test_one.py::test_one", "py:a/test_three.py::test_three", "py:b/test_b.py::test_b"], "{}", report.text());
     assert!(!report.findings.iter().any(|line| line.contains("left out") || line.contains("cannot be told")), "{}", report.text());
     assert_eq!(report.exit, 0, "{}", report.text());
 }

@@ -1,6 +1,7 @@
 mod build_reads;
 mod history;
 mod inventories;
+mod latch_kind;
 #[path = "missing_store.rs"]
 mod store;
 mod observations;

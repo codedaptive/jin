@@ -14,7 +14,7 @@ impl Run<'_> {
             }
         }
         if !self.decided.is_empty() {
-            report.size = Some(self.plan_size()?);
+            report.size = Some(self.plan_size(report)?);
         }
         Ok(())
     }

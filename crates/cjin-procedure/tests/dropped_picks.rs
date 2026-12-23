@@ -235,10 +235,12 @@ fn r8_stored_listing_file_of_error_is_a_fault() {
     let internal = "file_of fault for r8\ntool fault: internal; slower path: the tests run by their own tool, without Jin";
     let deadline = cjin_runner::stopped_text("cargo metadata", std::time::Duration::from_secs(360), false, "listing-timeout");
     let bound = cjin_runner::stopped_text("cargo metadata", std::time::Duration::from_secs(360), true, "listing-timeout");
+    let test_bound = cjin_runner::stopped_at_bound("py:a/test_one.py::test_one", std::time::Duration::from_secs(1));
     for (given, expected) in [
         ("file_of fault for r8".to_string(), format!("4:{internal}")),
         (deadline.clone(), deadline),
         (bound.clone(), bound),
+        (test_bound.clone(), test_bound),
     ] {
         repo.file_of_error = Some(given.clone());
         let (report, proved) = repo.prove("zut", Some("a"), false, false);

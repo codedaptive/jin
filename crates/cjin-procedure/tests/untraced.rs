@@ -62,7 +62,7 @@ fn untraced_slower_path_survives_a_placement_restart() {
     repo.placement_error = Some(cjin_ting::TingError::TooOld("0.9".into()));
     let (report, result) = repo.prove_on_clock(&AtomicU64::new(29));
     result.unwrap();
-    assert!(report.wide.is_some());
+    assert!(report.wide.is_none());
     assert!(report.slower_paths.contains(&SlowerPath {
         reason: SlowerReason::Untraced, met: Duration::from_secs(29),
     }));

@@ -221,9 +221,14 @@ fn stale_names_under_a_left_out_folder() {
         repo.notes.push(cjin_ting::Note { kind: "stale".into(), detail: detail.into() });
         repo.edit("a/src.py", "2");
         let (report, proved) = repo.prove("zut", Some("a"), false, false);
-        proved.unwrap();
-        assert_eq!(report.exit, 0, "{}", report.text());
-        assert_eq!(report.wide.as_deref(), expected, "{detail}");
+        if let Some(reason) = expected {
+            assert_eq!(proved.err(), Some(format!("4:Ting not ready, nothing run: {reason}\ntool fault: ting-not-ready; slower path: The same command once Ting is ready")));
+            assert!(report.ran.is_empty(), "{}", report.text());
+        } else {
+            proved.unwrap();
+            assert_eq!(report.exit, 0, "{}", report.text());
+            assert!(report.wide.is_none());
+        }
     }
 }
 
@@ -237,14 +242,14 @@ macro_rules! stale_cases {
             repo.notes = vec![cjin_ting::Note { kind: "stale".into(), detail: $note.into() }];
             repo.edit("a/src.py", "2");
             let (report, proved) = repo.prove("zut", Some("a"), false, false);
-            assert!(proved.is_ok(), "{proved:?} {}", report.text());
-            assert_eq!(report.exit, 0, "{}", report.text());
-            assert!(!report.text().contains("ccting sync"), "{}", report.text());
-            if let Some(reason) = $wide {
-                assert_eq!(report.wide.as_deref(), Some(reason));
-                assert_eq!(ran(&report), ["py:a/test_one.py::test_one", "py:a/test_three.py::test_three"], "{}", report.text());
+            let expected: Option<&str> = $wide;
+            if let Some(reason) = expected {
+                assert_eq!(proved.err(), Some(format!("4:Ting not ready, nothing run: {reason}\ntool fault: ting-not-ready; slower path: The same command once Ting is ready")));
+                assert!(report.ran.is_empty(), "{}", report.text());
             } else {
-                assert_eq!(report.wide, None);
+                assert!(proved.is_ok(), "{proved:?} {}", report.text());
+                assert_eq!(report.exit, 0, "{}", report.text());
+                assert!(report.wide.is_none());
                 assert_eq!(ran(&report), ["py:a/test_one.py::test_one"], "{}", report.text());
             }
         })+
@@ -268,8 +273,14 @@ macro_rules! listing_stale_cases {
             repo.edit("a/test_three.py", "2");
             repo.edit("a/src.py", "2");
             let (report, proved) = repo.prove("zut", Some("a"), false, false);
-            assert!(proved.is_ok(), "{proved:?} {}", report.text());
-            assert_eq!(report.wide.as_deref(), $wide, "{}", report.text());
+            let expected: Option<&str> = $wide;
+            if let Some(reason) = expected {
+                assert_eq!(proved.err(), Some(format!("4:Ting not ready, nothing run: {reason}\ntool fault: ting-not-ready; slower path: The same command once Ting is ready")));
+                assert!(report.ran.is_empty(), "{}", report.text());
+            } else {
+                assert!(proved.is_ok(), "{proved:?} {}", report.text());
+                assert!(report.wide.is_none(), "{}", report.text());
+            }
         })+
     };
 }

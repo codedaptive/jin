@@ -31,6 +31,7 @@ fn an_unlistable_root_leaves_its_node_without_a_receipt() {
     let (again, result) = repo.prove("zut", Some("a"), false, false);
     result.unwrap();
     assert_eq!(report.exit, 1, "{}; writes: {writes:?}", report.text());
+    assert!(report.total_unknown, "{}", report.text());
     assert!(!writes.iter().any(|write| write.starts_with("save_receipt")), "{writes:?}");
     assert!(again.receipts.is_empty(), "{}", again.text());
     assert!(!again.findings.iter().any(|finding| finding.contains("holds; receipt")), "{}", again.text());

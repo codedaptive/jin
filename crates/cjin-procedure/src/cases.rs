@@ -2,7 +2,7 @@ use crate::{listed_as, undeclared_test_file};
 use crate::prove::Run;
 use crate::scope::{within, Scope};
 use crate::select::Selection;
-use cjin_cases::{RunnerConfig, TestCase, TestKind, TestRoot};
+use cjin_cases::{RunnerConfig, TestCase, TestKind};
 use cjin_nodes::ROOT;
 use cjin_report::Report;
 use cjin_rows::Row;
@@ -37,45 +37,28 @@ impl Listed {
 }
 
 impl Run<'_> {
-    fn feedback_targets(&self, files: &BTreeSet<String>) -> BTreeMap<String, BTreeSet<String>> {
-        let mut wanted = BTreeMap::<String, BTreeSet<String>>::new();
-        for runner in &self.world.config.runners {
-            for file in files.iter().filter(|file| runner.lists(file)) {
-                let targets = wanted.entry(runner.name.clone()).or_default();
-                if matches!(runner.kind.as_str(), "pytest" | "swift") {
-                    targets.insert(file.clone());
-                } else {
-                    targets.extend(runner.roots.iter().filter(|root| cjin_cases::path_within(&root.path, file))
-                        .map(|root| root.path.clone()));
-                }
-            }
-        }
-        wanted
-    }
-
     pub(crate) fn list(&mut self, selections: &[(String, String, &Selection)], report: &mut Report) -> Result<(), String> {
-        let without_level = self.scope.without_level(self.world, self.ask)?;
-        let mut wanted = self.feedback_targets(&without_level);
+        let world = self.world;
+        let (without_level, mut feedback) = self.feedback_wanted()?;
+        let mut wanted = BTreeMap::<String, BTreeSet<String>>::new();
         let mut wants: BTreeMap<(String, String), BTreeSet<String>> = BTreeMap::new();
         for (id, level, picked) in selections {
             for (runner, _, target) in self.needed(id, picked)? {
                 wants.entry((id.clone(), level.clone())).or_default().insert(format!("{runner}:{target}"));
+                if let Some(roots) = feedback.get_mut(&runner) {
+                    roots.remove(&target);
+                }
                 wanted.entry(runner).or_default().insert(target);
             }
         }
         for (key, sources) in wants {
             self.wants.entry(key).or_default().extend(sources);
         }
-        let configs: Vec<RunnerConfig> = self.world.config.runners.iter().filter_map(|runner| {
-            let roots: Vec<TestRoot> = wanted.get(&runner.name).into_iter().flatten()
-                .filter(|root| !self.listed.contains_key(&format!("{}:{root}", runner.name)))
-                .map(|root| TestRoot::from(root.as_str())).collect();
-            (!roots.is_empty()).then(|| RunnerConfig { roots, ..runner.clone() })
-        }).collect();
-        if configs.is_empty() {
+        let configs = self.unlisted_configs(&wanted);
+        let feedback_configs = self.unlisted_configs(&feedback);
+        if configs.is_empty() && feedback_configs.is_empty() {
             return Ok(());
         }
-        let world = self.world;
         let runners = world.runners;
         let current = |row: &Row| world.rows.current(row);
         let picked = |test: &str| {
@@ -86,9 +69,13 @@ impl Run<'_> {
                 })
             })
         };
-        let (mut tests, _, ignored, refused) = cjin_discovery::discover_picked(
-            &configs, &|kind| runners.runner(kind), &|roots| runners.prebuild(roots), &current, world.store, &picked,
-        )?;
+        let (mut tests, _, ignored, refused) = if configs.is_empty() {
+            (Vec::new(), Vec::new(), Vec::new(), cjin_discovery::Refused::default())
+        } else {
+            cjin_discovery::discover_picked(
+                &configs, &|kind| runners.runner(kind), &|roots| runners.prebuild(roots), &current, world.store, &picked,
+            )?
+        };
         if !refused.tracer_faulted.is_empty() {
             report.add_slower_path(cjin_report::SlowerReason::Untraced, self.bound.now());
         }
@@ -128,6 +115,7 @@ impl Run<'_> {
         if let Some((_, stop)) = stopped {
             return Err(gone.unwrap_or(stop));
         }
+        tests.extend(self.list_feedback(&feedback_configs, report));
         self.ignored.extend(ignored.iter().cloned());
         if self.ask.include_ignored {
             tests.extend(ignored.iter().filter_map(|test| configs.iter().find_map(|runner| TestCase::parse(test, runner))));
@@ -165,7 +153,7 @@ impl Run<'_> {
                 FileKind::Product
             };
             let path = id_path(&case);
-            let listed_in = configs.iter().filter(|c| c.name == config.name).flat_map(|c| c.roots.iter().map(|r| &r.path))
+            let listed_in = configs.iter().chain(&feedback_configs).filter(|c| c.name == config.name).flat_map(|c| c.roots.iter().map(|r| &r.path))
                 .filter(|target| within(std::slice::from_ref(*target), &path) || path.ends_with('/') && within(&[path.trim_end_matches('/').to_string()], target))
                 .max_by_key(|target| target.len()).cloned();
             let Some(target) = listed_in else { continue };
@@ -179,33 +167,9 @@ impl Run<'_> {
                 unplaced.len(), unplaced.into_iter().collect::<Vec<_>>().join(", ")
             ));
         }
-        self.note_without_level(&undeclared, &without_level, report);
-        let quiet = undeclared.iter().filter(|f| self.scope.admits(f, None) && !self.scope.touches(f)).count();
-        self.scope.undeclared.extend(undeclared);
-        if quiet > 0 {
-            report.findings.push(format!("{quiet} test files declare no level; the change does not reach them."));
-        }
+        self.note_undeclared(undeclared, &without_level, report);
         report.findings.extend(self.empty_declared());
         Ok(())
-    }
-
-    fn note_without_level(&mut self, listed: &BTreeSet<String>, candidates: &BTreeSet<String>, report: &mut Report) {
-        let mut count = 0;
-        for file in listed.intersection(candidates) {
-            if !self.named.insert(file.clone()) {
-                continue;
-            }
-            count += 1;
-            report.findings.push(format!("{file} declares no level and lies in no zone, and jin.toml's levels have no level \
-                above the zones, so it has no level to run at and is left out. Fix one of two ways: add its path to the zone \
-                whose code it tests (paths = [..., {file:?}] in that [[zone]] of jin.toml), or add a level above the zones \
-                to jin.toml's levels."));
-        }
-        match count {
-            0 => {}
-            1 => report.findings.push("1 test file was left out: it declares no level and has no level to run at.".into()),
-            n => report.findings.push(format!("{n} test files were left out: they declare no level and have no level to run at.")),
-        }
     }
 
     pub(crate) fn needed(&self, id: &str, picked: &Selection) -> Result<Vec<(String, String, String)>, String> {

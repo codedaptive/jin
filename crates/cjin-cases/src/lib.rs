@@ -29,7 +29,8 @@ mod zone_config;
 pub use self::{
     duration::duration, limits::Limits, listing_settings::listing_settings,
     normal_path::{normal_path, path_join, path_within}, test_module::is_test_module_file,
-    test_root::TestRoot, tool_fault::ToolFault, zone_config::ZoneConfig,
+    test_root::TestRoot, tool_fault::{ToolFault, STORE_NOT_READY, STORE_NOT_READY_NOTHING_RUN, STORE_NOT_READY_NOT_KEPT},
+    zone_config::ZoneConfig,
 };
 
 /// A runner: `kind` is `pytest`, `cargo` or `swift`; `roots` are the folders it discovers tests in (for cargo, each a
