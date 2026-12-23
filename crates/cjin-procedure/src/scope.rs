@@ -23,9 +23,7 @@ pub(crate) struct Changed {
 }
 
 pub(crate) struct Scope {
-    pub wide: Option<String>,
-    pub wide_store: bool,
-    pub wide_ting: Option<String>,
+    pub no_ting: bool,
     pub tree: Tree,
     pub states: FileStates,
     pub left_out: BTreeSet<String>,
@@ -49,20 +47,12 @@ pub(crate) struct Scope {
 }
 
 impl Scope {
-    pub(crate) fn open(
-        world: &World, ask: &Ask, wide: Option<String>, store: bool, ting: Option<String>, findings: &mut Vec<String>,
-    ) -> Result<Scope, String> {
-        let query_ting = wide.is_none();
-        Self::build(world, ask, wide, store, ting, query_ting, findings)
-    }
-
     pub(crate) fn for_receipts(world: &World, ask: &Ask) -> Result<Scope, String> {
-        Self::build(world, ask, None, false, None, false, &mut Vec::new())
+        Self::open(world, ask, false, false, &mut Vec::new())
     }
 
-    fn build(
-        world: &World, ask: &Ask, wide: Option<String>, wide_store: bool, wide_ting: Option<String>,
-        query_ting: bool, findings: &mut Vec<String>,
+    pub(crate) fn open(
+        world: &World, ask: &Ask, no_ting: bool, query_ting: bool, findings: &mut Vec<String>,
     ) -> Result<Scope, String> {
         let levels = &world.config.levels;
         let at = levels.iter().position(|word| *word == ask.level).ok_or_else(|| {
@@ -108,7 +98,7 @@ impl Scope {
         let test_paths = (!query_ting).then(|| files.into_iter()
             .filter(|file| world.config.runners.iter().any(|runner| runner.lists(file))).collect());
         let mut scope = Scope {
-            wide, wide_store, wide_ting, left_out, tracked, left_out_folders,
+            no_ting, left_out, tracked, left_out_folders,
             tree, states, zone_levels, repo_levels, zones: Vec::new(), root: false, changed: BTreeMap::new(),
             unread: BTreeMap::new(), undeclared: BTreeSet::new(),
             declared: BTreeMap::new(), guessed: BTreeSet::new(), reach: BTreeMap::new(), moved: BTreeSet::new(),
@@ -231,18 +221,6 @@ impl Scope {
         touched
     }
 
-    pub(crate) fn without_level(&self, world: &World, ask: &Ask) -> Result<BTreeSet<String>, String> {
-        if ask.zone.is_some() || !cjin_nodes::undeclared_levels(&self.tree, None).is_empty() {
-            return Ok(BTreeSet::new());
-        }
-        let states = self.tree.unzoned().into_iter()
-            .filter(|file| self.touches(file) && !self.left_out.contains(*file))
-            .filter(|file| world.config.runners.iter().any(|runner| runner.lists(file)))
-            .map(|file| (file.to_string(), self.states.file(file).to_string())).collect();
-        Ok(current_declared(world, &states)?.into_iter()
-            .filter_map(|(file, level)| (level == Declared::Undeclared).then_some(file)).collect())
-    }
-
     pub(crate) fn touches(&self, file: &str) -> bool {
         self.reach.values().any(|reach| reach.tests.contains_key(file)) || self.moved.contains(file)
             || self.changed.values().any(|c| c.files.iter().any(|f| f == file))
@@ -309,12 +287,15 @@ impl Scope {
         if let Some(reason) = reach.not_ready(&self.left_out) {
             return Err(format!("{TING}{reason}"));
         }
+        if !reach.complete && reach.notes.is_empty() {
+            return Err(format!("{TING}{}", cjin_ting::NotReady::Incomplete("its answer was not complete".into())));
+        }
         Ok(reach)
     }
 
     pub(crate) fn reach_of(&self, world: &World, file: &str) -> Result<std::cell::Ref<'_, BTreeSet<String>>, String> {
         if !self.per_file.borrow().contains_key(file) {
-            let tests = if self.wide.is_some() {
+            let tests = if self.no_ting {
                 let zone = self.zone_of(file);
                 self.declared.iter().filter(|(test, level)| {
                     self.tree.tier_of(level) == Some(self.tree.root().tier) || zone.is_some() && self.zone_of(test) == zone
@@ -338,7 +319,7 @@ impl Scope {
     }
 
     pub(crate) fn zone_reach(&self, world: &World, zone: &str) -> Result<BTreeMap<String, bool>, String> {
-        if self.wide.is_some() {
+        if self.no_ting {
             return Ok(BTreeMap::new());
         }
         if let Some(reached) = self.whole_zone.borrow().get(zone) {

@@ -28,6 +28,10 @@ fn refused_receipt(report: &mut Report, id: &str, level: &str, why: &str) -> Ste
     Step::Blocked(format!("{level} did not hold in {id} (its receipt was refused: {why})"))
 }
 
+fn not_kept(level: &str, id: &str, reason: &str) -> Step {
+    Step::Blocked(format!("{level} has no receipt in {id}: {}{reason}", cjin_cases::STORE_NOT_READY_NOT_KEPT))
+}
+
 impl Run<'_> {
     pub(crate) fn level(&mut self, id: &str, level: &str, children: Vec<String>, report: &mut Report) -> Result<Step, String> {
         let key = (id.to_string(), level.to_string());
@@ -57,6 +61,9 @@ impl Run<'_> {
         report.left_out.extend(stored.left_out.iter().map(|(case, path)| (case.id.clone(), path.clone())));
         let answered_before = report.answered.len();
         report.answered.extend(stored.answered.iter().chain(&stored.spared).cloned());
+        if self.proved.launched == 0 {
+            crate::store_ready::store_ready(self.missing)?;
+        }
         let read = self.run_files(&stored.to_run, &stored.estimates, stored.candidates.clone(), &stored.claims, report);
         report.first_stop(answered_before, ran);
         let read = read?;
@@ -104,8 +111,8 @@ impl Run<'_> {
         if self.no_receipt.contains(&key) || !stored.left_out.is_empty() || !taken.is_empty() {
             return Ok(Step::Blocked(format!("{level} has no receipt in {id}: this folder does not hold the inputs of tests it left out")));
         }
-        if self.missing.unusable() {
-            return Ok(Step::Holds(String::new()));
+        if let Some(reason) = self.missing.unusable_reason() {
+            return Ok(not_kept(level, id, &reason));
         }
         let mut dropped = stored.dropped;
         let skipped = results.iter().filter(|t| t.outcome == "skipped").count();
@@ -119,7 +126,7 @@ impl Run<'_> {
             untold: self.listed.values().flatten().filter(|l| l.kind == FileKind::Untold).map(|l| l.case.id.clone()).collect(),
             full: picked.all.is_some() && left_out + skipped == 0, left_out: left_out + skipped };
         match write(self, id, level, &changed, held, &files)? {
-            Ok(rid) if rid.is_empty() => Ok(Step::Holds(rid)),
+            Ok(rid) if rid.is_empty() => Ok(self.missing.unusable_reason().map_or(Step::Holds(rid), |reason| not_kept(level, id, &reason))),
             Ok(rid) => {
                 let receipt = world.store.receipt(&rid).map_err(|e| format!("4:{e}"))?;
                 let count = receipt.as_ref().map_or(0, |r| r.tests.len());

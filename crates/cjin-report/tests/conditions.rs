@@ -306,11 +306,8 @@ fn r68_a_plan_report_ends_without_a_count_it_does_not_know() {
 
 #[test]
 fn wide_reason_in_text_and_json() {
-    let report = Report { wide: Some("index pending".into()), ..Report::default() };
-    for (output, token) in [
-        (report.text(), "full set, Ting not used: index pending. exit 0"),
-        (report.json(), r#""wide":"index pending""#),
-    ] {
-        assert!(output.contains(token), "{output}");
-    }
+    let report = Report { wide: Some("full set, Ting not installed".into()), ..Report::default() };
+    assert_eq!(report.text(), "0 tests: 0 answered, 0 ran, 0 remaining. full set, Ting not installed. exit 0");
+    let json: serde_json::Value = serde_json::from_str(&report.json()).unwrap();
+    assert_eq!(json["wide"], "full set, Ting not installed");
 }

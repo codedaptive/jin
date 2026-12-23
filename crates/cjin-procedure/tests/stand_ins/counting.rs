@@ -78,7 +78,7 @@ impl Observations for Counting<'_> {
     record!(save_runs_made_with(runs: &[SavedRun], runner: &str, tools: &[(String, String)]) -> Vec<String>);
     record!(save_run(run: &SavedRun) -> String);
     record!(save_runs_replacing(runs: &[SavedRun], replaced: &[(String, Vec<String>)], kept: &[String]) -> Vec<String>);
-    record!(forget_test(test: &str, keys: &[String]) -> usize);
+    record!(forget_test(test: &str, keys: &[String], because: Option<&str>) -> usize);
     record!(forget_passes(tests: &[(String, Vec<String>)]) -> usize);
 }
 

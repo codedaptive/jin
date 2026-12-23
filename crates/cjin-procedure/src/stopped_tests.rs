@@ -15,6 +15,7 @@ mod stopped {
     rows! {
         stop: &told_to_stop("p:example"), true;
         bound: BOUND, true;
+        test_bound: &cjin_runner::stopped_at_bound("py:a/test_a.py::test_a", std::time::Duration::from_secs(1)), true;
         fault: "4:git failed", false;
         build: "1:restart", false;
     }

@@ -1,7 +1,7 @@
 // codechi:test rit
 mod stand_ins;
 use cjin_report::Report;
-use cjin_store::Receipts;
+use cjin_store::{History, Receipts};
 use stand_ins::{ran, Repo};
 
 const LIVE: &str = "py:a/test_one.py::test_one";
@@ -169,6 +169,7 @@ fn unasked_read_alone_forgets_the_ignored_pass() {
     let unasked = prove(&repo, false);
     assert_eq!(unasked.exit, 0);
     assert!(!ran(&unasked).contains(&LIVE.into()));
+    assert!(!repo.store.findings().unwrap().iter().any(|(kind, _)| kind == "forgotten"));
     repo.include_ignored = true;
     let asked = prove(&repo, false);
     assert!(ran(&asked).contains(&LIVE.into()), "{}", asked.text());

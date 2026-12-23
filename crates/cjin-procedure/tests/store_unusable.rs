@@ -4,24 +4,52 @@ use cjin_repo::FileStates;
 use cjin_store::{Receipts, Unusable};
 use stand_ins::{id, ran, Repo};
 
+macro_rules! store_not_ready_rows {
+    ($($name:ident: ($plan:expr, $at_read:expr)),+ $(,)?) => {
+        $(#[test] fn $name() {
+            let mut repo = Repo::new();
+            repo.edit("a/src.py", "2");
+            let reason = "the database was written by a newer Jin";
+            if $at_read {
+                repo.unusable_at = Some(("receipt_for", reason.into()));
+            } else {
+                repo.unusable = Some(reason.into());
+            }
+            let (report, result) = repo.prove("zut", Some("a"), $plan, false);
+            assert_eq!(result.err().as_deref(), Some(concat!(
+                "4:store not ready, nothing run: the database was written by a newer Jin\n",
+                "tool fault: store-not-ready; slower path: The same command once the store is ready; if it stays slow, cjin prune first"
+            )), "{}", report.text());
+            assert!(report.ran.is_empty(), "{}", report.text());
+            assert!(repo.store.latest_receipt("zone:a", "zut").unwrap().is_none());
+        })+
+    };
+}
+
+store_not_ready_rows! {
+    store_not_ready_before_launch: (false, false),
+    store_not_ready_plan: (true, false),
+    store_not_ready_on_read: (false, true),
+}
+
 fn slower_path_store_case(proven: bool) {
     let mut repo = Repo::new();
     repo.unusable = Some("store unavailable".into());
     let clock = std::sync::atomic::AtomicU64::new(17);
-    let report = if proven {
-        let (report, result) = repo.proven_on_clock("zut", Some("a"), &clock);
-        result.unwrap();
-        report
+    let (report, result) = if proven {
+        repo.proven_on_clock("zut", Some("a"), &clock)
     } else {
-        let (report, result) = repo.prove_on_clock(&clock);
-        result.unwrap();
-        report
+        let (report, result) = repo.prove_picked_on_clock(&clock);
+        (report, result.map(drop))
     };
-    assert!(report.faults.is_empty());
-    assert_ne!(report.exit, 4);
+    assert_eq!(result.err().as_deref(), Some("4:store not ready, nothing run: store unavailable\ntool fault: store-not-ready; slower path: The same command once the store is ready; if it stays slow, cjin prune first"), "proven={proven}");
     assert_eq!(report.slower_paths, [cjin_report::SlowerPath {
         reason: cjin_report::SlowerReason::StoreUnusable, met: std::time::Duration::from_secs(17),
     }], "store unusable proven={proven}");
+    if proven {
+        assert!(report.stop_line.is_none() && report.findings.is_empty(), "{}", report.text());
+    }
+    assert!(!repo.said.lock().unwrap().iter().any(|line| line.contains(Unusable::TAG)), "proven={proven}");
 }
 
 macro_rules! slower_path_store_rows {
@@ -33,6 +61,77 @@ macro_rules! slower_path_store_rows {
 slower_path_store_rows! {
     slower_path_store_prove: false,
     slower_path_store_proven: true,
+}
+
+#[test]
+fn proven_ends_store_not_ready_when_the_store_fails_mid_read() {
+    let mut repo = Repo::new();
+    repo.edit("a/src.py", "2");
+    repo.unusable_at = Some(("receipt_for", "disk I/O error".into()));
+    let clock = std::sync::atomic::AtomicU64::new(9);
+    let (report, result) = repo.proven_on_clock("zut", Some("a"), &clock);
+    assert_eq!(result.err().as_deref(), Some("4:store not ready, nothing run: disk I/O error\ntool fault: store-not-ready; slower path: The same command once the store is ready; if it stays slow, cjin prune first"), "{}", report.text());
+    assert!(repo.reads_window.failure_seen.load(std::sync::atomic::Ordering::SeqCst), "receipt_for was not read: {}", report.text());
+    assert_eq!(report.slower_paths, [cjin_report::SlowerPath {
+        reason: cjin_report::SlowerReason::StoreUnusable, met: std::time::Duration::from_secs(9),
+    }]);
+    assert!(report.stop_line.is_none() && report.findings.is_empty(), "{}", report.text());
+}
+
+#[test]
+fn proven_keeps_a_miss_met_before_the_store_fails() {
+    let mut repo = Repo::new();
+    repo.edit("a/src.py", "2");
+    repo.edit("b/src.py", "2");
+    repo.reads_window.calls_before_failure.store(1, std::sync::atomic::Ordering::SeqCst);
+    repo.unusable_at = Some(("receipt_for", "disk I/O error".into()));
+    let clock = std::sync::atomic::AtomicU64::new(9);
+    let (report, result) = repo.proven_on_clock("zut", None, &clock);
+    assert_eq!(result, Ok(()), "{}", report.text());
+    assert!(repo.reads_window.failure_seen.load(std::sync::atomic::Ordering::SeqCst), "the second receipt_for was not read: {}", report.text());
+    assert_eq!(report.exit, 1, "{}", report.text());
+    assert_eq!(report.stop_line.as_deref(), Some("not proven: zone:a zut has no receipt for its code. prove --level zut proves it."), "{}", report.text());
+    assert_eq!(report.findings, ["store not ready, nothing run: disk I/O error"], "{}", report.text());
+    assert_eq!(report.faults.iter().map(|fault| fault.reason.as_str()).collect::<Vec<_>>(), ["store-not-ready"], "{}", report.text());
+    let text = report.text();
+    let named = text.find("finding: store not ready, nothing run: disk I/O error").unwrap_or_else(|| panic!("{text}"));
+    let stop = text.find("not proven: zone:a zut").unwrap_or_else(|| panic!("{text}"));
+    assert!(named < stop, "{text}");
+}
+
+fn listing_stop_before_the_store_fails(zone: Option<&str>, roots: &[&str], source: &str, stop: &str) {
+    let mut repo = Repo::new();
+    repo.cargo_roots.clear();
+    repo.roots = roots.iter().map(|root| root.to_string()).collect();
+    for root in roots {
+        repo.edit(&format!("{root}/src.py"), "2");
+    }
+    let (initial, result) = repo.prove("zut", zone, false, true);
+    result.unwrap();
+    assert_eq!(initial.exit, 0, "{}", initial.text());
+    let failed = format!("{} cannot be listed", source.trim_start_matches("py:"));
+    cjin_procedure::remember_listing(&repo.store, &FileStates(repo.states.clone()), source, Some(&failed)).unwrap();
+    repo.unusable_at = Some(("receipt_for", "disk I/O error".into()));
+    let clock = std::sync::atomic::AtomicU64::new(9);
+    let (report, result) = repo.proven_on_clock("zut", zone, &clock);
+    assert_eq!(result, Ok(()), "{}", report.text());
+    assert!(repo.reads_window.failure_seen.load(std::sync::atomic::Ordering::SeqCst), "receipt_for was not read: {}", report.text());
+    assert_eq!(report.exit, 1, "{}", report.text());
+    assert_eq!(report.stop_line.as_deref(), Some(stop), "{}", report.text());
+    assert_eq!(report.findings.last().map(String::as_str), Some("store not ready, nothing run: disk I/O error"), "{}", report.text());
+    assert_eq!(report.faults.iter().map(|fault| fault.reason.as_str()).collect::<Vec<_>>(), ["store-not-ready"], "{}", report.text());
+}
+
+#[test]
+fn proven_keeps_a_listing_stop_met_before_the_store_fails() {
+    listing_stop_before_the_store_fails(Some("a"), &["a"], "py:a",
+        "zone:a: its tests cannot be known: the last listing of py:a failed for the files it holds now (a cannot be listed). Fix what stopped it, then prove.");
+}
+
+#[test]
+fn proven_keeps_a_later_nodes_listing_stop_when_the_first_read_fails() {
+    listing_stop_before_the_store_fails(None, &["a", "b"], "py:b",
+        "zone:b: its tests cannot be known: the last listing of py:b failed for the files it holds now (b cannot be listed). Fix what stopped it, then prove.");
 }
 
 #[test]
@@ -81,7 +180,7 @@ fn stored_non_pass_output_case(outcome: &str, error: Option<&str>) {
 
     repo.edit("a/other.py", "2");
     repo.unreadable_output = error.map(String::from);
-    let (report, proved) = repo.prove("zit", Some("a"), false, true);
+    let (report, proved) = repo.prove("zit", Some("a"), false, false);
     assert!(proved.is_ok(), "{error:?}: {proved:?}; {}", report.text());
     assert_eq!(report.exit, 1, "{error:?}: {}", report.text());
     assert!(!report.text().contains("tool fault"), "{error:?}: {}", report.text());
@@ -116,7 +215,7 @@ stored_non_pass_output_rows! {
 }
 
 #[test]
-fn unusable_store_runs_fresh_without_saving() {
+fn unusable_store_stops_without_overwriting_receipt() {
     let reason = "the database was written by a newer Jin";
     let tests = [id("a/test_one.py"), id("a/test_two.py")];
     let mut repo = Repo::new();
@@ -130,37 +229,28 @@ fn unusable_store_runs_fresh_without_saving() {
     }
 
     repo.edit("a/other.py", "2");
-    let (control, proved) = repo.prove("zit", Some("a"), false, true);
+    let (control, proved) = repo.prove("zit", Some("a"), false, false);
     assert!(proved.is_ok(), "control: {proved:?}; {}", control.text());
     assert_eq!(control.exit, 0, "{}", control.text());
-    for test in &tests {
-        assert!(control.answered.iter().any(|(case, _)| &case.id == test), "control: {}", control.text());
-    }
+    assert!(control.ran.is_empty(), "control: {}", control.text());
     let receipt = repo.store.latest_receipt("zone:a", "zit").unwrap().unwrap().id();
 
     repo.edit("a/other.py", "3");
     repo.unusable = Some(reason.into());
-    let (report, proved) = repo.prove("zit", Some("a"), false, true);
-    assert!(proved.is_ok(), "unusable store: {proved:?}; {}", report.text());
-    assert_eq!(report.exit, 0, "{}", report.text());
-    for test in &tests {
-        assert!(ran(&report).contains(test), "unusable store: {}", report.text());
-    }
+    let (report, proved) = repo.prove("zit", Some("a"), false, false);
+    assert_eq!(proved.err(), Some(format!("4:store not ready, nothing run: {reason}\ntool fault: store-not-ready; slower path: The same command once the store is ready; if it stays slow, cjin prune first")));
+    assert!(report.ran.is_empty(), "{}", report.text());
     let said = repo.said.lock().unwrap();
-    let lines: Vec<_> = said.iter().filter(|line| Unusable::of(line).is_some_and(|e| e.reason == reason)).collect();
-    assert_eq!(lines.len(), 1, "{}", report.text());
-    assert_eq!(Unusable::of(lines[0]).unwrap().reason, reason);
+    assert!(!said.iter().any(|line| line.contains(Unusable::TAG)), "{said:?}");
     assert!(!report.findings.iter().any(|finding| finding.contains(reason)), "{}", report.text());
     drop(said);
 
     repo.unusable = None;
     assert_eq!(repo.store.latest_receipt("zone:a", "zit").unwrap().unwrap().id(), receipt);
-    let (after, proved) = repo.prove("zit", Some("a"), false, true);
+    let (after, proved) = repo.prove("zit", Some("a"), false, false);
     assert!(proved.is_ok(), "after: {proved:?}; {}", after.text());
     assert_eq!(after.exit, 0, "{}", after.text());
-    for test in &tests {
-        assert!(after.answered.iter().any(|(case, _)| &case.id == test), "after: {}", after.text());
-    }
+    assert!(after.ran.is_empty(), "after: {}", after.text());
 }
 
 fn newest_stored_result(unusable: bool) {
@@ -277,7 +367,7 @@ fn older_pass_behind_unusable(stored: bool, unusable: bool) {
         cjin_procedure::holding_keys(world.config, &states, world.rows, &test, &registrations, &groups)
     });
     assert_eq!(holding.is_empty(), unusable, "{holding:?}");
-    let (report, result) = repo.prove("zut", Some("a"), false, true);
+    let (report, result) = repo.prove("zut", Some("a"), false, false);
     result.unwrap();
     assert_eq!(ran(&report).contains(&test), unusable, "{}", report.text());
     assert_eq!(report.answered.iter().any(|(case, _)| case.id == test), stored && !unusable, "{}", report.text());
@@ -340,10 +430,10 @@ fn failure_during_proof(method: &str) {
         }, reason.clone()));
     }
     let (report, proved) = repo.prove(level, zone, false, false);
-    assert!(proved.is_ok(), "{method}: {proved:?}; {}", report.text());
-    assert_eq!(report.exit, 0, "{method}: {}", report.text());
-    assert_eq!(repo.said.lock().unwrap().iter().filter(|line| Unusable::of(line).is_some_and(|e| e.reason.contains(&reason))).count(),
-        1, "{method}: {}", report.text());
+    let error = proved.unwrap_err();
+    let prefix = if report.ran.is_empty() { "store not ready, nothing run" } else { "store not ready, results not kept" };
+    assert!(error.starts_with(&format!("4:{prefix}: {reason}")), "{method}: {error}");
+    assert!(!repo.said.lock().unwrap().iter().any(|line| line.contains(Unusable::TAG)), "{method}: {}", report.text());
     if method == "receipt" {
         assert!(!report.findings.iter().any(|finding| finding.contains("receipt  written")), "{}", report.text());
     } else {
@@ -372,7 +462,7 @@ fn remember_listing_result(fails: bool) {
     let reason = "feedback save failed";
     let mut repo = Repo::new();
     repo.save_fails = fails.then(|| reason.to_string());
-    let refusing = stand_ins::refusing::Refusing(&repo.store, &repo.refuse, &repo.asked, &repo.unreadable, &repo.unusable, &repo.unusable_at, &repo.save_fails, Default::default(), Default::default(), &repo.newest_unusable, &repo.unreadable_output);
+    let refusing = stand_ins::refusing::Refusing(&repo.store, &repo.refuse, &repo.asked, &repo.unreadable, &repo.unusable, &repo.unusable_at, &repo.save_fails, Default::default(), Default::default(), &repo.newest_unusable, &repo.unreadable_output, &repo.reads_window);
     let states = FileStates(repo.states.clone());
     let result = cjin_procedure::remember_listing(&refusing, &states, "py:a", Some("why"));
     if fails {

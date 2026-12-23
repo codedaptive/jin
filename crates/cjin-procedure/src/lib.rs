@@ -1,6 +1,7 @@
 mod absent_picks;
 mod answer_of;
 mod ask;
+mod attempt_state;
 mod block_listings;
 mod listing_stop;
 #[cfg(test)]
@@ -51,6 +52,10 @@ mod failing;
 mod failure;
 #[cfg(test)]
 mod failure_tests;
+mod feedback_targets;
+#[cfg(test)]
+mod feedback_targets_tests;
+mod feedback_wanted;
 mod file_present;
 mod finish_left_out;
 #[cfg(test)]
@@ -72,9 +77,6 @@ mod ignored_line;
 #[cfg(test)]
 mod ignored_line_tests;
 mod ignored_owner;
-mod keep_build;
-#[cfg(test)]
-mod keep_build_tests;
 mod known;
 mod left_by;
 #[cfg(test)]
@@ -85,27 +87,27 @@ mod left_out_fault_tests;
 mod left_out_picks;
 mod level;
 mod listed_as;
+mod list_feedback;
 mod listing;
 mod listing_failed;
 mod listing_failures;
 mod members;
 #[cfg(test)]
 mod members_tests;
-mod merge_attempt;
-#[cfg(test)]
-mod merge_attempt_tests;
 mod not_shown;
 #[cfg(test)]
 mod not_shown_tests;
 mod note_left_out_roots;
+mod note_undeclared;
+mod note_without_level;
+#[cfg(test)]
+mod note_without_level_tests;
 mod path_of;
 mod pick_undeclared;
 mod picked_input;
 mod proved;
 #[macro_use]
-mod ting_finding;
-#[cfg(test)]
-mod ting_finding_tests;
+mod ting_text;
 mod prove;
 mod proven;
 mod ran_left_out;
@@ -133,6 +135,30 @@ mod stored_result;
 mod spare;
 mod spareable;
 mod split;
+mod prune_context;
+mod prune_request;
+#[cfg(test)]
+mod prune_request_tests;
+mod read_window;
+#[cfg(test)]
+mod read_window_tests;
+mod restart_report;
+#[cfg(test)]
+mod restart_report_tests;
+mod stop;
+mod stop_of;
+#[cfg(test)]
+mod stop_of_tests;
+mod nothing_run;
+#[cfg(test)]
+mod nothing_run_tests;
+mod store_not_ready;
+mod store_ready;
+#[cfg(test)]
+mod store_ready_tests;
+mod ting_not_ready;
+mod ting_result;
+mod with_store;
 mod stop_ending;
 #[cfg(test)]
 mod stop_ending_tests;
@@ -167,6 +193,9 @@ mod split_roots_tests;
 mod undeclared_results;
 mod undeclared_test_file;
 mod unheld_files;
+mod unkept_stop;
+#[cfg(test)]
+mod unkept_stop_tests;
 mod unknown_level;
 #[cfg(test)]
 mod unknown_level_tests;
@@ -174,6 +203,7 @@ mod unlistable_finding;
 mod unlistable_nodes;
 #[cfg(test)]
 mod unlistable_nodes_tests;
+mod unlisted_configs;
 mod unrun_ignored;
 mod unsettled_among;
 mod unzoned_level;
@@ -183,6 +213,9 @@ mod wide_reason;
 #[cfg(test)]
 mod wide_reason_tests;
 mod world;
+mod without_level;
+#[cfg(test)]
+mod without_level_tests;
 mod write;
 #[cfg(test)]
 #[path = "bounded_rows_tests.rs"]
@@ -202,6 +235,8 @@ pub use listed_as::listed_as;
 pub use listing::{remember_listing, LISTING};
 pub use present_roots::present_roots;
 pub use proved::Proved;
+pub use prune_context::PruneContext;
+pub use prune_request::prune_request;
 pub use prove::{prove, prove_on_clock, prove_within};
 pub use proven::{proven, proven_on_clock};
 pub use undeclared_test_file::undeclared_test_file;

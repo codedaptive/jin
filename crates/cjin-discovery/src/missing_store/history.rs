@@ -1,17 +1,32 @@
+use super::latch_kind::LatchKind;
 use super::MissingStore;
 use cjin_rows::Row;
 use cjin_store::{Faults, Finding, History, Invocation, PendingTests, Prune, Pruned, Unusable};
 use std::sync::PoisonError;
+use std::time::Duration;
 
 impl History for MissingStore<'_> {
-    fn prune_after_stop(&self, prune: &Prune) -> Result<(), String> {
-        if let Some((reason, _)) = &*self.unusable.lock().unwrap_or_else(PoisonError::into_inner) {
-            return Err(Unusable::new(reason).to_string());
+    fn read_budget_passed(&self) -> bool {
+        let latch = self.unusable.lock().unwrap_or_else(PoisonError::into_inner);
+        !matches!(*latch, Some((_, LatchKind::Fault, _))) && self.inner.read_budget_passed()
+    }
+
+    fn read_window(&self, total: Duration) -> bool {
+        let mut latch = self.unusable.lock().unwrap_or_else(PoisonError::into_inner);
+        if matches!(*latch, Some((_, LatchKind::Fault, _))) || !self.inner.read_window(self.store_window(total)) {
+            return false;
         }
+        *latch = None;
+        true
+    }
+
+    fn prune_after_stop(&self, prune: &Prune) -> Result<(), String> {
+        refuse_on_fault(self)?;
         self.inner.prune_after_stop(prune)
     }
 
     fn prune_all(&self, prune: &Prune) -> Result<Pruned, String> {
+        refuse_on_fault(self)?;
         self.inner.prune_all(prune)
     }
 
@@ -49,5 +64,12 @@ impl History for MissingStore<'_> {
 
     fn findings(&self) -> Result<Vec<(String, String)>, String> {
         Ok(self.read(|s| s.findings()))
+    }
+}
+
+fn refuse_on_fault(store: &MissingStore) -> Result<(), String> {
+    match &*store.unusable.lock().unwrap_or_else(PoisonError::into_inner) {
+        Some((reason, LatchKind::Fault, _)) => Err(Unusable::new(reason).to_string()),
+        _ => Ok(()),
     }
 }

@@ -16,10 +16,8 @@ mod slower_reason_tool_tests;
 mod slower_reason_word_tests;
 mod check_deadline;
 mod feedback;
-mod full_set;
 pub use feedback::Feedback;
 pub use check_deadline::CheckDeadline;
-pub use full_set::full_set;
 use cjin_cases::bound_message;
 mod json;
 mod not_kept;
@@ -44,21 +42,16 @@ pub use not_kept_reason::NotKeptReason;
 pub use ran::Ran;
 mod skipped;
 #[cfg(test)]
-mod full_set_tests;
-#[cfg(test)]
 mod json_tests;
 #[cfg(test)]
 mod text_tests;
 pub mod finish;
 use cjin_cases::{TestCase, ToolFault};
 
-/// What the observations of a test's matching registrations say: `pass`, `fail`, `error` or `disputed`, and the
-/// newest observation's id (the result id).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Answer {
     pub outcome: String,
     pub result_id: String,
-    /// Output from a matching failure, including any captured child traceback.
     pub message: String,
 }
 
@@ -78,8 +71,6 @@ pub struct Report {
     pub stop_line: Option<String>,
     pub slower_paths: Vec<SlowerPath>,
     pub wide: Option<String>,
-    pub wide_store: bool,
-    pub wide_ting: Option<String>,
     pub refusal: Option<String>,
     pub findings: Vec<String>,
     pub feedback: Vec<Feedback>,
@@ -148,9 +139,7 @@ impl Report {
     }
 
     fn summary(&self, skipped: usize) -> String {
-        let wide = self.wide.as_ref().map_or_else(String::new, |reason| {
-            format!("{}. ", full_set(reason, self.wide_store, self.wide_ting.as_deref()))
-        });
+        let wide = self.wide.as_ref().map_or_else(String::new, |wide| format!("{wide}. "));
         if self.plan {
             let size = if self.size.is_some() { "how many tests would run is the size line's to say" } else { "nothing would run" };
             return format!("plan: nothing was listed, run or written; {size}. {wide}exit {}", self.exit);

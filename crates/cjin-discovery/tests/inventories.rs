@@ -2,7 +2,7 @@
 use cjin_cases::RunnerConfig;
 use cjin_discovery::{discover_picked, matching_inventory};
 use cjin_rows::{Row, WT};
-use cjin_store::{Deadline, Inventories, Unusable};
+use cjin_store::{Deadline, Inventories};
 use runner_fake::Fake;
 use store_memory::Memory;
 
@@ -38,11 +38,10 @@ fn unusable_store_lists_fresh() {
             .map(|id| (id.into(), Err(cjin_runner::RunError::unknown(id)))).collect(),
         ..Fake::default()
     };
-    let (tests, listed, _, refused) =
+    let (tests, listed, _, _) =
         discover_picked(&configs, &|_| &runner, &|roots| assert_eq!(roots, ["a"]), &|_| "new".into(), &db, &|_| false).unwrap();
     assert_eq!(tests.iter().map(|test| test.id.as_str()).collect::<Vec<_>>(), ["r:a/unit/lib::one", "r:a/unit/lib::two"]);
     assert_eq!(listed, ["r:a"]);
-    assert!(Unusable::of(refused.store.as_deref().unwrap()).is_some());
 }
 
 #[test]

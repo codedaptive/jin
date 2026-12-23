@@ -27,7 +27,7 @@ impl Run<'_> {
         let registrations = store.registrations_of(&tests).map_err(|e| format!("4:{e}"))?;
         for (test, entries) in registrations.by_test {
             let keys: Vec<_> = entries.into_keys().collect();
-            store.forget_test(&test, &keys).map_err(|e| format!("4:{e}"))?;
+            store.forget_test(&test, &keys, None).map_err(|e| format!("4:{e}"))?;
         }
         Ok(())
     }

@@ -9,20 +9,16 @@ use std::collections::BTreeSet;
 use std::path::Path;
 use std::time::Duration;
 
-/// The runners of one invocation, by kind, and the preparation a selection needs before it runs.
 pub trait Runners: Sync {
-    /// The runner of `kind` (`cargo`, `pytest`).
+    fn versions(&self, _kind: &str) -> Vec<(String, String)> {
+        Vec::new()
+    }
     fn runner(&self, kind: &str) -> &dyn Runner;
-    /// Builds what listing `roots` needs, before any is listed.
     fn prebuild(&self, _roots: &[String]) {}
-    /// Prepares `cases` to run with `jobs` test files at once (ruling 50: the build is told too); returns the ids of
-    /// those that need the workers to themselves.
     fn prepare(&self, _cases: &[(TestCase, Vec<String>)], _jobs: usize) -> Result<BTreeSet<String>, String> {
         Ok(BTreeSet::new())
     }
-    /// Releases what the runs held.
     fn finish(&self) {}
-    /// What the runners have to say once about this run (ruling 59: tests run untraced; ruling 60: a build's cost).
     fn notes(&self) -> Vec<String> {
         Vec::new()
     }

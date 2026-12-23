@@ -38,6 +38,19 @@ fn from_text() {
 }
 
 #[test]
+fn cause() {
+    for (text, expected) in [
+        ("4:first\nsecond\ntool fault: git; slower path: run git", Some("first\nsecond")),
+        ("4:git failed\ntool fault: git; slower path: run git", Some("git failed")),
+        ("cause\ntool fault: git; slower path: run git", Some("cause")),
+        ("4:tool fault: git; slower path: run git", None),
+        ("tool fault: git; slower path: run git", None),
+    ] {
+        assert_eq!(ToolFault::cause(text), expected.map(String::from), "{text}");
+    }
+}
+
+#[test]
 fn internal() {
     assert_eq!(ToolFault::internal(), ToolFault::new("internal", "the tests run by their own tool, without Jin"));
 }

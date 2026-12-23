@@ -69,77 +69,58 @@ pub fn prove_within(world: &World, ask: &Ask, report: &mut Report, bound: &Bound
     let outer_ready = world.ready;
     let ready = |need| {
         bound.disarm();
-        outer_ready(need)
+        !missing.unusable() && outer_ready(need)
     };
     let world = &World { store: &missing, rows: bound, ready: &ready, ..*world };
-    let ended = std::cell::Cell::new(false);
-    let unlistable = std::cell::Cell::new(false);
+    let mut unlistable = false;
     let mut names = BTreeSet::new();
-    let fallback = |reason: String, store: bool, ting: Option<String>, report: &mut Report, names: &mut BTreeSet<String>| {
-        if !store {
-            report.add_slower_path(cjin_report::SlowerReason::TingNotReady, bound.now());
-        }
-        if crate::stop_ending::stop_ending(&reason, report) {
-            ended.set(true);
-            Ok(Proved::default())
-        } else {
-            attempt(world, &missing, bound, ask, &unlistable, Some(reason), store, ting, report, names)
-        }
-    };
-    let mut result = match world.ting.ready() {
-        Err(reason) => fallback(reason.to_string(), false, None, report, &mut names),
-        Ok(()) => match attempt(world, &missing, bound, ask, &unlistable, None, false, None, report, &mut names) {
-            Err(error) if error.starts_with(TING) => {
-                let mut met = std::mem::take(report);
-                met.findings.retain(|line| !crate::ting_finding::ting_finding(line));
-                let result = fallback(error[TING.len()..].to_string(), false, None, report, &mut names);
-                crate::merge_attempt::merge_attempt(met, None, result.is_ok(), unlistable.get(), report);
-                result
+    let ting_ready = world.ting.ready();
+    let result = crate::with_store::with_store(world, &missing, ask, bound, report, |report, launched| {
+        let mut state = crate::attempt_state::AttemptState { launched, unlistable: &mut unlistable, left_out_names: &mut names };
+        let first = match &ting_ready {
+            Err(cjin_ting::NotReady::Missing) => {
+                report.wide = Some("full set, Ting not installed".into());
+                report.add_slower_path(cjin_report::SlowerReason::TingNotReady, bound.now());
+                attempt(world, &missing, bound, ask, true, report, &mut state)
             }
-            result => result,
-        },
-    };
-    if let Some(reason) = missing.unusable_reason() {
-        if !ended.get() && !matches!(&result, Err(error) if crate::stopped::stopped(error)) {
-            let met = std::mem::take(report);
-            let error = result.err();
-            result = fallback(reason, true, met.wide.clone(), report, &mut names);
-            crate::merge_attempt::merge_attempt(met, error.clone(), result.is_ok(), unlistable.get(), report);
-            crate::keep_build::keep_build(error, &mut result, report);
-        }
-    }
+            Err(reason) => Err(format!("{TING}{reason}")),
+            Ok(()) => attempt(world, &missing, bound, ask, false, report, &mut state),
+        };
+        crate::ting_result::ting_result(first, world, &missing, bound, ask, report, &mut state)
+    });
     crate::finish_left_out::finish_left_out(report, names);
+    report.check_deadline = bound.deadline();
+    world.runners.finish();
+    report.findings.extend(world.runners.notes());
+    if let Some(line) = missing.unread_line() {
+        (world.say)(&line);
+    }
     if let Some(met) = missing.unusable_at() {
         report.add_slower_path(cjin_report::SlowerReason::StoreUnusable, met);
     }
     if let Some(met) = bound.fired_at() {
         report.add_slower_path(cjin_report::SlowerReason::CheckDeadline, met);
     }
-    report.check_deadline = bound.deadline();
-    world.runners.finish();
-    report.findings.extend(world.runners.notes());
-    if let Some(line) = missing.said() {
-        (world.say)(&line);
+    report.remaining = report.pending.len();
+    if unlistable && result.is_ok() {
+        report.total_unknown = true;
+        report.exit = 1;
     }
     result
 }
 
-fn attempt(
+pub(crate) fn attempt(
     world: &World, missing: &MissingStore, bound: &BoundedRows, ask: &Ask,
-    unlistable: &std::cell::Cell<bool>, wide: Option<String>, store: bool, ting: Option<String>, report: &mut Report,
-    left_out_names: &mut BTreeSet<String>,
+    no_ting: bool, report: &mut Report, state: &mut crate::attempt_state::AttemptState,
 ) -> Result<Proved, String> {
-    let scope = Scope::open(world, ask, wide, store, ting, &mut report.findings)?;
-    report.wide = scope.wide.clone();
-    report.wide_store = scope.wide_store;
-    report.wide_ting = scope.wide_ting.clone();
+    let scope = Scope::open(world, ask, no_ting, !no_ting, &mut report.findings)?;
     let ignored = crate::ignored::stored_ignored(world)?;
     let mut unsettled = if scope.changed.is_empty() { BTreeSet::new() } else { crate::failing::unsettled(world, &scope)? };
     if !ask.include_ignored {
         unsettled.retain(|test| !ignored.contains(test));
     }
     let mut run = Run {
-        left_out_names,
+        left_out_names: state.left_out_names,
         bound,
         ignored,
         missing,
@@ -150,25 +131,23 @@ fn attempt(
         spared: BTreeMap::new(), skipped_listings: BTreeSet::new(),
     };
     let walked = run.walk(report).and(run.report_holds(report, false));
+    *state.launched = run.proved.launched;
     if !run.unlistable_nodes.is_empty() {
-        unlistable.set(true);
-        report.total_unknown = true;
-    }
-    run.left_out_names.extend(report.left_out.iter().map(|(_, path)| path.clone()));
-    if let Err(error) = walked {
-        if !cjin_runner::ended_by_stop(&error) {
-            return Err(error);
-        }
-        report.findings.push(error.strip_prefix(TING).unwrap_or(&error).to_owned());
+        *state.unlistable = true;
         report.total_unknown = true;
     }
     report.remaining = report.pending.len();
     report.inventory = report.answered.len() + report.held + report.ran.len() + report.pending.len();
+    run.left_out_names.extend(report.left_out.iter().map(|(_, path)| path.clone()));
+    if let Err(error) = walked {
+        report.total_unknown = true;
+        if !cjin_runner::ended_by_stop(&error) || cjin_cases::ToolFault::from_text(&error).is_some() {
+            return Err(error);
+        }
+        report.findings.push(error.strip_prefix(TING).unwrap_or(&error).to_owned());
+    }
     report.total_unknown = report.total_unknown || !run.failed.is_empty() || !run.unlisted.is_empty();
     report.exit = cjin_report::finish::exit_code(report);
-    if !run.unlistable_nodes.is_empty() {
-        report.exit = 1;
-    }
     if report.refusal.is_some() && report.faults.is_empty() {
         report.add_fault(cjin_cases::ToolFault::internal());
     }
@@ -185,7 +164,7 @@ impl Run<'_> {
     }
 
     fn check_placement(&self) -> Result<(), String> {
-        if self.scope.wide.is_some() {
+        if self.scope.no_ting {
             return Ok(());
         }
         for runner in &self.world.config.runners {
@@ -199,7 +178,7 @@ impl Run<'_> {
     fn walk(&mut self, report: &mut Report) -> Result<(), String> {
         let nodes = self.nodes();
         let mut reaches = BTreeMap::new();
-        if self.scope.wide.is_none() && !self.scope.zones.is_empty() {
+        if !self.scope.no_ting && !self.scope.zones.is_empty() {
             report.findings.push(ting_text!(reach).into());
         }
         for (id, levels) in &nodes {
@@ -219,6 +198,14 @@ impl Run<'_> {
                 }
                 self.decided.insert((id.clone(), level.clone()), decision);
                 self.order.push((id.clone(), level.clone()));
+            }
+        }
+        crate::store_ready::store_ready(self.missing)?;
+        if !self.scope.no_ting && self.decided.iter().any(|((id, _), decision)| {
+            id == ROOT && matches!(decision, Decision::Picked(_))
+        }) {
+            for zone in self.scope.tree.children(ROOT) {
+                self.scope.zone_reach(self.world, &zone.id)?;
             }
         }
         self.uncovered = crate::refuse_uncovered::refuse_uncovered(self.world, &self.scope, report)?;
@@ -243,9 +230,7 @@ impl Run<'_> {
                 self.forget_reached(picked, &reaches[&key], changed, id, level)?;
             }
         }
-        if !self.scope.wide_store && self.missing.unusable() {
-            return Ok(());
-        }
+        crate::store_ready::store_ready(self.missing)?;
         self.run_nodes(&nodes, report)
     }
 
@@ -286,7 +271,7 @@ impl Run<'_> {
                         &receipt.id()[..12], left.join(", ")
                     ));
                 }
-                None if (self.ask.full || self.scope.wide.is_some()) && !receipt.complete => {
+                None if (self.ask.full || self.scope.no_ting) && !receipt.complete => {
                     let run = if self.ask.full { "a full run" } else { "a full set" };
                     report.findings.push(format!("{id} {level}: receipt {} stands only for the tests it holds; {run} does not trust it.", &receipt.id()[..12]));
                 }
@@ -356,7 +341,7 @@ impl Run<'_> {
             let before = report.planned.len();
             if let Some(all) = &picked.all {
                 report.planned.push(format!("{id} {level}: every test ({all})"));
-                if self.scope.wide.is_some() {
+                if self.scope.no_ting {
                     continue;
                 }
             }

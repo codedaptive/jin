@@ -11,7 +11,7 @@ impl Run<'_> {
                 self.prepared.insert((id, level), stored);
             }
         }
-        let size = self.size(report.held)?;
+        let size = self.size(report)?;
         (self.world.say)(&size);
         report.size = Some(size);
         let mut tops = Vec::new();

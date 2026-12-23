@@ -1,5 +1,8 @@
+#[path = "history_tests.rs"]
+mod history_tests;
+
 use super::MissingStore;
-use cjin_store::{CallerEnv, Deadline, History, Prune, ReadOnlyRefusal, Receipt, Receipts, Unusable};
+use cjin_store::{CallerEnv, Deadline, ReadOnlyRefusal, Receipt, Receipts, Unusable};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 use store_memory::Memory;
@@ -32,28 +35,6 @@ digest_rows! {
     digest_read_unusable: Duration::ZERO, |memory, store,_save| {
         assert_eq!(store.config_digest_of_receipt("id"), Ok(None));
         assert!(store.unusable());
-    }
-}
-
-#[test]
-fn prune_preserves_required_failures() {
-    for marked in [true, false] {
-        let memory = Memory::default();
-        let store = MissingStore::new(&memory);
-        let prune = Prune { versions: vec![], live: None };
-        if marked {
-            store.read::<()>(|_| Err(Unusable::new("fault").into()));
-            let result = store.prune_after_stop(&prune);
-            assert!(result.is_err(), "marked: prune_after_stop must fail");
-            assert_eq!(Unusable::of(&result.unwrap_err()).map(|e| e.reason), Some("fault".into()), "marked");
-        } else {
-            assert_eq!(
-                store.prune_all(&prune),
-                Err("prune_all: git did not name the live folders and branches; nothing removed".into()),
-                "unmarked: prune_all must pass through the error",
-            );
-            assert!(!store.unusable(), "unmarked: prune_all must not latch");
-        }
     }
 }
 
@@ -92,6 +73,22 @@ fn unusable_reason_latches_on_read() {
     assert_eq!(store.unusable_reason(), None);
     store.read::<()>(|_| Err(format!("lookup: {}", Unusable::new("deadline"))));
     assert_eq!(store.unusable_reason().as_deref(), Some("deadline"));
+}
+
+#[test]
+fn unread_line_only_while_the_store_is_usable() {
+    for (faulted, expected) in [
+        (false, Some("The store could not read a record (row 9): the tests it would have answered ran fresh.")),
+        (true, None),
+    ] {
+        let memory = Memory::default();
+        let store = MissingStore::new(&memory);
+        store.read::<()>(|_| Err("row 9".into()));
+        if faulted {
+            store.read::<()>(|_| Err(Unusable::new("offline").to_string()));
+        }
+        assert_eq!(store.unread_line().as_deref(), expected, "faulted={faulted}");
+    }
 }
 
 #[test]

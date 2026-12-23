@@ -182,7 +182,7 @@ fn a_refused_write_is_a_read_only_refusal_that_leaves_the_store_usable() {
     assert_eq!(cjin_store::ReadOnlyRefusal::of(&error), Some(cjin_store::ReadOnlyRefusal::new("save_inventory")), "{error}");
     assert_eq!(cjin_cases::ToolFault::from_text(&error), None, "{error}");
     assert!(report.faults.is_empty(), "{}", report.text());
-    assert!(!report.wide_store, "{}", report.text());
+    assert!(report.wide.is_none(), "{}", report.text());
     assert!(!report.slower_paths.iter().any(|path| path.reason == SlowerReason::StoreUnusable));
     assert!(!report.text().contains("store unusable for this call"), "{}", report.text());
     assert!(!repo.said.lock().unwrap().iter().any(|line| line.contains("store unusable for this call")));
