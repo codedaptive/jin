@@ -170,7 +170,7 @@ fn a_refused_write_is_a_read_only_refusal_that_leaves_the_store_usable() {
         let world = World { store: &store, ..*world };
         let ask = Ask { level: "zut".into(), zone: Some("a".into()), base: "HEAD".into(),
             because: "asked".into(), jobs: 1, ..Ask::default() };
-        cjin_procedure::prove(&world, &ask, &mut report)
+        cjin_procedure::prove(&world, &ask, &mut report).1
     });
     let writes = store.into_writes();
     assert_eq!(writes.first().map(String::as_str), Some("save_inventory"), "{writes:?}");

@@ -14,7 +14,7 @@ fn scope_errors_are_tool_faults() {
         let repo = Repo::new();
         let error = repo.with_world(|world| {
             let ask = cjin_procedure::Ask { level: level.into(), zone: zone.map(str::to_owned), base: base.into(), ..Default::default() };
-            cjin_procedure::prove(world, &ask, &mut cjin_report::Report::default()).err().unwrap()
+            cjin_procedure::prove(world, &ask, &mut cjin_report::Report::default()).1.err().unwrap()
         });
         assert!(error.starts_with("4:"), "{name}: {error}");
         if name == "unknown base" {

@@ -63,6 +63,8 @@ pub struct Repo {
     pub reads: BTreeMap<String, Vec<String>>,
     pub silent: Vec<String>,
     pub errors: BTreeMap<String, RunError>,
+    pub ting_once: Vec<String>,
+    pub started_cases: Mutex<Vec<String>>,
     pub inline: BTreeMap<String, String>,
     pub uncertain: Vec<String>,
     pub failing: Vec<String>,
@@ -143,7 +145,7 @@ impl Repo {
             ting_fails: None, ting_after_launch: None, incomplete_reach: false, blobs: BTreeMap::new(),
             ignored: Vec::new(), bounded: Vec::new(), include_ignored: false,
             base: states.clone(), states, undeclared: Vec::new(), declared: Vec::new(), reaches, notes: Vec::new(), stale: Vec::new(), outcomes,
-            reasons: BTreeMap::new(), outputs: BTreeMap::new(), errors: BTreeMap::new(),
+            reasons: BTreeMap::new(), outputs: BTreeMap::new(), errors: BTreeMap::new(), ting_once: Vec::new(), started_cases: Mutex::default(),
             reads: BTreeMap::new(), silent: Vec::new(), inline: BTreeMap::new(), uncertain: Vec::new(), failing: Vec::new(), broken: Vec::new(), faulting: Vec::new(), faulting_once: Vec::new(), untraced_once: Vec::new(), stopping: Vec::new(),
             file_of_error: None, outside: BTreeMap::new(), caller_env: Vec::new(), env: BTreeMap::new(), refuse: None, unreadable: None, unreadable_output: None, unusable: None, unusable_at: None, save_fails: None, sparse: Vec::new(), ignored_files: Vec::new(), zones: Vec::new(), listed: Mutex::default(),
             levels: None, roots: ["a", "b", "top"].map(String::from).to_vec(), cargo_roots: vec!["a".into()], swift_roots: Vec::new(), probes: BTreeMap::new(), compiled: BTreeMap::new(), answers: BTreeMap::new(),
@@ -216,8 +218,16 @@ impl Repo {
     }
 
     #[allow(dead_code)]
-    pub fn prove(&self, level: &str, zone: Option<&str>, plan: bool, full: bool) -> (Report, Result<Proved, String>) {
-        self.prove_with(&self.refusing(), &self.ask(level, zone, plan, full))
+    pub fn prove(&self, level: &str, zone: Option<&str>, plan: bool, full: bool) -> (Report, Result<(), String>) {
+        let (report, _, result) = self.prove_carried(level, zone, plan, full);
+        (report, result)
+    }
+
+    #[allow(dead_code)]
+    pub fn prove_carried(&self, level: &str, zone: Option<&str>, plan: bool, full: bool) -> (Report, Proved, Result<(), String>) {
+        let mut proved = Proved::default();
+        let (report, result) = self.prove_with(&self.refusing(), &self.ask(level, zone, plan, full), &mut proved);
+        (report, proved, result)
     }
 
     fn ask(&self, level: &str, zone: Option<&str>, plan: bool, full: bool) -> Ask {
@@ -228,27 +238,28 @@ impl Repo {
         }
     }
 
-    fn prove_with(&self, store: &(dyn cjin_store::Store + Sync), ask: &Ask) -> (Report, Result<Proved, String>) {
+    fn prove_with(&self, store: &(dyn cjin_store::Store + Sync), ask: &Ask, proved: &mut Proved) -> (Report, Result<(), String>) {
         let mut report = Report::default();
-        let result = self.with_store(store, |world| prove(world, ask, &mut report));
+        let (carried, result) = self.with_store(store, |world| prove(world, ask, &mut report));
+        *proved = carried;
         (report, result)
     }
 
     #[allow(dead_code)]
-    pub fn prove_on_clock(&self, clock: &AtomicU64) -> (Report, Result<Proved, String>) {
+    pub fn prove_on_clock(&self, clock: &AtomicU64) -> (Report, Result<(), String>) {
         self.clocked_prove(clock, true)
     }
 
     #[allow(dead_code)]
-    pub fn prove_picked_on_clock(&self, clock: &AtomicU64) -> (Report, Result<Proved, String>) {
+    pub fn prove_picked_on_clock(&self, clock: &AtomicU64) -> (Report, Result<(), String>) {
         self.clocked_prove(clock, false)
     }
 
-    fn clocked_prove(&self, clock: &AtomicU64, full: bool) -> (Report, Result<Proved, String>) {
+    fn clocked_prove(&self, clock: &AtomicU64, full: bool) -> (Report, Result<(), String>) {
         self.with_world(|world| {
             let ask = self.ask("zut", Some("a"), false, full);
             let mut report = Report::default();
-            let result = cjin_procedure::prove_on_clock(world, &ask, &mut report, &|| Duration::from_secs(clock.load(Ordering::SeqCst)));
+            let (_, result) = cjin_procedure::prove_on_clock(world, &ask, &mut report, &|| Duration::from_secs(clock.load(Ordering::SeqCst)));
             (report, result)
         })
     }
@@ -281,9 +292,9 @@ impl Repo {
     }
 
     #[allow(dead_code)]
-    pub fn counted_prove(&self, level: &str, zone: Option<&str>, plan: bool) -> (Report, Result<Proved, String>, Vec<String>) {
+    pub fn counted_prove(&self, level: &str, zone: Option<&str>, plan: bool) -> (Report, Result<(), String>, Vec<String>) {
         let store = counting::Counting::new(&self.store);
-        let (report, result) = self.prove_with(&store, &self.ask(level, zone, plan, false));
+        let (report, result) = self.prove_with(&store, &self.ask(level, zone, plan, false), &mut Proved::default());
         (report, result, store.into_writes())
     }
 
@@ -356,6 +367,7 @@ impl Repo {
             kill: self.kill.clone(), active: Default::default(), peak: &self.peak, started: Default::default(), files,
             parallel: self.jobs > 1, prepared: &self.prepared, holders: self.holders.clone(), sparse: self.sparse.iter().cloned().collect(),
             compiled: self.compiled.clone(), answers: self.answers.clone(),
+            ting_once: self.ting_once.iter().cloned().collect(), ting_failed: Mutex::default(), started_cases: &self.started_cases,
         };
         let mut disk = self.states.clone();
         disk.retain(|file, _| !self.sparse.contains(file));
@@ -611,6 +623,9 @@ struct Fakes<'a> {
     sparse: BTreeSet<String>,
     compiled: BTreeMap<String, Vec<String>>,
     answers: BTreeMap<(String, String), Option<bool>>,
+    ting_once: BTreeSet<String>,
+    ting_failed: Mutex<BTreeSet<String>>,
+    started_cases: &'a Mutex<Vec<String>>,
 }
 
 impl Runners for Fakes<'_> {
@@ -681,6 +696,10 @@ impl Runner for Fakes<'_> {
             panic!("the proof was killed while {} ran", cases[0].id);
         }
         self.started.fetch_add(1, SeqCst);
+        self.started_cases.lock().unwrap().extend(cases.iter().map(|case| case.id.clone()));
+        if cases.iter().any(|case| self.ting_once.contains(&case.id) && self.ting_failed.lock().unwrap().insert(case.id.clone())) {
+            return Err(RunError::Fatal("ting:Ting failed during the run".into()));
+        }
         let now = self.active.fetch_add(1, SeqCst) + 1;
         self.peak.fetch_max(now, SeqCst);
         if self.parallel {

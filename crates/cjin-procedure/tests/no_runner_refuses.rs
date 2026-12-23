@@ -12,7 +12,7 @@ fn slower_path_ting_beside_no_runner_fault() {
     let (report, result) = repo.with_world(|world| {
         let ask = cjin_procedure::Ask { level: "zut".into(), base: "HEAD".into(), jobs: 1, ..Default::default() };
         let mut report = cjin_report::Report::default();
-        let result = cjin_procedure::prove_on_clock(world, &ask, &mut report,
+        let (_, result) = cjin_procedure::prove_on_clock(world, &ask, &mut report,
             &|| std::time::Duration::from_secs(clock.load(std::sync::atomic::Ordering::SeqCst)));
         (report, result)
     });

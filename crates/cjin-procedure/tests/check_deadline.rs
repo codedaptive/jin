@@ -102,7 +102,7 @@ fn prove_within_shares_one_bound_with_the_runners() {
             include_ignored: false, plan: false, full: true, because: "asked".into(), jobs: 1,
         };
         let mut report = Report::default();
-        cjin_procedure::prove_within(world, &ask, &mut report, &bound).unwrap();
+        cjin_procedure::prove_within(world, &ask, &mut report, &bound).1.unwrap();
         assert_eq!(ran(&report), ["py:a/test_one.py::test_one", "py:a/test_three.py::test_three"], "{}", report.text());
         assert!(report.answered.is_empty(), "{}", report.text());
         assert!(report.check_deadline.is_some(), "{}", report.text());
