@@ -134,13 +134,12 @@ pub trait History {
     fn start_call(&self, _pid: u32, _started_ms: i64) -> Result<i64, String> { Err("start_call: this store keeps no call record".into()) }
     fn close_call(&self, _id: i64, _holder: Option<&Holder>) -> Result<(), String> { Ok(()) }
     fn prune(&self, _prune: &Prune) -> Result<(), String> { Ok(()) }
-    fn prune_all(&self, _prune: &Prune) -> Result<Pruned, String> { Err("prune_all: this store cannot prune".into()) }
+    fn prune_all(&self, prune: &Prune) -> Result<Pruned, String>;
     fn read_budget_passed(&self) -> bool { false }
     fn read_window(&self, _total: std::time::Duration) -> bool { false }
-    fn prune_after_stop(&self, _prune: &Prune) -> Result<(), String> { Err("prune_after_stop: this store does not prune".into()) }
+    fn prune_after_stop(&self, prune: &Prune) -> Result<(), String>;
     fn unclosed_calls(&self) -> Result<Vec<OpenCall>, String> { Ok(Vec::new()) }
 }
-#[cfg(test)] mod history_defaults_tests;
 pub trait BuildReads {
     fn programs(&self, test: &str) -> Result<BTreeSet<String>, String>;
     fn learn_program(&self, test: &str, program: &str) -> Result<(), String>;
