@@ -1,0 +1,30 @@
+use super::{compiled_inputs::compiled_inputs, Cargo};
+use std::path::Path;
+
+impl Cargo<'_> {
+    pub(super) fn build_programs(&self, root: &str, workspace: &Path, owners: &[(String, String)], reason: &str)
+        -> Result<(), String> {
+        if self.store.read_only {
+            return Err(cjin_cases::ToolFault::internal().error(&format!(
+                "{root}: a read-only Cargo builds nothing (--plan and proven build nothing)"
+            )));
+        }
+        let meta = self.hold_target(root, self.workspace_meta(root)?)?;
+        let target = Path::new(meta["target_directory"].as_str().ok_or("missing target directory")?);
+        if self.reads.is_some() {
+            self.fill_target(workspace, target)?;
+        }
+        let mut args = ["build", "--profile", "test", "--keep-going", "--message-format=json", "--manifest-path",
+            &workspace.join("Cargo.toml").to_string_lossy()].map(String::from).to_vec();
+        let mut wanted = Vec::new();
+        for (owner, id) in owners {
+            wanted.push(owner.clone());
+            args.extend(["-p".into(), id.clone()]);
+        }
+        args.push("--bins".into());
+        let (out, unobserved, _) = self.compile_args(workspace, &meta, args, reason)?;
+        let compiled = compiled_inputs(&out, workspace, target, &meta, self.ctx.evaluator, self.ctx.tracked)?;
+        self.compiled.lock().unwrap_or_else(|e| e.into_inner()).extend(compiled);
+        self.outputs.lock().unwrap_or_else(|e| e.into_inner()).collect(self, workspace, &meta, &out, &wanted, &unobserved)
+    }
+}

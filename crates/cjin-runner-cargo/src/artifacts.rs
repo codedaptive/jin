@@ -7,7 +7,7 @@ use super::snapshot::{resolved, stamp, Stamp};
 pub(super) struct Artifacts {
     pub(super) unknown: BTreeMap<String, String>,
     pub(super) staged: BTreeMap<PathBuf, super::harness::Harness>,
-    pub(super) locks: BTreeMap<PathBuf, super::target_lock::TargetLock>,
+    pub(super) locks: BTreeMap<PathBuf, Option<String>>,
     pub(super) candidates: BTreeMap<PathBuf, String>,
     pub(super) targets: BTreeSet<PathBuf>,
     pub(super) files: BTreeMap<PathBuf, (Stamp, Producer)>,
@@ -74,7 +74,7 @@ impl Artifacts {
         }
         runner.ctx.evaluator.forget();
         let launched = resolved(launched);
-        let copies = resolved(&runner.ctx.state.join("bin"));
+        let copies = runner.staging.get().and_then(|result| result.as_ref().ok()).map(|dir| resolved(dir.path()));
         let writes: BTreeSet<_> = trace.writes.iter().map(|p| resolved(p)).collect();
         let paths: BTreeSet<_> = trace.reads.iter().chain(trace.programs.keys()).chain(trace.writes).cloned().collect();
         for path in paths {
@@ -84,7 +84,7 @@ impl Artifacts {
             let file = resolved(&path);
             let Some((before, producer)) = self.files.get(&file) else {
                 let evaluator = runner.ctx.evaluator;
-                let private_bin = file.starts_with(&copies) && file.is_file();
+                let private_bin = copies.as_ref().is_some_and(|dir| file.starts_with(dir)) && file.is_file();
                 let target = self.targets.iter().find(|dir| {
                     (file.starts_with(dir) && !evaluator.private(&file)) || (path.starts_with(dir) && !evaluator.private(&path))
                 });

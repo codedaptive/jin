@@ -50,6 +50,7 @@ fn read_only() {
     for (case, read_only) in [("write-open", false), ("read-only", true)] {
         fixture("cargo", &tracked, |ctx| {
             prepare(ctx.evaluator.top());
+            generate_lock(ctx.evaluator.top());
             let config = &ctx.config.runners[0];
             let counting = Counting::default();
             let cargo = Cargo::new(ctx).with_build_reads(&counting);
@@ -57,6 +58,7 @@ fn read_only() {
             cargo.prebuild_cargo(&["sample".into()]);
             let listing = cargo.list(config, "sample");
             if read_only {
+                assert_eq!(counting.writes.load(Ordering::Relaxed), 0, "{case}");
                 let Err(ListingError::Fatal(text)) = listing else { panic!("expected a fatal build refusal") };
                 assert_eq!(cjin_cases::ToolFault::from_text(&text).unwrap().reason, "internal");
                 assert!(text.contains("sample"));
@@ -81,6 +83,7 @@ fn refused_write() {
     }
     fixture("cargo", &[".cargo/config.toml", "sample/Cargo.toml", "sample/Cargo.lock", "sample/input", "sample/src/lib.rs"], |ctx| {
         prepare(ctx.evaluator.top());
+        generate_lock(ctx.evaluator.top());
         let store = Counting { refuse: true, ..Counting::default() };
         let cargo = Cargo::new(ctx).with_build_reads(&store);
         assert!(matches!(cargo.list(&ctx.config.runners[0], "sample"),

@@ -55,8 +55,9 @@ impl Cargo<'_> {
                     continue;
                 }
             }
-            let Some(owner) = program.rsplitn(3, '/').nth(2) else { continue };
-            rows.extend(cargo_graph(self, owner, Compilation::Product { dev: false }, None).map(|(graph, _)| graph).unwrap_or_default());
+            let Some(owner) = super::program_owner::program_owner(program) else { continue };
+            let Ok(Some(meta)) = self.owner_meta(owner) else { continue };
+            rows.extend(cargo_graph(self, &meta, owner, Compilation::Product { dev: false }, None).map(|(graph, _)| graph).unwrap_or_default());
             rows.extend(build_level_rows(&self.ctx, owner));
         }
         rows

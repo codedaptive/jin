@@ -5,6 +5,7 @@ use cjin_ting::{Declaration, NotReady, NotYetWhy, Passage, Reach, TestFile, Ting
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 struct BareName(Vec<&'static str>);
 
@@ -12,7 +13,7 @@ impl Ting for BareName {
     fn test_files(&self) -> Result<Vec<TestFile>, TingError> { unreachable!() }
     fn reach(&self, _: &[String]) -> Result<Reach, TingError> { unreachable!() }
     fn passage(&self, _: &str, _: &[String]) -> Result<Passage, TingError> { unreachable!() }
-    fn declared_all(&self, names: &[String], under: &str) -> Result<BTreeMap<String, Vec<Declaration>>, TingError> {
+    fn declared_all(&self, names: &[String], under: &str, _: Instant) -> Result<BTreeMap<String, Vec<Declaration>>, TingError> {
         assert_eq!(names, ["explicitFirst"]);
         assert_eq!(under, "Tests/V");
         Ok([("explicitFirst".into(), self.0.iter().map(|&path| Declaration {
@@ -44,15 +45,15 @@ fn place_listed_keeps_a_unique_source_for_a_bare_declaration() {
 
 struct Recording {
     failure: Option<(&'static str, TingError)>,
-    asked: RefCell<Vec<String>>,
+    asked: RefCell<Vec<(String, Instant)>>,
 }
 
 impl Ting for Recording {
     fn test_files(&self) -> Result<Vec<TestFile>, TingError> { unreachable!() }
     fn reach(&self, _: &[String]) -> Result<Reach, TingError> { unreachable!() }
     fn passage(&self, _: &str, _: &[String]) -> Result<Passage, TingError> { unreachable!() }
-    fn declared_all(&self, names: &[String], under: &str) -> Result<BTreeMap<String, Vec<Declaration>>, TingError> {
-        self.asked.borrow_mut().push(under.into());
+    fn declared_all(&self, names: &[String], under: &str, end: Instant) -> Result<BTreeMap<String, Vec<Declaration>>, TingError> {
+        self.asked.borrow_mut().push((under.into(), end));
         assert_eq!(names, ["check"]);
         if let Some((folder, error)) = &self.failure {
             if under == *folder { return Err(error.clone()); }
@@ -75,6 +76,18 @@ fn place_listed_keeps_first_ting_error_and_lists_unanswered_targets_whole() {
     let placed = ["r:Tests/A/Test.swift::A.check()", "r:Tests/B/Test.swift::B.check()"];
     let built_from = |name: &str| ["Test.swift", "Extra.swift", "Asset.swift", "Helper.c"].map(|f| format!("Tests/{name}/{f}")).to_vec();
     let holders = BTreeMap::from([(whole[0].to_string(), built_from("A")), (whole[1].to_string(), built_from("B"))]);
+    let record = |ting: Recording, folders: &[&str]| {
+        let before = Instant::now();
+        let result = place_listed(Some(&ting), "r", "Tests", &targets, &ours, &Mutex::default());
+        let after = Instant::now();
+        let window = before + Duration::from_secs(300)..=after + Duration::from_secs(300);
+        let asked = ting.asked.into_inner();
+        assert_eq!(asked.iter().map(|(folder, _)| folder.as_str()).collect::<Vec<_>>(), folders);
+        for (folder, end) in asked {
+            assert!(window.contains(&end), "{folder}: {end:?} outside {window:?}");
+        }
+        result
+    };
     for error in [
         TingError::NotReady(NotReady::NoIndex), TingError::NotReady(NotReady::NotYet(NotYetWhy::Building)),
         TingError::NotReady(NotReady::Stale("Test.swift".into())), TingError::NotFound,
@@ -82,9 +95,8 @@ fn place_listed_keeps_first_ting_error_and_lists_unanswered_targets_whole() {
         TingError::Other("bad reply".into()),
     ] {
         let ting = Recording { failure: Some(("Tests/A", error.clone())), asked: RefCell::default() };
-        let result = place_listed(Some(&ting), "r", "Tests", &targets, &ours, &Mutex::default());
+        let result = record(ting, &["Tests/A"]);
         assert_eq!(result, (whole.map(String::from).to_vec(), holders.clone(), Some(error.clone())), "{error:?}");
-        assert_eq!(ting.asked.into_inner(), ["Tests/A"], "{error:?}");
     }
     let (tests, found, failed) = place_listed(None, "r", "Tests", &targets, &ours, &Mutex::default());
     assert_eq!(tests, whole);
@@ -95,11 +107,10 @@ fn place_listed_keeps_first_ting_error_and_lists_unanswered_targets_whole() {
         (None, placed, BTreeMap::new()),
     ] {
         let ting = Recording { failure: error.clone().map(|e| ("Tests/B", e)), asked: RefCell::default() };
-        let (tests, found, failed) = place_listed(Some(&ting), "r", "Tests", &targets, &ours, &Mutex::default());
+        let (tests, found, failed) = record(ting, &["Tests/A", "Tests/B"]);
         assert_eq!(tests, expected, "{error:?}");
         assert_eq!(found, expected_holders, "{error:?}");
         assert_eq!(failed, error);
-        assert_eq!(ting.asked.into_inner(), ["Tests/A", "Tests/B"]);
     }
     for (failure, asked) in [
         (None, vec!["Tests/A", "Tests/B"]),
@@ -119,6 +130,6 @@ fn place_listed_keeps_first_ting_error_and_lists_unanswered_targets_whole() {
         assert_eq!(tests, [placed[1]]);
         assert!(found.is_empty());
         assert_eq!(failed, None);
-        assert_eq!(ting.asked.into_inner(), asked);
+        assert_eq!(ting.asked.into_inner().into_iter().map(|(folder, _)| folder).collect::<Vec<_>>(), asked);
     }
 }

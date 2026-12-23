@@ -45,7 +45,7 @@ const LEARNING: usize = 4;
 
 fn learn_programs(db: &dyn Store, case: &TestCase, programs: &[String], latch: &Latch) {
     for program in programs {
-        if latch.unusable.get().is_some() { return; }
+        if !latch.can_write() { return; }
         if let Err(error) = db.learn_program(&case.id, program) {
             mark(latch, "learn_program", error);
             return;
@@ -76,8 +76,8 @@ impl Launch {
                 learn_programs(db, case, programs, &latch);
             }
         };
-        let started = schedule::schedule(&units, jobs, &this.exclusive, |unit| this.need(unit), ready,
-            cjin_runner::stop_requested,
+        let started = schedule::schedule(&units, jobs, &this.exclusive, |unit| this.need(unit),
+            |need| latch.refused.get().is_none() && ready(need), cjin_runner::stop_requested,
             |unit: &[&TestCase]| refused::refused(this, run_watched::run_watched(&this.file(unit[0]), || run(unit))),
             learn, LEARNING, |unit, batch| {
             let start = starts[unit];

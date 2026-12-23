@@ -20,10 +20,11 @@ pub fn packages(top: &Path, roots: &[String]) -> Result<Vec<(String, String, Vec
         if !manifest.is_file() {
             continue;
         }
-        let command = format!("cargo metadata --no-deps --format-version 1 --manifest-path {}", manifest.display());
+        let manifest = manifest.to_string_lossy();
+        let args = ["metadata", "--no-deps", "--format-version", "1", "--manifest-path", &manifest, "--locked"];
         let meta = metadata_fault(
-            &command,
-            run_cargo(&["metadata", "--no-deps", "--format-version", "1", "--manifest-path", &manifest.to_string_lossy()], top, &[], "listing-timeout"),
+            &format!("cargo {}", args.join(" ")),
+            run_cargo(&args, top, &[], "listing-timeout"),
         )?;
         let workspace = meta["workspace_root"].as_str().unwrap_or_default().to_string();
         if workspaces.contains(&workspace) {

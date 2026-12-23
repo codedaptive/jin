@@ -39,7 +39,7 @@ impl Left {
             }
             Err(RunError::Learned(programs)) => {
                 super::learn_programs(db, case, &programs, latch);
-                if latch.unusable.get().is_some() || latch.refused.get().is_some() {
+                if !latch.can_write() {
                     pending(report, why.to_vec());
                 } else {
                     Self::unseen_every_run(case, &programs, report);
@@ -78,7 +78,7 @@ impl Left {
             Err(RunError::Pending { message, fault, tracer_fault, retry_on_change, .. }) => {
                 if let Some(inputs) = retry_on_change {
                     pending(report, vec![message.clone()]);
-                    if latch.unusable.get().is_none() {
+                    if latch.can_write() {
                         if let Err(error) = db.save_pending(&case.id, &message, &inputs) {
                             super::mark(latch, "save_pending", error);
                         }

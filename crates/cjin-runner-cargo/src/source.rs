@@ -77,7 +77,7 @@ impl Cargo<'_> {
         if !manifest.is_file() {
             return Ok(Vec::new());
         }
-        let metadata = self.workspace_meta(root)?;
+        let Some(metadata) = self.owner_meta(root)? else { return Ok(Vec::new()) };
         Ok(metadata["packages"].as_array().into_iter().flatten()
             .find(|p| p["manifest_path"].as_str().map(Path::new) == Some(&manifest))
             .and_then(|p| p["targets"].as_array()).cloned().unwrap_or_default())

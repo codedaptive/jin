@@ -32,11 +32,7 @@ mod kept_file;
 #[path = "kept_file_tests.rs"]
 mod kept_file_tests;
 mod product_for_slot;
-mod sweep_work;
-mod target_lock;
-mod work_folder;
-#[cfg(test)]
-mod work_folder_tests;
+mod finish_builds;
 mod workspace_key;
 mod harness;
 mod missing_harness;
@@ -53,6 +49,7 @@ mod candidates;
 mod producer_error;
 mod products;
 mod rebuild;
+mod compile_args;
 mod provenance;
 mod owner;
 mod unit_reads;
@@ -71,6 +68,13 @@ mod compiled_inputs;
 mod selection;
 mod prepare;
 mod program_owner;
+mod owner_home;
+mod home;
+mod home_of;
+mod owner_meta;
+mod prebuild_roots;
+mod build_programs;
+mod mark_outside;
 mod rebuild_once;
 mod kept_failures;
 mod place;
@@ -125,6 +129,11 @@ mod rows_from_dep_info;
 mod no_wrappers;
 #[cfg(test)]
 mod no_wrappers_tests;
+mod route_rustc;
+pub use route_rustc::route_rustc;
+mod rustc_argv;
+#[cfg(test)]
+mod rustc_argv_tests;
 mod run_cargo;
 mod run_command;
 mod wrappers;
@@ -141,6 +150,9 @@ mod packages;
 mod metadata_fault;
 #[cfg(test)]
 mod metadata_fault_tests;
+mod lock_stale;
+mod lock_tracked;
+mod locked;
 mod roots;
 pub use packages::packages;
 pub use roots::package_roots;
@@ -165,6 +177,7 @@ pub struct Cargo<'a> {
     parallel: std::sync::atomic::AtomicBool,
     access: std::sync::RwLock<()>,
     rebuilt: Mutex<BTreeSet<String>>,
+    outside: Mutex<BTreeSet<String>>,
     builds: Mutex<HashMap<String, Result<CargoBuild, String>>>,
     metadata: Mutex<HashMap<PathBuf, Arc<serde_json::Value>>>,
     listing_only: bool,
@@ -172,7 +185,8 @@ pub struct Cargo<'a> {
     ting_failed: std::sync::OnceLock<cjin_ting::TingError>,
     placed: Mutex<HashMap<String, String>>,
     modules: Mutex<BTreeSet<String>>,
-    slot: Mutex<HashMap<PathBuf, PathBuf>>,
+    slot: Mutex<HashMap<PathBuf, cjin_runner::RunFolder>>,
+    staging: std::sync::OnceLock<Result<cjin_runner::RunFolder, String>>,
     product_target: Mutex<HashMap<PathBuf, PathBuf>>,
     base: Option<String>,
     started: Mutex<bool>,
@@ -184,7 +198,7 @@ pub struct Cargo<'a> {
 }
 impl<'a> Cargo<'a> {
     pub fn new(ctx: Execution<'a>) -> Self {
-        Self { ctx, base: None, started: Mutex::new(false), parallel: Default::default(), access: Default::default(), reads: None, store: Default::default(), outputs: Mutex::default(), builds: Mutex::default(), rebuilt: Mutex::default(), metadata: Mutex::default(), listing_only: false, ting: None, ting_failed: Default::default(), placed: Mutex::default(), modules: Mutex::default(), slot: Mutex::default(), product_target: Mutex::default(), notes: Mutex::default(), protected: Mutex::default(), compiled: Mutex::default(), places_loaded: Mutex::default(), host: Mutex::default() }
+        Self { ctx, outside: Mutex::default(), base: None, started: Mutex::new(false), parallel: Default::default(), access: Default::default(), reads: None, store: Default::default(), outputs: Mutex::default(), builds: Mutex::default(), rebuilt: Mutex::default(), metadata: Mutex::default(), listing_only: false, ting: None, ting_failed: Default::default(), placed: Mutex::default(), modules: Mutex::default(), slot: Mutex::default(), staging: Default::default(), product_target: Mutex::default(), notes: Mutex::default(), protected: Mutex::default(), compiled: Mutex::default(), places_loaded: Mutex::default(), host: Mutex::default() }
     }
     /// Use the repository's compilation evidence for harnesses and products alike.
     pub fn with_build_reads(mut self, reads: &'a (dyn cjin_store::BuildReads + Sync)) -> Self {

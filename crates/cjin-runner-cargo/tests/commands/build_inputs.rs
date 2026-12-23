@@ -12,9 +12,12 @@ fn script_run(read: &str, expected: Option<&str>) {
 fn script_run_storing(read: &str, expected: Option<&str>, stored: &[cjin_rows::Row], tracked: &[&str], pending: bool) {
     let Some(dir) = fixture() else { return };
     let top = dir.join("work");
+    let work = dir.join("work-targets");
+    fs::create_dir(&work).unwrap();
+    std::os::unix::fs::symlink(&work, dir.join("cargo-work")).unwrap();
     let target = dir.join("real");
     fs::create_dir_all(&target).unwrap();
-    let alias = work_folder(&dir, &top, "a");
+    let alias = template(&dir, "a");
     std::os::unix::fs::symlink(&target, &alias).unwrap();
     let (commands, fresh) = artifacts::workspace(&top, "a", &alias);
     script(&top.join("rustc"), "echo 'host: test-target'");
@@ -55,7 +58,7 @@ fn script_run_storing(read: &str, expected: Option<&str>, stored: &[cjin_rows::R
         store.save_build_reads(unit, &cjin_rows::blob_id(b"built"), &rows).unwrap();
         vec![]
     });
-    let tracer = tracer_fake::Fake::new([build, Traced::default()]);
+    let tracer = BuildTracer::new([build, Traced::default()]);
     let tracked = tracked.iter().map(|name| (*name).to_owned()).collect();
     let ctx = Execution { config: &config, evaluator: &evaluator, state: &dir, tracer: &tracer,
         tracked: &tracked, events: None, tools: None };
@@ -116,10 +119,10 @@ fn unreported_program_used_by_a_script_is_named_and_the_build_stands() {
 }
 
 #[test]
-fn finishing_the_builds_releases_the_target_while_metadata_stays_cached() {
+fn finishing_the_builds_keeps_the_run_folder_and_cached_metadata() {
     let Some(dir) = fixture() else { return };
     let top = dir.join("work");
-    let output = work_folder(&dir, &top, "a");
+    let output = template(&dir, "a");
     let (commands, fresh) = artifacts::workspace(&top, "a", &output);
     script(&top.join("rustc"), "echo 'host: test-target'");
     script(&top.join("cargo"), &format!("case \"$*\" in\n{commands}\n*) exit 1 ;; esac"));
@@ -130,7 +133,7 @@ fn finishing_the_builds_releases_the_target_while_metadata_stays_cached() {
     let evaluator = Evaluator::new(&top);
     let store = Memory::default();
     rebuild::cached(&store, &fresh, &fresh, |_| vec![]);
-    let tracer = tracer_fake::Fake::new([fresh.clone(), Traced::default(), fresh, Traced::default()]);
+    let tracer = BuildTracer::new([fresh.clone(), Traced::default(), fresh, Traced::default()]);
     let ctx = Execution { config: &config, evaluator: &evaluator, state: &dir, tracer: &tracer,
         tracked: &Default::default(), events: None, tools: None };
     let start = || Cargo::new(ctx).with_build_reads(&store);
@@ -141,7 +144,11 @@ fn finishing_the_builds_releases_the_target_while_metadata_stays_cached() {
     first.run(&case).unwrap();
     first.finish_builds();
     assert!(std::sync::Arc::ptr_eq(&meta, &first.workspace_meta("a").unwrap()));
-    start().run(&case).unwrap();
+    let target = Path::new(meta["target_directory"].as_str().unwrap());
+    assert!(target.is_dir());
+    let second = start();
+    second.run(&case).unwrap();
+    assert_ne!(second.workspace_meta("a").unwrap()["target_directory"], meta["target_directory"]);
 }
 
 #[test]

@@ -8,10 +8,15 @@ impl Cargo<'_> {
             .map(|(k, v)| (k.into(), v.into())).collect();
         clean.cwd = Some(self.ctx.evaluator.top().into());
         clean.args = ["clean", "--profile", "test", "--manifest-path", manifest].map(Into::into).into();
+        let locked = self.locked(workspace);
+        if locked {
+            clean.args.push("--locked".into());
+        }
         for package in packages {
             clean.args.extend(["-p", package].map(std::ffi::OsString::from));
         }
-        cjin_runner::run_bounded(&clean)?.output("cargo clean", reason)?;
+        cjin_runner::run_bounded(&clean)?.output("cargo clean", reason)
+            .map_err(|e| super::lock_stale::lock_stale(locked, &e).unwrap_or(e))?;
         Ok(())
     }
 }

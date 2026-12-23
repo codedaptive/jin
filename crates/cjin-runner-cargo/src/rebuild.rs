@@ -1,9 +1,8 @@
-use super::{cargo, compilation::Compilation, toolchain_env, Cargo};
+use super::{cargo, toolchain_env, Cargo};
 use cjin_tracer::Traced;
 use serde_json::Value;
 use std::collections::BTreeSet;
 use std::path::Path;
-use std::time::SystemTime;
 
 /// The compiler variables the build and rustdoc pass through: `cjin_rows::COMPILER_ENV` and the declared Cargo
 /// profile overrides. They steer the build; they are never rows.
@@ -28,40 +27,16 @@ impl Cargo<'_> {
         if super::library::has_library(meta, packages) {
             args.push("--lib".into());
         }
-        if self.reads.is_none() {
-            let args: Vec<_> = args.iter().map(String::as_str).collect();
-            let env = self.workspace_env(workspace, reason)?;
-            let output = super::run_cargo::run_cargo(&args, self.ctx.evaluator.top(), &env, reason)?;
-            return Ok((super::library::archives(&output, None)?, BTreeSet::new(), Default::default()));
-        }
-        let mut cleaned = BTreeSet::new();
-        loop {
-            let started = SystemTime::now();
-            let (mut trace, unseen) = self.trace_build(workspace, &args, reason)?;
-            trace.output = super::library::archives(&trace.output, Some(&trace))?;
-            self.ctx.evaluator.forget();
-            let units = Compilation::from_output(meta, &trace.output)?;
-            let (missing, unobserved, untracked) = self.verify(&units, &trace, unseen, started, meta)?;
-            if missing.is_empty() {
-                return Ok((trace.output, unobserved, untracked));
-            }
-            let missing: Vec<_> = missing.into_iter().collect();
-            for package in &missing {
-                if !cleaned.insert(package.clone()) {
-                    return Err(format!("no matching traced build reads after rebuilding {package}"));
-                }
-            }
-            self.clean_packages(workspace, &manifest, &missing, reason)?;
-        }
+        self.compile_args(workspace, meta, args, reason)
     }
 
-    fn workspace_env(&self, workspace: &Path, reason: &str) -> Result<Vec<(String, String)>, String> {
+    pub(super) fn workspace_env(&self, workspace: &Path, reason: &str) -> Result<Vec<(String, String)>, String> {
         let mut env = build_env(self, reason)?;
         env.extend(self.target_env(workspace));
         Ok(env)
     }
 
-    fn trace_build(&self, workspace: &Path, args: &[String], reason: &str) -> Result<(Traced, bool), String> {
+    pub(super) fn trace_build(&self, workspace: &Path, args: &[String], reason: &str) -> Result<(Traced, bool), String> {
         let (limit, bounded) = cjin_runner::build_limit();
         if bounded && limit.is_zero() {
             return Err(cjin_runner::stopped_text("the Cargo build", limit, bounded, reason));

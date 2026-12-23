@@ -15,7 +15,7 @@ mod command_fixture;
 mod mixed;
 #[path = "commands/no_clear_result.rs"]
 mod no_clear_result;
-use command_fixture::{fixture, fixture_top, script, work_folder};
+use command_fixture::{fixture, fixture_top, script, template, BuildTracer};
 
 #[path = "commands/started_program.rs"] mod started_program;
 #[path = "commands/artifacts.rs"]
@@ -237,7 +237,8 @@ esac"#,
     let external: Vec<_> = found.rows.iter().filter(|r| r.kind == OUT).cloned().collect();
     assert_eq!(external, [evaluator.now(OUT, outside.to_str().unwrap())]);
     let hash = cjin_rows::blob_id(&fs::read(&binary).unwrap());
-    let staged = dir.join(format!("bin/suite-{}.partial", &hash[..16]));
+    let live = cjin_runner::RunFolder::make(&dir.join("staged"), "").unwrap();
+    let staged = live.path().join(format!("suite-{}.partial", &hash[..16]));
     fs::create_dir_all(&staged).unwrap();
     let run = |index: usize| runner.run(&TestCase::parse(&found.tests[index], &config.runners[0]).unwrap()).unwrap();
     let unit = run(0);

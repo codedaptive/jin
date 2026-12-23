@@ -10,7 +10,7 @@ pub(super) use super::command_fixture::cached;
 fn a_rebuild_with_lost_reads_is_used_and_names_only_tracer_faults() {
     let Some(dir) = fixture() else { return };
     let top = dir.join("work");
-    let output = work_folder(&dir, &top, "a");
+    let output = template(&dir, "a");
     let (commands, fresh) = artifacts::workspace(&top, "a", &output);
     script(&top.join("rustc"), "echo 'host: test-target'");
     script(&top.join("cargo"), &format!(r#"
@@ -55,7 +55,7 @@ esac"#));
             "/usr/bin/codesign (the signed copy did not load the tracer) (Protected)".into(),
         ]);
         let test = Traced { reads: [output.join("debug/the-program")].into(), ..Default::default() };
-        let tracer = tracer_fake::Fake::new([fresh.clone(), rebuilt, test.clone(), test]);
+        let tracer = BuildTracer::new([fresh.clone(), rebuilt, test.clone(), test]);
         let ctx = Execution {
             config: &config, evaluator: &evaluator, state: &dir, tracer: &tracer,
             tracked: &["hidden".to_owned()].into(), events: None, tools: None,
@@ -84,7 +84,7 @@ esac"#));
             assert_eq!(built.contains(&evaluator.now(WT, "the-program")), compiler_seen, "{unseen:?}: {run:?}");
             assert!(!run.rows.contains(&evaluator.now(WT, "the-program")), "and never a read: {:?}", run.rows);
         }
-        let calls = tracer.calls.lock().unwrap();
+        let calls = tracer.fake.calls.lock().unwrap();
         assert_eq!(calls[0].args, calls[1].args);
         assert_eq!(calls[0].env, calls[1].env);
         assert!(calls[0].keep.contains(&"CARGO_TARGET_DIR".to_owned()));
@@ -95,7 +95,7 @@ esac"#));
 fn a_failed_cargo_build_is_a_stop_and_a_build_without_an_exit_code_a_fault() {
     let Some(dir) = fixture() else { return };
     let top = dir.join("work");
-    let output = work_folder(&dir, &top, "a");
+    let output = template(&dir, "a");
     let (commands, _) = artifacts::workspace(&top, "a", &output);
     script(&top.join("rustc"), "echo 'host: test-target'");
     script(&top.join("cargo"), &format!(r#"
@@ -128,7 +128,7 @@ esac"#));
         ("listing traced exit 101", true, true, Traced { code: Some(101), output: "error[E0308]: mismatched types".into(), ..Default::default() }, "1:"),
     ] {
         let store = Memory::default();
-        let tracer = tracer_fake::Fake::new([result]);
+        let tracer = BuildTracer::new([result]);
         let ctx = Execution {
             config: &config, evaluator: &evaluator, state: &dir, tracer: &tracer,
             tracked: &["hidden".to_owned()].into(), events: None, tools: None,
@@ -199,7 +199,10 @@ fn matching_product_registers_its_inputs_and_rechecks_undeclared_reads() {
 
 #[test]
 fn a_worktree_alias_into_target_never_becomes_a_source_row() {
-    artifacts::run_fixture(|runner, case, _, _| {
+    artifacts::run_fixture(|runner, case, _, target| {
+        let alias = fixture_top().join("alias");
+        fs::remove_file(&alias).unwrap();
+        std::os::unix::fs::symlink(target, alias).unwrap();
         let run = runner.run(case).unwrap();
         assert!(!run.rows.iter().any(|r| r.name == "alias/tmp/scratch"));
     }, |_, dir, store, unit, _| {

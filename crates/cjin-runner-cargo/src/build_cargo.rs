@@ -18,24 +18,6 @@ impl Cargo<'_> {
         self.prebuild_roots(roots.iter().cloned().collect(), "listing-timeout");
     }
 
-    pub(super) fn prebuild_roots(&self, roots: std::collections::BTreeSet<String>, reason: &str) {
-        let mut by_workspace: std::collections::BTreeMap<PathBuf, Vec<String>> = std::collections::BTreeMap::new();
-        for root in roots {
-            if self.builds.lock().unwrap_or_else(|e| e.into_inner()).contains_key(&root) {
-                continue;
-            }
-            by_workspace.entry(super::workspace_meta::workspace_of(self, &root)).or_default().push(root);
-        }
-        for (workspace, wanted) in by_workspace {
-            if let Err(error) = self.build_workspace(&workspace, &wanted, reason) {
-                let mut builds = self.builds.lock().unwrap_or_else(|e| e.into_inner());
-                for root in wanted {
-                    builds.insert(root, Err(error.clone()));
-                }
-            }
-        }
-    }
-
     pub(super) fn build_workspace(&self, workspace: &std::path::Path, wanted: &[String], reason: &str) -> Result<(), String> {
         if self.store.read_only {
             return Err(cjin_cases::ToolFault::internal().error(&format!(
@@ -80,8 +62,8 @@ impl Cargo<'_> {
 
 fn build_of(runner: &Cargo, root: &str, out: &str) -> Result<CargoBuild, String> {
     let workspace = super::workspace_meta::workspace_of(runner, root);
-    let (graph, has_lib) = cargo_graph(runner, root, Compilation::Harness, None)?;
     let meta = runner.workspace_meta(root)?;
+    let (graph, has_lib) = cargo_graph(runner, &meta, root, Compilation::Harness, None)?;
     let target_dir = PathBuf::from(meta["target_directory"].as_str().ok_or("missing target directory")?);
     let mut build = CargoBuild { workspace, target_dir, has_lib, graph, ..CargoBuild::default() };
     let wanted = runner.ctx.evaluator.top().join(root).join("Cargo.toml");

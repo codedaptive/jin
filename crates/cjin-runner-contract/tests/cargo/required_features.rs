@@ -31,6 +31,7 @@ fn a_test_target_whose_features_are_off_by_default_is_never_listed_or_faulted() 
         write(top, "sample/kit/src/bin/tool.rs", "fn main() {}\n#[test] fn t() { assert_eq!(kit::two(), 2); }\n");
         write(top, "sample/app/Cargo.toml", APP);
         write(top, "sample/app/src/lib.rs", "#[test] fn four() { assert_eq!(kit::two() * 2, 4); }\n");
+        generate_lock(top);
         let cfg = JinConfig {
             runners: vec![RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["sample/kit".into(), "sample/app".into()], program: None }],
             ..Default::default()

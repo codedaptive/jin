@@ -1,4 +1,3 @@
-//! A private test harness can run after another build replaces the shared target.
 use super::{artifacts::Artifacts, rows_from_dep_info, validated_copy, Cargo, CargoBuild, Row, RunError, TestCase, TestKind};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -37,24 +36,22 @@ impl Artifacts {
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
                 Err(e) => return Err(format!("{}: {e}", binary.display())),
             };
-            let copy = validated_copy(&runner.ctx, binary)?;
+            let copy = validated_copy(runner, binary)?;
             self.staged.insert(binary.to_owned(), Harness { copy, compiled, built });
         }
         Ok(())
     }
 
-    /// Only rustdoc and tests that may launch a workspace product still need shared files.
-    /// A first launch can cross package boundaries before it has a recorded producer.
     pub(super) fn stage_private(&mut self, runner: &Cargo, cases: &[(TestCase, Vec<String>)]) -> Result<BTreeSet<String>, String> {
         let mut exclusive = BTreeSet::new();
         if self.locks.is_empty() {
             return Ok(exclusive);
         }
         let last = cases.iter().rev().find(|(case, _)| matches!(case.kind, TestKind::Cargo { .. }));
-        for (dir, lock) in &mut self.locks {
+        for (dir, last_use) in &mut self.locks {
             let products = self.files.iter().any(|(path, (_, p))| p.program.is_some() && path.starts_with(dir));
             if products || self.candidates.keys().any(|path| path.starts_with(dir)) {
-                lock.last_use = last.map(|(case, _)| case.id.clone());
+                *last_use = last.map(|(case, _)| case.id.clone());
             }
         }
         let builds = runner.builds.lock().unwrap_or_else(|e| e.into_inner());
@@ -77,7 +74,7 @@ impl Artifacts {
                 }
             }
             let dir = super::snapshot::resolved(&build.target_dir);
-            if self.locks.get(&dir).is_some_and(|lock| lock.last_use.is_some()) {
+            if self.locks.get(&dir).is_some_and(Option::is_some) {
                 continue;
             }
             if kind == "doc" {
@@ -86,9 +83,9 @@ impl Artifacts {
                 self.stage(runner, build, build.binary(root, kind, target)?)?;
             }
         }
-        self.locks.retain(|dir, lock| {
-            lock.last_use = lock.last_use.take().or_else(|| docs.remove(dir));
-            lock.last_use.is_some()
+        self.locks.retain(|dir, last_use| {
+            *last_use = last_use.take().or_else(|| docs.remove(dir));
+            last_use.is_some()
         });
         Ok(exclusive)
     }

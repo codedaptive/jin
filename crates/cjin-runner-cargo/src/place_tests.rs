@@ -8,7 +8,7 @@ use cjin_ting::{Declaration, NotReady, NotYetWhy, Passage, Reach, TestFile, Ting
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::time::SystemTime;
+use std::time::{Duration, Instant, SystemTime};
 
 struct Source;
 
@@ -28,18 +28,28 @@ impl RowSource for Source {
     fn changed_since(&self, _: &[Row], _: SystemTime) -> Option<String> { None }
 }
 
+type Question = (String, Vec<String>, String, Instant);
+
+fn check_ends(name: &str, calls: &[Question], before: Instant, after: Instant) {
+    let budget = Duration::from_secs(300);
+    let range = before + budget..=after + budget;
+    for (kind, _, under, end) in calls {
+        assert!(range.contains(end), "{name}: {kind} under {under}: {end:?} outside {range:?}");
+    }
+}
+
 struct Fake {
     error: Option<TingError>,
-    calls: Mutex<Vec<(String, Vec<String>, String)>>,
+    calls: Mutex<Vec<Question>>,
 }
 
 impl Ting for Fake {
     fn test_files(&self) -> Result<Vec<TestFile>, TingError> { unreachable!() }
     fn reach(&self, _: &[String]) -> Result<Reach, TingError> { unreachable!() }
     fn passage(&self, _: &str, _: &[String]) -> Result<Passage, TingError> { unreachable!() }
-    fn declared_all(&self, names: &[String], under: &str) -> Result<BTreeMap<String, Vec<Declaration>>, TingError> {
+    fn declared_all(&self, names: &[String], under: &str, end: Instant) -> Result<BTreeMap<String, Vec<Declaration>>, TingError> {
         let mut calls = self.calls.lock().unwrap();
-        calls.push(("declared".into(), names.into(), under.into()));
+        calls.push(("declared".into(), names.into(), under.into(), end));
         let (name, path, qualified) = match calls.len() {
             1 => ("t1", "a/src/m.rs", "m::t1"),
             2 => {
@@ -50,8 +60,8 @@ impl Ting for Fake {
         };
         Ok([(name.into(), vec![Declaration { path: path.into(), qualified: qualified.into() }])].into())
     }
-    fn mentioned_all(&self, names: &[String], under: &str) -> Result<BTreeMap<String, Vec<String>>, TingError> {
-        self.calls.lock().unwrap().push(("mentioned".into(), names.into(), under.into()));
+    fn mentioned_all(&self, names: &[String], under: &str, end: Instant) -> Result<BTreeMap<String, Vec<String>>, TingError> {
+        self.calls.lock().unwrap().push(("mentioned".into(), names.into(), under.into(), end));
         Ok(BTreeMap::new())
     }
 }
@@ -59,15 +69,15 @@ impl Ting for Fake {
 struct NothingIndexedFake {
     unindexed: String,
     error: TingError,
-    calls: Mutex<Vec<(String, Vec<String>, String)>>,
+    calls: Mutex<Vec<Question>>,
 }
 
 impl Ting for NothingIndexedFake {
     fn test_files(&self) -> Result<Vec<TestFile>, TingError> { unreachable!() }
     fn reach(&self, _: &[String]) -> Result<Reach, TingError> { unreachable!() }
     fn passage(&self, _: &str, _: &[String]) -> Result<Passage, TingError> { unreachable!() }
-    fn declared_all(&self, names: &[String], under: &str) -> Result<BTreeMap<String, Vec<Declaration>>, TingError> {
-        self.calls.lock().unwrap().push(("declared".into(), names.into(), under.into()));
+    fn declared_all(&self, names: &[String], under: &str, end: Instant) -> Result<BTreeMap<String, Vec<Declaration>>, TingError> {
+        self.calls.lock().unwrap().push(("declared".into(), names.into(), under.into(), end));
         if under == self.unindexed {
             return Err(self.error.clone());
         }
@@ -75,8 +85,8 @@ impl Ting for NothingIndexedFake {
             path: "a/src/m.rs".into(), qualified: "m::t1".into(),
         }])).collect())
     }
-    fn mentioned_all(&self, names: &[String], under: &str) -> Result<BTreeMap<String, Vec<String>>, TingError> {
-        self.calls.lock().unwrap().push(("mentioned".into(), names.into(), under.into()));
+    fn mentioned_all(&self, names: &[String], under: &str, end: Instant) -> Result<BTreeMap<String, Vec<String>>, TingError> {
+        self.calls.lock().unwrap().push(("mentioned".into(), names.into(), under.into(), end));
         if under == self.unindexed {
             return Err(self.error.clone());
         }
@@ -107,14 +117,17 @@ fn place_skips_nothing_indexed_under_a_folder_outside_the_root_only() {
             let ids = vec!["r:a/unit/a::t1".into(), "r:a/unit/a::t2".into()];
             let harnesses = [("unit/a".into(), tracked.clone())].into();
 
+            let before = Instant::now();
             assert!(cargo.place(&runner, &ids, &harnesses).is_ok(), "{name}: place should succeed");
+            let after = Instant::now();
             let placed = cargo.placed.lock().unwrap();
             assert_eq!(placed.get(&ids[0]).map(String::as_str), Some(first), "{name}: first placement");
             assert_eq!(placed.get(&ids[1]).map(String::as_str), Some(second), "{name}: second placement");
             drop(placed);
             assert_eq!(cargo.ting_not_ready(), expected_error, "{name}: placement error");
             let calls = fake.calls.lock().unwrap();
-            let asked = |method| calls.iter().any(|(kind, _, under)| kind == method && under == unindexed);
+            check_ends(name, &calls, before, after);
+            let asked = |method| calls.iter().any(|(kind, _, under, _)| kind == method && under == unindexed);
             assert!(asked("declared"), "{name}: missing declaration query");
             if expected_error.is_none() {
                 assert!(asked("mentioned"), "{name}: missing mention query");
@@ -154,7 +167,9 @@ fn place_keeps_answers_stops_and_returns_first_ting_error() {
             let ids = vec!["r:a/unit/a::m::t1".into(), "r:a/unit/a::n::t2".into()];
             let harnesses = [("unit/a".into(), tracked.clone())].into();
 
+            let before = Instant::now();
             let result = cargo.place(&runner, &ids, &harnesses);
+            let after = Instant::now();
             assert!(result.is_ok(), "{name}: place should succeed, got {result:?}");
             let placed = cargo.placed.lock().unwrap();
             assert_eq!(placed.get(&ids[0]).map(String::as_str), Some("a/src/m.rs"), "{name}: first placement");
@@ -167,9 +182,12 @@ fn place_keeps_answers_stops_and_returns_first_ting_error() {
                 assert_eq!(cargo.placed.lock().unwrap().get(&later).map(String::as_str), Some("a/src/"), "{name}: later placement");
                 assert_eq!(cargo.ting_not_ready(), error, "{name}: first error retained");
             }
-            assert_eq!(*fake.calls.lock().unwrap(), vec![
-                ("declared".into(), vec!["t1".into(), "t2".into()], "a".into()),
-                ("declared".into(), vec!["n".into()], "a".into()),
+            let calls = fake.calls.lock().unwrap();
+            check_ends(name, &calls, before, after);
+            let questions: Vec<_> = calls.iter().map(|(kind, names, under, _)| (kind.as_str(), names.as_slice(), under.as_str())).collect();
+            assert_eq!(questions, vec![
+                ("declared", &["t1".to_string(), "t2".to_string()][..], "a"),
+                ("declared", &["n".to_string()][..], "a"),
             ], "{name}: placement questions");
         });
         if result.is_err() {

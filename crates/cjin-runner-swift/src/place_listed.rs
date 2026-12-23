@@ -17,7 +17,7 @@ pub(crate) fn place_listed(
                 continue;
             }
             match crate::once::once(placed, target.folder.clone(), || {
-                ting.declared_all(&names.into_iter().collect::<Vec<_>>(), &target.folder)
+                ting.declared_all(&names.into_iter().collect::<Vec<_>>(), &target.folder, cjin_runner::ting_ask_end())
             }) {
                 Ok(answer) => {
                     found.insert(target.name.as_str(), answer);

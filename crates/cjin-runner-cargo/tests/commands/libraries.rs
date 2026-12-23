@@ -7,7 +7,7 @@ use store_memory::Memory;
 fn host_macro(bytes: &str, traced: bool, refusal: Option<&str>) {
     let Some(dir) = fixture() else { return };
     let top = dir.join("work");
-    let target = work_folder(&dir, &top, "a");
+    let target = template(&dir, "a");
     let (commands, fresh) = artifacts::workspace(&top, "a", &target);
     script(&top.join("rustc"), "echo 'host: test-target'");
     script(&top.join("cargo"), &format!("case \"$*\" in\n{commands}\n*) exit 1 ;; esac"));
@@ -38,7 +38,7 @@ fn host_macro(bytes: &str, traced: bool, refusal: Option<&str>) {
     };
     let evaluator = Evaluator::new(&top);
     let store = Memory::default();
-    let tracer = tracer_fake::Fake::new([build, Traced::default()]);
+    let tracer = BuildTracer::new([build, Traced::default()]);
     let ctx = Execution { config: &config, evaluator: &evaluator, state: &dir, tracer: &tracer,
         tracked: &["macro-input".into()].into(), events: None, tools: None };
     let runner = Cargo::new(ctx).with_build_reads(&store);
@@ -51,7 +51,7 @@ fn host_macro(bytes: &str, traced: bool, refusal: Option<&str>) {
             let built = run.group.as_ref().map(|(_, _, members)| members.clone()).unwrap_or_default();
             assert!(built.contains(&evaluator.now(WT, "macro-input")), "{built:?}");
             assert!(!run.rows.contains(&evaluator.now(WT, "macro-input")), "a compiler input was taken for a read (ruling 69)");
-            assert!(tracer.calls.lock().unwrap()[0].keep.contains(&"CARGO_PROFILE_TEST_DEBUG".to_owned()));
+            assert!(tracer.fake.calls.lock().unwrap()[0].keep.contains(&"CARGO_PROFILE_TEST_DEBUG".to_owned()));
         }
     }
 }

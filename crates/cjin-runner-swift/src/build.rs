@@ -25,7 +25,7 @@ impl Swift<'_> {
         let jobs = self.jobs.load(Ordering::Relaxed).max(1).to_string();
         let cwd = self.ctx.evaluator.top().join(&package.root);
         let mut command = procio::Cmd::new(&swift);
-        command.args = ["build", "--build-tests", "--scratch-path", &scratch, "--jobs", &jobs].map(Into::into).into();
+        command.args = ["build", "--build-tests", "--scratch-path", &scratch, "--cache-path", &self.package_cache(), "--jobs", &jobs].map(Into::into).into();
         command.cwd = Some(cwd);
         let done = cjin_runner::run_build(&command, reason)
             .map(|_| (before, untracked))

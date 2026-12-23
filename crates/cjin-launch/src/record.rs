@@ -100,7 +100,7 @@ fn publish(launch: &Launch, db: &dyn Store, platform: &str, runs: &mut [&mut Com
         let candidate = done.run.input_gap > 0 || launch.candidates.contains(&file);
         done.run.rows.push(cjin_rows::Row::isolation(&file, &launch.per_case, candidate));
     }
-    if latch.unusable.get().is_some() { return Vec::new(); }
+    if !latch.can_write() { return Vec::new(); }
     let keys: Vec<_> = runs.iter().map(|done| {
         let mut key = registration_key(&done.run.rows);
         if matches!(done.case.kind, cjin_cases::TestKind::Cargo { .. }) {
@@ -138,7 +138,7 @@ fn save_findings(launch: &Launch, db: &dyn Store, report: &mut Report, runs: &[C
         }
         findings.extend(leftover);
     }
-    if !findings.is_empty() && latch.unusable.get().is_none() {
+    if !findings.is_empty() && latch.can_write() {
         if let Err(error) = db.save_findings(&findings) {
             mark(latch, "save_findings", error);
         }
