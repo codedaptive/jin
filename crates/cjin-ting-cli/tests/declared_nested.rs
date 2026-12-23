@@ -1,30 +1,34 @@
 // codechi:test zit
-#![cfg(unix)]
-use cjin_ting::{Declaration, Ting};
+use cjin_ting::Declaration;
+#[cfg(unix)]
+use cjin_ting::Ting;
+#[cfg(unix)]
 use cjin_ting_cli::CliTing;
-use std::env;
-use std::fs;
-use std::os::unix::fs::PermissionsExt;
-use std::path::{Path, PathBuf};
-use std::process::Command;
+#[cfg(unix)]
+use std::{env, fs, os::unix::fs::PermissionsExt, path::{Path, PathBuf}, process::Command};
 
+#[cfg(unix)]
 struct ScratchDaemon(PathBuf);
 
+#[cfg(unix)]
 impl Drop for ScratchDaemon {
     fn drop(&mut self) {
         let _ = Command::new(&self.0).args(["daemon", "--stop"]).output();
     }
 }
 
+#[cfg(unix)]
 fn quoted(value: &std::ffi::OsStr) -> String {
     format!("'{}'", value.to_str().unwrap().replace('\'', "'\\''"))
 }
 
+#[cfg(unix)]
 fn git(repo: &Path, args: &[&str]) {
     let output = Command::new("git").current_dir(repo).args(args).output().unwrap();
     assert!(output.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&output.stderr));
 }
 
+#[cfg(unix)]
 fn toolchain_env() -> Vec<(&'static str, PathBuf)> {
     let original_home = env::var_os("HOME").map(PathBuf::from);
     let mut values = Vec::new();
@@ -43,6 +47,7 @@ fn toolchain_env() -> Vec<(&'static str, PathBuf)> {
     values
 }
 
+#[cfg(unix)]
 fn private_ccting(temp: &Path, home: &Path, state: &Path, repo: &Path) -> (PathBuf, Command) {
     let program = env::var_os("CJIN_CCTING").unwrap_or_else(|| "ccting".into());
     let wrapper = temp.join("private-ccting");
@@ -94,6 +99,7 @@ fn check_declared_needs_every_owner_lowercase() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
+#[cfg(unix)]
 #[test]
 fn declared_all_places_nested_tests_in_mounted_files() {
     let temp = tempfile::tempdir().unwrap();

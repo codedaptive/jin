@@ -1,12 +1,18 @@
 // codechi:test zit
-#![cfg(unix)]
+#[cfg(unix)]
 mod common;
 
-use cjin_ting::{NotReady, Ting, TingError};
+use cjin_ting::Ting;
+#[cfg(unix)]
+use cjin_ting::{NotReady, TingError};
 use cjin_ting_cli::CliTing;
+#[cfg(unix)]
 use common::{alive, gone, script};
-use std::time::{Duration, Instant};
+#[cfg(unix)]
+use std::time::Duration;
+use std::time::Instant;
 
+#[cfg(unix)]
 #[test]
 fn r61_a_ting_call_that_never_reads_its_input_ends_at_the_bound() {
     let dir = tempfile::tempdir().unwrap();
@@ -16,6 +22,7 @@ fn r61_a_ting_call_that_never_reads_its_input_ends_at_the_bound() {
     assert!(answer.is_err_and(|e| e.to_string().contains("was stopped at the bound")));
 }
 
+#[cfg(unix)]
 #[test]
 fn r61_a_ting_call_stopped_at_the_bound_takes_every_process_it_started_with_it() {
     let dir = tempfile::tempdir().unwrap();
@@ -35,6 +42,7 @@ fn r61_a_ting_call_stopped_at_the_bound_takes_every_process_it_started_with_it()
     assert!(gone, "process {} that the call started outlived the bound", pid.trim());
 }
 
+#[cfg(unix)]
 #[test]
 fn a_ting_call_that_leaves_its_output_open_does_not_hold_jin() {
     let dir = tempfile::tempdir().unwrap();
@@ -66,6 +74,7 @@ fn r61_no_ting_call_is_started_once_the_bound_has_passed() {
     assert!(answer.is_err_and(|e| e.to_string().ends_with("with every process it started.")));
 }
 
+#[cfg(unix)]
 #[test]
 fn later_question_is_cut_at_its_bound() {
     let dir = tempfile::tempdir().unwrap();
@@ -74,6 +83,7 @@ fn later_question_is_cut_at_its_bound() {
     assert_eq!(ting.reach(&["a.rs".into()]), Err(TingError::NotReady(NotReady::Silent(1))));
 }
 
+#[cfg(unix)]
 #[test]
 fn declared_all_and_mentioned_all_stop_at_their_end_not_the_question_bound() {
     let mut failures = Vec::new();
@@ -101,6 +111,7 @@ fn declared_all_and_mentioned_all_stop_at_their_end_not_the_question_bound() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
+#[cfg(unix)]
 #[test]
 fn dependents_shares_one_bound_across_globs() {
     let dir = tempfile::tempdir().unwrap();

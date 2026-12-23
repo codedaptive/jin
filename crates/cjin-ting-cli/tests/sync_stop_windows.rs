@@ -1,17 +1,14 @@
 // codechi:test zit
 #![cfg(windows)]
 
+mod common;
+
+use common::alive;
 use cjin_ting::Ting;
 use cjin_ting_cli::CliTing;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
-
-fn alive(pid: u32) -> bool {
-    let output = Command::new("tasklist").args(["/FI", &format!("PID eq {pid}"), "/NH", "/FO", "CSV"]).output().unwrap();
-    assert!(output.status.success());
-    String::from_utf8_lossy(&output.stdout).contains(&format!("\"{pid}\""))
-}
 
 struct Cleanup(PathBuf);
 

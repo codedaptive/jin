@@ -1,11 +1,15 @@
 // codechi:test zit
-#![cfg(unix)]
-use cjin_ting::{NotReady, NotYetWhy, TestFile, Ting, TingError};
+#[cfg(unix)]
+use cjin_ting::NotYetWhy;
+use cjin_ting::{NotReady, TestFile, Ting, TingError};
+#[cfg(unix)]
 use cjin_ting_cli::{CliTing, PAUSE};
 use std::collections::BTreeSet;
+#[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 use std::time::Duration;
 
+#[cfg(unix)]
 fn ting(dir: &std::path::Path, name: &str, body: &str) -> CliTing {
     let path = dir.join(name);
     let synced = dir.join(format!("{name}.synced"));
@@ -16,6 +20,7 @@ fn ting(dir: &std::path::Path, name: &str, body: &str) -> CliTing {
     CliTing::new(path, dir)
 }
 
+#[cfg(unix)]
 #[test]
 fn trial5_check_fresh_reports_stale_passes_when_fresh_or_unsupported_and_surfaces_no_index() {
     let dir = tempfile::tempdir().unwrap();
@@ -46,6 +51,7 @@ fn trial5_check_fresh_reports_stale_passes_when_fresh_or_unsupported_and_surface
     assert!(matches!(no_index.check_fresh(&BTreeSet::new()), Err(TingError::NoIndex(_))));
 }
 
+#[cfg(unix)]
 #[test]
 fn r92_jin_waits_for_ting_to_catch_up_before_refusing() {
     let dir = tempfile::tempdir().unwrap();
@@ -63,7 +69,8 @@ mod common;
 #[test]
 fn check_fresh_then_test_files_in_one_window_start_one_sync() {
     let dir = tempfile::tempdir().unwrap();
-    let ting = common::scripted_ting(dir.path(), r#"
+    #[cfg(unix)]
+    let body = r#"
 case "$1" in
   --version) [ "$#" = 1 ] || exit 9; echo '1.1.6 (abc)' ;;
   checkpoint)
@@ -88,7 +95,46 @@ case "$1" in
   sync) echo sync >> "$DIR/sync-calls" ;;
   *) exit 9 ;;
 esac
-"#).with_catch_up(Duration::from_secs(60));
+"#;
+    #[cfg(windows)]
+    let body = r#"
+$ErrorActionPreference = 'Stop'
+function Count-Calls($verb) {
+    Add-Content -LiteralPath "$DIR\$verb-calls" -Value ask
+    (Get-Content -LiteralPath "$DIR\$verb-calls" | Measure-Object).Count
+}
+switch -CaseSensitive ($args[0]) {
+    '--version' {
+        if ($args.Count -ne 1) { exit 9 }
+        [Console]::Out.Write("1.1.6 (abc)`n")
+    }
+    'checkpoint' {
+        if ($args.Count -ne 3 -or $args[1] -ne '--json' -or $args[2] -ne $DIR) { exit 9 }
+        $calls = Count-Calls checkpoint
+        if ($calls -in 1,3) {
+            [Console]::Out.Write('{"pending":1,"fresh":false}' + "`n")
+            exit 3
+        }
+        if ($calls -eq 2) { [Console]::Out.Write("all good`n"); exit 0 }
+        [Console]::Out.Write('{"pending":0,"fresh":true}' + "`n")
+    }
+    'tests' {
+        if ($args.Count -ne 4 -or $args[1] -ne '--json' -or $args[2] -ne '-p' -or $args[3] -ne $DIR) { exit 9 }
+        if ((Count-Calls tests) -eq 1) {
+            [Console]::Out.Write('{"tests":[],"completeness":{"complete":false,"reasons":[{"kind":"incomplete-index","detail":"indexing files"}]}}' + "`n")
+        } else {
+            [Console]::Out.Write('{"tests":[{"path":"tests/stale.rs"}],"completeness":{"complete":true}}' + "`n")
+        }
+    }
+    'status' {
+        if ($args.Count -ne 3 -or $args[1] -ne '--json' -or $args[2] -ne $DIR) { exit 9 }
+        [Console]::Out.Write('{"initialized":true,"version":"1.1.6","projectPath":"/work","indexPath":"/work/.ccting","pendingChanges":{"added":3,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0},"layerBuild":{"state":"built"}}' + "`n")
+    }
+    'sync' { Add-Content -LiteralPath "$DIR\sync-calls" -Value sync }
+    default { exit 9 }
+}
+"#;
+    let ting = common::scripted_ting(dir.path(), body).with_catch_up(Duration::from_secs(60));
     assert_eq!(ting.check_fresh(&BTreeSet::new()), Err(TingError::NotReady(NotReady::PlainText("all good".into()))));
     assert_eq!(ting.test_files(), Ok(vec![TestFile::new("tests/stale.rs")]));
     common::settled(dir.path());
@@ -98,14 +144,28 @@ esac
 #[test]
 fn a_folder_ting_has_not_indexed_is_named_as_such() {
     let dir = tempfile::tempdir().unwrap();
-    let ting = common::scripted_ting(dir.path(), r#"echo 'nothing indexed under "crates/a"' >&2; exit 1"#);
+    #[cfg(unix)]
+    let body = r#"echo 'nothing indexed under "crates/a"' >&2; exit 1"#;
+    #[cfg(windows)]
+    let body = r#"
+[Console]::Error.Write('nothing indexed under "crates/a"' + "`n")
+exit 1
+"#;
+    let ting = common::scripted_ting(dir.path(), body);
     assert_eq!(ting.declared("x"), Err(TingError::NothingIndexedUnder("crates/a".into())));
 }
 
 #[test]
 fn a_folder_with_nothing_indexed_gives_nothing_indexed_under_for_declared_all_and_mentioned_all() {
     let dir = tempfile::tempdir().unwrap();
-    let ting = common::scripted_ting(dir.path(), r#"echo 'nothing indexed under "crates/a"' >&2; exit 1"#);
+    #[cfg(unix)]
+    let body = r#"echo 'nothing indexed under "crates/a"' >&2; exit 1"#;
+    #[cfg(windows)]
+    let body = r#"
+[Console]::Error.Write('nothing indexed under "crates/a"' + "`n")
+exit 1
+"#;
+    let ting = common::scripted_ting(dir.path(), body);
     let end = std::time::Instant::now() + Duration::from_secs(3600);
     for (name, result) in [
         ("declared_all", ting.declared_all(&["x".into()], "crates/a", end).map(|_| ())),
@@ -118,13 +178,22 @@ fn a_folder_with_nothing_indexed_gives_nothing_indexed_under_for_declared_all_an
 #[test]
 fn reach_answers_nothing_indexed_under_naming_the_folder() {
     let dir = tempfile::tempdir().unwrap();
-    let ting = common::scripted_ting(dir.path(), r#"echo 'nothing indexed under "crates/a"' >&2; exit 1"#);
+    #[cfg(unix)]
+    let body = r#"echo 'nothing indexed under "crates/a"' >&2; exit 1"#;
+    #[cfg(windows)]
+    let body = r#"
+$null = [Console]::In.ReadToEnd()
+[Console]::Error.Write('nothing indexed under "crates/a"' + "`n")
+exit 1
+"#;
+    let ting = common::scripted_ting(dir.path(), body);
     assert_eq!(
         ting.reach(&["crates/a/x.rs".into()]),
         Err(TingError::NothingIndexedUnder("crates/a".into()))
     );
 }
 
+#[cfg(unix)]
 #[test]
 fn building_then_ready_never_starts_sync() {
     let dir = tempfile::tempdir().unwrap();
@@ -143,6 +212,7 @@ echo '{"pending":0,"fresh":true}'
     assert!(!dir.path().join("sync").exists());
 }
 
+#[cfg(unix)]
 macro_rules! not_yet_checkpoint_row {
     ($name:ident, $answer:literal, $why:expr, $detail:literal) => {
         #[test]
@@ -165,12 +235,14 @@ exit 75
     };
 }
 
+#[cfg(unix)]
 not_yet_checkpoint_row!(
     still_building_at_window_end,
     r#"{"indexBuild":"building","root":"%s","message":"working"}"#,
     NotYetWhy::Building,
     "still building its index"
 );
+#[cfg(unix)]
 not_yet_checkpoint_row!(
     queued_at_window_end,
     r#"{"indexBuild":"queued","root":"%s","queuePlace":3,"message":"waiting"}"#,
@@ -178,6 +250,7 @@ not_yet_checkpoint_row!(
     "queued at place 3"
 );
 
+#[cfg(unix)]
 #[test]
 fn checkpoint_after_the_window_gets_no_new_wait() {
     for (status, body) in [
@@ -203,6 +276,7 @@ exit {status}
     }
 }
 
+#[cfg(unix)]
 #[test]
 fn unreadable_index_build_note_is_a_ting_fault() {
     for (command, status) in [
@@ -231,6 +305,7 @@ exit {status}
     }
 }
 
+#[cfg(unix)]
 #[test]
 fn silent_checkpoint_reports_silent_not_building() {
     let dir = tempfile::tempdir().unwrap();
@@ -245,6 +320,7 @@ exec sleep 30
     assert!(!display.to_lowercase().contains("building"), "{display}");
 }
 
+#[cfg(unix)]
 #[test]
 fn an_ask_cut_by_the_window_keeps_the_answer_ting_gave() {
     let dir = tempfile::tempdir().unwrap();
@@ -259,6 +335,7 @@ exit 75
     assert!(matches!(&error, TingError::NotYet { folder, why: NotYetWhy::Building } if folder == dir.path()), "{error:?}");
 }
 
+#[cfg(unix)]
 #[test]
 fn pending_and_building_share_the_window_across_freshness_asks() {
     let dir = tempfile::tempdir().unwrap();
@@ -288,6 +365,7 @@ exit 75
     assert_eq!(std::fs::read_to_string(dir.path().join("phase-b-asks")).unwrap().lines().count(), 1);
 }
 
+#[cfg(unix)]
 #[test]
 fn plain_text_checkpoint_is_not_ready() {
     for (name, body, expected) in [
@@ -300,6 +378,7 @@ fn plain_text_checkpoint_is_not_ready() {
     }
 }
 
+#[cfg(unix)]
 #[test]
 fn readiness_asks_once_without_sync_and_respects_its_bound() {
     for (body, expected) in [
@@ -320,6 +399,7 @@ echo ask >> "$DIR/asks"
     }
 }
 
+#[cfg(unix)]
 #[test]
 fn later_query_building_or_queued_returns_not_ready_after_one_ask() {
     for (answer, why) in [

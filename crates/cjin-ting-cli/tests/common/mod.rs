@@ -1,11 +1,15 @@
 #![allow(dead_code)]
-#![cfg(unix)]
 
+#[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
+#[cfg(unix)]
 use std::process::Stdio;
+#[cfg(windows)]
+use std::process::Command;
 use std::time::{Duration, Instant};
 
+#[cfg(unix)]
 pub fn scripted_ting(dir: &Path, body: &str) -> cjin_ting_cli::CliTing {
     let script = dir.join("ccting");
     std::fs::write(&script, format!("#!/bin/sh\nDIR={dir:?}\n{body}\n")).unwrap();
@@ -13,6 +17,7 @@ pub fn scripted_ting(dir: &Path, body: &str) -> cjin_ting_cli::CliTing {
     cjin_ting_cli::CliTing::new(script, dir)
 }
 
+#[cfg(unix)]
 pub fn settled(dir: &Path) {
     let stand_in = dir.join("ccting");
     let end = Instant::now() + Duration::from_secs(20);
@@ -22,6 +27,44 @@ pub fn settled(dir: &Path) {
     }
 }
 
+#[cfg(windows)]
+pub fn scripted_ting(dir: &Path, body: &str) -> cjin_ting_cli::CliTing {
+    let script = dir.join("ccting.cmd");
+    std::fs::write(&script, "@echo off\r\npowershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"%~dp0ting.ps1\" %*\r\nexit /b %errorlevel%\r\n").unwrap();
+    let literal = dir.to_str().unwrap().replace('\'', "''");
+    std::fs::write(dir.join("ting.ps1"), format!("\u{feff}$DIR = '{literal}'\r\n{body}\r\n")).unwrap();
+    cjin_ting_cli::CliTing::new(script, dir)
+}
+
+#[cfg(windows)]
+pub fn settled(dir: &Path) {
+    let stand_in = dir.join("ccting.cmd");
+    let end = Instant::now() + Duration::from_secs(20);
+    loop {
+        let output = Command::new("powershell")
+            .env("STAND_IN", &stand_in)
+            .args(["-NoProfile", "-NonInteractive", "-Command", r#"
+Get-CimInstance Win32_Process -ErrorAction Stop | Where-Object {
+    $_.ProcessId -ne $PID -and $_.CommandLine -and $_.CommandLine.Contains($env:STAND_IN)
+} | Select-Object -ExpandProperty ProcessId
+"#]).output().unwrap();
+        assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+        if output.stdout.is_empty() {
+            return;
+        }
+        assert!(Instant::now() < end, "stand-in {} still running after 20 s", stand_in.display());
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+#[cfg(windows)]
+pub fn alive(pid: u32) -> bool {
+    let output = Command::new("tasklist").args(["/FI", &format!("PID eq {pid}"), "/NH", "/FO", "CSV"]).output().unwrap();
+    assert!(output.status.success());
+    String::from_utf8_lossy(&output.stdout).contains(&format!("\"{pid}\""))
+}
+
+#[cfg(unix)]
 pub fn script(dir: &Path, body: &str) -> std::path::PathBuf {
     let path = dir.join("ccting");
     std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
@@ -29,10 +72,12 @@ pub fn script(dir: &Path, body: &str) -> std::path::PathBuf {
     path
 }
 
+#[cfg(unix)]
 pub fn alive(pid: &str) -> bool {
     std::process::Command::new("kill").args(["-0", pid]).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status().is_ok_and(|s| s.success())
 }
 
+#[cfg(unix)]
 pub fn gone(pid: &str) -> bool {
     (0..250).any(|_| {
         let ended = !alive(pid);
@@ -53,8 +98,10 @@ pub fn wait_for_file(path: &Path) -> bool {
     })
 }
 
+#[cfg(unix)]
 pub struct Holder(pub String);
 
+#[cfg(unix)]
 impl Drop for Holder {
     fn drop(&mut self) {
         let _ = std::process::Command::new("kill").arg(&self.0).stdout(Stdio::null()).stderr(Stdio::null()).status();

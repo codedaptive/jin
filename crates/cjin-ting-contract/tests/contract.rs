@@ -1,11 +1,9 @@
 // codechi:test zit
 use cjin_ting::{Declaration, NotReady, NotYetWhy, Note, Passage, Reach, TestFile, TestListing, Ting, TingError};
 use cjin_ting_cli::CliTing;
-#[cfg(unix)]
 use std::fs;
 #[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
-#[cfg(unix)]
 use std::path::Path;
 use ting_fake::{Fake, Unready, WithStale};
 use std::time::{Duration, Instant};
@@ -17,6 +15,37 @@ fn script(top: &Path, body: &str) -> CliTing {
     fs::set_permissions(&path, fs::Permissions::from_mode(0o700)).unwrap();
     CliTing::new(path, top)
 }
+
+#[cfg(windows)]
+fn script(top: &Path, body: &str) -> CliTing {
+    let path = top.join("ccting.cmd");
+    fs::write(&path, "@echo off\r\npowershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"%~dp0ting.ps1\" %*\r\nexit /b %errorlevel%\r\n").unwrap();
+    let literal = top.to_str().unwrap().replace('\'', "''");
+    fs::write(top.join("ting.ps1"), format!("\u{feff}$top = '{literal}'\n[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)\n{body}\n")).unwrap();
+    CliTing::new(path, top)
+}
+
+#[cfg(windows)]
+const ANSWERS: &str = r#"
+$command = $args -join ' '
+if ($command -ceq "status --json $top") {
+    [Console]::Out.Write('{"initialized":true,"version":"1.1.2","pendingChanges":{"added":0,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0}}' + "`n")
+} elseif ($command -ceq '--version') {
+    [Console]::Out.Write("1.0.1 (x)`n")
+} elseif ($command -ceq "tests --json -p $top") {
+    [Console]::Out.Write('{"tests":[{"path":"a.rs","level":"zut","source":"declared"},{"path":"tests/b.rs","level":null,"source":"by-path"}],"indexState":{}}' + "`n")
+} elseif ($command -ceq "affected --json --depth 2147483647 -p $top --stdin") {
+    $files = @([Console]::In.ReadToEnd() -split '\r?\n' | Where-Object { $_ -ne '' })
+    if ($files.Count -eq 1 -and $files[0] -ceq 'unknown') {
+        [Console]::Out.Write('{"affectedTests":[],"completeness":{"complete":true,"reasons":[]}}' + "`n")
+        exit 0
+    }
+    if ($files.Count -ne 2 -or $files[0] -cne 'src/x.rs' -or $files[1] -cne 'src/y.rs') { exit 1 }
+    [Console]::Out.Write('{"changedFiles":["src/x.rs","src/y.rs"],"affectedTests":["a.rs","tests/b.rs"],"testLevels":{"a.rs":"zut"},"uncertainTests":["tests/b.rs"],"totalDependentsTraversed":2,"basis":"graph-reachability","completeness":{"complete":false,"reasons":[{"kind":"name-only"},{"kind":"stale","detail":"1 file changed"}]},"indexState":{},"staleFiles":["src/x.rs"]}' + "`n")
+} elseif ($command -ceq "query testMore --json --limit 500 -p $top") {
+    [Console]::Out.Write('{"results":[{"node":{"kind":"method","name":"testMore","qualifiedName":"PriceTests::testMore","filePath":"T/More.swift"},"score":9},{"node":{"kind":"method","name":"testMoreThings","qualifiedName":"A::testMoreThings","filePath":"T/A.swift"},"score":3},{"node":{"kind":"variable","name":"testMore","qualifiedName":"testMore","filePath":"T/B.swift"},"score":1}],"indexState":[]}' + "`n")
+} else { exit 2 }
+"#;
 
 #[cfg(unix)]
 const ANSWERS: &str = r#"
@@ -72,9 +101,32 @@ fn check(ting: &dyn Ting) {
     assert_eq!(ting.declared("testMore").unwrap(), [Declaration { path: "T/More.swift".into(), qualified: "PriceTests::testMore".into() }]);
 }
 
+macro_rules! answer {
+    ($text:literal) => {{
+        #[cfg(unix)]
+        { concat!("echo '", $text, "'") }
+        #[cfg(windows)]
+        { concat!("[Console]::Out.Write('", $text, "' + \"`n\")") }
+    }};
+}
+
+macro_rules! listing {
+    ($json:literal) => {{
+        #[cfg(unix)]
+        { concat!(r#"if [ "$1" = --version ]; then echo '1.1.3 (10571c1c91ba)'; exit 0; fi
+cat <<'JSON'
+"#, $json, "\nJSON") }
+        #[cfg(windows)]
+        { concat!(r#"if ($args[0] -eq '--version') { [Console]::Out.Write("1.1.3 (10571c1c91ba)`n"); exit 0 }
+$json = @'
+"#, $json, r#"
+'@
+[Console]::Out.Write($json.Replace("`r`n", "`n") + "`n")"#) }
+    }};
+}
+
 #[test]
 fn both_answer_the_same_questions() {
-    #[cfg(unix)]
     {
         let dir = tempfile::tempdir().unwrap();
         check(&script(dir.path(), ANSWERS));
@@ -106,10 +158,8 @@ fn both_answer_the_same_questions() {
 
 #[test]
 fn test_listing_hands_stale_files_up_without_changing_test_files() {
-    #[cfg(unix)]
     let dir = tempfile::tempdir().unwrap();
-    #[cfg(unix)]
-    let cli = script(dir.path(), r#"if [ "$1" = --version ]; then echo '1.1.3 (10571c1c91ba)'; else echo '{"tests":[{"path":"a.rs","level":"zut"}],"staleFiles":["tests/gone.rs"],"indexState":[]}' ; fi"#);
+    let cli = script(dir.path(), listing!(r#"{"tests":[{"path":"a.rs","level":"zut"}],"staleFiles":["tests/gone.rs"],"indexState":[]}"#));
     let expected = TestListing {
         files: vec![TestFile { path: "a.rs".into(), level: Some("zut".into()) }],
         stale: vec!["tests/gone.rs".into()],
@@ -123,22 +173,16 @@ fn test_listing_hands_stale_files_up_without_changing_test_files() {
         },
         stale: expected.stale.clone(),
     };
-    #[cfg(unix)]
     assert_eq!(cli.test_listing(), Ok(expected.clone()));
     assert_eq!(fake.test_listing(), Ok(expected.clone()));
-    #[cfg(unix)]
     assert_eq!(cli.test_files(), Ok(expected.files.clone()));
     assert_eq!(fake.test_files(), Ok(expected.files.clone()));
-    #[cfg(unix)]
     let stale_dir = tempfile::tempdir().unwrap();
-    #[cfg(unix)]
-    let stale_cli = script(stale_dir.path(), r#"if [ "$1" = --version ]; then echo '1.1.3 (10571c1c91ba)'; else echo '{"tests":[{"path":"a.rs","level":"zut"}],"completeness":{"complete":false,"reasons":[{"kind":"stale","detail":"1 file differs on disk from the index: tests/gone.rs"}]},"indexState":[]}' ; fi"#);
-    #[cfg(unix)]
+    let stale_cli = script(stale_dir.path(), listing!(r#"{"tests":[{"path":"a.rs","level":"zut"}],"completeness":{"complete":false,"reasons":[{"kind":"stale","detail":"1 file differs on disk from the index: tests/gone.rs"}]},"indexState":[]}"#));
     assert_eq!(stale_cli.test_listing(), Ok(TestListing {
         files: vec![TestFile { path: "a.rs".into(), level: Some("zut".into()) }],
         stale: vec!["tests/gone.rs".into()],
     }));
-    #[cfg(unix)]
     assert_eq!(stale_cli.test_files(), Err(TingError::NotReady(NotReady::Incomplete("stale: 1 file differs on disk from the index: tests/gone.rs".into()))));
     let reason = NotReady::Incomplete("partial".into());
     let unready = Unready { reason: reason.clone() };
@@ -152,25 +196,42 @@ fn default_fake_is_ready() {
 
 #[test]
 fn readiness_and_later_questions_report_not_ready() {
+    #[cfg(unix)]
+    const NO_INDEX: &str = r#"if [ "$1" = --version ]; then echo '1.1.2 (x)'; else echo "Ting not initialized in ${0%/*}" >&2; exit 1; fi"#;
+    #[cfg(windows)]
+    const NO_INDEX: &str = r#"
+if ($args[0] -eq '--version') { [Console]::Out.Write("1.1.2 (x)`n"); exit 0 }
+if ($args[0] -eq 'affected') { $null = [Console]::In.ReadToEnd() }
+[Console]::Error.Write("Ting not initialized in $top`n")
+exit 1"#;
+    #[cfg(unix)]
+    const PLAIN: &str = r#"if [ "$1" = --version ]; then echo '1.1.2 (x)'; else echo hello; fi"#;
+    #[cfg(windows)]
+    const PLAIN: &str = r#"if ($args[0] -eq '--version') { [Console]::Out.Write("1.1.2 (x)`n") } else { [Console]::Out.Write("hello`n") }"#;
+    #[cfg(unix)]
+    const QUEUED: &str = r#"printf '{"indexBuild":"queued","root":"%s","queuePlace":3}\n' "${0%/*}"; exit 75"#;
+    #[cfg(windows)]
+    const QUEUED: &str = r#"
+[Console]::Out.Write('{"indexBuild":"queued","root":"' + $top.Replace('\','\\') + '","queuePlace":3}' + "`n")
+exit 75"#;
     let rows = [
         ("missing", "", NotReady::Missing, "missing"),
-        ("old-status", r#"echo '{"initialized":true,"version":"1.0.0","pendingChanges":{"added":0,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"complete"}}'"#, NotReady::TooOld("1.0.0".into()), "ready"),
-        ("old-question", r#"echo '1.0.0 (x)'"#, NotReady::TooOld("1.0.0".into()), "tests"),
+        ("old-status", answer!(r#"{"initialized":true,"version":"1.0.0","pendingChanges":{"added":0,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"complete"}}"#), NotReady::TooOld("1.0.0".into()), "ready"),
+        ("old-question", answer!(r#"1.0.0 (x)"#), NotReady::TooOld("1.0.0".into()), "tests"),
+        #[cfg(unix)]
         ("silent-status", "exec sleep 30", NotReady::Silent(3), "ready"),
-        ("no-index-status", r#"echo '{"initialized":false,"version":"1.1.2","lastIndexed":null}'"#, NotReady::NoIndex, "ready"),
-        ("no-index-question", r#"if [ "$1" = --version ]; then echo '1.1.2 (x)'; else echo "Ting not initialized in ${0%/*}" >&2; exit 1; fi"#, NotReady::NoIndex, "tests"),
-        ("incomplete", r#"echo '{"initialized":true,"version":"1.1.2","pendingChanges":{"added":0,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"complete"},"completeness":{"complete":false,"reasons":[{"kind":"incomplete-index","detail":"3 files unparsed"}]}}'"#, NotReady::Incomplete("incomplete-index: 3 files unparsed".into()), "ready"),
-        ("partial-1.1.4", r#"echo '{"initialized":true,"version":"1.1.4","projectPath":"/o/wo/a","indexPath":"/o/wo/a/.ccting","lastIndexed":"2026-12-19T04:16:09.415Z","pendingChanges":{"added":0,"modified":0,"removed":0},"worktreeMismatch":null,"rebuildInProgress":false,"index":{"builtWithVersion":"0.2.0","builtWithExtractionVersion":28,"currentExtractionVersion":28,"state":"complete"},"notReadInTime":["reindexRecommended","frameworksChangedSinceIndex","filesNeedingReindex","filesWithParseErrors"]}'"#, NotReady::Incomplete("ccting status did not read in time: reindexRecommended, filesNeedingReindex".into()), "ready"),
-        ("late-files-needing-reindex", r#"echo '{"initialized":true,"version":"1.1.4","pendingChanges":{"added":0,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false},"notReadInTime":["filesNeedingReindex"]}'"#, NotReady::Incomplete("ccting status did not read in time: filesNeedingReindex".into()), "ready"),
-        ("stale", r#"echo '{"initialized":true,"version":"1.1.2","pendingChanges":{"added":0,"modified":2,"removed":0},"rebuildInProgress":false,"index":{"state":"complete"}}'"#, NotReady::Stale("pending changes: 0 added, 2 modified, 0 removed".into()), "ready"),
-        ("building", r#"echo '{"initialized":true,"version":"1.1.2","pendingChanges":{"added":0,"modified":0,"removed":0},"rebuildInProgress":true,"index":{"state":"complete"}}'"#, NotReady::NotYet(NotYetWhy::Building), "ready"),
-        ("queued", r#"printf '{"indexBuild":"queued","root":"%s","queuePlace":3}\n' "${0%/*}"; exit 75"#, NotReady::NotYet(NotYetWhy::Queued(3)), "declared"),
-        ("plain", r#"if [ "$1" = --version ]; then echo '1.1.2 (x)'; else echo hello; fi"#, NotReady::PlainText("hello".into()), "tests"),
+        ("no-index-status", answer!(r#"{"initialized":false,"version":"1.1.2","lastIndexed":null}"#), NotReady::NoIndex, "ready"),
+        ("no-index-question", NO_INDEX, NotReady::NoIndex, "tests"),
+        ("incomplete", answer!(r#"{"initialized":true,"version":"1.1.2","pendingChanges":{"added":0,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"complete"},"completeness":{"complete":false,"reasons":[{"kind":"incomplete-index","detail":"3 files unparsed"}]}}"#), NotReady::Incomplete("incomplete-index: 3 files unparsed".into()), "ready"),
+        ("partial-1.1.4", answer!(r#"{"initialized":true,"version":"1.1.4","projectPath":"/o/wo/a","indexPath":"/o/wo/a/.ccting","lastIndexed":"2026-12-19T04:16:09.415Z","pendingChanges":{"added":0,"modified":0,"removed":0},"worktreeMismatch":null,"rebuildInProgress":false,"index":{"builtWithVersion":"0.2.0","builtWithExtractionVersion":28,"currentExtractionVersion":28,"state":"complete"},"notReadInTime":["reindexRecommended","frameworksChangedSinceIndex","filesNeedingReindex","filesWithParseErrors"]}"#), NotReady::Incomplete("ccting status did not read in time: reindexRecommended, filesNeedingReindex".into()), "ready"),
+        ("late-files-needing-reindex", answer!(r#"{"initialized":true,"version":"1.1.4","pendingChanges":{"added":0,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false},"notReadInTime":["filesNeedingReindex"]}"#), NotReady::Incomplete("ccting status did not read in time: filesNeedingReindex".into()), "ready"),
+        ("stale", answer!(r#"{"initialized":true,"version":"1.1.2","pendingChanges":{"added":0,"modified":2,"removed":0},"rebuildInProgress":false,"index":{"state":"complete"}}"#), NotReady::Stale("pending changes: 0 added, 2 modified, 0 removed".into()), "ready"),
+        ("building", answer!(r#"{"initialized":true,"version":"1.1.2","pendingChanges":{"added":0,"modified":0,"removed":0},"rebuildInProgress":true,"index":{"state":"complete"}}"#), NotReady::NotYet(NotYetWhy::Building), "ready"),
+        ("queued", QUEUED, NotReady::NotYet(NotYetWhy::Queued(3)), "declared"),
+        ("plain", PLAIN, NotReady::PlainText("hello".into()), "tests"),
         (
             "stale-layer",
-            r#"if [ "$1" = --version ]; then echo '1.1.3 (10571c1c91ba)'; exit 0; fi
-cat <<'JSON'
-{
+            listing!(r#"{
   "message": "The index layer for /repo/wo/a is being brought up to date over its base's new revision 4dcb5b7a, so it has no answer yet: call again shortly.",
   "indexState": [
     {
@@ -184,27 +245,22 @@ cat <<'JSON'
       "writes": 12
     }
   ]
-}
-JSON"#,
+}"#),
             NotReady::Stale("The index layer for /repo/wo/a is being brought up to date over its base's new revision 4dcb5b7a, so it has no answer yet: call again shortly.".into()),
             "tests",
         ),
         (
             "incomplete-listing",
-            r#"if [ "$1" = --version ]; then echo '1.1.3 (10571c1c91ba)'; exit 0; fi
-cat <<'JSON'
-{"tests":[{"path":"a.rs","level":"zut","source":"declared"}],"completeness":{"complete":false,"reasons":[{"kind":"incomplete-index","detail":"the index's last build or sync did not finish"}]},"indexState":[]}
-JSON"#,
+            listing!(r#"{"tests":[{"path":"a.rs","level":"zut","source":"declared"}],"completeness":{"complete":false,"reasons":[{"kind":"incomplete-index","detail":"the index's last build or sync did not finish"}]},"indexState":[]}"#),
             NotReady::Incomplete("incomplete-index: the index's last build or sync did not finish".into()),
             "tests",
         ),
+        #[cfg(unix)]
         ("silent-question", "exec sleep 30", NotReady::Silent(3), "declared"),
     ];
-    for (name, _body, reason, question) in rows {
+    for (name, body, reason, question) in rows {
         let dir = tempfile::tempdir().unwrap();
-        #[cfg(unix)]
-        let cli = if question == "missing" { CliTing::new(dir.path().join("absent"), dir.path()) } else { script(dir.path(), _body) };
-        #[cfg(unix)]
+        let cli = if question == "missing" { CliTing::new(dir.path().join("absent"), dir.path()) } else { script(dir.path(), body) };
         let cli = if matches!(reason, NotReady::Silent(_)) {
             cli.with_ready_bound(Duration::from_secs(3)).with_question_bound(Duration::from_secs(3))
         } else if name == "incomplete-listing" {
@@ -216,12 +272,9 @@ JSON"#,
         assert_eq!(fake.ready(), Err(reason.clone()), "{name}");
         match question {
             "ready" => {
-                #[cfg(unix)]
                 assert_eq!(cli.ready(), Err(reason.clone()), "{name}");
             }
             "missing" => {
-                #[cfg(not(unix))]
-                let cli = CliTing::new(dir.path().join("absent"), dir.path());
                 assert_eq!(cli.ready(), Err(reason.clone()), "{name}");
                 assert_eq!(cli.reach(&[]).unwrap(), Reach::default());
                 assert_eq!(cli.passage("x", &[]).unwrap(), Passage::CannotSay);
@@ -231,28 +284,20 @@ JSON"#,
                 assert_eq!(fake.test_files(), Err(TingError::NotReady(reason.clone())));
             }
             "tests" => {
-                #[cfg(unix)]
                 let error = cli.test_files().unwrap_err();
-                #[cfg(unix)]
                 assert_eq!(error, TingError::NotReady(reason.clone()), "{name}");
                 assert_eq!(fake.test_files(), Err(TingError::NotReady(reason.clone())), "{name}");
-                #[cfg(unix)]
                 if name == "old-question" { assert!(error.to_string().contains("1.0.1")); }
                 if name == "no-index-question" {
-                    #[cfg(unix)]
                     assert!(error.to_string().contains("ccting init"));
-                    #[cfg(unix)]
                     assert_eq!(cli.reach(&["x".into()]), Err(TingError::NotReady(NotReady::NoIndex)));
                     assert_eq!(fake.reach(&["x".into()]), Err(TingError::NotReady(NotReady::NoIndex)));
                 }
             }
             "declared" => {
-                #[cfg(unix)]
                 let error = cli.declared("x").unwrap_err();
-                #[cfg(unix)]
                 assert_eq!(error, TingError::NotReady(reason.clone()), "{name}");
                 assert_eq!(fake.declared("x"), Err(TingError::NotReady(reason.clone())), "{name}");
-                #[cfg(unix)]
                 assert!(!error.to_string().contains("was stopped at the bound"));
             }
             _ => unreachable!(),
@@ -262,27 +307,26 @@ JSON"#,
 
 #[test]
 fn later_failures_and_cut_short_are_not_ready() {
-    for (_body, cut_short) in [
+    for (body, cut_short) in [
         #[cfg(unix)]
         ("echo boom >&2; exit 1", false),
-        (r#"echo '{"groups":[],"truncated":{"hits":1}}'"#, true),
+        #[cfg(windows)]
+        (r#"[Console]::Error.Write("boom`n"); exit 1"#, false),
+        (answer!(r#"{"groups":[],"truncated":{"hits":1}}"#), true),
     ] {
-        #[cfg(unix)]
         let dir = tempfile::tempdir().unwrap();
-        #[cfg(unix)]
-        let cli = script(dir.path(), _body);
+        let cli = script(dir.path(), body);
         if cut_short {
             let end = Instant::now() + Duration::from_secs(3600);
-            #[cfg(unix)]
             let mut failures = Vec::new();
-            for row in [
-                ("declarations", #[cfg(unix)] cli.declared_all(&["x".into()], "", end).map(|_| ())),
-                ("mentions", #[cfg(unix)] cli.mentioned_all(&["x".into()], "", end).map(|_| ())),
+            for (kind, actual) in [
+                ("declarations", cli.declared_all(&["x".into()], "", end).map(|_| ())),
+                ("mentions", cli.mentioned_all(&["x".into()], "", end).map(|_| ())),
             ] {
-                let kind = row.0;
                 #[cfg(unix)]
-                let actual = row.1;
                 let reason = NotReady::CutShort(format!("ccting grep cut its answer short at ccting for the {kind} of x"));
+                #[cfg(windows)]
+                let reason = NotReady::CutShort(format!("ccting grep cut its answer short at ccting.cmd, ting.ps1 for the {kind} of x"));
                 let fake = Unready { reason: reason.clone() };
                 assert_eq!(fake.ready(), Err(reason.clone()));
                 let fake_answer = if kind == "declarations" {
@@ -291,24 +335,19 @@ fn later_failures_and_cut_short_are_not_ready() {
                     fake.mentioned_all(&["x".into()], "", end).map(|_| ())
                 };
                 assert_eq!(fake_answer, Err(TingError::NotReady(reason.clone())));
-                #[cfg(unix)]
                 if std::panic::catch_unwind(|| assert_eq!(actual, Err(TingError::NotReady(reason)), "{kind}")).is_err() {
                     failures.push(kind);
                 }
             }
-            #[cfg(unix)]
             assert!(failures.is_empty(), "failed rows: {failures:?}");
         } else {
-            #[cfg(unix)]
-            {
-                let reason = match cli.declared("x").unwrap_err() {
-                    TingError::NotReady(NotReady::Failed(s)) if s.contains("boom") => NotReady::Failed(s),
-                    other => panic!("unexpected error: {other:?}"),
-                };
-                let fake = Unready { reason: reason.clone() };
-                assert_eq!(fake.ready(), Err(reason.clone()));
-                assert_eq!(fake.declared("x"), Err(TingError::NotReady(reason)));
-            }
+            let reason = match cli.declared("x").unwrap_err() {
+                TingError::NotReady(NotReady::Failed(s)) if s.contains("boom") => NotReady::Failed(s),
+                other => panic!("unexpected error: {other:?}"),
+            };
+            let fake = Unready { reason: reason.clone() };
+            assert_eq!(fake.ready(), Err(reason.clone()));
+            assert_eq!(fake.declared("x"), Err(TingError::NotReady(reason)));
         }
     }
 }
