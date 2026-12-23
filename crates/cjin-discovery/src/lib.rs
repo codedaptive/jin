@@ -92,10 +92,13 @@ pub fn discover_picked<'a>(
                             refused.stopped = Some((source.clone(), message));
                             break 'walk;
                         }
-                        Err(ListingError::Pending { message, mut tests, tracer_fault }) => {
-                            if tracer_fault {
-                                refused.tracer_faulted.push(source.clone());
-                            }
+                        Err(ListingError::Pending { message, tests: listed, tracer_fault: true }) => {
+                            refused.messages.push(format!("{source}: {message}"));
+                            refused.tracer_faulted.push(source);
+                            tests.extend(unique_cases(&listed, runner));
+                            continue;
+                        }
+                        Err(ListingError::Pending { message, mut tests, tracer_fault: false }) => {
                             refused.failed.push(source.clone());
                             let stored = db.inventories_of(&source)?;
                             let mut known = stored.clone();
@@ -105,9 +108,7 @@ pub fn discover_picked<'a>(
                             let reason = refused.pending_reason(&source, message, gone_files(current, db, &known), picked);
                             let gone = gone_tests::gone_tests(select(&runner.kind), runner, &stored, current)?;
                             tests.extend(stored.into_iter().flat_map(|inv| inv.tests).filter(|id| !gone.contains(id)));
-                            let mut seen = std::collections::BTreeSet::new();
-                            refused.pending.extend(tests.iter().filter(|id| seen.insert(*id))
-                                .filter_map(|id| TestCase::parse(id, runner)).map(|case| (case, vec![reason.clone()])));
+                            refused.pending.extend(unique_cases(&tests, runner).map(|case| (case, vec![reason.clone()])));
                             continue;
                         }
                     };
@@ -122,6 +123,11 @@ pub fn discover_picked<'a>(
     }
     refused.store = missing.said();
     Ok((tests, relisted, ignored.into_iter().collect(), refused))
+}
+
+fn unique_cases<'a>(ids: &'a [String], runner: &'a RunnerConfig) -> impl Iterator<Item = TestCase> + 'a {
+    let mut seen = std::collections::BTreeSet::new();
+    ids.iter().filter(move |id| seen.insert(*id)).filter_map(move |id| TestCase::parse(id, runner))
 }
 
 fn listing_cause(cause: String) -> String {

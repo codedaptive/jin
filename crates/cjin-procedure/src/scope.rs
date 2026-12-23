@@ -104,11 +104,9 @@ impl Scope {
             ToolFault::new("git", format!("the same command once git answers for {}, or --base <a revision git knows>", ask.base))
                 .error(e.strip_prefix("3:").or_else(|| e.strip_prefix("4:")).unwrap_or(&e))
         })?;
-        let left_out = world.repo.left_out_files(world.top).map_err(|e| crate::git_read_error::git_read_error("4", e))?;
-        let tracked = crate::tracked_files::tracked_files(world.repo, world.top, &left_out)?;
+        let (left_out, tracked, left_out_folders) = crate::sparse_paths::sparse_paths(world.repo, world.top)?;
         let test_paths = (!query_ting).then(|| files.into_iter()
             .filter(|file| world.config.runners.iter().any(|runner| runner.lists(file))).collect());
-        let left_out_folders = crate::left_out_folders::left_out_folders(&left_out, &tracked);
         let mut scope = Scope {
             wide, wide_store, wide_ting, left_out, tracked, left_out_folders,
             tree, states, zone_levels, repo_levels, zones: Vec::new(), root: false, changed: BTreeMap::new(),

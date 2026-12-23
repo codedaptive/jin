@@ -47,17 +47,16 @@ fn check_receipts(
         nodes.push((ROOT.to_string(), &scope.repo_levels));
     }
     let mut missing = 0;
+    let (present, _) = crate::split_roots::split_roots(&world.config.runners, &scope.left_out, &scope.left_out_folders);
+    let failures = crate::unlistable_nodes::unlistable_nodes(
+        world.store, &scope.states, &scope.left_out, &scope.left_out_folders, &present,
+        nodes.iter().map(|(id, _)| id.as_str()), &|id, root| scope.overlaps(id, root), &Default::default(),
+    )?;
     let mut unlistable = Vec::new();
     for (id, asked) in &nodes {
         let (code, now) = scope.code(id);
-        for runner in &world.config.runners {
-            for root in runner.roots.iter().filter(|root| scope.overlaps(id, &root.path)) {
-                let source = format!("{}:{}", runner.name, root.path);
-                if let Some(why) = crate::listing_failed::listing_failed(world.store, &scope.states, &source)? {
-                    unlistable.push(format!("{id}: its tests cannot be known: the last listing of {source} failed for the files it \
-                        holds now ({why}). Fix what stopped it, then prove."));
-                }
-            }
+        for (source, why) in failures.get(id).into_iter().flatten() {
+            unlistable.push(crate::unlistable_finding::unlistable_finding(id, source, why));
         }
         for word in asked.iter() {
             bounded.at(id, word);
@@ -73,23 +72,25 @@ fn check_receipts(
                 let changed = scope.changed.get(&(id.clone(), word.clone())).cloned().unwrap_or_default();
                 let failed = failing(world, &scope, id, word, &changed, &unsettled)?;
                 if let Some((test, outcome)) = failed.first() {
-                    let more = if failed.len() > 1 { format!(" and {} more", failed.len() - 1) } else { String::new() };
+                    let more = cjin_cases::and_more(&failed, 1).map_or_else(String::new, |m| format!(" {m}"));
                     why = Some(format!(": {test}{more} has a stored {outcome} for the code now"));
                 }
             }
-            match (receipt, why) {
-                (Some(receipt), None) => {
-                    let stands = if receipt.complete { "every test" } else { "the tests it holds" };
-                    report.receipts.push(format!("{id} {word}: receipt {} holds ({stands}, {} tests).", &receipt.id()[..12], receipt.tests.len()));
+            let why = match (receipt, why) {
+                (Some(receipt), None) if receipt.complete => {
+                    report.receipts.push(format!("{id} {word}: receipt {} holds (every test, {} tests).", &receipt.id()[..12], receipt.tests.len()));
                     report.held += receipt.tests.len();
                     report.inventory += receipt.tests.len();
+                    continue;
                 }
-                (_, why) => {
-                    missing += 1;
-                    let why = why.unwrap_or_default();
-                    report.findings.push(format!("not proven: {id} {word}{why}. prove --level {word} proves it."));
-                }
-            }
+                (Some(receipt), None) => format!(
+                    ": its receipt {} is partial: it holds {} tests; the rest are not proven",
+                    &receipt.id()[..12], receipt.tests.len(),
+                ),
+                (_, why) => why.unwrap_or_default(),
+            };
+            missing += 1;
+            report.findings.push(format!("not proven: {id} {word}{why}. prove --level {word} proves it."));
         }
     }
     report.exit = i32::from(missing > 0 || !unlistable.is_empty());

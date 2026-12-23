@@ -5,8 +5,12 @@ pub use exe_digest::exe_digest;
 mod build_id;
 mod header_declaration;
 pub use header_declaration::header_declaration;
+#[cfg(test)]
+mod header_declaration_tests;
 mod without_declaration;
 pub use without_declaration::without_declaration;
+#[cfg(test)]
+mod without_declaration_tests;
 mod declaration_free_hash;
 pub use declaration_free_hash::declaration_free_hash;
 #[cfg(test)]

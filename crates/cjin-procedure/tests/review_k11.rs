@@ -2,6 +2,7 @@
 //! The k11 review's items the procedure carries (ruling 79, list two), against the stand-ins; each fails on the k11
 //! code.
 mod stand_ins;
+use cjin_store::Receipts;
 use stand_ins::{id, ran, Repo};
 
 #[test]
@@ -11,9 +12,13 @@ fn a_completeness_carried_over_is_rechecked_against_the_listing() {
     repo.outcomes.insert("py:a/test_three.py::test_three[new]".into(), "pass".into());
     repo.edit("a/src.py", "2");
     repo.prove("zut", Some("a"), false, false).1.unwrap();
+    let receipt = repo.store.latest_receipt("zone:a", "zut").unwrap().unwrap();
+    assert_eq!(receipt.tests.len(), 2, "{receipt:?}");
     let (again, _) = repo.proven("zut", Some("a"));
-    assert!(again.receipts.iter().any(|r| r.starts_with("zone:a zut: receipt") && r.contains("(the tests it holds")),
-        "a receipt missing a newly listed test stands for every test: {}", again.text());
+    let line = format!("finding: not proven: zone:a zut: its receipt {} is partial: it holds 2 tests; the rest are not proven. prove --level zut proves it.", &receipt.id()[..12]);
+    assert!(again.text().lines().any(|l| l == line), "{line}\n{}", again.text());
+    assert!(!again.receipts.iter().any(|r| r.starts_with("zone:a zut:")), "{}", again.text());
+    assert_eq!(again.exit, 1, "{}", again.text());
 }
 
 #[test]

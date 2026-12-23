@@ -118,7 +118,7 @@ impl Run<'_> {
         let mut known = BTreeSet::new();
         for runner in &world.config.runners {
             for root in runner.roots.iter().filter(|root| self.scope.overlaps(id, &root.path)) {
-                let sources: BTreeSet<String> = crate::cases::targets(&self.scope, id, runner, &root.path, picked).into_iter().collect();
+                let sources: BTreeSet<String> = crate::cases::targets(&self.scope, id, runner, &root.path, picked).0.into_iter().collect();
                 for source in sources {
                     let Some(inventory) = cjin_discovery::matching_inventory(world.store, &format!("{}:{source}", runner.name), &current)? else {
                         return Ok(None);
@@ -176,8 +176,9 @@ impl Size {
                 time(self.ms), self.tests - n),
         };
         let mut line = if !self.unknown.is_empty() {
-            let names: Vec<&str> = self.unknown.iter().take(5).map(String::as_str).collect();
-            let more = if self.unknown.len() > 5 { format!(" and {} more", self.unknown.len() - 5) } else { String::new() };
+            let mut names: Vec<&str> = self.unknown.iter().map(String::as_str).collect();
+            let more = cjin_cases::and_more(&names, 5).map_or_else(String::new, |m| format!(" {m}"));
+            names.truncate(5);
             let why = if plan {
                 format!("no current stored listing covers the tests of {} files or nodes ({}{more}), as --plan lists and builds \
                     nothing", self.unknown.len(), names.join(", "))

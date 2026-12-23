@@ -269,7 +269,7 @@ fn listing_deadline_fault_does_not_stop_another_root_or_persist() {
 }
 
 #[test]
-fn a_pending_listing_is_one_finding_and_the_call_exits_5() {
+fn a_pending_listing_is_one_finding_and_the_call_exits_1() {
     let mut repo = Repo::new();
     repo.failing = vec!["py:a".into()];
     repo.edit("a/src.py", "2");
@@ -277,7 +277,7 @@ fn a_pending_listing_is_one_finding_and_the_call_exits_5() {
     proved.unwrap();
     assert_eq!(report.refusal, None, "{}", report.text());
     assert_eq!(report.findings.iter().filter(|f| *f == "py:a: a cannot be listed").count(), 1, "{}", report.text());
-    assert_eq!(report.exit, 5, "{}", report.text());
+    assert_eq!(report.exit, 1, "{}", report.text());
     assert_eq!(repo.store.latest_receipt("zone:a", "zut").unwrap(), None, "{}", report.text());
 }
 

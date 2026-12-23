@@ -180,13 +180,14 @@ fn report_fault_is_last_in_text_and_structured_in_json() {
         ("duplicate", vec![git.clone(), git], vec![git_line], git_json),
         ("none", vec![], vec![], serde_json::Value::Null),
     ] {
-        let mut report = Report::default();
+        let mut report = Report { exit: if name == "two" { 4 } else { 0 }, ..Report::default() };
         for fault in faults {
             report.add_fault(fault);
         }
         let text = report.text();
         let mut lines = text.lines();
-        assert_eq!(lines.next(), Some("0 tests: 0 answered, 0 ran, 0 remaining. exit 0"), "{name}");
+        let summary = if name == "two" { "0 tests: 0 answered, 0 ran, 0 remaining. exit 4" } else { "0 tests: 0 answered, 0 ran, 0 remaining. exit 0" };
+        assert_eq!(lines.next(), Some(summary), "{name}");
         assert_eq!(lines.collect::<Vec<_>>(), expected_lines, "{name}");
         let value: serde_json::Value = serde_json::from_str(&report.json()).unwrap();
         assert_eq!(value.get("fault"), Some(&expected_json), "{name}");
@@ -218,7 +219,7 @@ fn refusal_keeps_counts_findings_and_tests_without_a_result() {
                        "disputed": false, "seconds": 0.0, "why": ["new test"]}],
             "refusal": "cannot proceed", "fault": null, "findings": ["one finding"], "feedback": [],
             "receipts": [], "not_run": [], "left_out": [], "planned": [], "size": null, "wide": null,
-            "check_deadline": null
+            "check_deadline": null, "stop_line": null
         })
     );
 }

@@ -1,6 +1,7 @@
 mod absent_picks;
 mod answer_of;
 mod ask;
+mod block_listings;
 mod bounded_rows;
 mod bounded_rows_fired_at;
 #[cfg(test)]
@@ -48,11 +49,18 @@ mod failure;
 #[cfg(test)]
 mod failure_tests;
 mod file_present;
+mod finish_left_out;
+#[cfg(test)]
+mod finish_left_out_tests;
+mod folder_reason;
+#[cfg(test)]
+mod folder_reason_tests;
 mod forget_reached;
 mod git_read_error;
 #[cfg(test)]
 mod git_read_error_tests;
 mod clearable_keys;
+mod held_here;
 mod holding_keys;
 mod holds;
 mod judge;
@@ -68,14 +76,15 @@ mod known;
 mod left_by;
 #[cfg(test)]
 mod left_by_tests;
+mod left_out_fault;
+#[cfg(test)]
+mod left_out_fault_tests;
 mod left_out_picks;
 mod level;
 mod listed_as;
 mod listing;
 mod listing_failed;
-mod mark_left;
-#[cfg(test)]
-mod mark_left_tests;
+mod listing_failures;
 mod members;
 #[cfg(test)]
 mod members_tests;
@@ -85,7 +94,9 @@ mod merge_attempt_tests;
 mod not_shown;
 #[cfg(test)]
 mod not_shown_tests;
+mod note_left_out_roots;
 mod path_of;
+mod pick_undeclared;
 mod picked_input;
 mod proved;
 #[macro_use]
@@ -100,15 +111,21 @@ mod ran_left_out_tests;
 mod read_left_out;
 #[cfg(test)]
 mod read_left_out_tests;
+mod record_broken_listings;
+#[cfg(test)]
+mod record_broken_listings_tests;
 mod record_fault;
 #[cfg(test)]
 mod record_fault_tests;
 mod refuse_uncovered;
 mod remember_listings;
 mod replacements;
+mod report_holds;
 mod report_plan;
+mod report_unlistable;
 mod run_nodes;
 mod scope;
+mod own_folder_picks;
 mod select;
 mod size;
 mod stored_answer;
@@ -132,10 +149,31 @@ mod tracked_files_tests;
 mod left_out_folders;
 #[cfg(test)]
 mod left_out_folders_tests;
+mod left_out_root;
+#[cfg(test)]
+mod left_out_root_tests;
+mod left_out_roots;
+#[cfg(test)]
+mod left_out_roots_tests;
+mod present_roots;
+#[cfg(test)]
+mod present_roots_tests;
+mod sparse_paths;
+#[cfg(test)]
+mod sparse_paths_tests;
+mod split_roots;
+#[cfg(test)]
+mod split_roots_tests;
+mod undeclared_results;
 mod undeclared_test_file;
+mod unheld_files;
 mod unknown_level;
 #[cfg(test)]
 mod unknown_level_tests;
+mod unlistable_finding;
+mod unlistable_nodes;
+#[cfg(test)]
+mod unlistable_nodes_tests;
 mod unrun_ignored;
 mod unsettled_among;
 mod unzoned_level;
@@ -162,6 +200,7 @@ pub use holding_keys::holding_keys;
 pub use known::Known;
 pub use listed_as::listed_as;
 pub use listing::{remember_listing, LISTING};
+pub use present_roots::present_roots;
 pub use proved::Proved;
 pub use prove::{prove, prove_on_clock, prove_within};
 pub use proven::{proven, proven_on_clock};

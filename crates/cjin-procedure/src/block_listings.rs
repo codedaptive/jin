@@ -1,0 +1,18 @@
+use crate::prove::Run;
+use crate::unlistable_finding::unlistable_finding;
+use cjin_report::Report;
+use std::collections::BTreeMap;
+
+impl Run<'_> {
+    pub(crate) fn block_listings(
+        blocked: &mut BTreeMap<String, String>, id: &str, sources: &[(String, String)], report: &mut Report,
+    ) {
+        for (source, why) in sources {
+            blocked.entry(id.to_owned()).or_insert_with(|| source.clone());
+            let finding = unlistable_finding(id, source, why);
+            if !report.findings.contains(&finding) {
+                report.findings.push(finding);
+            }
+        }
+    }
+}

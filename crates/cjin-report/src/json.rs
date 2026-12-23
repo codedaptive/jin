@@ -10,14 +10,19 @@ impl Report {
             .map(|(case, a)| entry(&case.id, result_id(&a.result_id), &a.outcome, 0.0, true, &[], &a.message))
             .collect();
         tests.extend(self.ran.iter().map(|r| {
+            let diagnosis = match r.outcome.as_str() {
+                "fail" | "error" => crate::run_why::run_why(&r.why_error),
+                _ => None,
+            };
+            let why: Vec<_> = diagnosis.into_iter().chain(cjin_cases::shown_reasons(&r.why)).collect();
             with_not_kept(
-                entry(&r.case.id, result_id(&r.result_id), &r.outcome, r.seconds, false, &r.why, &r.output),
+                entry(&r.case.id, result_id(&r.result_id), &r.outcome, r.seconds, false, &why, &r.output),
                 self.not_kept.get(&r.case.id),
             )
         }));
         tests.extend(self.pending.iter().map(|(case, why)| {
             with_not_kept(
-                entry(&case.id, None, "unproven", 0.0, false, why, ""),
+                entry(&case.id, None, "unproven", 0.0, false, &cjin_cases::shown_reasons(why), ""),
                 self.not_kept.get(&case.id),
             )
         }));
@@ -26,6 +31,7 @@ impl Report {
             "exit": self.exit, "inventory": (!self.plan && !self.total_unknown).then_some(self.inventory), "answered": self.answered.len() + self.held,
             "ran": self.ran.len() - skipped.len(), "skipped": skipped, "remaining": self.remaining, "tests": tests, "refusal": self.refusal,
             "fault": self.faults.first().map(cjin_cases::ToolFault::json),
+            "stop_line": self.stop_line,
             "check_deadline": self.check_deadline.as_ref().map(CheckDeadline::json),
             "left_out": self.left_out.iter().map(|(test, path)| json!({"test": test, "path": path})).collect::<Vec<_>>(),
             "findings": self.findings, "feedback": self.feedback.iter().map(|f| f.json()).collect::<Vec<_>>(),

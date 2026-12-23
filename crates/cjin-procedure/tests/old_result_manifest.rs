@@ -145,9 +145,9 @@ macro_rules! listing_members_cases {
 }
 
 listing_members_cases! {
-    non_evidence_listing_unknown_not_picked: (false, "a/added.rs", None, false, "it is built from the files of a, and a/added.rs was added there or removed"),
-    evidence_listing_unknown_picked: (true, "a/added.rs", None, true, "it is built from the files of a, and a/added.rs was added there or removed"),
-    new_nested_manifest_built_picked: (true, "a/sub/Cargo.toml", Some(true), true, "it is built from the files of a, and a/sub/Cargo.toml was added below it or removed"),
+    non_evidence_listing_unknown_not_picked: (false, "a/added.rs", None, false, "it is built from the files of a, and 1 changed file lies under it"),
+    evidence_listing_unknown_picked: (true, "a/added.rs", None, true, "it is built from the files of a, and 1 changed file lies under it"),
+    new_nested_manifest_built_picked: (true, "a/sub/Cargo.toml", Some(true), true, "it is built from the files of a, and 1 changed file lies under it"),
 }
 
 #[test]

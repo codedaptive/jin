@@ -21,9 +21,6 @@ pub struct Looked<'a> {
     pub pytest: bool,
 }
 
-/// The feedback on `looked` (tests that `verb`: "ran" or "would run"; only tests selected in this run, ruling 68): a
-/// broad crate, named only as the package a looked-at test belongs to, slow tests, wide reads.
-/// `tests_per_package` counts the current tests of each package root; `packages` lists folders with manifests.
 pub fn feedback(
     looked: &[Looked],
     verb: &str,
@@ -44,20 +41,18 @@ pub fn feedback(
         }
     }
     for (package, (files, tests)) in broad {
-        let mut reasons: Vec<&String> = Vec::new();
+        let mut reasons = Vec::new();
         for why in tests.iter().flat_map(|t| t.why.iter()) {
-            if !reasons.contains(&why) {
-                reasons.push(why);
+            if !reasons.contains(why) {
+                reasons.push(why.clone());
             }
         }
         let name = if package.is_empty() { "the root package".to_string() } else { package.clone() };
-        let shown: Vec<&str> = reasons.iter().take(3).map(|w| w.as_str()).collect();
-        let more = if reasons.len() > 3 { format!(" and {} more", reasons.len() - 3) } else { String::new() };
         out.push(Feedback {
             kind: "broad".into(),
             tests: tests.iter().map(|t| t.id.to_string()).collect(),
             nature: format!("{} tests in {name} are built from its {files} files, so an edit to any of them picks all {} again; \
-                this change {verb} them because: {}{more}.", tests.len(), tests.len(), shown.join("; ")),
+                this change {verb} them because: {}.", tests.len(), tests.len(), cjin_cases::shown_reasons(&reasons).join("; ")),
             recommendation: recommend.then(|| format!("split {name} into micro-libs of related functions, each with its own tests.")),
         });
     }

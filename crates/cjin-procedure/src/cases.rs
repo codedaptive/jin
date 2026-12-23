@@ -69,9 +69,10 @@ impl Run<'_> {
                 })
             })
         };
-        let (mut tests, _, ignored, refused) = cjin_discovery::discover_picked(
+        let (mut tests, _, ignored, mut refused) = cjin_discovery::discover_picked(
             &configs, &|kind| runners.runner(kind), &|roots| runners.prebuild(roots), &current, world.store, &picked,
         )?;
+        crate::record_broken_listings::record_broken_listings(&mut refused);
         if !refused.tracer_faulted.is_empty() {
             report.add_slower_path(cjin_report::SlowerReason::Untraced, self.bound.now());
         }
@@ -83,9 +84,7 @@ impl Run<'_> {
             report.refusal = Some(report.refusal.take().into_iter().chain(lines).collect::<Vec<_>>().join("\n"));
         }
         let stopped = refused.stopped.clone();
-        if stopped.is_none() {
-            self.remember_listings(&configs, &refused)?;
-        }
+        self.remember_listings(&configs, &refused)?;
         let mut gone = None;
         if let Some(fatal) = refused.fatal {
             if stopped.is_none() {
@@ -186,7 +185,7 @@ impl Run<'_> {
         let mut out = Vec::new();
         for runner in &self.world.config.runners {
             for root in &runner.roots {
-                for target in targets(&self.scope, id, runner, &root.path, picked) {
+                for target in targets(&self.scope, id, runner, &root.path, picked).0 {
                     let inside = |path: &str| within(std::slice::from_ref(&target), path);
                     let named_file = picked.files.keys().chain(picked.uncertain.keys()).any(|file| inside(file))
                         || self.picked_input(runner, &target, picked)?;
@@ -202,7 +201,10 @@ impl Run<'_> {
     }
 
     pub(crate) fn listing_failed(&self, source: &str) -> Result<Option<String>, String> {
-        crate::listing_failed::listing_failed(self.world.store, &self.scope.states, source)
+        crate::listing_failed::listing_failed(
+            self.world.store, &self.scope.states, &self.scope.left_out, &self.scope.left_out_folders, source,
+            &self.skipped_listings,
+        )
     }
 
     pub(crate) fn cases(&mut self, id: &str, level: &str, picked: &Selection, report: &mut Report)
@@ -276,7 +278,12 @@ impl Run<'_> {
     }
 }
 
-pub(crate) fn targets(scope: &Scope, id: &str, runner: &RunnerConfig, root: &str, picked: &Selection) -> Vec<String> {
+pub(crate) fn targets(scope: &Scope, id: &str, runner: &RunnerConfig, root: &str, picked: &Selection) -> (Vec<String>, Vec<String>) {
+    reach(scope, id, runner, root, picked).into_iter()
+        .partition(|target| !crate::left_out_root::left_out_root(target, &scope.left_out, &scope.left_out_folders))
+}
+
+fn reach(scope: &Scope, id: &str, runner: &RunnerConfig, root: &str, picked: &Selection) -> Vec<String> {
     if !scope.overlaps(id, root) {
         return Vec::new();
     }
