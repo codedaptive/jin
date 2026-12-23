@@ -8,15 +8,17 @@ use stand_ins::{id, Repo};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering::SeqCst;
 
-fn snapshot(top: &Path) -> Vec<PathBuf> {
+fn snapshot(top: &Path) -> Vec<(PathBuf, Option<Vec<u8>>)> {
     let mut paths = Vec::new();
     for entry in std::fs::read_dir(top).unwrap() {
         let entry = entry.unwrap();
         let name = PathBuf::from(entry.file_name());
         if entry.file_type().unwrap().is_dir() {
-            paths.extend(snapshot(&entry.path()).into_iter().map(|child| name.join(child)));
+            paths.extend(snapshot(&entry.path()).into_iter().map(|(child, bytes)| (name.join(child), bytes)));
+            paths.push((name, None));
+        } else {
+            paths.push((name, Some(std::fs::read(entry.path()).unwrap())));
         }
-        paths.push(name);
     }
     paths.sort();
     paths
@@ -26,8 +28,12 @@ fn read_only<T>(repo: &Repo, state: State, run: impl FnOnce() -> T) -> T {
     repo.listed.lock().unwrap().clear();
     repo.prepared.lock().unwrap().clear();
     repo.peak.store(0, SeqCst);
+    repo.materialise();
     let before = snapshot(repo.top());
-    assert!(!before.is_empty(), "{state:?}");
+    for path in ["a/test_one.py", "b/src.py", "Makefile"] {
+        let present = before.iter().any(|(name, _)| name == Path::new(path));
+        assert_eq!(present, !repo.sparse.iter().any(|file| file == path), "{state:?}: {path}");
+    }
     let answer = run();
     assert_eq!(snapshot(repo.top()), before, "{state:?}");
     assert!(repo.listed.lock().unwrap().is_empty(), "{state:?}");
@@ -44,6 +50,7 @@ enum State {
     Failed,
     Partial,
     ListingFailed,
+    LeftOut,
 }
 
 fn setup(state: State) -> Repo {
@@ -55,11 +62,9 @@ fn setup(state: State) -> Repo {
         repo.outcomes.insert(id("a/test_one.py"), "fail".into());
     }
     if state == State::Partial {
-        repo.sparse = vec!["a/test_one.py".into()];
-        repo.reaches.get_mut("a/src.py").unwrap().push("a/test_three.py".into());
         repo.edit("a/src.py", "2");
     }
-    if !matches!(state, State::Fresh | State::ListingFailed) {
+    if !matches!(state, State::Fresh | State::ListingFailed | State::LeftOut) {
         let (report, result) = repo.prove("zut", Some("a"), false, state != State::Partial);
         assert!(result.is_ok(), "{state:?}: {}", report.text());
         if state != State::Partial {
@@ -70,6 +75,7 @@ fn setup(state: State) -> Repo {
         } else {
             let receipt = repo.store.latest_receipt("zone:a", "zut").unwrap().unwrap();
             if state == State::Partial {
+                assert_eq!(stand_ins::ran(&report), [id("a/test_one.py")], "{state:?}: {}", report.text());
                 assert!(!receipt.complete, "{state:?}: {}", report.text());
             }
         }
@@ -84,6 +90,13 @@ fn setup(state: State) -> Repo {
         assert!(repo.listed.lock().unwrap().contains(&"py:a".to_string()), "{}", report.text());
         assert_ne!(report.exit, 0, "{}", report.text());
     }
+    if state == State::LeftOut {
+        repo.sparse = vec!["a/test_one.py".into()];
+        let (report, result) = repo.prove("zut", Some("a"), false, true);
+        assert!(result.is_ok(), "{}", report.text());
+        assert_eq!(report.exit, 4, "{}", report.text());
+        assert_eq!(repo.store.latest_receipt("zone:a", "zut").unwrap(), None, "{}", report.text());
+    }
     repo
 }
 
@@ -95,6 +108,12 @@ fn proven_preserves_the_answer_without_writing(state: State, exit: i32) {
         assert_eq!(repo.store.latest_receipt("zone:a", "zut").unwrap(), before, "{state:?}");
         assert!(writes.is_empty(), "{state:?}: {writes:?} {}", report.text());
         assert_eq!(report.exit, exit, "{state:?}: {}", report.text());
+        if state == State::Partial {
+            let receipt = before.as_ref().unwrap();
+            let line = format!("finding: not proven: zone:a zut: its receipt {} is partial: it holds 1 tests; the rest are not proven. prove --level zut proves it.", &receipt.id()[..12]);
+            assert_eq!(receipt.tests.len(), 1, "{}", report.text());
+            assert!(report.text().lines().any(|l| l == line), "{line}\n{}", report.text());
+        }
         let (ordinary, expected) = repo.proven("zut", Some("a"));
         assert_eq!(ordinary.exit, exit, "{state:?}: {}", ordinary.text());
         assert_eq!(report.text(), ordinary.text(), "{state:?}: {}", report.text());
@@ -136,10 +155,11 @@ read_only_cases! {
     Failed: (proven_failed, plan_failed, 1),
     Partial: (proven_partial, plan_partial, 1),
     ListingFailed: (proven_listing_failed, plan_listing_failed, 1),
+    LeftOut: (proven_left_out, plan_left_out, 1),
 }
 
 #[test]
-fn a_refused_write_is_an_internal_fault_without_making_the_store_unusable() {
+fn a_refused_write_is_a_read_only_refusal_that_leaves_the_store_usable() {
     let repo = setup(State::Fresh);
     let before = repo.store.latest_receipt("zone:a", "zut").unwrap();
     assert_eq!(before, None);

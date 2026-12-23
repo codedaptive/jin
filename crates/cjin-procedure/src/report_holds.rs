@@ -1,0 +1,42 @@
+use crate::prove::{Decision, Run};
+use cjin_report::Report;
+use std::collections::BTreeSet;
+
+impl Run<'_> {
+    pub(crate) fn report_holds(&mut self, report: &mut Report, listings_checked: bool) -> Result<(), String> {
+        if self.holds_reported {
+            return Ok(());
+        }
+        self.holds_reported = true;
+        let mut first_error = None;
+        let mut unreadable = BTreeSet::new();
+        for key in &self.order {
+            let (id, level) = key;
+            if let Some(source) = self.failed.iter().find(|source| self.scope.overlaps(id, crate::path_of::path_of(source))) {
+                self.blocked_nodes.entry(id.clone()).or_insert_with(|| source.clone());
+            }
+            let Decision::Holds { receipt, tests, complete } = &self.decided[key] else { continue };
+            if self.blocked_nodes.contains_key(id) || unreadable.contains(id) {
+                continue;
+            }
+            if !listings_checked {
+                let failed = match self.listing_failures([id.as_str()]) {
+                    Ok(failed) => failed,
+                    Err(error) => {
+                        unreadable.insert(id);
+                        first_error.get_or_insert(error);
+                        continue;
+                    }
+                };
+                if let Some(sources) = failed.get(id) {
+                    Self::block_listings(&mut self.blocked_nodes, id, sources, report);
+                    continue;
+                }
+            }
+            let stands = if *complete { "every test" } else { "the tests it holds" };
+            report.receipts.push(format!("{id} {level}: receipt {} holds ({stands}, {tests} tests).", &receipt[..12]));
+            report.held += tests;
+        }
+        first_error.map_or(Ok(()), Err)
+    }
+}

@@ -1,0 +1,140 @@
+// codechi:test zit
+mod stand_ins;
+
+use cjin_repo::FileStates;
+use cjin_store::{History, Receipts};
+use stand_ins::Repo;
+
+#[test]
+fn an_unlistable_root_leaves_its_node_without_a_receipt() {
+    let mut repo = Repo::new();
+    repo.cargo_roots.clear();
+    repo.roots = vec!["a".into()];
+    repo.failing = repo.roots.iter().map(|root| format!("py:{root}")).collect();
+    repo.edit("a/src.py", "2");
+    let (initial, result) = repo.prove("zut", Some("a"), false, true);
+    result.unwrap();
+    assert_eq!(initial.exit, 1, "{}", initial.text());
+
+    repo.edit("Makefile", "2");
+    let states = FileStates(repo.states.clone());
+    let notes = repo.store.findings().unwrap();
+    for root in &repo.roots {
+        let prefix = format!("py:{root}\t{}\t", states.code_hash(&[root.clone()]));
+        assert!(notes.iter().any(|(kind, message)| kind == "listing"
+            && message.strip_prefix(&prefix).is_some_and(|why| !why.is_empty())),
+            "missing current failed listing for {root}: {notes:?}");
+    }
+
+    let (report, result, writes) = repo.counted_prove("zut", Some("a"), false);
+    result.unwrap();
+    let (again, result) = repo.prove("zut", Some("a"), false, false);
+    result.unwrap();
+    assert_eq!(report.exit, 1, "{}; writes: {writes:?}", report.text());
+    assert!(!writes.iter().any(|write| write.starts_with("save_receipt")), "{writes:?}");
+    assert!(again.receipts.is_empty(), "{}", again.text());
+    assert!(!again.findings.iter().any(|finding| finding.contains("holds; receipt")), "{}", again.text());
+    assert_eq!(again.exit, 1, "{}", again.text());
+    assert!(repo.store.latest_receipt("zone:a", "zut").unwrap().is_none(), "receipt for zone:a");
+}
+
+#[test]
+fn a_receipt_is_not_answered_for_a_node_whose_listing_failed() {
+    let mut repo = Repo::new();
+    repo.cargo_roots.clear();
+    repo.roots = vec!["a".into()];
+    repo.edit("a/src.py", "2");
+    let (initial, result) = repo.prove("zit", Some("a"), false, true);
+    result.unwrap();
+    assert_eq!(initial.exit, 0, "{}", initial.text());
+    let receipt = repo.store.latest_receipt("zone:a", "zut").unwrap().expect("zone:a zut receipt");
+    let id = receipt.id();
+
+    cjin_procedure::remember_listing(&repo.store, &FileStates(repo.states.clone()), "py:a", Some("a cannot be listed")).unwrap();
+    let (report, result, writes) = repo.counted_prove("zit", Some("a"), false);
+    result.unwrap();
+    assert_eq!(report.exit, 1, "{}", report.text());
+    assert!(!writes.iter().any(|write| write.starts_with("save_receipt")), "{writes:?}");
+    assert!(!report.receipts.iter().any(|line| line.starts_with("zone:a ")), "{}", report.text());
+    assert_eq!(report.held, 0, "{}", report.text());
+    assert!(!report.text().lines().any(|line| line.starts_with("held zone:a")), "{}", report.text());
+    assert!(report.not_run.iter().any(|line| line.contains("zut did not hold in zone:a (the listing of py:a failed)")), "{}", report.text());
+    assert_eq!(repo.store.latest_receipt("zone:a", "zut").unwrap().unwrap().id(), id);
+}
+
+#[test]
+fn a_plan_does_not_report_a_hold_over_a_standing_failed_listing() {
+    let mut repo = Repo::new();
+    repo.cargo_roots.clear();
+    repo.roots = vec!["a".into()];
+    repo.edit("a/src.py", "2");
+    let (initial, result) = repo.prove("zut", Some("a"), false, true);
+    result.unwrap();
+    assert_eq!(initial.exit, 0, "{}", initial.text());
+    assert!(repo.store.latest_receipt("zone:a", "zut").unwrap().is_some());
+    cjin_procedure::remember_listing(&repo.store, &FileStates(repo.states.clone()), "py:a", Some("a cannot be listed")).unwrap();
+
+    let (report, result) = repo.prove("zit", Some("a"), true, false);
+    result.unwrap();
+    assert!(!report.receipts.iter().any(|line| line.starts_with("zone:a ") && line.contains(" holds")), "{}", report.text());
+    assert_eq!(report.held, 0, "{}", report.text());
+}
+
+#[test]
+fn a_stopped_walk_does_not_report_a_hold_over_a_standing_failed_listing() {
+    let mut repo = Repo::new();
+    repo.cargo_roots.clear();
+    repo.roots = vec!["a".into(), "b".into()];
+    repo.edit("a/src.py", "2");
+    let (initial, result) = repo.prove("zut", Some("a"), false, true);
+    result.unwrap();
+    assert_eq!(initial.exit, 0, "{}", initial.text());
+    assert!(repo.store.latest_receipt("zone:a", "zut").unwrap().is_some());
+    repo.listed.lock().unwrap().clear();
+    repo.edit("b/src.py", "2");
+    cjin_procedure::remember_listing(&repo.store, &FileStates(repo.states.clone()), "py:a", Some("a cannot be listed")).unwrap();
+    repo.stopping.push("py:b".into());
+
+    let (report, result) = repo.prove("rit", None, false, false);
+    result.unwrap();
+    assert!(repo.listed.lock().unwrap().iter().any(|source| source == "py:b"), "{}", report.text());
+    assert!(report.text().contains("stopped"), "{}", report.text());
+    assert!(!report.receipts.iter().any(|line| line.starts_with("zone:a ") && line.contains(" holds")), "{}", report.text());
+    assert_eq!(report.held, 0, "{}", report.text());
+}
+
+#[test]
+fn a_new_level_listing_timeout_blocks_the_stored_level() {
+    let mut repo = Repo::new();
+    repo.cargo_roots.clear();
+    repo.roots = vec!["a".into()];
+    repo.edit("a/src.py", "2");
+    let (initial, result) = repo.prove("zut", Some("a"), false, true);
+    result.unwrap();
+    assert_eq!(initial.exit, 0, "{}", initial.text());
+    assert!(repo.store.latest_receipt("zone:a", "zut").unwrap().is_some());
+
+    repo.faulting = vec!["py:a".into()];
+    let (report, result, writes) = repo.counted_prove("zit", Some("a"), false);
+    result.unwrap();
+    assert_eq!(report.exit, 4, "{}", report.text());
+    assert!(report.text().contains("listing-timeout"), "{}", report.text());
+    assert!(!report.receipts.iter().any(|line| line.starts_with("zone:a ")), "{}", report.text());
+    assert_eq!(report.held, 0);
+    assert!(!writes.iter().any(|write| write.starts_with("save_receipt")), "{writes:?}");
+}
+
+#[test]
+fn listed_picks_still_run_beside_an_unlistable_root() {
+    let mut repo = Repo::new();
+    repo.cargo_roots.clear();
+    repo.roots = vec!["a".into(), "b".into()];
+    repo.failing = vec!["py:a".into()];
+    repo.edit("a/src.py", "2");
+    repo.edit("b/test_b.py", "2");
+    let (report, result) = repo.prove("rit", None, false, false);
+    result.unwrap();
+    assert!(report.ran.iter().any(|run| run.case.id == "py:b/test_b.py::test_b"), "{}", report.text());
+    assert_eq!(report.exit, 1, "{}", report.text());
+    assert!(repo.store.latest_receipt(cjin_nodes::ROOT, "rit").unwrap().is_none(), "{}", report.text());
+}

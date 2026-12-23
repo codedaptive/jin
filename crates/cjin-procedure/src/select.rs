@@ -44,8 +44,8 @@ pub(crate) fn select(world: &World, scope: &Scope, id: &str, level: &str, change
             }
         }
     }
-    for file in changed.files.iter().filter(|f| scope.owns(id, level, f) || scope.runs_undeclared(id, level, f)
-        && (scope.guessed.contains(*f) || scope.unread.contains_key(*f) || cjin_cases::is_test_module_file(f))) {
+    for file in changed.files.iter().filter(|f| scope.owns(id, level, f)
+        || crate::pick_undeclared::pick_undeclared(scope, id, level, f)) {
         Selection::add(&mut picked.files, file, "new or changed test file".to_string());
     }
     for file in changed.files.iter().filter(|f| !scope.declared.contains_key(*f) && scope.owns_product(id, level, f)) {
@@ -78,16 +78,18 @@ pub(crate) fn select(world: &World, scope: &Scope, id: &str, level: &str, change
     picked.uncertain.retain(|file, _| !picked.files.contains_key(file));
     let mut reads = Vec::new();
     let mut above: BTreeMap<&str, Vec<&String>> = BTreeMap::new();
-    let mut own: BTreeSet<&str> = BTreeSet::new();
+    let mut own: BTreeMap<&str, Vec<&String>> = BTreeMap::new();
+    let mut listing_readers = BTreeMap::new();
     for file in &changed.files {
         let folder = file.rsplit_once('/').map_or(".", |(folder, _)| folder);
-        own.insert(folder);
+        own.entry(folder).or_default().push(file);
         reads.extend([(WT, file.as_str(), file), (STAT, file.as_str(), file), (LIST, folder, file)]);
         let mut ancestor = folder;
         while let Some((parent, _)) = ancestor.rsplit_once('/') {
             above.entry(parent).or_default().push(file);
             ancestor = parent;
         }
+        if folder != "." { above.entry(".").or_default().push(file); }
     }
     reads.extend(changed.outside.iter().map(|file| (OUT, file.as_str(), file)));
     let mut belongs: BTreeMap<String, bool> = BTreeMap::new();
@@ -115,13 +117,12 @@ pub(crate) fn select(world: &World, scope: &Scope, id: &str, level: &str, change
             }
         }
         if kind == LIST {
-            let why = format!("it is built from the files of {name}, and {file} was added there or removed");
-            built.extend(listing_members(changed_listing(world, name, &read, &why)?, &[file])?);
+            listing_readers.insert(name, read);
         }
     }
-    for (folder, files) in above.into_iter().filter(|(folder, _)| !own.contains(folder)) {
-        let named: Vec<&str> = files.iter().map(|f| f.as_str()).collect();
-        let why = format!("it is built from the files of {folder}, and {} was added below it or removed", named.join(", "));
+    crate::own_folder_picks::own_folder_picks(world, own, &mut above, listing_readers, &mut listing_members, &mut built)?;
+    for (folder, files) in above {
+        let why = crate::folder_reason::folder_reason(folder, files.len());
         built.extend(listing_members(changed_listing(world, folder, &BTreeSet::new(), &why)?, &files)?);
     }
     if !built.is_empty() {

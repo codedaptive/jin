@@ -73,6 +73,7 @@ pub struct Repo {
     pub sparse: Vec<String>,
     pub ignored_files: Vec<String>,
     pub zones: Vec<(String, Vec<String>)>,
+    pub levels: Option<Vec<String>>,
     pub roots: Vec<String>,
     pub cargo_roots: Vec<String>,
     pub swift_roots: Vec<String>,
@@ -132,7 +133,7 @@ impl Repo {
             reasons: BTreeMap::new(), outputs: BTreeMap::new(), errors: BTreeMap::new(),
             reads: BTreeMap::new(), silent: Vec::new(), inline: BTreeMap::new(), uncertain: Vec::new(), failing: Vec::new(), broken: Vec::new(), faulting: Vec::new(), faulting_once: Vec::new(), untraced_once: Vec::new(), stopping: Vec::new(),
             file_of_error: None, outside: BTreeMap::new(), caller_env: Vec::new(), env: BTreeMap::new(), refuse: None, unreadable: None, unreadable_output: None, unusable: None, unusable_at: None, save_fails: None, sparse: Vec::new(), ignored_files: Vec::new(), zones: Vec::new(), listed: Mutex::default(),
-            roots: ["a", "b", "top"].map(String::from).to_vec(), cargo_roots: vec!["a".into()], swift_roots: Vec::new(), probes: BTreeMap::new(), compiled: BTreeMap::new(), answers: BTreeMap::new(),
+            levels: None, roots: ["a", "b", "top"].map(String::from).to_vec(), cargo_roots: vec!["a".into()], swift_roots: Vec::new(), probes: BTreeMap::new(), compiled: BTreeMap::new(), answers: BTreeMap::new(),
             budget: None, limits: None, jobs: 1, said: Mutex::default(), kill: None, peak: Default::default(), listing_rows: false, prepared: Mutex::default(),
             lists: BTreeMap::new(), built_lists: BTreeMap::new(),
             newest_unusable: Vec::new(),
@@ -153,6 +154,41 @@ impl Repo {
         &self.top
     }
 
+    #[allow(dead_code)]
+    pub fn materialise(&self) {
+        let mut files = self.base.clone();
+        files.extend(self.states.clone());
+        for (file, state) in &mut files {
+            if let Some(text) = self.blobs.get(state) {
+                *state = text.clone();
+            }
+            if self.sparse.contains(file) {
+                continue;
+            }
+            let path = self.top.join(file);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, state).unwrap();
+        }
+        let declared = TESTS.into_iter().map(|(file, level)| (file.to_string(), Some(level.to_string())))
+            .chain(self.declared.iter().map(|(file, level)| (file.clone(), Some(level.clone()))))
+            .chain(self.undeclared.iter().map(|file| (file.clone(), None)));
+        for (file, level) in declared {
+            if files.contains_key(&file) || self.sparse.contains(&file) {
+                continue;
+            }
+            let path = self.top.join(&file);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, self.test_text(&file, level.as_deref())).unwrap();
+        }
+    }
+
+    fn test_text(&self, file: &str, level: Option<&str>) -> String {
+        self.texts.get(file).cloned().unwrap_or_else(|| match level {
+            Some(level) => format!("{}\n", cjin_procedure::declaration_line(file, level).unwrap()),
+            None => "plain body\n".into(),
+        })
+    }
+
     pub fn edit(&mut self, file: &str, state: &str) {
         self.states.insert(file.into(), state.into());
     }
@@ -165,38 +201,35 @@ impl Repo {
     }
 
     pub fn prove(&self, level: &str, zone: Option<&str>, plan: bool, full: bool) -> (Report, Result<Proved, String>) {
-        self.with_world(|world| {
-            let ask = Ask {
-                include_ignored: self.include_ignored,
-                level: level.into(), zone: zone.map(String::from), base: "HEAD".into(), plan, full, because: "asked".into(), jobs: self.jobs,
-            };
-            let mut report = Report::default();
-            let proved = prove(world, &ask, &mut report);
-            (report, proved)
-        })
+        self.prove_with(&self.refusing(), &self.ask(level, zone, plan, full))
+    }
+
+    fn ask(&self, level: &str, zone: Option<&str>, plan: bool, full: bool) -> Ask {
+        Ask {
+            include_ignored: self.include_ignored,
+            level: level.into(), zone: zone.map(String::from), base: "HEAD".into(),
+            plan, full, because: "asked".into(), jobs: self.jobs,
+        }
+    }
+
+    fn prove_with(&self, store: &(dyn cjin_store::Store + Sync), ask: &Ask) -> (Report, Result<Proved, String>) {
+        let mut report = Report::default();
+        let result = self.with_store(store, |world| prove(world, ask, &mut report));
+        (report, result)
     }
 
     pub fn prove_on_clock(&self, clock: &AtomicU64) -> (Report, Result<Proved, String>) {
-        self.with_world(|world| {
-            let ask = Ask {
-                include_ignored: self.include_ignored,
-                level: "zut".into(), zone: Some("a".into()), base: "HEAD".into(),
-                plan: false, full: true, because: "asked".into(), jobs: self.jobs,
-            };
-            let mut report = Report::default();
-            let result = cjin_procedure::prove_on_clock(world, &ask, &mut report, &|| Duration::from_secs(clock.load(Ordering::SeqCst)));
-            (report, result)
-        })
+        self.clocked_prove(clock, true)
     }
 
     #[allow(dead_code)]
     pub fn prove_picked_on_clock(&self, clock: &AtomicU64) -> (Report, Result<Proved, String>) {
+        self.clocked_prove(clock, false)
+    }
+
+    fn clocked_prove(&self, clock: &AtomicU64, full: bool) -> (Report, Result<Proved, String>) {
         self.with_world(|world| {
-            let ask = Ask {
-                include_ignored: self.include_ignored,
-                level: "zut".into(), zone: Some("a".into()), base: "HEAD".into(),
-                plan: false, full: false, because: "asked".into(), jobs: self.jobs,
-            };
+            let ask = self.ask("zut", Some("a"), false, full);
             let mut report = Report::default();
             let result = cjin_procedure::prove_on_clock(world, &ask, &mut report, &|| Duration::from_secs(clock.load(Ordering::SeqCst)));
             (report, result)
@@ -205,11 +238,13 @@ impl Repo {
 
     #[allow(dead_code)]
     pub fn proven(&self, level: &str, zone: Option<&str>) -> (Report, Result<(), String>) {
-        self.with_world(|world| {
-            let mut report = Report::default();
-            let result = cjin_procedure::proven(world, level, zone, &mut report);
-            (report, result)
-        })
+        self.proven_with(&self.refusing(), level, zone)
+    }
+
+    fn proven_with(&self, store: &(dyn cjin_store::Store + Sync), level: &str, zone: Option<&str>) -> (Report, Result<(), String>) {
+        let mut report = Report::default();
+        let result = self.with_store(store, |world| cjin_procedure::proven(world, level, zone, &mut report));
+        (report, result)
     }
 
     #[allow(dead_code)]
@@ -224,27 +259,23 @@ impl Repo {
     #[allow(dead_code)]
     pub fn counted_proven(&self, level: &str, zone: Option<&str>) -> (Report, Result<(), String>, Vec<String>) {
         let store = counting::Counting::new(&self.store);
-        let mut report = Report::default();
-        let result = self.with_store(&store, |world| cjin_procedure::proven(world, level, zone, &mut report));
+        let (report, result) = self.proven_with(&store, level, zone);
         (report, result, store.into_writes())
     }
 
     #[allow(dead_code)]
     pub fn counted_prove(&self, level: &str, zone: Option<&str>, plan: bool) -> (Report, Result<Proved, String>, Vec<String>) {
         let store = counting::Counting::new(&self.store);
-        let ask = Ask {
-            include_ignored: self.include_ignored,
-            level: level.into(), zone: zone.map(String::from), base: "HEAD".into(),
-            plan, full: false, because: "asked".into(), jobs: self.jobs,
-        };
-        let mut report = Report::default();
-        let result = self.with_store(&store, |world| prove(world, &ask, &mut report));
+        let (report, result) = self.prove_with(&store, &self.ask(level, zone, plan, false));
         (report, result, store.into_writes())
     }
 
+    fn refusing(&self) -> refusing::Refusing<'_> {
+        refusing::Refusing(&self.store, &self.refuse, &self.asked, &self.unreadable, &self.unusable, &self.unusable_at, &self.save_fails, Mutex::new(None), Mutex::new(false), &self.newest_unusable, &self.unreadable_output)
+    }
+
     pub fn with_world<R>(&self, act: impl FnOnce(&World) -> R) -> R {
-        let refusing = refusing::Refusing(&self.store, &self.refuse, &self.asked, &self.unreadable, &self.unusable, &self.unusable_at, &self.save_fails, Mutex::new(None), Mutex::new(false), &self.newest_unusable, &self.unreadable_output);
-        self.with_store(&refusing, act)
+        self.with_store(&self.refusing(), act)
     }
 
     fn with_store<R>(&self, store: &(dyn cjin_store::Store + Sync), act: impl FnOnce(&World) -> R) -> R {
@@ -263,11 +294,7 @@ impl Repo {
             }
             let path = self.top.join(&file.path);
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-            let text = self.texts.get(&file.path).cloned().unwrap_or_else(|| match &file.level {
-                Some(level) => format!("{}\n", cjin_procedure::declaration_line(&file.path, level).unwrap()),
-                None => "plain body\n".into(),
-            });
-            std::fs::write(path, text).unwrap();
+            std::fs::write(path, self.test_text(&file.path, file.level.as_deref())).unwrap();
         }
         let level_of = |test: &String| files.iter().find(|f| f.path == *test).and_then(|f| f.level.clone());
         let reaches = self.reaches.iter().map(|(file, tests)| {
@@ -323,7 +350,7 @@ impl Repo {
 
     fn config(&self) -> JinConfig {
         let mut config = JinConfig {
-            levels: ["zut", "zit", "rit"].map(String::from).to_vec(),
+            levels: self.levels.clone().unwrap_or_else(|| ["zut", "zit", "rit"].map(String::from).to_vec()),
             caller_env: self.caller_env.clone(),
             zones: ["a", "b"].iter().map(|z| ZoneConfig { name: z.to_string(), paths: vec![z.to_string()] }).collect(),
             limits: self.limits.unwrap_or_default(),
@@ -470,14 +497,14 @@ impl cjin_ting::Ting for TestTing<'_> {
         self.inner.declared(name)
     }
 
-    fn declared_all(&self, names: &[String], under: &str) -> Result<BTreeMap<String, Vec<cjin_ting::Declaration>>, cjin_ting::TingError> {
+    fn declared_all(&self, names: &[String], under: &str, end: std::time::Instant) -> Result<BTreeMap<String, Vec<cjin_ting::Declaration>>, cjin_ting::TingError> {
         self.later()?;
-        self.inner.declared_all(names, under)
+        self.inner.declared_all(names, under, end)
     }
 
-    fn mentioned_all(&self, names: &[String], under: &str) -> Result<BTreeMap<String, Vec<String>>, cjin_ting::TingError> {
+    fn mentioned_all(&self, names: &[String], under: &str, end: std::time::Instant) -> Result<BTreeMap<String, Vec<String>>, cjin_ting::TingError> {
         self.later()?;
-        self.inner.mentioned_all(names, under)
+        self.inner.mentioned_all(names, under, end)
     }
 }
 

@@ -34,7 +34,7 @@ impl Dropped {
             self.ids.insert(test.to_string());
             self.lines.push(format!(
                 "{test} was picked ({}), but no listing names it now, {here}: it is dropped from the picks; {result}.",
-                why.join(", ")
+                cjin_cases::shown_reasons(why).join(", ")
             ));
             reasons.push(format!("in place of {test}, which no listing names now"));
             reasons.extend_from_slice(why);

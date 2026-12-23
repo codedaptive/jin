@@ -167,29 +167,32 @@ fn a_told_stop_during_a_listing_ends_the_call_as_the_stop() {
 }
 
 #[test]
-fn a_fault_leaves_prior_names_pending_and_does_not_block_another_source() {
+fn a_trace_fault_runs_listed_tests_without_pending_or_saving_inventory() {
     let db = Memory::default();
     let config = RunnerConfig { name: "r".into(), kind: "pytest".into(), roots: vec!["a".into(), "b".into()], program: None };
     db.save_inventory("r:a", "old", &[Row::new(WT, "a", "old")], &["r:stale".into()], &[]).unwrap();
     db.save_inventory("r:b", "match", &[Row::new(WT, "b", "now")], &["r:current".into()], &[]).unwrap();
-    let error = cjin_runner::ListingError::Pending { message: "trace lost".into(), tracer_fault: true, tests: vec![] };
+    let error = cjin_runner::ListingError::Pending {
+        message: "trace lost".into(), tracer_fault: true, tests: vec!["r:a/test_sample.py::test_listed".into()],
+    };
     let runner = Fake { listing_error: Some(error), ..Default::default() };
     let (tests, listed, _, refused) = discover_picked(&[config], &|_| &runner, &|_| {}, &|_| "now".into(), &db, &|_| false).unwrap();
     assert!(listed.is_empty());
-    assert_eq!(tests.len(), 1);
-    assert_eq!(tests[0].id, "r:current");
-    assert_eq!(refused.pending[0].0.id, "r:stale");
-    assert_eq!(refused.pending[0].1, ["r:a: trace lost"]);
+    assert_eq!(refused.tracer_faulted, ["r:a"]);
+    assert!(refused.failed.is_empty());
+    assert!(refused.pending.is_empty());
+    assert_eq!(tests.iter().map(|test| test.id.as_str()).collect::<Vec<_>>(), ["r:a/test_sample.py::test_listed", "r:current"]);
+    assert_eq!(tests[0].kind, cjin_cases::TestKind::Pytest { node: "a/test_sample.py::test_listed".into() });
     assert_eq!(db.inventories_of("r:a").unwrap()[0].key, "old");
 }
 
 #[test]
 fn discovery_reports_when_a_listing_lost_its_trace() {
     let mut failures = Vec::new();
-    for (name, fault, expected) in [
-        ("tracer fault", Some(true), &["r:a"][..]),
-        ("other pending", Some(false), &[]),
-        ("clean", None, &[]),
+    for (name, fault, expected, failed) in [
+        ("tracer fault", Some(true), &["r:a"][..], &[][..]),
+        ("other pending", Some(false), &[], &["r:a"]),
+        ("clean", None, &[], &[]),
     ] {
         let result = std::panic::catch_unwind(|| {
             let db = Memory::default();
@@ -202,6 +205,7 @@ fn discovery_reports_when_a_listing_lost_its_trace() {
             };
             let (_, _, _, refused) = discover_picked(&[config], &|_| &runner, &|_| {}, &|_| "1".into(), &db, &|_| false).unwrap();
             assert_eq!(refused.tracer_faulted, expected, "{name}");
+            assert_eq!(refused.failed, failed, "{name}");
         });
         if result.is_err() {
             failures.push(name);

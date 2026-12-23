@@ -41,6 +41,9 @@ macro_rules! left_out_file_cases {
             let (plan, planned) = repo.prove("zut", Some("a"), true, $full);
             assert!(planned.is_ok(), "{planned:?} {}", plan.text());
             assert_eq!(plan.left_out, [("a/test_one.py".to_string(), "a/test_one.py".to_string())], "{}", plan.text());
+            assert_eq!(plan.exit, 4, "{}", plan.text());
+            assert_eq!(plan.text().lines().last(),
+                Some("tool fault: left-out; slower path: prove in a folder that holds it: a/test_one.py"), "{}", plan.text());
             let (report, proved) = repo.prove("zut", Some("a"), false, $full);
             assert!(proved.is_ok(), "{proved:?} {}", report.text());
             assert_eq!(ran(&report), ["py:a/test_three.py::test_three"], "{}", report.text());
@@ -49,17 +52,16 @@ macro_rules! left_out_file_cases {
             assert!(report.refusal.is_none(), "{}", report.text());
             assert!(report.text().contains("left out"), "{}", report.text());
             assert!(report.json().contains("\"left_out\""), "{}", report.text());
-            if $exit == 0 {
-                let receipt = repo.store.latest_receipt("zone:a", "zut").unwrap().unwrap();
-                assert!(!receipt.complete, "{}", report.text());
+            if $exit == 4 {
+                assert!(repo.store.latest_receipt("zone:a", "zut").unwrap().is_none(), "{}", report.text());
             }
         })+
     };
 }
 
 left_out_file_cases! {
-    picked_file_left_out: (false, "pass", 0),
-    full_picked_file_left_out: (true, "pass", 0),
+    picked_file_left_out: (false, "pass", 4),
+    full_picked_file_left_out: (true, "pass", 4),
     full_held_failure_sets_exit: (true, "fail", 1),
 }
 
@@ -81,7 +83,7 @@ fn left_out_id_picked_by_recorded_read_is_not_gone() {
     assert_eq!(report.left_out, [("py:a/test_one.py::test_one".to_string(), "a/test_one.py".to_string())], "{}", report.text());
     assert!(report.refusal.is_none(), "{}", report.text());
     assert!(!report.text().contains("no listing names it"), "{}", report.text());
-    assert_eq!(report.exit, 0, "{}", report.text());
+    assert_eq!(report.exit, 4, "{}", report.text());
 }
 
 macro_rules! read_cases {
@@ -98,16 +100,15 @@ macro_rules! read_cases {
                 assert!(proved.is_ok(), "{proved:?} {}", first.text());
                 assert!(ran(&first).iter().any(|test| test == "py:a/test_one.py::test_one"), "{}", first.text());
             }
+            let before = repo.store.latest_receipt("zone:a", "zut").unwrap().map(|receipt| receipt.id());
             repo.sparse = vec!["a/data.py".into()];
             repo.edit("a/src.py", "2");
             let (report, proved) = repo.prove("zut", Some("a"), false, false);
             assert!(proved.is_ok(), "{proved:?} {}", report.text());
             assert!(!ran(&report).iter().any(|test| test == "py:a/test_one.py::test_one"), "{}", report.text());
             assert_eq!(report.left_out, [("py:a/test_one.py::test_one".to_string(), "a/data.py".to_string())], "{}", report.text());
-            assert_eq!(report.exit, 0, "{}", report.text());
-            let receipt = repo.store.latest_receipt("zone:a", "zut").unwrap().unwrap();
-            assert!(!receipt.tests.iter().any(|test| test.test == "py:a/test_one.py::test_one"), "{}", report.text());
-            assert!(!receipt.complete, "{}", report.text());
+            assert_eq!(report.exit, 4, "{}", report.text());
+            assert_eq!(repo.store.latest_receipt("zone:a", "zut").unwrap().map(|receipt| receipt.id()), before, "{}", report.text());
         })+
     };
 }
@@ -183,7 +184,7 @@ fn stale_failure_reading_a_left_out_path_is_left_out_with_no_receipt() {
     result.unwrap();
     assert!(report.left_out.iter().any(|(id, path)| id == &test && path == "a/data.py"), "{}", report.text());
     assert!(!report.ran.iter().any(|r| r.case.id == test), "{}", report.text());
-    assert_eq!(report.exit, 0, "{}", report.text());
+    assert_eq!(report.exit, 4, "{}", report.text());
     assert!(repo.store.latest_receipt("zone:a", "zut").unwrap().is_none(), "{}", report.text());
     let text = report.text();
     let line = text.lines().find(|line| line.starts_with(&format!("left out {test}:"))).unwrap_or("");
@@ -199,7 +200,7 @@ fn whole_tree_repicks_test_left_out_by_matching_receipt() {
     let (first, proved) = repo.prove("zut", Some("a"), false, false);
     assert!(proved.is_ok(), "{proved:?} {}", first.text());
     assert_eq!(first.left_out, [("a/test_one.py".to_string(), "a/test_one.py".to_string())], "{}", first.text());
-    assert!(!repo.store.latest_receipt("zone:a", "zut").unwrap().unwrap().complete, "{}", first.text());
+    assert!(repo.store.latest_receipt("zone:a", "zut").unwrap().is_none(), "{}", first.text());
     repo.sparse.clear();
     let (report, proved) = repo.prove("zut", Some("a"), false, false);
     assert!(proved.is_ok(), "{proved:?} {}", report.text());

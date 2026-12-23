@@ -4,6 +4,53 @@ use cjin_cases::{TestKind, ToolFault};
 use serde_json::{json, Value};
 
 #[test]
+fn json_cuts_reasons_and_carries_run_error() {
+    let diagnosis = (1..=60).map(|n| format!("e{n}")).collect::<Vec<_>>().join("\n");
+    let bounded = concat!(
+        "10 earlier lines (31 bytes) not shown\n",
+        "e11\ne12\ne13\ne14\ne15\ne16\ne17\ne18\ne19\ne20\n",
+        "e21\ne22\ne23\ne24\ne25\ne26\ne27\ne28\ne29\ne30\n",
+        "e31\ne32\ne33\ne34\ne35\ne36\ne37\ne38\ne39\ne40\n",
+        "e41\ne42\ne43\ne44\ne45\ne46\ne47\ne48\ne49\ne50\n",
+        "e51\ne52\ne53\ne54\ne55\ne56\ne57\ne58\ne59\ne60"
+    );
+    let reasons: Vec<String> = (1..=12).map(|n| format!("r{n}")).collect();
+    let ten = json!(["r1", "r2", "r3", "r4", "r5", "r6", "r7", "r8", "r9", "r10"]);
+    let twelve = json!(["r1", "r2", "r3", "r4", "r5", "r6", "r7", "r8", "r9", "r10", "and 2 more"]);
+    let with_error = json!([bounded, "r1", "r2", "r3", "r4", "r5", "r6", "r7", "r8", "r9", "r10", "and 2 more"]);
+    let mut failures = Vec::new();
+    for (name, pending, outcome, why_error, count, expected) in [
+        ("ran ten", false, "pass", "", 10, ten.clone()),
+        ("ran twelve", false, "pass", "", 12, twelve.clone()),
+        ("pending ten", true, "", "", 10, ten),
+        ("pending twelve", true, "", "", 12, twelve.clone()),
+        ("error", false, "error", diagnosis.as_str(), 12, with_error.clone()),
+        ("fail", false, "fail", diagnosis.as_str(), 12, with_error),
+        ("pass ignores error", false, "pass", diagnosis.as_str(), 12, twelve.clone()),
+        ("empty error", false, "error", "", 12, twelve.clone()),
+        ("whitespace error", false, "error", "  \n ", 12, twelve),
+    ] {
+        let case = TestCase { id: "py:t".into(), runner: "py".into(), kind: TestKind::Pytest { node: "t".into() } };
+        let mut report = Report::default();
+        if pending {
+            report.pending.push((case, reasons[..count].to_vec()));
+        } else {
+            report.ran.push(Ran {
+                case, outcome: outcome.into(), why_error: why_error.into(), seconds: 0.0,
+                result_id: String::new(), output: String::new(), rows: vec![], reads: vec![],
+                compiled: Default::default(), why: reasons[..count].to_vec(), duration_ms: 0,
+            });
+        }
+        let output: Value = serde_json::from_str(&report.json()).unwrap();
+        let actual = &output["tests"][0]["why"];
+        if actual != &expected {
+            failures.push(format!("{name}: got {actual}, expected {expected}"));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
 fn first_fault_paths() {
     let mut uncovered = ToolFault::new("no-runner", "add roots");
     uncovered.paths = vec!["a/x.rs".into(), "b/y.rs".into()];

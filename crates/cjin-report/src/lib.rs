@@ -24,8 +24,10 @@ pub use full_set::full_set;
 pub use bound_message::bound_message;
 mod json;
 mod not_kept;
+mod tail;
 mod not_kept_reason;
 mod ran;
+mod run_why;
 pub use not_kept::NotKept;
 pub use not_kept_reason::NotKeptReason;
 pub use ran::Ran;
@@ -62,6 +64,7 @@ pub struct Report {
     pub size: Option<String>,
     pub check_deadline: Option<CheckDeadline>,
     pub faults: Vec<ToolFault>,
+    pub stop_line: Option<String>,
     pub slower_paths: Vec<SlowerPath>,
     pub wide: Option<String>,
     pub wide_store: bool,
@@ -104,7 +107,7 @@ impl Report {
                 r.outcome,
                 r.seconds,
                 r.case.id,
-                if r.why_error.is_empty() { String::new() } else { format!(" ({})", r.why_error) }
+                run_why::run_why(&r.why_error).map_or_else(String::new, |why| format!(" ({why})"))
             ));
             if r.outcome != "pass" {
                 lines.extend(bound_message(r.output.trim()).lines().map(|l| format!("    {l}")));
@@ -122,7 +125,9 @@ impl Report {
             let known = !["no test", "not yet known", "its tests cannot be known"].iter().any(|word| said.starts_with(word));
             format!("{} {line}", if known { "would run" } else { "plan" })
         }));
-        lines.extend(self.pending.iter().map(|(case, why)| format!("not run {} ({})", case.id, why.join(", "))));
+        lines.extend(self.pending.iter().map(|(case, why)| {
+            format!("not run {} ({})", case.id, cjin_cases::shown_reasons(why).join(", "))
+        }));
         for (name, path) in &self.left_out {
             let last = self.last_results.get(name).map_or_else(String::new, |result| format!("; last result: {result}"));
             lines.push(format!("left out {name}: this folder does not hold {path}{last}"));
@@ -134,8 +139,7 @@ impl Report {
         lines.extend(self.findings.iter().map(|f| format!("finding: {f}")));
         lines.extend(self.feedback.iter().map(|f| f.text()));
         lines.extend(self.check_deadline.iter().map(CheckDeadline::line));
-        lines.push(self.summary(skipped.len()));
-        lines.extend(self.faults.iter().skip(1).chain(self.faults.first()).map(ToolFault::line));
+        lines.extend(self.tail(self.summary(skipped.len())));
         lines.join("\n")
     }
 

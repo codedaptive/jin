@@ -1,0 +1,149 @@
+// codechi:test zit
+mod stand_ins;
+use cjin_store::Receipts;
+use stand_ins::{id, ran, Repo};
+
+const V: &str = "a/v2/test_v.py";
+const W: &str = "a/v2/test_w.py";
+
+fn repo(sparse: &[&str], failing: &[&str]) -> Repo {
+    let mut repo = Repo::new();
+    repo.roots.push("a/v2".into());
+    for file in [V, W] {
+        for map in [&mut repo.states, &mut repo.base] {
+            map.insert(file.into(), "1".into());
+        }
+        repo.declared.push((file.into(), "zut".into()));
+        repo.outcomes.insert(id(file), "pass".into());
+    }
+    repo.sparse = sparse.iter().map(|s| s.to_string()).collect();
+    repo.failing = failing.iter().map(|s| s.to_string()).collect();
+    repo.edit("a/src.py", "2");
+    repo
+}
+
+fn listed_v2(repo: &Repo) -> bool {
+    repo.listed.lock().unwrap().iter().any(|source| source == "py:a/v2")
+}
+
+macro_rules! sparse_root_cases {
+    ($($name:ident: ($sparse:expr, $failing:expr, $listed:expr, $exit:expr, $left_out:expr, $ran:expr, $says:expr, $receipt:expr, $no_fault:expr, $last:expr)),+ $(,)?) => {
+        $(#[test]
+        fn $name() {
+            let repo = repo(&$sparse, &$failing);
+            let (report, proved) = repo.prove("zut", Some("a"), false, true);
+            let text = report.text();
+            assert_eq!(listed_v2(&repo), $listed, "{text}");
+            if let Some(exit) = $exit {
+                assert_eq!(report.exit, exit, "{proved:?} {text}");
+            }
+            if let Some(name) = $last {
+                let line = format!("tool fault: left-out; slower path: prove in a folder that holds it: {name}");
+                let from_end = usize::from($exit == Some(1));
+                assert_eq!(text.lines().rev().nth(from_end), Some(line.as_str()), "{text}");
+            }
+            let left_out: Vec<String> = report.left_out.iter().map(|(test, _)| test.clone()).collect();
+            assert_eq!(left_out, $left_out, "{text}");
+            assert!(text.contains($says), "{text}");
+            if $no_fault {
+                assert!(!text.contains("cannot be listed"), "{text}");
+                assert!(!text.contains("cannot be known"), "{text}");
+            }
+            let ran = ran(&report);
+            for file in $ran {
+                assert!(ran.contains(&id(file)), "{file} {text}");
+            }
+            if let Some(complete) = $receipt {
+                let receipt = repo.store.latest_receipt("zone:a", "zut").unwrap();
+                match complete {
+                    Some(complete) => assert_eq!(receipt.unwrap().complete, complete, "{text}"),
+                    None => assert!(receipt.is_none(), "{text}"),
+                }
+            }
+        })+
+    };
+}
+
+sparse_root_cases! {
+    left_out_root_is_not_listed: ([V, W], ["py:a/v2"], false, Some(4), [V, W], ["a/test_one.py"], "py:a/v2 was not listed", Some(None::<bool>), true, Some("a/v2/test_v.py, a/v2/test_w.py, py:a/v2")),
+    partly_present_root_is_listed: ([V], [] as [&str; 0], true, Some(4), [V], ["a/test_one.py", W], "left out a/v2/test_v.py", Some(None::<bool>), false, Some("a/v2/test_v.py")),
+    present_root_whose_listing_fails_still_fails: ([] as [&str; 0], ["py:a/v2"], true, Some(1), [] as [&str; 0], [] as [&str; 0], "a/v2 cannot be listed", None::<Option<bool>>, false, None::<&str>),
+    left_out_root_beside_a_failed_listing_exits_1: ([V, W], ["py:a/v2", "py:a"], false, Some(1), [V, W], [] as [&str; 0], "py:a/v2 was not listed", Some(None::<bool>), false, Some("a/v2/test_v.py, a/v2/test_w.py, py:a/v2")),
+}
+
+#[test]
+fn left_out_root_beside_a_listing_told_to_stop_exits_4() {
+    let mut repo = repo(&[V, W], &[]);
+    repo.stopping = vec!["py:a".into()];
+    let (report, proved) = repo.prove("zut", Some("a"), false, true);
+    let text = report.text();
+    assert_eq!(report.exit, 4, "{proved:?} {text}");
+    assert_eq!(text.lines().last(), Some("tool fault: left-out; slower path: prove in a folder that holds it: a/v2/test_v.py, a/v2/test_w.py, py:a/v2"), "{text}");
+    assert!(repo.store.latest_receipt("zone:a", "zut").unwrap().is_none(), "{text}");
+}
+
+#[test]
+fn a_prove_that_ends_in_an_error_after_leaving_out_a_root_exits_4() {
+    let mut repo = repo(&[V, W], &["py:a/v2"]);
+    repo.file_of_error = Some("4:file_of failed".into());
+    let (report, proved) = repo.prove("zut", Some("a"), false, true);
+    assert!(proved.is_err(), "{}", report.text());
+    assert_eq!(report.exit, 4, "{proved:?} {}", report.text());
+}
+
+#[test]
+fn a_full_checkout_lists_and_runs_the_root_a_sparse_run_left_out() {
+    let mut repo = repo(&[V, W], &["py:a/v2"]);
+    let (first, _) = repo.prove("zut", Some("a"), false, true);
+    assert!(!listed_v2(&repo), "{}", first.text());
+    assert!(repo.store.latest_receipt("zone:a", "zut").unwrap().is_none(), "{}", first.text());
+    repo.sparse.clear();
+    repo.failing.clear();
+    let (report, proved) = repo.prove("zut", Some("a"), false, true);
+    let text = report.text();
+    assert_eq!(report.exit, 0, "{proved:?} {text}");
+    assert!(listed_v2(&repo), "{text}");
+    let ran = ran(&report);
+    assert!(ran.contains(&id(V)) && ran.contains(&id(W)), "{text}");
+    assert!(report.left_out.is_empty(), "{text}");
+    assert!(repo.store.latest_receipt("zone:a", "zut").unwrap().is_some(), "{text}");
+}
+
+#[test]
+fn a_complete_receipt_from_a_full_checkout_holds_in_a_sparse_folder_with_the_same_code() {
+    let mut repo = repo(&[], &[]);
+    let (first, proved) = repo.prove("zut", Some("a"), false, true);
+    assert_eq!(first.exit, 0, "{proved:?} {}", first.text());
+    assert!(repo.store.latest_receipt("zone:a", "zut").unwrap().unwrap().complete, "{}", first.text());
+    repo.sparse = vec![V.into(), W.into()];
+    let (report, proved) = repo.prove("zut", Some("a"), false, false);
+    let text = report.text();
+    assert_eq!(report.exit, 0, "{proved:?} {text}");
+    assert!(text.contains("zone:a zut: receipt") && text.contains("holds (every test, 4 tests)"), "{text}");
+    assert!(!text.contains("was not listed"), "{text}");
+    assert!(report.left_out.is_empty() && report.ran.is_empty(), "{text}");
+    assert!(repo.store.latest_receipt("zone:a", "zut").unwrap().unwrap().complete, "{text}");
+}
+
+#[test]
+fn a_failed_listing_of_a_left_out_root_does_not_make_the_present_root_holding_it_unlistable() {
+    let mut repo = repo(&[], &["py:a/v2"]);
+    let (first, _) = repo.prove("zut", Some("a"), false, true);
+    assert!(first.text().contains("a/v2 cannot be listed"), "{}", first.text());
+    repo.sparse = vec![V.into(), W.into()];
+    let (checked, _) = repo.proven("zut", Some("a"));
+    let text = checked.text();
+    assert!(!text.contains("cannot be known"), "{text}");
+}
+
+#[test]
+fn a_failed_listing_of_a_present_sub_target_still_makes_the_root_holding_it_unlistable() {
+    let mut repo = repo(&[], &["py:a/v2"]);
+    repo.roots.retain(|root| root != "a/v2");
+    repo.zones.push(("v".into(), vec!["a/v2".into()]));
+    let (first, _) = repo.prove("zut", Some("v"), false, true);
+    assert!(first.text().contains("a/v2 cannot be listed"), "{}", first.text());
+    let (checked, _) = repo.proven("zut", Some("a"));
+    let text = checked.text();
+    assert!(text.contains("the last listing of py:a failed"), "{text}");
+}

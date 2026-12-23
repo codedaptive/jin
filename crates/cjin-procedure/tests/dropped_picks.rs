@@ -618,7 +618,7 @@ fn a_pending_listing_naming_a_gone_test_stops_only_a_call_that_picks_it() {
         } else {
             proved.unwrap();
             assert_eq!(report.findings.iter().filter(|f| f.contains("which no longer exists")).count(), 1, "{}", report.text());
-            assert_eq!(report.exit, 5, "{}", report.text());
+            assert_eq!(report.exit, 1, "{}", report.text());
         }
     }
 }

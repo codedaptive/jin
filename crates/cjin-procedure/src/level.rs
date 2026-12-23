@@ -32,15 +32,19 @@ impl Run<'_> {
     pub(crate) fn level(&mut self, id: &str, level: &str, children: Vec<String>, report: &mut Report) -> Result<Step, String> {
         let key = (id.to_string(), level.to_string());
         let uncovered = || Step::Blocked(format!("{level} did not hold in {id} (a changed file in it no runner covers)"));
+        let listing_block = |source: &str| Step::Blocked(format!("{level} did not hold in {id} (the listing of {source} failed)"));
         let picked = match self.decided.get(&key) {
-            Some(Decision::Holds(_)) if self.uncovered.contains(id) => return Ok(uncovered()),
-            Some(Decision::Holds(receipt)) => return Ok(Step::Holds(receipt.clone())),
+            Some(Decision::Holds { receipt, .. }) => return Ok(match self.blocked_nodes.get(id) {
+                Some(source) => listing_block(source),
+                None if self.uncovered.contains(id) => uncovered(),
+                None => Step::Holds(receipt.clone()),
+            }),
             Some(Decision::Picked(picked)) => picked.clone(),
             None => return Ok(Step::Blocked(format!("{level} was not decided in {id}"))),
         };
         let world = self.world;
-        if let Some(source) = self.failed_for(id, level) {
-            return Ok(Step::Blocked(format!("{level} did not hold in {id} (the listing of {source} failed)")));
+        if let Some(source) = self.failed_for(id, level).filter(|_| !self.unlistable_nodes.contains_key(id)) {
+            return Ok(listing_block(source));
         }
         let stored = match self.prepared.remove(&key) {
             Some(stored) => stored,
@@ -68,6 +72,9 @@ impl Run<'_> {
         let mut results: Vec<HeldTest> = stored.answered.iter()
             .map(|(c, a)| HeldTest { test: c.id.clone(), result: a.result_id.clone(), outcome: a.outcome.clone() }).collect();
         results.extend(report.ran[ran..].iter().map(|r| HeldTest { test: r.case.id.clone(), result: r.result_id.clone(), outcome: r.outcome.clone() }));
+        if id == ROOT {
+            results.extend(crate::undeclared_results::undeclared_results(&self.scope, level, &files, &report.ran, &report.answered));
+        }
         let failed = results.iter().filter(|t| !matches!(t.outcome.as_str(), "pass" | "skipped")).count();
         let left = report.pending.len() - pending;
         let unknown = |refusal: &Option<String>| refusal.iter().flat_map(|r| r.lines()).filter(|l| l.starts_with("unknown test ")).count();
@@ -88,6 +95,12 @@ impl Run<'_> {
         if self.uncovered.contains(id) {
             return Ok(uncovered());
         }
+        if let Some(source) = self.blocked_nodes.get(id) {
+            return Ok(listing_block(source));
+        }
+        if self.no_receipt.contains(&key) || !stored.left_out.is_empty() || !taken.is_empty() {
+            return Ok(Step::Blocked(format!("{level} has no receipt in {id}: this folder does not hold the inputs of tests it left out")));
+        }
         if self.missing.unusable() {
             return Ok(Step::Holds(String::new()));
         }
@@ -99,10 +112,7 @@ impl Run<'_> {
         rows.extend(report.ran[ran..].iter().flat_map(|r| r.rows.iter().cloned()));
         let whole = picked.files.keys().cloned().collect();
         let (left_out, left_files) = self.left_out(id);
-        let mut left = self.left.remove(&key).unwrap_or_default();
-        left.extend(stored.left_out.iter().map(|(case, _)| files.get(&case.id).cloned().unwrap_or_else(|| case.file())));
-        left.extend(taken);
-        let held = Held { ignored: self.ignored.clone(), left, results, dropped, whole, rows, children,
+        let held = Held { ignored: self.ignored.clone(), results, dropped, whole, rows, children,
             untold: self.listed.values().flatten().filter(|l| l.kind == FileKind::Untold).map(|l| l.case.id.clone()).collect(),
             full: picked.all.is_some() && left_out + skipped == 0, left_out: left_out + skipped };
         match write(self, id, level, &changed, held, &files)? {
