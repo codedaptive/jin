@@ -71,6 +71,7 @@ mod program_owner;
 mod owner_home;
 mod home;
 mod home_of;
+mod left_out_member;
 mod owner_meta;
 mod prebuild_roots;
 mod build_programs;
@@ -143,7 +144,9 @@ mod toolchain_env;
 #[cfg(test)]
 mod toolchain_env_tests;
 mod validated_copy;
+mod workspace_fault;
 mod workspace_meta;
+mod workspace_of;
 mod off_by_default;
 mod package_of;
 mod packages;
@@ -179,6 +182,7 @@ pub struct Cargo<'a> {
     rebuilt: Mutex<BTreeSet<String>>,
     outside: Mutex<BTreeSet<String>>,
     builds: Mutex<HashMap<String, Result<CargoBuild, String>>>,
+    workspaces: Mutex<HashMap<String, Result<PathBuf, String>>>,
     metadata: Mutex<HashMap<PathBuf, Arc<serde_json::Value>>>,
     listing_only: bool,
     ting: Option<&'a (dyn cjin_ting::Ting + Sync)>,
@@ -198,7 +202,7 @@ pub struct Cargo<'a> {
 }
 impl<'a> Cargo<'a> {
     pub fn new(ctx: Execution<'a>) -> Self {
-        Self { ctx, outside: Mutex::default(), base: None, started: Mutex::new(false), parallel: Default::default(), access: Default::default(), reads: None, store: Default::default(), outputs: Mutex::default(), builds: Mutex::default(), rebuilt: Mutex::default(), metadata: Mutex::default(), listing_only: false, ting: None, ting_failed: Default::default(), placed: Mutex::default(), modules: Mutex::default(), slot: Mutex::default(), staging: Default::default(), product_target: Mutex::default(), notes: Mutex::default(), protected: Mutex::default(), compiled: Mutex::default(), places_loaded: Mutex::default(), host: Mutex::default() }
+        Self { ctx, outside: Mutex::default(), base: None, started: Mutex::new(false), parallel: Default::default(), access: Default::default(), reads: None, store: Default::default(), outputs: Mutex::default(), builds: Mutex::default(), rebuilt: Mutex::default(), workspaces: Mutex::default(), metadata: Mutex::default(), listing_only: false, ting: None, ting_failed: Default::default(), placed: Mutex::default(), modules: Mutex::default(), slot: Mutex::default(), staging: Default::default(), product_target: Mutex::default(), notes: Mutex::default(), protected: Mutex::default(), compiled: Mutex::default(), places_loaded: Mutex::default(), host: Mutex::default() }
     }
     /// Use the repository's compilation evidence for harnesses and products alike.
     pub fn with_build_reads(mut self, reads: &'a (dyn cjin_store::BuildReads + Sync)) -> Self {

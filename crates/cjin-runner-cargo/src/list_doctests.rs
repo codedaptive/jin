@@ -5,6 +5,7 @@ use std::path::Path;
 
 pub(super) fn list_doctests(
     workspace: &Path,
+    manifest: &Path,
     packages: &[(String, String)],
     meta: &Value,
     runner: &super::Cargo,
@@ -19,7 +20,7 @@ pub(super) fn list_doctests(
         command.env.push(("CARGO_TARGET_DIR".into(), target.into()));
     }
     command.args = ["test", "--doc", "--no-fail-fast", "--manifest-path"].map(Into::into).into();
-    command.args.push(workspace.join("Cargo.toml").into());
+    command.args.push(manifest.into());
     for name in selected {
         command.args.extend(["-p", name].map(std::ffi::OsString::from));
     }
@@ -28,10 +29,11 @@ pub(super) fn list_doctests(
         command.args.push("--locked".into());
     }
     command.args.extend(["--", "--list", "--format", "terse"].map(std::ffi::OsString::from));
-    command.cwd = Some(runner.ctx.evaluator.top().into());
+    let top = runner.ctx.evaluator.top();
+    command.cwd = Some(top.into());
     let ended = cjin_runner::run_bounded_merged(&command).map_err(cjin_runner::tool_fault)?;
     if !ended.status.is_some_and(|status| status.success()) {
-        if let Some(fault) = super::lock_stale::lock_stale(locked, &ended.stdout) {
+        if let Some(fault) = super::workspace_fault::workspace_fault(top, locked, &ended.stdout) {
             return Err(fault);
         }
         return Ok(None);

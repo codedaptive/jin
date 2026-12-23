@@ -94,11 +94,13 @@ fn one_swift_instance_lists_file_roots_of_one_target_once() {
     assert_eq!(builds(), 2);
 }
 
-#[test]
-fn a_changed_file_during_a_run_is_built_again_for_the_next_run() {
+const RESTORED_ROOT: &str = "app/Tests/ATests/A.swift";
+const RESTORED_ID: &str = "r:app/Tests/ATests/A.swift::ATests.ATests/testA";
+
+fn after_restoring_file(check: impl FnOnce(&Swift<'_>, &TestCase, &RunnerConfig, &dyn Fn() -> (usize, usize))) {
     let tmp = tempfile::tempdir().unwrap();
     let top = tmp.path().canonicalize().unwrap();
-    let root = "app/Tests/ATests/A.swift";
+    let root = RESTORED_ROOT;
     let tracked = tree(&top, &[("app/Package.swift", "package\n"), (root, "test A\n")]);
     let described = r#"{"dependencies": [], "products": [], "targets": [
         {"c99name": "ATests", "name": "ATests", "path": "Tests/ATests", "sources": ["A.swift"], "type": "test"}]}"#;
@@ -113,7 +115,7 @@ fn a_changed_file_during_a_run_is_built_again_for_the_next_run() {
     let ctx = Execution { config: &jin, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None };
     let ting = CountingTing::default();
     let runner = Swift::new(ctx, Some(&ting), 1);
-    let id = "r:app/Tests/ATests/A.swift::ATests.ATests/testA";
+    let id = RESTORED_ID;
     assert_eq!(runner.list(&runner_config, root).unwrap().tests, [id]);
     let case = TestCase::parse(id, &runner_config).unwrap();
     let builds = || fs::read_to_string(&log).unwrap().lines().filter(|line| line.contains(" build --build-tests")).count();
@@ -126,14 +128,25 @@ fn a_changed_file_during_a_run_is_built_again_for_the_next_run() {
     assert_eq!(builds(), 1);
     fs::write(top.join(root), "test A\n").unwrap();
     ctx.evaluator.forget();
-    assert_eq!(runner.list(&runner_config, root).unwrap().tests, [id]);
-    assert_eq!(calls(), (2, 2));
+    check(&runner, &case, &runner_config, &calls);
     assert_eq!(builds(), 2);
-    let runs = runner.run_file(&[&case]);
-    assert_eq!(builds(), 2);
-    let runs = runs.unwrap();
-    assert_eq!(runs.len(), 1);
-    assert_eq!(runs[0].outcome, "pass");
+}
+
+#[test]
+fn a_changed_file_during_a_run_is_built_again_for_the_next_run() {
+    after_restoring_file(|runner, case, _, _| {
+        let runs = runner.run_file(&[case]).unwrap();
+        assert_eq!(runs.len(), 1);
+        assert_eq!(runs[0].outcome, "pass");
+    });
+}
+
+#[test]
+fn a_changed_file_during_a_run_is_listed_afresh() {
+    after_restoring_file(|runner, _, config, calls| {
+        assert_eq!(runner.list(config, RESTORED_ROOT).unwrap().tests, [RESTORED_ID]);
+        assert_eq!(calls(), (2, 2));
+    });
 }
 
 #[test]

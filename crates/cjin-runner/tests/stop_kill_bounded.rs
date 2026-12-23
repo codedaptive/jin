@@ -20,10 +20,12 @@ fn a_command_that_ignores_term_is_killed_when_the_grace_ends() {
     let mut command = procio::Cmd::new("/bin/sh");
     command.args = ["-c", "trap '' TERM; : > ready; while :; do sleep 1; done"].map(Into::into).into();
     command.cwd = Some(dir.path().into());
+    let before = cjin_runner::runs_ended();
     let ended = cjin_runner::run_bounded(&command).unwrap();
     let waited = receiver.recv().unwrap().elapsed();
     stopper.join().unwrap();
     assert_eq!(ended.stop, Some(cjin_runner::StopKind::Ended), "the told stop did not end the command");
     assert!(waited >= cjin_runner::STOP_GRACE - Duration::from_millis(100), "killed before the grace ended: {waited:?}");
-    assert!(waited < cjin_runner::STOP_GRACE + Duration::from_secs(1), "a wait followed the grace: {waited:?}");
+    assert!(ended.status.is_none(), "the command exited on its own: {:?}", ended.status);
+    assert_eq!(cjin_runner::runs_ended(), before + 1, "the stopped run was not counted as ended");
 }

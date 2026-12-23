@@ -43,6 +43,42 @@ fn place_listed_keeps_a_unique_source_for_a_bare_declaration() {
     }
 }
 
+struct ByName(RefCell<Vec<(Vec<String>, String)>>);
+
+impl Ting for ByName {
+    fn test_files(&self) -> Result<Vec<TestFile>, TingError> { unreachable!() }
+    fn reach(&self, _: &[String]) -> Result<Reach, TingError> { unreachable!() }
+    fn passage(&self, _: &str, _: &[String]) -> Result<Passage, TingError> { unreachable!() }
+    fn declared_all(&self, names: &[String], under: &str, _: Instant) -> Result<BTreeMap<String, Vec<Declaration>>, TingError> {
+        self.0.borrow_mut().push((names.to_vec(), under.into()));
+        Ok(names.iter().map(|name| (name.clone(), vec![Declaration {
+            path: format!("{under}/Test.swift"), qualified: name.clone(),
+        }])).collect())
+    }
+}
+
+#[test]
+fn place_listed_asks_for_different_names_in_the_same_folder() {
+    let a = Target {
+        name: "A".into(), module: "A".into(), test: true, folder: "Tests/A".into(),
+        files: ["Test.swift", "Extra.swift", "Asset.swift", "Helper.c"].map(|f| format!("Tests/A/{f}")).into(),
+        resources: vec!["Tests/A/Asset.swift".into()], ..Target::default()
+    };
+    let ting = ByName(RefCell::default());
+    let memo = Mutex::default();
+    for (id, expected) in [
+        ("A.check()", "r:Tests/A/Test.swift::A.check()"),
+        ("A.other()", "r:Tests/A/Test.swift::A.other()"),
+    ] {
+        let (tests, _, _) = place_listed(Some(&ting), "r", "Tests", std::slice::from_ref(&a), &[(id, &a)], &memo);
+        assert_eq!(tests, [expected]);
+    }
+    assert_eq!(ting.0.into_inner(), [
+        (vec!["check".into()], "Tests/A".into()),
+        (vec!["other".into()], "Tests/A".into()),
+    ]);
+}
+
 struct Recording {
     failure: Option<(&'static str, TingError)>,
     asked: RefCell<Vec<(String, Instant)>>,

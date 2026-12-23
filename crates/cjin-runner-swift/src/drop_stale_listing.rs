@@ -14,7 +14,7 @@ impl Swift<'_> {
         self.covers.lock().unwrap_or_else(|e| e.into_inner()).retain(|(root, _), _| root != &package.root);
         let folders: std::collections::BTreeSet<_> = package.targets.iter().filter(|t| t.test)
             .map(|t| t.folder.as_str()).collect();
-        self.placed.lock().unwrap_or_else(|e| e.into_inner()).retain(|folder, _| !folders.contains(folder.as_str()));
+        self.placed.lock().unwrap_or_else(|e| e.into_inner()).retain(|(folder, _), _| !folders.contains(folder.as_str()));
         self.unplaced_holders.lock().unwrap_or_else(|e| e.into_inner()).retain(|id, _| {
             !id.split_once(':').and_then(|(_, rest)| rest.split_once("/::"))
                 .is_some_and(|(folder, _)| folders.contains(folder))

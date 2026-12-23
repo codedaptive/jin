@@ -4,7 +4,7 @@ use std::collections::hash_map::Entry;
 
 impl Cargo<'_> {
     pub(super) fn hold_target(&self, root: &str, meta: std::sync::Arc<serde_json::Value>) -> Result<std::sync::Arc<serde_json::Value>, String> {
-        let workspace = super::workspace_meta::workspace_of(self, root);
+        let workspace = self.workspace_of(root)?;
         let mut outputs = self.outputs.lock().unwrap_or_else(|e| e.into_inner());
         let mut slots = self.slot.lock().unwrap_or_else(|e| e.into_inner());
         let parent = self.ctx.state.join("cargo-work");

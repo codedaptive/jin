@@ -1,4 +1,4 @@
-use super::{home::Home, package_of::package_of, workspace_meta::workspace_of, Cargo};
+use super::{home::Home, package_of::package_of, Cargo};
 
 impl Cargo<'_> {
     pub(super) fn rebuild_once(&self, root: &str, what: &str, reason: &str) -> Result<(), String> {
@@ -6,14 +6,15 @@ impl Cargo<'_> {
             return Ok(());
         }
         let manifest = self.ctx.evaluator.top().join(root).join("Cargo.toml");
-        let (meta, workspace) = match self.home_of(root)? {
-            Home::Root => (self.workspace_meta(root)?, workspace_of(self, root)),
-            Home::Built { root, workspace, .. } => (self.workspace_meta(&root)?, workspace),
+        let (listed, workspace) = match self.home_of(root)? {
+            Home::Root => (root.to_owned(), self.workspace_of(root)?),
+            Home::Built { root, workspace, .. } => (root, workspace),
             Home::Unknown => return Ok(()),
         };
+        let meta = self.workspace_meta(&listed)?;
         let (name, _) = package_of(&meta, &manifest)
             .ok_or_else(|| format!("{root}: no package of the workspace has its manifest there"))?;
-        self.clean_packages(&workspace, &workspace.join("Cargo.toml").to_string_lossy(), &[name.to_owned()], reason)?;
+        self.clean_packages(&workspace, &self.ctx.evaluator.top().join(listed).join("Cargo.toml").to_string_lossy(), &[name.to_owned()], reason)?;
         self.builds.lock().unwrap_or_else(|e| e.into_inner()).remove(root);
         self.notes.lock().unwrap_or_else(|e| e.into_inner()).insert(format!(
             "cargo: the dep-info Cargo wrote for {what} was gone, so Jin built {root} again{} (rule 11.10).",

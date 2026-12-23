@@ -1,3 +1,4 @@
+mod can_write;
 mod files;
 mod latch;
 mod least_need;
@@ -77,7 +78,7 @@ impl Launch {
             }
         };
         let started = schedule::schedule(&units, jobs, &this.exclusive, |unit| this.need(unit),
-            |need| latch.refused.get().is_none() && ready(need), cjin_runner::stop_requested,
+            &ready, || !latch.can_write() || cjin_runner::stop_requested(),
             |unit: &[&TestCase]| refused::refused(this, run_watched::run_watched(&this.file(unit[0]), || run(unit))),
             learn, LEARNING, |unit, batch| {
             let start = starts[unit];

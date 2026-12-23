@@ -38,13 +38,19 @@ pub(super) fn schedule(
         let queue = Mutex::new(group.iter().enumerate());
         let halted = AtomicBool::new(false);
         let stop = || halted.store(true, Ordering::Release);
-        let permit = |unit: &[&TestCase]| !halted.load(Ordering::Acquire) && !stopped() && ready(need(unit));
+        let gate = || !halted.load(Ordering::Acquire) && !stopped();
+        let fits = |unit: &[&TestCase]| ready(need(unit));
+        let permit = |unit: &[&TestCase]| gate() && fits(unit);
         let attempt = |unit: &[&TestCase]| -> Option<Result<Vec<TestRun>, RunError>> {
             let mut outcome = run(unit);
             for _ in 0..rounds {
                 let Err(RunError::Learned(programs)) = &outcome else { break };
                 learn(unit, programs);
-                if !permit(unit) { return None; }
+                if !gate() {
+                    stop();
+                    return None;
+                }
+                if !fits(unit) { return None; }
                 outcome = run(unit);
             }
             Some(outcome)
@@ -52,7 +58,8 @@ pub(super) fn schedule(
         let complete = std::thread::scope(|scope| {
             let (send, receive) = mpsc::channel();
             for _ in 0..width {
-                let (send, queue, attempt, permit, stop) = (send.clone(), &queue, &attempt, &permit, &stop);
+                let (send, queue, attempt, gate, permit, fits, stop) =
+                    (send.clone(), &queue, &attempt, &gate, &permit, &fits, &stop);
                 scope.spawn(move || loop {
                     let Some((index, unit)) = ({
                         let Ok(mut next) = queue.lock() else { stop(); return };
@@ -62,7 +69,7 @@ pub(super) fn schedule(
                         let (reply, answer) = mpsc::channel();
                         send.send((index, batch, reply)).is_ok() && answer.recv().unwrap_or(false)
                     };
-                    let pending = run_unit(unit, permit, stop, attempt, submit);
+                    let pending = run_unit(unit, gate, fits, stop, attempt, submit);
                     if !submit(pending) { return; }
                 });
             }

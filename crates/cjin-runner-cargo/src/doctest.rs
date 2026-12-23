@@ -16,7 +16,7 @@ impl CargoBuild {
         }
         args.extend(["--", "--list", "--format", "terse"]);
         let out = run_cargo(&args, top, &environment(runner, self, "listing-timeout")?, "listing-timeout")
-            .map_err(|e| super::lock_stale::lock_stale(locked, &e).unwrap_or(e))?;
+            .map_err(|e| super::workspace_fault::workspace_fault(top, locked, &e).unwrap_or(e))?;
         Ok(out.lines().filter_map(|l| l.strip_suffix(": test")).map(String::from).collect())
     }
 }

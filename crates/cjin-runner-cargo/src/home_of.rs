@@ -1,4 +1,4 @@
-use super::{home::Home, owner_home::OwnerHome, workspace_meta::workspace_of, Cargo};
+use super::{home::Home, owner_home::owner_home, Cargo};
 
 impl Cargo<'_> {
     pub(super) fn home_of(&self, owner: &str) -> Result<Home, String> {
@@ -17,12 +17,8 @@ impl Cargo<'_> {
                     continue;
                 }
             };
-            match OwnerHome::in_meta(&meta, &manifest) {
-                Some(OwnerHome::Member) => return Ok(Home::Root),
-                Some(OwnerHome::Dependency(id)) => return Ok(Home::Built {
-                    root: root.into(), workspace: workspace_of(self, root), id,
-                }),
-                None => continue,
+            if let Some(id) = owner_home(&meta, &manifest) {
+                return Ok(Home::Built { root: root.into(), workspace: self.workspace_of(root)?, id });
             }
         }
         first_error.map_or(Ok(Home::Unknown), Err)

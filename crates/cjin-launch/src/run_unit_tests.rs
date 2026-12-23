@@ -16,6 +16,7 @@ fn run_unit_saves_each_run_before_the_next_launch() {
     };
     let partial = || Err(RunError::Partial(vec![Some(run("fail")), None]));
     for (label, count, script, expected) in [
+        ("attempt refused", 2, vec![], "run a,b; final a:none,b:none"),
         ("partial", 2, vec![partial(), Ok(vec![run("pass")])],
             "run a,b; save a:fail; run b; save b:pass"),
         ("split", 3, vec![Ok(vec![run("pass")]), Ok(vec![run("pass"), run("pass")])],
@@ -48,7 +49,7 @@ fn run_unit_saves_each_run_before_the_next_launch() {
             }).collect::<Vec<_>>();
             events.borrow_mut().push(format!("{kind} {}", entries.join(",")));
         };
-        let pending = run_unit(&unit, |_| true, || events.borrow_mut().push("stop".into()), |group| {
+        let pending = run_unit(&unit, || true, |_| true, || events.borrow_mut().push("stop".into()), |group| {
             let ids = group.iter().map(|case| case.id.as_str()).collect::<Vec<_>>();
             events.borrow_mut().push(format!("run {}", ids.join(",")));
             script.next()

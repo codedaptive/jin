@@ -1,4 +1,4 @@
-use crate::{owner_and_name, place_among, Target};
+use crate::{owner_and_name, place_among, placed::Placed, Target};
 use cjin_cases::path_within;
 use cjin_ting::{Declaration, Ting, TingError};
 use std::collections::{BTreeMap, BTreeSet};
@@ -6,7 +6,7 @@ use std::sync::Mutex;
 
 pub(crate) fn place_listed(
     ting: Option<&dyn Ting>, runner_name: &str, root: &str, targets: &[Target], ours: &[(&str, &Target)],
-    placed: &Mutex<BTreeMap<String, BTreeMap<String, Vec<Declaration>>>>,
+    placed: &Mutex<Placed>,
 ) -> (Vec<String>, BTreeMap<String, Vec<String>>, Option<TingError>) {
     let mut found = BTreeMap::new();
     let failed = ting.and_then(|ting| {
@@ -16,7 +16,7 @@ pub(crate) fn place_listed(
             if names.is_empty() {
                 continue;
             }
-            match crate::once::once(placed, target.folder.clone(), || {
+            match crate::once::once(placed, (target.folder.clone(), names.clone()), || {
                 ting.declared_all(&names.into_iter().collect::<Vec<_>>(), &target.folder, cjin_runner::ting_ask_end())
             }) {
                 Ok(answer) => {

@@ -19,6 +19,9 @@ fn builds_from(name: &str, test: &str, file: &str, expected: Option<bool>) {
         write(top, "crates/a/tests/alone.rs", "#[test] fn alone() {}\n");
         write(top, "crates/helper/Cargo.toml", "[package]\nname = 'helper'\nversion = '0.1.0'\nedition = '2021'\n");
         write(top, "crates/helper/src/lib.rs", "pub fn two() -> i32 { 2 }\n");
+        let mut listed = ctx.config.clone();
+        listed.runners[0].roots = vec!["crates/a".into()];
+        let ctx = Execution { config: &listed, ..ctx };
         let config = &ctx.config.runners[0];
         let store = store_memory::Memory::default();
         let ting = ting_fake::Fake::default();

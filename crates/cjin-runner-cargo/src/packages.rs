@@ -11,21 +11,7 @@ pub fn packages(top: &Path, roots: &[String]) -> Result<Vec<(String, String, Vec
     let mut found: BTreeMap<String, (String, Vec<String>)> = BTreeMap::new();
     let mut workspaces = Vec::new();
     for root in roots {
-        let mut folder = top.join(root);
-        while !folder.join("Cargo.toml").is_file() && folder != top {
-            let Some(up) = folder.parent() else { break };
-            folder = up.to_path_buf();
-        }
-        let manifest = folder.join("Cargo.toml");
-        if !manifest.is_file() {
-            continue;
-        }
-        let manifest = manifest.to_string_lossy();
-        let args = ["metadata", "--no-deps", "--format-version", "1", "--manifest-path", &manifest, "--locked"];
-        let meta = metadata_fault(
-            &format!("cargo {}", args.join(" ")),
-            run_cargo(&args, top, &[], "listing-timeout"),
-        )?;
+        let Some(meta) = root_metadata(top, &top.join(root))? else { continue };
         let workspace = meta["workspace_root"].as_str().unwrap_or_default().to_string();
         if workspaces.contains(&workspace) {
             continue;
@@ -42,4 +28,26 @@ pub fn packages(top: &Path, roots: &[String]) -> Result<Vec<(String, String, Vec
         }
     }
     Ok(found.into_iter().map(|(folder, (name, deps))| (name, folder, deps)).collect())
+}
+
+fn root_metadata(top: &Path, folder: &Path) -> Result<Option<serde_json::Value>, String> {
+    let manifest = folder.join("Cargo.toml");
+    let explicit = manifest.is_file();
+    if !explicit && !folder.is_dir() {
+        return Ok(None);
+    }
+    let manifest = manifest.to_string_lossy();
+    let mut args = vec!["metadata", "--no-deps", "--format-version", "1"];
+    if explicit {
+        args.extend(["--manifest-path", &manifest]);
+    }
+    args.push("--locked");
+    let result = run_cargo(&args, if explicit { top } else { folder }, &[], "listing-timeout");
+    if !explicit && result.as_ref().is_err_and(|e| e.contains("could not find `Cargo.toml`")) {
+        return Ok(None);
+    }
+    metadata_fault(
+        &format!("cargo {}", args.join(" ")),
+        result.map_err(|e| super::workspace_fault::workspace_fault(top, false, &e).unwrap_or(e)),
+    ).map(Some)
 }

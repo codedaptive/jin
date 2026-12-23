@@ -32,6 +32,7 @@ mod note_held_tests;
 mod package;
 mod once;
 mod place_listed;
+mod placed;
 mod results;
 mod run;
 mod exit_signal;
@@ -57,7 +58,7 @@ use cjin_cases::{path_within, RunnerConfig, TestCase};
 use cjin_execution::Execution;
 use cjin_rows::{Row, WT};
 use cjin_runner::{Discovery, ListingError, RunError, Runner, TestRun};
-use cjin_ting::{Declaration, Ting, TingError};
+use cjin_ting::{Ting, TingError};
 use once::once;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -75,7 +76,7 @@ pub struct Swift<'a> {
     packages: Mutex<BTreeMap<String, Package>>,
     listings: Mutex<BTreeMap<String, String>>,
     covers: Mutex<BTreeMap<(String, String), (Vec<Row>, BTreeSet<String>)>>,
-    placed: Mutex<BTreeMap<String, BTreeMap<String, Vec<Declaration>>>>,
+    placed: Mutex<placed::Placed>,
     built: Mutex<BTreeMap<String, Result<Build, String>>>,
     jobs: AtomicUsize,
     builds: TestBuilds,

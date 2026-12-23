@@ -7,19 +7,21 @@ type Outcome = Result<Vec<TestRun>, RunError>;
 
 pub(super) fn run_unit(
     unit: &[&TestCase],
-    permit: impl Fn(&[&TestCase]) -> bool,
+    gate: impl Fn() -> bool,
+    fits: impl Fn(&[&TestCase]) -> bool,
     stop: impl Fn(),
     mut attempt: impl FnMut(&[&TestCase]) -> Option<Outcome>,
     mut publish: impl FnMut(Batch) -> bool,
 ) -> Batch {
     let mut first = true;
     let mut launch = |cases: &[&TestCase]| {
-        if !first && !permit(cases) {
+        if !gate() {
             stop();
             return None;
         }
+        if !first && !fits(cases) { return None; }
         first = false;
-        attempt(cases).or_else(|| { stop(); None })
+        attempt(cases)
     };
     let mut pending = vec![true; unit.len()];
     let mut save = |batch: Batch| {

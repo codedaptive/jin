@@ -153,6 +153,12 @@ impl History for FailingStore {
     fn findings(&self) -> Result<Vec<(String, String)>, String> {
         self.check("findings", false)?; self.memory.findings()
     }
+    fn prune_all(&self, prune: &Prune) -> Result<Pruned, String> {
+        self.check("prune_all", true)?; self.memory.prune_all(prune)
+    }
+    fn prune_after_stop(&self, prune: &Prune) -> Result<(), String> {
+        self.check("prune_after_stop", true)?; self.memory.prune_after_stop(prune)
+    }
 }
 
 fn passed() -> TestRun {
@@ -206,59 +212,61 @@ fn run_keeps_results_when_the_store_is_not_ready() {
     let plain = "store unavailable";
     let tagged = Unusable::new("save_runs: the store's reads passed their 60 s budget").to_string();
     let (a, b) = ("py:tests/test_a.py::test_a", "py:tests/test_b.py::test_b");
-    for ((label, mode, method, text, findings, ran, pending, calls, writes_after, expected_result), launches) in [
+    for (label, mode, method, text, findings, ran, pending, calls, writes_after, expected_result, launches) in [
         ("store-not-ready: save_runs fails", "save_runs", "save_runs", plain.into(),
-            vec!["store unusable for this call: save_runs: store unavailable"], &[a, b][..], &[][..], 1, 0, Ok(())),
+            vec!["store unusable for this call: save_runs: store unavailable"], &[a][..], &[b][..], 1, 0, Ok(()), 1),
         ("store-not-ready: save_findings fails", "save_findings", "save_findings", plain.into(),
             vec!["py:tests/test_a.py::test_a left behind out.txt. Remove test outputs before returning.",
-                "store unusable for this call: save_findings: store unavailable"], &[a, b], &[], 1, 0, Ok(())),
+                "store unusable for this call: save_findings: store unavailable"], &[a], &[b], 1, 0, Ok(()), 1),
         ("store-not-ready: learn_program fails", "learn_program", "learn_program", plain.into(),
-            vec!["store unusable for this call: learn_program: store unavailable"], &[a, b], &[], 1, 0, Ok(())),
+            vec!["store unusable for this call: learn_program: store unavailable"], &[], &[a, b], 1, 0, Ok(()), 1),
         ("store-not-ready: learn_program fails and every run starts a new program", "learn_always", "learn_program", plain.into(),
-            vec!["store unusable for this call: learn_program: store unavailable"], &[b], &[a], 1, 0, Ok(())),
+            vec!["store unusable for this call: learn_program: store unavailable"], &[], &[a, b], 1, 0, Ok(()), 1),
         ("store-not-ready: save_pending fails", "save_pending", "save_pending", plain.into(),
-            vec!["edited", "store unusable for this call: save_pending: store unavailable"], &[b], &[a], 1, 0, Ok(())),
+            vec!["edited", "store unusable for this call: save_pending: store unavailable"], &[], &[a, b], 1, 0, Ok(()), 1),
         ("store-not-ready: tagged save_runs fails", "save_runs", "save_runs", tagged,
-            vec!["store unusable for this call: save_runs: the store's reads passed their 60 s budget"], &[a, b], &[], 1, 0, Ok(())),
+            vec!["store unusable for this call: save_runs: the store's reads passed their 60 s budget"], &[a], &[b], 1, 0, Ok(()), 1),
         ("read-only refusal: save_runs refused", "save_runs", "save_runs",
             ReadOnlyRefusal::new("save_runs").to_string(), vec![], &[a], &[b], 1, 0,
-            Err(ReadOnlyRefusal::new("save_runs").to_string())),
+            Err(ReadOnlyRefusal::new("save_runs").to_string()), 1),
+        ("read-only refusal: no save_findings after save_runs refused", "save_findings", "save_runs",
+            ReadOnlyRefusal::new("save_runs").to_string(),
+            vec!["py:tests/test_a.py::test_a left behind out.txt. Remove test outputs before returning."], &[a], &[b], 1, 0,
+            Err(ReadOnlyRefusal::new("save_runs").to_string()), 1),
         ("read-only refusal: save_findings refused", "save_findings", "save_findings",
             ReadOnlyRefusal::new("save_findings").to_string(),
             vec!["py:tests/test_a.py::test_a left behind out.txt. Remove test outputs before returning."], &[a], &[b], 1, 0,
-            Err(ReadOnlyRefusal::new("save_findings").to_string())),
+            Err(ReadOnlyRefusal::new("save_findings").to_string()), 1),
         ("read-only refusal: learn_program refused", "learn_program", "learn_program",
             ReadOnlyRefusal::new("learn_program").to_string(), vec![], &[], &[a, b], 1, 0,
-            Err(ReadOnlyRefusal::new("learn_program").to_string())),
+            Err(ReadOnlyRefusal::new("learn_program").to_string()), 1),
         ("read-only refusal: learn_program refused and every run starts a new program", "learn_always", "learn_program",
             ReadOnlyRefusal::new("learn_program").to_string(), vec![], &[], &[a, b], 1, 0,
-            Err(ReadOnlyRefusal::new("learn_program").to_string())),
+            Err(ReadOnlyRefusal::new("learn_program").to_string()), 1),
         ("read-only refusal: save_pending refused", "save_pending", "save_pending",
             ReadOnlyRefusal::new("save_pending").to_string(), vec!["edited"], &[], &[a, b], 1, 0,
-            Err(ReadOnlyRefusal::new("save_pending").to_string())),
+            Err(ReadOnlyRefusal::new("save_pending").to_string()), 1),
         ("read-only refusal: run's Err is the raw refusal text, untagged", "save_runs", "save_runs",
             ReadOnlyRefusal::new("save_runs").to_string(), vec![], &[a], &[b], 1, 0,
-            Err("store opened read-only, write refused: save_runs".to_string())),
+            Err("store opened read-only, write refused: save_runs".to_string()), 1),
         ("read-only refusal: failing test remains reported", "fail_save_runs", "save_runs",
             ReadOnlyRefusal::new("save_runs").to_string(), vec![], &[a], &[b], 1, 0,
-            Err(ReadOnlyRefusal::new("save_runs").to_string())),
-    ].into_iter().zip([None, None, None, None, None, None, Some(1), Some(1), Some(1), Some(1), Some(1), Some(1), Some(1)]) {
+            Err(ReadOnlyRefusal::new("save_runs").to_string()), 1),
+    ] {
         let outcome = std::panic::catch_unwind(|| {
             let store = FailingStore::new(method, text);
             let (result, report, actual_launches) = exercise(&store, mode);
             assert_eq!(result, expected_result, "{label}: result");
+            if expected_result.is_ok() {
+                assert_eq!(report.refusal, None, "{label}: refusal");
+            }
             let ran_ids: Vec<_> = report.ran.iter().map(|item| item.case.id.as_str()).collect();
             let pending_ids: Vec<_> = report.pending.iter().map(|item| item.0.id.as_str()).collect();
             assert_eq!(ran_ids, ran, "{label}: ran");
             assert_eq!(pending_ids, pending, "{label}: pending");
             assert_eq!(report.findings, findings, "{label}: findings");
-            if mode == "learn_always" && launches.is_none() {
-                assert_eq!(report.refusal, None, "{label}: refusal");
-            }
-            if let Some(expected_launches) = launches {
-                assert_eq!(actual_launches, expected_launches, "{label}: launches");
-                assert!(report.findings.iter().all(|line| !line.contains("write refused")), "{label}: refusal in findings");
-            }
+            assert_eq!(actual_launches, launches, "{label}: launches");
+            assert!(report.findings.iter().all(|line| !line.contains("write refused")), "{label}: refusal in findings");
             if mode == "fail_save_runs" {
                 assert_eq!(report.ran[0].outcome, "fail", "{label}: outcome");
             }
@@ -303,4 +311,61 @@ fn run_finishes_tests_already_running_after_read_only_refusal() {
     assert_eq!(store.calls.load(SeqCst), 1);
     assert_eq!(store.writes_after_failure.load(SeqCst), 0);
     assert_eq!(launches.load(SeqCst), 2);
+}
+
+#[test]
+fn run_writes_nothing_after_another_unit_shut_the_store() {
+    let mut failed = Vec::new();
+    let (a, b) = ("py:tests/test_a.py::test_a", "py:tests/test_b.py::test_b");
+    for (label, method, ran, pending, findings, expected_launches) in [
+        ("pending after refusal", "save_pending", &[][..], &[a, b][..], vec!["edited"], 2),
+        ("learned after refusal", "save_runs", &[a][..], &[b][..], vec![], 6),
+    ] {
+        let outcome = std::panic::catch_unwind(|| {
+            let refusal = ReadOnlyRefusal::new(method).to_string();
+            let store = FailingStore::new(method, refusal.clone());
+            let cases: Vec<_> = ["a", "b"].into_iter().map(|name| {
+                let node = format!("tests/test_{name}.py::test_{name}");
+                (TestCase { id: format!("py:{node}"), runner: "py".into(), kind: TestKind::Pytest { node } }, vec![])
+            }).collect();
+            let b_ready = AtomicBool::new(false);
+            let b_runs = AtomicUsize::new(0);
+            let launches = AtomicUsize::new(0);
+            let mut report = Report::default();
+            let result = Launch::default().run(&store, "test", &cases, &mut report, 2, |_| true, |unit| {
+                launches.fetch_add(1, SeqCst);
+                let is_a = unit[0].id == a;
+                if !is_a && (method == "save_pending" || b_runs.fetch_add(1, SeqCst) == 4) {
+                    b_ready.store(true, SeqCst);
+                }
+                let deadline = Instant::now() + Duration::from_secs(10);
+                while if is_a { !b_ready.load(SeqCst) } else { b_ready.load(SeqCst) && !store.failed.load(SeqCst) } {
+                    assert!(Instant::now() < deadline, "parallel test synchronization timed out");
+                    std::thread::yield_now();
+                }
+                if method == "save_pending" {
+                    return Err(RunError::Pending {
+                        retry_on_change: Some(vec![Row::new(WT, "file", "after")]),
+                        message: "edited".into(), tree_changed: true, tracer_fault: false, fault: None, reads: Vec::new(),
+                    });
+                }
+                if is_a { Ok(vec![passed()]) } else { Err(RunError::Learned(vec!["app/bin/tool".into()])) }
+            });
+            assert_eq!(result, Err(refusal), "{label}: result");
+            let ran_ids: Vec<_> = report.ran.iter().map(|item| item.case.id.as_str()).collect();
+            let pending_ids: Vec<_> = report.pending.iter().map(|item| item.0.id.as_str()).collect();
+            assert_eq!(ran_ids, ran, "{label}: ran");
+            assert_eq!(pending_ids, pending, "{label}: pending");
+            assert_eq!(report.findings, findings, "{label}: findings");
+            assert_eq!(store.calls.load(SeqCst), 1, "{label}: {method} calls");
+            assert_eq!(store.writes_after_failure.load(SeqCst), 0, "{label}: writes after failure");
+            assert_eq!(launches.load(SeqCst), expected_launches, "{label}: launches");
+        });
+        if outcome.is_err() {
+            failed.push(label);
+        } else {
+            eprintln!("{label}: passed");
+        }
+    }
+    assert!(failed.is_empty(), "failed rows: {failed:?}");
 }

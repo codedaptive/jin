@@ -22,11 +22,12 @@ pub fn package_roots(top: &Path, roots: &[String]) -> Result<Vec<String>, String
                 folders => format!("this repository's packages are in {}", folders.iter().map(|f| format!("{f:?}"))
                     .collect::<Vec<_>>().join(", ")),
             };
-            return Err(format!(
-                "4:the cargo root {root:?} holds no Cargo package: no Cargo.toml with a [package] table lies in it or in a folder \
-                 below it that a workspace lists. Fix: in jin.toml, give the folder of a package (the folder holding its \
-                 Cargo.toml) or a folder of packages; {example}."
-            ));
+            return Err(cjin_cases::ToolFault::new(
+                "no-package",
+                "add the package's Cargo.toml at the root or remove the root from the runner's roots in jin.toml",
+            ).error(&format!(
+                "the cargo root {root:?} has no Cargo.toml with a [package] table at the root or in a listed workspace member below it; {example}."
+            )));
         }
         out.extend(inside);
     }

@@ -1,6 +1,7 @@
 // codechi:test zit
 use super::*;
 use super::command_fixture::{cached, report, workspace};
+use cjin_store::BuildReads;
 use cjin_tracer::Traced;
 use store_memory::Memory;
 
@@ -20,6 +21,7 @@ fn failed_test_covers_started_workspace_program_in_caller_target() {
     fs::create_dir_all(program.parent().unwrap()).unwrap();
     fs::write(&program, "built").unwrap();
     let metadata = json!({
+        "workspace_root": top,
         "target_directory": dir.join("product"),
         "workspace_members": ["a", "helper"],
         "packages": [
@@ -38,11 +40,21 @@ fn failed_test_covers_started_workspace_program_in_caller_target() {
     };
     let evaluator = Evaluator::new(&top);
     let store = Memory::default();
+    fs::write(program.with_extension("d"), "helper: tools/helper/src/main.rs").unwrap();
+    let artifact = json!({"reason":"compiler-artifact", "package_id":"helper", "profile":{"test":false},
+        "manifest_path":helper.join("Cargo.toml"), "target":{"name":"helper", "kind":["bin"],
+        "src_path":helper.join("src/main.rs")}, "executable":program, "filenames":[program]});
+    let output = artifact.to_string();
+    let key = output.replace(&dir.join("product").to_string_lossy().to_string(), "$TARGET")
+        .replace(&top.to_string_lossy().to_string(), "$TOP");
+    store.save_build_reads(&format!("{}linked-unit:{key}", cjin_store::CARGO_EVIDENCE), &cjin_rows::blob_id(b"built"),
+        &[cjin_rows::Row::new(WT, "missing", cjin_rows::ABSENT)]).unwrap();
     let mut run = report(&program);
     run.programs.insert(program, cjin_rows::blob_id(b"built"));
     run.code = Some(101);
     run.output = "test one ... FAILED\ntest result: FAILED. 0 passed; 1 failed".into();
-    let runs = cached(&store, &build, &build, |_| vec![run, Traced { code: Some(1), ..Default::default() }]);
+    let helper_build = Traced { code: Some(0), output: format!("{{}}\n{output}"), ..Default::default() };
+    let runs = cached(&store, &build, &build, |_| vec![run, Traced { code: Some(1), ..Default::default() }, helper_build]);
     let tracer = BuildTracer::new([build].into_iter().chain(runs));
     let tracked = ["tools/helper/Cargo.toml".into(), "tools/helper/src/main.rs".into()].into();
     let ctx = Execution { config: &config, evaluator: &evaluator, state: &dir, tracer: &tracer,
@@ -57,4 +69,9 @@ fn failed_test_covers_started_workspace_program_in_caller_target() {
     };
     assert_eq!(run.outcome, "fail");
     assert!(run.group.iter().any(|(_, _, rows)| rows.iter().any(|row| row.kind == WT && row.name == "tools/helper/src/main.rs")), "{run:?}");
+    let calls = tracer.fake.calls.lock().unwrap();
+    let helper_build = calls.iter().find(|call| call.args.windows(2).any(|args| args == ["-p", "helper"]))
+        .expect("helper build");
+    assert!(helper_build.args.windows(2).any(|args| args == ["--manifest-path", &top.join("a/Cargo.toml").to_string_lossy()]));
+    assert!(helper_build.args.contains(&"--bins".to_string()));
 }

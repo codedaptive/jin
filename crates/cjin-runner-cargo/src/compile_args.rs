@@ -5,23 +5,24 @@ use std::path::Path;
 use std::time::SystemTime;
 
 impl Cargo<'_> {
-    pub(crate) fn compile_args(&self, workspace: &Path, meta: &Value, mut args: Vec<String>, reason: &str)
+    pub(crate) fn compile_args(&self, workspace: &Path, manifest: &str, meta: &Value, mut args: Vec<String>, reason: &str)
         -> Result<(String, BTreeSet<String>, crate::units_untracked::UnitsUntracked), String> {
         let locked = self.locked(workspace);
         if locked {
             args.push("--locked".into());
         }
-        let classify = |e: String| crate::lock_stale::lock_stale(locked, &e).unwrap_or(e);
+        let top = self.ctx.evaluator.top();
+        let classify = |error: &str| crate::workspace_fault::workspace_fault(top, locked, error);
         if self.reads.is_none() {
             let args: Vec<_> = args.iter().map(String::as_str).collect();
             let env = self.workspace_env(workspace, reason)?;
-            let output = crate::run_cargo::run_cargo(&args, self.ctx.evaluator.top(), &env, reason).map_err(classify)?;
+            let output = crate::run_cargo::run_cargo(&args, top, &env, reason).map_err(|e| classify(&e).unwrap_or(e))?;
             return Ok((crate::library::archives(&output, None)?, BTreeSet::new(), Default::default()));
         }
         let mut cleaned = BTreeSet::new();
         loop {
             let started = SystemTime::now();
-            let (mut trace, unseen) = self.trace_build(workspace, &args, reason).map_err(classify)?;
+            let (mut trace, unseen) = self.trace_build(workspace, &args, reason, classify)?;
             trace.output = crate::library::archives(&trace.output, Some(&trace))?;
             self.ctx.evaluator.forget();
             let units = Compilation::from_output(meta, &trace.output)?;
@@ -35,7 +36,7 @@ impl Cargo<'_> {
                     return Err(format!("no matching traced build reads after rebuilding {package}"));
                 }
             }
-            self.clean_packages(workspace, &workspace.join("Cargo.toml").to_string_lossy(), &missing, reason)?;
+            self.clean_packages(workspace, manifest, &missing, reason)?;
         }
     }
 }

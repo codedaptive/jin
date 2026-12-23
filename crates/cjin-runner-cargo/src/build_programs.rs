@@ -14,15 +14,17 @@ impl Cargo<'_> {
         if self.reads.is_some() {
             self.fill_target(workspace, target)?;
         }
+        let manifest = self.ctx.evaluator.top().join(root).join("Cargo.toml");
+        let manifest = manifest.to_string_lossy();
         let mut args = ["build", "--profile", "test", "--keep-going", "--message-format=json", "--manifest-path",
-            &workspace.join("Cargo.toml").to_string_lossy()].map(String::from).to_vec();
+            &manifest].map(String::from).to_vec();
         let mut wanted = Vec::new();
         for (owner, id) in owners {
             wanted.push(owner.clone());
             args.extend(["-p".into(), id.clone()]);
         }
         args.push("--bins".into());
-        let (out, unobserved, _) = self.compile_args(workspace, &meta, args, reason)?;
+        let (out, unobserved, _) = self.compile_args(workspace, &manifest, &meta, args, reason)?;
         let compiled = compiled_inputs(&out, workspace, target, &meta, self.ctx.evaluator, self.ctx.tracked)?;
         self.compiled.lock().unwrap_or_else(|e| e.into_inner()).extend(compiled);
         self.outputs.lock().unwrap_or_else(|e| e.into_inner()).collect(self, workspace, &meta, &out, &wanted, &unobserved)
