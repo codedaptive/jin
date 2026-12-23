@@ -17,7 +17,7 @@ pub(super) struct Budgeted<'a> {
 
 impl Budgeted<'_> {
     fn check(&self) -> StorageResult<()> {
-        self.deadline.check(self.call, self.since)
+        self.deadline.check(self.call, self.since, Instant::now())
             .map_err(|e| StorageError::BackendError { underlying: self.missed.get_or_init(|| e).to_string() })
     }
 }

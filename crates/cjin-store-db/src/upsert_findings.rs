@@ -22,3 +22,7 @@ pub(super) fn upsert_findings(store: &dyn RowStore, findings: &[Finding]) -> Res
     }
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "upsert_findings_tests.rs"]
+mod tests;

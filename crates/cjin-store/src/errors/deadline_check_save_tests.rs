@@ -5,17 +5,17 @@ use std::time::{Duration, Instant};
 #[test]
 fn check_save() {
     let hour = Duration::from_secs(3600);
-    let Some(hour_ago) = Instant::now().checked_sub(hour) else { return };
+    let base = Instant::now();
     let spent = Deadline::new(hour);
-    spent.spend(hour_ago);
-    for (deadline, since, expected) in [
-        (Deadline::new(Duration::ZERO), Instant::now(),
+    spent.spend(base, base + hour);
+    for (deadline, now, expected) in [
+        (Deadline::new(Duration::ZERO), base,
             Err("x: a save ran past its 0 s bound".to_owned())),
-        (Deadline::new(hour), hour_ago,
+        (Deadline::new(hour), base + hour,
             Err("x: a save ran past its 3600 s bound".to_owned())),
-        (Deadline::new(hour), Instant::now(), Ok(())),
-        (spent, Instant::now(), Ok(())),
+        (Deadline::new(hour), base, Ok(())),
+        (spent, base, Ok(())),
     ] {
-        assert_eq!(deadline.check_save("x", since).map_err(|e| e.reason), expected);
+        assert_eq!(deadline.check_save("x", base, now).map_err(|e| e.reason), expected);
     }
 }

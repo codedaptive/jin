@@ -47,12 +47,12 @@ fn hotfix_stop_read_budget_passed_is_false_after_database_faults() {
 #[test]
 fn hotfix_stop_read_window_replaces_only_a_budget_latch() {
     let hour = Duration::from_secs(3600);
-    let start = Instant::now().checked_sub(hour).expect("the clock reaches one hour back");
+    let start = Instant::now();
     for total in [hour, Duration::ZERO] {
         budgeted(hour, |store, deadline| {
             store.save_run(&run("k", "pass", &[])).unwrap();
             assert!(store.rows_of("a", "k").is_ok());
-            deadline.spend(start);
+            deadline.spend(start, start + hour);
             assert!(Unusable::of(&store.rows_of("a", "k").unwrap_err()).is_some());
             assert!(store.read_window(total));
             assert!(!store.read_budget_passed());
@@ -81,7 +81,7 @@ fn hotfix_stop_read_window_replaces_only_a_budget_latch() {
 #[test]
 fn hotfix_stop_prune_after_stop_preserves_budget_latch_and_prunes() {
     let hour = Duration::from_secs(3600);
-    let start = Instant::now().checked_sub(hour).expect("the clock reaches one hour back");
+    let start = Instant::now();
     budgeted(hour, |store, deadline| {
         let id = store.save_run(&run("k1", "pass", &[])).unwrap();
         store.forget_test("a", &["k1".into()], None).unwrap();
@@ -89,7 +89,7 @@ fn hotfix_stop_prune_after_stop_preserves_budget_latch_and_prunes() {
             store.save_run(&run(key, "pass", &[])).unwrap();
         }
         assert_eq!(store.output_for(&id).unwrap().as_deref(), Some("log"));
-        deadline.spend(start);
+        deadline.spend(start, start + hour);
         assert!(Unusable::of(&store.rows_of("a", "k1").unwrap_err()).is_some());
         assert_eq!(store.prune_after_stop(&cjin_store::Prune { versions: vec![], live: None }), Ok(()));
         assert!(store.read_budget_passed());
@@ -158,9 +158,9 @@ fn reads_share_one_budget() {
             assert_eq!(error, store.rows_of("b", "other").unwrap_err());
         });
     }
-    let start = Instant::now().checked_sub(Duration::from_secs(2)).expect("the clock reaches 2 s back");
+    let start = Instant::now();
     budgeted(Duration::from_secs(1), |store, clone| {
-        clone.spend(start);
+        clone.spend(start, start + Duration::from_secs(2));
         let error = store.rows_of("a", "k").unwrap_err();
         assert!(Unusable::of(&error).is_some());
         assert_eq!(error, store.save_run(&run("k", "pass", &[])).unwrap_err());
@@ -174,10 +174,10 @@ fn reads_share_one_budget() {
 #[test]
 fn a_save_after_spent_reads_succeeds() {
     let hour = Duration::from_secs(3600);
-    let Some(start) = Instant::now().checked_sub(hour) else { return };
+    let start = Instant::now();
     for &(call, attempt) in SAVES {
         budgeted(hour, |store, clone| {
-            clone.spend(start);
+            clone.spend(start, start + hour);
             assert_eq!(attempt(store), None, "{call}");
             assert!(Unusable::of(&store.rows_of("a", "k").unwrap_err()).is_some(), "{call}");
         });

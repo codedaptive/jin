@@ -11,7 +11,7 @@ impl Database {
         let deadline = self.deadline();
         let missed = std::sync::OnceLock::new();
         let result = self.0.read(|store| block(&Budgeted { store, deadline, call, since, missed: &missed }));
-        deadline.spend(since);
+        deadline.spend(since, Instant::now());
         result.map_err(|e| DbError::Backend(match missed.into_inner() {
             Some(miss) => self.3.mark_budget(miss).to_string(),
             None => self.failure(call, e),

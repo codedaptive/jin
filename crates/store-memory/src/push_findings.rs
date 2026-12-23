@@ -13,3 +13,7 @@ pub(super) fn push_findings(state: &mut State, findings: &[Finding]) {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "push_findings_tests.rs"]
+mod tests;

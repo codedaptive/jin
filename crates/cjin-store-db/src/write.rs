@@ -17,7 +17,7 @@ impl Database {
     }
 
     pub(super) fn saved(&self, call: &str, since: Instant) {
-        if let Err(overrun) = self.deadline().check_save(call, since) {
+        if let Err(overrun) = self.deadline().check_save(call, since, Instant::now()) {
             self.3.mark(overrun);
         }
     }

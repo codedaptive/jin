@@ -82,10 +82,18 @@ fn feedback_replaces_and_findings_append() {
             Finding::Event { kind: "error", test: "test", files: vec![], message: message.into() },
         ]).collect();
         db.save_findings(&entries).unwrap();
+        db.save_findings(&[
+            Finding::Feedback { kind: "slow", tests: &tests, message: "newer".into() },
+            Finding::Feedback { kind: "slow", tests: &["other".into()], message: "kept".into() },
+        ]).unwrap();
         let found = db.findings().unwrap();
-        assert_eq!(found.len(), 3);
-        assert!(found.contains(&("slow".into(), "new".into())));
+        assert_eq!(found.len(), 4);
+        assert!(found.contains(&("slow".into(), "newer".into())));
+        assert!(found.contains(&("slow".into(), "kept".into())));
+        assert!(!found.contains(&("slow".into(), "new".into())));
         assert!(!found.contains(&("slow".into(), "old".into())));
+        assert!(found.contains(&("error".into(), "old".into())));
+        assert!(found.contains(&("error".into(), "new".into())));
         db.save_invocation(&Invocation {
             caller: "c",
             kind: "prove",

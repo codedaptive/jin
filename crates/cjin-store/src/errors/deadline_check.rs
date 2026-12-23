@@ -3,14 +3,14 @@ use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 impl Deadline {
-    pub fn check(&self, call: &str, since: Instant) -> Result<(), Unusable> {
+    pub fn check(&self, call: &str, since: Instant, now: Instant) -> Result<(), Unusable> {
         let first = self.first.get_or_init(|| since);
         let window = *self.window.lock().unwrap_or_else(|e| e.into_inner());
         let (elapsed, limit) = match window {
-            Some(total) => (first.elapsed(), total),
+            Some(total) => (now.saturating_duration_since(*first), total),
             None => {
                 let spent = Duration::from_nanos(self.spent.load(Ordering::Relaxed));
-                (spent.saturating_add(since.elapsed()), self.limit)
+                (spent.saturating_add(now.saturating_duration_since(since)), self.limit)
             }
         };
         if elapsed >= limit {

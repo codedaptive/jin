@@ -4,12 +4,13 @@ use std::time::Duration;
 
 #[test]
 fn spend() {
-    let start = Instant::now().checked_sub(Duration::from_secs(2)).expect("the clock reaches 2 s back");
+    let base = Instant::now();
+    let end = base + Duration::from_secs(2);
     let deadline = Deadline::new(Duration::from_secs(1));
     let clone = deadline.clone();
-    clone.spend(start);
+    clone.spend(base, end);
     for handle in [&deadline, &clone] {
-        assert_eq!(handle.check("x", Instant::now()).unwrap_err().reason,
+        assert_eq!(handle.check("x", end, end).unwrap_err().reason,
             "x: the store's reads passed their 1 s budget");
     }
 }
